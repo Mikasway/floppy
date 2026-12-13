@@ -28,6 +28,13 @@ joue. **Game Boy, Game Boy Color, GBA, NES, Super Nintendo, Mega Drive, Master S
 PlayStation et PSP**, chacune avec sa vraie cartouche, son vrai disque ou son vrai UMD, et
 maintenant **la synchro entre toutes tes consoles**.
 
+> **Merci à [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) et
+> [@TechDweeb](https://www.youtube.com/@TechDweeb).** Vos vidéos m’ont donné envie de me lancer
+> dans le rétrogaming. Floppy porte un clin d’œil à chacun de vous avec deux fonds en pixel art,
+> le tapis de découpe vert de Retro Game Corps et le bureau en bois de TechDweeb.
+>
+> *If you ever give Floppy a try on one of your handhelds, I’d love to hear what you think.*
+
 Merci à [slot.](https://github.com/slot-cfw/slot) pour l'idée de départ : on a créé Floppy à partir
 de là, avec toutes les nouveautés ci-dessous.
 
