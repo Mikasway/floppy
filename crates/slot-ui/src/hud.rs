@@ -21,7 +21,7 @@ pub const HUD_ICON_PX: f32 = 24.0;
 pub const HUD_INK: [u8; 3] = [0xf5, 0xf2, 0xef];
 
 pub const FOOTER_INK: [u8; 3] = [0xff, 0xff, 0xff];
-pub const FOOTER_INK_LIGHT: [u8; 3] = [0x00, 0x00, 0x00];
+pub const FOOTER_INK_LIGHT: [u8; 3] = [0x36, 0x3a, 0x3a];
 
 pub fn footer_ink(light: bool) -> [u8; 3] {
     if light {

@@ -141,12 +141,17 @@ if [ -f "$lang" ] && grep -q '^Undo last load = Undo last load' "$lang"; then
 fi
 
 # slot's LCD 1x and LCD PSP filters on the PSP too: they ship as PPSSPP shaders (PPSSPP reads
-# custom ones from the memory stick's PSP/shaders), and PPSSPP plays with the one slot's console
-# filter names. Another filter in slot leaves PPSSPP's own choice alone, unless it was ours.
+# custom ones from the memory stick's PSP/shaders). Another filter in Floppy leaves PPSSPP's
+# own choice alone, unless it was one of Floppy's LCD filters.
 if [ -d "$SYS/external/ppsspp-shaders" ] && mkdir -p "$STICK/shaders"; then
 	cp -f "$SYS/external/ppsspp-shaders/"* "$STICK/shaders/" 2> /dev/null
 fi
-case "$(sed -n 's/^shader_ps1=//p' "$SD/Config/slot.state" 2> /dev/null)" in
+state="$SD/Config/slot.state"
+shader="$(sed -n 's/^video_PSP=\([^,]*\),.*/\1/p' "$state" 2> /dev/null)"
+if [ -z "$shader" ]; then
+	shader="$(sed -n 's/^shader_ps1=//p' "$state" 2> /dev/null)"
+fi
+case "$shader" in
 lcd1x) post=SlotLcd1x ;;
 lcd1x_psp) post=SlotLcdPsp ;;
 *) post=Off ;;
@@ -161,7 +166,7 @@ if [ -f "$ini" ]; then
 		else
 			printf '[PostShaderList]\nPostShader1 = %s\n' "$post" >> "$ini"
 		fi
-		echo "filter: $post, as slot's"
+		echo "filter: $post, as configured in Floppy"
 	fi
 fi
 

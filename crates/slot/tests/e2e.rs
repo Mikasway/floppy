@@ -92,6 +92,8 @@ fn the_whole_pass_from_boot_to_resume() {
     let root = d.path();
     let mut p = Pass::boot(root);
 
+    assert_eq!(p.session.app().quick_menu(), Some(slot_ui::QuickRow::ChooseFrench));
+    p.tap(Btn::A);
     assert!(matches!(p.session.app().phase(), Phase::SetClock { .. }));
     p.tap(Btn::B);
 

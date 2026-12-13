@@ -497,6 +497,7 @@ pub struct SlotState {
     pub shader_ps1: Shader,
     /// A home console picture stretched over the whole screen instead of kept at its shape.
     pub ps1_fill: bool,
+    pub console_video: [(Option<Shader>, Option<bool>); Platform::CONSOLE_VIDEO.len()],
     pub resume_insert: bool,
     pub resume_power_on: bool,
     pub rewind: bool,
@@ -516,6 +517,7 @@ pub struct SlotState {
     pub pixel_wallpapers_given: bool,
     pub battery_display: BatteryDisplay,
     pub language: Language,
+    pub language_picked: bool,
     pub wifi_off: bool,
     pub nickname: String,
     pub gb_core: Core,
@@ -552,6 +554,31 @@ pub struct SlotState {
 }
 
 impl SlotState {
+    pub fn console_picture(&self, platform: Platform) -> (Shader, bool) {
+        let (shader, fill) = Self::console_slot(platform)
+            .map(|index| self.console_video[index])
+            .unwrap_or_default();
+        (shader.unwrap_or(self.shader_ps1), fill.unwrap_or(self.ps1_fill))
+    }
+
+    pub fn set_console_shader(&mut self, platform: Platform, shader: Shader) {
+        if let Some(index) = Self::console_slot(platform) {
+            self.console_video[index].0 = Some(shader);
+        }
+    }
+
+    pub fn toggle_console_fill(&mut self, platform: Platform) -> bool {
+        let fill = !self.console_picture(platform).1;
+        if let Some(index) = Self::console_slot(platform) {
+            self.console_video[index].1 = Some(fill);
+        }
+        fill
+    }
+
+    fn console_slot(platform: Platform) -> Option<usize> {
+        Platform::CONSOLE_VIDEO.iter().position(|&p| p == platform)
+    }
+
     pub fn gb_colors(&self) -> GbColors {
         match self.gb_palettes {
             true => GbColors::Palette(self.gb_palette),
@@ -762,6 +789,7 @@ impl Default for SlotState {
             shader_gbc: Shader::Simpletex,
             shader_ps1: Shader::Sharp,
             ps1_fill: true,
+            console_video: Default::default(),
             resume_insert: true,
             resume_power_on: true,
             rewind: true,
@@ -779,6 +807,7 @@ impl Default for SlotState {
             pixel_wallpapers_given: false,
             battery_display: BatteryDisplay::Both,
             language: Language::French,
+            language_picked: false,
             wifi_off: false,
             nickname: String::new(),
             gb_core: Core::Gambatte,
@@ -906,6 +935,13 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("shader_gbc={}\n", s.shader_gbc.name()));
     text.push_str(&format!("shader_ps1={}\n", s.shader_ps1.name()));
     text.push_str(&format!("ps1_fill={}\n", s.ps1_fill as u8));
+    for (platform, (shader, fill)) in Platform::CONSOLE_VIDEO.into_iter().zip(s.console_video) {
+        if shader.is_some() || fill.is_some() {
+            let shader = shader.map_or("", Shader::name);
+            let fill = fill.map_or("", |value| if value { "1" } else { "0" });
+            text.push_str(&format!("video_{}={shader},{fill}\n", platform.dir_name()));
+        }
+    }
     text.push_str(&format!("dim={}\n", s.dim));
     text.push_str(&format!("saturation={}\n", s.saturation));
     text.push_str(&format!("contrast={}\n", s.contrast));
@@ -924,6 +960,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     }
     text.push_str(&format!("battery_display={}\n", s.battery_display.key()));
     text.push_str(&format!("language={}\n", s.language.key()));
+    if s.language_picked {
+        text.push_str("language_picked=1\n");
+    }
     text.push_str(&format!("rewind_console={}\n", s.rewind_console as u8));
     if s.wifi_off {
         text.push_str("wifi_off=1\n");
@@ -1028,6 +1067,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut shader_gbc = None;
     let mut shader_ps1 = None;
     let mut ps1_fill = None;
+    let mut console_video = [(None, None); Platform::CONSOLE_VIDEO.len()];
     let mut auto_load = None;
     let mut resume_insert = None;
     let mut resume_power_on = None;
@@ -1046,6 +1086,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut pixel_wallpapers_given = None;
     let mut battery_display = None;
     let mut language = None;
+    let mut language_picked = false;
     let mut wifi_off = None;
     let mut nickname = None;
     let mut gb_core = None;
@@ -1122,6 +1163,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
             "battery_display" => battery_display = BatteryDisplay::parse(value),
             "language" => language = Language::parse(value),
+            "language_picked" => language_picked = flag(value).unwrap_or(false),
             "wifi_off" => wifi_off = flag(value),
             "nickname" => nickname = Some(value.to_string()),
             "gb_core" => gb_core = Core::parse(value).filter(|c| c.runs(Platform::Gb)),
@@ -1157,7 +1199,16 @@ fn parse(text: &str) -> Option<SlotState> {
                 shader_ps1 = Shader::parse(value).filter(|s| Shader::CONSOLE.contains(s))
             }
             "ps1_fill" => ps1_fill = flag(value),
-            _ => {}
+            _ => {
+                if let Some((tag, (shader, fill))) = key
+                    .strip_prefix("video_")
+                    .zip(value.split_once(','))
+                {
+                    if let Some(index) = Platform::CONSOLE_VIDEO.iter().position(|p| p.dir_name() == tag) {
+                        console_video[index] = (Shader::parse(shader).filter(|s| Shader::CONSOLE.contains(s)), flag(fill));
+                    }
+                }
+            }
         }
     }
     let cart = cart?;
@@ -1196,6 +1247,7 @@ fn parse(text: &str) -> Option<SlotState> {
         shader_gbc: shader_gbc.or(shader_gb).unwrap_or(fallback.shader_gbc),
         shader_ps1: shader_ps1.unwrap_or(fallback.shader_ps1),
         ps1_fill: ps1_fill.unwrap_or(fallback.ps1_fill),
+        console_video,
         resume_insert: resume_insert
             .or(auto_load.map(|(insert, _)| insert))
             .unwrap_or(fallback.resume_insert),
@@ -1217,6 +1269,7 @@ fn parse(text: &str) -> Option<SlotState> {
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),
         battery_display: battery_display.unwrap_or(fallback.battery_display),
         language: language.unwrap_or(fallback.language),
+        language_picked,
         wifi_off: wifi_off.unwrap_or(fallback.wifi_off),
         nickname: nickname.unwrap_or_default(),
         gb_core: gb_core.unwrap_or(Core::Mgba),

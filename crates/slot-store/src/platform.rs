@@ -19,6 +19,10 @@ pub enum Platform {
 }
 
 impl Platform {
+    pub const CONSOLE_VIDEO: [Platform; 7] = [
+        Self::Nes, Self::Snes, Self::Md, Self::Sms, Self::Gg, Self::Ps1, Self::Psp,
+    ];
+
     #[cfg(not(feature = "nds"))]
     pub const ALL: [Platform; 11] = [
         Platform::Gba,

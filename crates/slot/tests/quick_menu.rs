@@ -18,6 +18,8 @@ use tempfile::TempDir;
 
 fn on_carousel_with(state: SlotState) -> (TempDir, App, Clock) {
     let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    // Keep the wallpaper list limited to the files each test lays out.
+    std::fs::write(d.path().join("Config/retro-palettes-v1"), b"1\n").unwrap();
     write_slot_state(
         d.path(),
         &SlotState {
@@ -39,6 +41,19 @@ fn on_carousel_with(state: SlotState) -> (TempDir, App, Clock) {
 
 fn on_carousel() -> (TempDir, App, Clock) {
     on_carousel_with(SlotState::default())
+}
+
+#[test]
+fn the_light_theme_uses_light_status_text_on_the_menu() {
+    let (_d, mut app, _) = on_carousel_with(SlotState {
+        appearance: Appearance::Light,
+        ..SlotState::default()
+    });
+    assert_eq!(app.status_ink(), slot_ui::footer_ink(true));
+    app.apply(Action::QuickMenu);
+    assert_eq!(app.status_ink(), slot_ui::footer_ink(false));
+    app.apply(Action::QuickMenu);
+    assert_eq!(app.status_ink(), slot_ui::footer_ink(true));
 }
 
 fn new_york() -> Zone {
@@ -394,15 +409,7 @@ fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
     open_at(&mut a, QuickRow::Screen);
     press(&mut a, Btn::A);
     assert_eq!(a.quick_menu(), Some(QuickRow::ScreenGeneral));
-    for want in [
-        QuickRow::ScreenGba,
-        QuickRow::ScreenGbc,
-        QuickRow::ScreenGb,
-        QuickRow::ScreenGeneral,
-        QuickRow::ScreenGba,
-        QuickRow::ScreenGbc,
-        QuickRow::ScreenGb,
-    ] {
+    for want in QuickRow::SCREEN.into_iter().cycle().skip(1).take(QuickRow::SCREEN.len() + 3) {
         press(&mut a, Btn::Down);
         assert_eq!(
             a.quick_menu(),
@@ -434,6 +441,24 @@ fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
     assert_eq!(a.quick_menu(), Some(QuickRow::Screen));
     press(&mut a, Btn::B);
     assert_eq!(a.quick_menu(), None);
+}
+
+#[test]
+fn screen_categories_save_each_console_separately_and_return_to_it() {
+    let (d, mut app, _) = on_carousel();
+    open_at(&mut app, QuickRow::ScreenSnes);
+    press(&mut app, Btn::A);
+    assert_eq!(app.quick_menu(), Some(QuickRow::ConsoleShader));
+    press(&mut app, Btn::Right);
+    press(&mut app, Btn::Down);
+    press(&mut app, Btn::Right);
+    press(&mut app, Btn::B);
+    assert_eq!(app.quick_menu(), Some(QuickRow::ScreenSnes));
+    app.flush_state();
+    let state = read_slot_state(d.path());
+    assert_ne!(state.console_picture(Platform::Snes), state.console_picture(Platform::Nes));
+    assert_eq!(state.console_picture(Platform::Nes), (Shader::Sharp, true));
+    assert!(!state.console_picture(Platform::Snes).1);
 }
 
 #[test]

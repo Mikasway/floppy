@@ -1,23 +1,27 @@
-Floppy (construit sur slot v1.16.0, build H700 : RG34XXSP, RG35XXH, RG35XXSP...)
+Floppy 3.0.3 (construit sur slot v1.16.0, build H700 : RG34XXSP, RG35XXH, RG35XXSP...)
 Game Boy, Game Boy Color, GBA + NES, Super Nintendo, Mega Drive, Master System, Game Gear,
 PlayStation et PSP
 ==========================================================================================
 
 INSTALLATION
-Copie le contenu de ce dossier à la racine de ta carte SD, par-dessus l'installation
-slot v1.16.0 ou slot-enhanced existante.
+Floppy nécessite BaseOS. Pour une carte neuve, flashe l'image qui correspond à ta console
+sur la carte TF1 après avoir sauvegardé son contenu. Le flash efface cette carte.
+Téléchargement BaseOS : https://github.com/pvaibhav/BaseOS/releases/latest
+Guide : https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide
+Copie le contenu de ce dossier à la racine du volume BASEOS sur TF1 ou sur la carte TF2
+dédiée à Floppy. Le dossier System/ doit être à la racine. Si BaseOS est déjà installé,
+tu peux directement copier les fichiers de Floppy.
 System/slot est remplacé ; tes jeux, sauvegardes et réglages restent.
+Sur une carte neuve, choisis Français ou English au premier démarrage, puis règle l'heure.
 
 NOUVEAU : MODE PIXEL, FONDS D'ÉCRAN, ÉCRAN DE DÉMARRAGE
   Mode pixel (Réglages > Étagère > Mode pixel)
     Tout le texte de Floppy passe en police pixel : menus, légendes, barre d'état, étiquettes.
     Floppy redémarre tout seul quand on change ce réglage.
   Fonds d'écran (Réglages > Étagère > Fond d'écran)
-    Floppy (le fond de Floppy, choisi sur une carte neuve) et six fonds pixel art : Cosmos,
-    Crépuscule, Désert, Forêt, Montagnes, Ville la nuit. Le bureau en bois de slot est là
-    aussi : Bureau et Bureau flou (ex-Slot et Slot Blur, renommés tout seuls).
-    Floppy les pose une fois dans Wallpapers/ ; supprimés, ils ne reviennent pas. Tes propres
-    .png vont dans Wallpapers/ (720 x 480 sur RG34XXSP, 640 x 480 sur RG35XX).
+    Les sept décors pixel art d'origine reviennent, avec Coin portables Game Boy,
+    TechDweeb et Retro Game Corps. Sur une carte neuve, Floppy est le fond initial.
+    Tes fonds personnels se placent dans Wallpapers/.
   Écran de démarrage (Réglages > Système > Écran de démarrage)
     Floppy (le logo de Floppy), Original (le logo d'origine de la console, gardé de côté) ou
     l'un des écrans pixel : Pixel Aube, Pixel Nuit, Pixel Cosmos, Pixel Rétro.
@@ -47,6 +51,12 @@ SUR L'ÉTAGÈRE (TOUTES LES CONSOLES)
                La liste est dans Config/finished.txt.
   Y            favori ; Y maintenu : ajouter à une collection.
   SELECT maintenu : choisir plusieurs jeux (collections).
+
+ÉCRAN
+  Chaque console a sa rubrique. NES, Super Nintendo, Mega Drive, Master System,
+  Game Gear, PlayStation et PSP enregistrent séparément le filtre et le cadrage.
+  L'application PPSSPP utilise les filtres LCD de Floppy et ses propres réglages
+  pour les autres filtres et le cadrage.
 
 CŒURS (dans System/)
   fceumm_libretro.so          NES

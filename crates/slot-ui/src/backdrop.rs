@@ -20,10 +20,10 @@ pub const SLOT_BLUR_WALLPAPER_PNG: &[u8] =
     include_bytes!("../../../assets/background_default_blur.png");
 const BLUR_PNG: &[u8] = SLOT_BLUR_WALLPAPER_PNG;
 
-/// Floppy's own wallpaper (tools/pixel-art/make_art.py): where a new card starts.
+/// Floppy's game room wallpaper: where a new card starts.
 pub const FLOPPY_WALLPAPER_PNG: &[u8] = include_bytes!("../../../assets/wallpapers/Floppy.png");
 
-/// Floppy's pixel-art wallpapers (tools/pixel-art/make_art.py), given to the card once.
+/// Floppy's built-in pixel-art wallpapers.
 pub const PIXEL_WALLPAPERS: [(&str, &[u8]); 6] = [
     ("Cosmos.png", include_bytes!("../../../assets/wallpapers/Cosmos.png")),
     ("Crépuscule.png", include_bytes!("../../../assets/wallpapers/Crépuscule.png")),
@@ -31,6 +31,12 @@ pub const PIXEL_WALLPAPERS: [(&str, &[u8]); 6] = [
     ("Forêt.png", include_bytes!("../../../assets/wallpapers/Forêt.png")),
     ("Montagnes.png", include_bytes!("../../../assets/wallpapers/Montagnes.png")),
     ("Ville la nuit.png", include_bytes!("../../../assets/wallpapers/Ville la nuit.png")),
+];
+
+pub const RETRO_PALETTES: [(&str, &[u8]); 3] = [
+    ("RVB 16 bits.png", include_bytes!("../../../assets/wallpapers/RVB 16 bits.png")),
+    ("Noir et blanc.png", include_bytes!("../../../assets/wallpapers/Noir et blanc.png")),
+    ("Gris console.png", include_bytes!("../../../assets/wallpapers/Gris console.png")),
 ];
 
 const SCRIM: f32 = 0.62;

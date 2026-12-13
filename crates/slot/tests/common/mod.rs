@@ -427,6 +427,9 @@ pub fn app_booting_at(root: &Path, secs: i64) -> (App, Clock) {
     let mut a = App::boot(root);
     let (power, _, clock) = rig(root, Duration::from_secs(60), secs);
     a.set_power(power);
+    if matches!(a.quick_menu(), Some(slot_ui::QuickRow::ChooseFrench | slot_ui::QuickRow::ChooseEnglish)) {
+        a.apply(slot_input::Action::GbaDown(slot_input::Btn::A));
+    }
     (a, clock)
 }
 

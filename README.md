@@ -13,7 +13,7 @@ Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
 </p>
 
 <p align="center">
-<a href="https://github.com/Mikasway/floppy/releases/latest"><b>⬇ Télécharger Floppy</b></a> ·
+<a href="https://github.com/Mikasway/floppy/releases/download/v3.0.3/floppy-v3.0.3-h700.zip"><b>⬇ Télécharger Floppy 3.0.3</b></a> ·
 <a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
 <a href="#-nouveau--le-mode-pixel"><b>Mode pixel</b></a> ·
 <a href="#installation"><b>Installer</b></a> ·
@@ -39,8 +39,8 @@ Merci à [slot.](https://github.com/slot-cfw/slot) pour l'idée de départ : on 
 de là, avec toutes les nouveautés ci-dessous.
 
 > [!TIP]
-> **[Télécharger Floppy 3.0.0 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.0/floppy-v3.0.0-h700.zip)** · 80,3 Mo
-> Depuis une version 2.x, sauvegarde ta carte SD et suis le [guide d’installation](#installation).
+> **[Télécharger Floppy 3.0.3 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.3/floppy-v3.0.3-h700.zip)**
+> BaseOS est requis. Suis le [guide d’installation](#installation) pour préparer ta carte SD.
 
 ## 🔗 Nouveau : la synchro entre consoles
 
@@ -75,9 +75,6 @@ jamais en clair sur le réseau. *Délier cette console* la sort du groupe sans r
 
 ## ✨ Nouveau : le mode pixel
 
-<p align="center"><img src=".github/resources/pixel/ecrans.png" alt="Sur la console : l'écran de démarrage Pixel Aube, le menu Système en police pixel, et l'étagère PSP sur le fond Crépuscule" width="100%"></p>
-<p align="center"><i>Écran de démarrage « Pixel Aube », réglages en police pixel, étagère sur le fond « Crépuscule ».</i></p>
-
 Trois réglages pour faire de la console un petit objet pixel art, du démarrage jusqu'à l'étagère.
 
 ### 🕹️ Mode pixel
@@ -89,18 +86,20 @@ Tout le texte de Floppy passe en **police pixel** : menus, légendes des boutons
 lissage : elles restent nettes à toutes les tailles, avec les accents, le Œ et le −. Floppy redémarre
 quand on change le réglage, comme pour la langue.
 
-### 🌆 Six fonds d'écran pixel art
+### 🌆 Fonds d'écran pixel art
 
 *Réglages > Étagère > Fond d'écran*
 
-<p align="center"><img src=".github/resources/pixel/fonds.png" alt="Les six fonds d'écran pixel art : Crépuscule, Cosmos, Ville la nuit, Forêt, Montagnes, Désert" width="100%"></p>
+<p align="center"><img src=".github/resources/pixel/fonds.png" alt="Les dix fonds Floppy 3.0.3 et leur cadrage H700" width="100%"></p>
 
-**Crépuscule**, **Cosmos**, **Ville la nuit**, **Forêt**, **Montagnes** et **Désert**, dessinés en
-240 × 160 puis agrandis trois fois. Tous de nuit ou au crépuscule, pour que les cartouches et le
-texte blanc restent lisibles par-dessus. Ils s'ajoutent à **Floppy**, le fond de Floppy (des
-disquettes dans la nuit, choisi sur une carte neuve), et au bureau en bois de slot, *Bureau* et
-*Bureau flou* (les anciens *Slot* et *Slot Blur*, renommés tout seuls à la mise à jour) dans
-`Wallpapers/` ; on peut en supprimer ou y poser ses propres `.png`.
+Les sept décors pixel art d’origine reviennent, de **Cosmos** à **Ville la nuit**.
+**Coin portables Game Boy**, **TechDweeb** et **Retro Game Corps** complètent la collection,
+avec un cadrage dédié en 720 × 480, 640 × 480 et 720 × 720. Une carte neuve s’ouvre sur **Floppy**.
+Tes fonds personnels se placent dans `Wallpapers/`.
+
+La façade suit la console de la cartouche sélectionnée. Neuf styles clair et sombre viennent
+de [slot. for Android](https://github.com/Baggio94/slot-for-android), dont les façades NES et
+Famicom distinctes. Floppy ajoute ses propres variantes PlayStation et PSP.
 
 <a id="boot-logo"></a>
 
@@ -108,7 +107,7 @@ disquettes dans la nuit, choisi sur une carte neuve), et au bureau en bois de sl
 
 *Réglages > Système > Écran de démarrage*
 
-<p align="center"><img src=".github/resources/pixel/demarrage.png" alt="Les quatre écrans de démarrage pixel : Pixel Aube, Pixel Nuit, Pixel Cosmos, Pixel Rétro" width="100%"></p>
+<p align="center"><img src=".github/resources/pixel/demarrage.png" alt="Le logo Floppy et les variantes Pixel Aube, Pixel Nuit, Pixel Cosmos et Pixel Rétro" width="100%"></p>
 
 | Choix | Ce qui s'affiche à l'allumage |
 |---|---|
@@ -174,13 +173,18 @@ arrivant sur son étagère, dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS
 
 ## Installation
 
-Pour passer d’une ancienne installation à Floppy, effectue la première mise à jour par carte SD. Les anciens clients ne reconnaissent pas le nom des nouvelles archives.
+**BaseOS est requis.** Floppy 3.0.3 a été vérifié sur une RG34XX SP avec BaseOS 1.5.5.
 
-1. Télécharge `floppy-vX.Y.Z-h700.zip` dans les
-   [releases](https://github.com/Mikasway/floppy/releases).
-2. Copie le contenu du zip à la racine de la carte SD (par-dessus slot v1.16.0 ou slot-enhanced) : tes jeux,
-   sauvegardes et réglages sont gardés.
-3. Range tes jeux dans `Games/<CONSOLE>` (voir le tableau), puis lance la console.
+1. Sur une carte neuve, sauvegarde d’abord son contenu, puis flashe la version de BaseOS prévue
+   pour ton modèle sur la carte TF1. Le flash efface cette carte. [Télécharger BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest) · [Guide officiel BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide)
+2. Décompresse Floppy et copie **le contenu** du dossier `floppy-v3.0.3` à la racine du volume
+   `BASEOS` sur TF1, ou de la carte TF2 dédiée à Floppy. Le dossier `System/` doit être à la racine.
+   [Télécharger Floppy 3.0.3 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.3/floppy-v3.0.3-h700.zip)
+3. Place tes jeux dans `Games/<CONSOLE>` puis démarre la console. Sur une carte neuve, Floppy te
+   demande la langue avant de régler l’heure.
+
+Si BaseOS est déjà installé, passe directement à l’étape 2. Pour migrer d’une ancienne version
+de slot ou de Floppy, sauvegarde ta carte et copie la mise à jour par-dessus l’installation existante.
 
 Les versions suivantes s'installent depuis la console : *Réglages > Système > Mises à jour*.
 Toute seule, quand elle est sur l'étagère avec le Wi-Fi, la console regarde s'il y a une nouvelle
@@ -295,8 +299,8 @@ Floppy réunit le travail de beaucoup de monde :
 - Police du mode pixel : [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type
   Project, licence SIL OFL 1.1), avec son em ajusté pour tomber sur la grille de pixels ; renommée
   « Floppy Pixel » comme le demande la licence.
-- Fonds d'écran et écrans de démarrage pixel art : dessinés pour Floppy par
-  `tools/pixel-art/make_art.py`.
+- Fonds d'écran et écrans de démarrage pixel art : illustrations originales pour Floppy,
+  générées avec ImageGen et adaptées à la définition de l'écran.
 
 Le détail des licences est dans `System/licenses/` de chaque release. Floppy est un projet
 indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
@@ -310,5 +314,4 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
   *Cart label lists* lance `tools/make-cart-labels.py` et y ajoute les listes et des photos
   d'exemple pour vérifier les découpes.
 - Le cœur PPSSPP libretro se construit avec `cores/ppsspp/build.sh`.
-- Les fonds d'écran et écrans de démarrage pixel art se redessinent avec
-  `python tools/pixel-art/make_art.py` (Pillow seulement) ; voir `tools/pixel-art/README.md`.
+- Voir `tools/pixel-art/README.md` pour les formats des fonds d'écran et des logos.

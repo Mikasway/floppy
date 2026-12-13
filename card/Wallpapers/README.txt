@@ -2,14 +2,9 @@
 
 Add .png files here. Pick one in Settings > Shelf > Wallpaper.
 
-Floppy.png is Floppy's own; a new card starts on it. Bureau.png and
-Bureau flou.png are slot's wooden desk (they were Slot.png and Slot
-Blur.png before Floppy). Delete any of them if you don't want them;
-they won't come back.
-
-Floppy, Cosmos, Crépuscule, Désert, Forêt, Montagnes and Ville la nuit
-are pixel art, drawn at 240 x 160 and scaled up three times. Floppy
-puts them here once; deleted, they won't come back either.
+Floppy adds six pixel-art wallpapers on the first boot after installation.
+A new card starts on Salle de jeux SNES. Existing wallpaper files are kept.
+After the collection is installed, deleted wallpapers stay deleted.
 
 Make it your screen size:
 
@@ -20,8 +15,12 @@ Make it your screen size:
   RG 35XXSP      640 x 480
   RG 35XX Plus   640 x 480
   RG 35XX-H      640 x 480
+  RG 40XX        640 x 480
   RG 28XX        640 x 480
+  RG CubeXX      720 x 720
 
+Put a size-specific version in Formats/<width>x<height>/ with the same
+filename as its parent wallpaper. The PNG in Wallpapers/ is the menu entry.
 Other sizes are scaled to fill the screen and cropped from the centre.
 
 Pick Per Shelf to change wallpaper with the shelf. Name the files:

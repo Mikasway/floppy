@@ -17,7 +17,7 @@ use slot_ui::{
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
     repair_legends, slot_back, slot_back_light, slot_front, slot_front_light, socket_face,
     socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
-    update_legends, wallpaper_face, word_ink, BezelArt, CartFace, GbShell, Icon, LinkBadge,
+    update_legends, word_ink, BezelArt, CartFace, GbShell, Icon, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
     UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
@@ -822,6 +822,48 @@ impl Frontend {
         self.session
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
+        macro_rules! console_slot {
+            ($name:literal) => {
+                [
+                    [include_bytes!(concat!("../../../assets/android-slots/slot_back_", $name, "_dark.png")).as_slice(),
+                     include_bytes!(concat!("../../../assets/android-slots/slot_front_", $name, "_dark.png")).as_slice()],
+                    [include_bytes!(concat!("../../../assets/android-slots/slot_back_", $name, "_light.png")).as_slice(),
+                     include_bytes!(concat!("../../../assets/android-slots/slot_front_", $name, "_light.png")).as_slice()],
+                ]
+            };
+        }
+        for (platform, famicom, files) in [
+            (slot_store::Platform::Gb, false, console_slot!("gb")),
+            (slot_store::Platform::Gbc, false, console_slot!("gbc")),
+            (slot_store::Platform::Gba, false, console_slot!("gba")),
+            (slot_store::Platform::Nes, false, console_slot!("nes")),
+            (slot_store::Platform::Nes, true, console_slot!("fc")),
+            (slot_store::Platform::Snes, false, console_slot!("snes")),
+            (slot_store::Platform::Md, false, console_slot!("md")),
+            (slot_store::Platform::Sms, false, console_slot!("sms")),
+            (slot_store::Platform::Gg, false, console_slot!("gg")),
+        ] {
+            let faces = files.map(|[back, front]| {
+                let mut upload = |bytes| {
+                    let (rgba, w, h) = slot_ui::decode_png_bytes(bytes).expect("console slot texture");
+                    compositor.create_texture_nearest(w, h, &rgba)
+                };
+                (upload(back), upload(front))
+            });
+            self.session.app_mut().set_console_slot_faces(platform, famicom, faces);
+        }
+        for platform in [slot_store::Platform::Ps1, slot_store::Platform::Psp] {
+            let faces = [false, true].map(|light| {
+                let back = if light { slot_back_light() } else { slot_back() };
+                let front = if light { slot_front_light() } else { slot_front() };
+                let front = optical_slot_front(front, platform, light);
+                (
+                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, back),
+                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, &front),
+                )
+            });
+            self.session.app_mut().set_console_slot_faces(platform, false, faces);
+        }
         let slot = {
             let mut upload =
                 |bytes: &[u8]| compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes);
@@ -2113,6 +2155,38 @@ fn sync_binding_faces(app: &mut App, compositor: &mut Compositor) {
     }
 }
 
+fn optical_slot_front(front: &[u8], platform: slot_store::Platform, light: bool) -> Vec<u8> {
+    let mut rgba = front.to_vec();
+    let (colour, detail) = match (platform, light) {
+        (slot_store::Platform::Ps1, true) => ([104, 110, 117], [127, 163, 109]),
+        (slot_store::Platform::Ps1, false) => ([57, 61, 66], [108, 153, 90]),
+        (_, true) => ([67, 74, 88], [95, 155, 194]),
+        (_, false) => ([51, 56, 67], [87, 141, 188]),
+    };
+    let mut paint = |x: usize, y: usize, w: usize, h: usize, rgb: [u8; 3]| {
+        for row in y..y + h {
+            for col in x..x + w {
+                let index = (row * slot_ui::SLOT_W as usize + col) * 4;
+                rgba[index..index + 3].copy_from_slice(&rgb);
+            }
+        }
+    };
+    if platform == slot_store::Platform::Ps1 {
+        paint(100, 19, 40, 4, colour);
+        paint(96, 23, 48, 12, colour);
+        paint(100, 35, 40, 4, colour);
+        paint(106, 28, 12, 3, detail);
+        paint(576, 23, 48, 12, colour);
+    } else {
+        paint(93, 24, 58, 12, colour);
+        paint(101, 28, 8, 3, detail);
+        for x in [574, 584, 594, 604, 614] {
+            paint(x, 24, 4, 12, colour);
+        }
+    }
+    rgba
+}
+
 fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
     let ink = app.status_ink();
     if clocks.ink != ink {
@@ -2388,8 +2462,7 @@ fn sync_shelf_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut 
         state.shelf_primed = Some(size);
         if let Some(name) = &shown {
             if state.shelf_asked.insert((name.clone(), size)) {
-                let path = root.join("Wallpapers").join(name);
-                if let Some(rgba) = wallpaper_face(&path, size.0, size.1) {
+                if let Some(rgba) = crate::wallpaper::load(&root, name, size) {
                     let id = compositor.create_texture(size.0, size.1, &rgba);
                     state.shelf_faces.insert((name.clone(), size), id);
                 }
@@ -2525,8 +2598,7 @@ fn sync_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut Wallpa
         if let Some((name, _)) = &shown {
             if let Some(rgba) = app
                 .root()
-                .map(|root| root.join("Wallpapers").join(name))
-                .and_then(|path| wallpaper_face(&path, w, h))
+                .and_then(|root| crate::wallpaper::load(root, name, (w, h)))
             {
                 let id = match state.tex {
                     Some(id) => {

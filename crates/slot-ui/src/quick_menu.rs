@@ -5,7 +5,7 @@ use crate::plate::{blit, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
 use crate::text;
-use slot_store::{CarouselAction, GameButton, Shortcut};
+use slot_store::{CarouselAction, GameButton, Platform, Shortcut};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum QuickRow {
@@ -160,10 +160,22 @@ pub enum QuickRow {
     SnesCore,
     Cheats,
     System,
+    ShelfFinish,
+    ChooseFrench,
+    ChooseEnglish,
+    ScreenNes,
+    ScreenSnes,
+    ScreenMd,
+    ScreenSms,
+    ScreenGg,
+    ScreenPs1,
+    ScreenPsp,
+    ConsoleShader,
+    ConsoleScale,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 149 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 161 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -315,6 +327,18 @@ impl QuickRow {
         QuickRow::SnesCore,
         QuickRow::Cheats,
         QuickRow::System,
+        QuickRow::ShelfFinish,
+        QuickRow::ChooseFrench,
+        QuickRow::ChooseEnglish,
+        QuickRow::ScreenNes,
+        QuickRow::ScreenSnes,
+        QuickRow::ScreenMd,
+        QuickRow::ScreenSms,
+        QuickRow::ScreenGg,
+        QuickRow::ScreenPs1,
+        QuickRow::ScreenPsp,
+        QuickRow::ConsoleShader,
+        QuickRow::ConsoleScale,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -409,11 +433,12 @@ impl QuickRow {
         QuickRow::ControlsInGame,
     ];
 
-    pub const SHELF_KEYS: [QuickRow; 4] = [
+    pub const SHELF_KEYS: [QuickRow; 5] = [
         QuickRow::ShelfPrev,
         QuickRow::ShelfNext,
         QuickRow::ShelfFavorite,
         QuickRow::ShelfForget,
+        QuickRow::ShelfFinish,
     ];
 
     pub const COLLECTION_KEYS: [QuickRow; 2] = [QuickRow::CollPrev, QuickRow::CollNext];
@@ -455,12 +480,35 @@ impl QuickRow {
         QuickRow::ScSunlightUp,
     ];
 
-    pub const SCREEN: [QuickRow; 4] = [
+    pub const SCREEN: [QuickRow; 11] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
         QuickRow::ScreenGb,
+        QuickRow::ScreenNes,
+        QuickRow::ScreenSnes,
+        QuickRow::ScreenMd,
+        QuickRow::ScreenSms,
+        QuickRow::ScreenGg,
+        QuickRow::ScreenPs1,
+        QuickRow::ScreenPsp,
     ];
+
+    pub const SCREEN_CONSOLE: [QuickRow; 2] = [QuickRow::ConsoleShader, QuickRow::ConsoleScale];
+    pub const LANGUAGE_SETUP: [QuickRow; 2] = [QuickRow::ChooseFrench, QuickRow::ChooseEnglish];
+
+    pub fn screen_console(self) -> Option<Platform> {
+        Some(match self {
+            QuickRow::ScreenNes => Platform::Nes,
+            QuickRow::ScreenSnes => Platform::Snes,
+            QuickRow::ScreenMd => Platform::Md,
+            QuickRow::ScreenSms => Platform::Sms,
+            QuickRow::ScreenGg => Platform::Gg,
+            QuickRow::ScreenPs1 => Platform::Ps1,
+            QuickRow::ScreenPsp => Platform::Psp,
+            _ => return None,
+        })
+    }
 
     pub const SCREEN_GENERAL: [QuickRow; 4] = [
         QuickRow::Brightness,
@@ -552,6 +600,10 @@ impl QuickRow {
 
     pub fn page(self) -> &'static [QuickRow] {
         match self {
+            QuickRow::ChooseFrench | QuickRow::ChooseEnglish => &QuickRow::LANGUAGE_SETUP,
+            QuickRow::ConsoleShader | QuickRow::ConsoleScale => &QuickRow::SCREEN_CONSOLE,
+            QuickRow::ShelfFinish => &QuickRow::SHELF_KEYS,
+            r if r.screen_console().is_some() => &QuickRow::SCREEN,
             QuickRow::ScreenGeneral
             | QuickRow::ScreenGba
             | QuickRow::ScreenGbc
@@ -709,12 +761,15 @@ impl QuickRow {
             &QuickRow::SCREEN,
             &QuickRow::NETWORK,
             &QuickRow::CONTROL_PAGES,
+            &QuickRow::SYNC,
+            &QuickRow::LANGUAGE_SETUP,
         ]
         .contains(&self.page())
     }
 
     pub fn child(self) -> Option<QuickRow> {
         match self {
+            r if r.screen_console().is_some() => Some(QuickRow::ConsoleShader),
             QuickRow::Screen => Some(QuickRow::SCREEN[0]),
             QuickRow::Game => Some(QuickRow::GAME[0]),
             QuickRow::Settings => Some(QuickRow::SETTINGS[0]),
@@ -876,6 +931,18 @@ impl QuickRow {
             | QuickRow::ShelfForget
             | QuickRow::CollPrev
             | QuickRow::CollNext => self.carousel_action().map_or("", CarouselAction::label),
+            QuickRow::ShelfFinish => "Mark as Finished (Hold X)",
+            QuickRow::ChooseFrench => "Français",
+            QuickRow::ChooseEnglish => "English",
+            QuickRow::ScreenNes => "NES",
+            QuickRow::ScreenSnes => "Super Nintendo",
+            QuickRow::ScreenMd => "Mega Drive",
+            QuickRow::ScreenSms => "Master System",
+            QuickRow::ScreenGg => "Game Gear",
+            QuickRow::ScreenPs1 => "PlayStation",
+            QuickRow::ScreenPsp => "PSP",
+            QuickRow::ConsoleShader => "Shader",
+            QuickRow::ConsoleScale => "Scale",
             QuickRow::PlayScreen => "Screen",
             QuickRow::PlayGameplay => "Gameplay",
             QuickRow::Shader => "Shader",
@@ -956,6 +1023,15 @@ impl QuickRow {
                 | QuickRow::SyncLink
                 | QuickRow::SyncJoin
                 | QuickRow::SyncUnlink
+                | QuickRow::ChooseFrench
+                | QuickRow::ChooseEnglish
+                | QuickRow::ScreenNes
+                | QuickRow::ScreenSnes
+                | QuickRow::ScreenMd
+                | QuickRow::ScreenSms
+                | QuickRow::ScreenGg
+                | QuickRow::ScreenPs1
+                | QuickRow::ScreenPsp
         )
     }
 
@@ -1712,65 +1788,8 @@ pub(crate) fn button_face(which: ButtonLegend) -> UndoFace {
     }
 }
 
-const ARROW_EDGE: u32 = 480;
-
 pub(crate) fn up_down_pair() -> UndoFace {
-    let (left, lw, lh) = button_legend(ButtonLegend::Left);
-    let (right, rw, rh) = button_legend(ButtonLegend::Right);
-    join(
-        (&arrow_turned(left, lw, lh), lw, lh),
-        (&arrow_turned(right, rw, rh), rw, rh),
-    )
-}
-
-fn arrow_turned(px: &[u8], w: u32, h: u32) -> Vec<u8> {
-    let (w, h) = (w as usize, h as usize);
-    let margin = h / 5;
-    let ink = |x: usize, y: usize| {
-        let at = (y * w + x) * 4;
-        match px[at + 3] {
-            255 => px[at..at + 3].iter().map(|&c| c as u32).sum::<u32>(),
-            _ => u32::MAX,
-        }
-    };
-    let seed = (margin..h - margin)
-        .flat_map(|y| (margin..w - margin).map(move |x| (x, y)))
-        .min_by_key(|&(x, y)| ink(x, y));
-    let mut arrow = Vec::new();
-    let mut seen = vec![false; w * h];
-    let mut todo: Vec<(usize, usize)> = seed.into_iter().collect();
-    while let Some((x, y)) = todo.pop() {
-        if x >= w || y >= h || seen[y * w + x] || ink(x, y) > ARROW_EDGE {
-            continue;
-        }
-        seen[y * w + x] = true;
-        arrow.push((x, y));
-        todo.extend([
-            (x + 1, y),
-            (x.wrapping_sub(1), y),
-            (x, y + 1),
-            (x, y.wrapping_sub(1)),
-        ]);
-    }
-    let mut out = px.to_vec();
-    let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
-        arrow.iter().map(|p| p.0).min(),
-        arrow.iter().map(|p| p.0).max(),
-        arrow.iter().map(|p| p.1).min(),
-        arrow.iter().map(|p| p.1).max(),
-    ) else {
-        return out;
-    };
-    let side = (x1 - x0).max(y1 - y0) + 3;
-    let (left, top) = ((x0 + x1 - side) / 2, (y0 + y1 - side) / 2);
-    for y in 0..side {
-        for x in 0..side {
-            let from = ((top + side - 1 - x) * w + left + y) * 4;
-            let to = ((top + y) * w + left + x) * 4;
-            out[to..to + 4].copy_from_slice(&px[from..from + 4]);
-        }
-    }
-    out
+    button_pair(ButtonLegend::Up, ButtonLegend::Down)
 }
 
 pub(crate) fn button_pair(left: ButtonLegend, right: ButtonLegend) -> UndoFace {
@@ -1871,16 +1890,39 @@ impl QuickMenu<'_> {
         let Some(faces) = self.faces else {
             return;
         };
-        let (right, pad) = (self.canvas.w - QUICK_EDGE, MENU_PAD as f32);
-        let main_w = self
-            .row
-            .page()
+        if self.row.page() == QuickRow::LANGUAGE_SETUP {
+            let (tex, w, h) = faces.labels[QuickRow::Language.index()][1];
+            let top = quick_row_top(self.canvas, self.row.page()[0], self.hidden) - QUICK_PITCH;
+            push(out, tex, self.canvas.centred(w as f32), top, w, h);
+        }
+        let pad = MENU_PAD as f32;
+        let shown = self.row.shown(self.hidden);
+        let sync = self.row.page() == QuickRow::SYNC;
+        let layout_rows = if sync { shown.as_slice() } else { self.row.page() };
+        let main_w = layout_rows
             .iter()
             .filter_map(|r| faces.labels.get(r.index()))
             .map(|l| l[1].1)
             .max()
             .unwrap_or(0);
-        let shown = self.row.shown(self.hidden);
+        let value_w = [QuickRow::SyncLink, QuickRow::SyncPeers, QuickRow::SyncNow]
+            .into_iter()
+            .zip(self.sync)
+            .filter(|(row, _)| shown.contains(row))
+            .filter_map(|(_, faces)| faces.map(|pair| pair[1].1))
+            .max()
+            .unwrap_or(0);
+        let group_w = if sync && value_w > 0 {
+            (main_w as f32 + value_w as f32 - 2.0 * pad + QUICK_VALUE_GAP)
+                .min(self.canvas.w - 2.0 * QUICK_EDGE)
+        } else {
+            main_w as f32
+        };
+        let right = if sync && value_w > 0 {
+            (self.canvas.w + group_w) / 2.0 - pad
+        } else {
+            self.canvas.w - QUICK_EDGE
+        };
         let (start, len) = quick_window(self.canvas, self.row, self.hidden);
         for row in shown.into_iter().skip(start).take(len) {
             let y = quick_row_top_at(self.canvas, row, self.row, self.hidden) + TYPE_DROP;
@@ -1888,7 +1930,7 @@ impl QuickMenu<'_> {
             let mut label_end = QUICK_LABEL_X;
             if let Some(&(tex, w, h)) = faces.labels.get(row.index()).map(|l| &l[lit as usize]) {
                 let x = match row.centred() {
-                    true => self.canvas.centred(main_w as f32),
+                    true => self.canvas.centred(group_w),
                     false => QUICK_LABEL_X - pad,
                 };
                 label_end = x + w as f32 - pad;
@@ -2045,6 +2087,7 @@ fn scrolls(page: &[QuickRow]) -> bool {
         &QuickRow::GENERAL,
         &QuickRow::PLAY_SCREEN,
         &QuickRow::SYSTEM,
+        &QuickRow::SCREEN,
     ]
     .contains(&page)
 }

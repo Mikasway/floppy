@@ -1,15 +1,23 @@
 # Pixel art
 
-`make_art.py` draws Floppy's pixel-art wallpapers and boot screens from scratch
-(Pillow only): each on a 240 x 160 canvas, upscaled x3 to 720 x 480.
+`make_art.py` draws the original Floppy pixel-art collection from scratch
+(Pillow only). It writes to its own directory for comparison with the current
+artwork.
 
     python tools/pixel-art/make_art.py
 
-It writes next to itself: `wallpapers/` (720 x 480 PNG) and `bootscreens/`
-(720 x 480 BMP). Where they go:
+The current edition uses original ImageGen illustrations prepared on a 240 × 160
+pixel grid. The committed files are the inputs to Floppy:
 
-- `assets/wallpapers/*.png`: the wallpapers as drawn. Floppy carries them inside
-  its binary and writes them to the card's `Wallpapers/` once, because an
-  update only replaces `System/`.
-- `card/System/Bootscreens/*.bmp`: the boot screens shrunk back to 240 x 160
-  (nearest neighbour, exact). Floppy blows them up by whole pixels to the panel.
+- `assets/wallpapers/*.png` contains 720 × 480 PNGs with 3× nearest-neighbor pixels.
+  Floppy embeds these files and copies them to the SD card. The 3.0.0 factory
+  images are updated if they still match their original fingerprints.
+  To supply a native layout on the card, add a PNG with the same name under
+  `Wallpapers/Formats/640x480/`, `Wallpapers/Formats/720x480/`, or
+  `Wallpapers/Formats/720x720/`. The PNG directly under `Wallpapers/` is the menu
+  entry and fallback.
+- `card/System/Bootscreens/*.bmp` contains the 240 × 160 RGB boot variants.
+  A custom screen of the same name on the card takes priority.
+- `card/System/bootlogo.bmp` contains the 480 × 320 RGB default logo. Its corners
+  and background share one exact color because the update screen also uses it
+  as a transparency key.

@@ -127,6 +127,7 @@ Every shelf key goes back to its default.|Chaque touche d'étagère reprend sa v
 Every shortcut goes back to its default.|Chaque raccourci reprend sa valeur par défaut.
 Existing|Existant
 Finished|Terminé
+Mark as Finished (Hold X)|Marquer comme terminé (X maintenu)
 Cheats|Cheats
 Cheat on|Cheat activé
 Cheat off|Cheat désactivé

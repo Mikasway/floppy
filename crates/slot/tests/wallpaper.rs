@@ -1,19 +1,23 @@
 mod common;
 
 use slot::app::App;
-use slot::wallpaper::{pick, WallpaperLoader};
+use slot::wallpaper::{pick, LoadedWallpaper, WallpaperLoader};
 use slot_store::{write_slot_state, Platform, Recent, SlotState, WallpaperPick};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 fn write_png(dir: &Path, name: &str) {
+    write_png_with_value(dir, name, 0);
+}
+
+fn write_png_with_value(dir: &Path, name: &str, value: u8) {
     let f = std::fs::File::create(dir.join(name)).unwrap();
     let mut e = png::Encoder::new(std::io::BufWriter::new(f), 2, 2);
     e.set_color(png::ColorType::Rgb);
     e.set_depth(png::BitDepth::Eight);
     e.write_header()
         .unwrap()
-        .write_image_data(&[0u8; 12])
+        .write_image_data(&[value; 12])
         .unwrap();
 }
 
@@ -155,17 +159,43 @@ fn the_loader_decodes_a_wallpaper_on_its_own_thread() {
     let loader = WallpaperLoader::spawn();
     loader.request(d.path(), "broken.png", (4, 4));
     loader.request(d.path(), "GBA.png", (4, 4));
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let done = loop {
-        if let Some(done) = loader.take() {
-            break done;
-        }
-        assert!(std::time::Instant::now() < until, "nothing came back");
-        std::thread::yield_now();
-    };
+    let done = take_wallpaper(&loader);
     assert_eq!(done.name, "GBA.png");
     assert_eq!(done.size, (4, 4));
     assert_eq!(done.rgba.len(), 4 * 4 * 4);
+}
+
+fn take_wallpaper(loader: &WallpaperLoader) -> LoadedWallpaper {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        if let Some(done) = loader.take() {
+            return done;
+        }
+        assert!(std::time::Instant::now() < until, "nothing came back");
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn wallpapers_prefer_a_valid_variant_for_the_current_format() {
+    let (card, wallpapers) = papers(&["Desk.png"]);
+    let variant = wallpapers.join("Formats/4x3");
+    std::fs::create_dir_all(&variant).unwrap();
+    write_png_with_value(&variant, "Desk.png", 91);
+    let loader = WallpaperLoader::spawn();
+
+    loader.request(card.path(), "Desk.png", (4, 3));
+    let preferred = take_wallpaper(&loader);
+    assert_eq!(preferred.name, "Desk.png");
+    assert_eq!(preferred.size, (4, 3));
+    assert_eq!(preferred.rgba[..4], [91, 91, 91, 255]);
+
+    loader.request(card.path(), "Desk.png", (3, 3));
+    assert_eq!(take_wallpaper(&loader).rgba[..4], [0, 0, 0, 255]);
+
+    std::fs::write(variant.join("Desk.png"), b"invalid image").unwrap();
+    loader.request(card.path(), "Desk.png", (4, 3));
+    assert_eq!(take_wallpaper(&loader).rgba[..4], [0, 0, 0, 255]);
 }
 
 #[test]
@@ -525,6 +555,75 @@ fn slot_era_card(pick: &str) -> (tempfile::TempDir, PathBuf) {
     )
     .unwrap();
     (d, dir)
+}
+
+#[test]
+fn the_h700_pack_is_installed_once_and_keeps_custom_wallpapers() {
+    let d = common::tmp_root_with_carts(&["Emerald"]);
+    let names = [
+        "Coin portables Game Boy.png",
+        "Cosmos.png",
+        "Crépuscule.png",
+        "Désert.png",
+        "Floppy.png",
+        "Forêt.png",
+        "Montagnes.png",
+        "Retro Game Corps.png",
+        "TechDweeb.png",
+        "Ville la nuit.png",
+    ];
+    let formats = ["640x480", "720x480", "720x720"];
+    let pack = d.path().join("System/Wallpapers");
+    for dir in std::iter::once(pack.clone()).chain(
+        formats
+            .into_iter()
+            .map(|format| pack.join("Formats").join(format)),
+    ) {
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in names {
+            write_png(&dir, name);
+        }
+    }
+    let library = d.path().join("Wallpapers");
+    std::fs::create_dir_all(&library).unwrap();
+    write_png_with_value(&library, "TechDweeb.png", 127);
+    let custom = std::fs::read(library.join("TechDweeb.png")).unwrap();
+
+    let app = App::boot(d.path());
+    assert_eq!(app.wallpaper_files(), names);
+    assert_eq!(
+        slot_store::read_slot_state(d.path()).wallpaper,
+        WallpaperPick::File("Floppy.png".into())
+    );
+    assert_eq!(
+        std::fs::read(library.join("TechDweeb.png")).unwrap(),
+        custom
+    );
+    for format in formats {
+        let variants = library.join("Formats").join(format);
+        assert!(variants.join("Retro Game Corps.png").is_file());
+        assert!(!variants.join("TechDweeb.png").exists());
+    }
+
+    std::fs::remove_file(library.join("Cosmos.png")).unwrap();
+    assert!(!App::boot(d.path())
+        .wallpaper_files()
+        .iter()
+        .any(|name| name == "Cosmos.png"));
+}
+
+#[test]
+fn older_cards_get_the_palettes_once_without_overwriting_custom_files() {
+    let (d, dir) = slot_era_card("Floppy.png");
+    let (custom, _) = slot_ui::RETRO_PALETTES[0];
+    let (deleted, original) = slot_ui::RETRO_PALETTES[1];
+    std::fs::write(dir.join(custom), b"my wallpaper").unwrap();
+    drop(App::boot(d.path()));
+    assert_eq!(std::fs::read(dir.join(custom)).unwrap(), b"my wallpaper");
+    assert_eq!(std::fs::read(dir.join(deleted)).unwrap(), original);
+    std::fs::remove_file(dir.join(deleted)).unwrap();
+    drop(App::boot(d.path()));
+    assert!(!dir.join(deleted).exists());
 }
 
 #[test]

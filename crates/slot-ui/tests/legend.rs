@@ -11,6 +11,22 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
     assert_eq!(hint_ink(&light[0], true), footer_ink(true));
     assert_eq!(hint_ink(&light[2], false), footer_ink(true));
     assert!(menu.iter().all(|f| f.h == MOUTH_H as u32));
+    for face in menu.iter().chain(&light) {
+        assert!(!painted(face, 0..face.w, 0..9));
+        assert!(!painted(face, 0..face.w, 49..face.h));
+    }
+    for (legend, (edge, highlight)) in [
+        (0, ([153, 113, 36, 255], [255, 215, 107, 255])),
+        (2, ([123, 38, 46, 255], [226, 98, 99, 255])),
+    ] {
+        for theme in [&menu, &light] {
+            let face = &theme[legend];
+            let top = &face.rgba[(10 * face.w * 4) as usize..(14 * face.w * 4) as usize];
+            assert!(top.chunks_exact(4).any(|pixel| pixel == edge));
+            assert!(top.chunks_exact(4).any(|pixel| pixel == highlight));
+            assert!(!top.chunks_exact(4).any(|pixel| matches!(pixel, [35, 34, 34, 255] | [201, 204, 204, 255])));
+        }
+    }
     assert!(menu[3].w > menu[0].w, "Resume is a longer hint than Back");
     assert!(
         hint_is_beside(&menu[0], true),
@@ -56,8 +72,8 @@ fn hint_is_beside(face: &slot_ui::UndoFace, on_right: bool) -> bool {
         true => (0..40, face.w - HINT_EDGE - 24..face.w - HINT_EDGE),
         false => (face.w - HINT_EDGE - 40..face.w - HINT_EDGE, 0..24),
     };
-    painted(face, button, 2..12)
-        && !painted(face, word.clone(), 2..12)
+    painted(face, button, 9..18)
+        && !painted(face, word.clone(), 9..18)
         && painted(face, word, 22..36)
 }
 

@@ -31,7 +31,8 @@ pub const CHIP_H: u32 = 41;
 pub const GB_CHIP_W: u32 = 59;
 pub const GB_CHIP_H: u32 = 92;
 pub const SLOT_W: u32 = OUT_W;
-pub const SLOT_H: u32 = 58;
+pub const SLOT_H: u32 = 52;
+const SLOT_TRIM_H: u32 = 6;
 pub const PORT_W: u32 = OUT_W;
 pub const PORT_H: u32 = SLOT_H;
 pub const PLUG_W: u32 = 92;
@@ -498,9 +499,11 @@ pub(crate) enum ButtonLegend {
     R1,
     Start,
     Menu,
+    Up,
+    Down,
 }
 
-const BUTTON_LEGEND_PNG: [&[u8]; 11] = [
+const BUTTON_LEGEND_PNG: [&[u8]; 13] = [
     include_bytes!("../../../assets/buttonlegend_round_a.png"),
     include_bytes!("../../../assets/buttonlegend_round_b.png"),
     include_bytes!("../../../assets/buttonlegend_dpad_left.png"),
@@ -512,6 +515,8 @@ const BUTTON_LEGEND_PNG: [&[u8]; 11] = [
     include_bytes!("../../../assets/buttonlegend_square_r1.png"),
     include_bytes!("../../../assets/buttonlegend_long_start.png"),
     include_bytes!("../../../assets/buttonlegend_round_menu.png"),
+    include_bytes!("../../../assets/buttonlegend_dpad_up.png"),
+    include_bytes!("../../../assets/buttonlegend_dpad_down.png"),
 ];
 
 pub(crate) fn button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
@@ -519,13 +524,45 @@ pub(crate) fn button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
     let all = ALL.get_or_init(|| {
         BUTTON_LEGEND_PNG
             .iter()
-            .map(|bytes| {
-                let (mut rgba, w, h) = decode_png_bytes(bytes).expect("a button legend decodes");
-                bleed(&mut rgba, w, h);
-                (rgba, w, h)
+            .enumerate()
+            .map(|(index, bytes)| {
+                let (mut src, w, h) = decode_png_bytes(bytes).expect("a button legend decodes");
+                let top_colors = [([123, 38, 46], [226, 98, 99]), ([153, 113, 36], [255, 215, 107])];
+                if let Some((edge, highlight)) = top_colors.get(index) {
+                    // A and B have their own bevel, separate from the gray slot trim.
+                    for pixel in src.chunks_exact_mut(4).take((w * 8) as usize) {
+                        match pixel {
+                            [35, 34, 34, 255] => pixel[..3].copy_from_slice(edge),
+                            [201, 204, 204, 255] => pixel[..3].copy_from_slice(highlight),
+                            _ => {}
+                        }
+                    }
+                }
+                let mut rgba = fit_footer_button(&src, w, h);
+                bleed(&mut rgba, w, SLOT_H);
+                (rgba, w, SLOT_H)
             })
             .collect()
     });
     let (rgba, w, h) = &all[which as usize];
     (rgba, *w, *h)
+}
+
+fn fit_footer_button(src: &[u8], w: u32, h: u32) -> Vec<u8> {
+    let room = SLOT_H - SLOT_TRIM_H;
+    let height = (room - 2).min(h);
+    let top = SLOT_TRIM_H + (room - height) / 2;
+    let width = (w * height + h / 2) / h;
+    let left = (w - width) / 2;
+    let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
+    for y in 0..height {
+        let sy = (2 * y + 1) * h / (2 * height);
+        for x in 0..width {
+            let sx = (2 * x + 1) * w / (2 * width);
+            let from = ((sy * w + sx) * 4) as usize;
+            let to = (((top + y) * w + left + x) * 4) as usize;
+            rgba[to..to + 4].copy_from_slice(&src[from..from + 4]);
+        }
+    }
+    rgba
 }

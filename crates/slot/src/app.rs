@@ -790,6 +790,7 @@ pub struct App {
     quick_network_faces: Option<[(TexId, u32, u32); 2]>,
     quick_romm_faces: [Option<[(TexId, u32, u32); 2]>; 4],
     quick_sync_faces: [Option<[(TexId, u32, u32); 2]>; 3],
+    screen_console: QuickRow,
     /// Sync with the other consoles of the player (crate::sync): runs once linked.
     sync: Option<crate::sync::Syncer>,
     /// The code Link a Console shows while another console may type it.
@@ -834,6 +835,7 @@ pub struct App {
     bolt: Option<TexId>,
     hud_bolt: Option<TexId>,
     slot_faces: Option<(TexId, TexId)>,
+    console_slot_faces: HashMap<(Platform, bool), [(TexId, TexId); 2]>,
     shelf_platform: slot_ui::Printed,
     shelf_title: slot_ui::Printed,
     name_pending: bool,
@@ -1350,6 +1352,7 @@ impl App {
             quick_network_faces: None,
             quick_romm_faces: [None; 4],
             quick_sync_faces: [None; 3],
+            screen_console: QuickRow::ScreenNes,
             sync: None,
             sync_code: None,
             sync_peers: Vec::new(),
@@ -1392,6 +1395,7 @@ impl App {
             bolt: None,
             hud_bolt: None,
             slot_faces: None,
+            console_slot_faces: HashMap::new(),
             shelf_platform: slot_ui::Printed::default(),
             shelf_title: slot_ui::Printed::default(),
             name_pending: false,
@@ -1457,9 +1461,7 @@ impl App {
         slot_ui::text::set_pixel(app.state.pixel_ui);
         slot_store::set_default_snes_core(app.state.snes_core);
         let turbo_off = slot_store::legacy_turbo_off(root);
-        app.give_wallpapers(root);
-        app.give_pixel_wallpapers(root);
-        app.rename_slot_wallpapers(root);
+        app.install_wallpapers(root);
         let sync = crate::sync::conf::SyncConf::load(root);
         if sync.linked() && !sync.peers.is_empty() {
             app.sync_peers = sync.peers;
@@ -1501,6 +1503,13 @@ impl App {
         }
         if app.state.clock_set {
             app.start();
+        } else if !app.state.language_picked && !app.kid_locked() {
+            app.phase = Phase::QuickMenu {
+                row: match app.state.language {
+                    Language::French => QuickRow::ChooseFrench,
+                    Language::English => QuickRow::ChooseEnglish,
+                },
+            };
         } else {
             app.phase = clock_screen(system_secs(), &app.state, app.has_saved(), false);
         }
@@ -2978,18 +2987,13 @@ impl App {
     }
 
     pub fn quick_value(&self, row: QuickRow) -> Option<QuickValue> {
-        if self.playing_platform().is_console() {
-            // A console's picture: its filter, and whether it fills the screen or keeps its shape.
-            match row {
-                QuickRow::Shader => return Some(shader_value(self.state.shader_ps1)),
-                QuickRow::Scale => {
-                    return Some(match self.state.ps1_fill {
-                        true => QuickValue::FullScreen,
-                        false => QuickValue::Fit,
-                    })
-                }
-                _ => {}
-            }
+        if let Some(platform) = self.console_picture_row(row) {
+            let (shader, fill) = self.state.console_picture(platform);
+            return Some(match row {
+                QuickRow::Shader | QuickRow::ConsoleShader => shader_value(shader),
+                _ if fill => QuickValue::FullScreen,
+                _ => QuickValue::Fit,
+            });
         }
         match row {
             QuickRow::Shader
@@ -3163,6 +3167,18 @@ impl App {
             | QuickRow::ShelfNext
             | QuickRow::ShelfFavorite
             | QuickRow::ShelfForget
+            | QuickRow::ShelfFinish
+            | QuickRow::ChooseFrench
+            | QuickRow::ChooseEnglish
+            | QuickRow::ScreenNes
+            | QuickRow::ScreenSnes
+            | QuickRow::ScreenMd
+            | QuickRow::ScreenSms
+            | QuickRow::ScreenGg
+            | QuickRow::ScreenPs1
+            | QuickRow::ScreenPsp
+            | QuickRow::ConsoleShader
+            | QuickRow::ConsoleScale
             | QuickRow::CollPrev
             | QuickRow::CollNext
             | QuickRow::PlayControls
@@ -3883,6 +3899,37 @@ impl App {
         self.root().map(crate::wallpaper::list).unwrap_or_default()
     }
 
+    fn install_wallpapers(&mut self, root: &Path) {
+        match crate::wallpaper::give_h700(root) {
+            Ok(true) => {
+                let retired = matches!(&self.state.wallpaper, WallpaperPick::File(name)
+                    if ["Salle de jeux SNES.png", "Salon CRT.png", "Arcade de quartier.png"].contains(&name.as_str())
+                        && !root.join("Wallpapers").join(name).exists());
+                if retired || (!self.state.wallpapers_given && self.state.wallpaper == WallpaperPick::Default) {
+                    self.state.wallpaper =
+                        WallpaperPick::File(crate::wallpaper::H700_DEFAULT_FILE.into());
+                } else if self.state.wallpapers_given && self.state.pixel_wallpapers_given {
+                    return;
+                }
+                self.state.wallpapers_given = true;
+                self.state.pixel_wallpapers_given = true;
+                if let Err(e) = write_slot_state(root, &self.state) {
+                    eprintln!("slot: slot.state: {e}");
+                }
+            }
+            Ok(false) => {
+                self.give_wallpapers(root);
+                self.give_pixel_wallpapers(root);
+                self.rename_slot_wallpapers(root);
+                crate::wallpaper::refresh_built_in(root);
+                if let Err(e) = crate::wallpaper::give_palettes(root) {
+                    eprintln!("slot: retro palettes: {e}");
+                }
+            }
+            Err(e) => eprintln!("slot: H700 wallpapers: {e}"),
+        }
+    }
+
     fn give_wallpapers(&mut self, root: &Path) {
         if self.state.wallpapers_given {
             return;
@@ -4314,6 +4361,23 @@ impl App {
         self.slot_faces = Some((back, front));
     }
 
+    pub fn set_console_slot_faces(&mut self, platform: Platform, famicom: bool, faces: [(TexId, TexId); 2]) {
+        self.console_slot_faces.insert((platform, famicom), faces);
+    }
+
+    fn console_slot(&self, cart: Option<&Cart>) -> Option<(TexId, TexId)> {
+        cart.and_then(|cart| {
+            let platform = cart.platform.hardware();
+            let famicom = platform == Platform::Nes && matches!(
+                slot_ui::home_mould_of(cart),
+                Some(slot_ui::HomeMould::Famicom | slot_ui::HomeMould::FamicomNamco | slot_ui::HomeMould::FamicomKonami)
+            );
+            self.console_slot_faces.get(&(platform, famicom))
+        })
+            .map(|pair| pair[usize::from(self.light())])
+            .or(self.slot_faces)
+    }
+
     pub fn set_ds_slot_faces(&mut self, back: TexId, front: TexId) {
         self.ds_slot_faces = Some((back, front));
     }
@@ -4334,8 +4398,7 @@ impl App {
         {
             return self.top_slot_faces();
         }
-        let _ = stem;
-        self.slot_faces
+        self.console_slot(self.shelf().find(stem).map(|(cart, _)| cart))
     }
 
     pub fn set_shelf_platform_face(&mut self, face: TexId, w: u32) {
@@ -5335,7 +5398,8 @@ impl App {
         self.headphones = power.headphones();
         self.hud.set_headphones(self.headphones);
         let secs = power.now();
-        if matches!(self.phase, Phase::SetClock { .. }) || secs < CLOCK_FLOOR {
+        let choosing_language = matches!(self.phase, Phase::QuickMenu { row } if QuickRow::LANGUAGE_SETUP.contains(&row));
+        if !choosing_language && (matches!(self.phase, Phase::SetClock { .. }) || secs < CLOCK_FLOOR) {
             self.phase = clock_screen(secs, &self.state, self.has_saved(), false);
         }
         self.copy_card_log(&power);
@@ -5437,7 +5501,8 @@ impl App {
             Platform::Nds => Shader::Off,
             Platform::Gb => self.state.shader_gb,
             Platform::Gbc => self.state.shader_gbc,
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => self.state.shader_ps1,
+            platform @ (Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp
+            | Platform::Md | Platform::Sms | Platform::Gg) => self.state.console_picture(platform).0,
         }
     }
 
@@ -5479,7 +5544,18 @@ impl App {
 
     /// Whether a home console's picture is stretched over the whole screen instead of kept at 4:3.
     pub fn ps1_fill(&self) -> bool {
-        self.state.ps1_fill
+        self.state.console_picture(self.playing_platform()).1
+    }
+
+    fn console_picture_row(&self, row: QuickRow) -> Option<Platform> {
+        match row {
+            QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.screen_console.screen_console(),
+            QuickRow::Shader | QuickRow::Scale => {
+                let platform = self.playing_platform();
+                platform.is_console().then_some(platform)
+            }
+            _ => None,
+        }
     }
 
     pub fn video_filter(&self) -> slot_gfx::VideoFilter {
@@ -5556,7 +5632,7 @@ impl App {
 
     pub fn status_ink(&self) -> [u8; 3] {
         match self.phase {
-            Phase::Playing { .. } | Phase::Polaroids { .. } => footer_ink(false),
+            Phase::QuickMenu { .. } | Phase::Playing { .. } | Phase::Polaroids { .. } => footer_ink(false),
             _ => footer_ink(self.light()),
         }
     }
@@ -6900,7 +6976,12 @@ impl App {
             Action::GbaDown(Btn::Right) => return self.change_setting(row, true),
             Action::GbaDown(Btn::A) => return self.open_quick_row(row),
             Action::GbaDown(Btn::B) | Action::QuickMenu => {
-                self.phase = match row.parent() {
+                let parent = match row {
+                    QuickRow::ChooseFrench | QuickRow::ChooseEnglish => return,
+                    QuickRow::ConsoleShader | QuickRow::ConsoleScale => Some(self.screen_console),
+                    _ => row.parent(),
+                };
+                self.phase = match parent {
                     Some(row) => Phase::QuickMenu { row },
                     None => Phase::Shelf,
                 };
@@ -7059,6 +7140,23 @@ impl App {
 
     fn open_quick_row(&mut self, row: QuickRow) {
         match row {
+            QuickRow::ChooseFrench | QuickRow::ChooseEnglish => {
+                let selected = if row == QuickRow::ChooseFrench { Language::French } else { Language::English };
+                let changed = self.state.language != selected;
+                self.state.language = selected;
+                self.state.language_picked = true;
+                self.persist();
+                self.phase = clock_screen(self.utc_secs(), &self.state, self.has_saved(), false);
+                if changed {
+                    self.switch_language();
+                }
+            }
+            QuickRow::ScreenNes | QuickRow::ScreenSnes | QuickRow::ScreenMd
+            | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenPsp => {
+                self.screen_console = row;
+                self.phase = Phase::QuickMenu { row: QuickRow::ConsoleShader };
+            }
+            QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -7237,6 +7335,7 @@ impl App {
             | QuickRow::ShelfNext
             | QuickRow::ShelfFavorite
             | QuickRow::ShelfForget
+            | QuickRow::ShelfFinish
             | QuickRow::CollPrev
             | QuickRow::CollNext
             | QuickRow::PlayControls
@@ -7319,20 +7418,16 @@ impl App {
             self.persist();
             return;
         }
-        if self.playing_platform().is_console() {
+        if let Some(platform) = self.console_picture_row(row) {
             match row {
-                QuickRow::Shader => {
-                    self.state.shader_ps1 = self.state.shader_ps1.step(&Shader::CONSOLE, right);
-                    self.persist();
-                    return;
+                QuickRow::Shader | QuickRow::ConsoleShader => {
+                    let shader = self.state.console_picture(platform).0.step(&Shader::CONSOLE, right);
+                    self.state.set_console_shader(platform, shader);
                 }
-                QuickRow::Scale => {
-                    self.state.ps1_fill = !self.state.ps1_fill;
-                    self.persist();
-                    return;
-                }
-                _ => {}
+                _ => { self.state.toggle_console_fill(platform); }
             }
+            self.persist();
+            return;
         }
         let row = self.playing_row(row);
         if let QuickRow::Saturation | QuickRow::Contrast = row {
@@ -7589,6 +7684,18 @@ impl App {
             | QuickRow::ShelfNext
             | QuickRow::ShelfFavorite
             | QuickRow::ShelfForget
+            | QuickRow::ShelfFinish
+            | QuickRow::ChooseFrench
+            | QuickRow::ChooseEnglish
+            | QuickRow::ScreenNes
+            | QuickRow::ScreenSnes
+            | QuickRow::ScreenMd
+            | QuickRow::ScreenSms
+            | QuickRow::ScreenGg
+            | QuickRow::ScreenPs1
+            | QuickRow::ScreenPsp
+            | QuickRow::ConsoleShader
+            | QuickRow::ConsoleScale
             | QuickRow::CollPrev
             | QuickRow::CollNext
             | QuickRow::PlayControls
@@ -7697,31 +7804,24 @@ impl App {
         if !matches!(self.phase, Phase::Inserting { .. } | Phase::Playing { .. }) {
             return;
         }
+        let platform = self.playing_platform();
         let gba_shaders = self.gba_shaders();
-        let (shader, choices) = match self.playing_platform() {
+        let (shader, choices) = match platform {
             Platform::Gba | Platform::Gbav => (&mut self.state.shader_gba, gba_shaders),
             #[cfg(feature = "nds")]
             Platform::Nds => (&mut self.state.shader_gba, gba_shaders),
             Platform::Gb => (&mut self.state.shader_gb, &Shader::GB[..]),
             Platform::Gbc => (&mut self.state.shader_gbc, &Shader::GB[..]),
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => (&mut self.state.shader_ps1, &Shader::CONSOLE[..]),
+            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => {
+                let shader = self.state.console_picture(platform).0.step(&Shader::CONSOLE, right);
+                self.state.set_console_shader(platform, shader);
+                self.persist();
+                self.hud.toast(shader_toast(shader), self.now());
+                return;
+            }
         };
         *shader = shader.step(choices, right);
-        let said = match *shader {
-            Shader::Off => Toast::ShaderOff,
-            Shader::Lcd3x => Toast::ShaderLcd3x,
-            Shader::Grid => Toast::ShaderGrid,
-            Shader::Dot => Toast::ShaderDot,
-            Shader::Simpletex => Toast::ShaderSimpletex,
-            Shader::Shimmerless => Toast::ShaderShimmerless,
-            Shader::Crisp => Toast::FilterCrisp,
-            Shader::Sharp => Toast::FilterSharp,
-            Shader::Smooth => Toast::FilterSmooth,
-            Shader::Scanlines => Toast::FilterScanlines,
-            Shader::Crt => Toast::FilterCrt,
-            Shader::Lcd => Toast::FilterLcd,
-            Shader::LcdPsp => Toast::FilterLcdPsp,
-        };
+        let said = shader_toast(*shader);
         self.persist();
         self.hud.toast(said, self.now());
     }
@@ -7766,9 +7866,9 @@ impl App {
             if !matches!(self.phase, Phase::Inserting { .. } | Phase::Playing { .. }) {
                 return true;
             }
-            self.state.ps1_fill = !self.state.ps1_fill;
+            let fill = self.state.toggle_console_fill(self.playing_platform());
             self.persist();
-            let said = match self.state.ps1_fill {
+            let said = match fill {
                 true => Toast::PictureFill,
                 false => Toast::PictureFit,
             };
@@ -9322,7 +9422,7 @@ impl App {
                             self.shelf().draw(
                                 self.canvas(),
                                 self.shelf_shake(),
-                                self.slot_faces,
+                                self.console_slot(self.selected_cart()),
                                 out,
                             );
                         }
@@ -9725,6 +9825,14 @@ impl App {
             true => faces.legend_light,
             false => faces.legend,
         };
+        if QuickRow::LANGUAGE_SETUP.contains(&row) {
+            self.draw_side_legend(open, true, y, out);
+            return;
+        }
+        if row == QuickRow::ShelfFinish {
+            self.draw_side_legend(back, false, y, out);
+            return;
+        }
         if row.binds() {
             let legends = match self.page_is_default(row) {
                 true => vec![back, clear, set],
@@ -17295,6 +17403,24 @@ fn stretch_value(stretch: Stretch) -> QuickValue {
     match stretch {
         Stretch::Classic => QuickValue::Classic,
         Stretch::FullScreen => QuickValue::FullScreen,
+    }
+}
+
+fn shader_toast(shader: Shader) -> Toast {
+    match shader {
+        Shader::Off => Toast::ShaderOff,
+        Shader::Lcd3x => Toast::ShaderLcd3x,
+        Shader::Grid => Toast::ShaderGrid,
+        Shader::Dot => Toast::ShaderDot,
+        Shader::Simpletex => Toast::ShaderSimpletex,
+        Shader::Shimmerless => Toast::ShaderShimmerless,
+        Shader::Crisp => Toast::FilterCrisp,
+        Shader::Sharp => Toast::FilterSharp,
+        Shader::Smooth => Toast::FilterSmooth,
+        Shader::Scanlines => Toast::FilterScanlines,
+        Shader::Crt => Toast::FilterCrt,
+        Shader::Lcd => Toast::FilterLcd,
+        Shader::LcdPsp => Toast::FilterLcdPsp,
     }
 }
 

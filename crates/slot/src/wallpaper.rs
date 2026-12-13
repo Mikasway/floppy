@@ -2,6 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
+use sha2::{Digest, Sha256};
+
 pub struct LoadedWallpaper {
     pub name: String,
     pub size: (u32, u32),
@@ -9,9 +11,20 @@ pub struct LoadedWallpaper {
 }
 
 struct LoadRequest {
-    path: PathBuf,
+    root: PathBuf,
     name: String,
     size: (u32, u32),
+}
+
+pub(crate) fn load(root: &Path, name: &str, size: (u32, u32)) -> Option<Vec<u8>> {
+    let (width, height) = size;
+    let wallpapers = root.join("Wallpapers");
+    let variant = wallpapers
+        .join("Formats")
+        .join(format!("{width}x{height}"))
+        .join(name);
+    slot_ui::wallpaper_face(&variant, width, height)
+        .or_else(|| slot_ui::wallpaper_face(&wallpapers.join(name), width, height))
 }
 
 pub struct WallpaperLoader {
@@ -27,8 +40,7 @@ impl WallpaperLoader {
             .name("slot-wallpaper".into())
             .spawn(move || {
                 while let Ok(req) = inbox.recv() {
-                    let (w, h) = req.size;
-                    let Some(rgba) = slot_ui::wallpaper_face(&req.path, w, h) else {
+                    let Some(rgba) = load(&req.root, &req.name, req.size) else {
                         continue;
                     };
                     let done = LoadedWallpaper {
@@ -49,7 +61,7 @@ impl WallpaperLoader {
 
     pub fn request(&self, root: &Path, name: &str, size: (u32, u32)) {
         let _ = self.requests.send(LoadRequest {
-            path: root.join("Wallpapers").join(name),
+            root: root.to_path_buf(),
             name: name.to_owned(),
             size,
         });
@@ -65,24 +77,117 @@ pub const FLOPPY_FILE: &str = "Floppy.png";
 /// slot's wooden desk, and the desk blurred.
 pub const DESK_FILE: &str = "Bureau.png";
 pub const DESK_BLUR_FILE: &str = "Bureau flou.png";
+pub(crate) const H700_DEFAULT_FILE: &str = FLOPPY_FILE;
+
+const H700_NAMES: [&str; 10] = [
+    "Coin portables Game Boy.png",
+    "Retro Game Corps.png",
+    H700_DEFAULT_FILE,
+    "TechDweeb.png",
+    "Cosmos.png",
+    "Crépuscule.png",
+    "Désert.png",
+    "Forêt.png",
+    "Montagnes.png",
+    "Ville la nuit.png",
+];
+const H700_FORMATS: [&str; 3] = ["640x480", "720x480", "720x720"];
+
+/// A release replaces System/, so the collection travels there and is copied into the
+/// player's wallpaper library once. A custom image with the same name keeps its own crops.
+pub(crate) fn give_h700(root: &Path) -> std::io::Result<bool> {
+    let source = root.join("System/Wallpapers");
+    if !source.try_exists()? {
+        return Ok(false);
+    }
+    let library = root.join("Wallpapers");
+    refresh_techdweeb(&source, &library)?;
+    let marker = root.join("Config/h700-wallpapers-v2");
+    if marker.is_file() {
+        return Ok(true);
+    }
+
+    for format in H700_FORMATS {
+        std::fs::create_dir_all(library.join("Formats").join(format))?;
+    }
+    for name in H700_NAMES {
+        let base = library.join(name);
+        let original = std::fs::read(source.join(name))?;
+        if base.try_exists()? {
+            if !std::fs::metadata(&base)?.is_file() || std::fs::read(&base)? != original {
+                continue;
+            }
+        } else {
+            slot_store::atomic_write(&base, &original)?;
+        }
+        for format in H700_FORMATS {
+            let relative = Path::new("Formats").join(format).join(name);
+            let target = library.join(&relative);
+            let packaged = source.join(relative);
+            if packaged.is_file() && !target.try_exists()? {
+                slot_store::atomic_write(&target, &std::fs::read(packaged)?)?;
+            }
+        }
+    }
+    let archive = root.join("Backups/anciens-decor-floppy");
+    for (name, hash) in [
+        ("Salle de jeux SNES.png", "8067b0ac05863fe6d52e4a3869e5a9bb7a2d60c9a52df3298a152088d4db1602"),
+        ("Salon CRT.png", "e8fa64a41bd8d22285ef8593165590f0ad8ae86b596df311e430b765d1980d14"),
+        ("Arcade de quartier.png", "c73ad6660d058ef1b33b10588a31965e708b9df1a8de685ea3945b7291de6539"),
+    ] {
+        let path = library.join(name);
+        if let Ok(bytes) = std::fs::read(&path) {
+            if format!("{:x}", Sha256::digest(bytes)) == hash {
+                std::fs::create_dir_all(&archive)?;
+                let backup = archive.join(name);
+                if !backup.exists() {
+                    std::fs::rename(path, backup)?;
+                }
+            }
+        }
+    }
+    slot_store::atomic_write(&marker, b"1\n")?;
+    Ok(true)
+}
+
+fn refresh_techdweeb(source: &Path, library: &Path) -> std::io::Result<()> {
+    const BASE: &str = "TechDweeb.png";
+    const OLD_BASE: (u64, &str) = (
+        216930,
+        "f466f23514dcd3bfba2ca8803f15012497560bb66ca655d82a083ff710c29fa0",
+    );
+    const VARIANTS: [(&str, u64, &str); 3] = [
+        ("640x480", 246114, "bdaa1b61c6505ecc7fc5a647aace313520463f71edd9ba43b8d9d124c59118bb"),
+        ("720x480", 129783, "834f7ed7a2ceaf4e7e59a4a86e9ea8bd837f9394e3e41520c1dfbf27aeab10f8"),
+        ("720x720", 199070, "83ca0fcae6f9713e2fadafbd61ee53c1aa580d8d4f178a5d4882662638fe4846"),
+    ];
+    let base = library.join(BASE);
+    if matches_original(&base, OLD_BASE.0, OLD_BASE.1)? {
+        for (format, size, hash) in VARIANTS {
+            let relative = Path::new("Formats").join(format).join(BASE);
+            let variant = library.join(&relative);
+            if matches_original(&variant, size, hash)? {
+                slot_store::atomic_write(&variant, &std::fs::read(source.join(relative))?)?;
+            }
+        }
+        // Write the base last so an interrupted update can finish the remaining variants.
+        slot_store::atomic_write(&base, &std::fs::read(source.join(BASE))?)?;
+    }
+    Ok(())
+}
 
 /// The desk's names before Floppy, and what each became.
 const SLOT_NAMES: [(&str, &str); 2] = [("Slot.png", DESK_FILE), ("Slot Blur.png", DESK_BLUR_FILE)];
 
 pub fn give(root: &Path) -> std::io::Result<()> {
-    let dir = root.join("Wallpapers");
-    std::fs::create_dir_all(&dir)?;
-    for (name, bytes) in [
-        (FLOPPY_FILE, slot_ui::FLOPPY_WALLPAPER_PNG),
-        (DESK_FILE, slot_ui::SLOT_WALLPAPER_PNG),
-        (DESK_BLUR_FILE, slot_ui::SLOT_BLUR_WALLPAPER_PNG),
-    ] {
-        let path = dir.join(name);
-        if !path.exists() {
-            slot_store::atomic_write(&path, bytes)?;
-        }
-    }
-    Ok(())
+    give_files(
+        root,
+        [
+            (FLOPPY_FILE, slot_ui::FLOPPY_WALLPAPER_PNG),
+            (DESK_FILE, slot_ui::SLOT_WALLPAPER_PNG),
+            (DESK_BLUR_FILE, slot_ui::SLOT_BLUR_WALLPAPER_PNG),
+        ],
+    )
 }
 
 /// A card from before Floppy holds the desk as Slot.png and Slot Blur.png. Each one still
@@ -92,10 +197,10 @@ pub fn give(root: &Path) -> std::io::Result<()> {
 pub fn rename_slot_files(root: &Path) -> Vec<(&'static str, &'static str)> {
     let dir = root.join("Wallpapers");
     let mut done = Vec::new();
-    for ((old, new), bytes) in SLOT_NAMES
-        .into_iter()
-        .zip([slot_ui::SLOT_WALLPAPER_PNG, slot_ui::SLOT_BLUR_WALLPAPER_PNG])
-    {
+    for ((old, new), bytes) in SLOT_NAMES.into_iter().zip([
+        slot_ui::SLOT_WALLPAPER_PNG,
+        slot_ui::SLOT_BLUR_WALLPAPER_PNG,
+    ]) {
         let from = dir.join(old);
         let to = dir.join(new);
         let untouched = std::fs::metadata(&from).is_ok_and(|m| m.len() == bytes.len() as u64)
@@ -119,15 +224,101 @@ pub fn rename_slot_files(root: &Path) -> Vec<(&'static str, &'static str)> {
 /// The pixel-art wallpapers, written once: an update only refreshes System/, so they travel
 /// inside slot. One already on the card is left as it is.
 pub fn give_pixel(root: &Path) -> std::io::Result<()> {
+    give_files(root, slot_ui::PIXEL_WALLPAPERS)
+}
+
+/// Existing Floppy cards get the new palettes once, even if they already received the landscapes.
+pub fn give_palettes(root: &Path) -> std::io::Result<()> {
+    let marker = root.join("Config/retro-palettes-v1");
+    if marker.is_file() {
+        return Ok(());
+    }
+    give_files(root, slot_ui::RETRO_PALETTES)?;
+    slot_store::atomic_write(&marker, b"1\n")
+}
+
+fn give_files(
+    root: &Path,
+    wallpapers: impl IntoIterator<Item = (&'static str, &'static [u8])>,
+) -> std::io::Result<()> {
     let dir = root.join("Wallpapers");
     std::fs::create_dir_all(&dir)?;
-    for (name, bytes) in slot_ui::PIXEL_WALLPAPERS {
+    for (name, bytes) in wallpapers {
         let path = dir.join(name);
         if !path.exists() {
             slot_store::atomic_write(&path, bytes)?;
         }
     }
     Ok(())
+}
+
+// Size and SHA-256 of the original artwork shipped with Floppy 3.0.0.
+// Check the size first so we don't read user images of unrelated sizes on every boot.
+const ORIGINAL_WALLPAPERS: [(&str, u64, &str); 7] = [
+    (
+        "Floppy.png",
+        7045,
+        "4069b41336e8ecc9ecbb625492cb2cd610a446803386c12b15db69e24836a5cf",
+    ),
+    (
+        "Cosmos.png",
+        8832,
+        "89d38659fa6db6a7dd8f8fb58b316966452118d86b94d01d990dff3dbaee8a80",
+    ),
+    (
+        "Crépuscule.png",
+        6752,
+        "2c0ce1de635b3b11dbf6b34133dadf8da607e250139d5a4b3657f047ab64749e",
+    ),
+    (
+        "Désert.png",
+        6657,
+        "c337df3420b0828f1428075c7fee4a4145dadcfbc4a7aab61acb8d2494f359f9",
+    ),
+    (
+        "Forêt.png",
+        7958,
+        "9b0c93c146148fbf3a5f7fe9b1c14fe01cedcd1fd517f02dce1a1ac961fa36a0",
+    ),
+    (
+        "Montagnes.png",
+        7576,
+        "05e8f169c3934ffa3fd390babccc41741ce74d0d5f2171d5595fe1ee9234b686",
+    ),
+    (
+        "Ville la nuit.png",
+        7617,
+        "43b6f64710c4c887292b69328177d3924249981705e6c74d3e11486eb6f70ad4",
+    ),
+];
+
+/// Update factory artwork in place so the current selection and shuffle history still apply.
+pub fn refresh_built_in(root: &Path) {
+    let dir = root.join("Wallpapers");
+    let current = [(FLOPPY_FILE, slot_ui::FLOPPY_WALLPAPER_PNG)]
+        .into_iter()
+        .chain(slot_ui::PIXEL_WALLPAPERS);
+    for (name, bytes) in current {
+        let Some((_, size, hash)) = ORIGINAL_WALLPAPERS.iter().find(|(old, _, _)| *old == name)
+        else {
+            continue;
+        };
+        if let Err(e) = refresh_original(&dir.join(name), *size, hash, bytes) {
+            eprintln!("slot: wallpaper {name}: {e}");
+        }
+    }
+}
+
+fn refresh_original(path: &Path, size: u64, hash: &str, bytes: &[u8]) -> std::io::Result<()> {
+    if matches_original(path, size, hash)? {
+        slot_store::atomic_write(path, bytes)?;
+    }
+    Ok(())
+}
+
+fn matches_original(path: &Path, size: u64, hash: &str) -> std::io::Result<bool> {
+    Ok(std::fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() == size)
+        && format!("{:x}", Sha256::digest(std::fs::read(path)?)) == hash)
 }
 
 pub fn list(root: &Path) -> Vec<String> {
@@ -232,5 +423,32 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^= z >> 31;
         (z % n as u64) as usize
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refreshing_art_only_replaces_the_original_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Floppy.png");
+        let old = b"factory art";
+        let custom = b"my own art!";
+        let new = b"new factory art";
+        assert_eq!(old.len(), custom.len());
+        let hash = format!("{:x}", Sha256::digest(old));
+
+        refresh_original(&path, old.len() as u64, &hash, new).unwrap();
+        assert!(!path.exists());
+
+        std::fs::write(&path, custom).unwrap();
+        refresh_original(&path, old.len() as u64, &hash, new).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), custom);
+
+        std::fs::write(&path, old).unwrap();
+        refresh_original(&path, old.len() as u64, &hash, new).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), new);
     }
 }

@@ -10,7 +10,14 @@ use tempfile::TempDir;
 #[test]
 fn the_clock_is_asked_for_once_and_only_once() {
     let d = tmp_root_with_carts(&["Emerald"]);
-    let a = App::boot(d.path());
+    let mut a = App::boot(d.path());
+    assert_eq!(a.quick_menu(), Some(QuickRow::ChooseFrench));
+    a.apply(Action::GbaDown(Btn::Down));
+    assert_eq!(a.quick_menu(), Some(QuickRow::ChooseEnglish));
+    a.apply(Action::GbaDown(Btn::A));
+    let saved = read_slot_state(d.path());
+    assert!(saved.language_picked);
+    assert_eq!(saved.language, slot_store::Language::English);
     assert!(
         matches!(a.phase(), Phase::SetClock { .. }),
         "not asked on first launch"
@@ -33,6 +40,7 @@ fn the_clock_comes_before_a_seated_cart() {
         d.path(),
         &SlotState {
             cart: Some("Emerald".into()),
+            language_picked: true,
             ..Default::default()
         },
     )
