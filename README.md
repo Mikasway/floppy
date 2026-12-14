@@ -103,7 +103,14 @@ Tes fonds personnels se placent dans `Wallpapers/`.
 
 La façade suit la console de la cartouche sélectionnée. Neuf styles clair et sombre viennent
 de [slot. for Android](https://github.com/Baggio94/slot-for-android), dont les façades NES et
-Famicom distinctes. Floppy ajoute ses propres variantes PlayStation et PSP.
+Famicom distinctes. Sur **PlayStation 1**, on voit le logement du CD avec le moyeu
+et le bloc optique. Sur **PSP**, le logement UMD laisse apparaître les rails et le
+loquet. Les lecteurs sont vus de dessus, à vide, en thème clair et foncé. Le CD ou
+l’UMD reste un élément séparé pendant l’animation d’insertion.
+
+La planche montre les nouvelles façades optiques de la branche `main`.
+
+<p align="center"><img src=".github/resources/pixel/facades.png" alt="Les onze façades Floppy, dont les lecteurs PS1 et PSP à vide en clair et foncé" width="100%"></p>
 
 <a id="boot-logo"></a>
 

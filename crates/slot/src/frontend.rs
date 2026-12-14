@@ -823,25 +823,27 @@ impl Frontend {
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
         macro_rules! console_slot {
-            ($name:literal) => {
+            ($directory:literal, $name:literal) => {
                 [
-                    [include_bytes!(concat!("../../../assets/android-slots/slot_back_", $name, "_dark.png")).as_slice(),
-                     include_bytes!(concat!("../../../assets/android-slots/slot_front_", $name, "_dark.png")).as_slice()],
-                    [include_bytes!(concat!("../../../assets/android-slots/slot_back_", $name, "_light.png")).as_slice(),
-                     include_bytes!(concat!("../../../assets/android-slots/slot_front_", $name, "_light.png")).as_slice()],
+                    [include_bytes!(concat!("../../../assets/", $directory, "/slot_back_", $name, "_dark.png")).as_slice(),
+                     include_bytes!(concat!("../../../assets/", $directory, "/slot_front_", $name, "_dark.png")).as_slice()],
+                    [include_bytes!(concat!("../../../assets/", $directory, "/slot_back_", $name, "_light.png")).as_slice(),
+                     include_bytes!(concat!("../../../assets/", $directory, "/slot_front_", $name, "_light.png")).as_slice()],
                 ]
             };
         }
         for (platform, famicom, files) in [
-            (slot_store::Platform::Gb, false, console_slot!("gb")),
-            (slot_store::Platform::Gbc, false, console_slot!("gbc")),
-            (slot_store::Platform::Gba, false, console_slot!("gba")),
-            (slot_store::Platform::Nes, false, console_slot!("nes")),
-            (slot_store::Platform::Nes, true, console_slot!("fc")),
-            (slot_store::Platform::Snes, false, console_slot!("snes")),
-            (slot_store::Platform::Md, false, console_slot!("md")),
-            (slot_store::Platform::Sms, false, console_slot!("sms")),
-            (slot_store::Platform::Gg, false, console_slot!("gg")),
+            (slot_store::Platform::Gb, false, console_slot!("android-slots", "gb")),
+            (slot_store::Platform::Gbc, false, console_slot!("android-slots", "gbc")),
+            (slot_store::Platform::Gba, false, console_slot!("android-slots", "gba")),
+            (slot_store::Platform::Nes, false, console_slot!("android-slots", "nes")),
+            (slot_store::Platform::Nes, true, console_slot!("android-slots", "fc")),
+            (slot_store::Platform::Snes, false, console_slot!("android-slots", "snes")),
+            (slot_store::Platform::Md, false, console_slot!("android-slots", "md")),
+            (slot_store::Platform::Sms, false, console_slot!("android-slots", "sms")),
+            (slot_store::Platform::Gg, false, console_slot!("android-slots", "gg")),
+            (slot_store::Platform::Ps1, false, console_slot!("optical-slots", "ps1")),
+            (slot_store::Platform::Psp, false, console_slot!("optical-slots", "psp")),
         ] {
             let faces = files.map(|[back, front]| {
                 let mut upload = |bytes| {
@@ -851,18 +853,6 @@ impl Frontend {
                 (upload(back), upload(front))
             });
             self.session.app_mut().set_console_slot_faces(platform, famicom, faces);
-        }
-        for platform in [slot_store::Platform::Ps1, slot_store::Platform::Psp] {
-            let faces = [false, true].map(|light| {
-                let back = if light { slot_back_light() } else { slot_back() };
-                let front = if light { slot_front_light() } else { slot_front() };
-                let front = optical_slot_front(front, platform, light);
-                (
-                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, back),
-                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, &front),
-                )
-            });
-            self.session.app_mut().set_console_slot_faces(platform, false, faces);
         }
         let slot = {
             let mut upload =
@@ -2153,38 +2143,6 @@ fn sync_binding_faces(app: &mut App, compositor: &mut Compositor) {
         });
         app.add_binding_face(text, faces);
     }
-}
-
-fn optical_slot_front(front: &[u8], platform: slot_store::Platform, light: bool) -> Vec<u8> {
-    let mut rgba = front.to_vec();
-    let (colour, detail) = match (platform, light) {
-        (slot_store::Platform::Ps1, true) => ([104, 110, 117], [127, 163, 109]),
-        (slot_store::Platform::Ps1, false) => ([57, 61, 66], [108, 153, 90]),
-        (_, true) => ([67, 74, 88], [95, 155, 194]),
-        (_, false) => ([51, 56, 67], [87, 141, 188]),
-    };
-    let mut paint = |x: usize, y: usize, w: usize, h: usize, rgb: [u8; 3]| {
-        for row in y..y + h {
-            for col in x..x + w {
-                let index = (row * slot_ui::SLOT_W as usize + col) * 4;
-                rgba[index..index + 3].copy_from_slice(&rgb);
-            }
-        }
-    };
-    if platform == slot_store::Platform::Ps1 {
-        paint(100, 19, 40, 4, colour);
-        paint(96, 23, 48, 12, colour);
-        paint(100, 35, 40, 4, colour);
-        paint(106, 28, 12, 3, detail);
-        paint(576, 23, 48, 12, colour);
-    } else {
-        paint(93, 24, 58, 12, colour);
-        paint(101, 28, 8, 3, detail);
-        for x in [574, 584, 594, 604, 614] {
-            paint(x, 24, 4, 12, colour);
-        }
-    }
-    rgba
 }
 
 fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {

@@ -4,7 +4,8 @@ https://github.com/Baggio94/slot-for-android/tree/26773ba
 The Game Boy, Game Boy Color, Game Boy Advance, NES, Famicom, Super Nintendo,
 Mega Drive, Master System and Game Gear back/front sprites use the upstream
 light and dark artwork, resampled from the Android canvas to Floppy's H700
-footer without smoothing. The PlayStation and PSP variations are drawn by Floppy.
+footer without smoothing. Floppy's PlayStation and PSP artwork uses the Game Gear
+fascia outline and foreground transparency to fit the same insertion geometry.
 
 Upstream credits Markus and the original slot. project for artwork.
 See the upstream GPL-3.0 license and credits, and Floppy's LICENSE.
