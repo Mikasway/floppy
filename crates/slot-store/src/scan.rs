@@ -18,6 +18,17 @@ pub struct Cart {
 }
 
 impl Cart {
+    fn is_zip(&self) -> bool {
+        self.rom.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+    }
+
+    pub fn core(&self, root: &Path, gb_core: crate::Core) -> crate::Core {
+        if self.platform == Platform::NeoGeo && self.is_zip() {
+            return crate::Core::Fbneo;
+        }
+        crate::core_for_platform(root, &self.stem, self.platform, gb_core)
+    }
+
     pub fn read_header(&mut self) {
         match self.platform.hardware() {
             Platform::Gba => {
@@ -85,6 +96,7 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
         };
         let labels_dir = root.join("Labels").join(platform.dir_name());
         let labels = listing(&labels_dir);
+        let first = carts.len();
         for entry in entries {
             let Ok(entry) = entry else {
                 continue;
@@ -108,6 +120,19 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
                 tags: Vec::new(),
                 label,
                 rom,
+            });
+        }
+        if platform == Platform::NeoGeo {
+            // Keep the existing .neo entry and its save identity when an archive uses the same stem.
+            let neo_stems: std::collections::HashSet<_> = carts[first..]
+                .iter()
+                .filter(|cart| !cart.is_zip())
+                .map(|cart| cart.stem.to_ascii_lowercase())
+                .collect();
+            carts.retain(|cart| {
+                cart.platform != Platform::NeoGeo
+                    || !cart.is_zip()
+                    || !neo_stems.contains(&cart.stem.to_ascii_lowercase())
             });
         }
     }

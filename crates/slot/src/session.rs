@@ -621,15 +621,16 @@ impl Session {
     }
 
     fn spawn_core(&mut self, stem: &str, serial: &'static str) {
-        let Some((rom, platform)) = self
+        let Some(cart) = self
             .app
             .seated_cart()
             .filter(|c| c.stem == stem)
-            .map(|c| (c.rom.clone(), c.platform))
         else {
             return;
         };
-        let own = slot_store::core_for_platform(&self.root, stem, platform, self.app.gb_core());
+        let platform = cart.platform;
+        let rom = cart.rom.clone();
+        let own = cart.core(&self.root, self.app.gb_core());
         let core = self
             .app
             .link_core()
@@ -689,6 +690,10 @@ impl Session {
         let Some(loaded) = loaded else {
             return true;
         };
+        if self.app.core() == slot_store::Core::Fbneo && !loaded.opened.named {
+            self.app.on_core_failed();
+            return false;
+        }
         self.app.set_palette_live(loaded.palette_live);
         self.app.set_named_core(loaded.opened.named);
         let ring = self.sink.ring();

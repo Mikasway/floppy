@@ -1583,7 +1583,13 @@ impl App {
         let (Some(root), Some(platform)) = (&self.root, platform) else {
             return;
         };
-        let core = slot_store::core_for_platform(root, stem, platform, self.state.gb_core);
+        let core = self
+            .carts()
+            .find(|cart| cart.platform == platform && cart.stem == stem)
+            .map_or_else(
+                || slot_store::core_for_platform(root, stem, platform, self.state.gb_core),
+                |cart| cart.core(root, self.state.gb_core),
+            );
         let ring = StateRing::new(root, platform, core, stem);
         match ring.retire_resume(&format_stamp(self.wall_secs())) {
             Ok(Some(to)) => eprintln!("slot: resume: moved {stem}'s state to {}", to.display()),
@@ -12428,10 +12434,14 @@ impl App {
         let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
             return;
         };
-        let seat =
-            slot_store::core_for_platform(&root, &cart.stem, cart.platform, self.state.gb_core);
+        let seat = cart.core(&root, self.state.gb_core);
+        let choices = if cart.platform == Platform::NeoGeo {
+            [seat; 2]
+        } else {
+            Core::pair(cart.platform)
+        };
         let now = self.now();
-        let mut picker = CorePicker::open(Core::pair(cart.platform), seat, now);
+        let mut picker = CorePicker::open(choices, seat, now);
         if self.core_faces_ready() {
             picker.start(now);
         }

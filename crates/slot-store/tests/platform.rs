@@ -102,24 +102,25 @@ fn an_sp_build_has_no_nds_platform() {
 }
 
 #[test]
-fn neo_geo_scans_cartridges_under_its_own_platform_and_selects_geolith() {
+fn neo_geo_selects_the_core_by_format_and_excludes_bios_archives() {
+    use slot_store::Core;
+
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("Games/NEOGEO");
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("Example.NEO"), b"NEO").unwrap();
-    for file in ["aes.zip", "neogeo.zip", "Example.zip", "Example.chd"] {
+    for file in ["AES.ZIP", "neogeo.zip", "Example.NEO", "example.zip", "mslug.zip", "Example.chd"] {
         std::fs::write(folder.join(file), b"").unwrap();
     }
     let carts = slot_store::scan(root.path()).unwrap();
-    assert_eq!(carts.len(), 1);
-    assert_eq!(carts[0].platform, Platform::NeoGeo);
+    assert_eq!(carts.len(), 2);
+    assert!(carts.iter().all(|cart| cart.platform == Platform::NeoGeo));
     assert_eq!(carts[0].stem, "Example");
+    assert_eq!(carts[0].core(root.path(), Core::Mgba), Core::Geolith);
+    assert_eq!(carts[1].stem, "mslug");
+    assert_eq!(carts[1].core(root.path(), Core::Mgba), Core::Fbneo);
     assert!(Platform::NeoGeo.is_console());
-    assert_eq!(
-        slot_store::core_for_platform(root.path(), "Example", Platform::NeoGeo, slot_store::Core::Mgba),
-        slot_store::Core::Geolith,
-    );
-    assert!(!slot_store::Core::Geolith.runs(Platform::Gba));
+    assert!(!Core::Geolith.runs(Platform::Gba));
+    assert!(!Core::Fbneo.runs(Platform::Gba));
 }
 
 #[test]

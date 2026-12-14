@@ -30,6 +30,9 @@ fn candidates(root: &Path, core: Core) -> Vec<PathBuf> {
     }
     let name = dylib_name(core);
     let mut paths = vec![root.join("System").join(&name)];
+    if core == Core::Fbneo {
+        paths.insert(0, root.join("Cores").join(&name));
+    }
     if let Some(dir) = std::env::current_exe()
         .ok()
         .and_then(|exe| exe.parent().map(Path::to_path_buf))
@@ -158,7 +161,7 @@ fn open_named(
                 apply_blending_off(&mut opened, core);
                 opened.set_takes_xy(matches!(
                     core,
-                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith
+                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
                 ));
                 if core == Core::Pcsx {
                     opened.set_port_device(slot_retro::DEVICE_DUALSHOCK);
@@ -166,7 +169,7 @@ fn open_named(
                 opened.set_whole_frames(core == Core::GenesisPlusGx);
                 opened.set_answers_av(matches!(
                     core,
-                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith
+                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
                 ));
                 if let Some(player) = link {
                     apply_link_options(&mut opened, core, player);
@@ -202,6 +205,10 @@ pub fn dmg_only(rom: &Path) -> bool {
 }
 
 fn report_missing(core: Core, paths: &[PathBuf]) {
+    if core == Core::Fbneo {
+        eprintln!("slot: FinalBurn Neo unavailable; install a compatible core in Cores/{}", dylib_name(core));
+        return;
+    }
     eprintln!(
         "slot: no {} core found, running the mock test pattern instead. Looked in: {}",
         core.as_str(),
@@ -221,7 +228,7 @@ pub fn colour_option(
     match which {
         #[cfg(feature = "nds")]
         Core::Dsperate => None,
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith => None,
+        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo => None,
         Core::Mgba => Some((
             "mgba_color_correction",
             if on && platform == Platform::Gb {
@@ -277,14 +284,14 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
         Core::Gpsp => ("gpsp_frame_mixing", "disabled"),
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         // Never set: `apply_blending_off` leaves the home console cores as they are.
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith => ("", ""),
+        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo => ("", ""),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
     }
 }
 
 pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
-    if matches!(which, Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith) {
+    if matches!(which, Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo) {
         return;
     }
     let (key, value) = blending_off(which);

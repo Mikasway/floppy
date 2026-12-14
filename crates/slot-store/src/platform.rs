@@ -112,7 +112,7 @@ impl Platform {
             Platform::Md => &["md", "gen", "smd", "bin", "68k", "sgd"],
             Platform::Sms => &["sms"],
             Platform::Gg => &["gg"],
-            Platform::NeoGeo => &["neo"],
+            Platform::NeoGeo => &["neo", "zip"],
             #[cfg(feature = "nds")]
             Platform::Nds => &["nds"],
         }
@@ -153,6 +153,13 @@ impl Platform {
     }
 
     pub fn accepts(self, path: &Path) -> bool {
+        if self == Platform::NeoGeo
+            && path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+                name.eq_ignore_ascii_case("neogeo.zip") || name.eq_ignore_ascii_case("aes.zip")
+            })
+        {
+            return false;
+        }
         path.extension()
             .and_then(|e| e.to_str())
             .is_some_and(|ext| {

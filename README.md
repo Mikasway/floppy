@@ -229,14 +229,18 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
 | **PSP** | `PSP` | PPSSPP d'Anbernic (GPU), cœur PPSSPP en secours | UMD |
-| **Neo Geo AES / MVS** | `NEOGEO` | Geolith | cartouche et façade Neo Geo |
+| **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
 
-- **Neo Geo** (branche `main`) : place les cartouches `.neo` dans `Games/NEOGEO/`.
-  Fournis `BIOS/aes.zip` pour jouer en AES ou `BIOS/neogeo.zip` pour jouer en MVS.
-  Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
-  Le paquet H700 construit avec `tools/make-release.sh` inclut Geolith. Tes jeux et BIOS
-  se copient séparément. La première intégration couvre les cartouches `.neo`.
-  [Documentation Geolith](https://docs.libretro.com/library/geolith/)
+- **Neo Geo** (branche `main`) : place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
+  - **FinalBurn Neo** pour les romsets `.zip`. Garde le nom d’origine du fichier (par exemple `mslug.zip`) et utilise
+    un romset compatible avec ta version du cœur. Place le BIOS `neogeo.zip` dans `BIOS/fbneo/`, sauf si ton romset
+    inclut déjà le BIOS. Installe un cœur Linux ARM64 compatible avec ton Base OS dans `Cores/fbneo_libretro.so`
+    à la racine de Floppy. Le dossier `Cores/` est conservé lors des mises à jour.
+    [Documentation FinalBurn Neo](https://docs.libretro.com/library/fbneo/) · [Builds Linux ARM64 publiés par Libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/)
+  - **Geolith** pour les cartouches `.neo`, fourni dans le paquet H700. Place `aes.zip` ou `neogeo.zip` dans `BIOS/`.
+    Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
+    Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
+    [Documentation Geolith](https://docs.libretro.com/library/geolith/)
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).

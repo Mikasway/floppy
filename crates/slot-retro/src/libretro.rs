@@ -542,11 +542,10 @@ pub struct LibretroCore {
     keep_mapped: bool,
 }
 
-/// Disc images are far too big to read into memory and the core opens its own tracks (a .cue
-/// names its .bin files), so a core gets the path alone, as libretro's `need_fullpath` says.
-fn is_disc_image(path: &Path) -> bool {
+/// Disc images and arcade archives are opened by the core, which may also need adjacent files.
+fn content_needs_path(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|ext| {
-        ["cue", "chd", "m3u", "pbp", "iso", "cso"]
+        ["cue", "chd", "m3u", "pbp", "iso", "cso", "zip"]
             .iter()
             .any(|d| ext.eq_ignore_ascii_case(d))
     })
@@ -788,7 +787,7 @@ impl RetroCore for LibretroCore {
         self.unload();
         self.state_size = None;
         crate::core::hires_clear();
-        let by_path = is_disc_image(rom);
+        let by_path = content_needs_path(rom);
         self.rom = if by_path {
             Vec::new()
         } else {
