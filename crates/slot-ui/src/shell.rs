@@ -85,7 +85,7 @@ pub fn shell_for(cart: &Cart) -> Shell {
         #[cfg(feature = "nds")]
         Platform::Nds => gba_shell_for(""),
         Platform::Ps1 | Platform::Psp => gba_shell_for(""),
-        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg => {
+        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             match crate::home::home_pick(cart.platform, &cart.stem) {
                 Some((_, colour, true)) => shell(colour, Finish::Glitter),
                 Some((_, colour, false)) => shell(colour, Finish::Solid),
@@ -107,7 +107,7 @@ pub fn indexed_shell(cart: &Cart) -> Option<Shell> {
         },
         #[cfg(feature = "nds")]
         Platform::Nds => None,
-        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => None,
+        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => None,
         Platform::Gb | Platform::Gbc => slot_store::header_index::peek_gb_header(&cart.rom)
             .map(|h| gb_shell_from(h.as_ref(), &cart.rom)),
     }

@@ -132,12 +132,19 @@ fn open_named(
     paths: &[PathBuf],
 ) -> Option<Box<dyn RetroCore>> {
     let bios = root::bios_dir(root);
-    let saves = root::saves_dir(root);
+    let saves = if core == Core::Geolith {
+        root::saves_dir(root).join(Platform::NeoGeo.dir_name())
+    } else {
+        root::saves_dir(root)
+    };
+    let neo_geo = if bios.join("aes.zip").is_file() { "aes" } else { "mvs" };
+    let neo_options = [("geolith_system_type", neo_geo), ("geolith_region", "us")];
+    let options = if core == Core::Geolith { &neo_options[..] } else { init_options(core) };
     for path in paths {
         if !path.exists() {
             continue;
         }
-        match LibretroCore::open_preset(path, &bios, &saves, init_options(core)) {
+        match LibretroCore::open_preset(path, &bios, &saves, options) {
             Ok(mut opened) => {
                 apply_core_options(
                     &mut opened,
@@ -151,7 +158,7 @@ fn open_named(
                 apply_blending_off(&mut opened, core);
                 opened.set_takes_xy(matches!(
                     core,
-                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx
+                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith
                 ));
                 if core == Core::Pcsx {
                     opened.set_port_device(slot_retro::DEVICE_DUALSHOCK);
@@ -159,7 +166,7 @@ fn open_named(
                 opened.set_whole_frames(core == Core::GenesisPlusGx);
                 opened.set_answers_av(matches!(
                     core,
-                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx
+                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith
                 ));
                 if let Some(player) = link {
                     apply_link_options(&mut opened, core, player);
@@ -214,7 +221,7 @@ pub fn colour_option(
     match which {
         #[cfg(feature = "nds")]
         Core::Dsperate => None,
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx => None,
+        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith => None,
         Core::Mgba => Some((
             "mgba_color_correction",
             if on && platform == Platform::Gb {
@@ -270,14 +277,14 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
         Core::Gpsp => ("gpsp_frame_mixing", "disabled"),
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         // Never set: `apply_blending_off` leaves the home console cores as they are.
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx => ("", ""),
+        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith => ("", ""),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
     }
 }
 
 pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
-    if matches!(which, Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx) {
+    if matches!(which, Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith) {
         return;
     }
     let (key, value) = blending_off(which);

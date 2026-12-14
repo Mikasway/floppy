@@ -105,6 +105,7 @@ fn board_bitmap(platform: Platform) -> &'static [u8] {
         Platform::Md => bitmaps::md_board(),
         Platform::Sms => bitmaps::sms_board(),
         Platform::Gg => bitmaps::gg_board(),
+        Platform::NeoGeo => bitmaps::neogeo_board(),
         _ => bitmaps::board(),
     }
 }

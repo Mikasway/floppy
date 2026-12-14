@@ -19,6 +19,7 @@ pub enum Core {
     GenesisPlusGx,
     #[cfg(feature = "nds")]
     Dsperate,
+    Geolith,
 }
 
 static SNES_DEFAULT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
@@ -38,18 +39,6 @@ pub fn default_snes_core() -> Core {
 
 impl Core {
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Core; 9] = [
-        Core::Mgba,
-        Core::Gpsp,
-        Core::Gambatte,
-        Core::Pcsx,
-        Core::Snes9x,
-        Core::Fceumm,
-        Core::Ppsspp,
-        Core::Snes9x2005,
-        Core::GenesisPlusGx,
-    ];
-    #[cfg(feature = "nds")]
     pub const ALL: [Core; 10] = [
         Core::Mgba,
         Core::Gpsp,
@@ -60,7 +49,21 @@ impl Core {
         Core::Ppsspp,
         Core::Snes9x2005,
         Core::GenesisPlusGx,
+        Core::Geolith,
+    ];
+    #[cfg(feature = "nds")]
+    pub const ALL: [Core; 11] = [
+        Core::Mgba,
+        Core::Gpsp,
+        Core::Gambatte,
+        Core::Pcsx,
+        Core::Snes9x,
+        Core::Fceumm,
+        Core::Ppsspp,
+        Core::Snes9x2005,
+        Core::GenesisPlusGx,
         Core::Dsperate,
+        Core::Geolith,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -74,6 +77,7 @@ impl Core {
             Core::Ppsspp => "ppsspp",
             Core::Snes9x2005 => "snes9x2005_plus",
             Core::GenesisPlusGx => "genesis_plus_gx",
+            Core::Geolith => "geolith",
             #[cfg(feature = "nds")]
             Core::Dsperate => "dsperate",
         }
@@ -94,6 +98,7 @@ impl Core {
             Core::Ppsspp => "PPSSPP",
             Core::Snes9x2005 => "Snes9x 2005",
             Core::GenesisPlusGx => "Genesis Plus GX",
+            Core::Geolith => "Geolith",
             #[cfg(feature = "nds")]
             Core::Dsperate => "DSperate",
         }
@@ -110,6 +115,7 @@ impl Core {
             "ppsspp" => Some(Core::Ppsspp),
             "snes9x2005_plus" | "snes9x2005" => Some(Core::Snes9x2005),
             "genesis_plus_gx" | "gpgx" => Some(Core::GenesisPlusGx),
+            "geolith" => Some(Core::Geolith),
             #[cfg(feature = "nds")]
             "dsperate" => Some(Core::Dsperate),
             _ => None,
@@ -127,6 +133,7 @@ impl Core {
             Core::Snes9x | Core::Snes9x2005 => platform == Platform::Snes,
             Core::Fceumm => platform == Platform::Nes,
             Core::Ppsspp => platform == Platform::Psp,
+            Core::Geolith => platform == Platform::NeoGeo,
             Core::GenesisPlusGx => matches!(platform, Platform::Md | Platform::Sms | Platform::Gg),
             #[cfg(feature = "nds")]
             Core::Dsperate => false,
@@ -141,6 +148,7 @@ impl Core {
             Platform::Snes => [Core::Snes9x2005, Core::Snes9x],
             Platform::Nes => [Core::Fceumm, Core::Fceumm],
             Platform::Psp => [Core::Ppsspp, Core::Ppsspp],
+            Platform::NeoGeo => [Core::Geolith, Core::Geolith],
             Platform::Md | Platform::Sms | Platform::Gg => [Core::GenesisPlusGx, Core::GenesisPlusGx],
             #[cfg(feature = "nds")]
             Platform::Nds => [Core::Dsperate, Core::Dsperate],
@@ -169,6 +177,7 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
             Platform::Snes => snes_core_for(root, stem),
             Platform::Nes => Core::Fceumm,
             Platform::Psp => Core::Ppsspp,
+            Platform::NeoGeo => Core::Geolith,
             Platform::Md | Platform::Sms | Platform::Gg => Core::GenesisPlusGx,
             #[cfg(feature = "nds")]
             Platform::Nds => Core::Dsperate,

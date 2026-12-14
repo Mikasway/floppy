@@ -170,6 +170,7 @@ pub enum QuickRow {
     ScreenGg,
     ScreenPs1,
     ScreenPsp,
+    ScreenNeoGeo,
     ConsoleShader,
     ConsoleScale,
     ScreenThisGame,
@@ -180,7 +181,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 166 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 167 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -342,6 +343,7 @@ impl QuickRow {
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
         QuickRow::ScreenPsp,
+        QuickRow::ScreenNeoGeo,
         QuickRow::ConsoleShader,
         QuickRow::ConsoleScale,
         QuickRow::ScreenThisGame,
@@ -490,7 +492,7 @@ impl QuickRow {
         QuickRow::ScSunlightUp,
     ];
 
-    pub const SCREEN: [QuickRow; 12] = [
+    pub const SCREEN: [QuickRow; 13] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
@@ -502,6 +504,7 @@ impl QuickRow {
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
         QuickRow::ScreenPsp,
+        QuickRow::ScreenNeoGeo,
         QuickRow::ScreenThisGame,
     ];
 
@@ -517,6 +520,7 @@ impl QuickRow {
             QuickRow::ScreenGg => Platform::Gg,
             QuickRow::ScreenPs1 => Platform::Ps1,
             QuickRow::ScreenPsp => Platform::Psp,
+            QuickRow::ScreenNeoGeo => Platform::NeoGeo,
             _ => return None,
         })
     }
@@ -966,6 +970,7 @@ impl QuickRow {
             QuickRow::ScreenGg => "Game Gear",
             QuickRow::ScreenPs1 => "PlayStation",
             QuickRow::ScreenPsp => "PSP",
+            QuickRow::ScreenNeoGeo => "Neo Geo",
             QuickRow::ConsoleShader => "Shader",
             QuickRow::ConsoleScale => "Scale",
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => "This game's screen",
@@ -1064,6 +1069,7 @@ impl QuickRow {
                 | QuickRow::ScreenGg
                 | QuickRow::ScreenPs1
                 | QuickRow::ScreenPsp
+                | QuickRow::ScreenNeoGeo
         )
     }
 

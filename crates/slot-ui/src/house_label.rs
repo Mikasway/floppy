@@ -28,7 +28,7 @@ pub fn size(platform: Platform) -> (u32, u32) {
         Platform::Nes => (GB_W, GB_H),
         Platform::Psp => (W, H),
         // The Mega Drive's and Game Gear's labels are about square; the Master System's wide.
-        Platform::Md | Platform::Gg => (GB_W, GB_W),
+        Platform::Md | Platform::Gg | Platform::NeoGeo => (GB_W, GB_W),
         Platform::Sms => (W, H),
         Platform::Gb | Platform::Gbc => (GB_W, GB_H),
     }

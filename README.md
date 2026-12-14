@@ -3,7 +3,7 @@
 <h1 align="center">Floppy</h1>
 
 <p align="center">
-<b>Dix consoles sur une étagère de cartouches, et toutes tes consoles synchronisées.</b><br>
+<b>Onze consoles sur une étagère de cartouches, et toutes tes consoles synchronisées.</b><br>
 Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
 </p>
 
@@ -229,7 +229,14 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
 | **PSP** | `PSP` | PPSSPP d'Anbernic (GPU), cœur PPSSPP en secours | UMD |
+| **Neo Geo AES / MVS** | `NEOGEO` | Geolith | cartouche et façade Neo Geo |
 
+- **Neo Geo** (branche `main`) : place les cartouches `.neo` dans `Games/NEOGEO/`.
+  Fournis `BIOS/aes.zip` pour jouer en AES ou `BIOS/neogeo.zip` pour jouer en MVS.
+  Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
+  Le paquet H700 construit avec `tools/make-release.sh` inclut Geolith. Tes jeux et BIOS
+  se copient séparément. La première intégration couvre les cartouches `.neo`.
+  [Documentation Geolith](https://docs.libretro.com/library/geolith/)
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
