@@ -62,7 +62,7 @@ pub use backdrop::{
     wallpaper_face, BezelArt, FLOPPY_WALLPAPER_PNG, PIXEL_WALLPAPERS, RETRO_PALETTES, SLOT_BLUR_WALLPAPER_PNG, SLOT_WALLPAPER_PNG,
 };
 pub use barcode::{code39, CODE39_NARROW, CODE39_WIDE};
-pub use battery::{draw_gauge, Gauge, BOLT_PX, GAUGE_H, GAUGE_W, WALL};
+pub use battery::{cells_lit, draw_gauge, Gauge, ART_PX, BOLT_PX, CELLS, GAUGE_H, GAUGE_W, WALL};
 #[cfg(feature = "nds")]
 pub use bitmaps::{
     ds_slot_back, ds_slot_back_light, ds_slot_front, ds_slot_front_light, DS_CART_H, DS_CART_W,
@@ -129,7 +129,7 @@ pub use network_menu::{
 pub use plate::{
     arrows_hint_coloured, arrows_hint_face, arrows_hint_width, cap_width, hint_coloured, hint_face,
     hint_quad, hint_row, hint_width, pad_hint_face, pad_hint_width, tick_cap_face, title_face,
-    title_line_face, word_face, word_ink, word_width, Hint, UndoFace, ARROW_GAP, CAP, CAP_GAP,
+    title_line_face, word_face, word_ink, word_width, hud_word, HUD_SCALE, Hint, UndoFace, ARROW_GAP, CAP, CAP_GAP,
     HINT_EDGE, HINT_GAP, HINT_H, TITLE_H, TITLE_LINE_H, TITLE_W,
 };
 pub use polaroids::{

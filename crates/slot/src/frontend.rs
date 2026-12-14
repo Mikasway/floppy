@@ -17,7 +17,7 @@ use slot_ui::{
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
     repair_legends, slot_back, slot_back_light, slot_front, slot_front_light, socket_face,
     socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
-    update_legends, word_ink, BezelArt, CartFace, GbShell, Icon, LinkBadge,
+    update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
     UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
@@ -822,39 +822,6 @@ impl Frontend {
         self.session
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
-        macro_rules! console_slot {
-            ($directory:literal, $name:literal) => {
-                [
-                    [include_bytes!(concat!("../../../assets/", $directory, "/slot_back_", $name, "_dark.png")).as_slice(),
-                     include_bytes!(concat!("../../../assets/", $directory, "/slot_front_", $name, "_dark.png")).as_slice()],
-                    [include_bytes!(concat!("../../../assets/", $directory, "/slot_back_", $name, "_light.png")).as_slice(),
-                     include_bytes!(concat!("../../../assets/", $directory, "/slot_front_", $name, "_light.png")).as_slice()],
-                ]
-            };
-        }
-        for (platform, famicom, files) in [
-            (slot_store::Platform::Gb, false, console_slot!("android-slots", "gb")),
-            (slot_store::Platform::Gbc, false, console_slot!("android-slots", "gbc")),
-            (slot_store::Platform::Gba, false, console_slot!("android-slots", "gba")),
-            (slot_store::Platform::Nes, false, console_slot!("android-slots", "nes")),
-            (slot_store::Platform::Nes, true, console_slot!("android-slots", "fc")),
-            (slot_store::Platform::Snes, false, console_slot!("android-slots", "snes")),
-            (slot_store::Platform::Md, false, console_slot!("android-slots", "md")),
-            (slot_store::Platform::Sms, false, console_slot!("android-slots", "sms")),
-            (slot_store::Platform::Gg, false, console_slot!("android-slots", "gg")),
-            (slot_store::Platform::NeoGeo, false, console_slot!("android-slots", "neogeo")),
-            (slot_store::Platform::Ps1, false, console_slot!("optical-slots", "ps1")),
-            (slot_store::Platform::Psp, false, console_slot!("optical-slots", "psp")),
-        ] {
-            let faces = files.map(|[back, front]| {
-                let mut upload = |bytes| {
-                    let (rgba, w, h) = slot_ui::decode_png_bytes(bytes).expect("console slot texture");
-                    compositor.create_texture_nearest(w, h, &rgba)
-                };
-                (upload(back), upload(front))
-            });
-            self.session.app_mut().set_console_slot_faces(platform, famicom, faces);
-        }
         let slot = {
             let mut upload =
                 |bytes: &[u8]| compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes);
@@ -2181,7 +2148,7 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
     }
     let shown = time_text(app.wall_secs(), app.clock_24h());
     if shown != clocks.shown {
-        let face = word_ink(&shown, clocks.ink);
+        let face = hud_word(&shown, clocks.ink);
         clocks.shown = shown;
         let w = face.w;
         let id = upload(compositor, &mut clocks.shelf, face);
@@ -2219,7 +2186,7 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
     if battery_shown != clocks.battery {
         clocks.battery = battery_shown.clone();
         if !battery_shown.is_empty() {
-            let face = word_ink(&battery_shown, clocks.ink);
+            let face = hud_word(&battery_shown, clocks.ink);
             let w = face.w;
             let id = upload(compositor, &mut clocks.battery_tex, face);
             app.set_battery_percent_face(id, w);

@@ -454,8 +454,11 @@ fn the_gauge_is_white_in_dark_mode_and_black_in_light_mode() {
             })
             .expect("the gauge did not draw")
     };
+    let ink = |light| footer_ink(light).map(|c| c as f32 / 255.0);
     assert_eq!(gauge(false), [1.0, 1.0, 1.0, 1.0]);
-    assert_eq!(gauge(true), [0.0, 0.0, 0.0, 1.0]);
+    let [r, g, b] = ink(true);
+    assert_eq!(gauge(true), [r, g, b, 1.0]);
+    assert!(r < 0.25 && g < 0.25 && b < 0.25, "the light theme's ink is no longer dark");
 }
 
 #[test]

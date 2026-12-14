@@ -40,7 +40,6 @@ pub struct NetworkList<'a> {
 
 pub const GLYPH_GAP: f32 = 12.0;
 pub const NET_ICON_PX: f32 = 30.0;
-pub const WIFI_ICON_PX: f32 = 14.0;
 
 const BAR_GLYPHS: [char; 4] = ['\u{f092f}', '\u{f091f}', '\u{f0925}', '\u{f0928}'];
 const LOCK: char = '\u{f033e}';
@@ -123,13 +122,30 @@ pub fn net_bars_face(bars: u8, lit: bool) -> UndoFace {
     )
 }
 
+/// The footer's Wi-Fi: three stepped bars in pixel art, the ones out of reach faded, every
+/// pixel of the art a HUD_SCALE square as the footer's type is.
 pub fn wifi_face(bars: u8, ink: [u8; 3]) -> UndoFace {
-    glyph_face(
-        BAR_GLYPHS[bars.min(3) as usize],
-        WIFI_ICON_PX,
-        &BAR_GLYPHS,
-        ink,
-    )
+    use crate::plate::HUD_SCALE;
+    const ART_W: u32 = 11;
+    const ART_H: u32 = 9;
+    let (w, h) = (ART_W * HUD_SCALE, ART_H * HUD_SCALE);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for bar in 0..3u32 {
+        let tall = 3 + bar * 3;
+        let alpha = if bar < u32::from(bars.min(3)) { 255 } else { 80 };
+        for ay in ART_H - tall..ART_H {
+            for ax in bar * 4..bar * 4 + 3 {
+                for dy in 0..HUD_SCALE {
+                    for dx in 0..HUD_SCALE {
+                        let at = (((ay * HUD_SCALE + dy) * w + ax * HUD_SCALE + dx) * 4) as usize;
+                        rgba[at..at + 3].copy_from_slice(&ink);
+                        rgba[at + 3] = alpha;
+                    }
+                }
+            }
+        }
+    }
+    UndoFace { rgba, w, h }
 }
 
 pub fn net_lock_face(lit: bool) -> UndoFace {

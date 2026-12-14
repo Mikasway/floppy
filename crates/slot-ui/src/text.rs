@@ -61,6 +61,13 @@ pub struct Layout {
     pub tracking: f32,
 }
 
+/// The pixel font whatever the label mode: the footer's clock and percent are always pixel art.
+pub fn pixel_font() -> Option<&'static Font> {
+    static FONT: OnceLock<Option<Font>> = OnceLock::new();
+    FONT.get_or_init(|| Font::from_bytes(PIXEL_TTF, FontSettings::default()).ok())
+        .as_ref()
+}
+
 pub fn label_font() -> Option<&'static Font> {
     static LABEL: OnceLock<Option<Font>> = OnceLock::new();
     static PIXEL_FONT: OnceLock<Option<Font>> = OnceLock::new();

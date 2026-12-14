@@ -116,6 +116,72 @@ pub fn word_ink(text: &str, ink: [u8; 3]) -> UndoFace {
     UndoFace { rgba, w, h: HINT_H }
 }
 
+/// Each pixel of the footer's type is this many screen pixels square, as in the menus' titles.
+pub const HUD_SCALE: u32 = 2;
+
+/// The footer's clock and battery percent: the pixel font at its own size, every one of its
+/// pixels blown up to a HUD_SCALE square, centred in a HINT_H-tall face.
+pub fn hud_word(text: &str, ink: [u8; 3]) -> UndoFace {
+    let Some(font) = text::pixel_font() else {
+        return word_ink(text, ink);
+    };
+    let glyphs: Vec<_> = text
+        .chars()
+        .map(|c| font.rasterize(c, text::PIXEL_EM))
+        .collect();
+    let rows = (HINT_H / HUD_SCALE) as i32;
+    let top = glyphs
+        .iter()
+        .filter(|(m, _)| m.height > 0)
+        .map(|(m, _)| m.ymin + m.height as i32)
+        .max()
+        .unwrap_or(0);
+    let bottom = glyphs
+        .iter()
+        .filter(|(m, _)| m.height > 0)
+        .map(|(m, _)| m.ymin)
+        .min()
+        .unwrap_or(0);
+    let base = (rows - (top - bottom)) / 2 + top;
+    let mut pen = glyphs.first().map_or(0, |(m, _)| (-m.xmin).max(0));
+    let mut placed = Vec::new();
+    for (m, cov) in &glyphs {
+        placed.push((pen + m.xmin, base - (m.ymin + m.height as i32), m, cov));
+        pen += m.advance_width.round() as i32;
+    }
+    let cols = placed
+        .iter()
+        .map(|(x, _, m, _)| x + m.width as i32)
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    let (w, h) = (cols as u32 * HUD_SCALE, HINT_H);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for (gx, gy, m, cov) in placed {
+        for y in 0..m.height {
+            for x in 0..m.width {
+                if cov[y * m.width + x] < 128 {
+                    continue;
+                }
+                let (nx, ny) = (gx + x as i32, gy + y as i32);
+                if nx < 0 || ny < 0 || ny >= rows {
+                    continue;
+                }
+                for dy in 0..HUD_SCALE {
+                    for dx in 0..HUD_SCALE {
+                        let px = nx as u32 * HUD_SCALE + dx;
+                        let py = ny as u32 * HUD_SCALE + dy;
+                        let at = ((py * w + px) * 4) as usize;
+                        rgba[at..at + 3].copy_from_slice(&ink);
+                        rgba[at + 3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    UndoFace { rgba, w, h }
+}
+
 pub fn hint_quad(x: f32, y: f32, w: f32, face: Option<TexId>) -> Draw {
     let h = HINT_H as f32;
     match face {

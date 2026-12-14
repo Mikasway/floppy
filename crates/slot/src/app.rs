@@ -839,7 +839,6 @@ pub struct App {
     bolt: Option<TexId>,
     hud_bolt: Option<TexId>,
     slot_faces: Option<(TexId, TexId)>,
-    console_slot_faces: HashMap<(Platform, bool), [(TexId, TexId); 2]>,
     shelf_platform: slot_ui::Printed,
     shelf_title: slot_ui::Printed,
     name_pending: bool,
@@ -1402,7 +1401,6 @@ impl App {
             bolt: None,
             hud_bolt: None,
             slot_faces: None,
-            console_slot_faces: HashMap::new(),
             shelf_platform: slot_ui::Printed::default(),
             shelf_title: slot_ui::Printed::default(),
             name_pending: false,
@@ -4659,23 +4657,6 @@ impl App {
         self.slot_faces = Some((back, front));
     }
 
-    pub fn set_console_slot_faces(&mut self, platform: Platform, famicom: bool, faces: [(TexId, TexId); 2]) {
-        self.console_slot_faces.insert((platform, famicom), faces);
-    }
-
-    fn console_slot(&self, cart: Option<&Cart>) -> Option<(TexId, TexId)> {
-        cart.and_then(|cart| {
-            let platform = cart.platform.hardware();
-            let famicom = platform == Platform::Nes && matches!(
-                slot_ui::home_mould_of(cart),
-                Some(slot_ui::HomeMould::Famicom | slot_ui::HomeMould::FamicomNamco | slot_ui::HomeMould::FamicomKonami)
-            );
-            self.console_slot_faces.get(&(platform, famicom))
-        })
-            .map(|pair| pair[usize::from(self.light())])
-            .or(self.slot_faces)
-    }
-
     pub fn set_ds_slot_faces(&mut self, back: TexId, front: TexId) {
         self.ds_slot_faces = Some((back, front));
     }
@@ -4696,7 +4677,10 @@ impl App {
         {
             return self.top_slot_faces();
         }
-        self.console_slot(self.shelf().find(stem).map(|(cart, _)| cart))
+        #[cfg(not(feature = "nds"))]
+        let _ = stem;
+        // Every console wears the menu's own slot bar: one pixel-art style everywhere.
+        self.slot_faces
     }
 
     pub fn set_shelf_platform_face(&mut self, face: TexId, w: u32) {
@@ -9796,7 +9780,7 @@ impl App {
                             self.shelf().draw(
                                 self.canvas(),
                                 self.shelf_shake(),
-                                self.console_slot(self.selected_cart()),
+                                self.slot_faces,
                                 out,
                             );
                         }

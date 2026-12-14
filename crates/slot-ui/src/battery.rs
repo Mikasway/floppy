@@ -7,13 +7,27 @@ use crate::plate::HINT_H;
 
 pub const BOLT_PX: f32 = 18.0;
 
-pub const GAUGE_W: f32 = 26.4;
-pub const GAUGE_H: f32 = 13.2;
+/// One pixel of the battery's art, on screen: the same square as the footer's type.
+pub const ART_PX: f32 = crate::plate::HUD_SCALE as f32;
+/// The capsule is 15 x 9 pixels of art: a one-pixel wall, a one-pixel gap, then the cells.
+pub const GAUGE_W: f32 = 15.0 * ART_PX;
+pub const GAUGE_H: f32 = 9.0 * ART_PX;
 const _: () = assert!(GAUGE_H < GAUGE_W);
-const NUB_W: f32 = 3.0;
-const NUB_H: f32 = 4.8;
-pub const WALL: f32 = 1.8;
-const GAP: f32 = 7.0;
+const NUB_W: f32 = 2.0 * ART_PX;
+const NUB_H: f32 = 5.0 * ART_PX;
+pub const WALL: f32 = ART_PX;
+const GAP: f32 = 4.0 * ART_PX;
+/// Four cells of 2 x 5 pixels, a pixel apart, as on a handheld's own gauge.
+pub const CELLS: u8 = 4;
+const CELL_W: f32 = 2.0 * ART_PX;
+const CELL_PITCH: f32 = 3.0 * ART_PX;
+const CELL_FULL: [f32; 4] = [98.0 / 255.0, 178.0 / 255.0, 72.0 / 255.0, 1.0];
+const CELL_LOW: [f32; 4] = [214.0 / 255.0, 52.0 / 255.0, 74.0 / 255.0, 1.0];
+
+/// The cells lit for a charge: one per started quarter, none when empty.
+pub fn cells_lit(percent: u8) -> u8 {
+    (u16::from(percent.min(100)) * u16::from(CELLS)).div_ceil(100) as u8
+}
 
 const BOLT_W: f32 = 14.0;
 const BOLT_H: f32 = 14.0;
@@ -70,6 +84,8 @@ pub fn draw_gauge(
     let Some(b) = gauge.battery else {
         return;
     };
+    // On whole pixels, so every square of the art stays a square.
+    let (x, y) = (x.round(), y.round());
     let colour = [
         ink[0] as f32 / 255.0,
         ink[1] as f32 / 255.0,
@@ -90,16 +106,16 @@ pub fn draw_gauge(
         rect(cx + GAUGE_W - WALL, y, WALL, GAUGE_H, out);
         rect(cx + GAUGE_W, y + (GAUGE_H - NUB_H) / 2.0, NUB_W, NUB_H, out);
 
-        let inner = GAUGE_W - 4.0 * WALL;
-        let fill = inner * f32::from(b.percent.min(100)) / 100.0;
-        if fill > 0.0 {
-            rect(
-                cx + 2.0 * WALL,
-                y + 2.0 * WALL,
-                fill,
-                GAUGE_H - 4.0 * WALL,
-                out,
-            );
+        let lit = cells_lit(b.percent);
+        let colour = if lit <= 1 { CELL_LOW } else { CELL_FULL };
+        for cell in 0..lit {
+            out.push(Draw::Rect {
+                x: cx + 2.0 * WALL + f32::from(cell) * CELL_PITCH,
+                y: y + 2.0 * WALL,
+                w: CELL_W,
+                h: GAUGE_H - 4.0 * WALL,
+                colour,
+            });
         }
     }
 

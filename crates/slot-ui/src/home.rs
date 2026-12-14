@@ -137,6 +137,19 @@ impl HomeMould {
         box_h(self.platform()) - self.art().h
     }
 
+    /// The share of the face, from its top, left transparent above a shorter mould.
+    pub fn top_share(self) -> f32 {
+        self.pad() as f32 / box_h(self.platform()) as f32
+    }
+
+    /// The label well as shares of the face: x, y, w, h.
+    pub fn label_share(self) -> (f32, f32, f32, f32) {
+        let (x, y, w, h) = self.label();
+        let (fw, fh) = self.size();
+        let (fw, fh) = (fw as f32, fh as f32);
+        (x as f32 / fw, y as f32 / fh, w as f32 / fw, h as f32 / fh)
+    }
+
     /// The label well on the face: x, y, w, h.
     pub fn label(self) -> (u32, u32, u32, u32) {
         let (x, y, w, h) = self.art().label;

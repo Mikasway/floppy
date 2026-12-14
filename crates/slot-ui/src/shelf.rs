@@ -761,8 +761,12 @@ impl Shelf {
                 }
             }
             self.layers(i, [x, y, w, h], alpha * dim, out);
+            // A home console's cart stands at the foot of its face, under the transparent
+            // rows a taller mould of the same console would fill.
+            let mould = crate::home::home_mould_of(cart);
             if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
-                let (lx, ly, lw, _) = label_rect(self.shell(i));
+                let (lx, ly, lw, _) = mould
+                    .map_or_else(|| label_rect(self.shell(i)), |m| m.label_share());
                 out.push(Draw::Tex {
                     x: (x + (lx + lw) * w - sw - HEART_INSET).round(),
                     y: (y + ly * h + HEART_INSET).round(),
@@ -777,7 +781,8 @@ impl Shelf {
             if let (Some(true), Some((tex, sw, sh))) = (self.finished.get(i), self.check) {
                 out.push(Draw::Tex {
                     x: (x + w - sw * (1.0 - CHECK_OVERHANG.0)).round(),
-                    y: (y - sh * CHECK_OVERHANG.1).round(),
+                    y: (y + mould.map_or(0.0, |m| m.top_share()) * h - sh * CHECK_OVERHANG.1)
+                        .round(),
                     w: sw,
                     h: sh,
                     tex,
