@@ -38,6 +38,11 @@ pub fn badge_at(canvas: Canvas, w: f32, h: f32) -> (f32, f32) {
     (canvas.w - BADGE_MARGIN - w, (PLATE_H - h) / 2.0)
 }
 
+/// The low-battery badge's corner: top left, across from the fast-forward and link badges.
+pub fn low_badge_at() -> (f32, f32) {
+    (BADGE_MARGIN, ((PLATE_H - crate::LOW_BADGE_H) / 2.0).round())
+}
+
 const BAR_W: f32 = 320.0;
 const BAR_H: f32 = 6.0;
 const BAR_Y: f32 = (PLATE_H - BAR_H) / 2.0;
@@ -160,6 +165,7 @@ pub struct Hud {
     toasts: Vec<TexId>,
     link: LinkBadge,
     link_faces: Vec<TexId>,
+    low_battery: bool,
 }
 
 impl Hud {
@@ -266,6 +272,15 @@ impl Hud {
         self.link_faces = faces;
     }
 
+    /// The blinking low-battery badge over the game, on or off.
+    pub fn set_low_battery(&mut self, on: bool) {
+        self.low_battery = on;
+    }
+
+    pub fn low_battery(&self) -> bool {
+        self.low_battery
+    }
+
     pub fn visible(&self, now: Millis) -> bool {
         self.alpha(now) > 0.0
     }
@@ -297,6 +312,10 @@ impl Hud {
         let ff = ff_badge(self.ff).and_then(|i| self.icons.get(i.index()).copied());
         if let Some(tex) = link.or(ff) {
             self.place_badge(canvas, tex, out);
+        }
+        if self.low_battery && crate::low_badge_lit(now) {
+            let (x, y) = low_badge_at();
+            crate::draw_low_badge(x, y, out);
         }
         if let Some(since) = self.alarm {
             self.draw_alarm(canvas, now.saturating_sub(since), out);

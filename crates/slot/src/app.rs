@@ -8921,6 +8921,11 @@ impl App {
             let state = self.led_state();
             self.set_led(state);
         }
+        // Over the game only: the shelf shows the battery in its footer already.
+        let low = matches!(self.phase, Phase::Playing { .. })
+            && self.in_game_menu.is_none()
+            && slot_ui::battery_low(self.battery);
+        self.hud.set_low_battery(low);
         if let Some(GameMenu::Linked {
             since,
             opened: false,

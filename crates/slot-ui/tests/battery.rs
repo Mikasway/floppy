@@ -218,3 +218,62 @@ fn the_wifi_icon_keeps_the_same_gap_after_every_display() {
         );
     }
 }
+
+#[test]
+fn the_low_badge_only_shows_low_and_unplugged() {
+    use slot_ui::{battery_low, LOW_BADGE_PERCENT};
+    assert!(battery_low(at(LOW_BADGE_PERCENT, Charge::Discharging)));
+    assert!(battery_low(at(3, Charge::Unknown)));
+    assert!(!battery_low(at(LOW_BADGE_PERCENT + 1, Charge::Discharging)));
+    assert!(!battery_low(at(4, Charge::Charging)), "a plugged console is not low");
+    assert!(!battery_low(at(4, Charge::Full)));
+    assert!(!battery_low(None), "no reading, no alarm");
+}
+
+#[test]
+fn the_low_badge_blinks_a_second_on_a_second_off() {
+    use slot_ui::{low_badge_lit, LOW_BADGE_BLINK_MS};
+    assert!(low_badge_lit(0));
+    assert!(low_badge_lit(LOW_BADGE_BLINK_MS - 1));
+    assert!(!low_badge_lit(LOW_BADGE_BLINK_MS));
+    assert!(low_badge_lit(2 * LOW_BADGE_BLINK_MS));
+}
+
+#[test]
+fn the_low_badge_is_red_pixel_art_inside_its_plate() {
+    use slot_ui::{draw_low_badge, low_badge_at, LOW_BADGE_H, LOW_BADGE_W};
+    let (x, y) = low_badge_at();
+    let mut out = Vec::new();
+    draw_low_badge(x, y, &mut out);
+    let all = quads(&out);
+    let plate = all[0];
+    assert_eq!((plate.2, plate.3), (LOW_BADGE_W, LOW_BADGE_H));
+    for q in &all[1..] {
+        assert!(q.0 >= plate.0 && q.1 >= plate.1, "{q:?} leaves the plate");
+        assert!(q.0 + q.2 <= plate.0 + plate.2 && q.1 + q.3 <= plate.1 + plate.3, "{q:?} leaves the plate");
+        for v in [q.0 - plate.0, q.1 - plate.1, q.2, q.3] {
+            assert!((v / ART_PX).fract().abs() < 1e-4, "{q:?} is off the art grid");
+        }
+    }
+    let red = out
+        .iter()
+        .skip(1)
+        .all(|d| matches!(d, Draw::Rect { colour, .. } if colour[0] > 0.8 && colour[1] < 0.3));
+    assert!(red, "the battery is drawn red");
+    assert_eq!(out.len(), 1 + 5 + 1, "plate, four walls and the nub, one cell");
+}
+
+#[test]
+fn the_hud_draws_the_low_badge_only_while_lit() {
+    use slot_ui::{Canvas, Hud, LOW_BADGE_BLINK_MS};
+    let mut hud = Hud::new();
+    let mut out = Vec::new();
+    hud.draw(Canvas::FRAMED, 0, &mut out);
+    assert!(out.is_empty());
+    hud.set_low_battery(true);
+    hud.draw(Canvas::FRAMED, 0, &mut out);
+    assert_eq!(out.len(), 7);
+    out.clear();
+    hud.draw(Canvas::FRAMED, LOW_BADGE_BLINK_MS, &mut out);
+    assert!(out.is_empty(), "the off half of the blink draws nothing");
+}

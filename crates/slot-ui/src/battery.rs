@@ -153,3 +153,55 @@ pub fn draw_gauge(
         });
     }
 }
+
+/// At or under this charge, and not charging, a red battery blinks over the game (as in slot.
+/// for Android: the LED alone is easy to miss with the screen in your face).
+pub const LOW_BADGE_PERCENT: u8 = 10;
+/// A second on, a second off.
+pub const LOW_BADGE_BLINK_MS: u64 = 1000;
+/// The plate around the battery: one art pixel of margin less than a footer row, all square.
+pub const LOW_BADGE_W: f32 = GAUGE_W + NUB_W + 6.0 * ART_PX;
+pub const LOW_BADGE_H: f32 = GAUGE_H + 6.0 * ART_PX;
+const LOW_PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
+
+/// Whether the battery is low enough, and not filling, for the badge over the game.
+pub fn battery_low(battery: Option<Battery>) -> bool {
+    battery.is_some_and(|b| {
+        b.percent <= LOW_BADGE_PERCENT && !matches!(b.charge, Charge::Charging | Charge::Full)
+    })
+}
+
+/// Whether the blinking badge is lit at `now` (milliseconds).
+pub fn low_badge_lit(now: u64) -> bool {
+    (now / LOW_BADGE_BLINK_MS).is_multiple_of(2)
+}
+
+/// The low-battery badge with its top-left corner at (x, y): a dark plate, the footer's capsule
+/// drawn red, and its one red cell. Every edge on the art grid, like the footer's gauge.
+pub fn draw_low_badge(x: f32, y: f32, out: &mut Vec<Draw>) {
+    let (x, y) = (x.round(), y.round());
+    out.push(Draw::Rect {
+        x,
+        y,
+        w: LOW_BADGE_W,
+        h: LOW_BADGE_H,
+        colour: LOW_PLATE,
+    });
+    let (cx, cy) = (x + 3.0 * ART_PX, y + 3.0 * ART_PX);
+    let red = CELL_LOW;
+    let mut rect = |x: f32, y: f32, w: f32, h: f32| {
+        out.push(Draw::Rect {
+            x,
+            y,
+            w,
+            h,
+            colour: red,
+        })
+    };
+    rect(cx, cy, GAUGE_W, WALL);
+    rect(cx, cy + GAUGE_H - WALL, GAUGE_W, WALL);
+    rect(cx, cy, WALL, GAUGE_H);
+    rect(cx + GAUGE_W - WALL, cy, WALL, GAUGE_H);
+    rect(cx + GAUGE_W, cy + (GAUGE_H - NUB_H) / 2.0, NUB_W, NUB_H);
+    rect(cx + 2.0 * WALL, cy + 2.0 * WALL, CELL_W, GAUGE_H - 4.0 * WALL);
+}
