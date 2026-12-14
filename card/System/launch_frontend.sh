@@ -113,13 +113,14 @@ ext="$RUN/slot-external"
 if [ -f "$ext" ]; then
 	kind="$(sed -n 1p "$ext")"
 	rom="$(sed -n 2p "$ext")"
+	filter="$(sed -n 3p "$ext")"
 	rm -f "$ext"
 	case "$kind" in
 	*[!a-z0-9]* | "") log "external: ignored a note for '$kind'" ;;
 	*)
 		if [ -f "$SYS/external/$kind.sh" ]; then
 			log "external $kind: $rom"
-			sh "$SYS/external/$kind.sh" "$rom" >> "$LOGS/external.log" 2>&1
+			SLOT_GAME_FILTER="$filter" sh "$SYS/external/$kind.sh" "$rom" >> "$LOGS/external.log" 2>&1
 			log "external $kind: back ($?)"
 		fi
 		;;

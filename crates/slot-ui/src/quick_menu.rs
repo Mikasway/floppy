@@ -172,10 +172,15 @@ pub enum QuickRow {
     ScreenPsp,
     ConsoleShader,
     ConsoleScale,
+    ScreenThisGame,
+    PlayScreenThisGame,
+    GameFilter,
+    GameFraming,
+    RestoreGameScreen,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 161 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 166 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -339,6 +344,11 @@ impl QuickRow {
         QuickRow::ScreenPsp,
         QuickRow::ConsoleShader,
         QuickRow::ConsoleScale,
+        QuickRow::ScreenThisGame,
+        QuickRow::PlayScreenThisGame,
+        QuickRow::GameFilter,
+        QuickRow::GameFraming,
+        QuickRow::RestoreGameScreen,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -480,7 +490,7 @@ impl QuickRow {
         QuickRow::ScSunlightUp,
     ];
 
-    pub const SCREEN: [QuickRow; 11] = [
+    pub const SCREEN: [QuickRow; 12] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
@@ -492,6 +502,7 @@ impl QuickRow {
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
         QuickRow::ScreenPsp,
+        QuickRow::ScreenThisGame,
     ];
 
     pub const SCREEN_CONSOLE: [QuickRow; 2] = [QuickRow::ConsoleShader, QuickRow::ConsoleScale];
@@ -579,7 +590,7 @@ impl QuickRow {
         QuickRow::PlayControls,
     ];
 
-    pub const PLAY_SCREEN: [QuickRow; 12] = [
+    pub const PLAY_SCREEN: [QuickRow; 13] = [
         QuickRow::Shader,
         QuickRow::Overlay,
         QuickRow::Bezel,
@@ -592,6 +603,13 @@ impl QuickRow {
         QuickRow::PlayBlueLight,
         QuickRow::PlaySaturation,
         QuickRow::PlayContrast,
+        QuickRow::PlayScreenThisGame,
+    ];
+
+    pub const THIS_GAME_SCREEN: [QuickRow; 3] = [
+        QuickRow::GameFilter,
+        QuickRow::GameFraming,
+        QuickRow::RestoreGameScreen,
     ];
 
     pub fn index(self) -> usize {
@@ -600,6 +618,8 @@ impl QuickRow {
 
     pub fn page(self) -> &'static [QuickRow] {
         match self {
+            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::RestoreGameScreen => &QuickRow::THIS_GAME_SCREEN,
+            QuickRow::ScreenThisGame => &QuickRow::SCREEN,
             QuickRow::ChooseFrench | QuickRow::ChooseEnglish => &QuickRow::LANGUAGE_SETUP,
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => &QuickRow::SCREEN_CONSOLE,
             QuickRow::ShelfFinish => &QuickRow::SHELF_KEYS,
@@ -708,6 +728,7 @@ impl QuickRow {
             QuickRow::CollPrev | QuickRow::CollNext => &QuickRow::COLLECTION_KEYS,
             r if r.carousel_action().is_some() => &QuickRow::SHELF_KEYS,
             QuickRow::Shader
+            | QuickRow::PlayScreenThisGame
             | QuickRow::ColourCorrection
             | QuickRow::Palette
             | QuickRow::Bezel
@@ -721,6 +742,7 @@ impl QuickRow {
 
     pub fn parent(self) -> Option<QuickRow> {
         match self.page()[0] {
+            QuickRow::GameFilter => Some(QuickRow::ScreenThisGame),
             QuickRow::ScreenGeneral => Some(QuickRow::Screen),
             QuickRow::Brightness => Some(QuickRow::ScreenGeneral),
             QuickRow::GbaShader => Some(QuickRow::ScreenGba),
@@ -747,6 +769,7 @@ impl QuickRow {
 
     pub fn parent_in_game(self) -> Option<QuickRow> {
         match self.parent() {
+            Some(QuickRow::ScreenThisGame) => Some(QuickRow::PlayScreenThisGame),
             Some(QuickRow::Game) => Some(QuickRow::PlayGameplay),
             Some(QuickRow::ControlsInGame) => Some(QuickRow::PlayControls),
             parent => parent,
@@ -763,6 +786,7 @@ impl QuickRow {
             &QuickRow::CONTROL_PAGES,
             &QuickRow::SYNC,
             &QuickRow::LANGUAGE_SETUP,
+            &QuickRow::THIS_GAME_SCREEN,
         ]
         .contains(&self.page())
     }
@@ -774,6 +798,7 @@ impl QuickRow {
             QuickRow::Game => Some(QuickRow::GAME[0]),
             QuickRow::Settings => Some(QuickRow::SETTINGS[0]),
             QuickRow::PlayScreen => Some(QuickRow::PLAY_SCREEN[0]),
+            QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => Some(QuickRow::GameFilter),
             QuickRow::PlayGameplay => Some(QuickRow::GAME[0]),
             QuickRow::PlayControls => Some(QuickRow::CONTROLS[0]),
             QuickRow::Shortcuts => Some(QuickRow::SHORTCUTS[0]),
@@ -943,6 +968,10 @@ impl QuickRow {
             QuickRow::ScreenPsp => "PSP",
             QuickRow::ConsoleShader => "Shader",
             QuickRow::ConsoleScale => "Scale",
+            QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => "This game's screen",
+            QuickRow::GameFilter => "Game filter",
+            QuickRow::GameFraming => "Game framing",
+            QuickRow::RestoreGameScreen => "Restore console settings",
             QuickRow::PlayScreen => "Screen",
             QuickRow::PlayGameplay => "Gameplay",
             QuickRow::Shader => "Shader",
@@ -994,6 +1023,9 @@ impl QuickRow {
                 | QuickRow::Settings
                 | QuickRow::ExitGame
                 | QuickRow::PlayScreen
+                | QuickRow::ScreenThisGame
+                | QuickRow::PlayScreenThisGame
+                | QuickRow::RestoreGameScreen
                 | QuickRow::PlayGameplay
                 | QuickRow::General
                 | QuickRow::System
@@ -1545,7 +1577,7 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     ]
 }
 
-pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 10] {
+pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 15] {
     let hint = Some(ink);
     [
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
@@ -1558,6 +1590,11 @@ pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 10] {
         with_hint(button_face(ButtonLegend::A), "Drop", hint, false),
         with_hint(button_face(ButtonLegend::X), "Move here", hint, false),
         with_hint(button_face(ButtonLegend::Y), "Hold: Remove", hint, false),
+        with_hint(button_face(ButtonLegend::Select), "Visibility", hint, false),
+        with_hint(button_face(ButtonLegend::X), "Hide games", hint, false),
+        with_hint(button_face(ButtonLegend::Y), "Show games", hint, false),
+        with_hint(button_face(ButtonLegend::Start), "Hide shelf", hint, false),
+        with_hint(button_face(ButtonLegend::Start), "Show shelf", hint, false),
     ]
 }
 

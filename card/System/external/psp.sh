@@ -151,15 +151,54 @@ shader="$(sed -n 's/^video_PSP=\([^,]*\),.*/\1/p' "$state" 2> /dev/null)"
 if [ -z "$shader" ]; then
 	shader="$(sed -n 's/^shader_ps1=//p' "$state" 2> /dev/null)"
 fi
+game_filter="${SLOT_GAME_FILTER:-}"
+case "$game_filter" in
+off|lcd1x|lcd1x_psp) shader="$game_filter" ;;
+*) game_filter="" ;;
+esac
 case "$shader" in
 lcd1x) post=SlotLcd1x ;;
 lcd1x_psp) post=SlotLcdPsp ;;
 *) post=Off ;;
 esac
+filter_pending="$ini.floppy-filter.pending"
+restore_game_filter() {
+	[ -f "$filter_pending" ] || return 0
+	filter_applied="$(sed -n 1p "$filter_pending")"
+	case "$filter_applied" in
+	Off|SlotLcd1x|SlotLcdPsp)
+		if [ -f "$ini" ] && grep -qx "PostShader1 = $filter_applied" "$ini"; then
+			# Preserve any filter the player changed inside PPSSPP.
+			previous_post="$(sed -n 2p "$filter_pending")"
+			filter_tmp="$ini.floppy-filter.$$"
+			if ! PREVIOUS_POST="$previous_post" awk '
+				/^PostShader1 = / {
+					if (ENVIRON["PREVIOUS_POST"] != "") print "PostShader1 = " ENVIRON["PREVIOUS_POST"]
+					next
+				}
+				{ print }
+			' "$ini" > "$filter_tmp" || ! mv -f "$filter_tmp" "$ini"; then
+				rm -f "$filter_tmp"
+				return 1
+			fi
+		fi
+		;;
+	esac
+	rm -f "$filter_pending"
+}
+restore_game_filter || echo "filter: could not restore previous settings"
 if [ -f "$ini" ]; then
-	now="$(sed -n 's/^PostShader1 = \([A-Za-z0-9_]*\).*/\1/p' "$ini")"
-	if [ "$post" != Off ] || [ "$now" = SlotLcd1x ] || [ "$now" = SlotLcdPsp ]; then
-		if [ -n "$now" ]; then
+	now="$(sed -n 's/^PostShader1 = //p' "$ini" | head -n 1)"
+	filter_ready=1
+	if [ -n "$game_filter" ]; then
+		filter_tmp="$filter_pending.$$"
+		if [ -e "$filter_pending" ] || ! printf '%s\n%s\n' "$post" "$now" > "$filter_tmp" || ! mv -f "$filter_tmp" "$filter_pending"; then
+			rm -f "$filter_tmp"
+			filter_ready=0
+		fi
+	fi
+	if [ "$filter_ready" -eq 1 ] && { [ -n "$game_filter" ] || [ "$post" != Off ] || [ "$now" = SlotLcd1x ] || [ "$now" = SlotLcdPsp ]; }; then
+		if grep -q '^PostShader1 = ' "$ini"; then
 			sed -i "s/^PostShader1 = .*/PostShader1 = $post/" "$ini"
 		elif grep -q '\[PostShaderList\]' "$ini"; then
 			sed -i "/\[PostShaderList\]/a PostShader1 = $post" "$ini"
@@ -215,6 +254,7 @@ for gl in $tries system; do
 	echo "PPSSPP exited $code after ${took}s"
 	[ "$code" -eq 0 ] || [ "$took" -ge 8 ] && break
 done
+restore_game_filter || echo "filter: could not restore previous settings"
 if [ "$code" -ne 0 ] && [ "$took" -lt 8 ]; then
 	echo "PPSSPP could not start: slot plays PSP games on its own core until System/PPSSPP/broken is deleted"
 	echo "$(date '+%F %T') exit $code" > "$DIR/broken"

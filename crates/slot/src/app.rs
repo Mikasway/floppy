@@ -48,6 +48,7 @@ use crate::update::{
     no_update_jobs, Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs,
 };
 use crate::video_mode::{self, VideoMode};
+use crate::game_screen::{Framing, GameScreen, GameScreens};
 use slot_store::{
     read_carousel, read_controls, read_shortcuts, write_carousel, write_controls, write_shortcuts,
     Binding, CarouselKeys, Controls, Device, GameButton, Modifier, ShortcutKeys, LID_OFF_MIN,
@@ -669,7 +670,9 @@ pub struct App {
     repair_faces: Vec<(TexId, u32, u32)>,
     core_picker: Option<CorePicker>,
     edit: Option<crate::editing::Edit>,
-    picking_faces: Option<[[(TexId, u32); 10]; 2]>,
+    visibility: slot_store::Visibility,
+    editing_visibility: bool,
+    picking_faces: Option<[[(TexId, u32); 15]; 2]>,
     heading_face: Option<(TexId, u32, u32)>,
     glide: Option<(f32, Millis)>,
     leaving: Option<(Leaving, Millis)>,
@@ -775,6 +778,7 @@ pub struct App {
     platform: Platform,
     named_core: bool,
     video_mode: VideoMode,
+    game_screens: GameScreens,
     link: Option<LinkSession>,
     sfx: Option<Sfx>,
     polaroids: Option<Polaroids>,
@@ -1234,6 +1238,8 @@ impl App {
             repair_faces: Vec::new(),
             core_picker: None,
             edit: None,
+            visibility: slot_store::Visibility::default(),
+            editing_visibility: false,
             picking_faces: None,
             heading_face: None,
             glide: None,
@@ -1337,6 +1343,7 @@ impl App {
             platform: Platform::default(),
             named_core: false,
             video_mode: VideoMode::default(),
+            game_screens: GameScreens::default(),
             link: None,
             sfx: None,
             polaroids: None,
@@ -1450,13 +1457,17 @@ impl App {
         crate::server::sweep_names(root);
         slot_store::header_index::load(root);
         crate::boot_time::mark("root");
-        let carts = scan(root).unwrap_or_default();
+        let mut carts = scan(root).unwrap_or_default();
         retain_headers(&carts);
         crate::boot_time::mark("scan");
+        let visibility = slot_store::Visibility::load(root);
+        carts.retain(|cart| !visibility.game_hidden(cart.platform, &cart.stem));
         let mut app = App::new(carts);
+        app.visibility = visibility;
         app.root = Some(root.to_path_buf());
         app.loading = loading;
         app.state = read_slot_state(root);
+        app.game_screens = GameScreens::load(root);
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
         slot_ui::text::set_pixel(app.state.pixel_ui);
         slot_store::set_default_snes_core(app.state.snes_core);
@@ -1493,9 +1504,11 @@ impl App {
             (app.state.shelf_mode, app.shelves[app.shelf_at].0),
             (ShelfMode::Collections, Rack::Of(_))
         );
-        if hidden {
+        if hidden || app.shelf_is_hidden(app.shelves[app.shelf_at].0) {
             if let Some(to) = (0..app.shelves.len()).find_map(|at| app.row_target(at)) {
                 app.shelf_at = to;
+            } else {
+                app.shelf_at = RECENTS_AT;
             }
         }
         if app.kid_one_shelf() {
@@ -1520,7 +1533,7 @@ impl App {
         if let Some(stem) = self.loading.as_ref().and_then(LoadingMark::left) {
             return self.start_after_a_crash(&stem);
         }
-        let seated = if self.single_cart() {
+        let seated = if self.single_cart() && !self.shelf().carts.is_empty() {
             Some((self.shelf_at, 0))
         } else {
             let stem = self.state.cart.clone();
@@ -1766,6 +1779,9 @@ impl App {
         if self.kid_one_shelf() {
             return (at == self.kid_shelf_at()).then_some(at);
         }
+        if self.shelf_is_hidden(*rack) {
+            return None;
+        }
         match (self.state.shelf_mode, rack) {
             (_, Rack::AllGames) => None,
             (ShelfMode::All, Rack::Collection(_)) => None,
@@ -1785,7 +1801,10 @@ impl App {
         [Platform::Gba, Platform::Gbav]
             .into_iter()
             .filter_map(|p| self.rack_at(Rack::Of(p)))
-            .filter(|&at| !self.shelves[at].1.carts.is_empty())
+            .filter(|&at| {
+                let (rack, shelf) = &self.shelves[at];
+                !self.shelf_is_hidden(*rack) && !shelf.carts.is_empty()
+            })
             .collect()
     }
 
@@ -1817,6 +1836,11 @@ impl App {
         }
     }
 
+    fn shelf_is_hidden(&self, rack: Rack) -> bool {
+        !self.editing_visibility && self.visibility.has_hidden_shelves()
+            && self.visibility.shelf_hidden(&self.rack_key(rack))
+    }
+
     fn rack_name(&self, rack: Rack) -> &str {
         match rack {
             Rack::Collection(i) => &self.collections[i].name,
@@ -1829,7 +1853,9 @@ impl App {
             .iter()
             .enumerate()
             .filter(|(_, (r, s))| {
-                matches!(r, Rack::Favorites | Rack::Collection(_)) && !s.carts.is_empty()
+                matches!(r, Rack::Favorites | Rack::Collection(_))
+                    && !self.shelf_is_hidden(*r)
+                    && !s.carts.is_empty()
             })
             .map(|(at, _)| at)
             .collect()
@@ -2389,6 +2415,12 @@ impl App {
         use crate::editing::Edit;
         let all = self.state.shelf_mode == ShelfMode::All;
         match action {
+            Action::SelectTap if self.editing_visibility => self.end_edit(),
+            Action::SelectTap if !self.kid_locked() => self.open_visibility(),
+            Action::ForgetRecent if self.editing_visibility => self.change_game_visibility(true),
+            Action::Favorite if self.editing_visibility => self.change_game_visibility(false),
+            Action::GbaDown(Btn::Start) if self.editing_visibility => self.toggle_shelf_visibility(),
+            Action::FavoriteHold if self.editing_visibility => {}
             Action::GbaDown(Btn::A) => {
                 if let (Some(game), Some(edit)) = (self.selected_game(), self.edit.as_mut()) {
                     edit.toggle(game);
@@ -2407,7 +2439,7 @@ impl App {
             Action::ForgetRecent => self.edit_collection_selection(false),
             Action::FavoriteHold => self.edit_collection_selection(true),
             Action::GbaDown(Btn::B) => {
-                if all || !matches!(self.shelves[self.shelf_at].0, Rack::Of(_)) {
+                if self.editing_visibility || all || !matches!(self.shelves[self.shelf_at].0, Rack::Of(_)) {
                     self.end_edit();
                 }
             }
@@ -2420,6 +2452,71 @@ impl App {
             Action::ShelfLeft | Action::GbaDown(Btn::Left) => self.shelf_mut().hold_left(now),
             Action::ShelfRight | Action::GbaDown(Btn::Right) => self.shelf_mut().hold_right(now),
             _ => {}
+        }
+    }
+
+    fn open_visibility(&mut self) {
+        self.editing_visibility = true;
+        if self.visibility.has_hidden_games() {
+            self.reload_visibility_shelves();
+        }
+        self.say_visibility("Visibility");
+    }
+
+    fn reload_visibility_shelves(&mut self) {
+        if let Some(carts) = self.root().and_then(|root| scan(root).ok()) {
+            self.rebuild_shelves(carts);
+        }
+    }
+
+    fn active_visibility_shelf(&self) -> Option<String> {
+        let rack = self.shelves[self.shelf_at].0;
+        matches!(rack, Rack::Of(_) | Rack::Collection(_)).then(|| self.rack_key(rack))
+    }
+
+    fn say_visibility(&mut self, text: &str) {
+        self.say_collection(slot_ui::i18n::tr(text).into_owned());
+    }
+
+    fn save_visibility(&mut self, updated: slot_store::Visibility) -> bool {
+        if updated == self.visibility {
+            return false;
+        }
+        if let Some(root) = self.root() {
+            let result = updated.save(root);
+            self.card_writes.wrote("visibility", &result);
+            if let Err(error) = result {
+                eprintln!("slot: visibility: {error}");
+                return false;
+            }
+        }
+        self.visibility = updated;
+        true
+    }
+
+    fn change_game_visibility(&mut self, hidden: bool) {
+        let Some(crate::editing::Edit::Selecting { checked, .. }) = &self.edit else {
+            return;
+        };
+        let mut updated = self.visibility.clone();
+        for game in checked {
+            updated.set_game(game, hidden);
+        }
+        if self.save_visibility(updated) {
+            self.edit = Some(crate::editing::Edit::selecting());
+            self.say_visibility(if hidden { "Games hidden" } else { "Games shown" });
+        }
+    }
+
+    fn toggle_shelf_visibility(&mut self) {
+        let Some(key) = self.active_visibility_shelf() else {
+            return;
+        };
+        let hidden = !self.visibility.shelf_hidden(&key);
+        let mut updated = self.visibility.clone();
+        updated.set_shelf(&key, hidden);
+        if self.save_visibility(updated) {
+            self.say_visibility(if hidden { "Shelf hidden" } else { "Shelf shown" });
         }
     }
 
@@ -2618,6 +2715,15 @@ impl App {
 
     fn end_edit(&mut self) {
         self.edit = None;
+        let visibility = std::mem::take(&mut self.editing_visibility);
+        if visibility {
+            if self.visibility.has_hidden_games() {
+                self.reload_visibility_shelves();
+            }
+            if self.shelf_is_hidden(self.shelves[self.shelf_at].0) {
+                self.land_on(self.fallback_shelf());
+            }
+        }
         let hidden = matches!(
             (self.state.shelf_mode, self.shelves[self.shelf_at].0),
             (ShelfMode::Collections, Rack::Of(_))
@@ -2627,6 +2733,9 @@ impl App {
             if let Some(to) = to {
                 self.land_on(to);
             }
+        }
+        if visibility {
+            self.note_shelf();
         }
     }
 
@@ -2704,6 +2813,9 @@ impl App {
             .shelves
             .iter()
             .position(|(r, _)| self.rack_key(*r) == key)?;
+        if self.shelf_is_hidden(self.shelves[at].0) {
+            return None;
+        }
         let i = self.shelves[at]
             .1
             .carts
@@ -2756,7 +2868,8 @@ impl App {
             .iter()
             .enumerate()
             .filter(|(_, (r, _))| {
-                platform.is_none_or(|want| r.platform().is_none_or(|p| p == want))
+                !self.shelf_is_hidden(*r)
+                    && platform.is_none_or(|want| r.platform().is_none_or(|p| p == want))
             })
             .find_map(|(at, (_, shelf))| {
                 shelf
@@ -2839,9 +2952,115 @@ impl App {
         self.in_game_menu
     }
 
+    fn game_screen_cart(&self) -> Option<&Cart> {
+        self.seated_cart().or_else(|| self.selected_cart())
+    }
+
+    fn game_shader_choices(&self, platform: Platform) -> &[Shader] {
+        match platform.hardware() {
+            Platform::Gba => self.gba_shaders(),
+            Platform::Gb | Platform::Gbc => &Shader::GB,
+            Platform::Psp if self.ppsspp_ready() => &[Shader::Off, Shader::Lcd, Shader::LcdPsp],
+            p if p.is_console() => &Shader::CONSOLE,
+            _ => &[Shader::Off],
+        }
+    }
+
+    fn game_shader_for(&self, cart: &Cart, shader: Option<Shader>) -> Shader {
+        let shader = shader.unwrap_or_else(|| self.default_shader(cart.platform));
+        if cart.platform.hardware() == Platform::Gba && !self.gba_shaders().contains(&shader) {
+            self.gba_shader()
+        } else {
+            shader
+        }
+    }
+
+    fn game_framing_choices(&self, platform: Platform) -> Vec<Framing> {
+        if platform.is_console() {
+            if platform == Platform::Psp && self.ppsspp_ready() {
+                return Vec::new();
+            }
+            return vec![Framing::Fit, Framing::Fill];
+        }
+        #[cfg(feature = "nds")]
+        if platform == Platform::Nds {
+            return Vec::new();
+        }
+        self.scale_choices(platform).into_iter().map(Framing::Actual)
+            .chain(self.stretch_choices(platform).into_iter().map(Framing::Stretch))
+            .collect()
+    }
+
+    fn inherited_framing(&self, cart: &Cart) -> Framing {
+        if cart.platform.is_console() {
+            return if self.state.console_picture(cart.platform).1 { Framing::Fill } else { Framing::Fit };
+        }
+        let mode = if self.seated_cart().is_some() {
+            self.video_mode
+        } else {
+            self.root().map(|root| video_mode::video_mode_for(root, &cart.stem)).unwrap_or_default()
+        };
+        if matches!(cart.platform, Platform::Gb | Platform::Gbc) && mode == VideoMode::Stretch {
+            Framing::Stretch(self.resolved_stretch(cart.platform))
+        } else {
+            Framing::Actual(self.resolved_scale(cart.platform))
+        }
+    }
+
+    fn hide_game_screen_rows(&self, hidden: &mut Vec<QuickRow>) {
+        let Some(cart) = self.game_screen_cart().filter(|_| !self.kid_locked()) else {
+            hidden.extend([QuickRow::ScreenThisGame, QuickRow::PlayScreenThisGame]);
+            return;
+        };
+        if self.game_framing_choices(cart.platform).len() < 2 {
+            hidden.push(QuickRow::GameFraming);
+        }
+        if self.game_screens.get(cart) == GameScreen::default() {
+            hidden.push(QuickRow::RestoreGameScreen);
+        }
+    }
+
+    fn change_game_screen(&mut self, row: QuickRow, right: bool) {
+        let Some(cart) = self.game_screen_cart().filter(|_| !self.kid_locked()).cloned() else {
+            return;
+        };
+        let mut settings = self.game_screens.get(&cart);
+        match row {
+            QuickRow::GameFilter => {
+                let choices = self.game_shader_choices(cart.platform);
+                if choices.len() < 2 {
+                    return;
+                }
+                settings.shader = Some(self.game_shader_for(&cart, settings.shader).step(choices, right));
+            }
+            QuickRow::GameFraming => {
+                let choices = self.game_framing_choices(cart.platform);
+                if choices.len() < 2 {
+                    return;
+                }
+                let current = settings.framing.unwrap_or_else(|| self.inherited_framing(&cart));
+                let at = choices.iter().position(|&pick| pick == current).unwrap_or(0);
+                let next = if right { at + 1 } else { at + choices.len() - 1 };
+                settings.framing = Some(choices[next % choices.len()]);
+            }
+            QuickRow::RestoreGameScreen => settings = GameScreen::default(),
+            _ => return,
+        }
+        self.write_game_screen(&cart, settings);
+    }
+
+    fn write_game_screen(&mut self, cart: &Cart, settings: GameScreen) {
+        let result = self.game_screens.write(self.root.as_deref(), cart, settings);
+        self.card_writes.wrote("game screen", &result);
+        if let Err(error) = result {
+            eprintln!("slot: game screen: {error}");
+        }
+    }
+
     pub fn in_game_hidden(&self) -> Vec<QuickRow> {
         let no_bezel = self.playing_platform().hardware() == Platform::Gba && !self.framed_panel();
         let mut hidden = Vec::new();
+        self.hide_game_screen_rows(&mut hidden);
         if self.discs.is_none() {
             hidden.push(QuickRow::Disc);
         }
@@ -3030,6 +3249,28 @@ impl App {
     }
 
     pub fn quick_value(&self, row: QuickRow) -> Option<QuickValue> {
+        if self.in_game_menu.is_some() {
+            let settings = self.seated_cart().map(|cart| self.game_screens.get(cart)).unwrap_or_default();
+            if row == QuickRow::Shader && settings.shader.is_some() {
+                return self.quick_value(QuickRow::GameFilter);
+            }
+            if matches!(row, QuickRow::Scale | QuickRow::Stretch) && settings.framing.is_some() {
+                return self.quick_value(QuickRow::GameFraming);
+            }
+        }
+        if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming) {
+            let cart = self.game_screen_cart()?;
+            let settings = self.game_screens.get(cart);
+            return Some(match row {
+                QuickRow::GameFilter => shader_value(self.game_shader_for(cart, settings.shader)),
+                _ => match settings.framing.unwrap_or_else(|| self.inherited_framing(cart)) {
+                    Framing::Fit => QuickValue::Fit,
+                    Framing::Fill => QuickValue::FullScreen,
+                    Framing::Actual(scale) => scale_value(scale),
+                    Framing::Stretch(stretch) => stretch_value(stretch),
+                },
+            });
+        }
         if let Some(platform) = self.console_picture_row(row) {
             let (shader, fill) = self.state.console_picture(platform);
             return Some(match row {
@@ -3220,6 +3461,11 @@ impl App {
             | QuickRow::ScreenGg
             | QuickRow::ScreenPs1
             | QuickRow::ScreenPsp
+            | QuickRow::ScreenThisGame
+            | QuickRow::PlayScreenThisGame
+            | QuickRow::RestoreGameScreen
+            | QuickRow::GameFilter
+            | QuickRow::GameFraming
             | QuickRow::ConsoleShader
             | QuickRow::ConsoleScale
             | QuickRow::CollPrev
@@ -4222,6 +4468,7 @@ impl App {
             WallpaperPick::File(_) | WallpaperPick::Random | WallpaperPick::Shelf
         );
         let mut hidden = Vec::new();
+        self.hide_game_screen_rows(&mut hidden);
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
         }
@@ -4679,6 +4926,15 @@ impl App {
 
     fn picture(&self) -> (Sizing, [f32; 4]) {
         let platform = self.playing_platform();
+        match self.seated_cart().and_then(|cart| self.game_screens.get(cart).framing) {
+            Some(Framing::Actual(scale)) if !platform.is_console() => {
+                return video_mode::picture_for(platform, VideoMode::Actual, scale, Stretch::Classic);
+            }
+            Some(Framing::Stretch(stretch)) if !platform.is_console() => {
+                return video_mode::picture_for(platform, VideoMode::Stretch, Scale::SpFrame, stretch);
+            }
+            _ => {}
+        }
         video_mode::picture_for(
             platform,
             self.video_mode,
@@ -5197,6 +5453,17 @@ impl App {
     }
 
     fn set_picture(&mut self, mode: VideoMode) {
+        if let Some(cart) = self.seated_cart().cloned() {
+            let mut settings = self.game_screens.get(&cart);
+            if settings.framing.is_some() {
+                settings.framing = Some(match mode {
+                    VideoMode::Actual => Framing::Actual(self.resolved_scale(cart.platform)),
+                    VideoMode::Stretch => Framing::Stretch(self.resolved_stretch(cart.platform)),
+                });
+                self.write_game_screen(&cart, settings);
+                return;
+            }
+        }
         if self.video_mode == mode {
             return;
         }
@@ -5539,7 +5806,14 @@ impl App {
     }
 
     pub fn screen_shader(&self) -> Shader {
-        match self.playing_platform() {
+        if let Some(cart) = self.seated_cart() {
+            return self.game_shader_for(cart, self.game_screens.get(cart).shader);
+        }
+        self.default_shader(self.playing_platform())
+    }
+
+    fn default_shader(&self, platform: Platform) -> Shader {
+        match platform {
             Platform::Gba | Platform::Gbav => self.gba_shader(),
             #[cfg(feature = "nds")]
             Platform::Nds => Shader::Off,
@@ -5588,7 +5862,11 @@ impl App {
 
     /// Whether a home console's picture is stretched over the whole screen instead of kept at 4:3.
     pub fn ps1_fill(&self) -> bool {
-        self.state.console_picture(self.playing_platform()).1
+        match self.seated_cart().and_then(|cart| self.game_screens.get(cart).framing) {
+            Some(Framing::Fit) => false,
+            Some(Framing::Fill) => true,
+            _ => self.state.console_picture(self.playing_platform()).1,
+        }
     }
 
     fn console_picture_row(&self, row: QuickRow) -> Option<Platform> {
@@ -7121,6 +7399,12 @@ impl App {
 
     fn open_in_game_row(&mut self, row: QuickRow) {
         match row {
+            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::RestoreGameScreen => {
+                self.change_game_screen(row, true);
+                if row == QuickRow::RestoreGameScreen {
+                    self.in_game_menu = Some(QuickRow::GameFilter);
+                }
+            }
             QuickRow::Resume => self.in_game_menu = None,
             QuickRow::UndoSave | QuickRow::UndoLoad | QuickRow::UndoReset => {
                 self.in_game_menu = None;
@@ -7184,6 +7468,13 @@ impl App {
 
     fn open_quick_row(&mut self, row: QuickRow) {
         match row {
+            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::RestoreGameScreen => {
+                self.change_game_screen(row, true);
+                if row == QuickRow::RestoreGameScreen {
+                    self.phase = Phase::QuickMenu { row: QuickRow::GameFilter };
+                }
+            }
+            QuickRow::PlayScreenThisGame => {}
             QuickRow::ChooseFrench | QuickRow::ChooseEnglish => {
                 let selected = if row == QuickRow::ChooseFrench { Language::French } else { Language::English };
                 let changed = self.state.language != selected;
@@ -7286,6 +7577,7 @@ impl App {
             }
             QuickRow::Screen
             | QuickRow::ScreenGeneral
+            | QuickRow::ScreenThisGame
             | QuickRow::Game
             | QuickRow::ScreenGba
             | QuickRow::ScreenGbc
@@ -7421,6 +7713,19 @@ impl App {
     }
 
     fn change_setting(&mut self, row: QuickRow, right: bool) {
+        if matches!(row, QuickRow::GameFilter | QuickRow::GameFraming) {
+            return self.change_game_screen(row, right);
+        }
+        if self.in_game_menu.is_some() {
+            let settings = self.seated_cart().map(|cart| self.game_screens.get(cart)).unwrap_or_default();
+            match row {
+                QuickRow::Shader if settings.shader.is_some() => return self.change_game_screen(QuickRow::GameFilter, right),
+                QuickRow::Scale | QuickRow::Stretch if settings.framing.is_some() => {
+                    return self.change_game_screen(QuickRow::GameFraming, right);
+                }
+                _ => {}
+            }
+        }
         if row == QuickRow::Finished {
             return self.toggle_seated_finished();
         }
@@ -7806,6 +8111,11 @@ impl App {
             | QuickRow::Disc
             | QuickRow::Finished
             | QuickRow::Cheats
+            | QuickRow::ScreenThisGame
+            | QuickRow::PlayScreenThisGame
+            | QuickRow::GameFilter
+            | QuickRow::GameFraming
+            | QuickRow::RestoreGameScreen
             | QuickRow::Server => return,
             #[cfg(feature = "nds")]
             QuickRow::FetchBoxArt => return,
@@ -7846,6 +8156,11 @@ impl App {
 
     fn step_shader(&mut self, right: bool) {
         if !matches!(self.phase, Phase::Inserting { .. } | Phase::Playing { .. }) {
+            return;
+        }
+        if self.seated_cart().is_some_and(|cart| self.game_screens.get(cart).shader.is_some()) && !self.kid_locked() {
+            self.change_game_screen(QuickRow::GameFilter, right);
+            self.hud.toast(shader_toast(self.screen_shader()), self.now());
             return;
         }
         let platform = self.playing_platform();
@@ -7910,8 +8225,15 @@ impl App {
             if !matches!(self.phase, Phase::Inserting { .. } | Phase::Playing { .. }) {
                 return true;
             }
-            let fill = self.state.toggle_console_fill(self.playing_platform());
-            self.persist();
+            let override_active = self.seated_cart().is_some_and(|cart| self.game_screens.get(cart).framing.is_some());
+            let fill = if override_active && !self.kid_locked() {
+                self.change_game_screen(QuickRow::GameFraming, true);
+                self.ps1_fill()
+            } else {
+                let fill = self.state.toggle_console_fill(self.playing_platform());
+                self.persist();
+                fill
+            };
             let said = match fill {
                 true => Toast::PictureFill,
                 false => Toast::PictureFit,
@@ -9939,19 +10261,20 @@ impl App {
     ) {
         let seen = |w: u32| w.saturating_sub(HINT_EDGE) as f32;
         let room = self.canvas().w - 2.0 * LINK_LEGEND_EDGE;
-        let gap =
-            (room - legends.iter().map(|l| seen(l.1)).sum::<f32>()) / (legends.len() - 1) as f32;
+        let total = legends.iter().map(|l| seen(l.1)).sum::<f32>();
+        let scale = (room / total).min(1.0);
+        let gap = ((room - total * scale) / (legends.len() - 1) as f32).max(0.0);
         let mut x = LINK_LEGEND_EDGE;
         for (&(tex, w), &alpha) in legends.iter().zip(alphas) {
             out.push(Draw::Tex {
                 x: x.round(),
-                y,
-                w: w as f32,
-                h: MOUTH_H,
+                y: y + (1.0 - scale) * MOUTH_H / 2.0,
+                w: w as f32 * scale,
+                h: MOUTH_H * scale,
                 tex,
                 alpha,
             });
-            x += seen(w) + gap;
+            x += seen(w) * scale + gap;
         }
     }
 
@@ -9972,7 +10295,16 @@ impl App {
                         false => 0.0,
                     }
                 };
-                shelf.draw_row_turned(canvas, None, 1.0, &turn, &|_| (0.0, 0.0, 1.0), out);
+                let shift = |i: usize| {
+                    let cart = &shelf.carts[i];
+                    let scale = if self.editing_visibility && self.visibility.game_hidden(cart.platform, &cart.stem) {
+                        0.86
+                    } else {
+                        1.0
+                    };
+                    (0.0, 0.0, scale)
+                };
+                shelf.draw_row_turned(canvas, None, 1.0, &turn, &shift, out);
             }
             Edit::Choosing {
                 games,
@@ -11137,7 +11469,8 @@ impl App {
             return;
         };
         let ink = self.light() as usize;
-        let [cancel, select, unselect, back, add, keep, remove, drop, move_here, remove_selected] = faces[ink];
+        let [cancel, select, unselect, back, add, keep, remove, drop, move_here, remove_selected,
+            visibility, hide_games, show_games, hide_shelf, show_shelf] = faces[ink];
         match edit {
             Edit::Selecting { checked, .. } => {
                 let shelf = self.shelf();
@@ -11145,6 +11478,23 @@ impl App {
                     Some(c) if edit.is_checked(c.platform, &c.stem) => unselect,
                     _ => select,
                 };
+                if self.editing_visibility {
+                    let mut legends = vec![cancel, check, hide_games, show_games];
+                    let dim_unless = |enabled| if enabled { 1.0 } else { PICK_DIM_ALPHA };
+                    let checked_hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
+                    let mut alphas = vec![
+                        1.0,
+                        dim_unless(!shelf.carts.is_empty()),
+                        dim_unless(checked.iter().any(|game| !checked_hidden(game))),
+                        dim_unless(checked.iter().any(checked_hidden)),
+                    ];
+                    if let Some(key) = self.active_visibility_shelf() {
+                        legends.push(if self.visibility.shelf_hidden(&key) { show_shelf } else { hide_shelf });
+                        alphas.push(1.0);
+                    }
+                    self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
+                    return;
+                }
                 let Some((add, _)) = self.add_faces else {
                     return;
                 };
@@ -11154,6 +11504,10 @@ impl App {
                 };
                 let mut legends = vec![cancel, check, add[ink]];
                 let mut alphas = vec![1.0, 1.0, dim];
+                if !self.kid_locked() {
+                    legends.push(visibility);
+                    alphas.push(1.0);
+                }
                 if let Some(index) = self.on_collection() {
                     legends.push(move_here);
                     alphas.push(dim);
@@ -11184,7 +11538,7 @@ impl App {
         }
     }
 
-    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 10]; 2]) {
+    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 15]; 2]) {
         self.picking_faces = Some(faces);
     }
 
@@ -11808,15 +12162,19 @@ impl App {
         let Some(root) = self.root.clone() else {
             return false;
         };
-        let Some(rom) = self.shelf().carts.get(at).map(|c| c.rom.clone()) else {
+        let Some(cart) = self.shelf().carts.get(at) else {
             return false;
         };
+        let shader = self.game_screens.get(cart).shader
+            .filter(|shader| matches!(shader, Shader::Off | Shader::Lcd | Shader::LcdPsp))
+            .map_or("", Shader::name);
+        let rom = cart.rom.clone();
         let rom = match rom.is_absolute() {
             true => rom,
             false => root.join(rom),
         };
         let run = std::env::var_os("SLOT_RUN").map_or_else(|| PathBuf::from("/run"), PathBuf::from);
-        let note = format!("psp\n{}\n", rom.display());
+        let note = format!("psp\n{}\n{shader}\n", rom.display());
         if let Err(e) = std::fs::write(run.join("slot-external"), note) {
             eprintln!("slot: psp: could not leave the note for PPSSPP: {e}");
             return false;
@@ -14619,6 +14977,13 @@ impl App {
         if let Some(root) = self.root.clone() {
             self.gifts.retain_games(&root, &carts);
             self.collection_pngs = crate::wallpaper::collection_list(&root);
+        }
+        self.rebuild_shelves(carts);
+    }
+
+    fn rebuild_shelves(&mut self, mut carts: Vec<Cart>) {
+        if !self.editing_visibility {
+            carts.retain(|cart| !self.visibility.game_hidden(cart.platform, &cart.stem));
         }
         let seats: Vec<(usize, Option<(Platform, String)>)> = self
             .shelves

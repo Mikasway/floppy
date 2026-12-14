@@ -44,6 +44,88 @@ fn on_carousel() -> (TempDir, App, Clock) {
 }
 
 #[test]
+fn game_screen_choices_survive_reboot_without_changing_other_games_or_the_console() {
+    let (d, _, _) = on_carousel();
+    let nes = d.path().join("Games/NES");
+    for stem in ["Emerald", "Fusion"] {
+        std::fs::write(nes.join(format!("{stem}.nes")), b"NES\x1a").unwrap();
+    }
+    let mut app = App::boot(d.path());
+    let enter_nes = |app: &mut App| {
+        for _ in 0..15 {
+            if app.selected_cart().is_some_and(|cart| cart.platform == Platform::Nes) {
+                return;
+            }
+            app.apply(Action::NextShelf);
+        }
+        panic!("no NES shelf");
+    };
+    enter_nes(&mut app);
+    assert_eq!(app.selected_stem(), Some("Emerald"));
+    let before = read_slot_state(d.path()).console_picture(Platform::Nes);
+    open_at(&mut app, QuickRow::GameFilter);
+    let base_filter = app.quick_value(QuickRow::GameFilter);
+    let base_frame = app.quick_value(QuickRow::GameFraming);
+    press(&mut app, Btn::Right);
+    let changed_filter = app.quick_value(QuickRow::GameFilter);
+    assert_ne!(changed_filter, base_filter);
+    press(&mut app, Btn::Down);
+    assert_eq!(app.quick_menu(), Some(QuickRow::GameFraming));
+    press(&mut app, Btn::Right);
+    let changed_frame = app.quick_value(QuickRow::GameFraming);
+    assert_ne!(changed_frame, base_frame);
+    assert_eq!(read_slot_state(d.path()).console_picture(Platform::Nes), before);
+    drop(app);
+
+    let mut app = App::boot(d.path());
+    enter_nes(&mut app);
+    open_at(&mut app, QuickRow::GameFilter);
+    assert_eq!(app.quick_value(QuickRow::GameFilter), changed_filter);
+    assert_eq!(app.quick_value(QuickRow::GameFraming), changed_frame);
+    for _ in 0..3 {
+        press(&mut app, Btn::B);
+    }
+    press(&mut app, Btn::A);
+    assert_eq!(app.seated_cart().map(|cart| cart.stem.as_str()), Some("Emerald"));
+    assert_ne!(app.screen_shader(), before.0);
+    assert_ne!(app.ps1_fill(), before.1);
+    drop(app);
+    let mut state = read_slot_state(d.path());
+    state.cart = None;
+    state.cart_platform = None;
+    write_slot_state(d.path(), &state).unwrap();
+
+    let mut app = App::boot(d.path());
+    enter_nes(&mut app);
+    press(&mut app, Btn::Right);
+    assert_eq!(app.selected_stem(), Some("Fusion"));
+    assert_eq!(app.quick_value(QuickRow::GameFilter), base_filter);
+    assert_eq!(app.quick_value(QuickRow::GameFraming), base_frame);
+    for _ in 0..15 {
+        if app.selected_cart().is_some_and(|cart| cart.platform == Platform::Gba) {
+            break;
+        }
+        app.apply(Action::NextShelf);
+    }
+    if app.selected_stem() != Some("Emerald") {
+        press(&mut app, Btn::Left);
+    }
+    assert_eq!(app.selected_stem(), Some("Emerald"));
+    assert_eq!(app.selected_cart().map(|cart| cart.platform), Some(Platform::Gba));
+    assert!(app.hidden_rows().contains(&QuickRow::RestoreGameScreen));
+
+    enter_nes(&mut app);
+    if app.selected_stem() != Some("Emerald") {
+        press(&mut app, Btn::Left);
+    }
+    open_at(&mut app, QuickRow::RestoreGameScreen);
+    press(&mut app, Btn::A);
+    assert_eq!(app.quick_value(QuickRow::GameFilter), base_filter);
+    assert_eq!(app.quick_value(QuickRow::GameFraming), base_frame);
+    assert_eq!(std::fs::read_to_string(d.path().join("Config/game_screen.json")).unwrap(), "{}");
+}
+
+#[test]
 fn the_light_theme_uses_light_status_text_on_the_menu() {
     let (_d, mut app, _) = on_carousel_with(SlotState {
         appearance: Appearance::Light,

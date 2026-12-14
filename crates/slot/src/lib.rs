@@ -80,5 +80,6 @@ pub mod unwrap_scene;
 pub mod sync;
 pub mod update;
 pub mod video_mode;
+mod game_screen;
 pub mod wallpaper;
 pub mod wifi;

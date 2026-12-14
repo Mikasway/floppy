@@ -124,6 +124,92 @@ fn shelf_edit_moves_and_removes_a_group_without_removing_roms() {
     assert_eq!(slot_store::scan(d.path()).unwrap().len(), 3);
 }
 
+fn visibility(app: &mut App) {
+    common::hold(app, Btn::Select, 800);
+    press(app, Btn::Select);
+}
+
+#[test]
+fn hidden_games_leave_all_shelves_and_can_be_shown_after_a_reboot() {
+    let d = card();
+    let mut app = boot_with(
+        d.path(),
+        SlotState {
+            favorites: vec![game(Platform::Gba, "Apotris"), game(Platform::Gb, "Catrap")],
+            ..SlotState::default()
+        },
+    );
+    go_to(&mut app, "Game Boy Advance");
+    assert_eq!(app.selected_stem(), Some("Apotris"));
+    visibility(&mut app);
+    press(&mut app, Btn::X);
+    press(&mut app, Btn::B);
+    go_to(&mut app, "Favorites");
+    assert_eq!(app.shelf_stems(), ["Catrap"]);
+    press(&mut app, Btn::R2);
+    assert_eq!(app.shelf_platform_name(), Some("Puzzlers"));
+    assert_eq!(app.shelf_stems(), ["Catrap"]);
+    assert_eq!(slot_store::scan(d.path()).unwrap().len(), 3);
+    app.flush_state();
+    drop(app);
+    let mut app = App::boot(d.path());
+    go_to(&mut app, "Game Boy Advance");
+    assert_eq!(app.shelf_stems(), ["Drill Dozer"]);
+    visibility(&mut app);
+    assert_eq!(app.shelf_stems(), ["Apotris", "Drill Dozer"]);
+    press(&mut app, Btn::A); // Deselect Drill Dozer.
+    press(&mut app, Btn::Left);
+    press(&mut app, Btn::A);
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::B);
+    assert_eq!(app.shelf_stems(), ["Apotris", "Drill Dozer"]);
+    assert!(!slot_store::Visibility::load(d.path()).game_hidden(Platform::Gba, "Apotris"));
+}
+
+#[test]
+fn hidden_systems_and_collections_can_be_reached_in_visibility_mode() {
+    let d = card();
+    let mut app = boot_with(d.path(), one_favorite());
+    go_to(&mut app, "Game Boy Advance");
+    visibility(&mut app);
+    press(&mut app, Btn::Start);
+    press(&mut app, Btn::B);
+    assert_ne!(app.shelf_platform_name(), Some("Game Boy Advance"));
+    go_to(&mut app, "Favorites");
+    press(&mut app, Btn::R2);
+    assert_eq!(app.shelf_platform_name(), Some("Puzzlers"));
+    visibility(&mut app);
+    press(&mut app, Btn::Start);
+    press(&mut app, Btn::B);
+    assert_ne!(app.shelf_platform_name(), Some("Puzzlers"));
+    assert!(slot_store::Visibility::load(d.path()).shelf_hidden("collection/Puzzlers"));
+    visibility(&mut app);
+    go_to(&mut app, "Game Boy Advance");
+    press(&mut app, Btn::Start);
+    press(&mut app, Btn::B);
+    assert_eq!(app.shelf_platform_name(), Some("Game Boy Advance"));
+}
+
+#[test]
+fn visibility_can_recover_an_entirely_hidden_library() {
+    let d = card();
+    let mut hidden = slot_store::Visibility::default();
+    for cart in slot_store::scan(d.path()).unwrap() {
+        hidden.set_game(&game(cart.platform, &cart.stem), true);
+    }
+    hidden.save(d.path()).unwrap();
+
+    let mut app = boot_with(d.path(), SlotState::default());
+    assert_eq!(app.carts().count(), 0);
+    visibility(&mut app);
+    assert_eq!(app.carts().count(), 3);
+    assert!(app.selected_stem().is_some());
+    press(&mut app, Btn::A);
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::B);
+    assert_eq!(app.carts().count(), 1);
+}
+
 #[test]
 fn l2_and_r2_do_nothing_off_the_stack() {
     let d = card();
