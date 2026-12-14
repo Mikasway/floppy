@@ -122,11 +122,30 @@ fn the_rows_run_in_the_order_the_user_chose() {
     );
     assert_eq!(
         QuickRow::SHELF_KEYS.map(QuickRow::label),
-        ["Previous Shelf", "Next Shelf", "Favorite", "Remove Recent"]
+        [
+            "Previous Shelf",
+            "Next Shelf",
+            "Favorite",
+            "Remove Recent",
+            "Mark as Finished (Hold X)"
+        ]
     );
     assert_eq!(
         QuickRow::SCREEN.map(QuickRow::label),
-        ["General", "Game Boy Advance", "Game Boy Color", "Game Boy"]
+        [
+            "General",
+            "Game Boy Advance",
+            "Game Boy Color",
+            "Game Boy",
+            "NES",
+            "Super Nintendo",
+            "Mega Drive",
+            "Master System",
+            "Game Gear",
+            "PlayStation",
+            "PSP",
+            "Neo Geo"
+        ]
     );
     assert_eq!(
         QuickRow::SCREEN_GENERAL.map(QuickRow::label),
