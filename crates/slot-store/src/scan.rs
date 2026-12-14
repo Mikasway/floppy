@@ -19,7 +19,7 @@ pub struct Cart {
 
 impl Cart {
     fn is_zip(&self) -> bool {
-        self.rom.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+        crate::archive::is_zip(&self.rom)
     }
 
     pub fn core(&self, root: &Path, gb_core: crate::Core) -> crate::Core {
@@ -122,19 +122,18 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
                 rom,
             });
         }
-        if platform == Platform::NeoGeo {
-            // Keep the existing .neo entry and its save identity when an archive uses the same stem.
-            let neo_stems: std::collections::HashSet<_> = carts[first..]
-                .iter()
-                .filter(|cart| !cart.is_zip())
-                .map(|cart| cart.stem.to_ascii_lowercase())
-                .collect();
-            carts.retain(|cart| {
-                cart.platform != Platform::NeoGeo
-                    || !cart.is_zip()
-                    || !neo_stems.contains(&cart.stem.to_ascii_lowercase())
-            });
-        }
+        // A game found both as a file and as a .zip of the same name is one game, its saves
+        // under that name: the file stays and the archive is left out.
+        let unpacked: std::collections::HashSet<_> = carts[first..]
+            .iter()
+            .filter(|cart| !cart.is_zip())
+            .map(|cart| cart.stem.to_ascii_lowercase())
+            .collect();
+        carts.retain(|cart| {
+            cart.platform != platform
+                || !cart.is_zip()
+                || !unpacked.contains(&cart.stem.to_ascii_lowercase())
+        });
     }
     carts.sort_by(|a, b| {
         (a.platform as u8, sort_key(&a.stem)).cmp(&(b.platform as u8, sort_key(&b.stem)))

@@ -8,6 +8,7 @@ macro_rules! eprintln {
 mod thumbs;
 mod visibility;
 pub use visibility::Visibility;
+pub mod archive;
 mod atomic;
 mod bindings;
 pub mod cart_shell;

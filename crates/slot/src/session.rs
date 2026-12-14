@@ -657,6 +657,18 @@ impl Session {
                     false => persist::read_resume(&root, platform, core, &stem),
                 };
                 launch("resume state read");
+                // A .zip is unpacked to the temporary folder, so every core gets the ROM itself.
+                let rom = match platform.takes_zip() {
+                    true => {
+                        let dir = std::env::temp_dir().join("slot-rom");
+                        slot_store::archive::playable_rom(&rom, &stem, &dir).unwrap_or_else(|e| {
+                            eprintln!("slot: could not unpack {}: {e}", rom.display());
+                            rom
+                        })
+                    }
+                    false => rom,
+                };
+                launch("rom ready");
                 let palette = crate::core::palette_for(chosen, platform, &rom, player);
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);

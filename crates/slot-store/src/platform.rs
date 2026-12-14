@@ -152,7 +152,21 @@ impl Platform {
         )
     }
 
+    /// A cartridge ROM this platform plays can be kept in a .zip. Discs are too big to unpack
+    /// for every game, and a Neo Geo .zip is a romset, not an archive around one ROM.
+    pub fn takes_zip(self) -> bool {
+        match self {
+            Platform::Ps1 | Platform::Psp | Platform::NeoGeo => false,
+            #[cfg(feature = "nds")]
+            Platform::Nds => false,
+            _ => true,
+        }
+    }
+
     pub fn accepts(self, path: &Path) -> bool {
+        if self.takes_zip() && crate::archive::is_zip(path) {
+            return true;
+        }
         if self == Platform::NeoGeo
             && path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
                 name.eq_ignore_ascii_case("neogeo.zip") || name.eq_ignore_ascii_case("aes.zip")

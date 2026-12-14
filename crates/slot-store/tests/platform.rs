@@ -201,3 +201,79 @@ fn the_psp_takes_umd_images_from_its_own_folder_and_runs_on_ppsspp() {
     assert!(!Core::Pcsx.runs(Platform::Psp));
     assert_eq!(Core::Ppsspp.as_str(), "ppsspp");
 }
+
+fn write_zip(path: &std::path::Path, entries: &[(&str, &[u8])]) {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    for (name, data) in entries {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+#[test]
+fn zipped_cartridges_are_listed_read_and_unpacked_to_play() {
+    use slot_store::{archive, Core};
+
+    let root = tempfile::tempdir().unwrap();
+    let games = root.path().join("Games");
+    for dir in ["GBA", "GB", "PS1", "NEOGEO"] {
+        std::fs::create_dir_all(games.join(dir)).unwrap();
+    }
+    let mut rom = vec![0u8; 0x200];
+    rom[0xa0..0xa9].copy_from_slice(b"ZIPPED GA");
+    rom[0xac..0xb0].copy_from_slice(b"AZPE");
+    let zipped = games.join("GBA/Zipped Game (Europe).zip");
+    write_zip(
+        &zipped,
+        &[
+            ("__MACOSX/._Zipped Game.gba", b"junk"),
+            ("readme.txt", b"read me"),
+            ("Zipped Game.gba", &rom),
+        ],
+    );
+    write_zip(&games.join("GBA/Both.zip"), &[("Both.gba", &rom)]);
+    std::fs::write(games.join("GBA/both.gba"), &rom).unwrap();
+    write_zip(&games.join("GB/Tetris.zip"), &[("Tetris.gb", &[0u8; 0x150])]);
+    write_zip(&games.join("PS1/Disc.zip"), &[("Disc.cue", b"FILE")]);
+    write_zip(&games.join("NEOGEO/mslug.zip"), &[("201-p1.p1", b"P1")]);
+
+    let carts = slot_store::scan(root.path()).unwrap();
+    let names: Vec<_> = carts
+        .iter()
+        .map(|c| (c.platform, c.rom.file_name().unwrap().to_str().unwrap()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            (Platform::Gba, "both.gba"),
+            (Platform::Gba, "Zipped Game (Europe).zip"),
+            (Platform::Gb, "Tetris.zip"),
+            (Platform::NeoGeo, "mslug.zip"),
+        ]
+    );
+    assert!(!Platform::Ps1.takes_zip() && !Platform::Psp.takes_zip());
+    assert_eq!(carts[3].core(root.path(), Core::Mgba), Core::Fbneo);
+
+    assert_eq!(
+        slot_store::header_title_code(&zipped),
+        Some(("ZIPPED GA".to_string(), "AZPE".to_string()))
+    );
+    assert_eq!(archive::rom_len(&zipped).unwrap(), rom.len() as u64);
+
+    let tmp = root.path().join("tmp");
+    let played = archive::playable_rom(&zipped, "Zipped Game (Europe)", &tmp).unwrap();
+    assert_eq!(played, tmp.join("Zipped Game (Europe).gba"));
+    assert_eq!(std::fs::read(&played).unwrap(), rom);
+    // The next game takes the folder's place: one unpacked ROM at a time.
+    let tetris = archive::playable_rom(&games.join("GB/Tetris.zip"), "Tetris", &tmp).unwrap();
+    assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 1);
+    assert_eq!(tetris, tmp.join("Tetris.gb"));
+    // A romset and a plain file are handed over as they are.
+    let set = games.join("NEOGEO/mslug.zip");
+    assert_eq!(archive::playable_rom(&set, "mslug", &tmp).unwrap(), set);
+    let plain = games.join("GBA/both.gba");
+    assert_eq!(archive::playable_rom(&plain, "both", &tmp).unwrap(), plain);
+}

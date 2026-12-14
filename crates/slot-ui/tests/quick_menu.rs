@@ -144,7 +144,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Game Gear",
             "PlayStation",
             "PSP",
-            "Neo Geo"
+            "Neo Geo",
+            "This game's screen"
         ]
     );
     assert_eq!(
@@ -482,7 +483,8 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::PlayBrightness,
             QuickRow::PlayBlueLight,
             QuickRow::PlaySaturation,
-            QuickRow::PlayContrast
+            QuickRow::PlayContrast,
+            QuickRow::PlayScreenThisGame
         ]
     );
     for row in QuickRow::PLAY {
