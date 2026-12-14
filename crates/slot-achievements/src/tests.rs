@@ -81,7 +81,9 @@ fn toml_config_accepts_comments_and_literal_credentials_without_leaking_errors()
 #[test]
 fn f10_wakeup_coalesces_without_blocking_frame_or_ui_thread() {
     let (sender, receiver) = mpsc::sync_channel::<()>(1);
-    for _ in 0..1_000 { wake_evaluator(&sender); }
+    for _ in 0..1_000 {
+        wake_evaluator(&sender);
+    }
     // Sending a thousand notifications cannot accumulate work or block.
     assert_eq!(receiver.try_recv(), Ok(()));
     assert_eq!(receiver.try_recv(), Err(mpsc::TryRecvError::Empty));
@@ -103,7 +105,10 @@ fn f10_only_real_frames_trigger_nonblocking_evaluator_wakeup() {
     let (wake, wake_rx) = mpsc::sync_channel(1);
     let (_, notices) = mpsc::channel();
     let service = Service {
-        controls, frames, wake, notices,
+        controls,
+        frames,
+        wake,
+        notices,
         enabled: Arc::new(AtomicBool::new(true)),
         current: Arc::new(AtomicU64::new(0)),
         flushing: AtomicBool::new(false),
@@ -119,10 +124,16 @@ fn f10_only_real_frames_trigger_nonblocking_evaluator_wakeup() {
     assert_eq!(wake_rx.try_recv(), Ok(()), "load must wake");
     assert!(matches!(control_rx.try_recv(), Ok(Control::Load(_))));
     assert_eq!(wake_rx.try_recv(), Err(mpsc::TryRecvError::Empty));
-    assert!(matches!(frame_rx.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    assert!(matches!(
+        frame_rx.try_recv(),
+        Err(mpsc::TryRecvError::Empty)
+    ));
     core.run_frame(ButtonMask(1));
     assert_eq!(wake_rx.try_recv(), Ok(()), "real frame must wake");
-    assert!(frame_rx.try_recv().is_ok(), "real frame must enter bounded queue");
+    assert!(
+        frame_rx.try_recv().is_ok(),
+        "real frame must enter bounded queue"
+    );
     drop(core);
     assert_eq!(wake_rx.try_recv(), Ok(()), "unload must wake");
     assert!(matches!(control_rx.try_recv(), Ok(Control::Unload(_))));
@@ -139,8 +150,14 @@ fn f10_online_and_cached_game_preparation_wakes_immediately_without_frames() {
         unlocked: Default::default(),
     };
     network::signal_prepared(&prepared_tx, &wake_tx, prepared);
-    assert_eq!(wake_rx.try_recv(), Ok(()), "online game metadata must wake immediately");
-    let got = prepared_rx.try_recv().expect("network definitions must be available");
+    assert_eq!(
+        wake_rx.try_recv(),
+        Ok(()),
+        "online game metadata must wake immediately"
+    );
+    let got = prepared_rx
+        .try_recv()
+        .expect("network definitions must be available");
     assert_eq!(got.generation, 42);
     assert_eq!(got.game.achievements.len(), 1);
     let cached = network::Prepared {
@@ -150,7 +167,11 @@ fn f10_online_and_cached_game_preparation_wakes_immediately_without_frames() {
         unlocked: Default::default(),
     };
     network::signal_prepared(&prepared_tx, &wake_tx, cached);
-    assert_eq!(wake_rx.try_recv(), Ok(()), "cached HTTP metadata must wake immediately");
+    assert_eq!(
+        wake_rx.try_recv(),
+        Ok(()),
+        "cached HTTP metadata must wake immediately"
+    );
     assert_eq!(prepared_rx.try_recv().unwrap().generation, 43);
 }
 
@@ -183,15 +204,22 @@ fn exhausted_smart_cache_does_not_delay_foreground_awards_or_badges() {
     let rom = root.path().join("active.gba");
     std::fs::write(&rom, b"active ROM").unwrap();
     let store = Store::open(root.path(), "Player").unwrap();
-    storage::write(&store.dir.join("smart-prefetch-budget.json"),
-        &json!({"attempts": vec![network::now(); 100]})).unwrap();
+    storage::write(
+        &store.dir.join("smart-prefetch-budget.json"),
+        &json!({"attempts": vec![network::now(); 100]}),
+    )
+    .unwrap();
     let (calls, requests) = mpsc::channel();
     let service = started(root.path().into(), Server { calls });
     assert!(service.prefetch_rom_hash("0123456789abcdef0123456789abcdef"));
     wait_for(|| service.sync_pending() && service.sync_detail() == SyncDetail::Games);
     let mut core = service.wrap(Box::<TestCore>::default(), 5, None);
     core.load(&rom).unwrap();
-    wait_for(|| service.take_notice().is_some_and(|n| n.title == "Test game"));
+    wait_for(|| {
+        service
+            .take_notice()
+            .is_some_and(|n| n.title == "Test game")
+    });
     // rcheevos needs a false -> true transition. Keep driving real
     // frames until the evaluator has finished its initial queue drain and
     // recorded the award, without ejecting or reconnecting the game.
@@ -202,13 +230,18 @@ fn exhausted_smart_cache_does_not_delay_foreground_awards_or_badges() {
     });
     // The old scheduler slept for up to 30 minutes after setting up the
     // session. The award must reach the server with the game still active.
-    wait_for(|| Store::open(root.path(), "Player").is_ok_and(|s|
-        s.unlocks.get(&7).is_some_and(|u| u.synced)));
+    wait_for(|| {
+        Store::open(root.path(), "Player")
+            .is_ok_and(|s| s.unlocks.get(&7).is_some_and(|u| u.synced))
+    });
     wait_for(|| badges::path(&store.dir, "12345").unwrap().is_file());
     let calls: Vec<_> = requests.try_iter().collect();
     assert!(calls.iter().any(|r| r == "startsession"));
     assert!(calls.iter().any(|r| r == "awardachievement"));
-    assert!(!calls.iter().any(|r| r == "unlocks"), "bulk quota must still be enforced");
+    assert!(
+        !calls.iter().any(|r| r == "unlocks"),
+        "bulk quota must still be enforced"
+    );
     let budget: Value = storage::read(&store.dir.join("smart-prefetch-budget.json")).unwrap();
     assert_eq!(budget["attempts"].as_array().unwrap().len(), 100);
 }
@@ -248,8 +281,16 @@ fn an_expired_account_stops_smart_cache_after_one_game() {
     std::thread::sleep(Duration::from_millis(300));
     let calls: Vec<String> = requests.try_iter().collect();
     // One refused game, then a fresh login that fails: the rest wait.
-    assert_eq!(calls.iter().filter(|r| *r == "gameid").count(), 1, "{calls:?}");
-    assert_eq!(calls.iter().filter(|r| *r == "login2").count(), 2, "{calls:?}");
+    assert_eq!(
+        calls.iter().filter(|r| *r == "gameid").count(),
+        1,
+        "{calls:?}"
+    );
+    assert_eq!(
+        calls.iter().filter(|r| *r == "login2").count(),
+        2,
+        "{calls:?}"
+    );
     let budget: Value = storage::read(&store.dir.join("smart-prefetch-budget.json")).unwrap();
     assert_eq!(budget["attempts"].as_array().unwrap().len(), 1);
 }
@@ -449,7 +490,10 @@ fn a_missing_badge_is_skipped_and_a_network_failure_waits() {
         queue.step(&mut Missing);
         assert!(!queue.waiting);
     }
-    assert!(!queue.pending(), "a badge the server lacks must not block the cache");
+    assert!(
+        !queue.pending(),
+        "a badge the server lacks must not block the cache"
+    );
     // A rescan does not queue it again during this run.
     queue.scan();
     queue.enqueue(&game);
@@ -460,7 +504,10 @@ fn a_missing_badge_is_skipped_and_a_network_failure_waits() {
     for _ in 0..5 {
         queue.step(&mut Unreachable);
     }
-    assert!(queue.pending() && queue.waiting, "offline is retried, never skipped");
+    assert!(
+        queue.pending() && queue.waiting,
+        "offline is retried, never skipped"
+    );
 }
 
 #[derive(Default)]
@@ -665,31 +712,34 @@ fn sign_out_never_returns_ready_before_local_flush_and_both_workers_stop() {
     let (frames, _frame_rx) = mpsc::sync_channel(QUEUE_SIZE);
     let (wake, _wake_rx) = mpsc::sync_channel(1);
     let (_, notices) = mpsc::channel();
-    let evaluator_stopped=Arc::new(AtomicBool::new(false));
-    let http_stopped=Arc::new(AtomicBool::new(false));
-    let http_shutdown=Arc::new(AtomicBool::new(false));
-    let flushed=Arc::new(AtomicBool::new(false));
-    let service=Service {
-        controls, frames, wake, notices,
-        enabled:Arc::new(AtomicBool::new(true)),
-        current:Arc::new(AtomicU64::new(0)),
-        flushing:AtomicBool::new(false),
-        flushed:flushed.clone(),
-        status:Arc::new(Status::default()),
-        stopping:AtomicBool::new(false),
-        evaluator_stopped:evaluator_stopped.clone(),
-        http_shutdown:http_shutdown.clone(),
-        http_stopped:http_stopped.clone(),
+    let evaluator_stopped = Arc::new(AtomicBool::new(false));
+    let http_stopped = Arc::new(AtomicBool::new(false));
+    let http_shutdown = Arc::new(AtomicBool::new(false));
+    let flushed = Arc::new(AtomicBool::new(false));
+    let service = Service {
+        controls,
+        frames,
+        wake,
+        notices,
+        enabled: Arc::new(AtomicBool::new(true)),
+        current: Arc::new(AtomicU64::new(0)),
+        flushing: AtomicBool::new(false),
+        flushed: flushed.clone(),
+        status: Arc::new(Status::default()),
+        stopping: AtomicBool::new(false),
+        evaluator_stopped: evaluator_stopped.clone(),
+        http_shutdown: http_shutdown.clone(),
+        http_stopped: http_stopped.clone(),
     };
     assert!(!service.shutdown_ready());
     assert!(!http_shutdown.load(Ordering::Acquire));
-    flushed.store(true,Ordering::Release);
+    flushed.store(true, Ordering::Release);
     assert!(!service.shutdown_ready());
     assert!(http_shutdown.load(Ordering::Acquire));
-    assert!(matches!(controls_rx.try_recv(),Ok(Control::Shutdown)));
-    evaluator_stopped.store(true,Ordering::Release);
+    assert!(matches!(controls_rx.try_recv(), Ok(Control::Shutdown)));
+    evaluator_stopped.store(true, Ordering::Release);
     assert!(!service.shutdown_ready());
-    http_stopped.store(true,Ordering::Release);
+    http_stopped.store(true, Ordering::Release);
     assert!(service.shutdown_ready());
 }
 
@@ -1081,17 +1131,26 @@ fn home_console_hashes_skip_dump_headers_like_rcheevos() {
     nes.resize(16, 0);
     nes.extend_from_slice(&body);
     std::fs::write(root.path().join("a.nes"), &nes).unwrap();
-    assert_eq!(library::content_hash(&root.path().join("a.nes"), 7).unwrap(), digest);
+    assert_eq!(
+        library::content_hash(&root.path().join("a.nes"), 7).unwrap(),
+        digest
+    );
     let mut snes = vec![0u8; 512];
     snes.extend_from_slice(&body);
     std::fs::write(root.path().join("a.smc"), &snes).unwrap();
-    assert_eq!(library::content_hash(&root.path().join("a.smc"), 3).unwrap(), digest);
+    assert_eq!(
+        library::content_hash(&root.path().join("a.smc"), 3).unwrap(),
+        digest
+    );
     // Mega Drive, Master System and Game Gear carts are hashed whole.
     for (ext, console) in [("md", 1), ("sms", 11), ("gg", 15)] {
         let path = root.path().join(format!("a.{ext}"));
         std::fs::write(&path, &snes).unwrap();
-        assert_eq!(library::content_hash(&path, console).unwrap(),
-            format!("{:x}", md5::compute(&snes)), "{ext}");
+        assert_eq!(
+            library::content_hash(&path, console).unwrap(),
+            format!("{:x}", md5::compute(&snes)),
+            "{ext}"
+        );
     }
     for console in [1, 3, 4, 5, 6, 7, 11, 15, 27] {
         assert!(supported_console(console), "{console}");
@@ -1099,13 +1158,18 @@ fn home_console_hashes_skip_dump_headers_like_rcheevos() {
     assert!(!supported_console(2) && !supported_console(12) && !supported_console(41));
     // A Neo Geo set by its name; a Geolith .neo by its ROM data after the 4 KiB header.
     std::fs::write(root.path().join("mslug.zip"), b"PK").unwrap();
-    assert_eq!(library::content_hash(&root.path().join("mslug.zip"), 27).unwrap(),
-        format!("{:x}", md5::compute(b"mslug")));
+    assert_eq!(
+        library::content_hash(&root.path().join("mslug.zip"), 27).unwrap(),
+        format!("{:x}", md5::compute(b"mslug"))
+    );
     let mut neo = b"NEO\x01".to_vec();
     neo.resize(4096, 0x55);
     neo.extend_from_slice(&body);
     std::fs::write(root.path().join("mslug.neo"), &neo).unwrap();
-    assert_eq!(library::content_hash(&root.path().join("mslug.neo"), 27).unwrap(), digest);
+    assert_eq!(
+        library::content_hash(&root.path().join("mslug.neo"), 27).unwrap(),
+        digest
+    );
     std::fs::write(root.path().join("bad.neo"), &body).unwrap();
     assert!(library::content_hash(&root.path().join("bad.neo"), 27).is_err());
 }
@@ -1128,15 +1192,24 @@ fn a_web_login_keeps_the_token_and_never_the_password() {
     assert!(!text.contains("hunter2"), "the password is never written");
     let config = Config::read(&path).unwrap();
     assert!(config.enabled && config.password.is_empty());
-    assert_eq!((config.username.as_str(), config.token.as_str()), ("Player", "tok\"en"));
-    let auth: Auth = storage::read(&storage::account_dir(root.path(), "player").join("auth.json"))
-        .unwrap();
+    assert_eq!(
+        (config.username.as_str(), config.token.as_str()),
+        ("Player", "tok\"en")
+    );
+    let auth: Auth =
+        storage::read(&storage::account_dir(root.path(), "player").join("auth.json")).unwrap();
     assert_eq!(auth.token, "tok\"en");
     assert_eq!(account(root.path()).as_deref(), Some("Player"));
 
     let mut refused = LoginServer(json!({"Success": false, "Error": "Invalid user/password"}));
-    assert_eq!(login_with(root.path(), &mut refused, "Player", "nope"), Err(LoginError::Refused));
-    assert_eq!(login_with(root.path(), &mut refused, "", "x"), Err(LoginError::Refused));
+    assert_eq!(
+        login_with(root.path(), &mut refused, "Player", "nope"),
+        Err(LoginError::Refused)
+    );
+    assert_eq!(
+        login_with(root.path(), &mut refused, "", "x"),
+        Err(LoginError::Refused)
+    );
 }
 
 #[test]
@@ -1155,25 +1228,60 @@ fn the_shelf_counts_and_the_sheet_follow_server_and_local_unlocks() {
     unofficial.id = 9;
     unofficial.flags = 5;
     data.achievements.extend([second, unofficial]);
-    storage::write(&dir.join(format!("{hash}.json")), &(&data, BTreeSet::from([7u32]))).unwrap();
+    storage::write(
+        &dir.join(format!("{hash}.json")),
+        &(&data, BTreeSet::from([7u32])),
+    )
+    .unwrap();
     let status = Status::default();
     status.table_dirty.store(true, Ordering::Release);
     let mut table = Table::new();
     table.refresh(&dir, &status, &store);
     let progress = status.table.lock().unwrap().get(&rom).copied();
-    assert_eq!(progress, Some(Progress { unlocked: 1, total: 2 }), "unofficial ones do not count");
+    assert_eq!(
+        progress,
+        Some(Progress {
+            unlocked: 1,
+            total: 2
+        }),
+        "unofficial ones do not count"
+    );
 
-    store.lock().unwrap().record(Unlock { id: 8, hash: hash.clone(), earned_at: 1, synced: false })
+    store
+        .lock()
+        .unwrap()
+        .record(Unlock {
+            id: 8,
+            hash: hash.clone(),
+            earned_at: 1,
+            synced: false,
+        })
         .unwrap();
     status.table_dirty.store(true, Ordering::Release);
     table.built = None;
     table.refresh(&dir, &status, &store);
-    assert_eq!(status.table.lock().unwrap()[&rom], Progress { unlocked: 2, total: 2 });
+    assert_eq!(
+        status.table.lock().unwrap()[&rom],
+        Progress {
+            unlocked: 2,
+            total: 2
+        }
+    );
 
     let sheet = sheet_from(&dir, &rom).unwrap();
     assert_eq!(sheet.title, "Test game");
-    let titles: Vec<_> = sheet.items.iter().map(|i| (i.title.as_str(), i.unlocked)).collect();
+    let titles: Vec<_> = sheet
+        .items
+        .iter()
+        .map(|i| (i.title.as_str(), i.unlocked))
+        .collect();
     assert_eq!(titles, [("Test unlocked", true), ("Second", true)]);
-    assert_eq!(sheet.progress(), Progress { unlocked: 2, total: 2 });
+    assert_eq!(
+        sheet.progress(),
+        Progress {
+            unlocked: 2,
+            total: 2
+        }
+    );
     assert!(sheet_from(&dir, &root.path().join("Games/GBA/Unknown.gba")).is_none());
 }

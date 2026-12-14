@@ -204,7 +204,10 @@ pub enum NoticeKind {
     /// Every achievement of the game now unlocked (RetroArch's completion
     /// placard), shown with the game's icon (3.2.3-beta16).
     Completed,
-    Synced { id: u32, deferred: bool },
+    Synced {
+        id: u32,
+        deferred: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -433,11 +436,18 @@ impl Service {
 
     pub fn prefetch_rom_hash_for_console(&self, hash: &str, console: u32) -> bool {
         if !supported_console(console)
-            || hash.len() != 32 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+            || hash.len() != 32
+            || !hash.bytes().all(|c| c.is_ascii_hexdigit())
+        {
             return false;
         }
-        let sent = self.controls.send(Control::PrefetchHash(hash.to_ascii_lowercase(), console)).is_ok();
-        if sent { wake_evaluator(&self.wake); }
+        let sent = self
+            .controls
+            .send(Control::PrefetchHash(hash.to_ascii_lowercase(), console))
+            .is_ok();
+        if sent {
+            wake_evaluator(&self.wake);
+        }
         sent
     }
 
@@ -445,7 +455,11 @@ impl Service {
     /// frames and fsyncs their awards; an HTTP request is never part of this barrier.
     pub fn flush_ready(&self) -> bool {
         if !self.flushing.swap(true, Ordering::AcqRel) {
-            if self.controls.send(Control::Flush(self.flushed.clone())).is_err() {
+            if self
+                .controls
+                .send(Control::Flush(self.flushed.clone()))
+                .is_err()
+            {
                 self.flushed.store(true, Ordering::Release);
             } else {
                 wake_evaluator(&self.wake);
@@ -467,8 +481,7 @@ impl Service {
                 wake_evaluator(&self.wake);
             }
         }
-        self.evaluator_stopped.load(Ordering::Acquire)
-            && self.http_stopped.load(Ordering::Acquire)
+        self.evaluator_stopped.load(Ordering::Acquire) && self.http_stopped.load(Ordering::Acquire)
     }
 
     /// The core, tracked for `console`'s achievements. `card_rom` is the ROM as the library
@@ -487,7 +500,9 @@ impl Service {
         let snapshot = self.status.indicators.try_lock().ok()?.take()?;
         if snapshot.generation == self.current.load(Ordering::Acquire) {
             Some(snapshot)
-        } else { Some(IndicatorSnapshot::default()) }
+        } else {
+            Some(IndicatorSnapshot::default())
+        }
     }
 
     pub fn take_notice(&self) -> Option<Notice> {
@@ -653,7 +668,10 @@ fn run(
                     if storage::read::<storage::Auth>(&dir.join("auth.json")).is_ok() {
                         let started = Instant::now();
                         let hash = library::hash(&dir, &load.path, load.console);
-                        log(&format!("cart identified in {} ms", started.elapsed().as_millis()));
+                        log(&format!(
+                            "cart identified in {} ms",
+                            started.elapsed().as_millis()
+                        ));
                         if let Ok(hash) = hash {
                             if let Ok((game, unlocked)) =
                                 storage::read::<(storage::Game, std::collections::BTreeSet<u32>)>(
@@ -734,13 +752,22 @@ fn run(
             let store = store.lock().unwrap();
             // Server unlocks plus locally recorded (including pending-sync)
             // awards, counted once and limited to core/official achievements.
-            let total = prepared.game.achievements.iter()
-                .filter(|achievement| achievement.flags == 3).count();
-            let unlocked_count = prepared.game.achievements.iter()
-                .filter(|achievement| achievement.flags == 3
-                    && (prepared.unlocked.contains(&achievement.id)
-                        || store.unlocks.contains_key(&achievement.id)
-                        || unsaved.contains_key(&achievement.id)))
+            let total = prepared
+                .game
+                .achievements
+                .iter()
+                .filter(|achievement| achievement.flags == 3)
+                .count();
+            let unlocked_count = prepared
+                .game
+                .achievements
+                .iter()
+                .filter(|achievement| {
+                    achievement.flags == 3
+                        && (prepared.unlocked.contains(&achievement.id)
+                            || store.unlocks.contains_key(&achievement.id)
+                            || unsaved.contains_key(&achievement.id))
+                })
                 .count();
             let game_icon = badges::game_icon_path(&store.dir, &prepared.game.image_icon);
             let mut achievements = BTreeMap::new();
@@ -760,10 +787,14 @@ fn run(
             }
             drop(store);
             let left: std::collections::BTreeSet<u32> = achievements.keys().copied().collect();
-            let completion = (prepared.game.id != 0 && unsupported == 0 && total > 0 && !left.is_empty())
-                .then(|| (prepared.game.title.clone(), game_icon.clone(), total));
-            log(&format!("tracking {} achievements ({unsupported} unsupported) after {} ms",
-                achievements.len(), activating.elapsed().as_millis()));
+            let completion =
+                (prepared.game.id != 0 && unsupported == 0 && total > 0 && !left.is_empty())
+                    .then(|| (prepared.game.title.clone(), game_icon.clone(), total));
+            log(&format!(
+                "tracking {} achievements ({unsupported} unsupported) after {} ms",
+                achievements.len(),
+                activating.elapsed().as_millis()
+            ));
             let title = if prepared.game.id == 0 {
                 "No achievements for this ROM".into()
             } else {
@@ -807,16 +838,29 @@ fn run(
         // At most ten UI snapshots per second. A single latest value replaces
         // earlier progress, leaving the durable award queue entirely separate.
         if indicator_updated.elapsed() >= Duration::from_millis(100) {
-            let next = playing.as_ref().map_or_else(IndicatorSnapshot::default, |game| {
-                let badge = |id, text: &str| game.achievements.get(&id).map(|a| IndicatorBadge {
-                    id, badge: badges::path(&indicator_dir, &a.badge), text: text.to_owned(),
+            let next = playing
+                .as_ref()
+                .map_or_else(IndicatorSnapshot::default, |game| {
+                    let badge = |id, text: &str| {
+                        game.achievements.get(&id).map(|a| IndicatorBadge {
+                            id,
+                            badge: badges::path(&indicator_dir, &a.badge),
+                            text: text.to_owned(),
+                        })
+                    };
+                    IndicatorSnapshot {
+                        generation: game.generation,
+                        challenges: game
+                            .runtime
+                            .challenges()
+                            .filter_map(|id| badge(id, ""))
+                            .collect(),
+                        progress: game
+                            .runtime
+                            .measured()
+                            .and_then(|(id, value)| badge(id, value)),
+                    }
                 });
-                IndicatorSnapshot {
-                    generation: game.generation,
-                    challenges: game.runtime.challenges().filter_map(|id| badge(id, "")).collect(),
-                    progress: game.runtime.measured().and_then(|(id, value)| badge(id, value)),
-                }
-            });
             if next != last_indicators {
                 *status.indicators.lock().unwrap() = Some(next.clone());
                 last_indicators = next;
@@ -857,8 +901,10 @@ fn evaluate(
             if timeline != frame.timeline || sequence + 1 != frame.sequence {
                 game.runtime.reset();
                 if timeline == frame.timeline {
-                    log(&format!("achievements skipped {} frames",
-                        frame.sequence.saturating_sub(sequence + 1)));
+                    log(&format!(
+                        "achievements skipped {} frames",
+                        frame.sequence.saturating_sub(sequence + 1)
+                    ));
                 }
                 if timeline == frame.timeline && !game.warned_gap {
                     let _ = notices.send(Notice::status(
@@ -888,7 +934,9 @@ fn evaluate(
             }
         } else {
             let earned = if same_console(frame.console, game.console) {
-                game.runtime.frame(&frame.ram, &frame.valid, frame.console).to_vec()
+                game.runtime
+                    .frame(&frame.ram, &frame.valid, frame.console)
+                    .to_vec()
             } else {
                 // ROM with an incompatible RA console ID: no false awards.
                 game.runtime.clear_indicators();
@@ -982,7 +1030,10 @@ fn sheet_from(dir: &std::path::Path, rom: &std::path::Path) -> Option<Sheet> {
             points: a.points,
         })
         .collect();
-    (!items.is_empty()).then_some(Sheet { title: game.title, items })
+    (!items.is_empty()).then_some(Sheet {
+        title: game.title,
+        items,
+    })
 }
 
 /// Rebuilds the shelf's per-ROM counts when something changed, at most every two seconds.
@@ -994,12 +1045,17 @@ pub(crate) struct Table {
 
 impl Table {
     pub fn new() -> Self {
-        Self { games: std::collections::HashMap::new(), built: None }
+        Self {
+            games: std::collections::HashMap::new(),
+            built: None,
+        }
     }
 
     pub fn refresh(&mut self, dir: &std::path::Path, status: &Status, store: &Mutex<Store>) {
         if !status.table_dirty.load(Ordering::Acquire)
-            || self.built.is_some_and(|at| at.elapsed() < Duration::from_secs(2))
+            || self
+                .built
+                .is_some_and(|at| at.elapsed() < Duration::from_secs(2))
         {
             return;
         }
@@ -1013,7 +1069,10 @@ impl Table {
             let Some(modified) = file.metadata().and_then(|m| m.modified()).ok() else {
                 continue;
             };
-            let fresh = self.games.get(&hash).is_some_and(|(at, _, _)| *at == modified);
+            let fresh = self
+                .games
+                .get(&hash)
+                .is_some_and(|(at, _, _)| *at == modified);
             if !fresh {
                 let Ok((game, server)) =
                     storage::read::<(storage::Game, std::collections::BTreeSet<u32>)>(&file)
@@ -1026,7 +1085,8 @@ impl Table {
                     .filter(|a| a.flags == 3 && game.id != 0)
                     .map(|a| a.id)
                     .collect();
-                self.games.insert(hash.clone(), (modified, ids, server.into_iter().collect()));
+                self.games
+                    .insert(hash.clone(), (modified, ids, server.into_iter().collect()));
             }
             let (_, ids, server) = &self.games[&hash];
             if ids.is_empty() {
@@ -1036,7 +1096,13 @@ impl Table {
                 .iter()
                 .filter(|id| server.binary_search(id).is_ok() || local.contains(id))
                 .count();
-            table.insert(rom, Progress { unlocked: unlocked as u32, total: ids.len() as u32 });
+            table.insert(
+                rom,
+                Progress {
+                    unlocked: unlocked as u32,
+                    total: ids.len() as u32,
+                },
+            );
         }
         *status.table.lock().unwrap() = Arc::new(table);
     }
@@ -1089,8 +1155,12 @@ fn login_with(
     let dir = storage::account_dir(root, username);
     std::fs::create_dir_all(&dir).map_err(|_| LoginError::Failed)?;
     storage::write(&dir.join("auth.json"), &auth).map_err(|_| LoginError::Failed)?;
-    Config::remember(&root.join("Config/retroachievements.toml"), username, &auth.token)
-        .map_err(|_| LoginError::Failed)?;
+    Config::remember(
+        &root.join("Config/retroachievements.toml"),
+        username,
+        &auth.token,
+    )
+    .map_err(|_| LoginError::Failed)?;
     log("logged in from the web page");
     Ok(())
 }

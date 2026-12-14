@@ -147,16 +147,26 @@ impl Queue {
     /// and deduplication intact; never reset the network backoff.
     pub fn prioritize(&mut self, game: &Game) {
         self.enqueue(game);
-        let mut wanted: BTreeSet<String> = game.achievements.iter()
-            .filter(|a| a.flags == 3).map(|a| a.badge.clone()).collect();
+        let mut wanted: BTreeSet<String> = game
+            .achievements
+            .iter()
+            .filter(|a| a.flags == 3)
+            .map(|a| a.badge.clone())
+            .collect();
         let icon = game_icon_name(&game.image_icon);
-        if let Some(name) = &icon { wanted.insert(name.clone()); }
+        if let Some(name) = &icon {
+            wanted.insert(name.clone());
+        }
         let mut front = VecDeque::new();
         let mut rest = VecDeque::new();
         while let Some(name) = self.pending.pop_front() {
-            if icon.as_ref() == Some(&name) { front.push_front(name); }
-            else if wanted.contains(&name) { front.push_back(name); }
-            else { rest.push_back(name); }
+            if icon.as_ref() == Some(&name) {
+                front.push_front(name);
+            } else if wanted.contains(&name) {
+                front.push_back(name);
+            } else {
+                rest.push_back(name);
+            }
         }
         front.append(&mut rest);
         self.pending = front;
@@ -253,14 +263,18 @@ mod tests {
             Some(root.join("badges/slotgame_067895.png"))
         );
         for bad in [
-            "../067895.png", "/Badge/067895.png", "/Images/../../x.png",
-            "/Images/067895.svg", "https://example.com/Images/123.png",
-            "/Images/123.png?auth=x", "/Images/.png", "/Images/123/456.png",
+            "../067895.png",
+            "/Badge/067895.png",
+            "/Images/../../x.png",
+            "/Images/067895.svg",
+            "https://example.com/Images/123.png",
+            "/Images/123.png?auth=x",
+            "/Images/.png",
+            "/Images/123/456.png",
         ] {
             assert!(game_icon_path(root, bad).is_none(), "accepted {bad}");
         }
     }
-
 
     #[test]
     #[ignore = "fetches one public RA badge; no account or award request"]

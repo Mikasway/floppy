@@ -89,7 +89,9 @@ impl Transport for Http {
             return Err(Failure::Invalid);
         }
         self.0
-            .get(format!("https://media.retroachievements.org/Images/{id}.png"))
+            .get(format!(
+                "https://media.retroachievements.org/Images/{id}.png"
+            ))
             .call()
             .map_err(image_failure)?
             .body_mut()
@@ -198,9 +200,15 @@ pub(crate) fn now() -> u64 {
 }
 
 /// Unlocks not sent yet that never cut a wait short: true once for each.
-pub(crate) fn new_unlocks(unlocks: &std::collections::BTreeMap<u32, crate::storage::Unlock>,
-                          hurried: &mut BTreeSet<u32>) -> bool {
-    unlocks.values().filter(|u| !u.synced && hurried.insert(u.id)).count() > 0
+pub(crate) fn new_unlocks(
+    unlocks: &std::collections::BTreeMap<u32, crate::storage::Unlock>,
+    hurried: &mut BTreeSet<u32>,
+) -> bool {
+    unlocks
+        .values()
+        .filter(|u| !u.synced && hurried.insert(u.id))
+        .count()
+        > 0
 }
 
 /// Matches rc_api_init_award_achievement_request, including the original unlock age.
@@ -327,8 +335,11 @@ impl PrefetchBudget {
     const LIMIT: usize = 100;
 
     fn reserve(&mut self, dir: &std::path::Path, at: u64) -> Result<bool, Failure> {
-        self.attempts.retain(|t| *t <= at && at.saturating_sub(*t) < Self::WINDOW);
-        if self.attempts.len() >= Self::LIMIT { return Ok(false); }
+        self.attempts
+            .retain(|t| *t <= at && at.saturating_sub(*t) < Self::WINDOW);
+        if self.attempts.len() >= Self::LIMIT {
+            return Ok(false);
+        }
         self.attempts.push(at);
         if storage::write(&dir.join("smart-prefetch-budget.json"), self).is_err() {
             self.attempts.pop();
@@ -338,8 +349,11 @@ impl PrefetchBudget {
     }
 
     fn exhausted(&self, at: u64) -> bool {
-        self.attempts.iter().filter(|&&t| t <= at && at.saturating_sub(t) < Self::WINDOW)
-            .count() >= Self::LIMIT
+        self.attempts
+            .iter()
+            .filter(|&&t| t <= at && at.saturating_sub(t) < Self::WINDOW)
+            .count()
+            >= Self::LIMIT
     }
 }
 
@@ -368,21 +382,31 @@ impl IconRefreshJournal {
     fn needs_refresh(&self, dir: &std::path::Path, hash: &str, console: u32, at: u64) -> bool {
         let Ok((game, _)) =
             storage::read::<(Game, BTreeSet<u32>)>(&dir.join(format!("{hash}.json")))
-        else { return false };
-        same_console(console, game.console) && game.id != 0
+        else {
+            return false;
+        };
+        same_console(console, game.console)
+            && game.id != 0
             && crate::badges::game_icon_path(dir, &game.image_icon).is_none()
             && self.checked.get(hash).is_none_or(|(id, checked_at)| {
                 *id != game.id || at.saturating_sub(*checked_at) >= Self::RETRY_AFTER
             })
     }
 
-    fn record(&mut self, dir: &std::path::Path, hash: &str, id: u32, at: u64)
-        -> Result<(), Failure>
-    {
+    fn record(
+        &mut self,
+        dir: &std::path::Path,
+        hash: &str,
+        id: u32,
+        at: u64,
+    ) -> Result<(), Failure> {
         let before = self.checked.insert(hash.into(), (id, at));
         if storage::write(&dir.join(Self::FILE), self).is_err() {
-            if let Some(old) = before { self.checked.insert(hash.into(), old); }
-            else { self.checked.remove(hash); }
+            if let Some(old) = before {
+                self.checked.insert(hash.into(), old);
+            } else {
+                self.checked.remove(hash);
+            }
             return Err(Failure::Invalid);
         }
         Ok(())
@@ -399,11 +423,14 @@ fn repair_missing_game_icon(
     let file = dir.join(format!("{hash}.json"));
     let (mut game, ids): (Game, BTreeSet<u32>) =
         storage::read(&file).map_err(|_| Failure::Invalid)?;
-    if !same_console(console, game.console) || game.id == 0 { return Err(Failure::Invalid); }
+    if !same_console(console, game.console) || game.id == 0 {
+        return Err(Failure::Invalid);
+    }
     let patch = call(http, auth, "patch", &[("g", game.id.to_string())])?;
     let data = &patch["PatchData"];
     if data["ID"].as_u64() != Some(u64::from(game.id))
-        || data["ConsoleID"].as_u64() != Some(u64::from(game.console)) {
+        || data["ConsoleID"].as_u64() != Some(u64::from(game.console))
+    {
         return Err(Failure::Invalid);
     }
     let icon = data["ImageIcon"].as_str().unwrap_or_default();
@@ -437,8 +464,14 @@ pub(crate) fn run(
     let mut delay = 30;
     let mut warned = false;
     let mut last_award = 0;
-    let mut deferred_awards: BTreeSet<u32> = store.lock().unwrap().unlocks.values()
-        .filter(|u| !u.synced).map(|u| u.id).collect();
+    let mut deferred_awards: BTreeSet<u32> = store
+        .lock()
+        .unwrap()
+        .unlocks
+        .values()
+        .filter(|u| !u.synced)
+        .map(|u| u.id)
+        .collect();
     // Unlocks that already cut a wait short: each new one is sent at once,
     // even while the worker waits after an error, but only once.
     let mut hurried: BTreeSet<u32> = BTreeSet::new();
@@ -462,28 +495,36 @@ pub(crate) fn run(
         storage::read(&quota_file).unwrap_or_else(|_| PrefetchBudget {
             attempts: vec![now(); PrefetchBudget::LIMIT],
         })
-    } else { PrefetchBudget::default() };
+    } else {
+        PrefetchBudget::default()
+    };
     loop {
         // Stop accepting fresh HTTP work on account logout. An in-flight
         // request may take up to the five-second global ureq timeout, but
         // auth must remain on disk until this worker exits completely.
-        if shutdown.load(std::sync::atomic::Ordering::Acquire) { return; }
+        if shutdown.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         // Android SAF fingerprints arrive independently of opening a game.
         // Keep the HTTP queue small and deduplicated, with no ROM bytes retained.
         for (hash, console) in smart_hashes.try_iter().take(32) {
-            if !crate::supported_console(console) || hash.len() != 32 ||
-                !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if !crate::supported_console(console)
+                || hash.len() != 32
+                || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+            {
                 continue;
             }
             let hash = hash.to_ascii_lowercase();
             if (already_prepared(&dir, &hash, console)
-                    && !icon_refresh.needs_refresh(&dir, &hash, console, now()))
+                && !icon_refresh.needs_refresh(&dir, &hash, console, now()))
                 || queued_hashes.contains(&hash)
                 || smart_queue.len() >= 5000
             {
                 continue;
             }
-            if smart_queue.is_empty() && !badges.pending() { smart_total = 0; }
+            if smart_queue.is_empty() && !badges.pending() {
+                smart_total = 0;
+            }
             queued_hashes.insert(hash.clone());
             smart_queue.push_back((hash, console));
             smart_total += 1;
@@ -510,12 +551,16 @@ pub(crate) fn run(
                         if let Ok((data, ids)) = storage::read::<(Game, BTreeSet<u32>)>(&cache) {
                             if same_console(game.console, data.console) {
                                 badges.prioritize(&data);
-                                signal_prepared(&prepared, &wake, Prepared {
-                                    generation: game.generation,
-                                    hash: game.hash.clone(),
-                                    game: data,
-                                    unlocked: ids,
-                                });
+                                signal_prepared(
+                                    &prepared,
+                                    &wake,
+                                    Prepared {
+                                        generation: game.generation,
+                                        hash: game.hash.clone(),
+                                        game: data,
+                                        unlocked: ids,
+                                    },
+                                );
                                 game.ready = true;
                             }
                         }
@@ -528,7 +573,9 @@ pub(crate) fn run(
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
-        if shutdown.load(std::sync::atomic::Ordering::Acquire) { return; }
+        if shutdown.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
         table.refresh(&dir, &status, &store);
         // Floppy has Wi-Fi only on the shelf: a game turns it off. Nothing is asked of the
         // server until the console says it is online again; cached games still play.
@@ -539,8 +586,15 @@ pub(crate) fn run(
             continue;
         }
         if status.get() == SyncStatus::Offline {
-            deferred_awards.extend(store.lock().unwrap().unlocks.values()
-                .filter(|u| !u.synced).map(|u| u.id));
+            deferred_awards.extend(
+                store
+                    .lock()
+                    .unwrap()
+                    .unlocks
+                    .values()
+                    .filter(|u| !u.synced)
+                    .map(|u| u.id),
+            );
         }
         // Metadata preparation and badge downloads each occupy half of a cache refresh.
         status.pending.store(
@@ -569,7 +623,9 @@ pub(crate) fn run(
             next_attempt = Instant::now();
         }
         if Instant::now() < next_attempt {
-            if !new_unlocks(&store.lock().unwrap().unlocks, &mut hurried) { continue; }
+            if !new_unlocks(&store.lock().unwrap().unlocks, &mut hurried) {
+                continue;
+            }
             crate::log("new unlock: sending it now");
         }
         if rescanned.elapsed() >= Duration::from_secs(300) {
@@ -635,10 +691,16 @@ pub(crate) fn run(
                 last_award = unlock.id;
                 let result = award(&mut http, auth, &unlock, now());
                 crate::log(&match &result {
-                    Ok(()) => format!("unlock {} sent, {} s after it was earned",
-                        unlock.id, now().saturating_sub(unlock.earned_at)),
-                    Err(error) => format!("unlock {} not sent yet ({error:?}), {} s after it was earned",
-                        unlock.id, now().saturating_sub(unlock.earned_at)),
+                    Ok(()) => format!(
+                        "unlock {} sent, {} s after it was earned",
+                        unlock.id,
+                        now().saturating_sub(unlock.earned_at)
+                    ),
+                    Err(error) => format!(
+                        "unlock {} not sent yet ({error:?}), {} s after it was earned",
+                        unlock.id,
+                        now().saturating_sub(unlock.earned_at)
+                    ),
                 });
                 match result {
                     Ok(()) => {
@@ -646,9 +708,14 @@ pub(crate) fn run(
                         store.ack(unlock.id).map_err(|_| Failure::Invalid)?;
                         let deferred = deferred_awards.remove(&unlock.id);
                         let _ = notices.send(Notice {
-                            badge: None, generation: 0, title: "Achievements synced".into(),
+                            badge: None,
+                            generation: 0,
+                            title: "Achievements synced".into(),
                             detail: String::new(),
-                            kind: crate::NoticeKind::Synced { id: unlock.id, deferred },
+                            kind: crate::NoticeKind::Synced {
+                                id: unlock.id,
+                                deferred,
+                            },
                             award_id: Some(unlock.id),
                         });
                     }
@@ -691,12 +758,16 @@ pub(crate) fn run(
                         badges.prioritize(&data);
                         // A failed presence ping must not prevent a game
                         // whose definitions and unlocks are ready from activating.
-                        signal_prepared(&prepared, &wake, Prepared {
-                            generation: game.generation,
-                            hash: game.hash.clone(),
-                            game: data,
-                            unlocked: ids,
-                        });
+                        signal_prepared(
+                            &prepared,
+                            &wake,
+                            Prepared {
+                                generation: game.generation,
+                                hash: game.hash.clone(),
+                                game: data,
+                                unlocked: ids,
+                            },
+                        );
                         game.ready = true;
                         game.online = true;
                         game.last_ping = Instant::now();
@@ -721,7 +792,9 @@ pub(crate) fn run(
             if quota_wait != quota_logged {
                 crate::log(if quota_wait {
                     "Smart Cache: 100-game/30-minute quota reached; gameplay and badges continue"
-                } else { "Smart Cache: bulk preparation resumed" });
+                } else {
+                    "Smart Cache: bulk preparation resumed"
+                });
                 quota_logged = quota_wait;
             }
             if active.is_none() && !quota_wait {
@@ -763,7 +836,9 @@ pub(crate) fn run(
                                 if matches!(error, Failure::Rejected | Failure::Authentication) {
                                     verified = false;
                                 }
-                                crate::log(&format!("Smart Cache: game preparation deferred ({error:?})"));
+                                crate::log(&format!(
+                                    "Smart Cache: game preparation deferred ({error:?})"
+                                ));
                             }
                         }
                     }
@@ -776,7 +851,9 @@ pub(crate) fn run(
                     match prefetch(&mut http, auth, &dir, &hash, *console) {
                         Ok(game) => {
                             crate::library::checked(&dir, path, now());
-                            status.table_dirty.store(true, std::sync::atomic::Ordering::Release);
+                            status
+                                .table_dirty
+                                .store(true, std::sync::atomic::Ordering::Release);
                             badges.enqueue(&game);
                         }
                         Err(Failure::Network) => return Err(Failure::Network),
@@ -842,15 +919,24 @@ pub(crate) fn run(
             Err(error) => {
                 match error {
                     Failure::Network => {
-                        deferred_awards.extend(store.lock().unwrap().unlocks.values()
-                            .filter(|u| !u.synced).map(|u| u.id));
+                        deferred_awards.extend(
+                            store
+                                .lock()
+                                .unwrap()
+                                .unlocks
+                                .values()
+                                .filter(|u| !u.synced)
+                                .map(|u| u.id),
+                        );
                         status.explain(SyncStatus::Offline, SyncDetail::None);
                     }
                     // A single ROM the server could not prepare: retried on the
                     // next library scan, after a fresh login.
                     _ if item_failed => status.explain(SyncStatus::Syncing, SyncDetail::Retrying),
                     Failure::Rejected => status.explain(SyncStatus::Attention, SyncDetail::Server),
-                    Failure::Authentication => status.explain(SyncStatus::Attention, SyncDetail::Login),
+                    Failure::Authentication => {
+                        status.explain(SyncStatus::Attention, SyncDetail::Login)
+                    }
                     Failure::Invalid => status.explain(SyncStatus::Attention, SyncDetail::Storage),
                 }
                 // Reauthenticate after errors. No rejected or malformed response consumes an award.
@@ -904,20 +990,25 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let hash = "0123456789abcdef0123456789abcdef";
         assert!(!already_prepared(root.path(), hash, 5));
-        storage::write(&root.path().join(format!("{hash}.json")),
-            &(Game {
-                presence: String::new(),
-                id: 1,
-                console: 5,
-                title: "fixture".into(),
-                image_icon: String::new(),
-                achievements: Vec::new(),
-            }, BTreeSet::<u32>::new())).unwrap();
+        storage::write(
+            &root.path().join(format!("{hash}.json")),
+            &(
+                Game {
+                    presence: String::new(),
+                    id: 1,
+                    console: 5,
+                    title: "fixture".into(),
+                    image_icon: String::new(),
+                    achievements: Vec::new(),
+                },
+                BTreeSet::<u32>::new(),
+            ),
+        )
+        .unwrap();
         assert!(already_prepared(root.path(), hash, 5));
         std::fs::write(root.path().join(format!("{hash}.json")), b"broken").unwrap();
         assert!(!already_prepared(root.path(), hash, 5));
     }
-
 
     #[test]
     fn old_prepared_patch_without_icon_is_repaired_once_and_unrecognized_rom_is_skipped() {
@@ -926,8 +1017,11 @@ mod tests {
         let hash = "0123456789abcdef0123456789abcdef";
         let file = dir.join(format!("{hash}.json"));
         let game = Game {
-            presence: String::new(), id: 123, console: 5,
-            title: "Old prepared game".into(), image_icon: String::new(),
+            presence: String::new(),
+            id: 123,
+            console: 5,
+            title: "Old prepared game".into(),
+            image_icon: String::new(),
             achievements: Vec::new(),
         };
         storage::write(&file, &(&game, BTreeSet::<u32>::new())).unwrap();
@@ -937,7 +1031,11 @@ mod tests {
         journal.record(dir, hash, 123, 10_000_000).unwrap();
         assert!(!IconRefreshJournal::load(dir).needs_refresh(dir, hash, 5, 10_000_001));
         assert!(IconRefreshJournal::load(dir).needs_refresh(
-            dir, hash, 5, 10_000_000 + IconRefreshJournal::RETRY_AFTER));
+            dir,
+            hash,
+            5,
+            10_000_000 + IconRefreshJournal::RETRY_AFTER
+        ));
         let unknown = Game { id: 0, ..game };
         storage::write(&file, &(&unknown, BTreeSet::<u32>::new())).unwrap();
         assert!(!journal.needs_refresh(dir, hash, 5, 10_000_000));
@@ -950,11 +1048,18 @@ mod tests {
         let hash = "fedcba9876543210fedcba9876543210";
         let file = dir.join(format!("{hash}.json"));
         let original = Game {
-            presence: "Presence".into(), id: 42, console: 5,
-            title: "Test".into(), image_icon: String::new(),
+            presence: "Presence".into(),
+            id: 42,
+            console: 5,
+            title: "Test".into(),
+            image_icon: String::new(),
             achievements: vec![storage::Achievement {
-                badge: "12345".into(), id: 7, title: "Won".into(),
-                description: "Earned offline".into(), points: 5, flags: 3,
+                badge: "12345".into(),
+                id: 7,
+                title: "Won".into(),
+                description: "Earned offline".into(),
+                points: 5,
+                flags: 3,
                 definition: "0xH000000=1".into(),
             }],
         };
@@ -966,11 +1071,17 @@ mod tests {
             }}),
             fields: vec![],
         };
-        let auth = Auth { username: "Player".into(), token: "redacted".into() };
+        let auth = Auth {
+            username: "Player".into(),
+            token: "redacted".into(),
+        };
         let repaired = repair_missing_game_icon(&mut transport, &auth, dir, hash, 5).unwrap();
         assert_eq!(repaired.image_icon, "/Images/067895.png");
         assert!(transport.fields.contains(&("r".into(), "patch".into())));
-        assert!(!transport.fields.iter().any(|(_, value)| value == "unlocks" || value == "startsession"));
+        assert!(!transport
+            .fields
+            .iter()
+            .any(|(_, value)| value == "unlocks" || value == "startsession"));
         let (saved, saved_unlocks): (Game, BTreeSet<u32>) = storage::read(&file).unwrap();
         assert_eq!(saved_unlocks, unlocks);
         assert_eq!(saved.achievements.len(), 1);
@@ -986,8 +1097,11 @@ mod tests {
         let hash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let file = dir.join(format!("{hash}.json"));
         let original = Game {
-            presence: String::new(), id: 42, console: 6,
-            title: "Test".into(), image_icon: String::new(),
+            presence: String::new(),
+            id: 42,
+            console: 6,
+            title: "Test".into(),
+            image_icon: String::new(),
             achievements: vec![],
         };
         storage::write(&file, &(&original, BTreeSet::<u32>::new())).unwrap();
@@ -997,9 +1111,14 @@ mod tests {
             }}),
             fields: vec![],
         };
-        let auth = Auth { username: "Player".into(), token: "redacted".into() };
-        assert_eq!(repair_missing_game_icon(&mut transport, &auth, dir, hash, 6)
-            .map(|_| ()), Err(Failure::Invalid));
+        let auth = Auth {
+            username: "Player".into(),
+            token: "redacted".into(),
+        };
+        assert_eq!(
+            repair_missing_game_icon(&mut transport, &auth, dir, hash, 6).map(|_| ()),
+            Err(Failure::Invalid)
+        );
         let (saved, _): (Game, BTreeSet<u32>) = storage::read(&file).unwrap();
         assert!(saved.image_icon.is_empty());
     }
@@ -1032,11 +1151,17 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path();
         let hash = "00112233445566778899aabbccddeeff";
-        let auth = Auth { username: "Player".into(), token: "secret".into() };
+        let auth = Auth {
+            username: "Player".into(),
+            token: "secret".into(),
+        };
         let reply = json!({"Success": true, "GameID": 42, "UserUnlocks": [],
             "PatchData": {"ID": 42, "ConsoleID": 4, "Title": "Link's Awakening",
                 "Achievements": []}});
-        let mut http = Fake { reply: reply.clone(), fields: vec![] };
+        let mut http = Fake {
+            reply: reply.clone(),
+            fields: vec![],
+        };
         let game = prefetch(&mut http, &auth, dir, hash, 6).unwrap();
         assert_eq!((game.id, game.console), (42, 4));
         assert!(already_prepared(dir, hash, 6));
@@ -1045,19 +1170,34 @@ mod tests {
         // Only that way round, and no other console is let through.
         assert!(!crate::same_console(4, 6));
         assert!(!already_prepared(dir, hash, 5));
-        let mut http = Fake { reply, fields: vec![] };
+        let mut http = Fake {
+            reply,
+            fields: vec![],
+        };
         assert!(prefetch(&mut http, &auth, dir, hash, 5).is_err());
     }
     #[test]
     fn a_new_unlock_cuts_the_wait_after_an_error_once() {
-        let unlock = |id, synced| (id, crate::storage::Unlock {
-            id, hash: "abcdef".into(), earned_at: 1000, synced });
+        let unlock = |id, synced| {
+            (
+                id,
+                crate::storage::Unlock {
+                    id,
+                    hash: "abcdef".into(),
+                    earned_at: 1000,
+                    synced,
+                },
+            )
+        };
         let mut unlocks: std::collections::BTreeMap<_, _> = [unlock(1, true)].into();
         let mut hurried = BTreeSet::new();
         assert!(!new_unlocks(&unlocks, &mut hurried), "nothing to send");
         unlocks.extend([unlock(2, false), unlock(3, false)]);
         assert!(new_unlocks(&unlocks, &mut hurried));
-        assert!(!new_unlocks(&unlocks, &mut hurried), "the same unlocks wait for the retry");
+        assert!(
+            !new_unlocks(&unlocks, &mut hurried),
+            "the same unlocks wait for the retry"
+        );
         unlocks.extend([unlock(4, false)]);
         assert!(new_unlocks(&unlocks, &mut hurried));
     }
@@ -1172,7 +1312,7 @@ mod presence_tests {
             id: 1,
             console: 5,
             title: "Test".into(),
-                image_icon: String::new(),
+            image_icon: String::new(),
             presence: String::new(),
             achievements: vec![],
         };

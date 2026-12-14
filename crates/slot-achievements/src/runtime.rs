@@ -129,9 +129,13 @@ impl Runtime {
             rc_runtime_deactivate_achievement(self.ptr.as_ptr(), id);
         }
         for item in &mut self.indicators.challenges {
-            if *item == id { *item = 0; }
+            if *item == id {
+                *item = 0;
+            }
         }
-        if self.progress.as_ref().is_some_and(|p| p.0 == id) { self.progress = None; }
+        if self.progress.as_ref().is_some_and(|p| p.0 == id) {
+            self.progress = None;
+        }
     }
 
     pub fn clear_indicators(&mut self) {
@@ -140,17 +144,23 @@ impl Runtime {
     }
 
     pub fn reset(&mut self) {
-        unsafe { rc_runtime_reset(self.ptr.as_ptr()); }
+        unsafe {
+            rc_runtime_reset(self.ptr.as_ptr());
+        }
         self.clear_indicators();
     }
 
     pub fn challenges(&self) -> impl Iterator<Item = u32> + '_ {
         self.indicators.challenges[..(self.indicators.challenge_count as usize).min(6)]
-            .iter().copied().filter(|id| *id != 0)
+            .iter()
+            .copied()
+            .filter(|id| *id != 0)
     }
 
     pub fn measured(&self) -> Option<(u32, &str)> {
-        self.progress.as_ref().filter(|p| p.2.elapsed() < Duration::from_secs(2))
+        self.progress
+            .as_ref()
+            .filter(|p| p.2.elapsed() < Duration::from_secs(2))
             .map(|p| (p.0, p.1.as_str()))
     }
 
@@ -178,11 +188,18 @@ impl Runtime {
         if self.indicators.valid == 0 {
             self.clear_indicators();
         } else if self.indicators.progress_id != 0 {
-            let end = self.indicators.progress.iter().position(|&b| b == 0).unwrap_or(32);
+            let end = self
+                .indicators
+                .progress
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(32);
             if let Ok(value) = std::str::from_utf8(&self.indicators.progress[..end]) {
                 if !value.is_empty() {
                     let id = self.indicators.progress_id;
-                    if !self.progress.as_ref().is_some_and(|p| p.0 == id && p.1 == value && p.2.elapsed() < Duration::from_secs(2)) {
+                    if !self.progress.as_ref().is_some_and(|p| {
+                        p.0 == id && p.1 == value && p.2.elapsed() < Duration::from_secs(2)
+                    }) {
                         self.progress = Some((id, value.to_owned(), Instant::now()));
                     }
                 }

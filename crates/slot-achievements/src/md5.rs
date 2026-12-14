@@ -33,7 +33,11 @@ pub(crate) struct Context(State);
 
 impl Context {
     pub fn new() -> Self {
-        let mut state = State { count: [0; 2], abcd: [0; 4], buf: [0; 64] };
+        let mut state = State {
+            count: [0; 2],
+            abcd: [0; 4],
+            buf: [0; 64],
+        };
         // SAFETY: `state` is a valid md5_state_t.
         unsafe { md5_init(&mut state) };
         Self(state)
@@ -64,11 +68,20 @@ pub(crate) fn compute(data: impl AsRef<[u8]>) -> Digest {
 mod tests {
     #[test]
     fn matches_the_rfc_1321_vectors() {
-        assert_eq!(format!("{:x}", super::compute("")), "d41d8cd98f00b204e9800998ecf8427e");
-        assert_eq!(format!("{:x}", super::compute("abc")), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(
+            format!("{:x}", super::compute("")),
+            "d41d8cd98f00b204e9800998ecf8427e"
+        );
+        assert_eq!(
+            format!("{:x}", super::compute("abc")),
+            "900150983cd24fb0d6963f7d28e17f72"
+        );
         let mut split = super::Context::new();
         split.consume("message ");
         split.consume(b"digest");
-        assert_eq!(format!("{:x}", split.compute()), "f96b697d7cb7938d525a2f31aaf161d0");
+        assert_eq!(
+            format!("{:x}", split.compute()),
+            "f96b697d7cb7938d525a2f31aaf161d0"
+        );
     }
 }

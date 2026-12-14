@@ -63,7 +63,10 @@ pub(crate) fn cached_hash(dir: &Path, path: &Path) -> Option<String> {
 /// Every ROM path in the index with its hash, for the shelf's per-game counts.
 pub(crate) fn hashes(dir: &Path) -> BTreeMap<PathBuf, String> {
     let index: Index = storage::read(&dir.join("library.json")).unwrap_or_default();
-    index.into_iter().map(|(path, entry)| (path, entry.hash)).collect()
+    index
+        .into_iter()
+        .map(|(path, entry)| (path, entry.hash))
+        .collect()
 }
 
 pub(crate) fn hash(dir: &Path, path: &Path, console: u32) -> Result<String, String> {
@@ -137,7 +140,8 @@ fn neo_hash(path: &Path, size: u64) -> Result<String, String> {
     if size <= HEADER || file.read_exact(&mut magic).is_err() || &magic != b"NEO\x01" {
         return Err("Not a valid .neo file".into());
     }
-    file.seek(SeekFrom::Start(HEADER)).map_err(|_| "Cannot read ROM")?;
+    file.seek(SeekFrom::Start(HEADER))
+        .map_err(|_| "Cannot read ROM")?;
     digest(&mut file.take((size - HEADER).min(MAX_ROM)), 0)
 }
 
@@ -180,7 +184,10 @@ fn header_skip(name: &str, size: u64, head: &[u8]) -> usize {
 /// A ROM's RetroAchievements hash: its decompressed bytes for a cartridge kept in a .zip, the
 /// set's name for an arcade (Neo Geo) .zip, which FinalBurn Neo plays as a romset.
 pub(crate) fn content_hash(path: &Path, console: u32) -> Result<String, String> {
-    let size = path.metadata().map_err(|_| "Cannot read ROM metadata")?.len();
+    let size = path
+        .metadata()
+        .map_err(|_| "Cannot read ROM metadata")?
+        .len();
     let zip = slot_store::archive::is_zip(path);
     if console == 27 {
         if zip {
@@ -229,7 +236,8 @@ mod tests {
     fn zip_with(path: &Path, name: &str, data: &[u8]) {
         use std::io::Write;
         let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
-        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
         zip.write_all(data).unwrap();
         zip.finish().unwrap();
     }
@@ -246,7 +254,11 @@ mod tests {
         zip_with(&zipped, "Game (USA).nes", &nes);
         let want = md5_hex(&nes[16..]);
         assert_eq!(content_hash(&plain, 7).unwrap(), want);
-        assert_eq!(content_hash(&zipped, 7).unwrap(), want, "the archive is never hashed");
+        assert_eq!(
+            content_hash(&zipped, 7).unwrap(),
+            want,
+            "the archive is never hashed"
+        );
 
         let mut snes = vec![0xffu8; 512];
         snes.extend(vec![0x42u8; 0x8000]);

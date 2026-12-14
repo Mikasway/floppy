@@ -6,7 +6,9 @@ use std::sync::{mpsc, Arc};
 
 use slot_retro::{AvInfo, ButtonMask, CoreError, Link, RetroCore, Rumble};
 
-use crate::{network, wake_evaluator, Control, Frame, Service, COVERAGE_SIZE, QUEUE_SIZE, RAM_SIZE};
+use crate::{
+    network, wake_evaluator, Control, Frame, Service, COVERAGE_SIZE, QUEUE_SIZE, RAM_SIZE,
+};
 
 static NEXT_GAME: AtomicU64 = AtomicU64::new(1);
 
@@ -69,7 +71,9 @@ impl Tracked {
             Err(_) => return,
         };
         let (snapshot, coverage) = ram.split_at_mut(RAM_SIZE);
-        let valid = self.core.achievement_memory_for_console(snapshot, coverage, self.console);
+        let valid = self
+            .core
+            .achievement_memory_for_console(snapshot, coverage, self.console);
         let frame = Frame {
             generation: self.generation,
             sequence: self.sequence,
@@ -204,7 +208,8 @@ impl RetroCore for Tracked {
         cover: &mut [u8],
         console: u32,
     ) -> [usize; 3] {
-        self.core.achievement_memory_for_console(ram, cover, console)
+        self.core
+            .achievement_memory_for_console(ram, cover, console)
     }
 }
 
@@ -213,11 +218,8 @@ impl Drop for Tracked {
         if self.controls.send(Control::Unload(self.generation)).is_ok() {
             wake_evaluator(&self.wake);
         }
-        let _ = self.current.compare_exchange(
-            self.generation,
-            0,
-            Ordering::AcqRel,
-            Ordering::Relaxed,
-        );
+        let _ =
+            self.current
+                .compare_exchange(self.generation, 0, Ordering::AcqRel, Ordering::Relaxed);
     }
 }
