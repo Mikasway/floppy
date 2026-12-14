@@ -316,7 +316,9 @@ fn the_core_list_has_the_handheld_cores_and_the_console_cores() {
             Core::Fceumm,
             Core::Ppsspp,
             Core::Snes9x2005,
-            Core::GenesisPlusGx
+            Core::GenesisPlusGx,
+            Core::Geolith,
+            Core::Fbneo,
         ]
     );
 }
