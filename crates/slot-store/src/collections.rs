@@ -38,6 +38,24 @@ impl Collection {
         self.games.swap(at, to);
         Some(to)
     }
+
+    pub fn move_before(&mut self, selected: &[Recent], anchor: &Recent) {
+        if selected.contains(anchor) || !self.games.contains(anchor) {
+            return;
+        }
+        let mut group = Vec::new();
+        self.games.retain(|game| {
+            if selected.contains(game) {
+                group.push(game.clone());
+                false
+            } else {
+                true
+            }
+        });
+        if let Some(index) = self.games.iter().position(|game| game == anchor) {
+            self.games.splice(index..index, group);
+        }
+    }
 }
 
 fn decode(bytes: &[u8]) -> String {

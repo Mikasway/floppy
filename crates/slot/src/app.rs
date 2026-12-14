@@ -669,7 +669,7 @@ pub struct App {
     repair_faces: Vec<(TexId, u32, u32)>,
     core_picker: Option<CorePicker>,
     edit: Option<crate::editing::Edit>,
-    picking_faces: Option<[[(TexId, u32); 8]; 2]>,
+    picking_faces: Option<[[(TexId, u32); 10]; 2]>,
     heading_face: Option<(TexId, u32, u32)>,
     glide: Option<(f32, Millis)>,
     leaving: Option<(Leaving, Millis)>,
@@ -2404,6 +2404,8 @@ impl App {
                     self.open_choosing(checked, from, true, now);
                 }
             }
+            Action::ForgetRecent => self.edit_collection_selection(false),
+            Action::FavoriteHold => self.edit_collection_selection(true),
             Action::GbaDown(Btn::B) => {
                 if all || !matches!(self.shelves[self.shelf_at].0, Rack::Of(_)) {
                     self.end_edit();
@@ -2419,6 +2421,47 @@ impl App {
             Action::ShelfRight | Action::GbaDown(Btn::Right) => self.shelf_mut().hold_right(now),
             _ => {}
         }
+    }
+
+    fn edit_collection_selection(&mut self, remove: bool) {
+        let Some(collection) = self.on_collection() else {
+            return;
+        };
+        let Some(crate::editing::Edit::Selecting { checked, .. }) = &self.edit else {
+            return;
+        };
+        let anchor = self.selected_game();
+        let mut updated = self.collections[collection].clone();
+        if remove {
+            if FINISHED_COLLECTION.contains(&updated.name.as_str()) {
+                return;
+            }
+            updated.games.retain(|game| !checked.contains(game));
+        } else if let Some(anchor) = anchor.as_ref().filter(|game| !checked.contains(game)) {
+            updated.move_before(checked, anchor);
+        }
+        if updated == self.collections[collection] {
+            return;
+        }
+        if let Some(root) = self.root() {
+            let result = slot_store::write_collection(root, &updated);
+            self.card_writes.wrote("collection", &result);
+            if let Err(error) = result {
+                eprintln!("slot: collection: {error}");
+                return;
+            }
+        }
+        self.collections[collection] = updated;
+        self.end_edit();
+        self.restock_collections();
+        if self.shelf().carts.is_empty() {
+            self.land_on(self.after_emptied(self.shelf_at));
+        } else if let Some(i) = anchor.and_then(|game| {
+            self.shelf().carts.iter().position(|cart| cart.platform == game.platform && cart.stem == game.stem)
+        }) {
+            self.shelf_mut().select(i);
+        }
+        self.note_shelf();
     }
 
     fn open_choosing(
@@ -3903,7 +3946,8 @@ impl App {
         match crate::wallpaper::give_h700(root) {
             Ok(true) => {
                 let retired = matches!(&self.state.wallpaper, WallpaperPick::File(name)
-                    if ["Salle de jeux SNES.png", "Salon CRT.png", "Arcade de quartier.png"].contains(&name.as_str())
+                    if ["Salle de jeux SNES.png", "Salon CRT.png", "Arcade de quartier.png",
+                        crate::wallpaper::GAME_BOY_CORNER].contains(&name.as_str())
                         && !root.join("Wallpapers").join(name).exists());
                 if retired || (!self.state.wallpapers_given && self.state.wallpaper == WallpaperPick::Default) {
                     self.state.wallpaper =
@@ -11093,7 +11137,7 @@ impl App {
             return;
         };
         let ink = self.light() as usize;
-        let [cancel, select, unselect, back, add, keep, remove, drop] = faces[ink];
+        let [cancel, select, unselect, back, add, keep, remove, drop, move_here, remove_selected] = faces[ink];
         match edit {
             Edit::Selecting { checked, .. } => {
                 let shelf = self.shelf();
@@ -11108,12 +11152,17 @@ impl App {
                     true => PICK_DIM_ALPHA,
                     false => 1.0,
                 };
-                self.draw_spread_legends_each(
-                    &[cancel, check, add[ink]],
-                    self.legend_y(),
-                    &[1.0, 1.0, dim],
-                    out,
-                );
+                let mut legends = vec![cancel, check, add[ink]];
+                let mut alphas = vec![1.0, 1.0, dim];
+                if let Some(index) = self.on_collection() {
+                    legends.push(move_here);
+                    alphas.push(dim);
+                    if !FINISHED_COLLECTION.contains(&self.collections[index].name.as_str()) {
+                        legends.push(remove_selected);
+                        alphas.push(dim);
+                    }
+                }
+                self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
             }
             Edit::Choosing { .. } => {
                 self.draw_spread_legends(&[back, add], self.legend_y(), self.edit_fade(), out)
@@ -11135,7 +11184,7 @@ impl App {
         }
     }
 
-    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 8]; 2]) {
+    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 10]; 2]) {
         self.picking_faces = Some(faces);
     }
 

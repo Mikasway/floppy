@@ -13,7 +13,7 @@ Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
 </p>
 
 <p align="center">
-<a href="https://github.com/Mikasway/floppy/releases/download/v3.0.3/floppy-v3.0.3-h700.zip"><b>⬇ Télécharger Floppy 3.0.3</b></a> ·
+<a href="https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip"><b>⬇ Télécharger Floppy 3.0.4</b></a> ·
 <a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
 <a href="#-nouveau--le-mode-pixel"><b>Mode pixel</b></a> ·
 <a href="#installation"><b>Installer</b></a> ·
@@ -39,7 +39,7 @@ Merci à [slot.](https://github.com/slot-cfw/slot) pour l'idée de départ : on 
 de là, avec toutes les nouveautés ci-dessous.
 
 > [!TIP]
-> **[Télécharger Floppy 3.0.3 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.3/floppy-v3.0.3-h700.zip)**
+> **[Télécharger Floppy 3.0.4 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)**
 > BaseOS est requis. Suis le [guide d’installation](#installation) pour préparer ta carte SD.
 
 ## 🔗 Nouveau : la synchro entre consoles
@@ -90,10 +90,14 @@ quand on change le réglage, comme pour la langue.
 
 *Réglages > Étagère > Fond d'écran*
 
-<p align="center"><img src=".github/resources/pixel/fonds.png" alt="Les dix fonds Floppy 3.0.3 et leur cadrage H700" width="100%"></p>
+<table>
+<tr><td align="center"><img src="card/System/Wallpapers/Floppy.png" alt="Floppy" width="200"><br>Floppy</td><td align="center"><img src="card/System/Wallpapers/Cosmos.png" alt="Cosmos" width="200"><br>Cosmos</td><td align="center"><img src="card/System/Wallpapers/Cr%C3%A9puscule.png" alt="Crépuscule" width="200"><br>Crépuscule</td></tr>
+<tr><td align="center"><img src="card/System/Wallpapers/D%C3%A9sert.png" alt="Désert" width="200"><br>Désert</td><td align="center"><img src="card/System/Wallpapers/For%C3%AAt.png" alt="Forêt" width="200"><br>Forêt</td><td align="center"><img src="card/System/Wallpapers/Montagnes.png" alt="Montagnes" width="200"><br>Montagnes</td></tr>
+<tr><td align="center"><img src="card/System/Wallpapers/Ville%20la%20nuit.png" alt="Ville la nuit" width="200"><br>Ville la nuit</td><td align="center"><img src="card/System/Wallpapers/TechDweeb.png" alt="TechDweeb" width="200"><br>TechDweeb</td><td align="center"><img src="card/System/Wallpapers/Retro%20Game%20Corps.png" alt="Retro Game Corps" width="200"><br>Retro Game Corps</td></tr>
+</table>
 
 Les sept décors pixel art d’origine reviennent, de **Cosmos** à **Ville la nuit**.
-**Coin portables Game Boy**, **TechDweeb** et **Retro Game Corps** complètent la collection,
+**TechDweeb** et **Retro Game Corps** complètent la collection,
 avec un cadrage dédié en 720 × 480, 640 × 480 et 720 × 720. Une carte neuve s’ouvre sur **Floppy**.
 Tes fonds personnels se placent dans `Wallpapers/`.
 
@@ -114,6 +118,7 @@ Famicom distinctes. Floppy ajoute ses propres variantes PlayStation et PSP.
 | **Floppy** | le logo de Floppy |
 | **Original** | le logo d'origine de la console, que Floppy garde de côté |
 | **Pixel Aube**, **Pixel Nuit**, **Pixel Cosmos**, **Pixel Rétro** | un des quatre écrans pixel art |
+| **Retro Game Corps** | un hommage pixel art sur le tapis vert de la chaîne |
 
 Le choix est écrit sur la partition de démarrage dès qu'on le change et s'affiche au prochain
 allumage. Pour ajouter les siens, poser un `.bmp` 24 bits dans un dossier `Bootscreens/` à la racine
@@ -128,7 +133,7 @@ Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
 | **START** | choisir l'émulateur du jeu : la cartouche s'ouvre sur sa carte, Gauche / Droite déplace la puce, A garde le choix pour ce jeu |
 | **SELECT** | le Studio : changer l'étiquette du jeu (vraie étiquette découpée dans une photo, jaquette, ou titre écrit à la main) |
 | **X maintenu** | marquer le jeu **Terminé** : un ✔ jaune en pixel art s'affiche sur le jeu ; recommencer l'enlève |
-| **Y** / **Y maintenu** | favori / ajouter à une collection |
+| **Y** / **Y maintenu** | favori / ajouter à une collection (ou retirer le jeu de la collection ouverte) |
 
 Sur Super Nintendo, START propose Snes9x 2005 Plus (rapide) ou Snes9x (précis), comme mGBA / gpSP
 sur GBA. Les consoles qui n'ont qu'un émulateur montrent leur puce seule. Chaque console a sa
@@ -140,6 +145,18 @@ couleur, ou le boîtier ouvert de la console (la PS1 grise et ses ports, la PSP 
 *Terminé* est aussi dans le menu en jeu. Les jeux terminés se rangent tout seuls dans la collection
 **Jeux terminés** (créée au premier, retirée avec le dernier), et le nom de chaque console, en
 arrivant sur son étagère, dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
+
+
+### Éditer une étagère
+
+Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche les jeux avec **A**.
+
+| Touche en mode édition | Action |
+|---|---|
+| **START** | ajouter les jeux cochés à une collection |
+| **X** | dans une collection, placer les jeux cochés juste avant la cartouche non cochée que tu pointes |
+| **Y maintenu** | retirer les jeux cochés de la collection ouverte. Les ROMs et les sauvegardes restent sur la carte |
+| **B** | quitter la sélection depuis l’étagère ou la collection visible en mode normal |
 
 ## Points forts
 
@@ -173,13 +190,13 @@ arrivant sur son étagère, dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS
 
 ## Installation
 
-**BaseOS est requis.** Floppy 3.0.3 a été vérifié sur une RG34XX SP avec BaseOS 1.5.5.
+**BaseOS est requis.** Floppy 3.0.4 a été vérifié sur une RG34XX SP avec BaseOS 1.5.5.
 
 1. Sur une carte neuve, sauvegarde d’abord son contenu, puis flashe la version de BaseOS prévue
    pour ton modèle sur la carte TF1. Le flash efface cette carte. [Télécharger BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest) · [Guide officiel BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide)
-2. Décompresse Floppy et copie **le contenu** du dossier `floppy-v3.0.3` à la racine du volume
+2. Décompresse Floppy et copie **le contenu** du dossier `floppy-v3.0.4` à la racine du volume
    `BASEOS` sur TF1, ou de la carte TF2 dédiée à Floppy. Le dossier `System/` doit être à la racine.
-   [Télécharger Floppy 3.0.3 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.3/floppy-v3.0.3-h700.zip)
+   [Télécharger Floppy 3.0.4 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)
 3. Place tes jeux dans `Games/<CONSOLE>` puis démarre la console. Sur une carte neuve, Floppy te
    demande la langue avant de régler l’heure.
 
@@ -230,6 +247,8 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | PSP | la photo du vrai UMD (sinon l'écran titre) |
 
 *Remplacer les images*, juste en dessous, refait tout, images existantes comprises. Pour un seul jeu,
+La recherche par titre prend en compte les variantes d’écriture (par exemple *Final Fantasy 7* et *Final Fantasy VII*), certains titres régionaux et la région du fichier. En cas d’ambiguïté, Floppy laisse l’étiquette à choisir dans le Studio.
+
 SELECT ouvre le Studio. On peut aussi poser ses propres images dans `Labels/<CONSOLE>/<nom du jeu>.png`.
 Les jaquettes et écrans titres viennent de libretro-thumbnails, ou de son miroir GitHub quand le
 serveur de libretro ne répond pas.

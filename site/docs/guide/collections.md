@@ -33,6 +33,12 @@ Collections that already have the game aren't shown. The last one you added to i
 
 Games already in that collection are skipped. <kbd>B</kbd> on the collections goes back to your checked games.
 
+On a collection shelf, hold <kbd>SELECT</kbd> and check games with <kbd>A</kbd>.
+Highlight an unchecked cart and press <kbd>X</kbd> to place the group immediately
+before it, in its existing order. Hold <kbd>Y</kbd> to remove the checked games
+from this collection. The ROMs and saves stay on the card. <kbd>B</kbd> exits editing.
+The Finished Games collection follows your finished marks.
+
 ## Removing a game
 
 On a collection's shelf, hold <kbd>Y</kbd> on the game, then press <kbd>A</kbd> to remove it or <kbd>B</kbd> to keep it. Removing the last game hides the collection until you add something to it again.

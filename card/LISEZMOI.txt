@@ -1,4 +1,4 @@
-Floppy 3.0.3 (construit sur slot v1.16.0, build H700 : RG34XXSP, RG35XXH, RG35XXSP...)
+Floppy 3.0.4 (construit sur slot v1.16.0, build H700 : RG34XXSP, RG35XXH, RG35XXSP...)
 Game Boy, Game Boy Color, GBA + NES, Super Nintendo, Mega Drive, Master System, Game Gear,
 PlayStation et PSP
 ==========================================================================================
@@ -19,7 +19,7 @@ NOUVEAU : MODE PIXEL, FONDS D'ÉCRAN, ÉCRAN DE DÉMARRAGE
     Tout le texte de Floppy passe en police pixel : menus, légendes, barre d'état, étiquettes.
     Floppy redémarre tout seul quand on change ce réglage.
   Fonds d'écran (Réglages > Étagère > Fond d'écran)
-    Les sept décors pixel art d'origine reviennent, avec Coin portables Game Boy,
+    Les sept décors pixel art d'origine reviennent, avec
     TechDweeb et Retro Game Corps. Sur une carte neuve, Floppy est le fond initial.
     Tes fonds personnels se placent dans Wallpapers/.
   Écran de démarrage (Réglages > Système > Écran de démarrage)

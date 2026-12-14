@@ -1545,7 +1545,7 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     ]
 }
 
-pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
+pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 10] {
     let hint = Some(ink);
     [
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
@@ -1556,6 +1556,8 @@ pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
         with_hint(button_face(ButtonLegend::B), "Keep", hint, true),
         with_hint(button_face(ButtonLegend::A), "Remove", hint, false),
         with_hint(button_face(ButtonLegend::A), "Drop", hint, false),
+        with_hint(button_face(ButtonLegend::X), "Move here", hint, false),
+        with_hint(button_face(ButtonLegend::Y), "Hold: Remove", hint, false),
     ]
 }
 

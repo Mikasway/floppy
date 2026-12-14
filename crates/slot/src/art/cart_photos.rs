@@ -156,9 +156,9 @@ pub fn specs(cart: &Cart) -> &'static [&'static CartPhoto] {
         Platform::Ps1 => &[&PS1_DISC_PHOTO],
         Platform::Psp => &[&PSP_UMD_PHOTO],
         _ => match slot_ui::home_mould_of(cart) {
-            Some(HomeMould::Nes) => &[&NES_PHOTO],
+            Some(HomeMould::Nes) => &[&NES_PHOTO, &FAMICOM_PHOTO],
             Some(HomeMould::Famicom | HomeMould::FamicomNamco | HomeMould::FamicomKonami) => {
-                &[&FAMICOM_PHOTO]
+                &[&FAMICOM_PHOTO, &NES_PHOTO]
             }
             Some(HomeMould::SnesUs) => &[&SNES_PHOTO, &SNES_PAL_PHOTO],
             Some(HomeMould::Snes) => &[&SNES_PAL_PHOTO, &SNES_PHOTO],

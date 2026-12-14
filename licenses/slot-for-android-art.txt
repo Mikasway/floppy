@@ -9,3 +9,9 @@ footer without smoothing. The PlayStation and PSP variations are drawn by Floppy
 Upstream credits Markus and the original slot. project for artwork.
 See the upstream GPL-3.0 license and credits, and Floppy's LICENSE.
 https://github.com/Baggio94/slot-for-android/wiki/Credits
+
+The slot-bars/refit_hole.py and home-art/stats.py developer tools were also
+adapted from the same upstream revision under GPL-3.0.
+
+The loose title matcher in crates/slot-store/src/thumbs.rs adapts ideas
+from android/app/src/main/java/fyi/slot/konkr/LooseNames.kt at that revision.

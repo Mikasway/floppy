@@ -24,7 +24,7 @@ pub fn title_key(name: &str) -> String {
             '(' | '[' => depth += 1,
             ')' | ']' => depth = depth.saturating_sub(1),
             '&' if depth == 0 => plain.push_str(" and "),
-            '\'' => {}
+            '\'' | '’' => {}
             c if depth == 0 => plain.push(c),
             _ => {}
         }
@@ -44,7 +44,11 @@ fn tags(name: &str) -> Vec<String> {
         match (c, &mut cur) {
             ('(' | '[', _) => cur = Some(String::new()),
             (')' | ']', Some(t)) => {
-                out.extend(t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
+                out.extend(
+                    t.split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty()),
+                );
                 cur = None;
             }
             (c, Some(t)) => t.push(c),
@@ -100,7 +104,15 @@ fn regions(name: &str) -> Vec<Region> {
 }
 
 const UNWANTED: [&str; 9] = [
-    "Beta", "Proto", "Demo", "Sample", "Kiosk", "Pirate", "Unl", "Hack", "Aftermarket",
+    "Beta",
+    "Proto",
+    "Demo",
+    "Sample",
+    "Kiosk",
+    "Pirate",
+    "Unl",
+    "Hack",
+    "Aftermarket",
 ];
 /// Re-releases: fine, but the original cartridge is preferred.
 const REISSUE: [&str; 4] = ["Virtual Console", "Switch Online", "Alternate", "Promo"];
@@ -143,14 +155,54 @@ const PREFIX_MIN: usize = 8;
 
 /// The libretro name for a ROM named `stem`, if any of `names` is a good match.
 pub fn best_match<'a>(stem: &str, names: &'a [String]) -> Option<&'a str> {
-    matching(stem, names, true)
+    same_title_match(stem, names).or_else(|| matching(stem, names, true))
 }
 
 /// As best_match, but only a name with the very same title: never a longer one that begins
 /// with it. For lists full of hacks and homebrew ("Super Metroid Legacy"), where a game
 /// missing from the list must not take a look-alike's place.
 pub fn same_title_match<'a>(stem: &str, names: &'a [String]) -> Option<&'a str> {
-    matching(stem, names, false)
+    matching(stem, names, false).or_else(|| match_alternate_title(stem, names))
+}
+
+fn match_alternate_title<'a>(stem: &str, names: &'a [String]) -> Option<&'a str> {
+    const TITLES: &[&[&str]] = &[
+        &["Antarctic Adventure", "Kekkyoku Nankyoku Daibouken"],
+        &["Contra", "Probotector"],
+        &[
+            "Contra III - The Alien Wars",
+            "Super Probotector - Alien Rebels",
+        ],
+        &["EarthBound", "Mother 2", "Mother 2 - Gyiyg no Gyakushuu"],
+        &[
+            "Kirby Super Star",
+            "Kirby's Fun Pak",
+            "Hoshi no Kirby Super Deluxe",
+        ],
+        &["Star Fox", "Starwing"],
+        &[
+            "Zelda no Densetsu - Kamigami no Triforce",
+            "Legend of Zelda - A Link to the Past",
+        ],
+    ];
+    let key = loose_key(stem);
+    let titles = TITLES
+        .iter()
+        .find(|titles| titles.iter().any(|title| loose_key(title) == key))?;
+    let wanted = regions(stem);
+    let asked = tags(stem);
+    names
+        .iter()
+        .filter(|name| {
+            let candidate = loose_key(name);
+            titles.iter().any(|title| loose_key(title) == candidate)
+                && !tags(name)
+                    .iter()
+                    .chain(&asked)
+                    .any(|tag| UNWANTED.iter().any(|kind| tag.starts_with(kind)))
+        })
+        .max_by_key(|name| score(name, &wanted, &asked))
+        .map(String::as_str)
 }
 
 fn matching<'a>(stem: &str, names: &'a [String], longer: bool) -> Option<&'a str> {
@@ -182,20 +234,121 @@ fn matching<'a>(stem: &str, names: &'a [String], longer: bool) -> Option<&'a str
         .filter(|n| !hack || is_hack(&tags(n)))
         .map(|n| (n, title_key(n)))
         .collect();
-    let same: Vec<&String> = keyed.iter().filter(|(_, k)| *k == key).map(|(n, _)| *n).collect();
+    let same: Vec<&String> = keyed
+        .iter()
+        .filter(|(_, k)| *k == key)
+        .map(|(n, _)| *n)
+        .collect();
     if !same.is_empty() {
         return pick(same);
     }
-    if !longer || key.len() < PREFIX_MIN {
+    let loose = loose_key(stem);
+    if loose.is_empty() {
         return None;
     }
-    // "pokemon_emerald" -> "Pokemon - Emerald Version": the shortest longer title wins.
-    // Never the other way round, or "golden_sun_2" would get "Golden Sun".
-    let near: Vec<(&String, usize)> = keyed
-        .iter()
-        .filter(|(_, k)| k.starts_with(&key))
-        .map(|(n, k)| (*n, k.len() - key.len()))
+    let mut closest = usize::MAX;
+    let mut closest_title = String::new();
+    let mut candidates = Vec::new();
+    let mut ambiguous = false;
+    for (name, _) in keyed {
+        let candidate = loose_key(name);
+        let Some(extra) = candidate.len().checked_sub(loose.len()) else {
+            continue;
+        };
+        let matches = if extra == 0 {
+            candidate == loose
+        } else {
+            longer
+                && loose.len() >= PREFIX_MIN
+                && (candidate.starts_with(&loose) || candidate.ends_with(&loose))
+        };
+        if !matches {
+            continue;
+        }
+        if extra < closest {
+            closest = extra;
+            closest_title = candidate.clone();
+            candidates.clear();
+            ambiguous = false;
+        }
+        if extra == closest {
+            ambiguous |= closest_title != candidate;
+            candidates.push(name);
+        }
+    }
+    if ambiguous {
+        None
+    } else {
+        pick(candidates)
+    }
+}
+
+// Adapted from Slot for Android's LooseNames.kt (GPL-3.0).
+fn loose_key(name: &str) -> String {
+    let base = name.split(['(', '[']).next().unwrap_or(name);
+    let plain: String = base
+        .nfkd()
+        .filter(|&c| !unicode_normalization::char::is_combining_mark(c) && c != '\'' && c != '’')
+        .map(|c| c.to_ascii_lowercase())
         .collect();
-    let closest = near.iter().map(|(_, d)| *d).min()?;
-    pick(near.into_iter().filter(|(_, d)| *d == closest).map(|(n, _)| n).collect())
+    let mut words: Vec<_> = plain
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty() && *w != "the" && *w != "and")
+        .collect();
+    let article = |w: &&str| {
+        matches!(
+            *w,
+            "a" | "an" | "le" | "la" | "les" | "der" | "die" | "das" | "el" | "il"
+        )
+    };
+    if words.len() > 1 && words.first().is_some_and(article) {
+        words.remove(0);
+    }
+    if words.len() > 1 && words.last().is_some_and(article) {
+        words.pop();
+    }
+    words
+        .into_iter()
+        .map(|word| match word {
+            "ii" => "2",
+            "iii" => "3",
+            "iv" => "4",
+            "v" => "5",
+            "vi" => "6",
+            "vii" => "7",
+            "viii" => "8",
+            "ix" => "9",
+            _ => word,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loose_names_keep_region_and_reject_ambiguous_titles() {
+        let names = [
+            "Final Fantasy VII (USA)",
+            "Final Fantasy VII (Europe)",
+            "Final Fantasy VIII (USA)",
+        ]
+        .map(str::to_string);
+        assert_eq!(
+            best_match("Final Fantasy 7 (E)", &names),
+            Some(names[1].as_str())
+        );
+        assert_eq!(best_match("Final Fantasy", &names), None);
+        assert_eq!(best_match("Final Fantasy 7 (Hack)", &names), None);
+        assert_eq!(
+            same_title_match("Final Fantasy 8", &names),
+            Some(names[2].as_str())
+        );
+        assert_eq!(
+            same_title_match("Starwing (Europe)", &["Star Fox (USA)".into()]),
+            Some("Star Fox (USA)")
+        );
+        assert_eq!(best_match("Mega Man 10", &["Mega Man X".into()]), None);
+    }
 }

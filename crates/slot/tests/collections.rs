@@ -93,6 +93,38 @@ fn r2_on_favorites_shows_the_next_collection_and_wraps() {
 }
 
 #[test]
+fn shelf_edit_moves_and_removes_a_group_without_removing_roms() {
+    let d = card();
+    put(d.path(), "Puzzlers.txt", "gba/Apotris\ngb/Catrap\ngba/Drill Dozer\n");
+    let mut app = boot_with(d.path(), one_favorite());
+    go_to(&mut app, "Favorites");
+    press(&mut app, Btn::R2);
+    app.apply(Action::SelectHold);
+    press(&mut app, Btn::Right);
+    press(&mut app, Btn::A);
+    press(&mut app, Btn::Right);
+    app.apply(Action::ForgetRecent);
+    assert_eq!(
+        read(d.path(), "Puzzlers.txt"),
+        "gba/Apotris\ngb/Catrap\ngba/Drill Dozer\n",
+    );
+    press(&mut app, Btn::B);
+    app.apply(Action::SelectHold);
+    press(&mut app, Btn::Left);
+    app.apply(Action::ForgetRecent);
+    assert_eq!(
+        read(d.path(), "Puzzlers.txt"),
+        "gba/Apotris\ngba/Drill Dozer\ngb/Catrap\n",
+    );
+    app.apply(Action::SelectHold);
+    press(&mut app, Btn::Left);
+    press(&mut app, Btn::A);
+    app.apply(Action::FavoriteHold);
+    assert_eq!(read(d.path(), "Puzzlers.txt"), "gba/Apotris\n");
+    assert_eq!(slot_store::scan(d.path()).unwrap().len(), 3);
+}
+
+#[test]
 fn l2_and_r2_do_nothing_off_the_stack() {
     let d = card();
     let mut a = boot_with(d.path(), one_favorite());

@@ -369,6 +369,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Undo Reset", "Annuler la réinit."),
     ("Undo Save", "Annuler sauvegarde"),
     ("Unselect", "Désélectionner"),
+    ("Move here", "Placer ici"),
+    ("Hold: Remove", "Long : retirer"),
     ("Unsupported file type", "Type de fichier non pris en charge"),
     ("Updates are available", "Des mises à jour sont disponibles"),
     ("View", "Voir"),

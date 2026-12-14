@@ -79,8 +79,7 @@ pub const DESK_FILE: &str = "Bureau.png";
 pub const DESK_BLUR_FILE: &str = "Bureau flou.png";
 pub(crate) const H700_DEFAULT_FILE: &str = FLOPPY_FILE;
 
-const H700_NAMES: [&str; 10] = [
-    "Coin portables Game Boy.png",
+const H700_NAMES: [&str; 9] = [
     "Retro Game Corps.png",
     H700_DEFAULT_FILE,
     "TechDweeb.png",
@@ -101,6 +100,7 @@ pub(crate) fn give_h700(root: &Path) -> std::io::Result<bool> {
         return Ok(false);
     }
     let library = root.join("Wallpapers");
+    retire_game_boy_corner(root, &library)?;
     refresh_techdweeb(&source, &library)?;
     let marker = root.join("Config/h700-wallpapers-v2");
     if marker.is_file() {
@@ -148,6 +148,27 @@ pub(crate) fn give_h700(root: &Path) -> std::io::Result<bool> {
     }
     slot_store::atomic_write(&marker, b"1\n")?;
     Ok(true)
+}
+
+pub(crate) const GAME_BOY_CORNER: &str = "Coin portables Game Boy.png";
+
+fn retire_game_boy_corner(root: &Path, library: &Path) -> std::io::Result<()> {
+    let archive = root.join("Backups/anciens-decor-floppy");
+    for (directory, size, hash) in [
+        ("", 170508, "7fca1ddb5cb963fb1a1b64aae729da31e8091c1b0b8dc4193f3f0f3f6960c428"),
+        ("Formats/640x480", 164915, "69b3169b99a2d4f36d4a9a7ca46f6f6f2f28e05f3479015b3e7a87bfa45fc275"),
+        ("Formats/720x480", 111680, "2d6a7c9eb5b83981d1a643a02ab71a47a58e254020268d013d937726be3fb829"),
+        ("Formats/720x720", 170374, "70735bc6a74436f90a29d2db8589cdb1b1e63851304084b229e7d3dfc65b5ee7"),
+    ] {
+        let relative = Path::new(directory).join(GAME_BOY_CORNER);
+        let path = library.join(&relative);
+        let backup = archive.join(relative);
+        if matches_original(&path, size, hash)? && !backup.try_exists()? {
+            std::fs::create_dir_all(archive.join(directory))?;
+            std::fs::rename(path, backup)?;
+        }
+    }
+    Ok(())
 }
 
 fn refresh_techdweeb(source: &Path, library: &Path) -> std::io::Result<()> {

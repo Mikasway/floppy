@@ -561,7 +561,6 @@ fn slot_era_card(pick: &str) -> (tempfile::TempDir, PathBuf) {
 fn the_h700_pack_is_installed_once_and_keeps_custom_wallpapers() {
     let d = common::tmp_root_with_carts(&["Emerald"]);
     let names = [
-        "Coin portables Game Boy.png",
         "Cosmos.png",
         "Crépuscule.png",
         "Désert.png",
