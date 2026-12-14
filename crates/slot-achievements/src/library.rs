@@ -1,0 +1,277 @@
+//! Background library preparation. A fingerprint avoids re-reading unchanged ROMs at boot.
+use std::collections::{BTreeMap, VecDeque};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde::{Deserialize, Serialize};
+use slot_store::Platform;
+
+use crate::md5;
+use crate::storage;
+
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    size: u64,
+    modified_ns: u128,
+    hash: String,
+    #[serde(default)]
+    checked_at: u64,
+    #[serde(default)]
+    badge_version: u8,
+}
+
+type Index = BTreeMap<PathBuf, Entry>;
+
+/// The RetroAchievements console a Floppy platform's ROM is identified as. Every Game Boy ROM
+/// is taken as a Game Boy Color one: its memory is the Color's at the same addresses, and a
+/// Color ROM accepts both consoles' sets. Discs (PlayStation, PSP) are not tracked.
+pub fn console_for(platform: Platform) -> Option<u32> {
+    match platform {
+        Platform::Gba => Some(5),
+        Platform::Gb | Platform::Gbc => Some(6),
+        Platform::Nes => Some(7),
+        Platform::Snes => Some(3),
+        Platform::Md => Some(1),
+        Platform::Sms => Some(11),
+        Platform::Gg => Some(15),
+        Platform::NeoGeo => Some(27),
+        _ => None,
+    }
+}
+
+fn fingerprint(path: &Path) -> Result<(u64, u128), String> {
+    let metadata = path.metadata().map_err(|_| "Cannot read ROM metadata")?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    Ok((metadata.len(), modified))
+}
+
+/// The hash a cached fingerprint still vouches for, without reading the ROM.
+pub(crate) fn cached_hash(dir: &Path, path: &Path) -> Option<String> {
+    let index: Index = storage::read(&dir.join("library.json")).ok()?;
+    let (size, modified_ns) = fingerprint(path).ok()?;
+    index
+        .get(path)
+        .filter(|e| e.size == size && e.modified_ns == modified_ns && modified_ns != 0)
+        .map(|e| e.hash.clone())
+}
+
+/// Every ROM path in the index with its hash, for the shelf's per-game counts.
+pub(crate) fn hashes(dir: &Path) -> BTreeMap<PathBuf, String> {
+    let index: Index = storage::read(&dir.join("library.json")).unwrap_or_default();
+    index.into_iter().map(|(path, entry)| (path, entry.hash)).collect()
+}
+
+pub(crate) fn hash(dir: &Path, path: &Path, console: u32) -> Result<String, String> {
+    let (size, modified_ns) = fingerprint(path)?;
+    let index_path = dir.join("library.json");
+    let mut index: Index = storage::read(&index_path).unwrap_or_default();
+    if let Some(entry) = index
+        .get(path)
+        .filter(|e| e.size == size && e.modified_ns == modified_ns && modified_ns != 0)
+    {
+        return Ok(entry.hash.clone());
+    }
+    let hash = content_hash(path, console)?;
+    // Fingerprinting is a convenience cache; a failure here must not stop identification.
+    index.insert(
+        path.into(),
+        Entry {
+            size,
+            modified_ns,
+            hash: hash.clone(),
+            checked_at: 0,
+            badge_version: 0,
+        },
+    );
+    let _ = storage::write(&index_path, &index);
+    Ok(hash)
+}
+
+/// The library's ROMs still to prepare, with their console, from Floppy's own scan of every
+/// platform with achievements.
+pub(crate) fn pending(root: &Path, dir: &Path, now: u64) -> VecDeque<(PathBuf, u32)> {
+    let index: Index = storage::read(&dir.join("library.json")).unwrap_or_default();
+    let mut roms: Vec<(PathBuf, u32)> = slot_store::scan(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|cart| Some((cart.rom, console_for(cart.platform)?)))
+        .filter(|(path, _)| {
+            let Some(entry) = index.get(path) else {
+                return true;
+            };
+            // Refresh definitions and server unlocks weekly, and reconsider unknown ROMs.
+            fingerprint(path).ok() != Some((entry.size, entry.modified_ns))
+                || entry.checked_at == 0
+                || entry.badge_version < 2
+                || now.saturating_sub(entry.checked_at) >= 7 * 86400
+                || !dir.join(format!("{}.json", entry.hash)).exists()
+        })
+        .collect();
+    roms.sort();
+    roms.dedup();
+    roms.into()
+}
+
+pub(crate) fn checked(dir: &Path, path: &Path, now: u64) {
+    let index_path = dir.join("library.json");
+    let mut index: Index = storage::read(&index_path).unwrap_or_default();
+    if let Some(entry) = index.get_mut(path) {
+        entry.checked_at = now;
+        entry.badge_version = 2;
+    }
+    let _ = storage::write(&index_path, &index);
+}
+
+const MAX_ROM: u64 = 64 * 1024 * 1024;
+
+fn neo_hash(path: &Path, size: u64) -> Result<String, String> {
+    use std::io::{Seek, SeekFrom};
+    const HEADER: u64 = 4096;
+    let mut file = std::fs::File::open(path).map_err(|_| "Cannot open ROM")?;
+    let mut magic = [0u8; 4];
+    if size <= HEADER || file.read_exact(&mut magic).is_err() || &magic != b"NEO\x01" {
+        return Err("Not a valid .neo file".into());
+    }
+    file.seek(SeekFrom::Start(HEADER)).map_err(|_| "Cannot read ROM")?;
+    digest(&mut file.take((size - HEADER).min(MAX_ROM)), 0)
+}
+
+/// MD5 of everything `rom` yields after its first `skip` bytes.
+fn digest(rom: &mut dyn Read, skip: usize) -> Result<String, String> {
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut md5 = md5::Context::new();
+    let mut skip = skip;
+    loop {
+        let n = rom.read(&mut buffer).map_err(|_| "Cannot read ROM")?;
+        if n == 0 {
+            break;
+        }
+        let from = skip.min(n);
+        skip -= from;
+        md5.consume(&buffer[from..n]);
+    }
+    Ok(format!("{:x}", md5.compute()))
+}
+
+/// How many leading bytes RetroAchievements leaves out of a ROM's hash (rcheevos rc_hash): an
+/// iNES or FDS header on an NES ROM, a copier's 512-byte header on a Super Nintendo one.
+fn header_skip(name: &str, size: u64, head: &[u8]) -> usize {
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "nes" | "fds" | "fc" | "unf" | "unif"
+            if head.starts_with(b"NES\x1a") || head.starts_with(b"FDS\x1a") =>
+        {
+            16
+        }
+        "sfc" | "smc" | "swc" | "fig" if size % 0x2000 == 512 => 512,
+        _ => 0,
+    }
+}
+
+/// A ROM's RetroAchievements hash: its decompressed bytes for a cartridge kept in a .zip, the
+/// set's name for an arcade (Neo Geo) .zip, which FinalBurn Neo plays as a romset.
+pub(crate) fn content_hash(path: &Path, console: u32) -> Result<String, String> {
+    let size = path.metadata().map_err(|_| "Cannot read ROM metadata")?.len();
+    let zip = slot_store::archive::is_zip(path);
+    if console == 27 {
+        if zip {
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            if stem.is_empty() {
+                return Err("Unnamed arcade set".into());
+            }
+            return Ok(format!("{:x}", md5::compute(stem.as_bytes())));
+        }
+        // A Geolith .neo: its ROM data after the 4 KiB header (rc_hash_neogeo_cart).
+        return neo_hash(path, size);
+    }
+    slot_store::archive::with_rom(path, |rom, len, name| {
+        if len == 0 || len > MAX_ROM {
+            return Err(std::io::Error::other("Unsupported ROM size"));
+        }
+        let mut head = [0u8; 16];
+        let mut filled = 0;
+        while filled < head.len() {
+            match rom.read(&mut head[filled..])? {
+                0 => break,
+                n => filled += n,
+            }
+        }
+        let skip = header_skip(name, len, &head[..filled]);
+        let mut whole = std::io::Read::chain(&head[..filled], rom);
+        digest(&mut whole, skip).map_err(std::io::Error::other)
+    })
+    .map_err(|e| {
+        if zip {
+            format!("Cannot read zipped ROM: {e}")
+        } else {
+            format!("Cannot read ROM: {e}")
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn md5_hex(data: &[u8]) -> String {
+        format!("{:x}", md5::compute(data))
+    }
+
+    fn zip_with(path: &Path, name: &str, data: &[u8]) {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(data).unwrap();
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn zipped_cartridges_hash_their_rom_and_arcade_sets_their_name() {
+        let root = tempfile::tempdir().unwrap();
+        let mut nes = b"NES\x1a".to_vec();
+        nes.extend([0u8; 12]);
+        nes.extend((0..40_000u32).map(|i| i as u8));
+        let plain = root.path().join("Game.nes");
+        std::fs::write(&plain, &nes).unwrap();
+        let zipped = root.path().join("Game.zip");
+        zip_with(&zipped, "Game (USA).nes", &nes);
+        let want = md5_hex(&nes[16..]);
+        assert_eq!(content_hash(&plain, 7).unwrap(), want);
+        assert_eq!(content_hash(&zipped, 7).unwrap(), want, "the archive is never hashed");
+
+        let mut snes = vec![0xffu8; 512];
+        snes.extend(vec![0x42u8; 0x8000]);
+        let copier = root.path().join("Copier.zip");
+        zip_with(&copier, "copier.smc", &snes);
+        assert_eq!(content_hash(&copier, 3).unwrap(), md5_hex(&snes[512..]));
+
+        let gba = vec![0x24u8; 70_000];
+        let packed = root.path().join("Adventure.zip");
+        zip_with(&packed, "Adventure.gba", &gba);
+        assert_eq!(content_hash(&packed, 5).unwrap(), md5_hex(&gba));
+
+        let set = root.path().join("mslug.zip");
+        zip_with(&set, "201-p1.p1", b"program");
+        assert_eq!(content_hash(&set, 27).unwrap(), md5_hex(b"mslug"));
+    }
+
+    #[test]
+    fn every_achievement_platform_has_a_console_and_discs_have_none() {
+        assert_eq!(console_for(Platform::Gba), Some(5));
+        assert_eq!(console_for(Platform::Gb), Some(6));
+        assert_eq!(console_for(Platform::Snes), Some(3));
+        assert_eq!(console_for(Platform::NeoGeo), Some(27));
+        assert_eq!(console_for(Platform::Ps1), None);
+        assert_eq!(console_for(Platform::Psp), None);
+        assert_eq!(console_for(Platform::Gbav), None);
+    }
+}
