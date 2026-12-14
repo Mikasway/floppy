@@ -128,6 +128,22 @@ pub trait RetroCore: Send {
     fn start_link(&mut self, _client_id: u16) {}
     fn pump_link(&mut self) {}
     fn stop_link(&mut self) {}
+    /// Copies the GBA's IWRAM (0x8000), EWRAM (0x40000) and cartridge SRAM (0x10000) into a
+    /// 0x58000-byte snapshot and returns how many bytes of each are real. Missing RAM is never
+    /// reported as zeroes. Called on the emulation thread between frames.
+    fn achievement_memory(&self, _ram: &mut [u8]) -> [usize; 3] {
+        [0; 3]
+    }
+    /// The RetroAchievements address space of `console`. Consoles other than the GBA mark the
+    /// bytes a core really mapped in `coverage`, so unmapped addresses never read as zero.
+    fn achievement_memory_for_console(
+        &self,
+        ram: &mut [u8],
+        _coverage: &mut [u8],
+        _console: u32,
+    ) -> [usize; 3] {
+        self.achievement_memory(ram)
+    }
 }
 
 /// The newest frame of a game too big for the 240x160 buffer (a home console's), kept at its own

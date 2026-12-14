@@ -21,6 +21,31 @@ pub const GET_AUDIO_VIDEO_ENABLE: c_uint = 47 | 0x10000;
 pub const SET_DISK_CONTROL_INTERFACE: c_uint = 13;
 pub const GET_DISK_CONTROL_INTERFACE_VERSION: c_uint = 57;
 pub const SET_DISK_CONTROL_EXT_INTERFACE: c_uint = 58;
+// Libretro memory descriptors are borrowed pointers owned by the native core.
+pub const SET_MEMORY_MAPS: c_uint = 36 | 0x10000;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct MemoryDescriptor {
+    pub flags: u64,
+    pub ptr: *mut c_void,
+    pub offset: usize,
+    pub start: usize,
+    pub select: usize,
+    pub disconnect: usize,
+    pub len: usize,
+    pub addrspace: *const c_char,
+}
+
+// The only reader is the emulation thread between libretro calls. Memory pointers are never
+// kept across an unload.
+unsafe impl Send for MemoryDescriptor {}
+
+#[repr(C)]
+pub struct MemoryMap {
+    pub descriptors: *const MemoryDescriptor,
+    pub num_descriptors: c_uint,
+}
 pub const DEVICE_ANALOG: c_uint = 5;
 pub const DEVICE_MASK: c_uint = 0xff;
 /// pcsx_rearmed's DualShock: RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1).
@@ -49,6 +74,7 @@ pub const PIXEL_FORMAT_RGB565: c_uint = 2;
 pub const DEVICE_JOYPAD: c_uint = 1;
 pub const MEMORY_SAVE_RAM: c_uint = 0;
 pub const MEMORY_RTC: c_uint = 1;
+pub const MEMORY_SYSTEM_RAM: c_uint = 2;
 pub const JOYPAD_MASK: c_uint = 256;
 
 pub const NETPACKET_UNRELIABLE: i32 = 0;
