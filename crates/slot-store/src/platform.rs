@@ -16,15 +16,16 @@ pub enum Platform {
     Gg,
     #[cfg(feature = "nds")]
     Nds,
+    NeoGeo,
 }
 
 impl Platform {
-    pub const CONSOLE_VIDEO: [Platform; 7] = [
-        Self::Nes, Self::Snes, Self::Md, Self::Sms, Self::Gg, Self::Ps1, Self::Psp,
+    pub const CONSOLE_VIDEO: [Platform; 8] = [
+        Self::Nes, Self::Snes, Self::Md, Self::Sms, Self::Gg, Self::Ps1, Self::Psp, Self::NeoGeo,
     ];
 
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Platform; 11] = [
+    pub const ALL: [Platform; 12] = [
         Platform::Gba,
         Platform::Gbav,
         Platform::Gbc,
@@ -36,9 +37,10 @@ impl Platform {
         Platform::Md,
         Platform::Ps1,
         Platform::Psp,
+        Platform::NeoGeo,
     ];
     #[cfg(feature = "nds")]
-    pub const ALL: [Platform; 12] = [
+    pub const ALL: [Platform; 13] = [
         Platform::Nds,
         Platform::Gba,
         Platform::Gbav,
@@ -51,6 +53,7 @@ impl Platform {
         Platform::Md,
         Platform::Ps1,
         Platform::Psp,
+        Platform::NeoGeo,
     ];
 
     pub fn name(self) -> &'static str {
@@ -66,6 +69,7 @@ impl Platform {
             Platform::Md => "Mega Drive",
             Platform::Sms => "Master System",
             Platform::Gg => "Game Gear",
+            Platform::NeoGeo => "Neo Geo",
             #[cfg(feature = "nds")]
             Platform::Nds => "Nintendo DS",
         }
@@ -84,6 +88,7 @@ impl Platform {
             Platform::Md => "MD",
             Platform::Sms => "SMS",
             Platform::Gg => "GG",
+            Platform::NeoGeo => "NEOGEO",
             #[cfg(feature = "nds")]
             Platform::Nds => "NDS",
         }
@@ -107,6 +112,7 @@ impl Platform {
             Platform::Md => &["md", "gen", "smd", "bin", "68k", "sgd"],
             Platform::Sms => &["sms"],
             Platform::Gg => &["gg"],
+            Platform::NeoGeo => &["neo"],
             #[cfg(feature = "nds")]
             Platform::Nds => &["nds"],
         }
@@ -123,7 +129,8 @@ impl Platform {
             | Platform::Psp
             | Platform::Md
             | Platform::Sms
-            | Platform::Gg => (240, 160),
+            | Platform::Gg
+            | Platform::NeoGeo => (240, 160),
             #[cfg(feature = "nds")]
             Platform::Nds => (256, 192),
         }
@@ -141,6 +148,7 @@ impl Platform {
                 | Platform::Md
                 | Platform::Sms
                 | Platform::Gg
+                | Platform::NeoGeo
         )
     }
 

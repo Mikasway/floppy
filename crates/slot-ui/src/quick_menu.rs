@@ -170,12 +170,13 @@ pub enum QuickRow {
     ScreenGg,
     ScreenPs1,
     ScreenPsp,
+    ScreenNeoGeo,
     ConsoleShader,
     ConsoleScale,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 161 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 162 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -337,6 +338,7 @@ impl QuickRow {
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
         QuickRow::ScreenPsp,
+        QuickRow::ScreenNeoGeo,
         QuickRow::ConsoleShader,
         QuickRow::ConsoleScale,
     ];
@@ -480,7 +482,7 @@ impl QuickRow {
         QuickRow::ScSunlightUp,
     ];
 
-    pub const SCREEN: [QuickRow; 11] = [
+    pub const SCREEN: [QuickRow; 12] = [
         QuickRow::ScreenGeneral,
         QuickRow::ScreenGba,
         QuickRow::ScreenGbc,
@@ -492,6 +494,7 @@ impl QuickRow {
         QuickRow::ScreenGg,
         QuickRow::ScreenPs1,
         QuickRow::ScreenPsp,
+        QuickRow::ScreenNeoGeo,
     ];
 
     pub const SCREEN_CONSOLE: [QuickRow; 2] = [QuickRow::ConsoleShader, QuickRow::ConsoleScale];
@@ -506,6 +509,7 @@ impl QuickRow {
             QuickRow::ScreenGg => Platform::Gg,
             QuickRow::ScreenPs1 => Platform::Ps1,
             QuickRow::ScreenPsp => Platform::Psp,
+            QuickRow::ScreenNeoGeo => Platform::NeoGeo,
             _ => return None,
         })
     }
@@ -941,6 +945,7 @@ impl QuickRow {
             QuickRow::ScreenGg => "Game Gear",
             QuickRow::ScreenPs1 => "PlayStation",
             QuickRow::ScreenPsp => "PSP",
+            QuickRow::ScreenNeoGeo => "Neo Geo",
             QuickRow::ConsoleShader => "Shader",
             QuickRow::ConsoleScale => "Scale",
             QuickRow::PlayScreen => "Screen",
@@ -1032,6 +1037,7 @@ impl QuickRow {
                 | QuickRow::ScreenGg
                 | QuickRow::ScreenPs1
                 | QuickRow::ScreenPsp
+                | QuickRow::ScreenNeoGeo
         )
     }
 

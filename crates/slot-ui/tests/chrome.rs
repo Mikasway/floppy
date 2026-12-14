@@ -48,7 +48,7 @@ fn label_band(c: &Cart) -> (f32, f32) {
         Platform::Nds => (slot_ui::DS_LABEL_Y as f32, slot_ui::DS_LABEL_H as f32),
         Platform::Gb | Platform::Gbc => (GB_LABEL_Y as f32, GB_LABEL_H as f32),
         Platform::Ps1 => (0.0, slot_ui::DISC_H as f32),
-        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg => {
+        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             let (_, (_, y, _, h)) = slot_ui::label_geometry(c);
             (y as f32, h as f32)
         }

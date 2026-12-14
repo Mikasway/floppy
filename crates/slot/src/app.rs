@@ -3220,6 +3220,7 @@ impl App {
             | QuickRow::ScreenGg
             | QuickRow::ScreenPs1
             | QuickRow::ScreenPsp
+            | QuickRow::ScreenNeoGeo
             | QuickRow::ConsoleShader
             | QuickRow::ConsoleScale
             | QuickRow::CollPrev
@@ -3727,7 +3728,7 @@ impl App {
 
     fn bezel_pick(&mut self, platform: Platform) -> &mut BezelPick {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
                 &mut self.state.bezel_gba
             }
             #[cfg(feature = "nds")]
@@ -3743,7 +3744,7 @@ impl App {
             return BezelPick::None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => &self.state.bezel_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => &self.state.bezel_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.bezel_gba,
             Platform::Gb => &self.state.bezel_gb,
@@ -3799,7 +3800,7 @@ impl App {
 
     fn overlay_pick(&mut self, platform: Platform) -> &mut Option<String> {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
                 &mut self.state.overlay_gba
             }
             #[cfg(feature = "nds")]
@@ -3814,7 +3815,7 @@ impl App {
             return None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => &self.state.overlay_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => &self.state.overlay_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.overlay_nds,
             Platform::Gb => &self.state.overlay_gb,
@@ -4689,7 +4690,7 @@ impl App {
 
     fn scale_of(&self, platform: Platform) -> Scale {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => self.state.scale_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => self.state.scale_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => self.state.scale_gba,
             Platform::Gb => self.state.scale_gb,
@@ -4701,7 +4702,7 @@ impl App {
         match platform {
             Platform::Gb => self.state.stretch_gb,
             Platform::Gbc => self.state.stretch_gbc,
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => Stretch::Classic,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => Stretch::Classic,
             #[cfg(feature = "nds")]
             Platform::Nds => Stretch::Classic,
         }
@@ -4842,7 +4843,7 @@ impl App {
             (at + n - 1) % n
         }];
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
                 self.state.scale_gba = to
             }
             #[cfg(feature = "nds")]
@@ -5546,7 +5547,7 @@ impl App {
             Platform::Gb => self.state.shader_gb,
             Platform::Gbc => self.state.shader_gbc,
             platform @ (Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp
-            | Platform::Md | Platform::Sms | Platform::Gg) => self.state.console_picture(platform).0,
+            | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo) => self.state.console_picture(platform).0,
         }
     }
 
@@ -5635,7 +5636,7 @@ impl App {
             Platform::Nds => false,
             Platform::Gb => self.state.colour_correction_gb,
             Platform::Gbc => self.state.colour_correction_gbc,
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => false,
+            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => false,
         }
     }
 
@@ -5646,7 +5647,7 @@ impl App {
             Platform::Nds => Blending::Off,
             Platform::Gb => self.state.blending_gb,
             Platform::Gbc => self.state.blending_gbc,
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => Blending::Off,
+            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => Blending::Off,
         }
     }
 
@@ -7196,7 +7197,7 @@ impl App {
                 }
             }
             QuickRow::ScreenNes | QuickRow::ScreenSnes | QuickRow::ScreenMd
-            | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenPsp => {
+            | QuickRow::ScreenSms | QuickRow::ScreenGg | QuickRow::ScreenPs1 | QuickRow::ScreenPsp | QuickRow::ScreenNeoGeo => {
                 self.screen_console = row;
                 self.phase = Phase::QuickMenu { row: QuickRow::ConsoleShader };
             }
@@ -7738,6 +7739,7 @@ impl App {
             | QuickRow::ScreenGg
             | QuickRow::ScreenPs1
             | QuickRow::ScreenPsp
+            | QuickRow::ScreenNeoGeo
             | QuickRow::ConsoleShader
             | QuickRow::ConsoleScale
             | QuickRow::CollPrev
@@ -7856,7 +7858,7 @@ impl App {
             Platform::Nds => (&mut self.state.shader_gba, gba_shaders),
             Platform::Gb => (&mut self.state.shader_gb, &Shader::GB[..]),
             Platform::Gbc => (&mut self.state.shader_gbc, &Shader::GB[..]),
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => {
+            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
                 let shader = self.state.console_picture(platform).0.step(&Shader::CONSOLE, right);
                 self.state.set_console_shader(platform, shader);
                 self.persist();
@@ -7926,7 +7928,7 @@ impl App {
                 Platform::Nds => QuickRow::GbaColourCorrection,
                 Platform::Gb => QuickRow::GbColourCorrection,
                 Platform::Gbc => QuickRow::GbcColourCorrection,
-                Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => QuickRow::GbaColourCorrection,
+                Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => QuickRow::GbaColourCorrection,
             };
             self.change_setting(row, true);
             let said = match self.colour_correction() {
@@ -14225,7 +14227,7 @@ impl App {
                     slot_ui::UMD_LABEL_H,
                 ],
             ),
-            Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg => {
+            Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
                 let mould = slot_ui::home_pick(scene.cart.platform, &scene.cart.stem)
                     .map_or(slot_ui::HomeMould::Nes, |(m, _, _)| m);
                 let ((w, h), (x, y, lw, lh)) = (mould.size(), mould.label());
@@ -17570,7 +17572,7 @@ struct OverlayScan {
 
 pub fn overlay_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => 0,
         Platform::Gb => 1,
         Platform::Gbc => 2,
         #[cfg(feature = "nds")]
@@ -17580,7 +17582,7 @@ pub fn overlay_slot(platform: Platform) -> usize {
 
 fn bezel_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
         Platform::Gb => 1,

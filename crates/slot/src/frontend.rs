@@ -842,6 +842,7 @@ impl Frontend {
             (slot_store::Platform::Md, false, console_slot!("android-slots", "md")),
             (slot_store::Platform::Sms, false, console_slot!("android-slots", "sms")),
             (slot_store::Platform::Gg, false, console_slot!("android-slots", "gg")),
+            (slot_store::Platform::NeoGeo, false, console_slot!("android-slots", "neogeo")),
             (slot_store::Platform::Ps1, false, console_slot!("optical-slots", "ps1")),
             (slot_store::Platform::Psp, false, console_slot!("optical-slots", "psp")),
         ] {

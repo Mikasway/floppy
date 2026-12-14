@@ -39,6 +39,7 @@ pub enum HomeMould {
     GameGear,
     /// Codemasters' taller Game Gear cart.
     GameGearCodemasters,
+    NeoGeo,
 }
 
 /// Every mould is a Game Boy pak's width; its height follows the real shell.
@@ -77,7 +78,7 @@ macro_rules! art {
 }
 
 // The heights, wells and colours are slot. for Android's (home_art.rs ARTS).
-static ARTS: [MouldArt; 17] = [
+static ARTS: [MouldArt; 18] = [
     art!("nes", 352, (126, 0, 145, 239), [126, 126, 128]),
     art!("fc", 207, (22, 22, 269, 133), [196, 125, 8]),
     art!("fc_namco", 204, (14, 33, 280, 138), [18, 18, 18]),
@@ -95,10 +96,11 @@ static ARTS: [MouldArt; 17] = [
     art!("sms_jp", 360, (29, 2, 254, 209), [18, 18, 18]),
     art!("gg", 316, (28, 58, 256, 185), [20, 20, 20]),
     art!("gg_codemasters", 367, (41, 17, 231, 295), [20, 20, 20]),
+    art!("neogeo", 226, (84, 1, 145, 97), [19, 19, 20]),
 ];
 
 impl HomeMould {
-    pub const ALL: [HomeMould; 17] = [
+    pub const ALL: [HomeMould; 18] = [
         HomeMould::Nes,
         HomeMould::Famicom,
         HomeMould::FamicomNamco,
@@ -116,6 +118,7 @@ impl HomeMould {
         HomeMould::MasterSystemJp,
         HomeMould::GameGear,
         HomeMould::GameGearCodemasters,
+        HomeMould::NeoGeo,
     ];
 
     fn art(self) -> &'static MouldArt {
@@ -160,6 +163,7 @@ impl HomeMould {
             | HomeMould::MegaDriveSk => Platform::Md,
             HomeMould::MasterSystem | HomeMould::MasterSystemJp => Platform::Sms,
             HomeMould::GameGear | HomeMould::GameGearCodemasters => Platform::Gg,
+            HomeMould::NeoGeo => Platform::NeoGeo,
         }
     }
 
@@ -171,6 +175,7 @@ impl HomeMould {
             Platform::Md => Some(HomeMould::MegaDrive),
             Platform::Sms => Some(HomeMould::MasterSystem),
             Platform::Gg => Some(HomeMould::GameGear),
+            Platform::NeoGeo => Some(HomeMould::NeoGeo),
             _ => None,
         }
     }
@@ -194,26 +199,27 @@ impl HomeMould {
             HomeMould::MasterSystemJp => "mastersystem-jp",
             HomeMould::GameGear => "gamegear",
             HomeMould::GameGearCodemasters => "gamegear-codemasters",
+            HomeMould::NeoGeo => "neogeo",
         }
     }
 
     /// The neutral grey shell at its logical size.
     pub fn neutral(self) -> &'static [u8] {
-        static CACHE: [OnceLock<Vec<u8>>; 17] = [const { OnceLock::new() }; 17];
+        static CACHE: [OnceLock<Vec<u8>>; 18] = [const { OnceLock::new() }; 18];
         CACHE[self as usize]
             .get_or_init(|| self.padded(decoded(self.art().neutral, self.own_size())))
     }
 
     /// The outline: the neutral shell's own alpha.
     pub fn mask(self) -> &'static [u8] {
-        static CACHE: [OnceLock<Vec<u8>>; 17] = [const { OnceLock::new() }; 17];
+        static CACHE: [OnceLock<Vec<u8>>; 18] = [const { OnceLock::new() }; 18];
         CACHE[self as usize]
             .get_or_init(|| self.neutral().iter().skip(3).step_by(4).copied().collect())
     }
 
     /// A publisher's decal laid over the coloured shell (EA's).
     pub fn decal(self) -> Option<&'static [u8]> {
-        static CACHE: [OnceLock<Option<Vec<u8>>>; 17] = [const { OnceLock::new() }; 17];
+        static CACHE: [OnceLock<Option<Vec<u8>>>; 18] = [const { OnceLock::new() }; 18];
         CACHE[self as usize]
             .get_or_init(|| {
                 self.art()
@@ -423,6 +429,7 @@ pub fn home_pick(platform: Platform, stem: &str) -> Option<(HomeMould, [u8; 3], 
                 HomeMould::MasterSystem
             },
         ),
+        Platform::NeoGeo => own(HomeMould::NeoGeo),
         Platform::Gg => own(
             match own_shell(HomeMould::GameGearCodemasters, &key, usa).is_some() {
                 true => HomeMould::GameGearCodemasters,

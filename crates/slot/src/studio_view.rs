@@ -110,7 +110,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg => {
+        | Platform::Gg | Platform::NeoGeo => {
             // Drawn at the narrow screens' size everywhere: a Super Nintendo cart is wider than
             // a GBA one, and at full size it pushes the studio's rows off the screen.
             let (cw, ch) = slot_ui::cart_box(platform);
@@ -129,7 +129,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg => 0.0,
+        | Platform::Gg | Platform::NeoGeo => 0.0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0.0,
         Platform::Gb | Platform::Gbc => w * GB_ART_INSET / GB_CART_W as f32,
@@ -143,7 +143,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         Platform::Nds => slot_ui::DS_LABEL_W as f32 / slot_ui::DS_CART_W as f32,
         Platform::Gb | Platform::Gbc => slot_ui::GB_LABEL_W as f32 / GB_CART_W as f32,
         Platform::Ps1 => 1.0,
-        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg => {
+        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             slot_ui::HomeMould::default_for(platform)
                 .map_or(0.5, |m| m.label().2 as f32 / m.size().0 as f32)
         }
@@ -758,7 +758,7 @@ pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4]
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg => {
+        | Platform::Gg | Platform::NeoGeo => {
             let (w, h) = slot_ui::cart_box(cart.platform);
             (w as f32, h as f32)
         }

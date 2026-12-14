@@ -41,7 +41,7 @@ pub fn box_size(platform: Platform) -> (u32, u32) {
         Platform::Gba | Platform::Gbav => (318, 282),
         #[cfg(feature = "nds")]
         Platform::Nds => (318, 282),
-        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg => (318, 282),
+        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => (318, 282),
         Platform::Gb | Platform::Gbc => (312, 277),
     }
 }

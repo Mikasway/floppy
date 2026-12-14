@@ -6,7 +6,7 @@ fn every_platform_has_a_directory() {
     let names: Vec<&str> = Platform::ALL.iter().map(|p| p.dir_name()).collect();
     assert_eq!(
         names,
-        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "PSP"]
+        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "PSP", "NEOGEO"]
     );
 }
 
@@ -26,7 +26,8 @@ fn every_platform_is_a_shelf_of_its_own() {
             Platform::Snes,
             Platform::Md,
             Platform::Ps1,
-            Platform::Psp
+            Platform::Psp,
+            Platform::NeoGeo,
         ]
     );
     for (i, p) in Platform::ALL.iter().enumerate() {
@@ -88,7 +89,8 @@ fn nds_is_a_platform_with_its_own_folder() {
             Platform::Snes,
             Platform::Md,
             Platform::Ps1,
-            Platform::Psp
+            Platform::Psp,
+            Platform::NeoGeo,
         ]
     );
 }
@@ -97,6 +99,27 @@ fn nds_is_a_platform_with_its_own_folder() {
 #[test]
 fn an_sp_build_has_no_nds_platform() {
     assert!(Platform::ALL.iter().all(|p| p.dir_name() != "NDS"));
+}
+
+#[test]
+fn neo_geo_scans_cartridges_under_its_own_platform_and_selects_geolith() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Games/NEOGEO");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Example.NEO"), b"NEO").unwrap();
+    for file in ["aes.zip", "neogeo.zip", "Example.zip", "Example.chd"] {
+        std::fs::write(folder.join(file), b"").unwrap();
+    }
+    let carts = slot_store::scan(root.path()).unwrap();
+    assert_eq!(carts.len(), 1);
+    assert_eq!(carts[0].platform, Platform::NeoGeo);
+    assert_eq!(carts[0].stem, "Example");
+    assert!(Platform::NeoGeo.is_console());
+    assert_eq!(
+        slot_store::core_for_platform(root.path(), "Example", Platform::NeoGeo, slot_store::Core::Mgba),
+        slot_store::Core::Geolith,
+    );
+    assert!(!slot_store::Core::Geolith.runs(Platform::Gba));
 }
 
 #[test]

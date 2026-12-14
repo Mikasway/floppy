@@ -59,6 +59,8 @@ const SNES_BOARD_PNG: &[u8] = include_bytes!("../../../assets/snes_board.png");
 const MD_BOARD_PNG: &[u8] = include_bytes!("../../../assets/md_board.png");
 const SMS_BOARD_PNG: &[u8] = include_bytes!("../../../assets/sms_board.png");
 const GG_BOARD_PNG: &[u8] = include_bytes!("../../../assets/gg_board.png");
+const NEOGEO_BOARD_PNG: &[u8] = include_bytes!("../../../assets/neogeo_board.png");
+const NEOGEO_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/neogeo_interior.png");
 const PS1_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/ps1_interior.png");
 const PSP_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/psp_interior.png");
 const NES_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/nes_interior.png");
@@ -255,11 +257,16 @@ pub fn gg_board() -> &'static [u8] {
     load(GG_BOARD_PNG, BOARD_W, BOARD_H, &P)
 }
 
+pub fn neogeo_board() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    load(NEOGEO_BOARD_PNG, BOARD_W, BOARD_H, &P)
+}
+
 /// What a console's board lies in, shown round it as the GBA's back shell is: the PlayStation's
 /// and the PSP's open housing, a home or Game Gear cart's back shell in neutral grey (the cart's
 /// colour is blended in). From `assets/*_interior.png` (`tools/boards/make_boards.py`).
 pub fn console_interior(platform: Platform) -> Option<&'static [u8]> {
-    static P: [OnceLock<Vec<u8>>; 7] = [const { OnceLock::new() }; 7];
+    static P: [OnceLock<Vec<u8>>; 8] = [const { OnceLock::new() }; 8];
     let (i, png) = match platform {
         Platform::Ps1 => (0, PS1_INTERIOR_PNG),
         Platform::Psp => (1, PSP_INTERIOR_PNG),
@@ -268,6 +275,7 @@ pub fn console_interior(platform: Platform) -> Option<&'static [u8]> {
         Platform::Md => (4, MD_INTERIOR_PNG),
         Platform::Sms => (5, SMS_INTERIOR_PNG),
         Platform::Gg => (6, GG_INTERIOR_PNG),
+        Platform::NeoGeo => (7, NEOGEO_INTERIOR_PNG),
         _ => return None,
     };
     Some(load(png, BOARD_W, BOARD_H, &P[i]))

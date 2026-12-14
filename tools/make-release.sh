@@ -15,7 +15,8 @@
 # release-notes.md: .github/workflows/publish-release.yml makes the release vVERSION on main
 # from them and deletes the branch.
 #
-# Needs Bun (web UI), cargo-zigbuild, aarch64-linux-gnu-strip, curl, unzip, zip and sha256sum.
+# Needs Bun (web UI), cargo-zigbuild, Python 3, Zig, aarch64-linux-gnu-strip,
+# curl, unzip, zip and sha256sum.
 set -eu
 
 VERSION="${1:?usage: $0 VERSION [BASE]}"
@@ -63,6 +64,8 @@ rm -f "$TREE/System/slot" "$TREE/System/licenses/slot-enhanced-vs-v1.16.0.patch"
 echo "card files"
 cp -R "$ROOT/card/System/." "$TREE/System/"
 cp "$ROOT/licenses/"*.txt "$TREE/System/licenses/"
+python3 "$ROOT/tools/build-geolith.py" --work "$OUT/unpack/geolith" \
+	--output "$TREE/System/geolith_libretro.so"
 # The French readme at the root of the zip is the repo's, not the base's.
 cp "$ROOT/card/LISEZMOI.txt" "$TREE/LISEZMOI.txt"
 
@@ -83,7 +86,7 @@ git diff 8fbc6084ece5bc9b4b18a0fb6ef423df21606f49..HEAD -- . ':(exclude)card/Sys
 
 for need in slot launch_frontend.sh mgba_libretro.so gpsp_libretro.so gambatte_libretro.so \
 	fceumm_libretro.so snes9x2005_plus_libretro.so snes9x_libretro.so pcsx_rearmed_libretro.so \
-	genesis_plus_gx_libretro.so psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
+	genesis_plus_gx_libretro.so geolith_libretro.so psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
 	gg-cart-labels.txt famicom-cart-labels.txt dev/dropbearmulti dev/ssh.sh; do
 	[ -f "$TREE/System/$need" ] || { echo "missing System/$need" >&2; exit 1; }
 done

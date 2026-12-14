@@ -47,7 +47,7 @@ fn core_byte(core: Core) -> u8 {
         | Core::Snes9x2005
         | Core::Fceumm
         | Core::Ppsspp
-        | Core::GenesisPlusGx => 0,
+        | Core::GenesisPlusGx | Core::Geolith => 0,
         #[cfg(feature = "nds")]
         Core::Dsperate => 0,
     }
@@ -73,7 +73,7 @@ fn platform_byte(platform: Platform) -> u8 {
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg => 0,
+        | Platform::Gg | Platform::NeoGeo => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
     }
