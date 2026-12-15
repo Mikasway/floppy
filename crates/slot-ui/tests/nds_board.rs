@@ -11,8 +11,8 @@ use raster::{write_png, Raster};
 use slot_store::{Cart, Core, Platform};
 use slot_ui::{
     board_face, board_from_card, board_interior, cart_box, cart_face, cart_interior, chip_face,
-    lid_from_boxed, shelf_cart_boxed, socket_face, Canvas, Draw, Placed, BOARD_H, BOARD_W,
-    CARD_SEATS, OUT_W,
+    grown, lid_from_boxed, shelf_cart_boxed, socket_face, Canvas, Draw, Placed, BOARD_H, BOARD_W,
+    CARD_SEATS, DS_LABEL_H, DS_LABEL_W, DS_LABEL_X, DS_LABEL_Y, OUT_W, TURN_PAD,
 };
 
 fn cart(platform: Platform, stem: &str) -> Cart {
@@ -163,7 +163,9 @@ fn opening(progress: f32) -> (Vec<u8>, Placed, Placed, Placed) {
     let (x, y) = s.at(board, s.chip_u[0], s.chip_v);
     let chip = tex(&mut r, chip_face(Some(Core::Dsperate)));
     let (w, h) = (s.chip_size.0 * zoom, s.chip_size.1 * zoom);
-    list.push(at(Placed { x, y, w, h }, chip));
+    // The chip face carries a turn pad round it, as the picker draws it.
+    let body = grown(Placed { x, y, w, h }, TURN_PAD as f32 * zoom);
+    list.push(at(body, chip));
     list.push(at(lid, face));
     r.draw(&list);
     (r.rgba8(), shelf, board, lid)
@@ -318,4 +320,56 @@ fn the_shelf_ds_card_renders() {
         alpha: 1.0,
     }]);
     write_png(&r.rgba8(), "nds-shelf-card");
+}
+
+fn luma(p: [u8; 4]) -> i32 {
+    (p[0] as i32 * 77 + p[1] as i32 * 150 + p[2] as i32 * 29) >> 8
+}
+
+/// The shut DS card as a real one's front: dark plastic with no ribs, a frame round a recessed
+/// label well (deeper at the foot), and a moulded triangle in the foot.
+#[test]
+fn the_shelf_ds_card_is_a_framed_label_well_with_its_triangle() {
+    let face = cart_face(&cart(Platform::Nds, "Kart"));
+    let (w, h) = (face.w as f32, face.h as f32);
+    let at = |x: u32, y: u32| {
+        let i = ((y * face.w + x) * 4) as usize;
+        [
+            face.rgba[i],
+            face.rgba[i + 1],
+            face.rgba[i + 2],
+            face.rgba[i + 3],
+        ]
+    };
+    let (lx, ly, lw, lh) = (DS_LABEL_X, DS_LABEL_Y, DS_LABEL_W, DS_LABEL_H);
+    let share = |v: u32, of: f32| v as f32 / of;
+    assert!(
+        (0.07..0.10).contains(&share(lx, w))
+            && (0.07..0.10).contains(&share(face.w - lx - lw, w))
+            && (0.08..0.11).contains(&share(ly, h))
+            && (0.12..0.16).contains(&share(face.h - ly - lh, h)),
+        "the label well {lx},{ly} {lw}x{lh} is not inset as a DS card's"
+    );
+
+    let frame = at(lx / 2, ly + lh / 2);
+    assert!(luma(frame) < 90, "the frame is not dark plastic: {frame:?}");
+    let ribs: Vec<i32> = (3..ly - 3).map(|y| luma(at(100, y))).collect();
+    assert!(
+        ribs.iter().all(|l| (l - ribs[0]).abs() <= 2),
+        "the top of the card is ribbed: {ribs:?}"
+    );
+    let wall = at(lx - 1, ly + lh / 2);
+    assert!(
+        luma(wall) < luma(frame),
+        "the well's wall is not in shadow: {wall:?} by {frame:?}"
+    );
+
+    let foot = ly + lh + (face.h - ly - lh) / 2;
+    let arrow = at(face.w / 2, foot);
+    let beside = at(face.w / 2 - 30, foot);
+    assert!(
+        (luma(arrow) - luma(beside)).abs() >= 3,
+        "no moulded triangle in the foot: {arrow:?} by {beside:?}"
+    );
+    assert_eq!(at(face.w / 2, foot)[3], 255);
 }

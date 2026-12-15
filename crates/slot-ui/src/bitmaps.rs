@@ -451,10 +451,14 @@ const DS_CHAMFER: f32 = 20.0;
 const DS_NOTCH_D: f32 = 5.0;
 #[cfg(feature = "nds")]
 const DS_NOTCH_Y: std::ops::Range<u32> = 117..131;
+/// The label well the card's frame stands round: x, y, w, h (cart::DS_LABEL_*). The frame is
+/// about 9% of the card at the top, 8% at the sides and 14% at the foot.
 #[cfg(feature = "nds")]
-const DS_RIDGE_TOP: u32 = 5;
+pub const DS_WELL: (u32, u32, u32, u32) = (16, 19, 168, 163);
+/// The moulded down-pointing triangle centred in the frame's foot: its top row, half width and
+/// height.
 #[cfg(feature = "nds")]
-const DS_RIDGE_BOTTOM: u32 = 19;
+pub const DS_ARROW: (u32, u32, u32) = (192, 8, 8);
 
 #[cfg(feature = "nds")]
 pub fn ds_cart_mask() -> &'static [u8] {
@@ -489,14 +493,46 @@ pub fn ds_cart_mask() -> &'static [u8] {
 pub fn ds_cart() -> &'static [u8] {
     static PAINT: OnceLock<Vec<u8>> = OnceLock::new();
     PAINT.get_or_init(|| {
+        // Neutral grey (the card's own colour is blended on): a flat frame round a recessed
+        // label well, its wall in shadow and its lip catching the light, and the moulded
+        // triangle in the foot. No ribs.
         let mask = ds_cart_mask();
+        let (wx, wy, ww, wh) = DS_WELL;
+        let (wx1, wy1) = (wx + ww, wy + wh);
+        let (ay, half, ah) = DS_ARROW;
+        let cx = DS_CART_W as i32 / 2;
         let mut out = Vec::with_capacity(mask.len() * 4);
         for (i, cover) in mask.iter().enumerate() {
             let (x, y) = (i as u32 % DS_CART_W, i as u32 / DS_CART_W);
-            let ridge = (DS_RIDGE_TOP..DS_RIDGE_BOTTOM).contains(&y)
-                && (16..DS_CART_W - 16).contains(&x)
-                && (y - DS_RIDGE_TOP) % 4 < 2;
-            let grey = if ridge { 104 } else { 128 };
+            let near = |lo: u32, hi: u32, v: u32, d: u32| v + d >= lo && v < hi + d;
+            let ring = |d: u32| {
+                near(wx, wx1, x, d)
+                    && near(wy, wy1, y, d)
+                    && !(near(wx, wx1, x, d - 1) && near(wy, wy1, y, d - 1))
+            };
+            // The arrow: rows from `ay`, narrowing by one pixel a row on each side.
+            let row = y as i32 - ay as i32;
+            let arrow_w = half as i32 - row * half as i32 / ah as i32;
+            let arrow = (0..ah as i32).contains(&row) && (x as i32 - cx).abs() < arrow_w;
+            let grey: u8 = if ring(1) {
+                // The well's wall, in its own shadow.
+                92
+            } else if ring(2) {
+                // The lip round it: lit above and to the left, shaded below and to the right.
+                if y < wy || x < wx {
+                    146
+                } else {
+                    110
+                }
+            } else if arrow {
+                if row == 0 {
+                    146
+                } else {
+                    108
+                }
+            } else {
+                128
+            };
             out.extend_from_slice(&[grey, grey, grey, *cover]);
         }
         out

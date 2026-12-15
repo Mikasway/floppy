@@ -78,14 +78,15 @@ enum Shape {
     Ds,
 }
 
+/// The DS card's label: the recessed well of `bitmaps::ds_cart`.
 #[cfg(feature = "nds")]
-pub const DS_LABEL_X: u32 = 15;
+pub const DS_LABEL_X: u32 = bitmaps::DS_WELL.0;
 #[cfg(feature = "nds")]
-pub const DS_LABEL_Y: u32 = 23;
+pub const DS_LABEL_Y: u32 = bitmaps::DS_WELL.1;
 #[cfg(feature = "nds")]
-pub const DS_LABEL_W: u32 = 170;
+pub const DS_LABEL_W: u32 = bitmaps::DS_WELL.2;
 #[cfg(feature = "nds")]
-pub const DS_LABEL_H: u32 = 184;
+pub const DS_LABEL_H: u32 = bitmaps::DS_WELL.3;
 #[cfg(feature = "nds")]
 const DS_LABEL: (u32, u32, u32, u32) = (DS_LABEL_X, DS_LABEL_Y, DS_LABEL_W, DS_LABEL_H);
 
@@ -705,7 +706,7 @@ fn dress(s: &Spec, rgba: &mut [u8]) {
         Mould::Umd => "UMD",
         Mould::Home(_) => "",
         #[cfg(feature = "nds")]
-        Mould::Ds => "NINTENDO DS",
+        Mould::Ds => "",
     };
     stamp_console(rgba, s.w, s.h, title, y0);
 }
