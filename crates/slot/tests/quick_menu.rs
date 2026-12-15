@@ -738,6 +738,7 @@ fn tools_holds_the_online_tools() {
         [
             QuickRow::Server,
             QuickRow::Romm,
+            QuickRow::Ra,
             QuickRow::FetchArt,
             QuickRow::ReplaceArt,
             QuickRow::Sync,
@@ -750,6 +751,7 @@ fn tools_holds_the_online_tools() {
         [
             "Gamebit",
             "RomM",
+            "RetroAchievements",
             "Fetch Missing Art",
             "Replace All Art",
             "Sync",
