@@ -823,7 +823,10 @@ fn copy_gba_achievement_map(descriptors: &[MemoryDescriptor], ram: &mut [u8]) ->
                 !desc.ptr.is_null()
                     && desc.disconnect == 0
                     && desc.start <= address
-                    && desc.start.checked_add(desc.len).is_some_and(|end| address < end)
+                    && desc
+                        .start
+                        .checked_add(desc.len)
+                        .is_some_and(|end| address < end)
             }) else {
                 break;
             };
@@ -832,7 +835,10 @@ fn copy_gba_achievement_map(descriptors: &[MemoryDescriptor], ram: &mut [u8]) ->
             let Some(source) = desc.offset.checked_add(delta) else {
                 break;
             };
-            if source.checked_add(bytes).is_none_or(|end| end > isize::MAX as usize) {
+            if source
+                .checked_add(bytes)
+                .is_none_or(|end| end > isize::MAX as usize)
+            {
                 break;
             }
             // SAFETY: the descriptor is the loaded core's own, bounded by its declared length.
@@ -876,7 +882,11 @@ fn copy_gb_achievement_map(
         if len == 0 {
             continue;
         }
-        if desc.offset.checked_add(len).is_none_or(|end| end > isize::MAX as usize) {
+        if desc
+            .offset
+            .checked_add(len)
+            .is_none_or(|end| end > isize::MAX as usize)
+        {
             continue;
         }
         // SAFETY: as above, a span of the core's own declared window.
@@ -957,7 +967,12 @@ fn cover(src: *const u8, len: usize, at: usize, ram: &mut [u8], coverage: &mut [
 }
 
 impl LibretroCore {
-    fn copy_home_achievement_map(&self, map: &HomeMap, ram: &mut [u8], coverage: &mut [u8]) -> usize {
+    fn copy_home_achievement_map(
+        &self,
+        map: &HomeMap,
+        ram: &mut [u8],
+        coverage: &mut [u8],
+    ) -> usize {
         let limit = map.save_at + map.save_max;
         if ram.len() < limit || coverage.len() < limit {
             return 0;
@@ -1020,12 +1035,28 @@ impl RetroCore for LibretroCore {
         if console == 4 || console == 6 {
             let filled = copy_gb_achievement_map(&self.host.memory, ram, coverage);
             // A mapped WRAM window is required, not merely ROM or VRAM.
-            return [if filled > 0 && coverage.get(0xc000) == Some(&1) { filled } else { 0 }, 0, 0];
+            return [
+                if filled > 0 && coverage.get(0xc000) == Some(&1) {
+                    filled
+                } else {
+                    0
+                },
+                0,
+                0,
+            ];
         }
         if let Some(map) = home_map(console) {
             // Valid only with the work RAM itself mapped at address 0.
             let filled = self.copy_home_achievement_map(&map, ram, coverage);
-            return [if coverage.first() == Some(&1) { filled } else { 0 }, 0, 0];
+            return [
+                if coverage.first() == Some(&1) {
+                    filled
+                } else {
+                    0
+                },
+                0,
+                0,
+            ];
         }
         self.achievement_memory(ram)
     }
@@ -1309,7 +1340,12 @@ mod tests {
         })
     }
 
-    fn test_ra_descriptor(memory: &mut [u8], start: usize, offset: usize, len: usize) -> MemoryDescriptor {
+    fn test_ra_descriptor(
+        memory: &mut [u8],
+        start: usize,
+        offset: usize,
+        len: usize,
+    ) -> MemoryDescriptor {
         MemoryDescriptor {
             flags: 0,
             ptr: memory.as_mut_ptr().cast(),
@@ -1358,7 +1394,10 @@ mod tests {
             test_ra_descriptor(&mut sram, 0x0e00_0000, 0, 0x10000),
         ];
         let mut ram = vec![0xEE; 0x58000];
-        assert_eq!(copy_gba_achievement_map(&map, &mut ram), [0x8000, 0x40000, 0x10000]);
+        assert_eq!(
+            copy_gba_achievement_map(&map, &mut ram),
+            [0x8000, 0x40000, 0x10000]
+        );
         assert!(ram[..0x8000].iter().all(|b| *b == 0x11));
         assert!(ram[0x8000..0x48000].iter().all(|b| *b == 0x22));
         assert!(ram[0x48000..].iter().all(|b| *b == 0x33));
@@ -1370,7 +1409,10 @@ mod tests {
         let first = test_ra_descriptor(&mut ewram, 0x0200_0000, 0, 0x8000);
         let third = test_ra_descriptor(&mut ewram, 0x0201_0000, 0x8000, 0x8000);
         let mut ram = vec![0xEE; 0x58000];
-        assert_eq!(copy_gba_achievement_map(&[first, third], &mut ram), [0, 0x8000, 0]);
+        assert_eq!(
+            copy_gba_achievement_map(&[first, third], &mut ram),
+            [0, 0x8000, 0]
+        );
         assert_eq!(ram[0x8000 + 0x8000], 0xEE);
         let malformed = test_ra_descriptor(&mut ewram, 0x0300_0000, usize::MAX - 2, 0x8000);
         assert_eq!(copy_gba_achievement_map(&[malformed], &mut ram), [0, 0, 0]);
@@ -1380,7 +1422,10 @@ mod tests {
     fn every_home_map_fits_the_achievement_window() {
         for console in [1, 3, 7, 11, 15, 27] {
             let map = home_map(console).expect("mapped console");
-            assert!(map.ram <= map.mirror_to && map.mirror_to <= map.save_at, "{console}");
+            assert!(
+                map.ram <= map.mirror_to && map.mirror_to <= map.save_at,
+                "{console}"
+            );
             assert!(map.save_at + map.save_max <= 0x40000, "{console}");
         }
         assert!(home_map(5).is_none() && home_map(4).is_none());
@@ -1392,10 +1437,22 @@ mod tests {
         let mut host = host_with(HashMap::new(), false);
         let mut iwram = vec![0x37u8; 0x8000];
         let desc = test_ra_descriptor(&mut iwram, 0x0300_0000, 0, 0x8000);
-        let map = MemoryMap { descriptors: &desc, num_descriptors: 1 };
-        let empty = MemoryMap { descriptors: ptr::null(), num_descriptors: 0 };
-        let malformed = MemoryMap { descriptors: ptr::null(), num_descriptors: 1 };
-        let enormous = MemoryMap { descriptors: ptr::null(), num_descriptors: 1025 };
+        let map = MemoryMap {
+            descriptors: &desc,
+            num_descriptors: 1,
+        };
+        let empty = MemoryMap {
+            descriptors: ptr::null(),
+            num_descriptors: 0,
+        };
+        let malformed = MemoryMap {
+            descriptors: ptr::null(),
+            num_descriptors: 1,
+        };
+        let enormous = MemoryMap {
+            descriptors: ptr::null(),
+            num_descriptors: 1025,
+        };
         let set = |host: &mut Host, map: &MemoryMap| {
             let _active = Active::bind(host);
             unsafe { environment(SET_MEMORY_MAPS, (map as *const MemoryMap).cast_mut().cast()) }
