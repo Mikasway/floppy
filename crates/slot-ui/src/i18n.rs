@@ -159,7 +159,7 @@ mod tests {
         let same = [
             "Game Boy", "Game Boy Advance", "Game Boy Color", "Gamebit", "RomM", "Wi-Fi", "Port",
             "Palette", "Saturation", "Français", "English", "NES", "Super Nintendo", "Mega Drive",
-            "Master System", "Game Gear", "PlayStation", "PSP",
+            "Master System", "Game Gear", "PlayStation", "PSP", "Neo Geo",
         ];
         for row in crate::quick_menu::QuickRow::ALL {
             let label = row.label();
