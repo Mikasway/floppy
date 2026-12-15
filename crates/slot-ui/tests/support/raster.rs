@@ -24,7 +24,11 @@ impl Raster {
     }
 
     pub fn sample(&self, tex: TexId, u: f32, v: f32) -> [f32; 4] {
-        let (_, w, h, rgba) = self.texes.iter().find(|t| t.0 == tex).expect("a known texture");
+        let (_, w, h, rgba) = self
+            .texes
+            .iter()
+            .find(|t| t.0 == tex)
+            .expect("a known texture");
         let x = ((u * *w as f32) as i64).clamp(0, *w as i64 - 1) as usize;
         let y = ((v * *h as f32) as i64).clamp(0, *h as i64 - 1) as usize;
         let i = (y * *w as usize + x) * 4;
@@ -50,7 +54,14 @@ impl Raster {
         for d in out {
             match *d {
                 Draw::Rect { x, y, w, h, colour } => self.fill([x, y, w, h], |_, _| colour),
-                Draw::Tex { x, y, w, h, tex, alpha } => {
+                Draw::Tex {
+                    x,
+                    y,
+                    w,
+                    h,
+                    tex,
+                    alpha,
+                } => {
                     let mut buf = Vec::new();
                     self.fill([x, y, w, h], |u, v| {
                         buf.push((u, v));
@@ -66,7 +77,15 @@ impl Raster {
                     let mut it = cols.into_iter();
                     self.fill([x, y, w, h], |_, _| it.next().unwrap());
                 }
-                Draw::Part { x, y, w, h, tex, alpha, uv } => {
+                Draw::Part {
+                    x,
+                    y,
+                    w,
+                    h,
+                    tex,
+                    alpha,
+                    uv,
+                } => {
                     let mut buf = Vec::new();
                     self.fill([x, y, w, h], |u, v| {
                         buf.push((u, v));
@@ -90,7 +109,12 @@ impl Raster {
     pub fn rgba8(&self) -> Vec<u8> {
         self.px
             .iter()
-            .flat_map(|p| [p[0], p[1], p[2]].map(|c| (c * 255.0).round() as u8).into_iter().chain([255]))
+            .flat_map(|p| {
+                [p[0], p[1], p[2]]
+                    .map(|c| (c * 255.0).round() as u8)
+                    .into_iter()
+                    .chain([255])
+            })
             .collect()
     }
 }

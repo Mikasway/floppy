@@ -56,12 +56,18 @@ fn a_ds_card_opens_on_its_own_board_with_gold_contacts() {
         .flat_map(|y| (0..BOARD_W).map(move |x| (x, y)))
         .filter(|&(x, y)| gold(px(&ds.rgba, x, y)))
         .count();
-    assert!(contacts > 1500, "only {contacts} gold contact pixels along the bottom");
+    assert!(
+        contacts > 1500,
+        "only {contacts} gold contact pixels along the bottom"
+    );
     let pcb = (60..150)
         .flat_map(|y| (150..330).map(move |x| (x, y)))
         .filter(|&(x, y)| green(px(&ds.rgba, x, y)))
         .count();
-    assert!(pcb > 180 * 90 / 2, "only {pcb} green board pixels under the sockets");
+    assert!(
+        pcb > 180 * 90 / 2,
+        "only {pcb} green board pixels under the sockets"
+    );
 }
 
 #[test]
@@ -70,7 +76,10 @@ fn a_ds_card_board_lies_in_its_own_back_shell() {
     let own = board_interior(&c);
     let gba = cart_interior(&c);
     assert_eq!((own.w, own.h), (BOARD_W, BOARD_H));
-    assert_ne!(own.rgba, gba.rgba, "the DS card lies in the GBA cart's back shell");
+    assert_ne!(
+        own.rgba, gba.rgba,
+        "the DS card lies in the GBA cart's back shell"
+    );
 }
 
 /// The core picker's frame of a DS card opening, the lid drawn flat (the compositor turns it).

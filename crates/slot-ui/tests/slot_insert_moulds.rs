@@ -33,7 +33,10 @@ fn carts() -> Vec<(&'static str, Cart)> {
         ("famicom", cart(Platform::Nes, "Gradius (Japan)")),
         ("md", cart(Platform::Md, "Sonic the Hedgehog (USA, Europe)")),
         ("md-jp", cart(Platform::Md, "Sonic the Hedgehog (Japan)")),
-        ("sms", cart(Platform::Sms, "Alex Kidd in Miracle World (USA, Europe)")),
+        (
+            "sms",
+            cart(Platform::Sms, "Alex Kidd in Miracle World (USA, Europe)"),
+        ),
         ("gg", cart(Platform::Gg, "Sonic the Hedgehog (World)")),
     ]
 }
@@ -93,7 +96,14 @@ fn shown_rows(c: &Cart, seat: f32, name: &str) -> Option<(usize, usize)> {
 
 #[test]
 fn every_home_mould_seats_as_deep_and_shows_as_much_as_a_gba_cart() {
-    let beats = [("0", 0.0), ("1", 0.25), ("2", 0.42), ("3", 0.55), ("4", 0.80), ("5", 1.0)];
+    let beats = [
+        ("0", 0.0),
+        ("1", 0.25),
+        ("2", 0.42),
+        ("3", 0.55),
+        ("4", 0.80),
+        ("5", 1.0),
+    ];
     let mut seated = Vec::new();
     let mut wrong = Vec::new();
     for (name, c) in carts() {
