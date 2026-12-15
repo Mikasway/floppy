@@ -406,11 +406,8 @@ pub fn board_interior(cart: &Cart) -> CartFace {
             }
         }
     }
-    CartFace {
-        rgba,
-        w: BOARD_W,
-        h: BOARD_H,
-    }
+    let (w, h) = bitmaps::board_size(cart.platform);
+    CartFace { rgba, w, h }
 }
 
 /// The board a clear cart's plastic is drawn over, between the back and front shells. A GBA cart

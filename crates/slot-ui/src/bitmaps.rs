@@ -24,6 +24,10 @@ pub const GB_CART_W: u32 = 312;
 pub const GB_CART_H: u32 = 337;
 pub const BOARD_W: u32 = GBA_CART_W;
 pub const BOARD_H: u32 = GBA_CART_H;
+/// The NES cart stands taller than wide: its board and shell are drawn at its own shape, the
+/// shelf cart's size, not on the boards' landscape canvas.
+pub const NES_BOARD_W: u32 = 312;
+pub const NES_BOARD_H: u32 = 352;
 pub const SOCKET_W: u32 = 64;
 pub const SOCKET_H: u32 = 46;
 pub const CHIP_W: u32 = 59;
@@ -234,7 +238,16 @@ pub fn psp_board() -> &'static [u8] {
 /// The NES cart's board, from `assets/nes_board.png` (`tools/boards/make_boards.py`).
 pub fn nes_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(NES_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load(NES_BOARD_PNG, NES_BOARD_W, NES_BOARD_H, &P)
+}
+
+/// The size a console's board and what it lies in are drawn at: the boards' canvas, or the NES
+/// cart's own upright shape.
+pub fn board_size(platform: Platform) -> (u32, u32) {
+    match platform {
+        Platform::Nes => (NES_BOARD_W, NES_BOARD_H),
+        _ => (BOARD_W, BOARD_H),
+    }
 }
 
 /// The Super Nintendo cart's board, from `assets/snes_board.png`.
@@ -291,7 +304,8 @@ pub fn console_interior(platform: Platform) -> Option<&'static [u8]> {
         Platform::Nds => (8, NDS_INTERIOR_PNG),
         _ => return None,
     };
-    Some(load(png, BOARD_W, BOARD_H, &P[i]))
+    let (w, h) = board_size(platform);
+    Some(load(png, w, h, &P[i]))
 }
 
 pub fn socket() -> &'static [u8] {

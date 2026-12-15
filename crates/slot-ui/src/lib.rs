@@ -6,7 +6,7 @@ pub use art::{cover, cover_bytes, decode_png_bytes};
 mod bitmaps;
 pub use bitmaps::{
     link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,
-    slot_plugged, slot_plugged_light, Mould, SLOT_H, SLOT_W,
+    slot_plugged, slot_plugged_light, board_size, Mould, NES_BOARD_H, NES_BOARD_W, SLOT_H, SLOT_W,
 };
 mod backdrop;
 mod barcode;
@@ -80,7 +80,7 @@ pub use bitmaps::{
 pub use board::{
     bare_board_face, baseos_cart_face, board_at, board_face, board_from, board_from_card, CARD_SEATS,
     board_from_shaped,
-    board_in, board_x, board_zoom, chip_face, console_rom, console_seats, chip_face_text, chip_shadow_face, gb_chip_face,
+    board_from_boxed, board_in, board_x, board_zoom, chip_face, console_rom, console_seats, chip_face_text, chip_shadow_face, gb_chip_face,
     gb_socket_face, grown, lid_at, lid_from, lid_from_boxed, lid_from_shaped, lift_of, on_board,
     padded,
     rom_marking, rom_marking_face, seats, shelf_cart, shelf_cart_at, shelf_cart_boxed,

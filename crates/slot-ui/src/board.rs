@@ -1,7 +1,7 @@
 use slot_gfx::Canvas;
 use slot_store::{Cart, Core, Platform};
 
-use crate::bitmaps::{self, GB_CHIP_H, GB_CHIP_W};
+use crate::bitmaps::{self, GB_CHIP_H, GB_CHIP_W, NES_BOARD_H, NES_BOARD_W};
 use crate::cart::{
     clean_label, gb_backing, gb_shell_of, CartFace, CART_H, CART_W, GB_CART_H, GB_CART_W,
 };
@@ -88,10 +88,11 @@ pub fn board_face(cart: &Cart) -> CartFace {
     if let Some(shell) = gb_shell_of(cart) {
         return gb_backing(bitmaps::gb_board_empty(), shell);
     }
+    let (w, h) = bitmaps::board_size(cart.platform);
     let mut face = CartFace {
         rgba: board_bitmap(cart.platform).to_vec(),
-        w: BOARD_W,
-        h: BOARD_H,
+        w,
+        h,
     };
     #[cfg(feature = "nds")]
     if cart.platform == Platform::Nds {
@@ -108,14 +109,14 @@ pub fn board_face(cart: &Cart) -> CartFace {
 }
 
 /// Where the title is inked on a home cart's board that is not laid out as the GBA's: the small
-/// NES, Super Nintendo and Mega Drive boards low in their tall shells, the Neo Geo's two boards
-/// (`tools/boards/make_boards.py`, its `*_ROM`): x, y, w, h.
+/// NES, Super Nintendo and Mega Drive boards low in their tall shells, the Neo Geo's board under
+/// its row of tall chips (`tools/boards/make_boards.py`, its `*_ROM`): x, y, w, h.
 pub fn console_rom(platform: Platform) -> Option<(u32, u32, u32, u32)> {
     match platform {
-        Platform::Nes => Some((46, 128, 72, 44)),
+        Platform::Nes => Some((36, 238, 72, 46)),
         Platform::Snes => Some((64, 126, 60, 46)),
         Platform::Md => Some((68, 96, 130, 40)),
-        Platform::NeoGeo => Some((40, 84, 96, 40)),
+        Platform::NeoGeo => Some((196, 112, 52, 68)),
         _ => None,
     }
 }
@@ -511,15 +512,31 @@ const fn seats_at(x0: f32, x1: f32, y: f32) -> Seats {
     }
 }
 
+/// The NES board's two sockets (x 120..184 and 200..264, y 238..284 of its own 312 x 352 bitmap),
+/// in square units of the GBA board's width.
+const NES_SEATS: Seats = Seats {
+    socket_u: [120.0 / GBA_UNIT, 200.0 / GBA_UNIT],
+    socket_v: 238.0 / GBA_UNIT,
+    chip_u: [
+        120.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+        200.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+    ],
+    chip_v: 238.0 / GBA_UNIT + (CHIP_V - SOCKET_V),
+    units_w: NES_BOARD_W as f32 / GBA_UNIT,
+    units_h: NES_BOARD_H as f32 / GBA_UNIT,
+    bitmap_w: NES_BOARD_W as f32,
+    ..GBA_SEATS
+};
+
 /// The core sockets of a home cart's board that is not laid out as the GBA's, beside its title
 /// chip (`console_rom`, `tools/boards/make_boards.py`'s `*_SOCKET(S)`): the NES's and the Super
 /// Nintendo's two, the Mega Drive's and the Neo Geo's one.
 pub fn console_seats(platform: Platform) -> Option<Seats> {
     match platform {
-        Platform::Nes => Some(seats_at(150.0, 238.0, 128.0)),
+        Platform::Nes => Some(NES_SEATS),
         Platform::Snes => Some(seats_at(134.0, 222.0, 126.0)),
         Platform::Md => Some(seats_at(228.0, 228.0, 100.0)),
-        Platform::NeoGeo => Some(seats_at(198.0, 198.0, 82.0)),
+        Platform::NeoGeo => Some(seats_at(96.0, 96.0, 114.0)),
         _ => None,
     }
 }
@@ -570,6 +587,30 @@ pub fn board_from_card(canvas: Canvas, shelf: Placed, progress: f32) -> Placed {
     };
     let rest = board_from(canvas, start, 1.0);
     lerp(start, rest, lift_of(progress))
+}
+
+/// A console's board and what it lies in, drawn `size` (`board_size`): as the GBA's when as wide
+/// as the boards' canvas, else at their own shape at rest, as tall as a pak's board rests and no
+/// wider than the boards, so a NES cart opens upright.
+pub fn board_from_boxed(
+    canvas: Canvas,
+    (bw, bh): (u32, u32),
+    shelf: Placed,
+    progress: f32,
+) -> Placed {
+    let aspect = bw as f32 / bh as f32;
+    if aspect >= BOARD_W as f32 / BOARD_H as f32 {
+        return board_from(canvas, shelf, progress);
+    }
+    let h = GB_BOARD_REST_H.min(BOARD_W as f32 / aspect);
+    let w = h * aspect;
+    let rest = Placed {
+        x: canvas.centred(w),
+        y: GB_BOARD_Y + canvas.inset_y(),
+        w,
+        h,
+    };
+    lerp(board_in(shelf), rest, lift_of(progress))
 }
 
 /// The board and the back shell fill the cart they sit in, same size as the lid. Letterboxing them
