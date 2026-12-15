@@ -135,7 +135,7 @@ fn a_sign_out_keeps_the_account_shown_until_its_files_are_gone() {
 }
 
 fn booted() -> (TempDir, App) {
-    let d = tmp_root_with_carts(&["Emerald"]);
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
     write_slot_state(
         d.path(),
         &SlotState {
