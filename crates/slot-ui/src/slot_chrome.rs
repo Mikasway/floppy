@@ -145,7 +145,8 @@ impl SlotChrome<'_> {
         let (sw, sh) = (sw as f32, sh as f32);
         // A shorter home mould stands at the foot of its console's tallest canvas: it seats with
         // its own top, not the canvas's transparent one, at the slot's, or it sinks out of sight.
-        let lift = crate::home::home_mould_of(self.cart).map_or(0.0, |m| m.top_share()) * sh;
+        let share = crate::home::home_mould_of(self.cart).map_or(0.0, |m| m.top_share());
+        let lift = share * sh;
         let (foot0, seated_foot) = (foot_y(canvas, ch), SEATED_Y + drop(canvas) + sh - lift);
         let catch = catch_at(LIP_Y + drop(canvas), foot0, seated_foot);
         let travel = travel(seat, catch);
@@ -176,11 +177,12 @@ impl SlotChrome<'_> {
             },
             None => {
                 let c = label_colour(&label_text(self.cart));
+                // Only the mould, not the transparent band above it.
                 Draw::Rect {
                     x,
-                    y,
+                    y: y + share * ch,
                     w: cw,
-                    h: ch,
+                    h: ch * (1.0 - share),
                     colour: [
                         c[0] as f32 / 255.0,
                         c[1] as f32 / 255.0,

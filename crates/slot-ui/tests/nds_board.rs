@@ -83,7 +83,7 @@ fn a_ds_card_board_lies_in_its_own_back_shell() {
 }
 
 /// The core picker's frame of a DS card opening, the lid drawn flat (the compositor turns it).
-fn opening(progress: f32) -> Vec<u8> {
+fn opening(progress: f32) -> (Vec<u8>, Placed, Placed) {
     let c = cart(Platform::Nds, "Kart");
     let canvas = Canvas::FRAMED;
     let b = cart_box(c.platform);
@@ -105,13 +105,27 @@ fn opening(progress: f32) -> Vec<u8> {
         alpha: 1.0,
     };
     r.draw(&[at(board, interior), at(board, pcb), at(lid, face)]);
-    r.rgba8()
+    (r.rgba8(), board, lid)
 }
 
 #[test]
 fn the_ds_card_opening_frames_render() {
     for (name, progress) in [("0-shut", 0.0), ("1-lifting", 0.6), ("2-open", 1.0)] {
-        let px = opening(progress);
+        let (px, board, lid) = opening(progress);
         write_png(&px, &format!("nds-case-{name}"));
+        if progress == 1.0 {
+            let (w, h) = cart_box(Platform::Nds);
+            assert!(
+                (lid.h / lid.w - h as f32 / w as f32).abs() < 0.01,
+                "the open lid is {}x{}, not a DS card's {w}x{h}",
+                lid.w,
+                lid.h
+            );
+            assert_eq!(
+                (board.w, board.h),
+                (BOARD_W as f32, BOARD_H as f32),
+                "the open board is not the boards' size"
+            );
+        }
     }
 }
