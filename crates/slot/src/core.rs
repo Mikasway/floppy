@@ -442,9 +442,13 @@ fn init_options(core: Core) -> &'static [(&'static str, &'static str)] {
             ("gambatte_rumble_level", "10"),
         ],
         // Both screens stacked with no gap, the 256x384 DSperate draws too; the touch screen read
-        // from the libretro pointer, which slot fills from the touch panel.
+        // from the libretro pointer, which slot fills from the touch panel. melonDS 0.9.3 never
+        // loads its own defaults: an option left unanswered keeps a zeroed global, and a zero
+        // DirectBoot starts the FreeBIOS on the DS menu, which hangs with both screens white.
         #[cfg(feature = "nds")]
         Core::MelonDs => &[
+            ("melonds_boot_directly", "enabled"),
+            ("melonds_console_mode", "DS"),
             ("melonds_screen_layout", "Top/Bottom"),
             ("melonds_screen_gap", "0"),
             ("melonds_touch_mode", "Touch"),
@@ -516,6 +520,17 @@ mod tests {
     use std::sync::Mutex;
 
     static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    // melonDS 0.9.3 never loads its own defaults (no Config::Load): an option the frontend
+    // leaves unanswered keeps its zeroed global, and DirectBoot 0 boots the FreeBIOS through
+    // the DS menu, which hangs with both screens off (white).
+    #[cfg(feature = "nds")]
+    #[test]
+    fn melonds_is_told_to_boot_the_game_directly_as_a_ds() {
+        let options = init_options(Core::MelonDs);
+        assert!(options.contains(&("melonds_boot_directly", "enabled")), "{options:?}");
+        assert!(options.contains(&("melonds_console_mode", "DS")), "{options:?}");
+    }
 
     #[test]
     fn palette_options_are_spelled_per_core() {
