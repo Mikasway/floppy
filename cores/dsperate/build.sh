@@ -3,7 +3,7 @@ set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
 
-device_tune="-mcpu=cortex-a55"
+device_tune="-mcpu=cortex-a53"
 image="debian:bookworm"
 
 usage() {
