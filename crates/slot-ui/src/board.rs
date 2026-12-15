@@ -300,6 +300,9 @@ pub const SHADOW_W: u32 = 66;
 pub const SHADOW_H: u32 = 12;
 
 const NAME_PX: f32 = 20.0;
+/// The biggest name on a core socket or chip, in its bitmap's pixels: a ceiling, a long name
+/// still shrinks to fit. On the seats' scales its capitals stay within 16 px on screen.
+const BIG_NAME_PX: f32 = 16.0;
 /// Across a Game Boy chip, the room its turned name has.
 const GB_BODY: f32 = 40.0;
 const NAME_MIN_PX: f32 = 8.0;
@@ -747,7 +750,7 @@ fn big(n: u32) -> u32 {
 
 /// The biggest name on a face drawn `FACE_K` times its bitmap's size.
 fn big_px() -> f32 {
-    (NAME_PX * FACE_K).round()
+    (BIG_NAME_PX * FACE_K).round()
 }
 
 /// A Game Boy chip's name, along its length, across its body.

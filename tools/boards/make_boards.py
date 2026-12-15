@@ -839,7 +839,7 @@ def md():
         moulded(d, base, 156, 50)
 
     cart_board("md", 1988, ((24, 82, 62), (12, 50, 38), (38, 106, 80), (226, 230, 214)),
-               shape, (180, 204, 28, 40, 272), parts, ((44, 94), (268, 94)), art_outer("md"),
+               shape, (180, 204, 28, 40, 272), parts, ((38, 88), (276, 88)), art_outer("md"),
                logo=None, keep=(MD_ROM, MD_SOCKET), extra=extra, size=MD_SIZE)
 
 
