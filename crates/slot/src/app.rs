@@ -591,6 +591,7 @@ enum NetNotice {
     SignInRefused,
     SignInOffline,
     SignInFailed,
+    SigningOut,
     SignOutFailed,
 }
 
@@ -15807,7 +15808,7 @@ impl App {
 
     fn start_ra_sign_in(&mut self) {
         if self.ra.signing_out() {
-            return self.refuse();
+            return self.set_update(Some(UpdateState::Notice(NetNotice::SigningOut)));
         }
         if self.ra.busy() {
             return self.set_update(Some(UpdateState::Notice(NetNotice::SigningIn)));
@@ -15837,10 +15838,11 @@ impl App {
         self.keyboard = Some((kb, KeyboardFor::RaPassword { username }));
     }
 
-    fn ra_password_typed(&mut self, username: String, password: String) {
-        use crate::ra_signin::{refusal, wipe, MAX_PASSWORD};
+    fn ra_password_typed(&mut self, username: String, mut password: String) {
+        use crate::ra_signin::{refusal, MAX_PASSWORD};
+        use slot_achievements::wipe::wipe;
         if let Some(why) = refusal(&password, MAX_PASSWORD) {
-            wipe(password);
+            wipe(&mut password);
             if let Some((kb, _)) = self.keyboard.as_mut() {
                 kb.refuse(why);
             }
@@ -15848,7 +15850,7 @@ impl App {
         }
         self.keyboard = None;
         let Some(root) = self.root.clone() else {
-            wipe(password);
+            wipe(&mut password);
             return;
         };
         let notice = match self.ra.submit(&root, &username, password) {
@@ -15860,15 +15862,21 @@ impl App {
 
     /// The sign-in's answer: it replaces the "Signing in" notice if that is still up; once
     /// dismissed, a sign-in that went through still shows in the menu and one that failed
-    /// says so in a toast. A sign-out's end comes here too.
+    /// says so in a toast. A sign-out's end comes here too, the same way.
     fn take_ra_sign_in(&mut self) {
         use crate::ra_signin::Outcome;
         if let Some(gone) = self.ach.take_signed_out() {
             if let Some(root) = self.root.clone() {
-                self.ra.signed_out(&root, gone);
+                self.ra.signed_out(&root);
             }
-            if !gone {
-                self.set_update(Some(UpdateState::Notice(NetNotice::SignOutFailed)));
+            let waiting = self.update == Some(UpdateState::Notice(NetNotice::SigningOut));
+            match (gone, waiting) {
+                (true, true) => self.set_update(None),
+                (false, true) => {
+                    self.set_update(Some(UpdateState::Notice(NetNotice::SignOutFailed)))
+                }
+                (false, false) => self.hud.toast(Toast::RaSignOutFailed, self.now()),
+                (true, false) => {}
             }
             self.settle_ra_page();
         }
@@ -15891,14 +15899,15 @@ impl App {
         self.set_update(Some(UpdateState::Notice(notice)));
     }
 
-    /// The account leaves the menu at once; its files go once the service has stopped.
+    /// The account stays shown, with a notice, until its files are gone: once the service has
+    /// stopped, or not at all if it does not stop in time.
     fn ra_sign_out(&mut self) {
         if self.root.is_none() || self.ra.busy() {
             return;
         }
         self.ra.sign_out();
-        self.ach.sign_out();
-        self.settle_ra_page();
+        self.ach.sign_out(self.now());
+        self.set_update(Some(UpdateState::Notice(NetNotice::SigningOut)));
     }
 
     /// The account page's rows change with the account: the bar moves to the first one shown.
@@ -16275,6 +16284,10 @@ impl App {
             UpdateState::Notice(NetNotice::SignInFailed) => (
                 "Sign-in failed".into(),
                 "Nothing was changed. Try again later.".into(),
+            ),
+            UpdateState::Notice(NetNotice::SigningOut) => (
+                "Signing out".into(),
+                "Unlocks are saved first.".into(),
             ),
             UpdateState::Notice(NetNotice::SignOutFailed) => (
                 "Could not sign out".into(),

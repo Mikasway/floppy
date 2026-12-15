@@ -9,7 +9,8 @@ mod runtime;
 mod storage;
 #[cfg(test)]
 mod tests;
-mod wipe;
+mod token_sweep;
+pub mod wipe;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -473,14 +474,19 @@ impl Service {
     /// Caller must first pass flush_ready and the no-unsaved-awards barrier.
     /// Never remove auth/config while either old-account worker may still run.
     pub fn shutdown_ready(&self) -> bool {
-        if !self.flushed.load(Ordering::Acquire) || self.has_unsaved_awards() {
+        let stopping = self.stopping.load(Ordering::Acquire);
+        if !stopping && (!self.flushed.load(Ordering::Acquire) || self.has_unsaved_awards()) {
             return false;
         }
         if !self.stopping.swap(true, Ordering::AcqRel) {
             self.http_shutdown.store(true, Ordering::Release);
-            if self.controls.send(Control::Shutdown).is_ok() {
-                wake_evaluator(&self.wake);
-            }
+        }
+        // Asked again on each call until the evaluator is out: it stays while an award could
+        // not be saved, and retries saving it on each ask.
+        if !self.evaluator_stopped.load(Ordering::Acquire)
+            && self.controls.send(Control::Shutdown).is_ok()
+        {
+            wake_evaluator(&self.wake);
         }
         self.evaluator_stopped.load(Ordering::Acquire) && self.http_stopped.load(Ordering::Acquire)
     }
@@ -1132,13 +1138,13 @@ pub enum LoginError {
 
 /// Logs in with a username and password (typed on the console) and keeps only the token:
 /// `Config/retroachievements.toml` gets the username and token, never the password. Restart
-/// the [`Service`] afterwards to use the account.
+/// the [`Service`] afterwards to use the account. The account's name as the server spells it.
 pub fn login(
     root: &std::path::Path,
     version: &str,
     username: &str,
     password: &str,
-) -> Result<(), LoginError> {
+) -> Result<String, LoginError> {
     login_with(root, &mut network::Http::new(version), username, password)
 }
 
@@ -1147,7 +1153,7 @@ fn login_with(
     http: &mut impl network::Transport,
     username: &str,
     password: &str,
-) -> Result<(), LoginError> {
+) -> Result<String, LoginError> {
     let username = username.trim();
     if username.is_empty() || password.is_empty() {
         return Err(LoginError::Refused);
@@ -1165,6 +1171,8 @@ fn login_with(
         network::Failure::Rejected | network::Failure::Authentication => LoginError::Refused,
         network::Failure::Invalid => LoginError::Failed,
     })?;
+    // The name as the server spells it; the folder is the same, made from it lowercased.
+    let username = auth.username.trim();
     let dir = storage::account_dir(root, username);
     std::fs::create_dir_all(&dir).map_err(|_| LoginError::Failed)?;
     storage::write(&dir.join("auth.json"), &auth).map_err(|_| LoginError::Failed)?;
@@ -1175,23 +1183,24 @@ fn login_with(
     )
     .map_err(|_| LoginError::Failed)?;
     log("logged in");
-    Ok(())
+    Ok(username.to_string())
 }
 
-/// The account name in the config, for the settings. Never the token.
+/// The account name in the config, for the settings. Never the token. A config turned off
+/// still names its account while it holds a credential, so it can be signed out.
 pub fn account(root: &std::path::Path) -> Option<String> {
     let config = Config::read(&root.join("Config/retroachievements.toml")).ok()?;
-    (config.enabled && !config.username.trim().is_empty()).then_some(config.username)
+    let held = config.enabled || !config.token.is_empty() || !config.password.is_empty();
+    (held && !config.username.trim().is_empty()).then_some(config.username)
 }
-
-/// The most account folders a sign-out looks through for a cached token.
-const MAX_SWEPT_ACCOUNTS: usize = 256;
 
 /// Signs out: the config with the account's token goes, and so does every token cached with
 /// an account's unlocks. The unlocks themselves stay, for the next sign-in. Only once no
 /// [`Service`] runs: [`Service::sign_out_ready`]. `false` when a file holding a token could
-/// not be removed.
+/// not be removed: the config then stays too, so the account still shows and can be signed
+/// out again.
 fn sign_out(root: &std::path::Path) -> bool {
+    use token_sweep::{remove, subdirs, MAX_SWEPT_ACCOUNTS};
     let path = root.join("Config/retroachievements.toml");
     let mut gone = true;
     if let Ok(config) = Config::read(&path) {
@@ -1200,21 +1209,21 @@ fn sign_out(root: &std::path::Path) -> bool {
         gone &= remove(&auth);
     }
     // Every account's folder, too: a config gone or unreadable names none.
-    if let Ok(accounts) = std::fs::read_dir(root.join("Saves/RetroAchievements")) {
-        for account in accounts.flatten().take(MAX_SWEPT_ACCOUNTS) {
-            if account.file_type().is_ok_and(|t| t.is_dir()) {
-                gone &= remove(&account.path().join("auth.json"));
+    match subdirs(&root.join("Saves/RetroAchievements"), MAX_SWEPT_ACCOUNTS) {
+        Some(accounts) => {
+            for account in accounts {
+                gone &= remove(&account.join("auth.json"));
             }
         }
+        None => gone = false,
     }
-    gone &= remove(&path);
-    log("signed out");
+    gone &= token_sweep::purge_backups(root);
+    if gone {
+        gone = remove(&path);
+    }
+    log(match gone {
+        true => "signed out",
+        false => "sign-out incomplete: a token could not be removed",
+    });
     gone
-}
-
-fn remove(path: &std::path::Path) -> bool {
-    match std::fs::remove_file(path) {
-        Ok(()) => true,
-        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
-    }
 }

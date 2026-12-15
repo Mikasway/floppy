@@ -16,10 +16,11 @@ pub const MAX_PASSWORD: usize = 256;
 pub const USERNAME_TITLE: &str = "RetroAchievements Username";
 pub const PASSWORD_TITLE: &str = "RetroAchievements Password";
 
-/// How a login is made: `slot_achievements::login` on the console, a stand-in in tests.
-pub type Login = fn(&Path, &str, &str) -> Result<(), LoginError>;
+/// How a login is made: `slot_achievements::login` on the console, a stand-in in tests. It
+/// answers the account's name as the server spells it.
+pub type Login = fn(&Path, &str, &str) -> Result<String, LoginError>;
 
-fn real_login(root: &Path, username: &str, password: &str) -> Result<(), LoginError> {
+fn real_login(root: &Path, username: &str, password: &str) -> Result<String, LoginError> {
     let version = crate::build_info::Build::current().version;
     slot_achievements::login(root, version, username, password)
 }
@@ -50,7 +51,7 @@ pub fn refusal(text: &str, max: usize) -> Option<&'static str> {
 pub struct RaSignIn {
     login: Login,
     account: Option<String>,
-    pending: Option<(String, Receiver<Result<(), LoginError>>)>,
+    pending: Option<Receiver<Result<String, LoginError>>>,
     /// A sign-out waiting for the achievements service to stop its workers.
     signing_out: bool,
 }
@@ -92,39 +93,39 @@ impl RaSignIn {
     /// Starts logging in, on a thread of its own. One login at a time: `false` while another
     /// is still out, or when the thread cannot start (the password is wiped either way).
     pub fn submit(&mut self, root: &Path, username: &str, password: String) -> bool {
+        // Wiped when dropped: after the login, or with the thread that could not start.
+        let password = Secret(password);
         if self.busy() {
-            wipe(password);
             return false;
         }
         let (tx, rx) = channel();
         let (root, name, login) = (root.to_path_buf(), username.trim().to_string(), self.login);
-        let worker = name.clone();
         let spawned = std::thread::Builder::new()
             .name("slot-ra-login".into())
             .spawn(move || {
-                let said = run(login, &root, &worker, password);
+                let said = login(&root, &name, &password.0);
+                drop(password);
                 let _ = tx.send(said);
             });
         if spawned.is_err() {
             eprintln!("slot: achievements: the sign-in could not start");
             return false;
         }
-        self.pending = Some((name, rx));
+        self.pending = Some(rx);
         true
     }
 
     /// The login's answer, once it has one. A signed-in account restarts the service.
     pub fn poll(&mut self) -> Option<Outcome> {
-        let (name, rx) = self.pending.as_ref()?;
+        let rx = self.pending.as_ref()?;
         let said = match rx.try_recv() {
             Ok(said) => said,
             Err(TryRecvError::Empty) => return None,
             Err(TryRecvError::Disconnected) => Err(LoginError::Failed),
         };
-        let name = name.clone();
         self.pending = None;
         Some(match said {
-            Ok(()) => {
+            Ok(name) => {
                 eprintln!("slot: achievements: signed in on the console");
                 self.account = Some(name);
                 crate::achievements::account_changed();
@@ -136,32 +137,25 @@ impl RaSignIn {
         })
     }
 
-    /// Starts signing out: the account leaves the menu at once. The token's files go once the
-    /// achievements service has stopped its workers (`Achievements::sign_out`), and
+    /// Starts signing out: the account stays shown until the token's files are gone, once the
+    /// achievements service has stopped its workers (`Achievements::sign_out`).
     /// [`Self::signed_out`] says how that went.
     pub fn sign_out(&mut self) {
-        self.account = None;
         self.signing_out = true;
     }
 
-    /// The sign-out's end. A file that stayed leaves the account as the card still has it.
-    pub fn signed_out(&mut self, root: &Path, gone: bool) {
+    /// The sign-out's end: the account as the card now has it (still there if a file stayed).
+    pub fn signed_out(&mut self, root: &Path) {
         self.signing_out = false;
-        if !gone {
-            self.load(root);
-        }
+        self.load(root);
     }
 }
 
-fn run(login: Login, root: &Path, username: &str, password: String) -> Result<(), LoginError> {
-    let said = login(root, username, &password);
-    wipe(password);
-    said
-}
+/// A password, overwritten when dropped.
+struct Secret(String);
 
-/// Overwrites a password before its memory is given back.
-pub fn wipe(password: String) {
-    let mut bytes = password.into_bytes();
-    bytes.fill(0);
-    std::hint::black_box(&bytes);
+impl Drop for Secret {
+    fn drop(&mut self) {
+        slot_achievements::wipe::wipe(&mut self.0);
+    }
 }

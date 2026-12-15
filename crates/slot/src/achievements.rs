@@ -19,6 +19,9 @@ pub const POPUP_MS: Millis = 4000;
 pub const POPUP_SLIDE_MS: Millis = 250;
 /// One frame of the completed game's sparkle.
 pub const SPARKLE_MS: Millis = 90;
+/// How long a sign-out waits for the service's workers before it gives up: an award the card
+/// cannot take keeps the evaluator running.
+pub const SIGN_OUT_WAIT_MS: Millis = 10_000;
 
 /// Set by a sign-in or a sign-out on the console: the service starts again with the account.
 static ACCOUNT_CHANGED: AtomicBool = AtomicBool::new(false);
@@ -74,8 +77,8 @@ pub struct Achievements {
     next_popup: u64,
     sheet: Option<SheetView>,
     pub sheet_faces: SheetFaces,
-    /// A sign-out asked on the console, waiting for the service's workers to stop.
-    signing_out: bool,
+    /// A sign-out asked on the console (when), waiting for the service's workers to stop.
+    signing_out: Option<Millis>,
     /// How the last sign-out went, until the app takes it: `false` when a token stayed.
     signed_out: Option<bool>,
 }
@@ -97,9 +100,10 @@ impl Achievements {
     }
 
     /// Signs out once the service's workers have stopped, so none writes the token back; the
-    /// service then starts again with no account. [`Self::take_signed_out`] says how it went.
-    pub fn sign_out(&mut self) {
-        self.signing_out = true;
+    /// service then starts again with no account. [`Self::take_signed_out`] says how it went:
+    /// past [`SIGN_OUT_WAIT_MS`] it gives up, nothing removed and the service kept.
+    pub fn sign_out(&mut self, now: Millis) {
+        self.signing_out = Some(now);
     }
 
     pub fn take_signed_out(&mut self) -> Option<bool> {
@@ -108,14 +112,14 @@ impl Achievements {
 
     /// Once a frame: Wi-Fi, a new account, notices into popups, the shelf's plate.
     pub fn tick(&mut self, now: Millis, online: bool, shelf_rom: Option<&Path>) {
-        if ACCOUNT_CHANGED.swap(false, Ordering::AcqRel) {
+        if self.signing_out.is_none() && ACCOUNT_CHANGED.swap(false, Ordering::AcqRel) {
             if let Some(root) = self.root.clone() {
                 eprintln!("slot: achievements: account changed, starting again");
                 self.asked.clear();
                 self.start(&root);
             }
         }
-        if self.signing_out {
+        if let Some(asked) = self.signing_out {
             let root = self.root.clone();
             let said = root
                 .as_deref()
@@ -123,10 +127,14 @@ impl Achievements {
                 .and_then(|(root, service)| service.sign_out_ready(root));
             if let (Some(gone), Some(root)) = (said, root) {
                 eprintln!("slot: achievements: signed out, starting again");
-                self.signing_out = false;
+                self.signing_out = None;
                 self.signed_out = Some(gone);
                 self.asked.clear();
                 self.start(&root);
+            } else if now.saturating_sub(asked) >= SIGN_OUT_WAIT_MS {
+                eprintln!("slot: achievements: the workers never stopped, still signed in");
+                self.signing_out = None;
+                self.signed_out = Some(false);
             }
         }
         let Some(service) = &self.service else {

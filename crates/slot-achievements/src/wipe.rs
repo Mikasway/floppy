@@ -2,7 +2,7 @@
 //! this crate holds are wiped once a login is answered, but the HTTP stack's own buffers and a
 //! password written by hand in the config (kept by the worker until it stops) are not reached.
 
-pub(crate) fn wipe(secret: &mut String) {
+pub fn wipe(secret: &mut String) {
     let mut bytes = std::mem::take(secret).into_bytes();
     bytes.fill(0);
     std::hint::black_box(&bytes);

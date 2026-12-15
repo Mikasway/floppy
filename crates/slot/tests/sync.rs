@@ -66,6 +66,7 @@ fn only_saves_lists_and_collections_may_be_named() {
     for ok in [
         "Saves/GBA/Pokemon Emerald.sav",
         "Saves/PSP/SAVEDATA/ULES00001/DATA.BIN",
+        "Saves/RetroAchievements/0123abcd/unlocks.json",
         "Config/favorites.txt",
         "Config/finished.txt",
         "Collections/RPG.txt",
@@ -79,6 +80,8 @@ fn only_saves_lists_and_collections_may_be_named() {
         "Saves/PSP/shaders/filter.fsh",
         "Saves/PSP/PPSSPP_STATE/save.ppst",
         "Saves/PSP/SAVEDATA",
+        "Saves/RetroAchievements/0123abcd/auth.json",
+        "Saves/retroachievements/0123abcd/AUTH.JSON",
         "Saves/../Config/slot.state",
         "Saves/GBA",
         "Config/slot.state",

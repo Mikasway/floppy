@@ -14,24 +14,29 @@ use slot_ui::QuickRow;
 use tempfile::TempDir;
 
 /// RetroAchievements as the tests see it: one account, "player" with "hunter2".
-fn server(_root: &Path, username: &str, password: &str) -> Result<(), LoginError> {
+fn server(_root: &Path, username: &str, password: &str) -> Result<String, LoginError> {
     match (username, password) {
-        ("player", "hunter2") => Ok(()),
+        ("player", "hunter2") => Ok("player".into()),
         _ => Err(LoginError::Refused),
     }
 }
 
-fn offline(_root: &Path, _username: &str, _password: &str) -> Result<(), LoginError> {
+/// A server that spells the account its own way.
+fn spelled(_root: &Path, _username: &str, _password: &str) -> Result<String, LoginError> {
+    Ok("Player".into())
+}
+
+fn offline(_root: &Path, _username: &str, _password: &str) -> Result<String, LoginError> {
     Err(LoginError::Offline)
 }
 
 static HELD: AtomicBool = AtomicBool::new(true);
 
-fn slow(_root: &Path, _username: &str, _password: &str) -> Result<(), LoginError> {
+fn slow(_root: &Path, _username: &str, _password: &str) -> Result<String, LoginError> {
     while HELD.load(Ordering::Acquire) {
         std::thread::sleep(Duration::from_millis(5));
     }
-    Ok(())
+    Ok("player".into())
 }
 
 fn wait(ra: &mut RaSignIn) -> Outcome {
@@ -56,6 +61,15 @@ fn a_good_password_signs_in_and_a_bad_one_is_refused() {
     assert_eq!(wait(&mut ra), Outcome::SignedIn);
     assert_eq!(ra.account(), Some("player"));
     assert!(!ra.busy());
+}
+
+#[test]
+fn the_account_shown_is_the_name_the_server_gave() {
+    let root = tempfile::tempdir().unwrap();
+    let mut ra = RaSignIn::with_login(spelled);
+    assert!(ra.submit(root.path(), "player", "hunter2".into()));
+    assert_eq!(wait(&mut ra), Outcome::SignedIn);
+    assert_eq!(ra.account(), Some("Player"));
 }
 
 #[test]
@@ -88,7 +102,7 @@ fn the_login_runs_off_the_caller_and_one_at_a_time() {
 }
 
 #[test]
-fn a_sign_out_hides_the_account_and_brings_it_back_if_a_file_stayed() {
+fn a_sign_out_keeps_the_account_shown_until_its_files_are_gone() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("Config")).unwrap();
     let config = root.path().join("Config/retroachievements.toml");
@@ -105,18 +119,18 @@ fn a_sign_out_hides_the_account_and_brings_it_back_if_a_file_stayed() {
         "a token from before keeps working"
     );
     ra.sign_out();
-    assert_eq!(ra.account(), None);
+    assert_eq!(ra.account(), Some("player"), "shown while signing out");
     assert!(ra.busy() && ra.signing_out());
     assert!(
         !ra.submit(root.path(), "player", "hunter2".into()),
         "no sign-in while signing out"
     );
-    ra.signed_out(root.path(), false);
+    ra.signed_out(root.path());
     assert_eq!(ra.account(), Some("player"), "the card still has it");
     assert!(!ra.busy());
     ra.sign_out();
     std::fs::remove_file(&config).unwrap();
-    ra.signed_out(root.path(), true);
+    ra.signed_out(root.path());
     assert_eq!(ra.account(), None);
 }
 
@@ -284,8 +298,13 @@ fn signing_in_on_the_console_keeps_no_password_and_signing_out_forgets_the_accou
     )
     .unwrap();
     press(&mut a, Btn::A);
-    assert_eq!(a.ra_account(), None);
-    assert_eq!(a.quick_menu(), Some(QuickRow::RaSignIn));
+    assert_eq!(
+        a.ra_account(),
+        Some("player"),
+        "shown until its files are gone"
+    );
+    let title = a.update_text().map(|(title, _)| title);
+    assert_eq!(title.as_deref(), Some("Signing out"));
     let until = Instant::now() + Duration::from_secs(5);
     while config.exists() {
         assert!(Instant::now() < until, "the sign-out never ended");
@@ -293,8 +312,28 @@ fn signing_in_on_the_console_keeps_no_password_and_signing_out_forgets_the_accou
         a.tick_ms(t + 16);
         std::thread::sleep(Duration::from_millis(2));
     }
+    while a.ra_account().is_some() {
+        assert!(Instant::now() < until, "the account never left");
+        let t = a.now();
+        a.tick_ms(t + 16);
+        std::thread::sleep(Duration::from_millis(2));
+    }
     assert!(a.update_text().is_none(), "nothing went wrong");
-    assert_eq!(a.ra_account(), None);
+    assert_eq!(a.quick_menu(), Some(QuickRow::RaSignIn));
+}
+
+#[test]
+fn a_sign_out_whose_workers_never_stop_gives_up_and_keeps_the_account() {
+    use slot::achievements::{Achievements, SIGN_OUT_WAIT_MS};
+    // No service runs: its workers can never be seen to stop.
+    let mut ach = Achievements::default();
+    ach.sign_out(1_000);
+    ach.tick(1_000 + SIGN_OUT_WAIT_MS - 1, false, None);
+    assert_eq!(ach.take_signed_out(), None, "still waiting");
+    ach.tick(1_000 + SIGN_OUT_WAIT_MS, false, None);
+    assert_eq!(ach.take_signed_out(), Some(false), "it gave up");
+    ach.tick(1_000 + 2 * SIGN_OUT_WAIT_MS, false, None);
+    assert_eq!(ach.take_signed_out(), None, "once");
 }
 
 #[test]

@@ -65,8 +65,9 @@ pub struct Keyboard {
 /// What a masked field shows for each typed character.
 pub const MASK: char = '*';
 
-/// The most characters a masked field takes: its room is set aside up front, so typing never
-/// moves the text and leaves no copy of it behind.
+/// The most a masked field takes, in UTF-8 bytes (so in characters too): its room is set
+/// aside up front, so typing never moves the text, nor the password made from it, and leaves
+/// no copy of it behind.
 pub const MAX_MASKED: usize = 256;
 
 impl std::fmt::Debug for Keyboard {
@@ -305,7 +306,9 @@ impl Keyboard {
     }
 
     fn insert(&mut self, c: char) -> Typed {
-        if self.masked && self.text.len() >= MAX_MASKED {
+        // Counted in bytes, as the password it becomes: that string never outgrows its room.
+        let bytes: usize = self.text.iter().map(|t| t.len_utf8()).sum();
+        if self.masked && bytes + c.len_utf8() > MAX_MASKED {
             return Typed::Nothing;
         }
         self.text.insert(self.cursor, c);

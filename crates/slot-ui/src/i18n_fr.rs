@@ -482,6 +482,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ),
     ("Could not reach RetroAchievements", "RetroAchievements injoignable"),
     ("Sign-in failed", "Échec de la connexion"),
+    ("Signing out", "Déconnexion…"),
+    ("Unlocks are saved first.", "Les succès sont d'abord enregistrés."),
     ("Could not sign out", "Déconnexion impossible"),
     ("The card could not be written.", "Impossible d'écrire sur la carte."),
 ];

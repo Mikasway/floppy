@@ -1,6 +1,8 @@
 //! What is synced, how each console lists it, and what was agreed at the last sync.
 //!
-//! - `Saves/**`: game saves. Whole files; a deleted save is never deleted elsewhere.
+//! - `Saves/**`: game saves. Whole files; a deleted save is never deleted elsewhere. Not a
+//!   RetroAchievements token (`Saves/RetroAchievements/<account>/auth.json`): it stays on the
+//!   console that signed in, so a sign-out is not undone by a linked console.
 //! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line.
 //! - `Collections/<name>.txt`: merged line by line; a collection deleted on one side goes.
 //! - `Collections/order.txt`: whole file, as saves.
@@ -52,6 +54,12 @@ pub fn allowed(path: &str) -> bool {
         // PPSSPP also keeps hardware-specific controls and settings on its memory stick.
         ["Saves", system, folder, rest @ ..] if system.eq_ignore_ascii_case("PSP") => {
             folder.eq_ignore_ascii_case("SAVEDATA") && !rest.is_empty()
+        }
+        ["Saves", system, _, file]
+            if system.eq_ignore_ascii_case("RetroAchievements")
+                && file.eq_ignore_ascii_case("auth.json") =>
+        {
+            false
         }
         ["Saves", _, _, ..] => true,
         ["Config", _] => LISTS.contains(&path),

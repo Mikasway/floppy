@@ -457,3 +457,16 @@ fn a_masked_keyboard_takes_no_more_than_its_room() {
     }
     assert_eq!(text(&kb).chars().count(), slot_ui::MAX_MASKED);
 }
+
+#[test]
+fn a_masked_keyboard_counts_its_room_in_bytes() {
+    let mut kb = general(&"é".repeat(slot_ui::MAX_MASKED / 2 - 1)).masked();
+    select(&mut kb, "q");
+    press(&mut kb, &[Btn::A, Btn::A, Btn::A]);
+    assert_eq!(
+        text(&kb).len(),
+        slot_ui::MAX_MASKED,
+        "two fit, the third does not"
+    );
+    assert!(text(&kb).ends_with("qq"));
+}
