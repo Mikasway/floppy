@@ -1609,6 +1609,8 @@ impl App {
                 || slot_store::core_for_platform(root, stem, platform, self.state.gb_core),
                 |cart| cart.core(root, self.state.gb_core),
             );
+        // The core it was opened on, Nestopia's fallback included, whose resume took slot down.
+        let core = crate::core::installed(root, core);
         let ring = StateRing::new(root, platform, core, stem);
         match ring.retire_resume(&format_stamp(self.wall_secs())) {
             Ok(Some(to)) => eprintln!("slot: resume: moved {stem}'s state to {}", to.display()),
@@ -6210,7 +6212,7 @@ impl App {
         match core {
             Core::Pcsx | Core::Ppsspp => false,
             #[cfg(feature = "nds")]
-            Core::Dsperate => false,
+            Core::Dsperate | Core::MelonDs => false,
             _ => true,
         }
     }

@@ -634,7 +634,8 @@ impl Session {
         };
         let platform = cart.platform;
         let rom = cart.rom.clone();
-        let own = cart.core(&self.root, self.app.gb_core());
+        // The core that really opens: app.core, the resume read and every StateRing follow it.
+        let own = crate::core::installed(&self.root, cart.core(&self.root, self.app.gb_core()));
         let core = self
             .app
             .link_core()

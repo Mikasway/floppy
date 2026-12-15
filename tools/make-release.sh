@@ -84,8 +84,11 @@ aarch64-linux-gnu-strip --strip-debug -o "$TREE/System/slot" \
 git diff 8fbc6084ece5bc9b4b18a0fb6ef423df21606f49..HEAD -- . ':(exclude)card/System/*-labels.txt' \
 	> "$TREE/System/licenses/floppy-vs-slot-v1.16.0.patch"
 
+# Every core comes from BASE except geolith (built above). Until a release holds it, put
+# nestopia_libretro.so in BASE's System/ by hand: the libretro buildbot's
+# https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip, unzipped.
 for need in slot launch_frontend.sh mgba_libretro.so gpsp_libretro.so gambatte_libretro.so \
-	fceumm_libretro.so snes9x2005_plus_libretro.so snes9x_libretro.so pcsx_rearmed_libretro.so \
+	fceumm_libretro.so nestopia_libretro.so snes9x2005_plus_libretro.so snes9x_libretro.so pcsx_rearmed_libretro.so \
 	genesis_plus_gx_libretro.so geolith_libretro.so psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
 	gg-cart-labels.txt famicom-cart-labels.txt dev/dropbearmulti dev/ssh.sh; do
 	[ -f "$TREE/System/$need" ] || { echo "missing System/$need" >&2; exit 1; }
