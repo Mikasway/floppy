@@ -507,7 +507,8 @@ fn every_console_opens_on_its_own_board_with_the_title_chip_and_sockets_on_it() 
         };
         for u in places {
             let (sx, sy) = seats.at(canvas, u, seats.socket_v);
-            for (dx, dy) in [(2.0, 2.0), (62.0, 2.0), (2.0, 44.0), (62.0, 44.0)] {
+            let (sw, sh) = seats.socket_size;
+            for (dx, dy) in [(2.0, 2.0), (sw - 2.0, 2.0), (2.0, sh - 2.0), (sw - 2.0, sh - 2.0)] {
                 let (cx, cy) = ((sx + dx) as u32, (sy + dy) as u32);
                 assert!(
                     alpha(face, cx, cy) > 200,

@@ -901,13 +901,16 @@ def gg():
                keep=(ROM, (196, 82, 274, 146)), size=GG_SIZE)
 
 
-# Neo Geo, 312 x 226: one big board filling the shell, as the GBA's fills its cart: six tall chips
-# in a row across its top, under them small chips, a tall ROM, the core socket and a QFP, two big
-# mounting holes, the edge connector along its bottom; the shell the cart's own outline: the
-# shoulder up to the label window, ribbed across its foot. One core socket.
+# Neo Geo, 312 x 226: one big board filling the shell, as the GBA's fills its cart (photo of a
+# real one): six tall chips in a row across its top; under them, left to right, two small chips
+# stacked, a big mounting hole, a medium tall chip, a small square chip, a second medium tall
+# chip, a second big hole, a QFP; traces down to the edge connector along its bottom, notched.
+# The small square chip's place holds the core socket (shrunk to it, board::console_seats), the
+# second medium chip is the title chip (board::console_rom). The shell the cart's own outline: the
+# shoulder up to the label window, ribbed across its foot.
 NEO_SIZE = home_size("neogeo")
-NEO_ROM = (172, 118, 218, 186)
-NEO_SOCKET = (80, 120, 152, 174)
+NEO_ROM = (176, 118, 212, 192)
+NEO_SOCKET = (128, 126, 170, 158)
 
 
 def neogeo():
@@ -920,7 +923,20 @@ def neogeo():
         md.rectangle(sc((11, 178, 16, 186)), fill=0)
 
     b.outline(shape)
-    holes = ((64, 186), (232, 176))
+    holes = ((68, 172), (228, 172))
+
+    # Copper first: runs from the lower chips' legs down toward the connector, a bus between them.
+    for x in range(30, 46, 4):
+        b.run([(x, 178), (x, 194)], 1.0)
+    for x in range(90, 118, 5):
+        b.run([(x, 192), (x - 3, 198)], 1.0, False)
+    for x in range(180, 210, 5):
+        b.run([(x, 192), (x + 3, 198)], 1.0, False)
+    for y in range(124, 152, 6):
+        b.run([(212, y), (238, y)], 1.0, False)
+    for x in (246, 254, 262, 270):
+        b.run([(x, 162), (x, 192)], 1.0)
+    b.bus(120, 166, 176, 166, 3)
     for x, y in holes:
         b.hole(x, y, 5.5)
 
@@ -932,20 +948,22 @@ def neogeo():
         b.silk_box((x0, 20, x0 + 20, 106))
         for y in range(24, 104, 6):
             b.via(x0 + 6, y, 1.2)
-    # Under them: small chips at the left, one between the socket and the ROM, the QFP at right.
-    sop(b, (26, 122, 44, 136), (30, 30, 34))
-    sop(b, (26, 146, 44, 170), (30, 30, 34))
-    sop(b, (156, 126, 168, 140), (30, 30, 34))
-    b.qfp((240, 124, 270, 156), (40, 40, 44))
-    b.qfp(NEO_ROM, (40, 34, 42), pins=False, dot=False)
-    for i in range(12):
-        y = NEO_ROM[1] + 4 + i * (NEO_ROM[3] - NEO_ROM[1] - 8) / 11
-        for x in (NEO_ROM[0] - 3, NEO_ROM[2]):
-            b.d.rectangle(sc((x, y - 1, x + 3, y + 1)), fill=(190, 192, 196, 255))
-    b.sprinkle((50, 108, 80, 116), 3)
-    b.sprinkle((226, 108, 286, 118), 4)
-    b.sprinkle((156, 148, 166, 186), 3)
-    b.text(290, 192, "2026 Floppy.", 6, anchor="rs")
+
+    # Under them: two small chips stacked at the left, the two medium tall chips, the small
+    # square chip between them (the socket's place), the QFP at the right.
+    b.silk_box((24, 120, 50, 142))
+    sop(b, (28, 124, 46, 138), (30, 30, 34))
+    b.silk_box((24, 148, 50, 180))
+    sop(b, (28, 152, 46, 176), (30, 30, 34))
+    dip(b, (84, 118, 120, 192), (40, 34, 42))
+    dip(b, NEO_ROM, (40, 34, 42))
+    b.silk_box((140, 130, 160, 148))
+    b.qfp((144, 133, 157, 145), (30, 30, 34), pins=False)
+    b.qfp((242, 124, 272, 158), (40, 40, 44))
+    b.sprinkle((52, 110, 80, 116), 3)
+    b.sprinkle((126, 176, 170, 186), 3)
+    b.sprinkle((276, 128, 290, 176), 3)
+    b.text(288, 117, "2026 Floppy.", 6, anchor="rs")
 
     for x0, x1 in ((26, 116), (122, 146), (152, 286)):
         fingers(b, 203, 219, int((x1 - x0) / 7.5), x0, x1)

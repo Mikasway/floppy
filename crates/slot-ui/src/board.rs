@@ -116,7 +116,7 @@ pub fn console_rom(platform: Platform) -> Option<(u32, u32, u32, u32)> {
         Platform::Nes => Some((36, 238, 72, 46)),
         Platform::Snes => Some((50, 128, 56, 46)),
         Platform::Md => Some((56, 96, 120, 40)),
-        Platform::NeoGeo => Some((172, 118, 46, 68)),
+        Platform::NeoGeo => Some((176, 118, 36, 74)),
         Platform::Sms | Platform::Gg => Some((ROM_X, ROM_Y, ROM_W, ROM_H)),
         _ => None,
     }
@@ -526,10 +526,24 @@ pub fn console_seats(platform: Platform) -> Option<Seats> {
         Platform::Snes => (114.0, 190.0, 128.0),
         Platform::Md => (194.0, 194.0, 100.0),
         Platform::Sms | Platform::Gg => (203.0, 203.0, 93.0),
-        Platform::NeoGeo => (84.0, 84.0, 124.0),
+        // The Neo Geo's sits on the small square chip between its two medium ones, shrunk to it.
+        Platform::NeoGeo => return Some(shrunk(seats_on(130.0, 130.0, 128.0, size), 0.6)),
         _ => return None,
     };
     Some(seats_on(x0, x1, y, size))
+}
+
+/// `seats` with their sockets and chips `k` times their size, each still at its top-left corner.
+fn shrunk(s: Seats, k: f32) -> Seats {
+    let du = |c: f32, o: f32| o + (c - o) * k;
+    Seats {
+        chip_u: [du(s.chip_u[0], s.socket_u[0]), du(s.chip_u[1], s.socket_u[1])],
+        chip_v: du(s.chip_v, s.socket_v),
+        socket_size: (s.socket_size.0 * k, s.socket_size.1 * k),
+        chip_size: (s.chip_size.0 * k, s.chip_size.1 * k),
+        shadow_uv: (s.shadow_uv.0 * k, s.shadow_uv.1 * k),
+        ..s
+    }
 }
 
 pub fn seats(shell: Option<GbShell>) -> Seats {
