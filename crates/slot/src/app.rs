@@ -15,7 +15,7 @@ use slot_store::{
     SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
 };
 use slot_ui::{
-    board_from, board_from_shaped, draw_empty_slot, draw_footer, draw_ground, draw_sticker, ease,
+    board_from_shaped, draw_empty_slot, draw_footer, draw_ground, draw_sticker, ease,
     footer_ink, grown, lid_at, lid_from_boxed, lid_from_shaped, lift_of, repeat_gap, seats,
     shelf_cart_boxed, shelf_cart_shaped, BezelArt,
     ClockFaces, ClockPicker, ClockRow, ClockScreen, Draw, FfState, GbShell, Guide, Hud, HudKind,
@@ -11994,16 +11994,17 @@ impl App {
         let boxed = self
             .selected_cart()
             .filter(|c| c.platform.is_console() || ds(c.platform))
-            .map(|c| slot_ui::cart_box(c.platform));
+            .map(|c| (c.platform, slot_ui::cart_box(c.platform)));
         let canvas = self.canvas();
         let (board, (lid, turn)) = match boxed {
-            Some(b) => {
+            Some((platform, b)) => {
                 let shelf = shelf_cart_boxed(canvas, b, rest, scale);
-                let board = match card {
-                    true => slot_ui::board_from_card(canvas, shelf, progress),
-                    false => board_from(canvas, shelf, progress),
+                let board = slot_ui::board_opening(canvas, platform, shelf, progress);
+                let lid = match card {
+                    true => lid_from_boxed(canvas, b, shelf, progress),
+                    false => slot_ui::lid_opening(canvas, platform, shelf, progress),
                 };
-                (board, lid_from_boxed(canvas, b, shelf, progress))
+                (board, lid)
             }
             None => {
                 let shelf = shelf_cart_shaped(canvas, shell, rest, scale);
@@ -12047,11 +12048,14 @@ impl App {
                     self.core_blank_chip_face,
                 ),
             };
+            let own = self
+                .selected_cart()
+                .and_then(|c| slot_ui::console_seats(c.platform));
             self.draw_board_chip(
                 board,
                 match card {
                     true => slot_ui::CARD_SEATS,
-                    false => seats(shell),
+                    false => own.unwrap_or(seats(shell)),
                 },
                 picker.pair(),
                 sockets,

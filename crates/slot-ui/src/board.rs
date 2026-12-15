@@ -88,10 +88,11 @@ pub fn board_face(cart: &Cart) -> CartFace {
     if let Some(shell) = gb_shell_of(cart) {
         return gb_backing(bitmaps::gb_board_empty(), shell);
     }
+    let (w, h) = bitmaps::board_size(cart.platform);
     let mut face = CartFace {
         rgba: board_bitmap(cart.platform).to_vec(),
-        w: BOARD_W,
-        h: BOARD_H,
+        w,
+        h,
     };
     #[cfg(feature = "nds")]
     if cart.platform == Platform::Nds {
@@ -99,8 +100,26 @@ pub fn board_face(cart: &Cart) -> CartFace {
         over(&mut face, &marking_face_in(&rom_marking(&cart.stem), w, h), x, y);
         return face;
     }
+    if let Some((x, y, w, h)) = console_rom(cart.platform) {
+        over(&mut face, &marking_face_in(&rom_marking(&cart.stem), w, h), x, y);
+        return face;
+    }
     over(&mut face, &rom_marking_face(&cart.stem), ROM_X, ROM_Y);
     face
+}
+
+/// Where the title is inked on a home cart's board, drawn at its cart's own size
+/// (`bitmaps::board_size`, `tools/boards/make_boards.py`'s `*_ROM`): x, y, w, h. The Master System
+/// and Game Gear boards keep it where the GBA board has it.
+pub fn console_rom(platform: Platform) -> Option<(u32, u32, u32, u32)> {
+    match platform {
+        Platform::Nes => Some((36, 238, 72, 46)),
+        Platform::Snes => Some((50, 128, 56, 46)),
+        Platform::Md => Some((56, 96, 120, 40)),
+        Platform::NeoGeo => Some((176, 118, 36, 74)),
+        Platform::Sms | Platform::Gg => Some((ROM_X, ROM_Y, ROM_W, ROM_H)),
+        _ => None,
+    }
 }
 
 /// The DS card's wide ROM on `assets/nds_board.png`, where its title is inked: x, y, w, h.
@@ -479,6 +498,54 @@ pub const CARD_SEATS: Seats = Seats {
 const GBA_UNIT: f32 = BOARD_W as f32 / UNITS_W;
 const GBA_UNIT_V: f32 = BOARD_H as f32 / UNITS_H;
 
+/// Core sockets whose top-left corners lie at x0 and x1, y on a board bitmap `size` pixels big, in
+/// square units of the GBA board's width, each chip seated on its socket as on the GBA board.
+fn seats_on(x0: f32, x1: f32, y: f32, (w, h): (u32, u32)) -> Seats {
+    Seats {
+        socket_u: [x0 / GBA_UNIT, x1 / GBA_UNIT],
+        socket_v: y / GBA_UNIT,
+        chip_u: [
+            x0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+            x1 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+        ],
+        chip_v: y / GBA_UNIT + (CHIP_V - SOCKET_V),
+        units_w: w as f32 / GBA_UNIT,
+        units_h: h as f32 / GBA_UNIT,
+        bitmap_w: w as f32,
+        ..GBA_SEATS
+    }
+}
+
+/// The core sockets of a home cart's board, drawn at its cart's own size, beside its title chip
+/// (`console_rom`, `tools/boards/make_boards.py`'s `*_SOCKET(S)`): the NES's and the Super
+/// Nintendo's two, the Sega boards' and the Neo Geo's one, between the two places given.
+pub fn console_seats(platform: Platform) -> Option<Seats> {
+    let size = bitmaps::board_size(platform);
+    let (x0, x1, y) = match platform {
+        Platform::Nes => (120.0, 200.0, 238.0),
+        Platform::Snes => (114.0, 190.0, 128.0),
+        Platform::Md => (194.0, 194.0, 100.0),
+        Platform::Sms | Platform::Gg => (203.0, 203.0, 93.0),
+        // The Neo Geo's sits on the small square chip between its two medium ones, shrunk to it.
+        Platform::NeoGeo => return Some(shrunk(seats_on(130.0, 130.0, 128.0, size), 0.6)),
+        _ => return None,
+    };
+    Some(seats_on(x0, x1, y, size))
+}
+
+/// `seats` with their sockets and chips `k` times their size, each still at its top-left corner.
+fn shrunk(s: Seats, k: f32) -> Seats {
+    let du = |c: f32, o: f32| o + (c - o) * k;
+    Seats {
+        chip_u: [du(s.chip_u[0], s.socket_u[0]), du(s.chip_u[1], s.socket_u[1])],
+        chip_v: du(s.chip_v, s.socket_v),
+        socket_size: (s.socket_size.0 * k, s.socket_size.1 * k),
+        chip_size: (s.chip_size.0 * k, s.chip_size.1 * k),
+        shadow_uv: (s.shadow_uv.0 * k, s.shadow_uv.1 * k),
+        ..s
+    }
+}
+
 pub fn seats(shell: Option<GbShell>) -> Seats {
     match shell {
         None => GBA_SEATS,
@@ -569,7 +636,7 @@ pub fn grown(p: Placed, by: f32) -> Placed {
     }
 }
 
-fn lerp(a: Placed, b: Placed, t: f32) -> Placed {
+pub(crate) fn lerp(a: Placed, b: Placed, t: f32) -> Placed {
     Placed {
         x: a.x + (b.x - a.x) * t,
         y: a.y + (b.y - a.y) * t,

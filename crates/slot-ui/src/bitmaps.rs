@@ -234,36 +234,54 @@ pub fn psp_board() -> &'static [u8] {
 /// The NES cart's board, from `assets/nes_board.png` (`tools/boards/make_boards.py`).
 pub fn nes_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(NES_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(NES_BOARD_PNG, Platform::Nes, &P)
+}
+
+/// The size a console's board and what it lies in are drawn at: a home cart's are its shelf
+/// cart's own (its console's default mould), so it opens without stretching; the rest the boards'
+/// canvas.
+pub fn board_size(platform: Platform) -> (u32, u32) {
+    crate::home::HomeMould::default_for(platform)
+        .map(|m| m.own_size())
+        .unwrap_or((BOARD_W, BOARD_H))
+}
+
+fn load_board(
+    bytes: &'static [u8],
+    platform: Platform,
+    slot: &'static OnceLock<Vec<u8>>,
+) -> &'static [u8] {
+    let (w, h) = board_size(platform);
+    load(bytes, w, h, slot)
 }
 
 /// The Super Nintendo cart's board, from `assets/snes_board.png`.
 pub fn snes_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SNES_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(SNES_BOARD_PNG, Platform::Snes, &P)
 }
 
 /// The Mega Drive cart's board, from `assets/md_board.png`.
 pub fn md_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(MD_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(MD_BOARD_PNG, Platform::Md, &P)
 }
 
 /// The Master System cart's board, from `assets/sms_board.png`.
 pub fn sms_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SMS_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(SMS_BOARD_PNG, Platform::Sms, &P)
 }
 
 /// The Game Gear cart's board, from `assets/gg_board.png`.
 pub fn gg_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(GG_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(GG_BOARD_PNG, Platform::Gg, &P)
 }
 
 pub fn neogeo_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(NEOGEO_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(NEOGEO_BOARD_PNG, Platform::NeoGeo, &P)
 }
 
 /// The DS game card's board, from `assets/nds_board.png` (`tools/boards/make_boards.py`).
@@ -291,7 +309,8 @@ pub fn console_interior(platform: Platform) -> Option<&'static [u8]> {
         Platform::Nds => (8, NDS_INTERIOR_PNG),
         _ => return None,
     };
-    Some(load(png, BOARD_W, BOARD_H, &P[i]))
+    let (w, h) = board_size(platform);
+    Some(load(png, w, h, &P[i]))
 }
 
 pub fn socket() -> &'static [u8] {
