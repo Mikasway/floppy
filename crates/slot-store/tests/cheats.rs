@@ -47,3 +47,48 @@ fn the_file_is_found_whatever_its_case_and_saved_in_place() {
     let found = find_cheats(d.path(), Platform::Snes, "ActRaiser").unwrap();
     assert_eq!(read_cheats(&found).unwrap().len(), 2);
 }
+
+#[test]
+fn finalburn_neo_option_cheats_become_one_cheat_per_value() {
+    use slot_store::{merge_cheats, option_cheat_list, option_key};
+    let options = vec![
+        (
+            "fbneo-cheat-0-mslug-Infinite_Time".to_string(),
+            "Infinite Time".to_string(),
+            vec!["0 - Disabled".to_string(), "1 - Enabled".to_string()],
+        ),
+        (
+            "fbneo-cheat-1-mslug-Select_Starting_Mission".to_string(),
+            "Select Starting Mission".to_string(),
+            vec![
+                "0 - Disabled".to_string(),
+                "1 - Mission 2".to_string(),
+                "2 - Mission 3".to_string(),
+            ],
+        ),
+    ];
+    let list = option_cheat_list(&options);
+    let names: Vec<&str> = list.iter().map(|c| c.desc.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Infinite Time",
+            "Select Starting Mission: Mission 2",
+            "Select Starting Mission: Mission 3"
+        ]
+    );
+    assert_eq!(list[0].code, "option:fbneo-cheat-0-mslug-Infinite_Time=1 - Enabled");
+    assert_eq!(option_key(&list[0].code), Some("fbneo-cheat-0-mslug-Infinite_Time"));
+    assert_eq!(option_key("01234567"), None);
+    assert!(list.iter().all(|c| !c.enabled));
+
+    let mut saved = list.clone();
+    saved[2].enabled = true;
+    let merged = merge_cheats(option_cheat_list(&options), &saved);
+    assert_eq!(merged.iter().filter(|c| c.enabled).count(), 1);
+    assert!(merged[2].enabled, "what was on stays on");
+    let path = std::env::temp_dir().join(format!("slot-option-cheats-{}.cht", std::process::id()));
+    slot_store::write_cheats(&path, &merged).unwrap();
+    assert_eq!(slot_store::read_cheats(&path).unwrap(), merged, "the codes survive the file");
+    let _ = std::fs::remove_file(path);
+}

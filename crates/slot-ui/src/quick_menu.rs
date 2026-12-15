@@ -178,10 +178,12 @@ pub enum QuickRow {
     GameFilter,
     GameFraming,
     RestoreGameScreen,
+    NeoGeoBios,
+    NeoGeoRegion,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 167 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 169 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -351,6 +353,8 @@ impl QuickRow {
         QuickRow::GameFilter,
         QuickRow::GameFraming,
         QuickRow::RestoreGameScreen,
+        QuickRow::NeoGeoBios,
+        QuickRow::NeoGeoRegion,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -562,11 +566,13 @@ impl QuickRow {
         QuickRow::GbStretch,
     ];
 
-    pub const GAME: [QuickRow; 8] = [
+    pub const GAME: [QuickRow; 10] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Rewind,
         QuickRow::SnesCore,
+        QuickRow::NeoGeoBios,
+        QuickRow::NeoGeoRegion,
         QuickRow::Rumble,
         QuickRow::LeftStick,
         QuickRow::ResumeInsert,
@@ -665,6 +671,8 @@ impl QuickRow {
             | QuickRow::FastForwardSound
             | QuickRow::Rewind
             | QuickRow::SnesCore
+            | QuickRow::NeoGeoBios
+            | QuickRow::NeoGeoRegion
             | QuickRow::Rumble
             | QuickRow::LeftStick
             | QuickRow::ResumeInsert
@@ -889,6 +897,8 @@ impl QuickRow {
             QuickRow::PixelMode => "Pixel Mode",
             QuickRow::BootScreen => "Boot Screen",
             QuickRow::SnesCore => "SNES Core",
+            QuickRow::NeoGeoBios => "Neo Geo BIOS",
+            QuickRow::NeoGeoRegion => "Neo Geo Region",
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",
@@ -1215,10 +1225,17 @@ pub enum QuickValue {
     English,
     Snes9x2005,
     Snes9x,
+    Auto,
+    Aes,
+    Mvs,
+    UniBios,
+    Europe,
+    Usa,
+    Japan,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 68] = [
+    pub const ALL: [QuickValue; 75] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1287,6 +1304,13 @@ impl QuickValue {
         QuickValue::English,
         QuickValue::Snes9x2005,
         QuickValue::Snes9x,
+        QuickValue::Auto,
+        QuickValue::Aes,
+        QuickValue::Mvs,
+        QuickValue::UniBios,
+        QuickValue::Europe,
+        QuickValue::Usa,
+        QuickValue::Japan,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1346,6 +1370,13 @@ impl QuickValue {
             QuickValue::English => "English",
             QuickValue::Snes9x2005 => "Snes9x 2005",
             QuickValue::Snes9x => "Snes9x",
+            QuickValue::Auto => "Auto",
+            QuickValue::Aes => "AES",
+            QuickValue::Mvs => "MVS",
+            QuickValue::UniBios => "Universe BIOS",
+            QuickValue::Europe => "Europe",
+            QuickValue::Usa => "USA",
+            QuickValue::Japan => "Japan",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",

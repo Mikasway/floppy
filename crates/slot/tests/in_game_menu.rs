@@ -108,6 +108,8 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
             &[
                 QuickRow::Disc,
                 QuickRow::SnesCore,
+                QuickRow::NeoGeoBios,
+                QuickRow::NeoGeoRegion,
                 QuickRow::Palette,
                 QuickRow::Bezel,
                 QuickRow::Overlay,
@@ -126,6 +128,8 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
             &[
                 QuickRow::Disc,
                 QuickRow::SnesCore,
+                QuickRow::NeoGeoBios,
+                QuickRow::NeoGeoRegion,
                 QuickRow::Bezel,
                 QuickRow::Overlay,
                 QuickRow::Scale,

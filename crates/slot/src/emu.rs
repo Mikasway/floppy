@@ -131,9 +131,14 @@ struct Shared {
     locked: AtomicBool,
     present_ns: AtomicU64,
     requested: AtomicBool,
+    /// The cheats the core offers as its own options, once it has loaded the game.
+    option_cheats: Mutex<Option<OptionCheats>>,
     clock: Mutex<Clock>,
     clocked: Condvar,
 }
+
+/// A core's option cheats: key, name, values (the first off).
+pub type OptionCheats = Vec<(String, String, Vec<String>)>;
 
 #[derive(Default)]
 struct Clock {
@@ -237,6 +242,7 @@ impl EmuHandle {
             locked: AtomicBool::new(false),
             present_ns: AtomicU64::new(PRESENT.as_nanos() as u64),
             requested: AtomicBool::new(false),
+            option_cheats: Mutex::new(None),
             clock: Mutex::new(Clock::default()),
             clocked: Condvar::new(),
         });
@@ -285,6 +291,15 @@ impl EmuHandle {
 
     pub fn peer_ended(&self) -> bool {
         self.shared.peer_ended.load(Ordering::Relaxed)
+    }
+
+    /// The cheats the core offers as its own options (FinalBurn Neo), once, after it loaded.
+    pub fn take_option_cheats(&self) -> Option<OptionCheats> {
+        self.shared
+            .option_cheats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
     }
 
     pub fn bios_mismatch(&self) -> bool {
@@ -663,6 +678,10 @@ impl Worker {
             }
         }
         self.publish_discs(&*core);
+        let offered = core.option_cheats();
+        if !offered.is_empty() {
+            *self.shared.option_cheats.lock().unwrap_or_else(|e| e.into_inner()) = Some(offered);
+        }
         let av = core.av_info();
         let device_hz = match ring.sample_rate() {
             0 => av.sample_rate,

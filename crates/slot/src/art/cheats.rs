@@ -16,6 +16,8 @@ use crate::update::UpdateFail;
 const DB_API: &str = "https://api.github.com/repos/libretro/libretro-database/git/trees/";
 const DB_RAW: &str = "https://raw.githubusercontent.com/libretro/libretro-database/master/cht/";
 const CACHE: &str = "Cache/cheats";
+/// FinalBurn Neo's own cheat files, one per set, as the core reads them.
+const FBNEO_RAW: &str = "https://raw.githubusercontent.com/finalburnneo/FBNeo-cheats/master/cheats/";
 const LIST_FRESH: Duration = Duration::from_secs(30 * 24 * 3600);
 
 /// The devices libretro names its files after: the same game under each is one game.
@@ -251,7 +253,66 @@ pub fn fetch_missing(
         }
         landed += 1;
     }
+    landed += fetch_fbneo_missing(root, fetch, cancelled)?;
     Ok(landed)
+}
+
+/// The Neo Geo sets FinalBurn Neo plays (a .zip) whose own cheat file is not on the card yet,
+/// nor known to be missing upstream.
+pub fn fbneo_missing(root: &Path) -> Vec<Cart> {
+    let bios = crate::root::bios_dir(root);
+    slot_store::scan(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|c| c.platform == Platform::NeoGeo && slot_store::archive::is_zip(&c.rom))
+        .filter(|c| {
+            let ini = slot_store::fbneo_cheat_ini(&bios, &c.stem);
+            !ini.is_file() && !none_marker(&ini).is_file()
+        })
+        .collect()
+}
+
+/// Beside a set's cheat file: FinalBurn Neo has none for the set, so it is not asked again.
+fn none_marker(ini: &Path) -> PathBuf {
+    let name = ini.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    ini.with_file_name(format!(".{name}.none"))
+}
+
+/// Fetches FinalBurn Neo's cheat file of every Neo Geo set without one into
+/// `BIOS/fbneo/cheats/<set>.ini`, where the core reads it as the game opens and offers each cheat
+/// as an option. How many sets got theirs.
+pub fn fetch_fbneo_missing(
+    root: &Path,
+    fetch: Fetch,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<usize, UpdateFail> {
+    let bios = crate::root::bios_dir(root);
+    let mut landed = 0;
+    for cart in fbneo_missing(root) {
+        if cancelled() {
+            break;
+        }
+        let set = cart.stem.to_ascii_lowercase();
+        let ini = slot_store::fbneo_cheat_ini(&bios, &set);
+        let (path, body) = match fetch(&format!("{FBNEO_RAW}{}.ini", encode(&set))) {
+            Ok(body) if looks_like_ini(&body) => (ini, body),
+            Ok(_) | Err(UpdateFail::Download) => (none_marker(&ini), Vec::new()),
+            Err(e) => return Err(e),
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|_| UpdateFail::Space)?;
+        }
+        super::make::write_replacing(&path, &body).map_err(|_| UpdateFail::Space)?;
+        landed += usize::from(!body.is_empty());
+    }
+    Ok(landed)
+}
+
+/// A FinalBurn Neo cheat file names its cheats `cheat "..."`.
+pub fn looks_like_ini(body: &[u8]) -> bool {
+    String::from_utf8_lossy(body)
+        .lines()
+        .any(|l| l.trim_start().starts_with("cheat \""))
 }
 
 #[cfg(test)]
@@ -315,5 +376,44 @@ mod tests {
             ["Score", "Blocks"]
         );
         assert!(got.iter().all(|c| !c.enabled), "a new cheat starts off");
+    }
+
+    #[test]
+    fn a_finalburn_neo_cheat_file_is_told_from_an_error_page() {
+        assert!(looks_like_ini(b"cheat \"Infinite Time\"\ndefault 0\n0 \"Disabled\"\n"));
+        assert!(!looks_like_ini(b"404: Not Found"));
+        assert_eq!(
+            none_marker(Path::new("BIOS/fbneo/cheats/mslug.ini")),
+            Path::new("BIOS/fbneo/cheats/.mslug.ini.none")
+        );
+    }
+
+    #[test]
+    fn every_neo_geo_set_gets_its_file_or_a_mark_that_it_has_none() {
+        let d = tempfile::tempdir().unwrap();
+        let games = d.path().join("Games/NEOGEO");
+        std::fs::create_dir_all(&games).unwrap();
+        for set in ["mslug", "nocheat"] {
+            let file = std::fs::File::create(games.join(format!("{set}.zip"))).unwrap();
+            let mut z = zip::ZipWriter::new(file);
+            z.start_file("rom.bin", zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut z, b"x").unwrap();
+            z.finish().unwrap();
+        }
+        assert_eq!(fbneo_missing(d.path()).len(), 2);
+        let asked = std::cell::RefCell::new(Vec::new());
+        let fetch = |url: &str| {
+            asked.borrow_mut().push(url.to_string());
+            match url.ends_with("/mslug.ini") {
+                true => Ok(b"cheat \"Infinite Time\"\n".to_vec()),
+                false => Err(UpdateFail::Download),
+            }
+        };
+        assert_eq!(fetch_fbneo_missing(d.path(), &fetch, &|| false).unwrap(), 1);
+        let bios = crate::root::bios_dir(d.path());
+        assert!(slot_store::fbneo_cheat_ini(&bios, "mslug").is_file());
+        assert!(!slot_store::fbneo_cheat_ini(&bios, "nocheat").is_file());
+        assert!(fbneo_missing(d.path()).is_empty(), "a set without cheats is not asked again");
+        assert_eq!(asked.borrow().len(), 2);
     }
 }

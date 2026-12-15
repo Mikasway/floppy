@@ -438,6 +438,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("WarioWare smoke", "WarioWare fumé"),
     ("BIOS does not match", "BIOS différent"),
     ("SNES Core", "Cœur SNES"),
+    ("Neo Geo BIOS", "BIOS Neo Geo"),
+    ("Neo Geo Region", "Région Neo Geo"),
     ("Sync", "Synchro"),
     ("Linked Consoles", "Consoles liées"),
     ("Sync Now", "Synchroniser"),
