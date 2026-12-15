@@ -48,6 +48,7 @@ mod shell;
 mod shot_viewer;
 mod silhouette;
 mod slot_chrome;
+mod socket_label;
 #[cfg(feature = "nds")]
 pub use box_screen::BoxScreen;
 pub mod hand;

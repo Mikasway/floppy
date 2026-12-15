@@ -8,6 +8,7 @@ use crate::cart::{
 use crate::shelf::foot_y;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::ease;
+use crate::socket_label;
 use crate::text;
 
 pub const BOARD_W: u32 = CART_W;
@@ -154,7 +155,13 @@ fn ink_band(
     strength: f32,
 ) {
     let band = band.min(face.h.saturating_sub(top));
-    for (i, a) in text::coverage(face.w, band, layout).into_iter().enumerate() {
+    let cov = text::coverage(face.w, band, layout);
+    ink_rows(face, top, cov, ink, strength);
+}
+
+/// `cov`, a coverage as wide as `face` from row `top` down, inked over it.
+fn ink_rows(face: &mut CartFace, top: u32, cov: Vec<u8>, ink: [u8; 3], strength: f32) {
+    for (i, a) in cov.into_iter().enumerate() {
         let a = (a as f32 * strength).round() as u8;
         if a == 0 {
             continue;
@@ -171,9 +178,8 @@ fn ink_band(
     }
 }
 
-fn ink_turned(face: &mut CartFace, layout: &text::Layout, ink: [u8; 3], strength: f32) {
-    let band = face.w;
-    let cov = text::coverage(face.h, band, layout);
+/// `cov`, a coverage `face.h` long and `face.w` across, inked up the face as a turned name.
+fn ink_turned(face: &mut CartFace, cov: Vec<u8>, ink: [u8; 3], strength: f32) {
     for (i, a) in cov.into_iter().enumerate() {
         let a = (a as f32 * strength).round() as u8;
         if a == 0 {
@@ -292,7 +298,9 @@ pub const CHIP_H: u32 = 41;
 pub const SHADOW_W: u32 = 66;
 pub const SHADOW_H: u32 = 12;
 
-const NAME_PX: f32 = 17.0;
+const NAME_PX: f32 = 20.0;
+/// Across a Game Boy chip, the room its turned name has.
+const GB_BODY: f32 = 40.0;
 const NAME_MIN_PX: f32 = 8.0;
 const SOCKET_INK: [u8; 3] = [0xee, 0xf5, 0xe6];
 const CHIP_INK: [u8; 3] = [0xf2, 0xf2, 0xf2];
@@ -663,9 +671,9 @@ pub fn socket_face(core: Core) -> CartFace {
 
 pub fn socket_face_text(name: &str) -> CartFace {
     let mut face = bitmap_face(bitmaps::socket(), SOCKET_W, SOCKET_H);
-    if let Some(layout) = name_layout(name, (SOCKET_W - 12) as f32) {
-        ink_band(&mut face, 4, 37, &layout, SOCKET_INK, 0.5);
-    }
+    let m = socket_label::fit(name, (SOCKET_W - 8) as f32, 37.0, NAME_PX, NAME_MIN_PX);
+    let cov = socket_label::coverage(SOCKET_W, 37, &m);
+    ink_rows(&mut face, 4, cov, SOCKET_INK, 0.5);
     face
 }
 
@@ -678,9 +686,9 @@ pub fn chip_face(core: Option<Core>) -> CartFace {
 
 pub fn chip_face_text(name: &str) -> CartFace {
     let mut face = bitmap_face(bitmaps::chip(), CHIP_W, CHIP_H);
-    if let Some(layout) = name_layout(name, (CHIP_W - 8) as f32) {
-        ink_band(&mut face, 4, 34, &layout, CHIP_INK, 1.0);
-    }
+    let m = socket_label::fit(name, (CHIP_W - 6) as f32, 34.0, NAME_PX, NAME_MIN_PX);
+    let cov = socket_label::coverage(CHIP_W, 34, &m);
+    ink_rows(&mut face, 4, cov, CHIP_INK, 1.0);
     padded(&face, TURN_PAD)
 }
 
@@ -690,16 +698,14 @@ pub fn gb_socket_face(core: Core) -> CartFace {
         w: GB_CHIP_W,
         h: GB_CHIP_H,
     };
-    if let Some(layout) = name_layout(core.text(), (GB_CHIP_H - 12) as f32) {
-        ink_turned(&mut face, &layout, SOCKET_INK, 0.5);
-    }
+    ink_turned(&mut face, gb_marking(core.text()), SOCKET_INK, 0.5);
     face
 }
 
 pub fn gb_chip_face(core: Option<Core>) -> CartFace {
     let mut face = bitmap_face(bitmaps::gb_chip(), GB_CHIP_W, GB_CHIP_H);
-    if let Some(layout) = core.and_then(|c| name_layout(c.text(), (GB_CHIP_H - 12) as f32)) {
-        ink_turned(&mut face, &layout, CHIP_INK, 1.0);
+    if let Some(core) = core {
+        ink_turned(&mut face, gb_marking(core.text()), CHIP_INK, 1.0);
     }
     padded(&face, TURN_PAD)
 }
@@ -718,16 +724,8 @@ pub fn chip_shadow_face() -> CartFace {
     CartFace { rgba, w, h }
 }
 
-fn name_layout(name: &str, max_w: f32) -> Option<text::Layout> {
-    let font = text::label_font()?;
-    let tracking = |px: f32| (px * 0.10).round();
-    let mut px = NAME_PX;
-    while px > NAME_MIN_PX && text::line_width(font, name, px, tracking(px)) > max_w {
-        px -= 1.0;
-    }
-    Some(text::Layout {
-        lines: vec![name.to_string()],
-        px,
-        tracking: tracking(px),
-    })
+/// A Game Boy chip's name, along its length, across its body.
+fn gb_marking(name: &str) -> Vec<u8> {
+    let m = socket_label::fit(name, (GB_CHIP_H - 10) as f32, GB_BODY, NAME_PX, NAME_MIN_PX);
+    socket_label::coverage(GB_CHIP_H, GB_CHIP_W, &m)
 }
