@@ -109,6 +109,12 @@ pub trait RetroCore: Send {
     }
     /// Turns on these cheat codes, and only these: an empty list turns them all off.
     fn set_cheats(&mut self, _codes: &[String]) {}
+    /// The cheats a core offers as its own options (FinalBurn Neo: the set's .ini): key, name
+    /// and values, the first value being off. `set_cheats` turns one on as
+    /// `option:<key>=<value>`.
+    fn option_cheats(&self) -> Vec<(String, String, Vec<String>)> {
+        Vec::new()
+    }
     fn takes_xy(&self) -> bool {
         false
     }

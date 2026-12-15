@@ -522,6 +522,10 @@ pub struct SlotState {
     pub nickname: String,
     pub gb_core: Core,
     pub snes_core: Core,
+    pub neogeo_bios: crate::NeoGeoBios,
+    pub neogeo_region: crate::NeoGeoRegion,
+    /// Preemptive Frames on cartridge games: 0 off, 1 or 2 frames.
+    pub preemptive_frames: u8,
     pub left_stick_dpad: bool,
     pub lid_off_min: Option<u8>,
     pub bezel_gba: BezelPick,
@@ -812,6 +816,9 @@ impl Default for SlotState {
             nickname: String::new(),
             gb_core: Core::Gambatte,
             snes_core: Core::Snes9x2005,
+            neogeo_bios: crate::NeoGeoBios::Auto,
+            neogeo_region: crate::NeoGeoRegion::Usa,
+            preemptive_frames: 0,
             left_stick_dpad: true,
             lid_off_min: None,
             bezel_gba: BezelPick::Ags102,
@@ -972,6 +979,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     }
     text.push_str(&format!("gb_core={}\n", s.gb_core.as_str()));
     text.push_str(&format!("snes_core={}\n", s.snes_core.as_str()));
+    text.push_str(&format!("neogeo_bios={}\n", s.neogeo_bios.as_str()));
+    text.push_str(&format!("neogeo_region={}\n", s.neogeo_region.as_str()));
+    text.push_str(&format!("preemptive_frames={}\n", s.preemptive_frames));
     text.push_str(&format!("left_stick_dpad={}\n", s.left_stick_dpad as u8));
     text.push_str(&format!("resume_insert={}\n", s.resume_insert as u8));
     text.push_str(&format!("resume_power_on={}\n", s.resume_power_on as u8));
@@ -1091,6 +1101,9 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut nickname = None;
     let mut gb_core = None;
     let mut snes_core = None;
+    let mut neogeo_bios = None;
+    let mut neogeo_region = None;
+    let mut preemptive_frames = None;
     let mut left_stick_dpad = None;
     let mut lid_off_min = None;
     let mut bezel_gba = None;
@@ -1168,6 +1181,9 @@ fn parse(text: &str) -> Option<SlotState> {
             "nickname" => nickname = Some(value.to_string()),
             "gb_core" => gb_core = Core::parse(value).filter(|c| c.runs(Platform::Gb)),
             "snes_core" => snes_core = Core::parse(value).filter(|c| c.runs(Platform::Snes)),
+            "neogeo_bios" => neogeo_bios = crate::NeoGeoBios::parse(value),
+            "neogeo_region" => neogeo_region = crate::NeoGeoRegion::parse(value),
+            "preemptive_frames" => preemptive_frames = value.trim().parse::<u8>().ok().filter(|n| *n <= 2),
             "left_stick_dpad" => left_stick_dpad = flag(value),
             "lid_off_min" => lid_off_min = value.parse().ok().filter(|m| LID_OFF_MIN.contains(m)),
             "bezel_gba" => bezel_gba = Some(BezelPick::parse(value)),
@@ -1274,6 +1290,9 @@ fn parse(text: &str) -> Option<SlotState> {
         nickname: nickname.unwrap_or_default(),
         gb_core: gb_core.unwrap_or(Core::Mgba),
         snes_core: snes_core.unwrap_or(fallback.snes_core),
+        neogeo_bios: neogeo_bios.unwrap_or(fallback.neogeo_bios),
+        neogeo_region: neogeo_region.unwrap_or(fallback.neogeo_region),
+        preemptive_frames: preemptive_frames.unwrap_or(fallback.preemptive_frames),
         left_stick_dpad: left_stick_dpad.unwrap_or(fallback.left_stick_dpad),
         lid_off_min,
         bezel_gba: bezel_gba.unwrap_or(fallback.bezel_gba),

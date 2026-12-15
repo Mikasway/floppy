@@ -22,6 +22,7 @@ mod gba;
 mod guides;
 pub mod header_index;
 pub mod ini;
+mod neo_geo;
 #[cfg(feature = "nds")]
 mod nds_header;
 pub mod overlay;
@@ -40,8 +41,12 @@ pub use bindings::{
     ShortcutKeys, COLLECTION_ACTIONS, SHELF_ACTIONS,
 };
 pub use cheats::{
-    cheat_path, enabled_codes, find_cheats, format_cheats, parse_cheats, read_cheats,
-    write_cheats, Cheat, CHEATS_DIR,
+    cheat_path, enabled_codes, find_cheats, format_cheats, merge_cheats, option_cheat_list,
+    option_key, parse_cheats, read_cheats, write_cheats, Cheat, CHEATS_DIR, OPTION_CHEAT,
+};
+pub use neo_geo::{
+    fbneo_cheat_ini, fbneo_neogeo_mode, geolith_region, geolith_system, neo_geo_bioses,
+    neo_geo_choice, set_neo_geo_choice, usable_bios, NeoGeoBios, NeoGeoBioses, NeoGeoRegion,
 };
 pub use cart_shell::{Outline, ShellChoice, ShellFinish, CART_SHELL_FILE, LABELS_SHELL_FILE};
 pub use collections::{

@@ -1473,6 +1473,7 @@ impl App {
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
         slot_ui::text::set_pixel(app.state.pixel_ui);
         slot_store::set_default_snes_core(app.state.snes_core);
+        slot_store::set_neo_geo_choice(app.state.neogeo_bios, app.state.neogeo_region);
         let turbo_off = slot_store::legacy_turbo_off(root);
         app.install_wallpapers(root);
         let sync = crate::sync::conf::SyncConf::load(root);
@@ -3072,8 +3073,13 @@ impl App {
         if self.discs.is_none() {
             hidden.push(QuickRow::Disc);
         }
-        // The core is chosen before a game starts, not under it.
+        // The core is chosen before a game starts, not under it, and so is the Neo Geo's BIOS.
         hidden.push(QuickRow::SnesCore);
+        hidden.push(QuickRow::NeoGeoBios);
+        hidden.push(QuickRow::NeoGeoRegion);
+        if !Self::preempts(self.core) {
+            hidden.push(QuickRow::Preemptive);
+        }
         if !self.palette_live {
             hidden.push(QuickRow::Palette);
         }
@@ -3371,6 +3377,21 @@ impl App {
             QuickRow::SnesCore => Some(match self.state.snes_core {
                 Core::Snes9x => QuickValue::Snes9x,
                 _ => QuickValue::Snes9x2005,
+            }),
+            QuickRow::NeoGeoBios => Some(match self.state.neogeo_bios {
+                slot_store::NeoGeoBios::Auto => QuickValue::Auto,
+                slot_store::NeoGeoBios::Aes => QuickValue::Aes,
+                slot_store::NeoGeoBios::Mvs => QuickValue::Mvs,
+                slot_store::NeoGeoBios::UniBios => QuickValue::UniBios,
+            }),
+            QuickRow::Preemptive => Some(match self.state.preemptive_frames {
+                0 => QuickValue::Off,
+                n => QuickValue::level(n),
+            }),
+            QuickRow::NeoGeoRegion => Some(match self.state.neogeo_region {
+                slot_store::NeoGeoRegion::Europe => QuickValue::Europe,
+                slot_store::NeoGeoRegion::Usa => QuickValue::Usa,
+                slot_store::NeoGeoRegion::Japan => QuickValue::Japan,
             }),
             QuickRow::Language => Some(match self.state.language {
                 Language::French => QuickValue::French,
@@ -6143,6 +6164,26 @@ impl App {
         self.core
     }
 
+    /// Whether a core can play Preemptive Frames: the cartridge cores, whose states are small
+    /// enough to keep every frame. The disc consoles' are not.
+    pub fn preempts(core: Core) -> bool {
+        match core {
+            Core::Pcsx | Core::Ppsspp => false,
+            #[cfg(feature = "nds")]
+            Core::Dsperate => false,
+            _ => true,
+        }
+    }
+
+    /// Preemptive Frames for the game playing (Settings > Game): off on the disc consoles and
+    /// while two consoles play together.
+    pub fn preemptive_frames(&self) -> u8 {
+        match Self::preempts(self.core) && !self.link_active() {
+            true => self.state.preemptive_frames.min(2),
+            false => 0,
+        }
+    }
+
     pub fn set_join_target(&mut self, ap: Option<HostAp>) {
         self.join_target = ap;
     }
@@ -7632,6 +7673,9 @@ impl App {
             | QuickRow::Language
             | QuickRow::Disc
             | QuickRow::SnesCore
+            | QuickRow::NeoGeoBios
+            | QuickRow::NeoGeoRegion
+            | QuickRow::Preemptive
             | QuickRow::KidMode
             | QuickRow::KidShelf
             | QuickRow::Wallpaper
@@ -7976,6 +8020,17 @@ impl App {
                     _ => Core::Snes9x,
                 };
                 slot_store::set_default_snes_core(s.snes_core);
+            }
+            QuickRow::Preemptive => {
+                s.preemptive_frames = (s.preemptive_frames.min(2) + if right { 1 } else { 2 }) % 3;
+            }
+            QuickRow::NeoGeoBios => {
+                s.neogeo_bios = s.neogeo_bios.step(right);
+                slot_store::set_neo_geo_choice(s.neogeo_bios, s.neogeo_region);
+            }
+            QuickRow::NeoGeoRegion => {
+                s.neogeo_region = s.neogeo_region.step(right);
+                slot_store::set_neo_geo_choice(s.neogeo_bios, s.neogeo_region);
             }
             QuickRow::WallpaperTint => s.wallpaper_tint = s.wallpaper_tint.step(right),
             QuickRow::ScreenGeneral
@@ -8937,6 +8992,11 @@ impl App {
             let state = self.led_state();
             self.set_led(state);
         }
+        // Over the game only: the shelf shows the battery in its footer already.
+        let low = matches!(self.phase, Phase::Playing { .. })
+            && self.in_game_menu.is_none()
+            && slot_ui::battery_low(self.battery);
+        self.hud.set_low_battery(low);
         if let Some(GameMenu::Linked {
             since,
             opened: false,
@@ -17228,6 +17288,15 @@ impl App {
         };
         cheat.enabled = !cheat.enabled;
         let on = cheat.enabled;
+        // One value per option: turning one on turns the option's other values off.
+        if let Some(key) = slot_store::option_key(&cheat.code).filter(|_| on).map(str::to_string) {
+            let picked = list.selected;
+            for (at, other) in list.cheats.iter_mut().enumerate() {
+                if at != picked && slot_store::option_key(&other.code) == Some(key.as_str()) {
+                    other.enabled = false;
+                }
+            }
+        }
         if let Err(e) = slot_store::write_cheats(&list.path, &list.cheats) {
             eprintln!("slot: cheats: {}: {e}", list.path.display());
         }
@@ -17297,6 +17366,35 @@ impl App {
 
     pub fn take_cheats_wanted(&mut self) -> Option<Vec<String>> {
         self.cheats_wanted.take()
+    }
+
+    /// The cheats the core offers as its own options (FinalBurn Neo reads the set's own cheat
+    /// file): written to the game's cheat file so the Cheats page lists them, those that were on
+    /// staying on and turned on again.
+    pub fn adopt_option_cheats(&mut self, offered: &[(String, String, Vec<String>)]) {
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let Some((platform, stem)) = self.seated_cart().map(|c| (c.platform, c.stem.clone())) else {
+            return;
+        };
+        let path = slot_store::find_cheats(&root, platform, &stem)
+            .unwrap_or_else(|| slot_store::cheat_path(&root, platform, &stem));
+        let saved = slot_store::read_cheats(&path).unwrap_or_default();
+        let mut list = slot_store::merge_cheats(slot_store::option_cheat_list(offered), &saved);
+        // A cheat put in the file by hand, not an option, stays.
+        list.extend(saved.iter().filter(|c| slot_store::option_key(&c.code).is_none()).cloned());
+        if list != saved {
+            if let Err(e) = slot_store::write_cheats(&path, &list) {
+                eprintln!("slot: cheats: {}: {e}", path.display());
+                return;
+            }
+        }
+        self.has_cheats = !list.is_empty();
+        let codes = slot_store::enabled_codes(&list);
+        if !codes.is_empty() {
+            self.cheats_wanted = Some(codes);
+        }
     }
 
     fn open_guide(&mut self) {

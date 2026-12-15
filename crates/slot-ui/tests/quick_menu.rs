@@ -194,7 +194,10 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Fast Forward",
             "Fast Forward Sound",
             "Rewind",
+            "Preemptive Frames",
             "SNES Core",
+            "Neo Geo BIOS",
+            "Neo Geo Region",
             "Rumble",
             "Left Stick as D-Pad",
             "Resume on Insert",
@@ -367,6 +370,13 @@ fn the_values_read_as_the_menu_prints_them() {
             "English",
             "Snes9x 2005",
             "Snes9x",
+            "Auto",
+            "AES",
+            "MVS",
+            "Universe BIOS",
+            "Europe",
+            "USA",
+            "Japan",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

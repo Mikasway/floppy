@@ -140,9 +140,11 @@ fn open_named(
     } else {
         root::saves_dir(root)
     };
-    let neo_geo = if bios.join("aes.zip").is_file() { "aes" } else { "mvs" };
-    let neo_options = [("geolith_system_type", neo_geo), ("geolith_region", "us")];
-    let options = if core == Core::Geolith { &neo_options[..] } else { init_options(core) };
+    let neo_options = neo_geo_options(core, &bios);
+    let options = match neo_options.is_empty() {
+        false => &neo_options[..],
+        true => init_options(core),
+    };
     for path in paths {
         if !path.exists() {
             continue;
@@ -181,6 +183,26 @@ fn open_named(
         }
     }
     None
+}
+
+/// The Neo Geo's BIOS and region (Settings > Game) as the core's options, given before it
+/// starts: Geolith reads them as it opens. A BIOS the card lacks falls back to Auto.
+pub fn neo_geo_options(core: Core, bios: &Path) -> Vec<(&'static str, &'static str)> {
+    let (choice, region) = slot_store::neo_geo_choice();
+    match core {
+        Core::Geolith => {
+            let have = slot_store::neo_geo_bioses(&[bios], region);
+            vec![
+                ("geolith_system_type", slot_store::geolith_system(choice, have)),
+                ("geolith_region", slot_store::geolith_region(region)),
+            ]
+        }
+        Core::Fbneo => {
+            let have = slot_store::neo_geo_bioses(&[&bios.join("fbneo"), bios], region);
+            vec![("fbneo-neogeo-mode", slot_store::fbneo_neogeo_mode(choice, region, have))]
+        }
+        _ => Vec::new(),
+    }
 }
 
 pub fn palette_for(

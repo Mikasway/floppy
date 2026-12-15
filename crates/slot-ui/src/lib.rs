@@ -68,7 +68,10 @@ pub use backdrop::{
     wallpaper_face, BezelArt, FLOPPY_WALLPAPER_PNG, PIXEL_WALLPAPERS, RETRO_PALETTES, SLOT_BLUR_WALLPAPER_PNG, SLOT_WALLPAPER_PNG,
 };
 pub use barcode::{code39, CODE39_NARROW, CODE39_WIDE};
-pub use battery::{cells_lit, draw_gauge, Gauge, ART_PX, BOLT_PX, CELLS, GAUGE_H, GAUGE_W, WALL};
+pub use battery::{
+    battery_low, cells_lit, draw_gauge, draw_low_badge, low_badge_lit, Gauge, ART_PX, BOLT_PX, CELLS,
+    GAUGE_H, GAUGE_W, LOW_BADGE_BLINK_MS, LOW_BADGE_H, LOW_BADGE_PERCENT, LOW_BADGE_W, WALL,
+};
 #[cfg(feature = "nds")]
 pub use bitmaps::{
     ds_slot_back, ds_slot_back_light, ds_slot_front, ds_slot_front_light, DS_CART_H, DS_CART_W,
@@ -113,7 +116,7 @@ pub use guide::{
     GUIDE_COLUMNS, GUIDE_HELP_HINT, GUIDE_HELP_TITLE, GUIDE_HINTS, GUIDE_ZOOMS, PAN_COLS,
 };
 pub use hud::{
-    badge_at, ff_badge, footer_ink, FfState, Hud, HudKind, LinkBadge, Millis, ALARM_BAND_H,
+    badge_at, ff_badge, footer_ink, low_badge_at, FfState, Hud, HudKind, LinkBadge, Millis, ALARM_BAND_H,
     HUD_ICON_PX, HUD_INK, HUD_MS, LINK_HOST_INK, LINK_JOIN_INK, PLATE_H,
 };
 pub use icon::{badge_face, check_face, heart_face, icon_box, icon_face, warm_fonts, Badge, Icon};

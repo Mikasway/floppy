@@ -127,3 +127,51 @@ pub fn enabled_codes(cheats: &[Cheat]) -> Vec<String> {
         .map(|c| c.code.trim().to_string())
         .collect()
 }
+
+/// A cheat that sets one of the core's own options (FinalBurn Neo reads a set's cheat file and
+/// offers each cheat as an option): its code is `option:<key>=<value>`.
+pub const OPTION_CHEAT: &str = "option:";
+
+/// The option an option cheat sets, if the code is one.
+pub fn option_key(code: &str) -> Option<&str> {
+    code.strip_prefix(OPTION_CHEAT)?.split_once('=').map(|(key, _)| key)
+}
+
+/// "3 - Mission 4" -> "Mission 4" (FinalBurn Neo numbers its values).
+fn option_value_label(value: &str) -> &str {
+    value
+        .split_once(" - ")
+        .filter(|(n, _)| n.trim().parse::<u32>().is_ok())
+        .map(|(_, label)| label.trim())
+        .unwrap_or(value)
+}
+
+/// The cheats a core offers as options (key, name, values, the first value being off), one per
+/// value that is not off, all off: a cheat with several values reads "Name: value".
+pub fn option_cheat_list(options: &[(String, String, Vec<String>)]) -> Vec<Cheat> {
+    options
+        .iter()
+        .flat_map(|(key, name, values)| {
+            let several = values.len() > 2;
+            values.iter().skip(1).map(move |value| Cheat {
+                desc: match several {
+                    true => format!("{name}: {}", option_value_label(value)),
+                    false => name.clone(),
+                },
+                code: format!("{OPTION_CHEAT}{key}={value}"),
+                enabled: false,
+            })
+        })
+        .collect()
+}
+
+/// The cheats `fresh` lists, each left on if it was on in `saved`.
+pub fn merge_cheats(fresh: Vec<Cheat>, saved: &[Cheat]) -> Vec<Cheat> {
+    fresh
+        .into_iter()
+        .map(|mut c| {
+            c.enabled = saved.iter().any(|s| s.enabled && s.code == c.code);
+            c
+        })
+        .collect()
+}

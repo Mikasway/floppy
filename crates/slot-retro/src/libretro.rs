@@ -50,6 +50,8 @@ struct Host {
     declared: std::collections::HashMap<String, Vec<String>>,
     /// The core's SET_MEMORY_MAPS descriptors, read for RetroAchievements and dropped at unload.
     memory: Vec<MemoryDescriptor>,
+    /// What the core calls each declared option (the text before its values).
+    declared_desc: std::collections::HashMap<String, String>,
 }
 
 thread_local! {
@@ -156,9 +158,14 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
         }
         SET_VARIABLES => {
             if data.is_null() {
-                return with_host(|h| h.declared.clear()).is_some();
+                return with_host(|h| {
+                    h.declared.clear();
+                    h.declared_desc.clear();
+                })
+                .is_some();
             }
             let mut list = std::collections::HashMap::new();
+            let mut descs = std::collections::HashMap::new();
             let mut p = data as *const Variable;
             for _ in 0..4096 {
                 let var = &*p;
@@ -168,6 +175,13 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 let Ok(key) = std::ffi::CStr::from_ptr(var.key).to_str() else {
                     break;
                 };
+                let declared = match var.value.is_null() {
+                    true => None,
+                    false => std::ffi::CStr::from_ptr(var.value).to_str().ok(),
+                };
+                if let Some((desc, _)) = declared.and_then(|v| v.split_once(';')) {
+                    descs.insert(key.to_string(), desc.trim().to_string());
+                }
                 let values = if var.value.is_null() {
                     Vec::new()
                 } else {
@@ -187,7 +201,11 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 list.insert(key.to_string(), values);
                 p = p.add(1);
             }
-            with_host(|h| h.declared = list).is_some()
+            with_host(|h| {
+                h.declared = list;
+                h.declared_desc = descs;
+            })
+            .is_some()
         }
         GET_RUMBLE_INTERFACE => {
             if data.is_null() {
@@ -546,6 +564,31 @@ unsafe extern "C" fn input_state(port: c_uint, device: c_uint, index: c_uint, id
     .unwrap_or(0)
 }
 
+/// FinalBurn Neo's cheats are core options named so, one per cheat.
+pub const OPTION_CHEAT_PREFIX: &str = "fbneo-cheat-";
+/// A cheat code that sets a core option: "option:<key>=<value>".
+pub const OPTION_CHEAT: &str = "option:";
+
+/// "[Cheat][mslug] Infinite Lives" -> "Infinite Lives".
+fn option_cheat_name(desc: &str) -> String {
+    let mut rest = desc.trim();
+    while let Some(after) = rest.strip_prefix('[').and_then(|r| r.split_once(']')).map(|(_, a)| a) {
+        rest = after.trim_start();
+    }
+    match rest.is_empty() {
+        true => desc.trim().to_owned(),
+        false => rest.to_owned(),
+    }
+}
+
+/// "fbneo-cheat-12-mslug-..." -> 12.
+fn option_cheat_number(key: &str) -> u32 {
+    key.strip_prefix(OPTION_CHEAT_PREFIX)
+        .and_then(|rest| rest.split('-').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(u32::MAX)
+}
+
 pub struct LibretroCore {
     api: Api,
     host: Box<Host>,
@@ -688,6 +731,7 @@ impl LibretroCore {
             options_dirty: false,
             declared: std::collections::HashMap::new(),
             memory: Vec::new(),
+            declared_desc: std::collections::HashMap::new(),
         });
         unsafe {
             let _a = Active::bind(&mut host);
@@ -1192,10 +1236,48 @@ impl RetroCore for LibretroCore {
         unsafe { eject(true) && set(at) && eject(false) }
     }
 
+    fn option_cheats(&self) -> Vec<(String, String, Vec<String>)> {
+        let mut cheats: Vec<(String, String, Vec<String>)> = self
+            .host
+            .declared
+            .iter()
+            .filter(|(key, values)| key.starts_with(OPTION_CHEAT_PREFIX) && values.len() > 1)
+            .map(|(key, values)| {
+                let desc = self.host.declared_desc.get(key).map(String::as_str).unwrap_or(key);
+                (key.clone(), option_cheat_name(desc), values.clone())
+            })
+            .collect();
+        // In the file's order: the key carries the cheat's number.
+        cheats.sort_by_key(|(key, _, _)| option_cheat_number(key));
+        cheats
+    }
+
     fn set_cheats(&mut self, codes: &[String]) {
         if !self.loaded {
             return;
         }
+        // A core whose cheats are its own options (FinalBurn Neo): every one back to its
+        // default, then those turned on to their value.
+        let option_keys: Vec<String> = self
+            .host
+            .declared
+            .keys()
+            .filter(|key| key.starts_with(OPTION_CHEAT_PREFIX))
+            .cloned()
+            .collect();
+        for key in &option_keys {
+            if let Some(off) = self.host.declared.get(key).and_then(|v| v.first()).cloned() {
+                self.set_option(key, &off);
+            }
+        }
+        for code in codes {
+            if let Some((key, value)) = code.strip_prefix(OPTION_CHEAT).and_then(|r| r.split_once('=')) {
+                if option_keys.iter().any(|k| k == key) {
+                    self.set_option(key, value);
+                }
+            }
+        }
+        let codes: Vec<&String> = codes.iter().filter(|c| !c.starts_with(OPTION_CHEAT)).collect();
         let _a = Active::bind(&mut self.host);
         if let Some(reset) = self.api.cheat_reset {
             unsafe { reset() };
@@ -1337,6 +1419,7 @@ mod tests {
             options_dirty,
             declared: HashMap::new(),
             memory: Vec::new(),
+            declared_desc: HashMap::new(),
         })
     }
 
@@ -1464,6 +1547,29 @@ mod tests {
         assert_eq!(host.memory.len(), 1);
         assert!(set(&mut host, &empty));
         assert!(host.memory.is_empty());
+    }
+
+    #[test]
+    fn finalburn_neo_cheat_options_keep_their_names_and_order() {
+        let mut host = host_with(HashMap::new(), false);
+        let (a, _ak, _av) = declaration(
+            "fbneo-cheat-12-mslug-Infinite_Time",
+            "[Cheat][mslug] Infinite Time; 0 - Disabled|1 - Enabled",
+        );
+        let list = [a, end_of_list()];
+        let ok = {
+            let _active = Active::bind(&mut host);
+            unsafe { environment(SET_VARIABLES, list.as_ptr() as *mut c_void) }
+        };
+        assert!(ok);
+        assert_eq!(
+            host.declared_desc.get("fbneo-cheat-12-mslug-Infinite_Time").map(String::as_str),
+            Some("[Cheat][mslug] Infinite Time")
+        );
+        assert_eq!(option_cheat_name("[Cheat][mslug] Infinite Time"), "Infinite Time");
+        assert_eq!(option_cheat_name("Plain"), "Plain");
+        assert_eq!(option_cheat_number("fbneo-cheat-12-mslug-Infinite_Time"), 12);
+        assert_eq!(option_cheat_number("fbneo-cheat-x"), u32::MAX);
     }
 
     fn declaration(key: &str, value: &str) -> (Variable, CString, CString) {
