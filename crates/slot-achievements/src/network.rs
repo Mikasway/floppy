@@ -167,14 +167,19 @@ pub(crate) fn login(
     } else {
         fields.push(("p", config.password.clone()));
     }
-    let response = match http.call(&fields).and_then(success) {
+    let first = http.call(&fields);
+    crate::wipe::wipe_fields(&mut fields);
+    let response = match first.and_then(success) {
         Err(Failure::Rejected) if config.token.is_empty() && !config.password.is_empty() => {
             // A remembered token can expire. An explicitly supplied password can renew it.
-            success(http.call(&[
+            let mut retry = [
                 ("r", "login2".into()),
                 ("u", config.username.clone()),
                 ("p", config.password.clone()),
-            ])?)?
+            ];
+            let said = http.call(&retry);
+            crate::wipe::wipe_fields(&mut retry);
+            success(said?)?
         }
         result => result?,
     };

@@ -15806,6 +15806,9 @@ impl App {
     }
 
     fn start_ra_sign_in(&mut self) {
+        if self.ra.signing_out() {
+            return self.refuse();
+        }
         if self.ra.busy() {
             return self.set_update(Some(UpdateState::Notice(NetNotice::SigningIn)));
         }
@@ -15828,7 +15831,9 @@ impl App {
         }
         let username = text.trim().to_string();
         let layout = slot_ui::Layout::General;
-        let kb = slot_ui::Keyboard::new(layout, PASSWORD_TITLE, Some(&username), "").masked();
+        let kb = slot_ui::Keyboard::new(layout, PASSWORD_TITLE, Some(&username), "")
+            .named()
+            .masked();
         self.keyboard = Some((kb, KeyboardFor::RaPassword { username }));
     }
 
@@ -15854,14 +15859,27 @@ impl App {
     }
 
     /// The sign-in's answer: it replaces the "Signing in" notice if that is still up; once
-    /// dismissed, a sign-in that went through still shows in the menu.
+    /// dismissed, a sign-in that went through still shows in the menu and one that failed
+    /// says so in a toast. A sign-out's end comes here too.
     fn take_ra_sign_in(&mut self) {
         use crate::ra_signin::Outcome;
+        if let Some(gone) = self.ach.take_signed_out() {
+            if let Some(root) = self.root.clone() {
+                self.ra.signed_out(&root, gone);
+            }
+            if !gone {
+                self.set_update(Some(UpdateState::Notice(NetNotice::SignOutFailed)));
+            }
+            self.settle_ra_page();
+        }
         let Some(outcome) = self.ra.poll() else {
             return;
         };
         self.settle_ra_page();
         if self.update != Some(UpdateState::Notice(NetNotice::SigningIn)) {
+            if outcome != Outcome::SignedIn {
+                self.hud.toast(Toast::RaSignInFailed, self.now());
+            }
             return;
         }
         let notice = match outcome {
@@ -15873,13 +15891,13 @@ impl App {
         self.set_update(Some(UpdateState::Notice(notice)));
     }
 
+    /// The account leaves the menu at once; its files go once the service has stopped.
     fn ra_sign_out(&mut self) {
-        let Some(root) = self.root.clone() else {
+        if self.root.is_none() || self.ra.busy() {
             return;
-        };
-        if !self.ra.sign_out(&root) {
-            self.set_update(Some(UpdateState::Notice(NetNotice::SignOutFailed)));
         }
+        self.ra.sign_out();
+        self.ach.sign_out();
         self.settle_ra_page();
     }
 

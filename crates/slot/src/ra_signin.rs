@@ -1,7 +1,8 @@
 //! Signing in to RetroAchievements on the console: the username and the password come from the
 //! on-screen keyboard, the login runs on its own thread so the menus keep moving, and only the
-//! token the server hands back is written, in `Config/retroachievements.toml`. The password
-//! lives in memory for the one request and is wiped once it is answered.
+//! token the server hands back is written, in `Config/retroachievements.toml`. The copies of
+//! the password Floppy holds are overwritten once the request is answered: best effort, as the
+//! HTTP stack's own buffers are out of reach.
 
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -50,6 +51,8 @@ pub struct RaSignIn {
     login: Login,
     account: Option<String>,
     pending: Option<(String, Receiver<Result<(), LoginError>>)>,
+    /// A sign-out waiting for the achievements service to stop its workers.
+    signing_out: bool,
 }
 
 impl Default for RaSignIn {
@@ -64,6 +67,7 @@ impl RaSignIn {
             login,
             account: None,
             pending: None,
+            signing_out: false,
         }
     }
 
@@ -76,8 +80,13 @@ impl RaSignIn {
         self.account.as_deref()
     }
 
+    /// A login or a sign-out is still out: no other starts.
     pub fn busy(&self) -> bool {
-        self.pending.is_some()
+        self.pending.is_some() || self.signing_out
+    }
+
+    pub fn signing_out(&self) -> bool {
+        self.signing_out
     }
 
     /// Starts logging in, on a thread of its own. One login at a time: `false` while another
@@ -127,12 +136,20 @@ impl RaSignIn {
         })
     }
 
-    /// Signs out: the token's files go and the service starts again with no account.
-    pub fn sign_out(&mut self, root: &Path) -> bool {
-        let gone = slot_achievements::sign_out(root);
+    /// Starts signing out: the account leaves the menu at once. The token's files go once the
+    /// achievements service has stopped its workers (`Achievements::sign_out`), and
+    /// [`Self::signed_out`] says how that went.
+    pub fn sign_out(&mut self) {
         self.account = None;
-        crate::achievements::account_changed();
-        gone
+        self.signing_out = true;
+    }
+
+    /// The sign-out's end. A file that stayed leaves the account as the card still has it.
+    pub fn signed_out(&mut self, root: &Path, gone: bool) {
+        self.signing_out = false;
+        if !gone {
+            self.load(root);
+        }
     }
 }
 

@@ -447,3 +447,13 @@ fn a_plain_keyboard_shows_what_is_typed() {
     assert_eq!(kb.shown_text(), "abc");
     assert_eq!(general("abc").masked().alerted().shown_text(), "***");
 }
+
+#[test]
+fn a_masked_keyboard_takes_no_more_than_its_room() {
+    let mut kb = general("").masked();
+    select(&mut kb, "q");
+    for _ in 0..slot_ui::MAX_MASKED + 5 {
+        kb.press(Btn::A);
+    }
+    assert_eq!(text(&kb).chars().count(), slot_ui::MAX_MASKED);
+}

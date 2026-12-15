@@ -60,12 +60,13 @@ pub enum Toast {
     SyncNothing,
     SyncFailed,
     SyncUnlinked,
+    RaSignInFailed,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 52] = [
+    const FIXED: [Toast; 53] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -118,6 +119,7 @@ impl Toast {
         Toast::SyncNothing,
         Toast::SyncFailed,
         Toast::SyncUnlinked,
+        Toast::RaSignInFailed,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -142,9 +144,11 @@ impl Toast {
 
     pub fn icon(self) -> Option<Icon> {
         match self {
-            Toast::Duplicate(_) | Toast::ShotFailed | Toast::SyncBadCode | Toast::SyncFailed => {
-                Some(Icon::Alert)
-            }
+            Toast::Duplicate(_)
+            | Toast::ShotFailed
+            | Toast::SyncBadCode
+            | Toast::SyncFailed
+            | Toast::RaSignInFailed => Some(Icon::Alert),
             Toast::ShotCaptured => Some(Icon::Camera),
             _ => None,
         }
@@ -239,6 +243,7 @@ impl Toast {
             Toast::SyncNothing => "Already in sync",
             Toast::SyncFailed => "Sync failed",
             Toast::SyncUnlinked => "Console unlinked",
+            Toast::RaSignInFailed => "Sign-in failed",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

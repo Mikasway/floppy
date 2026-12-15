@@ -1576,6 +1576,15 @@ pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
     quick_text_face(text, if lit { MENU_INK } else { DIM_INK })
 }
 
+/// A value the player typed (an account's name): drawn as it is, never translated.
+pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
+    let Some(font) = text::label_font() else {
+        return quick_text_face("", MENU_INK);
+    };
+    let layout = text::fit_verbatim(font, name, OUT_W as f32, 1, MENU_PX, MENU_PX);
+    quick_layout_face(font, &layout, if lit { MENU_INK } else { DIM_INK })
+}
+
 const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
 
 pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
@@ -1624,6 +1633,10 @@ pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
         };
     };
     let layout = text::fit(font, label, OUT_W as f32, 1, MENU_PX, MENU_PX);
+    quick_layout_face(font, &layout, colour)
+}
+
+fn quick_layout_face(font: &fontdue::Font, layout: &text::Layout, colour: [u8; 3]) -> UndoFace {
     let set = layout
         .lines
         .iter()
@@ -1631,7 +1644,7 @@ pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
         .fold(0.0, f32::max);
     let w = set.ceil() as u32 + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
-    text::draw_centred(&mut rgba, w, MENU_H, &layout, colour);
+    text::draw_centred(&mut rgba, w, MENU_H, layout, colour);
     UndoFace { rgba, w, h: MENU_H }
 }
 

@@ -124,6 +124,7 @@ pub use keyboard::{
     draw_keyboard, draw_keyboard_legends, key_rect, keyboard_cap_faces, keyboard_faces,
     keyboard_help_columns, keyboard_help_face, keyboard_text_face, Cap, KeyTex, Keyboard,
     KeyboardFaces, KeyboardTex, Layout, Shortcut, Special, Typed, KEYBOARD_HELP_TITLE,
+    MAX_MASKED,
 };
 pub use link_art::{
     link_art, LinkArt, ADAPTER_BASE_X, ADAPTER_BASE_Y, ADAPTER_H, ADAPTER_W, ARCS, ARROW_H,
@@ -149,11 +150,11 @@ pub use quick_menu::{
     add_legend, clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
-    quick_label_face, quick_legend_faces, quick_placeholder_face, quick_pointer_face,
-    quick_row_top, quick_row_top_at, quick_scroll, quick_value_face, quick_warning_value_face,
-    quick_window, repair_legends, small_prompt_legends, studio_legend, update_legends,
-    visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll, QuickValue,
-    StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
+    quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,
+    quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_face,
+    quick_warning_value_face, quick_window, repair_legends, small_prompt_legends, studio_legend,
+    update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll,
+    QuickValue, StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
 };
 pub use rebuild::{headline_face, rebuild_count_face, rebuild_title_face, RebuildScreen};
 pub use receipt::{receipt_blank, receipt_face, ReceiptText};

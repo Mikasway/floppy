@@ -2678,7 +2678,7 @@ fn sync_quick_ra(app: &mut App, compositor: &mut Compositor, state: &mut QuickCl
         return;
     }
     let (face, text): (fn(&str, bool) -> UndoFace, String) = match account {
-        Some(name) => (quick_value_face, name),
+        Some(name) => (slot_ui::quick_name_face, name),
         None => (quick_placeholder_face, "Not Signed In".to_string()),
     };
     let (dim, lit) = (face(&text, false), face(&text, true));

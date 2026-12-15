@@ -88,7 +88,7 @@ fn the_login_runs_off_the_caller_and_one_at_a_time() {
 }
 
 #[test]
-fn sign_out_removes_the_token_file() {
+fn a_sign_out_hides_the_account_and_brings_it_back_if_a_file_stayed() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("Config")).unwrap();
     let config = root.path().join("Config/retroachievements.toml");
@@ -104,8 +104,19 @@ fn sign_out_removes_the_token_file() {
         Some("player"),
         "a token from before keeps working"
     );
-    assert!(ra.sign_out(root.path()));
-    assert!(!config.exists());
+    ra.sign_out();
+    assert_eq!(ra.account(), None);
+    assert!(ra.busy() && ra.signing_out());
+    assert!(
+        !ra.submit(root.path(), "player", "hunter2".into()),
+        "no sign-in while signing out"
+    );
+    ra.signed_out(root.path(), false);
+    assert_eq!(ra.account(), Some("player"), "the card still has it");
+    assert!(!ra.busy());
+    ra.sign_out();
+    std::fs::remove_file(&config).unwrap();
+    ra.signed_out(root.path(), true);
     assert_eq!(ra.account(), None);
 }
 
@@ -265,9 +276,25 @@ fn signing_in_on_the_console_keeps_no_password_and_signing_out_forgets_the_accou
     assert!(a.update_text().is_none());
     press(&mut a, Btn::Down);
     assert_eq!(a.quick_menu(), Some(QuickRow::RaSignOut));
+    let config = d.path().join("Config/retroachievements.toml");
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(
+        &config,
+        "enabled = true\nusername = \"player\"\ntoken = \"tok\"\n",
+    )
+    .unwrap();
     press(&mut a, Btn::A);
     assert_eq!(a.ra_account(), None);
     assert_eq!(a.quick_menu(), Some(QuickRow::RaSignIn));
+    let until = Instant::now() + Duration::from_secs(5);
+    while config.exists() {
+        assert!(Instant::now() < until, "the sign-out never ended");
+        let t = a.now();
+        a.tick_ms(t + 16);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(a.update_text().is_none(), "nothing went wrong");
+    assert_eq!(a.ra_account(), None);
 }
 
 #[test]

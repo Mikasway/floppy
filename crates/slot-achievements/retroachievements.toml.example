@@ -1,5 +1,5 @@
-# RetroAchievements (softcore) for Floppy. Easiest: log in from Floppy's web page
-# (Achievements), which writes this file with your token and never your password.
+# RetroAchievements (softcore) for Floppy. Easiest: sign in on the console (Tools >
+# RetroAchievements > Sign In), which writes this file with your token, never your password.
 # Or copy this to Config/retroachievements.toml and fill in your account. Needs Wi-Fi on the
 # shelf once to log in and prepare your games; games then play and unlock offline.
 enabled = true

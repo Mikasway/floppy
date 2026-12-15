@@ -1231,6 +1231,83 @@ fn sign_out_removes_every_copy_of_the_token_and_keeps_the_unlocks() {
 }
 
 #[test]
+fn sign_out_sweeps_every_cached_token_when_the_config_names_none() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = storage::account_dir(root.path(), " Player ");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("auth.json"), "{}").unwrap();
+    std::fs::create_dir_all(root.path().join("Config")).unwrap();
+    std::fs::write(
+        root.path().join("Config/retroachievements.toml"),
+        "not toml [",
+    )
+    .unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!dir.join("auth.json").exists());
+    assert!(!root.path().join("Config/retroachievements.toml").exists());
+}
+
+/// A server whose login answers only once the test lets it.
+struct HeldLogin {
+    asked: Arc<AtomicBool>,
+    held: Arc<AtomicBool>,
+}
+
+impl network::Transport for HeldLogin {
+    fn call(&mut self, fields: &[(&str, String)]) -> Result<Value, network::Failure> {
+        if !fields.contains(&("r", "login2".into())) {
+            return Err(network::Failure::Network);
+        }
+        self.asked.store(true, Ordering::Release);
+        while self.held.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Ok(json!({"Success": true, "User": "Player", "Token": "renewed"}))
+    }
+}
+
+#[test]
+fn signing_out_waits_for_the_old_workers_so_none_writes_the_token_back() {
+    let root = configured();
+    let config = root.path().join("Config/retroachievements.toml");
+    std::fs::write(
+        &config,
+        "enabled = true\nusername = 'Player'\npassword = 'hunter2'\n",
+    )
+    .unwrap();
+    let (asked, held) = (
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(true)),
+    );
+    let service = started(
+        root.path().to_path_buf(),
+        HeldLogin {
+            asked: asked.clone(),
+            held: held.clone(),
+        },
+    );
+    wait_for(|| asked.load(Ordering::Acquire));
+    assert_eq!(
+        service.sign_out_ready(root.path()),
+        None,
+        "the login is still out"
+    );
+    assert!(config.exists(), "nothing goes while a worker runs");
+    // The login answers: the worker writes the token, then sees it must stop.
+    held.store(false, Ordering::Release);
+    let mut gone = None;
+    wait_for(|| {
+        gone = service.sign_out_ready(root.path());
+        gone.is_some()
+    });
+    assert_eq!(gone, Some(true));
+    std::thread::sleep(Duration::from_millis(50));
+    let dir = storage::account_dir(root.path(), "Player");
+    assert!(!dir.join("auth.json").exists(), "no token was written back");
+    assert!(!config.exists(), "no config was written back");
+}
+
+#[test]
 fn the_shelf_counts_and_the_sheet_follow_server_and_local_unlocks() {
     let root = configured();
     let rom = root.path().join("Games/GBA/Test.gba");

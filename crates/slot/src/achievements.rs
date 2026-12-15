@@ -74,6 +74,10 @@ pub struct Achievements {
     next_popup: u64,
     sheet: Option<SheetView>,
     pub sheet_faces: SheetFaces,
+    /// A sign-out asked on the console, waiting for the service's workers to stop.
+    signing_out: bool,
+    /// How the last sign-out went, until the app takes it: `false` when a token stayed.
+    signed_out: Option<bool>,
 }
 
 /// RetroAchievements console of a game on `platform`, if Floppy tracks it.
@@ -92,11 +96,35 @@ impl Achievements {
         self.service.as_ref()
     }
 
+    /// Signs out once the service's workers have stopped, so none writes the token back; the
+    /// service then starts again with no account. [`Self::take_signed_out`] says how it went.
+    pub fn sign_out(&mut self) {
+        self.signing_out = true;
+    }
+
+    pub fn take_signed_out(&mut self) -> Option<bool> {
+        self.signed_out.take()
+    }
+
     /// Once a frame: Wi-Fi, a new account, notices into popups, the shelf's plate.
     pub fn tick(&mut self, now: Millis, online: bool, shelf_rom: Option<&Path>) {
         if ACCOUNT_CHANGED.swap(false, Ordering::AcqRel) {
             if let Some(root) = self.root.clone() {
                 eprintln!("slot: achievements: account changed, starting again");
+                self.asked.clear();
+                self.start(&root);
+            }
+        }
+        if self.signing_out {
+            let root = self.root.clone();
+            let said = root
+                .as_deref()
+                .zip(self.service.as_ref())
+                .and_then(|(root, service)| service.sign_out_ready(root));
+            if let (Some(gone), Some(root)) = (said, root) {
+                eprintln!("slot: achievements: signed out, starting again");
+                self.signing_out = false;
+                self.signed_out = Some(gone);
                 self.asked.clear();
                 self.start(&root);
             }
