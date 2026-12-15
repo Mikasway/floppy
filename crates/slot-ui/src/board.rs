@@ -8,6 +8,7 @@ use crate::cart::{
 use crate::shelf::foot_y;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::ease;
+use crate::big_socket::{upscale, FACE_K};
 use crate::socket_label;
 use crate::text;
 
@@ -114,8 +115,8 @@ pub fn board_face(cart: &Cart) -> CartFace {
 /// and Game Gear boards keep it where the GBA board has it.
 pub fn console_rom(platform: Platform) -> Option<(u32, u32, u32, u32)> {
     match platform {
-        Platform::Nes => Some((36, 238, 72, 46)),
-        Platform::Snes => Some((50, 128, 56, 46)),
+        Platform::Nes => Some((160, 196, 72, 36)),
+        Platform::Snes => Some((40, 110, 50, 66)),
         Platform::Md => Some((56, 96, 120, 40)),
         Platform::NeoGeo => Some((176, 118, 36, 74)),
         Platform::Sms | Platform::Gg => Some((ROM_X, ROM_Y, ROM_W, ROM_H)),
@@ -492,16 +493,21 @@ pub const GB_SEATS: Seats = Seats {
 /// A DS card's two core sockets, side by side under its ROM on `assets/nds_board.png`
 /// (x 100..164 and 196..260, y 96..142 of the boards' canvas), each chip seated on its socket as
 /// on the GBA board.
+/// Mockup B: 1.3 times as big, side by side across the card under its ROM.
 pub const CARD_SEATS: Seats = Seats {
-    socket_u: [100.0 / GBA_UNIT, 196.0 / GBA_UNIT],
-    socket_v: 96.0 / GBA_UNIT_V,
+    socket_u: [94.0 / GBA_UNIT, 182.0 / GBA_UNIT],
+    socket_v: 90.0 / GBA_UNIT_V,
     chip_u: [
-        100.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
-        196.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+        94.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]) * CARD_K,
+        182.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]) * CARD_K,
     ],
-    chip_v: 96.0 / GBA_UNIT_V + (CHIP_V - SOCKET_V),
+    chip_v: 90.0 / GBA_UNIT_V + (CHIP_V - SOCKET_V) * CARD_K,
+    socket_size: (SOCKET_W as f32 * CARD_K, SOCKET_H as f32 * CARD_K),
+    chip_size: (CHIP_W as f32 * CARD_K, CHIP_H as f32 * CARD_K),
+    shadow_uv: (19.0 * CARD_K, 29.4 * CARD_K),
     ..GBA_SEATS
 };
+const CARD_K: f32 = 1.3;
 
 const GBA_UNIT: f32 = BOARD_W as f32 / UNITS_W;
 const GBA_UNIT_V: f32 = BOARD_H as f32 / UNITS_H;
@@ -529,16 +535,20 @@ fn seats_on(x0: f32, x1: f32, y: f32, (w, h): (u32, u32)) -> Seats {
 /// Nintendo's two, the Sega boards' and the Neo Geo's one, between the two places given.
 pub fn console_seats(platform: Platform) -> Option<Seats> {
     let size = bitmaps::board_size(platform);
-    let (x0, x1, y) = match platform {
-        Platform::Nes => (120.0, 200.0, 238.0),
-        Platform::Snes => (114.0, 190.0, 128.0),
-        Platform::Md => (194.0, 194.0, 100.0),
-        Platform::Sms | Platform::Gg => (203.0, 203.0, 93.0),
-        // The Neo Geo's sits on the small square chip between its two medium ones, shrunk to it.
-        Platform::NeoGeo => return Some(shrunk(seats_on(130.0, 130.0, 128.0, size), 0.6)),
+    let (x0, x1, y, k) = match platform {
+        // Mockup B: each socket as big as the board has room for, about 1.4 times the GBA
+        // board's on screen, `k` the times its bitmap's size.
+        Platform::Nes => (56.0, 164.0, 234.0, 1.5),
+        Platform::Snes => (96.0, 186.0, 112.0, 1.32),
+        Platform::Md => (186.0, 186.0, 92.0, 1.29),
+        Platform::Sms | Platform::Gg => (203.0, 203.0, 93.0, 1.0),
+        // The Neo Geo's in the place of the medium chip and the small square one: its big custom.
+        Platform::NeoGeo => (82.0, 82.0, 118.0, 1.39),
+        // A disc's console keeps the one socket where the GBA board's two meet, as before.
+        Platform::Ps1 | Platform::Psp => (203.25, 203.25, 92.8, 1.0),
         _ => return None,
     };
-    Some(seats_on(x0, x1, y, size))
+    Some(shrunk(seats_on(x0, x1, y, size), k))
 }
 
 /// `seats` with their sockets and chips `k` times their size, each still at its top-left corner.
@@ -556,7 +566,8 @@ fn shrunk(s: Seats, k: f32) -> Seats {
 
 pub fn seats(shell: Option<GbShell>) -> Seats {
     match shell {
-        None => GBA_SEATS,
+        // Mockup B: the GBA board's two sockets 1.4 times as big, across the room right of its ROM.
+        None => shrunk(seats_on(142.0, 238.0, 76.0, (BOARD_W, BOARD_H)), 1.4),
         Some(_) => GB_SEATS,
     }
 }
@@ -670,26 +681,31 @@ pub fn socket_face(core: Core) -> CartFace {
 }
 
 pub fn socket_face_text(name: &str) -> CartFace {
-    let mut face = bitmap_face(bitmaps::socket(), SOCKET_W, SOCKET_H);
-    let m = socket_label::fit(name, (SOCKET_W - 8) as f32, 37.0, NAME_PX, NAME_MIN_PX);
-    let cov = socket_label::coverage(SOCKET_W, 37, &m);
-    ink_rows(&mut face, 4, cov, SOCKET_INK, 0.5);
+    let mut face = upscale(&bitmap_face(bitmaps::socket(), SOCKET_W, SOCKET_H), FACE_K);
+    let (band, top) = (big(37), big(4));
+    let m = socket_label::fit(name, (face.w - big(8)) as f32, band as f32, big_px(), NAME_MIN_PX);
+    let cov = socket_label::coverage(face.w, band, &m);
+    ink_rows(&mut face, top, cov, SOCKET_INK, 0.5);
     face
 }
 
 pub fn chip_face(core: Option<Core>) -> CartFace {
     match core {
         Some(core) => chip_face_text(core.text()),
-        None => padded(&bitmap_face(bitmaps::chip(), CHIP_W, CHIP_H), TURN_PAD),
+        None => padded(
+            &upscale(&bitmap_face(bitmaps::chip(), CHIP_W, CHIP_H), FACE_K),
+            big(TURN_PAD),
+        ),
     }
 }
 
 pub fn chip_face_text(name: &str) -> CartFace {
-    let mut face = bitmap_face(bitmaps::chip(), CHIP_W, CHIP_H);
-    let m = socket_label::fit(name, (CHIP_W - 6) as f32, 34.0, NAME_PX, NAME_MIN_PX);
-    let cov = socket_label::coverage(CHIP_W, 34, &m);
-    ink_rows(&mut face, 4, cov, CHIP_INK, 1.0);
-    padded(&face, TURN_PAD)
+    let mut face = upscale(&bitmap_face(bitmaps::chip(), CHIP_W, CHIP_H), FACE_K);
+    let (band, top) = (big(34), big(4));
+    let m = socket_label::fit(name, (face.w - big(6)) as f32, band as f32, big_px(), NAME_MIN_PX);
+    let cov = socket_label::coverage(face.w, band, &m);
+    ink_rows(&mut face, top, cov, CHIP_INK, 1.0);
+    padded(&face, big(TURN_PAD))
 }
 
 pub fn gb_socket_face(core: Core) -> CartFace {
@@ -722,6 +738,16 @@ pub fn chip_shadow_face() -> CartFace {
         }
     }
     CartFace { rgba, w, h }
+}
+
+/// `n` bitmap pixels on a face drawn `FACE_K` times its bitmap's size.
+fn big(n: u32) -> u32 {
+    (n as f32 * FACE_K).round() as u32
+}
+
+/// The biggest name on a face drawn `FACE_K` times its bitmap's size.
+fn big_px() -> f32 {
+    (NAME_PX * FACE_K).round()
 }
 
 /// A Game Boy chip's name, along its length, across its body.

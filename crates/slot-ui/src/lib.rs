@@ -11,6 +11,7 @@ pub use bitmaps::{
 mod backdrop;
 mod barcode;
 mod battery;
+mod big_socket;
 mod board;
 #[cfg(feature = "nds")]
 mod box_screen;
