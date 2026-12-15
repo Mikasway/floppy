@@ -327,3 +327,34 @@ fn a_full_server_reads_the_head_before_refusing() {
 fn oversized_url_has_no_qr() {
     assert!(qr_modules(&"a".repeat(200)).is_none());
 }
+
+#[test]
+fn the_achievements_page_asks_for_a_login_and_the_api_wants_the_pin() {
+    let (_d, server) = start("1234");
+    let p = server.port();
+    let page = request(p, "GET /achievements HTTP/1.1\r\nHost: x\r\n\r\n");
+    assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+    assert!(page.contains("text/html"), "{page}");
+    assert!(page.contains("type=\"password\""), "{page}");
+    let refused = request(p, "GET /api/achievements HTTP/1.1\r\nHost: x\r\n\r\n");
+    assert!(refused.starts_with("HTTP/1.1 401"), "{refused}");
+    let auth = b64("slot:1234");
+    let none = request(
+        p,
+        &format!(
+            "GET /api/achievements HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\n\r\n"
+        ),
+    );
+    assert!(none.starts_with("HTTP/1.1 200"), "{none}");
+    assert!(none.ends_with(r#"{"account":null}"#), "{none}");
+    let body = r#"{"username":"someone","password":""}"#;
+    let empty = request(
+        p,
+        &format!(
+            "POST /api/achievements HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ),
+    );
+    assert!(empty.starts_with("HTTP/1.1 400"), "{empty}");
+    server.stop();
+}
