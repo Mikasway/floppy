@@ -103,8 +103,6 @@ pub struct Request {
 
 pub enum Reply {
     Json(u16, String),
-    /// A page made by Floppy itself.
-    Html(String),
     File(PathBuf),
     Empty(u16),
     Headed(Vec<(String, String)>, Box<Reply>),
@@ -440,13 +438,6 @@ fn write_reply(
         Reply::Json(code, body) => {
             stream
                 .write_all(head(code, "application/json", body.len() as u64, extra).as_bytes())?;
-            if !head_only {
-                stream.write_all(body.as_bytes())?;
-            }
-        }
-        Reply::Html(body) => {
-            let kind = "text/html; charset=utf-8";
-            stream.write_all(head(200, kind, body.len() as u64, extra).as_bytes())?;
             if !head_only {
                 stream.write_all(body.as_bytes())?;
             }

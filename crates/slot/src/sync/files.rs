@@ -1,6 +1,8 @@
 //! What is synced, how each console lists it, and what was agreed at the last sync.
 //!
-//! - `Saves/**`: game saves. Whole files; a deleted save is never deleted elsewhere.
+//! - `Saves/**`: game saves. Whole files; a deleted save is never deleted elsewhere. Not a
+//!   RetroAchievements token (`Saves/RetroAchievements/<account>/auth.json`): it stays on the
+//!   console that signed in, so a sign-out is not undone by a linked console.
 //! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line.
 //! - `Collections/<name>.txt`: merged line by line; a collection deleted on one side goes.
 //! - `Collections/order.txt`: whole file, as saves.
@@ -52,6 +54,12 @@ pub fn allowed(path: &str) -> bool {
         // PPSSPP also keeps hardware-specific controls and settings on its memory stick.
         ["Saves", system, folder, rest @ ..] if system.eq_ignore_ascii_case("PSP") => {
             folder.eq_ignore_ascii_case("SAVEDATA") && !rest.is_empty()
+        }
+        ["Saves", system, _, file]
+            if system.eq_ignore_ascii_case("RetroAchievements")
+                && file.eq_ignore_ascii_case("auth.json") =>
+        {
+            false
         }
         ["Saves", _, _, ..] => true,
         ["Config", _] => LISTS.contains(&path),
@@ -147,13 +155,15 @@ pub fn manifest_text(m: &Manifest) -> String {
         .collect()
 }
 
+/// A line of another console's list, `None` when garbled. Whether its path is synced here is
+/// for the caller to ask ([`allowed`]): an older console may list what this one leaves out.
 pub fn parse_manifest_line(line: &str) -> Option<(String, Entry)> {
     let mut w = line.splitn(4, ' ');
     let sha = w.next()?.to_string();
     let mtime = w.next()?.parse().ok()?;
     let size = w.next()?.parse().ok()?;
     let path = w.next()?.to_string();
-    (sha.len() == 64 && allowed(&path)).then_some((path, Entry { sha, mtime, size }))
+    (sha.len() == 64 && !path.is_empty()).then_some((path, Entry { sha, mtime, size }))
 }
 
 // ------------------------------------------------------------------ the last sync, per peer

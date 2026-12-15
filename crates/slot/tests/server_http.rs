@@ -329,32 +329,28 @@ fn oversized_url_has_no_qr() {
 }
 
 #[test]
-fn the_achievements_page_asks_for_a_login_and_the_api_wants_the_pin() {
+fn the_achievements_login_is_gone_from_the_web_server() {
     let (_d, server) = start("1234");
     let p = server.port();
     let page = request(p, "GET /achievements HTTP/1.1\r\nHost: x\r\n\r\n");
-    assert!(page.starts_with("HTTP/1.1 200"), "{page}");
-    assert!(page.contains("text/html"), "{page}");
-    assert!(page.contains("type=\"password\""), "{page}");
-    let refused = request(p, "GET /api/achievements HTTP/1.1\r\nHost: x\r\n\r\n");
-    assert!(refused.starts_with("HTTP/1.1 401"), "{refused}");
+    assert!(page.starts_with("HTTP/1.1 404"), "{page}");
+    assert!(!page.contains("password"), "{page}");
     let auth = b64("slot:1234");
-    let none = request(
+    let status = request(
         p,
         &format!(
             "GET /api/achievements HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\n\r\n"
         ),
     );
-    assert!(none.starts_with("HTTP/1.1 200"), "{none}");
-    assert!(none.ends_with(r#"{"account":null}"#), "{none}");
-    let body = r#"{"username":"someone","password":""}"#;
-    let empty = request(
+    assert!(status.starts_with("HTTP/1.1 404"), "{status}");
+    let body = r#"{"username":"someone","password":"hunter2"}"#;
+    let login = request(
         p,
         &format!(
             "POST /api/achievements HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()
         ),
     );
-    assert!(empty.starts_with("HTTP/1.1 400"), "{empty}");
+    assert!(login.starts_with("HTTP/1.1 404"), "{login}");
     server.stop();
 }

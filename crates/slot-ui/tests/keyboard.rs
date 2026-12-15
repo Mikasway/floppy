@@ -419,3 +419,54 @@ fn a_refusal_reads_brighter_and_larger_than_a_hint() {
     assert!(brightest(&a) > brightest(&h));
     assert!(a.w > h.w);
 }
+
+#[test]
+fn a_masked_keyboard_shows_one_star_per_character_and_types_the_real_text() {
+    let mut kb = general("").masked();
+    assert!(kb.is_masked());
+    select(&mut kb, "q");
+    press(&mut kb, &[Btn::A, Btn::A]);
+    select(&mut kb, "Shift");
+    press(&mut kb, &[Btn::A]);
+    select(&mut kb, "W");
+    press(&mut kb, &[Btn::A]);
+    assert_eq!(text(&kb), "qqW");
+    assert_eq!(kb.shown_text(), "***");
+    assert!(
+        !format!("{kb:?}").contains("qqW"),
+        "Debug never prints a password"
+    );
+    select(&mut kb, "Done");
+    assert_eq!(kb.press(Btn::A), Typed::Done("qqW".into()));
+}
+
+#[test]
+fn a_plain_keyboard_shows_what_is_typed() {
+    let kb = general("abc");
+    assert!(!kb.is_masked());
+    assert_eq!(kb.shown_text(), "abc");
+    assert_eq!(general("abc").masked().alerted().shown_text(), "***");
+}
+
+#[test]
+fn a_masked_keyboard_takes_no_more_than_its_room() {
+    let mut kb = general("").masked();
+    select(&mut kb, "q");
+    for _ in 0..slot_ui::MAX_MASKED + 5 {
+        kb.press(Btn::A);
+    }
+    assert_eq!(text(&kb).chars().count(), slot_ui::MAX_MASKED);
+}
+
+#[test]
+fn a_masked_keyboard_counts_its_room_in_bytes() {
+    let mut kb = general(&"é".repeat(slot_ui::MAX_MASKED / 2 - 1)).masked();
+    select(&mut kb, "q");
+    press(&mut kb, &[Btn::A, Btn::A, Btn::A]);
+    assert_eq!(
+        text(&kb).len(),
+        slot_ui::MAX_MASKED,
+        "two fit, the third does not"
+    );
+    assert!(text(&kb).ends_with("qq"));
+}

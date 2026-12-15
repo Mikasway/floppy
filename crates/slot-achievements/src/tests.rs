@@ -1183,7 +1183,7 @@ impl network::Transport for LoginServer {
 }
 
 #[test]
-fn a_web_login_keeps_the_token_and_never_the_password() {
+fn a_login_keeps_the_token_and_never_the_password() {
     let root = tempfile::tempdir().unwrap();
     let mut server = LoginServer(json!({"Success": true, "User": "Player", "Token": "tok\"en"}));
     login_with(root.path(), &mut server, " Player ", "hunter2").unwrap();
@@ -1210,6 +1210,101 @@ fn a_web_login_keeps_the_token_and_never_the_password() {
         login_with(root.path(), &mut refused, "", "x"),
         Err(LoginError::Refused)
     );
+}
+
+#[test]
+fn sign_out_removes_every_copy_of_the_token_and_keeps_the_unlocks() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = LoginServer(json!({"Success": true, "User": "Player", "Token": "tok"}));
+    login_with(root.path(), &mut server, "Player", "hunter2").unwrap();
+    let dir = storage::account_dir(root.path(), "Player");
+    std::fs::write(dir.join("unlocks.json"), "{}").unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!root.path().join("Config/retroachievements.toml").exists());
+    assert!(!dir.join("auth.json").exists(), "the cached token goes too");
+    assert!(
+        dir.join("unlocks.json").exists(),
+        "unlocks wait for the next sign-in"
+    );
+    assert_eq!(account(root.path()), None);
+    assert!(sign_out(root.path()), "signing out twice is fine");
+}
+
+#[test]
+fn sign_out_sweeps_every_cached_token_when_the_config_names_none() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = storage::account_dir(root.path(), " Player ");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("auth.json"), "{}").unwrap();
+    std::fs::create_dir_all(root.path().join("Config")).unwrap();
+    std::fs::write(
+        root.path().join("Config/retroachievements.toml"),
+        "not toml [",
+    )
+    .unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!dir.join("auth.json").exists());
+    assert!(!root.path().join("Config/retroachievements.toml").exists());
+}
+
+/// A server whose login answers only once the test lets it.
+struct HeldLogin {
+    asked: Arc<AtomicBool>,
+    held: Arc<AtomicBool>,
+}
+
+impl network::Transport for HeldLogin {
+    fn call(&mut self, fields: &[(&str, String)]) -> Result<Value, network::Failure> {
+        if !fields.contains(&("r", "login2".into())) {
+            return Err(network::Failure::Network);
+        }
+        self.asked.store(true, Ordering::Release);
+        while self.held.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Ok(json!({"Success": true, "User": "Player", "Token": "renewed"}))
+    }
+}
+
+#[test]
+fn signing_out_waits_for_the_old_workers_so_none_writes_the_token_back() {
+    let root = configured();
+    let config = root.path().join("Config/retroachievements.toml");
+    std::fs::write(
+        &config,
+        "enabled = true\nusername = 'Player'\npassword = 'hunter2'\n",
+    )
+    .unwrap();
+    let (asked, held) = (
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(true)),
+    );
+    let service = started(
+        root.path().to_path_buf(),
+        HeldLogin {
+            asked: asked.clone(),
+            held: held.clone(),
+        },
+    );
+    wait_for(|| asked.load(Ordering::Acquire));
+    assert_eq!(
+        service.sign_out_ready(root.path()),
+        None,
+        "the login is still out"
+    );
+    assert!(config.exists(), "nothing goes while a worker runs");
+    // The login answers: the worker writes the token, then sees it must stop.
+    held.store(false, Ordering::Release);
+    let mut gone = None;
+    wait_for(|| {
+        gone = service.sign_out_ready(root.path());
+        gone.is_some()
+    });
+    assert_eq!(gone, Some(true));
+    std::thread::sleep(Duration::from_millis(50));
+    let dir = storage::account_dir(root.path(), "Player");
+    assert!(!dir.join("auth.json").exists(), "no token was written back");
+    assert!(!config.exists(), "no config was written back");
 }
 
 #[test]
@@ -1284,4 +1379,138 @@ fn the_shelf_counts_and_the_sheet_follow_server_and_local_unlocks() {
         }
     );
     assert!(sheet_from(&dir, &root.path().join("Games/GBA/Unknown.gba")).is_none());
+}
+
+#[test]
+fn a_login_names_the_account_as_the_server_spells_it() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = LoginServer(json!({"Success": true, "User": "Player", "Token": "tok"}));
+    let name = login_with(root.path(), &mut server, " player ", "hunter2").unwrap();
+    assert_eq!(name, "Player");
+    assert_eq!(account(root.path()).as_deref(), Some("Player"));
+}
+
+#[test]
+fn a_config_turned_off_with_a_token_still_names_its_account_to_sign_out() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("Config/retroachievements.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(
+        &config,
+        "enabled = false\nusername = 'Player'\ntoken = 'tok'\n",
+    )
+    .unwrap();
+    assert_eq!(account(root.path()).as_deref(), Some("Player"));
+    std::fs::write(&config, "enabled = false\nusername = 'Player'\n").unwrap();
+    assert_eq!(account(root.path()), None, "nothing to sign out of");
+}
+
+#[test]
+fn a_token_that_stays_keeps_the_config_so_the_account_can_be_signed_out_again() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = LoginServer(json!({"Success": true, "User": "Player", "Token": "tok"}));
+    login_with(root.path(), &mut server, "Player", "hunter2").unwrap();
+    // Another account's token that cannot be removed: a folder in its place.
+    let stuck = storage::account_dir(root.path(), "Other").join("auth.json");
+    std::fs::create_dir_all(stuck.join("x")).unwrap();
+    assert!(!sign_out(root.path()));
+    assert!(root.path().join("Config/retroachievements.toml").exists());
+    assert_eq!(account(root.path()).as_deref(), Some("Player"));
+    std::fs::remove_dir_all(&stuck).unwrap();
+    assert!(sign_out(root.path()));
+    assert_eq!(account(root.path()), None);
+}
+
+#[test]
+fn sign_out_removes_the_tokens_a_sync_set_aside() {
+    let root = tempfile::tempdir().unwrap();
+    let kept = root
+        .path()
+        .join("Backups/sync/2026-01-01/Saves/RetroAchievements/0123abcd");
+    std::fs::create_dir_all(&kept).unwrap();
+    for name in ["auth.json", "auth.json.1767225600", "unlocks.json"] {
+        std::fs::write(kept.join(name), "{}").unwrap();
+    }
+    let save = root.path().join("Backups/sync/2026-01-01/Saves/GBA");
+    std::fs::create_dir_all(&save).unwrap();
+    std::fs::write(save.join("auth.json"), "a save").unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!kept.join("auth.json").exists());
+    assert!(!kept.join("auth.json.1767225600").exists());
+    assert!(kept.join("unlocks.json").exists(), "unlocks stay");
+    assert!(
+        save.join("auth.json").exists(),
+        "only RetroAchievements' folders"
+    );
+}
+
+#[test]
+fn sign_out_counts_account_folders_not_the_files_beside_them() {
+    let root = tempfile::tempdir().unwrap();
+    let accounts = root.path().join("Saves/RetroAchievements");
+    std::fs::create_dir_all(&accounts).unwrap();
+    for i in 0..token_sweep::MAX_SWEPT_ACCOUNTS + 10 {
+        std::fs::write(accounts.join(format!("file{i}")), "").unwrap();
+    }
+    let dir = storage::account_dir(root.path(), "Player");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("auth.json"), "{}").unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!dir.join("auth.json").exists());
+}
+
+#[test]
+fn a_stuck_shutdown_is_asked_again_until_the_evaluator_is_out() {
+    let (controls, controls_rx) = mpsc::channel();
+    let (frames, _frame_rx) = mpsc::sync_channel(QUEUE_SIZE);
+    let (wake, _wake_rx) = mpsc::sync_channel(1);
+    let (_, notices) = mpsc::channel();
+    let evaluator_stopped = Arc::new(AtomicBool::new(false));
+    let status = Arc::new(Status::default());
+    let service = Service {
+        controls,
+        frames,
+        wake,
+        notices,
+        enabled: Arc::new(AtomicBool::new(true)),
+        current: Arc::new(AtomicU64::new(0)),
+        flushing: AtomicBool::new(false),
+        flushed: Arc::new(AtomicBool::new(true)),
+        status: status.clone(),
+        stopping: AtomicBool::new(false),
+        evaluator_stopped: evaluator_stopped.clone(),
+        http_shutdown: Arc::new(AtomicBool::new(false)),
+        http_stopped: Arc::new(AtomicBool::new(true)),
+    };
+    assert!(!service.shutdown_ready());
+    assert!(matches!(controls_rx.try_recv(), Ok(Control::Shutdown)));
+    // The evaluator could not save an award: it stays, and is asked again.
+    status.unsaved.store(true, Ordering::Release);
+    assert!(!service.shutdown_ready());
+    assert!(matches!(controls_rx.try_recv(), Ok(Control::Shutdown)));
+    evaluator_stopped.store(true, Ordering::Release);
+    assert!(service.shutdown_ready());
+    assert!(controls_rx.try_recv().is_err(), "not once it is out");
+}
+
+#[test]
+fn sign_out_finds_tokens_whatever_the_folders_are_called() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("saves/retroachievements/0123abcd");
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(live.join("auth.json"), "{}").unwrap();
+    let kept = root
+        .path()
+        .join("Backups/sync/2026-01-01/SAVES/RetroAchievements/0123abcd");
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(kept.join("AUTH.JSON.1767225600"), "{}").unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!live.join("auth.json").exists());
+    assert!(!kept.join("AUTH.JSON.1767225600").exists());
+}
+
+#[test]
+fn a_backed_up_folder_already_gone_has_no_token_left() {
+    let root = tempfile::tempdir().unwrap();
+    assert!(token_sweep::purge_folder(&root.path().join("gone")));
 }

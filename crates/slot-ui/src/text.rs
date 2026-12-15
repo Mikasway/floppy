@@ -101,6 +101,32 @@ pub fn fit_box(
     min_px: f32,
 ) -> Layout {
     let upper = crate::i18n::tr(text).to_uppercase();
+    fit_upper(font, upper, max_w, max_h, max_lines, max_px, min_px)
+}
+
+/// [`fit`] for words that are never translated: a name the player typed.
+pub fn fit_verbatim(
+    font: &Font,
+    text: &str,
+    max_w: f32,
+    max_lines: usize,
+    max_px: f32,
+    min_px: f32,
+) -> Layout {
+    let upper = text.to_uppercase();
+    fit_upper(font, upper, max_w, f32::INFINITY, max_lines, max_px, min_px)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fit_upper(
+    font: &Font,
+    upper: String,
+    max_w: f32,
+    max_h: f32,
+    max_lines: usize,
+    max_px: f32,
+    min_px: f32,
+) -> Layout {
     let mut px = max_px;
     while px > min_px {
         let tracking = tracking_for(px);

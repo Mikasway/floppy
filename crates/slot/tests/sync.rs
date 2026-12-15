@@ -66,6 +66,7 @@ fn only_saves_lists_and_collections_may_be_named() {
     for ok in [
         "Saves/GBA/Pokemon Emerald.sav",
         "Saves/PSP/SAVEDATA/ULES00001/DATA.BIN",
+        "Saves/RetroAchievements/0123abcd/unlocks.json",
         "Config/favorites.txt",
         "Config/finished.txt",
         "Collections/RPG.txt",
@@ -79,6 +80,8 @@ fn only_saves_lists_and_collections_may_be_named() {
         "Saves/PSP/shaders/filter.fsh",
         "Saves/PSP/PPSSPP_STATE/save.ppst",
         "Saves/PSP/SAVEDATA",
+        "Saves/RetroAchievements/0123abcd/auth.json",
+        "Saves/retroachievements/0123abcd/AUTH.JSON",
         "Saves/../Config/slot.state",
         "Saves/GBA",
         "Config/slot.state",
@@ -303,4 +306,24 @@ fn a_console_in_a_game_touches_nothing() {
     let got = sync(a.path(), &ca, b.path(), &cb, true);
     assert!(matches!(got, Err(Failure::Busy)), "{got:?}");
     assert!(read(b.path(), "Saves/GBA/Emerald.sav").is_none());
+}
+
+#[test]
+fn a_well_formed_line_parses_whatever_its_path_and_the_session_leaves_a_refused_one_out() {
+    let sha = "a".repeat(64);
+    let token = "Saves/RetroAchievements/0123abcd/auth.json";
+    let (path, e) = files::parse_manifest_line(&format!("{sha} 1 2 {token}")).unwrap();
+    assert_eq!((path.as_str(), e.mtime, e.size), (token, 1, 2));
+    assert!(
+        !files::allowed(&path),
+        "an older console's token is left out"
+    );
+    for garbled in [
+        format!("{sha} x 2 {token}"),
+        format!("abc 1 2 {token}"),
+        format!("{sha} 1 2"),
+        format!("{sha} 1 2 "),
+    ] {
+        assert!(files::parse_manifest_line(&garbled).is_none(), "{garbled}");
+    }
 }

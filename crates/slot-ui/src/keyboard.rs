@@ -42,12 +42,16 @@ pub enum Typed {
     Cancelled,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Keyboard {
     layout: Layout,
     title: String,
     subtitle: Option<String>,
+    /// The subtitle is a name the player typed: drawn as it is, never translated.
+    named: bool,
     alert: bool,
+    /// A password: the field shows one mask per character and the text is wiped on drop.
+    masked: bool,
     text: Vec<char>,
     cursor: usize,
     row: usize,
@@ -56,6 +60,34 @@ pub struct Keyboard {
     symbols: bool,
     help: bool,
     aim: Option<f32>,
+}
+
+/// What a masked field shows for each typed character.
+pub const MASK: char = '*';
+
+/// The most a masked field takes, in UTF-8 bytes (so in characters too): its room is set
+/// aside up front, so typing never moves the text, nor the password made from it, and leaves
+/// no copy of it behind.
+pub const MAX_MASKED: usize = 256;
+
+impl std::fmt::Debug for Keyboard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Keyboard")
+            .field("layout", &self.layout)
+            .field("title", &self.title)
+            .field("masked", &self.masked)
+            .field("text", &self.shown_text())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for Keyboard {
+    fn drop(&mut self) {
+        if self.masked {
+            self.text.fill('\0');
+            std::hint::black_box(&self.text);
+        }
+    }
 }
 
 use Cap::{Char as C, Special as S};
@@ -144,7 +176,9 @@ impl Keyboard {
             layout,
             title: title.to_string(),
             subtitle: subtitle.map(str::to_string),
+            named: false,
             alert: false,
+            masked: false,
             cursor: text.len(),
             text,
             row,
@@ -168,15 +202,41 @@ impl Keyboard {
         self.subtitle.as_deref()
     }
 
-    pub fn alerted(self) -> Keyboard {
-        Keyboard {
-            alert: true,
-            ..self
+    pub fn alerted(mut self) -> Keyboard {
+        self.alert = true;
+        self
+    }
+
+    /// The same keyboard for a password: what is typed is drawn as [`MASK`]s.
+    pub fn masked(mut self) -> Keyboard {
+        self.masked = true;
+        self.text
+            .reserve_exact(MAX_MASKED.saturating_sub(self.text.len()));
+        self
+    }
+
+    /// The same keyboard with a subtitle the player typed (an account's name): it is drawn
+    /// as it is, never translated. A refusal's words replace it.
+    pub fn named(mut self) -> Keyboard {
+        self.named = true;
+        self
+    }
+
+    pub fn is_masked(&self) -> bool {
+        self.masked
+    }
+
+    /// The field as drawn: the text, or one [`MASK`] per character when masked.
+    pub fn shown_text(&self) -> String {
+        match self.masked {
+            true => self.text.iter().map(|_| MASK).collect(),
+            false => self.text(),
         }
     }
 
     pub fn refuse(&mut self, why: &str) {
         self.subtitle = Some(why.to_string());
+        self.named = false;
         self.alert = true;
     }
 
@@ -246,6 +306,11 @@ impl Keyboard {
     }
 
     fn insert(&mut self, c: char) -> Typed {
+        // Counted in bytes, as the password it becomes: that string never outgrows its room.
+        let bytes: usize = self.text.iter().map(|t| t.len_utf8()).sum();
+        if self.masked && bytes + c.len_utf8() > MAX_MASKED {
+            return Typed::Nothing;
+        }
         self.text.insert(self.cursor, c);
         self.cursor += 1;
         Typed::Changed
@@ -520,7 +585,7 @@ fn line_face(line: &str, px: f32, h: u32, ink: [u8; 3]) -> (UndoFace, f32) {
 }
 
 pub fn keyboard_text_face(kb: &Keyboard) -> (UndoFace, Vec<f32>) {
-    let typed = kb.text();
+    let typed = kb.shown_text();
     let (face, lead) = line_face(&typed, FIELD_PX, FIELD_H, MENU_INK);
     let Some(font) = text::label_font() else {
         return (face, vec![0.0]);
@@ -534,7 +599,7 @@ pub fn keyboard_text_face(kb: &Keyboard) -> (UndoFace, Vec<f32>) {
     (face, stops)
 }
 
-fn subtitle_face(label: &str, alert: bool) -> UndoFace {
+fn subtitle_face(label: &str, alert: bool, named: bool) -> UndoFace {
     let Some(font) = text::label_font() else {
         return blank();
     };
@@ -542,7 +607,10 @@ fn subtitle_face(label: &str, alert: bool) -> UndoFace {
         true => (ALERT_PX, MENU_INK),
         false => (SUBTITLE_PX, DIM_INK),
     };
-    let layout = text::fit(font, label, f32::INFINITY, 1, px, px);
+    let layout = match named {
+        true => text::fit_verbatim(font, label, f32::INFINITY, 1, px, px),
+        false => text::fit(font, label, f32::INFINITY, 1, px, px),
+    };
     let set = layout
         .lines
         .iter()
@@ -718,7 +786,9 @@ pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas) -> KeyboardFaces {
     let (text, stops) = keyboard_text_face(kb);
     KeyboardFaces {
         title: heading_face(kb.title()),
-        subtitle: kb.subtitle().map(|s| subtitle_face(s, kb.alert())),
+        subtitle: kb
+            .subtitle()
+            .map(|s| subtitle_face(s, kb.alert(), kb.named)),
         text,
         stops,
         caps: keyboard_cap_faces(kb, canvas),

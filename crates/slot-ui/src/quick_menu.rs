@@ -182,10 +182,14 @@ pub enum QuickRow {
     NeoGeoBios,
     NeoGeoRegion,
     Preemptive,
+    Ra,
+    RaAccount,
+    RaSignIn,
+    RaSignOut,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 171 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 175 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -359,6 +363,10 @@ impl QuickRow {
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
         QuickRow::Preemptive,
+        QuickRow::Ra,
+        QuickRow::RaAccount,
+        QuickRow::RaSignIn,
+        QuickRow::RaSignOut,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -396,9 +404,10 @@ impl QuickRow {
 
     pub const WIFI: [QuickRow; 2] = [QuickRow::WifiPower, QuickRow::Networks];
 
-    pub const NETWORK: [QuickRow; 5 + cfg!(feature = "nds") as usize] = [
+    pub const NETWORK: [QuickRow; 6 + cfg!(feature = "nds") as usize] = [
         QuickRow::Server,
         QuickRow::Romm,
+        QuickRow::Ra,
         QuickRow::FetchArt,
         QuickRow::ReplaceArt,
         QuickRow::Sync,
@@ -445,6 +454,15 @@ impl QuickRow {
         QuickRow::RommPairedServer,
         QuickRow::RommDisconnect,
     ];
+
+    /// The RetroAchievements account: Sign In until signed in, then the account and Sign Out.
+    pub const RA: [QuickRow; 3] = [
+        QuickRow::RaAccount,
+        QuickRow::RaSignIn,
+        QuickRow::RaSignOut,
+    ];
+
+    pub const RA_SIGNED_IN: [QuickRow; 2] = [QuickRow::RaAccount, QuickRow::RaSignOut];
 
     pub const CONTROL_PAGES: [QuickRow; 4] = [
         QuickRow::ControlsShelf,
@@ -706,6 +724,7 @@ impl QuickRow {
             QuickRow::FetchArt
             | QuickRow::ReplaceArt
             | QuickRow::Romm
+            | QuickRow::Ra
             | QuickRow::Sync
             | QuickRow::Server => &QuickRow::NETWORK,
             QuickRow::SyncPeers
@@ -723,6 +742,7 @@ impl QuickRow {
             | QuickRow::RommStatus
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect => &QuickRow::ROMM,
+            QuickRow::RaAccount | QuickRow::RaSignIn | QuickRow::RaSignOut => &QuickRow::RA,
             QuickRow::ControlsShelf
             | QuickRow::ControlsCollections
             | QuickRow::Shortcuts
@@ -777,6 +797,7 @@ impl QuickRow {
             QuickRow::Wifi => Some(QuickRow::System),
             QuickRow::Server => Some(QuickRow::Network),
             QuickRow::RommProtocol => Some(QuickRow::Romm),
+            QuickRow::RaAccount => Some(QuickRow::Ra),
             QuickRow::SyncPeers => Some(QuickRow::Sync),
             QuickRow::WifiPower => Some(QuickRow::Wifi),
             QuickRow::ControlsShelf => Some(QuickRow::Controls),
@@ -826,6 +847,7 @@ impl QuickRow {
             QuickRow::System => Some(QuickRow::SYSTEM[0]),
             QuickRow::Network => Some(QuickRow::NETWORK[0]),
             QuickRow::Romm => Some(QuickRow::ROMM[0]),
+            QuickRow::Ra => Some(QuickRow::RA[0]),
             QuickRow::Sync => Some(QuickRow::SYNC[0]),
             QuickRow::Wifi => Some(QuickRow::WIFI[0]),
             QuickRow::Controls => Some(QuickRow::CONTROL_PAGES[0]),
@@ -909,6 +931,10 @@ impl QuickRow {
             QuickRow::NeoGeoBios => "Neo Geo BIOS",
             QuickRow::NeoGeoRegion => "Neo Geo Region",
             QuickRow::Preemptive => "Preemptive Frames",
+            QuickRow::Ra => "RetroAchievements",
+            QuickRow::RaAccount => "Account",
+            QuickRow::RaSignIn => "Sign In",
+            QuickRow::RaSignOut => "Sign Out",
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",
@@ -1076,6 +1102,9 @@ impl QuickRow {
                 | QuickRow::RommPort
                 | QuickRow::RommPair
                 | QuickRow::RommDisconnect
+                | QuickRow::Ra
+                | QuickRow::RaSignIn
+                | QuickRow::RaSignOut
                 | QuickRow::Sync
                 | QuickRow::SyncNow
                 | QuickRow::SyncLink
@@ -1547,6 +1576,15 @@ pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
     quick_text_face(text, if lit { MENU_INK } else { DIM_INK })
 }
 
+/// A value the player typed (an account's name): drawn as it is, never translated.
+pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
+    let Some(font) = text::label_font() else {
+        return quick_text_face("", MENU_INK);
+    };
+    let layout = text::fit_verbatim(font, name, OUT_W as f32, 1, MENU_PX, MENU_PX);
+    quick_layout_face(font, &layout, if lit { MENU_INK } else { DIM_INK })
+}
+
 const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
 
 pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
@@ -1595,6 +1633,10 @@ pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
         };
     };
     let layout = text::fit(font, label, OUT_W as f32, 1, MENU_PX, MENU_PX);
+    quick_layout_face(font, &layout, colour)
+}
+
+fn quick_layout_face(font: &fontdue::Font, layout: &text::Layout, colour: [u8; 3]) -> UndoFace {
     let set = layout
         .lines
         .iter()
@@ -1602,7 +1644,7 @@ pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
         .fold(0.0, f32::max);
     let w = set.ceil() as u32 + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
-    text::draw_centred(&mut rgba, w, MENU_H, &layout, colour);
+    text::draw_centred(&mut rgba, w, MENU_H, layout, colour);
     UndoFace { rgba, w, h: MENU_H }
 }
 
@@ -1935,6 +1977,8 @@ pub struct QuickMenu<'a> {
     pub sync: [Option<[(TexId, u32, u32); 2]>; 3],
     pub kid_shelf: Option<[(TexId, u32, u32); 2]>,
     pub nickname: Option<[(TexId, u32, u32); 2]>,
+    /// The RetroAchievements account's name, or that none is signed in.
+    pub ra: Option<[(TexId, u32, u32); 2]>,
     pub boot_screen: Option<[(TexId, u32, u32); 2]>,
     pub faces: Option<&'a QuickMenuFaces>,
     pub ground: Option<MenuGround>,
@@ -2043,6 +2087,7 @@ impl QuickMenu<'_> {
                 QuickRow::SyncNow => self.sync[2].map(|c| c[lit as usize]),
                 QuickRow::KidShelf => self.kid_shelf.map(|c| c[lit as usize]),
                 QuickRow::Nickname => self.nickname.map(|c| c[lit as usize]),
+                QuickRow::Ra | QuickRow::RaAccount => self.ra.map(|c| c[lit as usize]),
                 QuickRow::BootScreen => self.boot_screen.map(|c| c[lit as usize]),
                 QuickRow::Palette | QuickRow::GbPalette => self.palette.map(|c| c[lit as usize]),
                 QuickRow::GbaBezel => self.gba_bezel.map(|c| c[lit as usize]),

@@ -1,4 +1,3 @@
-mod achievements;
 mod carts;
 mod files;
 mod games;
@@ -29,13 +28,9 @@ pub const PORTS: [u16; 2] = [80, 2003];
 
 pub fn route(root: &Path, req: Request) -> Reply {
     if req.path.first().map(String::as_str) != Some("api") {
-        if req.path == ["achievements"] && req.method == "GET" {
-            return achievements::page();
-        }
         return static_page(root, &req);
     }
     match req.path.get(1).map(String::as_str) {
-        Some("achievements") => achievements::api(root, req),
         Some("fs") => files::fs(root, req),
         Some("tags") => games::tags(req),
         Some("games") => games::games(root, req),
