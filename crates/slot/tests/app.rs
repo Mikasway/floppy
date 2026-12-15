@@ -1280,6 +1280,34 @@ fn let_it_open(app: &mut App) {
     app.update(0.5);
 }
 
+#[cfg(feature = "nds")]
+#[test]
+fn a_ds_card_opens_from_its_own_outline_not_a_gba_carts() {
+    let d = common::tmp_root_with_carts(&[]);
+    std::fs::create_dir_all(d.path().join("Games/NDS")).unwrap();
+    std::fs::write(d.path().join("Games/NDS/Kart.nds"), vec![0u8; 0x200]).unwrap();
+    let (_d, mut app) = booted_on_shelf(d);
+    assert_eq!(app.selected_stem(), Some("Kart"));
+    let f = fake_picker_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::Start));
+    let_it_open(&mut app);
+
+    let card = slot_ui::cart_box(Platform::Nds);
+    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, card, 0.0, 1.0);
+    let (rest, _) = slot_ui::lid_from_boxed(Canvas::FRAMED, card, shelf, 1.0);
+    let rest = grown(rest, TURN_PAD as f32 * rest.w / CART_W as f32);
+    let (_, lid, _) = turned_at(&frame(&app), f.lid).expect("no lid once open");
+    assert!(
+        near(lid, [rest.x, rest.y, rest.w, rest.h]),
+        "the DS card's lid rests at {lid:?}, not at {rest:?} in its own outline"
+    );
+    let (gba, _) = lid_at(Canvas::FRAMED, 1.0);
+    assert!(
+        (lid[3] / lid[2] - gba.h / gba.w).abs() > 0.1,
+        "the DS card's lid is a GBA cart's shape: {lid:?}"
+    );
+}
+
 #[test]
 fn the_open_cart_rests_over_the_shelf_with_its_lid_turned() {
     let (_d, mut app) = on_shelf(&["Emerald", "Zzz"]);
