@@ -8,10 +8,11 @@
 mod raster;
 
 use raster::{write_png, Raster};
-use slot_store::{Cart, Platform};
+use slot_store::{Cart, Core, Platform};
 use slot_ui::{
-    board_face, board_from_card, board_interior, cart_box, cart_face, cart_interior,
-    lid_from_boxed, shelf_cart_boxed, Canvas, Draw, Placed, BOARD_H, BOARD_W, OUT_W,
+    board_face, board_from_card, board_interior, cart_box, cart_face, cart_interior, chip_face,
+    lid_from_boxed, shelf_cart_boxed, socket_face, Canvas, Draw, Placed, BOARD_H, BOARD_W,
+    CARD_SEATS, OUT_W,
 };
 
 fn cart(platform: Platform, stem: &str) -> Cart {
@@ -150,7 +151,21 @@ fn opening(progress: f32) -> (Vec<u8>, Placed, Placed, Placed) {
         tex,
         alpha: 1.0,
     };
-    r.draw(&[at(board, interior), at(board, pcb), at(lid, face)]);
+    let mut list = vec![at(board, interior), at(board, pcb)];
+    // The two core sockets, the chip seated in the first, as the picker draws them.
+    let (s, zoom) = (CARD_SEATS, CARD_SEATS.zoom(board));
+    for (place, core) in [Core::Dsperate, Core::MelonDs].into_iter().enumerate() {
+        let (x, y) = s.at(board, s.socket_u[place], s.socket_v);
+        let socket = tex(&mut r, socket_face(core));
+        let (w, h) = (s.socket_size.0 * zoom, s.socket_size.1 * zoom);
+        list.push(at(Placed { x, y, w, h }, socket));
+    }
+    let (x, y) = s.at(board, s.chip_u[0], s.chip_v);
+    let chip = tex(&mut r, chip_face(Some(Core::Dsperate)));
+    let (w, h) = (s.chip_size.0 * zoom, s.chip_size.1 * zoom);
+    list.push(at(Placed { x, y, w, h }, chip));
+    list.push(at(lid, face));
+    r.draw(&list);
     (r.rgba8(), shelf, board, lid)
 }
 
@@ -187,35 +202,120 @@ fn the_ds_card_opening_frames_render() {
     }
 }
 
+/// Every pixel's alpha over a region.
+fn alphas(rgba: &[u8], w: u32, xs: std::ops::Range<u32>, ys: std::ops::Range<u32>) -> Vec<u8> {
+    ys.flat_map(move |y| xs.clone().map(move |x| (x, y)))
+        .map(|(x, y)| rgba[((y * w + x) * 4 + 3) as usize])
+        .collect()
+}
+
+/// The DS card seen from the front: a notch in its left edge a little below the middle and its
+/// bottom-left corner chamfered, the top-left corner whole. The shelf card (and so the lid), its
+/// board and its shell all cut alike.
 #[test]
-fn the_ds_card_has_its_notch_at_the_top_left() {
+fn the_ds_card_has_its_notch_on_the_left_and_its_chamfer_bottom_left() {
     let c = cart(Platform::Nds, "Kart");
-    let region = |rgba: &[u8], xs: std::ops::Range<u32>, ys: std::ops::Range<u32>| {
-        ys.flat_map(move |y| xs.clone().map(move |x| (x, y)))
-            .map(|(x, y)| px(rgba, x, y)[3])
-            .collect::<Vec<u8>>()
-    };
-    for (name, rgba, notch, corner) in [
+    let (fw, _) = cart_box(Platform::Nds);
+    type R = std::ops::Range<u32>;
+    let cases: [(&str, Vec<u8>, u32, (R, R), (R, R), (R, R)); 3] = [
         (
-            "board",
-            board_face(&c).rgba,
-            (86..104, 6..18),
-            (266..274, 8..14),
+            "shelf card",
+            cart_face(&c).rgba,
+            fw,
+            (0..4, 119..129),
+            (0..5, 206..212),
+            (14..24, 2..8),
         ),
         (
             "shell",
             board_interior(&c).rgba,
-            (81..102, 0..14),
-            (262..276, 0..12),
+            BOARD_W,
+            (80..84, 119..129),
+            (80..85, 206..212),
+            (84..92, 8..14),
         ),
-    ] {
+        (
+            "board",
+            board_face(&c).rgba,
+            BOARD_W,
+            (86..90, 117..129),
+            (86..92, 199..206),
+            (88..94, 8..12),
+        ),
+    ];
+    for (name, rgba, w, notch, chamfer, corner) in cases {
         assert!(
-            region(&rgba, notch.0, notch.1).iter().all(|a| *a < 32),
-            "the DS {name}'s top-left corner is not cut off"
+            alphas(&rgba, w, notch.0, notch.1).iter().all(|a| *a < 32),
+            "the DS {name} has no notch in its left edge"
         );
         assert!(
-            region(&rgba, corner.0, corner.1).iter().all(|a| *a > 200),
-            "the DS {name}'s top-right corner is cut off too"
+            alphas(&rgba, w, chamfer.0, chamfer.1)
+                .iter()
+                .all(|a| *a < 32),
+            "the DS {name}'s bottom-left corner is not chamfered"
+        );
+        assert!(
+            alphas(&rgba, w, corner.0, corner.1)
+                .iter()
+                .all(|a| *a > 200),
+            "the DS {name}'s top-left corner is cut"
         );
     }
+}
+
+/// The DS board's two core sockets sit on the card, side by side, clear of its ROM and its
+/// contacts, as the GBA board's two do.
+#[test]
+fn the_ds_board_seats_two_cores_on_the_card() {
+    let canvas = Placed {
+        x: 0.0,
+        y: 0.0,
+        w: BOARD_W as f32,
+        h: BOARD_H as f32,
+    };
+    let s = CARD_SEATS;
+    let at = |place: usize| {
+        let (x, y) = s.at(canvas, s.socket_u[place], s.socket_v);
+        (x, y, x + s.socket_size.0, y + s.socket_size.1)
+    };
+    let (a, b) = (at(0), at(1));
+    assert!(a.2 <= b.0, "the sockets overlap: {a:?} {b:?}");
+    let ds = board_face(&cart(Platform::Nds, "Kart"));
+    for (x0, y0, x1, y1) in [a, b] {
+        assert!(
+            x0 >= 86.0 && x1 <= 274.0 && y0 >= 88.0 && y1 <= 176.0,
+            "a socket at {x0}..{x1}, {y0}..{y1} is off the card's free board"
+        );
+        let mid = px(&ds.rgba, ((x0 + x1) / 2.0) as u32, ((y0 + y1) / 2.0) as u32);
+        assert!(mid[3] > 200, "a socket is not over the board");
+    }
+    for place in 0..2 {
+        let (cx, cy) = s.at(canvas, s.chip_u[place], s.chip_v);
+        let (sx, sy, sx1, sy1) = at(place);
+        assert!(
+            cx >= sx
+                && cy >= sy
+                && cx + s.chip_size.0 <= sx1 + 1.0
+                && cy + s.chip_size.1 <= sy1 + 1.0,
+            "chip {place} is not seated on its socket"
+        );
+    }
+}
+
+/// The shut DS card as the shelf shows it, twice its size, to see its outline.
+#[test]
+fn the_shelf_ds_card_renders() {
+    let face = cart_face(&cart(Platform::Nds, "Kart"));
+    let mut r = Raster::new();
+    let (w, h) = (face.w as f32 * 2.0, face.h as f32 * 2.0);
+    let tex = r.tex(face.w, face.h, face.rgba);
+    r.draw(&[Draw::Tex {
+        x: (OUT_W as f32 - w) / 2.0,
+        y: 28.0,
+        w,
+        h,
+        tex,
+        alpha: 1.0,
+    }]);
+    write_png(&r.rgba8(), "nds-shelf-card");
 }

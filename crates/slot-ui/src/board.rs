@@ -462,6 +462,23 @@ pub const GB_SEATS: Seats = Seats {
     bitmap_w: GB_CART_W as f32,
 };
 
+/// A DS card's two core sockets, side by side under its ROM on `assets/nds_board.png`
+/// (x 100..164 and 196..260, y 96..142 of the boards' canvas), each chip seated on its socket as
+/// on the GBA board.
+pub const CARD_SEATS: Seats = Seats {
+    socket_u: [100.0 / GBA_UNIT, 196.0 / GBA_UNIT],
+    socket_v: 96.0 / GBA_UNIT_V,
+    chip_u: [
+        100.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+        196.0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+    ],
+    chip_v: 96.0 / GBA_UNIT_V + (CHIP_V - SOCKET_V),
+    ..GBA_SEATS
+};
+
+const GBA_UNIT: f32 = BOARD_W as f32 / UNITS_W;
+const GBA_UNIT_V: f32 = BOARD_H as f32 / UNITS_H;
+
 pub fn seats(shell: Option<GbShell>) -> Seats {
     match shell {
         None => GBA_SEATS,

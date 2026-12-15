@@ -11993,7 +11993,10 @@ impl App {
             };
             self.draw_board_chip(
                 board,
-                seats(shell),
+                match card {
+                    true => slot_ui::CARD_SEATS,
+                    false => seats(shell),
+                },
                 picker.pair(),
                 sockets,
                 picker.chip(now),

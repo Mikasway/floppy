@@ -440,6 +440,17 @@ pub const DS_CART_W: u32 = 200;
 pub const DS_CART_H: u32 = 212;
 #[cfg(feature = "nds")]
 const DS_CORNER: f32 = 12.0;
+/// The DS card seen from the front, as the shelf shows it (seen from its back, these are on the
+/// right): nearly square bottom corners, the bottom-left one chamfered, and a notch in the left
+/// edge a little below the middle. `tools/boards/make_boards.py` cuts its board and shell alike.
+#[cfg(feature = "nds")]
+const DS_FOOT_CORNER: f32 = 3.0;
+#[cfg(feature = "nds")]
+const DS_CHAMFER: f32 = 20.0;
+#[cfg(feature = "nds")]
+const DS_NOTCH_D: f32 = 5.0;
+#[cfg(feature = "nds")]
+const DS_NOTCH_Y: std::ops::Range<u32> = 117..131;
 #[cfg(feature = "nds")]
 const DS_RIDGE_TOP: u32 = 5;
 #[cfg(feature = "nds")]
@@ -454,10 +465,19 @@ pub fn ds_cart_mask() -> &'static [u8] {
         for y in 0..DS_CART_H {
             for x in 0..DS_CART_W {
                 let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                let cx = px.clamp(DS_CORNER, w - DS_CORNER);
-                let cy = py.clamp(DS_CORNER, h - DS_CORNER);
+                // Round top corners, nearly square bottom ones.
+                let r = if py < h / 2.0 { DS_CORNER } else { DS_FOOT_CORNER };
+                let cx = px.clamp(r, w - r);
+                let cy = py.clamp(r, h - r);
                 let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
-                let cover = (DS_CORNER + 0.5 - d).clamp(0.0, 1.0);
+                let mut cover = (r + 0.5 - d).clamp(0.0, 1.0);
+                // The bottom-left corner cut off on the diagonal.
+                let chamfer = (px + (h - py) - DS_CHAMFER) / std::f32::consts::SQRT_2;
+                cover = cover.min((chamfer + 0.5).clamp(0.0, 1.0));
+                // The notch in the left edge, a little below the middle.
+                if px < DS_NOTCH_D && DS_NOTCH_Y.contains(&y) {
+                    cover = 0.0;
+                }
                 out.push((cover * 255.0).round() as u8);
             }
         }
