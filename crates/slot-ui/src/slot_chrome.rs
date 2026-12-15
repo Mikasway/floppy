@@ -143,7 +143,10 @@ impl SlotChrome<'_> {
         let (w0, h0) = (cw * scale, ch * scale);
         let (sw, sh) = seated_box(self.cart.platform);
         let (sw, sh) = (sw as f32, sh as f32);
-        let (foot0, seated_foot) = (foot_y(canvas, ch), SEATED_Y + drop(canvas) + sh);
+        // A shorter home mould stands at the foot of its console's tallest canvas: it seats with
+        // its own top, not the canvas's transparent one, at the slot's, or it sinks out of sight.
+        let lift = crate::home::home_mould_of(self.cart).map_or(0.0, |m| m.top_share()) * sh;
+        let (foot0, seated_foot) = (foot_y(canvas, ch), SEATED_Y + drop(canvas) + sh - lift);
         let catch = catch_at(LIP_Y + drop(canvas), foot0, seated_foot);
         let travel = travel(seat, catch);
         let k = (travel / catch).min(1.0);
