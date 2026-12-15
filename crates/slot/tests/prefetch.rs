@@ -3,7 +3,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{session_with_platform, tmp_root_with_real_carts};
-use slot::prefetch::{Prefetch, PREFETCH_REST_MS};
+use slot::prefetch::{Prefetch, PREFETCH_MAX_BYTES, PREFETCH_REST_MS};
 use slot_input::{Btn, Millis, RawEvent};
 
 fn rom(dir: &Path, name: &str, len: usize) -> PathBuf {
@@ -23,6 +23,20 @@ fn a_cart_is_read_once_it_has_been_rested_on() {
     p.browse(Some(&a), 1_000 + PREFETCH_REST_MS);
     assert_eq!(p.reading(), Some(a.as_path()));
     assert_eq!(p.wait(), Some(3 << 20), "the whole rom was not read");
+}
+
+#[test]
+fn a_rom_too_big_to_warm_is_not_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let big = d.path().join("big.nds");
+    std::fs::File::create(&big)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES + 1)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&big), 0);
+    p.browse(Some(&big), PREFETCH_REST_MS);
+    assert_eq!(p.wait(), Some(0), "a rom over the cap was read through");
 }
 
 #[test]

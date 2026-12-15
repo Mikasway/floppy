@@ -10,6 +10,11 @@ use slot_store::Platform;
 
 pub const PREFETCH_REST_MS: Millis = 500;
 
+/// The biggest rom warmed ahead (a whole GBA cart). A DS rom runs to 512 MB: reading it
+/// through holds the card for seconds (22 s for 512 MB) while the shelf reads its own faces,
+/// and fills more of the page cache than the core can keep anyway.
+pub const PREFETCH_MAX_BYTES: u64 = 32 << 20;
+
 const CHUNK: usize = 1 << 20;
 
 #[derive(Default)]
@@ -66,6 +71,9 @@ fn read_through(path: &Path, turn: &AtomicU64, mine: u64) -> u64 {
     let Ok(mut file) = std::fs::File::open(path) else {
         return 0;
     };
+    if !file.metadata().is_ok_and(|m| m.len() <= PREFETCH_MAX_BYTES) {
+        return 0;
+    }
     let mut buf = vec![0u8; CHUNK];
     let mut total = 0u64;
     while turn.load(Ordering::Relaxed) == mine {
