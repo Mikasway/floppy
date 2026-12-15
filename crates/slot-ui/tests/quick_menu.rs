@@ -256,7 +256,23 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::SyncUnlink,
             QuickRow::Cheats,
             QuickRow::System,
-            QuickRow::Achievements
+            QuickRow::ChooseFrench,
+            QuickRow::ChooseEnglish,
+            QuickRow::ScreenNes,
+            QuickRow::ScreenSnes,
+            QuickRow::ScreenMd,
+            QuickRow::ScreenSms,
+            QuickRow::ScreenGg,
+            QuickRow::ScreenPs1,
+            QuickRow::ScreenPsp,
+            QuickRow::ScreenNeoGeo,
+            QuickRow::ScreenThisGame,
+            QuickRow::PlayScreenThisGame,
+            QuickRow::RestoreGameScreen,
+            QuickRow::Achievements,
+            QuickRow::Ra,
+            QuickRow::RaSignIn,
+            QuickRow::RaSignOut
         ]
     );
     for page in [
@@ -796,7 +812,7 @@ fn fetch_legends_are_built_like_the_other_prompts() {
 #[test]
 fn fetch_art_sits_below_romm_on_the_tools_page() {
     assert!(!slot_ui::QuickRow::NETWORK.contains(&slot_ui::QuickRow::CheckUpdates));
-    assert_eq!(slot_ui::QuickRow::NETWORK[2], slot_ui::QuickRow::FetchArt);
+    assert_eq!(slot_ui::QuickRow::NETWORK[3], slot_ui::QuickRow::FetchArt);
     assert_eq!(slot_ui::QuickRow::FetchArt.label(), "Fetch Missing Art");
     assert!(slot_ui::QuickRow::FetchArt.opens());
 }
@@ -906,7 +922,7 @@ fn a_taller_canvas_shows_more_rows_at_the_same_height() {
 }
 
 fn tools_labels() -> Vec<&'static str> {
-    let mut labels = vec!["Gamebit", "RomM", "Fetch Missing Art", "Replace All Art", "Sync"];
+    let mut labels = vec!["Gamebit", "RomM", "RetroAchievements", "Fetch Missing Art", "Replace All Art", "Sync"];
     if cfg!(feature = "nds") {
         labels.push("Fetch Box Art");
     }
