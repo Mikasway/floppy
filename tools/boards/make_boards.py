@@ -1,11 +1,12 @@
 """Draws the boards the core picker opens a game on, past the GBA's and the Game Boy's.
 
-    python tools/boards/make_boards.py
+    python tools/boards/make_boards.py [name ...]   (all of them when none is named)
 
 Writes, 360 x 212 like assets/board.png, drawn at x2 and shrunk, Pillow only, from scratch:
 - assets/ps1_board.png, assets/psp_board.png: the console's mainboard, for a disc or a UMD;
-- assets/{nes,snes,md,sms,gg}_board.png: the cart's own board, its edge fingers at the bottom;
-- assets/{ps1,psp,nes,snes,md,sms,gg}_interior.png: what the board lies in, shown round it as the
+- assets/{nes,snes,md,sms,gg,nds}_board.png: the cart's own board, its edge fingers at the bottom
+  (the DS game card's: its contacts flush along the bottom edge);
+- assets/{ps1,psp,nes,snes,md,sms,gg,nds}_interior.png: what the board lies in, shown round it as the
   GBA's back shell is: the console's open housing for a disc or a UMD, the cart's back shell
   (neutral grey, slot blends the cart's colour into it) for a cart.
 
@@ -750,11 +751,40 @@ def gg():
                ((40, 34), (320, 34)), outer, side_ridges(5, 11, 70, 140, 7))
 
 
+def nds():
+    def parts(b):
+        # The game card's mask ROM: a flat black package where the title chip goes.
+        b.tsop(ROM, (22, 22, 26))
+        b.text(ROM[0], ROM[1] - 8, "U1 ROM", 5)
+        # Its save memory: a small eight-legged chip.
+        sop(b, (166, 30, 184, 50), (28, 28, 32))
+        b.text(166, 56, "U2", 5)
+        b.bus(132, 56, 166, 36, 4)
+        for x in range(206, 322, 8):
+            b.run([(x, 30), (x, 62), (x - 5, 68)], 1.0)
+        b.sprinkle((32, 60, 56, 156), 8)
+        b.sprinkle((290, 100, 328, 156), 6)
+        b.text(28, 154, "NTR-ROM", 5)
+
+    # The DS card: flat, nearly square corners, a notch in its right side near the top; its
+    # board fills it, the contacts at the very edge rather than on a tab.
+    def outer(md):
+        md.rounded_rectangle(sc((2, 2, 358, 230)), radius=6 * S, fill=255)
+        md.rectangle(sc((346, 30, 360, 58)), fill=0)
+
+    def shape(md):
+        md.rounded_rectangle(sc((16, 12, W - 16, 204)), radius=4 * S, fill=255)
+
+    cart_board("nds", 2004, ((26, 94, 58), (14, 60, 36), (42, 118, 72), (226, 230, 214)),
+               shape, (176, 204, 17, 40, 320), parts, ((32, 28), (328, 28)), outer,
+               side_ridges(4, 10, 80, 150, 8))
+
+
 if __name__ == "__main__":
-    ps1()
-    psp()
-    nes()
-    snes()
-    md()
-    sms()
-    gg()
+    import sys
+
+    every = [ps1, psp, nes, snes, md, sms, gg, nds]
+    named = sys.argv[1:]
+    for make in every:
+        if not named or make.__name__ in named:
+            make()

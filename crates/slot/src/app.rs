@@ -11929,9 +11929,14 @@ impl App {
         let (rest, scale) = self.shelf().selected_at(self.canvas());
         let shell = self.shelf().selected_shell();
         // A console cart opens on its own board, a disc or UMD on its console's mainboard, from its outline.
+        // So does a DS card: it is not a GBA cart's shape either.
+        #[cfg(feature = "nds")]
+        let own_outline = |p: Platform| p.is_console() || p == Platform::Nds;
+        #[cfg(not(feature = "nds"))]
+        let own_outline = |p: Platform| p.is_console();
         let boxed = self
             .selected_cart()
-            .filter(|c| c.platform.is_console())
+            .filter(|c| own_outline(c.platform))
             .map(|c| slot_ui::cart_box(c.platform));
         let canvas = self.canvas();
         let (board, (lid, turn)) = match boxed {
