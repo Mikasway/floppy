@@ -11931,18 +11931,22 @@ impl App {
         // A console cart opens on its own board, a disc or UMD on its console's mainboard, from its outline.
         // So does a DS card: it is not a GBA cart's shape either.
         #[cfg(feature = "nds")]
-        let own_outline = |p: Platform| p.is_console() || p == Platform::Nds;
+        let ds = |p: Platform| p == Platform::Nds;
         #[cfg(not(feature = "nds"))]
-        let own_outline = |p: Platform| p.is_console();
+        let ds = |_: Platform| false;
+        let card = self.selected_cart().is_some_and(|c| ds(c.platform));
         let boxed = self
             .selected_cart()
-            .filter(|c| own_outline(c.platform))
+            .filter(|c| c.platform.is_console() || ds(c.platform))
             .map(|c| slot_ui::cart_box(c.platform));
         let canvas = self.canvas();
         let (board, (lid, turn)) = match boxed {
             Some(b) => {
                 let shelf = shelf_cart_boxed(canvas, b, rest, scale);
-                let board = board_from(canvas, shelf, progress);
+                let board = match card {
+                    true => slot_ui::board_from_card(canvas, shelf, progress),
+                    false => board_from(canvas, shelf, progress),
+                };
                 (board, lid_from_boxed(canvas, b, shelf, progress))
             }
             None => {

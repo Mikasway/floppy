@@ -392,7 +392,12 @@ pub fn board_interior(cart: &Cart) -> CartFace {
         return cart_interior(cart);
     };
     let mut rgba = src.to_vec();
-    if !matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
+    // A DS card's shell inside is light grey whatever its outside's colour.
+    #[cfg(feature = "nds")]
+    let own = cart.platform == Platform::Nds;
+    #[cfg(not(feature = "nds"))]
+    let own = false;
+    if !own && !matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
         let colour = shell_for(cart).colour;
         for px in rgba.chunks_exact_mut(4).filter(|px| px[3] > 0) {
             for c in 0..3 {

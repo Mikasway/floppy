@@ -61,17 +61,21 @@ pub fn baseos_cart_face() -> CartFace {
 }
 
 fn marking_face(title: &[String]) -> CartFace {
+    marking_face_in(title, ROM_W, ROM_H)
+}
+
+fn marking_face_in(title: &[String], w: u32, h: u32) -> CartFace {
     let mut face = CartFace {
-        rgba: vec![0; (ROM_W * ROM_H * 4) as usize],
-        w: ROM_W,
-        h: ROM_H,
+        rgba: vec![0; (w * h * 4) as usize],
+        w,
+        h,
     };
     let Some(font) = text::label_font() else {
         return face;
     };
-    let max_w = (ROM_W - 2 * MARK_PAD) as f32;
+    let max_w = (w - 2 * MARK_PAD) as f32;
     let line_h = (MARK_PX * 1.25).ceil() as u32;
-    let mut top = ROM_H.saturating_sub(line_h * title.len() as u32) / 2;
+    let mut top = h.saturating_sub(line_h * title.len() as u32) / 2;
     for line in title {
         let layout = text::fit(font, line, max_w, 1, MARK_PX, MARK_MIN_PX);
         ink_band(&mut face, top, line_h, &layout, MARK_INK, 1.0);
@@ -89,9 +93,19 @@ pub fn board_face(cart: &Cart) -> CartFace {
         w: BOARD_W,
         h: BOARD_H,
     };
+    #[cfg(feature = "nds")]
+    if cart.platform == Platform::Nds {
+        let (x, y, w, h) = DS_ROM;
+        over(&mut face, &marking_face_in(&rom_marking(&cart.stem), w, h), x, y);
+        return face;
+    }
     over(&mut face, &rom_marking_face(&cart.stem), ROM_X, ROM_Y);
     face
 }
+
+/// The DS card's wide ROM on `assets/nds_board.png`, where its title is inked: x, y, w, h.
+#[cfg(feature = "nds")]
+const DS_ROM: (u32, u32, u32, u32) = (100, 36, 160, 48);
 
 /// A disc or a UMD opens on its own console's mainboard, a home or Game Gear cart or a DS card on
 /// its own board, a GBA cart (and anything else) on the GBA's. Each keeps the title chip at `ROM_*`
@@ -480,6 +494,20 @@ pub fn board_from(canvas: Canvas, shelf: Placed, progress: f32) -> Placed {
         h: BOARD_H as f32,
     };
     lerp(board_in(shelf), rest, lift_of(progress))
+}
+
+/// A DS card's board and shell: the card is drawn at its own shape, centred on the boards'
+/// canvas, so the canvas leaves the shelf as wide as its own shape at the card's height (the card
+/// on it exactly the shelf card) and grows to the boards' size at rest.
+pub fn board_from_card(canvas: Canvas, shelf: Placed, progress: f32) -> Placed {
+    let w = shelf.h * BOARD_W as f32 / BOARD_H as f32;
+    let start = Placed {
+        x: shelf.x + shelf.w / 2.0 - w / 2.0,
+        w,
+        ..shelf
+    };
+    let rest = board_from(canvas, start, 1.0);
+    lerp(start, rest, lift_of(progress))
 }
 
 /// The board and the back shell fill the cart they sit in, same size as the lid. Letterboxing them

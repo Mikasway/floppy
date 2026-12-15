@@ -5,7 +5,7 @@
 Writes, 360 x 212 like assets/board.png, drawn at x2 and shrunk, Pillow only, from scratch:
 - assets/ps1_board.png, assets/psp_board.png: the console's mainboard, for a disc or a UMD;
 - assets/{nes,snes,md,sms,gg,nds}_board.png: the cart's own board, its edge fingers at the bottom
-  (the DS game card's: its contacts flush along the bottom edge);
+  (the DS game card's: near square, centred, its contacts flush along the bottom edge);
 - assets/{ps1,psp,nes,snes,md,sms,gg,nds}_interior.png: what the board lies in, shown round it as the
   GBA's back shell is: the console's open housing for a disc or a UMD, the cart's back shell
   (neutral grey, slot blends the cart's colour into it) for a cart.
@@ -751,33 +751,72 @@ def gg():
                ((40, 34), (320, 34)), outer, side_ridges(5, 11, 70, 140, 7))
 
 
-def nds():
-    def parts(b):
-        # The game card's mask ROM: a flat black package where the title chip goes.
-        b.tsop(ROM, (22, 22, 26))
-        b.text(ROM[0], ROM[1] - 8, "U1 ROM", 5)
-        # Its save memory: a small eight-legged chip.
-        sop(b, (166, 30, 184, 50), (28, 28, 32))
-        b.text(166, 56, "U2", 5)
-        b.bus(132, 56, 166, 36, 4)
-        for x in range(206, 322, 8):
-            b.run([(x, 30), (x, 62), (x - 5, 68)], 1.0)
-        b.sprinkle((32, 60, 56, 156), 8)
-        b.sprinkle((290, 100, 328, 156), 6)
-        b.text(28, 154, "NTR-ROM", 5)
+# The DS game card: a near-square card, 200 x 212 like the shelf's card, drawn centred on the
+# 360 x 212 canvas (transparent either side), so the board keeps the card's own shape. Its title
+# chip is the wide ROM across the middle (board::DS_ROM_*), not the GBA's; the one core socket
+# lands at x 200..270, y 90..140.
+DS_X0, DS_X1 = 80, 280
+DS_ROM = (100, 36, 260, 84)
+DS_SOCKET = (200, 90, 270, 140)
+# The card's notch: its top-left corner stepped off, the shell's and the board's.
+DS_NOTCH = (DS_X0 + 24, 16)
 
-    # The DS card: flat, nearly square corners, a notch in its right side near the top; its
-    # board fills it, the contacts at the very edge rather than on a tab.
-    def outer(md):
-        md.rounded_rectangle(sc((2, 2, 358, 230)), radius=6 * S, fill=255)
-        md.rectangle(sc((346, 30, 360, 58)), fill=0)
+
+def nds():
+    b = Board(2004, (58, 172, 72), (46, 150, 60), (104, 206, 110), (236, 242, 230))
+    b.keep = [DS_ROM, DS_SOCKET]
 
     def shape(md):
-        md.rounded_rectangle(sc((16, 12, W - 16, 204)), radius=4 * S, fill=255)
+        md.rounded_rectangle(sc((DS_X0 + 6, 6, DS_X1 - 6, 208)), radius=3 * S, fill=255)
+        md.rectangle(sc((DS_X0, 0, DS_NOTCH[0] + 6, DS_NOTCH[1] + 6)), fill=0)
 
-    cart_board("nds", 2004, ((26, 94, 58), (14, 60, 36), (42, 118, 72), (226, 230, 214)),
-               shape, (176, 204, 17, 40, 320), parts, ((32, 28), (328, 28)), outer,
-               side_ridges(4, 10, 80, 150, 8))
+    b.outline(shape)
+    holes = ((93, 30), (260, 20))
+    for x, y in holes:
+        b.hole(x, y, 4)
+
+    # The save chip: a small SOIC-8 at the top centre, in its silkscreen box.
+    b.silk_box((162, 8, 198, 30))
+    sop(b, (170, 12, 190, 26), (30, 30, 34))
+
+    # The edge: 17 gold fingers, each with a thin trace up to the ROM's bottom pins.
+    n = 17
+    x0, x1 = DS_X0 + 10, DS_X1 - 10
+    pitch = (x1 - x0) / n
+    for i in range(n):
+        xf = x0 + i * pitch + pitch / 2
+        px = DS_ROM[0] + 8 + i * (DS_ROM[2] - DS_ROM[0] - 16) / (n - 1)
+        b.run([(xf, 176), (xf, 156), (px, 112), (px, 87)], 0.8, False)
+    fingers(b, 182, 206, n, x0, x1)
+
+    # The ROM: one wide TSOP across the middle, pins along its top and bottom.
+    for i in range(10):
+        x = DS_ROM[0] + 10 + i * 15
+        if 156 < x - 6 < 204 or x - 6 < 116:
+            continue
+        b.run([(x, 33), (x - 6, 26), (x - 6, 22)], 0.8, False)
+        b.via(x - 6, 22, 1.4)
+    b.tsop(DS_ROM, (24, 24, 28))
+
+    for x, y in ((92, 100), (92, 128), (270, 60), (270, 150), (150, 140), (186, 100), (110, 160)):
+        b.via(x, y, 1.6)
+    b.sprinkle((88, 92, 196, 150), 7)
+    b.sprinkle((206, 14, 272, 30), 4)
+    b.sprinkle((116, 10, 156, 28), 3)
+    b.d.ellipse(sc((104, 152, 176, 170)), outline=b.silk + (255,), width=S)
+    b.finish(ROOT / "assets/nds_board.png")
+
+    # The card's shell: light grey plastic, thin walls, small notches in them.
+    def outer(md):
+        md.rounded_rectangle(sc((DS_X0, 0, DS_X1, 212)), radius=4 * S, fill=255)
+        md.rectangle(sc((DS_X0, 0) + DS_NOTCH), fill=0)
+
+    def notches(d, base):
+        for x, y in ((DS_X0 + 1, 60), (DS_X0 + 1, 140), (DS_X1 - 5, 140)):
+            d.rectangle(sc((x, y, x + 4, y + 8)), fill=shade(base, -30))
+
+    housing(ROOT / "assets/nds_interior.png", outer, (214, 214, 208), shape, wall=5,
+            bosses=holes, extra=notches)
 
 
 if __name__ == "__main__":
