@@ -11,8 +11,9 @@ use raster::{write_png, Raster};
 use slot_store::{Cart, Core, Platform};
 use slot_ui::{
     board_face, board_from_card, board_interior, cart_box, cart_face, cart_interior, chip_face,
-    grown, lid_from_boxed, shelf_cart_boxed, socket_face, Canvas, Draw, Placed, BOARD_H, BOARD_W,
-    CARD_SEATS, DS_LABEL_H, DS_LABEL_W, DS_LABEL_X, DS_LABEL_Y, OUT_W, TURN_PAD,
+    ds_cart_mask, grown, lid_from_boxed, shelf_cart_boxed, socket_face, Canvas, Draw, Placed,
+    BOARD_H, BOARD_W, CARD_SEATS, DS_CART_H, DS_CART_W, DS_LABEL_H, DS_LABEL_W, DS_LABEL_X,
+    DS_LABEL_Y, OUT_W, TURN_PAD,
 };
 
 fn cart(platform: Platform, stem: &str) -> Cart {
@@ -130,6 +131,8 @@ fn a_ds_card_board_lies_in_its_own_back_shell() {
 }
 
 /// The core picker's frame of a DS card opening, the lid drawn flat (the compositor turns it).
+/// A render generator only: it redraws the picker's layers by hand, so it proves nothing about
+/// the picker's own drawing code.
 fn opening(progress: f32) -> (Vec<u8>, Placed, Placed, Placed) {
     let c = cart(Platform::Nds, "Kart");
     let canvas = Canvas::FRAMED;
@@ -263,6 +266,50 @@ fn the_ds_card_has_its_notch_on_the_left_and_its_chamfer_bottom_left() {
             "the DS {name}'s top-left corner is cut"
         );
     }
+}
+
+/// The shut card's shell lies exactly under its shelf card: the shell's alpha over the card's
+/// columns is the card's mask, give or take a pixel of anti-aliasing at the edge, so no grey
+/// plastic shows round the shut card.
+#[test]
+fn the_ds_shell_is_cut_as_the_shelf_card() {
+    let shell = board_interior(&cart(Platform::Nds, "Kart")).rgba;
+    let mask = ds_cart_mask();
+    let x0 = (BOARD_W - DS_CART_W) / 2;
+    assert_eq!(x0, 80);
+    let m = |x: i64, y: i64| {
+        if x < 0 || y < 0 || x >= DS_CART_W as i64 || y >= DS_CART_H as i64 {
+            0
+        } else {
+            mask[(y as u32 * DS_CART_W + x as u32) as usize] as i32
+        }
+    };
+    const SLACK: i32 = 48;
+    let mut off = Vec::new();
+    for y in 0..DS_CART_H {
+        for x in 0..DS_CART_W {
+            let a = px(&shell, x0 + x, y)[3] as i32;
+            let want = m(x as i64, y as i64);
+            if (a - want).abs() <= SLACK {
+                continue;
+            }
+            // Within a pixel of the edge, anything between the mask's neighbours passes.
+            let near: Vec<i32> = (-1..=1)
+                .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
+                .map(|(dx, dy)| m(x as i64 + dx, y as i64 + dy))
+                .collect();
+            let (lo, hi) = (*near.iter().min().unwrap(), *near.iter().max().unwrap());
+            if a < lo - SLACK || a > hi + SLACK {
+                off.push((x0 + x, y, a, want));
+            }
+        }
+    }
+    assert!(
+        off.is_empty(),
+        "{} shell pixels stray from the card's mask, e.g. (x, y, alpha, mask) {:?}",
+        off.len(),
+        &off[..off.len().min(8)]
+    );
 }
 
 /// The DS board's two core sockets sit on the card, side by side, clear of its ROM and its

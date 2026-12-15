@@ -821,9 +821,17 @@ def nds():
     b.sprinkle((108, 10, 156, 28), 3)
     b.finish(ROOT / "assets/nds_board.png")
 
-    # The card's shell: light grey plastic, thin walls, small notches in them.
+    # The card's shell: light grey plastic, thin walls, small notches in them. Cut as slot's
+    # ds_cart_mask, so none of it shows round the shut card: top corners round at 12, the foot's
+    # at 3, its last column x 279.
     def outer(md):
-        ds_outline(md, 0, 6)
+        x0, x1, y1 = DS_X0 * S, DS_X1 * S - 1, 212 * S - 1
+        md.rounded_rectangle((x0, 0, x1, y1), radius=12 * S, fill=255)
+        md.rounded_rectangle((x0, 106 * S, x1, y1), radius=3 * S, fill=255)
+        md.rectangle((x0, DS_NOTCH[0] * S, (DS_X0 + 5) * S - 1, DS_NOTCH[1] * S - 1), fill=0)
+        c = DS_CHAMFER
+        md.polygon([sc((DS_X0 - 1, 212 - c - 1)), sc((DS_X0 + c + 1, 213)), sc((DS_X0 - 1, 213))],
+                   fill=0)
 
     def notches(d, base):
         for x, y in ((DS_X0 + 1, 60), (DS_X1 - 5, 60), (DS_X1 - 5, 140)):
