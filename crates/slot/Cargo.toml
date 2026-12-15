@@ -15,6 +15,7 @@ nds = ["slot-store/nds", "slot-ui/nds"]
 [dependencies]
 slot-gfx = { path = "../slot-gfx", default-features = false }
 slot-input = { path = "../slot-input" }
+slot-achievements = { path = "../slot-achievements" }
 slot-power = { path = "../slot-power" }
 slot-retro = { path = "../slot-retro" }
 slot-store = { path = "../slot-store" }

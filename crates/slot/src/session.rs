@@ -657,6 +657,7 @@ impl Session {
                     false => persist::read_resume(&root, platform, core, &stem),
                 };
                 launch("resume state read");
+                let card = rom.clone();
                 // A .zip is unpacked to the temporary folder, so every core gets the ROM itself.
                 let rom = match platform.takes_zip() {
                     true => {
@@ -678,6 +679,7 @@ impl Session {
                 Loaded {
                     opened,
                     rom,
+                    card,
                     platform,
                     player,
                     palette_live: palette.is_some(),
@@ -718,6 +720,15 @@ impl Session {
             sav.flatten(),
             resume.flatten(),
         );
+        // RetroAchievements follow a game played alone on a core Floppy knows by name.
+        let service = self.app.achievements().service();
+        let console = crate::achievements::console_of(loaded.platform);
+        let core = match (service, console, loaded.player) {
+            (Some(service), Some(console), None) if loaded.opened.named => {
+                service.wrap(core, console, Some(loaded.card))
+            }
+            _ => core,
+        };
         let emu = match loaded.player.filter(|_| loaded.platform == Platform::Gba) {
             Some(p) => EmuHandle::spawn_linked(core, rom, ring, sav, resume, p),
             None => EmuHandle::spawn(core, rom, ring, sav, resume),
@@ -775,6 +786,8 @@ impl Session {
 struct Loaded {
     opened: Opened,
     rom: PathBuf,
+    /// The ROM on the card, before a .zip was unpacked: RetroAchievements hashes this one.
+    card: PathBuf,
     platform: Platform,
     player: Option<u8>,
     palette_live: bool,

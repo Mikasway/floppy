@@ -178,10 +178,11 @@ pub enum QuickRow {
     GameFilter,
     GameFraming,
     RestoreGameScreen,
+    Achievements,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 167 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 168 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -351,6 +352,7 @@ impl QuickRow {
         QuickRow::GameFilter,
         QuickRow::GameFraming,
         QuickRow::RestoreGameScreen,
+        QuickRow::Achievements,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -573,7 +575,7 @@ impl QuickRow {
         QuickRow::ResumePowerOn,
     ];
 
-    pub const PLAY: [QuickRow; 12] = [
+    pub const PLAY: [QuickRow; 13] = [
         QuickRow::Resume,
         QuickRow::Disc,
         QuickRow::UndoSave,
@@ -583,6 +585,7 @@ impl QuickRow {
         QuickRow::Screenshots,
         QuickRow::Guide,
         QuickRow::Cheats,
+        QuickRow::Achievements,
         QuickRow::Finished,
         QuickRow::Settings,
         QuickRow::ExitGame,
@@ -721,6 +724,7 @@ impl QuickRow {
             | QuickRow::Screenshots
             | QuickRow::Guide
             | QuickRow::Cheats
+            | QuickRow::Achievements
             | QuickRow::Finished
             | QuickRow::Settings
             | QuickRow::ExitGame => &QuickRow::PLAY,
@@ -880,6 +884,7 @@ impl QuickRow {
             QuickRow::Guide => "Guide",
             QuickRow::Finished => "Finished",
             QuickRow::Cheats => "Cheats",
+            QuickRow::Achievements => "Achievements",
             QuickRow::Settings => "Settings",
             QuickRow::ExitGame => "Exit Game",
             QuickRow::General => "Shelf",
@@ -1025,6 +1030,7 @@ impl QuickRow {
                 | QuickRow::Screenshots
                 | QuickRow::Guide
                 | QuickRow::Cheats
+                | QuickRow::Achievements
                 | QuickRow::Settings
                 | QuickRow::ExitGame
                 | QuickRow::PlayScreen

@@ -1,0 +1,276 @@
+//! RetroAchievements on Floppy: the service that tracks games, what the shelf's trophy plate
+//! shows for the selected game, the popups unlocks bring up and the sheet a game's menu opens.
+//! The app holds one of these; the frontend turns what it shows into faces.
+
+use std::collections::{HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use slot_achievements::{NoticeKind, Service, Sheet};
+use slot_gfx::TexId;
+use slot_input::Millis;
+use slot_store::Platform;
+use slot_ui::{SheetLine, SPARKLE_FRAMES};
+
+pub type Face = (TexId, u32, u32);
+
+/// How long a popup stays, sliding in and out at its ends.
+pub const POPUP_MS: Millis = 4000;
+pub const POPUP_SLIDE_MS: Millis = 250;
+/// One frame of the completed game's sparkle.
+pub const SPARKLE_MS: Millis = 90;
+
+/// Set by the web page's login: the service starts again with the new account.
+static ACCOUNT_CHANGED: AtomicBool = AtomicBool::new(false);
+
+pub fn account_changed() {
+    ACCOUNT_CHANGED.store(true, Ordering::Release);
+}
+
+/// What the shelf's plate shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plate {
+    pub unlocked: u32,
+    pub total: u32,
+    pub sparkle: Option<u32>,
+}
+
+/// One popup: an unlock, a completed game or a game's achievements as it starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Popup {
+    pub id: u64,
+    pub badge: Option<PathBuf>,
+    pub title: String,
+    pub detail: String,
+    pub completed: bool,
+}
+
+/// The open sheet and the row selected in it.
+pub struct SheetView {
+    pub sheet: Sheet,
+    pub selected: usize,
+}
+
+/// The faces the frontend made for the open sheet.
+#[derive(Default)]
+pub struct SheetFaces {
+    pub header: Option<Face>,
+    pub lines: Vec<SheetLine>,
+    pub marks: Option<[Face; 2]>,
+    pub description: Option<Face>,
+}
+
+#[derive(Default)]
+pub struct Achievements {
+    service: Option<Service>,
+    root: Option<PathBuf>,
+    plate: Option<Plate>,
+    plate_face: Option<Face>,
+    celebrating: Option<(PathBuf, Millis)>,
+    asked: HashSet<PathBuf>,
+    queue: VecDeque<Popup>,
+    popup: Option<(Popup, Millis)>,
+    popup_face: Option<Face>,
+    next_popup: u64,
+    sheet: Option<SheetView>,
+    pub sheet_faces: SheetFaces,
+}
+
+/// RetroAchievements console of a game on `platform`, if Floppy tracks it.
+pub fn console_of(platform: Platform) -> Option<u32> {
+    slot_achievements::console_for(platform)
+}
+
+impl Achievements {
+    pub fn start(&mut self, root: &Path) {
+        self.root = Some(root.to_path_buf());
+        let version = crate::build_info::Build::current().version;
+        self.service = Some(Service::start(root.to_path_buf(), version));
+    }
+
+    pub fn service(&self) -> Option<&Service> {
+        self.service.as_ref()
+    }
+
+    /// Once a frame: Wi-Fi, a new account, notices into popups, the shelf's plate.
+    pub fn tick(&mut self, now: Millis, online: bool, shelf_rom: Option<&Path>) {
+        if ACCOUNT_CHANGED.swap(false, Ordering::AcqRel) {
+            if let Some(root) = self.root.clone() {
+                eprintln!("slot: achievements: account changed, starting again");
+                self.asked.clear();
+                self.start(&root);
+            }
+        }
+        let Some(service) = &self.service else {
+            return;
+        };
+        service.set_online(online);
+        while let Some(notice) = service.take_notice() {
+            let popup = match notice.kind {
+                NoticeKind::Earned => {
+                    let (title, points) = split_points(&notice.title);
+                    let detail = match points {
+                        Some(p) => format!("+{p} points"),
+                        None => notice.detail.clone(),
+                    };
+                    Some((notice.badge, title.to_string(), detail, false))
+                }
+                NoticeKind::Completed => Some((
+                    notice.badge,
+                    notice.title.clone(),
+                    slot_ui::i18n::tr(&notice.detail).into_owned(),
+                    true,
+                )),
+                // A game's count as it starts; other statuses stay in the log.
+                NoticeKind::Status if notice.generation != 0 && !notice.detail.is_empty() => {
+                    Some((
+                        notice.badge,
+                        notice.title.clone(),
+                        slot_ui::i18n::tr(&notice.detail).into_owned(),
+                        false,
+                    ))
+                }
+                _ => None,
+            };
+            if let Some((badge, title, detail, completed)) = popup {
+                self.next_popup += 1;
+                self.queue.push_back(Popup {
+                    id: self.next_popup,
+                    badge,
+                    title,
+                    detail,
+                    completed,
+                });
+            }
+        }
+        if self
+            .popup
+            .as_ref()
+            .is_some_and(|(_, at)| now.saturating_sub(*at) >= POPUP_MS)
+        {
+            self.popup = None;
+        }
+        if self.popup.is_none() {
+            self.popup = self.queue.pop_front().map(|p| (p, now));
+            // The last popup's face must not show while the new one is drawn.
+            self.popup_face = None;
+        }
+        self.plate = shelf_rom.and_then(|rom| {
+            let progress = service.progress(rom)?;
+            let complete = progress.total > 0 && progress.unlocked >= progress.total;
+            if complete && !self.asked.contains(rom) {
+                self.asked.insert(rom.to_path_buf());
+                if service.celebrate(rom) {
+                    self.celebrating = Some((rom.to_path_buf(), now));
+                }
+            }
+            let sparkle = self
+                .celebrating
+                .as_ref()
+                .filter(|(at, _)| at == rom)
+                .map(|(_, since)| (now.saturating_sub(*since) / SPARKLE_MS) as u32)
+                .filter(|frame| *frame < SPARKLE_FRAMES);
+            Some(Plate {
+                unlocked: progress.unlocked,
+                total: progress.total,
+                sparkle,
+            })
+        });
+    }
+
+    pub fn plate(&self) -> Option<Plate> {
+        self.plate
+    }
+
+    pub fn plate_face(&self) -> Option<Face> {
+        self.plate.and(self.plate_face)
+    }
+
+    pub fn set_plate_face(&mut self, face: Option<Face>) {
+        self.plate_face = face;
+    }
+
+    pub fn popup(&self) -> Option<&Popup> {
+        self.popup.as_ref().map(|(p, _)| p)
+    }
+
+    pub fn set_popup_face(&mut self, face: Option<Face>) {
+        self.popup_face = face;
+    }
+
+    /// The popup's face and how far it has slid in, 0 to 1.
+    pub fn popup_shown(&self, now: Millis) -> Option<(Face, f32)> {
+        let (_, since) = self.popup.as_ref()?;
+        let age = now.saturating_sub(*since);
+        let left = POPUP_MS.saturating_sub(age);
+        let edge = age.min(left).min(POPUP_SLIDE_MS) as f32 / POPUP_SLIDE_MS as f32;
+        Some((self.popup_face?, edge))
+    }
+
+    /// Whether `rom` has achievements this account can see.
+    pub fn has(&self, rom: &Path) -> bool {
+        self.service
+            .as_ref()
+            .and_then(|s| s.progress(rom))
+            .is_some()
+    }
+
+    /// Opens the sheet of `rom`'s game. False when it has none cached.
+    pub fn open_sheet(&mut self, rom: &Path) -> bool {
+        let Some(sheet) = self.service.as_ref().and_then(|s| s.sheet(rom)) else {
+            return false;
+        };
+        self.sheet = Some(SheetView { sheet, selected: 0 });
+        true
+    }
+
+    pub fn close_sheet(&mut self) {
+        self.sheet = None;
+    }
+
+    pub fn sheet(&self) -> Option<&SheetView> {
+        self.sheet.as_ref()
+    }
+
+    /// Moves the sheet's selection by `by` rows, stopping at its ends (wrapping from an end).
+    pub fn move_sheet(&mut self, by: i32) {
+        let Some(view) = &mut self.sheet else {
+            return;
+        };
+        let count = view.sheet.items.len() as i32;
+        if count == 0 {
+            return;
+        }
+        let at = view.selected as i32;
+        view.selected = match by {
+            -1 | 1 => (at + by).rem_euclid(count),
+            _ => (at + by).clamp(0, count - 1),
+        } as usize;
+    }
+}
+
+/// "Name (+10)" as the service titles an unlock: the name and its points.
+fn split_points(title: &str) -> (&str, Option<u32>) {
+    let Some(open) = title.rfind(" (+") else {
+        return (title, None);
+    };
+    let points = title[open + 3..]
+        .strip_suffix(')')
+        .and_then(|p| p.parse().ok());
+    match points {
+        Some(p) => (&title[..open], Some(p)),
+        None => (title, None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unlock_title_splits_into_name_and_points() {
+        assert_eq!(split_points("Ring Master (+10)"), ("Ring Master", Some(10)));
+        assert_eq!(split_points("Plain"), ("Plain", None));
+        assert_eq!(split_points("Odd (+x)"), ("Odd (+x)", None));
+    }
+}

@@ -5,6 +5,8 @@ macro_rules! eprintln {
     }};
 }
 
+pub mod achievement_faces;
+pub mod achievements;
 pub mod app;
 #[cfg(target_os = "linux")]
 pub mod watchdog;

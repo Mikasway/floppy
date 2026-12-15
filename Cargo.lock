@@ -2306,6 +2306,7 @@ dependencies = [
  "rustls",
  "serde_json",
  "sha2",
+ "slot-achievements",
  "slot-gfx",
  "slot-input",
  "slot-power",

@@ -751,6 +751,8 @@ pub struct App {
     cheats: Option<CheatList>,
     cheat_faces: Vec<slot_ui::NetLine>,
     has_cheats: bool,
+    /// RetroAchievements: the service, the shelf's trophy plate, popups and the open sheet.
+    ach: crate::achievements::Achievements,
     palette_pending: Option<GbColors>,
     sunlight_manual: Option<u8>,
     link_player: Option<u8>,
@@ -1315,6 +1317,7 @@ impl App {
             cheats: None,
             cheat_faces: Vec::new(),
             has_cheats: false,
+            ach: Default::default(),
             palette_pending: None,
             sunlight_manual: None,
             link_player: None,
@@ -1463,6 +1466,7 @@ impl App {
         let mut app = App::new(carts);
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
+        app.ach.start(root);
         app.loading = loading;
         app.state = read_slot_state(root);
         app.game_screens = GameScreens::load(root);
@@ -3137,6 +3141,9 @@ impl App {
         if !self.has_cheats || self.link_active() {
             hidden.push(QuickRow::Cheats);
         }
+        if self.link_active() || !self.seated_cart().is_some_and(|c| self.ach.has(&c.rom)) {
+            hidden.push(QuickRow::Achievements);
+        }
         let offer = match self.undo_available(self.now()) {
             true => self.pending.as_ref().map(|(what, _)| what),
             false => None,
@@ -3432,6 +3439,7 @@ impl App {
             | QuickRow::Screenshots
             | QuickRow::Guide
             | QuickRow::Cheats
+            | QuickRow::Achievements
             | QuickRow::Settings
             | QuickRow::ExitGame
             | QuickRow::PlayScreen
@@ -7098,6 +7106,9 @@ impl App {
             if action != Action::Eject && self.cheats.is_some() {
                 return self.cheats_input(action);
             }
+            if action != Action::Eject && self.ach.sheet().is_some() {
+                return self.achievements_input(action);
+            }
             if action != Action::Eject {
                 return self.in_game_menu_input(row, action);
             }
@@ -7405,6 +7416,7 @@ impl App {
             QuickRow::Screenshots => self.open_shots(),
             QuickRow::Guide => self.open_guide(),
             QuickRow::Cheats => self.open_cheats(),
+            QuickRow::Achievements => self.open_achievements(),
             QuickRow::Finished => self.toggle_seated_finished(),
             QuickRow::ExitGame => self.eject(),
             _ => {
@@ -7419,6 +7431,7 @@ impl App {
     fn tap_in_game_menu(&mut self, to: Option<QuickRow>) {
         if to.is_none() {
             self.cheats = None;
+            self.ach.close_sheet();
         }
         if to.is_some() && self.in_game_menu.is_none() {
             self.refresh_albums();
@@ -7699,6 +7712,7 @@ impl App {
             | QuickRow::ScGuide
             | QuickRow::Finished
             | QuickRow::Cheats
+            | QuickRow::Achievements
             | QuickRow::LidOff => {}
         }
     }
@@ -8103,6 +8117,7 @@ impl App {
             | QuickRow::Disc
             | QuickRow::Finished
             | QuickRow::Cheats
+            | QuickRow::Achievements
             | QuickRow::ScreenThisGame
             | QuickRow::PlayScreenThisGame
             | QuickRow::GameFilter
@@ -8834,6 +8849,7 @@ impl App {
 
     fn timers(&mut self) {
         self.step_server();
+        self.achievements_tick();
         self.take_art_events();
         self.take_romm_events();
         self.romm_tick(self.now());
@@ -9821,6 +9837,7 @@ impl App {
                         slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
                     }
                     self.draw_kid_icon(out);
+                    slot_ui::draw_trophy_plate(self.canvas(), self.ach.plate_face(), out);
                 }
                 if let Some(picker) = self.core_picker_shown() {
                     let lift = lift_of(picker.openness(self.now()));
@@ -9934,6 +9951,10 @@ impl App {
             && self.screen >= 1.0
             && self.in_game_menu_shown().is_some()
             && self.cheats.is_some();
+        let sheet_open = matches!(self.phase, Phase::Playing { .. })
+            && self.screen >= 1.0
+            && self.in_game_menu_shown().is_some()
+            && !self.ach.sheet_faces.lines.is_empty();
         if let (Some(list), true) = (&self.cheats, cheat_list) {
             slot_ui::NetworkList {
                 lines: &self.cheat_faces,
@@ -9942,6 +9963,20 @@ impl App {
                 message: None,
                 pointer: self.quick_menu_faces.as_ref().map(|f| f.pointer),
                 ground: None,
+                canvas: self.canvas(),
+            }
+            .draw(out);
+        } else if let (Some(view), true) = (self.ach.sheet(), sheet_open) {
+            let faces = &self.ach.sheet_faces;
+            slot_ui::AchievementSheet {
+                header: faces.header,
+                lines: &faces.lines,
+                marks: faces.marks,
+                selected: view.selected,
+                description: faces.description,
+                pointer: self.quick_menu_faces.as_ref().map(|f| f.pointer),
+                ground: None,
+                over_game: false,
                 canvas: self.canvas(),
             }
             .draw(out);
@@ -10009,6 +10044,9 @@ impl App {
             };
             let canvas = self.canvas();
             crate::invite_card::draw_invite_card(out, &faces, (canvas.w as u32, canvas.h as u32));
+        }
+        if let Some((face, shown)) = self.ach.popup_shown(self.now()) {
+            slot_ui::draw_unlock_popup(self.canvas(), Some(face), shown, out);
         }
         self.hud.draw(self.canvas(), self.now(), out);
     }
@@ -10202,6 +10240,10 @@ impl App {
         if row == QuickRow::Cheats && self.cheats.is_some() {
             self.draw_side_legend(back, false, y, out);
             self.draw_side_legend(change, true, y, out);
+            return;
+        }
+        if row == QuickRow::Achievements && self.ach.sheet().is_some() {
+            self.draw_side_legend(back, false, y, out);
             return;
         }
         let left = match row.page() == QuickRow::PLAY {
@@ -17211,6 +17253,46 @@ impl App {
 
     pub fn set_cheat_faces(&mut self, lines: Vec<slot_ui::NetLine>) {
         self.cheat_faces = lines;
+    }
+
+    /// Once a frame: Wi-Fi up lets the service reach the server; the shelf's plate follows the
+    /// cart browsed; the sheet closes with the in-game menu.
+    fn achievements_tick(&mut self) {
+        let shelf_rom = self.browsed_rom().map(Path::to_path_buf);
+        let (now, online) = (self.now(), self.wifi_up());
+        self.ach.tick(now, online, shelf_rom.as_deref());
+        let playing = matches!(self.phase, Phase::Playing { .. });
+        if self.ach.sheet().is_some() && (!playing || self.in_game_menu.is_none()) {
+            self.ach.close_sheet();
+        }
+    }
+
+    fn open_achievements(&mut self) {
+        let rom = self.seated_cart().map(|c| c.rom.clone());
+        if self.link_active() || !rom.is_some_and(|rom| self.ach.open_sheet(&rom)) {
+            self.refuse();
+        }
+    }
+
+    fn achievements_input(&mut self, action: Action) {
+        let page = CHEAT_PAGE as i32;
+        match action {
+            Action::GbaDown(Btn::Up) => self.ach.move_sheet(-1),
+            Action::GbaDown(Btn::Down) => self.ach.move_sheet(1),
+            Action::GbaDown(Btn::L1) => self.ach.move_sheet(-page),
+            Action::GbaDown(Btn::R1) => self.ach.move_sheet(page),
+            Action::GbaDown(Btn::B) => self.ach.close_sheet(),
+            Action::QuickMenu => self.tap_in_game_menu(None),
+            _ => {}
+        }
+    }
+
+    pub fn achievements(&self) -> &crate::achievements::Achievements {
+        &self.ach
+    }
+
+    pub fn achievements_mut(&mut self) -> &mut crate::achievements::Achievements {
+        &mut self.ach
     }
 
     pub fn take_cheats_wanted(&mut self) -> Option<Vec<String>> {
