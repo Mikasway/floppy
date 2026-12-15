@@ -12,14 +12,16 @@
 # then deletes Cache/t.
 #
 # CONSOLE=root@IP (default root@192.168.0.42), KEY=~/.ssh/slot_lab, WAIT=seconds (default 900).
+# KNOWN_HOSTS=file: check the console against this host-key file instead of ~/.ssh/known_hosts.
 set -e
 CONSOLE=${CONSOLE:-root@192.168.0.42}
 KEY=${KEY:-$HOME/.ssh/slot_lab}
 WAIT=${WAIT:-900}
 PKG=slot
 if [ "$1" = "-p" ]; then PKG=$2; shift 2; fi
-[ $# -gt 0 ] || { sed -n '2,15p' "$0"; exit 2; }
-S="ssh -o ConnectTimeout=5 -o BatchMode=yes -p 2222 -i $KEY $CONSOLE"
+[ $# -gt 0 ] || { sed -n '2,16p' "$0"; exit 2; }
+HK=${KNOWN_HOSTS:+-o StrictHostKeyChecking=yes -o UserKnownHostsFile=$KNOWN_HOSTS}
+S="ssh -o ConnectTimeout=5 -o BatchMode=yes $HK -p 2222 -i $KEY $CONSOLE"
 T=/mnt/sdcard/Cache/t
 TARGET=aarch64-unknown-linux-gnu
 
