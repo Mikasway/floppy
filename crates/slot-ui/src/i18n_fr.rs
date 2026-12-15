@@ -349,7 +349,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Stretch", "Étirer"),
     ("Supports single button and MENU+button.", "Un bouton seul ou MENU + bouton."),
     ("Supports single button and two button chords.", "Un bouton seul ou deux boutons ensemble."),
-    ("Swap", "Échanger"),
+    ("Swap", "Changer"),
     ("Sweden", "Suède"),
     ("System", "Système"),
     ("The cable came loose", "Le câble s'est débranché"),
