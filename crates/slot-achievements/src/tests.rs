@@ -1492,3 +1492,25 @@ fn a_stuck_shutdown_is_asked_again_until_the_evaluator_is_out() {
     assert!(service.shutdown_ready());
     assert!(controls_rx.try_recv().is_err(), "not once it is out");
 }
+
+#[test]
+fn sign_out_finds_tokens_whatever_the_folders_are_called() {
+    let root = tempfile::tempdir().unwrap();
+    let live = root.path().join("saves/retroachievements/0123abcd");
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::write(live.join("auth.json"), "{}").unwrap();
+    let kept = root
+        .path()
+        .join("Backups/sync/2026-01-01/SAVES/RetroAchievements/0123abcd");
+    std::fs::create_dir_all(&kept).unwrap();
+    std::fs::write(kept.join("AUTH.JSON.1767225600"), "{}").unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!live.join("auth.json").exists());
+    assert!(!kept.join("AUTH.JSON.1767225600").exists());
+}
+
+#[test]
+fn a_backed_up_folder_already_gone_has_no_token_left() {
+    let root = tempfile::tempdir().unwrap();
+    assert!(token_sweep::purge_folder(&root.path().join("gone")));
+}

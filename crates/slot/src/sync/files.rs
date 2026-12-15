@@ -155,13 +155,15 @@ pub fn manifest_text(m: &Manifest) -> String {
         .collect()
 }
 
+/// A line of another console's list, `None` when garbled. Whether its path is synced here is
+/// for the caller to ask ([`allowed`]): an older console may list what this one leaves out.
 pub fn parse_manifest_line(line: &str) -> Option<(String, Entry)> {
     let mut w = line.splitn(4, ' ');
     let sha = w.next()?.to_string();
     let mtime = w.next()?.parse().ok()?;
     let size = w.next()?.parse().ok()?;
     let path = w.next()?.to_string();
-    (sha.len() == 64 && allowed(&path)).then_some((path, Entry { sha, mtime, size }))
+    (sha.len() == 64 && !path.is_empty()).then_some((path, Entry { sha, mtime, size }))
 }
 
 // ------------------------------------------------------------------ the last sync, per peer

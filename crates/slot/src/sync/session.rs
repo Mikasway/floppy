@@ -145,6 +145,11 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
             break;
         }
         let (path, e) = files::parse_manifest_line(&line).ok_or(Failure::Garbled)?;
+        // Well formed but not synced here (a token an older console still lists): left out.
+        if !files::allowed(&path) {
+            eprintln!("slot: sync: left out a path this console does not sync");
+            continue;
+        }
         theirs.insert(path, e);
     }
     let mine = files::scan(root);

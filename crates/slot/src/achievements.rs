@@ -101,7 +101,7 @@ impl Achievements {
 
     /// Signs out once the service's workers have stopped, so none writes the token back; the
     /// service then starts again with no account. [`Self::take_signed_out`] says how it went:
-    /// past [`SIGN_OUT_WAIT_MS`] it gives up, nothing removed and the service kept.
+    /// past [`SIGN_OUT_WAIT_MS`] it gives up, nothing removed, and the service starts again.
     pub fn sign_out(&mut self, now: Millis) {
         self.signing_out = Some(now);
     }
@@ -135,6 +135,12 @@ impl Achievements {
                 eprintln!("slot: achievements: the workers never stopped, still signed in");
                 self.signing_out = None;
                 self.signed_out = Some(false);
+                // The old service may be half stopped (its HTTP worker told to end): a new one
+                // takes over, the old workers end as their channels close.
+                if let Some(root) = self.root.clone() {
+                    self.asked.clear();
+                    self.start(&root);
+                }
             }
         }
         let Some(service) = &self.service else {

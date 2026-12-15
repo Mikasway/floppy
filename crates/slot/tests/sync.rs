@@ -307,3 +307,23 @@ fn a_console_in_a_game_touches_nothing() {
     assert!(matches!(got, Err(Failure::Busy)), "{got:?}");
     assert!(read(b.path(), "Saves/GBA/Emerald.sav").is_none());
 }
+
+#[test]
+fn a_well_formed_line_parses_whatever_its_path_and_the_session_leaves_a_refused_one_out() {
+    let sha = "a".repeat(64);
+    let token = "Saves/RetroAchievements/0123abcd/auth.json";
+    let (path, e) = files::parse_manifest_line(&format!("{sha} 1 2 {token}")).unwrap();
+    assert_eq!((path.as_str(), e.mtime, e.size), (token, 1, 2));
+    assert!(
+        !files::allowed(&path),
+        "an older console's token is left out"
+    );
+    for garbled in [
+        format!("{sha} x 2 {token}"),
+        format!("abc 1 2 {token}"),
+        format!("{sha} 1 2"),
+        format!("{sha} 1 2 "),
+    ] {
+        assert!(files::parse_manifest_line(&garbled).is_none(), "{garbled}");
+    }
+}

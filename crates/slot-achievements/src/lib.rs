@@ -1200,7 +1200,7 @@ pub fn account(root: &std::path::Path) -> Option<String> {
 /// not be removed: the config then stays too, so the account still shows and can be signed
 /// out again.
 fn sign_out(root: &std::path::Path) -> bool {
-    use token_sweep::{remove, subdirs, MAX_SWEPT_ACCOUNTS};
+    use token_sweep::{account_folders, remove};
     let path = root.join("Config/retroachievements.toml");
     let mut gone = true;
     if let Ok(config) = Config::read(&path) {
@@ -1209,7 +1209,7 @@ fn sign_out(root: &std::path::Path) -> bool {
         gone &= remove(&auth);
     }
     // Every account's folder, too: a config gone or unreadable names none.
-    match subdirs(&root.join("Saves/RetroAchievements"), MAX_SWEPT_ACCOUNTS) {
+    match account_folders(root) {
         Some(accounts) => {
             for account in accounts {
                 gone &= remove(&account.join("auth.json"));

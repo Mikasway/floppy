@@ -10,6 +10,8 @@ const BACKUPS: &str = "Backups/sync";
 
 /// The most account folders a sign-out looks through for a cached token.
 pub(crate) const MAX_SWEPT_ACCOUNTS: usize = 256;
+/// The most folders looked through for one named `Saves` or `RetroAchievements`.
+const MAX_NAMED: usize = 4096;
 /// The most days of sync backups looked through.
 const MAX_BACKUP_DAYS: usize = 4096;
 /// The most files looked at in one backed-up account folder.
@@ -38,6 +40,28 @@ pub(crate) fn remove(path: &Path) -> bool {
     }
 }
 
+/// The folders in `dir` named `name`, case aside: a card's folders may be spelled either way.
+fn named(dir: &Path, name: &str) -> Option<Vec<PathBuf>> {
+    let dirs = subdirs(dir, MAX_NAMED)?;
+    let named = |d: &PathBuf| {
+        d.file_name()
+            .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(name))
+    };
+    Some(dirs.into_iter().filter(named).collect())
+}
+
+/// Every account folder under `base/Saves/RetroAchievements/`, names matched case aside.
+/// `None` when one could be missed.
+pub(crate) fn account_folders(base: &Path) -> Option<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for saves in named(base, "Saves")? {
+        for accounts in named(&saves, "RetroAchievements")? {
+            out.extend(subdirs(&accounts, MAX_SWEPT_ACCOUNTS)?);
+        }
+    }
+    Some(out)
+}
+
 /// Removes every `auth.json` (and `auth.json.<secs>`, a second copy the same day) under
 /// `Backups/sync/<day>/Saves/RetroAchievements/<account>/`. `false` when one stayed.
 pub(crate) fn purge_backups(root: &Path) -> bool {
@@ -46,8 +70,7 @@ pub(crate) fn purge_backups(root: &Path) -> bool {
     };
     let mut gone = true;
     for day in days {
-        let accounts = day.join("Saves/RetroAchievements");
-        let Some(accounts) = subdirs(&accounts, MAX_SWEPT_ACCOUNTS) else {
+        let Some(accounts) = account_folders(&day) else {
             gone = false;
             continue;
         };
@@ -58,9 +81,11 @@ pub(crate) fn purge_backups(root: &Path) -> bool {
     gone
 }
 
-fn purge_folder(account: &Path) -> bool {
-    let Ok(entries) = std::fs::read_dir(account) else {
-        return false;
+pub(crate) fn purge_folder(account: &Path) -> bool {
+    let entries = match std::fs::read_dir(account) {
+        Ok(entries) => entries,
+        // Gone already: nothing left to remove.
+        Err(e) => return e.kind() == std::io::ErrorKind::NotFound,
     };
     let mut gone = true;
     let mut seen = 0;
