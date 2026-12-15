@@ -11991,11 +11991,14 @@ impl App {
                     self.core_blank_chip_face,
                 ),
             };
+            let own = self
+                .selected_cart()
+                .and_then(|c| slot_ui::console_seats(c.platform));
             self.draw_board_chip(
                 board,
                 match card {
                     true => slot_ui::CARD_SEATS,
-                    false => seats(shell),
+                    false => own.unwrap_or(seats(shell)),
                 },
                 picker.pair(),
                 sockets,

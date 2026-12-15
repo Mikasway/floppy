@@ -99,8 +99,25 @@ pub fn board_face(cart: &Cart) -> CartFace {
         over(&mut face, &marking_face_in(&rom_marking(&cart.stem), w, h), x, y);
         return face;
     }
+    if let Some((x, y, w, h)) = console_rom(cart.platform) {
+        over(&mut face, &marking_face_in(&rom_marking(&cart.stem), w, h), x, y);
+        return face;
+    }
     over(&mut face, &rom_marking_face(&cart.stem), ROM_X, ROM_Y);
     face
+}
+
+/// Where the title is inked on a home cart's board that is not laid out as the GBA's: the small
+/// NES, Super Nintendo and Mega Drive boards low in their tall shells, the Neo Geo's two boards
+/// (`tools/boards/make_boards.py`, its `*_ROM`): x, y, w, h.
+pub fn console_rom(platform: Platform) -> Option<(u32, u32, u32, u32)> {
+    match platform {
+        Platform::Nes => Some((46, 128, 72, 44)),
+        Platform::Snes => Some((64, 126, 60, 46)),
+        Platform::Md => Some((68, 96, 130, 40)),
+        Platform::NeoGeo => Some((40, 84, 96, 40)),
+        _ => None,
+    }
 }
 
 /// The DS card's wide ROM on `assets/nds_board.png`, where its title is inked: x, y, w, h.
@@ -478,6 +495,34 @@ pub const CARD_SEATS: Seats = Seats {
 
 const GBA_UNIT: f32 = BOARD_W as f32 / UNITS_W;
 const GBA_UNIT_V: f32 = BOARD_H as f32 / UNITS_H;
+
+/// Core sockets whose top-left corners lie at x0 and x1, y on the boards' canvas, each chip seated
+/// on its socket as on the GBA board. One emulator sits between the two.
+const fn seats_at(x0: f32, x1: f32, y: f32) -> Seats {
+    Seats {
+        socket_u: [x0 / GBA_UNIT, x1 / GBA_UNIT],
+        socket_v: y / GBA_UNIT_V,
+        chip_u: [
+            x0 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+            x1 / GBA_UNIT + (CHIP_U[0] - SOCKET_U[0]),
+        ],
+        chip_v: y / GBA_UNIT_V + (CHIP_V - SOCKET_V),
+        ..GBA_SEATS
+    }
+}
+
+/// The core sockets of a home cart's board that is not laid out as the GBA's, beside its title
+/// chip (`console_rom`, `tools/boards/make_boards.py`'s `*_SOCKET(S)`): the NES's and the Super
+/// Nintendo's two, the Mega Drive's and the Neo Geo's one.
+pub fn console_seats(platform: Platform) -> Option<Seats> {
+    match platform {
+        Platform::Nes => Some(seats_at(150.0, 238.0, 128.0)),
+        Platform::Snes => Some(seats_at(134.0, 222.0, 126.0)),
+        Platform::Md => Some(seats_at(228.0, 228.0, 100.0)),
+        Platform::NeoGeo => Some(seats_at(198.0, 198.0, 82.0)),
+        _ => None,
+    }
+}
 
 pub fn seats(shell: Option<GbShell>) -> Seats {
     match shell {
