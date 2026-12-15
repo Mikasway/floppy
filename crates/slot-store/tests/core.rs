@@ -389,6 +389,27 @@ fn an_nds_game_can_be_moved_to_melonds_by_hand() {
     );
 }
 
+#[cfg(feature = "nds")]
+#[test]
+fn an_nds_game_with_melonds_states_stays_on_melonds_unless_told_otherwise() {
+    let d = root_with(None);
+    let r = d.path();
+    let ring = slot_store::StateRing::new(r, Platform::Nds, Core::MelonDs, "Mario");
+    ring.write_resume(b"resume").unwrap();
+    ring.retire_resume("2026-08-09_00-00-01").unwrap();
+    assert_eq!(
+        core_for_platform(r, "Mario", Platform::Nds, Core::Gambatte),
+        Core::MelonDs,
+        "a game with states on melonDS went back to DSperate"
+    );
+    write_selected_core(r, Platform::Nds, "Mario", Core::Dsperate).unwrap();
+    assert_eq!(
+        core_for_platform(r, "Mario", Platform::Nds, Core::Gambatte),
+        Core::Dsperate,
+        "the game's own choice comes first"
+    );
+}
+
 #[test]
 fn the_nes_runs_nestopia_unless_told_fceumm() {
     let d = root_with(None);

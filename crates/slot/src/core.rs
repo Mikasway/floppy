@@ -45,12 +45,13 @@ fn candidates(root: &Path, core: Core) -> Vec<PathBuf> {
 }
 
 /// The core a game really opens on. A core whose .so the card lacks gives way to the other core
-/// of its system when that one is there, rather than to the mock test tone: Nestopia to FCEUmm,
-/// DSperate and melonDS to each other. The caller then reads and writes the states of the core
+/// of its system when that one is there, rather than to the mock test tone: Nestopia and FCEUmm,
+/// DSperate and melonDS, each to the other. The caller then reads and writes the states of the core
 /// running.
 pub fn installed(root: &Path, core: Core) -> Core {
     let other = match core {
         Core::Nestopia => Core::Fceumm,
+        Core::Fceumm => Core::Nestopia,
         #[cfg(feature = "nds")]
         Core::Dsperate => Core::MelonDs,
         #[cfg(feature = "nds")]
@@ -651,6 +652,10 @@ mod tests {
         assert_eq!(installed(r, Core::Snes9x), Core::Snes9x, "a lone core never falls back");
         install(r, Core::Nestopia);
         assert_eq!(installed(r, Core::Nestopia), Core::Nestopia);
+        let other = tempfile::tempdir().unwrap();
+        let o = other.path();
+        install(o, Core::Nestopia);
+        assert_eq!(installed(o, Core::Fceumm), Core::Nestopia, "no FCEUmm: Nestopia");
     }
 
     #[cfg(feature = "nds")]

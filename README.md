@@ -347,7 +347,10 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
 
 - Construire et publier une release : `tools/make-release.sh VERSION [BASE]` produit le zip et
   `versions.json` ; une branche `release-vVERSION` qui les contient est publiée par le workflow
-  *Publish release*, puis supprimée. Avant la première publication, indique en deuxième argument le dossier ou le ZIP de base local. Ajoute aussi `release-notes.md` à la branche de publication.
+  *Publish release*, puis supprimée. Avant la première publication, indique en deuxième argument le dossier ou le ZIP de base local.
+  Tant qu'aucune release ne contient `nestopia_libretro.so`, ajoute-le à `System/` de la base :
+  [nestopia_libretro.so.zip](https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip)
+  du buildbot Libretro, décompressé. Ajoute aussi `release-notes.md` à la branche de publication.
 - Refaire les listes de photos d'étiquettes : pousser une branche `cart-labels-*` ; le workflow
   *Cart label lists* lance `tools/make-cart-labels.py` et y ajoute les listes et des photos
   d'exemple pour vérifier les découpes.

@@ -201,7 +201,10 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
             Platform::NeoGeo => Core::Geolith,
             Platform::Md | Platform::Sms | Platform::Gg => Core::GenesisPlusGx,
             #[cfg(feature = "nds")]
-            Platform::Nds => Core::Dsperate,
+            Platform::Nds => match has_states(root, Platform::Nds, Core::MelonDs, stem) {
+                true => Core::MelonDs,
+                false => Core::Dsperate,
+            },
             _ => Core::Mgba,
         })
 }
