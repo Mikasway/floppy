@@ -1,0 +1,295 @@
+//! Floppy's own label set (github.com/Mikasway/floppy-art): real label scans and logos from
+//! ScreenScraper (CC BY-NC-SA 4.0), one index per system mapping a dump's CRC32 (a Neo Geo set's
+//! name) to its pictures. Asked first for every cart; the older sources stay behind it for what
+//! it doesn't hold.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use slot_store::{Cart, Platform};
+
+use super::make;
+use super::rom;
+use crate::update::UpdateFail;
+
+pub const FLOPPY_ART: &str = "https://raw.githubusercontent.com/Mikasway/floppy-art/main/";
+const CACHE: &str = "Cache/art/floppy";
+/// An index read from the set is kept this long before it is asked for again.
+const FRESH: Duration = Duration::from_secs(6 * 60 * 60);
+/// After a failed ask, the cached copy (or nothing) is used this long before trying again.
+const BACKOFF: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SetEntry {
+    pub real: Option<String>,
+    pub logo: Option<String>,
+}
+
+#[derive(Default)]
+pub struct SetIndex {
+    by_key: HashMap<String, SetEntry>,
+}
+
+impl SetIndex {
+    pub fn parse(json: &str) -> Option<SetIndex> {
+        let Value::Object(map) = serde_json::from_str::<Value>(json).ok()? else {
+            return None;
+        };
+        let path = |raw: &Value, k: &str| {
+            raw[k]
+                .as_str()
+                .filter(|p| safe_path(p))
+                .map(str::to_string)
+        };
+        let by_key = map
+            .iter()
+            .map(|(key, raw)| {
+                let entry = SetEntry {
+                    real: path(raw, "support-texture"),
+                    logo: path(raw, "wheel"),
+                };
+                (key.to_ascii_lowercase(), entry)
+            })
+            .filter(|(_, e)| e.real.is_some() || e.logo.is_some())
+            .collect();
+        Some(SetIndex { by_key })
+    }
+
+    pub fn get(&self, key: &str) -> Option<&SetEntry> {
+        self.by_key.get(&key.to_ascii_lowercase())
+    }
+
+    pub fn len(&self) -> usize {
+        self.by_key.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_key.is_empty()
+    }
+}
+
+/// Only the set's own picture paths: `files/ab/<hex>.webp`, nothing that climbs out of it.
+fn safe_path(p: &str) -> bool {
+    p.starts_with("files/")
+        && !p.contains("..")
+        && p.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-'))
+}
+
+/// The set's name for a system, or None where it holds nothing (discs, the DS).
+pub fn system(platform: Platform) -> Option<&'static str> {
+    Some(match platform {
+        Platform::Gb => "GB",
+        Platform::Gbc => "GBC",
+        Platform::Gba => "GBA",
+        Platform::Nes => "NES",
+        Platform::Snes => "SNES",
+        Platform::Md => "MD",
+        Platform::Sms => "SMS",
+        Platform::Gg => "GG",
+        Platform::NeoGeo => "NEOGEO",
+        _ => return None,
+    })
+}
+
+struct Loaded {
+    at: Instant,
+    index: Option<Arc<SetIndex>>,
+}
+
+static LOADED: Mutex<Vec<(&'static str, Loaded)>> = Mutex::new(Vec::new());
+
+/// A system's index: fresh from the set, else the copy kept from the last time, else None.
+fn index(
+    root: &Path,
+    system: &'static str,
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Option<Arc<SetIndex>> {
+    let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, l)) = loaded.iter().find(|(s, _)| *s == system) {
+        let wait = if l.index.is_some() { FRESH } else { BACKOFF };
+        if l.at.elapsed() < wait {
+            return l.index.clone();
+        }
+    }
+    let cached = root.join(CACHE).join(format!("{system}.json"));
+    let fresh = fetch(&format!("{FLOPPY_ART}{system}.json"))
+        .ok()
+        .and_then(|body| {
+            let index = SetIndex::parse(std::str::from_utf8(&body).ok()?)?;
+            if let Some(dir) = cached.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = make::write_replacing(&cached, &body);
+            Some(index)
+        });
+    let got = fresh.is_some();
+    let index = fresh
+        .or_else(|| SetIndex::parse(&std::fs::read_to_string(&cached).ok()?))
+        .map(Arc::new);
+    let at = match got {
+        true => Instant::now(),
+        // A kept copy is used, but the set is asked again after the backoff.
+        false => Instant::now() - FRESH + BACKOFF,
+    };
+    loaded.retain(|(s, _)| *s != system);
+    loaded.push((
+        system,
+        Loaded {
+            at,
+            index: index.clone(),
+        },
+    ));
+    index
+}
+
+/// CRC32 of a dump without its header (iNES's 16 bytes, a copier's 512), when it has one: the
+/// set lists home carts as No-Intro does, headerless.
+fn bare_crc(path: &Path) -> Option<u32> {
+    slot_store::archive::with_rom(path, |file, len, _| {
+        let mut head = [0u8; 16];
+        file.read_exact(&mut head)?;
+        let skip = match (&head[..4] == b"NES\x1a", len % 0x2000 == 512) {
+            (true, _) => 16,
+            (false, true) => 512,
+            _ => return Ok(None),
+        };
+        // The first 16 bytes are read already; a copier's header has 496 more.
+        if skip > head.len() {
+            let mut rest = vec![0u8; skip - head.len()];
+            file.read_exact(&mut rest)?;
+        }
+        let mut hasher = crc32fast::Hasher::new();
+        let mut buf = vec![0u8; 64 * 1024];
+        loop {
+            let n = file.read(&mut buf)?;
+            if n == 0 {
+                return Ok(Some(hasher.finalize()));
+            }
+            hasher.update(&buf[..n]);
+        }
+    })
+    .ok()
+    .flatten()
+}
+
+/// The keys a cart is looked up by, best first.
+fn keys(root: &Path, cart: &Cart, index: &SetIndex) -> Vec<String> {
+    if cart.platform == Platform::NeoGeo {
+        let name = cart.stem.to_ascii_lowercase();
+        let parent = (name.len().saturating_sub(3).max(3)..name.len())
+            .rev()
+            .map(|end| name.get(..end).unwrap_or_default().to_string())
+            .find(|p| index.get(p).is_some());
+        return std::iter::once(name).chain(parent).collect();
+    }
+    let mut keys = Vec::new();
+    if let Ok(crc) = rom::cached_crc(root, &cart.rom) {
+        keys.push(format!("{crc:08x}"));
+    }
+    if matches!(cart.platform, Platform::Nes | Platform::Snes) {
+        if let Some(crc) = bare_crc(&cart.rom) {
+            keys.push(format!("{crc:08x}"));
+        }
+    }
+    keys
+}
+
+/// The cart's label made from the set: its real scan, else one made from its logo. None when the
+/// set has neither; Err only when the network went away.
+pub fn label(
+    root: &Path,
+    cart: &Cart,
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
+    let Some(system) = system(cart.platform) else {
+        return Ok(None);
+    };
+    let Some(index) = index(root, system, fetch) else {
+        return Ok(None);
+    };
+    let Some(entry) = keys(root, cart, &index)
+        .iter()
+        .find_map(|k| index.get(k))
+        .cloned()
+    else {
+        return Ok(None);
+    };
+    if let Some(path) = &entry.real {
+        if let Some(png) = picture(fetch, path)?.and_then(|b| make::real_label(&b, cart.platform)) {
+            return Ok(Some(png));
+        }
+    }
+    if let Some(path) = &entry.logo {
+        if let Some(png) = picture(fetch, path)?
+            .and_then(|b| make::logo_label(&b, None, &cart.stem, cart.platform))
+        {
+            return Ok(Some(png));
+        }
+    }
+    Ok(None)
+}
+
+fn picture(
+    fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
+    path: &str,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
+    match fetch(&format!("{FLOPPY_ART}{path}")) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e @ (UpdateFail::Offline | UpdateFail::Clock | UpdateFail::NoWifi)) => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_index_keeps_only_the_sets_own_paths_and_ignores_case() {
+        let index = SetIndex::parse(
+            r#"{"0006612D":{"support-texture":"files/15/ab.webp","wheel":"files/56/cd.webp","region":"us"},
+                "00000001":{"support-texture":"../../etc/passwd"},
+                "mslug":{"wheel":"files/aa/ee.webp"},
+                "0010B680":{}}"#,
+        )
+        .expect("parses");
+        assert_eq!(index.len(), 2);
+        let e = index.get("0006612d").expect("found in lower case");
+        assert_eq!(e.real.as_deref(), Some("files/15/ab.webp"));
+        assert_eq!(e.logo.as_deref(), Some("files/56/cd.webp"));
+        assert!(index.get("00000001").is_none(), "a path out of the set is refused");
+        assert_eq!(
+            index.get("MSLUG").and_then(|e| e.logo.as_deref()),
+            Some("files/aa/ee.webp")
+        );
+    }
+
+    #[test]
+    fn only_cartridge_systems_have_a_set() {
+        assert_eq!(system(Platform::Nes), Some("NES"));
+        assert_eq!(system(Platform::NeoGeo), Some("NEOGEO"));
+        assert_eq!(system(Platform::Ps1), None);
+        assert_eq!(system(Platform::Psp), None);
+    }
+
+    #[test]
+    fn a_headered_nes_dump_is_also_known_by_its_headerless_crc() {
+        let dir = std::env::temp_dir().join(format!("floppy-set-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let body: Vec<u8> = (0..0x4000u32).map(|i| (i * 7) as u8).collect();
+        let mut file = b"NES\x1a".to_vec();
+        file.extend_from_slice(&[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        file.extend_from_slice(&body);
+        let rom = dir.join("game.nes");
+        std::fs::write(&rom, &file).unwrap();
+        assert_eq!(bare_crc(&rom), Some(crc32fast::hash(&body)));
+        let plain = dir.join("plain.gb");
+        std::fs::write(&plain, &body).unwrap();
+        assert_eq!(bare_crc(&plain), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -8,6 +8,7 @@ use slot_store::{Cart, Platform};
 
 use super::cart_photos;
 use super::covers;
+use super::floppy_set;
 use super::index::{ArtIndex, Entry, Look};
 use super::make::{self, Kind};
 use super::rom;
@@ -164,6 +165,11 @@ fn label_for(
     index: &ArtIndex,
     fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Result<Option<Vec<u8>>, UpdateFail> {
+    if kind == Kind::Real {
+        if let Some(png) = floppy_set::label(root, cart, fetch)? {
+            return Ok(Some(png));
+        }
+    }
     let Ok(crc) = rom::cached_crc(root, &cart.rom) else {
         return Ok(None);
     };
@@ -802,6 +808,31 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
     'carts: for cart in &consoles {
         if cancel.load(Ordering::SeqCst) {
             break;
+        }
+        // The set's real label scan first.
+        let mut asked = |url: &str| fetch(url);
+        match floppy_set::label(root, cart, &mut asked) {
+            Ok(Some(png)) => {
+                let path = make::label_path(root, cart);
+                let made = path.parent().map(std::fs::create_dir_all);
+                if matches!(made, Some(Ok(()))) && make::write_replacing(&path, &png).is_ok() {
+                    if replace {
+                        covers::retire_old_label(cart, &path);
+                    }
+                    landed += 1;
+                    let _ = tx.send(ArtEvent::Landed {
+                        stem: cart.stem.clone(),
+                        platform: cart.platform,
+                        path,
+                    });
+                    continue 'carts;
+                }
+            }
+            Ok(None) => {}
+            Err(e) => {
+                let _ = tx.send(ArtEvent::Failed(e));
+                return;
+            }
         }
         // A real label, cut from a picture of the cart itself, before any box.
         for spec in cart_photos::specs(cart) {
