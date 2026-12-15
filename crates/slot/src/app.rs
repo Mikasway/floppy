@@ -11938,16 +11938,17 @@ impl App {
         let boxed = self
             .selected_cart()
             .filter(|c| c.platform.is_console() || ds(c.platform))
-            .map(|c| (slot_ui::board_size(c.platform), slot_ui::cart_box(c.platform)));
+            .map(|c| (c.platform, slot_ui::cart_box(c.platform)));
         let canvas = self.canvas();
         let (board, (lid, turn)) = match boxed {
-            Some((size, b)) => {
+            Some((platform, b)) => {
                 let shelf = shelf_cart_boxed(canvas, b, rest, scale);
-                let board = match card {
-                    true => slot_ui::board_from_card(canvas, shelf, progress),
-                    false => slot_ui::board_from_boxed(canvas, size, shelf, progress),
+                let board = slot_ui::board_opening(canvas, platform, shelf, progress);
+                let lid = match card {
+                    true => lid_from_boxed(canvas, b, shelf, progress),
+                    false => slot_ui::lid_opening(canvas, platform, shelf, progress),
                 };
-                (board, lid_from_boxed(canvas, b, shelf, progress))
+                (board, lid)
             }
             None => {
                 let shelf = shelf_cart_shaped(canvas, shell, rest, scale);

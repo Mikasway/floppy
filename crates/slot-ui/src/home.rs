@@ -245,7 +245,7 @@ impl HomeMould {
 
 impl HomeMould {
     /// The mould's own size, before it is stood on its console's canvas.
-    fn own_size(self) -> (u32, u32) {
+    pub fn own_size(self) -> (u32, u32) {
         (HOME_CART_W, self.art().h)
     }
 

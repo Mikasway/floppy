@@ -24,10 +24,6 @@ pub const GB_CART_W: u32 = 312;
 pub const GB_CART_H: u32 = 337;
 pub const BOARD_W: u32 = GBA_CART_W;
 pub const BOARD_H: u32 = GBA_CART_H;
-/// The NES cart stands taller than wide: its board and shell are drawn at its own shape, the
-/// shelf cart's size, not on the boards' landscape canvas.
-pub const NES_BOARD_W: u32 = 312;
-pub const NES_BOARD_H: u32 = 352;
 pub const SOCKET_W: u32 = 64;
 pub const SOCKET_H: u32 = 46;
 pub const CHIP_W: u32 = 59;
@@ -238,45 +234,54 @@ pub fn psp_board() -> &'static [u8] {
 /// The NES cart's board, from `assets/nes_board.png` (`tools/boards/make_boards.py`).
 pub fn nes_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(NES_BOARD_PNG, NES_BOARD_W, NES_BOARD_H, &P)
+    load_board(NES_BOARD_PNG, Platform::Nes, &P)
 }
 
-/// The size a console's board and what it lies in are drawn at: the boards' canvas, or the NES
-/// cart's own upright shape.
+/// The size a console's board and what it lies in are drawn at: a home cart's are its shelf
+/// cart's own (its console's default mould), so it opens without stretching; the rest the boards'
+/// canvas.
 pub fn board_size(platform: Platform) -> (u32, u32) {
-    match platform {
-        Platform::Nes => (NES_BOARD_W, NES_BOARD_H),
-        _ => (BOARD_W, BOARD_H),
-    }
+    crate::home::HomeMould::default_for(platform)
+        .map(|m| m.own_size())
+        .unwrap_or((BOARD_W, BOARD_H))
+}
+
+fn load_board(
+    bytes: &'static [u8],
+    platform: Platform,
+    slot: &'static OnceLock<Vec<u8>>,
+) -> &'static [u8] {
+    let (w, h) = board_size(platform);
+    load(bytes, w, h, slot)
 }
 
 /// The Super Nintendo cart's board, from `assets/snes_board.png`.
 pub fn snes_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SNES_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(SNES_BOARD_PNG, Platform::Snes, &P)
 }
 
 /// The Mega Drive cart's board, from `assets/md_board.png`.
 pub fn md_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(MD_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(MD_BOARD_PNG, Platform::Md, &P)
 }
 
 /// The Master System cart's board, from `assets/sms_board.png`.
 pub fn sms_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SMS_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(SMS_BOARD_PNG, Platform::Sms, &P)
 }
 
 /// The Game Gear cart's board, from `assets/gg_board.png`.
 pub fn gg_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(GG_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(GG_BOARD_PNG, Platform::Gg, &P)
 }
 
 pub fn neogeo_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(NEOGEO_BOARD_PNG, BOARD_W, BOARD_H, &P)
+    load_board(NEOGEO_BOARD_PNG, Platform::NeoGeo, &P)
 }
 
 /// The DS game card's board, from `assets/nds_board.png` (`tools/boards/make_boards.py`).

@@ -600,8 +600,8 @@ def coin(b, x, y, r=17):
 
 
 def cart_board(name, seed, colours, shape, edge, parts, holes, outer, ridges=(), logo=(184, 160),
-               keep=(ROM, SOCKETS), bosses=None, extra=None):
-    b = Board(seed, *colours)
+               keep=(ROM, SOCKETS), bosses=None, extra=None, size=(W, H)):
+    b = Board(seed, *colours, size=size)
     b.keep = list(keep)
     b.outline(shape)
     for x, y in holes:
@@ -613,24 +613,42 @@ def cart_board(name, seed, colours, shape, edge, parts, holes, outer, ridges=(),
         b.text(logo[0] + 32, logo[1] + 1, "Floppy.", 17, anchor="ls")
     b.finish(ROOT / f"assets/{name}_board.png")
     housing(ROOT / f"assets/{name}_interior.png", outer, NEUTRAL, shape,
-            bosses=holes if bosses is None else bosses, ridges=ridges, extra=extra)
+            bosses=holes if bosses is None else bosses, ridges=ridges, extra=extra, out=size)
 
 
-def edge_shape(top, side, edge_x, edge_y, r=6):
+def edge_shape(top, side, edge_x, edge_y, r=6, w=W, foot=204):
     """A board with an edge connector tab: the body down to edge_y, the tab below it."""
     def shape(md):
-        md.rounded_rectangle(sc((side, top, W - side, edge_y)), radius=r * S, fill=255)
-        md.rectangle(sc((edge_x, edge_y - 8, W - edge_x, 204)), fill=255)
+        md.rounded_rectangle(sc((side, top, w - side, edge_y)), radius=r * S, fill=255)
+        md.rectangle(sc((edge_x, edge_y - 8, w - edge_x, foot)), fill=255)
     return shape
 
 
-def side_ridges(x0, x1, y0, y1, step):
+def side_ridges(x0, x1, y0, y1, step, w=W):
     """Grip ridges on both sides of a shell, mirrored."""
     out = []
     for y in range(y0, y1, step):
         out.append((x0, y, x1, y))
-        out.append((W - x1, y, W - x0, y))
+        out.append((w - x1, y, w - x0, y))
     return tuple(out)
+
+
+# A home cart's board and shell are drawn at the shelf cart's own size (its console's default
+# mould, crates/slot-ui/assets/home/*.png, 312 wide), the shell cut to that cart's outline: the
+# core picker opens the cart without stretching it (slot-ui bitmaps::board_size).
+def home_size(name):
+    return Image.open(ROOT / f"crates/slot-ui/assets/home/{name}.png").size
+
+
+def art_outer(name):
+    """A shell outline: the shelf cart's own, from its picture's alpha."""
+    art = Image.open(ROOT / f"crates/slot-ui/assets/home/{name}.png").getchannel("A")
+    art = art.resize((art.width * S, art.height * S), Image.LANCZOS).point(
+        lambda v: 255 if v > 127 else 0)
+
+    def outer(md):
+        md.bitmap((0, 0), art, fill=255)
+    return outer
 
 
 def wide_dip(b, box, body=(24, 24, 28)):
@@ -670,7 +688,7 @@ def slot_groove(d, base, box):
 # canvas: the board nearly the shell's width and two fifths of its height at its foot, a raised
 # step at its right; the shell a screw boss in its middle over the board, a window cut top left,
 # an ear each side by the board, clips along the top.
-NES_SIZE = (312, 352)
+NES_SIZE = home_size("nes")
 NES_ROM = (36, 238, 108, 284)
 NES_SOCKETS = (116, 234, 270, 288)
 
@@ -697,11 +715,7 @@ def nes():
     fingers(b, 304, 331, 30, 38, 274)
     b.finish(ROOT / "assets/nes_board.png")
 
-    art = Image.open(ROOT / "crates/slot-ui/assets/home/nes.png").getchannel("A")
-
-    def outer(md):
-        md.bitmap((0, 0), art.resize((NES_SIZE[0] * S, NES_SIZE[1] * S), Image.LANCZOS)
-                  .point(lambda v: 255 if v > 127 else 0), fill=255)
+    outer = art_outer("nes")
 
     def extra(d, base):
         d.rounded_rectangle(sc((48, 4, 122, 58)), radius=6 * S, fill=shade(base, 20),
@@ -719,26 +733,30 @@ def nes():
             bosses=((156, 156), (16, 264), (296, 264)), extra=extra)
 
 
-# Super Nintendo, as its shell's back opens: thin walls, a plain flat floor; two clips hanging
-# from the top wall and two slits in it; a rectangular support boxed off in each top corner; a
-# guide rib down each side wall ending on a cross rib by the board; a round boss in a pocket in
-# each bottom corner; grip teeth on the walls' outsides. The board under three quarters of the
-# shell's width and under half its height, low in it.
-SNES_ROM = (64, 126, 124, 172)
-SNES_SOCKETS = (130, 122, 292, 176)
+# Super Nintendo, as its shell's back opens, 312 x 215: thin walls, a plain flat floor; two clips
+# hanging from the top wall and two slits in it; a rectangular support boxed off in each top
+# corner; a guide rib down each side wall ending on a cross rib by the board; a round boss in a
+# pocket in each bottom corner; grip teeth on the walls' outsides. The board under three quarters
+# of the shell's width and under half its height, low in it.
+SNES_SIZE = home_size("snes")
+SNES_ROM = (50, 128, 106, 174)
+SNES_SOCKETS = (110, 124, 258, 178)
 
 
 def snes():
     def shape(md):
-        md.rounded_rectangle(sc((52, 116, 308, 186)), radius=5 * S, fill=255)
-        md.rectangle(sc((60, 178, 300, 206)), fill=255)
+        md.rounded_rectangle(sc((40, 118, 272, 190)), radius=5 * S, fill=255)
+        md.rectangle(sc((50, 182, 262, 209)), fill=255)
 
-    def parts(b):
-        sop(b, SNES_ROM, (24, 24, 28))
-        b.text(58, 123, "SHVC-1A3B", 4.5, anchor="ls")
-        b.text(SNES_ROM[0], SNES_ROM[3] + 6, "U1", 4.5, anchor="ls")
-        b.sprinkle((294, 124, 304, 176), 4)
-        b.sprinkle((128, 174, 290, 177), 3)
+    b = Board(1990, (28, 88, 54), (15, 55, 33), (42, 112, 68), (226, 230, 214), size=SNES_SIZE)
+    b.keep = [SNES_ROM, SNES_SOCKETS]
+    b.outline(shape)
+    sop(b, SNES_ROM, (24, 24, 28))
+    b.text(44, 125, "SHVC-1A3B", 4.5, anchor="ls")
+    b.sprinkle((260, 126, 268, 178), 4)
+    b.sprinkle((110, 178, 256, 181), 3)
+    fingers(b, 187, 208, 27, 54, 258)
+    b.finish(ROOT / "assets/snes_board.png")
 
     def extra(d, base):
         rib, lit, dark = shade(base, 26), shade(base, 40), shade(base, -34)
@@ -749,210 +767,201 @@ def snes():
             d.rectangle(sc((x0, y0, x1, y1)), fill=rib)
             d.line(sc((x0, y0, x1, y0)), fill=lit, width=S // 2 or 1)
 
+        def boss(x, y, r):
+            d.ellipse(sc((x - r, y - r, x + r, y + r)), fill=shade(base, 14), outline=dark, width=S)
+            d.ellipse(sc((x - r / 2, y - r / 2, x + r / 2, y + r / 2)), fill=shade(base, -10))
+            d.ellipse(sc((x - 2, y - 2, x + 2, y + 2)), fill=shade(base, -70))
+
         # The top wall: two clips hanging from it, two slits along it.
-        for x in (135, 214):
+        for x in (117, 185):
             wall(x, 4, x + 5, 10)
-        for x0, x1 in ((78, 102), (258, 280)):
+        for x0, x1 in ((68, 88), (224, 243)):
             d.rectangle(sc((x0, 2, x1, 3.5)), fill=shade(base, -20))
         # The top corners' supports, boxed off by a rib down and a rib across.
-        d.rectangle(sc((6, 6, 37, 56)), fill=shade(base, 12))
-        wall(37, 4, 39.5, 57)
-        wall(4, 55, 39.5, 57.5)
-        d.rectangle(sc((321, 6, 354, 37)), fill=shade(base, 12))
-        wall(318.5, 4, 321, 39)
-        wall(318.5, 37, 356, 39.5)
-        wall(312, 18, 318.5, 26)
+        d.rectangle(sc((5, 6, 32, 57)), fill=shade(base, 12))
+        wall(32, 4, 34.5, 58)
+        wall(4, 56, 34.5, 58.5)
+        d.rectangle(sc((278, 6, 307, 38)), fill=shade(base, 12))
+        wall(275.5, 4, 278, 40)
+        wall(275.5, 38, 308, 40.5)
+        wall(270, 18, 275.5, 26)
         # The guide rib down each side, each ending on a cross rib by the board.
-        wall(17, 57, 19.5, 144)
-        wall(4, 142, 46, 144.5)
-        wall(340.5, 39, 343, 146)
-        wall(334, 144, 356, 146.5)
-        wall(330, 168, 356, 170.5)
+        wall(15, 58, 17.5, 146)
+        wall(4, 144, 38, 146.5)
+        wall(295, 40, 297.5, 148)
+        wall(290, 146, 308, 148.5)
+        wall(286, 171, 308, 173.5)
         # The bottom corners: each a round boss in its pocket.
-        wall(4, 184, 52, 186.5)
-        wall(50, 184, 52.5, 210)
-        d.ellipse(sc((24, 187, 44, 207)), fill=shade(base, 14), outline=dark, width=S)
-        d.ellipse(sc((29, 192, 39, 202)), fill=shade(base, -10))
-        d.ellipse(sc((32, 195, 36, 199)), fill=shade(base, -70))
-        wall(328, 170, 330.5, 196)
-        wall(328, 194, 356, 196.5)
-        d.ellipse(sc((334, 173, 352, 191)), fill=shade(base, 14), outline=dark, width=S)
-        d.ellipse(sc((338.5, 177.5, 347.5, 186.5)), fill=shade(base, -10))
-        d.ellipse(sc((341.5, 180.5, 344.5, 183.5)), fill=shade(base, -70))
+        wall(4, 187, 44, 189.5)
+        wall(42, 187, 44.5, 213)
+        boss(30, 201, 10)
+        wall(284, 173, 286.5, 199)
+        wall(284, 197, 308, 199.5)
+        boss(298, 185, 9)
         # Grip teeth on the outside of each side wall.
         for y in range(26, 56, 4):
-            d.rectangle(sc((1, y, 2.5, y + 2)), fill=shade(base, -40))
+            d.rectangle(sc((0.5, y, 2, y + 2)), fill=shade(base, -40))
         for y in range(14, 42, 4):
-            d.rectangle(sc((357.5, y, 359, y + 2)), fill=shade(base, -40))
+            d.rectangle(sc((310, y, 311.5, y + 2)), fill=shade(base, -40))
 
-    # The shell's outline: a rectangle, its corners barely rounded, as the shelf cart's.
-    def outer(md):
-        md.rounded_rectangle(sc((1, 1, 359, 211)), radius=6 * S, fill=255)
-
-    b = Board(1990, (28, 88, 54), (15, 55, 33), (42, 112, 68), (226, 230, 214))
-    b.keep = [SNES_ROM, SNES_SOCKETS]
-    b.outline(shape)
-    parts(b)
-    fingers(b, 184, 204, 31, 64, 296)
-    b.finish(ROOT / "assets/snes_board.png")
-    housing(ROOT / "assets/snes_interior.png", outer, NEUTRAL, shape, wall=4, extra=extra)
+    housing(ROOT / "assets/snes_interior.png", art_outer("snes"), NEUTRAL, shape, wall=4,
+            extra=extra, out=SNES_SIZE)
 
 
-# Mega Drive: a board four fifths of the shell's width, its lower three fifths, its screw holes
-# in its top corners; its one core socket beside the ROM. The shell black, a rail each side above
-# the board, tabs in its walls.
-MD_ROM = (68, 96, 198, 136)
-MD_SOCKET = (224, 96, 298, 152)
+# Mega Drive, 312 x 210: a board four fifths of the shell's width, its lower three fifths, its
+# screw holes in its top corners; its one core socket beside the ROM. The shell black, a rail
+# each side above the board, tabs in its walls.
+MD_SIZE = home_size("md")
+MD_ROM = (56, 96, 176, 136)
+MD_SOCKET = (190, 96, 262, 152)
 
 
 def md():
     def shape(md_):
-        md_.rounded_rectangle(sc((36, 80, 324, 182)), radius=5 * S, fill=255)
-        md_.rectangle(sc((40, 174, 320, 206)), fill=255)
+        md_.rounded_rectangle(sc((30, 80, 282, 182)), radius=5 * S, fill=255)
+        md_.rectangle(sc((36, 174, 276, 206)), fill=255)
 
     def parts(b):
         wide_dip(b, MD_ROM, (22, 22, 26))
-        b.text(MD_ROM[2] + 4, MD_ROM[3], "IC1", 4.5, anchor="ls")
-        for x in range(76, 200, 14):
+        b.text(MD_ROM[0], MD_ROM[3] + 9, "IC1", 4.5, anchor="ls")
+        for x in range(74, 176, 14):
             b.run([(x, 142), (x + 4, 150), (x + 4, 160)])
-        b.can(310, 132, 6)
-        b.d.rectangle(sc((42, 112, 46, 126)), fill=(214, 120, 96, 255))
-        b.sprinkle((40, 130, 60, 170), 4)
-        b.sprinkle((230, 156, 300, 168), 4)
+        b.can(272, 132, 6)
+        b.d.rectangle(sc((36, 112, 40, 126)), fill=(214, 120, 96, 255))
+        b.sprinkle((34, 130, 50, 170), 4)
+        b.sprinkle((196, 156, 256, 168), 4)
 
     def extra(d, base):
-        for x in (48, 304):
+        for x in (42, 262):
             slot_groove(d, base, (x, 28, x + 8, 74))
         for y in (50, 120, 158):
             d.rectangle(sc((3, y, 9, y + 6)), fill=shade(base, -40))
-            d.rectangle(sc((351, y, 357, y + 6)), fill=shade(base, -40))
-        moulded(d, base, 180, 50)
-
-    # The Mega Drive shell: rounded.
-    def outer(md_):
-        md_.rounded_rectangle(sc((2, 2, 358, 230)), radius=16 * S, fill=255)
+            d.rectangle(sc((303, y, 309, y + 6)), fill=shade(base, -40))
+        moulded(d, base, 156, 50)
 
     cart_board("md", 1988, ((24, 82, 62), (12, 50, 38), (38, 106, 80), (226, 230, 214)),
-               shape, (180, 204, 32, 44, 316), parts, ((54, 96), (306, 96)), outer,
-               logo=None, keep=(MD_ROM, MD_SOCKET), extra=extra)
+               shape, (180, 204, 28, 40, 272), parts, ((44, 94), (268, 94)), art_outer("md"),
+               logo=None, keep=(MD_ROM, MD_SOCKET), extra=extra, size=MD_SIZE)
+
+
+# Master System, 312 x 200: the wide cart's board filling it, the title chip and the one core
+# socket where the GBA board has them; a step along the shell's top.
+SMS_SIZE = home_size("sms")
 
 
 def sms():
     def parts(b):
         dip(b, ROM, (24, 24, 28))
         b.text(ROM[0], ROM[1] - 8, "IC1 ROM", 5)
-        dip(b, (166, 26, 190, 62), (30, 30, 34))
-        b.text(166, 68, "IC2 MAPPER", 5)
-        b.bus(132, 56, 166, 40, 4)
-        for y in range(30, 70, 8):
-            b.run([(200, y), (290, y), (296, y + 6)])
-        b.can(316, 104, 6)
-        b.sprinkle((32, 60, 56, 156), 8)
-        b.sprinkle((290, 120, 330, 156), 6)
-        b.text(32, 44, "171-5519", 5)
+        dip(b, (150, 24, 174, 60), (30, 30, 34))
+        b.text(150, 66, "IC2 MAPPER", 5)
+        b.bus(132, 56, 150, 40, 4)
+        for y in range(28, 76, 8):
+            b.run([(190, y), (270, y), (276, y + 6)])
+        b.can(280, 110, 6)
+        b.sprinkle((30, 60, 52, 150), 8)
+        b.sprinkle((272, 124, 284, 158), 4)
+        b.text(30, 44, "171-5519", 5)
 
-    # The Master System shell: wide and square, a step along its top.
-    def outer(md):
-        md.rounded_rectangle(sc((2, 2, 358, 230)), radius=4 * S, fill=255)
-
-    step = ((14, 12, 346, 12),)
+    step = ((14, 12, 298, 12),)
     cart_board("sms", 1986, ((34, 96, 60), (18, 60, 36), (48, 120, 74), (226, 230, 214)),
-               edge_shape(18, 26, 60, 168, 6), (170, 200, 25, 70, 290), parts,
-               ((38, 30), (322, 30)), outer, step + side_ridges(4, 10, 60, 150, 8))
+               edge_shape(16, 22, 56, 168, 6, 312, 196), (172, 194, 22, 60, 252), parts,
+               ((36, 28), (276, 28)), art_outer("sms"),
+               step + side_ridges(4, 10, 60, 150, 8, 312), logo=(160, 162),
+               keep=(ROM, (196, 82, 274, 146)), size=SMS_SIZE)
+
+
+# Game Gear, 312 x 316: the board over most of the cart, the title chip and the one core socket
+# where the GBA board has them, more chips under them; the shell's sides grooved.
+GG_SIZE = home_size("gg")
 
 
 def gg():
     def parts(b):
         sop(b, ROM, (24, 26, 30))
         b.text(ROM[0], ROM[1] - 8, "IC1 ROM", 5)
-        sop(b, (162, 28, 186, 58), (28, 30, 34))
-        b.text(162, 64, "IC2", 5)
-        b.bus(132, 56, 162, 42, 4)
-        for x in range(206, 316, 9):
-            b.run([(x, 32), (x, 64), (x - 5, 70)])
-        b.sprinkle((34, 60, 56, 156), 8)
-        b.sprinkle((290, 100, 328, 156), 6)
+        sop(b, (150, 30, 174, 60), (28, 30, 34))
+        b.text(150, 66, "IC2", 5)
+        b.bus(132, 56, 150, 42, 4)
+        for x in range(196, 276, 9):
+            b.run([(x, 34), (x, 66), (x - 5, 72)])
+        sop(b, (70, 170, 120, 200), (28, 30, 34))
+        b.text(70, 210, "IC3", 5)
+        b.can(250, 196, 7)
+        for y in range(160, 250, 9):
+            b.run([(140, y), (220, y), (226, y + 6)])
+        b.sprinkle((32, 60, 52, 260), 10)
+        b.sprinkle((262, 100, 282, 260), 8)
         b.text(34, 48, "171-5642", 5)
 
-    # The Game Gear shell: round all over, the bottom corners cut in toward the edge.
-    def outer(md):
-        md.rounded_rectangle(sc((2, 2, 358, 230)), radius=30 * S, fill=255)
-        md.polygon([sc((0, 190)), sc((22, 212)), sc((0, 212))], fill=0)
-        md.polygon([sc((360, 190)), sc((338, 212)), sc((360, 212))], fill=0)
-
     cart_board("gg", 1991, ((20, 74, 70), (10, 44, 44), (34, 98, 92), (220, 228, 226)),
-               edge_shape(20, 28, 74, 168, 10), (170, 200, 23, 84, 276), parts,
-               ((40, 34), (320, 34)), outer, side_ridges(5, 11, 70, 140, 7))
+               edge_shape(22, 24, 60, 280, 10, 312, 312), (282, 308, 20, 66, 246), parts,
+               ((40, 36), (272, 36)), art_outer("gg"),
+               side_ridges(5, 11, 80, 220, 7, 312), logo=(110, 262),
+               keep=(ROM, (196, 82, 274, 146)), size=GG_SIZE)
 
 
-
-# Neo Geo: one big board filling the shell, as the GBA's fills its cart: six tall chips in a row
-# across its top, under them small chips and two more tall ones, the core socket among them, two
-# big mounting holes, the edge connector along its bottom; the shell the cart's own outline
-# (crates/slot-ui/assets/home/neogeo.png): the shoulder up to the label window, ribbed across its
-# foot. One core socket.
-NEO_ROM = (196, 112, 248, 180)
-NEO_SOCKET = (96, 114, 168, 168)
+# Neo Geo, 312 x 226: one big board filling the shell, as the GBA's fills its cart: six tall chips
+# in a row across its top, under them small chips, a tall ROM, the core socket and a QFP, two big
+# mounting holes, the edge connector along its bottom; the shell the cart's own outline: the
+# shoulder up to the label window, ribbed across its foot. One core socket.
+NEO_SIZE = home_size("neogeo")
+NEO_ROM = (172, 118, 218, 186)
+NEO_SOCKET = (80, 120, 152, 174)
 
 
 def neogeo():
-    b = Board(1990, (52, 150, 64), (38, 124, 50), (78, 178, 90), (232, 240, 228))
+    b = Board(1990, (52, 150, 64), (38, 124, 50), (78, 178, 90), (232, 240, 228), size=NEO_SIZE)
     b.keep = [NEO_ROM, NEO_SOCKET]
 
     def shape(md):
-        md.rounded_rectangle(sc((14, 12, 346, 194)), radius=4 * S, fill=255)
-        md.rectangle(sc((22, 186, 338, 206)), fill=255)
-        md.rectangle(sc((13, 168, 18, 176)), fill=0)
+        md.rounded_rectangle(sc((12, 12, 300, 206)), radius=4 * S, fill=255)
+        md.rectangle(sc((20, 198, 292, 220)), fill=255)
+        md.rectangle(sc((11, 178, 16, 186)), fill=0)
 
     b.outline(shape)
-    holes = ((86, 160), (266, 160))
+    holes = ((64, 186), (232, 176))
     for x, y in holes:
         b.hole(x, y, 5.5)
 
     # The six tall chips across the top, a strip of pads either side of them.
     for i in range(6):
-        x = 68 + i * 38
-        dip(b, (x, 22, x + 26, 98), (40, 34, 42))
-    for x0 in (28, 304):
-        b.silk_box((x0, 20, x0 + 22, 100))
-        for y in range(24, 98, 6):
+        x = 56 + i * 34
+        dip(b, (x, 22, x + 24, 104), (40, 34, 42))
+    for x0 in (22, 266):
+        b.silk_box((x0, 20, x0 + 20, 106))
+        for y in range(24, 104, 6):
             b.via(x0 + 6, y, 1.2)
-    # Under them: small chips at the left, one between the socket and the ROM, a QFP at the right.
-    sop(b, (30, 118, 50, 132), (30, 30, 34))
-    sop(b, (30, 142, 50, 166), (30, 30, 34))
-    sop(b, (172, 122, 188, 136), (30, 30, 34))
-    b.qfp((282, 120, 312, 152), (40, 40, 44))
-    wide = (40, 34, 42)
-    b.qfp(NEO_ROM, wide, pins=False, dot=False)
+    # Under them: small chips at the left, one between the socket and the ROM, the QFP at right.
+    sop(b, (26, 122, 44, 136), (30, 30, 34))
+    sop(b, (26, 146, 44, 170), (30, 30, 34))
+    sop(b, (156, 126, 168, 140), (30, 30, 34))
+    b.qfp((240, 124, 270, 156), (40, 40, 44))
+    b.qfp(NEO_ROM, (40, 34, 42), pins=False, dot=False)
     for i in range(12):
         y = NEO_ROM[1] + 4 + i * (NEO_ROM[3] - NEO_ROM[1] - 8) / 11
         for x in (NEO_ROM[0] - 3, NEO_ROM[2]):
             b.d.rectangle(sc((x, y - 1, x + 3, y + 1)), fill=(190, 192, 196, 255))
-    b.sprinkle((58, 104, 92, 112), 3)
-    b.sprinkle((252, 104, 330, 114), 4)
-    b.sprinkle((172, 142, 190, 178), 3)
-    b.text(330, 178, "2026 Floppy.", 6, anchor="rs")
+    b.sprinkle((50, 108, 80, 116), 3)
+    b.sprinkle((226, 108, 286, 118), 4)
+    b.sprinkle((156, 148, 166, 186), 3)
+    b.text(290, 192, "2026 Floppy.", 6, anchor="rs")
 
-    for x0, x1 in ((28, 132), (138, 164), (170, 332)):
-        fingers(b, 190, 205, int((x1 - x0) / 7.5), x0, x1)
+    for x0, x1 in ((26, 116), (122, 146), (152, 286)):
+        fingers(b, 203, 219, int((x1 - x0) / 7.5), x0, x1)
     b.finish(ROOT / "assets/neogeo_board.png")
-
-    art = Image.open(ROOT / "crates/slot-ui/assets/home/neogeo.png").getchannel("A")
-    art = art.resize((W * S, H * S), Image.LANCZOS)
-
-    def outer(md):
-        md.bitmap((0, 0), art.point(lambda v: 255 if v > 127 else 0), fill=255)
 
     def extra(d, base):
         # The label window's back, its frame; the ribs across the foot, in four runs.
-        d.rounded_rectangle(sc((96, 6, 264, 88)), radius=3 * S, fill=shade(base, 10),
+        d.rounded_rectangle(sc((84, 6, 228, 94)), radius=3 * S, fill=shade(base, 10),
                             outline=shade(base, -34), width=S)
-        for y in range(166, 210, 5):
-            for x0, x1 in ((6, 48), (52, 180), (184, 308), (312, 354)):
+        for y in range(178, 224, 5):
+            for x0, x1 in ((6, 42), (46, 156), (160, 266), (270, 306)):
                 d.line(sc((x0, y, x1, y)), fill=shade(base, -36), width=S)
                 d.line(sc((x0, y + 1, x1, y + 1)), fill=shade(base, 22), width=S // 2 or 1)
 
-    housing(ROOT / "assets/neogeo_interior.png", outer, NEUTRAL, shape, bosses=holes, extra=extra)
+    housing(ROOT / "assets/neogeo_interior.png", art_outer("neogeo"), NEUTRAL, shape,
+            bosses=holes, extra=extra, out=NEO_SIZE)
 
 
 # The DS game card: a near-square card, 200 x 212 like the shelf's card, drawn centred on the
