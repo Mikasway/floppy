@@ -44,6 +44,27 @@ fn candidates(root: &Path, core: Core) -> Vec<PathBuf> {
     paths
 }
 
+/// The core a game really opens on. A core whose .so the card lacks gives way to the other core
+/// of its system when that one is there, rather than to the mock test tone: Nestopia to FCEUmm,
+/// DSperate and melonDS to each other. The caller then reads and writes the states of the core
+/// running.
+pub fn installed(root: &Path, core: Core) -> Core {
+    let other = match core {
+        Core::Nestopia => Core::Fceumm,
+        #[cfg(feature = "nds")]
+        Core::Dsperate => Core::MelonDs,
+        #[cfg(feature = "nds")]
+        Core::MelonDs => Core::Dsperate,
+        _ => return core,
+    };
+    let present = |c: Core| candidates(root, c).iter().any(|p| p.exists());
+    if present(core) || !present(other) {
+        return core;
+    }
+    eprintln!("slot: no {} core found, opening the game on {}", core.as_str(), other.as_str());
+    other
+}
+
 pub struct Opened {
     pub core: Box<dyn RetroCore>,
     pub named: bool,
@@ -146,6 +167,14 @@ fn open_named(
         root::saves_dir(root).join(Platform::NeoGeo.dir_name())
     } else {
         root::saves_dir(root)
+    };
+    // melonDS writes its own `<save dir>/<game>.sav` (its retro_init copies the save directory
+    // into a buffer its retro_load_game builds the `.sav` path from): Saves/NDS, where Floppy
+    // keeps every NDS .sav.
+    #[cfg(feature = "nds")]
+    let saves = match core {
+        Core::MelonDs => root::saves_dir(root).join(Platform::Nds.dir_name()),
+        _ => saves,
     };
     let neo_options = neo_geo_options(core, &bios);
     let options = match neo_options.is_empty() {
@@ -602,6 +631,44 @@ mod tests {
             candidates(root, Core::Gpsp)[0],
             root.join("System").join(dylib_name(Core::Gpsp)),
         );
+    }
+
+    fn install(root: &Path, core: Core) {
+        std::fs::create_dir_all(root.join("System")).unwrap();
+        std::fs::write(root.join("System").join(dylib_name(core)), b"").unwrap();
+    }
+
+    #[test]
+    fn an_nes_game_falls_back_to_fceumm_when_nestopia_is_missing() {
+        let _g = lock();
+        std::env::remove_var(CORE_ENV);
+        let root = tempfile::tempdir().unwrap();
+        let r = root.path();
+        assert_eq!(installed(r, Core::Nestopia), Core::Nestopia, "nothing better to open");
+        install(r, Core::Fceumm);
+        assert_eq!(installed(r, Core::Nestopia), Core::Fceumm);
+        assert_eq!(installed(r, Core::Fceumm), Core::Fceumm);
+        assert_eq!(installed(r, Core::Snes9x), Core::Snes9x, "a lone core never falls back");
+        install(r, Core::Nestopia);
+        assert_eq!(installed(r, Core::Nestopia), Core::Nestopia);
+    }
+
+    #[cfg(feature = "nds")]
+    #[test]
+    fn the_two_ds_cores_stand_in_for_each_other() {
+        let _g = lock();
+        std::env::remove_var(CORE_ENV);
+        let root = tempfile::tempdir().unwrap();
+        let r = root.path();
+        assert_eq!(installed(r, Core::Dsperate), Core::Dsperate, "nothing better to open");
+        install(r, Core::MelonDs);
+        assert_eq!(installed(r, Core::Dsperate), Core::MelonDs, "no slot_ds: melonDS");
+        assert_eq!(installed(r, Core::MelonDs), Core::MelonDs);
+        let other = tempfile::tempdir().unwrap();
+        let o = other.path();
+        install(o, Core::Dsperate);
+        assert_eq!(installed(o, Core::MelonDs), Core::Dsperate, "no melonDS: DSperate");
+        assert_eq!(installed(o, Core::Dsperate), Core::Dsperate);
     }
 
     #[test]

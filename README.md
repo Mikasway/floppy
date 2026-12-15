@@ -222,7 +222,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 |---|---|---|---|
 | **Game Boy / Color** | `GB` `GBC` | mGBA, Gambatte | cartouche Game Boy |
 | **Game Boy Advance** | `GBA` | mGBA, gpSP | cartouche GBA |
-| **NES / Famicom** | `NES` | FCEUmm | cartouche NES ou Famicom, avec sa vraie étiquette |
+| **NES / Famicom** | `NES` | Nestopia par défaut (`System/nestopia_libretro.so`), FCEUmm au choix par jeu | cartouche NES ou Famicom, avec sa vraie étiquette |
 | **Super Nintendo** | `SNES` | Snes9x 2005 Plus (rapide) ou Snes9x (précis) | cartouche US ou Super Famicom / PAL |
 | **Mega Drive / Genesis** | `MD` | Genesis Plus GX | cartouche de la région et de l'éditeur |
 | **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
@@ -321,6 +321,7 @@ Floppy réunit le travail de beaucoup de monde :
   configuration. Le pilote GPU Mali, propriétaire, n'est pas publié ici.
 - Émulateurs : [mGBA](https://github.com/mgba-emu/mgba), [gpSP](https://github.com/libretro/gpsp),
   [Gambatte](https://github.com/libretro/gambatte-libretro),
+  [Nestopia UE](https://github.com/libretro/nestopia),
   [FCEUmm](https://github.com/libretro/libretro-fceumm), [Snes9x](https://github.com/libretro/snes9x),
   [Snes9x 2005](https://github.com/libretro/snes9x2005) (compilé pour le H700),
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;

@@ -38,7 +38,9 @@ SUR L'ÉTAGÈRE (TOUTES LES CONSOLES)
                Game Boy / Color : mGBA ou Gambatte. GBA : mGBA ou gpSP.
                Super Nintendo : Snes9x 2005 Plus (rapide, par défaut) ou Snes9x (précis) ;
                un jeu laissé en cours sous Snes9x y reste, pour garder sa reprise.
-               NES, Mega Drive, Master System, Game Gear, PS1, PSP : un seul émulateur,
+               NES : Nestopia (par défaut) ou FCEUmm ; un jeu qui a des sauvegardes
+               d'état sous FCEUmm y reste. Sans nestopia_libretro.so, FCEUmm.
+               Mega Drive, Master System, Game Gear, PS1, PSP : un seul émulateur,
                affiché sur la carte.
   SELECT       le Studio : changer l'étiquette du jeu. Sur les consoles de salon, il
                propose la vraie étiquette découpée dans une photo de la cartouche (ou du
@@ -59,7 +61,8 @@ SUR L'ÉTAGÈRE (TOUTES LES CONSOLES)
   pour les autres filtres et le cadrage.
 
 CŒURS (dans System/)
-  fceumm_libretro.so          NES
+  nestopia_libretro.so        NES (par défaut)
+  fceumm_libretro.so          NES (au choix, par jeu)
   snes9x2005_plus_libretro.so Super Nintendo (par défaut, rapide)
   snes9x_libretro.so          Super Nintendo (plus précis mais plus lourd)
   genesis_plus_gx_libretro.so Mega Drive, Master System, Game Gear

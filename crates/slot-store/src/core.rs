@@ -219,13 +219,28 @@ fn snes_core_for(root: &Path, stem: &str) -> Core {
     }
 }
 
-/// Nestopia for the NES, unless the game was left mid-play on FCEUmm (the NES core before it):
-/// it stays there, so its resume state still opens.
+/// Nestopia for the NES, unless the game has states on FCEUmm (the NES core before it): its
+/// resume, a resume moved aside, or states saved by hand. It stays there, so they still open.
 fn nes_core_for(root: &Path, stem: &str) -> Core {
-    match left_mid_play(root, Platform::Nes, Core::Fceumm, stem) {
+    match has_states(root, Platform::Nes, Core::Fceumm, stem) {
         true => Core::Fceumm,
         false => Core::Nestopia,
     }
+}
+
+/// Any `.state` in the game's folder for that core: the resume, a retired one
+/// (`resume-refused-<stamp>.state`) or a state saved by hand. Stops at the first one found.
+fn has_states(root: &Path, platform: Platform, core: Core, stem: &str) -> bool {
+    let dir = root
+        .join("States")
+        .join(platform.dir_name())
+        .join(core.as_str())
+        .join(stem);
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|e| e.path().extension().and_then(|x| x.to_str()) == Some("state"))
+    })
 }
 
 fn left_mid_play(root: &Path, platform: Platform, core: Core, stem: &str) -> bool {

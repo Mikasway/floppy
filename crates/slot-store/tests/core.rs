@@ -446,6 +446,30 @@ fn an_nes_game_left_mid_play_on_fceumm_stays_on_it() {
 }
 
 #[test]
+fn an_nes_game_whose_fceumm_resume_was_retired_keeps_fceumm_for_its_states() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+    let ring = slot_store::StateRing::new(r, Platform::Nes, Core::Fceumm, "Old Game");
+    ring.push(b"by hand", b"png", "2026-08-09_00-00-01").unwrap();
+    ring.write_resume(b"resume").unwrap();
+    assert!(ring.retire_resume("2026-08-09_00-00-02").unwrap().is_some());
+    assert!(!ring.has_resume());
+    assert_eq!(
+        core_for_platform(r, "Old Game", Platform::Nes, Core::Mgba),
+        Core::Fceumm,
+        "the states saved on FCEUmm went out of sight once its resume was moved aside"
+    );
+    let retired_only = slot_store::StateRing::new(r, Platform::Nes, Core::Fceumm, "Other Game");
+    retired_only.write_resume(b"resume").unwrap();
+    retired_only.retire_resume("2026-08-09_00-00-03").unwrap();
+    assert_eq!(
+        core_for_platform(r, "Other Game", Platform::Nes, Core::Mgba),
+        Core::Fceumm,
+        "a retired FCEUmm resume alone still keeps the game on FCEUmm"
+    );
+}
+
+#[test]
 fn a_snes_game_left_mid_play_on_snes9x_stays_on_it() {
     let root = tempfile::tempdir().unwrap();
     let r = root.path();

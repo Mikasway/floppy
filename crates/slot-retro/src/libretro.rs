@@ -396,7 +396,8 @@ unsafe extern "C" fn video_refresh(
     height: c_uint,
     pitch: usize,
 ) {
-    if data.is_null() {
+    // RETRO_HW_FRAME_BUFFER_VALID: a frame left on the GPU, with no pixels behind the pointer.
+    if data.is_null() || data as usize == usize::MAX {
         return;
     }
     with_host(|h| {
@@ -463,6 +464,14 @@ unsafe fn video_native(
     native_w: u32,
     native_h: u32,
 ) {
+    let bpp = match h.format {
+        PixelFormat::Xrgb8888 => 4,
+        PixelFormat::Rgb565 => 2,
+    };
+    // A pitch shorter than a row would read each row into the next one, or past the frame.
+    if pitch < width as usize * bpp {
+        return;
+    }
     let cols = width.min(native_w) as usize;
     let rows = height.min(native_h) as usize;
     if cols != native_w as usize || rows != native_h as usize {
@@ -605,8 +614,8 @@ fn pointer(h: &Host, index: c_uint, id: c_uint) -> i16 {
     };
     let along = |at: u32, size: u32| ((2 * at as i64 + 1) * 0x7fff / size.max(1) as i64 - 0x7fff) as i16;
     match id {
-        POINTER_X => along((x as u32).min(w - 1), w),
-        POINTER_Y => along((ht / 2 + y as u32).min(ht - 1), ht),
+        POINTER_X => along((x as u32).min(w.saturating_sub(1)), w),
+        POINTER_Y => along((ht / 2 + y as u32).min(ht.saturating_sub(1)), ht),
         POINTER_PRESSED => 1,
         _ => 0,
     }
@@ -1231,6 +1240,10 @@ impl RetroCore for LibretroCore {
     fn set_touch(&mut self, at: Option<(u8, u8)>) {
         self.host.touch = at;
     }
+
+    // `set_lid` stays the trait's default (ignored). melonDS 0.9.3 declares no lid option and
+    // only a "Close lid" joypad input; which button it reads and whether a press holds or
+    // toggles the lid is not known here, so the console's lid is not passed on to it.
 
     fn load(&mut self, rom: &Path) -> Result<(), CoreError> {
         self.unload();
@@ -2554,14 +2567,23 @@ mod tests {
         host.touch = Some((0, 191));
         let _active = Active::bind(&mut host);
         let read = |id| unsafe { input_state(0, DEVICE_POINTER, 0, id) } as i64;
-        // As melonDS reads it back: (v + 0x7fff) * size / 0xfffe.
-        let back = |v: i64, size: i64| (v + 0x7fff) * size / 0xfffe;
+        // The pixel a core gets back from the pointer, by either of the two usual conversions
+        // from -0x7fff..0x7fff: both must land on the same pixel.
+        let back = |v: i64, size: i64| {
+            let a = (v + 0x7fff) * size / 0xfffe;
+            let b = (v + 0x8000) * size / 0x10000;
+            assert_eq!(a, b, "the two conversions part ways at {v}");
+            a
+        };
         assert_eq!(back(read(POINTER_X), 256), 0);
         assert_eq!(back(read(POINTER_Y), 384), 383);
         assert_eq!(read(POINTER_PRESSED), 1);
         unsafe { with_host(|h| h.touch = Some((255, 0))) };
         assert_eq!(back(read(POINTER_X), 256), 255);
         assert_eq!(back(read(POINTER_Y), 384), 192);
+        unsafe { with_host(|h| h.touch = Some((128, 96))) };
+        assert_eq!(back(read(POINTER_X), 256), 128);
+        assert_eq!(back(read(POINTER_Y), 384), 288);
         unsafe { with_host(|h| h.touch = None) };
         assert_eq!(read(POINTER_PRESSED), 0);
         assert_eq!(unsafe { input_state(1, DEVICE_POINTER, 0, POINTER_PRESSED) }, 0);
@@ -2584,6 +2606,21 @@ mod tests {
         let frame: Vec<u8> = (0..256 * 384 * 4).map(|i| (i % 251) as u8).collect();
         unsafe { video_refresh(frame.as_ptr() as *const c_void, 256, 384, 256 * 4) };
         assert_eq!(unsafe { with_host(|h| h.video.clone()) }.unwrap(), frame);
+    }
+
+    #[test]
+    fn a_native_frame_on_the_gpu_or_with_a_short_pitch_is_not_read() {
+        let mut host = host_with(HashMap::new(), false);
+        host.native = Some((256, 384));
+        host.video = vec![7; 256 * 384 * 4];
+        let _active = Active::bind(&mut host);
+        unsafe { video_refresh(usize::MAX as *const c_void, 256, 384, 256 * 4) };
+        let short: Vec<u8> = vec![1; 256 * 384 * 4];
+        unsafe { video_refresh(short.as_ptr() as *const c_void, 256, 384, 255 * 4) };
+        assert!(unsafe { with_host(|h| h.video.iter().all(|&b| b == 7)) }.unwrap());
+        // Off the native path too: reading behind the GPU marker would fault.
+        unsafe { with_host(|h| h.native = None) };
+        unsafe { video_refresh(usize::MAX as *const c_void, 240, 160, 240 * 4) };
     }
 
     #[test]
