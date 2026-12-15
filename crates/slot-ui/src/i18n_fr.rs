@@ -2,6 +2,11 @@
 // writes it; `{}` in a template stands for a name the code puts in.
 
 pub(crate) const EXACT: &[(&str, &str)] = &[
+    ("Achievements", "Succès"),
+    (
+        "No achievements for this game yet",
+        "Pas encore de succès pour ce jeu",
+    ),
     ("Up", "Haut"),
     ("Down", "Bas"),
     ("Left", "Gauche"),
@@ -459,6 +464,18 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
+    (
+        "All {n} achievements unlocked",
+        "Les {n} succès sont débloqués",
+    ),
+    (
+        "You have {n} of {n} achievements unlocked",
+        "{n} succès débloqués sur {n}",
+    ),
+    (
+        "You have {n} of {n} achievements unlocked ({n} unsupported)",
+        "{n} succès débloqués sur {n} ({n} non pris en charge)",
+    ),
     ("{}+UP", "{}+HAUT"),
     ("{}+DOWN", "{}+BAS"),
     ("{}+LEFT", "{}+GAUCHE"),

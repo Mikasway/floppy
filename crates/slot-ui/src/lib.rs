@@ -1,3 +1,4 @@
+mod achievements;
 mod art;
 pub mod i18n;
 mod i18n_fr;
@@ -55,6 +56,11 @@ pub mod sticker_curl;
 pub mod text;
 mod toast;
 
+pub use achievements::{
+    achievement_badge_face, draw_trophy_plate, draw_unlock_popup, gauge_lit, sheet_header_face,
+    sheet_mark_face, trophy_badge_face, trophy_plate_face, trophy_plate_rect, unlock_popup_face,
+    AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
+};
 pub use art::decode as decode_png;
 pub use backdrop::{
     bezel_face, blur_background, blur_background_at, default_background, default_background_at,
