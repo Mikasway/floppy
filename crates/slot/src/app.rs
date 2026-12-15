@@ -6170,7 +6170,7 @@ impl App {
         match core {
             Core::Pcsx | Core::Ppsspp => false,
             #[cfg(feature = "nds")]
-            Core::Dsperate => false,
+            Core::Dsperate | Core::MelonDs => false,
             _ => true,
         }
     }

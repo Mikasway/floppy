@@ -47,9 +47,9 @@ fn core_byte(core: Core) -> u8 {
         | Core::Snes9x2005
         | Core::Fceumm
         | Core::Ppsspp
-        | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo => 0,
+        | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => 0,
         #[cfg(feature = "nds")]
-        Core::Dsperate => 0,
+        Core::Dsperate | Core::MelonDs => 0,
     }
 }
 
