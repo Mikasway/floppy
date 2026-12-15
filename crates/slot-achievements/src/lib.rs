@@ -1108,7 +1108,7 @@ impl Table {
     }
 }
 
-/// Why a login from the web page failed, in words for its player.
+/// Why a login failed, in words for its player.
 #[derive(Debug, PartialEq, Eq)]
 pub enum LoginError {
     /// The server could not be reached.
@@ -1119,7 +1119,7 @@ pub enum LoginError {
     Failed,
 }
 
-/// Logs in with a username and password (from Floppy's web page) and keeps only the token:
+/// Logs in with a username and password (typed on the console) and keeps only the token:
 /// `Config/retroachievements.toml` gets the username and token, never the password. Restart
 /// the [`Service`] afterwards to use the account.
 pub fn login(
@@ -1161,12 +1161,36 @@ fn login_with(
         &auth.token,
     )
     .map_err(|_| LoginError::Failed)?;
-    log("logged in from the web page");
+    log("logged in");
     Ok(())
 }
 
-/// The account name in the config, for the web page. Never the token.
+/// The account name in the config, for the settings. Never the token.
 pub fn account(root: &std::path::Path) -> Option<String> {
     let config = Config::read(&root.join("Config/retroachievements.toml")).ok()?;
     (config.enabled && !config.username.trim().is_empty()).then_some(config.username)
+}
+
+/// Signs out: the config with the account's token goes, and so does the token cached with the
+/// account's unlocks. The unlocks themselves stay, for the next sign-in. Restart the
+/// [`Service`] afterwards. `false` when a file holding the token could not be removed.
+pub fn sign_out(root: &std::path::Path) -> bool {
+    let path = root.join("Config/retroachievements.toml");
+    let mut gone = true;
+    if let Ok(config) = Config::read(&path) {
+        if !config.username.trim().is_empty() {
+            let auth = storage::account_dir(root, config.username.trim()).join("auth.json");
+            gone &= remove(&auth);
+        }
+    }
+    gone &= remove(&path);
+    log("signed out");
+    gone
+}
+
+fn remove(path: &std::path::Path) -> bool {
+    match std::fs::remove_file(path) {
+        Ok(()) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    }
 }

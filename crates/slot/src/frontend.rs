@@ -85,6 +85,7 @@ pub struct Frontend {
     quick_sync: [QuickClock; 3],
     quick_kid_shelf: QuickClock,
     quick_nickname: QuickClock,
+    quick_ra: QuickClock,
     quick_boot_screen: QuickClock,
     invite: InviteSync,
     networks: crate::network_faces::NetworkSync,
@@ -675,6 +676,7 @@ impl Frontend {
             quick_sync: Default::default(),
             quick_kid_shelf: Default::default(),
             quick_nickname: Default::default(),
+            quick_ra: Default::default(),
             quick_boot_screen: Default::default(),
             invite: Default::default(),
             networks: Default::default(),
@@ -1369,6 +1371,7 @@ impl Frontend {
             &mut self.quick_kid_shelf,
         );
         sync_quick_nickname(self.session.app_mut(), compositor, &mut self.quick_nickname);
+        sync_quick_ra(self.session.app_mut(), compositor, &mut self.quick_ra);
         sync_quick_boot_screen(
             self.session.app_mut(),
             compositor,
@@ -2658,6 +2661,31 @@ fn sync_quick_nickname(app: &mut App, compositor: &mut Compositor, state: &mut Q
     let dim = upload(compositor, &mut state.dim, dim);
     let lit = upload(compositor, &mut state.lit, lit);
     app.set_quick_nickname_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
+    state.shown = key;
+}
+
+/// The RetroAchievements account's name, or a placeholder while none is signed in.
+fn sync_quick_ra(app: &mut App, compositor: &mut Compositor, state: &mut QuickClock) {
+    if app.quick_menu().is_none() {
+        return;
+    }
+    let account = app.ra_account().map(str::to_string);
+    let key = match &account {
+        Some(name) => format!("+{name}"),
+        None => "-".to_string(),
+    };
+    if key == state.shown {
+        return;
+    }
+    let (face, text): (fn(&str, bool) -> UndoFace, String) = match account {
+        Some(name) => (quick_value_face, name),
+        None => (quick_placeholder_face, "Not Signed In".to_string()),
+    };
+    let (dim, lit) = (face(&text, false), face(&text, true));
+    let (dim_size, lit_size) = ((dim.w, dim.h), (lit.w, lit.h));
+    let dim = upload(compositor, &mut state.dim, dim);
+    let lit = upload(compositor, &mut state.lit, lit);
+    app.set_quick_ra_faces((dim, dim_size.0, dim_size.1), (lit, lit_size.0, lit_size.1));
     state.shown = key;
 }
 

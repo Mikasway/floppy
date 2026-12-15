@@ -20,7 +20,7 @@ pub const POPUP_SLIDE_MS: Millis = 250;
 /// One frame of the completed game's sparkle.
 pub const SPARKLE_MS: Millis = 90;
 
-/// Set by the web page's login: the service starts again with the new account.
+/// Set by a sign-in or a sign-out on the console: the service starts again with the account.
 static ACCOUNT_CHANGED: AtomicBool = AtomicBool::new(false);
 
 pub fn account_changed() {

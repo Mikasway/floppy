@@ -65,6 +65,7 @@ pub mod persist;
 pub mod preempt;
 pub mod prefetch;
 pub mod print_scene;
+pub mod ra_signin;
 pub mod resample;
 pub mod rewind;
 pub mod romm;

@@ -24,7 +24,7 @@ impl KeyShape {
         KeyShape {
             title: kb.title().to_string(),
             subtitle: kb.subtitle().map(str::to_string),
-            text: kb.text(),
+            text: kb.shown_text(),
             shift: kb.shift(),
             symbols: kb.symbols(),
         }

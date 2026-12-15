@@ -1183,7 +1183,7 @@ impl network::Transport for LoginServer {
 }
 
 #[test]
-fn a_web_login_keeps_the_token_and_never_the_password() {
+fn a_login_keeps_the_token_and_never_the_password() {
     let root = tempfile::tempdir().unwrap();
     let mut server = LoginServer(json!({"Success": true, "User": "Player", "Token": "tok\"en"}));
     login_with(root.path(), &mut server, " Player ", "hunter2").unwrap();
@@ -1210,6 +1210,24 @@ fn a_web_login_keeps_the_token_and_never_the_password() {
         login_with(root.path(), &mut refused, "", "x"),
         Err(LoginError::Refused)
     );
+}
+
+#[test]
+fn sign_out_removes_every_copy_of_the_token_and_keeps_the_unlocks() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = LoginServer(json!({"Success": true, "User": "Player", "Token": "tok"}));
+    login_with(root.path(), &mut server, "Player", "hunter2").unwrap();
+    let dir = storage::account_dir(root.path(), "Player");
+    std::fs::write(dir.join("unlocks.json"), "{}").unwrap();
+    assert!(sign_out(root.path()));
+    assert!(!root.path().join("Config/retroachievements.toml").exists());
+    assert!(!dir.join("auth.json").exists(), "the cached token goes too");
+    assert!(
+        dir.join("unlocks.json").exists(),
+        "unlocks wait for the next sign-in"
+    );
+    assert_eq!(account(root.path()), None);
+    assert!(sign_out(root.path()), "signing out twice is fine");
 }
 
 #[test]

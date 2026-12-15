@@ -464,6 +464,26 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Never", "Jamais"),
     ("Just Now", "À l'instant"),
     ("Code", "Code"),
+    ("Account", "Compte"),
+    ("Sign In", "Se connecter"),
+    ("Sign Out", "Se déconnecter"),
+    ("Not Signed In", "Non connecté"),
+    ("RetroAchievements Username", "Identifiant RetroAchievements"),
+    ("RetroAchievements Password", "Mot de passe RetroAchievements"),
+    ("Type something first", "Tapez d'abord quelque chose"),
+    ("Too long", "Trop long"),
+    ("Signing in", "Connexion en cours"),
+    ("RetroAchievements is checking.", "RetroAchievements vérifie."),
+    ("Signed in", "Connecté"),
+    ("Wrong username or password", "Identifiant ou mot de passe incorrect"),
+    (
+        "RetroAchievements refused them. Try again.",
+        "RetroAchievements les a refusés. Réessayez.",
+    ),
+    ("Could not reach RetroAchievements", "RetroAchievements injoignable"),
+    ("Sign-in failed", "Échec de la connexion"),
+    ("Could not sign out", "Déconnexion impossible"),
+    ("The card could not be written.", "Impossible d'écrire sur la carte."),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
@@ -511,4 +531,5 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("{} H Ago", "Il y a {} h"),
     ("{} D Ago", "Il y a {} j"),
     ("{} Consoles", "{} consoles"),
+    ("Achievements are on for {}.", "Succès activés pour {}."),
 ];

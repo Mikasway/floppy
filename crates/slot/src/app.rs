@@ -506,6 +506,9 @@ pub enum KeyboardFor {
     RommPort,
     Nickname,
     SyncCode,
+    /// The RetroAchievements sign-in: the username, then the password (masked).
+    RaUsername,
+    RaPassword { username: String },
 }
 
 pub struct NetLegends {
@@ -583,6 +586,12 @@ enum NetNotice {
     NoNetwork,
     RommNoServer,
     RommPort,
+    SigningIn,
+    SignedIn,
+    SignInRefused,
+    SignInOffline,
+    SignInFailed,
+    SignOutFailed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -753,6 +762,8 @@ pub struct App {
     has_cheats: bool,
     /// RetroAchievements: the service, the shelf's trophy plate, popups and the open sheet.
     ach: crate::achievements::Achievements,
+    /// The RetroAchievements account and the sign-in typed on the console.
+    ra: crate::ra_signin::RaSignIn,
     palette_pending: Option<GbColors>,
     sunlight_manual: Option<u8>,
     link_player: Option<u8>,
@@ -807,6 +818,7 @@ pub struct App {
     sync_was_playing: bool,
     quick_kid_shelf_faces: Option<[(TexId, u32, u32); 2]>,
     quick_nickname_faces: Option<[(TexId, u32, u32); 2]>,
+    quick_ra_faces: Option<[(TexId, u32, u32); 2]>,
     quick_boot_screen_faces: Option<[(TexId, u32, u32); 2]>,
     kid_faces: Vec<(TexId, u32, u32)>,
     kid_prompt: Option<KidMode>,
@@ -1318,6 +1330,7 @@ impl App {
             cheat_faces: Vec::new(),
             has_cheats: false,
             ach: Default::default(),
+            ra: Default::default(),
             palette_pending: None,
             sunlight_manual: None,
             link_player: None,
@@ -1370,6 +1383,7 @@ impl App {
             sync_was_playing: false,
             quick_kid_shelf_faces: None,
             quick_nickname_faces: None,
+            quick_ra_faces: None,
             quick_boot_screen_faces: None,
             kid_faces: Vec::new(),
             kid_prompt: None,
@@ -1467,6 +1481,7 @@ impl App {
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
         app.ach.start(root);
+        app.ra.load(root);
         app.loading = loading;
         app.state = read_slot_state(root);
         app.game_screens = GameScreens::load(root);
@@ -3433,6 +3448,10 @@ impl App {
             | QuickRow::RommStatus
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
+            | QuickRow::Ra
+            | QuickRow::RaAccount
+            | QuickRow::RaSignIn
+            | QuickRow::RaSignOut
             | QuickRow::Sync
             | QuickRow::SyncPeers
             | QuickRow::SyncNow
@@ -3701,6 +3720,22 @@ impl App {
 
     pub fn set_quick_nickname_faces(&mut self, dim: (TexId, u32, u32), lit: (TexId, u32, u32)) {
         self.quick_nickname_faces = Some([dim, lit]);
+    }
+
+    pub fn set_quick_ra_faces(&mut self, dim: (TexId, u32, u32), lit: (TexId, u32, u32)) {
+        self.quick_ra_faces = Some([dim, lit]);
+    }
+
+    /// The RetroAchievements account's name for the Tools menu, if one is signed in.
+    pub fn ra_account(&self) -> Option<&str> {
+        self.ra.account()
+    }
+
+    pub fn set_ra_login(&mut self, login: crate::ra_signin::Login) {
+        self.ra = crate::ra_signin::RaSignIn::with_login(login);
+        if let Some(root) = &self.root {
+            self.ra.load(root);
+        }
     }
 
     pub fn set_quick_boot_screen_faces(&mut self, dim: (TexId, u32, u32), lit: (TexId, u32, u32)) {
@@ -4567,6 +4602,10 @@ impl App {
         match self.romm.paired() {
             true => hidden.extend(QuickRow::ROMM_SETUP),
             false => hidden.extend(QuickRow::ROMM_PAIRED),
+        }
+        match self.ra.account() {
+            Some(_) => hidden.push(QuickRow::RaSignIn),
+            None => hidden.extend(QuickRow::RA_SIGNED_IN),
         }
         if self.romm.protocol == crate::romm::Protocol::Http {
             hidden.push(QuickRow::RommSelfSigned);
@@ -7594,6 +7633,12 @@ impl App {
                 self.romm_jobs.ask(RommJob::Disconnect(self.romm.clone()));
             }
             QuickRow::RommStatus | QuickRow::RommPairedServer | QuickRow::SyncPeers => {}
+            QuickRow::RaAccount => {}
+            QuickRow::RaSignIn if !self.wifi_up() => {
+                self.set_update(Some(UpdateState::Notice(NetNotice::NoNetwork)));
+            }
+            QuickRow::RaSignIn => self.start_ra_sign_in(),
+            QuickRow::RaSignOut => self.ra_sign_out(),
             QuickRow::SyncLink | QuickRow::SyncJoin | QuickRow::SyncNow if !self.wifi_up() => {
                 self.set_update(Some(UpdateState::Notice(NetNotice::NoNetwork)));
             }
@@ -7632,6 +7677,7 @@ impl App {
             | QuickRow::System
             | QuickRow::Network
             | QuickRow::Romm
+            | QuickRow::Ra
             | QuickRow::Sync
             | QuickRow::Wifi
             | QuickRow::Controls
@@ -8162,6 +8208,10 @@ impl App {
             | QuickRow::RommStatus
             | QuickRow::RommPairedServer
             | QuickRow::RommDisconnect
+            | QuickRow::Ra
+            | QuickRow::RaAccount
+            | QuickRow::RaSignIn
+            | QuickRow::RaSignOut
             | QuickRow::Sync
             | QuickRow::SyncPeers
             | QuickRow::SyncNow
@@ -8907,6 +8957,7 @@ impl App {
         self.achievements_tick();
         self.take_art_events();
         self.take_romm_events();
+        self.take_ra_sign_in();
         self.romm_tick(self.now());
         self.auto_update_tick();
         self.take_update_events();
@@ -9800,6 +9851,7 @@ impl App {
                     sync: self.quick_sync_faces,
                     kid_shelf: self.quick_kid_shelf_faces,
                     nickname: self.quick_nickname_faces,
+                    ra: self.quick_ra_faces,
                     boot_screen: self.quick_boot_screen_faces,
                     faces: self.quick_menu_faces.as_ref(),
                     ground: self.menu_ground(),
@@ -10058,6 +10110,7 @@ impl App {
                 sync: [None; 3],
                 kid_shelf: None,
                 nickname: None,
+                ra: None,
                 boot_screen: None,
                 faces: self.quick_menu_faces.as_ref(),
                 ground: None,
@@ -15747,6 +15800,98 @@ impl App {
                 self.keyboard = None;
                 self.join_network(ssid, text, hidden);
             }
+            KeyboardFor::RaUsername => self.ra_username_typed(text),
+            KeyboardFor::RaPassword { username } => self.ra_password_typed(username, text),
+        }
+    }
+
+    fn start_ra_sign_in(&mut self) {
+        if self.ra.busy() {
+            return self.set_update(Some(UpdateState::Notice(NetNotice::SigningIn)));
+        }
+        self.open_keyboard(
+            crate::ra_signin::USERNAME_TITLE,
+            None,
+            KeyboardFor::RaUsername,
+            slot_ui::Layout::Host,
+            "",
+        );
+    }
+
+    fn ra_username_typed(&mut self, text: String) {
+        use crate::ra_signin::{refusal, MAX_USERNAME, PASSWORD_TITLE};
+        if let Some(why) = refusal(&text, MAX_USERNAME) {
+            if let Some((kb, _)) = self.keyboard.as_mut() {
+                kb.refuse(why);
+            }
+            return;
+        }
+        let username = text.trim().to_string();
+        let layout = slot_ui::Layout::General;
+        let kb = slot_ui::Keyboard::new(layout, PASSWORD_TITLE, Some(&username), "").masked();
+        self.keyboard = Some((kb, KeyboardFor::RaPassword { username }));
+    }
+
+    fn ra_password_typed(&mut self, username: String, password: String) {
+        use crate::ra_signin::{refusal, wipe, MAX_PASSWORD};
+        if let Some(why) = refusal(&password, MAX_PASSWORD) {
+            wipe(password);
+            if let Some((kb, _)) = self.keyboard.as_mut() {
+                kb.refuse(why);
+            }
+            return;
+        }
+        self.keyboard = None;
+        let Some(root) = self.root.clone() else {
+            wipe(password);
+            return;
+        };
+        let notice = match self.ra.submit(&root, &username, password) {
+            true => NetNotice::SigningIn,
+            false => NetNotice::SignInFailed,
+        };
+        self.set_update(Some(UpdateState::Notice(notice)));
+    }
+
+    /// The sign-in's answer: it replaces the "Signing in" notice if that is still up; once
+    /// dismissed, a sign-in that went through still shows in the menu.
+    fn take_ra_sign_in(&mut self) {
+        use crate::ra_signin::Outcome;
+        let Some(outcome) = self.ra.poll() else {
+            return;
+        };
+        self.settle_ra_page();
+        if self.update != Some(UpdateState::Notice(NetNotice::SigningIn)) {
+            return;
+        }
+        let notice = match outcome {
+            Outcome::SignedIn => NetNotice::SignedIn,
+            Outcome::Refused => NetNotice::SignInRefused,
+            Outcome::Offline => NetNotice::SignInOffline,
+            Outcome::Failed => NetNotice::SignInFailed,
+        };
+        self.set_update(Some(UpdateState::Notice(notice)));
+    }
+
+    fn ra_sign_out(&mut self) {
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        if !self.ra.sign_out(&root) {
+            self.set_update(Some(UpdateState::Notice(NetNotice::SignOutFailed)));
+        }
+        self.settle_ra_page();
+    }
+
+    /// The account page's rows change with the account: the bar moves to the first one shown.
+    fn settle_ra_page(&mut self) {
+        if let Phase::QuickMenu { row } = self.phase {
+            let hidden = self.hidden_rows();
+            if row.page() == QuickRow::RA && hidden.contains(&row) {
+                self.phase = Phase::QuickMenu {
+                    row: QuickRow::RA[0].shown(&hidden)[0],
+                };
+            }
         }
     }
 
@@ -16091,6 +16236,32 @@ impl App {
             UpdateState::Notice(NetNotice::ServerFailed) => {
                 ("Gamebit failed".into(), "Gamebit has stopped.".into())
             }
+            UpdateState::Notice(NetNotice::SigningIn) => {
+                ("Signing in".into(), "RetroAchievements is checking.".into())
+            }
+            UpdateState::Notice(NetNotice::SignedIn) => (
+                "Signed in".into(),
+                format!(
+                    "Achievements are on for {}.",
+                    self.ra.account().unwrap_or("")
+                ),
+            ),
+            UpdateState::Notice(NetNotice::SignInRefused) => (
+                "Wrong username or password".into(),
+                "RetroAchievements refused them. Try again.".into(),
+            ),
+            UpdateState::Notice(NetNotice::SignInOffline) => (
+                "Could not reach RetroAchievements".into(),
+                "Check the network has internet access.".into(),
+            ),
+            UpdateState::Notice(NetNotice::SignInFailed) => (
+                "Sign-in failed".into(),
+                "Nothing was changed. Try again later.".into(),
+            ),
+            UpdateState::Notice(NetNotice::SignOutFailed) => (
+                "Could not sign out".into(),
+                "The card could not be written.".into(),
+            ),
             UpdateState::Downloading(..)
             | UpdateState::Cancelling(..)
             | UpdateState::Closing(_) => return None,

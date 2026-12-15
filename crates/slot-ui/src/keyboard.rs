@@ -42,12 +42,14 @@ pub enum Typed {
     Cancelled,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Keyboard {
     layout: Layout,
     title: String,
     subtitle: Option<String>,
     alert: bool,
+    /// A password: the field shows one mask per character and the text is wiped on drop.
+    masked: bool,
     text: Vec<char>,
     cursor: usize,
     row: usize,
@@ -56,6 +58,29 @@ pub struct Keyboard {
     symbols: bool,
     help: bool,
     aim: Option<f32>,
+}
+
+/// What a masked field shows for each typed character.
+pub const MASK: char = '*';
+
+impl std::fmt::Debug for Keyboard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Keyboard")
+            .field("layout", &self.layout)
+            .field("title", &self.title)
+            .field("masked", &self.masked)
+            .field("text", &self.shown_text())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for Keyboard {
+    fn drop(&mut self) {
+        if self.masked {
+            self.text.fill('\0');
+            std::hint::black_box(&self.text);
+        }
+    }
 }
 
 use Cap::{Char as C, Special as S};
@@ -145,6 +170,7 @@ impl Keyboard {
             title: title.to_string(),
             subtitle: subtitle.map(str::to_string),
             alert: false,
+            masked: false,
             cursor: text.len(),
             text,
             row,
@@ -168,10 +194,26 @@ impl Keyboard {
         self.subtitle.as_deref()
     }
 
-    pub fn alerted(self) -> Keyboard {
-        Keyboard {
-            alert: true,
-            ..self
+    pub fn alerted(mut self) -> Keyboard {
+        self.alert = true;
+        self
+    }
+
+    /// The same keyboard for a password: what is typed is drawn as [`MASK`]s.
+    pub fn masked(mut self) -> Keyboard {
+        self.masked = true;
+        self
+    }
+
+    pub fn is_masked(&self) -> bool {
+        self.masked
+    }
+
+    /// The field as drawn: the text, or one [`MASK`] per character when masked.
+    pub fn shown_text(&self) -> String {
+        match self.masked {
+            true => self.text.iter().map(|_| MASK).collect(),
+            false => self.text(),
         }
     }
 
@@ -520,7 +562,7 @@ fn line_face(line: &str, px: f32, h: u32, ink: [u8; 3]) -> (UndoFace, f32) {
 }
 
 pub fn keyboard_text_face(kb: &Keyboard) -> (UndoFace, Vec<f32>) {
-    let typed = kb.text();
+    let typed = kb.shown_text();
     let (face, lead) = line_face(&typed, FIELD_PX, FIELD_H, MENU_INK);
     let Some(font) = text::label_font() else {
         return (face, vec![0.0]);
