@@ -1280,6 +1280,83 @@ fn let_it_open(app: &mut App) {
     app.update(0.5);
 }
 
+#[cfg(feature = "nds")]
+#[test]
+fn a_ds_card_opens_on_two_sockets_and_the_picker_switches_its_core() {
+    let d = common::tmp_root_with_carts(&[]);
+    std::fs::create_dir_all(d.path().join("Games/NDS")).unwrap();
+    std::fs::write(d.path().join("Games/NDS/Kart.nds"), vec![0u8; 0x200]).unwrap();
+    let (d, mut app) = booted_on_shelf(d);
+    assert_eq!(app.selected_stem(), Some("Kart"));
+    let f = fake_picker_faces(&mut app);
+    let sockets: Vec<TexId> = (0..Core::ALL.len())
+        .map(|i| TexId::from_raw(1000 + i))
+        .collect();
+    let chips: Vec<TexId> = (0..Core::ALL.len())
+        .map(|i| TexId::from_raw(1100 + i))
+        .collect();
+    app.set_core_part_faces(sockets.clone(), chips, f.blank, f.shadow);
+    app.apply(Action::GbaDown(Btn::Start));
+    let_it_open(&mut app);
+    assert_eq!(app.core_picker(), Some(Core::Dsperate));
+
+    let out = frame(&app);
+    let (_, board) = tex_at(&out, f.board).expect("no board");
+    let board = Placed {
+        x: board[0],
+        y: board[1],
+        w: board[2],
+        h: board[3],
+    };
+    let seats = slot_ui::CARD_SEATS;
+    for (place, core) in [Core::Dsperate, Core::MelonDs].into_iter().enumerate() {
+        let (x, y) = seats.at(board, seats.socket_u[place], seats.socket_v);
+        let (_, at) = tex_at(&out, sockets[core.index()])
+            .unwrap_or_else(|| panic!("no {core:?} socket on the DS board"));
+        assert!(
+            near(at, [x.round(), y.round(), SOCKET_W as f32, SOCKET_H as f32]),
+            "the {core:?} socket is at {at:?}"
+        );
+    }
+
+    app.apply(Action::GbaDown(Btn::Right));
+    app.apply(Action::GbaDown(Btn::A));
+    let_it_close(&mut app);
+    assert_eq!(
+        slot_store::core_for_platform(d.path(), "Kart", Platform::Nds, Core::Mgba),
+        Core::MelonDs,
+        "choosing the second socket did not switch the DS card to melonDS"
+    );
+}
+
+#[cfg(feature = "nds")]
+#[test]
+fn a_ds_card_opens_from_its_own_outline_not_a_gba_carts() {
+    let d = common::tmp_root_with_carts(&[]);
+    std::fs::create_dir_all(d.path().join("Games/NDS")).unwrap();
+    std::fs::write(d.path().join("Games/NDS/Kart.nds"), vec![0u8; 0x200]).unwrap();
+    let (_d, mut app) = booted_on_shelf(d);
+    assert_eq!(app.selected_stem(), Some("Kart"));
+    let f = fake_picker_faces(&mut app);
+    app.apply(Action::GbaDown(Btn::Start));
+    let_it_open(&mut app);
+
+    let card = slot_ui::cart_box(Platform::Nds);
+    let shelf = slot_ui::shelf_cart_boxed(Canvas::FRAMED, card, 0.0, 1.0);
+    let (rest, _) = slot_ui::lid_from_boxed(Canvas::FRAMED, card, shelf, 1.0);
+    let rest = grown(rest, TURN_PAD as f32 * rest.w / CART_W as f32);
+    let (_, lid, _) = turned_at(&frame(&app), f.lid).expect("no lid once open");
+    assert!(
+        near(lid, [rest.x, rest.y, rest.w, rest.h]),
+        "the DS card's lid rests at {lid:?}, not at {rest:?} in its own outline"
+    );
+    let (gba, _) = lid_at(Canvas::FRAMED, 1.0);
+    assert!(
+        (lid[3] / lid[2] - gba.h / gba.w).abs() > 0.1,
+        "the DS card's lid is a GBA cart's shape: {lid:?}"
+    );
+}
+
 #[test]
 fn the_open_cart_rests_over_the_shelf_with_its_lid_turned() {
     let (_d, mut app) = on_shelf(&["Emerald", "Zzz"]);

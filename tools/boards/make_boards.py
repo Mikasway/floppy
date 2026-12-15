@@ -1,11 +1,12 @@
 """Draws the boards the core picker opens a game on, past the GBA's and the Game Boy's.
 
-    python tools/boards/make_boards.py
+    python tools/boards/make_boards.py [name ...]   (all of them when none is named)
 
 Writes, 360 x 212 like assets/board.png, drawn at x2 and shrunk, Pillow only, from scratch:
 - assets/ps1_board.png, assets/psp_board.png: the console's mainboard, for a disc or a UMD;
-- assets/{nes,snes,md,sms,gg}_board.png: the cart's own board, its edge fingers at the bottom;
-- assets/{ps1,psp,nes,snes,md,sms,gg}_interior.png: what the board lies in, shown round it as the
+- assets/{nes,snes,md,sms,gg,nds}_board.png: the cart's own board, its edge fingers at the bottom
+  (the DS game card's: near square, centred, its contacts flush along the bottom edge);
+- assets/{ps1,psp,nes,snes,md,sms,gg,nds}_interior.png: what the board lies in, shown round it as the
   GBA's back shell is: the console's open housing for a disc or a UMD, the cart's back shell
   (neutral grey, slot blends the cart's colour into it) for a cart.
 
@@ -750,11 +751,100 @@ def gg():
                ((40, 34), (320, 34)), outer, side_ridges(5, 11, 70, 140, 7))
 
 
+# The DS game card: a near-square card, 200 x 212 like the shelf's card, drawn centred on the
+# 360 x 212 canvas (transparent either side), so the board keeps the card's own shape. It is seen
+# from the front, as the shelf shows it: round top corners, a notch in the left edge a little
+# below the middle, the bottom-left corner chamfered (a real card shows these on the right seen
+# from its back). The board is drawn in that outline, its parts as if seen through the label. Its
+# title chip is the wide ROM across the middle (board::DS_ROM), and the two core sockets sit side
+# by side under it (board::CARD_SEATS).
+DS_X0, DS_X1 = 80, 280
+DS_ROM = (100, 36, 260, 84)
+DS_SOCKETS = (96, 92, 266, 144)
+DS_NOTCH = (117, 131)
+DS_CHAMFER = 20
+
+
+def ds_outline(md, inset, r):
+    """The card's front outline, inset from the shell's edge by `inset`."""
+    x0, x1, y0, y1 = DS_X0 + inset, DS_X1 - inset, inset, 212 - inset
+    md.rounded_rectangle(sc((x0, y0, x1, y1)), radius=r * S, fill=255)
+    md.rectangle(sc((x0, y1 - r, x1, y1)), fill=255)
+    md.rectangle(sc((x0, DS_NOTCH[0] - inset, DS_X0 + 5 + inset, DS_NOTCH[1] + inset)), fill=0)
+    c = DS_CHAMFER
+    md.polygon([sc((DS_X0 - 1, 212 - c - 1)), sc((DS_X0 + c + 1, 213)), sc((DS_X0 - 1, 213))],
+               fill=0)
+    if inset:
+        md.polygon([sc((x0 - 1, y1 - c + inset)), sc((x0 + c - inset, y1 + 1)),
+                    sc((x0 - 1, y1 + 1))], fill=0)
+
+
+def nds():
+    b = Board(2004, (58, 172, 72), (46, 150, 60), (104, 206, 110), (236, 242, 230))
+    b.keep = [DS_ROM, DS_SOCKETS]
+
+    def shape(md):
+        ds_outline(md, 6, 3)
+
+    b.outline(shape)
+    holes = ((100, 20), (260, 20))
+    for x, y in holes:
+        b.hole(x, y, 4)
+
+    # The save chip: a small SOIC-8 at the top centre, in its silkscreen box.
+    b.silk_box((162, 8, 198, 30))
+    sop(b, (170, 12, 190, 26), (30, 30, 34))
+
+    # The edge: 17 gold fingers, clear of the chamfer, each with a thin trace up to the ROM.
+    n = 17
+    x0, x1 = DS_X0 + 24, DS_X1 - 10
+    pitch = (x1 - x0) / n
+    for i in range(n):
+        xf = x0 + i * pitch + pitch / 2
+        px = DS_ROM[0] + 8 + i * (DS_ROM[2] - DS_ROM[0] - 16) / (n - 1)
+        b.run([(xf, 176), (xf, 156), (px, 112), (px, 87)], 0.8, False)
+    fingers(b, 182, 206, n, x0, x1)
+
+    # The ROM: one wide TSOP across the middle, pins along its top and bottom.
+    for i in range(10):
+        x = DS_ROM[0] + 10 + i * 15
+        if 156 < x - 6 < 204:
+            continue
+        b.run([(x, 33), (x - 6, 26), (x - 6, 22)], 0.8, False)
+        b.via(x - 6, 22, 1.4)
+    b.tsop(DS_ROM, (24, 24, 28))
+
+    for x, y in ((92, 96), (272, 60), (272, 150), (110, 160), (240, 160)):
+        b.via(x, y, 1.6)
+    b.sprinkle((92, 146, 270, 152), 5)
+    b.sprinkle((206, 14, 272, 30), 4)
+    b.sprinkle((108, 10, 156, 28), 3)
+    b.finish(ROOT / "assets/nds_board.png")
+
+    # The card's shell: light grey plastic, thin walls, small notches in them. Cut as slot's
+    # ds_cart_mask, so none of it shows round the shut card: top corners round at 12, the foot's
+    # at 3, its last column x 279.
+    def outer(md):
+        x0, x1, y1 = DS_X0 * S, DS_X1 * S - 1, 212 * S - 1
+        md.rounded_rectangle((x0, 0, x1, y1), radius=12 * S, fill=255)
+        md.rounded_rectangle((x0, 106 * S, x1, y1), radius=3 * S, fill=255)
+        md.rectangle((x0, DS_NOTCH[0] * S, (DS_X0 + 5) * S - 1, DS_NOTCH[1] * S - 1), fill=0)
+        c = DS_CHAMFER
+        md.polygon([sc((DS_X0 - 1, 212 - c - 1)), sc((DS_X0 + c + 1, 213)), sc((DS_X0 - 1, 213))],
+                   fill=0)
+
+    def notches(d, base):
+        for x, y in ((DS_X0 + 1, 60), (DS_X1 - 5, 60), (DS_X1 - 5, 140)):
+            d.rectangle(sc((x, y, x + 4, y + 8)), fill=shade(base, -30))
+
+    housing(ROOT / "assets/nds_interior.png", outer, (214, 214, 208), shape, wall=5,
+            bosses=holes, extra=notches)
+
 if __name__ == "__main__":
-    ps1()
-    psp()
-    nes()
-    snes()
-    md()
-    sms()
-    gg()
+    import sys
+
+    every = [ps1, psp, nes, snes, md, sms, gg, nds]
+    named = sys.argv[1:]
+    for make in every:
+        if not named or make.__name__ in named:
+            make()

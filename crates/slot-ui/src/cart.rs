@@ -78,14 +78,15 @@ enum Shape {
     Ds,
 }
 
+/// The DS card's label: the recessed well of `bitmaps::ds_cart`.
 #[cfg(feature = "nds")]
-pub const DS_LABEL_X: u32 = 15;
+pub const DS_LABEL_X: u32 = bitmaps::DS_WELL.0;
 #[cfg(feature = "nds")]
-pub const DS_LABEL_Y: u32 = 23;
+pub const DS_LABEL_Y: u32 = bitmaps::DS_WELL.1;
 #[cfg(feature = "nds")]
-pub const DS_LABEL_W: u32 = 170;
+pub const DS_LABEL_W: u32 = bitmaps::DS_WELL.2;
 #[cfg(feature = "nds")]
-pub const DS_LABEL_H: u32 = 184;
+pub const DS_LABEL_H: u32 = bitmaps::DS_WELL.3;
 #[cfg(feature = "nds")]
 const DS_LABEL: (u32, u32, u32, u32) = (DS_LABEL_X, DS_LABEL_Y, DS_LABEL_W, DS_LABEL_H);
 
@@ -392,7 +393,12 @@ pub fn board_interior(cart: &Cart) -> CartFace {
         return cart_interior(cart);
     };
     let mut rgba = src.to_vec();
-    if !matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
+    // A DS card's shell inside is light grey whatever its outside's colour.
+    #[cfg(feature = "nds")]
+    let own = cart.platform == Platform::Nds;
+    #[cfg(not(feature = "nds"))]
+    let own = false;
+    if !own && !matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
         let colour = shell_for(cart).colour;
         for px in rgba.chunks_exact_mut(4).filter(|px| px[3] > 0) {
             for c in 0..3 {
@@ -700,7 +706,7 @@ fn dress(s: &Spec, rgba: &mut [u8]) {
         Mould::Umd => "UMD",
         Mould::Home(_) => "",
         #[cfg(feature = "nds")]
-        Mould::Ds => "NINTENDO DS",
+        Mould::Ds => "",
     };
     stamp_console(rgba, s.w, s.h, title, y0);
 }
