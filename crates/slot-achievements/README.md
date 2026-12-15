@@ -12,6 +12,7 @@ Softcore RetroAchievements for Floppy, ported from slot for Android.
   hashed by its decompressed ROM; a Neo Geo .zip is a FinalBurn Neo set, known by its name.
 - Badges are cached for the shelf, the achievements sheet and the unlock popup (`badges.rs`).
 
-Account: `Config/retroachievements.toml` (see `retroachievements.toml.example`), or the web
-page's Achievements form. Only the username and token are kept; the password never is.
+Account: `Config/retroachievements.toml` (see `retroachievements.toml.example`), or Sign In
+under Tools > RetroAchievements on the console. Only the username and token are kept; the
+password never is. Sign Out removes the token.
 Caches live in `Saves/RetroAchievements/<md5 of the username>/`.
