@@ -68,6 +68,13 @@ pub fn open_core(
         Some(core) => Opened { core, named: true },
         None => {
             report_missing(core, &paths);
+            #[cfg(feature = "nds")]
+            if core == Core::MelonDs {
+                return Opened {
+                    core: Box::new(MockCore::with_size(slot_retro::DS_W, slot_retro::DS_H)),
+                    named: false,
+                };
+            }
             Opened {
                 core: Box::new(MockCore::new()),
                 named: false,
@@ -165,13 +172,20 @@ fn open_named(
                     core,
                     Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
                 ));
+                // melonDS: the DS's own X and Y, and both screens kept whole (256x384) for the
+                // DS view, as DSperate hands them over.
+                #[cfg(feature = "nds")]
+                if core == Core::MelonDs {
+                    opened.set_takes_xy(true);
+                    opened.set_native_video(slot_retro::DS_W, slot_retro::DS_H);
+                }
                 if core == Core::Pcsx {
                     opened.set_port_device(slot_retro::DEVICE_DUALSHOCK);
                 }
                 opened.set_whole_frames(core == Core::GenesisPlusGx);
                 opened.set_answers_av(matches!(
                     core,
-                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
+                    Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Nestopia | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
                 ));
                 if let Some(player) = link {
                     apply_link_options(&mut opened, core, player);
@@ -246,8 +260,8 @@ pub fn colour_option(
 ) -> Option<(&'static str, &'static str)> {
     match which {
         #[cfg(feature = "nds")]
-        Core::Dsperate => None,
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo => None,
+        Core::Dsperate | Core::MelonDs => None,
+        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => None,
         Core::Mgba => Some((
             "mgba_color_correction",
             if on && platform == Platform::Gb {
@@ -303,14 +317,21 @@ pub fn blending_off(which: Core) -> (&'static str, &'static str) {
         Core::Gpsp => ("gpsp_frame_mixing", "disabled"),
         Core::Gambatte => ("gambatte_mix_frames", "disabled"),
         // Never set: `apply_blending_off` leaves the home console cores as they are.
-        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo => ("", ""),
+        Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia => ("", ""),
         #[cfg(feature = "nds")]
         Core::Dsperate => ("dsperate_blending", "off"),
+        // Never set either: melonDS has no frame blending.
+        #[cfg(feature = "nds")]
+        Core::MelonDs => ("", ""),
     }
 }
 
 pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
-    if matches!(which, Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo) {
+    if matches!(which, Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Fceumm | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo | Core::Nestopia) {
+        return;
+    }
+    #[cfg(feature = "nds")]
+    if which == Core::MelonDs {
         return;
     }
     let (key, value) = blending_off(which);
@@ -390,6 +411,14 @@ fn init_options(core: Core) -> &'static [(&'static str, &'static str)] {
             ("gambatte_gb_bootloader", "enabled"),
             ("gambatte_rumble_level", "10"),
         ],
+        // Both screens stacked with no gap, the 256x384 DSperate draws too; the touch screen read
+        // from the libretro pointer, which slot fills from the touch panel.
+        #[cfg(feature = "nds")]
+        Core::MelonDs => &[
+            ("melonds_screen_layout", "Top/Bottom"),
+            ("melonds_screen_gap", "0"),
+            ("melonds_touch_mode", "Touch"),
+        ],
         _ => &[],
     }
 }
@@ -403,10 +432,13 @@ pub fn apply_core_options(
     colour: bool,
     palette: Option<GbColors>,
 ) {
-    if !matches!(
+    let no_frameskip = matches!(
         which,
-        Core::Gambatte | Core::Pcsx | Core::Ppsspp | Core::Snes9x2005
-    ) {
+        Core::Gambatte | Core::Pcsx | Core::Ppsspp | Core::Snes9x2005 | Core::Nestopia
+    );
+    #[cfg(feature = "nds")]
+    let no_frameskip = no_frameskip || which == Core::MelonDs;
+    if !no_frameskip {
         core.set_option(&format!("{}_frameskip", which.as_str()), "auto");
     }
     if which == Core::Mgba {

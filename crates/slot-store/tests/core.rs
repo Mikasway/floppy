@@ -319,6 +319,7 @@ fn the_core_list_has_the_handheld_cores_and_the_console_cores() {
             Core::GenesisPlusGx,
             Core::Geolith,
             Core::Fbneo,
+            Core::Nestopia,
         ]
     );
 }
@@ -366,6 +367,82 @@ fn nds_games_always_run_dsperate() {
     assert!(!Core::Dsperate.runs(Platform::Gba));
     assert!(!Core::Mgba.runs(Platform::Nds));
     assert_eq!(Core::parse("dsperate"), Some(Core::Dsperate));
+}
+
+#[cfg(feature = "nds")]
+#[test]
+fn an_nds_game_can_be_moved_to_melonds_by_hand() {
+    let d = root_with(None);
+    assert_eq!(Core::pair(Platform::Nds), [Core::Dsperate, Core::MelonDs]);
+    assert_eq!(Core::parse("melonds"), Some(Core::MelonDs));
+    assert_eq!(Core::MelonDs.as_str(), "melonds");
+    assert!(Core::MelonDs.runs(Platform::Nds));
+    assert!(!Core::MelonDs.runs(Platform::Gba));
+    write_selected_core(d.path(), Platform::Nds, "Mario", Core::MelonDs).unwrap();
+    assert_eq!(
+        core_for_platform(d.path(), "Mario", Platform::Nds, Core::Gambatte),
+        Core::MelonDs
+    );
+    assert_eq!(
+        core_for_platform(d.path(), "Zelda", Platform::Nds, Core::Gambatte),
+        Core::Dsperate
+    );
+}
+
+#[test]
+fn the_nes_runs_nestopia_unless_told_fceumm() {
+    let d = root_with(None);
+    assert_eq!(Core::pair(Platform::Nes), [Core::Nestopia, Core::Fceumm]);
+    assert_eq!(Core::parse("nestopia"), Some(Core::Nestopia));
+    assert_eq!(Core::Nestopia.as_str(), "nestopia");
+    assert!(Core::Nestopia.runs(Platform::Nes));
+    assert!(!Core::Nestopia.runs(Platform::Snes));
+    assert_eq!(
+        core_for_platform(d.path(), "Mario", Platform::Nes, Core::Mgba),
+        Core::Nestopia
+    );
+    write_selected_core(d.path(), Platform::Nes, "Mario", Core::Fceumm).unwrap();
+    assert_eq!(
+        core_for_platform(d.path(), "Mario", Platform::Nes, Core::Mgba),
+        Core::Fceumm
+    );
+}
+
+#[test]
+fn an_old_fceumm_choice_still_reads() {
+    let d = root_with(Some("NES/Mario = fceumm\nZelda = fceumm\n"));
+    assert_eq!(
+        core_for_platform(d.path(), "Mario", Platform::Nes, Core::Mgba),
+        Core::Fceumm
+    );
+    assert_eq!(
+        core_for_platform(d.path(), "Zelda", Platform::Nes, Core::Mgba),
+        Core::Fceumm
+    );
+}
+
+#[test]
+fn an_nes_game_left_mid_play_on_fceumm_stays_on_it() {
+    let root = tempfile::tempdir().unwrap();
+    let r = root.path();
+    let left = r.join("States/NES/fceumm/Old Game");
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::write(left.join("resume.state"), b"state").unwrap();
+    assert_eq!(
+        core_for_platform(r, "Old Game", Platform::Nes, Core::Mgba),
+        Core::Fceumm,
+        "a game with an FCEUmm resume state was moved to a core that cannot open it"
+    );
+    assert_eq!(
+        core_for_platform(r, "Fresh Game", Platform::Nes, Core::Mgba),
+        Core::Nestopia
+    );
+    write_selected_core(r, Platform::Nes, "Old Game", Core::Nestopia).unwrap();
+    assert_eq!(
+        core_for_platform(r, "Old Game", Platform::Nes, Core::Mgba),
+        Core::Nestopia,
+        "a core chosen by hand wins over the resume state"
+    );
 }
 
 #[test]

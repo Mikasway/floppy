@@ -52,6 +52,12 @@ struct Host {
     memory: Vec<MemoryDescriptor>,
     /// What the core calls each declared option (the text before its values).
     declared_desc: std::collections::HashMap<String, String>,
+    /// A frame size kept whole in `video` instead of fitted to 240x160 (a DS core's two
+    /// screens, 256x384), set before the game loads.
+    native: Option<(u32, u32)>,
+    /// The touch screen's point held down, in the bottom screen's pixels, read back as the
+    /// libretro pointer.
+    touch: Option<(u8, u8)>,
 }
 
 thread_local! {
@@ -394,6 +400,12 @@ unsafe extern "C" fn video_refresh(
         return;
     }
     with_host(|h| {
+        if let Some((cols, rows)) = h.native {
+            if !h.skipping {
+                video_native(h, data as *const u8, width, height, pitch, cols, rows);
+            }
+            return;
+        }
         if width > GBA_W || height > GBA_H || h.whole_frames {
             // A frame fast forward runs past is never shown: copying it would cost as much as
             // the core took to draw it, so fast forward would gain nothing.
@@ -439,6 +451,45 @@ unsafe extern "C" fn video_refresh(
             }
         }
     });
+}
+
+/// A frame kept at the size the core was opened for, the top-left of a different one.
+unsafe fn video_native(
+    h: &mut Host,
+    data: *const u8,
+    width: c_uint,
+    height: c_uint,
+    pitch: usize,
+    native_w: u32,
+    native_h: u32,
+) {
+    let cols = width.min(native_w) as usize;
+    let rows = height.min(native_h) as usize;
+    if cols != native_w as usize || rows != native_h as usize {
+        h.video.fill(0);
+    }
+    for y in 0..rows {
+        let src = data.add(y * pitch);
+        let row = y * native_w as usize * 4;
+        match h.format {
+            PixelFormat::Xrgb8888 => {
+                ptr::copy_nonoverlapping(src, h.video.as_mut_ptr().add(row), cols * 4);
+            }
+            PixelFormat::Rgb565 => {
+                for x in 0..cols {
+                    let p = ptr::read_unaligned((src as *const u16).add(x));
+                    let r = ((p >> 11) & 0x1f) as u8;
+                    let g = ((p >> 5) & 0x3f) as u8;
+                    let b = (p & 0x1f) as u8;
+                    let o = row + x * 4;
+                    h.video[o] = (b << 3) | (b >> 2);
+                    h.video[o + 1] = (g << 2) | (g >> 4);
+                    h.video[o + 2] = (r << 3) | (r >> 2);
+                    h.video[o + 3] = 0;
+                }
+            }
+        }
+    }
 }
 
 /// Keeps the frame at its own size for the renderer, as BGRA, next to the fitted copy.
@@ -540,8 +591,35 @@ unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
 
 unsafe extern "C" fn input_poll() {}
 
+/// RETRO_DEVICE_POINTER and its ids: x, y, pressed.
+const DEVICE_POINTER: c_uint = 6;
+const POINTER_X: c_uint = 0;
+const POINTER_Y: c_uint = 1;
+const POINTER_PRESSED: c_uint = 2;
+
+/// The touch point as libretro's pointer: -0x7fff..0x7fff across the whole frame, the touch
+/// screen being its bottom half (a DS core's screens stacked top and bottom).
+fn pointer(h: &Host, index: c_uint, id: c_uint) -> i16 {
+    let (Some((w, ht)), Some((x, y)), 0) = (h.native, h.touch, index) else {
+        return 0;
+    };
+    let along = |at: u32, size: u32| ((2 * at as i64 + 1) * 0x7fff / size.max(1) as i64 - 0x7fff) as i16;
+    match id {
+        POINTER_X => along((x as u32).min(w - 1), w),
+        POINTER_Y => along((ht / 2 + y as u32).min(ht - 1), ht),
+        POINTER_PRESSED => 1,
+        _ => 0,
+    }
+}
+
 unsafe extern "C" fn input_state(port: c_uint, device: c_uint, index: c_uint, id: c_uint) -> i16 {
     let device = device & DEVICE_MASK;
+    if device == DEVICE_POINTER {
+        if port != 0 {
+            return 0;
+        }
+        return with_host(|h| pointer(h, index, id)).unwrap_or(0);
+    }
     if device == DEVICE_ANALOG {
         if port != 0 || index > 1 || id > 1 {
             return 0;
@@ -732,6 +810,8 @@ impl LibretroCore {
             declared: std::collections::HashMap::new(),
             memory: Vec::new(),
             declared_desc: std::collections::HashMap::new(),
+            native: None,
+            touch: None,
         });
         unsafe {
             let _a = Active::bind(&mut host);
@@ -799,6 +879,13 @@ impl LibretroCore {
 
     pub fn set_takes_xy(&mut self, on: bool) {
         self.takes_xy = on;
+    }
+
+    /// Keeps every frame whole at this size (a DS core's 256x384), before the game loads:
+    /// what `video_size` and `video_xrgb8888` then give, and what the pointer spans.
+    pub fn set_native_video(&mut self, width: u32, height: u32) {
+        self.host.native = Some((width, height));
+        self.host.video = vec![0; (width * height * 4) as usize];
     }
 
     fn serialize_at(&mut self, size: usize) -> Option<Vec<u8>> {
@@ -1137,6 +1224,14 @@ impl RetroCore for LibretroCore {
         self.takes_xy
     }
 
+    fn video_size(&self) -> (u32, u32) {
+        self.host.native.unwrap_or((GBA_W, GBA_H))
+    }
+
+    fn set_touch(&mut self, at: Option<(u8, u8)>) {
+        self.host.touch = at;
+    }
+
     fn load(&mut self, rom: &Path) -> Result<(), CoreError> {
         self.unload();
         self.state_size = None;
@@ -1420,6 +1515,8 @@ mod tests {
             declared: HashMap::new(),
             memory: Vec::new(),
             declared_desc: HashMap::new(),
+            native: None,
+            touch: None,
         })
     }
 
@@ -2448,6 +2545,45 @@ mod tests {
         let _active = Active::bind(&mut host);
 
         assert_eq!(unsafe { input_state(2, DEVICE_JOYPAD, 0, JOYPAD_MASK) }, 0);
+    }
+
+    #[test]
+    fn the_touch_point_is_the_pointer_on_the_bottom_screen() {
+        let mut host = host_with(HashMap::new(), false);
+        host.native = Some((256, 384));
+        host.touch = Some((0, 191));
+        let _active = Active::bind(&mut host);
+        let read = |id| unsafe { input_state(0, DEVICE_POINTER, 0, id) } as i64;
+        // As melonDS reads it back: (v + 0x7fff) * size / 0xfffe.
+        let back = |v: i64, size: i64| (v + 0x7fff) * size / 0xfffe;
+        assert_eq!(back(read(POINTER_X), 256), 0);
+        assert_eq!(back(read(POINTER_Y), 384), 383);
+        assert_eq!(read(POINTER_PRESSED), 1);
+        unsafe { with_host(|h| h.touch = Some((255, 0))) };
+        assert_eq!(back(read(POINTER_X), 256), 255);
+        assert_eq!(back(read(POINTER_Y), 384), 192);
+        unsafe { with_host(|h| h.touch = None) };
+        assert_eq!(read(POINTER_PRESSED), 0);
+        assert_eq!(unsafe { input_state(1, DEVICE_POINTER, 0, POINTER_PRESSED) }, 0);
+    }
+
+    #[test]
+    fn no_pointer_without_a_native_frame() {
+        let mut host = host_with(HashMap::new(), false);
+        host.touch = Some((10, 10));
+        let _active = Active::bind(&mut host);
+        assert_eq!(unsafe { input_state(0, DEVICE_POINTER, 0, POINTER_PRESSED) }, 0);
+    }
+
+    #[test]
+    fn a_native_frame_is_kept_whole() {
+        let mut host = host_with(HashMap::new(), false);
+        host.native = Some((256, 384));
+        host.video = vec![0; 256 * 384 * 4];
+        let _active = Active::bind(&mut host);
+        let frame: Vec<u8> = (0..256 * 384 * 4).map(|i| (i % 251) as u8).collect();
+        unsafe { video_refresh(frame.as_ptr() as *const c_void, 256, 384, 256 * 4) };
+        assert_eq!(unsafe { with_host(|h| h.video.clone()) }.unwrap(), frame);
     }
 
     #[test]

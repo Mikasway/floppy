@@ -21,6 +21,9 @@ pub enum Core {
     Dsperate,
     Geolith,
     Fbneo,
+    Nestopia,
+    #[cfg(feature = "nds")]
+    MelonDs,
 }
 
 static SNES_DEFAULT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
@@ -40,7 +43,7 @@ pub fn default_snes_core() -> Core {
 
 impl Core {
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Core; 11] = [
+    pub const ALL: [Core; 12] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Gambatte,
@@ -52,9 +55,10 @@ impl Core {
         Core::GenesisPlusGx,
         Core::Geolith,
         Core::Fbneo,
+        Core::Nestopia,
     ];
     #[cfg(feature = "nds")]
-    pub const ALL: [Core; 12] = [
+    pub const ALL: [Core; 14] = [
         Core::Mgba,
         Core::Gpsp,
         Core::Gambatte,
@@ -67,6 +71,8 @@ impl Core {
         Core::Dsperate,
         Core::Geolith,
         Core::Fbneo,
+        Core::Nestopia,
+        Core::MelonDs,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -82,8 +88,11 @@ impl Core {
             Core::GenesisPlusGx => "genesis_plus_gx",
             Core::Geolith => "geolith",
             Core::Fbneo => "fbneo",
+            Core::Nestopia => "nestopia",
             #[cfg(feature = "nds")]
             Core::Dsperate => "dsperate",
+            #[cfg(feature = "nds")]
+            Core::MelonDs => "melonds",
         }
     }
 
@@ -104,8 +113,11 @@ impl Core {
             Core::GenesisPlusGx => "Genesis Plus GX",
             Core::Geolith => "Geolith",
             Core::Fbneo => "FinalBurn Neo",
+            Core::Nestopia => "Nestopia",
             #[cfg(feature = "nds")]
             Core::Dsperate => "DSperate",
+            #[cfg(feature = "nds")]
+            Core::MelonDs => "melonDS",
         }
     }
 
@@ -122,8 +134,11 @@ impl Core {
             "genesis_plus_gx" | "gpgx" => Some(Core::GenesisPlusGx),
             "geolith" => Some(Core::Geolith),
             "fbneo" => Some(Core::Fbneo),
+            "nestopia" => Some(Core::Nestopia),
             #[cfg(feature = "nds")]
             "dsperate" => Some(Core::Dsperate),
+            #[cfg(feature = "nds")]
+            "melonds" => Some(Core::MelonDs),
             _ => None,
         }
     }
@@ -131,18 +146,18 @@ impl Core {
     pub fn runs(self, platform: Platform) -> bool {
         match self {
             #[cfg(feature = "nds")]
-            _ if platform == Platform::Nds => self == Core::Dsperate,
+            _ if platform == Platform::Nds => matches!(self, Core::Dsperate | Core::MelonDs),
             Core::Mgba => !platform.is_console(),
             Core::Gpsp => platform.hardware() == Platform::Gba,
             Core::Gambatte => matches!(platform, Platform::Gb | Platform::Gbc),
             Core::Pcsx => platform == Platform::Ps1,
             Core::Snes9x | Core::Snes9x2005 => platform == Platform::Snes,
-            Core::Fceumm => platform == Platform::Nes,
+            Core::Fceumm | Core::Nestopia => platform == Platform::Nes,
             Core::Ppsspp => platform == Platform::Psp,
             Core::Geolith | Core::Fbneo => platform == Platform::NeoGeo,
             Core::GenesisPlusGx => matches!(platform, Platform::Md | Platform::Sms | Platform::Gg),
             #[cfg(feature = "nds")]
-            Core::Dsperate => false,
+            Core::Dsperate | Core::MelonDs => false,
         }
     }
 
@@ -152,12 +167,12 @@ impl Core {
             Platform::Gb | Platform::Gbc => [Core::Mgba, Core::Gambatte],
             Platform::Ps1 => [Core::Pcsx, Core::Pcsx],
             Platform::Snes => [Core::Snes9x2005, Core::Snes9x],
-            Platform::Nes => [Core::Fceumm, Core::Fceumm],
+            Platform::Nes => [Core::Nestopia, Core::Fceumm],
             Platform::Psp => [Core::Ppsspp, Core::Ppsspp],
             Platform::NeoGeo => [Core::Geolith, Core::Geolith],
             Platform::Md | Platform::Sms | Platform::Gg => [Core::GenesisPlusGx, Core::GenesisPlusGx],
             #[cfg(feature = "nds")]
-            Platform::Nds => [Core::Dsperate, Core::Dsperate],
+            Platform::Nds => [Core::Dsperate, Core::MelonDs],
         }
     }
 }
@@ -181,7 +196,7 @@ pub fn core_for_platform(root: &Path, stem: &str, platform: Platform, gb_core: C
             Platform::Gb | Platform::Gbc if gb_core.runs(platform) => gb_core,
             Platform::Ps1 => Core::Pcsx,
             Platform::Snes => snes_core_for(root, stem),
-            Platform::Nes => Core::Fceumm,
+            Platform::Nes => nes_core_for(root, stem),
             Platform::Psp => Core::Ppsspp,
             Platform::NeoGeo => Core::Geolith,
             Platform::Md | Platform::Sms | Platform::Gg => Core::GenesisPlusGx,
@@ -198,16 +213,28 @@ fn snes_core_for(root: &Path, stem: &str) -> Core {
     if default == Core::Snes9x {
         return default;
     }
-    let left = root
-        .join("States")
-        .join(Platform::Snes.dir_name())
-        .join(Core::Snes9x.as_str())
-        .join(stem)
-        .join("resume.state");
-    match left.is_file() {
+    match left_mid_play(root, Platform::Snes, Core::Snes9x, stem) {
         true => Core::Snes9x,
         false => default,
     }
+}
+
+/// Nestopia for the NES, unless the game was left mid-play on FCEUmm (the NES core before it):
+/// it stays there, so its resume state still opens.
+fn nes_core_for(root: &Path, stem: &str) -> Core {
+    match left_mid_play(root, Platform::Nes, Core::Fceumm, stem) {
+        true => Core::Fceumm,
+        false => Core::Nestopia,
+    }
+}
+
+fn left_mid_play(root: &Path, platform: Platform, core: Core, stem: &str) -> bool {
+    root.join("States")
+        .join(platform.dir_name())
+        .join(core.as_str())
+        .join(stem)
+        .join("resume.state")
+        .is_file()
 }
 
 pub fn write_selected_core(
