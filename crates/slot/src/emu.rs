@@ -133,6 +133,8 @@ struct Shared {
     requested: AtomicBool,
     /// The cheats the core offers as its own options, once it has loaded the game.
     option_cheats: Mutex<Option<OptionCheats>>,
+    /// Preemptive Frames asked for this game: 0 off, 1 or 2.
+    preempt: AtomicU8,
     clock: Mutex<Clock>,
     clocked: Condvar,
 }
@@ -243,6 +245,7 @@ impl EmuHandle {
             present_ns: AtomicU64::new(PRESENT.as_nanos() as u64),
             requested: AtomicBool::new(false),
             option_cheats: Mutex::new(None),
+            preempt: AtomicU8::new(0),
             clock: Mutex::new(Clock::default()),
             clocked: Condvar::new(),
         });
@@ -291,6 +294,12 @@ impl EmuHandle {
 
     pub fn peer_ended(&self) -> bool {
         self.shared.peer_ended.load(Ordering::Relaxed)
+    }
+
+    /// Preemptive Frames for this game: 0 off, 1 or 2 frames. Only played at normal speed,
+    /// alone (never over a link), and dropped for good if the core refuses a state.
+    pub fn set_preemptive(&self, frames: u8) {
+        self.shared.preempt.store(frames, Ordering::Relaxed);
     }
 
     /// The cheats the core offers as its own options (FinalBurn Neo), once, after it loaded.
@@ -723,9 +732,16 @@ impl Worker {
         let mut cable_wait = Duration::ZERO;
         let mut ff = (0u32, 0u32, Duration::ZERO, Instant::now());
         let mut owed = 0u32;
+        let mut preempt = crate::preempt::Preempt::default();
         while !self.shared.stop.load(Ordering::Relaxed) {
             for cmd in self.cmds.try_iter() {
+                // A state loaded, a reset or new cheats: the game's timeline jumps, and a
+                // rollback must never cross back over it.
+                let jumps = matches!(cmd, Cmd::Load(_) | Cmd::Reset | Cmd::SetCheats(_));
                 self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link);
+                if jumps {
+                    preempt.clear();
+                }
             }
 
             if let Some(t) = transport.as_mut() {
@@ -793,6 +809,11 @@ impl Worker {
                 self.shared.clocked.notify_all();
             }
             let input = ButtonMask(self.shared.input.load(Ordering::Relaxed));
+            let alone = cable.is_none() && transport.is_none() && self.player.is_none();
+            preempt.set_frames(match speed == Speed::Normal && !rewinding && alone {
+                true => usize::from(self.shared.preempt.load(Ordering::Relaxed)),
+                false => 0,
+            });
             core.set_touch(unpack_touch(self.shared.touch.load(Ordering::Relaxed)));
             core.set_lid(self.shared.lid.load(Ordering::Relaxed));
             let sticks = self.shared.sticks.load(Ordering::Relaxed);
@@ -842,10 +863,12 @@ impl Worker {
                 let began = Instant::now();
                 let mut ran = 0u32;
                 let (mut skipped, mut drawn) = (None::<Duration>, Duration::ZERO);
+                let raw = input;
                 loop {
                     ran += 1;
                     let last = ran >= ceiling
                         || (speed == Speed::Fast && cost.last(began.elapsed(), budget));
+                    let phase = turbo_frame;
                     let input = mask_for(core.takes_xy(), input, turbo_frame);
                     turbo_frame = turbo_frame.wrapping_add(1);
                     core.set_frame_skip(!last);
@@ -888,7 +911,13 @@ impl Worker {
                                 }
                             }
                         }
-                        None => core.run_frame(input),
+                        None => {
+                            if preempt.frames() > 0 {
+                                preempt.before_frame(core.as_mut(), raw, phase);
+                                core.set_frame_skip(!last);
+                            }
+                            core.run_frame(input)
+                        }
                     }
                     let took = frame_began.elapsed();
                     if last {

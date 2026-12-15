@@ -180,10 +180,11 @@ pub enum QuickRow {
     RestoreGameScreen,
     NeoGeoBios,
     NeoGeoRegion,
+    Preemptive,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 169 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 170 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -355,6 +356,7 @@ impl QuickRow {
         QuickRow::RestoreGameScreen,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
+        QuickRow::Preemptive,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -566,10 +568,11 @@ impl QuickRow {
         QuickRow::GbStretch,
     ];
 
-    pub const GAME: [QuickRow; 10] = [
+    pub const GAME: [QuickRow; 11] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Rewind,
+        QuickRow::Preemptive,
         QuickRow::SnesCore,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
@@ -673,6 +676,7 @@ impl QuickRow {
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
+            | QuickRow::Preemptive
             | QuickRow::Rumble
             | QuickRow::LeftStick
             | QuickRow::ResumeInsert
@@ -899,6 +903,7 @@ impl QuickRow {
             QuickRow::SnesCore => "SNES Core",
             QuickRow::NeoGeoBios => "Neo Geo BIOS",
             QuickRow::NeoGeoRegion => "Neo Geo Region",
+            QuickRow::Preemptive => "Preemptive Frames",
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",

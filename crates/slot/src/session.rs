@@ -408,6 +408,7 @@ impl Session {
             }
         }
         if let Some(emu) = &self.emu {
+            emu.set_preemptive(self.app.preemptive_frames());
             if let Some(offered) = emu.take_option_cheats() {
                 self.app.adopt_option_cheats(&offered);
             }

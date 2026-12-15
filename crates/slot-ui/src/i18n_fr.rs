@@ -440,6 +440,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("SNES Core", "Cœur SNES"),
     ("Neo Geo BIOS", "BIOS Neo Geo"),
     ("Neo Geo Region", "Région Neo Geo"),
+    ("Preemptive Frames", "Images préemptives"),
     ("Sync", "Synchro"),
     ("Linked Consoles", "Consoles liées"),
     ("Sync Now", "Synchroniser"),

@@ -3073,6 +3073,9 @@ impl App {
         hidden.push(QuickRow::SnesCore);
         hidden.push(QuickRow::NeoGeoBios);
         hidden.push(QuickRow::NeoGeoRegion);
+        if !Self::preempts(self.core) {
+            hidden.push(QuickRow::Preemptive);
+        }
         if !self.palette_live {
             hidden.push(QuickRow::Palette);
         }
@@ -3373,6 +3376,10 @@ impl App {
                 slot_store::NeoGeoBios::Aes => QuickValue::Aes,
                 slot_store::NeoGeoBios::Mvs => QuickValue::Mvs,
                 slot_store::NeoGeoBios::UniBios => QuickValue::UniBios,
+            }),
+            QuickRow::Preemptive => Some(match self.state.preemptive_frames {
+                0 => QuickValue::Off,
+                n => QuickValue::level(n),
             }),
             QuickRow::NeoGeoRegion => Some(match self.state.neogeo_region {
                 slot_store::NeoGeoRegion::Europe => QuickValue::Europe,
@@ -6149,6 +6156,26 @@ impl App {
         self.core
     }
 
+    /// Whether a core can play Preemptive Frames: the cartridge cores, whose states are small
+    /// enough to keep every frame. The disc consoles' are not.
+    pub fn preempts(core: Core) -> bool {
+        match core {
+            Core::Pcsx | Core::Ppsspp => false,
+            #[cfg(feature = "nds")]
+            Core::Dsperate => false,
+            _ => true,
+        }
+    }
+
+    /// Preemptive Frames for the game playing (Settings > Game): off on the disc consoles and
+    /// while two consoles play together.
+    pub fn preemptive_frames(&self) -> u8 {
+        match Self::preempts(self.core) && !self.link_active() {
+            true => self.state.preemptive_frames.min(2),
+            false => 0,
+        }
+    }
+
     pub fn set_join_target(&mut self, ap: Option<HostAp>) {
         self.join_target = ap;
     }
@@ -7635,6 +7662,7 @@ impl App {
             | QuickRow::SnesCore
             | QuickRow::NeoGeoBios
             | QuickRow::NeoGeoRegion
+            | QuickRow::Preemptive
             | QuickRow::KidMode
             | QuickRow::KidShelf
             | QuickRow::Wallpaper
@@ -7978,6 +8006,9 @@ impl App {
                     _ => Core::Snes9x,
                 };
                 slot_store::set_default_snes_core(s.snes_core);
+            }
+            QuickRow::Preemptive => {
+                s.preemptive_frames = (s.preemptive_frames.min(2) + if right { 1 } else { 2 }) % 3;
             }
             QuickRow::NeoGeoBios => {
                 s.neogeo_bios = s.neogeo_bios.step(right);
