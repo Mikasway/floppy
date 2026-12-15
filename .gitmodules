@@ -1,0 +1,5 @@
+[submodule "art"]
+	path = art
+	url = https://github.com/Mikasway/floppy-art.git
+	shallow = true
+	branch = main
