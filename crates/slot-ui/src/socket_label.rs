@@ -63,7 +63,8 @@ pub fn fit(name: &str, max_w: f32, max_h: f32, max_px: f32, min_px: f32) -> Mark
     }
 }
 
-/// The marking's coverage on a `w` x `h` box, its capitals' block centred in it.
+/// The marking's coverage on a `w` x `h` box, its block centred in it as `fit` measures it: the
+/// capitals, the lines' lead and the room for descenders under the last.
 pub fn coverage(w: u32, h: u32, m: &Marking) -> Vec<u8> {
     let mut out = vec![0u8; (w * h) as usize];
     let Some(font) = text::label_font() else {
@@ -76,7 +77,7 @@ pub fn coverage(w: u32, h: u32, m: &Marking) -> Vec<u8> {
     let th = vm.new_line_size.ceil() as u32 + 2;
     let tmp_base = (th as f32 - vm.new_line_size) / 2.0 + vm.ascent;
     let lines = m.lines.len();
-    let top = (h as f32 - cap(m.px) - LEAD * m.px * (lines as f32 - 1.0)) / 2.0;
+    let top = (h as f32 - block(m.px, lines)) / 2.0;
     for (i, line) in m.lines.iter().enumerate() {
         let layout = text::Layout {
             lines: vec![line.clone()],

@@ -14,9 +14,9 @@ use slot_input::{Action, Btn, RawEvent};
 use slot_retro::ButtonMask;
 use slot_store::{write_slot_state, Cart, Core, Platform, SlotState};
 use slot_ui::{
-    board_at, board_in, grown, lid_at, lid_from, on_board, opening, shelf_cart_at, Canvas, Draw,
-    Icon, Placed, TexId, BOARD_W, CART_H, CART_W, CHIP_H, CHIP_U, CHIP_V, CHIP_W, HINT_EDGE,
-    LID_TURN, MOUTH_H, OUT_H, OUT_W, SLIDE_UP, SOCKET_H, SOCKET_U, SOCKET_V, SOCKET_W, TURN_PAD,
+    board_at, board_in, grown, lid_at, lid_from, opening, shelf_cart_at, Canvas, Draw, Icon,
+    Placed, Seats, TexId, CART_H, CART_W, HINT_EDGE, LID_TURN, MOUTH_H, OUT_H, OUT_W, SLIDE_UP,
+    TURN_PAD,
 };
 
 fn play(a: &mut App) {
@@ -1189,46 +1189,48 @@ fn alpha_of(out: &[Draw], want: TexId) -> Option<f32> {
     })
 }
 
+/// Where the picker draws socket `place` of `seats` on `board`: x, y, w, h.
+fn socket_rect(seats: Seats, board: Placed, place: usize) -> [f32; 4] {
+    let zoom = seats.zoom(board);
+    let (x, y) = seats.at(board, seats.socket_u[place], seats.socket_v);
+    [
+        x.round(),
+        y.round(),
+        seats.socket_size.0 * zoom,
+        seats.socket_size.1 * zoom,
+    ]
+}
+
+/// Where the picker draws the chip seated in socket `place` of `seats` on `board`, its clear
+/// margin for turning round it: x, y, w, h.
+fn chip_rect(seats: Seats, board: Placed, place: usize) -> [f32; 4] {
+    let zoom = seats.zoom(board);
+    let (x, y) = seats.at(board, seats.chip_u[place], seats.chip_v);
+    let at = grown(
+        Placed {
+            x,
+            y,
+            w: seats.chip_size.0 * zoom,
+            h: seats.chip_size.1 * zoom,
+        },
+        TURN_PAD as f32 * zoom * seats.scale,
+    );
+    [at.x.round(), at.y.round(), at.w, at.h]
+}
+
 fn assert_parts_on_board(out: &[Draw], f: &PickerFaces, board: Placed, when: &str) {
-    let zoom = board.w / BOARD_W as f32;
+    let seats = slot_ui::seats(None);
     for (i, socket) in f.sockets.iter().enumerate() {
-        let (x, y) = on_board(board, SOCKET_U[i], SOCKET_V);
         let (_, at) = tex_at(out, *socket).unwrap_or_else(|| panic!("a socket is missing {when}"));
         assert!(
-            near(
-                at,
-                [
-                    x.round(),
-                    y.round(),
-                    SOCKET_W as f32 * zoom,
-                    SOCKET_H as f32 * zoom
-                ]
-            ),
+            near(at, socket_rect(seats, board, i)),
             "socket {i} at {at:?} {when}"
         );
     }
-    let (cx, cy) = on_board(board, CHIP_U[0], CHIP_V);
-    let want_chip = grown(
-        Placed {
-            x: cx,
-            y: cy,
-            w: CHIP_W as f32 * zoom,
-            h: CHIP_H as f32 * zoom,
-        },
-        TURN_PAD as f32 * zoom,
-    );
     let (_, chip, _) =
         turned_at(out, f.chips[0]).unwrap_or_else(|| panic!("no seated chip {when}"));
     assert!(
-        near(
-            chip,
-            [
-                want_chip.x.round(),
-                want_chip.y.round(),
-                want_chip.w,
-                want_chip.h
-            ]
-        ),
+        near(chip, chip_rect(seats, board, 0)),
         "the chip is not riding the board {when}: {chip:?}"
     );
 }
@@ -1310,11 +1312,10 @@ fn a_ds_card_opens_on_two_sockets_and_the_picker_switches_its_core() {
     };
     let seats = slot_ui::CARD_SEATS;
     for (place, core) in [Core::Dsperate, Core::MelonDs].into_iter().enumerate() {
-        let (x, y) = seats.at(board, seats.socket_u[place], seats.socket_v);
         let (_, at) = tex_at(&out, sockets[core.index()])
             .unwrap_or_else(|| panic!("no {core:?} socket on the DS board"));
         assert!(
-            near(at, [x.round(), y.round(), SOCKET_W as f32, SOCKET_H as f32]),
+            near(at, socket_rect(seats, board, place)),
             "the {core:?} socket is at {at:?}"
         );
     }
@@ -1377,11 +1378,11 @@ fn the_open_cart_rests_over_the_shelf_with_its_lid_turned() {
         .expect("no slot on the shelf");
     assert!(board_i > mouth, "the board is drawn under the shelf");
 
+    let seats = slot_ui::seats(None);
     for (i, socket) in f.sockets.iter().enumerate() {
-        let (x, y) = on_board(rest, SOCKET_U[i], SOCKET_V);
         let (_, at) = tex_at(&out, *socket).expect("a socket is missing");
         assert!(
-            near(at, [x.round(), y.round(), SOCKET_W as f32, SOCKET_H as f32]),
+            near(at, socket_rect(seats, rest, i)),
             "socket {i} at {at:?}"
         );
     }
@@ -1389,26 +1390,8 @@ fn the_open_cart_rests_over_the_shelf_with_its_lid_turned() {
     let (chip_i, chip, chip_turn) =
         turned_at(&out, f.chips[0]).expect("the chip is not seated in mGBA");
     assert_eq!(chip_turn, 0.0, "a seated chip is tipped");
-    let (cx, cy) = on_board(rest, CHIP_U[0], CHIP_V);
-    let want_chip = grown(
-        Placed {
-            x: cx,
-            y: cy,
-            w: CHIP_W as f32,
-            h: CHIP_H as f32,
-        },
-        TURN_PAD as f32,
-    );
     assert!(
-        near(
-            chip,
-            [
-                want_chip.x.round(),
-                want_chip.y.round(),
-                want_chip.w,
-                want_chip.h
-            ]
-        ),
+        near(chip, chip_rect(seats, rest, 0)),
         "the seated chip is not in mGBA's socket: {chip:?}"
     );
     assert!(turned_at(&out, f.blank).is_none(), "a blank chip at rest");
@@ -1560,19 +1543,10 @@ fn the_seated_chip_moves_to_the_socket_it_hopped_to() {
     let_it_hop(&mut app);
     let out = frame(&app);
 
-    let (x, y) = on_board(board_at(Canvas::FRAMED, 1.0), CHIP_U[1], CHIP_V);
-    let want = grown(
-        Placed {
-            x,
-            y,
-            w: CHIP_W as f32,
-            h: CHIP_H as f32,
-        },
-        TURN_PAD as f32,
-    );
+    let want = chip_rect(slot_ui::seats(None), board_at(Canvas::FRAMED, 1.0), 1);
     let (_, chip, _) = turned_at(&out, f.chips[1]).expect("the chip did not land in gpSP");
     assert!(
-        near(chip, [want.x.round(), want.y.round(), want.w, want.h]),
+        near(chip, want),
         "the gpSP chip is not in gpSP's socket: {chip:?}"
     );
     assert!(
@@ -1704,8 +1678,10 @@ fn mid_hop_the_chip_is_blank_tipped_and_off_the_board() {
     assert!(tip > 0.0, "a chip heading right does not lean right");
     assert!(flying[1] < seated[1], "the chip is not off the board");
     let board = board_at(Canvas::FRAMED, 1.0);
-    let left = on_board(board, CHIP_U[0], CHIP_V).0 + CHIP_W as f32 / 2.0;
-    let right = on_board(board, CHIP_U[1], CHIP_V).0 + CHIP_W as f32 / 2.0;
+    let seats = slot_ui::seats(None);
+    let half = seats.chip_size.0 * seats.zoom(board) / 2.0;
+    let left = seats.at(board, seats.chip_u[0], seats.chip_v).0 + half;
+    let right = seats.at(board, seats.chip_u[1], seats.chip_v).0 + half;
     let mid = flying[0] + flying[2] / 2.0;
     assert!(
         mid > left && mid < right,

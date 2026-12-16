@@ -454,6 +454,9 @@ pub struct Seats {
     pub socket_size: (f32, f32),
     pub chip_size: (f32, f32),
     pub shadow_uv: (f32, f32),
+    /// How many times the GBA board's size its parts are drawn: the chip's shadow and its clear
+    /// margin for turning (`TURN_PAD`) grow with it.
+    pub scale: f32,
     units_w: f32,
     units_h: f32,
     bitmap_w: f32,
@@ -467,6 +470,7 @@ pub const GBA_SEATS: Seats = Seats {
     socket_size: (SOCKET_W as f32, SOCKET_H as f32),
     chip_size: (CHIP_W as f32, CHIP_H as f32),
     shadow_uv: (19.0, 29.4),
+    scale: 1.0,
     units_w: UNITS_W,
     units_h: UNITS_H,
     bitmap_w: BOARD_W as f32,
@@ -488,6 +492,7 @@ pub const GB_SEATS: Seats = Seats {
         GB_CHIP_W as f32 / 2.0 / GB_UNIT,
         GB_CHIP_H as f32 / GB_UNIT + 2.0,
     ),
+    scale: 1.0,
     units_w: GB_CART_W as f32 / GB_UNIT,
     units_h: GB_CART_H as f32 / GB_UNIT,
     bitmap_w: GB_CART_W as f32,
@@ -495,8 +500,7 @@ pub const GB_SEATS: Seats = Seats {
 
 /// A DS card's two core sockets, side by side under its ROM on `assets/nds_board.png`
 /// (x 100..164 and 196..260, y 96..142 of the boards' canvas), each chip seated on its socket as
-/// on the GBA board.
-/// Mockup B: 1.3 times as big, side by side across the card under its ROM.
+/// on the GBA board, both 1.3 times the GBA board's size so their names print big.
 pub const CARD_SEATS: Seats = Seats {
     socket_u: [94.0 / GBA_UNIT, 182.0 / GBA_UNIT],
     socket_v: 90.0 / GBA_UNIT_V,
@@ -508,6 +512,7 @@ pub const CARD_SEATS: Seats = Seats {
     socket_size: (SOCKET_W as f32 * CARD_K, SOCKET_H as f32 * CARD_K),
     chip_size: (CHIP_W as f32 * CARD_K, CHIP_H as f32 * CARD_K),
     shadow_uv: (19.0 * CARD_K, 29.4 * CARD_K),
+    scale: CARD_K,
     ..GBA_SEATS
 };
 const CARD_K: f32 = 1.3;
@@ -539,8 +544,8 @@ fn seats_on(x0: f32, x1: f32, y: f32, (w, h): (u32, u32)) -> Seats {
 pub fn console_seats(platform: Platform) -> Option<Seats> {
     let size = bitmaps::board_size(platform);
     let (x0, x1, y, k) = match platform {
-        // Mockup B: each socket as big as the board has room for, about 1.4 times the GBA
-        // board's on screen, `k` the times its bitmap's size.
+        // Each socket as big as the board has room for, about 1.4 times the GBA board's on
+        // screen so its name prints big, `k` the times its bitmap's size.
         Platform::Nes => (56.0, 164.0, 234.0, 1.5),
         Platform::Snes => (96.0, 186.0, 112.0, 1.32),
         Platform::Md => (186.0, 186.0, 92.0, 1.29),
@@ -563,14 +568,20 @@ fn shrunk(s: Seats, k: f32) -> Seats {
         socket_size: (s.socket_size.0 * k, s.socket_size.1 * k),
         chip_size: (s.chip_size.0 * k, s.chip_size.1 * k),
         shadow_uv: (s.shadow_uv.0 * k, s.shadow_uv.1 * k),
+        scale: s.scale * k,
         ..s
     }
 }
 
+/// How many times its bitmaps' size the GBA board's core sockets and chips are drawn: as big as
+/// the room between R5 and the silk logo on `assets/board.png` lets them be.
+const GBA_K: f32 = 1.13;
+
 pub fn seats(shell: Option<GbShell>) -> Seats {
     match shell {
-        // Mockup B: the GBA board's two sockets 1.4 times as big, across the room right of its ROM.
-        None => shrunk(seats_on(142.0, 238.0, 76.0, (BOARD_W, BOARD_H)), 1.4),
+        // Its two sockets GBA_K times as big, side by side right of its ROM, under R5 and above
+        // the silk logo, the gpSP one just over the foot of the QFP.
+        None => shrunk(seats_on(139.0, 215.0, 90.0, (BOARD_W, BOARD_H)), GBA_K),
         Some(_) => GB_SEATS,
     }
 }

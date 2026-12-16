@@ -186,7 +186,7 @@ fn shoot(root: &Path, name: &str, platform: Platform, rom: &str, seated: usize) 
         w: s.chip_size.0 * zoom,
         h: s.chip_size.1 * zoom,
     };
-    let g = grown(body, TURN_PAD as f32 * zoom);
+    let g = grown(body, TURN_PAD as f32 * zoom * s.scale);
     out.push(Draw::Turned {
         x: g.x.round(),
         y: g.y.round(),

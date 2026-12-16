@@ -21,7 +21,7 @@ use slot_ui::{
     ClockFaces, ClockPicker, ClockRow, ClockScreen, Draw, FfState, GbShell, Guide, Hud, HudKind,
     Icon, LinkBadge, Millis, Placed, Polaroids, PowerChoice, QuickMenu, QuickMenuFaces, QuickRow,
     QuickValue, Refusal, Seats, Shelf, ShotMode, ShotViewer, SlotChrome, TexId, Toast, CART_W,
-    GBA_SEATS, HINT_EDGE, HOP_LIFT, MOUTH_H, REPEAT_DELAY_MS, SHADOW_H, SHADOW_W, TURN_PAD,
+    HINT_EDGE, HOP_LIFT, MOUTH_H, REPEAT_DELAY_MS, SHADOW_H, SHADOW_W, TURN_PAD,
 };
 
 use crate::art::jobs::{no_art_jobs, ArtEvent, ArtJob, ArtJobs};
@@ -11886,7 +11886,8 @@ impl App {
             if let Some(tex) = self.core_chip_shadow_face {
                 let (du, dv) = seats.shadow_uv;
                 let (cx, cy) = seats.at(board, u + du, seats.chip_v + dv);
-                let (w, h) = (SHADOW_W as f32 * zoom, SHADOW_H as f32 * zoom);
+                let k = zoom * seats.scale;
+                let (w, h) = (SHADOW_W as f32 * k, SHADOW_H as f32 * k);
                 out.push(Draw::Tex {
                     x: cx - w / 2.0,
                     y: cy - h / 2.0,
@@ -11909,7 +11910,7 @@ impl App {
                 w: seats.chip_size.0 * zoom,
                 h: seats.chip_size.1 * zoom,
             };
-            let at = grown(body, TURN_PAD as f32 * zoom);
+            let at = grown(body, TURN_PAD as f32 * zoom * seats.scale);
             out.push(Draw::Turned {
                 x: at.x.round(),
                 y: at.y.round(),
@@ -16568,7 +16569,7 @@ impl App {
         if let Some(picker) = &self.update_picker {
             self.draw_board_chip(
                 board,
-                GBA_SEATS,
+                slot_ui::seats(None),
                 picker.pair(),
                 &self.update_sockets,
                 picker.chip(self.now()),
