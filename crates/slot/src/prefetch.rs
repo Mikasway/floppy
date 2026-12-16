@@ -75,8 +75,19 @@ fn read_through(path: &Path, turn: &AtomicU64, mine: u64) -> u64 {
     let nds = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("nds"));
-    if nds && !file.metadata().is_ok_and(|m| m.len() <= PREFETCH_MAX_BYTES) {
-        return 0;
+    if nds {
+        match file.metadata().map(|m| m.len()) {
+            Ok(len) if len <= PREFETCH_MAX_BYTES => {}
+            Ok(len) => {
+                eprintln!(
+                    "slot: prefetch: skipped {} bytes of {}, over the DS cap",
+                    len,
+                    path.display()
+                );
+                return 0;
+            }
+            Err(_) => return 0,
+        }
     }
     let mut buf = vec![0u8; CHUNK];
     let mut total = 0u64;

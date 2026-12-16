@@ -40,6 +40,24 @@ fn a_rom_too_big_to_warm_is_not_read_through() {
 }
 
 #[test]
+fn an_upper_case_ds_rom_over_the_cap_is_not_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let big = d.path().join("GAME.NDS");
+    std::fs::File::create(&big)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES + 1)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&big), 0);
+    p.browse(Some(&big), PREFETCH_REST_MS);
+    assert_eq!(
+        p.wait(),
+        Some(0),
+        "an upper-case .NDS over the cap was read through"
+    );
+}
+
+#[test]
 fn a_ds_rom_exactly_at_the_cap_is_still_read_through() {
     let d = tempfile::tempdir().unwrap();
     let edge = d.path().join("edge.nds");

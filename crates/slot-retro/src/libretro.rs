@@ -224,6 +224,7 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 h.declared = list;
                 h.declared_desc = descs;
                 h.declared_default = defaults;
+                log_declared(&h.declared, &h.options);
             })
             .is_some()
         }
@@ -716,32 +717,36 @@ fn content_needs_path(path: &Path) -> bool {
     })
 }
 
-/// Says on stderr when the core never declared `key`, or declared it without `value`.
+/// Says on stderr when the core never declared `key`, or declared it without `value`, and
+/// returns whether it did.
 fn warn_undeclared(
     declared: &std::collections::HashMap<String, Vec<String>>,
     key: &str,
     value: &str,
-) {
+) -> bool {
     if declared.is_empty() {
-        return;
+        return false;
     }
     match declared.get(key) {
         None => eprintln!("slot-retro: core declares no option {key:?}, setting it anyway"),
         Some(values) if !values.is_empty() && !values.iter().any(|v| v == value) => {
             eprintln!("slot-retro: core declares {key:?} as {values:?}, not {value:?}")
         }
-        Some(_) => {}
+        Some(_) => return false,
     }
+    true
 }
 
 /// The most declared keys named in the open log line.
 const DECLARED_LOG_MAX: usize = 256;
 
-/// Logs once, at open, the keys the core declared, then checks the preset against them.
+/// Logs, at each SET_VARIABLES declaration (in init or in load_game), the keys the core
+/// declared, then checks the options set so far (the preset first) against them. Returns how
+/// many options it warned about.
 fn log_declared(
     declared: &std::collections::HashMap<String, Vec<String>>,
-    preset: &[(&str, &str)],
-) {
+    options: &std::collections::HashMap<String, CString>,
+) -> usize {
     let mut keys: Vec<&str> = declared.keys().map(String::as_str).collect();
     keys.sort_unstable();
     let more = keys.len().saturating_sub(DECLARED_LOG_MAX);
@@ -755,9 +760,14 @@ fn log_declared(
             String::new()
         }
     );
-    for (key, value) in preset {
-        warn_undeclared(declared, key, value);
-    }
+    let mut set: Vec<(&str, &str)> = options
+        .iter()
+        .filter_map(|(k, v)| Some((k.as_str(), v.to_str().ok()?)))
+        .collect();
+    set.sort_unstable();
+    set.into_iter()
+        .filter(|(key, value)| warn_undeclared(declared, key, value))
+        .count()
 }
 
 fn cdir(path: &Path) -> Result<CString, CoreError> {
@@ -883,7 +893,6 @@ impl LibretroCore {
             (api.set_input_state)(input_state);
             (api.init)();
         }
-        log_declared(&host.declared, preset);
         Ok(LibretroCore {
             api,
             host,
@@ -1733,6 +1742,24 @@ mod tests {
         assert_eq!(option_cheat_name("Plain"), "Plain");
         assert_eq!(option_cheat_number("fbneo-cheat-12-mslug-Infinite_Time"), 12);
         assert_eq!(option_cheat_number("fbneo-cheat-x"), u32::MAX);
+    }
+
+    #[test]
+    fn a_preset_is_checked_against_options_declared_in_load_game() {
+        let preset = HashMap::from([
+            ("fbneo-frameskip".to_string(), CString::new("0").unwrap()),
+            ("fbneo-typo".to_string(), CString::new("1").unwrap()),
+        ]);
+        let mut host = host_with(preset, false);
+        assert_eq!(log_declared(&host.declared, &host.options), 0);
+        let (a, _ak, _av) = declaration("fbneo-frameskip", "Frameskip; 0|1|2");
+        let list = [a, end_of_list()];
+        let ok = {
+            let _active = Active::bind(&mut host);
+            unsafe { environment(SET_VARIABLES, list.as_ptr() as *mut c_void) }
+        };
+        assert!(ok);
+        assert_eq!(log_declared(&host.declared, &host.options), 1);
     }
 
     fn declaration(key: &str, value: &str) -> (Variable, CString, CString) {
