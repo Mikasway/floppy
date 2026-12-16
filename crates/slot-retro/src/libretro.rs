@@ -52,6 +52,10 @@ struct Host {
     memory: Vec<MemoryDescriptor>,
     /// What the core calls each declared option (the text before its values).
     declared_desc: std::collections::HashMap<String, String>,
+    /// Each declared option's first value, libretro's default, answered to GET_VARIABLE for a
+    /// key the preset leaves out (a core may keep a global at 0 instead of its own default).
+    /// Kept here so the pointer handed to the core lives until the next SET_VARIABLES.
+    declared_default: std::collections::HashMap<String, CString>,
     /// A frame size kept whole in `video` instead of fitted to 240x160 (a DS core's two
     /// screens, 256x384), set before the game loads.
     native: Option<(u32, u32)>,
@@ -139,16 +143,18 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
             let Ok(key) = std::ffi::CStr::from_ptr(var.key).to_str() else {
                 return false;
             };
-            with_host(|h| match h.options.get(key) {
-                Some(value) => {
-                    var.value = value.as_ptr();
-                    true
-                }
-                None => {
-                    var.value = ptr::null();
-                    false
-                }
-            })
+            with_host(
+                |h| match h.options.get(key).or_else(|| h.declared_default.get(key)) {
+                    Some(value) => {
+                        var.value = value.as_ptr();
+                        true
+                    }
+                    None => {
+                        var.value = ptr::null();
+                        false
+                    }
+                },
+            )
             .unwrap_or(false)
         }
         GET_VARIABLE_UPDATE => {
@@ -167,6 +173,7 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 return with_host(|h| {
                     h.declared.clear();
                     h.declared_desc.clear();
+                    h.declared_default.clear();
                 })
                 .is_some();
             }
@@ -207,9 +214,16 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
                 list.insert(key.to_string(), values);
                 p = p.add(1);
             }
+            let defaults = list
+                .iter()
+                .filter_map(|(k, v): (&String, &Vec<String>)| {
+                    Some((k.clone(), CString::new(v.first()?.as_str()).ok()?))
+                })
+                .collect();
             with_host(|h| {
                 h.declared = list;
                 h.declared_desc = descs;
+                h.declared_default = defaults;
             })
             .is_some()
         }
@@ -702,6 +716,50 @@ fn content_needs_path(path: &Path) -> bool {
     })
 }
 
+/// Says on stderr when the core never declared `key`, or declared it without `value`.
+fn warn_undeclared(
+    declared: &std::collections::HashMap<String, Vec<String>>,
+    key: &str,
+    value: &str,
+) {
+    if declared.is_empty() {
+        return;
+    }
+    match declared.get(key) {
+        None => eprintln!("slot-retro: core declares no option {key:?}, setting it anyway"),
+        Some(values) if !values.is_empty() && !values.iter().any(|v| v == value) => {
+            eprintln!("slot-retro: core declares {key:?} as {values:?}, not {value:?}")
+        }
+        Some(_) => {}
+    }
+}
+
+/// The most declared keys named in the open log line.
+const DECLARED_LOG_MAX: usize = 256;
+
+/// Logs once, at open, the keys the core declared, then checks the preset against them.
+fn log_declared(
+    declared: &std::collections::HashMap<String, Vec<String>>,
+    preset: &[(&str, &str)],
+) {
+    let mut keys: Vec<&str> = declared.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    let more = keys.len().saturating_sub(DECLARED_LOG_MAX);
+    keys.truncate(DECLARED_LOG_MAX);
+    eprintln!(
+        "slot-retro: core declares {} options {keys:?}{}",
+        keys.len() + more,
+        if more > 0 {
+            format!(" (+{more} more)")
+        } else {
+            String::new()
+        }
+    );
+    for (key, value) in preset {
+        warn_undeclared(declared, key, value);
+    }
+}
+
 fn cdir(path: &Path) -> Result<CString, CoreError> {
     CString::new(path.to_string_lossy().as_bytes())
         .map_err(|_| CoreError::Load(format!("{} contains a nul", path.display())))
@@ -743,15 +801,7 @@ impl LibretroCore {
     }
 
     pub fn set_option(&mut self, key: &str, value: &str) {
-        if !self.host.declared.is_empty() {
-            match self.host.declared.get(key) {
-                None => eprintln!("slot-retro: core declares no option {key:?}, setting it anyway"),
-                Some(values) if !values.is_empty() && !values.iter().any(|v| v == value) => {
-                    eprintln!("slot-retro: core declares {key:?} as {values:?}, not {value:?}")
-                }
-                Some(_) => {}
-            }
-        }
+        warn_undeclared(&self.host.declared, key, value);
         let Ok(value) = CString::new(value) else {
             return;
         };
@@ -819,6 +869,7 @@ impl LibretroCore {
             declared: std::collections::HashMap::new(),
             memory: Vec::new(),
             declared_desc: std::collections::HashMap::new(),
+            declared_default: std::collections::HashMap::new(),
             native: None,
             touch: None,
         });
@@ -832,6 +883,7 @@ impl LibretroCore {
             (api.set_input_state)(input_state);
             (api.init)();
         }
+        log_declared(&host.declared, preset);
         Ok(LibretroCore {
             api,
             host,
@@ -1528,6 +1580,7 @@ mod tests {
             declared: HashMap::new(),
             memory: Vec::new(),
             declared_desc: HashMap::new(),
+            declared_default: HashMap::new(),
             native: None,
             touch: None,
         })
@@ -1765,6 +1818,121 @@ mod tests {
         assert!(ok);
         let value = unsafe { CStr::from_ptr(var.value) };
         assert_eq!(value.to_str().unwrap(), "rfu");
+    }
+
+    fn declare(host: &mut Host, decls: &[(&str, &str)]) {
+        let owned: Vec<_> = decls.iter().map(|(k, v)| declaration(k, v)).collect();
+        let mut list: Vec<Variable> = owned
+            .iter()
+            .map(|(v, _, _)| Variable {
+                key: v.key,
+                value: v.value,
+            })
+            .collect();
+        list.push(end_of_list());
+        let _active = Active::bind(host);
+        assert!(unsafe { environment(SET_VARIABLES, list.as_mut_ptr() as *mut c_void) });
+    }
+
+    fn get(host: &mut Host, key: &str) -> (bool, *const c_char) {
+        let key = CString::new(key).unwrap();
+        let mut var = Variable {
+            key: key.as_ptr(),
+            value: ptr::null(),
+        };
+        let _active = Active::bind(host);
+        let ok = unsafe { environment(GET_VARIABLE, &mut var as *mut Variable as *mut c_void) };
+        (ok, var.value)
+    }
+
+    #[test]
+    fn get_variable_answers_the_declared_default_for_a_key_the_preset_leaves_out() {
+        let mut host = host_with(HashMap::new(), false);
+        declare(
+            &mut host,
+            &[
+                ("melonds_jit_enable", "JIT Enable; enabled|disabled"),
+                (
+                    "melonds_threaded_renderer",
+                    "Threaded software renderer; disabled|enabled",
+                ),
+            ],
+        );
+
+        let (ok, value) = get(&mut host, "melonds_jit_enable");
+        assert!(ok, "a declared key got no answer");
+        assert_eq!(
+            unsafe { CStr::from_ptr(value) }.to_str().unwrap(),
+            "enabled"
+        );
+        let (ok, value) = get(&mut host, "melonds_threaded_renderer");
+        assert!(ok);
+        assert_eq!(
+            unsafe { CStr::from_ptr(value) }.to_str().unwrap(),
+            "disabled"
+        );
+    }
+
+    #[test]
+    fn get_variable_default_pointer_stays_the_same_between_calls() {
+        let mut host = host_with(HashMap::new(), false);
+        declare(
+            &mut host,
+            &[("melonds_jit_enable", "JIT Enable; enabled|disabled")],
+        );
+
+        let (_, first) = get(&mut host, "melonds_jit_enable");
+        let (_, second) = get(&mut host, "melonds_jit_enable");
+        assert_eq!(first, second, "the default was handed out from a temporary");
+        assert_eq!(
+            unsafe { CStr::from_ptr(first) }.to_str().unwrap(),
+            "enabled"
+        );
+    }
+
+    #[test]
+    fn get_variable_prefers_the_preset_over_the_declared_default() {
+        let mut options = HashMap::new();
+        options.insert(
+            "melonds_console_mode".to_string(),
+            CString::new("DSi").unwrap(),
+        );
+        let mut host = host_with(options, false);
+        declare(
+            &mut host,
+            &[("melonds_console_mode", "Console Mode; DS|DSi")],
+        );
+
+        let (ok, value) = get(&mut host, "melonds_console_mode");
+        assert!(ok);
+        assert_eq!(unsafe { CStr::from_ptr(value) }.to_str().unwrap(), "DSi");
+    }
+
+    #[test]
+    fn get_variable_forgets_the_defaults_when_the_core_clears_its_declarations() {
+        let mut host = host_with(HashMap::new(), false);
+        declare(
+            &mut host,
+            &[("melonds_jit_enable", "JIT Enable; enabled|disabled")],
+        );
+        {
+            let _active = Active::bind(&mut host);
+            assert!(unsafe { environment(SET_VARIABLES, ptr::null_mut()) });
+        }
+
+        let (ok, value) = get(&mut host, "melonds_jit_enable");
+        assert!(!ok, "a cleared declaration still answered");
+        assert!(value.is_null());
+    }
+
+    #[test]
+    fn get_variable_has_no_default_for_a_declaration_without_values() {
+        let mut host = host_with(HashMap::new(), false);
+        declare(&mut host, &[("odd_key", "no values here")]);
+
+        let (ok, value) = get(&mut host, "odd_key");
+        assert!(!ok);
+        assert!(value.is_null());
     }
 
     #[test]
