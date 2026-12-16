@@ -4,13 +4,13 @@ Branche claude/disc-labels-20681, base origin/console-build 35f7def. Push/PR/rev
 
 ## Cases
 - [x] 1. Ledger
-- [ ] 2. floppy_set::system : NDS/PS1/PSP + test du périmètre
-- [ ] 3. disc_key.rs : clé PS1/PSP = stem exact, jamais de CRC
-- [ ] 4. Priorité floppy_set avant covers.rs (PS1/PSP), NDS chemin existant
-- [ ] 5. Images floppy-art NDS/PS1/PSP passées telles quelles (pas de Label::full)
-- [ ] 6. cargo test --workspace exit 0
+- [x] 2. floppy_set::system : NDS/PS1/PSP + test du périmètre
+- [x] 3. disc_key.rs : clé PS1/PSP = stem exact, jamais de CRC
+- [x] 4. Priorité floppy_set avant covers.rs (PS1/PSP), NDS chemin existant
+- [x] 5. Images floppy-art NDS/PS1/PSP passées telles quelles (pas de Label::full)
+- [~] 6. cargo test --workspace : rouge préexistant sur hôte Windows (slot-power device.rs c_int/fcntl hors cfg(unix), slot unix-only). Vérif faite : clippy slot --lib --profile test aarch64 (device / device,nds,romm) exit 0 ; tests floppy_set+disc_key+rom 7/7 via harnais Windows (make/update stubés), avec et sans nds
 - [ ] 7. Review (orchestrateur)
-- [ ] 8. Commits locaux
+- [x] 8. Commits locaux
 
 ## Brief
 

@@ -1,8 +1,9 @@
 //! Floppy's own label set (github.com/Mikasway/floppy-art): real label scans and logos from
 //! ScreenScraper (CC BY-NC-SA 4.0), one index per system mapping a dump's CRC32 (a Neo Geo set's
-//! name) to its pictures. Asked first for every cart; the older sources stay behind it for what
+//! name, a disc game's file name) to its pictures. Asked first for every cart; the older sources stay behind it for what
 //! it doesn't hold.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use slot_store::{Cart, Platform};
 
+use super::disc_key;
 use super::make;
 use super::rom;
 use crate::update::UpdateFail;
@@ -79,7 +81,7 @@ fn safe_path(p: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-'))
 }
 
-/// The set's name for a system, or None where it holds nothing (discs, the DS).
+/// The set's name for a system, or None where it holds nothing (the GBA video).
 pub fn system(platform: Platform) -> Option<&'static str> {
     Some(match platform {
         Platform::Gb => "GB",
@@ -91,6 +93,10 @@ pub fn system(platform: Platform) -> Option<&'static str> {
         Platform::Sms => "SMS",
         Platform::Gg => "GG",
         Platform::NeoGeo => "NEOGEO",
+        Platform::Ps1 => "PS1",
+        Platform::Psp => "PSP",
+        #[cfg(feature = "nds")]
+        Platform::Nds => "NDS",
         _ => return None,
     })
 }
@@ -178,6 +184,9 @@ fn bare_crc(path: &Path) -> Option<u32> {
 
 /// The keys a cart is looked up by, best first.
 fn keys(root: &Path, cart: &Cart, index: &SetIndex) -> Vec<String> {
+    if disc_key::is_disc(cart.platform) {
+        return disc_key::key(&cart.rom).into_iter().collect();
+    }
     if cart.platform == Platform::NeoGeo {
         let name = cart.stem.to_ascii_lowercase();
         let parent = (name.len().saturating_sub(3).max(3)..name.len())
@@ -219,7 +228,7 @@ pub fn label(
         return Ok(None);
     };
     if let Some(path) = &entry.real {
-        if let Some(png) = picture(fetch, path)?.and_then(|b| make::real_label(&b, cart.platform)) {
+        if let Some(png) = picture(fetch, path)?.and_then(|b| real(&b, cart.platform)) {
             return Ok(Some(png));
         }
     }
@@ -231,6 +240,23 @@ pub fn label(
         }
     }
     Ok(None)
+}
+
+/// The set's disc and DS pictures come cut to their label already: kept as they are, only made
+/// a PNG. The others are fitted to their cart's label.
+fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
+    let cut = match platform {
+        Platform::Ps1 | Platform::Psp => true,
+        #[cfg(feature = "nds")]
+        Platform::Nds => true,
+        _ => false,
+    };
+    if !cut {
+        return make::real_label(scan, platform);
+    }
+    make::as_png(scan)
+        .map(Cow::into_owned)
+        .filter(|png| png.starts_with(b"\x89PNG\r\n\x1a\n"))
 }
 
 fn picture(
@@ -269,11 +295,84 @@ mod tests {
     }
 
     #[test]
-    fn only_cartridge_systems_have_a_set() {
+    fn every_system_but_the_gba_video_has_a_set() {
         assert_eq!(system(Platform::Nes), Some("NES"));
         assert_eq!(system(Platform::NeoGeo), Some("NEOGEO"));
-        assert_eq!(system(Platform::Ps1), None);
-        assert_eq!(system(Platform::Psp), None);
+        assert_eq!(system(Platform::Ps1), Some("PS1"));
+        assert_eq!(system(Platform::Psp), Some("PSP"));
+        #[cfg(feature = "nds")]
+        assert_eq!(system(Platform::Nds), Some("NDS"));
+        let without: Vec<Platform> = Platform::ALL
+            .into_iter()
+            .filter(|p| system(*p).is_none())
+            .collect();
+        assert_eq!(without, vec![Platform::Gbav]);
+    }
+
+    fn tiny_png() -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, 3, 2);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .unwrap()
+                .write_image_data(&[7u8; 3 * 2 * 4])
+                .unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn a_disc_is_known_by_its_file_name_and_its_picture_kept_as_it_is() {
+        let root = std::env::temp_dir().join(format!("floppy-set-disc-{}", std::process::id()));
+        let dir = root.join("Roms/PS1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let rom = dir.join("Vagrant Story (USA) (v1.1).chd");
+        std::fs::write(&rom, b"not a disc image").unwrap();
+        let cart = Cart {
+            platform: Platform::Ps1,
+            stem: "Vagrant Story (USA) (v1.1)".into(),
+            rom,
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let json = r#"{"Vagrant Story (USA) (v1.1)":{"region":"us","support-texture":"files/ab/cd.webp"}}"#;
+        let index = SetIndex::parse(json).unwrap();
+        assert_eq!(
+            keys(&root, &cart, &index),
+            vec!["Vagrant Story (USA) (v1.1)"]
+        );
+
+        let png = tiny_png();
+        let mut asked = Vec::new();
+        let mut fetch = |url: &str| -> Result<Vec<u8>, UpdateFail> {
+            asked.push(url.to_string());
+            match url.strip_prefix(FLOPPY_ART) {
+                Some("PS1.json") => Ok(json.as_bytes().to_vec()),
+                Some("files/ab/cd.webp") => Ok(png.clone()),
+                _ => Err(UpdateFail::Download),
+            }
+        };
+        let made = label(&root, &cart, &mut fetch).unwrap();
+        assert_eq!(
+            made.as_deref(),
+            Some(&png[..]),
+            "passed through, not refitted"
+        );
+        assert!(asked.iter().all(|u| u.starts_with(FLOPPY_ART)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_disc_picture_that_is_no_image_is_refused() {
+        assert_eq!(real(b"<html>not found</html>", Platform::Psp), None);
+        let png = tiny_png();
+        assert_eq!(real(&png, Platform::Psp).as_deref(), Some(&png[..]));
+        assert_ne!(real(&png, Platform::Gba).as_deref(), Some(&png[..]));
     }
 
     #[test]
