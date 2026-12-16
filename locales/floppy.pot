@@ -1,0 +1,1598 @@
+# Floppy: the French for every English string the UI draws.
+# msgid is the English exactly as the code writes it; `{}` and `{n}` stand for a name or a
+# number the code puts in and must stay in the translation.
+# Extracted comments the generator reads (keep them):
+#   #. template  the string has `{}`/`{n}` and goes in TEMPLATES, not EXACT
+#   #. wrap      the generated Rust line is split over several lines
+# Regenerate crates/slot-ui/src/i18n_fr.rs with: python3 tools/i18n-fr.py
+msgid ""
+msgstr ""
+"Project-Id-Version: Floppy\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Achievements"
+msgstr ""
+
+#. wrap
+msgid "No achievements for this game yet"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Down"
+msgstr ""
+
+msgid "Left"
+msgstr ""
+
+msgid "Right"
+msgstr ""
+
+msgid "A Button"
+msgstr ""
+
+msgid "B Button"
+msgstr ""
+
+msgid "L Button"
+msgstr ""
+
+msgid "R Button"
+msgstr ""
+
+msgid "Select Button"
+msgstr ""
+
+msgid "Start Button"
+msgstr ""
+
+msgid "Turbo A"
+msgstr ""
+
+msgid "Turbo B"
+msgstr ""
+
+msgid "Save State"
+msgstr ""
+
+msgid "Load State"
+msgstr ""
+
+msgid "Screenshot"
+msgstr ""
+
+msgid "Brightness Up"
+msgstr ""
+
+msgid "Brightness Down"
+msgstr ""
+
+msgid "Blue Light Down"
+msgstr ""
+
+msgid "Blue Light Up"
+msgstr ""
+
+msgid "Palette Back"
+msgstr ""
+
+msgid "Palette Next"
+msgstr ""
+
+msgid "Shader Next"
+msgstr ""
+
+msgid "Shader Back"
+msgstr ""
+
+msgid "FF Toggle"
+msgstr ""
+
+msgid "Sunlight Up"
+msgstr ""
+
+msgid "Sunlight Down"
+msgstr ""
+
+msgid "Reset Game"
+msgstr ""
+
+msgid "Guide"
+msgstr ""
+
+msgid "Previous Shelf"
+msgstr ""
+
+msgid "Next Shelf"
+msgstr ""
+
+msgid "Favorite"
+msgstr ""
+
+msgid "Remove Recent"
+msgstr ""
+
+msgid "Previous"
+msgstr ""
+
+msgid "Next"
+msgstr ""
+
+msgid "Collections"
+msgstr ""
+
+msgid "1 min"
+msgstr ""
+
+msgid "12-Hour"
+msgstr ""
+
+msgid "24-Hour"
+msgstr ""
+
+msgid "About"
+msgstr ""
+
+msgid "Accept Self-Signed"
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Add to which collection?"
+msgstr ""
+
+msgid "Added"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "All Done"
+msgstr ""
+
+msgid "All Games"
+msgstr ""
+
+msgid "An update is available"
+msgstr ""
+
+msgid "Apply"
+msgstr ""
+
+msgid "Applying Labels"
+msgstr ""
+
+msgid "Australia"
+msgstr ""
+
+msgid "Authenticating"
+msgstr ""
+
+msgid "Auto-Join"
+msgstr ""
+
+msgid "Autodetect"
+msgstr ""
+
+msgid "Automatic"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "BaseOS did not see the update"
+msgstr ""
+
+msgid "BaseOS refused the update"
+msgstr ""
+
+msgid "Battery Display"
+msgstr ""
+
+msgid "Battery is low"
+msgstr ""
+
+msgid "Bezel"
+msgstr ""
+
+msgid "Bezels"
+msgstr ""
+
+msgid "Blue Light"
+msgstr ""
+
+msgid "Both"
+msgstr ""
+
+msgid "Brazil"
+msgstr ""
+
+msgid "Brightness"
+msgstr ""
+
+msgid "Caching New Labels"
+msgstr ""
+
+msgid "Can't reach"
+msgstr ""
+
+msgid "Can't write to SD card"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+msgid "Card is full"
+msgstr ""
+
+msgid "Card repair failed"
+msgstr ""
+
+msgid "Change"
+msgstr ""
+
+msgid "Charge the battery to repair"
+msgstr ""
+
+msgid "Check Wi-Fi in the System menu."
+msgstr ""
+
+msgid "Check for Updates"
+msgstr ""
+
+msgid "Check logs"
+msgstr ""
+
+msgid "Check the network has internet access."
+msgstr ""
+
+msgid "Checking for updates"
+msgstr ""
+
+msgid "Choose"
+msgstr ""
+
+msgid "City"
+msgstr ""
+
+msgid "Classic"
+msgstr ""
+
+msgid "Clear"
+msgstr ""
+
+msgid "Clock"
+msgstr ""
+
+msgid "Clock Not Set"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Color Correction"
+msgstr ""
+
+msgid "Connect"
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Connecting"
+msgstr ""
+
+msgid "Connecting to Wi-Fi"
+msgstr ""
+
+msgid "Contrast"
+msgstr ""
+
+msgid "Controls"
+msgstr ""
+
+msgid "Correction Off"
+msgstr ""
+
+msgid "Correction On"
+msgstr ""
+
+msgid "Could Not Connect"
+msgstr ""
+
+msgid "Could not connect"
+msgstr ""
+
+msgid "Could not check for updates"
+msgstr ""
+
+msgid "Could not fetch update info"
+msgstr ""
+
+msgid "Could not join Wi-Fi"
+msgstr ""
+
+msgid "Could not save the game"
+msgstr ""
+
+msgid "Crisp"
+msgstr ""
+
+msgid "Cursor"
+msgstr ""
+
+msgid "Custom"
+msgstr ""
+
+msgid "Custom Label"
+msgstr ""
+
+msgid "Custom Shell"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Date & Time"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Delete this save state?"
+msgstr ""
+
+msgid "Delete this screenshot?"
+msgstr ""
+
+msgid "Disconnect"
+msgstr ""
+
+msgid "Done"
+msgstr ""
+
+msgid "Dot"
+msgstr ""
+
+msgid "Download failed"
+msgstr ""
+
+msgid "Download kept failing"
+msgstr ""
+
+msgid "Drop"
+msgstr ""
+
+msgid "End Link"
+msgstr ""
+
+msgid "Enter Password"
+msgstr ""
+
+msgid "Enter a server first"
+msgstr ""
+
+msgid "Every button goes back to its default."
+msgstr ""
+
+msgid "Every shelf key goes back to its default."
+msgstr ""
+
+msgid "Every shortcut goes back to its default."
+msgstr ""
+
+msgid "Existing"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Mark as Finished (Hold X)"
+msgstr ""
+
+msgid "Cheats"
+msgstr ""
+
+msgid "Cheat on"
+msgstr ""
+
+msgid "Cheat off"
+msgstr ""
+
+msgid "Cheats Added"
+msgstr ""
+
+msgid "Finished Games"
+msgstr ""
+
+msgid "Exit Game"
+msgstr ""
+
+msgid "Expired"
+msgstr ""
+
+msgid "Fast Forward"
+msgstr ""
+
+msgid "Fast Forward Sound"
+msgstr ""
+
+msgid "Favorites"
+msgstr ""
+
+msgid "Fetch Box Art"
+msgstr ""
+
+msgid "Fetch Missing Art"
+msgstr ""
+
+msgid "Fetching Art"
+msgstr ""
+
+msgid "Fetching Box Art"
+msgstr ""
+
+msgid "Filter: CRT"
+msgstr ""
+
+msgid "Filter: Crisp"
+msgstr ""
+
+msgid "Filter: LCD 1x"
+msgstr ""
+
+msgid "Filter: LCD PSP"
+msgstr ""
+
+msgid "Filter: Scanlines"
+msgstr ""
+
+msgid "Filter: Sharp"
+msgstr ""
+
+msgid "Filter: Smooth"
+msgstr ""
+
+msgid "Finish"
+msgstr ""
+
+msgid "Fit"
+msgstr ""
+
+msgid "Forget"
+msgstr ""
+
+msgid "Frame Blending"
+msgstr ""
+
+msgid "Free some space, then try again."
+msgstr ""
+
+msgid "Full Screen"
+msgstr ""
+
+msgid "Game Reset"
+msgstr ""
+
+msgid "Game Titles"
+msgstr ""
+
+msgid "Game is gone from the server"
+msgstr ""
+
+msgid "Gamebit failed"
+msgstr ""
+
+msgid "Gamebit has stopped."
+msgstr ""
+
+msgid "Gameplay"
+msgstr ""
+
+msgid "GBC only"
+msgstr ""
+
+msgid "General"
+msgstr ""
+
+msgid "Germany"
+msgstr ""
+
+msgid "Getting IP"
+msgstr ""
+
+msgid "Ghosting"
+msgstr ""
+
+msgid "Glitter"
+msgstr ""
+
+msgid "Grid"
+msgstr ""
+
+msgid "Guide Help"
+msgstr ""
+
+msgid "Handwritten"
+msgstr ""
+
+msgid "Help"
+msgstr ""
+
+msgid "Hide"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+msgid "Host"
+msgstr ""
+
+msgid "IP Address"
+msgstr ""
+
+msgid "Icon"
+msgstr ""
+
+msgid "In-Game"
+msgstr ""
+
+msgid "Install"
+msgstr ""
+
+msgid "Installs off on server"
+msgstr ""
+
+msgid "Integer"
+msgstr ""
+
+msgid "Invalid Password"
+msgstr ""
+
+msgid "Invalid Port"
+msgstr ""
+
+msgid "It cannot be brought back."
+msgstr ""
+
+msgid "Italy"
+msgstr ""
+
+msgid "Japan"
+msgstr ""
+
+msgid "Join"
+msgstr ""
+
+msgid "Join a Wi-Fi network first."
+msgstr ""
+
+msgid "Keep"
+msgstr ""
+
+msgid "Keyboard Help"
+msgstr ""
+
+msgid "Kid Mode"
+msgstr ""
+
+msgid "Kid Mode is off until restart"
+msgstr ""
+
+msgid "Kid Shelf"
+msgstr ""
+
+msgid "Label Color"
+msgstr ""
+
+msgid "Label Hex"
+msgstr ""
+
+msgid "Label Printer"
+msgstr ""
+
+msgid "Language"
+msgstr ""
+
+msgid "Leave it empty for an open network"
+msgstr ""
+
+msgid "Left Stick as D-Pad"
+msgstr ""
+
+msgid "Lid"
+msgstr ""
+
+msgid "Lid Power Off"
+msgstr ""
+
+msgid "Light"
+msgstr ""
+
+msgid "Link"
+msgstr ""
+
+msgid "Link ended"
+msgstr ""
+
+msgid "Linked"
+msgstr ""
+
+msgid "Load"
+msgstr ""
+
+msgid "Logo Only"
+msgstr ""
+
+msgid "Lost the connection"
+msgstr ""
+
+msgid "Mix"
+msgstr ""
+
+msgid "Move"
+msgstr ""
+
+msgid "Multi-file ROMs are not supported"
+msgstr ""
+
+msgid "NO WI-FI"
+msgstr ""
+
+msgid "Name already exists, use a different name"
+msgstr ""
+
+msgid "Name not allowed, use a different name"
+msgstr ""
+
+msgid "Netherlands"
+msgstr ""
+
+msgid "Network"
+msgstr ""
+
+msgid "Network Name"
+msgstr ""
+
+msgid "Network forgotten"
+msgstr ""
+
+msgid "New Collection"
+msgstr ""
+
+msgid "Nickname"
+msgstr ""
+
+msgid "No Art Found"
+msgstr ""
+
+msgid "No Connection"
+msgstr ""
+
+msgid "No IP Address"
+msgstr ""
+
+msgid "No New Labels"
+msgstr ""
+
+msgid "No Other Labels"
+msgstr ""
+
+msgid "No link support"
+msgstr ""
+
+msgid "No one joined, try again"
+msgstr ""
+
+msgid "None"
+msgstr ""
+
+msgid "Not Connected"
+msgstr ""
+
+msgid "Not connected"
+msgstr ""
+
+msgid "Not Set"
+msgstr ""
+
+msgid "Not enough space on the card"
+msgstr ""
+
+msgid "Not now"
+msgstr ""
+
+msgid "Notched"
+msgstr ""
+
+msgid "Nothing was changed. Try again later."
+msgstr ""
+
+msgid "Number of frames"
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "On"
+msgstr ""
+
+msgid "One Shelf"
+msgstr ""
+
+msgid "Open"
+msgstr ""
+
+msgid "Or enter"
+msgstr ""
+
+msgid "Other Network"
+msgstr ""
+
+msgid "Overlay"
+msgstr ""
+
+msgid "Overlays"
+msgstr ""
+
+msgid "Pair"
+msgstr ""
+
+msgid "Paired"
+msgstr ""
+
+msgid "Pairing"
+msgstr ""
+
+msgid "Pairing lacks permissions"
+msgstr ""
+
+msgid "Password"
+msgstr ""
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Pick"
+msgstr ""
+
+msgid "Picture: 4:3"
+msgstr ""
+
+msgid "Picture: Fill"
+msgstr ""
+
+msgid "Finished!"
+msgstr ""
+
+msgid "Not finished"
+msgstr ""
+
+msgid "Player 1"
+msgstr ""
+
+msgid "Please switch to gpSP"
+msgstr ""
+
+msgid "Please switch to mGBA"
+msgstr ""
+
+msgid "Plug in before updating BaseOS. A installs anyway."
+msgstr ""
+
+msgid "Powering Down"
+msgstr ""
+
+msgid "Press SELECT + START to repair"
+msgstr ""
+
+msgid "Progress is not being saved"
+msgstr ""
+
+msgid "Protocol"
+msgstr ""
+
+msgid "Range"
+msgstr ""
+
+msgid "Real Label"
+msgstr ""
+
+msgid "Recents"
+msgstr ""
+
+msgid "Recording"
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+msgid "Repair"
+msgstr ""
+
+msgid "Repair the SD card?"
+msgstr ""
+
+msgid "Repairing SD Card"
+msgstr ""
+
+msgid "Reset"
+msgstr ""
+
+msgid "Reset All"
+msgstr ""
+
+msgid "Reset all controls?"
+msgstr ""
+
+msgid "Reset all shelf keys?"
+msgstr ""
+
+msgid "Reset all shortcuts?"
+msgstr ""
+
+msgid "Restart"
+msgstr ""
+
+msgid "Restarting"
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Resume on Insert"
+msgstr ""
+
+msgid "Resume on Power On"
+msgstr ""
+
+msgid "Retry"
+msgstr ""
+
+msgid "Rewind"
+msgstr ""
+
+msgid "Rounded"
+msgstr ""
+
+msgid "Rumble"
+msgstr ""
+
+msgid "SCAN OR GO TO"
+msgstr ""
+
+msgid "SD Card"
+msgstr ""
+
+msgid "SD card repaired"
+msgstr ""
+
+msgid "SP Screen"
+msgstr ""
+
+msgid "Scale"
+msgstr ""
+
+msgid "Scan"
+msgstr ""
+
+msgid "Scan for Networks"
+msgstr ""
+
+msgid "Scan with"
+msgstr ""
+
+msgid "Scandinavia"
+msgstr ""
+
+msgid "Scanlines"
+msgstr ""
+
+msgid "Scanning for networks"
+msgstr ""
+
+msgid "Screen"
+msgstr ""
+
+msgid "Screenshot Captured"
+msgstr ""
+
+msgid "Screenshot Failed"
+msgstr ""
+
+msgid "Screenshots"
+msgstr ""
+
+msgid "Scroll"
+msgstr ""
+
+msgid "Select"
+msgstr ""
+
+msgid "SELECT"
+msgstr ""
+
+msgid "START"
+msgstr ""
+
+msgid "Server"
+msgstr ""
+
+msgid "Set"
+msgstr ""
+
+msgid "Set Automatically"
+msgstr ""
+
+msgid "Set Server before pairing."
+msgstr ""
+
+msgid "Set the clock"
+msgstr ""
+
+msgid "Set the date and time, then try again."
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Settings and editing lock."
+msgstr ""
+
+msgid "Shader"
+msgstr ""
+
+msgid "Shader: Dot"
+msgstr ""
+
+msgid "Shader: Grid"
+msgstr ""
+
+msgid "Shader: LCD"
+msgstr ""
+
+msgid "Shader: Off"
+msgstr ""
+
+msgid "Shader: Shimmerless"
+msgstr ""
+
+msgid "Shader: Simpletex"
+msgstr ""
+
+msgid "Shape"
+msgstr ""
+
+msgid "Sharp"
+msgstr ""
+
+msgid "Shelf"
+msgstr ""
+
+msgid "Shelf Mode"
+msgstr ""
+
+msgid "Shelves"
+msgstr ""
+
+msgid "Shell Color"
+msgstr ""
+
+msgid "Shell Hex"
+msgstr ""
+
+msgid "Shift"
+msgstr ""
+
+msgid "Shortcuts"
+msgstr ""
+
+msgid "Show"
+msgstr ""
+
+msgid "Skip"
+msgstr ""
+
+msgid "Smooth"
+msgstr ""
+
+msgid "Solid"
+msgstr ""
+
+msgid "Space"
+msgstr ""
+
+msgid "Spain"
+msgstr ""
+
+msgid "State Loaded"
+msgstr ""
+
+msgid "State Saved"
+msgstr ""
+
+msgid "States"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Start"
+msgstr ""
+
+msgid "Stop"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Stopping"
+msgstr ""
+
+msgid "Stretch"
+msgstr ""
+
+msgid "Supports single button and MENU+button."
+msgstr ""
+
+msgid "Supports single button and two button chords."
+msgstr ""
+
+msgid "Swap"
+msgstr ""
+
+msgid "Sweden"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "The cable came loose"
+msgstr ""
+
+msgid "The download was damaged"
+msgstr ""
+
+msgid "The radio did not come up"
+msgstr ""
+
+msgid "The update could not be read"
+msgstr ""
+
+msgid "Theme"
+msgstr ""
+
+msgid "Pixel Mode"
+msgstr ""
+
+msgid "Boot Screen"
+msgstr ""
+
+msgid "Original"
+msgstr ""
+
+msgid "They cannot be brought back."
+msgstr ""
+
+msgid "This device has no Wi-Fi"
+msgstr ""
+
+msgid "Tick"
+msgstr ""
+
+msgid "Time"
+msgstr ""
+
+msgid "To unlock, hold START, SELECT, L2 and R2"
+msgstr ""
+
+msgid "Tools"
+msgstr ""
+
+msgid "Try again later."
+msgstr ""
+
+msgid "Turn On"
+msgstr ""
+
+msgid "Turn on Kid Mode?"
+msgstr ""
+
+msgid "Turn on Wi-Fi to see networks"
+msgstr ""
+
+msgid "Undo Load"
+msgstr ""
+
+msgid "Undo Reset"
+msgstr ""
+
+msgid "Undo Save"
+msgstr ""
+
+msgid "Unselect"
+msgstr ""
+
+msgid "Move here"
+msgstr ""
+
+msgid "Hold: Remove"
+msgstr ""
+
+msgid "Visibility"
+msgstr ""
+
+msgid "This game's screen"
+msgstr ""
+
+msgid "Game filter"
+msgstr ""
+
+msgid "Game framing"
+msgstr ""
+
+msgid "Restore console settings"
+msgstr ""
+
+msgid "Hide games"
+msgstr ""
+
+msgid "Show games"
+msgstr ""
+
+msgid "Hide shelf"
+msgstr ""
+
+msgid "Show shelf"
+msgstr ""
+
+msgid "Games hidden"
+msgstr ""
+
+msgid "Games shown"
+msgstr ""
+
+msgid "Shelf hidden"
+msgstr ""
+
+msgid "Shelf shown"
+msgstr ""
+
+msgid "Unsupported file type"
+msgstr ""
+
+msgid "Updates are available"
+msgstr ""
+
+msgid "View"
+msgstr ""
+
+msgid "WILL APPLY"
+msgstr ""
+
+msgid "Waiting"
+msgstr ""
+
+msgid "Waiting for a friend"
+msgstr ""
+
+msgid "Wallpaper"
+msgstr ""
+
+msgid "Wallpaper Tint"
+msgstr ""
+
+msgid "Wallpaper Tint: 25%"
+msgstr ""
+
+msgid "Wallpaper Tint: 45%"
+msgstr ""
+
+msgid "Wallpaper Tint: 65%"
+msgstr ""
+
+msgid "Wallpaper Tint: Off"
+msgstr ""
+
+msgid "Wallpapers"
+msgstr ""
+
+msgid "Wi-Fi Lost"
+msgstr ""
+
+msgid "Wi-Fi Off"
+msgstr ""
+
+msgid "World"
+msgstr ""
+
+msgid "Wrap"
+msgstr ""
+
+msgid "Write"
+msgstr ""
+
+msgid "Wrong Password"
+msgstr ""
+
+msgid "Your friend unplugged"
+msgstr ""
+
+msgid "Your phone"
+msgstr ""
+
+msgid "Zip could not be read"
+msgstr ""
+
+msgid "Zip holds more than one ROM"
+msgstr ""
+
+msgid "Zip holds no playable ROM"
+msgstr ""
+
+msgid "Zoom Out"
+msgstr ""
+
+msgid "just now"
+msgstr ""
+
+msgid "or later needed"
+msgstr ""
+
+msgid "Floppy is up to date"
+msgstr ""
+
+msgid "slot only plays GB, GBC and GBA"
+msgstr ""
+
+msgid "Floppy restarts when it is done."
+msgstr ""
+
+msgid "Game Boy grey"
+msgstr ""
+
+msgid "Game Boy black"
+msgstr ""
+
+msgid "Game Boy Color clear"
+msgstr ""
+
+msgid "Boktai clear"
+msgstr ""
+
+msgid "Disc"
+msgstr ""
+
+msgid "Replace All Art"
+msgstr ""
+
+msgid "1 cart will be redone"
+msgstr ""
+
+msgid "1 cart has no art"
+msgstr ""
+
+msgid "the server"
+msgstr ""
+
+msgid "was denied"
+msgstr ""
+
+msgid "expired"
+msgstr ""
+
+msgid "while turning on."
+msgstr ""
+
+msgid "Pan"
+msgstr ""
+
+msgid "Multi"
+msgstr ""
+
+msgid "Drill Dozer red"
+msgstr ""
+
+msgid "Yoshi green"
+msgstr ""
+
+msgid "Made in Wario white"
+msgstr ""
+
+msgid "Kirby pink"
+msgstr ""
+
+msgid "Pinball yellow"
+msgstr ""
+
+msgid "Advance charcoal"
+msgstr ""
+
+msgid "Advance Video grey"
+msgstr ""
+
+msgid "WarioWare smoke"
+msgstr ""
+
+msgid "BIOS does not match"
+msgstr ""
+
+msgid "SNES Core"
+msgstr ""
+
+msgid "Neo Geo BIOS"
+msgstr ""
+
+msgid "Neo Geo Region"
+msgstr ""
+
+msgid "Preemptive Frames"
+msgstr ""
+
+msgid "Sync"
+msgstr ""
+
+msgid "Linked Consoles"
+msgstr ""
+
+msgid "Sync Now"
+msgstr ""
+
+msgid "Link a Console"
+msgstr ""
+
+msgid "Enter a Code"
+msgstr ""
+
+msgid "Unlink This Console"
+msgstr ""
+
+msgid "Console linked"
+msgstr ""
+
+msgid "Wrong code"
+msgstr ""
+
+msgid "No console found"
+msgstr ""
+
+msgid "Synced"
+msgstr ""
+
+msgid "Already in sync"
+msgstr ""
+
+msgid "Sync failed"
+msgstr ""
+
+msgid "Console unlinked"
+msgstr ""
+
+msgid "Syncing"
+msgstr ""
+
+msgid "Failed"
+msgstr ""
+
+msgid "Never"
+msgstr ""
+
+msgid "Just Now"
+msgstr ""
+
+msgid "Code"
+msgstr ""
+
+msgid "Account"
+msgstr ""
+
+msgid "Sign In"
+msgstr ""
+
+msgid "Sign Out"
+msgstr ""
+
+msgid "Not Signed In"
+msgstr ""
+
+msgid "RetroAchievements Username"
+msgstr ""
+
+msgid "RetroAchievements Password"
+msgstr ""
+
+msgid "Type something first"
+msgstr ""
+
+msgid "Too long"
+msgstr ""
+
+msgid "Signing in"
+msgstr ""
+
+msgid "RetroAchievements is checking."
+msgstr ""
+
+msgid "Signed in"
+msgstr ""
+
+msgid "Wrong username or password"
+msgstr ""
+
+#. wrap
+msgid "RetroAchievements refused them. Try again."
+msgstr ""
+
+msgid "Could not reach RetroAchievements"
+msgstr ""
+
+msgid "Sign-in failed"
+msgstr ""
+
+msgid "Signing out"
+msgstr ""
+
+msgid "Unlocks are saved first."
+msgstr ""
+
+msgid "Could not sign out"
+msgstr ""
+
+msgid "The card could not be written."
+msgstr ""
+
+#. template
+#. wrap
+msgid "All {n} achievements unlocked"
+msgstr ""
+
+#. template
+#. wrap
+msgid "You have {n} of {n} achievements unlocked"
+msgstr ""
+
+#. template
+#. wrap
+msgid "You have {n} of {n} achievements unlocked ({n} unsupported)"
+msgstr ""
+
+#. template
+msgid "{}+UP"
+msgstr ""
+
+#. template
+msgid "{}+DOWN"
+msgstr ""
+
+#. template
+msgid "{}+LEFT"
+msgstr ""
+
+#. template
+msgid "{}+RIGHT"
+msgstr ""
+
+#. template
+msgid "{n} carts will be redone"
+msgstr ""
+
+#. template
+msgid "{n} carts have no art"
+msgstr ""
+
+#. template
+msgid "{n} of {n}"
+msgstr ""
+
+#. template
+msgid "{n}/{n} finished"
+msgstr ""
+
+#. template
+msgid "{} was forgotten"
+msgstr ""
+
+#. template
+msgid "{} wants to play"
+msgstr ""
+
+#. template
+msgid "{} is the latest version."
+msgstr ""
+
+#. template
+msgid "{n} hr ago"
+msgstr ""
+
+#. template
+msgid "{n} min ago"
+msgstr ""
+
+#. template
+msgid "{n} selected"
+msgstr ""
+
+#. template
+msgid "Added {} to {}"
+msgstr ""
+
+#. template
+msgid "Added to {}"
+msgstr ""
+
+#. template
+msgid "Add {}"
+msgstr ""
+
+#. template
+msgid "Delete {} screenshots?"
+msgstr ""
+
+#. template
+msgid "Forget {}?"
+msgstr ""
+
+#. template
+msgid "Move {}"
+msgstr ""
+
+#. template
+msgid "Remove last game from {}?"
+msgstr ""
+
+#. template
+msgid "Remove from {}?"
+msgstr ""
+
+#. template
+msgid "Removed from {}"
+msgstr ""
+
+#. template
+msgid "RomM refused the request ({})"
+msgstr ""
+
+#. template
+msgid "Same as Console {}"
+msgstr ""
+
+#. template
+msgid "Same as {}"
+msgstr ""
+
+#. template
+msgid "{} WANTS TO PLAY"
+msgstr ""
+
+#. template
+msgid "Floppy on {}"
+msgstr ""
+
+#. template
+msgid "{} Min Ago"
+msgstr ""
+
+#. template
+msgid "{} H Ago"
+msgstr ""
+
+#. template
+msgid "{} D Ago"
+msgstr ""
+
+#. template
+msgid "{} Consoles"
+msgstr ""
+
+#. template
+msgid "Achievements are on for {}."
+msgstr ""
