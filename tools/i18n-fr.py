@@ -1,8 +1,10 @@
 # The French dictionary lives in locales/fr.po (msgid = the English the code writes, msgstr =
 # the French). This reads it and writes crates/slot-ui/src/i18n_fr.rs. Run: python3 tools/i18n-fr.py
-# Entries marked `#. template` (they hold `{}`/`{n}`) go in TEMPLATES, the rest in EXACT;
-# `#. wrap` splits the Rust tuple over several lines. Untranslated and fuzzy entries are skipped.
+# An English with a `{` in it (`{}`/`{n}`) goes in TEMPLATES, the rest in EXACT; its `#. template`
+# comment only tells the translator, and the run stops if the two disagree. `#. wrap` splits the
+# Rust tuple over several lines. Untranslated and fuzzy entries are skipped, and listed.
 # Stdlib only: a minimal .po reader, no gettext tooling needed.
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,7 +41,7 @@ def read_po(path):
             flush()
             cur, field = {'comments': [], 'flags': []}, None
         if line.startswith('#.'):
-            cur['comments'].append(line[2:].strip())
+            cur['comments'] += [w for w in re.split(r'[\s,]+', line[2:]) if w]
         elif line.startswith('#,'):
             cur['flags'] += [f.strip() for f in line[2:].split(',')]
         elif line.startswith('#'):
@@ -58,11 +60,19 @@ def read_po(path):
     return entries
 
 
-ex, te = [], []
+ex, te, skipped, wrong = [], [], [], []
 for e in read_po(ROOT / 'locales/fr.po'):
     if not e.get('msgstr') or 'fuzzy' in e['flags']:
+        skipped.append(e['msgid'])
         continue
-    (te if 'template' in e['comments'] else ex).append((e['msgid'], e['msgstr'], 'wrap' in e['comments']))
+    template = '{' in e['msgid']
+    if template != ('template' in e['comments']):
+        wrong.append(e['msgid'])
+    (te if template else ex).append((e['msgid'], e['msgstr'], 'wrap' in e['comments']))
+for k in skipped:
+    print('SKIPPED (untranslated or fuzzy):', k)
+if wrong:
+    raise SystemExit('`#. template` must mark exactly the msgids with a `{`: ' + ', '.join(map(repr, wrong)))
 
 keys = {k for k, _, _ in ex}
 assert len(keys) == len(ex), [k for k in keys if [a for a, _, _ in ex].count(k) > 1]
