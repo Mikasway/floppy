@@ -580,8 +580,8 @@ const GBA_K: f32 = 1.13;
 pub fn seats(shell: Option<GbShell>) -> Seats {
     match shell {
         // Its two sockets GBA_K times as big, side by side right of its ROM, under R5 and above
-        // the silk logo, the gpSP one just over the foot of the QFP.
-        None => shrunk(seats_on(139.0, 215.0, 90.0, (BOARD_W, BOARD_H)), GBA_K),
+        // the silk logo a pixel clear of R5, the gpSP one just over the foot of the QFP.
+        None => shrunk(seats_on(139.0, 215.0, 91.0, (BOARD_W, BOARD_H)), GBA_K),
         Some(_) => GB_SEATS,
     }
 }

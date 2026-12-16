@@ -517,7 +517,8 @@ fn the_gba_sockets_leave_r5_and_the_qfp_in_sight() {
         let h = (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
         w * h
     };
-    let r5 = [189.0, 68.0, 203.0, 90.0];
+    // R5 with the one pixel of board to leave clear under it.
+    let r5 = [189.0, 68.0, 203.0, 91.0];
     let qfp = [265.0, 55.0, 322.0, 97.0];
     let pins = [265.0, 55.0, 322.0, 64.0];
     let qfp_area = (qfp[2] - qfp[0]) * (qfp[3] - qfp[1]);
@@ -525,10 +526,17 @@ fn the_gba_sockets_leave_r5_and_the_qfp_in_sight() {
         let (x, y) = s.at(board, s.socket_u[place], s.socket_v);
         let (w, h) = s.socket_size;
         let socket = [x, y, x + w, y + h];
+        assert!(
+            socket[0] >= 0.0
+                && socket[1] >= 0.0
+                && socket[2] <= BOARD_W as f32
+                && socket[3] <= BOARD_H as f32,
+            "socket {place} leaves the board: {socket:?}"
+        );
         assert_eq!(
             overlap(socket, r5),
             0.0,
-            "socket {place} covers R5: {socket:?}"
+            "socket {place} is not a pixel clear of R5: {socket:?}"
         );
         assert_eq!(
             overlap(socket, pins),
