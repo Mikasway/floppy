@@ -1,5 +1,6 @@
 //! locales/fr.po is the French; crates/slot-ui/src/i18n_fr.rs is generated from it by
 //! tools/i18n-fr.py. A .po edited (by hand or by Weblate) without rerunning the script fails here,
+//! a msgstr emptied or marked fuzzy included (the game must then draw the English),
 //! and so does a floppy.pot whose msgids drifted from fr.po's.
 
 use slot_ui::i18n::{lang, set_lang, tr, Lang};
@@ -100,7 +101,8 @@ fn fill(pattern: &str, values: &[String]) -> String {
     out
 }
 
-/// A stand-in for each hole: digits for `{n}`, a name for `{}`.
+/// A stand-in for each hole: digits for `{n}`, a name for `{}`. Any other `{` is plain text,
+/// as in the game's `holes()` and the script's `\{n?\}`.
 fn holes(pattern: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = pattern;
@@ -109,9 +111,11 @@ fn holes(pattern: &str) -> Vec<String> {
         if rest.starts_with("{n}") {
             out.push(format!("{}", 7 + out.len()));
             rest = &rest[3..];
-        } else {
+        } else if rest.starts_with("{}") {
             out.push(format!("Zelda{}", out.len()));
             rest = &rest[2..];
+        } else {
+            rest = &rest[1..];
         }
     }
     out
@@ -127,9 +131,11 @@ fn every_translation_in_fr_po_is_what_the_game_draws() {
     let po = entries(PO);
     assert!(po.len() > 400, "fr.po read as {} entries", po.len());
     let mut wrong = Vec::new();
-    for e in po.iter().filter(|e| !e.str.is_empty() && !e.fuzzy) {
+    for e in &po {
         let values = holes(&e.id);
-        let (en, fr) = (fill(&e.id, &values), fill(&e.str, &values));
+        let en = fill(&e.id, &values);
+        // Untranslated or fuzzy: the script skips it, so the game must draw the English.
+        let fr = if e.str.is_empty() || e.fuzzy { en.clone() } else { fill(&e.str, &values) };
         let got = tr(&en);
         if got != fr {
             wrong.push(format!("{en:?}: fr.po says {fr:?}, the game draws {got:?}"));

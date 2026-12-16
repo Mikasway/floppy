@@ -1,8 +1,8 @@
 # The French dictionary lives in locales/fr.po (msgid = the English the code writes, msgstr =
 # the French). This reads it and writes crates/slot-ui/src/i18n_fr.rs. Run: python3 tools/i18n-fr.py
-# An English with a `{` in it (`{}`/`{n}`) goes in TEMPLATES, the rest in EXACT; its `#. template`
-# comment only tells the translator, and the run stops if the two disagree. `#. wrap` splits the
-# Rust tuple over several lines. Untranslated and fuzzy entries are skipped, and listed.
+# An English with a `{}`/`{n}` hole in it goes in TEMPLATES, the rest in EXACT; its `#. template`
+# line only tells the translator, and the run stops if the two disagree. A `#. wrap` line splits the
+# Rust tuple over several lines; any other `#.` comment is the translator's and is ignored. Untranslated and fuzzy entries are skipped, and listed.
 # Stdlib only: a minimal .po reader, no gettext tooling needed.
 import re
 from pathlib import Path
@@ -41,7 +41,8 @@ def read_po(path):
             flush()
             cur, field = {'comments': [], 'flags': []}, None
         if line.startswith('#.'):
-            cur['comments'] += [w for w in re.split(r'[\s,]+', line[2:]) if w]
+            if line[2:].strip() in ('template', 'wrap'):
+                cur['comments'].append(line[2:].strip())
         elif line.startswith('#,'):
             cur['flags'] += [f.strip() for f in line[2:].split(',')]
         elif line.startswith('#'):
@@ -65,14 +66,14 @@ for e in read_po(ROOT / 'locales/fr.po'):
     if not e.get('msgstr') or 'fuzzy' in e['flags']:
         skipped.append(e['msgid'])
         continue
-    template = '{' in e['msgid']
+    template = re.search(r'\{n?\}', e['msgid']) is not None
     if template != ('template' in e['comments']):
         wrong.append(e['msgid'])
     (te if template else ex).append((e['msgid'], e['msgstr'], 'wrap' in e['comments']))
 for k in skipped:
     print('SKIPPED (untranslated or fuzzy):', k)
 if wrong:
-    raise SystemExit('`#. template` must mark exactly the msgids with a `{`: ' + ', '.join(map(repr, wrong)))
+    raise SystemExit('`#. template` must mark exactly the msgids with a `{}`/`{n}` hole: ' + ', '.join(map(repr, wrong)))
 
 keys = {k for k, _, _ in ex}
 assert len(keys) == len(ex), [k for k in keys if [a for a, _, _ in ex].count(k) > 1]
