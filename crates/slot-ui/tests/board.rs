@@ -7,6 +7,11 @@ use slot_ui::{
     SOCKET_W, TURN_PAD,
 };
 
+/// `n` bitmap pixels on a core socket's or chip's face, drawn 1.5 times its bitmap's size.
+fn big(n: u32) -> u32 {
+    (n as f32 * 1.5).round() as u32
+}
+
 fn cart(stem: &str, code: &str) -> Cart {
     Cart {
         platform: Platform::Gba,
@@ -258,7 +263,7 @@ fn board_units_land_on_the_panel_at_one_and_a_half_times() {
 fn a_socket_names_its_core_and_stays_open_in_the_middle() {
     for core in Core::ALL {
         let face = socket_face(core);
-        assert_eq!((face.w, face.h), (SOCKET_W, SOCKET_H));
+        assert_eq!((face.w, face.h), (big(SOCKET_W), big(SOCKET_H)));
     }
     assert_ne!(
         socket_face(Core::Mgba).rgba,
@@ -278,14 +283,15 @@ fn the_chip_is_padded_clear_on_every_side() {
         let face = chip_face(core);
         assert_eq!(
             (face.w, face.h),
-            (CHIP_W + 2 * TURN_PAD, CHIP_H + 2 * TURN_PAD)
+            (
+                big(CHIP_W) + 2 * big(TURN_PAD),
+                big(CHIP_H) + 2 * big(TURN_PAD)
+            )
         );
         for y in 0..face.h {
             for x in 0..face.w {
-                let ring = x < TURN_PAD
-                    || y < TURN_PAD
-                    || x >= face.w - TURN_PAD
-                    || y >= face.h - TURN_PAD;
+                let pad = big(TURN_PAD);
+                let ring = x < pad || y < pad || x >= face.w - pad || y >= face.h - pad;
                 if ring {
                     assert_eq!(alpha(&face, x, y), 0, "{core:?} is not clear at {x},{y}");
                 }
@@ -361,7 +367,10 @@ fn a_versioned_chip_and_socket_keep_their_lowercase_v() {
     let chip = slot_ui::chip_face_text("v1.12.0");
     assert_eq!(
         (chip.w, chip.h),
-        (CHIP_W + 2 * TURN_PAD, CHIP_H + 2 * TURN_PAD)
+        (
+            big(CHIP_W) + 2 * big(TURN_PAD),
+            big(CHIP_H) + 2 * big(TURN_PAD)
+        )
     );
     assert_ne!(
         chip.rgba,
@@ -374,7 +383,7 @@ fn a_versioned_chip_and_socket_keep_their_lowercase_v() {
         "the chip carries no version"
     );
     let socket = slot_ui::socket_face_text("v1.10.0");
-    assert_eq!((socket.w, socket.h), (SOCKET_W, SOCKET_H));
+    assert_eq!((socket.w, socket.h), (big(SOCKET_W), big(SOCKET_H)));
     assert_ne!(
         socket.rgba,
         slot_ui::socket_face_text("V1.10.0").rgba,
@@ -465,13 +474,91 @@ fn a_gba_cart_keeps_the_gba_picker_geometry() {
             slot_ui::lid_from(canvas, shelf, p)
         );
     }
-    assert_eq!(slot_ui::seats(None), slot_ui::GBA_SEATS);
+    // Its two sockets 1.13 times the GBA board's, side by side on the board, clear of each other.
+    let s = slot_ui::seats(None);
+    let g = slot_ui::GBA_SEATS;
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+    assert!(near(s.scale, 1.13));
+    assert!(
+        near(s.socket_size.0, g.socket_size.0 * 1.13)
+            && near(s.socket_size.1, g.socket_size.1 * 1.13)
+    );
+    assert!(near(s.chip_size.0, g.chip_size.0 * 1.13) && near(s.chip_size.1, g.chip_size.1 * 1.13));
+    let board = Placed {
+        x: 0.0,
+        y: 0.0,
+        w: BOARD_W as f32,
+        h: BOARD_H as f32,
+    };
+    let (x0, y) = s.at(board, s.socket_u[0], s.socket_v);
+    let (x1, _) = s.at(board, s.socket_u[1], s.socket_v);
+    let (w, h) = s.socket_size;
+    assert!(x0 >= 0.0 && x0 + w <= x1, "the sockets overlap");
+    assert!(
+        x1 + w <= board.w && y >= 0.0 && y + h <= board.h,
+        "a socket leaves the board"
+    );
+}
+
+/// The GBA board's sockets leave its PCB's parts in sight: R5 (its label and its pads) whole, and
+/// the QFP right of it (its pin row whole, its body all but its foot), as `assets/board.png` draws
+/// them: R5 over x 189..203, y 68..90, the QFP's outline over x 265..322, y 55..97.
+#[test]
+fn the_gba_sockets_leave_r5_and_the_qfp_in_sight() {
+    let s = slot_ui::seats(None);
+    let board = Placed {
+        x: 0.0,
+        y: 0.0,
+        w: BOARD_W as f32,
+        h: BOARD_H as f32,
+    };
+    let overlap = |a: [f32; 4], b: [f32; 4]| {
+        let w = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0);
+        let h = (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
+        w * h
+    };
+    // R5 with the one pixel of board to leave clear under it.
+    let r5 = [189.0, 68.0, 203.0, 91.0];
+    let qfp = [265.0, 55.0, 322.0, 97.0];
+    let pins = [265.0, 55.0, 322.0, 64.0];
+    let qfp_area = (qfp[2] - qfp[0]) * (qfp[3] - qfp[1]);
+    for place in 0..2 {
+        let (x, y) = s.at(board, s.socket_u[place], s.socket_v);
+        let (w, h) = s.socket_size;
+        let socket = [x, y, x + w, y + h];
+        assert!(
+            socket[0] >= 0.0
+                && socket[1] >= 0.0
+                && socket[2] <= BOARD_W as f32
+                && socket[3] <= BOARD_H as f32,
+            "socket {place} leaves the board: {socket:?}"
+        );
+        assert_eq!(
+            overlap(socket, r5),
+            0.0,
+            "socket {place} is not a pixel clear of R5: {socket:?}"
+        );
+        assert_eq!(
+            overlap(socket, pins),
+            0.0,
+            "socket {place} covers the QFP's pins: {socket:?}"
+        );
+        assert!(
+            overlap(socket, qfp) <= qfp_area * 0.1,
+            "socket {place} hides the QFP: {socket:?}"
+        );
+    }
 }
 
 #[test]
 fn every_console_opens_on_its_own_board_with_the_title_chip_and_sockets_on_it() {
     let gba = board_face(&cart(EMERALD, "BPEE"));
-    let on = |platform| board_face(&Cart { platform, ..cart(EMERALD, "") });
+    let on = |platform| {
+        board_face(&Cart {
+            platform,
+            ..cart(EMERALD, "")
+        })
+    };
     let own = [
         Platform::Ps1,
         Platform::Psp,
@@ -496,10 +583,13 @@ fn every_console_opens_on_its_own_board_with_the_title_chip_and_sockets_on_it() 
         let (x, y, w, h) = console_rom(*p).unwrap_or((ROM_X, ROM_Y, ROM_W, ROM_H));
         for (cx, cy) in [(x + 4, y + h - 4), (x + w - 4, y + 4)] {
             let [r, g, b] = rgb(face, cx, cy);
-            assert!(r < 60 && g < 60 && b < 60, "{p:?}: the title chip is not dark");
+            assert!(
+                r < 60 && g < 60 && b < 60,
+                "{p:?}: the title chip is not dark"
+            );
         }
         // One emulator sits between the two sockets' places.
-        let seats = console_seats(*p).unwrap_or(slot_ui::GBA_SEATS);
+        let seats = console_seats(*p).unwrap_or(slot_ui::seats(None));
         let [a, b] = Core::pair(*p);
         let places = match a == b {
             true => vec![(seats.socket_u[0] + seats.socket_u[1]) / 2.0],
@@ -508,7 +598,12 @@ fn every_console_opens_on_its_own_board_with_the_title_chip_and_sockets_on_it() 
         for u in places {
             let (sx, sy) = seats.at(canvas, u, seats.socket_v);
             let (sw, sh) = seats.socket_size;
-            for (dx, dy) in [(2.0, 2.0), (sw - 2.0, 2.0), (2.0, sh - 2.0), (sw - 2.0, sh - 2.0)] {
+            for (dx, dy) in [
+                (2.0, 2.0),
+                (sw - 2.0, 2.0),
+                (2.0, sh - 2.0),
+                (sw - 2.0, sh - 2.0),
+            ] {
                 let (cx, cy) = ((sx + dx) as u32, (sy + dy) as u32);
                 assert!(
                     alpha(face, cx, cy) > 200,
@@ -522,17 +617,24 @@ fn every_console_opens_on_its_own_board_with_the_title_chip_and_sockets_on_it() 
             assert_ne!(a.rgba, b.rgba, "two consoles share a board");
         }
     }
-    assert_eq!(on(Platform::Gbav).rgba, gba.rgba, "a GBA cart left the GBA's board");
+    assert_eq!(
+        on(Platform::Gbav).rgba,
+        gba.rgba,
+        "a GBA cart left the GBA's board"
+    );
 }
 
 /// A home cart's board is small in its shell, as a real one is: the Mega Drive's about four
 /// fifths of the shell wide and three fifths high, the Super Nintendo's under three quarters wide
-/// and half high, the NES's nearly the shell's width and two fifths of its height, all low in it,
-/// the shell showing above them. The NES's is drawn upright, at its cart's shape. The Neo Geo's
+/// and about half high, the NES's nearly the shell's width and two fifths of its height, all low
+/// in it, the shell showing above them. The NES's is drawn upright, at its cart's shape. The Neo Geo's
 /// one big board fills its shell, as the GBA's does.
 #[test]
 fn a_home_cart_board_lies_low_in_a_shell_far_bigger_than_it() {
-    let on = |platform| Cart { platform, ..cart(EMERALD, "") };
+    let on = |platform| Cart {
+        platform,
+        ..cart(EMERALD, "")
+    };
     let drawn = |f: &CartFace| {
         let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
         for y in 0..f.h {
@@ -547,7 +649,7 @@ fn a_home_cart_board_lies_low_in_a_shell_far_bigger_than_it() {
     // Platform, board width and height over the shell's, in per cent: (min, max) each.
     for (p, wide, high) in [
         (Platform::Md, (75, 85), (55, 65)),
-        (Platform::Snes, (65, 77), (38, 48)),
+        (Platform::Snes, (65, 77), (45, 55)),
         (Platform::Nes, (78, 92), (36, 46)),
         (Platform::NeoGeo, (88, 100), (85, 100)),
     ] {
@@ -556,14 +658,23 @@ fn a_home_cart_board_lies_low_in_a_shell_far_bigger_than_it() {
         let (bx0, by0, bx1, by1) = drawn(&board_face(&c));
         let w = 100 * (bx1 - bx0) / (sx1 - sx0);
         let h = 100 * (by1 - by0) / (sy1 - sy0);
-        assert!((wide.0..=wide.1).contains(&w), "{p:?}: the board is {w}% of the shell wide");
-        assert!((high.0..=high.1).contains(&h), "{p:?}: the board is {h}% of the shell high");
+        assert!(
+            (wide.0..=wide.1).contains(&w),
+            "{p:?}: the board is {w}% of the shell wide"
+        );
+        assert!(
+            (high.0..=high.1).contains(&h),
+            "{p:?}: the board is {h}% of the shell high"
+        );
         assert!(
             by1 >= sy1 - sy1 / 12,
             "{p:?}: the board does not lie at the shell's foot"
         );
         let cx = (bx0 + bx1) / 2;
-        assert!(cx.abs_diff((sx0 + sx1) / 2) < 8, "{p:?}: the board is not centred");
+        assert!(
+            cx.abs_diff((sx0 + sx1) / 2) < 8,
+            "{p:?}: the board is not centred"
+        );
     }
     assert_eq!(
         slot_ui::board_size(Platform::Nes),
@@ -574,7 +685,10 @@ fn a_home_cart_board_lies_low_in_a_shell_far_bigger_than_it() {
 
 #[test]
 fn every_console_board_lies_in_its_shell_or_its_housing_shown_round_it() {
-    let on = |platform| Cart { platform, ..cart(EMERALD, "") };
+    let on = |platform| Cart {
+        platform,
+        ..cart(EMERALD, "")
+    };
     for p in [
         Platform::Ps1,
         Platform::Psp,
@@ -588,7 +702,8 @@ fn every_console_board_lies_in_its_shell_or_its_housing_shown_round_it() {
         let board = board_face(&on(p));
         assert_eq!((under.w, under.h), slot_ui::board_size(p));
         // Left of the board, halfway down: solid plastic with no board over it.
-        let shown = (0..30).filter(|x| alpha(&under, *x, 106) == 255 && alpha(&board, *x, 106) == 0);
+        let shown =
+            (0..30).filter(|x| alpha(&under, *x, 106) == 255 && alpha(&board, *x, 106) == 0);
         assert!(shown.count() >= 4, "{p:?}: nothing shows round the board");
     }
     // A cart's shell takes the cart's colour: the NES's grey, the Mega Drive's black.
@@ -597,7 +712,10 @@ fn every_console_board_lies_in_its_shell_or_its_housing_shown_round_it() {
         slot_ui::board_interior(&on(Platform::Nes)),
         slot_ui::board_interior(&on(Platform::Md)),
     );
-    assert!(lum(&nes) > lum(&md) + 150, "the NES and Mega Drive shells look alike");
+    assert!(
+        lum(&nes) > lum(&md) + 150,
+        "the NES and Mega Drive shells look alike"
+    );
     let gba = cart(EMERALD, "BPEE");
     assert_eq!(
         slot_ui::board_interior(&gba).rgba,

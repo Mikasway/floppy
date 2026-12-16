@@ -11,6 +11,7 @@ pub use bitmaps::{
 mod backdrop;
 mod barcode;
 mod battery;
+mod big_socket;
 mod board;
 #[cfg(feature = "nds")]
 mod box_screen;
@@ -48,6 +49,7 @@ mod shell;
 mod shot_viewer;
 mod silhouette;
 mod slot_chrome;
+mod socket_label;
 #[cfg(feature = "nds")]
 pub use box_screen::BoxScreen;
 pub mod hand;

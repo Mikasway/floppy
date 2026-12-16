@@ -689,8 +689,9 @@ def slot_groove(d, base, box):
 # step at its right; the shell a screw boss in its middle over the board, a window cut top left,
 # an ear each side by the board, clips along the top.
 NES_SIZE = home_size("nes")
-NES_ROM = (36, 238, 108, 284)
-NES_SOCKETS = (116, 234, 270, 288)
+# Mockup B: the title chip up on the step, the two big sockets across the board under it.
+NES_ROM = (160, 196, 232, 232)
+NES_SOCKETS = (52, 232, 264, 304)
 
 
 def nes():
@@ -704,12 +705,10 @@ def nes():
 
     b.outline(shape)
     wide_dip(b, NES_ROM, (26, 26, 30))
-    # The step: the lockout chip across it, the board's number over it.
-    wide_dip(b, (196, 204, 252, 218), (30, 30, 34))
-    b.text(160, 200, "CIC", 4.5, anchor="ls")
-    b.text(274, 200, "ROM-01", 4.5, anchor="rs")
-    for x in (166, 174, 182):
-        b.run([(x, 206), (x, 226)], 1.0)
+    # The step: the lockout chip beside the title chip, the board's number over it.
+    wide_dip(b, (238, 206, 274, 220), (30, 30, 34))
+    b.text(238, 202, "CIC", 4.5, anchor="ls")
+    b.text(274, 228, "ROM-01", 4.5, anchor="rs")
     b.sprinkle((28, 236, 34, 290), 2)
     b.sprinkle((272, 238, 284, 296), 3)
     fingers(b, 304, 331, 30, 38, 274)
@@ -739,22 +738,22 @@ def nes():
 # pocket in each bottom corner; grip teeth on the walls' outsides. The board under three quarters
 # of the shell's width and under half its height, low in it.
 SNES_SIZE = home_size("snes")
-SNES_ROM = (50, 128, 106, 174)
-SNES_SOCKETS = (110, 124, 258, 178)
+# Mockup B: the board taller, a tall title chip at its left, two big sockets beside it.
+SNES_ROM = (40, 110, 90, 176)
+SNES_SOCKETS = (94, 108, 272, 176)
 
 
 def snes():
     def shape(md):
-        md.rounded_rectangle(sc((40, 118, 272, 190)), radius=5 * S, fill=255)
+        md.rounded_rectangle(sc((36, 100, 276, 190)), radius=5 * S, fill=255)
         md.rectangle(sc((50, 182, 262, 209)), fill=255)
 
     b = Board(1990, (28, 88, 54), (15, 55, 33), (42, 112, 68), (226, 230, 214), size=SNES_SIZE)
     b.keep = [SNES_ROM, SNES_SOCKETS]
     b.outline(shape)
     sop(b, SNES_ROM, (24, 24, 28))
-    b.text(44, 125, "SHVC-1A3B", 4.5, anchor="ls")
-    b.sprinkle((260, 126, 268, 178), 4)
-    b.sprinkle((110, 178, 256, 181), 3)
+    b.text(40, 106, "SHVC-1A3B", 4.5, anchor="ls")
+    b.sprinkle((96, 178, 270, 182), 3)
     fingers(b, 187, 208, 27, 54, 258)
     b.finish(ROOT / "assets/snes_board.png")
 
@@ -813,7 +812,7 @@ def snes():
 # each side above the board, tabs in its walls.
 MD_SIZE = home_size("md")
 MD_ROM = (56, 96, 176, 136)
-MD_SOCKET = (190, 96, 262, 152)
+MD_SOCKET = (184, 90, 272, 154)  # Mockup B: a big socket
 
 
 def md():
@@ -826,7 +825,7 @@ def md():
         b.text(MD_ROM[0], MD_ROM[3] + 9, "IC1", 4.5, anchor="ls")
         for x in range(74, 176, 14):
             b.run([(x, 142), (x + 4, 150), (x + 4, 160)])
-        b.can(272, 132, 6)
+        b.can(274, 166, 5)
         b.d.rectangle(sc((36, 112, 40, 126)), fill=(214, 120, 96, 255))
         b.sprinkle((34, 130, 50, 170), 4)
         b.sprinkle((196, 156, 256, 168), 4)
@@ -840,7 +839,7 @@ def md():
         moulded(d, base, 156, 50)
 
     cart_board("md", 1988, ((24, 82, 62), (12, 50, 38), (38, 106, 80), (226, 230, 214)),
-               shape, (180, 204, 28, 40, 272), parts, ((44, 94), (268, 94)), art_outer("md"),
+               shape, (180, 204, 28, 40, 272), parts, ((38, 88), (276, 88)), art_outer("md"),
                logo=None, keep=(MD_ROM, MD_SOCKET), extra=extra, size=MD_SIZE)
 
 
@@ -910,7 +909,7 @@ def gg():
 # shoulder up to the label window, ribbed across its foot.
 NEO_SIZE = home_size("neogeo")
 NEO_ROM = (176, 118, 212, 192)
-NEO_SOCKET = (128, 126, 170, 158)
+NEO_SOCKET = (80, 116, 174, 184)  # Mockup B: the big custom chip's place
 
 
 def neogeo():
@@ -955,10 +954,7 @@ def neogeo():
     sop(b, (28, 124, 46, 138), (30, 30, 34))
     b.silk_box((24, 148, 50, 180))
     sop(b, (28, 152, 46, 176), (30, 30, 34))
-    dip(b, (84, 118, 120, 192), (40, 34, 42))
     dip(b, NEO_ROM, (40, 34, 42))
-    b.silk_box((140, 130, 160, 148))
-    b.qfp((144, 133, 157, 145), (30, 30, 34), pins=False)
     b.qfp((242, 124, 272, 158), (40, 40, 44))
     b.sprinkle((52, 110, 80, 116), 3)
     b.sprinkle((126, 176, 170, 186), 3)
@@ -991,7 +987,7 @@ def neogeo():
 # by side under it (board::CARD_SEATS).
 DS_X0, DS_X1 = 80, 280
 DS_ROM = (100, 36, 260, 84)
-DS_SOCKETS = (96, 92, 266, 144)
+DS_SOCKETS = (90, 88, 270, 152)  # Mockup B: two big sockets
 DS_NOTCH = (117, 131)
 DS_CHAMFER = 20
 
@@ -1047,7 +1043,7 @@ def nds():
 
     for x, y in ((92, 96), (272, 60), (272, 150), (110, 160), (240, 160)):
         b.via(x, y, 1.6)
-    b.sprinkle((92, 146, 270, 152), 5)
+    b.sprinkle((92, 154, 270, 158), 5)
     b.sprinkle((206, 14, 272, 30), 4)
     b.sprinkle((108, 10, 156, 28), 3)
     b.finish(ROOT / "assets/nds_board.png")
