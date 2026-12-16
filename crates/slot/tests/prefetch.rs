@@ -40,6 +40,42 @@ fn a_rom_too_big_to_warm_is_not_read_through() {
 }
 
 #[test]
+fn a_ds_rom_exactly_at_the_cap_is_still_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let edge = d.path().join("edge.nds");
+    std::fs::File::create(&edge)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&edge), 0);
+    p.browse(Some(&edge), PREFETCH_REST_MS);
+    assert_eq!(
+        p.wait(),
+        Some(PREFETCH_MAX_BYTES),
+        "a rom at the cap was skipped"
+    );
+}
+
+#[test]
+fn a_neo_geo_set_over_the_ds_cap_is_still_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let set = d.path().join("mslug.zip");
+    std::fs::File::create(&set)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES + 1)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&set), 0);
+    p.browse(Some(&set), PREFETCH_REST_MS);
+    assert_eq!(
+        p.wait(),
+        Some(PREFETCH_MAX_BYTES + 1),
+        "the DS cap cut a Neo Geo set"
+    );
+}
+
+#[test]
 fn scrolling_past_carts_reads_none_of_them() {
     let d = tempfile::tempdir().unwrap();
     let carts: Vec<_> = (0..4)
