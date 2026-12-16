@@ -303,8 +303,9 @@ partie en link.
 
 **Choisir l'émulateur d'un jeu** : sur l'étagère, **START** sur une cartouche ouvre le sélecteur de
 cœur. **◄►** *Changer* passe d'un cœur à l'autre, **A** *Choisir* garde celui affiché pour ce jeu
-(il est retenu dans `selected_core.txt`), **B** *Annuler* referme sans rien changer. Sur Neo Geo,
-le cœur dépend du format du fichier et ne se change pas.
+(il est retenu dans `selected_core.txt`), **B** *Annuler* referme sans rien changer. Là où il
+n'y a qu'un cœur (PlayStation, PSP, Mega Drive, Master System, Game Gear, et Neo Geo, dont le cœur
+dépend du format du fichier), il ne se change pas.
 
 ## Traduire Floppy
 
