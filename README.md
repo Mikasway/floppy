@@ -9,6 +9,7 @@ Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
 
 <p align="center">
 <img src="https://img.shields.io/badge/H700-RG34XXSP%20·%20RG35XXH%20·%20RG35XXSP-555?style=for-the-badge" alt="Consoles">
+<img src="https://img.shields.io/badge/RG%20DS%2B-Nintendo%20DS-555?style=for-the-badge" alt="Nintendo DS">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-c0392b?style=for-the-badge" alt="GPL-3.0"></a>
 </p>
 
@@ -230,8 +231,9 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
 | **PSP** | `PSP` | PPSSPP d'Anbernic (GPU), cœur PPSSPP en secours | UMD |
 | **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
+| **Nintendo DS** (build RG DS+) | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
 
-- **Neo Geo** (branche `main`) : place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
+- **Neo Geo** (pas encore dans une release : absente de la 3.0.4) : place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   - **FinalBurn Neo** pour les romsets `.zip`. Garde le nom d’origine du fichier (par exemple `mslug.zip`) et utilise
     un romset compatible avec ta version du cœur. Place le BIOS `neogeo.zip` dans `BIOS/fbneo/`, sauf si ton romset
     inclut déjà le BIOS. Installe un cœur Linux ARM64 compatible avec ton Base OS dans `Cores/fbneo_libretro.so`
@@ -241,6 +243,9 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
     Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
     Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
     [Documentation Geolith](https://docs.libretro.com/library/geolith/)
+- **Nintendo DS** : uniquement dans le build RG DS+ (option de compilation `nds`), pas dans le paquet
+  H700. DSperate est le cœur par défaut ; un jeu qui a déjà des états melonDS reste sur melonDS. Si le
+  `.so` d'un des deux cœurs manque sur la carte, Floppy ouvre le jeu sur l'autre.
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
@@ -295,6 +300,35 @@ partie en link.
 | **SELECT + R2** | avance rapide (PS1) ; sur PSP, **R2** maintenu |
 | **Menu en jeu** | écran, filtres, disque (PS1), retour arrière, Cheats, Terminé… |
 | **MENU** (PSP) | menu de PPSSPP ; *Quitter* ramène à Floppy |
+
+**Choisir l'émulateur d'un jeu** : sur l'étagère, **START** sur une cartouche ouvre le sélecteur de
+cœur. **◄►** *Changer* passe d'un cœur à l'autre, **A** *Choisir* garde celui affiché pour ce jeu
+(il est retenu dans `selected_core.txt`), **B** *Annuler* referme sans rien changer. Là où il
+n'y a qu'un cœur (PlayStation, PSP, Mega Drive, Master System, Game Gear, et Neo Geo, dont le cœur
+dépend du format du fichier), il ne se change pas.
+
+## Traduire Floppy
+
+Les textes de l'interface sont en anglais dans le code ; leurs traductions vivent dans `locales/` :
+
+- `locales/floppy.pot` : le modèle, toutes les phrases connues (msgid) avec une traduction vide ;
+- `locales/fr.po` : le français.
+
+Pour corriger ou compléter une traduction, ouvre `locales/fr.po` avec [Poedit](https://poedit.net)
+ou importe-le dans [Weblate](https://weblate.org), puis régénère le dictionnaire Rust :
+
+```sh
+python3 tools/i18n-fr.py
+```
+
+Le script (Python, sans dépendance) lit `locales/fr.po` et réécrit `crates/slot-ui/src/i18n_fr.rs`.
+Garde tels quels les `{}` et `{n}` (un nom ou un nombre que le code insère) et les commentaires
+`#. template` (phrase avec `{}`/`{n}`) et `#. wrap` (mise en page du fichier Rust) : le script s'en
+sert. Les entrées vides ou *fuzzy* sont ignorées et restent en anglais.
+
+Limite : il n'y a pas d'extraction automatique depuis le code. L'anglais y est écrit en dur, sans
+marqueur, donc `floppy.pot` ne liste que les phrases déjà connues ; une nouvelle phrase de
+l'interface doit être ajoutée à la main dans `floppy.pot` et `fr.po`.
 
 ## Sources et crédits
 
