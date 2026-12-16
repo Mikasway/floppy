@@ -3,7 +3,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{session_with_platform, tmp_root_with_real_carts};
-use slot::prefetch::{Prefetch, PREFETCH_REST_MS};
+use slot::prefetch::{Prefetch, PREFETCH_MAX_BYTES, PREFETCH_REST_MS};
 use slot_input::{Btn, Millis, RawEvent};
 
 fn rom(dir: &Path, name: &str, len: usize) -> PathBuf {
@@ -23,6 +23,74 @@ fn a_cart_is_read_once_it_has_been_rested_on() {
     p.browse(Some(&a), 1_000 + PREFETCH_REST_MS);
     assert_eq!(p.reading(), Some(a.as_path()));
     assert_eq!(p.wait(), Some(3 << 20), "the whole rom was not read");
+}
+
+#[test]
+fn a_rom_too_big_to_warm_is_not_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let big = d.path().join("big.nds");
+    std::fs::File::create(&big)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES + 1)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&big), 0);
+    p.browse(Some(&big), PREFETCH_REST_MS);
+    assert_eq!(p.wait(), Some(0), "a rom over the cap was read through");
+}
+
+#[test]
+fn an_upper_case_ds_rom_over_the_cap_is_not_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let big = d.path().join("GAME.NDS");
+    std::fs::File::create(&big)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES + 1)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&big), 0);
+    p.browse(Some(&big), PREFETCH_REST_MS);
+    assert_eq!(
+        p.wait(),
+        Some(0),
+        "an upper-case .NDS over the cap was read through"
+    );
+}
+
+#[test]
+fn a_ds_rom_exactly_at_the_cap_is_still_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let edge = d.path().join("edge.nds");
+    std::fs::File::create(&edge)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&edge), 0);
+    p.browse(Some(&edge), PREFETCH_REST_MS);
+    assert_eq!(
+        p.wait(),
+        Some(PREFETCH_MAX_BYTES),
+        "a rom at the cap was skipped"
+    );
+}
+
+#[test]
+fn a_neo_geo_set_over_the_ds_cap_is_still_read_through() {
+    let d = tempfile::tempdir().unwrap();
+    let set = d.path().join("mslug.zip");
+    std::fs::File::create(&set)
+        .unwrap()
+        .set_len(PREFETCH_MAX_BYTES + 1)
+        .unwrap();
+    let mut p = Prefetch::default();
+    p.browse(Some(&set), 0);
+    p.browse(Some(&set), PREFETCH_REST_MS);
+    assert_eq!(
+        p.wait(),
+        Some(PREFETCH_MAX_BYTES + 1),
+        "the DS cap cut a Neo Geo set"
+    );
 }
 
 #[test]
