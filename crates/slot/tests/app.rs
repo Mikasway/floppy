@@ -2517,3 +2517,117 @@ fn the_shader_shortcut_does_nothing_in_the_save_state_switcher() {
     assert_eq!(slot_store::read_slot_state(d.path()).shader_gba, before);
     assert_eq!(a.toast(), None);
 }
+
+#[derive(Clone, Default)]
+struct UpdateQueue(
+    std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<slot::update::UpdateEvent>>>,
+);
+
+impl slot::update::UpdateJobs for UpdateQueue {
+    fn ask(&mut self, _job: slot::update::UpdateJob) {}
+
+    fn take(&mut self) -> Option<slot::update::UpdateEvent> {
+        self.0.lock().unwrap().pop_front()
+    }
+
+    fn cancel(&mut self) -> bool {
+        true
+    }
+}
+
+#[test]
+fn the_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
+    use slot::update::{Kind, Release, UpdateEvent};
+    use slot_ui::QuickRow;
+    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
+    write_slot_state(
+        d.path(),
+        &SlotState {
+            clock_set: true,
+            ..SlotState::default()
+        },
+    )
+    .unwrap();
+    std::fs::write(d.path().join("Config/wifi.conf"), b"network={}\n").unwrap();
+    let (mut a, _clock) = common::app_booting_at(d.path(), common::CLOCK_IS_SET);
+    let jobs = UpdateQueue::default();
+    a.set_update_jobs(Box::new(jobs.clone()));
+    common::connect(&mut a);
+    a.apply(Action::QuickMenu);
+    while a.quick_menu() != Some(QuickRow::System) {
+        tap(&mut a, Btn::Down);
+    }
+    tap(&mut a, Btn::A);
+    while a.quick_menu() != Some(QuickRow::CheckUpdates) {
+        tap(&mut a, Btn::Down);
+    }
+    tap(&mut a, Btn::A);
+    jobs.0
+        .lock()
+        .unwrap()
+        .push_back(UpdateEvent::Available(vec![Release {
+            kind: Kind::Slot,
+            running: slot::build_info::Build::current().version.into(),
+            version: "99.0.0".into(),
+            url: "https://example.invalid/slot.zip".into(),
+            sha256: [0; 32],
+            size: 1_000,
+        }]));
+    a.tick_ms(a.now() + 1);
+    tap(&mut a, Btn::A);
+    assert_eq!(a.update_progress(), Some(0.0), "the install did not start");
+
+    let id = TexId::from_raw;
+    let cart = slot::app::UpdateCart {
+        cart: id(1200),
+        interior: id(1201),
+        face: id(1202),
+    };
+    a.set_update_scene(slot::app::UpdateScene {
+        carts: [cart, cart],
+        chip: id(1203),
+        board: id(1204),
+        logo: (id(1205), 10, 10),
+        logo_ground: [0.0; 4],
+    });
+    let sockets: Vec<TexId> = (0..Core::ALL.len())
+        .map(|i| TexId::from_raw(1300 + i))
+        .collect();
+    let chips: Vec<TexId> = (0..Core::ALL.len())
+        .map(|i| TexId::from_raw(1400 + i))
+        .collect();
+    a.set_update_chips(sockets.clone(), chips.clone());
+    for _ in 0..(slot::core_picker::OPEN_MS / 25 + 4) {
+        a.tick_ms(a.now() + 25);
+    }
+
+    let out = frame(&a);
+    let board = board_at(a.canvas(), 1.0);
+    let (_, drawn) = tex_at(&out, id(1204)).expect("no update board");
+    assert!(
+        near(drawn, [board.x, board.y, board.w, board.h]),
+        "the update board is at {drawn:?}, not open at {board:?}"
+    );
+    let seats = slot_ui::seats(None);
+    let pair = Core::pair(Platform::Gba);
+    for (place, core) in pair.into_iter().enumerate() {
+        let (_, at) = tex_at(&out, sockets[core.index()])
+            .unwrap_or_else(|| panic!("no {core:?} socket on the update board"));
+        assert!(
+            near(at, socket_rect(seats, board, place)),
+            "the {core:?} socket is at {at:?}, not {:?}",
+            socket_rect(seats, board, place)
+        );
+    }
+    let seated = a.update_chip().expect("no chip seated on the update board");
+    let place = pair
+        .iter()
+        .position(|c| c.index() == seated)
+        .expect("the chip sits in no socket of the pair");
+    let (_, chip, _) = turned_at(&out, chips[seated]).expect("no chip on the update board");
+    assert!(
+        near(chip, chip_rect(seats, board, place)),
+        "the chip is at {chip:?}, not {:?}",
+        chip_rect(seats, board, place)
+    );
+}
