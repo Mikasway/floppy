@@ -979,31 +979,26 @@ def neogeo():
 
 
 # The DS game card: a near-square card, 200 x 212 like the shelf's card, drawn centred on the
-# 360 x 212 canvas (transparent either side), so the board keeps the card's own shape. It is seen
-# from the front, as the shelf shows it: round top corners, a notch in the left edge a little
-# below the middle, the bottom-left corner chamfered (a real card shows these on the right seen
-# from its back). The board is drawn in that outline, its parts as if seen through the label. Its
-# title chip is the wide ROM across the middle (board::DS_ROM), and the two core sockets sit side
-# by side under it (board::CARD_SEATS).
+# 360 x 212 canvas (transparent either side), so the board keeps the card's own shape. Its outline
+# is the shelf card's own, assets/nds_neutral.png's alpha (tools/boards/make_ds_shell.py, run it
+# first): the side notch and the lower piece's step on the right. The board is drawn in that
+# outline, its parts as if seen through the label. Its title chip is the wide ROM across the
+# middle (board::DS_ROM), and the two core sockets sit side by side under it (board::CARD_SEATS).
 DS_X0, DS_X1 = 80, 280
 DS_ROM = (100, 36, 260, 84)
 DS_SOCKETS = (90, 88, 270, 152)  # Mockup B: two big sockets
-DS_NOTCH = (117, 131)
-DS_CHAMFER = 20
 
 
-def ds_outline(md, inset, r):
-    """The card's front outline, inset from the shell's edge by `inset`."""
-    x0, x1, y0, y1 = DS_X0 + inset, DS_X1 - inset, inset, 212 - inset
-    md.rounded_rectangle(sc((x0, y0, x1, y1)), radius=r * S, fill=255)
-    md.rectangle(sc((x0, y1 - r, x1, y1)), fill=255)
-    md.rectangle(sc((x0, DS_NOTCH[0] - inset, DS_X0 + 5 + inset, DS_NOTCH[1] + inset)), fill=0)
-    c = DS_CHAMFER
-    md.polygon([sc((DS_X0 - 1, 212 - c - 1)), sc((DS_X0 + c + 1, 213)), sc((DS_X0 - 1, 213))],
-               fill=0)
+def ds_outline(md, inset):
+    """The card's outline, the shelf card's mask at x2, inset from its edge by `inset`."""
+    card = Image.open(ROOT / "assets/nds_neutral.png").getchannel("A")
+    card = card.resize((card.width * S, card.height * S), Image.BILINEAR)
     if inset:
-        md.polygon([sc((x0 - 1, y1 - c + inset)), sc((x0 + c - inset, y1 + 1)),
-                    sc((x0 - 1, y1 + 1))], fill=0)
+        # Padded first: the card fills its canvas, and the filter does not erode from a border.
+        pad = Image.new("L", (card.width + 4 * S, card.height + 4 * S), 0)
+        pad.paste(card.point(lambda v: 255 if v >= 128 else 0), (2 * S, 2 * S))
+        card = erode(pad, inset).crop((2 * S, 2 * S, 2 * S + card.width, 2 * S + card.height))
+    md.bitmap((DS_X0 * S, 0), card, fill=255)
 
 
 def nds():
@@ -1011,7 +1006,7 @@ def nds():
     b.keep = [DS_ROM, DS_SOCKETS]
 
     def shape(md):
-        ds_outline(md, 6, 3)
+        ds_outline(md, 6)
 
     b.outline(shape)
     holes = ((100, 20), (260, 20))
@@ -1022,9 +1017,10 @@ def nds():
     b.silk_box((162, 8, 198, 30))
     sop(b, (170, 12, 190, 26), (30, 30, 34))
 
-    # The edge: 17 gold fingers, clear of the chamfer, each with a thin trace up to the ROM.
+    # The edge: 17 gold fingers, clear of the lower piece's round corner on the right, each with a
+    # thin trace up to the ROM.
     n = 17
-    x0, x1 = DS_X0 + 24, DS_X1 - 10
+    x0, x1 = DS_X0 + 10, DS_X1 - 24
     pitch = (x1 - x0) / n
     for i in range(n):
         xf = x0 + i * pitch + pitch / 2
@@ -1048,20 +1044,13 @@ def nds():
     b.sprinkle((108, 10, 156, 28), 3)
     b.finish(ROOT / "assets/nds_board.png")
 
-    # The card's shell: light grey plastic, thin walls, small notches in them. Cut as slot's
-    # ds_cart_mask, so none of it shows round the shut card: top corners round at 12, the foot's
-    # at 3, its last column x 279.
+    # The card's shell: light grey plastic, thin walls, small notches in them. Cut as the shelf
+    # card (bitmaps::ds_cart_mask), so none of it shows round the shut card.
     def outer(md):
-        x0, x1, y1 = DS_X0 * S, DS_X1 * S - 1, 212 * S - 1
-        md.rounded_rectangle((x0, 0, x1, y1), radius=12 * S, fill=255)
-        md.rounded_rectangle((x0, 106 * S, x1, y1), radius=3 * S, fill=255)
-        md.rectangle((x0, DS_NOTCH[0] * S, (DS_X0 + 5) * S - 1, DS_NOTCH[1] * S - 1), fill=0)
-        c = DS_CHAMFER
-        md.polygon([sc((DS_X0 - 1, 212 - c - 1)), sc((DS_X0 + c + 1, 213)), sc((DS_X0 - 1, 213))],
-                   fill=0)
+        ds_outline(md, 0)
 
     def notches(d, base):
-        for x, y in ((DS_X0 + 1, 60), (DS_X1 - 5, 60), (DS_X1 - 5, 140)):
+        for x, y in ((DS_X1 - 5, 60), (DS_X0 + 1, 60), (DS_X0 + 1, 140)):
             d.rectangle(sc((x, y, x + 4, y + 8)), fill=shade(base, -30))
 
     housing(ROOT / "assets/nds_interior.png", outer, (214, 214, 208), shape, wall=5,

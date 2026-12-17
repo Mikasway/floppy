@@ -457,105 +457,28 @@ const GBC_CLEAR_PNG: &[u8] = include_bytes!("../../../assets/gbc_clear.png");
 pub const DS_CART_W: u32 = 200;
 #[cfg(feature = "nds")]
 pub const DS_CART_H: u32 = 212;
+/// The DS card's neutral shell, from photos of real cards (`tools/boards/make_ds_shell.py`):
+/// their median, the label sticker masked, in the overlay's neutral grey. Mirrored, so the side
+/// notch and the lower piece's step are on the right. `tools/boards/make_boards.py` cuts the
+/// card's board and back shell from its outline.
 #[cfg(feature = "nds")]
-const DS_CORNER: f32 = 12.0;
-/// The DS card seen from the front, as the shelf shows it (seen from its back, these are on the
-/// right): nearly square bottom corners, the bottom-left one chamfered, and a notch in the left
-/// edge a little below the middle. `tools/boards/make_boards.py` cuts its board and shell alike.
+const DS_SHELL_PNG: &[u8] = include_bytes!("../../../assets/nds_neutral.png");
+/// The label well the card's frame stands round: x, y, w, h (cart::DS_LABEL_*), the photos'
+/// sticker.
 #[cfg(feature = "nds")]
-const DS_FOOT_CORNER: f32 = 3.0;
-#[cfg(feature = "nds")]
-const DS_CHAMFER: f32 = 20.0;
-#[cfg(feature = "nds")]
-const DS_NOTCH_D: f32 = 5.0;
-#[cfg(feature = "nds")]
-const DS_NOTCH_Y: std::ops::Range<u32> = 117..131;
-/// The label well the card's frame stands round: x, y, w, h (cart::DS_LABEL_*). The frame is
-/// about 9% of the card at the top, 8% at the sides and 14% at the foot.
-#[cfg(feature = "nds")]
-pub const DS_WELL: (u32, u32, u32, u32) = (16, 19, 168, 163);
-/// The moulded down-pointing triangle centred in the frame's foot: its top row, half width and
-/// height.
-#[cfg(feature = "nds")]
-pub const DS_ARROW: (u32, u32, u32) = (192, 8, 8);
+pub const DS_WELL: (u32, u32, u32, u32) = (18, 10, 164, 176);
 
+/// The DS card's outline: the neutral shell's own alpha.
 #[cfg(feature = "nds")]
 pub fn ds_cart_mask() -> &'static [u8] {
     static MASK: OnceLock<Vec<u8>> = OnceLock::new();
-    MASK.get_or_init(|| {
-        let (w, h) = (DS_CART_W as f32, DS_CART_H as f32);
-        let mut out = Vec::with_capacity((DS_CART_W * DS_CART_H) as usize);
-        for y in 0..DS_CART_H {
-            for x in 0..DS_CART_W {
-                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-                // Round top corners, nearly square bottom ones.
-                let r = if py < h / 2.0 { DS_CORNER } else { DS_FOOT_CORNER };
-                let cx = px.clamp(r, w - r);
-                let cy = py.clamp(r, h - r);
-                let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
-                let mut cover = (r + 0.5 - d).clamp(0.0, 1.0);
-                // The bottom-left corner cut off on the diagonal.
-                let chamfer = (px + (h - py) - DS_CHAMFER) / std::f32::consts::SQRT_2;
-                cover = cover.min((chamfer + 0.5).clamp(0.0, 1.0));
-                // The notch in the left edge, a little below the middle.
-                if px < DS_NOTCH_D && DS_NOTCH_Y.contains(&y) {
-                    cover = 0.0;
-                }
-                out.push((cover * 255.0).round() as u8);
-            }
-        }
-        out
-    })
+    MASK.get_or_init(|| ds_cart().iter().skip(3).step_by(4).copied().collect())
 }
 
 #[cfg(feature = "nds")]
 pub fn ds_cart() -> &'static [u8] {
     static PAINT: OnceLock<Vec<u8>> = OnceLock::new();
-    PAINT.get_or_init(|| {
-        // Neutral grey (the card's own colour is blended on): a flat frame round a recessed
-        // label well, its wall in shadow and its lip catching the light, and the moulded
-        // triangle in the foot. No ribs.
-        let mask = ds_cart_mask();
-        let (wx, wy, ww, wh) = DS_WELL;
-        let (wx1, wy1) = (wx + ww, wy + wh);
-        let (ay, half, ah) = DS_ARROW;
-        let cx = DS_CART_W as i32 / 2;
-        let mut out = Vec::with_capacity(mask.len() * 4);
-        for (i, cover) in mask.iter().enumerate() {
-            let (x, y) = (i as u32 % DS_CART_W, i as u32 / DS_CART_W);
-            let near = |lo: u32, hi: u32, v: u32, d: u32| v + d >= lo && v < hi + d;
-            let ring = |d: u32| {
-                near(wx, wx1, x, d)
-                    && near(wy, wy1, y, d)
-                    && !(near(wx, wx1, x, d - 1) && near(wy, wy1, y, d - 1))
-            };
-            // The arrow: rows from `ay`, narrowing by one pixel a row on each side.
-            let row = y as i32 - ay as i32;
-            let arrow_w = half as i32 - row * half as i32 / ah as i32;
-            let arrow = (0..ah as i32).contains(&row) && (x as i32 - cx).abs() < arrow_w;
-            let grey: u8 = if ring(1) {
-                // The well's wall, in its own shadow.
-                92
-            } else if ring(2) {
-                // The lip round it: lit above and to the left, shaded below and to the right.
-                if y < wy || x < wx {
-                    146
-                } else {
-                    110
-                }
-            } else if arrow {
-                if row == 0 {
-                    146
-                } else {
-                    108
-                }
-            } else {
-                128
-            };
-            out.extend_from_slice(&[grey, grey, grey, *cover]);
-        }
-        out
-    })
+    load(DS_SHELL_PNG, DS_CART_W, DS_CART_H, &PAINT)
 }
 
 pub fn shell_asset(mould: Mould, clear: bool) -> &'static [u8] {
