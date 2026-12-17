@@ -11,6 +11,7 @@ pub use visibility::Visibility;
 pub mod archive;
 mod atomic;
 mod bindings;
+mod card_photo;
 pub mod cart_shell;
 mod cheats;
 mod collections;
@@ -49,6 +50,7 @@ pub use neo_geo::{
     fbneo_cheat_ini, fbneo_neogeo_mode, geolith_region, geolith_system, neo_geo_bioses,
     neo_geo_choice, set_neo_geo_choice, usable_bios, NeoGeoBios, NeoGeoBioses, NeoGeoRegion,
 };
+pub use card_photo::{card_photo, is_card_photo, CARD_PHOTO_SUFFIX};
 pub use cart_shell::{Outline, ShellChoice, ShellFinish, CART_SHELL_FILE, LABELS_SHELL_FILE};
 pub use collections::{
     delete_collection, name_ok, read_collections, write_collection, write_order, Collection,

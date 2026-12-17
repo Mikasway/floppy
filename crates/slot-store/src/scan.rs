@@ -121,9 +121,11 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
             let Some(stem) = rom.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
+            // A card photo (`<stem>.card.png`) is never the label of a game named `<stem>.card`.
             let label = labels
                 .get(&format!("{stem}.png").to_lowercase())
-                .map(|name| labels_dir.join(name));
+                .map(|name| labels_dir.join(name))
+                .filter(|path| !crate::is_card_photo(path));
             carts.push(Cart {
                 platform,
                 stem: stem.to_string(),
