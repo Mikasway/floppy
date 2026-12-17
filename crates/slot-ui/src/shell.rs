@@ -86,7 +86,7 @@ pub fn shell_for(cart: &Cart) -> Shell {
         Platform::Nds => gba_shell_for(""),
         Platform::Ps1 | Platform::Psp => gba_shell_for(""),
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
-            match crate::home::home_pick(cart.platform, &cart.stem) {
+            match crate::home::home_pick_labelled(cart.platform, &cart.stem, cart.label.as_deref()) {
                 Some((_, colour, true)) => shell(colour, Finish::Glitter),
                 Some((_, colour, false)) => shell(colour, Finish::Solid),
                 None => DEFAULT_SHELL,

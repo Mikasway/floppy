@@ -14755,7 +14755,11 @@ impl App {
                 ],
             ),
             Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
-                let mould = slot_ui::home_pick(scene.cart.platform, &scene.cart.stem)
+                let mould = slot_ui::home_pick_labelled(
+                    scene.cart.platform,
+                    &scene.cart.stem,
+                    Some(&scene.cart.path),
+                )
                     .map_or(slot_ui::HomeMould::Nes, |(m, _, _)| m);
                 let ((w, h), (x, y, lw, lh)) = (mould.size(), mould.label());
                 (if h > w { 0.72 } else { 1.0 }, [x, y, lw, lh])
