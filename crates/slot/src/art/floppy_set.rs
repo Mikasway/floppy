@@ -253,7 +253,7 @@ fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
     if !cut {
         return make::real_label(scan, platform);
     }
-    if scan.len() > MAX_CUT_BYTES || !webp_fits(scan) {
+    if scan.len() > MAX_CUT_BYTES || !header_fits(scan) {
         return None;
     }
     make::as_png(scan)
@@ -266,10 +266,11 @@ fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
 const MAX_CUT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CUT_SIDE: u32 = 2048;
 
-/// A webp's size is read from its header, before any pixel is decoded; anything else passes.
-fn webp_fits(scan: &[u8]) -> bool {
+/// Only a PNG or a webp is kept as it is (the set ships webp): its size is read from its header,
+/// before any pixel is decoded. Anything else (a JPEG's header is not read) is refused.
+fn header_fits(scan: &[u8]) -> bool {
     if !scan.starts_with(b"RIFF") {
-        return true;
+        return png_fits(scan);
     }
     image_webp::WebPDecoder::new(std::io::Cursor::new(scan))
         .is_ok_and(|d| d.dimensions().0 <= MAX_CUT_SIDE && d.dimensions().1 <= MAX_CUT_SIDE)
@@ -447,13 +448,20 @@ mod tests {
         huge_webp[21..23].copy_from_slice(&[0xff, 0x4f]);
         let mut heavy = tiny_png();
         heavy.resize(MAX_CUT_BYTES + 1, 0);
+        // A JPEG whose SOF0 says 4096 x 4096: refused for being a JPEG, never decoded.
+        let jpeg = vec![
+            0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x10, 0x00, 0x10, 0x00, 0x03, 0x01, 0x22,
+            0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xd9,
+        ];
         for p in cut_platforms() {
-            for bad in [&wide, &tall, &heavy, &huge_webp.to_vec()] {
+            for bad in [&wide, &tall, &heavy, &huge_webp.to_vec(), &jpeg] {
                 assert_eq!(real(bad, p), None, "{p:?}");
             }
         }
-        assert!(!webp_fits(&huge_webp));
-        assert!(webp_fits(&TINY_WEBP));
+        assert!(!header_fits(&huge_webp));
+        assert!(!header_fits(&jpeg));
+        assert!(header_fits(&TINY_WEBP));
+        assert!(header_fits(&tiny_png()));
     }
 
     #[test]
