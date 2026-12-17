@@ -18,9 +18,12 @@ Branche claude/disc-labels-20681, base origin/console-build 35f7def. Push/PR/rev
   - commit suivant : rustfmt de png_fits, ledger.
   - Vérif : harnais Windows 8/8 avec et sans nds, clippy --tests -D warnings du harnais exit 0
     (2 variantes) ; rustfmt : seuls restent 2 écarts préexistants sur 35f7def (l.41, l.313).
-  - NON FAIT : clippy aarch64 device,nds,romm. La toolchain C de la recette (llvm-mingw de Qt,
-    sous C:/Qt) n'existe plus sur la machine ; sans elle le build script de ring échoue
-    (aarch64-linux-gnu-gcc introuvable). À refaire quand la toolchain est revenue.
+  - Clippy aarch64 device et device,nds,romm : exit 0, via les wrappers cargo-zigbuild
+    (CC/CXX/AR/LINKER) avec CARGO_ZIGBUILD_ZIG_COMMAND exporté (sinon ar ne trouve pas zig).
+  - Review round 2 : bloquant [PR] — un JPEG était décodé en entier avant toute borne (bombe
+    mémoire). Décision utilisateur 2026-12-17 : n'accepter que PNG et webp pour NDS/PS1/PSP
+    (header_fits) + test JPEG 4096 (échoue sans le correctif). Harnais 8/8 avec et sans nds,
+    clippy hôte et aarch64 exit 0, relecture sécurité ciblée PASS.
   - Incident : le worktree d'origine sous Floppy/target a été supprimé par un nettoyage externe ;
     travail poursuivi dans un worktree détaché hors de target/.
 - [x] 8. Commits locaux
