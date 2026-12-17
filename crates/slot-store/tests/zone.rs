@@ -137,10 +137,12 @@ fn an_old_offset_becomes_a_city_that_shows_the_same_time_now() {
     }
 }
 
+#[cfg(unix)]
 extern "C" {
     fn tzset();
 }
 
+#[cfg(unix)]
 fn libc_offset_min(utc: i64) -> i64 {
     let t = utc as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
@@ -148,6 +150,7 @@ fn libc_offset_min(utc: i64) -> i64 {
     tm.tm_gmtoff as i64 / 60
 }
 
+#[cfg(unix)]
 #[test]
 fn libc_reads_every_city_the_way_slot_does() {
     let start = at("2026-01-01_00-00-00");

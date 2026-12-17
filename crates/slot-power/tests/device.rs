@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -493,7 +495,6 @@ fn the_repair_is_staged_off_the_card() {
         fs::read_to_string(stage.path().join("fsck.exfat")).unwrap(),
         "elf"
     );
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = fs::metadata(stage.path().join("fsck.exfat"))

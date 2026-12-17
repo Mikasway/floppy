@@ -1,3 +1,5 @@
+#![cfg(any(target_os = "macos", all(target_os = "linux", feature = "host")))]
+
 use slot_gfx::{
     blue_light_gain, canvas_size, contrast_boost, dim_gain, game_layout, lcd3x_factors, lcd3x_mask,
     saturation_boost, Compositor, Draw, FrameBlend, GameLayout, HeadlessSurface, Lcd, Overlay,
