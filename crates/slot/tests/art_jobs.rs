@@ -685,14 +685,15 @@ fn the_webp_is_asked_for_first_and_the_png_is_left_alone() {
     };
     fetch_missing_with(d.path(), Kind::Real, &index, &fetch, &|| false, &mut |_| {});
     assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (600, 310));
-    // Floppy's own set is asked first for every cart (473404c), then the server's WebP.
-    assert_eq!(
-        asked.into_inner().unwrap(),
-        vec![
-            format!("{FLOPPY_ART}GBA.json"),
-            format!("{ART}GBA/support-texture/a.webp")
-        ]
-    );
+    // Floppy's own set may be asked first (473404c), once per backoff for the whole test binary:
+    // only the server's requests are checked.
+    let asked: Vec<String> = asked
+        .into_inner()
+        .unwrap()
+        .into_iter()
+        .filter(|u| !u.starts_with(FLOPPY_ART))
+        .collect();
+    assert_eq!(asked, vec![format!("{ART}GBA/support-texture/a.webp")]);
 }
 
 #[test]
@@ -714,13 +715,16 @@ fn a_lost_connection_on_the_webp_does_not_try_the_png() {
         r#""support-texture":"GBA/support-texture/a.png""#,
     )]);
     let asked = AtomicUsize::new(0);
-    let fetch = |_: &str| {
-        asked.fetch_add(1, Ordering::SeqCst);
+    // Floppy's own set may be asked first (473404c), once per backoff for the whole test binary:
+    // only the server's requests are counted.
+    let fetch = |url: &str| {
+        if !url.starts_with(FLOPPY_ART) {
+            asked.fetch_add(1, Ordering::SeqCst);
+        }
         Err(UpdateFail::Offline)
     };
     fetch_missing_with(d.path(), Kind::Real, &index, &fetch, &|| false, &mut |_| {});
-    // Floppy's set index (asked first since 473404c), then the WebP; never the PNG.
-    assert_eq!(asked.into_inner(), 2);
+    assert_eq!(asked.into_inner(), 1);
 }
 
 #[cfg(feature = "nds")]
