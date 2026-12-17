@@ -23,6 +23,7 @@ mod gba;
 mod guides;
 pub mod header_index;
 pub mod ini;
+mod m3u;
 mod neo_geo;
 #[cfg(feature = "nds")]
 mod nds_header;
