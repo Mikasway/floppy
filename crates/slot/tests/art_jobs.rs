@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use slot::art::floppy_set::FLOPPY_ART;
 use slot::art::index::ArtIndex;
 use slot::art::jobs::{
     box_art_paths, fetch_box_art_with, fetch_missing_with, load_index, ArtEvent, IndexFetch,
@@ -684,9 +685,13 @@ fn the_webp_is_asked_for_first_and_the_png_is_left_alone() {
     };
     fetch_missing_with(d.path(), Kind::Real, &index, &fetch, &|| false, &mut |_| {});
     assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (600, 310));
+    // Floppy's own set is asked first for every cart (473404c), then the server's WebP.
     assert_eq!(
         asked.into_inner().unwrap(),
-        vec![format!("{ART}GBA/support-texture/a.webp")]
+        vec![
+            format!("{FLOPPY_ART}GBA.json"),
+            format!("{ART}GBA/support-texture/a.webp")
+        ]
     );
 }
 
@@ -714,7 +719,8 @@ fn a_lost_connection_on_the_webp_does_not_try_the_png() {
         Err(UpdateFail::Offline)
     };
     fetch_missing_with(d.path(), Kind::Real, &index, &fetch, &|| false, &mut |_| {});
-    assert_eq!(asked.into_inner(), 1);
+    // Floppy's set index (asked first since 473404c), then the WebP; never the PNG.
+    assert_eq!(asked.into_inner(), 2);
 }
 
 #[cfg(feature = "nds")]
