@@ -458,9 +458,9 @@ pub const DS_CART_W: u32 = 200;
 #[cfg(feature = "nds")]
 pub const DS_CART_H: u32 = 212;
 /// The DS card's neutral shell, from photos of real cards (`tools/boards/make_ds_shell.py`):
-/// their median, the label sticker masked, in the overlay's neutral grey. Mirrored, so the side
-/// notch and the lower piece's step are on the right. `tools/boards/make_boards.py` cuts the
-/// card's board and back shell from its outline.
+/// their median, the label sticker masked, in the overlay's neutral grey. As the photos show it,
+/// unmirrored: the side notch, the lower piece's step and its round corner are on the left.
+/// `tools/boards/make_boards.py` cuts the card's board and back shell from its outline.
 #[cfg(feature = "nds")]
 const DS_SHELL_PNG: &[u8] = include_bytes!("../../../assets/nds_neutral.png");
 /// The label well the card's frame stands round: x, y, w, h (cart::DS_LABEL_*), the photos'

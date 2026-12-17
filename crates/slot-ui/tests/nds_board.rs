@@ -214,12 +214,12 @@ fn alphas(rgba: &[u8], w: u32, xs: std::ops::Range<u32>, ys: std::ops::Range<u32
         .collect()
 }
 
-/// The DS card as the photos show it, mirrored: its right edge has the side notch a little above
-/// the foot and, below it, the lower piece one pixel proud with a round bottom-right corner; the
-/// bottom-left corner is near square. The shelf card (and so the lid), its board and its shell
+/// The DS card as the photos show it: its left edge has the side notch a little above the foot
+/// and, below it, the lower piece one pixel proud with a round bottom-left corner; the
+/// bottom-right corner is near square. The shelf card (and so the lid), its board and its shell
 /// all cut alike.
 #[test]
-fn the_ds_card_has_its_notch_and_round_foot_on_the_right() {
+fn the_ds_card_has_its_notch_and_round_foot_on_the_left() {
     let c = cart(Platform::Nds, "Kart");
     let (fw, _) = cart_box(Platform::Nds);
     type R = std::ops::Range<u32>;
@@ -231,24 +231,24 @@ fn the_ds_card_has_its_notch_and_round_foot_on_the_right() {
             cart_face(&c).rgba,
             fw,
             0,
-            (196..200, 208..212),
-            (1..5, 202..208),
+            (0..4, 208..212),
+            (195..199, 202..208),
         ),
         (
             "shell",
             board_interior(&c).rgba,
             BOARD_W,
             80,
-            (196..200, 208..212),
-            (1..5, 202..208),
+            (0..4, 208..212),
+            (195..199, 202..208),
         ),
         (
             "board",
             board_face(&c).rgba,
             BOARD_W,
             80,
-            (184..194, 205..212),
-            (8..12, 196..202),
+            (6..16, 205..212),
+            (188..192, 196..202),
         ),
     ];
     for (name, rgba, w, x0, round, square) in cases {
@@ -257,13 +257,13 @@ fn the_ds_card_has_its_notch_and_round_foot_on_the_right() {
             alphas(&rgba, w, shift(round.0), round.1)
                 .iter()
                 .all(|a| *a < 32),
-            "the DS {name}'s bottom-right corner is not round"
+            "the DS {name}'s bottom-left corner is not round"
         );
         assert!(
             alphas(&rgba, w, shift(square.0), square.1)
                 .iter()
                 .all(|a| *a > 200),
-            "the DS {name}'s bottom-left corner is cut"
+            "the DS {name}'s bottom-right corner is cut"
         );
         assert!(
             alphas(&rgba, w, shift(10..16), 10..16)
@@ -272,24 +272,31 @@ fn the_ds_card_has_its_notch_and_round_foot_on_the_right() {
             "the DS {name}'s top-left corner is cut"
         );
     }
-    // The notch and the step under it, on the right edge of the shelf card and its shell.
+    // On the shelf card and its shell: the notch, cut into the left edge's second column with whole
+    // plastic six rows above and below it; then the lower piece stepping out one pixel, on the
+    // left under the notch and on the right lower down.
     for (name, rgba, w, x) in [
-        ("shelf card", cart_face(&c).rgba, fw, 199),
-        ("shell", board_interior(&c).rgba, BOARD_W, 279),
+        ("shelf card", cart_face(&c).rgba, fw, 0),
+        ("shell", board_interior(&c).rgba, BOARD_W, 80),
     ] {
-        let a = |y: u32| rgba[((y * w + x) * 4 + 3) as usize];
+        let a = |x: u32, y: u32| rgba[((y * w + x) * 4 + 3) as usize];
+        let notch = |y: u32| a(x + 1, y);
         assert!(
-            a(179) < 96 && a(170) < 128 && a(186) > 200,
-            "the DS {name} has no notch and step in its right edge: {} {} {}",
-            a(170),
-            a(179),
-            a(186)
+            notch(179) < 32 && notch(173) >= 200 && notch(185) >= 200,
+            "the DS {name} has no notch in its left edge: {} {} {}",
+            notch(173),
+            notch(179),
+            notch(185)
         );
-        let left = |y: u32| rgba[((y * w + x - 199) * 4 + 3) as usize];
-        assert!(
-            left(186) < 128,
-            "the DS {name}'s left edge steps out as its right does"
-        );
+        for (side, col, above, below) in [("left", x, 176, 182), ("right", x + 199, 192, 194)] {
+            assert!(
+                a(col, above) < 128 && a(col, below) > 200,
+                "the DS {name}'s {side} edge does not step out between rows {above} and {below}: \
+                 {} {}",
+                a(col, above),
+                a(col, below)
+            );
+        }
     }
 }
 

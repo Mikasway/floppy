@@ -981,9 +981,10 @@ def neogeo():
 # The DS game card: a near-square card, 200 x 212 like the shelf's card, drawn centred on the
 # 360 x 212 canvas (transparent either side), so the board keeps the card's own shape. Its outline
 # is the shelf card's own, assets/nds_neutral.png's alpha (tools/boards/make_ds_shell.py, run it
-# first): the side notch and the lower piece's step on the right. The board is drawn in that
-# outline, its parts as if seen through the label. Its title chip is the wide ROM across the
-# middle (board::DS_ROM), and the two core sockets sit side by side under it (board::CARD_SEATS).
+# first): the side notch, the lower piece's step and its round corner on the left. The board is
+# drawn in that outline, its parts as if seen through the label. Its title chip is the wide ROM
+# across the middle (board::DS_ROM), and the two core sockets sit side by side under it
+# (board::CARD_SEATS).
 DS_X0, DS_X1 = 80, 280
 DS_ROM = (100, 36, 260, 84)
 DS_SOCKETS = (90, 88, 270, 152)  # Mockup B: two big sockets
@@ -1017,10 +1018,10 @@ def nds():
     b.silk_box((162, 8, 198, 30))
     sop(b, (170, 12, 190, 26), (30, 30, 34))
 
-    # The edge: 17 gold fingers, clear of the lower piece's round corner on the right, each with a
+    # The edge: 17 gold fingers, clear of the lower piece's round corner on the left, each with a
     # thin trace up to the ROM.
     n = 17
-    x0, x1 = DS_X0 + 10, DS_X1 - 24
+    x0, x1 = DS_X0 + 24, DS_X1 - 10
     pitch = (x1 - x0) / n
     for i in range(n):
         xf = x0 + i * pitch + pitch / 2
@@ -1050,7 +1051,7 @@ def nds():
         ds_outline(md, 0)
 
     def notches(d, base):
-        for x, y in ((DS_X1 - 5, 60), (DS_X0 + 1, 60), (DS_X0 + 1, 140)):
+        for x, y in ((DS_X0 + 1, 60), (DS_X1 - 5, 60), (DS_X1 - 5, 140)):
             d.rectangle(sc((x, y, x + 4, y + 8)), fill=shade(base, -30))
 
     housing(ROOT / "assets/nds_interior.png", outer, (214, 214, 208), shape, wall=5,
