@@ -1,8 +1,10 @@
 //! Floppy's own label set (github.com/Mikasway/floppy-art): real label scans and logos from
-//! ScreenScraper (CC BY-NC-SA 4.0), one index per system mapping a dump's CRC32 (a Neo Geo set's
-//! name) to its pictures. Asked first for every cart; the older sources stay behind it for what
-//! it doesn't hold.
+//! ScreenScraper (CC BY-NC-SA 4.0), one index per system mapping a dump's CRC32 (a Neo Geo
+//! set's name, a disc game's file name) to its pictures. Asked first for every cart; the older
+//! sources stay behind it for what it doesn't hold. The disc and DS pictures come cut already
+//! and are passed as they are.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -11,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use slot_store::{Cart, Platform};
 
+use super::disc_key;
 use super::make;
 use super::rom;
 use crate::update::UpdateFail;
@@ -79,7 +82,7 @@ fn safe_path(p: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'.' | b'_' | b'-'))
 }
 
-/// The set's name for a system, or None where it holds nothing (discs, the DS).
+/// The set's name for a system, or None where it holds nothing (the GBA video).
 pub fn system(platform: Platform) -> Option<&'static str> {
     Some(match platform {
         Platform::Gb => "GB",
@@ -91,6 +94,10 @@ pub fn system(platform: Platform) -> Option<&'static str> {
         Platform::Sms => "SMS",
         Platform::Gg => "GG",
         Platform::NeoGeo => "NEOGEO",
+        Platform::Ps1 => "PS1",
+        Platform::Psp => "PSP",
+        #[cfg(feature = "nds")]
+        Platform::Nds => "NDS",
         _ => return None,
     })
 }
@@ -178,6 +185,9 @@ fn bare_crc(path: &Path) -> Option<u32> {
 
 /// The keys a cart is looked up by, best first.
 fn keys(root: &Path, cart: &Cart, index: &SetIndex) -> Vec<String> {
+    if disc_key::is_disc(cart.platform) {
+        return vec![cart.stem.clone()];
+    }
     if cart.platform == Platform::NeoGeo {
         let name = cart.stem.to_ascii_lowercase();
         let parent = (name.len().saturating_sub(3).max(3)..name.len())
@@ -219,7 +229,7 @@ pub fn label(
         return Ok(None);
     };
     if let Some(path) = &entry.real {
-        if let Some(png) = picture(fetch, path)?.and_then(|b| make::real_label(&b, cart.platform)) {
+        if let Some(png) = picture(fetch, path)?.and_then(|b| real(&b, cart.platform)) {
             return Ok(Some(png));
         }
     }
@@ -231,6 +241,49 @@ pub fn label(
         }
     }
     Ok(None)
+}
+
+/// The set's disc and DS pictures come cut to their label already: kept as they are, only made
+/// a PNG. The others are fitted to their cart's label.
+fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
+    #[cfg(feature = "nds")]
+    let cut = disc_key::is_disc(platform) || platform == Platform::Nds;
+    #[cfg(not(feature = "nds"))]
+    let cut = disc_key::is_disc(platform);
+    if !cut {
+        return make::real_label(scan, platform);
+    }
+    if scan.len() > MAX_CUT_BYTES || !header_fits(scan) {
+        return None;
+    }
+    make::as_png(scan)
+        .map(Cow::into_owned)
+        .filter(|png| png_fits(png))
+}
+
+/// A picture kept as it is stays under this, as the file fetched and on each side of the PNG:
+/// the largest label (PSP's) is 1280 wide.
+const MAX_CUT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_CUT_SIDE: u32 = 2048;
+
+/// Only a PNG or a webp is kept as it is (the set ships webp): its size is read from its header,
+/// before any pixel is decoded. Anything else (a JPEG's header is not read) is refused.
+fn header_fits(scan: &[u8]) -> bool {
+    if !scan.starts_with(b"RIFF") {
+        return png_fits(scan);
+    }
+    image_webp::WebPDecoder::new(std::io::Cursor::new(scan))
+        .is_ok_and(|d| d.dimensions().0 <= MAX_CUT_SIDE && d.dimensions().1 <= MAX_CUT_SIDE)
+}
+
+/// A PNG whose header's width and height (bytes 16 to 24) stay within the bound.
+fn png_fits(png: &[u8]) -> bool {
+    let side = |at: usize| {
+        png.get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let fits = |side: Option<u32>| side.is_some_and(|s| s <= MAX_CUT_SIDE);
+    png.starts_with(b"\x89PNG\r\n\x1a\n") && fits(side(16)) && fits(side(20))
 }
 
 fn picture(
@@ -269,11 +322,146 @@ mod tests {
     }
 
     #[test]
-    fn only_cartridge_systems_have_a_set() {
+    fn every_system_but_the_gba_video_has_a_set() {
         assert_eq!(system(Platform::Nes), Some("NES"));
         assert_eq!(system(Platform::NeoGeo), Some("NEOGEO"));
-        assert_eq!(system(Platform::Ps1), None);
-        assert_eq!(system(Platform::Psp), None);
+        assert_eq!(system(Platform::Ps1), Some("PS1"));
+        assert_eq!(system(Platform::Psp), Some("PSP"));
+        #[cfg(feature = "nds")]
+        assert_eq!(system(Platform::Nds), Some("NDS"));
+        let without: Vec<Platform> = Platform::ALL
+            .into_iter()
+            .filter(|p| system(*p).is_none())
+            .collect();
+        assert_eq!(without, vec![Platform::Gbav]);
+    }
+
+    fn tiny_png() -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, 3, 2);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .unwrap()
+                .write_image_data(&[7u8; 3 * 2 * 4])
+                .unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn a_disc_is_known_by_its_file_name_and_its_picture_kept_as_it_is() {
+        let root = std::env::temp_dir().join(format!("floppy-set-disc-{}", std::process::id()));
+        let dir = root.join("Roms/PS1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let rom = dir.join("Vagrant Story (USA) (v1.1).chd");
+        std::fs::write(&rom, b"not a disc image").unwrap();
+        let cart = Cart {
+            platform: Platform::Ps1,
+            stem: "Vagrant Story (USA) (v1.1)".into(),
+            rom,
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let json = r#"{"Vagrant Story (USA) (v1.1)":{"region":"us","support-texture":"files/ab/cd.webp"}}"#;
+        let index = SetIndex::parse(json).unwrap();
+        assert_eq!(
+            keys(&root, &cart, &index),
+            vec!["Vagrant Story (USA) (v1.1)"]
+        );
+
+        let png = tiny_png();
+        let mut asked = Vec::new();
+        let mut fetch = |url: &str| -> Result<Vec<u8>, UpdateFail> {
+            asked.push(url.to_string());
+            match url.strip_prefix(FLOPPY_ART) {
+                Some("PS1.json") => Ok(json.as_bytes().to_vec()),
+                Some("files/ab/cd.webp") => Ok(png.clone()),
+                _ => Err(UpdateFail::Download),
+            }
+        };
+        let made = label(&root, &cart, &mut fetch).unwrap();
+        assert_eq!(
+            made.as_deref(),
+            Some(&png[..]),
+            "passed through, not refitted"
+        );
+        assert!(asked.iter().all(|u| u.starts_with(FLOPPY_ART)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The cut platforms: the discs, and the DS when it is built.
+    fn cut_platforms() -> Vec<Platform> {
+        #[allow(unused_mut)]
+        let mut cut = vec![Platform::Ps1, Platform::Psp];
+        #[cfg(feature = "nds")]
+        cut.push(Platform::Nds);
+        cut
+    }
+
+    #[test]
+    fn a_disc_picture_that_is_no_image_is_refused() {
+        let png = tiny_png();
+        for p in cut_platforms() {
+            assert_eq!(real(b"<html>not found</html>", p), None, "{p:?}");
+            assert_eq!(real(&png, p).as_deref(), Some(&png[..]), "{p:?}");
+        }
+        assert_ne!(real(&png, Platform::Gba).as_deref(), Some(&png[..]));
+    }
+
+    /// A 2x2 lossless RGBA webp: red, half green, clear blue, quarter white.
+    const TINY_WEBP: [u8; 56] = [
+        0x52, 0x49, 0x46, 0x46, 0x30, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
+        0x4c, 0x24, 0x00, 0x00, 0x00, 0x2f, 0x01, 0x40, 0x00, 0x10, 0x1f, 0x30, 0xff, 0x02, 0x82,
+        0x22, 0xff, 0x47, 0xdb, 0x7f, 0x81, 0x00, 0x21, 0x8d, 0xff, 0x28, 0x41, 0xec, 0x26, 0x42,
+        0x4d, 0xdb, 0x06, 0x2c, 0x7e, 0x93, 0x8e, 0x88, 0xfe, 0xc7, 0x01,
+    ];
+
+    #[test]
+    fn a_disc_webp_becomes_an_rgba_png_with_its_alpha() {
+        for p in cut_platforms() {
+            let png = real(&TINY_WEBP, p).expect("decoded");
+            let mut reader = png::Decoder::new(std::io::Cursor::new(&png))
+                .read_info()
+                .unwrap();
+            let mut pixels = vec![0; reader.output_buffer_size()];
+            let info = reader.next_frame(&mut pixels).unwrap();
+            assert_eq!(info.color_type, png::ColorType::Rgba, "{p:?}");
+            assert_eq!((info.width, info.height), (2, 2));
+            let alpha: Vec<u8> = pixels.chunks(4).map(|px| px[3]).collect();
+            assert_eq!(alpha, vec![255, 128, 0, 64], "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_disc_picture_too_large_is_refused() {
+        let mut wide = tiny_png();
+        wide[16..20].copy_from_slice(&4096u32.to_be_bytes());
+        let mut tall = tiny_png();
+        tall[20..24].copy_from_slice(&2049u32.to_be_bytes());
+        // The webp's header says 4096 wide: refused before a pixel is decoded.
+        let mut huge_webp = TINY_WEBP;
+        huge_webp[21..23].copy_from_slice(&[0xff, 0x4f]);
+        let mut heavy = tiny_png();
+        heavy.resize(MAX_CUT_BYTES + 1, 0);
+        // A JPEG whose SOF0 says 4096 x 4096: refused for being a JPEG, never decoded.
+        let jpeg = vec![
+            0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x10, 0x00, 0x10, 0x00, 0x03, 0x01, 0x22,
+            0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xd9,
+        ];
+        for p in cut_platforms() {
+            for bad in [&wide, &tall, &heavy, &huge_webp.to_vec(), &jpeg] {
+                assert_eq!(real(bad, p), None, "{p:?}");
+            }
+        }
+        assert!(!header_fits(&huge_webp));
+        assert!(!header_fits(&jpeg));
+        assert!(header_fits(&TINY_WEBP));
+        assert!(header_fits(&tiny_png()));
     }
 
     #[test]
