@@ -98,7 +98,8 @@ static ARTS: [MouldArt; 18] = [
     art!("sms_jp", 360, (29, 2, 254, 209), [18, 18, 18]),
     art!("gg", 316, (28, 58, 256, 185), [20, 20, 20]),
     art!("gg_codemasters", 367, (41, 17, 231, 295), [20, 20, 20]),
-    art!("neogeo", 226, (84, 1, 145, 97), [19, 19, 20]),
+    // The recess's width; as tall as a real AES label scan (600x441) at that width.
+    art!("neogeo", 226, (83, 1, 146, 107), [19, 19, 20]),
 ];
 
 impl HomeMould {
