@@ -12,6 +12,7 @@ use slot_ui::label_size;
 const DIR: &str = "Cache/Labels";
 const EXT: &str = "lz4";
 const OLD_EXT: &str = "rgba";
+const LANCZOS_DIR: &str = "Lanczos3";
 const MAGIC: &[u8; 4] = b"SLC2";
 const HEAD: usize = 32;
 const STALL: Duration = Duration::from_secs(20);
@@ -155,9 +156,13 @@ pub fn stale<'a>(root: &Path, carts: impl Iterator<Item = &'a Cart>) -> Vec<Cart
     carts
         .filter(|c| c.label.is_some())
         .filter(|c| {
+            let dir = cache_path(root, c)
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default();
             !cached
-                .entry(c.platform)
-                .or_insert_with(|| slot_store::listing(&root.join(DIR).join(c.platform.dir_name())))
+                .entry(dir)
+                .or_insert_with_key(|dir| slot_store::listing(dir))
                 .contains_key(&cache_name(root, c))
         })
         .cloned()
@@ -167,11 +172,15 @@ pub fn stale<'a>(root: &Path, carts: impl Iterator<Item = &'a Cart>) -> Vec<Cart
 pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
     // A fitted console label is cached apart from one filled before labels were fitted.
     let fit = if slot_ui::label_art_fits(cart) { ".fit" } else { "" };
-    // A PlayStation disc print shrunk with Lanczos3 is cached apart from one block-averaged before.
-    let filter = if cart.platform == Platform::Ps1 { ".l3" } else { "" };
-    root.join(DIR)
-        .join(cart.platform.dir_name())
-        .join(format!("{}{fit}{filter}.{EXT}", cart.stem))
+    // A PlayStation disc print shrunk with Lanczos3 is cached in a folder of its own, apart from
+    // one block-averaged before: no stem holds a `/`, so no old cache name can land in it.
+    let dir = root.join(DIR).join(cart.platform.dir_name());
+    let dir = if cart.platform == Platform::Ps1 {
+        dir.join(LANCZOS_DIR)
+    } else {
+        dir
+    };
+    dir.join(format!("{}{fit}.{EXT}", cart.stem))
 }
 
 fn cache_name(root: &Path, cart: &Cart) -> String {

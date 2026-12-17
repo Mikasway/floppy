@@ -172,11 +172,11 @@ fn a_tiny_picture_is_blown_up() {
 }
 
 #[test]
-fn a_very_tall_strip_is_refused_or_read_cheaply() {
+fn a_very_tall_strip_is_refused_or_drawn_right() {
     let tall = vec![200u8; 200_000 * 4];
     assert_eq!(cover_lanczos(&tall, 1, 200_000, DISC_W, DISC_H), None);
     assert_eq!(cover_lanczos(&tall, 200_000, 1, DISC_W, DISC_H), None);
-    // At the largest side allowed, only the few rows the disc shows are read.
+    // At the largest side allowed, the strip is drawn right; a short buffer is refused.
     let strip = vec![200u8; 16_384 * 4];
     let out = cover_lanczos(&strip, 1, 16_384, DISC_W, DISC_H).unwrap();
     assert!(out.chunks_exact(4).all(|p| p == [200, 200, 200, 200]));
