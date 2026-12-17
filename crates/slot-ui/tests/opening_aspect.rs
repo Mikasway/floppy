@@ -30,6 +30,7 @@ fn cart(platform: Platform) -> Cart {
 }
 
 fn boxed() -> Vec<Platform> {
+    #[cfg_attr(not(feature = "nds"), allow(unused_mut))]
     let mut all = vec![
         Platform::Ps1,
         Platform::Psp,
