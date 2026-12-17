@@ -42,7 +42,7 @@ pub(crate) fn discs_listed(dir: &Path) -> HashSet<String> {
         let Some(first) = listed.peek() else {
             continue;
         };
-        if !is_bare_name(first) || !dir.join(first).is_file() {
+        if !is_bare_name(first) || is_m3u(Path::new(first)) || !dir.join(first).is_file() {
             continue;
         }
         for name in listed {

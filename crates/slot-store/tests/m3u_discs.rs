@@ -142,3 +142,12 @@ fn a_disc_is_matched_whatever_its_case_and_its_label() {
     put(d.path(), "Games/PS1/Jeu (Disc 2).chd", b"");
     assert_eq!(ps1_stems(d.path()), ["Jeu"]);
 }
+
+#[test]
+fn a_playlist_that_starts_with_another_playlist_hides_nothing() {
+    let d = tmp_root();
+    put(d.path(), "Games/PS1/Jeu.m3u", b"Autre.m3u\nJeu (Disc 2).cue\n");
+    put(d.path(), "Games/PS1/Autre.m3u", b"");
+    put(d.path(), "Games/PS1/Jeu (Disc 2).cue", b"");
+    assert_eq!(ps1_stems(d.path()), ["Autre", "Jeu", "Jeu (Disc 2)"]);
+}
