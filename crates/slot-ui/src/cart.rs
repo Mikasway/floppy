@@ -538,6 +538,19 @@ pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
         _ => {}
     }
     let s = spec(shape_of(cart));
+    // A DS card with a photo of itself shows that photo, shell and all, in place of its label.
+    #[cfg(feature = "nds")]
+    if cart.platform == Platform::Nds {
+        if let Some(rgba) = crate::card_photo::card_photo_rgba(cart, s.w, s.h) {
+            let mut face = CartFace {
+                rgba,
+                w: s.w,
+                h: s.h,
+            };
+            clip_to_silhouette(&s, &mut face);
+            return face;
+        }
+    }
     if art.is_none() {
         if let Some(face) = handwritten(&s, cart) {
             return face;

@@ -211,3 +211,38 @@ fn twins_on_different_platforms_keep_no_tags() {
     let carts = scan(d.path()).unwrap();
     assert!(carts.iter().all(|c| c.tags.is_empty()));
 }
+
+#[test]
+fn a_card_photo_is_never_a_label() {
+    let d = tmp_root();
+    write_rom(&d, "GBA/Odd.card.gba", "ODD");
+    write_png(&d, "GBA/Odd.card.png");
+    write_rom(&d, "GBA/Game.gba", "GAME");
+    write_png(&d, "GBA/Game.card.png");
+    let carts = scan(d.path()).unwrap();
+    assert_eq!(carts.len(), 2, "a card photo was taken for a game");
+    assert!(
+        carts.iter().all(|c| c.label.is_none()),
+        "a card photo was taken for a label"
+    );
+}
+
+#[test]
+fn a_card_photo_is_found_beside_the_labels() {
+    let d = tmp_root();
+    write_rom(&d, "GBA/Game.gba", "GAME");
+    write_rom(&d, "GBA/Other.gba", "OTHER");
+    write_png(&d, "GBA/Game.card.png");
+    let carts = scan(d.path()).unwrap();
+    assert_eq!(
+        slot_store::card_photo(&carts[0]).as_deref(),
+        Some(d.path().join("Labels/GBA/Game.card.png").as_path())
+    );
+    assert_eq!(slot_store::card_photo(&carts[1]), None);
+    assert!(slot_store::is_card_photo(std::path::Path::new(
+        "x/Game.CARD.PNG"
+    )));
+    assert!(!slot_store::is_card_photo(std::path::Path::new(
+        "x/Game.png"
+    )));
+}
