@@ -59,10 +59,44 @@ fn gba_logo_label_is_1280_by_661() {
 }
 
 #[test]
-fn gb_real_label_is_1024_by_901() {
+fn gb_real_label_keeps_its_scans_size() {
     let label = Label::full(&solid_png(600, 528, [200, 40, 40, 255]), Platform::Gb).unwrap();
     let (w, h, _) = decoded(&label.png());
-    assert_eq!((w, h), (1024, 901));
+    assert_eq!((w, h), (600, 528));
+}
+
+fn ratio(w: u32, h: u32) -> f32 {
+    w as f32 / h as f32
+}
+
+/// A real label keeps its scan's shape: the cart's own well crops it once, on screen.
+#[test]
+fn a_real_label_keeps_its_scans_shape() {
+    for (platform, (sw, sh)) in [
+        (Platform::Nes, (365, 600)),
+        (Platform::Nes, (600, 288)),
+        (Platform::Snes, (600, 209)),
+        (Platform::Snes, (600, 257)),
+        (Platform::Md, (600, 500)),
+        (Platform::Md, (600, 450)),
+    ] {
+        let label = Label::full(&solid_png(sw, sh, [200, 40, 40, 255]), platform).unwrap();
+        let (w, h, _) = decoded(&label.png());
+        let (want, got) = (ratio(sw, sh), ratio(w, h));
+        assert!(
+            (got / want - 1.0).abs() <= 0.01,
+            "{platform:?} {sw}x{sh} became {w}x{h}"
+        );
+    }
+}
+
+/// A real label is not blown up past its scan, nor kept larger than the platform's label.
+#[test]
+fn a_real_label_is_only_ever_shrunk() {
+    let small = Label::full(&solid_png(365, 600, [200, 40, 40, 255]), Platform::Nes).unwrap();
+    assert_eq!(small.size(), (365, 600));
+    let big = Label::full(&solid_png(3000, 1500, [200, 40, 40, 255]), Platform::Snes).unwrap();
+    assert_eq!(big.size(), (1280, 640));
 }
 
 #[test]
