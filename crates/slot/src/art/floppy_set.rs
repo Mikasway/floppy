@@ -390,12 +390,67 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// The cut platforms: the discs, and the DS when it is built.
+    fn cut_platforms() -> Vec<Platform> {
+        #[allow(unused_mut)]
+        let mut cut = vec![Platform::Ps1, Platform::Psp];
+        #[cfg(feature = "nds")]
+        cut.push(Platform::Nds);
+        cut
+    }
+
     #[test]
     fn a_disc_picture_that_is_no_image_is_refused() {
-        assert_eq!(real(b"<html>not found</html>", Platform::Psp), None);
         let png = tiny_png();
-        assert_eq!(real(&png, Platform::Psp).as_deref(), Some(&png[..]));
+        for p in cut_platforms() {
+            assert_eq!(real(b"<html>not found</html>", p), None, "{p:?}");
+            assert_eq!(real(&png, p).as_deref(), Some(&png[..]), "{p:?}");
+        }
         assert_ne!(real(&png, Platform::Gba).as_deref(), Some(&png[..]));
+    }
+
+    /// A 2x2 lossless RGBA webp: red, half green, clear blue, quarter white.
+    const TINY_WEBP: [u8; 56] = [
+        0x52, 0x49, 0x46, 0x46, 0x30, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
+        0x4c, 0x24, 0x00, 0x00, 0x00, 0x2f, 0x01, 0x40, 0x00, 0x10, 0x1f, 0x30, 0xff, 0x02, 0x82,
+        0x22, 0xff, 0x47, 0xdb, 0x7f, 0x81, 0x00, 0x21, 0x8d, 0xff, 0x28, 0x41, 0xec, 0x26, 0x42,
+        0x4d, 0xdb, 0x06, 0x2c, 0x7e, 0x93, 0x8e, 0x88, 0xfe, 0xc7, 0x01,
+    ];
+
+    #[test]
+    fn a_disc_webp_becomes_an_rgba_png_with_its_alpha() {
+        for p in cut_platforms() {
+            let png = real(&TINY_WEBP, p).expect("decoded");
+            let mut reader = png::Decoder::new(std::io::Cursor::new(&png))
+                .read_info()
+                .unwrap();
+            let mut pixels = vec![0; reader.output_buffer_size()];
+            let info = reader.next_frame(&mut pixels).unwrap();
+            assert_eq!(info.color_type, png::ColorType::Rgba, "{p:?}");
+            assert_eq!((info.width, info.height), (2, 2));
+            let alpha: Vec<u8> = pixels.chunks(4).map(|px| px[3]).collect();
+            assert_eq!(alpha, vec![255, 128, 0, 64], "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_disc_picture_too_large_is_refused() {
+        let mut wide = tiny_png();
+        wide[16..20].copy_from_slice(&4096u32.to_be_bytes());
+        let mut tall = tiny_png();
+        tall[20..24].copy_from_slice(&2049u32.to_be_bytes());
+        // The webp's header says 4096 wide: refused before a pixel is decoded.
+        let mut huge_webp = TINY_WEBP;
+        huge_webp[21..23].copy_from_slice(&[0xff, 0x4f]);
+        let mut heavy = tiny_png();
+        heavy.resize(MAX_CUT_BYTES + 1, 0);
+        for p in cut_platforms() {
+            for bad in [&wide, &tall, &heavy, &huge_webp.to_vec()] {
+                assert_eq!(real(bad, p), None, "{p:?}");
+            }
+        }
+        assert!(!webp_fits(&huge_webp));
+        assert!(webp_fits(&TINY_WEBP));
     }
 
     #[test]
