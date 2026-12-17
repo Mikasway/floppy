@@ -150,7 +150,7 @@ fn every_home_mould_seats_as_deep_and_shows_as_much_as_a_gba_cart() {
             }
         }
     }
-    let gba = seated[0].clone();
+    let gba = seated[0];
     for (name, top, bottom) in &seated[1..] {
         if (top - gba.1).abs() >= 1.5 || ((bottom - top) - (gba.2 - gba.1)).abs() >= 1.5 {
             wrong.push(format!(
