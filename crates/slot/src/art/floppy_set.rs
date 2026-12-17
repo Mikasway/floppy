@@ -1,7 +1,8 @@
 //! Floppy's own label set (github.com/Mikasway/floppy-art): real label scans and logos from
-//! ScreenScraper (CC BY-NC-SA 4.0), one index per system mapping a dump's CRC32 (a Neo Geo set's
-//! name, a disc game's file name) to its pictures. Asked first for every cart; the older sources stay behind it for what
-//! it doesn't hold.
+//! ScreenScraper (CC BY-NC-SA 4.0), one index per system mapping a dump's CRC32 (a Neo Geo
+//! set's name, a disc game's file name) to its pictures. Asked first for every cart; the older
+//! sources stay behind it for what it doesn't hold. The disc and DS pictures come cut already
+//! and are passed as they are.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -245,18 +246,40 @@ pub fn label(
 /// The set's disc and DS pictures come cut to their label already: kept as they are, only made
 /// a PNG. The others are fitted to their cart's label.
 fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
-    let cut = match platform {
-        Platform::Ps1 | Platform::Psp => true,
-        #[cfg(feature = "nds")]
-        Platform::Nds => true,
-        _ => false,
-    };
+    #[cfg(feature = "nds")]
+    let cut = disc_key::is_disc(platform) || platform == Platform::Nds;
+    #[cfg(not(feature = "nds"))]
+    let cut = disc_key::is_disc(platform);
     if !cut {
         return make::real_label(scan, platform);
     }
+    if scan.len() > MAX_CUT_BYTES || !webp_fits(scan) {
+        return None;
+    }
     make::as_png(scan)
         .map(Cow::into_owned)
-        .filter(|png| png.starts_with(b"\x89PNG\r\n\x1a\n"))
+        .filter(|png| png_fits(png))
+}
+
+/// A picture kept as it is stays under this, as the file fetched and on each side of the PNG:
+/// the largest label (PSP's) is 1280 wide.
+const MAX_CUT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_CUT_SIDE: u32 = 2048;
+
+/// A webp's size is read from its header, before any pixel is decoded; anything else passes.
+fn webp_fits(scan: &[u8]) -> bool {
+    if !scan.starts_with(b"RIFF") {
+        return true;
+    }
+    image_webp::WebPDecoder::new(std::io::Cursor::new(scan))
+        .is_ok_and(|d| d.dimensions().0 <= MAX_CUT_SIDE && d.dimensions().1 <= MAX_CUT_SIDE)
+}
+
+/// A PNG whose header's width and height (bytes 16 to 24) stay within the bound.
+fn png_fits(png: &[u8]) -> bool {
+    let side = |at: usize| png.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    png.starts_with(b"\x89PNG\r\n\x1a\n")
+        && matches!((side(16), side(20)), (Some(w), Some(h)) if w <= MAX_CUT_SIDE && h <= MAX_CUT_SIDE)
 }
 
 fn picture(
