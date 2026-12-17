@@ -249,6 +249,23 @@ fn changed_label_changes_the_key() {
 }
 
 #[test]
+fn a_new_or_changed_card_photo_changes_the_key() {
+    let (dir, server) = start();
+    put(dir.path(), "Games/PSP/Loco.iso", b"rom");
+    let port = server.port();
+    let bare = cart_url(port, "PSP", 0);
+    let photo = dir.path().join("Labels/PSP/Loco.card.png");
+    put(dir.path(), "Labels/PSP/Loco.card.png", &label_png(3));
+    set_mtime(&photo, 100);
+    let first = cart_url(port, "PSP", 0);
+    assert_ne!(bare, first, "a new card photo keeps the old key");
+    put(dir.path(), "Labels/PSP/Loco.card.png", &label_png(200));
+    let second = cart_url(port, "PSP", 0);
+    assert_ne!(first, second, "a changed card photo keeps the old key");
+    server.stop();
+}
+
+#[test]
 fn changed_shell_changes_the_key() {
     let (dir, server) = start();
     put(dir.path(), "Games/GBA/Alpha.gba", b"rom");
