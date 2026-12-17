@@ -214,58 +214,89 @@ fn alphas(rgba: &[u8], w: u32, xs: std::ops::Range<u32>, ys: std::ops::Range<u32
         .collect()
 }
 
-/// The DS card seen from the front: a notch in its left edge a little below the middle and its
-/// bottom-left corner chamfered, the top-left corner whole. The shelf card (and so the lid), its
-/// board and its shell all cut alike.
+/// The DS card as the photos show it: its left edge has the side notch a little above the foot
+/// and, below it, the lower piece one pixel proud with a round bottom-left corner; the
+/// bottom-right corner is near square. The shelf card (and so the lid), its board and its shell
+/// all cut alike.
 #[test]
-fn the_ds_card_has_its_notch_on_the_left_and_its_chamfer_bottom_left() {
+fn the_ds_card_has_its_notch_and_round_foot_on_the_left() {
     let c = cart(Platform::Nds, "Kart");
     let (fw, _) = cart_box(Platform::Nds);
     type R = std::ops::Range<u32>;
-    type Case<'a> = (&'a str, Vec<u8>, u32, (R, R), (R, R), (R, R));
+    // Name, pixels, width, the card's left column, its round foot, its square foot.
+    type Case = (&'static str, Vec<u8>, u32, u32, (R, R), (R, R));
     let cases: [Case; 3] = [
         (
             "shelf card",
             cart_face(&c).rgba,
             fw,
-            (0..4, 119..129),
-            (0..5, 206..212),
-            (14..24, 2..8),
+            0,
+            (0..4, 208..212),
+            (195..199, 202..208),
         ),
         (
             "shell",
             board_interior(&c).rgba,
             BOARD_W,
-            (80..84, 119..129),
-            (80..85, 206..212),
-            (84..92, 8..14),
+            80,
+            (0..4, 208..212),
+            (195..199, 202..208),
         ),
         (
             "board",
             board_face(&c).rgba,
             BOARD_W,
-            (86..90, 117..129),
-            (86..92, 199..206),
-            (88..94, 8..12),
+            80,
+            (6..16, 205..212),
+            (188..192, 196..202),
         ),
     ];
-    for (name, rgba, w, notch, chamfer, corner) in cases {
+    for (name, rgba, w, x0, round, square) in cases {
+        let shift = |r: R| r.start + x0..r.end + x0;
         assert!(
-            alphas(&rgba, w, notch.0, notch.1).iter().all(|a| *a < 32),
-            "the DS {name} has no notch in its left edge"
-        );
-        assert!(
-            alphas(&rgba, w, chamfer.0, chamfer.1)
+            alphas(&rgba, w, shift(round.0), round.1)
                 .iter()
                 .all(|a| *a < 32),
-            "the DS {name}'s bottom-left corner is not chamfered"
+            "the DS {name}'s bottom-left corner is not round"
         );
         assert!(
-            alphas(&rgba, w, corner.0, corner.1)
+            alphas(&rgba, w, shift(square.0), square.1)
+                .iter()
+                .all(|a| *a > 200),
+            "the DS {name}'s bottom-right corner is cut"
+        );
+        assert!(
+            alphas(&rgba, w, shift(10..16), 10..16)
                 .iter()
                 .all(|a| *a > 200),
             "the DS {name}'s top-left corner is cut"
         );
+    }
+    // On the shelf card and its shell: the notch, cut into the left edge's second column with whole
+    // plastic six rows above and below it; then the lower piece stepping out one pixel, on the
+    // left under the notch and on the right lower down.
+    for (name, rgba, w, x) in [
+        ("shelf card", cart_face(&c).rgba, fw, 0),
+        ("shell", board_interior(&c).rgba, BOARD_W, 80),
+    ] {
+        let a = |x: u32, y: u32| rgba[((y * w + x) * 4 + 3) as usize];
+        let notch = |y: u32| a(x + 1, y);
+        assert!(
+            notch(179) < 32 && notch(173) >= 200 && notch(185) >= 200,
+            "the DS {name} has no notch in its left edge: {} {} {}",
+            notch(173),
+            notch(179),
+            notch(185)
+        );
+        for (side, col, above, below) in [("left", x, 176, 182), ("right", x + 199, 192, 194)] {
+            assert!(
+                a(col, above) < 128 && a(col, below) > 200,
+                "the DS {name}'s {side} edge does not step out between rows {above} and {below}: \
+                 {} {}",
+                a(col, above),
+                a(col, below)
+            );
+        }
     }
 }
 
@@ -374,10 +405,10 @@ fn luma(p: [u8; 4]) -> i32 {
     (p[0] as i32 * 77 + p[1] as i32 * 150 + p[2] as i32 * 29) >> 8
 }
 
-/// The shut DS card as a real one's front: dark plastic with no ribs, a frame round a recessed
-/// label well (deeper at the foot), and a moulded triangle in the foot.
+/// The shut DS card as a real one's front, from photos: dark plastic, a flat frame round the
+/// label well (thin at the top, deeper at the foot), the well's top wall in shadow.
 #[test]
-fn the_shelf_ds_card_is_a_framed_label_well_with_its_triangle() {
+fn the_shelf_ds_card_is_a_framed_label_well() {
     let face = cart_face(&cart(Platform::Nds, "Kart"));
     let (w, h) = (face.w as f32, face.h as f32);
     let at = |x: u32, y: u32| {
@@ -394,30 +425,29 @@ fn the_shelf_ds_card_is_a_framed_label_well_with_its_triangle() {
     assert!(
         (0.07..0.10).contains(&share(lx, w))
             && (0.07..0.10).contains(&share(face.w - lx - lw, w))
-            && (0.08..0.11).contains(&share(ly, h))
+            && (0.03..0.06).contains(&share(ly, h))
             && (0.12..0.16).contains(&share(face.h - ly - lh, h)),
         "the label well {lx},{ly} {lw}x{lh} is not inset as a DS card's"
     );
 
     let frame = at(lx / 2, ly + lh / 2);
     assert!(luma(frame) < 90, "the frame is not dark plastic: {frame:?}");
-    let ribs: Vec<i32> = (3..ly - 3).map(|y| luma(at(100, y))).collect();
+    for x in [lx / 2, face.w - lx / 2] {
+        let side: Vec<i32> = (ly + 10..ly + lh - 10).map(|y| luma(at(x, y))).collect();
+        assert!(
+            side.iter().all(|l| (l - luma(frame)).abs() <= 3),
+            "the frame's side at x {x} is not flat plastic: {side:?}"
+        );
+    }
+    let wall = (ly.saturating_sub(4)..ly)
+        .map(|y| luma(at(face.w / 2, y)))
+        .min()
+        .unwrap();
     assert!(
-        ribs.iter().all(|l| (l - ribs[0]).abs() <= 2),
-        "the top of the card is ribbed: {ribs:?}"
-    );
-    let wall = at(lx - 1, ly + lh / 2);
-    assert!(
-        luma(wall) < luma(frame),
-        "the well's wall is not in shadow: {wall:?} by {frame:?}"
+        wall < luma(frame),
+        "the well's top wall is not in shadow: {wall} by {frame:?}"
     );
 
     let foot = ly + lh + (face.h - ly - lh) / 2;
-    let arrow = at(face.w / 2, foot);
-    let beside = at(face.w / 2 - 30, foot);
-    assert!(
-        (luma(arrow) - luma(beside)).abs() >= 3,
-        "no moulded triangle in the foot: {arrow:?} by {beside:?}"
-    );
     assert_eq!(at(face.w / 2, foot)[3], 255);
 }

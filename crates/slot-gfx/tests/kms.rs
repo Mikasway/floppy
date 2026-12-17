@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use std::time::Duration;
 
 use slot_gfx::{free_crtc, preferred_mode, retry_until, Panel, CONNECTOR_DSI, MODE_TYPE_PREFERRED};

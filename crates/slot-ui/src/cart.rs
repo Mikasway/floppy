@@ -327,6 +327,7 @@ pub fn cart_face(cart: &Cart) -> CartFace {
 /// label's shape. (A picture shrunk whole onto a blurred copy of itself looked cheap.)
 /// A PSP game's picture is either a photo of its whole UMD (see-through around the shell), which
 /// becomes the UMD's face at the UMD's size, or a title screen stuck on at the label's.
+/// The PlayStation's disc print alone is shrunk with Lanczos3, sharper than the block average.
 pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
     if cart.platform == Platform::Psp {
         if let Some(whole) = art::cover(path, console::UMD_W, console::UMD_H) {
@@ -334,6 +335,10 @@ pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Op
                 return Some(whole);
             }
         }
+    }
+    if cart.platform == Platform::Ps1 {
+        let (src, sw, sh) = art::decode(path)?;
+        return crate::lanczos::cover_lanczos(&src, sw, sh, w, h);
     }
     art::cover(path, w, h)
 }
@@ -533,6 +538,19 @@ pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
         _ => {}
     }
     let s = spec(shape_of(cart));
+    // A DS card with a photo of itself shows that photo, shell and all, in place of its label.
+    #[cfg(feature = "nds")]
+    if cart.platform == Platform::Nds {
+        if let Some(rgba) = crate::card_photo::card_photo_rgba(cart, s.w, s.h) {
+            let mut face = CartFace {
+                rgba,
+                w: s.w,
+                h: s.h,
+            };
+            clip_to_silhouette(&s, &mut face);
+            return face;
+        }
+    }
     if art.is_none() {
         if let Some(face) = handwritten(&s, cart) {
             return face;
