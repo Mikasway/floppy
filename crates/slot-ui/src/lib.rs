@@ -25,7 +25,7 @@ pub use console::{
     DISC_H, DISC_W, UMD_H, UMD_LABEL_H, UMD_LABEL_W, UMD_LABEL_X, UMD_LABEL_Y, UMD_W,
 };
 mod home;
-pub use home::{home_mould_of, home_pick, HomeMould, HOME_CART_W};
+pub use home::{home_mould_of, home_pick, home_pick_labelled, HomeMould, HOME_CART_W};
 mod checkbox;
 mod clock;
 mod draw;
@@ -35,6 +35,7 @@ mod guide;
 mod hud;
 mod icon;
 mod keyboard;
+mod label_shape;
 mod link_art;
 mod network_menu;
 mod opening;

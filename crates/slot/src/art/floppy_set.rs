@@ -244,7 +244,7 @@ pub fn label(
 }
 
 /// The set's disc and DS pictures come cut to their label already: kept as they are, only made
-/// a PNG. The others are fitted to their cart's label.
+/// a PNG. The others keep their scan's shape, cropped once to their mould's well on screen.
 fn real(scan: &[u8], platform: Platform) -> Option<Vec<u8>> {
     #[cfg(feature = "nds")]
     let cut = disc_key::is_disc(platform) || platform == Platform::Nds;

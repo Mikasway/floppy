@@ -99,7 +99,7 @@ fn real_label_lands_from_the_index() {
         matches!(&events[2], ArtEvent::Done { landed: 1, missed } if missed.is_empty()),
         "{events:?}"
     );
-    assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (1280, 661));
+    assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (600, 310));
 }
 
 #[test]
@@ -403,7 +403,7 @@ mod one_cart {
         let art = studio_art_with(d.path(), &cart, &index, &mut |u: &str| {
             served.get(u).cloned().ok_or(UpdateFail::Download)
         });
-        assert_eq!(size_of(art.real.as_ref().unwrap()), (1280, 661));
+        assert_eq!(size_of(art.real.as_ref().unwrap()), (600, 310));
         assert_eq!(size_of(art.logo.as_ref().unwrap()), (1280, 661));
         assert!(art.wheel.as_ref().unwrap().is_file());
         assert!(art.failed.is_none());
@@ -683,7 +683,7 @@ fn the_webp_is_asked_for_first_and_the_png_is_left_alone() {
         }
     };
     fetch_missing_with(d.path(), Kind::Real, &index, &fetch, &|| false, &mut |_| {});
-    assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (1280, 661));
+    assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (600, 310));
     assert_eq!(
         asked.into_inner().unwrap(),
         vec![format!("{ART}GBA/support-texture/a.webp")]

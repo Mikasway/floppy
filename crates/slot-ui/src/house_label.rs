@@ -34,6 +34,19 @@ pub fn size(platform: Platform) -> (u32, u32) {
     }
 }
 
+/// A real label's size: its scan's own shape, which the cart's label well crops once on screen
+/// (cut first to `size`, a shape no well has, it lost what the well would have kept). Only
+/// shrunk, when its longer side is past the platform label's.
+fn kept_shape(w: u32, h: u32, (lw, lh): (u32, u32)) -> (u32, u32) {
+    let (long, cap) = (w.max(h), lw.max(lh));
+    if long <= cap {
+        return (w, h);
+    }
+    let s = cap as f32 / long as f32;
+    let side = |n: u32| ((n as f32 * s).round() as u32).max(1);
+    (side(w), side(h))
+}
+
 const BOX_W_OF: f32 = 920.0 / W as f32;
 const BOX_H_OF: f32 = 423.0 / 640.0;
 const TALL_TOP_OF: f32 = 70.0 / 640.0;
@@ -401,7 +414,7 @@ impl Label {
 
     pub fn full(png: &[u8], platform: Platform) -> Option<Label> {
         let (art, w, h) = art::decode_png_bytes(png)?;
-        let (lw, lh) = size(platform);
+        let (lw, lh) = kept_shape(w, h, size(platform));
         let mut rgba = art::cover_rgba(&art, w, h, lw, lh)?;
         for p in rgba.chunks_exact_mut(4) {
             let a = p[3] as u32;
@@ -759,13 +772,13 @@ mod tests {
     }
 
     #[test]
-    fn a_full_label_fills_the_platforms_label_edge_to_edge() {
+    fn a_full_label_keeps_its_picture_edge_to_edge() {
         let ink = [INK[0], INK[1], INK[2]];
-        for (platform, want) in [(Platform::Gba, (W, H)), (Platform::Gbc, (GB_W, GB_H))] {
+        for platform in [Platform::Gba, Platform::Gbc] {
             let label =
                 Label::full(&png_of(&solid(600, 290), 600, 290), platform).expect("decodes");
             let (rgb, w, h) = rgb_of(&label.png());
-            assert_eq!((w, h), want, "{platform:?}");
+            assert_eq!((w, h), (600, 290), "{platform:?}");
             for (x, y) in [
                 (0, 0),
                 (w - 1, 0),
@@ -780,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_label_is_cropped_to_fill_not_shrunk() {
+    fn a_full_label_covered_to_a_wider_shape_is_cropped_not_shrunk() {
         let mut art = solid(400, 400);
         for y in (0..90).chain(310..400) {
             for x in 0..400 {
@@ -789,9 +802,10 @@ mod tests {
             }
         }
         let label = Label::full(&png_of(&art, 400, 400), Platform::Gba).expect("decodes");
-        let (rgb, _, _) = rgb_of(&label.png());
+        let rgba = label.covered(W, H).expect("covers");
         assert!(
-            rgb.chunks_exact(3).all(|p| p == [INK[0], INK[1], INK[2]]),
+            rgba.chunks_exact(4)
+                .all(|p| p[..3] == [INK[0], INK[1], INK[2]]),
             "the cropped rows showed"
         );
     }

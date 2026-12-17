@@ -8,6 +8,7 @@
 //! Like the Game Boy carts, each is a neutral 50% grey shell the game's colour is blended onto.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::OnceLock;
 
 use slot_store::{Cart, Platform};
@@ -77,14 +78,15 @@ macro_rules! art {
     };
 }
 
-// The heights, wells and colours are slot. for Android's (home_art.rs ARTS).
+// The heights, wells and colours are slot. for Android's (home_art.rs ARTS), but for the US Super
+// Nintendo's and Namco's Famicom wells, widened to the recess their art draws.
 static ARTS: [MouldArt; 18] = [
     art!("nes", 352, (126, 0, 145, 239), [126, 126, 128]),
     art!("fc", 207, (22, 22, 269, 133), [196, 125, 8]),
-    art!("fc_namco", 204, (14, 33, 280, 138), [18, 18, 18]),
+    art!("fc_namco", 204, (14, 33, 286, 138), [18, 18, 18]),
     art!("fc_konami", 294, (27, 25, 214, 159), [12, 21, 34]),
     art!("snes", 215, (22, 11, 269, 92), [162, 157, 163]),
-    art!("snes_us", 200, (63, 0, 185, 84), [163, 156, 163]),
+    art!("snes_us", 200, (59, 0, 193, 86), [163, 156, 163]),
     art!("md", 210, (48, 0, 216, 179), [18, 18, 19]),
     art!("md_jp", 209, (39, 0, 232, 175), [12, 12, 12]),
     art!("md_ea", 290, (62, 0, 218, 240), [14, 14, 15], decal),
@@ -387,6 +389,43 @@ fn name_regions(stem: &str) -> Option<(bool, bool, bool)> {
 /// Famicom carts, EA, Accolade and Codemasters on the Mega Drive) and the game's colour where it
 /// is known. The bool is a glitter finish.
 pub fn home_pick(platform: Platform, stem: &str) -> Option<(HomeMould, [u8; 3], bool)> {
+    pick(platform, stem, None)
+}
+
+/// `home_pick` for a game with its real label: a Super Nintendo cart takes the mould its scan
+/// was cut for, whatever its name says (a US scan on a European game gets the US cart), so the
+/// label lands in a well of its own shape.
+pub fn home_pick_labelled(
+    platform: Platform,
+    stem: &str,
+    label: Option<&Path>,
+) -> Option<(HomeMould, [u8; 3], bool)> {
+    let scanned = match platform {
+        Platform::Snes => label
+            .and_then(crate::label_shape::label_dims)
+            .and_then(snes_mould_of_scan),
+        _ => None,
+    };
+    pick(platform, stem, scanned)
+}
+
+/// The Super Nintendo mould a label's shape was scanned from: a US label (600x257, 2.33) is
+/// squarer than a Super Famicom or PAL one (600x209, 2.87; cut from a PAL cart photo, up to
+/// about 3.9). None for a picture of neither shape (a box cover), which the name then decides.
+fn snes_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
+    let ratio = w as f32 / h as f32;
+    match ratio {
+        r if (2.0..2.6).contains(&r) => Some(HomeMould::SnesUs),
+        r if (2.6..4.5).contains(&r) => Some(HomeMould::Snes),
+        _ => None,
+    }
+}
+
+fn pick(
+    platform: Platform,
+    stem: &str,
+    snes_scan: Option<HomeMould>,
+) -> Option<(HomeMould, [u8; 3], bool)> {
     let (japan_only, usa) = match name_regions(stem) {
         Some((j, u, e)) => (j && !u && !e, u),
         None => (false, false),
@@ -411,11 +450,11 @@ pub fn home_pick(platform: Platform, stem: &str) -> Option<(HomeMould, [u8; 3], 
         }
         Platform::Nes => own(HomeMould::Nes),
         Platform::Snes => {
-            let mould = if usa {
+            let mould = snes_scan.unwrap_or(if usa {
                 HomeMould::SnesUs
             } else {
                 HomeMould::Snes
-            };
+            });
             match key == "killerinstinct" {
                 true => (mould, KILLER_INSTINCT, false),
                 false => own(mould),
@@ -455,7 +494,7 @@ pub fn home_pick(platform: Platform, stem: &str) -> Option<(HomeMould, [u8; 3], 
 
 /// The mould a home console cart is drawn with.
 pub fn home_mould_of(cart: &Cart) -> Option<HomeMould> {
-    home_pick(cart.platform, &cart.stem).map(|(m, _, _)| m)
+    home_pick_labelled(cart.platform, &cart.stem, cart.label.as_deref()).map(|(m, _, _)| m)
 }
 
 #[cfg(test)]
@@ -486,6 +525,38 @@ mod tests {
             );
         }
         assert!(HomeMould::MegaDriveEa.decal().is_some());
+    }
+
+    /// The recess each mould's art draws for its label (x0, y0, x1, y1, end exclusive), measured
+    /// on the PNGs: the label covers it to the inside of its edge, bevel included, or the grey
+    /// bevel shows on both sides of the sticker.
+    #[test]
+    fn every_well_fills_its_drawn_recess() {
+        let recesses = [
+            (HomeMould::Nes, (126, 0, 269, 239)),
+            (HomeMould::Famicom, (22, 22, 290, 155)),
+            (HomeMould::FamicomNamco, (14, 33, 300, 170)),
+            (HomeMould::FamicomKonami, (27, 25, 241, 184)),
+            (HomeMould::Snes, (22, 11, 291, 103)),
+            (HomeMould::SnesUs, (59, 0, 252, 86)),
+            (HomeMould::MegaDrive, (48, 0, 265, 179)),
+            (HomeMould::MegaDriveJp, (39, 0, 271, 175)),
+        ];
+        for (m, (x0, y0, x1, y1)) in recesses {
+            let (x, y, w, h): (u32, u32, u32, u32) = m.art().label;
+            let well = (x, y, x + w, y + h);
+            let off = [
+                well.0.abs_diff(x0),
+                well.1.abs_diff(y0),
+                well.2.abs_diff(x1),
+                well.3.abs_diff(y1),
+            ];
+            assert!(
+                off.iter().all(|d| *d <= 2),
+                "{m:?}: well {well:?}, drawn recess {:?}",
+                (x0, y0, x1, y1)
+            );
+        }
     }
 
     #[test]

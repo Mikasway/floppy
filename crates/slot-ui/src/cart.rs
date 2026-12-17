@@ -322,9 +322,10 @@ pub fn cart_face(cart: &Cart) -> CartFace {
 /// A cart's label picture at its sticker's size. A handheld's label art is drawn for its sticker
 /// and fills it; a console's is usually a box cover of another shape, so it is fitted whole
 /// (the PlayStation's disc, which a square cover suits, is filled).
-/// A label picture fills its label: the real labels Fetch Missing Art cuts for the NES and
-/// SNES carts, the PlayStation's disc prints and the PSP's title screens already have the
-/// label's shape. (A picture shrunk whole onto a blurred copy of itself looked cheap.)
+/// A label picture fills its label: the real labels Fetch Missing Art keeps at their scan's
+/// shape are cropped here, once, to their mould's well; the PlayStation's disc prints and the
+/// PSP's title screens already have the label's shape. (A picture shrunk whole onto a blurred
+/// copy of itself looked cheap.)
 /// A PSP game's picture is either a photo of its whole UMD (see-through around the shell), which
 /// becomes the UMD's face at the UMD's size, or a title screen stuck on at the label's.
 /// The PlayStation's disc print alone is shrunk with Lanczos3, sharper than the block average.
