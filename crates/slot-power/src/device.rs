@@ -658,6 +658,8 @@ impl Platform for DevicePlatform {
             .and_then(|m| card_mount_in(&m, &self.root));
         match (mount, stage_repair(&self.root, Path::new(REPAIR_STAGE))) {
             (Some(m), Ok(script)) => {
+                #[cfg(not(unix))]
+                let _ = (&m, &script);
                 #[cfg(unix)]
                 {
                     close_on_exec();
