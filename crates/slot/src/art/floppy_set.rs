@@ -277,9 +277,12 @@ fn webp_fits(scan: &[u8]) -> bool {
 
 /// A PNG whose header's width and height (bytes 16 to 24) stay within the bound.
 fn png_fits(png: &[u8]) -> bool {
-    let side = |at: usize| png.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-    png.starts_with(b"\x89PNG\r\n\x1a\n")
-        && matches!((side(16), side(20)), (Some(w), Some(h)) if w <= MAX_CUT_SIDE && h <= MAX_CUT_SIDE)
+    let side = |at: usize| {
+        png.get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let fits = |side: Option<u32>| side.is_some_and(|s| s <= MAX_CUT_SIDE);
+    png.starts_with(b"\x89PNG\r\n\x1a\n") && fits(side(16)) && fits(side(20))
 }
 
 fn picture(

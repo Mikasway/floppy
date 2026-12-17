@@ -9,7 +9,20 @@ Branche claude/disc-labels-20681, base origin/console-build 35f7def. Push/PR/rev
 - [x] 4. Priorité floppy_set avant covers.rs (PS1/PSP), NDS chemin existant
 - [x] 5. Images floppy-art NDS/PS1/PSP passées telles quelles (pas de Label::full)
 - [~] 6. cargo test --workspace : rouge préexistant sur hôte Windows (slot-power device.rs c_int/fcntl hors cfg(unix), slot unix-only). Vérif faite : clippy slot --lib --profile test aarch64 (device / device,nds,romm) exit 0 ; tests floppy_set+disc_key+rom 7/7 via harnais Windows (make/update stubés), avec et sans nds
-- [ ] 7. Review (orchestrateur)
+- [~] 7. Review round 1 : PASS (reviewer + sécurité), 6 mineurs corrigés :
+  - 4e8611a : disc_key ne garde que is_disc ; keys() = cart.stem (scan.rs le calcule déjà).
+  - f7eb724 : real() via is_disc (+ Nds sous cfg) ; passthrough borné : fichier ≤ 2 Mo, webp dont
+    l'en-tête dit un côté > 2048 refusé AVANT décodage (image_webp lu dans floppy_set, make.rs
+    intact), PNG dont l'IHDR dit un côté > 2048 refusé ; doc du module ≤ 100 col.
+  - 79e57ea : tests webp RGBA inline (alpha conservé), Ps1/Psp/Nds(cfg), bornes.
+  - commit suivant : rustfmt de png_fits, ledger.
+  - Vérif : harnais Windows 8/8 avec et sans nds, clippy --tests -D warnings du harnais exit 0
+    (2 variantes) ; rustfmt : seuls restent 2 écarts préexistants sur 35f7def (l.41, l.313).
+  - NON FAIT : clippy aarch64 device,nds,romm. La toolchain C de la recette (llvm-mingw de Qt,
+    sous C:/Qt) n'existe plus sur la machine ; sans elle le build script de ring échoue
+    (aarch64-linux-gnu-gcc introuvable). À refaire quand la toolchain est revenue.
+  - Incident : le worktree d'origine sous Floppy/target a été supprimé par un nettoyage externe ;
+    travail poursuivi dans un worktree détaché hors de target/.
 - [x] 8. Commits locaux
 
 ## Brief
