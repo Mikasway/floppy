@@ -793,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_label_is_cropped_to_fill_its_well_not_shrunk() {
+    fn a_full_label_covered_to_a_wider_shape_is_cropped_not_shrunk() {
         let mut art = solid(400, 400);
         for y in (0..90).chain(310..400) {
             for x in 0..400 {
