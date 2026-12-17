@@ -3,6 +3,8 @@ mod art;
 pub mod i18n;
 mod i18n_fr;
 pub use art::{cover, cover_bytes, decode_png_bytes};
+mod lanczos;
+pub use lanczos::cover_lanczos;
 mod bitmaps;
 pub use bitmaps::{
     link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,

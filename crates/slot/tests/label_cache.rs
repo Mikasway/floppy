@@ -306,3 +306,71 @@ fn an_out_of_date_old_cache_is_not_converted() {
     label_png(cart.label.as_ref().unwrap(), 600, 330, [10, 200, 10]);
     assert_eq!(&label_art(d.path(), &cart).unwrap()[..3], &[10, 200, 10]);
 }
+
+#[test]
+fn a_ps1_disc_cached_block_averaged_is_redrawn_with_lanczos_once() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cart = cart_with_label(d.path(), [30, 60, 200]);
+    cart.platform = Platform::Ps1;
+    cart.stem = "Disc".into();
+    let new = cache_path(d.path(), &cart);
+    let old = d.path().join("Cache/Labels/PS1/Disc.lz4");
+    assert_ne!(new, old);
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, block_averaged_cache(&cart, [1, 2, 3])).unwrap();
+    assert_eq!(
+        stale(d.path(), [&cart].into_iter()).len(),
+        1,
+        "a block-averaged disc counted as current"
+    );
+    let art = label_art(d.path(), &cart).unwrap();
+    assert!(
+        art.chunks_exact(4).all(|p| p != [1, 2, 3, 255]),
+        "the block-averaged cache was read back"
+    );
+    assert!(
+        new.exists() && !old.exists(),
+        "the block-averaged cache was left behind"
+    );
+    assert!(stale(d.path(), [&cart].into_iter()).is_empty());
+    assert!(fresh(d.path(), &cart));
+}
+
+#[test]
+fn a_ps1_disc_cache_is_never_taken_for_another_disc_block_averaged_one() {
+    let d = tempfile::tempdir().unwrap();
+    let mut x = cart_with_label(d.path(), [30, 60, 200]);
+    x.platform = Platform::Ps1;
+    x.stem = "X".into();
+    let mut x_l3 = x.clone();
+    x_l3.stem = "X.l3".into();
+    assert!(label_art(d.path(), &x).is_some());
+    let kept = cache_path(d.path(), &x);
+    assert_ne!(kept, d.path().join("Cache/Labels/PS1/X.l3.lz4"));
+    assert!(label_art(d.path(), &x_l3).is_some());
+    assert!(kept.exists(), "redrawing one disc deleted another's cache");
+    assert!(fresh(d.path(), &x) && fresh(d.path(), &x_l3));
+    assert!(stale(d.path(), [&x, &x_l3].into_iter()).is_empty());
+}
+
+/// A cache in the current format, for the label as it stands, holding one colour.
+fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
+    let meta = std::fs::metadata(cart.label.as_ref().unwrap()).unwrap();
+    let mtime = meta
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let (w, h) = label_size(cart);
+    let px: Vec<u8> = (0..w * h).flat_map(|_| rgb).collect();
+    let body = lz4_flex::block::compress(&px);
+    let mut bytes = b"SLC2".to_vec();
+    bytes.extend_from_slice(&meta.len().to_le_bytes());
+    bytes.extend_from_slice(&mtime.to_le_bytes());
+    bytes.extend_from_slice(&w.to_le_bytes());
+    bytes.extend_from_slice(&h.to_le_bytes());
+    bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&body);
+    bytes
+}
