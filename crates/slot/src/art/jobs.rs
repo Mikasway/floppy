@@ -868,7 +868,12 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
         // UMD falls back on a title screen, the PlayStation's disc on its box.)
         if matches!(
             cart.platform,
-            Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg
+            Platform::Nes
+                | Platform::Snes
+                | Platform::Md
+                | Platform::Sms
+                | Platform::Gg
+                | Platform::NeoGeo
         ) {
             missed.push(cart.stem.clone());
             let _ = tx.send(ArtEvent::Missed {

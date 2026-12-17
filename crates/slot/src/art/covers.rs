@@ -54,7 +54,7 @@ pub fn targets(root: &Path, replace: bool) -> Vec<Cart> {
     slot_store::scan(root)
         .unwrap_or_default()
         .into_iter()
-        .filter(|c| (replace || c.label.is_none()) && system(c.platform).is_some())
+        .filter(|c| (replace || c.label.is_none()) && c.platform.is_console())
         .collect()
 }
 
@@ -294,6 +294,18 @@ pub fn parse_tree(tree: &serde_json::Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_neo_geo_game_is_a_label_target_but_a_handheld_one_is_not() {
+        let d = tempfile::tempdir().unwrap();
+        for (dir, file) in [("NEOGEO", "mslug.zip"), ("GBA", "game.gba")] {
+            let games = d.path().join("Games").join(dir);
+            std::fs::create_dir_all(&games).unwrap();
+            std::fs::write(games.join(file), b"x").unwrap();
+        }
+        let got: Vec<Platform> = targets(d.path(), false).iter().map(|c| c.platform).collect();
+        assert_eq!(got, [Platform::NeoGeo]);
+    }
 
     #[test]
     fn a_github_tree_gives_its_picture_names() {
