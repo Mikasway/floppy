@@ -185,7 +185,7 @@ fn bare_crc(path: &Path) -> Option<u32> {
 /// The keys a cart is looked up by, best first.
 fn keys(root: &Path, cart: &Cart, index: &SetIndex) -> Vec<String> {
     if disc_key::is_disc(cart.platform) {
-        return disc_key::key(&cart.rom).into_iter().collect();
+        return vec![cart.stem.clone()];
     }
     if cart.platform == Platform::NeoGeo {
         let name = cart.stem.to_ascii_lowercase();
