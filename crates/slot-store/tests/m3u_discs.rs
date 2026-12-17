@@ -99,3 +99,46 @@ fn only_the_head_of_a_huge_m3u_is_read() {
     put(d.path(), "Games/PS1/Loin.cue", b"");
     assert_eq!(ps1_stems(d.path()), ["Gros", "Loin"]);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_named_m3u_does_not_freeze_the_scan() {
+    let d = tmp_root();
+    put(d.path(), "Games/PS1/Autre.cue", b"");
+    let fifo = std::ffi::CString::new(
+        d.path().join("Games/PS1/Tuyau.m3u").to_str().expect("utf-8 path"),
+    )
+    .expect("no nul");
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o644) }, 0, "mkfifo");
+    assert_eq!(ps1_stems(d.path()), ["Autre"]);
+}
+
+#[test]
+fn a_hidden_m3u_hides_no_disc() {
+    let d = tmp_root();
+    put(d.path(), "Games/PS1/.Jeu.m3u", b"Jeu (Disc 1).cue\nJeu (Disc 2).cue\n");
+    put(d.path(), "Games/PS1/Jeu (Disc 1).cue", b"");
+    put(d.path(), "Games/PS1/Jeu (Disc 2).cue", b"");
+    assert_eq!(ps1_stems(d.path()), ["Jeu (Disc 1)", "Jeu (Disc 2)"]);
+}
+
+#[test]
+fn a_playlist_whose_first_disc_is_missing_hides_nothing() {
+    let d = tmp_root();
+    put(d.path(), "Games/PS1/Jeu.m3u", b"Jeu (Disc 1).cue\nJeu (Disc 2).cue\n");
+    put(d.path(), "Games/PS1/Jeu (Disc 2).cue", b"");
+    assert_eq!(ps1_stems(d.path()), ["Jeu", "Jeu (Disc 2)"]);
+}
+
+#[test]
+fn a_disc_is_matched_whatever_its_case_and_its_label() {
+    let d = tmp_root();
+    put(
+        d.path(),
+        "Games/PS1/Jeu.m3u",
+        b"Jeu (Disc 1).chd|Disque 1\njeu (disc 2).chd\nJeu (Disc 3).sbi\n",
+    );
+    put(d.path(), "Games/PS1/Jeu (Disc 1).chd", b"");
+    put(d.path(), "Games/PS1/Jeu (Disc 2).chd", b"");
+    assert_eq!(ps1_stems(d.path()), ["Jeu"]);
+}

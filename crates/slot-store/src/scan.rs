@@ -114,7 +114,7 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
             if rom
                 .file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| discs.contains(n))
+                .is_some_and(|n| discs.contains(&n.to_lowercase()))
             {
                 continue;
             }
