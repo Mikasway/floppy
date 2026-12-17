@@ -1,4 +1,4 @@
-use slot_ui::{draw_wifi_icon, wifi_face, Canvas, Draw, Gauge, Printed, TexId, UndoFace};
+use slot_ui::{draw_wifi_icon, wifi_face, Canvas, Draw, Gauge, Printed, TexId, UndoFace, GAUGE_H};
 
 fn tex(out: &[Draw]) -> (f32, f32, f32, f32) {
     match out {
@@ -55,5 +55,5 @@ fn a_stronger_signal_fills_more_of_the_fan_in_the_same_box() {
     let fills: Vec<usize> = faces.iter().map(|f| ink(f).len()).collect();
     assert!(fills.windows(2).all(|w| w[1] > w[0]), "{fills:?}");
     assert!(faces.iter().all(|f| (f.w, f.h) == (faces[0].w, faces[0].h)));
-    assert!(faces[0].h <= 16, "{}", faces[0].h);
+    assert!(faces[0].h as f32 <= GAUGE_H, "{}", faces[0].h);
 }
