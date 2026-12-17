@@ -75,6 +75,12 @@ impl Keymap {
             .collect()
     }
 
+    #[cfg(not(unix))]
+    pub fn held_keys(self, _node: &Path) -> Vec<Btn> {
+        Vec::new()
+    }
+
+    #[cfg(unix)]
     pub fn held_keys(self, node: &Path) -> Vec<Btn> {
         use std::os::unix::io::AsRawFd;
         let Ok(file) = std::fs::File::open(node) else {
@@ -269,7 +275,9 @@ pub fn decode(bytes: &[u8]) -> Option<Ev> {
     })
 }
 
+#[cfg(unix)]
 const KEY_MAX: usize = 0x2ff;
+#[cfg(unix)]
 const EVIOCGKEY_NR: u64 = 0x18;
 
 pub fn dsos_code_to_btn(code: u16) -> Option<Btn> {
