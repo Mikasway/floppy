@@ -68,7 +68,11 @@ fn learned(src: &Path) -> Option<Stamp> {
 }
 
 pub fn label_art(root: &Path, cart: &Cart) -> Option<Vec<u8>> {
-    let src = cart.label.as_deref()?;
+    // A card photo is the card's whole face, never a label.
+    let src = cart
+        .label
+        .as_deref()
+        .filter(|p| !slot_store::is_card_photo(p))?;
     let (w, h) = label_size(cart);
     let known = learned(src);
     let stamp = match known {
