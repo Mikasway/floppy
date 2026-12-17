@@ -222,7 +222,8 @@ fn the_ds_card_has_its_notch_on_the_left_and_its_chamfer_bottom_left() {
     let c = cart(Platform::Nds, "Kart");
     let (fw, _) = cart_box(Platform::Nds);
     type R = std::ops::Range<u32>;
-    let cases: [(&str, Vec<u8>, u32, (R, R), (R, R), (R, R)); 3] = [
+    type Case<'a> = (&'a str, Vec<u8>, u32, (R, R), (R, R), (R, R));
+    let cases: [Case; 3] = [
         (
             "shelf card",
             cart_face(&c).rgba,
