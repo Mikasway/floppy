@@ -30,7 +30,11 @@ fn write_photo(root: &Path) {
     let mut rgba = vec![0u8; 40 * 40 * 4];
     for (i, px) in rgba.chunks_exact_mut(4).enumerate() {
         let red = i % 40 < 20;
-        px.copy_from_slice(if red { &[255, 0, 0, 255] } else { &[0, 0, 255, 255] });
+        px.copy_from_slice(if red {
+            &[255, 0, 0, 255]
+        } else {
+            &[0, 0, 255, 255]
+        });
     }
     let file = std::fs::File::create(labels.join("Loco.card.png")).unwrap();
     let mut enc = png::Encoder::new(std::io::BufWriter::new(file), 40, 40);
@@ -76,5 +80,9 @@ fn without_a_photo_the_umd_is_drawn_as_before() {
     assert_eq!((face.w, face.h), cart_box(Platform::Psp));
     assert!(face.rgba == before.rgba, "the UMD without a photo changed");
     let px = |x: u32, y: u32| [0, 1, 2].map(|c| face.rgba[((y * face.w + x) * 4 + c) as usize]);
-    assert_ne!(px(face.w / 4, face.h / 2), [255, 0, 0], "a photo was used without one");
+    assert_ne!(
+        px(face.w / 4, face.h / 2),
+        [255, 0, 0],
+        "a photo was used without one"
+    );
 }
