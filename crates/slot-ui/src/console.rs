@@ -136,19 +136,55 @@ fn disc_render(label: &[u8], backing: [u8; 3]) -> Vec<u8> {
     rgba
 }
 
-/// A PlayStation disc with the game's cover art, or its title when it has none.
+const PHOTO_SHEEN: f32 = 0.08;
+const PHOTO_EDGE: f32 = 1.6;
+const PHOTO_EDGE_INK: [u8; 3] = [200, 205, 212];
+
+/// A photo of the disc itself (its label): printed from the hole to the edge, no silver hub.
+fn disc_render_photo(label: &[u8], backing: [u8; 3]) -> Vec<u8> {
+    let (w, h) = (DISC_W, DISC_H);
+    // The hole is a pixel wider here than in `disc_mask` (left as is): the photo starts just past it.
+    let d = Disc {
+        hole: disc().hole + 1.0,
+        ..disc()
+    };
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let (cover, r, dx, dy) = disc_cover(&d, x, y);
+            if cover <= 0.0 {
+                continue;
+            }
+            let i = ((y * w + x) * 4) as usize;
+            let a = label[i + 3] as u32;
+            let mut c = [0u8; 3];
+            for k in 0..3 {
+                c[k] =
+                    ((label[i + k] as u32 * a + backing[k] as u32 * (255 - a) + 127) / 255) as u8;
+            }
+            let sheen = (-((dx - dy) / d.outer * 2.6).powi(2)).exp() * PHOTO_SHEEN;
+            c = c.map(|v| v + ((255 - v) as f32 * sheen) as u8);
+            if r > d.outer - PHOTO_EDGE {
+                c = lerp(c, PHOTO_EDGE_INK, 140, 255);
+            }
+            rgba[i..i + 3].copy_from_slice(&c);
+            rgba[i + 3] = (cover * 255.0).round() as u8;
+        }
+    }
+    rgba
+}
+
+/// A PlayStation disc with the photo of its label, or its title when it has none.
 pub fn disc_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     let (w, h) = (DISC_W, DISC_H);
     let title = label_text(cart);
-    let label = match art {
-        Some(rgba) if rgba.len() == (w * h * 4) as usize => rgba,
-        _ => generated_disc_label(&title, w, h),
+    let rgba = match art {
+        Some(rgba) if rgba.len() == (w * h * 4) as usize => {
+            disc_render_photo(&rgba, label_colour(&title))
+        }
+        _ => disc_render(&generated_disc_label(&title, w, h), label_colour(&title)),
     };
-    CartFace {
-        rgba: disc_render(&label, label_colour(&title)),
-        w,
-        h,
-    }
+    CartFace { rgba, w, h }
 }
 
 /// The title printed in a band under the hub, where the disc's print is widest.
@@ -311,6 +347,95 @@ mod tests {
     #[test]
     fn the_disc_paint_is_its_size() {
         assert_eq!(disc_paint().len(), (DISC_W * DISC_H * 4) as usize);
+    }
+
+    fn fnv(b: &[u8]) -> u64 {
+        b.iter().fold(0xcbf29ce484222325, |h, &v| {
+            (h ^ v as u64).wrapping_mul(0x100000001b3)
+        })
+    }
+
+    fn pattern() -> Vec<u8> {
+        (0..DISC_W * DISC_H)
+            .flat_map(|i| {
+                [
+                    (i % 251) as u8,
+                    (i % 241) as u8,
+                    (i % 239) as u8,
+                    (i % 7 * 40) as u8,
+                ]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_disc_without_a_label_photo_is_drawn_as_before() {
+        // Hashes of the rendering before the label photo existed (35f7def).
+        assert_eq!(fnv(disc_paint()), 0xf16ac7ba8e6710e9);
+        assert_eq!(
+            fnv(&disc_render(&pattern(), [0x20, 0x60, 0xa0])),
+            0x52ababc3dbfce323
+        );
+    }
+
+    #[test]
+    fn a_label_photo_is_printed_from_the_hole_to_a_tinted_edge() {
+        let d = disc();
+        assert_eq!(
+            2.0 * d.outer + 2.0,
+            DISC_W as f32,
+            "the photo spans the disc"
+        );
+        let label = solid(DISC_W, DISC_H, [10, 20, 30]);
+        let rgba = disc_render_photo(&label, NEUTRAL);
+        let px = |x: u32, y: u32| {
+            let i = ((y * DISC_W + x) * 4) as usize;
+            [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+        };
+        let (cx, cy) = (DISC_W / 2, DISC_H / 2);
+        assert_eq!(px(cx, cy)[3], 0, "the hole is see-through");
+        assert_eq!(px(cx + d.hole as u32 - 1, cy)[3], 0, "up to its edge");
+        // Just past hole + 1, on the horizontal (no sheen there to speak of): the print itself.
+        let near = px(cx + (d.hole + 2.0) as u32, cy);
+        assert_eq!(near[3], 255);
+        assert!(
+            near[0] < 40 && near[2] < 60,
+            "the print, not silver: {near:?}"
+        );
+        // No silver hub nor dark ring between the hole and the old print start.
+        let mid = px(cx + (d.outer * 0.30) as u32, cy);
+        assert!(mid[0] < 30, "printed under the old hub: {mid:?}");
+        let ring = px(cx + (d.outer * 0.40) as u32, cy);
+        assert!(ring[0] >= 10 && ring[2] >= 30, "no dark ring: {ring:?}");
+        // The outermost whole pixel is tinted towards the light edge.
+        let edge = px(cx + d.outer as u32 - 1, cy);
+        assert_eq!(edge[3], 255);
+        assert!(edge[0] > 100 && edge[2] > 120, "tinted edge: {edge:?}");
+        assert_eq!(px(0, 0)[3], 0, "the corners are empty");
+    }
+
+    #[test]
+    fn a_disc_face_uses_the_photo_only_with_a_label() {
+        let cart = Cart {
+            platform: slot_store::Platform::Ps1,
+            stem: "Game".into(),
+            rom: "Games/PS1/Game.cue".into(),
+            label: None,
+            title: "Game".into(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let title = label_text(&cart);
+        let bare = disc_face(&cart, None);
+        let old = disc_render(
+            &generated_disc_label(&title, DISC_W, DISC_H),
+            label_colour(&title),
+        );
+        assert_eq!(bare.rgba, old);
+        let art = pattern();
+        let photo = disc_face(&cart, Some(art.clone()));
+        assert_eq!(photo.rgba, disc_render_photo(&art, label_colour(&title)));
     }
 
     #[test]

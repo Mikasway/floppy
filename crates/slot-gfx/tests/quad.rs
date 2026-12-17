@@ -1,3 +1,5 @@
+#![cfg(any(target_os = "macos", all(target_os = "linux", feature = "host")))]
+
 use slot_gfx::{Compositor, Draw, HeadlessSurface, OUT_H, OUT_W};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

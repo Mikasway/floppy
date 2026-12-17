@@ -324,8 +324,11 @@ extern "C" {
     fn dup2(old: c_int, new: c_int) -> c_int;
 }
 
+#[cfg(unix)]
 const F_GETFD: c_int = 1;
+#[cfg(unix)]
 const F_SETFD: c_int = 2;
+#[cfg(unix)]
 const FD_CLOEXEC: c_int = 1;
 
 fn unload_wifi() {
@@ -351,6 +354,7 @@ fn release_logs() {
     }
 }
 
+#[cfg(unix)]
 fn close_on_exec() {
     let Ok(fds) = fs::read_dir("/proc/self/fd") else {
         return;
@@ -654,9 +658,11 @@ impl Platform for DevicePlatform {
             .and_then(|m| card_mount_in(&m, &self.root));
         match (mount, stage_repair(&self.root, Path::new(REPAIR_STAGE))) {
             (Some(m), Ok(script)) => {
-                close_on_exec();
+                #[cfg(not(unix))]
+                let _ = (&m, &script);
                 #[cfg(unix)]
                 {
+                    close_on_exec();
                     use std::os::unix::process::CommandExt;
                     let e = Command::new("/bin/sh")
                         .arg(&script)
