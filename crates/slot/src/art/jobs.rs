@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use slot_store::{Cart, Platform};
 
+use super::blocked;
 use super::cart_photos;
 use super::covers;
 use super::floppy_set;
@@ -165,6 +166,9 @@ fn label_for(
     index: &ArtIndex,
     fetch: &mut dyn FnMut(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Result<Option<Vec<u8>>, UpdateFail> {
+    if blocked::is_blocked(cart.platform, &cart.stem) {
+        return Ok(None);
+    }
     if kind == Kind::Real {
         if let Some(png) = floppy_set::label(root, cart, fetch)? {
             return Ok(Some(png));
@@ -699,6 +703,9 @@ pub fn console_studio_art_with(
         stem: cart.stem.clone(),
         ..StudioArt::default()
     };
+    if blocked::is_blocked(cart.platform, &cart.stem) {
+        return art;
+    }
     let dir = root.join(make::STUDIO_CACHE);
     if std::fs::create_dir_all(&dir).is_err() {
         art.failed = Some(UpdateFail::Space);
@@ -808,6 +815,13 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
     'carts: for cart in &consoles {
         if cancel.load(Ordering::SeqCst) {
             break;
+        }
+        if blocked::is_blocked(cart.platform, &cart.stem) {
+            missed.push(cart.stem.clone());
+            let _ = tx.send(ArtEvent::Missed {
+                stem: cart.stem.clone(),
+            });
+            continue;
         }
         // The set's real label scan first.
         let mut asked = |url: &str| fetch(url);
@@ -1016,4 +1030,65 @@ fn get_index(etag: Option<&str>) -> Result<IndexFetch, UpdateFail> {
         .read_to_end(&mut body)
         .map_err(|_| UpdateFail::Download)?;
     Ok(IndexFetch::Fresh { body, etag })
+}
+
+#[cfg(test)]
+mod blocked_tests {
+    use super::*;
+
+    fn disc(stem: &str) -> Cart {
+        Cart {
+            platform: Platform::Ps1,
+            stem: stem.into(),
+            rom: PathBuf::from("/nonexistent/disc.cue"),
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_blocked_disc_asks_no_source_at_all() {
+        let index = ArtIndex::parse("{}").expect("empty index");
+        let asked = std::cell::Cell::new(0);
+        let mut fetch = |_: &str| {
+            asked.set(asked.get() + 1);
+            Err(UpdateFail::Download)
+        };
+        let cart = disc("Metal Gear Solid - Special Missions (Europe) (En,Fr,De,Es,It)");
+        let made = label_for(
+            Path::new("/nonexistent"),
+            &cart,
+            Kind::Real,
+            &index,
+            &mut fetch,
+        );
+        assert!(matches!(made, Ok(None)));
+        assert_eq!(asked.get(), 0, "no source may be tried");
+        // Control: a disc that is not blocked does ask the set.
+        let other = disc("Vagrant Story (USA) (v1.1)");
+        let _ = label_for(
+            Path::new("/nonexistent"),
+            &other,
+            Kind::Real,
+            &index,
+            &mut fetch,
+        );
+        assert!(asked.get() > 0);
+    }
+
+    #[test]
+    fn a_blocked_disc_gets_nothing_in_the_studio_either() {
+        let asked = std::cell::Cell::new(0);
+        let fetch = |_: &str| {
+            asked.set(asked.get() + 1);
+            Err(UpdateFail::Download)
+        };
+        let cart = disc("Metal Gear Solid - Special Missions (Europe) (En,Fr,De,Es,It)");
+        let art = console_studio_art_with(Path::new("/nonexistent"), &cart, &fetch);
+        assert_eq!(asked.get(), 0, "no source may be tried");
+        assert!(art.failed.is_none());
+    }
 }

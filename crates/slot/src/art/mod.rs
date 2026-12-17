@@ -1,3 +1,4 @@
+pub mod blocked;
 pub mod cart_photos;
 pub mod cheats;
 pub mod covers;
