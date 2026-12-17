@@ -390,3 +390,13 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
   d'exemple pour vérifier les découpes.
 - Le cœur PPSSPP libretro se construit avec `cores/ppsspp/build.sh`.
 - Voir `tools/pixel-art/README.md` pour les formats des fonds d'écran et des logos.
+- Tests sous Windows (hôte `x86_64-pc-windows-gnu`) : `cargo test --workspace --exclude slot`.
+  Le crate `slot` (l'appli) repose sur des API Unix (`statvfs`, `getifaddrs`, `ioctl`…) : ses
+  tests tournent sous Linux ou sur la console (`tools/lab/console-tests.sh`). Les tests propres à
+  Linux (KMS, `slot-power` sur sysfs, fuseaux via la libc, rendu GL sans fenêtre) sont écartés par
+  `cfg`. Il faut une toolchain MinGW-w64 complète dans le `PATH` (`gcc`, et `as` et `dlltool` de
+  binutils ; par exemple `mingw-w64-x86_64-toolchain` de MSYS2) : rustc appelle `dlltool` pour les
+  imports `raw-dylib` (getrandom, windows-sys, libloading), `dlltool` appelle `as`, et `cc`
+  compile rcheevos et ring. Pas de `zig dlltool` à la place : il ignore `--temp-prefix`, deux
+  bibliothèques d'import de `kernel32.dll` se télescopent et les tests plantent
+  (`STATUS_ACCESS_VIOLATION`). Avec `zig cc` comme compilateur C, ajouter `-femulated-tls`.
