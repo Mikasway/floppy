@@ -824,7 +824,7 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
         return;
     }
     // The games' cheats come along with their pictures: a game is played with Wi-Fi off.
-    match super::cheats::fetch_missing(root, &fetch, &|| cancel.load(Ordering::SeqCst)) {
+    match super::cheats::fetch_missing(root, &fetch, &stopped) {
         Ok(n) => {
             if n > 0 {
                 eprintln!("slot: cheats: {n} games got theirs");
@@ -1056,6 +1056,7 @@ mod console_covers_tests {
             }
         );
         assert_eq!(missed.first().map(String::as_str), Some(BLOCKED));
+        assert_eq!(missed.len(), 2, "the next disc is counted too");
     }
 }
 
