@@ -104,6 +104,85 @@ fn only_the_playstation_disc_takes_lanczos() {
     assert_eq!(cover(&tiny_path, 1, 1), Some(vec![128, 128, 128, 255]));
 }
 
+#[test]
+fn an_opaque_edge_does_not_bleed_into_a_see_through_one() {
+    // Left half opaque red, right half see-through white.
+    let (sw, sh) = (640u32, 640u32);
+    let src: Vec<u8> = (0..sw * sh)
+        .flat_map(|i| {
+            if i % sw < sw / 2 {
+                [255, 0, 0, 255]
+            } else {
+                [255, 255, 255, 0]
+            }
+        })
+        .collect();
+    let out = cover_lanczos(&src, sw, sh, DISC_W, DISC_H).unwrap();
+    for p in out.chunks_exact(4) {
+        if p[3] > 0 {
+            assert_eq!(
+                &p[..3],
+                &[255, 0, 0],
+                "no dark or white fringe on red: {p:?}"
+            );
+        } else {
+            assert!(
+                p[..3].iter().any(|&c| c > 0),
+                "a see-through pixel went black"
+            );
+        }
+    }
+    let y = DISC_H / 2;
+    let px = |x: u32| &out[((y * DISC_W + x) * 4) as usize..][..4];
+    assert_eq!(px(0), &[255, 0, 0, 255]);
+    assert_eq!(
+        px(DISC_W - 1),
+        &[255, 255, 255, 0],
+        "far from the edge, the see-through colour"
+    );
+}
+
+#[test]
+fn a_tiny_picture_is_blown_up() {
+    let one = cover_lanczos(&[12, 34, 56, 255], 1, 1, DISC_W, DISC_H).unwrap();
+    assert!(one.chunks_exact(4).all(|p| p == [12, 34, 56, 255]));
+
+    // 10x10: left half black, right half white.
+    let src: Vec<u8> = (0..100u32)
+        .flat_map(|i| {
+            if i % 10 < 5 {
+                [0, 0, 0, 255]
+            } else {
+                [255, 255, 255, 255]
+            }
+        })
+        .collect();
+    let out = cover_lanczos(&src, 10, 10, DISC_W, DISC_H).unwrap();
+    assert_eq!(out.len(), (DISC_W * DISC_H * 4) as usize);
+    let y = DISC_H / 2;
+    let v = |x: u32| out[((y * DISC_W + x) * 4) as usize];
+    assert_eq!((v(0), v(DISC_W - 1)), (0, 255));
+    assert!(
+        v(DISC_W / 2 - 1) < 128 && v(DISC_W / 2) >= 128,
+        "the step moved"
+    );
+    assert!(out
+        .chunks_exact(4)
+        .all(|p| p[3] == 255 && p[0] == p[1] && p[1] == p[2]));
+}
+
+#[test]
+fn a_very_tall_strip_is_refused_or_read_cheaply() {
+    let tall = vec![200u8; 200_000 * 4];
+    assert_eq!(cover_lanczos(&tall, 1, 200_000, DISC_W, DISC_H), None);
+    assert_eq!(cover_lanczos(&tall, 200_000, 1, DISC_W, DISC_H), None);
+    // At the largest side allowed, only the few rows the disc shows are read.
+    let strip = vec![200u8; 16_384 * 4];
+    let out = cover_lanczos(&strip, 1, 16_384, DISC_W, DISC_H).unwrap();
+    assert!(out.chunks_exact(4).all(|p| p == [200, 200, 200, 200]));
+    assert_eq!(cover_lanczos(&strip[..8], 1, 16_384, DISC_W, DISC_H), None);
+}
+
 /// Writes the PS1 disc with its label shrunk both ways, side by side (block average, Lanczos3),
 /// to `PS1_DISC_OUT`, for each PNG in `PS1_DISC_LABELS` (the first 3).
 #[test]

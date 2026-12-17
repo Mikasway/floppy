@@ -143,6 +143,7 @@ const PHOTO_EDGE_INK: [u8; 3] = [200, 205, 212];
 /// A photo of the disc itself (its label): printed from the hole to the edge, no silver hub.
 fn disc_render_photo(label: &[u8], backing: [u8; 3]) -> Vec<u8> {
     let (w, h) = (DISC_W, DISC_H);
+    // The hole is a pixel wider here than in `disc_mask` (left as is): the photo starts just past it.
     let d = Disc {
         hole: disc().hole + 1.0,
         ..disc()
