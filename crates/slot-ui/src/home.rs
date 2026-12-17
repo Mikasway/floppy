@@ -410,13 +410,13 @@ pub fn home_pick_labelled(
 }
 
 /// The Super Nintendo mould a label's shape was scanned from: a US label (600x257, 2.33) is
-/// squarer than a Super Famicom or PAL one (600x209, 2.87). None for a picture of neither shape
-/// (a box cover), which the name then decides.
+/// squarer than a Super Famicom or PAL one (600x209, 2.87; cut from a PAL cart photo, up to
+/// about 3.9). None for a picture of neither shape (a box cover), which the name then decides.
 fn snes_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
     let ratio = w as f32 / h as f32;
     match ratio {
         r if (2.0..2.6).contains(&r) => Some(HomeMould::SnesUs),
-        r if (2.6..3.3).contains(&r) => Some(HomeMould::Snes),
+        r if (2.6..4.5).contains(&r) => Some(HomeMould::Snes),
         _ => None,
     }
 }

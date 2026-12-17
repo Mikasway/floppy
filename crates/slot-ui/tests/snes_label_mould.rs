@@ -50,6 +50,10 @@ fn a_pal_scan_on_a_us_name_gets_the_pal_cart() {
     let pal = png(dir.path(), "Contra III (USA).png", 600, 209);
     let c = cart("Contra III - The Alien Wars (USA)", Some(&pal));
     assert_eq!(home_mould_of(&c), Some(HomeMould::Snes));
+    // A label cut from a PAL cart's photo is longer still.
+    let photo = png(dir.path(), "Contra III photo.png", 332, 94);
+    let c = cart("Contra III - The Alien Wars (USA)", Some(&photo));
+    assert_eq!(home_mould_of(&c), Some(HomeMould::Snes));
 }
 
 #[test]

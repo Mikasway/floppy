@@ -24,6 +24,10 @@ fn kept() -> &'static Mutex<Sizes> {
 /// A label picture's width and height, None when it is missing or not a PNG.
 pub fn label_dims(path: &Path) -> Option<(u32, u32)> {
     let meta = std::fs::metadata(path).ok()?;
+    // A FIFO or a device would block the render thread on open: only a plain file is read.
+    if !meta.is_file() {
+        return None;
+    }
     let mtime = meta
         .modified()
         .ok()
@@ -52,7 +56,11 @@ pub fn label_dims(path: &Path) -> Option<(u32, u32)> {
 /// The size an IHDR chunk gives, from the file's first 24 bytes.
 fn png_header_dims(path: &Path) -> Option<(u32, u32)> {
     let mut head = [0u8; 24];
-    std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
+    let mut file = std::fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    file.read_exact(&mut head).ok()?;
     if &head[..8] != b"\x89PNG\r\n\x1a\n" || &head[12..16] != b"IHDR" {
         return None;
     }

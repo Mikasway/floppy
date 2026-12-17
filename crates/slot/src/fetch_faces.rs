@@ -34,7 +34,9 @@ pub fn faces_for(cart: &Cart) -> FaceSet {
     let mut untitled = cart.clone();
     untitled.label = None;
     FaceSet {
-        title: cart_face_with(&untitled, None),
+        // Without its art but with its label's path, so the title face is on the mould the
+        // scan picks, as the bare and done faces are.
+        title: cart_face_with(cart, None),
         bare: bare_face(cart),
         done: cart_face(cart),
         under: shows_interior(cart).then(|| [cart_interior(cart), cart_backing(gb_shell_of(cart))]),
