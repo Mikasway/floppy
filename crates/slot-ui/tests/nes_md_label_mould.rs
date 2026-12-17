@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use slot_store::{Cart, Platform};
-use slot_ui::{home_mould_of, HomeMould};
+use slot_ui::{home_mould_of, label_size, HomeMould};
 
 fn cart(platform: Platform, stem: &str, label: Option<&Path>) -> Cart {
     Cart {
@@ -139,4 +139,56 @@ fn a_western_scan_keeps_a_publishers_own_mega_drive_cart() {
         mould(Platform::Md, "Battle Squadron (USA, Europe)", Some(&us)),
         Some(HomeMould::MegaDriveEa)
     );
+}
+
+#[test]
+fn a_western_scan_on_a_japanese_name_gets_the_plain_western_cart() {
+    // Road Rash II has its own EA cart in the West; its Japanese release did not.
+    let dir = tempfile::tempdir().unwrap();
+    let us = png(dir.path(), "us.png", 600, 500);
+    assert_eq!(
+        mould(Platform::Md, "Road Rash II (USA, Europe)", Some(&us)),
+        Some(HomeMould::MegaDriveEa)
+    );
+    assert_eq!(
+        mould(Platform::Md, "Road Rash II (Japan)", Some(&us)),
+        Some(HomeMould::MegaDrive)
+    );
+}
+
+#[test]
+fn a_famicom_scan_on_a_us_name_finds_the_publishers_cart() {
+    let dir = tempfile::tempdir().unwrap();
+    let fc = png(dir.path(), "fc.png", 600, 288);
+    assert_eq!(
+        mould(Platform::Nes, "Battle City (USA)", Some(&fc)),
+        Some(HomeMould::FamicomNamco)
+    );
+}
+
+#[test]
+fn a_box_cover_leaves_the_nes_name_to_decide() {
+    let dir = tempfile::tempdir().unwrap();
+    let cover = png(dir.path(), "cover.png", 420, 600);
+    assert_eq!(
+        mould(Platform::Nes, "Tetris (Japan)", Some(&cover)),
+        Some(HomeMould::Famicom)
+    );
+}
+
+#[test]
+fn the_label_is_cut_for_the_well_of_the_scans_mould() {
+    let dir = tempfile::tempdir().unwrap();
+    for (platform, stem, (w, h), want) in [
+        (Platform::Nes, "Tetris (Europe)", (600, 288), HomeMould::Famicom),
+        (Platform::Nes, "Tetris (Japan)", (365, 600), HomeMould::Nes),
+        (Platform::Md, "Aladdin (Europe)", (600, 450), HomeMould::MegaDriveJp),
+        (Platform::Md, "Aladdin (Japan)", (600, 500), HomeMould::MegaDrive),
+    ] {
+        let path = png(dir.path(), &format!("{stem}.png"), w, h);
+        let c = cart(platform, stem, Some(&path));
+        assert_eq!(home_mould_of(&c), Some(want), "{stem}");
+        let (_, _, lw, lh) = want.label();
+        assert_eq!(label_size(&c), (lw, lh), "{stem}");
+    }
 }

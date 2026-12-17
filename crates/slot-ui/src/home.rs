@@ -426,12 +426,13 @@ fn snes_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
 }
 
 /// The NES family a label's shape was scanned from: a NES label stands tall (365x600, 0.61), a
-/// Famicom one lies wide (600x288, 2.08). Between them (a whole cart's photo, about 0.9) the
-/// name decides. The Famicom answer is the family: a Namco or Konami game keeps its own cart.
+/// Famicom one lies wide (600x288, 2.08). Between them (a box cover, about 0.7; a whole cart's
+/// photo, about 0.9) the name decides. The Famicom answer is the family: a Namco or Konami game
+/// keeps its own cart.
 fn nes_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
     let ratio = w as f32 / h as f32;
     match ratio {
-        r if (0.5..0.75).contains(&r) => Some(HomeMould::Nes),
+        r if (0.5..0.68).contains(&r) => Some(HomeMould::Nes),
         r if (1.5..4.0).contains(&r) => Some(HomeMould::Famicom),
         _ => None,
     }
@@ -440,7 +441,7 @@ fn nes_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
 /// The Mega Drive a label's shape was scanned from: a Japanese label (600x450, 1.33) is wider
 /// than a Genesis or European one (600x500, 1.20; cut by hand up to about 1.30). Outside both
 /// (a box, a cart's photo) the name decides. The western answer leaves a publisher's own cart
-/// (EA, Accolade...) to the name.
+/// (EA, Accolade...) to a western name; a Japanese one gets the plain western cart.
 fn md_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
     let ratio = w as f32 / h as f32;
     match ratio {
@@ -497,6 +498,8 @@ fn pick(
         }
         Platform::Md => own(if japan_cart {
             HomeMould::MegaDriveJp
+        } else if japan_only {
+            HomeMould::MegaDrive
         } else {
             [
                 HomeMould::MegaDriveEa,
