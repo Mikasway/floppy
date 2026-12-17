@@ -97,12 +97,25 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
         let labels_dir = root.join("Labels").join(platform.dir_name());
         let labels = listing(&labels_dir);
         let first = carts.len();
+        // A multi-disc game is shown once, by its .m3u: the discs it lists stay off the shelf.
+        let discs = if platform.extensions().contains(&"m3u") {
+            crate::m3u::discs_listed(&dir)
+        } else {
+            Default::default()
+        };
         for entry in entries {
             let Ok(entry) = entry else {
                 continue;
             };
             let rom = entry.path();
             if is_hidden(&rom) || !platform.accepts(&rom) || !is_file(&entry) {
+                continue;
+            }
+            if rom
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| discs.contains(n))
+            {
                 continue;
             }
             let Some(stem) = rom.file_stem().and_then(|s| s.to_str()) else {

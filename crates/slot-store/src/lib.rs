@@ -19,6 +19,7 @@ mod core;
 pub mod gb;
 mod gb_palette;
 mod gba;
+mod m3u;
 mod guides;
 pub mod header_index;
 pub mod ini;
