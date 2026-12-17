@@ -124,6 +124,10 @@ pub fn label_art(root: &Path, cart: &Cart) -> Option<Vec<u8>> {
         eprintln!("slot: label cache: {}: {e}", cached.display());
     }
     let _ = std::fs::remove_file(cached.with_extension(OLD_EXT));
+    if let Some(old) = block_averaged(root, cart) {
+        let _ = std::fs::remove_file(old.with_extension(OLD_EXT));
+        let _ = std::fs::remove_file(old);
+    }
     art
 }
 
@@ -154,7 +158,7 @@ pub fn stale<'a>(root: &Path, carts: impl Iterator<Item = &'a Cart>) -> Vec<Cart
             !cached
                 .entry(c.platform)
                 .or_insert_with(|| slot_store::listing(&root.join(DIR).join(c.platform.dir_name())))
-                .contains_key(&format!("{}.{EXT}", c.stem).to_lowercase())
+                .contains_key(&cache_name(root, c))
         })
         .cloned()
         .collect()
@@ -163,9 +167,26 @@ pub fn stale<'a>(root: &Path, carts: impl Iterator<Item = &'a Cart>) -> Vec<Cart
 pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
     // A fitted console label is cached apart from one filled before labels were fitted.
     let fit = if slot_ui::label_art_fits(cart) { ".fit" } else { "" };
+    // A PlayStation disc print shrunk with Lanczos3 is cached apart from one block-averaged before.
+    let filter = if cart.platform == Platform::Ps1 { ".l3" } else { "" };
     root.join(DIR)
         .join(cart.platform.dir_name())
-        .join(format!("{}{fit}.{EXT}", cart.stem))
+        .join(format!("{}{fit}{filter}.{EXT}", cart.stem))
+}
+
+fn cache_name(root: &Path, cart: &Cart) -> String {
+    cache_path(root, cart)
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().to_lowercase())
+}
+
+/// Where a PlayStation disc print was cached block-averaged, before Lanczos3.
+fn block_averaged(root: &Path, cart: &Cart) -> Option<PathBuf> {
+    (cart.platform == Platform::Ps1).then(|| {
+        root.join(DIR)
+            .join(cart.platform.dir_name())
+            .join(format!("{}.{EXT}", cart.stem))
+    })
 }
 
 pub struct Rebuild {

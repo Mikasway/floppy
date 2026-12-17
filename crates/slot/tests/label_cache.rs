@@ -306,3 +306,32 @@ fn an_out_of_date_old_cache_is_not_converted() {
     label_png(cart.label.as_ref().unwrap(), 600, 330, [10, 200, 10]);
     assert_eq!(&label_art(d.path(), &cart).unwrap()[..3], &[10, 200, 10]);
 }
+
+#[test]
+fn a_ps1_disc_cached_block_averaged_is_redrawn_with_lanczos_once() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cart = cart_with_label(d.path(), [30, 60, 200]);
+    cart.platform = Platform::Ps1;
+    cart.stem = "Disc".into();
+    let new = cache_path(d.path(), &cart);
+    assert!(
+        new.to_string_lossy().ends_with("Disc.l3.lz4"),
+        "{}",
+        new.display()
+    );
+    let old = new.with_file_name("Disc.lz4");
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::write(&old, b"block-averaged").unwrap();
+    assert_eq!(
+        stale(d.path(), [&cart].into_iter()).len(),
+        1,
+        "a block-averaged disc counted as current"
+    );
+    assert!(label_art(d.path(), &cart).is_some());
+    assert!(
+        new.exists() && !old.exists(),
+        "the block-averaged cache was left behind"
+    );
+    assert!(stale(d.path(), [&cart].into_iter()).is_empty());
+    assert!(fresh(d.path(), &cart));
+}
