@@ -17,7 +17,6 @@ mod big_socket;
 mod board;
 #[cfg(feature = "nds")]
 mod box_screen;
-#[cfg(feature = "nds")]
 mod card_photo;
 mod cart;
 mod console;

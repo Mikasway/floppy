@@ -535,7 +535,20 @@ pub fn hand_reveal(cart: &Cart, frames: u32) -> Option<HandReveal> {
 pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     match cart.platform {
         Platform::Ps1 => return console::disc_face(cart, art),
-        Platform::Psp => return console::umd_face(cart, art),
+        Platform::Psp => {
+            // A UMD with a photo of itself shows that photo, cut to the UMD's silhouette.
+            let s = spec(Shape::Umd);
+            if let Some(rgba) = crate::card_photo::card_photo_rgba(cart, s.w, s.h) {
+                let mut face = CartFace {
+                    rgba,
+                    w: s.w,
+                    h: s.h,
+                };
+                clip_to_silhouette(&s, &mut face);
+                return face;
+            }
+            return console::umd_face(cart, art);
+        }
         _ => {}
     }
     let s = spec(shape_of(cart));
