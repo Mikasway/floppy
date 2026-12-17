@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use slot_store::{Cart, Platform};
-use slot_ui::{cart_box, cart_face, cart_face_with};
+use slot_ui::{cart_box, cart_face, umd_face};
 
 fn umd(root: &Path) -> Cart {
     let games = root.join("Games/PSP");
@@ -71,12 +71,8 @@ fn without_a_photo_the_umd_is_drawn_as_before() {
     .unwrap();
     let cart = umd(d.path());
     let face = cart_face(&cart);
-    // A cart not under a games root never has a photo: the UMD as it was always drawn.
-    let rootless = Cart {
-        rom: "Loco.iso".into(),
-        ..cart.clone()
-    };
-    let before = cart_face_with(&rootless, None);
+    // The generic UMD, drawn straight by the UMD's own face, never through the photo's path.
+    let before = umd_face(&cart, None);
     assert_eq!((face.w, face.h), cart_box(Platform::Psp));
     assert!(face.rgba == before.rgba, "the UMD without a photo changed");
     let px = |x: u32, y: u32| [0, 1, 2].map(|c| face.rgba[((y * face.w + x) * 4 + c) as usize]);

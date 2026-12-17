@@ -9,8 +9,9 @@ Hors périmètre: nouvelle coque UMD (umd.png garde sa silhouette, IoU 0,986 ave
 - [x] 2. Rust : cart.rs — pour Platform::Psp, si `slot_store::card_photo` trouve `<stem>.card.png`, face = photo ajustée à UMD_W×UMD_H puis découpée par `umd_mask()` ; sinon chemin actuel (umd_face, repli « image à coin transparent » cart.rs:332-338 conservé). Réutiliser crates/slot-ui/src/card_photo.rs (photo_at, fit_card, cache LRU) sans le dupliquer. Pas de feature.
 - [x] 3. Test : crates/slot-ui/tests/umd_card_photo.rs — photo asymétrique (rouge gauche / bleu droite) → cart_face PSP utilise la photo, découpée par la silhouette (coins haut transparents, centre opaque), pas de miroir ; sans .card.png → face inchangée.
 - [x] 4. Rendus avant/après (étagère + console) dans wt/umd-shell-photo-renders/{before,after}/, montrés à l'humain AVANT review.
-- [ ] 5. Review r1 reviewer (Opus) + security-reviewer (Sonnet).
-- [ ] 6. Merge dans console-build sur OK humain.
+- [x] 5. Correctifs r1 : clé du cache serveur (carts.rs key) inclut le mtime de `<stem>.card.png` (+ test server_carts) ; commentaire KEPT (~200 KB) ; test repli comparé à `umd_face` (exporté).
+- [ ] 6. Review r2 reviewer (Opus) + security-reviewer (Sonnet).
+- [ ] 7. Merge dans console-build sur OK humain.
 
 ## Design
 Surfaces: face de la cartouche PSP (étagère, console ouverte/fermée).   Maquette: non — on remplace une texture par une photo réelle, rendus avant/après tiennent lieu de validation.

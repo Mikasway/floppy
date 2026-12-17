@@ -9,7 +9,7 @@ use std::time::UNIX_EPOCH;
 
 use slot_store::Cart;
 
-/// Photos kept ready, the oldest dropped first: a card face is ~170 KB.
+/// Photos kept ready, the oldest dropped first: a card face is up to ~200 KB (a UMD, 224x224 RGBA).
 const KEPT: usize = 32;
 /// A larger file is no card photo and is not read.
 const MAX_BYTES: u64 = 8 << 20;

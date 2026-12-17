@@ -49,7 +49,8 @@ pub(super) fn key(cart: &Cart) -> String {
     let shell = cart
         .shell
         .map_or_else(|| "auto".to_string(), |c| c.to_value());
-    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{shell}", cart.stem);
+    let photo = slot_store::card_photo(cart).map_or(0, |p| modified_ms(&p));
+    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{shell}\0{photo}", cart.stem);
     format!("{}{:016x}", stem_prefix(&cart.stem), fnv(state.as_bytes()))
 }
 
