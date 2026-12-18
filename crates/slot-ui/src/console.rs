@@ -232,7 +232,7 @@ fn rounded(x: f32, y: f32, rect: (f32, f32, f32, f32), radii: (f32, f32)) -> boo
 const UMD_PNG: &[u8] = include_bytes!("../assets/umd.png");
 pub const UMD_W: u32 = 224;
 pub const UMD_H: u32 = 224;
-/// Where a game's cover art is stuck on: over the round window in the middle of the front.
+/// Where a game's cover art is stuck on: on the disc, above its centre.
 pub const UMD_LABEL_X: u32 = 34;
 pub const UMD_LABEL_Y: u32 = 46;
 pub const UMD_LABEL_W: u32 = 156;
@@ -276,7 +276,7 @@ pub fn umd_mask() -> &'static [u8] {
 }
 
 /// A UMD: with the game's disc in its window when it has one, else the bare UMD with the game's
-/// title screen stuck on its front, or its title printed above its window.
+/// title screen stuck on its front, or its title printed on its disc, above the UMD mark.
 pub fn umd_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     let (w, h) = (UMD_W, UMD_H);
     let mut rgba = umd_paint().to_vec();

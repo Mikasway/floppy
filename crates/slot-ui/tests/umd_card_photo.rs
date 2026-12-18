@@ -173,3 +173,48 @@ fn the_bare_umd_carries_no_playstation_logo_under_its_disc() {
         }
     }
 }
+
+#[test]
+fn the_bare_umd_carries_no_psp_mark_or_pad_pictogram_on_its_shell() {
+    let d = tempfile::tempdir().unwrap();
+    let bare = umd_face(&umd(d.path()), None);
+    // Where the shell's "PSP" (bottom left) and pad pictogram (bottom right) were. The disc's
+    // grey edge line (RGB sum 648 at the lowest) may cross them; a dark mark would go lower.
+    for (xs, ys) in [(5..40u32, 180..195u32), (185..210, 180..200)] {
+        for y in ys {
+            for x in xs.clone() {
+                let i = ((y * bare.w + x) * 4) as usize;
+                if bare.rgba[i + 3] == 0 {
+                    continue;
+                }
+                let sum: u32 = bare.rgba[i..i + 3].iter().map(|&v| v as u32).sum();
+                assert!(sum >= 500, "a mark at ({x}, {y}): {:?}", &bare.rgba[i..i + 4]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_long_title_without_a_scan_stays_inside_the_disc() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cart = umd(d.path());
+    cart.stem = "A Very Long Portable Adventure Title Of Many Words Indeed".into();
+    let face = umd_face(&cart, None);
+    // A game with no name prints nothing: that face is the bare shell.
+    let mut nameless = umd(d.path());
+    nameless.stem = String::new();
+    let bare = umd_face(&nameless, None).rgba;
+    let mut inked = 0;
+    for y in 0..face.h {
+        for x in 0..face.w {
+            let i = ((y * face.w + x) * 4) as usize;
+            if face.rgba[i..i + 4] == bare[i..i + 4] {
+                continue;
+            }
+            inked += 1;
+            let (dx, dy) = (x as f32 + 0.5 - WINDOW.0, y as f32 + 0.5 - WINDOW.1);
+            assert!(dx.hypot(dy) <= WINDOW.2, "title ink outside the disc at ({x}, {y})");
+        }
+    }
+    assert!(inked > 0, "the title was not drawn");
+}
