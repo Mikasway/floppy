@@ -79,7 +79,8 @@ macro_rules! art {
 }
 
 // The heights, wells and colours are slot. for Android's (home_art.rs ARTS), but for the US Super
-// Nintendo's and Namco's Famicom wells, widened to the recess their art draws.
+// Nintendo's and Namco's Famicom wells, widened to the recess their art draws, and the Neo Geo's,
+// whose recess was drawn 11 px deeper to hold a whole AES label scan.
 static ARTS: [MouldArt; 18] = [
     art!("nes", 352, (126, 0, 145, 239), [126, 126, 128]),
     art!("fc", 207, (22, 22, 269, 133), [196, 125, 8]),
@@ -98,7 +99,8 @@ static ARTS: [MouldArt; 18] = [
     art!("sms_jp", 360, (29, 2, 254, 209), [18, 18, 18]),
     art!("gg", 316, (28, 58, 256, 185), [20, 20, 20]),
     art!("gg_codemasters", 367, (41, 17, 231, 295), [20, 20, 20]),
-    art!("neogeo", 226, (84, 1, 145, 97), [19, 19, 20]),
+    // The recess's width; as tall as a real AES label scan (600x441) at that width.
+    art!("neogeo", 226, (83, 1, 146, 107), [19, 19, 20]),
 ];
 
 impl HomeMould {
@@ -579,6 +581,7 @@ mod tests {
             (HomeMould::SnesUs, (59, 0, 252, 86)),
             (HomeMould::MegaDrive, (48, 0, 265, 179)),
             (HomeMould::MegaDriveJp, (39, 0, 271, 175)),
+            (HomeMould::NeoGeo, (83, 1, 229, 108)),
         ];
         for (m, (x0, y0, x1, y1)) in recesses {
             let (x, y, w, h): (u32, u32, u32, u32) = m.art().label;
