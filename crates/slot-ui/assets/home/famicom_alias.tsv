@@ -1,12 +1,23 @@
 # Western titles whose Famicom cart is listed in famicom.tsv under its Japanese title: western
 # title key, Japanese title key. Built from Floppy's label set (github.com/Mikasway/floppy-art,
 # NES.json) and libretro-database's No-Intro names: a western dump that shares its Famicom label
-# scan with a Japanese dump in famicom.tsv.
+# scan with a Japanese dump in famicom.tsv. Western titles of a renamed game (Mega Man, Castlevania,
+# Zelda, Super Mario Bros. 2) are added by hand.
 arabian	superarabian
+castlevania	akumajoudracula
+castlevaniaiiidraculascurse	akumajoudensetsu
 fireworkthrowerkantaros53stationsofthetoukaido	kanshakudamanagekantarounotoukaidougojuusantsugi
 flappybird	flappy
 kiddracula	akumajouspecialbokudraculakun
 kirakirastarnightdx	kirakirastarnightdxtournamentedition
+legendofzeldathe	zeldanodensetsu1thehyrulefantasy
+megaman	rockman
+megaman2	rockman2
+megaman3	rockman3drwilynosaigo
+megaman4	rockman4aratanaruyabou
+megaman5	rockman5bluesnowana
+megaman6	rockman6shijousaidainotatakai
 ninjajajamarusbigadventure	jajamarunodaibouken
+supermariobros2	supermariousa
 towerofdruagathe	druaganotou
 wingofmadoolathe	madoolanotsubasa

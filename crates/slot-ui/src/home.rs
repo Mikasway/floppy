@@ -583,6 +583,29 @@ mod tests {
     }
 
     #[test]
+    fn western_titles_find_their_japanese_famicom_cart() {
+        // Western titles of Famicom carts listed by their Japanese title, chosen by hand.
+        for (stem, japanese) in [
+            ("Legend of Zelda, The (USA)", "zeldanodensetsu1thehyrulefantasy"),
+            ("Mega Man (USA)", "rockman"),
+            ("Mega Man 2 (USA)", "rockman2"),
+            ("Mega Man 3 (USA)", "rockman3drwilynosaigo"),
+            ("Mega Man 4 (USA)", "rockman4aratanaruyabou"),
+            ("Mega Man 5 (USA)", "rockman5bluesnowana"),
+            ("Mega Man 6 (USA)", "rockman6shijousaidainotatakai"),
+            ("Castlevania (USA)", "akumajoudracula"),
+            ("Castlevania III - Dracula's Curse (USA)", "akumajoudensetsu"),
+            ("Super Mario Bros. 2 (USA)", "supermariousa"),
+        ] {
+            assert_eq!(
+                famicom_shell(&title_key(stem)),
+                Some(famicom_table()[japanese]),
+                "{stem}"
+            );
+        }
+    }
+
+    #[test]
     fn every_mould_decodes_at_its_size_with_its_well_inside() {
         for m in HomeMould::ALL {
             let rgba = decode_png_bytes(m.art().neutral).expect("the mould decodes");
