@@ -232,12 +232,18 @@ fn rounded(x: f32, y: f32, rect: (f32, f32, f32, f32), radii: (f32, f32)) -> boo
 const UMD_PNG: &[u8] = include_bytes!("../assets/umd.png");
 pub const UMD_W: u32 = 224;
 pub const UMD_H: u32 = 224;
-/// Where a game's cover art is stuck on: over the round window in the middle of the front.
+/// Where a game's cover art is stuck on: on the disc, above its centre.
 pub const UMD_LABEL_X: u32 = 34;
 pub const UMD_LABEL_Y: u32 = 46;
 pub const UMD_LABEL_W: u32 = 156;
 pub const UMD_LABEL_H: u32 = 104;
 const UMD_LABEL_CORNER: f32 = 8.0;
+/// The disc in `assets/umd.png`: drawn there as a circle on the shell's top arc, filling the
+/// shell but for a thin rim (a real UMD's 60 mm disc in its ~64 mm shell). A game's disc
+/// picture fills it (see `umd_disc`).
+pub const UMD_WINDOW_CX: f32 = 112.0;
+pub const UMD_WINDOW_CY: f32 = 112.0;
+pub const UMD_WINDOW_R: f32 = 104.0;
 
 pub fn umd_paint() -> &'static [u8] {
     static PAINT: OnceLock<Vec<u8>> = OnceLock::new();
@@ -269,15 +275,15 @@ pub fn umd_mask() -> &'static [u8] {
     MASK.get_or_init(|| umd_paint().iter().skip(3).step_by(4).copied().collect())
 }
 
-/// A UMD: the photo of the game's own when it has one, else the bare UMD with the game's title
-/// screen stuck on its front, or its title printed above its window.
+/// A UMD: with the game's disc in its window when it has one, else the bare UMD with the game's
+/// title screen stuck on its front, or its title printed on its disc, above the UMD mark.
 pub fn umd_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     let (w, h) = (UMD_W, UMD_H);
     let mut rgba = umd_paint().to_vec();
     let (lx, ly, lw, lh) = (UMD_LABEL_X, UMD_LABEL_Y, UMD_LABEL_W, UMD_LABEL_H);
     let title = label_text(cart);
     match art {
-        // A photo of the game's own UMD: it is the face.
+        // The game's disc already set in the UMD's window (see `umd_disc`): it is the face.
         Some(photo) if photo.len() == (w * h * 4) as usize => {
             return CartFace { rgba: photo, w, h };
         }
@@ -309,7 +315,8 @@ pub fn umd_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
                 let (bw, bh) = (w * 64 / 100, h * 13 / 100);
                 let layout = text::fit_box(font, &title, bw as f32, bh as f32, 2, 18.0, MIN_PX);
                 let cov = text::coverage(bw, bh, &layout);
-                let (x0, y0) = ((w - bw) / 2, h * 9 / 100);
+                // Low enough that the box's width stays inside the disc, above its mark.
+                let (x0, y0) = ((w - bw) / 2, h * 18 / 100);
                 let inkc = [0x4a, 0x48, 0x5c];
                 for y in 0..bh {
                     for x in 0..bw {

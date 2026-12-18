@@ -326,17 +326,17 @@ pub fn cart_face(cart: &Cart) -> CartFace {
 /// shape are cropped here, once, to their mould's well; the PlayStation's disc prints and the
 /// PSP's title screens already have the label's shape. (A picture shrunk whole onto a blurred
 /// copy of itself looked cheap.)
-/// A PSP game's picture is either a photo of its whole UMD (see-through around the shell), which
-/// becomes the UMD's face at the UMD's size, or a title screen stuck on at the label's.
+/// A PSP game's picture is either its disc cut out (a see-through corner), which fills the UMD's
+/// window and becomes the UMD's face at the UMD's size, or a title screen stuck on at the label's.
 /// The PlayStation's disc print alone is shrunk with Lanczos3, sharper than the block average.
 /// A Super Nintendo label in a much wider well keeps its top (see `label_anchor`).
 pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
     if cart.platform == Platform::Psp {
-        if let Some(whole) = art::cover(path, console::UMD_W, console::UMD_H) {
-            if whole[3] < 128 {
-                return Some(whole);
-            }
+        let (src, sw, sh) = art::decode(path)?;
+        if src.get(3).is_some_and(|&a| a < 128) {
+            return crate::umd_disc::disc_in_window(&src, sw, sh);
         }
+        return art::cover_rgba(&src, sw, sh, w, h);
     }
     if cart.platform == Platform::Ps1 {
         let (src, sw, sh) = art::decode(path)?;
