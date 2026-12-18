@@ -331,6 +331,21 @@ fn a_ps1_disc_cache_is_never_taken_for_another_disc_block_averaged_one() {
     assert!(stale(d.path(), [&x, &x_l3].into_iter()).is_empty());
 }
 
+#[test]
+fn a_cache_drawn_before_super_nintendo_labels_kept_their_top_is_redrawn() {
+    let d = tempfile::tempdir().unwrap();
+    let cart = cart_with_label(d.path(), [30, 60, 200]);
+    let cached = cache_path(d.path(), &cart);
+    std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    let mut old = block_averaged_cache(&cart, [1, 2, 3]);
+    old[..4].copy_from_slice(b"SLC2");
+    std::fs::write(&cached, &old).unwrap();
+    assert!(!fresh(d.path(), &cart), "an SLC2 cache counted as fresh");
+    let art = label_art(d.path(), &cart).unwrap();
+    assert_eq!(&art[..3], &[30, 60, 200], "the SLC2 cache was read back");
+    assert!(fresh(d.path(), &cart), "the label was not cached again");
+}
+
 /// A cache in the current format, for the label as it stands, holding one colour.
 fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     let meta = std::fs::metadata(cart.label.as_ref().unwrap()).unwrap();
@@ -343,7 +358,7 @@ fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     let (w, h) = label_size(cart);
     let px: Vec<u8> = (0..w * h).flat_map(|_| rgb).collect();
     let body = lz4_flex::block::compress(&px);
-    let mut bytes = b"SLC2".to_vec();
+    let mut bytes = b"SLC3".to_vec();
     bytes.extend_from_slice(&meta.len().to_le_bytes());
     bytes.extend_from_slice(&mtime.to_le_bytes());
     bytes.extend_from_slice(&w.to_le_bytes());

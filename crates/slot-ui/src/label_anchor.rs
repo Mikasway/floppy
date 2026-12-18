@@ -3,7 +3,10 @@
 //!
 //! A US Super Nintendo scan (600x257, 2.33) in the Super Famicom / PAL well (about 2.92) loses
 //! a fifth of its height to the crop; centred, a tenth goes off the top, where the title is
-//! printed. Such a scan is cut from its top edge instead.
+//! printed. Such a scan is cut from its top edge instead. A scan usually picks the mould of its
+//! own shape (`home`), so this is a scan just past a mould's squarer edge (2.60 to 2.63 in the
+//! PAL well, 2.00 to 2.02 in the US one), or a scan replaced in the few seconds its old shape
+//! still picks the mould. A box cover or any other picture of no label's shape is cut centred.
 
 use std::path::Path;
 
@@ -14,6 +17,10 @@ use crate::art;
 /// in the PAL well, 2.92); 5% off the top is a well about 11% wider than the scan.
 const TOP_CUT_MAX: f32 = 0.05;
 
+/// The shapes (width over height) of a Super Nintendo label scan, as `home` reads them: a box
+/// cover (about 1.38) or any other picture is no label and is cut centred.
+const LABEL_RATIO: std::ops::Range<f32> = 2.0..4.5;
+
 /// `art::cover` for a label: centred, or from the top edge (see `TOP_CUT_MAX`).
 pub(crate) fn label_cover(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
     let (src, sw, sh) = art::decode(path)?;
@@ -23,6 +30,9 @@ pub(crate) fn label_cover(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
 /// Where the kept rows sit, for `art::cover_rgba_at`: 0.5 centred, 0.0 from the top edge.
 fn top(sw: u32, sh: u32, w: u32, h: u32) -> f32 {
     if sw == 0 || sh == 0 || w == 0 || h == 0 {
+        return 0.5;
+    }
+    if !LABEL_RATIO.contains(&(sw as f32 / sh as f32)) {
         return 0.5;
     }
     // The share of the scan's height a crop to the well removes (none for a narrower well).
@@ -59,5 +69,13 @@ mod tests {
         // 100 rows, 9 cut (4.5% off the top): centred; 11 cut (5.5%): from the top.
         assert_eq!(top(300, 100, 300, 91), 0.5);
         assert_eq!(top(300, 100, 300, 89), 0.0);
+    }
+
+    #[test]
+    fn a_picture_of_no_label_shape_stays_centred() {
+        // A box cover (512x371, 1.38) in either well; a squat 600x317 (1.89) in the US well.
+        assert_eq!(top(512, 371, 269, 92), 0.5);
+        assert_eq!(top(512, 371, 193, 86), 0.5);
+        assert_eq!(top(600, 317, 193, 86), 0.5);
     }
 }
