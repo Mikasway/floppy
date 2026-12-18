@@ -248,6 +248,34 @@ fn changed_label_changes_the_key() {
     server.stop();
 }
 
+fn fnv(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
+#[test]
+fn a_cart_rendered_before_super_nintendo_labels_kept_their_top_gets_a_new_key() {
+    let (dir, server) = start();
+    put(dir.path(), "Games/GBA/Alpha.gba", b"rom");
+    put(dir.path(), "Labels/GBA/Alpha.png", &label_png(3));
+    let mtime = std::fs::metadata(dir.path().join("Labels/GBA/Alpha.png"))
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    // The key render version 1 gave this cart: its render, cached before, is not asked for.
+    let v1 = format!(
+        "/api/games/GBA/0/cart?v={:016x}-{:016x}",
+        fnv(b"Alpha"),
+        fnv(format!("1\0Alpha\0{mtime}\0auto").as_bytes())
+    );
+    assert_ne!(cart_url(server.port(), "GBA", 0), v1);
+    server.stop();
+}
+
 #[test]
 fn changed_shell_changes_the_key() {
     let (dir, server) = start();

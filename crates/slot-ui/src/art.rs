@@ -11,13 +11,25 @@ pub fn cover_bytes(bytes: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn cover_rgba(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Option<Vec<u8>> {
+    cover_rgba_at(src, sw, sh, w, h, 0.5)
+}
+
+/// `cover_rgba` with the rows it keeps placed by `top`: 0.5 centred, 0.0 from the top edge.
+pub(crate) fn cover_rgba_at(
+    src: &[u8],
+    sw: u32,
+    sh: u32,
+    w: u32,
+    h: u32,
+    top: f32,
+) -> Option<Vec<u8>> {
     if sw == 0 || sh == 0 {
         return None;
     }
 
     let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
     let ox = (sw as f32 - w as f32 / scale) / 2.0;
-    let oy = (sh as f32 - h as f32 / scale) / 2.0;
+    let oy = (sh as f32 - h as f32 / scale) * top;
 
     let mut out = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
