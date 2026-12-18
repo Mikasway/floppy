@@ -666,3 +666,54 @@ fn a_slot_png_the_player_drew_keeps_its_name() {
     // The untouched blurred desk still moves.
     assert!(dir.join("Bureau flou.png").exists());
 }
+
+#[test]
+fn cycling_right_after_a_wallpaper_is_deleted_never_picks_it() {
+    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let dir = d.path().join("Wallpapers");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["a.png", "b.png", "c.png"] {
+        write_png(&dir, name);
+    }
+    std::fs::write(d.path().join("Config/retro-palettes-v1"), b"1\n").unwrap();
+    write_slot_state(
+        d.path(),
+        &SlotState {
+            clock_set: true,
+            pixel_wallpapers_given: true,
+            wallpaper: WallpaperPick::File("a.png".into()),
+            ..SlotState::default()
+        },
+    )
+    .unwrap();
+    let (mut a, _clock) = common::app_booting_at(d.path(), common::CLOCK_IS_SET);
+    assert!(matches!(a.phase(), slot::app::Phase::Shelf), "{:?}", a.phase());
+    let press = |a: &mut App, btn: slot_input::Btn| {
+        a.apply(slot_input::Action::GbaDown(btn));
+        a.apply(slot_input::Action::GbaUp(btn));
+    };
+    let row = slot_ui::QuickRow::Wallpaper;
+    a.apply(slot_input::Action::QuickMenu);
+    let mut path = vec![row];
+    while let Some(parent) = path.last().and_then(|r| r.parent()) {
+        path.push(parent);
+    }
+    for (depth, step) in path.iter().rev().enumerate() {
+        if depth > 0 {
+            press(&mut a, slot_input::Btn::A);
+        }
+        for _ in 0..step.position(&a.hidden_rows()) {
+            press(&mut a, slot_input::Btn::Down);
+        }
+    }
+    assert_eq!(a.quick_menu(), Some(row));
+    assert_eq!(a.resolved_wallpaper(), WallpaperPick::File("a.png".into()));
+    std::fs::remove_file(dir.join("b.png")).unwrap();
+    press(&mut a, slot_input::Btn::Right);
+    let picked = a.wallpaper();
+    assert_ne!(picked, WallpaperPick::File("b.png".into()), "picked the deleted wallpaper");
+    assert!(
+        matches!(&picked, WallpaperPick::File(name) if dir.join(name).is_file()),
+        "{picked:?}"
+    );
+}

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -352,6 +353,33 @@ pub fn list(root: &Path) -> Vec<String> {
     files
 }
 
+/// How long one read of `Wallpapers/` serves the frames before the folder is read again: a
+/// wallpaper added or removed shows up at most this late.
+pub(crate) const RELIST_AFTER: Duration = Duration::from_secs(2);
+
+/// `list`, for callers that ask every frame: the folder is read again only once the last read
+/// is `RELIST_AFTER` old, or for another card.
+#[derive(Default)]
+pub(crate) struct Listing {
+    read: Option<(PathBuf, Instant, Vec<String>)>,
+}
+
+impl Listing {
+    pub(crate) fn files(&mut self, root: &Path, now: Instant) -> Vec<String> {
+        if let Some((card, at, files)) = &self.read {
+            let fresh = now
+                .checked_duration_since(*at)
+                .is_some_and(|age| age < RELIST_AFTER);
+            if card == root && fresh {
+                return files.clone();
+            }
+        }
+        let files = list(root);
+        self.read = Some((root.to_path_buf(), now, files.clone()));
+        files
+    }
+}
+
 pub fn collection_list(root: &Path) -> Vec<String> {
     let mut files = pngs(&root.join("Wallpapers").join("Collections"));
     files.sort();
@@ -471,5 +499,28 @@ mod tests {
         std::fs::write(&path, old).unwrap();
         refresh_original(&path, old.len() as u64, &hash, new).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), new);
+    }
+
+    #[test]
+    fn frames_reuse_one_read_of_the_folder_until_it_is_stale() {
+        let card = tempfile::tempdir().unwrap();
+        let dir = card.path().join("Wallpapers");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("a.png"), b"").unwrap();
+        let mut listing = Listing::default();
+        let start = Instant::now();
+        assert_eq!(listing.files(card.path(), start), ["a.png"]);
+
+        std::fs::write(dir.join("b.png"), b"").unwrap();
+        std::fs::remove_file(dir.join("a.png")).unwrap();
+        for frame in 1..120u32 {
+            let now = start + RELIST_AFTER * frame / 120;
+            assert_eq!(
+                listing.files(card.path(), now),
+                ["a.png"],
+                "frame {frame} read the folder again"
+            );
+        }
+        assert_eq!(listing.files(card.path(), start + RELIST_AFTER), ["b.png"]);
     }
 }

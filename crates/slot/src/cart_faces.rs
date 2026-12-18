@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use slot_gfx::{Compositor, TexId};
 use slot_store::Cart;
@@ -12,6 +13,9 @@ use crate::app::{App, FaceWant};
 use crate::label_cache::label_art;
 
 const WORKERS: usize = 2;
+
+/// The longest one frame waits for the on-screen faces before it is drawn without the rest.
+const ON_SCREEN_WAIT: Duration = Duration::from_secs(1);
 
 type Key = (usize, usize);
 
@@ -105,8 +109,9 @@ impl CartFaces {
             .filter(|w| w.on_screen)
             .map(|w| (w.shelf, w.index))
             .collect();
+        let by = Instant::now() + ON_SCREEN_WAIT;
         while !waiting.is_empty() {
-            let Ok((key, face, interior)) = self.built.recv() else {
+            let Some((key, face, interior)) = next_on_screen(&self.built, by) else {
                 return;
             };
             waiting.retain(|k| *k != key);
@@ -170,6 +175,14 @@ impl Drop for CartFaces {
     }
 }
 
+/// The next built face, or `None` once `by` has passed or the workers are gone. A face that
+/// lands later is taken by a later frame.
+fn next_on_screen(built: &Receiver<Built>, by: Instant) -> Option<Built> {
+    built
+        .recv_timeout(by.saturating_duration_since(Instant::now()))
+        .ok()
+}
+
 fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
     let (lock, wake) = &**queue;
     loop {
@@ -210,6 +223,51 @@ mod tests {
             shell: None,
             tags: Vec::new(),
         }
+    }
+
+    fn face() -> CartFace {
+        CartFace {
+            w: 1,
+            h: 1,
+            rgba: vec![0; 4],
+        }
+    }
+
+    #[test]
+    fn a_frame_waits_for_an_on_screen_face_only_so_long() {
+        let (outbox, built) = mpsc::channel::<Built>();
+        let (done, waited) = mpsc::channel();
+        thread::spawn(move || {
+            let by = Instant::now() + Duration::from_millis(50);
+            done.send(next_on_screen(&built, by).is_none()).unwrap();
+        });
+        assert_eq!(
+            waited.recv_timeout(Duration::from_secs(5)),
+            Ok(true),
+            "the frame was still waiting for a face nobody built"
+        );
+        drop(outbox);
+    }
+
+    #[test]
+    fn an_on_screen_face_built_in_time_is_handed_over() {
+        let (outbox, built) = mpsc::channel::<Built>();
+        let late = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(20));
+            outbox.send(((0, 3), face(), None)).unwrap();
+            outbox
+        });
+        let by = Instant::now() + Duration::from_secs(5);
+        let landed = next_on_screen(&built, by).map(|(key, _, _)| key);
+        assert_eq!(landed, Some((0, 3)));
+        drop(late.join());
+    }
+
+    #[test]
+    fn a_frame_stops_waiting_once_the_workers_are_gone() {
+        let (outbox, built) = mpsc::channel::<Built>();
+        drop(outbox);
+        assert!(next_on_screen(&built, Instant::now() + Duration::from_secs(5)).is_none());
     }
 
     #[test]

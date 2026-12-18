@@ -833,6 +833,7 @@ pub struct App {
     quick_bezel_faces: [Option<[(TexId, u32, u32); 2]>; 3],
     quick_overlay_faces: [Option<[(TexId, u32, u32); 2]>; 4],
     overlay_cache: std::sync::Mutex<Vec<OverlayScan>>,
+    wallpaper_listing: std::sync::Mutex<crate::wallpaper::Listing>,
     game_bezel: Option<TexId>,
     bezel_column: Vec<u8>,
     in_game_menu: Option<QuickRow>,
@@ -1398,6 +1399,7 @@ impl App {
             quick_bezel_faces: [None, None, None],
             quick_overlay_faces: [None; 4],
             overlay_cache: std::sync::Mutex::new(Vec::new()),
+            wallpaper_listing: std::sync::Mutex::default(),
             game_bezel: None,
             bezel_column: Vec::new(),
             in_game_menu: None,
@@ -4257,7 +4259,13 @@ impl App {
     }
 
     pub fn wallpaper_files(&self) -> Vec<String> {
-        self.root().map(crate::wallpaper::list).unwrap_or_default()
+        let Some(root) = self.root() else {
+            return Vec::new();
+        };
+        self.wallpaper_listing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .files(root, std::time::Instant::now())
     }
 
     fn install_wallpapers(&mut self, root: &Path) {
@@ -4438,6 +4446,11 @@ impl App {
     }
 
     fn cycle_wallpaper(&mut self, right: bool) {
+        // A key press reads the folder again, so a wallpaper deleted a moment ago is never picked.
+        *self
+            .wallpaper_listing
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Default::default();
         let mut choices = vec![
             WallpaperPick::None,
             WallpaperPick::Random,
