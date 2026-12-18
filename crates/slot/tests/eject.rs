@@ -1,6 +1,5 @@
 mod common;
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use common::{app_playing_in, boot, tmp_root_with_carts, StubSnapshot};
@@ -19,7 +18,8 @@ fn seated(cart: &str) -> SlotState {
     }
 }
 
-fn set_mode(dir: &Path, mode: u32) {
+#[cfg(unix)]
+fn set_mode(dir: &std::path::Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).expect("chmod");
 }
@@ -77,6 +77,7 @@ fn a_resume_that_cannot_be_written_leaves_the_cart_in_the_slot() {
     assert_eq!(read_slot_state(d.path()).cart, Some("Emerald".into()));
 }
 
+#[cfg(unix)]
 #[test]
 fn an_unchanged_battery_save_is_not_rewritten() {
     let d = tmp_root_with_carts(&["Emerald"]);

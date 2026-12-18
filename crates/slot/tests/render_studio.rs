@@ -1,3 +1,5 @@
+#![cfg(any(target_os = "macos", all(target_os = "linux", feature = "host")))]
+
 mod common;
 
 use common::{clocked, tmp_root_with_gb_carts};

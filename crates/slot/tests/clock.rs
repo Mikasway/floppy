@@ -561,6 +561,7 @@ fn the_network_row_is_called_set_automatically() {
     assert_eq!(ClockRow::NetworkTime.label(), "Set Automatically");
 }
 
+#[cfg(unix)]
 fn libc_offset_min(utc: i64) -> i64 {
     let t = utc as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
@@ -568,6 +569,7 @@ fn libc_offset_min(utc: i64) -> i64 {
     tm.tm_gmtoff as i64 / 60
 }
 
+#[cfg(unix)]
 #[test]
 fn the_cores_read_the_cart_clock_in_the_city_on_the_card() {
     std::env::set_var("TZ", "<+13>-13");
@@ -586,6 +588,7 @@ fn the_cores_read_the_cart_clock_in_the_city_on_the_card() {
     assert_eq!(libc_offset_min(at("2026-07-15_14-50-00")), -240);
 }
 
+#[cfg(unix)]
 #[test]
 fn picking_a_new_city_moves_the_cart_clock_with_it() {
     std::env::set_var("TZ", "<+13>-13");

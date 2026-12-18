@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -38,6 +39,12 @@ pub fn target_dir(slug: &str) -> Option<Platform> {
     }
 }
 
+#[cfg(not(unix))]
+pub fn free_space(_path: &Path) -> u64 {
+    u64::MAX
+}
+
+#[cfg(unix)]
 pub fn free_space(path: &Path) -> u64 {
     let Ok(c_path) = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()) else {
         return 0;
@@ -200,6 +207,7 @@ pub fn install(
     }
     let size = std::fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
     let same_device = match (std::fs::metadata(&source), std::fs::metadata(&games)) {
+        #[cfg(unix)]
         (Ok(a), Ok(b)) => a.dev() == b.dev(),
         _ => true,
     };

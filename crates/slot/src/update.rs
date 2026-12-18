@@ -780,6 +780,12 @@ fn baseos_status() -> Option<String> {
     None
 }
 
+#[cfg(not(unix))]
+fn free_space(_root: &Path) -> u64 {
+    u64::MAX
+}
+
+#[cfg(unix)]
 fn free_space(root: &Path) -> u64 {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(root.as_os_str().as_bytes()) else {

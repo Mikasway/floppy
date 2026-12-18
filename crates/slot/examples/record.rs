@@ -1,10 +1,17 @@
+#![cfg_attr(
+    not(any(target_os = "macos", all(target_os = "linux", feature = "host"))),
+    allow(dead_code, unused_imports)
+)]
+
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use slot::ble::{Ble, BleWant, Heard};
 use slot::frontend::Frontend;
-use slot_gfx::{blue_light_gain, dim_gain, Compositor, HeadlessSurface};
+#[cfg(any(target_os = "macos", all(target_os = "linux", feature = "host")))]
+use slot_gfx::HeadlessSurface;
+use slot_gfx::{blue_light_gain, dim_gain, Compositor};
 use slot_input::{Btn, InputSource, Millis, RawEvent};
 use slot_power::SimPlatform;
 
@@ -276,6 +283,13 @@ impl InputSource for Scripted {
     }
 }
 
+#[cfg(not(any(target_os = "macos", all(target_os = "linux", feature = "host"))))]
+fn main() {
+    eprintln!("record needs a headless GL surface: macOS, or Linux with --features host");
+    std::process::exit(1);
+}
+
+#[cfg(any(target_os = "macos", all(target_os = "linux", feature = "host")))]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [root, script, out] = args.as_slice() else {

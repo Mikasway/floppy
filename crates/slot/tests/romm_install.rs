@@ -262,6 +262,7 @@ fn name_with_a_slash_stays_in_the_folder() {
     assert!(!d.path().join("evil.gba").exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn rename_failure_says_it_could_not_save() {
     use std::os::unix::fs::PermissionsExt;

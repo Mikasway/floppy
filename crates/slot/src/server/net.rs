@@ -1,6 +1,8 @@
+#[cfg(unix)]
 use std::ffi::CStr;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+#[cfg(unix)]
 use std::os::fd::FromRawFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -24,6 +26,12 @@ const ANNOUNCE_GAP: Duration = Duration::from_secs(1);
 const MAX_SUFFIX: u32 = 9;
 const BASEOS_CONF: &str = "/run/baseos.conf";
 
+#[cfg(not(unix))]
+pub fn wifi_ip() -> Option<Ipv4Addr> {
+    None
+}
+
+#[cfg(unix)]
 pub fn wifi_ip() -> Option<Ipv4Addr> {
     let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
     if unsafe { libc::getifaddrs(&mut head) } != 0 {
@@ -390,6 +398,7 @@ fn claim(sock: &UdpSocket, ip: Ipv4Addr, skip: usize) -> Option<(usize, String)>
     None
 }
 
+#[cfg(unix)]
 fn setsockopt<T>(fd: i32, level: i32, name: i32, value: &T) -> io::Result<()> {
     let r = unsafe {
         libc::setsockopt(
@@ -407,6 +416,12 @@ fn setsockopt<T>(fd: i32, level: i32, name: i32, value: &T) -> io::Result<()> {
     }
 }
 
+#[cfg(not(unix))]
+fn open(_ip: Ipv4Addr) -> io::Result<UdpSocket> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(unix)]
 fn open(ip: Ipv4Addr) -> io::Result<UdpSocket> {
     let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
     if fd < 0 {
