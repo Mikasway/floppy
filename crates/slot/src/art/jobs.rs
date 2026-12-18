@@ -810,10 +810,50 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
         return;
     };
     let fetch = |url: &str| fetch_art(&agent, url);
+    let stopped = || cancel.load(Ordering::SeqCst);
+    if !console_covers(
+        root,
+        &consoles,
+        replace,
+        &stopped,
+        &fetch,
+        tx,
+        &mut landed,
+        &mut missed,
+    ) {
+        return;
+    }
+    // The games' cheats come along with their pictures: a game is played with Wi-Fi off.
+    match super::cheats::fetch_missing(root, &fetch, &stopped) {
+        Ok(n) => {
+            if n > 0 {
+                eprintln!("slot: cheats: {n} games got theirs");
+            }
+            let _ = tx.send(ArtEvent::Cheats(n));
+        }
+        Err(e) => eprintln!("slot: cheats: {e:?}"),
+    }
+    let _ = tx.send(ArtEvent::Done { landed, missed });
+}
+
+/// The console covers: each disc or cart gets its real label, a cut from a photo or a box, or is
+/// counted missed. A blocked game is counted missed too (the run's "n of total" must reach its
+/// total) but nothing is asked for it. False when the run is lost and must end at once.
+#[allow(clippy::too_many_arguments)]
+fn console_covers(
+    root: &Path,
+    consoles: &[Cart],
+    replace: bool,
+    cancelled: &dyn Fn() -> bool,
+    fetch: &(dyn Fn(&str) -> Result<Vec<u8>, UpdateFail> + Sync),
+    tx: &Sender<ArtEvent>,
+    landed: &mut usize,
+    missed: &mut Vec<String>,
+) -> bool {
     let mut lists: Vec<(Platform, Option<Vec<String>>)> = Vec::new();
     let mut photos: Vec<(&'static str, cart_photos::PhotoIndex)> = Vec::new();
-    'carts: for cart in &consoles {
-        if cancel.load(Ordering::SeqCst) {
+    'carts: for cart in consoles {
+        if cancelled() {
             break;
         }
         if blocked::is_blocked(cart.platform, &cart.stem) {
@@ -833,7 +873,7 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
                     if replace {
                         covers::retire_old_label(cart, &path);
                     }
-                    landed += 1;
+                    *landed += 1;
                     let _ = tx.send(ArtEvent::Landed {
                         stem: cart.stem.clone(),
                         platform: cart.platform,
@@ -845,7 +885,7 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
             Ok(None) => {}
             Err(e) => {
                 let _ = tx.send(ArtEvent::Failed(e));
-                return;
+                return false;
             }
         }
         // A real label, cut from a picture of the cart itself, before any box.
@@ -863,7 +903,7 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
                     if replace {
                         covers::retire_old_label(cart, &path);
                     }
-                    landed += 1;
+                    *landed += 1;
                     let _ = tx.send(ArtEvent::Landed {
                         stem: cart.stem.clone(),
                         platform: cart.platform,
@@ -874,7 +914,7 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
                 cart_photos::Cut::NoMatch => {}
                 cart_photos::Cut::Lost(e) => {
                     let _ = tx.send(ArtEvent::Failed(e));
-                    return;
+                    return false;
                 }
             }
         }
@@ -912,7 +952,7 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
                 if replace {
                     covers::retire_old_label(cart, &path);
                 }
-                landed += 1;
+                *landed += 1;
                 let _ = tx.send(ArtEvent::Landed {
                     stem: cart.stem.clone(),
                     platform: cart.platform,
@@ -927,21 +967,98 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
             }
             covers::Got::Lost(e) => {
                 let _ = tx.send(ArtEvent::Failed(e));
-                return;
+                return false;
             }
         }
     }
-    // The games' cheats come along with their pictures: a game is played with Wi-Fi off.
-    match super::cheats::fetch_missing(root, &fetch, &|| cancel.load(Ordering::SeqCst)) {
-        Ok(n) => {
-            if n > 0 {
-                eprintln!("slot: cheats: {n} games got theirs");
-            }
-            let _ = tx.send(ArtEvent::Cheats(n));
+    true
+}
+
+#[cfg(test)]
+mod console_covers_tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    const BLOCKED: &str = "Metal Gear Solid - Special Missions (Europe) (En,Fr,De,Es,It)";
+
+    fn disc(stem: &str) -> Cart {
+        Cart {
+            platform: Platform::Ps1,
+            stem: stem.into(),
+            rom: PathBuf::from("/nonexistent/disc.cue"),
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
         }
-        Err(e) => eprintln!("slot: cheats: {e:?}"),
     }
-    let _ = tx.send(ArtEvent::Done { landed, missed });
+
+    #[test]
+    fn a_blocked_disc_is_counted_missed_and_nothing_is_asked() {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let fetch = |_: &str| {
+            asked.fetch_add(1, Ordering::SeqCst);
+            Err(UpdateFail::Download)
+        };
+        let (tx, rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        let ok = console_covers(
+            Path::new("/nonexistent"),
+            &[disc(BLOCKED)],
+            false,
+            &|| false,
+            &fetch,
+            &tx,
+            &mut landed,
+            &mut missed,
+        );
+        assert!(ok);
+        assert_eq!(asked.load(Ordering::SeqCst), 0, "no source may be tried");
+        assert_eq!((landed, missed), (0, vec![BLOCKED.to_string()]));
+        let events: Vec<ArtEvent> = rx.try_iter().collect();
+        assert_eq!(
+            events,
+            vec![ArtEvent::Missed {
+                stem: BLOCKED.into()
+            }]
+        );
+    }
+
+    #[test]
+    fn a_disc_after_the_blocked_one_still_asks_its_sources() {
+        let _alone = floppy_set::alone_with_the_set();
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let fetch = |_: &str| {
+            asked.fetch_add(1, Ordering::SeqCst);
+            Err(UpdateFail::Offline)
+        };
+        let (tx, rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        console_covers(
+            Path::new("/nonexistent"),
+            &[disc(BLOCKED), disc("Vagrant Story (USA) (v1.1)")],
+            false,
+            &|| false,
+            &fetch,
+            &tx,
+            &mut landed,
+            &mut missed,
+        );
+        assert!(
+            asked.load(Ordering::SeqCst) > 0,
+            "the other disc asks the set"
+        );
+        let events: Vec<ArtEvent> = rx.try_iter().collect();
+        assert_eq!(
+            events[0],
+            ArtEvent::Missed {
+                stem: BLOCKED.into()
+            }
+        );
+        assert_eq!(missed.first().map(String::as_str), Some(BLOCKED));
+        assert_eq!(missed.len(), 2, "the next disc is counted too");
+    }
 }
 
 fn run_boxes(root: &Path, cancel: &AtomicBool, tx: &Sender<ArtEvent>) {
