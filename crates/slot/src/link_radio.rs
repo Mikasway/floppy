@@ -237,6 +237,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        feature = "device",
+        ignore = "on the console this runs slotlink.sh link down, which cuts the Wi-Fi"
+    )]
     fn asking_for_a_job_is_never_an_error() {
         let mut jobs = radio_jobs();
         jobs.ask(RadioJob::Warm);
