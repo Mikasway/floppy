@@ -87,9 +87,9 @@ fn without_a_photo_the_umd_is_drawn_as_before() {
     );
 }
 
-/// The UMD's round window in `assets/umd.png`, measured from its pixels (kept apart from the
-/// crate's constants so a wrong constant fails here).
-const WINDOW: (f32, f32, f32) = (109.9, 109.9, 48.6);
+/// The disc drawn in `assets/umd.png`, filling the shell but for a thin rim (kept apart from
+/// the crate's constants so a wrong constant fails here).
+const WINDOW: (f32, f32, f32) = (112.0, 112.0, 104.0);
 
 /// A 200x120 picture, see-through but for a green disc of radius 50 at (100, 60): a disc cut
 /// out the way ScreenScraper's PSP disc pictures are.
@@ -150,12 +150,26 @@ fn a_cut_out_disc_fills_the_umd_window_and_keeps_the_shell_around_it() {
         [0, 200, 0],
         "the window's middle is not the disc's"
     );
-    // The shell's sides and foot are kept.
-    for (x, y) in [(20.0, 110.0), (204.0, 110.0), (112.0, 200.0), (14.0, 200.0)] {
+    // The shell's rim, sides and foot are kept.
+    for (x, y) in [(4.0, 112.0), (219.0, 112.0), (112.0, 221.0), (14.0, 200.0)] {
         assert_eq!(
             px(&face, x, y),
             px(&bare, x, y),
             "the shell at ({x}, {y}) is gone"
         );
+    }
+}
+
+#[test]
+fn the_bare_umd_carries_no_playstation_logo_under_its_disc() {
+    let d = tempfile::tempdir().unwrap();
+    let bare = umd_face(&umd(d.path()), None);
+    // Where the shell's PlayStation logo was, below the disc's mark: the disc's plain white.
+    for y in 164..197u32 {
+        for x in 97..128u32 {
+            let i = ((y * bare.w + x) * 4) as usize;
+            let sum: u32 = bare.rgba[i..i + 3].iter().map(|&v| v as u32).sum();
+            assert!(sum >= 750, "a mark at ({x}, {y}): {:?}", &bare.rgba[i..i + 4]);
+        }
     }
 }

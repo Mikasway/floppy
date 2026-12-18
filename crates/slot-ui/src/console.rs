@@ -238,12 +238,12 @@ pub const UMD_LABEL_Y: u32 = 46;
 pub const UMD_LABEL_W: u32 = 156;
 pub const UMD_LABEL_H: u32 = 104;
 const UMD_LABEL_CORNER: f32 = 8.0;
-/// The round window in the middle of the front, measured from `assets/umd.png`'s pixels: a
-/// circle fitted (least squares, residuals under 0.2 px) to where its white disc meets the
-/// grey body all round. A game's disc picture fills it (see `umd_disc`).
-pub const UMD_WINDOW_CX: f32 = 109.9;
-pub const UMD_WINDOW_CY: f32 = 109.9;
-pub const UMD_WINDOW_R: f32 = 48.6;
+/// The disc in `assets/umd.png`: drawn there as a circle on the shell's top arc, filling the
+/// shell but for a thin rim (a real UMD's 60 mm disc in its ~64 mm shell). A game's disc
+/// picture fills it (see `umd_disc`).
+pub const UMD_WINDOW_CX: f32 = 112.0;
+pub const UMD_WINDOW_CY: f32 = 112.0;
+pub const UMD_WINDOW_R: f32 = 104.0;
 
 pub fn umd_paint() -> &'static [u8] {
     static PAINT: OnceLock<Vec<u8>> = OnceLock::new();
@@ -315,7 +315,8 @@ pub fn umd_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
                 let (bw, bh) = (w * 64 / 100, h * 13 / 100);
                 let layout = text::fit_box(font, &title, bw as f32, bh as f32, 2, 18.0, MIN_PX);
                 let cov = text::coverage(bw, bh, &layout);
-                let (x0, y0) = ((w - bw) / 2, h * 9 / 100);
+                // Low enough that the box's width stays inside the disc, above its mark.
+                let (x0, y0) = ((w - bw) / 2, h * 18 / 100);
                 let inkc = [0x4a, 0x48, 0x5c];
                 for y in 0..bh {
                     for x in 0..bw {
