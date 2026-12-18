@@ -346,6 +346,21 @@ fn a_cache_drawn_before_super_nintendo_labels_kept_their_top_is_redrawn() {
     assert!(fresh(d.path(), &cart), "the label was not cached again");
 }
 
+#[test]
+fn a_cache_drawn_before_super_nintendo_labels_were_shown_whole_is_redrawn() {
+    let d = tempfile::tempdir().unwrap();
+    let cart = cart_with_label(d.path(), [30, 60, 200]);
+    let cached = cache_path(d.path(), &cart);
+    std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    let mut old = block_averaged_cache(&cart, [1, 2, 3]);
+    old[..4].copy_from_slice(b"SLC3");
+    std::fs::write(&cached, &old).unwrap();
+    assert!(!fresh(d.path(), &cart), "an SLC3 cache counted as fresh");
+    let art = label_art(d.path(), &cart).unwrap();
+    assert_eq!(&art[..3], &[30, 60, 200], "the SLC3 cache was read back");
+    assert!(fresh(d.path(), &cart), "the label was not cached again");
+}
+
 /// A cache in the current format, for the label as it stands, holding one colour.
 fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     let meta = std::fs::metadata(cart.label.as_ref().unwrap()).unwrap();
@@ -358,7 +373,7 @@ fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     let (w, h) = label_size(cart);
     let px: Vec<u8> = (0..w * h).flat_map(|_| rgb).collect();
     let body = lz4_flex::block::compress(&px);
-    let mut bytes = b"SLC3".to_vec();
+    let mut bytes = b"SLC4".to_vec();
     bytes.extend_from_slice(&meta.len().to_le_bytes());
     bytes.extend_from_slice(&mtime.to_le_bytes());
     bytes.extend_from_slice(&w.to_le_bytes());
@@ -366,4 +381,37 @@ fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
     bytes.extend_from_slice(&body);
     bytes
+}
+
+#[test]
+fn the_cache_the_shelf_and_the_studio_agree_on_a_whole_super_nintendo_label() {
+    let d = tempfile::tempdir().unwrap();
+    let stem = "Super Mario World (Europe)";
+    let label = d.path().join(format!("Labels/SNES/{stem}.png"));
+    // The hand-cut scan's shape: 269 * 230 / 600 = 103 rows at the 269x92 well's width.
+    label_png(&label, 600, 230, [200, 10, 10]);
+    let cart = Cart {
+        platform: Platform::Snes,
+        stem: stem.into(),
+        rom: d.path().join(format!("Games/SNES/{stem}.sfc")),
+        label: Some(label),
+        title: String::new(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    };
+    let rect = slot_ui::label_rect_for(&cart, cart.label.as_deref());
+    assert_eq!(rect, (22, 11, 269, 103));
+    assert_eq!(label_size(&cart), (269, 103));
+    let art = label_art(d.path(), &cart).expect("no art from a good label");
+    assert_eq!(art.len(), 269 * 103 * 4, "the cache is cut to the whole label");
+    assert!(fresh(d.path(), &cart));
+    // The shelf's face wears it whole: its last row lies on the shell, under the well.
+    let face = slot_ui::cart_face_with(&cart, Some(art));
+    // The label is red (green 10); the grey shell's green is far above it.
+    let green = |x: u32, y: u32| face.rgba[((y * face.w + x) * 4 + 1) as usize];
+    assert!(green(150, 11 + 102) < 40, "the label's last row is drawn");
+    assert!(green(150, 11 + 104) > 40, "nothing past it");
+    let sticker = slot::studio_view::sticker_of(&cart, cart.label.as_deref());
+    assert_eq!(sticker, [rect.0, rect.1, rect.2, rect.3], "the studio's sticker is the same");
 }

@@ -278,6 +278,20 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
     }
 }
 
+/// Where a label picture of a cart is pasted on its face (x, y, w, h): its well, or for a mould
+/// that shows a real label whole, the rectangle `label_whole` gives for the picture at `picture`
+/// (None for a label drawn for the well: printed, handwritten, made by Floppy).
+pub fn label_rect_for(cart: &Cart, picture: Option<&std::path::Path>) -> (u32, u32, u32, u32) {
+    placed(&spec(shape_of(cart)), picture)
+}
+
+fn placed(s: &Spec, picture: Option<&std::path::Path>) -> (u32, u32, u32, u32) {
+    match s.mould {
+        Mould::Home(m) => m.label_for(picture),
+        _ => s.label,
+    }
+}
+
 /// A cart's face size and its label well (x, y, w, h) on it, for its own mould.
 pub fn label_geometry(cart: &Cart) -> ((u32, u32), (u32, u32, u32, u32)) {
     let s = spec(shape_of(cart));
@@ -329,7 +343,8 @@ pub fn cart_face(cart: &Cart) -> CartFace {
 /// A PSP game's picture is either a photo of its whole UMD (see-through around the shell), which
 /// becomes the UMD's face at the UMD's size, or a title screen stuck on at the label's.
 /// The PlayStation's disc print alone is shrunk with Lanczos3, sharper than the block average.
-/// A Super Nintendo label in a much wider well keeps its top (see `label_anchor`).
+/// A Super Nintendo label is cut to the rectangle `label_rect_for` gives, its own shape when it
+/// is shown whole: nothing of it is lost.
 pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
     if cart.platform == Platform::Psp {
         if let Some(whole) = art::cover(path, console::UMD_W, console::UMD_H) {
@@ -341,9 +356,6 @@ pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Op
     if cart.platform == Platform::Ps1 {
         let (src, sw, sh) = art::decode(path)?;
         return crate::lanczos::cover_lanczos(&src, sw, sh, w, h);
-    }
-    if cart.platform == Platform::Snes {
-        return crate::label_anchor::label_cover(path, w, h);
     }
     art::cover(path, w, h)
 }
@@ -446,8 +458,9 @@ pub fn gb_backing(board: &[u8], shell: GbShell) -> CartFace {
     }
 }
 
+/// The size a cart's own label picture is cut to (see `label_rect_for`).
 pub fn label_size(cart: &Cart) -> (u32, u32) {
-    let (_, _, lw, lh) = spec(shape_of(cart)).label;
+    let (_, _, lw, lh) = label_rect_for(cart, cart.label.as_deref());
     (lw, lh)
 }
 
@@ -536,7 +549,19 @@ pub fn hand_reveal(cart: &Cart, frames: u32) -> Option<HandReveal> {
     })
 }
 
+/// A cart's face wearing `art`, its own label picture cut to `label_size`, or its printed or
+/// handwritten label without one.
 pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
+    cart_face_for(cart, art, cart.label.as_deref())
+}
+
+/// `cart_face_with` for `art` cut from the picture at `picture` (see `label_rect_for`), which
+/// need not be the cart's own label: the studio tries others on.
+pub fn cart_face_for(
+    cart: &Cart,
+    art: Option<Vec<u8>>,
+    picture: Option<&std::path::Path>,
+) -> CartFace {
     match cart.platform {
         Platform::Ps1 => return console::disc_face(cart, art),
         Platform::Psp => {
@@ -580,19 +605,43 @@ pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
             paste_over(&mut face.rgba, decal);
         }
     }
-    let label = match art {
-        Some(rgba) => rgba,
+    // Art cut for another rectangle (its picture replaced between the cut and now) is not
+    // pasted out of its bounds: the printed label stands in until the art is cut again.
+    let rect = placed(&s, picture);
+    let art = art.filter(|a| a.len() == (rect.2 * rect.3 * 4) as usize || rect == s.label);
+    let (label, rect) = match art {
+        Some(rgba) => (rgba, rect),
         #[cfg(feature = "nds")]
-        None if cart.platform == Platform::Nds => banner_label(&s, cart),
+        None if cart.platform == Platform::Nds => (banner_label(&s, cart), s.label),
         None => {
             let title = label_text(cart);
-            generated_label(&s, &title, label_colour(&title))
+            (generated_label(&s, &title, label_colour(&title)), s.label)
         }
     };
-    paste_label(&s, &mut face, &label);
+    paste_label_in(s.w, rect, &mut face, &label);
+    shade_overhang(&s, rect, &mut face);
     clip_to_silhouette(&s, &mut face);
     face
 }
+
+/// The 1 px shadow a label shown whole casts on the shell under its foot, when it runs past the
+/// well (as `art-work/label-whole-mock` draws it): about half the shell's light.
+fn shade_overhang(s: &Spec, (x, y, w, h): (u32, u32, u32, u32), face: &mut CartFace) {
+    let (_, wy, _, wh) = s.label;
+    let row = y + h;
+    if row <= wy + wh || row >= s.h {
+        return;
+    }
+    for px in x..x + w {
+        let i = ((row * s.w + px) * 4) as usize;
+        for c in 0..3 {
+            face.rgba[i + c] = ((face.rgba[i + c] as u32 * OVERHANG_SHADE + 127) / 255) as u8;
+        }
+    }
+}
+
+/// The share of light (of 255) the overhang's shadow leaves.
+const OVERHANG_SHADE: u32 = 125;
 
 /// A decal laid over the face where it is opaque, keeping the face's own alpha.
 fn paste_over(rgba: &mut [u8], decal: &[u8]) {
@@ -989,7 +1038,11 @@ fn paste_ink(s: &Spec, face: &mut CartFace, colour: [u8; 3], coverage: &[u8]) {
 }
 
 fn paste_label(s: &Spec, face: &mut CartFace, label: &[u8]) {
-    let (lx, ly, lw, lh) = s.label;
+    paste_label_in(s.w, s.label, face, label);
+}
+
+/// `label` (lw x lh) pasted at (lx, ly) on a face `face_w` wide.
+fn paste_label_in(face_w: u32, (lx, ly, lw, lh): (u32, u32, u32, u32), face: &mut CartFace, label: &[u8]) {
     for y in 0..lh {
         for x in 0..lw {
             let src = ((y * lw + x) * 4) as usize;
@@ -997,7 +1050,7 @@ fn paste_label(s: &Spec, face: &mut CartFace, label: &[u8]) {
             if a == 0 {
                 continue;
             }
-            let d = (((y + ly) * s.w + x + lx) * 4) as usize;
+            let d = (((y + ly) * face_w + x + lx) * 4) as usize;
             for c in 0..3 {
                 face.rgba[d + c] =
                     ((label[src + c] as u32 * a + face.rgba[d + c] as u32 * (255 - a) + 127) / 255)
