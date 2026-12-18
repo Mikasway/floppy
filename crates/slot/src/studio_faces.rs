@@ -95,7 +95,14 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
     ] {
         let Some(path) = path else { continue };
         if let std::collections::hash_map::Entry::Vacant(slot) = cache.covers.entry((kind, size)) {
-            if let Some(art) = cover(path, size.0, size.1) {
+            // A PSP disc picture is set in the UMD's window as on the shelf (`label_art_from`).
+            let art = match job.cart.platform {
+                slot_store::Platform::Psp => {
+                    slot_ui::label_art_from(&job.cart, path, size.0, size.1)
+                }
+                _ => cover(path, size.0, size.1),
+            };
+            if let Some(art) = art {
                 slot.insert(art);
             }
         }

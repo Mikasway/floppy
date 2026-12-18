@@ -86,3 +86,76 @@ fn without_a_photo_the_umd_is_drawn_as_before() {
         "a photo was used without one"
     );
 }
+
+/// The UMD's round window in `assets/umd.png`, measured from its pixels (kept apart from the
+/// crate's constants so a wrong constant fails here).
+const WINDOW: (f32, f32, f32) = (109.9, 109.9, 48.6);
+
+/// A 200x120 picture, see-through but for a green disc of radius 50 at (100, 60): a disc cut
+/// out the way ScreenScraper's PSP disc pictures are.
+fn write_disc(root: &Path) -> std::path::PathBuf {
+    let labels = root.join("Labels/PSP");
+    std::fs::create_dir_all(&labels).unwrap();
+    let (w, h) = (200u32, 120u32);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for (i, px) in rgba.chunks_exact_mut(4).enumerate() {
+        let (x, y) = ((i as u32 % w) as f32 + 0.5, (i as u32 / w) as f32 + 0.5);
+        if (x - 100.0).hypot(y - 60.0) <= 50.0 {
+            px.copy_from_slice(&[0, 200, 0, 255]);
+        }
+    }
+    let path = labels.join("Loco.png");
+    let file = std::fs::File::create(&path).unwrap();
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().unwrap().write_image_data(&rgba).unwrap();
+    path
+}
+
+#[test]
+fn a_cut_out_disc_fills_the_umd_window_and_keeps_the_shell_around_it() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cart = umd(d.path());
+    cart.label = Some(write_disc(d.path()));
+    let face = cart_face(&cart);
+    let bare = umd_face(&cart, None);
+    assert_eq!((face.w, face.h), (bare.w, bare.h));
+    let w = face.w;
+    let px = |f: &slot_ui::CartFace, x: f32, y: f32| {
+        let i = ((y as u32 * w + x as u32) * 4) as usize;
+        [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2], f.rgba[i + 3]]
+    };
+    let (cx, cy, r) = WINDOW;
+    for step in 0..16 {
+        let a = step as f32 * std::f32::consts::TAU / 16.0;
+        let at = |d: f32| (cx + d * a.cos(), cy + d * a.sin());
+        // The disc reaches the window's edge, all round.
+        let (x, y) = at(r - 1.5);
+        let p = px(&face, x, y);
+        assert!(
+            p[1] > 150 && p[0] < 60 && p[2] < 60 && p[3] == 255,
+            "the disc stops short of the window at ({x}, {y}): {p:?}"
+        );
+        // The shell just past the window is the shell's own.
+        let (x, y) = at(r + 2.0);
+        assert_eq!(
+            px(&face, x, y),
+            px(&bare, x, y),
+            "the disc spills over the shell at ({x}, {y})"
+        );
+    }
+    assert_eq!(
+        px(&face, cx, cy)[..3],
+        [0, 200, 0],
+        "the window's middle is not the disc's"
+    );
+    // The shell's sides and foot are kept.
+    for (x, y) in [(20.0, 110.0), (204.0, 110.0), (112.0, 200.0), (14.0, 200.0)] {
+        assert_eq!(
+            px(&face, x, y),
+            px(&bare, x, y),
+            "the shell at ({x}, {y}) is gone"
+        );
+    }
+}

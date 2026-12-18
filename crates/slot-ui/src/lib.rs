@@ -67,6 +67,7 @@ mod sticker;
 pub mod sticker_curl;
 pub mod text;
 mod toast;
+mod umd_disc;
 
 pub use achievements::{
     achievement_badge_face, draw_trophy_plate, draw_unlock_popup, gauge_lit, sheet_header_face,

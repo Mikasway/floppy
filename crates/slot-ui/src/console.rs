@@ -238,6 +238,12 @@ pub const UMD_LABEL_Y: u32 = 46;
 pub const UMD_LABEL_W: u32 = 156;
 pub const UMD_LABEL_H: u32 = 104;
 const UMD_LABEL_CORNER: f32 = 8.0;
+/// The round window in the middle of the front, measured from `assets/umd.png`'s pixels: a
+/// circle fitted (least squares, residuals under 0.2 px) to where its white disc meets the
+/// grey body all round. A game's disc picture fills it (see `umd_disc`).
+pub const UMD_WINDOW_CX: f32 = 109.9;
+pub const UMD_WINDOW_CY: f32 = 109.9;
+pub const UMD_WINDOW_R: f32 = 48.6;
 
 pub fn umd_paint() -> &'static [u8] {
     static PAINT: OnceLock<Vec<u8>> = OnceLock::new();
@@ -269,15 +275,15 @@ pub fn umd_mask() -> &'static [u8] {
     MASK.get_or_init(|| umd_paint().iter().skip(3).step_by(4).copied().collect())
 }
 
-/// A UMD: the photo of the game's own when it has one, else the bare UMD with the game's title
-/// screen stuck on its front, or its title printed above its window.
+/// A UMD: with the game's disc in its window when it has one, else the bare UMD with the game's
+/// title screen stuck on its front, or its title printed above its window.
 pub fn umd_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     let (w, h) = (UMD_W, UMD_H);
     let mut rgba = umd_paint().to_vec();
     let (lx, ly, lw, lh) = (UMD_LABEL_X, UMD_LABEL_Y, UMD_LABEL_W, UMD_LABEL_H);
     let title = label_text(cart);
     match art {
-        // A photo of the game's own UMD: it is the face.
+        // The game's disc already set in the UMD's window (see `umd_disc`): it is the face.
         Some(photo) if photo.len() == (w * h * 4) as usize => {
             return CartFace { rgba: photo, w, h };
         }

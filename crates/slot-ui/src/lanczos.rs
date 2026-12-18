@@ -49,6 +49,23 @@ const N: usize = 7;
 /// Two passes (across, then down) on alpha-premultiplied values, reading only the source rows
 /// the output needs.
 pub fn cover_lanczos(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Option<Vec<u8>> {
+    let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
+    let ox = (sw as f32 - w as f32 / scale) / 2.0;
+    let oy = (sh as f32 - h as f32 / scale) / 2.0;
+    lanczos_rect(src, sw, sh, (ox, oy), scale, w, h)
+}
+
+/// `src` (RGBA, `sw`x`sh`) read from `(ox, oy)` (source pixels) at `scale`, into `w`x`h`;
+/// past the source's edges its edge pixels are repeated.
+pub(crate) fn lanczos_rect(
+    src: &[u8],
+    sw: u32,
+    sh: u32,
+    (ox, oy): (f32, f32),
+    scale: f32,
+    w: u32,
+    h: u32,
+) -> Option<Vec<u8>> {
     if sw == 0 || sh == 0 || sw > MAX_SIDE || sh > MAX_SIDE {
         return None;
     }
@@ -58,9 +75,9 @@ pub fn cover_lanczos(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Option<Vec
     if w == 0 || h == 0 {
         return Some(Vec::new());
     }
-    let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
-    let ox = (sw as f32 - w as f32 / scale) / 2.0;
-    let oy = (sh as f32 - h as f32 / scale) / 2.0;
+    if !(scale.is_finite() && scale > 0.0 && ox.is_finite() && oy.is_finite()) {
+        return None;
+    }
     let (xt, yt) = (taps(sw, w, ox, scale), taps(sh, h, oy, scale));
     let rows = yt.iter().flatten().map(|&(j, _)| j);
     let (y0, y1) = (rows.clone().min()?, rows.max()?);
