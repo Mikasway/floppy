@@ -1,0 +1,12 @@
+# Western titles whose Famicom cart is listed in famicom.tsv under its Japanese title: western
+# title key, Japanese title key. Built from Floppy's label set (github.com/Mikasway/floppy-art,
+# NES.json) and libretro-database's No-Intro names: a western dump that shares its Famicom label
+# scan with a Japanese dump in famicom.tsv.
+arabian	superarabian
+fireworkthrowerkantaros53stationsofthetoukaido	kanshakudamanagekantarounotoukaidougojuusantsugi
+flappybird	flappy
+kiddracula	akumajouspecialbokudraculakun
+kirakirastarnightdx	kirakirastarnightdxtournamentedition
+ninjajajamarusbigadventure	jajamarunodaibouken
+towerofdruagathe	druaganotou
+wingofmadoolathe	madoolanotsubasa

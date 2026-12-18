@@ -292,6 +292,8 @@ const FAMICOM_BLACK: [u8; 3] = [16, 16, 16];
 const FAMICOM_SMB: [u8; 3] = [196, 125, 8];
 
 const FAMICOM_TSV: &str = include_str!("../assets/home/famicom.tsv");
+/// Western titles whose Famicom cart famicom.tsv lists under the Japanese title.
+const FAMICOM_ALIAS_TSV: &str = include_str!("../assets/home/famicom_alias.tsv");
 /// Carts whose shell is not the console's own colour or mould (Tengen, Color Dreams,
 /// Camerica, EA's Mega Drive cart...): system, mould, title key, region (us, eu or any),
 /// colour, finish.
@@ -339,6 +341,24 @@ fn famicom_table() -> &'static HashMap<&'static str, ([u8; 3], HomeMould)> {
             })
             .collect()
     })
+}
+
+/// The Famicom cart of a game by its title key, or by the Japanese title its western one
+/// stands for.
+fn famicom_shell(key: &str) -> Option<([u8; 3], HomeMould)> {
+    static ALIAS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    let alias = ALIAS.get_or_init(|| {
+        FAMICOM_ALIAS_TSV
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once('\t'))
+            .collect()
+    });
+    let table = famicom_table();
+    table
+        .get(key)
+        .or_else(|| table.get(alias.get(key)?))
+        .copied()
 }
 
 /// A game's own shell on a mould: colour and glitter. Some titles differ by region.
@@ -475,12 +495,10 @@ fn pick(
     };
     Some(match platform {
         Platform::Nes if japan_cart => {
-            let (colour, mould) = famicom_table().get(key.as_str()).copied().unwrap_or(
-                match key == "supermariobros" {
-                    true => (FAMICOM_SMB, HomeMould::Famicom),
-                    false => (FAMICOM_BLACK, HomeMould::Famicom),
-                },
-            );
+            let (colour, mould) = famicom_shell(&key).unwrap_or(match key == "supermariobros" {
+                true => (FAMICOM_SMB, HomeMould::Famicom),
+                false => (FAMICOM_BLACK, HomeMould::Famicom),
+            });
             (mould, colour, false)
         }
         Platform::Nes if ZELDA_GOLD_KEYS.contains(&key.as_str()) => {
@@ -543,6 +561,25 @@ mod tests {
 
     fn mould(platform: Platform, stem: &str) -> HomeMould {
         home_pick(platform, stem).unwrap().0
+    }
+
+    #[test]
+    fn every_famicom_alias_leads_to_a_listed_cart() {
+        let table = famicom_table();
+        for (western, japanese) in FAMICOM_ALIAS_TSV
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once('\t'))
+        {
+            assert!(
+                table.contains_key(japanese),
+                "{japanese} is not in famicom.tsv"
+            );
+            assert!(
+                !table.contains_key(western),
+                "{western} is in famicom.tsv already"
+            );
+        }
     }
 
     #[test]
