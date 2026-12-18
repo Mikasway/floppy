@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use slot_store::{Cart, Platform};
-use slot_ui::{home_mould_of, label_size, HomeMould};
+use slot_ui::{home_mould_of, home_pick_labelled, label_size, HomeMould};
 
 fn cart(platform: Platform, stem: &str, label: Option<&Path>) -> Cart {
     Cart {
@@ -191,4 +191,27 @@ fn the_label_is_cut_for_the_well_of_the_scans_mould() {
         let (_, _, lw, lh) = want.label();
         assert_eq!(label_size(&c), (lw, lh), "{stem}");
     }
+}
+
+#[test]
+fn a_famicom_scan_on_a_western_title_finds_its_japanese_cart() {
+    // The western title is not the Famicom's: the Japanese release's cart is found through it.
+    let dir = tempfile::tempdir().unwrap();
+    let fc = png(dir.path(), "fc.png", 600, 288);
+    assert_eq!(
+        home_pick_labelled(
+            Platform::Nes,
+            "Ninja JaJaMaru's Big Adventure (USA) (Retro-Bit Generations)",
+            Some(&fc)
+        ),
+        Some((HomeMould::Famicom, [0x8b, 0xe0, 0xc9], false))
+    );
+    assert_eq!(
+        home_pick_labelled(
+            Platform::Nes,
+            "Tower of Druaga, The (World) (Evercade)",
+            Some(&fc)
+        ),
+        Some((HomeMould::FamicomNamco, [0x11, 0x11, 0x11], false))
+    );
 }
