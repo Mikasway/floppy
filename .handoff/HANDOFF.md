@@ -1,5 +1,62 @@
 # Floppy — Handoff
 
+## REPRENDRE ICI — 2026-12-18 (nuit)
+
+Cette section remplace, là où elle le contredit, tout ce qui suit (état du soir, gardé pour l'historique des décisions et des pièges).
+
+Langue : français. Utilisateur = propriétaire de Floppy (github.com/Mikasway/floppy, base console-build) et floppy-art. **Tu es la SEULE session à qui il parle.**
+Source de vérité : C:/GITHUB/LOCAL-PROJETS/wt/handoff/.handoff/HANDOFF.md (branche locale claude/handoff-b7d2, section « REPRENDRE ICI — 2026-12-18 (nuit) » en tête ; le reste du fichier date du soir et est périmé là où il contredit cette section).
+
+### Accords DÉJÀ donnés par l'utilisateur (ne pas redemander)
+- « oui pousse tout et ouvre les PR », « oui merge tout une par une », « continue et merge dès que c'est prêt » : pour chaque lot ci-dessous, une fois la relecture PASS, pousser depuis le worktree de la branche, ouvrir la PR vers console-build, attendre la CI verte, merger en squash UN par UN, tests sur la base fusionnée entre chaque.
+- « fais toutes les améliorations possibles » : lots bornés lancés ; les gros chantiers de la revue système restent à cadrer avec lui.
+- Ces accords ne couvrent pas : suppression de branches distantes, suppression des sauvegardes sur la carte de la console, commit dans le checkout principal.
+
+### État réel (vérifié 2026-12-18 nuit)
+- origin/console-build = 46eadcb. Mergées cette session : #17 wifi-test-gate (de0d7fc), #18 handoff (ca597e2), #19 label-recrops + 10 paires Famicom (46eadcb). MyClaude #51 mergée (main = bb288ff, 0.9.23). Aucune PR ouverte.
+- Base 46eadcb vérifiée en répertoire de build PRIVÉ : cargo test -p slot-ui toutes cibles + link_radio = 644 passed, 0 failed, 1 ignored (art-work/verify-merged-17-19-private.log).
+- Aucun agent ni worker en vol. Workers Orca du run run_727373b76076 tous rendus, AUCUN libéré.
+- Cinq lots commités en local, NON relus dans leur dernier état, NON poussés :
+  1. wt/label-bounds-2 — claude/label-bounds-2-5f02 — 0cb2a84 + 3ec3d66 sur 46eadcb. Round 2 fait (test FIFO remplacé par un verrou cfg(test) dans label_cache.rs mod stall_tests ; correctifs r1 confirmés). Tests du worker en répertoire privé : slot-ui 641/0, label_cache 18/0, lib slot 127/0. Reste : relecture r2 (dernier tour).
+  2. wt/sfc-pal-anchor (F4) — claude/sfc-pal-anchor-7c4e — ce72d2f + f1b033c sur 46eadcb. Round 2 fait (ancrage restreint aux ratios 2,0..4,5, MAGIC SLC3, test par cart_face). Constat : en régime établi F4 ne change AUCUNE des 3572 textures SNES de floppy-art ; les 5 textures US 600x317 (ratio 1,89) ancrées au r1 redeviennent centrées. Décision posée à l'utilisateur, SANS RÉPONSE : garder tel quel ou élargir la plage vers 1,85. Reste : relecture r2 (dernier tour).
+  3. wt/studio-mould-preview — claude/studio-mould-preview-ac17 — c960f48 + 964ed75 sur 4819f17 (À REBASER sur 46eadcb). Review r2 FAIL sur c960f48 ; l'utilisateur a choisi « corriger » : tour 3 borné fait (964ed75 : puits Game Boy, moule d'origine via STUDIO_CACHE/existing.png, PreviewJob.writing). Reste : rebase, relecture du tour 3 ; si elle échoue encore, l'humain tranche.
+  4. Floppy/.claude/worktrees/nes-label-cache-2914ca — claude/nes-label-cache-2914ca — 4 commits sur 46eadcb, tête cb95938 (correctif d'origine relu PASS + 3 suivis non relus : 3f967fb course dates, 6e6cfdf casse FAT, cb95938 envoi web). Reste : relecture r2 des 3 suivis. Texte de PR dans .claude/plans/nes-label-cache.md.
+  5. wt/perf-xs — claude/perf-xs-135a — 0c93aac (liste des fonds relue au plus toutes les 2 s) + 017758e (recv_timeout 1 s dans cart_faces) sur 46eadcb. Jamais relu. Le constat « syncfs du journal chaque seconde » était FAUX (rien changé). Valeurs 1 s / 2 s jamais mesurées sur la console.
+  Collisions à l'ordre de merge : label_cache.rs = label-bounds-2 + F4 (ligne MAGIC) + nes-label-cache ; app.rs = studio + perf-xs ; art.rs = label-bounds-2 + F4. Rebase + tests entre chaque.
+- Police pixel : APPLIQUÉE dans le checkout principal C:/GITHUB/LOCAL-PROJETS/Floppy (main, non commité, au propriétaire ; sauvegardes art-work/pixel-audit/before-reco.patch et after-reco.patch ; rendus -reco au même endroit). Trouvé au passage dans SON arbre : la cible quick_menu ne compile pas (SHELF_KEYS 5 contre 4), 2 tests rouges (i18n « Neo Geo » sans FR, jauge shelf.rs:458), slot-power ne compile pas sous Windows sur main (device.rs:327-329). Question posée SANS RÉPONSE : étendre la police lisse à l'en-tête de l'étiquette et aux puces Game Boy ?
+- Worktrees devenus inutiles (branches mergées) : wt/wifi-test-gate, wt/label-recrops (HEAD détaché sur 46eadcb), wt/myclaude-src. Branches distantes mergées non supprimées : claude/wifi-test-gate-81f1, claude/handoff-9c2e, claude/label-recrops-b26b (floppy), claude/gh-pr-idempotent-5b31 (MyClaude) → demander avant de supprimer.
+
+### PPSSPP ne fonctionne plus (signalé par l'utilisateur, diagnostic fait en lecture seule sur la console)
+- Preuves (Logs/external.log, slot-session.log, baseos-boot.log) : lancements OK les 14 et 15/12 ; BaseOS 1.6.0 installé, premier boot 2026-12-16 05:17 ; seul lancement depuis, 2026-12-17 18:22:10 (Crystal Defenders) : `mkdir: can't create directory '/mnt/vendor/deep/': Read-only file system` puis `memory stick: could not point PPSSPP at /mnt/sdcard/Saves/PSP`, plus aucune sortie, console redémarrée 17 s après (boots 18:22:27 et 18:22:48).
+- Cause [Probable, non reproduite] : depuis BaseOS 1.6.0 la racine est en lecture seule et /mnt/vendor ne contient que bin et ctrl ; le PPSSPP d'Anbernic a /mnt/vendor/deep/ppsspp écrit en dur ; card/System/external/psp.sh:61-101 ne peut plus créer le lien, et `link "$VENDOR/PSP" && link "$XDGH/ppsspp/PSP"` saute aussi le second lien.
+- À faire : skill debug ; reproduire sur la console (tools/lab/qa.sh détaché, un jeu PSP) AVANT tout correctif ; piste : lancer PPSSPP dans son propre espace de montage avec un tmpfs sur /mnt/vendor (bin et ctrl remis dedans), et lier quand même le second dossier ; adapter card/test-psp.sh. Puis tour des autres émulateurs (un jeu par console, groupes filtrés) : psp.sh est le seul script de la carte qui dépend de /mnt/vendor, mais les cœurs intégrés ne laissent pas de trace par lancement dans les journaux.
+
+### PROCHAIN PAS (dans l'ordre)
+1. Première commande : "$ORCA_CLI_COMMAND" orchestration run-use --id run_727373b76076 --json.
+2. Relectures (reviewer Opus + security-reviewer Sonnet dans le même message, model explicite) des 5 lots ; les tests se relancent en répertoire de build PRIVÉ. Ordre de merge conseillé : nes-label-cache, label-bounds-2, F4, perf-xs, studio-mould-preview. Pour chacun : rebase sur origin/console-build, relecture PASS, push depuis son worktree, PR squash, CI verte, merge, `cargo test -p slot-ui` sur la base fusionnée (répertoire privé), puis le suivant.
+3. PPSSPP (ci-dessus), puis vérification des autres émulateurs.
+4. Performance : 4 points non lancés (syncfs à chaque atomic_write dans slot-store/src/atomic.rs, 35 persist() synchrones, redessin 60 Hz au repos, priorité des threads). Reco faite à l'utilisateur : mesurer d'abord sur la console (build instrumenté). Attendre son choix.
+5. Reposer, une fois, groupées : F4 (garder ou élargir à 1,85), police lisse sur l'en-tête d'étiquette et les puces Game Boy, suppression des branches distantes mergées, gros chantiers de la revue système (tests en CI, App::new inerte, retour arrière de la mise à jour, découpage d'app.rs).
+6. Pousser claude/handoff-b7d2 et ouvrir sa PR (couvert par l'accord de push), la merger.
+7. Fin de lot : worker-release des workers du run, ledgers .claude/plans/*.md copiés dans art-work/ledgers/, worktrees mergés supprimés, cargo-target/ vidé.
+
+### Pièges
+- **Jamais de CARGO_TARGET_DIR partagé entre worktrees en parallèle** : cargo sert le build d'un autre worktree (faux rouges ET faux verts, constaté ce soir). Un répertoire privé par worktree ou par vérification (C:/GITHUB/LOCAL-PROJETS/cargo-target/<slug>), supprimé après. Les chiffres de tests annoncés par les workers studio, F4, nes-label-cache et perf-xs viennent du répertoire partagé : à refaire.
+- La CI Floppy ne lance AUCUN test (clippy seul, sur PR). Jamais `--lib` seul. cargo = ~/.cargo/bin (absent du PATH bash).
+- Tests rouges connus sous Windows, hors lots : label_cache a_rebuild_that_stops_moving (mkfifo ; remplacé par label-bounds-2), server_files::case_only_rename_works (409), ~21 échecs de la suite slot complète identiques sur la base ; instables : art_jobs::carts_run_at_the_same_time, studio_faces::the_worker_answers_with_the_newest.
+- Garde-fou git : le hook juge le cwd de l'appel ; se placer d'abord dans un worktree de branche claude/…, puis `cd "<worktree>" && git …`. Jamais depuis le checkout main ; ne JAMAIS contourner par `gh api`.
+- Console : root@192.168.0.42 port 2222, clé ~/.ssh/slot_lab, known_hosts ~/.ssh/known_hosts.slot_lab ; BusyBox (pas de `ls --time-style`). Jamais la suite slot entière dessus ; jamais `ps w` ; ne jamais afficher screenscraper.txt. Build cross possible (cargo-zigbuild + zig par pip, hors PATH).
+- `gh pr merge N --squash --match-head-commit <sha>` a marché ; `gh` affiche des « hint » parasites, filtrer la sortie.
+- `orca` pas dans le PATH bash : "$ORCA_CLI_COMMAND". Relancer un worker rendu : orchestration send --to dispatch:<ctx>. Dispatches : studio ctx_fb414e7cf0c0, label-bounds-2 ctx_ea361668386e, F4 ctx_3e7ffe2bc092, nes-label-cache ctx_d4f83aa3f335, perf-xs ctx_38760709a78b, pixel ctx_4e6686ab66a1.
+- Jamais -a / add -A / stash / rebase -i. Jamais d'infra dans un commit/PR. Ne rien commiter dans le checkout principal.
+- Bascule fresh : --worktree 'id:afe1ad14-66ac-4ce4-ba54-b566d0ce89c3::C:\GITHUB\LOCAL-PROJETS'.
+
+### Règles
+Commits `-c user.name=Claude -c user.email=noreply@anthropic.com` + trailer Co-Authored-By au nom du modèle qui écrit (session : « Claude Fable 5.2 <noreply@anthropic.com> » ; workers Opus : « Claude Opus 5.5 <noreply@anthropic.com> »). PR : finir par « 🤖 Generated with [Claude Code](https://claude.com/claude-code) ». Pas de nouvelles consoles. F4 non abandonné, 2557 étiquettes floppy-art gardées. `model:` explicite sur chaque spawn, Haiku interdit. Review 2 rounds max, puis l'humain tranche. Nettoyer target/ et worktrees en fin de lot.
+RUN ORCA : run_727373b76076 — PREMIÈRE commande : "$ORCA_CLI_COMMAND" orchestration run-use --id run_727373b76076 --json, puis orchestration task-list --json.
+
+
+
 ## REPRENDRE ICI — 2026-12-18 (soir)
 
 Le propriétaire a demandé **un seul interlocuteur** : une seule session pilote tout Floppy, les trois autres chats sont à l'arrêt. Vague « suivis du handoff » : 6 branches locales prêtes ou à corriger, **aucune poussée**, plus un audit police pixel et une revue système. Prochain pas : obtenir les décisions de §4, puis pousser ce qui est prêt et lancer les rounds 2.
