@@ -34,6 +34,9 @@ pub struct CartPhoto {
     art: [f32; 4],
     side: [f32; 4],
     plain: [[f32; 4]; 2],
+    /// The cut's shape (width / height) where the photos vary around a label's: the cut is
+    /// trimmed to it, centred, so the shelf reads the right cart from it.
+    shape: Option<f32>,
     disc: bool,
 }
 
@@ -45,6 +48,7 @@ const NES_PHOTO: CartPhoto = CartPhoto {
     art: [0.405, 0.006, 0.865, 0.680],
     side: [0.02, 0.3, 0.065, 0.6],
     plain: [[0.42, 0.73, 0.85, 0.80], [0.885, 0.1, 0.93, 0.6]],
+    shape: None,
     disc: false,
 };
 
@@ -56,6 +60,7 @@ const SNES_PHOTO: CartPhoto = CartPhoto {
     art: [0.200, 0.008, 0.807, 0.432],
     side: [0.04, 0.35, 0.10, 0.65],
     plain: [[0.25, 0.47, 0.75, 0.55], [0.88, 0.2, 0.97, 0.8]],
+    shape: None,
     disc: false,
 };
 
@@ -67,6 +72,7 @@ const SNES_PAL_PHOTO: CartPhoto = CartPhoto {
     art: [0.3, 0.15, 0.7, 0.38],
     side: [0.25, 0.52, 0.75, 0.58],
     plain: [[0.2, 0.75, 0.8, 0.85], [0.04, 0.55, 0.12, 0.85]],
+    shape: None,
     disc: false,
 };
 
@@ -79,6 +85,7 @@ const FAMICOM_PHOTO: CartPhoto = CartPhoto {
     art: [0.25, 0.25, 0.75, 0.65],
     side: [0.3, 0.9, 0.7, 0.95],
     plain: [[0.1, 0.9, 0.9, 0.97], [0.03, 0.3, 0.06, 0.6]],
+    shape: None,
     disc: false,
 };
 
@@ -92,6 +99,9 @@ const MD_PHOTO: CartPhoto = CartPhoto {
     art: [0.3, 0.2, 0.7, 0.7],
     side: [0.03, 0.3, 0.1, 0.7],
     plain: [[0.2, 0.9, 0.8, 0.97], [0.88, 0.2, 0.95, 0.8]],
+    // A Genesis / European label scan's, 600x500: the photos cut 1.13 to 1.35 by the outline
+    // the spec takes, most 1.20 to 1.30, across the line to the Japanese cart.
+    shape: Some(1.2),
     disc: false,
 };
 
@@ -103,6 +113,8 @@ const MD_JP_PHOTO: CartPhoto = CartPhoto {
     art: [0.3, 0.2, 0.7, 0.7],
     side: [0.02, 0.3, 0.08, 0.7],
     plain: [[0.2, 0.88, 0.8, 0.97], [0.91, 0.2, 0.97, 0.8]],
+    // A Japanese label scan's, 600x450: the photos cut about 1.41, wider than any scan.
+    shape: Some(4.0 / 3.0),
     disc: false,
 };
 
@@ -114,6 +126,7 @@ const SMS_PHOTO: CartPhoto = CartPhoto {
     art: [0.1, 0.05, 0.9, 0.2],
     side: [0.3, 0.6, 0.7, 0.8],
     plain: [[0.2, 0.45, 0.8, 0.9], [0.05, 0.5, 0.15, 0.9]],
+    shape: None,
     disc: false,
 };
 
@@ -125,6 +138,7 @@ const GG_PHOTO: CartPhoto = CartPhoto {
     art: [0.25, 0.3, 0.75, 0.65],
     side: [0.02, 0.3, 0.06, 0.7],
     plain: [[0.2, 0.82, 0.8, 0.95], [0.2, 0.04, 0.8, 0.14]],
+    shape: None,
     disc: false,
 };
 
@@ -136,6 +150,7 @@ const PS1_DISC_PHOTO: CartPhoto = CartPhoto {
     art: [0.0, 0.0, 1.0, 1.0],
     side: [0.0, 0.0, 1.0, 1.0],
     plain: [[0.0, 0.0, 1.0, 1.0]; 2],
+    shape: None,
     disc: true,
 };
 
@@ -147,6 +162,7 @@ const PSP_UMD_PHOTO: CartPhoto = CartPhoto {
     art: [0.0, 0.0, 1.0, 1.0],
     side: [0.0, 0.0, 1.0, 1.0],
     plain: [[0.0, 0.0, 1.0, 1.0]; 2],
+    shape: None,
     disc: true,
 };
 
@@ -372,12 +388,33 @@ fn label_frame(rgba: &[u8], w: u32, h: u32, spec: &CartPhoto) -> Result<Frame, &
     let [fx0, fy0, fx1, fy1] = spec.label;
     let (lx, ly) = (x0 + (cw * fx0).ceil() as u32, y0 + (ch * fy0).ceil() as u32);
     let (lw, lh) = (x0 + (cw * fx1) as u32 - lx, y0 + (ch * fy1) as u32 - ly);
-    Ok(Frame {
+    let frame = Frame {
         x: lx,
         y: ly,
         w: lw,
         h: lh,
-    })
+    };
+    Ok(spec.shape.map_or(frame, |shape| trimmed(frame, shape)))
+}
+
+/// The middle of a frame at the given shape (width / height), trimming only the side too long
+/// for it.
+fn trimmed(f: Frame, shape: f32) -> Frame {
+    if f.w as f32 > f.h as f32 * shape {
+        let w = ((f.h as f32 * shape).round() as u32).clamp(1, f.w);
+        Frame {
+            x: f.x + (f.w - w) / 2,
+            w,
+            ..f
+        }
+    } else {
+        let h = ((f.w as f32 / shape).round() as u32).clamp(1, f.h);
+        Frame {
+            y: f.y + (f.h - h) / 2,
+            h,
+            ..f
+        }
+    }
 }
 
 fn cut_out(rgba: &[u8], w: u32, h: u32, f: Frame) -> Result<Vec<u8>, &'static str> {
@@ -490,6 +527,58 @@ mod tests {
         assert!(w > h, "a SNES label is wide: {w}x{h}");
         let red = rgba.chunks(4).filter(|p| p[0] > 180 && p[1] < 80).count();
         assert!(red * 10 > (w * h) as usize * 9, "the cut is not the label");
+    }
+
+    /// A cart photo `w` x `h` drawn as the spec expects: dark plastic, a coloured label.
+    fn cart_photo(spec: &CartPhoto, w: u32, h: u32) -> Vec<u8> {
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
+                let [lx0, ly0, lx1, ly1] = spec.label;
+                let p = match (lx0..lx1).contains(&fx) && (ly0..ly1).contains(&fy) {
+                    true => [200, 40, 30, 255],
+                    false => [30, 30, 32, 255],
+                };
+                rgba[((y * w + x) * 4) as usize..][..4].copy_from_slice(&p);
+            }
+        }
+        png_of(&rgba, w, h)
+    }
+
+    /// The shelf's Mega Drive mould for a game whose label is this cut.
+    fn mould_of_cut(dir: &Path, stem: &str, label: &[u8]) -> Option<slot_ui::HomeMould> {
+        let path = dir.join(format!("{stem}.png"));
+        std::fs::write(&path, label).unwrap();
+        slot_ui::home_mould_of(&Cart {
+            platform: Platform::Md,
+            stem: stem.into(),
+            rom: format!("Games/{stem}.md").into(),
+            label: Some(path),
+            code: String::new(),
+            shell: None,
+            title: String::new(),
+            tags: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_mega_drive_cut_keeps_the_cart_of_the_photo_it_came_from() {
+        let dir = tempfile::tempdir().unwrap();
+        // LaunchBox's usual Japanese photo (outline 0.634) cut 596x423, 1.41: wider than any
+        // Japanese scan, so the name chose the cart.
+        let jp = label_from_photo(&cart_photo(&MD_JP_PHOTO, 940, 596), &MD_JP_PHOTO).unwrap();
+        assert_eq!(
+            mould_of_cut(dir.path(), "Sonic The Hedgehog (USA, Europe)", &jp),
+            Some(slot_ui::HomeMould::MegaDriveJp)
+        );
+        // A western photo a little flatter than most (outline 0.61, as low as the spec takes)
+        // cut at 1.33, a Japanese label's shape.
+        let us = label_from_photo(&cart_photo(&MD_PHOTO, 1000, 610), &MD_PHOTO).unwrap();
+        assert_eq!(
+            mould_of_cut(dir.path(), "Sonic The Hedgehog (Japan)", &us),
+            Some(slot_ui::HomeMould::MegaDrive)
+        );
     }
 
     #[test]
