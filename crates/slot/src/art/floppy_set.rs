@@ -104,10 +104,38 @@ pub fn system(platform: Platform) -> Option<&'static str> {
 
 struct Loaded {
     at: Instant,
+    /// How long `index` is used before the set is asked again: FRESH after a good ask, BACKOFF
+    /// after a failed one. Kept apart from `at` so no Instant is ever moved back: an Instant
+    /// counts from boot, and stepping one back six hours panics on a console up for less.
+    wait: Duration,
     index: Option<Arc<SetIndex>>,
 }
 
+impl Loaded {
+    fn new(at: Instant, got: bool, index: Option<Arc<SetIndex>>) -> Loaded {
+        let wait = if got { FRESH } else { BACKOFF };
+        Loaded { at, wait, index }
+    }
+
+    /// True once the set is to be asked again.
+    fn due(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.at) >= self.wait
+    }
+}
+
 static LOADED: Mutex<Vec<(&'static str, Loaded)>> = Mutex::new(Vec::new());
+
+/// For a test that asks the set: held for the whole test, so no other such test runs beside it,
+/// and it starts with no index kept. A failed ask keeps its None for the backoff, and a test
+/// running alongside would get that None instead of asking its own set. Taken once per test: a
+/// second call in the same test waits forever.
+#[cfg(test)]
+pub(crate) fn alone_with_the_set() -> std::sync::MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let guard = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    LOADED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    guard
+}
 
 /// A system's index: fresh from the set, else the copy kept from the last time, else None.
 fn index(
@@ -117,8 +145,7 @@ fn index(
 ) -> Option<Arc<SetIndex>> {
     let mut loaded = LOADED.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, l)) = loaded.iter().find(|(s, _)| *s == system) {
-        let wait = if l.index.is_some() { FRESH } else { BACKOFF };
-        if l.at.elapsed() < wait {
+        if !l.due(Instant::now()) {
             return l.index.clone();
         }
     }
@@ -137,19 +164,9 @@ fn index(
     let index = fresh
         .or_else(|| SetIndex::parse(&std::fs::read_to_string(&cached).ok()?))
         .map(Arc::new);
-    let at = match got {
-        true => Instant::now(),
-        // A kept copy is used, but the set is asked again after the backoff.
-        false => Instant::now() - FRESH + BACKOFF,
-    };
+    // A kept copy is used after a failed ask, but the set is asked again after the backoff.
     loaded.retain(|(s, _)| *s != system);
-    loaded.push((
-        system,
-        Loaded {
-            at,
-            index: index.clone(),
-        },
-    ));
+    loaded.push((system, Loaded::new(Instant::now(), got, index.clone())));
     index
 }
 
@@ -352,6 +369,7 @@ mod tests {
 
     #[test]
     fn a_disc_is_known_by_its_file_name_and_its_picture_kept_as_it_is() {
+        let _alone = alone_with_the_set();
         let root = std::env::temp_dir().join(format!("floppy-set-disc-{}", std::process::id()));
         let dir = root.join("Roms/PS1");
         std::fs::create_dir_all(&dir).unwrap();
@@ -479,5 +497,21 @@ mod tests {
         std::fs::write(&plain, &body).unwrap();
         assert_eq!(bare_crc(&plain), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_ask_is_tried_again_after_the_backoff_without_moving_the_clock_back() {
+        // Before, a failed ask stored `Instant::now() - FRESH + BACKOFF`, which panics on a
+        // console up for less than six hours. Now the wait is kept beside an unmoved `at`.
+        let at = Instant::now();
+        let failed = Loaded::new(at, false, None);
+        assert!(failed.at == at);
+        assert!(!failed.due(at));
+        assert!(!failed.due(at + BACKOFF - Duration::from_millis(1)));
+        assert!(failed.due(at + BACKOFF));
+        let good = Loaded::new(at, true, Some(Arc::new(SetIndex::default())));
+        assert!(!good.due(at + BACKOFF));
+        assert!(!good.due(at + FRESH - Duration::from_millis(1)));
+        assert!(good.due(at + FRESH));
     }
 }

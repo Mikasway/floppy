@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use slot::art::floppy_set::FLOPPY_ART;
 use slot::art::index::ArtIndex;
 use slot::art::jobs::{
     box_art_paths, fetch_box_art_with, fetch_missing_with, load_index, ArtEvent, IndexFetch,
@@ -684,10 +685,15 @@ fn the_webp_is_asked_for_first_and_the_png_is_left_alone() {
     };
     fetch_missing_with(d.path(), Kind::Real, &index, &fetch, &|| false, &mut |_| {});
     assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (600, 310));
-    assert_eq!(
-        asked.into_inner().unwrap(),
-        vec![format!("{ART}GBA/support-texture/a.webp")]
-    );
+    // Floppy's own set may be asked first (473404c), once per backoff for the whole test binary:
+    // only the server's requests are checked.
+    let asked: Vec<String> = asked
+        .into_inner()
+        .unwrap()
+        .into_iter()
+        .filter(|u| !u.starts_with(FLOPPY_ART))
+        .collect();
+    assert_eq!(asked, vec![format!("{ART}GBA/support-texture/a.webp")]);
 }
 
 #[test]
@@ -709,8 +715,12 @@ fn a_lost_connection_on_the_webp_does_not_try_the_png() {
         r#""support-texture":"GBA/support-texture/a.png""#,
     )]);
     let asked = AtomicUsize::new(0);
-    let fetch = |_: &str| {
-        asked.fetch_add(1, Ordering::SeqCst);
+    // Floppy's own set may be asked first (473404c), once per backoff for the whole test binary:
+    // only the server's requests are counted.
+    let fetch = |url: &str| {
+        if !url.starts_with(FLOPPY_ART) {
+            asked.fetch_add(1, Ordering::SeqCst);
+        }
         Err(UpdateFail::Offline)
     };
     fetch_missing_with(d.path(), Kind::Real, &index, &fetch, &|| false, &mut |_| {});
