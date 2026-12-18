@@ -1036,7 +1036,9 @@ mod console_covers_tests {
         let (mut landed, mut missed) = (0, Vec::new());
         console_covers(
             Path::new("/nonexistent"),
-            &[disc(BLOCKED), disc("Vagrant Story (USA) (v1.1)")],
+            // A stem no test's set index holds: the set's index is kept per process (floppy_set
+            // LOADED), so a disc another test indexed would fetch its picture instead.
+            &[disc(BLOCKED), disc("Console Covers Next Disc (Test)")],
             false,
             &|| false,
             &fetch,
