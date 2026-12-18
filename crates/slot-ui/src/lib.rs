@@ -34,6 +34,7 @@ mod guide;
 mod hud;
 mod icon;
 mod keyboard;
+mod label_anchor;
 mod label_shape;
 mod link_art;
 mod network_menu;
