@@ -4446,6 +4446,11 @@ impl App {
     }
 
     fn cycle_wallpaper(&mut self, right: bool) {
+        // A key press reads the folder again, so a wallpaper deleted a moment ago is never picked.
+        *self
+            .wallpaper_listing
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Default::default();
         let mut choices = vec![
             WallpaperPick::None,
             WallpaperPick::Random,
