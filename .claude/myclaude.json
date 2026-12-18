@@ -1,0 +1,3 @@
+{
+  "requiredChecks": ["clippy, host, device and RG DS+"]
+}
