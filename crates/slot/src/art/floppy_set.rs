@@ -125,6 +125,18 @@ impl Loaded {
 
 static LOADED: Mutex<Vec<(&'static str, Loaded)>> = Mutex::new(Vec::new());
 
+/// For a test that asks the set: held for the whole test, so no other such test runs beside it,
+/// and it starts with no index kept. A failed ask keeps its None for the backoff, and a test
+/// running alongside would get that None instead of asking its own set. Taken once per test: a
+/// second call in the same test waits forever.
+#[cfg(test)]
+pub(crate) fn alone_with_the_set() -> std::sync::MutexGuard<'static, ()> {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let guard = ALONE.lock().unwrap_or_else(|e| e.into_inner());
+    LOADED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    guard
+}
+
 /// A system's index: fresh from the set, else the copy kept from the last time, else None.
 fn index(
     root: &Path,
@@ -357,6 +369,7 @@ mod tests {
 
     #[test]
     fn a_disc_is_known_by_its_file_name_and_its_picture_kept_as_it_is() {
+        let _alone = alone_with_the_set();
         let root = std::env::temp_dir().join(format!("floppy-set-disc-{}", std::process::id()));
         let dir = root.join("Roms/PS1");
         std::fs::create_dir_all(&dir).unwrap();

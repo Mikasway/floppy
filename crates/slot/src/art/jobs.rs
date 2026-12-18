@@ -1056,6 +1056,7 @@ mod blocked_tests {
 
     #[test]
     fn a_blocked_disc_asks_no_source_at_all() {
+        let _alone = floppy_set::alone_with_the_set();
         let index = ArtIndex::parse("{}").expect("empty index");
         let asked = std::cell::Cell::new(0);
         let mut fetch = |_: &str| {
