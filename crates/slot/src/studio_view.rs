@@ -746,6 +746,42 @@ pub fn well_of(cart: &slot_store::Cart) -> [u32; 4] {
     }
 }
 
+/// The rectangle on the studio's faces of `cart` a label cut from `picture` is drawn in, for the
+/// stickers that peel off, fly and roll on: the well, or for a Super Nintendo scan shown whole
+/// the whole label's (`slot_ui::label_rect_for`). None for a label drawn for the well.
+/// The studio draws its faces without the cart's label (`App::studio_preview`), so the mould is
+/// the one they are drawn on.
+pub fn sticker_of(cart: &slot_store::Cart, picture: Option<&std::path::Path>) -> [u32; 4] {
+    let faced = slot_store::Cart {
+        label: None,
+        ..cart.clone()
+    };
+    match slot_ui::home_mould_of(&faced) {
+        Some(m) if m.floor().is_some() => {
+            let (x, y, w, h) = slot_ui::label_rect_for(&faced, picture);
+            [x, y, w, h]
+        }
+        _ => well_of(cart),
+    }
+}
+
+/// Where a sticker of `label` (as `sticker_of` gives it) lies on its slip: x and y from the
+/// slip's sticker box's top-left, width and height. The box is the well's at the tray's scale;
+/// a label of another shape is fitted whole in it, centred across, at its top.
+pub fn slip_fit(t: &Tray, label: [u32; 4]) -> [f32; 4] {
+    let (w, h) = (label[2] as f32, label[3] as f32);
+    if w <= 0.0 || h <= 0.0 {
+        return [0.0, 0.0, t.sticker_w, t.sticker_h];
+    }
+    let k = (t.sticker_w / w).min(t.sticker_h / h);
+    let (fw, fh) = (w * k, h * k);
+    // A well-sized label fills the box exactly, not a rounding off it.
+    if (fw - t.sticker_w).abs() < 0.5 && (fh - t.sticker_h).abs() < 0.5 {
+        return [0.0, 0.0, t.sticker_w, t.sticker_h];
+    }
+    [(t.sticker_w - fw) / 2.0, 0.0, fw, fh]
+}
+
 pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4] {
     let (w, h) = match cart.platform {
         Platform::Gba | Platform::Gbav => (slot_ui::CART_W as f32, slot_ui::CART_H as f32),

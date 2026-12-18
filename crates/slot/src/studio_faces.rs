@@ -5,8 +5,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use slot_store::{Cart, Outline, ShellChoice, ShellFinish};
 use slot_ui::house_label::{pale_for, Label};
 use slot_ui::{
-    bare_face, cart_backing, cart_face_with, cart_interior, cover, gb_shell_of, label_size,
-    shell_for, shell_presets, shows_interior, CartFace, Finish,
+    bare_face, cart_backing, cart_face_for, cart_face_with, cart_interior, cover, gb_shell_of,
+    label_rect_for, shell_for, shell_presets, shows_interior, CartFace, Finish,
 };
 
 use crate::studio::LabelKind;
@@ -79,7 +79,13 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
             ..Cache::default()
         };
     }
-    let size = label_size(&job.cart);
+    // A printed or Floppy-made label is drawn for the well; a real one at the size its own
+    // picture is shown (`label_rect_for`), each of the three carts its own.
+    let size_of = |picture: Option<&std::path::Path>| {
+        let (_, _, w, h) = label_rect_for(&job.cart, picture);
+        (w, h)
+    };
+    let size = size_of(None);
     let tinted = job
         .ground
         .filter(|_| job.text)
@@ -87,25 +93,26 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
     let mut faces = vec![(LabelKind::Hand, cart_face_with(&job.cart, None))];
     let worn = tinted.is_none().then_some(&job.existing);
     if let Some(text) = tinted {
-        faces.push((LabelKind::Existing, cart_face_with(&job.cart, Some(text))));
+        faces.push((LabelKind::Existing, cart_face_for(&job.cart, Some(text), None)));
     }
     for (kind, path) in [
         (LabelKind::Existing, worn.unwrap_or(&None)),
         (LabelKind::Real, &job.real),
     ] {
         let Some(path) = path else { continue };
+        let size = size_of(Some(path));
         if let std::collections::hash_map::Entry::Vacant(slot) = cache.covers.entry((kind, size)) {
             if let Some(art) = cover(path, size.0, size.1) {
                 slot.insert(art);
             }
         }
         if let Some(art) = cache.covers.get(&(kind, size)) {
-            faces.push((kind, cart_face_with(&job.cart, Some(art.clone()))));
+            faces.push((kind, cart_face_for(&job.cart, Some(art.clone()), Some(path))));
         }
     }
     if job.logo.is_some() || job.wheel.is_some() {
         if let Some(art) = logo_art(&job, size, cache) {
-            faces.push((LabelKind::Logo, cart_face_with(&job.cart, Some(art))));
+            faces.push((LabelKind::Logo, cart_face_for(&job.cart, Some(art), None)));
         }
     }
     let hand = job

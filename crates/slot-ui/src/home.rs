@@ -50,6 +50,9 @@ struct MouldArt {
     h: u32,
     /// The label well: x, y, w, h.
     label: (u32, u32, u32, u32),
+    /// The row a label shown whole may not reach (see `label_whole`), None for a label that
+    /// fills its well.
+    floor: Option<u32>,
     /// The plain shell's colour when nothing names another.
     colour: [u8; 3],
     neutral: &'static [u8],
@@ -61,6 +64,7 @@ macro_rules! art {
         MouldArt {
             h: $h,
             label: $label,
+            floor: None,
             colour: $colour,
             neutral: include_bytes!(concat!("../assets/home/", $name, ".png")),
             decal: None,
@@ -86,8 +90,16 @@ static ARTS: [MouldArt; 18] = [
     art!("fc", 207, (22, 22, 269, 133), [196, 125, 8]),
     art!("fc_namco", 204, (14, 33, 286, 138), [18, 18, 18]),
     art!("fc_konami", 294, (27, 25, 214, 159), [12, 21, 34]),
-    art!("snes", 215, (22, 11, 269, 92), [162, 157, 163]),
-    art!("snes_us", 200, (59, 0, 193, 86), [163, 156, 163]),
+    // A Super Nintendo label is shown whole, down to 4 px above the slot (row 128) or the US
+    // cart's lower panel (row 116).
+    MouldArt {
+        floor: Some(124),
+        ..art!("snes", 215, (22, 11, 269, 92), [162, 157, 163])
+    },
+    MouldArt {
+        floor: Some(112),
+        ..art!("snes_us", 200, (59, 0, 193, 86), [163, 156, 163])
+    },
     art!("md", 210, (48, 0, 216, 179), [18, 18, 19]),
     art!("md_jp", 209, (39, 0, 232, 175), [12, 12, 12]),
     art!("md_ea", 290, (62, 0, 218, 240), [14, 14, 15], decal),
@@ -158,6 +170,22 @@ impl HomeMould {
     pub fn label(self) -> (u32, u32, u32, u32) {
         let (x, y, w, h) = self.art().label;
         (x, y + self.pad(), w, h)
+    }
+
+    /// The row on the face a label shown whole may not reach, None for a label that fills its
+    /// well (see `label_whole`).
+    pub fn floor(self) -> Option<u32> {
+        self.art().floor.map(|f| f + self.pad())
+    }
+
+    /// Where a label picture at `picture` is pasted on the face (x, y, w, h): the well, or for a
+    /// mould with a floor the rectangle `label_whole` gives (None for a label drawn for the well).
+    pub fn label_for(self, picture: Option<&Path>) -> (u32, u32, u32, u32) {
+        let Some(floor) = self.floor() else {
+            return self.label();
+        };
+        let scan = picture.and_then(crate::label_whole::scan_dims);
+        crate::label_whole::place(self.label(), Some(floor), scan).0
     }
 
     pub fn colour(self) -> [u8; 3] {
