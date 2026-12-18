@@ -164,6 +164,25 @@ mod tests {
     }
 
     #[test]
+    fn a_replaced_scan_takes_the_other_mould_once_the_wait_is_over() {
+        use crate::HomeMould;
+        use slot_store::Platform;
+        let mould = |path: &Path| {
+            crate::home_pick_labelled(Platform::Snes, "Game (Europe)", Some(path)).map(|p| p.0)
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Game (Europe).png");
+        std::fs::write(&path, header(600, 209, 0)).unwrap();
+        assert_eq!(mould(&path), Some(HomeMould::Snes));
+        // A different size and length, so the stamp changes even where mtimes are coarse.
+        std::fs::write(&path, header(700, 300, 1)).unwrap();
+        // The wait runs out on the sizes the shelf itself keeps: the file is looked at again.
+        let later = Instant::now() + RECHECK;
+        assert_eq!(dims_in(kept(), &path, later, stamp_of), Some((700, 300)));
+        assert_eq!(mould(&path), Some(HomeMould::SnesUs));
+    }
+
+    #[test]
     fn a_missing_label_has_no_size() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(label_dims(&dir.path().join("none.png")), None);
