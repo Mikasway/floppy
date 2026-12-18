@@ -480,7 +480,7 @@ pub fn studio_art_with(
     art.look = entry.and_then(|e| e.look.clone());
     let dir = root.join(make::STUDIO_CACHE);
     let label = make::label_path(root, cart);
-    let worn = std::fs::read(&label).ok();
+    let worn = make::read_art(&label).ok();
     let worn_glance = worn.as_deref().and_then(glance);
     let worn_tagged = worn.as_deref().is_some_and(|png| logo_tag(png).is_some());
     let mut seen: Vec<Vec<u8>> = worn_glance.iter().cloned().collect();
@@ -652,7 +652,7 @@ pub fn art_jobs(root: PathBuf) -> Box<dyn ArtJobs> {
 
 pub fn studio_save(root: &Path, cart: &Cart, ground: Option<[u8; 3]>, look: Option<&Look>) {
     let dir = root.join(make::STUDIO_CACHE);
-    if let Ok(wheel) = std::fs::read(dir.join("wheel.png")) {
+    if let Ok(wheel) = make::read_art(&dir.join("wheel.png")) {
         let look = match ground {
             Some(ground) => Some(Look {
                 ground,
@@ -711,7 +711,7 @@ pub fn console_studio_art_with(
         art.failed = Some(UpdateFail::Space);
         return art;
     }
-    let worn = std::fs::read(make::label_path(root, cart)).ok();
+    let worn = make::read_art(&make::label_path(root, cart)).ok();
     let mut seen: Vec<Vec<u8>> = worn.as_deref().and_then(glance).into_iter().collect();
     let mut photo = None;
     for spec in cart_photos::specs(cart) {

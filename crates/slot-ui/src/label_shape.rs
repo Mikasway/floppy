@@ -90,24 +90,14 @@ fn dims_in(
     dims
 }
 
-/// The label opened for reading, None unless it is a plain file. The open does not wait: a FIFO
-/// swapped in after the stamp was taken would hold the render thread until a writer came.
-fn open_plain(path: &Path) -> Option<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK);
-    }
-    let file = options.open(path).ok()?;
-    file.metadata().ok()?.is_file().then_some(file)
-}
-
-/// The size an IHDR chunk gives, from the file's first 24 bytes: nothing past them is read.
+/// The size an IHDR chunk gives, from the file's first 24 bytes: nothing past them is read. The
+/// open does not wait: a FIFO swapped in after the stamp was taken would hold the render thread.
 fn png_header_dims(path: &Path) -> Option<(u32, u32)> {
     let mut head = [0u8; 24];
-    open_plain(path)?.read_exact(&mut head).ok()?;
+    crate::plain_file::open(path)
+        .ok()?
+        .read_exact(&mut head)
+        .ok()?;
     if &head[..8] != b"\x89PNG\r\n\x1a\n" || &head[12..16] != b"IHDR" {
         return None;
     }
