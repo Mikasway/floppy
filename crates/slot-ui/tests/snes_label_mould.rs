@@ -85,13 +85,6 @@ fn the_name_decides_without_a_scan_of_either_shape() {
     );
 }
 
-#[test]
-fn a_replaced_scan_is_read_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = png(dir.path(), "Game (Europe).png", 600, 209);
-    let c = cart("Game (Europe)", Some(&path));
-    assert_eq!(home_mould_of(&c), Some(HomeMould::Snes));
-    // A different size, so the stamp changes even where mtimes are coarse.
-    png(dir.path(), "Game (Europe).png", 700, 300);
-    assert_eq!(home_mould_of(&c), Some(HomeMould::SnesUs));
-}
+// A replaced scan taking the other mould is tested in `label_shape.rs`: the size is kept for a
+// few seconds, and only a test inside the crate can make that wait run out without sleeping
+// through it.
