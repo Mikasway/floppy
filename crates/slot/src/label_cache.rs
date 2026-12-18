@@ -235,6 +235,8 @@ impl Rebuild {
                         return;
                     };
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        #[cfg(test)]
+                        stall_tests::hold(&root);
                         slot_ui::shell_for(cart);
                         label_art(&root, cart)
                     }));
@@ -346,6 +348,54 @@ fn body_len(head: &[u8], stamp: Stamp, w: u32, h: u32) -> Option<((u32, u32), us
         (0, 0) if len == 0 => Some((size, 0)),
         size if size == (w, h) => Some((size, len)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod stall_tests {
+    use super::*;
+
+    /// The card roots whose rebuild holds before each label, as a label read that never returns
+    /// would. A FIFO no longer holds the read (see `slot_ui::plain_file`), and never did on
+    /// Windows.
+    static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    fn held(root: &Path) -> bool {
+        HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|r| r == root)
+    }
+
+    pub(super) fn hold(root: &Path) {
+        while held(root) {
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn a_rebuild_that_stops_moving_lets_the_shelf_come_up() {
+        let d = tempfile::tempdir().unwrap();
+        let cart = Cart {
+            platform: Platform::Gba,
+            stem: "Stuck".into(),
+            rom: d.path().join("Games/GBA/Stuck.gba"),
+            label: Some(d.path().join("Labels/GBA/Stuck.png")),
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let root = d.path().to_path_buf();
+        HELD.lock().unwrap_or_else(|e| e.into_inner()).push(root.clone());
+        let mut rebuild = Rebuild::start_with_stall(&root, vec![cart], Duration::from_millis(300));
+        let began = Instant::now();
+        while !rebuild.stalled() {
+            assert!(
+                began.elapsed().as_secs() < 5,
+                "a label read that never returned held the screen"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!rebuild.finished());
+        HELD.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r != &root);
     }
 }
 
