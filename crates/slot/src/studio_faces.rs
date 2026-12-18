@@ -5,11 +5,12 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use slot_store::{Cart, Outline, ShellChoice, ShellFinish};
 use slot_ui::house_label::{pale_for, Label};
 use slot_ui::{
-    bare_face, cart_backing, cart_face_with, cart_interior, cover, gb_shell_of, label_size,
-    shell_for, shell_presets, shows_interior, CartFace, Finish,
+    bare_face, cart_backing, cart_face_with, cart_interior, cover, gb_shell_of, home_mould_of,
+    label_size, shell_for, shell_presets, shows_interior, CartFace, Finish, HomeMould,
 };
 
 use crate::studio::LabelKind;
+use crate::studio_view::well_of;
 
 pub const CHIP: u32 = 48;
 
@@ -35,6 +36,8 @@ pub struct StudioFaces {
     pub session: u64,
     pub gen: u64,
     pub faces: Vec<(LabelKind, CartFace)>,
+    /// Each face's label well, on the mould it was drawn on.
+    pub wells: Vec<(LabelKind, [u32; 4])>,
     pub bare: CartFace,
     pub under: Option<[CartFace; 2]>,
     pub hand: Option<Box<slot_ui::HandReveal>>,
@@ -51,6 +54,52 @@ pub struct Cache {
     session: u64,
     covers: HashMap<(LabelKind, (u32, u32)), Vec<u8>>,
     logo: Option<(Label, [u8; 3])>,
+    worn: Option<Worn>,
+}
+
+/// The worn label's face as the session first read it. Applying another label rewrites its file
+/// (`apply_label`) and writing by hand removes it; the sheet still offers the label the cart came
+/// in with, which the kept copy restores.
+struct Worn {
+    mould: Option<HomeMould>,
+    art: Vec<u8>,
+    face: CartFace,
+    well: [u32; 4],
+}
+
+fn worn_face(
+    cart: &Cart,
+    path: &std::path::Path,
+    cache: &mut Cache,
+) -> Option<(CartFace, [u32; 4])> {
+    let mould = home_mould_of(cart);
+    let worn = match cache.worn.take() {
+        Some(mut worn) => {
+            // The file still has the worn label's shape: redrawn for the shell chosen since.
+            if worn.mould == mould {
+                worn.face = cart_face_with(cart, Some(worn.art.clone()));
+            }
+            worn
+        }
+        None => {
+            let size = label_size(cart);
+            let art = cover(path, size.0, size.1)?;
+            Worn {
+                mould,
+                face: cart_face_with(cart, Some(art.clone())),
+                art,
+                well: well_of(cart),
+            }
+        }
+    };
+    let face = CartFace {
+        rgba: worn.face.rgba.clone(),
+        w: worn.face.w,
+        h: worn.face.h,
+    };
+    let well = worn.well;
+    cache.worn = Some(worn);
+    Some((face, well))
 }
 
 fn logo_art(job: &PreviewJob, size: (u32, u32), cache: &mut Cache) -> Option<Vec<u8>> {
@@ -85,27 +134,43 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
         .filter(|_| job.text)
         .map(|c| slot_ui::text_label(&job.cart, c));
     let mut faces = vec![(LabelKind::Hand, cart_face_with(&job.cart, None))];
+    let named = well_of(&job.cart);
+    let mut wells = vec![(LabelKind::Hand, named)];
     let worn = tinted.is_none().then_some(&job.existing);
     if let Some(text) = tinted {
         faces.push((LabelKind::Existing, cart_face_with(&job.cart, Some(text))));
+        wells.push((LabelKind::Existing, named));
     }
     for (kind, path) in [
         (LabelKind::Existing, worn.unwrap_or(&None)),
         (LabelKind::Real, &job.real),
     ] {
         let Some(path) = path else { continue };
+        // On the mould the shelf draws this label with once it is worn (#12): a scan's shape
+        // picks it, not the name.
+        let labelled = wearing(&job.cart, path);
+        if kind == LabelKind::Existing {
+            if let Some((face, well)) = worn_face(&labelled, path, cache) {
+                faces.push((kind, face));
+                wells.push((kind, well));
+            }
+            continue;
+        }
+        let size = label_size(&labelled);
         if let std::collections::hash_map::Entry::Vacant(slot) = cache.covers.entry((kind, size)) {
             if let Some(art) = cover(path, size.0, size.1) {
                 slot.insert(art);
             }
         }
         if let Some(art) = cache.covers.get(&(kind, size)) {
-            faces.push((kind, cart_face_with(&job.cart, Some(art.clone()))));
+            faces.push((kind, cart_face_with(&labelled, Some(art.clone()))));
+            wells.push((kind, well_of(&labelled)));
         }
     }
     if job.logo.is_some() || job.wheel.is_some() {
         if let Some(art) = logo_art(&job, size, cache) {
             faces.push((LabelKind::Logo, cart_face_with(&job.cart, Some(art))));
+            wells.push((LabelKind::Logo, named));
         }
     }
     let hand = job
@@ -120,7 +185,12 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
         hand,
         session: job.session,
         gen: job.gen,
-        bare: bare_face(&job.cart),
+        // The cart as it is now: the worn label's mould, the name's without one.
+        bare: bare_face(
+            &job.existing
+                .as_deref()
+                .map_or(job.cart.clone(), |p| wearing(&job.cart, p)),
+        ),
         under: shows_interior(&job.cart).then(|| {
             [
                 cart_interior(&job.cart),
@@ -128,6 +198,14 @@ pub fn build(job: PreviewJob, cache: &mut Cache) -> StudioFaces {
             ]
         }),
         faces,
+        wells,
+    }
+}
+
+fn wearing(cart: &Cart, label: &std::path::Path) -> Cart {
+    Cart {
+        label: Some(label.to_path_buf()),
+        ..cart.clone()
     }
 }
 

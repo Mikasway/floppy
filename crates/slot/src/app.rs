@@ -192,6 +192,8 @@ const BUNDLE_BADGE_LIFT: f32 = 6.0;
 #[derive(Clone, Debug, PartialEq)]
 pub struct StudioTex {
     pub faces: Vec<(crate::studio::LabelKind, TexId)>,
+    /// Each face's label well, on its own mould (a fetched scan's is not the name's).
+    pub wells: Vec<(crate::studio::LabelKind, [u32; 4])>,
     pub bare: TexId,
     pub under: Option<[TexId; 2]>,
     pub w: u32,
@@ -13207,6 +13209,22 @@ impl App {
         }
     }
 
+    /// The label well `studio_face(kind)`'s face was drawn with.
+    fn studio_well(&self, kind: crate::studio::LabelKind) -> [u32; 4] {
+        use crate::studio::LabelKind;
+        let own = self.studio_tex.as_ref().and_then(|tex| {
+            let find = |k| tex.wells.iter().find(|(f, _)| *f == k).map(|(_, w)| *w);
+            let face = |k| tex.faces.iter().any(|(f, _)| *f == k);
+            match kind {
+                LabelKind::Existing if !face(LabelKind::Existing) => find(LabelKind::Hand),
+                _ => find(kind),
+            }
+        });
+        let shaped = || self.studio.as_ref().map(|s| s.shaped());
+        own.or_else(|| shaped().map(|c| crate::studio_view::well_of(&c)))
+            .unwrap_or_default()
+    }
+
     fn studio_shown(&self) -> crate::studio::LabelKind {
         self.studio
             .as_ref()
@@ -13467,9 +13485,10 @@ impl App {
             if gone < peel {
                 out.push(quad(tex.bare));
                 let worn = self.studio.as_ref().map(|s| s.wearing);
-                let worn = worn.and_then(|k| self.studio_face(k));
-                if let Some(old) = worn.or(self.studio_face(crate::studio::LabelKind::Existing)) {
-                    self.draw_peel(tex, old, gone, out);
+                let worn = worn.filter(|k| self.studio_face(*k).is_some());
+                let worn = worn.unwrap_or(crate::studio::LabelKind::Existing);
+                if let Some(old) = self.studio_face(worn) {
+                    self.draw_peel(tex, old, self.studio_well(worn), gone, out);
                 }
                 return;
             }
@@ -13518,15 +13537,20 @@ impl App {
         }
     }
 
-    fn draw_peel(&self, tex: &StudioTex, old: TexId, gone: f64, out: &mut Vec<Draw>) {
+    fn draw_peel(
+        &self,
+        tex: &StudioTex,
+        old: TexId,
+        well: [u32; 4],
+        gone: f64,
+        out: &mut Vec<Draw>,
+    ) {
         use crate::studio::{apply_stage, ApplyStage};
-        use crate::studio_view::well_of;
         use slot_ui::sticker_curl::Pose;
-        let Some(studio) = &self.studio else {
+        if self.studio.is_none() {
             return;
-        };
+        }
         let [x, y, w, h] = self.studio_cart_rect();
-        let well = well_of(&studio.shaped());
         let (sx, sy) = (w / tex.w as f32, h / tex.h as f32);
         let rect = [
             x + well[0] as f32 * sx,
@@ -13575,20 +13599,13 @@ impl App {
         out: &mut Vec<Draw>,
     ) {
         use crate::studio::{apply_stage, ApplyStage};
-        use crate::studio_view::{tray, well_of, SLIP_PAD, TRAY_TOP};
+        use crate::studio_view::{tray, SLIP_PAD, TRAY_TOP};
         use slot_ui::sticker_curl::Pose;
         let Some(studio) = &self.studio else {
             return;
         };
         let [x, y, w, h] = self.studio_cart_rect();
-        let well = well_of(&studio.shaped());
         let (sx, sy) = (w / tex.w as f32, h / tex.h as f32);
-        let rect = [
-            x + well[0] as f32 * sx,
-            y + well[1] as f32 * sy,
-            well[2] as f32 * sx,
-            well[3] as f32 * sy,
-        ];
         let t = tray(self.canvas().w, &studio.cart);
         let spot = [
             t.x + SLIP_PAD,
@@ -13597,20 +13614,31 @@ impl App {
         let centre = [x + w / 2.0, y + h / 2.0];
         let tilt = crate::studio_view::CART_TILT;
         let cart = crate::studio_view::turned([x, y, w, h], centre, tilt);
-        let seat = crate::studio_view::turned(rect, centre, tilt)[0];
-        let (dx, dy) = (seat[0] - rect[0], seat[1] - rect[1]);
-        let seated = Pose {
-            x: dx,
-            y: dy,
-            z: 0.0,
-            turn_deg: tilt,
-            scale: 1.0,
+        // Each sticker sits in the well of the mould its face was drawn on.
+        let seat_in = |well: [u32; 4]| {
+            let rect = [
+                x + well[0] as f32 * sx,
+                y + well[1] as f32 * sy,
+                well[2] as f32 * sx,
+                well[3] as f32 * sy,
+            ];
+            let seat = crate::studio_view::turned(rect, centre, tilt)[0];
+            let seated = Pose {
+                x: seat[0] - rect[0],
+                y: seat[1] - rect[1],
+                z: 0.0,
+                turn_deg: tilt,
+                scale: 1.0,
+            };
+            (well, rect, seat, seated)
         };
+        let (old_well, old_rect, _, old_seated) = seat_in(self.studio_well(scene.was));
+        let (well, rect, seat, seated) = seat_in(self.studio_well(scene.chosen));
         let pose_at = |p: f32| {
             let arc = (p * std::f32::consts::PI).sin();
             Pose {
-                x: dx + (spot[0] - seat[0]) * p,
-                y: dy + (spot[1] - seat[1]) * p - 30.0 * arc,
+                x: seated.x + (spot[0] - seat[0]) * p,
+                y: seated.y + (spot[1] - seat[1]) * p - 30.0 * arc,
                 z: 90.0 * arc,
                 turn_deg: tilt * (1.0 - p),
                 scale: 1.0 + (t.sticker_w / rect[2] - 1.0) * p,
@@ -13641,22 +13669,25 @@ impl App {
         let stick = |t: TexId, flat: f32, curl: f32, pose: Pose, out: &mut Vec<Draw>| {
             self.studio_sticker(t, tex, well, rect, flat, curl, pose, out)
         };
+        let peel = |flat: f32, curl: f32, pose: Pose, out: &mut Vec<Draw>| {
+            self.studio_sticker(old, tex, old_well, old_rect, flat, curl, pose, out)
+        };
         match stage {
             ApplyStage::Peel | ApplyStage::Toss if inked => {}
             ApplyStage::Peel => {
                 let q = p * p;
-                stick(old, 1.0 - q, 150.0 + 270.0 * q, seated, out);
+                peel(1.0 - q, 150.0 + 270.0 * q, old_seated, out);
             }
             ApplyStage::Toss => {
                 let (q, arc) = (p * p, (p * std::f32::consts::PI).sin());
                 let pose = Pose {
-                    x: dx - 520.0 * q,
-                    y: dy - 60.0 * q - 50.0 * arc,
+                    x: old_seated.x - 520.0 * q,
+                    y: old_seated.y - 60.0 * q - 50.0 * arc,
                     z: 90.0 * arc,
                     turn_deg: tilt - 24.0 * q,
                     scale: 1.0,
                 };
-                stick(old, 0.0, 420.0, pose, out);
+                peel(0.0, 420.0, pose, out);
             }
             ApplyStage::Lift => stick(new, 1.0 - p, 150.0, pose_at(1.0), out),
             ApplyStage::ToCart => stick(new, 0.0, 150.0, pose_at(1.0 - p), out),
@@ -13699,7 +13730,7 @@ impl App {
         zoom: f32,
         out: &mut Vec<Draw>,
     ) {
-        use crate::studio_view::{tray, well_of, SLIP_PAD};
+        use crate::studio_view::{tray, SLIP_PAD};
         let (Some(studio), Some(liner)) = (&self.studio, self.studio_liner) else {
             return;
         };
@@ -13727,7 +13758,7 @@ impl App {
         let Some(face) = self.studio_face(kind) else {
             return;
         };
-        let well = well_of(&studio.shaped());
+        let well = self.studio_well(kind);
         let (fw, fh) = (tex.w as f32, tex.h as f32);
         out.push(Draw::Part {
             x: x + SLIP_PAD * zoom,

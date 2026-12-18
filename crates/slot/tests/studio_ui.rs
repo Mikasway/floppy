@@ -525,6 +525,7 @@ mod printing {
                 (LabelKind::Logo, t),
                 (LabelKind::Hand, t),
             ],
+            wells: Vec::new(),
             bare: t,
             under: None,
             w: 360,
