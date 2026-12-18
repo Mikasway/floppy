@@ -144,7 +144,7 @@ pub fn fresh(root: &Path, cart: &Cart) -> bool {
         return true;
     };
     let (w, h) = label_size(cart);
-    std::fs::File::open(cache_path(root, cart))
+    slot_ui::plain_file::open(&cache_path(root, cart))
         .and_then(|mut f| {
             let mut head = [0u8; HEAD];
             f.read_exact(&mut head)?;
@@ -370,6 +370,15 @@ mod stall_tests {
         }
     }
 
+    /// A root held until dropped, even when an assertion fails first.
+    struct Held(PathBuf);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            HELD.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r != &self.0);
+        }
+    }
+
     #[test]
     fn a_rebuild_that_stops_moving_lets_the_shelf_come_up() {
         let d = tempfile::tempdir().unwrap();
@@ -385,6 +394,7 @@ mod stall_tests {
         };
         let root = d.path().to_path_buf();
         HELD.lock().unwrap_or_else(|e| e.into_inner()).push(root.clone());
+        let _held = Held(root.clone());
         let mut rebuild = Rebuild::start_with_stall(&root, vec![cart], Duration::from_millis(300));
         let began = Instant::now();
         while !rebuild.stalled() {
@@ -395,7 +405,6 @@ mod stall_tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert!(!rebuild.finished());
-        HELD.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r != &root);
     }
 }
 
@@ -462,5 +471,18 @@ mod fifo_tests {
         let cart = cart(dir.path());
         mkfifo(&cache_path(dir.path(), &cart).with_extension(OLD_EXT));
         assert!(answers(dir.path(), cart));
+    }
+
+    #[test]
+    fn a_fifo_in_place_of_the_cache_is_not_fresh_and_does_not_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let cart = cart(dir.path());
+        mkfifo(&cache_path(dir.path(), &cart));
+        let root = dir.path().to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let _ = tx.send(fresh(&root, &cart));
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(false));
     }
 }
