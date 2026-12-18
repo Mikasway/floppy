@@ -628,6 +628,89 @@ mod one_cart {
         std::fs::write(&kept, b"mine").unwrap();
         assert_eq!(kept_label(d.path(), &cart).unwrap(), Some(kept));
     }
+
+    /// A picture with zeros after it, one byte past the most a label file may weigh (64 MiB):
+    /// decoders stop at the picture's end, so only the bound on the read tells it apart.
+    fn past_the_bound(png: Vec<u8>) -> Vec<u8> {
+        let mut out = png;
+        out.resize(64 * 1024 * 1024 + 1, 0);
+        out
+    }
+
+    #[test]
+    fn a_worn_label_past_the_bound_is_not_read() {
+        let (d, cart, a) = setup();
+        let index = index_for(&[(crc32fast::hash(&a), r#""support-texture":"r.png""#)]);
+        let served = HashMap::from([(format!("{ART}r.png"), scan_png())]);
+        let mut fetch = |u: &str| served.get(u).cloned().ok_or(UpdateFail::Download);
+        let first = studio_art_with(d.path(), &cart, &index, &mut fetch);
+        let worn = std::fs::read(first.real.as_ref().unwrap()).unwrap();
+        let label = label_path(d.path(), &cart);
+        std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+        std::fs::write(&label, past_the_bound(worn)).unwrap();
+        let art = studio_art_with(d.path(), &cart, &index, &mut fetch);
+        assert!(!art.duplicates, "the label past the bound was read");
+        assert!(art.real.is_some());
+    }
+
+    #[test]
+    fn a_worn_console_label_past_the_bound_is_not_read() {
+        use slot::art::jobs::console_studio_art_with;
+        let d = tempfile::tempdir().unwrap();
+        let cart = slot_store::Cart {
+            platform: slot_store::Platform::Ps1,
+            stem: "Vagrant Story (USA)".into(),
+            rom: d.path().join("Games/PS/Vagrant Story (USA).cue"),
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let cover = scan_png();
+        let fetch = |u: &str| match u {
+            _ if u.ends_with(".index") => Ok(b"Vagrant Story (USA).png\n".to_vec()),
+            _ if u.ends_with(".png") => Ok(cover.clone()),
+            _ => Err(UpdateFail::Download),
+        };
+        let first = console_studio_art_with(d.path(), &cart, &fetch);
+        assert!(first.logo.is_some(), "control: the cover is offered");
+        let label = label_path(d.path(), &cart);
+        std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+        std::fs::write(&label, past_the_bound(cover.clone())).unwrap();
+        let art = console_studio_art_with(d.path(), &cart, &fetch);
+        assert!(!art.duplicates, "the label past the bound was read");
+        assert!(art.logo.is_some());
+    }
+
+    #[test]
+    fn a_wheel_past_the_bound_makes_no_label() {
+        let (d, cart, _a) = setup();
+        let dir = d.path().join(STUDIO_CACHE);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("wheel.png"), past_the_bound(wheel())).unwrap();
+        slot::art::jobs::studio_save(d.path(), &cart, None, None);
+        assert!(!label_path(d.path(), &cart).exists());
+    }
+
+    #[test]
+    fn a_label_past_the_bound_is_not_kept() {
+        let (d, cart, _a) = setup();
+        let path = label_path(d.path(), &cart);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, past_the_bound(scan_png())).unwrap();
+        assert!(keep_existing(d.path(), &cart).is_err());
+        assert!(!d.path().join(STUDIO_CACHE).join("existing.png").exists());
+    }
+
+    #[test]
+    fn a_label_source_past_the_bound_is_not_applied() {
+        let (d, cart, _a) = setup();
+        let src = d.path().join("big.png");
+        std::fs::write(&src, past_the_bound(scan_png())).unwrap();
+        assert!(apply_label(d.path(), &cart, Some(&src)).is_err());
+        assert!(!label_path(d.path(), &cart).exists());
+    }
 }
 
 #[test]

@@ -59,7 +59,7 @@ fn logo_art(job: &PreviewJob, size: (u32, u32), cache: &mut Cache) -> Option<Vec
         return cover(logo, size.0, size.1);
     }
     if cache.logo.is_none() {
-        let wheel = std::fs::read(job.wheel.as_deref()?).ok()?;
+        let wheel = crate::art::make::read_art(job.wheel.as_deref()?).ok()?;
         let wheel = crate::art::make::as_png(&wheel)?;
         let look = job.look.as_ref();
         let auto = crate::art::make::automatic_ground(&wheel, look, &job.cart.stem);

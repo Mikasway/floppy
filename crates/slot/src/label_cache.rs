@@ -81,7 +81,7 @@ pub fn label_art(root: &Path, cart: &Cart) -> Option<Vec<u8>> {
         None => stamp(src)?,
     };
     let cached = cache_path(root, cart);
-    let bytes = std::fs::read(&cached).unwrap_or_default();
+    let bytes = slot_ui::plain_file::read(&cached, cache_bound(w, h)).unwrap_or_default();
     if let Some(art) = parse(&bytes, stamp, w, h) {
         return art;
     }
@@ -292,8 +292,15 @@ fn stamp_of(meta: &std::fs::Metadata) -> Stamp {
     (meta.len(), mtime)
 }
 
+/// The most a cache file of a w x h label can weigh: its head and the RGB compressed at worst.
+fn cache_bound(w: u32, h: u32) -> u64 {
+    let rgb = (w as usize).saturating_mul(h as usize).saturating_mul(3);
+    (HEAD + lz4_flex::block::get_maximum_output_size(rgb)) as u64
+}
+
 fn old_art(path: &Path, stamp: Stamp, w: u32, h: u32) -> Option<Option<Vec<u8>>> {
-    let bytes = std::fs::read(path).ok()?;
+    // An old cache file is a 24-byte head and the label's RGBA.
+    let bytes = slot_ui::plain_file::read(path, 24 + u64::from(w) * u64::from(h) * 4).ok()?;
     let (head, rgba) = bytes.split_at_checked(24)?;
     let word = |at: usize| u64::from_le_bytes(head[at..at + 8].try_into().unwrap_or_default());
     let half = |at: usize| u32::from_le_bytes(head[at..at + 4].try_into().unwrap_or_default());
@@ -339,5 +346,71 @@ fn body_len(head: &[u8], stamp: Stamp, w: u32, h: u32) -> Option<((u32, u32), us
         (0, 0) if len == 0 => Some((size, 0)),
         size if size == (w, h) => Some((size, len)),
         _ => None,
+    }
+}
+
+#[cfg(all(test, unix))]
+mod fifo_tests {
+    use super::*;
+    use std::os::unix::ffi::OsStrExt;
+
+    fn mkfifo(path: &Path) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+        // SAFETY: a valid NUL-terminated path; mkfifo only creates the node.
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+    }
+
+    /// A Game Boy Advance cart wearing a small PNG label.
+    fn cart(root: &Path) -> Cart {
+        let label = root.join("Labels/GBA/A.png");
+        std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+        let mut png = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png, 4, 4);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .unwrap()
+                .write_image_data(&[90u8; 64])
+                .unwrap();
+        }
+        std::fs::write(&label, png).unwrap();
+        Cart {
+            platform: Platform::Gba,
+            stem: "A".into(),
+            rom: root.join("Games/GBA/A.gba"),
+            label: Some(label),
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        }
+    }
+
+    /// Whether the label's art comes back within 5 s.
+    fn answers(root: &Path, cart: Cart) -> bool {
+        let root = root.to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let _ = tx.send(label_art(&root, &cart));
+        });
+        rx.recv_timeout(Duration::from_secs(5)).is_ok()
+    }
+
+    #[test]
+    fn a_fifo_in_place_of_the_cache_does_not_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let cart = cart(dir.path());
+        mkfifo(&cache_path(dir.path(), &cart));
+        assert!(answers(dir.path(), cart));
+    }
+
+    #[test]
+    fn a_fifo_in_place_of_the_old_cache_does_not_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let cart = cart(dir.path());
+        mkfifo(&cache_path(dir.path(), &cart).with_extension(OLD_EXT));
+        assert!(answers(dir.path(), cart));
     }
 }

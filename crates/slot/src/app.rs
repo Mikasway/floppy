@@ -12758,7 +12758,7 @@ impl App {
                 crate::studio_view::marker_rest(self.canvas().w, &studio.cart).deg != 0.0;
             let tag = self.root.as_deref().and_then(|root| {
                 let label = crate::art::make::label_path(root, &studio.cart);
-                slot_ui::house_label::label_tag(&std::fs::read(label).ok()?)
+                slot_ui::house_label::label_tag(&crate::art::make::read_art(&label).ok()?)
             });
             match tag {
                 Some(LabelTag::Logo(ground)) => studio.adopt_logo(ground),
