@@ -62,6 +62,7 @@ fn job(real: Option<PathBuf>, existing: Option<PathBuf>) -> PreviewJob {
         wheel: None,
         existing,
         look: None,
+        writing: false,
     }
 }
 
@@ -245,7 +246,9 @@ mod cut_by_face {
         write_scan(&worn, (600, 257), [200, 40, 40]);
         // Where the fetch keeps its pictures, and the worn label's copy once another is applied.
         std::fs::create_dir_all(root.join(slot::art::make::STUDIO_CACHE)).unwrap();
-        let logo = us_scan(root, "logo.png");
+        // A Super Famicom / PAL label: applied, it puts the cart back on the name's mould.
+        let logo = root.join("logo.png");
+        write_scan(&logo, (600, 209), [40, 60, 200]);
         write_slot_state(
             root,
             &SlotState {
@@ -364,4 +367,108 @@ mod cut_by_face {
             "the logo was stuck with another mould's well: {logo:?}"
         );
     }
+
+    /// Once the applied label is on disk the preview is asked again, so the bare shell under the
+    /// next peel follows the new label's mould.
+    #[test]
+    fn the_preview_is_asked_again_once_the_label_is_written() {
+        let (_d, mut a, _, _, _) = on_the_logo();
+        press(&mut a, Btn::A);
+        let wearing = |a: &App| a.studio().unwrap().wearing;
+        assert_eq!(wearing(&a), LabelKind::Logo, "nothing applied");
+        let asked = a.studio_preview().unwrap();
+        // The write runs on its own thread.
+        for _ in 0..30 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            a.tick_ms(a.now() + 100);
+        }
+        assert_eq!(wearing(&a), LabelKind::Logo, "the write failed");
+        assert!(
+            a.studio_preview().unwrap() != asked,
+            "the preview asked while the label was written is never asked again"
+        );
+    }
+}
+
+/// A Game Boy cart's well moves with its outline: the worn face follows a reshaped shell.
+#[test]
+fn the_worn_well_follows_the_shell_outline() {
+    use slot_store::{Outline, ShellChoice, ShellFinish};
+    let d = tempfile::tempdir().unwrap();
+    let worn = d.path().join("worn.png");
+    write_scan(&worn, (223, 199), [200, 40, 40]);
+    let shaped = |outline| Cart {
+        platform: Platform::Gb,
+        stem: "Game".into(),
+        rom: "Games/GB/Game.gb".into(),
+        shell: Some(ShellChoice {
+            outline,
+            colour: [120, 120, 120],
+            finish: ShellFinish::Solid,
+        }),
+        ..cart(None)
+    };
+    let job_for = |gen, outline| PreviewJob {
+        gen,
+        cart: shaped(outline),
+        ..job(None, Some(worn.clone()))
+    };
+    let rounded = slot::studio_view::well_of(&shaped(Outline::Rounded));
+    assert_ne!(
+        rounded,
+        slot::studio_view::well_of(&shaped(Outline::Notched))
+    );
+    let mut cache = Cache::default();
+    build(job_for(1, Outline::Notched), &mut cache);
+    let faces = build(job_for(2, Outline::Rounded), &mut cache);
+    let well = faces.wells.iter().find(|(k, _)| *k == LabelKind::Existing);
+    let well = well.map(|(_, w)| *w);
+    assert_eq!(
+        well,
+        Some(rounded),
+        "the worn well kept the notched outline"
+    );
+}
+
+/// After an apply that puts the cart on another mould, the worn face is still repainted for the
+/// shell chosen next, on the mould the label came in with (its kept copy's).
+#[test]
+fn the_worn_face_follows_the_shell_after_an_apply_changed_the_mould() {
+    use slot_store::{ShellChoice, ShellFinish};
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    let label = root.join("Labels/SNES/Game (Europe).png");
+    std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+    write_scan(&label, (600, 257), [200, 40, 40]);
+    let mut cache = Cache::default();
+    let before = build(job(None, Some(label.clone())), &mut cache);
+    let before = face(&before, LabelKind::Existing).rgba.clone();
+    // `studio_apply`: the worn label kept, then a PAL label written over it.
+    let kept = root
+        .join(slot::art::make::STUDIO_CACHE)
+        .join("existing.png");
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    std::fs::copy(&label, &kept).unwrap();
+    write_scan(&label, (600, 209), [40, 200, 40]);
+    after_the_size_recheck();
+    let mut green = cart(None);
+    green.shell = Some(ShellChoice {
+        outline: slot_store::Outline::Auto,
+        colour: [30, 160, 60],
+        finish: ShellFinish::Solid,
+    });
+    let after = build(
+        PreviewJob {
+            gen: 2,
+            cart: green,
+            ..job(None, Some(label))
+        },
+        &mut cache,
+    );
+    let after = face(&after, LabelKind::Existing);
+    assert!(after.rgba != before, "the worn face kept the old shell");
+    assert!(
+        silhouette(after) == us_shelf(root),
+        "the worn face left its mould"
+    );
 }

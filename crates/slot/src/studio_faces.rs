@@ -27,6 +27,9 @@ pub struct PreviewJob {
     pub wheel: Option<PathBuf>,
     pub existing: Option<PathBuf>,
     pub look: Option<crate::art::index::Look>,
+    /// An applied label is still being written: asked again once it is on disk, for the bare
+    /// shell to follow its mould.
+    pub writing: bool,
 }
 
 pub const HAND_FRAMES: u32 = 64;
@@ -75,9 +78,17 @@ fn worn_face(
     let mould = home_mould_of(cart);
     let worn = match cache.worn.take() {
         Some(mut worn) => {
-            // The file still has the worn label's shape: redrawn for the shell chosen since.
-            if worn.mould == mould {
-                worn.face = cart_face_with(cart, Some(worn.art.clone()));
+            // Redrawn for the shell chosen since, on the mould the label came in with: the file's
+            // while it keeps that shape, the kept copy's once another label was written over it.
+            let on = match worn.mould == mould {
+                true => Some(cart.clone()),
+                false => kept_copy(cart, path)
+                    .map(|kept| wearing(cart, &kept))
+                    .filter(|c| home_mould_of(c) == worn.mould),
+            };
+            if let Some(on) = on {
+                worn.face = cart_face_with(&on, Some(worn.art.clone()));
+                worn.well = well_of(&on);
             }
             worn
         }
@@ -100,6 +111,15 @@ fn worn_face(
     let well = worn.well;
     cache.worn = Some(worn);
     Some((face, well))
+}
+
+/// The copy `studio_apply` keeps of the worn label before writing another over it.
+fn kept_copy(cart: &Cart, label: &std::path::Path) -> Option<PathBuf> {
+    let root = label.ancestors().nth(3)?;
+    if crate::art::make::label_path(root, cart) != label {
+        return None;
+    }
+    crate::art::make::kept_label(root, cart).ok().flatten()
 }
 
 fn logo_art(job: &PreviewJob, size: (u32, u32), cache: &mut Cache) -> Option<Vec<u8>> {

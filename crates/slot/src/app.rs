@@ -13131,6 +13131,7 @@ impl App {
             wheel: art.and_then(|a| a.wheel.clone()),
             existing: studio.cart.label.clone(),
             look: art.and_then(|a| a.look.clone()),
+            writing: self.studio_write.is_some(),
         })
     }
 
