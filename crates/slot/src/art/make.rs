@@ -27,9 +27,19 @@ fn encoded(width: u32, height: u32, color: png::ColorType, pixels: &[u8]) -> Opt
     Some(out)
 }
 
+/// The widest or tallest picture decoded: twice the biggest label of the floppy-art set
+/// (3830x2123).
+const MAX_SIDE: u32 = 8192;
+/// The most pixels decoded, 64 MB once in RGBA: twice that same label (8.1 million). A webp of a
+/// few hundred bytes can claim 16383x16383, a gigabyte the console does not have.
+const MAX_PIXELS: u64 = 16 * 1024 * 1024;
+
 fn webp_as_png(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).ok()?;
     let (width, height) = decoder.dimensions();
+    if width > MAX_SIDE || height > MAX_SIDE || u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return None;
+    }
     let color = match decoder.has_alpha() {
         true => png::ColorType::Rgba,
         false => png::ColorType::Rgb,
@@ -171,4 +181,35 @@ fn forget_cached(root: &Path, cart: &Cart) {
 pub fn write_replacing(path: &Path, png: &[u8]) -> std::io::Result<()> {
     let part = write_part(path, png)?;
     std::fs::rename(&part, path)
+}
+
+#[cfg(test)]
+mod decode_bound_tests {
+    use super::*;
+
+    /// 742 bytes of webp, one colour, 4200x4200: 70 MB once decoded.
+    const MANY_PIXELS: &[u8] = include_bytes!("../../tests/fixtures/label_bomb_pixels.webp");
+    /// 8200x8: too wide, however few its pixels.
+    const TOO_WIDE: &[u8] = include_bytes!("../../tests/fixtures/label_bomb_side.webp");
+    /// 3830x2123, the size of the biggest label in the floppy-art set.
+    const BIGGEST_REAL: &[u8] = include_bytes!("../../tests/fixtures/label_biggest_real.webp");
+
+    #[test]
+    fn a_webp_claiming_too_many_pixels_is_not_decoded() {
+        assert!(webp_as_png(MANY_PIXELS).is_none());
+    }
+
+    #[test]
+    fn a_webp_too_wide_is_not_decoded() {
+        assert!(webp_as_png(TOO_WIDE).is_none());
+    }
+
+    #[test]
+    fn the_biggest_real_label_still_decodes() {
+        let png = webp_as_png(BIGGEST_REAL).expect("a real label size decodes");
+        let header = png::Decoder::new(std::io::Cursor::new(png))
+            .read_info()
+            .unwrap();
+        assert_eq!((header.info().width, header.info().height), (3830, 2123));
+    }
 }
