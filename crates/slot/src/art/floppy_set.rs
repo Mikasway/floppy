@@ -109,6 +109,16 @@ struct Loaded {
 
 static LOADED: Mutex<Vec<(&'static str, Loaded)>> = Mutex::new(Vec::new());
 
+/// Held by every test that sends a disc through `label`: LOADED is kept per process, so a test
+/// run beside another would see the index (or the failed ask) that one left. It starts empty.
+#[cfg(test)]
+pub(crate) fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static SET_TESTS: Mutex<()> = Mutex::new(());
+    let held = SET_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    LOADED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    held
+}
+
 /// A system's index: fresh from the set, else the copy kept from the last time, else None.
 fn index(
     root: &Path,
@@ -352,6 +362,7 @@ mod tests {
 
     #[test]
     fn a_disc_is_known_by_its_file_name_and_its_picture_kept_as_it_is() {
+        let _set = alone();
         let root = std::env::temp_dir().join(format!("floppy-set-disc-{}", std::process::id()));
         let dir = root.join("Roms/PS1");
         std::fs::create_dir_all(&dir).unwrap();

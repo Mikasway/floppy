@@ -1027,6 +1027,7 @@ mod console_covers_tests {
 
     #[test]
     fn a_disc_after_the_blocked_one_still_asks_its_sources() {
+        let _set = floppy_set::alone();
         let asked = std::sync::atomic::AtomicUsize::new(0);
         let fetch = |_: &str| {
             asked.fetch_add(1, Ordering::SeqCst);
@@ -1036,9 +1037,7 @@ mod console_covers_tests {
         let (mut landed, mut missed) = (0, Vec::new());
         console_covers(
             Path::new("/nonexistent"),
-            // A stem no test's set index holds: the set's index is kept per process (floppy_set
-            // LOADED), so a disc another test indexed would fetch its picture instead.
-            &[disc(BLOCKED), disc("Console Covers Next Disc (Test)")],
+            &[disc(BLOCKED), disc("Vagrant Story (USA) (v1.1)")],
             false,
             &|| false,
             &fetch,
@@ -1174,6 +1173,7 @@ mod blocked_tests {
 
     #[test]
     fn a_blocked_disc_asks_no_source_at_all() {
+        let _set = floppy_set::alone();
         let index = ArtIndex::parse("{}").expect("empty index");
         let asked = std::cell::Cell::new(0);
         let mut fetch = |_: &str| {
