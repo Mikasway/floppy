@@ -98,6 +98,12 @@ fn volumes(root: &Path) -> Reply {
     }))
 }
 
+#[cfg(not(unix))]
+fn space(_root: &Path) -> (u64, u64) {
+    (0, 0)
+}
+
+#[cfg(unix)]
 fn space(root: &Path) -> (u64, u64) {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(root.as_os_str().as_bytes()) else {
@@ -372,6 +378,12 @@ pub fn rename_via_temp(
     Ok(())
 }
 
+#[cfg(not(unix))]
+pub(super) fn same_inode(_a: &Path, _b: &Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
 pub(super) fn same_inode(a: &Path, b: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     match (fs::metadata(a), fs::metadata(b)) {

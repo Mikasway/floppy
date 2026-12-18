@@ -47,13 +47,18 @@ impl RouteWatch {
     }
 
     pub fn changed(&mut self) -> bool {
+        #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
         let now: Vec<Seen> = self
             .paths
             .iter()
             .map(|p| {
                 let m = std::fs::metadata(p).ok()?;
-                Some((m.ino(), m.modified().ok()?, m.len()))
+                #[cfg(unix)]
+                let ino = m.ino();
+                #[cfg(not(unix))]
+                let ino = 0;
+                Some((ino, m.modified().ok()?, m.len()))
             })
             .collect();
         match self.seen.replace(now) {

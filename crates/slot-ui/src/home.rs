@@ -392,20 +392,24 @@ pub fn home_pick(platform: Platform, stem: &str) -> Option<(HomeMould, [u8; 3], 
     pick(platform, stem, None)
 }
 
-/// `home_pick` for a game with its real label: a Super Nintendo cart takes the mould its scan
-/// was cut for, whatever its name says (a US scan on a European game gets the US cart), so the
-/// label lands in a well of its own shape.
+/// `home_pick` for a game with its real label: a Super Nintendo, NES or Mega Drive cart takes
+/// the mould its scan was cut for, whatever its name says (a US scan on a European game gets the
+/// US cart, a Famicom scan on a US game the Famicom), so the label lands in a well of its own
+/// shape.
 pub fn home_pick_labelled(
     platform: Platform,
     stem: &str,
     label: Option<&Path>,
 ) -> Option<(HomeMould, [u8; 3], bool)> {
-    let scanned = match platform {
-        Platform::Snes => label
-            .and_then(crate::label_shape::label_dims)
-            .and_then(snes_mould_of_scan),
-        _ => None,
+    let of_scan: fn((u32, u32)) -> Option<HomeMould> = match platform {
+        Platform::Snes => snes_mould_of_scan,
+        Platform::Nes => nes_mould_of_scan,
+        Platform::Md => md_mould_of_scan,
+        _ => return pick(platform, stem, None),
     };
+    let scanned = label
+        .and_then(crate::label_shape::label_dims)
+        .and_then(of_scan);
     pick(platform, stem, scanned)
 }
 
@@ -421,14 +425,46 @@ fn snes_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
     }
 }
 
+/// The NES family a label's shape was scanned from: a NES label stands tall (365x600, 0.61), a
+/// Famicom one lies wide (600x288, 2.08). Between them (a box cover, about 0.7; a whole cart's
+/// photo, about 0.9) the name decides. The Famicom answer is the family: a Namco or Konami game
+/// keeps its own cart.
+fn nes_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
+    let ratio = w as f32 / h as f32;
+    match ratio {
+        r if (0.5..0.68).contains(&r) => Some(HomeMould::Nes),
+        r if (1.5..4.0).contains(&r) => Some(HomeMould::Famicom),
+        _ => None,
+    }
+}
+
+/// The Mega Drive a label's shape was scanned from: a Japanese label (600x450, 1.33) is wider
+/// than a Genesis or European one (600x500, 1.20; cut by hand up to about 1.30). Outside both
+/// (a box, a cart's photo) the name decides. The western answer leaves a publisher's own cart
+/// (EA, Accolade...) to a western name; a Japanese one gets the plain western cart.
+fn md_mould_of_scan((w, h): (u32, u32)) -> Option<HomeMould> {
+    let ratio = w as f32 / h as f32;
+    match ratio {
+        r if (1.15..1.30).contains(&r) => Some(HomeMould::MegaDrive),
+        r if (1.30..1.36).contains(&r) => Some(HomeMould::MegaDriveJp),
+        _ => None,
+    }
+}
+
 fn pick(
     platform: Platform,
     stem: &str,
-    snes_scan: Option<HomeMould>,
+    scan: Option<HomeMould>,
 ) -> Option<(HomeMould, [u8; 3], bool)> {
     let (japan_only, usa) = match name_regions(stem) {
         Some((j, u, e)) => (j && !u && !e, u),
         None => (false, false),
+    };
+    // The scan's own region, where its shape tells one: the Famicom or the Japanese Mega Drive.
+    let japan_cart = match scan {
+        Some(HomeMould::Famicom | HomeMould::MegaDriveJp) => true,
+        Some(HomeMould::Nes | HomeMould::MegaDrive) => false,
+        _ => japan_only,
     };
     let key = title_key(stem);
     let own = |mould: HomeMould| {
@@ -436,7 +472,7 @@ fn pick(
         (mould, colour, glitter)
     };
     Some(match platform {
-        Platform::Nes if japan_only => {
+        Platform::Nes if japan_cart => {
             let (colour, mould) = famicom_table().get(key.as_str()).copied().unwrap_or(
                 match key == "supermariobros" {
                     true => (FAMICOM_SMB, HomeMould::Famicom),
@@ -450,7 +486,7 @@ fn pick(
         }
         Platform::Nes => own(HomeMould::Nes),
         Platform::Snes => {
-            let mould = snes_scan.unwrap_or(if usa {
+            let mould = scan.unwrap_or(if usa {
                 HomeMould::SnesUs
             } else {
                 HomeMould::Snes
@@ -460,8 +496,10 @@ fn pick(
                 false => own(mould),
             }
         }
-        Platform::Md => own(if japan_only {
+        Platform::Md => own(if japan_cart {
             HomeMould::MegaDriveJp
+        } else if japan_only {
+            HomeMould::MegaDrive
         } else {
             [
                 HomeMould::MegaDriveEa,

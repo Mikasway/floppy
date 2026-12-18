@@ -21,6 +21,9 @@ slot-power = { path = "../slot-power" }
 slot-store = { path = "../slot-store" }
 unicode-normalization.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
 qrcode = { workspace = true }

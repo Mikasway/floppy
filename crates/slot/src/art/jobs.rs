@@ -1027,7 +1027,7 @@ mod console_covers_tests {
 
     #[test]
     fn a_disc_after_the_blocked_one_still_asks_its_sources() {
-        let _set = floppy_set::alone();
+        let _alone = floppy_set::alone_with_the_set();
         let asked = std::sync::atomic::AtomicUsize::new(0);
         let fetch = |_: &str| {
             asked.fetch_add(1, Ordering::SeqCst);
@@ -1108,6 +1108,26 @@ pub fn fetch_label(root: &Path, cart: &Cart) -> Result<bool, UpdateFail> {
     Ok(true)
 }
 
+/// The most an art download may weigh: labels, boxes, photos, the art index and the folder
+/// lists of the thumbnail servers. The biggest seen is a GitHub folder tree of about 5 MB (the
+/// art index is 2.3 MB, a floppy-art set 1.3 MB, a label webp under 0.4 MB), so a body past
+/// three times that is no art and is dropped before it fills the console's memory. A body must
+/// stay under the bound: one of exactly this size is dropped too.
+const ART_DOWNLOAD_LIMIT: u64 = 16 * 1024 * 1024;
+
+/// A body read that failed: one past the bound is that picture or list missing (the next one is
+/// tried), anything else the connection lost (`lost`).
+fn body_fail(e: &std::io::Error, lost: UpdateFail) -> UpdateFail {
+    let too_big = e
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<ureq::Error>())
+        .is_some_and(|inner| matches!(inner, ureq::Error::BodyExceedsLimit(_)));
+    match too_big {
+        true => UpdateFail::Download,
+        false => lost,
+    }
+}
+
 fn fetch_art(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, UpdateFail> {
     let response = match agent.get(url).call() {
         Ok(r) => r,
@@ -1118,10 +1138,10 @@ fn fetch_art(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, UpdateFail> {
     response
         .into_body()
         .into_with_config()
-        .limit(update::DOWNLOAD_LIMIT)
+        .limit(ART_DOWNLOAD_LIMIT)
         .reader()
         .read_to_end(&mut body)
-        .map_err(|_| UpdateFail::Offline)?;
+        .map_err(|e| body_fail(&e, UpdateFail::Offline))?;
     Ok(body)
 }
 
@@ -1147,10 +1167,10 @@ fn get_index(etag: Option<&str>) -> Result<IndexFetch, UpdateFail> {
     response
         .into_body()
         .into_with_config()
-        .limit(update::DOWNLOAD_LIMIT)
+        .limit(ART_DOWNLOAD_LIMIT)
         .reader()
         .read_to_end(&mut body)
-        .map_err(|_| UpdateFail::Download)?;
+        .map_err(|e| body_fail(&e, UpdateFail::Download))?;
     Ok(IndexFetch::Fresh { body, etag })
 }
 
@@ -1173,7 +1193,7 @@ mod blocked_tests {
 
     #[test]
     fn a_blocked_disc_asks_no_source_at_all() {
-        let _set = floppy_set::alone();
+        let _alone = floppy_set::alone_with_the_set();
         let index = ArtIndex::parse("{}").expect("empty index");
         let asked = std::cell::Cell::new(0);
         let mut fetch = |_: &str| {
@@ -1213,5 +1233,59 @@ mod blocked_tests {
         let art = console_studio_art_with(Path::new("/nonexistent"), &cart, &fetch);
         assert_eq!(asked.get(), 0, "no source may be tried");
         assert!(art.failed.is_none());
+    }
+}
+
+#[cfg(test)]
+mod download_limit_tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    /// A local server answering one request with a body of `len` zero bytes.
+    fn serve(len: u64) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                line.clear();
+            }
+            let mut out = &stream;
+            let head =
+                format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n");
+            let _ = out.write_all(head.as_bytes());
+            let chunk = [0u8; 64 * 1024];
+            let mut left = len;
+            while left > 0 {
+                let n = left.min(chunk.len() as u64) as usize;
+                if out.write_all(&chunk[..n]).is_err() {
+                    return;
+                }
+                left -= n as u64;
+            }
+        });
+        format!("http://{addr}/label.webp")
+    }
+
+    #[test]
+    fn an_art_body_past_the_bound_is_dropped() {
+        let agent = update::agent(Duration::from_secs(60));
+        let url = serve(ART_DOWNLOAD_LIMIT + 1);
+        // Missing art, not a lost connection: the batch goes on with the next game.
+        assert!(matches!(fetch_art(&agent, &url), Err(UpdateFail::Download)));
+    }
+
+    #[test]
+    fn an_art_body_under_the_bound_lands() {
+        let agent = update::agent(Duration::from_secs(60));
+        let url = serve(ART_DOWNLOAD_LIMIT - 1);
+        let body = fetch_art(&agent, &url).expect("a body under the bound is kept");
+        assert_eq!(body.len() as u64, ART_DOWNLOAD_LIMIT - 1);
     }
 }
