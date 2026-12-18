@@ -56,7 +56,7 @@ pub fn place(
 /// The size `place` reads a label picture at: None for a label Floppy made for the well, or a
 /// picture it cannot read, which then fills the well.
 pub fn scan_dims(path: &Path) -> Option<(u32, u32)> {
-    if crate::house_mark::is_house_label(path) {
+    if crate::label_shape::label_made(path) {
         return None;
     }
     crate::label_shape::label_dims(path)

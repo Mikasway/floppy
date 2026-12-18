@@ -180,3 +180,54 @@ fn a_label_floppy_made_fills_the_well_as_before() {
         assert!(cart_face(&c).rgba == before.rgba, "{name}: drawn as before");
     }
 }
+
+#[test]
+fn art_cut_for_another_rectangle_is_not_pasted() {
+    let dir = tempfile::tempdir().unwrap();
+    // A box cover cut 81x113, then the file replaced by a label Floppy made: its rectangle is now
+    // the 269x92 well, which the 81x113 cut cannot fill.
+    let path = house(dir.path(), "Super Mario World (Europe).png", 1280, 661, "logo");
+    let c = cart("Super Mario World (Europe)", &path);
+    let (x, y, w, h) = HomeMould::Snes.label();
+    assert_eq!(slot_ui::label_rect_for(&c, Some(&path)), (x, y, w, h));
+    let stale: Vec<u8> = (0..81 * 113).flat_map(|_| [0, 255, 0, 255]).collect();
+    let face = slot_ui::cart_face_for(&c, Some(stale), Some(&path));
+    assert!(!near(px(&face, x + w / 2, y + h / 2), [0, 255, 0]), "the printed label stands in");
+}
+
+#[test]
+fn the_us_cart_shows_a_box_cover_shrunk_to_its_floor() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = cart("Super Mario World (USA)", &scan(dir.path(), "box.png", 600, 840, 20));
+    assert_eq!(home_mould_of(&c), Some(HomeMould::SnesUs));
+    let (x, y, w, h) = HomeMould::SnesUs.label();
+    // 112 rows to the US floor; 112 * 600 / 840 = 80 wide, centred in the 193 px well.
+    let rect = (x + (w - 80) / 2, y, 80, 112);
+    assert_eq!(HomeMould::SnesUs.label_for(c.label.as_deref()), rect);
+    assert_eq!(slot_ui::label_rect_for(&c, c.label.as_deref()), rect);
+    assert_eq!(HomeMould::SnesUs.floor(), Some(y + 112));
+    let face = cart_face(&c);
+    let foot = rows_of(&face, x + w / 2, FOOT);
+    assert_eq!(*foot.last().unwrap(), y + 112 - 1, "the cover reaches the floor");
+    assert!(y + 112 > y + h, "past the well");
+    assert!(!near(px(&face, x + 5, y + 40), MID), "the recess shows beside it");
+}
+
+#[test]
+fn a_label_past_the_well_casts_a_one_pixel_shadow() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = cart("Super Mario World (Europe)", &scan(dir.path(), "smw.png", 600, 230, 6));
+    let face = cart_face(&c);
+    let (x, y, w, _) = HomeMould::Snes.label();
+    let luma = |cx: u32, cy: u32| px(&face, cx, cy).iter().map(|&v| v as u32).sum::<u32>();
+    let mid = x + w / 2;
+    // The label ends on row y + 102; its shadow is the next row, the shell plain below.
+    let (shade, shell) = (luma(mid, y + 103), luma(mid, y + 105));
+    assert!(shade * 10 < shell * 6, "the row under the label is shaded: {shade} vs {shell}");
+    assert!(luma(x - 3, y + 103) * 10 > shell * 9, "only under the label");
+    // A label inside its well casts none.
+    let pal = cart("Super Mario World (Europe)", &scan(dir.path(), "pal.png", 600, 209, 0));
+    let (face, (_, _, _, h)) = (cart_face(&pal), HomeMould::Snes.label());
+    let l = |cy: u32| px(&face, mid, cy).iter().map(|&v| v as u32).sum::<u32>();
+    assert!(l(y + h + 1) * 10 > l(y + h + 3) * 9, "no shadow under a well-sized label");
+}

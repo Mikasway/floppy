@@ -608,7 +608,7 @@ pub fn cart_face_for(
     // Art cut for another rectangle (its picture replaced between the cut and now) is not
     // pasted out of its bounds: the printed label stands in until the art is cut again.
     let rect = placed(&s, picture);
-    let art = art.filter(|a| a.len() == (rect.2 * rect.3 * 4) as usize || rect == s.label);
+    let art = art.filter(|a| a.len() == (rect.2 * rect.3 * 4) as usize);
     let (label, rect) = match art {
         Some(rgba) => (rgba, rect),
         #[cfg(feature = "nds")]
