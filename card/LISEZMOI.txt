@@ -48,11 +48,23 @@ SUR L'ÉTAGÈRE (TOUTES LES CONSOLES)
                seulement). Wi-Fi requis pour les photos et jaquettes.
   X maintenu   marquer le jeu comme Terminé : un ✔ jaune s'affiche sur le jeu.
                Recommencer enlève la marque. Aussi dans le menu en jeu > Terminé.
-               Les jeux terminés vont tout seuls dans la collection "Jeux terminés", et
-               le nom de la console affiche le compte : SUPER NINTENDO · 3/36 TERMINÉS.
+               Le nom de la console affiche le compte : SUPER NINTENDO · 3/36 TERMINÉS.
                La liste est dans Config/finished.txt.
-  Y            favori ; Y maintenu : ajouter à une collection.
-  SELECT maintenu : choisir plusieurs jeux (collections).
+  Y            favori.
+  SELECT maintenu : choisir plusieurs jeux (A coche), puis SELECT : Visibilité.
+               X masque les jeux cochés, Y les montre à nouveau, START masque ou
+               montre l'étagère de la console. B ou SELECT pour quitter.
+
+COLLECTIONS AUTOMATIQUES (menu Étagère > Collections automatiques)
+  Coche ce que tu veux sur le mur : Terminés (les jeux marqués Terminé) et chaque
+  série dont tu as au moins deux jeux (Zelda, Final Fantasy...), trouvée d'après le
+  nom des fichiers et rangée par date de sortie. Depuis les Favoris, L2 / R2
+  feuillettent ces étagères ; Mode étagère > Collections les met dans la rangée L1 / R1.
+  Les coches sont dans Config/series.txt. Une image Wallpapers/Collections/<nom>.png
+  sert de fond à l'étagère du même nom.
+  Les collections faites à la main (Collections/*.txt) ne sont plus lues ; leurs
+  fichiers restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
+  garde son étagère Terminés, cochée d'office tant que rien n'est coché ni décoché.
 
 ÉCRAN
   Chaque console a sa rubrique. NES, Super Nintendo, Mega Drive, Master System,

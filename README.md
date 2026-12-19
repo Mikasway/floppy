@@ -141,7 +141,7 @@ Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
 | **START** | choisir l'émulateur du jeu : la cartouche s'ouvre sur sa carte, Gauche / Droite déplace la puce, A garde le choix pour ce jeu |
 | **SELECT** | le Studio : changer l'étiquette du jeu (vraie étiquette découpée dans une photo, jaquette, ou titre écrit à la main) |
 | **X maintenu** | marquer le jeu **Terminé** : un ✔ jaune en pixel art s'affiche sur le jeu ; recommencer l'enlève |
-| **Y** / **Y maintenu** | favori / ajouter à une collection (ou retirer le jeu de la collection ouverte) |
+| **Y** | favori |
 
 Sur Super Nintendo, START propose Snes9x 2005 Plus (rapide) ou Snes9x (précis), comme mGBA / gpSP
 sur GBA. Les consoles qui n'ont qu'un émulateur montrent leur puce seule. Chaque console a sa
@@ -150,21 +150,36 @@ contacts de son port), la carte mère de la PlayStation ou de la PSP pour un dis
 Comme sur GBA, la carte reste posée dans son support : le dos de la coque de la cartouche, à sa
 couleur, ou le boîtier ouvert de la console (la PS1 grise et ses ports, la PSP et sa forme ovale).
 
-*Terminé* est aussi dans le menu en jeu. Les jeux terminés se rangent tout seuls dans la collection
-**Jeux terminés** (créée au premier, retirée avec le dernier), et le nom de chaque console, en
-arrivant sur son étagère, dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
+*Terminé* est aussi dans le menu en jeu. Le nom de chaque console, en arrivant sur son étagère,
+dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
+
+### Collections automatiques
+
+Les collections se font toutes seules. Dans le menu **Étagère → Collections automatiques**, coche
+ce que tu veux voir sur le mur : **Terminés** (tes jeux marqués Terminé, dans l'ordre où tu les as
+finis) et chaque série dont tu as au moins deux jeux sur la carte (*Zelda*, *Final Fantasy*,
+*Castlevania*…), retrouvée d'après le nom des fichiers et rangée par date de sortie. Les étagères
+cochées se rangent après les Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode
+étagère → Collections* les met dans la rangée de L1 / R1. Les coches sont dans
+`Config/series.txt`. Une image `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du
+même nom.
+
+Les collections faites à la main par les versions précédentes ne sont plus lues : leurs fichiers
+`Collections/*.txt` restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
+garde son étagère **Terminés**, cochée d'office tant que tu n'as rien coché ni décoché.
 
 
-### Éditer une étagère
+### Masquer des jeux et des étagères
 
-Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche les jeux avec **A**.
+Maintiens **SELECT** pour ouvrir la sélection multiple, coche ou décoche les jeux avec **A**, puis
+appuie sur **SELECT** pour passer en **Visibilité**.
 
-| Touche en mode édition | Action |
+| Touche en Visibilité | Action |
 |---|---|
-| **START** | ajouter les jeux cochés à une collection |
-| **X** | dans une collection, placer les jeux cochés juste avant la cartouche non cochée que tu pointes |
-| **Y maintenu** | retirer les jeux cochés de la collection ouverte. Les ROMs et les sauvegardes restent sur la carte |
-| **B** | quitter la sélection depuis l’étagère ou la collection visible en mode normal |
+| **X** | masquer les jeux cochés, sur toutes les étagères. Les ROMs et les sauvegardes restent sur la carte |
+| **Y** | montrer à nouveau les jeux cochés |
+| **START** | masquer l'étagère de la console ouverte, ou la montrer à nouveau |
+| **B** / **SELECT** | quitter |
 
 ## Points forts
 
@@ -179,8 +194,10 @@ Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche 
 - 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range dans la
-  collection *Jeux terminés* et compte, console par console, combien tu en as fini.
+- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range sur l'étagère
+  *Terminés* (si elle est cochée) et compte, console par console, combien tu en as fini.
+- 📚 **Collections automatiques** : une étagère par série (*Zelda*, *Final Fantasy*…), dans
+  l'ordre de sortie, à cocher dans *Étagère → Collections automatiques* ; L2 / R2 les feuillettent.
 - 🪄 **Cheats** : les codes de la base libretro (Game Genie, Action Replay, GameShark…)
   arrivent avec les images, et se cochent dans le menu en jeu.
 - 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa
