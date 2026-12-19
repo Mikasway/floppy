@@ -79,6 +79,15 @@ lang="$CARD/System/PPSSPP/assets/lang/fr_FR.ini"
 grep -qx "Undo last load = Annuler chargement" "$lang" || fail "Undo last load stayed English: $(cat "$lang")"
 grep -qx "Undo last save = Annuler sauvegarde" "$lang" || fail "Undo last save stayed English"
 grep -q "^Save State = Sauvegarder" "$lang" || fail "the rest of PPSSPP's French was touched"
+# The same in the assets of Floppy's PPSSPP build.
+setup
+mkdir -p "$CARD/System/PPSSPP/assets-1.20.4/lang"
+printf '[Pause]\r\nUndo last load = Undo last load\r\nUndo last save = Undo last save\r\nSave State = Sauvegarder\r\n' \
+	> "$CARD/System/PPSSPP/assets-1.20.4/lang/fr_FR.ini"
+play
+lang="$CARD/System/PPSSPP/assets-1.20.4/lang/fr_FR.ini"
+grep -qx "Undo last load = Annuler chargement" "$lang" || fail "Undo last load stayed English in assets-1.20.4: $(cat "$lang")"
+grep -q "^Save State = Sauvegarder" "$lang" || fail "the rest of PPSSPP's French in assets-1.20.4 was touched"
 
 # slot's console filter carries over to PPSSPP when it is LCD 1x or LCD PSP.
 setup
@@ -118,7 +127,8 @@ play
 	|| fail "a save left on the console was not brought to the card"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/BOTH/DATA.BIN")" = card ] \
 	|| fail "a save on the card was overwritten by the console's"
-ls -d "$VENDOR"/PSP.old.* > /dev/null 2>&1 || fail "the console's memory stick was not kept aside"
+[ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ] || fail "the console's memory stick was moved or replaced"
+[ "$(cat "$VENDOR/PSP/SAVEDATA/BOTH/DATA.BIN")" = console ] || fail "a save the card already had was taken off the console"
 [ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card after the move"
 
 # Saves an earlier psp.sh let PPSSPP write in System/PPSSPP/PSP, which an update clears.

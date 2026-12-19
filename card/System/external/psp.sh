@@ -1,14 +1,15 @@
 #!/bin/sh
-# Floppy: runs one PSP game in the standalone PPSSPP of Anbernic's own OS, which draws
-# with the GPU. Called by launch_frontend.sh with the game's path; slot starts again when
-# PPSSPP quits.
+# Floppy: runs one PSP game in the standalone PPSSPP Floppy builds (PPSSPPSDL, PPSSPP v1.20.4,
+# recipe in cores/ppsspp/), which draws with the GPU. Called by launch_frontend.sh with the
+# game's path; slot starts again when PPSSPP quits.
 #
-# System/PPSSPP/ holds that PPSSPP with the runtime it was built against (glibc 2.35, its
-# libstdc++, the SDL with Anbernic's "mali" video driver) in lib/: PPSSPPSDL asks for
-# lib/ld-linux-aarch64.so.1 at /mnt/sdcard/System/PPSSPP and finds the rest through its rpath.
-# The GPU driver comes from lib/gl/ (Anbernic's own Mali, which that SDL was made for) when
-# the card has it, else from BaseOS. If PPSSPP cannot start with either, it leaves
-# System/PPSSPP/broken and slot plays PSP games on its own core again until it is deleted.
+# System/PPSSPP/ holds that PPSSPP, its assets (assets-1.20.4/, found from the working folder)
+# and, in lib/, the runtime of Anbernic's own OS it runs on (the SDL with Anbernic's "mali"
+# video driver, glibc...): PPSSPPSDL finds lib/ through its rpath. The GPU driver (libEGL,
+# libGLESv2, libmali) is BaseOS's. lib/gl/ stays an option: a player who puts Anbernic's own
+# Mali there gets it tried first (not tested with Floppy's build). If PPSSPP cannot start with
+# either, it leaves System/PPSSPP/broken and slot plays PSP games on its own core again until
+# it is deleted.
 SYS="$(cd "$(dirname "$0")/.." && pwd)"
 SD="$(dirname "$SYS")"
 DIR="$SYS/PPSSPP"
@@ -42,22 +43,19 @@ if [ ! -e /run/udev/control ] && mkdir -p "$UDEV" 2>/dev/null; then
 		echo "input: $(cat "$ev/device/name" 2>/dev/null) is a $kind"
 	done
 fi
-# The mapping PPSSPP ships for the console's buttons (assets/gamecontrollerdb.txt) leaves out
+# The mapping PPSSPP ships for the console's buttons (assets-1.20.4/gamecontrollerdb.txt) leaves out
 # MENU (button 8): with it as "guide", MENU opens PPSSPP's own menu, the way back to slot.
 export SDL_GAMECONTROLLERCONFIG="${SDL_GAMECONTROLLERCONFIG:-19000000010000000100000000010000,ANBERNIC-keys,platform:Linux,a:b1,b:b0,x:b2,y:b3,back:b6,guide:b8,start:b7,leftstick:b9,rightstick:b12,leftshoulder:b4,rightshoulder:b5,dpup:h0.1,dpleft:h0.8,dpdown:h0.4,dpright:h0.2,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:b10,righttrigger:b11,}"
 
-# Where Anbernic's PPSSPP keeps things, as seen on the console:
-#  - its settings (PSP/SYSTEM/ppsspp.ini, controls.ini) under /mnt/vendor/deep/ppsspp, a path
-#    written into the program, on the console's own storage: the ones shipped on the card were
-#    never read (language, ButtonPreference, button map);
-#  - everything else (PSP/SAVEDATA, PPSSPP_STATE, CACHE) under $XDG_CONFIG_HOME/ppsspp, which
-#    was System/PPSSPP: the next update, which clears from System/ whatever it does not ship,
-#    would have deleted every PSP save.
-# Both PSP/ folders are made links to Saves/PSP on the card, where slot's PSP core keeps its own
-# saves: a game's saves follow it whichever of the two plays it, and updates never reach them.
-# FAT has no links, so XDG_CONFIG_HOME is a folder under /run. The settings shipped in
-# System/PPSSPP/PSP/SYSTEM are copied there once; after that they are the player's. Saves an
-# earlier PPSSPP left in System/PPSSPP/PSP or on the console move there, never overwriting.
+# Where Floppy's PPSSPP keeps things: everything (PSP/SYSTEM/ppsspp.ini, controls.ini,
+# PSP/SAVEDATA, PPSSPP_STATE, CACHE) under $XDG_CONFIG_HOME/ppsspp/PSP, nothing on the console.
+# That PSP/ folder is made a link to Saves/PSP on the card, where slot's PSP core keeps its own
+# saves: a game's saves follow it whichever of the two plays it, and updates, which clear from
+# System/ whatever they do not ship, never reach them. FAT has no links, so XDG_CONFIG_HOME is
+# a folder under /run. The settings shipped in System/PPSSPP/PSP/SYSTEM are copied there once;
+# after that they are the player's. Saves an earlier PPSSPP left in System/PPSSPP/PSP, or that
+# Anbernic's own PPSSPP left on the console (/mnt/vendor/deep/ppsspp/PSP), move there, never
+# overwriting.
 VENDOR="${AGS_PPSSPP_STICK:-/mnt/vendor/deep/ppsspp}"
 XDGH="${AGS_PPSSPP_XDG:-/run/slot-ppsspp}"
 STICK="$SD/Saves/PSP"
@@ -92,10 +90,12 @@ memstick() {
 			|| cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f" || return 1
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
-	link "$VENDOR/PSP" && link "$XDGH/ppsspp/PSP"
+	# Best effort: the console's root may be read-only, and that folder stays where it is.
+	[ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ] && { merge "$VENDOR/PSP"; } 2> /dev/null
+	link "$XDGH/ppsspp/PSP"
 }
 if memstick; then
-	echo "memory stick: $VENDOR/PSP and $XDGH/ppsspp/PSP -> $STICK"
+	echo "memory stick: $XDGH/ppsspp/PSP -> $STICK"
 else
 	echo "memory stick: could not point PPSSPP at $STICK"
 fi
@@ -132,13 +132,15 @@ if [ -f "$keys" ] && [ ! -e "$mark" ] \
 	echo "controls: SELECT+R1 saves a state, SELECT+L1 loads it, R2 fast-forwards"
 fi
 
-# PPSSPP's French leaves its pause menu's undo buttons in English.
-lang="$DIR/assets/lang/fr_FR.ini"
-if [ -f "$lang" ] && grep -q '^Undo last load = Undo last load' "$lang"; then
-	sed -i -e 's/^Undo last load = Undo last load.*/Undo last load = Annuler chargement/' \
-		-e 's/^Undo last save = Undo last save.*/Undo last save = Annuler sauvegarde/' \
-		-e 's/^State load undone = State load undone.*/State load undone = Chargement annulé/' "$lang"
-fi
+# PPSSPP's French leaves its pause menu's undo buttons in English. Both assets folders: a card
+# may still have only the older one.
+for lang in "$DIR/assets-1.20.4/lang/fr_FR.ini" "$DIR/assets/lang/fr_FR.ini"; do
+	if [ -f "$lang" ] && grep -q '^Undo last load = Undo last load' "$lang"; then
+		sed -i -e 's/^Undo last load = Undo last load.*/Undo last load = Annuler chargement/' \
+			-e 's/^Undo last save = Undo last save.*/Undo last save = Annuler sauvegarde/' \
+			-e 's/^State load undone = State load undone.*/State load undone = Chargement annulé/' "$lang"
+	fi
+done
 
 # slot's LCD 1x and LCD PSP filters on the PSP too: they ship as PPSSPP shaders (PPSSPP reads
 # custom ones from the memory stick's PSP/shaders). Another filter in Floppy leaves PPSSPP's
