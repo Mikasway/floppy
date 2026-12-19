@@ -185,8 +185,9 @@ Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche 
   arrivent avec les images, et se cochent dans le menu en jeu.
 - 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa
   console, de la NES à la carte mère de la PSP.
-- 🚀 **La PSP à pleine vitesse.** Les jeux PSP passent par le PPSSPP de l'OS Anbernic, qui utilise
-  le GPU ; Floppy revient tout seul quand on quitte le jeu.
+- 🚀 **La PSP à pleine vitesse.** Les jeux PSP passent par PPSSPP v1.20.4, compilé par Floppy, qui
+  dessine avec le GPU de la console (pilote de BaseOS) et la SDL de l'OS Anbernic ; Floppy revient
+  tout seul quand on quitte le jeu.
 - ⚡ **Rapide.** Processeur à fond pendant les jeux console, Snes9x 2005 par défaut sur SNES, rendu
   PS1 sur un second cœur, avance rapide réelle.
 - 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
@@ -229,7 +230,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
 | **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
-| **PSP** | `PSP` | PPSSPP d'Anbernic (GPU), cœur PPSSPP en secours | UMD |
+| **PSP** | `PSP` | PPSSPP v1.20.4 compilé par Floppy (GPU), cœur PPSSPP en secours | UMD |
 | **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
 | **Nintendo DS** (build RG DS+) | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
 
@@ -251,8 +252,10 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
   reste, pour garder sa sauvegarde de reprise.
-- **PSP** : Floppy se met en retrait et lance le PPSSPP de l'OS Anbernic (livré dans `System/PPSSPP`).
-  S'il ne peut pas démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
+- **PSP** : Floppy se met en retrait et lance PPSSPP v1.20.4, compilé par Floppy et livré dans
+  `System/PPSSPP` avec la SDL et les bibliothèques de l'OS Anbernic ; il dessine avec le GPU, par
+  le pilote de BaseOS (essayé sur RG34XX-SP avec BaseOS 1.6.0). S'il ne peut pas
+  démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
   les réglages de PPSSPP sont dans `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que
   ceux du cœur : une mise à jour n'y touche pas. En jeu, on retrouve les raccourcis de Floppy
   (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide) et le
@@ -351,8 +354,9 @@ Floppy réunit le travail de beaucoup de monde :
   (`thumbs.rs`).
 - **[Anbernic H700 StockOS Modification](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification)**
   (cbepx-me) : la référence qui a montré comment l'OS Anbernic lance son PPSSPP.
-- **L'OS d'origine Anbernic** : le PPSSPP autonome, sa SDL avec le pilote « mali » et sa
-  configuration. Le pilote GPU Mali, propriétaire, n'est pas publié ici.
+- **L'OS d'origine Anbernic** : la SDL avec le pilote « mali », les bibliothèques de
+  `System/PPSSPP/lib/` et la configuration de PPSSPP. Le pilote GPU Mali, propriétaire, n'est pas
+  publié ici.
 - Émulateurs : [mGBA](https://github.com/mgba-emu/mgba), [gpSP](https://github.com/libretro/gpsp),
   [Gambatte](https://github.com/libretro/gambatte-libretro),
   [Nestopia UE](https://github.com/libretro/nestopia),
@@ -361,8 +365,8 @@ Floppy réunit le travail de beaucoup de monde :
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;
   compilé pour le H700, licence non commerciale),
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
-  [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec le correctif de
-  `cores/ppsspp`).
+  [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec les correctifs de
+  `cores/ppsspp` : le cœur libretro et le PPSSPP autonome).
 - Images : la [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos de cartouches,
   de disques et d'UMD) et [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
   (jaquettes et écrans titres). Les photos sont téléchargées par la console et restent la propriété
@@ -379,7 +383,8 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
 
 ## Développement
 
-- Construire et publier une release : `tools/make-release.sh VERSION [BASE]` produit le zip et
+- Construire et publier une release : `PPSSPP_SDL=DOSSIER tools/make-release.sh VERSION [BASE]`
+  (`DOSSIER` : le `out/` de `cores/ppsspp/build-sdl.sh`) produit le zip et
   `versions.json` ; une branche `release-vVERSION` qui les contient est publiée par le workflow
   *Publish release*, puis supprimée. Avant la première publication, indique en deuxième argument le dossier ou le ZIP de base local.
   Tant qu'aucune release ne contient `nestopia_libretro.so`, ajoute-le à `System/` de la base :
@@ -388,7 +393,8 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
 - Refaire les listes de photos d'étiquettes : pousser une branche `cart-labels-*` ; le workflow
   *Cart label lists* lance `tools/make-cart-labels.py` et y ajoute les listes et des photos
   d'exemple pour vérifier les découpes.
-- Le cœur PPSSPP libretro se construit avec `cores/ppsspp/build.sh`.
+- Le cœur PPSSPP libretro se construit avec `cores/ppsspp/build.sh`, le PPSSPP autonome
+  (`System/PPSSPP/PPSSPPSDL` et `assets-1.20.4/`) avec `cores/ppsspp/build-sdl.sh`.
 - Voir `tools/pixel-art/README.md` pour les formats des fonds d'écran et des logos.
 - Tests sous Windows (hôte `x86_64-pc-windows-gnu`) : `cargo test --workspace --exclude slot`.
   Le crate `slot` (l'appli) repose sur des API Unix (`statvfs`, `getifaddrs`, `ioctl`…) : ses
