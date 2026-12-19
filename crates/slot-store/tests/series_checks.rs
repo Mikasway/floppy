@@ -67,3 +67,33 @@ fn nothing_ticked_and_no_file_writes_nothing() {
     SeriesChecks::default().write(d.path()).unwrap();
     assert!(!file(d.path()).exists());
 }
+
+#[test]
+fn a_line_that_is_not_utf8_costs_only_itself() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(file(d.path()), b"Mario\nPok\xe9mon\nZelda\n").unwrap();
+    let checks = SeriesChecks::read(d.path());
+    assert!(checks.is_checked("Mario"));
+    assert!(checks.is_checked("Zelda"));
+    assert_eq!(checks.lines().len(), 3);
+}
+
+#[test]
+fn an_overlong_line_is_dropped() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(file(d.path()), format!("{}\nKirby\n", "x".repeat(300))).unwrap();
+    assert_eq!(SeriesChecks::read(d.path()).lines(), ["Kirby"]);
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_never_written_over() {
+    let d = tempfile::tempdir().unwrap();
+    // A folder where the file should be: there, but not readable as a file.
+    std::fs::create_dir_all(file(d.path())).unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    checks.toggle("Mario");
+    assert!(checks.write(d.path()).is_err());
+    assert!(file(d.path()).is_dir());
+}

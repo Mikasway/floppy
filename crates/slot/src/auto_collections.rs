@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use slot_gfx::TexId;
+use slot_ui::i18n::{lang, Lang};
 use slot_store::{group_series, Cart, Platform, Recent, SeriesChecks, FINISHED_CHECK};
 use slot_ui::{Canvas, CheckLine, CheckList, Draw, MenuGround, NetFace};
 
@@ -70,11 +71,10 @@ impl AutoShelf {
         }
     }
 
-    /// The shelf's name: Finished in English (translated where drawn), a series as its table
-    /// names it.
+    /// The shelf's name: Finished in the player's language, a series as its table names it.
     pub fn name(&self) -> &'static str {
         match self.kind {
-            AutoKind::Finished => FINISHED_CHECK,
+            AutoKind::Finished => finished_label(),
             AutoKind::Series(name) => name,
         }
     }
@@ -87,13 +87,23 @@ impl AutoShelf {
     }
 }
 
+/// Finished as the list and its shelf say it. Spelt here rather than in fr.po: the English
+/// "Finished" already reads "Terminé" (one game, the in-game menu's row), the list wants the
+/// plural.
+pub fn finished_label() -> &'static str {
+    match lang() {
+        Lang::Fr => "Terminés",
+        Lang::En => "Finished",
+    }
+}
+
 /// A row of the Auto Collections screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListRow {
     /// The line it ticks in `Config/series.txt`.
     pub name: &'static str,
-    /// Finished is translated where drawn; a series name never is.
-    pub translated: bool,
+    /// What the row shows, drawn as it is: a series name is never translated.
+    pub label: &'static str,
     pub count: usize,
     pub on: bool,
 }
@@ -135,6 +145,8 @@ pub struct AutoCollections {
     /// Every series with two games or more on the card, by name, games in release order.
     series: Vec<(&'static str, Vec<Recent>)>,
     present: HashSet<(Platform, String)>,
+    /// The Finished marks found on the card, counted when the shelves are built.
+    finished_on_card: usize,
     shelves: Vec<AutoShelf>,
     list: Option<usize>,
     faces: AutoListFaces,
@@ -152,6 +164,8 @@ impl AutoCollections {
     pub fn rescan<'a>(&mut self, carts: impl IntoIterator<Item = &'a Cart>) {
         let games: Vec<(&'static str, &str, Platform)> = carts
             .into_iter()
+            // GBA Video carts are films, not games of a series.
+            .filter(|c| c.platform != Platform::Gbav)
             .map(|c| (c.platform.dir_name(), c.stem.as_str(), c.platform))
             .collect();
         self.present = games
@@ -183,6 +197,10 @@ impl AutoCollections {
     /// ticked series that have games on the card. A ticked series with none has no shelf but
     /// keeps its tick.
     pub fn build(&mut self, finished: &[Recent]) -> &[AutoShelf] {
+        self.finished_on_card = finished
+            .iter()
+            .filter(|g| self.present.contains(&(g.platform, g.stem.clone())))
+            .count();
         let mut shelves = Vec::new();
         if self.finished_checked() {
             shelves.push(AutoShelf {
@@ -217,20 +235,16 @@ impl AutoCollections {
         self.checks.is_checked(FINISHED_CHECK)
     }
 
-    pub fn rows(&self, finished: &[Recent]) -> Vec<ListRow> {
-        let on_card = finished
-            .iter()
-            .filter(|g| self.present.contains(&(g.platform, g.stem.clone())))
-            .count();
+    pub fn rows(&self) -> Vec<ListRow> {
         std::iter::once(ListRow {
             name: FINISHED_CHECK,
-            translated: true,
-            count: on_card,
+            label: finished_label(),
+            count: self.finished_on_card,
             on: self.finished_checked(),
         })
         .chain(self.series.iter().map(|(name, games)| ListRow {
             name,
-            translated: false,
+            label: name,
             count: games.len(),
             on: self.checks.is_checked(name),
         }))
@@ -254,15 +268,15 @@ impl AutoCollections {
     }
 
     /// The open screen's rows and the selected one, for the frontend to draw.
-    pub fn view(&self, finished: &[Recent]) -> Option<(Vec<ListRow>, usize)> {
-        Some((self.rows(finished), self.list?))
+    pub fn view(&self) -> Option<(Vec<ListRow>, usize)> {
+        Some((self.rows(), self.list?))
     }
 
-    pub fn input(&mut self, key: ListKey, root: Option<&Path>, finished: &[Recent]) -> ListDone {
+    pub fn input(&mut self, key: ListKey, root: Option<&Path>) -> ListDone {
         let Some(at) = self.list else {
             return ListDone::Stay;
         };
-        let rows = self.rows(finished);
+        let rows = self.rows();
         let count = rows.len().max(1);
         let to = match key {
             ListKey::Up => (at + count - 1) % count,

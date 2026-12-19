@@ -2119,18 +2119,30 @@ impl App {
     }
 
     fn restock_auto(&mut self) {
-        for i in 0..self.auto.shelves().len() {
-            let carts: Vec<Cart> = self.auto.shelves()[i]
-                .games
-                .iter()
-                .filter_map(|g| {
-                    self.carts()
-                        .find(|c| c.platform == g.platform && c.stem == g.stem)
-                })
-                .cloned()
-                .collect();
-            if let Some(at) = self.rack_at(Rack::Auto(i)) {
-                self.restock(at, carts);
+        let index: std::collections::HashMap<(Platform, &str), &Cart> =
+            self.carts().map(|c| ((c.platform, c.stem.as_str()), c)).collect();
+        let stocks: Vec<Vec<Cart>> = self
+            .auto
+            .shelves()
+            .iter()
+            .map(|shelf| {
+                shelf
+                    .games
+                    .iter()
+                    .filter_map(|g| index.get(&(g.platform, g.stem.as_str())).map(|c| (*c).clone()))
+                    .collect()
+            })
+            .collect();
+        for (i, carts) in stocks.into_iter().enumerate() {
+            let Some(at) = self.rack_at(Rack::Auto(i)) else {
+                continue;
+            };
+            // The cursor stays where it was (a mark taken off the Finished shelf).
+            let was = self.shelves[at].1.index;
+            self.restock(at, carts);
+            let shelf = &mut self.shelves[at].1;
+            if !shelf.carts.is_empty() {
+                shelf.select(was.min(shelf.carts.len() - 1));
             }
         }
         self.mark_hearts();
@@ -2446,6 +2458,7 @@ impl App {
         self.shelves[at].1.select(from);
         let row: Vec<String> = (0..self.collections.len())
             .filter(|&i| !self.shelves[self.collection_at(i)].1.carts.is_empty())
+            .filter(|&i| !self.auto_hides(Rack::Collection(i)))
             .map(|i| self.collections[i].name.clone())
             .collect();
         let name = self.collections[collection].name.clone();
@@ -2724,7 +2737,9 @@ impl App {
         multi: bool,
         now: Millis,
     ) {
-        let choices = crate::editing::choices(&self.collections, &games);
+        let kept_off =
+            (0..self.collections.len()).find(|&i| self.auto_hides(Rack::Collection(i)));
+        let choices = crate::editing::choices_except(&self.collections, &games, kept_off);
         let at = crate::editing::opening_pick(&choices);
         self.edit = Some(crate::editing::Edit::Choosing {
             games,
@@ -4053,6 +4068,7 @@ impl App {
                     .filter(|(r, s)| {
                         !matches!(r, Rack::Of(Platform::Gbav) | Rack::AllGames)
                             && !s.carts.is_empty()
+                            && !self.auto_hides(*r)
                     })
                     .map(|(r, _)| self.rack_key(*r)),
             )
@@ -4519,18 +4535,29 @@ impl App {
     }
 
     fn collection_wallpaper_here(&self) -> Option<String> {
-        let name = match self.shown_rack() {
-            Some(Rack::Collection(i)) => self.collections[i].name.as_str(),
-            Some(Rack::Auto(i)) => self.auto.shelf(i)?.name(),
+        let names: Vec<&str> = match self.shown_rack() {
+            Some(Rack::Collection(i)) => vec![self.collections[i].name.as_str()],
+            Some(Rack::Auto(i)) => {
+                let shelf = self.auto.shelf(i)?;
+                match shelf.kind {
+                    // The Finished picture under any of the Finished collection's names.
+                    crate::auto_collections::AutoKind::Finished => std::iter::once(shelf.name())
+                        .chain(FINISHED_COLLECTION)
+                        .collect(),
+                    _ => vec![shelf.name()],
+                }
+            }
             _ => return None,
         };
-        self.collection_pngs
-            .iter()
-            .find(|file| {
-                file.rsplit_once('.')
-                    .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name))
-            })
-            .map(|file| format!("Collections/{file}"))
+        names.iter().find_map(|name| {
+            self.collection_pngs
+                .iter()
+                .find(|file| {
+                    file.rsplit_once('.')
+                        .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name))
+                })
+                .map(|file| format!("Collections/{file}"))
+        })
     }
 
     pub fn wallpapers_preload(&self) -> bool {
@@ -4556,6 +4583,7 @@ impl App {
             let (stem, _) = file.rsplit_once('.')?;
             let named = |name: &str| name.eq_ignore_ascii_case(stem);
             (self.collections.iter().any(|c| named(&c.name))
+                || (self.auto.finished_checked() && FINISHED_COLLECTION.iter().any(|n| named(n)))
                 || self.auto.shelves().iter().any(|s| named(s.name())))
             .then(|| format!("Collections/{file}"))
         }));
@@ -7562,7 +7590,7 @@ impl App {
             _ => return,
         };
         let root = self.root.clone();
-        match self.auto.input(key, root.as_deref(), &self.state.finished) {
+        match self.auto.input(key, root.as_deref()) {
             ListDone::Toggled(written) => {
                 if let Err(e) = &written {
                     eprintln!("slot: series: {e}");
@@ -7576,15 +7604,19 @@ impl App {
 
     pub fn auto_list_view(&self) -> Option<(Vec<crate::auto_collections::ListRow>, usize)> {
         match self.phase {
-            Phase::QuickMenu { row: QuickRow::AutoCollections } => {
-                self.auto.view(&self.state.finished)
-            }
+            Phase::QuickMenu { row: QuickRow::AutoCollections } => self.auto.view(),
             _ => None,
         }
     }
 
     pub fn set_auto_list_faces(&mut self, faces: crate::auto_collections::AutoListFaces) {
         self.auto.set_faces(faces);
+    }
+
+    /// Games found by a rescan outside the app (a RomM install), adopted once no edit holds
+    /// the shelves.
+    pub fn queue_rescan(&mut self, carts: Vec<Cart>) {
+        self.romm_carts = Some(carts);
     }
 
     pub fn auto_list_selected(&self) -> Option<usize> {
@@ -8776,6 +8808,9 @@ impl App {
     }
 
     pub fn update(&mut self, dt: f32) {
+        if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::AutoCollections }) {
+            self.auto.close();
+        }
         self.clock += dt as f64 * 1000.0;
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
@@ -15376,8 +15411,12 @@ impl App {
         if !self.editing_visibility {
             carts.retain(|cart| !self.visibility.game_hidden(cart.platform, &cart.stem));
         }
-        self.auto.rescan(&carts);
-        self.install_auto();
+        // Shelves come and go only outside an edit, which holds shelves by place; the edit's
+        // end rebuilds them again.
+        if self.edit.is_none() {
+            self.auto.rescan(&carts);
+            self.install_auto();
+        }
         let seats: Vec<(usize, Option<(Platform, String)>)> = self
             .shelves
             .iter()
@@ -15710,7 +15749,7 @@ impl App {
         for (platform, stem) in std::mem::take(&mut self.romm_gifts) {
             self.gift_arrived(platform, &stem);
         }
-        if !matches!(self.phase, Phase::Unwrap { .. }) {
+        if !matches!(self.phase, Phase::Unwrap { .. }) && self.edit.is_none() {
             if let Some(carts) = self.romm_carts.take() {
                 self.adopt_rescan(carts);
             }

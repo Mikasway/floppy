@@ -214,7 +214,7 @@ fn the_wall_puts_finished_then_series_by_name_then_collections() {
     let mut a = boot_with(d.path(), state);
     assert_eq!(
         row(&mut a),
-        ["Favorites", "Finished Games", "Castlevania", "Golden Sun", "Puzzlers"]
+        ["Favorites", "Finished", "Castlevania", "Golden Sun", "Puzzlers"]
     );
 }
 
@@ -235,7 +235,7 @@ fn in_all_mode_the_auto_shelves_join_the_stack_after_favorites() {
         press(&mut a, Btn::R2);
         stack.push(a.shelf_platform_name().unwrap_or_default().to_string());
     }
-    assert_eq!(stack, ["Finished Games", "Castlevania", "Puzzlers", "Favorites"]);
+    assert_eq!(stack, ["Finished", "Castlevania", "Puzzlers", "Favorites"]);
 }
 
 #[test]
@@ -270,12 +270,9 @@ fn ticked_finished_comes_from_the_marks_and_hides_the_finished_collection() {
     press(&mut a, Btn::A);
     back_to_shelf(&mut a);
     let seen = row(&mut a);
-    assert_eq!(
-        seen.iter().filter(|n| *n == "Finished Games").count(),
-        1,
-        "never twice: {seen:?}"
-    );
-    go_to(&mut a, "Finished Games");
+    assert!(!seen.iter().any(|n| n == "Finished Games"), "never twice: {seen:?}");
+    assert_eq!(seen.iter().filter(|n| *n == "Finished").count(), 1, "{seen:?}");
+    go_to(&mut a, "Finished");
     assert_eq!(a.shelf_stems(), [GS, HOD], "the marks, in finished.txt's order");
     assert_eq!(a.shelf_key(), "auto/finished");
     let file = d.path().join("Collections").join("Finished Games.txt");
@@ -290,6 +287,7 @@ fn ticked_finished_comes_from_the_marks_and_hides_the_finished_collection() {
     back_to_shelf(&mut a);
     let seen = row(&mut a);
     assert_eq!(seen.iter().filter(|n| *n == "Finished Games").count(), 1, "{seen:?}");
+    assert!(!seen.iter().any(|n| n == "Finished"), "{seen:?}");
     go_to(&mut a, "Finished Games");
     assert_eq!(a.shelf_key(), "collection/Finished Games");
     assert_eq!(a.shelf_stems(), [HOD, GS]);
@@ -308,7 +306,7 @@ fn a_finished_mark_reaches_the_ticked_finished_shelf() {
     let first = a.shelf_stems()[0].to_string();
     common::hold(&mut a, Btn::X, 1200);
     assert!(a.edit().is_none());
-    go_to(&mut a, "Finished Games");
+    go_to(&mut a, "Finished");
     assert_eq!(a.shelf_stems(), [GS, first.as_str()]);
 }
 
@@ -353,4 +351,55 @@ fn no_file_means_no_auto_shelf() {
         "{seen:?}"
     );
     assert!(!d.path().join("Config").join("series.txt").exists());
+}
+
+#[test]
+fn a_rescan_during_an_edit_waits_and_b_comes_back_to_the_same_shelf() {
+    let d = tmp_root_with_carts(&[GS, "Apotris", "Boktai"]);
+    ticks(d.path(), "Golden Sun\n");
+    let state = SlotState {
+        favorites: vec![game("Boktai")],
+        ..SlotState::default()
+    };
+    let mut a = boot_with(d.path(), state);
+    go_to(&mut a, "Game Boy Advance");
+    common::hold(&mut a, Btn::Y, FAVORITE_HOLD_MS + 200);
+    assert!(a.edit().is_some(), "add to a collection is open");
+    let rom = d.path().join("Games").join(Platform::Gba.dir_name()).join(format!("{GS2}.gba"));
+    std::fs::write(rom, vec![0u8; 0x100]).unwrap();
+    a.queue_rescan(slot_store::scan(d.path()).unwrap());
+    for _ in 0..10 {
+        a.update(0.016);
+    }
+    press(&mut a, Btn::B);
+    for _ in 0..60 {
+        a.update(0.016);
+    }
+    assert!(a.edit().is_none());
+    assert_eq!(a.shelf_platform_name(), Some("Game Boy Advance"));
+    for _ in 0..10 {
+        a.update(0.016);
+    }
+    go_to(&mut a, "Favorites");
+    press(&mut a, Btn::R2);
+    assert_eq!(a.shelf_key(), "series/Golden Sun", "the rescan came in after the edit");
+    assert_eq!(a.shelf_stems().len(), 2);
+}
+
+#[test]
+fn the_hidden_finished_collection_is_not_offered_to_add_to() {
+    let d = card();
+    put_collection(d.path(), "Finished Games", &format!("gba/{HOD}\n"));
+    put_collection(d.path(), "Puzzlers", &format!("gba/{KIRBY}\n"));
+    ticks(d.path(), "Finished Games\n");
+    let state = SlotState {
+        finished: vec![game(HOD)],
+        ..SlotState::default()
+    };
+    let mut a = boot_with(d.path(), state);
+    go_to(&mut a, "Game Boy Advance");
+    common::hold(&mut a, Btn::Y, FAVORITE_HOLD_MS + 200);
+    let offered = a.choice_names();
+    assert!(!offered.iter().any(|n| n == "Finished Games"), "{offered:?}");
+    assert!(offered.iter().any(|n| n == "Puzzlers"), "{offered:?}");
 }

@@ -7,15 +7,15 @@ use std::collections::HashMap;
 use slot_gfx::{Compositor, TexId};
 use slot_ui::i18n::{lang, Lang};
 use slot_ui::{
-    check_box_face, footer_ink, net_window, prompt_legends, quick_name_face, quick_value_face,
+    check_box_face, footer_ink, net_window, prompt_legends, quick_name_face,
     CheckLine, NetFace, UndoFace,
 };
 
 use crate::app::App;
 use crate::auto_collections::{AutoListFaces, ListRow};
 
-/// The words on the screen: a name (translated or not) or a count.
-type Text = (String, bool);
+/// The words on the screen: a name or a count, drawn as they are.
+type Text = String;
 type Shown = (Vec<ListRow>, usize, usize, (bool, Lang));
 
 #[derive(Default)]
@@ -40,11 +40,8 @@ fn reuse(compositor: &mut Compositor, spare: &mut Vec<TexId>, face: &UndoFace) -
     (id, face.w, face.h)
 }
 
-fn text_face((text, translated): &Text, lit: bool) -> UndoFace {
-    match translated {
-        true => quick_value_face(text, lit),
-        false => quick_name_face(text, lit),
-    }
+fn text_face(text: &Text, lit: bool) -> UndoFace {
+    quick_name_face(text, lit)
 }
 
 impl AutoListSync {
@@ -101,7 +98,7 @@ impl AutoListSync {
         let wanted: Vec<Text> = key
             .0
             .iter()
-            .flat_map(|r| [(r.name.to_string(), r.translated), (r.count.to_string(), false)])
+            .flat_map(|r| [r.label.to_string(), r.count.to_string()])
             .collect();
         let stale: Vec<Text> = self
             .texts
@@ -122,8 +119,8 @@ impl AutoListSync {
             }
         }
         let line = |r: &ListRow| CheckLine {
-            label: self.texts[&(r.name.to_string(), r.translated)],
-            count: self.texts[&(r.count.to_string(), false)],
+            label: self.texts[r.label],
+            count: self.texts[&r.count.to_string()],
             on: r.on,
         };
         let lines: Vec<CheckLine> = match key.0.first() {

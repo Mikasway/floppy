@@ -360,23 +360,25 @@ fn render_auto_list() {
             for screen in &screens {
                 let mut faces = Faces::default();
                 let ground = ground(&mut faces, canvas);
-                let rows: Vec<(String, bool, usize)> = std::iter::once(("Finished Games".to_string(), true, 9))
+                let finished = match slot_ui::i18n::lang() {
+                    slot_ui::i18n::Lang::Fr => "Terminés",
+                    slot_ui::i18n::Lang::En => "Finished",
+                };
+                let rows: Vec<(String, bool, usize)> = std::iter::once((finished.to_string(), true, 9))
                     .chain(series.iter().map(|(n, c)| (n.clone(), false, *c)))
                     .collect();
                 let lines: Vec<slot_ui::CheckLine> = rows
                     .iter()
-                    .map(|(name, translated, count)| {
-                        let label = |lit| match translated {
-                            true => quick_value_face(name, lit),
-                            false => slot_ui::quick_name_face(name, lit),
-                        };
+                    .map(|(name, first, count)| {
+                        let label = |lit| slot_ui::quick_name_face(name, lit);
                         slot_ui::CheckLine {
                             label: [faces.add(label(false)), faces.add(label(true))],
                             count: [
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), false)),
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), true)),
                             ],
-                            on: screen.ticked.contains(&name.as_str()),
+                            on: screen.ticked.contains(&name.as_str())
+                                || (*first && screen.ticked.contains(&"Finished Games")),
                         }
                     })
                     .collect();
