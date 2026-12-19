@@ -7506,6 +7506,7 @@ impl App {
         if row == QuickRow::AutoCollections && self.auto.list_open() {
             return self.auto_list_input(action);
         }
+        self.auto.close();
         if row.binds() {
             match action {
                 Action::GbaDown(Btn::A) => return self.start_capture(row),

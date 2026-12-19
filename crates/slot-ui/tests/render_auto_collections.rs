@@ -2,7 +2,6 @@
 //! the same faces and draw lists the console uses. Off unless `AUTO_PNG_DIR` names a folder;
 //! `AUTO_TAG` names the run (before / after), `AUTO_WALL` a wallpaper for the menu ground.
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use slot_gfx::{Canvas, Draw, TexId};
@@ -48,8 +47,6 @@ fn raster(list: &[Draw], faces: &Faces, canvas: Canvas) -> (Vec<u8>, usize, usiz
             dst[k] = (c[k] * 255.0 * a + dst[k] as f32 * (1.0 - a)).round() as u8;
         }
     };
-    let mut cache: HashMap<usize, usize> = HashMap::new();
-    let _ = &mut cache;
     for d in list {
         let (x, y, dw, dh, tex, alpha, uv) = match *d {
             Draw::Rect {
@@ -212,8 +209,7 @@ fn setup(pixel: bool) {
 }
 
 fn tag() -> String {
-    let lang = std::env::var("SLOT_LANG").unwrap_or_else(|_| "en".into());
-    lang
+    std::env::var("SLOT_LANG").unwrap_or_else(|_| "en".into())
 }
 
 #[test]
@@ -283,5 +279,127 @@ fn render_shelf_menu() {
         let font = if pixel { "pixel" } else { "classic" };
         let name = format!("{run}-shelf-menu-{}-{font}-720.png", tag());
         save(&Path::new(&dir).join(name), raster(&out, &faces, canvas));
+    }
+}
+
+/// Every series with two games or more in `AUTO_LUDO` (a list of `CONSOLE/file` lines), by
+/// name, with its count.
+fn ludo_series() -> Vec<(String, usize)> {
+    let Ok(path) = std::env::var("AUTO_LUDO") else {
+        return vec![
+            ("Castlevania".into(), 11),
+            ("Final Fantasy".into(), 27),
+            ("Mario".into(), 18),
+        ];
+    };
+    let text = std::fs::read_to_string(path).unwrap();
+    let games: Vec<(String, String)> = text
+        .lines()
+        .filter_map(|l| {
+            let (dir, file) = l.trim().split_once('/')?;
+            let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+            Some((dir.to_ascii_lowercase(), stem.to_string()))
+        })
+        .collect();
+    let mut out: Vec<(String, usize)> =
+        slot_store::group_series(games.iter().map(|(d, s)| (d.as_str(), s.as_str())))
+            .into_iter()
+            .map(|s| (s.name.to_string(), s.games.len()))
+            .collect();
+    out.sort_by_cached_key(|(n, _)| (n.to_lowercase(), n.clone()));
+    out
+}
+
+struct Screen<'a> {
+    name: &'a str,
+    selected: &'a str,
+    ticked: &'a [&'a str],
+}
+
+#[test]
+fn render_auto_list() {
+    let Ok(dir) = std::env::var("AUTO_PNG_DIR") else {
+        return;
+    };
+    let series = ludo_series();
+    let longest = series
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .max_by_key(|n| n.len())
+        .unwrap_or("Mario")
+        .to_string();
+    let screens = [
+        Screen {
+            name: "list-longest-name",
+            selected: &longest,
+            ticked: &[],
+        },
+        Screen {
+            name: "list-top",
+            selected: "Finished Games",
+            ticked: &["Finished Games", "Castlevania"],
+        },
+        Screen {
+            name: "list-one-checked",
+            selected: "Castlevania",
+            ticked: &["Castlevania"],
+        },
+        Screen {
+            name: "list-scrolled",
+            selected: "Final Fantasy",
+            ticked: &["Final Fantasy", "Mario"],
+        },
+    ];
+    for pixel in [false, true] {
+        setup(pixel);
+        for width in [720.0, 640.0] {
+            if width < 720.0 && !pixel {
+                continue;
+            }
+            let canvas = Canvas { w: width, h: 480.0 };
+            for screen in &screens {
+                let mut faces = Faces::default();
+                let ground = ground(&mut faces, canvas);
+                let rows: Vec<(String, bool, usize)> = std::iter::once(("Finished Games".to_string(), true, 9))
+                    .chain(series.iter().map(|(n, c)| (n.clone(), false, *c)))
+                    .collect();
+                let lines: Vec<slot_ui::CheckLine> = rows
+                    .iter()
+                    .map(|(name, translated, count)| {
+                        let label = |lit| match translated {
+                            true => quick_value_face(name, lit),
+                            false => slot_ui::quick_name_face(name, lit),
+                        };
+                        slot_ui::CheckLine {
+                            label: [faces.add(label(false)), faces.add(label(true))],
+                            count: [
+                                faces.add(slot_ui::quick_name_face(&count.to_string(), false)),
+                                faces.add(slot_ui::quick_name_face(&count.to_string(), true)),
+                            ],
+                            on: screen.ticked.contains(&name.as_str()),
+                        }
+                    })
+                    .collect();
+                let boxes = [false, true].map(|on| {
+                    [false, true].map(|lit| faces.add(slot_ui::check_box_face(on, lit)))
+                });
+                let selected = rows.iter().position(|r| r.0 == screen.selected).unwrap_or(0);
+                let pointer = Some(faces.add(quick_pointer_face()));
+                let mut out = Vec::new();
+                slot_ui::CheckList {
+                    lines: &lines,
+                    boxes,
+                    selected,
+                    pointer,
+                    ground,
+                    canvas,
+                }
+                .draw(&mut out);
+                footer(&mut faces, canvas, "Back", "Tick", &mut out);
+                let font = if pixel { "pixel" } else { "classic" };
+                let file = format!("after-{}-{}-{font}-{}.png", screen.name, tag(), width as u32);
+                save(&Path::new(&dir).join(file), raster(&out, &faces, canvas));
+            }
+        }
     }
 }

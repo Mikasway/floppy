@@ -174,7 +174,8 @@ impl AutoCollections {
                     (s.name, list)
                 })
                 .collect();
-        series.sort_by(|a, b| a.0.cmp(b.0));
+        // Alphabetical whatever the case: "CT Special Forces" after "Castlevania".
+        series.sort_by_cached_key(|(name, _)| (name.to_lowercase(), *name));
         self.series = series;
     }
 
@@ -238,6 +239,10 @@ impl AutoCollections {
 
     pub fn open(&mut self) {
         self.list = Some(0);
+    }
+
+    pub fn close(&mut self) {
+        self.list = None;
     }
 
     pub fn list_open(&self) -> bool {

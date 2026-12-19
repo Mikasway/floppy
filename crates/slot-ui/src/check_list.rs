@@ -13,8 +13,8 @@ use crate::quick_menu::{
 pub const CHECK_BOX_X: f32 = 124.0;
 /// The row's name starts here.
 pub const CHECK_LABEL_X: f32 = 164.0;
-/// The count's right edge, this far from the canvas's right.
-pub const CHECK_COUNT_EDGE: f32 = 80.0;
+/// The count's right edge, this far from the canvas's right (its ink ends 80 px in).
+pub const CHECK_COUNT_EDGE: f32 = 77.0;
 pub const CHECK_BOX: u32 = 22;
 const CHECK_RIM: u32 = 3;
 const CHECK_MARK: [u8; 3] = [240, 196, 40];
