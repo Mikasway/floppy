@@ -174,3 +174,81 @@ fn a_jump_to_a_letter_on_an_auto_shelf_shows_the_title_at_once_as_a_step_does() 
     a.update(1.0 / 60.0);
     assert_eq!(drawn(&a, TITLE).map(|(_, alpha)| alpha), Some(1.0), "the title waited");
 }
+
+const PLATE: TexId = TexId::from_raw(94);
+const LONG: &str = "Final Fantasy Crystal Chronicles Ring of Fates, Echoes of Time and My Life as a King";
+
+fn rect(a: &App, tex: TexId) -> Option<[f32; 4]> {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    out.iter().find_map(|d| match *d {
+        Draw::Tex { tex: t, x, y, w, h, .. } if t == tex => Some([x, y, w, h]),
+        _ => None,
+    })
+}
+
+/// One frame of the frontend's syncs, in its order: the counter's face for `count`, then the
+/// header (a long name) set for the room its key gives.
+fn sync_frame(a: &mut App, (unlocked, total): (u32, u32)) {
+    let face = slot_ui::trophy_plate_face(unlocked, total, None);
+    let plate = slot::achievements::Plate {
+        unlocked,
+        total,
+        sparkle: None,
+    };
+    a.achievements_mut().pose_plate(plate, (PLATE, face.w, face.h));
+    sync_header(a);
+}
+
+fn sync_header(a: &mut App) {
+    let key = slot::series_header_faces::HeaderKey::of(a).expect("an auto shelf");
+    let face = slot_ui::series_header_face(LONG, key.emblem, key.canvas_w as f32);
+    a.set_series_header_face(Some((HEADER, face.w, face.h)));
+}
+
+#[test]
+fn after_one_sync_the_counter_shows_beside_a_long_header_never_over_it() {
+    let (_d, mut a) = wall();
+    go_to(&mut a, "Castlevania");
+    // "7 / 12" then the wider "12 / 112": each frame, both drawn, apart.
+    for count in [(7, 12), (12, 112), (7, 12)] {
+        sync_frame(&mut a, count);
+        let header = rect(&a, HEADER).expect("the header");
+        let plate = rect(&a, PLATE).unwrap_or_else(|| panic!("no counter for {count:?}"));
+        assert_eq!((plate[1], header[1]), (0.0, 0.0));
+        assert!(header[0] + header[2] < plate[0], "{count:?}: {header:?} meets {plate:?}");
+    }
+    // The header still set for the narrower counter (the syncs the other way round): the
+    // counter is hidden that frame rather than drawn over it.
+    sync_frame(&mut a, (7, 12));
+    let face = slot_ui::trophy_plate_face(12, 112, None);
+    let plate = slot::achievements::Plate {
+        unlocked: 12,
+        total: 112,
+        sparkle: None,
+    };
+    a.achievements_mut().pose_plate(plate, (PLATE, face.w, face.h));
+    assert!(rect(&a, HEADER).is_some());
+    assert_eq!(rect(&a, PLATE), None, "drawn over a header set for a narrower counter");
+}
+
+#[test]
+fn while_selecting_on_an_auto_shelf_the_header_keeps_no_room_for_the_hidden_counter() {
+    let (_d, mut a) = wall();
+    go_to(&mut a, "Game Boy Advance");
+    common::hold(&mut a, Btn::Select, slot_input::SELECT_HOLD_MS + 200);
+    assert!(a.edit().is_some(), "no selection on the console's shelf");
+    // A selection goes on along the row, onto the auto shelves.
+    let mut steps = 0;
+    while a.series_header_view().is_none() {
+        common::through(&mut a, if steps % 8 == 7 { Btn::R1 } else { Btn::R2 });
+        steps += 1;
+        assert!(steps < 64, "never reached an auto shelf while selecting");
+    }
+    assert!(a.edit().is_some());
+    sync_frame(&mut a, (12, 38));
+    assert_eq!(rect(&a, PLATE), None, "the counter shows while selecting");
+    assert_eq!(a.shown_trophy_plate(), None);
+    let key = slot::series_header_faces::HeaderKey::of(&a).unwrap();
+    assert_eq!(key.canvas_w, a.canvas().w as u32, "room kept for a counter not shown");
+}

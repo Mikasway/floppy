@@ -1383,8 +1383,9 @@ impl Frontend {
         self.networks.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
-        self.series_header.sync(self.session.app_mut(), compositor);
+        // The counter first: the header is set beside it.
         self.achievements.sync(self.session.app_mut(), compositor);
+        self.series_header.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);
         sync_game_bezel(self.session.app_mut(), compositor, &mut self.game_bezel);

@@ -1,8 +1,9 @@
-//! RetroAchievements in the menus' pixel art: the shelf's trophy plate with the selected game's
+//! RetroAchievements in the menus' pixel art: the shelf's trophy counter with the selected game's
 //! count, the achievements sheet a game's menu opens, and the popup an unlock brings up. Every
 //! piece is drawn on whole pixels at HUD_SCALE, in the menus' grey, highlight, shadow and gold.
 
 use crate::draw::{Canvas, Draw, TexId};
+use crate::icon::{check_gold, CHECK_RIM};
 use crate::network_menu::{net_row_top, net_window};
 use crate::plate::{hud_word, UndoFace, HUD_SCALE};
 use crate::power_menu::{MENU_H, MENU_PAD};
@@ -10,6 +11,7 @@ use crate::quick_menu::{
     draw_menu_ground, MenuGround, POINTER_BLEED, POINTER_GAP, QUICK_EDGE, QUICK_LABEL_X,
     QUICK_PITCH, SCROLL_INSET, SCROLL_W, TYPE_DROP, VALUE_MIN_SCALE,
 };
+use crate::series_header::{frame, GROUND_H, HEADER_H};
 use crate::slot_chrome::MOUTH_H;
 
 pub const PLATE_GREY: [u8; 3] = [168, 170, 170];
@@ -27,11 +29,11 @@ pub type Face = (TexId, u32, u32);
 
 /// How many frames the sparkle around a newly completed game's trophy plays.
 pub const SPARKLE_FRAMES: u32 = 12;
-/// The plate's gap to the screen's top and right edges.
+/// The trophy counter's gap to the screen's right edge, the unlock popup's to the top edge
+/// once down, and the least gap above the achievements sheet's header.
 pub const TROPHY_EDGE: f32 = 10.0;
 /// A badge's size in the sheet and the popup.
 pub const BADGE_PX: u32 = 32;
-const GAUGE_CELLS: u32 = 10;
 const GAME_SCRIM: f32 = 0.8;
 const DESCRIPTION_GAP: f32 = 8.0;
 
@@ -180,18 +182,6 @@ fn draw_sparkle(art: &mut Art, x: i32, y: i32, phase: u32) {
     }
 }
 
-/// The number of gauge cells lit for `unlocked` of `total`: at least one once any is unlocked,
-/// all of them only when every one is.
-pub fn gauge_lit(unlocked: u32, total: u32) -> u32 {
-    if total == 0 || unlocked == 0 {
-        return 0;
-    }
-    if unlocked >= total {
-        return GAUGE_CELLS;
-    }
-    (unlocked * GAUGE_CELLS / total).clamp(1, GAUGE_CELLS - 1)
-}
-
 /// A plate in the menus' grey with a light top-left edge, a shadow bottom-right edge and
 /// clipped corners, `w` by `h` art units at (x, y).
 fn draw_plate(art: &mut Art, x: i32, y: i32, w: i32, h: i32) {
@@ -202,44 +192,47 @@ fn draw_plate(art: &mut Art, x: i32, y: i32, w: i32, h: i32) {
     art.fill(x + w - 1, y + 1, 1, h - 2, PLATE_SHADOW);
 }
 
-/// Margin around the shelf plate, in art units, where the sparkle can reach.
+/// Around the trophy, in art units, where its sparkle can reach.
 const SPARKLE_ROOM: i32 = 3;
+/// The counter's insides, across: from the frame's outer edge to the trophy's rim, from the
+/// rim to the count's ink, and from the count's ink to the frame's outer edge (its shadow in it).
+const COUNTER_LEAD: u32 = 12;
+const COUNTER_GAP: u32 = 6;
+const COUNTER_TAIL: u32 = 16;
+/// The count in white over its black shadow, down and right of it, as the series header's name.
+const COUNT_INK: [u8; 3] = [0xff, 0xff, 0xff];
+const COUNT_SHADOW: i32 = 2;
 
-/// The shelf's plate: a trophy and `unlocked / total`, with a gauge of gold cells under the
-/// count. `sparkle` is the frame (below SPARKLE_FRAMES) of the burst a newly completed game
-/// plays once.
-pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> UndoFace {
-    let text = hud_word(&format!("{unlocked} / {total}"), PLATE_INK);
-    let text_w = (text.w / HUD_SCALE) as i32;
-    let rows = (text.h / HUD_SCALE) as i32;
-    let m = SPARKLE_ROOM;
-    let plate_w = 1 + 3 + TROPHY_W as i32 + 3 + text_w + 3 + 1;
-    let plate_h = 1 + 2 + rows + 1 + 2 + 2 + 1;
-    let mut art = Art::new((plate_w + 2 * m) as u32, (plate_h + 2 * m) as u32);
-    draw_plate(&mut art, m, m, plate_w, plate_h);
-    let look = TrophyLook::of(unlocked, total);
-    let trophy_y = m + 1 + 2 + (rows + 3 - TROPHY_H as i32) / 2;
-    draw_trophy(&mut art, m + 4, trophy_y, look);
-    let text_x = m + 4 + TROPHY_W as i32 + 3;
-    art.stamp(&text, text_x, m + 2);
-    // The gauge: ten cells spread under the count.
-    let gauge_y = m + 1 + 2 + rows;
-    let cell = ((text_w - (GAUGE_CELLS as i32 - 1)) / GAUGE_CELLS as i32).max(1);
-    let span = cell * GAUGE_CELLS as i32 + GAUGE_CELLS as i32 - 1;
-    let gx = text_x + (text_w - span) / 2;
-    let lit = gauge_lit(unlocked, total) as i32;
-    for i in 0..GAUGE_CELLS as i32 {
-        let ink = if i < lit { GOLD } else { PLATE_SHADOW };
-        art.fill(gx + i * (cell + 1), gauge_y, cell, 2, ink);
+/// The trophy in the gold of a finished game's check, its rim one art unit all round, and the
+/// burst a newly completed game plays once (`sparkle`, a frame below SPARKLE_FRAMES) around it:
+/// SPARKLE_ROOM art units of margin, the trophy at (SPARKLE_ROOM, SPARKLE_ROOM).
+fn gold_trophy(sparkle: Option<u32>) -> UndoFace {
+    let (m, tw, th) = (SPARKLE_ROOM, TROPHY_W as i32, TROPHY_H as i32);
+    let mut art = Art::new((tw + 2 * m) as u32, (th + 2 * m) as u32);
+    let inked = |x: i32, y: i32| {
+        (0..tw).contains(&x)
+            && (0..th).contains(&y)
+            && TROPHY[y as usize].as_bytes()[x as usize] != b'.'
+    };
+    for y in -1..=th {
+        for x in -1..=tw {
+            let ink = if inked(x, y) {
+                check_gold(inked(x, y - 1), inked(x, y + 1))
+            } else if (-1..=1).any(|dy| (-1..=1).any(|dx| inked(x + dx, y + dy))) {
+                CHECK_RIM
+            } else {
+                continue;
+            };
+            art.set(m + x, m + y, ink);
+        }
     }
     if let Some(frame) = sparkle.filter(|f| *f < SPARKLE_FRAMES) {
-        let tx = m + 4;
         let spots = [
-            (tx - 2, trophy_y - 1, 0),
-            (tx + TROPHY_W as i32 + 1, trophy_y + 1, 3),
-            (tx + 6, trophy_y - 3, 6),
-            (tx - 1, trophy_y + TROPHY_H as i32 - 2, 8),
-            (tx + TROPHY_W as i32, trophy_y + TROPHY_H as i32 - 1, 5),
+            (m - 2, m - 1, 0),
+            (m + tw + 1, m + 1, 3),
+            (m + 6, m - 3, 6),
+            (m - 1, m + th - 2, 8),
+            (m + tw, m + th - 1, 5),
         ];
         for (x, y, start) in spots {
             if let Some(phase) = frame.checked_sub(start).filter(|p| *p <= 4) {
@@ -250,16 +243,98 @@ pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> Und
     art.face()
 }
 
-/// The shelf's plate at the top right, above the carts. The face carries its sparkle margin.
-pub fn trophy_plate_rect(canvas: Canvas, face: Face) -> [f32; 4] {
-    let margin = (SPARKLE_ROOM as u32 * HUD_SCALE) as f32;
-    let (w, h) = (face.1 as f32, face.2 as f32);
-    [
-        (canvas.w - TROPHY_EDGE - w + margin).round(),
-        (TROPHY_EDGE - margin).round(),
+/// Where `face` has ink: its first column and width, its first row and height.
+fn ink_box(face: &UndoFace) -> (i32, u32, i32, u32) {
+    let opaque = |x: u32, y: u32| face.rgba[((y * face.w + x) * 4 + 3) as usize] >= 128;
+    let cols: Vec<u32> = (0..face.w)
+        .filter(|x| (0..face.h).any(|y| opaque(*x, y)))
+        .collect();
+    let rows: Vec<u32> = (0..face.h)
+        .filter(|y| (0..face.w).any(|x| opaque(x, *y)))
+        .collect();
+    match (cols.first(), cols.last(), rows.first(), rows.last()) {
+        (Some(l), Some(r), Some(t), Some(b)) => (*l as i32, r - l + 1, *t as i32, b - t + 1),
+        _ => (0, 0, 0, 0),
+    }
+}
+
+/// `src`'s opaque pixels onto `dst` (`w` wide) at (x, y), only inside `clip` (x0, y0, x1, y1).
+fn lay(dst: &mut [u8], w: u32, src: &UndoFace, (x, y): (i32, i32), clip: [i32; 4]) {
+    for sy in 0..src.h as i32 {
+        for sx in 0..src.w as i32 {
+            let (dx, dy) = (x + sx, y + sy);
+            let from = ((sy as u32 * src.w + sx as u32) * 4) as usize;
+            if dx < clip[0]
+                || dy < clip[1]
+                || dx >= clip[2]
+                || dy >= clip[3]
+                || src.rgba[from + 3] < 128
+            {
+                continue;
+            }
+            let to = ((dy as u32 * w + dx as u32) * 4) as usize;
+            dst[to..to + 3].copy_from_slice(&src.rgba[from..from + 3]);
+            dst[to + 3] = 255;
+        }
+    }
+}
+
+/// The shelf's trophy counter: the series header's frame hanging from the top edge, the trophy
+/// in the finished check's gold and `unlocked / total` in white, both in the middle of the
+/// ground. `sparkle` is the frame (below SPARKLE_FRAMES) of the burst a newly completed game
+/// plays once.
+pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> UndoFace {
+    let count = format!("{unlocked} / {total}");
+    let (white, shadow) = (hud_word(&count, COUNT_INK), hud_word(&count, [0, 0, 0]));
+    let (ink_x, ink_w, ink_y, _) = ink_box(&white);
+    // Placed by a digit's ink, as the header's name by a capital's: the slash reaches lower.
+    let digit_h = ink_box(&hud_word("0", COUNT_INK)).3;
+    let rimmed = |cells: u32| (cells + 2) * HUD_SCALE;
+    let (trophy_w, trophy_h) = (rimmed(TROPHY_W), rimmed(TROPHY_H));
+    let (w, h) = (
+        COUNTER_LEAD + trophy_w + COUNTER_GAP + ink_w + COUNTER_TAIL,
+        HEADER_H,
+    );
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    frame(&mut rgba, w, h);
+    // The ground: inside the frame's sides, above its bottom layers.
+    let side = (HEADER_H - GROUND_H) as i32;
+    let ground = [side, 0, w as i32 - side, GROUND_H as i32];
+    let rim_at = (SPARKLE_ROOM - 1) * HUD_SCALE as i32;
+    let trophy_y = (GROUND_H - trophy_h) as i32 / 2;
+    lay(
+        &mut rgba,
         w,
-        h,
-    ]
+        &gold_trophy(sparkle),
+        (COUNTER_LEAD as i32 - rim_at, trophy_y - rim_at),
+        ground,
+    );
+    let x = (COUNTER_LEAD + trophy_w + COUNTER_GAP) as i32 - ink_x;
+    let y = (GROUND_H - digit_h) as i32 / 2 - ink_y;
+    lay(
+        &mut rgba,
+        w,
+        &shadow,
+        (x + COUNT_SHADOW, y + COUNT_SHADOW),
+        ground,
+    );
+    lay(&mut rgba, w, &white, (x, y), ground);
+    UndoFace { rgba, w, h }
+}
+
+/// The counter at the top right, hanging from the top edge as the series header does.
+pub fn trophy_plate_rect(canvas: Canvas, face: Face) -> [f32; 4] {
+    let (w, h) = (face.1 as f32, face.2 as f32);
+    [(canvas.w - TROPHY_EDGE - w).round(), 0.0, w, h]
+}
+
+/// Whether the counter `plate` stays clear of the series header `header` (none: always): it
+/// is hidden rather than drawn over the header.
+pub fn trophy_plate_clear_of(canvas: Canvas, plate: Face, header: Option<Face>) -> bool {
+    header.is_none_or(|(_, w, h)| {
+        let [hx, _, hw, _] = crate::series_header::series_header_rect(canvas, w, h);
+        hx + hw <= trophy_plate_rect(canvas, plate)[0]
+    })
 }
 
 pub fn draw_trophy_plate(canvas: Canvas, face: Option<Face>, out: &mut Vec<Draw>) {
