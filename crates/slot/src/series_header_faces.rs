@@ -1,5 +1,6 @@
 //! The header of an automatic collection's shelf, drawn into one texture: again when the shelf's
-//! name or emblem, the type (pixel mode), the language or the canvas' width changes.
+//! name or emblem, the type (pixel mode), the language, the canvas' width or the room the trophy
+//! counter leaves it changes.
 
 use slot_gfx::{Compositor, TexId};
 use slot_ui::i18n::{lang, Lang};
@@ -36,7 +37,13 @@ impl SeriesHeaderSync {
             }
             return;
         };
-        let canvas_w = app.canvas().w;
+        // Set beside the trophy counter when it shows: a long name is cut sooner.
+        let canvas = app.canvas();
+        let counter = app
+            .achievements()
+            .plate_face()
+            .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0]);
+        let canvas_w = slot_ui::series_header_room(canvas.w, counter);
         let key = HeaderKey {
             name,
             emblem,

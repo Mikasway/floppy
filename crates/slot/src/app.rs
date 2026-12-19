@@ -9303,7 +9303,12 @@ impl App {
                         slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
                     }
                     self.draw_kid_icon(out);
-                    slot_ui::draw_trophy_plate(self.canvas(), self.ach.plate_face(), out);
+                    // Never over the series header: hidden rather.
+                    let header = self.series_header.filter(|_| self.on_auto());
+                    let plate = self.ach.plate_face().filter(|plate| {
+                        slot_ui::trophy_plate_clear_of(self.canvas(), *plate, header)
+                    });
+                    slot_ui::draw_trophy_plate(self.canvas(), plate, out);
                 }
                 if let Some(picker) = self.core_picker_shown() {
                     let lift = lift_of(picker.openness(self.now()));
