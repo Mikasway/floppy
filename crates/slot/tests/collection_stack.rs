@@ -361,3 +361,90 @@ fn collections_mode_never_boots_onto_a_hidden_system_shelf() {
     );
     assert_eq!(a.shelf_platform_name(), Some("Favorites"));
 }
+
+/// Castlevania, Golden Sun and Finished ticked, Golden Sun finished.
+fn finished_state(state: SlotState) -> SlotState {
+    SlotState {
+        finished: vec![gba(GS)],
+        ..state
+    }
+}
+
+fn finished_card() -> TempDir {
+    let d = bare_card();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(
+        d.path().join("Config/series.txt"),
+        "Castlevania\nGolden Sun\nFinished Games\n",
+    )
+    .unwrap();
+    d
+}
+
+#[test]
+fn the_old_finished_collection_as_last_shelf_comes_back_as_completed() {
+    let d = finished_card();
+    let a = boot_with(
+        d.path(),
+        finished_state(SlotState {
+            shelf: Some("collection/Finished Games".into()),
+            shelf_cart: Some(gba(GS)),
+            ..one_favorite()
+        }),
+    );
+    assert_eq!(a.shelf_key(), "auto/finished");
+    assert_eq!(a.shelf_platform_name(), Some("Completed"));
+}
+
+#[test]
+fn the_old_finished_collection_as_kid_shelf_comes_back_as_completed() {
+    let d = finished_card();
+    let a = boot_with(
+        d.path(),
+        finished_state(SlotState {
+            kid_shelf: "Finished Games".into(),
+            ..one_favorite()
+        }),
+    );
+    assert_eq!(a.kid_shelf_text(), "Completed");
+}
+
+#[test]
+fn the_old_finished_collection_on_the_stack_comes_back_as_completed() {
+    let d = finished_card();
+    let mut a = boot_with(
+        d.path(),
+        finished_state(SlotState {
+            shelf: Some("gb".into()),
+            collection: Some("collection/Finished Games".into()),
+            ..one_favorite()
+        }),
+    );
+    let stack = ["Favorites", "Castlevania", "Golden Sun", "Completed"];
+    for _ in 0..12 {
+        if a.shelf_platform_name().is_some_and(|n| stack.contains(&n)) {
+            break;
+        }
+        press(&mut a, Btn::R1);
+    }
+    assert_eq!(a.shelf_platform_name(), Some("Completed"));
+}
+
+#[test]
+fn b_in_collections_mode_ends_the_edit_on_a_collection() {
+    let d = card();
+    let mut a = boot_with(d.path(), collections_mode(one_favorite()));
+    go_to(&mut a, "Favorites");
+    common::hold(&mut a, Btn::Select, 800);
+    press(&mut a, Btn::Select);
+    assert!(a.edit().is_some());
+    go_to(&mut a, "Game Boy");
+    press(&mut a, Btn::B);
+    assert!(a.edit().is_none());
+    assert!(
+        a.shelf_platform_name()
+            .is_some_and(|n| ["Favorites", "Castlevania", "Golden Sun"].contains(&n)),
+        "landed on {:?}",
+        a.shelf_platform_name()
+    );
+}
