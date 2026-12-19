@@ -360,7 +360,7 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
         "etagere-tres-long" => wall(
             &mut faces,
             &mut out,
-            "\u{c9}dition sp\u{e9}ciale : The Legend of Zelda, A Link to the Past & Four Swords",
+            "\u{c9}dition fran\u{e7}aise : \u{e7}a, The Legend of Zelda, A Link to the Past & Four Swords",
             None,
         ),
         "menu-principal" => menu(&mut faces, &mut out, QuickRow::MAIN[0], false, &[]),

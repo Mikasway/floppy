@@ -282,32 +282,45 @@ fn the_keyboard_keeps_its_letters_and_their_case_in_pixel_mode() {
     pixel_mode(true, || assert_eq!(keyboard_cases(), BASE_PIXEL_KEYBOARD));
 }
 
-/// A title on two lines in pixel mode: every pixel of its accents and of its comma's tail is in
-/// the face (the face pixels counted, the shadow left out).
+/// A shelf title in pixel mode, on one line (T2 x3) and on two (T2 x2): every pixel of its
+/// accents, its tails (comma, cedilla) and their shadow is in the face. The face is checked
+/// against the same lines drawn with room to spare.
 #[test]
-fn a_two_line_title_keeps_its_accents_and_tails() {
+fn a_title_keeps_its_accents_tails_and_shadow() {
     pixel_mode(true, || {
-        let title =
-            "\u{c9}dition sp\u{e9}ciale : The Legend of Zelda, A Link to the Past & Four Swords";
-        let face = title_line_face(title);
         let font = label_font().unwrap();
-        let layout = lettering::fit_title(font, title, 560.0, 24.0, 14.0);
-        assert_eq!(
-            (layout.lettering, layout.lines.len()),
-            (Some(Size::T2X2), 2)
-        );
-        let k = 2;
-        let want: usize = layout
-            .lines
-            .iter()
-            .flat_map(|l| l.chars())
-            .map(|c| lettering::glyph_pixels(Face::Title, c).len() * k * k)
-            .sum();
-        let lit = face
-            .rgba
-            .chunks_exact(4)
-            .filter(|p| p[3] == 255 && p[..3] != [0, 0, 0])
-            .count();
-        assert_eq!(lit, want, "letters cut in a face {} tall", face.h);
+        for (title, size, lines) in [
+            ("Fran\u{e7}ais, \u{e7}a marche", Size::T2X3, 1),
+            (
+                "\u{c9}dition fran\u{e7}aise : \u{e7}a, The Legend of Zelda, A Link to the Past",
+                Size::T2X2,
+                2,
+            ),
+        ] {
+            let face = title_line_face(title);
+            let layout = lettering::fit_title(font, title, 560.0, 24.0, 14.0);
+            assert_eq!(
+                (layout.lettering, layout.lines.len()),
+                (Some(size), lines),
+                "{title}"
+            );
+            let (w, h) = (face.w, face.h + 64);
+            let mut roomy = vec![0u8; (w * h * 4) as usize];
+            lettering::draw(&mut roomy, w, h, &layout, size, [0xff, 0xff, 0xff], None);
+            let count = |rgba: &[u8], black: bool| {
+                rgba.chunks_exact(4)
+                    .filter(|p| p[3] == 255 && (p[..3] == [0, 0, 0]) == black)
+                    .count()
+            };
+            for black in [false, true] {
+                assert_eq!(
+                    count(&face.rgba, black),
+                    count(&roomy, black),
+                    "{title}: {} cut in a face {} tall",
+                    if black { "shadow" } else { "letters" },
+                    face.h
+                );
+            }
+        }
     });
 }

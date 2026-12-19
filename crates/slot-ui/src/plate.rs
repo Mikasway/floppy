@@ -242,8 +242,8 @@ pub fn title_line_face(text: &str) -> UndoFace {
         .map(|l| lettering::width(font, &layout, l))
         .fold(0.0, f32::max);
     let w = (ink.ceil() as u32).clamp(1, TITLE_LINE_MAX_W as u32);
-    // In pixel mode the face holds the accents over the first line and the tails (Q, comma)
-    // under the last, the shadow included: nothing of the letters is cut.
+    // In pixel mode the face holds the accents over the first line and the tails (Q, comma,
+    // cedilla) under the last with their shadow: nothing of the letters or shadow is cut.
     let h = match (text::pixel(), layout.lines.len()) {
         (false, _) => TITLE_LINE_H,
         (true, 1) => PIXEL_TITLE_LINE_H,
@@ -254,11 +254,11 @@ pub fn title_line_face(text: &str) -> UndoFace {
     UndoFace { rgba, w, h }
 }
 
-/// One line of T2 x3: three font pixels above it for an accent, three under it for a tail and
-/// its shadow.
-const PIXEL_TITLE_LINE_H: u32 = 9 + 24 + 9;
-/// Two lines of T2 x2, a line's pitch apart, with the same room above and under.
-const PIXEL_TITLE_LINES_H: u32 = 6 + 16 + 20 + 6;
+/// One line of T2 x3 with four font pixels under it: a cedilla's three rows and its shadow's
+/// row. The capitals are centred, so the same room is above (an accent takes three).
+const PIXEL_TITLE_LINE_H: u32 = 12 + 24 + 12;
+/// Two lines of T2 x2, a line's pitch apart, with the same four font pixels above and under.
+const PIXEL_TITLE_LINES_H: u32 = 8 + 16 + 20 + 8;
 
 pub fn title_face(text: &str) -> UndoFace {
     let mut rgba = vec![0u8; (TITLE_W * TITLE_H * 4) as usize];
