@@ -129,7 +129,7 @@ play
 	|| fail "a save on the card was overwritten by the console's"
 [ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ] || fail "the console's memory stick was moved or replaced"
 [ "$(cat "$VENDOR/PSP/SAVEDATA/BOTH/DATA.BIN")" = console ] || fail "a save the card already had was taken off the console"
-grep -q "some saves stayed in $VENDOR/PSP" "$TMP/out.log" || fail "the log does not say saves stayed on the console"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "the console's saves are all on the card and no marker says so"
 [ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card after the move"
 
 # A read-only console keeps what was copied from it: a save the player then deletes on the card
@@ -143,6 +143,21 @@ echo console > "$VENDOR/PSP/SAVEDATA/GONE/DATA.BIN"
 rm -rf "$CARD/Saves/PSP/SAVEDATA/GONE"
 play
 [ -e "$CARD/Saves/PSP/SAVEDATA/GONE" ] && fail "a save the player deleted came back from the console"
+
+# A console save that could not reach the card (here a file stands where its folder goes) is
+# tried again at the next launch.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/BLOCKED" "$CARD/Saves/PSP/SAVEDATA"
+echo console > "$VENDOR/PSP/SAVEDATA/BLOCKED/DATA.BIN"
+echo obstacle > "$CARD/Saves/PSP/SAVEDATA/BLOCKED"
+play
+[ -e "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] && fail "a save that could not be moved was marked as merged"
+grep -q "some saves stayed in $VENDOR/PSP" "$TMP/out.log" || fail "the log does not say a save stayed on the console"
+rm -f "$CARD/Saves/PSP/SAVEDATA/BLOCKED"
+play
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/BLOCKED/DATA.BIN" 2>/dev/null)" = console ] \
+	|| fail "a save that could not be moved was not tried again"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once every console save is on the card"
 
 # Saves an earlier psp.sh let PPSSPP write in System/PPSSPP/PSP, which an update clears.
 setup

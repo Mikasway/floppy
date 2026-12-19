@@ -55,8 +55,9 @@ export SDL_GAMECONTROLLERCONFIG="${SDL_GAMECONTROLLERCONFIG:-1900000001000000010
 # a folder under /run. The settings shipped in System/PPSSPP/PSP/SYSTEM are copied there once;
 # after that they are the player's. Saves an earlier PPSSPP left in System/PPSSPP/PSP move
 # there, never overwriting. Those Anbernic's own PPSSPP left on the console
-# (/mnt/vendor/deep/ppsspp/PSP) are copied once per card, never overwriting, and left in place
-# when the console's storage is read-only.
+# (/mnt/vendor/deep/ppsspp/PSP) move there once per card, never overwriting (copied, and left
+# in place, when the console's storage is read-only). The marker is the card's: a card moved to
+# another console does not pick up that console's Anbernic saves.
 VENDOR="${AGS_PPSSPP_STICK:-/mnt/vendor/deep/ppsspp}"
 XDGH="${AGS_PPSSPP_XDG:-/run/slot-ppsspp}"
 STICK="$SD/Saves/PSP"
@@ -92,13 +93,20 @@ memstick() {
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
 	# Once per card (the marker): on a read-only console the saves stay there too, and a save the
-	# player deletes later on the card must not come back. Never stops the link below.
+	# player deletes later on the card must not come back. The marker waits until every save
+	# left on the console is also on the card: one that could not be moved (card full...) is
+	# tried again next time. Never stops the link below.
 	vmark="$STICK/SYSTEM/vendor-merged"
 	if [ ! -e "$vmark" ] && [ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ]; then
 		merge "$VENDOR/PSP"
-		(cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*') | grep -q . \
-			&& echo "memory stick: some saves stayed in $VENDOR/PSP"
-		date '+%F %T' > "$vmark"
+		missing="$( (cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*') | while IFS= read -r f; do
+			[ -e "$STICK/$f" ] || echo "$f"
+		done)"
+		if [ -n "$missing" ]; then
+			echo "memory stick: some saves stayed in $VENDOR/PSP, tried again next time"
+		else
+			date '+%F %T' > "$vmark"
+		fi
 	fi
 	link "$XDGH/ppsspp/PSP"
 }
