@@ -4,8 +4,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use slot_ui::text::{label_font, line_width, set_pixel};
 use slot_ui::{
-    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_rect,
-    Canvas, Draw, Emblem, TexId, UndoFace, HEADER_H,
+    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
+    series_header_rect, Canvas, Draw, Emblem, TexId, UndoFace, HEADER_H,
 };
 
 static TYPE: Mutex<()> = Mutex::new(());
@@ -198,15 +198,53 @@ fn the_frame_is_rim_gold_fillet_ground_with_its_corners_cut() {
 }
 
 #[test]
-fn a_long_name_fits_a_640_canvas() {
-    let _g = classic();
-    for w in [640.0, 720.0] {
-        let f = series_header_face("The Legend of Zelda", Some(Emblem::Zelda), w);
-        assert!(f.w as f32 <= w - 32.0, "{} wide on {w}", f.w);
+fn a_name_too_long_for_the_canvas_is_cut_with_an_ellipsis_never_wider_than_the_room() {
+    let guard = classic();
+    let long = "Final Fantasy Crystal Chronicles Ring of Fates, Echoes of Time and My Life as a King";
+    for pixel in [false, true] {
+        set_pixel(pixel);
+        for cw in [640.0, 720.0] {
+            let f = series_header_face(long, Some(Emblem::FinalFantasy), cw);
+            assert!(f.w as f32 <= cw - 32.0, "{} wide on {cw} (pixel {pixel})", f.w);
+            let shown = series_header_name(long, Some(Emblem::FinalFantasy), cw);
+            assert!(shown.ends_with('\u{2026}'), "cut without an ellipsis: {shown}");
+        }
     }
-    let long = "Final Fantasy Crystal Chronicles Ring of Fates";
-    let f = series_header_face(long, None, 640.0);
-    assert!(f.w as f32 <= 640.0 - 32.0, "a longer name ran out: {}", f.w);
+    set_pixel(false);
+    drop(guard);
+}
+
+#[test]
+fn every_series_name_and_completed_fits_whole_on_640_and_720() {
+    let guard = classic();
+    let table = include_str!("../../slot-store/data/series.txt");
+    let mut names: Vec<&str> = table
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.split_once('=').map(|(name, _)| name.trim()))
+        .filter(|name| !name.is_empty())
+        .collect();
+    names.extend(["Completed", "Terminés"]);
+    let mut cut = Vec::new();
+    for pixel in [false, true] {
+        set_pixel(pixel);
+        for name in &names {
+            let emblem = match *name {
+                "Completed" | "Terminés" => Some(Emblem::Finished),
+                n => series_emblem(n),
+            };
+            for cw in [640.0, 720.0] {
+                if series_header_name(name, emblem, cw).ends_with('\u{2026}') {
+                    cut.push(format!("{name} on {cw} (pixel {pixel})"));
+                }
+            }
+        }
+    }
+    set_pixel(false);
+    drop(guard);
+    assert!(names.len() >= 98, "{} names read", names.len());
+    assert!(cut.is_empty(), "cut: {cut:?}");
 }
 
 #[test]
@@ -220,12 +258,15 @@ fn the_header_is_centred_on_every_canvas_its_middle_46_from_the_top() {
         assert!((x - (cw - w) / 2.0).abs() <= 0.5, "off centre on {cw}x{ch}");
         assert_eq!(x, x.round(), "between pixels on {cw}x{ch}");
         let mut out = Vec::new();
-        draw_series_header(canvas, Some((TexId::from_raw(3), f.w, f.h)), &mut out);
+        draw_series_header(canvas, Some((TexId::from_raw(3), f.w, f.h)), 1.0, &mut out);
         assert!(matches!(out[..], [Draw::Tex { y: 16.0, alpha, .. }] if alpha == 1.0));
     }
     let mut out = Vec::new();
-    draw_series_header(Canvas { w: 720.0, h: 480.0 }, None, &mut out);
+    draw_series_header(Canvas { w: 720.0, h: 480.0 }, None, 1.0, &mut out);
     assert!(out.is_empty());
+    // Dimmed with the row under the core picker.
+    draw_series_header(Canvas { w: 720.0, h: 480.0 }, Some((TexId::from_raw(3), 9, 9)), 0.25, &mut out);
+    assert!(matches!(out[..], [Draw::Tex { alpha, .. }] if alpha == 0.25));
 }
 
 #[test]

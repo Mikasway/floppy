@@ -169,7 +169,7 @@ fn wall(canvas: Canvas, games: Vec<Cart>, below: &str, header: Option<UndoFace>)
     draw_slot_title(canvas, Printed::new(tex, w), 1.0, &mut out);
     if let Some(face) = header {
         let face = faces.face(face);
-        draw_series_header(canvas, Some(face), &mut out);
+        draw_series_header(canvas, Some(face), 1.0, &mut out);
     }
     let ink = footer_ink(false);
     let (clock, cw, _) = faces.face(hud_word("11:56", ink));

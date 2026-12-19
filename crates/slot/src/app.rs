@@ -9277,7 +9277,11 @@ impl App {
                     }
                 }
                 if self.on_auto() {
-                    slot_ui::draw_series_header(self.canvas(), self.series_header, out);
+                    // Dimmed with the row while the core picker is open.
+                    let dim = self.core_picker_shown().map_or(1.0, |picker| {
+                        1.0 + (CORE_PICKER_DIM - 1.0) * ease(picker.openness(self.now()))
+                    });
+                    slot_ui::draw_series_header(self.canvas(), self.series_header, dim, out);
                 }
                 if self.edit.is_some() && self.core_picker_shown().is_none() {
                     slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out);

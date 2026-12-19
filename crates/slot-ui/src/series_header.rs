@@ -98,8 +98,7 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
             h: 0,
         };
     };
-    let room = (canvas_w - CANVAS_ROOM - (lead + HEADER_PAD) as f32).max(1.0);
-    let layout = name_layout(font, name, room);
+    let layout = name_layout(font, name, name_room(lead, canvas_w));
     let line = layout.lines.first().map_or("", String::as_str);
     let tw = text::line_width(font, line, layout.px, layout.tracking).ceil() as u32;
     let (w, h) = (lead + tw + HEADER_PAD, HEADER_H);
@@ -112,25 +111,59 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
     UndoFace { rgba, w, h }
 }
 
+/// The room the name has on a canvas `canvas_w` wide, after `lead` (the pad and the emblem).
+fn name_room(lead: u32, canvas_w: f32) -> f32 {
+    (canvas_w - CANVAS_ROOM - (lead + HEADER_PAD) as f32).max(1.0)
+}
+
+/// The name as the header shows it on a canvas `canvas_w` wide: whole, or cut with an ellipsis.
+pub fn series_header_name(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> String {
+    let Some(font) = text::label_font() else {
+        return String::new();
+    };
+    let ew = emblem.and_then(emblem_pixels).map_or(0, |(_, w, _)| w + EMBLEM_GAP);
+    let layout = name_layout(font, name, name_room(HEADER_PAD + ew, canvas_w));
+    layout.lines.into_iter().next().unwrap_or_default()
+}
+
 /// The name on one line: in pixel mode at twice the font's pixel size, or once when that does
-/// not fit (never a size in between); in the label font shrunk as far as it must.
+/// not fit (never a size in between); in the label font shrunk as far as it must. Still too
+/// long at the smallest size, it is cut and ends in an ellipsis: never wider than `room`.
 fn name_layout(font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
-    if !text::pixel() {
-        return text::fit_verbatim(font, name, room, 1, NAME_PX, NAME_MIN_PX);
-    }
-    let upper = name.to_uppercase();
-    for px in [PIXEL_NAME_PX, PIXEL_NAME_MIN_PX] {
+    let upper = name.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
+    let (px, tracking) = if text::pixel() {
         // Two of the font's pixels between letters, on its grid.
-        let tracking = 2.0 * px / text::PIXEL_EM;
-        if px == PIXEL_NAME_MIN_PX || text::line_width(font, &upper, px, tracking) <= room {
-            return text::Layout {
-                lines: vec![upper],
-                px,
-                tracking,
-            };
+        let tracking = |px: f32| 2.0 * px / text::PIXEL_EM;
+        let px = match text::line_width(font, &upper, PIXEL_NAME_PX, tracking(PIXEL_NAME_PX)) <= room {
+            true => PIXEL_NAME_PX,
+            false => PIXEL_NAME_MIN_PX,
+        };
+        (px, tracking(px))
+    } else {
+        let layout = text::fit_verbatim(font, name, room, 1, NAME_PX, NAME_MIN_PX);
+        if layout.lines.first() == Some(&upper) {
+            return layout;
         }
+        (NAME_MIN_PX, text::tracking_for(NAME_MIN_PX))
+    };
+    text::Layout {
+        lines: vec![cut_to(font, &upper, px, tracking, room)],
+        px,
+        tracking,
     }
-    unreachable!("the last size is always taken")
+}
+
+/// `line` as it is when it fits `room`, else as many of its letters as fit with an ellipsis.
+fn cut_to(font: &fontdue::Font, line: &str, px: f32, tracking: f32, room: f32) -> String {
+    if text::line_width(font, line, px, tracking) <= room {
+        return line.to_string();
+    }
+    let chars: Vec<char> = line.chars().collect();
+    (0..chars.len())
+        .rev()
+        .map(|n| format!("{}\u{2026}", chars[..n].iter().collect::<String>().trim_end()))
+        .find(|cut| text::line_width(font, cut, px, tracking) <= room)
+        .unwrap_or_default()
 }
 
 /// The frame, outside in: rim, gold (its lowest rows in shade), fillet, ground.
@@ -222,7 +255,13 @@ pub fn series_header_rect(canvas: Canvas, w: u32, h: u32) -> [f32; 4] {
     ]
 }
 
-pub fn draw_series_header(canvas: Canvas, face: Option<(TexId, u32, u32)>, out: &mut Vec<Draw>) {
+/// `alpha` dims it with the row (under the core picker).
+pub fn draw_series_header(
+    canvas: Canvas,
+    face: Option<(TexId, u32, u32)>,
+    alpha: f32,
+    out: &mut Vec<Draw>,
+) {
     let Some((tex, w, h)) = face else {
         return;
     };
@@ -233,6 +272,6 @@ pub fn draw_series_header(canvas: Canvas, face: Option<(TexId, u32, u32)>, out: 
         w,
         h,
         tex,
-        alpha: 1.0,
+        alpha: alpha.clamp(0.0, 1.0),
     });
 }

@@ -53,7 +53,8 @@ mod receipt;
 mod refusal;
 mod series_header;
 pub use series_header::{
-    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_rect,
+    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
+    series_header_rect,
     Emblem, HEADER_H,
 };
 mod shelf;
