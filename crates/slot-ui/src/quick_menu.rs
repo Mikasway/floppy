@@ -1533,11 +1533,10 @@ const PANEL_GAP: f32 = 12.0;
 const WARNING_PX: f32 = 22.0;
 const WARNING_GAP: u32 = 10;
 
-/// A value in pixel mode: S2 x3, 18 px capitals, against the labels' T2 x3 (T2 has no whole
-/// size between its 16 and 24 px).
-pub(crate) const PIXEL_VALUE: lettering::Size = lettering::Size::S2X3;
+/// A value in pixel mode: T2 x2, 16 px capitals, against the labels' T3 x2 (20 px).
+pub(crate) const PIXEL_VALUE: lettering::Size = lettering::Size::T2X2;
 
-/// A value's one line: S2 x3 in pixel mode, the menu's size in the label mode.
+/// A value's one line: T2 x2 in pixel mode, the menu's size in the label mode.
 fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
     let max_w = OUT_W as f32;
     match (text::pixel(), verbatim) {
@@ -1550,6 +1549,50 @@ fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
 
 pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
     quick_text_face(row.label(), if lit { MENU_INK } else { DIM_INK })
+}
+
+/// The name column of a list whose other column uses `quick_value_face`.
+pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
+    if text::pixel() {
+        quick_text_face(label, if lit { MENU_INK } else { DIM_INK })
+    } else {
+        quick_value_face(label, lit)
+    }
+}
+
+/// Keep only whole letters from the cached label and leave room for three pixel dots.
+fn draw_short_pixel_label(
+    out: &mut Vec<Draw>,
+    row: QuickRow,
+    face: (TexId, u32, u32),
+    left: f32,
+    y: f32,
+    room: f32,
+    lit: bool,
+) {
+    let size = lettering::size_for(MENU_PX);
+    let dot = "...";
+    let tail = lettering::advance_px(size, dot);
+    if room < tail as f32 {
+        return;
+    }
+    let label = crate::i18n::tr(row.label()).to_uppercase();
+    let mut prefix = label.split_whitespace().collect::<Vec<_>>().join(" ");
+    let gap = lettering::gap_px(size);
+    let kept = loop {
+        let w = lettering::pen_px(size, &prefix);
+        if w == 0 || (w + gap + tail) as f32 <= room {
+            break w;
+        }
+        prefix.pop();
+        prefix.truncate(prefix.trim_end().len());
+    };
+    if kept > 0 {
+        // The pixel-font shadow fits in the same one-cell gap as the next letter.
+        crate::list_parts::draw_fitted_label(out, face, left, y, (kept + gap) as f32);
+    }
+    let x = left + if kept > 0 { (kept + gap) as f32 } else { 0.0 };
+    lettering::draw_dots(out, size, x, y, face.2, lit);
 }
 
 fn cap_centre(label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
@@ -2083,20 +2126,6 @@ impl QuickMenu<'_> {
         for row in shown.into_iter().skip(start).take(len) {
             let y = quick_row_top_at(self.canvas, row, self.row, self.hidden) + TYPE_DROP;
             let lit = row == self.row;
-            let mut label_end = QUICK_LABEL_X;
-            if let Some(&(tex, w, h)) = faces.labels.get(row.index()).map(|l| &l[lit as usize]) {
-                let x = match row.centred() {
-                    true => self.canvas.centred(group_w),
-                    false => QUICK_LABEL_X - pad,
-                };
-                label_end = x + w as f32 - pad;
-                push(out, tex, x, y, w, h);
-                if lit {
-                    let (tex, pw, ph) = faces.pointer;
-                    let px = x + pad - POINTER_GAP - pw as f32;
-                    push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
-                }
-            }
             let value = match row {
                 QuickRow::DateTime => self.clock.map(|c| c[lit as usize]),
                 QuickRow::Wallpaper => self.wallpaper.map(|c| c[lit as usize]),
@@ -2131,9 +2160,36 @@ impl QuickMenu<'_> {
                     .and_then(|v| faces.values.get(v.index()))
                     .map(|v| v[lit as usize]),
             };
+            let pixel = text::pixel();
+            let mut label_end = QUICK_LABEL_X;
+            if let Some(&(tex, w, h)) = faces.labels.get(row.index()).map(|l| &l[lit as usize]) {
+                let x = match row.centred() {
+                    true => self.canvas.centred(group_w),
+                    false => QUICK_LABEL_X - pad,
+                };
+                label_end = x + w as f32 - pad;
+                let available = value.filter(|_| pixel).map_or(f32::INFINITY, |(_, vw, _)| {
+                    (right - (vw as f32 - pad)).round() + pad - QUICK_VALUE_GAP
+                });
+                if label_end > available {
+                    let left = x.round() + pad;
+                    draw_short_pixel_label(out, row, (tex, w, h), left, y, available - left, lit);
+                } else {
+                    push(out, tex, x, y, w, h);
+                }
+                if lit {
+                    let (tex, pw, ph) = faces.pointer;
+                    let px = x + pad - POINTER_GAP - pw as f32;
+                    push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
+                }
+            }
             let Some((tex, w, h)) = value else {
                 continue;
             };
+            if pixel {
+                push(out, tex, right - (w as f32 - pad), y, w, h);
+                continue;
+            }
             let room = right - label_end - QUICK_VALUE_GAP;
             let s = (room / (w as f32 - 2.0 * pad)).clamp(VALUE_MIN_SCALE, 1.0);
             let (sw, sh) = (w as f32 * s, h as f32 * s);

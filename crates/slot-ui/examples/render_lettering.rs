@@ -5,9 +5,8 @@
 //!
 //! `cargo run -p slot-ui --example render_lettering -- <folder> [prefix]` writes
 //! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s. With
-//! the prefix `police20` it writes T3's plates instead: both variants' alphabets, today's size
-//! over the two variants, and menu lists with their real values at 640 and 720 wide (run it
-//! without `SLOT_LANG`).
+//! the prefix `police20` it writes T3's alphabet and comparison plates without `SLOT_LANG`.
+//! Add a width (640 or 720) after the prefix for the menu comparison set.
 
 use std::path::Path;
 
@@ -149,10 +148,16 @@ fn carts(stems: &[&str]) -> Vec<Cart> {
         .collect()
 }
 
-fn wall(faces: &mut Faces, out: &mut Vec<Draw>, title: &str, header: Option<UndoFace>) {
+fn wall(
+    faces: &mut Faces,
+    out: &mut Vec<Draw>,
+    title: &str,
+    header: Option<UndoFace>,
+    canvas: Canvas,
+) {
     let (paper, pw, ph) = decode_png_bytes(SLOT_WALLPAPER_PNG).unwrap();
     let paper = faces.add(pw, ph, paper);
-    draw_ground(CANVAS, Some((paper, pw)), out);
+    draw_ground(canvas, Some((paper, pw)), out);
     let mut shelf = Shelf::new(carts(&["Metroid Fusion", "Golden Sun", "Advance Wars"]));
     let ids = shelf.carts.iter().map(|c| {
         let f = cart_face(c);
@@ -166,17 +171,17 @@ fn wall(faces: &mut Faces, out: &mut Vec<Draw>, title: &str, header: Option<Undo
         faces.add(SLOT_W, SLOT_H, slot_back().to_vec()),
         faces.add(SLOT_W, SLOT_H, slot_front().to_vec()),
     );
-    shelf.draw(CANVAS, 0.0, Some(slot), out);
+    shelf.draw(canvas, 0.0, Some(slot), out);
     let (tex, w, h) = faces.face(title_line_face(title));
-    draw_slot_title(CANVAS, Printed::new(tex, w), h, 1.0, out);
+    draw_slot_title(canvas, Printed::new(tex, w), h, 1.0, out);
     if let Some(face) = header {
         let face = faces.face(face);
-        draw_series_header(CANVAS, Some(face), 1.0, out);
+        draw_series_header(canvas, Some(face), 1.0, out);
     }
-    footer(faces, out);
+    footer(faces, out, canvas);
 }
 
-fn footer(faces: &mut Faces, out: &mut Vec<Draw>) {
+fn footer(faces: &mut Faces, out: &mut Vec<Draw>, canvas: Canvas) {
     let ink = footer_ink(false);
     let (clock, cw, _) = faces.face(hud_word("20:12", ink));
     let gauge = Gauge {
@@ -184,7 +189,7 @@ fn footer(faces: &mut Faces, out: &mut Vec<Draw>) {
         percent: Printed::default(),
         display: Default::default(),
     };
-    draw_footer(CANVAS, gauge, None, Printed::new(clock, cw), ink, out);
+    draw_footer(canvas, gauge, None, Printed::new(clock, cw), ink, out);
 }
 
 fn ground(faces: &mut Faces) -> Option<MenuGround> {
@@ -261,6 +266,16 @@ fn menu(
     for (r, v) in values {
         vals[r.index()] = Some(*v);
     }
+    let bindings = row.binds().then(|| {
+        let mut rows = vec![None; QuickRow::ALL.len()];
+        rows[row.index()] =
+            Some([false, true].map(|lit| faces.face(quick_value_face("Recording", lit))));
+        rows[QuickRow::ScFastForward.index()] = Some(
+            [false, true]
+                .map(|lit| faces.face(slot_ui::quick_warning_value_face("SEL+START", lit))),
+        );
+        rows
+    });
     let qm = QuickMenu {
         row,
         hidden: &[],
@@ -285,7 +300,7 @@ fn menu(
         gb_overlay: None,
         gbc_overlay: None,
         overlay: None,
-        bound: None,
+        bound: bindings.as_deref(),
         description: None,
         over_game,
         footer_top: 480.0,
@@ -357,18 +372,20 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
     let mut faces = Faces(Vec::new());
     let mut out = Vec::new();
     match name {
-        "etagere-court" => wall(&mut faces, &mut out, "Metroid Fusion", None),
+        "etagere-court" => wall(&mut faces, &mut out, "Metroid Fusion", None, CANVAS),
         "etagere-long" => wall(
             &mut faces,
             &mut out,
             "Final Fantasy I & II - Dawn of Souls",
             None,
+            CANVAS,
         ),
         "etagere-tres-long" => wall(
             &mut faces,
             &mut out,
             "\u{c9}dition fran\u{e7}aise : \u{e7}a, The Legend of Zelda, A Link to the Past & Four Swords",
             None,
+            CANVAS,
         ),
         "menu-principal" => menu(&mut faces, &mut out, QuickRow::MAIN[0], false, &[], CANVAS),
         "menu-reglages" | "menu-reglages-640" => {
@@ -458,11 +475,146 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
                 series_emblem("The Legend of Zelda"),
                 720.0,
             );
-            wall(&mut faces, &mut out, "Zelda - The Minish Cap", Some(header));
+            wall(&mut faces, &mut out, "Zelda - The Minish Cap", Some(header), CANVAS);
         }
         _ => unreachable!(),
     }
     (raster(&out, &faces, CANVAS), 720, 480)
+}
+
+fn comparison_screen(name: &str, canvas: Canvas) -> Vec<u8> {
+    use slot_ui::{
+        quick_list_label_face, sheet_header_face, sheet_mark_face, trophy_badge_face,
+        AchievementSheet, ClockFaces, ClockPicker, ClockScreen, NetLine, NetworkList, SheetLine,
+        TrophyLook,
+    };
+
+    let mut faces = Faces(Vec::new());
+    let mut out = Vec::new();
+    match name {
+        "menu-rapide" => menu(&mut faces, &mut out, QuickRow::States, true, &[], canvas),
+        "raccourcis" => menu(
+            &mut faces,
+            &mut out,
+            QuickRow::ScFastForwardToggle,
+            false,
+            &[],
+            canvas,
+        ),
+        "alimentation" => {
+            let g = ground(&mut faces);
+            slot_ui::draw_menu_ground(canvas, g, &mut out);
+            let f = menu_face("Powering Down");
+            let (tex, w, h) = faces.face(f);
+            out.push(Draw::Tex {
+                x: canvas.centred(w as f32),
+                y: 200.0,
+                w: w as f32,
+                h: h as f32,
+                tex,
+                alpha: 1.0,
+            });
+        }
+        "reglages" => menu(
+            &mut faces,
+            &mut out,
+            QuickRow::ShowTitles,
+            false,
+            &[
+                (QuickRow::PixelMode, QuickValue::On),
+                (QuickRow::Recents, QuickValue::Off),
+                (QuickRow::ShowTitles, QuickValue::On),
+                (QuickRow::KidMode, QuickValue::Off),
+            ],
+            canvas,
+        ),
+        "horloge" => {
+            let picker = ClockPicker::from_ymd(2026, 12, 19);
+            let set = picker.faces();
+            let clock = ClockFaces {
+                rows: set
+                    .rows
+                    .into_iter()
+                    .map(|row| row.map(|pair| pair.map(|f| faces.face(f))))
+                    .collect(),
+                caret: set.caret,
+            };
+            ClockScreen {
+                picker: &picker,
+                faces: Some(&clock),
+                title: Some(faces.face(menu_face("Date & Time"))),
+                pointer: Some(faces.face(quick_pointer_face())),
+                ground: ground(&mut faces),
+                canvas,
+            }
+            .draw(&mut out);
+        }
+        "etagere" => wall(
+            &mut faces,
+            &mut out,
+            "\u{c9}dition fran\u{e7}aise : \u{e7}a marche",
+            None,
+            canvas,
+        ),
+        "succes" => {
+            let title = [false, true].map(|lit| {
+                faces.face(quick_list_label_face(
+                    "\u{c9}chapper au dernier gardien et r\u{e9}veiller le ch\u{e2}teau oubli\u{e9}",
+                    lit,
+                ))
+            });
+            let points = [false, true].map(|lit| faces.face(quick_value_face("25", lit)));
+            let badge = Some(faces.face(trophy_badge_face(TrophyLook::Gold)));
+            let marks = [false, true].map(|unlocked| faces.face(sheet_mark_face(unlocked)));
+            AchievementSheet {
+                header: Some(faces.face(sheet_header_face(
+                    &slot_ui::i18n::tr("Achievements"),
+                    1,
+                    2,
+                ))),
+                lines: &[SheetLine {
+                    badge,
+                    title,
+                    points,
+                    unlocked: true,
+                }],
+                marks: Some(marks),
+                selected: 0,
+                description: None,
+                pointer: Some(faces.face(quick_pointer_face())),
+                ground: ground(&mut faces),
+                canvas,
+                over_game: false,
+            }
+            .draw(&mut out);
+        }
+        "triches" => {
+            let label = [false, true].map(|lit| {
+                faces.face(quick_list_label_face(
+                    "\u{c9}nergie illimit\u{e9}e et protection contre les pi\u{e8}ges du ch\u{e2}teau",
+                    lit,
+                ))
+            });
+            let value = [false, true].map(|lit| faces.face(quick_value_face("On", lit)));
+            NetworkList {
+                lines: &[NetLine {
+                    label,
+                    value: Some(value),
+                    lock: false,
+                    bars: None,
+                }],
+                icons: None,
+                selected: 0,
+                message: None,
+                pointer: Some(faces.face(quick_pointer_face())),
+                ground: ground(&mut faces),
+                canvas,
+            }
+            .draw(&mut out);
+        }
+        _ => unreachable!(),
+    }
+    raster(&out, &faces, canvas)
 }
 
 // ----- T3 (20 px) plates ---------------------------------------------------------------------
@@ -522,10 +674,9 @@ fn stamp(
 }
 
 /// Today's size and the two T3 variants, with their names.
-const CHOICES: [(Size, &str); 3] = [
+const CHOICES: [(Size, &str); 2] = [
     (Size::T2X3, "Aujourd'hui 24 px"),
     (Size::T3X2, "20 px maigre"),
-    (Size::T3_BOLD_X2, "20 px grasse"),
 ];
 
 /// A small caption in S2 x2.
@@ -772,6 +923,31 @@ fn main() {
         Lang::Fr => "fr",
         Lang::En => "en",
     };
+    if let Some(width) = args.next() {
+        let canvas = match width.as_str() {
+            "640" => NARROW,
+            "720" => CANVAS,
+            _ => panic!("expected a width of 640 or 720"),
+        };
+        for name in [
+            "menu-rapide",
+            "raccourcis",
+            "alimentation",
+            "reglages",
+            "horloge",
+            "etagere",
+            "succes",
+            "triches",
+        ] {
+            write_png(
+                &dir.join(format!("{prefix}-{name}-{tongue}-{width}.png")),
+                &comparison_screen(name, canvas),
+                canvas.w as u32,
+                canvas.h as u32,
+            );
+        }
+        return;
+    }
     for name in SCREENS {
         let (px, w, h) = screen(name);
         write_png(

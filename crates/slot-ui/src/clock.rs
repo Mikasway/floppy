@@ -396,19 +396,20 @@ impl ClockPicker {
 
     pub fn faces(&self) -> ClockFaceSet {
         let pair = |text: &str| [false, true].map(|lit| quick_value_face(text, lit));
+        let label = |text: &str| [false, true].map(|lit| crate::quick_list_label_face(text, lit));
         if self.choosing.is_some() {
             let (start, len, _) = self.window();
             let at = self.secs();
             let rows = Zone::ALL[start..start + len]
                 .iter()
-                .map(|z| [pair(z.name()), pair(&offset_text(z.offset_min(at)))])
+                .map(|z| [label(z.name()), pair(&offset_text(z.offset_min(at)))])
                 .collect();
             return ClockFaceSet { rows, caret: None };
         }
         let rows = self
             .rows()
             .iter()
-            .map(|&r| [pair(r.label()), pair(&self.value_text(r))])
+            .map(|&r| [label(r.label()), pair(&self.value_text(r))])
             .collect();
         ClockFaceSet {
             rows,

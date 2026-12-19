@@ -254,9 +254,9 @@ pub fn title_line_face(text: &str) -> UndoFace {
     UndoFace { rgba, w, h }
 }
 
-/// One line of T2 x3 with four font pixels under it: a cedilla's three rows and its shadow's
-/// row. The capitals are centred, so the same room is above (an accent takes three).
-const PIXEL_TITLE_LINE_H: u32 = 12 + 24 + 12;
+/// One line of T3 x2 with four font pixels under it: a cedilla's three rows and its shadow's
+/// row. The capitals are centred, so the same room is above (an accent and its free row).
+const PIXEL_TITLE_LINE_H: u32 = 8 + 20 + 8;
 /// Two lines of T2 x2, a line's pitch apart, with the same four font pixels above and under.
 const PIXEL_TITLE_LINES_H: u32 = 8 + 16 + 20 + 8;
 

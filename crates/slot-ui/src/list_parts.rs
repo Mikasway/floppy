@@ -8,7 +8,7 @@ use crate::power_menu::MENU_PAD;
 use crate::quick_menu::{DIM_INK, QUICK_PITCH, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
 
 /// A row's name from `left`, scaled down to fit `room`, cut at its end when even that is not
-/// enough.
+/// enough (in pixel mode only cut, on a whole pixel).
 pub(crate) fn draw_fitted_label(
     out: &mut Vec<Draw>,
     (tex, w, h): NetFace,
@@ -18,11 +18,20 @@ pub(crate) fn draw_fitted_label(
 ) {
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
-    let s = (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0);
+    let pixel = crate::text::pixel();
+    let s = if pixel {
+        1.0
+    } else {
+        (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0)
+    };
     let (sw, sh) = (w as f32 * s, h as f32 * s);
     let ly = (y + (h as f32 - sh) / 2.0).round();
     let lx = left - pad * s;
     let shown = (room + pad * s).min(sw);
+    let shown = match pixel {
+        true => shown.floor().max(0.0),
+        false => shown,
+    };
     match shown < sw {
         true => out.push(Draw::Part {
             x: lx.round(),

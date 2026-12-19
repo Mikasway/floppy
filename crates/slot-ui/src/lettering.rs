@@ -1,10 +1,10 @@
-//! Pixel mode's own lettering: two bitmap fonts drawn only at whole scales, so every one of
+//! Pixel mode's own lettering: bitmap fonts drawn only at whole scales, so every one of
 //! their pixels is a square of screen pixels and no edge ever lands between two.
 //!
 //! T2 (titles) is eight rows tall, shaded top to bottom, with a black drop shadow one font
-//! pixel down and right. S2 (small words) is six rows tall, flat, with the same shadow. Both
-//! are capitals only. A text takes T2 x3 when it fits, else a smaller whole size, else wraps:
-//! never a size in between.
+//! pixel down and right. T3 (menu labels and titles) is ten rows tall with the same shading.
+//! S2 (small words) is six rows tall and flat. All are capitals only. Text that doesn't fit
+//! can step down to a smaller whole size or wrap.
 //!
 //! In the label mode (pixel mode off) every function here hands over to [`crate::text`]
 //! untouched, so nothing it draws changes.
@@ -25,8 +25,6 @@ pub enum Face {
     Small,
     /// T3: ten rows, shaded like T2.
     Tall,
-    /// T3 bold: T3 with thicker letters and digits.
-    TallBold,
 }
 
 /// A face at a whole scale: each of its pixels is `scale` screen pixels square.
@@ -53,10 +51,6 @@ impl Size {
         face: Face::Tall,
         scale: 2,
     };
-    pub const T3_BOLD_X2: Size = Size {
-        face: Face::TallBold,
-        scale: 2,
-    };
     pub const S2X2: Size = Size {
         face: Face::Small,
         scale: 2,
@@ -74,13 +68,13 @@ impl Size {
 }
 
 /// Largest first: the sizes a text steps down through.
-const LADDER: [Size; 3] = [Size::T2X3, Size::T2X2, Size::S2X2];
+const LADDER: [Size; 3] = [Size::T3X2, Size::T2X2, Size::S2X2];
 
 /// The size that stands in for a label-font size: menus (30 px) and titles (24 px) take
-/// T2 x3, values and messages (18 to 22 px) T2 x2, legends and small words S2 x2.
+/// T3 x2 (20 px), values and messages (18 to 22 px) T2 x2, legends and small words S2 x2.
 pub fn size_for(px: f32) -> Size {
     if px >= 24.0 {
-        Size::T2X3
+        Size::T3X2
     } else if px >= 18.0 {
         Size::T2X2
     } else {
@@ -125,13 +119,19 @@ impl BitFont {
     }
 }
 
+const ALIASES: &[(char, char)] = &[
+    ('\u{2019}', '\''),
+    ('\u{2018}', '\''),
+    ('\u{ab}', '"'),
+    ('\u{bb}', '"'),
+    ('\u{201c}', '"'),
+    ('\u{201d}', '"'),
+    ('\u{2013}', '-'),
+    ('\u{2014}', '-'),
+];
+
 fn alias(ch: char) -> Option<char> {
-    Some(match ch {
-        '\u{2019}' | '\u{2018}' => '\'',
-        '\u{ab}' | '\u{bb}' | '\u{201c}' | '\u{201d}' => '"',
-        '\u{2013}' | '\u{2014}' => '-',
-        _ => return None,
-    })
+    ALIASES.iter().find_map(|&(key, target)| (key == ch).then_some(target))
 }
 
 /// Rows of `#` (lit) and `.` (clear), top first, separated by spaces.
@@ -685,146 +685,6 @@ const T3: &[(char, &str)] = &[
     ('\u{a2}', "...##. .##### ##.... ##.... ##.... ##.... .##### ...##."),
 ];
 
-/// T3 bold: the letters and digits over T3's, 8 wide (M and W 10) with 3-pixel stems, 2-pixel
-/// counters and 2-row bars; the rest is T3's.
-const T3_BOLD: &[(char, &str)] = &[
-    (
-        'A',
-        ".######. ######## ###..### ###..### ######## ######## ###..### ###..### ###..### ###..###",
-    ),
-    (
-        'B',
-        "#######. ######## ###..### ###..### #######. ######## ###..### ###..### ######## #######.",
-    ),
-    (
-        'C',
-        ".####### ######## ###..... ###..... ###..... ###..... ###..... ###..... ######## .#######",
-    ),
-    (
-        'D',
-        "######.. #######. ###..### ###..### ###..### ###..### ###..### ###..### #######. ######..",
-    ),
-    (
-        'E',
-        "######## ######## ###..... ###..... #######. #######. ###..... ###..... ######## ########",
-    ),
-    (
-        'F',
-        "######## ######## ###..... ###..... #######. #######. ###..... ###..... ###..... ###.....",
-    ),
-    (
-        'G',
-        ".####### ######## ###..... ###..... ###.#### ###.#### ###..### ###..### ######## .#######",
-    ),
-    (
-        'H',
-        "###..### ###..### ###..### ###..### ######## ######## ###..### ###..### ###..### ###..###",
-    ),
-    ('I', "##### ##### .###. .###. .###. .###. .###. .###. ##### #####"),
-    (
-        'J',
-        "...##### ...##### .....### .....### .....### .....### ###..### ###..### ######## .######.",
-    ),
-    (
-        'K',
-        "###..### ###.###. ######.. #####... ####.... ####.... #####... ######.. ###.###. ###..###",
-    ),
-    (
-        'L',
-        "###..... ###..... ###..... ###..... ###..... ###..... ###..... ###..... ######## ########",
-    ),
-    (
-        'M',
-        "###....### ####..#### ########## ###.##.### ###.##.### ###.##.### ###....### ###....### ###....### ###....###",
-    ),
-    (
-        'N',
-        "###..### ####.### ####.### ######## ######## ###.#### ###.#### ###..### ###..### ###..###",
-    ),
-    (
-        'O',
-        ".######. ######## ###..### ###..### ###..### ###..### ###..### ###..### ######## .######.",
-    ),
-    (
-        'P',
-        "#######. ######## ###..### ###..### ######## #######. ###..... ###..... ###..... ###.....",
-    ),
-    (
-        'Q',
-        ".######. ######## ###..### ###..### ###..### ###..### ###..### ###.#### ######## .####### .....###",
-    ),
-    (
-        'R',
-        "#######. ######## ###..### ###..### ######## #######. ###.###. ###..### ###..### ###..###",
-    ),
-    (
-        'S',
-        ".####### ######## ###..... ###..... #######. .####### .....### .....### ######## #######.",
-    ),
-    ('T', "####### ####### ..###.. ..###.. ..###.. ..###.. ..###.. ..###.. ..###.. ..###.."),
-    (
-        'U',
-        "###..### ###..### ###..### ###..### ###..### ###..### ###..### ###..### ######## .######.",
-    ),
-    (
-        'V',
-        "###..### ###..### ###..### ###..### ###..### ###..### .######. ..####.. ..####.. ...##...",
-    ),
-    (
-        'W',
-        "###....### ###....### ###....### ###....### ###.##.### ###.##.### ########## ########## ####..#### ###....###",
-    ),
-    (
-        'X',
-        "###..### ###..### .######. .######. ..####.. ..####.. .######. .######. ###..### ###..###",
-    ),
-    (
-        'Y',
-        "###..### ###..### ###..### ######## .######. ..####.. ..####.. ..####.. ..####.. ..####..",
-    ),
-    (
-        'Z',
-        "######## ######## .....### ....###. ...###.. ..###... .###.... ###..... ######## ########",
-    ),
-    (
-        '0',
-        ".######. ######## ###..### ###..### ###.#### ####.### ###..### ###..### ######## .######.",
-    ),
-    ('1', ".###. ####. ####. .###. .###. .###. .###. .###. ##### #####"),
-    (
-        '2',
-        ".######. ######## ###..### .....### ....#### ...####. ..####.. .####... ######## ########",
-    ),
-    (
-        '3',
-        "#######. ######## .....### .....### ..#####. ..###### .....### .....### ######## #######.",
-    ),
-    (
-        '4',
-        "###..### ###..### ###..### ###..### ###..### ######## ######## .....### .....### .....###",
-    ),
-    (
-        '5',
-        "######## ######## ###..... ###..... #######. ######## .....### .....### ######## #######.",
-    ),
-    (
-        '6',
-        ".######. #######. ###..... ###..... #######. ######## ###..### ###..### ######## .######.",
-    ),
-    (
-        '7',
-        "######## ######## .....### ....###. ...###.. ..###... ..###... ..###... ..###... ..###...",
-    ),
-    (
-        '8',
-        ".######. ######## ###..### ###..### .######. ######## ###..### ###..### ######## .######.",
-    ),
-    (
-        '9',
-        ".######. ######## ###..### ###..### ######## .####### .....### .....### .####### .######.",
-    ),
-];
-
 /// T3's accents: three rows (the diaeresis and the tilde two), to read on ten-row capitals.
 const T3_MARKS: &[(Mark, &str)] = &[
     (Mark::Acute, "...## ..##. .##.."),
@@ -839,14 +699,10 @@ fn font(face: Face) -> &'static BitFont {
     static TITLE: OnceLock<BitFont> = OnceLock::new();
     static SMALL: OnceLock<BitFont> = OnceLock::new();
     static TALL: OnceLock<BitFont> = OnceLock::new();
-    static TALL_BOLD: OnceLock<BitFont> = OnceLock::new();
     match face {
         Face::Title => TITLE.get_or_init(|| build(8, 1, 4, T2, T2_MARKS)),
         Face::Small => SMALL.get_or_init(|| build(6, 1, 3, S2, S2_MARKS)),
         Face::Tall => TALL.get_or_init(|| build(10, 1, 4, T3, T3_MARKS)),
-        Face::TallBold => {
-            TALL_BOLD.get_or_init(|| build(10, 1, 4, &[T3, T3_BOLD].concat(), T3_MARKS))
-        }
     }
 }
 
@@ -859,6 +715,15 @@ pub fn has_glyph(face: Face, ch: char) -> bool {
 /// The glyph's lit pixels at scale 1, as (x, y) from the capitals' top left.
 pub fn glyph_pixels(face: Face, ch: char) -> Vec<(i32, i32)> {
     font(face).glyph(ch).px.clone()
+}
+
+/// Encoded characters, including the punctuation aliases used by the renderer.
+pub fn supported_chars(face: Face) -> Vec<char> {
+    let f = font(face);
+    let mut chars: Vec<_> = f.glyphs.keys().copied().collect();
+    chars.extend(ALIASES.iter().map(|&(ch, _)| ch).filter(|&ch| has_glyph(face, ch)));
+    chars.sort_unstable();
+    chars
 }
 
 // ----- measuring and fitting ---------------------------------------------------------------
@@ -888,7 +753,13 @@ pub fn cap_top(size: Size, h: u32, lines: usize) -> i32 {
     let n = lines.max(1) as i32;
     let block = size.cap_px() as i32 + (n - 1) * size.line_pitch() as i32;
     let top = (h as i32 - block) / 2;
-    top.max((3 * k).min(h as i32 - block - k))
+    // The rows an accent takes over the capitals with its free row: three in T2 and S2, four
+    // in T3.
+    let accent = match size.face {
+        Face::Tall => 4,
+        Face::Title | Face::Small => 3,
+    };
+    top.max((accent * k).min(h as i32 - block - k))
 }
 
 /// The capitals' middle row in a face `h` tall holding one line.
@@ -954,7 +825,7 @@ pub fn fit_verbatim_at(s: &str, max_w: f32, size: Size) -> Layout {
     fit_upper(&s.to_uppercase(), max_w, 1, &[size])
 }
 
-/// A title: T2 x3 when it fits on one line, else T2 x2, else two lines of T2 x2. In the label
+/// A title: T3 x2 when it fits on one line, else T2 x2, else two lines of T2 x2. In the label
 /// mode it is [`text::fit`] on one line.
 pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
     if !text::pixel() {
@@ -964,7 +835,7 @@ pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> 
         &crate::i18n::tr(s).to_uppercase(),
         max_w,
         2,
-        &[Size::T2X3, Size::T2X2],
+        &[Size::T3X2, Size::T2X2],
     )
 }
 
@@ -1178,6 +1049,45 @@ fn fill(dst: &mut [u8], w: u32, h: u32, x: i32, y: i32, k: i32, c: [u8; 3]) {
     }
 }
 
+/// Draw the T3 ellipsis beside a shortened cached label. Its dots are the same two-cell
+/// squares as the full stop in T3, including the lower two shades of a selected label.
+pub(crate) fn draw_dots(
+    out: &mut Vec<crate::Draw>,
+    size: Size,
+    x: f32,
+    y: f32,
+    h: u32,
+    lit: bool,
+) {
+    let k = size.scale as f32;
+    let y = y + cap_top(size, h, 1) as f32 + size.cap_px() as f32 - 2.0 * k;
+    let rgba = |rgb: [u8; 3]| {
+        let [r, g, b] = rgb.map(|c| f32::from(c) / 255.0);
+        [r, g, b, 1.0]
+    };
+    for i in 0..3 {
+        let x = x + i as f32 * 3.0 * k;
+        if lit {
+            out.push(crate::Draw::Rect {
+                x: x + k,
+                y: y + k,
+                w: 2.0 * k,
+                h: 2.0 * k,
+                colour: rgba(SHADOW),
+            });
+        }
+        for (row, ink) in WHITE_RAMP[6..].iter().enumerate() {
+            out.push(crate::Draw::Rect {
+                x: x + if lit { 0.0 } else { k / 2.0 },
+                y: y + row as f32 * k,
+                w: 2.0 * k,
+                h: k,
+                colour: rgba(if lit { *ink } else { DIM_INK }),
+            });
+        }
+    }
+}
+
 /// Draws a bitmap-font layout on RGBA: the shadow (light inks only), then the face, T2 shaded
 /// row by row, S2 flat. Every pixel is opaque: the edges are hard.
 pub fn draw(
@@ -1198,7 +1108,7 @@ pub fn draw(
         }
     }
     let shades = match (size.face, lit) {
-        (Face::Title | Face::Tall | Face::TallBold, true) => Some(ramp(ink)),
+        (Face::Title | Face::Tall, true) => Some(ramp(ink)),
         _ => None,
     };
     // T3's ten rows take T2's eight shades, spread from the top row to the bottom one.

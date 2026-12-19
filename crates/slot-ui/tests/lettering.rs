@@ -102,13 +102,13 @@ fn every_glyph_is_drawn_at_a_whole_scale() {
 }
 
 #[test]
-fn a_title_takes_t2_x3_then_x2_then_two_lines_of_x2() {
+fn a_title_takes_t3_x2_then_t2_x2_then_two_lines_of_t2_x2() {
     pixel_mode(true, || {
         let font = label_font().unwrap();
         let fit = |s: &str| lettering::fit_title(font, s, 560.0, 24.0, 14.0);
         let short = fit("Metroid Fusion");
-        assert_eq!((short.lettering, short.lines.len()), (Some(Size::T2X3), 1));
-        let long = fit("Final Fantasy I & II - Dawn of Souls");
+        assert_eq!((short.lettering, short.lines.len()), (Some(Size::T3X2), 1));
+        let long = fit("Final Fantasy IV Advance - Special Edition");
         assert_eq!((long.lettering, long.lines.len()), (Some(Size::T2X2), 1));
         let longest = fit("The Legend of Zelda - A Link to the Past & Four Swords");
         assert_eq!(
@@ -154,8 +154,8 @@ fn an_accent_over_a_menu_line_is_never_cut() {
             let inked =
                 |y: &u32| (0..face.w).any(|x| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
             let rows: Vec<u32> = (0..face.h).filter(inked).collect();
-            // T2 x3: the accent's two rows and the row under it, the capitals, the shadow.
-            let whole = 3 * 3 + 8 * 3 + 3;
+            // T3 x2: the accent's three rows and the row under it, the capitals, the shadow.
+            let whole = 4 * 2 + 10 * 2 + 2;
             assert_eq!(rows.last().unwrap() - rows[0] + 1, whole, "{word}: cut");
         }
     });
@@ -290,7 +290,7 @@ fn a_title_keeps_its_accents_tails_and_shadow() {
     pixel_mode(true, || {
         let font = label_font().unwrap();
         for (title, size, lines) in [
-            ("Fran\u{e7}ais, \u{e7}a marche", Size::T2X3, 1),
+            ("Fran\u{e7}ais, \u{e7}a marche", Size::T3X2, 1),
             (
                 "\u{c9}dition fran\u{e7}aise : \u{e7}a, The Legend of Zelda, A Link to the Past",
                 Size::T2X2,
@@ -325,24 +325,22 @@ fn a_title_keeps_its_accents_tails_and_shadow() {
     });
 }
 
-/// A value beside its label is S2 x3 in pixel mode: 18 px capitals, the whole size nearest
-/// the label mode's values (T2 has none between 16 and 24 px).
+/// A value beside its label is T2 x2 in pixel mode: 16 px capitals, under the labels' 20.
 #[test]
-fn a_value_is_eighteen_pixels_tall_at_a_whole_scale() {
+fn a_value_is_sixteen_pixels_tall_at_a_whole_scale() {
     pixel_mode(true, || {
         for text in ["5 min", "LCD", "1.5\u{d7}", "10"] {
             let face = slot_ui::quick_value_face(text, true);
-            let ink = [0xf6, 0xf4, 0xef];
             let rows: Vec<u32> = (0..face.h)
                 .filter(|y| {
                     (0..face.w).any(|x| {
                         let i = ((y * face.w + x) * 4) as usize;
-                        face.rgba[i + 3] == 255 && face.rgba[i..i + 3] == ink
+                        face.rgba[i + 3] == 255 && face.rgba[i..i + 3] != [0, 0, 0]
                     })
                 })
                 .collect();
-            assert_eq!(rows.len(), 18, "{text}: {rows:?}");
-            assert_eq!(rows[17] - rows[0], 17, "{text}: a gap in {rows:?}");
+            assert_eq!(rows.len(), 16, "{text}: {rows:?}");
+            assert_eq!(rows[15] - rows[0], 15, "{text}: a gap in {rows:?}");
         }
     });
 }
@@ -372,8 +370,8 @@ fn an_unchosen_row_is_darker_than_the_chosen_one_throughout() {
     });
 }
 
-/// T3 and its bold.
-const T3_FACES: [Face; 2] = [Face::Tall, Face::TallBold];
+/// T3, the labels' face in pixel mode.
+const T3_FACES: [Face; 1] = [Face::Tall];
 
 /// T3 draws exactly the characters T2 draws.
 #[test]
@@ -456,7 +454,7 @@ fn a_t3_accent_is_three_rows_over_a_free_one() {
 #[test]
 fn t3_at_scale_two_is_twenty_pixels() {
     pixel_mode(true, || {
-        for size in [Size::T3X2, Size::T3_BOLD_X2] {
+        for size in [Size::T3X2] {
             assert_eq!(size.cap_px(), 20);
             let layout = lettering::fit_at("Mode \u{c9}tag\u{e8}re", 720.0, size);
             let (w, h) = (lettering::advance_px(size, &layout.lines[0]), 48);

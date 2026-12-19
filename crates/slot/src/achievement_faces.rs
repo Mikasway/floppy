@@ -7,7 +7,7 @@ use std::path::Path;
 
 use slot_gfx::{Compositor, TexId};
 use slot_ui::{
-    achievement_badge_face, net_window, quick_description_face, quick_value_face,
+    achievement_badge_face, net_window, quick_description_face, quick_list_label_face, quick_value_face,
     sheet_header_face, sheet_mark_face, trophy_badge_face, trophy_plate_face, unlock_popup_face,
     SheetLine, TrophyLook, UndoFace, BADGE_PX,
 };
@@ -206,7 +206,7 @@ impl AchievementSync {
             let face = badge(item.badge.as_deref(), !item.unlocked, look);
             let badge = Some(upload(compositor, spare, &face));
             let title = [false, true]
-                .map(|lit| upload(compositor, spare, &quick_value_face(&item.title, lit)));
+                .map(|lit| upload(compositor, spare, &quick_list_label_face(&item.title, lit)));
             let points = item.points.to_string();
             let points =
                 [false, true].map(|lit| upload(compositor, spare, &quick_value_face(&points, lit)));
