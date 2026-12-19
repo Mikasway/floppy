@@ -95,7 +95,6 @@ struct Glyph {
 struct BitFont {
     cap: u32,
     gap: u32,
-    space: u32,
     glyphs: HashMap<char, Glyph>,
 }
 
@@ -175,7 +174,6 @@ fn build(
     BitFont {
         cap,
         gap,
-        space,
         glyphs,
     }
 }
