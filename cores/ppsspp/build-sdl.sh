@@ -12,7 +12,7 @@
 # MALI_SO   libmali.so.0 from the console (/usr/lib/), only read for the names of its GL
 #           functions: stub libEGL/libGLESv2 carrying them are made to link against.
 #
-# Needs git, cmake, ninja, readelf (or $READELF), tar, and zig: $ZIG, else zig on the PATH,
+# Needs git, cmake, ninja, readelf (or $READELF), and zig: $ZIG, else zig on the PATH,
 # else the ziglang Python package (python3 -m ziglang, as tools/build-geolith.py does).
 # Runs on Linux, and on Windows with Git Bash. README.md says why each option is there.
 set -eu
@@ -27,7 +27,7 @@ done
 SDL_SO="$(cd "$(dirname "$SDL_SO")" && pwd)/$(basename "$SDL_SO")"
 MALI_SO="$(cd "$(dirname "$MALI_SO")" && pwd)/$(basename "$MALI_SO")"
 READELF=${READELF:-readelf}
-for tool in git cmake ninja tar "$READELF"; do
+for tool in git cmake ninja "$READELF"; do
 	command -v "$tool" > /dev/null 2>&1 || { echo "$tool not found on the PATH" >&2; exit 1; }
 done
 
@@ -64,17 +64,26 @@ fetch() { # URL COMMIT DIR: one commit, without history
 	git -C "$3" fetch -q --depth 1 "$1" "$2"
 	git -C "$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
 }
+# The marker is written once the clone, its submodules and the patch are all done: a tree left
+# by a run that stopped halfway would build without ASSETS_DIR, and nothing would tell.
+if [ -d ppsspp-src ] && [ ! -f ppsspp-src.ready ]; then
+	echo "ppsspp-src was not finished by an earlier run: delete $W/ppsspp-src and run again" >&2
+	exit 1
+fi
 [ -d ppsspp-src ] || {
 	git -c advice.detachedHead=false clone --depth 1 --branch v1.20.4 https://github.com/hrydgard/ppsspp ppsspp-src
 	(cd ppsspp-src && git submodule update --init --depth 1 && cd ext/armips && git submodule update --init --depth 1)
 	(cd ppsspp-src && git apply "$HERE/floppy-sdl.patch")
+	touch ppsspp-src.ready
 }
 pin ppsspp-src fa50bb1976065c4f8b1b47af227d367fe9771555
 mkdir -p dl
 [ -d dl/SDL2 ] || git -c advice.detachedHead=false clone --depth 1 --branch release-2.28.5 https://github.com/libsdl-org/SDL dl/SDL2
 pin dl/SDL2 15ead9a40d09a1eb9972215cceac2bf29c9b77f6
 fetch https://github.com/KhronosGroup/EGL-Registry aa39a34729e6d20b0b982e279c351976a5c91075 dl/EGL-Registry
+pin dl/EGL-Registry aa39a34729e6d20b0b982e279c351976a5c91075
 fetch https://github.com/KhronosGroup/OpenGL-Registry 6af574a14089ccfee87efe230ebcdd8742859813 dl/OpenGL-Registry
+pin dl/OpenGL-Registry 6af574a14089ccfee87efe230ebcdd8742859813
 
 # 2. SDL headers with a hand-written SDL_config.h (the console's SDL is prebuilt), and the
 #    Khronos EGL/KHR/GLES2/GLES3 headers.
