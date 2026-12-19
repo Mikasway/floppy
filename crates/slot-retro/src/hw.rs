@@ -52,6 +52,9 @@ pub(crate) static HW_FRAMES: AtomicU64 = AtomicU64::new(0);
 pub(crate) static DUPES: AtomicU64 = AtomicU64::new(0);
 pub(crate) static RUN_NS: AtomicU64 = AtomicU64::new(0);
 pub(crate) static RUN_MAX_NS: AtomicU64 = AtomicU64::new(0);
+/// Stereo frames of sound the core produced: PPSSPP makes them in emulated time, so their rate
+/// over the core's sample rate is the emulator's real speed, whatever frames it skips.
+pub(crate) static AUDIO_FRAMES: AtomicU64 = AtomicU64::new(0);
 static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub(crate) fn note_run(ns: u64) {
@@ -62,7 +65,7 @@ pub(crate) fn note_run(ns: u64) {
 
 /// Logs the counters every 5 s (from the emulator's thread, after a retro_run), `fps` being the
 /// game's own rate: 100 % speed is `fps` retro_run calls a second.
-pub(crate) fn tick(fps: f64) {
+pub(crate) fn tick(fps: f64, sample_rate: f64) {
     let mut since = SINCE.lock().unwrap_or_else(|e| e.into_inner());
     let now = Instant::now();
     let Some(start) = *since else {
@@ -80,6 +83,12 @@ pub(crate) fn tick(fps: f64) {
     let ns = RUN_NS.swap(0, Ordering::Relaxed);
     let max = RUN_MAX_NS.swap(0, Ordering::Relaxed);
     let rate = runs as f64 / secs;
+    let sound = AUDIO_FRAMES.swap(0, Ordering::Relaxed) as f64 / secs;
+    eprintln!(
+        "slot: psp-gpu: {secs:.1} s: emulated speed {:.1} % ({sound:.0} sound frames/s of \
+         {sample_rate:.0})",
+        if sample_rate > 0.0 { sound * 100.0 / sample_rate } else { 0.0 },
+    );
     eprintln!(
         "slot: psp-gpu: {secs:.1} s: runs {rate:.2}/s ({:.1} % of {fps:.2}), gpu frames {:.2}/s, \
          dupes {:.2}/s, run avg {:.2} ms max {:.2} ms",

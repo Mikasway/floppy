@@ -660,6 +660,9 @@ unsafe extern "C" fn audio_sample(left: i16, right: i16) {
 unsafe extern "C" fn audio_batch(data: *const i16, frames: usize) -> usize {
     if !data.is_null() {
         with_host(|h| {
+            if h.hw_live {
+                crate::hw::AUDIO_FRAMES.fetch_add(frames as u64, Ordering::Relaxed);
+            }
             h.audio
                 .extend_from_slice(std::slice::from_raw_parts(data, frames * 2))
         });
@@ -1459,7 +1462,7 @@ impl RetroCore for LibretroCore {
         }
         if hw {
             crate::hw::note_run(began.elapsed().as_nanos() as u64);
-            crate::hw::tick(self.av.fps);
+            crate::hw::tick(self.av.fps, self.av.sample_rate);
         }
     }
 

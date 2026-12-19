@@ -10467,7 +10467,6 @@ impl App {
         }
         // SPIKE (psp-gpu): the marker sends PSP games to the core, drawn on the GPU.
         if slot_gfx::core_gl::offered() {
-            eprintln!("slot: psp: gpu spike, playing on the core");
             return false;
         }
         // psp.sh leaves this when PPSSPP could not start at all: the core plays instead.
