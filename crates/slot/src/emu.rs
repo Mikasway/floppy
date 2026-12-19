@@ -912,6 +912,13 @@ impl Worker {
                             }
                         }
                         None => {
+                            // SPIKE (psp-gpu): as ProtoZero, a core falling behind the sound is
+                            // told an underrun is likely, which is what PPSSPP's auto frameskip
+                            // listens to.
+                            if slot_gfx::core_gl::live() && speed == Speed::Normal {
+                                let low = drc_target(ring.capacity_frames()) / 2;
+                                core.set_frame_skip(ring.queued_frames() < low);
+                            }
                             if preempt.frames() > 0 {
                                 preempt.before_frame(core.as_mut(), raw, phase);
                                 core.set_frame_skip(!last);

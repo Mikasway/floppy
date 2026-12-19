@@ -55,6 +55,8 @@ pub(crate) static RUN_MAX_NS: AtomicU64 = AtomicU64::new(0);
 /// Stereo frames of sound the core produced: PPSSPP makes them in emulated time, so their rate
 /// over the core's sample rate is the emulator's real speed, whatever frames it skips.
 pub(crate) static AUDIO_FRAMES: AtomicU64 = AtomicU64::new(0);
+/// Frames handed to the compositor (drawn and not skipped): what the player sees.
+pub(crate) static SHOWN: AtomicU64 = AtomicU64::new(0);
 static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub(crate) fn note_run(ns: u64) {
@@ -86,8 +88,9 @@ pub(crate) fn tick(fps: f64, sample_rate: f64) {
     let sound = AUDIO_FRAMES.swap(0, Ordering::Relaxed) as f64 / secs;
     eprintln!(
         "slot: psp-gpu: {secs:.1} s: emulated speed {:.1} % ({sound:.0} sound frames/s of \
-         {sample_rate:.0})",
+         {sample_rate:.0}), shown {:.1}/s",
         if sample_rate > 0.0 { sound * 100.0 / sample_rate } else { 0.0 },
+        SHOWN.swap(0, Ordering::Relaxed) as f64 / secs,
     );
     eprintln!(
         "slot: psp-gpu: {secs:.1} s: runs {rate:.2}/s ({:.1} % of {fps:.2}), gpu frames {:.2}/s, \

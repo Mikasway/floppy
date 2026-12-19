@@ -456,6 +456,7 @@ unsafe extern "C" fn video_refresh(
         if let Some(skipping) = live {
             crate::hw::HW_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             if !skipping {
+                crate::hw::SHOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if let Some(p) = crate::hw::provider() {
                     (p.finish)(width, height);
                 }
