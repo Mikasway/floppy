@@ -2,7 +2,7 @@
 // drawing in pixel mode never reaches another.
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use slot_ui::text::{label_font, line_width, set_pixel};
+use slot_ui::text::set_pixel;
 use slot_ui::{
     draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
     series_header_rect, Canvas, Draw, Emblem, TexId, UndoFace, HEADER_H,
@@ -17,6 +17,8 @@ fn classic() -> MutexGuard<'static, ()> {
 }
 
 const WIDE: f32 = 720.0;
+/// The ground the name and the emblem sit in: the frame's 40 rows less its three bottom layers.
+const GROUND: u32 = 34;
 
 fn px(f: &UndoFace, x: u32, y: u32) -> [u8; 4] {
     let i = ((y * f.w + x) * 4) as usize;
@@ -30,18 +32,6 @@ fn ink_columns(f: &UndoFace, from: u32) -> (u32, u32) {
     let first = (from..f.w).find(|x| white(*x)).expect("the name has ink");
     let last = (0..f.w).rev().find(|x| white(*x)).unwrap();
     (first, last + 1)
-}
-
-/// The name's width at full size: 34 px in the label font, 28 px (twice its own) in the pixel
-/// font, two of its pixels between letters.
-fn name_width(name: &str) -> u32 {
-    let font = label_font().unwrap();
-    let upper = name.to_uppercase();
-    let w = match slot_ui::text::pixel() {
-        true => line_width(font, &upper, 28.0, 4.0),
-        false => line_width(font, &upper, 34.0, 3.0),
-    };
-    w.ceil() as u32
 }
 
 /// The rows holding the name's white ink: top, bottom (exclusive).
@@ -73,9 +63,9 @@ fn six_series_and_finished_have_an_emblem_the_rest_none() {
 fn the_emblems_keep_their_own_size() {
     let _g = classic();
     for (emblem, w, h) in [
-        (Emblem::FinalFantasy, 26, 36),
+        (Emblem::FinalFantasy, 22, 28),
         (Emblem::Castlevania, 34, 20),
-        (Emblem::Zelda, 18, 36),
+        (Emblem::Zelda, 18, 28),
         (Emblem::Mario, 28, 28),
         (Emblem::Pokemon, 28, 28),
         (Emblem::MegaMan, 28, 24),
@@ -90,48 +80,62 @@ fn the_emblems_keep_their_own_size() {
 fn with_an_emblem_the_frame_holds_pad_emblem_gap_name_pad() {
     let _g = classic();
     let f = series_header_face("Final Fantasy", Some(Emblem::FinalFantasy), WIDE);
-    let tw = name_width("Final Fantasy");
     assert_eq!(f.h, HEADER_H);
-    assert_eq!(f.w, 30 + 26 + 14 + tw + 30);
-    // The emblem: from x 30, in the frame's middle (36 tall: rows 12 to 48).
+    // The emblem: from x 33, in the middle of the ground (28 tall: rows 3 to 30).
     let (rgba, ew, eh) = emblem_pixels(Emblem::FinalFantasy).unwrap();
     let opaque = (0..eh)
         .flat_map(|y| (0..ew).map(move |x| (x, y)))
         .find(|(x, y)| rgba[((y * ew + x) * 4 + 3) as usize] == 0xff)
         .unwrap();
-    let (x, y) = (30 + opaque.0, (HEADER_H - eh) / 2 + opaque.1);
+    let (x, y) = (33 + opaque.0, (GROUND - eh) / 2 + opaque.1);
     let i = ((opaque.1 * ew + opaque.0) * 4) as usize;
     assert_eq!(px(&f, x, y)[..3], rgba[i..i + 3], "the emblem is not where it goes");
-    let (first, last) = ink_columns(&f, 30 + 26);
-    assert!(first >= 30 + 26 + 14, "the name ran over the emblem at {first}");
-    assert!(f.w - last >= 18, "the name ran into the frame's right side");
+    // 14 from the emblem to the name, and as much ground after the name as before the emblem.
+    let (first, last) = ink_columns(&f, 33 + 22);
+    assert!((68..=70).contains(&first), "the name starts at {first}");
+    assert!((32..=34).contains(&(f.w - last)), "{} after the name, 33 before the emblem", f.w - last);
 }
 
 #[test]
 fn without_an_emblem_the_name_sits_alone_in_the_middle() {
     let _g = classic();
     let f = series_header_face("Kirby", None, WIDE);
-    let tw = name_width("Kirby");
-    assert_eq!(f.w, 30 + tw + 30, "a hole was kept for an emblem");
     let (first, last) = ink_columns(&f, 0);
     let (left, right) = (first as i32, (f.w - last) as i32);
-    assert!((left - right).abs() <= 2, "off centre: {left} left, {right} right");
+    assert!((32..=34).contains(&left), "a hole was kept for an emblem: {left}");
+    assert!((left - right).abs() <= 1, "off centre: {left} left, {right} right");
 }
 
 #[test]
-fn the_name_s_capitals_are_24_tall_in_the_frame_s_middle_and_20_in_pixel_mode() {
+fn the_name_s_capitals_sit_in_the_middle_of_the_ground_22_tall_and_20_in_pixel_mode() {
     let guard = classic();
     let plain = series_header_face("KIRBY", None, WIDE);
     set_pixel(true);
     let pixel = series_header_face("KIRBY", None, WIDE);
     set_pixel(false);
     drop(guard);
-    for (f, tall) in [(&plain, 23..=25), (&pixel, 20..=20)] {
-        let (top, bottom) = ink_rows(f, 0);
-        assert!(tall.contains(&(bottom - top)), "capitals {} tall", bottom - top);
-        let (above, below) = (top as i32, (f.h - bottom) as i32);
-        assert!((above - below).abs() <= 1, "{above} above, {below} below");
+    let (top, bottom) = ink_rows(&plain, 0);
+    assert!((22..=23).contains(&(bottom - top)), "label capitals {} tall", bottom - top);
+    let (above, below) = (top as i32, (GROUND - bottom) as i32);
+    assert!((above - below).abs() <= 1, "{above} above, {below} below");
+    assert_eq!(ink_rows(&pixel, 0), (7, 27), "pixel capitals rows 7 to 26");
+    // The shadow, 2 down, stays in the ground: to row 28 in pixel mode (inside its cut corners).
+    let black_row = |y: u32| (8..pixel.w - 8).any(|x| px(&pixel, x, y)[..3] == [0, 0, 0]);
+    assert!(black_row(28) && !(29..GROUND).any(black_row), "the pixel shadow is not rows to 28");
+}
+
+#[test]
+fn an_accent_runs_up_to_the_top_edge_the_capitals_kept_in_the_middle() {
+    let guard = classic();
+    for pixel in [false, true] {
+        set_pixel(pixel);
+        let f = series_header_face("Terminés", None, WIDE);
+        let (top, bottom) = ink_rows(&f, 0);
+        assert!(top <= 1, "the accent is not at the top edge (pixel {pixel}): {top}");
+        assert_eq!(bottom, ink_rows(&series_header_face("Termines", None, WIDE), 0).1);
     }
+    set_pixel(false);
+    drop(guard);
 }
 
 #[test]
@@ -166,10 +170,10 @@ fn in_pixel_mode_every_name_with_an_emblem_keeps_twice_the_font_s_size() {
     ];
     let mut small = Vec::new();
     for (name, emblem) in names {
-        let ew = emblem_pixels(emblem).unwrap().1;
         for cw in [640.0, 720.0] {
+            // At 28 px the capitals end on row 26; at 14 they would be half as tall.
             let f = series_header_face(name, Some(emblem), cw);
-            if f.w != 30 + ew + 14 + name_width(name) + 30 {
+            if ink_rows(&f, 33 + emblem_pixels(emblem).unwrap().1).1 != 27 {
                 small.push(format!("{name} on {cw}"));
             }
         }
@@ -180,21 +184,32 @@ fn in_pixel_mode_every_name_with_an_emblem_keeps_twice_the_font_s_size() {
 }
 
 #[test]
-fn the_frame_is_rim_gold_fillet_ground_with_its_corners_cut() {
+fn the_frame_hangs_from_the_top_rim_gold_fillet_ground_its_bottom_corners_cut() {
     let _g = classic();
     let f = series_header_face("Kirby", None, WIDE);
-    let h = f.h;
-    assert_eq!(px(&f, 0, 0)[3], 0, "the corner is not cut");
-    assert_eq!(px(&f, 1, 1)[3], 0, "the corner is not cut");
-    assert_eq!(px(&f, 2, 0), [0, 0, 0, 0xff], "rim");
-    assert_eq!(px(&f, 10, 1), [0, 0, 0, 0xff], "rim");
-    assert_eq!(px(&f, 10, 2), [0xf0, 0xc8, 0x50, 0xff], "gold");
-    assert_eq!(px(&f, 10, h - 3), [0xb0, 0x7a, 0x20, 0xff], "gold in shade, below");
-    assert_eq!(px(&f, 10, h - 4), [0xb0, 0x7a, 0x20, 0xff], "gold in shade, below");
-    assert_eq!(px(&f, 10, 4), [0, 0, 0, 0xff], "fillet");
-    assert_eq!(px(&f, 10, h - 5), [0, 0, 0, 0xff], "fillet");
-    assert_eq!(px(&f, 10, 6), [0x1a, 0x1a, 0x1d, 0xff], "ground");
-    assert_eq!(px(&f, 10, h / 2), [0x1a, 0x1a, 0x1d, 0xff], "ground");
+    let (w, h) = (f.w, f.h);
+    assert_eq!(h, 40);
+    // No top side: the sides and the ground run up to the top edge.
+    assert_eq!(px(&f, 0, 0), [0, 0, 0, 0xff], "rim, left side, at the top edge");
+    assert_eq!(px(&f, 2, 0), [0xf0, 0xc8, 0x50, 0xff], "gold, left side, at the top edge");
+    assert_eq!(px(&f, 4, 0), [0, 0, 0, 0xff], "fillet, left side, at the top edge");
+    assert_eq!(px(&f, 10, 0), [0x1a, 0x1a, 0x1d, 0xff], "ground at the top edge");
+    assert_eq!(px(&f, w - 1, 0), [0, 0, 0, 0xff], "rim, right side");
+    // Down from the ground: ground to row 33, fillet 2, gold in shade 2, rim 2.
+    assert_eq!(px(&f, 10, 33), [0x1a, 0x1a, 0x1d, 0xff], "ground");
+    for (y, c, what) in [
+        (34, [0, 0, 0], "fillet"),
+        (35, [0, 0, 0], "fillet"),
+        (36, [0xb0, 0x7a, 0x20], "gold in shade"),
+        (37, [0xb0, 0x7a, 0x20], "gold in shade"),
+        (38, [0, 0, 0], "rim"),
+        (39, [0, 0, 0], "rim"),
+    ] {
+        assert_eq!(px(&f, 10, y)[..3], c, "{what} at row {y}");
+    }
+    // The bottom corners cut, the top ones off the screen.
+    assert_eq!(px(&f, 0, h - 1)[3], 0, "the bottom corner is not cut");
+    assert_eq!(px(&f, 1, h - 2)[3], 0, "the bottom corner is not cut");
 }
 
 #[test]
@@ -248,18 +263,18 @@ fn every_series_name_and_completed_fits_whole_on_640_and_720() {
 }
 
 #[test]
-fn the_header_is_centred_on_every_canvas_its_middle_46_from_the_top() {
+fn the_header_is_centred_on_every_canvas_hanging_from_the_top_edge() {
     let _g = classic();
     let f = series_header_face("Final Fantasy", Some(Emblem::FinalFantasy), 640.0);
     for (cw, ch) in [(720.0, 480.0), (640.0, 480.0), (800.0, 600.0)] {
         let canvas = Canvas { w: cw, h: ch };
         let [x, y, w, h] = series_header_rect(canvas, f.w, f.h);
-        assert_eq!((y, h), (16.0, 60.0), "on {cw}x{ch}");
+        assert_eq!((y, h), (0.0, 40.0), "on {cw}x{ch}");
         assert!((x - (cw - w) / 2.0).abs() <= 0.5, "off centre on {cw}x{ch}");
         assert_eq!(x, x.round(), "between pixels on {cw}x{ch}");
         let mut out = Vec::new();
         draw_series_header(canvas, Some((TexId::from_raw(3), f.w, f.h)), 1.0, &mut out);
-        assert!(matches!(out[..], [Draw::Tex { y: 16.0, alpha, .. }] if alpha == 1.0));
+        assert!(matches!(out[..], [Draw::Tex { y: 0.0, alpha, .. }] if alpha == 1.0));
     }
     let mut out = Vec::new();
     draw_series_header(Canvas { w: 720.0, h: 480.0 }, None, 1.0, &mut out);
@@ -275,15 +290,13 @@ fn pixel_mode_keeps_the_frame_and_its_geometry() {
     let plain = series_header_face("Final Fantasy", Some(Emblem::FinalFantasy), WIDE);
     set_pixel(true);
     let pixel = series_header_face("Final Fantasy", Some(Emblem::FinalFantasy), WIDE);
-    let tw = name_width("Final Fantasy");
     set_pixel(false);
     drop(guard);
     assert_eq!(pixel.h, plain.h);
-    assert_eq!(pixel.w, 30 + 26 + 14 + tw + 30);
     assert!((330..=354).contains(&pixel.w), "{} wide, the mockup 342", pixel.w);
-    for (x, y) in [(10, 2), (10, pixel.h - 3), (10, 4), (10, 6)] {
+    for (x, y) in [(2, 0), (10, 36), (10, 34), (10, 0)] {
         assert_eq!(px(&pixel, x, y), px(&plain, x, y), "the frame changed at {x},{y}");
     }
-    let (first, _) = ink_columns(&pixel, 30 + 26);
-    assert!(first >= 30 + 26 + 14);
+    let (first, _) = ink_columns(&pixel, 33 + 22);
+    assert!(first >= 33 + 22 + 14);
 }

@@ -6,14 +6,17 @@ use crate::draw::{Canvas, Draw, TexId};
 use crate::plate::UndoFace;
 use crate::text;
 
-/// The frame's height, its black rim included, and its middle, from the top of the canvas.
-pub const HEADER_H: u32 = 60;
-const HEADER_MID_Y: f32 = 46.0;
+/// The frame hangs from the top of the screen: what shows of it, from the top edge down. It has
+/// no top side: the ground runs up off the screen.
+pub const HEADER_H: u32 = 40;
+/// The ground the emblem and the name sit in: the frame's height less its three bottom layers.
+const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
 /// From the frame's outer edge to the emblem (or the name), and from the emblem to the name.
-const HEADER_PAD: u32 = 30;
+const HEADER_PAD: u32 = 33;
 const EMBLEM_GAP: u32 = 14;
-/// The label font's capitals are 0.714 of its size: 34 px sets them 24 px tall, 20 px 14 tall.
-const NAME_PX: f32 = 34.0;
+/// The label font's capitals are 0.714 of its size: 31 px sets them 22 px tall (24 would push
+/// an accent off the top edge), 20 px 14 tall.
+const NAME_PX: f32 = 31.0;
 const NAME_MIN_PX: f32 = 20.0;
 /// The pixel font only at whole multiples of its own pixel size, so every edge stays hard:
 /// twice (capitals 20 px tall), else once.
@@ -99,15 +102,15 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
         };
     };
     let layout = name_layout(font, name, name_room(lead, canvas_w));
-    let line = layout.lines.first().map_or("", String::as_str);
-    let tw = text::line_width(font, line, layout.px, layout.tracking).ceil() as u32;
-    let (w, h) = (lead + tw + HEADER_PAD, HEADER_H);
+    let name = SetName::of(font, &layout);
+    // The pads run to the name's own ink, so emblem and name sit in the middle of the ground.
+    let (w, h) = (lead + name.ink_w + HEADER_PAD, HEADER_H);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     frame(&mut rgba, w, h);
     if let Some((px, pw, ph)) = &emblem {
-        put(&mut rgba, w, px, *pw, *ph, HEADER_PAD, (h - ph) / 2);
+        put(&mut rgba, w, px, *pw, *ph, HEADER_PAD, GROUND_H.saturating_sub(*ph) / 2);
     }
-    name_ink(&mut rgba, w, h, &layout, lead as f32);
+    name.stamp(&mut rgba, w, h, lead as i32);
     UndoFace { rgba, w, h }
 }
 
@@ -166,24 +169,33 @@ fn cut_to(font: &fontdue::Font, line: &str, px: f32, tracking: f32, room: f32) -
         .unwrap_or_default()
 }
 
-/// The frame, outside in: rim, gold (its lowest rows in shade), fillet, ground.
+/// The frame, outside in: rim, gold (its lowest rows in shade), fillet, ground. Each layer is
+/// drawn whole as if the frame went on above the top edge, which cuts its top side and top
+/// corners off: only the sides and the bottom show, its bottom corners cut.
 fn frame(rgba: &mut [u8], w: u32, h: u32) {
     use look::*;
-    let mut cut_rect = |x: u32, y: u32, rw: u32, rh: u32, c: [u8; 3]| {
-        fill(rgba, w, x + CUT, y, rw - 2 * CUT, rh, c);
-        fill(rgba, w, x, y + CUT, rw, rh - 2 * CUT, c);
+    let (w, h) = (w as i32, h as i32);
+    let (cut, l, shade) = (CUT as i32, LAYER as i32, GOLD_SHADE_H as i32);
+    // Where the frame would start above the screen (far enough that even the ground's cut
+    // corners are off it), and its whole height.
+    let top = -3 * l - cut;
+    let whole = h - top;
+    let mut cut_rect = |x: i32, y: i32, rw: i32, rh: i32, c: [u8; 3]| {
+        fill(rgba, w, h, x + cut, y, rw - 2 * cut, rh, c);
+        fill(rgba, w, h, x, y + cut, rw, rh - 2 * cut, c);
     };
-    let l = LAYER;
-    cut_rect(0, 0, w, h, RIM);
-    cut_rect(l, l, w - 2 * l, h - 2 * l, GOLD);
-    cut_rect(l, h - l - GOLD_SHADE_H, w - 2 * l, GOLD_SHADE_H, GOLD_SHADE);
-    cut_rect(2 * l, 2 * l, w - 4 * l, h - 4 * l, FILLET);
-    cut_rect(3 * l, 3 * l, w - 6 * l, h - 6 * l, GROUND);
+    cut_rect(0, top, w, whole, RIM);
+    cut_rect(l, top + l, w - 2 * l, whole - 2 * l, GOLD);
+    cut_rect(l, h - l - shade, w - 2 * l, shade, GOLD_SHADE);
+    cut_rect(2 * l, top + 2 * l, w - 4 * l, whole - 4 * l, FILLET);
+    cut_rect(3 * l, top + 3 * l, w - 6 * l, whole - 6 * l, GROUND);
 }
 
-fn fill(rgba: &mut [u8], w: u32, x: u32, y: u32, rw: u32, rh: u32, c: [u8; 3]) {
-    for yy in y..y + rh {
-        for xx in x..x + rw {
+/// A rectangle of `c`, what of it is inside the face.
+#[allow(clippy::too_many_arguments)]
+fn fill(rgba: &mut [u8], w: i32, h: i32, x: i32, y: i32, rw: i32, rh: i32, c: [u8; 3]) {
+    for yy in y.max(0)..(y + rh).min(h) {
+        for xx in x.max(0)..(x + rw).min(w) {
             let i = ((yy * w + xx) * 4) as usize;
             rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 0xff]);
         }
@@ -204,55 +216,85 @@ fn put(rgba: &mut [u8], w: u32, src: &[u8], sw: u32, sh: u32, x: u32, y: u32) {
     }
 }
 
-/// The name from `pen`, its capitals in the frame's middle: placed by a capital H's ink, so an
-/// accent above a letter does not push the name down.
-fn name_ink(rgba: &mut [u8], w: u32, h: u32, layout: &text::Layout, pen: f32) {
-    let cap = text::Layout {
-        lines: vec!["H".into()],
-        px: layout.px,
-        tracking: layout.tracking,
-    };
-    let rows = text::coverage_left(w, h, &cap, 0.0);
-    let inked = |y: &u32| rows[(*y * w) as usize..((*y + 1) * w) as usize].iter().any(|a| *a > 0);
-    let (top, bottom) = match ((0..h).find(inked), (0..h).rev().find(inked)) {
-        (Some(t), Some(b)) => (t as i32, b as i32 + 1),
-        _ => (0, h as i32),
-    };
-    let shift = (h as i32 - (bottom - top)) / 2 - top;
-    let cov = text::coverage_left(w, h, layout, pen);
-    stamp(rgba, w, h, &cov, (SHADOW, shift + SHADOW), [0, 0, 0]);
-    stamp(rgba, w, h, &cov, (0, shift), NAME_INK);
+/// The name is set in a strip this tall first, so nothing of it (an accent) is clipped before
+/// it is placed.
+const SET_H: u32 = 96;
+
+/// The name set once in a strip `SET_H` tall: its coverage, where its ink starts and how wide
+/// it is, and how far down it goes for its capitals to sit in the middle of the ground (placed
+/// by a capital H's ink, so an accent above a letter does not push the name down).
+struct SetName {
+    cov: Vec<u8>,
+    cov_w: u32,
+    ink_x: i32,
+    ink_w: u32,
+    shift: i32,
 }
 
-/// `cov` moved by `(dx, dy)`, in `ink`, over what is there.
-fn stamp(rgba: &mut [u8], w: u32, h: u32, cov: &[u8], (dx, dy): (i32, i32), ink: [u8; 3]) {
-    for y in 0..h as i32 {
-        for x in 0..w as i32 {
-            let (fx, fy) = (x - dx, y - dy);
-            if fx < 0 || fy < 0 || fx >= w as i32 || fy >= h as i32 {
-                continue;
-            }
-            let a = cov[(fy as u32 * w + fx as u32) as usize] as u32;
-            if a == 0 {
-                continue;
-            }
-            let d = ((y as u32 * w + x as u32) * 4) as usize;
-            for c in 0..3 {
-                rgba[d + c] = ((ink[c] as u32 * a + rgba[d + c] as u32 * (255 - a)) / 255) as u8;
+impl SetName {
+    fn of(font: &fontdue::Font, layout: &text::Layout) -> SetName {
+        let line = layout.lines.first().map_or("", String::as_str);
+        // Room around the line for a letter reaching out of its advance.
+        let margin = layout.px.ceil() as u32;
+        let cov_w = text::line_width(font, line, layout.px, layout.tracking).ceil() as u32 + 2 * margin;
+        let cov = text::coverage_left(cov_w, SET_H, layout, margin as f32);
+        let column = |x: u32| (0..SET_H).any(|y| cov[(y * cov_w + x) as usize] > 0);
+        let (ink_x, ink_w) = match ((0..cov_w).find(|x| column(*x)), (0..cov_w).rev().find(|x| column(*x))) {
+            (Some(a), Some(b)) => (a as i32, b - a + 1),
+            _ => (0, 0),
+        };
+        let cap = text::Layout {
+            lines: vec!["H".into()],
+            px: layout.px,
+            tracking: layout.tracking,
+        };
+        let rows = text::coverage_left(cov_w, SET_H, &cap, 0.0);
+        // A row half inked or more: where the eye puts the edge of a soft letter.
+        let inked = |y: &u32| (0..cov_w).any(|x| rows[(*y * cov_w + x) as usize] >= 128);
+        let shift = match ((0..SET_H).find(inked), (0..SET_H).rev().find(inked)) {
+            (Some(t), Some(b)) => (GROUND_H as i32 - (b - t + 1) as i32) / 2 - t as i32,
+            _ => 0,
+        };
+        SetName {
+            cov,
+            cov_w,
+            ink_x,
+            ink_w,
+            shift,
+        }
+    }
+
+    /// The name, its ink from `x`, over its black shadow.
+    fn stamp(&self, rgba: &mut [u8], w: u32, h: u32, x: i32) {
+        let dx = x - self.ink_x;
+        self.put(rgba, w, h, (dx + SHADOW, self.shift + SHADOW), [0, 0, 0]);
+        self.put(rgba, w, h, (dx, self.shift), NAME_INK);
+    }
+
+    /// The coverage moved by `(dx, dy)`, in `ink`, over what is there.
+    fn put(&self, rgba: &mut [u8], w: u32, h: u32, (dx, dy): (i32, i32), ink: [u8; 3]) {
+        for y in 0..h as i32 {
+            for x in 0..w as i32 {
+                let (fx, fy) = (x - dx, y - dy);
+                if fx < 0 || fy < 0 || fx >= self.cov_w as i32 || fy >= SET_H as i32 {
+                    continue;
+                }
+                let a = self.cov[(fy as u32 * self.cov_w + fx as u32) as usize] as u32;
+                if a == 0 {
+                    continue;
+                }
+                let d = ((y as u32 * w + x as u32) * 4) as usize;
+                for c in 0..3 {
+                    rgba[d + c] = ((ink[c] as u32 * a + rgba[d + c] as u32 * (255 - a)) / 255) as u8;
+                }
             }
         }
     }
 }
 
-/// Where the header goes: centred, its middle `HEADER_MID_Y` from the top.
+/// Where the header goes: centred, hanging from the top edge.
 pub fn series_header_rect(canvas: Canvas, w: u32, h: u32) -> [f32; 4] {
-    let (w, h) = (w as f32, h as f32);
-    [
-        canvas.centred(w).round(),
-        (HEADER_MID_Y - h / 2.0).round(),
-        w,
-        h,
-    ]
+    [canvas.centred(w as f32).round(), 0.0, w as f32, h as f32]
 }
 
 /// `alpha` dims it with the row (under the core picker).

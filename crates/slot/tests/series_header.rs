@@ -95,7 +95,7 @@ fn the_header_is_drawn_at_the_top_of_an_auto_shelf_only() {
     let (_d, mut a) = wall();
     a.set_series_header_face(Some((HEADER, 300, slot_ui::HEADER_H)));
     go_to(&mut a, "Castlevania");
-    assert_eq!(drawn(&a, HEADER), Some((16.0, 1.0)), "no header on a series");
+    assert_eq!(drawn(&a, HEADER), Some((0.0, 1.0)), "no header on a series");
     for shelf in ["Favorites", "Recents", "Game Boy Advance"] {
         go_to(&mut a, shelf);
         assert_eq!(drawn(&a, HEADER), None, "a header on {shelf}");
