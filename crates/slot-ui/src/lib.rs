@@ -68,6 +68,7 @@ pub use box_screen::BoxScreen;
 pub mod hand;
 pub mod house_label;
 pub mod hue;
+pub mod lettering;
 pub mod liner;
 pub mod palette;
 pub mod plain_file;
@@ -166,7 +167,9 @@ pub use plate::{
 pub use polaroids::{
     draw_album_chrome, photo_face, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H, PHOTO_W,
 };
-pub use power_menu::{heading_face, menu_detail_face, menu_face, PowerChoice, MENU_PAD};
+pub use power_menu::{
+    heading_face, menu_detail_face, menu_face, menu_face_ink, PowerChoice, MENU_PAD,
+};
 pub use quick_menu::{
     clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,

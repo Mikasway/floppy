@@ -165,8 +165,8 @@ fn wall(canvas: Canvas, games: Vec<Cart>, below: &str, header: Option<UndoFace>)
         faces.add(SLOT_W, SLOT_H, slot_front().to_vec()),
     );
     shelf.draw(canvas, 0.0, Some(slot), &mut out);
-    let (tex, w, _) = faces.face(title_line_face(below));
-    draw_slot_title(canvas, Printed::new(tex, w), 1.0, &mut out);
+    let (tex, w, h) = faces.face(title_line_face(below));
+    draw_slot_title(canvas, Printed::new(tex, w), h, 1.0, &mut out);
     if let Some(face) = header {
         let face = faces.face(face);
         draw_series_header(canvas, Some(face), 1.0, &mut out);

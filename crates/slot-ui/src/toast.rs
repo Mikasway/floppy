@@ -3,6 +3,7 @@ use slot_store::GbColors;
 
 use crate::hud::{HUD_INK, PLATE_H};
 use crate::icon::{haloed, haloed_with, icon_coverage, Icon, HALO_PX, WARNING_INK};
+use crate::lettering;
 use crate::text;
 use crate::{CartFace, QuickRow};
 
@@ -309,8 +310,8 @@ fn layout_for(font: &fontdue::Font, toast: Toast, said: &str) -> text::Layout {
         .and_then(|i| icon_coverage(i, TOAST_ICON_PX))
         .map_or(s.w, |(_, iw, _)| s.w.saturating_sub(iw + ICON_GAP));
     match s.lines {
-        1 => text::fit(font, said, room as f32, 1, s.px, s.min_px),
-        _ => text::fit_even(font, said, room as f32, s.px, s.min_px),
+        1 => lettering::fit(font, said, room as f32, 1, s.px, s.min_px),
+        _ => lettering::fit_even(font, said, room as f32, s.px, s.min_px),
     }
 }
 
@@ -376,7 +377,7 @@ pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
         None => (text::coverage(s.w, tall, &layout), 0..0),
     };
     if let Some(detail) = toast.detail() {
-        let layout = text::fit(font, detail, s.w as f32, 1, DETAIL_PX, DETAIL_PX);
+        let layout = lettering::fit(font, detail, s.w as f32, 1, DETAIL_PX, DETAIL_PX);
         cov.extend(text::coverage(s.w, DETAIL_H, &layout));
     }
     if tinted.is_empty() || toast.icon() != Some(Icon::Alert) {
@@ -400,7 +401,7 @@ fn beside(
     let set = layout
         .lines
         .iter()
-        .map(|l| text::line_width(font, l, layout.px, layout.tracking))
+        .map(|l| lettering::width(font, layout, l))
         .fold(0.0, f32::max);
     let tw = (set.ceil() as u32 + 2).min(w.saturating_sub(iw + ICON_GAP));
     let words = text::coverage(tw, h, layout);

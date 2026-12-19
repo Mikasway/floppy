@@ -59,6 +59,9 @@ pub struct Layout {
     pub lines: Vec<String>,
     pub px: f32,
     pub tracking: f32,
+    /// Set when the lines are in one of pixel mode's bitmap fonts ([`crate::lettering`]):
+    /// they are then drawn and measured in it, `px` and `tracking` unused.
+    pub lettering: Option<crate::lettering::Size>,
 }
 
 /// The pixel font whatever the label mode: the footer's clock and percent are always pixel art.
@@ -141,6 +144,7 @@ fn fit_upper(
                 lines,
                 px,
                 tracking,
+                lettering: None,
             };
         }
         px -= 1.0;
@@ -153,6 +157,7 @@ fn fit_upper(
             .collect(),
         px: min_px,
         tracking,
+        lettering: None,
     }
 }
 
@@ -169,6 +174,7 @@ pub fn fit_even(font: &Font, text: &str, max_w: f32, max_px: f32, min_px: f32) -
                 lines: vec![words.join(" ")],
                 px,
                 tracking,
+                lettering: None,
             };
         }
         let alone = |i: usize| words.len() > 2 && i == words.len() - 1;
@@ -185,6 +191,7 @@ pub fn fit_even(font: &Font, text: &str, max_w: f32, max_px: f32, min_px: f32) -
                 lines: vec![words[..i].join(" "), words[i..].join(" ")],
                 px,
                 tracking,
+                lettering: None,
             };
         }
         px -= 1.0;
@@ -193,6 +200,9 @@ pub fn fit_even(font: &Font, text: &str, max_w: f32, max_px: f32, min_px: f32) -
 }
 
 pub fn draw_centred(dst: &mut [u8], dst_w: u32, dst_h: u32, layout: &Layout, colour: [u8; 3]) {
+    if let Some(size) = layout.lettering {
+        return crate::lettering::draw(dst, dst_w, dst_h, layout, size, colour, None);
+    }
     for (i, a) in coverage(dst_w, dst_h, layout).into_iter().enumerate() {
         if a > 0 {
             blend(&mut dst[i * 4..i * 4 + 4], a as u32, colour);
@@ -208,6 +218,9 @@ pub fn draw_left(
     pen: f32,
     colour: [u8; 3],
 ) {
+    if let Some(size) = layout.lettering {
+        return crate::lettering::draw(dst, dst_w, dst_h, layout, size, colour, Some(pen));
+    }
     for (i, a) in coverage_left(dst_w, dst_h, layout, pen)
         .into_iter()
         .enumerate()
@@ -227,6 +240,9 @@ pub fn coverage_left(dst_w: u32, dst_h: u32, layout: &Layout, pen: f32) -> Vec<u
 }
 
 fn coverage_from(dst_w: u32, dst_h: u32, layout: &Layout, left: Option<f32>) -> Vec<u8> {
+    if let Some(size) = layout.lettering {
+        return crate::lettering::mask(dst_w, dst_h, layout, size, left);
+    }
     let mut out = vec![0u8; (dst_w * dst_h) as usize];
     let Some(font) = label_font() else { return out };
     let Some(vm) = font.horizontal_line_metrics(layout.px) else {
