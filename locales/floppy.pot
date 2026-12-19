@@ -288,6 +288,9 @@ msgstr ""
 msgid "Color Correction"
 msgstr ""
 
+msgid "Completed"
+msgstr ""
+
 msgid "Connect"
 msgstr ""
 

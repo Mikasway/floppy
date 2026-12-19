@@ -360,10 +360,7 @@ fn render_auto_list() {
             for screen in &screens {
                 let mut faces = Faces::default();
                 let ground = ground(&mut faces, canvas);
-                let finished = match slot_ui::i18n::lang() {
-                    slot_ui::i18n::Lang::Fr => "Terminés",
-                    slot_ui::i18n::Lang::En => "Finished",
-                };
+                let finished = slot_ui::i18n::tr("Completed");
                 let rows: Vec<(String, bool, usize)> = std::iter::once((finished.to_string(), true, 9))
                     .chain(series.iter().map(|(n, c)| (n.clone(), false, *c)))
                     .collect();

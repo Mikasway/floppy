@@ -288,6 +288,9 @@ msgstr "Fermer"
 msgid "Color Correction"
 msgstr "Correction couleur"
 
+msgid "Completed"
+msgstr "Terminés"
+
 msgid "Connect"
 msgstr "Connecter"
 

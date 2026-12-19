@@ -95,6 +95,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Clock Not Set", "Horloge non réglée"),
     ("Close", "Fermer"),
     ("Color Correction", "Correction couleur"),
+    ("Completed", "Terminés"),
     ("Connect", "Connecter"),
     ("Connected", "Connecté"),
     ("Connecting", "Connexion"),

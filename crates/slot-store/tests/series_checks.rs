@@ -77,6 +77,8 @@ fn a_line_that_is_not_utf8_costs_only_itself() {
     assert!(checks.is_checked("Mario"));
     assert!(checks.is_checked("Zelda"));
     assert_eq!(checks.lines().len(), 3);
+    assert!(checks.write(d.path()).is_err(), "an altered file is never written over");
+    assert_eq!(std::fs::read(file(d.path())).unwrap(), b"Mario\nPok\xe9mon\nZelda\n");
 }
 
 #[test]
@@ -84,7 +86,26 @@ fn an_overlong_line_is_dropped() {
     let d = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(d.path().join("Config")).unwrap();
     std::fs::write(file(d.path()), format!("{}\nKirby\n", "x".repeat(300))).unwrap();
-    assert_eq!(SeriesChecks::read(d.path()).lines(), ["Kirby"]);
+    let checks = SeriesChecks::read(d.path());
+    assert_eq!(checks.lines(), ["Kirby"]);
+    assert!(checks.write(d.path()).is_err());
+}
+
+#[test]
+fn a_file_past_the_size_cap_is_read_in_part_and_never_written_over() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    let mut body = String::from("Mario\n");
+    while body.len() < 300 * 1024 {
+        body.push_str("Padding Series Name Here\n");
+    }
+    std::fs::write(file(d.path()), &body).unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    assert!(checks.is_checked("Mario"));
+    assert!(checks.lines().iter().all(|l| l == "Mario" || l == "Padding Series Name Here"));
+    checks.toggle("Zelda");
+    assert!(checks.write(d.path()).is_err());
+    assert_eq!(std::fs::read_to_string(file(d.path())).unwrap(), body);
 }
 
 #[test]

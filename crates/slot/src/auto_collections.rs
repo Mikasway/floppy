@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use slot_gfx::TexId;
-use slot_ui::i18n::{lang, Lang};
+use slot_ui::i18n::tr;
 use slot_store::{group_series, Cart, Platform, Recent, SeriesChecks, FINISHED_CHECK};
 use slot_ui::{Canvas, CheckLine, CheckList, Draw, MenuGround, NetFace};
 
@@ -87,13 +87,12 @@ impl AutoShelf {
     }
 }
 
-/// Finished as the list and its shelf say it. Spelt here rather than in fr.po: the English
-/// "Finished" already reads "Terminé" (one game, the in-game menu's row), the list wants the
-/// plural.
+/// Finished as the list and its shelf say it, in the player's language ("Completed": the
+/// English "Finished" is already the in-game row's "Terminé", one game).
 pub fn finished_label() -> &'static str {
-    match lang() {
-        Lang::Fr => "Terminés",
-        Lang::En => "Finished",
+    match tr("Completed") {
+        std::borrow::Cow::Borrowed(s) => s,
+        std::borrow::Cow::Owned(_) => "Completed",
     }
 }
 
@@ -205,7 +204,12 @@ impl AutoCollections {
         if self.finished_checked() {
             shelves.push(AutoShelf {
                 kind: AutoKind::Finished,
-                games: finished.to_vec(),
+                // GBA Video carts are films: on no automatic shelf, counted nowhere.
+                games: finished
+                    .iter()
+                    .filter(|g| g.platform != Platform::Gbav)
+                    .cloned()
+                    .collect(),
             });
         }
         shelves.extend(

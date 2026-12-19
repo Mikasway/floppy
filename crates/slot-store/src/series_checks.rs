@@ -22,7 +22,8 @@ const SERIES_LINE_MAX: usize = 256;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SeriesChecks {
     lines: Vec<String>,
-    /// The file was there but could not be read: it is never written over.
+    /// The file was not read exactly as it is (unreadable, past the size cap, not UTF-8, a
+    /// line too long or too many lines): it is never written over.
     unread: bool,
 }
 
@@ -31,13 +32,30 @@ fn checks_path(root: &Path) -> PathBuf {
 }
 
 impl SeriesChecks {
-    /// A byte that is not UTF-8 costs its line, never the others.
+    /// The ticks as the file has them. A file that cannot be taken exactly as it is (bytes
+    /// that are not UTF-8, longer than the cap, a line too long, too many lines) still gives
+    /// the ticks it can, but is never written over: the player's file is never altered.
     pub fn read(root: &Path) -> SeriesChecks {
         let mut bytes = Vec::new();
         let read = std::fs::File::open(checks_path(root))
-            .and_then(|f| f.take(SERIES_CHECKS_BYTES).read_to_end(&mut bytes));
+            .and_then(|f| f.take(SERIES_CHECKS_BYTES + 1).read_to_end(&mut bytes));
         match read {
-            Ok(_) => SeriesChecks::parse(&String::from_utf8_lossy(&bytes)),
+            Ok(_) => {
+                let cut = bytes.len() as u64 > SERIES_CHECKS_BYTES;
+                if cut {
+                    // The last line read is only part of one.
+                    let end = bytes[..SERIES_CHECKS_BYTES as usize]
+                        .iter()
+                        .rposition(|b| *b == b'\n')
+                        .map_or(0, |at| at + 1);
+                    bytes.truncate(end);
+                }
+                let text = String::from_utf8_lossy(&bytes);
+                let altered = matches!(text, std::borrow::Cow::Owned(_));
+                let mut checks = SeriesChecks::parse(&text);
+                checks.unread |= cut || altered;
+                checks
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => SeriesChecks::default(),
             Err(_) => SeriesChecks {
                 unread: true,
@@ -48,22 +66,21 @@ impl SeriesChecks {
 
     pub fn parse(text: &str) -> SeriesChecks {
         let mut lines: Vec<String> = Vec::new();
-        for line in text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && l.len() <= SERIES_LINE_MAX)
-        {
+        let mut unread = false;
+        for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            if line.len() > SERIES_LINE_MAX {
+                unread = true;
+                continue;
+            }
             if lines.len() >= SERIES_CHECKS_MAX {
+                unread = true;
                 break;
             }
             if !lines.iter().any(|l| l == line) {
                 lines.push(line.to_string());
             }
         }
-        SeriesChecks {
-            lines,
-            unread: false,
-        }
+        SeriesChecks { lines, unread }
     }
 
     pub fn text(&self) -> String {

@@ -871,6 +871,8 @@ pub struct App {
     collection_wallpaper: Option<String>,
     collection_pngs: Vec<String>,
     auto: crate::auto_collections::AutoCollections,
+    /// A rescan came during an edit: the automatic shelves wait for its end.
+    auto_stale: bool,
     battery_percent: slot_ui::Printed,
     bolt: Option<TexId>,
     hud_bolt: Option<TexId>,
@@ -1449,6 +1451,7 @@ impl App {
             collection_wallpaper: None,
             collection_pngs: Vec::new(),
             auto: crate::auto_collections::AutoCollections::default(),
+            auto_stale: false,
             battery_percent: slot_ui::Printed::default(),
             bolt: None,
             hud_bolt: None,
@@ -2137,6 +2140,15 @@ impl App {
             let Some(at) = self.rack_at(Rack::Auto(i)) else {
                 continue;
             };
+            let stocked = &self.shelves[at].1.carts;
+            let same = stocked.len() == carts.len()
+                && stocked
+                    .iter()
+                    .zip(&carts)
+                    .all(|(a, b)| a.platform == b.platform && a.stem == b.stem);
+            if same {
+                continue;
+            }
             // The cursor stays where it was (a mark taken off the Finished shelf).
             let was = self.shelves[at].1.index;
             self.restock(at, carts);
@@ -2737,9 +2749,10 @@ impl App {
         multi: bool,
         now: Millis,
     ) {
-        let kept_off =
-            (0..self.collections.len()).find(|&i| self.auto_hides(Rack::Collection(i)));
-        let choices = crate::editing::choices_except(&self.collections, &games, kept_off);
+        let kept_off: Vec<usize> = (0..self.collections.len())
+            .filter(|&i| self.auto_hides(Rack::Collection(i)))
+            .collect();
+        let choices = crate::editing::choices_except(&self.collections, &games, &kept_off);
         let at = crate::editing::opening_pick(&choices);
         self.edit = Some(crate::editing::Edit::Choosing {
             games,
@@ -2887,13 +2900,15 @@ impl App {
     fn end_edit(&mut self) {
         self.edit = None;
         let visibility = std::mem::take(&mut self.editing_visibility);
-        if visibility {
-            if self.visibility.has_hidden_games() {
-                self.reload_visibility_shelves();
-            }
-            if self.shelf_is_hidden(self.shelves[self.shelf_at].0) {
-                self.land_on(self.fallback_shelf());
-            }
+        if visibility && self.visibility.has_hidden_games() {
+            self.reload_visibility_shelves();
+        }
+        if std::mem::take(&mut self.auto_stale) {
+            self.rescan_auto();
+            self.install_auto();
+        }
+        if visibility && self.shelf_is_hidden(self.shelves[self.shelf_at].0) {
+            self.land_on(self.fallback_shelf());
         }
         let hidden = matches!(
             (self.state.shelf_mode, self.shelves[self.shelf_at].0),
@@ -15411,11 +15426,13 @@ impl App {
         if !self.editing_visibility {
             carts.retain(|cart| !self.visibility.game_hidden(cart.platform, &cart.stem));
         }
-        // Shelves come and go only outside an edit, which holds shelves by place; the edit's
-        // end rebuilds them again.
+        // Shelves come and go only outside an edit, which holds shelves by place: put off,
+        // they are put up when the edit ends (end_edit).
         if self.edit.is_none() {
             self.auto.rescan(&carts);
             self.install_auto();
+        } else {
+            self.auto_stale = true;
         }
         let seats: Vec<(usize, Option<(Platform, String)>)> = self
             .shelves
