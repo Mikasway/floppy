@@ -129,7 +129,20 @@ play
 	|| fail "a save on the card was overwritten by the console's"
 [ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ] || fail "the console's memory stick was moved or replaced"
 [ "$(cat "$VENDOR/PSP/SAVEDATA/BOTH/DATA.BIN")" = console ] || fail "a save the card already had was taken off the console"
+grep -q "some saves stayed in $VENDOR/PSP" "$TMP/out.log" || fail "the log does not say saves stayed on the console"
 [ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card after the move"
+
+# A read-only console keeps what was copied from it: a save the player then deletes on the card
+# must not come back from the console at the next launch.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/GONE"
+echo console > "$VENDOR/PSP/SAVEDATA/GONE/DATA.BIN"
+play
+[ -f "$CARD/Saves/PSP/SAVEDATA/GONE/DATA.BIN" ] || fail "a save left on the console was not brought to the card"
+echo console > "$VENDOR/PSP/SAVEDATA/GONE/DATA.BIN"
+rm -rf "$CARD/Saves/PSP/SAVEDATA/GONE"
+play
+[ -e "$CARD/Saves/PSP/SAVEDATA/GONE" ] && fail "a save the player deleted came back from the console"
 
 # Saves an earlier psp.sh let PPSSPP write in System/PPSSPP/PSP, which an update clears.
 setup

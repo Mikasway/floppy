@@ -53,9 +53,10 @@ export SDL_GAMECONTROLLERCONFIG="${SDL_GAMECONTROLLERCONFIG:-1900000001000000010
 # saves: a game's saves follow it whichever of the two plays it, and updates, which clear from
 # System/ whatever they do not ship, never reach them. FAT has no links, so XDG_CONFIG_HOME is
 # a folder under /run. The settings shipped in System/PPSSPP/PSP/SYSTEM are copied there once;
-# after that they are the player's. Saves an earlier PPSSPP left in System/PPSSPP/PSP, or that
-# Anbernic's own PPSSPP left on the console (/mnt/vendor/deep/ppsspp/PSP), move there, never
-# overwriting.
+# after that they are the player's. Saves an earlier PPSSPP left in System/PPSSPP/PSP move
+# there, never overwriting. Those Anbernic's own PPSSPP left on the console
+# (/mnt/vendor/deep/ppsspp/PSP) are copied once per card, never overwriting, and left in place
+# when the console's storage is read-only.
 VENDOR="${AGS_PPSSPP_STICK:-/mnt/vendor/deep/ppsspp}"
 XDGH="${AGS_PPSSPP_XDG:-/run/slot-ppsspp}"
 STICK="$SD/Saves/PSP"
@@ -90,8 +91,15 @@ memstick() {
 			|| cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f" || return 1
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
-	# Best effort: the console's root may be read-only, and that folder stays where it is.
-	[ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ] && { merge "$VENDOR/PSP"; } 2> /dev/null
+	# Once per card (the marker): on a read-only console the saves stay there too, and a save the
+	# player deletes later on the card must not come back. Never stops the link below.
+	vmark="$STICK/SYSTEM/vendor-merged"
+	if [ ! -e "$vmark" ] && [ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ]; then
+		merge "$VENDOR/PSP"
+		(cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*') | grep -q . \
+			&& echo "memory stick: some saves stayed in $VENDOR/PSP"
+		date '+%F %T' > "$vmark"
+	fi
 	link "$XDGH/ppsspp/PSP"
 }
 if memstick; then
