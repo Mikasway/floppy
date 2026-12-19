@@ -14,7 +14,6 @@ mod bindings;
 mod card_photo;
 pub mod cart_shell;
 mod cheats;
-mod collections;
 mod config;
 mod core;
 pub mod gb;
@@ -54,10 +53,6 @@ pub use neo_geo::{
 };
 pub use card_photo::{card_photo, is_card_photo, CARD_PHOTO_SUFFIX};
 pub use cart_shell::{Outline, ShellChoice, ShellFinish, CART_SHELL_FILE, LABELS_SHELL_FILE};
-pub use collections::{
-    delete_collection, name_ok, read_collections, write_collection, write_order, Collection,
-    COLLECTIONS_DIR, ORDER_FILE,
-};
 pub use config::{move_config, CONFIG_DIR};
 pub use core::{
     core_for_platform, default_snes_core, read_selected_cores, set_default_snes_core,

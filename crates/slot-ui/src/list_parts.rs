@@ -44,6 +44,9 @@ pub(crate) fn draw_fitted_label(
     }
 }
 
+/// The shortest the scroll bar's thumb gets: the guide's `BAR_MIN`.
+const SCROLL_THUMB_MIN: f32 = 16.0;
+
 /// The scroll bar of a list of `count` rows, when they do not all fit.
 pub(crate) fn draw_list_scroll(canvas: Canvas, count: usize, selected: usize, out: &mut Vec<Draw>) {
     let (start, len) = net_window(canvas, count, selected);
@@ -53,7 +56,8 @@ pub(crate) fn draw_list_scroll(canvas: Canvas, count: usize, selected: usize, ou
     let x = canvas.w - SCROLL_INSET - SCROLL_W;
     let y = net_row_top(canvas, count, selected, start);
     let h = QUICK_PITCH * len as f32;
-    let thumb_h = h / count as f32;
+    // Never thinner than the guide's (a long list made it a 4 px sliver).
+    let thumb_h = (h / count as f32).max(SCROLL_THUMB_MIN).min(h);
     let along = selected as f32 / (count - 1) as f32;
     let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
     out.push(Draw::Rect {

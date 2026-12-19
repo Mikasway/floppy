@@ -1674,34 +1674,20 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     ]
 }
 
-pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 15] {
+/// Selecting games on the shelf, and Visibility: Cancel, Select, Unselect, Visibility, Hide
+/// games, Show games, Hide shelf, Show shelf.
+pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     let hint = Some(ink);
     [
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
         with_hint(button_face(ButtonLegend::A), "Select", hint, false),
         with_hint(button_face(ButtonLegend::A), "Unselect", hint, false),
-        with_hint(button_face(ButtonLegend::B), "Back", hint, true),
-        with_hint(button_face(ButtonLegend::A), "Add", hint, false),
-        with_hint(button_face(ButtonLegend::B), "Keep", hint, true),
-        with_hint(button_face(ButtonLegend::A), "Remove", hint, false),
-        with_hint(button_face(ButtonLegend::A), "Drop", hint, false),
-        with_hint(button_face(ButtonLegend::X), "Move here", hint, false),
-        with_hint(button_face(ButtonLegend::Y), "Hold: Remove", hint, false),
         with_hint(button_face(ButtonLegend::Select), "Visibility", hint, false),
         with_hint(button_face(ButtonLegend::X), "Hide games", hint, false),
         with_hint(button_face(ButtonLegend::Y), "Show games", hint, false),
         with_hint(button_face(ButtonLegend::Start), "Hide shelf", hint, false),
         with_hint(button_face(ButtonLegend::Start), "Show shelf", hint, false),
     ]
-}
-
-pub fn add_legend(ink: [u8; 3], n: usize) -> UndoFace {
-    with_hint(
-        button_face(ButtonLegend::Start),
-        &format!("Add {n}"),
-        Some(ink),
-        false,
-    )
 }
 
 pub fn quick_description_face(lines: &[&str]) -> UndoFace {

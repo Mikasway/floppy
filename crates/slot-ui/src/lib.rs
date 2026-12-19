@@ -25,7 +25,6 @@ pub use console::{
 };
 mod home;
 pub use home::{home_mould_of, home_pick, home_pick_labelled, HomeMould, HOME_CART_W};
-mod checkbox;
 mod clock;
 mod draw;
 mod edit_text;
@@ -117,13 +116,12 @@ pub use cart::{
 };
 #[cfg(feature = "nds")]
 pub use cart::{DS_LABEL_H, DS_LABEL_W, DS_LABEL_X, DS_LABEL_Y};
-pub use checkbox::count_badge_face;
 pub use clock::{
     clock_label, date_time_text, hhmm, time_text, ClockFaceSet, ClockFaces, ClockPicker, ClockRow,
     ClockScreen, Part,
 };
 pub use draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
-pub use edit_text::{heading_text_face, stack_name_face};
+pub use edit_text::heading_text_face;
 pub use footer::{
     draw_corners, draw_footer, draw_kid_icon, draw_wifi_icon, footer_y, kid_icon_by_clock, Printed,
     FOOTER_Y, KID_ICON_PX,
@@ -164,7 +162,7 @@ pub use polaroids::{
 };
 pub use power_menu::{heading_face, menu_detail_face, menu_face, PowerChoice, MENU_PAD};
 pub use quick_menu::{
-    add_legend, clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
+    clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,

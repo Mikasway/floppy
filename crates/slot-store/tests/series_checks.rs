@@ -118,3 +118,71 @@ fn a_file_that_cannot_be_read_is_never_written_over() {
     assert!(checks.write(d.path()).is_err());
     assert!(file(d.path()).is_dir());
 }
+
+#[test]
+fn no_file_and_finished_marks_tick_finished_without_writing() {
+    let d = tempfile::tempdir().unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    checks.migrate(true);
+    assert!(checks.is_checked(FINISHED_CHECK));
+    assert!(!file(d.path()).exists(), "the migration writes nothing");
+}
+
+#[test]
+fn an_untick_after_the_migration_holds_after_a_restart() {
+    let d = tempfile::tempdir().unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    checks.migrate(true);
+    assert!(!checks.toggle(FINISHED_CHECK));
+    checks.write(d.path()).unwrap();
+    assert_eq!(std::fs::read_to_string(file(d.path())).unwrap(), "");
+    let mut again = SeriesChecks::read(d.path());
+    again.migrate(true);
+    assert!(!again.is_checked(FINISHED_CHECK));
+}
+
+#[test]
+fn a_tick_after_the_migration_writes_finished_too() {
+    let d = tempfile::tempdir().unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    checks.migrate(true);
+    checks.toggle("Zelda");
+    checks.write(d.path()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(file(d.path())).unwrap(),
+        "Finished Games\nZelda\n"
+    );
+}
+
+#[test]
+fn an_empty_file_means_no_migration() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(file(d.path()), "").unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    checks.migrate(true);
+    assert!(!checks.is_checked(FINISHED_CHECK));
+}
+
+#[test]
+fn no_finished_marks_means_no_migration() {
+    let d = tempfile::tempdir().unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    checks.migrate(false);
+    assert!(!checks.is_checked(FINISHED_CHECK));
+    checks.write(d.path()).unwrap();
+    assert!(!file(d.path()).exists());
+}
+
+#[test]
+fn an_unreadable_file_is_never_migrated_nor_written() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(file(d.path()), b"Pok\xe9mon\n").unwrap();
+    let mut checks = SeriesChecks::read(d.path());
+    checks.migrate(true);
+    assert!(!checks.is_checked(FINISHED_CHECK));
+    checks.toggle("Zelda");
+    assert!(checks.write(d.path()).is_err());
+    assert_eq!(std::fs::read(file(d.path())).unwrap(), b"Pok\xe9mon\n");
+}
