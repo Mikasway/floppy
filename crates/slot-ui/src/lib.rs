@@ -68,6 +68,7 @@ pub use box_screen::BoxScreen;
 pub mod hand;
 pub mod house_label;
 pub mod hue;
+pub mod lettering;
 pub mod liner;
 pub mod palette;
 pub mod plain_file;

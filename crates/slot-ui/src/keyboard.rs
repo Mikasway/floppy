@@ -5,6 +5,7 @@ use crate::draw::{Canvas, Draw, TexId};
 use crate::guide::{draw_help_screen, help_rows_face, GUIDE_HELP_HINT};
 use crate::hud::footer_ink;
 use crate::icon::{icon_coverage, Icon};
+use crate::lettering;
 use crate::plate::{blit, hint_face, title_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
 use crate::power_menu::{heading_face, MENU_INK};
 use crate::quick_menu::{button_face, button_pair, draw_menu_ground, DIM_INK};
@@ -563,11 +564,17 @@ fn blank() -> UndoFace {
     }
 }
 
+/// One line as it is, at `px`; in pixel mode in capitals, in the lettering that stands for `px`.
 fn plain(line: &str, px: f32) -> text::Layout {
+    let lettering = text::pixel().then(|| lettering::size_for(px));
     text::Layout {
-        lines: vec![line.to_string()],
+        lines: vec![match lettering {
+            Some(_) => line.to_uppercase(),
+            None => line.to_string(),
+        }],
         px,
         tracking: 0.0,
+        lettering,
     }
 }
 
@@ -577,10 +584,11 @@ fn line_face(line: &str, px: f32, h: u32, ink: [u8; 3]) -> (UndoFace, f32) {
     let Some(font) = text::label_font() else {
         return (blank(), 0.0);
     };
-    let set = text::line_width(font, line, px, 0.0);
+    let layout = plain(line, px);
+    let set = lettering::width(font, &layout, &layout.lines[0]);
     let w = set.ceil() as u32 + 2;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    text::draw_left(&mut rgba, w, h, &plain(line, px), LINE_LEAD, ink);
+    text::draw_left(&mut rgba, w, h, &layout, LINE_LEAD, ink);
     (UndoFace { rgba, w, h }, LINE_LEAD)
 }
 
@@ -591,6 +599,16 @@ pub fn keyboard_text_face(kb: &Keyboard) -> (UndoFace, Vec<f32>) {
         return (face, vec![0.0]);
     };
     let mut stops = vec![lead];
+    if let Some(size) = plain(&typed, FIELD_PX).lettering {
+        // After each letter, where the next one would start.
+        let mut shown = String::new();
+        for ch in typed.to_uppercase().chars() {
+            shown.push(ch);
+            let at = lettering::pen_px(size, &shown) + lettering::gap_px(size);
+            stops.push(lead + at as f32);
+        }
+        return (face, stops);
+    }
     let mut pen = lead;
     for ch in typed.chars() {
         pen += font.metrics(ch, FIELD_PX).advance_width;
@@ -608,13 +626,13 @@ fn subtitle_face(label: &str, alert: bool, named: bool) -> UndoFace {
         false => (SUBTITLE_PX, DIM_INK),
     };
     let layout = match named {
-        true => text::fit_verbatim(font, label, f32::INFINITY, 1, px, px),
-        false => text::fit(font, label, f32::INFINITY, 1, px, px),
+        true => lettering::fit_verbatim(font, label, f32::INFINITY, 1, px, px),
+        false => lettering::fit(font, label, f32::INFINITY, 1, px, px),
     };
     let set = layout
         .lines
         .iter()
-        .map(|l| text::line_width(font, l, layout.px, layout.tracking))
+        .map(|l| lettering::width(font, &layout, l))
         .fold(0.0, f32::max);
     let w = set.ceil() as u32 + 2;
     let mut rgba = vec![0u8; (w * SUBTITLE_H * 4) as usize];

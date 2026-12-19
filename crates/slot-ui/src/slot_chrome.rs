@@ -369,7 +369,7 @@ pub fn draw_slot_title(canvas: Canvas, title: Printed, alpha: f32, out: &mut Vec
     let (Some(tex), true) = (title.face, alpha > 0.0) else {
         return;
     };
-    let (w, h) = (title.w as f32, crate::plate::TITLE_LINE_H as f32);
+    let (w, h) = (title.w as f32, crate::plate::title_line_h() as f32);
     out.push(Draw::Tex {
         x: canvas.centred(w),
         y: slot_name_y(canvas) + HINT_H as f32 - h,

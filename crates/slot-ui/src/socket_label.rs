@@ -83,6 +83,7 @@ pub fn coverage(w: u32, h: u32, m: &Marking) -> Vec<u8> {
             lines: vec![line.clone()],
             px: m.px,
             tracking: 0.0,
+            lettering: None,
         };
         let cov = text::coverage(ww, th, &layout);
         let base = top + cap(m.px) + LEAD * m.px * i as f32;

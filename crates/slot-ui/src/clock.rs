@@ -419,6 +419,9 @@ impl ClockPicker {
     fn caret(&self) -> Option<(u32, u32)> {
         let part = self.part()?;
         let font = text::label_font()?;
+        if text::pixel() {
+            return self.pixel_caret(part);
+        }
         let layout = text::fit(font, "0", f32::INFINITY, 1, MENU_PX, MENU_PX);
         let width = |s: &str| text::line_width(font, &s.to_uppercase(), layout.px, layout.tracking);
         let mut before = String::new();
@@ -429,6 +432,24 @@ impl ClockPicker {
                     false => width(&before) + layout.tracking,
                 };
                 return Some((MENU_PAD + x.round() as u32, width(&s).round() as u32));
+            }
+            before.push_str(&s);
+        }
+        None
+    }
+
+    /// [`Self::caret`] under a value in pixel mode's lettering, at the size the value's face has.
+    fn pixel_caret(&self, part: Part) -> Option<(u32, u32)> {
+        use crate::lettering::{gap_px, pen_px, size_for};
+        let size = size_for(crate::quick_menu::PIXEL_VALUE_PX);
+        let mut before = String::new();
+        for (p, s) in self.pieces(self.row()) {
+            if p == Some(part) {
+                let x = match before.is_empty() {
+                    true => 0,
+                    false => pen_px(size, &before.to_uppercase()) + gap_px(size),
+                };
+                return Some((MENU_PAD + x, pen_px(size, &s.to_uppercase())));
             }
             before.push_str(&s);
         }
