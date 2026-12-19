@@ -32,6 +32,7 @@ mod platform;
 mod ring;
 mod scan;
 mod series;
+mod series_checks;
 mod shots;
 mod slot_state;
 mod stamp;
@@ -79,6 +80,7 @@ pub use scan::{
     StoreError,
 };
 pub use series::{game_key, group_series, release_year, series_of, Series, SeriesGame};
+pub use series_checks::{SeriesChecks, FINISHED_CHECK};
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
     bezel_for_scale, bezel_scale, legacy_turbo_off, read_slot_state, write_slot_state, Appearance,

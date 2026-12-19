@@ -177,6 +177,9 @@ msgstr ""
 msgid "Authenticating"
 msgstr ""
 
+msgid "Auto Collections"
+msgstr ""
+
 msgid "Auto-Join"
 msgstr ""
 
@@ -283,6 +286,9 @@ msgid "Close"
 msgstr ""
 
 msgid "Color Correction"
+msgstr ""
+
+msgid "Completed"
 msgstr ""
 
 msgid "Connect"

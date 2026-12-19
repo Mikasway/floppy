@@ -90,9 +90,19 @@ impl Edit {
 }
 
 pub fn choices(collections: &[Collection], games: &[Recent]) -> Vec<Choice> {
+    choices_except(collections, games, &[])
+}
+
+/// The choices, but never the collections `kept_off` (kept off the wall).
+pub fn choices_except(
+    collections: &[Collection],
+    games: &[Recent],
+    kept_off: &[usize],
+) -> Vec<Choice> {
     let mut out: Vec<Choice> = collections
         .iter()
         .enumerate()
+        .filter(|(i, _)| !kept_off.contains(i))
         .filter(|(_, c)| !missing(c, games).is_empty())
         .map(|(i, _)| Choice::Collection(i))
         .collect();
