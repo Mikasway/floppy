@@ -4,6 +4,7 @@
 //! clock. Off unless `SERIES_PNG_DIR` names a folder; the language is `SLOT_LANG`'s.
 
 use std::path::Path;
+use std::sync::{Mutex, PoisonError};
 
 use slot_store::{Cart, Platform};
 use slot_ui::i18n::{lang, set_lang, tr, Lang};
@@ -13,6 +14,9 @@ use slot_ui::{
     footer_ink, hud_word, label_text, series_emblem, series_header_face, title_line_face, Canvas,
     Draw, Emblem, Gauge, Printed, Shelf, TexId, UndoFace, SLOT_H, SLOT_WALLPAPER_PNG, SLOT_W,
 };
+
+/// Pixel mode is one switch for the process: the renders take turns.
+static TYPE: Mutex<()> = Mutex::new(());
 
 struct Faces(Vec<(u32, u32, Vec<u8>)>);
 
@@ -138,13 +142,13 @@ fn shelves() -> Vec<(&'static str, String, Option<Emblem>, Vec<&'static str>)> {
     ]
 }
 
-fn wall(canvas: Canvas, games: &[&str], below: &str, header: Option<UndoFace>) -> (Vec<u8>, u32, u32) {
+fn wall(canvas: Canvas, games: Vec<Cart>, below: &str, header: Option<UndoFace>) -> (Vec<u8>, u32, u32) {
     let mut faces = Faces(Vec::new());
     let mut out = Vec::new();
     let (paper, pw, ph) = decode_png_bytes(SLOT_WALLPAPER_PNG).unwrap();
     let paper = faces.add(pw, ph, paper);
     draw_ground(canvas, Some((paper, pw)), &mut out);
-    let mut shelf = Shelf::new(carts(games));
+    let mut shelf = Shelf::new(games);
     let ids = shelf
         .carts
         .iter()
@@ -183,6 +187,7 @@ fn render_the_wall_before_and_after_the_series_header() {
     let Ok(dir) = std::env::var("SERIES_PNG_DIR") else {
         return;
     };
+    let _turn = TYPE.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();
     // SLOT_LANG has the last word over this.
@@ -199,12 +204,83 @@ fn render_the_wall_before_and_after_the_series_header() {
             for cw in [720.0, 640.0] {
                 let canvas = Canvas { w: cw, h: 480.0 };
                 let tag = format!("{slug}-{tongue}-{look}-{}", cw as u32);
-                let (before, w, h) = wall(canvas, &games, &name, None);
+                let (before, w, h) = wall(canvas, carts(&games), &name, None);
                 write_png(&dir.join(format!("{tag}-avant.png")), &before, w, h);
                 let header = series_header_face(&name, emblem, cw);
-                let (after, w, h) = wall(canvas, &games, &title, Some(header));
+                let (after, w, h) = wall(canvas, carts(&games), &title, Some(header));
                 write_png(&dir.join(format!("{tag}-apres.png")), &after, w, h);
             }
+        }
+    }
+    set_pixel(false);
+}
+
+/// Nintendo DS carts with their real labels, from the folder `SERIES_LABELS` names (the
+/// art-work previews): one wall per series with an emblem, after only, 720 wide.
+// Nintendo DS carts exist with the `nds` feature: run with `--features nds`.
+#[cfg(feature = "nds")]
+#[test]
+fn render_the_header_over_carts_with_their_labels() {
+    let (Ok(dir), Ok(labels)) = (std::env::var("SERIES_PNG_DIR"), std::env::var("SERIES_LABELS")) else {
+        return;
+    };
+    let _turn = TYPE.lock().unwrap_or_else(PoisonError::into_inner);
+    let (dir, labels) = (Path::new(&dir), Path::new(&labels));
+    set_lang(Lang::En);
+    let tongue = match lang() {
+        Lang::Fr => "fr",
+        Lang::En => "en",
+    };
+    let walls: [(&str, &str, [&str; 3]); 5] = [
+        ("final-fantasy", "Final Fantasy", [
+            "Final Fantasy III (1044) (EU)",
+            "Final Fantasy IV (2623) (EU)",
+            "Final Fantasy XII - Revenant Wings (2018) (EU)",
+        ]),
+        ("zelda", "The Legend of Zelda", [
+            "Legend of Zelda, The - Phantom Hourglass (Europe) (En,Fr,De,Es,It)",
+            "Legend of Zelda, The - Spirit Tracks (Europe) (En,Fr,De,Es,It) (Rev 1)",
+            "Legend of Zelda, The - Phantom Hourglass (Europe) (En,Fr,De,Es,It)",
+        ]),
+        ("castlevania", "Castlevania", [
+            "Castlevania - Dawn of Sorrow (0105) (EU)",
+            "Castlevania - Portrait of Ruin (0881) (EU)",
+            "Castlevania - Order of Ecclesia (3092) (EU)",
+        ]),
+        ("mario", "Mario", [
+            "Mario & Luigi - Partners in Time (0297) (EU)",
+            "New Super Mario Bros. (0479) (EU)",
+            "Mario & Luigi - Bowser's Inside Story (4268) (EU)",
+        ]),
+        ("pokemon", "Pokémon", [
+            "Pokemon - Version Diamant (France) (Rev 5)",
+            "Pokemon - Version Platine (France)",
+            "Pokemon - Version Perle (France) (Rev 5)",
+        ]),
+    ];
+    for pixel in [false, true] {
+        set_pixel(pixel);
+        let look = if pixel { "pixel" } else { "classique" };
+        for (slug, name, stems) in walls {
+            let games: Vec<Cart> = stems
+                .iter()
+                .map(|stem| Cart {
+                    platform: Platform::Nds,
+                    stem: (*stem).to_string(),
+                    rom: format!("Games/NDS/{stem}.nds").into(),
+                    label: Some(labels.join(format!("{stem}.png"))),
+                    code: String::new(),
+                    shell: None,
+                    title: stem.to_uppercase(),
+                    tags: Vec::new(),
+                })
+                .collect();
+            let title = label_text(&games[1]);
+            let canvas = Canvas { w: 720.0, h: 480.0 };
+            let header = series_header_face(name, series_emblem(name), canvas.w);
+            let (after, w, h) = wall(canvas, games, &title, Some(header));
+            let file = format!("etiquettes-{slug}-{tongue}-{look}-720-apres.png");
+            write_png(&dir.join(file), &after, w, h);
         }
     }
     set_pixel(false);

@@ -4136,12 +4136,13 @@ impl App {
     }
 
     pub fn slot_text(&self) -> Option<String> {
-        if let Some(letter) = self.slot_letter {
-            return Some(letter.to_string());
-        }
-        // An automatic collection's name is in its header, at the top of the wall.
+        // An automatic collection's name is in its header, at the top of the wall; a jump to a
+        // letter there shows the game's title at once, as a step does.
         if self.on_auto() {
             return None;
+        }
+        if let Some(letter) = self.slot_letter {
+            return Some(letter.to_string());
         }
         let name = self.shelf_platform_name()?;
         Some(match self.finished_on_shelf() {

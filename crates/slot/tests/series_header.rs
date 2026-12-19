@@ -93,9 +93,9 @@ fn a_series_and_completed_have_a_header_the_other_shelves_none() {
 #[test]
 fn the_header_is_drawn_at_the_top_of_an_auto_shelf_only() {
     let (_d, mut a) = wall();
-    a.set_series_header_face(Some((HEADER, 300, 56)));
+    a.set_series_header_face(Some((HEADER, 300, slot_ui::HEADER_H)));
     go_to(&mut a, "Castlevania");
-    assert_eq!(drawn(&a, HEADER), Some((18.0, 1.0)), "no header on a series");
+    assert_eq!(drawn(&a, HEADER), Some((16.0, 1.0)), "no header on a series");
     for shelf in ["Favorites", "Recents", "Game Boy Advance"] {
         go_to(&mut a, shelf);
         assert_eq!(drawn(&a, HEADER), None, "a header on {shelf}");
@@ -144,4 +144,33 @@ fn elsewhere_the_shelf_name_shows_first_and_the_title_waits() {
     a.update(0.5);
     assert!(drawn(&a, NAME).is_some_and(|(_, alpha)| alpha > 0.0), "no shelf name");
     assert_eq!(drawn(&a, TITLE).map_or(0.0, |(_, alpha)| alpha), 0.0, "the title did not wait");
+}
+
+#[test]
+fn a_jump_to_a_letter_on_an_auto_shelf_shows_the_title_at_once_as_a_step_does() {
+    let d = tmp_root_with_carts(&[
+        "Legend of Zelda, The - The Minish Cap (Europe)",
+        "Zelda - Classic NES Series (Europe)",
+        "Apotris",
+    ]);
+    let config = d.path().join("Config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("series.txt"), "The Legend of Zelda\n").unwrap();
+    let mut a = boot(
+        d.path(),
+        SlotState {
+            clock_set: true,
+            show_titles: true,
+            ..SlotState::default()
+        },
+    );
+    go_to(&mut a, "The Legend of Zelda");
+    let before = a.selected_stem().map(str::to_string);
+    a.apply(slot_input::Action::GbaDown(Btn::Down));
+    a.apply(slot_input::Action::GbaUp(Btn::Down));
+    assert_ne!(a.selected_stem().map(str::to_string), before, "the jump went nowhere");
+    assert_eq!(a.slot_text(), None, "a letter in the slot on an auto shelf");
+    a.set_shelf_title_face(TITLE, 200);
+    a.update(1.0 / 60.0);
+    assert_eq!(drawn(&a, TITLE).map(|(_, alpha)| alpha), Some(1.0), "the title waited");
 }

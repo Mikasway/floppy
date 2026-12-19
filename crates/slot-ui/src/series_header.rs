@@ -6,14 +6,21 @@ use crate::draw::{Canvas, Draw, TexId};
 use crate::plate::UndoFace;
 use crate::text;
 
-/// The frame's height and the middle of it, from the top of the canvas.
-pub const HEADER_H: u32 = 56;
+/// The frame's height, its black rim included, and its middle, from the top of the canvas.
+pub const HEADER_H: u32 = 60;
 const HEADER_MID_Y: f32 = 46.0;
 /// From the frame's outer edge to the emblem (or the name), and from the emblem to the name.
-const HEADER_PAD: u32 = 20;
+const HEADER_PAD: u32 = 30;
 const EMBLEM_GAP: u32 = 14;
-const NAME_PX: f32 = 24.0;
-const NAME_MIN_PX: f32 = 14.0;
+/// The label font's capitals are 0.714 of its size: 34 px sets them 24 px tall, 20 px 14 tall.
+const NAME_PX: f32 = 34.0;
+const NAME_MIN_PX: f32 = 20.0;
+/// The pixel font only at whole multiples of its own pixel size, so every edge stays hard:
+/// twice (capitals 20 px tall), else once.
+const PIXEL_NAME_PX: f32 = 2.0 * text::PIXEL_EM;
+const PIXEL_NAME_MIN_PX: f32 = text::PIXEL_EM;
+/// The name's black shadow, down and right of it.
+const SHADOW: i32 = 2;
 /// The frame stays this far inside the canvas, both sides together.
 const CANVAS_ROOM: f32 = 32.0;
 const NAME_INK: [u8; 3] = [0xff, 0xff, 0xff];
@@ -92,7 +99,7 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
         };
     };
     let room = (canvas_w - CANVAS_ROOM - (lead + HEADER_PAD) as f32).max(1.0);
-    let layout = text::fit_verbatim(font, name, room, 1, NAME_PX, NAME_MIN_PX);
+    let layout = name_layout(font, name, room);
     let line = layout.lines.first().map_or("", String::as_str);
     let tw = text::line_width(font, line, layout.px, layout.tracking).ceil() as u32;
     let (w, h) = (lead + tw + HEADER_PAD, HEADER_H);
@@ -103,6 +110,27 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
     }
     name_ink(&mut rgba, w, h, &layout, lead as f32);
     UndoFace { rgba, w, h }
+}
+
+/// The name on one line: in pixel mode at twice the font's pixel size, or once when that does
+/// not fit (never a size in between); in the label font shrunk as far as it must.
+fn name_layout(font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
+    if !text::pixel() {
+        return text::fit_verbatim(font, name, room, 1, NAME_PX, NAME_MIN_PX);
+    }
+    let upper = name.to_uppercase();
+    for px in [PIXEL_NAME_PX, PIXEL_NAME_MIN_PX] {
+        // Two of the font's pixels between letters, on its grid.
+        let tracking = 2.0 * px / text::PIXEL_EM;
+        if px == PIXEL_NAME_MIN_PX || text::line_width(font, &upper, px, tracking) <= room {
+            return text::Layout {
+                lines: vec![upper],
+                px,
+                tracking,
+            };
+        }
+    }
+    unreachable!("the last size is always taken")
 }
 
 /// The frame, outside in: rim, gold (its lowest rows in shade), fillet, ground.
@@ -159,19 +187,25 @@ fn name_ink(rgba: &mut [u8], w: u32, h: u32, layout: &text::Layout, pen: f32) {
     };
     let shift = (h as i32 - (bottom - top)) / 2 - top;
     let cov = text::coverage_left(w, h, layout, pen);
+    stamp(rgba, w, h, &cov, (SHADOW, shift + SHADOW), [0, 0, 0]);
+    stamp(rgba, w, h, &cov, (0, shift), NAME_INK);
+}
+
+/// `cov` moved by `(dx, dy)`, in `ink`, over what is there.
+fn stamp(rgba: &mut [u8], w: u32, h: u32, cov: &[u8], (dx, dy): (i32, i32), ink: [u8; 3]) {
     for y in 0..h as i32 {
-        let from = y - shift;
-        if !(0..h as i32).contains(&from) {
-            continue;
-        }
-        for x in 0..w {
-            let a = cov[(from as u32 * w + x) as usize] as u32;
+        for x in 0..w as i32 {
+            let (fx, fy) = (x - dx, y - dy);
+            if fx < 0 || fy < 0 || fx >= w as i32 || fy >= h as i32 {
+                continue;
+            }
+            let a = cov[(fy as u32 * w + fx as u32) as usize] as u32;
             if a == 0 {
                 continue;
             }
-            let d = ((y as u32 * w + x) * 4) as usize;
+            let d = ((y as u32 * w + x as u32) * 4) as usize;
             for c in 0..3 {
-                rgba[d + c] = ((NAME_INK[c] as u32 * a + rgba[d + c] as u32 * (255 - a)) / 255) as u8;
+                rgba[d + c] = ((ink[c] as u32 * a + rgba[d + c] as u32 * (255 - a)) / 255) as u8;
             }
         }
     }

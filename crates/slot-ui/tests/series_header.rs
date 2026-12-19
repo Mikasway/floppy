@@ -32,10 +32,23 @@ fn ink_columns(f: &UndoFace, from: u32) -> (u32, u32) {
     (first, last + 1)
 }
 
+/// The name's width at full size: 34 px in the label font, 28 px (twice its own) in the pixel
+/// font, two of its pixels between letters.
 fn name_width(name: &str) -> u32 {
     let font = label_font().unwrap();
-    let layout = slot_ui::text::fit_verbatim(font, name, 10_000.0, 1, 24.0, 24.0);
-    line_width(font, &layout.lines[0], layout.px, layout.tracking).ceil() as u32
+    let upper = name.to_uppercase();
+    let w = match slot_ui::text::pixel() {
+        true => line_width(font, &upper, 28.0, 4.0),
+        false => line_width(font, &upper, 34.0, 3.0),
+    };
+    w.ceil() as u32
+}
+
+/// The rows holding the name's white ink: top, bottom (exclusive).
+fn ink_rows(f: &UndoFace, from: u32) -> (u32, u32) {
+    let white = |y: u32| (from..f.w).any(|x| px(f, x, y)[..3].iter().all(|c| *c > 0xe0));
+    let top = (0..f.h).find(|y| white(*y)).expect("the name has ink");
+    (top, (0..f.h).rev().find(|y| white(*y)).unwrap() + 1)
 }
 
 #[test]
@@ -79,18 +92,18 @@ fn with_an_emblem_the_frame_holds_pad_emblem_gap_name_pad() {
     let f = series_header_face("Final Fantasy", Some(Emblem::FinalFantasy), WIDE);
     let tw = name_width("Final Fantasy");
     assert_eq!(f.h, HEADER_H);
-    assert_eq!(f.w, 20 + 26 + 14 + tw + 20);
-    // The emblem: from x 20, in the frame's middle (36 tall: rows 10 to 46).
+    assert_eq!(f.w, 30 + 26 + 14 + tw + 30);
+    // The emblem: from x 30, in the frame's middle (36 tall: rows 12 to 48).
     let (rgba, ew, eh) = emblem_pixels(Emblem::FinalFantasy).unwrap();
     let opaque = (0..eh)
         .flat_map(|y| (0..ew).map(move |x| (x, y)))
         .find(|(x, y)| rgba[((y * ew + x) * 4 + 3) as usize] == 0xff)
         .unwrap();
-    let (x, y) = (20 + opaque.0, (HEADER_H - eh) / 2 + opaque.1);
+    let (x, y) = (30 + opaque.0, (HEADER_H - eh) / 2 + opaque.1);
     let i = ((opaque.1 * ew + opaque.0) * 4) as usize;
     assert_eq!(px(&f, x, y)[..3], rgba[i..i + 3], "the emblem is not where it goes");
-    let (first, last) = ink_columns(&f, 20 + 26);
-    assert!(first >= 20 + 26 + 14, "the name ran over the emblem at {first}");
+    let (first, last) = ink_columns(&f, 30 + 26);
+    assert!(first >= 30 + 26 + 14, "the name ran over the emblem at {first}");
     assert!(f.w - last >= 18, "the name ran into the frame's right side");
 }
 
@@ -99,21 +112,71 @@ fn without_an_emblem_the_name_sits_alone_in_the_middle() {
     let _g = classic();
     let f = series_header_face("Kirby", None, WIDE);
     let tw = name_width("Kirby");
-    assert_eq!(f.w, 20 + tw + 20, "a hole was kept for an emblem");
+    assert_eq!(f.w, 30 + tw + 30, "a hole was kept for an emblem");
     let (first, last) = ink_columns(&f, 0);
     let (left, right) = (first as i32, (f.w - last) as i32);
     assert!((left - right).abs() <= 2, "off centre: {left} left, {right} right");
 }
 
 #[test]
-fn the_name_s_capitals_sit_in_the_frame_s_middle() {
-    let _g = classic();
+fn the_name_s_capitals_are_24_tall_in_the_frame_s_middle_and_20_in_pixel_mode() {
+    let guard = classic();
+    let plain = series_header_face("KIRBY", None, WIDE);
+    set_pixel(true);
+    let pixel = series_header_face("KIRBY", None, WIDE);
+    set_pixel(false);
+    drop(guard);
+    for (f, tall) in [(&plain, 23..=25), (&pixel, 20..=20)] {
+        let (top, bottom) = ink_rows(f, 0);
+        assert!(tall.contains(&(bottom - top)), "capitals {} tall", bottom - top);
+        let (above, below) = (top as i32, (f.h - bottom) as i32);
+        assert!((above - below).abs() <= 1, "{above} above, {below} below");
+    }
+}
+
+#[test]
+// In pixel mode, where every edge is hard and a pixel is all ink or none.
+fn the_name_has_a_black_shadow_two_down_and_right() {
+    let guard = classic();
+    set_pixel(true);
     let f = series_header_face("KIRBY", None, WIDE);
-    let white = |y: u32| (0..f.w).any(|x| px(&f, x, y)[..3].iter().all(|c| *c > 0xe0));
-    let top = (0..f.h).find(|y| white(*y)).unwrap();
-    let bottom = (0..f.h).rev().find(|y| white(*y)).unwrap() + 1;
-    let (above, below) = (top as i32, (f.h - bottom) as i32);
-    assert!((above - below).abs() <= 1, "{above} above, {below} below");
+    set_pixel(false);
+    drop(guard);
+    let white = |x: u32, y: u32| px(&f, x, y)[..3].iter().all(|c| *c > 0xe0);
+    let shadowed = (0..f.h - 2)
+        .flat_map(|y| (0..f.w - 2).map(move |x| (x, y)))
+        .filter(|&(x, y)| px(&f, x, y) == [0xff, 0xff, 0xff, 0xff] && !white(x + 2, y + 2))
+        .all(|(x, y)| px(&f, x + 2, y + 2)[..3] == [0, 0, 0]);
+    assert!(shadowed, "a white pixel has no black shadow two down and right");
+}
+
+#[test]
+fn in_pixel_mode_every_name_with_an_emblem_keeps_twice_the_font_s_size() {
+    let guard = classic();
+    set_pixel(true);
+    let names = [
+        ("Final Fantasy", Emblem::FinalFantasy),
+        ("Castlevania", Emblem::Castlevania),
+        ("The Legend of Zelda", Emblem::Zelda),
+        ("Mario", Emblem::Mario),
+        ("Pokémon", Emblem::Pokemon),
+        ("Mega Man", Emblem::MegaMan),
+        ("Completed", Emblem::Finished),
+        ("Terminés", Emblem::Finished),
+    ];
+    let mut small = Vec::new();
+    for (name, emblem) in names {
+        let ew = emblem_pixels(emblem).unwrap().1;
+        for cw in [640.0, 720.0] {
+            let f = series_header_face(name, Some(emblem), cw);
+            if f.w != 30 + ew + 14 + name_width(name) + 30 {
+                small.push(format!("{name} on {cw}"));
+            }
+        }
+    }
+    set_pixel(false);
+    drop(guard);
+    assert!(small.is_empty(), "dropped to 14 px: {small:?}");
 }
 
 #[test]
@@ -153,12 +216,12 @@ fn the_header_is_centred_on_every_canvas_its_middle_46_from_the_top() {
     for (cw, ch) in [(720.0, 480.0), (640.0, 480.0), (800.0, 600.0)] {
         let canvas = Canvas { w: cw, h: ch };
         let [x, y, w, h] = series_header_rect(canvas, f.w, f.h);
-        assert_eq!((y, h), (18.0, 56.0), "on {cw}x{ch}");
+        assert_eq!((y, h), (16.0, 60.0), "on {cw}x{ch}");
         assert!((x - (cw - w) / 2.0).abs() <= 0.5, "off centre on {cw}x{ch}");
         assert_eq!(x, x.round(), "between pixels on {cw}x{ch}");
         let mut out = Vec::new();
         draw_series_header(canvas, Some((TexId::from_raw(3), f.w, f.h)), &mut out);
-        assert!(matches!(out[..], [Draw::Tex { y: 18.0, alpha, .. }] if alpha == 1.0));
+        assert!(matches!(out[..], [Draw::Tex { y: 16.0, alpha, .. }] if alpha == 1.0));
     }
     let mut out = Vec::new();
     draw_series_header(Canvas { w: 720.0, h: 480.0 }, None, &mut out);
@@ -175,10 +238,11 @@ fn pixel_mode_keeps_the_frame_and_its_geometry() {
     set_pixel(false);
     drop(guard);
     assert_eq!(pixel.h, plain.h);
-    assert_eq!(pixel.w, 20 + 26 + 14 + tw + 20);
+    assert_eq!(pixel.w, 30 + 26 + 14 + tw + 30);
+    assert!((330..=354).contains(&pixel.w), "{} wide, the mockup 342", pixel.w);
     for (x, y) in [(10, 2), (10, pixel.h - 3), (10, 4), (10, 6)] {
         assert_eq!(px(&pixel, x, y), px(&plain, x, y), "the frame changed at {x},{y}");
     }
-    let (first, _) = ink_columns(&pixel, 20 + 26);
-    assert!(first >= 20 + 26 + 14);
+    let (first, _) = ink_columns(&pixel, 30 + 26);
+    assert!(first >= 30 + 26 + 14);
 }
