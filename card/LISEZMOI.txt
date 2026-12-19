@@ -93,16 +93,18 @@ BIOS
   PS1 (conseillé) : scph5501.bin (ou scph1001.bin / scph7001.bin) dans BIOS/
   PSP : pas de BIOS ; les fichiers de PPSSPP sont fournis dans BIOS/PPSSPP/
 
-PSP : PPSSPP D'ANBERNIC (INCLUS)
-  Les jeux PSP passent par le PPSSPP de l'OS Anbernic (System/PPSSPP/), qui utilise le GPU :
-  insérer l'UMD ferme Floppy et ouvre le jeu dans PPSSPP. Pour revenir à Floppy : MENU, puis
-  le dernier bouton du menu de PPSSPP, Quitter.
+PSP : PPSSPP (INCLUS)
+  Les jeux PSP passent par PPSSPP v1.20.4, compilé par Floppy (System/PPSSPP/), qui dessine
+  avec le GPU de la console (pilote de BaseOS) et la SDL de l'OS Anbernic : insérer l'UMD
+  ferme Floppy et ouvre le jeu dans PPSSPP. Pour revenir à Floppy : MENU, puis le dernier
+  bouton du menu de PPSSPP, Quitter.
   En jeu : SELECT + R1 sauvegarde un état, SELECT + L1 le recharge, R2 maintenu = avance
   rapide. Le filtre choisi dans Floppy (LCD 1x, LCD PSP) s'applique aussi dans PPSSPP.
   Sauvegardes et réglages : Saves/PSP (SAVEDATA, SYSTEM/ppsspp.ini, SYSTEM/controls.ini),
   les mêmes que ceux du cœur de secours ; une mise à jour n'y touche pas.
-  Pilote GPU : PPSSPP essaie d'abord celui d'Anbernic s'il est dans System/PPSSPP/lib/gl/
-  (fichier propriétaire, non publié : voir le LISEZMOI de ce dossier), sinon celui de BaseOS.
+  Pilote GPU : celui de BaseOS (essayé sur RG34XX-SP avec BaseOS 1.6.0). PPSSPP essaie
+  d'abord celui d'Anbernic s'il est dans System/PPSSPP/lib/gl/ (fichier propriétaire, non
+  publié : voir le LISEZMOI de ce dossier ; non essayé avec ce PPSSPP).
   S'il ne peut démarrer avec aucun, il crée System/PPSSPP/broken et Floppy rejoue les jeux PSP
   sur son cœur intégré (lent) ; supprime ce fichier pour réessayer. Journal : Logs/external.log.
   Pas de retour arrière sur PSP ni PS1 (états trop gros). Sur NES/SNES il est désactivé
