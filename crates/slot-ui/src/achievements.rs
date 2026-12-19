@@ -29,7 +29,8 @@ pub type Face = (TexId, u32, u32);
 
 /// How many frames the sparkle around a newly completed game's trophy plays.
 pub const SPARKLE_FRAMES: u32 = 12;
-/// The trophy counter's gap to the screen's right edge.
+/// The trophy counter's gap to the screen's right edge, the unlock popup's to the top edge
+/// once down, and the least gap above the achievements sheet's header.
 pub const TROPHY_EDGE: f32 = 10.0;
 /// A badge's size in the sheet and the popup.
 pub const BADGE_PX: u32 = 32;

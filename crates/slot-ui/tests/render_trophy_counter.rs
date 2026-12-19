@@ -191,6 +191,9 @@ fn render_the_wall_with_the_trophy_counter() {
         return;
     };
     let tag = std::env::var("RA_PNG_TAG").unwrap_or_else(|_| "apres".into());
+    // A plain name only: it starts every file's name in the folder.
+    let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    assert!(!tag.is_empty() && tag.chars().all(plain), "RA_PNG_TAG {tag:?}: letters, digits, - and _ only");
     let _turn = TYPE.lock().unwrap_or_else(PoisonError::into_inner);
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();

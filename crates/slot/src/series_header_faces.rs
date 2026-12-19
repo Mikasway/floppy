@@ -24,6 +24,25 @@ pub struct SeriesHeaderSync {
     shown: Option<HeaderKey>,
 }
 
+impl HeaderKey {
+    /// What the header must show now (none off an automatic shelf): set beside the trophy
+    /// counter when the wall shows it, so a long name is cut sooner.
+    pub fn of(app: &App) -> Option<HeaderKey> {
+        let (name, emblem) = app.series_header_view()?;
+        let canvas = app.canvas();
+        let counter = app
+            .shown_trophy_plate()
+            .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0]);
+        Some(HeaderKey {
+            name,
+            emblem,
+            pixel: slot_ui::text::pixel(),
+            lang: lang(),
+            canvas_w: slot_ui::series_header_room(canvas.w, counter) as u32,
+        })
+    }
+}
+
 impl SeriesHeaderSync {
     /// Whether the texture must be drawn again for `key`.
     pub fn stale(&self, key: &HeaderKey) -> bool {
@@ -31,30 +50,16 @@ impl SeriesHeaderSync {
     }
 
     pub fn sync(&mut self, app: &mut App, compositor: &mut Compositor) {
-        let Some((name, emblem)) = app.series_header_view() else {
+        let Some(key) = HeaderKey::of(app) else {
             if self.shown.take().is_some() {
                 app.set_series_header_face(None);
             }
             return;
         };
-        // Set beside the trophy counter when it shows: a long name is cut sooner.
-        let canvas = app.canvas();
-        let counter = app
-            .achievements()
-            .plate_face()
-            .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0]);
-        let canvas_w = slot_ui::series_header_room(canvas.w, counter);
-        let key = HeaderKey {
-            name,
-            emblem,
-            pixel: slot_ui::text::pixel(),
-            lang: lang(),
-            canvas_w: canvas_w as u32,
-        };
         if !self.stale(&key) {
             return;
         }
-        let face = slot_ui::series_header_face(name, emblem, canvas_w);
+        let face = slot_ui::series_header_face(key.name, key.emblem, key.canvas_w as f32);
         let id = match self.tex {
             Some(id) => {
                 compositor.update_texture(id, face.w, face.h, &face.rgba);
@@ -98,5 +103,22 @@ mod tests {
         };
         assert!(sync.stale(&other), "another shelf kept the old header");
         assert!(SeriesHeaderSync::default().stale(&key(false, Lang::En)));
+    }
+
+    #[test]
+    fn the_header_is_drawn_again_when_the_trophy_counter_s_room_changes() {
+        let sync = SeriesHeaderSync {
+            tex: None,
+            shown: Some(key(false, Lang::En)),
+        };
+        // "7 / 12" then "12 / 112": a wider counter leaves the header less room.
+        for counter in [136.0, 146.0] {
+            let room = slot_ui::series_header_room(720.0, Some(counter + 10.0));
+            let beside = HeaderKey {
+                canvas_w: room as u32,
+                ..key(false, Lang::En)
+            };
+            assert!(sync.stale(&beside), "kept the room of no counter beside a {counter} one");
+        }
     }
 }

@@ -232,6 +232,14 @@ impl Achievements {
         self.plate_face = face;
     }
 
+    /// For tests: the plate and its face as if the service had this progress for the cart
+    /// browsed, until the next tick.
+    #[doc(hidden)]
+    pub fn pose_plate(&mut self, plate: Plate, face: Face) {
+        self.plate = Some(plate);
+        self.plate_face = Some(face);
+    }
+
     pub fn popup(&self) -> Option<&Popup> {
         self.popup.as_ref().map(|(p, _)| p)
     }
