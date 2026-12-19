@@ -51,6 +51,11 @@ mod quick_menu;
 mod rebuild;
 mod receipt;
 mod refusal;
+mod series_header;
+pub use series_header::{
+    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_rect,
+    Emblem, HEADER_H,
+};
 mod shelf;
 mod shell;
 mod shot_viewer;

@@ -14,6 +14,7 @@ pub mod art;
 pub mod audio;
 pub mod auto_collection_faces;
 pub mod auto_collections;
+pub mod series_header_faces;
 pub mod baseos;
 pub mod bezel;
 pub mod ble;

@@ -1,0 +1,147 @@
+mod common;
+
+use std::path::Path;
+
+use common::tmp_root_with_carts;
+use slot::app::App;
+use slot_input::Btn;
+use slot_store::{write_slot_state, Platform, Recent, SlotState};
+use slot_ui::{Draw, Emblem, TexId};
+use tempfile::TempDir;
+
+const AOS: &str = "Castlevania - Aria of Sorrow (Europe) (En,Fr,De)";
+const HOD: &str = "Castlevania - Harmony of Dissonance (Europe)";
+const GS: &str = "Golden Sun (France)";
+const GS2: &str = "Golden Sun - L'Age Perdu (France)";
+
+const HEADER: TexId = TexId::from_raw(91);
+const TITLE: TexId = TexId::from_raw(92);
+const NAME: TexId = TexId::from_raw(93);
+
+fn game(stem: &str) -> Recent {
+    Recent {
+        platform: Platform::Gba,
+        stem: stem.into(),
+    }
+}
+
+/// Show All: Recents, Favorites, Completed, Castlevania, Golden Sun, then the console.
+fn wall() -> (TempDir, App) {
+    let d = tmp_root_with_carts(&[AOS, HOD, GS, GS2, "Apotris"]);
+    let config = d.path().join("Config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("series.txt"), "Finished Games\nCastlevania\nGolden Sun\n").unwrap();
+    let a = boot(
+        d.path(),
+        SlotState {
+            clock_set: true,
+            show_titles: true,
+            finished: vec![game(GS)],
+            favorites: vec![game("Apotris")],
+            recents: vec![game(HOD)],
+            show_recents: true,
+            ..SlotState::default()
+        },
+    );
+    (d, a)
+}
+
+fn boot(root: &Path, state: SlotState) -> App {
+    write_slot_state(root, &state).unwrap();
+    App::boot(root)
+}
+
+/// R1 goes along the row, R2 down a stack (Favorites and the auto shelves share one).
+fn go_to(a: &mut App, shelf: &str) {
+    for _ in 0..8 {
+        for _ in 0..8 {
+            if a.shelf_platform_name() == Some(shelf) {
+                return;
+            }
+            common::through(a, Btn::R2);
+        }
+        common::through(a, Btn::R1);
+    }
+    panic!("never reached the {shelf} shelf");
+}
+
+fn drawn(a: &App, tex: TexId) -> Option<(f32, f32)> {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    out.iter().find_map(|d| match *d {
+        Draw::Tex { tex: t, y, alpha, .. } if t == tex => Some((y, alpha)),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_series_and_completed_have_a_header_the_other_shelves_none() {
+    let (_d, mut a) = wall();
+    for (shelf, want) in [
+        ("Castlevania", Some(("Castlevania", Some(Emblem::Castlevania)))),
+        ("Completed", Some(("Completed", Some(Emblem::Finished)))),
+        ("Golden Sun", Some(("Golden Sun", None))),
+        ("Favorites", None),
+        ("Recents", None),
+        ("Game Boy Advance", None),
+    ] {
+        go_to(&mut a, shelf);
+        assert_eq!(a.series_header_view(), want, "on {shelf}");
+    }
+}
+
+#[test]
+fn the_header_is_drawn_at_the_top_of_an_auto_shelf_only() {
+    let (_d, mut a) = wall();
+    a.set_series_header_face(Some((HEADER, 300, 56)));
+    go_to(&mut a, "Castlevania");
+    assert_eq!(drawn(&a, HEADER), Some((18.0, 1.0)), "no header on a series");
+    for shelf in ["Favorites", "Recents", "Game Boy Advance"] {
+        go_to(&mut a, shelf);
+        assert_eq!(drawn(&a, HEADER), None, "a header on {shelf}");
+    }
+}
+
+#[test]
+fn on_an_auto_shelf_the_game_s_title_shows_at_once_and_no_shelf_name() {
+    let (_d, mut a) = wall();
+    go_to(&mut a, "Castlevania");
+    assert_eq!(a.slot_text(), None, "the shelf's name is in the header now");
+    assert!(a.title_text().is_some());
+    a.set_shelf_title_face(TITLE, 200);
+    a.update(1.0 / 60.0);
+    assert_eq!(drawn(&a, TITLE).map(|(_, alpha)| alpha), Some(1.0), "the title waited");
+}
+
+#[test]
+fn on_an_auto_shelf_with_titles_off_nothing_shows_below() {
+    let d = tmp_root_with_carts(&[AOS, HOD, "Apotris"]);
+    let config = d.path().join("Config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("series.txt"), "Castlevania\n").unwrap();
+    let mut a = boot(
+        d.path(),
+        SlotState {
+            clock_set: true,
+            show_titles: false,
+            ..SlotState::default()
+        },
+    );
+    go_to(&mut a, "Castlevania");
+    assert_eq!(a.slot_text(), None);
+    assert_eq!(a.title_text(), None);
+}
+
+#[test]
+fn elsewhere_the_shelf_name_shows_first_and_the_title_waits() {
+    let (_d, mut a) = wall();
+    go_to(&mut a, "Game Boy Advance");
+    let name = a.slot_text().unwrap_or_default();
+    assert!(name.starts_with("Game Boy Advance"), "{name}");
+    a.set_shelf_platform_face(NAME, 120);
+    a.set_shelf_title_face(TITLE, 200);
+    a.update(1.0 / 60.0);
+    a.update(0.5);
+    assert!(drawn(&a, NAME).is_some_and(|(_, alpha)| alpha > 0.0), "no shelf name");
+    assert_eq!(drawn(&a, TITLE).map_or(0.0, |(_, alpha)| alpha), 0.0, "the title did not wait");
+}
