@@ -26,3 +26,6 @@ Wario Land - Super Mario Land 3 (World)	wariolandsupermarioland3	Wario
 mslug3	mslug3	Metal Slug
 Ghosts'n Goblins (USA)	ghostsngoblins	Ghosts 'n Goblins
 Tomb Raider III - Les Aventures de Lara Croft (France)	tombraider3lesaventuresdelaracroft	Tomb Raider
+Driver Dan's Story Train (Europe)	driverdansstorytrain	
+Lunar Knights (Europe)	lunarknights	Boktai
+Mario to Wario (Japan)	mariotowario	Mario
