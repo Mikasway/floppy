@@ -58,6 +58,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Applying Labels", "Application des étiquettes"),
     ("Australia", "Australie"),
     ("Authenticating", "Authentification"),
+    ("Auto Collections", "Collections automatiques"),
     ("Auto-Join", "Connexion auto"),
     ("Autodetect", "Détection auto"),
     ("Automatic", "Automatique"),

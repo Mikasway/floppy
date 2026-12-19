@@ -12,6 +12,8 @@ pub mod app;
 pub mod watchdog;
 pub mod art;
 pub mod audio;
+pub mod auto_collection_faces;
+pub mod auto_collections;
 pub mod baseos;
 pub mod bezel;
 pub mod ble;

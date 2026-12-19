@@ -1,14 +1,12 @@
 use std::sync::OnceLock;
 
 use crate::draw::{Canvas, Draw, TexId};
-use crate::hud::HUD_INK;
 use crate::icon::symbols_font;
 use crate::plate::UndoFace;
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD};
 use crate::quick_menu::{
     draw_menu_ground, legend_y, visible_rows, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
-    QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, SCROLL_INSET, SCROLL_W, TYPE_DROP,
-    VALUE_MIN_SCALE,
+    QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, TYPE_DROP,
 };
 use crate::slot_chrome::MOUTH_H;
 
@@ -236,35 +234,11 @@ impl NetworkList<'_> {
             }
             let (tex, w, h) = line.label[lit as usize];
             let x = QUICK_LABEL_X - pad;
-            let ink_w = w as f32 - 2.0 * pad;
             let room = match end < right {
                 true => end - QUICK_VALUE_GAP - QUICK_LABEL_X,
                 false => right - QUICK_LABEL_X,
             };
-            let s = (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0);
-            let (sw, sh) = (w as f32 * s, h as f32 * s);
-            let ly = (y + (h as f32 - sh) / 2.0).round();
-            let lx = QUICK_LABEL_X - pad * s;
-            let shown = (room + pad * s).min(sw);
-            match shown < sw {
-                true => out.push(Draw::Part {
-                    x: lx.round(),
-                    y: ly,
-                    w: shown,
-                    h: sh,
-                    tex,
-                    alpha: 1.0,
-                    uv: [0.0, 0.0, shown / sw, 1.0],
-                }),
-                false => out.push(Draw::Tex {
-                    x: lx.round(),
-                    y: ly,
-                    w: sw,
-                    h: sh,
-                    tex,
-                    alpha: 1.0,
-                }),
-            }
+            crate::list_parts::draw_fitted_label(out, (tex, w, h), QUICK_LABEL_X, y, room);
             if lit {
                 if let Some(pointer) = self.pointer {
                     let px = x + pad - POINTER_GAP - pointer.1 as f32;
@@ -272,29 +246,7 @@ impl NetworkList<'_> {
                 }
             }
         }
-        if len < count {
-            let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
-            let y = net_row_top(self.canvas, count, self.selected, start);
-            let h = QUICK_PITCH * len as f32;
-            let thumb_h = h / count as f32;
-            let along = self.selected as f32 / (count - 1) as f32;
-            let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
-            out.push(Draw::Rect {
-                x,
-                y,
-                w: SCROLL_W,
-                h,
-                colour: [ink[0], ink[1], ink[2], 0.3],
-            });
-            let lit = HUD_INK.map(|c| f32::from(c) / 255.0);
-            out.push(Draw::Rect {
-                x,
-                y: y + (h - thumb_h) * along,
-                w: SCROLL_W,
-                h: thumb_h,
-                colour: [lit[0], lit[1], lit[2], 1.0],
-            });
-        }
+        crate::list_parts::draw_list_scroll(self.canvas, count, self.selected, out);
     }
 }
 

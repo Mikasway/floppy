@@ -177,6 +177,9 @@ msgstr "Australie"
 msgid "Authenticating"
 msgstr "Authentification"
 
+msgid "Auto Collections"
+msgstr "Collections automatiques"
+
 msgid "Auto-Join"
 msgstr "Connexion auto"
 

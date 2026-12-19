@@ -90,6 +90,7 @@ pub struct Frontend {
     invite: InviteSync,
     networks: crate::network_faces::NetworkSync,
     cheats: crate::cheat_faces::CheatSync,
+    auto_list: crate::auto_collection_faces::AutoListSync,
     achievements: crate::achievement_faces::AchievementSync,
     quick_palette: QuickPalette,
     wallpaper: WallpaperSync,
@@ -681,6 +682,7 @@ impl Frontend {
             invite: Default::default(),
             networks: Default::default(),
             cheats: Default::default(),
+            auto_list: Default::default(),
             achievements: Default::default(),
             quick_palette: QuickPalette::default(),
             wallpaper: WallpaperSync::default(),
@@ -1380,6 +1382,7 @@ impl Frontend {
         sync_invite(self.session.app_mut(), compositor, &mut self.invite);
         self.networks.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
+        self.auto_list.sync(self.session.app_mut(), compositor);
         self.achievements.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);

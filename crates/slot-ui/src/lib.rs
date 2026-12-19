@@ -38,6 +38,9 @@ mod label_anchor;
 mod label_shape;
 mod link_art;
 mod network_menu;
+mod list_parts;
+mod check_list;
+pub use check_list::{check_box_face, CheckLine, CheckList, CHECK_BOX_X, CHECK_COUNT_EDGE, CHECK_LABEL_X};
 mod opening;
 pub use opening::{
     board_opening, board_rest_boxed, fit_in, lid_opening, lid_rest_boxed, opens_upward,
