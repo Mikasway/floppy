@@ -18,9 +18,16 @@ fn put(root: &Path, rel: &str, body: &str) {
 fn card() -> TempDir {
     let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
     write_gb_cart(&d, "Alleyway", "ALLEYWAY");
-    put(d.path(), "Collections/Puzzlers.txt", "gba/Fusion\n");
-    put(d.path(), "Collections/order.txt", "Puzzlers\n");
+    // Finished ticked: a shelf of the automatic collections, holding Fusion.
+    put(d.path(), "Config/series.txt", "Finished Games\n");
     d
+}
+
+fn fusion_finished() -> Vec<slot_store::Recent> {
+    vec![slot_store::Recent {
+        platform: slot_store::Platform::Gba,
+        stem: "Fusion".into(),
+    }]
 }
 
 fn boot_on(d: &TempDir, state: SlotState) -> (App, Clock) {
@@ -28,6 +35,7 @@ fn boot_on(d: &TempDir, state: SlotState) -> (App, Clock) {
         d.path(),
         &SlotState {
             clock_set: true,
+            finished: fusion_finished(),
             ..state
         },
     )
@@ -183,7 +191,7 @@ fn kid_shelf_steps_through_all_games_then_each_shelf() {
     a.unlock_kid_mode();
     let choices = a.kid_shelf_choices();
     assert_eq!(choices[0], "all");
-    for key in ["collection/Puzzlers", "gba", "gb"] {
+    for key in ["auto/finished", "gba", "gb"] {
         assert!(
             choices.iter().any(|c| c == key),
             "{key} missing: {choices:?}"
@@ -199,18 +207,18 @@ fn kid_shelf_steps_through_all_games_then_each_shelf() {
 }
 
 #[test]
-fn kid_shelf_names_a_collection_by_its_name() {
+fn kid_shelf_names_an_automatic_collection_by_its_name() {
     let d = card();
     let (mut a, _clock) = boot_on(
         &d,
         SlotState {
             kid_mode: KidMode::OneShelf,
-            kid_shelf: "collection/Puzzlers".into(),
+            kid_shelf: "auto/finished".into(),
             ..SlotState::default()
         },
     );
     a.unlock_kid_mode();
-    assert_eq!(a.kid_shelf_text(), "Puzzlers");
+    assert_eq!(a.kid_shelf_text(), "Completed");
 }
 
 fn favorites(d: &TempDir) -> usize {
@@ -474,8 +482,8 @@ fn one_shelf_ignores_the_shoulders() {
 #[test]
 fn one_shelf_can_be_a_collection() {
     let d = card();
-    let a = one_shelf(&d, "collection/Puzzlers");
-    assert_eq!(a.shelf_key(), "collection/Puzzlers");
+    let a = one_shelf(&d, "auto/finished");
+    assert_eq!(a.shelf_key(), "auto/finished");
     assert_eq!(a.shelf_stems(), ["Fusion"]);
 }
 
@@ -611,7 +619,8 @@ fn ejecting_a_cart_off_the_kid_collection_lands_on_the_kid_shelf() {
             cart: Some("Emerald".into()),
             clock_set: true,
             kid_mode: KidMode::OneShelf,
-            kid_shelf: "collection/Puzzlers".into(),
+            kid_shelf: "auto/finished".into(),
+            finished: fusion_finished(),
             ..SlotState::default()
         },
     )
@@ -628,7 +637,7 @@ fn ejecting_a_cart_off_the_kid_collection_lands_on_the_kid_shelf() {
     a.apply(Action::QuickMenu);
     settle(&mut a);
     assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
-    assert_eq!(a.shelf_key(), "collection/Puzzlers");
+    assert_eq!(a.shelf_key(), "auto/finished");
     assert_eq!(a.shelf_stems(), ["Fusion"]);
 }
 

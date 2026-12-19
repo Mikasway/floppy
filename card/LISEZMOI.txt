@@ -48,11 +48,23 @@ SUR L'ÉTAGÈRE (TOUTES LES CONSOLES)
                seulement). Wi-Fi requis pour les photos et jaquettes.
   X maintenu   marquer le jeu comme Terminé : un ✔ jaune s'affiche sur le jeu.
                Recommencer enlève la marque. Aussi dans le menu en jeu > Terminé.
-               Les jeux terminés vont tout seuls dans la collection "Jeux terminés", et
-               le nom de la console affiche le compte : SUPER NINTENDO · 3/36 TERMINÉS.
+               Le nom de la console affiche le compte : SUPER NINTENDO · 3/36 TERMINÉS.
                La liste est dans Config/finished.txt.
-  Y            favori ; Y maintenu : ajouter à une collection.
-  SELECT maintenu : choisir plusieurs jeux (collections).
+  Y            favori.
+  SELECT maintenu : choisir plusieurs jeux (A coche), puis SELECT : Visibilité.
+               X masque les jeux cochés, Y les montre à nouveau, START masque ou
+               montre l'étagère de la console. B ou SELECT pour quitter.
+
+COLLECTIONS AUTOMATIQUES (menu Étagère > Collections automatiques)
+  Coche ce que tu veux sur le mur : Terminés (les jeux marqués Terminé) et chaque
+  série dont tu as au moins deux jeux (Zelda, Final Fantasy...), trouvée d'après le
+  nom des fichiers et rangée par date de sortie. Depuis les Favoris, L2 / R2
+  feuillettent ces étagères ; Mode étagère > Collections les met dans la rangée L1 / R1.
+  Les coches sont dans Config/series.txt. Une image Wallpapers/Collections/<nom>.png
+  sert de fond à l'étagère du même nom.
+  Les collections faites à la main (Collections/*.txt) ne sont plus lues ; leurs
+  fichiers restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
+  garde son étagère Terminés, cochée d'office tant que rien n'est coché ni décoché.
 
 ÉCRAN
   Chaque console a sa rubrique. NES, Super Nintendo, Mega Drive, Master System,
@@ -127,7 +139,7 @@ MISES À JOUR
   prochain démarrage). Pas en Mode Enfant.
 
 SYNCHRO ENTRE CONSOLES (Réglages > Outils > Synchro)
-  Pour retrouver tes sauvegardes, tes favoris, tes jeux terminés et tes collections sur
+  Pour retrouver tes sauvegardes, tes favoris et tes jeux terminés sur
   toutes tes consoles Floppy. Une seule fois, les deux consoles sur le même Wi-Fi : sur
   la première, Lier une console affiche un code à 4 chiffres ; sur l'autre, Entrer un
   code et taper ce code. Pour une troisième console, recommencer depuis n'importe
@@ -140,7 +152,7 @@ SYNCHRO ENTRE CONSOLES (Réglages > Outils > Synchro)
     supprimée n'est jamais supprimée sur l'autre console.
   - Pour la PSP, seules les sauvegardes de Saves/PSP/SAVEDATA/ sont partagées.
     Les commandes, les filtres et les états instantanés restent sur chaque console.
-  - Favoris, jeux terminés et collections : ce qui est ajouté d'un côté arrive de l'autre,
+  - Favoris et jeux terminés : ce qui est ajouté d'un côté arrive de l'autre,
     ce qui est retiré d'un côté est retiré de l'autre.
   - Les consoles se signalent les versions plus récentes sur le Wi-Fi.
     Le téléchargement de la mise à jour depuis GitHub demande Internet.

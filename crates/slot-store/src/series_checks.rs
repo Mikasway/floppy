@@ -1,7 +1,8 @@
 //! The automatic collections the player ticked (`Config/series.txt`): one name a line, a
 //! series as `data/series.txt` names it, Finished as the reserved line `Finished Games`.
 //! A line slot does not know is kept as it is, so a series a later table drops comes back
-//! ticked when it returns; no file means nothing ticked.
+//! ticked when it returns; no file means nothing ticked, unless `migrate` ticks Finished for a
+//! card that already has Finished marks (the hand-made Finished collection it replaces).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -25,6 +26,10 @@ pub struct SeriesChecks {
     /// The file was not read exactly as it is (unreadable, past the size cap, not UTF-8, a
     /// line too long or too many lines): it is never written over.
     unread: bool,
+    /// There was no file to read.
+    absent: bool,
+    /// The player ticked or unticked a line: the file is written, even empty.
+    touched: bool,
 }
 
 fn checks_path(root: &Path) -> PathBuf {
@@ -56,7 +61,10 @@ impl SeriesChecks {
                 checks.unread |= cut || altered;
                 checks
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SeriesChecks::default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => SeriesChecks {
+                absent: true,
+                ..SeriesChecks::default()
+            },
             Err(_) => SeriesChecks {
                 unread: true,
                 ..SeriesChecks::default()
@@ -80,14 +88,27 @@ impl SeriesChecks {
                 lines.push(line.to_string());
             }
         }
-        SeriesChecks { lines, unread }
+        SeriesChecks {
+            lines,
+            unread,
+            ..SeriesChecks::default()
+        }
+    }
+
+    /// A card with no `Config/series.txt` and Finished marks keeps its Finished shelf: Finished
+    /// is ticked, in memory only; nothing is written until the player ticks or unticks a line.
+    pub fn migrate(&mut self, has_finished: bool) {
+        if self.absent && has_finished && !self.touched && self.lines.is_empty() {
+            self.lines.push(FINISHED_CHECK.to_string());
+        }
     }
 
     pub fn text(&self) -> String {
         self.lines.iter().map(|l| format!("{l}\n")).collect()
     }
 
-    /// Written whole through a temporary file; left alone when nothing changed.
+    /// Written whole through a temporary file; left alone when nothing changed. Once the player
+    /// ticked or unticked a line, a missing file is written even empty: an untick then holds.
     pub fn write(&self, root: &Path) -> std::io::Result<()> {
         if self.unread {
             return Err(std::io::Error::other(
@@ -96,7 +117,13 @@ impl SeriesChecks {
         }
         let path = checks_path(root);
         let text = self.text();
-        if std::fs::read(&path).map_or(text.is_empty(), |old| old == text.as_bytes()) {
+        let same = match std::fs::read(&path) {
+            Ok(old) => old == text.as_bytes(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => text.is_empty() && !self.touched,
+            // Present but unreadable now: never written over.
+            Err(e) => return Err(e),
+        };
+        if same {
             return Ok(());
         }
         if let Some(dir) = path.parent() {
@@ -111,6 +138,7 @@ impl SeriesChecks {
 
     /// Ticks `name`, or takes the tick off; true when it is now ticked.
     pub fn toggle(&mut self, name: &str) -> bool {
+        self.touched = true;
         match self.lines.iter().position(|l| l == name) {
             Some(at) => {
                 self.lines.remove(at);

@@ -353,9 +353,6 @@ fn render_auto_list() {
     for pixel in [false, true] {
         setup(pixel);
         for width in [720.0, 640.0] {
-            if width < 720.0 && !pixel {
-                continue;
-            }
             let canvas = Canvas { w: width, h: 480.0 };
             for screen in &screens {
                 let mut faces = Faces::default();

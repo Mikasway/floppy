@@ -23,19 +23,16 @@ pub enum WallPart {
     Finished,
     /// The ticked series, by name.
     Series,
-    /// The collections made by hand, in their own order.
-    Collections,
     Consoles,
 }
 
 /// The wall, first shelf to last: the one place its order is set. Recents and Favorites stay
 /// the first two (the shelf code finds them by place).
-pub const WALL_ORDER: [WallPart; 6] = [
+pub const WALL_ORDER: [WallPart; 5] = [
     WallPart::Recents,
     WallPart::Favorites,
     WallPart::Finished,
     WallPart::Series,
-    WallPart::Collections,
     WallPart::Consoles,
 ];
 
@@ -152,9 +149,13 @@ pub struct AutoCollections {
 }
 
 impl AutoCollections {
-    pub fn load(root: Option<&Path>) -> AutoCollections {
+    /// The ticks on the card; with no ticks file yet, Finished comes ticked when the card has
+    /// Finished marks (see `SeriesChecks::migrate`).
+    pub fn load(root: Option<&Path>, finished: &[Recent]) -> AutoCollections {
+        let mut checks = root.map(SeriesChecks::read).unwrap_or_default();
+        checks.migrate(!finished.is_empty());
         AutoCollections {
-            checks: root.map(SeriesChecks::read).unwrap_or_default(),
+            checks,
             ..AutoCollections::default()
         }
     }
@@ -233,8 +234,7 @@ impl AutoCollections {
         self.shelves.get(i)
     }
 
-    /// Finished ticked: its shelf comes from the marks and the hand-made Finished collection
-    /// stays off the wall.
+    /// Finished ticked: its shelf comes from the marks.
     pub fn finished_checked(&self) -> bool {
         self.checks.is_checked(FINISHED_CHECK)
     }
