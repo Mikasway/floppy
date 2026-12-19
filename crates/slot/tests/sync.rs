@@ -199,6 +199,84 @@ fn sync(
     out
 }
 
+/// An older console still pushes and deletes its manual collections. This one answers OK
+/// without touching `Collections/`, so the older console's sync goes on to `Config/` and `Saves/`.
+#[test]
+fn an_older_caller_syncs_on_past_its_collections() {
+    use std::io::{BufRead, BufReader, Write};
+    let group = proto::random::<32>();
+    let (b, cb) = card(group, "bbbb0002");
+    write(b.path(), "Collections/Old.txt", b"Metroid\n", now() - AGO);
+    write(b.path(), "Collections/order.txt", b"Old\n", now() - AGO);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (root, conf) = (b.path().to_path_buf(), cb.clone());
+    let server = std::thread::spawn(move || {
+        let (s, _) = listener.accept().unwrap();
+        session::answer(s, &root, &conf, false)
+    });
+
+    let stream = TcpStream::connect(addr).unwrap();
+    let mut w = stream.try_clone().unwrap();
+    let mut r = BufReader::new(stream);
+    let mut line = || {
+        let mut l = String::new();
+        r.read_line(&mut l).unwrap();
+        l.trim_end().to_string()
+    };
+    let mine = proto::random::<16>();
+    writeln!(w, "{} SYNC aaaa0001 {}", proto::MAGIC, proto::hex(&mine)).unwrap();
+    let hello = line();
+    let theirs: [u8; 16] = proto::unhex(hello.split(' ').nth(2).unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let proof = proto::proof(&group, "c", &mine, &theirs);
+    writeln!(w, "{}", proto::hex(&proof)).unwrap();
+    assert_eq!(line(), "GO");
+
+    let t = now();
+    let mut put = |path: &str, bytes: &[u8]| {
+        writeln!(w, "PUT {t} {} {path}", bytes.len()).unwrap();
+        w.write_all(bytes).unwrap();
+    };
+    put("Collections/RPG.txt", b"Golden Sun\n");
+    put("Collections/order.txt", b"RPG\n");
+    put("Config/favorites.txt", b"GBA/Golden Sun.gba\n");
+    put("Saves/GBA/mGBA/Golden Sun.srm", b"save");
+    assert_eq!(line(), "OK", "PUT Collections/RPG.txt");
+    assert_eq!(line(), "OK", "PUT Collections/order.txt");
+    assert_eq!(line(), "OK", "PUT Config/favorites.txt");
+    assert_eq!(line(), "OK", "PUT Saves/...");
+    writeln!(w, "DEL Collections/Old.txt").unwrap();
+    assert_eq!(line(), "OK", "DEL Collections/Old.txt");
+    writeln!(w, "DEL Collections/order.txt").unwrap();
+    assert_eq!(line(), "OK", "DEL Collections/order.txt");
+    writeln!(w, "BASE").unwrap();
+    assert_eq!(line(), "OK", "BASE");
+    writeln!(w, "BYE").unwrap();
+    let out = server.join().unwrap().unwrap();
+
+    assert_eq!(out.pulled, 2, "only Config/ and Saves/ count");
+    assert_eq!(
+        read(b.path(), "Config/favorites.txt").as_deref(),
+        Some(&b"GBA/Golden Sun.gba\n"[..])
+    );
+    assert_eq!(
+        read(b.path(), "Saves/GBA/mGBA/Golden Sun.srm").as_deref(),
+        Some(&b"save"[..])
+    );
+    assert_eq!(read(b.path(), "Collections/RPG.txt"), None);
+    assert_eq!(
+        read(b.path(), "Collections/order.txt").as_deref(),
+        Some(&b"Old\n"[..])
+    );
+    assert_eq!(
+        read(b.path(), "Collections/Old.txt").as_deref(),
+        Some(&b"Metroid\n"[..])
+    );
+}
+
 #[test]
 fn two_consoles_end_with_each_others_saves_and_marks() {
     let group = proto::random::<32>();

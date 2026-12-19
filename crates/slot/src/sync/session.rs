@@ -357,6 +357,10 @@ pub fn answer(
                 let mtime: u64 = mtime.parse().map_err(|_| Failure::Garbled)?;
                 let size: u64 = size.parse().map_err(|_| Failure::Garbled)?;
                 let bytes = wire.bytes(size)?;
+                if files::retired(path) {
+                    wire.say("OK")?;
+                    continue;
+                }
                 match files::put(root, path, &bytes, mtime) {
                     Ok(()) => {
                         out.pulled += 1;
@@ -366,6 +370,7 @@ pub fn answer(
                     Err(_) => wire.say("NO")?,
                 }
             }
+            "DEL" if files::retired(rest) => wire.say("OK")?,
             "DEL" => match files::delete(root, rest) {
                 Ok(()) => {
                     out.pulled += 1;

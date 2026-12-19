@@ -67,6 +67,22 @@ pub fn allowed(path: &str) -> bool {
     }
 }
 
+/// A manual collection file (`Collections/<name>.txt`, `order.txt` included) that an older
+/// console still pushes or deletes. Answered OK so its sync carries on; nothing is touched.
+pub fn retired(path: &str) -> bool {
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        ["Collections", name] => {
+            !name.is_empty()
+                && !name.starts_with('.')
+                && !name.contains('\\')
+                && !name.contains('\0')
+                && name.len() <= 400
+                && name.to_ascii_lowercase().ends_with(".txt")
+        }
+        _ => false,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub sha: String,
