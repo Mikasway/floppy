@@ -17,7 +17,9 @@
 //! 6. A trailing "disc N" / "disk N" / "cd N" dropped.
 //!
 //! The year key is these words joined with nothing between them, so "Megaman - Battle
-//! Network" and "Mega Man Battle Network" share a key.
+//! Network" and "Mega Man Battle Network" share a key; only two numbers in a row keep a
+//! `-` between them, so "Final Fantasy I+II" ("finalfantasy1-2") is not "Final Fantasy XII"
+//! ("finalfantasy12").
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -48,6 +50,8 @@ pub struct Series {
 struct Keyword {
     words: Vec<String>,
     anchored: bool,
+    /// A `!` keyword: a title it matches is never in this series.
+    negative: bool,
 }
 
 struct SeriesRule {
@@ -116,10 +120,22 @@ fn title_words(title: &str) -> Vec<String> {
     words
 }
 
+fn join_key(words: &[String]) -> String {
+    let numeric = |w: &str| w.bytes().all(|b| b.is_ascii_digit());
+    let mut key = String::new();
+    for (i, w) in words.iter().enumerate() {
+        if i > 0 && numeric(&words[i - 1]) && numeric(w) {
+            key.push('-');
+        }
+        key.push_str(w);
+    }
+    key
+}
+
 /// The key a title is looked up by in the years table: its normalised words run together.
 /// "Legend of Zelda, The - Link's Awakening (France)" gives "legendofzeldalinksawakening".
 pub fn game_key(title: &str) -> String {
-    title_words(title).concat()
+    join_key(&title_words(title))
 }
 
 fn parse_series(text: &'static str) -> Vec<SeriesRule> {
@@ -137,15 +153,23 @@ fn parse_series(text: &'static str) -> Vec<SeriesRule> {
             .split(';')
             .filter_map(|k| {
                 let k = k.trim();
+                let (negative, k) = match k.strip_prefix('!') {
+                    Some(rest) => (true, rest),
+                    None => (false, k),
+                };
                 let (anchored, k) = match k.strip_prefix('^') {
                     Some(rest) => (true, rest),
                     None => (false, k),
                 };
                 let words = title_words(k);
-                (!words.is_empty()).then_some(Keyword { words, anchored })
+                (!words.is_empty()).then_some(Keyword {
+                    words,
+                    anchored,
+                    negative,
+                })
             })
             .collect();
-        if name.is_empty() || keywords.is_empty() {
+        if name.is_empty() || keywords.iter().all(|k| k.negative) {
             continue;
         }
         out.push(SeriesRule { name, keywords });
@@ -170,7 +194,14 @@ fn keyword_matches(words: &[String], k: &Keyword) -> bool {
 fn series_of_words(words: &[String]) -> Option<&'static str> {
     let mut best: Option<(usize, &'static str)> = None;
     for rule in series_rules() {
-        for k in &rule.keywords {
+        let excluded = rule
+            .keywords
+            .iter()
+            .any(|k| k.negative && keyword_matches(words, k));
+        if excluded {
+            continue;
+        }
+        for k in rule.keywords.iter().filter(|k| !k.negative) {
             if keyword_matches(words, k) && best.is_none_or(|(len, _)| k.words.len() > len) {
                 best = Some((k.words.len(), rule.name));
             }
@@ -210,7 +241,7 @@ fn parse_years(text: &'static str) -> YearTable {
         if key.is_empty()
             || !key
                 .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
             || !(YEAR_MIN..=YEAR_MAX).contains(&year)
         {
             continue;
@@ -252,18 +283,64 @@ fn is_extra_disc_name(stem: &str) -> bool {
         .any(|t| lower.contains(t))
 }
 
+/// Tag words of a dump that should not stand for its game when a regular one is there.
+const DEMOTED_TAGS: [&str; 12] = [
+    "demo",
+    "kiosk",
+    "beta",
+    "proto",
+    "prototype",
+    "sample",
+    "preview",
+    "debug",
+    "pirate",
+    "trial",
+    "promo",
+    "unl",
+];
+
+/// A demo, beta, prototype or unlicensed dump, by the words of its ( ) and [ ] tags.
+fn is_demoted_name(stem: &str) -> bool {
+    let mut tags = String::new();
+    let mut depth = 0u32;
+    for c in stem.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            c if depth > 0 => tags.push(c.to_ascii_lowercase()),
+            _ => {}
+        }
+        if depth == 0 {
+            tags.push(' ');
+        }
+    }
+    tags.split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| DEMOTED_TAGS.contains(&w))
+}
+
+/// Game Boy and Game Boy Color folders hold the same games: one family for counting.
+fn console_family(console: &str) -> String {
+    match console.to_ascii_uppercase().as_str() {
+        "GBC" => "GB".to_string(),
+        c => c.to_string(),
+    }
+}
+
 struct Member<'a> {
     console: String,
+    family: String,
     key: String,
     index: usize,
     stem: &'a str,
-    extra_disc: bool,
+    /// Demoted (demo, unlicensed...) first, then extra disc: false sorts first.
+    rank: (bool, bool),
 }
 
 /// The series with at least two games among `games` (console folder name, title without
 /// extension), sorted by name. Each series lists its games by release year, then title;
 /// games of unknown year come last. The discs of one game (its .m3u and "(Disc N)" files,
-/// or the same game in two regions) count once: the .m3u, or the first file, stands for it.
+/// the same game in two regions, or in both the GB and GBC folders) count once: a regular
+/// dump before a demo, beta or unlicensed one, then the .m3u or the first file.
 pub fn group_series<'a, I>(games: I) -> Vec<Series>
 where
     I: IntoIterator<Item = (&'a str, &'a str)>,
@@ -276,18 +353,19 @@ where
         };
         let member = Member {
             console: console.to_ascii_uppercase(),
-            key: words.concat(),
+            family: console_family(console),
+            key: join_key(&words),
             index,
             stem,
-            extra_disc: is_extra_disc_name(stem),
+            rank: (is_demoted_name(stem), is_extra_disc_name(stem)),
         };
         let members = by_series.entry(name).or_default();
         match members
             .iter_mut()
-            .find(|m| m.console == member.console && m.key == member.key)
+            .find(|m| m.family == member.family && m.key == member.key)
         {
             Some(kept) => {
-                if (member.extra_disc, member.stem) < (kept.extra_disc, kept.stem) {
+                if (member.rank, member.stem) < (kept.rank, kept.stem) {
                     *kept = member;
                 }
             }
@@ -332,21 +410,23 @@ mod tests {
     fn malformed_series_lines_are_skipped() {
         let rules = parse_series(
             "# comment\n\nno equals sign\n = nameless\nEmpty =\nOnly the = the; ;\n\
-             Zelda = zelda; ^hyrule\n",
+             Only not = !zelda\nZelda = zelda; ^hyrule; !^zelda no\n",
         );
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0].name, "Zelda");
-        assert_eq!(rules[0].keywords.len(), 2);
+        assert_eq!(rules[0].keywords.len(), 3);
         assert!(rules[0].keywords[1].anchored);
+        assert!(rules[0].keywords[2].anchored && rules[0].keywords[2].negative);
     }
 
     #[test]
     fn malformed_year_lines_are_skipped() {
         let years = parse_years(
             "orphan 1990\n[GB]\nok 1991\nnoyear\nbad abc\nold 1800\nfuture 2999\n\
-             Upper 1992\nok 1989\n[bad section]\nlost 1993\n[NES]\nnes 1985\n",
+             Upper 1992\nok 1989\nff1-2 1990\n[bad section]\nlost 1993\n[NES]\nnes 1985\n",
         );
-        assert_eq!(years["GB"].len(), 1);
+        assert_eq!(years["GB"].len(), 2);
+        assert_eq!(years["GB"]["ff1-2"], 1990);
         assert_eq!(years["GB"]["ok"], 1989);
         assert_eq!(years["NES"]["nes"], 1985);
         assert!(years.values().all(|t| !t.contains_key("lost")));

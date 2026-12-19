@@ -1,0 +1,28 @@
+# Reference titles for the normalisation shared by crates/slot-store/src/series.rs and
+# tools/series/build_years.py. Both check every line: title<TAB>key<TAB>series (empty
+# when the title is in no series). Lines starting with # are ignored.
+Legend of Zelda, The - Link's Awakening (France)	legendofzeldalinksawakening	The Legend of Zelda
+Zelda II - The Adventure of Link (Europe)	zelda2adventureoflink	The Legend of Zelda
+Pokémon Fire Black V1.3	pokemonfireblackv13	Pokémon
+Pokemon - Version Rouge (France) (SGB Enhanced)	pokemonversionrouge	Pokémon
+Final Fantasy VII (France) (Disc 1)	finalfantasy7	Final Fantasy
+Final Fantasy I+II (Japan)	finalfantasy1-2	Final Fantasy
+Final Fantasy XII - Revenant Wings (2018) (EU)	finalfantasy12revenantwings	Final Fantasy
+Final Fantasy Adventure (USA)	finalfantasyadventure	Mana
+Crisis Core - Final Fantasy VII (France)	crisiscorefinalfantasy7	Final Fantasy
+Megaman - Battle Network 3 - Blue Version (Europe)	megamanbattlenetwork3blueversion	Mega Man
+Mega Man X (Europe)	megamanx	Mega Man
+LEGEND OF ZELDA, THE - LINK'S AWAKENING [!] (Rev 1)	legendofzeldalinksawakening	The Legend of Zelda
+Lunar - Silver Star Story Complete - Disc 2	lunarsilverstarstorycomplete	Lunar
+Lunar Pool (USA)	lunarpool	
+Sonic Blast Man (USA)	sonicblastman	
+Driver License Trainer DS (Japan)	driverlicensetrainerds	
+Marionette Handler (Japan)	marionettehandler	
+Yoshi Touch & Go (Europe)	yoshitouchandgo	Yoshi
+LEGO Star Wars II - The Original Trilogy (Europe)	legostarwars2originaltrilogy	LEGO
+Mario vs. Donkey Kong (Europe)	mariovsdonkeykong	Mario
+Tetris Attack (USA, Europe)	tetrisattack	
+Wario Land - Super Mario Land 3 (World)	wariolandsupermarioland3	Wario
+mslug3	mslug3	Metal Slug
+Ghosts'n Goblins (USA)	ghostsngoblins	Ghosts 'n Goblins
+Tomb Raider III - Les Aventures de Lara Croft (France)	tombraider3lesaventuresdelaracroft	Tomb Raider

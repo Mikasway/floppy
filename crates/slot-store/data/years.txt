@@ -4,7 +4,8 @@
 #
 # [CONSOLE] starts the games of a console folder (GB, PS1, NEOGEO...). Each line under
 # it is `key year`: the key is the title normalised as series.rs and the script
-# describe it, words run together; the year is the earliest release known.
+# describe it, words run together (a - between two numbers); the year is the
+# earliest release known.
 # Only games of a series in series.txt are listed.
 # Blank lines, lines starting with # and malformed lines are ignored.
 
@@ -38,7 +39,6 @@ kirbynopinball 1993
 kirbysdreamland 1992
 kirbysdreamland2 1995
 legendofzeldalinksawakening 1993
-lunarlander 1990
 makaimuragaidendemondarkness 1993
 megaman2 1992
 megaman3 1992
@@ -71,8 +71,8 @@ starwars 1991
 streetfighter2 1995
 superdonkeykonggb 1995
 supermarioland 1989
-supermarioland26goldencoins 1992
-supermarioland26tsunokinka 1992
+supermarioland2-6goldencoins 1992
+supermarioland2-6tsunokinka 1992
 teenagemutantheroturtles2backfromsewers 1992
 teenagemutantheroturtles3radicalrescue 1993
 teenagemutantninjaturtles 1990
@@ -173,7 +173,7 @@ famicommini15drmario 2004
 famicommini18makaimura 2004
 famicommini23metroid 2004
 famicommini29akumajoudracula 2004
-finalfantasy12advance 2004
+finalfantasy1-2advance 2004
 finalfantasy1and2dawnofsouls 2004
 finalfantasy4advance 2005
 finalfantasy5advance 2006
@@ -284,7 +284,7 @@ raymanhoodlumsrevenge 2003
 raymanravingrabbids 2006
 ready2rumbleboxinground2 2001
 revengeofshinobi 2002
-rockmanexe45realoperation 2004
+rockmanexe4-5realoperation 2004
 rockmanexe4tournamentbluemoon 2004
 rockmanexe4tournamentredsun 2004
 rockmanexe5teamofblues 2004
@@ -586,8 +586,6 @@ dragonquestmonstersjoker 2006
 dragonquestmonstersjoker2 2010
 dragonquestmonstersjoker2professional 2011
 driverdansstorytrain 2012
-driverlicensetrainerespana 2009
-driverlicensetraineritalia 2009
 elprofesorlaytonyelfuturoperdido 2010
 elprofesorlaytonylacajadepandora 2009
 elprofesorlaytonylallamadadelespectro 2011
@@ -631,7 +629,7 @@ ilprofessorlaytoneloscrignodipandora 2009
 imparaconpokemonavventuratra1tasti 2012
 itadakistreetdsdragonquestsupermario 2007
 kaitouwarioseven 2007
-kingdomhearts3582days 2004
+kingdomhearts358-2days 2004
 kingdomheartsrecoded 2010
 kirbycanvascurse 2005
 kirbymassattack 2011
@@ -657,8 +655,8 @@ legobatman2dcsuperheroes 2012
 legobatmanvideogame 2008
 legobattles 2004
 legobattlesninjago 2011
-legoharrypotteryears14 2010
-legoharrypotteryears57 2011
+legoharrypotteryears1-4 2010
+legoharrypotteryears5-7 2011
 legoindianajones2adventurecontinues 2009
 legoindianajonesoriginaladventures 2008
 legolegendsofchimalavalsjourney 2004
@@ -893,102 +891,41 @@ zeldanodensetsudaichinokiteki 2009
 zeldanodensetsumugennosunadokei 2007
 
 [NEOGEO]
-doubledr 1995
 fatfursp 1993
-fatfurspa 1993
 fatfury1 1991
 fatfury2 1992
 fatfury3 1995
-kf10thep 2005
-kf2k2mp 2002
-kf2k2mp2 2002
-kf2k2pla 2002
-kf2k2pls 2002
-kf2k3bl 2003
-kf2k3bla 2003
-kf2k3pl 2003
-kf2k3upl 2003
-kf2k5uni 2004
-kof10th 2002
 kof2000 2000
-kof2000n 2000
 kof2001 2001
-kof2001h 2001
 kof2002 2002
-kof2002b 2002
 kof2003 2003
-kof2003h 2003
-kof2k4se 2004
 kof94 1994
 kof95 1995
-kof95a 1995
-kof95h 1995
 kof96 1996
-kof96h 1996
 kof97 1997
-kof97h 1997
-kof97k 1997
-kof97oro 1997
-kof97pls 1997
 kof98 1998
-kof98a 1998
-kof98h 1998
-kof98k 1998
-kof98ka 1998
 kof99 1999
-kof99e 1999
-kof99h 1999
-kof99k 1999
-kof99ka 1999
-kof99p 1999
 magdrop2 1996
 magdrop3 1997
-ms4plus 2002
-ms5plus 2003
 mslug 1996
 mslug2 1998
-mslug2t 2015
 mslug3 2000
-mslug3a 2000
 mslug3b6 2000
-mslug3h 2000
 mslug4 2002
-mslug4h 2002
 mslug5 2003
-mslug5b 2003
-mslug5h 2003
 mslugx 1999
-quizkof 1995
-quizkofk 1996
 rbff1 1995
-rbff1a 1995
-rbff1k 1995
-rbff1ka 1995
 rbff2 1998
-rbff2h 1998
-rbff2k 1998
 rbffspec 1996
-rbffspeck 1996
 samsh5sp 2004
-samsh5sph 2004
-samsh5spho 2004
 samsho 1993
 samsho2 1994
 samsho3 1995
-samsho3h 1995
 samsho4 1996
 samsho5 2003
-samsho5a 2003
-samsho5b 2003
-samsho5h 2003
-samshoh 1993
 sengoku 1991
 sengoku2 1993
 sengoku3 2001
-sengoku3a 2001
-sengokuh 1991
-sonicwi2 1994
-sonicwi3 1995
 
 [NES]
 2010streetfighter 1990
@@ -1030,7 +967,7 @@ dragonwarrior4 1992
 dynamitebatman 1991
 famicomwars 1988
 finalfantasy 1987
-finalfantasy12 1994
+finalfantasy1-2 1994
 finalfantasy2 1988
 finalfantasy3 1990
 fireemblemankokuryuutohikarinotsurugi 1990
@@ -1042,8 +979,6 @@ gradius2 1988
 hoshinokirbyyumenoizuminomonogatari 1993
 kirbysadventure 1993
 legendofzelda 1987
-lunarball 1985
-lunarpool 1987
 makaimura 1986
 mariobros 1985
 marioismissing 1993
@@ -1159,7 +1094,7 @@ dragonballzultimatebattle22 1995
 dragonquest4michibikareshimonotachi 2001
 dragonquest7edennosenshitachi 2000
 dragonquestcharacterstornekonodaibouken2fushiginodungeon 1999
-dragonquestmonsters12hoshiorinoyuushatobokujounonakamatachi 2002
+dragonquestmonsters1-2hoshiorinoyuushatobokujounonakamatachi 2002
 dragonwarrior7 2001
 driver 2000
 driver2backonstreets 2000
@@ -1231,7 +1166,6 @@ lunar2eternalblue 1999
 lunar2eternalbluecomplete 2000
 lunarsilverstarstory 1998
 lunarsilverstarstorycomplete 1999
-lunarwingtokiokoetaseisen 2001
 magicaldrop 1996
 magicaldrop3 2000
 magicaldrop3wonderful 1999
@@ -1324,7 +1258,6 @@ shinmegamitensei2 2002
 shinmegamitenseidevilchildrenkuronoshoakanosho 2002
 shinmegamitenseiif 2002
 silenthill 1999
-sonicwingsspecial 1996
 spiderman 2000
 spiderman2enterelectro 2001
 spiderman2larevanchedelectro 2001
@@ -1452,13 +1385,13 @@ harrypotterandorderofphoenix 2007
 jakanddaxterlostfrontier 2009
 kingdomheartsbirthbysleep 2010
 kingoffighterscollectionorochisaga 2008
-kingoffightersportable9498chapteroforochi 2010
+kingoffightersportable94-98chapteroforochi 2010
 legendofheroes2prophecyofmoonlightwitch 2006
 legendofheroes3songofocean 2007
 legendofheroesatearofvermillion 2005
 legendofheroestrailsinsky 2011
 legobatmanvideogame 2008
-legoharrypotteryears14 2010
+legoharrypotteryears1-4 2010
 legoindianajones2adventurecontinues 2009
 legoindianajonesoriginaladventures 2008
 legopiratesofcaribbeanvideogame 2011
@@ -1625,9 +1558,6 @@ sengokunohashatenkafubuenomichi 1995
 shinmegamitensei 1992
 shinmegamitensei2 1994
 shinmegamitenseiif 1994
-sonicblastman 1992
-sonicblastman2 1994
-sonicwings 1993
 spiderman 1995
 spidermanvenommaximumcarnage 1994
 spidermanxmenarcadesrevenge 1992
@@ -1676,7 +1606,6 @@ teenagemutantninjaturtlestournamentfighters 1993
 teenagemutantninjaturtlesturtlesintime 1992
 tetris2 1994
 tetrisanddrmario 1994
-tetrisattack 1996
 tetrisbattlegaiden 1993
 tetrisflash 1994
 trialsofmana 2019

@@ -11,6 +11,8 @@
 # "pokemon" matches "Pokémon - Version Rouge (France)", and "mario" does not match
 # "Marionette".
 # A keyword starting with ^ only matches at the start of the title.
+# A keyword starting with ! keeps the titles it matches out of the series ("!^lego" keeps
+# LEGO games out of Star Wars); it may be followed by ^.
 # When several keywords match a title, the longest (in words) wins; on a tie, the series
 # higher in this file wins.
 # Keywords for games whose title does not name their series are attached by hand
@@ -18,16 +20,16 @@
 
 The Legend of Zelda = zelda; hyrule warriors
 Final Fantasy = final fantasy; crystal defenders; dissidia; crisis core; mystic quest legend; chocobo tales
-Mana = seiken densetsu; mystic quest; secret of mana; sword of mana; legend of mana; children of mana; heroes of mana; dawn of mana; trials of mana
+Mana = final fantasy adventure; seiken densetsu; mystic quest; secret of mana; sword of mana; legend of mana; children of mana; heroes of mana; dawn of mana; trials of mana
 Pokémon = pokemon
 Mega Man = mega man; megaman; rockman; rock man
 Wario = wario; wario land; warioware
-Mario = mario; super mario; princess peach; luigi
+Mario = mario; super mario; princess peach; luigi; mario and wario; mario vs donkey kong
 Yoshi = yoshi
 Donkey Kong = donkey kong; diddy kong
 Kirby = kirby
 Metroid = metroid
-Tetris = tetris
+Tetris = tetris; !tetris attack
 Dragon Quest = dragon quest; dragon warrior
 Dragon Ball = dragon ball; dragonball
 Castlevania = castlevania; akumajou dracula; vampire killer
@@ -42,7 +44,7 @@ Ace Attorney = ace attorney; phoenix wright; gyakuten saiban; apollo justice
 Star Ocean = star ocean
 Breath of Fire = breath of fire
 Suikoden = suikoden; genso suikoden
-Lunar = ^lunar
+Lunar = lunar silver star; lunar 2 eternal blue; lunar eternal blue; lunar legend; lunar knights; lunar genesis; lunar dragon song; lunar harmony; lunar walking school; lunar sanposuru gakuen
 Grandia = grandia
 Wild Arms = wild arms
 Tales = ^tales of
@@ -81,15 +83,15 @@ Ratchet & Clank = ratchet and clank
 LocoRoco = locoroco; loco roco
 God of War = god of war
 Grand Theft Auto = grand theft auto; ^gta
-Driver = ^driver
+Driver = ^driver; !driver license; !driver dans
 Ready 2 Rumble = ready 2 rumble
 Exit = ^exit
-Harry Potter = harry potter
+Harry Potter = harry potter; !^lego
 LEGO = ^lego
-Star Wars = star wars
-The Lord of the Rings = lord of rings; seigneur des anneaux
+Star Wars = star wars; !^lego
+The Lord of the Rings = lord of rings; seigneur des anneaux; !^lego
 Spider-Man = spider man
-Batman = batman
+Batman = batman; !^lego
 Asterix = asterix
 CT Special Forces = ct special forces
 Teenage Mutant Ninja Turtles = teenage mutant ninja turtles; teenage mutant hero turtles; tmnt
@@ -109,7 +111,7 @@ Guilty Gear = guilty gear
 BlazBlue = blazblue
 Earthworm Jim = earthworm jim
 Streets of Rage = streets of rage; bare knuckle
-Sonic the Hedgehog = sonic
+Sonic the Hedgehog = sonic; !sonic blast man; !sonic wings
 Ecco the Dolphin = ^ecco
 Shinobi = shinobi
 Valkyria Chronicles = valkyria chronicles

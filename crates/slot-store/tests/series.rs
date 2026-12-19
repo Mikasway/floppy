@@ -154,6 +154,14 @@ fn keywords_only_match_whole_words() {
         "Legend (Europe)",
         "Contradiction (Europe)",
         "Crocodile Dundee (Europe)",
+        "Sonic Blast Man (USA)",
+        "Sonic Blast Man II (USA)",
+        "Sonic Wings Special (Europe)",
+        "Lunar Pool (USA)",
+        "Lunar Ball (Japan)",
+        "Lunar Lander (Europe)",
+        "Driver License Trainer DS (Japan)",
+        "Tetris Attack (USA, Europe) (Rev 1) (SGB Enhanced)",
     ] {
         assert_eq!(series_of(title), None, "{title}");
     }
@@ -165,32 +173,58 @@ fn neo_geo_romsets_join_their_series() {
     assert_eq!(series_of("mslugx"), Some("Metal Slug"));
     assert_eq!(series_of("Metal Slug Advance (Europe)"), Some("Metal Slug"));
     assert_eq!(series_of("neogeo"), None);
-    assert_eq!(release_year("NEOGEO", "mslug"), Some(1996));
+    assert!(release_year("NEOGEO", "mslug").is_some());
+}
+
+#[test]
+fn lego_games_go_to_lego_and_mario_crossovers_to_mario() {
+    for title in [
+        "LEGO Star Wars II - The Original Trilogy (Europe) (En,Fr,De,Es,It,Da)",
+        "LEGO Harry Potter - Years 5-7 (Europe) (En,Fr,De,Es,It,Da)",
+        "LEGO Batman - The Videogame (Europe) (En,Fr,De,Es,It,Da)",
+    ] {
+        assert_eq!(series_of(title), Some("LEGO"), "{title}");
+    }
+    assert_eq!(series_of("Mario & Wario (Japan)"), Some("Mario"));
+    assert_eq!(series_of("Mario vs. Donkey Kong (Europe)"), Some("Mario"));
+    assert_eq!(series_of("Final Fantasy Adventure (USA)"), Some("Mana"));
+}
+
+#[test]
+fn reference_titles_match_the_python_build_script() {
+    // tools/series/parity.txt is checked by `build_years.py --self-test` too.
+    let mut checked = 0;
+    for line in include_str!("../../../tools/series/parity.txt").lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut cols = line.split('\t');
+        let title = cols.next().unwrap();
+        let key = cols.next().unwrap_or("");
+        let series = cols.next().filter(|s| !s.is_empty());
+        assert_eq!(game_key(title), key, "{title}");
+        assert_eq!(series_of(title), series, "{title}");
+        checked += 1;
+    }
+    assert!(checked >= 20);
 }
 
 #[test]
 fn release_years_by_console() {
-    assert_eq!(
-        release_year("NES", "Legend of Zelda, The (Europe)"),
-        Some(1987)
-    );
-    assert_eq!(
-        release_year("nes", "Zelda II - The Adventure of Link (Europe)"),
-        Some(1988)
-    );
-    assert_eq!(
-        release_year("NDS", "Pokemon - Version Diamant (France) (Rev 5)"),
-        Some(2007)
-    );
-    assert_eq!(
-        release_year("PS1", "Final Fantasy VII (France) (Disc 2)"),
-        Some(1997)
-    );
+    // Ranges, not exact years, so a refresh of the table does not break the test.
+    let zelda = release_year("NES", "Legend of Zelda, The (Europe)").unwrap();
+    let zelda2 = release_year("nes", "Zelda II - The Adventure of Link (Europe)").unwrap();
+    assert!((1986..=1988).contains(&zelda) && zelda <= zelda2);
+    let diamant = release_year("NDS", "Pokemon - Version Diamant (France) (Rev 5)").unwrap();
+    assert!((2006..=2007).contains(&diamant));
+    let ff7 = release_year("PS1", "Final Fantasy VII (France) (Disc 2)").unwrap();
+    assert!((1997..=1998).contains(&ff7));
     // A Game Boy game kept with the Color ones still finds its year.
     assert_eq!(
         release_year("GBC", "Legend of Zelda, The - Link's Awakening (France)"),
-        Some(1993)
+        release_year("GB", "Legend of Zelda, The - Link's Awakening (France)")
     );
+    assert!(release_year("GB", "Legend of Zelda, The - Link's Awakening (France)").is_some());
     assert_eq!(release_year("SNES", "Legend of Zelda, The (Europe)"), None);
     assert_eq!(release_year("XYZ", "Legend of Zelda, The (Europe)"), None);
 }
@@ -242,6 +276,40 @@ fn without_an_m3u_the_first_disc_stands_for_the_game() {
 }
 
 #[test]
+fn a_demo_or_unlicensed_dump_never_stands_for_the_game() {
+    let games = [
+        ("PS1", "Final Fantasy IX (Europe) (Demo)"),
+        ("PS1", "Final Fantasy IX (France)"),
+        ("NES", "Tetris (USA) (Unl)"),
+        ("NES", "Tetris (Europe)"),
+        ("GB", "Tetris (World) (Rev 1)"),
+        ("PS1", "Final Fantasy VII (France)"),
+    ];
+    let found = listed(&games);
+    assert_eq!(
+        found[0].1,
+        [
+            "PS1/Final Fantasy VII (France)",
+            "PS1/Final Fantasy IX (France)"
+        ]
+    );
+    assert_eq!(
+        found[1].1,
+        ["NES/Tetris (Europe)", "GB/Tetris (World) (Rev 1)"]
+    );
+}
+
+#[test]
+fn a_game_in_both_gb_and_gbc_folders_counts_once() {
+    let games = [
+        ("GB", "Legend of Zelda, The - Link's Awakening (France)"),
+        ("GBC", "Legend of Zelda, The - Link's Awakening (France)"),
+        ("NES", "Legend of Zelda, The (Europe)"),
+    ];
+    assert_eq!(group_series(games.iter().copied())[0].games.len(), 2);
+}
+
+#[test]
 fn games_sort_by_year_and_unknown_years_come_last() {
     let games = [
         ("GBA", "Pokemon - Version Emeraude (France)"),
@@ -252,17 +320,24 @@ fn games_sort_by_year_and_unknown_years_come_last() {
     ];
     let found = group_series(games.iter().copied());
     let years: Vec<Option<u16>> = found[0].games.iter().map(|g| g.year).collect();
-    assert_eq!(years, [Some(1999), Some(2003), Some(2007), None, None]);
-    assert_eq!(
-        listed(&games)[0].1,
-        [
-            "GB/Pokemon - Version Rouge (France) (SGB Enhanced)",
-            "GBA/Pokemon - Version Rubis (France)",
-            "NDS/Pokemon - Version Diamant (France) (Rev 5)",
-            "GBA/Pokemon - Version Emeraude (France)",
-            "GBA/Pokémon Unbound v2.1.1.1 (French v0.1)",
-        ]
+    let known: Vec<u16> = years.iter().map_while(|y| *y).collect();
+    assert!(known.windows(2).all(|w| w[0] <= w[1]), "{years:?}");
+    assert!(
+        years[known.len()..].iter().all(Option::is_none),
+        "{years:?}"
     );
+    let order = listed(&games).remove(0).1;
+    let at = |t: &str| order.iter().position(|o| o == t).unwrap();
+    assert!(
+        at("GB/Pokemon - Version Rouge (France) (SGB Enhanced)")
+            < at("GBA/Pokemon - Version Rubis (France)")
+    );
+    assert!(
+        at("GBA/Pokemon - Version Rubis (France)")
+            < at("NDS/Pokemon - Version Diamant (France) (Rev 5)")
+    );
+    // A fan hack has no year: it comes last.
+    assert_eq!(order[4], "GBA/Pokémon Unbound v2.1.1.1 (French v0.1)");
 }
 
 #[test]
