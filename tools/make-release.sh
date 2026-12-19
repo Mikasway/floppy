@@ -84,7 +84,8 @@ mkdir -p "$TREE/System/PPSSPP"
 rm -rf "$TREE/System/PPSSPP/assets-1.20.4"
 cp "$PPSSPP_SDL/PPSSPPSDL" "$TREE/System/PPSSPP/PPSSPPSDL"
 cp -R "$PPSSPP_SDL/assets-1.20.4" "$TREE/System/PPSSPP/assets-1.20.4"
-echo "PPSSPPSDL sha256 (for the release notes): $(sha256sum "$TREE/System/PPSSPP/PPSSPPSDL" | cut -d' ' -f1)"
+sha="$(sha256sum "$TREE/System/PPSSPP/PPSSPPSDL")" || exit 1
+echo "PPSSPPSDL sha256 (for the release notes): ${sha%% *}"
 # The French readme at the root of the zip is the repo's, not the base's.
 cp "$ROOT/card/LISEZMOI.txt" "$TREE/LISEZMOI.txt"
 
