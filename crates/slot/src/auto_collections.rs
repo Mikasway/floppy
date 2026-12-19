@@ -82,6 +82,14 @@ impl AutoShelf {
             AutoKind::Series(_) => WallPart::Series,
         }
     }
+
+    /// The emblem its header shows, if it has one.
+    pub fn emblem(&self) -> Option<slot_ui::Emblem> {
+        match self.kind {
+            AutoKind::Finished => Some(slot_ui::Emblem::Finished),
+            AutoKind::Series(name) => slot_ui::series_emblem(name),
+        }
+    }
 }
 
 /// Finished as the list and its shelf say it, in the player's language ("Completed": the

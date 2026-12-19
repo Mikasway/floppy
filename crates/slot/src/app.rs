@@ -827,6 +827,7 @@ pub struct App {
     slot_faces: Option<(TexId, TexId)>,
     shelf_platform: slot_ui::Printed,
     shelf_title: slot_ui::Printed,
+    series_header: Option<(TexId, u32, u32)>,
     name_pending: bool,
     slot_letter: Option<char>,
     shelf_named: Option<Millis>,
@@ -1369,6 +1370,7 @@ impl App {
             slot_faces: None,
             shelf_platform: slot_ui::Printed::default(),
             shelf_title: slot_ui::Printed::default(),
+            series_header: None,
             name_pending: false,
             slot_letter: None,
             shelf_named: None,
@@ -4134,6 +4136,11 @@ impl App {
     }
 
     pub fn slot_text(&self) -> Option<String> {
+        // An automatic collection's name is in its header, at the top of the wall; a jump to a
+        // letter there shows the game's title at once, as a step does.
+        if self.on_auto() {
+            return None;
+        }
         if let Some(letter) = self.slot_letter {
             return Some(letter.to_string());
         }
@@ -4175,6 +4182,18 @@ impl App {
 
     pub fn clear_shelf_title(&mut self) {
         self.shelf_title = slot_ui::Printed::default();
+    }
+
+    /// The automatic collection on the wall, for its header: its name and its emblem.
+    pub fn series_header_view(&self) -> Option<(&'static str, Option<slot_ui::Emblem>)> {
+        let (Rack::Auto(i), _) = self.shelves[self.shelf_at] else {
+            return None;
+        };
+        self.auto.shelf(i).map(|s| (s.name(), s.emblem()))
+    }
+
+    pub fn set_series_header_face(&mut self, face: Option<(TexId, u32, u32)>) {
+        self.series_header = face;
     }
 
     fn title_alpha(&self) -> f32 {
@@ -9256,6 +9275,17 @@ impl App {
                             out,
                         );
                     }
+                }
+                if self.on_auto() {
+                    // Dimmed with the row, on the row's own terms: the core picker open over a
+                    // selected game.
+                    let dim = match (self.core_picker_shown(), self.selected_stem()) {
+                        (Some(picker), Some(_)) => {
+                            1.0 + (CORE_PICKER_DIM - 1.0) * ease(picker.openness(self.now()))
+                        }
+                        _ => 1.0,
+                    };
+                    slot_ui::draw_series_header(self.canvas(), self.series_header, dim, out);
                 }
                 if self.edit.is_some() && self.core_picker_shown().is_none() {
                     slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out);

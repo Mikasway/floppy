@@ -91,6 +91,7 @@ pub struct Frontend {
     networks: crate::network_faces::NetworkSync,
     cheats: crate::cheat_faces::CheatSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
+    series_header: crate::series_header_faces::SeriesHeaderSync,
     achievements: crate::achievement_faces::AchievementSync,
     quick_palette: QuickPalette,
     wallpaper: WallpaperSync,
@@ -682,6 +683,7 @@ impl Frontend {
             networks: Default::default(),
             cheats: Default::default(),
             auto_list: Default::default(),
+            series_header: Default::default(),
             achievements: Default::default(),
             quick_palette: QuickPalette::default(),
             wallpaper: WallpaperSync::default(),
@@ -1381,6 +1383,7 @@ impl Frontend {
         self.networks.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
+        self.series_header.sync(self.session.app_mut(), compositor);
         self.achievements.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);
