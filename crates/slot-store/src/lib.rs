@@ -31,6 +31,7 @@ pub mod overlay;
 mod platform;
 mod ring;
 mod scan;
+mod series;
 mod shots;
 mod slot_state;
 mod stamp;
@@ -77,6 +78,7 @@ pub use scan::{
     clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, sort_key, Cart,
     StoreError,
 };
+pub use series::{game_key, group_series, release_year, series_of, Series, SeriesGame};
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
     bezel_for_scale, bezel_scale, legacy_turbo_off, read_slot_state, write_slot_state, Appearance,
