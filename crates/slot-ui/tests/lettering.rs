@@ -32,7 +32,7 @@ fn every_word() -> Vec<String> {
 
 #[test]
 fn both_faces_draw_every_letter_slot_says() {
-    for face in [Face::Title, Face::Small] {
+    for face in [Face::Title, Face::Small, Face::Tall] {
         let mut missing: Vec<char> = every_word()
             .iter()
             .flat_map(|s| s.chars().collect::<Vec<_>>())
@@ -365,6 +365,90 @@ fn an_unchosen_row_is_darker_than_the_chosen_one_throughout() {
             (*l.iter().min().unwrap(), *l.iter().max().unwrap())
         };
         let ((lit_min, _), (_, dim_max)) = (range(true), range(false));
-        assert!(dim_max < lit_min, "unchosen up to {dim_max}, chosen from {lit_min}");
+        assert!(
+            dim_max < lit_min,
+            "unchosen up to {dim_max}, chosen from {lit_min}"
+        );
+    });
+}
+
+const T3X1: Size = Size {
+    face: Face::Tall,
+    scale: 1,
+};
+
+/// T3 draws exactly the characters T2 draws.
+#[test]
+fn t3_draws_what_t2_draws() {
+    for c in (0x20u32..0x2800).filter_map(char::from_u32) {
+        assert_eq!(
+            lettering::has_glyph(Face::Tall, c),
+            lettering::has_glyph(Face::Title, c),
+            "{c:?}"
+        );
+    }
+}
+
+/// Every T3 glyph sits on ten rows: a capital or a digit from the top row to the tenth, an
+/// accent above in the three rows T2 keeps for one, a tail or a cedilla in the three under.
+#[test]
+fn every_t3_glyph_sits_on_ten_rows() {
+    let chars = (0x21u32..0x2800)
+        .filter_map(char::from_u32)
+        .filter(|c| lettering::has_glyph(Face::Tall, *c));
+    for c in chars {
+        let px = lettering::glyph_pixels(Face::Tall, c);
+        assert!(!px.is_empty(), "{c:?} is empty");
+        let (top, bottom) = px
+            .iter()
+            .fold((i32::MAX, i32::MIN), |(t, b), p| (t.min(p.1), b.max(p.1)));
+        assert!(
+            top >= -3 && bottom <= 12,
+            "{c:?} runs over rows {top} to {bottom}"
+        );
+        if c.is_ascii_alphanumeric() && c != 'Q' {
+            assert_eq!((top, bottom), (0, 9), "{c:?}");
+        }
+    }
+}
+
+/// No T3 glyph reaches past its advance, so two letters side by side keep a clear column
+/// between them in every word the menus print.
+#[test]
+fn t3_letters_never_touch_their_neighbours() {
+    let mut chars: Vec<char> = every_word().concat().chars().collect();
+    chars.sort();
+    chars.dedup();
+    for c in chars.into_iter().filter(|c| !c.is_whitespace()) {
+        let w = lettering::pen_px(T3X1, &c.to_string()) as i32;
+        for (x, _) in lettering::glyph_pixels(Face::Tall, c) {
+            assert!(
+                (0..w).contains(&x),
+                "{c:?} has a pixel at {x}, its advance is {w}"
+            );
+        }
+    }
+}
+
+/// T3 at scale 2 is 20 px: capitals 20 px tall, every pixel a whole 2 by 2 square.
+#[test]
+fn t3_at_scale_two_is_twenty_pixels() {
+    pixel_mode(true, || {
+        assert_eq!(Size::T3X2.cap_px(), 20);
+        let layout = lettering::fit_at("Mode \u{c9}tag\u{e8}re", 720.0, Size::T3X2);
+        let (w, h) = (lettering::advance_px(Size::T3X2, &layout.lines[0]), 48);
+        let mut rgba = vec![0u8; (w * h * 4) as usize];
+        lettering::draw(&mut rgba, w, h, &layout, Size::T3X2, [0xff; 3], None);
+        let lit = |x: u32, y: u32| rgba[((y * w + x) * 4 + 3) as usize] == 255;
+        let top = (0..h).find(|&y| (0..w).any(|x| lit(x, y))).unwrap();
+        for y in (top..h).step_by(2) {
+            for x in (0..w).step_by(2) {
+                let n = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                    .iter()
+                    .filter(|(dx, dy)| x + dx < w && y + dy < h && lit(x + dx, y + dy))
+                    .count();
+                assert!(n == 0 || n == 4 || x + 1 >= w, "a broken pixel at {x}, {y}");
+            }
+        }
     });
 }

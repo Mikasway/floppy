@@ -4,12 +4,15 @@
 //! message, the keyboard an automatic collection's header and the Custom shell's colour digits.
 //!
 //! `cargo run -p slot-ui --example render_lettering -- <folder> [prefix]` writes
-//! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s.
+//! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s. With
+//! the prefix `police20` it writes T3's plates instead: its alphabet, the menus' words in French
+//! and English at 720 and 640 wide, and T2 x3 over T3 x2 (run it without `SLOT_LANG`).
 
 use std::path::Path;
 
 use slot_store::{Cart, Platform};
 use slot_ui::i18n::{lang, set_lang, Lang};
+use slot_ui::lettering::{self, Size};
 use slot_ui::text::set_pixel;
 use slot_ui::{
     cart_face, decode_png_bytes, default_background, draw_empty_slot, draw_footer, draw_ground,
@@ -461,6 +464,162 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
     (raster(&out, &faces, CANVAS), 720, 480)
 }
 
+// ----- T3 (20 px) plates ---------------------------------------------------------------------
+
+const LIT: [u8; 3] = [0xf6, 0xf4, 0xef];
+const DIM: [u8; 3] = [0x9a, 0x9a, 0xa4];
+const PITCH: u32 = 36;
+
+/// The menus' ground (wallpaper under its scrim), `w` wide and `h` tall, repeated downwards.
+fn plate_ground(w: u32, h: u32) -> Vec<u8> {
+    let mut faces = Faces(Vec::new());
+    let mut out = Vec::new();
+    let g = ground(&mut faces);
+    slot_ui::draw_menu_ground(CANVAS, g, &mut out);
+    let src = raster(&out, &faces, CANVAS);
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let s = (((y % 480) * 720 + x.min(719)) * 4) as usize;
+            let d = ((y * w + x) * 4) as usize;
+            rgba[d..d + 4].copy_from_slice(&src[s..s + 4]);
+        }
+    }
+    rgba
+}
+
+/// One line of `size` lettering on the plate, its pen at `x` (or its right edge at `-x`),
+/// in the row `PITCH` tall from `y`. Returns where the line's letters start and end.
+fn stamp(
+    rgba: &mut [u8],
+    w: u32,
+    (x, y): (i32, u32),
+    text: &str,
+    size: Size,
+    ink: [u8; 3],
+    verbatim: bool,
+) -> (i32, i32) {
+    let layout = match verbatim {
+        true => lettering::fit_verbatim_at(text, 4000.0, size),
+        false => lettering::fit_at(text, 4000.0, size),
+    };
+    let adv = lettering::advance_px(size, &layout.lines[0]) as i32;
+    let pen = if x < 0 {
+        -x - lettering::pen_px(size, &layout.lines[0]) as i32
+    } else {
+        x
+    };
+    let mut strip = vec![0u8; (w * PITCH * 4) as usize];
+    lettering::draw(&mut strip, w, PITCH, &layout, size, ink, Some(pen as f32));
+    for (i, px) in strip.chunks_exact(4).enumerate() {
+        if px[3] == 255 {
+            let at = (y as usize * w as usize) * 4 + i * 4;
+            rgba[at..at + 4].copy_from_slice(px);
+        }
+    }
+    (pen, pen + adv)
+}
+
+fn alphabet(dir: &Path) {
+    let lines = [
+        "ABCDEFGHIJKLM",
+        "NOPQRSTUVWXYZ",
+        "0123456789",
+        ".,:;!?'\"-+/()&%_\u{2026}@#$",
+        "^*`~[]\\|{}<>=\u{20ac}\u{a3}\u{a5}\u{a2}\u{d7}\u{2212}",
+        "\u{25b6}\u{25c0}\u{25b2}\u{25bc} \u{152}",
+        "\u{c9}\u{c8}\u{ca}\u{cb} \u{c0}\u{c1}\u{c2}\u{c4}\u{c3} \u{c7}",
+        "\u{d9}\u{da}\u{db}\u{dc} \u{cc}\u{cd}\u{ce}\u{cf} \u{d2}\u{d3}\u{d4}\u{d6}\u{d5} \u{d1}\u{dd}\u{178}",
+    ];
+    let (w, h) = (720, 16 + PITCH * lines.len() as u32);
+    let mut rgba = plate_ground(w, h);
+    for (i, l) in lines.iter().enumerate() {
+        let ink = if i == 0 { LIT } else { DIM };
+        stamp(
+            &mut rgba,
+            w,
+            (24, 8 + PITCH * i as u32),
+            l,
+            Size::T3X2,
+            ink,
+            true,
+        );
+    }
+    write_png(&dir.join("_alphabet-x1.png"), &rgba, w, h);
+}
+
+/// The menus' words, the longest French ones first, then a row of each kind of menu.
+fn menu_words() -> Vec<&'static str> {
+    set_lang(Lang::Fr);
+    let mut rows: Vec<QuickRow> = QuickRow::ALL.to_vec();
+    rows.sort_by_key(|r| std::cmp::Reverse(slot_ui::i18n::tr(r.label()).chars().count()));
+    let mut words: Vec<&'static str> = rows.iter().take(8).map(|r| r.label()).collect();
+    let more = [
+        QuickRow::MAIN[0],
+        QuickRow::MAIN[2],
+        QuickRow::States,
+        QuickRow::ScFastForwardToggle,
+        QuickRow::GENERAL[0],
+        QuickRow::GENERAL[9],
+        QuickRow::Achievements,
+        QuickRow::Cheats,
+    ];
+    words.extend(more.iter().map(|r| r.label()));
+    words.extend(["Powering Down", "Repair the SD card?", "Restart"]);
+    words.dedup();
+    words
+}
+
+fn words_plate(dir: &Path, w: u32) {
+    let words = menu_words();
+    let values = ["MENU+START", "5 min", "Recording", "On", "3", "LCD"];
+    let n = words.len() as u32;
+    let h = 16 + PITCH * (2 * n + 1);
+    let mut rgba = plate_ground(w, h);
+    let mut y = 8;
+    let mut gaps = Vec::new();
+    for lang in [Lang::Fr, Lang::En] {
+        set_lang(lang);
+        for (i, word) in words.iter().enumerate() {
+            let ink = if i == 0 { LIT } else { DIM };
+            let (_, end) = stamp(&mut rgba, w, (53, y), word, Size::T3X2, ink, false);
+            let v = values[i % values.len()];
+            let (start, _) = stamp(
+                &mut rgba,
+                w,
+                (-(w as i32 - 32), y),
+                v,
+                Size::T2X2,
+                ink,
+                false,
+            );
+            gaps.push(format!("{lang:?} {w} {word}: {}", start - end));
+            y += PITCH;
+        }
+        y += PITCH / 2;
+    }
+    std::fs::write(dir.join(format!("_mots-{w}.txt")), gaps.join("\n")).unwrap();
+    write_png(&dir.join(format!("_mots-{w}.png")), &rgba, w, h);
+}
+
+fn before_after(dir: &Path) {
+    set_lang(Lang::Fr);
+    let words = &menu_words()[..8];
+    let w = 720;
+    let h = 24 + PITCH * (2 * words.len() as u32) + 8;
+    let mut rgba = plate_ground(w, h);
+    let mut widths = Vec::new();
+    for (k, size) in [Size::T2X3, Size::T3X2].into_iter().enumerate() {
+        for (i, word) in words.iter().enumerate() {
+            let y = 8 + PITCH * (k as u32 * (words.len() as u32) + i as u32) + 8 * k as u32;
+            let (a, b) = stamp(&mut rgba, w, (24, y), word, size, DIM, false);
+            widths.push(format!("{size:?} {word}: {}", b - a));
+        }
+    }
+    std::fs::write(dir.join("_avant-apres.txt"), widths.join("\n")).unwrap();
+    write_png(&dir.join("_avant-apres.png"), &rgba, w, h);
+}
+
 const SCREENS: [&str; 13] = [
     "coque-perso-chiffres",
     "etagere-court",
@@ -486,6 +645,14 @@ fn main() {
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();
     set_pixel(true);
+    if prefix == "police20" {
+        alphabet(dir);
+        for w in [720, 640] {
+            words_plate(dir, w);
+        }
+        before_after(dir);
+        return;
+    }
     // SLOT_LANG has the last word over this: run once per language.
     set_lang(Lang::En);
     let tongue = match lang() {
