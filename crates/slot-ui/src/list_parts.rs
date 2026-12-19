@@ -78,14 +78,21 @@ pub(crate) fn draw_scrolling_label(
     let distance = (at % half).saturating_sub(PAUSE_MS) / STEP_MS;
     let step = if at < half { distance } else { steps - distance };
     let offset = (step as f32 * 2.0).min(ink_w - shown);
+    // Narrow accented capitals can start one font cell to the left of the pen.
+    let bleed = 2.0;
     out.push(Draw::Part {
-        x: left.round(),
+        x: left.round() - bleed,
         y: y.round(),
-        w: shown,
+        w: shown + bleed,
         h: h as f32,
         tex,
         alpha: 1.0,
-        uv: [(pad + offset) / w as f32, 0.0, shown / w as f32, 1.0],
+        uv: [
+            (pad - bleed + offset) / w as f32,
+            0.0,
+            (shown + bleed) / w as f32,
+            1.0,
+        ],
     });
 }
 

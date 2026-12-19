@@ -283,6 +283,12 @@ fn a_long_wallpaper_name_stays_inside_the_narrow_pixel_menu() {
     let faces = faces();
     let row = QuickRow::Wallpaper;
     let wallpaper = pair(BOUND, |lit| quick_value_face(&"M".repeat(60), lit));
+    let nickname = "W".repeat(29);
+    let nickname_face = quick_value_face(&nickname, true);
+    assert_eq!(
+        nickname_face.w,
+        2 * MENU_PAD + slot_ui::lettering::advance_px(slot_ui::lettering::Size::T2X2, &nickname)
+    );
     let mut menu = menu(&faces, row, None, None, 640.0);
     menu.wallpaper = Some(wallpaper);
     let mut out = Vec::new();

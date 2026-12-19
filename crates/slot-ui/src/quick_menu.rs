@@ -1541,7 +1541,7 @@ fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
     let max_w = OUT_W as f32;
     match (text::pixel(), verbatim) {
         (true, false) => pixel_value_layout(&crate::i18n::tr(s)),
-        (true, true) => pixel_value_layout(s),
+        (true, true) => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
         (false, false) => text::fit(font, s, max_w, 1, MENU_PX, MENU_PX),
         (false, true) => text::fit_verbatim(font, s, max_w, 1, MENU_PX, MENU_PX),
     }
@@ -1550,7 +1550,7 @@ fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
 fn pixel_value_layout(s: &str) -> text::Layout {
     // Reserve room for a readable label on the narrowest supported screen. Ordinary menu
     // values and bindings fit. Player-supplied filenames and names can require shortening.
-    const VALUE_MAX_WIDTH: f32 = 640.0 - QUICK_EDGE - QUICK_LABEL_X - QUICK_VALUE_GAP - 96.0;
+    const VALUE_MAX_WIDTH: f32 = 640.0 - QUICK_EDGE - QUICK_LABEL_X - QUICK_VALUE_GAP - 64.0;
     lettering::fit_ellipsized(s, VALUE_MAX_WIDTH, PIXEL_VALUE)
 }
 

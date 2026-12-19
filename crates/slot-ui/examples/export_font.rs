@@ -117,39 +117,68 @@ const NAMES: [&str; 3] = ["floppy-tall.png", "floppy-tall.json", "floppy-tall.bd
 fn main() -> Result<(), Box<dyn Error>> {
     let dir = Path::new(DIR);
     std::fs::create_dir_all(dir)?;
-    let stage = |data: &[u8]| -> io::Result<tempfile::NamedTempFile> {
-        let mut file = tempfile::NamedTempFile::new_in(dir)?;
-        file.write_all(data)?;
-        file.as_file().sync_all()?;
-        Ok(file)
-    };
+    let stage =
+        |data: &[u8], mode: Option<&std::fs::Permissions>| -> io::Result<tempfile::NamedTempFile> {
+            #[allow(unused_mut)]
+            let mut options = tempfile::Builder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                options.permissions(std::fs::Permissions::from_mode(0o666));
+            }
+            let mut file = options.tempfile_in(dir)?;
+            file.write_all(data)?;
+            if let Some(mode) = mode {
+                file.as_file().set_permissions(mode.clone())?;
+            }
+            file.as_file().sync_all()?;
+            Ok(file)
+        };
     let mut changes = Vec::new();
     for (name, data) in NAMES.into_iter().zip(assets()?) {
         let path = dir.join(name);
-        let previous = match std::fs::read(&path) {
-            Ok(data) => Some(stage(&data)?),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        let (previous, mode) = match std::fs::metadata(&path) {
+            Ok(meta) => {
+                let mode = meta.permissions();
+                (
+                    Some(stage(&std::fs::read(&path)?, Some(&mode))?),
+                    Some(mode),
+                )
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (None, None),
             Err(e) => return Err(e.into()),
         };
-        changes.push((path, stage(&data)?, previous));
+        changes.push((path, stage(&data, mode.as_ref())?, previous));
     }
     let mut published: Vec<(std::path::PathBuf, Option<tempfile::NamedTempFile>)> = Vec::new();
     for (path, new, previous) in changes {
         if let Err(failure) = new.persist(&path) {
-            for (path, previous) in published.into_iter().rev() {
-                match previous {
-                    Some(backup) => {
-                        if let Err(e) = backup.persist(&path) {
-                            let (_, saved) = e.file.keep()?;
-                            eprintln!(
-                                "Could not restore {}. Previous copy: {}",
-                                path.display(),
-                                saved.display()
-                            );
-                        }
+            let mut rollback_errors = Vec::new();
+            for (dest, previous) in published.into_iter().rev() {
+                if let Some(backup) = previous {
+                    if let Err(mut e) = backup.persist(&dest) {
+                        e.file.disable_cleanup(true);
+                        rollback_errors.push(format!(
+                            "{}: {} (previous copy: {})",
+                            dest.display(),
+                            e.error,
+                            e.file.path().display()
+                        ));
                     }
-                    None => std::fs::remove_file(path)?,
+                } else if let Err(e) = std::fs::remove_file(&dest) {
+                    if e.kind() != io::ErrorKind::NotFound {
+                        rollback_errors.push(format!("{}: {e}", dest.display()));
+                    }
                 }
+            }
+            if !rollback_errors.is_empty() {
+                return Err(io::Error::other(format!(
+                    "Could not publish {}: {}\nRollback: {}",
+                    path.display(),
+                    failure.error,
+                    rollback_errors.join("\n")
+                ))
+                .into());
             }
             return Err(failure.into());
         }
