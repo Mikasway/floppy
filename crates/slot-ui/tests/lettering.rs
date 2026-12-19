@@ -372,42 +372,44 @@ fn an_unchosen_row_is_darker_than_the_chosen_one_throughout() {
     });
 }
 
-const T3X1: Size = Size {
-    face: Face::Tall,
-    scale: 1,
-};
+/// T3 and its bold.
+const T3_FACES: [Face; 2] = [Face::Tall, Face::TallBold];
 
 /// T3 draws exactly the characters T2 draws.
 #[test]
 fn t3_draws_what_t2_draws() {
-    for c in (0x20u32..0x2800).filter_map(char::from_u32) {
-        assert_eq!(
-            lettering::has_glyph(Face::Tall, c),
-            lettering::has_glyph(Face::Title, c),
-            "{c:?}"
-        );
+    for face in T3_FACES {
+        for c in (0x20u32..0x2800).filter_map(char::from_u32) {
+            assert_eq!(
+                lettering::has_glyph(face, c),
+                lettering::has_glyph(Face::Title, c),
+                "{face:?} {c:?}"
+            );
+        }
     }
 }
 
 /// Every T3 glyph sits on ten rows: a capital or a digit from the top row to the tenth, an
-/// accent above in the three rows T2 keeps for one, a tail or a cedilla in the three under.
+/// accent above in the four rows over it, a tail or a cedilla in the three under.
 #[test]
 fn every_t3_glyph_sits_on_ten_rows() {
-    let chars = (0x21u32..0x2800)
-        .filter_map(char::from_u32)
-        .filter(|c| lettering::has_glyph(Face::Tall, *c));
-    for c in chars {
-        let px = lettering::glyph_pixels(Face::Tall, c);
-        assert!(!px.is_empty(), "{c:?} is empty");
-        let (top, bottom) = px
-            .iter()
-            .fold((i32::MAX, i32::MIN), |(t, b), p| (t.min(p.1), b.max(p.1)));
-        assert!(
-            top >= -3 && bottom <= 12,
-            "{c:?} runs over rows {top} to {bottom}"
-        );
-        if c.is_ascii_alphanumeric() && c != 'Q' {
-            assert_eq!((top, bottom), (0, 9), "{c:?}");
+    for face in T3_FACES {
+        let chars = (0x21u32..0x2800)
+            .filter_map(char::from_u32)
+            .filter(|c| lettering::has_glyph(face, *c));
+        for c in chars {
+            let px = lettering::glyph_pixels(face, c);
+            assert!(!px.is_empty(), "{face:?} {c:?} is empty");
+            let (top, bottom) = px
+                .iter()
+                .fold((i32::MAX, i32::MIN), |(t, b), p| (t.min(p.1), b.max(p.1)));
+            assert!(
+                top >= -4 && bottom <= 12,
+                "{face:?} {c:?} runs over rows {top} to {bottom}"
+            );
+            if c.is_ascii_alphanumeric() && c != 'Q' {
+                assert_eq!((top, bottom), (0, 9), "{face:?} {c:?}");
+            }
         }
     }
 }
@@ -419,13 +421,33 @@ fn t3_letters_never_touch_their_neighbours() {
     let mut chars: Vec<char> = every_word().concat().chars().collect();
     chars.sort();
     chars.dedup();
-    for c in chars.into_iter().filter(|c| !c.is_whitespace()) {
-        let w = lettering::pen_px(T3X1, &c.to_string()) as i32;
-        for (x, _) in lettering::glyph_pixels(Face::Tall, c) {
-            assert!(
-                (0..w).contains(&x),
-                "{c:?} has a pixel at {x}, its advance is {w}"
-            );
+    for face in T3_FACES {
+        let one = Size { face, scale: 1 };
+        for c in chars.iter().filter(|c| !c.is_whitespace()) {
+            let w = lettering::pen_px(one, &c.to_string()) as i32;
+            for (x, _) in lettering::glyph_pixels(face, *c) {
+                assert!(
+                    (0..w).contains(&x),
+                    "{face:?} {c:?} has a pixel at {x}, its advance is {w}"
+                );
+            }
+        }
+    }
+}
+
+/// An accented capital keeps a free row between its accent and the letter, and its accent
+/// three rows tall (É, È, Ê told apart at a glance).
+#[test]
+fn a_t3_accent_is_three_rows_over_a_free_one() {
+    for face in T3_FACES {
+        for c in ['\u{c9}', '\u{c8}', '\u{ca}', '\u{c0}', '\u{d4}'] {
+            let rows: Vec<i32> = lettering::glyph_pixels(face, c)
+                .into_iter()
+                .map(|p| p.1)
+                .filter(|&y| y < 0)
+                .collect();
+            let (top, bottom) = (*rows.iter().min().unwrap(), *rows.iter().max().unwrap());
+            assert_eq!((top, bottom), (-4, -2), "{face:?} {c:?}");
         }
     }
 }
@@ -434,20 +456,22 @@ fn t3_letters_never_touch_their_neighbours() {
 #[test]
 fn t3_at_scale_two_is_twenty_pixels() {
     pixel_mode(true, || {
-        assert_eq!(Size::T3X2.cap_px(), 20);
-        let layout = lettering::fit_at("Mode \u{c9}tag\u{e8}re", 720.0, Size::T3X2);
-        let (w, h) = (lettering::advance_px(Size::T3X2, &layout.lines[0]), 48);
-        let mut rgba = vec![0u8; (w * h * 4) as usize];
-        lettering::draw(&mut rgba, w, h, &layout, Size::T3X2, [0xff; 3], None);
-        let lit = |x: u32, y: u32| rgba[((y * w + x) * 4 + 3) as usize] == 255;
-        let top = (0..h).find(|&y| (0..w).any(|x| lit(x, y))).unwrap();
-        for y in (top..h).step_by(2) {
-            for x in (0..w).step_by(2) {
-                let n = [(0, 0), (1, 0), (0, 1), (1, 1)]
-                    .iter()
-                    .filter(|(dx, dy)| x + dx < w && y + dy < h && lit(x + dx, y + dy))
-                    .count();
-                assert!(n == 0 || n == 4 || x + 1 >= w, "a broken pixel at {x}, {y}");
+        for size in [Size::T3X2, Size::T3_BOLD_X2] {
+            assert_eq!(size.cap_px(), 20);
+            let layout = lettering::fit_at("Mode \u{c9}tag\u{e8}re", 720.0, size);
+            let (w, h) = (lettering::advance_px(size, &layout.lines[0]), 48);
+            let mut rgba = vec![0u8; (w * h * 4) as usize];
+            lettering::draw(&mut rgba, w, h, &layout, size, [0xff; 3], None);
+            let lit = |x: u32, y: u32| rgba[((y * w + x) * 4 + 3) as usize] == 255;
+            let top = (0..h).find(|&y| (0..w).any(|x| lit(x, y))).unwrap();
+            for y in (top..h).step_by(2) {
+                for x in (0..w).step_by(2) {
+                    let n = [(0, 0), (1, 0), (0, 1), (1, 1)]
+                        .iter()
+                        .filter(|(dx, dy)| x + dx < w && y + dy < h && lit(x + dx, y + dy))
+                        .count();
+                    assert!(n == 0 || n == 4 || x + 1 >= w, "a broken pixel at {x}, {y}");
+                }
             }
         }
     });
