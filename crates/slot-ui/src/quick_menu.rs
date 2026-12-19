@@ -1533,13 +1533,18 @@ const PANEL_GAP: f32 = 12.0;
 const WARNING_PX: f32 = 22.0;
 const WARNING_GAP: u32 = 10;
 
-/// A value in pixel mode: T2 x2, against the labels' T2 x3.
-pub(crate) const PIXEL_VALUE_PX: f32 = 20.0;
+/// A value in pixel mode: S2 x3, 18 px capitals, against the labels' T2 x3 (T2 has no whole
+/// size between its 16 and 24 px).
+pub(crate) const PIXEL_VALUE: lettering::Size = lettering::Size::S2X3;
 
-fn value_px() -> f32 {
-    match text::pixel() {
-        true => PIXEL_VALUE_PX,
-        false => MENU_PX,
+/// A value's one line: S2 x3 in pixel mode, the menu's size in the label mode.
+fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
+    let max_w = OUT_W as f32;
+    match (text::pixel(), verbatim) {
+        (true, false) => lettering::fit_at(s, max_w, PIXEL_VALUE),
+        (true, true) => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
+        (false, false) => text::fit(font, s, max_w, 1, MENU_PX, MENU_PX),
+        (false, true) => text::fit_verbatim(font, s, max_w, 1, MENU_PX, MENU_PX),
     }
 }
 
@@ -1547,9 +1552,9 @@ pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
     quick_text_face(row.label(), if lit { MENU_INK } else { DIM_INK })
 }
 
-fn cap_centre(label: &fontdue::Font, h: u32, px: f32) -> f32 {
+fn cap_centre(label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
     if text::pixel() {
-        return crate::lettering::cap_centre(crate::lettering::size_for(px), h);
+        return lettering::cap_centre(size, h);
     }
     match label.horizontal_line_metrics(MENU_PX) {
         Some(v) => {
@@ -1565,7 +1570,7 @@ pub fn quick_pointer_face() -> UndoFace {
     let w = POINTER[0].len() * s;
     let h = (MENU_H + 2 * POINTER_BLEED) as usize;
     let centre = match text::label_font() {
-        Some(label) => cap_centre(label, MENU_H, MENU_PX),
+        Some(label) => cap_centre(label, MENU_H, lettering::size_for(MENU_PX)),
         None => MENU_H as f32 / 2.0,
     } + POINTER_BLEED as f32;
     let tip = POINTER.len() / 2 * s + s / 2;
@@ -1594,7 +1599,7 @@ pub fn quick_pointer_face() -> UndoFace {
 }
 
 pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
-    quick_text_face_at(text, if lit { MENU_INK } else { DIM_INK }, value_px())
+    quick_value_face_ink(text, if lit { MENU_INK } else { DIM_INK })
 }
 
 /// A value the player typed (an account's name): drawn as it is, never translated.
@@ -1602,15 +1607,14 @@ pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
-    let px = value_px();
-    let layout = lettering::fit_verbatim(font, name, OUT_W as f32, 1, px, px);
+    let layout = value_layout(font, name, true);
     quick_layout_face(font, &layout, if lit { MENU_INK } else { DIM_INK })
 }
 
-const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
+pub(crate) const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
 
 pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
-    quick_text_face_at(text, if lit { DIM_INK } else { FAINT_INK }, value_px())
+    quick_value_face_ink(text, if lit { DIM_INK } else { FAINT_INK })
 }
 
 pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
@@ -1623,7 +1627,7 @@ pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
     };
     let (w, h) = (iw + WARNING_GAP + words.w, words.h);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let top = (cap_centre(label, h, value_px()) - ih as f32 / 2.0)
+    let top = (cap_centre(label, h, PIXEL_VALUE) - ih as f32 / 2.0)
         .round()
         .max(0.0) as u32;
     blit(
@@ -1649,10 +1653,6 @@ pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
 }
 
 pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
-    quick_text_face_at(label, colour, MENU_PX)
-}
-
-fn quick_text_face_at(label: &str, colour: [u8; 3], px: f32) -> UndoFace {
     let Some(font) = text::label_font() else {
         return UndoFace {
             rgba: Vec::new(),
@@ -1660,7 +1660,19 @@ fn quick_text_face_at(label: &str, colour: [u8; 3], px: f32) -> UndoFace {
             h: 0,
         };
     };
-    let layout = lettering::fit(font, label, OUT_W as f32, 1, px, px);
+    let layout = lettering::fit(font, label, OUT_W as f32, 1, MENU_PX, MENU_PX);
+    quick_layout_face(font, &layout, colour)
+}
+
+fn quick_value_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
+    let Some(font) = text::label_font() else {
+        return UndoFace {
+            rgba: Vec::new(),
+            w: 0,
+            h: 0,
+        };
+    };
+    let layout = value_layout(font, label, false);
     quick_layout_face(font, &layout, colour)
 }
 

@@ -324,3 +324,47 @@ fn a_title_keeps_its_accents_tails_and_shadow() {
         }
     });
 }
+
+/// A value beside its label is S2 x3 in pixel mode: 18 px capitals, the whole size nearest
+/// the label mode's values (T2 has none between 16 and 24 px).
+#[test]
+fn a_value_is_eighteen_pixels_tall_at_a_whole_scale() {
+    pixel_mode(true, || {
+        for text in ["5 min", "LCD", "1.5\u{d7}", "10"] {
+            let face = slot_ui::quick_value_face(text, true);
+            let ink = [0xf6, 0xf4, 0xef];
+            let rows: Vec<u32> = (0..face.h)
+                .filter(|y| {
+                    (0..face.w).any(|x| {
+                        let i = ((y * face.w + x) * 4) as usize;
+                        face.rgba[i + 3] == 255 && face.rgba[i..i + 3] == ink
+                    })
+                })
+                .collect();
+            assert_eq!(rows.len(), 18, "{text}: {rows:?}");
+            assert_eq!(rows[17] - rows[0], 17, "{text}: a gap in {rows:?}");
+        }
+    });
+}
+
+/// An unchosen row reads apart from the chosen one: its lightest pixel is darker than the
+/// chosen row's darkest (shadow left out).
+#[test]
+fn an_unchosen_row_is_darker_than_the_chosen_one_throughout() {
+    pixel_mode(true, || {
+        let lum = |p: &[u8]| 2126 * p[0] as u32 + 7152 * p[1] as u32 + 722 * p[2] as u32;
+        let face = |lit| slot_ui::quick_label_face(slot_ui::QuickRow::MAIN[1], lit);
+        let range = |lit| {
+            let f = face(lit);
+            let l: Vec<u32> = f
+                .rgba
+                .chunks_exact(4)
+                .filter(|p| p[3] == 255 && p[..3] != [0, 0, 0])
+                .map(lum)
+                .collect();
+            (*l.iter().min().unwrap(), *l.iter().max().unwrap())
+        };
+        let ((lit_min, _), (_, dim_max)) = (range(true), range(false));
+        assert!(dim_max < lit_min, "unchosen up to {dim_max}, chosen from {lit_min}");
+    });
+}

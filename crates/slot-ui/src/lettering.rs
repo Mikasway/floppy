@@ -14,6 +14,7 @@ use std::sync::OnceLock;
 
 use fontdue::Font;
 
+use crate::quick_menu::{DIM_INK, FAINT_INK};
 use crate::text::{self, Layout};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -171,11 +172,7 @@ fn build(
         let w = b.w;
         glyphs.insert(*ch, Glyph { w, px });
     }
-    BitFont {
-        cap,
-        gap,
-        glyphs,
-    }
+    BitFont { cap, gap, glyphs }
 }
 
 #[derive(Copy, Clone, PartialEq, Eq)]
@@ -671,6 +668,16 @@ pub fn fit_verbatim(
     fit_upper(&s.to_uppercase(), max_w, max_lines, &steps(max_px, min_px))
 }
 
+/// One line at exactly `size` in pixel mode, cut where it must: a value beside its label.
+pub fn fit_at(s: &str, max_w: f32, size: Size) -> Layout {
+    fit_upper(&crate::i18n::tr(s).to_uppercase(), max_w, 1, &[size])
+}
+
+/// [`fit_at`] for words that are never translated.
+pub fn fit_verbatim_at(s: &str, max_w: f32, size: Size) -> Layout {
+    fit_upper(&s.to_uppercase(), max_w, 1, &[size])
+}
+
 /// A title: T2 x3 when it fits on one line, else T2 x2, else two lines of T2 x2. In the label
 /// mode it is [`text::fit`] on one line.
 pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
@@ -797,29 +804,35 @@ const YELLOW_RAMP: [[u8; 3]; 8] = [
     [0xe7, 0x9a, 0x22],
     [0xd8, 0x82, 0x1c],
 ];
-const DIM_RAMP: [[u8; 3]; 8] = [
-    [0xc4, 0xc4, 0xcc],
-    [0xba, 0xba, 0xc2],
-    [0xb0, 0xb0, 0xb8],
-    [0xa6, 0xa6, 0xae],
-    [0x9a, 0x9a, 0xa4],
-    [0x90, 0x90, 0x9a],
-    [0x86, 0x86, 0x90],
-    [0x7c, 0x7c, 0x86],
-];
 const SHADOW: [u8; 3] = [0, 0, 0];
 
 fn light(ink: [u8; 3]) -> bool {
     ink[0] as u32 * 3 + ink[1] as u32 * 6 + ink[2] as u32 > 128 * 10
 }
 
-/// T2's shading for `ink`, one colour per font row: the mock-up's ramps for the menus' white,
-/// yellow and grey, else the white ramp's light and shade applied to the ink.
+/// An unchosen row's grey: from the menus' dim ink down to their faint one, so the row sits
+/// as far under the chosen row's white ramp as the label mode's flat grey under its white.
+fn dim_ramp() -> [[u8; 3]; 8] {
+    let (top, bottom) = (DIM_INK, FAINT_INK);
+    std::array::from_fn(|row| {
+        std::array::from_fn(|k| {
+            let (a, b) = (f32::from(top[k]), f32::from(bottom[k]));
+            (a + (b - a) * row as f32 / 7.0).round() as u8
+        })
+    })
+}
+
+/// T2's shading for `ink`, one colour per font row: the mock-up's ramps for the menus' white
+/// and yellow, the dim ramp for their grey, else the white ramp's light and shade applied to
+/// the ink.
 fn ramp(ink: [u8; 3]) -> [[u8; 3]; 8] {
-    for r in [WHITE_RAMP, YELLOW_RAMP, DIM_RAMP] {
+    for r in [WHITE_RAMP, YELLOW_RAMP] {
         if r.contains(&ink) {
             return r;
         }
+    }
+    if ink == DIM_INK {
+        return dim_ramp();
     }
     if ink == [0xff, 0xff, 0xff] {
         return WHITE_RAMP;

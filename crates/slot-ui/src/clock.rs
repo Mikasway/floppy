@@ -440,8 +440,8 @@ impl ClockPicker {
 
     /// [`Self::caret`] under a value in pixel mode's lettering, at the size the value's face has.
     fn pixel_caret(&self, part: Part) -> Option<(u32, u32)> {
-        use crate::lettering::{gap_px, pen_px, size_for};
-        let size = size_for(crate::quick_menu::PIXEL_VALUE_PX);
+        use crate::lettering::{gap_px, pen_px};
+        let size = crate::quick_menu::PIXEL_VALUE;
         let mut before = String::new();
         for (p, s) in self.pieces(self.row()) {
             if p == Some(part) {

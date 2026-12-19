@@ -1,7 +1,7 @@
 //! PNG renders of the screens pixel mode letters, drawn on the CPU from the same faces and draw
 //! calls the console uses: the shelf (a short, a long and a very long title), the main menu, a
-//! settings page with values, the in-game menu, the power-down screen, a message, the keyboard
-//! an automatic collection's header and the Custom shell's colour digits.
+//! settings page with values (720 and 640 wide), the in-game menu, the power-down screen, a
+//! message, the keyboard an automatic collection's header and the Custom shell's colour digits.
 //!
 //! `cargo run -p slot-ui --example render_lettering -- <folder> [prefix]` writes
 //! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s.
@@ -126,6 +126,8 @@ fn write_png(path: &Path, rgba: &[u8], w: u32, h: u32) {
 }
 
 const CANVAS: Canvas = Canvas { w: 720.0, h: 480.0 };
+/// The 640 by 480 screens' canvas.
+const NARROW: Canvas = Canvas { w: 640.0, h: 480.0 };
 
 fn carts(stems: &[&str]) -> Vec<Cart> {
     stems
@@ -230,6 +232,7 @@ fn menu(
     row: QuickRow,
     over_game: bool,
     values: &[(QuickRow, QuickValue)],
+    canvas: Canvas,
 ) {
     let mf = menu_faces(faces);
     let ground = ground(faces);
@@ -282,7 +285,7 @@ fn menu(
         description: None,
         over_game,
         footer_top: 480.0,
-        canvas: CANVAS,
+        canvas,
     };
     qm.draw(out);
 }
@@ -363,17 +366,23 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
             "\u{c9}dition fran\u{e7}aise : \u{e7}a, The Legend of Zelda, A Link to the Past & Four Swords",
             None,
         ),
-        "menu-principal" => menu(&mut faces, &mut out, QuickRow::MAIN[0], false, &[]),
-        "menu-reglages" => {
+        "menu-principal" => menu(&mut faces, &mut out, QuickRow::MAIN[0], false, &[], CANVAS),
+        "menu-reglages" | "menu-reglages-640" => {
+            let canvas = match name {
+                "menu-reglages" => CANVAS,
+                _ => NARROW,
+            };
             let page = QuickRow::GENERAL;
             let vals: Vec<_> = page
                 .iter()
                 .enumerate()
                 .map(|(i, r)| (*r, QuickValue::ALL[(i * 7) % QuickValue::ALL.len()]))
                 .collect();
-            menu(&mut faces, &mut out, page[1], false, &vals)
+            menu(&mut faces, &mut out, page[1], false, &vals, canvas);
+            let (w, h) = (canvas.w as u32, canvas.h as u32);
+            return (raster(&out, &faces, canvas), w, h);
         }
-        "menu-rapide" => menu(&mut faces, &mut out, QuickRow::States, true, &[]),
+        "menu-rapide" => menu(&mut faces, &mut out, QuickRow::States, true, &[], CANVAS),
         "extinction" => {
             out.push(Draw::Rect {
                 x: 0.0,
@@ -452,13 +461,14 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
     (raster(&out, &faces, CANVAS), 720, 480)
 }
 
-const SCREENS: [&str; 12] = [
+const SCREENS: [&str; 13] = [
     "coque-perso-chiffres",
     "etagere-court",
     "etagere-long",
     "etagere-tres-long",
     "menu-principal",
     "menu-reglages",
+    "menu-reglages-640",
     "menu-rapide",
     "extinction",
     "invite-reparer",
