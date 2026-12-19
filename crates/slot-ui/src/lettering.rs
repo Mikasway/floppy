@@ -548,6 +548,16 @@ const S2: &[(char, &str)] = &[
     (']', "## .# .# .# .# ##"),
     ('{', ".## .#. #.. .#. .#. .##"),
     ('}', "##. .#. ..# .#. .#. ##."),
+    ('$', ".#. .## #.. .#. ..# ##. .#."),
+    ('^', ".#. #.#"),
+    ('~', ".... .... .#.# #.#."),
+    ('|', "# # # # # #"),
+    ('\\', "#... #... .#.. ..#. ...# ...#"),
+    ('`', "#. .#"),
+    ('\u{20ac}', ".### #... ###. #... ###. .###"),
+    ('\u{a3}', ".##. #... ###. #... #... ####"),
+    ('\u{a5}', "#...# .#.#. ##### ..#.. ##### ..#.."),
+    ('\u{a2}', ".#. .## #.. #.. .## .#."),
 ];
 
 const S2_MARKS: &[(Mark, &str)] = &[
@@ -832,8 +842,16 @@ fn ramp(ink: [u8; 3]) -> [[u8; 3]; 8] {
 }
 
 /// The lines' pixels: (x, y, row in the font) for the face, top left of the face's box at
-/// the origin. `left` sets every line's start; else each line is centred in `w`.
-fn placed(layout: &Layout, size: Size, w: u32, h: u32, left: Option<f32>) -> Vec<(i32, i32, i32)> {
+/// the origin. `left` sets every line's start; else each line is centred in `w`, with its
+/// shadow when `shadow`.
+fn placed(
+    layout: &Layout,
+    size: Size,
+    w: u32,
+    h: u32,
+    left: Option<f32>,
+    shadow: bool,
+) -> Vec<(i32, i32, i32)> {
     let f = font(size.face);
     let k = size.scale as i32;
     let pitch = size.line_pitch() as i32;
@@ -843,9 +861,9 @@ fn placed(layout: &Layout, size: Size, w: u32, h: u32, left: Option<f32>) -> Vec
         let adv = (f.advance(line) * size.scale) as i32;
         let mut pen = match left {
             Some(x) => x.round() as i32,
-            // The letters and their shadow centred: a face sized by `advance_px` starts its
-            // letters on its padding exactly.
-            None => (w as i32 - adv - k) / 2,
+            // The letters and their shadow centred (a face sized by `advance_px` starts its
+            // letters on its padding exactly); without a shadow, the letters alone.
+            None => (w as i32 - adv - k * shadow as i32) / 2,
         };
         let y0 = top + i as i32 * pitch;
         for ch in line.chars() {
@@ -885,8 +903,8 @@ pub fn draw(
     left: Option<f32>,
 ) {
     let k = size.scale as i32;
-    let pixels = placed(layout, size, w, h, left);
     let lit = light(ink);
+    let pixels = placed(layout, size, w, h, left, lit);
     if lit {
         for &(x, y, _) in &pixels {
             fill(dst, w, h, x + k, y + k, k, SHADOW);
@@ -906,7 +924,7 @@ pub fn draw(
 pub fn mask(w: u32, h: u32, layout: &Layout, size: Size, left: Option<f32>) -> Vec<u8> {
     let k = size.scale as i32;
     let mut out = vec![0u8; (w * h) as usize];
-    for (x, y, _) in placed(layout, size, w, h, left) {
+    for (x, y, _) in placed(layout, size, w, h, left, true) {
         for dy in 0..k {
             for dx in 0..k {
                 let (px, py) = (x + dx, y + dy);

@@ -827,6 +827,9 @@ pub struct App {
     slot_faces: Option<(TexId, TexId)>,
     shelf_platform: slot_ui::Printed,
     shelf_title: slot_ui::Printed,
+    /// The heights of the two faces above: a title in pixel mode can take two lines.
+    shelf_platform_h: u32,
+    shelf_title_h: u32,
     series_header: Option<(TexId, u32, u32)>,
     name_pending: bool,
     slot_letter: Option<char>,
@@ -1370,6 +1373,8 @@ impl App {
             slot_faces: None,
             shelf_platform: slot_ui::Printed::default(),
             shelf_title: slot_ui::Printed::default(),
+            shelf_platform_h: slot_ui::TITLE_LINE_H,
+            shelf_title_h: slot_ui::TITLE_LINE_H,
             series_header: None,
             name_pending: false,
             slot_letter: None,
@@ -4123,8 +4128,9 @@ impl App {
         self.slot_faces
     }
 
-    pub fn set_shelf_platform_face(&mut self, face: TexId, w: u32) {
+    pub fn set_shelf_platform_face(&mut self, face: TexId, w: u32, h: u32) {
         self.shelf_platform = slot_ui::Printed::new(face, w);
+        self.shelf_platform_h = h;
     }
 
     pub fn shelf_platform_missing(&self) -> bool {
@@ -4176,8 +4182,9 @@ impl App {
         shelf.carts.get(shelf.index).map(slot_ui::label_text)
     }
 
-    pub fn set_shelf_title_face(&mut self, face: TexId, w: u32) {
+    pub fn set_shelf_title_face(&mut self, face: TexId, w: u32, h: u32) {
         self.shelf_title = slot_ui::Printed::new(face, w);
+        self.shelf_title_h = h;
     }
 
     pub fn clear_shelf_title(&mut self) {
@@ -9265,12 +9272,14 @@ impl App {
                         slot_ui::draw_slot_title(
                             self.canvas(),
                             self.shelf_platform,
+                            self.shelf_platform_h,
                             name_alpha,
                             out,
                         );
                         slot_ui::draw_slot_title(
                             self.canvas(),
                             self.shelf_title,
+                            self.shelf_title_h,
                             self.title_alpha(),
                             out,
                         );

@@ -161,39 +161,153 @@ fn an_accent_over_a_menu_line_is_never_cut() {
     });
 }
 
-/// In the label mode every entry point is the label font's, untouched.
-#[test]
-fn the_label_mode_is_unchanged() {
-    pixel_mode(false, || {
-        let font = label_font().unwrap();
-        let same = |a: text::Layout, b: text::Layout| {
-            assert_eq!(
-                (a.lines, a.px, a.tracking, a.lettering),
-                (b.lines, b.px, b.tracking, None)
-            );
-        };
-        for s in [
-            "Metroid Fusion",
-            "Repair the SD card?",
-            "The Legend of Zelda - A Link to the Past & Four Swords",
-        ] {
-            same(
-                lettering::fit(font, s, 300.0, 1, 30.0, 18.0),
-                text::fit(font, s, 300.0, 1, 30.0, 18.0),
-            );
-            same(
-                lettering::fit_verbatim(font, s, 300.0, 2, 20.0, 12.0),
-                text::fit_verbatim(font, s, 300.0, 2, 20.0, 12.0),
-            );
-            same(
-                lettering::fit_even(font, s, 300.0, 20.0, 12.0),
-                text::fit_even(font, s, 300.0, 20.0, 12.0),
-            );
-            same(
-                lettering::fit_title(font, s, 560.0, 24.0, 14.0),
-                text::fit(font, s, 560.0, 1, 24.0, 14.0),
-            );
+// ----- the base's renders -----------------------------------------------------------------
+// FNV-1a digests of faces drawn by console-build at 44974a3 (before pixel mode's lettering),
+// SLOT_LANG=en as .cargo/config.toml sets it.
+
+fn digest_face(h: &mut u64, w: u32, hh: u32, rgba: &[u8]) {
+    for b in w
+        .to_le_bytes()
+        .iter()
+        .chain(hh.to_le_bytes().iter())
+        .chain(rgba.iter())
+    {
+        *h ^= *b as u64;
+        *h = h.wrapping_mul(0x100000001b3);
+    }
+}
+
+fn digest(faces: &[(u32, u32, &[u8])], extra: &[f32]) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    for (w, hh, rgba) in faces {
+        digest_face(&mut h, *w, *hh, rgba);
+    }
+    for f in extra {
+        for b in f.to_bits().to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
         }
-        assert_eq!(title_line_face("Metroid Fusion").h, TITLE_LINE_H);
+    }
+    h
+}
+
+fn one(f: &slot_ui::UndoFace) -> u64 {
+    digest(&[(f.w, f.h, &f.rgba)], &[])
+}
+
+/// The label mode's faces at the sites pixel mode letters anew.
+fn label_mode_cases() -> Vec<(&'static str, u64)> {
+    use slot_ui::*;
+    let toast = toast_face(Toast::StateSaved);
+    vec![
+        ("menu", one(&menu_face("Repair the SD card?"))),
+        (
+            "detail",
+            one(&menu_detail_face("Floppy restarts when it is done.")),
+        ),
+        ("label-lit", one(&quick_label_face(QuickRow::MAIN[0], true))),
+        (
+            "label-dim",
+            one(&quick_label_face(QuickRow::MAIN[1], false)),
+        ),
+        ("value", one(&quick_value_face("5 min", true))),
+        (
+            "description",
+            one(&quick_description_face(&[
+                "Supports single button and MENU+button.",
+            ])),
+        ),
+        ("toast", digest(&[(toast.w, toast.h, &toast.rgba)], &[])),
+        ("title", one(&title_line_face("Metroid Fusion"))),
+        ("hint", one(&hint_face("A", "Open"))),
+    ]
+}
+
+/// The keyboard's keys, field, caret stops and subtitle in pixel mode.
+fn keyboard_cases() -> Vec<(&'static str, u64)> {
+    use slot_ui::*;
+    let kb = Keyboard::new(
+        Layout::General,
+        "Network Name",
+        Some("Home Wi-Fi \u{df}"),
+        "Livebox-2C8f \u{df}",
+    );
+    let f = keyboard_faces(&kb, Canvas::FRAMED);
+    let caps: Vec<(u32, u32, &[u8])> = f
+        .caps
+        .iter()
+        .flatten()
+        .flatten()
+        .map(|c| (c.w, c.h, &c.rgba[..]))
+        .collect();
+    let sub = f.subtitle.as_ref().unwrap();
+    vec![
+        ("caps", digest(&caps, &[])),
+        (
+            "field",
+            digest(&[(f.text.w, f.text.h, &f.text.rgba)], &f.stops),
+        ),
+        ("subtitle", one(sub)),
+    ]
+}
+
+const BASE_LABEL_MODE: [(&str, u64); 9] = [
+    ("menu", 0x4086252524919551),
+    ("detail", 0xe331c9f1fb6a7d2b),
+    ("label-lit", 0x193370dcb3867e95),
+    ("label-dim", 0x6950afec68a41acd),
+    ("value", 0xea64e3e3cda220a2),
+    ("description", 0x8ae32cdaac27f57c),
+    ("toast", 0xc88d51dd33e794b1),
+    ("title", 0xb5c932ba6569ae93),
+    ("hint", 0xb9232cea93693c1a),
+];
+
+const BASE_PIXEL_KEYBOARD: [(&str, u64); 3] = [
+    ("caps", 0x2a2fb2de64bbc78f),
+    ("field", 0x83194c42d338c5b0),
+    ("subtitle", 0xe812cbaecbf34c3e),
+];
+
+/// The sites the lettering reaches draw in the label mode exactly as the base did.
+#[test]
+fn the_label_mode_draws_as_the_base_did() {
+    pixel_mode(false, || assert_eq!(label_mode_cases(), BASE_LABEL_MODE));
+}
+
+/// The keyboard keeps the old pixel font: its keys, the typed text with its caret stops and
+/// the subtitle are the base's, small letters and an \u{df} included.
+#[test]
+fn the_keyboard_keeps_its_letters_and_their_case_in_pixel_mode() {
+    pixel_mode(true, || assert_eq!(keyboard_cases(), BASE_PIXEL_KEYBOARD));
+}
+
+/// A title on two lines in pixel mode: every pixel of its accents and of its comma's tail is in
+/// the face (the face pixels counted, the shadow left out).
+#[test]
+fn a_two_line_title_keeps_its_accents_and_tails() {
+    pixel_mode(true, || {
+        let title =
+            "\u{c9}dition sp\u{e9}ciale : The Legend of Zelda, A Link to the Past & Four Swords";
+        let face = title_line_face(title);
+        let font = label_font().unwrap();
+        let layout = lettering::fit_title(font, title, 560.0, 24.0, 14.0);
+        assert_eq!(
+            (layout.lettering, layout.lines.len()),
+            (Some(Size::T2X2), 2)
+        );
+        let k = 2;
+        let want: usize = layout
+            .lines
+            .iter()
+            .flat_map(|l| l.chars())
+            .map(|c| lettering::glyph_pixels(Face::Title, c).len() * k * k)
+            .sum();
+        let lit = face
+            .rgba
+            .chunks_exact(4)
+            .filter(|p| p[3] == 255 && p[..3] != [0, 0, 0])
+            .count();
+        assert_eq!(lit, want, "letters cut in a face {} tall", face.h);
     });
 }

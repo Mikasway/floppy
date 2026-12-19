@@ -28,6 +28,11 @@ pub const MENU_PAD: u32 = 18;
 pub(crate) const MENU_INK: [u8; 3] = [0xf6, 0xf4, 0xef];
 
 pub fn menu_face(label: &str) -> UndoFace {
+    menu_face_ink(label, MENU_INK)
+}
+
+/// [`menu_face`] in another ink. A dark one draws without a shadow in pixel mode.
+pub fn menu_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
     let label = &*crate::i18n::tr(label);
     let Some(font) = text::label_font() else {
         return UndoFace {
@@ -43,7 +48,7 @@ pub fn menu_face(label: &str) -> UndoFace {
     let w = ink + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
     let layout = lettering::fit(font, label, w as f32, 1, MENU_PX, MENU_MIN_PX);
-    text::draw_centred(&mut rgba, w, MENU_H, &layout, MENU_INK);
+    text::draw_centred(&mut rgba, w, MENU_H, &layout, colour);
     UndoFace { rgba, w, h: MENU_H }
 }
 

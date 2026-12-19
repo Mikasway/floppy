@@ -1,9 +1,10 @@
 //! PNG renders of the screens pixel mode letters, drawn on the CPU from the same faces and draw
 //! calls the console uses: the shelf (a short, a long and a very long title), the main menu, a
 //! settings page with values, the in-game menu, the power-down screen, a message, the keyboard
-//! and an automatic collection's header. Off unless `LETTERING_PNG_DIR` names a folder; files
-//! are named `<prefix>-<screen>-<lang>.png`, the prefix `LETTERING_PREFIX`'s (default `shot`), the
-//! language `SLOT_LANG`'s.
+//! an automatic collection's header and the Custom shell's colour digits.
+//!
+//! `cargo run -p slot-ui --example render_lettering -- <folder> [prefix]` writes
+//! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s.
 
 use std::path::Path;
 
@@ -160,8 +161,8 @@ fn wall(faces: &mut Faces, out: &mut Vec<Draw>, title: &str, header: Option<Undo
         faces.add(SLOT_W, SLOT_H, slot_front().to_vec()),
     );
     shelf.draw(CANVAS, 0.0, Some(slot), out);
-    let (tex, w, _) = faces.face(title_line_face(title));
-    draw_slot_title(CANVAS, Printed::new(tex, w), 1.0, out);
+    let (tex, w, h) = faces.face(title_line_face(title));
+    draw_slot_title(CANVAS, Printed::new(tex, w), h, 1.0, out);
     if let Some(face) = header {
         let face = faces.face(face);
         draw_series_header(CANVAS, Some(face), 1.0, out);
@@ -286,6 +287,53 @@ fn menu(
     qm.draw(out);
 }
 
+/// The Custom shell's colour code as studio_view.rs lays it out (boxes 58 tall, faces 9 under
+/// their top, the third digit chosen) and as frontend.rs letters it.
+fn digits(faces: &mut Faces, out: &mut Vec<Draw>) {
+    out.push(Draw::Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 720.0,
+        h: 480.0,
+        colour: [0.14, 0.14, 0.16, 1.0],
+    });
+    let (step, box_w, box_h, y) = (50.0, 42.0, 58.0, 200.0);
+    let x0 = (720.0 - 6.0 * step) / 2.0;
+    for (i, d) in ["1", "A", "F", "0", "4", "C"].into_iter().enumerate() {
+        let x = x0 + i as f32 * step;
+        let on = i == 2;
+        let colour = if on {
+            [0.957, 0.945, 0.918, 1.0]
+        } else {
+            [0.0, 0.0, 0.0, 0.35]
+        };
+        out.push(Draw::Rect {
+            x,
+            y,
+            w: box_w,
+            h: box_h,
+            colour,
+        });
+        let face = match on {
+            true => digit_on(d),
+            false => menu_face(d),
+        };
+        let (tex, w, h) = faces.face(face);
+        out.push(Draw::Tex {
+            x: (x + box_w / 2.0 - w as f32 / 2.0).floor(),
+            y: y + 9.0,
+            w: w as f32,
+            h: h as f32,
+            tex,
+            alpha: 1.0,
+        });
+    }
+}
+
+fn digit_on(d: &str) -> UndoFace {
+    slot_ui::menu_face_ink(d, [0x1c, 0x1a, 0x18])
+}
+
 fn centred(faces: &mut Faces, out: &mut Vec<Draw>, f: UndoFace, cy: f32) {
     let (tex, w, h) = faces.face(f);
     out.push(Draw::Tex {
@@ -312,7 +360,7 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
         "etagere-tres-long" => wall(
             &mut faces,
             &mut out,
-            "The Legend of Zelda - A Link to the Past & Four Swords",
+            "\u{c9}dition sp\u{e9}ciale : The Legend of Zelda, A Link to the Past & Four Swords",
             None,
         ),
         "menu-principal" => menu(&mut faces, &mut out, QuickRow::MAIN[0], false, &[]),
@@ -360,19 +408,18 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
                 h: 480.0,
                 colour: [0.35, 0.23, 0.16, 1.0],
             });
-            for t in [Toast::StateSaved] {
-                let f = toast_face(t);
-                let (x, y, w, h) = toast_rect(CANVAS, t);
-                let tex = faces.add(f.w, f.h, f.rgba);
-                out.push(Draw::Tex {
-                    x,
-                    y,
-                    w,
-                    h,
-                    tex,
-                    alpha: 1.0,
-                });
-            }
+            let t = Toast::StateSaved;
+            let f = toast_face(t);
+            let (x, y, w, h) = toast_rect(CANVAS, t);
+            let tex = faces.add(f.w, f.h, f.rgba);
+            out.push(Draw::Tex {
+                x,
+                y,
+                w,
+                h,
+                tex,
+                alpha: 1.0,
+            });
         }
         "clavier" => {
             let kb = Keyboard::new(
@@ -391,6 +438,7 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
             draw_empty_slot(CANVAS, Some(slot), &mut out);
             draw_keyboard_legends(CANVAS, &tex, &mut out);
         }
+        "coque-perso-chiffres" => digits(&mut faces, &mut out),
         "entete-serie" => {
             let header = series_header_face(
                 "The Legend of Zelda",
@@ -404,7 +452,8 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
     (raster(&out, &faces, CANVAS), 720, 480)
 }
 
-const SCREENS: [&str; 11] = [
+const SCREENS: [&str; 12] = [
+    "coque-perso-chiffres",
     "etagere-court",
     "etagere-long",
     "etagere-tres-long",
@@ -418,12 +467,12 @@ const SCREENS: [&str; 11] = [
     "entete-serie",
 ];
 
-#[test]
-fn render_the_pixel_screens() {
-    let Ok(dir) = std::env::var("LETTERING_PNG_DIR") else {
-        return;
-    };
-    let prefix = std::env::var("LETTERING_PREFIX").unwrap_or_else(|_| "shot".into());
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let dir = args
+        .next()
+        .expect("usage: render_lettering <folder> [prefix]");
+    let prefix = args.next().unwrap_or_else(|| "shot".into());
     let dir = Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();
     set_pixel(true);

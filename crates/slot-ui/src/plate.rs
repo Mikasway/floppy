@@ -242,23 +242,23 @@ pub fn title_line_face(text: &str) -> UndoFace {
         .map(|l| lettering::width(font, &layout, l))
         .fold(0.0, f32::max);
     let w = (ink.ceil() as u32).clamp(1, TITLE_LINE_MAX_W as u32);
-    let h = title_line_h();
+    // In pixel mode the face holds the accents over the first line and the tails (Q, comma)
+    // under the last, the shadow included: nothing of the letters is cut.
+    let h = match (text::pixel(), layout.lines.len()) {
+        (false, _) => TITLE_LINE_H,
+        (true, 1) => PIXEL_TITLE_LINE_H,
+        (true, _) => PIXEL_TITLE_LINES_H,
+    };
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     text::draw_centred(&mut rgba, w, h, &layout, [0xff, 0xff, 0xff]);
     UndoFace { rgba, w, h }
 }
 
-/// The shelf's title face: TITLE_LINE_H tall, or in pixel mode tall enough for a title on two
-/// lines and an accent over a title on one.
-pub fn title_line_h() -> u32 {
-    match text::pixel() {
-        true => PIXEL_TITLE_LINE_H,
-        false => TITLE_LINE_H,
-    }
-}
-
-/// Two lines of T2 x2, a line's pitch apart, and the shadow under the second.
-const PIXEL_TITLE_LINE_H: u32 = 40;
+/// One line of T2 x3: three font pixels above it for an accent, three under it for a tail and
+/// its shadow.
+const PIXEL_TITLE_LINE_H: u32 = 9 + 24 + 9;
+/// Two lines of T2 x2, a line's pitch apart, with the same room above and under.
+const PIXEL_TITLE_LINES_H: u32 = 6 + 16 + 20 + 6;
 
 pub fn title_face(text: &str) -> UndoFace {
     let mut rgba = vec![0u8; (TITLE_W * TITLE_H * 4) as usize];

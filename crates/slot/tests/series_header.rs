@@ -108,7 +108,7 @@ fn on_an_auto_shelf_the_game_s_title_shows_at_once_and_no_shelf_name() {
     go_to(&mut a, "Castlevania");
     assert_eq!(a.slot_text(), None, "the shelf's name is in the header now");
     assert!(a.title_text().is_some());
-    a.set_shelf_title_face(TITLE, 200);
+    a.set_shelf_title_face(TITLE, 200, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     assert_eq!(drawn(&a, TITLE).map(|(_, alpha)| alpha), Some(1.0), "the title waited");
 }
@@ -138,8 +138,8 @@ fn elsewhere_the_shelf_name_shows_first_and_the_title_waits() {
     go_to(&mut a, "Game Boy Advance");
     let name = a.slot_text().unwrap_or_default();
     assert!(name.starts_with("Game Boy Advance"), "{name}");
-    a.set_shelf_platform_face(NAME, 120);
-    a.set_shelf_title_face(TITLE, 200);
+    a.set_shelf_platform_face(NAME, 120, slot_ui::TITLE_LINE_H);
+    a.set_shelf_title_face(TITLE, 200, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     a.update(0.5);
     assert!(drawn(&a, NAME).is_some_and(|(_, alpha)| alpha > 0.0), "no shelf name");
@@ -170,7 +170,7 @@ fn a_jump_to_a_letter_on_an_auto_shelf_shows_the_title_at_once_as_a_step_does() 
     a.apply(slot_input::Action::GbaUp(Btn::Down));
     assert_ne!(a.selected_stem().map(str::to_string), before, "the jump went nowhere");
     assert_eq!(a.slot_text(), None, "a letter in the slot on an auto shelf");
-    a.set_shelf_title_face(TITLE, 200);
+    a.set_shelf_title_face(TITLE, 200, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     assert_eq!(drawn(&a, TITLE).map(|(_, alpha)| alpha), Some(1.0), "the title waited");
 }

@@ -269,16 +269,13 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
         }
     }
     for (text, style) in app.studio_wanted_text() {
-        let mut face = match style {
+        let face = match style {
             Style::Heading => slot_ui::heading_face(&text),
-            Style::Digit | Style::DigitOn => menu_face(&text),
+            Style::Digit => menu_face(&text),
+            // On its light box: dark ink, so no shadow in pixel mode.
+            Style::DigitOn => slot_ui::menu_face_ink(&text, [0x1c, 0x1a, 0x18]),
             Style::Detail => menu_detail_face(&text),
         };
-        if style == Style::DigitOn {
-            for px in face.rgba.chunks_exact_mut(4) {
-                px[..3].copy_from_slice(&[0x1c, 0x1a, 0x18]);
-            }
-        }
         let tex = compositor.create_texture(face.w, face.h, &face.rgba);
         app.set_studio_text((text, style), (tex, face.w, face.h));
     }
@@ -2171,9 +2168,9 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             app.clear_shelf_platform();
         } else {
             let face = slot_ui::title_line_face(&platform_shown);
-            let w = face.w;
+            let (w, h) = (face.w, face.h);
             let id = upload(compositor, &mut clocks.platform_tex, face);
-            app.set_shelf_platform_face(id, w);
+            app.set_shelf_platform_face(id, w, h);
         }
     }
     let title_shown = app.title_text().unwrap_or_default();
@@ -2183,9 +2180,9 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             app.clear_shelf_title();
         } else {
             let face = slot_ui::title_line_face(&title_shown);
-            let w = face.w;
+            let (w, h) = (face.w, face.h);
             let id = upload(compositor, &mut clocks.title_tex, face);
-            app.set_shelf_title_face(id, w);
+            app.set_shelf_title_face(id, w, h);
         }
     }
     let battery_shown = app
