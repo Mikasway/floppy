@@ -4,8 +4,8 @@
 //!   RetroAchievements token (`Saves/RetroAchievements/<account>/auth.json`): it stays on the
 //!   console that signed in, so a sign-out is not undone by a linked console.
 //! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line.
-//! - `Collections/<name>.txt`: merged line by line; a collection deleted on one side goes.
-//! - `Collections/order.txt`: whole file, as saves.
+//! - `Collections/`: no longer synced. Hand-made collections are not read any more: their
+//!   files stay on each card as they are, and a linked console naming them is not listened to.
 
 use super::conf::BASES;
 use super::proto;
@@ -63,7 +63,6 @@ pub fn allowed(path: &str) -> bool {
         }
         ["Saves", _, _, ..] => true,
         ["Config", _] => LISTS.contains(&path),
-        ["Collections", name] => name.to_ascii_lowercase().ends_with(".txt"),
         _ => false,
     }
 }
@@ -131,19 +130,6 @@ pub fn scan(root: &Path) -> Manifest {
     for list in LISTS {
         if let Some(e) = entry(&root.join(list)) {
             out.insert(list.to_string(), e);
-        }
-    }
-    if let Ok(dir) = std::fs::read_dir(root.join("Collections")) {
-        for e in dir.flatten() {
-            let Ok(name) = e.file_name().into_string() else {
-                continue;
-            };
-            let path = format!("Collections/{name}");
-            if allowed(&path) {
-                if let Some(entry) = entry(&e.path()) {
-                    out.insert(path, entry);
-                }
-            }
         }
     }
     out

@@ -117,8 +117,13 @@ impl SeriesChecks {
         }
         let path = checks_path(root);
         let text = self.text();
-        let missing_is_same = text.is_empty() && !self.touched;
-        if std::fs::read(&path).map_or(missing_is_same, |old| old == text.as_bytes()) {
+        let same = match std::fs::read(&path) {
+            Ok(old) => old == text.as_bytes(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => text.is_empty() && !self.touched,
+            // Present but unreadable now: never written over.
+            Err(e) => return Err(e),
+        };
+        if same {
             return Ok(());
         }
         if let Some(dir) = path.parent() {

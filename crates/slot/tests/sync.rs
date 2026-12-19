@@ -62,15 +62,13 @@ fn codes_are_four_digits() {
 }
 
 #[test]
-fn only_saves_lists_and_collections_may_be_named() {
+fn only_saves_and_lists_may_be_named() {
     for ok in [
         "Saves/GBA/Pokemon Emerald.sav",
         "Saves/PSP/SAVEDATA/ULES00001/DATA.BIN",
         "Saves/RetroAchievements/0123abcd/unlocks.json",
         "Config/favorites.txt",
         "Config/finished.txt",
-        "Collections/RPG.txt",
-        "Collections/order.txt",
     ] {
         assert!(files::allowed(ok), "{ok}");
     }
@@ -90,6 +88,8 @@ fn only_saves_lists_and_collections_may_be_named() {
         "/Saves/GBA/a.sav",
         "Saves/GBA/.hidden",
         "Collections/sub/x.txt",
+        "Collections/RPG.txt",
+        "Collections/order.txt",
         "Saves\\GBA\\a.sav",
     ] {
         assert!(!files::allowed(no), "{no}");
@@ -219,8 +219,9 @@ fn two_consoles_end_with_each_others_saves_and_marks() {
         assert_eq!(read(root, "Saves/GBA/Emerald.sav").unwrap(), b"emerald");
         assert_eq!(read(root, "Saves/GB/Tetris.sav").unwrap(), b"tetris");
         assert_eq!(read(root, "Config/finished.txt").unwrap(), b"gb/Tetris\n");
-        assert_eq!(read(root, "Collections/RPG.txt").unwrap(), b"gba/Emerald\n");
     }
+    // Hand-made collections are no longer synced.
+    assert!(read(b.path(), "Collections/RPG.txt").is_none());
     assert_eq!(
         read(a.path(), "Config/favorites.txt").unwrap(),
         b"gba/Emerald\ngb/Tetris\n"
@@ -237,7 +238,8 @@ fn two_consoles_end_with_each_others_saves_and_marks() {
     let again = sync(a.path(), &ca, b.path(), &cb, false).unwrap();
     assert_eq!((again.pulled, again.pushed, again.conflicts), (0, 0, 0));
 
-    // B plays on and unmarks Tetris; A deletes the collection. Both reach the other.
+    // B plays on and unmarks Tetris: it reaches A. B's own collection is never deleted.
+    write(b.path(), "Collections/RPG.txt", b"gba/Emerald\n", t);
     write(b.path(), "Saves/GB/Tetris.sav", b"tetris, later", t + 60);
     write(b.path(), "Config/finished.txt", b"", t + 60);
     std::fs::remove_file(a.path().join("Collections/RPG.txt")).unwrap();
@@ -248,7 +250,7 @@ fn two_consoles_end_with_each_others_saves_and_marks() {
         b"tetris, later"
     );
     assert_eq!(read(a.path(), "Config/finished.txt").unwrap(), b"");
-    assert!(read(b.path(), "Collections/RPG.txt").is_none());
+    assert_eq!(read(b.path(), "Collections/RPG.txt").unwrap(), b"gba/Emerald\n");
     // A deleted save is not deleted on the other console.
     std::fs::remove_file(a.path().join("Saves/GBA/Emerald.sav")).unwrap();
     sync(a.path(), &ca, b.path(), &cb, false).unwrap();

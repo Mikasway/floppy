@@ -536,7 +536,8 @@ impl Rack {
 const RECENTS_AT: usize = 0;
 const FAVORITES_AT: usize = 1;
 
-/// The collection the Finished marks fill, by its English and French names.
+/// The names the hand-made Finished collection had (English, French): a Finished shelf picture
+/// under either still dresses the automatic Finished shelf, and old saved keys are carried over.
 const FINISHED_COLLECTION: [&str; 2] = ["Finished Games", "Jeux terminés"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1454,6 +1455,7 @@ impl App {
             app.turbo_off_moves_to_controls(root);
         }
         app.collection_pngs = crate::wallpaper::collection_list(root);
+        app.adopt_finished_collection_keys();
         app.restock_recents();
         app.restock_favorites();
         app.restock_all_games();
@@ -1806,6 +1808,25 @@ impl App {
         }
     }
 
+    /// The hand-made Finished collection, named where the last shelf, the stack and the kid
+    /// shelf are remembered, now means the automatic Finished shelf.
+    fn adopt_finished_collection_keys(&mut self) {
+        const AUTO_FINISHED: &str = "auto/finished";
+        let was_finished = |key: &str| {
+            let name = key.strip_prefix("collection/").unwrap_or(key);
+            FINISHED_COLLECTION.iter().any(|n| n.eq_ignore_ascii_case(name))
+        };
+        if was_finished(&self.state.kid_shelf) {
+            self.state.kid_shelf = AUTO_FINISHED.into();
+        }
+        if self.state.shelf.as_deref().is_some_and(was_finished) {
+            self.state.shelf = Some(AUTO_FINISHED.into());
+        }
+        if self.state.collection.as_deref().is_some_and(was_finished) {
+            self.state.collection = Some(AUTO_FINISHED.into());
+        }
+    }
+
     fn on_auto(&self) -> bool {
         matches!(self.shelves[self.shelf_at].0, Rack::Auto(_))
     }
@@ -2032,23 +2053,20 @@ impl App {
     }
 
     fn selecting_input(&mut self, action: Action, now: Millis) {
-        let all = self.state.shelf_mode == ShelfMode::All;
         match action {
             Action::SelectTap if self.editing_visibility => self.end_edit(),
             Action::SelectTap if !self.kid_locked() => self.open_visibility(),
             Action::ForgetRecent if self.editing_visibility => self.change_game_visibility(true),
-            Action::Favorite if self.editing_visibility => self.change_game_visibility(false),
+            Action::Favorite | Action::FavoriteHold if self.editing_visibility => {
+                self.change_game_visibility(false)
+            }
             Action::GbaDown(Btn::Start) if self.editing_visibility => self.toggle_shelf_visibility(),
             Action::GbaDown(Btn::A) => {
                 if let (Some(game), Some(edit)) = (self.selected_game(), self.edit.as_mut()) {
                     edit.toggle(game);
                 }
             }
-            Action::GbaDown(Btn::B) => {
-                if self.editing_visibility || all || !matches!(self.shelves[self.shelf_at].0, Rack::Of(_)) {
-                    self.end_edit();
-                }
-            }
+            Action::GbaDown(Btn::B) => self.end_edit(),
             Action::PreviousShelf => self.switch_shelf(-1),
             Action::NextShelf => self.switch_shelf(1),
             Action::PreviousCollection => self.flip_stack(-1),
@@ -6568,7 +6586,8 @@ impl App {
                 Action::NextShelf => self.switch_shelf(1),
                 Action::PreviousCollection => self.flip_stack(-1),
                 Action::NextCollection => self.flip_stack(1),
-                Action::Favorite => self.toggle_favorite(),
+                // A long Y press is a favorite too: nothing else answers it any more.
+                Action::Favorite | Action::FavoriteHold => self.toggle_favorite(),
                 Action::ForgetRecent if self.shelf_at == RECENTS_AT => self.forget_recent(),
                 Action::GbaDown(Btn::Up) => self.jump_letter(-1),
                 Action::GbaDown(Btn::Down) => self.jump_letter(1),

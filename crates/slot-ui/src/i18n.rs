@@ -141,8 +141,7 @@ mod tests {
         let tr = french;
         assert_eq!(tr("Settings"), "Réglages");
         assert_eq!(tr("SETTINGS"), "RÉGLAGES");
-        assert_eq!(tr("Added to Favorites"), "Ajouté à Favorites");
-        assert_eq!(tr("Added 3 to RPG"), "3 ajoutés à RPG");
+        assert_eq!(tr("Home was forgotten"), "Home oublié");
         assert_eq!(tr("Same as Console GBA"), "Comme la console GBA");
         assert_eq!(tr("Zelda"), "Zelda");
         assert_eq!(tr("Secret of Mana"), "Secret of Mana", "a title read as a count");
