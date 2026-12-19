@@ -28,7 +28,7 @@ Copier un fichier vers la console (la console n'a ni sftp ni scp côté serveur)
 | Sortie de PPSSPP | `/mnt/sdcard/Logs/external.log` |
 | Lanceur | `/mnt/sdcard/System/launch_frontend.sh` |
 | Passage d'un jeu PSP à PPSSPP | `/mnt/sdcard/System/external/psp.sh` (note laissée par slot dans `/run/slot-external`) |
-| PPSSPP autonome | `/mnt/sdcard/System/PPSSPP/` (`PPSSPPSDL`, `lib/`, `assets/`) |
+| PPSSPP autonome | `/mnt/sdcard/System/PPSSPP/` (`PPSSPPSDL`, `lib/`, `assets-1.20.4/` ; l'ancien `assets/` est celui de la v1.19.3, hérité) |
 | Réglages et sauvegardes PPSSPP | `/mnt/sdcard/Saves/PSP/` (`SYSTEM/ppsspp.ini`, `SYSTEM/controls.ini`, `SAVEDATA/`, `PPSSPP_STATE/`). Le PPSSPP de Floppy lit et écrit tout sous `$XDG_CONFIG_HOME/ppsspp/PSP` (jamais `/mnt/vendor`) : `psp.sh` en fait un lien vers `Saves/PSP` (`XDG_CONFIG_HOME=/run/slot-ppsspp`, le FAT n'ayant pas de liens), y verse ce que le PPSSPP d'Anbernic a laissé sous `/mnt/vendor/deep/ppsspp/PSP`, y copie une fois les réglages livrés dans `System/PPSSPP/PSP/SYSTEM`, et y déplace ce qu'un ancien PPSSPP a laissé dans `System/PPSSPP/PSP` |
 | PPSSPP marqué en panne (slot rejoue alors la PSP sur son cœur) | `/mnt/sdcard/System/PPSSPP/broken` |
 
