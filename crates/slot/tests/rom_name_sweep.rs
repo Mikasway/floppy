@@ -53,16 +53,10 @@ fn a_space_before_the_extension_is_swept_and_everything_follows() {
         b"save"
     );
     assert!(root.join("Labels/GB/Super Mario Land.png").is_file());
-    let platformers = slot_store::read_collections(root)
-        .into_iter()
-        .find(|c| c.name == "Platformers")
-        .unwrap();
     assert_eq!(
-        platformers.games,
-        [Recent {
-            platform: Platform::Gb,
-            stem: "Super Mario Land".into()
-        }]
+        std::fs::read(root.join("Collections/Platformers.txt")).unwrap(),
+        b"gb/Super Mario Land \n",
+        "hand-made collections are no longer read nor rewritten"
     );
     assert_eq!(stems(&a), ["Super Mario Land"]);
     assert_eq!(

@@ -202,7 +202,7 @@ fn a_ticked_series_is_a_shelf_in_release_order() {
 }
 
 #[test]
-fn the_wall_puts_finished_then_series_by_name_then_collections() {
+fn the_wall_puts_finished_then_series_by_name_and_no_hand_made_collection() {
     let d = card();
     ticks(d.path(), "Golden Sun\nCastlevania\nFinished Games\n");
     put_collection(d.path(), "Puzzlers", "gba/Apotris\n");
@@ -214,7 +214,7 @@ fn the_wall_puts_finished_then_series_by_name_then_collections() {
     let mut a = boot_with(d.path(), state);
     assert_eq!(
         row(&mut a),
-        ["Favorites", "Completed", "Castlevania", "Golden Sun", "Puzzlers"]
+        ["Favorites", "Completed", "Castlevania", "Golden Sun"]
     );
 }
 
@@ -235,7 +235,7 @@ fn in_all_mode_the_auto_shelves_join_the_stack_after_favorites() {
         press(&mut a, Btn::R2);
         stack.push(a.shelf_platform_name().unwrap_or_default().to_string());
     }
-    assert_eq!(stack, ["Completed", "Castlevania", "Puzzlers", "Favorites"]);
+    assert_eq!(stack, ["Completed", "Castlevania", "Favorites", "Completed"]);
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn a_ticked_series_with_no_game_left_has_no_shelf_but_keeps_its_tick() {
 }
 
 #[test]
-fn ticked_finished_comes_from_the_marks_and_hides_the_finished_collection() {
+fn a_card_with_finished_marks_and_no_ticks_file_keeps_its_finished_shelf() {
     let d = card();
     put_collection(d.path(), "Finished Games", &format!("gba/{HOD}\ngba/{GS}\n"));
     let state = SlotState {
@@ -262,35 +262,37 @@ fn ticked_finished_comes_from_the_marks_and_hides_the_finished_collection() {
         ..collections_mode()
     };
     let mut a = boot_with(d.path(), state);
-    go_to(&mut a, "Finished Games");
-    assert_eq!(a.shelf_stems(), [HOD, GS], "the collection, in its own order");
-    assert_eq!(a.shelf_key(), "collection/Finished Games");
-
-    open_screen(&mut a);
-    press(&mut a, Btn::A);
-    back_to_shelf(&mut a);
     let seen = row(&mut a);
-    assert!(!seen.iter().any(|n| n == "Finished Games"), "never twice: {seen:?}");
-    assert_eq!(seen.iter().filter(|n| *n == "Completed").count(), 1, "{seen:?}");
+    assert!(!seen.iter().any(|n| n == "Finished Games"), "never the file: {seen:?}");
     go_to(&mut a, "Completed");
     assert_eq!(a.shelf_stems(), [GS, HOD], "the marks, in finished.txt's order");
     assert_eq!(a.shelf_key(), "auto/finished");
+    assert!(!d.path().join("Config/series.txt").exists(), "nothing written yet");
+
+    open_screen(&mut a);
+    assert_eq!(listed(&a)[0], ("Finished Games".to_string(), 2, true));
+    press(&mut a, Btn::A);
+    assert_eq!(ticked(d.path()), "", "the untick is written, the file empty");
+    back_to_shelf(&mut a);
+    a.flush_state();
+    drop(a);
+    let mut a = App::boot(d.path());
+    let seen = row(&mut a);
+    assert!(!seen.iter().any(|n| n == "Completed"), "the untick holds: {seen:?}");
     let file = d.path().join("Collections").join("Finished Games.txt");
     assert_eq!(
         std::fs::read_to_string(&file).unwrap(),
         format!("gba/{HOD}\ngba/{GS}\n"),
         "the collection's file is left alone"
     );
+}
 
+#[test]
+fn no_finished_marks_and_no_ticks_file_means_finished_unticked() {
+    let d = card();
+    let mut a = boot_with(d.path(), collections_mode());
     open_screen(&mut a);
-    press(&mut a, Btn::A);
-    back_to_shelf(&mut a);
-    let seen = row(&mut a);
-    assert_eq!(seen.iter().filter(|n| *n == "Finished Games").count(), 1, "{seen:?}");
-    assert!(!seen.iter().any(|n| n == "Completed"), "{seen:?}");
-    go_to(&mut a, "Finished Games");
-    assert_eq!(a.shelf_key(), "collection/Finished Games");
-    assert_eq!(a.shelf_stems(), [HOD, GS]);
+    assert!(!listed(&a)[0].2);
 }
 
 #[test]
@@ -363,8 +365,8 @@ fn a_rescan_during_an_edit_waits_and_b_comes_back_to_the_same_shelf() {
     };
     let mut a = boot_with(d.path(), state);
     go_to(&mut a, "Game Boy Advance");
-    common::hold(&mut a, Btn::Y, FAVORITE_HOLD_MS + 200);
-    assert!(a.edit().is_some(), "add to a collection is open");
+    common::hold(&mut a, Btn::Select, slot_input::SELECT_HOLD_MS + 200);
+    assert!(a.edit().is_some(), "selecting is open");
     let rom = d.path().join("Games").join(Platform::Gba.dir_name()).join(format!("{GS2}.gba"));
     std::fs::write(rom, vec![0u8; 0x100]).unwrap();
     a.queue_rescan(slot_store::scan(d.path()).unwrap());
@@ -384,24 +386,6 @@ fn a_rescan_during_an_edit_waits_and_b_comes_back_to_the_same_shelf() {
     press(&mut a, Btn::R2);
     assert_eq!(a.shelf_key(), "series/Golden Sun", "the rescan came in after the edit");
     assert_eq!(a.shelf_stems().len(), 2);
-}
-
-#[test]
-fn the_hidden_finished_collection_is_not_offered_to_add_to() {
-    let d = card();
-    put_collection(d.path(), "Finished Games", &format!("gba/{HOD}\n"));
-    put_collection(d.path(), "Puzzlers", &format!("gba/{KIRBY}\n"));
-    ticks(d.path(), "Finished Games\n");
-    let state = SlotState {
-        finished: vec![game(HOD)],
-        ..SlotState::default()
-    };
-    let mut a = boot_with(d.path(), state);
-    go_to(&mut a, "Game Boy Advance");
-    common::hold(&mut a, Btn::Y, FAVORITE_HOLD_MS + 200);
-    let offered = a.choice_names();
-    assert!(!offered.iter().any(|n| n == "Finished Games"), "{offered:?}");
-    assert!(offered.iter().any(|n| n == "Puzzlers"), "{offered:?}");
 }
 
 fn select_stem(a: &mut App, stem: &str) {
