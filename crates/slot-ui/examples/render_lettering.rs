@@ -482,7 +482,7 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
     (raster(&out, &faces, CANVAS), 720, 480)
 }
 
-fn comparison_screen(name: &str, canvas: Canvas) -> Vec<u8> {
+fn comparison_screen(name: &str, canvas: Canvas, focused_ms: u64) -> Vec<u8> {
     use slot_ui::{
         quick_list_label_face, sheet_header_face, sheet_mark_face, trophy_badge_face,
         AchievementSheet, ClockFaces, ClockPicker, ClockScreen, NetLine, NetworkList, SheetLine,
@@ -586,7 +586,7 @@ fn comparison_screen(name: &str, canvas: Canvas) -> Vec<u8> {
                 canvas,
                 over_game: false,
             }
-            .draw(&mut out);
+            .draw_at(&mut out, focused_ms);
         }
         "triches" => {
             let label = [false, true].map(|lit| {
@@ -610,7 +610,7 @@ fn comparison_screen(name: &str, canvas: Canvas) -> Vec<u8> {
                 ground: ground(&mut faces),
                 canvas,
             }
-            .draw(&mut out);
+            .draw_with_scrolling_label(&mut out, focused_ms);
         }
         _ => unreachable!(),
     }
@@ -929,6 +929,10 @@ fn main() {
             "720" => CANVAS,
             _ => panic!("expected a width of 640 or 720"),
         };
+        let focused_ms = args
+            .next()
+            .map(|ms| ms.parse().expect("focus time in milliseconds"))
+            .unwrap_or(0);
         for name in [
             "menu-rapide",
             "raccourcis",
@@ -941,7 +945,7 @@ fn main() {
         ] {
             write_png(
                 &dir.join(format!("{prefix}-{name}-{tongue}-{width}.png")),
-                &comparison_screen(name, canvas),
+                &comparison_screen(name, canvas, focused_ms),
                 canvas.w as u32,
                 canvas.h as u32,
             );

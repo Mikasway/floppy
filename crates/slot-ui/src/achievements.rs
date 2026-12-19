@@ -503,6 +503,11 @@ fn push(out: &mut Vec<Draw>, (tex, w, h): Face, x: f32, y: f32) {
 
 impl AchievementSheet<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        self.draw_at(out, 0);
+    }
+
+    /// `focused_ms` is the time since the selected achievement took focus.
+    pub fn draw_at(&self, out: &mut Vec<Draw>, focused_ms: u64) {
         match self.over_game {
             false => draw_menu_ground(self.canvas, self.ground, out),
             true => out.push(Draw::Rect {
@@ -545,9 +550,14 @@ impl AchievementSheet<'_> {
             push(out, (tex, w, h), px, y);
             end = px + pad - QUICK_VALUE_GAP_SMALL;
             let label_x = QUICK_LABEL_X + BADGE_PX as f32 + 12.0;
-            crate::list_parts::draw_fitted_label(
-                out, line.title[lit as usize], label_x, y, end - label_x,
-            );
+            let face = line.title[lit as usize];
+            if lit {
+                crate::list_parts::draw_scrolling_label(
+                    out, face, label_x, y, end - label_x, focused_ms,
+                );
+            } else {
+                crate::list_parts::draw_fitted_label(out, face, label_x, y, end - label_x);
+            }
             if lit {
                 if let Some(pointer) = self.pointer {
                     let x = QUICK_LABEL_X - POINTER_GAP - pointer.1 as f32;

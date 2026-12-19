@@ -152,6 +152,9 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
                 let label = id(LABEL + 2 * i + 1);
                 let mut check = |out: &[Draw], value: (TexId, u32, u32), what: &str| {
                     let Some((end, start, whole)) = measure(out, label, value) else {
+                        if row.binds() {
+                            faults.push(format!("{lang:?} {w} {row:?} [{what}]: missing face"));
+                        }
                         return;
                     };
                     checked += 1;
@@ -194,7 +197,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
 }
 
 #[test]
-fn narrow_french_lists_keep_the_value_and_cut_a_long_name_without_scaling() {
+fn narrow_french_lists_scroll_the_name_and_keep_the_value_at_its_size() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     std::env::remove_var("SLOT_LANG");
     set_lang(Lang::Fr);
@@ -206,7 +209,7 @@ fn narrow_french_lists_keep_the_value_and_cut_a_long_name_without_scaling() {
     let mark = (id(700), 26, 26);
     let canvas = Canvas { w: 640.0, h: 480.0 };
     let mut achievements = Vec::new();
-    AchievementSheet {
+    let sheet = AchievementSheet {
         header: None,
         lines: &[SheetLine {
             badge: Some(mark),
@@ -221,11 +224,11 @@ fn narrow_french_lists_keep_the_value_and_cut_a_long_name_without_scaling() {
         ground: None,
         over_game: false,
         canvas,
-    }
-    .draw(&mut achievements);
+    };
+    sheet.draw_at(&mut achievements, 0);
 
     let mut cheats = Vec::new();
-    NetworkList {
+    let list = NetworkList {
         lines: &[NetLine {
             label,
             value: Some(flag),
@@ -238,11 +241,18 @@ fn narrow_french_lists_keep_the_value_and_cut_a_long_name_without_scaling() {
         pointer: None,
         ground: None,
         canvas,
-    }
-    .draw(&mut cheats);
+    };
+    list.draw_with_scrolling_label(&mut cheats, 0);
+    let mut later_achievements = Vec::new();
+    let mut later_cheats = Vec::new();
+    sheet.draw_at(&mut later_achievements, 2000);
+    list.draw_with_scrolling_label(&mut later_cheats, 2000);
     set_pixel(false);
 
-    for (out, value, gap) in [(&achievements, points[1], 12.0), (&cheats, flag[1], 24.0)] {
+    for (out, later, value, gap) in [
+        (&achievements, &later_achievements, points[1], 12.0),
+        (&cheats, &later_cheats, flag[1], 24.0),
+    ] {
         let (end, start, whole) = measure(out, label[1].0, value).expect("label and value");
         assert!(whole && start - end >= gap);
         assert!(out
@@ -250,5 +260,62 @@ fn narrow_french_lists_keep_the_value_and_cut_a_long_name_without_scaling() {
             .any(|d| matches!(*d, Draw::Part { tex, w, h, uv, .. }
             if tex == label[1].0 && h == label[1].2 as f32
                 && w.fract() == 0.0 && (w - uv[2] * label[1].1 as f32).abs() < 0.001)));
+        assert_eq!(measure(later, label[1].0, value), Some((end, start, whole)));
+        let source = |draws: &[Draw]| {
+            draws
+                .iter()
+                .find_map(|d| match d {
+                    Draw::Part { tex, uv, .. } if *tex == label[1].0 => Some(uv[0]),
+                    _ => None,
+                })
+                .expect("scrollable label")
+        };
+        assert!(source(later) > source(out));
     }
+}
+
+#[test]
+fn a_long_wallpaper_name_stays_inside_the_narrow_pixel_menu() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    std::env::remove_var("SLOT_LANG");
+    set_lang(Lang::Fr);
+    set_pixel(true);
+    let faces = faces();
+    let row = QuickRow::Wallpaper;
+    let wallpaper = pair(BOUND, |lit| quick_value_face(&"M".repeat(60), lit));
+    let mut menu = menu(&faces, row, None, None, 640.0);
+    menu.wallpaper = Some(wallpaper);
+    let mut out = Vec::new();
+    menu.draw(&mut out);
+    set_pixel(false);
+    let (end, start, whole) = measure(&out, id(LABEL + 2 * row.index() + 1), wallpaper[1])
+        .expect("wallpaper label and value");
+    assert!(start > 52.0 && start - end >= 24.0 && whole);
+}
+
+#[test]
+fn recording_at_640_leaves_room_for_the_entire_ellipsis() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    std::env::remove_var("SLOT_LANG");
+    set_lang(Lang::Fr);
+    set_pixel(true);
+    let faces = faces();
+    let row = QuickRow::ScFastForwardToggle;
+    let binding = pair(BOUND, |lit| quick_warning_value_face("Recording", lit));
+    let mut bound = vec![None; QuickRow::ALL.len()];
+    bound[row.index()] = Some(binding);
+    let mut out = Vec::new();
+    menu(&faces, row, None, Some(&bound), 640.0).draw(&mut out);
+    set_pixel(false);
+    let label = id(LABEL + 2 * row.index() + 1);
+    let (end, start, whole) = measure(&out, label, binding[1]).expect("label and recording");
+    let right_dot = out
+        .iter()
+        .filter_map(|d| match *d {
+            Draw::Rect { x, w, h, .. } if x >= end && w == 4.0 && h <= 4.0 => Some(x + w),
+            _ => None,
+        })
+        .reduce(f32::max)
+        .expect("ellipsis");
+    assert!(whole && start - right_dot >= 24.0);
 }

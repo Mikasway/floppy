@@ -1540,11 +1540,18 @@ pub(crate) const PIXEL_VALUE: lettering::Size = lettering::Size::T2X2;
 fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
     let max_w = OUT_W as f32;
     match (text::pixel(), verbatim) {
-        (true, false) => lettering::fit_at(s, max_w, PIXEL_VALUE),
-        (true, true) => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
+        (true, false) => pixel_value_layout(&crate::i18n::tr(s)),
+        (true, true) => pixel_value_layout(s),
         (false, false) => text::fit(font, s, max_w, 1, MENU_PX, MENU_PX),
         (false, true) => text::fit_verbatim(font, s, max_w, 1, MENU_PX, MENU_PX),
     }
+}
+
+fn pixel_value_layout(s: &str) -> text::Layout {
+    // Reserve room for a readable label on the narrowest supported screen. Ordinary menu
+    // values and bindings fit. Player-supplied filenames and names can require shortening.
+    const VALUE_MAX_WIDTH: f32 = 640.0 - QUICK_EDGE - QUICK_LABEL_X - QUICK_VALUE_GAP - 96.0;
+    lettering::fit_ellipsized(s, VALUE_MAX_WIDTH, PIXEL_VALUE)
 }
 
 pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
@@ -1553,11 +1560,18 @@ pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
 
 /// The name column of a list whose other column uses `quick_value_face`.
 pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
-    if text::pixel() {
-        quick_text_face(label, if lit { MENU_INK } else { DIM_INK })
-    } else {
-        quick_value_face(label, lit)
+    if !text::pixel() {
+        return quick_value_face(label, lit);
     }
+    let Some(font) = text::label_font() else {
+        return quick_text_face("", MENU_INK);
+    };
+    // The full label scrolls in the selected row. Bound the texture size even for labels
+    // supplied by a cheat file or an external achievements service.
+    let layout = lettering::fit_ellipsized(
+        &crate::i18n::tr(label), OUT_W as f32 * 4.0, lettering::Size::T3X2,
+    );
+    quick_layout_face(font, &layout, if lit { MENU_INK } else { DIM_INK })
 }
 
 /// Keep only whole letters from the cached label and leave room for three pixel dots.

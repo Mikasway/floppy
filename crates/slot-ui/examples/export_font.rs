@@ -2,6 +2,7 @@
 
 use std::error::Error;
 use std::fmt::Write as _;
+use std::io::{self, Write as _};
 use std::path::Path;
 
 use serde_json::{json, Map, Value};
@@ -116,8 +117,43 @@ const NAMES: [&str; 3] = ["floppy-tall.png", "floppy-tall.json", "floppy-tall.bd
 fn main() -> Result<(), Box<dyn Error>> {
     let dir = Path::new(DIR);
     std::fs::create_dir_all(dir)?;
+    let stage = |data: &[u8]| -> io::Result<tempfile::NamedTempFile> {
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        file.write_all(data)?;
+        file.as_file().sync_all()?;
+        Ok(file)
+    };
+    let mut changes = Vec::new();
     for (name, data) in NAMES.into_iter().zip(assets()?) {
-        std::fs::write(dir.join(name), data)?;
+        let path = dir.join(name);
+        let previous = match std::fs::read(&path) {
+            Ok(data) => Some(stage(&data)?),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        changes.push((path, stage(&data)?, previous));
+    }
+    let mut published: Vec<(std::path::PathBuf, Option<tempfile::NamedTempFile>)> = Vec::new();
+    for (path, new, previous) in changes {
+        if let Err(failure) = new.persist(&path) {
+            for (path, previous) in published.into_iter().rev() {
+                match previous {
+                    Some(backup) => {
+                        if let Err(e) = backup.persist(&path) {
+                            let (_, saved) = e.file.keep()?;
+                            eprintln!(
+                                "Could not restore {}. Previous copy: {}",
+                                path.display(),
+                                saved.display()
+                            );
+                        }
+                    }
+                    None => std::fs::remove_file(path)?,
+                }
+            }
+            return Err(failure.into());
+        }
+        published.push((path, previous));
     }
     Ok(())
 }

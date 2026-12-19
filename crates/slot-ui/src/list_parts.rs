@@ -53,6 +53,42 @@ pub(crate) fn draw_fitted_label(
     }
 }
 
+/// Scroll a selected pixel label inside its column, pausing at both ends. The source and
+/// destination spans have the same size, so the glyphs keep their native scale.
+pub(crate) fn draw_scrolling_label(
+    out: &mut Vec<Draw>,
+    face @ (tex, w, h): NetFace,
+    left: f32,
+    y: f32,
+    room: f32,
+    focused_ms: u64,
+) {
+    let pad = MENU_PAD as f32;
+    let ink_w = w as f32 - 2.0 * pad;
+    if !crate::text::pixel() || room < 2.0 || ink_w <= room {
+        draw_fitted_label(out, face, left, y, room);
+        return;
+    }
+    let shown = (room / 2.0).floor() * 2.0;
+    let steps = ((ink_w - shown) / 2.0).ceil() as u64;
+    const PAUSE_MS: u64 = 850;
+    const STEP_MS: u64 = 50;
+    let half = PAUSE_MS + steps * STEP_MS;
+    let at = focused_ms % (2 * half);
+    let distance = (at % half).saturating_sub(PAUSE_MS) / STEP_MS;
+    let step = if at < half { distance } else { steps - distance };
+    let offset = (step as f32 * 2.0).min(ink_w - shown);
+    out.push(Draw::Part {
+        x: left.round(),
+        y: y.round(),
+        w: shown,
+        h: h as f32,
+        tex,
+        alpha: 1.0,
+        uv: [(pad + offset) / w as f32, 0.0, shown / w as f32, 1.0],
+    });
+}
+
 /// The shortest the scroll bar's thumb gets: the guide's `BAR_MIN`.
 const SCROLL_THUMB_MIN: f32 = 16.0;
 

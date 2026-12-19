@@ -578,9 +578,9 @@ const S2_MARKS: &[(Mark, &str)] = &[
 ];
 
 /// T3, the T2 hand on ten rows for 20 px at scale 2: drawn glyph by glyph, not scaled from T2.
-/// Letters are 7 wide (M and W 8) with 2-pixel stems, and the bars on top, in the middle and
+/// Most letters are 7 wide (M and W are 10) with 2-pixel stems, and the bars on top, in the middle and
 /// at the bottom are 2 rows, so the counters above and under the middle are 2 rows each. The
-/// tails and the comma go under the capitals as in T2, and the accents are T2's.
+/// tails and the comma go under the capitals, and most accents occupy three rows above them.
 const T3: &[(char, &str)] = &[
     ('A', ".#####. ####### ##...## ##...## ####### ####### ##...## ##...## ##...## ##...##"),
     ('B', "######. ####### ##...## ##...## ######. ####### ##...## ##...## ####### ######."),
@@ -823,6 +823,28 @@ pub fn fit_at(s: &str, max_w: f32, size: Size) -> Layout {
 /// [`fit_at`] for words that are never translated.
 pub fn fit_verbatim_at(s: &str, max_w: f32, size: Size) -> Layout {
     fit_upper(&s.to_uppercase(), max_w, 1, &[size])
+}
+
+/// One line from a list's name column, shortened at a letter boundary when needed.
+pub(crate) fn fit_ellipsized(s: &str, max_w: f32, size: Size) -> Layout {
+    let mut line = s.to_uppercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    if advance_px(size, &line) as f32 <= max_w {
+        return pixel_layout(vec![line], size);
+    }
+    let tail = "...";
+    let tail_w = advance_px(size, tail);
+    if tail_w as f32 > max_w {
+        return pixel_layout(Vec::new(), size);
+    }
+    let f = font(size.face);
+    let mut used = tail_w;
+    let end = line.char_indices().take_while(|&(_, ch)| {
+        used += (f.glyph(ch).w + f.gap) * size.scale;
+        used as f32 <= max_w
+    }).last().map_or(0, |(at, ch)| at + ch.len_utf8());
+    line.truncate(line[..end].trim_end().len());
+    line.push_str(tail);
+    pixel_layout(vec![line], size)
 }
 
 /// A title: T3 x2 when it fits on one line, else T2 x2, else two lines of T2 x2. In the label

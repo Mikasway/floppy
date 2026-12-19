@@ -65,6 +65,7 @@ struct CheatList {
     path: PathBuf,
     cheats: Vec<slot_store::Cheat>,
     selected: usize,
+    focused_since: Millis,
 }
 
 /// PPSSPP plays the PSP's games outside slot, and the DS core keeps no cheats.
@@ -9440,7 +9441,7 @@ impl App {
                 ground: None,
                 canvas: self.canvas(),
             }
-            .draw(out);
+            .draw_with_scrolling_label(out, self.now().saturating_sub(list.focused_since));
         } else if let (Some(view), true) = (self.ach.sheet(), sheet_open) {
             let faces = &self.ach.sheet_faces;
             slot_ui::AchievementSheet {
@@ -9454,7 +9455,7 @@ impl App {
                 over_game: false,
                 canvas: self.canvas(),
             }
-            .draw(out);
+            .draw_at(out, self.now().saturating_sub(view.focused_since));
         } else if let (Some(row), Phase::Playing { .. }, true) =
             (self.in_game_menu_shown(), &self.phase, self.screen >= 1.0)
         {
@@ -15651,23 +15652,32 @@ impl App {
             path,
             cheats,
             selected: 0,
+            focused_since: self.now(),
         });
     }
 
     fn cheats_input(&mut self, action: Action) {
+        let now = self.now();
         let Some(list) = &mut self.cheats else {
             return;
         };
         let count = list.cheats.len().max(1);
-        match action {
-            Action::GbaDown(Btn::Up) => list.selected = (list.selected + count - 1) % count,
-            Action::GbaDown(Btn::Down) => list.selected = (list.selected + 1) % count,
-            Action::GbaDown(Btn::L1) => list.selected = list.selected.saturating_sub(CHEAT_PAGE),
-            Action::GbaDown(Btn::R1) => list.selected = (list.selected + CHEAT_PAGE).min(count - 1),
-            Action::GbaDown(Btn::A | Btn::Left | Btn::Right) => self.toggle_cheat(),
-            Action::GbaDown(Btn::B) => self.cheats = None,
-            Action::QuickMenu => self.tap_in_game_menu(None),
-            _ => {}
+        let selected = match action {
+            Action::GbaDown(Btn::Up) => (list.selected + count - 1) % count,
+            Action::GbaDown(Btn::Down) => (list.selected + 1) % count,
+            Action::GbaDown(Btn::L1) => list.selected.saturating_sub(CHEAT_PAGE),
+            Action::GbaDown(Btn::R1) => (list.selected + CHEAT_PAGE).min(count - 1),
+            Action::GbaDown(Btn::A | Btn::Left | Btn::Right) => return self.toggle_cheat(),
+            Action::GbaDown(Btn::B) => {
+                self.cheats = None;
+                return;
+            }
+            Action::QuickMenu => return self.tap_in_game_menu(None),
+            _ => return,
+        };
+        if selected != list.selected {
+            list.selected = selected;
+            list.focused_since = now;
         }
     }
 
@@ -15729,19 +15739,21 @@ impl App {
     }
 
     fn open_achievements(&mut self) {
+        let now = self.now();
         let rom = self.seated_cart().map(|c| c.rom.clone());
-        if self.link_active() || !rom.is_some_and(|rom| self.ach.open_sheet(&rom)) {
+        if self.link_active() || !rom.is_some_and(|rom| self.ach.open_sheet(&rom, now)) {
             self.refuse();
         }
     }
 
     fn achievements_input(&mut self, action: Action) {
+        let now = self.now();
         let page = CHEAT_PAGE as i32;
         match action {
-            Action::GbaDown(Btn::Up) => self.ach.move_sheet(-1),
-            Action::GbaDown(Btn::Down) => self.ach.move_sheet(1),
-            Action::GbaDown(Btn::L1) => self.ach.move_sheet(-page),
-            Action::GbaDown(Btn::R1) => self.ach.move_sheet(page),
+            Action::GbaDown(Btn::Up) => self.ach.move_sheet(-1, now),
+            Action::GbaDown(Btn::Down) => self.ach.move_sheet(1, now),
+            Action::GbaDown(Btn::L1) => self.ach.move_sheet(-page, now),
+            Action::GbaDown(Btn::R1) => self.ach.move_sheet(page, now),
             Action::GbaDown(Btn::B) => self.ach.close_sheet(),
             Action::QuickMenu => self.tap_in_game_menu(None),
             _ => {}
