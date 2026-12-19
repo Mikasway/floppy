@@ -261,7 +261,15 @@ impl FbdevSurface {
             if (egl.make_current)(display, surface, surface, context) == 0 {
                 return Err(egl.fail("eglMakeCurrent"));
             }
-            (egl.swap_interval)(display, 1);
+            // SPIKE (psp-gpu): SLOT_SPIKE_SWAP0 marker line → no vsync wait in the swap, to see
+            // whether the display's pan wait holds up the Mali backend the core's context uses.
+            let swap0 = spike
+                && std::fs::read_to_string(crate::core_gl::MARKER)
+                    .is_ok_and(|t| t.lines().any(|l| l.trim() == "swap0"));
+            (egl.swap_interval)(display, if swap0 { 0 } else { 1 });
+            if swap0 {
+                eprintln!("slot: psp-gpu: swap interval 0");
+            }
             if spike {
                 crate::core_gl::offer(display, context);
             }
