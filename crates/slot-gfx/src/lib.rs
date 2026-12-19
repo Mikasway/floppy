@@ -6,6 +6,7 @@ macro_rules! eprintln {
 }
 
 mod bezel;
+pub mod core_gl;
 mod draw;
 mod ds;
 mod fbdev;

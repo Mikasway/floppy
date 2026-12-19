@@ -182,6 +182,14 @@ fn open_named(
         false => &neo_options[..],
         true => init_options(core),
     };
+    // SPIKE (psp-gpu): PPSSPP alone is lent the compositor's shared GL context.
+    let gpu_spike = core == Core::Ppsspp && slot_gfx::core_gl::offered();
+    slot_retro::set_hw_provider(gpu_spike.then_some(slot_retro::HwProvider {
+        begin: slot_gfx::core_gl::begin,
+        proc_address: slot_gfx::core_gl::proc_address,
+        finish: slot_gfx::core_gl::finish,
+        end: slot_gfx::core_gl::end,
+    }));
     for path in paths {
         if !path.exists() {
             continue;
@@ -198,6 +206,9 @@ fn open_named(
                     palette,
                 );
                 apply_blending_off(&mut opened, core);
+                if gpu_spike {
+                    apply_gpu_spike(&mut opened);
+                }
                 opened.set_takes_xy(matches!(
                     core,
                     Core::Pcsx | Core::Snes9x | Core::Snes9x2005 | Core::Ppsspp | Core::GenesisPlusGx | Core::Geolith | Core::Fbneo
@@ -705,4 +716,17 @@ mod tests {
             "the override stopped winning for one of the cores"
         );
     }
+}
+
+/// SPIKE (psp-gpu): PPSSPP draws on the GPU; each `key=value` line of the marker file then
+/// overrides an option, for measuring with and without frame skipping and the like.
+fn apply_gpu_spike(core: &mut LibretroCore) {
+    core.set_option("ppsspp_software_rendering", "disabled");
+    let text = std::fs::read_to_string(slot_gfx::core_gl::MARKER).unwrap_or_default();
+    for line in text.lines() {
+        if let Some((k, v)) = line.split_once('=') {
+            core.set_option(k.trim(), v.trim());
+        }
+    }
+    eprintln!("slot: psp-gpu: options {:?}", core.options());
 }

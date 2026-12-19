@@ -234,3 +234,32 @@ impl Api {
         })
     }
 }
+
+// SPIKE (psp-gpu): the libretro hardware-render interface, for PPSSPP drawing with the GPU.
+pub const SET_HW_RENDER: c_uint = 14;
+pub const GET_PREFERRED_HW_RENDER: c_uint = 56;
+pub const SET_HW_SHARED_CONTEXT: c_uint = 44 | 0x10000;
+pub const HW_CONTEXT_OPENGLES2: c_uint = 2;
+pub const HW_CONTEXT_OPENGLES3: c_uint = 4;
+pub const HW_CONTEXT_OPENGLES_VERSION: c_uint = 5;
+
+pub type HwContextReset = unsafe extern "C" fn();
+pub type HwGetFramebuffer = unsafe extern "C" fn() -> usize;
+pub type HwGetProcAddress = unsafe extern "C" fn(*const c_char) -> *const c_void;
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct HwRenderCallback {
+    pub context_type: c_uint,
+    pub context_reset: Option<HwContextReset>,
+    pub get_current_framebuffer: Option<HwGetFramebuffer>,
+    pub get_proc_address: Option<HwGetProcAddress>,
+    pub depth: bool,
+    pub stencil: bool,
+    pub bottom_left_origin: bool,
+    pub version_major: c_uint,
+    pub version_minor: c_uint,
+    pub cache_context: bool,
+    pub context_destroy: Option<HwContextReset>,
+    pub debug_context: bool,
+}

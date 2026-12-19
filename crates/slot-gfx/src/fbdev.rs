@@ -184,7 +184,11 @@ impl FbdevSurface {
             if (egl.bind_api)(EGL_OPENGL_ES_API) == 0 {
                 return Err(egl.fail("eglBindAPI"));
             }
-            let attrs = [
+            let mut spike = crate::core_gl::wanted();
+            if spike {
+                eprintln!("slot: psp-gpu: spike marker found, es3 context");
+            }
+            let mut attrs = [
                 EGL_SURFACE_TYPE,
                 EGL_WINDOW_BIT,
                 EGL_RED_SIZE,
@@ -196,11 +200,20 @@ impl FbdevSurface {
                 EGL_ALPHA_SIZE,
                 0,
                 EGL_RENDERABLE_TYPE,
-                EGL_OPENGL_ES2_BIT,
+                // SPIKE (psp-gpu): an ES 3 config, for a context the core's can share.
+                if spike { 0x0040 } else { EGL_OPENGL_ES2_BIT },
                 EGL_NONE,
             ];
             let mut config: Ptr = std::ptr::null_mut();
             let mut found = 0;
+            if spike
+                && ((egl.choose_config)(display, attrs.as_ptr(), &mut config, 1, &mut found) == 0
+                    || found == 0)
+            {
+                eprintln!("slot: psp-gpu: no es3 window config, spike off");
+                spike = false;
+                attrs[11] = EGL_OPENGL_ES2_BIT;
+            }
             if (egl.choose_config)(display, attrs.as_ptr(), &mut config, 1, &mut found) == 0 {
                 return Err(egl.fail("eglChooseConfig"));
             }
@@ -227,13 +240,21 @@ impl FbdevSurface {
             if surface.is_null() {
                 return Err(egl.fail("eglCreateWindowSurface"));
             }
-            let context_attrs = [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE];
+            let context_attrs = [EGL_CONTEXT_CLIENT_VERSION, if spike { 3 } else { 2 }, EGL_NONE];
             let context = (egl.create_context)(
                 display,
                 config,
                 std::ptr::null_mut(),
                 context_attrs.as_ptr(),
             );
+            let context = if context.is_null() && spike {
+                eprintln!("slot: psp-gpu: no es3 context, spike off");
+                spike = false;
+                let two = [EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE];
+                (egl.create_context)(display, config, std::ptr::null_mut(), two.as_ptr())
+            } else {
+                context
+            };
             if context.is_null() {
                 return Err(egl.fail("eglCreateContext"));
             }
@@ -241,6 +262,9 @@ impl FbdevSurface {
                 return Err(egl.fail("eglMakeCurrent"));
             }
             (egl.swap_interval)(display, 1);
+            if spike {
+                crate::core_gl::offer(display, context);
+            }
             let size = query_size(&egl, display, surface).unwrap_or(hint);
             Ok(FbdevSurface {
                 egl,

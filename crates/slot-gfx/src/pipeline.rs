@@ -147,6 +147,23 @@ impl GamePass {
         true
     }
 
+    /// SPIKE (psp-gpu): shows a frame a GPU core drew, as `upload_video` shows pixels.
+    pub fn show_gpu_video(&mut self, tex: u32, w: u32, h: u32) -> bool {
+        if !self.upload_video(0, 0, &[]) {
+            return false;
+        }
+        if let Some(v) = &mut self.video {
+            v.show_external(tex, w, h);
+        }
+        true
+    }
+
+    pub fn clear_gpu_video(&mut self) {
+        if let Some(v) = &mut self.video {
+            v.clear_external();
+        }
+    }
+
     pub fn set_video_live(&mut self, on: bool) {
         self.video_live = on && self.video.as_ref().is_some_and(|v| v.has_frame());
     }

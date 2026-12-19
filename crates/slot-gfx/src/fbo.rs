@@ -139,6 +139,16 @@ impl Compositor {
         self.game.upload_video(w, h, bgra)
     }
 
+    /// SPIKE (psp-gpu).
+    pub fn show_gpu_video(&mut self, tex: u32, w: u32, h: u32) -> bool {
+        self.game.show_gpu_video(tex, w, h)
+    }
+
+    /// SPIKE (psp-gpu).
+    pub fn clear_gpu_video(&mut self) {
+        self.game.clear_gpu_video();
+    }
+
     pub fn set_video_live(&mut self, on: bool) {
         self.game.set_video_live(on);
     }

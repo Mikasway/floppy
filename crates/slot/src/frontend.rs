@@ -1286,10 +1286,20 @@ impl Frontend {
             return;
         }
         compositor.set_video_look(app.video_filter(), app.ps1_fill(), app.video_aspect());
+        // SPIKE (psp-gpu): a frame PPSSPP drew on the GPU, drawn straight from its texture.
+        let gpu = slot_gfx::core_gl::live();
+        if gpu {
+            if let Some(mut f) = slot_gfx::core_gl::take_frame() {
+                f.wait();
+                compositor.show_gpu_video(f.tex, f.w, f.h);
+            }
+        } else {
+            compositor.clear_gpu_video();
+        }
         if let Some((w, h)) = slot_retro::hires_swap(&mut self.hires_seen, &mut self.hires_buf) {
             compositor.upload_video(w, h, &self.hires_buf);
         }
-        compositor.set_video_live(slot_retro::hires_active());
+        compositor.set_video_live(slot_retro::hires_active() || gpu);
         slot_retro::hires_set_used(compositor.video_is_live());
     }
 

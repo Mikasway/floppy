@@ -8,6 +8,7 @@ macro_rules! eprintln {
 mod core;
 mod dsperate;
 mod ffi;
+mod hw;
 mod libretro;
 mod link;
 mod mock;
@@ -24,6 +25,7 @@ pub use ffi::{
     DEVICE_DUALSHOCK, NETPACKET_BROADCAST, NETPACKET_FLUSH_HINT, NETPACKET_RELIABLE, NETPACKET_UNRELIABLE,
     NETPACKET_UNSEQUENCED,
 };
+pub use hw::{set_hw_provider, HwProvider};
 pub use libretro::LibretroCore;
 pub use link::{Link, LinkChannel, LoopbackLink};
 pub use mock::MockCore;

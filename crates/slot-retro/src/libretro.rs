@@ -62,6 +62,10 @@ struct Host {
     /// The touch screen's point held down, in the bottom screen's pixels, read back as the
     /// libretro pointer.
     touch: Option<(u8, u8)>,
+    /// SPIKE (psp-gpu): the core's SET_HW_RENDER request, accepted when a provider is set.
+    hw: Option<HwRenderCallback>,
+    /// SPIKE (psp-gpu): the provider's context is made and the core's context_reset called.
+    hw_live: bool,
 }
 
 thread_local! {
@@ -307,6 +311,40 @@ unsafe extern "C" fn environment(cmd: c_uint, data: *mut c_void) -> bool {
             })
             .is_some()
         }
+        // SPIKE (psp-gpu): OpenGL ES for a GPU core, only while slot-gfx offers a context.
+        SET_HW_RENDER => {
+            if data.is_null() {
+                return false;
+            }
+            if crate::hw::provider().is_none() {
+                return false;
+            }
+            let cb = &mut *(data as *mut HwRenderCallback);
+            let es = matches!(
+                cb.context_type,
+                HW_CONTEXT_OPENGLES2 | HW_CONTEXT_OPENGLES3 | HW_CONTEXT_OPENGLES_VERSION
+            );
+            eprintln!(
+                "slot: psp-gpu: SET_HW_RENDER type {} version {}.{} depth {} stencil {} -> {}",
+                cb.context_type, cb.version_major, cb.version_minor, cb.depth, cb.stencil,
+                if es { "accepted" } else { "refused" }
+            );
+            if !es || (cb.context_type == HW_CONTEXT_OPENGLES_VERSION && cb.version_major > 3) {
+                return false;
+            }
+            cb.get_current_framebuffer = Some(crate::hw::get_current_framebuffer);
+            cb.get_proc_address = Some(crate::hw::get_proc_address);
+            let kept = *cb;
+            with_host(|h| h.hw = Some(kept)).is_some()
+        }
+        GET_PREFERRED_HW_RENDER => {
+            if data.is_null() || crate::hw::provider().is_none() {
+                return false;
+            }
+            *(data as *mut c_uint) = HW_CONTEXT_OPENGLES3;
+            true
+        }
+        SET_HW_SHARED_CONTEXT => crate::hw::provider().is_some(),
         _ => false,
     }
 }
@@ -412,7 +450,23 @@ unsafe extern "C" fn video_refresh(
     pitch: usize,
 ) {
     // RETRO_HW_FRAME_BUFFER_VALID: a frame left on the GPU, with no pixels behind the pointer.
-    if data.is_null() || data as usize == usize::MAX {
+    // SPIKE (psp-gpu): handed to the compositor when the core draws with a lent context.
+    if data as usize == usize::MAX {
+        let live = with_host(|h| h.hw_live.then_some(h.skipping)).flatten();
+        if let Some(skipping) = live {
+            crate::hw::HW_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if !skipping {
+                if let Some(p) = crate::hw::provider() {
+                    (p.finish)(width, height);
+                }
+            }
+        }
+        return;
+    }
+    if data.is_null() {
+        if with_host(|h| h.hw_live).unwrap_or(false) {
+            crate::hw::DUPES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         return;
     }
     with_host(|h| {
@@ -882,6 +936,8 @@ impl LibretroCore {
             declared_default: std::collections::HashMap::new(),
             native: None,
             touch: None,
+            hw: None,
+            hw_live: false,
         });
         unsafe {
             let _a = Active::bind(&mut host);
@@ -919,8 +975,20 @@ impl LibretroCore {
             return;
         }
         {
+            let hw = self.host.hw_live.then_some(self.host.hw).flatten();
             let _a = Active::bind(&mut self.host);
+            // SPIKE (psp-gpu): the core lets its GL objects go while its context is current.
+            if let Some(destroy) = hw.and_then(|hw| hw.context_destroy) {
+                unsafe { destroy() };
+            }
             unsafe { (self.api.unload_game)() };
+        }
+        if self.host.hw_live {
+            self.host.hw_live = false;
+            if let Some(p) = crate::hw::provider() {
+                (p.end)();
+            }
+            crate::hw::FBO.store(0, Ordering::Relaxed);
         }
         // The descriptors point into the game's memory: never read them past its unload.
         self.host.memory.clear();
@@ -1348,6 +1416,29 @@ impl RetroCore for LibretroCore {
         };
         self.host.aspect = av.geometry.aspect_ratio;
         unsafe { (self.api.set_controller_port_device)(0, self.port_device) };
+        // SPIKE (psp-gpu): the core asked for a GL context in load_game: made here, on the
+        // thread that runs it, then the core is told it may build its GL objects.
+        if let Some(hw) = self.host.hw {
+            let fbo = crate::hw::provider().and_then(|p| (p.begin)());
+            let Some(fbo) = fbo else {
+                eprintln!("slot: psp-gpu: no GL context for the core");
+                self.unload();
+                return Err(CoreError::Load("no GL context for the core".into()));
+            };
+            crate::hw::FBO.store(fbo as usize, Ordering::Relaxed);
+            self.host.hw_live = true;
+            eprintln!(
+                "slot: psp-gpu: context made, framebuffer {fbo}, geometry {}x{} max {}x{}",
+                av.geometry.base_width,
+                av.geometry.base_height,
+                av.geometry.max_width,
+                av.geometry.max_height
+            );
+            if let Some(reset) = hw.context_reset {
+                let _a = Active::bind(&mut self.host);
+                unsafe { reset() };
+            }
+        }
         Ok(())
     }
 
@@ -1360,8 +1451,16 @@ impl RetroCore for LibretroCore {
             return;
         }
         self.host.inputs = [p1.0, p2.0];
-        let _a = Active::bind(&mut self.host);
-        unsafe { (self.api.run)() };
+        let hw = self.host.hw_live;
+        let began = std::time::Instant::now();
+        {
+            let _a = Active::bind(&mut self.host);
+            unsafe { (self.api.run)() };
+        }
+        if hw {
+            crate::hw::note_run(began.elapsed().as_nanos() as u64);
+            crate::hw::tick(self.av.fps);
+        }
     }
 
     fn reset(&mut self) {

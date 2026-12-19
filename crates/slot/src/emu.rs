@@ -1011,6 +1011,15 @@ impl Worker {
                     );
                     ring.push_blocking(&out);
                     paced += 1;
+                    // SPIKE (psp-gpu): cumulative audio faults every 300 presents (~5 s).
+                    if slot_gfx::core_gl::live() && paced.is_multiple_of(300) {
+                        eprintln!(
+                            "slot: psp-gpu: audio {queued}/{target} queued, {} dropped, {} starved, {} xruns",
+                            ring.overruns(),
+                            ring.underruns(),
+                            ring.xruns()
+                        );
+                    }
                     if crate::session::trace() && paced.is_multiple_of(TRACE_EVERY) {
                         let (dropped, starved) = (ring.overruns(), ring.underruns());
                         eprintln!(

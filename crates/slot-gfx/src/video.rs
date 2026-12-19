@@ -34,6 +34,8 @@ pub struct VideoPass {
     u_mode: gl::types::GLint,
     u_frac: gl::types::GLint,
     frame: (u32, u32),
+    /// SPIKE (psp-gpu): a texture a GPU core drew (shared context), drawn in place of `tex`.
+    external: Option<gl::types::GLuint>,
 }
 
 /// What the video pass needs to know about where it draws.
@@ -83,6 +85,7 @@ impl VideoPass {
             u_mode,
             u_frac,
             frame: (0, 0),
+            external: None,
         })
     }
 
@@ -110,6 +113,20 @@ impl VideoPass {
             );
         }
         self.frame = (w, h);
+        self.external = None;
+    }
+
+    /// SPIKE (psp-gpu): draws texture `tex` (TEX by TEX, the picture `w` by `h` at its top
+    /// left, top row first) until the next upload.
+    pub fn show_external(&mut self, tex: gl::types::GLuint, w: u32, h: u32) {
+        self.external = Some(tex);
+        self.frame = (w.min(TEX), h.min(TEX));
+    }
+
+    pub fn clear_external(&mut self) {
+        if self.external.take().is_some() {
+            self.frame = (0, 0);
+        }
     }
 
     pub fn draw(&self, quad: &Quad, at: &VideoPlace) {
@@ -142,7 +159,7 @@ impl VideoPass {
             gl::Uniform1f(self.u_mode, at.filter.mode());
             gl::Uniform2f(self.u_frac, frac_x, frac_y);
             gl::ActiveTexture(gl::TEXTURE0);
-            gl::BindTexture(gl::TEXTURE_2D, self.tex);
+            gl::BindTexture(gl::TEXTURE_2D, self.external.unwrap_or(self.tex));
         }
         quad.draw();
     }
