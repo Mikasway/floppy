@@ -18,9 +18,11 @@ PPSSPP's `assets` folder goes in `BIOS/PPSSPP/` on the card.
 
     cores/ppsspp/build-sdl.sh WORKDIR SDL_SO MALI_SO
 
-It runs on Linux and on Windows with Git Bash, and needs git, cmake, ninja, readelf, tar and
+It runs on Linux and on Windows with Git Bash, and needs git, cmake, ninja, readelf and
 zig (on the PATH, else the `ziglang` Python package). Everything it downloads and builds goes
-in `WORKDIR`; a full build takes about 25 minutes.
+in `WORKDIR`; a full build takes about 25 minutes. A run that stopped while getting PPSSPP's
+sources leaves `WORKDIR/ppsspp-src` unfinished: the next run says so and stops, and that
+folder has to be deleted first.
 
 Two files come from the console's own OS, and only from there:
 
@@ -64,3 +66,6 @@ The result is `WORKDIR/out/PPSSPPSDL` and `WORKDIR/out/assets-1.20.4/`, which is
 (`PPSSPP_SDL=WORKDIR/out`). The build stops if the program contains "deeplayer": that is
 Anbernic's display driver, which only Anbernic's PPSSPPSDL names, so a binary that has it
 is not this one.
+
+`tools/make-release.sh` prints the sha256 of the PPSSPPSDL it puts in the release. Write it
+in the release notes, so that the binary in a release can be traced back to its build.
