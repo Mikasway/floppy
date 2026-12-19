@@ -975,7 +975,16 @@ impl Worker {
                 self.frame_done(served);
 
                 since_snapshot += 1;
-                if cable.is_some()
+                // SPIKE (psp-gpu): no rewind snapshots of a GPU core (40-48 MB states).
+                static SAID: AtomicBool = AtomicBool::new(false);
+                if slot_gfx::core_gl::live()
+                    && self.shared.recording.load(Ordering::Relaxed)
+                    && !SAID.swap(true, Ordering::Relaxed)
+                {
+                    eprintln!("slot: psp-gpu: rewind recording on, snapshots skipped");
+                }
+                if slot_gfx::core_gl::live()
+                    || cable.is_some()
                     || speed == Speed::Fast
                     || !self.shared.recording.load(Ordering::Relaxed)
                 {
@@ -1034,6 +1043,18 @@ impl Worker {
                 post_cost = blend(post_cost, began.elapsed().saturating_sub(core_time));
             }
             self.frame_done(served);
+            // SPIKE (psp-gpu): a GPU core is not held to the display's ticks: it runs as soon as
+            // the sound ring has room below its target, so the sound sets the pace.
+            if slot_gfx::core_gl::live() && speed == Speed::Normal && !rewinding {
+                let target = crate::drc::drc_target(ring.capacity_frames());
+                let until = Instant::now() + Duration::from_millis(100);
+                while ring.queued_frames() > target && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                due = 1;
+                served = self.current_tick();
+                continue;
+            }
             if lock {
                 let patience = if stalled { PRESENT } else { STALL };
                 let until = Instant::now() + patience;
