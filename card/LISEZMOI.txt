@@ -139,7 +139,7 @@ MISES À JOUR
   prochain démarrage). Pas en Mode Enfant.
 
 SYNCHRO ENTRE CONSOLES (Réglages > Outils > Synchro)
-  Pour retrouver tes sauvegardes, tes favoris, tes jeux terminés et tes collections sur
+  Pour retrouver tes sauvegardes, tes favoris et tes jeux terminés sur
   toutes tes consoles Floppy. Une seule fois, les deux consoles sur le même Wi-Fi : sur
   la première, Lier une console affiche un code à 4 chiffres ; sur l'autre, Entrer un
   code et taper ce code. Pour une troisième console, recommencer depuis n'importe
@@ -152,7 +152,7 @@ SYNCHRO ENTRE CONSOLES (Réglages > Outils > Synchro)
     supprimée n'est jamais supprimée sur l'autre console.
   - Pour la PSP, seules les sauvegardes de Saves/PSP/SAVEDATA/ sont partagées.
     Les commandes, les filtres et les états instantanés restent sur chaque console.
-  - Favoris, jeux terminés et collections : ce qui est ajouté d'un côté arrive de l'autre,
+  - Favoris et jeux terminés : ce qui est ajouté d'un côté arrive de l'autre,
     ce qui est retiré d'un côté est retiré de l'autre.
   - Les consoles se signalent les versions plus récentes sur le Wi-Fi.
     Le téléchargement de la mise à jour depuis GitHub demande Internet.

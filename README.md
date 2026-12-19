@@ -64,7 +64,6 @@ partie, toutes les 10 minutes, ou tout de suite avec *Synchroniser*.
 |---|---|
 | 💾 **Sauvegardes** | Changée sur une console, elle passe sur l'autre. Changée sur les deux, la plus récente gagne et l'autre est gardée dans `Backups/sync/`. |
 | ⭐ **Favoris** et ✔️ **jeux terminés** | Ce qui est ajouté ou retiré d'un côté l'est aussi de l'autre. |
-| 📚 **Collections** | Pareil, jusqu'à la suppression d'une collection. |
 | 🔄 **Mises à jour de Floppy** | Les consoles se signalent les versions plus récentes sur le Wi-Fi. Le téléchargement de la mise à jour passe par GitHub et nécessite Internet. |
 
 Pour la PSP, seul le dossier `Saves/PSP/SAVEDATA/` voyage entre les consoles. Les commandes,
@@ -183,7 +182,7 @@ appuie sur **SELECT** pour passer en **Visibilité**.
 
 ## Points forts
 
-- 🔗 **Toutes tes consoles synchronisées** : sauvegardes, favoris, jeux terminés, collections et
+- 🔗 **Toutes tes consoles synchronisées** : sauvegardes, favoris, jeux terminés et
   mises à jour, sur ton Wi-Fi, sans compte. Voir [la synchro](#-nouveau--la-synchro-entre-consoles).
 - 🎮 **Dix consoles, une seule étagère.** Game Boy, GBC, GBA, NES, SNES, Mega Drive, Master System,
   Game Gear, PS1 et PSP, avec les bons émulateurs déjà installés.
