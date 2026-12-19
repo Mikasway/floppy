@@ -92,8 +92,6 @@ pub fn emblem_pixels(emblem: Emblem) -> Option<(Vec<u8>, u32, u32)> {
 /// the player's language). The name shrinks to keep the frame `CANVAS_ROOM` inside the canvas.
 pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> UndoFace {
     let emblem = emblem.and_then(emblem_pixels);
-    let ew = emblem.as_ref().map_or(0, |(_, w, _)| *w);
-    let lead = HEADER_PAD + emblem.as_ref().map_or(0, |_| ew + EMBLEM_GAP);
     let Some(font) = text::label_font() else {
         return UndoFace {
             rgba: Vec::new(),
@@ -101,7 +99,7 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
             h: 0,
         };
     };
-    let layout = name_layout(font, name, name_room(lead, canvas_w));
+    let (layout, lead) = shown_name(font, name, emblem.as_ref().map(|e| e.1), canvas_w);
     let name = SetName::of(font, &layout);
     // The pads run to the name's own ink, so emblem and name sit in the middle of the ground.
     let (w, h) = (lead + name.ink_w + HEADER_PAD, HEADER_H);
@@ -114,9 +112,18 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
     UndoFace { rgba, w, h }
 }
 
-/// The room the name has on a canvas `canvas_w` wide, after `lead` (the pad and the emblem).
-fn name_room(lead: u32, canvas_w: f32) -> f32 {
-    (canvas_w - CANVAS_ROOM - (lead + HEADER_PAD) as f32).max(1.0)
+/// The name as set on a canvas `canvas_w` wide, after an emblem `emblem_w` wide if there is
+/// one, and where it starts (`lead`: the pad, and the emblem and its gap). The one place both
+/// the face and [`series_header_name`] take the name from.
+fn shown_name(
+    font: &fontdue::Font,
+    name: &str,
+    emblem_w: Option<u32>,
+    canvas_w: f32,
+) -> (text::Layout, u32) {
+    let lead = HEADER_PAD + emblem_w.map_or(0, |w| w + EMBLEM_GAP);
+    let room = (canvas_w - CANVAS_ROOM - (lead + HEADER_PAD) as f32).max(1.0);
+    (name_layout(font, name, room), lead)
 }
 
 /// The name as the header shows it on a canvas `canvas_w` wide: whole, or cut with an ellipsis.
@@ -124,8 +131,8 @@ pub fn series_header_name(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
     let Some(font) = text::label_font() else {
         return String::new();
     };
-    let ew = emblem.and_then(emblem_pixels).map_or(0, |(_, w, _)| w + EMBLEM_GAP);
-    let layout = name_layout(font, name, name_room(HEADER_PAD + ew, canvas_w));
+    let emblem_w = emblem.and_then(emblem_pixels).map(|e| e.1);
+    let (layout, _) = shown_name(font, name, emblem_w, canvas_w);
     layout.lines.into_iter().next().unwrap_or_default()
 }
 

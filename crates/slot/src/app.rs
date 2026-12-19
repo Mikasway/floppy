@@ -9277,10 +9277,14 @@ impl App {
                     }
                 }
                 if self.on_auto() {
-                    // Dimmed with the row while the core picker is open.
-                    let dim = self.core_picker_shown().map_or(1.0, |picker| {
-                        1.0 + (CORE_PICKER_DIM - 1.0) * ease(picker.openness(self.now()))
-                    });
+                    // Dimmed with the row, on the row's own terms: the core picker open over a
+                    // selected game.
+                    let dim = match (self.core_picker_shown(), self.selected_stem()) {
+                        (Some(picker), Some(_)) => {
+                            1.0 + (CORE_PICKER_DIM - 1.0) * ease(picker.openness(self.now()))
+                        }
+                        _ => 1.0,
+                    };
                     slot_ui::draw_series_header(self.canvas(), self.series_header, dim, out);
                 }
                 if self.edit.is_some() && self.core_picker_shown().is_none() {
