@@ -219,12 +219,15 @@ fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
     press(&mut a, Btn::A);
     jobs.send(&mut a, UpdateEvent::Progress(2_000));
     let draws = check(&a);
+    let rest = slot_ui::shelf_cart(a.canvas());
+    let track = (rest.w * 0.56).round();
+    let left = a.canvas().centred(track).round();
+    let top = (rest.y + rest.h * 0.76).round();
     let widths: Vec<_> = draws.iter().filter_map(|d| match d {
-        Draw::Rect { w, h, .. } if *h == 4.0 => Some(*w),
+        Draw::Rect { x, y, w, h, .. } if (*x, *y, *h) == (left, top, 4.0) => Some(*w),
         _ => None,
     }).collect();
-    assert_eq!(widths.len(), 2);
-    assert_eq!(widths[1], (widths[0] * 0.25).round());
+    assert_eq!(widths, [track, (track * 0.25).round()]);
     jobs.send(&mut a, UpdateEvent::Staged);
     let mut crossfaded = false;
     for _ in 0..120 {
