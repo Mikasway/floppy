@@ -1,10 +1,10 @@
-<p align="center"><img src=".github/resources/floppy-hero.png" alt="Les cartouches, disques et UMD de Floppy : Game Boy, GBA, NES, Famicom, Super Nintendo, Mega Drive, Master System, Game Gear, PlayStation et PSP" width="100%"></p>
+<p align="center"><img src=".github/resources/floppy-logo.png" alt="Logo officiel de Floppy, une disquette au-dessus du mot Floppy" width="228"></p>
 
 <h1 align="center">Floppy</h1>
 
 <p align="center">
-<b>Onze consoles sur une étagère de cartouches, et toutes tes consoles synchronisées.</b><br>
-Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
+<b>Tes cartouches sur une étagère. Tes sauvegardes d’une console à l’autre.</b><br>
+Une interface de rétrogaming pour les consoles Anbernic H700 sous BaseOS.
 </p>
 
 <p align="center">
@@ -14,19 +14,19 @@ Pour les Anbernic H700 : RG34XXSP, RG35XXH, RG35XXSP…
 
 <p align="center">
 <a href="https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip"><b>⬇ Télécharger Floppy 3.0.4</b></a> ·
-<a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
-<a href="#-nouveau--le-mode-pixel"><b>Mode pixel</b></a> ·
 <a href="#installation"><b>Installer</b></a> ·
+<a href="#nouveautés"><b>Nouveautés</b></a> ·
+<a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
 <a href="#consoles"><b>Consoles</b></a> ·
 <a href="#sources-et-crédits"><b>Crédits</b></a>
 </p>
 
----
+<p align="center"><img src=".github/resources/floppy-hero.png" alt="Cartouches, disques et UMD sur l’étagère de Floppy" width="100%"></p>
 
 Dans Floppy, chaque jeu est une **cartouche sur une étagère** : on la choisit, on l'insère, on
 joue. **Game Boy, Game Boy Color, GBA, NES, Super Nintendo, Mega Drive, Master System, Game Gear,
-PlayStation et PSP**, chacune avec sa vraie cartouche, son vrai disque ou son vrai UMD, et
-maintenant **la synchro entre toutes tes consoles**.
+PlayStation et PSP** ont chacune leur cartouche, leur disque ou leur UMD. Sur le même Wi-Fi, tu peux
+reprendre une partie sur une autre console avec ta sauvegarde.
 
 > **Merci à [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) et
 > [@TechDweeb](https://www.youtube.com/@TechDweeb).** Vos vidéos m’ont donné envie de me lancer
@@ -38,9 +38,29 @@ maintenant **la synchro entre toutes tes consoles**.
 Merci à [slot.](https://github.com/slot-cfw/slot) pour l'idée de départ : on a créé Floppy à partir
 de là, avec toutes les nouveautés ci-dessous.
 
-> [!TIP]
-> **[Télécharger Floppy 3.0.4 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)**
-> BaseOS est requis. Suis le [guide d’installation](#installation) pour préparer ta carte SD.
+## Nouveautés
+
+| Disponible dans **Floppy 3.0.4** | En développement |
+|---|---|
+| Sélection et édition par lot sur l’étagère, meilleure recherche d’étiquettes et écran de démarrage Retro Game Corps. | Collections automatiques par série, en-têtes de collection et PPSSPP 1.20.4 autonome sur `console-build`. Neo Geo sur `main`. |
+
+[Notes de la version 3.0.4](https://github.com/Mikasway/floppy/releases/tag/v3.0.4) · [Branche console-build](https://github.com/Mikasway/floppy/tree/console-build)
+
+### Trois décors et leurs écrans de démarrage
+
+Castlevania, The Legend of Zelda et Mario ont chacun un fond d’étagère et un écran de démarrage
+assorti avec le logo officiel. Les trois décors sont installés et vérifiés sur la RG34XX-SP de test.
+
+| Castlevania | The Legend of Zelda | Mario |
+| :---: | :---: | :---: |
+| ![Logo Floppy devant une abbaye sous la lune](.github/resources/pixel/boot-castlevania.png) | ![Logo Floppy au milieu d’une forêt et de ruines moussues](.github/resources/pixel/boot-zelda.png) | ![Logo Floppy au-dessus d’un pont et de collines en pixel art](.github/resources/pixel/boot-mario.png) |
+
+### Menu PSP Floppy
+
+Le prototype sur PPSSPP 1.20.4 autonome a été testé sur RG34XX-SP. **MENU** ouvre le panneau
+Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné.
+
+<p align="center"><img src=".github/resources/pixel/psp-menu.png" alt="Menu PSP Floppy sur RG34XX-SP, avec Reprendre et Éjecter" width="360"></p>
 
 ## 🔗 Nouveau : la synchro entre consoles
 
@@ -128,9 +148,8 @@ La planche montre les nouvelles façades optiques de la branche `main`.
 | **Retro Game Corps** | un hommage pixel art sur le tapis vert de la chaîne |
 
 Le choix est écrit sur la partition de démarrage dès qu'on le change et s'affiche au prochain
-allumage. Pour ajouter les siens, poser un `.bmp` 24 bits dans un dossier `Bootscreens/` à la racine
-de la carte (pas dans `System/`, qu'une mise à jour remplace) : il est agrandi par pixels entiers
-jusqu'à remplir l'écran, puis recadré au centre (un dessin en 240 × 160 reste net).
+allumage. Pour ajouter un écran, place un `.bmp` 24 bits dans `Bootscreens/` à la racine de la carte.
+Floppy redimensionne l’image sans lissage pour remplir l’écran et la recadre au centre.
 Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
 
 ## Sur l'étagère, pareil pour toutes les consoles
@@ -167,8 +186,8 @@ Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche 
 
 ## Points forts
 
-- 🔗 **Toutes tes consoles synchronisées** : sauvegardes, favoris, jeux terminés, collections et
-  mises à jour, sur ton Wi-Fi, sans compte. Voir [la synchro](#-nouveau--la-synchro-entre-consoles).
+- 🔗 **Synchro locale** des sauvegardes, favoris et jeux terminés. Les consoles se signalent aussi
+  les mises à jour disponibles. Voir [la synchro](#-nouveau--la-synchro-entre-consoles).
 - 🎮 **Dix consoles, une seule étagère.** Game Boy, GBC, GBA, NES, SNES, Mega Drive, Master System,
   Game Gear, PS1 et PSP, avec les bons émulateurs déjà installés.
 - 🧩 **De vraies cartouches.** Chaque jeu prend la forme et la couleur de sa cartouche d'origine,
@@ -184,14 +203,12 @@ Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche 
   arrivent avec les images, et se cochent dans le menu en jeu.
 - 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa
   console, de la NES à la carte mère de la PSP.
-- 🚀 **La PSP à pleine vitesse.** Les jeux PSP passent par le PPSSPP de l'OS Anbernic, qui utilise
-  le GPU ; Floppy revient tout seul quand on quitte le jeu.
+- 🚀 **PSP avec rendu GPU.** Floppy revient à l’étagère quand on quitte PPSSPP.
 - ⚡ **Rapide.** Processeur à fond pendant les jeux console, Snes9x 2005 par défaut sur SNES, rendu
   PS1 sur un second cœur, avance rapide réelle.
 - 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
   d'origine. LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
-- 👾 **Mode pixel** : police pixel partout, six fonds d'écran pixel art et quatre écrans de
-  démarrage, ou le logo d'origine de la console.
+- 👾 **Mode pixel** avec police dédiée, neuf fonds pixel art H700 et un écran de démarrage au choix.
 - 🇫🇷 **En français**, ou en anglais au choix, jusque dans le menu pause de PPSSPP.
 - 🔄 **Mises à jour depuis la console**, directement depuis ce dépôt.
 
@@ -228,8 +245,8 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
 | **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
-| **PSP** | `PSP` | PPSSPP d'Anbernic (GPU), cœur PPSSPP en secours | UMD |
-| **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
+| **PSP** | `PSP` | PPSSPP autonome (GPU), cœur PPSSPP en secours | UMD |
+| **Neo Geo AES / MVS** (branche `main`) | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
 
 - **Neo Geo** (branche `main`) : place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   - **FinalBurn Neo** pour les romsets `.zip`. Garde le nom d’origine du fichier (par exemple `mslug.zip`) et utilise
@@ -237,7 +254,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
     inclut déjà le BIOS. Installe un cœur Linux ARM64 compatible avec ton Base OS dans `Cores/fbneo_libretro.so`
     à la racine de Floppy. Le dossier `Cores/` est conservé lors des mises à jour.
     [Documentation FinalBurn Neo](https://docs.libretro.com/library/fbneo/) · [Builds Linux ARM64 publiés par Libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/)
-  - **Geolith** pour les cartouches `.neo`, fourni dans le paquet H700. Place `aes.zip` ou `neogeo.zip` dans `BIOS/`.
+  - **Geolith** pour les cartouches `.neo`. Place `aes.zip` ou `neogeo.zip` dans `BIOS/`.
     Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
     Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
     [Documentation Geolith](https://docs.libretro.com/library/geolith/)
@@ -246,7 +263,8 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
   reste, pour garder sa sauvegarde de reprise.
-- **PSP** : Floppy se met en retrait et lance le PPSSPP de l'OS Anbernic (livré dans `System/PPSSPP`).
+- **PSP**. Floppy lance le PPSSPP d’Anbernic dans la version 3.0.4. La branche `console-build`
+  fournit le PPSSPP 1.20.4 autonome compilé pour Floppy dans `System/PPSSPP`.
   S'il ne peut pas démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
   les réglages de PPSSPP sont dans `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que
   ceux du cœur : une mise à jour n'y touche pas. En jeu, on retrouve les raccourcis de Floppy
@@ -264,7 +282,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | PlayStation | la vraie sérigraphie du disque (sinon la jaquette) |
 | PSP | la photo du vrai UMD (sinon l'écran titre) |
 
-*Remplacer les images*, juste en dessous, refait tout, images existantes comprises. Pour un seul jeu,
+*Remplacer les images*, juste en dessous, refait tout, images existantes comprises.
 La recherche par titre prend en compte les variantes d’écriture (par exemple *Final Fantasy 7* et *Final Fantasy VII*), certains titres régionaux et la région du fichier. En cas d’ambiguïté, Floppy laisse l’étiquette à choisir dans le Studio.
 
 SELECT ouvre le Studio. On peut aussi poser ses propres images dans `Labels/<CONSOLE>/<nom du jeu>.png`.
