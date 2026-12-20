@@ -3,7 +3,7 @@ use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use crate::icon::{Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
-use crate::plate::{blit, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
+use crate::plate::{blit, hud_word, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
 use crate::text;
@@ -1975,9 +1975,10 @@ pub fn prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] {
 
 /// `hint_on_right` puts the word after the button, for a legend parked on the left of the footer.
 fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right: bool) -> UndoFace {
-    let word = match ink {
-        Some(ink) => word_ink(label, ink),
-        None => word_face(label),
+    let word = match (text::pixel(), ink) {
+        (true, Some(ink)) => hud_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (_, Some(ink)) => word_ink(label, ink),
+        (_, None) => word_face(label),
     };
     let w = button.w + CAP_GAP + word.w + HINT_EDGE;
     let h = button.h;

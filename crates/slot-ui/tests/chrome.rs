@@ -753,3 +753,27 @@ fn a_clear_carts_board_goes_into_the_slot_and_comes_out_with_it() {
         }
     }
 }
+
+#[test]
+fn pixel_slot_has_32_centered_contacts_in_both_themes() {
+    for (back, front, plugged) in [
+        (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel(), slot_ui::slot_plugged_pixel()),
+        (
+            slot_ui::slot_back_light_pixel(),
+            slot_ui::slot_front_light_pixel(),
+            slot_ui::slot_plugged_light_pixel(),
+        ),
+    ] {
+        let w = slot_ui::SLOT_W as usize;
+        let y = 14;
+        let contacts: Vec<_> = (0..w)
+            .filter(|&x| {
+                let i = (y * w + x) * 4;
+                back[i..i + 4] == [0xbf, 0x9b, 0x62, 255] && front[i + 3] == 0
+            })
+            .collect();
+        let expected: Vec<_> = (0..32).flat_map(|i| [266 + i * 6, 267 + i * 6]).collect();
+        assert_eq!(contacts, expected);
+        assert!(plugged.chunks_exact(4).all(|p| p[3] == 255));
+    }
+}

@@ -8,7 +8,9 @@ pub use lanczos::cover_lanczos;
 mod bitmaps;
 pub use bitmaps::{
     link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,
-    slot_plugged, slot_plugged_light, board_size, Mould, SLOT_H, SLOT_W,
+    slot_back_light_pixel, slot_back_pixel, slot_front_light_pixel, slot_front_pixel,
+    slot_plugged, slot_plugged_light, slot_plugged_light_pixel, slot_plugged_pixel,
+    board_size, Mould, SLOT_H, SLOT_W,
 };
 mod backdrop;
 mod barcode;

@@ -387,6 +387,111 @@ pub fn slot_back() -> &'static [u8] {
     load(SLOT_BACK_DARK_PNG, SLOT_W, SLOT_H, &P)
 }
 
+#[derive(Clone, Copy)]
+enum PixelSlotLayer {
+    Back,
+    Front,
+    Plugged,
+}
+
+/// The V3 slot uses the same two-pixel grid as the pixel footer legends.
+fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
+    const SCOOP_INSETS: [i32; 7] = [0, 1, 2, 4, 7, 11, 16];
+    const EDGE: [u8; 3] = [0x12, 0x11, 0x16];
+    const WALL: [u8; 3] = [0x4e, 0x59, 0x55];
+    const PIN: [u8; 3] = [0xbf, 0x9b, 0x62];
+    let (bar, highlight, trim) = if light {
+        ([0xa8, 0xaa, 0xaa], [0xc9, 0xcc, 0xcc], [0xbc, 0xbe, 0xbe])
+    } else {
+        ([0x24, 0x24, 0x29], [0x71, 0x76, 0x79], [0x4d, 0x4d, 0x57])
+    };
+    let inside = |x: i32, y: i32| match y {
+        1..=12 => (118..=241).contains(&x),
+        13..=19 => {
+            let inset = SCOOP_INSETS[(y - 13) as usize];
+            (135 + inset..=224 - inset).contains(&x)
+        }
+        _ => false,
+    };
+    let outline = |x, y| {
+        y > 0 && !inside(x, y)
+            && (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1))
+    };
+    let mut rgba = vec![0; (SLOT_W * SLOT_H * 4) as usize];
+    for y in 0..SLOT_H as i32 / 2 {
+        for x in 0..SLOT_W as i32 / 2 {
+            let in_mouth = inside(x, y);
+            let edge = outline(x, y);
+            let colour = match layer {
+                PixelSlotLayer::Back if in_mouth => {
+                    let pin = (133..=226).contains(&x) && (x - 133) % 3 == 0;
+                    match (y, pin) {
+                        (7 | 8, true) => PIN,
+                        (9, true) => [0x7d, 0x64, 0x40],
+                        (13.., _) => [0x0e, 0x0e, 0x0d],
+                        (_, _) if x == 118 || x == 241 => WALL,
+                        (1, _) => [0x3c, 0x33, 0x31],
+                        (2 | 3, _) => WALL,
+                        _ => [0x1e, 0x1d, 0x1b],
+                    }
+                }
+                PixelSlotLayer::Back => continue,
+                PixelSlotLayer::Front if in_mouth => continue,
+                PixelSlotLayer::Front if edge => EDGE,
+                PixelSlotLayer::Front
+                    if y > 2 && (118..=241).contains(&x) && outline(x, y - 1) =>
+                {
+                    highlight
+                }
+                _ => match y {
+                    0 => EDGE,
+                    1 => highlight,
+                    2 => trim,
+                    _ => bar,
+                },
+            };
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let i = (((y * 2 + dy) * SLOT_W as i32 + x * 2 + dx) * 4) as usize;
+                    rgba[i..i + 4].copy_from_slice(&[colour[0], colour[1], colour[2], 255]);
+                }
+            }
+        }
+    }
+    bleed(&mut rgba, SLOT_W, SLOT_H);
+    rgba
+}
+
+pub fn slot_back_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back))
+}
+
+pub fn slot_back_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back))
+}
+
+pub fn slot_front_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front))
+}
+
+pub fn slot_front_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front))
+}
+
+pub fn slot_plugged_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Plugged))
+}
+
+pub fn slot_plugged_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Plugged))
+}
+
 pub fn slot_back_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     load(SLOT_BACK_LIGHT_PNG, SLOT_W, SLOT_H, &P)
@@ -538,7 +643,49 @@ const BUTTON_LEGEND_PNG: [&[u8]; 13] = [
     include_bytes!("../../../assets/buttonlegend_dpad_down.png"),
 ];
 
+/// V3 direction C glyphs in ButtonLegend order, on a one-pixel source grid.
+fn pixel_button_legend(which: ButtonLegend) -> Option<(&'static [u8], u32, u32)> {
+    const WIDTHS: [u32; 13] = [15, 15, 15, 15, 48, 15, 15, 21, 21, 43, 0, 15, 15];
+    const ROW_H: u32 = 15;
+    static FACES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+    let index = which as usize;
+    let width = WIDTHS[index];
+    if width == 0 {
+        return None;
+    }
+    let faces = FACES.get_or_init(|| {
+        let (atlas, stride, height) =
+            decode_png_bytes(include_bytes!("../../../assets/buttonlegend_pixel_v3.png"))
+                .expect("the V3 button atlas decodes");
+        assert_eq!(height, ROW_H * WIDTHS.len() as u32);
+        WIDTHS
+            .iter()
+            .enumerate()
+            .map(|(index, &width)| {
+                let w = width * 2;
+                let top = SLOT_TRIM_H + (SLOT_H - SLOT_TRIM_H - ROW_H * 2) / 2;
+                let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
+                for y in 0..ROW_H * 2 {
+                    for x in 0..w {
+                        let from = (((index as u32 * ROW_H + y / 2) * stride + x / 2) * 4) as usize;
+                        let to = (((top + y) * w + x) * 4) as usize;
+                        rgba[to..to + 4].copy_from_slice(&atlas[from..from + 4]);
+                    }
+                }
+                bleed(&mut rgba, w, SLOT_H);
+                rgba
+            })
+            .collect()
+    });
+    Some((&faces[index], width * 2, SLOT_H))
+}
+
 pub(crate) fn button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
+    if crate::text::pixel() {
+        if let Some(face) = pixel_button_legend(which) {
+            return face;
+        }
+    }
     static ALL: OnceLock<Vec<(Vec<u8>, u32, u32)>> = OnceLock::new();
     let all = ALL.get_or_init(|| {
         BUTTON_LEGEND_PNG

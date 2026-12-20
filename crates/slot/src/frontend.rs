@@ -16,7 +16,8 @@ use slot_ui::{
     quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
-    repair_legends, slot_back, slot_back_light, slot_front, slot_front_light, socket_face,
+    repair_legends, slot_back, slot_back_light, slot_back_light_pixel, slot_back_pixel,
+    slot_front, slot_front_light, slot_front_light_pixel, slot_front_pixel, socket_face,
     socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
     update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
@@ -827,13 +828,27 @@ impl Frontend {
         self.session
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
+        let pixel = slot_ui::text::pixel();
         let slot = {
             let mut upload =
-                |bytes: &[u8]| compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes);
-            [
-                [upload(slot_back()), upload(slot_front())],
-                [upload(slot_back_light()), upload(slot_front_light())],
-            ]
+                |bytes: &[u8]| {
+                    if pixel {
+                        compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                    } else {
+                        compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                    }
+                };
+            if pixel {
+                [
+                    [upload(slot_back_pixel()), upload(slot_front_pixel())],
+                    [upload(slot_back_light_pixel()), upload(slot_front_light_pixel())],
+                ]
+            } else {
+                [
+                    [upload(slot_back()), upload(slot_front())],
+                    [upload(slot_back_light()), upload(slot_front_light())],
+                ]
+            }
         };
         #[cfg(feature = "nds")]
         let ds_slot = {
@@ -852,14 +867,19 @@ impl Frontend {
         };
         #[cfg(not(feature = "nds"))]
         let ds_slot = None;
-        let plugged = [
-            compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, slot_ui::slot_plugged()),
-            compositor.create_texture(
-                slot_ui::SLOT_W,
-                slot_ui::SLOT_H,
-                slot_ui::slot_plugged_light(),
-            ),
-        ];
+        let plugged = [false, true].map(|light| {
+            let bytes = match (pixel, light) {
+                (true, false) => slot_ui::slot_plugged_pixel(),
+                (true, true) => slot_ui::slot_plugged_light_pixel(),
+                (false, false) => slot_ui::slot_plugged(),
+                (false, true) => slot_ui::slot_plugged_light(),
+            };
+            if pixel {
+                compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+            } else {
+                compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+            }
+        });
         let dark_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(false));
         let light_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(true));
         let bolt = [

@@ -65,6 +65,32 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
         hint_is_beside(&core[2], false),
         "Choose sits to the left of A"
     );
+
+    slot_ui::text::set_pixel(true);
+    let pixel = quick_legend_faces(footer_ink(false));
+    slot_ui::text::set_pixel(false);
+    for (legend, label, on_right) in [(0, "Back", true), (2, "Open", false)] {
+        let word = slot_ui::hud_word(
+            &slot_ui::i18n::tr(label).to_uppercase(),
+            footer_ink(false),
+        );
+        let face = &pixel[legend];
+        let x = if on_right {
+            face.w - HINT_EDGE - word.w
+        } else {
+            0
+        };
+        let y = (face.h - word.h) / 2;
+        for row in 0..word.h {
+            let actual = (((y + row) * face.w + x) * 4) as usize;
+            let expected = (row * word.w * 4) as usize;
+            let len = (word.w * 4) as usize;
+            assert_eq!(
+                face.rgba[actual..actual + len],
+                word.rgba[expected..expected + len]
+            );
+        }
+    }
 }
 
 fn hint_is_beside(face: &slot_ui::UndoFace, on_right: bool) -> bool {
