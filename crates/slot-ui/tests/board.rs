@@ -400,16 +400,19 @@ fn the_bare_board_is_the_board_art_unmarked() {
 }
 
 #[test]
-fn the_update_cart_is_clear_purple_with_a_charcoal_label() {
+fn the_floppy_update_mark_has_a_transparent_background_and_horizontal_layout() {
     let cart = slot_ui::update_cart_face();
     assert_eq!((cart.w, cart.h), (360, 212));
-    let [r, g, b] = rgb(&cart, 20, 100);
-    assert!(b > r && r > g, "the shell is not purple: {r},{g},{b}");
-    let [r, g, b] = rgb(&cart, 75, 70);
-    assert!(
-        r.abs_diff(g) < 12 && b.abs_diff(g) < 12 && g < 90,
-        "the label is not charcoal: {r},{g},{b}"
-    );
+    let alpha = |x, y| cart.rgba[((y * cart.w + x) * 4 + 3) as usize];
+    for (x, y) in [(0, 0), (20, 100), (359, 211), (149, 106)] {
+        assert_eq!(alpha(x, y), 0);
+    }
+    let opaque = |x0, x1| {
+        (x0..x1).flat_map(|x| (74..138).map(move |y| (x, y)))
+            .filter(|&(x, y)| alpha(x, y) == 255).count()
+    };
+    assert!(opaque(77, 142) > 2500, "missing disquette on the left");
+    assert!(opaque(157, 282) > 500, "missing wordmark on the right");
 }
 
 #[test]

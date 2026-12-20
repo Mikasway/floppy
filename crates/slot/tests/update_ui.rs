@@ -4,13 +4,13 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, CLOCK_IS_SET};
-use slot::app::{App, Phase};
+use slot::app::{App, Phase, UpdateCart, UpdateScene};
 use slot::build_info::Build;
 use slot::core_picker::{CLOSE_MS, HOP_MS, OPEN_MS};
 use slot::update::{Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, SlotState};
-use slot_ui::QuickRow;
+use slot_ui::{Draw, QuickRow, TexId};
 use tempfile::TempDir;
 
 #[derive(Default)]
@@ -183,6 +183,45 @@ fn progress_counts_bytes_against_the_release_size() {
     assert_eq!(a.update_progress(), Some(0.25));
     jobs.send(&mut a, UpdateEvent::Progress(8_000));
     assert_eq!(a.update_progress(), Some(1.0));
+}
+
+#[test]
+fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
+    let (_d, mut a, jobs) = on_updates();
+    let brand = TexId::from_raw(101);
+    let shell = TexId::from_raw(102);
+    let board = TexId::from_raw(103);
+    let cart = UpdateCart { cart: shell, interior: shell, face: brand };
+    a.set_update_scene(UpdateScene {
+        carts: [cart; 2],
+        chip: board,
+        board,
+        logo: (brand, 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Available(vec![big_release()]));
+    advance(&mut a, 1_000);
+    let check = |a: &App| {
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        assert!(draws.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if *tex == brand)));
+        assert!(!draws.iter().any(|d| matches!(d,
+            Draw::Turned { tex, .. } | Draw::Tex { tex, .. } if *tex == shell || *tex == board)));
+        draws
+    };
+    check(&a);
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Progress(2_000));
+    let draws = check(&a);
+    let widths: Vec<_> = draws.iter().filter_map(|d| match d {
+        Draw::Rect { w, h, .. } if *h == 4.0 => Some(*w),
+        _ => None,
+    }).collect();
+    assert_eq!(widths.len(), 2);
+    assert_eq!(widths[1], (widths[0] * 0.25).round());
+    jobs.send(&mut a, UpdateEvent::Staged);
+    check(&a);
 }
 
 #[test]

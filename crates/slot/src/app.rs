@@ -14756,10 +14756,17 @@ impl App {
             (&self.update, self.update_inserting())
         {
             let screen = ((inserting - INSERT_S) / POWER_ON_S).clamp(0.0, 1.0);
+            let kind = self.update_chosen().unwrap_or(Kind::Slot);
+            if kind == Kind::Slot {
+                self.draw_update_brand(scene, slot_ui::shelf_cart(canvas), 1.0, out);
+                if screen > 0.0 {
+                    self.draw_update_logo(scene, screen, out);
+                }
+                return;
+            }
             if screen > 0.0 {
                 self.draw_update_logo(scene, screen, out);
             }
-            let kind = self.update_chosen().unwrap_or(Kind::Slot);
             let cart = cart_for(kind);
             SlotChrome {
                 cart: &cart,
@@ -14835,16 +14842,27 @@ impl App {
                         ),
                         false => (0.0, 0.0),
                     };
-                    let y = at.y - (at.y + at.h) * (1.0 - drop) - bob;
-                    let cart = scene.carts[offer.kind.index()];
-                    self.draw_update_cart(cart, Placed { y, ..at }, sway, alpha, out);
+                    if offer.kind == Kind::Slot {
+                        self.draw_update_brand(scene, at, alpha * drop.clamp(0.0, 1.0), out);
+                    } else {
+                        let y = at.y - (at.y + at.h) * (1.0 - drop) - bob;
+                        let cart = scene.carts[offer.kind.index()];
+                        self.draw_update_cart(cart, Placed { y, ..at }, sway, alpha, out);
+                    }
                 }
             }
             Some(
                 UpdateState::Downloading(..)
                 | UpdateState::Cancelling(..)
                 | UpdateState::Closing(_),
-            ) => self.draw_update_open(scene, self.update_openness(), out),
+            ) => {
+                if self.update_chosen() == Some(Kind::Slot) {
+                    self.draw_update_brand(scene, rest, 1.0, out);
+                    self.draw_update_progress(rest, out);
+                } else {
+                    self.draw_update_open(scene, self.update_openness(), out);
+                }
+            }
             _ => {}
         }
         slot_ui::draw_slot_front(canvas, self.slot_faces, 1.0, out);
@@ -14896,6 +14914,40 @@ impl App {
             tex,
             alpha,
         });
+    }
+
+    fn draw_update_brand(&self, scene: UpdateScene, at: Placed, alpha: f32, out: &mut Vec<Draw>) {
+        out.push(Draw::Tex {
+            x: at.x.round(),
+            y: at.y.round(),
+            w: at.w.round(),
+            h: at.h.round(),
+            tex: scene.carts[Kind::Slot.index()].face,
+            alpha,
+        });
+    }
+
+    fn draw_update_progress(&self, at: Placed, out: &mut Vec<Draw>) {
+        let w = (at.w * 0.56).round();
+        let x = self.canvas().centred(w).round();
+        let y = (at.y + at.h * 0.76).round();
+        for (w, colour) in [
+            (w, [0.20, 0.23, 0.26, 1.0]),
+            (
+                (w * self.update_progress().unwrap_or(0.0)).round(),
+                [0.94, 0.78, 0.31, 1.0],
+            ),
+        ] {
+            if w > 0.0 {
+                out.push(Draw::Rect {
+                    x,
+                    y,
+                    w,
+                    h: 4.0,
+                    colour,
+                });
+            }
+        }
     }
 
     fn draw_update_cart(
