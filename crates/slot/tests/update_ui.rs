@@ -244,6 +244,38 @@ fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
 }
 
 #[test]
+fn update_offers_dim_the_unselected_item_even_when_their_shapes_differ() {
+    let (_d, mut a, _jobs) = offered_both();
+    let floppy = TexId::from_raw(101);
+    let baseos = TexId::from_raw(102);
+    let art = |tex| UpdateCart { cart: tex, interior: tex, face: tex };
+    a.set_update_scene(UpdateScene {
+        carts: [art(floppy), art(baseos)],
+        chip: baseos,
+        board: baseos,
+        logo: (floppy, 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    advance(&mut a, 1_000);
+    let opacities = |a: &App| {
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        [floppy, baseos].map(|wanted| {
+            draws.iter().find_map(|draw| match draw {
+                Draw::Tex { tex, alpha, .. } | Draw::Turned { tex, alpha, .. }
+                    if *tex == wanted => Some(*alpha),
+                _ => None,
+            }).expect("missing offer")
+        })
+    };
+    let [floppy_alpha, baseos_alpha] = opacities(&a);
+    assert!(floppy_alpha > baseos_alpha);
+    press(&mut a, Btn::Right);
+    let [floppy_alpha, baseos_alpha] = opacities(&a);
+    assert!(baseos_alpha > floppy_alpha);
+}
+
+#[test]
 fn staged_closes_the_cart_seats_it_and_then_relaunches() {
     let (_d, mut a, jobs) = on_updates();
     press(&mut a, Btn::A);

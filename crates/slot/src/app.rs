@@ -14833,7 +14833,7 @@ impl App {
                     };
                     let alpha = match i == *chosen {
                         true => 1.0,
-                        false => back,
+                        false => back * 0.48,
                     };
                     let (bob, sway) = match i == *chosen {
                         true => (
