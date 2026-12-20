@@ -1,9 +1,11 @@
-use crate::bitmaps::{alpha_rows, button_legend, pixel_footer_y, ButtonLegend, SLOT_H};
+use crate::bitmaps::{button_legend, ButtonLegend, SLOT_H};
 use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use crate::icon::{Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
-use crate::plate::{blit, hud_word, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
+use crate::plate::{
+    blit, hud_word, pixel_footer_word, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE,
+};
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
 use crate::text;
@@ -1975,10 +1977,11 @@ pub fn prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] {
 
 /// `hint_on_right` puts the word after the button, for a legend parked on the left of the footer.
 fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right: bool) -> UndoFace {
-    let word = match (text::pixel(), ink) {
-        (true, Some(ink)) => hud_word(&crate::i18n::tr(label).to_uppercase(), ink),
-        (_, Some(ink)) => word_ink(label, ink),
-        (_, None) => word_face(label),
+    let word = match (text::pixel(), button.h, ink) {
+        (true, SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (true, _, Some(ink)) => hud_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (_, _, Some(ink)) => word_ink(label, ink),
+        (_, _, None) => word_face(label),
     };
     let w = button.w + CAP_GAP + word.w + HINT_EDGE;
     let h = button.h;
@@ -1988,17 +1991,8 @@ fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right:
         false => (word.w + CAP_GAP, 0),
     };
     blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
-    if text::pixel() && h == SLOT_H {
-        if let Some(rows) = alpha_rows(&word.rgba, word.w) {
-            let stride = (word.w * 4) as usize;
-            let ink = &word.rgba[rows.start as usize * stride..rows.end as usize * stride];
-            let ink_h = rows.end - rows.start;
-            blit(&mut rgba, w, ink, word.w, ink_h, text_x, pixel_footer_y(ink_h));
-        }
-    } else {
-        let text_y = h.saturating_sub(word.h) / 2;
-        blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
-    }
+    let text_y = h.saturating_sub(word.h) / 2;
+    blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
     UndoFace { rgba, w, h }
 }
 

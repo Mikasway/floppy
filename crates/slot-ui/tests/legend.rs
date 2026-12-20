@@ -76,7 +76,8 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
         (&pixel[2], "Open", false),
         (&accent[0], "Régler", true),
     ] {
-        let word = slot_ui::hud_word(&slot_ui::i18n::tr(label).to_uppercase(), footer_ink(false));
+        let caps = if label == "Régler" { "Regler" } else { label };
+        let word = slot_ui::hud_word(&slot_ui::i18n::tr(caps).to_uppercase(), footer_ink(false));
         let x = if on_right {
             face.w - HINT_EDGE - word.w
         } else {
@@ -85,14 +86,17 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
         let word_rows = visible_rows(&word, 0..word.w);
         let text_rows = visible_rows(face, x..x + word.w);
         let button_rows = visible_rows(face, if on_right { 0..x } else { word.w..face.w });
+        // The accent goes above the capitals without moving their baseline.
+        assert_eq!(text_rows.1, 38, "baseline for {label}");
+        assert_eq!(text_rows.0, if label == "Régler" { 11 } else { 19 }, "{label}");
         // The drawable band lies below the 6 px trim. Its first and last rows sum to 57.
-        assert_eq!(text_rows.0 + text_rows.1, 57, "{label}");
         assert_eq!(button_rows.0 + button_rows.1, 57, "button for {label}");
-        assert_eq!(text_rows.1 - text_rows.0, word_rows.1 - word_rows.0);
-        for row in 0..=word_rows.1 - word_rows.0 {
-            let y = text_rows.0;
-            let actual = (((y + row) * face.w + x) * 4) as usize;
-            let expected = ((word_rows.0 + row) * word.w * 4) as usize;
+        // The accented word must retain every pixel of the unaccented capitals.
+        let cap_rows = 20;
+        assert!(word_rows.1 + 1 - word_rows.0 >= cap_rows);
+        for row in 0..cap_rows {
+            let actual = (((text_rows.1 - row) * face.w + x) * 4) as usize;
+            let expected = ((word_rows.1 - row) * word.w * 4) as usize;
             let len = (word.w * 4) as usize;
             assert_eq!(
                 face.rgba[actual..actual + len],
