@@ -1,4 +1,4 @@
-use crate::bitmaps::{button_legend, ButtonLegend};
+use crate::bitmaps::{alpha_rows, button_legend, pixel_footer_y, ButtonLegend, SLOT_H};
 use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use crate::icon::{Icon, WARNING_INK};
 use crate::lettering;
@@ -1983,13 +1983,22 @@ fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right:
     let w = button.w + CAP_GAP + word.w + HINT_EDGE;
     let h = button.h;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let text_y = h.saturating_sub(word.h) / 2;
     let (button_x, text_x) = match hint_on_right {
         true => (0, button.w + CAP_GAP),
         false => (word.w + CAP_GAP, 0),
     };
     blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
-    blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
+    if text::pixel() && h == SLOT_H {
+        if let Some(rows) = alpha_rows(&word.rgba, word.w) {
+            let stride = (word.w * 4) as usize;
+            let ink = &word.rgba[rows.start as usize * stride..rows.end as usize * stride];
+            let ink_h = rows.end - rows.start;
+            blit(&mut rgba, w, ink, word.w, ink_h, text_x, pixel_footer_y(ink_h));
+        }
+    } else {
+        let text_y = h.saturating_sub(word.h) / 2;
+        blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
+    }
     UndoFace { rgba, w, h }
 }
 

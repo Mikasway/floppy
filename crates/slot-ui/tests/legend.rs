@@ -68,22 +68,31 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
 
     slot_ui::text::set_pixel(true);
     let pixel = quick_legend_faces(footer_ink(false));
+    let accent = slot_ui::prompt_legends(footer_ink(false), "Régler", "Effacer");
     slot_ui::text::set_pixel(false);
-    for (legend, label, on_right) in [(0, "Back", true), (2, "Open", false)] {
-        let word = slot_ui::hud_word(
-            &slot_ui::i18n::tr(label).to_uppercase(),
-            footer_ink(false),
-        );
-        let face = &pixel[legend];
+    for (face, label, on_right) in [
+        (&pixel[0], "Back", true),
+        (&pixel[1], "Change", false),
+        (&pixel[2], "Open", false),
+        (&accent[0], "Régler", true),
+    ] {
+        let word = slot_ui::hud_word(&slot_ui::i18n::tr(label).to_uppercase(), footer_ink(false));
         let x = if on_right {
             face.w - HINT_EDGE - word.w
         } else {
             0
         };
-        let y = (face.h - word.h) / 2;
-        for row in 0..word.h {
+        let word_rows = visible_rows(&word, 0..word.w);
+        let text_rows = visible_rows(face, x..x + word.w);
+        let button_rows = visible_rows(face, if on_right { 0..x } else { word.w..face.w });
+        // The drawable band lies below the 6 px trim. Its first and last rows sum to 57.
+        assert_eq!(text_rows.0 + text_rows.1, 57, "{label}");
+        assert_eq!(button_rows.0 + button_rows.1, 57, "button for {label}");
+        assert_eq!(text_rows.1 - text_rows.0, word_rows.1 - word_rows.0);
+        for row in 0..=word_rows.1 - word_rows.0 {
+            let y = text_rows.0;
             let actual = (((y + row) * face.w + x) * 4) as usize;
-            let expected = (row * word.w * 4) as usize;
+            let expected = ((word_rows.0 + row) * word.w * 4) as usize;
             let len = (word.w * 4) as usize;
             assert_eq!(
                 face.rgba[actual..actual + len],
@@ -91,6 +100,12 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
             );
         }
     }
+}
+
+fn visible_rows(face: &UndoFace, xs: std::ops::Range<u32>) -> (u32, u32) {
+    let mut rows = (0..face.h).filter(|&y| painted(face, xs.clone(), y..y + 1));
+    let first = rows.next().expect("ink in the legend");
+    (first, rows.next_back().unwrap_or(first))
 }
 
 fn hint_is_beside(face: &slot_ui::UndoFace, on_right: bool) -> bool {

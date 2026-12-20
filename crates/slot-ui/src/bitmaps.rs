@@ -33,6 +33,19 @@ pub const GB_CHIP_H: u32 = 92;
 pub const SLOT_W: u32 = OUT_W;
 pub const SLOT_H: u32 = 52;
 const SLOT_TRIM_H: u32 = 6;
+
+/// Top of the visible ink, centred between the trim and the bottom of the footer.
+pub(crate) fn pixel_footer_y(ink_h: u32) -> u32 {
+    SLOT_TRIM_H + (SLOT_H - SLOT_TRIM_H - ink_h) / 2
+}
+
+pub(crate) fn alpha_rows(rgba: &[u8], width: u32) -> Option<std::ops::Range<u32>> {
+    let mut rows = rgba.chunks_exact((width * 4) as usize);
+    let painted = |row: &[u8]| row.chunks_exact(4).any(|pixel| pixel[3] != 0);
+    let first = rows.clone().position(painted)?;
+    let last = rows.rposition(painted).expect("first painted row exists");
+    Some(first as u32..last as u32 + 1)
+}
 pub const PORT_W: u32 = OUT_W;
 pub const PORT_H: u32 = SLOT_H;
 pub const PLUG_W: u32 = 92;
@@ -663,13 +676,21 @@ fn pixel_button_legend(which: ButtonLegend) -> Option<(&'static [u8], u32, u32)>
             .enumerate()
             .map(|(index, &width)| {
                 let w = width * 2;
-                let top = SLOT_TRIM_H + (SLOT_H - SLOT_TRIM_H - ROW_H * 2) / 2;
                 let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
-                for y in 0..ROW_H * 2 {
+                if width == 0 {
+                    return rgba;
+                }
+                let stride_bytes = (stride * 4) as usize;
+                let start = index * ROW_H as usize * stride_bytes;
+                let glyph = &atlas[start..start + ROW_H as usize * stride_bytes];
+                let rows = alpha_rows(glyph, stride).expect("button atlas row contains a glyph");
+                let ink_h = (rows.end - rows.start) * 2;
+                let top = pixel_footer_y(ink_h);
+                for y in 0..ink_h {
                     for x in 0..w {
-                        let from = (((index as u32 * ROW_H + y / 2) * stride + x / 2) * 4) as usize;
+                        let from = (((rows.start + y / 2) * stride + x / 2) * 4) as usize;
                         let to = (((top + y) * w + x) * 4) as usize;
-                        rgba[to..to + 4].copy_from_slice(&atlas[from..from + 4]);
+                        rgba[to..to + 4].copy_from_slice(&glyph[from..from + 4]);
                     }
                 }
                 bleed(&mut rgba, w, SLOT_H);
