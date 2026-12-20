@@ -94,7 +94,8 @@ pub fn automatic_ground(wheel: &[u8], look: Option<&Look>, stem: &str) -> [u8; 3
 }
 
 pub fn text_label(cart: &Cart, colour: [u8; 3]) -> Vec<u8> {
-    let (w, h) = slot_ui::label_size(cart);
+    // Printed for the well, whatever shape the label it replaces had.
+    let (_, (_, _, w, h)) = slot_ui::label_geometry(cart);
     slot_ui::house_label::text_png(&slot_ui::text_label(cart, colour), w, h, colour)
 }
 

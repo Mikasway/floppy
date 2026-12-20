@@ -40,8 +40,9 @@ fn a_us_scan_on_a_european_name_gets_the_us_cart() {
     let us = png(dir.path(), "Super Mario World (Europe).png", 600, 257);
     let c = cart("Super Mario World (Europe)", Some(&us));
     assert_eq!(home_mould_of(&c), Some(HomeMould::SnesUs));
-    let (_, _, w, h) = HomeMould::SnesUs.label();
-    assert_eq!(label_size(&c), (w, h), "the label is cut for the US well");
+    let (_, _, w, _) = HomeMould::SnesUs.label();
+    // The US well's width; 193 * 257 / 600 = 83 rows, 3.5% short of the well's 86: shown whole.
+    assert_eq!(label_size(&c), (w, 83), "the label is cut for the US well, whole");
 }
 
 #[test]

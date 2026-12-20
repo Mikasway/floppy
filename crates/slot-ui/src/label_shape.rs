@@ -1,5 +1,6 @@
 //! A real label's size, read from its PNG's header alone and kept, so the shelf can pick the
-//! mould the scan was cut for every frame without decoding the picture.
+//! mould the scan was cut for every frame without decoding the picture; and whether Floppy made
+//! it (`house_mark`), read with it and kept the same way.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -17,12 +18,13 @@ const KEPT: usize = 4096;
 /// frame, and a label the art jobs replace is seen within this long.
 const RECHECK: Duration = Duration::from_secs(5);
 
-/// What is known of one label: its stamp (None when it is no plain file), its size, and when the
-/// file was last looked at.
+/// What is known of one label: its stamp (None when it is no plain file), its size, whether
+/// Floppy made it, and when the file was last looked at.
 #[derive(Clone, Copy)]
 struct Kept {
     stamp: Option<Stamp>,
     dims: Option<(u32, u32)>,
+    made: bool,
     checked: Instant,
 }
 
@@ -36,6 +38,12 @@ fn kept() -> &'static Mutex<Sizes> {
 /// A label picture's width and height, None when it is missing or not a PNG.
 pub fn label_dims(path: &Path) -> Option<(u32, u32)> {
     dims_in(kept(), path, Instant::now(), stamp_of)
+}
+
+/// Whether the label picture is one Floppy made (`house_mark::is_house_label`), kept as its size
+/// is: the file is read again only when its stamp changes.
+pub fn label_made(path: &Path) -> bool {
+    look_in(kept(), path, Instant::now(), stamp_of).made
 }
 
 /// The label's stamp, None when it is missing or no plain file (a FIFO or a device would block
@@ -60,6 +68,16 @@ fn dims_in(
     now: Instant,
     stat: impl Fn(&Path) -> Option<Stamp>,
 ) -> Option<(u32, u32)> {
+    look_in(sizes, path, now, stat).dims
+}
+
+/// What is known of the label at `path`, at `now`, looking the file up with `stat`.
+fn look_in(
+    sizes: &Mutex<Sizes>,
+    path: &Path,
+    now: Instant,
+    stat: impl Fn(&Path) -> Option<Stamp>,
+) -> Kept {
     let known = sizes
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -67,27 +85,29 @@ fn dims_in(
         .copied();
     if let Some(k) = known {
         if now.saturating_duration_since(k.checked) < RECHECK {
-            return k.dims;
+            return k;
         }
     }
     let stamp = stat(path);
-    let dims = match known {
-        Some(k) if k.stamp == stamp => k.dims,
-        _ => stamp.and_then(|_| png_header_dims(path)),
+    let (dims, made) = match known {
+        Some(k) if k.stamp == stamp => (k.dims, k.made),
+        _ => {
+            let dims = stamp.and_then(|_| png_header_dims(path));
+            (dims, dims.is_some() && crate::house_mark::is_house_label(path))
+        }
     };
     let mut sizes = sizes.lock().unwrap_or_else(|e| e.into_inner());
     if sizes.len() >= KEPT && !sizes.contains_key(path) {
         sizes.clear();
     }
-    sizes.insert(
-        path.to_path_buf(),
-        Kept {
-            stamp,
-            dims,
-            checked: now,
-        },
-    );
-    dims
+    let kept = Kept {
+        stamp,
+        dims,
+        made,
+        checked: now,
+    };
+    sizes.insert(path.to_path_buf(), kept);
+    kept
 }
 
 /// The size an IHDR chunk gives, from the file's first 24 bytes: nothing past them is read. The
@@ -170,6 +190,47 @@ mod tests {
         let later = Instant::now() + RECHECK;
         assert_eq!(dims_in(kept(), &path, later, stamp_of), Some((700, 300)));
         assert_eq!(mould(&path), Some(HomeMould::SnesUs));
+    }
+
+    /// A PNG of the given size carrying Floppy's `slot-label` mark.
+    fn made_png(w: u32, h: u32) -> Vec<u8> {
+        let rgba = vec![9u8; (w * h * 4) as usize];
+        crate::house_label::text_png(&rgba, w, h, [1, 2, 3])
+    }
+
+    #[test]
+    fn whether_floppy_made_a_label_is_kept_with_its_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("label.png");
+        std::fs::write(&path, made_png(4, 3)).unwrap();
+        let sizes = Mutex::default();
+        let stats = Cell::new(0);
+        let stat = |p: &Path| {
+            stats.set(stats.get() + 1);
+            stamp_of(p)
+        };
+        let start = Instant::now();
+        assert!(look_in(&sizes, &path, start, stat).made);
+        // The file gone, the next frame still answers from what was kept, without a look.
+        std::fs::remove_file(&path).unwrap();
+        let next_frame = start + Duration::from_millis(16);
+        assert!(look_in(&sizes, &path, next_frame, stat).made);
+        assert_eq!(stats.get(), 1, "the next frame takes the kept mark");
+    }
+
+    #[test]
+    fn a_label_replaced_by_a_scan_is_seen_once_the_wait_is_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("label.png");
+        std::fs::write(&path, made_png(4, 3)).unwrap();
+        let sizes = Mutex::default();
+        let start = Instant::now();
+        assert!(look_in(&sizes, &path, start, stamp_of).made);
+        std::fs::write(&path, header(600, 230, 7)).unwrap();
+        assert!(look_in(&sizes, &path, start + RECHECK / 2, stamp_of).made, "kept a while");
+        let later = look_in(&sizes, &path, start + RECHECK, stamp_of);
+        assert!(!later.made, "a scan once its stamp is looked at again");
+        assert_eq!(later.dims, Some((600, 230)));
     }
 
     #[test]

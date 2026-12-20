@@ -723,3 +723,48 @@ fn a_worn_label_with_no_art_found_says_there_are_no_other_labels() {
     assert!(texts.contains(&"No Other Labels".to_string()), "{texts:?}");
     assert!(!texts.contains(&"No Art Found".to_string()));
 }
+
+/// A Super Nintendo scan `w`x`h` on a European name (the Super Famicom / PAL cart).
+fn snes_scan(dir: &std::path::Path, w: u32, h: u32) -> Cart {
+    let path = dir.join("Super Mario World (Europe).png");
+    let file = std::fs::File::create(&path).unwrap();
+    let mut enc = png::Encoder::new(file, w, h);
+    enc.set_color(png::ColorType::Rgb);
+    let px = vec![90u8; (w * h * 3) as usize];
+    enc.write_header().unwrap().write_image_data(&px).unwrap();
+    Cart {
+        platform: Platform::Snes,
+        stem: "Super Mario World (Europe)".into(),
+        rom: "Games/SFC/Super Mario World (Europe).sfc".into(),
+        label: Some(path),
+        code: String::new(),
+        shell: None,
+        title: String::new(),
+        tags: Vec::new(),
+    }
+}
+
+#[test]
+fn a_taller_snes_scan_peels_and_flies_as_the_whole_label() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = snes_scan(dir.path(), 600, 230);
+    let whole = slot::studio_view::sticker_of(&c, c.label.as_deref());
+    // The whole 600x230 scan at the well's width: 103 rows, 11 past the 269x92 well.
+    assert_eq!(whole, [22, 11, 269, 103]);
+    let (x, y, w, h) = slot_ui::label_rect_for(&c, c.label.as_deref());
+    assert_eq!(whole, [x, y, w, h], "the sticker is the label the face wears");
+    assert_eq!(slot::studio_view::sticker_of(&c, None), [22, 11, 269, 92], "a printed one");
+}
+
+#[test]
+fn a_whole_label_fits_its_slip_without_growing_the_tray() {
+    let dir = tempfile::tempdir().unwrap();
+    let c = snes_scan(dir.path(), 600, 230);
+    let t = slot::studio_view::tray(720.0, &c);
+    let [x, y, w, h] = slot::studio_view::slip_fit(&t, [22, 11, 269, 103]);
+    assert!(h <= t.sticker_h + 0.01 && w <= t.sticker_w + 0.01, "inside the sticker box");
+    assert!((w / h - 269.0 / 103.0).abs() < 0.01, "the label keeps its shape");
+    assert!((x - (t.sticker_w - w) / 2.0).abs() < 0.01 && y.abs() < 0.01, "centred, at the top");
+    let well = slot::studio_view::slip_fit(&t, [22, 11, 269, 92]);
+    assert_eq!(well, [0.0, 0.0, t.sticker_w, t.sticker_h], "a well-sized label fills the box");
+}
