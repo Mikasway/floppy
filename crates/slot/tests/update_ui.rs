@@ -191,12 +191,17 @@ fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
     let brand = TexId::from_raw(101);
     let shell = TexId::from_raw(102);
     let board = TexId::from_raw(103);
-    let cart = UpdateCart { cart: shell, interior: shell, face: brand };
+    let boot = TexId::from_raw(104);
+    let cart = UpdateCart {
+        cart: shell,
+        interior: shell,
+        face: brand,
+    };
     a.set_update_scene(UpdateScene {
         carts: [cart; 2],
         chip: board,
         board,
-        logo: (brand, 480, 320),
+        logo: (boot, 480, 320),
         logo_ground: [0.0, 0.0, 0.0, 1.0],
     });
     press(&mut a, Btn::A);
@@ -221,7 +226,21 @@ fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
     assert_eq!(widths.len(), 2);
     assert_eq!(widths[1], (widths[0] * 0.25).round());
     jobs.send(&mut a, UpdateEvent::Staged);
-    check(&a);
+    let mut crossfaded = false;
+    for _ in 0..120 {
+        advance(&mut a, 25);
+        a.update(0.025);
+        if a.relaunching() {
+            break;
+        }
+        if check(&a).iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
+            if *tex == boot && *alpha > 0.0 && *alpha < 1.0))
+        {
+            crossfaded = true;
+            break;
+        }
+    }
+    assert!(crossfaded, "the boot logo did not fade in");
 }
 
 #[test]

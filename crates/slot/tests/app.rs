@@ -2536,7 +2536,7 @@ impl slot::update::UpdateJobs for UpdateQueue {
 }
 
 #[test]
-fn the_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
+fn the_baseos_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
     use slot::update::{Kind, Release, UpdateEvent};
     use slot_ui::QuickRow;
     let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
@@ -2566,7 +2566,7 @@ fn the_update_board_seats_its_sockets_and_chip_where_the_picker_does() {
         .lock()
         .unwrap()
         .push_back(UpdateEvent::Available(vec![Release {
-            kind: Kind::Slot,
+            kind: Kind::BaseOs,
             running: slot::build_info::Build::current().version.into(),
             version: "99.0.0".into(),
             url: "https://example.invalid/slot.zip".into(),
