@@ -183,23 +183,27 @@ fn remove_cached_label(src: &Path) {
         return;
     };
     let dir = root.join(DIR).join(platform.dir_name());
+    let mut failed = None;
     for name in [".lz4", ".fit.lz4", ".rgba", ".fit.rgba"] {
         let mut file = stem.to_os_string();
         file.push(name);
-        remove_cache_file(&dir.join(&file));
+        failed = failed.or(remove_cache_file(&dir.join(&file)));
         if platform == Platform::Ps1 {
-            remove_cache_file(&dir.join(LANCZOS_DIR).join(file));
+            failed = failed.or(remove_cache_file(&dir.join(LANCZOS_DIR).join(file)));
         }
+    }
+    // A cache file that cannot go (a card mounted read-only) would be served again: say so,
+    // once per label.
+    if let Some((path, e)) = failed {
+        eprintln!("slot: label cache: {}: {e}", path.display());
     }
 }
 
-/// A cache file that cannot go (a card mounted read-only) would be served again: say so.
-fn remove_cache_file(path: &Path) {
+/// A cache file removed, or already gone; any other failure is handed back.
+fn remove_cache_file(path: &Path) -> Option<(PathBuf, std::io::Error)> {
     match std::fs::remove_file(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            eprintln!("slot: label cache: {}: {e}", path.display());
-        }
-        _ => {}
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Some((path.to_path_buf(), e)),
+        _ => None,
     }
 }
 
