@@ -2197,9 +2197,10 @@ impl QuickMenu<'_> {
                 }
                 if label_end > available {
                     let left = x.round() + pad;
-                    let cuts = faces.label_cuts.get(row.index()).cloned().unwrap_or_default();
+                    let none = LabelCuts::default();
+                    let cuts = faces.label_cuts.get(row.index()).unwrap_or(&none);
                     crate::list_parts::draw_fitted_label(
-                        out, (tex, w, h), &cuts, left, y, available - left, lit,
+                        out, (tex, w, h), cuts, left, y, available - left, lit,
                     );
                 } else {
                     push(out, tex, x, y, w, h);

@@ -263,7 +263,6 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
             for (i, &row) in QuickRow::ALL.iter().enumerate() {
                 let label = id(LABEL + 2 * i + 1);
                 let ends = letter_ends(&slot_ui::i18n::tr(row.label()), Size::T3X2);
-                let gap = gap_px(Size::T3X2) as f32;
                 let mut check = |out: &[Draw], value: Pair, what: &str| {
                     let Some((end, start, whole)) = measure(out, label, value[1]) else {
                         faults.push(format!("{lang:?} {w} {row:?} [{what}]: missing face"));
@@ -281,7 +280,7 @@ fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
                         Draw::Part { w, tex, .. } if tex == label => Some(w),
                         _ => None,
                     });
-                    let kept = cut.map(|c| (c - MENU_PAD as f32 - gap) as u32);
+                    let kept = cut.map(|c| (c - MENU_PAD as f32) as u32);
                     if kept.is_some_and(|k| !ends.contains(&k)) {
                         faults.push(format!("{lang:?} {w} {row:?} [{what}]: cut in a letter"));
                     }
@@ -473,7 +472,7 @@ fn cut_short(
         })
         .ok_or("the name is not cut")?;
     let k = size.scale as f32;
-    let kept = w - pad - gap_px(size) as f32;
+    let kept = w - pad;
     if w.fract() != 0.0 || kept % k != 0.0 {
         return Err(format!("cut off the font's grid: {w} px shown"));
     }
@@ -486,8 +485,9 @@ fn cut_short(
         return Err(format!("{} dot pixels instead of 24", dots.len()));
     }
     let first = dots.iter().map(|r| r[0]).fold(f32::INFINITY, f32::min);
-    if first != x + w {
-        return Err(format!("dots start at {first}, the name ends at {}", x + w));
+    let gap_end = x + w + gap_px(size) as f32;
+    if first != gap_end {
+        return Err(format!("dots start at {first}, the gap ends at {gap_end}"));
     }
     let last = dots.iter().map(|r| r[0] + r[2]).fold(0.0, f32::max);
     if value_start - last < gap {
@@ -630,7 +630,7 @@ fn a_long_name_in_a_list_ends_after_a_whole_letter_with_three_dots() {
         }
         .draw(&mut out);
         cases.push((
-            format!("collection, row {selected}"),
+            ["collection", "selected collection"][selected].to_string(),
             out,
             name_face,
             Size::T2X2,

@@ -81,8 +81,7 @@ pub(crate) fn draw_fitted_label(
     };
     let mut dots_x = x;
     if kept > 0 {
-        // The last letter's shadow fits in the one-cell gap before the dots.
-        let shown = pad + (kept + lettering::gap_px(size)) as f32;
+        let (shown, gap) = (pad + kept as f32, lettering::gap_px(size) as f32);
         out.push(Draw::Part {
             x: x - pad,
             y,
@@ -92,7 +91,19 @@ pub(crate) fn draw_fitted_label(
             alpha: 1.0,
             uv: [0.0, 0.0, shown / w as f32, 1.0],
         });
-        dots_x = x - pad + shown;
+        // The last letter's shadow fits in the one-cell gap before the dots; the gap's rows
+        // above the capitals are left out, where the next letter's accent may reach back.
+        let top = lettering::cap_top(size, h, 1).max(0) as f32;
+        out.push(Draw::Part {
+            x: x - pad + shown,
+            y: y + top,
+            w: gap,
+            h: h as f32 - top,
+            tex,
+            alpha: 1.0,
+            uv: [shown / w as f32, top / h as f32, gap / w as f32, 1.0 - top / h as f32],
+        });
+        dots_x = x - pad + shown + gap;
     }
     let ink = if lit { MENU_INK } else { DIM_INK };
     lettering::draw_dots(out, size, dots_x, y, h, ink);
