@@ -131,7 +131,10 @@ pub fn forget_stamp(src: &Path) {
 /// learned under any case of its card path is forgotten. Says whether it was a label.
 pub fn forget_sent(root: &Path, segs: &[String]) -> bool {
     // Any other file (a game, a save) would only drop the learned dates for nothing.
-    if !segs.first().is_some_and(|top| top.eq_ignore_ascii_case("Labels")) {
+    if !segs
+        .first()
+        .is_some_and(|top| top.eq_ignore_ascii_case("Labels"))
+    {
         return false;
     }
     let sent = segs.iter().fold(root.to_path_buf(), |p, s| p.join(s));
@@ -142,34 +145,61 @@ pub fn forget_sent(root: &Path, segs: &[String]) -> bool {
     true
 }
 
-/// Updates may preserve both the filesystem timestamp and file length. Invalidate the
-/// rendered entries as well as the learned date for a PNG in the card's label tree.
-fn remove_cached_label(src: &Path) {
-    if !src.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("png")) {
-        return;
+/// The card label a path names, `Labels/<platform>/<stem>.png` (any case): its card root,
+/// platform and stem.
+fn card_label(src: &Path) -> Option<(&Path, Platform, &std::ffi::OsStr)> {
+    if !src
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+    {
+        return None;
     }
-    let Some(platform_dir) = src.parent() else { return };
-    let Some(labels_dir) = platform_dir.parent() else { return };
-    let Some(root) = labels_dir.parent() else { return };
-    if !labels_dir.file_name().is_some_and(|name| name.eq_ignore_ascii_case("Labels")) {
-        return;
+    let platform_dir = src.parent()?;
+    let labels_dir = platform_dir.parent()?;
+    let root = labels_dir.parent()?;
+    if !labels_dir
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("Labels"))
+    {
+        return None;
     }
-    let Some(platform) = Platform::ALL.into_iter().find(|platform| {
+    let platform = Platform::ALL.into_iter().find(|platform| {
         platform_dir
             .file_name()
             .is_some_and(|name| name.eq_ignore_ascii_case(platform.dir_name()))
-    }) else {
+    })?;
+    Some((root, platform, src.file_stem()?))
+}
+
+/// Whether a path is a label of the card's label tree, the only pictures dated by this cache.
+pub fn is_card_label(src: &Path) -> bool {
+    card_label(src).is_some()
+}
+
+/// Updates may preserve both the filesystem timestamp and file length. Invalidate the
+/// rendered entries as well as the learned date for a PNG in the card's label tree.
+fn remove_cached_label(src: &Path) {
+    let Some((root, platform, stem)) = card_label(src) else {
         return;
     };
-    let Some(stem) = src.file_stem() else { return };
     let dir = root.join(DIR).join(platform.dir_name());
     for name in [".lz4", ".fit.lz4", ".rgba", ".fit.rgba"] {
         let mut file = stem.to_os_string();
         file.push(name);
-        let _ = std::fs::remove_file(dir.join(&file));
+        remove_cache_file(&dir.join(&file));
         if platform == Platform::Ps1 {
-            let _ = std::fs::remove_file(dir.join(LANCZOS_DIR).join(file));
+            remove_cache_file(&dir.join(LANCZOS_DIR).join(file));
         }
+    }
+}
+
+/// A cache file that cannot go (a card mounted read-only) would be served again: say so.
+fn remove_cache_file(path: &Path) {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("slot: label cache: {}: {e}", path.display());
+        }
+        _ => {}
     }
 }
 
@@ -299,7 +329,11 @@ pub fn stale<'a>(root: &Path, carts: impl Iterator<Item = &'a Cart>) -> Vec<Cart
 
 pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
     // A fitted console label is cached apart from one filled before labels were fitted.
-    let fit = if slot_ui::label_art_fits(cart) { ".fit" } else { "" };
+    let fit = if slot_ui::label_art_fits(cart) {
+        ".fit"
+    } else {
+        ""
+    };
     // A PlayStation disc print shrunk with Lanczos3 is cached in a folder of its own, apart from
     // one block-averaged before: no stem holds a `/`, so no old cache name can land in it.
     let dir = root.join(DIR).join(cart.platform.dir_name());
@@ -479,8 +513,9 @@ fn body_len(head: &[u8], stamp: Stamp, w: u32, h: u32) -> Option<((u32, u32), us
 mod forgotten_tests {
     use super::*;
 
-    fn label(root: &Path, bytes: &[u8]) -> PathBuf {
-        let path = root.join("Labels/NES/Zelda.png");
+    // Each test its own label: two of them in one lock group could drop each other's cache.
+    fn label(root: &Path, stem: &str, bytes: &[u8]) -> PathBuf {
+        let path = root.join("Labels/NES").join(format!("{stem}.png"));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, bytes).unwrap();
         path
@@ -497,34 +532,49 @@ mod forgotten_tests {
     #[test]
     fn a_label_replaced_while_the_dates_are_learned_is_not_kept_with_its_old_date() {
         let d = tempfile::tempdir().unwrap();
-        let src = label(d.path(), b"old");
+        let src = label(d.path(), "Metroid", b"old");
         let since = FORGOTTEN.load(Ordering::SeqCst);
         let learned = scan_stamps(d.path());
         let old = stamp(&src).unwrap();
         assert_eq!(learned.get(&src), Some(&old));
-        label(d.path(), b"the new label");
+        label(d.path(), "Metroid", b"the new label");
         forget_stamp(&src);
         keep_learned(since, learned);
-        assert_ne!(kept(&src), Some(old), "the replaced label kept its old date");
+        assert_ne!(
+            kept(&src),
+            Some(old),
+            "the replaced label kept its old date"
+        );
     }
 
     #[test]
     fn a_label_replaced_while_its_date_is_read_again_is_not_kept_with_its_old_date() {
         let d = tempfile::tempdir().unwrap();
-        let src = label(d.path(), b"old");
+        let src = label(d.path(), "Kirby", b"old");
         let since = FORGOTTEN.load(Ordering::SeqCst);
         let old = stamp(&src).unwrap();
-        label(d.path(), b"the new label");
+        label(d.path(), "Kirby", b"the new label");
         forget_stamp(&src);
         remember(&src, since, old);
-        assert_ne!(kept(&src), Some(old), "the replaced label kept its old date");
+        assert_ne!(
+            kept(&src),
+            Some(old),
+            "the replaced label kept its old date"
+        );
     }
 
     #[test]
     fn a_render_started_before_a_replacement_cannot_overwrite_the_new_cache() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path();
-        let src = label(root, &[0]);
+        let src = label(root, "Zelda", &[0]);
+        // A forgetting in the same lock group by a test running alongside would drop this cache.
+        for other in ["Metroid", "Kirby", "Emerald"] {
+            assert!(
+                !std::ptr::eq(publication_for(&src), publication_for(Path::new(other))),
+                "Zelda shares a lock group with {other}"
+            );
+        }
         let cart = Cart {
             platform: Platform::Nes,
             stem: "Zelda".into(),
@@ -545,7 +595,9 @@ mod forgotten_tests {
                 label_art_with(root, old_cart, |_, _, w, h| {
                     let red = [200, 10, 10, 255].repeat((w * h) as usize);
                     rendered.send(()).unwrap();
-                    wait_for_replacement.recv_timeout(Duration::from_secs(5)).unwrap();
+                    wait_for_replacement
+                        .recv_timeout(Duration::from_secs(5))
+                        .unwrap();
                     Some(red)
                 })
             });
@@ -565,8 +617,38 @@ mod forgotten_tests {
             resume.send(()).unwrap();
             let _ = old.join().unwrap();
             let cached = label_art_with(root, &cart, |_, _, _, _| panic!("the new cache was lost"));
-            assert!(cached.as_ref() == Some(&new), "the old render overwrote the new cache");
+            assert!(
+                cached.as_ref() == Some(&new),
+                "the old render overwrote the new cache"
+            );
         });
+    }
+
+    #[test]
+    fn only_a_png_of_the_label_tree_is_a_card_label() {
+        let root = Path::new("card");
+        assert!(is_card_label(&root.join("Labels/NES/Zelda.png")));
+        assert!(is_card_label(&root.join("labels/nes/Zelda.PNG")));
+        for other in [
+            "Labels/NES/Zelda.jpg",
+            "Labels/Zelda.png",
+            "Labels/Atari/Zelda.png",
+        ] {
+            assert!(
+                !is_card_label(&root.join(other)),
+                "{other} taken for a label"
+            );
+        }
+        for other in [
+            "Cache/art/crc.txt",
+            "Cache/art/index.json",
+            "Cache/art/studio/real.png",
+        ] {
+            assert!(
+                !is_card_label(&root.join(other)),
+                "{other} taken for a label"
+            );
+        }
     }
 
     #[test]
@@ -578,7 +660,10 @@ mod forgotten_tests {
             "a game sent over the web dropped the learned dates"
         );
         let label = ["Labels", "GBA", "Emerald.png"].map(String::from);
-        assert!(forget_sent(d.path(), &label), "a label sent over the web kept its date");
+        assert!(
+            forget_sent(d.path(), &label),
+            "a label sent over the web kept its date"
+        );
     }
 }
 
@@ -592,7 +677,10 @@ mod stall_tests {
     static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
     fn held(root: &Path) -> bool {
-        HELD.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|r| r == root)
+        HELD.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|r| r == root)
     }
 
     pub(super) fn hold(root: &Path) {
@@ -606,7 +694,9 @@ mod stall_tests {
 
     impl Drop for Held {
         fn drop(&mut self) {
-            HELD.lock().unwrap_or_else(|e| e.into_inner()).retain(|r| r != &self.0);
+            HELD.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .retain(|r| r != &self.0);
         }
     }
 
@@ -624,7 +714,9 @@ mod stall_tests {
             tags: Vec::new(),
         };
         let root = d.path().to_path_buf();
-        HELD.lock().unwrap_or_else(|e| e.into_inner()).push(root.clone());
+        HELD.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(root.clone());
         let _held = Held(root.clone());
         let mut rebuild = Rebuild::start_with_stall(&root, vec![cart], Duration::from_millis(300));
         let began = Instant::now();

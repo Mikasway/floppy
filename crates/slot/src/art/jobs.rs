@@ -1177,7 +1177,10 @@ mod console_covers_tests {
         ));
         assert_eq!((landed, missed.len()), (1, 0), "the new scan did not land");
         let written = make::label_path(root, &cart);
-        assert!(written.is_file(), "the new label was retired with the old one");
+        assert!(
+            written.is_file(),
+            "the new label was retired with the old one"
+        );
         // Where case tells names apart (Linux on ext4), a.png was another file: it goes.
         let shelved = match one_file {
             true => cart,
@@ -1190,7 +1193,11 @@ mod console_covers_tests {
             }
         };
         let served = crate::label_cache::label_art(root, &shelved).unwrap();
-        assert_eq!(&served[..3], &[10, 10, 200], "the shelf served the old label");
+        assert_eq!(
+            &served[..3],
+            &[10, 10, 200],
+            "the shelf served the old label"
+        );
     }
 }
 

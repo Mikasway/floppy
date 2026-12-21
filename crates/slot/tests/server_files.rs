@@ -353,7 +353,9 @@ fn png_of(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
     let mut enc = png::Encoder::new(&mut out, w, h);
     enc.set_color(png::ColorType::Rgb);
     let mut writer = enc.write_header().unwrap();
-    writer.write_image_data(&rgb.repeat((w * h) as usize)).unwrap();
+    writer
+        .write_image_data(&rgb.repeat((w * h) as usize))
+        .unwrap();
     writer.finish().unwrap();
     out
 }
@@ -423,7 +425,11 @@ fn a_label_sent_under_another_case_is_drawn_again_without_a_rescan() {
     assert_eq!(upload(p, "/api/art/GBA", "emerald.png", &new).0, 200);
     let drawn = slot::label_cache::label_art(d.path(), &cart).unwrap();
     // Where case tells names apart, emerald.png is another file and the cart keeps its label.
-    let want = if one_file { [10, 10, 200] } else { [200, 10, 10] };
+    let want = if one_file {
+        [10, 10, 200]
+    } else {
+        [200, 10, 10]
+    };
     assert_eq!(&drawn[..3], &want, "the shelf drew the wrong label");
     server.stop();
 }
