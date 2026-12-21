@@ -320,6 +320,7 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
                     .or_else(|| app.studio_tex().and_then(|t| t.hand.clone()));
                 app.set_studio_tex(crate::app::StudioTex {
                     faces: texes,
+                    wells: faces.wells.clone(),
                     bare,
                     under,
                     w,

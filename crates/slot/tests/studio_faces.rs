@@ -37,6 +37,7 @@ fn job(gen: u64, shell: Option<ShellChoice>) -> PreviewJob {
         wheel: None,
         existing: None,
         look: None,
+        writing: false,
     }
 }
 
