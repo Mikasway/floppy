@@ -183,7 +183,17 @@ pub fn read_art(path: &Path) -> std::io::Result<Vec<u8>> {
 
 pub fn write_replacing(path: &Path, png: &[u8]) -> std::io::Result<()> {
     let part = write_part(path, png)?;
-    std::fs::rename(&part, path)
+    let done = std::fs::rename(&part, path);
+    if remembered_picture(path) {
+        crate::label_cache::forget_stamp(path);
+    }
+    done
+}
+
+/// A picture the shelf remembers between drawings: rewriting it must make the shelf forget it.
+/// Labels/<platform>/*.png only; any other file (CRC cache, json index) keeps the learned dates.
+fn remembered_picture(path: &Path) -> bool {
+    crate::label_cache::is_card_label(path)
 }
 
 #[cfg(test)]

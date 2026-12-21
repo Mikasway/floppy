@@ -1059,6 +1059,146 @@ mod console_covers_tests {
         assert_eq!(missed.first().map(String::as_str), Some(BLOCKED));
         assert_eq!(missed.len(), 2, "the next disc is counted too");
     }
+
+    fn png_of(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut w8 = enc.write_header().unwrap();
+        w8.write_image_data(&rgb.repeat((w * h) as usize)).unwrap();
+        w8.finish().unwrap();
+        out
+    }
+
+    #[test]
+    fn a_replaced_nes_label_is_not_served_from_the_cache_learned_at_boot() {
+        let _alone = floppy_set::alone_with_the_set();
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        let rom_bytes: Vec<u8> = (0..0x3000u32).map(|i| (i * 13) as u8).collect();
+        let rom_path = root.join("Games/NES/A.nes");
+        std::fs::create_dir_all(rom_path.parent().unwrap()).unwrap();
+        std::fs::write(&rom_path, &rom_bytes).unwrap();
+        let label = root.join("Labels/NES/A.png");
+        std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+        std::fs::write(&label, png_of(120, 200, [200, 10, 10])).unwrap();
+        let cart = Cart {
+            platform: Platform::Nes,
+            stem: "A".into(),
+            rom: rom_path,
+            label: Some(label.clone()),
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        // Boot: the label dates are learned, the shelf caches the old label.
+        crate::label_cache::learn_stamps(root);
+        let old = crate::label_cache::label_art(root, &cart).unwrap();
+        // Tools, Replace the pictures: the set's scan is written over the label.
+        let crc = crc32fast::hash(&rom_bytes);
+        let set = format!(r#"{{"{crc:08x}":{{"support-texture":"files/ab/a.png"}}}}"#);
+        let fetch = |url: &str| match url.strip_prefix(floppy_set::FLOPPY_ART) {
+            Some("NES.json") => Ok(set.clone().into_bytes()),
+            Some("files/ab/a.png") => Ok(png_of(365, 600, [10, 10, 200])),
+            _ => Err(UpdateFail::Download),
+        };
+        let (tx, _rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        assert!(console_covers(
+            root,
+            std::slice::from_ref(&cart),
+            true,
+            &|| false,
+            &fetch,
+            &tx,
+            &mut landed,
+            &mut missed,
+        ));
+        assert_eq!((landed, missed.len()), (1, 0), "the new scan did not land");
+        // Back on the shelf: the face is drawn again.
+        let served = crate::label_cache::label_art(root, &cart).unwrap();
+        let _ = std::fs::remove_file(crate::label_cache::cache_path(root, &cart));
+        let truth = crate::label_cache::label_art(root, &cart).unwrap();
+        assert_ne!(old, truth, "the new scan draws the same face");
+        assert!(
+            served == truth,
+            "the shelf served the old label from the cache"
+        );
+    }
+
+    /// On the card (FAT) `a.png` and `A.png` are one file: the label written for `A.nes`
+    /// replaces the old one, which must not be retired after it.
+    #[test]
+    fn a_replaced_label_named_in_another_case_is_kept_and_redrawn() {
+        let _alone = floppy_set::alone_with_the_set();
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path();
+        std::fs::write(root.join("x"), b"").unwrap();
+        let one_file = root.join("X").exists();
+        let rom_bytes: Vec<u8> = (0..0x3000u32).map(|i| (i * 17) as u8).collect();
+        let rom_path = root.join("Games/NES/A.nes");
+        std::fs::create_dir_all(rom_path.parent().unwrap()).unwrap();
+        std::fs::write(&rom_path, &rom_bytes).unwrap();
+        let label = root.join("Labels/NES/a.png");
+        std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+        std::fs::write(&label, png_of(120, 200, [200, 10, 10])).unwrap();
+        let cart = Cart {
+            platform: Platform::Nes,
+            stem: "A".into(),
+            rom: rom_path,
+            label: Some(label.clone()),
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        crate::label_cache::learn_stamps(root);
+        crate::label_cache::label_art(root, &cart).unwrap();
+        let crc = crc32fast::hash(&rom_bytes);
+        let set = format!(r#"{{"{crc:08x}":{{"support-texture":"files/ab/a.png"}}}}"#);
+        let fetch = |url: &str| match url.strip_prefix(floppy_set::FLOPPY_ART) {
+            Some("NES.json") => Ok(set.clone().into_bytes()),
+            Some("files/ab/a.png") => Ok(png_of(365, 600, [10, 10, 200])),
+            _ => Err(UpdateFail::Download),
+        };
+        let (tx, _rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        assert!(console_covers(
+            root,
+            std::slice::from_ref(&cart),
+            true,
+            &|| false,
+            &fetch,
+            &tx,
+            &mut landed,
+            &mut missed,
+        ));
+        assert_eq!((landed, missed.len()), (1, 0), "the new scan did not land");
+        let written = make::label_path(root, &cart);
+        assert!(
+            written.is_file(),
+            "the new label was retired with the old one"
+        );
+        // Where case tells names apart (Linux on ext4), a.png was another file: it goes.
+        let shelved = match one_file {
+            true => cart,
+            false => {
+                assert!(!label.exists(), "the old label was left beside the new one");
+                Cart {
+                    label: Some(written),
+                    ..cart
+                }
+            }
+        };
+        let served = crate::label_cache::label_art(root, &shelved).unwrap();
+        assert_eq!(
+            &served[..3],
+            &[10, 10, 200],
+            "the shelf served the old label"
+        );
+    }
 }
 
 fn run_boxes(root: &Path, cancel: &AtomicBool, tx: &Sender<ArtEvent>) {
