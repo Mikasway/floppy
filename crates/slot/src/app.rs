@@ -570,6 +570,11 @@ enum NetNotice {
     SignOutFailed,
 }
 
+/// Width of the update progress track, as a share of the cart picture.
+pub const UPDATE_TRACK_WIDTH: f32 = 0.56;
+/// Top of the update progress track, as a share of the cart picture height.
+pub const UPDATE_TRACK_TOP: f32 = 0.76;
+
 #[derive(Debug, Clone, Copy)]
 pub struct UpdateCart {
     pub cart: TexId,
@@ -14928,24 +14933,18 @@ impl App {
     }
 
     fn draw_update_progress(&self, at: Placed, out: &mut Vec<Draw>) {
-        let w = (at.w * 0.56).round();
+        let w = (at.w * UPDATE_TRACK_WIDTH).round();
         let x = self.canvas().centred(w).round();
-        let y = (at.y + at.h * 0.76).round();
-        for (w, colour) in [
-            (w, [0.20, 0.23, 0.26, 1.0]),
-            (
-                (w * self.update_progress().unwrap_or(0.0)).round(),
-                [0.94, 0.78, 0.31, 1.0],
-            ),
+        let y = (at.y + at.h * UPDATE_TRACK_TOP).round();
+        let gold = |c: [u8; 3]| [c[0], c[1], c[2], 255].map(|v| v as f32 / 255.0);
+        let filled = (w * self.update_progress().unwrap_or(0.0)).round();
+        for (w, y, h, colour) in [
+            (w, y, 4.0, [0.20, 0.23, 0.26, 1.0]),
+            (filled, y, 4.0, gold(slot_ui::CHECK_INK)),
+            (filled, y + 3.0, 1.0, gold(slot_ui::CHECK_SHADE)),
         ] {
             if w > 0.0 {
-                out.push(Draw::Rect {
-                    x,
-                    y,
-                    w,
-                    h: 4.0,
-                    colour,
-                });
+                out.push(Draw::Rect { x, y, w, h, colour });
             }
         }
     }

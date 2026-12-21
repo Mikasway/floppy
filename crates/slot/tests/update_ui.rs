@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, CLOCK_IS_SET};
-use slot::app::{App, Phase, UpdateCart, UpdateScene};
+use slot::app::{App, Phase, UpdateCart, UpdateScene, UPDATE_TRACK_TOP, UPDATE_TRACK_WIDTH};
 use slot::build_info::Build;
 use slot::core_picker::{CLOSE_MS, HOP_MS, OPEN_MS};
 use slot::update::{Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs};
@@ -220,9 +220,9 @@ fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
     jobs.send(&mut a, UpdateEvent::Progress(2_000));
     let draws = check(&a);
     let rest = slot_ui::shelf_cart(a.canvas());
-    let track = (rest.w * 0.56).round();
+    let track = (rest.w * UPDATE_TRACK_WIDTH).round();
     let left = a.canvas().centred(track).round();
-    let top = (rest.y + rest.h * 0.76).round();
+    let top = (rest.y + rest.h * UPDATE_TRACK_TOP).round();
     let widths: Vec<_> = draws.iter().filter_map(|d| match d {
         Draw::Rect { x, y, w, h, .. } if (*x, *y, *h) == (left, top, 4.0) => Some(*w),
         _ => None,
