@@ -14887,7 +14887,10 @@ impl App {
                 });
                 let (left, right) =
                     seen.fold((f32::MAX, f32::MIN), |(l, r), (a, b)| (l.min(a), r.max(b)));
-                let shift = canvas.w / 2.0 - (left + right) / 2.0;
+                let shift = match offers.len() {
+                    1 => 0.0,
+                    _ => canvas.w / 2.0 - (left + right) / 2.0,
+                };
                 let rests: Vec<Placed> = boxes
                     .into_iter()
                     .map(|at| Placed {
