@@ -35,6 +35,7 @@ mod icon;
 mod keyboard;
 mod label_anchor;
 mod label_shape;
+pub use label_shape::forget_label_dims;
 mod link_art;
 mod network_menu;
 mod list_parts;
