@@ -4200,6 +4200,13 @@ impl App {
         self.auto.shelf(i).map(|s| (s.name(), s.emblem()))
     }
 
+    /// The trophy counter's face when the wall shows it: not while picking or editing, when
+    /// the plugged slot and its legends take the footer. The series header leaves it room.
+    pub fn shown_trophy_plate(&self) -> Option<(TexId, u32, u32)> {
+        let editing = self.edit.is_some() && self.core_picker_shown().is_none();
+        self.ach.plate_face().filter(|_| !editing)
+    }
+
     pub fn set_series_header_face(&mut self, face: Option<(TexId, u32, u32)>) {
         self.series_header = face;
     }
@@ -9313,7 +9320,12 @@ impl App {
                         slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
                     }
                     self.draw_kid_icon(out);
-                    slot_ui::draw_trophy_plate(self.canvas(), self.ach.plate_face(), out);
+                    // Never over the series header: hidden rather.
+                    let header = self.series_header.filter(|_| self.on_auto());
+                    let plate = self.shown_trophy_plate().filter(|plate| {
+                        slot_ui::trophy_plate_clear_of(self.canvas(), *plate, header)
+                    });
+                    slot_ui::draw_trophy_plate(self.canvas(), plate, out);
                 }
                 if let Some(picker) = self.core_picker_shown() {
                     let lift = lift_of(picker.openness(self.now()));

@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use slot_ui::text::set_pixel;
 use slot_ui::{
-    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
+    check_face, draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
     series_header_rect, Canvas, Draw, Emblem, TexId, UndoFace, HEADER_H,
 };
 
@@ -299,4 +299,22 @@ fn pixel_mode_keeps_the_frame_and_its_geometry() {
     }
     let (first, _) = ink_columns(&pixel, 33 + 22);
     assert!(first >= 33 + 22 + 14);
+}
+
+#[test]
+fn the_finished_check_is_in_the_gold_of_a_finished_games_check() {
+    let _g = classic();
+    let check = check_face(1);
+    let gold: std::collections::HashSet<[u8; 3]> =
+        check.rgba.chunks(4).filter(|p| p[3] == 255).map(|p| [p[0], p[1], p[2]]).collect();
+    let (rgba, w, h) = emblem_pixels(Emblem::Finished).unwrap();
+    assert_eq!((w, h), (28, 22));
+    let colours: std::collections::HashSet<[u8; 3]> =
+        rgba.chunks(4).filter(|p| p[3] == 255).map(|p| [p[0], p[1], p[2]]).collect();
+    assert_eq!(colours, gold, "not the check's gold and rim, every one of them");
+    // The header carries it: its gold, not the old green.
+    let f = series_header_face("Completed", Some(Emblem::Finished), WIDE);
+    let green = (0..f.h).any(|y| (0..f.w).any(|x| px(&f, x, y)[..3] == [106, 224, 106]));
+    assert!(!green, "still green");
+    assert!((0..f.h).any(|y| (0..f.w).any(|x| px(&f, x, y)[..3] == [0xff, 0xd2, 0x3f])));
 }

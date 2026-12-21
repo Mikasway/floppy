@@ -10,7 +10,7 @@ use crate::text;
 /// no top side: the ground runs up off the screen.
 pub const HEADER_H: u32 = 40;
 /// The ground the emblem and the name sit in: the frame's height less its three bottom layers.
-const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
+pub(crate) const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
 /// From the frame's outer edge to the emblem (or the name), and from the emblem to the name.
 const HEADER_PAD: u32 = 33;
 const EMBLEM_GAP: u32 = 14;
@@ -83,9 +83,14 @@ fn emblem_png(emblem: Emblem) -> &'static [u8] {
     }
 }
 
-/// The emblem at its own size, never scaled: RGBA, width, height.
+/// The emblem at its own size, never scaled: RGBA, width, height. Finished's check in the gold
+/// of a finished game's check, on its grid of 2-pixel squares.
 pub fn emblem_pixels(emblem: Emblem) -> Option<(Vec<u8>, u32, u32)> {
-    crate::decode_png_bytes(emblem_png(emblem))
+    let (mut rgba, w, h) = crate::decode_png_bytes(emblem_png(emblem))?;
+    if emblem == Emblem::Finished {
+        crate::icon::gild(&mut rgba, w, h, 2);
+    }
+    Some((rgba, w, h))
 }
 
 /// The header: the frame, the emblem on the left, the name (upper case, as given: already in
@@ -180,7 +185,7 @@ fn cut_to(font: &fontdue::Font, line: &str, px: f32, tracking: f32, room: f32) -
 /// The frame, outside in: rim, gold (its lowest rows in shade), fillet, ground. Each layer is
 /// drawn whole as if the frame went on above the top edge, which cuts its top side and top
 /// corners off: only the sides and the bottom show, its bottom corners cut.
-fn frame(rgba: &mut [u8], w: u32, h: u32) {
+pub(crate) fn frame(rgba: &mut [u8], w: u32, h: u32) {
     use look::*;
     let (w, h) = (w as i32, h as i32);
     let (cut, l, shade) = (CUT as i32, LAYER as i32, GOLD_SHADE_H as i32);
@@ -299,6 +304,18 @@ impl SetName {
             }
         }
     }
+}
+
+/// The least room between the header and the trophy counter at the top right.
+const COUNTER_GAP: f32 = 6.0;
+
+/// The width to set the header for on a canvas `canvas_w` wide: the canvas', or, with the
+/// trophy counter shown (`counter`: how far in from the right edge it reaches), less what keeps
+/// the centred header clear of it on both sides. A long name is then cut sooner, never covered.
+pub fn series_header_room(canvas_w: f32, counter: Option<f32>) -> f32 {
+    counter.map_or(canvas_w, |taken| {
+        (canvas_w - 2.0 * (taken + COUNTER_GAP) + CANVAS_ROOM).min(canvas_w)
+    })
 }
 
 /// Where the header goes: centred, hanging from the top edge.

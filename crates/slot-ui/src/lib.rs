@@ -54,7 +54,7 @@ mod refusal;
 mod series_header;
 pub use series_header::{
     draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
-    series_header_rect,
+    series_header_rect, series_header_room,
     Emblem, HEADER_H,
 };
 mod shelf;
@@ -79,9 +79,9 @@ mod toast;
 mod umd_disc;
 
 pub use achievements::{
-    achievement_badge_face, draw_trophy_plate, draw_unlock_popup, gauge_lit, sheet_header_face,
-    sheet_mark_face, trophy_badge_face, trophy_plate_face, trophy_plate_rect, unlock_popup_face,
-    AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
+    achievement_badge_face, draw_trophy_plate, draw_unlock_popup, sheet_header_face,
+    sheet_mark_face, trophy_badge_face, trophy_plate_clear_of, trophy_plate_face,
+    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
 };
 pub use art::decode as decode_png;
 pub use backdrop::{
