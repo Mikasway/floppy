@@ -14,6 +14,7 @@ const DIR: &str = "Cache/Labels";
 const EXT: &str = "lz4";
 const OLD_EXT: &str = "rgba";
 const LANCZOS_DIR: &str = "Lanczos3";
+const UMD_DIR: &str = "Umd";
 const MAGIC: &[u8; 4] = b"SLC3";
 const HEAD: usize = 32;
 const STALL: Duration = Duration::from_secs(20);
@@ -189,7 +190,10 @@ fn remove_cached_label(src: &Path) {
         file.push(name);
         failed = failed.or(remove_cache_file(&dir.join(&file)));
         if platform == Platform::Ps1 {
-            failed = failed.or(remove_cache_file(&dir.join(LANCZOS_DIR).join(file)));
+            failed = failed.or(remove_cache_file(&dir.join(LANCZOS_DIR).join(&file)));
+        }
+        if platform == Platform::Psp {
+            failed = failed.or(remove_cache_file(&dir.join(UMD_DIR).join(&file)));
         }
     }
     // A cache file that cannot go (a card mounted read-only) would be served again: say so,
@@ -296,7 +300,7 @@ fn label_art_with(
         eprintln!("slot: label cache: {}: {e}", cached.display());
     }
     let _ = std::fs::remove_file(cached.with_extension(OLD_EXT));
-    if let Some(old) = block_averaged(root, cart) {
+    if let Some(old) = cached_before(root, cart) {
         let _ = std::fs::remove_file(old.with_extension(OLD_EXT));
         let _ = std::fs::remove_file(old);
     }
@@ -318,7 +322,8 @@ pub fn fresh(root: &Path, cart: &Cart) -> bool {
             Ok((head, f.metadata()?.len()))
         })
         .is_ok_and(|(head, len)| {
-            body_len(&head, stamp, w, h, whole_face(cart)).is_some_and(|(_, body)| len == (HEAD + body) as u64)
+            body_len(&head, stamp, w, h, whole_face(cart))
+                .is_some_and(|(_, body)| len == (HEAD + body) as u64)
         })
 }
 
@@ -348,12 +353,14 @@ pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
         ""
     };
     // A PlayStation disc print shrunk with Lanczos3 is cached in a folder of its own, apart from
-    // one block-averaged before: no stem holds a `/`, so no old cache name can land in it.
+    // one block-averaged before; a PSP game's picture too, apart from the cut-out discs cached
+    // as labels before (see `whole_face`): no stem holds a `/`, so no old cache name can land
+    // in it, and each is cached again once.
     let dir = root.join(DIR).join(cart.platform.dir_name());
-    let dir = if cart.platform == Platform::Ps1 {
-        dir.join(LANCZOS_DIR)
-    } else {
-        dir
+    let dir = match cart.platform {
+        Platform::Ps1 => dir.join(LANCZOS_DIR),
+        Platform::Psp => dir.join(UMD_DIR),
+        _ => dir,
     };
     dir.join(format!("{}{fit}.{EXT}", cart.stem))
 }
@@ -364,9 +371,10 @@ fn cache_name(root: &Path, cart: &Cart) -> String {
         .map_or_else(String::new, |n| n.to_string_lossy().to_lowercase())
 }
 
-/// Where a PlayStation disc print was cached block-averaged, before Lanczos3.
-fn block_averaged(root: &Path, cart: &Cart) -> Option<PathBuf> {
-    (cart.platform == Platform::Ps1).then(|| {
+/// Where a PlayStation disc print was cached block-averaged, before Lanczos3, and a PSP game's
+/// picture before a cut-out disc was cached as the UMD's whole face.
+fn cached_before(root: &Path, cart: &Cart) -> Option<PathBuf> {
+    matches!(cart.platform, Platform::Ps1 | Platform::Psp).then(|| {
         root.join(DIR)
             .join(cart.platform.dir_name())
             .join(format!("{}.{EXT}", cart.stem))
@@ -469,7 +477,9 @@ fn stamp_of(meta: &std::fs::Metadata) -> Stamp {
 /// or the whole face's RGBA when it is larger.
 fn cache_bound(w: u32, h: u32, face: Option<(u32, u32)>) -> u64 {
     let rgb = (w as usize).saturating_mul(h as usize).saturating_mul(3);
-    let rgba = face.map_or(0, |(fw, fh)| (fw as usize).saturating_mul(fh as usize).saturating_mul(4));
+    let rgba = face.map_or(0, |(fw, fh)| {
+        (fw as usize).saturating_mul(fh as usize).saturating_mul(4)
+    });
     (HEAD + lz4_flex::block::get_maximum_output_size(rgb.max(rgba))) as u64
 }
 
