@@ -14,7 +14,6 @@ mod bindings;
 mod card_photo;
 pub mod cart_shell;
 mod cheats;
-mod collections;
 mod config;
 mod core;
 pub mod gb;
@@ -31,6 +30,8 @@ pub mod overlay;
 mod platform;
 mod ring;
 mod scan;
+mod series;
+mod series_checks;
 mod shots;
 mod slot_state;
 mod stamp;
@@ -52,10 +53,6 @@ pub use neo_geo::{
 };
 pub use card_photo::{card_photo, is_card_photo, CARD_PHOTO_SUFFIX};
 pub use cart_shell::{Outline, ShellChoice, ShellFinish, CART_SHELL_FILE, LABELS_SHELL_FILE};
-pub use collections::{
-    delete_collection, name_ok, read_collections, write_collection, write_order, Collection,
-    COLLECTIONS_DIR, ORDER_FILE,
-};
 pub use config::{move_config, CONFIG_DIR};
 pub use core::{
     core_for_platform, default_snes_core, read_selected_cores, set_default_snes_core,
@@ -77,6 +74,8 @@ pub use scan::{
     clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, sort_key, Cart,
     StoreError,
 };
+pub use series::{game_key, group_series, release_year, series_of, Series, SeriesGame};
+pub use series_checks::{SeriesChecks, FINISHED_CHECK};
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
     bezel_for_scale, bezel_scale, legacy_turbo_off, read_slot_state, write_slot_state, Appearance,

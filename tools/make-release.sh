@@ -1,12 +1,15 @@
 #!/bin/sh
 # Builds a Floppy release for the H700 handhelds:
 #
-#   tools/make-release.sh VERSION [BASE]
+#   PPSSPP_SDL=DIR tools/make-release.sh VERSION [BASE]
 #
 # VERSION   x.y.z, newer than the last release (the console compares them as numbers).
 # BASE      a folder or a zip holding what Floppy ships besides its own binary: the
 #           console cores in System/, BIOS/PPSSPP... Default: the latest
 #           release on GitHub, downloaded.
+# PPSSPP_SDL  (required) a folder holding Floppy's own PPSSPPSDL and its assets-1.20.4/,
+#           as cores/ppsspp/build-sdl.sh makes them in WORKDIR/out: they replace the base's in
+#           System/PPSSPP. The base's older System/PPSSPP/assets/ stays.
 #
 # The official slot v1.16.0 release gives every file of slot's own (mGBA, gpSP, Gambatte, the
 # web server...): an update replaces System/ with the zip's, so the zip must hold all of it.
@@ -28,6 +31,16 @@ REPO="Mikasway/floppy"
 OFFICIAL="https://github.com/slot-cfw/slot/releases/download/v1.16.0/slot-v1.16.0-h700.zip"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PPSSPP_SDL="${PPSSPP_SDL:-}"
+if [ ! -f "$PPSSPP_SDL/PPSSPPSDL" ] || [ ! -d "$PPSSPP_SDL/assets-1.20.4" ]; then
+	echo "PPSSPP_SDL must be a folder holding PPSSPPSDL and assets-1.20.4/ (cores/ppsspp/build-sdl.sh makes them)" >&2
+	exit 1
+fi
+PPSSPP_SDL="$(cd "$PPSSPP_SDL" && pwd)"
+if grep -q deeplayer "$PPSSPP_SDL/PPSSPPSDL"; then
+	echo "$PPSSPP_SDL/PPSSPPSDL is Anbernic's PPSSPP, not Floppy's build (cores/ppsspp/build-sdl.sh)" >&2
+	exit 1
+fi
 OUT="$ROOT/target-release"
 rm -rf "$OUT"
 mkdir -p "$OUT/unpack"
@@ -66,6 +79,13 @@ cp -R "$ROOT/card/System/." "$TREE/System/"
 cp "$ROOT/licenses/"*.txt "$TREE/System/licenses/"
 python3 "$ROOT/tools/build-geolith.py" --work "$OUT/unpack/geolith" \
 	--output "$TREE/System/geolith_libretro.so"
+# Floppy's own PPSSPPSDL and its assets, over the base's.
+mkdir -p "$TREE/System/PPSSPP"
+rm -rf "$TREE/System/PPSSPP/assets-1.20.4"
+cp "$PPSSPP_SDL/PPSSPPSDL" "$TREE/System/PPSSPP/PPSSPPSDL"
+cp -R "$PPSSPP_SDL/assets-1.20.4" "$TREE/System/PPSSPP/assets-1.20.4"
+sha="$(sha256sum "$TREE/System/PPSSPP/PPSSPPSDL")" || exit 1
+echo "PPSSPPSDL sha256 (for the release notes): ${sha%% *}"
 # The French readme at the root of the zip is the repo's, not the base's.
 cp "$ROOT/card/LISEZMOI.txt" "$TREE/LISEZMOI.txt"
 
@@ -90,7 +110,8 @@ git diff 8fbc6084ece5bc9b4b18a0fb6ef423df21606f49..HEAD -- . ':(exclude)card/Sys
 for need in slot launch_frontend.sh mgba_libretro.so gpsp_libretro.so gambatte_libretro.so \
 	fceumm_libretro.so nestopia_libretro.so snes9x2005_plus_libretro.so snes9x_libretro.so pcsx_rearmed_libretro.so \
 	genesis_plus_gx_libretro.so geolith_libretro.so psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
-	gg-cart-labels.txt famicom-cart-labels.txt dev/dropbearmulti dev/ssh.sh; do
+	gg-cart-labels.txt famicom-cart-labels.txt dev/dropbearmulti dev/ssh.sh \
+	PPSSPP/PPSSPPSDL PPSSPP/assets-1.20.4/ui_images/buttons.svg; do
 	[ -f "$TREE/System/$need" ] || { echo "missing System/$need" >&2; exit 1; }
 done
 

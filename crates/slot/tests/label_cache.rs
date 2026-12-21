@@ -112,30 +112,8 @@ fn a_rebuild_caches_every_stale_label_and_counts_to_the_end() {
     assert!(stale(d.path(), carts.iter()).is_empty());
 }
 
-#[test]
-fn a_rebuild_that_stops_moving_lets_the_shelf_come_up() {
-    let d = tempfile::tempdir().unwrap();
-    let mut cart = cart_with_label(d.path(), [10, 10, 10]);
-    let stuck = d.path().join("Labels/GBA/Stuck.png");
-    let made = std::process::Command::new("mkfifo")
-        .arg(&stuck)
-        .status()
-        .unwrap();
-    assert!(made.success());
-    cart.stem = "Stuck".into();
-    cart.label = Some(stuck);
-    let mut rebuild =
-        Rebuild::start_with_stall(d.path(), vec![cart], std::time::Duration::from_millis(300));
-    let began = std::time::Instant::now();
-    while !rebuild.stalled() {
-        assert!(
-            began.elapsed().as_secs() < 5,
-            "a label read that never returned held the screen"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    assert!(!rebuild.finished());
-}
+// a_rebuild_that_stops_moving_lets_the_shelf_come_up lives in label_cache.rs: it holds the
+// rebuild through a test-only gate, which only the library's own tests can reach.
 
 #[test]
 fn a_rebuild_that_keeps_moving_is_not_stalled() {
@@ -353,6 +331,21 @@ fn a_ps1_disc_cache_is_never_taken_for_another_disc_block_averaged_one() {
     assert!(stale(d.path(), [&x, &x_l3].into_iter()).is_empty());
 }
 
+#[test]
+fn a_cache_drawn_before_super_nintendo_labels_kept_their_top_is_redrawn() {
+    let d = tempfile::tempdir().unwrap();
+    let cart = cart_with_label(d.path(), [30, 60, 200]);
+    let cached = cache_path(d.path(), &cart);
+    std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    let mut old = block_averaged_cache(&cart, [1, 2, 3]);
+    old[..4].copy_from_slice(b"SLC2");
+    std::fs::write(&cached, &old).unwrap();
+    assert!(!fresh(d.path(), &cart), "an SLC2 cache counted as fresh");
+    let art = label_art(d.path(), &cart).unwrap();
+    assert_eq!(&art[..3], &[30, 60, 200], "the SLC2 cache was read back");
+    assert!(fresh(d.path(), &cart), "the label was not cached again");
+}
+
 /// A cache in the current format, for the label as it stands, holding one colour.
 fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     let meta = std::fs::metadata(cart.label.as_ref().unwrap()).unwrap();
@@ -365,7 +358,7 @@ fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     let (w, h) = label_size(cart);
     let px: Vec<u8> = (0..w * h).flat_map(|_| rgb).collect();
     let body = lz4_flex::block::compress(&px);
-    let mut bytes = b"SLC2".to_vec();
+    let mut bytes = b"SLC3".to_vec();
     bytes.extend_from_slice(&meta.len().to_le_bytes());
     bytes.extend_from_slice(&mtime.to_le_bytes());
     bytes.extend_from_slice(&w.to_le_bytes());
@@ -373,4 +366,51 @@ fn block_averaged_cache(cart: &Cart, rgb: [u8; 3]) -> Vec<u8> {
     bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
     bytes.extend_from_slice(&body);
     bytes
+}
+
+#[test]
+fn a_label_replaced_at_the_same_date_and_size_is_drawn_again() {
+    fn png(rgb: [u8; 3]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut encoder = png::Encoder::new(&mut out, 4, 4);
+        encoder.set_color(png::ColorType::Rgb);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&rgb.repeat(16)).unwrap();
+        writer.finish().unwrap();
+        out
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let label = root.path().join("Labels/NES/Zelda.png");
+    std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+    let cart = slot_store::Cart {
+        platform: slot_store::Platform::Nes,
+        stem: "Zelda".into(),
+        rom: root.path().join("Games/NES/Zelda.nes"),
+        label: Some(label.clone()),
+        title: String::new(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    };
+    let old = png([200, 10, 10]);
+    let new = png([10, 10, 200]);
+    assert_eq!(old.len(), new.len());
+    std::fs::write(&label, old).unwrap();
+    let modified = std::fs::metadata(&label).unwrap().modified().unwrap();
+    slot::label_cache::learn_stamps(root.path());
+    let before = slot::label_cache::label_art(root.path(), &cart).unwrap();
+    slot::art::make::write_replacing(&label, &new).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&label)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    assert_eq!(std::fs::read(&label).unwrap(), new);
+    let after = slot::label_cache::label_art(root.path(), &cart).unwrap();
+    assert!(
+        before != after,
+        "cached red label was served after equal-stamp blue replacement"
+    );
 }

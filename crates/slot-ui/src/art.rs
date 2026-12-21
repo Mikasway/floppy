@@ -11,13 +11,25 @@ pub fn cover_bytes(bytes: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn cover_rgba(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Option<Vec<u8>> {
+    cover_rgba_at(src, sw, sh, w, h, 0.5)
+}
+
+/// `cover_rgba` with the rows it keeps placed by `top`: 0.5 centred, 0.0 from the top edge.
+pub(crate) fn cover_rgba_at(
+    src: &[u8],
+    sw: u32,
+    sh: u32,
+    w: u32,
+    h: u32,
+    top: f32,
+) -> Option<Vec<u8>> {
     if sw == 0 || sh == 0 {
         return None;
     }
 
     let scale = (w as f32 / sw as f32).max(h as f32 / sh as f32);
     let ox = (sw as f32 - w as f32 / scale) / 2.0;
-    let oy = (sh as f32 - h as f32 / scale) / 2.0;
+    let oy = (sh as f32 - h as f32 / scale) * top;
 
     let mut out = vec![0u8; (w * h * 4) as usize];
     for y in 0..h {
@@ -65,8 +77,24 @@ pub(crate) fn box_average(
     out
 }
 
+/// The most a picture file may weigh: a wallpaper, a bezel or a label past it is no picture the
+/// shelf draws, and none the studio keeps.
+pub const MAX_PICTURE_BYTES: u64 = 64 << 20;
+
+/// The widest or tallest picture decoded: twice the biggest label of the floppy-art set
+/// (3830x2123).
+const MAX_SIDE: u32 = 8192;
+/// The most pixels decoded, 64 MB once in RGBA: twice that same label (8.1 million). A picture of
+/// a few hundred bytes can claim 65535x65535, gigabytes the console does not have.
+const MAX_PIXELS: u64 = 16 * 1024 * 1024;
+
+/// Whether a picture of this size may be decoded, read from its header before any pixel is.
+pub fn decodable(width: u32, height: u32) -> bool {
+    width <= MAX_SIDE && height <= MAX_SIDE && u64::from(width) * u64::from(height) <= MAX_PIXELS
+}
+
 pub fn decode(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
-    let bytes = std::fs::read(path).ok()?;
+    let bytes = crate::plain_file::read(path, MAX_PICTURE_BYTES).ok()?;
     decode_png_bytes(&bytes)
 }
 
@@ -77,6 +105,10 @@ pub fn decode_png_bytes(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     dec.set_limits(png::Limits { bytes: 64 << 20 });
 
     let mut reader = dec.read_info().ok()?;
+    // The decoder's limits hold its own buffers, not the picture: its size is checked here.
+    if !decodable(reader.info().width, reader.info().height) {
+        return None;
+    }
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let src = &buf[..info.buffer_size()];
@@ -195,5 +227,53 @@ fn unpremultiply(rgba: &mut [u8]) {
         for c in &mut px[..3] {
             *c = ((*c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8;
         }
+    }
+}
+
+#[cfg(test)]
+mod read_bound_tests {
+    use super::*;
+
+    fn tiny_png() -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, 2, 2);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .unwrap()
+                .write_image_data(&[200u8; 16])
+                .unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn a_picture_file_past_the_bound_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wallpaper.png");
+        std::fs::write(&path, tiny_png()).unwrap();
+        assert!(decode(&path).is_some(), "control: a small picture decodes");
+        // Zeros after the picture: the decoder stops at its end, only the read's bound sees them.
+        let mut bytes = tiny_png();
+        bytes.resize((64 << 20) + 1, 0);
+        std::fs::write(&path, &bytes).unwrap();
+        assert!(decode(&path).is_none());
+    }
+
+    #[test]
+    fn a_picture_too_wide_is_not_decoded() {
+        // 8200x8: few pixels, but wider than any picture is decoded.
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, 8200, 8);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .unwrap()
+                .write_image_data(&[0u8; 8200 * 8 * 4])
+                .unwrap();
+        }
+        assert!(decode_png_bytes(&out).is_none());
     }
 }

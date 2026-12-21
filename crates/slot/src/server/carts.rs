@@ -14,7 +14,7 @@ use super::{Reply, Request};
 use crate::label_cache;
 
 const MAX_RENDERS: usize = 2;
-const RENDER_VERSION: u32 = 1;
+const RENDER_VERSION: u32 = 3;
 const STOP_POLL: Duration = Duration::from_millis(50);
 const HASH_LEN: usize = 16;
 

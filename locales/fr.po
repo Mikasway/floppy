@@ -144,12 +144,6 @@ msgstr "À propos"
 msgid "Accept Self-Signed"
 msgstr "Accepter auto-signé"
 
-msgid "Add"
-msgstr "Ajouter"
-
-msgid "Add to which collection?"
-msgstr "Ajouter à quelle collection ?"
-
 msgid "Added"
 msgstr "Ajoutées"
 
@@ -176,6 +170,9 @@ msgstr "Australie"
 
 msgid "Authenticating"
 msgstr "Authentification"
+
+msgid "Auto Collections"
+msgstr "Collections automatiques"
 
 msgid "Auto-Join"
 msgstr "Connexion auto"
@@ -285,6 +282,9 @@ msgstr "Fermer"
 msgid "Color Correction"
 msgstr "Correction couleur"
 
+msgid "Completed"
+msgstr "Terminés"
+
 msgid "Connect"
 msgstr "Connecter"
 
@@ -371,9 +371,6 @@ msgstr "Échec du téléchargement"
 
 msgid "Download kept failing"
 msgstr "Le téléchargement échoue sans cesse"
-
-msgid "Drop"
-msgstr "Poser"
 
 msgid "End Link"
 msgstr "Terminer la liaison"
@@ -651,12 +648,6 @@ msgstr "ROM multi-fichiers non prises en charge"
 msgid "NO WI-FI"
 msgstr "PAS DE WI-FI"
 
-msgid "Name already exists, use a different name"
-msgstr "Ce nom existe déjà, choisissez-en un autre"
-
-msgid "Name not allowed, use a different name"
-msgstr "Nom non autorisé, choisissez-en un autre"
-
 msgid "Netherlands"
 msgstr "Pays-Bas"
 
@@ -668,9 +659,6 @@ msgstr "Nom du réseau"
 
 msgid "Network forgotten"
 msgstr "Réseau oublié"
-
-msgid "New Collection"
-msgstr "Nouvelle collection"
 
 msgid "Nickname"
 msgstr "Surnom"
@@ -815,9 +803,6 @@ msgstr "Récents"
 
 msgid "Recording"
 msgstr "Enregistrement"
-
-msgid "Remove"
-msgstr "Retirer"
 
 msgid "Repair"
 msgstr "Réparer"
@@ -1124,12 +1109,6 @@ msgstr "Annuler sauvegarde"
 
 msgid "Unselect"
 msgstr "Désélectionner"
-
-msgid "Move here"
-msgstr "Placer ici"
-
-msgid "Hold: Remove"
-msgstr "Long : retirer"
 
 msgid "Visibility"
 msgstr "Visibilité"
@@ -1525,40 +1504,12 @@ msgid "{n} selected"
 msgstr "{n} sélectionnées"
 
 #. template
-msgid "Added {} to {}"
-msgstr "{} ajoutés à {}"
-
-#. template
-msgid "Added to {}"
-msgstr "Ajouté à {}"
-
-#. template
-msgid "Add {}"
-msgstr "Ajouter {}"
-
-#. template
 msgid "Delete {} screenshots?"
 msgstr "Supprimer {} captures ?"
 
 #. template
 msgid "Forget {}?"
 msgstr "Oublier {} ?"
-
-#. template
-msgid "Move {}"
-msgstr "Déplacer {}"
-
-#. template
-msgid "Remove last game from {}?"
-msgstr "Retirer le dernier jeu de {} ?"
-
-#. template
-msgid "Remove from {}?"
-msgstr "Retirer de {} ?"
-
-#. template
-msgid "Removed from {}"
-msgstr "Retiré de {}"
 
 #. template
 msgid "RomM refused the request ({})"

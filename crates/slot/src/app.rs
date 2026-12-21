@@ -9,7 +9,7 @@ use slot_retro::LinkChannel;
 use slot_store::{
     format_stamp, parse_stamp, read_slot_state, scan, write_slot_state, BatteryDisplay, BezelPick,
     Language,
-    Blending, Cart, Collection, Core, GbColors, KidMode, Platform, Recent, Scale, Shader,
+    Blending, Cart, Core, GbColors, KidMode, Platform, Recent, Scale, Shader,
     ShelfMode, ShotDir, ShotEntry, SlotState, StateEntry, StateRing, Stretch, WallpaperPick,
     WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS, RING_MAX,
     SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
@@ -148,46 +148,7 @@ const SLOT_NAME_OUT_MS: Millis = 800;
 const SLOT_NAME_ALPHA: f32 = 1.0;
 const CORE_PICKER_DIM: f32 = 0.25 / (1.0 - CORE_PICKER_RECEDE);
 const LINK_TEXT_Y: f32 = 44.0;
-const EDIT_DIM: [f32; 4] = [0.043, 0.043, 0.059, 0.38];
-const PART_PUSH: f32 = 300.0;
-const SIDE_SCALE: f32 = 0.78;
-const SIDE_PITCH: f32 = 368.0;
-const GLIDE_MS: Millis = 200;
-const ENTER_RISE: f32 = 24.0;
-const HEADING_Y: f32 = 12.0;
-const STACK_BASE: f32 = 344.0;
-const STACK_PICKED: f32 = 0.5;
-const STACK_SIDE: f32 = 0.38;
-const STACK_SIDE_ALPHA: f32 = 0.75;
-const STACK_SPREAD: f32 = 16.0;
-const STACK_RAISE: f32 = 6.0;
-const STACK_TILT: f32 = 6.0;
-const NEW_W: f32 = 155.0;
-const NEW_H: f32 = 170.0;
-const PAIR_GAP: f32 = 120.0;
-const TRIO_GAP: f32 = 230.0;
-const ROW_GAP: f32 = 262.0;
-const ROW_SIDE: f32 = 0.78;
-const ROW_SIDE_ALPHA: f32 = 0.8;
-const ROW_HELD: f32 = 0.6;
-const ROW_BASE: f32 = 350.0;
-const ROW_LIFT: f32 = -16.0;
-const ROW_NAME_Y: f32 = 364.0;
-const PICKED_NAME_Y: f32 = 362.0;
-const SIDE_NAME_Y: f32 = 356.0;
-const ADD_FLOAT: f32 = 0.34;
-const ADD_FLOAT_TOP: f32 = 46.0;
-const REMOVE_FLOAT: f32 = 0.42;
-const REMOVE_FLOAT_TOP: f32 = 56.0;
-const REMOVE_BASE: f32 = 398.0;
-const LAST_SCALE: f32 = 0.82;
-const LAST_DROP: f32 = 38.0;
 const PICK_DIM_ALPHA: f32 = 0.4;
-const BUNDLE_MAX: usize = 4;
-const BUNDLE_SCALE: f32 = 0.29;
-const BUNDLE_SPREAD: f32 = 30.0;
-const BUNDLE_BADGE_DX: f32 = 56.0;
-const BUNDLE_BADGE_LIFT: f32 = 6.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct StudioTex {
@@ -416,7 +377,6 @@ pub const UNPLUG_HOLD_MS: Millis = slot_ui::HUD_MS;
 
 pub const RADIO_BYE_MS: Millis = 250;
 
-pub type NameFace = (String, [(TexId, u32, u32); 2]);
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BoxArtFaces {
@@ -502,7 +462,6 @@ pub struct PairFaces {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KeyboardFor {
     Password { ssid: String, hidden: bool },
-    CollectionName,
     NetworkName,
     RommServer,
     RommPort,
@@ -527,7 +486,8 @@ pub struct NetLegends {
 enum Rack {
     Recents,
     Favorites,
-    Collection(usize),
+    /// A shelf of the automatic collections (a ticked series, or Finished).
+    Auto(usize),
     Of(Platform),
     AllGames,
 }
@@ -536,7 +496,21 @@ impl Rack {
     fn platform(self) -> Option<Platform> {
         match self {
             Rack::Of(p) => Some(p),
-            Rack::Recents | Rack::Favorites | Rack::Collection(_) | Rack::AllGames => None,
+            Rack::Recents
+            | Rack::Favorites
+            | Rack::Auto(_)
+            | Rack::AllGames => None,
+        }
+    }
+
+    fn part(self) -> crate::auto_collections::WallPart {
+        use crate::auto_collections::WallPart;
+        match self {
+            Rack::Recents => WallPart::Recents,
+            Rack::Favorites => WallPart::Favorites,
+            // Placed by the app, which knows whether it is Finished or a series.
+            Rack::Auto(_) => WallPart::Series,
+            Rack::Of(_) | Rack::AllGames => WallPart::Consoles,
         }
     }
 
@@ -544,7 +518,7 @@ impl Rack {
         match self {
             Rack::Recents => "recents".into(),
             Rack::Favorites => "favorites".into(),
-            Rack::Collection(i) => format!("collection/{i}"),
+            Rack::Auto(i) => format!("auto/{i}"),
             Rack::Of(p) => p.dir_name().to_ascii_lowercase(),
             Rack::AllGames => slot_store::KID_SHELF_ALL.into(),
         }
@@ -554,7 +528,7 @@ impl Rack {
         match self {
             Rack::Recents => "Recents",
             Rack::Favorites => "Favorites",
-            Rack::Collection(_) => "",
+            Rack::Auto(_) => "",
             Rack::Of(p) => p.name(),
             Rack::AllGames => "All Games",
         }
@@ -564,7 +538,8 @@ impl Rack {
 const RECENTS_AT: usize = 0;
 const FAVORITES_AT: usize = 1;
 
-/// The collection the Finished marks fill, by its English and French names.
+/// The names the hand-made Finished collection had (English, French): a Finished shelf picture
+/// under either still dresses the automatic Finished shelf, and old saved keys are carried over.
 const FINISHED_COLLECTION: [&str; 2] = ["Finished Games", "Jeux terminés"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -670,7 +645,6 @@ const UPDATE_BLINK_MS: Millis = 400;
 pub struct App {
     phase: Phase,
     shelves: Vec<(Rack, Shelf)>,
-    collections: Vec<Collection>,
     shelf_at: usize,
     orphaned: Vec<TexId>,
     play_held: Option<Millis>,
@@ -684,14 +658,7 @@ pub struct App {
     edit: Option<crate::editing::Edit>,
     visibility: slot_store::Visibility,
     editing_visibility: bool,
-    picking_faces: Option<[[(TexId, u32); 15]; 2]>,
-    heading_face: Option<(TexId, u32, u32)>,
-    glide: Option<(f32, Millis)>,
-    leaving: Option<(Leaving, Millis)>,
-    press: Option<(Btn, Millis)>,
-    name_faces: Vec<NameFace>,
-    add_faces: Option<([(TexId, u32); 2], usize)>,
-    count_badge: Option<((TexId, f32, f32), usize)>,
+    picking_faces: Option<[[(TexId, u32); 8]; 2]>,
     core_board_face: Option<TexId>,
     core_interior_face: Option<TexId>,
     core_lid_face: Option<TexId>,
@@ -835,6 +802,7 @@ pub struct App {
     quick_bezel_faces: [Option<[(TexId, u32, u32); 2]>; 3],
     quick_overlay_faces: [Option<[(TexId, u32, u32); 2]>; 4],
     overlay_cache: std::sync::Mutex<Vec<OverlayScan>>,
+    wallpaper_listing: std::sync::Mutex<crate::wallpaper::Listing>,
     game_bezel: Option<TexId>,
     bezel_column: Vec<u8>,
     in_game_menu: Option<QuickRow>,
@@ -852,12 +820,16 @@ pub struct App {
     shelf_wallpaper: Option<String>,
     collection_wallpaper: Option<String>,
     collection_pngs: Vec<String>,
+    auto: crate::auto_collections::AutoCollections,
+    /// A rescan came during an edit: the automatic shelves wait for its end.
+    auto_stale: bool,
     battery_percent: slot_ui::Printed,
     bolt: Option<TexId>,
     hud_bolt: Option<TexId>,
     slot_faces: Option<(TexId, TexId)>,
     shelf_platform: slot_ui::Printed,
     shelf_title: slot_ui::Printed,
+    series_header: Option<(TexId, u32, u32)>,
     name_pending: bool,
     slot_letter: Option<char>,
     shelf_named: Option<Millis>,
@@ -1030,10 +1002,9 @@ fn retain_headers(carts: &[Cart]) {
     slot_store::header_index::retain(&roms);
 }
 
-fn shelves_of(carts: Vec<Cart>, collections: usize) -> Vec<(Rack, Shelf)> {
+fn shelves_of(carts: Vec<Cart>) -> Vec<(Rack, Shelf)> {
     let mut rows: Vec<(Rack, Vec<Cart>)> = [Rack::Recents, Rack::Favorites]
         .into_iter()
-        .chain((0..collections).map(Rack::Collection))
         .chain(Platform::ALL.iter().map(|p| Rack::Of(*p)))
         .chain(std::iter::once(Rack::AllGames))
         .map(|r| (r, Vec::new()))
@@ -1046,6 +1017,17 @@ fn shelves_of(carts: Vec<Cart>, collections: usize) -> Vec<(Rack, Shelf)> {
     rows.into_iter()
         .map(|(rack, carts)| (rack, Shelf::new(carts)))
         .collect()
+}
+
+/// The shelves in the wall's order (`auto_collections::WALL_ORDER`), each part keeping its own.
+fn sort_wall(shelves: &mut [(Rack, Shelf)], auto: &crate::auto_collections::AutoCollections) {
+    shelves.sort_by_key(|(rack, _)| {
+        let part = match rack {
+            Rack::Auto(i) => auto.shelf(*i).map_or(rack.part(), |s| s.part()),
+            rack => rack.part(),
+        };
+        crate::auto_collections::wall_rank(part)
+    });
 }
 
 const SHELF_FALLBACK_WALLPAPER: &str = "default";
@@ -1089,37 +1071,9 @@ pub(crate) fn shift_down(draws: &mut [Draw], dy: f32) {
     }
 }
 
-#[derive(Clone)]
-enum Leaving {
-    Added {
-        snap: crate::editing::Edit,
-        game: Recent,
-        stack_x: f32,
-        multi: bool,
-        before: (usize, Vec<Recent>),
-    },
-    Backed {
-        snap: crate::editing::Edit,
-        game: Recent,
-        float_x: f32,
-    },
-    Removed {
-        game: Recent,
-        around: Vec<Recent>,
-    },
-    Kept {
-        game: Recent,
-        around: Vec<Recent>,
-        last: bool,
-    },
-    LastRemoved {
-        game: Recent,
-    },
-}
-
 impl App {
     pub fn new(carts: Vec<Cart>) -> Self {
-        let shelves = shelves_of(carts, 0);
+        let shelves = shelves_of(carts);
         let shelf_at = shelves
             .iter()
             .position(|(_, s)| !s.carts.is_empty())
@@ -1242,7 +1196,6 @@ impl App {
             delete_shot_text: None,
             phase: Phase::Shelf,
             shelves,
-            collections: Vec::new(),
             shelf_at,
             orphaned: Vec::new(),
             play_held: None,
@@ -1257,13 +1210,6 @@ impl App {
             visibility: slot_store::Visibility::default(),
             editing_visibility: false,
             picking_faces: None,
-            heading_face: None,
-            glide: None,
-            leaving: None,
-            press: None,
-            name_faces: Vec::new(),
-            add_faces: None,
-            count_badge: None,
             core_board_face: None,
             core_interior_face: None,
             core_lid_face: None,
@@ -1400,6 +1346,7 @@ impl App {
             quick_bezel_faces: [None, None, None],
             quick_overlay_faces: [None; 4],
             overlay_cache: std::sync::Mutex::new(Vec::new()),
+            wallpaper_listing: std::sync::Mutex::default(),
             game_bezel: None,
             bezel_column: Vec::new(),
             in_game_menu: None,
@@ -1417,12 +1364,15 @@ impl App {
             shelf_wallpaper: None,
             collection_wallpaper: None,
             collection_pngs: Vec::new(),
+            auto: crate::auto_collections::AutoCollections::default(),
+            auto_stale: false,
             battery_percent: slot_ui::Printed::default(),
             bolt: None,
             hud_bolt: None,
             slot_faces: None,
             shelf_platform: slot_ui::Printed::default(),
             shelf_title: slot_ui::Printed::default(),
+            series_header: None,
             name_pending: false,
             slot_letter: None,
             shelf_named: None,
@@ -1508,13 +1458,14 @@ impl App {
         if turbo_off {
             app.turbo_off_moves_to_controls(root);
         }
-        app.install_collections(slot_store::read_collections(root));
+        app.collection_pngs = crate::wallpaper::collection_list(root);
+        app.adopt_finished_collection_keys();
         app.restock_recents();
         app.restock_favorites();
         app.restock_all_games();
-        app.restock_collections();
-        // Marks made before the collection followed them.
-        app.sync_finished_collection();
+        app.auto = crate::auto_collections::AutoCollections::load(Some(root), &app.state.finished);
+        app.rescan_auto();
+        app.install_auto();
         if let Some((at, i)) = app.remembered_seat() {
             app.shelf_at = at;
             app.shelves[at].1.select(i);
@@ -1797,7 +1748,7 @@ impl App {
 
     fn row_seat(&self, at: usize) -> usize {
         match (self.state.shelf_mode, self.shelves[at].0) {
-            (ShelfMode::All, Rack::Collection(_)) => FAVORITES_AT,
+            (ShelfMode::All, Rack::Auto(_)) => FAVORITES_AT,
             (_, Rack::Of(Platform::Gbav)) => self.rack_at(Rack::Of(Platform::Gba)).unwrap_or(at),
             _ => at,
         }
@@ -1813,7 +1764,7 @@ impl App {
         }
         match (self.state.shelf_mode, rack) {
             (_, Rack::AllGames) => None,
-            (ShelfMode::All, Rack::Collection(_)) => None,
+            (ShelfMode::All, Rack::Auto(_)) => None,
             (ShelfMode::All, Rack::Favorites) => self.stack_landing(),
             (ShelfMode::Collections, Rack::Of(_)) if !self.shows_systems() => None,
             (_, Rack::Of(Platform::Gbav)) => None,
@@ -1851,18 +1802,37 @@ impl App {
     }
 
     fn shows_systems(&self) -> bool {
-        matches!(
-            self.edit,
-            Some(crate::editing::Edit::Selecting { .. })
-                | Some(crate::editing::Edit::Choosing { multi: true, .. })
-        )
+        matches!(self.edit, Some(crate::editing::Edit::Selecting { .. }))
     }
 
     fn rack_key(&self, rack: Rack) -> String {
         match rack {
-            Rack::Collection(i) => format!("collection/{}", self.collections[i].name),
+            Rack::Auto(i) => self.auto.shelf(i).map_or_else(|| rack.key(), |s| s.key()),
             rack => rack.key(),
         }
+    }
+
+    /// The hand-made Finished collection, named where the last shelf, the stack and the kid
+    /// shelf are remembered, now means the automatic Finished shelf.
+    fn adopt_finished_collection_keys(&mut self) {
+        const AUTO_FINISHED: &str = "auto/finished";
+        let was_finished = |key: &str| {
+            let name = key.strip_prefix("collection/").unwrap_or(key);
+            FINISHED_COLLECTION.iter().any(|n| n.eq_ignore_ascii_case(name))
+        };
+        if was_finished(&self.state.kid_shelf) {
+            self.state.kid_shelf = AUTO_FINISHED.into();
+        }
+        if self.state.shelf.as_deref().is_some_and(was_finished) {
+            self.state.shelf = Some(AUTO_FINISHED.into());
+        }
+        if self.state.collection.as_deref().is_some_and(was_finished) {
+            self.state.collection = Some(AUTO_FINISHED.into());
+        }
+    }
+
+    fn on_auto(&self) -> bool {
+        matches!(self.shelves[self.shelf_at].0, Rack::Auto(_))
     }
 
     fn shelf_is_hidden(&self, rack: Rack) -> bool {
@@ -1872,7 +1842,7 @@ impl App {
 
     fn rack_name(&self, rack: Rack) -> &str {
         match rack {
-            Rack::Collection(i) => &self.collections[i].name,
+            Rack::Auto(i) => self.auto.shelf(i).map_or("", |s| s.name()),
             rack => rack.name(),
         }
     }
@@ -1882,7 +1852,7 @@ impl App {
             .iter()
             .enumerate()
             .filter(|(_, (r, s))| {
-                matches!(r, Rack::Favorites | Rack::Collection(_))
+                matches!(r, Rack::Favorites | Rack::Auto(_))
                     && !self.shelf_is_hidden(*r)
                     && !s.carts.is_empty()
             })
@@ -1897,7 +1867,7 @@ impl App {
             .iter()
             .copied()
             .find(|&at| match self.shelves[at].0 {
-                Rack::Collection(i) => want == Some(self.collections[i].name.as_str()),
+                rack @ Rack::Auto(_) => want == Some(self.rack_key(rack).as_str()),
                 _ => want.is_none(),
             })
             .or(stack.first().copied())
@@ -1923,7 +1893,7 @@ impl App {
     fn fallback_shelf(&self) -> usize {
         let on_stack = matches!(
             self.shelves[self.shelf_at].0,
-            Rack::Favorites | Rack::Collection(_)
+            Rack::Favorites | Rack::Auto(_)
         );
         if on_stack && self.state.shelf_mode == ShelfMode::All {
             if let Some(at) = self.stack_landing() {
@@ -1949,117 +1919,94 @@ impl App {
         self.persist();
     }
 
-    fn install_collections(&mut self, collections: Vec<Collection>) {
-        self.collection_pngs = self
-            .root
-            .as_deref()
-            .map(crate::wallpaper::collection_list)
-            .unwrap_or_default();
+    /// The series worked out again from the games on the shelves.
+    fn rescan_auto(&mut self) {
+        let carts = self
+            .shelves
+            .iter()
+            .filter(|(r, _)| r.platform().is_some())
+            .flat_map(|(_, shelf)| shelf.carts.iter());
+        self.auto.rescan(carts);
+    }
+
+    /// The automatic collections' shelves put up again: after a tick, a rescan or a Finished
+    /// mark. A shelf that stays keeps its place in the row of games.
+    fn install_auto(&mut self) {
         let keep = self.rack_key(self.shelves[self.shelf_at].0);
+        let was_auto = matches!(self.shelves[self.shelf_at].0, Rack::Auto(_));
+        let old_keys: Vec<String> = self.auto.shelves().iter().map(|s| s.key()).collect();
         let mut kept = Vec::new();
         let mut old: Vec<(String, Shelf)> = Vec::new();
         for (rack, shelf) in std::mem::take(&mut self.shelves) {
             match rack {
-                Rack::Collection(i) => old.push((self.collections[i].name.clone(), shelf)),
+                Rack::Auto(i) => old.push((old_keys.get(i).cloned().unwrap_or_default(), shelf)),
                 _ => kept.push((rack, shelf)),
             }
         }
-        let tail = kept.split_off(FAVORITES_AT + 1);
-        let fresh: Vec<(Rack, Shelf)> = collections
+        let fresh: Vec<String> = self
+            .auto
+            .build(&self.state.finished)
             .iter()
-            .enumerate()
-            .map(|(i, c)| {
-                let shelf = match old.iter().position(|(n, _)| *n == c.name) {
-                    Some(at) => old.remove(at).1,
-                    None => kept[FAVORITES_AT].1.empty_like(),
-                };
-                (Rack::Collection(i), shelf)
-            })
+            .map(|s| s.key())
             .collect();
+        for (i, key) in fresh.iter().enumerate() {
+            let shelf = match old.iter().position(|(k, _)| k == key) {
+                Some(at) => old.remove(at).1,
+                None => kept[FAVORITES_AT].1.empty_like(),
+            };
+            kept.push((Rack::Auto(i), shelf));
+        }
         for (_, mut shelf) in old {
             self.orphaned.extend(shelf.restock(Vec::new()));
         }
-        kept.extend(fresh);
-        kept.extend(tail);
+        sort_wall(&mut kept, &self.auto);
         self.shelves = kept;
-        self.collections = collections;
-        self.shelf_at = (0..self.shelves.len())
-            .find(|&at| self.rack_key(self.shelves[at].0) == keep)
-            .unwrap_or(0);
+        let found = (0..self.shelves.len()).find(|&at| self.rack_key(self.shelves[at].0) == keep);
+        self.shelf_at = found.unwrap_or(RECENTS_AT);
+        self.restock_auto();
+        let gone = found.is_none() || self.shelf().carts.is_empty();
+        if was_auto && gone {
+            self.shelf_at = self.fallback_shelf();
+        }
     }
 
-    fn restock_collections(&mut self) {
-        for i in 0..self.collections.len() {
-            let carts: Vec<Cart> = self.collections[i]
-                .games
-                .iter()
-                .filter_map(|g| {
-                    self.carts()
-                        .find(|c| c.platform == g.platform && c.stem == g.stem)
-                })
-                .cloned()
-                .collect();
-            let at = self
-                .shelves
-                .iter()
-                .position(|(r, _)| *r == Rack::Collection(i))
-                .expect("a rack per collection");
+    fn restock_auto(&mut self) {
+        let index: std::collections::HashMap<(Platform, &str), &Cart> =
+            self.carts().map(|c| ((c.platform, c.stem.as_str()), c)).collect();
+        let stocks: Vec<Vec<Cart>> = self
+            .auto
+            .shelves()
+            .iter()
+            .map(|shelf| {
+                shelf
+                    .games
+                    .iter()
+                    .filter_map(|g| index.get(&(g.platform, g.stem.as_str())).map(|c| (*c).clone()))
+                    .collect()
+            })
+            .collect();
+        for (i, carts) in stocks.into_iter().enumerate() {
+            let Some(at) = self.rack_at(Rack::Auto(i)) else {
+                continue;
+            };
+            let stocked = &self.shelves[at].1.carts;
+            let same = stocked.len() == carts.len()
+                && stocked
+                    .iter()
+                    .zip(&carts)
+                    .all(|(a, b)| a.platform == b.platform && a.stem == b.stem);
+            if same {
+                continue;
+            }
+            // The cursor stays where it was (a mark taken off the Finished shelf).
+            let was = self.shelves[at].1.index;
             self.restock(at, carts);
+            let shelf = &mut self.shelves[at].1;
+            if !shelf.carts.is_empty() {
+                shelf.select(was.min(shelf.carts.len() - 1));
+            }
         }
         self.mark_hearts();
-    }
-
-    fn on_collection(&self) -> Option<usize> {
-        match self.shelves[self.shelf_at].0 {
-            Rack::Collection(i) => Some(i),
-            _ => None,
-        }
-    }
-
-    fn collection_at(&self, i: usize) -> usize {
-        self.shelves
-            .iter()
-            .position(|(r, _)| *r == Rack::Collection(i))
-            .expect("a rack per collection")
-    }
-
-    fn save_collection(&self, i: usize) {
-        let Some(root) = &self.root else {
-            return;
-        };
-        let written = slot_store::write_collection(root, &self.collections[i]);
-        if let Err(e) = &written {
-            eprintln!("slot: collection: {e}");
-        }
-        self.card_writes.wrote("collection", &written);
-    }
-
-    fn delete_collection(&mut self, i: usize) {
-        let mut collections = self.collections.clone();
-        let gone = collections.remove(i);
-        self.install_collections(collections);
-        self.restock_collections();
-        self.save_order();
-        let Some(root) = &self.root else {
-            return;
-        };
-        let deleted = slot_store::delete_collection(root, &gone.name);
-        if let Err(e) = &deleted {
-            eprintln!("slot: collection: {e}");
-        }
-        self.card_writes.wrote("collection", &deleted);
-    }
-
-    fn save_order(&self) {
-        let Some(root) = &self.root else {
-            return;
-        };
-        let names: Vec<String> = self.collection_names();
-        let written = slot_store::write_order(root, &names);
-        if let Err(e) = &written {
-            eprintln!("slot: collection order: {e}");
-        }
-        self.card_writes.wrote("collection order", &written);
     }
 
     fn say_collection(&mut self, text: String) {
@@ -2082,100 +2029,8 @@ impl App {
         })
     }
 
-    fn remove_from_collection(&mut self) {
-        let Some(crate::editing::Edit::Removing {
-            game,
-            collection: i,
-            ..
-        }) = self.edit.take()
-        else {
-            return;
-        };
-        let around =
-            crate::editing::remove_stack(&self.shelf_games(self.shelf_at), self.shelf().index);
-        if !self.collections[i].remove(&game) {
-            return;
-        }
-        let leaving = match around.is_empty() {
-            true => Leaving::LastRemoved { game: game.clone() },
-            false => Leaving::Removed {
-                game: game.clone(),
-                around,
-            },
-        };
-        self.leaving = Some((leaving, self.now()));
-        self.save_collection(i);
-        let index = self.shelf().index;
-        let at = self.shelf_at;
-        self.restock_collections();
-        let left = self.shelves[at].1.carts.len();
-        if left > 0 {
-            let shelf = &mut self.shelves[at].1;
-            shelf.select(if index < left { index } else { 0 });
-        } else {
-            let to = self.after_emptied(at);
-            self.land_on(to);
-        }
-        let name = self.collections[i].name.clone();
-        if self.collections[i].games.is_empty() {
-            self.delete_collection(i);
-        }
-        self.say_collection(format!("Removed from {name}"));
-        self.note_shelf();
-    }
-
-    fn after_emptied(&self, at: usize) -> usize {
-        if self.state.shelf_mode == ShelfMode::All {
-            let stack = self.stack();
-            if let Some(&to) = stack.iter().find(|&&s| s > at).or_else(|| stack.first()) {
-                return to;
-            }
-        }
-        let n = self.shelves.len();
-        (1..=n)
-            .map(|k| (at + k) % n)
-            .find_map(|s| self.row_target(s))
-            .unwrap_or(0)
-    }
-
     pub fn edit(&self) -> Option<&crate::editing::Edit> {
         self.edit.as_ref()
-    }
-
-    fn choosing(&self) -> Option<(&[Recent], &[crate::editing::Choice], usize)> {
-        match self.edit.as_ref()? {
-            crate::editing::Edit::Choosing {
-                games, choices, at, ..
-            } => Some((games, choices, *at)),
-            _ => None,
-        }
-    }
-
-    fn picked(&self) -> Option<crate::editing::Choice> {
-        let (_, choices, at) = self.choosing()?;
-        choices.get(at).copied()
-    }
-
-    fn choice_name(&self, c: crate::editing::Choice) -> &str {
-        match c {
-            crate::editing::Choice::Collection(i) => &self.collections[i].name,
-            crate::editing::Choice::New => "New Collection",
-        }
-    }
-
-    pub fn picked_choice(&self) -> Option<&str> {
-        self.picked().map(|c| self.choice_name(c))
-    }
-
-    pub fn choice_names(&self) -> Vec<String> {
-        self.choosing()
-            .map(|(_, choices, _)| {
-                choices
-                    .iter()
-                    .map(|c| self.choice_name(*c).to_string())
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 
     fn here(&self) -> crate::editing::Seat {
@@ -2196,282 +2051,26 @@ impl App {
     }
 
     fn edit_input(&mut self, action: Action, now: Millis) {
-        use crate::editing::Edit;
-        match self.edit {
-            Some(Edit::Selecting { .. }) => self.selecting_input(action, now),
-            Some(Edit::Choosing { .. }) => self.choosing_input(action),
-            Some(Edit::MovingGame { .. } | Edit::MovingCollection { .. }) => {
-                self.moving_input(action, now)
-            }
-            Some(Edit::Removing { .. }) => match action {
-                Action::GbaDown(Btn::A) => self.remove_from_collection(),
-                Action::GbaDown(Btn::B) => {
-                    if let Some(crate::editing::Edit::Removing { game, last, .. }) =
-                        self.edit.take()
-                    {
-                        let around = crate::editing::remove_stack(
-                            &self.shelf_games(self.shelf_at),
-                            self.shelf().index,
-                        );
-                        self.leaving = Some((Leaving::Kept { game, around, last }, now));
-                    }
-                }
-                _ => {}
-            },
-            _ => {}
-        }
-    }
-
-    fn open_moving(&mut self, now: Millis) {
-        let Some(collection) = self.on_collection() else {
-            return;
-        };
-        self.edit = Some(crate::editing::Edit::MovingGame {
-            collection,
-            before: self.collections[collection].games.clone(),
-            from: self.shelf().index,
-            hold: None,
-            done: 0,
-            since: now,
-        });
-    }
-
-    fn moving_input(&mut self, action: Action, now: Millis) {
-        use crate::editing::{Edit, Hold};
-        let dir = match action {
-            Action::GbaDown(Btn::Left) | Action::GbaUp(Btn::Left) => -1,
-            Action::GbaDown(Btn::Right) | Action::GbaUp(Btn::Right) => 1,
-            Action::GbaDown(Btn::A) => return self.drop_moved(),
-            Action::GbaDown(Btn::B) => return self.cancel_move(),
-            Action::ForgetRecentHold => return self.lift_collection(now),
-            _ => return,
-        };
-        let pressed = matches!(action, Action::GbaDown(_));
-        let room = match &self.edit {
-            Some(Edit::MovingCollection { row, .. }) => row.len(),
-            _ => self.shelf().carts.len(),
-        };
-        if pressed && room < 2 {
-            return;
-        }
-        self.tick_move(now);
-        let (Some(Edit::MovingGame { hold, done, .. })
-        | Some(Edit::MovingCollection { hold, done, .. })) = self.edit.as_mut()
-        else {
-            return;
-        };
-        match pressed {
-            true => {
-                *hold = Some(Hold {
-                    down: now,
-                    up: None,
-                    dir,
-                });
-                *done = 0;
-            }
-            false => {
-                if let Some(h) = hold.as_mut().filter(|h| h.dir == dir && h.up.is_none()) {
-                    h.up = Some(now);
-                }
-            }
-        }
-    }
-
-    fn tick_move(&mut self, now: Millis) {
-        use crate::editing::Edit;
-        let (target, dir) = match &self.edit {
-            Some(Edit::MovingGame {
-                hold: Some(h),
-                done,
-                ..
-            })
-            | Some(Edit::MovingCollection {
-                hold: Some(h),
-                done,
-                ..
-            }) => {
-                let target = crate::editing::travel(h, now, 10_000).floor() as usize;
-                (target.saturating_sub(*done), h.dir)
-            }
-            _ => return,
-        };
-        for _ in 0..target {
-            self.carry(dir);
-        }
-    }
-
-    fn lift_collection(&mut self, now: Millis) {
-        use crate::editing::Edit;
-        let Some(Edit::MovingGame {
-            collection,
-            before,
-            from,
-            hold: None,
-            done: 0,
-            ..
-        }) = self.edit.clone()
-        else {
-            return;
-        };
-        self.collections[collection].games = before;
-        self.restock_collections();
-        let at = self.collection_at(collection);
-        self.shelves[at].1.select(from);
-        let row: Vec<String> = (0..self.collections.len())
-            .filter(|&i| !self.shelves[self.collection_at(i)].1.carts.is_empty())
-            .map(|i| self.collections[i].name.clone())
-            .collect();
-        let name = self.collections[collection].name.clone();
-        let Some(pos) = row.iter().position(|n| *n == name) else {
-            return;
-        };
-        self.edit = Some(Edit::MovingCollection {
-            before: self.collection_names(),
-            row,
-            at: pos,
-            hold: None,
-            done: 0,
-            since: now,
-        });
-    }
-
-    fn carry(&mut self, dir: i32) {
-        use crate::editing::Edit;
-        if let Some(Edit::MovingCollection { row, at, done, .. }) = self.edit.as_mut() {
-            *done += 1;
-            let n = row.len();
-            if n > 1 {
-                let to = (*at as i32 + dir).rem_euclid(n as i32) as usize;
-                row.swap(*at, to);
-                *at = to;
-            }
-            return;
-        }
-        let Some(Edit::MovingGame {
-            collection, done, ..
-        }) = self.edit.as_mut()
-        else {
-            return;
-        };
-        *done += 1;
-        let i = *collection;
-        let at = self.collection_at(i);
-        let Some((from, to)) = self.shelves[at].1.carry(dir) else {
-            return;
-        };
-        let shelf = &self.shelves[at].1;
-        let [a, b] = [from, to].map(|k| Recent {
-            platform: shelf.carts[k].platform,
-            stem: shelf.carts[k].stem.clone(),
-        });
-        let games = &mut self.collections[i].games;
-        if let (Some(p), Some(q)) = (
-            games.iter().position(|g| *g == a),
-            games.iter().position(|g| *g == b),
-        ) {
-            games.swap(p, q);
-        }
-    }
-
-    fn drop_moved(&mut self) {
-        use crate::editing::Edit;
-        match self.edit.take() {
-            Some(Edit::MovingGame { collection, .. }) => {
-                self.save_collection(collection);
-                self.note_shelf();
-            }
-            Some(Edit::MovingCollection { before, row, .. }) => {
-                let order = crate::editing::reorder_with_hidden(&before, &row);
-                let mut collections = self.collections.clone();
-                collections.sort_by_key(|c| order.iter().position(|n| *n == c.name));
-                self.install_collections(collections);
-                self.restock_collections();
-                self.save_order();
-                self.note_shelf();
-            }
-            _ => {}
-        }
-    }
-
-    fn cancel_move(&mut self) {
-        if let Some(crate::editing::Edit::MovingGame {
-            collection,
-            before,
-            from,
-            ..
-        }) = self.edit.take()
-        {
-            self.collections[collection].games = before;
-            self.restock_collections();
-            let at = self.collection_at(collection);
-            self.shelves[at].1.select(from);
-        }
-    }
-
-    pub fn moving(&self) -> Option<String> {
-        match self.edit.as_ref()? {
-            crate::editing::Edit::MovingGame { .. } => Some("Move".to_string()),
-            crate::editing::Edit::MovingCollection { row, at, .. } => {
-                Some(format!("Move {}", row[*at]))
-            }
-            _ => None,
-        }
-    }
-
-    fn open_removing(&mut self, now: Millis) {
-        let (Some(collection), Some(game)) = (self.on_collection(), self.selected_game()) else {
-            return;
-        };
-        let last = self.shelf().carts.len() == 1;
-        self.edit = Some(crate::editing::Edit::Removing {
-            game,
-            collection,
-            last,
-            since: now,
-        });
-    }
-
-    pub fn removing(&self) -> Option<(&str, bool)> {
-        match self.edit.as_ref()? {
-            crate::editing::Edit::Removing {
-                collection, last, ..
-            } => Some((self.collections[*collection].name.as_str(), *last)),
-            _ => None,
+        if self.edit.is_some() {
+            self.selecting_input(action, now);
         }
     }
 
     fn selecting_input(&mut self, action: Action, now: Millis) {
-        use crate::editing::Edit;
-        let all = self.state.shelf_mode == ShelfMode::All;
         match action {
             Action::SelectTap if self.editing_visibility => self.end_edit(),
             Action::SelectTap if !self.kid_locked() => self.open_visibility(),
             Action::ForgetRecent if self.editing_visibility => self.change_game_visibility(true),
-            Action::Favorite if self.editing_visibility => self.change_game_visibility(false),
+            Action::Favorite | Action::FavoriteHold if self.editing_visibility => {
+                self.change_game_visibility(false)
+            }
             Action::GbaDown(Btn::Start) if self.editing_visibility => self.toggle_shelf_visibility(),
-            Action::FavoriteHold if self.editing_visibility => {}
             Action::GbaDown(Btn::A) => {
                 if let (Some(game), Some(edit)) = (self.selected_game(), self.edit.as_mut()) {
                     edit.toggle(game);
                 }
             }
-            Action::GbaDown(Btn::Start) => {
-                let checked = match &self.edit {
-                    Some(Edit::Selecting { checked, .. }) => checked.clone(),
-                    _ => return,
-                };
-                if !checked.is_empty() {
-                    let from = self.here();
-                    self.open_choosing(checked, from, true, now);
-                }
-            }
-            Action::ForgetRecent => self.edit_collection_selection(false),
-            Action::FavoriteHold => self.edit_collection_selection(true),
-            Action::GbaDown(Btn::B) => {
-                if self.editing_visibility || all || !matches!(self.shelves[self.shelf_at].0, Rack::Of(_)) {
-                    self.end_edit();
-                }
-            }
+            Action::GbaDown(Btn::B) => self.end_edit(),
             Action::PreviousShelf => self.switch_shelf(-1),
             Action::NextShelf => self.switch_shelf(1),
             Action::PreviousCollection => self.flip_stack(-1),
@@ -2500,7 +2099,7 @@ impl App {
 
     fn active_visibility_shelf(&self) -> Option<String> {
         let rack = self.shelves[self.shelf_at].0;
-        matches!(rack, Rack::Of(_) | Rack::Collection(_)).then(|| self.rack_key(rack))
+        matches!(rack, Rack::Of(_)).then(|| self.rack_key(rack))
     }
 
     fn say_visibility(&mut self, text: &str) {
@@ -2549,209 +2148,18 @@ impl App {
         }
     }
 
-    fn edit_collection_selection(&mut self, remove: bool) {
-        let Some(collection) = self.on_collection() else {
-            return;
-        };
-        let Some(crate::editing::Edit::Selecting { checked, .. }) = &self.edit else {
-            return;
-        };
-        let anchor = self.selected_game();
-        let mut updated = self.collections[collection].clone();
-        if remove {
-            if FINISHED_COLLECTION.contains(&updated.name.as_str()) {
-                return;
-            }
-            updated.games.retain(|game| !checked.contains(game));
-        } else if let Some(anchor) = anchor.as_ref().filter(|game| !checked.contains(game)) {
-            updated.move_before(checked, anchor);
-        }
-        if updated == self.collections[collection] {
-            return;
-        }
-        if let Some(root) = self.root() {
-            let result = slot_store::write_collection(root, &updated);
-            self.card_writes.wrote("collection", &result);
-            if let Err(error) = result {
-                eprintln!("slot: collection: {error}");
-                return;
-            }
-        }
-        self.collections[collection] = updated;
-        self.end_edit();
-        self.restock_collections();
-        if self.shelf().carts.is_empty() {
-            self.land_on(self.after_emptied(self.shelf_at));
-        } else if let Some(i) = anchor.and_then(|game| {
-            self.shelf().carts.iter().position(|cart| cart.platform == game.platform && cart.stem == game.stem)
-        }) {
-            self.shelf_mut().select(i);
-        }
-        self.note_shelf();
-    }
-
-    fn open_choosing(
-        &mut self,
-        games: Vec<Recent>,
-        from: crate::editing::Seat,
-        multi: bool,
-        now: Millis,
-    ) {
-        let choices = crate::editing::choices(&self.collections, &games);
-        let at = crate::editing::opening_pick(&choices);
-        self.edit = Some(crate::editing::Edit::Choosing {
-            games,
-            from,
-            multi,
-            choices,
-            at,
-            since: now,
-        });
-    }
-
-    fn choosing_input(&mut self, action: Action) {
-        use crate::editing::{Choice, Edit};
-        let step = match action {
-            Action::ShelfLeft | Action::GbaDown(Btn::Left) => -1,
-            Action::ShelfRight | Action::GbaDown(Btn::Right) => 1,
-            Action::GbaDown(Btn::A) => {
-                return match self.picked() {
-                    Some(Choice::New) => self.open_keyboard(
-                        "New Collection",
-                        None,
-                        KeyboardFor::CollectionName,
-                        slot_ui::Layout::General,
-                        "",
-                    ),
-                    Some(Choice::Collection(i)) => self.add_to_collection(i),
-                    None => {}
-                };
-            }
-            Action::GbaDown(Btn::B) => return self.back_out(),
-            _ => return,
-        };
-        let from = self.choosing().and_then(|(_, choices, at)| {
-            match crate::editing::layout(choices.len()) {
-                crate::editing::Layout::Carousel => {
-                    Some(self.canvas().w / 2.0 + step as f32 * ROW_GAP)
-                }
-                layout => self.choice_x(layout, at, at, choices.len()),
-            }
-        });
-        if let Some(Edit::Choosing { choices, at, .. }) = self.edit.as_mut() {
-            *at = crate::editing::step_pick(*at, step, choices.len());
-        }
-        let now = self.now();
-        self.glide = from.map(|x| (x, now));
-    }
-
-    fn picked_x(&self) -> f32 {
-        self.choosing()
-            .and_then(|(_, choices, at)| {
-                self.choice_x(crate::editing::layout(choices.len()), at, at, choices.len())
-            })
-            .unwrap_or(self.canvas().w / 2.0)
-    }
-
-    fn back_out(&mut self) {
-        use crate::editing::Edit;
-        let float_x = self.picked_x();
-        let snap = self.edit.clone();
-        let Some(Edit::Choosing {
-            games, from, multi, ..
-        }) = self.edit.take()
-        else {
-            return;
-        };
-        if let (false, Some(snap), Some(game)) = (multi, snap, games.first()) {
-            self.leaving = Some((
-                Leaving::Backed {
-                    snap,
-                    game: game.clone(),
-                    float_x,
-                },
-                self.now(),
-            ));
-        }
-        if multi {
-            self.edit = Some(Edit::Selecting {
-                checked: games,
-                seat: Some(from),
-            });
-        }
-        self.sit(from);
-    }
-
-    fn add_to_collection(&mut self, i: usize) {
-        let Some((games, _, _)) = self.choosing() else {
-            return;
-        };
-        let fresh = crate::editing::missing(&self.collections[i], games);
-        let before = self.stack_of(i);
-        self.collections[i].add(&fresh);
-        if !fresh.is_empty() {
-            self.save_collection(i);
-            self.restock_collections();
-        }
-        self.finish_adding(i, &fresh, before);
-    }
-
-    fn finish_adding(&mut self, i: usize, added: &[Recent], before: Vec<Recent>) {
-        use crate::editing::Edit;
-        let stack_x = self.picked_x();
-        let snap = self.edit.clone();
-        let Some(Edit::Choosing {
-            from, games, multi, ..
-        }) = self.edit.take()
-        else {
-            return;
-        };
-        if let (Some(snap), Some(game)) = (snap, games.first()) {
-            self.leaving = Some((
-                Leaving::Added {
-                    snap,
-                    game: game.clone(),
-                    stack_x,
-                    multi,
-                    before: (i, before),
-                },
-                self.now(),
-            ));
-        }
-        let name = self.collections[i].name.clone();
-        let hidden = self.state.shelf_mode == ShelfMode::Collections
-            && matches!(self.shelves[from.shelf].0, Rack::Of(_));
-        match hidden {
-            false => self.sit(from),
-            true => {
-                self.land_on(self.collection_at(i));
-                if let Some(at) = added.first().and_then(|g| {
-                    self.shelf()
-                        .carts
-                        .iter()
-                        .position(|c| c.platform == g.platform && c.stem == g.stem)
-                }) {
-                    self.shelf_mut().select(at);
-                }
-            }
-        }
-        self.say_collection(match added.len() {
-            1 => format!("Added to {name}"),
-            n => format!("Added {n} to {name}"),
-        });
-        self.note_shelf();
-    }
-
     fn end_edit(&mut self) {
         self.edit = None;
         let visibility = std::mem::take(&mut self.editing_visibility);
-        if visibility {
-            if self.visibility.has_hidden_games() {
-                self.reload_visibility_shelves();
-            }
-            if self.shelf_is_hidden(self.shelves[self.shelf_at].0) {
-                self.land_on(self.fallback_shelf());
-            }
+        if visibility && self.visibility.has_hidden_games() {
+            self.reload_visibility_shelves();
+        }
+        if std::mem::take(&mut self.auto_stale) {
+            self.rescan_auto();
+            self.install_auto();
+        }
+        if visibility && self.shelf_is_hidden(self.shelves[self.shelf_at].0) {
+            self.land_on(self.fallback_shelf());
         }
         let hidden = matches!(
             (self.state.shelf_mode, self.shelves[self.shelf_at].0),
@@ -2766,65 +2174,6 @@ impl App {
         if visibility {
             self.note_shelf();
         }
-    }
-
-    fn name_collection(&mut self, text: String) {
-        let name = text.trim().to_string();
-        if !slot_store::name_ok(&name, &self.collections) {
-            let taken = self
-                .collections
-                .iter()
-                .any(|c| c.name.eq_ignore_ascii_case(&name));
-            let why = match taken {
-                true => "Name already exists, use a different name",
-                false => "Name not allowed, use a different name",
-            };
-            match self.keyboard.as_mut() {
-                Some((kb, _)) => kb.refuse(why),
-                None => self.open_keyboard(
-                    "New Collection",
-                    Some(why),
-                    KeyboardFor::CollectionName,
-                    slot_ui::Layout::General,
-                    &text,
-                ),
-            }
-            return;
-        }
-        let Some((games, _, _)) = self.choosing() else {
-            return;
-        };
-        let games = games.to_vec();
-        self.keyboard = None;
-        let from_key = match &self.edit {
-            Some(crate::editing::Edit::Choosing { from, .. }) => {
-                Some(self.rack_key(self.shelves[from.shelf].0))
-            }
-            _ => None,
-        };
-        let mut collections = self.collections.clone();
-        collections.push(Collection {
-            name: name.clone(),
-            games: games.clone(),
-        });
-        self.install_collections(collections);
-        let moved = from_key.and_then(|key| {
-            (0..self.shelves.len()).find(|&at| self.rack_key(self.shelves[at].0) == key)
-        });
-        if let (Some(at), Some(crate::editing::Edit::Choosing { from, .. })) =
-            (moved, self.edit.as_mut())
-        {
-            from.shelf = at;
-        }
-        let i = self.collections.len() - 1;
-        self.save_collection(i);
-        self.save_order();
-        self.restock_collections();
-        self.finish_adding(i, &games, Vec::new());
-    }
-
-    pub fn collection_names(&self) -> Vec<String> {
-        self.collections.iter().map(|c| c.name.clone()).collect()
     }
 
     pub fn shelf_key(&self) -> String {
@@ -2873,7 +2222,7 @@ impl App {
             _ => self.state.gba_video,
         };
         self.state.collection = match self.shelves[self.shelf_at].0 {
-            Rack::Collection(i) => Some(self.collections[i].name.clone()),
+            rack @ Rack::Auto(_) => Some(self.rack_key(rack)),
             Rack::Favorites => None,
             _ => return,
         };
@@ -3447,6 +2796,7 @@ impl App {
             QuickRow::Romm
             | QuickRow::RommServer
             | QuickRow::KidShelf
+            | QuickRow::AutoCollections
             | QuickRow::Nickname
             | QuickRow::RommPort
             | QuickRow::RommPair
@@ -3640,7 +2990,7 @@ impl App {
     }
 
     /// What the sync thread said: codes, links, syncs done. Saves need nothing (a game reads
-    /// its save when it starts); Favorites, Finished and collections are read again.
+    /// its save when it starts); Favorites and Finished are read again.
     fn take_sync_events(&mut self) {
         use crate::sync::{SyncCmd, SyncEvent};
         let playing = matches!(self.phase, Phase::Playing { .. });
@@ -3707,12 +3057,13 @@ impl App {
         }
     }
 
-    /// Favorites, Finished and collections, as another console left them on the card.
+    /// Favorites and Finished, as another console left them on the card.
     fn reload_synced(&mut self) {
         self.reload_server_edits();
         if let Some(root) = &self.root {
             self.state.finished = read_slot_state(root).finished;
         }
+        self.install_auto();
     }
 
     pub fn set_quick_romm_faces(&mut self, faces: [Option<[(TexId, u32, u32); 2]>; 4]) {
@@ -4259,7 +3610,13 @@ impl App {
     }
 
     pub fn wallpaper_files(&self) -> Vec<String> {
-        self.root().map(crate::wallpaper::list).unwrap_or_default()
+        let Some(root) = self.root() else {
+            return Vec::new();
+        };
+        self.wallpaper_listing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .files(root, std::time::Instant::now())
     }
 
     fn install_wallpapers(&mut self, root: &Path) {
@@ -4371,11 +3728,7 @@ impl App {
     }
 
     fn shown_rack(&self) -> Option<Rack> {
-        match self.picked() {
-            Some(crate::editing::Choice::Collection(i)) => Some(Rack::Collection(i)),
-            Some(crate::editing::Choice::New) => None,
-            None => Some(self.shelves[self.shelf_at].0),
-        }
+        Some(self.shelves[self.shelf_at].0)
     }
 
     fn wallpaper_for_shelf(&self) -> Option<String> {
@@ -4383,17 +3736,28 @@ impl App {
     }
 
     fn collection_wallpaper_here(&self) -> Option<String> {
-        let Some(Rack::Collection(i)) = self.shown_rack() else {
-            return None;
+        let names: Vec<&str> = match self.shown_rack() {
+            Some(Rack::Auto(i)) => {
+                let shelf = self.auto.shelf(i)?;
+                match shelf.kind {
+                    // The Finished picture under any of the Finished collection's names.
+                    crate::auto_collections::AutoKind::Finished => std::iter::once(shelf.name())
+                        .chain(FINISHED_COLLECTION)
+                        .collect(),
+                    _ => vec![shelf.name()],
+                }
+            }
+            _ => return None,
         };
-        let name = &self.collections[i].name;
-        self.collection_pngs
-            .iter()
-            .find(|file| {
-                file.rsplit_once('.')
-                    .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name))
-            })
-            .map(|file| format!("Collections/{file}"))
+        names.iter().find_map(|name| {
+            self.collection_pngs
+                .iter()
+                .find(|file| {
+                    file.rsplit_once('.')
+                        .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name))
+                })
+                .map(|file| format!("Collections/{file}"))
+        })
     }
 
     pub fn wallpapers_preload(&self) -> bool {
@@ -4417,10 +3781,10 @@ impl App {
         };
         names.extend(self.collection_pngs.iter().filter_map(|file| {
             let (stem, _) = file.rsplit_once('.')?;
-            self.collections
-                .iter()
-                .any(|c| c.name.eq_ignore_ascii_case(stem))
-                .then(|| format!("Collections/{file}"))
+            let named = |name: &str| name.eq_ignore_ascii_case(stem);
+            ((self.auto.finished_checked() && FINISHED_COLLECTION.iter().any(|n| named(n)))
+                || self.auto.shelves().iter().any(|s| named(s.name())))
+            .then(|| format!("Collections/{file}"))
         }));
         names.sort();
         names.dedup();
@@ -4440,6 +3804,11 @@ impl App {
     }
 
     fn cycle_wallpaper(&mut self, right: bool) {
+        // A key press reads the folder again, so a wallpaper deleted a moment ago is never picked.
+        *self
+            .wallpaper_listing
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Default::default();
         let mut choices = vec![
             WallpaperPick::None,
             WallpaperPick::Random,
@@ -4769,6 +4138,11 @@ impl App {
     }
 
     pub fn slot_text(&self) -> Option<String> {
+        // An automatic collection's name is in its header, at the top of the wall; a jump to a
+        // letter there shows the game's title at once, as a step does.
+        if self.on_auto() {
+            return None;
+        }
         if let Some(letter) = self.slot_letter {
             return Some(letter.to_string());
         }
@@ -4812,6 +4186,18 @@ impl App {
         self.shelf_title = slot_ui::Printed::default();
     }
 
+    /// The automatic collection on the wall, for its header: its name and its emblem.
+    pub fn series_header_view(&self) -> Option<(&'static str, Option<slot_ui::Emblem>)> {
+        let (Rack::Auto(i), _) = self.shelves[self.shelf_at] else {
+            return None;
+        };
+        self.auto.shelf(i).map(|s| (s.name(), s.emblem()))
+    }
+
+    pub fn set_series_header_face(&mut self, face: Option<(TexId, u32, u32)>) {
+        self.series_header = face;
+    }
+
     fn title_alpha(&self) -> f32 {
         if !self.state.show_titles || (self.name_pending && self.slot_text().is_some()) {
             return 0.0;
@@ -4820,17 +4206,7 @@ impl App {
         if named.is_some_and(|t| t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS) {
             return 0.0;
         }
-        (1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA) * (1.0 - self.edit_dim())
-    }
-
-    fn edit_dim(&self) -> f32 {
-        use crate::editing::{ease_in_out, progress, Edit, ENTER_MOVE_MS};
-        match &self.edit {
-            Some(Edit::Choosing { since, .. }) | Some(Edit::Removing { since, .. }) => {
-                ease_in_out(progress(self.now(), *since, ENTER_MOVE_MS))
-            }
-            _ => 0.0,
-        }
+        1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA
     }
 
     pub fn shelf_platform_name(&self) -> Option<&str> {
@@ -4905,7 +4281,6 @@ impl App {
                 .filter(|i| !screen.contains(i))
                 .map(|i| (self.shelf_at, i)),
         );
-        wants.extend(self.bundle_seats());
         wants
             .into_iter()
             .filter(|(at, i)| self.shelves[*at].1.face(*i).is_none())
@@ -4931,17 +4306,15 @@ impl App {
 
     pub fn shed_faces(&mut self) -> Vec<TexId> {
         let neighbours = self.neighbour_shelves();
-        let bundle = self.bundle_seats();
         let mut shed = std::mem::take(&mut self.orphaned);
         for (at, (_, shelf)) in self.shelves.iter_mut().enumerate() {
-            let mut keep = if at == self.shelf_at {
+            let keep = if at == self.shelf_at {
                 shelf.around(FACE_KEEP)
             } else if neighbours.contains(&at) {
                 shelf.on_screen()
             } else {
                 Vec::new()
             };
-            keep.extend(bundle.iter().filter(|(s, _)| *s == at).map(|(_, i)| *i));
             for i in 0..shelf.carts.len() {
                 if !keep.contains(&i) {
                     shed.extend(shelf.take_face(i));
@@ -7199,19 +6572,11 @@ impl App {
             }
         }
         let now = self.now();
-        if matches!(self.phase, Phase::Shelf) {
-            if matches!(action, Action::GbaDown(_)) {
-                self.leaving = None;
-            }
-            match action {
-                Action::GbaDown(Btn::Y) if self.edit.is_none() => self.press = Some((Btn::Y, now)),
-                Action::GbaUp(Btn::Y) | Action::FavoriteHold => self.press = None,
-                _ => {}
-            }
-        }
         match self.phase {
             Phase::Shelf => match action {
-                Action::SelectHold if self.core_picker.is_none() && self.studio.is_none() => {
+                Action::SelectHold
+                    if self.core_picker.is_none() && self.studio.is_none() && !self.on_auto() =>
+                {
                     if self.edit.is_none() {
                         let mut edit = crate::editing::Edit::selecting();
                         if let Some(game) = self.selected_game() {
@@ -7220,38 +6585,11 @@ impl App {
                         self.edit = Some(edit);
                     }
                 }
-                Action::FavoriteHold
-                    if self.edit.is_none()
-                        && self.core_picker.is_none()
-                        && self.studio.is_none()
-                        && self.on_collection().is_none() =>
-                {
-                    if let Some(game) = self.selected_game() {
-                        let from = self.here();
-                        self.open_choosing(vec![game], from, false, now);
-                    }
-                }
-                Action::FavoriteHold
-                    if self.edit.is_none()
-                        && self.core_picker.is_none()
-                        && self.studio.is_none() =>
-                {
-                    self.open_removing(now)
-                }
-                Action::ForgetRecent
-                    if self.edit.is_none()
-                        && self.core_picker.is_none()
-                        && self.studio.is_none()
-                        && self.on_collection().is_some() =>
-                {
-                    self.open_moving(now)
-                }
                 // Holding X marks a game finished, where X alone does nothing else.
                 Action::ForgetRecentHold
                     if self.edit.is_none()
                         && self.core_picker.is_none()
                         && self.studio.is_none()
-                        && self.on_collection().is_none()
                         && self.shelf_at != RECENTS_AT
                         && !self.kid_locked() =>
                 {
@@ -7269,7 +6607,8 @@ impl App {
                 Action::NextShelf => self.switch_shelf(1),
                 Action::PreviousCollection => self.flip_stack(-1),
                 Action::NextCollection => self.flip_stack(1),
-                Action::Favorite => self.toggle_favorite(),
+                // A long Y press is a favorite too: nothing else answers it any more.
+                Action::Favorite | Action::FavoriteHold => self.toggle_favorite(),
                 Action::ForgetRecent if self.shelf_at == RECENTS_AT => self.forget_recent(),
                 Action::GbaDown(Btn::Up) => self.jump_letter(-1),
                 Action::GbaDown(Btn::Down) => self.jump_letter(1),
@@ -7358,6 +6697,10 @@ impl App {
     }
 
     fn quick_menu_input(&mut self, row: QuickRow, action: Action) {
+        if row == QuickRow::AutoCollections && self.auto.list_open() {
+            return self.auto_list_input(action);
+        }
+        self.auto.close();
         if row.binds() {
             match action {
                 Action::GbaDown(Btn::A) => return self.start_capture(row),
@@ -7399,6 +6742,51 @@ impl App {
             _ => return,
         };
         self.phase = Phase::QuickMenu { row };
+    }
+
+    fn auto_list_input(&mut self, action: Action) {
+        use crate::auto_collections::{ListDone, ListKey};
+        let key = match action {
+            Action::GbaDown(Btn::Up) => ListKey::Up,
+            Action::GbaDown(Btn::Down) => ListKey::Down,
+            Action::GbaDown(Btn::L1) => ListKey::PageUp,
+            Action::GbaDown(Btn::R1) => ListKey::PageDown,
+            Action::GbaDown(Btn::A) => ListKey::Toggle,
+            Action::GbaDown(Btn::B) | Action::QuickMenu => ListKey::Back,
+            _ => return,
+        };
+        let root = self.root.clone();
+        match self.auto.input(key, root.as_deref()) {
+            ListDone::Toggled(written) => {
+                if let Err(e) = &written {
+                    eprintln!("slot: series: {e}");
+                }
+                self.card_writes.wrote("series", &written);
+                self.install_auto();
+            }
+            ListDone::Stay | ListDone::Closed => {}
+        }
+    }
+
+    pub fn auto_list_view(&self) -> Option<(Vec<crate::auto_collections::ListRow>, usize)> {
+        match self.phase {
+            Phase::QuickMenu { row: QuickRow::AutoCollections } => self.auto.view(),
+            _ => None,
+        }
+    }
+
+    pub fn set_auto_list_faces(&mut self, faces: crate::auto_collections::AutoListFaces) {
+        self.auto.set_faces(faces);
+    }
+
+    /// Games found by a rescan outside the app (a RomM install), adopted once no edit holds
+    /// the shelves.
+    pub fn queue_rescan(&mut self, carts: Vec<Cart>) {
+        self.romm_carts = Some(carts);
+    }
+
+    pub fn auto_list_selected(&self) -> Option<usize> {
+        self.auto.selected()
     }
 
     fn peek_tint(&mut self) {
@@ -7581,6 +6969,7 @@ impl App {
                 self.phase = Phase::QuickMenu { row: QuickRow::ConsoleShader };
             }
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
+            QuickRow::AutoCollections => self.auto.open(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -8100,6 +7489,7 @@ impl App {
             | QuickRow::ShowTitles
             | QuickRow::KidMode
             | QuickRow::KidShelf
+            | QuickRow::AutoCollections
             | QuickRow::DateTime
             | QuickRow::About
             | QuickRow::Screen
@@ -8584,6 +7974,9 @@ impl App {
     }
 
     pub fn update(&mut self, dt: f32) {
+        if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::AutoCollections }) {
+            self.auto.close();
+        }
         self.clock += dt as f64 * 1000.0;
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
@@ -8603,19 +7996,6 @@ impl App {
         self.settle_switch();
         self.sync_bottom_backlight();
         let now = self.now();
-        self.tick_move(now);
-        let lead = match (&self.edit, self.move_view(now)) {
-            (Some(crate::editing::Edit::MovingGame { .. }), Some((_, cam))) => {
-                self.shelf().index as f32 - cam
-            }
-            _ => 0.0,
-        };
-        self.shelf_mut().set_lead(lead);
-        if let Some((l, start)) = &self.leaving {
-            if now.saturating_sub(*start) > Self::leaving_ms(l) {
-                self.leaving = None;
-            }
-        }
         let ready = self.core_faces_ready();
         if let Some(picker) = &mut self.core_picker {
             if picker.waiting() && (ready || picker.waited(now) >= FACES_WAIT_MS) {
@@ -8627,7 +8007,6 @@ impl App {
         }
         if !self.on_shelf() {
             self.shelf_mut().release_hold();
-            self.press = None;
         }
         if let Phase::Unwrap { stem } = &self.phase {
             if self.unwrap_scene.is_none_or(|s| s.done(now)) {
@@ -9169,7 +8548,7 @@ impl App {
         self.state.toggle_finished(platform, &stem);
         self.mark_hearts();
         self.persist();
-        self.sync_finished_collection();
+        self.install_auto();
     }
 
     fn toggle_finished(&mut self, now: Millis) {
@@ -9185,52 +8564,7 @@ impl App {
         };
         self.hud.toast(toast, now);
         self.persist();
-        self.sync_finished_collection();
-    }
-
-    /// The Finished Games collection follows the Finished marks: made with the first one, a game
-    /// added or taken off with its mark (the others keep the order they were moved to), gone with
-    /// the last mark. Deleted by hand, it comes back with the next mark.
-    fn sync_finished_collection(&mut self) {
-        let finished = self.state.finished.clone();
-        let at = self
-            .collections
-            .iter()
-            .position(|c| FINISHED_COLLECTION.iter().any(|n| n.eq_ignore_ascii_case(&c.name)));
-        let Some(i) = at else {
-            if finished.is_empty() {
-                return;
-            }
-            let mut collections = self.collections.clone();
-            collections.push(Collection {
-                name: slot_ui::i18n::tr(FINISHED_COLLECTION[0]).into_owned(),
-                games: finished,
-            });
-            let i = collections.len() - 1;
-            self.install_collections(collections);
-            self.restock_collections();
-            self.save_collection(i);
-            self.save_order();
-            return;
-        };
-        if finished.is_empty() {
-            self.delete_collection(i);
-            return;
-        }
-        let mut games: Vec<Recent> = self.collections[i]
-            .games
-            .iter()
-            .filter(|g| finished.contains(g))
-            .cloned()
-            .collect();
-        let fresh: Vec<Recent> = finished.into_iter().filter(|g| !games.contains(g)).collect();
-        games.extend(fresh);
-        if games == self.collections[i].games {
-            return;
-        }
-        self.collections[i].games = games;
-        self.restock_collections();
-        self.save_collection(i);
+        self.install_auto();
     }
 
     fn toggle_favorite(&mut self) {
@@ -9842,6 +9176,19 @@ impl App {
                 return;
             }
             Phase::QuickMenu { .. } if self.keyboard.is_some() => self.draw_networks(out),
+            Phase::QuickMenu { row: QuickRow::AutoCollections } if self.auto.list_open() => {
+                let pointer = self.quick_menu_faces.as_ref().map(|f| f.pointer);
+                self.auto.draw(self.canvas(), pointer, self.menu_ground(), out);
+                if !self.two_panels {
+                    slot_ui::draw_corners(
+                        self.canvas(),
+                        self.gauge(),
+                        self.hud_bolt,
+                        self.shelf_clock,
+                        out,
+                    );
+                }
+            }
             Phase::QuickMenu { row } => {
                 QuickMenu {
                     row: *row,
@@ -9905,7 +9252,6 @@ impl App {
                     _ => {
                         if self.edit.is_some() {
                             self.draw_picking(out);
-                        } else if self.draw_leaving(out) || self.draw_pressing(out) {
                         } else if let Some(part) = self.ds_parted() {
                             self.shelf().draw_row_parted(self.canvas(), None, part, out);
                             draw_empty_slot(self.canvas(), self.slot_faces, out);
@@ -9917,12 +9263,7 @@ impl App {
                                 out,
                             );
                         }
-                        let name_alpha = match &self.edit {
-                            None | Some(crate::editing::Edit::Selecting { .. }) => {
-                                self.slot_name_alpha()
-                            }
-                            Some(_) => 0.0,
-                        };
+                        let name_alpha = self.slot_name_alpha();
                         slot_ui::draw_slot_title(
                             self.canvas(),
                             self.shelf_platform,
@@ -9937,10 +9278,20 @@ impl App {
                         );
                     }
                 }
+                if self.on_auto() {
+                    // Dimmed with the row, on the row's own terms: the core picker open over a
+                    // selected game.
+                    let dim = match (self.core_picker_shown(), self.selected_stem()) {
+                        (Some(picker), Some(_)) => {
+                            1.0 + (CORE_PICKER_DIM - 1.0) * ease(picker.openness(self.now()))
+                        }
+                        _ => 1.0,
+                    };
+                    slot_ui::draw_series_header(self.canvas(), self.series_header, dim, out);
+                }
                 if self.edit.is_some() && self.core_picker_shown().is_none() {
                     slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out);
                     self.draw_picking_legends(out);
-                    self.draw_heading(out);
                 } else {
                     draw_footer(
                         self.canvas(),
@@ -10355,6 +9706,13 @@ impl App {
             self.draw_spread_legends(&legends, y, 1.0, out);
             return;
         }
+        if row == QuickRow::AutoCollections && self.auto.list_open() {
+            if let Some([back, tick]) = self.auto.legends(self.light()) {
+                self.draw_side_legend(back, false, y, out);
+                self.draw_side_legend(tick, true, y, out);
+            }
+            return;
+        }
         if row == QuickRow::Cheats && self.cheats.is_some() {
             self.draw_side_legend(back, false, y, out);
             self.draw_side_legend(change, true, y, out);
@@ -10431,1188 +9789,29 @@ impl App {
     }
 
     fn draw_picking(&self, out: &mut Vec<Draw>) {
-        use crate::editing::Edit;
         let Some(edit) = &self.edit else {
             return;
         };
         let canvas = self.canvas();
         let now = self.now();
-        match edit {
-            Edit::Selecting { .. } => {
-                let shelf = self.shelf();
-                let turn = |i: usize| {
-                    let c = &shelf.carts[i];
-                    match edit.is_checked(c.platform, &c.stem) {
-                        true => crate::editing::soft_jiggle(now, (i % 2) as f32 * 0.45),
-                        false => 0.0,
-                    }
-                };
-                let shift = |i: usize| {
-                    let cart = &shelf.carts[i];
-                    let scale = if self.editing_visibility && self.visibility.game_hidden(cart.platform, &cart.stem) {
-                        0.86
-                    } else {
-                        1.0
-                    };
-                    (0.0, 0.0, scale)
-                };
-                shelf.draw_row_turned(canvas, None, 1.0, &turn, &shift, out);
-            }
-            Edit::Choosing {
-                games,
-                at,
-                choices,
-                since,
-                multi,
-                ..
-            } => {
-                let slide = crate::editing::ease_in(crate::editing::progress(
-                    now,
-                    *since,
-                    crate::editing::ENTER_SLIDE_MS,
-                ));
-                let move_ = crate::editing::ease_in_out(crate::editing::progress(
-                    now,
-                    *since,
-                    crate::editing::ENTER_MOVE_MS,
-                ));
-                let fade = self.edit_fade();
-                if move_ < 1.0 {
-                    let hidden = match (multi, games.first()) {
-                        (false, Some(g)) => Some(g.stem.as_str()),
-                        _ => None,
-                    };
-                    self.draw_parted(hidden, slide * PART_PUSH, 1.0 - slide, out);
-                }
-                self.draw_dim_at(move_, out);
-                let target = self.draw_choices(choices, *at, fade, out);
-                let carousel =
-                    crate::editing::layout(choices.len()) == crate::editing::Layout::Carousel;
-                let picked_x = match self.glide {
-                    Some((from, t)) if !carousel => {
-                        from + (target - from)
-                            * crate::editing::ease_out(crate::editing::progress(now, t, GLIDE_MS))
-                    }
-                    _ => target,
-                };
-                match (games.as_slice(), multi) {
-                    ([one], false) => {
-                        let float = self.float_rect(
-                            one,
-                            picked_x,
-                            ADD_FLOAT_TOP + self.canvas().inset_y(),
-                            ADD_FLOAT,
-                        );
-                        let rect = Self::lerp_rect(self.home_rect(one), float, move_);
-                        self.draw_game_at(one, rect, 1.0, 0.0, out);
-                    }
-                    _ => self.draw_bundle_at(games, picked_x, out),
-                }
-            }
-            Edit::Removing {
-                last: true, since, ..
-            } => {
-                let e = crate::editing::ease_in_out(crate::editing::progress(
-                    now,
-                    *since,
-                    crate::editing::ENTER_MOVE_MS,
-                ));
-                self.draw_dim_at(e, out);
-                let shelf = self.shelf();
-                let Some(cart) = shelf.carts.get(shelf.index) else {
-                    return;
-                };
-                let (cw, ch) = slot_ui::cart_box(cart.platform);
-                let s = 1.0 + (LAST_SCALE - 1.0) * e;
-                let (w, h) = (cw as f32 * s, ch as f32 * s);
-                let foot = slot_ui::foot_y(self.canvas(), ch as f32);
-                let y = foot - ch as f32 + (ch as f32 - h) / 2.0 + LAST_DROP * e;
-                shelf.draw_cart_at(shelf.index, [canvas.w / 2.0 - w / 2.0, y, w, h], out);
-            }
-            Edit::Removing { game, since, .. } => {
-                let slide = crate::editing::ease_in(crate::editing::progress(
-                    now,
-                    *since,
-                    crate::editing::ENTER_SLIDE_MS,
-                ));
-                let move_ = crate::editing::ease_in_out(crate::editing::progress(
-                    now,
-                    *since,
-                    crate::editing::ENTER_MOVE_MS,
-                ));
-                let fade = self.edit_fade();
-                if move_ < 1.0 {
-                    self.draw_parted(
-                        Some(game.stem.as_str()),
-                        slide * PART_PUSH,
-                        1.0 - slide,
-                        out,
-                    );
-                }
-                self.draw_dim_at(move_, out);
-                let shelf_at = self.shelf_at;
-                let around =
-                    crate::editing::remove_stack(&self.shelf_games(shelf_at), self.shelf().index);
-                let rise = (1.0 - fade) * ENTER_RISE;
-                self.draw_stack(
-                    &around,
-                    canvas.w / 2.0,
-                    REMOVE_BASE + rise,
-                    STACK_PICKED,
-                    fade,
-                    0.0,
-                    out,
-                );
-                let float = self.float_rect(
-                    game,
-                    canvas.w / 2.0,
-                    REMOVE_FLOAT_TOP + self.canvas().inset_y(),
-                    REMOVE_FLOAT,
-                );
-                self.draw_game_at(
-                    game,
-                    Self::lerp_rect(self.home_rect(game), float, move_),
-                    1.0,
-                    0.0,
-                    out,
-                );
-            }
-            Edit::MovingGame { hold, .. } => {
-                let shelf = self.shelf();
-                let held = shelf.index;
-                let n = shelf.carts.len();
-                let still = crate::editing::move_still(hold.as_ref(), now);
-                let turn = |i: usize| match i == held {
-                    true => crate::editing::soft_jiggle(now, 0.0) * still,
-                    false => 0.0,
-                };
-                let (ahead, dir) = self.move_pass(now);
-                let passed = (held as i32 + dir).rem_euclid(n.max(1) as i32) as usize;
-                let (slide, dip, grow) = crate::editing::pass(ahead);
-                let d = dir as f32;
-                let shift = |i: usize| match i {
-                    _ if dir == 0 || n < 2 => (0.0, 0.0, 1.0),
-                    i if i == held => (d * ahead, 0.0, 1.0),
-                    i if i == passed => (-d * slide, dip, grow),
-                    _ => (0.0, 0.0, 1.0),
-                };
-                shelf.draw_row_turned(canvas, None, 1.0, &turn, &shift, out);
-            }
-            Edit::MovingCollection { row, at, since, .. } => {
-                let gather = crate::editing::ease_in_out(crate::editing::progress(
-                    now,
-                    *since,
-                    crate::editing::GATHER_MS,
-                ));
-                if gather < 1.0 {
-                    self.draw_parted(None, 0.0, 1.0 - gather, out);
-                }
-                self.draw_dim_at(gather, out);
-                let (held, cam) = self.move_view(now).unwrap_or((*at as f32, *at as f32));
-                let (ahead, dir) = self.move_pass(now);
-                let n = row.len() as i32;
-                let passed = (*at as i32 + dir).rem_euclid(n.max(1));
-                let (slide, dip, grow) = crate::editing::pass(ahead);
-                let order = (0..row.len())
-                    .filter(|&k| k != *at)
-                    .chain(std::iter::once(*at));
-                for k in order {
-                    let name = &row[k];
-                    let off = k as i32 - *at as i32;
-                    let passing = dir != 0 && n > 1 && k as i32 == passed;
-                    let Some(i) = self.collections.iter().position(|c| c.name == *name) else {
-                        continue;
-                    };
-                    let games = self.stack_of(i);
-                    let raw = match (off, passing) {
-                        (0, _) => held - cam,
-                        (_, true) => k as f32 - dir as f32 * slide - cam,
-                        _ => k as f32 - cam,
-                    };
-                    let place = (raw + n as f32 / 2.0).rem_euclid(n as f32) - n as f32 / 2.0;
-                    if place.abs() > 1.6 {
-                        continue;
-                    }
-                    let cx = canvas.w / 2.0 + place * ROW_GAP;
-                    let (scale, alpha, lift) = match off {
-                        0 => (ROW_HELD, 1.0, ROW_LIFT),
-                        _ => {
-                            let a = place.abs().min(1.0);
-                            let (dip, grow) = match passing {
-                                true => (dip, grow),
-                                false => (0.0, 1.0),
-                            };
-                            (
-                                ROW_HELD * (1.0 + (ROW_SIDE - 1.0) * a) * grow,
-                                1.0 + (ROW_SIDE_ALPHA - 1.0) * a,
-                                dip,
-                            )
-                        }
-                    };
-                    self.draw_stack(
-                        &games,
-                        cx,
-                        (ROW_BASE + self.canvas().inset_y()) + lift,
-                        scale,
-                        alpha * gather,
-                        0.0,
-                        out,
-                    );
-                    if off != 0 {
-                        self.draw_name(
-                            name,
-                            false,
-                            cx,
-                            ROW_NAME_Y + self.canvas().inset_y(),
-                            gather,
-                            out,
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    pub fn move_offset(&self) -> Option<f32> {
-        self.move_view(self.now()).map(|(held, cam)| held - cam)
-    }
-
-    pub fn pressing(&self) -> bool {
-        self.press.is_some()
-    }
-
-    fn draw_pressing(&self, out: &mut Vec<Draw>) -> bool {
-        let Some((Btn::Y, since)) = self.press else {
-            return false;
-        };
-        let t = self.now().saturating_sub(since);
-        if t < crate::editing::JIGGLE_DELAY_MS
-            || self.core_picker.is_some()
-            || self.studio.is_some()
-        {
-            return false;
-        }
         let shelf = self.shelf();
-        let Some(cart) = shelf.carts.get(shelf.index) else {
-            return false;
-        };
-        let canvas = self.canvas();
-        let dim = crate::editing::neighbor_dim(t);
-        shelf.draw_row(
-            canvas,
-            Some(cart.stem.as_str()),
-            self.shelf_shake(),
-            0.0,
-            dim,
-            out,
-        );
-        let (x, scale) = shelf.selected_at(canvas);
-        let (cw, ch) = slot_ui::cart_box(cart.platform);
-        let (w, h) = (cw as f32 * scale, ch as f32 * scale);
-        let rect = [x, slot_ui::foot_y(self.canvas(), ch as f32) - h, w, h];
-        let start = out.len();
-        shelf.draw_cart_at(shelf.index, rect, out);
-        slot_ui::turn_about(
-            &mut out[start..],
-            [x + w / 2.0, rect[1] + h / 2.0],
-            crate::editing::hold_jiggle(t),
-        );
-        draw_empty_slot(canvas, self.slot_faces, out);
-        true
-    }
-
-    fn draw_dim_at(&self, amount: f32, out: &mut Vec<Draw>) {
-        let canvas = self.canvas();
-        let [r, g, b, a] = EDIT_DIM;
-        out.push(Draw::Rect {
-            x: 0.0,
-            y: 0.0,
-            w: canvas.w,
-            h: canvas.h,
-            colour: [r, g, b, a * amount],
-        });
-    }
-
-    fn edit_fade(&self) -> f32 {
-        use crate::editing::{ease_out, progress, Edit, ENTER_FADE_MS, ENTER_MOVE_MS};
-        let since = match &self.edit {
-            Some(Edit::Choosing { since, .. }) | Some(Edit::Removing { since, .. }) => *since,
-            Some(Edit::MovingCollection { since, .. }) => {
-                return ease_out(progress(self.now(), *since, crate::editing::GATHER_MS));
-            }
-            _ => return 1.0,
-        };
-        ease_out(progress(
-            self.now(),
-            since + ENTER_MOVE_MS - 40,
-            ENTER_FADE_MS,
-        ))
-    }
-
-    fn move_pass(&self, now: Millis) -> (f32, i32) {
-        use crate::editing::Edit;
-        let (hold, done) = match &self.edit {
-            Some(Edit::MovingCollection { hold, done, .. })
-            | Some(Edit::MovingGame { hold, done, .. }) => (hold, *done),
-            _ => return (0.0, 0),
-        };
-        let Some(h) = hold else {
-            return (0.0, 0);
-        };
-        let ahead = crate::editing::travel(h, now, 10_000) - done as f32;
-        (ahead.clamp(0.0, 1.0), h.dir)
-    }
-
-    fn move_view(&self, now: Millis) -> Option<(f32, f32)> {
-        use crate::editing::Edit;
-        let (at, hold, done) = match &self.edit {
-            Some(Edit::MovingCollection { at, hold, done, .. }) => (*at as f32, hold, *done),
-            Some(Edit::MovingGame { hold, done, .. }) => (self.shelf().index as f32, hold, *done),
-            _ => return None,
-        };
-        let Some(h) = hold else {
-            return Some((at, at));
-        };
-        let dir = h.dir as f32;
-        let start = at - dir * done as f32;
-        let moved = crate::editing::travel(h, now, 10_000);
-        let held = start + dir * moved;
-        let trail = |m: f32| start + dir * (m - 1.0).max(0.0);
-        let cam = match h.up {
-            None => trail(moved),
-            Some(up) => {
-                let from = trail(crate::editing::travel(h, up, 10_000));
-                let to = start + dir * crate::editing::travel(h, up + 60_000, 10_000);
-                let settle = crate::editing::ease_in_out(crate::editing::progress(
-                    now,
-                    up,
-                    crate::editing::CAMERA_MS,
-                ));
-                from + (to - from) * settle
+        let turn = |i: usize| {
+            let c = &shelf.carts[i];
+            match edit.is_checked(c.platform, &c.stem) {
+                true => crate::editing::soft_jiggle(now, (i % 2) as f32 * 0.45),
+                false => 0.0,
             }
         };
-        Some((held, cam))
-    }
-
-    fn shelf_games(&self, at: usize) -> Vec<Recent> {
-        self.shelves[at]
-            .1
-            .carts
-            .iter()
-            .map(|c| Recent {
-                platform: c.platform,
-                stem: c.stem.clone(),
-            })
-            .collect()
-    }
-
-    fn stack_of(&self, i: usize) -> Vec<Recent> {
-        crate::editing::stack_games(
-            &self.collections[i],
-            &self.shelf_games(self.collection_at(i)),
-        )
-    }
-
-    fn choice_x(
-        &self,
-        layout: crate::editing::Layout,
-        k: usize,
-        at: usize,
-        n: usize,
-    ) -> Option<f32> {
-        use crate::editing::Layout;
-        let mid = self.canvas().w / 2.0;
-        let off = match layout {
-            Layout::Single => 0.0,
-            Layout::Pair => [-PAIR_GAP, PAIR_GAP][k],
-            Layout::Trio => [-TRIO_GAP, 0.0, TRIO_GAP][k],
-            Layout::Carousel => {
-                let n = n as i32;
-                let mut off = k as i32 - at as i32;
-                if off > n / 2 {
-                    off -= n;
-                }
-                if off < -(n / 2) {
-                    off += n;
-                }
-                if off.abs() > 2 {
-                    return None;
-                }
-                off as f32 * ROW_GAP
-            }
-        };
-        Some(mid + off)
-    }
-
-    fn draw_choices(
-        &self,
-        choices: &[crate::editing::Choice],
-        at: usize,
-        fade: f32,
-        out: &mut Vec<Draw>,
-    ) -> f32 {
-        self.draw_choices_as(choices, at, fade, None, None, out)
-    }
-
-    fn draw_choices_as(
-        &self,
-        choices: &[crate::editing::Choice],
-        at: usize,
-        fade: f32,
-        swap: Option<&(usize, Vec<Recent>)>,
-        fresh: Option<(&str, f32)>,
-        out: &mut Vec<Draw>,
-    ) -> f32 {
-        use crate::editing::{Choice, Layout};
-        let layout = crate::editing::layout(choices.len());
-        let rise = (1.0 - fade) * ENTER_RISE;
-        let mid = self.canvas().w / 2.0;
-        let slide = match (layout, self.glide) {
-            (Layout::Carousel, Some((from, t))) => {
-                (from - mid)
-                    * (1.0
-                        - crate::editing::ease_out(crate::editing::progress(
-                            self.now(),
-                            t,
-                            GLIDE_MS,
-                        )))
-            }
-            _ => 0.0,
-        };
-        let mut picked_x = mid;
-        for (k, choice) in choices.iter().enumerate() {
-            let Some(cx) = self.choice_x(layout, k, at, choices.len()) else {
-                continue;
+        let shift = |i: usize| {
+            let cart = &shelf.carts[i];
+            let scale = if self.editing_visibility && self.visibility.game_hidden(cart.platform, &cart.stem) {
+                0.86
+            } else {
+                1.0
             };
-            let cx = cx + slide;
-            if cx < -ROW_GAP || cx > self.canvas().w + ROW_GAP {
-                continue;
-            }
-            let picked = k == at;
-            let (scale, alpha) = match (picked, layout) {
-                (true, _) => (STACK_PICKED, 1.0),
-                (false, Layout::Carousel) => (STACK_PICKED * ROW_SIDE, ROW_SIDE_ALPHA),
-                (false, _) => (STACK_SIDE, STACK_SIDE_ALPHA),
-            };
-            if fade > 0.0 {
-                match choice {
-                    Choice::Collection(i) => {
-                        let stack = match swap {
-                            Some((k, before)) if k == i => before.clone(),
-                            _ => self.stack_of(*i),
-                        };
-                        self.draw_stack(
-                            &stack,
-                            cx,
-                            (STACK_BASE + self.canvas().inset_y()) + rise,
-                            scale,
-                            alpha * fade,
-                            0.0,
-                            out,
-                        );
-                    }
-                    Choice::New => {
-                        let solid = fresh.map_or(1.0, |(_, a)| a);
-                        self.draw_new_stack(
-                            cx,
-                            (STACK_BASE + self.canvas().inset_y()) + rise,
-                            scale,
-                            alpha * fade * solid,
-                            out,
-                        )
-                    }
-                }
-                let y = match picked {
-                    true => PICKED_NAME_Y + self.canvas().inset_y(),
-                    false => SIDE_NAME_Y + self.canvas().inset_y(),
-                };
-                let name = match (choice, fresh) {
-                    (Choice::New, Some((name, _))) => name,
-                    _ => self.choice_name(*choice),
-                };
-                self.draw_name(name, picked, cx, y + rise, fade, out);
-            }
-            if picked {
-                picked_x = cx - slide;
-            }
-        }
-        picked_x
-    }
-
-    fn float_rect(&self, g: &Recent, cx: f32, top: f32, scale: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
-        let (w, h) = (cw as f32 * scale, ch as f32 * scale);
-        [cx - w / 2.0, top, w, h]
-    }
-
-    fn home_rect(&self, g: &Recent) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
-        let (w, h) = (cw as f32, ch as f32);
-        [
-            self.canvas().w / 2.0 - w / 2.0,
-            slot_ui::foot_y(self.canvas(), h) - h,
-            w,
-            h,
-        ]
-    }
-
-    fn fresh_rect(&self, g: &Recent, cx: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
-        let (w, h) = (cw as f32 * STACK_PICKED, ch as f32 * STACK_PICKED);
-        [
-            cx - w / 2.0,
-            (STACK_BASE + self.canvas().inset_y()) - (NEW_H + h) / 2.0,
-            w,
-            h,
-        ]
-    }
-
-    fn front_rect(&self, g: &Recent, cx: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
-        let (w, h) = (cw as f32 * STACK_PICKED, ch as f32 * STACK_PICKED);
-        [
-            cx + STACK_SPREAD - w / 2.0,
-            (STACK_BASE + self.canvas().inset_y()) - h,
-            w,
-            h,
-        ]
-    }
-
-    fn draw_game_at(&self, g: &Recent, rect: [f32; 4], alpha: f32, turn: f32, out: &mut Vec<Draw>) {
-        let Some((at, i)) = self.bundle_seat(g) else {
-            return;
+            (0.0, 0.0, scale)
         };
-        let start = out.len();
-        self.shelves[at].1.draw_cart_faded(i, rect, alpha, out);
-        slot_ui::turn_about(
-            &mut out[start..],
-            [rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0],
-            turn,
-        );
-    }
-
-    fn draw_parted(&self, hidden: Option<&str>, push: f32, alpha: f32, out: &mut Vec<Draw>) {
-        if alpha <= 0.0 {
-            return;
-        }
-        let start = out.len();
-        let canvas = self.canvas();
-        self.shelf().draw_row(canvas, hidden, 0.0, 0.0, alpha, out);
-        let mid = canvas.w / 2.0;
-        for draw in &mut out[start..] {
-            let dx = |x: f32, w: f32| if x + w / 2.0 < mid { -push } else { push };
-            match draw {
-                Draw::Rect { x, w, .. }
-                | Draw::Tex { x, w, .. }
-                | Draw::Part { x, w, .. }
-                | Draw::Turned { x, w, .. } => {
-                    *x += dx(*x, *w);
-                }
-                Draw::Quad { corners, .. } => {
-                    let cx = corners.iter().map(|c| c[0]).sum::<f32>() / 4.0;
-                    let d = if cx < mid { -push } else { push };
-                    for c in corners {
-                        c[0] += d;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    fn lerp_rect(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
-        [0, 1, 2, 3].map(|k| a[k] + (b[k] - a[k]) * t)
-    }
-
-    fn stack_rects(
-        &self,
-        games: &[Recent],
-        cx: f32,
-        base: f32,
-        scale: f32,
-    ) -> Vec<([f32; 4], f32)> {
-        let s = scale / STACK_PICKED;
-        let fan = [(-1.0, -STACK_TILT), (0.0, 0.0), (1.0, STACK_TILT)];
-        games
-            .iter()
-            .take(3)
-            .enumerate()
-            .map(|(k, g)| {
-                let slot = match games.len().min(3) {
-                    1 => 1,
-                    2 => [2, 0][k],
-                    _ => [2, 1, 0][k],
-                };
-                let (side, tilt) = fan[slot];
-                let (cw, ch) = slot_ui::cart_box(g.platform);
-                let (w, h) = (cw as f32 * scale, ch as f32 * scale);
-                let x = cx + side * STACK_SPREAD * s - w / 2.0;
-                let dy = if side == 0.0 { -STACK_RAISE * s } else { 0.0 };
-                ([x, base - h + dy, w, h], tilt)
-            })
-            .collect()
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn draw_stack(
-        &self,
-        games: &[Recent],
-        cx: f32,
-        base: f32,
-        scale: f32,
-        alpha: f32,
-        wob: f32,
-        out: &mut Vec<Draw>,
-    ) {
-        let rects = self.stack_rects(games, cx, base, scale);
-        for (g, (rect, tilt)) in games.iter().zip(rects).rev() {
-            self.draw_game_at(g, rect, alpha, tilt + wob, out);
-        }
-    }
-
-    fn side_rect(&self, g: &Recent, side: f32) -> [f32; 4] {
-        let (cw, ch) = slot_ui::cart_box(g.platform);
-        let (w, h) = (cw as f32 * SIDE_SCALE, ch as f32 * SIDE_SCALE);
-        let cx = self.canvas().w / 2.0 + side * SIDE_PITCH;
-        [
-            cx - w / 2.0,
-            slot_ui::foot_y(self.canvas(), ch as f32) - h,
-            w,
-            h,
-        ]
-    }
-
-    fn leaving_ms(l: &Leaving) -> Millis {
-        use crate::editing::*;
-        match l {
-            Leaving::Added { .. } => {
-                KEYS_OUT_MS + ADD_SLOT_MS + ADD_PAUSE_MS + HOME_MS + NEIGHBORS_IN_MS
-            }
-            Leaving::Backed { .. } => BACK_HOME_MS + NEIGHBORS_IN_MS,
-            Leaving::Removed { .. } => REMOVE_RISE_MS + FAN_MS,
-            Leaving::Kept { .. } => FAN_MS,
-            Leaving::LastRemoved { .. } => REMOVE_RISE_MS + LAST_RISE_MS,
-        }
-    }
-
-    fn draw_snap(
-        &self,
-        snap: &crate::editing::Edit,
-        fade: f32,
-        swap: Option<&(usize, Vec<Recent>)>,
-        fresh: Option<(&str, f32)>,
-        out: &mut Vec<Draw>,
-    ) {
-        if let crate::editing::Edit::Choosing { choices, at, .. } = snap {
-            self.draw_choices_as(choices, *at, fade, swap, fresh, out);
-        }
-    }
-
-    fn fresh_name(&self, snap: &crate::editing::Edit, i: usize) -> Option<&str> {
-        match snap {
-            crate::editing::Edit::Choosing { choices, at, .. } => match choices.get(*at) {
-                Some(crate::editing::Choice::New) => {
-                    self.collections.get(i).map(|c| c.name.as_str())
-                }
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    pub fn exit_stack(&self) -> Option<Vec<String>> {
-        match &self.leaving {
-            Some((Leaving::Added { before, .. }, _)) => {
-                Some(before.1.iter().map(|g| g.stem.clone()).collect())
-            }
-            _ => None,
-        }
-    }
-
-    pub fn exit_cart(&self) -> Option<String> {
-        match &self.leaving {
-            Some((Leaving::Added { multi: true, .. }, _)) => None,
-            Some((Leaving::Added { game, .. } | Leaving::Backed { game, .. }, _)) => {
-                Some(game.stem.clone())
-            }
-            _ => None,
-        }
-    }
-
-    fn draw_leaving(&self, out: &mut Vec<Draw>) -> bool {
-        use crate::editing::*;
-        let Some((leaving, start)) = &self.leaving else {
-            return false;
-        };
-        let now = self.now();
-        let t = now.saturating_sub(*start);
-        let mid = self.canvas().w / 2.0;
-        match leaving {
-            Leaving::Added {
-                snap,
-                game,
-                stack_x,
-                multi,
-                before,
-            } => {
-                let fresh = self.fresh_name(snap, before.0);
-                let lead = match fresh {
-                    Some(_) => KEYS_OUT_MS,
-                    None => 0,
-                };
-                let start = &(*start + lead);
-                let t = t.saturating_sub(lead);
-                let float = self.float_rect(
-                    game,
-                    *stack_x,
-                    ADD_FLOAT_TOP + self.canvas().inset_y(),
-                    ADD_FLOAT,
-                );
-                let front = match fresh {
-                    Some(_) => self.fresh_rect(game, *stack_x),
-                    None => self.front_rect(game, *stack_x),
-                };
-                let pause_end = ADD_SLOT_MS + ADD_PAUSE_MS;
-                let u = ease_in_out(progress(now, *start, ADD_SLOT_MS));
-                let fresh = fresh.map(|n| (n, 1.0 - u));
-                if t < pause_end {
-                    self.draw_dim_at(1.0, out);
-                    self.draw_snap(snap, 1.0, Some(before), fresh, out);
-                    match (multi, snap) {
-                        (true, crate::editing::Edit::Choosing { games, .. }) => {
-                            let begin = out.len();
-                            self.draw_bundle_at(games, *stack_x, out);
-                            let (_, base) = self.bundle_frame(games);
-                            let mid_y = ((ADD_FLOAT_TOP + self.canvas().inset_y()) + base) / 2.0;
-                            let drop = u * (front[1] + front[3] / 2.0 - mid_y);
-                            for d in &mut out[begin..] {
-                                if let Draw::Tex { y, alpha, .. } = d {
-                                    *y += drop;
-                                    *alpha *= 1.0 - u.powi(3);
-                                }
-                            }
-                        }
-                        _ => {
-                            self.draw_game_at(game, Self::lerp_rect(float, front, u), 1.0, 0.0, out)
-                        }
-                    }
-                    if fresh.is_some() && now < *start {
-                        let keys = 1.0 - ease_out(progress(now, *start - lead, lead));
-                        let begin = out.len();
-                        slot_ui::draw_menu_ground(self.canvas(), self.menu_ground(), out);
-                        for d in &mut out[begin..] {
-                            match d {
-                                Draw::Part { alpha, .. } | Draw::Tex { alpha, .. } => {
-                                    *alpha *= keys
-                                }
-                                Draw::Rect { colour, .. } => colour[3] *= keys,
-                                _ => {}
-                            }
-                        }
-                    }
-                    return true;
-                }
-                let begin = *start + pause_end;
-                let o = ease_out(progress(now, begin, OUT_MS));
-                let c = ease_in_out(progress(now, begin, HOME_MS));
-                self.draw_dim_at(1.0 - c, out);
-                self.draw_snap(snap, 1.0 - o, Some(before), fresh, out);
-                if *multi {
-                    let n = ease_out(progress(now, begin, HOME_MS));
-                    self.draw_parted(None, (1.0 - n) * PART_PUSH, 1.0, out);
-                } else {
-                    self.draw_neighbours_in(game, begin + HOME_MS - NEIGHBORS_LEAD_MS, out);
-                    self.draw_game_at(
-                        game,
-                        Self::lerp_rect(front, self.home_rect(game), c),
-                        1.0,
-                        0.0,
-                        out,
-                    );
-                }
-            }
-            Leaving::Backed {
-                snap,
-                game,
-                float_x,
-            } => {
-                let o = ease_out(progress(now, *start, OUT_MS));
-                let c = ease_in_out(progress(now, *start, BACK_HOME_MS));
-                self.draw_dim_at(1.0 - c, out);
-                self.draw_snap(snap, 1.0 - o, None, None, out);
-                self.draw_neighbours_in(game, *start + BACK_HOME_MS - NEIGHBORS_LEAD_MS, out);
-                let float = self.float_rect(
-                    game,
-                    *float_x,
-                    ADD_FLOAT_TOP + self.canvas().inset_y(),
-                    ADD_FLOAT,
-                );
-                self.draw_game_at(
-                    game,
-                    Self::lerp_rect(float, self.home_rect(game), c),
-                    1.0,
-                    0.0,
-                    out,
-                );
-            }
-            Leaving::Removed { game, around } => {
-                let g = progress(now, *start, REMOVE_RISE_MS);
-                let f = ease_in_out(progress(now, *start + REMOVE_RISE_MS - 40, FAN_MS));
-                self.draw_dim_at(1.0 - f, out);
-                self.draw_fan(around, mid, REMOVE_BASE, f, &[0.0, -1.0, 1.0], out);
-                let mut float = self.float_rect(
-                    game,
-                    mid,
-                    REMOVE_FLOAT_TOP + self.canvas().inset_y(),
-                    REMOVE_FLOAT,
-                );
-                float[1] -= 150.0 * g * g;
-                self.draw_game_at(game, float, 1.0 - ease_out(g), 0.0, out);
-            }
-            Leaving::Kept { game, around, last } => {
-                let c = ease_in_out(progress(now, *start, FAN_MS));
-                self.draw_dim_at(1.0 - c, out);
-                self.draw_fan(around, mid, REMOVE_BASE, c, &[1.0, -1.0, f32::NAN], out);
-                let home = self.home_rect(game);
-                let from = match last {
-                    true => {
-                        let (w, h) = (home[2] * LAST_SCALE, home[3] * LAST_SCALE);
-                        [
-                            mid - w / 2.0,
-                            home[1] + (home[3] - h) / 2.0 + LAST_DROP,
-                            w,
-                            h,
-                        ]
-                    }
-                    false => self.float_rect(
-                        game,
-                        mid,
-                        REMOVE_FLOAT_TOP + self.canvas().inset_y(),
-                        REMOVE_FLOAT,
-                    ),
-                };
-                self.draw_game_at(game, Self::lerp_rect(from, home, c), 1.0, 0.0, out);
-            }
-            Leaving::LastRemoved { game } => {
-                let g = progress(now, *start, REMOVE_RISE_MS);
-                let c = ease_in_out(progress(now, *start + REMOVE_RISE_MS - 80, LAST_RISE_MS));
-                self.draw_dim_at(1.0 - c, out);
-                self.draw_parted(None, 0.0, c, out);
-                let home = self.home_rect(game);
-                let (w, h) = (home[2] * LAST_SCALE, home[3] * LAST_SCALE);
-                let rect = [
-                    mid - w / 2.0,
-                    home[1] + (home[3] - h) / 2.0 + LAST_DROP - 470.0 * g * g,
-                    w,
-                    h,
-                ];
-                self.draw_game_at(game, rect, 1.0 - ease_out(g), 0.0, out);
-            }
-        }
-        true
-    }
-
-    fn draw_neighbours_in(&self, game: &Recent, from: Millis, out: &mut Vec<Draw>) {
-        let now = self.now();
-        if now < from {
-            return;
-        }
-        let n = crate::editing::ease_out(crate::editing::progress(
-            now,
-            from,
-            crate::editing::NEIGHBORS_IN_MS,
-        ));
-        self.draw_parted(Some(game.stem.as_str()), (1.0 - n) * PART_PUSH, 1.0, out);
-    }
-
-    fn draw_fan(
-        &self,
-        around: &[Recent],
-        cx: f32,
-        base: f32,
-        f: f32,
-        sides: &[f32],
-        out: &mut Vec<Draw>,
-    ) {
-        let rects = self.stack_rects(around, cx, base, STACK_PICKED);
-        for (k, (g, (rect, tilt))) in around.iter().zip(rects).enumerate().rev() {
-            let side = sides.get(k).copied().unwrap_or(f32::NAN);
-            if side.is_nan() {
-                self.draw_game_at(g, rect, crate::editing::fan_fade(f), tilt, out);
-                continue;
-            }
-            let to = match side == 0.0 {
-                true => self.home_rect(g),
-                false => self.side_rect(g, side),
-            };
-            self.draw_game_at(g, Self::lerp_rect(rect, to, f), 1.0, tilt * (1.0 - f), out);
-        }
-    }
-
-    fn draw_new_stack(&self, cx: f32, base: f32, scale: f32, alpha: f32, out: &mut Vec<Draw>) {
-        let s = scale / STACK_PICKED;
-        let (w, h) = (NEW_W * s, NEW_H * s);
-        let (x, y) = (cx - w / 2.0, base - h);
-        let ink = [1.0, 1.0, 1.0, 0.66 * alpha];
-        out.push(Draw::Rect {
-            x,
-            y,
-            w,
-            h,
-            colour: [1.0, 1.0, 1.0, 0.06 * alpha],
-        });
-        let t = 3.0;
-        let dash = 12.0 * s;
-        let gap = 9.0 * s;
-        let mut d = 0.0;
-        while d < w {
-            let len = dash.min(w - d);
-            for yy in [y, y + h - t] {
-                out.push(Draw::Rect {
-                    x: x + d,
-                    y: yy,
-                    w: len,
-                    h: t,
-                    colour: ink,
-                });
-            }
-            d += dash + gap;
-        }
-        let mut d = 0.0;
-        while d < h {
-            let len = dash.min(h - d);
-            for xx in [x, x + w - t] {
-                out.push(Draw::Rect {
-                    x: xx,
-                    y: y + d,
-                    w: t,
-                    h: len,
-                    colour: ink,
-                });
-            }
-            d += dash + gap;
-        }
-        let arm = 22.0 * s;
-        out.push(Draw::Rect {
-            x: cx - arm / 2.0,
-            y: y + h / 2.0 - 2.0,
-            w: arm,
-            h: 4.0,
-            colour: ink,
-        });
-        out.push(Draw::Rect {
-            x: cx - 2.0,
-            y: y + h / 2.0 - arm / 2.0,
-            w: 4.0,
-            h: arm,
-            colour: ink,
-        });
-    }
-
-    fn draw_name(
-        &self,
-        name: &str,
-        picked: bool,
-        cx: f32,
-        y: f32,
-        alpha: f32,
-        out: &mut Vec<Draw>,
-    ) {
-        let Some(&(_, faces)) = self.name_faces.iter().find(|(n, _)| n == name) else {
-            return;
-        };
-        let (tex, w, h) = faces[picked as usize];
-        out.push(Draw::Tex {
-            x: (cx - w as f32 / 2.0).round(),
-            y,
-            w: w as f32,
-            h: h as f32,
-            tex,
-            alpha,
-        });
-    }
-
-    fn draw_heading(&self, out: &mut Vec<Draw>) {
-        let Some((tex, w, h)) = self.heading_face else {
-            return;
-        };
-        out.push(Draw::Tex {
-            x: (self.canvas().w / 2.0 - w as f32 / 2.0).round(),
-            y: (HEADING_Y + self.canvas().inset_y()),
-            w: w as f32,
-            h: h as f32,
-            tex,
-            alpha: self.edit_fade(),
-        });
-    }
-
-    pub fn edit_heading(&self) -> Option<(String, bool)> {
-        use crate::editing::Edit;
-        match self.edit.as_ref()? {
-            Edit::Selecting { .. } => None,
-            Edit::Choosing { .. } => Some(("Add to which collection?".to_string(), false)),
-            Edit::Removing {
-                collection, last, ..
-            } => {
-                let name = &self.collections[*collection].name;
-                Some(match last {
-                    true => (format!("Remove last game from {name}?"), true),
-                    false => (format!("Remove from {name}?"), false),
-                })
-            }
-            Edit::MovingGame { .. } | Edit::MovingCollection { .. } => {
-                self.moving().map(|m| (m, true))
-            }
-        }
-    }
-
-    pub fn set_heading_face(&mut self, face: Option<(TexId, u32, u32)>) {
-        self.heading_face = face;
-    }
-
-    pub fn set_name_faces(&mut self, faces: Vec<NameFace>) {
-        self.name_faces = faces;
-    }
-
-    pub fn name_face_names(&self) -> Vec<String> {
-        self.collections
-            .iter()
-            .map(|c| c.name.clone())
-            .chain(std::iter::once("New Collection".to_string()))
-            .collect()
-    }
-
-    fn bundle_seat(&self, g: &Recent) -> Option<(usize, usize)> {
-        let here = self
-            .shelf()
-            .carts
-            .iter()
-            .position(|c| c.platform == g.platform && c.stem == g.stem);
-        if let Some(i) = here {
-            return Some((self.shelf_at, i));
-        }
-        let at = self
-            .shelves
-            .iter()
-            .position(|(r, _)| *r == Rack::Of(g.platform))?;
-        let i = self.shelves[at]
-            .1
-            .carts
-            .iter()
-            .position(|c| c.stem == g.stem)?;
-        Some((at, i))
-    }
-
-    fn bundle_seats(&self) -> Vec<(usize, usize)> {
-        let mut games = self
-            .edit
-            .as_ref()
-            .map_or(Vec::new(), |e| self.edit_games(e));
-        match self.leaving.as_ref().map(|(l, _)| l) {
-            Some(Leaving::Added {
-                snap, game, before, ..
-            }) => {
-                games.extend(self.edit_games(snap));
-                games.push(game.clone());
-                games.extend(before.1.iter().cloned());
-            }
-            Some(Leaving::Backed { snap, game, .. }) => {
-                games.extend(self.edit_games(snap));
-                games.push(game.clone());
-            }
-            Some(Leaving::Removed { game, around }) | Some(Leaving::Kept { game, around, .. }) => {
-                games.push(game.clone());
-                games.extend(around.iter().cloned());
-            }
-            Some(Leaving::LastRemoved { game }) => games.push(game.clone()),
-            None => {}
-        }
-        let mut seats: Vec<(usize, usize)> =
-            games.iter().filter_map(|g| self.bundle_seat(g)).collect();
-        seats.sort();
-        seats.dedup();
-        seats
-    }
-
-    fn edit_games(&self, edit: &crate::editing::Edit) -> Vec<Recent> {
-        use crate::editing::{Choice, Edit};
-        let mut games: Vec<Recent> = Vec::new();
-        match edit {
-            Edit::Choosing {
-                games: carried,
-                choices,
-                ..
-            } => {
-                games.extend(carried.iter().take(BUNDLE_MAX).cloned());
-                for c in choices {
-                    if let Choice::Collection(i) = c {
-                        games.extend(self.stack_of(*i));
-                    }
-                }
-            }
-            Edit::Removing { game, .. } => {
-                games.push(game.clone());
-                games.extend(crate::editing::remove_stack(
-                    &self.shelf_games(self.shelf_at),
-                    self.shelf().index,
-                ));
-            }
-            Edit::MovingCollection { row, .. } => {
-                for name in row {
-                    if let Some(i) = self.collections.iter().position(|c| c.name == *name) {
-                        games.extend(self.stack_of(i));
-                    }
-                }
-            }
-            _ => {}
-        }
-        games
-    }
-
-    fn bundle_frame(&self, checked: &[Recent]) -> (f32, f32) {
-        let shown = &checked[..checked.len().min(BUNDLE_MAX)];
-        let room = slot_ui::cart_box(Platform::Gba).1 as f32 * BUNDLE_SCALE;
-        let tallest = shown
-            .iter()
-            .map(|g| slot_ui::cart_box(g.platform).1 as f32)
-            .fold(0.0, f32::max);
-        let scale = match tallest > 0.0 {
-            true => BUNDLE_SCALE.min(room / tallest),
-            false => BUNDLE_SCALE,
-        };
-        (
-            scale,
-            (ADD_FLOAT_TOP + self.canvas().inset_y()) + tallest * scale,
-        )
-    }
-
-    fn draw_bundle_at(&self, checked: &[Recent], mid: f32, out: &mut Vec<Draw>) {
-        let shown = &checked[..checked.len().min(BUNDLE_MAX)];
-        let n = shown.len();
-        let (scale, base) = self.bundle_frame(checked);
-        for (k, g) in shown.iter().enumerate() {
-            let Some((at, i)) = self.bundle_seat(g) else {
-                continue;
-            };
-            let shelf = &self.shelves[at].1;
-            let (cw, ch) = slot_ui::cart_box(g.platform);
-            let (w, h) = (cw as f32 * scale, ch as f32 * scale);
-            let cx = mid + (k as f32 - (n as f32 - 1.0) / 2.0) * BUNDLE_SPREAD;
-            shelf.draw_cart_at(i, [cx - w / 2.0, base - h, w, h], out);
-        }
-        if checked.len() > 1 {
-            if let Some(((tex, w, h), _)) = self.count_badge {
-                let x = mid + (n as f32 - 1.0) / 2.0 * BUNDLE_SPREAD + BUNDLE_BADGE_DX;
-                out.push(Draw::Tex {
-                    x: (x - w / 2.0).round(),
-                    y: ((ADD_FLOAT_TOP + self.canvas().inset_y()) - BUNDLE_BADGE_LIFT).round(),
-                    w,
-                    h,
-                    tex,
-                    alpha: 1.0,
-                });
-            }
-        }
+        shelf.draw_row_turned(canvas, None, 1.0, &turn, &shift, out);
     }
 
     fn draw_picking_legends(&self, out: &mut Vec<Draw>) {
@@ -11621,93 +9820,47 @@ impl App {
             return;
         };
         let ink = self.light() as usize;
-        let [cancel, select, unselect, back, add, keep, remove, drop, move_here, remove_selected,
-            visibility, hide_games, show_games, hide_shelf, show_shelf] = faces[ink];
-        match edit {
-            Edit::Selecting { checked, .. } => {
-                let shelf = self.shelf();
-                let check = match shelf.carts.get(shelf.index) {
-                    Some(c) if edit.is_checked(c.platform, &c.stem) => unselect,
-                    _ => select,
-                };
-                if self.editing_visibility {
-                    let mut legends = vec![cancel, check, hide_games, show_games];
-                    let dim_unless = |enabled| if enabled { 1.0 } else { PICK_DIM_ALPHA };
-                    let checked_hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
-                    let mut alphas = vec![
-                        1.0,
-                        dim_unless(!shelf.carts.is_empty()),
-                        dim_unless(checked.iter().any(|game| !checked_hidden(game))),
-                        dim_unless(checked.iter().any(checked_hidden)),
-                    ];
-                    if let Some(key) = self.active_visibility_shelf() {
-                        legends.push(if self.visibility.shelf_hidden(&key) { show_shelf } else { hide_shelf });
-                        alphas.push(1.0);
-                    }
-                    self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
-                    return;
-                }
-                let Some((add, _)) = self.add_faces else {
-                    return;
-                };
-                let dim = match checked.is_empty() {
-                    true => PICK_DIM_ALPHA,
-                    false => 1.0,
-                };
-                let mut legends = vec![cancel, check, add[ink]];
-                let mut alphas = vec![1.0, 1.0, dim];
-                if !self.kid_locked() {
-                    legends.push(visibility);
-                    alphas.push(1.0);
-                }
-                if let Some(index) = self.on_collection() {
-                    legends.push(move_here);
-                    alphas.push(dim);
-                    if !FINISHED_COLLECTION.contains(&self.collections[index].name.as_str()) {
-                        legends.push(remove_selected);
-                        alphas.push(dim);
-                    }
-                }
-                self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
+        let [cancel, select, unselect, visibility, hide_games, show_games, hide_shelf, show_shelf] =
+            faces[ink];
+        let Edit::Selecting { checked, .. } = edit;
+        let shelf = self.shelf();
+        let check = match shelf.carts.get(shelf.index) {
+            Some(c) if edit.is_checked(c.platform, &c.stem) => unselect,
+            _ => select,
+        };
+        if self.editing_visibility {
+            let mut legends = vec![cancel, check, hide_games, show_games];
+            let dim_unless = |enabled| if enabled { 1.0 } else { PICK_DIM_ALPHA };
+            let checked_hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
+            let mut alphas = vec![
+                1.0,
+                dim_unless(!shelf.carts.is_empty()),
+                dim_unless(checked.iter().any(|game| !checked_hidden(game))),
+                dim_unless(checked.iter().any(checked_hidden)),
+            ];
+            if let Some(key) = self.active_visibility_shelf() {
+                legends.push(if self.visibility.shelf_hidden(&key) { show_shelf } else { hide_shelf });
+                alphas.push(1.0);
             }
-            Edit::Choosing { .. } => {
-                self.draw_spread_legends(&[back, add], self.legend_y(), self.edit_fade(), out)
-            }
-            Edit::Removing { .. } => {
-                self.draw_spread_legends(&[keep, remove], self.legend_y(), self.edit_fade(), out)
-            }
-            Edit::MovingGame { .. } | Edit::MovingCollection { .. } => {
-                self.draw_spread_legends(&[cancel, drop], self.legend_y(), 1.0, out)
-            }
+            self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
+            return;
         }
+        let mut legends = vec![cancel, check];
+        let mut alphas = vec![1.0, 1.0];
+        if !self.kid_locked() {
+            legends.push(visibility);
+            alphas.push(1.0);
+        }
+        self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
     }
 
     pub fn picked_count(&self) -> Option<usize> {
-        match self.edit.as_ref()? {
-            crate::editing::Edit::Selecting { checked, .. } => Some(checked.len()),
-            crate::editing::Edit::Choosing { games, .. } => Some(games.len()),
-            _ => None,
-        }
+        let crate::editing::Edit::Selecting { checked, .. } = self.edit.as_ref()?;
+        Some(checked.len())
     }
 
-    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 15]; 2]) {
+    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 8]; 2]) {
         self.picking_faces = Some(faces);
-    }
-
-    pub fn set_add_faces(&mut self, faces: [(TexId, u32); 2], n: usize) {
-        self.add_faces = Some((faces, n));
-    }
-
-    pub fn add_faces_count(&self) -> Option<usize> {
-        self.add_faces.map(|(_, n)| n)
-    }
-
-    pub fn set_count_badge(&mut self, face: (TexId, u32, u32), n: usize) {
-        self.count_badge = Some(((face.0, face.1 as f32, face.2 as f32), n));
-    }
-
-    pub fn count_badge_count(&self) -> Option<usize> {
-        self.count_badge.map(|(_, n)| n)
     }
 
     fn draw_side_legend(&self, face: (TexId, u32), right: bool, y: f32, out: &mut Vec<Draw>) {
@@ -12760,7 +10913,7 @@ impl App {
                 crate::studio_view::marker_rest(self.canvas().w, &studio.cart).deg != 0.0;
             let tag = self.root.as_deref().and_then(|root| {
                 let label = crate::art::make::label_path(root, &studio.cart);
-                slot_ui::house_label::label_tag(&std::fs::read(label).ok()?)
+                slot_ui::house_label::label_tag(&crate::art::make::read_art(&label).ok()?)
             });
             match tag {
                 Some(LabelTag::Logo(ground)) => studio.adopt_logo(ground),
@@ -15174,9 +13327,7 @@ impl App {
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;
-        let collections = slot_store::read_collections(root);
-        self.install_collections(collections);
-        self.restock_collections();
+        self.mark_hearts();
     }
 
     fn adopt_rescan(&mut self, carts: Vec<Cart>) {
@@ -15192,6 +13343,14 @@ impl App {
         if !self.editing_visibility {
             carts.retain(|cart| !self.visibility.game_hidden(cart.platform, &cart.stem));
         }
+        // Shelves come and go only outside an edit, which holds shelves by place: put off,
+        // they are put up when the edit ends (end_edit).
+        if self.edit.is_none() {
+            self.auto.rescan(&carts);
+            self.install_auto();
+        } else {
+            self.auto_stale = true;
+        }
         let seats: Vec<(usize, Option<(Platform, String)>)> = self
             .shelves
             .iter()
@@ -15200,17 +13359,17 @@ impl App {
                 (shelf.index, cart.map(|c| (c.platform, c.stem.clone())))
             })
             .collect();
-        for (at, (_, fresh)) in shelves_of(carts, self.collections.len())
-            .into_iter()
-            .enumerate()
-        {
+        for (rack, fresh) in shelves_of(carts) {
+            let Some(at) = self.rack_at(rack) else {
+                continue;
+            };
             let old = self.shelves[at].1.restock(fresh.carts);
             self.orphaned.extend(old);
         }
         self.restock_recents();
         self.restock_favorites();
         self.restock_all_games();
-        self.restock_collections();
+        self.restock_auto();
         for ((_, shelf), (index, seat)) in self.shelves.iter_mut().zip(seats) {
             let found = shelf.carts.iter().position(|c| {
                 seat.as_ref()
@@ -15523,7 +13682,7 @@ impl App {
         for (platform, stem) in std::mem::take(&mut self.romm_gifts) {
             self.gift_arrived(platform, &stem);
         }
-        if !matches!(self.phase, Phase::Unwrap { .. }) {
+        if !matches!(self.phase, Phase::Unwrap { .. }) && self.edit.is_none() {
             if let Some(carts) = self.romm_carts.take() {
                 self.adopt_rescan(carts);
             }
@@ -15814,7 +13973,6 @@ impl App {
                 slot_ui::Layout::General,
                 "",
             ),
-            KeyboardFor::CollectionName => self.name_collection(text),
             KeyboardFor::RommServer => {
                 self.romm.server = text.trim().to_string();
                 self.keyboard = None;

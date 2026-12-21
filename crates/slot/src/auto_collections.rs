@@ -1,0 +1,350 @@
+//! Automatic collections: a shelf for each series the player ticked (Zelda, Final Fantasy...,
+//! worked out from the games' file names, in release order) and, ticked too, a Finished shelf
+//! read straight from the Finished marks. The ticks live in `Config/series.txt`; the series
+//! are worked out again at start and after every rescan, nothing else is stored.
+//!
+//! The ticks are set on the Auto Collections screen (Shelf menu): a list with Finished first,
+//! then every series with two games or more on the card, each with its count of games.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use slot_gfx::TexId;
+use slot_ui::i18n::tr;
+use slot_store::{group_series, Cart, Platform, Recent, SeriesChecks, FINISHED_CHECK};
+use slot_ui::{Canvas, CheckLine, CheckList, Draw, MenuGround, NetFace};
+
+/// The parts of the wall, the shelves of one part side by side.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum WallPart {
+    Recents,
+    Favorites,
+    /// The Finished shelf built from the Finished marks, once ticked.
+    Finished,
+    /// The ticked series, by name.
+    Series,
+    Consoles,
+}
+
+/// The wall, first shelf to last: the one place its order is set. Recents and Favorites stay
+/// the first two (the shelf code finds them by place).
+pub const WALL_ORDER: [WallPart; 5] = [
+    WallPart::Recents,
+    WallPart::Favorites,
+    WallPart::Finished,
+    WallPart::Series,
+    WallPart::Consoles,
+];
+
+pub fn wall_rank(part: WallPart) -> usize {
+    WALL_ORDER
+        .iter()
+        .position(|p| *p == part)
+        .unwrap_or(WALL_ORDER.len())
+}
+
+const FINISHED_KEY: &str = "auto/finished";
+const SERIES_KEY: &str = "series/";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AutoKind {
+    Finished,
+    Series(&'static str),
+}
+
+/// A shelf of the automatic collections: read-only, its games in the order they show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutoShelf {
+    pub kind: AutoKind,
+    pub games: Vec<Recent>,
+}
+
+impl AutoShelf {
+    /// The shelf's key where the last shelf is remembered: by name, never by place.
+    pub fn key(&self) -> String {
+        match self.kind {
+            AutoKind::Finished => FINISHED_KEY.into(),
+            AutoKind::Series(name) => format!("{SERIES_KEY}{name}"),
+        }
+    }
+
+    /// The shelf's name: Finished in the player's language, a series as its table names it.
+    pub fn name(&self) -> &'static str {
+        match self.kind {
+            AutoKind::Finished => finished_label(),
+            AutoKind::Series(name) => name,
+        }
+    }
+
+    pub fn part(&self) -> WallPart {
+        match self.kind {
+            AutoKind::Finished => WallPart::Finished,
+            AutoKind::Series(_) => WallPart::Series,
+        }
+    }
+
+    /// The emblem its header shows, if it has one.
+    pub fn emblem(&self) -> Option<slot_ui::Emblem> {
+        match self.kind {
+            AutoKind::Finished => Some(slot_ui::Emblem::Finished),
+            AutoKind::Series(name) => slot_ui::series_emblem(name),
+        }
+    }
+}
+
+/// Finished as the list and its shelf say it, in the player's language ("Completed": the
+/// English "Finished" is already the in-game row's "Terminé", one game).
+pub fn finished_label() -> &'static str {
+    match tr("Completed") {
+        std::borrow::Cow::Borrowed(s) => s,
+        std::borrow::Cow::Owned(_) => "Completed",
+    }
+}
+
+/// A row of the Auto Collections screen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListRow {
+    /// The line it ticks in `Config/series.txt`.
+    pub name: &'static str,
+    /// What the row shows, drawn as it is: a series name is never translated.
+    pub label: &'static str,
+    pub count: usize,
+    pub on: bool,
+}
+
+/// What a button did on the open screen.
+#[derive(Debug)]
+pub enum ListDone {
+    Stay,
+    /// A row was ticked or unticked; the file written, or why not.
+    Toggled(std::io::Result<()>),
+    Closed,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum ListKey {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    Toggle,
+    Back,
+}
+
+/// L1 / R1 jump this many rows.
+const LIST_PAGE: usize = 6;
+
+/// The screen's faces, drawn by the frontend: the rows (those off screen stand in with the
+/// first's), the check boxes, and Back / Tick for the dark and the light footer.
+#[derive(Default)]
+pub struct AutoListFaces {
+    pub lines: Vec<CheckLine>,
+    pub boxes: Option<[[NetFace; 2]; 2]>,
+    pub legends: Option<[[(TexId, u32); 2]; 2]>,
+}
+
+#[derive(Default)]
+pub struct AutoCollections {
+    checks: SeriesChecks,
+    /// Every series with two games or more on the card, by name, games in release order.
+    series: Vec<(&'static str, Vec<Recent>)>,
+    present: HashSet<(Platform, String)>,
+    /// The Finished marks found on the card, counted when the shelves are built.
+    finished_on_card: usize,
+    shelves: Vec<AutoShelf>,
+    list: Option<usize>,
+    faces: AutoListFaces,
+}
+
+impl AutoCollections {
+    /// The ticks on the card; with no ticks file yet, Finished comes ticked when the card has
+    /// Finished marks (see `SeriesChecks::migrate`).
+    pub fn load(root: Option<&Path>, finished: &[Recent]) -> AutoCollections {
+        let mut checks = root.map(SeriesChecks::read).unwrap_or_default();
+        checks.migrate(!finished.is_empty());
+        AutoCollections {
+            checks,
+            ..AutoCollections::default()
+        }
+    }
+
+    /// The series worked out again from the games on the card.
+    pub fn rescan<'a>(&mut self, carts: impl IntoIterator<Item = &'a Cart>) {
+        let games: Vec<(&'static str, &str, Platform)> = carts
+            .into_iter()
+            // GBA Video carts are films, not games of a series.
+            .filter(|c| c.platform != Platform::Gbav)
+            .map(|c| (c.platform.dir_name(), c.stem.as_str(), c.platform))
+            .collect();
+        self.present = games
+            .iter()
+            .map(|(_, stem, platform)| (*platform, stem.to_string()))
+            .collect();
+        let mut series: Vec<(&'static str, Vec<Recent>)> =
+            group_series(games.iter().map(|(dir, stem, _)| (*dir, *stem)))
+                .into_iter()
+                .map(|s| {
+                    let list = s
+                        .games
+                        .iter()
+                        .filter_map(|g| games.get(g.index))
+                        .map(|(_, stem, platform)| Recent {
+                            platform: *platform,
+                            stem: stem.to_string(),
+                        })
+                        .collect();
+                    (s.name, list)
+                })
+                .collect();
+        // Alphabetical whatever the case: "CT Special Forces" after "Castlevania".
+        series.sort_by_cached_key(|(name, _)| (name.to_lowercase(), *name));
+        self.series = series;
+    }
+
+    /// The shelves to show: Finished when ticked (the marks in their file's order), then the
+    /// ticked series that have games on the card. A ticked series with none has no shelf but
+    /// keeps its tick.
+    pub fn build(&mut self, finished: &[Recent]) -> &[AutoShelf] {
+        self.finished_on_card = finished
+            .iter()
+            .filter(|g| self.present.contains(&(g.platform, g.stem.clone())))
+            .count();
+        let mut shelves = Vec::new();
+        if self.finished_checked() {
+            shelves.push(AutoShelf {
+                kind: AutoKind::Finished,
+                // GBA Video carts are films: on no automatic shelf, counted nowhere.
+                games: finished
+                    .iter()
+                    .filter(|g| g.platform != Platform::Gbav)
+                    .cloned()
+                    .collect(),
+            });
+        }
+        shelves.extend(
+            self.series
+                .iter()
+                .filter(|(name, _)| self.checks.is_checked(name))
+                .map(|(name, games)| AutoShelf {
+                    kind: AutoKind::Series(name),
+                    games: games.clone(),
+                }),
+        );
+        self.shelves = shelves;
+        &self.shelves
+    }
+
+    pub fn shelves(&self) -> &[AutoShelf] {
+        &self.shelves
+    }
+
+    pub fn shelf(&self, i: usize) -> Option<&AutoShelf> {
+        self.shelves.get(i)
+    }
+
+    /// Finished ticked: its shelf comes from the marks.
+    pub fn finished_checked(&self) -> bool {
+        self.checks.is_checked(FINISHED_CHECK)
+    }
+
+    pub fn rows(&self) -> Vec<ListRow> {
+        std::iter::once(ListRow {
+            name: FINISHED_CHECK,
+            label: finished_label(),
+            count: self.finished_on_card,
+            on: self.finished_checked(),
+        })
+        .chain(self.series.iter().map(|(name, games)| ListRow {
+            name,
+            label: name,
+            count: games.len(),
+            on: self.checks.is_checked(name),
+        }))
+        .collect()
+    }
+
+    pub fn open(&mut self) {
+        self.list = Some(0);
+    }
+
+    pub fn close(&mut self) {
+        self.list = None;
+    }
+
+    pub fn list_open(&self) -> bool {
+        self.list.is_some()
+    }
+
+    pub fn selected(&self) -> Option<usize> {
+        self.list
+    }
+
+    /// The open screen's rows and the selected one, for the frontend to draw.
+    pub fn view(&self) -> Option<(Vec<ListRow>, usize)> {
+        Some((self.rows(), self.list?))
+    }
+
+    pub fn input(&mut self, key: ListKey, root: Option<&Path>) -> ListDone {
+        let Some(at) = self.list else {
+            return ListDone::Stay;
+        };
+        let rows = self.rows();
+        let count = rows.len().max(1);
+        let to = match key {
+            ListKey::Up => (at + count - 1) % count,
+            ListKey::Down => (at + 1) % count,
+            ListKey::PageUp => at.saturating_sub(LIST_PAGE),
+            ListKey::PageDown => (at + LIST_PAGE).min(count - 1),
+            ListKey::Back => {
+                self.list = None;
+                return ListDone::Closed;
+            }
+            ListKey::Toggle => {
+                let Some(row) = rows.get(at) else {
+                    return ListDone::Stay;
+                };
+                self.checks.toggle(row.name);
+                let written = match root {
+                    Some(root) => self.checks.write(root),
+                    None => Ok(()),
+                };
+                return ListDone::Toggled(written);
+            }
+        };
+        self.list = Some(to);
+        ListDone::Stay
+    }
+
+    pub fn set_faces(&mut self, faces: AutoListFaces) {
+        self.faces = faces;
+    }
+
+    /// Back and Tick for the footer, dark or light.
+    pub fn legends(&self, light: bool) -> Option<[(TexId, u32); 2]> {
+        self.faces.legends.map(|l| l[light as usize])
+    }
+
+    pub fn draw(
+        &self,
+        canvas: Canvas,
+        pointer: Option<NetFace>,
+        ground: Option<MenuGround>,
+        out: &mut Vec<Draw>,
+    ) {
+        let (Some(at), Some(boxes)) = (self.list, self.faces.boxes) else {
+            return slot_ui::draw_menu_ground(canvas, ground, out);
+        };
+        if at >= self.faces.lines.len() {
+            return slot_ui::draw_menu_ground(canvas, ground, out);
+        }
+        CheckList {
+            lines: &self.faces.lines,
+            boxes,
+            selected: at,
+            pointer,
+            ground,
+            canvas,
+        }
+        .draw(out);
+    }
+}

@@ -1,7 +1,26 @@
-System/PPSSPP/ holds the standalone PPSSPP of Anbernic's H700 OS (PPSSPPSDL, reporting
-v1.19.3-1053-g03ee74c03c, built from https://github.com/hrydgard/ppsspp at commit 03ee74c03c;
-GPL-2.0-or-later, source at that commit) with its assets, and the runtime it was built against,
-taken from the same OS (Ubuntu 22.04 arm64):
+System/PPSSPP/PPSSPPSDL is PPSSPP v1.20.4, built by Floppy from https://github.com/hrydgard/ppsspp
+at tag v1.20.4, commit fa50bb1976065c4f8b1b47af227d367fe9771555 (PPSSPP: GPL-2.0-or-later).
+The corresponding source is that tag, with the submodules it pins, plus the recipe and patch
+in Floppy's repository: cores/ppsspp/build-sdl.sh, cores/ppsspp/floppy-sdl.patch and
+cores/ppsspp/sdl_config.h. System/PPSSPP/assets-1.20.4/ comes from the same source (PPSSPP's
+assets folder, without debugger/).
+Linked statically into PPSSPPSDL, from that tag (each under its own license, in the tag's
+ext/ and ffmpeg/ folders):
+  FFmpeg (prebuilt ffmpeg/linux/aarch64: avcodec, avformat, avutil, swresample, swscale)
+      LGPL-2.1-or-later; at3_standalone (from FFmpeg) LGPL-2.1-or-later
+  libkirk GPL-3.0-or-later; xBRZ GPL (HqMAME); so PPSSPPSDL as a whole goes under the
+      terms of GPL-3.0-or-later
+  glslang (BSD-3-Clause and others, see its LICENSE.txt); SPIRV-Cross Apache-2.0
+  basis_universal Apache-2.0; cpu_features Apache-2.0
+  libpng 1.7 libpng license; zlib zlib license; zstd BSD-3-Clause; libzip BSD-3-Clause;
+      libchdr BSD-3-Clause; snappy BSD-3-Clause; SFMT BSD-3-Clause; udis86 BSD-2-Clause;
+      xxHash BSD-2-Clause
+  armips, rcheevos, Lua, Dear ImGui, pugixml, gason, CityHash, Vulkan Memory Allocator: MIT
+  LZMA SDK (7zip) and minimp3: public domain
+  libc++ and libc++abi of zig (LLVM): Apache-2.0 WITH LLVM-exception
+  Smaller libraries built into PPSSPP's own code are in the tag's ext/ folder, each with its
+  license.
+The runtime in System/PPSSPP/lib/ is taken from Anbernic's H700 OS (Ubuntu 22.04 arm64):
   lib/ld-linux-aarch64.so.1, libc.so.6, libm.so.6, libdl.so.2, libpthread.so.0, librt.so.1
       GNU C Library 2.35, LGPL-2.1-or-later (https://www.gnu.org/software/libc/)
   lib/libstdc++.so.6, lib/libgcc_s.so.1
@@ -9,5 +28,4 @@ taken from the same OS (Ubuntu 22.04 arm64):
   lib/libz.so.1   zlib 1.2.11, zlib license
   lib/libSDL2-2.0.so.0   SDL 2.28.5 with Anbernic's "mali" video driver, zlib license
       (https://github.com/libsdl-org/SDL)
-Floppy only changed PPSSPPSDL's ELF interpreter and rpath (patchelf) and stripped its
-debug information. Settings in PSP/SYSTEM/ are Anbernic's, with French and slot's game folder.
+Settings in PSP/SYSTEM/ are Anbernic's, with French and slot's game folder.

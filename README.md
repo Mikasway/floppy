@@ -64,7 +64,6 @@ partie, toutes les 10 minutes, ou tout de suite avec *Synchroniser*.
 |---|---|
 | 💾 **Sauvegardes** | Changée sur une console, elle passe sur l'autre. Changée sur les deux, la plus récente gagne et l'autre est gardée dans `Backups/sync/`. |
 | ⭐ **Favoris** et ✔️ **jeux terminés** | Ce qui est ajouté ou retiré d'un côté l'est aussi de l'autre. |
-| 📚 **Collections** | Pareil, jusqu'à la suppression d'une collection. |
 | 🔄 **Mises à jour de Floppy** | Les consoles se signalent les versions plus récentes sur le Wi-Fi. Le téléchargement de la mise à jour passe par GitHub et nécessite Internet. |
 
 Pour la PSP, seul le dossier `Saves/PSP/SAVEDATA/` voyage entre les consoles. Les commandes,
@@ -141,7 +140,7 @@ Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
 | **START** | choisir l'émulateur du jeu : la cartouche s'ouvre sur sa carte, Gauche / Droite déplace la puce, A garde le choix pour ce jeu |
 | **SELECT** | le Studio : changer l'étiquette du jeu (vraie étiquette découpée dans une photo, jaquette, ou titre écrit à la main) |
 | **X maintenu** | marquer le jeu **Terminé** : un ✔ jaune en pixel art s'affiche sur le jeu ; recommencer l'enlève |
-| **Y** / **Y maintenu** | favori / ajouter à une collection (ou retirer le jeu de la collection ouverte) |
+| **Y** | favori |
 
 Sur Super Nintendo, START propose Snes9x 2005 Plus (rapide) ou Snes9x (précis), comme mGBA / gpSP
 sur GBA. Les consoles qui n'ont qu'un émulateur montrent leur puce seule. Chaque console a sa
@@ -150,25 +149,40 @@ contacts de son port), la carte mère de la PlayStation ou de la PSP pour un dis
 Comme sur GBA, la carte reste posée dans son support : le dos de la coque de la cartouche, à sa
 couleur, ou le boîtier ouvert de la console (la PS1 grise et ses ports, la PSP et sa forme ovale).
 
-*Terminé* est aussi dans le menu en jeu. Les jeux terminés se rangent tout seuls dans la collection
-**Jeux terminés** (créée au premier, retirée avec le dernier), et le nom de chaque console, en
-arrivant sur son étagère, dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
+*Terminé* est aussi dans le menu en jeu. Le nom de chaque console, en arrivant sur son étagère,
+dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
+
+### Collections automatiques
+
+Les collections se font toutes seules. Dans le menu **Étagère → Collections automatiques**, coche
+ce que tu veux voir sur le mur : **Terminés** (tes jeux marqués Terminé, dans l'ordre où tu les as
+finis) et chaque série dont tu as au moins deux jeux sur la carte (*Zelda*, *Final Fantasy*,
+*Castlevania*…), retrouvée d'après le nom des fichiers et rangée par date de sortie. Les étagères
+cochées se rangent après les Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode
+étagère → Collections* les met dans la rangée de L1 / R1. Les coches sont dans
+`Config/series.txt`. Une image `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du
+même nom.
+
+Les collections faites à la main par les versions précédentes ne sont plus lues : leurs fichiers
+`Collections/*.txt` restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
+garde son étagère **Terminés**, cochée d'office tant que tu n'as rien coché ni décoché.
 
 
-### Éditer une étagère
+### Masquer des jeux et des étagères
 
-Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche les jeux avec **A**.
+Maintiens **SELECT** pour ouvrir la sélection multiple, coche ou décoche les jeux avec **A**, puis
+appuie sur **SELECT** pour passer en **Visibilité**.
 
-| Touche en mode édition | Action |
+| Touche en Visibilité | Action |
 |---|---|
-| **START** | ajouter les jeux cochés à une collection |
-| **X** | dans une collection, placer les jeux cochés juste avant la cartouche non cochée que tu pointes |
-| **Y maintenu** | retirer les jeux cochés de la collection ouverte. Les ROMs et les sauvegardes restent sur la carte |
-| **B** | quitter la sélection depuis l’étagère ou la collection visible en mode normal |
+| **X** | masquer les jeux cochés, sur toutes les étagères. Les ROMs et les sauvegardes restent sur la carte |
+| **Y** | montrer à nouveau les jeux cochés |
+| **START** | masquer l'étagère de la console ouverte, ou la montrer à nouveau |
+| **B** / **SELECT** | quitter |
 
 ## Points forts
 
-- 🔗 **Toutes tes consoles synchronisées** : sauvegardes, favoris, jeux terminés, collections et
+- 🔗 **Toutes tes consoles synchronisées** : sauvegardes, favoris, jeux terminés et
   mises à jour, sur ton Wi-Fi, sans compte. Voir [la synchro](#-nouveau--la-synchro-entre-consoles).
 - 🎮 **Dix consoles, une seule étagère.** Game Boy, GBC, GBA, NES, SNES, Mega Drive, Master System,
   Game Gear, PS1 et PSP, avec les bons émulateurs déjà installés.
@@ -179,14 +193,17 @@ Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche 
 - 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range dans la
-  collection *Jeux terminés* et compte, console par console, combien tu en as fini.
+- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range sur l'étagère
+  *Terminés* (si elle est cochée) et compte, console par console, combien tu en as fini.
+- 📚 **Collections automatiques** : une étagère par série (*Zelda*, *Final Fantasy*…), dans
+  l'ordre de sortie, à cocher dans *Étagère → Collections automatiques* ; L2 / R2 les feuillettent.
 - 🪄 **Cheats** : les codes de la base libretro (Game Genie, Action Replay, GameShark…)
   arrivent avec les images, et se cochent dans le menu en jeu.
 - 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa
   console, de la NES à la carte mère de la PSP.
-- 🚀 **La PSP à pleine vitesse.** Les jeux PSP passent par le PPSSPP de l'OS Anbernic, qui utilise
-  le GPU ; Floppy revient tout seul quand on quitte le jeu.
+- 🚀 **La PSP à pleine vitesse.** Les jeux PSP passent par PPSSPP v1.20.4, compilé par Floppy, qui
+  dessine avec le GPU de la console (pilote de BaseOS) et la SDL de l'OS Anbernic ; Floppy revient
+  tout seul quand on quitte le jeu.
 - ⚡ **Rapide.** Processeur à fond pendant les jeux console, Snes9x 2005 par défaut sur SNES, rendu
   PS1 sur un second cœur, avance rapide réelle.
 - 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
@@ -229,7 +246,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
 | **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
-| **PSP** | `PSP` | PPSSPP d'Anbernic (GPU), cœur PPSSPP en secours | UMD |
+| **PSP** | `PSP` | PPSSPP v1.20.4 compilé par Floppy (GPU), cœur PPSSPP en secours | UMD |
 | **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
 | **Nintendo DS** (build RG DS+) | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
 
@@ -251,8 +268,10 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
   reste, pour garder sa sauvegarde de reprise.
-- **PSP** : Floppy se met en retrait et lance le PPSSPP de l'OS Anbernic (livré dans `System/PPSSPP`).
-  S'il ne peut pas démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
+- **PSP** : Floppy se met en retrait et lance PPSSPP v1.20.4, compilé par Floppy et livré dans
+  `System/PPSSPP` avec la SDL et les bibliothèques de l'OS Anbernic ; il dessine avec le GPU, par
+  le pilote de BaseOS (essayé sur RG34XX-SP avec BaseOS 1.6.0). S'il ne peut pas
+  démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
   les réglages de PPSSPP sont dans `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que
   ceux du cœur : une mise à jour n'y touche pas. En jeu, on retrouve les raccourcis de Floppy
   (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide) et le
@@ -351,8 +370,9 @@ Floppy réunit le travail de beaucoup de monde :
   (`thumbs.rs`).
 - **[Anbernic H700 StockOS Modification](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification)**
   (cbepx-me) : la référence qui a montré comment l'OS Anbernic lance son PPSSPP.
-- **L'OS d'origine Anbernic** : le PPSSPP autonome, sa SDL avec le pilote « mali » et sa
-  configuration. Le pilote GPU Mali, propriétaire, n'est pas publié ici.
+- **L'OS d'origine Anbernic** : la SDL avec le pilote « mali », les bibliothèques de
+  `System/PPSSPP/lib/` et la configuration de PPSSPP. Le pilote GPU Mali, propriétaire, n'est pas
+  publié ici.
 - Émulateurs : [mGBA](https://github.com/mgba-emu/mgba), [gpSP](https://github.com/libretro/gpsp),
   [Gambatte](https://github.com/libretro/gambatte-libretro),
   [Nestopia UE](https://github.com/libretro/nestopia),
@@ -361,8 +381,8 @@ Floppy réunit le travail de beaucoup de monde :
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;
   compilé pour le H700, licence non commerciale),
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
-  [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec le correctif de
-  `cores/ppsspp`).
+  [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec les correctifs de
+  `cores/ppsspp` : le cœur libretro et le PPSSPP autonome).
 - Images : la [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos de cartouches,
   de disques et d'UMD) et [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
   (jaquettes et écrans titres). Les photos sont téléchargées par la console et restent la propriété
@@ -379,7 +399,8 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
 
 ## Développement
 
-- Construire et publier une release : `tools/make-release.sh VERSION [BASE]` produit le zip et
+- Construire et publier une release : `PPSSPP_SDL=DOSSIER tools/make-release.sh VERSION [BASE]`
+  (`DOSSIER` : le `out/` de `cores/ppsspp/build-sdl.sh`) produit le zip et
   `versions.json` ; une branche `release-vVERSION` qui les contient est publiée par le workflow
   *Publish release*, puis supprimée. Avant la première publication, indique en deuxième argument le dossier ou le ZIP de base local.
   Tant qu'aucune release ne contient `nestopia_libretro.so`, ajoute-le à `System/` de la base :
@@ -388,7 +409,8 @@ indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
 - Refaire les listes de photos d'étiquettes : pousser une branche `cart-labels-*` ; le workflow
   *Cart label lists* lance `tools/make-cart-labels.py` et y ajoute les listes et des photos
   d'exemple pour vérifier les découpes.
-- Le cœur PPSSPP libretro se construit avec `cores/ppsspp/build.sh`.
+- Le cœur PPSSPP libretro se construit avec `cores/ppsspp/build.sh`, le PPSSPP autonome
+  (`System/PPSSPP/PPSSPPSDL` et `assets-1.20.4/`) avec `cores/ppsspp/build-sdl.sh`.
 - Voir `tools/pixel-art/README.md` pour les formats des fonds d'écran et des logos.
 - Tests sous Windows (hôte `x86_64-pc-windows-gnu`) : `cargo test --workspace --exclude slot`.
   Le crate `slot` (l'appli) repose sur des API Unix (`statvfs`, `getifaddrs`, `ioctl`…) : ses

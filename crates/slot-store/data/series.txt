@@ -1,0 +1,118 @@
+# Game series and the keywords that put a game in them.
+#
+# One series per line:   Series name = keyword; keyword; ...
+# Blank lines and lines starting with # are ignored, as is any line without a name or
+# without a keyword.
+#
+# Keywords and titles are compared as whole words after the same normalisation (see
+# crates/slot-store/src/series.rs and tools/series/build_years.py): tags in ( ) and [ ]
+# dropped, accents dropped, & read as "and", every other non-letter a word break, case
+# folded, the word "the" dropped, roman numerals II..XX (and I) read as numbers. So
+# "pokemon" matches "Pokémon - Version Rouge (France)", and "mario" does not match
+# "Marionette".
+# A keyword starting with ^ only matches at the start of the title.
+# A keyword starting with ! keeps the titles it matches out of the series ("!^lego" keeps
+# LEGO games out of Star Wars); it may be followed by ^.
+# When several keywords match a title, the longest (in words) wins; on a tie, the series
+# higher in this file wins.
+# Keywords for games whose title does not name their series are attached by hand
+# (Crystal Defenders, Mystic Quest, Neo Geo romset names...).
+
+The Legend of Zelda = zelda; hyrule warriors
+Final Fantasy = final fantasy; crystal defenders; dissidia; crisis core; mystic quest legend; chocobo tales
+Mana = final fantasy adventure; seiken densetsu; mystic quest; secret of mana; sword of mana; legend of mana; children of mana; heroes of mana; dawn of mana; trials of mana
+Pokémon = pokemon
+Mega Man = mega man; megaman; rockman; rock man
+Wario = wario; wario land; warioware
+Mario = mario; super mario; princess peach; luigi; mario and wario; mario vs donkey kong; mario to wario
+Yoshi = yoshi
+Donkey Kong = donkey kong; diddy kong
+Kirby = kirby
+Metroid = metroid
+Tetris = tetris; !tetris attack
+Dragon Quest = dragon quest; dragon warrior
+Dragon Ball = dragon ball; dragonball
+Castlevania = castlevania; akumajou dracula; vampire killer
+Ghosts 'n Goblins = ghosts n goblins; ghouls n ghosts; makaimura; gargoyle s quest; demon s crest
+Fire Emblem = fire emblem
+Advance Wars = advance wars; famicom wars
+Golden Sun = golden sun
+Kingdom Hearts = kingdom hearts
+Chrono = chrono trigger; chrono cross
+Professor Layton = layton
+Ace Attorney = ace attorney; phoenix wright; gyakuten saiban; apollo justice
+Star Ocean = star ocean
+Breath of Fire = breath of fire
+Suikoden = suikoden; genso suikoden
+Lunar = lunar silver star; lunar 2 eternal blue; lunar eternal blue; lunar legend; lunar genesis; lunar dragon song; lunar harmony; lunar walking school; lunar sanposuru gakuen
+Grandia = grandia
+Wild Arms = wild arms
+Tales = ^tales of
+SaGa = saga frontier; romancing saga; final fantasy legend
+The Legend of Heroes = legend of heroes
+Valkyrie Profile = valkyrie profile
+Shin Megami Tensei = shin megami tensei; persona; devil summoner
+Disgaea = disgaea
+Phantasy Star = phantasy star
+Shining = shining force; shining soul; shining in darkness; shining tears; shining wisdom
+Boktai = boktai; lunar knights
+Monster Hunter = ^monster hunter
+Vandal Hearts = vandal hearts
+Alundra = alundra
+Klonoa = klonoa
+Metal Gear = metal gear
+Resident Evil = resident evil; biohazard
+Dino Crisis = dino crisis
+Silent Hill = silent hill
+Syphon Filter = syphon filter
+Tenchu = tenchu
+Time Crisis = time crisis
+Alone in the Dark = alone in dark
+Tomb Raider = tomb raider
+Tombi = ^tombi; ^tomba
+MediEvil = medievil
+Oddworld = oddworld
+Rayman = rayman
+Crash Bandicoot = crash bandicoot; crash team racing; ^ctr; crash nitro kart; crash bash; crash twinsanity
+Spyro = spyro
+Croc = ^croc
+Gex = ^gex
+Ape Escape = ape escape
+Jak and Daxter = jak and daxter; ^daxter
+Ratchet & Clank = ratchet and clank
+LocoRoco = locoroco; loco roco
+God of War = god of war
+Grand Theft Auto = grand theft auto; ^gta
+Driver = ^driver; !driver license; !driver dan s
+Ready 2 Rumble = ready 2 rumble
+Exit = ^exit
+Harry Potter = harry potter; !^lego
+LEGO = ^lego
+Star Wars = star wars; !^lego
+The Lord of the Rings = lord of rings; seigneur des anneaux; !^lego
+Spider-Man = spider man
+Batman = batman; !^lego
+Asterix = asterix
+CT Special Forces = ct special forces
+Teenage Mutant Ninja Turtles = teenage mutant ninja turtles; teenage mutant hero turtles; tmnt
+Double Dragon = double dragon
+Final Fight = final fight
+Street Fighter = street fighter
+Contra = contra; probotector
+Gradius = gradius
+R-Type = r type
+Metal Slug = metal slug; mslug; mslug2; mslug3; mslug3b6; mslug4; mslug5; mslugx
+The King of Fighters = king of fighters; kof94; kof95; kof96; kof97; kof98; kof99; kof2000; kof2001; kof2002; kof2003
+Fatal Fury = fatal fury; real bout; fatfury1; fatfury2; fatfury3; fatfursp; rbff1; rbff2; rbffspec
+Samurai Shodown = samurai shodown; samsho; samsho2; samsho3; samsho4; samsho5; samsh5sp
+Sengoku = ^sengoku; sengoku2; sengoku3
+Magical Drop = magical drop; magdrop2; magdrop3
+Guilty Gear = guilty gear
+BlazBlue = blazblue
+Earthworm Jim = earthworm jim
+Streets of Rage = streets of rage; bare knuckle
+Sonic the Hedgehog = sonic; !sonic blast man; !sonic wings
+Ecco the Dolphin = ^ecco
+Shinobi = shinobi
+Valkyria Chronicles = valkyria chronicles
+Assassin's Creed = assassin s creed

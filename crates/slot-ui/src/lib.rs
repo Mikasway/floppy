@@ -2,7 +2,7 @@ mod achievements;
 mod art;
 pub mod i18n;
 mod i18n_fr;
-pub use art::{cover, cover_bytes, decode_png_bytes};
+pub use art::{cover, cover_bytes, decodable, decode_png_bytes, MAX_PICTURE_BYTES};
 mod lanczos;
 pub use lanczos::cover_lanczos;
 mod bitmaps;
@@ -25,7 +25,6 @@ pub use console::{
 };
 mod home;
 pub use home::{home_mould_of, home_pick, home_pick_labelled, HomeMould, HOME_CART_W};
-mod checkbox;
 mod clock;
 mod draw;
 mod edit_text;
@@ -34,10 +33,14 @@ mod guide;
 mod hud;
 mod icon;
 mod keyboard;
+mod label_anchor;
 mod label_shape;
 pub use label_shape::forget_label_dims;
 mod link_art;
 mod network_menu;
+mod list_parts;
+mod check_list;
+pub use check_list::{check_box_face, CheckLine, CheckList, CHECK_BOX_X, CHECK_COUNT_EDGE, CHECK_LABEL_X};
 mod opening;
 pub use opening::{
     board_opening, board_rest_boxed, fit_in, lid_opening, lid_rest_boxed, opens_upward,
@@ -49,6 +52,12 @@ mod quick_menu;
 mod rebuild;
 mod receipt;
 mod refusal;
+mod series_header;
+pub use series_header::{
+    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
+    series_header_rect,
+    Emblem, HEADER_H,
+};
 mod shelf;
 mod shell;
 mod shot_viewer;
@@ -62,10 +71,12 @@ pub mod house_label;
 pub mod hue;
 pub mod liner;
 pub mod palette;
+pub mod plain_file;
 mod sticker;
 pub mod sticker_curl;
 pub mod text;
 mod toast;
+mod umd_disc;
 
 pub use achievements::{
     achievement_badge_face, draw_trophy_plate, draw_unlock_popup, gauge_lit, sheet_header_face,
@@ -112,13 +123,12 @@ pub use cart::{
 };
 #[cfg(feature = "nds")]
 pub use cart::{DS_LABEL_H, DS_LABEL_W, DS_LABEL_X, DS_LABEL_Y};
-pub use checkbox::count_badge_face;
 pub use clock::{
     clock_label, date_time_text, hhmm, time_text, ClockFaceSet, ClockFaces, ClockPicker, ClockRow,
     ClockScreen, Part,
 };
 pub use draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
-pub use edit_text::{heading_text_face, stack_name_face};
+pub use edit_text::heading_text_face;
 pub use footer::{
     draw_corners, draw_footer, draw_kid_icon, draw_wifi_icon, footer_y, kid_icon_by_clock, Printed,
     FOOTER_Y, KID_ICON_PX,
@@ -159,7 +169,7 @@ pub use polaroids::{
 };
 pub use power_menu::{heading_face, menu_detail_face, menu_face, PowerChoice, MENU_PAD};
 pub use quick_menu::{
-    add_legend, clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
+    clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,

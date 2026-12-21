@@ -666,14 +666,12 @@ fn collections(root: &Path) {
     put(root, "Collections/order.txt", b"Puzzlers\nOther\n");
 }
 
+/// Hand-made collections are no longer read: a rename or a purge leaves their files as they are.
 #[test]
-fn rename_carries_collections() {
+fn rename_and_purge_leave_collections_alone() {
     let (d, server) = start();
     library(d.path());
     collections(d.path());
-    let other = d.path().join("Collections/Other.txt");
-    let stamp = std::fs::metadata(&other).unwrap().modified().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(20));
     let (status, body) = call(
         server.port(),
         "POST",
@@ -681,42 +679,10 @@ fn rename_carries_collections() {
         b"",
     );
     assert_eq!(status, 200, "{body}");
-    assert_eq!(
-        read(d.path(), "Collections/Puzzlers.txt"),
-        "gba/Gamma\ngb/Beta\n"
-    );
-    assert_eq!(
-        std::fs::metadata(&other).unwrap().modified().unwrap(),
-        stamp
-    );
     server.stop();
-}
-
-#[test]
-fn rename_onto_a_game_already_collected_keeps_one() {
-    let (d, server) = start();
-    library(d.path());
-    put(
-        d.path(),
-        "Collections/Puzzlers.txt",
-        b"gba/Alpha\ngba/Gamma\n",
-    );
-    let (status, body) = call(
-        server.port(),
-        "POST",
-        "/api/games/GBA/0/rename?name=Gamma.gba",
-        b"",
-    );
-    assert_eq!(status, 200, "{body}");
-    assert_eq!(read(d.path(), "Collections/Puzzlers.txt"), "gba/Gamma\n");
-    server.stop();
-}
-
-#[test]
-fn purge_removes_from_collections() {
-    let (d, server) = start();
-    library(d.path());
-    collections(d.path());
+    let (d2, server) = start();
+    library(d2.path());
+    collections(d2.path());
     let (status, body) = call(
         server.port(),
         "DELETE",
@@ -724,8 +690,16 @@ fn purge_removes_from_collections() {
         b"",
     );
     assert_eq!(status, 200, "{body}");
-    assert_eq!(read(d.path(), "Collections/Puzzlers.txt"), "gb/Beta\n");
+    assert_eq!(
+        read(d2.path(), "Collections/Puzzlers.txt"),
+        "gba/Alpha\ngb/Beta\n"
+    );
+    assert_eq!(
+        read(d.path(), "Collections/Puzzlers.txt"),
+        "gba/Alpha\ngb/Beta\n"
+    );
     assert_eq!(read(d.path(), "Collections/Other.txt"), "gb/Beta\n");
+    assert_eq!(read(d.path(), "Collections/order.txt"), "Puzzlers\nOther\n");
     server.stop();
 }
 

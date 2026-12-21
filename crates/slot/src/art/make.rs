@@ -27,17 +27,10 @@ fn encoded(width: u32, height: u32, color: png::ColorType, pixels: &[u8]) -> Opt
     Some(out)
 }
 
-/// The widest or tallest picture decoded: twice the biggest label of the floppy-art set
-/// (3830x2123).
-const MAX_SIDE: u32 = 8192;
-/// The most pixels decoded, 64 MB once in RGBA: twice that same label (8.1 million). A webp of a
-/// few hundred bytes can claim 16383x16383, a gigabyte the console does not have.
-const MAX_PIXELS: u64 = 16 * 1024 * 1024;
-
 fn webp_as_png(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut decoder = image_webp::WebPDecoder::new(std::io::Cursor::new(bytes)).ok()?;
     let (width, height) = decoder.dimensions();
-    if width > MAX_SIDE || height > MAX_SIDE || u64::from(width) * u64::from(height) > MAX_PIXELS {
+    if !slot_ui::decodable(width, height) {
         return None;
     }
     let color = match decoder.has_alpha() {
@@ -57,8 +50,12 @@ pub fn as_png(bytes: &[u8]) -> Option<Cow<'_, [u8]>> {
         return Some(Cow::Borrowed(bytes));
     }
     let mut decoder = jpeg_decoder::Decoder::new(bytes);
-    let pixels = decoder.decode().ok()?;
+    decoder.read_info().ok()?;
     let info = decoder.info()?;
+    if !slot_ui::decodable(u32::from(info.width), u32::from(info.height)) {
+        return None;
+    }
+    let pixels = decoder.decode().ok()?;
     let color = match info.pixel_format {
         jpeg_decoder::PixelFormat::RGB24 => png::ColorType::Rgb,
         jpeg_decoder::PixelFormat::L8 => png::ColorType::Grayscale,
@@ -143,9 +140,7 @@ pub fn keep_existing(root: &Path, cart: &Cart) -> std::io::Result<()> {
     if !label.is_file() || kept.is_file() {
         return Ok(());
     }
-    write_replacing(&kept, &std::fs::read(label)?)?;
-    slot_ui::forget_label_dims(&kept);
-    Ok(())
+    write_replacing(&kept, &read_art(&label)?)
 }
 
 pub fn kept_label(root: &Path, cart: &Cart) -> std::io::Result<Option<PathBuf>> {
@@ -162,11 +157,15 @@ pub fn kept_label(root: &Path, cart: &Cart) -> std::io::Result<Option<PathBuf>> 
 pub fn apply_label(root: &Path, cart: &Cart, src: Option<&Path>) -> std::io::Result<()> {
     let label = label_path(root, cart);
     let done = match src {
-        Some(src) => write_replacing(&label, &std::fs::read(src)?),
-        None if label.exists() => std::fs::remove_file(&label),
+        Some(src) => write_replacing(&label, &read_art(src)?),
+        None if label.exists() => {
+            // No write_replacing here: a label taken away forgets its size itself.
+            let gone = std::fs::remove_file(&label);
+            slot_ui::forget_label_dims(&label);
+            gone
+        }
         None => Ok(()),
     };
-    slot_ui::forget_label_dims(&label);
     forget_cached(root, cart);
     done
 }
@@ -174,7 +173,6 @@ pub fn apply_label(root: &Path, cart: &Cart, src: Option<&Path>) -> std::io::Res
 pub fn relabel(root: &Path, cart: &Cart, png: &[u8]) -> std::io::Result<()> {
     let label = label_path(root, cart);
     let done = write_replacing(&label, png);
-    slot_ui::forget_label_dims(&label);
     forget_cached(root, cart);
     done
 }
@@ -183,9 +181,37 @@ fn forget_cached(root: &Path, cart: &Cart) {
     let _ = std::fs::remove_file(crate::label_cache::cache_path(root, cart));
 }
 
+/// A label, wheel or studio picture read back from the card: a plain file no heavier than a
+/// picture the shelf draws, so a label on show can always be kept and put back.
+pub fn read_art(path: &Path) -> std::io::Result<Vec<u8>> {
+    slot_ui::plain_file::read(path, slot_ui::MAX_PICTURE_BYTES)
+}
+
 pub fn write_replacing(path: &Path, png: &[u8]) -> std::io::Result<()> {
     let part = write_part(path, png)?;
-    std::fs::rename(&part, path)
+    let done = std::fs::rename(&part, path);
+    if remembered_picture(path) {
+        slot_ui::forget_label_dims(path);
+        // Only a card label is dated by the label cache: forgetting anything else would drop
+        // every learned date for nothing.
+        if crate::label_cache::is_card_label(path) {
+            crate::label_cache::forget_stamp(path);
+        }
+    }
+    done
+}
+
+/// A picture the shelf remembers between drawings: rewriting it must make the shelf forget it.
+/// Labels/<platform>/*.png and the studio's pictures (Cache/art/studio/*.png, read back by
+/// size for every game); any other file (CRC cache, json index) keeps what was learned.
+fn remembered_picture(path: &Path) -> bool {
+    crate::label_cache::is_card_label(path) || studio_picture(path)
+}
+
+fn studio_picture(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+        && path.parent().is_some_and(|dir| dir.ends_with(STUDIO_CACHE))
 }
 
 #[cfg(test)]
@@ -198,6 +224,13 @@ mod decode_bound_tests {
     const TOO_WIDE: &[u8] = include_bytes!("../../tests/fixtures/label_bomb_side.webp");
     /// 3830x2123, the size of the biggest label in the floppy-art set.
     const BIGGEST_REAL: &[u8] = include_bytes!("../../tests/fixtures/label_biggest_real.webp");
+    /// A grey JPEG of 8200x8: too wide, however few its pixels.
+    const TOO_WIDE_JPEG: &[u8] = include_bytes!("../../tests/fixtures/label_bomb_side.jpg");
+
+    #[test]
+    fn a_jpeg_too_wide_is_not_decoded() {
+        assert!(as_png(TOO_WIDE_JPEG).is_none());
+    }
 
     #[test]
     fn a_webp_claiming_too_many_pixels_is_not_decoded() {

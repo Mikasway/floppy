@@ -575,6 +575,9 @@ fn upload(
             let _ = fs::remove_file(&part);
             return Err(e.into());
         }
+        // A label sent over one learned at boot is dated again on its next drawing, even if the
+        // session ends without a rescan. Learned dates are keyed by the card path, not `dest`.
+        crate::label_cache::forget_sent(root, &segs);
         written.push(name);
     }
 }

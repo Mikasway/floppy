@@ -186,10 +186,11 @@ pub enum QuickRow {
     RaAccount,
     RaSignIn,
     RaSignOut,
+    AutoCollections,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 175 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 176 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -367,6 +368,7 @@ impl QuickRow {
         QuickRow::RaAccount,
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
+        QuickRow::AutoCollections,
     ];
 
     pub const MAIN: [QuickRow; 6] = [
@@ -378,12 +380,14 @@ impl QuickRow {
         QuickRow::System,
     ];
 
-    pub const GENERAL: [QuickRow; 9] = [
+    /// The Shelf page, in the order its rows show.
+    pub const GENERAL: [QuickRow; 10] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
         QuickRow::ShelfMode,
+        QuickRow::AutoCollections,
         QuickRow::Recents,
         QuickRow::ShowTitles,
         QuickRow::KidMode,
@@ -708,6 +712,7 @@ impl QuickRow {
             | QuickRow::PixelMode
             | QuickRow::Recents
             | QuickRow::ShelfMode
+            | QuickRow::AutoCollections
             | QuickRow::ShowTitles
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
@@ -906,6 +911,7 @@ impl QuickRow {
             QuickRow::Wallpaper => "Wallpaper",
             QuickRow::Recents => "Recents",
             QuickRow::ShelfMode => "Shelf Mode",
+            QuickRow::AutoCollections => "Auto Collections",
             QuickRow::ShowTitles => "Game Titles",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
@@ -1120,6 +1126,7 @@ impl QuickRow {
                 | QuickRow::ScreenPs1
                 | QuickRow::ScreenPsp
                 | QuickRow::ScreenNeoGeo
+                | QuickRow::AutoCollections
         )
     }
 
@@ -1667,34 +1674,20 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     ]
 }
 
-pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 15] {
+/// Selecting games on the shelf, and Visibility: Cancel, Select, Unselect, Visibility, Hide
+/// games, Show games, Hide shelf, Show shelf.
+pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     let hint = Some(ink);
     [
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
         with_hint(button_face(ButtonLegend::A), "Select", hint, false),
         with_hint(button_face(ButtonLegend::A), "Unselect", hint, false),
-        with_hint(button_face(ButtonLegend::B), "Back", hint, true),
-        with_hint(button_face(ButtonLegend::A), "Add", hint, false),
-        with_hint(button_face(ButtonLegend::B), "Keep", hint, true),
-        with_hint(button_face(ButtonLegend::A), "Remove", hint, false),
-        with_hint(button_face(ButtonLegend::A), "Drop", hint, false),
-        with_hint(button_face(ButtonLegend::X), "Move here", hint, false),
-        with_hint(button_face(ButtonLegend::Y), "Hold: Remove", hint, false),
         with_hint(button_face(ButtonLegend::Select), "Visibility", hint, false),
         with_hint(button_face(ButtonLegend::X), "Hide games", hint, false),
         with_hint(button_face(ButtonLegend::Y), "Show games", hint, false),
         with_hint(button_face(ButtonLegend::Start), "Hide shelf", hint, false),
         with_hint(button_face(ButtonLegend::Start), "Show shelf", hint, false),
     ]
-}
-
-pub fn add_legend(ink: [u8; 3], n: usize) -> UndoFace {
-    with_hint(
-        button_face(ButtonLegend::Start),
-        &format!("Add {n}"),
-        Some(ink),
-        false,
-    )
 }
 
 pub fn quick_description_face(lines: &[&str]) -> UndoFace {

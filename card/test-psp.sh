@@ -15,8 +15,8 @@ fail() {
 	exit 1
 }
 
-# A card with a stand-in PPSSPP that does what Anbernic's does: it reads its settings under the
-# path written into it (/mnt/vendor/deep/ppsspp) and writes saves under $XDG_CONFIG_HOME/ppsspp.
+# A card with a stand-in PPSSPP that does what Floppy's build does: it reads its settings and
+# writes its saves under $XDG_CONFIG_HOME/ppsspp/PSP, never under /mnt/vendor.
 setup() {
 	rm -rf "$TMP/card" "$TMP/vendor" "$TMP/run"
 	mkdir -p "$CARD/System/external" "$CARD/System/PPSSPP/lib" "$CARD/System/PPSSPP/PSP/SYSTEM"
@@ -26,7 +26,7 @@ setup() {
 	echo shipped > "$CARD/System/PPSSPP/PSP/SYSTEM/controls.ini"
 	printf '#!/bin/sh\nshift 2\nexec sh "$@"\n' > "$CARD/System/PPSSPP/lib/ld-linux-aarch64.so.1"
 	cat > "$CARD/System/PPSSPP/PPSSPPSDL" <<EOF
-cat "$VENDOR/PSP/SYSTEM/ppsspp.ini" > "$TMP/read.ini"
+cat "\$XDG_CONFIG_HOME/ppsspp/PSP/SYSTEM/ppsspp.ini" > "$TMP/read.ini"
 mkdir -p "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367"
 echo "\$1" > "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367/DATA.BIN"
 EOF
@@ -39,7 +39,7 @@ play() {
 
 setup
 play
-[ -L "$VENDOR/PSP" ] || fail "the memory stick was not pointed at the card"
+[ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card"
 grep -qx shipped "$TMP/read.ini" || fail "PPSSPP did not read the settings shipped on the card"
 grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PPSSPP's menu does not quit back to slot"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/ULES01367/DATA.BIN" 2>/dev/null)" = "/games/A Game.iso" ] \
@@ -54,7 +54,7 @@ grep -qx mine "$TMP/read.ini" || fail "the player's settings were overwritten by
 [ "$(grep -c PauseMenuExitsEmulator "$TMP/read.ini")" = 1 ] \
 	|| fail "PauseMenuExitsEmulator was not set once: $(cat "$TMP/read.ini")"
 grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PauseMenuExitsEmulator was left off"
-[ -L "$VENDOR/PSP" ] || fail "a second run broke the link"
+[ -L "$XDGH/ppsspp/PSP" ] || fail "a second run broke the link"
 
 # slot's shortcuts, added once to what PPSSPP maps (its controls.ini has CRLF lines and a BOM).
 setup
@@ -79,6 +79,15 @@ lang="$CARD/System/PPSSPP/assets/lang/fr_FR.ini"
 grep -qx "Undo last load = Annuler chargement" "$lang" || fail "Undo last load stayed English: $(cat "$lang")"
 grep -qx "Undo last save = Annuler sauvegarde" "$lang" || fail "Undo last save stayed English"
 grep -q "^Save State = Sauvegarder" "$lang" || fail "the rest of PPSSPP's French was touched"
+# The same in the assets of Floppy's PPSSPP build.
+setup
+mkdir -p "$CARD/System/PPSSPP/assets-1.20.4/lang"
+printf '[Pause]\r\nUndo last load = Undo last load\r\nUndo last save = Undo last save\r\nSave State = Sauvegarder\r\n' \
+	> "$CARD/System/PPSSPP/assets-1.20.4/lang/fr_FR.ini"
+play
+lang="$CARD/System/PPSSPP/assets-1.20.4/lang/fr_FR.ini"
+grep -qx "Undo last load = Annuler chargement" "$lang" || fail "Undo last load stayed English in assets-1.20.4: $(cat "$lang")"
+grep -q "^Save State = Sauvegarder" "$lang" || fail "the rest of PPSSPP's French in assets-1.20.4 was touched"
 
 # slot's console filter carries over to PPSSPP when it is LCD 1x or LCD PSP.
 setup
@@ -118,8 +127,37 @@ play
 	|| fail "a save left on the console was not brought to the card"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/BOTH/DATA.BIN")" = card ] \
 	|| fail "a save on the card was overwritten by the console's"
-ls -d "$VENDOR"/PSP.old.* > /dev/null 2>&1 || fail "the console's memory stick was not kept aside"
-[ -L "$VENDOR/PSP" ] || fail "the memory stick was not pointed at the card after the move"
+[ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ] || fail "the console's memory stick was moved or replaced"
+[ "$(cat "$VENDOR/PSP/SAVEDATA/BOTH/DATA.BIN")" = console ] || fail "a save the card already had was taken off the console"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "the console's saves are all on the card and no marker says so"
+[ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card after the move"
+
+# A read-only console keeps what was copied from it: a save the player then deletes on the card
+# must not come back from the console at the next launch.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/GONE"
+echo console > "$VENDOR/PSP/SAVEDATA/GONE/DATA.BIN"
+play
+[ -f "$CARD/Saves/PSP/SAVEDATA/GONE/DATA.BIN" ] || fail "a save left on the console was not brought to the card"
+echo console > "$VENDOR/PSP/SAVEDATA/GONE/DATA.BIN"
+rm -rf "$CARD/Saves/PSP/SAVEDATA/GONE"
+play
+[ -e "$CARD/Saves/PSP/SAVEDATA/GONE" ] && fail "a save the player deleted came back from the console"
+
+# A console save that could not reach the card (here a file stands where its folder goes) is
+# tried again at the next launch.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/BLOCKED" "$CARD/Saves/PSP/SAVEDATA"
+echo console > "$VENDOR/PSP/SAVEDATA/BLOCKED/DATA.BIN"
+echo obstacle > "$CARD/Saves/PSP/SAVEDATA/BLOCKED"
+play
+[ -e "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] && fail "a save that could not be moved was marked as merged"
+grep -q "some saves stayed in $VENDOR/PSP" "$TMP/out.log" || fail "the log does not say a save stayed on the console"
+rm -f "$CARD/Saves/PSP/SAVEDATA/BLOCKED"
+play
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/BLOCKED/DATA.BIN" 2>/dev/null)" = console ] \
+	|| fail "a save that could not be moved was not tried again"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once every console save is on the card"
 
 # Saves an earlier psp.sh let PPSSPP write in System/PPSSPP/PSP, which an update clears.
 setup
@@ -135,9 +173,19 @@ grep -qx shipped "$CARD/Saves/PSP/SYSTEM/ppsspp.ini" || fail "the shipped settin
 
 # A link left pointing somewhere else is put right.
 setup
-mkdir -p "$VENDOR"
-ln -s "$TMP/elsewhere" "$VENDOR/PSP"
+mkdir -p "$XDGH/ppsspp"
+ln -s "$TMP/elsewhere" "$XDGH/ppsspp/PSP"
 play
-[ "$(readlink "$VENDOR/PSP")" = "$CARD/Saves/PSP" ] || fail "a stale link was kept"
+[ "$(readlink "$XDGH/ppsspp/PSP")" = "$CARD/Saves/PSP" ] || fail "a stale link was kept"
+
+# The console's own storage cannot be written (its root is read-only on a cold start): PPSSPP
+# still gets Saves/PSP.
+setup
+echo file > "$TMP/vendor"
+play
+[ "$(readlink "$XDGH/ppsspp/PSP")" = "$CARD/Saves/PSP" ] \
+	|| fail "no memory stick when the console's storage cannot be written: $(cat "$TMP/out.log")"
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/ULES01367/DATA.BIN" 2>/dev/null)" = "/games/A Game.iso" ] \
+	|| fail "the save did not land in Saves/PSP when the console's storage cannot be written"
 
 echo "psp: all passed"

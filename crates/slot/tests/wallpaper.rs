@@ -320,13 +320,16 @@ fn only_pngs_are_picked() {
     );
 }
 
+/// Two automatic collections ticked: Golden Sun and Castlevania (shelves named by series).
 fn collection_card(names: &[&str], collection_pngs: &[&str]) -> tempfile::TempDir {
     let (d, _) = papers(names);
-    let cols = d.path().join("Collections");
-    std::fs::create_dir_all(&cols).unwrap();
-    std::fs::write(cols.join("Puzzlers.txt"), "gba/Emerald\n").unwrap();
-    std::fs::write(cols.join("Dozers.txt"), "gba/Emerald\n").unwrap();
-    std::fs::write(cols.join("order.txt"), "Puzzlers\nDozers\n").unwrap();
+    let games = d.path().join("Games").join(Platform::Gba.dir_name());
+    for (_, stem) in SERIES_GAMES {
+        std::fs::write(games.join(format!("{stem}.gba")), vec![0u8; 0x100]).unwrap();
+    }
+    let config = d.path().join("Config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("series.txt"), "Castlevania\nGolden Sun\n").unwrap();
     let art = d.path().join("Wallpapers/Collections");
     std::fs::create_dir_all(&art).unwrap();
     for n in collection_pngs {
@@ -335,18 +338,26 @@ fn collection_card(names: &[&str], collection_pngs: &[&str]) -> tempfile::TempDi
     d
 }
 
+const SERIES_GAMES: [(&str, &str); 4] = [
+    ("Golden Sun", "Golden Sun (France)"),
+    ("Golden Sun", "Golden Sun - L'Age Perdu (France)"),
+    ("Castlevania", "Castlevania - Aria of Sorrow (Europe)"),
+    ("Castlevania", "Castlevania - Harmony of Dissonance (Europe)"),
+];
+
 fn on_collection(d: &tempfile::TempDir, name: &str, wallpaper: WallpaperPick) -> App {
+    let stem = SERIES_GAMES.iter().find(|(s, _)| *s == name).unwrap().1;
     write_slot_state(
         d.path(),
         &SlotState {
             clock_set: true,
             wallpaper,
-            shelf: Some(format!("collection/{name}")),
+            shelf: Some(format!("series/{name}")),
             shelf_cart: Some(Recent {
                 platform: Platform::Gba,
-                stem: "Emerald".into(),
+                stem: stem.into(),
             }),
-            collection: Some(name.into()),
+            collection: Some(format!("series/{name}")),
             ..SlotState::default()
         },
     )
@@ -358,62 +369,62 @@ fn on_collection(d: &tempfile::TempDir, name: &str, wallpaper: WallpaperPick) ->
 
 #[test]
 fn a_collection_png_shows_on_its_shelf() {
-    let d = collection_card(&[], &["Puzzlers.png"]);
-    let mut a = on_collection(&d, "Puzzlers", WallpaperPick::Default);
+    let d = collection_card(&[], &["Golden Sun.png"]);
+    let mut a = on_collection(&d, "Golden Sun", WallpaperPick::Default);
     assert_eq!(
         a.shown_wallpaper().as_deref(),
-        Some("Collections/Puzzlers.png")
+        Some("Collections/Golden Sun.png")
     );
 }
 
 #[test]
 fn a_collection_png_shows_even_with_wallpaper_off() {
-    let d = collection_card(&[], &["Puzzlers.png"]);
-    let mut a = on_collection(&d, "Puzzlers", WallpaperPick::None);
+    let d = collection_card(&[], &["Golden Sun.png"]);
+    let mut a = on_collection(&d, "Golden Sun", WallpaperPick::None);
     assert_eq!(
         a.shown_wallpaper().as_deref(),
-        Some("Collections/Puzzlers.png")
+        Some("Collections/Golden Sun.png")
     );
 }
 
 #[test]
 fn a_pngless_collection_shows_the_normal_wallpaper() {
-    let d = collection_card(&["duck.png"], &["Puzzlers.png"]);
-    let mut a = on_collection(&d, "Dozers", WallpaperPick::File("duck.png".into()));
+    let d = collection_card(&["duck.png"], &["Golden Sun.png"]);
+    let mut a = on_collection(&d, "Castlevania", WallpaperPick::File("duck.png".into()));
     assert_eq!(a.shown_wallpaper().as_deref(), Some("duck.png"));
 }
 
 #[test]
 fn under_shelf_a_pngless_collection_does_not_borrow_favorites_png() {
-    let d = collection_card(&["Favorites.png", "GBA.png"], &["Puzzlers.png"]);
-    let mut a = on_collection(&d, "Dozers", WallpaperPick::Shelf);
+    let d = collection_card(&["Favorites.png", "GBA.png"], &["Golden Sun.png"]);
+    let mut a = on_collection(&d, "Castlevania", WallpaperPick::Shelf);
     assert_eq!(a.shown_wallpaper(), None);
 }
 
 #[test]
 fn under_shelf_a_pngless_collection_shows_default_png() {
-    let d = collection_card(&["Favorites.png", "Default.png"], &["Puzzlers.png"]);
-    let mut a = on_collection(&d, "Dozers", WallpaperPick::Shelf);
+    let d = collection_card(&["Favorites.png", "Default.png"], &["Golden Sun.png"]);
+    let mut a = on_collection(&d, "Castlevania", WallpaperPick::Shelf);
     assert_eq!(a.shown_wallpaper().as_deref(), Some("Default.png"));
 }
 
 #[test]
 fn wallpaper_name_matches_without_regard_to_case() {
-    let d = collection_card(&[], &["puzzlers.PNG"]);
-    let mut a = on_collection(&d, "Puzzlers", WallpaperPick::Default);
+    let d = collection_card(&[], &["golden sun.PNG"]);
+    let mut a = on_collection(&d, "Golden Sun", WallpaperPick::Default);
     assert_eq!(
         a.shown_wallpaper().as_deref(),
-        Some("Collections/puzzlers.PNG")
+        Some("Collections/golden sun.PNG")
     );
 }
 
 #[test]
 fn collection_pngs_are_preloaded() {
-    let d = collection_card(&["duck.png"], &["Puzzlers.png"]);
-    let a = on_collection(&d, "Dozers", WallpaperPick::File("duck.png".into()));
+    let d = collection_card(&["duck.png"], &["Golden Sun.png"]);
+    let a = on_collection(&d, "Castlevania", WallpaperPick::File("duck.png".into()));
     let names = a.shelf_wallpapers();
     assert!(
-        names.contains(&"Collections/Puzzlers.png".to_string()),
+        names.contains(&"Collections/Golden Sun.png".to_string()),
         "{names:?}"
     );
     assert!(names.contains(&"duck.png".to_string()), "{names:?}");
@@ -421,26 +432,26 @@ fn collection_pngs_are_preloaded() {
 
 #[test]
 fn collection_pngs_send_the_wallpaper_through_the_decode_worker() {
-    let d = collection_card(&["duck.png"], &["Puzzlers.png"]);
-    let a = on_collection(&d, "Dozers", WallpaperPick::File("duck.png".into()));
+    let d = collection_card(&["duck.png"], &["Golden Sun.png"]);
+    let a = on_collection(&d, "Castlevania", WallpaperPick::File("duck.png".into()));
     assert!(a.wallpapers_preload());
     let plain = collection_card(&["duck.png"], &[]);
-    let b = on_collection(&plain, "Dozers", WallpaperPick::File("duck.png".into()));
+    let b = on_collection(&plain, "Castlevania", WallpaperPick::File("duck.png".into()));
     assert!(!b.wallpapers_preload());
 }
 
 #[test]
 fn collection_pngs_are_read_at_boot_not_every_frame() {
     let d = collection_card(&[], &[]);
-    let mut a = on_collection(&d, "Puzzlers", WallpaperPick::None);
+    let mut a = on_collection(&d, "Golden Sun", WallpaperPick::None);
     assert_eq!(a.shown_wallpaper(), None);
-    write_png(&d.path().join("Wallpapers/Collections"), "Puzzlers.png");
+    write_png(&d.path().join("Wallpapers/Collections"), "Golden Sun.png");
     assert_eq!(a.shown_wallpaper(), None);
     assert!(!a.wallpapers_preload());
     let mut b = App::boot(d.path());
     assert_eq!(
         b.shown_wallpaper().as_deref(),
-        Some("Collections/Puzzlers.png")
+        Some("Collections/Golden Sun.png")
     );
 }
 
@@ -665,4 +676,55 @@ fn a_slot_png_the_player_drew_keeps_its_name() {
     assert_eq!(a.wallpaper(), WallpaperPick::File("Slot.png".into()));
     // The untouched blurred desk still moves.
     assert!(dir.join("Bureau flou.png").exists());
+}
+
+#[test]
+fn cycling_right_after_a_wallpaper_is_deleted_never_picks_it() {
+    let d = common::tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let dir = d.path().join("Wallpapers");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["a.png", "b.png", "c.png"] {
+        write_png(&dir, name);
+    }
+    std::fs::write(d.path().join("Config/retro-palettes-v1"), b"1\n").unwrap();
+    write_slot_state(
+        d.path(),
+        &SlotState {
+            clock_set: true,
+            pixel_wallpapers_given: true,
+            wallpaper: WallpaperPick::File("a.png".into()),
+            ..SlotState::default()
+        },
+    )
+    .unwrap();
+    let (mut a, _clock) = common::app_booting_at(d.path(), common::CLOCK_IS_SET);
+    assert!(matches!(a.phase(), slot::app::Phase::Shelf), "{:?}", a.phase());
+    let press = |a: &mut App, btn: slot_input::Btn| {
+        a.apply(slot_input::Action::GbaDown(btn));
+        a.apply(slot_input::Action::GbaUp(btn));
+    };
+    let row = slot_ui::QuickRow::Wallpaper;
+    a.apply(slot_input::Action::QuickMenu);
+    let mut path = vec![row];
+    while let Some(parent) = path.last().and_then(|r| r.parent()) {
+        path.push(parent);
+    }
+    for (depth, step) in path.iter().rev().enumerate() {
+        if depth > 0 {
+            press(&mut a, slot_input::Btn::A);
+        }
+        for _ in 0..step.position(&a.hidden_rows()) {
+            press(&mut a, slot_input::Btn::Down);
+        }
+    }
+    assert_eq!(a.quick_menu(), Some(row));
+    assert_eq!(a.resolved_wallpaper(), WallpaperPick::File("a.png".into()));
+    std::fs::remove_file(dir.join("b.png")).unwrap();
+    press(&mut a, slot_input::Btn::Right);
+    let picked = a.wallpaper();
+    assert_ne!(picked, WallpaperPick::File("b.png".into()), "picked the deleted wallpaper");
+    assert!(
+        matches!(&picked, WallpaperPick::File(name) if dir.join(name).is_file()),
+        "{picked:?}"
+    );
 }

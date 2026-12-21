@@ -473,6 +473,9 @@ fn decode_rgba(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
     let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
     dec.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = dec.read_info().ok()?;
+    if !slot_ui::decodable(reader.info().width, reader.info().height) {
+        return None;
+    }
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let n = (info.width as usize).checked_mul(info.height as usize)?;
@@ -579,6 +582,13 @@ mod tests {
             mould_of_cut(dir.path(), "Sonic The Hedgehog (Japan)", &us),
             Some(slot_ui::HomeMould::MegaDrive)
         );
+    }
+
+    #[test]
+    fn a_photo_too_wide_is_not_decoded() {
+        // 8200x8: few pixels, but wider than any picture is decoded.
+        let wide = png_of(&[0u8; 8200 * 8 * 4], 8200, 8);
+        assert!(decode_rgba(&wide).is_none());
     }
 
     #[test]

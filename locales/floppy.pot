@@ -144,12 +144,6 @@ msgstr ""
 msgid "Accept Self-Signed"
 msgstr ""
 
-msgid "Add"
-msgstr ""
-
-msgid "Add to which collection?"
-msgstr ""
-
 msgid "Added"
 msgstr ""
 
@@ -175,6 +169,9 @@ msgid "Australia"
 msgstr ""
 
 msgid "Authenticating"
+msgstr ""
+
+msgid "Auto Collections"
 msgstr ""
 
 msgid "Auto-Join"
@@ -285,6 +282,9 @@ msgstr ""
 msgid "Color Correction"
 msgstr ""
 
+msgid "Completed"
+msgstr ""
+
 msgid "Connect"
 msgstr ""
 
@@ -370,9 +370,6 @@ msgid "Download failed"
 msgstr ""
 
 msgid "Download kept failing"
-msgstr ""
-
-msgid "Drop"
 msgstr ""
 
 msgid "End Link"
@@ -651,12 +648,6 @@ msgstr ""
 msgid "NO WI-FI"
 msgstr ""
 
-msgid "Name already exists, use a different name"
-msgstr ""
-
-msgid "Name not allowed, use a different name"
-msgstr ""
-
 msgid "Netherlands"
 msgstr ""
 
@@ -667,9 +658,6 @@ msgid "Network Name"
 msgstr ""
 
 msgid "Network forgotten"
-msgstr ""
-
-msgid "New Collection"
 msgstr ""
 
 msgid "Nickname"
@@ -814,9 +802,6 @@ msgid "Recents"
 msgstr ""
 
 msgid "Recording"
-msgstr ""
-
-msgid "Remove"
 msgstr ""
 
 msgid "Repair"
@@ -1123,12 +1108,6 @@ msgid "Undo Save"
 msgstr ""
 
 msgid "Unselect"
-msgstr ""
-
-msgid "Move here"
-msgstr ""
-
-msgid "Hold: Remove"
 msgstr ""
 
 msgid "Visibility"
@@ -1525,39 +1504,11 @@ msgid "{n} selected"
 msgstr ""
 
 #. template
-msgid "Added {} to {}"
-msgstr ""
-
-#. template
-msgid "Added to {}"
-msgstr ""
-
-#. template
-msgid "Add {}"
-msgstr ""
-
-#. template
 msgid "Delete {} screenshots?"
 msgstr ""
 
 #. template
 msgid "Forget {}?"
-msgstr ""
-
-#. template
-msgid "Move {}"
-msgstr ""
-
-#. template
-msgid "Remove last game from {}?"
-msgstr ""
-
-#. template
-msgid "Remove from {}?"
-msgstr ""
-
-#. template
-msgid "Removed from {}"
 msgstr ""
 
 #. template

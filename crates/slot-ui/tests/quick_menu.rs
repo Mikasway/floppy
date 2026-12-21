@@ -92,6 +92,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Wallpaper",
             "Wallpaper Tint",
             "Shelf Mode",
+            "Auto Collections",
             "Recents",
             "Game Titles",
             "Kid Mode",
@@ -272,7 +273,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Achievements,
             QuickRow::Ra,
             QuickRow::RaSignIn,
-            QuickRow::RaSignOut
+            QuickRow::RaSignOut,
+            QuickRow::AutoCollections
         ]
     );
     for page in [

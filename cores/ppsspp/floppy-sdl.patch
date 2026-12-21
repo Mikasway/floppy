@@ -1,0 +1,14 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 910f322..106bc17 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -129,7 +129,8 @@ endif()
+ include(CheckCXXSourceCompiles)
+ include(GNUInstallDirs)
+ 
+-add_compile_definitions(ASSETS_DIR="${CMAKE_INSTALL_FULL_DATADIR}/ppsspp/assets/")
++set(ASSETS_DIR "${CMAKE_INSTALL_FULL_DATADIR}/ppsspp/assets/" CACHE STRING "First folder searched for assets (relative = from the working directory)")
++add_compile_definitions(ASSETS_DIR="${ASSETS_DIR}")
+ 
+ if(OPENXR AND NOT ARMV7_DEVICE)
+ 	add_compile_definitions(OPENXR)
