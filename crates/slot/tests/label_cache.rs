@@ -473,10 +473,11 @@ fn a_cut_out_psp_disc_is_served_from_the_cache_without_decoding_it_again() {
 }
 
 fn psp_cart(root: &Path, label: &Path) -> Cart {
+    let stem = label.file_stem().unwrap().to_string_lossy().into_owned();
     Cart {
         platform: Platform::Psp,
-        stem: "Daxter".into(),
-        rom: root.join("Games/PSP/Daxter.iso"),
+        rom: root.join(format!("Games/PSP/{stem}.iso")),
+        stem,
         label: Some(label.to_path_buf()),
         title: "Daxter".into(),
         code: String::new(),
@@ -562,4 +563,22 @@ fn a_psp_title_screen_is_still_cached_at_the_label_size() {
     assert_eq!(first.len(), (w * h * 4) as usize);
     blank_keeping_stamp(&label);
     assert_eq!(label_art(d.path(), &cart), Some(first));
+}
+
+#[test]
+fn a_psp_picture_sent_over_the_web_drops_its_cache() {
+    // Its own lock group: a forgetting beside Daxter would keep Daxter's old cache.
+    let d = tempfile::tempdir().unwrap();
+    let label = d.path().join("Labels/PSP/Loco Roco.png");
+    cut_out_disc_png(&label, 400);
+    let cart = psp_cart(d.path(), &label);
+    label_art(d.path(), &cart).unwrap();
+    let cached = cache_path(d.path(), &cart);
+    assert!(cached.is_file());
+    let segs = ["Labels", "PSP", "Loco Roco.png"].map(String::from);
+    assert!(slot::label_cache::forget_sent(d.path(), &segs));
+    assert!(
+        !cached.exists(),
+        "the sent picture's old cache is still served"
+    );
 }
