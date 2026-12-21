@@ -143,7 +143,9 @@ pub fn keep_existing(root: &Path, cart: &Cart) -> std::io::Result<()> {
     if !label.is_file() || kept.is_file() {
         return Ok(());
     }
-    write_replacing(&kept, &std::fs::read(label)?)
+    write_replacing(&kept, &std::fs::read(label)?)?;
+    slot_ui::forget_label_dims(&kept);
+    Ok(())
 }
 
 pub fn kept_label(root: &Path, cart: &Cart) -> std::io::Result<Option<PathBuf>> {
@@ -161,15 +163,18 @@ pub fn apply_label(root: &Path, cart: &Cart, src: Option<&Path>) -> std::io::Res
     let label = label_path(root, cart);
     let done = match src {
         Some(src) => write_replacing(&label, &std::fs::read(src)?),
-        None if label.exists() => std::fs::remove_file(label),
+        None if label.exists() => std::fs::remove_file(&label),
         None => Ok(()),
     };
+    slot_ui::forget_label_dims(&label);
     forget_cached(root, cart);
     done
 }
 
 pub fn relabel(root: &Path, cart: &Cart, png: &[u8]) -> std::io::Result<()> {
-    let done = write_replacing(&label_path(root, cart), png);
+    let label = label_path(root, cart);
+    let done = write_replacing(&label, png);
+    slot_ui::forget_label_dims(&label);
     forget_cached(root, cart);
     done
 }

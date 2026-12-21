@@ -26,7 +26,22 @@ struct Kept {
     checked: Instant,
 }
 
-type Sizes = HashMap<PathBuf, Kept>;
+#[derive(Default)]
+struct Sizes {
+    entries: HashMap<PathBuf, Kept>,
+    generation: u64,
+}
+
+/// A studio write can change the mould before the next periodic size check.
+pub fn forget_label_dims(path: &Path) {
+    forget_in(kept(), path);
+}
+
+fn forget_in(sizes: &Mutex<Sizes>, path: &Path) {
+    let mut sizes = sizes.lock().unwrap_or_else(|e| e.into_inner());
+    sizes.entries.remove(path);
+    sizes.generation = sizes.generation.wrapping_add(1);
+}
 
 fn kept() -> &'static Mutex<Sizes> {
     static KEPT_SIZES: OnceLock<Mutex<Sizes>> = OnceLock::new();
@@ -60,11 +75,10 @@ fn dims_in(
     now: Instant,
     stat: impl Fn(&Path) -> Option<Stamp>,
 ) -> Option<(u32, u32)> {
-    let known = sizes
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(path)
-        .copied();
+    let (known, generation) = {
+        let sizes = sizes.lock().unwrap_or_else(|e| e.into_inner());
+        (sizes.entries.get(path).copied(), sizes.generation)
+    };
     if let Some(k) = known {
         if now.saturating_duration_since(k.checked) < RECHECK {
             return k.dims;
@@ -76,10 +90,14 @@ fn dims_in(
         _ => stamp.and_then(|_| png_header_dims(path)),
     };
     let mut sizes = sizes.lock().unwrap_or_else(|e| e.into_inner());
-    if sizes.len() >= KEPT && !sizes.contains_key(path) {
-        sizes.clear();
+    // A read started before a write must not put the old dimensions back.
+    if sizes.generation != generation {
+        return dims;
     }
-    sizes.insert(
+    if sizes.entries.len() >= KEPT && !sizes.entries.contains_key(path) {
+        sizes.entries.clear();
+    }
+    sizes.entries.insert(
         path.to_path_buf(),
         Kept {
             stamp,
@@ -180,6 +198,22 @@ mod tests {
         let later = Instant::now() + RECHECK;
         assert_eq!(dims_in(kept(), &path, later, stamp_of), Some((700, 300)));
         assert_eq!(mould(&path), Some(HomeMould::SnesUs));
+    }
+
+    #[test]
+    fn a_read_in_progress_cannot_cache_a_missing_label_after_a_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("label.png");
+        let sizes = Mutex::default();
+        let now = Instant::now();
+        let missing = dims_in(&sizes, &path, now, |path| {
+            let stamp = stamp_of(path);
+            std::fs::write(path, header(600, 209, 0)).unwrap();
+            forget_in(&sizes, path);
+            stamp
+        });
+        assert_eq!(missing, None);
+        assert_eq!(dims_in(&sizes, &path, now, stamp_of), Some((600, 209)));
     }
 
     #[test]

@@ -383,9 +383,15 @@ mod cut_by_face {
             a.tick_ms(a.now() + 100);
         }
         assert_eq!(wearing(&a), LabelKind::Logo, "the write failed");
+        let next = a.studio_preview().unwrap();
         assert!(
-            a.studio_preview().unwrap() != asked,
+            next != asked,
             "the preview asked while the label was written is never asked again"
+        );
+        let faces = super::build(next, &mut super::Cache::default());
+        assert!(
+            super::silhouette(&faces.bare) == super::name_cart(),
+            "the bare shell still has the US mould after applying a PAL logo"
         );
     }
 }
