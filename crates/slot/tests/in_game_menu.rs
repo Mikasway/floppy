@@ -646,6 +646,7 @@ fn menu_faces(a: &mut App) {
         labels: (0..QuickRow::ALL.len())
             .map(|i| [(id(100 + i), 80, 40), (id(130 + i), 80, 40)])
             .collect(),
+        label_cuts: Vec::new(),
         pointer: (id(700), 16, 40),
         values: Vec::new(),
         legend: [

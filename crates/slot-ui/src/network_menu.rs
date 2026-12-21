@@ -12,9 +12,11 @@ use crate::slot_chrome::MOUTH_H;
 
 pub type NetFace = (TexId, u32, u32);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NetLine {
     pub label: [NetFace; 2],
+    /// Where the label may be cut short.
+    pub cuts: crate::LabelCuts,
     pub value: Option<[NetFace; 2]>,
     pub lock: bool,
     pub bars: Option<u8>,
@@ -247,11 +249,14 @@ impl NetworkList<'_> {
                 true => end - QUICK_VALUE_GAP - QUICK_LABEL_X,
                 false => right - QUICK_LABEL_X,
             };
+            let cuts = &line.cuts;
             match (lit, focused_ms) {
                 (true, Some(ms)) => crate::list_parts::draw_scrolling_label(
-                    out, (tex, w, h), QUICK_LABEL_X, y, room, ms,
+                    out, (tex, w, h), cuts, QUICK_LABEL_X, y, room, ms,
                 ),
-                _ => crate::list_parts::draw_fitted_label(out, (tex, w, h), QUICK_LABEL_X, y, room),
+                _ => crate::list_parts::draw_fitted_label(
+                    out, (tex, w, h), cuts, QUICK_LABEL_X, y, room, lit,
+                ),
             }
             if lit {
                 if let Some(pointer) = self.pointer {

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use slot_gfx::{Compositor, TexId};
 use slot_ui::i18n::{lang, Lang};
 use slot_ui::{
-    check_box_face, footer_ink, net_window, prompt_legends, quick_name_face,
+    check_box_face, footer_ink, net_window, prompt_legends, quick_name_cuts, quick_name_face,
     CheckLine, NetFace, UndoFace,
 };
 
@@ -120,6 +120,7 @@ impl AutoListSync {
         }
         let line = |r: &ListRow| CheckLine {
             label: self.texts[r.label],
+            cuts: quick_name_cuts(r.label),
             count: self.texts[&r.count.to_string()],
             on: r.on,
         };
@@ -129,7 +130,7 @@ impl AutoListSync {
                 (0..rows.len())
                     .map(|at| match at.checked_sub(start).and_then(|i| key.0.get(i)) {
                         Some(row) => line(row),
-                        None => stand_in,
+                        None => stand_in.clone(),
                     })
                     .collect()
             }

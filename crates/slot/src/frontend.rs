@@ -13,11 +13,12 @@ use slot_ui::{
     chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
     footer_ink, game_bezel_face, gb_cart_shadow, hint_face, icon_face, link_button_legends,
     menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
-    quick_label_face, quick_legend_faces, quick_placeholder_face, quick_pointer_face,
+    quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
+    quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
     repair_legends, slot_back, slot_back_light, slot_front, slot_front_light, socket_face,
     socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
-    update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LinkBadge,
+    update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
     UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
@@ -1103,6 +1104,7 @@ impl Frontend {
         app.set_delete_shot_faces(delete_shot);
         app.set_quick_menu_faces(QuickMenuFaces {
             labels,
+            label_cuts: faces.quick_label_cuts,
             pointer,
             values,
             legend,
@@ -1719,6 +1721,7 @@ struct UiFaces {
     link_badges: Vec<CartFace>,
     shutdown: Vec<UndoFace>,
     quick_labels: Vec<[UndoFace; 2]>,
+    quick_label_cuts: Vec<LabelCuts>,
     quick_pointer: UndoFace,
     quick_values: Vec<[UndoFace; 2]>,
     quick_legend: [UndoFace; 8],
@@ -1777,6 +1780,7 @@ impl UiFaces {
                 .iter()
                 .map(|r| [false, true].map(|lit| quick_label_face(*r, lit)))
                 .collect(),
+            quick_label_cuts: QuickRow::ALL.iter().map(|r| quick_label_cuts(*r)).collect(),
             quick_pointer: quick_pointer_face(),
             quick_values: QuickValue::ALL
                 .iter()

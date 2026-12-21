@@ -1,37 +1,110 @@
 //! Pieces the menu lists share: a row's name squeezed into the room it has, and the scroll bar
 //! of a list longer than the screen.
 
+use std::sync::Arc;
+
 use crate::draw::{Canvas, Draw};
 use crate::hud::HUD_INK;
+use crate::lettering;
 use crate::network_menu::{net_row_top, net_window, NetFace};
-use crate::power_menu::MENU_PAD;
+use crate::power_menu::{MENU_INK, MENU_PAD};
 use crate::quick_menu::{DIM_INK, QUICK_PITCH, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
+use crate::text;
 
-/// A row's name from `left`, scaled down to fit `room`, cut at its end when even that is not
-/// enough (in pixel mode only cut, on a whole pixel).
+/// Where a row's pixel name may be cut: the pen's width after each of its whole letters, at
+/// the size its face was drawn. Worked out once with the face, read on every frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LabelCuts {
+    size: Option<lettering::Size>,
+    ends: Arc<[u16]>,
+}
+
+impl LabelCuts {
+    /// The cuts of the one line `layout` holds; none outside the pixel mode.
+    pub(crate) fn of(layout: &text::Layout) -> LabelCuts {
+        let (Some(size), Some(line)) = (layout.lettering, layout.lines.first()) else {
+            return LabelCuts::default();
+        };
+        let ends = lettering::letter_ends(size, line)
+            .map(|(_, pen)| pen.min(u32::from(u16::MAX)) as u16)
+            .collect();
+        LabelCuts {
+            size: Some(size),
+            ends,
+        }
+    }
+
+    /// The widest whole letters that leave room for a gap and the three dots in `room`: their
+    /// pen width, 0 when only the dots fit, `None` when not even they do.
+    fn kept(&self, size: lettering::Size, room: f32) -> Option<u32> {
+        if !lettering::fits_with_dots(size, 0, room) {
+            return None;
+        }
+        let kept = self
+            .ends
+            .iter()
+            .map(|&pen| u32::from(pen))
+            .take_while(|&pen| lettering::fits_with_dots(size, pen, room))
+            .last();
+        Some(kept.unwrap_or(0))
+    }
+}
+
+/// A row's name from `left` in `room`. In the label mode it is scaled down to fit, then cut at
+/// its end; in pixel mode it keeps its scale and, when too long, ends after a whole letter
+/// with three dots.
 pub(crate) fn draw_fitted_label(
     out: &mut Vec<Draw>,
-    (tex, w, h): NetFace,
+    face @ (tex, w, h): NetFace,
+    cuts: &LabelCuts,
     left: f32,
     y: f32,
     room: f32,
+    lit: bool,
 ) {
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
-    let pixel = crate::text::pixel();
-    let s = if pixel {
-        1.0
-    } else {
-        (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0)
+    let size = match (crate::text::pixel(), cuts.size) {
+        (true, Some(size)) => size,
+        (true, None) => return draw_cut_label(out, face, left, y, (room / 2.0).floor() * 2.0, 1.0),
+        (false, _) => {
+            let s = (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0);
+            return draw_cut_label(out, face, left, y, room, s);
+        }
     };
+    let (x, y) = (left.round(), y.round());
+    if ink_w <= room {
+        return draw_cut_label(out, face, x, y, f32::INFINITY, 1.0);
+    }
+    let Some(kept) = cuts.kept(size, room) else {
+        return;
+    };
+    let mut dots_x = x;
+    if kept > 0 {
+        // The last letter's shadow fits in the one-cell gap before the dots.
+        let shown = pad + (kept + lettering::gap_px(size)) as f32;
+        out.push(Draw::Part {
+            x: x - pad,
+            y,
+            w: shown,
+            h: h as f32,
+            tex,
+            alpha: 1.0,
+            uv: [0.0, 0.0, shown / w as f32, 1.0],
+        });
+        dots_x = x - pad + shown;
+    }
+    let ink = if lit { MENU_INK } else { DIM_INK };
+    lettering::draw_dots(out, size, dots_x, y, h, ink);
+}
+
+/// The face scaled by `s` from `left`, cut after `room` of its letters.
+fn draw_cut_label(out: &mut Vec<Draw>, (tex, w, h): NetFace, left: f32, y: f32, room: f32, s: f32) {
+    let pad = MENU_PAD as f32;
     let (sw, sh) = (w as f32 * s, h as f32 * s);
     let ly = (y + (h as f32 - sh) / 2.0).round();
     let lx = left - pad * s;
-    let shown = (room + pad * s).min(sw);
-    let shown = match pixel {
-        true => shown.floor().max(0.0),
-        false => shown,
-    };
+    let shown = (room + pad * s).min(sw).max(0.0);
     match shown < sw {
         true => out.push(Draw::Part {
             x: lx.round(),
@@ -58,6 +131,7 @@ pub(crate) fn draw_fitted_label(
 pub(crate) fn draw_scrolling_label(
     out: &mut Vec<Draw>,
     face @ (tex, w, h): NetFace,
+    cuts: &LabelCuts,
     left: f32,
     y: f32,
     room: f32,
@@ -66,7 +140,7 @@ pub(crate) fn draw_scrolling_label(
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
     if !crate::text::pixel() || room < 2.0 || ink_w <= room {
-        draw_fitted_label(out, face, left, y, room);
+        draw_fitted_label(out, face, cuts, left, y, room, true);
         return;
     }
     let shown = (room / 2.0).floor() * 2.0;
@@ -78,8 +152,9 @@ pub(crate) fn draw_scrolling_label(
     let distance = (at % half).saturating_sub(PAUSE_MS) / STEP_MS;
     let step = if at < half { distance } else { steps - distance };
     let offset = (step as f32 * 2.0).min(ink_w - shown);
-    // Narrow accented capitals can start one font cell to the left of the pen.
-    let bleed = 2.0;
+    // Narrow accented capitals can start one font cell to the left of the pen; once the name
+    // moves, that cell belongs to the letter scrolled out.
+    let bleed = if offset == 0.0 { 2.0 } else { 0.0 };
     out.push(Draw::Part {
         x: left.round() - bleed,
         y: y.round(),

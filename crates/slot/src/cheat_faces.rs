@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 
 use slot_gfx::{Compositor, TexId};
-use slot_ui::{net_window, quick_list_label_face, quick_value_face, NetFace, NetLine, UndoFace};
+use slot_ui::{
+    net_window, quick_list_label_cuts, quick_list_label_face, quick_value_face, NetFace, NetLine,
+    UndoFace,
+};
 
 use crate::app::App;
 
@@ -85,6 +88,7 @@ impl CheatSync {
         });
         let line = |(label, on): &(String, bool)| NetLine {
             label: self.texts[label],
+            cuts: quick_list_label_cuts(label),
             value: Some(values[*on as usize]),
             lock: false,
             bars: None,
@@ -93,7 +97,7 @@ impl CheatSync {
         let lines = (0..rows.len())
             .map(|at| match at.checked_sub(start).and_then(|i| key.0.get(i)) {
                 Some(row) => line(row),
-                None => stand_in,
+                None => stand_in.clone(),
             })
             .collect();
         app.set_cheat_faces(lines);

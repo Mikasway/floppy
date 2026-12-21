@@ -7,8 +7,8 @@ use std::path::Path;
 
 use slot_gfx::{Compositor, TexId};
 use slot_ui::{
-    achievement_badge_face, net_window, quick_description_face, quick_list_label_face, quick_value_face,
-    sheet_header_face, sheet_mark_face, trophy_badge_face, trophy_plate_face, unlock_popup_face,
+    achievement_badge_face, net_window, quick_description_face, quick_list_label_cuts,
+    quick_list_label_face, quick_value_face, sheet_header_face, sheet_mark_face, trophy_badge_face, trophy_plate_face, unlock_popup_face,
     SheetLine, TrophyLook, UndoFace, BADGE_PX,
 };
 
@@ -215,6 +215,7 @@ impl AchievementSync {
                 SheetLine {
                     badge,
                     title,
+                    cuts: quick_list_label_cuts(&item.title),
                     points,
                     unlocked: item.unlocked,
                 },
@@ -233,9 +234,9 @@ impl AchievementSync {
             let face = quick_description_face(&lines);
             sheet.description = (face.w > 0).then(|| (selected, upload(compositor, spare, &face)));
         }
-        let stand_in = sheet.rows[&start];
+        let stand_in = &sheet.rows[&start];
         let lines = (0..items.len())
-            .map(|at| sheet.rows.get(&at).copied().unwrap_or(stand_in))
+            .map(|at| sheet.rows.get(&at).unwrap_or(stand_in).clone())
             .collect();
         sheet.shown = Some((start, selected));
         let faces = &mut app.achievements_mut().sheet_faces;

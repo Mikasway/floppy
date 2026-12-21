@@ -831,20 +831,49 @@ pub(crate) fn fit_ellipsized(s: &str, max_w: f32, size: Size) -> Layout {
     if advance_px(size, &line) as f32 <= max_w {
         return pixel_layout(vec![line], size);
     }
-    let tail = "...";
-    let tail_w = advance_px(size, tail);
-    if tail_w as f32 > max_w {
+    let Some((end, _)) = whole_letters(size, &line, max_w) else {
         return pixel_layout(Vec::new(), size);
-    }
-    let f = font(size.face);
-    let mut used = tail_w;
-    let end = line.char_indices().take_while(|&(_, ch)| {
-        used += (f.glyph(ch).w + f.gap) * size.scale;
-        used as f32 <= max_w
-    }).last().map_or(0, |(at, ch)| at + ch.len_utf8());
-    line.truncate(line[..end].trim_end().len());
-    line.push_str(tail);
+    };
+    line.truncate(end);
+    line.push_str(DOTS);
     pixel_layout(vec![line], size)
+}
+
+const DOTS: &str = "...";
+
+/// Each place `line` may be cut after a whole letter (never after a space): the byte where the
+/// rest starts and the pen's width up to there, as [`pen_px`] measures it.
+pub(crate) fn letter_ends(size: Size, line: &str) -> impl Iterator<Item = (usize, u32)> + '_ {
+    let f = font(size.face);
+    let mut pen = 0;
+    line.char_indices().filter_map(move |(at, ch)| {
+        if at > 0 {
+            pen += f.gap * size.scale;
+        }
+        pen += f.glyph(ch).w * size.scale;
+        (!ch.is_whitespace()).then_some((at + ch.len_utf8(), pen))
+    })
+}
+
+/// Whether whole letters `pen` wide, one gap and the three dots fit `room`.
+pub(crate) fn fits_with_dots(size: Size, pen: u32, room: f32) -> bool {
+    let tail = advance_px(size, DOTS);
+    match pen {
+        0 => tail as f32 <= room,
+        pen => (pen + gap_px(size) + tail) as f32 <= room,
+    }
+}
+
+/// The longest run of `line`'s whole letters that leaves room for the three dots: its end and
+/// its pen width (0 and 0 when only the dots fit). `None` when not even the dots fit.
+fn whole_letters(size: Size, line: &str, room: f32) -> Option<(usize, u32)> {
+    if !fits_with_dots(size, 0, room) {
+        return None;
+    }
+    let kept = letter_ends(size, line)
+        .take_while(|&(_, pen)| fits_with_dots(size, pen, room))
+        .last();
+    Some(kept.unwrap_or((0, 0)))
 }
 
 /// A title: T3 x2 when it fits on one line, else T2 x2, else two lines of T2 x2. In the label
@@ -1071,40 +1100,52 @@ fn fill(dst: &mut [u8], w: u32, h: u32, x: i32, y: i32, k: i32, c: [u8; 3]) {
     }
 }
 
-/// Draw the T3 ellipsis beside a shortened cached label. Its dots are the same two-cell
-/// squares as the full stop in T3, including the lower two shades of a selected label.
+/// Draw the ellipsis beside a shortened cached label: three of the font's full stops, a gap
+/// apart, shaded and shadowed like the row's letters.
 pub(crate) fn draw_dots(
     out: &mut Vec<crate::Draw>,
     size: Size,
     x: f32,
     y: f32,
     h: u32,
-    lit: bool,
+    ink: [u8; 3],
 ) {
     let k = size.scale as f32;
-    let y = y + cap_top(size, h, 1) as f32 + size.cap_px() as f32 - 2.0 * k;
+    let rows = font(size.face).cap as i32;
+    let top = y + cap_top(size, h, 1) as f32;
     let rgba = |rgb: [u8; 3]| {
         let [r, g, b] = rgb.map(|c| f32::from(c) / 255.0);
         [r, g, b, 1.0]
     };
+    let lit = light(ink);
+    let shades = ramp(ink);
+    let dot = font(size.face).glyph('.');
+    let step = (dot.w + font(size.face).gap) as f32 * k;
     for i in 0..3 {
-        let x = x + i as f32 * 3.0 * k;
+        let x = x + i as f32 * step;
         if lit {
-            out.push(crate::Draw::Rect {
-                x: x + k,
-                y: y + k,
-                w: 2.0 * k,
-                h: 2.0 * k,
-                colour: rgba(SHADOW),
-            });
+            for &(px, py) in &dot.px {
+                out.push(crate::Draw::Rect {
+                    x: x + (px as f32 + 1.0) * k,
+                    y: top + (py as f32 + 1.0) * k,
+                    w: k,
+                    h: k,
+                    colour: rgba(SHADOW),
+                });
+            }
         }
-        for (row, ink) in WHITE_RAMP[6..].iter().enumerate() {
+        for &(px, py) in &dot.px {
+            let shade = (py.clamp(0, rows - 1) * 7 + (rows - 1) / 2) / (rows - 1);
+            let c = match (size.face, lit) {
+                (Face::Title | Face::Tall, true) => shades[shade as usize],
+                _ => ink,
+            };
             out.push(crate::Draw::Rect {
-                x: x + if lit { 0.0 } else { k / 2.0 },
-                y: y + row as f32 * k,
-                w: 2.0 * k,
+                x: x + px as f32 * k,
+                y: top + py as f32 * k,
+                w: k,
                 h: k,
-                colour: rgba(if lit { *ink } else { DIM_INK }),
+                colour: rgba(c),
             });
         }
     }

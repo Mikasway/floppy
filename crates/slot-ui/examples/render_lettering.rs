@@ -18,10 +18,11 @@ use slot_ui::{
     cart_face, decode_png_bytes, default_background, draw_empty_slot, draw_footer, draw_ground,
     draw_keyboard, draw_keyboard_legends, draw_series_header, draw_slot_title, footer_ink,
     hud_word, keyboard_faces, menu_detail_face, menu_face, quick_description_face,
-    quick_label_face, quick_legend_faces, quick_pointer_face, quick_value_face, series_emblem,
-    series_header_face, slot_back, slot_front, title_line_face, toast_face, toast_rect, Canvas,
-    Draw, Gauge, Keyboard, Layout, MenuGround, Printed, QuickMenu, QuickMenuFaces, QuickRow,
-    QuickValue, Shelf, TexId, Toast, UndoFace, SLOT_H, SLOT_W, SLOT_WALLPAPER_PNG,
+    quick_label_cuts, quick_label_face, quick_legend_faces, quick_pointer_face, quick_value_face,
+    series_emblem, series_header_face, slot_back, slot_front, title_line_face, toast_face,
+    toast_rect, Canvas, Draw, Gauge, Keyboard, Layout, MenuGround, Printed, QuickMenu,
+    QuickMenuFaces, QuickRow, QuickValue, Shelf, TexId, Toast, UndoFace, SLOT_H, SLOT_W,
+    SLOT_WALLPAPER_PNG,
 };
 
 struct Faces(Vec<(u32, u32, Vec<u8>)>);
@@ -227,6 +228,7 @@ fn menu_faces(faces: &mut Faces) -> QuickMenuFaces {
     ];
     QuickMenuFaces {
         labels,
+        label_cuts: QuickRow::ALL.iter().map(|r| quick_label_cuts(*r)).collect(),
         pointer,
         values,
         legend,
@@ -484,9 +486,9 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
 
 fn comparison_screen(name: &str, canvas: Canvas, focused_ms: u64) -> Vec<u8> {
     use slot_ui::{
-        quick_list_label_face, sheet_header_face, sheet_mark_face, trophy_badge_face,
-        AchievementSheet, ClockFaces, ClockPicker, ClockScreen, NetLine, NetworkList, SheetLine,
-        TrophyLook,
+        quick_list_label_cuts, quick_list_label_face, sheet_header_face, sheet_mark_face,
+        trophy_badge_face, AchievementSheet, ClockFaces, ClockPicker, ClockScreen, NetLine,
+        NetworkList, SheetLine, TrophyLook,
     };
 
     let mut faces = Faces(Vec::new());
@@ -575,6 +577,9 @@ fn comparison_screen(name: &str, canvas: Canvas, focused_ms: u64) -> Vec<u8> {
                 lines: &[SheetLine {
                     badge,
                     title,
+                    cuts: quick_list_label_cuts(
+                        "\u{c9}chapper au dernier gardien et r\u{e9}veiller le ch\u{e2}teau oubli\u{e9}",
+                    ),
                     points,
                     unlocked: true,
                 }],
@@ -599,6 +604,9 @@ fn comparison_screen(name: &str, canvas: Canvas, focused_ms: u64) -> Vec<u8> {
             NetworkList {
                 lines: &[NetLine {
                     label,
+                    cuts: quick_list_label_cuts(
+                        "\u{c9}nergie illimit\u{e9}e et protection contre les pi\u{e8}ges du ch\u{e2}teau",
+                    ),
                     value: Some(value),
                     lock: false,
                     bars: None,

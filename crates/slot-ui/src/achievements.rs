@@ -468,10 +468,12 @@ pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &m
 }
 
 /// One achievement in the sheet.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SheetLine {
     pub badge: Option<Face>,
     pub title: [Face; 2],
+    /// Where the title may be cut short.
+    pub cuts: crate::LabelCuts,
     pub points: [Face; 2],
     pub unlocked: bool,
 }
@@ -502,12 +504,17 @@ fn push(out: &mut Vec<Draw>, (tex, w, h): Face, x: f32, y: f32) {
 }
 
 impl AchievementSheet<'_> {
+    /// The sheet still: the selected title cut short like the others.
     pub fn draw(&self, out: &mut Vec<Draw>) {
-        self.draw_at(out, 0);
+        self.draw_rows(out, None);
     }
 
     /// `focused_ms` is the time since the selected achievement took focus.
     pub fn draw_at(&self, out: &mut Vec<Draw>, focused_ms: u64) {
+        self.draw_rows(out, Some(focused_ms));
+    }
+
+    fn draw_rows(&self, out: &mut Vec<Draw>, focused_ms: Option<u64>) {
         match self.over_game {
             false => draw_menu_ground(self.canvas, self.ground, out),
             true => out.push(Draw::Rect {
@@ -551,12 +558,13 @@ impl AchievementSheet<'_> {
             end = px + pad - QUICK_VALUE_GAP_SMALL;
             let label_x = QUICK_LABEL_X + BADGE_PX as f32 + 12.0;
             let face = line.title[lit as usize];
-            if lit {
-                crate::list_parts::draw_scrolling_label(
-                    out, face, label_x, y, end - label_x, focused_ms,
-                );
-            } else {
-                crate::list_parts::draw_fitted_label(out, face, label_x, y, end - label_x);
+            match (lit, focused_ms) {
+                (true, Some(ms)) => crate::list_parts::draw_scrolling_label(
+                    out, face, &line.cuts, label_x, y, end - label_x, ms,
+                ),
+                _ => crate::list_parts::draw_fitted_label(
+                    out, face, &line.cuts, label_x, y, end - label_x, lit,
+                ),
             }
             if lit {
                 if let Some(pointer) = self.pointer {
