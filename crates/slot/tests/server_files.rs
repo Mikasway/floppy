@@ -345,6 +345,89 @@ fn upload_replaces_a_file() {
     server.stop();
 }
 
+/// The learned label dates are one table for the whole process: tests that learn them run alone.
+static LEARNED: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn png_of(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w, h);
+    enc.set_color(png::ColorType::Rgb);
+    let mut writer = enc.write_header().unwrap();
+    writer.write_image_data(&rgb.repeat((w * h) as usize)).unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+/// A session that ends without a rescan (the card could not be read) learns no label date
+/// again: the label sent over must not be served from the old one's cache.
+#[test]
+fn a_label_sent_over_a_learned_one_is_drawn_again_without_a_rescan() {
+    let _alone = LEARNED.lock().unwrap_or_else(|e| e.into_inner());
+    let (d, server) = start();
+    let p = server.port();
+    let label = d.path().join("Labels/GBA/Emerald.png");
+    std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+    std::fs::write(&label, png_of(4, 4, [200, 10, 10])).unwrap();
+    let cart = slot_store::Cart {
+        platform: slot_store::Platform::Gba,
+        stem: "Emerald".into(),
+        rom: d.path().join("Games/GBA/Emerald.gba"),
+        label: Some(label.clone()),
+        title: String::new(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    };
+    slot::label_cache::learn_stamps(d.path());
+    slot::label_cache::label_art(d.path(), &cart).unwrap();
+    let before = std::fs::metadata(&label).unwrap();
+    let new = png_of(4, 4, [10, 10, 200]);
+    assert_eq!(before.len(), new.len() as u64);
+    assert_eq!(upload(p, "/api/art/GBA", "Emerald.png", &new).0, 200);
+    std::fs::File::options()
+        .write(true)
+        .open(&label)
+        .unwrap()
+        .set_modified(before.modified().unwrap())
+        .unwrap();
+    let drawn = slot::label_cache::label_art(d.path(), &cart).unwrap();
+    assert_eq!(&drawn[..3], &[10, 10, 200], "the old label was served");
+    server.stop();
+}
+
+/// On the card `emerald.png` is `Emerald.png`: the label sent under another case replaces the
+/// cart's label, which is drawn again.
+#[test]
+fn a_label_sent_under_another_case_is_drawn_again_without_a_rescan() {
+    let _alone = LEARNED.lock().unwrap_or_else(|e| e.into_inner());
+    let (d, server) = start();
+    let p = server.port();
+    std::fs::write(d.path().join("x"), b"").unwrap();
+    let one_file = d.path().join("X").exists();
+    let label = d.path().join("Labels/GBA/Emerald.png");
+    std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+    std::fs::write(&label, png_of(640, 330, [200, 10, 10])).unwrap();
+    let cart = slot_store::Cart {
+        platform: slot_store::Platform::Gba,
+        stem: "Emerald".into(),
+        rom: d.path().join("Games/GBA/Emerald.gba"),
+        label: Some(label),
+        title: String::new(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    };
+    slot::label_cache::learn_stamps(d.path());
+    slot::label_cache::label_art(d.path(), &cart).unwrap();
+    let new = png_of(600, 330, [10, 10, 200]);
+    assert_eq!(upload(p, "/api/art/GBA", "emerald.png", &new).0, 200);
+    let drawn = slot::label_cache::label_art(d.path(), &cart).unwrap();
+    // Where case tells names apart, emerald.png is another file and the cart keeps its label.
+    let want = if one_file { [10, 10, 200] } else { [200, 10, 10] };
+    assert_eq!(&drawn[..3], &want, "the shelf drew the wrong label");
+    server.stop();
+}
+
 #[test]
 fn delete_removes_the_file() {
     let (d, server) = start();

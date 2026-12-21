@@ -183,7 +183,9 @@ pub fn read_art(path: &Path) -> std::io::Result<Vec<u8>> {
 
 pub fn write_replacing(path: &Path, png: &[u8]) -> std::io::Result<()> {
     let part = write_part(path, png)?;
-    std::fs::rename(&part, path)
+    let done = std::fs::rename(&part, path);
+    crate::label_cache::forget_stamp(path);
+    done
 }
 
 #[cfg(test)]

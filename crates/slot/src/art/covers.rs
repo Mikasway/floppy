@@ -62,7 +62,30 @@ pub fn targets(root: &Path, replace: bool) -> Vec<Cart> {
 /// would leave two: the old one goes.
 pub fn retire_old_label(cart: &Cart, new: &Path) {
     if let Some(old) = cart.label.as_deref().filter(|old| *old != new) {
-        let _ = std::fs::remove_file(old);
+        // The shelf still draws the label under its old name, dated by what boot learned.
+        crate::label_cache::forget_stamp(old);
+        if !same_file(old, new) {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+}
+
+/// Whether two names reach one file: on the card (FAT) `a.png` is `A.png`.
+fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        matches!(
+            (std::fs::metadata(a), std::fs::metadata(b)),
+            (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino()
+        )
+    }
+    #[cfg(not(unix))]
+    {
+        matches!(
+            (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+            (Ok(x), Ok(y)) if x == y
+        )
     }
 }
 
