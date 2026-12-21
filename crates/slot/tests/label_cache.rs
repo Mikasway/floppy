@@ -414,3 +414,171 @@ fn a_label_replaced_at_the_same_date_and_size_is_drawn_again() {
         "cached red label was served after equal-stamp blue replacement"
     );
 }
+
+/// A PSP game's disc scan, cut out: an opaque disc on a see-through square.
+fn cut_out_disc_png(path: &Path, side: u32) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let file = std::fs::File::create(path).unwrap();
+    let mut enc = png::Encoder::new(file, side, side);
+    enc.set_color(png::ColorType::Rgba);
+    let mut writer = enc.write_header().unwrap();
+    let r = side as f32 / 2.0;
+    let px: Vec<u8> = (0..side * side)
+        .flat_map(|i| {
+            let (x, y) = ((i % side) as f32 + 0.5 - r, (i / side) as f32 + 0.5 - r);
+            let a = if x.hypot(y) <= r - 1.0 { 255 } else { 0 };
+            [(i % 251) as u8, 90, (i % 199) as u8, a]
+        })
+        .collect();
+    writer.write_image_data(&px).unwrap();
+}
+
+#[test]
+fn a_cut_out_psp_disc_is_served_from_the_cache_without_decoding_it_again() {
+    let d = tempfile::tempdir().unwrap();
+    let label = d.path().join("Labels/PSP/Daxter.png");
+    cut_out_disc_png(&label, 400);
+    let cart = Cart {
+        platform: Platform::Psp,
+        stem: "Daxter".into(),
+        rom: d.path().join("Games/PSP/Daxter.iso"),
+        label: Some(label.clone()),
+        title: "Daxter".into(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    };
+    let first = label_art(d.path(), &cart).expect("no art from a cut-out disc");
+    assert_eq!(
+        first.len(),
+        (slot_ui::UMD_W * slot_ui::UMD_H * 4) as usize,
+        "a cut-out disc is the UMD's whole face"
+    );
+    // Same length, same date, no longer a picture: only the cache can answer now.
+    let modified = std::fs::metadata(&label).unwrap().modified().unwrap();
+    let len = std::fs::metadata(&label).unwrap().len() as usize;
+    std::fs::write(&label, vec![0u8; len]).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&label)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let again = label_art(d.path(), &cart);
+    assert!(
+        again.as_ref() == Some(&first),
+        "the disc was decoded again instead of read from the cache (got {:?} bytes)",
+        again.as_ref().map(Vec::len)
+    );
+}
+
+fn psp_cart(root: &Path, label: &Path) -> Cart {
+    let stem = label.file_stem().unwrap().to_string_lossy().into_owned();
+    Cart {
+        platform: Platform::Psp,
+        rom: root.join(format!("Games/PSP/{stem}.iso")),
+        stem,
+        label: Some(label.to_path_buf()),
+        title: "Daxter".into(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    }
+}
+
+/// The label's length and date in seconds, as the cache dates it.
+fn cache_stamp(path: &Path) -> (u64, u64) {
+    let meta = std::fs::metadata(path).unwrap();
+    let secs = meta
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    (meta.len(), secs)
+}
+
+/// Same length, same date, no longer a picture: only the cache can answer now.
+fn blank_keeping_stamp(path: &Path) {
+    let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+    let len = std::fs::metadata(path).unwrap().len() as usize;
+    std::fs::write(path, vec![0u8; len]).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+}
+
+#[test]
+fn a_cut_out_disc_cached_as_a_label_before_is_never_read_and_goes() {
+    let d = tempfile::tempdir().unwrap();
+    let label = d.path().join("Labels/PSP/Daxter.png");
+    cut_out_disc_png(&label, 400);
+    let cart = psp_cart(d.path(), &label);
+    let (w, h) = label_size(&cart);
+    let truth = slot_ui::label_art_from(&cart, &label, w, h).unwrap();
+    // What the cache wrote before, where it wrote it: the label's size in the head, the whole
+    // face's RGB after it. It never read back, and it would come back opaque if it did.
+    let rgb: Vec<u8> = truth
+        .chunks_exact(4)
+        .flat_map(|p| [p[0], p[1], p[2]])
+        .collect();
+    let body = lz4_flex::block::compress(&rgb);
+    let (len, secs) = cache_stamp(&label);
+    let mut old = b"SLC3".to_vec();
+    old.extend_from_slice(&len.to_le_bytes());
+    old.extend_from_slice(&secs.to_le_bytes());
+    old.extend_from_slice(&w.to_le_bytes());
+    old.extend_from_slice(&h.to_le_bytes());
+    old.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    old.extend_from_slice(&body);
+    let old_path = d.path().join("Cache/Labels/PSP/Daxter.lz4");
+    std::fs::create_dir_all(old_path.parent().unwrap()).unwrap();
+    std::fs::write(&old_path, old).unwrap();
+    assert_eq!(
+        stale(d.path(), [&cart].into_iter()),
+        vec![cart.clone()],
+        "the old cache counts as the disc's: it is not cached again at boot"
+    );
+    assert_eq!(label_art(d.path(), &cart), Some(truth.clone()));
+    assert!(!old_path.exists(), "the old cache stays on the card");
+    blank_keeping_stamp(&label);
+    assert_eq!(
+        label_art(d.path(), &cart),
+        Some(truth),
+        "the disc was not cached whole"
+    );
+}
+
+#[test]
+fn a_psp_title_screen_is_still_cached_at_the_label_size() {
+    let d = tempfile::tempdir().unwrap();
+    let label = d.path().join("Labels/PSP/Daxter.png");
+    label_png(&label, 480, 272, [30, 140, 220]);
+    let cart = psp_cart(d.path(), &label);
+    let (w, h) = label_size(&cart);
+    let first = label_art(d.path(), &cart).unwrap();
+    assert_eq!(first.len(), (w * h * 4) as usize);
+    blank_keeping_stamp(&label);
+    assert_eq!(label_art(d.path(), &cart), Some(first));
+}
+
+#[test]
+fn a_psp_picture_sent_over_the_web_drops_its_cache() {
+    // Its own lock group: a forgetting beside Daxter would keep Daxter's old cache.
+    let d = tempfile::tempdir().unwrap();
+    let label = d.path().join("Labels/PSP/Loco Roco.png");
+    cut_out_disc_png(&label, 400);
+    let cart = psp_cart(d.path(), &label);
+    label_art(d.path(), &cart).unwrap();
+    let cached = cache_path(d.path(), &cart);
+    assert!(cached.is_file());
+    let segs = ["Labels", "PSP", "Loco Roco.png"].map(String::from);
+    assert!(slot::label_cache::forget_sent(d.path(), &segs));
+    assert!(
+        !cached.exists(),
+        "the sent picture's old cache is still served"
+    );
+}
