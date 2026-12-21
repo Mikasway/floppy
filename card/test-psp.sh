@@ -27,6 +27,8 @@ setup() {
 	printf '#!/bin/sh\nshift 2\nexec sh "$@"\n' > "$CARD/System/PPSSPP/lib/ld-linux-aarch64.so.1"
 	cat > "$CARD/System/PPSSPP/PPSSPPSDL" <<EOF
 cat "\$XDG_CONFIG_HOME/ppsspp/PSP/SYSTEM/ppsspp.ini" > "$TMP/read.ini"
+echo "\$FLOPPY_PSP_PAUSE_MENU" > "$TMP/pause-menu"
+echo "\$FLOPPY_PSP_RESUME_STATE" > "$TMP/resume-state"
 mkdir -p "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367"
 echo "\$1" > "\$XDG_CONFIG_HOME/ppsspp/PSP/SAVEDATA/ULES01367/DATA.BIN"
 EOF
@@ -42,6 +44,8 @@ play
 [ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card"
 grep -qx shipped "$TMP/read.ini" || fail "PPSSPP did not read the settings shipped on the card"
 grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PPSSPP's menu does not quit back to slot"
+grep -qx '0' "$TMP/pause-menu" || fail "the lab pause menu was enabled by default"
+grep -qx '0' "$TMP/resume-state" || fail "state resume was enabled by default"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/ULES01367/DATA.BIN" 2>/dev/null)" = "/games/A Game.iso" ] \
 	|| fail "the save did not land in Saves/PSP on the card"
 [ -d "$CARD/Saves/PSP/PPSSPP_STATE" ] || fail "no PPSSPP_STATE folder for the states"
@@ -55,6 +59,19 @@ grep -qx mine "$TMP/read.ini" || fail "the player's settings were overwritten by
 	|| fail "PauseMenuExitsEmulator was not set once: $(cat "$TMP/read.ini")"
 grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PauseMenuExitsEmulator was left off"
 [ -L "$XDGH/ppsspp/PSP" ] || fail "a second run broke the link"
+
+mkdir -p "$CARD/Config"
+touch "$CARD/Config/psp-pause-menu"
+play
+grep -qx '1' "$TMP/pause-menu" || fail "the card marker did not enable the Floppy pause menu"
+grep -qx '0' "$TMP/resume-state" || fail "the pause menu alone enabled state resume"
+touch "$CARD/Config/psp-resume-state"
+play
+grep -qx '1' "$TMP/resume-state" || fail "the resume marker did not enable state resume"
+rm "$CARD/Config/psp-pause-menu"
+play
+grep -qx '0' "$TMP/pause-menu" || fail "removing the marker did not restore the usual pause menu"
+grep -qx '0' "$TMP/resume-state" || fail "state resume was enabled without the Floppy pause menu"
 
 # slot's shortcuts, added once to what PPSSPP maps (its controls.ini has CRLF lines and a BOM).
 setup

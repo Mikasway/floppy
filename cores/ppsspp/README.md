@@ -44,6 +44,24 @@ so `assets-1.20.4/` is the first place it looks, before `<exe>/assets`. That old
 folder, PPSSPP v1.19.3's, makes v1.20.4 rebuild its UI atlas on every frame (no
 `ui_images/buttons.svg`), which leaves games at about 40 % speed.
 
+`floppy-pause-menu.patch` adds a lab mode to the same executable. Create
+`Config/psp-pause-menu` on a test card and launch a PSP game from Floppy.
+MENU opens the panel with Resume focused. MENU or Back resumes the game.
+Save State and Load State use PPSSPP's normal slots in `Saves/PSP/PPSSPP_STATE`.
+The load list shows existing states. Saving over an existing state asks for
+confirmation. Eject uses PPSSPP's normal exit path, including any unsaved-progress
+confirmation, to return to the shelf.
+
+PPSSPP menu opens the full pause interface. It includes the native state
+backup and undo controls, cheats when enabled in Settings, and the shader
+picker under Display layout & effects. State slot backups use PPSSPP's
+Savestate slot backups setting and live beside the manual states.
+
+With the panel enabled, `Config/psp-resume-state` loads the newest state for the
+game on launch. A game without a state boots normally. Remove the resume marker
+to use PPSSPP's configured auto-load behavior, or remove the panel marker to
+also restore the regular PPSSPP pause menu.
+
 The cmake options that are not obvious:
 
 - `-DUSING_GLES2=ON -DUSING_EGL=OFF -DUSING_FBDEV=OFF`: the GLES context comes from

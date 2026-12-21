@@ -77,6 +77,17 @@ fi
 	touch ppsspp-src.ready
 }
 pin ppsspp-src fa50bb1976065c4f8b1b47af227d367fe9771555
+# Each patch extends the previous one. Detect the last applied patch before
+# checking earlier versions of the same lines in a cached source tree.
+if ! git -C ppsspp-src apply --ignore-space-change --reverse --check "$HERE/floppy-ppsspp-menu.patch" 2>/dev/null; then
+	if ! git -C ppsspp-src apply --ignore-space-change --reverse --check "$HERE/floppy-save-state.patch" 2>/dev/null; then
+		if ! git -C ppsspp-src apply --ignore-space-change --reverse --check "$HERE/floppy-pause-menu.patch" 2>/dev/null; then
+			git -C ppsspp-src apply --ignore-space-change "$HERE/floppy-pause-menu.patch"
+		fi
+		git -C ppsspp-src apply --ignore-space-change "$HERE/floppy-save-state.patch"
+	fi
+	git -C ppsspp-src apply --ignore-space-change "$HERE/floppy-ppsspp-menu.patch"
+fi
 mkdir -p dl
 [ -d dl/SDL2 ] || git -c advice.detachedHead=false clone --depth 1 --branch release-2.28.5 https://github.com/libsdl-org/SDL dl/SDL2
 pin dl/SDL2 15ead9a40d09a1eb9972215cceac2bf29c9b77f6

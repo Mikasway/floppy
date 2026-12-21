@@ -1,0 +1,118 @@
+diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
+index b294842..19c67a7 100644
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -2077,5 +2077,5 @@ bool MustRunBehind() {
+ 
+ bool ShouldRunBehind() {
+ 	// Enforce run-behind if ad-hoc connected
+-	return g_Config.bRunBehindPauseMenu || MustRunBehind();
++	return (!FloppyPauseMenuEnabled() && g_Config.bRunBehindPauseMenu) || MustRunBehind();
+ }
+diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
+index 12b9d00..9f277b1 100644
+--- a/UI/PauseScreen.cpp
++++ b/UI/PauseScreen.cpp
+@@ -16,12 +16,14 @@
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <memory>
+ 
+ #include "Common/Render/DrawBuffer.h"
+ #include "Common/UI/View.h"
+ #include "Common/UI/ViewGroup.h"
+ #include "Common/UI/Context.h"
++#include "Common/UI/Root.h"
+ #include "Common/UI/UIScreen.h"
+ #include "Common/UI/PopupScreens.h"
+ #include "Common/UI/Notice.h"
+@@ -329,6 +331,9 @@ void GamePauseScreen::update() {
+ 		finishNextFrame_ = false;
+ 	}
+ 
++	if (FloppyPauseMenuEnabled())
++		return;
++
+ 	const bool networkConnected = IsNetworkConnected();
+ 	const InfraDNSConfig &dnsConfig = GetInfraDNSConfig();
+ 	if (g_netInited != lastNetInited_ || netInetInited != lastNetInetInited_ || lastAdhocServerConnected_ != g_adhocServerConnected || lastOnline_ != networkConnected || lastDNSConfigLoaded_ != dnsConfig.loaded) {
+@@ -354,8 +359,10 @@ GamePauseScreen::GamePauseScreen(const Path &filename, bool bootPending)
+ 	// So we can tell if something blew up while on the pause screen.
+ 	std::string assertStr = "PauseScreen: " + filename.GetFilename();
+ 	SetExtraAssertInfo(assertStr.c_str());
+-	saveStatePrefix_ = SaveState::GetGamePrefix(g_paramSFO);
+-	SaveState::Rescan(saveStatePrefix_);
++	if (!FloppyPauseMenuEnabled()) {
++		saveStatePrefix_ = SaveState::GetGamePrefix(g_paramSFO);
++		SaveState::Rescan(saveStatePrefix_);
++	}
+ 	g_controlMapper.AddListener(this);
+ 	createdTime_ = time_now_d();
+ }
+@@ -457,9 +464,41 @@ UI::Margins GamePauseScreen::RootMargins() const {
+ 	}
+ }
+ 
++bool FloppyPauseMenuEnabled() {
++	static const bool enabled = [] {
++		const char *value = std::getenv("FLOPPY_PSP_PAUSE_MENU");
++		return value && std::string_view(value) == "1";
++	}();
++	return enabled;
++}
++
+ void GamePauseScreen::CreateViews() {
+ 	using namespace UI;
+ 
++	if (FloppyPauseMenuEnabled()) {
++		auto pa = GetI18NCategory(I18NCat::PAUSE);
++		auto &dc = *screenManager()->getUIContext();
++		const Bounds bounds = dc.GetLayoutBounds(LayoutMode(), UseImmersiveMode());
++		const Margins margins = RootMargins();
++		const float width = std::min(360.0f, bounds.w - margins.horiz() - 24.0f);
++		root_ = new AnchorLayout();
++		auto *panel = root_->Add(new LinearLayout(ORIENT_VERTICAL, new AnchorLayoutParams(
++			width, WRAP_CONTENT, (bounds.w - margins.horiz()) * 0.5f,
++			(bounds.h - margins.vert()) * 0.5f, NONE, NONE, Centering::Both)));
++		panel->SetBG(dc.GetTheme().popupStyle.background);
++		panel->Add(new PopupHeader("Floppy"));
++
++		auto *resume = panel->Add(new Choice(pa->T("Floppy Resume", "Resume"), ImageID("I_PLAY")));
++		resume->OnClick.Handle<UIScreen>(this, &UIScreen::OnBack);
++		UI::EnableFocusMovement(true);
++		root_->SetDefaultFocusView(resume);
++
++		auto *eject = panel->Add(new Choice(pa->T("Floppy Eject", "Eject"), ImageID("I_EXIT")));
++		eject->OnClick.Handle(this, &GamePauseScreen::OnExit);
++		eject->SetEnabled(!bootPending_);
++		return;
++	}
++
+ 	bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
+ 
+ 	Margins scrollMargins(0, 10, 0, 0);
+diff --git a/UI/PauseScreen.h b/UI/PauseScreen.h
+index 5cf57ac..7e2d04a 100644
+--- a/UI/PauseScreen.h
++++ b/UI/PauseScreen.h
+@@ -84,4 +84,5 @@ class GamePauseScreen : public UIBaseDialogScreen, protected ControlListener {
+ 	double createdTime_ = 0.0;
+ };
+ 
++bool FloppyPauseMenuEnabled();
+ std::string GetConfirmExitMessage();
+diff --git a/assets/lang/fr_FR.ini b/assets/lang/fr_FR.ini
+index 00aa139..98605b9 100644
+--- a/assets/lang/fr_FR.ini
++++ b/assets/lang/fr_FR.ini
+@@ -1062,6 +1062,8 @@ You're in Offline Mode, go to lobby or online hall = Vous êtes en mode hors lig
+ [Pause]
+ Cheats = Codes de triche
+ Continue = Continuer
++Floppy Resume = Reprendre
++Floppy Eject = Éjecter
+ Create Game Config = Créer config. de jeu
+ Delete Game Config = Supprimer config. de jeu
+ Exit to menu = Retour au menu
