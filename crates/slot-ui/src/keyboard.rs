@@ -568,6 +568,7 @@ fn plain(line: &str, px: f32) -> text::Layout {
         lines: vec![line.to_string()],
         px,
         tracking: 0.0,
+        lettering: None,
     }
 }
 

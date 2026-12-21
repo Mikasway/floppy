@@ -203,7 +203,51 @@ pub const CHECK_INK: [u8; 3] = [0xff, 0xd2, 0x3f];
 const CHECK_LIGHT: [u8; 3] = [0xff, 0xf0, 0x9a];
 /// Darker gold along the lower edge of the finished check.
 pub const CHECK_SHADE: [u8; 3] = [0xd8, 0x96, 0x00];
-const CHECK_RIM: [u8; 3] = [0x2b, 0x1d, 0x00];
+/// The dark rim round the check, and round everything else drawn in its gold.
+pub(crate) const CHECK_RIM: [u8; 3] = [0x2b, 0x1d, 0x00];
+
+/// The check's gold for one cell of a shape, by whether the shape goes on above and below it:
+/// light on the shape's top row, shade on its bottom row. The one gold of the finished check,
+/// the trophy counter and the Finished shelf's emblem.
+pub(crate) fn check_gold(inked_above: bool, inked_below: bool) -> [u8; 3] {
+    match (inked_above, inked_below) {
+        (false, _) => CHECK_LIGHT,
+        (_, false) => CHECK_SHADE,
+        _ => CHECK_INK,
+    }
+}
+
+/// Repaints pixel art drawn on a grid of `cell`-pixel squares (bright ink in a dark rim, as the
+/// Finished shelf's emblem) in the check's gold: each inked cell by [`check_gold`], every other
+/// opaque pixel in [`CHECK_RIM`].
+pub(crate) fn gild(rgba: &mut [u8], w: u32, h: u32, cell: u32) {
+    let at = |x: u32, y: u32| ((y * w + x) * 4) as usize;
+    let inked = |cx: i64, cy: i64| {
+        let (x, y) = (cx * cell as i64, cy * cell as i64);
+        if x < 0 || y < 0 || x >= w as i64 || y >= h as i64 {
+            return false;
+        }
+        let p = &rgba[at(x as u32, y as u32)..][..4];
+        p[3] >= 128 && p[..3].iter().any(|c| *c >= 0x40)
+    };
+    let tone: Vec<Option<[u8; 3]>> = (0..w * h)
+        .map(|i| {
+            let (cx, cy) = (((i % w) / cell) as i64, ((i / w) / cell) as i64);
+            if rgba[i as usize * 4 + 3] < 128 {
+                None
+            } else if inked(cx, cy) {
+                Some(check_gold(inked(cx, cy - 1), inked(cx, cy + 1)))
+            } else {
+                Some(CHECK_RIM)
+            }
+        })
+        .collect();
+    for (i, c) in tone.into_iter().enumerate() {
+        if let Some(c) = c {
+            rgba[i * 4..i * 4 + 3].copy_from_slice(&c);
+        }
+    }
+}
 
 /// A yellow pixel-art check with a dark rim and a drop shadow, for a game marked finished.
 pub fn check_face(scale: u32) -> CartFace {
@@ -224,11 +268,7 @@ pub fn check_face(scale: u32) -> CartFace {
         for px in 0..w {
             let (x, y) = ((px / scale) as i32 - 1, (py / scale) as i32 - 1);
             let c = if ink(x, y) {
-                let colour = match (ink(x, y - 1), ink(x, y + 1)) {
-                    (false, _) => CHECK_LIGHT,
-                    (_, false) => CHECK_SHADE,
-                    _ => CHECK_INK,
-                };
+                let colour = check_gold(ink(x, y - 1), ink(x, y + 1));
                 [colour[0], colour[1], colour[2], 255]
             } else if rim(x, y) {
                 [CHECK_RIM[0], CHECK_RIM[1], CHECK_RIM[2], 255]

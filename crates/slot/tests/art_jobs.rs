@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use slot::art::floppy_set::FLOPPY_ART;
 use slot::art::index::ArtIndex;
 use slot::art::jobs::{
-    box_art_paths, fetch_box_art_with, fetch_missing_with, load_index, ArtEvent, IndexFetch,
+    box_art_paths, fetch_box_art_with, fetch_missing_with, fetch_with, load_index, ArtEvent,
+    IndexFetch,
 };
 use slot::art::make::Kind;
 use slot::update::UpdateFail;
@@ -151,6 +152,45 @@ fn html_from_the_server_is_missed() {
     let events = run(d.path(), Kind::Real, &index, served, None);
     assert!(matches!(&events[1], ArtEvent::Missed { .. }), "{events:?}");
     assert!(!d.path().join("Labels/GBA/A.png").exists());
+}
+
+#[test]
+fn a_replaced_handheld_label_is_not_served_from_the_cache_learned_at_boot() {
+    let a = rom(6);
+    let d = card(&[("A.gba", &a)]);
+    std::fs::create_dir_all(d.path().join("Labels/GBA")).unwrap();
+    std::fs::write(
+        d.path().join("Labels/GBA/A.png"),
+        encode(100, 160, &[200, 10, 10, 255].repeat(100 * 160)),
+    )
+    .unwrap();
+    let cart = slot::art::rom::art_targets(d.path(), true).remove(0);
+    slot::label_cache::learn_stamps(d.path());
+    let old = slot::label_cache::label_art(d.path(), &cart).unwrap();
+    let index = index_for(&[(
+        crc32fast::hash(&a),
+        r#""support-texture":"GBA/support-texture/a.png""#,
+    )]);
+    let served = HashMap::from([(format!("{ART}GBA/support-texture/a.png"), scan_png())]);
+    let fetch = |url: &str| served.get(url).cloned().ok_or(UpdateFail::Download);
+    fetch_with(
+        d.path(),
+        Kind::Real,
+        true,
+        &index,
+        &fetch,
+        &|| false,
+        &mut |_| {},
+    );
+    assert_eq!(size_of(&d.path().join("Labels/GBA/A.png")), (600, 310));
+    let shown = slot::label_cache::label_art(d.path(), &cart).unwrap();
+    let _ = std::fs::remove_file(slot::label_cache::cache_path(d.path(), &cart));
+    let truth = slot::label_cache::label_art(d.path(), &cart).unwrap();
+    assert_ne!(old, truth, "the new scan draws the same face");
+    assert!(
+        shown == truth,
+        "the shelf served the old label from the cache"
+    );
 }
 
 #[test]

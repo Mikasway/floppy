@@ -21,9 +21,11 @@ const CHECK_MARK: [u8; 3] = [240, 196, 40];
 /// The tick: five 4×5 steps from the box's top left.
 const TICK: [(u32, u32); 5] = [(5, 10), (8, 13), (11, 10), (14, 7), (17, 4)];
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CheckLine {
     pub label: [NetFace; 2],
+    /// Where the label may be cut short.
+    pub cuts: crate::LabelCuts,
     pub count: [NetFace; 2],
     pub on: bool,
 }
@@ -102,7 +104,9 @@ impl CheckList<'_> {
             push(out, check, CHECK_BOX_X, box_y);
             let (tex, w, h) = line.label[lit as usize];
             let room = count_x + pad - QUICK_VALUE_GAP - CHECK_LABEL_X;
-            crate::list_parts::draw_fitted_label(out, (tex, w, h), CHECK_LABEL_X, y, room);
+            crate::list_parts::draw_fitted_label(
+                out, (tex, w, h), &line.cuts, CHECK_LABEL_X, y, room, lit,
+            );
             if let (true, Some(pointer)) = (lit, self.pointer) {
                 let px = CHECK_BOX_X - POINTER_GAP - pointer.1 as f32;
                 push(out, pointer, px, y - POINTER_BLEED as f32);

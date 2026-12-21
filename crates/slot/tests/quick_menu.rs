@@ -1004,6 +1004,7 @@ fn fake_faces(a: &mut App) {
         labels: (0..QuickRow::ALL.len())
             .map(|i| [(id(1000 + i), 200, 40), (id(1100 + i), 200, 40)])
             .collect(),
+        label_cuts: Vec::new(),
         pointer: (id(700), 32, 48),
         values: (0..QuickValue::ALL.len())
             .map(|i| [(id(2000 + i), 60, 40), (id(2100 + i), 60, 40)])
@@ -1451,7 +1452,58 @@ fn the_game_boy_page_steps_the_palette_from_auto() {
 #[test]
 fn no_row_in_hand_runs_its_value_into_its_label() {
     let (_d, mut a) = on_own_wallpaper(slot_store::WallpaperTint::Off);
+    let checked = rows_in_hand_keep_clear(&mut a, None, 16.0);
+    assert!(checked > 0, "no value measured");
+}
+
+/// Pixel mode is one switch for the whole process: this test runs again alone in a process
+/// of its own, where it turns it on, so the other tests of this file never see it.
+#[test]
+fn no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode() {
+    const ALONE: &str = "SLOT_PIXEL_ROWS_ALONE";
+    let name = "no_row_in_hand_runs_its_value_into_its_label_in_pixel_mode";
+    if std::env::var_os(ALONE).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--test-threads=1", "--nocapture"])
+            .env(ALONE, "1")
+            .output()
+            .expect("the test runs again on its own");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{said}{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    let mut checked = 0;
+    for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+        for panel in [(640, 480), (720, 480)] {
+            let (_d, mut a) = on_own_wallpaper(slot_store::WallpaperTint::Off);
+            // Loading the card set both from its state: set them after.
+            slot_ui::i18n::set_lang(lang);
+            slot_ui::text::set_pixel(true);
+            a.set_panel(panel);
+            // Each value as it is, then every row with the widest value of all.
+            let widest = QuickValue::ALL
+                .iter()
+                .map(|v| slot_ui::quick_value_face(v.text(), true).w)
+                .max();
+            for value_w in [None, widest] {
+                checked += rows_in_hand_keep_clear(&mut a, value_w, 24.0);
+            }
+        }
+    }
+    slot_ui::text::set_pixel(false);
+    assert!(checked > 100, "only {checked} values measured");
+}
+
+/// Opens each row with a value, in hand, and checks its value's ink keeps `gap` from its
+/// label's (or its cut's, or its dots'). Every value is `value_w` wide when given. Returns how
+/// many rows it measured.
+fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize {
     let id = TexId::from_raw;
+    let pixel = slot_ui::text::pixel();
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: QuickRow::ALL
             .iter()
@@ -1461,12 +1513,13 @@ fn no_row_in_hand_runs_its_value_into_its_label() {
                 [(id(1000 + i), w, 40), (id(1100 + i), w, 40)]
             })
             .collect(),
+        label_cuts: QuickRow::ALL.iter().map(|r| slot_ui::quick_label_cuts(*r)).collect(),
         pointer: (id(700), 32, 48),
         values: QuickValue::ALL
             .iter()
             .enumerate()
             .map(|(i, v)| {
-                let w = slot_ui::quick_value_face(v.text(), true).w;
+                let w = value_w.unwrap_or_else(|| slot_ui::quick_value_face(v.text(), true).w);
                 [(id(2000 + i), w, 40), (id(2100 + i), w, 40)]
             })
             .collect(),
@@ -1492,6 +1545,7 @@ fn no_row_in_hand_runs_its_value_into_its_label() {
         ],
         descriptions: [(id(410), 300, 44), (id(411), 340, 44)],
     });
+    let mut checked = 0;
     for page in [
         &QuickRow::SCREEN_GBA[..],
         &QuickRow::SCREEN_GBC[..],
@@ -1503,26 +1557,55 @@ fn no_row_in_hand_runs_its_value_into_its_label() {
             if row.opens() || a.hidden_rows().contains(&row) {
                 continue;
             }
-            open_at(&mut a, row);
-            let out = frame(&a);
-            let [lx, _, lw, _] = placed(&out, 1100 + row.index()).expect("the lit label");
-            let label_ends = lx + lw - MENU_PAD as f32;
+            open_at(a, row);
+            let out = frame(a);
+            let lit = TexId::from_raw(1100 + row.index());
+            let (lx, ly, label_ends) = out
+                .iter()
+                .find_map(|d| match *d {
+                    Draw::Tex { x, y, w, tex, .. } if tex == lit => {
+                        Some((x, y, x + w - MENU_PAD as f32))
+                    }
+                    Draw::Part { x, y, w, tex, .. } if tex == lit => Some((x, y, x + w)),
+                    _ => None,
+                })
+                .expect("the lit label");
             let lit_value = QuickValue::ALL
                 .iter()
                 .enumerate()
                 .find_map(|(i, _)| placed(&out, 2100 + i));
             if let Some([vx, ..]) = lit_value {
+                let start = vx + MENU_PAD as f32;
+                // The ellipsis of a label cut short: its font pixels, shadows included.
+                let dots = out
+                    .iter()
+                    .filter_map(|d| match *d {
+                        Draw::Rect { x, y, w, h, .. }
+                            if pixel
+                                && w == 2.0
+                                && h == 2.0
+                                && x >= lx
+                                && x < start
+                                && (ly..ly + 40.0).contains(&y) =>
+                        {
+                            Some(x + w)
+                        }
+                        _ => None,
+                    })
+                    .fold(label_ends, f32::max);
+                checked += 1;
                 assert!(
-                    vx + MENU_PAD as f32 - label_ends >= 16.0,
+                    start - dots >= gap,
                     "{row:?} in hand puts its value {} px from its label",
-                    vx + MENU_PAD as f32 - label_ends
+                    start - dots
                 );
             }
             while a.quick_menu().is_some() {
-                press(&mut a, Btn::B);
+                press(a, Btn::B);
             }
         }
     }
+    checked
 }
 
 fn on_own_wallpaper(tint: slot_store::WallpaperTint) -> (TempDir, App) {

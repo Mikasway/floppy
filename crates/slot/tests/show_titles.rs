@@ -30,8 +30,8 @@ fn boot(root: &Path, show_titles: bool) -> App {
     )
     .expect("write slot.state");
     let mut a = App::boot(root);
-    a.set_shelf_title_face(TexId::from_raw(TITLE), 120);
-    a.set_shelf_platform_face(TexId::from_raw(RACK), 80);
+    a.set_shelf_title_face(TexId::from_raw(TITLE), 120, slot_ui::TITLE_LINE_H);
+    a.set_shelf_platform_face(TexId::from_raw(RACK), 80, slot_ui::TITLE_LINE_H);
     a
 }
 
@@ -113,7 +113,7 @@ fn the_rack_name_fades_into_the_title_on_a_rack_change() {
         title_alpha(&a).unwrap_or(0.0) == 0.0,
         "the title stayed up while the rack name was on its way"
     );
-    a.set_shelf_platform_face(TexId::from_raw(RACK), 80);
+    a.set_shelf_platform_face(TexId::from_raw(RACK), 80, slot_ui::TITLE_LINE_H);
     tick(&mut a, 0.1);
     assert_eq!(
         title_alpha(&a).unwrap_or(0.0),

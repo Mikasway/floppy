@@ -6,3 +6,7 @@ cores/**/*.patch -text
 # These run under the device's /bin/sh. A CRLF checkout (Windows autocrlf) leaves a \r on the
 # shebang and on every command, and the frontend never starts.
 *.sh text eol=lf
+
+# These text exports are checked byte for byte against the font generator.
+assets/fonts/floppy-tall/*.bdf text eol=lf
+assets/fonts/floppy-tall/*.json text eol=lf

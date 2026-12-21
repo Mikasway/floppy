@@ -158,7 +158,12 @@ pub fn apply_label(root: &Path, cart: &Cart, src: Option<&Path>) -> std::io::Res
     let label = label_path(root, cart);
     let done = match src {
         Some(src) => write_replacing(&label, &read_art(src)?),
-        None if label.exists() => std::fs::remove_file(label),
+        None if label.exists() => {
+            // No write_replacing here: a label taken away forgets its size itself.
+            let gone = std::fs::remove_file(&label);
+            slot_ui::forget_label_dims(&label);
+            gone
+        }
         None => Ok(()),
     };
     forget_cached(root, cart);
@@ -166,7 +171,8 @@ pub fn apply_label(root: &Path, cart: &Cart, src: Option<&Path>) -> std::io::Res
 }
 
 pub fn relabel(root: &Path, cart: &Cart, png: &[u8]) -> std::io::Result<()> {
-    let done = write_replacing(&label_path(root, cart), png);
+    let label = label_path(root, cart);
+    let done = write_replacing(&label, png);
     forget_cached(root, cart);
     done
 }
@@ -183,7 +189,29 @@ pub fn read_art(path: &Path) -> std::io::Result<Vec<u8>> {
 
 pub fn write_replacing(path: &Path, png: &[u8]) -> std::io::Result<()> {
     let part = write_part(path, png)?;
-    std::fs::rename(&part, path)
+    let done = std::fs::rename(&part, path);
+    if remembered_picture(path) {
+        slot_ui::forget_label_dims(path);
+        // Only a card label is dated by the label cache: forgetting anything else would drop
+        // every learned date for nothing.
+        if crate::label_cache::is_card_label(path) {
+            crate::label_cache::forget_stamp(path);
+        }
+    }
+    done
+}
+
+/// A picture the shelf remembers between drawings: rewriting it must make the shelf forget it.
+/// Labels/<platform>/*.png and the studio's pictures (Cache/art/studio/*.png, read back by
+/// size for every game); any other file (CRC cache, json index) keeps what was learned.
+fn remembered_picture(path: &Path) -> bool {
+    crate::label_cache::is_card_label(path) || studio_picture(path)
+}
+
+fn studio_picture(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+        && path.parent().is_some_and(|dir| dir.ends_with(STUDIO_CACHE))
 }
 
 #[cfg(test)]

@@ -365,11 +365,12 @@ pub fn slot_name_y(canvas: Canvas) -> f32 {
     canvas.h - MOUTH_H - HINT_H as f32 - SLOT_NAME_GAP
 }
 
-pub fn draw_slot_title(canvas: Canvas, title: Printed, alpha: f32, out: &mut Vec<Draw>) {
+/// `h` is the title face's own height: a face drawn before pixel mode changed keeps its own.
+pub fn draw_slot_title(canvas: Canvas, title: Printed, h: u32, alpha: f32, out: &mut Vec<Draw>) {
     let (Some(tex), true) = (title.face, alpha > 0.0) else {
         return;
     };
-    let (w, h) = (title.w as f32, crate::plate::TITLE_LINE_H as f32);
+    let (w, h) = (title.w as f32, h as f32);
     out.push(Draw::Tex {
         x: canvas.centred(w),
         y: slot_name_y(canvas) + HINT_H as f32 - h,

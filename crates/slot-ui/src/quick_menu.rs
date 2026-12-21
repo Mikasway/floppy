@@ -1,6 +1,8 @@
 use crate::bitmaps::{button_legend, ButtonLegend};
 use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use crate::icon::{Icon, WARNING_INK};
+use crate::lettering;
+use crate::list_parts::LabelCuts;
 use crate::plate::{blit, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
@@ -1532,11 +1534,84 @@ const PANEL_GAP: f32 = 12.0;
 const WARNING_PX: f32 = 22.0;
 const WARNING_GAP: u32 = 10;
 
+/// A value in pixel mode: T2 x2, 16 px capitals, against the labels' T3 x2 (20 px).
+pub(crate) const PIXEL_VALUE: lettering::Size = lettering::Size::T2X2;
+
+/// A value's one line: T2 x2 in pixel mode, the menu's size in the label mode.
+fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
+    let max_w = OUT_W as f32;
+    match (text::pixel(), verbatim) {
+        (true, false) => pixel_value_layout(&crate::i18n::tr(s)),
+        (true, true) => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
+        (false, false) => text::fit(font, s, max_w, 1, MENU_PX, MENU_PX),
+        (false, true) => text::fit_verbatim(font, s, max_w, 1, MENU_PX, MENU_PX),
+    }
+}
+
+fn pixel_value_layout(s: &str) -> text::Layout {
+    // Reserve room for a readable label on the narrowest supported screen. Ordinary menu
+    // values and bindings fit. Player-supplied filenames and names can require shortening.
+    // The face is drawn before the screen is known, so a 720 px screen keeps the same bound.
+    const VALUE_MAX_WIDTH: f32 = 640.0 - QUICK_EDGE - QUICK_LABEL_X - QUICK_VALUE_GAP - 64.0;
+    lettering::fit_ellipsized(s, VALUE_MAX_WIDTH, PIXEL_VALUE)
+}
+
 pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
     quick_text_face(row.label(), if lit { MENU_INK } else { DIM_INK })
 }
 
-fn cap_centre(label: &fontdue::Font, h: u32) -> f32 {
+/// The name column of a list whose other column uses `quick_value_face`.
+pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
+    if !text::pixel() {
+        return quick_value_face(label, lit);
+    }
+    let Some(font) = text::label_font() else {
+        return quick_text_face("", MENU_INK);
+    };
+    quick_layout_face(font, &list_label_layout(label), if lit { MENU_INK } else { DIM_INK })
+}
+
+/// Where [`quick_list_label_face`]'s name may be cut short.
+pub fn quick_list_label_cuts(label: &str) -> LabelCuts {
+    match text::pixel() {
+        true => LabelCuts::of(&list_label_layout(label)),
+        false => LabelCuts::default(),
+    }
+}
+
+fn list_label_layout(label: &str) -> text::Layout {
+    // The full label scrolls in the selected row. Bound the texture size even for labels
+    // supplied by a cheat file or an external achievements service.
+    lettering::fit_ellipsized(
+        &crate::i18n::tr(label), OUT_W as f32 * 4.0, lettering::Size::T3X2,
+    )
+}
+
+/// Where [`quick_label_face`]'s label may be cut short beside a long value.
+pub fn quick_label_cuts(row: QuickRow) -> LabelCuts {
+    text::label_font().map_or_else(LabelCuts::default, |font| {
+        LabelCuts::of(&text_layout(font, row.label()))
+    })
+}
+
+/// Where [`quick_value_face`]'s words may be cut short.
+pub fn quick_value_cuts(text: &str) -> LabelCuts {
+    text::label_font().map_or_else(LabelCuts::default, |font| {
+        LabelCuts::of(&value_layout(font, text, false))
+    })
+}
+
+/// Where [`quick_name_face`]'s name may be cut short.
+pub fn quick_name_cuts(name: &str) -> LabelCuts {
+    text::label_font().map_or_else(LabelCuts::default, |font| {
+        LabelCuts::of(&value_layout(font, name, true))
+    })
+}
+
+fn cap_centre(label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
+    if text::pixel() {
+        return lettering::cap_centre(size, h);
+    }
     match label.horizontal_line_metrics(MENU_PX) {
         Some(v) => {
             (h as f32 - v.new_line_size) / 2.0 + v.ascent
@@ -1551,7 +1626,7 @@ pub fn quick_pointer_face() -> UndoFace {
     let w = POINTER[0].len() * s;
     let h = (MENU_H + 2 * POINTER_BLEED) as usize;
     let centre = match text::label_font() {
-        Some(label) => cap_centre(label, MENU_H),
+        Some(label) => cap_centre(label, MENU_H, lettering::size_for(MENU_PX)),
         None => MENU_H as f32 / 2.0,
     } + POINTER_BLEED as f32;
     let tip = POINTER.len() / 2 * s + s / 2;
@@ -1580,7 +1655,7 @@ pub fn quick_pointer_face() -> UndoFace {
 }
 
 pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
-    quick_text_face(text, if lit { MENU_INK } else { DIM_INK })
+    quick_value_face_ink(text, if lit { MENU_INK } else { DIM_INK })
 }
 
 /// A value the player typed (an account's name): drawn as it is, never translated.
@@ -1588,14 +1663,14 @@ pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
-    let layout = text::fit_verbatim(font, name, OUT_W as f32, 1, MENU_PX, MENU_PX);
+    let layout = value_layout(font, name, true);
     quick_layout_face(font, &layout, if lit { MENU_INK } else { DIM_INK })
 }
 
-const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
+pub(crate) const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
 
 pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
-    quick_text_face(text, if lit { DIM_INK } else { FAINT_INK })
+    quick_value_face_ink(text, if lit { DIM_INK } else { FAINT_INK })
 }
 
 pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
@@ -1608,7 +1683,9 @@ pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
     };
     let (w, h) = (iw + WARNING_GAP + words.w, words.h);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let top = (cap_centre(label, h) - ih as f32 / 2.0).round().max(0.0) as u32;
+    let top = (cap_centre(label, h, PIXEL_VALUE) - ih as f32 / 2.0)
+        .round()
+        .max(0.0) as u32;
     blit(
         &mut rgba,
         w,
@@ -1639,7 +1716,22 @@ pub(crate) fn quick_text_face(label: &str, colour: [u8; 3]) -> UndoFace {
             h: 0,
         };
     };
-    let layout = text::fit(font, label, OUT_W as f32, 1, MENU_PX, MENU_PX);
+    quick_layout_face(font, &text_layout(font, label), colour)
+}
+
+fn text_layout(font: &fontdue::Font, label: &str) -> text::Layout {
+    lettering::fit(font, label, OUT_W as f32, 1, MENU_PX, MENU_PX)
+}
+
+fn quick_value_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
+    let Some(font) = text::label_font() else {
+        return UndoFace {
+            rgba: Vec::new(),
+            w: 0,
+            h: 0,
+        };
+    };
+    let layout = value_layout(font, label, false);
     quick_layout_face(font, &layout, colour)
 }
 
@@ -1647,7 +1739,7 @@ fn quick_layout_face(font: &fontdue::Font, layout: &text::Layout, colour: [u8; 3
     let set = layout
         .lines
         .iter()
-        .map(|l| text::line_width(font, l, layout.px, layout.tracking))
+        .map(|l| lettering::width(font, layout, l))
         .fold(0.0, f32::max);
     let w = set.ceil() as u32 + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
@@ -1702,10 +1794,9 @@ pub fn quick_description_face(lines: &[&str]) -> UndoFace {
     let faces: Vec<(Vec<u8>, u32)> = lines
         .iter()
         .map(|line| {
-            let layout = text::fit(font, line, OUT_W as f32, 1, DESCRIPTION_PX, DESCRIPTION_PX);
-            let w = text::line_width(font, &layout.lines[0], layout.px, layout.tracking).ceil()
-                as u32
-                + 2;
+            let layout =
+                lettering::fit(font, line, OUT_W as f32, 1, DESCRIPTION_PX, DESCRIPTION_PX);
+            let w = lettering::width(font, &layout, &layout.lines[0]).ceil() as u32 + 2;
             let mut rgba = vec![0u8; (w * line_h * 4) as usize];
             text::draw_centred(&mut rgba, w, line_h, &layout, DIM_INK);
             (rgba, w)
@@ -1951,6 +2042,8 @@ pub type FacePair = [(TexId, u32, u32); 2];
 
 pub struct QuickMenuFaces {
     pub labels: Vec<[(TexId, u32, u32); 2]>,
+    /// Where each label may be cut short beside a long value ([`quick_label_cuts`]).
+    pub label_cuts: Vec<LabelCuts>,
     pub pointer: (TexId, u32, u32),
     pub values: Vec<[(TexId, u32, u32); 2]>,
     pub legend: [(TexId, u32); 8],
@@ -2051,20 +2144,6 @@ impl QuickMenu<'_> {
         for row in shown.into_iter().skip(start).take(len) {
             let y = quick_row_top_at(self.canvas, row, self.row, self.hidden) + TYPE_DROP;
             let lit = row == self.row;
-            let mut label_end = QUICK_LABEL_X;
-            if let Some(&(tex, w, h)) = faces.labels.get(row.index()).map(|l| &l[lit as usize]) {
-                let x = match row.centred() {
-                    true => self.canvas.centred(group_w),
-                    false => QUICK_LABEL_X - pad,
-                };
-                label_end = x + w as f32 - pad;
-                push(out, tex, x, y, w, h);
-                if lit {
-                    let (tex, pw, ph) = faces.pointer;
-                    let px = x + pad - POINTER_GAP - pw as f32;
-                    push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
-                }
-            }
             let value = match row {
                 QuickRow::DateTime => self.clock.map(|c| c[lit as usize]),
                 QuickRow::Wallpaper => self.wallpaper.map(|c| c[lit as usize]),
@@ -2099,9 +2178,46 @@ impl QuickMenu<'_> {
                     .and_then(|v| faces.values.get(v.index()))
                     .map(|v| v[lit as usize]),
             };
+            let pixel = text::pixel();
+            let mut label_end = QUICK_LABEL_X;
+            if let Some(&(tex, w, h)) = faces.labels.get(row.index()).map(|l| &l[lit as usize]) {
+                let mut x = match row.centred() {
+                    true => self.canvas.centred(group_w),
+                    false => QUICK_LABEL_X - pad,
+                };
+                label_end = x + w as f32 - pad;
+                let available = value.filter(|_| pixel).map_or(f32::INFINITY, |(_, vw, _)| {
+                    (right - (vw as f32 - pad)).round() + pad - QUICK_VALUE_GAP
+                });
+                if label_end > available {
+                    // A centred label that would be cut starts at the left edge instead, so a
+                    // long value never leaves it without room even for its dots.
+                    x = x.min(QUICK_LABEL_X - pad);
+                    label_end = x + w as f32 - pad;
+                }
+                if label_end > available {
+                    let left = x.round() + pad;
+                    let none = LabelCuts::default();
+                    let cuts = faces.label_cuts.get(row.index()).unwrap_or(&none);
+                    crate::list_parts::draw_fitted_label(
+                        out, (tex, w, h), cuts, left, y, available - left, lit,
+                    );
+                } else {
+                    push(out, tex, x, y, w, h);
+                }
+                if lit {
+                    let (tex, pw, ph) = faces.pointer;
+                    let px = x + pad - POINTER_GAP - pw as f32;
+                    push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
+                }
+            }
             let Some((tex, w, h)) = value else {
                 continue;
             };
+            if pixel {
+                push(out, tex, right - (w as f32 - pad), y, w, h);
+                continue;
+            }
             let room = right - label_end - QUICK_VALUE_GAP;
             let s = (room / (w as f32 - 2.0 * pad)).clamp(VALUE_MIN_SCALE, 1.0);
             let (sw, sh) = (w as f32 * s, h as f32 * s);

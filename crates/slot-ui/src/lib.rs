@@ -35,6 +35,7 @@ mod icon;
 mod keyboard;
 mod label_anchor;
 mod label_shape;
+pub use label_shape::forget_label_dims;
 mod link_art;
 mod network_menu;
 mod list_parts;
@@ -54,7 +55,7 @@ mod refusal;
 mod series_header;
 pub use series_header::{
     draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
-    series_header_rect,
+    series_header_rect, series_header_room,
     Emblem, HEADER_H,
 };
 mod shelf;
@@ -68,6 +69,7 @@ pub use box_screen::BoxScreen;
 pub mod hand;
 pub mod house_label;
 pub mod hue;
+pub mod lettering;
 pub mod liner;
 pub mod palette;
 pub mod plain_file;
@@ -78,9 +80,9 @@ mod toast;
 mod umd_disc;
 
 pub use achievements::{
-    achievement_badge_face, draw_trophy_plate, draw_unlock_popup, gauge_lit, sheet_header_face,
-    sheet_mark_face, trophy_badge_face, trophy_plate_face, trophy_plate_rect, unlock_popup_face,
-    AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
+    achievement_badge_face, draw_trophy_plate, draw_unlock_popup, sheet_header_face,
+    sheet_mark_face, trophy_badge_face, trophy_plate_clear_of, trophy_plate_face,
+    trophy_plate_rect, unlock_popup_face, AchievementSheet, SheetLine, TrophyLook, BADGE_PX, SPARKLE_FRAMES,
 };
 pub use art::decode as decode_png;
 pub use backdrop::{
@@ -166,13 +168,18 @@ pub use plate::{
 pub use polaroids::{
     draw_album_chrome, photo_face, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H, PHOTO_W,
 };
-pub use power_menu::{heading_face, menu_detail_face, menu_face, PowerChoice, MENU_PAD};
+pub use power_menu::{
+    heading_face, menu_detail_face, menu_face, menu_face_ink, PowerChoice, MENU_PAD,
+};
+pub use list_parts::LabelCuts;
 pub use quick_menu::{
     clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,
-    quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_face,
+    quick_label_cuts, quick_list_label_cuts, quick_list_label_face, quick_name_cuts,
+    quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_cuts,
+    quick_value_face,
     quick_warning_value_face, quick_window, repair_legends, small_prompt_legends, studio_legend,
     update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll,
     QuickValue, StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,

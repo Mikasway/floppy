@@ -12,9 +12,11 @@ use crate::slot_chrome::MOUTH_H;
 
 pub type NetFace = (TexId, u32, u32);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NetLine {
     pub label: [NetFace; 2],
+    /// Where the label may be cut short.
+    pub cuts: crate::LabelCuts,
     pub value: Option<[NetFace; 2]>,
     pub lock: bool,
     pub bars: Option<u8>,
@@ -199,6 +201,15 @@ fn push(out: &mut Vec<Draw>, (tex, w, h): NetFace, x: f32, y: f32) {
 
 impl NetworkList<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        self.draw_rows(out, None);
+    }
+
+    /// Draw a list with the selected name scrolling when it is too wide.
+    pub fn draw_with_scrolling_label(&self, out: &mut Vec<Draw>, focused_ms: u64) {
+        self.draw_rows(out, Some(focused_ms));
+    }
+
+    fn draw_rows(&self, out: &mut Vec<Draw>, focused_ms: Option<u64>) {
         draw_menu_ground(self.canvas, self.ground, out);
         let pad = MENU_PAD as f32;
         let right = self.canvas.w - QUICK_EDGE;
@@ -238,7 +249,15 @@ impl NetworkList<'_> {
                 true => end - QUICK_VALUE_GAP - QUICK_LABEL_X,
                 false => right - QUICK_LABEL_X,
             };
-            crate::list_parts::draw_fitted_label(out, (tex, w, h), QUICK_LABEL_X, y, room);
+            let cuts = &line.cuts;
+            match (lit, focused_ms) {
+                (true, Some(ms)) => crate::list_parts::draw_scrolling_label(
+                    out, (tex, w, h), cuts, QUICK_LABEL_X, y, room, ms,
+                ),
+                _ => crate::list_parts::draw_fitted_label(
+                    out, (tex, w, h), cuts, QUICK_LABEL_X, y, room, lit,
+                ),
+            }
             if lit {
                 if let Some(pointer) = self.pointer {
                     let px = x + pad - POINTER_GAP - pointer.1 as f32;

@@ -4,7 +4,8 @@ use slot_gfx::{Compositor, TexId};
 use slot_ui::{
     footer_ink, keyboard_cap_faces, keyboard_faces, keyboard_text_face, menu_detail_face,
     menu_face, net_bars_face, net_lock_face, pair_face, pair_text_width, prompt_legends,
-    quick_value_face, toast_face_text, Keyboard, NetFace, NetIcons, NetLine, Toast, UndoFace,
+    quick_value_cuts, quick_value_face, toast_face_text, Keyboard, NetFace, NetIcons, NetLine,
+    Toast, UndoFace,
 };
 
 use crate::app::{App, NetLegends, PairFaces, PairView};
@@ -117,6 +118,7 @@ impl NetworkSync {
             .iter()
             .map(|l| NetLine {
                 label: self.texts[&l.label],
+                cuts: quick_value_cuts(&l.label),
                 value: l.value.as_ref().map(|v| self.texts[v]),
                 lock: l.lock,
                 bars: l.bars,

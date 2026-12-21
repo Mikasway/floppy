@@ -205,6 +205,7 @@ impl Canvas {
             lines: vec![s.to_string()],
             px,
             tracking: DS_CASED_TRACKING,
+            lettering: None,
         }
     }
 
