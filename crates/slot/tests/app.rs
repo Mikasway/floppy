@@ -2322,7 +2322,7 @@ fn a_letter_jump_shows_the_letter_in_the_slot_and_fades_like_the_shelf_name() {
     a.apply(Action::GbaDown(Btn::Down));
     a.apply(Action::GbaUp(Btn::Down));
     assert_eq!(a.slot_text().as_deref(), Some("B"));
-    a.set_shelf_platform_face(face, 20);
+    a.set_shelf_platform_face(face, 20, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     a.update(0.5);
     assert!(slot_text_alpha(&a, face) > 0.0, "the letter never showed");
@@ -2348,7 +2348,7 @@ fn a_jumped_to_letter_is_set_at_the_titles_size_on_its_baseline() {
     let face = slot_ui::TexId::from_raw(77);
     a.apply(Action::GbaDown(Btn::Down));
     a.apply(Action::GbaUp(Btn::Down));
-    a.set_shelf_platform_face(face, 20);
+    a.set_shelf_platform_face(face, 20, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     a.update(0.5);
     let mut out = Vec::new();
@@ -2373,7 +2373,7 @@ fn the_shelf_name_is_set_at_the_letters_size_on_its_baseline() {
     let face = slot_ui::TexId::from_raw(77);
     tap(&mut a, Btn::R1);
     assert_eq!(a.slot_text().as_deref(), Some("Game Boy"));
-    a.set_shelf_platform_face(face, 120);
+    a.set_shelf_platform_face(face, 120, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     a.update(0.5);
     let mut out = Vec::new();

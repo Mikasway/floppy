@@ -1,4 +1,5 @@
 use crate::draw::{Draw, TexId};
+use crate::lettering;
 use crate::text;
 
 pub const HINT_H: u32 = 24;
@@ -90,7 +91,7 @@ pub fn hint_coloured(key: &str, label: &str, ink: [u8; 3]) -> UndoFace {
     let text_w = band_width(label);
     let mut band = vec![0u8; (text_w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
+        let layout = lettering::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
         text::draw_centred(&mut band, text_w, HINT_H, &layout, ink);
     }
     blit(&mut rgba, w, &band, text_w, HINT_H, cap_w + CAP_GAP, 0);
@@ -110,7 +111,7 @@ pub fn word_ink(text: &str, ink: [u8; 3]) -> UndoFace {
     let w = word_width(text);
     let mut rgba = vec![0u8; (w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(font, text, w as f32, 1, LABEL_PX, LABEL_MIN_PX);
+        let layout = lettering::fit(font, text, w as f32, 1, LABEL_PX, LABEL_MIN_PX);
         text::draw_centred(&mut rgba, w, HINT_H, &layout, ink);
     }
     UndoFace { rgba, w, h: HINT_H }
@@ -211,11 +212,11 @@ fn capped_width(label: &str, max_w: f32) -> u32 {
     let Some(font) = text::label_font() else {
         return max_w as u32;
     };
-    let layout = text::fit(font, label, max_w, 1, LABEL_PX, LABEL_MIN_PX);
+    let layout = lettering::fit(font, label, max_w, 1, LABEL_PX, LABEL_MIN_PX);
     let ink = layout
         .lines
         .iter()
-        .map(|l| text::line_width(font, l, layout.px, layout.tracking))
+        .map(|l| lettering::width(font, &layout, l))
         .fold(0.0, f32::max);
     (ink.ceil() as u32).clamp(1, max_w as u32)
 }
@@ -228,33 +229,41 @@ pub fn title_line_face(text: &str) -> UndoFace {
             h: 0,
         };
     };
-    let layout = text::fit(
+    let layout = lettering::fit_title(
         font,
         text,
         TITLE_LINE_MAX_W,
-        1,
         TITLE_LINE_PX,
         TITLE_LINE_MIN_PX,
     );
     let ink = layout
         .lines
         .iter()
-        .map(|l| text::line_width(font, l, layout.px, layout.tracking))
+        .map(|l| lettering::width(font, &layout, l))
         .fold(0.0, f32::max);
     let w = (ink.ceil() as u32).clamp(1, TITLE_LINE_MAX_W as u32);
-    let mut rgba = vec![0u8; (w * TITLE_LINE_H * 4) as usize];
-    text::draw_centred(&mut rgba, w, TITLE_LINE_H, &layout, [0xff, 0xff, 0xff]);
-    UndoFace {
-        rgba,
-        w,
-        h: TITLE_LINE_H,
-    }
+    // In pixel mode the face holds the accents over the first line and the tails (Q, comma,
+    // cedilla) under the last with their shadow: nothing of the letters or shadow is cut.
+    let h = match (text::pixel(), layout.lines.len()) {
+        (false, _) => TITLE_LINE_H,
+        (true, 1) => PIXEL_TITLE_LINE_H,
+        (true, _) => PIXEL_TITLE_LINES_H,
+    };
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    text::draw_centred(&mut rgba, w, h, &layout, [0xff, 0xff, 0xff]);
+    UndoFace { rgba, w, h }
 }
+
+/// One line of T3 x2 with four font pixels under it: a cedilla's three rows and its shadow's
+/// row. The capitals are centred, so the same room is above (an accent and its free row).
+const PIXEL_TITLE_LINE_H: u32 = 8 + 20 + 8;
+/// Two lines of T2 x2, a line's pitch apart, with the same four font pixels above and under.
+const PIXEL_TITLE_LINES_H: u32 = 8 + 16 + 20 + 8;
 
 pub fn title_face(text: &str) -> UndoFace {
     let mut rgba = vec![0u8; (TITLE_W * TITLE_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(font, text, TITLE_W as f32, 1, TITLE_PX, TITLE_MIN_PX);
+        let layout = lettering::fit(font, text, TITLE_W as f32, 1, TITLE_PX, TITLE_MIN_PX);
         text::draw_centred(&mut rgba, TITLE_W, TITLE_H, &layout, INK);
     }
     UndoFace {
@@ -302,7 +311,7 @@ pub fn arrows_hint_coloured(label: &str, ink: [u8; 3]) -> UndoFace {
     let text_w = band_width(label);
     let mut band = vec![0u8; (text_w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
+        let layout = lettering::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
         text::draw_centred(&mut band, text_w, HINT_H, &layout, ink);
     }
     blit(
@@ -367,7 +376,7 @@ pub fn pad_hint_face(label: &str) -> UndoFace {
     let text_w = band_width(label);
     let mut band = vec![0u8; (text_w * HINT_H * 4) as usize];
     if let Some(font) = text::label_font() {
-        let layout = text::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
+        let layout = lettering::fit(font, label, text_w as f32, 1, LABEL_PX, LABEL_MIN_PX);
         text::draw_centred(&mut band, text_w, HINT_H, &layout, INK);
     }
     blit(&mut rgba, w, &band, text_w, HINT_H, CAP + CAP_GAP, 0);

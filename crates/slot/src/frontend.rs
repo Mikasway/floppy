@@ -13,11 +13,12 @@ use slot_ui::{
     chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
     footer_ink, game_bezel_face, gb_cart_shadow, hint_face, icon_face, link_button_legends,
     menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
-    quick_label_face, quick_legend_faces, quick_placeholder_face, quick_pointer_face,
+    quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
+    quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
     repair_legends, slot_back, slot_back_light, slot_front, slot_front_light, socket_face,
     socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
-    update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LinkBadge,
+    update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
     UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
@@ -269,16 +270,13 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
         }
     }
     for (text, style) in app.studio_wanted_text() {
-        let mut face = match style {
+        let face = match style {
             Style::Heading => slot_ui::heading_face(&text),
-            Style::Digit | Style::DigitOn => menu_face(&text),
+            Style::Digit => menu_face(&text),
+            // On its light box: dark ink, so no shadow in pixel mode.
+            Style::DigitOn => slot_ui::menu_face_ink(&text, [0x1c, 0x1a, 0x18]),
             Style::Detail => menu_detail_face(&text),
         };
-        if style == Style::DigitOn {
-            for px in face.rgba.chunks_exact_mut(4) {
-                px[..3].copy_from_slice(&[0x1c, 0x1a, 0x18]);
-            }
-        }
         let tex = compositor.create_texture(face.w, face.h, &face.rgba);
         app.set_studio_text((text, style), (tex, face.w, face.h));
     }
@@ -1106,6 +1104,7 @@ impl Frontend {
         app.set_delete_shot_faces(delete_shot);
         app.set_quick_menu_faces(QuickMenuFaces {
             labels,
+            label_cuts: faces.quick_label_cuts,
             pointer,
             values,
             legend,
@@ -1722,6 +1721,7 @@ struct UiFaces {
     link_badges: Vec<CartFace>,
     shutdown: Vec<UndoFace>,
     quick_labels: Vec<[UndoFace; 2]>,
+    quick_label_cuts: Vec<LabelCuts>,
     quick_pointer: UndoFace,
     quick_values: Vec<[UndoFace; 2]>,
     quick_legend: [UndoFace; 8],
@@ -1780,6 +1780,7 @@ impl UiFaces {
                 .iter()
                 .map(|r| [false, true].map(|lit| quick_label_face(*r, lit)))
                 .collect(),
+            quick_label_cuts: QuickRow::ALL.iter().map(|r| quick_label_cuts(*r)).collect(),
             quick_pointer: quick_pointer_face(),
             quick_values: QuickValue::ALL
                 .iter()
@@ -2171,9 +2172,9 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             app.clear_shelf_platform();
         } else {
             let face = slot_ui::title_line_face(&platform_shown);
-            let w = face.w;
+            let (w, h) = (face.w, face.h);
             let id = upload(compositor, &mut clocks.platform_tex, face);
-            app.set_shelf_platform_face(id, w);
+            app.set_shelf_platform_face(id, w, h);
         }
     }
     let title_shown = app.title_text().unwrap_or_default();
@@ -2183,9 +2184,9 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             app.clear_shelf_title();
         } else {
             let face = slot_ui::title_line_face(&title_shown);
-            let w = face.w;
+            let (w, h) = (face.w, face.h);
             let id = upload(compositor, &mut clocks.title_tex, face);
-            app.set_shelf_title_face(id, w);
+            app.set_shelf_title_face(id, w, h);
         }
     }
     let battery_shown = app

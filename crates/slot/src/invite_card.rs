@@ -94,6 +94,7 @@ pub fn line_one_face(nickname: &str) -> UndoFace {
         lines: vec![s],
         px: whole.px,
         tracking: whole.tracking,
+        lettering: None,
     };
     let rest_pen = pen + width(&name) + whole.tracking;
     text::draw_left(&mut rgba, w, h, &part(name), pen, LINK_HOST_INK);

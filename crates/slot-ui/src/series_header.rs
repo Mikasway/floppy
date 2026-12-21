@@ -160,6 +160,7 @@ fn name_layout(font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
         lines: vec![cut_to(font, &upper, px, tracking, room)],
         px,
         tracking,
+        lettering: None,
     }
 }
 
@@ -254,6 +255,7 @@ impl SetName {
             lines: vec!["H".into()],
             px: layout.px,
             tracking: layout.tracking,
+            lettering: None,
         };
         let rows = text::coverage_left(cov_w, SET_H, &cap, 0.0);
         // A row half inked or more: where the eye puts the edge of a soft letter.

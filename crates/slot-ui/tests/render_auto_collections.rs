@@ -191,6 +191,7 @@ fn menu_faces(faces: &mut Faces) -> QuickMenuFaces {
     });
     QuickMenuFaces {
         labels,
+        label_cuts: Vec::new(),
         pointer,
         values,
         legend,
@@ -367,6 +368,7 @@ fn render_auto_list() {
                         let label = |lit| slot_ui::quick_name_face(name, lit);
                         slot_ui::CheckLine {
                             label: [faces.add(label(false)), faces.add(label(true))],
+                            cuts: slot_ui::quick_name_cuts(name),
                             count: [
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), false)),
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), true)),

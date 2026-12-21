@@ -8,7 +8,7 @@ use crate::plate::{hud_word, UndoFace, HUD_SCALE};
 use crate::power_menu::{MENU_H, MENU_PAD};
 use crate::quick_menu::{
     draw_menu_ground, MenuGround, POINTER_BLEED, POINTER_GAP, QUICK_EDGE, QUICK_LABEL_X,
-    QUICK_PITCH, SCROLL_INSET, SCROLL_W, TYPE_DROP, VALUE_MIN_SCALE,
+    QUICK_PITCH, SCROLL_INSET, SCROLL_W, TYPE_DROP,
 };
 use crate::slot_chrome::MOUTH_H;
 
@@ -468,10 +468,12 @@ pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &m
 }
 
 /// One achievement in the sheet.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SheetLine {
     pub badge: Option<Face>,
     pub title: [Face; 2],
+    /// Where the title may be cut short.
+    pub cuts: crate::LabelCuts,
     pub points: [Face; 2],
     pub unlocked: bool,
 }
@@ -502,7 +504,17 @@ fn push(out: &mut Vec<Draw>, (tex, w, h): Face, x: f32, y: f32) {
 }
 
 impl AchievementSheet<'_> {
+    /// The sheet still: the selected title cut short like the others.
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        self.draw_rows(out, None);
+    }
+
+    /// `focused_ms` is the time since the selected achievement took focus.
+    pub fn draw_at(&self, out: &mut Vec<Draw>, focused_ms: u64) {
+        self.draw_rows(out, Some(focused_ms));
+    }
+
+    fn draw_rows(&self, out: &mut Vec<Draw>, focused_ms: Option<u64>) {
         match self.over_game {
             false => draw_menu_ground(self.canvas, self.ground, out),
             true => out.push(Draw::Rect {
@@ -545,32 +557,14 @@ impl AchievementSheet<'_> {
             push(out, (tex, w, h), px, y);
             end = px + pad - QUICK_VALUE_GAP_SMALL;
             let label_x = QUICK_LABEL_X + BADGE_PX as f32 + 12.0;
-            let (tex, w, h) = line.title[lit as usize];
-            let room = end - label_x;
-            let ink_w = w as f32 - 2.0 * pad;
-            let s = (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0);
-            let (sw, sh) = (w as f32 * s, h as f32 * s);
-            let ly = (y + (h as f32 - sh) / 2.0).round();
-            let lx = (label_x - pad * s).round();
-            let shown = (room + pad * s).min(sw);
-            match shown < sw {
-                true => out.push(Draw::Part {
-                    x: lx,
-                    y: ly,
-                    w: shown,
-                    h: sh,
-                    tex,
-                    alpha: 1.0,
-                    uv: [0.0, 0.0, shown / sw, 1.0],
-                }),
-                false => out.push(Draw::Tex {
-                    x: lx,
-                    y: ly,
-                    w: sw,
-                    h: sh,
-                    tex,
-                    alpha: 1.0,
-                }),
+            let face = line.title[lit as usize];
+            match (lit, focused_ms) {
+                (true, Some(ms)) => crate::list_parts::draw_scrolling_label(
+                    out, face, &line.cuts, label_x, y, end - label_x, ms,
+                ),
+                _ => crate::list_parts::draw_fitted_label(
+                    out, face, &line.cuts, label_x, y, end - label_x, lit,
+                ),
             }
             if lit {
                 if let Some(pointer) = self.pointer {

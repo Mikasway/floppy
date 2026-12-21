@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 
 use slot_gfx::{Compositor, TexId};
-use slot_ui::{net_window, quick_value_face, NetFace, NetLine, UndoFace};
+use slot_ui::{
+    net_window, quick_list_label_cuts, quick_list_label_face, quick_value_face, NetFace, NetLine,
+    UndoFace,
+};
 
 use crate::app::App;
 
@@ -16,6 +19,7 @@ type Shown = (Vec<(String, bool)>, usize, usize);
 #[derive(Default)]
 pub struct CheatSync {
     texts: HashMap<String, [NetFace; 2]>,
+    values: Option<[[NetFace; 2]; 2]>,
     spare: Vec<TexId>,
     shown: Option<Shown>,
 }
@@ -38,6 +42,9 @@ impl CheatSync {
                 for (_, pair) in self.texts.drain() {
                     self.spare.extend(pair.map(|f| f.0));
                 }
+                if let Some(values) = self.values.take() {
+                    self.spare.extend(values.into_iter().flatten().map(|f| f.0));
+                }
                 app.set_cheat_faces(Vec::new());
             }
             return;
@@ -55,7 +62,6 @@ impl CheatSync {
             .0
             .iter()
             .map(|(label, _)| label.as_str())
-            .chain([ON, OFF])
             .collect();
         let stale: Vec<String> = self
             .texts
@@ -71,13 +77,19 @@ impl CheatSync {
         for t in &wanted {
             if !self.texts.contains_key(*t) {
                 let pair = [false, true]
-                    .map(|lit| reuse(compositor, &mut self.spare, &quick_value_face(t, lit)));
+                    .map(|lit| reuse(compositor, &mut self.spare, &quick_list_label_face(t, lit)));
                 self.texts.insert(t.to_string(), pair);
             }
         }
+        let values = self.values.get_or_insert_with(|| {
+            [OFF, ON].map(|s| {
+                [false, true].map(|lit| reuse(compositor, &mut self.spare, &quick_value_face(s, lit)))
+            })
+        });
         let line = |(label, on): &(String, bool)| NetLine {
             label: self.texts[label],
-            value: Some(self.texts[if *on { ON } else { OFF }]),
+            cuts: quick_list_label_cuts(label),
+            value: Some(values[*on as usize]),
             lock: false,
             bars: None,
         };
@@ -85,7 +97,7 @@ impl CheatSync {
         let lines = (0..rows.len())
             .map(|at| match at.checked_sub(start).and_then(|i| key.0.get(i)) {
                 Some(row) => line(row),
-                None => stand_in,
+                None => stand_in.clone(),
             })
             .collect();
         app.set_cheat_faces(lines);

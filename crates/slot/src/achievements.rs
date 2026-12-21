@@ -52,6 +52,7 @@ pub struct Popup {
 pub struct SheetView {
     pub sheet: Sheet,
     pub selected: usize,
+    pub focused_since: Millis,
 }
 
 /// The faces the frontend made for the open sheet.
@@ -258,11 +259,15 @@ impl Achievements {
     }
 
     /// Opens the sheet of `rom`'s game. False when it has none cached.
-    pub fn open_sheet(&mut self, rom: &Path) -> bool {
+    pub fn open_sheet(&mut self, rom: &Path, now: Millis) -> bool {
         let Some(sheet) = self.service.as_ref().and_then(|s| s.sheet(rom)) else {
             return false;
         };
-        self.sheet = Some(SheetView { sheet, selected: 0 });
+        self.sheet = Some(SheetView {
+            sheet,
+            selected: 0,
+            focused_since: now,
+        });
         true
     }
 
@@ -275,7 +280,7 @@ impl Achievements {
     }
 
     /// Moves the sheet's selection by `by` rows, stopping at its ends (wrapping from an end).
-    pub fn move_sheet(&mut self, by: i32) {
+    pub fn move_sheet(&mut self, by: i32, now: Millis) {
         let Some(view) = &mut self.sheet else {
             return;
         };
@@ -284,10 +289,14 @@ impl Achievements {
             return;
         }
         let at = view.selected as i32;
-        view.selected = match by {
+        let selected = match by {
             -1 | 1 => (at + by).rem_euclid(count),
             _ => (at + by).clamp(0, count - 1),
         } as usize;
+        if selected != view.selected {
+            view.selected = selected;
+            view.focused_since = now;
+        }
     }
 }
 

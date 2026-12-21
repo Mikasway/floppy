@@ -68,6 +68,7 @@ pub use box_screen::BoxScreen;
 pub mod hand;
 pub mod house_label;
 pub mod hue;
+pub mod lettering;
 pub mod liner;
 pub mod palette;
 pub mod plain_file;
@@ -166,13 +167,18 @@ pub use plate::{
 pub use polaroids::{
     draw_album_chrome, photo_face, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H, PHOTO_W,
 };
-pub use power_menu::{heading_face, menu_detail_face, menu_face, PowerChoice, MENU_PAD};
+pub use power_menu::{
+    heading_face, menu_detail_face, menu_face, menu_face_ink, PowerChoice, MENU_PAD,
+};
+pub use list_parts::LabelCuts;
 pub use quick_menu::{
     clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
     fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,
-    quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_face,
+    quick_label_cuts, quick_list_label_cuts, quick_list_label_face, quick_name_cuts,
+    quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_cuts,
+    quick_value_face,
     quick_warning_value_face, quick_window, repair_legends, small_prompt_legends, studio_legend,
     update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll,
     QuickValue, StudioGlyph, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
