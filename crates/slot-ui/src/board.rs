@@ -62,6 +62,32 @@ pub fn baseos_cart_face() -> CartFace {
     bitmap_face(bitmaps::baseos_cart(), CART_W, CART_H)
 }
 
+/// The update logo's opaque columns, as fractions of its width: the first and one past the last.
+pub fn update_cart_ink() -> [f32; 2] {
+    static INK: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
+    *INK.get_or_init(|| ink_columns(&update_cart_face()))
+}
+
+/// The BaseOS cart's opaque columns, as fractions of its width: the first and one past the last.
+pub fn baseos_cart_ink() -> [f32; 2] {
+    static INK: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
+    *INK.get_or_init(|| ink_columns(&baseos_cart_face()))
+}
+
+fn ink_columns(face: &CartFace) -> [f32; 2] {
+    let opaque = |x: u32| (0..face.h).any(|y| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
+    match (0..face.w).find(|&x| opaque(x)) {
+        Some(first) => {
+            let last = (0..face.w).rev().find(|&x| opaque(x)).unwrap_or(first);
+            [
+                first as f32 / face.w as f32,
+                (last + 1) as f32 / face.w as f32,
+            ]
+        }
+        None => [0.0, 1.0],
+    }
+}
+
 fn marking_face(title: &[String]) -> CartFace {
     marking_face_in(title, ROM_W, ROM_H)
 }

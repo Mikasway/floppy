@@ -14854,7 +14854,7 @@ impl App {
                 let drop = 1.0 + (k + 1.0) * u * u * u + k * u * u;
                 let phase =
                     (t - UPDATE_DROP_MS as f32).max(0.0) / UPDATE_BOB_MS * std::f32::consts::TAU;
-                let rests = match offers.len() {
+                let boxes: Vec<Placed> = match offers.len() {
                     1 => vec![rest],
                     n => {
                         let scales: Vec<f32> = (0..n)
@@ -14876,6 +14876,25 @@ impl App {
                             .collect()
                     }
                 };
+                // The Floppy logo fills only the middle of its box, so centre what is seen.
+                let ink = |kind: Kind| match kind {
+                    Kind::Slot => slot_ui::update_cart_ink(),
+                    Kind::BaseOs => slot_ui::baseos_cart_ink(),
+                };
+                let seen = offers.iter().zip(&boxes).map(|(offer, at)| {
+                    let [first, past] = ink(offer.kind);
+                    (at.x + at.w * first, at.x + at.w * past)
+                });
+                let (left, right) =
+                    seen.fold((f32::MAX, f32::MIN), |(l, r), (a, b)| (l.min(a), r.max(b)));
+                let shift = canvas.w / 2.0 - (left + right) / 2.0;
+                let rests: Vec<Placed> = boxes
+                    .into_iter()
+                    .map(|at| Placed {
+                        x: at.x + shift,
+                        ..at
+                    })
+                    .collect();
                 let back = match self.update_back {
                     true => ease(((t - UPDATE_DROP_MS as f32) / UPDATE_BACK_MS).clamp(0.0, 1.0)),
                     false => 1.0,

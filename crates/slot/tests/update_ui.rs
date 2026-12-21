@@ -906,3 +906,83 @@ fn without_wifi_up_slot_does_not_look_for_updates() {
     wait(&mut a, slot::app::AUTO_UPDATE_EVERY_MS);
     assert!(jobs.asked().is_empty(), "it looked with no network");
 }
+
+/// Columns of a face that hold any opaque pixel: its first and one past its last.
+fn ink_columns(face: &slot_ui::CartFace) -> (f32, f32) {
+    let opaque = |x: u32| (0..face.h).any(|y| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
+    let first = (0..face.w).find(|&x| opaque(x)).unwrap();
+    let last = (0..face.w).rev().find(|&x| opaque(x)).unwrap();
+    (first as f32, (last + 1) as f32)
+}
+
+/// Left and right margins of what can be seen of the offers, from the faces' opaque columns.
+fn visible_offer_margins(panel: (u32, u32), offers: Vec<Release>, pick_baseos: bool) -> (f32, f32) {
+    let (_d, mut a, jobs) = on_updates();
+    a.set_panel(panel);
+    let (brand, shell) = (TexId::from_raw(101), TexId::from_raw(102));
+    a.set_update_scene(UpdateScene {
+        carts: [
+            UpdateCart {
+                cart: brand,
+                interior: brand,
+                face: brand,
+            },
+            UpdateCart {
+                cart: shell,
+                interior: TexId::from_raw(103),
+                face: TexId::from_raw(104),
+            },
+        ],
+        chip: TexId::from_raw(105),
+        board: TexId::from_raw(106),
+        logo: (TexId::from_raw(107), 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Available(offers));
+    if pick_baseos {
+        press(&mut a, Btn::Right);
+    }
+    advance(&mut a, 1_500);
+    let logo = ink_columns(&slot_ui::update_cart_face());
+    let cart = ink_columns(&slot_ui::baseos_cart_face());
+    let cart_w = slot_ui::CART_W as f32;
+    let mut draws = Vec::new();
+    a.draw(&mut draws);
+    let seen: Vec<(f32, f32)> = draws
+        .iter()
+        .filter_map(|d| match *d {
+            Draw::Tex { x, w, tex, .. } if tex == brand => {
+                Some((x + w * logo.0 / cart_w, x + w * logo.1 / cart_w))
+            }
+            Draw::Turned { x, w, tex, .. } if tex == shell => {
+                let inner = w * cart_w / (cart_w + 2.0 * slot_ui::TURN_PAD as f32);
+                let x = x + (w - inner) / 2.0;
+                Some((x + inner * cart.0 / cart_w, x + inner * cart.1 / cart_w))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(!seen.is_empty(), "no offer drawn");
+    let left = seen.iter().map(|s| s.0).fold(f32::MAX, f32::min);
+    let right = seen.iter().map(|s| s.1).fold(f32::MIN, f32::max);
+    (left, a.canvas().w - right)
+}
+
+#[test]
+fn the_offers_are_centred_on_what_can_be_seen_of_them() {
+    for panel in [(720, 480), (640, 480)] {
+        for (name, offers, pick_baseos) in [
+            ("Floppy alone", vec![big_release()], false),
+            ("BaseOS alone", vec![baseos()], false),
+            ("both, Floppy chosen", vec![big_release(), baseos()], false),
+            ("both, BaseOS chosen", vec![big_release(), baseos()], true),
+        ] {
+            let (left, right) = visible_offer_margins(panel, offers, pick_baseos);
+            assert!(
+                (left - right).abs() <= 1.0,
+                "{name} at {panel:?}: {left} px seen on the left, {right} on the right"
+            );
+        }
+    }
+}
