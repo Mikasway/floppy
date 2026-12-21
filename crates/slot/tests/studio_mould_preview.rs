@@ -109,6 +109,37 @@ fn a_fetched_scan_previews_on_the_mould_it_was_cut_for() {
     );
 }
 
+/// The studio writes every game's fetched scan to the same Cache/art/studio/real.png: the next
+/// game's scan, written within the time a size is trusted, previews on its own mould.
+#[test]
+fn the_next_games_scan_previews_on_its_own_mould() {
+    let d = tempfile::tempdir().unwrap();
+    let studio = d.path().join(slot::art::make::STUDIO_CACHE);
+    std::fs::create_dir_all(&studio).unwrap();
+    let real = studio.join("real.png");
+    let png = |(w, h): (u32, u32)| {
+        let probe = d.path().join("scan.png");
+        write_scan(&probe, (w, h), [200, 40, 40]);
+        std::fs::read(&probe).unwrap()
+    };
+    slot::art::make::write_replacing(&real, &png((600, 257))).unwrap();
+    let us = build(job(Some(real.clone()), None), &mut Cache::default());
+    assert!(silhouette(face(&us, LabelKind::Real)) == us_shelf(d.path()));
+    slot::art::make::write_replacing(&real, &png((600, 209))).unwrap();
+    let pal = build(job(Some(real.clone()), None), &mut Cache::default());
+    let pal_scan = d.path().join("pal.png");
+    write_scan(&pal_scan, (600, 209), [200, 40, 40]);
+    let pal_shelf = silhouette(&cart_face(&cart(Some(&pal_scan))));
+    assert!(
+        pal_shelf != us_shelf(d.path()),
+        "the two scans share a mould"
+    );
+    assert!(
+        silhouette(face(&pal, LabelKind::Real)) == pal_shelf,
+        "the PAL scan previews on the US scan's mould"
+    );
+}
+
 #[test]
 fn the_worn_label_previews_on_its_own_mould() {
     let d = tempfile::tempdir().unwrap();
@@ -377,13 +408,17 @@ mod cut_by_face {
         let wearing = |a: &App| a.studio().unwrap().wearing;
         assert_eq!(wearing(&a), LabelKind::Logo, "nothing applied");
         let asked = a.studio_preview().unwrap();
-        // The write runs on its own thread.
-        for _ in 0..30 {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        // The write runs on its own thread: wait until the preview is asked again.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let next = loop {
             a.tick_ms(a.now() + 100);
-        }
+            let next = a.studio_preview().unwrap();
+            if next != asked || std::time::Instant::now() > deadline {
+                break next;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
         assert_eq!(wearing(&a), LabelKind::Logo, "the write failed");
-        let next = a.studio_preview().unwrap();
         assert!(
             next != asked,
             "the preview asked while the label was written is never asked again"
