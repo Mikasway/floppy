@@ -414,3 +414,60 @@ fn a_label_replaced_at_the_same_date_and_size_is_drawn_again() {
         "cached red label was served after equal-stamp blue replacement"
     );
 }
+
+/// A PSP game's disc scan, cut out: an opaque disc on a see-through square.
+fn cut_out_disc_png(path: &Path, side: u32) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let file = std::fs::File::create(path).unwrap();
+    let mut enc = png::Encoder::new(file, side, side);
+    enc.set_color(png::ColorType::Rgba);
+    let mut writer = enc.write_header().unwrap();
+    let r = side as f32 / 2.0;
+    let px: Vec<u8> = (0..side * side)
+        .flat_map(|i| {
+            let (x, y) = ((i % side) as f32 + 0.5 - r, (i / side) as f32 + 0.5 - r);
+            let a = if x.hypot(y) <= r - 1.0 { 255 } else { 0 };
+            [(i % 251) as u8, 90, (i % 199) as u8, a]
+        })
+        .collect();
+    writer.write_image_data(&px).unwrap();
+}
+
+#[test]
+fn a_cut_out_psp_disc_is_served_from_the_cache_without_decoding_it_again() {
+    let d = tempfile::tempdir().unwrap();
+    let label = d.path().join("Labels/PSP/Daxter.png");
+    cut_out_disc_png(&label, 400);
+    let cart = Cart {
+        platform: Platform::Psp,
+        stem: "Daxter".into(),
+        rom: d.path().join("Games/PSP/Daxter.iso"),
+        label: Some(label.clone()),
+        title: "Daxter".into(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    };
+    let first = label_art(d.path(), &cart).expect("no art from a cut-out disc");
+    assert_eq!(
+        first.len(),
+        (slot_ui::UMD_W * slot_ui::UMD_H * 4) as usize,
+        "a cut-out disc is the UMD's whole face"
+    );
+    // Same length, same date, no longer a picture: only the cache can answer now.
+    let modified = std::fs::metadata(&label).unwrap().modified().unwrap();
+    let len = std::fs::metadata(&label).unwrap().len() as usize;
+    std::fs::write(&label, vec![0u8; len]).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&label)
+        .unwrap()
+        .set_modified(modified)
+        .unwrap();
+    let again = label_art(d.path(), &cart);
+    assert!(
+        again.as_ref() == Some(&first),
+        "the disc was decoded again instead of read from the cache (got {:?} bytes)",
+        again.as_ref().map(Vec::len)
+    );
+}

@@ -231,14 +231,15 @@ fn label_art_with(
     let publication = publication_for(src);
     let generation = publication.generation.load(Ordering::Acquire);
     let (w, h) = label_size(cart);
+    let face = whole_face(cart);
     let known = learned(src);
     let stamp = match known {
         Some(s) => s,
         None => stamp(src)?,
     };
     let cached = cache_path(root, cart);
-    let bytes = slot_ui::plain_file::read(&cached, cache_bound(w, h)).unwrap_or_default();
-    if let Some(art) = parse(&bytes, stamp, w, h) {
+    let bytes = slot_ui::plain_file::read(&cached, cache_bound(w, h, face)).unwrap_or_default();
+    if let Some(art) = parse(&bytes, stamp, w, h, face) {
         return art;
     }
     let stamp = match known {
@@ -247,7 +248,7 @@ fn label_art_with(
             let now = self::stamp(src)?;
             remember(src, since, now);
             if now != old {
-                if let Some(art) = parse(&bytes, now, w, h) {
+                if let Some(art) = parse(&bytes, now, w, h, face) {
                     return art;
                 }
             }
@@ -262,8 +263,16 @@ fn label_art_with(
     if let Some(dir) = cached.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let (cw, ch) = if art.is_some() { (w, h) } else { (0, 0) };
+    let (cw, ch) = match art.as_deref() {
+        None => (0, 0),
+        Some(rgba) => face
+            .filter(|(fw, fh)| rgba.len() == (fw * fh * 4) as usize)
+            .unwrap_or((w, h)),
+    };
     let body = art.as_deref().map(|rgba| {
+        if (cw, ch) != (w, h) {
+            return lz4_flex::block::compress(rgba);
+        }
         let rgb: Vec<u8> = rgba
             .chunks_exact(4)
             .flat_map(|p| [p[0], p[1], p[2]])
@@ -309,7 +318,7 @@ pub fn fresh(root: &Path, cart: &Cart) -> bool {
             Ok((head, f.metadata()?.len()))
         })
         .is_ok_and(|(head, len)| {
-            body_len(&head, stamp, w, h).is_some_and(|(_, body)| len == (HEAD + body) as u64)
+            body_len(&head, stamp, w, h, whole_face(cart)).is_some_and(|(_, body)| len == (HEAD + body) as u64)
         })
 }
 
@@ -456,10 +465,20 @@ fn stamp_of(meta: &std::fs::Metadata) -> Stamp {
     (meta.len(), mtime)
 }
 
-/// The most a cache file of a w x h label can weigh: its head and the RGB compressed at worst.
-fn cache_bound(w: u32, h: u32) -> u64 {
+/// The most a cache file of a w x h label can weigh: its head and the RGB compressed at worst,
+/// or the whole face's RGBA when it is larger.
+fn cache_bound(w: u32, h: u32, face: Option<(u32, u32)>) -> u64 {
     let rgb = (w as usize).saturating_mul(h as usize).saturating_mul(3);
-    (HEAD + lz4_flex::block::get_maximum_output_size(rgb)) as u64
+    let rgba = face.map_or(0, |(fw, fh)| (fw as usize).saturating_mul(fh as usize).saturating_mul(4));
+    (HEAD + lz4_flex::block::get_maximum_output_size(rgb.max(rgba))) as u64
+}
+
+/// A PSP game's cut-out disc is drawn as the UMD's whole face, its see-through corners included
+/// (`slot_ui::label_art_from`): it is cached at that size with its alpha, where a label is
+/// cached as RGB at the label's size. Cached as a label, it never read back and every UMD on
+/// the shelf decoded its picture again each time it was drawn.
+fn whole_face(cart: &Cart) -> Option<(u32, u32)> {
+    (cart.platform == Platform::Psp).then_some((slot_ui::UMD_W, slot_ui::UMD_H))
 }
 
 fn old_art(path: &Path, stamp: Stamp, w: u32, h: u32) -> Option<Option<Vec<u8>>> {
@@ -478,14 +497,24 @@ fn old_art(path: &Path, stamp: Stamp, w: u32, h: u32) -> Option<Option<Vec<u8>>>
     }
 }
 
-fn parse(bytes: &[u8], stamp: Stamp, w: u32, h: u32) -> Option<Option<Vec<u8>>> {
+fn parse(
+    bytes: &[u8],
+    stamp: Stamp,
+    w: u32,
+    h: u32,
+    face: Option<(u32, u32)>,
+) -> Option<Option<Vec<u8>>> {
     let (head, body) = bytes.split_at_checked(HEAD)?;
-    let ((cw, ch), len) = body_len(head, stamp, w, h)?;
+    let ((cw, ch), len) = body_len(head, stamp, w, h, face)?;
     if body.len() != len {
         return None;
     }
     if (cw, ch) == (0, 0) {
         return Some(None);
+    }
+    if (cw, ch) != (w, h) {
+        let rgba = lz4_flex::block::decompress(body, (cw * ch * 4) as usize).ok()?;
+        return (rgba.len() == (cw * ch * 4) as usize).then_some(Some(rgba));
     }
     let rgb = lz4_flex::block::decompress(body, (w * h * 3) as usize).ok()?;
     if rgb.len() != (w * h * 3) as usize {
@@ -498,7 +527,13 @@ fn parse(bytes: &[u8], stamp: Stamp, w: u32, h: u32) -> Option<Option<Vec<u8>>> 
     ))
 }
 
-fn body_len(head: &[u8], stamp: Stamp, w: u32, h: u32) -> Option<((u32, u32), usize)> {
+fn body_len(
+    head: &[u8],
+    stamp: Stamp,
+    w: u32,
+    h: u32,
+    face: Option<(u32, u32)>,
+) -> Option<((u32, u32), usize)> {
     let word = |at: usize| u64::from_le_bytes(head[at..at + 8].try_into().unwrap_or_default());
     let half = |at: usize| u32::from_le_bytes(head[at..at + 4].try_into().unwrap_or_default());
     if &head[..4] != MAGIC || (word(4), word(12)) != stamp {
@@ -508,7 +543,7 @@ fn body_len(head: &[u8], stamp: Stamp, w: u32, h: u32) -> Option<((u32, u32), us
     let len = half(28) as usize;
     match size {
         (0, 0) if len == 0 => Some((size, 0)),
-        size if size == (w, h) => Some((size, len)),
+        size if size == (w, h) || Some(size) == face => Some((size, len)),
         _ => None,
     }
 }
