@@ -756,6 +756,10 @@ impl Worker {
                                 eprintln!("slot: cable: the host runs another GBA BIOS");
                                 self.shared.bios_mismatch.store(true, Ordering::Relaxed);
                             } else {
+                                // Refused first: a state the core takes in part is not this
+                                // console's game either.
+                                self.shared.sav_refused.store(true, Ordering::Release);
+                                self.shared.resume_refused.store(true, Ordering::Release);
                                 match core.unserialize(&state) {
                                     Ok(()) => {
                                         self.shared.cuts.fetch_add(1, Ordering::Relaxed);
@@ -763,8 +767,6 @@ impl Worker {
                                         "slot: cable: restored {} bytes, running the host's game",
                                         state.len()
                                     );
-                                        self.shared.sav_refused.store(true, Ordering::Release);
-                                        self.shared.resume_refused.store(true, Ordering::Release);
                                         c.prime();
                                         t.send(NETPACKET_RELIABLE, &cable::ready_packet());
                                     }
