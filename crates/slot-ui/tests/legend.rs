@@ -65,11 +65,12 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
         hint_is_beside(&core[2], false),
         "Choose sits to the left of A"
     );
+}
 
-    slot_ui::text::set_pixel(true);
+/// Called in pixel mode, from the test that runs alone.
+fn pixel_legends_sit_on_the_capital_baseline() {
     let pixel = quick_legend_faces(footer_ink(false));
     let accent = slot_ui::prompt_legends(footer_ink(false), "Régler", "Effacer");
-    slot_ui::text::set_pixel(false);
     for (face, label, on_right) in [
         (&pixel[0], "Back", true),
         (&pixel[1], "Change", false),
@@ -143,4 +144,84 @@ fn hint_ink(face: &UndoFace, on_right: bool) -> [u8; 3] {
 fn painted(face: &slot_ui::UndoFace, xs: std::ops::Range<u32>, ys: std::ops::Range<u32>) -> bool {
     ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
         .any(|(x, y)| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 16)
+}
+
+/// Pixel mode and the language are global: this test runs again in a process of its own, where
+/// it turns them on, so the other tests of this file never see them.
+#[test]
+fn pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth() {
+    const ALONE: &str = "SLOT_PIXEL_LEGENDS_ALONE";
+    let name = "pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth";
+    if std::env::var_os(ALONE).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--test-threads=1", "--nocapture"])
+            .env(ALONE, "1")
+            // SLOT_LANG pins English over set_lang: French is measured too.
+            .env_remove("SLOT_LANG")
+            .output()
+            .expect("the test runs again on its own");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{said}{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    slot_ui::text::set_pixel(true);
+    pixel_legends_sit_on_the_capital_baseline();
+    let w = slot_ui::SLOT_W as usize;
+    let front = slot_ui::slot_front_pixel();
+    let mouth = (0..w).find(|&x| front[(10 * w + x) * 4 + 3] == 0).unwrap();
+    // A 640 screen shows the 720 bar centred; the legends start 2 px from the edge.
+    let room = (mouth - 40 - 2) as u32;
+    let mut measured = 0;
+    for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+        slot_ui::i18n::set_lang(lang);
+        let ink = footer_ink(false);
+        // Every side legend; Reset All (the last) only shows in a spread row, below.
+        let faces: Vec<UndoFace> = quick_legend_faces(ink)
+            .into_iter()
+            .take(7)
+            .chain(slot_ui::update_legends(ink))
+            .chain(slot_ui::repair_legends(ink))
+            .chain(slot_ui::delete_legends(ink))
+            .collect();
+        for face in &faces {
+            let cols: Vec<u32> = (0..face.w).filter(|&x| painted(face, x..x + 1, 0..face.h)).collect();
+            let ink_w = cols.last().unwrap() + 1 - cols[0];
+            assert!(ink_w <= room, "{ink_w} px of ink beside a {room} px gap");
+            measured += 1;
+        }
+    }
+    let mut widest = 0;
+    for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+        slot_ui::i18n::set_lang(lang);
+        let ink = footer_ink(false);
+        let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
+        let [done, turn, page, edit, select, finish] = slot_ui::clock_legend_faces(ink);
+        // The Visibility row (Cancel, Unselect, Hide games, Show games, Hide shelf) is squeezed in
+        // both styles already, pixel or not: not measured here.
+        let [cancel, _, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
+        let spreads: [Vec<&UndoFace>; 8] = [
+            vec![&back, &reset, &clear, &set],
+            vec![&cancel, &unselect, &visibility],
+            vec![&finish, &page, &select],
+            vec![&back, &turn, &done],
+            vec![&back, &edit],
+            vec![&back, &open],
+            vec![&back, &change],
+            Vec::new(),
+        ];
+        let core = core_button_legends(ink);
+        for set in spreads.iter().chain([&core.iter().collect::<Vec<_>>()]) {
+            let seen: u32 = set.iter().map(|f| f.w.saturating_sub(HINT_EDGE)).sum();
+            widest = widest.max(seen);
+            // The app squeezes a row wider than the screen: pixel letters would blur.
+            assert!(seen <= 640, "a spread row of {seen} px is squeezed into 640");
+        }
+    }
+    slot_ui::text::set_pixel(false);
+    assert!(measured >= 28, "only {measured} legends measured");
+    println!("widest spread row: {widest} of 640");
 }

@@ -5,7 +5,7 @@ use crate::draw::{Canvas, Draw, TexId};
 use crate::guide::{draw_help_screen, help_rows_face, GUIDE_HELP_HINT};
 use crate::hud::footer_ink;
 use crate::icon::{icon_coverage, Icon};
-use crate::plate::{blit, hint_face, title_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
+use crate::plate::{blit, hint_face, title_face, UndoFace, HINT_EDGE};
 use crate::power_menu::{heading_face, MENU_INK};
 use crate::quick_menu::{button_face, button_pair, draw_menu_ground, DIM_INK};
 use crate::slot_chrome::MOUTH_H;
@@ -712,19 +712,9 @@ pub fn keyboard_cap_faces(kb: &Keyboard, canvas: Canvas) -> Vec<Vec<[UndoFace; 2
         .collect()
 }
 
+/// The keyboard's footer legends are drawn like every other footer legend.
 fn legend(button: UndoFace, word: &str, button_first: bool) -> UndoFace {
-    let word = word_ink(word, footer_ink(false));
-    let w = button.w + CAP_GAP + word.w + HINT_EDGE;
-    let h = button.h;
-    let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let (button_x, word_x) = match button_first {
-        true => (0, button.w + CAP_GAP),
-        false => (word.w + CAP_GAP, 0),
-    };
-    blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
-    let word_y = h.saturating_sub(word.h) / 2;
-    blit(&mut rgba, w, &word.rgba, word.w, word.h, word_x, word_y);
-    UndoFace { rgba, w, h }
+    crate::quick_menu::with_hint(button, word, Some(footer_ink(false)), button_first)
 }
 
 pub const KEYBOARD_HELP_TITLE: &str = "Keyboard Help";

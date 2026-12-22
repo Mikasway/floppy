@@ -4,6 +4,7 @@ use slot_gfx::OUT_W;
 use slot_store::Platform;
 
 use crate::art::decode_png_bytes;
+use crate::icon::{CHECK_INK, CHECK_SHADE};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Mould {
@@ -407,22 +408,27 @@ enum PixelSlotLayer {
     Plugged,
 }
 
+/// Mouth of the V3 slot on its two-pixel grid: first and last inside columns.
+const PIXEL_MOUTH: (i32, i32) = (118, 241);
+/// The RG DS+ mouth: the same slot, narrowed round the DS card to [`DS_MOUTH_W`] wide.
+#[cfg(feature = "nds")]
+const PIXEL_DS_MOUTH: (i32, i32) = (143, 216);
+
 /// The V3 slot uses the same two-pixel grid as the pixel footer legends.
-fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
+fn pixel_slot(light: bool, layer: PixelSlotLayer, (left, right): (i32, i32)) -> Vec<u8> {
     const SCOOP_INSETS: [i32; 7] = [0, 1, 2, 4, 7, 11, 16];
     const EDGE: [u8; 3] = [0x12, 0x11, 0x16];
     const WALL: [u8; 3] = [0x4e, 0x59, 0x55];
-    const PIN: [u8; 3] = [0xbf, 0x9b, 0x62];
     let (bar, highlight, trim) = if light {
         ([0xa8, 0xaa, 0xaa], [0xc9, 0xcc, 0xcc], [0xbc, 0xbe, 0xbe])
     } else {
         ([0x24, 0x24, 0x29], [0x71, 0x76, 0x79], [0x4d, 0x4d, 0x57])
     };
     let inside = |x: i32, y: i32| match y {
-        1..=12 => (118..=241).contains(&x),
+        1..=12 => (left..=right).contains(&x),
         13..=19 => {
             let inset = SCOOP_INSETS[(y - 13) as usize];
-            (135 + inset..=224 - inset).contains(&x)
+            (left + 17 + inset..=right - 17 - inset).contains(&x)
         }
         _ => false,
     };
@@ -437,12 +443,13 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
             let edge = outline(x, y);
             let colour = match layer {
                 PixelSlotLayer::Back if in_mouth => {
-                    let pin = (133..=226).contains(&x) && (x - 133) % 3 == 0;
+                    let pin = (left + 15..=right - 15).contains(&x)
+                        && (2 * x - left - right).rem_euclid(3) == 0;
                     match (y, pin) {
-                        (7 | 8, true) => PIN,
-                        (9, true) => [0x7d, 0x64, 0x40],
+                        (7 | 8, true) => CHECK_INK,
+                        (9, true) => CHECK_SHADE,
                         (13.., _) => [0x0e, 0x0e, 0x0d],
-                        (_, _) if x == 118 || x == 241 => WALL,
+                        (_, _) if x == left || x == right => WALL,
                         (1, _) => [0x3c, 0x33, 0x31],
                         (2 | 3, _) => WALL,
                         _ => [0x1e, 0x1d, 0x1b],
@@ -452,7 +459,7 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
                 PixelSlotLayer::Front if in_mouth => continue,
                 PixelSlotLayer::Front if edge => EDGE,
                 PixelSlotLayer::Front
-                    if y > 2 && (118..=241).contains(&x) && outline(x, y - 1) =>
+                    if y > 2 && (left..=right).contains(&x) && outline(x, y - 1) =>
                 {
                     highlight
                 }
@@ -477,32 +484,56 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
 
 pub fn slot_back_pixel() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back))
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_MOUTH))
 }
 
 pub fn slot_back_light_pixel() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back))
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_MOUTH))
 }
 
 pub fn slot_front_pixel() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front))
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_MOUTH))
 }
 
 pub fn slot_front_light_pixel() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front))
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_MOUTH))
 }
 
 pub fn slot_plugged_pixel() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Plugged))
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Plugged, PIXEL_MOUTH))
 }
 
 pub fn slot_plugged_light_pixel() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Plugged))
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Plugged, PIXEL_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_back_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_front_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_back_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_front_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
 }
 
 pub fn slot_back_light() -> &'static [u8] {
@@ -657,15 +688,12 @@ const BUTTON_LEGEND_PNG: [&[u8]; 13] = [
 ];
 
 /// V3 direction C glyphs in ButtonLegend order, on a one-pixel source grid.
-fn pixel_button_legend(which: ButtonLegend) -> Option<(&'static [u8], u32, u32)> {
-    const WIDTHS: [u32; 13] = [15, 15, 15, 15, 48, 15, 15, 21, 21, 43, 0, 15, 15];
+fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
+    const WIDTHS: [u32; 13] = [15, 15, 15, 15, 48, 15, 15, 21, 21, 43, 15, 15, 15];
     const ROW_H: u32 = 15;
     static FACES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     let index = which as usize;
     let width = WIDTHS[index];
-    if width == 0 {
-        return None;
-    }
     let faces = FACES.get_or_init(|| {
         let (atlas, stride, height) =
             decode_png_bytes(include_bytes!("../../../assets/buttonlegend_pixel_v3.png"))
@@ -677,9 +705,6 @@ fn pixel_button_legend(which: ButtonLegend) -> Option<(&'static [u8], u32, u32)>
             .map(|(index, &width)| {
                 let w = width * 2;
                 let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
-                if width == 0 {
-                    return rgba;
-                }
                 let stride_bytes = (stride * 4) as usize;
                 let start = index * ROW_H as usize * stride_bytes;
                 let glyph = &atlas[start..start + ROW_H as usize * stride_bytes];
@@ -698,14 +723,12 @@ fn pixel_button_legend(which: ButtonLegend) -> Option<(&'static [u8], u32, u32)>
             })
             .collect()
     });
-    Some((&faces[index], width * 2, SLOT_H))
+    (&faces[index], width * 2, SLOT_H)
 }
 
 pub(crate) fn button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
     if crate::text::pixel() {
-        if let Some(face) = pixel_button_legend(which) {
-            return face;
-        }
+        return pixel_button_legend(which);
     }
     static ALL: OnceLock<Vec<(Vec<u8>, u32, u32)>> = OnceLock::new();
     let all = ALL.get_or_init(|| {
@@ -752,4 +775,23 @@ fn fit_footer_button(src: &[u8], w: u32, h: u32) -> Vec<u8> {
         }
     }
     rgba
+}
+
+#[cfg(test)]
+mod pixel_legend_tests {
+    use super::*;
+
+    #[test]
+    fn every_button_has_a_v3_glyph_including_menu() {
+        for which in [ButtonLegend::A, ButtonLegend::Menu, ButtonLegend::Start, ButtonLegend::Down] {
+            let (rgba, w, h) = pixel_button_legend(which);
+            assert_eq!(h, SLOT_H);
+            let rows = alpha_rows(rgba, w).expect("the glyph is drawn");
+            assert_eq!(rows.start + rows.end, SLOT_H + SLOT_TRIM_H, "centred below the trim");
+        }
+        let (menu, w, _) = pixel_button_legend(ButtonLegend::Menu);
+        assert_eq!(w, 30);
+        let white = menu.chunks_exact(4).filter(|p| p == &[255, 255, 255, 255]).count();
+        assert_eq!(white, 13 * 4, "the M is thirteen source pixels, each drawn 2x2");
+    }
 }

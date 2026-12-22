@@ -124,3 +124,43 @@ fn the_ds_slot_is_narrower_than_the_gba_slot_and_keeps_its_ends() {
         slot_ui::DS_MOUTH_W
     );
 }
+
+#[test]
+fn the_pixel_ds_slot_is_the_pixel_slot_narrowed_round_the_card() {
+    let w = slot_ui::SLOT_W as usize;
+    let at = |px: &[u8], x: usize, y: usize| px[(y * w + x) * 4..(y * w + x) * 4 + 4].to_vec();
+    for (gba, ds) in [
+        (slot_ui::slot_back_pixel(), slot_ui::ds_slot_back_pixel()),
+        (slot_ui::slot_front_pixel(), slot_ui::ds_slot_front_pixel()),
+        (slot_ui::slot_back_light_pixel(), slot_ui::ds_slot_back_light_pixel()),
+        (slot_ui::slot_front_light_pixel(), slot_ui::ds_slot_front_light_pixel()),
+    ] {
+        for y in [5usize, 30, 50] {
+            for x in [10usize, 200, 520, 710] {
+                assert_eq!(at(gba, x, y), at(ds, x, y), "the strip changed outside the mouth at {x},{y}");
+            }
+        }
+        for y in (0..slot_ui::SLOT_H as usize).step_by(2) {
+            for x in (0..w).step_by(2) {
+                // Transparent pixels only carry bleed colour: the grid is the painted ones.
+                let seen = |dx: usize, dy: usize| {
+                    let p = at(ds, x + dx, y + dy);
+                    if p[3] == 0 { vec![0; 4] } else { p }
+                };
+                for (dx, dy) in [(1, 0), (0, 1), (1, 1)] {
+                    assert_eq!(seen(0, 0), seen(dx, dy), "off the two-pixel grid at {x},{y}");
+                }
+            }
+        }
+    }
+    let front = slot_ui::ds_slot_front_pixel();
+    let open: Vec<_> = (0..w).filter(|&x| front[(10 * w + x) * 4 + 3] == 0).collect();
+    let mouth = open.len() as u32;
+    assert!(mouth.abs_diff(slot_ui::DS_MOUTH_W) <= 1, "mouth {mouth}");
+    assert_eq!(open[0] + open[open.len() - 1], w - 1, "the mouth is centred");
+    let back = slot_ui::ds_slot_back_pixel();
+    assert!(
+        open.iter().any(|&x| back[(14 * w + x) * 4..(14 * w + x) * 4 + 3] == slot_ui::CHECK_INK),
+        "the DS pins are the check's gold"
+    );
+}

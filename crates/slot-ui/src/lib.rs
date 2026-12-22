@@ -99,7 +99,8 @@ pub use battery::{
 };
 #[cfg(feature = "nds")]
 pub use bitmaps::{
-    ds_cart_mask, ds_slot_back, ds_slot_back_light, ds_slot_front, ds_slot_front_light, DS_CART_H,
+    ds_cart_mask, ds_slot_back, ds_slot_back_light, ds_slot_back_light_pixel, ds_slot_back_pixel,
+    ds_slot_front, ds_slot_front_light, ds_slot_front_light_pixel, ds_slot_front_pixel, DS_CART_H,
     DS_CART_W, DS_MOUTH_W,
 };
 pub use board::{

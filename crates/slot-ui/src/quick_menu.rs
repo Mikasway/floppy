@@ -1,10 +1,10 @@
-use crate::bitmaps::{button_legend, ButtonLegend, SLOT_H};
+use crate::bitmaps::{alpha_rows, button_legend, ButtonLegend, SLOT_H};
 use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use crate::icon::{Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
 use crate::plate::{
-    blit, hud_word, pixel_footer_word, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE,
+    blit, hud_word, pixel_footer_word, word_face, word_ink, UndoFace, HINT_EDGE,
 };
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
@@ -1914,6 +1914,16 @@ pub fn fetch_legends(ink: [u8; 3]) -> UndoFace {
 
 fn small_button(which: ButtonLegend) -> UndoFace {
     let (src, w, h) = button_legend(which);
+    if text::pixel() {
+        // The V3 glyph keeps its whole two-pixel grid: cropped to its ink, never resampled.
+        let rows = alpha_rows(src, w).unwrap_or(0..h);
+        let stride = (w * 4) as usize;
+        return UndoFace {
+            rgba: src[rows.start as usize * stride..rows.end as usize * stride].to_vec(),
+            w,
+            h: rows.end - rows.start,
+        };
+    }
     let side = PRINT_STOP_BUTTON;
     let rgba = crate::art::cover_rgba(src, w, h, side, side).unwrap_or_default();
     UndoFace {
@@ -1976,19 +1986,25 @@ pub fn prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] {
 }
 
 /// `hint_on_right` puts the word after the button, for a legend parked on the left of the footer.
-fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right: bool) -> UndoFace {
+pub(crate) fn with_hint(
+    button: UndoFace,
+    label: &str,
+    ink: Option<[u8; 3]>,
+    hint_on_right: bool,
+) -> UndoFace {
     let word = match (text::pixel(), button.h, ink) {
         (true, SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
         (true, _, Some(ink)) => hud_word(&crate::i18n::tr(label).to_uppercase(), ink),
         (_, _, Some(ink)) => word_ink(label, ink),
         (_, _, None) => word_face(label),
     };
-    let w = button.w + CAP_GAP + word.w + HINT_EDGE;
+    let gap = crate::plate::footer_gap(button.h);
+    let w = button.w + gap + word.w + HINT_EDGE;
     let h = button.h;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     let (button_x, text_x) = match hint_on_right {
-        true => (0, button.w + CAP_GAP),
-        false => (word.w + CAP_GAP, 0),
+        true => (0, button.w + gap),
+        false => (word.w + gap, 0),
     };
     blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
     let text_y = h.saturating_sub(word.h) / 2;

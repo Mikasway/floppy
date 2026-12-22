@@ -769,11 +769,16 @@ fn pixel_slot_has_32_centered_contacts_in_both_themes() {
         let contacts: Vec<_> = (0..w)
             .filter(|&x| {
                 let i = (y * w + x) * 4;
-                back[i..i + 4] == [0xbf, 0x9b, 0x62, 255] && front[i + 3] == 0
+                back[i..i + 3] == slot_ui::CHECK_INK && back[i + 3] == 255 && front[i + 3] == 0
             })
             .collect();
         let expected: Vec<_> = (0..32).flat_map(|i| [266 + i * 6, 267 + i * 6]).collect();
         assert_eq!(contacts, expected);
+        let shade = |x: usize| {
+            let i = (18 * w + x) * 4;
+            back[i..i + 3] == slot_ui::CHECK_SHADE
+        };
+        assert!(expected.iter().all(|&x| shade(x)), "the pins keep the check's darker gold");
         assert!(plugged.chunks_exact(4).all(|p| p[3] == 255));
     }
 }

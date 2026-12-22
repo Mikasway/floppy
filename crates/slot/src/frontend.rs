@@ -852,18 +852,36 @@ impl Frontend {
         };
         #[cfg(feature = "nds")]
         let ds_slot = {
-            let mut upload =
-                |bytes: &[u8]| compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes);
-            Some([
+            let mut upload = |bytes: &[u8]| {
+                if pixel {
+                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                } else {
+                    compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                }
+            };
+            Some(if pixel {
                 [
-                    upload(slot_ui::ds_slot_back()),
-                    upload(slot_ui::ds_slot_front()),
-                ],
+                    [
+                        upload(slot_ui::ds_slot_back_pixel()),
+                        upload(slot_ui::ds_slot_front_pixel()),
+                    ],
+                    [
+                        upload(slot_ui::ds_slot_back_light_pixel()),
+                        upload(slot_ui::ds_slot_front_light_pixel()),
+                    ],
+                ]
+            } else {
                 [
-                    upload(slot_ui::ds_slot_back_light()),
-                    upload(slot_ui::ds_slot_front_light()),
-                ],
-            ])
+                    [
+                        upload(slot_ui::ds_slot_back()),
+                        upload(slot_ui::ds_slot_front()),
+                    ],
+                    [
+                        upload(slot_ui::ds_slot_back_light()),
+                        upload(slot_ui::ds_slot_front_light()),
+                    ],
+                ]
+            })
         };
         #[cfg(not(feature = "nds"))]
         let ds_slot = None;
