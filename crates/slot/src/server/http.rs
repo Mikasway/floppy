@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use super::gate::{Access, Gate};
 use super::route;
 
 pub type Handler = Arc<dyn Fn(&Path, Request) -> Reply + Send + Sync>;
@@ -54,29 +55,6 @@ impl Body {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
         Ok(out)
-    }
-
-    pub fn save_to(mut self, dest: &Path) -> io::Result<()> {
-        let mut name = dest
-            .file_name()
-            .map(|n| n.to_os_string())
-            .unwrap_or_default();
-        name.push(".part");
-        let part = dest.with_file_name(name);
-        let result = (|| {
-            let mut f = File::create(&part)?;
-            io::copy(&mut self, &mut f)?;
-            if self.remaining > 0 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            f.sync_all()?;
-            drop(f);
-            std::fs::rename(&part, dest)
-        })();
-        if result.is_err() {
-            let _ = std::fs::remove_file(&part);
-        }
-        result
     }
 }
 
@@ -189,51 +167,6 @@ pub fn generate_pin() -> String {
     format!("{:04}", h.finish() % 10_000)
 }
 
-fn base64_decode(input: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut acc = 0u32;
-    let mut bits = 0;
-    for c in input.trim().bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            b'=' => break,
-            _ => return None,
-        };
-        acc = acc << 6 | v as u32;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    Some(out)
-}
-
-fn authorized(headers: &HashMap<String, String>, pin: &str) -> bool {
-    let Some(value) = headers.get("authorization") else {
-        return false;
-    };
-    let Some((scheme, token)) = value.split_once(' ') else {
-        return false;
-    };
-    if !scheme.eq_ignore_ascii_case("basic") {
-        return false;
-    }
-    let Some(decoded) = base64_decode(token) else {
-        return false;
-    };
-    let Ok(text) = String::from_utf8(decoded) else {
-        return false;
-    };
-    text.split_once(':')
-        .is_some_and(|(user, pass)| user == "slot" && pass == pin)
-}
-
 struct StopReader {
     stream: TcpStream,
     stop: Arc<AtomicBool>,
@@ -335,6 +268,7 @@ fn status_text(code: u16) -> &'static str {
         405 => "Method Not Allowed",
         409 => "Conflict",
         413 => "Payload Too Large",
+        429 => "Too Many Requests",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
         507 => "Insufficient Storage",
@@ -465,7 +399,14 @@ fn write_reply(
     stream.flush()
 }
 
-fn handle(stream: TcpStream, root: &Path, pin: &str, stop: &Arc<AtomicBool>, handler: &Handler) {
+fn handle(
+    stream: TcpStream,
+    from: IpAddr,
+    root: &Path,
+    gate: &Gate,
+    stop: &Arc<AtomicBool>,
+    handler: &Handler,
+) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(POLL));
     let _ = stream.set_nodelay(true);
@@ -483,10 +424,12 @@ fn handle(stream: TcpStream, root: &Path, pin: &str, stop: &Arc<AtomicBool>, han
             && req.path.len() == 2
         {
             Reply::json(serde_json::json!({ "required": true }))
-        } else if !authorized(&req.headers, pin) {
-            Reply::error(401, "unauthorized")
         } else {
-            handler(root, req)
+            match gate.check(&req.headers, from) {
+                Access::Granted => handler(root, req),
+                Access::Wrong => Reply::error(401, "unauthorized"),
+                Access::Locked => Reply::error(429, "too many wrong PINs"),
+            }
         }
     } else {
         handler(root, req)
@@ -593,13 +536,13 @@ fn accept_loop(
 ) {
     super::sweep_uploads(&root);
     let root = Arc::new(root);
-    let pin = Arc::new(pin);
+    let gate = Arc::new(Gate::new(pin));
     let active = Arc::new(AtomicUsize::new(0));
     let refusing = Arc::new(AtomicUsize::new(0));
     let workers: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok((stream, from)) => {
                 if active.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
                     if refusing.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
                         continue;
@@ -618,11 +561,11 @@ fn accept_loop(
                 }
                 active.fetch_add(1, Ordering::SeqCst);
                 let guard = Slot(active.clone());
-                let (root, pin, stop, handler) =
-                    (root.clone(), pin.clone(), stop.clone(), handler.clone());
+                let (root, gate, stop, handler) =
+                    (root.clone(), gate.clone(), stop.clone(), handler.clone());
                 let h = thread::spawn(move || {
                     let _guard = guard;
-                    handle(stream, &root, &pin, &stop, &handler);
+                    handle(stream, from.ip(), &root, &gate, &stop, &handler);
                 });
                 let mut w = workers.lock().unwrap();
                 w.retain(|h| !h.is_finished());

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 
 use super::paths::{card_name, is_hidden, resolve, Refused};
-use super::space::Measure;
+use super::space::{Measure, RESERVE};
 use super::transfer::{self, Claim, Upload};
 use super::{Body, Reply, Request};
 
@@ -553,7 +553,8 @@ fn upload(
             made_dir = true;
         }
         let temp = Claim::fresh(root)?;
-        temp.reserve(root, parts.body.len() + parts.buf.len() as u64, measure)
+        let need = parts.body.len() + parts.buf.len() as u64;
+        temp.reserve(root, need, measure, RESERVE)
             .map_err(Failure::Refused)?;
         let result = (|| -> io::Result<()> {
             let mut f = temp.create()?;

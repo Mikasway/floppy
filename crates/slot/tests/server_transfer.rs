@@ -454,3 +454,59 @@ fn a_multipart_upload_gives_back_the_room_it_has_filled() {
     drop(s);
     server.stop();
 }
+
+/// 100 bytes free in all, less than what big uploads leave.
+fn almost_full(_: &Path) -> Space {
+    Space {
+        total: 32 * GB,
+        free: 100,
+        largest: None,
+    }
+}
+
+#[test]
+fn a_game_page_upload_uses_the_last_room_and_no_more() {
+    let (d, server) = start(almost_full);
+    let png = |len: usize| {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.resize(len, 0);
+        png
+    };
+    let rom = d.path().join("Games/GBA/Alpha.gba");
+    for (target, file) in [
+        ("saves?name=a.sav", "Saves/GBA/Alpha.sav"),
+        ("guides?name=a.txt", "Guides/GBA/Alpha.txt"),
+        ("art?name=a.png", "Labels/GBA/Alpha.png"),
+    ] {
+        let file = d.path().join(file);
+        for path in [&rom, &file] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, b"old").unwrap();
+        }
+        let target = format!("/api/games/GBA/0/{target}");
+        let (code, body) = post(server.port(), &target, &png(101));
+        assert_eq!(code, 507, "{target}: {body}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"old", "{target}");
+        assert_eq!(temps(d.path()), 0, "{target}");
+        assert_eq!(post(server.port(), &target, &png(100)).0, 200, "{target}");
+        assert_eq!(std::fs::read(&file).unwrap(), png(100), "{target}");
+    }
+    // A game still leaves that room to the saves.
+    let (code, _) = post(server.port(), &format!("{ROM}&offset=0"), b"0123456789");
+    assert_eq!(code, 507);
+    server.stop();
+}
+
+#[test]
+fn a_big_file_refused_by_the_game_page_still_gets_its_answer() {
+    let (d, server) = start(roomy);
+    let rom = d.path().join("Games/GBA/Alpha.gba");
+    std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
+    std::fs::write(rom, b"rom").unwrap();
+    let big = vec![7; 8 << 20];
+    for target in ["saves?name=a.zip", "guides?name=a.pdf", "guides?name=a.txt"] {
+        let (code, body) = post(server.port(), &format!("/api/games/GBA/0/{target}"), &big);
+        assert!(code == 400 || code == 413, "{target}: {code} {body}");
+    }
+    server.stop();
+}

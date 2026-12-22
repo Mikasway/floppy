@@ -1,6 +1,7 @@
 mod carts;
 mod files;
 mod games;
+mod gate;
 mod http;
 mod net;
 mod paths;
@@ -41,7 +42,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
     match req.path.get(1).map(String::as_str) {
         Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
-        Some("games") => games::games(root, req),
+        Some("games") => games::games(root, req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),
     }
