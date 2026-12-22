@@ -664,7 +664,7 @@ pub struct App {
     edit: Option<crate::editing::Edit>,
     visibility: slot_store::Visibility,
     editing_visibility: bool,
-    picking_faces: Option<[[(TexId, u32); 8]; 2]>,
+    picking_faces: Option<[[(TexId, u32); 10]; 2]>,
     core_board_face: Option<TexId>,
     core_interior_face: Option<TexId>,
     core_lid_face: Option<TexId>,
@@ -9303,17 +9303,16 @@ impl App {
                                 out,
                             );
                         }
-                        let above = self.above_visibility_row();
                         let name_alpha = self.slot_name_alpha();
                         slot_ui::draw_slot_title(
-                            above,
+                            self.canvas(),
                             self.shelf_platform,
                             self.shelf_platform_h,
                             name_alpha,
                             out,
                         );
                         slot_ui::draw_slot_title(
-                            above,
+                            self.canvas(),
                             self.shelf_title,
                             self.shelf_title_h,
                             self.title_alpha(),
@@ -9870,8 +9869,7 @@ impl App {
             } else {
                 1.0
             };
-            let (dy, fit) = self.visibility_seat(cart.platform);
-            (0.0, dy, scale * fit)
+            (0.0, 0.0, scale)
         };
         shelf.draw_row_turned(canvas, None, 1.0, &turn, &shift, out);
     }
@@ -9882,34 +9880,34 @@ impl App {
             return;
         };
         let ink = self.light() as usize;
-        let [cancel, select, unselect, visibility, hide_games, show_games, hide_shelf, show_shelf] =
-            faces[ink];
+        let [cancel, select, unselect, visibility, end, tick, untick, hide, show, shelf_key] = faces[ink];
         let Edit::Selecting { checked, .. } = edit;
         let shelf = self.shelf();
-        let check = match shelf.carts.get(shelf.index) {
-            Some(c) if edit.is_checked(c.platform, &c.stem) => unselect,
-            _ => select,
-        };
+        let front_checked =
+            shelf.carts.get(shelf.index).is_some_and(|c| edit.is_checked(c.platform, &c.stem));
         if self.editing_visibility {
-            let mut legends = vec![cancel, check, hide_games, show_games];
             let dim_unless = |enabled| if enabled { 1.0 } else { PICK_DIM_ALPHA };
-            let checked_hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
-            let mut alphas = vec![
-                1.0,
-                dim_unless(!shelf.carts.is_empty()),
-                dim_unless(checked.iter().any(|game| !checked_hidden(game))),
-                dim_unless(checked.iter().any(checked_hidden)),
-            ];
-            if let Some(key) = self.active_visibility_shelf() {
-                legends.push(if self.visibility.shelf_hidden(&key) { show_shelf } else { hide_shelf });
-                alphas.push(1.0);
+            let hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
+            let (to_show, to_hide) =
+                (checked.iter().any(hidden), checked.iter().any(|game| !hidden(game)));
+            let shelf_key = self.active_visibility_shelf().map(|_| shelf_key);
+            let mut legends = vec![end, if front_checked { untick } else { tick }];
+            // Both keys always work. Beside the shelf's own the row has room for one: Hide, unless
+            // there is nothing checked but hidden games to show again.
+            if to_hide || !to_show {
+                legends.push(hide);
             }
-            let on_bar = self.visibility_on_bar().map_or(legends.len(), |(on_bar, _)| on_bar);
-            let ((bar, above), (bar_alphas, above_alphas)) = (legends.split_at(on_bar), alphas.split_at(on_bar));
-            self.draw_spread_legends_each(bar, self.legend_y(), bar_alphas, out);
-            self.draw_legends_above(above, above_alphas, out);
+            if to_show && (!to_hide || shelf_key.is_none()) {
+                legends.push(show);
+            }
+            legends.extend(shelf_key);
+            let mut alphas = vec![1.0; legends.len()];
+            alphas[1] = dim_unless(!shelf.carts.is_empty());
+            alphas[2] = dim_unless(to_hide || to_show);
+            self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
             return;
         }
+        let check = if front_checked { unselect } else { select };
         let mut legends = vec![cancel, check];
         let mut alphas = vec![1.0, 1.0];
         if !self.kid_locked() {
@@ -9919,72 +9917,12 @@ impl App {
         self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
     }
 
-    /// How many of the Visibility legends the bar holds, and how many there are. Counted with the
-    /// wider word of each button that changes its own: the rows never move with the choice.
-    fn visibility_on_bar(&self) -> Option<(usize, usize)> {
-        let faces = self.picking_faces.filter(|_| self.editing_visibility)?;
-        let w = faces[self.light() as usize].map(|(_, w)| w);
-        let mut widths = vec![w[0], w[1].max(w[2]), w[4], w[5]];
-        if self.active_visibility_shelf().is_some() {
-            widths.push(w[6].max(w[7]));
-        }
-        Some((slot_ui::legends_on_bar(&widths, self.canvas().w), widths.len()))
-    }
-
-    /// The canvas the shelf's names stand in: it ends higher when Visibility has a second row of
-    /// legends above the bar, so the row never hides the shelf that START is about to hide.
-    fn above_visibility_row(&self) -> Canvas {
-        let canvas = self.canvas();
-        match self.visibility_on_bar() {
-            Some((on_bar, all)) if on_bar < all => Canvas { h: canvas.h - MOUTH_H, ..canvas },
-            _ => canvas,
-        }
-    }
-
-    /// How far a cart moves up, and its scale, to stand clear of the names above that second row
-    /// and of an automatic shelf's header.
-    fn visibility_seat(&self, platform: Platform) -> (f32, f32) {
-        const NAME_GAP: f32 = 14.0;
-        // A finished game's check overhangs the cart by 17 px, and a checked cart rocks.
-        const EDGE: f32 = 22.0;
-        let (canvas, above) = (self.canvas(), self.above_visibility_row());
-        if above == canvas {
-            return (0.0, 1.0);
-        }
-        let h = slot_ui::cart_box(platform).1 as f32;
-        let foot = slot_ui::foot_y(canvas, h);
-        let floor = slot_ui::slot_name_y(above) - NAME_GAP;
-        let top = EDGE + if self.on_auto() { slot_ui::HEADER_H as f32 } else { 0.0 };
-        ((floor - foot).min(0.0), ((floor - top) / h).min(1.0))
-    }
-
-    /// The legends the bar has no room for: a second row right above it, against the right edge.
-    fn draw_legends_above(&self, legends: &[(TexId, u32)], alphas: &[f32], out: &mut Vec<Draw>) {
-        if legends.is_empty() {
-            return;
-        }
-        let above = Canvas { h: self.canvas().h - MOUTH_H, ..self.canvas() };
-        slot_ui::draw_plugged_slot(above, self.plugged_face, 1.0, out);
-        let mut x = self.canvas().w - LINK_LEGEND_EDGE - link_keys_w(legends);
-        for (&(tex, w), &alpha) in legends.iter().zip(alphas) {
-            out.push(Draw::Tex {
-                x: x.round(),
-                y: self.legend_y() - MOUTH_H,
-                w: w as f32,
-                h: MOUTH_H,
-                tex,
-                alpha,
-            });
-            x += w.saturating_sub(HINT_EDGE) as f32 + LINK_LEGEND_GAP;
-        }
-    }
-
     pub fn picked_count(&self) -> Option<usize> {
         let crate::editing::Edit::Selecting { checked, .. } = self.edit.as_ref()?;
         Some(checked.len())
     }
 
-    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 8]; 2]) {
+    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 10]; 2]) {
         self.picking_faces = Some(faces);
     }
 

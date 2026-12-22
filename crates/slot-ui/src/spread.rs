@@ -90,21 +90,6 @@ fn ink_gaps(xs: &[f32], inks: &[LegendInk]) -> Vec<i32> {
         .collect()
 }
 
-/// How many of the legends `widths` wide, from the first, stand on a bar `room` wide at their own
-/// size and [`MIN_WORD_GAP`] apart. The others go to a second row.
-pub fn legends_on_bar(widths: &[u32], room: f32) -> usize {
-    let mut end = 0.0;
-    widths
-        .iter()
-        .take_while(|&&w| {
-            end += w.saturating_sub(HINT_EDGE) as f32;
-            let fits = end <= room;
-            end += MIN_WORD_GAP as f32;
-            fits
-        })
-        .count()
-}
-
 /// The left edge of each legend `widths` wide across `room`, and the row's scale. The legends
 /// stand evenly apart; only when that leaves two words closer than [`MIN_WORD_GAP`] with no button
 /// between them do the pairs parted by a button give them room, never closer than the button's

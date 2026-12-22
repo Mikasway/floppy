@@ -21,3 +21,9 @@ Hors périmètre: page Commandes sans bouche, forme de la barre, PPSSPP, card/Sy
 - 2026-12-22 Relectures round 1 : sécurité PASS ; code et design FAIL (la seconde ligne couvrait nom d'étagère, lettre de saut, titre et pied des cartouches Game Boy). Corrigé : ces textes et les cartouches remontent au-dessus de la seconde ligne ; test étendu (Game Boy, Favoris, 1024x768, nom visible).
 - 2026-12-22 Le libellé long garde 23 px à 720 aussi (26 px y tiendrait) : les faces de menu sont dessinées une fois, sans connaître l'écran, comme les valeurs (VALUE_MAX_WIDTH). Si c'est faux : passer la largeur du canvas à quick_label_face et redessiner quand elle change.
 - 2026-12-22 Round 2 (ecec54a2) : sécurité PASS ; design PASS sur les 48 rendus ; code FAIL pour un seul mineur, la coche « terminé » d'une cartouche Game Boy coupée en haut. Corrigé avec son test (marge haute 22, échelle 0,92), sans troisième tour.
+
+## Tour 2 (décision du propriétaire : une ligne, libellés courts, seule l'action utile affichée)
+- [x] Deux lignes et leurs effets retirés (titre, cartouches, Game Boy à 92 %) : l'écran reprend la géométrie de la base.
+- [x] Mots propres à la rangée : Fin / Cocher ou Décocher / Masquer ou Montrer / Étagère. Anglais inchangé pour B et A ; Hide, Show, Shelf.
+- [x] X et Y gardent leur effet dans tous les cas (tests). Sélection mélangée : Masquer seul sur une étagère de console (709 px demandés pour 583 en 640 pixel), Masquer et Montrer sans START (Favoris).
+- [ ] Relectures du diff complet, rendus tour2, slot-ui complet, push.

@@ -1778,19 +1778,26 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
     ]
 }
 
-/// Selecting games on the shelf, and Visibility: Cancel, Select, Unselect, Visibility, Hide
-/// games, Show games, Hide shelf, Show shelf.
-pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
+/// Selecting games on the shelf: Cancel, Select, Unselect, Visibility. Then Visibility's own: leave,
+/// check, uncheck, hide, show, shelf. The French of the shared words is too long for its one row:
+/// it has shorter ones of its own.
+pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 10] {
     let hint = Some(ink);
+    let [leave, check, uncheck, show] = match crate::i18n::lang() {
+        crate::i18n::Lang::En => ["Cancel", "Select", "Unselect", "Show"],
+        crate::i18n::Lang::Fr => ["End", "Check", "Uncheck", "Reveal"],
+    };
     [
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
         with_hint(button_face(ButtonLegend::A), "Select", hint, false),
         with_hint(button_face(ButtonLegend::A), "Unselect", hint, false),
         with_hint(button_face(ButtonLegend::Select), "Visibility", hint, false),
-        with_hint(button_face(ButtonLegend::X), "Hide games", hint, false),
-        with_hint(button_face(ButtonLegend::Y), "Show games", hint, false),
-        with_hint(button_face(ButtonLegend::Start), "Hide shelf", hint, false),
-        with_hint(button_face(ButtonLegend::Start), "Show shelf", hint, false),
+        with_hint(button_face(ButtonLegend::B), leave, hint, true),
+        with_hint(button_face(ButtonLegend::A), check, hint, false),
+        with_hint(button_face(ButtonLegend::A), uncheck, hint, false),
+        with_hint(button_face(ButtonLegend::X), "Hide", hint, false),
+        with_hint(button_face(ButtonLegend::Y), show, hint, false),
+        with_hint(button_face(ButtonLegend::Start), "Shelf", hint, false),
     ]
 }
 
