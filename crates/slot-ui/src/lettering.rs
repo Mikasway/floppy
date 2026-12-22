@@ -176,8 +176,8 @@ fn build(
         let ox = (b.w as i32 - src.w as i32).div_euclid(2);
         let oy = match mark {
             Mark::Cedilla => cap as i32,
-            // T3's grave stands on its A: over the A's rounded top a free row reads as a gap.
-            Mark::Grave if cap == 10 && *base == 'A' => -mark_h,
+            // The À's stands on its letter: over the A's rounded top a free row reads as a gap.
+            Mark::Grave if *base == 'A' => -mark_h,
             // One free row over the capital (T2's and S2's diaeresis are one row: two up).
             _ => -mark_h - 1,
         };

@@ -424,16 +424,17 @@ fn select_held_on_a_card_with_no_game_shows_an_empty_shelf() {
             press(&mut a, Btn::Select);
         }
         assert!(a.edit().is_some(), "visibility={visibility}: Select held opened nothing");
-        for btn in [Btn::A, Btn::X, Btn::Y, Btn::Start, Btn::Left, Btn::Right, Btn::R1, Btn::L1] {
-            assert!(!drawn(&a).is_empty(), "visibility={visibility}: nothing is drawn");
+        for btn in [
+            Btn::A, Btn::X, Btn::Y, Btn::Start, Btn::Up, Btn::Down, Btn::Left, Btn::Right, Btn::R1, Btn::L1,
+        ] {
+            let lit = strengths(&a);
+            assert!(lit.len() > 1, "visibility={visibility}: {lit:?}");
+            assert!(lit.iter().any(|&(_, alpha)| alpha < 1.0), "visibility={visibility}: A is not dimmed, {lit:?}");
             press(&mut a, btn);
             a.update(1.0 / 60.0);
-            assert_eq!(a.picked_count().unwrap_or(0), 0, "visibility={visibility} {btn:?}");
+            assert_eq!(a.picked_count(), Some(0), "visibility={visibility} {btn:?}");
         }
-        drawn(&a);
-        if a.edit().is_some() {
-            press(&mut a, Btn::B);
-        }
+        press(&mut a, Btn::B);
         assert!(a.edit().is_none(), "visibility={visibility}: B did not leave");
         drawn(&a);
     }

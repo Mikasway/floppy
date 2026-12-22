@@ -527,6 +527,15 @@ fn a_t3_accent_is_three_rows_over_a_free_one() {
     }
 }
 
+/// The À's accent stands on its letter in every face, the small ones' values included.
+#[test]
+fn the_grave_of_an_a_stands_on_its_letter() {
+    for face in [Face::Title, Face::Small, Face::Tall] {
+        let lowest = lettering::glyph_pixels(face, '\u{c0}').into_iter().map(|p| p.1).filter(|&y| y < 0).max();
+        assert_eq!(lowest, Some(-1), "{face:?}");
+    }
+}
+
 /// T3 at scale 2 is 20 px: capitals 20 px tall, every pixel a whole 2 by 2 square.
 #[test]
 fn t3_at_scale_two_is_twenty_pixels() {
