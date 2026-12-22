@@ -7,6 +7,7 @@ use slot::input::DeviceInput;
 use slot::pacer::Pacer;
 use slot::panel_turn::{panel_turn, PanelTurn};
 use slot::screen::Screen;
+use slot::update_trial::Trial;
 use slot_gfx::{Compositor, DsPass, DsScreen, FbdevSurface, KmsSurface, Surface};
 use slot_power::{trace_first_frame, DevicePlatform};
 
@@ -110,6 +111,7 @@ pub fn run() {
         .name("slot-logsync".into())
         .spawn(sync_log_writes);
     let mut drawn = false;
+    let mut trial = Trial::open(&root);
     let mut ds = match surface.panel_count() > 1 {
         true => DsPass::new()
             .map_err(|e| eprintln!("slot: ds pass: {e}"))
@@ -157,6 +159,10 @@ pub fn run() {
         }
         if frontend.relaunching() {
             frontend.relaunch();
+            // Asked for from the menus: they work.
+            if let Some(trial) = trial.filter(|_| drawn) {
+                trial.confirm();
+            }
             return;
         }
         if frontend.repairing() {
@@ -253,6 +259,11 @@ pub fn run() {
             drawn = true;
             slot::boot_time::mark("first frame");
             trace_first_frame();
+        }
+        if trial.as_mut().is_some_and(|t| t.frame(Instant::now())) {
+            if let Some(trial) = trial.take() {
+                std::thread::spawn(move || trial.confirm());
+            }
         }
         if let Some(left) = MIN_FRAME.checked_sub(began.elapsed()) {
             std::thread::sleep(left);

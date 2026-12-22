@@ -1,0 +1,16 @@
+# maj-sure : une mise à jour ratée revient seule à la version précédente
+Base : console-build 4b39ef5a. Faits : `maj-sure-recon.md`. Plan validé par l'orchestrateur (proposition 12).
+
+- [x] Tests rouges : card/test-launch.sh, crates/slot/tests/update_trial.rs
+- [x] card/System/launch_frontend.sh : copie, essai, retour, journal
+- [x] crates/slot : fsync, versions, confirmation, version écartée
+- [ ] Relectures (2 rounds max)
+- [ ] Preuve sur console (accord orchestrateur)
+- [ ] PR, CI verte
+
+## Décisions
+- 2026-12-22 Copie par renommage, pas par duplication : l'ancienne et la nouvelle version sont déjà toutes deux sur la carte, donc 0 octet et 0 recopie des 166 Mo (252 fichiers, v3.0.4). Seul launch_frontend.sh est dupliqué : BaseOS doit toujours le trouver. « Pas de place » ne concerne plus que ce fichier et la liste.
+- 2026-12-22 Marqueur dans System.prev/ sur la carte, pas /data : il voyage avec la version qu'il juge (carte changée de console) et /data peut être un tmpfs de repli. Pas de copie = pas de marqueur = pas de retour.
+- 2026-12-22 Confirmation : première image puis 10 s de boucle sans trou de plus de 4 s. Au-dessus du chien de garde (4 s), égale à la marque de chargement d'un jeu (10 s), sous la première recherche automatique (20 s).
+- 2026-12-22 Copie gardée après confirmation : 166 Mo ; `stage` la supprime avant de préparer la suivante, donc jamais trois versions sur la carte.
+- 2026-12-22 Trois lancements ratés sont laissés à la nouvelle version ; le retour se fait au lancement qui suit.

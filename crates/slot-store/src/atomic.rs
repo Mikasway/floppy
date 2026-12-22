@@ -30,6 +30,20 @@ pub fn sync_dir(path: &Path) {
     }
 }
 
+/// Writes out everything waiting for the file system `dir` is on, and says if that failed.
+pub fn sync_fs(dir: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        let d = File::open(dir)?;
+        if unsafe { libc::syncfs(std::os::fd::AsRawFd::as_raw_fd(&d)) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = dir;
+    Ok(())
+}
+
 fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut f = File::create(tmp)?;
     f.write_all(bytes)?;

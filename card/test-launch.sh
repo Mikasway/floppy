@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+# Every part by default. Name some to run only those: base back faults cut-update cut-rollback.
+PARTS=" ${*:-base back faults cut-update cut-rollback} "
+part() {
+	case "$PARTS" in *" $1 "*) ;; *) return 1 ;; esac
+}
+
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/System/launch_frontend.sh"
 TMP="$(mktemp -d)"
@@ -54,6 +60,7 @@ logo_boot() {
 		AGS_LOADER="$TMP/loader" AGS_SYNC="$TMP/sync" sh "$SCRIPT" 2>/dev/null || true
 }
 
+if part base; then
 setup
 mkdir -p "$TMP/card/Config" "$TMP/card/Cache"
 echo mine > "$TMP/card/Config/bootlogo.bmp"
@@ -214,5 +221,234 @@ rm -f "$TMP/psp.got"
 printf '../evil\n/x\n' > "$TMP/run/slot-external"
 launch
 [ ! -e "$TMP/run/slot-external" ] || fail "an odd hand-over note was kept"
+fi
+
+# --- The version before an update, kept aside until the new one has proved itself. ---
+
+# slot, faked: each start is noted; the version "good" runs long enough to confirm itself.
+{
+	echo '#!/bin/sh'
+	echo 'v="$(cat "$1" 2>/dev/null)"'
+	echo "echo \"\$v\" >> \"$TMP/started\""
+	echo 'echo "log of $v"'
+	echo "[ \"\$v\" = good ] && rm -f \"$TMP/card/System.prev/trial\""
+	echo 'exit 0'
+} > "$TMP/slot-fake"
+# The power goes at the CUTth call: the script dies there, and nothing after it runs.
+for tool in mv sync; do
+	{
+		echo '#!/bin/sh'
+		echo "[ ! -e \"$TMP/dark\" ] || exit 1"
+		echo "n=\$((\$(cat \"$TMP/calls\") + 1)); echo \$n > \"$TMP/calls\""
+		echo "if [ \$n = \"\$(cat \"$TMP/cut\")\" ]; then echo > \"$TMP/dark\"; kill -9 \"\$(cat \"$TMP/pid\")\" \$PPID; exit 1; fi"
+		[ "$tool" = sync ] || echo 'exec mv "$@"'
+	} > "$TMP/cut-$tool"
+done
+chmod 755 "$TMP/slot-fake" "$TMP/cut-mv" "$TMP/cut-sync"
+
+start() {
+	SLOT_ROOT="$TMP/card" AGS_RUN="$TMP/run" AGS_SPLASH="$TMP/splash" AGS_HOLD=0 AGS_LOADER="$TMP/slot-fake" \
+		AGS_MV="${MV_FAKE:-mv}" AGS_SYNC="${SYNC_FAKE:-$TMP/sync}" \
+		sh -c 'echo $$ > "$1"; exec "$2" "$3"' - "$TMP/pid" "${TEST_SH:-sh}" "$TMP/card/System/launch_frontend.sh" \
+		> /dev/null 2>&1 || true
+}
+
+cut_start() {
+	echo 0 > "$TMP/calls"
+	echo "$1" > "$TMP/cut"
+	rm -f "$TMP/dark"
+	MV_FAKE="$TMP/cut-mv" SYNC_FAKE="$TMP/cut-sync" start 2>/dev/null
+	[ -e "$TMP/dark" ]
+}
+
+# $1: what the new slot is, good or bad. Version 1.0.0 is on the card, 2.0.0 is staged.
+offer() {
+	setup
+	rm -f "$TMP/splash.log" "$TMP/started"
+	cp "$SCRIPT" "$TMP/card/System/launch_frontend.sh"
+	echo '# from 1.0.0' >> "$TMP/card/System/launch_frontend.sh"
+	echo old > "$TMP/card/System/slot"
+	mkdir -p "$TMP/card/System/gone" "$TMP/card/System.new/fresh"
+	echo gone > "$TMP/card/System/gone/a file.txt"
+	echo one > "$TMP/card/System/both.txt"
+	cp "$SCRIPT" "$TMP/card/System.new/launch_frontend.sh"
+	echo "$1" > "$TMP/card/System.new/slot"
+	echo two > "$TMP/card/System.new/both.txt"
+	echo fresh > "$TMP/card/System.new/fresh/b.txt"
+	echo > "$TMP/card/System.new/led.sh"
+	echo > "$TMP/card/System.new/lid.sh"
+	echo $$ | tee "$TMP/run/slot-led.pid" > "$TMP/run/slot-lid.pid"
+	printf '1.0.0\n2.0.0\n' > "$TMP/card/System.new/.versions"
+	manifest both.txt fresh/b.txt
+}
+
+session() { cat "$TMP/card/Logs/slot-session.log" 2>/dev/null; }
+
+is_old() {
+	[ "$(cat "$TMP/card/System/slot")" = old ] || fail "$1: slot is not the old one"
+	grep -q '^# from 1.0.0' "$TMP/card/System/launch_frontend.sh" || fail "$1: the old launcher is not back"
+	[ "$(cat "$TMP/card/System/both.txt")" = one ] || fail "$1: a replaced file is not back"
+	[ "$(cat "$TMP/card/System/gone/a file.txt")" = gone ] || fail "$1: a file the update dropped is not back"
+	[ ! -e "$TMP/card/System/fresh" ] || fail "$1: a file only the bad version had is still there"
+	[ ! -e "$TMP/card/System.prev/trial" ] || fail "$1: a trial was left behind"
+	[ -z "$(find "$TMP/card/System.prev" -path "*/files/*" -type f 2>/dev/null)" ] || fail "$1: part of the copy was left behind"
+}
+
+is_new() {
+	[ "$(cat "$TMP/card/System/slot")" = "$2" ] || fail "$1: slot is not the new one"
+	! grep -q '^# from 1.0.0' "$TMP/card/System/launch_frontend.sh" || fail "$1: the launcher is not the new one"
+	[ "$(cat "$TMP/card/System/both.txt")" = two ] || fail "$1: a file was not replaced"
+	[ "$(cat "$TMP/card/System/fresh/b.txt")" = fresh ] || fail "$1: a new file is missing"
+	[ ! -e "$TMP/card/System/gone" ] || fail "$1: a dropped file is still there"
+	[ ! -e "$TMP/card/System.new" ] || fail "$1: the staging folder is still there"
+}
+
+if part back; then
+offer bad
+start
+is_new "a bad update" bad
+[ -f "$TMP/card/System.prev/trial" ] || fail "an update left no trial to pass"
+grep -q "applying update 1.0.0 -> 2.0.0" "$TMP/card/Logs/slot-session.log" || fail "the log does not say which update"
+grep -q "update applied: 2.0.0" "$TMP/card/Logs/slot-session.log" || fail "the log does not say what was applied"
+start
+start
+is_new "three failed starts" bad
+[ "$(grep -c bad "$TMP/started")" = 3 ] || fail "the new version did not get three starts: $(cat "$TMP/started")"
+start
+is_old "a rollback"
+[ "$(tail -1 "$TMP/started")" = old ] || fail "the old slot was not started after the rollback"
+[ "$(cat "$TMP/card/Config/update-rejected")" = 2.0.0 ] || fail "the bad version was not set aside"
+grep -q "2.0.0 did not start in 3 tries, back to 1.0.0" "$TMP/card/Logs/slot-session.log" || fail "the log does not say why it went back"
+grep -q "RESTORING LAST VERSION" "$TMP/splash.log" || fail "the rollback showed nothing"
+[ "$(cat "$TMP/card/Logs/slot-update.log")" = "log of bad" ] || fail "the log of the first failed start was lost"
+start
+is_old "the start after a rollback"
+
+offer good
+start
+start; start; start; start
+is_new "a good update" good
+[ ! -e "$TMP/card/Config/update-rejected" ] || fail "a good version was set aside"
+[ "$(cat "$TMP/card/System.prev/files/slot")" = old ] || fail "the copy was not kept after a good update"
+[ ! -e "$TMP/card/Logs/slot-update.log" ] || fail "a good update left a failure log"
+fi
+
+# The power cut at every move and every sync of an update, then of a rollback.
+# The trial is set to its last start by hand: "back" checks the counting.
+spent() { echo 3 > "$TMP/card/System.prev/trial"; }
+
+if part cut-update; then
+n=1
+while offer bad; cut_start $n; do
+	[ -f "$TMP/card/System/launch_frontend.sh" ] || fail "cut $n: BaseOS has no launcher to start"
+	start
+	is_new "an update cut at $n" bad
+	[ "$(cat "$TMP/started")" = bad ] || fail "an update cut at $n: the new slot was not started"
+	spent
+	start
+	is_old "an update cut at $n, then rolled back"
+	n=$((n + 1))
+done
+is_new "an update that was not cut" bad
+[ $n -gt 12 ] || fail "only $n cuts were tried in an update"
+echo "launch: an update survives a cut at each of $((n - 1)) moves and syncs"
+fi
+
+if part cut-rollback; then
+n=1
+while offer bad; start; spent; cut_start $n; do
+	[ -f "$TMP/card/System/launch_frontend.sh" ] || fail "rollback cut $n: BaseOS has no launcher to start"
+	start
+	is_old "a rollback cut at $n"
+	[ "$(tail -1 "$TMP/started")" = old ] || fail "rollback cut $n: the old slot was not started"
+	[ "$(cat "$TMP/card/Config/update-rejected")" = 2.0.0 ] || fail "rollback cut $n: the bad version was not set aside"
+	n=$((n + 1))
+done
+is_old "a rollback that was not cut"
+[ $n -gt 8 ] || fail "only $n cuts were tried in a rollback"
+echo "launch: a rollback survives a cut at each of $((n - 1)) moves and syncs"
+fi
+
+if part faults; then
+# No room for the copy (nothing can be made at System.prev): the update goes on without it.
+offer bad
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in *System.prev*) exit 1 ;; esac'
+	echo 'exec mv "$@"'
+} > "$TMP/mv"
+MV_FAKE="$TMP/mv" start
+is_new "no room for the copy" bad
+[ ! -e "$TMP/card/System.prev" ] || fail "half a copy was kept"
+session | grep -q "without a copy" || fail "the log does not say there is no copy"
+start; start; start; start
+is_new "no copy to go back to" bad
+
+# An unreadable trial starts counting again.
+offer bad
+start
+printf '\001x9' > "$TMP/card/System.prev/trial"
+start
+is_new "an unreadable trial" bad
+[ "$(cat "$TMP/card/System.prev/trial")" = 1 ] || fail "an unreadable trial did not start again"
+: > "$TMP/card/System.prev/trial"
+start; start; start; start
+is_old "a trial that was empty once"
+
+# A copy that is missing a file, its list, or everything: stay on the version in place.
+for hurt in files/both.txt files/slot files/launch_frontend.sh manifest; do
+	offer bad
+	start; start; start
+	rm "$TMP/card/System.prev/$hurt"
+	start; start
+	is_new "a copy without $hurt" bad
+	[ "$(tail -1 "$TMP/started")" = bad ] || fail "a copy without $hurt: slot was not started"
+	session | grep -q "copy is not whole" || fail "a copy without $hurt: the log does not say so"
+done
+offer bad
+start; start; start
+: > "$TMP/card/System.prev/files/slot"
+start
+is_new "a copy with an empty slot" bad
+offer bad
+start; start; start
+rm -r "$TMP/card/System.prev"
+start
+is_new "no copy at all" bad
+
+# A move that fails halfway: slot is put back and started, and the next start finishes.
+offer bad
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in *System.new/slot*) exit 1 ;; esac'
+	echo 'exec mv "$@"'
+} > "$TMP/mv"
+MV_FAKE="$TMP/mv" start
+[ "$(cat "$TMP/started")" = old ] || fail "a failed move left no slot to start"
+start
+is_new "an update finished on the second start" bad
+start; start; start
+is_old "a rollback after a failed move"
+
+# A rollback that cannot move a file still starts slot, and tries again.
+offer bad
+start; start; start
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in *files/both.txt*) exit 1 ;; esac'
+	echo 'exec mv "$@"'
+} > "$TMP/mv"
+MV_FAKE="$TMP/mv" start
+[ "$(tail -1 "$TMP/started")" = bad ] || fail "a failed rollback started nothing"
+start
+is_old "a rollback on its second try"
+
+# An update made by hand, with no versions in it.
+offer bad
+rm "$TMP/card/System.new/.versions"
+start; start; start; start
+is_old "an update with no version"
+[ ! -e "$TMP/card/Config/update-rejected" ] || fail "an unknown version was set aside"
+fi
 
 echo "launch: all passed"

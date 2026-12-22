@@ -41,9 +41,102 @@ say() {
 	shown="$(now)"
 }
 
+# Floppy: the version before an update waits in System.prev until the new one has proved itself.
+# files/ is that System, manifest its list, versions "from" and "to", and trial how many times
+# the new version was started without saying it runs (slot removes trial once it does), or
+# "back" while the old one is being put back. No copy, no trial: slot just starts, as it always did.
+OLD="$SD/System.prev"
+KEPT="$OLD/files"
+TRIAL="$OLD/trial"
+saving=
+
+parent() {
+	case "$1" in
+	*/*) [ -d "${1%/*}" ] || mkdir -p "${1%/*}" ;;
+	esac
+}
+
+# Moves file $2 of folder $1 into System.
 put() {
+	[ -e "$1/$2" ] || return 0
+	parent "$SYS/$2" && $MV -f "$1/$2" "$SYS/$2"
+}
+
+# Moves file $1 of System into the copy.
+keep() {
+	[ -e "$SYS/$1" ] && [ ! -e "$KEPT/$1" ] || return 0
+	parent "$KEPT/$1" && $MV -f "$SYS/$1" "$KEPT/$1"
+}
+
+swap() {
 	[ -e "$NEW/$1" ] || return 0
-	mkdir -p "$(dirname "$SYS/$1")" && $MV -f "$NEW/$1" "$SYS/$1"
+	if [ -n "$saving" ] && ! keep "$1"; then
+		log "update: could not keep the old $1, going on without a copy"
+		drop_copy
+	fi
+	put "$NEW" "$1" && return 0
+	[ -z "$saving" ] || [ -e "$SYS/$1" ] || $MV -f "$KEPT/$1" "$SYS/$1"
+	return 1
+}
+
+drop_copy() {
+	saving=
+	rm -f "$NEW/.saving" "$TRIAL"
+	rm -rf "$OLD"
+}
+
+files() {
+	(cd "$SYS" && find . -type f) | sed 's|^\./||'
+}
+
+# Takes out of System every file the list $1 does not name. A list that cannot be read names all.
+purge() {
+	files | while IFS= read -r f; do
+		grep -qxF -e "$f" "$1" 2>/dev/null
+		[ $? -eq 1 ] || continue
+		[ -z "$saving" ] || keep "$f" || log "update: could not keep the old $f"
+		rm -f "$SYS/$f"
+	done
+	find "$SYS" -mindepth 1 -type d -empty -delete 2>/dev/null
+}
+
+version() {
+	v="$(sed -n "$1p" "$2" 2>/dev/null)"
+	case "$v" in
+	"" | *[!0-9.]*) echo unknown ;;
+	*) echo "$v" ;;
+	esac
+}
+
+set_trial() {
+	echo "$1" > "$TRIAL.tmp" || return 1
+	$SYNC
+	$MV -f "$TRIAL.tmp" "$TRIAL" || return 1
+	$SYNC
+}
+
+# Files are renamed into the copy, so it takes no room and no time. Only launch_frontend.sh is
+# doubled: BaseOS must find one at any moment.
+start_copy() {
+	[ -f "$NEW/.saving" ] && [ -s "$OLD/manifest" ] && return 0
+	while IFS= read -r f; do
+		if [ -n "$f" ] && [ ! -e "$NEW/$f" ]; then
+			log "update: already half applied, going on without a copy"
+			return 1
+		fi
+	done < "$NEW/.manifest"
+	rm -rf "$OLD"
+	if mkdir -p "$KEPT" && files > "$OLD/manifest" && [ -s "$OLD/manifest" ] \
+		&& cp "$SYS/launch_frontend.sh" "$KEPT/launch_frontend.sh"; then
+		[ ! -f "$NEW/.versions" ] || cp "$NEW/.versions" "$OLD/versions"
+		$SYNC
+		if echo saving > "$NEW/.saving"; then
+			$SYNC
+			return 0
+		fi
+	fi
+	log "update: no room to keep the old version, going on without a copy"
+	return 1
 }
 
 apply_update() {
@@ -53,30 +146,118 @@ apply_update() {
 		rm -rf "$NEW"
 		return 0
 	fi
-	log "applying update"
+	to="$(version 2 "$NEW/.versions")"
+	log "applying update $(version 1 "$NEW/.versions") -> $to"
 	say "UPDATING SLOT"
+	if start_copy; then saving=1; else drop_copy; fi
 	while IFS= read -r f; do
 		case "$f" in
 		"" | slot | launch_frontend.sh) continue ;;
 		esac
-		put "$f" || { log "update: could not move $f"; say "UPDATE FAILED"; return 1; }
+		swap "$f" || { log "update: could not move $f"; say "UPDATE FAILED"; return 1; }
 	done < "$NEW/.manifest"
 	for f in slot launch_frontend.sh; do
-		put "$f" || { log "update: could not move $f"; say "UPDATE FAILED"; return 1; }
+		swap "$f" || { log "update: could not move $f"; say "UPDATE FAILED"; return 1; }
 	done
 	$SYNC
-	(cd "$SYS" && find . -type f) | sed 's|^\./||' | while IFS= read -r f; do
-		grep -qxF "$f" "$NEW/.manifest" || rm -f "$SYS/$f"
-	done
-	find "$SYS" -mindepth 1 -type d -empty -delete 2>/dev/null
+	purge "$NEW/.manifest"
+	if [ -n "$saving" ] && [ ! -f "$TRIAL" ]; then
+		set_trial 0 || log "update: could not start the trial of $to"
+	fi
+	rm -f "$NEW/.manifest"
 	rm -rf "$NEW"
 	$SYNC
-	log "update applied"
+	log "update applied: $to"
 	say "UPDATE COMPLETE"
+	if [ -e "$NEW/.manifest" ]; then
+		log "update: could not clear System.new"
+		return 1
+	fi
 	exec /bin/sh "$SYS/launch_frontend.sh"
 }
 
+whole_copy() {
+	[ -s "$KEPT/slot" ] && [ -s "$KEPT/launch_frontend.sh" ] && [ -s "$OLD/manifest" ] || return 1
+	while IFS= read -r f; do
+		[ -e "$KEPT/$f" ] || return 1
+	done < "$OLD/manifest"
+}
+
+roll_back() {
+	to="$(version 2 "$OLD/versions")"
+	log "rollback: $to did not start in 3 tries, back to $(version 1 "$OLD/versions")"
+	say "RESTORING LAST VERSION"
+	while IFS= read -r f; do
+		case "$f" in
+		"" | slot | launch_frontend.sh) continue ;;
+		esac
+		put "$KEPT" "$f" || { log "rollback: could not move $f"; return 1; }
+	done < "$OLD/manifest"
+	for f in slot launch_frontend.sh; do
+		put "$KEPT" "$f" || { log "rollback: could not move $f"; return 1; }
+	done
+	$SYNC
+	purge "$OLD/manifest"
+	$SYNC
+	rm -f "$TRIAL"
+	$SYNC
+	if [ -e "$TRIAL" ]; then
+		log "rollback: could not clear the trial"
+		return 1
+	fi
+	rm -rf "$OLD"
+	log "rollback: done"
+	exec /bin/sh "$SYS/launch_frontend.sh"
+}
+
+# A rollback the power cut goes on before anything else.
+finish_rollback() {
+	[ "$(cat "$TRIAL" 2>/dev/null)" = back ] || return 0
+	if [ ! -s "$OLD/manifest" ]; then
+		log "rollback: the list of the old version is gone, staying on this one"
+		rm -f "$TRIAL"
+		return 0
+	fi
+	roll_back
+}
+
+# Counts this start. slot is given three; the next one goes back.
+check_trial() {
+	[ -f "$TRIAL" ] || return 0
+	case "$(cat "$TRIAL" 2>/dev/null)" in
+	0) next=1 ;;
+	1)
+		next=2
+		cp "$LOGS/slot.log" "$LOGS/slot-update.log" 2>/dev/null
+		;;
+	2) next=3 ;;
+	back) return 0 ;;
+	3)
+		if ! whole_copy; then
+			log "rollback: the copy is not whole, staying on this version"
+			rm -f "$TRIAL"
+			return 0
+		fi
+		to="$(version 2 "$OLD/versions")"
+		if [ "$to" != unknown ]; then
+			mkdir -p "$SD/Config" && echo "$to" > "$SD/Config/update-rejected" \
+				|| log "rollback: could not set $to aside"
+		fi
+		set_trial back || { log "rollback: could not begin"; return 1; }
+		roll_back
+		return
+		;;
+	*)
+		log "update: unreadable trial, counting again"
+		next=1
+		;;
+	esac
+	set_trial "$next" || log "update: could not count this start"
+}
+
+finish_rollback
 apply_update
+check_trial
 
 pid="$(cat "$RUN/slot-led.pid" 2>/dev/null)"
 if [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then
