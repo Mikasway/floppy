@@ -285,7 +285,8 @@ fn neighbouring_footer_legends_stay_well_apart() {
             let [cancel, picked, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
             let core = core_button_legends(ink);
             let rows: Vec<Vec<&UndoFace>> = vec![
-                // Controls with a key changed: the one row whose words come too close.
+                // Controls with a key changed: the widest row, the only one that may leave the
+                // even spread to keep two words apart.
                 vec![&back, &reset, &clear, &set],
                 vec![&back, &clear, &set],
                 vec![&finish, &page, &select],
@@ -300,8 +301,7 @@ fn neighbouring_footer_legends_stay_well_apart() {
             ];
             for room in [640.0, 720.0] {
                 for (i, row) in rows.iter().enumerate() {
-                    let shown = row;
-                    let (xs, scale, gaps) = spread(shown, room);
+                    let (xs, scale, gaps) = spread(row, room);
                     assert_eq!(scale, 1.0, "a spread row is squeezed on {room}");
                     for &(gap, word) in &gaps {
                         match word {
@@ -313,7 +313,7 @@ fn neighbouring_footer_legends_stay_well_apart() {
                     }
                     // Each button sits nearer its own word than the legend on its other side.
                     let mut leads = Vec::new();
-                    for (k, f) in shown.iter().enumerate() {
+                    for (k, f) in row.iter().enumerate() {
                         let ink = slot_ui::legend_ink(f).unwrap();
                         let other = match ink.button_first {
                             true => k.checked_sub(1).map(|j| gaps[j].0),
@@ -334,6 +334,7 @@ fn neighbouring_footer_legends_stay_well_apart() {
                     if ink_gaps(row, &even).iter().all(|&(g, w)| !w || g >= min_words) {
                         assert!(!moved, "row {i}, whose words fit, moved on {room}");
                     }
+                    assert!(i == 0 || !moved, "only the Controls row may leave the even spread");
                     if i == 0 {
                         controls.push((pixel, lang, room, gaps, moved, leads));
                     }
@@ -349,3 +350,57 @@ fn neighbouring_footer_legends_stay_well_apart() {
     println!("narrowest of every row: {parted} px round a button, {words} px between words");
 }
 
+/// Rows painted in columns `xs` of a face: first and one past the last.
+fn ink_rows(face: &UndoFace, xs: std::ops::Range<u32>) -> (u32, u32) {
+    let rows: Vec<u32> = (0..face.h).filter(|&y| painted(face, xs.clone(), y..y + 1)).collect();
+    (rows[0], rows[rows.len() - 1] + 1)
+}
+
+/// The button of a footer legend stands centred on its word's capitals, in either style. Pixel
+/// mode and the language are global: this test runs again in a process of its own.
+#[test]
+fn footer_buttons_sit_on_the_centre_of_their_capitals() {
+    const ALONE: &str = "SLOT_LEGEND_CENTRE_ALONE";
+    let name = "footer_buttons_sit_on_the_centre_of_their_capitals";
+    if std::env::var_os(ALONE).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--test-threads=1", "--nocapture"])
+            .env(ALONE, "1")
+            .env_remove("SLOT_LANG")
+            .output()
+            .expect("the test runs again on its own");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{said}{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        println!("{said}");
+        return;
+    }
+    slot_ui::i18n::set_lang(slot_ui::i18n::Lang::Fr);
+    for pixel in [false, true] {
+        slot_ui::text::set_pixel(pixel);
+        let [back, _, open, _, _, set, ..] = quick_legend_faces(footer_ink(false));
+        // RÉGLER keeps the baseline of RETOUR: the accent rises above, nothing drops below.
+        let bottom = |f: &UndoFace, xs: std::ops::Range<u32>| ink_rows(f, xs).1;
+        let set_word = slot_ui::legend_ink(&set).unwrap().start..set.w / 2;
+        let back_word = back.w / 2..back.w;
+        assert_eq!(bottom(&set, set_word), bottom(&back, back_word), "pixel={pixel}: two baselines");
+        // RETOUR and OUVRIR: capitals only, no accent, no descender.
+        for face in [&back, &open] {
+            let ink = slot_ui::legend_ink(face).unwrap();
+            let cols: Vec<u32> = (0..face.w).filter(|&x| painted(face, x..x + 1, 0..face.h)).collect();
+            let split = match ink.button_first {
+                true => cols.windows(2).find(|p| p[1] - p[0] > 1).unwrap()[1],
+                false => cols.windows(2).rev().find(|p| p[1] - p[0] > 1).unwrap()[1],
+            };
+            let (left, right) = (ink_rows(face, 0..split), ink_rows(face, split..face.w));
+            let (button, word) = if ink.button_first { (left, right) } else { (right, left) };
+            println!("pixel={pixel}: button rows {button:?}, capitals {word:?}");
+            let off = (button.0 + button.1).abs_diff(word.0 + word.1);
+            assert!(off <= 1, "pixel={pixel}: button {button:?} and capitals {word:?} {off}/2 px apart");
+        }
+    }
+    slot_ui::text::set_pixel(false);
+}

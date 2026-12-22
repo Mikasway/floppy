@@ -1939,7 +1939,6 @@ pub fn fetch_skip_legend(ink: [u8; 3]) -> UndoFace {
     with_hint(button_face(ButtonLegend::X), "Skip", Some(ink), false)
 }
 
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudioGlyph {
     A,
@@ -1998,9 +1997,24 @@ pub(crate) fn with_hint(
         false => (word.w + gap, 0),
     };
     blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
-    let text_y = h.saturating_sub(word.h) / 2;
+    let text_y = match (text::pixel(), button.h, ink) {
+        // The normal word's box keeps its line height: centre its capitals on the button instead.
+        (false, SLOT_H, Some(ink)) => capitals_on_button(&button, word.h, ink),
+        _ => None,
+    }
+    .unwrap_or(h.saturating_sub(word.h) / 2);
     blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
     UndoFace { rgba, w, h }
+}
+
+/// Where a normal-style word `word_h` tall goes so its capitals stand centred on the button's
+/// ink: the capitals of an H in the same face, so accents and descenders keep the baseline.
+fn capitals_on_button(button: &UndoFace, word_h: u32, ink: [u8; 3]) -> Option<u32> {
+    let cap = word_ink("H", ink);
+    let (button, cap) = (alpha_rows(&button.rgba, button.w)?, alpha_rows(&cap.rgba, cap.w)?);
+    let y = (button.start + button.end) as i32 - (cap.start + cap.end) as i32;
+    let y = (y + y.signum()) / 2;
+    (y >= 0 && y as u32 + word_h <= SLOT_H).then_some(y as u32)
 }
 
 pub(crate) fn button_face(which: ButtonLegend) -> UndoFace {

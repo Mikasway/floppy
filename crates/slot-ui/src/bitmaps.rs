@@ -690,9 +690,12 @@ pub(crate) enum ButtonLegend {
 fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
     const WIDTHS: [u32; 13] = [15, 15, 15, 15, 48, 15, 15, 21, 21, 43, 15, 15, 15];
     const ROW_H: u32 = 15;
+    // SELECT, the widest pill, fills its cell: one empty source column each side keeps it off the
+    // screen edge as the round buttons are. START stays as it is: the Visibility row would shrink.
+    const PAD: [u32; 13] = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
     static FACES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     let index = which as usize;
-    let width = WIDTHS[index];
+    let width = WIDTHS[index] + 2 * PAD[index];
     let faces = FACES.get_or_init(|| {
         let (atlas, stride, height) =
             decode_png_bytes(include_bytes!("../../../assets/buttonlegend_pixel_v3.png"))
@@ -703,7 +706,8 @@ fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
             .iter()
             .enumerate()
             .map(|(index, &width)| {
-                let w = width * 2;
+                let pad = PAD[index];
+                let w = (width + 2 * pad) * 2;
                 let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
                 let stride_bytes = (stride * 4) as usize;
                 let start = index * ROW_H as usize * stride_bytes;
@@ -712,8 +716,8 @@ fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
                 let ink_h = (rows.end - rows.start) * 2;
                 let top = pixel_footer_y(ink_h);
                 for y in 0..ink_h {
-                    for x in 0..w {
-                        let from = (((rows.start + y / 2) * stride + x / 2) * 4) as usize;
+                    for x in 2 * pad..w - 2 * pad {
+                        let from = (((rows.start + y / 2) * stride + x / 2 - pad) * 4) as usize;
                         let to = (((top + y) * w + x) * 4) as usize;
                         rgba[to..to + 4].copy_from_slice(&glyph[from..from + 4]);
                     }

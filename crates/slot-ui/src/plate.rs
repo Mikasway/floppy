@@ -11,13 +11,13 @@ pub const HINT_GAP: f32 = 14.0;
 pub const CAP_GAP: u32 = 5;
 /// Gap between a footer button and its word, tighter so the widest French row of four legends
 /// fits a 640 screen without being squeezed. The V3 buttons serve both styles, so does the gap.
-pub const PIXEL_FOOTER_GAP: u32 = 3;
+pub const FOOTER_GAP: u32 = 3;
 
-/// Gap between a footer legend's button and its word: [`PIXEL_FOOTER_GAP`] beside a V3 footer
+/// Gap between a footer legend's button and its word: [`FOOTER_GAP`] beside a V3 footer
 /// button, in either style, else [`CAP_GAP`].
 pub(crate) fn footer_gap(button_h: u32) -> u32 {
     match button_h == crate::bitmaps::SLOT_H {
-        true => PIXEL_FOOTER_GAP,
+        true => FOOTER_GAP,
         false => CAP_GAP,
     }
 }
