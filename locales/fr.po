@@ -1576,3 +1576,7 @@ msgstr "À mettre dans {}"
 
 msgid "Copy it to the card again"
 msgstr "Copiez-le à nouveau sur la carte"
+
+#. template
+msgid "Put them in {}"
+msgstr "À mettre dans {}"

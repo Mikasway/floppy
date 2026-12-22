@@ -1,5 +1,4 @@
-//! What keeps a game from starting, and the games a card holds twice. Read only: nothing here
-//! writes, renames or removes a file.
+//! What keeps a game from starting. Read only: nothing here writes, renames or removes a file.
 //!
 //! A game is only blamed for what is proven: the BIOS a core cannot do without (its own
 //! documentation says "Required"), a file its .cue or .m3u names and the card lacks, a .chd
@@ -20,6 +19,14 @@ const MAX_SHEET_BYTES: u64 = 256 * 1024;
 /// A disc has at most 99 tracks; a playlist, a handful of discs.
 const MAX_CUE_FILES: usize = 99;
 const MAX_M3U_DISCS: usize = 32;
+/// No more is reported for one game: past this, the card needs more than a notice.
+const MAX_BLOCKERS: usize = 100;
+/// A name longer than this cannot be on the card (FAT holds 255 UTF-16 units a name): it is
+/// neither looked for nor reported.
+const MAX_NAME_UNITS: usize = 255;
+const MAX_PATH_BYTES: usize = 1024;
+/// A romset's central directory is a few kilobytes: a larger one is not read.
+const MAX_ZIP_DIRECTORY: u64 = 4 * 1024 * 1024;
 
 /// One thing that keeps a game from starting. `folder` is where the missing file goes, from
 /// the card's root, with forward slashes and a trailing one ("Games/PS1/").
@@ -47,17 +54,41 @@ pub enum Blocker {
     Unreadable { file: String, folder: String },
 }
 
-/// What keeps `rom` from starting on `core`, empty when nothing is known against it.
+/// Everything `rom` lacks to play whole on `core`: its BIOS, every file its .cue names, every
+/// disc of its .m3u. For a report of the card; a launch asks [`launch_blockers`].
 pub fn check_game(root: &Path, rom: &Path, platform: Platform, core: Core) -> Vec<Blocker> {
+    check(root, rom, platform, core, Scope::Whole)
+}
+
+/// Only what keeps `rom` from starting at all on `core`: its BIOS, the disc it starts from and
+/// that disc's data. A missing music track or a missing second disc lets the game start, so
+/// neither is here; nor is a .cue beside its `.bin` of the same name, which the cores fall
+/// back to.
+pub fn launch_blockers(root: &Path, rom: &Path, platform: Platform, core: Core) -> Vec<Blocker> {
+    check(root, rom, platform, core, Scope::Start)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Scope {
+    Whole,
+    Start,
+}
+
+fn check(root: &Path, rom: &Path, platform: Platform, core: Core, scope: Scope) -> Vec<Blocker> {
     let mut found = Vec::new();
     bios(root, rom, platform, core, &mut found);
     match ext(rom).as_str() {
-        "cue" => cue(root, rom, &mut found),
-        "m3u" => m3u(root, rom, &mut found),
+        "cue" => cue(root, rom, scope, &mut found),
+        "m3u" => m3u(root, rom, scope, &mut found),
         "chd" => chd(root, rom, &mut found),
         _ => {}
     }
+    found.truncate(MAX_BLOCKERS);
     found
+}
+
+fn fits_a_name(name: &str) -> bool {
+    name.encode_utf16().take(MAX_NAME_UNITS + 1).count() <= MAX_NAME_UNITS
 }
 
 fn ext(path: &Path) -> String {
@@ -90,7 +121,8 @@ fn folder_of(root: &Path, dir: &Path) -> String {
 ///
 /// - Geolith: aes.zip or neogeo.zip in the system directory (docs.libretro.com/library/geolith).
 /// - FinalBurn Neo: neogeo.zip beside the romset, in `<system>/fbneo/` (the recommended place)
-///   or in the system directory (the core's README, "BIOS"), unless the set carries it.
+///   or in the system directory (the core's README, "BIOS"), unless the set carries it. Only
+///   a set that reads as a Neo Geo one is asked for it: the core plays other boards too.
 /// - FCEUmm and Nestopia, Famicom Disk System: disksys.rom in the system directory
 ///   (docs.libretro.com/library/fceumm and /nestopia).
 ///
@@ -107,8 +139,12 @@ fn bios(root: &Path, rom: &Path, platform: Platform, core: Core, found: &mut Vec
         (Platform::NeoGeo, Core::Fbneo) => {
             let fbneo = system.join("fbneo");
             let beside = rom.parent().is_some_and(|dir| has(dir, "neogeo.zip"));
-            let there = beside || has(&fbneo, "neogeo.zip") || has(&system, "neogeo.zip");
-            (&["neogeo.zip"], !there && !carries_neo_geo_bios(rom), fbneo)
+            let there = beside
+                || [&fbneo, &system]
+                    .iter()
+                    .any(|dir| has(dir, "neogeo.zip") || has(dir, "neogeo.7z"))
+                || rom.parent().is_some_and(|dir| has(dir, "neogeo.7z"));
+            (&["neogeo.zip"], !there && needs_neo_geo_bios(rom), fbneo)
         }
         (Platform::Nes, Core::Fceumm | Core::Nestopia) if ext(rom) == "fds" => {
             (&["disksys.rom"], !has(&system, "disksys.rom"), system.clone())
@@ -123,24 +159,71 @@ fn bios(root: &Path, rom: &Path, platform: Platform, core: Core, found: &mut Vec
     }
 }
 
-/// Whether a Neo Geo romset holds the BIOS itself (000-lo.lo is in every neogeo.zip), or
-/// cannot be listed: then it is not blamed for a BIOS it may hold.
-fn carries_neo_geo_bios(set: &Path) -> bool {
+/// Whether a romset is a Neo Geo one that does not hold the BIOS itself. A Neo Geo set has
+/// its program in a `.p1` and its sprites in a `.c1`; 000-lo.lo is in every neogeo.zip. A set
+/// that cannot be listed, or that reads as another board's, is not blamed: FinalBurn Neo
+/// plays those without neogeo.zip.
+fn needs_neo_geo_bios(set: &Path) -> bool {
     if !set.is_file() {
-        return true;
+        return false;
     }
-    let Some(zip) = std::fs::File::open(set)
-        .ok()
-        .and_then(|f| zip::ZipArchive::new(f).ok())
-    else {
-        return true;
+    let Some(names) = zip_names(set) else {
+        return false;
     };
-    let carried = zip.file_names().any(|n| {
-        n.rsplit(['/', '\\'])
-            .next()
-            .is_some_and(|n| n.eq_ignore_ascii_case("000-lo.lo"))
-    });
-    carried
+    let ends = |end: &str| names.iter().any(|n| n.ends_with(end));
+    ends(".p1") && ends(".c1") && !names.iter().any(|n| n == "000-lo.lo")
+}
+
+/// The names of the files a .zip lists, lowercased, without their folders. Read from its
+/// central directory alone, with a bound on every read: None for a zip64, a directory past
+/// [`MAX_ZIP_DIRECTORY`] or anything that is not laid out as a .zip.
+fn zip_names(path: &Path) -> Option<Vec<String>> {
+    use std::io::{Seek, SeekFrom};
+    const END: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
+    const ENTRY: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];
+    let mut file = std::fs::File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    // The end record is 22 bytes and a comment of at most 65535.
+    let tail_len = len.min(22 + 65_535);
+    file.seek(SeekFrom::Start(len - tail_len)).ok()?;
+    let mut tail = vec![0u8; tail_len as usize];
+    file.read_exact(&mut tail).ok()?;
+    let at = (0..=tail.len().checked_sub(22)?)
+        .rev()
+        .find(|&i| tail[i..i + 4] == END)?;
+    let u16_at = |bytes: &[u8], i: usize| {
+        bytes.get(i..i + 2).map(|b| u64::from(u16::from_le_bytes([b[0], b[1]])))
+    };
+    let u32_at = |bytes: &[u8], i: usize| {
+        bytes
+            .get(i..i + 4)
+            .map(|b| u64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])))
+    };
+    let entries = u16_at(&tail, at + 10)?;
+    let (size, offset) = (u32_at(&tail, at + 12)?, u32_at(&tail, at + 16)?);
+    if entries == 0xffff || size == 0xffff_ffff || offset == 0xffff_ffff {
+        return None;
+    }
+    if size > MAX_ZIP_DIRECTORY || offset.checked_add(size)? > len {
+        return None;
+    }
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let mut directory = vec![0u8; size as usize];
+    file.read_exact(&mut directory).ok()?;
+    let mut names = Vec::new();
+    let mut at = 0usize;
+    for _ in 0..entries {
+        if directory.get(at..at + 4)? != ENTRY {
+            return None;
+        }
+        let name_len = u16_at(&directory, at + 28)? as usize;
+        let skipped = u16_at(&directory, at + 30)? as usize + u16_at(&directory, at + 32)? as usize;
+        let name = directory.get(at + 46..at + 46 + name_len)?;
+        let bare = name.rsplit(|b| *b == b'/' || *b == b'\\').next().unwrap_or(name);
+        names.push(String::from_utf8_lossy(bare).to_ascii_lowercase());
+        at += 46 + name_len + skipped;
+    }
+    Some(names)
 }
 
 /// The first bytes of a sheet (.cue, .m3u), or None when it is not a plain file that reads.
@@ -168,7 +251,7 @@ fn unreadable(root: &Path, file: &Path, found: &mut Vec<Blocker>) {
 /// A name written in the sheet, as a path under the sheet's folder: None when it is absolute,
 /// climbs out with "..", or was garbled by the sheet's encoding.
 fn inside(written: &str) -> Option<PathBuf> {
-    if written.is_empty() || written.contains('\u{fffd}') {
+    if written.is_empty() || written.contains('\u{fffd}') || written.len() > MAX_PATH_BYTES {
         return None;
     }
     let slashed = written.replace('\\', "/");
@@ -180,6 +263,7 @@ fn inside(written: &str) -> Option<PathBuf> {
         match part {
             "" | "." => {}
             ".." => return None,
+            name if !fits_a_name(name) => return None,
             name => path.push(name),
         }
     }
@@ -196,7 +280,7 @@ fn cue_file(line: &str) -> Option<&str> {
     let rest = line.get(..4).filter(|k| k.eq_ignore_ascii_case("FILE"))?;
     let rest = line[rest.len()..].strip_prefix([' ', '\t'])?.trim();
     if let Some(quoted) = rest.strip_prefix('"') {
-        return quoted.rfind('"').map(|end| &quoted[..end]);
+        return quoted.find('"').map(|end| &quoted[..end]);
     }
     match rest.rsplit_once([' ', '\t']) {
         Some((name, _type)) => Some(name.trim()),
@@ -209,14 +293,23 @@ fn cue_track(line: &str) -> Option<u32> {
     line[rest.len()..].split_whitespace().next()?.parse().ok()
 }
 
-fn cue(root: &Path, sheet_path: &Path, found: &mut Vec<Blocker>) {
+/// The image a core falls back to when a .cue does not lead to its data: the same name with
+/// the extension of an image (PCSX ReARMed tries these four).
+fn image_beside(sheet_path: &Path) -> bool {
+    ["bin", "BIN", "img", "IMG"]
+        .iter()
+        .any(|ext| sheet_path.with_extension(ext).is_file())
+}
+
+fn cue(root: &Path, sheet_path: &Path, scope: Scope, found: &mut Vec<Blocker>) {
     let Some(text) = sheet(sheet_path) else {
         return unreadable(root, sheet_path, found);
     };
     let dir = sheet_path.parent().unwrap_or(root);
     // Each file the sheet names, with the first track it holds.
     let mut files: Vec<(&str, Option<u32>)> = Vec::new();
-    for line in text.lines() {
+    // A sheet may end its lines with a lone carriage return.
+    for line in text.split(['\n', '\r']) {
         let line = line.trim_start_matches('\u{feff}').trim();
         if let Some(name) = cue_file(line) {
             if files.len() == MAX_CUE_FILES {
@@ -227,14 +320,26 @@ fn cue(root: &Path, sheet_path: &Path, found: &mut Vec<Blocker>) {
             last.1.get_or_insert(track);
         }
     }
+    // To start, a disc needs its first file, the data; and a core that does not find it
+    // tries the image of the sheet's own name.
+    if scope == Scope::Start {
+        if image_beside(sheet_path) {
+            return;
+        }
+        files.truncate(1);
+    }
     if files.is_empty() {
         return unreadable(root, sheet_path, found);
     }
     let mut seen = std::collections::HashSet::new();
     for (written, track) in files {
         let file = bare(written);
-        // The name garbled by the sheet's encoding cannot be compared with the card's.
-        if file.is_empty() || written.contains('\u{fffd}') || !seen.insert(file.to_lowercase()) {
+        // The name garbled by the sheet's encoding cannot be compared with the card's, and
+        // one too long for the card was never a file of it.
+        if file.is_empty() || written.contains('\u{fffd}') || !fits_a_name(file) {
+            continue;
+        }
+        if !seen.insert(file.to_lowercase()) {
             continue;
         }
         // As written when it stays under the sheet's folder, else beside the sheet: a sheet
@@ -252,13 +357,13 @@ fn cue(root: &Path, sheet_path: &Path, found: &mut Vec<Blocker>) {
     }
 }
 
-fn m3u(root: &Path, list: &Path, found: &mut Vec<Blocker>) {
+fn m3u(root: &Path, list: &Path, scope: Scope, found: &mut Vec<Blocker>) {
     let Some(text) = sheet(list) else {
         return unreadable(root, list, found);
     };
     let dir = list.parent().unwrap_or(root);
-    let discs: Vec<&str> = text
-        .lines()
+    let mut discs: Vec<&str> = text
+        .split(['\n', '\r'])
         .map(|line| line.trim_start_matches('\u{feff}').trim())
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         // RetroArch's `file|label` names a disc with a label after the bar.
@@ -269,11 +374,20 @@ fn m3u(root: &Path, list: &Path, found: &mut Vec<Blocker>) {
     if discs.is_empty() {
         return unreadable(root, list, found);
     }
+    // The game starts from its first disc: the others are asked for when it wants them.
+    if scope == Scope::Start {
+        discs.truncate(1);
+    }
+    let mut seen = std::collections::HashSet::new();
     for written in discs {
-        // A line that leaves the game's folder is neither opened nor blamed.
+        // A line that leaves the game's folder is neither opened nor blamed, and a disc
+        // listed twice is read once.
         let Some(rel) = inside(written) else {
             continue;
         };
+        if !seen.insert(written.replace('\\', "/").to_lowercase()) {
+            continue;
+        }
         let disc = dir.join(&rel);
         if !disc.is_file() {
             found.push(Blocker::M3uDisc {
@@ -284,7 +398,7 @@ fn m3u(root: &Path, list: &Path, found: &mut Vec<Blocker>) {
             continue;
         }
         match ext(&disc).as_str() {
-            "cue" => cue(root, &disc, found),
+            "cue" => cue(root, &disc, scope, found),
             "chd" => chd(root, &disc, found),
             _ => {}
         }
@@ -321,73 +435,5 @@ fn chd_header_reads(path: &Path) -> bool {
 fn chd(root: &Path, path: &Path, found: &mut Vec<Blocker>) {
     if !chd_header_reads(path) {
         unreadable(root, path, found);
-    }
-}
-
-/// The games of the card that hold the very same bytes under different names, a group for
-/// each content, in the order of their paths. Empty files are nobody's twins.
-///
-/// This reads every game the card holds, twins to their last byte: it is for a report asked
-/// for, never for the start or a launch.
-pub fn duplicates(root: &Path) -> Vec<Vec<PathBuf>> {
-    let mut by_size: std::collections::BTreeMap<u64, Vec<PathBuf>> = Default::default();
-    for platform in Platform::ALL {
-        let dir = root.join("Games").join(platform.dir_name());
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if crate::scan::is_hidden(&path) || !platform.accepts(&path) {
-                continue;
-            }
-            // Never a link, a pipe or a device: only the card's own plain files are read.
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if meta.is_file() && meta.len() > 0 {
-                by_size.entry(meta.len()).or_default().push(path);
-            }
-        }
-    }
-    let mut groups = Vec::new();
-    for (_, mut same_size) in by_size {
-        if same_size.len() < 2 {
-            continue;
-        }
-        same_size.sort();
-        same_size.dedup();
-        // Each file joins the first group whose bytes it shares.
-        let mut alike: Vec<Vec<PathBuf>> = Vec::new();
-        for path in same_size {
-            match alike.iter_mut().find(|group| same_bytes(&group[0], &path)) {
-                Some(group) => group.push(path),
-                None => alike.push(vec![path]),
-            }
-        }
-        groups.extend(alike.into_iter().filter(|group| group.len() > 1));
-    }
-    groups.sort();
-    groups
-}
-
-/// Whether two files of the same length hold the same bytes. A file that cannot be read is
-/// nobody's twin.
-fn same_bytes(a: &Path, b: &Path) -> bool {
-    let (Ok(mut a), Ok(mut b)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
-        return false;
-    };
-    let (mut left, mut right) = (vec![0u8; 64 * 1024], vec![0u8; 64 * 1024]);
-    loop {
-        let Ok(n) = a.read(&mut left) else {
-            return false;
-        };
-        if n == 0 {
-            // The other must end here too.
-            return matches!(b.read(&mut right[..1]), Ok(0));
-        }
-        if b.read_exact(&mut right[..n]).is_err() || left[..n] != right[..n] {
-            return false;
-        }
     }
 }

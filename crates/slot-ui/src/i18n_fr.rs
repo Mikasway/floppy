@@ -528,4 +528,5 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("Achievements are on for {}.", "Succès activés pour {}."),
     ("{n} files are missing", "Il manque {n} fichiers"),
     ("Put it in {}", "À mettre dans {}"),
+    ("Put them in {}", "À mettre dans {}"),
 ];

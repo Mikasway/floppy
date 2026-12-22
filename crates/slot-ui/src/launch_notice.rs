@@ -34,7 +34,14 @@ impl LaunchNotice {
     /// The notice for what [`slot_store::check_game`] found: the first of them by name, the
     /// others counted. None when nothing keeps the game from starting.
     pub fn of(blockers: &[Blocker]) -> Option<LaunchNotice> {
-        let put_in = |folder: &str| format!("Put it in {folder}");
+        let missing = blockers
+            .iter()
+            .filter(|b| !matches!(b, Blocker::Unreadable { .. }))
+            .count();
+        let put_in = |folder: &str| match missing {
+            1 => format!("Put it in {folder}"),
+            _ => format!("Put them in {folder}"),
+        };
         let (named, advice) = match blockers.first()? {
             Blocker::Bios { any_of, folder } => (either(any_of), put_in(folder)),
             Blocker::CueFile { file, folder, .. } => (file.clone(), put_in(folder)),
@@ -47,10 +54,6 @@ impl LaunchNotice {
                 });
             }
         };
-        let missing = blockers
-            .iter()
-            .filter(|b| !matches!(b, Blocker::Unreadable { .. }))
-            .count();
         let title = match missing {
             1 => "A file is missing".to_string(),
             n => format!("{n} files are missing"),
@@ -80,26 +83,39 @@ fn widest(font: &fontdue::Font, layout: &text::Layout) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// The file's name on one line at full size. Too long, the name is cut and its extension
-/// kept: "A VERY LONG NA...(TRACK 02).BIN" would hide which track, so the end goes last.
+/// The most of a name's start and of its end that are ever laid out: a name read from a
+/// sheet can be any length, and the line holds some forty letters.
+const HEAD_MAX: usize = 64;
+const TAIL_MAX: usize = 24;
+const TAIL_MIN: usize = 10;
+
+/// The file's name on one line at full size. Too long, it is cut in the middle: its end says
+/// which disc and which track ("FINAL FANTASY VII - INT...(TRACK 02).BIN"), so the end stays.
 fn named_line(font: &fontdue::Font, named: &str) -> text::Layout {
     let room = NOTICE_W as f32 - 2.0 * SIDE;
-    let (name, ext) = match named.rsplit_once('.') {
-        Some((name, ext)) if !name.is_empty() && !ext.contains(' ') => (name, format!(".{ext}")),
-        _ => (named, String::new()),
-    };
-    let mut kept: Vec<char> = name.chars().collect();
-    let mut cut = "";
+    // Laid out with room to spare, then measured: fitting would cut the end of it.
+    let set = |said: &str| lettering::fit_verbatim(font, said, f32::MAX, 1, LINE_PX, LINE_PX);
+    let chars: Vec<char> = named.chars().collect();
+    if chars.len() <= HEAD_MAX + TAIL_MAX {
+        let whole = set(named);
+        if widest(font, &whole) <= room {
+            return whole;
+        }
+    }
+    // From its last bracket when that is near the end, else its last few letters.
+    let tail_from = chars
+        .iter()
+        .rposition(|c| *c == '(')
+        .filter(|at| chars.len() - at <= TAIL_MAX)
+        .unwrap_or(chars.len().saturating_sub(TAIL_MIN));
+    let tail: String = chars[tail_from..].iter().collect();
+    let mut head: Vec<char> = chars[..tail_from.min(HEAD_MAX)].to_vec();
     loop {
-        let name: String = kept.iter().collect();
-        let said = format!("{}{cut}{ext}", name.trim_end());
-        // Laid out with room to spare, then measured: fitting would cut the end of it.
-        let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, LINE_PX, LINE_PX);
-        if widest(font, &layout) <= room || kept.pop().is_none() {
+        let start: String = head.iter().collect();
+        let layout = set(&format!("{}...{tail}", start.trim_end()));
+        if widest(font, &layout) <= room || head.pop().is_none() {
             return layout;
         }
-        // With the dot of the extension, an ellipsis.
-        cut = "..";
     }
 }
 

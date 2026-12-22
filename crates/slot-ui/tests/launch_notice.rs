@@ -102,7 +102,7 @@ fn each_kind_says_what_is_missing_and_where_it_goes() {
     );
     assert_eq!(
         said(&[cue("Rayman (Track 2).bin"), cue("Rayman (Track 3).bin"), unreadable()]),
-        own("2 files are missing", "Rayman (Track 2).bin", "Put it in Games/PS1/")
+        own("2 files are missing", "Rayman (Track 2).bin", "Put them in Games/PS1/")
     );
     assert_eq!(
         said(&[Blocker::M3uDisc {
@@ -173,7 +173,8 @@ fn a_long_name_is_cut_before_its_extension_and_the_words_stay_whole() {
         let [title, named, advice] = launch_notice_lines(&LaunchNotice::of(&[cue(long)]).unwrap());
         assert_eq!(title, "IL MANQUE UN FICHIER");
         assert!(named.starts_with("FINAL FANTASY VII"), "{named}");
-        assert!(named.ends_with("...BIN") && !named.ends_with("....BIN"), "{named}");
+        // The end of the name says which disc and which track: it is what stays.
+        assert!(named.ends_with("...(TRACK 02).BIN"), "{named}");
         assert_eq!(advice, "À METTRE DANS GAMES/PS1/");
         let short = launch_notice_lines(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
         assert_eq!(short[1], "RAYMAN (TRACK 2).BIN");
@@ -233,5 +234,20 @@ fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
         hud.hush_notice();
         hud.draw(canvas, 20_100, &mut out);
         assert!(out.is_empty(), "still there once hushed");
+    }
+}
+
+#[test]
+fn a_name_of_any_length_is_drawn_at_once() {
+    for pixel in [false, true] {
+        let _mode = mode(Lang::Fr, pixel);
+        let began = std::time::Instant::now();
+        for huge in ["a ".repeat(100_000) + ".bin", "x.".to_string() + &"y".repeat(200_000), "\u{2003}".repeat(50_000)] {
+            let notice = LaunchNotice::of(&[cue(&huge)]).unwrap();
+            let width = launch_notice_ink_width(&notice);
+            assert!(width <= NOTICE_W as f32 - 16.0, "{width} px");
+            assert_eq!((launch_notice_face(&notice).w, launch_notice_face(&notice).h), launch_notice_box());
+        }
+        assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
     }
 }

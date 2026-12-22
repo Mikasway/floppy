@@ -1556,6 +1556,12 @@ impl App {
                 if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
                     *resumed = true;
                     *t = INSERT_S;
+                } else {
+                    // The game can no longer start: it said why, and the shelf is shown as
+                    // with no game seated.
+                    self.state.cart = None;
+                    self.state.cart_platform = None;
+                    self.name_pending = true;
                 }
             }
             None => {
@@ -10530,6 +10536,8 @@ impl App {
         // A game that cannot start says why and stays on the shelf.
         self.launch_notice = self.launch_blocked(at);
         if self.launch_notice.is_some() {
+            // A held A asks once: the game is not asked for again at every frame.
+            self.play_held = None;
             self.hud.notify(self.now());
             return self.refuse();
         }
@@ -10572,15 +10580,19 @@ impl App {
             true => cart.rom.clone(),
             false => root.join(&cart.rom),
         };
-        let blockers = slot_store::check_game(root, &rom, cart.platform, core);
+        let blockers = slot_store::launch_blockers(root, &rom, cart.platform, core);
         eprintln!(
             "slot: launch: checked {} in {:.1} ms, {} against it",
             cart.stem,
             began.elapsed().as_secs_f64() * 1e3,
             blockers.len()
         );
-        for blocker in &blockers {
+        // A sheet can name a hundred files: the log keeps the first few.
+        for blocker in blockers.iter().take(5) {
             eprintln!("slot: launch: {blocker:?}");
+        }
+        if blockers.len() > 5 {
+            eprintln!("slot: launch: and {} more", blockers.len() - 5);
         }
         slot_ui::LaunchNotice::of(&blockers)
     }

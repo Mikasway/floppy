@@ -2,7 +2,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use slot_store::{check_game, duplicates, Blocker, Core, Platform};
+use slot_store::{check_game, duplicates, launch_blockers, Blocker, Core, Platform};
 
 fn card() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
@@ -311,7 +311,7 @@ fn geolith_asks_for_one_of_its_two_bios() {
 fn fbneo_asks_for_neogeo_zip_wherever_it_reads_it() {
     let card = card();
     let root = card.path();
-    let set = zip_with(root, "Games/NEOGEO/mslug.zip", &["201-p1.p1", "201-s1.s1"]);
+    let set = zip_with(root, "Games/NEOGEO/mslug.zip", &["201-p1.p1", "201-s1.s1", "201-c1.c1"]);
     assert_eq!(
         check_game(root, &set, Platform::NeoGeo, Core::Fbneo),
         vec![Blocker::Bios {
@@ -319,7 +319,12 @@ fn fbneo_asks_for_neogeo_zip_wherever_it_reads_it() {
             folder: "BIOS/fbneo/".into(),
         }]
     );
-    for place in ["BIOS/fbneo/neogeo.zip", "BIOS/neogeo.zip", "Games/NEOGEO/neogeo.zip"] {
+    for place in [
+        "BIOS/fbneo/neogeo.zip",
+        "BIOS/neogeo.zip",
+        "Games/NEOGEO/neogeo.zip",
+        "BIOS/fbneo/neogeo.7z",
+    ] {
         put(root, place, b"zip");
         assert_eq!(
             check_game(root, &set, Platform::NeoGeo, Core::Fbneo),
@@ -334,8 +339,15 @@ fn fbneo_asks_for_neogeo_zip_wherever_it_reads_it() {
 fn a_romset_that_carries_its_own_bios_asks_for_none() {
     let card = card();
     let root = card.path();
-    let set = zip_with(root, "Games/NEOGEO/full.zip", &["201-p1.p1", "000-lo.lo", "sp-s2.sp1"]);
+    let set = zip_with(
+        root,
+        "Games/NEOGEO/full.zip",
+        &["201-p1.p1", "201-c1.c1", "roms/000-LO.LO", "sp-s2.sp1"],
+    );
     assert_eq!(check_game(root, &set, Platform::NeoGeo, Core::Fbneo), vec![]);
+    // FinalBurn Neo plays other boards from the same folder: they need no Neo Geo BIOS.
+    let other = zip_with(root, "Games/NEOGEO/sf2.zip", &["sf2_29b.bin", "sf2.03", "sf2_9.bin"]);
+    assert_eq!(check_game(root, &other, Platform::NeoGeo, Core::Fbneo), vec![]);
     // A set that cannot be listed is not blamed for a BIOS it may hold.
     let broken = put(root, "Games/NEOGEO/broken.zip", b"not a zip");
     assert_eq!(check_game(root, &broken, Platform::NeoGeo, Core::Fbneo), vec![]);
@@ -430,15 +442,123 @@ fn a_launch_check_costs_next_to_nothing() {
         ));
     }
     let cue = put(root, "Games/PS1/Long.cue", sheet.as_bytes());
-    let set = zip_with(root, "Games/NEOGEO/mslug.zip", &["201-p1.p1"; 1]);
-    put(root, "BIOS/fbneo/neogeo.zip", b"zip");
+    // No BIOS on the card: the romset itself is listed, the dearest case.
+    let names: Vec<String> = (0..60).map(|n| format!("201-c{n}.c1")).chain(["201-p1.p1".into()]).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let set = zip_with(root, "Games/NEOGEO/mslug.zip", &names);
     let began = std::time::Instant::now();
     const RUNS: u32 = 50;
     for _ in 0..RUNS {
         assert!(check_game(root, &cue, Platform::Ps1, Core::Pcsx).is_empty());
-        assert!(check_game(root, &set, Platform::NeoGeo, Core::Fbneo).is_empty());
+        assert!(launch_blockers(root, &cue, Platform::Ps1, Core::Pcsx).is_empty());
+        assert_eq!(launch_blockers(root, &set, Platform::NeoGeo, Core::Fbneo).len(), 1);
     }
-    let each = began.elapsed() / (RUNS * 2);
-    println!("check_game: {:.3} ms a game (40-track cue, Neo Geo set)", each.as_secs_f64() * 1e3);
-    assert!(each.as_millis() < 50, "{each:?} a game");
+    let each = began.elapsed() / (RUNS * 3);
+    println!("a check: {:.3} ms a game (40-track cue whole and at launch, Neo Geo set listed)", each.as_secs_f64() * 1e3);
+    // A wide margin: this guards against reading the card, not against a busy machine.
+    assert!(each.as_millis() < 500, "{each:?} a game");
+}
+
+const TWO_TRACKS: &[u8] = b"FILE \"Game (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"Game (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n";
+
+#[test]
+fn a_launch_is_only_stopped_by_what_keeps_the_game_from_starting() {
+    let card = card();
+    let root = card.path();
+    let cue = put(root, "Games/PS1/Game.cue", TWO_TRACKS);
+    put(root, "Games/PS1/Game (Track 1).bin", b"data");
+    // The music is missing: the report says so, the game still starts.
+    assert_eq!(check_game(root, &cue, Platform::Ps1, Core::Pcsx).len(), 1);
+    assert_eq!(launch_blockers(root, &cue, Platform::Ps1, Core::Pcsx), vec![]);
+    // The data is missing: it cannot start.
+    fs::remove_file(root.join("Games/PS1/Game (Track 1).bin")).unwrap();
+    assert_eq!(
+        launch_blockers(root, &cue, Platform::Ps1, Core::Pcsx),
+        vec![Blocker::CueFile {
+            cue: "Game.cue".into(),
+            file: "Game (Track 1).bin".into(),
+            track: Some(1),
+            folder: "Games/PS1/".into(),
+        }]
+    );
+    // The cores fall back to the image of the sheet's own name.
+    put(root, "Games/PS1/Game.bin", b"data");
+    assert_eq!(launch_blockers(root, &cue, Platform::Ps1, Core::Pcsx), vec![]);
+    let bare = put(root, "Games/PS1/Bare.cue", b"REM no file line\n");
+    assert_eq!(launch_blockers(root, &bare, Platform::Ps1, Core::Pcsx).len(), 1);
+    put(root, "Games/PS1/Bare.img", b"data");
+    assert_eq!(launch_blockers(root, &bare, Platform::Ps1, Core::Pcsx), vec![]);
+}
+
+#[test]
+fn a_launch_asks_only_for_the_first_disc_of_a_playlist() {
+    let card = card();
+    let root = card.path();
+    let m3u = put(
+        root,
+        "Games/PS1/Saga.m3u",
+        b"Saga (Disc 1).cue\nSaga (Disc 2).chd\nSaga (Disc 3).cue\n",
+    );
+    put(root, "Games/PS1/Saga (Disc 1).cue", b"FILE \"Saga (Disc 1).bin\" BINARY\n");
+    put(root, "Games/PS1/Saga (Disc 1).bin", b"data");
+    put(root, "Games/PS1/Saga (Disc 3).cue", b"FILE \"gone.bin\" BINARY\n");
+    assert_eq!(check_game(root, &m3u, Platform::Ps1, Core::Pcsx).len(), 2);
+    assert_eq!(launch_blockers(root, &m3u, Platform::Ps1, Core::Pcsx), vec![]);
+    fs::remove_file(root.join("Games/PS1/Saga (Disc 1).bin")).unwrap();
+    assert_eq!(
+        launch_blockers(root, &m3u, Platform::Ps1, Core::Pcsx),
+        vec![Blocker::CueFile {
+            cue: "Saga (Disc 1).cue".into(),
+            file: "Saga (Disc 1).bin".into(),
+            track: None,
+            folder: "Games/PS1/".into(),
+        }]
+    );
+    fs::remove_file(root.join("Games/PS1/Saga (Disc 1).cue")).unwrap();
+    assert_eq!(
+        launch_blockers(root, &m3u, Platform::Ps1, Core::Pcsx),
+        vec![Blocker::M3uDisc {
+            m3u: "Saga.m3u".into(),
+            disc: "Saga (Disc 1).cue".into(),
+            folder: "Games/PS1/".into(),
+        }]
+    );
+}
+
+#[test]
+fn a_sheet_with_lone_carriage_returns_reads_line_by_line() {
+    let card = card();
+    let root = card.path();
+    put(root, "Games/PS1/a.bin", b"data");
+    put(root, "Games/PS1/b.bin", b"audio");
+    let cue = put(
+        root,
+        "Games/PS1/Mac.cue",
+        b"FILE \"a.bin\" BINARY\r  TRACK 01 MODE2/2352\rFILE \"b.bin\" BINARY\r  TRACK 02 AUDIO\r",
+    );
+    assert_eq!(check_game(root, &cue, Platform::Ps1, Core::Pcsx), vec![]);
+    let m3u = put(root, "Games/PS1/Mac.m3u", b"Mac.cue\rMac.cue\r");
+    assert_eq!(check_game(root, &m3u, Platform::Ps1, Core::Pcsx), vec![]);
+}
+
+#[test]
+fn a_hostile_sheet_costs_nothing_and_blames_nothing_it_cannot_name() {
+    let card = card();
+    let root = card.path();
+    // A name no card can hold, 200 KB of it, with spaces.
+    let mut sheet = b"FILE \"".to_vec();
+    sheet.extend(b"a ".repeat(100_000));
+    sheet.extend(b".bin\" BINARY\n  TRACK 01 MODE2/2352\n");
+    let cue = put(root, "Games/PS1/Huge.cue", &sheet);
+    let began = std::time::Instant::now();
+    assert_eq!(check_game(root, &cue, Platform::Ps1, Core::Pcsx), vec![]);
+    let mut list = b"a ".repeat(100_000);
+    list.extend(b".chd\n");
+    let m3u = put(root, "Games/PS1/Huge.m3u", &list);
+    assert_eq!(check_game(root, &m3u, Platform::Ps1, Core::Pcsx), vec![]);
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+    // The same broken disc listed again and again is one broken disc.
+    put(root, "Games/PS1/Disc.cue", b"FILE \"gone.bin\" BINARY\n");
+    let again = put(root, "Games/PS1/Again.m3u", b"Disc.cue\nDisc.cue\ndisc.CUE\n");
+    assert_eq!(check_game(root, &again, Platform::Ps1, Core::Pcsx).len(), 1);
 }

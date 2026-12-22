@@ -1576,3 +1576,7 @@ msgstr ""
 
 msgid "Copy it to the card again"
 msgstr ""
+
+#. template
+msgid "Put them in {}"
+msgstr ""
