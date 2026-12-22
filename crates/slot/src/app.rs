@@ -5039,13 +5039,14 @@ impl App {
             return false;
         };
         let own = self.snapshot.as_ref().is_some_and(|s| s.save_ram_trusted());
-        let game = match (own, self.link_client_id()) {
+        // Only the joiner of a cable link runs another console's game.
+        let joined = self.link_player.is_some_and(|p| p != 0);
+        let game = match (own, joined) {
             (true, _) => link_save::Game::Own,
-            // Only a joiner runs another console's game.
-            (false, Some(0) | None) => link_save::Game::Unknown,
-            (false, Some(_)) => link_save::Game::Hosts {
+            (false, true) => link_save::Game::Hosts {
                 before: before.as_deref(),
             },
+            (false, false) => link_save::Game::Unknown,
         };
         link_save::end(job, game, &self.held_saves, &self.card_writes)
     }
@@ -5598,6 +5599,10 @@ impl App {
 
     pub fn take_link_reload(&mut self) -> Option<(String, &'static str)> {
         self.link_reload.take()
+    }
+
+    pub fn set_link_player(&mut self, player: Option<u8>) {
+        self.link_player = player;
     }
 
     pub fn link_player(&self) -> Option<u8> {

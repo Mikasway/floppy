@@ -175,3 +175,13 @@ Décisions du round 1 :
   `flush_resume` — si faux : rien de perdu, seulement pas de ligne « safe » sur ces fins.
 - 2026-12-22 « safe » refusé dès qu'une sauvegarde quelconque attend la carte (pas seulement celle du
   jeu lié) — plus simple et plus prudent — si faux : une ligne en moins.
+
+## Round 2 (relectures sur 6f53e6b4 : code PASS, sécurité PASS, deux mineurs et une preuve)
+
+- [x] G1. « safe » par comparaison avec le début de session réservé à l'invité d'un lien CÂBLE
+  (`link_player` posé et non nul). Un invité de lien par paquets garde son jeu : cœur non fiable =
+  jamais « safe ». Accès de test `App::set_link_player`.
+- [x] G2. Aide de test `NoWrites` sous Unix : si le dossier accepte encore une écriture (root), le
+  test se saute avec un message au lieu d'échouer.
+- [x] G3. Preuve : avec `cable.rs` de 07a96ad9, le test de l'hôte qui reçoit un état échoue sur
+  « the host tried to load what its joiner sent » (`unserialize` appelé, donc `same_bios` passé).

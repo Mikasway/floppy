@@ -176,6 +176,7 @@ fn a_save_made_just_before_a_link_ends_is_on_the_card_as_it_ends() {
 fn the_joiner_of_a_cable_link_writes_nothing_of_the_hosts_game() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let (mut a, game) = playing(d.path(), 7);
+    a.set_link_player(Some(1));
     a.begin_link(1);
     let file = d.path().join(persist::sav_name(GBA, "Emerald"));
     let before = std::fs::read(&file).unwrap();
@@ -244,6 +245,7 @@ fn a_save_the_card_refused_is_never_called_safe() {
 fn a_joiner_whose_save_changed_under_the_link_is_not_told_it_is_safe() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let (mut a, game) = playing(d.path(), 7);
+    a.set_link_player(Some(1));
     a.begin_link(1);
     game.own.store(false, Ordering::Release);
     std::fs::write(d.path().join(persist::sav_name(GBA, "Emerald")), [1; 32]).unwrap();
@@ -310,7 +312,8 @@ struct NoWrites {
 }
 
 impl NoWrites {
-    fn on(root: &Path) -> NoWrites {
+    /// `None` when the folder still takes a write: root is refused nothing.
+    fn on(root: &Path) -> Option<NoWrites> {
         let dir = root.join("Saves/GBA");
         #[cfg(windows)]
         {
@@ -321,13 +324,19 @@ impl NoWrites {
                 .share_mode(1)
                 .open(dir.join("Emerald.sav"))
                 .unwrap();
-            NoWrites { _held: held }
+            Some(NoWrites { _held: held })
         }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-            NoWrites { dir }
+            let held = NoWrites { dir };
+            let probe = held.dir.join(".probe");
+            if std::fs::write(&probe, b"").is_ok() {
+                let _ = std::fs::remove_file(&probe);
+                return None;
+            }
+            Some(held)
         }
     }
 }
@@ -347,8 +356,12 @@ fn a_joiner_whose_own_save_never_reached_the_card_is_not_told_it_is_safe() {
     let file = d.path().join(persist::sav_name(GBA, "Emerald"));
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, [5; 32]).unwrap();
-    let card = NoWrites::on(d.path());
+    let Some(card) = NoWrites::on(d.path()) else {
+        eprintln!("skipped: this user writes where it may not, nothing refuses the save");
+        return;
+    };
 
+    a.set_link_player(Some(1));
     a.begin_link(1);
     assert_eq!(on_card(d.path()), Some(vec![5; 32]), "the card took it");
     game.own.store(false, Ordering::Release);
@@ -415,4 +428,17 @@ fn a_state_taken_as_the_hosts_game_came_in_is_not_pushed_as_a_save_state() {
         ring.list().unwrap().is_empty(),
         "the host's game was pushed as a state of this one"
     );
+}
+
+#[test]
+fn a_joiner_that_keeps_its_own_game_and_is_not_trusted_is_never_told_it_is_safe() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, game) = playing(d.path(), 7);
+    // A packet link: no cable player, each console runs its own game.
+    assert_eq!(a.link_player(), None);
+    a.begin_link(1);
+    game.own.store(false, Ordering::Release);
+    drops(&mut a);
+    assert_eq!(on_card(d.path()), Some(vec![7; 32]), "the card changed");
+    assert_eq!(a.toast(), Some(Toast::CableLoose));
 }
