@@ -173,7 +173,7 @@ fn a_long_name_is_cut_before_its_extension_and_the_words_stay_whole() {
         let [title, named, advice] = launch_notice_lines(&LaunchNotice::of(&[cue(long)]).unwrap());
         assert_eq!(title, "IL MANQUE UN FICHIER");
         assert!(named.starts_with("FINAL FANTASY VII"), "{named}");
-        assert!(named.ends_with("....BIN"), "{named}");
+        assert!(named.ends_with("...BIN") && !named.ends_with("....BIN"), "{named}");
         assert_eq!(advice, "À METTRE DANS GAMES/PS1/");
         let short = launch_notice_lines(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
         assert_eq!(short[1], "RAYMAN (TRACK 2).BIN");
@@ -209,7 +209,18 @@ fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
             ]
         );
         assert_eq!(x + w / 2.0, canvas.w / 2.0, "off centre");
-        assert_eq!(y + h / 2.0, canvas.h / 2.0, "off centre");
+        // The ink, not the face, is what sits in the middle of the band: as far from its top
+        // as from its bottom, in both styles.
+        for pixel in [false, true] {
+            set_pixel(pixel);
+            let face = launch_notice_face(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
+            let lit = |row: u32| (0..face.w).any(|x| face.rgba[((row * face.w + x) * 4 + 3) as usize] > 0x80);
+            let rows: Vec<u32> = (0..face.h).filter(|row| lit(*row)).collect();
+            let above = y + rows[0] as f32 - band_top;
+            let below = band_top + ALARM_BAND_H - (y + *rows.last().unwrap() as f32 + 1.0);
+            assert!((above - below).abs() <= 1.0, "pixel {pixel}: {above} above, {below} below");
+        }
+        set_pixel(false);
         assert!(x >= 0.0 && x + w <= canvas.w);
         assert!(y >= band_top && y + h <= band_top + ALARM_BAND_H, "out of its band");
 

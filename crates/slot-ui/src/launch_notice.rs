@@ -98,7 +98,8 @@ fn named_line(font: &fontdue::Font, named: &str) -> text::Layout {
         if widest(font, &layout) <= room || kept.pop().is_none() {
             return layout;
         }
-        cut = "...";
+        // With the dot of the extension, an ellipsis.
+        cut = "..";
     }
 }
 
@@ -134,11 +135,16 @@ pub fn launch_notice_box() -> (u32, u32) {
     (NOTICE_W + 2 * HALO_PX, TITLE_H + 2 * LINE_H + 2 * HALO_PX)
 }
 
+/// The capitals sit low in their rows: the face goes up by this much, and its ink is then as
+/// far from the top of the band as from its bottom.
+const INK_RISE: f32 = 2.0;
+
 /// Where the notice sits: the middle of the screen, whatever its width.
 pub fn launch_notice_rect(canvas: Canvas) -> (f32, f32, f32, f32) {
     let (w, h) = launch_notice_box();
     let (w, h) = (w as f32, h as f32);
-    (canvas.centred(w).round(), ((canvas.h - h) / 2.0).round(), w, h)
+    let y = ((canvas.h - h) / 2.0).round() - INK_RISE;
+    (canvas.centred(w).round(), y, w, h)
 }
 
 pub fn launch_notice_face(notice: &LaunchNotice) -> CartFace {

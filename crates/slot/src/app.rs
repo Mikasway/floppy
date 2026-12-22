@@ -6473,9 +6473,12 @@ impl App {
 
     pub fn apply(&mut self, action: Action) {
         self.track_held_dir(action);
-        // Any press puts the notice of a game that cannot start away; the release of the
-        // press that asked for the game does not.
-        if !matches!(action, Action::GbaUp(_)) {
+        // Any press puts the notice of a game that cannot start away; a release does not, and
+        // so not the release of the press that asked for the game.
+        if !matches!(
+            action,
+            Action::GbaUp(_) | Action::MenuChordUp(_) | Action::RewindStop | Action::FfStop
+        ) {
             self.hud.hush_notice();
         }
         match action {

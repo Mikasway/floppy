@@ -31,12 +31,12 @@ En-tête CHD : mamedev/mame src/lib/util/chd.h — `MComprHD`, longueur à l'oct
 ## Plan
 
 - [x] Worktree, état des lieux
-- [ ] Moteur `crates/slot-store/src/library_check.rs` : `check_game` (BIOS, cue, piste, m3u, chd) et `duplicates` (même contenu, noms différents), lecture seule, tests rouge puis vert sur cartes factices
-- [ ] Message : `crates/slot-ui/src/launch_notice.rs` (texte fr/en, face, deux styles) + bandeau dans le Hud
-- [ ] Branchement : `App::insert` vérifie, refuse et affiche ; `crates/slot/src/launch_notice_face.rs` pour la texture ; test d'app
-- [ ] Coût mesuré (test + ligne de journal `slot: launch: checked in … ms`)
+- [x] Moteur `crates/slot-store/src/library_check.rs` : `check_game` (BIOS, cue, piste, m3u, chd) et `duplicates` (même contenu, noms différents), lecture seule, tests rouge puis vert sur cartes factices
+- [x] Message : `crates/slot-ui/src/launch_notice.rs` (texte fr/en, face, deux styles) + bandeau dans le Hud
+- [x] Branchement : `App::insert` vérifie, refuse et affiche ; `crates/slot/src/launch_notice_face.rs` pour la texture ; test d'app
+- [x] Coût mesuré (test + ligne de journal `slot: launch: checked in … ms`)
 - [ ] cargo test -p slot-ui complet, slot-store, slot ciblés, clippy
-- [ ] Rendus et mesures dans art-work/biblio-verif/
+- [x] Rendus et mesures dans art-work/biblio-verif/
 - [ ] Relectures reviewer + sécurité + design
 - [ ] PR vers console-build
 - [ ] Capture console (sur accord de l'orchestrateur)
@@ -46,3 +46,8 @@ En-tête CHD : mamedev/mame src/lib/util/chd.h — `MComprHD`, longueur à l'oct
 - 2026-12-22 vérification AVANT l'ouverture du cœur, pas après son échec — seule façon de couvrir aussi l'écran noir ; coût : quelques `stat` et une lecture de quelques Ko. Si c'est faux : un jeu jouable serait refusé, d'où des règles strictement prouvées et le doute qui profite au jeu (nom mal encodé, zip illisible : pas de signalement).
 - 2026-12-22 une piste audio absente bloque aussi, même si PCSX démarrerait sans musique — demandé par le lot (« piste manquante ») ; coût si faux : un jeu muet mais jouable est refusé jusqu'à ce qu'on remette la piste.
 - 2026-12-22 le message est un bandeau au centre, qui s'efface seul ou à la première touche : ni écran, ni bouton, ni réglage.
+- 2026-12-22 coût mesuré : 6,3 ms par jeu (cue de 40 pistes + romset Neo Geo, Windows, build de test, PC chargé). Sur console : ligne `slot: launch: checked … ms` à relever à la recette.
+- 2026-12-22 FBNeo : un romset qui contient `000-lo.lo`, ou qu'on ne peut pas lister, n'est pas signalé — coût si faux : retour muet comme aujourd'hui pour ce jeu, jamais un jeu jouable refusé.
+- 2026-12-22 nom du fichier affiché en capitales, comme la ligne de fichier de l'alarme carte (toast.rs) : la police du bandeau n'a que des capitales en style pixel, et la carte (FAT) ne distingue pas la casse.
+- 2026-12-22 plusieurs fichiers manquants : le titre les compte, la ligne nomme le premier — pas de liste, pas d'écran ; la liste entière ira dans la page web (fonction `check_game` prête).
+- 2026-12-22 l'encre était 4 px trop bas dans le bandeau (18/14) : face remontée de 2 px, 16/16 mesuré.
