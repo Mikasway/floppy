@@ -15,6 +15,7 @@ fn pixel_mode_and_the_boot_screen_survive_a_restart() {
         pixel_ui: true,
         boot_screen: "Pixel Nuit".into(),
         pixel_wallpapers_given: true,
+        collection_wallpapers_given: true,
         ..SlotState::default()
     };
     write_slot_state(d.path(), &s).unwrap();
@@ -22,6 +23,7 @@ fn pixel_mode_and_the_boot_screen_survive_a_restart() {
     assert!(back.pixel_ui);
     assert_eq!(back.boot_screen, "Pixel Nuit");
     assert!(back.pixel_wallpapers_given);
+    assert!(back.collection_wallpapers_given);
 }
 
 #[test]
