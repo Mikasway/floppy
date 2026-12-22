@@ -81,6 +81,7 @@ pub fn ensure(root: &Path) {
     }
     move_label_cache(root);
     crate::romm::install::sweep(root);
+    crate::server::sweep_uploads(root);
     if let Err(e) = slot_store::move_config(root) {
         eprintln!("slot: config: {e}");
     }
