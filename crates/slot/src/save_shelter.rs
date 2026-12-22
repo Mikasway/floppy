@@ -449,7 +449,9 @@ impl Shelter {
                 }
             };
             let landed = matches!(there, Ok(Some(there)) if there == *kept.bytes);
-            if !(landed && self.remove(&name)) {
+            // Another save of the same game may have taken that name since.
+            let its_own = self.ours.get(&name).is_some_and(|f| f.bytes == kept.bytes);
+            if its_own && !(landed && self.remove(&name)) {
                 self.nameless.push((name, kept));
             }
         }

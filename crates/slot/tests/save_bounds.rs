@@ -337,7 +337,7 @@ fn shelf(s: &Session) -> bool {
 fn read_again(a: &mut App, at: &mut u64) {
     // One under way may have begun before what the test just did, and only puts the next off.
     a.finish_reading();
-    *at += 31_000;
+    *at = a.now().max(*at) + 31_000;
     a.tick_ms(*at);
     a.finish_reading();
     *at += 1;
@@ -416,6 +416,7 @@ fn a_save_mended_during_another_game_leaves_the_alarm() {
     put_file(d.path(), "Saves/GBA/Ruby.sav", &[5; 64]);
     a.held_saves()
         .read_sav(d.path(), GBA, "Ruby", Err(&cut()), a.card_writes());
+    assert!(a.card_writes().failing(), "nothing was wrong");
     let mut at = 10;
     a.tick_ms(at);
     read_again(&mut a, &mut at);

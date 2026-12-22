@@ -1132,24 +1132,25 @@ fn another_cards_save_is_said_once_while_nothing_can_be_renamed() {
     block(dead.root(), "Saves");
     held.write(job(dead.root(), "Ruby", &[8; 32], Resume::Keep), &card);
     drop(held);
+    // This one never takes its resume state, and gives the save it goes with.
     let c = Console::new();
     let (held, card) = boot(&dead.place(), c.root());
-    held.let_go_missing();
-    refuse_after_backups(c.root());
-    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    block(c.root(), "States");
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(c.root(), "Emerald", &[5; 32], state), &card);
     drop(held);
-    // As if that copy had never been made.
-    unblock(c.root(), "Backups");
+    assert_eq!(dead.files().len(), 2);
+    std::fs::remove_dir_all(c.root().join("Backups")).unwrap();
+    let id = c.root().join("Config/card-id.txt");
+    std::fs::remove_file(&id).unwrap();
     let no_room = Place {
         space: full,
         ..dead.place()
     };
-    let lost = dead.files().len();
-    assert_eq!(lost, 2);
     let mut said = 0;
     for _ in 0..3 {
-        let _ = std::fs::remove_file(c.root().join("Config/card-id.txt"));
         let (held, _) = boot(&no_room, c.root());
+        assert!(!id.exists(), "it was given an identity after all");
         while held.missing().is_some() {
             held.let_go_missing();
             said += 1;
@@ -1158,8 +1159,38 @@ fn another_cards_save_is_said_once_while_nothing_can_be_renamed() {
     assert_eq!(said, 1);
 }
 
-/// [`refuse`], the copies made so far gone.
-fn refuse_after_backups(root: &Path) {
-    let _ = std::fs::remove_dir_all(root.join("Backups"));
-    refuse(root);
+/// Two cards that began with one save each refused another: both files are this card's, and
+/// have the same new name.
+#[test]
+fn a_file_is_not_let_go_for_another_save_that_landed() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    refuse(c.root());
+    let big: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(c.root().join("Saves/GBA/Ruby.sav"), &big).unwrap();
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    // What keeps the card from its new identity.
+    held.write(job(c.root(), "Ruby", &[0; 100_000], Resume::Keep), &card);
+    drop(held);
+    let twin = Console::new();
+    twin.boot();
+    refuse(twin.root());
+    let (held, card) = boot(&c.place(), twin.root());
+    held.write(
+        job(twin.root(), "Emerald", &[0xff; 1024], Resume::Keep),
+        &card,
+    );
+    drop(held);
+    assert_eq!(c.files().len(), 3);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    unblock(c.root(), "Backups");
+    let place = Place {
+        space: room_for_a_small_one,
+        ..c.place()
+    };
+    boot(&place, c.root());
+    let landed = sav(c.root()).unwrap();
+    let other = [!landed[0]; 1024];
+    let sheltered = |f: &PathBuf| std::fs::read(f).unwrap().ends_with(&other);
+    assert!(c.files().iter().any(sheltered), "the other one is nowhere");
 }

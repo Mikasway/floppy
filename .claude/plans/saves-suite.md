@@ -7,7 +7,7 @@ Petite suite de la PR 53, demandée par la relecture finale. Aucun écran ni ré
 - [x] Abri : une sauvegarde qui grossit a besoin de sa place avant de faire céder les autres cartes.
 - [x] Abri : une copie déjà présente dans `Backups/saves` n'est pas annoncée une seconde fois.
 - [x] `/proc/mounts` : espaces et caractères échappés décodés, lecture testée sur un texte au format de Linux.
-- [ ] Relecture (un tour), CI
+- [x] Relecture (un tour), CI
 
 ## Décisions
 - Ne pas redire une copie déjà faite : le repère est la copie elle-même, puisque la carte n'a pas d'identifiant à noter. Coût si faux : console éteinte dans les 15 secondes qui suivent la copie, le joueur ne l'apprend pas, mais la copie est là.
