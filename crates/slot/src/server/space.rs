@@ -12,9 +12,9 @@ pub struct Space {
 }
 
 impl Space {
-    /// `None` when the size of the card could not be read.
-    pub fn for_uploads(self) -> Option<u64> {
-        (self.total > 0).then(|| self.free.saturating_sub(RESERVE))
+    /// Room once `keep` is set aside. `None` when the size of the card could not be read.
+    pub fn without(self, keep: u64) -> Option<u64> {
+        (self.total > 0).then(|| self.free.saturating_sub(keep))
     }
 }
 

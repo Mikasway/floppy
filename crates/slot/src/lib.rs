@@ -7,6 +7,7 @@ macro_rules! eprintln {
 
 pub mod achievement_faces;
 pub mod achievements;
+pub mod alarm_face;
 pub mod app;
 #[cfg(target_os = "linux")]
 pub mod watchdog;
@@ -43,6 +44,7 @@ pub mod fetch_art;
 pub mod fetch_faces;
 pub mod frames;
 pub mod frontend;
+pub mod held_saves;
 pub mod input;
 pub mod invite;
 pub mod invite_card;
@@ -73,6 +75,7 @@ pub mod resample;
 pub mod rewind;
 pub mod romm;
 pub mod root;
+pub mod save_backup;
 pub mod screen;
 pub mod server;
 pub mod session;

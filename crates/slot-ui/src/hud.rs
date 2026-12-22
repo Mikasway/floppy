@@ -2,7 +2,7 @@ use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{BLUE_LIGHT_MAX, BRIGHTNESS_MAX, DIM_MAX, SUNLIGHT_MAX, VOLUME_MAX};
 
 use crate::icon::icon_box;
-use crate::toast::{toast_band, toast_lines, toast_rect, toast_rect_lines};
+use crate::toast::{alarm_rect, toast_band, toast_lines, toast_rect_lines};
 use crate::{Badge, Icon, Toast};
 
 pub type Millis = u64;
@@ -161,6 +161,7 @@ pub struct Hud {
     said_lines: usize,
     alarm: Option<Millis>,
     alarm_toast: Option<Toast>,
+    alarm_file: bool,
     icons: Vec<TexId>,
     toasts: Vec<TexId>,
     link: LinkBadge,
@@ -208,6 +209,11 @@ impl Hud {
 
     pub fn set_alarm_toast(&mut self, toast: Toast) {
         self.alarm_toast = Some(toast);
+    }
+
+    /// Whether the alarm's face carries the line naming the file that failed.
+    pub fn set_alarm_file(&mut self, named: bool) {
+        self.alarm_file = named;
     }
 
     pub fn alarm_toast(&self) -> Option<Toast> {
@@ -377,7 +383,7 @@ impl Hud {
         let Some(tex) = self.toasts.get(alarm.index()).copied() else {
             return;
         };
-        let (x, y, w, h) = toast_rect(canvas, alarm);
+        let (x, y, w, h) = alarm_rect(canvas, alarm, self.alarm_file);
         out.push(Draw::Tex {
             x,
             y,

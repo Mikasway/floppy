@@ -574,3 +574,28 @@ fn the_kid_mode_unlock_toast_stays_on_one_line() {
 fn the_lcd_shader_toast_says_lcd_on_every_panel() {
     assert_eq!(Toast::ShaderLcd3x.text(), "Shader: LCD");
 }
+
+#[test]
+fn the_card_alarm_names_the_file_and_the_cause_inside_its_band() {
+    let long = "The Legend of Zelda A Link to the Past and Four Swords Collection.sav";
+    for toast in [Toast::CardUnwritable, Toast::CardRepair] {
+        let plain = toast_face(toast);
+        let short = slot_ui::alarm_face(toast, Some(("Emerald.sav", "card full")));
+        let face = slot_ui::alarm_face(toast, Some((long, "card full")));
+        let (_, y, w, h) = slot_ui::alarm_rect(Canvas::FRAMED, toast, true);
+        assert_eq!((face.w as f32, face.h as f32), (w, h));
+        assert!(face.h > plain.h);
+        let top = (OUT_H as f32 - ALARM_BAND_H) / 2.0;
+        assert!(y >= top && y + h <= top + ALARM_BAND_H, "outside the band");
+        let inked = |f: &slot_ui::CartFace| {
+            let on = |x: u32| {
+                (plain.h..f.h).any(|y| f.rgba[((y * f.w + x) * 4 + 3) as usize] > 0x80)
+            };
+            (0..f.w).filter(|x| on(*x)).count()
+        };
+        assert!(inked(&short) > 0, "the line is blank");
+        assert!(inked(&face) > inked(&short));
+        let same = slot_ui::alarm_face(toast, Some((long, "read only")));
+        assert_ne!(face.rgba, same.rgba, "a long name hid the cause");
+    }
+}
