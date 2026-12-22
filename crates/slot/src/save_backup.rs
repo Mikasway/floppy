@@ -65,7 +65,7 @@ pub fn loses(old: &[u8], new: &[u8]) -> bool {
 
 /// Nothing was ever saved: one same 0x00 or 0xff throughout, the clock after the last whole
 /// 512 bytes left out.
-fn blank(sav: &[u8]) -> bool {
+pub(crate) fn blank(sav: &[u8]) -> bool {
     let whole = sav.len() / 512 * 512;
     let body = if whole == 0 { sav } else { &sav[..whole] };
     body.iter().all(|b| *b == 0) || body.iter().all(|b| *b == 0xff)
