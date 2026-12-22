@@ -22,9 +22,29 @@ pub fn move_away(root: &Path, path: &str) -> std::io::Result<PathBuf> {
     std::fs::rename(root.join(path), &to).map(|()| to)
 }
 
-/// Writes there a save that never reached `path`.
+/// Writes there a save that never reached `path`, unless it is there already.
 pub fn store(root: &Path, path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    if stored(root, path, bytes) {
+        return Ok(());
+    }
     slot_store::atomic_write(&place(root, BACKUPS, path)?, bytes)
+}
+
+fn stored(root: &Path, path: &str, bytes: &[u8]) -> bool {
+    let path = Path::new(path);
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    let name = name.to_string_lossy();
+    let same = |copy: std::fs::DirEntry| {
+        copy.file_name().to_string_lossy().starts_with(&*name)
+            && copy.metadata().is_ok_and(|m| m.len() == bytes.len() as u64)
+            && std::fs::read(copy.path()).is_ok_and(|there| there == bytes)
+    };
+    let days = std::fs::read_dir(root.join(BACKUPS)).into_iter().flatten();
+    days.flatten()
+        .filter_map(|day| std::fs::read_dir(day.path().join(dir)).ok())
+        .any(|copies| copies.flatten().any(same))
 }
 
 /// A free name for `path` in `<under>/<date>/`, its folder made.

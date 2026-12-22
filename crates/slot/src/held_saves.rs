@@ -11,7 +11,7 @@ use slot_store::{clean_label, write_slot_state, Core, Platform, SlotState, State
 use crate::card_log::CardWrites;
 use crate::persist::{self, SavWrite};
 use crate::save_backup;
-use crate::save_shelter::{print, Kept, Kind, Place, Print, Shelter};
+use crate::save_shelter::{print, Kept, Kind, Missing, Place, Print, Shelter};
 
 /// What a write does with the resume state.
 pub enum Resume {
@@ -150,8 +150,8 @@ struct Inner {
     ahead: Vec<(Platform, String, Core)>,
     /// The save each game last had on the card, for when it can no longer be read.
     seen: Vec<(Platform, String, Option<Print>)>,
-    /// Something in the shelter could not be read: the file it names, if any.
-    unread: Option<Option<String>>,
+    /// A save of an earlier run that does not come back.
+    missing: Option<Missing>,
 }
 
 #[derive(Default)]
@@ -159,9 +159,6 @@ pub struct HeldSaves {
     inner: Mutex<Inner>,
     shelter: Mutex<Option<Shelter>>,
 }
-
-/// What the alarm and [`CardWrites`] call a copy off the card that does not read back.
-const UNREAD: &str = "sheltered saves";
 
 impl HeldSaves {
     /// Takes back what an earlier run could not write to this card, and tries it again. Before
@@ -172,11 +169,7 @@ impl HeldSaves {
         for kept in opened.kept {
             self.take_back(kept, root);
         }
-        if let Some(name) = opened.unread {
-            let named = name.as_deref().unwrap_or("one");
-            card.failed_as(UNREAD, format!("{UNREAD}: {named}: could not be read"));
-            self.lock().unread = Some(name);
-        }
+        self.lock().missing = opened.missing;
         self.retry(card);
     }
 
@@ -206,6 +199,10 @@ impl HeldSaves {
         }
         let outdated = held.outdated();
         let (platform, stem) = (held.platform, held.stem.clone());
+        // What the next save goes on from, should the card still not be read by then.
+        if let Some(was) = held.was {
+            self.set_seen(platform, &stem, was);
+        }
         self.lock().held.push(held);
         for core in kept.ahead {
             if !outdated {
@@ -215,15 +212,19 @@ impl HeldSaves {
         }
     }
 
-    /// The alarm said it long enough: nothing can be done about it.
-    pub fn let_go_unread(&self, card: &CardWrites) {
-        if self.lock().unread.take().is_some() {
-            card.ok(UNREAD);
-        }
+    /// A save of an earlier run that does not come back, until [`Self::let_go_missing`].
+    pub fn missing(&self) -> Option<Missing> {
+        self.lock().missing.clone()
     }
 
-    pub fn unread(&self) -> bool {
-        self.lock().unread.is_some()
+    pub fn let_go_missing(&self) {
+        self.lock().missing = None;
+    }
+
+    /// Something held is nowhere but in memory.
+    pub fn exposed(&self) -> bool {
+        let inner = self.lock();
+        inner.held.iter().chain(&inner.to_copy).any(|h| !h.safe)
     }
 
     /// The save the game was started from, `None` when the card has none.
@@ -336,12 +337,13 @@ impl HeldSaves {
     /// Tries everything held again. True when nothing is left.
     pub fn retry(&self, card: &CardWrites) -> bool {
         self.copy_aside(card);
-        let waiting: Vec<_> = self
+        let mut waiting: Vec<_> = self
             .lock()
             .held
             .iter()
             .map(|h| (h.platform, h.stem.clone(), h.file))
             .collect();
+        waiting.sort_by_key(|(_, _, file)| *file != File::Sav);
         for (platform, stem, file) in waiting {
             // Read again each time: a save that just landed changes what its resume waits for.
             let Some(held) = self.find(platform, &stem, file) else {
@@ -411,19 +413,17 @@ impl HeldSaves {
         self.shelter();
     }
 
-    /// The file to name on the alarm and why it failed: a save before a resume state.
+    /// The file to name on the alarm and why it failed: one that is nowhere but in memory
+    /// first, then a save before a resume state.
     pub fn failing(&self) -> Option<(String, &'static str)> {
         let inner = self.lock();
         let held = &inner.held;
-        let h = held
-            .iter()
-            .rfind(|h| h.file == File::Sav)
-            .or(inner.to_copy.last())
-            .or(held.last());
-        let Some(h) = h else {
-            let stem = inner.unread.as_ref()?.as_deref()?.strip_suffix(".sav")?;
-            return Some((format!("{}.sav", clean_label(stem)), "copy unreadable"));
-        };
+        let saves = held.iter().rev().filter(|h| h.file == File::Sav);
+        let all: Vec<_> = saves
+            .chain(inner.to_copy.iter().rev())
+            .chain(held.iter().rev().filter(|h| h.file != File::Sav))
+            .collect();
+        let h = all.iter().find(|h| !h.safe).or(all.first())?;
         let ext = match h.file {
             File::Sav => "sav",
             File::Resume(_) => "state",
@@ -479,6 +479,13 @@ impl HeldSaves {
         card.failed_as(&name, format!("{verb}: {name}: {e}"));
         held.cause = cause(e);
         let all = &mut self.lock().held;
+        // As safe as the one before, until the shelter has its say.
+        if let Some(before) = all
+            .iter()
+            .find(|h| h.is(held.platform, &held.stem, held.file))
+        {
+            held.safe = before.safe;
+        }
         all.retain(|h| !h.is(held.platform, &held.stem, held.file));
         all.push(held);
     }

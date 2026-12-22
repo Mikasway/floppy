@@ -118,8 +118,8 @@ const PEEK_OUT_MS: Millis = 200;
 const RESUME_MS: Millis = 300_000;
 /// How long a save the card refused waits before it is tried again.
 const RETRY_SAVES_MS: Millis = 10_000;
-/// How long the alarm says that a sheltered save could not be read: nothing will mend it.
-const UNREAD_MS: Millis = 15_000;
+/// How long the alarm says that a save of an earlier run is missing: nothing will mend it.
+const MISSING_MS: Millis = 15_000;
 /// Minutes in a row with a new save before the game counts as one that saves without end.
 const SAVE_CHURNS: u8 = 2;
 const SETTLED_MS: Millis = 10_000;
@@ -875,6 +875,8 @@ pub struct App {
     /// Minutes in a row the game's save changed.
     save_churns: u8,
     held_saves: Arc<HeldSaves>,
+    /// Since when the alarm says that a save is missing.
+    missing_since: Option<Millis>,
     retry_saves_at: Millis,
     eject_write: Option<std::thread::JoinHandle<bool>>,
     two_panels: bool,
@@ -1423,6 +1425,7 @@ impl App {
             pending_save: None,
             save_churns: 0,
             held_saves: Arc::default(),
+            missing_since: None,
             retry_saves_at: 0,
             eject_write: None,
             two_panels: false,
@@ -8445,10 +8448,15 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
-        if self.now() >= UNREAD_MS && self.held_saves.unread() {
-            self.held_saves.let_go_unread(&self.card_writes);
+        let unwritable = self.card_writes.failing() || self.card_read_only;
+        let missing = !unwritable && self.held_saves.missing().is_some();
+        if missing {
+            let since = *self.missing_since.get_or_insert(self.now());
+            if self.now().saturating_sub(since) >= MISSING_MS {
+                self.held_saves.let_go_missing();
+            }
         }
-        let failing = self.card_writes.failing() || self.card_read_only;
+        let failing = unwritable || missing;
         if failing != self.hud.alarmed() {
             eprintln!(
                 "slot: card: alarm {} (read-only {})",
@@ -8458,12 +8466,12 @@ impl App {
             self.log_card(failing);
         }
         self.hud.set_alarm(failing, self.now());
-        self.hud.set_alarm_file(self.held_saves.failing().is_some());
+        self.hud.set_alarm_file(self.failing_save().is_some());
+        // A repair starts the console again: not the thing to ask for with a save only in memory.
+        let repair = self.repair_possible() && !self.kid_locked() && !self.held_saves.exposed();
         self.hud.set_alarm_toast(
-            match (
-                self.repair_possible() && !self.kid_locked(),
-                self.charged_to_repair(),
-            ) {
+            match (repair, self.charged_to_repair()) {
+                _ if missing => Toast::SaveMissing,
                 (true, true) => Toast::CardRepair,
                 (true, false) => Toast::CardRepairCharge,
                 (false, _) => Toast::CardUnwritable,
@@ -15712,6 +15720,10 @@ impl App {
 
     /// What the card alarm names: the file that is not on the card, and why.
     pub fn failing_save(&self) -> Option<(String, &'static str)> {
+        if !self.card_writes.failing() && !self.card_read_only {
+            let missing = self.held_saves.missing()?;
+            return Some((slot_store::clean_label(&missing.file?), missing.cause));
+        }
         self.held_saves.failing()
     }
 

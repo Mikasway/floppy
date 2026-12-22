@@ -10,10 +10,10 @@ Base : console-build 3f8c2627. Plan validé par l'orchestrateur (task_a008d55699
 - L'alarme est un bandeau fixe au milieu de l'écran, avec une ligne « jeu.sav : cause ».
 
 ## PR 1 : saves-abri
-- [ ] `save_shelter.rs` : un fichier par sauvegarde en attente dans `/data/slot-saves`, empreinte vérifiée à la lecture
-- [ ] relu au démarrage, avant d'ouvrir un jeu
-- [ ] dernière sauvegarde connue de la carte retenue, pour une carte retirée
-- [ ] alarme : « ne pas éteindre » quand l'abri n'a pas pris la sauvegarde, « copie illisible » quand il ne se relit pas
+- [x] `save_shelter.rs` : un fichier par sauvegarde en attente dans `/data/slot-saves`, empreinte vérifiée à la lecture
+- [x] relu au démarrage, avant d'ouvrir un jeu
+- [x] dernière sauvegarde connue de la carte retenue, pour une carte retirée
+- [x] alarme : « ne pas éteindre » quand l'abri n'a pas pris la sauvegarde, « Sauvegarde manquante » quand il ne se relit pas
 - [ ] rendus, relectures, CI
 
 ## PR 2 : saves-bornes
@@ -23,7 +23,10 @@ Base : console-build 3f8c2627. Plan validé par l'orchestrateur (task_a008d55699
 
 ## Décisions
 - Qui gagne, sans se fier aux dates (FAT et horloge peu fiables) : l'abri retient l'empreinte de la sauvegarde que la carte portait quand l'écriture a échoué. Au démarrage, il n'écrit que si la carte porte encore exactement celle-là, ou aucune si elle n'en avait pas. Sinon celle de la carte reste et celle de l'abri va dans `Backups/saves`. Empreinte inconnue et sauvegarde présente : la carte gagne aussi. Coût si faux : la progression est dans la copie, pas dans le jeu.
-- Carte reconnue par `Config/card-id.txt`, tiré au hasard au premier démarrage. Ce qui attend une autre carte reste à l'abri et une copie va une fois dans `Backups/saves` de la carte présente, au cas où l'autre soit morte ou reformatée. Sans identifiant lisible, l'abri est coupé et l'alarme dit de ne pas éteindre.
-- Place : 16 Mio au plus, dont 12 pour les reprises, et 4 Mio laissés libres dans `/data`. Une reprise cède la place à une sauvegarde. Jamais une sauvegarde effacée pour en loger une autre.
+- Carte reconnue par `Config/card-id.txt`, tiré au hasard au premier démarrage. Ce qui attend une autre carte reste à l'abri et une copie va une fois dans `Backups/saves` de la carte présente, au cas où l'autre soit morte ou reformatée.
+- Identifiant perdu ou abîmé : la carte est reconnue si elle porte exactement la sauvegarde d'avant le refus ; sinon la copie va dans `Backups/saves` et l'alarme le dit. Identifiant illisible après trois essais : abri coupé, l'alarme dit de ne pas éteindre.
+- Place : 16 Mio au plus, dont 12 pour les reprises, et 4 Mio laissés libres dans `/data`. Une reprise cède la place à une sauvegarde. Une sauvegarde ne part faute de place que si une carte en a déjà la copie.
 - Usure : rien n'est écrit tant que la carte accepte les sauvegardes ; ensuite un fichier n'est réécrit que si son contenu change.
-- Suppression ratée d'une copie déjà arrivée sur la carte : journal seulement, la règle ci-dessus la rend sans danger au démarrage suivant.
+- Un fichier de l'abri ne s'efface que si la carte présente est bien celle du démarrage : un dossier de montage vide accepte aussi les écritures.
+- Suppression ratée d'une copie déjà arrivée sur la carte : journal seulement, la règle ci-dessus la rend sans danger au démarrage suivant, et une copie identique n'est pas refaite dans `Backups/saves`.
+- Relecture 1 : la réparation n'est plus proposée quand une sauvegarde n'existe qu'en mémoire (SELECT + START reste actif) ; une sauvegarde qui ne revient pas a son propre titre, « Sauvegarde manquante », affiché 15 secondes.

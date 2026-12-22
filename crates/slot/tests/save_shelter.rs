@@ -16,6 +16,7 @@ use slot::save_shelter::Place;
 use slot::session::Session;
 use slot_input::Action;
 use slot_store::{Core, Platform, StateRing};
+use slot_ui::Toast;
 
 const GBA: Platform = Platform::Gba;
 
@@ -333,7 +334,8 @@ fn resume_states_leave_room_for_a_save() {
     assert_eq!(c.files().len(), 2, "over the size left to them");
     block(c.root(), "Saves");
     held.write(job(c.root(), "Emerald", &[7; 2 << 20], Resume::Keep), &card);
-    assert_ne!(held.failing().unwrap().1, "don't turn off");
+    let said = held.failing().unwrap();
+    assert_eq!(said, ("C.state".to_owned(), "don't turn off"));
     assert_eq!(c.files().len(), 3);
 }
 
@@ -354,13 +356,12 @@ fn a_damaged_copy_is_said_and_costs_no_other() {
     assert_eq!(sav(c.root()), None, "a damaged save landed");
     let ruby = persist::read_sav(c.root(), GBA, "Ruby").unwrap();
     assert_eq!(ruby, Some(vec![8; 32]));
-    assert!(card.failing());
-    let said = held.failing().unwrap();
-    assert_eq!(said, ("Emerald.sav".to_owned(), "copy unreadable"));
-    held.let_go_unread(&card);
-    assert!(!card.failing() && held.failing().is_none());
-    let (_, card) = c.boot();
-    assert!(!card.failing(), "said again at every start");
+    assert!(!card.failing(), "nothing is wrong with the card");
+    let said = held.missing().unwrap();
+    assert_eq!(said.file.as_deref(), Some("Emerald.sav"));
+    assert_eq!(said.cause, "copy unreadable");
+    let (held, _) = c.boot();
+    assert!(held.missing().is_none(), "said again at every start");
 }
 
 /// Another card has a game of the same name: it is not the one that refused the save.
@@ -419,4 +420,232 @@ fn the_game_left_in_the_slot_starts_from_the_sheltered_save() {
     let game = s.emu().unwrap().snapshot();
     assert_eq!(game.save_ram(), Some(vec![5; 8192]));
     assert!(s.app().card_alarm());
+}
+
+/// The save was there before any of the starts: only the console went on from it.
+#[test]
+fn a_save_made_from_a_sheltered_one_is_not_older_than_the_cards() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    held.write(job(c.root(), "Emerald", &[5; 32], Resume::Keep), &card);
+    let (saves, away) = (c.root().join("Saves"), c.root().join("away"));
+    std::fs::rename(&saves, &away).unwrap();
+    std::fs::write(&saves, b"").unwrap();
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    drop(held);
+    // The card still gives nothing: the game goes on from the sheltered save.
+    let (held, card) = c.boot();
+    held.write(job(c.root(), "Emerald", &[8; 32], Resume::Keep), &card);
+    drop(held);
+    std::fs::remove_file(&saves).unwrap();
+    std::fs::rename(&away, &saves).unwrap();
+    c.boot();
+    assert_eq!(sav(c.root()), Some(vec![8; 32]));
+    assert!(kept(c.root()).is_empty());
+}
+
+#[test]
+fn the_alarm_names_what_is_not_safe_before_what_is() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    let huge = vec![7; 17 << 20];
+    held.write(job(c.root(), "Emerald", &huge, Resume::Keep), &card);
+    held.write(job(c.root(), "Ruby", &[8; 32], Resume::Keep), &card);
+    let said = held.failing().unwrap();
+    assert_eq!(said, ("Emerald.sav".to_owned(), "don't turn off"));
+}
+
+/// Cut once the save was back on the card, before its resume state was: whichever is read first.
+#[test]
+fn a_resume_state_outlives_a_cut_after_its_save_landed() {
+    // Their files are named by a hash: enough games for both orders.
+    for stem in ["A", "B", "C", "D", "E", "F", "G", "H"] {
+        let c = Console::new();
+        let (held, card) = c.boot();
+        block(c.root(), "Saves");
+        block(c.root(), "States");
+        let state = Resume::Write(vec![3; 64]);
+        held.write(job(c.root(), stem, &[7; 32], state), &card);
+        drop(held);
+        unblock(c.root(), "Saves");
+        unblock(c.root(), "States");
+        persist::write_sav(c.root(), GBA, stem, &[7; 32]).unwrap();
+        c.boot();
+        let landed = persist::read_resume(c.root(), GBA, Core::Mgba, stem).unwrap();
+        assert_eq!(landed, Some(vec![3; 64]), "{stem}");
+    }
+}
+
+/// What broke the card's file system took its identity too.
+#[test]
+fn a_card_that_lost_its_identity_is_known_by_its_save() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    refuse(c.root());
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    drop(held);
+    for gone in ["", "\u{fffd}zz"] {
+        std::fs::write(c.root().join("Config/card-id.txt"), gone).unwrap();
+        let (held, card) = c.boot();
+        assert!(card.failing());
+        assert_eq!(held.sav(GBA, "Emerald", &card), Some(vec![0; 1024]));
+        assert_eq!(c.files().len(), 1);
+    }
+    unblock(c.root(), "Backups");
+    c.boot();
+    assert_eq!(sav(c.root()), Some(vec![0; 1024]));
+    assert!(c.files().is_empty());
+}
+
+#[test]
+fn a_card_that_never_comes_back_does_not_keep_the_room() {
+    let dead = Console::new();
+    let (held, card) = dead.boot();
+    block(dead.root(), "States");
+    block(dead.root(), "Saves");
+    let state = || Resume::Write(vec![3; 6 << 20]);
+    held.write(job(dead.root(), "A", &[1; 3 << 20], state()), &card);
+    held.write(job(dead.root(), "B", &[1; 32], state()), &card);
+    assert_eq!(dead.files().len(), 4);
+    drop(held);
+    let new = Console::new();
+    let (held, card) = boot(&dead.place(), new.root());
+    block(new.root(), "States");
+    block(new.root(), "Saves");
+    held.write(job(new.root(), "Ruby", &[8; 5 << 20], state()), &card);
+    assert_ne!(held.failing().unwrap().1, "don't turn off");
+    // The saves it is owed only go once this card has a copy, and only for want of room.
+    drop(held);
+    unblock(new.root(), "Saves");
+    let copies = kept(new.root());
+    assert!(copies.contains(&vec![1; 32]) && copies.contains(&vec![1; 3 << 20]));
+}
+
+/// The internal memory turned read only: what it still holds must not fill the card.
+#[test]
+fn a_copy_already_made_is_not_made_again_at_every_start() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    drop(held);
+    let file = c.files().remove(0);
+    let bytes = std::fs::read(&file).unwrap();
+    unblock(c.root(), "Saves");
+    send(c.root(), &[9; 32]);
+    for _ in 0..3 {
+        std::fs::write(&file, &bytes).unwrap();
+        c.boot();
+    }
+    assert_eq!(kept(c.root()), vec![vec![7; 32]]);
+    assert_eq!(sav(c.root()), Some(vec![9; 32]));
+}
+
+/// Its bytes may read again one day: the next save refused must not take its place.
+#[test]
+fn a_copy_that_cannot_be_read_is_not_written_over() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    drop(held);
+    // Neither read nor replaced, only renamed.
+    let file = c.files().remove(0);
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir_all(file.join("sector")).unwrap();
+    let (held, card) = c.boot();
+    held.write(job(c.root(), "Emerald", &[8; 32], Resume::Keep), &card);
+    assert_ne!(held.failing().unwrap().1, "don't turn off");
+    let all = std::fs::read_dir(c.place().dir).unwrap();
+    let dirs = all.filter(|e| e.as_ref().unwrap().path().join("sector").exists());
+    assert_eq!(dirs.count(), 1);
+}
+
+/// The mount point left bare takes writes too: that is not the card having them.
+#[test]
+fn a_save_written_where_the_card_was_stays_sheltered() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    unblock(c.root(), "Saves");
+    let (id, away) = (c.root().join("Config/card-id.txt"), c.own.path().join("id"));
+    std::fs::rename(&id, &away).unwrap();
+    held.retry(&card);
+    std::fs::rename(&away, &id).unwrap();
+    held.retry(&card);
+    assert_eq!(c.files().len(), 1);
+    std::fs::remove_file(c.root().join("Saves/GBA/Emerald.sav")).unwrap();
+    drop(held);
+    c.boot();
+    assert_eq!(sav(c.root()), Some(vec![7; 32]));
+}
+
+/// Its save goes to `Backups/saves` for want of anything better: that is said, once.
+#[test]
+fn a_card_seen_for_the_first_time_says_what_it_was_given() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    drop(held);
+    unblock(c.root(), "Saves");
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    let (held, _) = c.boot();
+    let said = held.missing().unwrap();
+    assert_eq!(said.file.as_deref(), Some("Emerald.sav"));
+    assert_eq!(said.cause, "in Backups/saves");
+    assert_eq!(kept(c.root()), vec![vec![7; 32]]);
+    let (held, _) = c.boot();
+    assert!(held.missing().is_none());
+}
+
+/// The card is fine: the alarm must not say that it cannot be written, nor stay.
+#[test]
+fn a_missing_save_has_its_own_words_for_a_while() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let own = tempfile::tempdir().unwrap();
+    std::fs::write(own.path().join("a.save"), b"slot-save 1 cut").unwrap();
+    common::clocked(d.path());
+    let dir = own.path().to_owned();
+    let place = Place { dir, lasting: true };
+    let sink = Box::new(StubSink::new());
+    let mut s = Session::boot_sheltered(d.path().to_owned(), sink, Some(place));
+    let a = s.app_mut();
+    a.tick_ms(20_000);
+    assert_eq!(a.alarm_toast(), Some(Toast::SaveMissing));
+    assert_eq!(a.failing_save(), None, "it names no file");
+    a.tick_ms(34_000);
+    assert!(a.card_alarm());
+    a.tick_ms(35_000);
+    a.tick_ms(35_020);
+    assert!(!a.card_alarm());
+}
+
+/// A repair ends in a restart: the only copy of the save would go with it.
+#[test]
+fn a_save_only_in_memory_does_not_ask_for_a_repair() {
+    for sheltered in [true, false] {
+        let card = tmp_root_with_carts(&["Emerald"]);
+        let own = tempfile::tempdir().unwrap();
+        let c = Console { card, own };
+        let (mut a, read_only) = common::app_playing_with_card(c.root(), "Emerald");
+        if !sheltered {
+            std::fs::write(c.place().dir, b"").unwrap();
+        }
+        a.open_shelter(&c.place());
+        block(c.root(), "Saves");
+        block(c.root(), "States");
+        read_only.store(true, std::sync::atomic::Ordering::Relaxed);
+        a.flush_resume();
+        a.tick_ms(60_000);
+        a.settle_saves();
+        a.tick_ms(60_020);
+        let want = match sheltered {
+            true => Toast::CardRepair,
+            false => Toast::CardUnwritable,
+        };
+        assert_eq!(a.alarm_toast(), Some(want));
+    }
 }

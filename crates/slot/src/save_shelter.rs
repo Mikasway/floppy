@@ -1,9 +1,10 @@
 //! Where the saves the card would not take wait off the card, so a power off or a pulled card
 //! does not lose them: one file each, written only when what it holds changes, taken away once
-//! the card has the save. Bounded, and a save is never dropped to make room.
+//! the card has the save. Bounded: resume states make room for saves, and a save only goes for
+//! want of room once some card has a copy of it.
 
-use std::collections::BTreeMap;
-use std::io::{Error, ErrorKind, Result};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Error, ErrorKind, Read, Result};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -28,9 +29,11 @@ const RESERVE: u64 = 4 << 20;
 
 const MAGIC: &str = "slot-save 1 ";
 const EXT: &str = "save";
-/// The last file that did not read back, for whoever comes looking.
+/// What a file that does not read back becomes, for whoever comes looking, and how many stay.
 const DAMAGED: &str = "damaged";
+const DAMAGED_MAX: usize = 4;
 const CARD_ID: &str = "Config/card-id.txt";
+const UNREADABLE: &str = "copy unreadable";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -72,112 +75,188 @@ struct OnDisk {
     bytes: Arc<Vec<u8>>,
 }
 
+/// What waits for another card.
+struct Other {
+    name: String,
+    len: u64,
+    state: bool,
+    /// Some card has a copy of it.
+    copied: bool,
+}
+
 pub struct Shelter {
     dir: PathBuf,
+    root: PathBuf,
     /// `None` when nothing kept here would be found again: no identity for the card, or a
     /// folder that is itself in memory.
     card: Option<String>,
     ours: BTreeMap<String, OnDisk>,
-    /// Bytes taken by what waits for other cards: saves, resume states.
-    others: (u64, u64),
+    others: Vec<Other>,
+    /// Files that did not read: moved away before another takes their name.
+    unread: BTreeSet<String>,
+}
+
+/// A save that does not come back, for the alarm: its file when that is known, and why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Missing {
+    pub file: Option<String>,
+    pub cause: &'static str,
 }
 
 #[derive(Default)]
 pub struct Opened {
-    /// What waits for this card.
+    /// What waits for this card, saves before resume states.
     pub kept: Vec<Kept>,
-    /// Something is there that could not be read: the name of its game's file when it says.
-    pub unread: Option<Option<String>>,
+    pub missing: Option<Missing>,
+}
+
+impl Opened {
+    /// The first that has a name is the one said.
+    fn miss(&mut self, file: Option<String>, cause: &'static str) {
+        if self.missing.as_ref().is_none_or(|m| m.file.is_none()) {
+            self.missing = Some(Missing { file, cause });
+        }
+    }
 }
 
 impl Shelter {
     pub fn open(place: &Place, root: &Path) -> (Shelter, Opened) {
         let dir = place.dir.as_path();
         let mut out = Opened::default();
-        let card = card_id(root)
-            .map_err(|e| eprintln!("slot: shelter: {CARD_ID}: {e}"))
-            .ok()
-            .filter(|_| place.lasting);
+        let id = card_id(root).map_err(|e| eprintln!("slot: shelter: {CARD_ID}: {e}"));
+        let (card, drawn) = match id {
+            Ok((id, drawn)) => (Some(id).filter(|_| place.lasting), drawn),
+            Err(()) => (None, false),
+        };
         let mut shelter = Shelter {
             dir: dir.to_owned(),
+            root: root.to_owned(),
             card,
             ours: BTreeMap::new(),
-            others: (0, 0),
+            others: Vec::new(),
+            unread: BTreeSet::new(),
         };
         slot_store::sweep_temps(dir);
-        let entries = match std::fs::read_dir(dir) {
-            Ok(entries) => entries,
+        let paths = std::fs::read_dir(dir).and_then(|entries| {
+            entries
+                .map(|e| e.map(|e| e.path()))
+                .collect::<Result<Vec<_>>>()
+        });
+        let paths = match paths {
+            Ok(paths) => paths,
             Err(e) if e.kind() == ErrorKind::NotFound => return (shelter, out),
             Err(e) => {
                 eprintln!("slot: shelter: {}: {e}", dir.display());
-                out.unread = Some(None);
+                // What is there is not known: nothing may be written over it.
+                shelter.card = None;
+                out.miss(None, UNREADABLE);
                 return (shelter, out);
             }
         };
-        for entry in entries {
-            let path = match entry {
-                Ok(entry) => entry.path(),
-                Err(e) => {
-                    eprintln!("slot: shelter: {}: {e}", dir.display());
-                    out.unread.get_or_insert(None);
-                    continue;
-                }
-            };
+        for path in paths {
             if path.extension().is_some_and(|e| e == EXT) {
-                shelter.take_in(&path, root, &mut out);
+                shelter.take_in(&path, drawn, &mut out);
             }
         }
+        // A save landing says which card its resume state goes with.
+        out.kept.sort_by_key(|k| matches!(k.kind, Kind::Resume(_)));
         (shelter, out)
     }
 
-    fn take_in(&mut self, path: &Path, root: &Path, out: &mut Opened) {
+    /// `drawn`: the card had no identity until now.
+    fn take_in(&mut self, path: &Path, drawn: bool, out: &mut Opened) {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let name = name.into_owned();
         let file = match std::fs::read(path) {
             Ok(file) => file,
             Err(e) => {
                 eprintln!("slot: shelter: {}: {e}", path.display());
-                out.unread.get_or_insert(None);
+                self.unread.insert(name);
+                out.miss(None, UNREADABLE);
                 return;
             }
         };
         let Some((card, copied, kept)) = parse(&file) else {
             eprintln!("slot: shelter: {}: damaged, set aside", path.display());
-            out.unread = Some(said_name(&file).or(out.unread.take().flatten()));
-            if let Err(e) = std::fs::rename(path, self.dir.join(DAMAGED)) {
+            out.miss(said_name(&file), UNREADABLE);
+            if let Err(e) = self.set_aside(&name) {
                 eprintln!("slot: shelter: {}: {e}", path.display());
+                self.unread.insert(name);
             }
             return;
         };
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if self.card.as_ref() == Some(&card) {
+        let known = self.card.as_ref() == Some(&card);
+        if self.card.is_some() && (known || (drawn && self.goes_with_the_card(&kept))) {
             let on_disk = OnDisk {
                 head: head(&card, &[], &kept),
                 bytes: kept.bytes.clone(),
             };
-            self.ours.insert(name.into_owned(), on_disk);
+            self.ours.insert(name, on_disk);
             out.kept.push(kept);
             return;
         }
         let what = sav_name(&kept);
         eprintln!("slot: shelter: {what}: waits for another card");
-        match kept.kind {
-            Kind::Resume(_) => self.others.1 += kept.bytes.len() as u64,
-            _ => self.others.0 += kept.bytes.len() as u64,
-        }
-        let Some(here) = self.card.clone() else {
-            out.unread.get_or_insert(Some(sav_file(&kept)));
-            return;
+        let state = matches!(kept.kind, Kind::Resume(_));
+        let mut other = Other {
+            name,
+            len: kept.bytes.len() as u64,
+            state,
+            copied: !copied.is_empty(),
         };
-        if matches!(kept.kind, Kind::Resume(_)) || copied.contains(&here) {
-            return;
+        let file = Some(format!("{}.sav", kept.stem));
+        match self.card.clone() {
+            None => out.miss(file, "card error"),
+            Some(here) if !state && !copied.contains(&here) => {
+                // That card may never come back, or this is it, its identity lost.
+                if drawn {
+                    out.miss(file, "in Backups/saves");
+                }
+                match save_backup::store(&self.root, &what, &kept.bytes) {
+                    Ok(()) => {
+                        other.copied = true;
+                        let copied = [copied, vec![here]].concat();
+                        let noted = whole(&head(&card, &copied, &kept), &kept.bytes);
+                        if let Err(e) = atomic_write(path, &noted) {
+                            eprintln!("slot: shelter: {what}: {e}");
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("slot: shelter: {what}: not copied to this card: {e}");
+                        out.miss(Some(format!("{}.sav", kept.stem)), "card error");
+                    }
+                }
+            }
+            Some(_) => {}
         }
-        // That card may never come back: this one gets a copy, once.
-        let noted = save_backup::store(root, &what, &kept.bytes).and_then(|()| {
-            let copied = [copied, vec![here]].concat();
-            atomic_write(path, &whole(&head(&card, &copied, &kept), &kept.bytes))
-        });
-        if let Err(e) = noted {
-            eprintln!("slot: shelter: {what}: not copied to this card: {e}");
+        self.others.push(other);
+    }
+
+    /// The card still has the very save it had when it refused this one.
+    fn goes_with_the_card(&self, kept: &Kept) -> bool {
+        let there = crate::persist::read_sav(&self.root, kept.platform, &kept.stem);
+        match (kept.was, there) {
+            (Some(Some(was)), Ok(Some(there))) => print(&there) == was,
+            _ => false,
         }
+    }
+
+    /// Renames what does not read back, the first of too many given up.
+    fn set_aside(&self, name: &str) -> Result<()> {
+        let damaged = |p: &PathBuf| p.extension().is_some_and(|e| e == DAMAGED);
+        let mut there: Vec<_> = std::fs::read_dir(&self.dir)?
+            .flatten()
+            .map(|e| e.path())
+            .filter(damaged)
+            .collect();
+        there.sort();
+        for old in there.iter().skip(DAMAGED_MAX - 1) {
+            if let Err(e) = std::fs::remove_file(old) {
+                eprintln!("slot: shelter: {}: {e}", old.display());
+            }
+        }
+        let from = self.dir.join(name);
+        std::fs::rename(&from, from.with_extension(DAMAGED))
     }
 
     /// Makes what is kept for this card be `all`. Whether each is safe there.
@@ -190,21 +269,29 @@ impl Shelter {
         }
         let names: Vec<_> = all.iter().map(|k| name_of(&card, k)).collect();
         let mut safe = vec![false; all.len()];
-        let (mut saves, mut states) = self.others;
+        let (mut saves, mut states) = (0, 0);
         let is_state = |k: &Kept| matches!(k.kind, Kind::Resume(_));
         let order = (0..all.len()).filter(|i| !is_state(&all[*i]));
         for i in order.chain((0..all.len()).filter(|i| is_state(&all[*i]))) {
             let (kept, len) = (&all[i], all[i].bytes.len() as u64);
-            let fits =
-                saves + states + len <= MAX && (!is_state(kept) || states + len <= MAX_STATES);
-            let written = match fits {
+            let state = is_state(kept);
+            let fits = |others: &[Other]| {
+                let of = |state| -> u64 {
+                    let its = others.iter().filter(|o| o.state == state);
+                    its.map(|o| o.len).sum()
+                };
+                let states = of(true) + states;
+                of(false) + saves + states + len <= MAX && (!state || states + len <= MAX_STATES)
+            };
+            while !fits(&self.others) && self.drop_other(state) {}
+            let written = match fits(&self.others) {
                 true => self.write(&names[i], &card, kept),
                 false => Err(Error::new(ErrorKind::StorageFull, "no room left for it")),
             };
             match written {
                 Ok(()) => {
                     safe[i] = true;
-                    match is_state(kept) {
+                    match state {
                         true => states += len,
                         false => saves += len,
                     }
@@ -222,6 +309,18 @@ impl Shelter {
             .filter(|(name, file)| !names.contains(*name) && !unsafe_bytes(file))
             .map(|(name, _)| name.clone())
             .collect();
+        if gone.is_empty() {
+            return safe;
+        }
+        // Gone from here only if the card really has it: a card pulled out leaves a folder that
+        // may take writes too. The next start will tell.
+        if !matches!(read_id(&self.root), Ok(Some(id)) if id == card) {
+            eprintln!("slot: shelter: the card is not the one it was, nothing let go");
+            for name in gone {
+                self.ours.remove(&name);
+            }
+            return safe;
+        }
         for name in gone {
             self.remove(&name);
         }
@@ -237,12 +336,22 @@ impl Shelter {
             return Ok(());
         }
         std::fs::create_dir_all(&self.dir)?;
-        let file = whole(&head, &kept.bytes);
-        let mut written = self.write_file(name, &file);
-        if written.is_err() && !matches!(kept.kind, Kind::Resume(_)) && self.drop_states() {
-            written = self.write_file(name, &file);
+        if self.unread.contains(name) {
+            self.set_aside(name)?;
+            self.unread.remove(name);
         }
-        written?;
+        let file = whole(&head, &kept.bytes);
+        let state = matches!(kept.kind, Kind::Resume(_));
+        loop {
+            match self.write_file(name, &file) {
+                Err(e) if is_full(&e) => {
+                    if !(self.drop_other(state) || (!state && self.drop_states())) {
+                        return Err(e);
+                    }
+                }
+                written => break written?,
+            }
+        }
         let bytes = kept.bytes.clone();
         self.ours.insert(name.to_owned(), OnDisk { head, bytes });
         Ok(())
@@ -254,6 +363,21 @@ impl Shelter {
             return Err(ErrorKind::StorageFull.into());
         }
         atomic_write(&self.dir.join(name), file)
+    }
+
+    /// Something kept for another card leaves its room: a resume state, or for a save, a save
+    /// some card has a copy of. Whether there was one.
+    fn drop_other(&mut self, for_state: bool) -> bool {
+        let state = self.others.iter().position(|o| o.state);
+        let copied = || self.others.iter().position(|o| o.copied && !for_state);
+        let Some(at) = state.or_else(copied) else {
+            return false;
+        };
+        // One that cannot be removed is not asked twice.
+        let other = self.others.remove(at);
+        eprintln!("slot: shelter: {}: gave its room up", other.name);
+        self.remove(&other.name);
+        true
     }
 
     /// This card's resume states leave their room to a save. Whether there were any.
@@ -284,8 +408,8 @@ fn sav_name(kept: &Kept) -> String {
     crate::persist::sav_name(kept.platform, &kept.stem)
 }
 
-fn sav_file(kept: &Kept) -> String {
-    format!("{}.sav", kept.stem)
+fn is_full(e: &Error) -> bool {
+    matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
 }
 
 /// The same file for the same thing, so the newest takes the place of the one before.
@@ -378,10 +502,14 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
     let size: usize = field("size")?.parse().ok()?;
     let (stem, bytes) = at.split_at_checked(at.len().checked_sub(size)?)?;
     let stem = stem.strip_prefix(b"stem ")?.strip_suffix(b"\n")?;
+    let stem = String::from_utf8(stem.to_vec()).ok()?;
+    if stem.contains(['/', '\\', '\0']) {
+        return None;
+    }
     let kept = Kept {
         kind,
         platform,
-        stem: String::from_utf8(stem.to_vec()).ok()?,
+        stem,
         was,
         ahead,
         bytes: Arc::new(bytes.to_vec()),
@@ -396,28 +524,40 @@ fn said_name(file: &[u8]) -> Option<String> {
     (!stem.is_empty() && !stem.contains(char::REPLACEMENT_CHARACTER)).then(|| format!("{stem}.sav"))
 }
 
-/// Which card this is, drawn the first time it is seen.
-fn card_id(root: &Path) -> Result<String> {
-    let path = root.join(CARD_ID);
-    match std::fs::read_to_string(&path) {
-        Ok(id) => {
-            let id = id.trim();
-            let good =
-                !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_hexdigit());
-            if good {
-                return Ok(id.to_owned());
-            }
-            eprintln!("slot: shelter: {CARD_ID}: not an identity, drawn again");
+/// Which card this is, and whether that was drawn just now: the first time it is seen, or when
+/// what it said of itself is lost.
+fn card_id(root: &Path) -> Result<(String, bool)> {
+    let mut read = read_id(root);
+    for _ in 0..2 {
+        if read.is_err() {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            read = read_id(root);
         }
-        Err(e) if e.kind() == ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+    }
+    if let Some(id) = read? {
+        return Ok((id, false));
     }
     let id = proto::hex(&proto::random::<16>());
+    let path = root.join(CARD_ID);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     atomic_write(&path, id.as_bytes())?;
-    Ok(id)
+    Ok((id, true))
+}
+
+fn read_id(root: &Path) -> Result<Option<String>> {
+    const LEN: usize = 32;
+    let mut id = Vec::new();
+    match std::fs::File::open(root.join(CARD_ID)) {
+        // Whatever the card holds under that name, no more than an identity and a line end.
+        Ok(f) => f.take(LEN as u64 + 2).read_to_end(&mut id)?,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let id = id.trim_ascii();
+    let good = id.len() == LEN && id.iter().all(u8::is_ascii_hexdigit);
+    Ok(good.then(|| String::from_utf8_lossy(id).into_owned()))
 }
 
 /// False when `dir` is in memory: BaseOS puts a tmpfs there when its partition does not mount.

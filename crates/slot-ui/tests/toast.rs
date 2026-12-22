@@ -67,6 +67,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::CardUnwritable,
             Toast::CardRepair,
             Toast::CardRepairCharge,
+            Toast::SaveMissing,
             Toast::CardRepaired,
             Toast::CardRepairFailed,
             Toast::Forgotten,
