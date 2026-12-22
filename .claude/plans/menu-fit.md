@@ -8,9 +8,9 @@ Hors périmètre: page Commandes sans bouche, forme de la barre, PPSSPP, card/Sy
 - [x] 1. Test rouge puis correctif : libellé de page entier dans les marges (quick_label_face)
 - [x] 2. Test rouge puis correctif : marge de bord de START (bitmaps.rs PAD)
 - [x] 3. Rangée Visibilité : test rouge (crates/slot/tests/visibility.rs) puis retour à la ligne à taille normale
-- [ ] 4. Rendus avant/après et mesures.txt dans art-work/menu-fit/
-- [ ] 5. slot-ui complet, clippy workspace
-- [ ] 6. Relectures reviewer + security-reviewer + design-reviewer (2 rounds max)
+- [x] 4. Rendus avant/après et mesures.txt dans art-work/menu-fit/
+- [x] 5. slot-ui complet, clippy workspace
+- [x] 6. Relectures reviewer + security-reviewer + design-reviewer (2 rounds max)
 - [ ] 7. PR vers console-build, CI
 
 ## Décisions / rulings
@@ -20,3 +20,4 @@ Hors périmètre: page Commandes sans bouche, forme de la barre, PPSSPP, card/Sy
 - 2026-12-22 (annulé au round 1) Le titre du jeu était couvert tant que Visibilité est ouverte.
 - 2026-12-22 Relectures round 1 : sécurité PASS ; code et design FAIL (la seconde ligne couvrait nom d'étagère, lettre de saut, titre et pied des cartouches Game Boy). Corrigé : ces textes et les cartouches remontent au-dessus de la seconde ligne ; test étendu (Game Boy, Favoris, 1024x768, nom visible).
 - 2026-12-22 Le libellé long garde 23 px à 720 aussi (26 px y tiendrait) : les faces de menu sont dessinées une fois, sans connaître l'écran, comme les valeurs (VALUE_MAX_WIDTH). Si c'est faux : passer la largeur du canvas à quick_label_face et redessiner quand elle change.
+- 2026-12-22 Round 2 (ecec54a2) : sécurité PASS ; design PASS sur les 48 rendus ; code FAIL pour un seul mineur, la coche « terminé » d'une cartouche Game Boy coupée en haut. Corrigé avec son test (marge haute 22, échelle 0,92), sans troisième tour.

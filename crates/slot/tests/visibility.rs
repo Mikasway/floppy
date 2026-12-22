@@ -224,6 +224,7 @@ fn x_and_y_without_visibility_write_no_visibility() {
 const LEGENDS: usize = 9000;
 const NAME: usize = 9100;
 const PLUGGED: usize = 9101;
+const CHECK: usize = 9102;
 const CARTS: usize = 9200;
 
 /// What Visibility draws: where each texture stands, as left, top, right and bottom.
@@ -252,6 +253,8 @@ fn dress(a: &mut App) {
     a.set_picking_faces([set; 2]);
     a.note_legend_inks((0..8).map(|i| (set[i].0, slot_ui::legend_ink(&faces[i]).unwrap())));
     a.set_plugged_face(TexId::from_raw(PLUGGED));
+    let check = slot_ui::check_face(slot_ui::CHECK_SCALE);
+    a.set_check_face(TexId::from_raw(CHECK), check.w, check.h);
     let name = slot_ui::title_line_face("Game Boy");
     a.set_shelf_platform_face(TexId::from_raw(NAME), name.w, name.h);
     for (i, want) in a.face_wants().into_iter().enumerate().take(40) {
@@ -294,6 +297,10 @@ fn visibility_is_laid_out(a: &mut App, shelf: &str, legends: usize, at: &str) {
             assert!(cart[1] >= 0.0, "{at}: a cart {cart:?} off the screen");
         }
         assert!(all.iter().any(|d| d.0 >= CARTS), "{at}: no cart");
+        // Catrap, the tallest cart, is finished: its check overhangs its top.
+        let check = all.iter().find(|d| d.0 == CHECK).map(|d| d.1);
+        assert_eq!(check.is_some(), shelf != "Game Boy Advance", "{at}: the check");
+        assert!(check.is_none_or(|c| c[1] >= 0.0), "{at}: the check {check:?} off the screen");
         rows.push(seen.iter().map(|l| l[1]).collect::<Vec<_>>());
         press(a, btn);
     }
@@ -334,6 +341,7 @@ fn the_visibility_legends_are_never_squeezed() {
                         language,
                         language_picked: true,
                         pixel_ui,
+                        finished: vec![game(Platform::Gb, "Catrap")],
                         ..favorites(&[(Platform::Gb, "Catrap")])
                     };
                     let mut a = boot_with(d.path(), state);

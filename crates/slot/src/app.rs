@@ -9945,7 +9945,8 @@ impl App {
     /// and of an automatic shelf's header.
     fn visibility_seat(&self, platform: Platform) -> (f32, f32) {
         const NAME_GAP: f32 = 14.0;
-        const EDGE: f32 = 6.0;
+        // A finished game's check overhangs the cart by 17 px, and a checked cart rocks.
+        const EDGE: f32 = 22.0;
         let (canvas, above) = (self.canvas(), self.above_visibility_row());
         if above == canvas {
             return (0.0, 1.0);
