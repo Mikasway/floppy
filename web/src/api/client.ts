@@ -77,13 +77,17 @@ export async function request(path: string, init?: RequestInit, quiet = false): 
     if (!quiet) onConnectionError?.()
     throw new Error('ConnectionError')
   }
-  if (res.status === 401 || res.status === 429) {
-    const why = res.status === 429 ? 'Locked' : 'Unauthorized'
-    clearCredentials()
-    onUnauthorized?.(why)
-    throw new Error(why)
-  }
+  checkPin(res.status)
   return res
+}
+
+/** Throws a `Refusal`, and leaves for the login page, when the console refused the PIN. */
+export function checkPin(status: number) {
+  if (status !== 401 && status !== 429) return
+  const why = status === 429 ? 'Locked' : 'Unauthorized'
+  clearCredentials()
+  onUnauthorized?.(why)
+  throw new Error(why)
 }
 
 let checkingSession = false

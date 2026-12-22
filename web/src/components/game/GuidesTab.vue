@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button.vue'
 import { BookOpen, Upload, Download, Trash2, Eye } from 'lucide-vue-next'
 
 const props = defineProps<{ tag: string; id: number }>()
+const emit = defineEmits<{ changed: [] }>()
 const router = useRouter()
 const { t } = useI18n()
 
@@ -53,6 +54,7 @@ async function picked(event: Event) {
   try {
     await uploadGameGuide(props.tag, props.id, file)
     await load()
+    emit('changed')
   } catch (e) {
     uploadError.value = uploadErrorText(e, t('game.uploadFailed'))
   } finally {
@@ -74,6 +76,7 @@ async function onDelete(f: GameFile) {
   try {
     await deleteGameGuide(props.tag, props.id, f.name)
     await load()
+    emit('changed')
   } catch {
     error.value = t('game.deleteFailed')
   } finally {

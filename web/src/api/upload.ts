@@ -1,4 +1,4 @@
-import { authHeaders, buildPath, listVolumes, refusalOf, request } from '@/api/client'
+import { authHeaders, buildPath, checkPin, listVolumes, refusalOf, request } from '@/api/client'
 
 const RETRY_MS = 2000
 const GIVE_UP_MS = 120_000
@@ -9,9 +9,9 @@ const STATUS_MS = 15_000
 /** No byte leaves the browser for this long: the link is dead, even if nobody said so. */
 const STALL_MS = 30_000
 /** Everything is sent: the console still has to write it to the card. */
-export const WRITE_MS = 180_000
+const WRITE_MS = 180_000
 
-export type UploadFailure = 'space' | 'tooBig' | 'lost' | 'cut' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
+export type UploadFailure = 'space' | 'tooBig' | 'wrongType' | 'lost' | 'cut' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
 
 export class UploadError extends Error {
   readonly kind: UploadFailure
@@ -77,30 +77,51 @@ async function received(path: string, signal: AbortSignal): Promise<{ from: numb
   }
 }
 
-function sendRest(path: string, file: File, from: number, signal: AbortSignal, onProgress?: (pct: number) => void): Promise<void> {
+/** Sends a body of `size` bytes. Slow is fine: only a link where nothing moves any more is cut. */
+export function post(
+  url: string,
+  data: Blob | ArrayBuffer,
+  size: number,
+  signal?: AbortSignal,
+  onSent?: (bytes: number) => void,
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const stop = () => xhr.abort()
     let timer = setTimeout(stop, STALL_MS)
-    const rest = file.slice(from)
     const settle = (end: () => void) => {
       clearTimeout(timer)
-      signal.removeEventListener('abort', stop)
+      signal?.removeEventListener('abort', stop)
       end()
     }
     xhr.upload.addEventListener('progress', (e) => {
       clearTimeout(timer)
-      timer = setTimeout(stop, e.loaded >= rest.size ? WRITE_MS : STALL_MS)
-      if (file.size) onProgress?.(Math.floor(((from + Math.min(e.loaded, rest.size)) / file.size) * 100))
+      timer = setTimeout(stop, e.loaded >= size ? WRITE_MS : STALL_MS)
+      onSent?.(Math.min(e.loaded, size))
     })
-    xhr.addEventListener('load', () => settle(() => (xhr.status === 200 ? resolve() : reject(failure(xhr.status, xhr.responseText)))))
+    xhr.addEventListener('load', () => settle(() => {
+      try {
+        checkPin(xhr.status)
+        resolve({ status: xhr.status, body: xhr.responseText })
+      } catch (e) {
+        reject(e)
+      }
+    }))
     xhr.addEventListener('error', () => settle(() => reject(new Interrupted())))
     xhr.addEventListener('abort', () => settle(() => reject(new Interrupted())))
-    xhr.open('POST', `${path}&offset=${from}`)
+    xhr.open('POST', url)
     for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value)
-    signal.addEventListener('abort', stop)
-    xhr.send(rest)
+    signal?.addEventListener('abort', stop)
+    xhr.send(data)
   })
+}
+
+async function sendRest(path: string, file: File, from: number, signal: AbortSignal, onProgress?: (pct: number) => void): Promise<void> {
+  const rest = file.slice(from)
+  const { status, body } = await post(`${path}&offset=${from}`, rest, rest.size, signal, (sent) => {
+    if (file.size) onProgress?.(Math.floor(((from + sent) / file.size) * 100))
+  })
+  if (status !== 200) throw failure(status, body)
 }
 
 function pause(signal: AbortSignal): Promise<void> {

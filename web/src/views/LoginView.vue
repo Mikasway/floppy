@@ -3,6 +3,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { setCredentials, clearCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
 import { pinFromSearch, normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
+import { LOGIN_TEXTS, loginProblem, problemInQuery, type LoginProblem } from '@/lib/loginProblem'
 import Card from '@/components/ui/Card.vue'
 import Wordmark from '@/components/ui/Wordmark.vue'
 
@@ -22,18 +23,12 @@ const digits = ref<string[]>(Array(PIN_LENGTH).fill(''))
 const digitRefs = ref<HTMLInputElement[]>([])
 const pinError = ref(false)
 /** What the last try ran into. Stays until the next one is answered. */
-const problem = ref<'connection' | 'wrong' | 'locked' | null>(null)
-const PROBLEMS = {
-  connection: { what: 'login.cannotConnect', todo: 'login.ensureRunning' },
-  wrong: { what: 'login.wrongPin', todo: 'login.checkPin' },
-  locked: { what: 'login.locked', todo: 'login.reopen' },
-}
+const problem = ref<LoginProblem | null>(null)
 const loading = ref(false)
 const checking = ref(true)
 
 onMounted(async () => {
-  const { error } = route.query
-  if (error === 'connection' || error === 'locked') problem.value = error
+  problem.value = problemInQuery(route.query.error)
 
   const queryPin = pinFromSearch(window.location.search)
   if (queryPin || window.location.search) {
@@ -72,16 +67,8 @@ async function connect(silent = false) {
     loading.value = false
     checking.value = false
     nextTick(() => digitRefs.value[0]?.focus())
-    const refusal = refusalOf(err)
-    if (refusal === 'Locked') {
-      problem.value = 'locked'
-    } else if (refusal) {
-      // A PIN kept from last time is out of date, not mistyped.
-      problem.value = silent ? null : 'wrong'
-    } else {
-      problem.value = 'connection'
-    }
-    if (refusal && !silent) {
+    problem.value = loginProblem(err, silent)
+    if (refusalOf(err) && !silent) {
       pinError.value = true
       setTimeout(() => { pinError.value = false }, 600)
     }
@@ -131,8 +118,8 @@ function onDigitPaste(event: ClipboardEvent) {
         <Wordmark class="text-5xl" />
         <template v-if="!checking">
           <div v-if="problem" class="space-y-1 pt-2 text-balance" role="alert">
-            <p class="text-lg font-bold text-destructive">{{ $t(PROBLEMS[problem].what) }}</p>
-            <p class="text-sm text-foreground">{{ $t(PROBLEMS[problem].todo) }}</p>
+            <p class="text-lg font-bold text-destructive">{{ $t(LOGIN_TEXTS[problem].what) }}</p>
+            <p class="text-sm text-foreground">{{ $t(LOGIN_TEXTS[problem].todo) }}</p>
           </div>
           <p v-else class="pt-2 text-balance text-lg font-semibold text-foreground">{{ $t('login.enterPin') }}</p>
         </template>

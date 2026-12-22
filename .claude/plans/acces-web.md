@@ -29,7 +29,7 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
 - 2026-12-22 Mesuré avant correctif : les 10 000 codes passent en 20 s et l'un d'eux supprime une sauvegarde.
 
 - 2026-12-22 Page : pas de nombre d'essais restants, le serveur ne le donne pas et le message suffit. Les cases restent actives après un blocage, pour taper le nouveau PIN sans recharger.
-- 2026-12-22 Page : un envoi de la fiche coupé ne se reprend pas tout seul, la page dit de renvoyer le fichier. Au bout de 3 minutes sans réponse, il compte comme coupé.
+- 2026-12-22 Page : un envoi de la fiche coupé ne se reprend pas tout seul, la page dit de renvoyer le fichier. Un envoi lent va jusqu'au bout : il ne compte comme coupé que si plus rien ne bouge (30 s, ou 3 minutes une fois tout envoyé), comme les gros envois.
 - 2026-12-22 Page en anglais dans cette PR ; le français complet, langue prise du navigateur, est une seconde PR (décision de l'orchestrateur).
 
 ## Suivi, hors lot

@@ -1,6 +1,8 @@
 export default {
   cannotConnect: 'Cannot connect to Floppy.',
   ensureRunning: 'Check that the Floppy server is running on the console.',
+  busy: 'The console is busy.',
+  tryAgain: 'Wait a moment, then enter the PIN again.',
   wrongPin: 'Wrong PIN.',
   checkPin: 'Enter the one shown on the console now. It changes each time Gamebit opens.',
   locked: 'Too many wrong PINs.',
