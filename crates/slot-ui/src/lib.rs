@@ -78,6 +78,11 @@ pub mod hand;
 pub mod house_label;
 pub mod hue;
 pub mod lettering;
+mod launch_notice;
+pub use launch_notice::{
+    launch_notice_box, launch_notice_face, launch_notice_ink_width, launch_notice_lines,
+    launch_notice_rect, LaunchNotice, NOTICE_HOLD_MS, NOTICE_W,
+};
 pub mod liner;
 pub mod palette;
 pub mod plain_file;

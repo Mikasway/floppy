@@ -667,6 +667,7 @@ pub struct App {
     held_dir: Option<(Btn, Millis, usize)>,
     refusal: Option<Refusal>,
     refused_from: Option<f32>,
+    launch_notice: Option<slot_ui::LaunchNotice>,
     alert_face: Option<TexId>,
     shutdown_faces: Vec<(TexId, u32, u32)>,
     repair_faces: Vec<(TexId, u32, u32)>,
@@ -1235,6 +1236,7 @@ impl App {
             held_dir: None,
             refusal: None,
             refused_from: None,
+            launch_notice: None,
             alert_face: None,
             shutdown_faces: Vec::new(),
             repair_faces: Vec::new(),
@@ -1574,6 +1576,12 @@ impl App {
                 if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
                     *resumed = true;
                     *t = INSERT_S;
+                } else {
+                    // The game can no longer start: it said why, and the shelf is shown as
+                    // with no game seated.
+                    self.state.cart = None;
+                    self.state.cart_platform = None;
+                    self.name_pending = true;
                 }
             }
             None => {
@@ -6558,6 +6566,14 @@ impl App {
 
     pub fn apply(&mut self, action: Action) {
         self.track_held_dir(action);
+        // Any press puts the notice of a game that cannot start away; a release does not, and
+        // so not the release of the press that asked for the game.
+        if !matches!(
+            action,
+            Action::GbaUp(_) | Action::MenuChordUp(_) | Action::RewindStop | Action::FfStop
+        ) {
+            self.hud.hush_notice();
+        }
         match action {
             Action::LidClose => return self.doze(),
             Action::LidOpen => return self.wake(),
@@ -10620,6 +10636,15 @@ impl App {
         }) else {
             return;
         };
+        // A game that cannot start says why and stays on the shelf.
+        self.launch_notice = self.launch_blocked(at);
+        if self.launch_notice.is_some() {
+            // A held A asks once: the game is not asked for again at every frame.
+            self.play_held = None;
+            self.hud.notify(self.now());
+            return self.refuse();
+        }
+        self.hud.hush_notice();
         // A PSP game goes in as any other, then is handed to PPSSPP once it is seated.
         self.ppsspp_at = (platform == Platform::Psp && self.ppsspp_ready()).then_some(at);
         self.seated_platform = Some(platform);
@@ -10644,6 +10669,48 @@ impl App {
             resumed: false,
             clean,
         };
+    }
+
+    /// What keeps the game at `at` from starting, as the screen says it: a BIOS its core
+    /// needs, a file its .cue or .m3u names, a .chd that is not one. A few file lookups, timed
+    /// in the log; nothing is written.
+    fn launch_blocked(&self, at: usize) -> Option<slot_ui::LaunchNotice> {
+        let root = self.root.as_ref()?;
+        let cart = self.shelf().carts.get(at)?;
+        let began = std::time::Instant::now();
+        let core = crate::core::installed(root, cart.core(root, self.gb_core()));
+        let rom = match cart.rom.is_absolute() {
+            true => cart.rom.clone(),
+            false => root.join(&cart.rom),
+        };
+        let blockers = slot_store::launch_blockers(root, &rom, cart.platform, core);
+        eprintln!(
+            "slot: launch: checked {} in {:.1} ms, {} against it",
+            cart.stem,
+            began.elapsed().as_secs_f64() * 1e3,
+            blockers.len()
+        );
+        // A sheet can name a hundred files: the log keeps the first few.
+        for blocker in blockers.iter().take(5) {
+            eprintln!("slot: launch: {blocker:?}");
+        }
+        if blockers.len() > 5 {
+            eprintln!("slot: launch: and {} more", blockers.len() - 5);
+        }
+        slot_ui::LaunchNotice::of(&blockers)
+    }
+
+    /// The words of the game that could not start, for the face that draws them.
+    pub fn launch_notice(&self) -> Option<&slot_ui::LaunchNotice> {
+        self.launch_notice.as_ref()
+    }
+
+    pub fn launch_notice_shown(&self) -> bool {
+        self.hud.notice_visible(self.now())
+    }
+
+    pub fn set_launch_notice_face(&mut self, tex: TexId) {
+        self.hud.set_notice_face(tex);
     }
 
     /// A PSP game goes to Anbernic's own PPSSPP when the card has it (System/PPSSPP/): it
