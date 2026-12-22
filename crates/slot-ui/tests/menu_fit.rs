@@ -1,0 +1,101 @@
+//! The menus' words and legends keep to their room: a page label is shown whole, a button at the
+//! end of a legend keeps the footer's edge margin.
+
+use slot_ui::i18n::{set_lang, tr, Lang};
+use slot_ui::text::set_pixel;
+use slot_ui::{
+    footer_ink, legend_ink, lettering, picking_legend_faces, quick_label_face, quick_legend_faces,
+    QuickRow, UndoFace, HINT_EDGE, MENU_PAD, QUICK_EDGE, QUICK_LABEL_X,
+};
+
+/// Pixel mode and the language are global: `name` runs again in a process of its own. True in
+/// the parent, once that run has passed.
+fn ran_alone(name: &str) -> bool {
+    const ALONE: &str = "SLOT_MENU_FIT_ALONE";
+    if std::env::var_os(ALONE).is_some() {
+        return false;
+    }
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([name, "--exact", "--test-threads=1", "--nocapture"])
+        .env(ALONE, "1")
+        // SLOT_LANG has the last word over set_lang: both languages are measured.
+        .env_remove("SLOT_LANG")
+        .output()
+        .expect("the test runs again on its own");
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success() && said.contains("1 passed"),
+        "{said}{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    println!("{said}");
+    true
+}
+
+fn inked_cols(f: &UndoFace) -> Vec<u32> {
+    let inked = |x: u32| (0..f.h).any(|y| f.rgba[((y * f.w + x) * 4 + 3) as usize] > 16);
+    (0..f.w).filter(|&x| inked(x)).collect()
+}
+
+/// Every letter of every page label is drawn, and a label ends before the page's right margin:
+/// « Marquer comme terminé (X maintenu) » lost its last word in the normal style.
+#[test]
+fn every_page_label_is_shown_whole_inside_the_margins() {
+    if ran_alone("every_page_label_is_shown_whole_inside_the_margins") {
+        return;
+    }
+    let room = 640.0 - QUICK_LABEL_X - QUICK_EDGE;
+    let mut wrong = Vec::new();
+    for lang in [Lang::Fr, Lang::En] {
+        set_lang(lang);
+        for pixel in [false, true] {
+            set_pixel(pixel);
+            for row in QuickRow::ALL {
+                let shown = tr(row.label()).to_uppercase();
+                let face = quick_label_face(row, true);
+                let ink_w = (face.w - 2 * MENU_PAD) as f32;
+                let whole = match pixel {
+                    // The bitmap letters' shadows touch: the line's own width says it is whole.
+                    true => ink_w >= lettering::pen_px(lettering::size_for(30.0), &shown) as f32,
+                    // The normal letters are tracked apart: one run of columns each.
+                    false => {
+                        let cols = inked_cols(&face);
+                        let runs = 1 + cols.windows(2).filter(|p| p[1] - p[0] > 1).count();
+                        runs >= shown.chars().filter(|c| !c.is_whitespace()).count()
+                    }
+                };
+                if !whole || ink_w > room {
+                    wrong.push(format!("{lang:?} pixel={pixel} {shown}: {ink_w} of {room}, whole={whole}"));
+                }
+            }
+        }
+    }
+    set_pixel(false);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The ink left clear between a legend's button and the screen edge it is parked on: the same
+/// for START as for every other button.
+#[test]
+fn every_footer_button_keeps_the_same_edge_margin() {
+    if ran_alone("every_footer_button_keeps_the_same_edge_margin") {
+        return;
+    }
+    for lang in [Lang::Fr, Lang::En] {
+        set_lang(lang);
+        for pixel in [false, true] {
+            set_pixel(pixel);
+            let ink = footer_ink(false);
+            let faces = quick_legend_faces(ink).into_iter().chain(picking_legend_faces(ink));
+            for (i, face) in faces.enumerate() {
+                let at = legend_ink(&face).unwrap();
+                let margin = match at.button_first {
+                    true => at.start,
+                    false => face.w - HINT_EDGE - at.end,
+                };
+                assert_eq!(margin, 2, "{lang:?} pixel={pixel}: legend {i} stands {margin} px off the edge");
+            }
+        }
+    }
+    set_pixel(false);
+}

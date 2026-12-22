@@ -6,7 +6,7 @@ use crate::list_parts::LabelCuts;
 use crate::plate::{
     blit, hud_word, pixel_footer_word, word_face, word_ink, UndoFace, HINT_EDGE,
 };
-use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
+use crate::power_menu::{MENU_H, MENU_INK, MENU_MIN_PX, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
 use crate::text;
 use slot_store::{CarouselAction, GameButton, Platform, Shortcut};
@@ -1559,7 +1559,17 @@ fn pixel_value_layout(s: &str) -> text::Layout {
 }
 
 pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
-    quick_text_face(row.label(), if lit { MENU_INK } else { DIM_INK })
+    let Some(font) = text::label_font() else {
+        return quick_text_face("", MENU_INK);
+    };
+    quick_layout_face(font, &label_layout(font, row), if lit { MENU_INK } else { DIM_INK })
+}
+
+/// A page label on its one line. One too long for the narrowest screen's margins is lettered
+/// smaller rather than cut.
+fn label_layout(font: &fontdue::Font, row: QuickRow) -> text::Layout {
+    const LABEL_MAX_WIDTH: f32 = 640.0 - QUICK_LABEL_X - QUICK_EDGE;
+    lettering::fit(font, row.label(), LABEL_MAX_WIDTH, 1, MENU_PX, MENU_MIN_PX)
 }
 
 /// The name column of a list whose other column uses `quick_value_face`.
@@ -1592,7 +1602,7 @@ fn list_label_layout(label: &str) -> text::Layout {
 /// Where [`quick_label_face`]'s label may be cut short beside a long value.
 pub fn quick_label_cuts(row: QuickRow) -> LabelCuts {
     text::label_font().map_or_else(LabelCuts::default, |font| {
-        LabelCuts::of(&text_layout(font, row.label()))
+        LabelCuts::of(&label_layout(font, row))
     })
 }
 
