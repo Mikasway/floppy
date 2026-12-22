@@ -4,7 +4,7 @@ Base : console-build 4b39ef5a. Faits : `maj-sure-recon.md`. Plan validé par l'o
 - [x] Tests rouges : card/test-launch.sh, crates/slot/tests/update_trial.rs
 - [x] card/System/launch_frontend.sh : copie, essai, retour, journal
 - [x] crates/slot : fsync, versions, confirmation, version écartée
-- [ ] Relectures (2 rounds max)
+- [x] Relectures (2 rounds) : sécurité PASS×2 ; reviewer r1 FAIL (B1, M1) corrigé, r2 FAIL (N1 seul) corrigé avec test rouge puis vert, non relu
 - [ ] Preuve sur console (accord orchestrateur)
 - [ ] PR, CI verte
 

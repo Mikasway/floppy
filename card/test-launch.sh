@@ -532,6 +532,25 @@ MV_FAKE="$TMP/mv" start
 start
 is_old "a rollback on its second try"
 
+# A rollback that never works does not eat the next update.
+offer bad
+start; start; start
+MV_FAKE="$TMP/mv" start
+[ "$(cat "$TMP/card/System.prev/trial")" = back ] || fail "a stuck rollback forgot where it was"
+mkdir -p "$TMP/card/System.new"
+cp "$SCRIPT" "$TMP/card/System.new/launch_frontend.sh"
+echo good > "$TMP/card/System.new/slot"
+echo two > "$TMP/card/System.new/both.txt"
+printf '1.0.0\n3.0.0\n' > "$TMP/card/System.new/.versions"
+printf 'slot\nlaunch_frontend.sh\nboth.txt\n' > "$TMP/card/System.new/.manifest"
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in *System.prev/files/both.txt*System/both.txt) exit 1 ;; esac'
+	echo 'exec mv "$@"'
+} > "$TMP/mv"
+MV_FAKE="$TMP/mv" start
+[ "$(cat "$TMP/card/System/slot")" = good ] || fail "a stuck rollback threw the next update away"
+
 # An update made by hand, with no versions in it.
 offer bad
 rm "$TMP/card/System.new/.versions"

@@ -162,7 +162,8 @@ apply_update() {
 		rm -rf "$NEW"
 		return 0
 	fi
-	if [ -f "$NEW/launch_frontend.sh" ] && ! /bin/sh -n "$NEW/launch_frontend.sh"; then
+	if [ ! -f "$NEW/.saving" ] && [ -f "$NEW/launch_frontend.sh" ] \
+		&& ! /bin/sh -n "$NEW/launch_frontend.sh"; then
 		log "discarded an update: its launcher is broken"
 		rm -rf "$NEW"
 		return 0
@@ -217,12 +218,15 @@ whole_copy() {
 
 # Puts the copy back in System. Safe to run again after a power cut, as long as trial says "back".
 restore() {
-	rm -f "$NEW/.manifest"
-	if [ -e "$NEW/.manifest" ]; then
-		log "rollback: could not clear System.new"
-		return 1
+	# Only the update this copy was made for: one staged since may be the way out.
+	if [ -f "$NEW/.saving" ]; then
+		rm -f "$NEW/.manifest"
+		if [ -e "$NEW/.manifest" ]; then
+			log "rollback: could not clear System.new"
+			return 1
+		fi
+		rm -rf "$NEW"
 	fi
-	rm -rf "$NEW"
 	while IFS= read -r f; do
 		case "$f" in
 		"" | slot | launch_frontend.sh) continue ;;
