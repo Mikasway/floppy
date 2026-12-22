@@ -2,8 +2,12 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { listFiles, uploadFiles, createFolder, deleteFile, moveFile, downloadToDisk, type FileEntry } from '@/api/client'
+import { listFiles, createFolder, deleteFile, moveFile, downloadToDisk, type FileEntry } from '@/api/client'
 import { platformName } from '@/api/platforms'
+import { ensureRoom, uploadFiles } from '@/api/upload'
+import FreeSpace from '@/components/FreeSpace.vue'
+import { useFreeSpace } from '@/composables/useFreeSpace'
+import { uploadErrorText } from '@/lib/uploadError'
 import { confirm } from '@/lib/confirm'
 import { formatSize, isPreviewable } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
@@ -33,6 +37,9 @@ const uploadFileNames = ref('')
 const uploadCurrentIndex = ref(0)
 const uploadTotal = ref(0)
 const uploadCancelled = ref(false)
+const uploadWaiting = ref(false)
+const uploadError = ref('')
+const { refresh: refreshFree } = useFreeSpace()
 type UploadStatus = 'pending' | 'uploading' | 'done' | 'failed' | 'cancelled'
 const uploadQueue = ref<{ name: string; status: UploadStatus }[]>([])
 const showNewFolder = ref(false)
@@ -153,9 +160,12 @@ function triggerUpload() {
 }
 
 async function doUpload(files: globalThis.File[]) {
-  if (!files.length) return
+  if (!files.length || uploading.value) return
 
   uploading.value = true
+  uploadWaiting.value = false
+  uploadError.value = ''
+  uploadFileNames.value = files[0]!.name
   uploadCancelled.value = false
   uploadProgress.value = 0
   uploadResult.value = []
@@ -165,6 +175,7 @@ async function doUpload(files: globalThis.File[]) {
 
   const uploaded: string[] = []
   try {
+    await ensureRoom(files)
     for (let i = 0; i < files.length; i++) {
       if (uploadCancelled.value) {
         for (let j = i; j < uploadQueue.value.length; j++) {
@@ -182,14 +193,17 @@ async function doUpload(files: globalThis.File[]) {
         props.resource,
         apiSegments.value,
         [file],
-        (pct) => { uploadProgress.value = pct },
+        {
+          onProgress: (pct) => { uploadProgress.value = pct },
+          onWaiting: (waiting) => { uploadWaiting.value = waiting },
+        },
       )
       abortUpload.value = abort
       try {
         const result = await promise
         uploaded.push(...result.files)
         uploadQueue.value[i]!.status = 'done'
-      } catch {
+      } catch (e) {
         if (uploadCancelled.value) {
           uploadQueue.value[i]!.status = 'cancelled'
           for (let j = i + 1; j < uploadQueue.value.length; j++) {
@@ -197,6 +211,7 @@ async function doUpload(files: globalThis.File[]) {
           }
         } else {
           uploadQueue.value[i]!.status = 'failed'
+          uploadError.value = uploadErrorText(e, t('fileSlot.uploadFailed'))
         }
         break
       } finally {
@@ -205,9 +220,12 @@ async function doUpload(files: globalThis.File[]) {
     }
     uploadResult.value = uploaded
     await reload()
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('fileSlot.uploadFailed'))
   } finally {
     uploading.value = false
     abortUpload.value = null
+    refreshFree()
   }
 }
 
@@ -406,13 +424,14 @@ onMounted(load)
           </button>
           <input ref="fileInput" type="file" multiple class="hidden" @change="handleFiles" />
         </div>
+        <FreeSpace />
       </div>
       <div v-if="uploading" class="mt-4 space-y-3">
         <div class="flex items-center justify-between text-sm">
           <span class="text-foreground font-medium truncate">
             {{ uploadFileNames }}<span v-if="uploadTotal > 1" class="text-muted-foreground font-normal"> {{ $t('browse.fileCountOfTotal', { current: uploadCurrentIndex, total: uploadTotal }) }}</span>
           </span>
-          <span class="font-mono text-muted-foreground ml-2 shrink-0">{{ uploadProgress }}%</span>
+          <span class="font-mono text-muted-foreground ml-2 shrink-0">{{ uploadWaiting ? $t('upload.waiting') : `${uploadProgress}%` }}</span>
         </div>
         <div class="flex items-center gap-3">
           <Progress :value="uploadProgress" class="flex-1" />
@@ -448,6 +467,7 @@ onMounted(load)
           </div>
         </div>
       </div>
+      <p v-if="uploadError" class="mt-3 text-sm text-destructive">{{ uploadError }}</p>
       <div v-if="uploadResult.length" class="mt-3 flex items-center justify-center gap-2 text-sm text-foreground">
         <CheckCircle class="h-4 w-4" />
         <span>{{ $t('browse.uploaded', uploadResult.length) }}</span>

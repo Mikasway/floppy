@@ -1,10 +1,12 @@
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
 use super::paths::{card_name, is_hidden, resolve, Refused};
+use super::space::Measure;
+use super::transfer::{self, Claim, Upload};
 use super::{Body, Reply, Request};
 
 const RESOURCES: [(&str, &str); 7] = [
@@ -36,7 +38,7 @@ struct Target {
     same_top: bool,
 }
 
-pub fn resource(root: &Path, req: Request) -> Reply {
+pub fn resource(root: &Path, req: Request, measure: Measure) -> Reply {
     let name = req.path[1].clone();
     let folder = folder(&name).unwrap_or_default().to_string();
     let sub: Vec<String> = req.path[2..].to_vec();
@@ -53,15 +55,16 @@ pub fn resource(root: &Path, req: Request) -> Reply {
             display,
             same_top: true,
         },
+        measure,
     )
 }
 
-pub fn fs(root: &Path, req: Request) -> Reply {
+pub fn fs(root: &Path, req: Request, measure: Measure) -> Reply {
     if req.path.len() == 2 {
         if req.method != "GET" && req.method != "HEAD" {
             return Reply::error(405, "method not allowed");
         }
-        return volumes(root);
+        return volumes(root, measure);
     }
     if req.path[2] != VOLUME {
         return Reply::error(404, "unknown volume");
@@ -80,6 +83,7 @@ pub fn fs(root: &Path, req: Request) -> Reply {
             display,
             same_top: false,
         },
+        measure,
     )
 }
 
@@ -91,30 +95,12 @@ fn ok() -> Reply {
     Reply::json(json!({ "ok": true }))
 }
 
-fn volumes(root: &Path) -> Reply {
-    let (total, free) = space(root);
+fn volumes(root: &Path, measure: Measure) -> Reply {
+    let total = measure(root).total;
+    let free = transfer::sendable(root, measure);
     Reply::json(json!({
         "volumes": [{ "id": VOLUME, "label": "SD Card", "totalBytes": total, "freeBytes": free }]
     }))
-}
-
-#[cfg(not(unix))]
-fn space(_root: &Path) -> (u64, u64) {
-    (0, 0)
-}
-
-#[cfg(unix)]
-fn space(root: &Path) -> (u64, u64) {
-    use std::os::unix::ffi::OsStrExt;
-    let Ok(path) = std::ffi::CString::new(root.as_os_str().as_bytes()) else {
-        return (0, 0);
-    };
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(path.as_ptr(), &mut st) } != 0 {
-        return (0, 0);
-    }
-    let unit = st.f_frsize as u64;
-    (st.f_blocks as u64 * unit, st.f_bavail as u64 * unit)
 }
 
 fn target_path(root: &Path, segs: &[String]) -> Result<PathBuf, Refused> {
@@ -126,7 +112,7 @@ fn target_path(root: &Path, segs: &[String]) -> Result<PathBuf, Refused> {
     }
 }
 
-fn serve(root: &Path, mut req: Request, t: Target) -> Reply {
+fn serve(root: &Path, mut req: Request, t: Target, measure: Measure) -> Reply {
     let segs: Vec<String> = t.base.iter().chain(t.sub.iter()).cloned().collect();
     let path = match target_path(root, &segs) {
         Ok(p) => p,
@@ -134,6 +120,9 @@ fn serve(root: &Path, mut req: Request, t: Target) -> Reply {
     };
     let at_root = t.sub.is_empty() && t.base.is_empty();
     match req.method.as_str() {
+        "GET" if req.query.contains_key("upload") => Upload::new(root, &segs, &req.query)
+            .and_then(|u| u.status(root, measure))
+            .unwrap_or_else(refused),
         "GET" | "HEAD" => {
             if path.is_file() {
                 Reply::file(path)
@@ -144,7 +133,7 @@ fn serve(root: &Path, mut req: Request, t: Target) -> Reply {
                 list(&path, &t.display, recursive, at_root)
             }
         }
-        "POST" => post(&mut req, root, &segs),
+        "POST" => post(&mut req, root, &segs, measure),
         "PUT" => {
             if segs.is_empty() || t.sub.is_empty() && !t.base.is_empty() {
                 return Reply::error(400, "path required");
@@ -246,7 +235,7 @@ fn walk(top: &Path, dir: &Path, hide_reserved: bool, out: &mut Vec<(bool, String
     }
 }
 
-fn fresh_names(path: &Path) -> Result<(), Refused> {
+pub(super) fn fresh_names(path: &Path) -> Result<(), Refused> {
     let mut p = path;
     while !p.exists() {
         if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
@@ -392,7 +381,7 @@ pub(super) fn same_inode(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn post(req: &mut Request, root: &Path, dir: &[String]) -> Reply {
+fn post(req: &mut Request, root: &Path, dir: &[String], measure: Measure) -> Reply {
     let ctype = req.headers.get("content-type").cloned().unwrap_or_default();
     if req
         .headers
@@ -401,15 +390,25 @@ fn post(req: &mut Request, root: &Path, dir: &[String]) -> Reply {
     {
         return Reply::error(400, "chunked upload not supported");
     }
+    if req.query.contains_key("upload") {
+        let sent = Upload::new(root, dir, &req.query)
+            .and_then(|u| u.receive(root, &req.query, &mut req.body, measure));
+        return sent.unwrap_or_else(|r| {
+            transfer::drain(&mut req.body);
+            refused(r)
+        });
+    }
     let Some(boundary) = boundary(&ctype) else {
         return Reply::error(400, "multipart upload required");
     };
-    let result = upload(root, dir, &mut req.body, &boundary);
+    let result = transfer::make_room(root, req.body.len(), None, measure)
+        .map_err(Failure::Refused)
+        .and_then(|_| upload(root, dir, &mut req.body, &boundary));
     match result {
         Ok(names) if names.is_empty() => Reply::error(400, "no file in upload"),
         Ok(names) => Reply::json(json!({ "ok": true, "files": names })),
         Err(Failure::Refused(r)) => {
-            let _ = io::copy(&mut req.body, &mut io::sink());
+            transfer::drain(&mut req.body);
             refused(r)
         }
         Err(Failure::Io) => Reply::error(500, "upload failed"),
@@ -554,30 +553,21 @@ fn upload(
             fs::create_dir_all(&parent)?;
             made_dir = true;
         }
-        let mut part_name = dest
-            .file_name()
-            .map(|n| n.to_os_string())
-            .unwrap_or_default();
-        part_name.push(".part");
-        let part = dest.with_file_name(part_name);
+        let temp = Claim::fresh(root)?;
         let result = (|| -> io::Result<()> {
-            let _ = fs::remove_file(&part);
-            let mut f = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&part)?;
+            let mut f = File::create(temp.path())?;
             parts.until(&delim, Some(&mut f))?;
             f.sync_all()?;
             drop(f);
-            fs::rename(&part, &dest)
+            transfer::finish(root, temp.path(), &dest, &segs)
         })();
         if let Err(e) = result {
-            let _ = fs::remove_file(&part);
-            return Err(e.into());
+            let _ = fs::remove_file(temp.path());
+            return Err(match e.kind() {
+                io::ErrorKind::StorageFull => Failure::Refused(transfer::write_failed(&e)),
+                _ => Failure::Io,
+            });
         }
-        // A label sent over one learned at boot is dated again on its next drawing, even if the
-        // session ends without a rescan. Learned dates are keyed by the card path, not `dest`.
-        crate::label_cache::forget_sent(root, &segs);
         written.push(name);
     }
 }

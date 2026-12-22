@@ -6,7 +6,9 @@ mod net;
 mod paths;
 mod refs;
 mod session;
+mod space;
 mod states;
+mod transfer;
 
 pub use carts::render_once;
 pub use files::{move_path, rename_via_temp};
@@ -18,6 +20,8 @@ pub use net::{
 };
 pub use paths::{card_name, resolve, Refused};
 pub use session::{ServerNet, ServerPaper, ServerSession, NO_WIFI, SERVER_FAILED};
+pub use space::{Measure, Space, RESERVE};
+pub use transfer::{sweep as sweep_uploads, TEMP_DIR as UPLOADS_DIR};
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -27,14 +31,18 @@ use qrcode::{EcLevel, QrCode, Version};
 pub const PORTS: [u16; 2] = [80, 2003];
 
 pub fn route(root: &Path, req: Request) -> Reply {
+    route_with(root, req, space::space)
+}
+
+pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
     if req.path.first().map(String::as_str) != Some("api") {
         return static_page(root, &req);
     }
     match req.path.get(1).map(String::as_str) {
-        Some("fs") => files::fs(root, req),
+        Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
         Some("games") => games::games(root, req),
-        Some(name) if files::folder(name).is_some() => files::resource(root, req),
+        Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),
     }
 }

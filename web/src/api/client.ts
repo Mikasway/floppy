@@ -56,11 +56,14 @@ export function buildPath(resource: string, ...segments: (string | undefined)[])
   return `/api/${encoded.join('/')}`
 }
 
-async function request(path: string, init?: RequestInit, quiet = false): Promise<Response> {
+export function authHeaders(): Record<string, string> {
+  return token.value ? { Authorization: `Basic ${token.value}` } : {}
+}
+
+export async function request(path: string, init?: RequestInit, quiet = false): Promise<Response> {
   let res: Response
   try {
-    const headers: Record<string, string> = { ...(init?.headers as Record<string, string> | undefined) }
-    if (token.value) headers.Authorization = `Basic ${token.value}`
+    const headers = { ...(init?.headers as Record<string, string> | undefined), ...authHeaders() }
     res = await fetch(path, { ...init, headers })
   } catch {
     if (!quiet) onConnectionError?.()
@@ -365,45 +368,4 @@ export async function listVolumes(): Promise<Volume[]> {
   const res = await request('/api/fs')
   const data = await res.json()
   return data.volumes
-}
-
-export function uploadFiles<T = { ok: boolean; files: string[] }>(
-  resource: string,
-  subpath: string[],
-  files: File[],
-  onProgress?: (pct: number) => void,
-): { promise: Promise<T>; abort: () => void } {
-  const path = buildPath(resource, ...subpath)
-
-  const formData = new FormData()
-  for (const file of files) {
-    formData.append('file', file, file.name)
-  }
-
-  const xhr = new XMLHttpRequest()
-
-  const promise = new Promise<T>((resolve, reject) => {
-    xhr.open('POST', path)
-    if (token.value) xhr.setRequestHeader('Authorization', `Basic ${token.value}`)
-
-    xhr.upload.addEventListener('progress', (e) => {
-      if (e.lengthComputable && onProgress) {
-        onProgress(Math.round((e.loaded / e.total) * 100))
-      }
-    })
-
-    xhr.addEventListener('load', () => {
-      if (xhr.status === 200) {
-        resolve(JSON.parse(xhr.responseText))
-      } else {
-        reject(new Error(`Upload failed: ${xhr.status}`))
-      }
-    })
-
-    xhr.addEventListener('error', () => reject(new Error('Upload failed')))
-    xhr.addEventListener('abort', () => reject(new Error('Upload cancelled')))
-    xhr.send(formData)
-  })
-
-  return { promise, abort: () => xhr.abort() }
 }

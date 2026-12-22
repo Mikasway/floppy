@@ -2,7 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { listFiles, deleteFile, uploadFiles, resourceFileBlob, type FileEntry } from '@/api/client'
+import { listFiles, deleteFile, resourceFileBlob, type FileEntry } from '@/api/client'
+import { ensureRoom, uploadFiles } from '@/api/upload'
+import { useFreeSpace } from '@/composables/useFreeSpace'
+import { uploadErrorText } from '@/lib/uploadError'
 import { formatSize, isPreviewable } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import Progress from '@/components/ui/Progress.vue'
@@ -39,6 +42,8 @@ const uploadProgress = ref(0)
 const uploadName = ref('')
 const uploadCurrent = ref(0)
 const uploadTotal = ref(0)
+const uploadWaiting = ref(false)
+const { refresh: refreshFree } = useFreeSpace()
 
 const selected = reactive(new Set<string>())
 const thumbnails = reactive(new Map<string, string>())
@@ -123,20 +128,29 @@ async function doUpload(files: File[]) {
   uploading.value = true
   error.value = null
   uploadTotal.value = files.length
+  uploadCurrent.value = 1
+  uploadName.value = files[0]!.name
+  uploadProgress.value = 0
+  uploadWaiting.value = false
   try {
+    await ensureRoom(files)
     for (let i = 0; i < files.length; i++) {
       const file = files[i]!
       uploadCurrent.value = i + 1
       uploadName.value = file.name
       uploadProgress.value = 0
-      const { promise } = uploadFiles(props.resource, [props.tag, ...(props.subPath ?? [])], [file], pct => { uploadProgress.value = pct })
+      const { promise } = uploadFiles(props.resource, [props.tag, ...(props.subPath ?? [])], [file], {
+        onProgress: pct => { uploadProgress.value = pct },
+        onWaiting: waiting => { uploadWaiting.value = waiting },
+      })
       await promise
     }
     await load()
-  } catch {
-    error.value = t('platform.uploadFailed')
+  } catch (e) {
+    error.value = uploadErrorText(e, t('platform.uploadFailed'))
   } finally {
     uploading.value = false
+    refreshFree()
   }
 }
 
@@ -202,7 +216,7 @@ onBeforeUnmount(() => {
         <span class="text-foreground font-medium truncate">
           {{ uploadName }}<span v-if="uploadTotal > 1" class="text-foreground/60 font-normal"> {{ $t('platform.uploadCount', { current: uploadCurrent, total: uploadTotal }) }}</span>
         </span>
-        <span class="font-mono text-foreground/60 ml-2 shrink-0">{{ uploadProgress }}%</span>
+        <span class="font-mono text-foreground/60 ml-2 shrink-0">{{ uploadWaiting ? $t('upload.waiting') : `${uploadProgress}%` }}</span>
       </div>
       <Progress :value="uploadProgress" />
     </div>

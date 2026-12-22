@@ -337,6 +337,7 @@ fn status_text(code: u16) -> &'static str {
         413 => "Payload Too Large",
         500 => "Internal Server Error",
         503 => "Service Unavailable",
+        507 => "Insufficient Storage",
         _ => "Status",
     }
 }
@@ -590,6 +591,7 @@ fn accept_loop(
     stop: Arc<AtomicBool>,
     handler: Handler,
 ) {
+    super::sweep_uploads(&root);
     let root = Arc::new(root);
     let pin = Arc::new(pin);
     let active = Arc::new(AtomicUsize::new(0));
@@ -637,4 +639,5 @@ fn accept_loop(
     for h in handles {
         let _ = h.join();
     }
+    super::sweep_uploads(&root);
 }

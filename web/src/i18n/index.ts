@@ -8,8 +8,9 @@ import game from './en/game'
 import browse from './en/browse'
 import dialogs from './en/dialogs'
 import fileSlot from './en/fileSlot'
+import upload from './en/upload'
 
-const en = { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot }
+const en = { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot, upload }
 
 export const i18n = createI18n({
   legacy: false,

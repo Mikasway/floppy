@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteFile, downloadToDisk, listFiles, uploadFiles } from '@/api/client'
+import { deleteFile, downloadToDisk, listFiles } from '@/api/client'
+import { uploadFiles } from '@/api/upload'
+import { uploadErrorText } from '@/lib/uploadError'
 import { biosFile, platformName } from '@/api/platforms'
 import { confirm } from '@/lib/confirm'
 import { formatSize } from '@/lib/format'
@@ -29,8 +31,8 @@ async function run(job: () => Promise<unknown>, failed: string) {
   try {
     await job()
     await load()
-  } catch {
-    error.value = failed
+  } catch (e) {
+    error.value = uploadErrorText(e, failed)
   } finally {
     busy.value = false
   }

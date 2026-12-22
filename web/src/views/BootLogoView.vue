@@ -2,7 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { buildPath, deleteFile, imageBlob, listFiles, uploadFiles } from '@/api/client'
+import { buildPath, deleteFile, imageBlob, listFiles } from '@/api/client'
+import { uploadFiles } from '@/api/upload'
+import { uploadErrorText } from '@/lib/uploadError'
 import { confirm } from '@/lib/confirm'
 import Breadcrumbs, { type Crumb } from '@/components/layout/Breadcrumbs.vue'
 import Button from '@/components/ui/Button.vue'
@@ -49,8 +51,8 @@ async function run(job: () => Promise<unknown>, failed: string) {
   try {
     await job()
     await load()
-  } catch {
-    error.value = failed
+  } catch (e) {
+    error.value = uploadErrorText(e, failed)
   } finally {
     checked.value = true
     busy.value = false

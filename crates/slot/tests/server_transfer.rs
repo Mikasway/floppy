@@ -1,0 +1,310 @@
+use slot::server::{route_with, sweep_uploads, Measure, Server, Space, RESERVE, UPLOADS_DIR};
+use std::io::{Read, Write};
+use std::net::{Shutdown, TcpStream};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const AUTH: &str = "c2xvdDoxMjM0";
+const GB: u64 = 1 << 30;
+
+fn roomy(_: &Path) -> Space {
+    Space {
+        total: 32 * GB,
+        free: 8 * GB,
+    }
+}
+
+/// A card with 100 bytes left for uploads, on which the bytes received take their place.
+fn tight(root: &Path) -> Space {
+    let used: u64 = std::fs::read_dir(root.join(UPLOADS_DIR))
+        .map(|d| d.flatten().map(|e| e.metadata().unwrap().len()).sum())
+        .unwrap_or(0);
+    Space {
+        total: 32 * GB,
+        free: RESERVE + 100 - used.min(100),
+    }
+}
+
+fn unreadable(_: &Path) -> Space {
+    Space { total: 0, free: 0 }
+}
+
+fn start_on(root: &Path, measure: Measure) -> Server {
+    Server::start_with(
+        root.to_path_buf(),
+        0,
+        "1234".into(),
+        Arc::new(move |root, req| route_with(root, req, measure)),
+    )
+    .unwrap()
+}
+
+fn start(measure: Measure) -> (tempfile::TempDir, Server) {
+    let d = tempfile::tempdir().unwrap();
+    let server = start_on(d.path(), measure);
+    (d, server)
+}
+
+fn open(port: u16, head: &str, length: usize, body: &[u8]) -> TcpStream {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(
+        s,
+        "{head} HTTP/1.1\r\nAuthorization: Basic {AUTH}\r\nContent-Length: {length}\r\n\r\n"
+    )
+    .unwrap();
+    s.write_all(body).unwrap();
+    s
+}
+
+fn answer(mut s: TcpStream) -> (u16, serde_json::Value) {
+    let mut out = Vec::new();
+    let _ = s.read_to_end(&mut out);
+    let text = String::from_utf8_lossy(&out).into_owned();
+    let status = text.split(' ').nth(1).and_then(|c| c.parse().ok());
+    let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
+    (
+        status.unwrap_or(0),
+        serde_json::from_str(body).unwrap_or_default(),
+    )
+}
+
+fn status(port: u16, target: &str) -> (u16, serde_json::Value) {
+    answer(open(port, &format!("GET {target}"), 0, b""))
+}
+
+fn post(port: u16, target: &str, body: &[u8]) -> (u16, serde_json::Value) {
+    answer(open(port, &format!("POST {target}"), body.len(), body))
+}
+
+/// Sends `body` out of `length` announced bytes, then cuts the link.
+fn cut(port: u16, target: &str, length: usize, body: &[u8]) {
+    let s = open(port, &format!("POST {target}"), length, body);
+    s.shutdown(Shutdown::Write).unwrap();
+    assert_eq!(answer(s).0, 400);
+}
+
+fn temps(root: &Path) -> usize {
+    std::fs::read_dir(root.join(UPLOADS_DIR)).map_or(0, |d| d.count())
+}
+
+fn files_under(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+const ROM: &str = "/api/roms/GBA?upload&name=Emerald.gba&size=10&stamp=7";
+
+#[test]
+fn a_file_sent_whole_takes_its_name() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    let (code, body) = status(p, ROM);
+    assert_eq!((code, &body["received"]), (200, &0.into()));
+    let (code, body) = post(p, &format!("{ROM}&offset=0"), b"0123456789");
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(body["files"][0], "Emerald.gba");
+    let rom = d.path().join("Games/GBA/Emerald.gba");
+    assert_eq!(std::fs::read(rom).unwrap(), b"0123456789");
+    assert_eq!(temps(d.path()), 0);
+    server.stop();
+}
+
+#[test]
+fn an_empty_file_is_a_whole_file() {
+    let (d, server) = start(roomy);
+    let target = "/api/guides/GBA?upload&name=a.txt&size=0&offset=0";
+    assert_eq!(post(server.port(), target, b"").0, 200);
+    assert!(d.path().join("Guides/GBA/a.txt").is_file());
+    server.stop();
+}
+
+#[test]
+fn a_cut_upload_is_never_a_game_and_goes_on_where_it_stopped() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    let games = d.path().join("Games/GBA");
+    std::fs::create_dir_all(&games).unwrap();
+    std::fs::write(games.join("Emerald.gba"), b"old").unwrap();
+    cut(p, &format!("{ROM}&offset=0"), 10, b"0123");
+    assert_eq!(files_under(&games), ["Emerald.gba"]);
+    assert_eq!(std::fs::read(games.join("Emerald.gba")).unwrap(), b"old");
+
+    assert_eq!(status(p, ROM).1["received"], 4);
+    let (code, _) = post(p, &format!("{ROM}&offset=2"), b"23456789");
+    assert_eq!(code, 409, "only the point reached is accepted");
+    assert_eq!(status(p, ROM).1["received"], 4);
+    let (code, body) = post(p, &format!("{ROM}&offset=4"), b"456789");
+    assert_eq!(code, 200, "{body}");
+    assert_eq!(
+        std::fs::read(games.join("Emerald.gba")).unwrap(),
+        b"0123456789"
+    );
+    assert_eq!(temps(d.path()), 0);
+    server.stop();
+}
+
+#[test]
+fn another_file_of_the_same_name_does_not_go_on_from_the_first() {
+    let (_d, server) = start(roomy);
+    let p = server.port();
+    cut(p, &format!("{ROM}&offset=0"), 10, b"0123");
+    for other in [
+        ROM.replace("stamp=7", "stamp=8"),
+        ROM.replace("size=10", "size=11"),
+        ROM.replace("/GBA", "/GB"),
+    ] {
+        assert_eq!(status(p, &other).1["received"], 0, "{other}");
+    }
+    server.stop();
+}
+
+#[test]
+fn the_size_sent_must_be_the_size_announced() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    for (offset, body) in [
+        ("0", &b"012"[..]),
+        ("0", b"0123456789ab"),
+        ("5", b"0123456789"),
+    ] {
+        let (code, _) = post(p, &format!("{ROM}&offset={offset}"), body);
+        assert_eq!(code, 400, "{offset}");
+    }
+    let huge = format!("{ROM}&offset={}", u64::MAX);
+    assert_eq!(post(p, &huge, b"0123").0, 400);
+    for bad in ["", "&size=-1", "&size=x"] {
+        let target = format!("/api/roms/GBA?upload&name=a.gba{bad}");
+        assert_eq!(status(p, &target).0, 400, "{bad}");
+    }
+    assert!(!d.path().join("Games").exists());
+    assert_eq!(temps(d.path()), 0);
+    server.stop();
+}
+
+#[test]
+fn a_file_being_received_is_not_written_twice_at_once() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    let target = format!("{ROM}&offset=0");
+    let mut first = open(p, &format!("POST {target}"), 10, b"0123");
+    let begun = Instant::now();
+    while temps(d.path()) == 0 {
+        assert!(begun.elapsed() < Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(status(p, ROM).0, 409);
+    assert_eq!(post(p, &target, b"0123456789").0, 409);
+    first.write_all(b"456789").unwrap();
+    assert_eq!(answer(first).0, 200);
+    let rom = d.path().join("Games/GBA/Emerald.gba");
+    assert_eq!(std::fs::read(rom).unwrap(), b"0123456789");
+    server.stop();
+}
+
+#[test]
+fn a_file_too_big_for_the_card_is_refused_before_it_is_sent() {
+    let (d, server) = start(tight);
+    let p = server.port();
+    let big = "/api/roms/GBA?upload&name=big.gba&size=101";
+    let (code, body) = status(p, big);
+    assert_eq!(code, 507);
+    assert_eq!(body["error"], "not enough space on the card");
+    assert_eq!(post(p, &format!("{big}&offset=0"), &[1; 101]).0, 507);
+    assert_eq!(status(p, &big.replace("101", "100")).0, 200);
+    assert_eq!(temps(d.path()), 0);
+    assert_eq!(status(p, "/api/fs").1["volumes"][0]["freeBytes"], 100);
+    server.stop();
+}
+
+#[test]
+fn abandoned_uploads_give_their_room_back() {
+    let (d, server) = start(tight);
+    let p = server.port();
+    let first = "/api/roms/GBA?upload&name=a.gba&size=90";
+    cut(p, &format!("{first}&offset=0"), 90, &[1; 60]);
+    assert_eq!(status(p, "/api/fs").1["volumes"][0]["freeBytes"], 100);
+    assert_eq!(status(p, first).1["received"], 60, "its own part is kept");
+    let (code, _) = status(p, "/api/roms/GBA?upload&name=b.gba&size=80");
+    assert_eq!(code, 200);
+    assert_eq!(temps(d.path()), 0);
+    server.stop();
+}
+
+#[test]
+fn an_unreadable_card_size_refuses_nothing() {
+    let (_d, server) = start(unreadable);
+    assert_eq!(status(server.port(), ROM).0, 200);
+    server.stop();
+}
+
+#[test]
+fn leftovers_go_when_the_server_starts_and_stops() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path().join(UPLOADS_DIR);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(d.path().join("Games/GBA")).unwrap();
+    std::fs::write(d.path().join("Games/GBA/mine.gba.part"), b"x").unwrap();
+    std::fs::write(dir.join("0123"), b"left by a power cut").unwrap();
+    let server = start_on(d.path(), roomy);
+    assert_eq!(status(server.port(), "/api/fs").0, 200);
+    assert_eq!(temps(d.path()), 0);
+    cut(server.port(), &format!("{ROM}&offset=0"), 10, b"0123");
+    assert_eq!(temps(d.path()), 1);
+    server.stop();
+    assert_eq!(temps(d.path()), 0);
+    std::fs::write(dir.join("0123"), b"x").unwrap();
+    slot::root::ensure(d.path());
+    assert_eq!(temps(d.path()), 0);
+    sweep_uploads(d.path());
+    assert!(d.path().join("Games/GBA/mine.gba.part").exists());
+}
+
+#[test]
+fn no_name_leaves_the_folder_and_the_pin_is_asked() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    for name in [
+        "..%2F..%2Fx.gba",
+        "..",
+        ".",
+        "",
+        "a%2Fb.gba",
+        "a%5Cb.gba",
+        "C%3Ax.gba",
+        "a%00.gba",
+        "x.gba%20",
+    ] {
+        let target = format!("/api/roms/GBA?upload&name={name}&size=1&offset=0");
+        let (code, body) = post(p, &target, b"x");
+        assert!((400..=403).contains(&code), "{name} {code} {body}");
+        assert!((400..=403).contains(&status(p, &target).0), "{name}");
+    }
+    for target in [
+        "/api/roms/%2e%2e/System?upload&name=slot&size=1&offset=0",
+        "/api/fs/card/System?upload&name=slot&size=1&offset=0",
+        "/api/fs/card/Cache/uploads?upload&name=x&size=1&offset=0",
+        "/api/fs/card?upload&name=System&size=1&offset=0",
+    ] {
+        assert_eq!(post(p, target, b"x").0, 403, "{target}");
+    }
+    std::fs::create_dir_all(d.path().join("Games/GBA/folder.gba")).unwrap();
+    let folder = "/api/roms/GBA?upload&name=folder.gba&size=1&offset=0";
+    assert_eq!(post(p, folder, b"x").0, 400);
+    assert_eq!(files_under(d.path()), ["Games"]);
+
+    let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap();
+    write!(
+        s,
+        "POST {ROM}&offset=0 HTTP/1.1\r\nContent-Length: 0\r\n\r\n"
+    )
+    .unwrap();
+    assert_eq!(answer(s).0, 401);
+    server.stop();
+}
