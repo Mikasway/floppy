@@ -90,7 +90,7 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && differ == 0
 }
 
-fn pin_sent(headers: &HashMap<String, String>) -> Option<String> {
+pub(super) fn pin_sent(headers: &HashMap<String, String>) -> Option<String> {
     let (scheme, token) = headers.get("authorization")?.split_once(' ')?;
     if !scheme.eq_ignore_ascii_case("basic") {
         return None;

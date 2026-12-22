@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { accepted } from '@/api/refusal'
 
 export interface FileEntry {
   name: string
@@ -57,6 +58,12 @@ export function clearCredentials() {
   token.value = ''
   authenticated.value = false
   localStorage.removeItem(PIN_KEY)
+}
+
+/** Stops using the PIN without forgetting it: the console could not say whether it is still the right one. */
+export function setAsideCredentials() {
+  token.value = ''
+  authenticated.value = false
 }
 
 export function buildPath(resource: string, ...segments: (string | undefined)[]): string {
@@ -136,8 +143,7 @@ export interface GameDetail extends GameRow {
 }
 
 export async function getGames(tag: string): Promise<PlatformGames> {
-  const res = await request(`/api/games/${encodeURIComponent(tag)}`)
-  if (!res.ok) throw new Error(`getGames ${res.status}`)
+  const res = await accepted(await request(`/api/games/${encodeURIComponent(tag)}`))
   return res.json()
 }
 
@@ -219,8 +225,7 @@ export async function deleteGame(tag: string, id: number, rom: string, purge: bo
 }
 
 export async function renameGame(tag: string, id: number, name: string): Promise<void> {
-  const res = await request(`${gameBase(tag, id)}/rename?name=${encodeURIComponent(name)}`, { method: 'POST' })
-  if (!res.ok) throw new Error(`renameGame ${res.status}`)
+  await accepted(await request(`${gameBase(tag, id)}/rename?name=${encodeURIComponent(name)}`, { method: 'POST' }))
 }
 
 export async function listGameSaves(tag: string, id: number): Promise<GameFile[]> {
@@ -297,22 +302,21 @@ export async function deleteGameState(tag: string, id: number, core: string, sta
 }
 
 export async function listFiles(resource: string, ...subpath: (string | undefined)[]): Promise<ListResponse> {
-  const res = await request(buildPath(resource, ...subpath))
-  if (!res.ok) throw new Error(`listFiles ${res.status}`)
+  const res = await accepted(await request(buildPath(resource, ...subpath)))
   return res.json()
 }
 
 export async function createFolder(resource: string, ...subpath: (string | undefined)[]): Promise<{ ok: boolean }> {
-  const res = await request(buildPath(resource, ...subpath), { method: 'PUT' })
+  const res = await accepted(await request(buildPath(resource, ...subpath), { method: 'PUT' }))
   return res.json()
 }
 
 export async function moveFile(resource: string, fromSegments: string[], to: string): Promise<{ ok: boolean }> {
-  const res = await request(buildPath(resource, ...fromSegments), {
+  const res = await accepted(await request(buildPath(resource, ...fromSegments), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ to }),
-  })
+  }))
   return res.json()
 }
 
@@ -320,9 +324,13 @@ export async function downloadToDisk(resource: string, segments: string[], filen
   await downloadFile(buildPath(resource, ...segments), filename)
 }
 
-export async function downloadFile(path: string, filename: string): Promise<void> {
-  const res = await request(path)
-  if (!res.ok) throw new Error(`download ${res.status}`)
+/** The report of the console, already without its secrets. Quiet: the page that asks says why it failed. */
+export async function downloadDiagnostic(): Promise<void> {
+  await downloadFile('/api/diagnostic', 'floppy-diagnostic.txt', true)
+}
+
+export async function downloadFile(path: string, filename: string, quiet = false): Promise<void> {
+  const res = await accepted(await request(path, undefined, quiet))
   const blob = await res.blob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -335,7 +343,7 @@ export async function downloadFile(path: string, filename: string): Promise<void
 }
 
 export async function deleteFile(resource: string, ...subpath: (string | undefined)[]): Promise<{ ok: boolean }> {
-  const res = await request(buildPath(resource, ...subpath), { method: 'DELETE' })
+  const res = await accepted(await request(buildPath(resource, ...subpath), { method: 'DELETE' }))
   return res.json()
 }
 
@@ -347,8 +355,7 @@ export interface Volume {
 }
 
 export async function listVolumes(quiet = false): Promise<Volume[]> {
-  const res = await request('/api/fs', undefined, quiet)
-  if (!res.ok) throw new Error(`listVolumes ${res.status}`)
+  const res = await accepted(await request('/api/fs', undefined, quiet))
   const data = await res.json()
   return data.volumes
 }

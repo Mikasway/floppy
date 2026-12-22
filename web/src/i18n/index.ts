@@ -1,21 +1,21 @@
 import { createI18n } from 'vue-i18n'
-import common from './en/common'
-import dashboard from './en/dashboard'
-import tools from './en/tools'
-import login from './en/login'
-import platform from './en/platform'
-import game from './en/game'
-import browse from './en/browse'
-import dialogs from './en/dialogs'
-import fileSlot from './en/fileSlot'
-import upload from './en/upload'
+import en from './en'
+import fr from './fr'
 
-const en = { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot, upload }
+type Texts<T> = { [K in keyof T]: T[K] extends string ? string : Texts<T[K]> }
+
+// A text missing in one language does not build.
+const messages: Record<'en' | 'fr', Texts<typeof en>> = { en, fr }
+
+/** The browser's first language when the page has it, English otherwise. */
+export function pageLanguage(preferred: readonly string[]): keyof typeof messages {
+  return /^fr\b/i.test(preferred[0] ?? '') ? 'fr' : 'en'
+}
 
 export const i18n = createI18n({
   legacy: false,
   globalInjection: true,
-  locale: 'en',
+  locale: pageLanguage(navigator.languages ?? [navigator.language]),
   fallbackLocale: 'en',
-  messages: { en },
+  messages,
 })

@@ -185,3 +185,13 @@ Décisions du round 1 :
   test se saute avec un message au lieu d'échouer.
 - [x] G3. Preuve : avec `cable.rs` de 07a96ad9, le test de l'hôte qui reçoit un état échoue sur
   « the host tried to load what its joiner sent » (`unserialize` appelé, donc `same_bios` passé).
+
+## Intégration de ffd316db (PR 50 à 60)
+
+- [x] Conflits : `toast.rs` et son test (60 messages fixes : 54 + 1 de la PR 50 + 5 du lot).
+- [x] Interaction avec la PR 56 : la fenêtre « chargement tout juste fait » se ferme au début d'un lien,
+  sinon un chargement juste après le lien ne gardait pas ce que le lien avait laissé. Test
+  `before_load::a_load_right_after_a_link_keeps_what_the_link_left`, rouge avant.
+- `Backups/link` reste hors de la purge des copies de synchro (PR 53) : rien n'y est jamais effacé.
+- `app::the_game_does_not_draw_during_the_insert` : instable déjà sur d35752aa (5 échecs sur 25, branche
+  4 sur 25, en alternance machine au repos), traité par la PR 60.

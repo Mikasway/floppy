@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteFile, downloadToDisk, listFiles } from '@/api/client'
+import { ConsoleRefusal } from '@/api/refusal'
 import { uploadFiles } from '@/api/upload'
 import { uploadErrorText } from '@/lib/uploadError'
 import { biosFile, platformName } from '@/api/platforms'
@@ -30,11 +31,16 @@ async function run(job: () => Promise<unknown>, failed: string) {
   busy.value = true
   waiting.value = false
   error.value = null
+  let what = failed
   try {
     await job()
+    // Done: only reading it back can fail from here, and that is all the page may say.
+    what = t('fileSlot.loadFailed')
     await load()
   } catch (e) {
-    error.value = uploadErrorText(e, failed)
+    // Refused, perhaps because the file is gone already: what is shown is read again.
+    if (e instanceof ConsoleRefusal && what === failed) await load().catch(() => {})
+    error.value = uploadErrorText(e, what)
   } finally {
     busy.value = false
   }

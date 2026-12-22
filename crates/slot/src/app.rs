@@ -29,6 +29,7 @@ use crate::art::make::Kind as ArtKind;
 use crate::audio::Sfx;
 use crate::ble::{Ble, BleWant, Heard};
 use crate::core_picker::{Chip, CorePicker, Outcome, Press};
+use crate::empty_shelf::EmptyShelf;
 use crate::fetch_art::{
     stage_at, FetchArt, FetchTex, Landed as ArtLanded, Run as ArtRun, Scene as ArtScene, Stage,
 };
@@ -119,6 +120,10 @@ const PEEK_OUT_MS: Millis = 200;
 const RESUME_MS: Millis = 300_000;
 /// How long a save the card refused waits before it is tried again.
 const RETRY_SAVES_MS: Millis = 10_000;
+/// A file a bad card cannot give may take seconds to say so: not often.
+const READ_AGAIN_MS: Millis = 30_000;
+/// How long the alarm says that a save of an earlier run is missing: nothing will mend it.
+const MISSING_MS: Millis = 15_000;
 /// Minutes in a row with a new save before the game counts as one that saves without end.
 const SAVE_CHURNS: u8 = 2;
 const SETTLED_MS: Millis = 10_000;
@@ -221,6 +226,8 @@ pub enum PendingUndo {
     },
     Load {
         prior: Vec<u8>,
+        /// `prior` is also the moment this load wrote to the card, kept before a load.
+        kept: bool,
     },
     Reset {
         prior: Vec<u8>,
@@ -665,6 +672,7 @@ pub struct App {
     held_dir: Option<(Btn, Millis, usize)>,
     refusal: Option<Refusal>,
     refused_from: Option<f32>,
+    launch_notice: Option<slot_ui::LaunchNotice>,
     alert_face: Option<TexId>,
     shutdown_faces: Vec<(TexId, u32, u32)>,
     repair_faces: Vec<(TexId, u32, u32)>,
@@ -672,6 +680,9 @@ pub struct App {
     edit: Option<crate::editing::Edit>,
     visibility: slot_store::Visibility,
     editing_visibility: bool,
+    /// Whether the last scan found a game, hidden ones included.
+    card_has_games: bool,
+    empty_shelf_face: Option<(TexId, u32, u32)>,
     picking_faces: Option<[[(TexId, u32); 10]; 2]>,
     core_board_face: Option<TexId>,
     core_interior_face: Option<TexId>,
@@ -782,6 +793,8 @@ pub struct App {
     sfx: Option<Sfx>,
     polaroids: Option<Polaroids>,
     pending: Option<(PendingUndo, Millis)>,
+    /// When the moment before a load was last written to the card.
+    kept_before_load_at: Option<Millis>,
     legend_faces: Vec<TexId>,
     undo_face: Option<TexId>,
     clock_faces: Option<ClockFaces>,
@@ -876,7 +889,11 @@ pub struct App {
     /// Minutes in a row the game's save changed.
     save_churns: u8,
     held_saves: Arc<HeldSaves>,
+    /// Since when the alarm says that a save is missing.
+    missing_since: Option<Millis>,
     retry_saves_at: Millis,
+    read_again_at: Millis,
+    reading: Option<std::thread::JoinHandle<()>>,
     eject_write: Option<std::thread::JoinHandle<bool>>,
     two_panels: bool,
     bottom_lit: Option<bool>,
@@ -1096,6 +1113,7 @@ pub(crate) fn shift_down(draws: &mut [Draw], dy: f32) {
 
 impl App {
     pub fn new(carts: Vec<Cart>) -> Self {
+        let card_has_games = !carts.is_empty();
         let shelves = shelves_of(carts);
         let shelf_at = shelves
             .iter()
@@ -1225,6 +1243,7 @@ impl App {
             held_dir: None,
             refusal: None,
             refused_from: None,
+            launch_notice: None,
             alert_face: None,
             shutdown_faces: Vec::new(),
             repair_faces: Vec::new(),
@@ -1232,6 +1251,8 @@ impl App {
             edit: None,
             visibility: slot_store::Visibility::default(),
             editing_visibility: false,
+            card_has_games,
+            empty_shelf_face: None,
             picking_faces: None,
             core_board_face: None,
             core_interior_face: None,
@@ -1336,6 +1357,7 @@ impl App {
             sfx: None,
             polaroids: None,
             pending: None,
+            kept_before_load_at: None,
             legend_faces: Vec::new(),
             undo_face: None,
             clock_faces: None,
@@ -1424,7 +1446,10 @@ impl App {
             pending_save: None,
             save_churns: 0,
             held_saves: Arc::default(),
+            missing_since: None,
             retry_saves_at: 0,
+            read_again_at: 0,
+            reading: None,
             eject_write: None,
             two_panels: false,
             bottom_lit: None,
@@ -1458,8 +1483,10 @@ impl App {
         retain_headers(&carts);
         crate::boot_time::mark("scan");
         let visibility = slot_store::Visibility::load(root);
+        let card_has_games = !carts.is_empty();
         carts.retain(|cart| !visibility.game_hidden(cart.platform, &cart.stem));
         let mut app = App::new(carts);
+        app.card_has_games = card_has_games;
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
         app.ach.start(root);
@@ -1557,6 +1584,12 @@ impl App {
                 if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
                     *resumed = true;
                     *t = INSERT_S;
+                } else {
+                    // The game can no longer start: it said why, and the shelf is shown as
+                    // with no game seated.
+                    self.state.cart = None;
+                    self.state.cart_platform = None;
+                    self.name_pending = true;
                 }
             }
             None => {
@@ -1788,7 +1821,8 @@ impl App {
         if self.kid_one_shelf() {
             return (at == self.kid_shelf_at()).then_some(at);
         }
-        if self.shelf_is_hidden(*rack) {
+        // GBA's seat leads to GBA Video too: video_landing leaves out the hidden one of the two.
+        if *rack != Rack::Of(Platform::Gba) && self.shelf_is_hidden(*rack) {
             return None;
         }
         match (self.state.shelf_mode, rack) {
@@ -1929,7 +1963,10 @@ impl App {
                 return at;
             }
         }
-        self.next_shelf(1).unwrap_or(0)
+        // GBA and GBA Video share a seat in the row: the one left is not past it, but on it.
+        self.next_shelf(1)
+            .or_else(|| self.row_target(self.row_seat(self.shelf_at)))
+            .unwrap_or(0)
     }
 
     fn set_shelf_mode(&mut self, mode: ShelfMode) {
@@ -2117,6 +2154,10 @@ impl App {
         if self.visibility.has_hidden_games() {
             self.reload_visibility_shelves();
         }
+        // From an empty wall, straight to a shelf to show again.
+        if self.shelf().carts.is_empty() {
+            self.land_on(self.fallback_shelf());
+        }
         self.say_visibility("Visibility");
     }
 
@@ -2159,10 +2200,53 @@ impl App {
         for game in checked {
             updated.set_game(game, hidden);
         }
+        if hidden && !self.shows_a_shelf(&updated) {
+            return self.say_visibility("Keep one shelf visible");
+        }
         if self.save_visibility(updated) {
             self.edit = Some(crate::editing::Edit::selecting());
             self.say_visibility(if hidden { "Games hidden" } else { "Games shown" });
         }
+    }
+
+    /// Whether a shelf with a game to show is left under `visibility`, with every shelf on the
+    /// wall. A series counts with two games: with one, it goes away when Visibility closes.
+    fn shows_a_shelf(&self, visibility: &slot_store::Visibility) -> bool {
+        self.shelves.iter().any(|(rack, shelf)| {
+            let enough = match rack {
+                Rack::AllGames => return false,
+                Rack::Auto(i) => self.auto.shelf(*i).map_or(1, |s| s.least()),
+                _ => 1,
+            };
+            let shown = |c: &&Cart| !visibility.game_hidden(c.platform, &c.stem);
+            !visibility.shelf_hidden(&self.rack_key(*rack))
+                && shelf.carts.iter().filter(shown).take(enough).count() == enough
+        })
+    }
+
+    /// Why the wall has no game on it, when it has none and there is something to do about it.
+    pub fn empty_shelf(&self) -> Option<EmptyShelf> {
+        if !self.shelf().carts.is_empty() {
+            return None;
+        }
+        if !self.card_has_games {
+            return Some(EmptyShelf::NoGames);
+        }
+        if self.editing_visibility {
+            return None;
+        }
+        if !self.shows_a_shelf(&self.visibility) {
+            return Some(EmptyShelf::AllHidden);
+        }
+        (self.state.shelf_mode == ShelfMode::Collections).then_some(EmptyShelf::NoCollections)
+    }
+
+    pub fn empty_shelf_words(&self) -> Option<&'static [&'static str]> {
+        self.empty_shelf().map(|why| why.words(self.kid_locked()))
+    }
+
+    pub fn set_empty_shelf_face(&mut self, face: Option<(TexId, u32, u32)>) {
+        self.empty_shelf_face = face;
     }
 
     fn toggle_shelf_visibility(&mut self) {
@@ -2172,6 +2256,9 @@ impl App {
         let hidden = !self.visibility.shelf_hidden(&key);
         let mut updated = self.visibility.clone();
         updated.set_shelf(&key, hidden);
+        if hidden && !self.shows_a_shelf(&updated) {
+            return self.say_visibility("Keep one shelf visible");
+        }
         if self.save_visibility(updated) {
             self.say_visibility(if hidden { "Shelf hidden" } else { "Shelf shown" });
         }
@@ -2565,7 +2652,7 @@ impl App {
     }
 
     fn refresh_albums(&mut self) {
-        self.has_states = !self.entries().is_empty();
+        self.has_states = !self.album_entries().is_empty();
         let removing = self.shot_writer.removing();
         self.has_shots = self.shot_dir().is_some_and(|s| s.any(&removing));
         self.has_guide = self.guide_file().is_some();
@@ -4998,6 +5085,8 @@ impl App {
         ) {
             self.pending = None;
         }
+        // Nor count as just before: a load after the link keeps what the link left.
+        self.kept_before_load_at = None;
         let sav_before = match self.link.take() {
             Some(session) => session.sav_before,
             None => self.save_link_start(),
@@ -5646,19 +5735,32 @@ impl App {
         self.state.gb_colors()
     }
 
-    pub fn card_read(
-        &self,
-        what: &str,
-        read: std::io::Result<Option<Vec<u8>>>,
-    ) -> Option<Option<Vec<u8>>> {
-        match read {
-            Ok(bytes) => Some(bytes),
-            Err(e) => {
-                eprintln!("slot: {what} read: {e}");
-                self.card_writes.failed(what, &e);
-                None
-            }
+    /// The save the game being opened starts from, `None` when the card has one it cannot give.
+    pub fn sav_read(&self, read: std::io::Result<Option<Vec<u8>>>) -> Option<Option<Vec<u8>>> {
+        if let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) {
+            let what = read.as_ref().map(|_| ());
+            self.held_saves
+                .read_sav(root, cart.platform, &cart.stem, what, &self.card_writes);
+        } else if let Err(e) = &read {
+            eprintln!("slot: save read: {e}");
+            self.card_writes.failed("save", e);
         }
+        read.ok()
+    }
+
+    /// [`Self::sav_read`] for its resume state.
+    pub fn resume_read(&self, read: std::io::Result<Option<Vec<u8>>>) -> Option<Option<Vec<u8>>> {
+        // No state may only mean that this launch did not look for one.
+        let looked = !matches!(read, Ok(None));
+        if let (Some(root), Some(cart), true) = (&self.root, self.seated_cart(), looked) {
+            let what = read.as_ref().map(|_| ());
+            self.held_saves
+                .read_resume(root, cart.platform, self.core, &cart.stem, what, &self.card_writes);
+        } else if let Err(e) = &read {
+            eprintln!("slot: resume read: {e}");
+            self.card_writes.failed("resume", e);
+        }
+        read.ok()
     }
 
     pub fn set_resume_unread(&mut self, unread: bool) {
@@ -6539,6 +6641,14 @@ impl App {
 
     pub fn apply(&mut self, action: Action) {
         self.track_held_dir(action);
+        // Any press puts the notice of a game that cannot start away; a release does not, and
+        // so not the release of the press that asked for the game.
+        if !matches!(
+            action,
+            Action::GbaUp(_) | Action::MenuChordUp(_) | Action::RewindStop | Action::FfStop
+        ) {
+            self.hud.hush_notice();
+        }
         match action {
             Action::LidClose => return self.doze(),
             Action::LidOpen => return self.wake(),
@@ -8511,7 +8621,20 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
-        let failing = self.card_writes.failing() || self.card_read_only;
+        self.read_unread_again();
+        let unwritable = self.card_writes.failing() || self.card_read_only;
+        // First: it is said once, and the card's own trouble stays.
+        let missing = self.held_saves.missing().is_some();
+        if missing {
+            let since = *self.missing_since.get_or_insert(self.now());
+            if self.now().saturating_sub(since) >= MISSING_MS {
+                self.held_saves.let_go_missing();
+                self.missing_since = None;
+            }
+        } else {
+            self.missing_since = None;
+        }
+        let failing = unwritable || missing;
         if failing != self.hud.alarmed() {
             eprintln!(
                 "slot: card: alarm {} (read-only {})",
@@ -8521,12 +8644,12 @@ impl App {
             self.log_card(failing);
         }
         self.hud.set_alarm(failing, self.now());
-        self.hud.set_alarm_file(self.held_saves.failing().is_some());
+        self.hud.set_alarm_file(self.failing_save().is_some());
+        // A repair starts the console again: not the thing to ask for with a save only in memory.
+        let repair = self.repair_possible() && !self.kid_locked() && !self.held_saves.exposed();
         self.hud.set_alarm_toast(
-            match (
-                self.repair_possible() && !self.kid_locked(),
-                self.charged_to_repair(),
-            ) {
+            match (repair, self.charged_to_repair()) {
+                _ if missing => Toast::SaveMissing,
                 (true, true) => Toast::CardRepair,
                 (true, false) => Toast::CardRepairCharge,
                 (false, _) => Toast::CardUnwritable,
@@ -9402,6 +9525,9 @@ impl App {
                                 self.slot_faces,
                                 out,
                             );
+                        }
+                        if let (Some(_), Some(face)) = (self.empty_shelf(), self.empty_shelf_face) {
+                            slot_ui::draw_empty_shelf(self.canvas(), face, out);
                         }
                         let name_alpha = self.slot_name_alpha();
                         slot_ui::draw_slot_title(
@@ -10594,6 +10720,15 @@ impl App {
         }) else {
             return;
         };
+        // A game that cannot start says why and stays on the shelf.
+        self.launch_notice = self.launch_blocked(at);
+        if self.launch_notice.is_some() {
+            // A held A asks once: the game is not asked for again at every frame.
+            self.play_held = None;
+            self.hud.notify(self.now());
+            return self.refuse();
+        }
+        self.hud.hush_notice();
         // A PSP game goes in as any other, then is handed to PPSSPP once it is seated.
         self.ppsspp_at = (platform == Platform::Psp && self.ppsspp_ready()).then_some(at);
         self.seated_platform = Some(platform);
@@ -10618,6 +10753,48 @@ impl App {
             resumed: false,
             clean,
         };
+    }
+
+    /// What keeps the game at `at` from starting, as the screen says it: a BIOS its core
+    /// needs, a file its .cue or .m3u names, a .chd that is not one. A few file lookups, timed
+    /// in the log; nothing is written.
+    fn launch_blocked(&self, at: usize) -> Option<slot_ui::LaunchNotice> {
+        let root = self.root.as_ref()?;
+        let cart = self.shelf().carts.get(at)?;
+        let began = std::time::Instant::now();
+        let core = crate::core::installed(root, cart.core(root, self.gb_core()));
+        let rom = match cart.rom.is_absolute() {
+            true => cart.rom.clone(),
+            false => root.join(&cart.rom),
+        };
+        let blockers = slot_store::launch_blockers(root, &rom, cart.platform, core);
+        eprintln!(
+            "slot: launch: checked {} in {:.1} ms, {} against it",
+            cart.stem,
+            began.elapsed().as_secs_f64() * 1e3,
+            blockers.len()
+        );
+        // A sheet can name a hundred files: the log keeps the first few.
+        for blocker in blockers.iter().take(5) {
+            eprintln!("slot: launch: {blocker:?}");
+        }
+        if blockers.len() > 5 {
+            eprintln!("slot: launch: and {} more", blockers.len() - 5);
+        }
+        slot_ui::LaunchNotice::of(&blockers)
+    }
+
+    /// The words of the game that could not start, for the face that draws them.
+    pub fn launch_notice(&self) -> Option<&slot_ui::LaunchNotice> {
+        self.launch_notice.as_ref()
+    }
+
+    pub fn launch_notice_shown(&self) -> bool {
+        self.hud.notice_visible(self.now())
+    }
+
+    pub fn set_launch_notice_face(&mut self, tex: TexId) {
+        self.hud.set_notice_face(tex);
     }
 
     /// A PSP game goes to Anbernic's own PPSSPP when the card has it (System/PPSSPP/): it
@@ -10716,6 +10893,7 @@ impl App {
         self.close_game_menu();
         self.flush_eject(&cart);
         self.pending = None;
+        self.kept_before_load_at = None;
         self.refusal = None;
         self.refused_from = None;
         self.phase = Phase::Ejecting {
@@ -13485,6 +13663,7 @@ impl App {
     }
 
     fn rebuild_shelves(&mut self, mut carts: Vec<Cart>) {
+        self.card_has_games = !carts.is_empty();
         if !self.editing_visibility {
             carts.retain(|cart| !self.visibility.game_hidden(cart.platform, &cart.stem));
         }
@@ -15487,6 +15666,7 @@ impl App {
     fn refuse_seated(&mut self) {
         self.close_game_menu();
         self.pending = None;
+        self.kept_before_load_at = None;
         let caught = self.seat();
         let cart = match &mut self.phase {
             Phase::Playing { cart } => Some(std::mem::take(cart)),
@@ -15693,11 +15873,10 @@ impl App {
     }
 
     fn retry_saves(&mut self) {
-        if self.now() < self.retry_saves_at
-            || self.pending_save.is_some()
-            || self.eject_write.is_some()
-            || self.held_saves.is_empty()
-        {
+        if self.pending_save.is_some() || self.eject_write.is_some() {
+            return;
+        }
+        if self.now() < self.retry_saves_at || self.held_saves.is_empty() {
             return;
         }
         self.retry_saves_at = self.now() + RETRY_SAVES_MS;
@@ -15706,6 +15885,41 @@ impl App {
             held.retry(&card);
             SaveTurn::Retry
         });
+    }
+
+    /// Has what games were opened without read again. On a thread nothing waits for: a bad card
+    /// may take seconds over each file.
+    fn read_unread_again(&mut self) {
+        if self.reading.as_ref().is_some_and(|h| !h.is_finished()) {
+            return;
+        }
+        self.finish_reading();
+        if self.now() < self.read_again_at || !self.held_saves.unread() {
+            return;
+        }
+        let playing = self.seated_cart().map(|c| (c.platform, c.stem.clone()));
+        let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
+        let read = move || {
+            let playing = playing.as_ref().map(|(p, stem)| (*p, stem.as_str()));
+            held.read_again(playing, &card);
+        };
+        match std::thread::Builder::new()
+            .name("slot-reread".into())
+            .spawn(read)
+        {
+            Ok(h) => self.reading = Some(h),
+            Err(e) => eprintln!("slot: no thread to read the card again: {e}"),
+        }
+    }
+
+    /// Waits for that thread, if it runs. For tests: a frame never does.
+    pub fn finish_reading(&mut self) {
+        if let Some(reading) = self.reading.take() {
+            if reading.join().is_err() {
+                eprintln!("slot: reading the card again went wrong");
+            }
+            self.read_again_at = self.now() + READ_AGAIN_MS;
+        }
     }
 
     fn save_on_a_thread(&mut self, write: impl FnOnce() -> SaveTurn + Send + 'static) {
@@ -15759,6 +15973,28 @@ impl App {
         })
     }
 
+    pub fn held_saves(&self) -> &crate::held_saves::HeldSaves {
+        &self.held_saves
+    }
+
+    pub fn card_writes(&self) -> &crate::card_log::CardWrites {
+        &self.card_writes
+    }
+
+    /// Takes back the saves an earlier run could not write to this card.
+    pub fn open_shelter(&self, place: &crate::save_shelter::Place) {
+        if let Some(root) = &self.root {
+            self.held_saves.open_shelter(place, root, &self.card_writes);
+        }
+    }
+
+    /// The save the card gave for the game being opened.
+    pub fn saw_save(&self, sav: Option<&[u8]>) {
+        if let Some(cart) = self.seated_cart() {
+            self.held_saves.saw(cart.platform, &cart.stem, sav);
+        }
+    }
+
     /// The save the card would not take for this game, if any: newer than the one on it.
     pub fn held_sav(&self, platform: Platform, stem: &str) -> Option<Vec<u8>> {
         self.held_saves.sav(platform, stem, &self.card_writes)
@@ -15776,6 +16012,11 @@ impl App {
 
     /// What the card alarm names: the file that is not on the card, and why.
     pub fn failing_save(&self) -> Option<(String, &'static str)> {
+        if let Some(missing) = self.held_saves.missing() {
+            let file = missing.file?;
+            let stem = file.strip_suffix(".sav").unwrap_or(&file);
+            return Some((format!("{}.sav", slot_store::clean_label(stem)), missing.cause));
+        }
         self.held_saves.failing()
     }
 
@@ -15830,11 +16071,21 @@ impl App {
         self.ring().and_then(|r| r.list().ok()).unwrap_or_default()
     }
 
+    /// What the album shows: the saves, and the moment before the last load among them by date.
+    fn album_entries(&self) -> Vec<StateEntry> {
+        let mut entries = self.entries();
+        if let Some(kept) = self.ring().and_then(|r| r.before_load()) {
+            let at = entries.partition_point(|e| e.stamp > kept.stamp);
+            entries.insert(at, kept);
+        }
+        entries
+    }
+
     fn open_polaroids(&mut self) {
         if self.link_active() {
             return self.refuse();
         }
-        let entries = self.entries();
+        let entries = self.album_entries();
         if entries.is_empty() {
             return self.refuse();
         }
@@ -16304,19 +16555,23 @@ impl App {
     }
 
     fn delete_selected(&mut self) {
-        let stamp = self
+        let selected = self
             .polaroids
             .as_ref()
             .and_then(|p| p.selected())
-            .map(|e| e.stamp.clone());
-        let (Some(stamp), Some(ring)) = (stamp, self.ring()) else {
+            .map(|e| (e.stamp.clone(), e.is_before_load()));
+        let (Some((stamp, before_load)), Some(ring)) = (selected, self.ring()) else {
             return;
         };
-        if let Err(e) = ring.remove(&stamp) {
+        let removed = match before_load {
+            true => ring.remove_before_load(),
+            false => ring.remove(&stamp),
+        };
+        if let Err(e) = removed {
             eprintln!("slot: delete: {e}");
             return;
         }
-        if self.undo_targets(&stamp) {
+        if !before_load && self.undo_targets(&stamp) {
             self.pending = None;
         }
         self.refresh_albums();
@@ -16374,12 +16629,51 @@ impl App {
             }
         };
         let prior = snapshot.state();
+        let mut kept = false;
+        if let (Some(prior), Some(ring)) = (&prior, self.ring()) {
+            let before = ring.before_load();
+            // A load made right after another one starts from a state just loaded: the moment
+            // worth keeping is still the one from before the first. Each such load holds the
+            // window open, so trying one state after another never costs that first moment.
+            let now = self.now();
+            let just_loaded = self
+                .kept_before_load_at
+                .is_some_and(|at| now.saturating_sub(at) <= UNDO_GRACE_MS);
+            if just_loaded && before.is_some() {
+                self.kept_before_load_at = Some(now);
+            } else if self.keep_before_load(&ring, before.map(|e| e.stamp), prior) {
+                self.has_states = true;
+                self.kept_before_load_at = Some(now);
+                kept = true;
+            }
+        }
         snapshot.load(bytes);
         self.hud.toast(Toast::StateLoaded, self.now());
         if let Some(prior) = prior {
-            self.pending = Some((PendingUndo::Load { prior }, self.now()));
+            self.pending = Some((PendingUndo::Load { prior, kept }, self.now()));
         }
         true
+    }
+
+    /// Writes the moment before a load beside the ring, dated after the one it replaces: were
+    /// power lost before the old one goes, the latest of the two is still the right one. True
+    /// once it is on the card, even when the old one would not go (the card alarm says so).
+    fn keep_before_load(&self, ring: &StateRing, before: Option<String>, prior: &[u8]) -> bool {
+        let thumb = self.snapshot.as_ref().and_then(|s| s.thumb()).unwrap_or_default();
+        let saved = stamps_of(ring);
+        let mut taken = saved.clone();
+        taken.extend(before);
+        let mut stamp = free_stamp(&taken, self.wall_secs());
+        if !slot_store::is_stamp(&stamp) {
+            // The one on the card is dated at the end of time: it cannot be dated after.
+            stamp = free_stamp(&saved, self.wall_secs());
+        }
+        let kept = ring.keep_before_load(prior, &thumb, &stamp);
+        self.card_writes.wrote("before load", &kept);
+        if let Err(e) = &kept {
+            eprintln!("slot: before load: {e}");
+        }
+        kept.is_ok() || ring.before_load().is_some_and(|e| e.stamp == stamp)
     }
 
     pub fn shot_requested(&self) -> bool {
@@ -16428,7 +16722,13 @@ impl App {
             return self.refuse();
         }
         let thumb = snapshot.thumb().unwrap_or_default();
-        let stamp = free_stamp(&stamps_of(&ring), self.wall_secs());
+        let mut taken = stamps_of(&ring);
+        let mut stamp = free_stamp(&taken, self.wall_secs());
+        // Never the date of the moment kept before a load: two polaroids would share a title.
+        if ring.before_load().is_some_and(|e| e.stamp == stamp) {
+            taken.push(stamp);
+            stamp = free_stamp(&taken, self.wall_secs());
+        }
         let evicted = doomed(&ring);
         let pushed = ring.push(&state, &thumb, &stamp);
         self.card_writes.wrote("save state", &pushed);
@@ -16579,11 +16879,16 @@ impl App {
         let Some((what, _)) = self.pending.take() else {
             return;
         };
+        let kept_undone = matches!(&what, PendingUndo::Load { kept: true, .. });
         match what {
             PendingUndo::Save { stamp, evicted } => self.undo_save(&stamp, evicted),
-            PendingUndo::Load { prior } | PendingUndo::Reset { prior } => {
+            PendingUndo::Load { prior, .. } | PendingUndo::Reset { prior } => {
                 if let Some(snapshot) = &self.snapshot {
                     snapshot.load(prior);
+                }
+                // Back in the very moment the card keeps: the next load keeps its own.
+                if kept_undone {
+                    self.kept_before_load_at = None;
                 }
                 self.states_from_menu = false;
             }

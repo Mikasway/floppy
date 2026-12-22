@@ -44,6 +44,8 @@ pub(crate) struct Egl {
     pub(crate) initialize: Initialize,
     pub(crate) bind_api: BindApi,
     pub(crate) choose_config: ChooseConfig,
+    // Read by the KMS surface alone, which is only built on Unix.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) get_config_attrib: GetConfigAttrib,
     pub(crate) create_window_surface: CreateWindowSurface,
     pub(crate) create_context: CreateContext,
@@ -54,6 +56,8 @@ pub(crate) struct Egl {
     pub(crate) get_proc_address: GetProcAddress,
     pub(crate) get_error: GetError,
     pub(crate) terminate: Terminate,
+    // Read by the KMS surface alone, which is only built on Unix.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) lib: Library,
 }
 

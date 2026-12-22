@@ -1,4 +1,6 @@
-use slot::romm::{Protocol, RommConf, ROMM_CONF};
+#[cfg(unix)]
+use slot::romm::ROMM_CONF;
+use slot::romm::{Protocol, RommConf};
 
 fn root() -> tempfile::TempDir {
     tempfile::tempdir().unwrap()
@@ -89,6 +91,9 @@ fn unpair_keeps_the_connection_settings() {
     assert_eq!(conf.client_id, "abc123");
 }
 
+// A conf saved without an id draws one from /dev/urandom, which only the console's Linux and the
+// other Unix hosts have: there is no such file to read on Windows.
+#[cfg(unix)]
 #[test]
 fn client_id_stays_stable_once_written() {
     let dir = root();

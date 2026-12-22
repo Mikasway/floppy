@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { refusalOf, setConnectionErrorHandler, setCredentials, setUnauthorizedHandler } from '@/api/client'
 import { uploadGameArt, uploadGameGuide, uploadGameSave } from '@/api/gameUpload'
+import { i18n } from '@/i18n'
 import { uploadErrorText } from '@/lib/uploadError'
+
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
 
 const save = new File(['0123'], 'Émeraude & co.SAV')
 const guide = new File(['0123'], 'a.txt')
@@ -92,6 +96,20 @@ describe('uploads from the page of a game', () => {
     expect(text).toContain('The console stopped answering')
     expect(text).toContain('may not be saved')
     expect(leave).not.toHaveBeenCalled()
+  })
+
+  it('says busy, not the Wi-Fi, when a cut link hides a console that still answers', async () => {
+    play = (x) => x.dispatchEvent(new Event('error'))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'busy' }, { status: 503 })))
+    const text = await told(uploadGameSave('GBA', 8, save))
+    expect(text).toContain('The console is busy')
+    expect(text).not.toContain('Wi-Fi')
+  })
+
+  it('blames neither the console nor the Wi-Fi when the link is back', async () => {
+    play = (x) => x.dispatchEvent(new Event('error'))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ tags: [] })))
+    expect(await told(uploadGameSave('GBA', 8, save))).toBe('The upload was interrupted, so the file may not be saved. Send it again.')
   })
 
   it('lets a slow link finish, however long it takes', async () => {

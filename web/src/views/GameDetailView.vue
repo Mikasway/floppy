@@ -86,8 +86,8 @@ async function loadGame() {
   error.value = null
   try {
     game.value = await getGame(props.tag, romId.value)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('game.loadFailed')
+  } catch {
+    error.value = t('game.loadFailed')
   } finally {
     loading.value = false
   }
@@ -179,8 +179,8 @@ async function onRenameGame(newName: string) {
   try {
     await renameGame(props.tag, romId.value, newName)
     await loadGame()
-  } catch {
-    error.value = t('game.renameGameFailed')
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('game.renameGameFailed'))
   } finally {
     showRename.value = false
   }

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { buildPath, deleteFile, imageBlob, listFiles } from '@/api/client'
+import { ConsoleRefusal } from '@/api/refusal'
 import { uploadFiles } from '@/api/upload'
 import { uploadErrorText } from '@/lib/uploadError'
 import { confirm } from '@/lib/confirm'
@@ -50,11 +51,16 @@ async function run(job: () => Promise<unknown>, failed: string) {
   busy.value = true
   waiting.value = false
   error.value = null
+  let what = failed
   try {
     await job()
+    // Done: only reading it back can fail from here, and that is all the page may say.
+    what = t('fileSlot.loadFailed')
     await load()
   } catch (e) {
-    error.value = uploadErrorText(e, failed)
+    // Refused, perhaps because the file is gone already: what is shown is read again.
+    if (e instanceof ConsoleRefusal && what === failed) await load().catch(() => {})
+    error.value = uploadErrorText(e, what)
   } finally {
     checked.value = true
     busy.value = false
@@ -119,7 +125,7 @@ onUnmounted(clearCustom)
       >
         <img v-if="shown" :src="shown" :alt="$t('dashboard.bootLogo')" :style="{ width: shownWidth, imageRendering: 'pixelated' }" @load="measured" />
       </div>
-      <div class="flex items-center justify-center gap-2">
+      <div class="flex flex-wrap items-center justify-center gap-2">
         <Button v-if="custom" variant="ghost" size="sm" :disabled="busy" @click="restore">{{ $t('dashboard.bootLogoRestore') }}</Button>
         <Button size="sm" :disabled="busy" @click="input?.click()">
           <Upload class="h-3.5 w-3.5" />{{ $t('dashboard.bootLogoReplace') }}

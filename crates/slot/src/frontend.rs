@@ -92,6 +92,7 @@ pub struct Frontend {
     invite: InviteSync,
     networks: crate::network_faces::NetworkSync,
     alarm: crate::alarm_face::AlarmFace,
+    launch_notice: crate::launch_notice_face::LaunchNoticeFace,
     cheats: crate::cheat_faces::CheatSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
     series_header: crate::series_header_faces::SeriesHeaderSync,
@@ -541,6 +542,8 @@ struct Clocks {
     platform_tex: Option<TexId>,
     title: String,
     title_tex: Option<TexId>,
+    empty: Option<&'static [&'static str]>,
+    empty_tex: Option<TexId>,
     ink: [u8; 3],
 }
 
@@ -604,7 +607,11 @@ impl Frontend {
         let cart_faces = CartFaces::spawn(platform.root().to_path_buf());
         save_headers_when_changed(platform.root().to_path_buf());
         let lid_root = platform.root().to_path_buf();
-        let mut session = Session::boot_with(platform.root().to_path_buf(), sink);
+        let mut session = Session::boot_sheltered(
+            platform.root().to_path_buf(),
+            sink,
+            platform.save_shelter().map(crate::save_shelter::Place::at),
+        );
         session
             .app_mut()
             .set_update_jobs(crate::update::update_jobs(platform.root().to_path_buf()));
@@ -683,6 +690,7 @@ impl Frontend {
             invite: Default::default(),
             networks: Default::default(),
             alarm: Default::default(),
+            launch_notice: Default::default(),
             cheats: Default::default(),
             auto_list: Default::default(),
             series_header: Default::default(),
@@ -1431,6 +1439,7 @@ impl Frontend {
         sync_invite(self.session.app_mut(), compositor, &mut self.invite);
         self.networks.sync(self.session.app_mut(), compositor);
         self.alarm.sync(self.session.app(), compositor);
+        self.launch_notice.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
         // The counter first: the header is set beside it.
@@ -2228,6 +2237,16 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             let id = upload(compositor, &mut clocks.platform_tex, face);
             app.set_shelf_platform_face(id, w, h);
         }
+    }
+    let empty_shown = app.empty_shelf_words();
+    if empty_shown != clocks.empty {
+        clocks.empty = empty_shown;
+        let face = empty_shown.map(|words| {
+            let face = slot_ui::empty_shelf_face(words);
+            let (w, h) = (face.w, face.h);
+            (upload(compositor, &mut clocks.empty_tex, face), w, h)
+        });
+        app.set_empty_shelf_face(face);
     }
     let title_shown = app.title_text().unwrap_or_default();
     if title_shown != clocks.title {

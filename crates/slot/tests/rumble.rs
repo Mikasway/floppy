@@ -216,19 +216,26 @@ fn a_buzz_is_cut_off_at_the_longest_the_motor_runs() {
     core.set(0, STRONG, u16::MAX);
     step(&mut s, &mut now);
     let start = s.app().now();
-    while s.app().now() + FRAME_MS < start + slot::session::RUMBLE_MAX_MS {
-        step(&mut s, &mut now);
-        assert_eq!(motor.last(), u16::MAX, "the buzz was cut short");
-    }
+    // A frame moves the clock by 16 or 17 ms, and how many frames the cart took to seat decides
+    // which: what the motor owes is read off the clock after each frame, never guessed from a
+    // frame count.
+    let (mut ran, mut cut) = (false, false);
     while s.app().now() < start + 2 * slot::session::RUMBLE_MAX_MS {
         step(&mut s, &mut now);
         let held = s.app().now() - start;
-        assert_eq!(
-            motor.last(),
-            0,
-            "Pinball's GameCube-length pulse still ran {held} ms on the SP's motor"
-        );
+        if held < slot::session::RUMBLE_MAX_MS {
+            assert_eq!(motor.last(), u16::MAX, "the buzz was cut short at {held} ms");
+            ran = true;
+        } else {
+            assert_eq!(
+                motor.last(),
+                0,
+                "Pinball's GameCube-length pulse still ran {held} ms on the SP's motor"
+            );
+            cut = true;
+        }
     }
+    assert!(ran && cut, "the buzz was not seen both running and cut off");
 
     core.set(0, STRONG, 0);
     step(&mut s, &mut now);

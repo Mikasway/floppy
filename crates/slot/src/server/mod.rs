@@ -1,4 +1,5 @@
 mod carts;
+mod diagnostic;
 mod files;
 mod games;
 mod gate;
@@ -7,7 +8,7 @@ mod net;
 mod paths;
 mod refs;
 mod session;
-mod space;
+pub(crate) mod space;
 mod states;
 mod transfer;
 
@@ -37,12 +38,14 @@ pub fn route(root: &Path, req: Request) -> Reply {
 
 pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
     if req.path.first().map(String::as_str) != Some("api") {
-        return static_page(root, &req);
+        // No other site may show the page in a frame and have it clicked unseen.
+        return static_page(root, &req).with_header("X-Frame-Options", "DENY");
     }
     match req.path.get(1).map(String::as_str) {
         Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
         Some("games") => games::games(root, req, measure),
+        Some("diagnostic") => diagnostic::download(root, &req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),
     }

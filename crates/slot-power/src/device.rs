@@ -21,6 +21,7 @@ const DEV_INPUT: &str = "/dev/input";
 const RUN_DIR: &str = "/run";
 
 const CARD_LOG: &str = "/data/slot-card.log";
+const SAVE_SHELTER: &str = "/data/slot-saves";
 
 const REPAIR_SCRIPT: &str = "repair.sh";
 
@@ -553,6 +554,10 @@ impl Platform for DevicePlatform {
         Some(PathBuf::from(CARD_LOG))
     }
 
+    fn save_shelter(&self) -> Option<PathBuf> {
+        Some(PathBuf::from(SAVE_SHELTER))
+    }
+
     fn card_kernel_lines(&self) -> Vec<String> {
         Command::new("dmesg")
             .output()
@@ -771,10 +776,38 @@ pub fn card_kernel_lines(dmesg: &str) -> Vec<String> {
 }
 
 struct MountLine<'a> {
-    device: &'a str,
-    point: &'a Path,
+    device: String,
+    point: PathBuf,
     fs: &'a str,
     options: &'a str,
+}
+
+/// A name out of `/proc/mounts`, where a space, a tab, a line end, a backslash and a `#` are a
+/// backslash and three octal digits.
+fn unescaped(field: &str) -> String {
+    let mut parts = field.split('\\');
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let known = match part.as_bytes().first_chunk::<3>() {
+            Some(b"040") => Some(' '),
+            Some(b"011") => Some('\t'),
+            Some(b"012") => Some('\n'),
+            Some(b"134") => Some('\\'),
+            Some(b"043") => Some('#'),
+            _ => None,
+        };
+        match known {
+            Some(c) => {
+                out.push(c);
+                out.push_str(&part[3..]);
+            }
+            None => {
+                out.push('\\');
+                out.push_str(part);
+            }
+        }
+    }
+    out
 }
 
 fn closest_mount<'a>(mounts: &'a str, path: &Path) -> Option<MountLine<'a>> {
@@ -782,11 +815,11 @@ fn closest_mount<'a>(mounts: &'a str, path: &Path) -> Option<MountLine<'a>> {
         .lines()
         .filter_map(|l| {
             let mut f = l.split_whitespace();
-            let device = f.next()?;
-            let point = Path::new(f.next()?);
+            let device = unescaped(f.next()?);
+            let point = PathBuf::from(unescaped(f.next()?));
             let fs = f.next()?;
             let options = f.next()?;
-            path.starts_with(point).then_some(MountLine {
+            path.starts_with(&point).then_some(MountLine {
                 device,
                 point,
                 fs,
@@ -810,8 +843,8 @@ pub struct CardMount {
 pub fn card_mount_in(mounts: &str, path: &Path) -> Option<CardMount> {
     let m = closest_mount(mounts, path)?;
     m.device.starts_with("/dev/").then(|| CardMount {
-        device: m.device.to_owned(),
-        point: m.point.to_path_buf(),
+        device: m.device.clone(),
+        point: m.point.clone(),
         fs: m.fs.to_owned(),
     })
 }

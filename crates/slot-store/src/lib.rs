@@ -10,6 +10,7 @@ mod visibility;
 pub use visibility::Visibility;
 pub mod archive;
 mod atomic;
+mod before_load;
 mod bindings;
 mod card_photo;
 pub mod cart_shell;
@@ -22,6 +23,8 @@ mod gba;
 mod guides;
 pub mod header_index;
 pub mod ini;
+mod duplicates;
+mod library_check;
 mod m3u;
 mod neo_geo;
 #[cfg(feature = "nds")]
@@ -47,6 +50,8 @@ pub use cheats::{
     cheat_path, enabled_codes, find_cheats, format_cheats, merge_cheats, option_cheat_list,
     option_key, parse_cheats, read_cheats, write_cheats, Cheat, CHEATS_DIR, OPTION_CHEAT,
 };
+pub use duplicates::duplicates;
+pub use library_check::{check_game, launch_blockers, Blocker, BIOS_DIR};
 pub use neo_geo::{
     fbneo_cheat_ini, fbneo_neogeo_mode, geolith_region, geolith_system, neo_geo_bioses,
     neo_geo_choice, set_neo_geo_choice, usable_bios, NeoGeoBios, NeoGeoBioses, NeoGeoRegion,

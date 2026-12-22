@@ -45,6 +45,10 @@ fn root_for(platform: Platform) -> TempDir {
                 _ => "Game.sfc",
             };
             std::fs::write(dir.join(name), vec![0u8; 0x200]).unwrap();
+            // A disc's sheet needs its image beside it to be let in.
+            if platform == Platform::Ps1 {
+                std::fs::write(dir.join("Game.bin"), vec![0u8; 0x200]).unwrap();
+            }
             d
         }
     }

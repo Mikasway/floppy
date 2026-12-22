@@ -198,6 +198,9 @@ msgstr ""
 msgid "Battery is low"
 msgstr ""
 
+msgid "Before Load"
+msgstr ""
+
 msgid "Bezel"
 msgstr ""
 
@@ -1149,6 +1152,36 @@ msgstr ""
 msgid "Shelf shown"
 msgstr ""
 
+msgid "No games found"
+msgstr ""
+
+msgid "Copy some to Games/GBA, GB..."
+msgstr ""
+
+msgid "or open Gamebit (Tools)"
+msgstr ""
+
+msgid "All games are hidden"
+msgstr ""
+
+msgid "Hold SELECT"
+msgstr ""
+
+msgid "to show them again"
+msgstr ""
+
+msgid "No collections"
+msgstr ""
+
+msgid "Change Shelf Mode"
+msgstr ""
+
+msgid "in Settings"
+msgstr ""
+
+msgid "Keep one shelf visible"
+msgstr ""
+
 msgid "Unsupported file type"
 msgstr ""
 
@@ -1561,4 +1594,39 @@ msgid "read only"
 msgstr ""
 
 msgid "card error"
+msgstr ""
+
+msgid "A file is missing"
+msgstr ""
+
+#. template
+msgid "{n} files are missing"
+msgstr ""
+
+msgid "This file can't be read"
+msgstr ""
+
+#. template
+msgid "Put it in {}"
+msgstr ""
+
+msgid "Copy it to the card again"
+msgstr ""
+
+#. template
+msgid "Put them in {}"
+
+msgid "don't turn off"
+msgstr ""
+
+msgid "copy unreadable"
+msgstr ""
+
+msgid "A save is missing"
+msgstr ""
+
+msgid "Your last progress did not come back"
+msgstr ""
+
+msgid "in Backups/saves"
 msgstr ""

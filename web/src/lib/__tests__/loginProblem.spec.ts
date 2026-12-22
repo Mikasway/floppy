@@ -3,6 +3,9 @@ import * as client from '@/api/client'
 import { i18n } from '@/i18n'
 import { LOGIN_TEXTS, loginProblem, problemInQuery, refusedQuery } from '@/lib/loginProblem'
 
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
+
 async function answered(status: number | null, kept = false) {
   vi.stubGlobal('localStorage', { setItem: () => {}, removeItem: () => {} })
   vi.stubGlobal('fetch', vi.fn(async () => {

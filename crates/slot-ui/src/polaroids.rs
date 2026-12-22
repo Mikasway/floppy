@@ -21,6 +21,7 @@ const MARGIN: f32 = 16.0;
 pub const LEGEND: [(&str, &str); 3] = [("B", "Back"), ("Y", "Delete"), ("A", "Load")];
 const WAYS_OUT: usize = 2;
 const UNDO_KEY: &str = "X";
+const BEFORE_LOAD: &str = "Before Load";
 
 pub struct PhotoFace {
     pub rgba: Vec<u8>,
@@ -105,9 +106,14 @@ impl Polaroids {
     }
 
     pub fn title(&self, now: &str, clock_24h: bool) -> String {
-        match self.selected() {
-            Some(e) => Self::relative_time(&e.stamp, now, clock_24h),
-            None => String::new(),
+        let Some(e) = self.selected() else {
+            return String::new();
+        };
+        match e.is_before_load() {
+            // Named, not dated: there is only ever one, and the name with an age no longer
+            // fits the plate at the size of the other titles.
+            true => BEFORE_LOAD.to_string(),
+            false => Self::relative_time(&e.stamp, now, clock_24h),
         }
     }
 

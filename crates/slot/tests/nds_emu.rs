@@ -6,6 +6,8 @@ use slot::audio::{AudioSink, StubSink};
 use slot::emu::{CoreState, EmuHandle, Speed};
 use slot_retro::{AvInfo, ButtonMask, CoreError, MockCore, RetroCore};
 
+mod real_time;
+
 fn wait_for(cond: impl Fn() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(2);
     while Instant::now() < deadline {
@@ -18,6 +20,7 @@ fn wait_for(cond: impl Fn() -> bool) -> bool {
 }
 
 fn spawn(core: Box<dyn RetroCore>) -> EmuHandle {
+    real_time::ahead_of_other_work();
     let mut sink = StubSink::new();
     sink.open(32_768).expect("the stub refused to open");
     let drain = sink.clone();

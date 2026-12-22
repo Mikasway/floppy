@@ -42,7 +42,7 @@ fn the_link_ending_says_who_ended_it() {
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
     assert_eq!(
-        all[..59],
+        all[..60],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
@@ -67,6 +67,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::CardUnwritable,
             Toast::CardRepair,
             Toast::CardRepairCharge,
+            Toast::SaveMissing,
             Toast::CardRepaired,
             Toast::CardRepairFailed,
             Toast::Forgotten,
@@ -109,12 +110,12 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let palettes = GbColors::all().count();
     assert_eq!(palettes, 49);
     assert_eq!(
-        all[59..59 + palettes],
+        all[60..60 + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[59 + palettes..],
+        all[60 + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
