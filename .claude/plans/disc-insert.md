@@ -6,9 +6,9 @@ Base console-build e5c187e1. Patch d'origine : wt/insertion-disques (non commit�
 - [x] Test : seules PS1/PSP changent de taille insérée (autres consoles figées)
 - [x] cargo test -p slot-ui complet, slot --lib/psp_handoff/quick_menu, clippy ±nds
 - [x] Rendus CPU avant/après (art-work/insertion-disques)
-- [ ] Recette console (après accord)
+- [x] Recette console : UMD clair/pixel, PS1 sombre/normal, retour PPSSPP ; console remise (md5 943c1019). Non fait : jeu sans étiquette.
 - [x] Review reviewer Opus + security Sonnet + design Opus
-- [ ] PR vers console-build (sans ligne Design)
+- [x] PR vers console-build (sans ligne Design)
 
 ## Décisions
 - 2026-12-22 psp_handoff : rouge sur la base sous Windows (comparaison de chaîne), vert avec la comparaison par Path.
