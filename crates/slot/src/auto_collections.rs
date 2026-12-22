@@ -83,6 +83,14 @@ impl AutoShelf {
         }
     }
 
+    /// The games it takes to have this shelf.
+    pub fn least(&self) -> usize {
+        match self.kind {
+            AutoKind::Finished => 1,
+            AutoKind::Series(_) => 2,
+        }
+    }
+
     /// The emblem its header shows, if it has one.
     pub fn emblem(&self) -> Option<slot_ui::Emblem> {
         match self.kind {

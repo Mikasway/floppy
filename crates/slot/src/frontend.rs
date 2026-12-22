@@ -541,6 +541,8 @@ struct Clocks {
     platform_tex: Option<TexId>,
     title: String,
     title_tex: Option<TexId>,
+    empty: Option<&'static [&'static str]>,
+    empty_tex: Option<TexId>,
     ink: [u8; 3],
 }
 
@@ -2232,6 +2234,16 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             let id = upload(compositor, &mut clocks.platform_tex, face);
             app.set_shelf_platform_face(id, w, h);
         }
+    }
+    let empty_shown = app.empty_shelf_words();
+    if empty_shown != clocks.empty {
+        clocks.empty = empty_shown;
+        let face = empty_shown.map(|words| {
+            let face = slot_ui::empty_shelf_face(words);
+            let (w, h) = (face.w, face.h);
+            (upload(compositor, &mut clocks.empty_tex, face), w, h)
+        });
+        app.set_empty_shelf_face(face);
     }
     let title_shown = app.title_text().unwrap_or_default();
     if title_shown != clocks.title {

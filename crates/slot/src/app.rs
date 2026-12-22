@@ -29,6 +29,7 @@ use crate::art::make::Kind as ArtKind;
 use crate::audio::Sfx;
 use crate::ble::{Ble, BleWant, Heard};
 use crate::core_picker::{Chip, CorePicker, Outcome, Press};
+use crate::empty_shelf::EmptyShelf;
 use crate::fetch_art::{
     stage_at, FetchArt, FetchTex, Landed as ArtLanded, Run as ArtRun, Scene as ArtScene, Stage,
 };
@@ -673,6 +674,9 @@ pub struct App {
     edit: Option<crate::editing::Edit>,
     visibility: slot_store::Visibility,
     editing_visibility: bool,
+    /// Whether the last scan found a game, hidden ones included.
+    card_has_games: bool,
+    empty_shelf_face: Option<(TexId, u32, u32)>,
     picking_faces: Option<[[(TexId, u32); 10]; 2]>,
     core_board_face: Option<TexId>,
     core_interior_face: Option<TexId>,
@@ -1101,6 +1105,7 @@ pub(crate) fn shift_down(draws: &mut [Draw], dy: f32) {
 
 impl App {
     pub fn new(carts: Vec<Cart>) -> Self {
+        let card_has_games = !carts.is_empty();
         let shelves = shelves_of(carts);
         let shelf_at = shelves
             .iter()
@@ -1237,6 +1242,8 @@ impl App {
             edit: None,
             visibility: slot_store::Visibility::default(),
             editing_visibility: false,
+            card_has_games,
+            empty_shelf_face: None,
             picking_faces: None,
             core_board_face: None,
             core_interior_face: None,
@@ -1466,8 +1473,10 @@ impl App {
         retain_headers(&carts);
         crate::boot_time::mark("scan");
         let visibility = slot_store::Visibility::load(root);
+        let card_has_games = !carts.is_empty();
         carts.retain(|cart| !visibility.game_hidden(cart.platform, &cart.stem));
         let mut app = App::new(carts);
+        app.card_has_games = card_has_games;
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
         app.ach.start(root);
@@ -1796,7 +1805,8 @@ impl App {
         if self.kid_one_shelf() {
             return (at == self.kid_shelf_at()).then_some(at);
         }
-        if self.shelf_is_hidden(*rack) {
+        // GBA's seat leads to GBA Video too: video_landing leaves out the hidden one of the two.
+        if *rack != Rack::Of(Platform::Gba) && self.shelf_is_hidden(*rack) {
             return None;
         }
         match (self.state.shelf_mode, rack) {
@@ -1937,7 +1947,10 @@ impl App {
                 return at;
             }
         }
-        self.next_shelf(1).unwrap_or(0)
+        // GBA and GBA Video share a seat in the row: the one left is not past it, but on it.
+        self.next_shelf(1)
+            .or_else(|| self.row_target(self.row_seat(self.shelf_at)))
+            .unwrap_or(0)
     }
 
     fn set_shelf_mode(&mut self, mode: ShelfMode) {
@@ -2125,6 +2138,10 @@ impl App {
         if self.visibility.has_hidden_games() {
             self.reload_visibility_shelves();
         }
+        // From an empty wall, straight to a shelf to show again.
+        if self.shelf().carts.is_empty() {
+            self.land_on(self.fallback_shelf());
+        }
         self.say_visibility("Visibility");
     }
 
@@ -2167,10 +2184,53 @@ impl App {
         for game in checked {
             updated.set_game(game, hidden);
         }
+        if hidden && !self.shows_a_shelf(&updated) {
+            return self.say_visibility("Keep one shelf visible");
+        }
         if self.save_visibility(updated) {
             self.edit = Some(crate::editing::Edit::selecting());
             self.say_visibility(if hidden { "Games hidden" } else { "Games shown" });
         }
+    }
+
+    /// Whether a shelf with a game to show is left under `visibility`, with every shelf on the
+    /// wall. A series counts with two games: with one, it goes away when Visibility closes.
+    fn shows_a_shelf(&self, visibility: &slot_store::Visibility) -> bool {
+        self.shelves.iter().any(|(rack, shelf)| {
+            let enough = match rack {
+                Rack::AllGames => return false,
+                Rack::Auto(i) => self.auto.shelf(*i).map_or(1, |s| s.least()),
+                _ => 1,
+            };
+            let shown = |c: &&Cart| !visibility.game_hidden(c.platform, &c.stem);
+            !visibility.shelf_hidden(&self.rack_key(*rack))
+                && shelf.carts.iter().filter(shown).take(enough).count() == enough
+        })
+    }
+
+    /// Why the wall has no game on it, when it has none and there is something to do about it.
+    pub fn empty_shelf(&self) -> Option<EmptyShelf> {
+        if !self.shelf().carts.is_empty() {
+            return None;
+        }
+        if !self.card_has_games {
+            return Some(EmptyShelf::NoGames);
+        }
+        if self.editing_visibility {
+            return None;
+        }
+        if !self.shows_a_shelf(&self.visibility) {
+            return Some(EmptyShelf::AllHidden);
+        }
+        (self.state.shelf_mode == ShelfMode::Collections).then_some(EmptyShelf::NoCollections)
+    }
+
+    pub fn empty_shelf_words(&self) -> Option<&'static [&'static str]> {
+        self.empty_shelf().map(|why| why.words(self.kid_locked()))
+    }
+
+    pub fn set_empty_shelf_face(&mut self, face: Option<(TexId, u32, u32)>) {
+        self.empty_shelf_face = face;
     }
 
     fn toggle_shelf_visibility(&mut self) {
@@ -2180,6 +2240,9 @@ impl App {
         let hidden = !self.visibility.shelf_hidden(&key);
         let mut updated = self.visibility.clone();
         updated.set_shelf(&key, hidden);
+        if hidden && !self.shows_a_shelf(&updated) {
+            return self.say_visibility("Keep one shelf visible");
+        }
         if self.save_visibility(updated) {
             self.say_visibility(if hidden { "Shelf hidden" } else { "Shelf shown" });
         }
@@ -9363,6 +9426,9 @@ impl App {
                                 out,
                             );
                         }
+                        if let (Some(_), Some(face)) = (self.empty_shelf(), self.empty_shelf_face) {
+                            slot_ui::draw_empty_shelf(self.canvas(), face, out);
+                        }
                         let name_alpha = self.slot_name_alpha();
                         slot_ui::draw_slot_title(
                             self.canvas(),
@@ -13444,6 +13510,7 @@ impl App {
     }
 
     fn rebuild_shelves(&mut self, mut carts: Vec<Cart>) {
+        self.card_has_games = !carts.is_empty();
         if !self.editing_visibility {
             carts.retain(|cart| !self.visibility.game_hidden(cart.platform, &cart.stem));
         }

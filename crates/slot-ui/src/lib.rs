@@ -2,6 +2,7 @@ mod achievements;
 mod art;
 pub mod i18n;
 mod i18n_fr;
+pub use empty_shelf::{draw_empty_shelf, empty_shelf_face, empty_shelf_line};
 pub use art::{cover, cover_bytes, decodable, decode_png_bytes, MAX_PICTURE_BYTES};
 mod lanczos;
 pub use lanczos::cover_lanczos;
@@ -30,6 +31,7 @@ pub use home::{home_mould_of, home_pick, home_pick_labelled, HomeMould, HOME_CAR
 mod clock;
 mod draw;
 mod edit_text;
+mod empty_shelf;
 mod footer;
 mod guide;
 mod hud;
