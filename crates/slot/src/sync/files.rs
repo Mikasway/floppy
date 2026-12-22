@@ -248,7 +248,8 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
         ));
     }
     let to = root.join(path);
-    if path.starts_with("Saves/") && to.exists() {
+    let replaces = path.starts_with("Saves/") && to.exists();
+    if replaces {
         keep_aside(root, path)?;
     }
     let mut retired = Vec::new();
@@ -272,6 +273,9 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
         if let Ok(f) = std::fs::File::options().write(true).open(&to) {
             let _ = f.set_modified(at);
         }
+    }
+    if replaces {
+        crate::backup_purge::purge(root, BACKUPS, path);
     }
     Ok(())
 }
@@ -317,6 +321,21 @@ fn retire_resumes(root: &Path, path: &str, retired: &mut Vec<StateRing>) -> std:
 /// Copies a file to Backups/sync/<date>/ before it is replaced or deleted.
 pub fn keep_aside(root: &Path, path: &str) -> std::io::Result<()> {
     crate::save_backup::keep(root, BACKUPS, path)
+}
+
+/// The first second of a [`day`], `None` when that is not one.
+pub fn day_start(name: &str) -> Option<u64> {
+    let mut parts = name.split('-').map(|p| p.parse::<i64>().ok());
+    let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
+    if !(1970..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y = if m <= 2 { y - 1 } else { y };
+    let (era, yoe) = (y / 400, y % 400);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let secs = u64::try_from(era * 146_097 + doe - 719_468).ok()? * 86_400;
+    (day(secs) == name).then_some(secs)
 }
 
 /// `YYYY-MM-DD` of unix seconds, UTC.

@@ -118,6 +118,8 @@ const PEEK_OUT_MS: Millis = 200;
 const RESUME_MS: Millis = 300_000;
 /// How long a save the card refused waits before it is tried again.
 const RETRY_SAVES_MS: Millis = 10_000;
+/// A file a bad card cannot give may take seconds to say so: not often.
+const READ_AGAIN_MS: Millis = 30_000;
 /// How long the alarm says that a save of an earlier run is missing: nothing will mend it.
 const MISSING_MS: Millis = 15_000;
 /// Minutes in a row with a new save before the game counts as one that saves without end.
@@ -878,6 +880,8 @@ pub struct App {
     /// Since when the alarm says that a save is missing.
     missing_since: Option<Millis>,
     retry_saves_at: Millis,
+    read_again_at: Millis,
+    reading: Option<std::thread::JoinHandle<()>>,
     eject_write: Option<std::thread::JoinHandle<bool>>,
     two_panels: bool,
     bottom_lit: Option<bool>,
@@ -1427,6 +1431,8 @@ impl App {
             held_saves: Arc::default(),
             missing_since: None,
             retry_saves_at: 0,
+            read_again_at: 0,
+            reading: None,
             eject_write: None,
             two_panels: false,
             bottom_lit: None,
@@ -5583,19 +5589,32 @@ impl App {
         self.state.gb_colors()
     }
 
-    pub fn card_read(
-        &self,
-        what: &str,
-        read: std::io::Result<Option<Vec<u8>>>,
-    ) -> Option<Option<Vec<u8>>> {
-        match read {
-            Ok(bytes) => Some(bytes),
-            Err(e) => {
-                eprintln!("slot: {what} read: {e}");
-                self.card_writes.failed(what, &e);
-                None
-            }
+    /// The save the game being opened starts from, `None` when the card has one it cannot give.
+    pub fn sav_read(&self, read: std::io::Result<Option<Vec<u8>>>) -> Option<Option<Vec<u8>>> {
+        if let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) {
+            let what = read.as_ref().map(|_| ());
+            self.held_saves
+                .read_sav(root, cart.platform, &cart.stem, what, &self.card_writes);
+        } else if let Err(e) = &read {
+            eprintln!("slot: save read: {e}");
+            self.card_writes.failed("save", e);
         }
+        read.ok()
+    }
+
+    /// [`Self::sav_read`] for its resume state.
+    pub fn resume_read(&self, read: std::io::Result<Option<Vec<u8>>>) -> Option<Option<Vec<u8>>> {
+        // No state may only mean that this launch did not look for one.
+        let looked = !matches!(read, Ok(None));
+        if let (Some(root), Some(cart), true) = (&self.root, self.seated_cart(), looked) {
+            let what = read.as_ref().map(|_| ());
+            self.held_saves
+                .read_resume(root, cart.platform, self.core, &cart.stem, what, &self.card_writes);
+        } else if let Err(e) = &read {
+            eprintln!("slot: resume read: {e}");
+            self.card_writes.failed("resume", e);
+        }
+        read.ok()
     }
 
     pub fn set_resume_unread(&mut self, unread: bool) {
@@ -8448,6 +8467,7 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
+        self.read_unread_again();
         let unwritable = self.card_writes.failing() || self.card_read_only;
         // First: it is said once, and the card's own trouble stays.
         let missing = self.held_saves.missing().is_some();
@@ -8455,7 +8475,10 @@ impl App {
             let since = *self.missing_since.get_or_insert(self.now());
             if self.now().saturating_sub(since) >= MISSING_MS {
                 self.held_saves.let_go_missing();
+                self.missing_since = None;
             }
+        } else {
+            self.missing_since = None;
         }
         let failing = unwritable || missing;
         if failing != self.hud.alarmed() {
@@ -15629,11 +15652,10 @@ impl App {
     }
 
     fn retry_saves(&mut self) {
-        if self.now() < self.retry_saves_at
-            || self.pending_save.is_some()
-            || self.eject_write.is_some()
-            || self.held_saves.is_empty()
-        {
+        if self.pending_save.is_some() || self.eject_write.is_some() {
+            return;
+        }
+        if self.now() < self.retry_saves_at || self.held_saves.is_empty() {
             return;
         }
         self.retry_saves_at = self.now() + RETRY_SAVES_MS;
@@ -15642,6 +15664,33 @@ impl App {
             held.retry(&card);
             SaveTurn::Retry
         });
+    }
+
+    /// Has what games were opened without read again. On a thread nothing waits for: a bad card
+    /// may take seconds over each file.
+    fn read_unread_again(&mut self) {
+        if self.reading.as_ref().is_some_and(|h| !h.is_finished()) {
+            return;
+        }
+        if self.reading.take().is_some() {
+            self.read_again_at = self.now() + READ_AGAIN_MS;
+        }
+        if self.now() < self.read_again_at || !self.held_saves.unread() {
+            return;
+        }
+        let playing = self.seated_cart().map(|c| (c.platform, c.stem.clone()));
+        let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
+        let read = move || {
+            let playing = playing.as_ref().map(|(p, stem)| (*p, stem.as_str()));
+            held.read_again(playing, &card);
+        };
+        match std::thread::Builder::new()
+            .name("slot-reread".into())
+            .spawn(read)
+        {
+            Ok(h) => self.reading = Some(h),
+            Err(e) => eprintln!("slot: no thread to read the card again: {e}"),
+        }
     }
 
     fn save_on_a_thread(&mut self, write: impl FnOnce() -> SaveTurn + Send + 'static) {
@@ -15688,6 +15737,14 @@ impl App {
             resume,
             verb,
         })
+    }
+
+    pub fn held_saves(&self) -> &crate::held_saves::HeldSaves {
+        &self.held_saves
+    }
+
+    pub fn card_writes(&self) -> &crate::card_log::CardWrites {
+        &self.card_writes
     }
 
     /// Takes back the saves an earlier run could not write to this card.

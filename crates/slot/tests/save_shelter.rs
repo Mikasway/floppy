@@ -12,7 +12,8 @@ use slot::audio::StubSink;
 use slot::card_log::CardWrites;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
-use slot::save_shelter::Place;
+use slot::save_shelter::{mounted_in, Place};
+use slot::server::Space;
 use slot::session::Session;
 use slot_input::Action;
 use slot_store::{Core, Platform, StateRing};
@@ -41,10 +42,7 @@ impl Console {
     }
 
     fn place(&self) -> Place {
-        Place {
-            dir: self.own.path().join("slot-saves"),
-            lasting: true,
-        }
+        Place::sound(self.own.path().join("slot-saves"))
     }
 
     fn boot(&self) -> Run {
@@ -402,7 +400,7 @@ fn the_game_left_in_the_slot_starts_from_the_sheltered_save() {
     let own = tempfile::tempdir().unwrap();
     let start = || {
         let dir = own.path().join("slot-saves");
-        let place = Place { dir, lasting: true };
+        let place = Place::sound(dir);
         Session::boot_sheltered(d.path().to_owned(), Box::new(StubSink::new()), Some(place))
     };
     let ready = |s: &Session| matches!(s.app().phase(), Phase::Playing { .. });
@@ -609,7 +607,7 @@ fn a_missing_save_has_its_own_words_for_a_while() {
     std::fs::write(own.path().join("a.save"), b"slot-save 1 cut").unwrap();
     common::clocked(d.path());
     let dir = own.path().to_owned();
-    let place = Place { dir, lasting: true };
+    let place = Place::sound(dir);
     let sink = Box::new(StubSink::new());
     let mut s = Session::boot_sheltered(d.path().to_owned(), sink, Some(place));
     let a = s.app_mut();
@@ -713,7 +711,7 @@ fn a_missing_save_is_said_before_the_cards_own_trouble() {
     std::fs::write(own.path().join("a.save"), b"slot-save 1 cut").unwrap();
     let (mut a, read_only) = common::app_playing_with_card(d.path(), "Emerald");
     let dir = own.path().to_owned();
-    a.open_shelter(&Place { dir, lasting: true });
+    a.open_shelter(&Place::sound(dir));
     read_only.store(true, std::sync::atomic::Ordering::Relaxed);
     a.tick_ms(60_000);
     a.tick_ms(60_020);
@@ -721,4 +719,305 @@ fn a_missing_save_is_said_before_the_cards_own_trouble() {
     a.tick_ms(76_000);
     a.tick_ms(76_020);
     assert_eq!(a.alarm_toast(), Some(Toast::CardRepair));
+}
+
+/// A partition with nothing left on it.
+fn full(_: &Path) -> Space {
+    Space {
+        total: 64 << 20,
+        free: 0,
+        largest: None,
+    }
+}
+
+/// Its identity is gone and the shelter cannot give the file the new one: the next start must
+/// still know the card by its save, not take it for another.
+#[test]
+fn a_card_is_not_renamed_while_its_files_cannot_be() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    refuse(c.root());
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    let no_room = Place {
+        space: full,
+        ..c.place()
+    };
+    let (held, card) = boot(&no_room, c.root());
+    assert_eq!(held.sav(GBA, "Emerald", &card), Some(vec![0; 1024]));
+    drop(held);
+    unblock(c.root(), "Backups");
+    let (held, _) = c.boot();
+    assert!(held.missing().is_none(), "taken for another card's");
+    assert_eq!(sav(c.root()), Some(vec![0; 1024]));
+    assert!(c.files().is_empty());
+}
+
+/// The same, the save back on the card before the next start.
+#[test]
+fn a_save_that_landed_under_no_identity_is_not_said_missing() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    refuse(c.root());
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    unblock(c.root(), "Backups");
+    let no_room = Place {
+        space: full,
+        ..c.place()
+    };
+    boot(&no_room, c.root());
+    assert_eq!(sav(c.root()), Some(vec![0; 1024]));
+    let copies = kept(c.root()).len();
+    let (held, _) = c.boot();
+    assert!(held.missing().is_none());
+    assert_eq!(kept(c.root()).len(), copies);
+    assert!(c.files().is_empty());
+}
+
+/// Whichever card it goes to, and whatever sent it there.
+#[test]
+fn a_save_that_goes_to_backups_instead_of_coming_back_is_said() {
+    let said = |held: &HeldSaves| {
+        let said = held.missing().expect("nothing was said");
+        assert_eq!(said.file.as_deref(), Some("Emerald.sav"));
+        assert_eq!(said.cause, "in Backups/saves");
+    };
+    // A card with an identity of its own.
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    drop(held);
+    let other = Console::new();
+    other.boot();
+    let id = std::fs::read(other.root().join("Config/card-id.txt")).unwrap();
+    assert_eq!(id.len(), 32);
+    said(&boot(&c.place(), other.root()).0);
+    assert!(boot(&c.place(), other.root()).0.missing().is_none());
+    // Its own card, played on elsewhere.
+    unblock(c.root(), "Saves");
+    send(c.root(), &[9; 32]);
+    said(&c.boot().0);
+    assert_eq!(kept(c.root()), vec![vec![7; 32]]);
+    assert!(c.boot().0.missing().is_none());
+}
+
+/// The bare mount point is a folder like another: what goes there is lost under the card.
+#[test]
+fn without_a_card_the_shelter_does_not_move() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    drop(held);
+    let file = c.files().remove(0);
+    let before = std::fs::read(&file).unwrap();
+    let bare = tempfile::tempdir().unwrap();
+    let out = Place {
+        mounted: |_| false,
+        ..c.place()
+    };
+    let (held, card) = boot(&out, bare.path());
+    assert!(held.is_empty() && held.missing().is_some());
+    block(bare.path(), "Saves");
+    held.write(job(bare.path(), "Ruby", &[8; 32], Resume::Keep), &card);
+    assert_eq!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert_eq!(c.files().len(), 1);
+    assert!(!bare.path().join("Backups").exists());
+    assert!(!bare.path().join("Config/card-id.txt").exists());
+    drop(held);
+    unblock(c.root(), "Saves");
+    c.boot();
+    assert_eq!(sav(c.root()), Some(vec![7; 32]));
+}
+
+#[test]
+fn a_card_is_told_from_the_folder_it_mounts_on() {
+    let sys = "/dev/root / ext4 rw 0 0\ntmpfs /tmp tmpfs rw 0 0\n";
+    let with = format!("{sys}/dev/mmcblk1p1 /mnt/sdcard vfat rw,noatime 0 0\n");
+    let card = Path::new("/mnt/sdcard");
+    assert!(mounted_in(&with, card));
+    assert!(mounted_in(&with, &card.join("slot")));
+    assert!(!mounted_in(sys, card));
+    assert!(!mounted_in(
+        &format!("{sys}tmpfs /mnt tmpfs rw 0 0\n"),
+        card
+    ));
+    assert!(!mounted_in("", card));
+}
+
+/// What the partition gives, less than what a resume state wants whatever goes.
+#[test]
+fn a_full_partition_gives_nothing_up_for_what_will_not_fit() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    block(c.root(), "Saves");
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state), &card);
+    drop(held);
+    let files = c.files();
+    assert_eq!(files.len(), 2);
+    let new = Console::new();
+    let no_room = Place {
+        space: full,
+        ..c.place()
+    };
+    let (held, card) = boot(&no_room, new.root());
+    block(new.root(), "States");
+    block(new.root(), "Saves");
+    let state = Resume::Write(vec![4; 1 << 20]);
+    held.write(job(new.root(), "Ruby", &[8; 1 << 20], state), &card);
+    assert_eq!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files(), files);
+}
+
+/// A partition 1 MiB of which is left to slot, less what its folder holds.
+fn tight(dir: &Path) -> Space {
+    let used: u64 =
+        std::fs::read_dir(dir).map_or(0, |d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum());
+    Space {
+        total: 64 << 20,
+        free: ((5 << 20) as u64).saturating_sub(used),
+        largest: None,
+    }
+}
+
+#[test]
+fn a_full_partition_makes_room_for_a_save_that_will_fit() {
+    let c = Console::new();
+    let place = Place {
+        space: tight,
+        ..c.place()
+    };
+    let (held, card) = boot(&place, c.root());
+    block(c.root(), "States");
+    let state = Resume::Write(vec![3; 700 << 10]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state), &card);
+    assert_eq!(c.files().len(), 1);
+    drop(held);
+    let new = Console::new();
+    let (held, card) = boot(&place, new.root());
+    block(new.root(), "Saves");
+    held.write(
+        job(new.root(), "Ruby", &[8; 700 << 10], Resume::Keep),
+        &card,
+    );
+    assert_ne!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files().len(), 1);
+}
+
+fn used(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map_or(0, |d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum())
+}
+
+/// 1 MiB free with a resume state of 3 MiB there: less than what is left to the system.
+fn under_the_reserve(dir: &Path) -> Space {
+    Space {
+        total: 64 << 20,
+        free: ((4 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
+        largest: None,
+    }
+}
+
+#[test]
+fn a_partition_under_its_reserve_gives_nothing_up_for_nothing() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    let state = Resume::Write(vec![3; 3 << 20]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state), &card);
+    drop(held);
+    let files = c.files();
+    assert_eq!(files.len(), 1);
+    let new = Console::new();
+    let place = Place {
+        space: under_the_reserve,
+        ..c.place()
+    };
+    let (held, card) = boot(&place, new.root());
+    block(new.root(), "Saves");
+    held.write(job(new.root(), "Ruby", &[8; 2 << 20], Resume::Keep), &card);
+    assert_eq!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files(), files);
+}
+
+/// 1 MiB left to slot beside 13 MiB of another card's.
+fn beside_another_card(dir: &Path) -> Space {
+    Space {
+        total: 64 << 20,
+        free: ((18 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
+        largest: None,
+    }
+}
+
+/// Over the size of the shelter and over what the partition has: both are looked at first.
+#[test]
+fn the_shelters_own_size_gives_nothing_up_for_nothing() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    block(c.root(), "Saves");
+    let state = Resume::Write(vec![3; 3 << 20]);
+    held.write(job(c.root(), "Emerald", &[7; 10 << 20], state), &card);
+    drop(held);
+    assert_eq!(c.files().len(), 2);
+    let new = Console::new();
+    std::fs::write(new.root().join("Backups"), b"").unwrap();
+    let place = Place {
+        space: beside_another_card,
+        ..c.place()
+    };
+    let (held, card) = boot(&place, new.root());
+    block(new.root(), "Saves");
+    held.write(job(new.root(), "Ruby", &[8; 5 << 20], Resume::Keep), &card);
+    assert_eq!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files().len(), 2);
+}
+
+/// No identity could be given, the save landed all the same, and the game went on from it.
+#[test]
+fn a_save_that_landed_under_no_identity_does_not_come_back_later() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    refuse(c.root());
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    unblock(c.root(), "Backups");
+    let no_room = Place {
+        space: full,
+        ..c.place()
+    };
+    let (held, card) = boot(&no_room, c.root());
+    assert_eq!(sav(c.root()), Some(vec![0; 1024]));
+    held.write(job(c.root(), "Emerald", &[6; 1024], Resume::Keep), &card);
+    drop(held);
+    let (held, _) = c.boot();
+    assert!(held.missing().is_none(), "a newer one is there");
+    assert_eq!(sav(c.root()), Some(vec![6; 1024]));
+}
+
+#[test]
+fn every_save_that_goes_to_backups_is_said() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    held.write(job(c.root(), "Ruby", &[8; 32], Resume::Keep), &card);
+    drop(held);
+    let other = Console::new();
+    let (held, _) = boot(&c.place(), other.root());
+    let mut said = Vec::new();
+    while let Some(missing) = held.missing() {
+        assert_eq!(missing.cause, "in Backups/saves");
+        said.extend(missing.file);
+        held.let_go_missing();
+    }
+    said.sort();
+    assert_eq!(said, ["Emerald.sav", "Ruby.sav"]);
 }
