@@ -16,7 +16,11 @@ pub fn purge(root: &Path, under: &str, path: &str) {
     if looks_like_a_copy(path) || !own.is_ok_and(|sav| !sav.is_empty()) {
         return;
     }
-    let mut all = copies(&root.join(under), path);
+    let (mut all, whole) = copies(root, under, path);
+    if !whole {
+        eprintln!("slot: {under}: not all of it reads, no copy of {path} removed");
+        return;
+    }
     all.sort_by_key(|c| std::cmp::Reverse(c.at));
     let (kept, old) = sort_out(all);
     let is_blank = |c: &Copy| read_save_file(&c.path).ok().map(|sav| blank(&sav));

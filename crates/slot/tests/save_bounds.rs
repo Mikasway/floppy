@@ -422,3 +422,18 @@ fn a_save_mended_during_another_game_leaves_the_alarm() {
     }
     assert!(!a.card_alarm(), "it stayed for the whole game");
 }
+
+/// The name of the day's first copy, given to a save of its own: it must not take its place.
+#[test]
+fn a_save_named_like_the_first_copy_does_not_stand_for_it() {
+    let d = tempfile::tempdir().unwrap();
+    put_file(d.path(), SAV, &[100; 64]);
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+    let trap = format!("{SAV}.{}", files::day_start(&files::day(now)).unwrap());
+    files::put(d.path(), &trap, b"x", 0).unwrap();
+    files::put(d.path(), &trap, b"y", 0).unwrap();
+    for v in 0..40 {
+        files::put(d.path(), SAV, &[v; 64], 0).unwrap();
+    }
+    assert!(copies(d.path()).iter().any(|(_, b)| *b == [100; 64]));
+}

@@ -6,7 +6,7 @@ Seconde PR du lot, partie de la tête de saves-abri (PR 50). Trois points, aucun
 - [x] `Backups/sync` : après l'arrivée d'une sauvegarde, ses copies au-delà des 10 plus récentes partent. (`backup_purge.rs`)
 - [x] Alarme de lecture : nomme le fichier, reste tant qu'il ne se relit pas, s'éteint ensuite. (`held_saves.rs`)
 - [x] Tests rouges avant, verts après (`tests/save_bounds.rs`)
-- [ ] Relectures, CI
+- [x] Relectures (2 tours), CI
 
 ## Suites de l'abri (demandées à la relecture de la PR 50)
 - [x] Renommage raté : l'identifiant neuf n'est pas écrit sur la carte, le démarrage suivant la reconnaît encore par sa sauvegarde.
@@ -21,3 +21,5 @@ Seconde PR du lot, partie de la tête de saves-abri (PR 50). Trois points, aucun
 - Un fichier illisible est relu toutes les 30 secondes sur un fil que rien n'attend, sauf celui du jeu en place : ouvert sans sa sauvegarde, il n'en écrit aucune jusqu'à sa prochaine ouverture, l'alarme doit donc rester.
 - Un fichier illisible que quelqu'un efface éteint l'alarme : il n'y a plus de défaut à lire.
 - Coût accepté : un parcours des dossiers de jours par sauvegarde remplacée.
+- Seule la première copie du jour échappe au nombre : si une bonne synchro a déjà eu lieu dans la journée, dix envois fautifs laissent la version du matin, pas la toute dernière. Même limite tant que les copies s'ajoutent à un dossier daté du futur.
+- `/data` pleine et identifiant de carte perdu : l'abri ne prend rien pendant cette session, l'alarme dit « ne pas éteindre ».

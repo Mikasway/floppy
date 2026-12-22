@@ -64,16 +64,15 @@ pub struct Place {
     /// What it holds outlives a power off.
     pub lasting: bool,
     /// The card is really there, not only the folder it is mounted on.
-    pub mounted: bool,
+    pub mounted: fn(&Path) -> bool,
     pub space: Measure,
 }
 
 impl Place {
-    /// `dir`, for the card at `root`.
-    pub fn at(dir: PathBuf, root: &Path) -> Self {
+    pub fn at(dir: PathBuf) -> Self {
         Place {
             lasting: lasting(&dir),
-            mounted: mounted(root),
+            mounted,
             ..Place::sound(dir)
         }
     }
@@ -83,7 +82,7 @@ impl Place {
         Place {
             dir,
             lasting: true,
-            mounted: true,
+            mounted: |_| true,
             space,
         }
     }
@@ -127,6 +126,9 @@ pub struct Shelter {
     others: Vec<Other>,
     /// Files that did not read: moved away before another takes their name.
     unread: BTreeSet<String>,
+    /// This card's, that could not be given its new identity.
+    nameless: Vec<(String, Kept)>,
+    mounted: fn(&Path) -> bool,
 }
 
 /// A save that does not come back, for the alarm: its file when that is known, and why.
@@ -140,14 +142,14 @@ pub struct Missing {
 pub struct Opened {
     /// What waits for this card, saves before resume states.
     pub kept: Vec<Kept>,
-    pub missing: Option<Missing>,
+    pub missing: Vec<Missing>,
 }
 
 impl Opened {
-    /// The first that has a name is the one said.
     fn miss(&mut self, file: Option<String>, cause: &'static str) {
-        if self.missing.as_ref().is_none_or(|m| m.file.is_none()) {
-            self.missing = Some(Missing { file, cause });
+        let missing = Missing { file, cause };
+        if !self.missing.contains(&missing) {
+            self.missing.push(missing);
         }
     }
 }
@@ -173,8 +175,10 @@ impl Shelter {
             ours: BTreeMap::new(),
             others: Vec::new(),
             unread: BTreeSet::new(),
+            nameless: Vec::new(),
+            mounted: place.mounted,
         };
-        if !place.mounted {
+        if !(place.mounted)(root) {
             // Nothing is read, moved or let go: the card may be back at the next start.
             shelter.card = None;
             let waits = |e: std::fs::DirEntry| e.path().extension().is_some_and(|e| e == EXT);
@@ -217,6 +221,8 @@ impl Shelter {
                 shelter.card = None;
             }
         }
+        // The ones with a name first.
+        out.missing.sort_by_key(|m| m.file.is_none());
         // A save landing says which card its resume state goes with.
         out.kept.sort_by_key(|k| matches!(k.kind, Kind::Resume(_)));
         (shelter, out)
@@ -254,6 +260,9 @@ impl Shelter {
             };
             self.ours.insert(name.clone(), on_disk);
             let named = here == card || self.rename(&name, &here, &kept);
+            if !named {
+                self.nameless.push((name, kept.clone()));
+            }
             out.kept.push(kept);
             return named;
         }
@@ -338,6 +347,7 @@ impl Shelter {
     /// Makes what is kept for this card be `all`. Whether each is safe there.
     pub fn keep(&mut self, all: &[Kept]) -> Vec<bool> {
         let Some(card) = self.card.clone() else {
+            self.let_go_landed();
             return vec![false; all.len()];
         };
         if all.is_empty() && self.ours.is_empty() {
@@ -362,7 +372,10 @@ impl Shelter {
             // Nothing goes for what would not fit even then.
             let stay = self.others.iter().filter(|o| !o.gives_way(state));
             let stay: u64 = stay.map(|o| o.len).sum();
-            if stay + saves + states + len <= MAX && (!state || states + len <= MAX_STATES) {
+            let there = self.ours.contains_key(&names[i]);
+            let room = there || self.reachable(state, len) != Some(false);
+            if room && stay + saves + states + len <= MAX && (!state || states + len <= MAX_STATES)
+            {
                 while !fits(&self.others) && self.drop_other(state) {}
             }
             let written = match fits(&self.others) {
@@ -408,6 +421,28 @@ impl Shelter {
         safe
     }
 
+    /// Takes away what the card was given back though it has no identity: the next start would
+    /// find it older than the card's, and say it is missing.
+    fn let_go_landed(&mut self) {
+        if self.nameless.is_empty() || !(self.mounted)(&self.root) {
+            return;
+        }
+        for (name, kept) in std::mem::take(&mut self.nameless) {
+            let there = match kept.kind {
+                Kind::Resume(core) => {
+                    crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem)
+                }
+                Kind::Sav | Kind::Aside => {
+                    crate::persist::read_sav(&self.root, kept.platform, &kept.stem)
+                }
+            };
+            let landed = matches!(there, Ok(Some(there)) if there == *kept.bytes);
+            if !(landed && self.remove(&name)) {
+                self.nameless.push((name, kept));
+            }
+        }
+    }
+
     fn write(&mut self, name: &str, card: &str, kept: &Kept) -> Result<()> {
         let head = head(card, &[], kept);
         let same = |f: &OnDisk| {
@@ -439,17 +474,22 @@ impl Shelter {
         Ok(())
     }
 
-    /// Whether giving up what may be makes the room `len` is short of. Not known is no: what
-    /// goes is another card's.
-    fn would_fit(&self, state: bool, len: u64) -> bool {
-        let Some(room) = (self.space)(&self.dir).without(RESERVE) else {
-            return false;
-        };
+    /// Whether `len` has its room once all that may be given up is. `None` when the room is not
+    /// known.
+    fn reachable(&self, state: bool, len: u64) -> Option<bool> {
+        let space = (self.space)(&self.dir);
         let others = self.others.iter().filter(|o| o.gives_way(state));
         let states = self.ours.values().filter(|f| !state && f.is_state());
         let gives: u64 =
             others.map(|o| o.len).sum::<u64>() + states.map(|f| f.bytes.len() as u64).sum::<u64>();
-        room < len && room + gives >= len
+        (space.total > 0).then(|| space.free + gives >= RESERVE + len)
+    }
+
+    /// Whether giving something up makes the room `len` is short of. Not known is no: what goes
+    /// is another card's.
+    fn would_fit(&self, state: bool, len: u64) -> bool {
+        let short = (self.space)(&self.dir).free < RESERVE + len;
+        short && self.reachable(state, len) == Some(true)
     }
 
     fn write_file(&self, name: &str, file: &[u8]) -> Result<()> {

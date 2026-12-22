@@ -159,8 +159,8 @@ struct Inner {
     ahead: Vec<(Platform, String, Core)>,
     /// The save each game last had on the card, for when it can no longer be read.
     seen: Vec<(Platform, String, Option<Print>)>,
-    /// A save of an earlier run that does not come back.
-    missing: Option<Missing>,
+    /// Saves of an earlier run that do not come back.
+    missing: Vec<Missing>,
     unread: Vec<Unread>,
 }
 
@@ -256,13 +256,15 @@ impl HeldSaves {
         }
     }
 
-    /// A save of an earlier run that does not come back, until [`Self::let_go_missing`].
+    /// A save of an earlier run that does not come back, one at a time: the next after
+    /// [`Self::let_go_missing`].
     pub fn missing(&self) -> Option<Missing> {
-        self.lock().missing.clone()
+        self.lock().missing.first().cloned()
     }
 
     pub fn let_go_missing(&self) {
-        self.lock().missing = None;
+        let missing = &mut self.lock().missing;
+        missing.drain(..missing.len().min(1));
     }
 
     /// What reading the game's save gave as it was opened. One that cannot be read stays on the
@@ -654,8 +656,8 @@ impl HeldSaves {
                     let left = &mut inner.to_copy;
                     left.retain(|h| !Arc::ptr_eq(&h.bytes, &held.bytes));
                     // The game was left with it: what it starts from now is another.
-                    if held.restored && inner.missing.is_none() {
-                        inner.missing = Some(Missing {
+                    if held.restored {
+                        inner.missing.push(Missing {
                             file: Some(format!("{}.sav", held.stem)),
                             cause: IN_BACKUPS,
                         });

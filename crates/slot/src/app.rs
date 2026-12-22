@@ -8475,6 +8475,7 @@ impl App {
             let since = *self.missing_since.get_or_insert(self.now());
             if self.now().saturating_sub(since) >= MISSING_MS {
                 self.held_saves.let_go_missing();
+                self.missing_since = None;
             }
         } else {
             self.missing_since = None;

@@ -55,14 +55,22 @@ pub(crate) struct Copy {
     pub at: u64,
 }
 
-/// Every copy of `path` in `under`. A folder that is no date is somebody's own.
-pub(crate) fn copies(under: &Path, path: &str) -> Vec<Copy> {
+/// Every copy of `path` in `under`, and whether all was read. A folder that is no date is
+/// somebody's own, and a copy named like a save the card has may be that one's.
+pub(crate) fn copies(root: &Path, under: &str, path: &str) -> (Vec<Copy>, bool) {
     let path = Path::new(path);
+    let (mut out, mut whole) = (Vec::new(), true);
     let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
-        return Vec::new();
+        return (out, false);
     };
-    let mut out = Vec::new();
-    for folder in std::fs::read_dir(under).into_iter().flatten().flatten() {
+    let mut list = |dir: &Path| -> Vec<std::fs::DirEntry> {
+        let read = std::fs::read_dir(dir).and_then(|d| d.collect());
+        read.unwrap_or_else(|e| {
+            whole &= e.kind() == std::io::ErrorKind::NotFound;
+            Vec::new()
+        })
+    };
+    for folder in list(&root.join(under)) {
         let Ok(day) = folder.file_name().into_string() else {
             continue;
         };
@@ -70,10 +78,12 @@ pub(crate) fn copies(under: &Path, path: &str) -> Vec<Copy> {
         let (Some(start), true) = (start, folder.file_type().is_ok_and(|t| t.is_dir())) else {
             continue;
         };
-        let files = std::fs::read_dir(folder.path().join(dir));
-        for file in files.into_iter().flatten().flatten() {
-            let at = number(&file.file_name().to_string_lossy(), name, &day, start);
-            if let (Some(at), true) = (at, file.file_type().is_ok_and(|t| t.is_file())) {
+        for file in list(&folder.path().join(dir)) {
+            let found = file.file_name().to_string_lossy().into_owned();
+            let at = number(&found, name, &day, start);
+            let its_own = found != name && root.join(dir).join(&found).exists();
+            let is_file = file.file_type().is_ok_and(|t| t.is_file());
+            if let (Some(at), true, false) = (at, is_file, its_own) {
                 out.push(Copy {
                     path: file.path(),
                     day: day.clone(),
@@ -82,7 +92,7 @@ pub(crate) fn copies(under: &Path, path: &str) -> Vec<Copy> {
             }
         }
     }
-    out
+    (out, whole)
 }
 
 /// When the file `copy` of `day` was made, as a copy of `name`: the second after its name, the
@@ -102,7 +112,7 @@ fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let there = copies(&root.join(under), path);
+    let (there, _) = copies(root, under, path);
     let last = there.iter().map(|copy| copy.at).max();
     let mut n = secs.max(last.map_or(0, |last| last + 1));
     let day = crate::sync::files::day(n);
