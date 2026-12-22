@@ -26,4 +26,5 @@ Hors périmètre: page Commandes sans bouche, forme de la barre, PPSSPP, card/Sy
 - [x] Deux lignes et leurs effets retirés (titre, cartouches, Game Boy à 92 %) : l'écran reprend la géométrie de la base.
 - [x] Mots propres à la rangée : Fin / Cocher ou Décocher / Masquer ou Montrer / Étagère. Anglais inchangé pour B et A ; Hide, Show, Shelf.
 - [x] X et Y gardent leur effet dans tous les cas (tests). Sélection mélangée : Masquer seul sur une étagère de console (709 px demandés pour 583 en 640 pixel), Masquer et Montrer sans START (Favoris).
+- [x] Relecture : sécurité PASS, design PASS. Le relecteur demandait de mesurer la rangée à chaque écran ; écarté, la décision fixe le critère à 640 pixel (709 px fr, 611 px en, pour 583). Test du grisage ajouté.
 - [ ] Relectures du diff complet, rendus tour2, slot-ui complet, push.

@@ -9892,8 +9892,9 @@ impl App {
                 (checked.iter().any(hidden), checked.iter().any(|game| !hidden(game)));
             let shelf_key = self.active_visibility_shelf().map(|_| shelf_key);
             let mut legends = vec![end, if front_checked { untick } else { tick }];
-            // Both keys always work. Beside the shelf's own the row has room for one: Hide, unless
-            // there is nothing checked but hidden games to show again.
+            // Both keys always work. Beside the shelf's own, a pixel style row on a 640 screen has
+            // room for one, and the bar says the same on every screen: Hide, unless there is
+            // nothing checked but hidden games to show again.
             if to_hide || !to_show {
                 legends.push(hide);
             }

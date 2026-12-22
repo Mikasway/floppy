@@ -300,6 +300,19 @@ fn hide_and_show(a: &App) -> (bool, bool) {
     (says(HIDE), says(SHOW))
 }
 
+/// How strongly the bar shows each legend.
+fn strengths(a: &App) -> Vec<(usize, f32)> {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    let id = |tex: TexId| (LEGENDS..NAME).find(|&i| tex == TexId::from_raw(i));
+    out.iter()
+        .filter_map(|d| match *d {
+            Draw::Tex { tex, alpha, .. } => Some((id(tex)?, alpha)),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Two GBA games, Apotris hidden, Visibility open on `shelf` with only the cart in front checked.
 fn one_of_two_hidden(shelf: &str) -> (TempDir, App) {
     let d = card();
@@ -321,10 +334,14 @@ fn a_hidden_game_alone_says_show_and_y_shows_it_again() {
     press(&mut a, Btn::A);
     assert_eq!(a.picked_count(), Some(0));
     assert_eq!(hide_and_show(&a), (true, false), "nothing checked");
+    for (id, alpha) in strengths(&a) {
+        assert_eq!(alpha < 1.0, id == HIDE, "nothing checked greys Hide alone: legend {id} at {alpha}");
+    }
     press(&mut a, Btn::Left);
     press(&mut a, Btn::A);
     assert_eq!((a.selected_stem(), a.picked_count()), (Some("Apotris"), Some(1)));
     assert_eq!(hide_and_show(&a), (false, true), "only a hidden game is checked");
+    assert!(strengths(&a).iter().all(|l| l.1 == 1.0), "every key has something to do");
     press(&mut a, Btn::Y);
     assert_eq!(said(&a).as_deref(), Some("Games shown"));
     assert!(!Visibility::load(d.path()).game_hidden(Platform::Gba, "Apotris"));
