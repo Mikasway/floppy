@@ -184,10 +184,7 @@ fn another_site_cannot_put_the_page_in_a_frame() {
         let r = request(server.port(), &format!("GET {path} HTTP/1.1\r\n\r\n"));
         assert!(r.starts_with("HTTP/1.1 200"), "{path}: {r}");
         let head = r.split("\r\n\r\n").next().unwrap();
-        assert!(
-            head.contains("\r\nX-Frame-Options: DENY"),
-            "{path}: {head}"
-        );
+        assert!(head.contains("\r\nX-Frame-Options: DENY"), "{path}: {head}");
     }
     server.stop();
 }
