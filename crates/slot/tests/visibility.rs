@@ -221,24 +221,89 @@ fn x_and_y_without_visibility_write_no_visibility() {
     assert_eq!(a.shelf_stems(), ["Apotris", "Drill Dozer"]);
 }
 
-/// The footer legends Visibility draws, left to right on each row: where, and how large.
-fn drawn_legends(a: &App) -> Vec<(f32, f32, f32, f32)> {
+const LEGENDS: usize = 9000;
+const NAME: usize = 9100;
+const PLUGGED: usize = 9101;
+const CARTS: usize = 9200;
+
+/// What Visibility draws: where each texture stands, as left, top, right and bottom.
+fn drawn(a: &App) -> Vec<(usize, [f32; 4])> {
     let mut out = Vec::new();
     a.draw(&mut out);
+    let id = |tex: TexId| (LEGENDS..CARTS + 40).find(|&i| tex == TexId::from_raw(i));
     out.iter()
         .filter_map(|d| match *d {
-            Draw::Tex { x, y, w, h, tex, .. } if (LEGENDS..LEGENDS + 8).any(|i| tex == TexId::from_raw(i)) => {
-                Some((x, y, w, h))
+            Draw::Tex { x, y, w, h, tex, .. } | Draw::Part { x, y, w, h, tex, .. } => {
+                Some((id(tex)?, [x, y, x + w, y + h]))
+            }
+            Draw::Turned { x, y, w, h, tex, .. } => Some((id(tex)?, [x, y, x + w, y + h])),
+            Draw::Quad { corners, tex, .. } => {
+                let edge = |k: usize, pick: fn(f32, f32) -> f32| corners.map(|c| c[k]).into_iter().reduce(pick).unwrap();
+                Some((id(tex)?, [edge(0, f32::min), edge(1, f32::min), edge(0, f32::max), edge(1, f32::max)]))
             }
             _ => None,
         })
         .collect()
 }
 
-const LEGENDS: usize = 9000;
+fn dress(a: &mut App) {
+    let faces = slot_ui::picking_legend_faces([255; 3]);
+    let set = std::array::from_fn(|i| (TexId::from_raw(LEGENDS + i), faces[i].w));
+    a.set_picking_faces([set; 2]);
+    a.note_legend_inks((0..8).map(|i| (set[i].0, slot_ui::legend_ink(&faces[i]).unwrap())));
+    a.set_plugged_face(TexId::from_raw(PLUGGED));
+    let name = slot_ui::title_line_face("Game Boy");
+    a.set_shelf_platform_face(TexId::from_raw(NAME), name.w, name.h);
+    for (i, want) in a.face_wants().into_iter().enumerate().take(40) {
+        a.set_cart_face(want.shelf, want.index, TexId::from_raw(CARTS + i));
+    }
+}
 
-/// The Visibility legends keep the size of every other footer row, on both screens, styles and
-/// languages. They were squeezed together, down to 56 %, when their words were too long.
+/// On `shelf`, every legend at its own size, apart and on the screen; the shelf's name clear of
+/// the legends' rows and of the carts. The rows stay where they are whatever is chosen.
+fn visibility_is_laid_out(a: &mut App, shelf: &str, legends: usize, at: &str) {
+    go_to(a, shelf);
+    dress(a);
+    a.update(0.016); // The shelf's name starts to show.
+    let canvas = a.canvas();
+    let mut rows = Vec::new();
+    // The game in front checked, then not; the shelf shown, then hidden.
+    for btn in [Btn::A, Btn::Start, Btn::A, Btn::Start] {
+        // The shelf's name fades in when the shelf comes up.
+        let now = a.now();
+        a.tick_ms(now + 100);
+        let all = drawn(a);
+        let seen: Vec<[f32; 4]> =
+            all.iter().filter(|(i, _)| (LEGENDS..LEGENDS + 8).contains(i)).map(|d| d.1).collect();
+        assert_eq!(seen.len(), legends, "{at}: a legend is missing");
+        for &[l, t, r, b] in &seen {
+            assert_eq!(b - t, slot_ui::MOUTH_H, "{at}: a legend is squeezed");
+            assert!(l >= 0.0 && r - slot_ui::HINT_EDGE as f32 <= canvas.w, "{at}: {l}..{r}");
+        }
+        for p in seen.windows(2).filter(|p| p[0][1] == p[1][1]) {
+            let gap = p[1][0] - (p[0][2] - slot_ui::HINT_EDGE as f32);
+            assert!(gap >= slot_ui::MIN_LEGEND_GAP as f32, "{at}: {gap} px apart");
+        }
+        let top = all.iter().filter(|d| d.0 == PLUGGED).map(|d| d.1[1]).fold(f32::MAX, f32::min);
+        assert!(seen.iter().all(|l| l[1] >= top), "{at}: a legend without its ground");
+        let name = all.iter().find(|d| d.0 == NAME).unwrap_or_else(|| panic!("{at}: no shelf name")).1;
+        assert!(name[3] <= top, "{at}: the shelf's name is under the legends, {name:?} past {top}");
+        for (_, cart) in all.iter().filter(|d| d.0 >= CARTS) {
+            // The name's letters start 8 px down its face; a checked cart rocks by a few pixels.
+            assert!(cart[3] <= name[1] + 14.0, "{at}: a cart {cart:?} over the name {name:?}");
+            assert!(cart[1] >= -6.0, "{at}: a cart {cart:?} off the screen");
+        }
+        assert!(all.iter().any(|d| d.0 >= CARTS), "{at}: no cart");
+        rows.push(seen.iter().map(|l| l[1]).collect::<Vec<_>>());
+        press(a, btn);
+    }
+    println!("{at}: {:?}", rows[0]);
+    assert!(rows.windows(2).all(|r| r[0] == r[1]), "{at}: the rows move: {rows:?}");
+}
+
+/// The Visibility legends keep the size of every other footer row, on every screen, style and
+/// language, and hide neither the shelf's name nor its carts. They were squeezed together, down
+/// to 56 %, when their words were too long.
 /// Pixel mode and the language are global: this test runs again in a process of its own.
 #[test]
 fn the_visibility_legends_are_never_squeezed() {
@@ -256,41 +321,27 @@ fn the_visibility_legends_are_never_squeezed() {
             "{said}{}",
             String::from_utf8_lossy(&run.stderr)
         );
+        println!("{said}");
         return;
     }
     for language in [Language::French, Language::English] {
         for pixel_ui in [false, true] {
-            for panel in [(640, 480), (720, 480)] {
-                let d = card();
-                let state = SlotState { language, language_picked: true, pixel_ui, ..SlotState::default() };
-                let mut a = boot_with(d.path(), state);
-                a.set_panel(panel);
-                let faces = slot_ui::picking_legend_faces([255; 3]);
-                let set = std::array::from_fn(|i| (TexId::from_raw(LEGENDS + i), faces[i].w));
-                a.set_picking_faces([set; 2]);
-                a.note_legend_inks((0..8).map(|i| (set[i].0, slot_ui::legend_ink(&faces[i]).unwrap())));
-                go_to(&mut a, "Game Boy Advance");
-                open_visibility(&mut a);
-                let at = format!("{language:?} pixel={pixel_ui} {panel:?}");
-                let mut seen = Vec::new();
-                // The game in front checked, then not; the shelf shown, then hidden.
-                for btn in [Btn::A, Btn::Start, Btn::A] {
-                    let drawn = drawn_legends(&a);
-                    assert_eq!(drawn.len(), 5, "{at}: a legend is missing");
-                    for &(x, y, w, h) in &drawn {
-                        assert_eq!(h, slot_ui::MOUTH_H, "{at}: a legend is squeezed");
-                        assert!(x >= 0.0 && x + w - slot_ui::HINT_EDGE as f32 <= panel.0 as f32, "{at}: {x} + {w}");
-                        assert!(y >= 352.0, "{at}: a legend is over the cart");
-                    }
-                    for p in drawn.windows(2).filter(|p| p[0].1 == p[1].1) {
-                        let gap = p[1].0 - (p[0].0 + p[0].2 - slot_ui::HINT_EDGE as f32);
-                        assert!(gap >= slot_ui::MIN_LEGEND_GAP as f32, "{at}: {gap} px apart");
-                    }
-                    seen.push(drawn.iter().map(|l| l.1).collect::<Vec<_>>());
-                    press(&mut a, btn);
+            for panel in [(640, 480), (720, 480), (1024, 768)] {
+                // Favorites has no shelf to hide: no START there.
+                for (shelf, legends) in [("Game Boy Advance", 5), ("Game Boy", 5), ("Favorites", 4)] {
+                    let d = card();
+                    let state = SlotState {
+                        language,
+                        language_picked: true,
+                        pixel_ui,
+                        ..favorites(&[(Platform::Gb, "Catrap")])
+                    };
+                    let mut a = boot_with(d.path(), state);
+                    a.set_panel(panel);
+                    open_visibility(&mut a);
+                    let at = format!("{language:?} pixel={pixel_ui} {panel:?} {shelf}");
+                    visibility_is_laid_out(&mut a, shelf, legends, &at);
                 }
-                println!("{at}: {:?}", seen[0]);
-                assert!(seen.windows(2).all(|s| s[0] == s[1]), "{at}: the rows move: {seen:?}");
             }
         }
     }

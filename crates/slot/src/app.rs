@@ -9303,16 +9303,17 @@ impl App {
                                 out,
                             );
                         }
+                        let above = self.above_visibility_row();
                         let name_alpha = self.slot_name_alpha();
                         slot_ui::draw_slot_title(
-                            self.canvas(),
+                            above,
                             self.shelf_platform,
                             self.shelf_platform_h,
                             name_alpha,
                             out,
                         );
                         slot_ui::draw_slot_title(
-                            self.canvas(),
+                            above,
                             self.shelf_title,
                             self.shelf_title_h,
                             self.title_alpha(),
@@ -9869,7 +9870,8 @@ impl App {
             } else {
                 1.0
             };
-            (0.0, 0.0, scale)
+            let (dy, fit) = self.visibility_seat(cart.platform);
+            (0.0, dy, scale * fit)
         };
         shelf.draw_row_turned(canvas, None, 1.0, &turn, &shift, out);
     }
@@ -9902,10 +9904,7 @@ impl App {
                 legends.push(if self.visibility.shelf_hidden(&key) { show_shelf } else { hide_shelf });
                 alphas.push(1.0);
             }
-            // Counted with the wider of Select and Unselect: the rows never move with the choice.
-            let mut widths: Vec<u32> = legends.iter().map(|l| l.1).collect();
-            widths[1] = select.1.max(unselect.1);
-            let on_bar = slot_ui::legends_on_bar(&widths, self.canvas().w);
+            let on_bar = self.visibility_on_bar().map_or(legends.len(), |(on_bar, _)| on_bar);
             let ((bar, above), (bar_alphas, above_alphas)) = (legends.split_at(on_bar), alphas.split_at(on_bar));
             self.draw_spread_legends_each(bar, self.legend_y(), bar_alphas, out);
             self.draw_legends_above(above, above_alphas, out);
@@ -9920,12 +9919,50 @@ impl App {
         self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
     }
 
+    /// How many of the Visibility legends the bar holds, and how many there are. Counted with the
+    /// wider word of each button that changes its own: the rows never move with the choice.
+    fn visibility_on_bar(&self) -> Option<(usize, usize)> {
+        let faces = self.picking_faces.filter(|_| self.editing_visibility)?;
+        let w = faces[self.light() as usize].map(|(_, w)| w);
+        let mut widths = vec![w[0], w[1].max(w[2]), w[4], w[5]];
+        if self.active_visibility_shelf().is_some() {
+            widths.push(w[6].max(w[7]));
+        }
+        Some((slot_ui::legends_on_bar(&widths, self.canvas().w), widths.len()))
+    }
+
+    /// The canvas the shelf's names stand in: it ends higher when Visibility has a second row of
+    /// legends above the bar, so the row never hides the shelf that START is about to hide.
+    fn above_visibility_row(&self) -> Canvas {
+        let canvas = self.canvas();
+        match self.visibility_on_bar() {
+            Some((on_bar, all)) if on_bar < all => Canvas { h: canvas.h - MOUTH_H, ..canvas },
+            _ => canvas,
+        }
+    }
+
+    /// How far a cart moves up, and its scale, to stand clear of the names above that second row
+    /// and of an automatic shelf's header.
+    fn visibility_seat(&self, platform: Platform) -> (f32, f32) {
+        const NAME_GAP: f32 = 8.0;
+        let (canvas, above) = (self.canvas(), self.above_visibility_row());
+        if above == canvas {
+            return (0.0, 1.0);
+        }
+        let h = slot_ui::cart_box(platform).1 as f32;
+        let foot = slot_ui::foot_y(canvas, h);
+        let floor = slot_ui::slot_name_y(above) - NAME_GAP;
+        let top = if self.on_auto() { slot_ui::HEADER_H as f32 } else { 0.0 };
+        ((floor - foot).min(0.0), ((floor - top) / h).min(1.0))
+    }
+
     /// The legends the bar has no room for: a second row right above it, against the right edge.
     fn draw_legends_above(&self, legends: &[(TexId, u32)], alphas: &[f32], out: &mut Vec<Draw>) {
         if legends.is_empty() {
             return;
         }
-        slot_ui::draw_plugged_row_above(self.canvas(), self.plugged_face, out);
+        let above = Canvas { h: self.canvas().h - MOUTH_H, ..self.canvas() };
+        slot_ui::draw_plugged_slot(above, self.plugged_face, 1.0, out);
         let mut x = self.canvas().w - LINK_LEGEND_EDGE - link_keys_w(legends);
         for (&(tex, w), &alpha) in legends.iter().zip(alphas) {
             out.push(Draw::Tex {

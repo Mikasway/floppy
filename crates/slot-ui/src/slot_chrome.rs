@@ -241,10 +241,7 @@ fn band(x: f32, y: f32, w: f32, h: f32, c: [f32; 4], alpha: f32) -> Draw {
 }
 
 fn strip(canvas: Canvas, tex: TexId, alpha: f32, out: &mut Vec<Draw>) {
-    strip_at(canvas, band_y(canvas), tex, alpha, out);
-}
-
-fn strip_at(canvas: Canvas, y: f32, tex: TexId, alpha: f32, out: &mut Vec<Draw>) {
+    let y = band_y(canvas);
     let tex_w = crate::bitmaps::SLOT_W as f32;
     if canvas.w <= tex_w {
         out.push(Draw::Part {
@@ -387,13 +384,6 @@ pub fn draw_slot_title(canvas: Canvas, title: Printed, h: u32, alpha: f32, out: 
 pub fn draw_plugged_slot(canvas: Canvas, plugged: Option<TexId>, alpha: f32, out: &mut Vec<Draw>) {
     if let Some(tex) = plugged {
         strip(canvas, tex, alpha, out);
-    }
-}
-
-/// The ground of a second row of footer legends: the plugged bar again, right above the bar.
-pub fn draw_plugged_row_above(canvas: Canvas, plugged: Option<TexId>, out: &mut Vec<Draw>) {
-    if let Some(tex) = plugged {
-        strip_at(canvas, band_y(canvas) - MOUTH_H, tex, 1.0, out);
     }
 }
 

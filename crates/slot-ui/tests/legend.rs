@@ -188,8 +188,8 @@ fn pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth() {
         let ink = footer_ink(false);
         let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
         let [done, turn, page, edit, select, finish] = slot_ui::clock_legend_faces(ink);
-        // The Visibility row (Cancel, Unselect, Hide games, Show games, Hide shelf) is squeezed in
-        // both styles already, pixel or not: not measured here.
+        // The Visibility legends (Cancel, Unselect, Hide games, Show games, Hide shelf) take two
+        // rows instead: the app's visibility tests measure them.
         let [cancel, _, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
         let spreads: [Vec<&UndoFace>; 8] = [
             vec![&back, &reset, &clear, &set],
