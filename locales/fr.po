@@ -157,7 +157,7 @@ msgid "All Games"
 msgstr "Tous les jeux"
 
 msgid "An update is available"
-msgstr "Une mise à jour est disponible"
+msgstr "Mise à jour disponible"
 
 msgid "Apply"
 msgstr "Appliquer"
@@ -1153,7 +1153,7 @@ msgid "Unsupported file type"
 msgstr "Type de fichier non pris en charge"
 
 msgid "Updates are available"
-msgstr "Des mises à jour sont disponibles"
+msgstr "Mises à jour disponibles"
 
 msgid "View"
 msgstr "Voir"
