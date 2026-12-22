@@ -8,7 +8,8 @@ use std::path::Path;
 use common::{tmp_root_with_carts, write_gb_cart};
 use slot::app::App;
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Platform, Recent, SlotState, Visibility};
+use slot_store::{write_slot_state, Language, Platform, Recent, SlotState, Visibility};
+use slot_ui::{Draw, TexId};
 use tempfile::TempDir;
 
 fn game(platform: Platform, stem: &str) -> Recent {
@@ -218,4 +219,193 @@ fn x_and_y_without_visibility_write_no_visibility() {
     press(&mut a, Btn::B);
     assert!(!d.path().join("Config/visibility.txt").exists());
     assert_eq!(a.shelf_stems(), ["Apotris", "Drill Dozer"]);
+}
+
+const LEGENDS: usize = 9000;
+const NAME: usize = 9100;
+const CARTS: usize = 9200;
+
+/// What the shelf draws: where each texture stands, as left, top, right and bottom.
+fn drawn(a: &App) -> Vec<(usize, [f32; 4])> {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    let id = |tex: TexId| (LEGENDS..CARTS + 40).find(|&i| tex == TexId::from_raw(i));
+    out.iter()
+        .filter_map(|d| match *d {
+            Draw::Tex { x, y, w, h, tex, .. } => Some((id(tex)?, [x, y, x + w, y + h])),
+            Draw::Quad { corners, tex, .. } => {
+                let edge = |k: usize, pick: fn(f32, f32) -> f32| corners.map(|c| c[k]).into_iter().reduce(pick).unwrap();
+                Some((id(tex)?, [edge(0, f32::min), edge(1, f32::min), edge(0, f32::max), edge(1, f32::max)]))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn legends(a: &App) -> Vec<(usize, [f32; 4])> {
+    drawn(a).into_iter().filter(|(i, _)| *i < NAME).collect()
+}
+
+fn dress(a: &mut App) {
+    let faces = slot_ui::picking_legend_faces([255; 3]);
+    let set = std::array::from_fn(|i| (TexId::from_raw(LEGENDS + i), faces[i].w));
+    a.set_picking_faces([set; 2]);
+    a.note_legend_inks((0..faces.len()).map(|i| (set[i].0, slot_ui::legend_ink(&faces[i]).unwrap())));
+    let name = slot_ui::title_line_face("Game Boy");
+    a.set_shelf_platform_face(TexId::from_raw(NAME), name.w, name.h);
+    for (i, want) in a.face_wants().into_iter().enumerate().take(40) {
+        a.set_cart_face(want.shelf, want.index, TexId::from_raw(CARTS + i));
+    }
+    a.update(0.016); // The shelf's name starts to show.
+    let now = a.now();
+    a.tick_ms(now + 100);
+}
+
+/// Opening Visibility on `shelf` moves neither its carts nor its name, and whatever is chosen its
+/// legends stand on the bar, in one row at their own size, apart and on the screen.
+fn visibility_is_laid_out(a: &mut App, shelf: &str, count: usize, at: &str) {
+    go_to(a, shelf);
+    common::hold(a, Btn::Select, 800);
+    dress(a);
+    let wall = |a: &App| drawn(a).into_iter().filter(|(i, _)| *i >= NAME).collect::<Vec<_>>();
+    let before = wall(a);
+    assert!(before.iter().any(|d| d.0 == NAME) && before.iter().any(|d| d.0 >= CARTS), "{at}: {before:?}");
+    press(a, Btn::Select);
+    assert_eq!(wall(a), before, "{at}: opening Visibility moves the shelf");
+    let canvas = a.canvas();
+    // The game in front checked, then not; the shelf shown, then hidden.
+    for btn in [Btn::A, Btn::Start, Btn::A, Btn::Start] {
+        let seen: Vec<[f32; 4]> = legends(a).into_iter().map(|d| d.1).collect();
+        for &[l, t, r, b] in &seen {
+            assert_eq!(b - t, slot_ui::MOUTH_H, "{at}: a legend is squeezed");
+            assert_eq!(b, canvas.h, "{at}: a legend is off the bar");
+            assert!(l >= 0.0 && r - slot_ui::HINT_EDGE as f32 <= canvas.w, "{at}: {l}..{r}");
+        }
+        assert_eq!(seen.len(), count, "{at}: the legends");
+        for p in seen.windows(2) {
+            let gap = p[1][0] - (p[0][2] - slot_ui::HINT_EDGE as f32);
+            assert!(gap >= slot_ui::MIN_LEGEND_GAP as f32, "{at}: {gap} px apart");
+        }
+        press(a, btn);
+    }
+}
+
+const HIDE: usize = LEGENDS + 7;
+const SHOW: usize = LEGENDS + 8;
+
+/// Which of Hide and Show the bar says.
+fn hide_and_show(a: &App) -> (bool, bool) {
+    let said = legends(a);
+    let says = |id| said.iter().any(|l| l.0 == id);
+    (says(HIDE), says(SHOW))
+}
+
+/// How strongly the bar shows each legend.
+fn strengths(a: &App) -> Vec<(usize, f32)> {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    let id = |tex: TexId| (LEGENDS..NAME).find(|&i| tex == TexId::from_raw(i));
+    out.iter()
+        .filter_map(|d| match *d {
+            Draw::Tex { tex, alpha, .. } => Some((id(tex)?, alpha)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Two GBA games, Apotris hidden, Visibility open on `shelf` with only the cart in front checked.
+fn one_of_two_hidden(shelf: &str) -> (TempDir, App) {
+    let d = card();
+    let mut hidden = Visibility::default();
+    hidden.set_game(&game(Platform::Gba, "Apotris"), true);
+    hidden.save(d.path()).unwrap();
+    let both = [(Platform::Gba, "Apotris"), (Platform::Gba, "Drill Dozer")];
+    let mut a = boot_with(d.path(), favorites(&both));
+    go_to(&mut a, shelf);
+    open_visibility(&mut a);
+    dress(&mut a);
+    (d, a)
+}
+
+#[test]
+fn a_hidden_game_alone_says_show_and_y_shows_it_again() {
+    let (d, mut a) = one_of_two_hidden("Game Boy Advance");
+    assert_eq!(hide_and_show(&a), (true, false), "Drill Dozer, checked, can be hidden");
+    press(&mut a, Btn::A);
+    assert_eq!(a.picked_count(), Some(0));
+    assert_eq!(hide_and_show(&a), (true, false), "nothing checked");
+    for (id, alpha) in strengths(&a) {
+        assert_eq!(alpha < 1.0, id == HIDE, "nothing checked greys Hide alone: legend {id} at {alpha}");
+    }
+    press(&mut a, Btn::Left);
+    press(&mut a, Btn::A);
+    assert_eq!((a.selected_stem(), a.picked_count()), (Some("Apotris"), Some(1)));
+    assert_eq!(hide_and_show(&a), (false, true), "only a hidden game is checked");
+    assert!(strengths(&a).iter().all(|l| l.1 == 1.0), "every key has something to do");
+    press(&mut a, Btn::Y);
+    assert_eq!(said(&a).as_deref(), Some("Games shown"));
+    assert!(!Visibility::load(d.path()).game_hidden(Platform::Gba, "Apotris"));
+}
+
+#[test]
+fn a_mixed_choice_can_be_hidden_or_shown_whatever_the_bar_says() {
+    // On a console's shelf START takes the room of one of the two; Favorites has room for both.
+    for (shelf, bar) in [("Game Boy Advance", (true, false)), ("Favorites", (true, true))] {
+        for (btn, hidden) in [(Btn::X, true), (Btn::Y, false)] {
+            let (d, mut a) = one_of_two_hidden(shelf);
+            press(&mut a, Btn::Left);
+            press(&mut a, Btn::A);
+            assert_eq!(a.picked_count(), Some(2), "{shelf}");
+            assert_eq!(hide_and_show(&a), bar, "{shelf}");
+            press(&mut a, btn);
+            let now = Visibility::load(d.path());
+            for stem in ["Apotris", "Drill Dozer"] {
+                assert_eq!(now.game_hidden(Platform::Gba, stem), hidden, "{shelf} {btn:?} {stem}");
+            }
+        }
+    }
+}
+
+/// The Visibility legends keep the size of every other footer row, on every screen, style and
+/// language. They were squeezed together, down to 56 %, when their words were too long.
+/// Pixel mode and the language are global: this test runs again in a process of its own.
+#[test]
+fn the_visibility_legends_stand_in_one_row_at_their_own_size() {
+    const ALONE: &str = "SLOT_VISIBILITY_LEGENDS_ALONE";
+    if std::env::var_os(ALONE).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["the_visibility_legends_stand_in_one_row_at_their_own_size", "--exact", "--nocapture"])
+            .env(ALONE, "1")
+            .env_remove("SLOT_LANG")
+            .output()
+            .expect("the test runs again on its own");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{said}{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    for language in [Language::French, Language::English] {
+        for pixel_ui in [false, true] {
+            for panel in [(640, 480), (720, 480), (1024, 768)] {
+                // Favorites has no shelf to hide: no START there.
+                for (shelf, count) in [("Game Boy Advance", 4), ("Game Boy", 4), ("Favorites", 3)] {
+                    let d = card();
+                    let state = SlotState {
+                        language,
+                        language_picked: true,
+                        pixel_ui,
+                        ..favorites(&[(Platform::Gb, "Catrap")])
+                    };
+                    let mut a = boot_with(d.path(), state);
+                    a.set_panel(panel);
+                    let at = format!("{language:?} pixel={pixel_ui} {panel:?} {shelf}");
+                    visibility_is_laid_out(&mut a, shelf, count, &at);
+                }
+            }
+        }
+    }
+    slot_ui::text::set_pixel(false);
 }

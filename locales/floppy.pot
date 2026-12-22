@@ -1125,16 +1125,16 @@ msgstr ""
 msgid "Restore console settings"
 msgstr ""
 
-msgid "Hide games"
+msgid "End"
 msgstr ""
 
-msgid "Show games"
+msgid "Check"
 msgstr ""
 
-msgid "Hide shelf"
+msgid "Uncheck"
 msgstr ""
 
-msgid "Show shelf"
+msgid "Reveal"
 msgstr ""
 
 msgid "Games hidden"

@@ -1125,17 +1125,17 @@ msgstr "Cadrage du jeu"
 msgid "Restore console settings"
 msgstr "Revenir aux réglages de la console"
 
-msgid "Hide games"
-msgstr "Masquer jeux"
+msgid "End"
+msgstr "Fin"
 
-msgid "Show games"
-msgstr "Réafficher jeux"
+msgid "Check"
+msgstr "Cocher"
 
-msgid "Hide shelf"
-msgstr "Masquer étagère"
+msgid "Uncheck"
+msgstr "Décocher"
 
-msgid "Show shelf"
-msgstr "Réafficher étagère"
+msgid "Reveal"
+msgstr "Montrer"
 
 msgid "Games hidden"
 msgstr "Jeux masqués"

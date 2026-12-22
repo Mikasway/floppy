@@ -664,7 +664,7 @@ pub struct App {
     edit: Option<crate::editing::Edit>,
     visibility: slot_store::Visibility,
     editing_visibility: bool,
-    picking_faces: Option<[[(TexId, u32); 8]; 2]>,
+    picking_faces: Option<[[(TexId, u32); 10]; 2]>,
     core_board_face: Option<TexId>,
     core_interior_face: Option<TexId>,
     core_lid_face: Option<TexId>,
@@ -9880,31 +9880,35 @@ impl App {
             return;
         };
         let ink = self.light() as usize;
-        let [cancel, select, unselect, visibility, hide_games, show_games, hide_shelf, show_shelf] =
-            faces[ink];
+        let [cancel, select, unselect, visibility, end, tick, untick, hide, show, shelf_key] = faces[ink];
         let Edit::Selecting { checked, .. } = edit;
         let shelf = self.shelf();
-        let check = match shelf.carts.get(shelf.index) {
-            Some(c) if edit.is_checked(c.platform, &c.stem) => unselect,
-            _ => select,
-        };
+        let front_checked =
+            shelf.carts.get(shelf.index).is_some_and(|c| edit.is_checked(c.platform, &c.stem));
         if self.editing_visibility {
-            let mut legends = vec![cancel, check, hide_games, show_games];
             let dim_unless = |enabled| if enabled { 1.0 } else { PICK_DIM_ALPHA };
-            let checked_hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
-            let mut alphas = vec![
-                1.0,
-                dim_unless(!shelf.carts.is_empty()),
-                dim_unless(checked.iter().any(|game| !checked_hidden(game))),
-                dim_unless(checked.iter().any(checked_hidden)),
-            ];
-            if let Some(key) = self.active_visibility_shelf() {
-                legends.push(if self.visibility.shelf_hidden(&key) { show_shelf } else { hide_shelf });
-                alphas.push(1.0);
+            let hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
+            let (to_show, to_hide) =
+                (checked.iter().any(hidden), checked.iter().any(|game| !hidden(game)));
+            let shelf_key = self.active_visibility_shelf().map(|_| shelf_key);
+            let mut legends = vec![end, if front_checked { untick } else { tick }];
+            // Both keys always work. Beside the shelf's own, a pixel style row on a 640 screen has
+            // room for one, and the bar says the same on every screen: Hide, unless there is
+            // nothing checked but hidden games to show again.
+            if to_hide || !to_show {
+                legends.push(hide);
             }
+            if to_show && (!to_hide || shelf_key.is_none()) {
+                legends.push(show);
+            }
+            legends.extend(shelf_key);
+            let mut alphas = vec![1.0; legends.len()];
+            alphas[1] = dim_unless(!shelf.carts.is_empty());
+            alphas[2] = dim_unless(to_hide || to_show);
             self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
             return;
         }
+        let check = if front_checked { unselect } else { select };
         let mut legends = vec![cancel, check];
         let mut alphas = vec![1.0, 1.0];
         if !self.kid_locked() {
@@ -9919,7 +9923,7 @@ impl App {
         Some(checked.len())
     }
 
-    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 8]; 2]) {
+    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 10]; 2]) {
         self.picking_faces = Some(faces);
     }
 

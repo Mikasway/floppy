@@ -690,9 +690,9 @@ pub(crate) enum ButtonLegend {
 fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
     const WIDTHS: [u32; 13] = [15, 15, 15, 15, 48, 15, 15, 21, 21, 43, 15, 15, 15];
     const ROW_H: u32 = 15;
-    // SELECT, the widest pill, fills its cell: one empty source column each side keeps it off the
-    // screen edge as the round buttons are. START stays as it is: the Visibility row would shrink.
-    const PAD: [u32; 13] = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+    // SELECT and START, the pills, fill their cells: one empty source column each side keeps them
+    // off the screen edge as the round buttons are.
+    const PAD: [u32; 13] = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0];
     static FACES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     let index = which as usize;
     let width = WIDTHS[index] + 2 * PAD[index];

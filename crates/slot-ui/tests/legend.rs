@@ -188,10 +188,12 @@ fn pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth() {
         let ink = footer_ink(false);
         let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
         let [done, turn, page, edit, select, finish] = slot_ui::clock_legend_faces(ink);
-        // The Visibility row (Cancel, Unselect, Hide games, Show games, Hide shelf) is squeezed in
-        // both styles already, pixel or not: not measured here.
-        let [cancel, _, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
-        let spreads: [Vec<&UndoFace>; 8] = [
+        let [cancel, _, unselect, visibility, end, _, untick, hide, show, shelf] =
+            slot_ui::picking_legend_faces(ink);
+        let spreads: [Vec<&UndoFace>; 11] = [
+            vec![&end, &untick, &hide, &show],
+            vec![&end, &untick, &hide, &shelf],
+            vec![&end, &untick, &show, &shelf],
             vec![&back, &reset, &clear, &set],
             vec![&cancel, &unselect, &visibility],
             vec![&finish, &page, &select],
@@ -282,7 +284,8 @@ fn neighbouring_footer_legends_stay_well_apart() {
             let ink = footer_ink(false);
             let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
             let [done, turn, page, edit, select, finish] = slot_ui::clock_legend_faces(ink);
-            let [cancel, picked, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
+            let [cancel, picked, unselect, visibility, end, tick, untick, hide, show, shelf] =
+                slot_ui::picking_legend_faces(ink);
             let core = core_button_legends(ink);
             let rows: Vec<Vec<&UndoFace>> = vec![
                 // Controls with a key changed: the widest row, the only one that may leave the
@@ -297,6 +300,14 @@ fn neighbouring_footer_legends_stay_well_apart() {
                 vec![&cancel, &unselect, &visibility],
                 vec![&cancel, &picked, &visibility],
                 vec![&cancel, &picked],
+                vec![&end, &untick, &hide, &shelf],
+                vec![&end, &untick, &show, &shelf],
+                vec![&end, &tick, &hide, &shelf],
+                vec![&end, &tick, &show, &shelf],
+                // No shelf to hide: Hide and Show stand together over a mixed choice.
+                vec![&end, &untick, &hide, &show],
+                vec![&end, &tick, &hide, &show],
+                vec![&end, &untick, &hide],
                 core.iter().collect(),
             ];
             for room in [640.0, 720.0] {
