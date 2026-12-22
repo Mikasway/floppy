@@ -11,14 +11,14 @@ use common::{app_booting_at, connect, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::App;
 use slot::build_info::Build;
 use slot::update::{Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs};
+use slot_gfx::OUT_W;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, SlotState};
 use slot_ui::i18n::{set_lang, tr, Lang};
-use slot_ui::{headline_face, menu_face, text, QuickRow};
+use slot_ui::{headline_face, menu_face, text, QuickRow, HEADLINE_PX};
 use tempfile::TempDir;
 
 const MARGIN: u32 = 16;
-const HEADLINE_PX: f32 = 35.0;
 
 #[derive(Clone, Default)]
 struct FakeJobs(Arc<Mutex<VecDeque<UpdateEvent>>>);
@@ -159,7 +159,7 @@ fn every_update_title_shows_whole_with_a_margin() {
                 };
                 // headline_face lays the title out on one line of the 720 px canvas and keeps
                 // only the first line when it does not fit: the layout must be the whole title.
-                let laid = text::fit(font, title, 720.0, 1, HEADLINE_PX, HEADLINE_PX).lines;
+                let laid = text::fit(font, title, OUT_W as f32, 1, HEADLINE_PX, HEADLINE_PX).lines;
                 let lost = *headline && laid != [tr(title).to_uppercase()];
                 eprintln!(
                     "{lang:?} pixel={pixel} headline={headline} {title:?}: {} px",
