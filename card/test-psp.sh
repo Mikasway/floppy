@@ -3,7 +3,8 @@ set -eu
 
 # psp.sh points PPSSPP's memory stick at the card with a symbolic link. Git for Windows makes a
 # copy where `ln -s` is asked for a link unless it is told to make real ones; every other system
-# ignores this variable.
+# ignores this variable. Where Windows does not let this user make links, `ln` fails and so does
+# the test, out loud.
 MSYS=winsymlinks:nativestrict
 export MSYS
 

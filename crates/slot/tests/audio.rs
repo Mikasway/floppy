@@ -102,14 +102,22 @@ fn a_muted_or_paused_core_does_not_block_on_audio() {
     // A push that waited on a device nobody drains gives up after 50 ms and counts what it
     // dropped. The time is taken around the call itself, on a fresh ring each try, and the
     // quickest of five is kept: a wait would slow every one of them, a busy machine slows a few.
+    // The push runs on a thread of its own so that one that never came back fails here.
     let mut quickest = Duration::MAX;
     for _ in 0..5 {
-        let r = Ring::new(64);
-        r.set_muted(true);
-        let began = Instant::now();
-        r.push_blocking(&[7i16; 4096]);
-        quickest = quickest.min(began.elapsed());
-        assert_eq!(r.overruns(), 0, "a muted sink counted a drop, so it waited");
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let r = Ring::new(64);
+            r.set_muted(true);
+            let began = Instant::now();
+            r.push_blocking(&[7i16; 4096]);
+            let _ = tx.send((began.elapsed(), r.overruns()));
+        });
+        let (took, dropped) = rx
+            .recv_timeout(Duration::from_secs(20))
+            .expect("a muted sink never let the emulator thread go");
+        quickest = quickest.min(took);
+        assert_eq!(dropped, 0, "a muted sink counted a drop, so it waited");
     }
     assert!(
         quickest < Duration::from_millis(25),
@@ -278,13 +286,12 @@ fn a_rewinding_core_does_not_report_the_device_as_starved() {
     }
 
     emu.set_rewinding(true);
-    // The worker answers a state request at the top of a turn and settles the ring further down
-    // that same turn. The second answer says the first turn is over, so the ring has been told
-    // of the rewind: nothing here depends on how long a turn takes.
-    for _ in 0..2 {
-        emu.request_state()
-            .recv_timeout(Duration::from_secs(20))
-            .expect("the worker never answered a state request");
+    // The worker tells the ring of the rewind on its next turn: that is waited for as the
+    // signal it is, with a deadline only for a worker that died.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !ring.idle() {
+        assert!(Instant::now() < deadline, "the worker never saw the rewind");
+        std::thread::sleep(Duration::from_millis(1));
     }
     sink.device_drain();
     let before = ring.underruns();

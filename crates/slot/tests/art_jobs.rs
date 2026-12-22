@@ -397,10 +397,11 @@ fn carts_run_at_the_same_time() {
         .map(|r| (crc32fast::hash(r), r#""support-texture":"a.png""#))
         .collect();
     let index = index_for(&entries);
-    // Each download holds on until three are under way at once, so the peak is counted from a
-    // signal and never from how long a download happens to take: a busy machine cannot start one
+    // Each download holds on until three are under way at once, so that three is reached on a
+    // signal and never on how long a download happens to take: a busy machine cannot start one
     // thread after the others are done. The wait is bounded so that fewer than three threads fail
-    // the count below instead of hanging here.
+    // the count below instead of hanging here. Past the signal a download stays open a moment
+    // with nothing locked, as a real one would: a fourth thread would be counted on top.
     let (now, peak) = (std::sync::Mutex::new(0usize), AtomicUsize::new(0));
     let together = std::sync::Condvar::new();
     let scan = scan_png();
@@ -409,12 +410,14 @@ fn carts_run_at_the_same_time() {
         *n += 1;
         peak.fetch_max(*n, Ordering::SeqCst);
         together.notify_all();
-        let (mut n, _) = together
+        let (n, _) = together
             .wait_timeout_while(n, std::time::Duration::from_secs(20), |_| {
                 peak.load(Ordering::SeqCst) < 3
             })
             .unwrap();
-        *n -= 1;
+        drop(n);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        *now.lock().unwrap() -= 1;
         Ok(scan.clone())
     };
     let mut landed = 0;
