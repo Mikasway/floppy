@@ -3,7 +3,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { setCredentials, clearCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
 import { normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
-import { loginStart } from '@/lib/loginStart'
+import { loginStart, ownPin } from '@/lib/loginStart'
 import { LOGIN_TEXTS, loginProblem, problemInQuery, type LoginProblem } from '@/lib/loginProblem'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -30,7 +30,6 @@ const loading = ref(false)
 const checking = ref(true)
 /** The PIN shown came with the link: it waits for the user to send it. */
 const offered = ref(false)
-const sendButton = ref<InstanceType<typeof Button>>()
 
 onMounted(async () => {
   problem.value = problemInQuery(route.query.error)
@@ -44,13 +43,17 @@ onMounted(async () => {
     digits.value = normalizePin(start.kept)
     if (await connect(true)) return
   }
-  if (start.offered) {
+  // Not while the kept PIN may still be the right one: a busy console says nothing against it.
+  if (start.offered && (!start.kept || problem.value === null)) {
     digits.value = normalizePin(start.offered)
     offered.value = true
+    // Whatever the link says went wrong, the question to answer is whether this PIN is the right one.
+    problem.value = null
   }
 
   checking.value = false
-  nextTick(() => (offered.value ? sendButton.value?.$el : digitRefs.value[0])?.focus())
+  // No focus on the button: a key meant for another page must not send the PIN of a link.
+  if (!offered.value) nextTick(() => digitRefs.value[0]?.focus())
 })
 
 function emptyDigits() {
@@ -74,7 +77,8 @@ async function connect(silent = false): Promise<boolean> {
     proceed()
     return true
   } catch (err) {
-    clearCredentials()
+    // A kept PIN is forgotten when the console refuses it, not when the console could not answer.
+    if (!silent || refusalOf(err)) clearCredentials()
     emptyDigits()
     loading.value = false
     checking.value = false
@@ -94,8 +98,9 @@ function onDigitInput(i: number, event: Event) {
 
   if (offered.value) {
     // A digit typed starts a PIN of one's own: nothing of the link's is sent with it.
-    emptyDigits()
-    val = (event instanceof InputEvent ? event.data ?? '' : '').replace(/\D/g, '').slice(0, 1)
+    offered.value = false
+    digits.value = ownPin(event instanceof InputEvent ? event.data : null)
+    val = digits.value[0]!
     i = 0
     input.value = ''
     if (!val) digitRefs.value[0]?.focus()
@@ -167,7 +172,7 @@ function onDigitPaste(event: ClipboardEvent) {
         </div>
       </div>
 
-      <Button v-if="!checking && offered" ref="sendButton" size="lg" class="w-full" :disabled="loading" @click="connect()">
+      <Button v-if="!checking && offered" size="lg" class="w-full" :disabled="loading" @click="connect()">
         {{ $t('login.connect') }}
       </Button>
     </Card>

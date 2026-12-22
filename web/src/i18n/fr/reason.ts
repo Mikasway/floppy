@@ -18,4 +18,5 @@ export default {
   topMove: 'ce dossier ne peut être ni renommé ni déplacé',
   sameFolder: 'impossible de le sortir de son dossier',
   startsWithDot: '« {name} » commence par un point',
+  busy: 'la console est occupée, réessayez dans un instant',
 }

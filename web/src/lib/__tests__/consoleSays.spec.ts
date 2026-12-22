@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import en from '@/i18n/en/reason'
-import { BARE, reasonKey } from '@/lib/consoleReason'
+import { reasonKey, SAID } from '@/lib/consoleReason'
 
 /**
  * The console gives its reasons in English sentences, and the page knows them by their exact
@@ -42,13 +41,13 @@ const heard = (sentence: string) => sentence.replace('{name}', 'a?.gba').replace
 
 /**
  * Sentences the page does not show, each for a reason. A new sentence of the server belongs
- * here only if the page really never shows it: otherwise it needs its words in `i18n/en/reason.ts` and its French.
+ * here only if the page has nothing to add to "this failed": the page never shows them, and says
+ * what failed without a reason. One worth telling needs its key in `SAID` and its words in both languages.
  */
 const NOT_SHOWN = [
   // The page goes by the status of the answer, and says it in its own words.
   'unauthorized',
   'too many wrong PINs',
-  'busy',
   'not enough space on the card',
   'the card cannot store a file this big',
   'upload interrupted',
@@ -69,7 +68,11 @@ const NOT_SHOWN = [
   'rename failed',
   'rename failed: {e}',
   'platform not found',
-  // Requests the page never makes.
+  // The console only says that it failed, which the page says already.
+  'delete failed',
+  'move failed',
+  'mkdir failed',
+  // Requests the page does not make, or only with a name no card would take.
   'bad request',
   'method not allowed',
   'path required',
@@ -106,12 +109,12 @@ describe('what the console says when it refuses', () => {
   })
 
   it('is known to the page, sentence by sentence', () => {
-    const unknown = said.filter(s => !reasonKey(heard(s)) && !BARE.includes(s) && !NOT_SHOWN.includes(s))
+    const unknown = said.filter(s => !reasonKey(heard(s)) && !NOT_SHOWN.includes(s))
     expect(unknown, 'the server says this and the page does not know it').toEqual([])
   })
 
   it('is still said by the server, for every sentence the page knows', () => {
-    const gone = [...Object.values(en), ...BARE, ...NOT_SHOWN].filter(s => !said.includes(s))
+    const gone = [...Object.values(SAID), ...NOT_SHOWN].filter(s => !said.includes(s))
     expect(gone, 'the page waits for this and the server no longer says it').toEqual([])
   })
 

@@ -1,4 +1,4 @@
-import { normalizePin, pinComplete, pinFromSearch } from '@/lib/pin'
+import { normalizePin, pinComplete, pinFromSearch, PIN_LENGTH } from '@/lib/pin'
 
 export interface LoginStart {
   /** Sent without asking: the PIN this device got in with last time. */
@@ -19,4 +19,15 @@ function whole(pin: string | null): string | null {
  */
 export function loginStart(search: string, kept: string | null): LoginStart {
   return { kept: whole(kept), offered: whole(pinFromSearch(search)) }
+}
+
+/**
+ * The digits once the user types over a PIN the link offered: a PIN of their own starts, with
+ * nothing of the link's in it, so that it is never whole, and sent, after a single key.
+ * `typed` is what the key brought; anything but one digit starts from nothing.
+ */
+export function ownPin(typed: string | null): string[] {
+  const own: string[] = Array(PIN_LENGTH).fill('')
+  if (typed && /^\d$/.test(typed)) own[0] = typed
+  return own
 }

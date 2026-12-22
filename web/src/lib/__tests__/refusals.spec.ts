@@ -5,7 +5,8 @@ import * as client from '@/api/client'
 import { ConsoleRefusal } from '@/api/refusal'
 import { i18n } from '@/i18n'
 import { formatRoom } from '@/lib/format'
-import { loginStart } from '@/lib/loginStart'
+import { loginStart, ownPin } from '@/lib/loginStart'
+import { pinComplete } from '@/lib/pin'
 import { uploadErrorText } from '@/lib/uploadError'
 
 i18n.global.locale.value = 'en'
@@ -51,11 +52,21 @@ describe('a change the console refuses', () => {
 
   it('is told with its reason, in the language of the page', () => {
     const said = (why: string) => uploadErrorText(new ConsoleRefusal(400, why), 'Échec')
-    expect(uploadErrorText(new ConsoleRefusal(409, 'destination already exists'), 'Move failed')).toBe('Move failed: destination already exists')
+    expect(uploadErrorText(new ConsoleRefusal(409, 'destination already exists'), 'Move failed')).toBe('Move failed: that name is already taken there')
     french()
     expect(said('destination already exists')).toBe('Échec\u00a0: ce nom est déjà pris à cet endroit')
     expect(said('"a?" has a character the card cannot store')).toBe('Échec\u00a0: «\u00a0a?\u00a0» contient un caractère impossible sur la carte')
     expect(said("top-level folders can't be deleted")).toBe('Échec\u00a0: ce dossier ne peut pas être supprimé')
+  })
+
+  it('says a busy console is busy', () => {
+    french()
+    expect(uploadErrorText(new ConsoleRefusal(503, 'busy'), 'Échec')).toBe('Échec\u00a0: la console est occupée, réessayez dans un instant')
+  })
+
+  it('is never told half in English: words the page does not know are left out', () => {
+    french()
+    expect(uploadErrorText(new ConsoleRefusal(400, "missing 'to' field"), 'Échec')).toBe('Échec')
   })
 
   it('does not repeat a console that only says it failed', () => {
@@ -70,6 +81,10 @@ describe('a change the console refuses', () => {
       expect(browse, failed).toContain(`uploadErrorText(e, t('${failed}'))`)
     }
     expect(src('components/platform/ResourceTab.vue').match(/uploadErrorText\(e, t\('platform\.deleteFailed'\)\)/g)).toHaveLength(2)
+    // What a refusal leaves on the card is read again.
+    for (const page of ['components/platform/BiosSlot.vue', 'views/BootLogoView.vue']) {
+      expect(src(page), page).toContain('if (e instanceof ConsoleRefusal) await load()')
+    }
   })
 })
 
@@ -110,5 +125,18 @@ describe('a PIN that comes in the address', () => {
     expect(login.match(/connect\(true\)/g)).toHaveLength(1)
     expect(login).toContain('if (start.kept)')
     expect(login).toContain('@click="connect()"')
+    expect(login).toContain('digits.value = ownPin(')
+    // Nothing gives the button the focus: a key meant for another page would send the PIN.
+    expect(login).not.toContain('sendButton')
+    // A kept PIN is not forgotten because the console was busy.
+    expect(login).toContain('if (!silent || refusalOf(err)) clearCredentials()')
+  })
+
+  it('is dropped whole when the user types over it: one key never sends a PIN', () => {
+    expect(ownPin('7')).toEqual(['7', '', '', ''])
+    for (const typed of [null, '', 'a', '05', '4821']) {
+      expect(ownPin(typed), String(typed)).toEqual(['', '', '', ''])
+      expect(pinComplete(ownPin(typed))).toBe(false)
+    }
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, computed, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { listFiles, createFolder, deleteFile, moveFile, downloadToDisk, type FileEntry } from '@/api/client'
@@ -49,6 +49,13 @@ const creatingFolder = ref(false)
 const newFolderError = ref('')
 /** A delete or a download of the list that failed. */
 const listError = ref('')
+const listErrorNote = ref<InstanceType<typeof ErrorNote>>()
+
+/** Says it where the user is looking: the note sits above a list that may be long. */
+function failedInList(said: string) {
+  listError.value = said
+  nextTick(() => listErrorNote.value?.$el.scrollIntoView({ block: 'nearest' }))
+}
 const deleting = ref<string | null>(null)
 const downloading = ref<string | null>(null)
 const movingEntry = ref<string | null>(null)
@@ -253,9 +260,10 @@ async function handleDelete(entry: FileEntry) {
     refreshFree()
     await reload()
   } catch (e) {
-    listError.value = uploadErrorText(e, t('fileSlot.deleteFailed'))
+    const said = uploadErrorText(e, t('fileSlot.deleteFailed'))
     // Refused because it is gone already: the list shows it.
     await reload()
+    failedInList(said)
   } finally {
     deleting.value = null
   }
@@ -267,7 +275,7 @@ async function handleDownload(name: string) {
   try {
     await downloadToDisk(props.resource, [...apiSegments.value, name], name)
   } catch (e) {
-    listError.value = uploadErrorText(e, t('fileSlot.downloadFailed'))
+    failedInList(uploadErrorText(e, t('fileSlot.downloadFailed')))
   } finally {
     downloading.value = null
   }
@@ -418,6 +426,7 @@ onMounted(load)
         v-model="newFolderName"
         :placeholder="$t('common.folderName')"
         class="flex-1"
+        @update:model-value="newFolderError = ''"
         @keydown.enter="handleCreateFolder"
       />
       <Button size="sm" :disabled="creatingFolder || !newFolderName.trim()" @click="handleCreateFolder">
@@ -499,7 +508,7 @@ onMounted(load)
       </div>
     </div>
 
-    <ErrorNote v-if="listError">{{ listError }}</ErrorNote>
+    <ErrorNote v-if="listError" ref="listErrorNote">{{ listError }}</ErrorNote>
 
     <div v-if="loading" class="text-sm text-muted-foreground py-8 text-center">{{ $t('common.loading') }}</div>
     <div v-else-if="!entries.length" class="text-sm text-muted-foreground py-8 text-center">{{ $t('browse.noFilesYet') }}</div>
@@ -575,7 +584,7 @@ onMounted(load)
         @keydown.enter="confirmRename"
         @keydown.escape="cancelRename"
       />
-      <p v-if="renameError" class="text-xs text-destructive" role="alert">{{ renameError }}</p>
+      <ErrorNote v-if="renameError">{{ renameError }}</ErrorNote>
       <div class="flex items-center gap-2">
         <Button size="sm" :disabled="!renameValue.trim() || renameValue === renamingEntry" @click="confirmRename">{{ $t('common.rename') }}</Button>
         <Button variant="ghost" size="sm" @click="cancelRename">{{ $t('common.cancel') }}</Button>
@@ -628,7 +637,7 @@ onMounted(load)
         </template>
       </div>
 
-      <p v-if="moveError" class="text-xs text-destructive" role="alert">{{ moveError }}</p>
+      <ErrorNote v-if="moveError">{{ moveError }}</ErrorNote>
       <div class="flex items-center gap-2">
         <Button size="sm" @click="confirmMove">
           {{ $t('browse.moveHere') }}
