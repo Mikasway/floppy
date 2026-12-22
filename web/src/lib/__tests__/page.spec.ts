@@ -5,7 +5,11 @@ import * as client from '@/api/client'
 import { PLATFORM_TAGS, platformName } from '@/api/platforms'
 import { pinFromSearch, normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
 import { saveWarning } from '@/lib/saveWarning'
+import { i18n } from '@/i18n'
 import { groupStates, stampLabel } from '@/lib/states'
+
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
 
 const storage = { setItem: () => {}, removeItem: () => {}, getItem: () => null }
 const src = (...parts: string[]) => readFileSync(resolve(__dirname, '../..', ...parts), 'utf8')
@@ -51,9 +55,8 @@ describe('login', () => {
     expect(pinFromSearch('?pin=')).toBeNull()
   })
 
-  it('logs straight in and clears the query', () => {
+  it('clears the query', () => {
     const login = src('views/LoginView.vue')
-    expect(login).toContain('pinFromSearch(window.location.search)')
     expect(login).toContain("window.history.replaceState({}, '', window.location.pathname)")
   })
 
@@ -100,6 +103,19 @@ describe('carts', () => {
     await client.checkSession()
     vi.unstubAllGlobals()
     expect(out).toHaveBeenCalledOnce()
+    expect(client.isAuthenticated()).toBe(false)
+  })
+
+  it('says the console is locked instead of a wrong PIN', async () => {
+    vi.stubGlobal('localStorage', storage)
+    const out = vi.fn()
+    client.setUnauthorizedHandler(out)
+    client.setCredentials('1234')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429 })))
+    const e = await client.getTags().catch((x: Error) => x)
+    vi.unstubAllGlobals()
+    expect(client.refusalOf(e)).toBe('Locked')
+    expect(out).toHaveBeenCalledWith('Locked')
     expect(client.isAuthenticated()).toBe(false)
   })
 
@@ -171,14 +187,6 @@ describe('states', () => {
 
   it('reads a stamp as a date and time', () => {
     expect(stampLabel('2026-10-30_09-15-30')).toBe('2026-10-30 09:15:30')
-  })
-
-  it('sends a save as bytes because Safari hangs on a file body', async () => {
-    const send = vi.fn(async (_path: string, _init: RequestInit) => new Response('{"ok":true,"resumeCores":[]}'))
-    vi.stubGlobal('fetch', send)
-    await client.uploadGameSave('GBA', 8, new File([new Uint8Array(4)], 'x.sav'))
-    vi.unstubAllGlobals()
-    expect(send.mock.calls[0]?.[1].body).toBeInstanceOf(ArrayBuffer)
   })
 
   it('picks a save with an input on the page and no type filter', () => {

@@ -18,8 +18,8 @@ async function load() {
   error.value = null
   try {
     files.value = await listGameRoms(props.tag, props.id)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('game.loadRomsFailed')
+  } catch {
+    error.value = t('game.loadRomsFailed')
   } finally {
     loading.value = false
   }

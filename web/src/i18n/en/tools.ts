@@ -1,4 +1,5 @@
 export default {
+  sdCard: 'SD Card',
   fileManager: 'File Manager',
   loadingVolumes: 'Loading volumes...',
   noVolumes: 'No storage volumes found.',

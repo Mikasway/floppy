@@ -1589,3 +1589,18 @@ msgstr "lecture seule"
 
 msgid "card error"
 msgstr "erreur carte"
+
+msgid "don't turn off"
+msgstr "ne pas éteindre"
+
+msgid "copy unreadable"
+msgstr "copie illisible"
+
+msgid "A save is missing"
+msgstr "Sauvegarde manquante"
+
+msgid "Your last progress did not come back"
+msgstr "La dernière progression manque"
+
+msgid "in Backups/saves"
+msgstr "dans Backups/saves"

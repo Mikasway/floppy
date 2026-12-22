@@ -32,6 +32,7 @@ pub enum Toast {
     CardUnwritable,
     CardRepair,
     CardRepairCharge,
+    SaveMissing,
     CardRepaired,
     CardRepairFailed,
     Forgotten,
@@ -68,7 +69,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 54] = [
+    const FIXED: [Toast; 55] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -92,6 +93,7 @@ impl Toast {
         Toast::CardUnwritable,
         Toast::CardRepair,
         Toast::CardRepairCharge,
+        Toast::SaveMissing,
         Toast::CardRepaired,
         Toast::CardRepairFailed,
         Toast::Forgotten,
@@ -161,7 +163,10 @@ impl Toast {
     pub fn alarm(self) -> bool {
         matches!(
             self,
-            Toast::CardUnwritable | Toast::CardRepair | Toast::CardRepairCharge
+            Toast::CardUnwritable
+                | Toast::CardRepair
+                | Toast::CardRepairCharge
+                | Toast::SaveMissing
         )
     }
 
@@ -179,6 +184,7 @@ impl Toast {
             Toast::CardUnwritable => Some("Progress is not being saved"),
             Toast::CardRepair => Some("Press SELECT + START to repair"),
             Toast::CardRepairCharge => Some("Charge the battery to repair"),
+            Toast::SaveMissing => Some("Your last progress did not come back"),
             _ => None,
         }
     }
@@ -218,6 +224,7 @@ impl Toast {
             Toast::ShaderShimmerless => "Shader: Shimmerless",
             Toast::CardUnwritable => "Can't write to SD card",
             Toast::CardRepair | Toast::CardRepairCharge => "Can't write to SD card",
+            Toast::SaveMissing => "A save is missing",
             Toast::CardRepaired => "SD card repaired",
             Toast::CardRepairFailed => "Card repair failed",
             Toast::Forgotten => "Network forgotten",

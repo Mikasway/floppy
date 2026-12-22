@@ -2,11 +2,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { uploadGameArt, fetchGameArt, deleteGameArt, deleteGame, getGame, renameGame, StaleListError, type GameDetail } from '@/api/client'
+import { fetchGameArt, deleteGameArt, deleteGame, getGame, renameGame, StaleListError, type GameDetail } from '@/api/client'
+import { uploadGameArt } from '@/api/gameUpload'
 import { platformName, platformRoute } from '@/api/platforms'
 import { cartAspect } from '@/lib/coverMode'
 import { useCartImage } from '@/composables/useCartImage'
 import { confirm } from '@/lib/confirm'
+import { uploadErrorText } from '@/lib/uploadError'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { toast } from '@/lib/toast'
 import Button from '@/components/ui/Button.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -46,6 +49,7 @@ const crumbs = computed<Crumb[]>(() => {
 })
 const loading = ref(true)
 const error = ref<string | null>(null)
+const uploadError = ref('')
 const hero = ref<HTMLElement | null>(null)
 const cartSrc = useCartImage(() => game.value?.cartUrl, hero)
 const showDelete = ref(false)
@@ -63,6 +67,7 @@ function selectTab(tab: TabKey) {
 }
 
 watch(() => props.tab, t => {
+  uploadError.value = ''
   if (t && !TAB_KEYS.includes(t as TabKey)) selectTab('rom')
 }, { immediate: true })
 
@@ -81,11 +86,17 @@ async function loadGame() {
   error.value = null
   try {
     game.value = await getGame(props.tag, romId.value)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('game.loadFailed')
+  } catch {
+    error.value = t('game.loadFailed')
   } finally {
     loading.value = false
   }
+}
+
+/** A tab changed the game: what was said of a label no longer stands. */
+function onChanged() {
+  uploadError.value = ''
+  return reloadRow()
 }
 
 async function reloadRow() {
@@ -99,11 +110,12 @@ async function onLabelPicked(event: Event) {
   const file = el.files?.[0]
   el.value = ''
   if (!file) return
+  uploadError.value = ''
   try {
     await uploadGameArt(props.tag, romId.value, file)
     await reloadRow()
-  } catch {
-    error.value = t('game.artUploadFailed')
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('game.artUploadFailed'))
   }
 }
 
@@ -111,6 +123,7 @@ async function onFetchArt() {
   if (fetching.value) return
   if (game.value?.hasArt && !await confirm({ title: t('game.fetchReplaceTitle'), confirmLabel: t('game.fetchReplace') })) return
   fetching.value = true
+  uploadError.value = ''
   toast(t('game.fetchingLabel'), true)
   try {
     const found = await fetchGameArt(props.tag, romId.value)
@@ -125,6 +138,7 @@ async function onFetchArt() {
 
 async function onDeleteArt() {
   if (!await confirm({ title: t('game.deleteBoxArtTitle'), confirmLabel: t('common.delete'), destructive: true })) return
+  uploadError.value = ''
   try {
     await deleteGameArt(props.tag, romId.value)
     await reloadRow()
@@ -161,6 +175,7 @@ const actionItems = computed<DropdownItem[]>(() => {
 })
 
 async function onRenameGame(newName: string) {
+  uploadError.value = ''
   try {
     await renameGame(props.tag, romId.value, newName)
     await loadGame()
@@ -187,6 +202,8 @@ onMounted(loadGame)
         <Breadcrumbs :items="crumbs" />
         <Dropdown class="shrink-0" :items="actionItems" />
       </div>
+
+      <ErrorNote v-if="uploadError" class="mb-4">{{ uploadError }}</ErrorNote>
 
       <div ref="hero" class="relative rounded-xl overflow-hidden bg-card">
         <template v-if="cartSrc">
@@ -244,9 +261,9 @@ onMounted(loadGame)
       <div class="mt-6">
         <keep-alive>
           <RomTab v-if="activeTab === 'rom'" :tag="tag" :id="romId" />
-          <SavesTab v-else-if="activeTab === 'saves'" :tag="tag" :id="romId" @changed="reloadRow" />
+          <SavesTab v-else-if="activeTab === 'saves'" :tag="tag" :id="romId" @changed="onChanged" />
           <StatesTab v-else-if="activeTab === 'states'" :tag="tag" :id="romId" :rom-name="game.rom" />
-          <GuidesTab v-else-if="activeTab === 'guides'" :tag="tag" :id="romId" />
+          <GuidesTab v-else-if="activeTab === 'guides'" :tag="tag" :id="romId" @changed="onChanged" />
                   </keep-alive>
       </div>
 

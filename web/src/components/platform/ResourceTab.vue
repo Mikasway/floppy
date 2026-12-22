@@ -77,8 +77,8 @@ async function load() {
     const res = await listFiles(props.resource, props.tag, ...(props.subPath ?? []))
     entries.value = (res.entries ?? []).filter(e => e.type === 'file')
     if (props.display === 'images' || viewMode.value === 'images') await loadThumbnails()
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('platform.loadFilesFailed')
+  } catch {
+    error.value = t('platform.loadFilesFailed')
     entries.value = []
   } finally {
     loading.value = false
@@ -97,8 +97,11 @@ async function deleteSelected() {
   try {
     for (const name of [...selected]) await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
     await load()
-  } catch {
-    error.value = t('platform.deleteFailed')
+  } catch (e) {
+    // The list is read again: what was deleted before the refusal is gone from it.
+    const said = uploadErrorText(e, t('platform.deleteFailed'))
+    await load()
+    error.value = said
   } finally {
     deleting.value = false
     refreshFree()
@@ -112,8 +115,11 @@ async function deleteOne(name: string) {
   try {
     await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
     await load()
-  } catch {
-    error.value = t('platform.deleteFailed')
+  } catch (e) {
+    // The list is read again: what was deleted before the refusal is gone from it.
+    const said = uploadErrorText(e, t('platform.deleteFailed'))
+    await load()
+    error.value = said
   } finally {
     deleting.value = false
     refreshFree()

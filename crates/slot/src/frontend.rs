@@ -606,7 +606,11 @@ impl Frontend {
         let cart_faces = CartFaces::spawn(platform.root().to_path_buf());
         save_headers_when_changed(platform.root().to_path_buf());
         let lid_root = platform.root().to_path_buf();
-        let mut session = Session::boot_with(platform.root().to_path_buf(), sink);
+        let mut session = Session::boot_sheltered(
+            platform.root().to_path_buf(),
+            sink,
+            platform.save_shelter().map(crate::save_shelter::Place::at),
+        );
         session
             .app_mut()
             .set_update_jobs(crate::update::update_jobs(platform.root().to_path_buf()));

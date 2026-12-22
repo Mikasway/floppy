@@ -2,13 +2,17 @@
 import { onMounted, onActivated, onDeactivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { listGameGuides, downloadGameGuide, uploadGameGuide, deleteGameGuide, type GameFile } from '@/api/client'
+import { listGameGuides, downloadGameGuide, deleteGameGuide, type GameFile } from '@/api/client'
+import { uploadGameGuide } from '@/api/gameUpload'
+import { uploadErrorText } from '@/lib/uploadError'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { confirm } from '@/lib/confirm'
 import { formatSize, formatRelativeTime as formatWhen } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import { BookOpen, Upload, Download, Trash2, Eye } from 'lucide-vue-next'
 
 const props = defineProps<{ tag: string; id: number }>()
+const emit = defineEmits<{ changed: [] }>()
 const router = useRouter()
 const { t } = useI18n()
 
@@ -19,6 +23,7 @@ function openGuide(f: GameFile) {
 const entries = ref<GameFile[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
+const uploadError = ref('')
 const busy = ref(false)
 
 const isActive = ref(true)
@@ -30,8 +35,8 @@ async function load() {
   error.value = null
   try {
     entries.value = await listGameGuides(props.tag, props.id)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('game.loadGuidesFailed')
+  } catch {
+    error.value = t('game.loadGuidesFailed')
   } finally {
     loading.value = false
   }
@@ -45,12 +50,13 @@ async function picked(event: Event) {
   el.value = ''
   if (!file) return
   busy.value = true
-  error.value = null
+  uploadError.value = ''
   try {
     await uploadGameGuide(props.tag, props.id, file)
     await load()
-  } catch {
-    error.value = t('game.uploadFailed')
+    emit('changed')
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('game.uploadFailed'))
   } finally {
     busy.value = false
   }
@@ -66,9 +72,11 @@ async function onDelete(f: GameFile) {
   if (!await confirm({ title: t('game.deleteFileTitle', { name: f.name }), confirmLabel: t('common.delete'), destructive: true })) return
   busy.value = true
   error.value = null
+  uploadError.value = ''
   try {
     await deleteGameGuide(props.tag, props.id, f.name)
     await load()
+    emit('changed')
   } catch {
     error.value = t('game.deleteFailed')
   } finally {
@@ -87,6 +95,8 @@ onMounted(load)
         <Upload class="h-4 w-4 mr-1.5" /> {{ $t('common.upload') }}
       </Button>
     </Teleport>
+
+    <ErrorNote v-if="uploadError">{{ uploadError }}</ErrorNote>
 
     <p class="text-sm text-foreground/60">{{ $t('game.guidesTxtOnly') }}</p>
 

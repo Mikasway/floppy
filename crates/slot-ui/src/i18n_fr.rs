@@ -492,6 +492,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("card full", "carte pleine"),
     ("read only", "lecture seule"),
     ("card error", "erreur carte"),
+    ("don't turn off", "ne pas éteindre"),
+    ("copy unreadable", "copie illisible"),
+    ("A save is missing", "Sauvegarde manquante"),
+    ("Your last progress did not come back", "La dernière progression manque"),
+    ("in Backups/saves", "dans Backups/saves"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

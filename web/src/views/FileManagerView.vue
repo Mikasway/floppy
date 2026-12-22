@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { listVolumes, type Volume } from '@/api/client'
-import { formatSize } from '@/lib/format'
+import { formatRoom, formatSize } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import { ArrowLeft } from 'lucide-vue-next'
 
 const router = useRouter()
+const { t } = useI18n()
 const volumes = ref<Volume[]>([])
 const loading = ref(true)
 
@@ -22,7 +24,7 @@ function openVolume(v: Volume) {
   router.push({
     name: 'browse',
     params: { resource: 'fs', tag: v.id },
-    query: { label: v.label },
+    query: { label: t('tools.sdCard') },
   })
 }
 
@@ -49,9 +51,9 @@ function usedPct(v: Volume): number {
         class="rounded-xl border border-border bg-card p-6 text-left transition-colors hover:border-accent/50 hover:bg-muted"
         @click="openVolume(v)"
       >
-        <h3 class="text-base font-semibold">{{ v.label }}</h3>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {{ $t('tools.volumeFreeOfTotal', { free: formatSize(v.freeBytes), total: formatSize(v.totalBytes) }) }}
+        <h3 class="text-base font-semibold">{{ $t('tools.sdCard') }}</h3>
+        <p v-if="v.totalBytes" class="mt-1 text-sm text-muted-foreground">
+          {{ $t('tools.volumeFreeOfTotal', { free: formatRoom(v.freeBytes), total: formatSize(v.totalBytes) }) }}
         </p>
         <div class="mt-3 h-1.5 rounded-full bg-muted overflow-hidden">
           <div class="h-full bg-accent" :style="{ width: `${usedPct(v)}%` }" />
