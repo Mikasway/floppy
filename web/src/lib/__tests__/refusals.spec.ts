@@ -5,7 +5,7 @@ import * as client from '@/api/client'
 import { ConsoleRefusal } from '@/api/refusal'
 import { i18n } from '@/i18n'
 import { formatRoom } from '@/lib/format'
-import { loginStart, ownPin } from '@/lib/loginStart'
+import { loginStart, offersLinkPin, ownPin } from '@/lib/loginStart'
 import { pinComplete } from '@/lib/pin'
 import { uploadErrorText } from '@/lib/uploadError'
 
@@ -130,6 +130,30 @@ describe('a PIN that comes in the address', () => {
     expect(login).not.toContain('sendButton')
     // A kept PIN is not forgotten because the console was busy.
     expect(login).toContain('if (!silent || refusalOf(err)) clearCredentials()')
+    expect(login).toContain('if (start.offered && offersLinkPin(start, problem.value))')
+  })
+
+  it('is offered only when the kept PIN is missing or was refused as wrong', () => {
+    const link = { kept: '7391', offered: '4821' }
+    expect(offersLinkPin({ kept: null, offered: '4821' }, null)).toBe(true)
+    expect(offersLinkPin(link, null)).toBe(true)
+    expect(offersLinkPin(link, 'busy')).toBe(false)
+    expect(offersLinkPin(link, 'connection')).toBe(false)
+    expect(offersLinkPin(link, 'locked')).toBe(false)
+    // The very PIN the console just refused.
+    expect(offersLinkPin({ kept: '4821', offered: '4821' }, null)).toBe(false)
+    expect(offersLinkPin({ kept: '7391', offered: null }, null)).toBe(false)
+  })
+
+  it('sets a kept PIN aside without forgetting it when the console could not answer', () => {
+    const kept: Record<string, string> = {}
+    vi.stubGlobal('localStorage', { setItem: (k: string, v: string) => { kept[k] = v }, removeItem: (k: string) => { delete kept[k] }, getItem: (k: string) => kept[k] ?? null })
+    client.setCredentials('7391')
+    client.setAsideCredentials()
+    expect(client.isAuthenticated()).toBe(false)
+    expect(client.authHeaders()).toEqual({})
+    expect(kept[client.PIN_KEY]).toBe('7391')
+    client.clearCredentials()
   })
 
   it('is dropped whole when the user types over it: one key never sends a PIN', () => {

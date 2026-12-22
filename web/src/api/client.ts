@@ -60,6 +60,12 @@ export function clearCredentials() {
   localStorage.removeItem(PIN_KEY)
 }
 
+/** Stops using the PIN without forgetting it: the console could not say whether it is still the right one. */
+export function setAsideCredentials() {
+  token.value = ''
+  authenticated.value = false
+}
+
 export function buildPath(resource: string, ...segments: (string | undefined)[]): string {
   const encoded = [resource, ...segments.filter(Boolean)].map(p => encodeURIComponent(p!))
   return `/api/${encoded.join('/')}`

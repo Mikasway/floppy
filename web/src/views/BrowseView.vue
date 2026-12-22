@@ -508,7 +508,7 @@ onMounted(load)
       </div>
     </div>
 
-    <ErrorNote v-if="listError" ref="listErrorNote">{{ listError }}</ErrorNote>
+    <ErrorNote v-if="listError" ref="listErrorNote" class="scroll-mt-28">{{ listError }}</ErrorNote>
 
     <div v-if="loading" class="text-sm text-muted-foreground py-8 text-center">{{ $t('common.loading') }}</div>
     <div v-else-if="!entries.length" class="text-sm text-muted-foreground py-8 text-center">{{ $t('browse.noFilesYet') }}</div>

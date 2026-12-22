@@ -1,3 +1,4 @@
+import type { LoginProblem } from '@/lib/loginProblem'
 import { normalizePin, pinComplete, pinFromSearch, PIN_LENGTH } from '@/lib/pin'
 
 export interface LoginStart {
@@ -30,4 +31,15 @@ export function ownPin(typed: string | null): string[] {
   const own: string[] = Array(PIN_LENGTH).fill('')
   if (typed && /^\d$/.test(typed)) own[0] = typed
   return own
+}
+
+/**
+ * Whether the PIN of the link is shown, once the kept one was tried. `keptProblem` is what that
+ * try ran into, null when the console refused it as wrong. Not while the kept PIN may still be
+ * the right one: a busy console says nothing against it. Not when locked out, where no PIN gets
+ * in. And not the very PIN that was just refused.
+ */
+export function offersLinkPin(start: LoginStart, keptProblem: LoginProblem | null): boolean {
+  if (!start.offered) return false
+  return !start.kept || (keptProblem === null && start.offered !== start.kept)
 }

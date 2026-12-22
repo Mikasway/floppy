@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { setCredentials, clearCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
+import { setCredentials, clearCredentials, setAsideCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
 import { normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
-import { loginStart, ownPin } from '@/lib/loginStart'
+import { loginStart, offersLinkPin, ownPin } from '@/lib/loginStart'
 import { LOGIN_TEXTS, loginProblem, problemInQuery, type LoginProblem } from '@/lib/loginProblem'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -43,8 +43,7 @@ onMounted(async () => {
     digits.value = normalizePin(start.kept)
     if (await connect(true)) return
   }
-  // Not while the kept PIN may still be the right one: a busy console says nothing against it.
-  if (start.offered && (!start.kept || problem.value === null)) {
+  if (start.offered && offersLinkPin(start, problem.value)) {
     digits.value = normalizePin(start.offered)
     offered.value = true
     // Whatever the link says went wrong, the question to answer is whether this PIN is the right one.
@@ -79,6 +78,7 @@ async function connect(silent = false): Promise<boolean> {
   } catch (err) {
     // A kept PIN is forgotten when the console refuses it, not when the console could not answer.
     if (!silent || refusalOf(err)) clearCredentials()
+    else setAsideCredentials()
     emptyDigits()
     loading.value = false
     checking.value = false
