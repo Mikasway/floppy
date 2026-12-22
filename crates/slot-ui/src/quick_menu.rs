@@ -1914,22 +1914,13 @@ pub fn fetch_legends(ink: [u8; 3]) -> UndoFace {
 
 fn small_button(which: ButtonLegend) -> UndoFace {
     let (src, w, h) = button_legend(which);
-    if text::pixel() {
-        // The V3 glyph keeps its whole two-pixel grid: cropped to its ink, never resampled.
-        let rows = alpha_rows(src, w).unwrap_or(0..h);
-        let stride = (w * 4) as usize;
-        return UndoFace {
-            rgba: src[rows.start as usize * stride..rows.end as usize * stride].to_vec(),
-            w,
-            h: rows.end - rows.start,
-        };
-    }
-    let side = PRINT_STOP_BUTTON;
-    let rgba = crate::art::cover_rgba(src, w, h, side, side).unwrap_or_default();
+    // The V3 glyph keeps its whole two-pixel grid: cropped to its ink, never resampled.
+    let rows = alpha_rows(src, w).unwrap_or(0..h);
+    let stride = (w * 4) as usize;
     UndoFace {
-        rgba,
-        w: side,
-        h: side,
+        rgba: src[rows.start as usize * stride..rows.end as usize * stride].to_vec(),
+        w,
+        h: rows.end - rows.start,
     }
 }
 
@@ -1948,7 +1939,6 @@ pub fn fetch_skip_legend(ink: [u8; 3]) -> UndoFace {
     with_hint(button_face(ButtonLegend::X), "Skip", Some(ink), false)
 }
 
-const PRINT_STOP_BUTTON: u32 = 24;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudioGlyph {

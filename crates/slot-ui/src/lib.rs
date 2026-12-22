@@ -66,7 +66,9 @@ mod shot_viewer;
 mod silhouette;
 mod slot_chrome;
 mod spread;
-pub use spread::{legend_ink, spread_xs, LegendInk, MIN_LEGEND_GAP, MIN_WORD_GAP};
+pub use spread::{
+    legend_ink, spread_xs, LegendInk, BUTTON_LEAD, MIN_LEGEND_GAP, MIN_WORD_GAP,
+};
 mod socket_label;
 #[cfg(feature = "nds")]
 pub use box_screen::BoxScreen;

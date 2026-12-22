@@ -9816,12 +9816,8 @@ impl App {
         alphas: &[f32],
         out: &mut Vec<Draw>,
     ) {
+        let (widths, inks) = self.spread_inks(legends);
         let room = self.canvas().w - 2.0 * LINK_LEGEND_EDGE;
-        let widths: Vec<u32> = legends.iter().map(|l| l.1).collect();
-        let inks: Vec<Option<slot_ui::LegendInk>> = legends
-            .iter()
-            .map(|l| self.legend_inks.iter().find(|i| i.0 == l.0).map(|i| i.1))
-            .collect();
         let (xs, scale) = slot_ui::spread_xs(&widths, &inks, room);
         for ((&(tex, w), &alpha), x) in legends.iter().zip(alphas).zip(xs) {
             out.push(Draw::Tex {
@@ -9833,6 +9829,15 @@ impl App {
                 alpha,
             });
         }
+    }
+
+    fn spread_inks(&self, legends: &[(TexId, u32)]) -> (Vec<u32>, Vec<Option<slot_ui::LegendInk>>) {
+        let widths = legends.iter().map(|l| l.1).collect();
+        let inks = legends
+            .iter()
+            .map(|l| self.legend_inks.iter().find(|i| i.0 == l.0).map(|i| i.1))
+            .collect();
+        (widths, inks)
     }
 
     /// Notes the ink of footer legend faces, so a spread row keeps their words apart.

@@ -350,7 +350,7 @@ pub const DS_MOUTH_W: u32 = 149;
 fn ds_dropped() -> &'static [usize] {
     static P: OnceLock<Vec<usize>> = OnceLock::new();
     P.get_or_init(|| {
-        const PITCHES: std::ops::Range<usize> = 310..310 + 6 * 16;
+        const PITCHES: std::ops::Range<usize> = 309..309 + 6 * 16;
         const FLAT_LEFT: std::ops::Range<usize> = 256..262;
         const FLAT_RIGHT: std::ops::Range<usize> = 459..464;
         let dropped: Vec<usize> = FLAT_LEFT.chain(PITCHES).chain(FLAT_RIGHT).collect();
@@ -686,22 +686,6 @@ pub(crate) enum ButtonLegend {
     Down,
 }
 
-const BUTTON_LEGEND_PNG: [&[u8]; 13] = [
-    include_bytes!("../../../assets/buttonlegend_round_a.png"),
-    include_bytes!("../../../assets/buttonlegend_round_b.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_left.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_right.png"),
-    include_bytes!("../../../assets/buttonlegend_long_select.png"),
-    include_bytes!("../../../assets/buttonlegend_round_x.png"),
-    include_bytes!("../../../assets/buttonlegend_round_y.png"),
-    include_bytes!("../../../assets/buttonlegend_square_l1.png"),
-    include_bytes!("../../../assets/buttonlegend_square_r1.png"),
-    include_bytes!("../../../assets/buttonlegend_long_start.png"),
-    include_bytes!("../../../assets/buttonlegend_round_menu.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_up.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_down.png"),
-];
-
 /// V3 direction C glyphs in ButtonLegend order, on a one-pixel source grid.
 fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
     const WIDTHS: [u32; 13] = [15, 15, 15, 15, 48, 15, 15, 21, 21, 43, 15, 15, 15];
@@ -742,55 +726,10 @@ fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
     (&faces[index], width * 2, SLOT_H)
 }
 
+/// Every button legend, pixel style or not, is the V3 glyph drawn at 2x: the normal style keeps
+/// its own lettering beside the same buttons.
 pub(crate) fn button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
-    if crate::text::pixel() {
-        return pixel_button_legend(which);
-    }
-    static ALL: OnceLock<Vec<(Vec<u8>, u32, u32)>> = OnceLock::new();
-    let all = ALL.get_or_init(|| {
-        BUTTON_LEGEND_PNG
-            .iter()
-            .enumerate()
-            .map(|(index, bytes)| {
-                let (mut src, w, h) = decode_png_bytes(bytes).expect("a button legend decodes");
-                let top_colors = [([123, 38, 46], [226, 98, 99]), ([153, 113, 36], [255, 215, 107])];
-                if let Some((edge, highlight)) = top_colors.get(index) {
-                    // A and B have their own bevel, separate from the gray slot trim.
-                    for pixel in src.chunks_exact_mut(4).take((w * 8) as usize) {
-                        match pixel {
-                            [35, 34, 34, 255] => pixel[..3].copy_from_slice(edge),
-                            [201, 204, 204, 255] => pixel[..3].copy_from_slice(highlight),
-                            _ => {}
-                        }
-                    }
-                }
-                let mut rgba = fit_footer_button(&src, w, h);
-                bleed(&mut rgba, w, SLOT_H);
-                (rgba, w, SLOT_H)
-            })
-            .collect()
-    });
-    let (rgba, w, h) = &all[which as usize];
-    (rgba, *w, *h)
-}
-
-fn fit_footer_button(src: &[u8], w: u32, h: u32) -> Vec<u8> {
-    let room = SLOT_H - SLOT_TRIM_H;
-    let height = (room - 2).min(h);
-    let top = SLOT_TRIM_H + (room - height) / 2;
-    let width = (w * height + h / 2) / h;
-    let left = (w - width) / 2;
-    let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
-    for y in 0..height {
-        let sy = (2 * y + 1) * h / (2 * height);
-        for x in 0..width {
-            let sx = (2 * x + 1) * w / (2 * width);
-            let from = ((sy * w + sx) * 4) as usize;
-            let to = (((top + y) * w + left + x) * 4) as usize;
-            rgba[to..to + 4].copy_from_slice(&src[from..from + 4]);
-        }
-    }
-    rgba
+    pixel_button_legend(which)
 }
 
 #[cfg(test)]

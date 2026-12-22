@@ -9,14 +9,14 @@ const CAP_MAX_W: f32 = 64.0;
 pub const HINT_GAP: f32 = 14.0;
 
 pub const CAP_GAP: u32 = 5;
-/// Gap between a footer button and its word in pixel mode, tighter so the widest French row of
-/// four legends fits a 640 screen without being squeezed.
+/// Gap between a footer button and its word, tighter so the widest French row of four legends
+/// fits a 640 screen without being squeezed. The V3 buttons serve both styles, so does the gap.
 pub const PIXEL_FOOTER_GAP: u32 = 3;
 
-/// Gap between a footer legend's button and its word: [`CAP_GAP`], or [`PIXEL_FOOTER_GAP`] for
-/// every footer legend in pixel mode.
+/// Gap between a footer legend's button and its word: [`PIXEL_FOOTER_GAP`] beside a V3 footer
+/// button, in either style, else [`CAP_GAP`].
 pub(crate) fn footer_gap(button_h: u32) -> u32 {
-    match crate::text::pixel() && button_h == crate::bitmaps::SLOT_H {
+    match button_h == crate::bitmaps::SLOT_H {
         true => PIXEL_FOOTER_GAP,
         false => CAP_GAP,
     }

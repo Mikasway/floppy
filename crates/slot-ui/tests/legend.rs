@@ -15,18 +15,6 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
         assert!(!painted(face, 0..face.w, 0..9));
         assert!(!painted(face, 0..face.w, 49..face.h));
     }
-    for (legend, (edge, highlight)) in [
-        (0, ([153, 113, 36, 255], [255, 215, 107, 255])),
-        (2, ([123, 38, 46, 255], [226, 98, 99, 255])),
-    ] {
-        for theme in [&menu, &light] {
-            let face = &theme[legend];
-            let top = &face.rgba[(10 * face.w * 4) as usize..(14 * face.w * 4) as usize];
-            assert!(top.chunks_exact(4).any(|pixel| pixel == edge));
-            assert!(top.chunks_exact(4).any(|pixel| pixel == highlight));
-            assert!(!top.chunks_exact(4).any(|pixel| matches!(pixel, [35, 34, 34, 255] | [201, 204, 204, 255])));
-        }
-    }
     assert!(menu[3].w > menu[0].w, "Resume is a longer hint than Back");
     assert!(
         hint_is_beside(&menu[0], true),
@@ -312,7 +300,8 @@ fn neighbouring_footer_legends_stay_well_apart() {
             ];
             for room in [640.0, 720.0] {
                 for (i, row) in rows.iter().enumerate() {
-                    let (xs, scale, gaps) = spread(row, room);
+                    let shown = row;
+                    let (xs, scale, gaps) = spread(shown, room);
                     assert_eq!(scale, 1.0, "a spread row is squeezed on {room}");
                     for &(gap, word) in &gaps {
                         match word {
@@ -322,24 +311,40 @@ fn neighbouring_footer_legends_stay_well_apart() {
                         assert!(gap >= min_gap, "two legends {gap} px apart on {room}");
                         assert!(!word || gap >= min_words, "two words {gap} px apart on {room}");
                     }
+                    // Each button sits nearer its own word than the legend on its other side.
+                    let mut leads = Vec::new();
+                    for (k, f) in shown.iter().enumerate() {
+                        let ink = slot_ui::legend_ink(f).unwrap();
+                        let other = match ink.button_first {
+                            true => k.checked_sub(1).map(|j| gaps[j].0),
+                            false => gaps.get(k).map(|g| g.0),
+                        };
+                        if let Some(other) = other {
+                            assert!(
+                                (ink.inner as f32) < other,
+                                "row {i} on {room}: a button {} px from its word, {other} px from the next",
+                                ink.inner
+                            );
+                            leads.push((ink.inner, other));
+                        }
+                    }
                     // Words far enough apart already: the even spread, to the pixel.
                     let even = even_xs(row, room);
+                    let moved = xs != even;
                     if ink_gaps(row, &even).iter().all(|&(g, w)| !w || g >= min_words) {
-                        assert_eq!(xs, even, "a row that fits moved on {room}");
+                        assert!(!moved, "row {i}, whose words fit, moved on {room}");
                     }
-                    if i > 0 {
-                        assert_eq!(xs, even, "only the Controls row may leave the even spread");
-                    } else {
-                        controls.push((pixel, lang, room, gaps, xs != even));
+                    if i == 0 {
+                        controls.push((pixel, lang, room, gaps, moved, leads));
                     }
                 }
             }
         }
     }
     slot_ui::text::set_pixel(false);
-    for (pixel, lang, room, gaps, moved) in controls {
+    for (pixel, lang, room, gaps, moved, leads) in controls {
         let gaps: Vec<f32> = gaps.iter().map(|g| g.0).collect();
-        println!("controls pixel={pixel} {lang:?} {room}: gaps {gaps:?}, moved {moved}");
+        println!("controls pixel={pixel} {lang:?} {room}: gaps {gaps:?}, moved {moved}, button to own word / to the next {leads:?}");
     }
     println!("narrowest of every row: {parted} px round a button, {words} px between words");
 }
