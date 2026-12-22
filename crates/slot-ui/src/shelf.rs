@@ -692,7 +692,8 @@ impl Shelf {
         let recede = recede.clamp(0.0, 1.0);
         let dim = dim.clamp(0.0, 1.0);
         let target = self.placed();
-        let front = shift(self.index) != (0.0, 0.0, 1.0);
+        // An empty shelf has no front cart to ask about.
+        let front = !self.carts.is_empty() && shift(self.index) != (0.0, 0.0, 1.0);
         let order = (-SLOTS..=SLOTS)
             .filter(|&s| !front || s != 0)
             .chain(front.then_some(0));
