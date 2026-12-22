@@ -28,6 +28,7 @@ use crate::app::{App, LinkRow, Phase, UpdateCart, UpdateScene};
 
 use crate::build_info::Build;
 use crate::cart_faces::CartFaces;
+use crate::empty_shelf::EmptyShelf;
 use crate::face_builder::FaceBuilder;
 use crate::label_cache::{self, Rebuild};
 use crate::link_art_builder::LinkArtBuilder;
@@ -541,6 +542,8 @@ struct Clocks {
     platform_tex: Option<TexId>,
     title: String,
     title_tex: Option<TexId>,
+    empty: Option<EmptyShelf>,
+    empty_tex: Option<TexId>,
     ink: [u8; 3],
 }
 
@@ -2228,6 +2231,16 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
             let id = upload(compositor, &mut clocks.platform_tex, face);
             app.set_shelf_platform_face(id, w, h);
         }
+    }
+    let empty_shown = app.empty_shelf();
+    if empty_shown != clocks.empty {
+        clocks.empty = empty_shown;
+        let face = empty_shown.map(|why| {
+            let face = slot_ui::empty_shelf_face(why.words());
+            let (w, h) = (face.w, face.h);
+            (upload(compositor, &mut clocks.empty_tex, face), w, h)
+        });
+        app.set_empty_shelf_face(face);
     }
     let title_shown = app.title_text().unwrap_or_default();
     if title_shown != clocks.title {

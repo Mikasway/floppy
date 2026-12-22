@@ -38,6 +38,7 @@ pub mod crash {
 pub mod drc;
 pub mod ds_view;
 pub mod editing;
+pub mod empty_shelf;
 pub mod emu;
 pub mod face_builder;
 pub mod fetch_art;

@@ -1149,6 +1149,27 @@ msgstr ""
 msgid "Shelf shown"
 msgstr ""
 
+msgid "No games"
+msgstr ""
+
+msgid "Copy games to Games/"
+msgstr ""
+
+msgid "or open Gamebit (Settings)"
+msgstr ""
+
+msgid "All games are hidden"
+msgstr ""
+
+msgid "Hold SELECT,"
+msgstr ""
+
+msgid "then press SELECT"
+msgstr ""
+
+msgid "Keep one shelf visible"
+msgstr ""
+
 msgid "Unsupported file type"
 msgstr ""
 

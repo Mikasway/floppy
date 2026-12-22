@@ -1149,6 +1149,27 @@ msgstr "Étagère masquée"
 msgid "Shelf shown"
 msgstr "Étagère réaffichée"
 
+msgid "No games"
+msgstr "Aucun jeu"
+
+msgid "Copy games to Games/"
+msgstr "Copiez vos jeux dans Games/"
+
+msgid "or open Gamebit (Settings)"
+msgstr "ou ouvrez Gamebit (Réglages)"
+
+msgid "All games are hidden"
+msgstr "Tous les jeux sont masqués"
+
+msgid "Hold SELECT,"
+msgstr "Maintenez SELECT,"
+
+msgid "then press SELECT"
+msgstr "puis appuyez sur SELECT"
+
+msgid "Keep one shelf visible"
+msgstr "Gardez une étagère visible"
+
 msgid "Unsupported file type"
 msgstr "Type de fichier non pris en charge"
 

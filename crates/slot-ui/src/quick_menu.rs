@@ -1779,12 +1779,12 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
 }
 
 /// Selecting games on the shelf: Cancel, Select, Unselect, Visibility. Then Visibility's own: leave,
-/// check, uncheck, hide, show, shelf. The French of the shared words is too long for its one row:
-/// it has shorter ones of its own.
+/// check, uncheck, hide, show, shelf. All it does is done at once: leaving cancels nothing. The
+/// French of the shared words is too long for its one row: it has shorter ones of its own.
 pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 10] {
     let hint = Some(ink);
     let [leave, check, uncheck, show] = match crate::i18n::lang() {
-        crate::i18n::Lang::En => ["Cancel", "Select", "Unselect", "Show"],
+        crate::i18n::Lang::En => ["Done", "Select", "Unselect", "Show"],
         crate::i18n::Lang::Fr => ["End", "Check", "Uncheck", "Reveal"],
     };
     [
