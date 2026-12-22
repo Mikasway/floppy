@@ -17,37 +17,43 @@ pub const BACKUPS: &str = "Backups/link";
 /// How often the save is checked while linked: what is traded is on the other console at once.
 pub const LINK_AUTOSAVE_MS: Millis = 5_000;
 
-/// Writes the save as a link begins and copies the card's to [`BACKUPS`]. The card's save then,
-/// `None` with none. A copy that fails never stops the link.
+/// Writes the save and the resume state as a link begins and copies the card's save to
+/// [`BACKUPS`]. The card's save then: `None` with none, or when this console's own did not
+/// reach it. A copy that fails never stops the link.
 pub fn begin(job: Job, held: &HeldSaves, card: &CardWrites) -> Option<Vec<u8>> {
     let (root, platform, stem) = (job.root.clone(), job.platform, job.stem.clone());
-    held.write(job, card);
+    let written = held.write(job, card);
     if let Err(e) = save_backup::keep(&root, BACKUPS, &persist::sav_name(platform, &stem)) {
         eprintln!("slot: link: no copy of the save of {stem} kept: {e}");
     }
-    on_card(&root, platform, &stem)
+    on_card(&root, platform, &stem).filter(|_| written.ok)
 }
 
-/// Writes the save and the resume state as a link ends. Whether the save is known to be safe:
-/// `own` is false for the joiner of a cable link, whose game was the host's.
-pub fn end(
-    job: Job,
-    before: Option<&[u8]>,
-    own: bool,
-    held: &HeldSaves,
-    card: &CardWrites,
-) -> bool {
+/// Whose game the core ran as a link ended.
+pub enum Game<'a> {
+    /// This console's own.
+    Own,
+    /// The host's, on the joiner of a cable link: the card's save when the link began.
+    Hosts { before: Option<&'a [u8]> },
+    /// A host whose core is no longer trusted: nobody can vouch for its save.
+    Unknown,
+}
+
+/// Writes the save and the resume state as a link ends. Whether the save is known to be safe.
+pub fn end(job: Job, game: Game, held: &HeldSaves, card: &CardWrites) -> bool {
     let (root, platform, stem) = (job.root.clone(), job.platform, job.stem.clone());
     let sav = job.sav.clone();
     let written = held.write(job, card);
-    let ending = match own {
-        true => Ending::Own {
+    let ending = match game {
+        Game::Own => Ending::Own {
             ok: written.ok,
             sav: sav.as_deref(),
         },
-        false => Ending::Joined { before },
+        Game::Hosts { before } => Ending::Joined { before },
+        Game::Unknown => return false,
     };
-    safe(ending, on_card(&root, platform, &stem).as_deref())
+    // A save still waiting for the card is not on it.
+    held.is_empty() && safe(ending, on_card(&root, platform, &stem).as_deref())
 }
 
 fn on_card(root: &Path, platform: Platform, stem: &str) -> Option<Vec<u8>> {

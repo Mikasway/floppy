@@ -5015,10 +5015,13 @@ impl App {
         }
     }
 
-    /// The save written as a link begins, a copy of it kept. The card's save then.
+    /// The save and the resume state written as a link begins, a copy of the save kept. The
+    /// card's save then.
     fn save_link_start(&mut self) -> Option<Vec<u8>> {
         self.finish_writes();
-        let job = self.seated().and_then(|s| self.save_job(s, false, "link"))?;
+        self.autosave_at = self.now() + AUTOSAVE_MS;
+        self.resume_at = self.now() + RESUME_MS;
+        let job = self.seated().and_then(|s| self.save_job(s, true, "link"))?;
         link_save::begin(job, &self.held_saves, &self.card_writes)
     }
 
@@ -5036,7 +5039,15 @@ impl App {
             return false;
         };
         let own = self.snapshot.as_ref().is_some_and(|s| s.save_ram_trusted());
-        link_save::end(job, before.as_deref(), own, &self.held_saves, &self.card_writes)
+        let game = match (own, self.link_client_id()) {
+            (true, _) => link_save::Game::Own,
+            // Only a joiner runs another console's game.
+            (false, Some(0) | None) => link_save::Game::Unknown,
+            (false, Some(_)) => link_save::Game::Hosts {
+                before: before.as_deref(),
+            },
+        };
+        link_save::end(job, game, &self.held_saves, &self.card_writes)
     }
 
     fn autosave_ms(&self) -> Millis {
@@ -15719,13 +15730,18 @@ impl App {
                 eprintln!("slot: {verb}: the core refused the resume it was given, not overwriting the saved one");
                 Resume::Keep
             }
-            true => snapshot.state().map_or_else(
-                || {
+            true => match snapshot.state() {
+                None => {
                     eprintln!("slot: {verb}: the core gave up no state");
                     Resume::Missing
-                },
-                Resume::Write,
-            ),
+                }
+                // Asked again: the host's game may have come in while the state was taken.
+                Some(_) if !snapshot.resume_trusted() => {
+                    eprintln!("slot: {verb}: the core changed games, not overwriting the saved resume");
+                    Resume::Keep
+                }
+                Some(state) => Resume::Write(state),
+            },
         };
         Some(Job {
             root: root.clone(),
@@ -16401,6 +16417,11 @@ impl App {
             eprintln!("slot: save: the core gave up no state");
             return;
         };
+        // Asked again: the host's game may have come in while the state was taken.
+        if !snapshot.resume_trusted() {
+            eprintln!("slot: save: the core changed games, not pushing a state");
+            return self.refuse();
+        }
         let thumb = snapshot.thumb().unwrap_or_default();
         let stamp = free_stamp(&stamps_of(&ring), self.wall_secs());
         let evicted = doomed(&ring);
@@ -16650,6 +16671,10 @@ enum SaveTurn {
 }
 
 fn trusted_sav(snapshot: &dyn Snapshot, verb: &str) -> Option<Vec<u8>> {
+    // Already refused: nothing to ask the core for, and nothing new to say.
+    if !snapshot.save_ram_trusted() {
+        return None;
+    }
     let sav = snapshot.save_ram();
     if snapshot.save_ram_trusted() {
         return sav;

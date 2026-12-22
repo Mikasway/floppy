@@ -5,7 +5,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ use slot::app::{App, LINK_LOST_MS};
 use slot::link_save::LINK_AUTOSAVE_MS;
 use slot::persist::{self, Snapshot};
 use slot_input::{Action, Btn};
-use slot_store::{Core, Platform};
+use slot_store::{Core, Platform, StateRing};
 use slot_ui::Toast;
 
 const GBA: Platform = Platform::Gba;
@@ -22,15 +22,19 @@ const GBA: Platform = Platform::Gba;
 #[derive(Clone)]
 struct Game {
     sav: Arc<Mutex<Vec<u8>>>,
+    state: Arc<Mutex<Vec<u8>>>,
     /// Cleared once the core runs the host's game.
     own: Arc<AtomicBool>,
+    /// How many times the core was asked for its save.
+    asked: Arc<AtomicUsize>,
 }
 
 impl Snapshot for Game {
     fn state(&self) -> Option<Vec<u8>> {
-        Some(vec![3; 64])
+        Some(self.state.lock().unwrap().clone())
     }
     fn save_ram(&self) -> Option<Vec<u8>> {
+        self.asked.fetch_add(1, Ordering::Relaxed);
         Some(self.sav.lock().unwrap().clone())
     }
     fn thumb(&self) -> Option<Vec<u8>> {
@@ -48,7 +52,9 @@ impl Snapshot for Game {
 fn playing(root: &Path, sav: u8) -> (App, Game) {
     let game = Game {
         sav: Arc::new(Mutex::new(vec![sav; 32])),
+        state: Arc::new(Mutex::new(vec![3; 64])),
         own: Arc::new(AtomicBool::new(true)),
+        asked: Arc::new(AtomicUsize::new(0)),
     };
     (
         app_playing_with(root, "Emerald", Box::new(game.clone())),
@@ -177,9 +183,17 @@ fn the_joiner_of_a_cable_link_writes_nothing_of_the_hosts_game() {
 
     game.own.store(false, Ordering::Release);
     saves(&game, 9);
+    *game.state.lock().unwrap() = vec![4; 64];
+    game.asked.store(0, Ordering::Relaxed);
     a.tick_ms(a.now() + LINK_AUTOSAVE_MS);
     std::thread::sleep(Duration::from_millis(200));
     a.tick_ms(a.now() + LINK_AUTOSAVE_MS);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(
+        game.asked.load(Ordering::Relaxed),
+        0,
+        "the core was asked for a save nobody would write"
+    );
     drops(&mut a);
     a.settle_saves();
 
@@ -190,7 +204,7 @@ fn the_joiner_of_a_cable_link_writes_nothing_of_the_hosts_game() {
     );
     assert_eq!(
         resume(d.path()),
-        None,
+        Some(vec![3; 64]),
         "the host's game became the resume state"
     );
     assert_eq!(a.toast(), Some(Toast::CableLooseSafe));
@@ -260,4 +274,145 @@ fn ending_the_link_oneself_or_on_a_bios_says_the_same_as_before() {
     a.apply(Action::GameMenu);
     a.apply(Action::GbaDown(Btn::A));
     assert_eq!(a.toast(), Some(Toast::LinkEnded));
+}
+
+#[test]
+fn a_link_begins_with_the_resume_state_of_that_moment_on_the_card() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, game) = playing(d.path(), 7);
+    saves(&game, 8);
+    *game.state.lock().unwrap() = vec![5; 64];
+    a.begin_link(0);
+    assert_eq!(on_card(d.path()), Some(vec![8; 32]));
+    assert_eq!(
+        resume(d.path()),
+        Some(vec![5; 64]),
+        "the resume state on the card is older than the save"
+    );
+}
+
+#[test]
+fn a_host_whose_core_is_no_longer_trusted_is_never_told_its_save_is_safe() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, game) = playing(d.path(), 7);
+    a.begin_link(0);
+    game.own.store(false, Ordering::Release);
+    drops(&mut a);
+    assert_eq!(a.toast(), Some(Toast::CableLoose));
+}
+
+/// The folder of the saves takes no write and still reads, until this is dropped.
+struct NoWrites {
+    #[cfg(windows)]
+    _held: std::fs::File,
+    #[cfg(unix)]
+    dir: PathBuf,
+}
+
+impl NoWrites {
+    fn on(root: &Path) -> NoWrites {
+        let dir = root.join("Saves/GBA");
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // Shared for reading only: nothing can be renamed over it.
+            let held = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(dir.join("Emerald.sav"))
+                .unwrap();
+            NoWrites { _held: held }
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+            NoWrites { dir }
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for NoWrites {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&self.dir, std::fs::Permissions::from_mode(0o755));
+    }
+}
+
+#[test]
+fn a_joiner_whose_own_save_never_reached_the_card_is_not_told_it_is_safe() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, game) = playing(d.path(), 7);
+    let file = d.path().join(persist::sav_name(GBA, "Emerald"));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, [5; 32]).unwrap();
+    let card = NoWrites::on(d.path());
+
+    a.begin_link(1);
+    assert_eq!(on_card(d.path()), Some(vec![5; 32]), "the card took it");
+    game.own.store(false, Ordering::Release);
+    a.peer_ended();
+    assert_eq!(
+        a.toast(),
+        Some(Toast::PeerEnded),
+        "the save from before the link is not on the card"
+    );
+    drop(card);
+}
+
+/// A core the host's game goes into while it is asked for its state.
+struct Swapped {
+    armed: Arc<AtomicBool>,
+    own: AtomicBool,
+}
+
+impl Snapshot for Swapped {
+    fn state(&self) -> Option<Vec<u8>> {
+        if self.armed.load(Ordering::Acquire) {
+            self.own.store(false, Ordering::Release);
+        }
+        Some(vec![9; 64])
+    }
+    fn save_ram(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn thumb(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn load(&self, _state: Vec<u8>) {}
+    fn resume_trusted(&self) -> bool {
+        self.own.load(Ordering::Acquire)
+    }
+}
+
+fn swapped(root: &Path) -> (App, Arc<AtomicBool>) {
+    let armed = Arc::new(AtomicBool::new(false));
+    let core = Swapped {
+        armed: armed.clone(),
+        own: AtomicBool::new(true),
+    };
+    (app_playing_with(root, "Emerald", Box::new(core)), armed)
+}
+
+#[test]
+fn a_state_taken_as_the_hosts_game_came_in_is_not_written_as_the_resume() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, armed) = swapped(d.path());
+    armed.store(true, Ordering::Release);
+    a.flush_resume();
+    assert_eq!(resume(d.path()), None, "the host's game is the resume state");
+}
+
+#[test]
+fn a_state_taken_as_the_hosts_game_came_in_is_not_pushed_as_a_save_state() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, armed) = swapped(d.path());
+    armed.store(true, Ordering::Release);
+    a.apply(Action::SaveState);
+    let ring = StateRing::new(d.path(), GBA, Core::Mgba, "Emerald");
+    assert!(
+        ring.list().unwrap().is_empty(),
+        "the host's game was pushed as a state of this one"
+    );
 }
