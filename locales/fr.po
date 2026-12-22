@@ -198,6 +198,9 @@ msgstr "Affichage batterie"
 msgid "Battery is low"
 msgstr "Batterie faible"
 
+msgid "Before Load"
+msgstr "Avant chargement"
+
 msgid "Bezel"
 msgstr "Cadre"
 

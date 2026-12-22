@@ -203,3 +203,23 @@ fn a_shot_stamp_with_milliseconds_reads_as_relative_time() {
         "2 min ago"
     );
 }
+
+fn before_load(dir: &Path, stamp: &str) -> StateEntry {
+    StateEntry {
+        stamp: stamp.to_string(),
+        state: dir.join(format!("before-load_{stamp}.state")),
+        thumb: dir.join(format!("before-load_{stamp}.png")),
+    }
+}
+
+#[test]
+fn the_moment_before_a_load_is_named_and_dated() {
+    let d = Path::new("/nonexistent");
+    let mut p = Polaroids::new(vec![
+        before_load(d, "2026-08-09_14-30-05"),
+        entry(d, "2026-08-09_12-00-00"),
+    ]);
+    assert_eq!(p.title("2026-08-09_14-36-05", true), "Before Load");
+    p.right();
+    assert_eq!(p.title("2026-08-09_14-36-05", true), "2 hr ago");
+}

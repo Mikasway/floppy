@@ -65,6 +65,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("BaseOS refused the update", "BaseOS a refusé la mise à jour"),
     ("Battery Display", "Affichage batterie"),
     ("Battery is low", "Batterie faible"),
+    ("Before Load", "Avant chargement"),
     ("Bezel", "Cadre"),
     ("Bezels", "Cadres"),
     ("Blue Light", "Lumière bleue"),

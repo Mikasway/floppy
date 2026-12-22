@@ -225,6 +225,8 @@ pub enum PendingUndo {
     },
     Load {
         prior: Vec<u8>,
+        /// `prior` is also the moment this load wrote to the card, kept before a load.
+        kept: bool,
     },
     Reset {
         prior: Vec<u8>,
@@ -788,6 +790,8 @@ pub struct App {
     sfx: Option<Sfx>,
     polaroids: Option<Polaroids>,
     pending: Option<(PendingUndo, Millis)>,
+    /// When the moment before a load was last written to the card.
+    kept_before_load_at: Option<Millis>,
     legend_faces: Vec<TexId>,
     undo_face: Option<TexId>,
     clock_faces: Option<ClockFaces>,
@@ -1350,6 +1354,7 @@ impl App {
             sfx: None,
             polaroids: None,
             pending: None,
+            kept_before_load_at: None,
             legend_faces: Vec::new(),
             undo_face: None,
             clock_faces: None,
@@ -2644,7 +2649,7 @@ impl App {
     }
 
     fn refresh_albums(&mut self) {
-        self.has_states = !self.entries().is_empty();
+        self.has_states = !self.album_entries().is_empty();
         let removing = self.shot_writer.removing();
         self.has_shots = self.shot_dir().is_some_and(|s| s.any(&removing));
         self.has_guide = self.guide_file().is_some();
@@ -10809,6 +10814,7 @@ impl App {
         self.close_game_menu();
         self.flush_eject(&cart);
         self.pending = None;
+        self.kept_before_load_at = None;
         self.refusal = None;
         self.refused_from = None;
         self.phase = Phase::Ejecting {
@@ -15580,6 +15586,7 @@ impl App {
     fn refuse_seated(&mut self) {
         self.close_game_menu();
         self.pending = None;
+        self.kept_before_load_at = None;
         let caught = self.seat();
         let cart = match &mut self.phase {
             Phase::Playing { cart } => Some(std::mem::take(cart)),
@@ -15979,11 +15986,21 @@ impl App {
         self.ring().and_then(|r| r.list().ok()).unwrap_or_default()
     }
 
+    /// What the album shows: the saves, and the moment before the last load among them by date.
+    fn album_entries(&self) -> Vec<StateEntry> {
+        let mut entries = self.entries();
+        if let Some(kept) = self.ring().and_then(|r| r.before_load()) {
+            let at = entries.partition_point(|e| e.stamp > kept.stamp);
+            entries.insert(at, kept);
+        }
+        entries
+    }
+
     fn open_polaroids(&mut self) {
         if self.link_active() {
             return self.refuse();
         }
-        let entries = self.entries();
+        let entries = self.album_entries();
         if entries.is_empty() {
             return self.refuse();
         }
@@ -16453,19 +16470,23 @@ impl App {
     }
 
     fn delete_selected(&mut self) {
-        let stamp = self
+        let selected = self
             .polaroids
             .as_ref()
             .and_then(|p| p.selected())
-            .map(|e| e.stamp.clone());
-        let (Some(stamp), Some(ring)) = (stamp, self.ring()) else {
+            .map(|e| (e.stamp.clone(), e.is_before_load()));
+        let (Some((stamp, before_load)), Some(ring)) = (selected, self.ring()) else {
             return;
         };
-        if let Err(e) = ring.remove(&stamp) {
+        let removed = match before_load {
+            true => ring.remove_before_load(),
+            false => ring.remove(&stamp),
+        };
+        if let Err(e) = removed {
             eprintln!("slot: delete: {e}");
             return;
         }
-        if self.undo_targets(&stamp) {
+        if !before_load && self.undo_targets(&stamp) {
             self.pending = None;
         }
         self.refresh_albums();
@@ -16523,12 +16544,51 @@ impl App {
             }
         };
         let prior = snapshot.state();
+        let mut kept = false;
+        if let (Some(prior), Some(ring)) = (&prior, self.ring()) {
+            let before = ring.before_load();
+            // A load made right after another one starts from a state just loaded: the moment
+            // worth keeping is still the one from before the first. Each such load holds the
+            // window open, so trying one state after another never costs that first moment.
+            let now = self.now();
+            let just_loaded = self
+                .kept_before_load_at
+                .is_some_and(|at| now.saturating_sub(at) <= UNDO_GRACE_MS);
+            if just_loaded && before.is_some() {
+                self.kept_before_load_at = Some(now);
+            } else if self.keep_before_load(&ring, before.map(|e| e.stamp), prior) {
+                self.has_states = true;
+                self.kept_before_load_at = Some(now);
+                kept = true;
+            }
+        }
         snapshot.load(bytes);
         self.hud.toast(Toast::StateLoaded, self.now());
         if let Some(prior) = prior {
-            self.pending = Some((PendingUndo::Load { prior }, self.now()));
+            self.pending = Some((PendingUndo::Load { prior, kept }, self.now()));
         }
         true
+    }
+
+    /// Writes the moment before a load beside the ring, dated after the one it replaces: were
+    /// power lost before the old one goes, the latest of the two is still the right one. True
+    /// once it is on the card, even when the old one would not go (the card alarm says so).
+    fn keep_before_load(&self, ring: &StateRing, before: Option<String>, prior: &[u8]) -> bool {
+        let thumb = self.snapshot.as_ref().and_then(|s| s.thumb()).unwrap_or_default();
+        let saved = stamps_of(ring);
+        let mut taken = saved.clone();
+        taken.extend(before);
+        let mut stamp = free_stamp(&taken, self.wall_secs());
+        if !slot_store::is_stamp(&stamp) {
+            // The one on the card is dated at the end of time: it cannot be dated after.
+            stamp = free_stamp(&saved, self.wall_secs());
+        }
+        let kept = ring.keep_before_load(prior, &thumb, &stamp);
+        self.card_writes.wrote("before load", &kept);
+        if let Err(e) = &kept {
+            eprintln!("slot: before load: {e}");
+        }
+        kept.is_ok() || ring.before_load().is_some_and(|e| e.stamp == stamp)
     }
 
     pub fn shot_requested(&self) -> bool {
@@ -16572,7 +16632,13 @@ impl App {
             return;
         };
         let thumb = snapshot.thumb().unwrap_or_default();
-        let stamp = free_stamp(&stamps_of(&ring), self.wall_secs());
+        let mut taken = stamps_of(&ring);
+        let mut stamp = free_stamp(&taken, self.wall_secs());
+        // Never the date of the moment kept before a load: two polaroids would share a title.
+        if ring.before_load().is_some_and(|e| e.stamp == stamp) {
+            taken.push(stamp);
+            stamp = free_stamp(&taken, self.wall_secs());
+        }
         let evicted = doomed(&ring);
         let pushed = ring.push(&state, &thumb, &stamp);
         self.card_writes.wrote("save state", &pushed);
@@ -16723,11 +16789,16 @@ impl App {
         let Some((what, _)) = self.pending.take() else {
             return;
         };
+        let kept_undone = matches!(&what, PendingUndo::Load { kept: true, .. });
         match what {
             PendingUndo::Save { stamp, evicted } => self.undo_save(&stamp, evicted),
-            PendingUndo::Load { prior } | PendingUndo::Reset { prior } => {
+            PendingUndo::Load { prior, .. } | PendingUndo::Reset { prior } => {
                 if let Some(snapshot) = &self.snapshot {
                     snapshot.load(prior);
+                }
+                // Back in the very moment the card keeps: the next load keeps its own.
+                if kept_undone {
+                    self.kept_before_load_at = None;
                 }
                 self.states_from_menu = false;
             }
