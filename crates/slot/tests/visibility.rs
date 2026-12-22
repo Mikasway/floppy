@@ -289,9 +289,9 @@ fn visibility_is_laid_out(a: &mut App, shelf: &str, legends: usize, at: &str) {
         let name = all.iter().find(|d| d.0 == NAME).unwrap_or_else(|| panic!("{at}: no shelf name")).1;
         assert!(name[3] <= top, "{at}: the shelf's name is under the legends, {name:?} past {top}");
         for (_, cart) in all.iter().filter(|d| d.0 >= CARTS) {
-            // The name's letters start 8 px down its face; a checked cart rocks by a few pixels.
-            assert!(cart[3] <= name[1] + 14.0, "{at}: a cart {cart:?} over the name {name:?}");
-            assert!(cart[1] >= -6.0, "{at}: a cart {cart:?} off the screen");
+            // The name's letters start 8 px down its face.
+            assert!(cart[3] <= name[1] + 8.0, "{at}: a cart {cart:?} over the name {name:?}");
+            assert!(cart[1] >= 0.0, "{at}: a cart {cart:?} off the screen");
         }
         assert!(all.iter().any(|d| d.0 >= CARTS), "{at}: no cart");
         rows.push(seen.iter().map(|l| l[1]).collect::<Vec<_>>());

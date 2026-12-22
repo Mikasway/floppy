@@ -9944,7 +9944,8 @@ impl App {
     /// How far a cart moves up, and its scale, to stand clear of the names above that second row
     /// and of an automatic shelf's header.
     fn visibility_seat(&self, platform: Platform) -> (f32, f32) {
-        const NAME_GAP: f32 = 8.0;
+        const NAME_GAP: f32 = 14.0;
+        const EDGE: f32 = 6.0;
         let (canvas, above) = (self.canvas(), self.above_visibility_row());
         if above == canvas {
             return (0.0, 1.0);
@@ -9952,7 +9953,7 @@ impl App {
         let h = slot_ui::cart_box(platform).1 as f32;
         let foot = slot_ui::foot_y(canvas, h);
         let floor = slot_ui::slot_name_y(above) - NAME_GAP;
-        let top = if self.on_auto() { slot_ui::HEADER_H as f32 } else { 0.0 };
+        let top = EDGE + if self.on_auto() { slot_ui::HEADER_H as f32 } else { 0.0 };
         ((floor - foot).min(0.0), ((floor - top) / h).min(1.0))
     }
 
