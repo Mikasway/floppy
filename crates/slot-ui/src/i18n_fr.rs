@@ -403,6 +403,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Wrong Password", "Mot de passe incorrect"),
     ("Your friend unplugged", "Votre ami s'est déconnecté"),
     ("Your phone", "Votre téléphone"),
+    ("Your save is safe", "Votre sauvegarde est intacte"),
     ("Zip could not be read", "Zip illisible"),
     ("Zip holds more than one ROM", "Le zip contient plusieurs ROM"),
     ("Zip holds no playable ROM", "Le zip ne contient aucune ROM jouable"),

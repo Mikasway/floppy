@@ -1212,6 +1212,9 @@ msgstr ""
 msgid "Your phone"
 msgstr ""
 
+msgid "Your save is safe"
+msgstr ""
+
 msgid "Zip could not be read"
 msgstr ""
 

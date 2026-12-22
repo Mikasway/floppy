@@ -42,7 +42,7 @@ fn the_link_ending_says_who_ended_it() {
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
     assert_eq!(
-        all[..54],
+        all[..59],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
@@ -98,18 +98,23 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::SyncUnlinked,
             Toast::RaSignInFailed,
             Toast::RaSignOutFailed,
+            Toast::CableLoose,
+            Toast::ConnectionLost,
+            Toast::CableLooseSafe,
+            Toast::ConnectionLostSafe,
+            Toast::PeerEndedSafe,
         ],
         "a banner was added or dropped: every face is uploaded by its place in this list"
     );
     let palettes = GbColors::all().count();
     assert_eq!(palettes, 49);
     assert_eq!(
-        all[54..54 + palettes],
+        all[59..59 + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[54 + palettes..],
+        all[59 + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
@@ -148,7 +153,8 @@ fn no_toast_is_shrunk_to_fit_its_box() {
         (first, last)
     };
     let (top, bottom) = rows(Toast::StateSaved);
-    for t in Toast::all().into_iter().filter(|t| !t.alarm()) {
+    let one_line = |t: &Toast| !t.alarm() && t.second().is_none();
+    for t in Toast::all().into_iter().filter(one_line) {
         let (a, b) = rows(t);
         assert!(
             a.abs_diff(top) <= 1 && b.abs_diff(bottom) <= 1,
@@ -503,6 +509,41 @@ fn a_long_toast_wraps_onto_two_even_lines_at_full_size() {
         a.min(b) * 10 >= a.max(b) * 6,
         "the lines are {a} and {b} px wide"
     );
+}
+
+#[test]
+fn a_lost_link_says_what_dropped() {
+    assert_eq!(Toast::CableLoose.text(), "The cable came loose");
+    assert_eq!(Toast::ConnectionLost.text(), "Lost the connection");
+    for t in [Toast::CableLoose, Toast::ConnectionLost, Toast::PeerEnded] {
+        assert_eq!(t.second(), None, "{t:?} vouches for a save nobody checked");
+        let safe = t.with_save_safe();
+        assert_eq!(safe.text(), t.text());
+        assert_eq!(safe.second(), Some("Your save is safe"));
+    }
+    assert_eq!(Toast::LinkEnded.with_save_safe(), Toast::LinkEnded);
+    assert_eq!(Toast::BiosMismatch.with_save_safe(), Toast::BiosMismatch);
+}
+
+#[test]
+fn the_safe_line_sits_whole_under_the_cause_at_full_size() {
+    let short = ink_bands(&toast_face(Toast::StateSaved));
+    for t in [Toast::CableLoose, Toast::ConnectionLost, Toast::PeerEnded] {
+        let cause = ink_bands(&toast_face(t));
+        assert_eq!(cause.len(), 1, "{t:?} alone: {cause:?}");
+        let bands = ink_bands(&toast_face(t.with_save_safe()));
+        assert_eq!(bands.len(), 2, "{t:?}: {bands:?}");
+        assert_eq!(bands[0].2, cause[0].2, "{t:?}: the cause was cut or joined");
+        assert_eq!(bands[1].2, bands_of_the_safe_line(), "{t:?}");
+        for (_, h, w) in &bands {
+            assert_eq!(*h, short[0].1, "{t:?}: a line was shrunk: {bands:?}");
+            assert!(*w <= 400, "{t:?}: a line is {w} px wide");
+        }
+    }
+}
+
+fn bands_of_the_safe_line() -> u32 {
+    ink_bands(&toast_face_text(Toast::Collection, "Your save is safe"))[0].2
 }
 
 #[test]
