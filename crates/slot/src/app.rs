@@ -1794,7 +1794,8 @@ impl App {
         if self.kid_one_shelf() {
             return (at == self.kid_shelf_at()).then_some(at);
         }
-        if self.shelf_is_hidden(*rack) {
+        // GBA's seat leads to GBA Video too: video_landing leaves out the hidden one of the two.
+        if *rack != Rack::Of(Platform::Gba) && self.shelf_is_hidden(*rack) {
             return None;
         }
         match (self.state.shelf_mode, rack) {
@@ -1935,7 +1936,10 @@ impl App {
                 return at;
             }
         }
-        self.next_shelf(1).unwrap_or(0)
+        // GBA and GBA Video share a seat in the row: the one left is not past it, but on it.
+        self.next_shelf(1)
+            .or_else(|| self.row_target(self.row_seat(self.shelf_at)))
+            .unwrap_or(0)
     }
 
     fn set_shelf_mode(&mut self, mode: ShelfMode) {
@@ -2169,7 +2173,7 @@ impl App {
         for game in checked {
             updated.set_game(game, hidden);
         }
-        if hidden && self.empties_the_wall(&updated) {
+        if hidden && !self.shows_a_shelf(&updated) {
             return self.say_visibility("Keep one shelf visible");
         }
         if self.save_visibility(updated) {
@@ -2178,26 +2182,19 @@ impl App {
         }
     }
 
-    /// Whether a shelf with a game to show is left under `visibility`: any of them in the All
-    /// mode, one that is no console's in the Collections mode.
-    fn shows_a_shelf(&self, visibility: &slot_store::Visibility, mode: ShelfMode) -> bool {
+    /// Whether a shelf with a game to show is left under `visibility`, with every shelf on the
+    /// wall. A series counts with two games: with one, it goes away when Visibility closes.
+    fn shows_a_shelf(&self, visibility: &slot_store::Visibility) -> bool {
         self.shelves.iter().any(|(rack, shelf)| {
-            let on_the_wall = match rack {
-                Rack::AllGames => false,
-                Rack::Of(_) => mode == ShelfMode::All,
-                _ => true,
+            let enough = match rack {
+                Rack::AllGames => return false,
+                Rack::Auto(i) => self.auto.shelf(*i).map_or(1, |s| s.least()),
+                _ => 1,
             };
-            on_the_wall
-                && !visibility.shelf_hidden(&self.rack_key(*rack))
-                && shelf.carts.iter().any(|c| !visibility.game_hidden(c.platform, &c.stem))
+            let shown = |c: &&Cart| !visibility.game_hidden(c.platform, &c.stem);
+            !visibility.shelf_hidden(&self.rack_key(*rack))
+                && shelf.carts.iter().filter(shown).take(enough).count() == enough
         })
-    }
-
-    /// Whether `updated` would leave no shelf to land on, in the mode in use or back in All.
-    fn empties_the_wall(&self, updated: &slot_store::Visibility) -> bool {
-        let mode = self.state.shelf_mode;
-        !self.shows_a_shelf(updated, ShelfMode::All)
-            || (self.shows_a_shelf(&self.visibility, mode) && !self.shows_a_shelf(updated, mode))
     }
 
     /// Why the wall has no game on it, when it has none and there is something to do about it.
@@ -2208,13 +2205,17 @@ impl App {
         if !self.card_has_games {
             return Some(EmptyShelf::NoGames);
         }
-        if self.editing_visibility || self.shows_a_shelf(&self.visibility, ShelfMode::All) {
+        if self.editing_visibility {
             return None;
         }
-        Some(match self.kid_locked() {
-            true => EmptyShelf::AllHiddenLocked,
-            false => EmptyShelf::AllHidden,
-        })
+        if !self.shows_a_shelf(&self.visibility) {
+            return Some(EmptyShelf::AllHidden);
+        }
+        (self.state.shelf_mode == ShelfMode::Collections).then_some(EmptyShelf::NoCollections)
+    }
+
+    pub fn empty_shelf_words(&self) -> Option<&'static [&'static str]> {
+        self.empty_shelf().map(|why| why.words(self.kid_locked()))
     }
 
     pub fn set_empty_shelf_face(&mut self, face: Option<(TexId, u32, u32)>) {
@@ -2228,7 +2229,7 @@ impl App {
         let hidden = !self.visibility.shelf_hidden(&key);
         let mut updated = self.visibility.clone();
         updated.set_shelf(&key, hidden);
-        if hidden && self.empties_the_wall(&updated) {
+        if hidden && !self.shows_a_shelf(&updated) {
             return self.say_visibility("Keep one shelf visible");
         }
         if self.save_visibility(updated) {

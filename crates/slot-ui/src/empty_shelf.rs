@@ -2,6 +2,7 @@
 //! once into a texture by the frontend, again when the words change.
 
 use crate::draw::{Canvas, Draw, TexId};
+use crate::icon::haloed_with;
 use crate::plate::{blit, title_line_face, UndoFace};
 use crate::power_menu::MENU_INK;
 use crate::quick_menu::quick_text_face;
@@ -33,7 +34,14 @@ pub fn empty_shelf_face(lines: &[&str]) -> UndoFace {
         blit(&mut rgba, w, &f.rgba, f.w, f.h, (w - f.w) / 2, top);
         top += f.h + LINE_GAP;
     }
-    UndoFace { rgba, w, h }
+    // The wallpaper may be a light one: a dark edge around the letters, as the toasts have.
+    let alpha: Vec<u8> = rgba.chunks_exact(4).map(|px| px[3]).collect();
+    let ink = |x: isize, y: isize| {
+        let at = (y as usize * w as usize + x as usize) * 4;
+        [rgba[at], rgba[at + 1], rgba[at + 2]]
+    };
+    let edged = haloed_with(&alpha, w, h, ink);
+    UndoFace { rgba: edged.rgba, w: edged.w, h: edged.h }
 }
 
 /// In the middle of the wall, above the slot bar.

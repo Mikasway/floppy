@@ -15,8 +15,10 @@ Hors lot : tout le reste des menus.
 - [ ] Rendus, mesures, suites complètes, relectures, PR, CI
 
 ## Décisions
-- 2026-12-22 deux messages : aucun jeu sur la carte, ou tout masqué — « copiez des jeux » serait faux sur une carte pleine. Coût si faux : un texte.
+- 2026-12-22 trois messages : aucun jeu trouvé, tout masqué, mode étagère Collections sans collection — « copiez des jeux » serait faux sur une carte pleine. Coût si faux : un texte.
 - 2026-12-22 « Done » plutôt que « Back / Retour » : « Retour » laisse 7 px entre deux légendes en pixel 640 (minimum 8) ; « Done » est déjà le mot du B de l'horloge. Coût si faux : un texte.
 - 2026-12-22 le garde-fou vaut aussi pour X (jeux), même mur vide au bout. Coût si faux : une condition.
 - 2026-12-22 Visibilité ouverte depuis un mur vide se pose sur une étagère à réafficher, sinon START n'y ferait rien. Coût si faux : trois lignes.
-- 2026-12-22 mode enfant verrouillé : le message ne renvoie pas vers Visibilité, qui ne s'ouvre pas.
+- 2026-12-22 mode enfant verrouillé : le message ne renvoie ni vers Visibilité ni vers les réglages, fermés.
+- 2026-12-22 round 1 : sécurité PASS ; code FAIL, tout corrigé. GBA masquée rendait GBA Vidéo inaccessible (mur vide) ; série tombée à un jeu ; « Games/ » seul n'est pas lu, le message nomme les dossiers ; contour sombre des lettres pour un fond clair.
+- 2026-12-22 en mode Collections, masquer le dernier jeu d'une collection n'est plus refusé (les étagères de consoles ont encore des jeux) : le mur vide le dit. Coût si faux : une condition.

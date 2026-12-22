@@ -8,7 +8,7 @@ use common::{hold, through, tmp_root_with_carts, write_gb_cart};
 use slot::app::App;
 use slot::empty_shelf::EmptyShelf;
 use slot_input::Btn;
-use slot_store::{write_slot_state, KidMode, Platform, Recent, SlotState, Visibility};
+use slot_store::{write_slot_state, KidMode, Platform, Recent, ShelfMode, SlotState, Visibility};
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::{Draw, TexId, Toast};
 
@@ -106,13 +106,74 @@ fn games_hidden_then_gone_are_no_games() {
     assert_eq!(boot(d.path(), KidMode::Off).empty_shelf(), Some(EmptyShelf::NoGames));
 }
 
-/// Visibility does not open in Kid Mode: the message does not send there.
+/// Kid Mode keeps Settings and Visibility shut: the message does not send there.
 #[test]
-fn kid_mode_is_not_sent_to_visibility() {
+fn kid_mode_is_not_sent_where_it_cannot_go() {
     let d = tmp_root_with_carts(&["Apotris"]);
     hide_all(d.path(), false);
     let a = boot(d.path(), KidMode::Shelves);
-    assert_eq!(a.empty_shelf(), Some(EmptyShelf::AllHiddenLocked));
+    assert_eq!(a.empty_shelf_words(), Some(&["All games are hidden"][..]));
+    let d = tmp_root_with_carts(&[]);
+    let said = boot(d.path(), KidMode::Shelves).empty_shelf_words().unwrap();
+    assert!(said.iter().all(|line| !line.contains("Settings")), "{said:?}");
+    let said = boot(d.path(), KidMode::Off).empty_shelf_words().unwrap();
+    assert!(said.iter().any(|line| line.contains("Settings")), "{said:?}");
+}
+
+/// Collections alone on the wall, and none with a game: from the start, or once its last game or
+/// its series is hidden. Hiding is not refused there, the consoles' shelves still have games.
+#[test]
+fn collections_mode_with_no_collection_says_so() {
+    let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"]);
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::write(d.path().join("Config/series.txt"), "Golden Sun\n").unwrap();
+    let state = SlotState { clock_set: true, shelf_mode: ShelfMode::Collections, ..SlotState::default() };
+    let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
+    write_slot_state(d.path(), &SlotState { favorites, ..state.clone() }).unwrap();
+    let mut a = App::boot(d.path());
+    if a.shelf_stems().len() == 2 {
+        through(&mut a, Btn::R1);
+    }
+    assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites, beside the series");
+    hold(&mut a, Btn::Select, 800);
+    through(&mut a, Btn::Select);
+    through(&mut a, Btn::X);
+    assert_eq!(a.collection_said().map(|(_, said)| said), Some("Games hidden"));
+    through(&mut a, Btn::B);
+    assert!(a.shelf_stems().is_empty(), "one game is no series: {:?}", a.shelf_stems());
+    assert_eq!(a.empty_shelf(), Some(EmptyShelf::NoCollections));
+
+    let d = tmp_root_with_carts(&["Apotris"]);
+    write_slot_state(d.path(), &state).unwrap();
+    assert_eq!(App::boot(d.path()).empty_shelf(), Some(EmptyShelf::NoCollections));
+}
+
+/// GBA and GBA Video share a seat on the wall: hiding one, its shelf or its games, lands on the
+/// other, never on an empty wall.
+#[test]
+fn hiding_gba_or_its_video_lands_on_the_other() {
+    for (key, other) in [(Btn::Start, "Shrek"), (Btn::X, "Shrek"), (Btn::Start, "Apotris"), (Btn::X, "Apotris")] {
+        let d = tmp_root_with_carts(&["Apotris"]);
+        let gbav = d.path().join("Games").join(Platform::Gbav.dir_name());
+        std::fs::create_dir_all(&gbav).unwrap();
+        std::fs::write(gbav.join("Shrek.gba"), vec![0u8; 0x100]).unwrap();
+        let state = SlotState { clock_set: true, gba_video: other == "Apotris", ..SlotState::default() };
+        write_slot_state(d.path(), &state).unwrap();
+        let mut a = App::boot(d.path());
+        for _ in 0..3 {
+            if a.shelf_stems() != [other] {
+                break;
+            }
+            through(&mut a, Btn::R1);
+            a.apply(slot_input::Action::NextCollection);
+        }
+        assert_ne!(a.shelf_stems(), [other], "{key:?} {other}");
+        hold(&mut a, Btn::Select, 800);
+        through(&mut a, Btn::Select);
+        through(&mut a, key);
+        through(&mut a, Btn::B);
+        assert_eq!(a.shelf_stems(), [other], "{key:?}: the wall is left empty");
+    }
 }
 
 /// Every line whole, at its full size, inside the margins of the narrowest screen, in both styles
@@ -134,7 +195,7 @@ fn every_line_fits_at_its_own_size() {
         return;
     }
     const ROOM: u32 = 640 - 2 * 32;
-    let whys = [EmptyShelf::NoGames, EmptyShelf::AllHidden, EmptyShelf::AllHiddenLocked];
+    let whys = [EmptyShelf::NoGames, EmptyShelf::AllHidden, EmptyShelf::NoCollections];
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
@@ -142,7 +203,7 @@ fn every_line_fits_at_its_own_size() {
             slot_ui::text::set_pixel(pixel);
             let font = slot_ui::text::label_font().unwrap();
             for why in whys {
-                for (i, line) in why.words().iter().enumerate() {
+                for (i, line) in why.words(false).iter().enumerate() {
                     let shown = tr(line);
                     assert!(lang == Lang::En || shown != *line, "{line:?} has no French");
                     let px = if i == 0 { 30.0 } else { 24.0 };
@@ -156,12 +217,12 @@ fn every_line_fits_at_its_own_size() {
                         wrong.push(format!("{lang:?} pixel={pixel} {shown}: {got} px, {want} at {px}"));
                     }
                 }
-                let face = slot_ui::empty_shelf_face(why.words());
-                assert!(face.w <= ROOM + 2 * slot_ui::MENU_PAD, "{why:?}: {} px", face.w);
+                let face = slot_ui::empty_shelf_face(why.words(false));
+                assert!(face.w <= ROOM + 4 * slot_ui::MENU_PAD, "{why:?}: {} px", face.w);
             }
             let toast = slot_ui::toast_face_text(Toast::Collection, &tr("Keep one shelf visible"));
             println!("{lang:?} pixel={pixel} toast: {} px", toast.w);
-            assert!(toast.w <= 640, "{} px of toast", toast.w);
+            assert!(toast.w <= ROOM, "{} px of toast", toast.w);
         }
     }
     slot_ui::text::set_pixel(false);

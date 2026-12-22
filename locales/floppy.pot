@@ -1149,10 +1149,10 @@ msgstr ""
 msgid "Shelf shown"
 msgstr ""
 
-msgid "No games"
+msgid "No games found"
 msgstr ""
 
-msgid "Copy games to Games/"
+msgid "Copy some to Games/GBA, GB..."
 msgstr ""
 
 msgid "or open Gamebit (Settings)"
@@ -1165,6 +1165,15 @@ msgid "Hold SELECT,"
 msgstr ""
 
 msgid "then press SELECT"
+msgstr ""
+
+msgid "No collections"
+msgstr ""
+
+msgid "Change Shelf Mode"
+msgstr ""
+
+msgid "in Settings"
 msgstr ""
 
 msgid "Keep one shelf visible"

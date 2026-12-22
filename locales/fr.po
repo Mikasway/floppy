@@ -1149,11 +1149,11 @@ msgstr "Étagère masquée"
 msgid "Shelf shown"
 msgstr "Étagère réaffichée"
 
-msgid "No games"
-msgstr "Aucun jeu"
+msgid "No games found"
+msgstr "Aucun jeu trouvé"
 
-msgid "Copy games to Games/"
-msgstr "Copiez vos jeux dans Games/"
+msgid "Copy some to Games/GBA, GB..."
+msgstr "Copiez-en dans Games/GBA, GB..."
 
 msgid "or open Gamebit (Settings)"
 msgstr "ou ouvrez Gamebit (Réglages)"
@@ -1166,6 +1166,15 @@ msgstr "Maintenez SELECT,"
 
 msgid "then press SELECT"
 msgstr "puis appuyez sur SELECT"
+
+msgid "No collections"
+msgstr "Aucune collection"
+
+msgid "Change Shelf Mode"
+msgstr "Changez le mode étagère"
+
+msgid "in Settings"
+msgstr "dans les réglages"
 
 msgid "Keep one shelf visible"
 msgstr "Gardez une étagère visible"
