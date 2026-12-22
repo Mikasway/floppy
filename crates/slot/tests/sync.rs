@@ -424,3 +424,19 @@ fn a_save_that_comes_sets_the_old_resume_states_aside() {
     let aside = d.path().join("States/GB/gambatte/Tetris/resume-before.state");
     assert_eq!(std::fs::read(aside).unwrap(), b"old");
 }
+
+#[test]
+fn a_save_that_does_not_land_leaves_the_resume_state_where_it_was() {
+    use slot_store::{Core, Platform, StateRing};
+    let d = tempfile::tempdir().unwrap();
+    let gb = StateRing::new(d.path(), Platform::Gb, Core::Gambatte, "Tetris");
+    gb.write_resume(b"mine").unwrap();
+    std::fs::create_dir_all(d.path().join("Saves")).unwrap();
+    std::fs::write(d.path().join("Saves/GB"), b"").unwrap();
+    assert!(files::put(d.path(), "Saves/GB/Tetris.sav", b"new", 0).is_err());
+    assert!(gb.has_resume(), "refused save");
+    std::fs::remove_file(d.path().join("Saves/GB")).unwrap();
+    write(d.path(), "Saves/GB/Tetris.sav", b"mine", now() - AGO);
+    files::put(d.path(), "Saves/GB/Tetris.srm", b"other", 0).unwrap();
+    assert!(gb.has_resume(), "a .srm the game does not read");
+}

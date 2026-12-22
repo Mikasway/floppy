@@ -118,6 +118,8 @@ const PEEK_OUT_MS: Millis = 200;
 const RESUME_MS: Millis = 300_000;
 /// How long a save the card refused waits before it is tried again.
 const RETRY_SAVES_MS: Millis = 10_000;
+/// Minutes in a row with a new save before the game counts as one that saves without end.
+const SAVE_CHURNS: u8 = 2;
 const SETTLED_MS: Millis = 10_000;
 const BLE_WARM_MS: Millis = 5_000;
 const CARD_CHECK_MS: Millis = 2_000;
@@ -868,8 +870,8 @@ pub struct App {
     marked: bool,
     playing_since: Option<Millis>,
     pending_save: Option<std::thread::JoinHandle<SaveTurn>>,
-    /// The game's save changed at its last minute too: it writes all the time.
-    save_churns: bool,
+    /// Minutes in a row the game's save changed.
+    save_churns: u8,
     held_saves: Arc<HeldSaves>,
     retry_saves_at: Millis,
     eject_write: Option<std::thread::JoinHandle<bool>>,
@@ -1417,7 +1419,7 @@ impl App {
             marked: false,
             playing_since: None,
             pending_save: None,
-            save_churns: false,
+            save_churns: 0,
             held_saves: Arc::default(),
             retry_saves_at: 0,
             eject_write: None,
@@ -3017,7 +3019,8 @@ impl App {
     /// its save when it starts); Favorites and Finished are read again.
     fn take_sync_events(&mut self) {
         use crate::sync::{SyncCmd, SyncEvent};
-        let playing = matches!(self.phase, Phase::Playing { .. });
+        // A save still to be written is newer than the one another console would be given.
+        let playing = matches!(self.phase, Phase::Playing { .. }) || !self.held_saves.is_empty();
         if playing != self.sync_was_playing {
             self.sync_was_playing = playing;
             self.ask_sync(SyncCmd::Playing(playing));
@@ -5009,6 +5012,8 @@ impl App {
             return;
         }
         self.take_pending_save(true);
+        self.held_saves
+            .forget_resume(platform, own, &stem, &self.card_writes);
         let ring = StateRing::new(&root, platform, own, &stem);
         match ring.retire_resume(&format_stamp(self.wall_secs())) {
             Ok(Some(to)) => eprintln!(
@@ -7688,9 +7693,15 @@ impl App {
     /// them anew; in a game the new words come with the next start.
     fn switch_language(&mut self) {
         slot_ui::i18n::set_lang(ui_lang(self.state.language));
+        self.relaunch_for_faces();
+    }
+
+    /// Not with a save the card still refuses: it is only in memory, and the rest of the faces
+    /// can wait for the next start.
+    fn relaunch_for_faces(&mut self) {
         if self.root.is_some() && !matches!(self.phase, Phase::Playing { .. }) {
             self.settle_saves();
-            self.relaunching = true;
+            self.relaunching = self.held_saves.is_empty();
         }
     }
 
@@ -7698,10 +7709,7 @@ impl App {
     /// again to draw them in the new ones.
     fn switch_pixel(&mut self) {
         slot_ui::text::set_pixel(self.state.pixel_ui);
-        if self.root.is_some() && !matches!(self.phase, Phase::Playing { .. }) {
-            self.settle_saves();
-            self.relaunching = true;
-        }
+        self.relaunch_for_faces();
     }
 
     pub fn apply_at(&mut self, action: Action, now: Millis) {
@@ -8723,6 +8731,8 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
+        self.held_saves
+            .forget_resume(self.platform, self.core, stem, &self.card_writes);
         let ring = StateRing::new(root, self.platform, self.core, stem);
         match ring.retire_resume(&format_stamp(self.wall_secs())) {
             Ok(Some(to)) => eprintln!(
@@ -10494,7 +10504,7 @@ impl App {
         if !self.on_shelf() {
             return;
         }
-        self.settle_saves();
+        self.finish_writes();
         let at = self.shelf().index;
         let Some((cart, platform)) = self.shelf_mut().carts.get_mut(at).map(|c| {
             c.read_header();
@@ -10633,7 +10643,7 @@ impl App {
     }
 
     fn flush_eject(&mut self, stem: &str) {
-        self.settle_saves();
+        self.finish_writes();
         let began = std::time::Instant::now();
         let Some(job) = self.save_job(stem, true, "eject") else {
             return;
@@ -10641,7 +10651,7 @@ impl App {
         let got = began.elapsed();
         self.state_writer.flush();
         let flushed = began.elapsed();
-        self.save_churns = false;
+        self.save_churns = 0;
         let slot = self.state.clone();
         let (held, card_writes) = (self.held_saves.clone(), self.card_writes.clone());
         let write = move || {
@@ -15551,11 +15561,17 @@ impl App {
         self.now().saturating_sub(self.dozed_at) >= timeout
     }
 
-    pub fn settle_saves(&mut self) {
+    /// Waits for the writes under way.
+    fn finish_writes(&mut self) {
         self.take_eject_write(true);
         self.state_writer.flush();
         self.shot_writer.flush();
         self.take_pending_save(true);
+    }
+
+    /// [`Self::finish_writes`], then a last try at what the card refused: slot is about to stop.
+    pub fn settle_saves(&mut self) {
+        self.finish_writes();
         if !self.held_saves.is_empty() {
             self.held_saves.retry(&self.card_writes);
         }
@@ -15563,7 +15579,8 @@ impl App {
 
     /// The save thread's word once it is done, or now with `wait`. A save that changed on the
     /// card brings the resume state along: some cores keep the save in their states, and an
-    /// older one would undo it after a power cut. Not for a game that saves without end.
+    /// older one would undo it after a power cut. A game that saves without end waits for the
+    /// five minutes, or for the first minute it stops.
     fn take_pending_save(&mut self, wait: bool) {
         let done = self
             .pending_save
@@ -15573,15 +15590,23 @@ impl App {
             return;
         }
         match self.pending_save.take().map(|h| h.join()) {
-            Some(Ok(SaveTurn::Minute { replaced })) => {
-                if replaced && !self.save_churns {
+            Some(Ok(SaveTurn::Minute { changed })) => {
+                if changed != (self.save_churns >= SAVE_CHURNS) {
                     self.resume_at = self.now();
                 }
-                self.save_churns = replaced;
+                self.save_churns = match changed {
+                    true => self.save_churns.saturating_add(1),
+                    false => 0,
+                };
             }
-            Some(Ok(SaveTurn::Retry { landed: true })) => self.resume_at = self.now(),
+            Some(Ok(SaveTurn::Retry)) if self.save_ahead() => self.resume_at = self.now(),
             _ => {}
         }
+    }
+
+    fn save_ahead(&self) -> bool {
+        self.seated()
+            .is_some_and(|stem| self.held_saves.ahead(self.platform, stem))
     }
 
     fn retry_saves(&mut self) {
@@ -15595,9 +15620,8 @@ impl App {
         self.retry_saves_at = self.now() + RETRY_SAVES_MS;
         let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
         self.save_on_a_thread(move || {
-            SaveTurn::Retry {
-                landed: held.retry(&card),
-            }
+            held.retry(&card);
+            SaveTurn::Retry
         });
     }
 
@@ -15616,8 +15640,13 @@ impl App {
         let (Some(root), Some(snapshot)) = (&self.root, &self.snapshot) else {
             return None;
         };
+        // The save first: a state taken after it is never older than it.
+        let began = std::time::Instant::now();
+        let sav = trusted_sav(snapshot.as_ref(), verb);
+        let hung = sav.is_none() && began.elapsed() >= crate::emu::ANSWER_WAIT;
         let resume = match resume {
             false => Resume::Keep,
+            true if hung => Resume::Missing,
             // The one on the card is the one this core refused: it stays.
             true if !snapshot.resume_trusted() => {
                 eprintln!("slot: {verb}: the core refused the resume it was given, not overwriting the saved one");
@@ -15636,7 +15665,7 @@ impl App {
             platform: self.platform,
             core: self.core,
             stem: stem.to_owned(),
-            sav: trusted_sav(snapshot.as_ref(), verb),
+            sav,
             resume,
             verb,
         })
@@ -15644,11 +15673,17 @@ impl App {
 
     /// The save the card would not take for this game, if any: newer than the one on it.
     pub fn held_sav(&self, platform: Platform, stem: &str) -> Option<Vec<u8>> {
-        self.held_saves.sav(platform, stem)
+        self.held_saves.sav(platform, stem, &self.card_writes)
     }
 
     pub fn held_resume(&self, platform: Platform, core: Core, stem: &str) -> Option<Vec<u8>> {
-        self.held_saves.resume(platform, core, stem)
+        self.held_saves
+            .resume(platform, core, stem, &self.card_writes)
+    }
+
+    /// The resume state on the card would bring back a save older than the held one.
+    pub fn resume_outdated(&self, platform: Platform, stem: &str) -> bool {
+        self.held_saves.ahead(platform, stem)
     }
 
     /// What the card alarm names: the file that is not on the card, and why.
@@ -15674,14 +15709,14 @@ impl App {
             match resume {
                 true => SaveTurn::Other,
                 false => SaveTurn::Minute {
-                    replaced: written.replaced,
+                    changed: written.changed,
                 },
             }
         });
     }
 
     pub fn flush_resume(&mut self) {
-        self.settle_saves();
+        self.finish_writes();
         self.autosave_at = self.now() + AUTOSAVE_MS;
         self.resume_at = self.now() + RESUME_MS;
         if let Some(job) = self.seated().and_then(|s| self.save_job(s, true, "flush")) {
@@ -16541,9 +16576,9 @@ fn pan_step(b: Btn) -> Option<(i32, i32)> {
 /// What the save thread did.
 enum SaveTurn {
     /// The game's save, written on its own.
-    Minute { replaced: bool },
-    /// Another try at what the card refused; `landed` when nothing is left of it.
-    Retry { landed: bool },
+    Minute { changed: bool },
+    /// Another try at what the card refused.
+    Retry,
     Other,
 }
 

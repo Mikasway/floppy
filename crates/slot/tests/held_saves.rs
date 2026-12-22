@@ -157,7 +157,7 @@ fn another_games_save_does_not_hide_the_one_that_failed() {
 }
 
 #[test]
-fn a_save_that_came_meanwhile_is_kept_aside_by_the_retry() {
+fn a_save_that_came_meanwhile_wins_and_the_held_one_is_kept_aside() {
     let d = tempfile::tempdir().unwrap();
     let (held, card) = (HeldSaves::default(), CardWrites::default());
     block(d.path(), "Saves");
@@ -165,8 +165,122 @@ fn a_save_that_came_meanwhile_is_kept_aside_by_the_retry() {
     unblock(d.path(), "Saves");
     persist::write_sav(d.path(), GBA, "Emerald", &[5; 32]).unwrap();
     assert!(held.retry(&card));
+    assert_eq!(sav(d.path()), Some(vec![5; 32]));
+    assert_eq!(kept(d.path()), vec![vec![7; 32]]);
+    assert!(!card.failing());
+}
+
+/// The resume state can be neither read nor replaced, only renamed.
+fn refuse_resume(root: &Path) -> std::path::PathBuf {
+    let dir = root.join("States/GBA/mgba/Emerald");
+    std::fs::create_dir_all(dir.join("resume.state/old")).unwrap();
+    dir
+}
+
+/// The minute writes the save, the next tick its resume state: a card full in between left the
+/// old resume state to undo the save.
+#[test]
+fn a_resume_refused_after_its_save_landed_takes_the_old_one_away() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    persist::write_sav(d.path(), GBA, "Emerald", &[1; 32]).unwrap();
+    let dir = refuse_resume(d.path());
+    held.write(job(d.path(), "Emerald", &[2; 32], Resume::Keep), &card);
+    assert!(dir.join("resume.state").exists());
+    let resume = Resume::Write(vec![3; 64]);
+    assert!(
+        !held
+            .write(job(d.path(), "Emerald", &[2; 32], resume), &card)
+            .ok
+    );
+    assert!(!dir.join("resume.state").exists());
+    assert!(dir.join("resume-before.state").exists());
+    assert!(card.failing(), "the resume state is still only in memory");
+}
+
+#[test]
+fn a_held_resume_state_does_not_undo_a_save_from_another_console() {
+    for launched in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = (HeldSaves::default(), CardWrites::default());
+        block(d.path(), "States");
+        let resume = Resume::Write(vec![1; 64]);
+        held.write(job(d.path(), "Emerald", &[1; 32], resume), &card);
+        unblock(d.path(), "States");
+        slot::sync::files::put(d.path(), "Saves/GBA/Emerald.sav", &[2; 32], 0).unwrap();
+        if launched {
+            assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        }
+        assert!(held.retry(&card));
+        assert_eq!(self::resume(d.path()), None);
+        assert_eq!(sav(d.path()), Some(vec![2; 32]));
+    }
+}
+
+#[test]
+fn a_held_save_does_not_bring_back_one_deleted_meanwhile() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let good: Vec<u8> = (0..1024u32).map(|i| (i % 251) as u8).collect();
+    persist::write_sav(d.path(), GBA, "Emerald", &good).unwrap();
+    // A blank save over a good one wants a copy first: no room for it, nothing is written.
+    std::fs::write(d.path().join("Backups"), b"").unwrap();
+    held.write(job(d.path(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    assert!(card.failing());
+    assert_eq!(sav(d.path()), Some(good));
+    std::fs::remove_file(d.path().join("Saves/GBA/Emerald.sav")).unwrap();
+    assert!(!held.retry(&card), "let go of without a copy");
+    unblock(d.path(), "Backups");
+    assert!(held.retry(&card));
+    assert_eq!(sav(d.path()), None);
+    assert_eq!(kept(d.path()), vec![vec![0; 1024]]);
+}
+
+/// Its own save landing is not one from elsewhere.
+#[test]
+fn a_held_save_and_its_resume_state_both_land() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    block(d.path(), "Saves");
+    block(d.path(), "States");
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(d.path(), "Emerald", &[2; 32], state), &card);
+    assert!(
+        held.ahead(GBA, "Emerald"),
+        "a launch would take the old one"
+    );
+    unblock(d.path(), "Saves");
+    assert!(!held.retry(&card));
+    unblock(d.path(), "States");
+    assert!(held.retry(&card));
+    assert_eq!(sav(d.path()), Some(vec![2; 32]));
+    assert_eq!(resume(d.path()), Some(vec![3; 64]));
+    assert!(kept(d.path()).is_empty());
+}
+
+#[test]
+fn a_resume_state_the_core_refused_does_not_come_back() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    block(d.path(), "States");
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(d.path(), "Emerald", &[2; 32], state), &card);
+    unblock(d.path(), "States");
+    held.forget_resume(GBA, Core::Mgba, "Emerald", &card);
+    assert!(held.retry(&card));
+    assert_eq!(resume(d.path()), None);
+    assert!(!card.failing());
+}
+
+/// A sector gone bad under the old save: neither read nor copied, only renamed.
+#[test]
+fn an_old_save_the_card_cannot_read_does_not_stop_the_new_one() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("Saves/GBA/Emerald.sav");
+    std::fs::create_dir_all(path.join("bad")).unwrap();
+    assert!(persist::read_sav(d.path(), GBA, "Emerald").is_err());
+    persist::write_sav(d.path(), GBA, "Emerald", &[7; 32]).unwrap();
     assert_eq!(sav(d.path()), Some(vec![7; 32]));
-    assert_eq!(kept(d.path()), vec![vec![5; 32]]);
 }
 
 /// Every copy in `Backups/saves`.
@@ -219,7 +333,8 @@ fn an_empty_sav_leaves_the_srm_beside_it_to_be_read() {
     assert_eq!(sav(d.path()), Some(vec![7; 32]));
 }
 
-/// What a cut leaves: the temporary file part-written, the save untouched.
+/// What a cut leaves: the temporary file part-written, the save untouched. A control: writes
+/// were already atomic.
 #[test]
 fn a_cut_while_writing_leaves_the_last_good_save() {
     let d = tempfile::tempdir().unwrap();
@@ -261,8 +376,17 @@ fn a_game_that_saves_all_the_time_does_not_write_its_resume_every_minute() {
     a.settle_saves();
     a.tick_ms(60_020);
     a.settle_saves();
+    // Two saves a minute apart are a player's: both are brought along.
+    let ring = StateRing::new(d.path(), GBA, Core::Mgba, "Emerald");
+    ring.write_resume(b"from the first save").unwrap();
+    *save.lock().unwrap() = vec![3; 32];
+    a.tick_ms(120_050);
+    a.settle_saves();
+    a.tick_ms(120_070);
+    a.settle_saves();
+    assert_eq!(resume(d.path()), Some(vec![3; 64]));
     std::fs::remove_dir_all(d.path().join("States")).unwrap();
-    for (ms, v) in [(120_100, 4), (180_200, 5)] {
+    for (ms, v) in [(180_200, 4), (240_300, 5)] {
         *save.lock().unwrap() = vec![v; 32];
         a.tick_ms(ms);
         a.settle_saves();
@@ -271,6 +395,12 @@ fn a_game_that_saves_all_the_time_does_not_write_its_resume_every_minute() {
         assert_eq!(sav(d.path()), Some(vec![v; 32]));
     }
     assert_eq!(resume(d.path()), None);
+    // It stops: its last save is brought along without waiting for the five minutes.
+    a.tick_ms(300_500);
+    a.settle_saves();
+    a.tick_ms(300_520);
+    a.settle_saves();
+    assert_eq!(resume(d.path()), Some(vec![3; 64]));
 }
 
 #[test]

@@ -50,26 +50,6 @@ pub fn write_resume(
     ring.write_resume(state)
 }
 
-/// Takes the resume state away from the next launch, kept as `resume-before.state` (the last
-/// one only). False when there was none.
-pub fn set_resume_aside(
-    root: &Path,
-    platform: Platform,
-    core: Core,
-    stem: &str,
-) -> std::io::Result<bool> {
-    let dir = root
-        .join("States")
-        .join(platform.dir_name())
-        .join(core.as_str())
-        .join(stem);
-    match std::fs::rename(dir.join("resume.state"), dir.join("resume-before.state")) {
-        Ok(()) => Ok(true),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e),
-    }
-}
-
 /// What became of the save on the card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SavWrite {
@@ -95,10 +75,21 @@ pub fn write_sav(
     if matches!(&old, Ok(Some(old)) if old == sav) {
         return Ok(SavWrite::Same);
     }
-    if old.as_ref().map_or(true, |o| {
-        o.as_ref().is_some_and(|o| save_backup::loses(o, sav))
-    }) {
-        save_backup::keep(root, save_backup::BACKUPS, &sav_name(platform, stem))?;
+    let name = sav_name(platform, stem);
+    match &old {
+        Ok(Some(old)) if save_backup::loses(old, sav) => {
+            save_backup::keep(root, save_backup::BACKUPS, &name)?;
+        }
+        // Whatever the card still gives of it is kept, but it never stops the good one.
+        Err(e) => {
+            eprintln!("slot: {name}: unreadable, replaced: {e}");
+            if let Err(e) = save_backup::keep(root, save_backup::BACKUPS, &name)
+                .or_else(|_| save_backup::move_away(root, &name))
+            {
+                eprintln!("slot: {name}: no copy kept: {e}");
+            }
+        }
+        Ok(_) => {}
     }
     let path = root.join(sav_name(platform, stem));
     if let Some(dir) = path.parent() {

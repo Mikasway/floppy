@@ -18,6 +18,24 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// [`atomic_write`] of another file's bytes, never all in memory.
+pub fn atomic_copy(from: &Path, to: &Path) -> std::io::Result<()> {
+    let tmp = temp_path(to);
+    let copied = File::open(from).and_then(|mut from| {
+        let mut f = File::create(&tmp)?;
+        std::io::copy(&mut from, &mut f)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, to)
+    });
+    if let Err(e) = copied {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    sync_dir(to);
+    Ok(())
+}
+
 pub(crate) fn sync_dir(path: &Path) {
     if let Some(dir) = path.parent() {
         if let Ok(d) = File::open(dir) {

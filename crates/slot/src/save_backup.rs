@@ -1,6 +1,6 @@
 //! Copies of a save put aside in `Backups/` before something else takes its place.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Where a save goes before a blank, cut or unreadable one is replaced on this console.
@@ -8,11 +8,26 @@ pub const BACKUPS: &str = "Backups/saves";
 
 /// Copies `path` (from the root of the card) to `<under>/<date>/<path>`. Nothing to copy is fine.
 pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
-    let bytes = match std::fs::read(root.join(path)) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
-    };
+    let from = root.join(path);
+    match std::fs::metadata(&from) {
+        Ok(_) => slot_store::atomic_copy(&from, &place(root, under, path)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Moves `path` there without reading it, for a file the card no longer reads.
+pub fn move_away(root: &Path, path: &str) -> std::io::Result<()> {
+    std::fs::rename(root.join(path), place(root, BACKUPS, path)?)
+}
+
+/// Writes there a save that never reached `path`.
+pub fn store(root: &Path, path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    slot_store::atomic_write(&place(root, BACKUPS, path)?, bytes)
+}
+
+/// A free name for `path` in `<under>/<date>/`, its folder made.
+fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -30,7 +45,7 @@ pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    slot_store::atomic_write(&to, &bytes)
+    Ok(to)
 }
 
 /// Whether writing `new` over `old` would lose a save: `new` is blank where `old` was not, or

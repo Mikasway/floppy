@@ -10,7 +10,7 @@
 use super::conf::BASES;
 use super::proto;
 use sha2::{Digest, Sha256};
-use slot_store::{Core, Platform};
+use slot_store::{Core, Platform, StateRing};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -251,11 +251,22 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
     if path.starts_with("Saves/") && to.exists() {
         keep_aside(root, path)?;
     }
-    retire_resumes(root, path)?;
-    if let Some(dir) = to.parent() {
-        std::fs::create_dir_all(dir)?;
+    let mut retired = Vec::new();
+    let written = retire_resumes(root, path, &mut retired).and_then(|()| {
+        if let Some(dir) = to.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        slot_store::atomic_write(&to, bytes)
+    });
+    if let Err(e) = written {
+        // The save it goes with is still the one here.
+        for ring in retired {
+            if let Err(e) = ring.bring_resume_back() {
+                eprintln!("slot: sync: {path}: its resume state stays aside: {e}");
+            }
+        }
+        return Err(e);
     }
-    slot_store::atomic_write(&to, bytes)?;
     if mtime > 0 {
         let at = UNIX_EPOCH + Duration::from_secs(mtime);
         if let Ok(f) = std::fs::File::options().write(true).open(&to) {
@@ -279,18 +290,26 @@ pub fn delete(root: &Path, path: &str) -> std::io::Result<()> {
 
 /// The resume states of the game whose save another console replaces: some cores keep the save
 /// in their states, and resuming would put the old one back over the one that just came.
-fn retire_resumes(root: &Path, path: &str) -> std::io::Result<()> {
+fn retire_resumes(root: &Path, path: &str, retired: &mut Vec<StateRing>) -> std::io::Result<()> {
     let ["Saves", system, file] = path.split('/').collect::<Vec<_>>()[..] else {
         return Ok(());
     };
     let Some(stem) = [".sav", ".srm"].iter().find_map(|e| file.strip_suffix(e)) else {
         return Ok(());
     };
+    // A .srm beside a .sav is not the save the game reads.
+    let sav = root.join("Saves").join(system).join(format!("{stem}.sav"));
+    if file.ends_with(".srm") && std::fs::metadata(sav).is_ok_and(|m| m.len() > 0) {
+        return Ok(());
+    }
     let Some(platform) = Platform::ALL.into_iter().find(|p| p.dir_name() == system) else {
         return Ok(());
     };
     for core in Core::ALL {
-        crate::persist::set_resume_aside(root, platform, core, stem)?;
+        let ring = StateRing::new(root, platform, core, stem);
+        if ring.set_resume_aside()? {
+            retired.push(ring);
+        }
     }
     Ok(())
 }

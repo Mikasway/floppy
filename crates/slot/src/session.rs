@@ -655,6 +655,7 @@ impl Session {
         // A save the card refused earlier is still newer than the one on it.
         let held_sav = self.app.held_sav(platform, &stem);
         let held_resume = self.app.held_resume(platform, core, &stem);
+        let outdated = self.app.resume_outdated(platform, &stem);
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
         let join = std::thread::Builder::new()
@@ -664,6 +665,7 @@ impl Session {
                     true => Ok(None),
                     false => match held_resume {
                         Some(state) => Ok(Some(state)),
+                        None if outdated => Ok(None),
                         None => persist::read_resume(&root, platform, core, &stem),
                     },
                 };
