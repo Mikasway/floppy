@@ -642,10 +642,83 @@ fn a_save_only_in_memory_does_not_ask_for_a_repair() {
         a.tick_ms(60_000);
         a.settle_saves();
         a.tick_ms(60_020);
+        // Past what the shelter itself had to say.
+        a.settle_saves();
+        a.tick_ms(76_000);
+        a.settle_saves();
+        a.tick_ms(76_020);
         let want = match sheltered {
             true => Toast::CardRepair,
             false => Toast::CardUnwritable,
         };
         assert_eq!(a.alarm_toast(), Some(want));
     }
+}
+
+/// Too big to fit whatever goes: nothing goes for it.
+#[test]
+fn another_cards_saves_are_not_given_up_for_one_that_cannot_fit() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    block(c.root(), "Saves");
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state), &card);
+    drop(held);
+    let new = Console::new();
+    let (held, card) = boot(&c.place(), new.root());
+    block(new.root(), "States");
+    block(new.root(), "Saves");
+    let huge = Resume::Write(vec![3; 13 << 20]);
+    held.write(job(new.root(), "Ruby", &[8; 17 << 20], huge), &card);
+    assert_eq!(c.files().len(), 2);
+}
+
+/// Cut after the card was given its new identity, before anything else.
+#[test]
+fn a_card_known_by_its_save_is_known_again_after_a_cut() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    refuse(c.root());
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    // As far as the first start goes before it tries the card again.
+    drop(slot::save_shelter::Shelter::open(&c.place(), c.root()));
+    unblock(c.root(), "Backups");
+    c.boot();
+    assert_eq!(sav(c.root()), Some(vec![0; 1024]));
+}
+
+/// The card has no room for the copy: the alarm must not send anyone to look for it.
+#[test]
+fn a_copy_that_was_not_made_is_not_said_to_be_there() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Emerald", &[7; 32], Resume::Keep), &card);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    std::fs::write(c.root().join("Backups"), b"").unwrap();
+    let (held, _) = c.boot();
+    assert_eq!(held.missing().unwrap().cause, "card error");
+    assert_eq!(c.files().len(), 1);
+}
+
+/// It is said once: a card that never gets better must not keep it from the screen.
+#[test]
+fn a_missing_save_is_said_before_the_cards_own_trouble() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let own = tempfile::tempdir().unwrap();
+    std::fs::write(own.path().join("a.save"), b"slot-save 1 cut").unwrap();
+    let (mut a, read_only) = common::app_playing_with_card(d.path(), "Emerald");
+    let dir = own.path().to_owned();
+    a.open_shelter(&Place { dir, lasting: true });
+    read_only.store(true, std::sync::atomic::Ordering::Relaxed);
+    a.tick_ms(60_000);
+    a.tick_ms(60_020);
+    assert_eq!(a.alarm_toast(), Some(Toast::SaveMissing));
+    a.tick_ms(76_000);
+    a.tick_ms(76_020);
+    assert_eq!(a.alarm_toast(), Some(Toast::CardRepair));
 }

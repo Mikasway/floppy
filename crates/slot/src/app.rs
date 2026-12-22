@@ -8449,7 +8449,8 @@ impl App {
         }
         self.retry_saves();
         let unwritable = self.card_writes.failing() || self.card_read_only;
-        let missing = !unwritable && self.held_saves.missing().is_some();
+        // First: it is said once, and the card's own trouble stays.
+        let missing = self.held_saves.missing().is_some();
         if missing {
             let since = *self.missing_since.get_or_insert(self.now());
             if self.now().saturating_sub(since) >= MISSING_MS {
@@ -15720,9 +15721,10 @@ impl App {
 
     /// What the card alarm names: the file that is not on the card, and why.
     pub fn failing_save(&self) -> Option<(String, &'static str)> {
-        if !self.card_writes.failing() && !self.card_read_only {
-            let missing = self.held_saves.missing()?;
-            return Some((slot_store::clean_label(&missing.file?), missing.cause));
+        if let Some(missing) = self.held_saves.missing() {
+            let file = missing.file?;
+            let stem = file.strip_suffix(".sav").unwrap_or(&file);
+            return Some((format!("{}.sav", slot_store::clean_label(stem)), missing.cause));
         }
         self.held_saves.failing()
     }
