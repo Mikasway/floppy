@@ -16,6 +16,11 @@ export function formatSize(bytes: number): string {
   return t(`format.${SIZE_UNITS[u]}`, { n })
 }
 
+/** A size that is always written: nothing left is "0 B", not a blank. */
+export function formatRoom(bytes: number): string {
+  return formatSize(bytes) || i18n.global.t('format.b', { n: 0 })
+}
+
 export function formatRelativeTime(ms: number): string {
   if (!ms || ms <= 0) return ''
   const { t } = i18n.global

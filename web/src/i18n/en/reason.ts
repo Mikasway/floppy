@@ -10,5 +10,13 @@ export default {
   endsBadly: '"{name}" ends with a space or dot, which the card cannot store',
   spaceBeforeExtension: '"{name}" has a space before the extension, which the card cannot store',
   badCharacter: '"{name}" has a character the card cannot store',
+  gone: 'it is no longer on the card',
+  sourceGone: 'it is no longer on the card',
+  taken: 'that name is already taken there',
+  fileExists: 'a file already has that name',
+  topDelete: 'this folder cannot be deleted',
+  topMove: 'this folder cannot be renamed or moved',
+  sameFolder: 'it cannot leave its folder',
   startsWithDot: '"{name}" starts with a dot',
+  busy: 'the console is busy, try again in a moment',
 }

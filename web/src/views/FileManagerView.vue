@@ -3,7 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { listVolumes, type Volume } from '@/api/client'
-import { formatSize } from '@/lib/format'
+import { formatRoom, formatSize } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import { ArrowLeft } from 'lucide-vue-next'
 
@@ -52,8 +52,8 @@ function usedPct(v: Volume): number {
         @click="openVolume(v)"
       >
         <h3 class="text-base font-semibold">{{ $t('tools.sdCard') }}</h3>
-        <p class="mt-1 text-sm text-muted-foreground">
-          {{ $t('tools.volumeFreeOfTotal', { free: formatSize(v.freeBytes), total: formatSize(v.totalBytes) }) }}
+        <p v-if="v.totalBytes" class="mt-1 text-sm text-muted-foreground">
+          {{ $t('tools.volumeFreeOfTotal', { free: formatRoom(v.freeBytes), total: formatSize(v.totalBytes) }) }}
         </p>
         <div class="mt-3 h-1.5 rounded-full bg-muted overflow-hidden">
           <div class="h-full bg-accent" :style="{ width: `${usedPct(v)}%` }" />
