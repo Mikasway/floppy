@@ -27,9 +27,14 @@ impl CardWrites {
     }
 
     pub fn failed(&self, what: &str, e: &std::io::Error) {
+        self.failed_as(what, format!("{what}: {e}"));
+    }
+
+    /// [`Self::failed`] in the caller's words.
+    pub fn failed_as(&self, what: &str, said: String) {
         let mut failures = self.failures();
         failures.retain(|(w, _)| w != what);
-        failures.push((what.to_owned(), format!("{what}: {e}")));
+        failures.push((what.to_owned(), said));
     }
 
     pub fn failing(&self) -> bool {

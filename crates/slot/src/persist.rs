@@ -1,7 +1,9 @@
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use slot_store::{atomic_write, write_slot_state, Core, Platform, SlotState, StateRing};
+use slot_store::{atomic_write, Core, Platform, StateRing};
+
+use crate::save_backup;
 
 pub trait Snapshot {
     fn state(&self) -> Option<Vec<u8>>;
@@ -20,6 +22,7 @@ pub trait Snapshot {
     }
 }
 
+/// Both files, the save first: a resume state the card has no room for never costs the save.
 pub fn flush(
     root: &Path,
     platform: Platform,
@@ -28,55 +31,94 @@ pub fn flush(
     state: Option<&[u8]>,
     sav: Option<&[u8]>,
 ) -> std::io::Result<()> {
-    if let Some(state) = state {
-        let ring = StateRing::new(root, platform, core, stem);
-        if !matches!(ring.read_resume(), Ok(Some(old)) if old == state) {
-            ring.write_resume(state)?;
-        }
-    }
-    if let Some(sav) = sav {
-        write_sav(root, platform, stem, sav)?;
-    }
-    Ok(())
+    let saved = sav.map_or(Ok(SavWrite::Same), |s| write_sav(root, platform, stem, s));
+    let resumed = state.map_or(Ok(()), |s| write_resume(root, platform, core, stem, s));
+    saved.and(resumed)
 }
 
-pub fn eject(
+pub fn write_resume(
     root: &Path,
     platform: Platform,
     core: Core,
     stem: &str,
-    state: Option<&[u8]>,
-    sav: Option<&[u8]>,
-    slot: &SlotState,
+    state: &[u8],
 ) -> std::io::Result<()> {
-    flush(root, platform, core, stem, state, sav)?;
-    let mut slot = slot.clone();
-    slot.cart = None;
-    slot.cart_platform = None;
-    write_slot_state(root, &slot)
+    let ring = StateRing::new(root, platform, core, stem);
+    if matches!(ring.read_resume(), Ok(Some(old)) if old == state) {
+        return Ok(());
+    }
+    ring.write_resume(state)
 }
 
-pub fn write_sav(root: &Path, platform: Platform, stem: &str, sav: &[u8]) -> std::io::Result<bool> {
-    let path = sav_path(root, platform, stem);
-    if let Ok(Some(old)) = read_sav(root, platform, stem) {
-        if old == sav {
-            return Ok(false);
-        }
+/// What became of the save on the card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavWrite {
+    Same,
+    /// The game's first.
+    New,
+    /// It was another one before.
+    Replaced,
+}
+
+/// Writes a game's save. An empty one is never written, and one that would lose the save on the
+/// card (blank, cut short, or the old one unreadable) puts it in `Backups/saves` first.
+pub fn write_sav(
+    root: &Path,
+    platform: Platform,
+    stem: &str,
+    sav: &[u8],
+) -> std::io::Result<SavWrite> {
+    if sav.is_empty() {
+        return Ok(SavWrite::Same);
     }
+    let old = read_sav(root, platform, stem);
+    if matches!(&old, Ok(Some(old)) if old == sav) {
+        return Ok(SavWrite::Same);
+    }
+    let name = sav_name(platform, stem);
+    let mut moved = None;
+    match &old {
+        Ok(Some(old)) if save_backup::loses(old, sav) => {
+            save_backup::keep(root, save_backup::BACKUPS, &name)?;
+        }
+        // Whatever the card still gives of it is kept, but it never stops the good one.
+        Err(e) => {
+            eprintln!("slot: {name}: unreadable, replaced: {e}");
+            if save_backup::keep(root, save_backup::BACKUPS, &name).is_err() {
+                match save_backup::move_away(root, &name) {
+                    Ok(to) => moved = Some(to),
+                    Err(e) => eprintln!("slot: {name}: no copy kept: {e}"),
+                }
+            }
+        }
+        Ok(_) => {}
+    }
+    let path = root.join(sav_name(platform, stem));
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    atomic_write(&path, sav)?;
-    Ok(true)
+    if let Err(e) = atomic_write(&path, sav) {
+        // No room for the new one either: the old one goes back, it may read again.
+        if let Some(moved) = moved {
+            let _ = std::fs::rename(moved, &path);
+        }
+        return Err(e);
+    }
+    Ok(match old {
+        Ok(None) => SavWrite::New,
+        _ => SavWrite::Replaced,
+    })
 }
 
 pub fn read_sav(root: &Path, platform: Platform, stem: &str) -> std::io::Result<Option<Vec<u8>>> {
     let srm = crate::root::saves_dir(root)
         .join(platform.dir_name())
         .join(format!("{stem}.srm"));
-    for path in [sav_path(root, platform, stem), srm] {
+    for path in [root.join(sav_name(platform, stem)), srm] {
         match std::fs::read(&path) {
             Ok(bytes) if bytes.starts_with(RZIP_MAGIC) => return unrzip(&bytes).map(Some),
+            // An empty file holds no save: the RetroArch one beside it may.
+            Ok(bytes) if bytes.is_empty() => {}
             Ok(bytes) => return Ok(Some(bytes)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
@@ -115,8 +157,7 @@ pub fn read_resume(
     StateRing::new(root, platform, core, stem).read_resume()
 }
 
-fn sav_path(root: &Path, platform: Platform, stem: &str) -> PathBuf {
-    crate::root::saves_dir(root)
-        .join(platform.dir_name())
-        .join(format!("{stem}.sav"))
+/// A game's save, from the root of the card.
+pub fn sav_name(platform: Platform, stem: &str) -> String {
+    format!("Saves/{}/{stem}.sav", platform.dir_name())
 }

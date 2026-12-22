@@ -377,8 +377,7 @@ pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
         None => (text::coverage(s.w, tall, &layout), 0..0),
     };
     if let Some(detail) = toast.detail() {
-        let layout = lettering::fit(font, detail, s.w as f32, 1, DETAIL_PX, DETAIL_PX);
-        cov.extend(text::coverage(s.w, DETAIL_H, &layout));
+        cov.extend(detail_line(font, detail));
     }
     if tinted.is_empty() || toast.icon() != Some(Icon::Alert) {
         return haloed(&cov, s.w, tall + detail_h(toast), HUD_INK);
@@ -389,6 +388,62 @@ pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
             false => HUD_INK,
         }
     })
+}
+
+/// [`toast_rect`] for the card alarm, one line taller when it names the file that failed.
+pub fn alarm_rect(canvas: Canvas, toast: Toast, named: bool) -> (f32, f32, f32, f32) {
+    let (x, y, w, h) = toast_rect(canvas, toast);
+    let more = if named { DETAIL_H as f32 } else { 0.0 };
+    (x, y - more / 2.0, w, h + more)
+}
+
+/// The card alarm with a last line naming the file that is not on the card, and why.
+pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
+    let (Some(font), Some((file, cause))) = (text::label_font(), failing) else {
+        return toast_face(toast);
+    };
+    let s = setting(toast);
+    let title = layout_for(font, toast, &toast.text());
+    let mut cov = text::coverage(s.w, s.h, &title);
+    if let Some(detail) = toast.detail() {
+        cov.extend(detail_line(font, detail));
+    }
+    let line = failing_line(font, file, cause);
+    cov.extend(text::coverage(s.w, DETAIL_H, &line));
+    haloed(&cov, s.w, s.h + detail_h(toast) + DETAIL_H, HUD_INK)
+}
+
+/// "game.sav: card full" on one line. Too long, the game's name is cut, never the cause.
+fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
+    let (name, ext) = file.rsplit_once('.').unwrap_or((file, ""));
+    let cause = crate::i18n::tr(cause);
+    let colon = match crate::i18n::lang() {
+        crate::i18n::Lang::Fr => " :",
+        crate::i18n::Lang::En => ":",
+    };
+    let mut kept: Vec<char> = name.chars().collect();
+    let mut cut = "";
+    loop {
+        let name: String = kept.iter().collect();
+        let said = format!("{}{cut}.{ext}{colon} {cause}", name.trim_end());
+        // Laid out with room to spare, then measured: fitting would cut the end of it.
+        let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, DETAIL_PX, DETAIL_PX);
+        let w = layout
+            .lines
+            .iter()
+            .map(|l| lettering::width(font, &layout, l))
+            .fold(0.0, f32::max);
+        if w <= ALARM_W as f32 || kept.pop().is_none() {
+            return layout;
+        }
+        // With the dot of the extension, an ellipsis.
+        cut = "..";
+    }
+}
+
+fn detail_line(font: &fontdue::Font, detail: &str) -> Vec<u8> {
+    let layout = lettering::fit(font, detail, ALARM_W as f32, 1, DETAIL_PX, DETAIL_PX);
+    text::coverage(ALARM_W, DETAIL_H, &layout)
 }
 
 fn beside(

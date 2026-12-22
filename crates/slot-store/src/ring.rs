@@ -9,6 +9,7 @@ pub const RING_MAX: usize = 10;
 const STATE_EXT: &str = "state";
 const THUMB_EXT: &str = "png";
 const RESUME: &str = "resume";
+const ASIDE: &str = "resume-before";
 const REFUSED: &str = "resume-refused";
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -107,6 +108,29 @@ impl StateRing {
         std::fs::rename(&from, &to)?;
         sync_dir(&to);
         Ok(Some(to))
+    }
+
+    /// Takes the resume state away from the next launch, kept as `resume-before.state` (the
+    /// last one only). False when there was none.
+    pub fn set_resume_aside(&self) -> std::io::Result<bool> {
+        self.rename_resume(RESUME, ASIDE)
+    }
+
+    /// Undoes [`Self::set_resume_aside`].
+    pub fn bring_resume_back(&self) -> std::io::Result<bool> {
+        self.rename_resume(ASIDE, RESUME)
+    }
+
+    fn rename_resume(&self, from: &str, to: &str) -> std::io::Result<bool> {
+        let to = self.path(to, STATE_EXT);
+        match std::fs::rename(self.path(from, STATE_EXT), &to) {
+            Ok(()) => {
+                sync_dir(&to);
+                Ok(true)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 
     fn free_refused(&self, stamp: &str) -> PathBuf {

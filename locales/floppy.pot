@@ -1550,3 +1550,12 @@ msgstr ""
 #. template
 msgid "Achievements are on for {}."
 msgstr ""
+
+msgid "card full"
+msgstr ""
+
+msgid "read only"
+msgstr ""
+
+msgid "card error"
+msgstr ""
