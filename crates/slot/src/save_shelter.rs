@@ -94,6 +94,11 @@ struct OnDisk {
 }
 
 impl OnDisk {
+    /// Nothing to write for `kept`.
+    fn holds(&self, head: &str, kept: &Kept) -> bool {
+        self.head == head && (Arc::ptr_eq(&self.bytes, &kept.bytes) || self.bytes == kept.bytes)
+    }
+
     fn is_state(&self) -> bool {
         self.head.contains("\nkind resume\n")
     }
@@ -126,7 +131,7 @@ pub struct Shelter {
     others: Vec<Other>,
     /// Files that did not read: moved away before another takes their name.
     unread: BTreeSet<String>,
-    /// This card's, that could not be given its new identity.
+    /// This card's, given or not an identity the card itself never got.
     nameless: Vec<(String, Kept)>,
     mounted: fn(&Path) -> bool,
 }
@@ -219,6 +224,8 @@ impl Shelter {
             if let Err(e) = write_id(root, id) {
                 eprintln!("slot: shelter: {CARD_ID}: {e}");
                 shelter.card = None;
+            } else {
+                shelter.nameless.clear();
             }
         }
         // The ones with a name first.
@@ -260,7 +267,8 @@ impl Shelter {
             };
             self.ours.insert(name.clone(), on_disk);
             let named = here == card || self.rename(&name, &here, &kept);
-            if !named {
+            if here != card {
+                let name = if named { name_of(&here, &kept) } else { name };
                 self.nameless.push((name, kept.clone()));
             }
             out.kept.push(kept);
@@ -281,8 +289,11 @@ impl Shelter {
             Some(here) if !state && !copied.contains(&here) => {
                 // That card may never come back, or this is it, its identity lost.
                 match save_backup::store(&self.root, &what, &kept.bytes) {
-                    Ok(()) => {
-                        out.miss(file, IN_BACKUPS);
+                    Ok(new) => {
+                        // One found there was said when it was made.
+                        if new {
+                            out.miss(file, IN_BACKUPS);
+                        }
                         other.copied = true;
                         let copied = [copied, vec![here]].concat();
                         let noted = whole(&head(&card, &copied, &kept), &kept.bytes);
@@ -372,8 +383,9 @@ impl Shelter {
             // Nothing goes for what would not fit even then.
             let stay = self.others.iter().filter(|o| !o.gives_way(state));
             let stay: u64 = stay.map(|o| o.len).sum();
-            let there = self.ours.contains_key(&names[i]);
-            let room = there || self.reachable(state, len) != Some(false);
+            let there = self.ours.get(&names[i]);
+            let room = there.is_some_and(|f| f.holds(&head(&card, &[], kept), kept))
+                || self.reachable(state, len) != Some(false);
             if room && stay + saves + states + len <= MAX && (!state || states + len <= MAX_STATES)
             {
                 while !fits(&self.others) && self.drop_other(state) {}
@@ -445,10 +457,7 @@ impl Shelter {
 
     fn write(&mut self, name: &str, card: &str, kept: &Kept) -> Result<()> {
         let head = head(card, &[], kept);
-        let same = |f: &OnDisk| {
-            f.head == head && (Arc::ptr_eq(&f.bytes, &kept.bytes) || f.bytes == kept.bytes)
-        };
-        if self.ours.get(name).is_some_and(same) {
+        if self.ours.get(name).is_some_and(|f| f.holds(&head, kept)) {
             return Ok(());
         }
         std::fs::create_dir_all(&self.dir)?;
@@ -727,8 +736,13 @@ pub fn mounted_in(mounts: &str, root: &Path) -> bool {
 
 #[cfg(target_os = "linux")]
 fn mounted(root: &Path) -> bool {
+    mounted_from(Path::new("/proc/mounts"), root)
+}
+
+/// [`mounted_in`], from the file the system lists its mounts in.
+pub fn mounted_from(mounts: &Path, root: &Path) -> bool {
     let real = root.canonicalize().unwrap_or_else(|_| root.to_owned());
-    let there = std::fs::read_to_string("/proc/mounts").is_ok_and(|m| mounted_in(&m, &real));
+    let there = std::fs::read_to_string(mounts).is_ok_and(|m| mounted_in(&m, &real));
     if !there {
         eprintln!("slot: shelter: {}: no card mounted there", root.display());
     }

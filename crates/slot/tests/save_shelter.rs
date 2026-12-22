@@ -12,7 +12,7 @@ use slot::audio::StubSink;
 use slot::card_log::CardWrites;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
-use slot::save_shelter::{mounted_in, Place};
+use slot::save_shelter::{mounted_from, mounted_in, Place};
 use slot::server::Space;
 use slot::session::Session;
 use slot_input::Action;
@@ -1020,4 +1020,146 @@ fn every_save_that_goes_to_backups_is_said() {
     }
     said.sort();
     assert_eq!(said, ["Emerald.sav", "Ruby.sav"]);
+}
+
+/// The way Linux lists them, card in then card out.
+#[test]
+fn the_card_is_looked_for_where_the_system_lists_its_mounts() {
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("mounts");
+    let sys = "/dev/root / squashfs ro,relatime 0 0\n\
+        devtmpfs /dev devtmpfs rw,relatime,size=490468k,nr_inodes=122617,mode=755 0 0\n\
+        proc /proc proc rw,relatime 0 0\n\
+        tmpfs /tmp tmpfs rw,relatime 0 0\n\
+        /dev/mmcblk0p6 /data ext4 rw,relatime,data=ordered 0 0\n";
+    let card = "/dev/mmcblk0p7 /mnt/sdcard vfat rw,noatime,fmask=0022,errors=remount-ro 0 0\n";
+    let spaced = "/dev/mmcblk1p1 /mnt/My\\040card exfat rw,noatime 0 0\n";
+    let on = |text: &str, root: &str| {
+        std::fs::write(&file, text).unwrap();
+        mounted_from(&file, Path::new(root))
+    };
+    assert!(on(&format!("{sys}{card}"), "/mnt/sdcard"));
+    assert!(!on(sys, "/mnt/sdcard"));
+    assert!(on(&format!("{sys}{spaced}"), "/mnt/My card"));
+    assert!(!on(&format!("{sys}{spaced}"), "/mnt/My"));
+    assert!(!mounted_from(
+        &d.path().join("none"),
+        Path::new("/mnt/sdcard")
+    ));
+}
+
+/// Room for a small file and not for a big one.
+fn room_for_a_small_one(_: &Path) -> Space {
+    Space {
+        total: 64 << 20,
+        free: (4 << 20) + 4096,
+        largest: None,
+    }
+}
+
+/// One file got the new identity, another could not: neither the card nor the next start know
+/// that identity.
+#[test]
+fn a_file_renamed_before_another_could_not_be_does_not_come_back_later() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    refuse(c.root());
+    let big: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(c.root().join("Saves/GBA/Ruby.sav"), &big).unwrap();
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    held.write(job(c.root(), "Ruby", &[0; 100_000], Resume::Keep), &card);
+    assert_eq!(c.files().len(), 2);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    unblock(c.root(), "Backups");
+    let place = Place {
+        space: room_for_a_small_one,
+        ..c.place()
+    };
+    let (held, card) = boot(&place, c.root());
+    assert_eq!(sav(c.root()), Some(vec![0; 1024]));
+    assert!(!c.root().join("Config/card-id.txt").exists());
+    held.write(job(c.root(), "Emerald", &[6; 1024], Resume::Keep), &card);
+    held.write(job(c.root(), "Ruby", &[6; 100_000], Resume::Keep), &card);
+    drop(held);
+    let (held, _) = c.boot();
+    assert_eq!(held.missing(), None, "a newer one is there");
+    assert_eq!(sav(c.root()), Some(vec![6; 1024]));
+    assert!(c.files().is_empty());
+}
+
+/// 2 MiB left to slot beside 13 MiB of another card's.
+fn a_little_more_beside(dir: &Path) -> Space {
+    Space {
+        total: 64 << 20,
+        free: ((19 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
+        largest: None,
+    }
+}
+
+/// It has a file there already: a bigger one needs its room all the same.
+#[test]
+fn a_save_that_grows_gives_nothing_up_for_nothing() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    block(c.root(), "Saves");
+    let state = Resume::Write(vec![3; 3 << 20]);
+    held.write(job(c.root(), "Emerald", &[7; 10 << 20], state), &card);
+    drop(held);
+    let new = Console::new();
+    std::fs::write(new.root().join("Backups"), b"").unwrap();
+    let place = Place {
+        space: a_little_more_beside,
+        ..c.place()
+    };
+    let (held, card) = boot(&place, new.root());
+    block(new.root(), "Saves");
+    let grown = |len| job(new.root(), "Ruby", &vec![8; len], Resume::Keep);
+    held.write(grown(1 << 20), &card);
+    assert_ne!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files().len(), 3);
+    held.write(grown(5 << 20), &card);
+    assert_eq!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files().len(), 3);
+}
+
+/// The card gets no identity to note the copy under: it is still said once.
+#[test]
+fn another_cards_save_is_said_once_while_nothing_can_be_renamed() {
+    let dead = Console::new();
+    let (held, card) = dead.boot();
+    block(dead.root(), "Saves");
+    held.write(job(dead.root(), "Ruby", &[8; 32], Resume::Keep), &card);
+    drop(held);
+    let c = Console::new();
+    let (held, card) = boot(&dead.place(), c.root());
+    held.let_go_missing();
+    refuse_after_backups(c.root());
+    held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
+    drop(held);
+    // As if that copy had never been made.
+    unblock(c.root(), "Backups");
+    let no_room = Place {
+        space: full,
+        ..dead.place()
+    };
+    let lost = dead.files().len();
+    assert_eq!(lost, 2);
+    let mut said = 0;
+    for _ in 0..3 {
+        let _ = std::fs::remove_file(c.root().join("Config/card-id.txt"));
+        let (held, _) = boot(&no_room, c.root());
+        while held.missing().is_some() {
+            held.let_go_missing();
+            said += 1;
+        }
+    }
+    assert_eq!(said, 1);
+}
+
+/// [`refuse`], the copies made so far gone.
+fn refuse_after_backups(root: &Path) {
+    let _ = std::fs::remove_dir_all(root.join("Backups"));
+    refuse(root);
 }

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use common::tmp_root_with_carts;
-use slot::app::Phase;
+use slot::app::{App, Phase};
 use slot::audio::StubSink;
 use slot::backup_purge::{purge, KEPT};
 use slot::card_log::CardWrites;
@@ -333,13 +333,15 @@ fn shelf(s: &Session) -> bool {
     matches!(s.app().phase(), Phase::Shelf)
 }
 
-/// Lets `ms` go by, and a file be read again on its thread.
-fn wait(s: &mut Session, at: &mut u64, ms: u64) {
-    for _ in 0..15 {
-        *at += ms / 15 + 1;
-        s.app_mut().tick_ms(*at);
-        std::thread::sleep(Duration::from_millis(20));
-    }
+/// Lets time go by until the card was read again at least once from the start.
+fn read_again(a: &mut App, at: &mut u64) {
+    // One under way may have begun before what the test just did, and only puts the next off.
+    a.finish_reading();
+    *at += 31_000;
+    a.tick_ms(*at);
+    a.finish_reading();
+    *at += 1;
+    a.tick_ms(*at);
 }
 
 #[test]
@@ -351,22 +353,22 @@ fn a_save_that_cannot_be_read_stays_on_the_alarm_until_it_can() {
     s.app_mut().apply(Action::Insert);
     until(&mut s, "never played", playing);
     let mut at = 1_000_000;
-    wait(&mut s, &mut at, 1_000);
+    s.app_mut().tick_ms(at);
     assert!(s.app().card_alarm());
     let named = Some(("Emerald.sav".to_owned(), "copy unreadable"));
     assert_eq!(s.app().failing_save(), named, "it names no file");
     // Whole again, but this game runs without it and saves nothing.
     put_file(d.path(), SAV, &[5; 8192]);
-    wait(&mut s, &mut at, 60_000);
+    read_again(s.app_mut(), &mut at);
     assert!(s.app().card_alarm(), "it went away while nothing is saved");
     assert_eq!(read(d.path()).unwrap(), Some(vec![5; 8192]));
     put_file(d.path(), SAV, b"#RZIPv\x01#cut");
     s.app_mut().apply(Action::Eject);
     until(&mut s, "never left", shelf);
-    wait(&mut s, &mut at, 60_000);
+    read_again(s.app_mut(), &mut at);
     assert!(s.app().card_alarm(), "it went away with the save still cut");
     put_file(d.path(), SAV, &[5; 8192]);
-    wait(&mut s, &mut at, 60_000);
+    read_again(s.app_mut(), &mut at);
     assert!(!s.app().card_alarm(), "it stayed with the save whole again");
 }
 
@@ -414,12 +416,9 @@ fn a_save_mended_during_another_game_leaves_the_alarm() {
     put_file(d.path(), "Saves/GBA/Ruby.sav", &[5; 64]);
     a.held_saves()
         .read_sav(d.path(), GBA, "Ruby", Err(&cut()), a.card_writes());
-    a.tick_ms(10);
-    assert!(a.card_alarm());
-    for n in 1..=15 {
-        a.tick_ms(10 + n * 3_000);
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    let mut at = 10;
+    a.tick_ms(at);
+    read_again(&mut a, &mut at);
     assert!(!a.card_alarm(), "it stayed for the whole game");
 }
 

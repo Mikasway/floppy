@@ -22,12 +22,12 @@ pub fn move_away(root: &Path, path: &str) -> std::io::Result<PathBuf> {
     std::fs::rename(root.join(path), &to).map(|()| to)
 }
 
-/// Writes there a save that never reached `path`, unless it is there already.
-pub fn store(root: &Path, path: &str, bytes: &[u8]) -> std::io::Result<()> {
+/// Writes there a save that never reached `path`, unless it is there already: false then.
+pub fn store(root: &Path, path: &str, bytes: &[u8]) -> std::io::Result<bool> {
     if stored(root, path, bytes) {
-        return Ok(());
+        return Ok(false);
     }
-    slot_store::atomic_write(&place(root, BACKUPS, path)?, bytes)
+    slot_store::atomic_write(&place(root, BACKUPS, path)?, bytes).map(|()| true)
 }
 
 fn stored(root: &Path, path: &str, bytes: &[u8]) -> bool {
