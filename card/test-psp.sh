@@ -65,13 +65,32 @@ touch "$CARD/Config/psp-pause-menu"
 play
 grep -qx '1' "$TMP/pause-menu" || fail "the card marker did not enable the Floppy pause menu"
 grep -qx '0' "$TMP/resume-state" || fail "the pause menu alone enabled state resume"
-touch "$CARD/Config/psp-resume-state"
-play
-grep -qx '1' "$TMP/resume-state" || fail "the resume marker did not enable state resume"
-rm "$CARD/Config/psp-pause-menu"
-play
+# Resume needs both markers and Floppy's "resume on insert" setting. With resume off, Floppy's own
+# states go (an old one must never be resumed later); the player's numbered states always stay.
+STATES="$CARD/Saves/PSP/PPSSPP_STATE"
+resume_state() { # MARKERS SETTING EXPECTED
+	rm -f "$CARD/Config/psp-pause-menu" "$CARD/Config/psp-resume-state" "$CARD/Config/slot.state"
+	case "$1" in *m*) touch "$CARD/Config/psp-pause-menu" ;; esac
+	case "$1" in *r*) touch "$CARD/Config/psp-resume-state" ;; esac
+	[ -z "$2" ] || printf 'version=1\nresume_insert=%s\nresume_power_on=1\n' "$2" > "$CARD/Config/slot.state"
+	echo own > "$STATES/ULES01367_1.00.floppy-resume.ppst"
+	echo mine > "$STATES/ULES01367_1.00_0.ppst"
+	play
+	grep -qx "$3" "$TMP/resume-state" || fail "resume was $(cat "$TMP/resume-state") with markers '$1' and resume_insert '$2'"
+	[ "$(cat "$STATES/ULES01367_1.00_0.ppst")" = mine ] || fail "a state of the player's was touched"
+	if [ "$3" = 1 ]; then
+		[ -f "$STATES/ULES01367_1.00.floppy-resume.ppst" ] || fail "Floppy's own state went while resume is on"
+	else
+		[ ! -e "$STATES/ULES01367_1.00.floppy-resume.ppst" ] \
+			|| fail "Floppy's own state stayed with markers '$1' and resume_insert '$2'"
+	fi
+}
+resume_state m 1 0
+resume_state mr 1 1
+resume_state mr 0 0
+resume_state mr "" 0
+resume_state r 1 0
 grep -qx '0' "$TMP/pause-menu" || fail "removing the marker did not restore the usual pause menu"
-grep -qx '0' "$TMP/resume-state" || fail "state resume was enabled without the Floppy pause menu"
 
 # slot's shortcuts, added once to what PPSSPP maps (its controls.ini has CRLF lines and a BOM).
 setup

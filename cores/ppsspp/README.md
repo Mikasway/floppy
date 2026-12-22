@@ -57,10 +57,17 @@ backup and undo controls, cheats when enabled in Settings, and the shader
 picker under Display layout & effects. State slot backups use PPSSPP's
 Savestate slot backups setting and live beside the manual states.
 
-With the panel enabled, `Config/psp-resume-state` loads the newest state for the
-game on launch. A game without a state boots normally. Remove the resume marker
-to use PPSSPP's configured auto-load behavior, or remove the panel marker to
-also restore the regular PPSSPP pause menu.
+Resume is off unless the card has both `Config/psp-pause-menu` and
+`Config/psp-resume-state`, and Floppy's "resume on insert" setting is on
+(`resume_insert=1` in `Config/slot.state`). Then Eject first writes Floppy's own
+state for the game, `<game>.floppy-resume.ppst` in `PPSSPP_STATE`, apart from the
+numbered slots: the player's states are never written or loaded by it. The next
+launch loads that state, shows "Auto Load Savestate", and deletes it, so a session
+that ends another way (power cut, crash) starts the game as usual. A missing or
+unreadable state also starts the game as usual, never from another state. With
+resume off, `psp.sh` deletes those files, so an old one is never resumed later.
+slot does not tell `psp.sh` when it asks for a clean start of one game, so PPSSPP
+still resumes then. Without the panel marker, PPSSPP is unchanged.
 
 The cmake options that are not obvious:
 
