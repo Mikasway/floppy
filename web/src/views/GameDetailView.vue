@@ -2,11 +2,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { uploadGameArt, fetchGameArt, deleteGameArt, deleteGame, getGame, renameGame, StaleListError, type GameDetail } from '@/api/client'
+import { fetchGameArt, deleteGameArt, deleteGame, getGame, renameGame, StaleListError, type GameDetail } from '@/api/client'
+import { uploadGameArt } from '@/api/gameUpload'
 import { platformName, platformRoute } from '@/api/platforms'
 import { cartAspect } from '@/lib/coverMode'
 import { useCartImage } from '@/composables/useCartImage'
 import { confirm } from '@/lib/confirm'
+import { uploadErrorText } from '@/lib/uploadError'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { toast } from '@/lib/toast'
 import Button from '@/components/ui/Button.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -92,6 +95,7 @@ async function reloadRow() {
   game.value = await getGame(props.tag, romId.value)
 }
 
+const uploadError = ref('')
 const labelInput = ref<HTMLInputElement | null>(null)
 
 async function onLabelPicked(event: Event) {
@@ -99,11 +103,12 @@ async function onLabelPicked(event: Event) {
   const file = el.files?.[0]
   el.value = ''
   if (!file) return
+  uploadError.value = ''
   try {
     await uploadGameArt(props.tag, romId.value, file)
     await reloadRow()
-  } catch {
-    error.value = t('game.artUploadFailed')
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('game.artUploadFailed'))
   }
 }
 
@@ -187,6 +192,8 @@ onMounted(loadGame)
         <Breadcrumbs :items="crumbs" />
         <Dropdown class="shrink-0" :items="actionItems" />
       </div>
+
+      <ErrorNote v-if="uploadError" class="mb-4">{{ uploadError }}</ErrorNote>
 
       <div ref="hero" class="relative rounded-xl overflow-hidden bg-card">
         <template v-if="cartSrc">

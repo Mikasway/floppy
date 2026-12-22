@@ -1,4 +1,4 @@
-import { authHeaders, buildPath, listVolumes, request } from '@/api/client'
+import { authHeaders, buildPath, listVolumes, refusalOf, request } from '@/api/client'
 
 const RETRY_MS = 2000
 const GIVE_UP_MS = 120_000
@@ -9,9 +9,9 @@ const STATUS_MS = 15_000
 /** No byte leaves the browser for this long: the link is dead, even if nobody said so. */
 const STALL_MS = 30_000
 /** Everything is sent: the console still has to write it to the card. */
-const WRITE_MS = 180_000
+export const WRITE_MS = 180_000
 
-export type UploadFailure = 'space' | 'lost' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
+export type UploadFailure = 'space' | 'tooBig' | 'lost' | 'cut' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
 
 export class UploadError extends Error {
   readonly kind: UploadFailure
@@ -49,13 +49,15 @@ export async function ensureRoom(files: File[]): Promise<void> {
   if (need > card.freeBytes) throw new UploadError('space', '', need, card.freeBytes)
 }
 
-function failure(status: number, body: string): Error {
+export function failure(status: number, body: string): Error {
   if (status === 409 || status === 503) return new Interrupted(true)
   let message = ''
   try {
     message = JSON.parse(body).error ?? ''
   } catch {}
-  return new UploadError(status === 507 ? 'space' : 'refused', message)
+  if (status === 507) return new UploadError('space')
+  if (status === 413) return new UploadError('tooBig')
+  return new UploadError('refused', message)
 }
 
 async function received(path: string, signal: AbortSignal): Promise<{ from: number; done: boolean }> {
@@ -108,7 +110,7 @@ function pause(signal: AbortSignal): Promise<void> {
   })
 }
 
-async function readable(file: File, from: number, length: number): Promise<Uint8Array> {
+export async function readable(file: File, from: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
   try {
     return new Uint8Array(await file.slice(from, from + length).arrayBuffer())
   } catch {
@@ -145,7 +147,7 @@ async function sendFile(path: string, file: File, signal: AbortSignal, { onProgr
       return
     } catch (e) {
       if (signal.aborted) throw new UploadError('cancelled')
-      if (e instanceof UploadError || (e instanceof Error && e.message === 'Unauthorized')) throw e
+      if (e instanceof UploadError || refusalOf(e)) throw e
       // A file gone from this computer looks like a cut link too.
       await readable(file, Math.max(0, best), 1)
       silentSince ||= Date.now()

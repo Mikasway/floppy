@@ -2,7 +2,10 @@
 import { onMounted, onActivated, onDeactivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { listGameGuides, downloadGameGuide, uploadGameGuide, deleteGameGuide, type GameFile } from '@/api/client'
+import { listGameGuides, downloadGameGuide, deleteGameGuide, type GameFile } from '@/api/client'
+import { uploadGameGuide } from '@/api/gameUpload'
+import { uploadErrorText } from '@/lib/uploadError'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { confirm } from '@/lib/confirm'
 import { formatSize, formatRelativeTime as formatWhen } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
@@ -19,6 +22,7 @@ function openGuide(f: GameFile) {
 const entries = ref<GameFile[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
+const uploadError = ref('')
 const busy = ref(false)
 
 const isActive = ref(true)
@@ -45,12 +49,12 @@ async function picked(event: Event) {
   el.value = ''
   if (!file) return
   busy.value = true
-  error.value = null
+  uploadError.value = ''
   try {
     await uploadGameGuide(props.tag, props.id, file)
     await load()
-  } catch {
-    error.value = t('game.uploadFailed')
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('game.uploadFailed'))
   } finally {
     busy.value = false
   }
@@ -87,6 +91,8 @@ onMounted(load)
         <Upload class="h-4 w-4 mr-1.5" /> {{ $t('common.upload') }}
       </Button>
     </Teleport>
+
+    <ErrorNote v-if="uploadError">{{ uploadError }}</ErrorNote>
 
     <p class="text-sm text-foreground/60">{{ $t('game.guidesTxtOnly') }}</p>
 
