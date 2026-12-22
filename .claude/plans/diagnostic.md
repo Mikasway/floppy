@@ -16,11 +16,11 @@ Base console-build bdc48d53. Branche claude/diagnostic-35ad. Plan validé par l'
 - Le code du serveur web vit dans la mémoire de la porte (`gate.rs`) ; il n'est écrit dans aucun journal.
 
 ## Tâches
-- [ ] `crates/slot/src/diagnostic_mask.rs` : masquage, testable seul (`tests/diagnostic_mask.rs`)
-- [ ] `crates/slot/src/diagnostic.rs` : rapport pur à partir de faits (`tests/diagnostic.rs`)
-- [ ] `crates/slot/src/server/diagnostic.rs` : collecte sur la carte + route `GET /api/diagnostic` (derrière la porte), `Reply::Text`
-- [ ] `tests/server_diagnostic.rs` : 401 sans code, rapport avec code, secrets absents
-- [ ] exemple `art-work/diagnostic/exemple.txt` relu ligne à ligne
+- [x] `crates/slot/src/diagnostic_mask.rs` : masquage, testable seul (`tests/diagnostic_mask.rs`)
+- [x] `crates/slot/src/diagnostic.rs` : rapport pur à partir de faits (`tests/diagnostic.rs`)
+- [x] `crates/slot/src/server/diagnostic.rs` : collecte sur la carte + route `GET /api/diagnostic` (derrière la porte), `Reply::Text`
+- [x] `tests/server_diagnostic.rs` : 401 sans code, rapport avec code, secrets absents
+- [x] exemple `art-work/diagnostic/exemple.txt` relu ligne à ligne
 - [ ] relectures reviewer + security-reviewer (« chercher ce qui fuit »)
 - [ ] PR vers console-build, CI verte
 
@@ -28,3 +28,9 @@ Base console-build bdc48d53. Branche claude/diagnostic-35ad. Plan validé par l'
 web/ (bouton), écran console, envoi automatique, rotation des journaux.
 
 ## Décisions
+- 2026-12-22 rapport en français seul — il est lu par le propriétaire, pas par la console — si faux : libellés à traduire, un fichier.
+- 2026-12-22 noms de jeux gardés (annoncé en tête du rapport) — sans eux « dernier lancement raté » ne sert à rien — si faux : masquer le segment après Roms/.
+- 2026-12-22 toute valeur de Config/*.conf|*.toml est un secret connu, sans liste de clés — une clé ajoutée plus tard est couverte d'office — coût : une valeur banale d'un futur .conf trouerait des lignes de journaux.
+- 2026-12-22 valeurs de moins de 3 caractères et nombres de moins de 5 chiffres non masqués par valeur — le trou désignerait la valeur — reste le filet des formes (clé=valeur).
+- 2026-12-22 round 1 : reviewer FAIL (test du PIN), security FAIL (pseudos Bluetooth, trous dans le texte fixe) — corrigés en b46cd963 : seul le texte venu des journaux passe au masque, code de la requête masqué, pseudos, IPv6, formes échappées, plafonds.
+- 2026-12-22 non traités, assumés : HEAD fabrique le rapport entier ; « état : connecté » presque toujours vrai puisque la demande arrive par le réseau ; un jeu en cours de chargement serait classé raté.
