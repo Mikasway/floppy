@@ -167,6 +167,10 @@ const LEAKS: &[(&str, &[&str])] = &[
     ("listening on [fe80::a691:b1ff:fe0c:5e7f]:2003", &["fe80", "a691", "5e7f"]),
     ("src=fe80::1 dst=::1", &["fe80", "::1"]),
     ("user: Jean Dupont, retry in 5 s", &["Jean", "Dupont"]),
+    ("listening on [::ffff:192.168.1.42]:2003", &["192", "168.1.42"]),
+    ("wifi-pass=hunter4 user_pass: hunter5", &["hunter4", "hunter5"]),
+    ("host: livebox, session: abcdef", &["livebox", "abcdef"]),
+    ("slot: romm: server: nas.local is down, host: nas2", &["nas.local", "nas2"]),
     ("wrong pin 7391 from the phone", &["7391"]),
     ("slot: server: pin 7391 wrong, PIN: 7391, code 7391.", &["7391"]),
     ("the password hunter3 was refused", &["hunter3"]),
@@ -209,6 +213,8 @@ fn what_is_not_private_is_kept() {
         "slot: update: std::io::Error: No such file or directory (os error 2)",
         "slot: server: 10 wrong PINs, new devices wait for a new one",
         "external psp: back, exit code: 139",
+        "slot: server: worker thread failed to start: e",
+        "slot: gfx: video pass unavailable: no shader",
         "20:02:11: update: 1.4.1 to 1.4.2, 1:02:03 later",
         "slot: boot: 7391000 bytes, 17391 frames, 73910 ms",
     ] {
@@ -305,13 +311,24 @@ fn a_hole_does_not_give_the_value_away() {
 #[test]
 fn only_the_private_keys_of_a_settings_file_are_secrets() {
     let mut mask = Mask::new();
+    let keys = ["NickName", "MacAddress"];
     mask.private_keys(
-        "[SystemParam]\nNickName = Zorglub\nMacAddress = a4:91:b1:0c:5e:7f\niLanguage = french\nproAdhocServer = adhoc.chezmoi.example\n",
+        "[SystemParam]\nNickName = Zorglub\nMacAddress = a4:91:b1:0c:5e:7f\niLanguage = french\nReportingHost = default\n",
+        &keys,
     );
+    // As PPSSPP writes it when nobody chose a nickname.
+    let mut fresh = Mask::new();
+    fresh.private_keys("NickName = PPSSPP\nReportingHost = default\n", &keys);
+    for line in [
+        "slot: psp: PPSSPP is marked broken, playing on the core",
+        "slot: audio default at 48000 Hz",
+    ] {
+        assert_eq!(fresh.apply(line), line);
+    }
     assert_eq!(mask.apply("language french"), "language french");
     for (line, secret) in [
         ("hello Zorglub!", "Zorglub"),
-        ("joining adhoc.chezmoi.example", "chezmoi"),
+        ("wlan a4:91:b1:0c:5e:7f", "0c:5e"),
     ] {
         assert!(!mask.apply(line).contains(secret), "{line}");
     }
@@ -344,4 +361,26 @@ fn the_web_access_code_is_masked_where_it_stands_alone() {
         mask.apply("17391 frames, 73910 ms"),
         "17391 frames, 73910 ms"
     );
+}
+
+/// A known value that is also a word of the line (`nick`, `heard`) takes the key away with it:
+/// what the key named must go too.
+#[test]
+fn a_known_value_inside_a_key_does_not_uncover_what_the_key_named() {
+    for known in ["Nick", "Han", "Ble", "Heard", "jean"] {
+        let mut mask = Mask::new();
+        mask.secret(known);
+        for (line, secret) in [
+            ("slot: invite: heard session 0007 at 81 ms, nickname \"Camille\"", "Camille"),
+            ("slot: invite: ble nickname \"Camille\" from a4:91:b1:0c:5e:7f at 600 ms", "Camille"),
+            (
+                "slot: invite: ble advert from a4:91:b1:0c:5e:7f at 600 ms, handed out at once, nickname \"Camille\"",
+                "Camille",
+            ),
+            ("login jean password: hunter2", "hunter2"),
+        ] {
+            let out = mask.apply(line);
+            assert!(!out.contains(secret), "{known}: {out:?}");
+        }
+    }
 }

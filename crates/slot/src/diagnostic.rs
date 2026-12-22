@@ -104,6 +104,13 @@ pub fn report(facts: &Facts, mask: &Mask) -> String {
     out.push_str(MASKED);
     out.push_str(".\nLe rapport cite des noms de jeux. Relis-le avant de l'envoyer.\n");
 
+    if mask.shows_nothing() {
+        out.push_str(
+            "Journaux masqués en entier : un fichier de configuration de la carte est trop gros,\n",
+        );
+        out.push_str("illisible ou trop rempli pour dire ce qui est privé.\n");
+    }
+
     title(&mut out, "VERSION");
     line(
         &mut out,
@@ -254,8 +261,8 @@ fn shown(mask: &Mask, text: &str) -> String {
         None => (text, true),
     };
     let masked = mask.apply(&kept.replace('\n', " "));
-    // Cut before the mask saw its end, and short enough now to show that end.
-    if !whole && masked.chars().count() <= LINE_MAX {
+    // Cut before the mask saw its end: what is left there may be half a secret.
+    if !whole {
         return MASKED.to_string();
     }
     cut(&masked)

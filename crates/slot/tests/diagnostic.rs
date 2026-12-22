@@ -282,4 +282,20 @@ fn a_line_too_long_to_mask_whole_is_not_shown_by_its_end() {
     let text = report(&facts, &mask());
     assert!(!text.contains("rmm_"), "{text}");
     assert!(!text.contains("Zx8"), "{text}");
+    // Long enough after the mask for its end to be shown, with half a password there.
+    let words = "mot ".repeat(55);
+    let long = format!("{} {words}tartiflette du 74", "a1".repeat(1920));
+    facts.logs.current = Some(format!("{long} failed"));
+    let text = report(&facts, &mask());
+    assert!(!text.contains("tartif"), "{text}");
+}
+
+#[test]
+fn a_report_that_shows_no_log_says_why() {
+    let mut mask = mask();
+    mask.distrust();
+    let text = report(&facts(), &mask);
+    assert!(text.contains("Journaux masqués en entier"), "{text}");
+    assert!(!text.contains("Wipeout"), "{text}");
+    assert!(text.contains("  RomM : configuré"), "{text}");
 }

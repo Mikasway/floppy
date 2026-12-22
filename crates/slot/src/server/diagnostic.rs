@@ -27,6 +27,7 @@ const SCREEN_MODES: &str = "/sys/class/graphics/fb0/modes";
 const SCREEN_SIZE: &str = "/sys/class/graphics/fb0/virtual_size";
 const BASEOS_CONF: &str = "/run/baseos.conf";
 const PPSSPP_INI: &str = "Saves/PSP/SYSTEM/ppsspp.ini";
+const PPSSPP_PRIVATE: [&str; 3] = ["NickName", "MacAddress", "proAdhocServer"];
 const PSP_BROKEN: &str = "System/PPSSPP/broken";
 
 pub fn download(root: &Path, req: &Request, measure: Measure) -> Reply {
@@ -95,8 +96,11 @@ fn mask(root: &Path) -> Mask {
     feed(Path::new(BASEOS_CONF));
     // Files of plain settings with a private value or two among them.
     mask.secret(&read_slot_state(root).nickname);
-    if let Some(text) = small(&root.join(PPSSPP_INI)) {
-        mask.private_keys(&text);
+    let ini = root.join(PPSSPP_INI);
+    match small(&ini) {
+        Some(text) => mask.private_keys(&text, &PPSSPP_PRIVATE),
+        None if ini.exists() => mask.distrust(),
+        None => {}
     }
     mask
 }

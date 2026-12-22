@@ -28,10 +28,10 @@ const BARE_MAC: usize = 12;
 
 /// Values of a config file that are settings, not secrets, and the words every log line starts
 /// with: masked, they would leave a report nobody can read and a hole that names its value.
-const PLAIN: [&str; 25] = [
+const PLAIN: [&str; 28] = [
     "true", "false", "yes", "no", "on", "off", "none", "null", "auto", "http", "https", "any",
     "wpa-psk", "enabled", "slot", "floppy", "romm", "wifi", "sync", "update", "server", "emu",
-    "core", "save", "card",
+    "core", "save", "card", "ppsspp", "default", "psp",
 ];
 
 /// Around a known value, everything up to one of these goes with it: the words beside a secret
@@ -59,6 +59,11 @@ const STRONG: [&str; 19] = [
     "username",
     "email",
     "credentials",
+];
+
+/// Said before a value with no sign between them: `Bearer abc`, `pin 7391`.
+const AHEAD: [&str; 9] = [
+    "bearer", "basic", "digest", "pin", "password", "passwd", "psk", "token", "secret",
 ];
 
 /// A strong key written in one word with what it belongs to: `devpassword`, `ratoken`.
@@ -195,17 +200,22 @@ impl Mask {
         }
     }
 
-    /// A file of settings that holds a few private values among many plain ones: only those
-    /// whose key says so are secrets.
-    pub fn private_keys(&mut self, text: &str) {
+    /// A file of settings that holds a few private values among many plain ones: only the
+    /// values of `keys` are secrets.
+    pub fn private_keys(&mut self, text: &str, keys: &[&str]) {
         for line in text.lines() {
             let Some((key, value)) = line.split_once(['=', ':']) else {
                 continue;
             };
-            if key_kind(key.trim()).is_some() {
+            if keys.iter().any(|k| k.eq_ignore_ascii_case(key.trim())) {
                 self.secret(value);
             }
         }
+    }
+
+    /// Nothing of a log is shown: the report says so, in its own words.
+    pub fn shows_nothing(&self) -> bool {
+        self.flooded
     }
 
     fn json(&mut self, value: &serde_json::Value) {
@@ -271,6 +281,11 @@ impl Mask {
                     let after = i + known.len();
                     let start = low[done..i].rfind(EDGES).map_or(done, |p| done + p + 1);
                     let end = low[after..].find(EDGES).map_or(low.len(), |p| after + p);
+                    // A key swallowed here would no longer mask the value that follows it.
+                    let key = low[start..end]
+                        .split(|c: char| !in_name(c))
+                        .any(|word| key_kind(word).is_some());
+                    let end = if key { low.len() } else { end };
                     out.push_str(&line[done..start]);
                     out.push_str(MASKED);
                     done = end;
@@ -480,6 +495,7 @@ fn keys(line: &str) -> String {
             _ => i,
         };
         let sign = blank(closed);
+        let colon = chars.get(sign) == Some(&':');
         let value = match chars.get(sign) {
             Some('=' | ':') => blank(sign + 1),
             _ => {
@@ -508,9 +524,15 @@ fn keys(line: &str) -> String {
                 .position(|c| c.is_whitespace())
                 .map_or(chars.len(), |n| value + n),
         };
-        // `server: 10 wrong PINs`: a small number after a word that also starts log lines.
-        let small = end - value < NUMBER_MIN && chars[value..end].iter().all(char::is_ascii_digit);
-        if kind == Key::Word && small {
+        // `server: 10 wrong PINs`, `server: worker thread failed`: these words also start log
+        // lines. After a colon, only what looks like an address or an identifier is masked.
+        let found = &chars[value..end];
+        let small = found.len() < NUMBER_MIN && found.iter().all(char::is_ascii_digit);
+        let word = name.eq_ignore_ascii_case("server")
+            && colon
+            && !matches!(chars[value], '"' | '\'')
+            && found.iter().all(|c| c.is_alphabetic());
+        if kind == Key::Word && (small || word) {
             out.extend(&chars[value..end]);
             i = end;
             continue;
@@ -571,8 +593,7 @@ fn words(line: &str) -> String {
             .trim_matches(|c: char| !c.is_alphanumeric())
             .to_lowercase();
         let hide = hide_next || word.contains("://") || word.contains('@');
-        hide_next = matches!(bare.as_str(), "bearer" | "basic" | "digest")
-            || STRONG.contains(&bare.as_str());
+        hide_next = AHEAD.contains(&bare.as_str());
         out.push_str(if hide { MASKED } else { word });
     }
     out
@@ -595,6 +616,13 @@ fn addresses(line: &str) -> String {
             Some(len) => {
                 out.push_str(MASKED);
                 i += len;
+                // `::ffff:192.168.1.42`: the IPv4 address at the end of an IPv6 one.
+                if b.get(i) == Some(&b'.') {
+                    i += b[i..]
+                        .iter()
+                        .take_while(|c| c.is_ascii_digit() || **c == b'.')
+                        .count();
+                }
             }
             None => {
                 let c = line[i..].chars().next().unwrap_or(' ');
