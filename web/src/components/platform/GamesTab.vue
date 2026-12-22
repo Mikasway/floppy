@@ -2,7 +2,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { getGames, uploadFiles, renameGame, deleteGame, StaleListError, type GameRow } from '@/api/client'
+import { getGames, renameGame, deleteGame, StaleListError, type GameRow } from '@/api/client'
+import { ensureRoom, uploadFiles } from '@/api/upload'
+import { useFreeSpace } from '@/composables/useFreeSpace'
+import { isLost, uploadErrorText } from '@/lib/uploadError'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Progress from '@/components/ui/Progress.vue'
@@ -204,6 +207,7 @@ async function onDelete() {
       error.value = t('platform.deleteFailed')
     }
   } finally {
+    refreshFree()
     deletePromptOpen.value = false
     purge.value = false
     endSelection()
@@ -215,26 +219,41 @@ const uploadProgress = ref(0)
 const uploadName = ref('')
 const uploadCurrent = ref(0)
 const uploadTotal = ref(0)
+const uploadWaiting = ref(false)
+const { refresh: refreshFree } = useFreeSpace()
 
 async function doUpload(files: File[]) {
   if (!files.length || uploading.value) return
   uploading.value = true
   error.value = null
   uploadTotal.value = files.length
+  uploadCurrent.value = 1
+  uploadName.value = files[0]!.name
+  uploadProgress.value = 0
+  uploadWaiting.value = false
+  let sent = 0
   try {
+    await ensureRoom(files)
     for (let i = 0; i < files.length; i++) {
       const file = files[i]!
       uploadCurrent.value = i + 1
       uploadName.value = file.name
       uploadProgress.value = 0
-      const { promise } = uploadFiles('roms', [props.tag], [file], pct => { uploadProgress.value = pct })
+      const { promise } = uploadFiles('roms', [props.tag], [file], {
+        onProgress: pct => { uploadProgress.value = pct },
+        onWaiting: waiting => { uploadWaiting.value = waiting },
+      })
       await promise
+      sent++
     }
     await reload()
-  } catch {
-    error.value = t('platform.romUploadFailed')
+  } catch (e) {
+    // With the console gone, reloading would leave for the login page and hide why.
+    if (sent && !isLost(e)) await reload()
+    error.value = uploadErrorText(e, t('platform.romUploadFailed'))
   } finally {
     uploading.value = false
+    refreshFree()
   }
 }
 
@@ -314,7 +333,7 @@ onBeforeUnmount(() => {
         <span class="text-foreground font-medium truncate">
           {{ uploadName }}<span v-if="uploadTotal > 1" class="text-foreground/60 font-normal"> {{ $t('platform.uploadCount', { current: uploadCurrent, total: uploadTotal }) }}</span>
         </span>
-        <span class="font-mono text-foreground/60 ml-2 shrink-0">{{ uploadProgress }}%</span>
+        <span class="text-foreground/60 ml-2 shrink-0" :class="{ 'font-mono': !uploadWaiting }">{{ uploadWaiting ? $t('upload.waiting') : `${uploadProgress}%` }}</span>
       </div>
       <Progress :value="uploadProgress" />
     </div>

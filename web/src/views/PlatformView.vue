@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { platformName, VIDEO_HOME, VIDEO_TAG } from '@/api/platforms'
+import FreeSpace from '@/components/FreeSpace.vue'
 import Dropdown from '@/components/ui/Dropdown.vue'
 import type { DropdownItem } from '@/components/ui/Dropdown.vue'
 import BiosSlot from '@/components/platform/BiosSlot.vue'
@@ -67,7 +68,8 @@ const actionItems = computed<DropdownItem[]>(() => {
   <div class="mx-auto max-w-[1600px] p-6 space-y-6">
     <div class="flex flex-wrap items-center gap-3">
       <Breadcrumbs :items="crumbs" />
-      <div class="sm:ml-auto">
+      <div class="flex items-center gap-3 sm:ml-auto">
+        <FreeSpace v-if="actionItems.length" class="order-last sm:order-none" />
         <Dropdown v-if="actionItems.length" :items="actionItems" />
       </div>
     </div>

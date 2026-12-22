@@ -2,7 +2,7 @@
 //! end of a legend keeps the footer's edge margin.
 
 use slot_ui::i18n::{set_lang, tr, Lang};
-use slot_ui::text::set_pixel;
+use slot_ui::text::{label_font, set_pixel};
 use slot_ui::{
     footer_ink, legend_ink, lettering, picking_legend_faces, quick_label_face, quick_legend_faces,
     QuickRow, UndoFace, HINT_EDGE, MENU_PAD, QUICK_EDGE, QUICK_LABEL_X,
@@ -98,4 +98,33 @@ fn every_footer_button_keeps_the_same_edge_margin() {
         }
     }
     set_pixel(false);
+}
+
+/// The labels of the shelf's controls are all lettered at the menus' 30 px: « Marquer comme
+/// terminé (X maintenu) » was too long for the margins and came out at 23.
+#[test]
+fn the_shelf_controls_are_lettered_at_one_size() {
+    if ran_alone("the_shelf_controls_are_lettered_at_one_size") {
+        return;
+    }
+    let mut wrong = Vec::new();
+    for lang in [Lang::Fr, Lang::En] {
+        set_lang(lang);
+        for pixel in [false, true] {
+            set_pixel(pixel);
+            let font = label_font().unwrap();
+            for row in QuickRow::SHELF_KEYS {
+                let at_30 = lettering::fit(font, row.label(), 4096.0, 1, 30.0, 30.0);
+                let line = at_30.lines.first().unwrap();
+                let want = lettering::width(font, &at_30, line).ceil() as u32;
+                let got = quick_label_face(row, true).w - 2 * MENU_PAD;
+                println!("{lang:?} pixel={pixel} {line}: {got} px");
+                if got.abs_diff(want) > 1 {
+                    wrong.push(format!("{lang:?} pixel={pixel} {line}: {got} px wide, {want} at 30 px"));
+                }
+            }
+        }
+    }
+    set_pixel(false);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

@@ -131,7 +131,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Every shortcut goes back to its default.", "Chaque raccourci reprend sa valeur par défaut."),
     ("Existing", "Existant"),
     ("Finished", "Terminé"),
-    ("Mark as Finished (Hold X)", "Marquer comme terminé (X maintenu)"),
+    ("Finished (Hold X)", "Terminé (X maintenu)"),
     ("Cheats", "Cheats"),
     ("Cheat on", "Cheat activé"),
     ("Cheat off", "Cheat désactivé"),

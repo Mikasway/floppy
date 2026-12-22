@@ -1016,7 +1016,7 @@ impl QuickRow {
             | QuickRow::ShelfForget
             | QuickRow::CollPrev
             | QuickRow::CollNext => self.carousel_action().map_or("", CarouselAction::label),
-            QuickRow::ShelfFinish => "Mark as Finished (Hold X)",
+            QuickRow::ShelfFinish => "Finished (Hold X)",
             QuickRow::ChooseFrench => "Français",
             QuickRow::ChooseEnglish => "English",
             QuickRow::ScreenNes => "NES",

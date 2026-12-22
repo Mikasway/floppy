@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteFile, downloadToDisk, listFiles, uploadFiles } from '@/api/client'
+import { deleteFile, downloadToDisk, listFiles } from '@/api/client'
+import { uploadFiles } from '@/api/upload'
+import { uploadErrorText } from '@/lib/uploadError'
 import { biosFile, platformName } from '@/api/platforms'
 import { confirm } from '@/lib/confirm'
 import { formatSize } from '@/lib/format'
@@ -15,6 +17,7 @@ const name = computed(() => biosFile(props.tag))
 const platform = computed(() => platformName(props.tag))
 const size = ref<number | null>(null)
 const busy = ref(false)
+const waiting = ref(false)
 const dragOver = ref(false)
 const error = ref<string | null>(null)
 const input = ref<HTMLInputElement>()
@@ -25,12 +28,13 @@ async function load() {
 
 async function run(job: () => Promise<unknown>, failed: string) {
   busy.value = true
+  waiting.value = false
   error.value = null
   try {
     await job()
     await load()
-  } catch {
-    error.value = failed
+  } catch (e) {
+    error.value = uploadErrorText(e, failed)
   } finally {
     busy.value = false
   }
@@ -38,8 +42,8 @@ async function run(job: () => Promise<unknown>, failed: string) {
 
 function store(file: File | undefined) {
   if (!file) return
-  const named = new File([file], name.value, { type: file.type })
-  run(() => uploadFiles('bios', [], [named]).promise, t('fileSlot.uploadFailed'))
+  const named = new File([file], name.value, { type: file.type, lastModified: file.lastModified })
+  run(() => uploadFiles('bios', [], [named], { onWaiting: w => { waiting.value = w } }).promise, t('fileSlot.uploadFailed'))
 }
 
 function picked(event: Event) {
@@ -113,6 +117,7 @@ onMounted(() => run(async () => {}, t('fileSlot.loadFailed')))
     </div>
 
     <p class="text-sm text-muted-foreground">{{ $t('platform.biosNote') }}</p>
+    <p v-if="busy && waiting" class="text-sm text-muted-foreground">{{ $t('upload.waiting') }}</p>
     <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
   </div>
 </template>

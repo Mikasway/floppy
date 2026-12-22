@@ -48,6 +48,81 @@ fn both_faces_draw_every_letter_slot_says() {
     }
 }
 
+/// The string literals of a Rust source, comments and characters left out, `\u{..}` read.
+fn literals(src: &str) -> Vec<String> {
+    let c: Vec<char> = src.chars().collect();
+    let (mut out, mut i) = (Vec::new(), 0);
+    while i < c.len() {
+        match (c[i], c.get(i + 1)) {
+            ('/', Some('/')) => i += c[i..].iter().take_while(|&&x| x != '\n').count(),
+            ('\'', Some('\\')) => i += 3 + c[i + 3..].iter().take_while(|&&x| x != '\'').count(),
+            ('\'', Some(_)) if c.get(i + 2) == Some(&'\'') => i += 2,
+            ('"', _) => {
+                let mut s = String::new();
+                i += 1;
+                while i < c.len() && c[i] != '"' {
+                    if c[i] == '\\' && c[i + 1] == 'u' {
+                        let hex: String = c[i + 3..].iter().take_while(|&&x| x != '}').collect();
+                        s.extend(u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32));
+                        i += 3 + hex.len();
+                    } else if c[i] == '\\' {
+                        i += 1;
+                    } else {
+                        s.push(c[i]);
+                    }
+                    i += 1;
+                }
+                out.push(s);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
+fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// Words put together in the code are in no table: the shelf's « GAME BOY \u{b7} 1/1 TERMINÉS »
+/// was drawn with a question mark. Every letter outside ASCII written in a string is in the fonts.
+#[test]
+fn every_face_draws_the_letters_written_in_the_code() {
+    // A core option's own value, and the sticker's copyright line, printed in the label font.
+    const NOT_IN_PIXELS: [&str; 2] = ["GBC Dark Green \u{2192}A", "\u{a9} 2026 BRANDON T. KOWALSKI"];
+    let mut files = Vec::new();
+    for krate in ["slot", "slot-ui"] {
+        sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(krate).join("src"), &mut files);
+    }
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for file in files {
+        for s in literals(&std::fs::read_to_string(&file).unwrap()) {
+            if NOT_IN_PIXELS.contains(&s.as_str()) {
+                continue;
+            }
+            for c in s.to_uppercase().chars().filter(|c| !c.is_ascii() && !c.is_whitespace()) {
+                seen += 1;
+                for face in [Face::Title, Face::Small, Face::Tall] {
+                    if !lettering::has_glyph(face, c) {
+                        wrong.push(format!("{face:?} lacks {c:?} of {s:?} ({})", file.display()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 100, "only {seen} letters read");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Each lit pixel of the font is a whole square of `scale` screen pixels on the font's grid:
 /// nothing between two of its pixels, nothing soft.
 #[test]
@@ -149,13 +224,14 @@ fn every_fit_lands_on_a_whole_size() {
 #[test]
 fn an_accent_over_a_menu_line_is_never_cut() {
     pixel_mode(true, || {
-        for word in ["\u{c9}cran", "R\u{e9}glages", "\u{c0} propos"] {
+        for (word, over) in [("\u{c9}cran", 4), ("R\u{e9}glages", 4), ("\u{c0} propos", 3)] {
             let face = menu_face(word);
             let inked =
                 |y: &u32| (0..face.w).any(|x| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
             let rows: Vec<u32> = (0..face.h).filter(inked).collect();
-            // T3 x2: the accent's three rows and the row under it, the capitals, the shadow.
-            let whole = 4 * 2 + 10 * 2 + 2;
+            // T3 x2: the accent's three rows and the row under it (none on the A), the capitals,
+            // the shadow.
+            let whole = over * 2 + 10 * 2 + 2;
             assert_eq!(rows.last().unwrap() - rows[0] + 1, whole, "{word}: cut");
         }
     });
@@ -434,19 +510,29 @@ fn t3_letters_never_touch_their_neighbours() {
 }
 
 /// An accented capital keeps a free row between its accent and the letter, and its accent
-/// three rows tall (É, È, Ê told apart at a glance).
+/// three rows tall (É, È, Ê told apart at a glance). The À's stands on the letter: over its
+/// rounded top a free row read as a gap.
 #[test]
 fn a_t3_accent_is_three_rows_over_a_free_one() {
     for face in T3_FACES {
-        for c in ['\u{c9}', '\u{c8}', '\u{ca}', '\u{c0}', '\u{d4}'] {
+        for (c, want) in [('\u{c9}', -2), ('\u{c8}', -2), ('\u{ca}', -2), ('\u{c0}', -1), ('\u{d4}', -2)] {
             let rows: Vec<i32> = lettering::glyph_pixels(face, c)
                 .into_iter()
                 .map(|p| p.1)
                 .filter(|&y| y < 0)
                 .collect();
             let (top, bottom) = (*rows.iter().min().unwrap(), *rows.iter().max().unwrap());
-            assert_eq!((top, bottom), (-4, -2), "{face:?} {c:?}");
+            assert_eq!((top, bottom), (want - 2, want), "{face:?} {c:?}");
         }
+    }
+}
+
+/// The À's accent stands on its letter in every face, the small ones' values included.
+#[test]
+fn the_grave_of_an_a_stands_on_its_letter() {
+    for face in [Face::Title, Face::Small, Face::Tall] {
+        let lowest = lettering::glyph_pixels(face, '\u{c0}').into_iter().map(|p| p.1).filter(|&y| y < 0).max();
+        assert_eq!(lowest, Some(-1), "{face:?}");
     }
 }
 

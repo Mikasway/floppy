@@ -9933,7 +9933,8 @@ impl App {
         }
         let check = if front_checked { unselect } else { select };
         let mut legends = vec![cancel, check];
-        let mut alphas = vec![1.0, 1.0];
+        // Nothing to select on a card with no game.
+        let mut alphas = vec![1.0, if shelf.carts.is_empty() { PICK_DIM_ALPHA } else { 1.0 }];
         if !self.kid_locked() {
             legends.push(visibility);
             alphas.push(1.0);

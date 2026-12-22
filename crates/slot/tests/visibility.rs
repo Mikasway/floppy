@@ -409,3 +409,33 @@ fn the_visibility_legends_stand_in_one_row_at_their_own_size() {
     }
     slot_ui::text::set_pixel(false);
 }
+
+/// A card with no game: Select held asked the empty shelf for its front cart and stopped the app.
+/// Every key of the mode leaves it standing, with no cart drawn, and B goes back to the shelf.
+#[test]
+fn select_held_on_a_card_with_no_game_shows_an_empty_shelf() {
+    let d = tmp_root_with_carts(&[]);
+    let mut a = boot_with(d.path(), SlotState::default());
+    dress(&mut a);
+    assert!(a.shelf_stems().is_empty());
+    for visibility in [false, true] {
+        common::hold(&mut a, Btn::Select, 800);
+        if visibility {
+            press(&mut a, Btn::Select);
+        }
+        assert!(a.edit().is_some(), "visibility={visibility}: Select held opened nothing");
+        for btn in [
+            Btn::A, Btn::X, Btn::Y, Btn::Start, Btn::Up, Btn::Down, Btn::Left, Btn::Right, Btn::R1, Btn::L1,
+        ] {
+            let lit = strengths(&a);
+            assert!(lit.len() > 1, "visibility={visibility}: {lit:?}");
+            assert!(lit.iter().any(|&(_, alpha)| alpha < 1.0), "visibility={visibility}: A is not dimmed, {lit:?}");
+            press(&mut a, btn);
+            a.update(1.0 / 60.0);
+            assert_eq!(a.picked_count(), Some(0), "visibility={visibility} {btn:?}");
+        }
+        press(&mut a, Btn::B);
+        assert!(a.edit().is_none(), "visibility={visibility}: B did not leave");
+        drawn(&a);
+    }
+}

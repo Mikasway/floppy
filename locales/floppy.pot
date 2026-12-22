@@ -396,7 +396,7 @@ msgstr ""
 msgid "Finished"
 msgstr ""
 
-msgid "Mark as Finished (Hold X)"
+msgid "Finished (Hold X)"
 msgstr ""
 
 msgid "Cheats"
