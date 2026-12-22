@@ -30,7 +30,14 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
 
 - 2026-12-22 Page : pas de nombre d'essais restants, le serveur ne le donne pas et le message suffit. Les cases restent actives après un blocage, pour taper le nouveau PIN sans recharger.
 - 2026-12-22 Page : un envoi de la fiche coupé ne se reprend pas tout seul, la page dit de renvoyer le fichier. Un envoi lent va jusqu'au bout : il ne compte comme coupé que si plus rien ne bouge (30 s, ou 3 minutes une fois tout envoyé), comme les gros envois.
-- 2026-12-22 Page en anglais dans cette PR ; le français complet, langue prise du navigateur, est une seconde PR (décision de l'orchestrateur).
+- 2026-12-22 Page en anglais dans cette PR ; le français complet est une seconde PR (décision de l'orchestrateur).
+
+## Page en français (lot `acces-web-fr`, seconde PR)
+- [x] Tous les textes dans `web/src/i18n/fr`, la langue est celle du navigateur, anglais pour toute autre. Aucun réglage. Un texte manquant dans une langue empêche le build.
+- [x] Tailles, âges de fichiers, avertissement de sauvegarde et refus de la console traduits. Les refus restent envoyés en anglais par le serveur : `lib/consoleReason.ts` les reconnaît, un refus inconnu s'affiche tel quel.
+- [x] Mise en page à 390 px : tuiles sur une colonne et recherche sur sa ligne, dans les deux langues, parce que le français y débordait.
+- [x] Envoi de la fiche coupé alors que la console répond encore (ses 8 connexions prises) : la page dit « occupée » sur un 503, « envoi interrompu » si elle répond normalement, et ne parle du Wi-Fi que si elle ne répond plus.
+- 2026-12-22 Vocabulaire de la console (`locales/fr.po`) : étiquette, cadre, états, récupérer, vouvoiement. « Fichiers » et « Sauv. » (tableau) pour tenir à 390 px.
 
 ## Suivi, hors lot
 - Préexistant, lu dans le code et non reproduit : `createFolder`, `moveFile` et `deleteFile` de `web/src/api/client.ts` ignorent un refus ; un `.sav` de 0 octet remplace la sauvegarde ; un inconnu peut occuper les 8 connexions en envoyant un octet de temps en temps.

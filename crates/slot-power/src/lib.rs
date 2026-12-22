@@ -88,6 +88,11 @@ pub trait Platform: Send {
         None
     }
 
+    /// Where saves the card refuses can wait, off the card.
+    fn save_shelter(&self) -> Option<PathBuf> {
+        None
+    }
+
     fn card_kernel_lines(&self) -> Vec<String> {
         Vec::new()
     }

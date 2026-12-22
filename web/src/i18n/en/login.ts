@@ -8,4 +8,6 @@ export default {
   locked: 'Too many wrong PINs.',
   reopen: 'Close Gamebit on the console and open it again, then enter the new PIN.',
   enterPin: 'Enter the PIN shown on the console.',
+  confirmPin: 'Is this the PIN shown on the console?',
+  connect: 'Connect',
 }

@@ -485,6 +485,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("A file is missing", "Il manque un fichier"),
     ("This file can't be read", "Fichier illisible"),
     ("Copy it to the card again", "Copiez-le à nouveau sur la carte"),
+    ("don't turn off", "ne pas éteindre"),
+    ("copy unreadable", "copie illisible"),
+    ("A save is missing", "Sauvegarde manquante"),
+    ("Your last progress did not come back", "La dernière progression manque"),
+    ("in Backups/saves", "dans Backups/saves"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

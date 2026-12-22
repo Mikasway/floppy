@@ -11,7 +11,7 @@ const STALL_MS = 30_000
 /** Everything is sent: the console still has to write it to the card. */
 const WRITE_MS = 180_000
 
-export type UploadFailure = 'space' | 'tooBig' | 'wrongType' | 'lost' | 'cut' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
+export type UploadFailure = 'space' | 'tooBig' | 'wrongType' | 'lost' | 'cut' | 'interrupted' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
 
 export class UploadError extends Error {
   readonly kind: UploadFailure

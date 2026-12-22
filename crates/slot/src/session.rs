@@ -19,6 +19,7 @@ use crate::input::Pad;
 use crate::persist;
 use crate::prefetch::Prefetch;
 use crate::print_scene::Cue;
+use crate::save_shelter::Place;
 
 pub struct Session {
     root: PathBuf,
@@ -50,8 +51,17 @@ impl Session {
     }
 
     pub fn boot_with(root: PathBuf, sink: Box<dyn AudioSink>) -> Self {
+        Self::boot_sheltered(root, sink, None)
+    }
+
+    /// `shelter` is where the saves the card refuses wait off the card.
+    pub fn boot_sheltered(root: PathBuf, sink: Box<dyn AudioSink>, shelter: Option<Place>) -> Self {
+        let app = App::boot(&root);
+        if let Some(shelter) = &shelter {
+            app.open_shelter(shelter);
+        }
         let mut session = Session {
-            app: App::boot(&root),
+            app,
             root,
             emu: None,
             launches: 0,
@@ -656,6 +666,7 @@ impl Session {
         // retry is writing it.
         self.app.finish_writes();
         let held_sav = self.app.held_sav(platform, &stem);
+        let from_card = held_sav.is_none();
         let held_resume = self.app.held_resume(platform, core, &stem);
         let outdated = self.app.resume_outdated(platform, core, &stem);
         let chosen = self.app.gb_colors();
@@ -702,6 +713,7 @@ impl Session {
                     player,
                     palette_live: palette.is_some(),
                     sav,
+                    from_card,
                     resume,
                     switched,
                 }
@@ -729,6 +741,9 @@ impl Session {
         self.app.set_palette_live(loaded.palette_live);
         self.app.set_named_core(loaded.opened.named);
         let ring = self.sink.ring();
+        if let (true, Ok(sav)) = (loaded.from_card, &loaded.sav) {
+            self.app.saw_save(sav.as_deref());
+        }
         let sav = self.app.card_read("save", loaded.sav);
         let resume = self.app.card_read("resume", loaded.resume);
         let (sav_unread, resume_unread) = (sav.is_none(), resume.is_none());
@@ -810,6 +825,8 @@ struct Loaded {
     player: Option<u8>,
     palette_live: bool,
     sav: std::io::Result<Option<Vec<u8>>>,
+    /// Not one the card has yet to take.
+    from_card: bool,
     resume: std::io::Result<Option<Vec<u8>>>,
     switched: bool,
 }

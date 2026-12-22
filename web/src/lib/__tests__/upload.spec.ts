@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureRoom, uploadFiles, UploadError } from '@/api/upload'
 import { listVolumes, refusalOf, setConnectionErrorHandler } from '@/api/client'
 import { useFreeSpace } from '@/composables/useFreeSpace'
+import { i18n } from '@/i18n'
 import { uploadErrorText } from '@/lib/uploadError'
+
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
 
 /** The console: keeps what it received, and cuts the link after `cuts[n]` bytes of the nth send. */
 class Console {
@@ -113,10 +117,10 @@ describe('uploads', () => {
   })
 
   it('stops at a refusal and shows its reason', async () => {
-    device.reply = Response.json({ error: 'bad name' }, { status: 400 })
+    device.reply = Response.json({ error: 'forbidden' }, { status: 400 })
     const e = (await outcome(uploadFiles('roms', ['GBA'], [file]).promise)) as UploadError
     expect(e.kind).toBe('refused')
-    expect(uploadErrorText(e, 'Failed')).toBe('Failed: bad name')
+    expect(uploadErrorText(e, 'Failed')).toBe('Failed: forbidden')
     expect(device.sends).toHaveLength(0)
   })
 

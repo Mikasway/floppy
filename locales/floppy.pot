@@ -1579,4 +1579,18 @@ msgstr ""
 
 #. template
 msgid "Put them in {}"
+
+msgid "don't turn off"
+msgstr ""
+
+msgid "copy unreadable"
+msgstr ""
+
+msgid "A save is missing"
+msgstr ""
+
+msgid "Your last progress did not come back"
+msgstr ""
+
+msgid "in Backups/saves"
 msgstr ""

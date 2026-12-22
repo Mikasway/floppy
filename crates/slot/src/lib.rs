@@ -77,6 +77,7 @@ pub mod rewind;
 pub mod romm;
 pub mod root;
 pub mod save_backup;
+pub mod save_shelter;
 pub mod screen;
 pub mod server;
 pub mod session;
