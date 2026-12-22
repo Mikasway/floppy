@@ -36,6 +36,7 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
 - [x] Tous les textes dans `web/src/i18n/fr`, la langue est celle du navigateur, anglais pour toute autre. Aucun réglage. Un texte manquant dans une langue empêche le build.
 - [x] Tailles, âges de fichiers, avertissement de sauvegarde et refus de la console traduits. Les refus restent envoyés en anglais par le serveur : `lib/consoleReason.ts` les reconnaît, un refus inconnu s'affiche tel quel.
 - [x] Mise en page à 390 px : tuiles sur une colonne et recherche sur sa ligne, dans les deux langues, parce que le français y débordait.
+- [x] Envoi de la fiche coupé alors que la console répond encore (ses 8 connexions prises) : la page dit « occupée », plus « vérifiez le Wi-Fi ».
 - 2026-12-22 Vocabulaire de la console (`locales/fr.po`) : étiquette, cadre, états, récupérer, vouvoiement. « Fichiers » et « Sauv. » (tableau) pour tenir à 390 px.
 
 ## Suivi, hors lot

@@ -98,6 +98,14 @@ describe('uploads from the page of a game', () => {
     expect(leave).not.toHaveBeenCalled()
   })
 
+  it('says busy, not the Wi-Fi, when a cut link hides a console that still answers', async () => {
+    play = (x) => x.dispatchEvent(new Event('error'))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'busy' }, { status: 503 })))
+    const text = await told(uploadGameSave('GBA', 8, save))
+    expect(text).toContain('The console is busy')
+    expect(text).not.toContain('Wi-Fi')
+  })
+
   it('lets a slow link finish, however long it takes', async () => {
     vi.useFakeTimers()
     play = async (x) => {

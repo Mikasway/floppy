@@ -1,4 +1,4 @@
-import { checkSession, gameBase, refusalOf } from '@/api/client'
+import { gameBase, refusalOf, request } from '@/api/client'
 import { failure, post, readable, UploadError } from '@/api/upload'
 
 /** What the console takes. Said here before sending, not after a long upload for nothing. */
@@ -6,6 +6,23 @@ const MAX_ART = 8 * 1024 * 1024
 const MAX_GUIDE = 4 * 1024 * 1024
 const SAVES = ['.sav', '.srm']
 const GUIDES = ['.txt']
+
+const ASK_MS = 5000
+
+/** A cut link says nothing of why: a console with no connection left also cuts, without reading the file. */
+async function whyCut(): Promise<Error> {
+  const late = new AbortController()
+  const timer = setTimeout(() => late.abort(), ASK_MS)
+  try {
+    await request('/api/tags', { signal: late.signal }, true)
+    return new UploadError('busy')
+  } catch (e) {
+    // A refused PIN can look like a cut link too: the login page then takes over.
+    return e instanceof Error && refusalOf(e) ? e : new UploadError('cut')
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 function ofType(file: File, types: string[]) {
   const name = file.name.toLowerCase()
@@ -21,11 +38,8 @@ async function sendWhole(tag: string, id: number, what: string, file: File): Pro
   // As bytes: Safari hangs on a file body.
   const bytes = await readable(file, 0, file.size)
   const path = `${gameBase(tag, id)}/${what}?name=${encodeURIComponent(file.name)}`
-  const { status, body } = await post(path, bytes.buffer, file.size).catch((e: unknown) => {
-    if (refusalOf(e)) throw e
-    // A refused PIN can look like a cut link too: the login page then takes over.
-    void checkSession()
-    throw new UploadError('cut')
+  const { status, body } = await post(path, bytes.buffer, file.size).catch(async (e: unknown) => {
+    throw refusalOf(e) ? e : await whyCut()
   })
   if (status === 200) return body
   const e = failure(status, body)
