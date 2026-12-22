@@ -98,9 +98,9 @@ const COLLECTION_ART: [&str; 3] = ["Castlevania.png", "Mario.png", "The Legend o
 /// A shipped collection picture is a 720 x 480 PNG, far below this.
 const COLLECTION_ART_BOUND: u64 = 8 << 20;
 
-/// Copies the collection art once, both as shelf art and as selectable wallpapers. A name
-/// missing from System/ is skipped; a picture already on the card keeps its own. Returns
-/// whether the copy ran, so the caller records it: false when System/ has no collection art.
+/// Copies the collection art, both as shelf art and as selectable wallpapers. A name missing
+/// from System/ is skipped; a picture already on the card keeps its own. Returns true only when
+/// all three were there, so the caller records it once and a partial System/ is tried again.
 pub(crate) fn give_collection_art(root: &Path) -> std::io::Result<bool> {
     let source = root.join("System/Wallpapers/Collections");
     if !source.try_exists()? {
@@ -109,9 +109,11 @@ pub(crate) fn give_collection_art(root: &Path) -> std::io::Result<bool> {
     let library = root.join("Wallpapers");
     let collections = library.join("Collections");
     std::fs::create_dir_all(&collections)?;
+    let mut whole = true;
     for name in COLLECTION_ART {
         let from = source.join(name);
         if !from.try_exists()? {
+            whole = false;
             continue;
         }
         let art = slot_ui::plain_file::read(&from, COLLECTION_ART_BOUND)?;
@@ -122,7 +124,7 @@ pub(crate) fn give_collection_art(root: &Path) -> std::io::Result<bool> {
             }
         }
     }
-    Ok(true)
+    Ok(whole)
 }
 
 /// A release replaces System/, so the collection travels there and is copied into the
@@ -512,23 +514,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn collection_art_is_installed_once_and_keeps_custom_wallpapers() {
+    fn a_partial_release_copies_what_it_has_and_asks_again() {
+        let card = tempfile::tempdir().unwrap();
+        let root = card.path();
+        let packaged = root.join("System/Wallpapers/Collections");
+        assert!(!give_collection_art(root).unwrap(), "nothing to copy yet");
+        std::fs::create_dir_all(&packaged).unwrap();
+        assert!(!give_collection_art(root).unwrap(), "an empty folder is no copy");
+        let names = ["Castlevania.png", "Mario.png", "The Legend of Zelda.png"];
+        for name in &names[..2] {
+            std::fs::write(packaged.join(name), name).unwrap();
+        }
+        assert!(!give_collection_art(root).unwrap(), "Zelda is still to come");
+        assert_eq!(list(root), &names[..2]);
+        std::fs::write(packaged.join(names[2]), names[2]).unwrap();
+        assert!(give_collection_art(root).unwrap());
+        assert_eq!(list(root), names);
+    }
+
+    #[test]
+    fn collection_art_is_installed_and_keeps_custom_wallpapers() {
         let card = tempfile::tempdir().unwrap();
         let root = card.path();
         let packaged = root.join("System/Wallpapers/Collections");
         let library = root.join("Wallpapers");
         let shelves = library.join("Collections");
-        assert!(!give_collection_art(root).unwrap(), "nothing to copy yet");
-
         std::fs::create_dir_all(&packaged).unwrap();
         std::fs::create_dir_all(&shelves).unwrap();
         let names = ["Castlevania.png", "Mario.png", "The Legend of Zelda.png"];
-        // A release missing one picture still copies the others.
-        for name in &names[..2] {
-            std::fs::write(packaged.join(name), name).unwrap();
-        }
-        assert!(give_collection_art(root).unwrap());
-        assert_eq!(list(root), &names[..2]);
         for name in names {
             std::fs::write(packaged.join(name), name).unwrap();
         }
@@ -543,7 +556,6 @@ mod tests {
             std::fs::read(library.join("Mario.png")).unwrap(),
             b"Mario.png"
         );
-
     }
 
     #[test]
