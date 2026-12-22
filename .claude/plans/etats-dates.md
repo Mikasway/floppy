@@ -16,15 +16,14 @@ Base : console-build bdc48d53. Branche : claude/etats-dates-2def. Cadrage : brie
 
 ## Tâches
 - [x] État des lieux
-- [ ] Tests rouges slot-store : l'instant d'avant est gardé, un seul, remplacé ; écriture coupée → l'ancien reste lisible ; il n'entre pas dans l'anneau des 10
-- [ ] Tests rouges slot : charger par erreur → l'instant d'avant est sur la carte et se recharge, même après 30 s et après éjection ; il apparaît dans l'album ; Y l'efface
-- [ ] Tests rouges slot-ui : titre « Before Load · <âge> », français sans débordement
-- [ ] Fond : `StateRing::keep_before_load / before_load / remove_before_load`, appelé par `App::load_file`
-- [ ] Devant : l'album montre « Avant chargement » comme un état de plus (titre seul, aucun écran ni réglage)
-- [ ] Traduction (locales/fr.po → i18n_fr.rs, floppy.pot)
-- [ ] Rendus avant/après (640, 720, normal, pixel, fr ; en 640) + mesures.txt
-- [ ] Vérifs : slot-store, slot-ui complet, tests slot touchés, puis suite complète une fois
-- [ ] Review r1 (reviewer fable, security opus, design fable)
+- [x] Tests rouges slot-store, slot, slot-ui (sans le code du lot : 9/11 rouges côté slot, 1 côté slot-ui ; art-work/etats-dates/mesures.txt)
+- [x] Fond : `StateRing::keep_before_load / before_load / remove_before_load` (crates/slot-store/src/before_load.rs), appelé par `App::load_file`
+- [x] Devant : l'album montre « Avant chargement » comme un état de plus (titre seul, aucun écran ni réglage)
+- [x] Traduction (locales/fr.po → i18n_fr.rs, floppy.pot)
+- [x] Rendus avant/après (640, 720, normal, pixel, fr ; en 640) + mesures.txt
+- [x] Review r1 : reviewer FAIL (M1 2e chargement dans la foulée, M2 date du nouveau, m1 à m3), sécurité PASS (3 mineurs), design FAIL (titre réduit) → tous corrigés (3c134233)
+- [x] Review r2 : design PASS ; reviewer FAIL (P1 majeur : sauvegarde ou reset entre deux chargements rouvrait M1 ; P2 mineur : existant daté 9999) → corrigés avec tests, NON relus (2 rounds atteints, remonté à l'orchestrateur)
+- [ ] Vérifs complètes : slot-store, slot-ui, slot, clippy
 - [ ] PR vers console-build, CI verte
 
 ## Décisions
@@ -34,3 +33,8 @@ Base : console-build bdc48d53. Branche : claude/etats-dates-2def. Cadrage : brie
 - 2026-12-22 le raccourci « charger » (dernier état) ignore « Avant chargement » : il charge toujours la dernière sauvegarde voulue par le joueur.
 - 2026-12-22 âges : libellés existants gardés tels quels (pas de « hier » ajouté : la date suit après 12 h).
 - 2026-12-22 « Protéger un état » : non retenu (brief).
+- 2026-12-22 r1 M1 : un chargement fait dans les 30 s qui suivent l'écriture d'un « avant chargement » ne le remplace pas (la fenêtre part de l'écriture, elle ne glisse pas ; annuler le chargement ou éjecter la referme). Coût si faux : jouer moins de 30 s après un chargement voulu puis charger par erreur ne garde ces secondes qu'en mémoire, comme sur la base.
+- 2026-12-22 r1 design : titre « Avant chargement » seul, sans âge — avec l'âge le texte était réduit sous la taille des autres titres. Écart au brief (« chaque état montre son âge ») : les sauvegardes gardent leur âge, cette vignette unique non. Coût si faux : le joueur ne voit pas de quand date l'instant gardé.
+- 2026-12-22 r1 m2 : la vignette est rangée par date, donc en tête de l'album juste après un chargement ; « ouvrir l'album + A » la recharge alors au lieu de la dernière sauvegarde. Sans perte (l'instant courant est gardé à son tour hors fenêtre). Laissé.
+- 2026-12-22 non prouvé : coût d'une écriture de plus à chaque chargement sur gros états (PSP, NDS) — même coût qu'une sauvegarde ; à mesurer sur console.
+- 2026-12-22 non prouvé : `load_file` garde l'instant même quand `resume_trusted()` est faux (là où `save_state` refuse) ; aucun scénario de perte trouvé.

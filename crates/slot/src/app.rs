@@ -779,6 +779,8 @@ pub struct App {
     sfx: Option<Sfx>,
     polaroids: Option<Polaroids>,
     pending: Option<(PendingUndo, Millis)>,
+    /// When the moment before a load was last written to the card.
+    kept_before_load_at: Option<Millis>,
     legend_faces: Vec<TexId>,
     undo_face: Option<TexId>,
     clock_faces: Option<ClockFaces>,
@@ -1333,6 +1335,7 @@ impl App {
             sfx: None,
             polaroids: None,
             pending: None,
+            kept_before_load_at: None,
             legend_faces: Vec::new(),
             undo_face: None,
             clock_faces: None,
@@ -10639,6 +10642,7 @@ impl App {
         self.close_game_menu();
         self.flush_eject(&cart);
         self.pending = None;
+        self.kept_before_load_at = None;
         self.refusal = None;
         self.refused_from = None;
         self.phase = Phase::Ejecting {
@@ -15409,6 +15413,7 @@ impl App {
     fn refuse_seated(&mut self) {
         self.close_game_menu();
         self.pending = None;
+        self.kept_before_load_at = None;
         let caught = self.seat();
         let cart = match &mut self.phase {
             Phase::Playing { cart } => Some(std::mem::take(cart)),
@@ -16309,12 +16314,15 @@ impl App {
             let before = ring.before_load();
             // A load made right after another one starts from a state just loaded: the moment
             // worth keeping is still the one from before the first.
-            let just_loaded = matches!(&self.pending, Some((PendingUndo::Load { .. }, _)))
-                && self.undo_available(self.now());
+            let now = self.now();
+            let just_loaded = self
+                .kept_before_load_at
+                .is_some_and(|at| now.saturating_sub(at) <= UNDO_GRACE_MS);
             if !(just_loaded && before.is_some())
                 && self.keep_before_load(&ring, before.map(|e| e.stamp), prior)
             {
                 self.has_states = true;
+                self.kept_before_load_at = Some(now);
             }
         }
         snapshot.load(bytes);
@@ -16329,9 +16337,14 @@ impl App {
     /// power lost before the old one goes, the latest of the two is still the right one.
     fn keep_before_load(&self, ring: &StateRing, before: Option<String>, prior: &[u8]) -> bool {
         let thumb = self.snapshot.as_ref().and_then(|s| s.thumb()).unwrap_or_default();
-        let mut taken = stamps_of(ring);
+        let saved = stamps_of(ring);
+        let mut taken = saved.clone();
         taken.extend(before);
-        let stamp = free_stamp(&taken, self.wall_secs());
+        let mut stamp = free_stamp(&taken, self.wall_secs());
+        if !slot_store::is_stamp(&stamp) {
+            // The one on the card is dated at the end of time: it cannot be dated after.
+            stamp = free_stamp(&saved, self.wall_secs());
+        }
         let kept = ring.keep_before_load(prior, &thumb, &stamp);
         self.card_writes.wrote("before load", &kept);
         if let Err(e) = &kept {
@@ -16544,6 +16557,7 @@ impl App {
                 if let Some(snapshot) = &self.snapshot {
                     snapshot.load(prior);
                 }
+                self.kept_before_load_at = None;
                 self.states_from_menu = false;
             }
         }

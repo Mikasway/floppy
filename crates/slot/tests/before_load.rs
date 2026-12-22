@@ -251,3 +251,50 @@ fn the_one_kept_is_always_dated_after_the_one_it_replaces() {
     );
     assert_eq!(std::fs::read(&kept.state).unwrap(), [9u8; 1024]);
 }
+
+#[test]
+fn a_save_or_a_reset_in_between_does_not_reopen_the_way_to_lose_it() {
+    for between in [Action::SaveState, Action::Reset] {
+        let d = tmp_root_with_carts(&["Emerald"]);
+        let core = CoreSnapshot::new();
+        let (mut a, before) = played_then_loaded_by_mistake(d.path(), &core);
+        core.run_frame();
+        a.apply_at(between, 5_000);
+        a.apply_at(Action::LoadState, 8_000);
+        let kept = ring(d.path()).before_load().expect("nothing is kept");
+        assert_eq!(
+            std::fs::read(&kept.state).unwrap(),
+            before,
+            "{between:?} then a load replaced the game that was lost"
+        );
+    }
+}
+
+#[test]
+fn undoing_the_load_lets_the_next_one_keep_its_own_moment() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let core = CoreSnapshot::new();
+    let (mut a, _) = played_then_loaded_by_mistake(d.path(), &core);
+    a.undo(2_000);
+    for _ in 0..40 {
+        core.run_frame();
+    }
+    let later = core.bytes();
+    a.apply_at(Action::LoadState, 3_000);
+    let kept = ring(d.path()).before_load().unwrap();
+    assert_eq!(std::fs::read(&kept.state).unwrap(), later);
+}
+
+#[test]
+fn one_dated_at_the_end_of_time_is_replaced_not_an_alarm() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let r = ring(d.path());
+    r.keep_before_load(&[1u8; 64], b"old", "9999-12-31_23-59-59")
+        .unwrap();
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.apply_at(Action::SaveState, 500);
+    a.apply_at(Action::LoadState, 1_000);
+    let kept = r.before_load().unwrap();
+    assert_eq!(std::fs::read(&kept.state).unwrap(), [9u8; 1024]);
+    assert_ne!(kept.stamp, "9999-12-31_23-59-59");
+}
