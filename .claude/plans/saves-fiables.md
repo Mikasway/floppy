@@ -12,7 +12,7 @@ Les `fichier:ligne` ci-dessous sont ceux de la base, avant ce lot.
 - [x] B5 copies de la synchro atomiques
 - [x] B6 alarme de carte : jeu, fichier, cause
 - [x] Rendus 640/720, normal/pixel, français + anglais 640
-- [ ] Relectures reviewer, security-reviewer, design-reviewer
+- [x] Relectures : security PASS (2 tours), design PASS, reviewer FAIL aux 2 tours, tous ses points corrigés ensuite, sans troisième relecture
 - [ ] PR vers console-build
 
 ## Étape A — état des lieux
@@ -74,15 +74,24 @@ Sources lues : cœurs aux commits épinglés du `taskfile.yml` pour mGBA, gpSP, 
 | T9 | Charger un vieil état du joueur sur ces mêmes cœurs remet l'ancienne sauvegarde ; Undo dure 30 s | sans copie | lot suivant |
 | T10 | Fichier posé à la main (PC, `.srm`) plus récent que la reprise | silencieux | lot suivant |
 | T11 | Page web : envoyer ou supprimer une sauvegarde ne garde pas de copie (`server/games.rs:690`) | action voulue | lot suivant |
-| T12 | Une écriture ratée gardée en mémoire est perdue si la console s'éteint ou répare la carte | alarme visible | lot suivant |
+| T12 | Une écriture ratée gardée en mémoire est perdue si la console s'éteint, répare la carte, passe à PPSSPP ou redémarre après une mise à jour. Jeu renommé sur la page web pendant l'attente : sa sauvegarde refusée va dans `Backups/saves` sous l'ancien nom (la toute première s'écrit sous l'ancien nom) | alarme visible | lot suivant |
 
 ## Décisions
 - 2026-12-22 T1, T2, T5, T6 passent avant l'alarme : pertes que le joueur ne voit pas.
-- 2026-12-22 T5 : quand un `.sav` déjà présent change, la reprise est écrite dans la foulée, une seule fois tant que le `.sav` change chaque minute. Rejeté : remettre le `.sav` par-dessus la reprise, car des jeux NES, SA-1 et Super FX se servent de cette mémoire pour tourner. Coût si faux : une écriture de reprise de plus par sauvegarde en jeu ; un jeu qui écrit sans arrêt garde la limite de 5 min.
+- 2026-12-22 T5 : quand un `.sav` déjà présent change, la reprise est écrite dans la foulée. Un `.sav` changé 3 minutes de suite = jeu qui écrit sans arrêt : la reprise attend alors les 5 min ou la première minute calme. Rejeté : remettre le `.sav` par-dessus la reprise, car des jeux NES, SA-1 et Super FX se servent de cette mémoire pour tourner. Coût si faux : une écriture de reprise de plus par sauvegarde en jeu ; un jeu qui écrit sans arrêt garde la limite de 5 min.
 - 2026-12-22 T6 : à l'arrivée d'une sauvegarde synchronisée, la reprise est renommée `resume-before.state` (une seule par jeu et par cœur). Coût si faux : le jeu démarre à l'écran titre au lieu de reprendre.
 - 2026-12-22 garde-fou T7 : on met de côté, on ne refuse pas. Un refus avait bloqué de vraies sauvegardes mGBA (8e40e3f2).
-- 2026-12-22 une écriture ratée est réessayée toutes les 10 s, à chaque écriture suivante et avant l'arrêt. Elle est gardée en mémoire seulement (T12). Coût si faux : perdue à l'extinction, alarme allumée.
+- 2026-12-22 une écriture ratée est réessayée toutes les 10 s, à chaque écriture suivante du même jeu et avant l'arrêt. Elle est gardée en mémoire seulement (T12). Coût si faux : perdue à l'extinction, alarme allumée.
 - 2026-12-22 alarme : une ligne de plus, « jeu.sav : cause ». Un nom trop long est coupé, jamais la cause. Titre français raccourci en « Écriture SD impossible » : l'ancien perdait « carte SD » en police normale.
+- 2026-12-22 relecture 1 : ce qui arrive d'ailleurs (synchro, page web, PC) gagne sur ce qui est gardé en mémoire ; la sauvegarde gardée va dans `Backups/saves`. La synchro attend qu'il ne reste rien à écrire. Coût si faux : la progression refusée par la carte est dans la copie, pas dans le jeu.
+- 2026-12-22 relecture 1 : langue et pixel ne relancent pas Floppy tant qu'une sauvegarde attend en mémoire ; les textes déjà dessinés changent au prochain démarrage.
+
+## Préexistants à reprendre (hors lot)
+- `persist.rs` `unrzip` : décompression sans borne, un `.sav` RZIP hostile venu de la synchro épuise la mémoire.
+- `Backups/sync` jamais purgé.
+- `session.rs` `card_read` : une lecture ratée laisse l'alarme jusqu'au redémarrage.
+- Non prouvé : `sync/files.rs` `allowed` accepte un nom finissant par un point, que FAT pourrait confondre avec `auth.json`.
 
 ## Preuves
+- Tests ajoutés après la relecture 1 (reprise refusée après sa sauvegarde, synchro ou suppression pendant l'attente, ancien `.sav` illisible, deux sauvegardes à une minute).
 - 8 tests rouges sur la base, verts ici : T1, T2, T3, T5, T6, `.sav` vide, `.sav` illisible, `.sav` vide à côté d'un `.srm`.

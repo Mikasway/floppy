@@ -7100,6 +7100,10 @@ impl App {
                 slot_ui::Layout::Numeric,
                 "",
             ),
+            // The sync waits for the card to take what is held: say so rather than run forever.
+            QuickRow::SyncNow if !self.held_saves.is_empty() => {
+                self.hud.toast(Toast::SyncFailed, self.now());
+            }
             QuickRow::SyncNow => {
                 self.start_sync();
                 self.sync_running = true;
@@ -15562,7 +15566,7 @@ impl App {
     }
 
     /// Waits for the writes under way.
-    fn finish_writes(&mut self) {
+    pub fn finish_writes(&mut self) {
         self.take_eject_write(true);
         self.state_writer.flush();
         self.shot_writer.flush();
@@ -15599,14 +15603,14 @@ impl App {
                     false => 0,
                 };
             }
-            Some(Ok(SaveTurn::Retry)) if self.save_ahead() => self.resume_at = self.now(),
+            Some(Ok(SaveTurn::Retry)) if self.wants_resume() => self.resume_at = self.now(),
             _ => {}
         }
     }
 
-    fn save_ahead(&self) -> bool {
+    fn wants_resume(&self) -> bool {
         self.seated()
-            .is_some_and(|stem| self.held_saves.ahead(self.platform, stem))
+            .is_some_and(|stem| self.held_saves.wants_resume(self.platform, self.core, stem))
     }
 
     fn retry_saves(&mut self) {

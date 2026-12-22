@@ -76,6 +76,7 @@ pub fn write_sav(
         return Ok(SavWrite::Same);
     }
     let name = sav_name(platform, stem);
+    let mut moved = None;
     match &old {
         Ok(Some(old)) if save_backup::loses(old, sav) => {
             save_backup::keep(root, save_backup::BACKUPS, &name)?;
@@ -83,10 +84,11 @@ pub fn write_sav(
         // Whatever the card still gives of it is kept, but it never stops the good one.
         Err(e) => {
             eprintln!("slot: {name}: unreadable, replaced: {e}");
-            if let Err(e) = save_backup::keep(root, save_backup::BACKUPS, &name)
-                .or_else(|_| save_backup::move_away(root, &name))
-            {
-                eprintln!("slot: {name}: no copy kept: {e}");
+            if save_backup::keep(root, save_backup::BACKUPS, &name).is_err() {
+                match save_backup::move_away(root, &name) {
+                    Ok(to) => moved = Some(to),
+                    Err(e) => eprintln!("slot: {name}: no copy kept: {e}"),
+                }
             }
         }
         Ok(_) => {}
@@ -95,7 +97,13 @@ pub fn write_sav(
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    atomic_write(&path, sav)?;
+    if let Err(e) = atomic_write(&path, sav) {
+        // No room for the new one either: the old one goes back, it may read again.
+        if let Some(moved) = moved {
+            let _ = std::fs::rename(moved, &path);
+        }
+        return Err(e);
+    }
     Ok(match old {
         Ok(None) => SavWrite::New,
         _ => SavWrite::Replaced,

@@ -16,9 +16,10 @@ pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     }
 }
 
-/// Moves `path` there without reading it, for a file the card no longer reads.
-pub fn move_away(root: &Path, path: &str) -> std::io::Result<()> {
-    std::fs::rename(root.join(path), place(root, BACKUPS, path)?)
+/// Moves `path` there without reading it, for a file the card no longer reads. Where it went.
+pub fn move_away(root: &Path, path: &str) -> std::io::Result<PathBuf> {
+    let to = place(root, BACKUPS, path)?;
+    std::fs::rename(root.join(path), &to).map(|()| to)
 }
 
 /// Writes there a save that never reached `path`.

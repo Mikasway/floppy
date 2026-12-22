@@ -84,6 +84,17 @@ impl Held {
         persist::read_sav(&self.root, self.platform, &self.stem).ok()
     }
 
+    /// The card could not be read when this save failed: one there now may be from elsewhere.
+    fn keep_unknown(&self) {
+        let there = self.on_card().flatten();
+        if there.is_some_and(|there| there != *self.bytes) {
+            let name = self.file.name(self.platform, &self.stem);
+            if let Err(e) = save_backup::keep(&self.root, save_backup::BACKUPS, &name) {
+                eprintln!("slot: retry: {name}: no copy kept: {e}");
+            }
+        }
+    }
+
     /// The game's save on the card was changed or taken away by something else.
     fn outdated(&self) -> bool {
         match (&self.was, self.on_card()) {
@@ -124,6 +135,12 @@ impl HeldSaves {
             cause: "",
         };
         if let Some(sav) = job.sav {
+            // The game went on from the card's: the held one is not this one's past.
+            if let Some(h) = self.find(job.platform, &job.stem, File::Sav) {
+                if h.outdated() {
+                    self.give_way(&h, card);
+                }
+            }
             let known = self.bytes(job.platform, &job.stem, File::Sav).as_ref() == Some(&sav);
             let landed = self.put(held(File::Sav, sav), card);
             out.ok = landed.is_some();
@@ -187,9 +204,14 @@ impl HeldSaves {
                 self.give_way(&held, card);
                 continue;
             }
+            if file == File::Sav && held.was.is_none() {
+                held.keep_unknown();
+            }
             let root = held.root.clone();
-            if let (None, File::Resume(core)) = (self.put(held, card), file) {
-                self.set_aside(&root, platform, core, &stem);
+            match (self.put(held, card), file) {
+                (Some(_), File::Resume(_)) => self.set_ahead(platform, &stem, false),
+                (None, File::Resume(core)) => self.set_aside(&root, platform, core, &stem),
+                _ => {}
             }
         }
         self.is_empty()
@@ -212,6 +234,11 @@ impl HeldSaves {
         card: &CardWrites,
     ) -> Option<Vec<u8>> {
         self.newest(platform, stem, File::Resume(core), card)
+    }
+
+    /// [`Self::ahead`], with no resume state held that will make up for it.
+    pub fn wants_resume(&self, platform: Platform, core: Core, stem: &str) -> bool {
+        self.ahead(platform, stem) && self.find(platform, stem, File::Resume(core)).is_none()
     }
 
     /// The resume state on the card is older than the game's save.

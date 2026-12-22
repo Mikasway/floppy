@@ -652,7 +652,9 @@ impl Session {
         let stem = stem.to_owned();
         let clean = self.app.starting_clean() || switched;
         let player = self.app.link_player();
-        // A save the card refused earlier is still newer than the one on it.
+        // A save the card refused earlier is still newer than the one on it. Not read while a
+        // retry is writing it.
+        self.app.finish_writes();
         let held_sav = self.app.held_sav(platform, &stem);
         let held_resume = self.app.held_resume(platform, core, &stem);
         let outdated = self.app.resume_outdated(platform, &stem);

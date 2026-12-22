@@ -245,10 +245,7 @@ fn a_held_save_and_its_resume_state_both_land() {
     block(d.path(), "States");
     let state = Resume::Write(vec![3; 64]);
     held.write(job(d.path(), "Emerald", &[2; 32], state), &card);
-    assert!(
-        held.ahead(GBA, "Emerald"),
-        "a launch would take the old one"
-    );
+    assert!(held.resume(GBA, Core::Mgba, "Emerald", &card).is_some());
     unblock(d.path(), "Saves");
     assert!(!held.retry(&card));
     unblock(d.path(), "States");
@@ -256,6 +253,59 @@ fn a_held_save_and_its_resume_state_both_land() {
     assert_eq!(sav(d.path()), Some(vec![2; 32]));
     assert_eq!(resume(d.path()), Some(vec![3; 64]));
     assert!(kept(d.path()).is_empty());
+}
+
+/// The card refused everything for a while, then took both: the next launch resumes.
+#[test]
+fn a_resume_state_that_lands_late_is_the_one_to_start_from() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let dir = refuse_resume(d.path());
+    std::fs::create_dir_all(dir.join("resume-before.state/old")).unwrap();
+    block(d.path(), "Saves");
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(d.path(), "Emerald", &[2; 32], state), &card);
+    assert!(held.ahead(GBA, "Emerald"));
+    unblock(d.path(), "Saves");
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(held.retry(&card));
+    assert_eq!(resume(d.path()), Some(vec![3; 64]));
+    assert!(!held.ahead(GBA, "Emerald"), "a launch would leave it out");
+}
+
+/// Nothing says what the card held when the write failed: what is there now is copied first.
+#[test]
+fn a_save_found_on_a_card_that_could_not_be_read_is_kept_aside() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let path = d.path().join("Saves/GBA/Emerald.sav");
+    std::fs::create_dir_all(path.join("bad")).unwrap();
+    std::fs::write(d.path().join("Backups"), b"").unwrap();
+    held.write(job(d.path(), "Emerald", &[2; 32], Resume::Keep), &card);
+    assert!(card.failing(), "nothing was refused");
+    std::fs::remove_dir_all(&path).unwrap();
+    unblock(d.path(), "Backups");
+    persist::write_sav(d.path(), GBA, "Emerald", &[5; 32]).unwrap();
+    held.retry(&card);
+    assert_eq!(sav(d.path()), Some(vec![2; 32]));
+    assert_eq!(kept(d.path()), vec![vec![5; 32]]);
+}
+
+/// The game goes on from the card's save: writing the next one must not drop the held one.
+#[test]
+fn a_held_save_that_gave_way_is_copied_before_the_next_one_takes_its_place() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    block(d.path(), "Saves");
+    held.write(job(d.path(), "Emerald", &[7; 32], Resume::Keep), &card);
+    unblock(d.path(), "Saves");
+    persist::write_sav(d.path(), GBA, "Emerald", &[5; 32]).unwrap();
+    std::fs::write(d.path().join("Backups"), b"").unwrap();
+    assert_eq!(held.sav(GBA, "Emerald", &card), None);
+    unblock(d.path(), "Backups");
+    held.write(job(d.path(), "Emerald", &[6; 32], Resume::Keep), &card);
+    assert_eq!(sav(d.path()), Some(vec![6; 32]));
+    assert_eq!(kept(d.path()), vec![vec![7; 32]]);
 }
 
 #[test]
