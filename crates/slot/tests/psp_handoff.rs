@@ -1,5 +1,7 @@
 mod common;
 
+use std::path::Path;
+
 use common::tmp_root_with_carts;
 use slot::app::{App, Phase};
 use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
@@ -46,7 +48,10 @@ fn a_psp_game_goes_to_ppsspp_and_slot_comes_back_on_the_shelf() {
     let note = std::fs::read_to_string(run.path().join("slot-external")).expect("no note left");
     let mut lines = note.lines();
     assert_eq!(lines.next(), Some("psp"));
-    assert!(lines.next().unwrap().ends_with("Games/PSP/Game.iso"), "{note}");
+    assert!(
+        Path::new(lines.next().unwrap()).ends_with("Games/PSP/Game.iso"),
+        "{note}"
+    );
     assert!(a.relaunching(), "slot did not step aside for PPSSPP");
     assert!(
         a.hands_to_ppsspp(),
