@@ -11,15 +11,22 @@ Base : console-build c5ed3ecf. Plan validé par l'orchestrateur, GO du propriét
 - **Console éteinte pendant l'envoi** : le `.part` reste sur la carte, rien ne le nettoie.
 
 ## Réalisé
-- [ ] `server/transfer.rs` : envoi brut dans `Cache/uploads`, repris à l'octet déjà reçu, taille vérifiée, renommé à la fin.
-- [ ] `server/space.rs` : espace utilisable, réserve de 16 Mio, refus 507 avant l'envoi.
-- [ ] Restes effacés au démarrage du serveur, à son arrêt et au démarrage de la console.
-- [ ] Page web : espace libre affiché, lot trop gros refusé avant le premier octet, reprise automatique, erreurs claires.
-- [ ] Tests serveur et page, captures avant/après.
-- [ ] Relectures, PR.
+- [x] `server/transfer.rs` : envoi brut dans `Cache/uploads`, repris à l'octet déjà reçu, taille vérifiée, renommé à la fin.
+- [x] `server/space.rs` : espace utilisable, réserve de 16 Mio, refus 507 avant l'envoi.
+- [x] Restes effacés au démarrage du serveur, à son arrêt et au démarrage de la console.
+- [x] Page web : espace libre affiché, lot trop gros refusé avant le premier octet, reprise automatique, erreurs claires.
+- [x] Tests serveur et page, captures avant/après.
+- [x] Relectures, PR.
 
 ## Décisions
 - 2026-12-22 Reprise par position (`offset`) en une seule requête, pas par morceaux : le serveur garde déjà ce qu'il a reçu. Si c'est faux : ajouter un découpage côté page, le serveur l'accepterait presque tel quel.
 - 2026-12-22 Reprise limitée à une session du serveur : le PIN change à chaque ouverture, et après une coupure de courant la fin d'un fichier partiel n'est pas sûre. Coût : tout renvoyer dans ce cas.
 - 2026-12-22 Temporaires dans `Cache/uploads` : ce dossier n'est qu'à nous, le nettoyage ne peut donc pas toucher un fichier de l'utilisateur. Les anciens `.part` déjà présents ne sont pas effacés, car rien ne prouve qu'ils viennent de Floppy.
 - 2026-12-22 Le multipart reste accepté (scripts, ancienne page en cache) et passe par le même dossier.
+- 2026-12-22 Relectures, 2 rounds. Round 1 : 3 majeurs et des mineurs, tous corrigés. Round 2 : 2 mineurs (`listVolumes` silencieux pour l'explorateur, réservation multipart) corrigés et testés, sans nouvelle relecture.
+
+## Suivi, hors lot (préexistant)
+- PIN à 4 chiffres sans limite d'essais (`http.rs`, `authorized`) : 10 000 essais possibles depuis le même Wi-Fi.
+- Envois de la fiche de jeu (`Body::save_to`) : encore un `.part` à côté du fichier, sans nettoyage après une coupure de courant.
+- `server_files::case_only_rename_works` échoue sous Windows (`same_inode` n'y existe pas).
+- À mesurer sur console : durée d'écriture finale et de suppression d'un temporaire de plusieurs Go.

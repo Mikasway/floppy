@@ -404,3 +404,53 @@ fn an_impossible_file_does_not_cost_the_others_what_they_sent() {
     assert_eq!(status(p, first).1["received"], 60);
     server.stop();
 }
+
+/// 10 bytes under the reserve, on a card where leftovers hold 30 bytes: 20 can be had, not 25.
+fn under_reserve(_: &Path) -> Space {
+    Space {
+        total: 32 * GB,
+        free: RESERVE - 10,
+        largest: None,
+    }
+}
+
+#[test]
+fn leftovers_that_only_refill_the_reserve_are_kept() {
+    let (d, server) = start(under_reserve);
+    let p = server.port();
+    // Once it answers, the server has swept what a power cut left.
+    assert_eq!(status(p, "/api/fs").0, 200);
+    std::fs::create_dir_all(d.path().join(UPLOADS_DIR)).unwrap();
+    std::fs::write(d.path().join(UPLOADS_DIR).join("left"), [1; 30]).unwrap();
+    assert_eq!(status(p, "/api/fs").1["volumes"][0]["freeBytes"], 20);
+    let target = "/api/roms/GBA?upload&name=a.gba&size=25";
+    assert_eq!(status(p, target).0, 507);
+    assert_eq!(temps(d.path()), 1);
+    server.stop();
+}
+
+#[test]
+fn a_multipart_upload_gives_back_the_room_it_has_filled() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    let whole = 1 << 20;
+    let mut s = TcpStream::connect(("127.0.0.1", p)).unwrap();
+    write!(
+        s,
+        "POST /api/roms/GBA HTTP/1.1\r\nAuthorization: Basic {AUTH}\r\nContent-Type: multipart/form-data; boundary=b\r\nContent-Length: {whole}\r\n\r\n--b\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.gba\"\r\n\r\n"
+    )
+    .unwrap();
+    let sent = whole - 100_000;
+    s.write_all(&vec![1; sent]).unwrap();
+    let begun = Instant::now();
+    while bytes_received(d.path()) + 1000 < sent as u64 {
+        assert!(begun.elapsed() < Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    let free = status(p, "/api/fs").1["volumes"][0]["freeBytes"].as_u64();
+    let kept = 8 * GB - RESERVE - free.unwrap();
+    assert!((90_000..110_000).contains(&kept), "{kept}");
+    drop(s);
+    server.stop();
+}

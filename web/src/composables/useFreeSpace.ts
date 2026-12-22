@@ -7,7 +7,7 @@ const free = ref<number | null>(null)
 export function useFreeSpace() {
   async function refresh() {
     try {
-      const card = (await listVolumes())?.[0]
+      const card = (await listVolumes(true))?.[0]
       free.value = card?.totalBytes ? card.freeBytes : null
     } catch {
       free.value = null

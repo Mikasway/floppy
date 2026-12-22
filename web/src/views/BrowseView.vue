@@ -222,7 +222,7 @@ async function doUpload(files: globalThis.File[]) {
     }
     uploadResult.value = uploaded
     // With the console gone, reloading would leave for the login page and hide why.
-    if (uploaded.length && !lost) await reload()
+    if (uploaded.length && !lost && !(uploadCancelled.value && uploadWaiting.value)) await reload()
   } catch (e) {
     uploadError.value = uploadErrorText(e, t('fileSlot.uploadFailed'))
   } finally {

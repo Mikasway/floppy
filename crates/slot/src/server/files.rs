@@ -1,5 +1,5 @@
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::fs;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
@@ -464,7 +464,7 @@ impl Parts<'_> {
         Ok(())
     }
 
-    fn until(&mut self, delim: &[u8], mut out: Option<&mut File>) -> io::Result<()> {
+    fn until(&mut self, delim: &[u8], mut out: Option<&mut transfer::Receiving>) -> io::Result<()> {
         loop {
             if let Some(i) = self.find(delim) {
                 if let Some(f) = out.as_deref_mut() {
@@ -553,10 +553,10 @@ fn upload(
             made_dir = true;
         }
         let temp = Claim::fresh(root)?;
-        temp.reserve(root, parts.body.len(), measure)
+        temp.reserve(root, parts.body.len() + parts.buf.len() as u64, measure)
             .map_err(Failure::Refused)?;
         let result = (|| -> io::Result<()> {
-            let mut f = File::create(temp.path())?;
+            let mut f = temp.create()?;
             parts.until(&delim, Some(&mut f))?;
             f.sync_all()?;
             drop(f);

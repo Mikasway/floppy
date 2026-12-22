@@ -83,8 +83,33 @@ impl Claim {
         Ok(())
     }
 
+    pub(super) fn create(&self) -> io::Result<Receiving<'_>> {
+        Ok(Receiving {
+            file: File::create(&self.path)?,
+            claim: self,
+        })
+    }
+
     fn wrote(&self, n: u64) {
         self.left.fetch_sub(n, Ordering::Relaxed);
+    }
+}
+
+/// A file being written, whose bytes leave the room kept for it.
+pub(super) struct Receiving<'a> {
+    file: File,
+    claim: &'a Claim,
+}
+
+impl Receiving<'_> {
+    pub(super) fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.file.write_all(bytes)?;
+        self.claim.wrote(bytes.len() as u64);
+        Ok(())
+    }
+
+    pub(super) fn sync_all(&self) -> io::Result<()> {
+        self.file.sync_all()
     }
 }
 
@@ -142,7 +167,11 @@ fn idle_bytes(root: &Path, table: &Table) -> u64 {
 /// What the page may still send: idle leftovers count as free, they go when room is short.
 pub(super) fn sendable(root: &Path, space: Space) -> u64 {
     let table = table();
-    room(root, &table, None, space).map_or(0, |free| free.saturating_add(idle_bytes(root, &table)))
+    let swept = Space {
+        free: space.free.saturating_add(idle_bytes(root, &table)),
+        ..space
+    };
+    room(root, &table, None, swept).unwrap_or(0)
 }
 
 /// Refuses `need` more bytes that the card cannot take. Leftovers are only given up when that
@@ -154,13 +183,18 @@ fn make_room(
     asking: Option<&Path>,
     measure: Measure,
 ) -> Result<(), Refused> {
-    let Some(free) = room(root, table, asking, measure(root)) else {
+    let space = measure(root);
+    let Some(free) = room(root, table, asking, space) else {
         return Ok(());
     };
     if need <= free {
         return Ok(());
     }
-    if need > free.saturating_add(idle_bytes(root, table)) {
+    let swept = Space {
+        free: space.free.saturating_add(idle_bytes(root, table)),
+        ..space
+    };
+    if room(root, table, asking, swept).is_some_and(|free| need > free) {
         return Err(full());
     }
     remove_idle(root, table);

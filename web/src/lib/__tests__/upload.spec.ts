@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureRoom, uploadFiles, UploadError } from '@/api/upload'
-import { setConnectionErrorHandler } from '@/api/client'
+import { listVolumes, setConnectionErrorHandler } from '@/api/client'
 import { useFreeSpace } from '@/composables/useFreeSpace'
 import { uploadErrorText } from '@/lib/uploadError'
 
@@ -179,6 +179,8 @@ describe('uploads', () => {
     expect(free.value).toBeNull()
     await expect(ensureRoom([file])).resolves.toBeUndefined()
     expect(left).not.toHaveBeenCalled()
+    await expect(listVolumes()).rejects.toThrow()
+    expect(left, 'the file manager still leaves').toHaveBeenCalledOnce()
   })
 
   it('stops when the card is full', async () => {

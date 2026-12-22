@@ -43,7 +43,7 @@ export interface UploadProgress {
 /** Refuses a batch the card cannot take, before its first byte is sent. */
 export async function ensureRoom(files: File[]): Promise<void> {
   // Unknown room refuses nothing: the console checks each file again.
-  const card = (await listVolumes().catch(() => []))[0]
+  const card = (await listVolumes(true).catch(() => []))[0]
   if (!card?.totalBytes) return
   const need = files.reduce((sum, f) => sum + f.size, 0)
   if (need > card.freeBytes) throw new UploadError('space', '', need, card.freeBytes)
@@ -116,7 +116,7 @@ async function readable(file: File, from: number, length: number): Promise<Uint8
   }
 }
 
-/** Tells apart two files of the same name, size and date, so one never goes on from the other. */
+/** Tells apart files of the same name, size and date by their start, middle and end. */
 async function digest(file: File): Promise<string> {
   let hash = 0x811c9dc5
   for (const from of [0, Math.floor(file.size / 2), Math.max(0, file.size - SAMPLE)]) {
