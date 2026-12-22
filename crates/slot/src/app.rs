@@ -225,6 +225,8 @@ pub enum PendingUndo {
     },
     Load {
         prior: Vec<u8>,
+        /// `prior` is also the moment this load wrote to the card, kept before a load.
+        kept: bool,
     },
     Reset {
         prior: Vec<u8>,
@@ -16534,31 +16536,35 @@ impl App {
             }
         };
         let prior = snapshot.state();
+        let mut kept = false;
         if let (Some(prior), Some(ring)) = (&prior, self.ring()) {
             let before = ring.before_load();
             // A load made right after another one starts from a state just loaded: the moment
-            // worth keeping is still the one from before the first.
+            // worth keeping is still the one from before the first. Each such load holds the
+            // window open, so trying one state after another never costs that first moment.
             let now = self.now();
             let just_loaded = self
                 .kept_before_load_at
                 .is_some_and(|at| now.saturating_sub(at) <= UNDO_GRACE_MS);
-            if !(just_loaded && before.is_some())
-                && self.keep_before_load(&ring, before.map(|e| e.stamp), prior)
-            {
+            if just_loaded && before.is_some() {
+                self.kept_before_load_at = Some(now);
+            } else if self.keep_before_load(&ring, before.map(|e| e.stamp), prior) {
                 self.has_states = true;
                 self.kept_before_load_at = Some(now);
+                kept = true;
             }
         }
         snapshot.load(bytes);
         self.hud.toast(Toast::StateLoaded, self.now());
         if let Some(prior) = prior {
-            self.pending = Some((PendingUndo::Load { prior }, self.now()));
+            self.pending = Some((PendingUndo::Load { prior, kept }, self.now()));
         }
         true
     }
 
     /// Writes the moment before a load beside the ring, dated after the one it replaces: were
-    /// power lost before the old one goes, the latest of the two is still the right one.
+    /// power lost before the old one goes, the latest of the two is still the right one. True
+    /// once it is on the card, even when the old one would not go (the card alarm says so).
     fn keep_before_load(&self, ring: &StateRing, before: Option<String>, prior: &[u8]) -> bool {
         let thumb = self.snapshot.as_ref().and_then(|s| s.thumb()).unwrap_or_default();
         let saved = stamps_of(ring);
@@ -16574,7 +16580,7 @@ impl App {
         if let Err(e) = &kept {
             eprintln!("slot: before load: {e}");
         }
-        kept.is_ok()
+        kept.is_ok() || ring.before_load().is_some_and(|e| e.stamp == stamp)
     }
 
     pub fn shot_requested(&self) -> bool {
@@ -16775,13 +16781,17 @@ impl App {
         let Some((what, _)) = self.pending.take() else {
             return;
         };
+        let kept_undone = matches!(&what, PendingUndo::Load { kept: true, .. });
         match what {
             PendingUndo::Save { stamp, evicted } => self.undo_save(&stamp, evicted),
-            PendingUndo::Load { prior } | PendingUndo::Reset { prior } => {
+            PendingUndo::Load { prior, .. } | PendingUndo::Reset { prior } => {
                 if let Some(snapshot) = &self.snapshot {
                     snapshot.load(prior);
                 }
-                self.kept_before_load_at = None;
+                // Back in the very moment the card keeps: the next load keeps its own.
+                if kept_undone {
+                    self.kept_before_load_at = None;
+                }
                 self.states_from_menu = false;
             }
         }

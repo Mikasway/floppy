@@ -297,4 +297,78 @@ fn one_dated_at_the_end_of_time_is_replaced_not_an_alarm() {
     let kept = r.before_load().unwrap();
     assert_eq!(std::fs::read(&kept.state).unwrap(), [9u8; 1024]);
     assert_ne!(kept.stamp, "9999-12-31_23-59-59");
+    a.tick_ms(5_000);
+    assert!(!a.card_alarm(), "replacing it raised the card alarm");
+}
+
+#[test]
+fn undoing_a_reset_made_after_the_load_does_not_reopen_the_way_to_lose_it() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let core = CoreSnapshot::new();
+    let (mut a, before) = played_then_loaded_by_mistake(d.path(), &core);
+    core.run_frame();
+    a.apply_at(Action::Reset, 5_000);
+    a.undo(7_000);
+    assert_ne!(core.bytes(), before, "undoing the reset is not the lost game");
+    a.apply_at(Action::LoadState, 9_000);
+    let kept = ring(d.path()).before_load().expect("nothing is kept");
+    assert_eq!(std::fs::read(&kept.state).unwrap(), before);
+}
+
+#[test]
+fn undoing_a_second_load_does_not_reopen_the_way_to_lose_it() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let core = CoreSnapshot::new();
+    let (mut a, before) = played_then_loaded_by_mistake(d.path(), &core);
+    core.run_frame();
+    a.apply_at(Action::LoadState, 5_000);
+    a.undo(7_000);
+    assert_ne!(core.bytes(), before, "undoing the second load is not the lost game");
+    a.apply_at(Action::LoadState, 9_000);
+    let kept = ring(d.path()).before_load().expect("nothing is kept");
+    assert_eq!(std::fs::read(&kept.state).unwrap(), before);
+}
+
+#[test]
+fn loads_tried_one_after_the_other_keep_the_very_first_moment() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let core = CoreSnapshot::new();
+    let (mut a, before) = played_then_loaded_by_mistake(d.path(), &core);
+    for at in [21_000, 41_000, 61_000] {
+        core.run_frame();
+        a.apply_at(Action::LoadState, at);
+        let kept = ring(d.path()).before_load().expect("nothing is kept");
+        assert_eq!(
+            std::fs::read(&kept.state).unwrap(),
+            before,
+            "the load at {at} ms replaced the game that was lost"
+        );
+    }
+}
+
+/// The new one is whole on the card and only the old one would not go: the card alarm rings,
+/// and the next load still leaves the new one alone.
+#[cfg(windows)]
+#[test]
+fn an_old_one_that_will_not_go_does_not_cost_the_new_one() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let r = ring(d.path());
+    r.keep_before_load(&[1u8; 64], b"old", "2020-01-01_00-00-00")
+        .unwrap();
+    let old = r.before_load().unwrap();
+    // Read sharing only: the file can be neither removed nor renamed while this is open.
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&old.state)
+        .unwrap();
+    let core = CoreSnapshot::new();
+    let (mut a, before) = played_then_loaded_by_mistake(d.path(), &core);
+    assert!(old.state.exists(), "the old one went: the test proves nothing");
+    core.run_frame();
+    a.apply_at(Action::LoadState, 5_000);
+    drop(held);
+    let kept = r.before_load().expect("nothing is kept");
+    assert_eq!(std::fs::read(&kept.state).unwrap(), before);
 }
