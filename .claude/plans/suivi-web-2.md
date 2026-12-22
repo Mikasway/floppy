@@ -11,7 +11,7 @@ Base : console-build 93c04bdd. Branche : claude/suivi-web-2-7c3e. Plan validé p
 - [x] 6. Onglet de ressources : la liste reste, l'erreur est à côté.
 - [x] 7. Cases du PIN nommées. 8. Pas de secousse avec prefers-reduced-motion.
 - [x] 9. PIN gardé + console occupée : bouton Réessayer, le PIN du lien reste en réserve.
-- [ ] Captures, mesures.txt, relues. ecc-typescript-reviewer, puis reviewer + security-reviewer + design-reviewer.
+- [x] Captures, mesures.txt, relues. ecc-typescript-reviewer et round 1 faits.
 - [ ] PR vers console-build, CI verte, worker_done.
 
 ## Décisions
@@ -21,3 +21,5 @@ Base : console-build 93c04bdd. Branche : claude/suivi-web-2-7c3e. Plan validé p
 - 2026-12-22 PIN du lien envoyé pendant que la console est occupée : il reste affiché, prêt à être renvoyé (même défaut que le point 9).
 - 2026-12-22 hors lot : files.rs `list` répond une liste vide quand la carte ne peut pas lire un dossier (read_dir en erreur) ; la page ne peut pas le savoir, correctif côté Rust.
 - 2026-12-23 ecc-typescript-reviewer : 5 mineurs, tous corrigés (BIOS et logo : une relecture ratée après un envoi réussi n'est plus dite « échec de l'envoi » ; Réessayer reste après un PIN tapé sans réponse ; course dans le choix du dossier de déplacement ; erreur de blob non attribuée au Wi-Fi ; « à relire » dans le texte du diagnostic).
+- 2026-12-23 round 1 : sécurité PASS (1 mineur), reviewer FAIL (2 mineurs), design FAIL (1 bloquant, 3 majeurs, 2 mineurs). Tous corrigés : Réessayer renvoie le PIN tapé et resté sans réponse (pinToResend) ; un second appui n'envoie pas le PIN du lien ; un fichier supprimé quitte la liste même si la relecture échoue ; Réessayer dans le choix du dossier de déplacement et sur la liste des jeux (avec la raison) ; focus rendu au bouton ; texte du diagnostic exact ; garde de course dans l'onglet des cadres.
+- 2026-12-23 [PRÉEXISTANT base], à arbitrer : GameDetailView `onRenameGame` relit le jeu avec son ancien id, qui est sa place dans la liste triée ; après un renommage réussi qui change l'ordre, la page montre un AUTRE jeu et les actions suivantes portent sur lui.

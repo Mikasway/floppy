@@ -79,20 +79,25 @@ async function loadThumbnails() {
   }
 }
 
+let lastLoad = 0
+
 async function load() {
+  const mine = ++lastLoad
   loading.value = true
   loadError.value = ''
   error.value = ''
   selected.clear()
   try {
     const res = await listFiles(props.resource, props.tag, ...(props.subPath ?? []))
+    // Another console was opened meanwhile.
+    if (mine !== lastLoad) return
     clearThumbnails()
     entries.value = (res.entries ?? []).filter(e => e.type === 'file')
     if (props.display === 'images' || viewMode.value === 'images') await loadThumbnails()
   } catch (e) {
-    loadError.value = uploadErrorText(e, t('platform.loadFilesFailed'))
+    if (mine === lastLoad) loadError.value = uploadErrorText(e, t('platform.loadFilesFailed'))
   } finally {
-    loading.value = false
+    if (mine === lastLoad) loading.value = false
   }
 }
 
@@ -100,13 +105,19 @@ watch(viewMode, async v => {
   if (v === 'images') await loadThumbnails()
 })
 
+/** Out of the list at once: it stays as it is when the console will not read the folder again. */
+async function deleteEntry(name: string) {
+  await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
+  entries.value = entries.value.filter(e => e.name !== name)
+}
+
 async function deleteSelected() {
   if (!selected.size) return
   const title = t('browse.deleteSelectedConfirm', selected.size)
   if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
   deleting.value = true
   try {
-    for (const name of [...selected]) await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
+    for (const name of [...selected]) await deleteEntry(name)
     await load()
   } catch (e) {
     // The list is read again: what was deleted before the refusal is gone from it.
@@ -124,7 +135,7 @@ async function deleteOne(name: string) {
   if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
   deleting.value = true
   try {
-    await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
+    await deleteEntry(name)
     await load()
   } catch (e) {
     // The list is read again: what was deleted before the refusal is gone from it.
@@ -289,7 +300,7 @@ onBeforeUnmount(() => {
     </div>
 
     <ErrorNote v-if="error" ref="errorNote" class="scroll-mt-28">{{ error }}</ErrorNote>
-    <ReadError v-if="loadError" @retry="load">{{ loadError }}</ReadError>
+    <ReadError v-if="loadError" :retry="load">{{ loadError }}</ReadError>
 
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('common.loading') }}</p>
     <template v-else-if="!entries.length">

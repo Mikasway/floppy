@@ -42,6 +42,14 @@ export function triesKeptAgain(start: LoginStart, keptProblem: LoginProblem | nu
 }
 
 /**
+ * What "retry" sends: the PIN typed since, when it is still on the screen, as it is newer than
+ * the kept one. Null when the page opens again from the kept one.
+ */
+export function pinToResend(shown: string[]): string | null {
+  return pinComplete(shown) ? shown.join('') : null
+}
+
+/**
  * Whether the PIN of the link is shown, once the kept one was tried. `keptProblem` is what that
  * try ran into, null when the console refused it as wrong. Not while the kept PIN may still be
  * the right one: a busy console says nothing against it. Not when locked out, where no PIN gets

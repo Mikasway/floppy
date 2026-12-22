@@ -6,5 +6,5 @@ export default {
   volumeFreeOfTotal: '{free} libres sur {total}',
   volumesFailed: 'Lecture de la carte impossible',
   diagnostic: 'Diagnostic',
-  diagnosticNote: 'Un fichier texte à relire puis à joindre si vous demandez de l\'aide : ni mot de passe, ni nom d\'utilisateur ou de réseau, seulement des noms de jeux, et il n\'est envoyé nulle part.',
+  diagnosticNote: 'Un fichier sur l\'état de la console, à relire puis à joindre si vous demandez de l\'aide. Il cite des noms de jeux, jamais un mot de passe ni un nom de compte. Rien n\'est envoyé.',
 }

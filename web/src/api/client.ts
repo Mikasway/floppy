@@ -143,8 +143,7 @@ export interface GameDetail extends GameRow {
 }
 
 export async function getGames(tag: string): Promise<PlatformGames> {
-  const res = await request(`/api/games/${encodeURIComponent(tag)}`)
-  if (!res.ok) throw new Error(`getGames ${res.status}`)
+  const res = await accepted(await request(`/api/games/${encodeURIComponent(tag)}`))
   return res.json()
 }
 

@@ -53,7 +53,7 @@ function usedPct(v: Volume): number {
     </div>
 
     <p v-if="loading" class="text-sm text-muted-foreground py-8 text-center">{{ $t('tools.loadingVolumes') }}</p>
-    <ReadError v-else-if="error" @retry="load">{{ error }}</ReadError>
+    <ReadError v-else-if="error" :retry="load">{{ error }}</ReadError>
     <p v-else-if="!volumes.length" class="text-sm text-muted-foreground py-8 text-center">{{ $t('tools.noVolumes') }}</p>
     <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <button

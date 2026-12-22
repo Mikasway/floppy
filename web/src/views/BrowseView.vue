@@ -119,6 +119,11 @@ async function load(showLoading = true) {
   }
 }
 
+/** Out of the list at once: it stays as it is when the console will not read the folder again. */
+function gone(name: string) {
+  entries.value = entries.value.filter(e => e.name !== name)
+}
+
 async function reload() {
   return load(false)
 }
@@ -271,6 +276,7 @@ async function handleDelete(entry: FileEntry) {
   listError.value = ''
   try {
     await deleteFile(props.resource, ...apiSegments.value, entry.name)
+    gone(entry.name)
     refreshFree()
     await reload()
   } catch (e) {
@@ -353,6 +359,7 @@ async function confirmMove() {
   try {
     await moveFile(props.resource, fromSegments, destPath)
     listError.value = ''
+    if (moveBrowsePath.value.join('/') !== subpath.value.join('/')) gone(movingEntry.value)
     cancelMove()
     await reload()
   } catch (e) {
@@ -382,6 +389,7 @@ async function confirmRename() {
   try {
     await moveFile(props.resource, fromSegments, destPath)
     listError.value = ''
+    gone(renamingEntry.value)
     cancelRename()
     await reload()
   } catch (e) {
@@ -532,7 +540,7 @@ onMounted(() => load())
     <ErrorNote v-if="listError" ref="listErrorNote" class="scroll-mt-28">{{ listError }}</ErrorNote>
 
     <div v-if="loading" class="text-sm text-muted-foreground py-8 text-center">{{ $t('common.loading') }}</div>
-    <ReadError v-else-if="loadError" @retry="load()">{{ loadError }}</ReadError>
+    <ReadError v-else-if="loadError" :retry="() => load()">{{ loadError }}</ReadError>
     <div v-else-if="!entries.length" class="text-sm text-muted-foreground py-8 text-center">{{ $t('browse.noFilesYet') }}</div>
 
     <div v-if="!loading && entries.length" class="rounded-xl border border-border overflow-hidden">
@@ -643,7 +651,7 @@ onMounted(() => load())
             <ArrowLeft class="h-3.5 w-3.5 text-muted-foreground" />
             <span class="text-muted-foreground">..</span>
           </button>
-          <ErrorNote v-if="moveFoldersError" class="m-2">{{ moveFoldersError }}</ErrorNote>
+          <ReadError v-if="moveFoldersError" class="m-2" :retry="loadMoveFolders">{{ moveFoldersError }}</ReadError>
           <div v-else-if="!moveFolders.length && moveBrowsePath.length === 0" class="p-3 text-sm text-muted-foreground text-center">
             {{ $t('browse.noSubfolders') }}
           </div>

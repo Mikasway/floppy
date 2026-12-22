@@ -5,7 +5,7 @@ import * as client from '@/api/client'
 import { ConsoleRefusal } from '@/api/refusal'
 import { i18n } from '@/i18n'
 import { formatRoom } from '@/lib/format'
-import { loginStart, offersLinkPin, ownPin, triesKeptAgain } from '@/lib/loginStart'
+import { loginStart, offersLinkPin, ownPin, pinToResend, triesKeptAgain } from '@/lib/loginStart'
 import { pinComplete } from '@/lib/pin'
 import { uploadErrorText } from '@/lib/uploadError'
 
@@ -33,6 +33,7 @@ describe('a change the console refuses', () => {
     ['game rename', () => client.renameGame('GBA', 3, 'Pokemon')],
     ['folder read', () => client.listFiles('fs', 'card', 'Docs')],
     ['card read', () => client.listVolumes()],
+    ['games read', () => client.getGames('GBA')],
     ['download', () => client.downloadToDisk('fs', ['card', 'a.txt'], 'a.txt')],
     ['diagnostic', () => client.downloadDiagnostic()],
   ]
@@ -195,7 +196,7 @@ describe('a PIN that comes in the address', () => {
     // The only PIN sent when the page opens is the kept one.
     expect(login.match(/connect\(true\)/g)).toHaveLength(1)
     expect(login).toContain('if (start.kept)')
-    expect(login).toContain('@click="connect()"')
+    expect(login).toContain('@click="sendOffered"')
     expect(login).toContain('digits.value = ownPin(')
     // Nothing gives the button the focus: a key meant for another page would send the PIN.
     expect(login).not.toContain('sendButton')
@@ -226,10 +227,14 @@ describe('a PIN that comes in the address', () => {
     expect(triesKeptAgain({ kept: null, offered: '4821' }, 'busy')).toBe(false)
     const login = src('views/LoginView.vue')
     expect(login).toContain('again.value = triesKeptAgain(start, problem.value)')
-    expect(login).toContain('@click="open"')
-    // A PIN typed meanwhile and not answered either does not take that away.
-    expect(login).toContain('if (refusalOf(err)) again.value = false')
-    expect(login).toContain('if (refusalOf(err) || !offered.value) emptyDigits()')
+    expect(login).toContain('@click="retry"')
+    expect(login).toContain('if (refusalOf(err) || silent) emptyDigits()')
+  })
+
+  it('gives way to the PIN typed since, which is newer', () => {
+    expect(pinToResend(['5', '5', '5', '5'])).toBe('5555')
+    expect(pinToResend(['5', '', '', ''])).toBeNull()
+    expect(src('views/LoginView.vue')).toContain('if (pinToResend(digits.value)) await connect()')
   })
 
   it('sets a kept PIN aside without forgetting it when the console could not answer', () => {

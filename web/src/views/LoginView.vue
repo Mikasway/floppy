@@ -3,7 +3,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { setCredentials, clearCredentials, setAsideCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
 import { normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
-import { loginStart, offersLinkPin, ownPin, triesKeptAgain } from '@/lib/loginStart'
+import { loginStart, offersLinkPin, ownPin, pinToResend, triesKeptAgain } from '@/lib/loginStart'
 import { LOGIN_TEXTS, loginProblem, problemInQuery, type LoginProblem } from '@/lib/loginProblem'
 import { redirectPath } from '@/lib/redirect'
 import Button from '@/components/ui/Button.vue'
@@ -28,8 +28,13 @@ const loading = ref(false)
 const checking = ref(true)
 /** The PIN shown came with the link: it waits for the user to send it. */
 const offered = ref(false)
-/** The console did not answer about the PIN this device got in with last time: it can be tried again. */
+/** The console did not answer about a PIN of this device, kept or typed: it can be sent again. */
 const again = ref(false)
+/** The PIN shown was typed and got no answer: it waits for "retry", like the one of a link. */
+const unanswered = ref(false)
+const againButton = ref<InstanceType<typeof Button>>()
+/** When the PIN of the link took the place of "retry", under the same finger. */
+let offeredAt = -Infinity
 const start = loginStart(window.location.search, localStorage.getItem(PIN_KEY))
 
 onMounted(() => {
@@ -59,8 +64,24 @@ async function open() {
   if (!offered.value && !again.value) nextTick(() => digitRefs.value[0]?.focus())
 }
 
+async function retry() {
+  if (pinToResend(digits.value)) await connect()
+  else {
+    await open()
+    if (offered.value) offeredAt = performance.now()
+  }
+  // The button was off meanwhile, and lost the focus.
+  if (again.value) nextTick(() => againButton.value?.$el.focus())
+}
+
+/** A second tap meant for "retry" must not send the PIN of a link. */
+function sendOffered() {
+  if (performance.now() - offeredAt > 500) connect()
+}
+
 function emptyDigits() {
   offered.value = false
+  unanswered.value = false
   digits.value = Array(PIN_LENGTH).fill('')
 }
 
@@ -83,13 +104,15 @@ async function connect(silent = false): Promise<boolean> {
     // A kept PIN is forgotten when the console refuses it, not when the console could not answer.
     if (!silent || refusalOf(err)) clearCredentials()
     else setAsideCredentials()
-    // Nobody said no to the PIN of the link: it stays, ready to be sent again.
-    if (refusalOf(err) || !offered.value) emptyDigits()
+    // Nobody said no to a PIN of the link or of the user: it stays, ready to be sent again.
+    if (refusalOf(err) || silent) emptyDigits()
     loading.value = false
     problem.value = loginProblem(err, silent)
     if (!silent) {
-      if (refusalOf(err)) again.value = false
-      if (!offered.value) nextTick(() => digitRefs.value[0]?.focus())
+      const refused = refusalOf(err) !== null
+      again.value = !refused && !offered.value
+      unanswered.value = again.value
+      if (refused) nextTick(() => digitRefs.value[0]?.focus())
     }
     if (refusalOf(err) && !silent) {
       pinError.value = true
@@ -103,9 +126,10 @@ function onDigitInput(i: number, event: Event) {
   const input = event.target as HTMLInputElement
   let val = input.value.replace(/\D/g, '')
 
-  if (offered.value) {
-    // A digit typed starts a PIN of one's own: nothing of the link's is sent with it.
+  if (offered.value || unanswered.value) {
+    // A digit typed starts a new PIN: nothing of the one shown is sent with it.
     offered.value = false
+    unanswered.value = false
     digits.value = ownPin(event instanceof InputEvent ? event.data : null)
     val = digits.value[0]!
     i = 0
@@ -137,7 +161,7 @@ function onDigitKeydown(i: number, event: KeyboardEvent) {
 
 function onDigitPaste(event: ClipboardEvent) {
   event.preventDefault()
-  if (offered.value) emptyDigits()
+  if (offered.value || unanswered.value) emptyDigits()
   const chars = normalizePin(event.clipboardData?.getData('text') ?? '').filter(Boolean)
   chars.forEach((ch, i) => { digits.value[i] = ch })
   const next = Math.min(chars.length, PIN_LENGTH - 1)
@@ -180,10 +204,10 @@ function onDigitPaste(event: ClipboardEvent) {
         </div>
       </div>
 
-      <Button v-if="!checking && offered" size="lg" class="w-full" :disabled="loading" @click="connect()">
+      <Button v-if="!checking && offered" size="lg" class="w-full" :disabled="loading" @click="sendOffered">
         {{ $t('login.connect') }}
       </Button>
-      <Button v-else-if="!checking && again" size="lg" class="w-full" :disabled="loading" @click="open">
+      <Button v-else-if="!checking && again" ref="againButton" size="lg" class="w-full" :disabled="loading" @click="retry">
         {{ $t('common.retry') }}
       </Button>
     </Card>

@@ -28,7 +28,7 @@ async function download() {
 <template>
   <div class="space-y-3">
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <Button variant="outline" :disabled="downloading" @click="download">
+      <Button variant="outline" :aria-disabled="downloading" :class="downloading && 'opacity-50'" @click="download">
         <Loader2 v-if="downloading" class="h-4 w-4 animate-spin" />
         <Download v-else class="h-4 w-4" />
         {{ $t('tools.diagnostic') }}
