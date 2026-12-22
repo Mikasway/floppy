@@ -1155,17 +1155,17 @@ msgstr "Aucun jeu trouvé"
 msgid "Copy some to Games/GBA, GB..."
 msgstr "Copiez-en dans Games/GBA, GB..."
 
-msgid "or open Gamebit (Settings)"
-msgstr "ou ouvrez Gamebit (Réglages)"
+msgid "or open Gamebit (Tools)"
+msgstr "ou ouvrez Gamebit (Outils)"
 
 msgid "All games are hidden"
 msgstr "Tous les jeux sont masqués"
 
-msgid "Hold SELECT,"
-msgstr "Maintenez SELECT,"
+msgid "Hold SELECT"
+msgstr "Maintenez SELECT"
 
-msgid "then press SELECT"
-msgstr "puis appuyez sur SELECT"
+msgid "to show them again"
+msgstr "pour les réafficher"
 
 msgid "No collections"
 msgstr "Aucune collection"

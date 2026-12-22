@@ -22,3 +22,5 @@ Hors lot : tout le reste des menus.
 - 2026-12-22 mode enfant verrouillé : le message ne renvoie ni vers Visibilité ni vers les réglages, fermés.
 - 2026-12-22 round 1 : sécurité PASS ; code FAIL, tout corrigé. GBA masquée rendait GBA Vidéo inaccessible (mur vide) ; série tombée à un jeu ; « Games/ » seul n'est pas lu, le message nomme les dossiers ; contour sombre des lettres pour un fond clair.
 - 2026-12-22 en mode Collections, masquer le dernier jeu d'une collection n'est plus refusé (les étagères de consoles ont encore des jeux) : le mur vide le dit. Coût si faux : une condition.
+- 2026-12-22 round design 1 : consigne « tout masqué » contradictoire, Gamebit est dans Outils, titre pas détaché ; corrigés. Test ajouté pour la série de deux jeux.
+- Non testé par machine : le bloc de `frontend.rs` qui envoie le texte à l'écran (pas de banc pour le compositeur).

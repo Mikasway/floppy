@@ -115,9 +115,9 @@ fn kid_mode_is_not_sent_where_it_cannot_go() {
     assert_eq!(a.empty_shelf_words(), Some(&["All games are hidden"][..]));
     let d = tmp_root_with_carts(&[]);
     let said = boot(d.path(), KidMode::Shelves).empty_shelf_words().unwrap();
-    assert!(said.iter().all(|line| !line.contains("Settings")), "{said:?}");
+    assert!(said.iter().all(|line| !line.contains("Gamebit")), "{said:?}");
     let said = boot(d.path(), KidMode::Off).empty_shelf_words().unwrap();
-    assert!(said.iter().any(|line| line.contains("Settings")), "{said:?}");
+    assert!(said.iter().any(|line| line.contains("Gamebit")), "{said:?}");
 }
 
 /// Collections alone on the wall, and none with a game: from the start, or once its last game or
@@ -146,6 +146,29 @@ fn collections_mode_with_no_collection_says_so() {
     let d = tmp_root_with_carts(&["Apotris"]);
     write_slot_state(d.path(), &state).unwrap();
     assert_eq!(App::boot(d.path()).empty_shelf(), Some(EmptyShelf::NoCollections));
+}
+
+/// The consoles hidden, a series alone keeps the wall: hiding one of its two games would take it
+/// away with the last shelf, and is refused.
+#[test]
+fn a_series_of_two_keeps_both_when_it_is_the_last_shelf() {
+    let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"]);
+    let mut hidden = Visibility::default();
+    hidden.set_shelf("gba", true);
+    hidden.save(d.path()).unwrap();
+    std::fs::write(d.path().join("Config/series.txt"), "Golden Sun\n").unwrap();
+    let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
+    write_slot_state(d.path(), &SlotState { clock_set: true, favorites, ..SlotState::default() }).unwrap();
+    let mut a = App::boot(d.path());
+    if a.shelf_stems().len() == 2 {
+        a.apply(slot_input::Action::NextCollection);
+    }
+    assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites");
+    hold(&mut a, Btn::Select, 800);
+    through(&mut a, Btn::Select);
+    through(&mut a, Btn::X);
+    assert_eq!(a.collection_said().map(|(_, said)| said), Some("Keep one shelf visible"));
+    assert!(!Visibility::load(d.path()).has_hidden_games());
 }
 
 /// GBA and GBA Video share a seat on the wall: hiding one, its shelf or its games, lands on the

@@ -16,11 +16,11 @@ impl EmptyShelf {
     pub fn words(self, locked: bool) -> &'static [&'static str] {
         let (words, left): (&'static [&'static str], usize) = match self {
             EmptyShelf::NoGames => (
-                &["No games found", "Copy some to Games/GBA, GB...", "or open Gamebit (Settings)"],
+                &["No games found", "Copy some to Games/GBA, GB...", "or open Gamebit (Tools)"],
                 2,
             ),
             EmptyShelf::AllHidden => {
-                (&["All games are hidden", "Hold SELECT,", "then press SELECT"], 1)
+                (&["All games are hidden", "Hold SELECT", "to show them again"], 1)
             }
             EmptyShelf::NoCollections => {
                 (&["No collections", "Change Shelf Mode", "in Settings"], 1)

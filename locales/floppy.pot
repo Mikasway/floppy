@@ -1155,16 +1155,16 @@ msgstr ""
 msgid "Copy some to Games/GBA, GB..."
 msgstr ""
 
-msgid "or open Gamebit (Settings)"
+msgid "or open Gamebit (Tools)"
 msgstr ""
 
 msgid "All games are hidden"
 msgstr ""
 
-msgid "Hold SELECT,"
+msgid "Hold SELECT"
 msgstr ""
 
-msgid "then press SELECT"
+msgid "to show them again"
 msgstr ""
 
 msgid "No collections"
