@@ -8,7 +8,8 @@ use std::path::Path;
 use common::{tmp_root_with_carts, write_gb_cart};
 use slot::app::App;
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Platform, Recent, SlotState, Visibility};
+use slot_store::{write_slot_state, Language, Platform, Recent, SlotState, Visibility};
+use slot_ui::{Draw, TexId};
 use tempfile::TempDir;
 
 fn game(platform: Platform, stem: &str) -> Recent {
@@ -218,4 +219,80 @@ fn x_and_y_without_visibility_write_no_visibility() {
     press(&mut a, Btn::B);
     assert!(!d.path().join("Config/visibility.txt").exists());
     assert_eq!(a.shelf_stems(), ["Apotris", "Drill Dozer"]);
+}
+
+/// The footer legends Visibility draws, left to right on each row: where, and how large.
+fn drawn_legends(a: &App) -> Vec<(f32, f32, f32, f32)> {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    out.iter()
+        .filter_map(|d| match *d {
+            Draw::Tex { x, y, w, h, tex, .. } if (LEGENDS..LEGENDS + 8).any(|i| tex == TexId::from_raw(i)) => {
+                Some((x, y, w, h))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+const LEGENDS: usize = 9000;
+
+/// The Visibility legends keep the size of every other footer row, on both screens, styles and
+/// languages. They were squeezed together, down to 56 %, when their words were too long.
+/// Pixel mode and the language are global: this test runs again in a process of its own.
+#[test]
+fn the_visibility_legends_are_never_squeezed() {
+    const ALONE: &str = "SLOT_VISIBILITY_LEGENDS_ALONE";
+    if std::env::var_os(ALONE).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["the_visibility_legends_are_never_squeezed", "--exact", "--nocapture"])
+            .env(ALONE, "1")
+            .env_remove("SLOT_LANG")
+            .output()
+            .expect("the test runs again on its own");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{said}{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    for language in [Language::French, Language::English] {
+        for pixel_ui in [false, true] {
+            for panel in [(640, 480), (720, 480)] {
+                let d = card();
+                let state = SlotState { language, language_picked: true, pixel_ui, ..SlotState::default() };
+                let mut a = boot_with(d.path(), state);
+                a.set_panel(panel);
+                let faces = slot_ui::picking_legend_faces([255; 3]);
+                let set = std::array::from_fn(|i| (TexId::from_raw(LEGENDS + i), faces[i].w));
+                a.set_picking_faces([set; 2]);
+                a.note_legend_inks((0..8).map(|i| (set[i].0, slot_ui::legend_ink(&faces[i]).unwrap())));
+                go_to(&mut a, "Game Boy Advance");
+                open_visibility(&mut a);
+                let at = format!("{language:?} pixel={pixel_ui} {panel:?}");
+                let mut seen = Vec::new();
+                // The game in front checked, then not; the shelf shown, then hidden.
+                for btn in [Btn::A, Btn::Start, Btn::A] {
+                    let drawn = drawn_legends(&a);
+                    assert_eq!(drawn.len(), 5, "{at}: a legend is missing");
+                    for &(x, y, w, h) in &drawn {
+                        assert_eq!(h, slot_ui::MOUTH_H, "{at}: a legend is squeezed");
+                        assert!(x >= 0.0 && x + w - slot_ui::HINT_EDGE as f32 <= panel.0 as f32, "{at}: {x} + {w}");
+                        assert!(y >= 352.0, "{at}: a legend is over the cart");
+                    }
+                    for p in drawn.windows(2).filter(|p| p[0].1 == p[1].1) {
+                        let gap = p[1].0 - (p[0].0 + p[0].2 - slot_ui::HINT_EDGE as f32);
+                        assert!(gap >= slot_ui::MIN_LEGEND_GAP as f32, "{at}: {gap} px apart");
+                    }
+                    seen.push(drawn.iter().map(|l| l.1).collect::<Vec<_>>());
+                    press(&mut a, btn);
+                }
+                println!("{at}: {:?}", seen[0]);
+                assert!(seen.windows(2).all(|s| s[0] == s[1]), "{at}: the rows move: {seen:?}");
+            }
+        }
+    }
+    slot_ui::text::set_pixel(false);
 }

@@ -9902,7 +9902,13 @@ impl App {
                 legends.push(if self.visibility.shelf_hidden(&key) { show_shelf } else { hide_shelf });
                 alphas.push(1.0);
             }
-            self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
+            // Counted with the wider of Select and Unselect: the rows never move with the choice.
+            let mut widths: Vec<u32> = legends.iter().map(|l| l.1).collect();
+            widths[1] = select.1.max(unselect.1);
+            let on_bar = slot_ui::legends_on_bar(&widths, self.canvas().w);
+            let ((bar, above), (bar_alphas, above_alphas)) = (legends.split_at(on_bar), alphas.split_at(on_bar));
+            self.draw_spread_legends_each(bar, self.legend_y(), bar_alphas, out);
+            self.draw_legends_above(above, above_alphas, out);
             return;
         }
         let mut legends = vec![cancel, check];
@@ -9912,6 +9918,26 @@ impl App {
             alphas.push(1.0);
         }
         self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
+    }
+
+    /// The legends the bar has no room for: a second row right above it, against the right edge.
+    fn draw_legends_above(&self, legends: &[(TexId, u32)], alphas: &[f32], out: &mut Vec<Draw>) {
+        if legends.is_empty() {
+            return;
+        }
+        slot_ui::draw_plugged_row_above(self.canvas(), self.plugged_face, out);
+        let mut x = self.canvas().w - LINK_LEGEND_EDGE - link_keys_w(legends);
+        for (&(tex, w), &alpha) in legends.iter().zip(alphas) {
+            out.push(Draw::Tex {
+                x: x.round(),
+                y: self.legend_y() - MOUTH_H,
+                w: w as f32,
+                h: MOUTH_H,
+                tex,
+                alpha,
+            });
+            x += w.saturating_sub(HINT_EDGE) as f32 + LINK_LEGEND_GAP;
+        }
     }
 
     pub fn picked_count(&self) -> Option<usize> {
