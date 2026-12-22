@@ -251,3 +251,50 @@ fn a_joiner_whose_core_chokes_on_the_hosts_state_is_no_longer_trusted() {
         "a game the host's state went into in part would be saved over the joiner's own"
     );
 }
+
+#[test]
+fn a_host_sent_a_state_by_its_joiner_keeps_its_own_game_and_its_saves() {
+    let wire = Arc::new(Mutex::new(Wire::default()));
+    let asked = Arc::new(AtomicBool::new(false));
+    let host = EmuHandle::spawn(
+        Box::new(Picky(MockCore::new(), asked.clone())),
+        PathBuf::from("mock"),
+        Arc::new(Ring::new(4096)),
+        None,
+        None,
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while host.state() == CoreState::Loading {
+        assert!(Instant::now() < deadline, "the core never settled");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    host.begin_cable(
+        0,
+        Box::new(End {
+            wire: wire.clone(),
+            first: true,
+        }),
+    );
+    host.set_speed(Speed::Normal);
+    {
+        // What a joiner has no business sending: an empty state, then a whole one.
+        let mut w = wire.lock().unwrap();
+        w.b.extend(slot::cable::state_packets(&[]));
+        w.b.extend(slot::cable::state_packets(&7u64.to_le_bytes()));
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !wire.lock().unwrap().b.is_empty() {
+        assert!(Instant::now() < deadline, "the host never read the wire");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(
+        !asked.load(Ordering::Acquire),
+        "the host tried to load what its joiner sent"
+    );
+    let hosted = host.snapshot();
+    assert!(
+        hosted.save_ram_trusted() && hosted.resume_trusted(),
+        "a joiner turned the host's saves off"
+    );
+}
