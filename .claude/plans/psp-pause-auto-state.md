@@ -10,7 +10,8 @@ Branche : claude/psp-pause-auto-state-6ee9. Cadrage : brief orchestrateur (task_
 - [x] m2 : un seul patch `floppy-pause-menu.patch`, build-sdl.sh l'applique une fois
 - [x] Tests card/test-psp.sh (trois conditions + purge)
 - [ ] Build PPSSPPSDL (compilation du patch)
-- [ ] Review r1 (reviewer Opus + security-reviewer Sonnet)
+- [x] Review r1 : reviewer FAIL (B1 hardcore/réseau, B2 cœur slot quand PPSSPP cassé, m1 préfixe homebrew), sécurité PASS (2 mineurs : préfixe DISC_ID non assaini) → corrigés
+- [ ] Review r2
 - [ ] Essai console du M1 (après OK orchestrateur)
 - [ ] PR vers console-build (pas de merge, pas de ligne Design)
 
@@ -19,3 +20,6 @@ Branche : claude/psp-pause-auto-state-6ee9. Cadrage : brief orchestrateur (task_
 - 2026-12-22 état réservé consommé au chargement (supprimé après la tentative) — sinon une session finie sans Éjecter (coupure, plantage) relancerait un état ancien, le scénario M1. Coût si faux : un plantage juste après la reprise perd le point de reprise (pas la sauvegarde du jeu).
 - 2026-12-22 reprise coupée → psp.sh supprime `*.floppy-resume.ppst` — sinon un état d'avant, jamais consommé, serait repris après des sessions jouées sans reprise. Coût si faux : on perd les points de reprise des autres jeux quand on coupe la reprise.
 - 2026-12-22 homebrew sans PARAM.SFO : préfixe vide → boutons d'état désactivés, aucune écriture ni reprise (garde IsValid + prefix non vide). Prouvé par lecture, pas en réel.
+- 2026-12-22 r1 B1 : l'état réservé est consommé sur tous les chemins de démarrage (hardcore, reset, réseau) et supprimé à Éjecter même si la sauvegarde est impossible.
+- 2026-12-22 r1 B2 : état réservé refusé et supprimé si un fichier de SAVEDATA/<DISC_ID>* est plus récent (le cœur PSP de slot a pu jouer sans PPSSPP). Coût si faux : horloge console déréglée → garde-fou inopérant (jamais pire qu'avant) ou reprise refusée (sûr).
+- 2026-12-22 sécurité : préfixe contenant / \ ou .. → aucun état réservé.
