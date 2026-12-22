@@ -3,8 +3,9 @@ import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { setCredentials, clearCredentials, setAsideCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
 import { normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
-import { loginStart, offersLinkPin, ownPin } from '@/lib/loginStart'
+import { loginStart, offersLinkPin, ownPin, triesKeptAgain } from '@/lib/loginStart'
 import { LOGIN_TEXTS, loginProblem, problemInQuery, type LoginProblem } from '@/lib/loginProblem'
+import { redirectPath } from '@/lib/redirect'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Wordmark from '@/components/ui/Wordmark.vue'
@@ -12,10 +13,7 @@ import Wordmark from '@/components/ui/Wordmark.vue'
 const router = useRouter()
 const route = useRoute()
 
-const redirectTarget = (() => {
-  const r = route.query.redirect
-  return typeof r === 'string' && r.startsWith('/') && r !== '/' ? r : null
-})()
+const redirectTarget = redirectPath(route.query.redirect)
 
 function proceed() {
   router.push(redirectTarget ?? { name: 'dashboard' })
@@ -30,19 +28,25 @@ const loading = ref(false)
 const checking = ref(true)
 /** The PIN shown came with the link: it waits for the user to send it. */
 const offered = ref(false)
+/** The console did not answer about the PIN this device got in with last time: it can be tried again. */
+const again = ref(false)
+const start = loginStart(window.location.search, localStorage.getItem(PIN_KEY))
 
-onMounted(async () => {
+onMounted(() => {
   problem.value = problemInQuery(route.query.error)
-
-  const start = loginStart(window.location.search, localStorage.getItem(PIN_KEY))
   if (window.location.search) {
     window.history.replaceState({}, '', window.location.pathname)
   }
+  open()
+})
 
+/** Tries the kept PIN, then shows the one of the link if that one may be needed. */
+async function open() {
   if (start.kept) {
     digits.value = normalizePin(start.kept)
     if (await connect(true)) return
   }
+  again.value = triesKeptAgain(start, problem.value)
   if (start.offered && offersLinkPin(start, problem.value)) {
     digits.value = normalizePin(start.offered)
     offered.value = true
@@ -52,8 +56,8 @@ onMounted(async () => {
 
   checking.value = false
   // No focus on the button: a key meant for another page must not send the PIN of a link.
-  if (!offered.value) nextTick(() => digitRefs.value[0]?.focus())
-})
+  if (!offered.value && !again.value) nextTick(() => digitRefs.value[0]?.focus())
+}
 
 function emptyDigits() {
   offered.value = false
@@ -79,11 +83,14 @@ async function connect(silent = false): Promise<boolean> {
     // A kept PIN is forgotten when the console refuses it, not when the console could not answer.
     if (!silent || refusalOf(err)) clearCredentials()
     else setAsideCredentials()
-    emptyDigits()
+    // Nobody said no to the PIN of the link: it stays, ready to be sent again.
+    if (refusalOf(err) || !offered.value) emptyDigits()
     loading.value = false
-    checking.value = false
-    nextTick(() => digitRefs.value[0]?.focus())
     problem.value = loginProblem(err, silent)
+    if (!silent) {
+      again.value = false
+      if (!offered.value) nextTick(() => digitRefs.value[0]?.focus())
+    }
     if (refusalOf(err) && !silent) {
       pinError.value = true
       setTimeout(() => { pinError.value = false }, 600)
@@ -147,7 +154,7 @@ function onDigitPaste(event: ClipboardEvent) {
         <template v-if="!checking">
           <div v-if="problem" class="space-y-1 pt-2 text-balance" role="alert">
             <p class="text-lg font-bold text-destructive">{{ $t(LOGIN_TEXTS[problem].what) }}</p>
-            <p class="text-sm text-foreground">{{ $t(LOGIN_TEXTS[problem].todo) }}</p>
+            <p class="text-sm text-foreground">{{ $t(problem === 'busy' && (again || offered) ? 'login.retryLater' : LOGIN_TEXTS[problem].todo) }}</p>
           </div>
           <p v-else class="pt-2 text-balance text-lg font-semibold text-foreground">{{ $t(offered ? 'login.confirmPin' : 'login.enterPin') }}</p>
         </template>
@@ -163,6 +170,7 @@ function onDigitPaste(event: ClipboardEvent) {
             inputmode="numeric"
             maxlength="2"
             :value="digits[i]"
+            :aria-label="$t('login.digit', { n: i + 1, total: PIN_LENGTH })"
             :disabled="loading"
             class="h-12 w-12 rounded-lg border bg-background text-center text-lg font-mono font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 transition-colors"
             :class="pinError ? 'border-destructive' : 'border-input'"
@@ -175,6 +183,9 @@ function onDigitPaste(event: ClipboardEvent) {
       <Button v-if="!checking && offered" size="lg" class="w-full" :disabled="loading" @click="connect()">
         {{ $t('login.connect') }}
       </Button>
+      <Button v-else-if="!checking && again" size="lg" class="w-full" :disabled="loading" @click="open">
+        {{ $t('common.retry') }}
+      </Button>
     </Card>
   </div>
 </template>
@@ -182,6 +193,11 @@ function onDigitPaste(event: ClipboardEvent) {
 <style scoped>
 .animate-shake {
   animation: shake 0.4s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake {
+    animation: none;
+  }
 }
 @keyframes shake {
   0%, 100% { transform: translateX(0); }

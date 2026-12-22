@@ -19,4 +19,5 @@ export default {
   sameFolder: 'it cannot leave its folder',
   startsWithDot: '"{name}" starts with a dot',
   busy: 'the console is busy, try again in a moment',
+  nameTaken: '"{name}" already exists',
 }

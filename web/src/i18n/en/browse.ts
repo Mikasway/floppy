@@ -14,6 +14,7 @@ export default {
   fileCountOfTotal: '({current} of {total})',
   uploaded: 'Uploaded {n} file | Uploaded {n} files',
   noFilesYet: 'No files yet.',
+  readFailed: 'Could not read the folder',
   newFolderFailed: 'Could not create the folder',
   renameLabel: 'Rename',
   newName: 'New name',

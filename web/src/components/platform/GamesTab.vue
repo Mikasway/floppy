@@ -178,11 +178,12 @@ function endSelection() {
 async function onRename(newName: string) {
   const target = renameTarget.value
   if (!target) return
+  error.value = null
   try {
     await renameGame(props.tag, target.gameId, newName)
     await reload()
-  } catch {
-    error.value = t('platform.renameFailed')
+  } catch (e) {
+    error.value = uploadErrorText(e, t('platform.renameFailed'))
   } finally {
     renamePromptOpen.value = false
     endSelection()
