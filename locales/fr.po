@@ -1152,6 +1152,36 @@ msgstr "Étagère masquée"
 msgid "Shelf shown"
 msgstr "Étagère réaffichée"
 
+msgid "No games found"
+msgstr "Aucun jeu trouvé"
+
+msgid "Copy some to Games/GBA, GB..."
+msgstr "Copiez-en dans Games/GBA, GB..."
+
+msgid "or open Gamebit (Tools)"
+msgstr "ou ouvrez Gamebit (Outils)"
+
+msgid "All games are hidden"
+msgstr "Tous les jeux sont masqués"
+
+msgid "Hold SELECT"
+msgstr "Maintenez SELECT"
+
+msgid "to show them again"
+msgstr "pour les réafficher"
+
+msgid "No collections"
+msgstr "Aucune collection"
+
+msgid "Change Shelf Mode"
+msgstr "Changez le mode étagère"
+
+msgid "in Settings"
+msgstr "dans les réglages"
+
+msgid "Keep one shelf visible"
+msgstr "Gardez une étagère visible"
+
 msgid "Unsupported file type"
 msgstr "Type de fichier non pris en charge"
 
@@ -1562,3 +1592,39 @@ msgstr "lecture seule"
 
 msgid "card error"
 msgstr "erreur carte"
+
+msgid "A file is missing"
+msgstr "Il manque un fichier"
+
+#. template
+msgid "{n} files are missing"
+msgstr "Il manque {n} fichiers"
+
+msgid "This file can't be read"
+msgstr "Fichier illisible"
+
+#. template
+msgid "Put it in {}"
+msgstr "À mettre dans {}"
+
+msgid "Copy it to the card again"
+msgstr "Copiez-le à nouveau sur la carte"
+
+#. template
+msgid "Put them in {}"
+msgstr "À mettre dans {}"
+
+msgid "don't turn off"
+msgstr "ne pas éteindre"
+
+msgid "copy unreadable"
+msgstr "copie illisible"
+
+msgid "A save is missing"
+msgstr "Sauvegarde manquante"
+
+msgid "Your last progress did not come back"
+msgstr "La dernière progression manque"
+
+msgid "in Backups/saves"
+msgstr "dans Backups/saves"

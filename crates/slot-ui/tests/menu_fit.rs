@@ -4,7 +4,7 @@
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::text::{label_font, set_pixel};
 use slot_ui::{
-    footer_ink, legend_ink, lettering, picking_legend_faces, quick_label_face, quick_legend_faces,
+    clock_legend_faces, footer_ink, legend_ink, lettering, picking_legend_faces, quick_label_face, quick_legend_faces,
     QuickRow, UndoFace, HINT_EDGE, MENU_PAD, QUICK_EDGE, QUICK_LABEL_X,
 };
 
@@ -121,6 +121,34 @@ fn the_shelf_controls_are_lettered_at_one_size() {
                 println!("{lang:?} pixel={pixel} {line}: {got} px");
                 if got.abs_diff(want) > 1 {
                     wrong.push(format!("{lang:?} pixel={pixel} {line}: {got} px wide, {want} at 30 px"));
+                }
+            }
+        }
+    }
+    set_pixel(false);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// B leaves Visibility with everything already done: it says « Fin » in French, and in English the
+/// "Done" of the clock's B. It said "Cancel", which undid nothing.
+#[test]
+fn leaving_visibility_cancels_nothing_in_either_language() {
+    if ran_alone("leaving_visibility_cancels_nothing_in_either_language") {
+        return;
+    }
+    let mut wrong = Vec::new();
+    for lang in [Lang::Fr, Lang::En] {
+        set_lang(lang);
+        for pixel in [false, true] {
+            set_pixel(pixel);
+            for light in [false, true] {
+                let ink = footer_ink(light);
+                let picking = picking_legend_faces(ink);
+                let (cancel, leave) = (&picking[0], &picking[4]);
+                let done = &clock_legend_faces(ink)[5];
+                let same = |f: &UndoFace| (f.w, &f.rgba) == (leave.w, &leave.rgba);
+                if same(cancel) || (lang == Lang::En && !same(done)) {
+                    wrong.push(format!("{lang:?} pixel={pixel} light={light}: {} px", leave.w));
                 }
             }
         }

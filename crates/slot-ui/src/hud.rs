@@ -16,6 +16,8 @@ pub(crate) const PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
 pub const ALARM_BAND_H: f32 = 120.0;
 const ALARM_BRIGHT: [f32; 4] = [0.82, 0.10, 0.10, 0.94];
 const ALARM_DIM: [f32; 4] = [0.40, 0.03, 0.03, 0.94];
+/// Behind the words of a game that cannot start: dark enough to read them over any shelf.
+const NOTICE_BAND: [f32; 4] = [0.0, 0.0, 0.0, 0.86];
 
 pub const HUD_ICON_PX: f32 = 24.0;
 pub const HUD_INK: [u8; 3] = [0xf5, 0xf2, 0xef];
@@ -162,6 +164,8 @@ pub struct Hud {
     alarm: Option<Millis>,
     alarm_toast: Option<Toast>,
     alarm_file: bool,
+    notice: Option<Millis>,
+    notice_face: Option<TexId>,
     icons: Vec<TexId>,
     toasts: Vec<TexId>,
     link: LinkBadge,
@@ -214,6 +218,29 @@ impl Hud {
     /// Whether the alarm's face carries the line naming the file that failed.
     pub fn set_alarm_file(&mut self, named: bool) {
         self.alarm_file = named;
+    }
+
+    /// The face of the game that cannot start ([`crate::launch_notice_face`]).
+    pub fn set_notice_face(&mut self, tex: TexId) {
+        self.notice_face = Some(tex);
+    }
+
+    /// Shows the notice from `now`, for [`crate::NOTICE_HOLD_MS`] or until it is hushed.
+    pub fn notify(&mut self, now: Millis) {
+        self.notice = Some(now);
+    }
+
+    pub fn hush_notice(&mut self) {
+        self.notice = None;
+    }
+
+    pub fn notice_visible(&self, now: Millis) -> bool {
+        self.notice_alpha(now) > 0.0
+    }
+
+    fn notice_alpha(&self, now: Millis) -> f32 {
+        self.notice
+            .map_or(0.0, |shown| fade_over(shown, now, crate::NOTICE_HOLD_MS))
     }
 
     pub fn alarm_toast(&self) -> Option<Toast> {
@@ -323,9 +350,33 @@ impl Hud {
             let (x, y) = low_badge_at();
             crate::draw_low_badge(x, y, out);
         }
+        self.draw_notice(canvas, now, out);
         if let Some(since) = self.alarm {
             self.draw_alarm(canvas, now.saturating_sub(since), out);
         }
+    }
+
+    fn draw_notice(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
+        let alpha = self.notice_alpha(now);
+        let (true, Some(tex)) = (alpha > 0.0, self.notice_face) else {
+            return;
+        };
+        out.push(Draw::Rect {
+            x: 0.0,
+            y: (canvas.h - ALARM_BAND_H) / 2.0,
+            w: canvas.w,
+            h: ALARM_BAND_H,
+            colour: faded(NOTICE_BAND, alpha),
+        });
+        let (x, y, w, h) = crate::launch_notice_rect(canvas);
+        out.push(Draw::Tex {
+            x,
+            y,
+            w,
+            h,
+            tex,
+            alpha,
+        });
     }
 
     fn draw_bar(&self, canvas: Canvas, alpha: f32, out: &mut Vec<Draw>) {

@@ -55,9 +55,8 @@ describe('login', () => {
     expect(pinFromSearch('?pin=')).toBeNull()
   })
 
-  it('logs straight in and clears the query', () => {
+  it('clears the query', () => {
     const login = src('views/LoginView.vue')
-    expect(login).toContain('pinFromSearch(window.location.search)')
     expect(login).toContain("window.history.replaceState({}, '', window.location.pathname)")
   })
 

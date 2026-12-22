@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { accepted } from '@/api/refusal'
 
 export interface FileEntry {
   name: string
@@ -57,6 +58,12 @@ export function clearCredentials() {
   token.value = ''
   authenticated.value = false
   localStorage.removeItem(PIN_KEY)
+}
+
+/** Stops using the PIN without forgetting it: the console could not say whether it is still the right one. */
+export function setAsideCredentials() {
+  token.value = ''
+  authenticated.value = false
 }
 
 export function buildPath(resource: string, ...segments: (string | undefined)[]): string {
@@ -303,16 +310,16 @@ export async function listFiles(resource: string, ...subpath: (string | undefine
 }
 
 export async function createFolder(resource: string, ...subpath: (string | undefined)[]): Promise<{ ok: boolean }> {
-  const res = await request(buildPath(resource, ...subpath), { method: 'PUT' })
+  const res = await accepted(await request(buildPath(resource, ...subpath), { method: 'PUT' }))
   return res.json()
 }
 
 export async function moveFile(resource: string, fromSegments: string[], to: string): Promise<{ ok: boolean }> {
-  const res = await request(buildPath(resource, ...fromSegments), {
+  const res = await accepted(await request(buildPath(resource, ...fromSegments), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ to }),
-  })
+  }))
   return res.json()
 }
 
@@ -335,7 +342,7 @@ export async function downloadFile(path: string, filename: string): Promise<void
 }
 
 export async function deleteFile(resource: string, ...subpath: (string | undefined)[]): Promise<{ ok: boolean }> {
-  const res = await request(buildPath(resource, ...subpath), { method: 'DELETE' })
+  const res = await accepted(await request(buildPath(resource, ...subpath), { method: 'DELETE' }))
   return res.json()
 }
 

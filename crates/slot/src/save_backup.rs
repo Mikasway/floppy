@@ -22,25 +22,108 @@ pub fn move_away(root: &Path, path: &str) -> std::io::Result<PathBuf> {
     std::fs::rename(root.join(path), &to).map(|()| to)
 }
 
-/// Writes there a save that never reached `path`.
+/// Writes there a save that never reached `path`, unless it is there already.
 pub fn store(root: &Path, path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    if stored(root, path, bytes) {
+        return Ok(());
+    }
     slot_store::atomic_write(&place(root, BACKUPS, path)?, bytes)
 }
 
-/// A free name for `path` in `<under>/<date>/`, its folder made.
+fn stored(root: &Path, path: &str, bytes: &[u8]) -> bool {
+    let path = Path::new(path);
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    let name = name.to_string_lossy();
+    let same = |copy: std::fs::DirEntry| {
+        copy.file_name().to_string_lossy().starts_with(&*name)
+            && copy.metadata().is_ok_and(|m| m.len() == bytes.len() as u64)
+            && std::fs::read(copy.path()).is_ok_and(|there| there == bytes)
+    };
+    let days = std::fs::read_dir(root.join(BACKUPS)).into_iter().flatten();
+    days.flatten()
+        .filter_map(|day| std::fs::read_dir(day.path().join(dir)).ok())
+        .any(|copies| copies.flatten().any(same))
+}
+
+/// A copy of a file, somewhere in `<under>/<date>/`.
+pub(crate) struct Copy {
+    pub path: PathBuf,
+    pub day: String,
+    /// When it was made, by its name: the start of the day for the first of one.
+    pub at: u64,
+}
+
+/// Every copy of `path` in `under`, and whether all was read. A folder that is no date is
+/// somebody's own, and a copy named like a save the card has may be that one's.
+pub(crate) fn copies(root: &Path, under: &str, path: &str) -> (Vec<Copy>, bool) {
+    let path = Path::new(path);
+    let (mut out, mut whole) = (Vec::new(), true);
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
+        return (out, false);
+    };
+    let mut list = |dir: &Path| -> Vec<std::fs::DirEntry> {
+        let read = std::fs::read_dir(dir).and_then(|d| d.collect());
+        read.unwrap_or_else(|e| {
+            whole &= e.kind() == std::io::ErrorKind::NotFound;
+            Vec::new()
+        })
+    };
+    for folder in list(&root.join(under)) {
+        let Ok(day) = folder.file_name().into_string() else {
+            continue;
+        };
+        let start = crate::sync::files::day_start(&day);
+        let (Some(start), true) = (start, folder.file_type().is_ok_and(|t| t.is_dir())) else {
+            continue;
+        };
+        for file in list(&folder.path().join(dir)) {
+            let found = file.file_name().to_string_lossy().into_owned();
+            let at = number(&found, name, &day, start);
+            let its_own = found != name && root.join(dir).join(&found).exists();
+            let is_file = file.file_type().is_ok_and(|t| t.is_file());
+            if let (Some(at), true, false) = (at, is_file, its_own) {
+                out.push(Copy {
+                    path: file.path(),
+                    day: day.clone(),
+                    at,
+                });
+            }
+        }
+    }
+    (out, whole)
+}
+
+/// When the file `copy` of `day` was made, as a copy of `name`: the second after its name, the
+/// `start` of the day without one. `None` for another file's, whatever its name ends with.
+fn number(copy: &str, name: &str, day: &str, start: u64) -> Option<u64> {
+    let ending = copy.strip_prefix(name)?;
+    if ending.is_empty() {
+        return Some(start);
+    }
+    let secs = ending.strip_prefix('.')?.parse().ok()?;
+    (crate::sync::files::day(secs) == day).then_some(secs)
+}
+
+/// A free name for `path` in `<under>/<date>/`, its folder made. Always after every copy there
+/// is: a console whose clock went back would call the newest the oldest.
 fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let mut to = root
-        .join(under)
-        .join(crate::sync::files::day(secs))
-        .join(path);
+    let (there, _) = copies(root, under, path);
+    let last = there.iter().map(|copy| copy.at).max();
+    let mut n = secs.max(last.map_or(0, |last| last + 1));
+    let day = crate::sync::files::day(n);
+    let mut to = root.join(under).join(&day).join(path);
     let name = to
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut n = secs;
+    if there.iter().any(|copy| copy.day == day) {
+        to.set_file_name(format!("{name}.{n}"));
+    }
     while to.exists() {
         to.set_file_name(format!("{name}.{n}"));
         n += 1;
@@ -65,7 +148,7 @@ pub fn loses(old: &[u8], new: &[u8]) -> bool {
 
 /// Nothing was ever saved: one same 0x00 or 0xff throughout, the clock after the last whole
 /// 512 bytes left out.
-fn blank(sav: &[u8]) -> bool {
+pub(crate) fn blank(sav: &[u8]) -> bool {
     let whole = sav.len() / 512 * 512;
     let body = if whole == 0 { sav } else { &sav[..whole] };
     body.iter().all(|b| *b == 0) || body.iter().all(|b| *b == 0xff)

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteFile, downloadToDisk, listFiles } from '@/api/client'
+import { ConsoleRefusal } from '@/api/refusal'
 import { uploadFiles } from '@/api/upload'
 import { uploadErrorText } from '@/lib/uploadError'
 import { biosFile, platformName } from '@/api/platforms'
@@ -34,6 +35,8 @@ async function run(job: () => Promise<unknown>, failed: string) {
     await job()
     await load()
   } catch (e) {
+    // Refused, perhaps because the file is gone already: what is shown is read again.
+    if (e instanceof ConsoleRefusal) await load().catch(() => {})
     error.value = uploadErrorText(e, failed)
   } finally {
     busy.value = false

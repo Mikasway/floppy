@@ -8,7 +8,7 @@ use std::path::Path;
 use common::{tmp_root_with_carts, write_gb_cart};
 use slot::app::App;
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Language, Platform, Recent, SlotState, Visibility};
+use slot_store::{write_slot_state, Language, Platform, Recent, ShelfMode, SlotState, Visibility};
 use slot_ui::{Draw, TexId};
 use tempfile::TempDir;
 
@@ -438,4 +438,69 @@ fn select_held_on_a_card_with_no_game_shows_an_empty_shelf() {
         assert!(a.edit().is_none(), "visibility={visibility}: B did not leave");
         drawn(&a);
     }
+}
+
+/// START in Visibility on a card with no game hides nothing: no console's shelf is under it.
+#[test]
+fn start_on_an_empty_shelf_hides_nothing() {
+    for shelf_mode in [ShelfMode::All, ShelfMode::Collections] {
+        // The shelf remembered from a card that still had games is no console's either.
+        for shelf in [None, Some("gba".to_string())] {
+            let d = tmp_root_with_carts(&[]);
+            let mut a = boot_with(
+                d.path(),
+                SlotState { shelf_mode, shelf: shelf.clone(), ..SlotState::default() },
+            );
+            open_visibility(&mut a);
+            press(&mut a, Btn::Start);
+            assert_eq!(said(&a).as_deref(), Some("Visibility"), "{shelf_mode:?} {shelf:?}");
+            press(&mut a, Btn::B);
+            assert!(!Visibility::load(d.path()).has_hidden_shelves(), "{shelf_mode:?} {shelf:?}");
+        }
+    }
+}
+
+/// Every shelf could be hidden, one START at a time: the console then showed an empty wall, with
+/// nothing to say why. The last one with a game to show stays.
+#[test]
+fn the_last_visible_shelf_cannot_be_hidden() {
+    for shelf_mode in [ShelfMode::All, ShelfMode::Collections] {
+        let d = card();
+        let mut a = boot_with(d.path(), SlotState { shelf_mode, ..SlotState::default() });
+        open_visibility(&mut a);
+        go_to(&mut a, "Game Boy Advance");
+        press(&mut a, Btn::Start);
+        assert_eq!(said(&a).as_deref(), Some("Shelf hidden"), "{shelf_mode:?}");
+        go_to(&mut a, "Game Boy");
+        press(&mut a, Btn::Start);
+        assert_eq!(said(&a).as_deref(), Some("Keep one shelf visible"), "{shelf_mode:?}");
+        let kept = Visibility::load(d.path());
+        assert!(kept.shelf_hidden("gba") && !kept.shelf_hidden("gb"), "{shelf_mode:?}");
+        press(&mut a, Btn::B);
+        if shelf_mode == ShelfMode::All {
+            assert_eq!(a.shelf_stems(), ["Catrap"]);
+            assert_eq!(App::boot(d.path()).shelf_stems(), ["Catrap"], "after a reboot");
+        }
+    }
+}
+
+/// The same wall emptied by its games: hiding the last ones shown is refused, the checks stay.
+#[test]
+fn the_last_visible_games_cannot_be_hidden() {
+    let d = card();
+    let mut a = boot_with(d.path(), SlotState::default());
+    open_visibility(&mut a);
+    go_to(&mut a, "Game Boy Advance");
+    press(&mut a, Btn::Start);
+    go_to(&mut a, "Game Boy");
+    if a.picked_count() == Some(1) {
+        press(&mut a, Btn::A); // Catrap beside the game checked when the choice began.
+    }
+    assert_eq!(a.picked_count(), Some(2));
+    press(&mut a, Btn::X);
+    assert_eq!(said(&a).as_deref(), Some("Keep one shelf visible"));
+    assert_eq!(a.picked_count(), Some(2), "the choice is kept");
+    assert!(!Visibility::load(d.path()).has_hidden_games());
+    press(&mut a, Btn::B);
+    assert_eq!(a.shelf_stems(), ["Catrap"]);
 }

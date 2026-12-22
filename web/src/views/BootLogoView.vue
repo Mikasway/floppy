@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { buildPath, deleteFile, imageBlob, listFiles } from '@/api/client'
+import { ConsoleRefusal } from '@/api/refusal'
 import { uploadFiles } from '@/api/upload'
 import { uploadErrorText } from '@/lib/uploadError'
 import { confirm } from '@/lib/confirm'
@@ -54,6 +55,8 @@ async function run(job: () => Promise<unknown>, failed: string) {
     await job()
     await load()
   } catch (e) {
+    // Refused, perhaps because the file is gone already: what is shown is read again.
+    if (e instanceof ConsoleRefusal) await load().catch(() => {})
     error.value = uploadErrorText(e, failed)
   } finally {
     checked.value = true

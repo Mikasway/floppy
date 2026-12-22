@@ -7,7 +7,7 @@ mod net;
 mod paths;
 mod refs;
 mod session;
-mod space;
+pub(crate) mod space;
 mod states;
 mod transfer;
 

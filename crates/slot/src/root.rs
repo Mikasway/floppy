@@ -107,7 +107,7 @@ pub fn sweep_temps(root: &Path) {
 }
 
 pub fn bios_dir(root: &Path) -> PathBuf {
-    root.join("BIOS")
+    root.join(slot_store::BIOS_DIR)
 }
 
 const BIOS_FILE: &str = "gba_bios.bin";

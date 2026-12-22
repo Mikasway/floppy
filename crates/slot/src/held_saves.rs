@@ -1,7 +1,7 @@
-//! Saves and resume states the card would not take: kept in memory, tried again, and read back
-//! if the game is put in again first. Each is known by its file, so another game's save landing
-//! never hides one that did not. What another console, a computer or the web page put on the
-//! card meanwhile wins over what is held.
+//! Saves and resume states the card would not take: kept in memory and off the card
+//! ([`crate::save_shelter`]), tried again, and read back if the game is put in again first. Each
+//! is known by its file, so another game's save landing never hides one that did not. What
+//! another console, a computer or the web page put on the card meanwhile wins over what is held.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -11,6 +11,7 @@ use slot_store::{clean_label, write_slot_state, Core, Platform, SlotState, State
 use crate::card_log::CardWrites;
 use crate::persist::{self, SavWrite};
 use crate::save_backup;
+use crate::save_shelter::{print, Kept, Kind, Missing, Place, Print, Shelter, IN_BACKUPS};
 
 /// What a write does with the resume state.
 pub enum Resume {
@@ -48,6 +49,15 @@ enum File {
 }
 
 impl File {
+    /// As the alarm names it.
+    fn label(self, stem: &str) -> String {
+        let ext = match self {
+            File::Sav => "sav",
+            File::Resume(_) => "state",
+        };
+        format!("{}.{ext}", clean_label(stem))
+    }
+
     /// From the root of the card.
     fn name(self, platform: Platform, stem: &str) -> String {
         match self {
@@ -69,10 +79,14 @@ struct Held {
     file: File,
     bytes: Arc<Vec<u8>>,
     verb: &'static str,
-    /// The save on the card when this one failed, `None` when it could not be read: another
-    /// one there since came from elsewhere.
-    was: Option<Option<Vec<u8>>>,
+    /// The save on the card when this one failed, `None` when that is not known: another one
+    /// there since came from elsewhere.
+    was: Option<Option<Print>>,
     cause: &'static str,
+    /// Held since before slot started: the card may have been anywhere in between.
+    restored: bool,
+    /// Off the card too, or nowhere to put it.
+    safe: bool,
 }
 
 impl Held {
@@ -80,26 +94,58 @@ impl Held {
         self.platform == platform && self.stem == stem && self.file == file
     }
 
-    fn on_card(&self) -> Option<Option<Vec<u8>>> {
-        persist::read_sav(&self.root, self.platform, &self.stem).ok()
+    /// The card's save, `None` when nothing can be said of it: a card pulled out leaves an
+    /// empty folder, which is not a save taken away.
+    fn on_card(&self) -> Option<Option<Print>> {
+        let there = persist::read_sav(&self.root, self.platform, &self.stem).ok()?;
+        if there.is_none() && !crate::root::saves_dir(&self.root).is_dir() {
+            return None;
+        }
+        Some(there.map(|sav| print(&sav)))
     }
 
     /// The card could not be read when this save failed: one there now may be from elsewhere.
     fn keep_unknown(&self) -> std::io::Result<()> {
         let there = self.on_card().flatten();
-        if self.was.is_some() || there.is_none_or(|there| there == *self.bytes) {
+        if self.was.is_some() || there.is_none_or(|there| there == print(&self.bytes)) {
             return Ok(());
         }
         let name = self.file.name(self.platform, &self.stem);
         save_backup::keep(&self.root, save_backup::BACKUPS, &name)
     }
 
+    fn kept(&self, ahead: &[(Platform, String, Core)]) -> Kept {
+        let mine = |(p, s, _): &&(Platform, String, Core)| {
+            self.file == File::Sav && *p == self.platform && *s == self.stem
+        };
+        Kept {
+            kind: match self.file {
+                File::Sav => Kind::Sav,
+                File::Resume(core) => Kind::Resume(core),
+            },
+            platform: self.platform,
+            stem: self.stem.clone(),
+            was: self.was,
+            ahead: ahead
+                .iter()
+                .filter(mine)
+                .map(|(_, _, core)| *core)
+                .collect(),
+            bytes: self.bytes.clone(),
+        }
+    }
+
     /// The game's save on the card was changed or taken away by something else.
     fn outdated(&self) -> bool {
-        match (&self.was, self.on_card()) {
-            (Some(was), Some(now)) => *was != now,
-            _ => false,
-        }
+        let Some(now) = self.on_card() else {
+            return false;
+        };
+        let other = match self.was {
+            Some(was) => was != now,
+            None => self.restored && now.is_some(),
+        };
+        // Its own, landed just before a cut.
+        other && !(self.file == File::Sav && now == Some(print(&self.bytes)))
     }
 }
 
@@ -111,14 +157,239 @@ struct Inner {
     /// Games whose save moved on since this core's last resume state: on a core whose states
     /// hold the save, that state would bring the old save back.
     ahead: Vec<(Platform, String, Core)>,
+    /// The save each game last had on the card, for when it can no longer be read.
+    seen: Vec<(Platform, String, Option<Print>)>,
+    /// Saves of an earlier run that do not come back.
+    missing: Vec<Missing>,
+    unread: Vec<Unread>,
+}
+
+/// A file on the card a game was opened without: nothing of it can be read.
+#[derive(Clone)]
+struct Unread {
+    /// Which opening it was: a later one of the same game may have gone wrong again.
+    opening: Arc<()>,
+    root: PathBuf,
+    platform: Platform,
+    stem: String,
+    file: File,
+    cause: &'static str,
+}
+
+impl Unread {
+    /// Not the file's own name: a write of it held and landed is another matter.
+    fn alarm(&self) -> String {
+        format!("read {}", self.file.name(self.platform, &self.stem))
+    }
+
+    /// It reads again, or is no longer there. A card pulled out says nothing of it.
+    fn over(&self) -> bool {
+        let read = match self.file {
+            File::Sav => persist::read_sav(&self.root, self.platform, &self.stem),
+            File::Resume(core) => {
+                persist::read_resume(&self.root, self.platform, core, &self.stem)
+            }
+        };
+        match read {
+            Ok(Some(_)) => true,
+            Ok(None) => crate::root::saves_dir(&self.root).is_dir(),
+            Err(_) => false,
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct HeldSaves {
     inner: Mutex<Inner>,
+    shelter: Mutex<Option<Shelter>>,
 }
 
 impl HeldSaves {
+    /// Takes back what an earlier run could not write to this card, and tries it again. Before
+    /// any game is opened.
+    pub fn open_shelter(&self, place: &Place, root: &Path, card: &CardWrites) {
+        let (shelter, opened) = Shelter::open(place, root);
+        *self.shelter.lock().unwrap_or_else(|e| e.into_inner()) = Some(shelter);
+        for kept in opened.kept {
+            self.take_back(kept, root);
+        }
+        self.lock().missing = opened.missing;
+        self.retry(card);
+    }
+
+    fn take_back(&self, kept: Kept, root: &Path) {
+        let held = Held {
+            root: root.to_owned(),
+            platform: kept.platform,
+            stem: kept.stem,
+            file: match kept.kind {
+                Kind::Resume(core) => File::Resume(core),
+                Kind::Sav | Kind::Aside => File::Sav,
+            },
+            bytes: kept.bytes,
+            verb: "sheltered",
+            was: kept.was,
+            cause: "card error",
+            restored: true,
+            safe: true,
+        };
+        eprintln!(
+            "slot: {}: taken back from an earlier run",
+            held.file.name(held.platform, &held.stem)
+        );
+        if kept.kind == Kind::Aside {
+            self.lock().to_copy.push(held);
+            return;
+        }
+        let outdated = held.outdated();
+        let (platform, stem) = (held.platform, held.stem.clone());
+        // What the next save goes on from, should the card still not be read by then.
+        if let Some(was) = held.was {
+            self.set_seen(platform, &stem, was);
+        }
+        self.lock().held.push(held);
+        for core in kept.ahead {
+            if !outdated {
+                self.set_ahead(platform, core, &stem, true);
+                self.set_aside(root, platform, core, &stem);
+            }
+        }
+    }
+
+    /// A save of an earlier run that does not come back, one at a time: the next after
+    /// [`Self::let_go_missing`].
+    pub fn missing(&self) -> Option<Missing> {
+        self.lock().missing.first().cloned()
+    }
+
+    pub fn let_go_missing(&self) {
+        let missing = &mut self.lock().missing;
+        missing.drain(..missing.len().min(1));
+    }
+
+    /// What reading the game's save gave as it was opened. One that cannot be read stays on the
+    /// alarm until [`Self::read_again`] finds it whole or a new one takes its place.
+    pub fn read_sav(
+        &self,
+        root: &Path,
+        platform: Platform,
+        stem: &str,
+        read: Result<(), &std::io::Error>,
+        card: &CardWrites,
+    ) {
+        self.was_read(root, platform, stem, File::Sav, read, card);
+    }
+
+    /// [`Self::read_sav`] for the resume state of one core.
+    pub fn read_resume(
+        &self,
+        root: &Path,
+        platform: Platform,
+        core: Core,
+        stem: &str,
+        read: Result<(), &std::io::Error>,
+        card: &CardWrites,
+    ) {
+        self.was_read(root, platform, stem, File::Resume(core), read, card);
+    }
+
+    fn was_read(
+        &self,
+        root: &Path,
+        platform: Platform,
+        stem: &str,
+        file: File,
+        read: Result<(), &std::io::Error>,
+        card: &CardWrites,
+    ) {
+        self.reads(platform, stem, file, card);
+        let Err(e) = read else { return };
+        let unread = Unread {
+            opening: Arc::new(()),
+            root: root.to_owned(),
+            platform,
+            stem: stem.to_owned(),
+            file,
+            cause: match e.kind() {
+                std::io::ErrorKind::InvalidData => "copy unreadable",
+                _ => "card error",
+            },
+        };
+        let what = unread.alarm();
+        eprintln!("slot: {what}: {e}");
+        card.failed_as(&what, format!("{what}: {e}"));
+        self.lock().unread.push(unread);
+    }
+
+    /// Takes the file off the alarm: it reads, or another took its place.
+    fn reads(&self, platform: Platform, stem: &str, file: File, card: &CardWrites) {
+        let it = |u: &Unread| u.platform == platform && u.stem == stem && u.file == file;
+        self.let_go_unread(it, card);
+    }
+
+    fn let_go_unread(&self, which: impl Fn(&Unread) -> bool, card: &CardWrites) {
+        self.lock().unread.retain(|u| {
+            let goes = which(u);
+            if goes {
+                card.ok(&u.alarm());
+            }
+            !goes
+        });
+    }
+
+    /// Some game was opened without its save or its resume state.
+    pub fn unread(&self) -> bool {
+        !self.lock().unread.is_empty()
+    }
+
+    /// Reads those again, but for the game in the slot: opened without its save, it writes none
+    /// until it is opened again, whatever the card gives by now.
+    pub fn read_again(&self, playing: Option<(Platform, &str)>, card: &CardWrites) {
+        let all = self.lock().unread.clone();
+        let out = |u: &&Unread| playing != Some((u.platform, u.stem.as_str()));
+        for unread in all.iter().filter(out).filter(|u| u.over()) {
+            eprintln!("slot: {}: no longer in trouble", unread.alarm());
+            self.let_go_unread(|u| Arc::ptr_eq(&u.opening, &unread.opening), card);
+        }
+    }
+
+    /// Something held is nowhere but in memory.
+    pub fn exposed(&self) -> bool {
+        let inner = self.lock();
+        inner.held.iter().chain(&inner.to_copy).any(|h| !h.safe)
+    }
+
+    /// The save the game was started from, `None` when the card has none.
+    pub fn saw(&self, platform: Platform, stem: &str, sav: Option<&[u8]>) {
+        self.set_seen(platform, stem, sav.map(print));
+    }
+
+    /// Has the shelter hold what is held here, no more and no less.
+    fn shelter(&self) {
+        let mut shelter = self.shelter.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(shelter) = shelter.as_mut() else {
+            return;
+        };
+        let all: Vec<_> = {
+            let inner = self.lock();
+            let held = inner.held.iter().map(|h| h.kept(&inner.ahead));
+            held.chain(inner.to_copy.iter().map(|h| Kept {
+                kind: Kind::Aside,
+                ahead: Vec::new(),
+                ..h.kept(&[])
+            }))
+            .collect()
+        };
+        let safe = shelter.keep(&all);
+        let mut inner = self.lock();
+        let Inner { held, to_copy, .. } = &mut *inner;
+        for h in held.iter_mut().chain(to_copy) {
+            if let Some(i) = all.iter().position(|k| Arc::ptr_eq(&k.bytes, &h.bytes)) {
+                h.safe = safe[i];
+            }
+        }
+    }
+
     /// Writes the save, then the resume state, each whatever became of the other.
     pub fn write(&self, job: Job, card: &CardWrites) -> Written {
         let mut out = Written {
@@ -134,6 +405,8 @@ impl HeldSaves {
             verb: job.verb,
             was: None,
             cause: "",
+            restored: false,
+            safe: true,
         };
         if let Some(sav) = job.sav {
             // The game went on from the card's: the held one is not this one's past.
@@ -171,6 +444,7 @@ impl HeldSaves {
         if stale {
             self.set_aside(&job.root, job.platform, job.core, &job.stem);
         }
+        self.shelter();
         out
     }
 
@@ -195,12 +469,13 @@ impl HeldSaves {
     /// Tries everything held again. True when nothing is left.
     pub fn retry(&self, card: &CardWrites) -> bool {
         self.copy_aside(card);
-        let waiting: Vec<_> = self
+        let mut waiting: Vec<_> = self
             .lock()
             .held
             .iter()
             .map(|h| (h.platform, h.stem.clone(), h.file))
             .collect();
+        waiting.sort_by_key(|(_, _, file)| *file != File::Sav);
         for (platform, stem, file) in waiting {
             // Read again each time: a save that just landed changes what its resume waits for.
             let Some(held) = self.find(platform, &stem, file) else {
@@ -223,6 +498,7 @@ impl HeldSaves {
                 _ => {}
             }
         }
+        self.shelter();
         self.is_empty()
     }
 
@@ -233,7 +509,9 @@ impl HeldSaves {
 
     /// The save to start the game from rather than the card's.
     pub fn sav(&self, platform: Platform, stem: &str, card: &CardWrites) -> Option<Vec<u8>> {
-        self.newest(platform, stem, File::Sav, card)
+        let sav = self.newest(platform, stem, File::Sav, card);
+        self.shelter();
+        sav
     }
 
     pub fn resume(
@@ -243,7 +521,9 @@ impl HeldSaves {
         stem: &str,
         card: &CardWrites,
     ) -> Option<Vec<u8>> {
-        self.newest(platform, stem, File::Resume(core), card)
+        let resume = self.newest(platform, stem, File::Resume(core), card);
+        self.shelter();
+        resume
     }
 
     /// [`Self::ahead`], with no resume state held that will make up for it.
@@ -262,22 +542,30 @@ impl HeldSaves {
     /// The core refused this resume state, or another core takes the game: it must not come back.
     pub fn forget_resume(&self, platform: Platform, core: Core, stem: &str, card: &CardWrites) {
         self.forget(platform, stem, File::Resume(core), card);
+        self.shelter();
     }
 
-    /// The file to name on the alarm and why it failed: a save before a resume state.
+    /// The file to name on the alarm and why it failed: one that is nowhere but in memory
+    /// first, then a save the game was opened without, then a save before a resume state.
     pub fn failing(&self) -> Option<(String, &'static str)> {
         let inner = self.lock();
         let held = &inner.held;
-        let h = held
-            .iter()
-            .rfind(|h| h.file == File::Sav)
-            .or(inner.to_copy.last())
-            .or(held.last())?;
-        let ext = match h.file {
-            File::Sav => "sav",
-            File::Resume(_) => "state",
+        let saves = held.iter().rev().filter(|h| h.file == File::Sav);
+        let all: Vec<_> = saves
+            .chain(inner.to_copy.iter().rev())
+            .chain(held.iter().rev().filter(|h| h.file != File::Sav))
+            .collect();
+        if let Some(h) = all.iter().find(|h| !h.safe) {
+            return Some((h.file.label(&h.stem), "don't turn off"));
+        }
+        let unread = |sav: bool| {
+            let mut last = inner.unread.iter().rev();
+            last.find(|u| (u.file == File::Sav) == sav)
+                .map(|u| (u.file.label(&u.stem), u.cause))
         };
-        Some((format!("{}.{ext}", clean_label(&h.stem)), h.cause))
+        unread(true)
+            .or_else(|| all.first().map(|h| (h.file.label(&h.stem), h.cause)))
+            .or_else(|| unread(false))
     }
 
     fn put(&self, mut held: Held, card: &CardWrites) -> Option<SavWrite> {
@@ -289,20 +577,33 @@ impl HeldSaves {
         };
         match written {
             Ok(w) => {
-                let all = &mut self.lock().held;
-                all.retain(|h| !h.is(platform, stem, held.file));
-                if held.file == File::Sav {
-                    for h in all.iter_mut() {
-                        if h.platform == platform && h.stem == *stem {
-                            h.was = Some(Some(held.bytes.to_vec()));
-                        }
+                let landed = held.file == File::Sav && !held.bytes.is_empty();
+                let now = landed.then(|| print(&held.bytes));
+                {
+                    let all = &mut self.lock().held;
+                    all.retain(|h| !h.is(platform, stem, held.file));
+                    let its = |h: &&mut Held| h.platform == platform && h.stem == *stem;
+                    for h in all.iter_mut().filter(its).filter(|_| landed) {
+                        h.was = Some(now);
                     }
                 }
+                if landed {
+                    self.set_seen(platform, stem, now);
+                }
                 card.ok(&held.file.name(platform, stem));
+                if held.file != File::Sav || landed {
+                    self.reads(platform, stem, held.file, card);
+                }
                 Some(w)
             }
             Err(e) => {
-                held.was = held.on_card();
+                held.was = match held.on_card() {
+                    Some(now) => {
+                        self.set_seen(platform, stem, now);
+                        Some(now)
+                    }
+                    None => self.seen(platform, stem).or(held.was),
+                };
                 self.hold(held, &e, card);
                 None
             }
@@ -317,6 +618,13 @@ impl HeldSaves {
         card.failed_as(&name, format!("{verb}: {name}: {e}"));
         held.cause = cause(e);
         let all = &mut self.lock().held;
+        // As safe as the one before, until the shelter has its say.
+        if let Some(before) = all
+            .iter()
+            .find(|h| h.is(held.platform, &held.stem, held.file))
+        {
+            held.safe = before.safe;
+        }
         all.retain(|h| !h.is(held.platform, &held.stem, held.file));
         all.push(held);
     }
@@ -344,8 +652,16 @@ impl HeldSaves {
             match save_backup::store(&held.root, &name, &held.bytes) {
                 Ok(()) => {
                     card.ok(&what);
-                    let left = &mut self.lock().to_copy;
+                    let mut inner = self.lock();
+                    let left = &mut inner.to_copy;
                     left.retain(|h| !Arc::ptr_eq(&h.bytes, &held.bytes));
+                    // The game was left with it: what it starts from now is another.
+                    if held.restored {
+                        inner.missing.push(Missing {
+                            file: Some(format!("{}.sav", held.stem)),
+                            cause: IN_BACKUPS,
+                        });
+                    }
                 }
                 Err(e) => {
                     eprintln!("slot: {what}: {e}");
@@ -410,6 +726,21 @@ impl HeldSaves {
         if on {
             ahead.push((platform, stem.to_owned(), core));
         }
+    }
+
+    fn set_seen(&self, platform: Platform, stem: &str, sav: Option<Print>) {
+        let seen = &mut self.lock().seen;
+        seen.retain(|(p, s, _)| !(*p == platform && s == stem));
+        seen.push((platform, stem.to_owned(), sav));
+    }
+
+    fn seen(&self, platform: Platform, stem: &str) -> Option<Option<Print>> {
+        let inner = self.lock();
+        let seen = inner
+            .seen
+            .iter()
+            .find(|(p, s, _)| *p == platform && s == stem);
+        seen.map(|(_, _, sav)| *sav)
     }
 
     fn find(&self, platform: Platform, stem: &str, file: File) -> Option<Held> {

@@ -8,4 +8,6 @@ export default {
   locked: 'Trop d\'essais.',
   reopen: 'Fermez Gamebit sur la console, rouvrez-le, puis entrez le nouveau PIN.',
   enterPin: 'Entrez le PIN affiché sur la console.',
+  confirmPin: 'Est-ce le PIN affiché sur la console ?',
+  connect: 'Se connecter',
 }
