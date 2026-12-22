@@ -436,7 +436,8 @@ fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
         if w <= ALARM_W as f32 || kept.pop().is_none() {
             return layout;
         }
-        cut = "...";
+        // With the dot of the extension, an ellipsis.
+        cut = "..";
     }
 }
 

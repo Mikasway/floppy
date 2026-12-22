@@ -5,12 +5,15 @@ mod common;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use common::{app_playing_with, tmp_root_with_carts};
-use slot::app::App;
+use slot::app::{App, Phase};
+use slot::audio::StubSink;
 use slot::card_log::CardWrites;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, SavWrite, Snapshot};
+use slot::session::Session;
 use slot_input::Action;
 use slot_store::{Core, Platform, StateRing};
 
@@ -109,18 +112,15 @@ fn a_save_refused_at_eject_is_tried_again_until_it_lands() {
     let (file, _) = a.failing_save().expect("the alarm names no file");
     assert_eq!(file, "Emerald.sav");
     assert_eq!(a.held_sav(GBA, "Emerald"), Some(vec![7; 32]));
-    assert_eq!(
-        a.held_resume(GBA, Core::Mgba, "Emerald"),
-        Some(vec![3; 64])
-    );
+    assert_eq!(a.held_resume(GBA, Core::Mgba, "Emerald"), Some(vec![3; 64]));
     unblock(d.path(), "Saves");
     unblock(d.path(), "States");
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let end = Instant::now() + Duration::from_secs(10);
     let mut ms = 12_000;
-    while a.failing_save().is_some() && std::time::Instant::now() < end {
+    while a.failing_save().is_some() && Instant::now() < end {
         a.tick_ms(ms);
         ms += 20;
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(5));
     }
     a.tick_ms(ms);
     assert_eq!(sav(d.path()), Some(vec![7; 32]));
@@ -133,9 +133,19 @@ fn another_games_save_does_not_hide_the_one_that_failed() {
     let d = tempfile::tempdir().unwrap();
     let (held, card) = (HeldSaves::default(), CardWrites::default());
     block(d.path(), "Saves");
-    assert!(!held.write(job(d.path(), "Emerald (Europe)", &[7; 32], Resume::Keep), &card).ok);
+    assert!(
+        !held
+            .write(
+                job(d.path(), "Emerald (Europe)", &[7; 32], Resume::Keep),
+                &card
+            )
+            .ok
+    );
     unblock(d.path(), "Saves");
-    assert!(held.write(job(d.path(), "Ruby", &[1; 32], Resume::Keep), &card).ok);
+    assert!(
+        held.write(job(d.path(), "Ruby", &[1; 32], Resume::Keep), &card)
+            .ok
+    );
     assert!(card.failing(), "Ruby landing cleared Emerald's alarm");
     assert_eq!(held.failing().unwrap().0, "Emerald.sav");
     assert!(held.retry(&card));
@@ -218,7 +228,9 @@ fn a_cut_while_writing_leaves_the_last_good_save() {
     slot_store::sweep_temps(&d.path().join("Saves"));
     assert_eq!(sav(d.path()), Some(vec![7; 32]));
     assert_eq!(
-        std::fs::read_dir(d.path().join("Saves/GBA")).unwrap().count(),
+        std::fs::read_dir(d.path().join("Saves/GBA"))
+            .unwrap()
+            .count(),
         1
     );
 }
@@ -273,4 +285,51 @@ fn a_resume_state_older_than_its_save_is_set_aside() {
     assert!(!ring.has_resume());
     let aside = d.path().join("States/GBA/mgba/Emerald/resume-before.state");
     assert_eq!(std::fs::read(aside).unwrap(), b"old");
+}
+
+fn until(s: &mut Session, what: &str, done: impl Fn(&Session) -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !done(s) {
+        assert!(Instant::now() < end, "{what}: {:?}", s.app().phase());
+        s.update(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// The save is only in memory: putting the game back in must not start from the card's.
+#[test]
+fn a_game_put_back_in_starts_from_the_save_the_card_refused() {
+    let d = tmp_root_with_carts(&["Emerald", "Zzz"]);
+    persist::write_sav(d.path(), GBA, "Emerald", &[5; 8192]).unwrap();
+    common::clocked(d.path());
+    let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
+    let ready = |s: &Session| matches!(s.app().phase(), Phase::Playing { .. });
+    s.app_mut().apply(Action::Insert);
+    until(&mut s, "never played", ready);
+    block(d.path(), "Saves");
+    s.app_mut().apply(Action::Eject);
+    until(&mut s, "never came out", |s| {
+        matches!(s.app().phase(), Phase::Shelf)
+    });
+    assert_eq!(s.app().held_sav(GBA, "Emerald"), Some(vec![5; 8192]));
+    s.app_mut().apply(Action::Insert);
+    until(&mut s, "never played again", ready);
+    let game = s.emu().unwrap().snapshot();
+    assert_eq!(game.save_ram(), Some(vec![5; 8192]));
+    assert!(game.save_ram_trusted(), "its save would not be written");
+}
+
+#[test]
+fn a_held_resume_state_does_not_come_back_over_a_newer_save() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    block(d.path(), "States");
+    let old = Resume::Write(vec![1; 64]);
+    held.write(job(d.path(), "Emerald", &[1; 32], old), &card);
+    assert!(card.failing());
+    unblock(d.path(), "States");
+    held.write(job(d.path(), "Emerald", &[2; 32], Resume::Keep), &card);
+    assert!(held.retry(&card));
+    assert!(!card.failing());
+    assert_eq!(resume(d.path()), None);
 }

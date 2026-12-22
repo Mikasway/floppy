@@ -16,7 +16,9 @@ impl AlarmFace {
         if failing == self.named {
             return;
         }
-        let said = failing.as_ref().map(|(file, cause)| (file.as_str(), *cause));
+        let said = failing
+            .as_ref()
+            .map(|(file, cause)| (file.as_str(), *cause));
         for toast in Toast::all().into_iter().filter(|t| t.alarm()) {
             if let Some(tex) = app.toast_tex(toast) {
                 let face = alarm_face(toast, said);

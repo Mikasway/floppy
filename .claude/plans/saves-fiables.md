@@ -5,13 +5,13 @@ Les `fichier:ligne` ci-dessous sont ceux de la base, avant ce lot.
 
 ## Tâches
 - [x] Étape A : état des lieux
-- [ ] B1 `.sav` et reprise écrits indépendamment, `.sav` d'abord, même sans état du cœur
-- [ ] B2 écriture ratée gardée en mémoire, réessayée, relue si le jeu est relancé
-- [ ] B3 jamais de `.sav` vide ; copie de côté avant un `.sav` effacé, tronqué ou illisible
-- [ ] B4 une vieille reprise n'annule plus une sauvegarde plus récente (plantage, synchro, reprise ratée)
-- [ ] B5 copies de la synchro atomiques
-- [ ] B6 alarme de carte : jeu, fichier, cause
-- [ ] Rendus 640/720, normal/pixel, français + anglais 640
+- [x] B1 `.sav` et reprise écrits indépendamment, `.sav` d'abord, même sans état du cœur
+- [x] B2 écriture ratée gardée en mémoire, réessayée, relue si le jeu est relancé
+- [x] B3 jamais de `.sav` vide ; copie de côté avant un `.sav` effacé, tronqué ou illisible
+- [x] B4 une vieille reprise n'annule plus une sauvegarde plus récente (plantage, synchro, reprise ratée)
+- [x] B5 copies de la synchro atomiques
+- [x] B6 alarme de carte : jeu, fichier, cause
+- [x] Rendus 640/720, normal/pixel, français + anglais 640
 - [ ] Relectures reviewer, security-reviewer, design-reviewer
 - [ ] PR vers console-build
 
@@ -81,3 +81,8 @@ Sources lues : cœurs aux commits épinglés du `taskfile.yml` pour mGBA, gpSP, 
 - 2026-12-22 T5 : quand un `.sav` déjà présent change, la reprise est écrite dans la foulée, une seule fois tant que le `.sav` change chaque minute. Rejeté : remettre le `.sav` par-dessus la reprise, car des jeux NES, SA-1 et Super FX se servent de cette mémoire pour tourner. Coût si faux : une écriture de reprise de plus par sauvegarde en jeu ; un jeu qui écrit sans arrêt garde la limite de 5 min.
 - 2026-12-22 T6 : à l'arrivée d'une sauvegarde synchronisée, la reprise est renommée `resume-before.state` (une seule par jeu et par cœur). Coût si faux : le jeu démarre à l'écran titre au lieu de reprendre.
 - 2026-12-22 garde-fou T7 : on met de côté, on ne refuse pas. Un refus avait bloqué de vraies sauvegardes mGBA (8e40e3f2).
+- 2026-12-22 une écriture ratée est réessayée toutes les 10 s, à chaque écriture suivante et avant l'arrêt. Elle est gardée en mémoire seulement (T12). Coût si faux : perdue à l'extinction, alarme allumée.
+- 2026-12-22 alarme : une ligne de plus, « jeu.sav : cause ». Un nom trop long est coupé, jamais la cause. Titre français raccourci en « Écriture SD impossible » : l'ancien perdait « carte SD » en police normale.
+
+## Preuves
+- 8 tests rouges sur la base, verts ici : T1, T2, T3, T5, T6, `.sav` vide, `.sav` illisible, `.sav` vide à côté d'un `.srm`.

@@ -1554,7 +1554,7 @@ msgstr ""
 msgid "card full"
 msgstr ""
 
-msgid "read-only card"
+msgid "read only"
 msgstr ""
 
 msgid "card error"

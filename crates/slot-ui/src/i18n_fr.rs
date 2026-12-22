@@ -73,7 +73,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Brightness", "Luminosité"),
     ("Caching New Labels", "Mise en cache des étiquettes"),
     ("Can't reach", "Injoignable"),
-    ("Can't write to SD card", "Écriture impossible sur la carte SD"),
+    ("Can't write to SD card", "Écriture SD impossible"),
     ("Cancel", "Annuler"),
     ("Cancelled", "Annulé"),
     ("Card is full", "Carte pleine"),
@@ -480,8 +480,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Could not sign out", "Déconnexion impossible"),
     ("The card could not be written.", "Impossible d'écrire sur la carte."),
     ("card full", "carte pleine"),
-    ("read-only card", "carte en lecture seule"),
-    ("card error", "erreur de la carte"),
+    ("read only", "lecture seule"),
+    ("card error", "erreur carte"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

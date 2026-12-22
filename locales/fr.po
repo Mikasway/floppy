@@ -223,7 +223,7 @@ msgid "Can't reach"
 msgstr "Injoignable"
 
 msgid "Can't write to SD card"
-msgstr "Écriture impossible sur la carte SD"
+msgstr "Écriture SD impossible"
 
 msgid "Cancel"
 msgstr "Annuler"
@@ -1554,8 +1554,8 @@ msgstr "Succès activés pour {}."
 msgid "card full"
 msgstr "carte pleine"
 
-msgid "read-only card"
-msgstr "carte en lecture seule"
+msgid "read only"
+msgstr "lecture seule"
 
 msgid "card error"
-msgstr "erreur de la carte"
+msgstr "erreur carte"

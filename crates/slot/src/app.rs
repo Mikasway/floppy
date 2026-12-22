@@ -32,6 +32,7 @@ use crate::core_picker::{Chip, CorePicker, Outcome, Press};
 use crate::fetch_art::{
     stage_at, FetchArt, FetchTex, Landed as ArtLanded, Run as ArtRun, Scene as ArtScene, Stage,
 };
+use crate::held_saves::{HeldSaves, Job, Resume};
 use crate::invite::{best_host, worth_a_look, Advert, Spot};
 use crate::invite_card::{InviteCard, InviteFaces};
 use crate::link_kind::{link_carried, link_dual, link_kind, serial_option, LinkKind};
@@ -39,7 +40,6 @@ use crate::link_radio::{radio_jobs, HostAp, LinkRole, RadioJob, RadioJobs, Radio
 use crate::link_screen::LinkSprites;
 use crate::link_start::{link_port, LinkFail, LinkProgress, LinkStarter, LinkStep};
 use crate::loading_mark::LoadingMark;
-use crate::held_saves::{HeldSaves, Job, Resume};
 use crate::persist::Snapshot;
 use crate::print_scene::{print_draws, Cue, PrintArtState, PrintFrame, PrintTextures};
 use crate::romm::{no_romm_jobs, PairFail, RommEvent, RommJob, RommJobs};
@@ -15572,14 +15572,16 @@ impl App {
         if !done {
             return;
         }
-        let Some(Ok(SaveTurn::Minute { replaced })) = self.pending_save.take().map(|h| h.join())
-        else {
-            return;
-        };
-        if replaced && !self.save_churns {
-            self.resume_at = self.now();
+        match self.pending_save.take().map(|h| h.join()) {
+            Some(Ok(SaveTurn::Minute { replaced })) => {
+                if replaced && !self.save_churns {
+                    self.resume_at = self.now();
+                }
+                self.save_churns = replaced;
+            }
+            Some(Ok(SaveTurn::Retry { landed: true })) => self.resume_at = self.now(),
+            _ => {}
         }
-        self.save_churns = replaced;
     }
 
     fn retry_saves(&mut self) {
@@ -15593,8 +15595,9 @@ impl App {
         self.retry_saves_at = self.now() + RETRY_SAVES_MS;
         let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
         self.save_on_a_thread(move || {
-            held.retry(&card);
-            SaveTurn::Other
+            SaveTurn::Retry {
+                landed: held.retry(&card),
+            }
         });
     }
 
@@ -16539,6 +16542,8 @@ fn pan_step(b: Btn) -> Option<(i32, i32)> {
 enum SaveTurn {
     /// The game's save, written on its own.
     Minute { replaced: bool },
+    /// Another try at what the card refused; `landed` when nothing is left of it.
+    Retry { landed: bool },
     Other,
 }
 

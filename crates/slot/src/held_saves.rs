@@ -46,6 +46,20 @@ enum File {
     Resume(Core),
 }
 
+impl File {
+    /// From the root of the card.
+    fn name(self, platform: Platform, stem: &str) -> String {
+        match self {
+            File::Sav => persist::sav_name(platform, stem),
+            File::Resume(core) => format!(
+                "States/{}/{}/{stem}/resume.state",
+                platform.dir_name(),
+                core.as_str()
+            ),
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Held {
     root: PathBuf,
@@ -101,7 +115,13 @@ impl HeldSaves {
         }
         out.replaced = landed == SavWrite::Replaced;
         let resumed = match job.resume {
-            Resume::Keep => true,
+            Resume::Keep => {
+                // One held from before this save would undo it.
+                if landed != SavWrite::Same {
+                    self.forget(job.platform, &job.stem, File::Resume(job.core), card);
+                }
+                true
+            }
             Resume::Missing => false,
             Resume::Write(state) => {
                 let on_card = self
@@ -167,10 +187,7 @@ impl HeldSaves {
     /// The file to name on the alarm and why it failed: a save before a resume state.
     pub fn failing(&self) -> Option<(String, &'static str)> {
         let held = self.lock();
-        let h = held
-            .iter()
-            .rfind(|h| h.file == File::Sav)
-            .or(held.last())?;
+        let h = held.iter().rfind(|h| h.file == File::Sav).or(held.last())?;
         let ext = match h.file {
             File::Sav => "sav",
             File::Resume(_) => "state",
@@ -180,16 +197,11 @@ impl HeldSaves {
 
     fn put(&self, mut held: Held, card: &CardWrites) -> Option<SavWrite> {
         let (root, platform, stem, verb) = (&held.root, held.platform, &held.stem, held.verb);
-        let (name, written) = match held.file {
-            File::Sav => (
-                persist::sav_name(platform, stem),
-                persist::write_sav(root, platform, stem, &held.bytes),
-            ),
-            File::Resume(core) => (
-                format!("{}/{}/{stem}/resume.state", platform.dir_name(), core.as_str()),
-                persist::write_resume(root, platform, core, stem, &held.bytes)
-                    .map(|()| SavWrite::Same),
-            ),
+        let name = held.file.name(platform, stem);
+        let written = match held.file {
+            File::Sav => persist::write_sav(root, platform, stem, &held.bytes),
+            File::Resume(core) => persist::write_resume(root, platform, core, stem, &held.bytes)
+                .map(|()| SavWrite::Same),
         };
         let mut all = self.lock();
         all.retain(|h| !(h.platform == platform && h.stem == *stem && h.file == held.file));
@@ -207,6 +219,12 @@ impl HeldSaves {
                 None
             }
         }
+    }
+
+    fn forget(&self, platform: Platform, stem: &str, file: File, card: &CardWrites) {
+        self.lock()
+            .retain(|h| !(h.platform == platform && h.stem == stem && h.file == file));
+        card.ok(&file.name(platform, stem));
     }
 
     fn bytes(&self, platform: Platform, stem: &str, file: File) -> Option<Vec<u8>> {
@@ -235,7 +253,7 @@ fn cause(e: &std::io::Error) -> &'static str {
     use std::io::ErrorKind::{QuotaExceeded, ReadOnlyFilesystem, StorageFull};
     match e.kind() {
         StorageFull | QuotaExceeded => "card full",
-        ReadOnlyFilesystem => "read-only card",
+        ReadOnlyFilesystem => "read only",
         _ => "card error",
     }
 }

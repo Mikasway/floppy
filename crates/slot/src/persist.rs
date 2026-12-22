@@ -95,10 +95,9 @@ pub fn write_sav(
     if matches!(&old, Ok(Some(old)) if old == sav) {
         return Ok(SavWrite::Same);
     }
-    if old
-        .as_ref()
-        .map_or(true, |o| o.as_ref().is_some_and(|o| save_backup::loses(o, sav)))
-    {
+    if old.as_ref().map_or(true, |o| {
+        o.as_ref().is_some_and(|o| save_backup::loses(o, sav))
+    }) {
         save_backup::keep(root, save_backup::BACKUPS, &sav_name(platform, stem))?;
     }
     let path = root.join(sav_name(platform, stem));

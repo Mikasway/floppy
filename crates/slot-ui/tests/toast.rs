@@ -595,7 +595,7 @@ fn the_card_alarm_names_the_file_and_the_cause_inside_its_band() {
         };
         assert!(inked(&short) > 0, "the line is blank");
         assert!(inked(&face) > inked(&short));
-        let same = slot_ui::alarm_face(toast, Some((long, "read-only card")));
+        let same = slot_ui::alarm_face(toast, Some((long, "read only")));
         assert_ne!(face.rgba, same.rgba, "a long name hid the cause");
     }
 }
