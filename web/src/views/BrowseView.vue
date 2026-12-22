@@ -254,6 +254,8 @@ async function handleDelete(entry: FileEntry) {
     await reload()
   } catch (e) {
     listError.value = uploadErrorText(e, t('fileSlot.deleteFailed'))
+    // Refused because it is gone already: the list shows it.
+    await reload()
   } finally {
     deleting.value = null
   }
@@ -321,6 +323,7 @@ async function confirmMove() {
   const destPath = [...destRoot, ...moveBrowsePath.value, movingEntry.value].filter(Boolean).join('/')
   try {
     await moveFile(props.resource, fromSegments, destPath)
+    listError.value = ''
     cancelMove()
     await reload()
   } catch (e) {
@@ -349,6 +352,7 @@ async function confirmRename() {
   const destPath = [...destRoot, ...subpath.value, renameValue.value.trim()].filter(Boolean).join('/')
   try {
     await moveFile(props.resource, fromSegments, destPath)
+    listError.value = ''
     cancelRename()
     await reload()
   } catch (e) {
@@ -403,7 +407,7 @@ onMounted(load)
       <div class="flex-1 min-w-0">
         <Breadcrumbs :items="crumbs" />
       </div>
-      <Button v-if="!['bios', 'wallpapers'].includes(props.resource)" variant="outline" size="sm" class="shrink-0" :aria-label="$t('common.newFolder')" :title="$t('common.newFolder')" @click="showNewFolder = !showNewFolder">
+      <Button v-if="!['bios', 'wallpapers'].includes(props.resource)" variant="outline" size="sm" class="shrink-0" :aria-label="$t('common.newFolder')" :title="$t('common.newFolder')" @click="showNewFolder = !showNewFolder; newFolderError = ''">
         <FolderPlus class="h-4 w-4" />
         <span class="hidden sm:inline">{{ $t('common.newFolder') }}</span>
       </Button>

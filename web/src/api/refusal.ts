@@ -13,6 +13,8 @@ export async function accepted(res: Response): Promise<Response> {
   let said: unknown
   try {
     said = (await res.json()).error
-  } catch {}
+  } catch {
+    // No reason the page can read: the refusal stands without one.
+  }
   throw new ConsoleRefusal(res.status, typeof said === 'string' ? said : '')
 }

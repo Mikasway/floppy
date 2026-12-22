@@ -13,6 +13,8 @@ const SERVER = resolve(__dirname, '../../../../crates/slot/src/server')
 
 const TEXT = '"((?:[^"\\\\]|\\\\.)*)"'
 const REFUSAL = new RegExp(`(?:Refused::new|Reply::error)\\(\\s*\\d+,\\s*(?:format!\\(\\s*)?${TEXT}`, 'g')
+/** An answer put together by hand. */
+const BY_HAND = new RegExp(`"error":\\s*${TEXT}`, 'g')
 const NAME_REFUSAL = new RegExp(`\\bbad\\(${TEXT}\\)`, 'g')
 /** Passes on a reason written elsewhere. */
 const PASSED_ON = 'Reply::error(r.status, &r.message)'
@@ -23,13 +25,13 @@ function serverCode(): string {
   return readdirSync(SERVER)
     .filter(f => f.endsWith('.rs'))
     // Its own tests refuse nothing to the page.
-    .map(f => readFileSync(resolve(SERVER, f), 'utf8').split('#[cfg(test)]')[0]!)
+    .map(f => readFileSync(resolve(SERVER, f), 'utf8').split(/^#\[cfg\(test\)\]\r?\nmod /m)[0]!)
     .join('\n')
 }
 
 /** What the server can say, with `"{name}"` where it quotes a name. */
 function sentences(code: string): string[] {
-  const plain = [...code.matchAll(REFUSAL)].map(m => m[1]!).filter(s => s !== NAME_TEMPLATE)
+  const plain = [...code.matchAll(REFUSAL), ...code.matchAll(BY_HAND)].map(m => m[1]!).filter(s => s !== NAME_TEMPLATE)
   const named = [...code.matchAll(NAME_REFUSAL)].map(m => `{name:?} ${m[1]!}`)
   const all = [...plain, ...named].map(s => s.replace(/\\(.)/g, '$1').replace(/\{\w+:\?\}/g, '"{name}"'))
   return [...new Set(all)].sort()
@@ -93,10 +95,12 @@ describe('what the console says when it refuses', () => {
   const said = sentences(code)
 
   it('is read whole from the server', () => {
-    const calls = code.match(/(?:Refused::new|Reply::error)\(/g)!.length
+    const calls = (code.match(/(?:Refused::new|Reply::error)\(/g) ?? []).length
     const read = [...code.matchAll(REFUSAL)].length + code.split(PASSED_ON).length - 1
     expect(read, 'a refusal of the server is written in a way this test cannot read').toBe(calls)
     expect(said.length).toBeGreaterThan(40)
+    expect(code).not.toContain('#[cfg(test)]\nmod ')
+    expect(code).toContain('fn rename(&self')
     expect(said).toContain('forbidden')
     expect(said).toContain('"{name}" has a character the card cannot store')
   })

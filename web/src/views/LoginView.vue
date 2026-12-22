@@ -95,7 +95,7 @@ function onDigitInput(i: number, event: Event) {
   if (offered.value) {
     // A digit typed starts a PIN of one's own: nothing of the link's is sent with it.
     emptyDigits()
-    val = ((event as InputEvent).data ?? '').replace(/\D/g, '').slice(0, 1)
+    val = (event instanceof InputEvent ? event.data ?? '' : '').replace(/\D/g, '').slice(0, 1)
     i = 0
     input.value = ''
     if (!val) digitRefs.value[0]?.focus()

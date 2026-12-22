@@ -98,7 +98,10 @@ async function deleteSelected() {
     for (const name of [...selected]) await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
     await load()
   } catch (e) {
-    error.value = uploadErrorText(e, t('platform.deleteFailed'))
+    // The list is read again: what was deleted before the refusal is gone from it.
+    const said = uploadErrorText(e, t('platform.deleteFailed'))
+    await load()
+    error.value = said
   } finally {
     deleting.value = false
     refreshFree()
@@ -113,7 +116,10 @@ async function deleteOne(name: string) {
     await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
     await load()
   } catch (e) {
-    error.value = uploadErrorText(e, t('platform.deleteFailed'))
+    // The list is read again: what was deleted before the refusal is gone from it.
+    const said = uploadErrorText(e, t('platform.deleteFailed'))
+    await load()
+    error.value = said
   } finally {
     deleting.value = false
     refreshFree()
