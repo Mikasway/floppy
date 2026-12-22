@@ -86,8 +86,8 @@ async function loadGame() {
   error.value = null
   try {
     game.value = await getGame(props.tag, romId.value)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('game.loadFailed')
+  } catch {
+    error.value = t('game.loadFailed')
   } finally {
     loading.value = false
   }

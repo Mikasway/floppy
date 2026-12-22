@@ -54,8 +54,8 @@ async function load(silent = false) {
     const previous = thumbs.value
     thumbs.value = next
     for (const url of previous.values()) URL.revokeObjectURL(url)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('game.loadStatesFailed')
+  } catch {
+    error.value = t('game.loadStatesFailed')
   } finally {
     if (!silent) loading.value = false
   }

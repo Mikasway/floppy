@@ -37,6 +37,7 @@ export default {
   loadSavesFailed: 'Failed to load saves',
   uploadFailed: 'Upload failed',
   deleteFailed: 'Delete failed',
+  resumeWins: 'This game has a resume state, which loads instead of this save. Hold A when you start the game to use this save.',
   noSaves: 'No saves yet.',
   deleteFileTitle: 'Delete {name}?',
 

@@ -35,8 +35,8 @@ async function load() {
   error.value = null
   try {
     entries.value = await listGameGuides(props.tag, props.id)
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('game.loadGuidesFailed')
+  } catch {
+    error.value = t('game.loadGuidesFailed')
   } finally {
     loading.value = false
   }

@@ -30,8 +30,8 @@ async function load() {
   getGame(props.tag, gameId.value).then(g => { game.value = g }).catch(() => {})
   try {
     text.value = await gameGuideText(props.tag, gameId.value, props.file)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : t('browse.guideViewer.failedToLoad')
+  } catch {
+    error.value = t('browse.guideViewer.failedToLoad')
   } finally {
     loading.value = false
   }

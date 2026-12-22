@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureRoom, uploadFiles, UploadError } from '@/api/upload'
 import { listVolumes, refusalOf, setConnectionErrorHandler } from '@/api/client'
 import { useFreeSpace } from '@/composables/useFreeSpace'
+import { i18n } from '@/i18n'
 import { uploadErrorText } from '@/lib/uploadError'
+
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
 
 /** The console: keeps what it received, and cuts the link after `cuts[n]` bytes of the nth send. */
 class Console {

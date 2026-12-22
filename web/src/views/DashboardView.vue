@@ -54,7 +54,7 @@ const cardClass = 'text-left cursor-pointer rounded-xl border border-border bg-c
 
     <template v-if="activeTab === 'customization'">
       <div class="space-y-4 flex-1">
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 min-[480px]:grid-cols-2 sm:grid-cols-3 gap-4">
           <button type="button" :class="[cardClass, 'p-5']" @click="browseFlat('wallpapers')">
             <div class="flex items-center gap-3">
               <div class="flex items-center justify-center h-10 w-10 rounded-lg bg-muted">
