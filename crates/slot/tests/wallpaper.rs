@@ -728,3 +728,26 @@ fn cycling_right_after_a_wallpaper_is_deleted_never_picks_it() {
         "{picked:?}"
     );
 }
+
+#[test]
+fn the_collection_art_is_given_once_and_stays_deleted() {
+    let (d, _) = papers(&[]);
+    let packaged = d.path().join("System/Wallpapers/Collections");
+    std::fs::create_dir_all(&packaged).unwrap();
+    let names = ["Castlevania.png", "Mario.png", "The Legend of Zelda.png"];
+    for name in names {
+        write_png(&packaged, name);
+    }
+    write_slot_state(d.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
+    let a = App::boot(d.path());
+    let shelves = d.path().join("Wallpapers/Collections");
+    for name in names {
+        assert!(shelves.join(name).is_file(), "{name}");
+        assert!(d.path().join("Wallpapers").join(name).is_file(), "{name}");
+    }
+    assert!(slot_store::read_slot_state(d.path()).collection_wallpapers_given);
+    drop(a);
+    std::fs::remove_file(shelves.join(names[0])).unwrap();
+    App::boot(d.path());
+    assert!(!shelves.join(names[0]).exists());
+}

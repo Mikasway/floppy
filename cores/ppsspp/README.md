@@ -44,6 +44,31 @@ so `assets-1.20.4/` is the first place it looks, before `<exe>/assets`. That old
 folder, PPSSPP v1.19.3's, makes v1.20.4 rebuild its UI atlas on every frame (no
 `ui_images/buttons.svg`), which leaves games at about 40 % speed.
 
+`floppy-pause-menu.patch` adds a lab mode to the same executable. Create
+`Config/psp-pause-menu` on a test card and launch a PSP game from Floppy.
+MENU opens the panel with Resume focused. MENU or Back resumes the game.
+Save State and Load State use PPSSPP's normal slots in `Saves/PSP/PPSSPP_STATE`.
+The load list shows existing states. Saving over an existing state asks for
+confirmation. Eject uses PPSSPP's normal exit path, including any unsaved-progress
+confirmation, to return to the shelf.
+
+PPSSPP menu opens the full pause interface. It includes the native state
+backup and undo controls, cheats when enabled in Settings, and the shader
+picker under Display layout & effects. State slot backups use PPSSPP's
+Savestate slot backups setting and live beside the manual states.
+
+Resume is off unless the card has both `Config/psp-pause-menu` and
+`Config/psp-resume-state`, and Floppy's "resume on insert" setting is on
+(`resume_insert=1` in `Config/slot.state`). Then Eject first writes Floppy's own
+state for the game, `<game>.floppy-resume.ppst` in `PPSSPP_STATE`, apart from the
+numbered slots: the player's states are never written or loaded by it. The next
+launch loads that state, shows "Auto Load Savestate", and deletes it, so a session
+that ends another way (power cut, crash) starts the game as usual. A missing or
+unreadable state also starts the game as usual, never from another state. With
+resume off, `psp.sh` deletes those files, so an old one is never resumed later.
+slot does not tell `psp.sh` when it asks for a clean start of one game, so PPSSPP
+still resumes then. Without the panel marker, PPSSPP is unchanged.
+
 The cmake options that are not obvious:
 
 - `-DUSING_GLES2=ON -DUSING_EGL=OFF -DUSING_FBDEV=OFF`: the GLES context comes from

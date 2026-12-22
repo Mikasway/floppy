@@ -116,8 +116,8 @@ else
 	echo "memory stick: could not point PPSSPP at $STICK"
 fi
 
-# The way back to slot: MENU opens PPSSPP's menu, whose last button then quits PPSSPP instead of
-# going to PPSSPP's own game list. PPSSPP writes its ini with a BOM, hence no ^ before [General].
+# The way back to slot: leaving the game from the pause menu quits PPSSPP.
+# PPSSPP writes its ini with a BOM, hence no ^ before [General].
 ini="$STICK/SYSTEM/ppsspp.ini"
 if [ -f "$ini" ]; then
 	if grep -q '^PauseMenuExitsEmulator' "$ini"; then
@@ -126,6 +126,23 @@ if [ -f "$ini" ]; then
 		sed -i '/\[General\]/a PauseMenuExitsEmulator = True' "$ini"
 	fi
 fi
+
+# Floppy's pause menu, opted into per card. Resuming where Eject left the game is a second marker,
+# and follows Floppy's own "resume on insert" setting too. With resume on, Eject writes Floppy's
+# own state for the game (<game>.floppy-resume.ppst, apart from the player's slots) and the next
+# launch loads it once. With resume off, those states go: one left from before must never be
+# resumed after the game was played on from its own saves.
+FLOPPY_PSP_PAUSE_MENU=0
+FLOPPY_PSP_RESUME_STATE=0
+if [ -f "$SD/Config/psp-pause-menu" ]; then
+	FLOPPY_PSP_PAUSE_MENU=1
+	if [ -f "$SD/Config/psp-resume-state" ] \
+		&& grep -qx 'resume_insert=1' "$SD/Config/slot.state" 2> /dev/null; then
+		FLOPPY_PSP_RESUME_STATE=1
+	fi
+fi
+export FLOPPY_PSP_PAUSE_MENU FLOPPY_PSP_RESUME_STATE
+[ "$FLOPPY_PSP_RESUME_STATE" = 1 ] || rm -f "$STICK/PPSSPP_STATE/"*.floppy-resume.ppst
 
 # The shortcuts of slot's other consoles: SELECT+R1 saves a state, SELECT+L1 loads it, R2 held
 # fast-forwards (a PSP has no L2/R2 of its own). Device 10 is the pad: 196 SELECT, 192 R1,

@@ -1,0 +1,403 @@
+diff --git a/UI/EmuScreen.cpp b/UI/EmuScreen.cpp
+index b294842..c040676 100644
+--- a/UI/EmuScreen.cpp
++++ b/UI/EmuScreen.cpp
+@@ -392,6 +392,11 @@ void EmuScreen::bootComplete() {
+ 	if (!Achievements::HardcoreModeActive() && !bootIsReset_) {
+ 		// Don't auto-load savestates in hardcore mode.
+ 		AutoLoadSaveState();
++	} else if (FloppyResumeStateEnabled() && g_paramSFO.IsValid()) {
++		// Floppy: a session that cannot resume (hardcore mode, a reset) still uses up the state.
++		const Path path = FloppyResumeStatePath(SaveState::GetGamePrefix(g_paramSFO));
++		if (!path.empty())
++			File::Delete(path, true);
+ 	}
+ 
+ #ifndef MOBILE_DEVICE
+@@ -2033,6 +2038,33 @@ void EmuScreen::AutoLoadSaveState() {
+ 		return;
+ 	}
+ 
++	if (FloppyResumeStateEnabled()) {
++		// Floppy: only the state written when this game was last ejected, and only once. Never a
++		// state of the player's: a session left another way starts the game as usual.
++		if (!g_paramSFO.IsValid()) {
++			return;
++		}
++		const Path path = FloppyResumeStatePath(SaveState::GetGamePrefix(g_paramSFO));
++		if (path.empty() || !File::Exists(path)) {
++			return;
++		}
++		if (!NetworkAllowSaveState() || !FloppyResumeStateUsable(path)) {
++			File::Delete(path, true);
++			return;
++		}
++		SaveState::Load(path, -1, [this, path](SaveState::Status status, std::string_view message) {
++			File::Delete(path);
++			AfterSaveStateAction(status, message);
++			if (status == SaveState::Status::FAILURE) {
++				autoLoadFailed_ = true;
++			} else {
++				auto sy = GetI18NCategory(I18NCat::SYSTEM);
++				g_OSD.Show(OSDType::MESSAGE_SUCCESS, sy->T("Auto Load Savestate"), 2.0f, "autoload");
++			}
++		});
++		return;
++	}
++
+ 	int autoSlot = -1;
+ 
+ 	std::string gamePrefix = SaveState::GetGamePrefix(g_paramSFO);
+@@ -2077,5 +2109,5 @@ bool MustRunBehind() {
+ 
+ bool ShouldRunBehind() {
+ 	// Enforce run-behind if ad-hoc connected
+-	return g_Config.bRunBehindPauseMenu || MustRunBehind();
++	return (!FloppyPauseMenuEnabled() && g_Config.bRunBehindPauseMenu) || MustRunBehind();
+ }
+diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
+index 12b9d00..4244a58 100644
+--- a/UI/PauseScreen.cpp
++++ b/UI/PauseScreen.cpp
+@@ -16,12 +16,14 @@
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <memory>
+ 
+ #include "Common/Render/DrawBuffer.h"
+ #include "Common/UI/View.h"
+ #include "Common/UI/ViewGroup.h"
+ #include "Common/UI/Context.h"
++#include "Common/UI/Root.h"
+ #include "Common/UI/UIScreen.h"
+ #include "Common/UI/PopupScreens.h"
+ #include "Common/UI/Notice.h"
+@@ -31,6 +33,8 @@
+ #include "Common/Data/Text/Parsers.h"
+ #include "Common/StringUtils.h"
+ #include "Common/System/OSD.h"
++#include "Common/File/DirListing.h"
++#include "Common/File/FileUtil.h"
+ #include "Common/System/Request.h"
+ #include "Common/VR/PPSSPPVR.h"
+ #include "Common/UI/AsyncImageFileView.h"
+@@ -329,6 +333,9 @@ void GamePauseScreen::update() {
+ 		finishNextFrame_ = false;
+ 	}
+ 
++	if (FloppyPauseMenuEnabled() && !floppyAdvanced_)
++		return;
++
+ 	const bool networkConnected = IsNetworkConnected();
+ 	const InfraDNSConfig &dnsConfig = GetInfraDNSConfig();
+ 	if (g_netInited != lastNetInited_ || netInetInited != lastNetInetInited_ || lastAdhocServerConnected_ != g_adhocServerConnected || lastOnline_ != networkConnected || lastDNSConfigLoaded_ != dnsConfig.loaded) {
+@@ -354,8 +361,10 @@ GamePauseScreen::GamePauseScreen(const Path &filename, bool bootPending)
+ 	// So we can tell if something blew up while on the pause screen.
+ 	std::string assertStr = "PauseScreen: " + filename.GetFilename();
+ 	SetExtraAssertInfo(assertStr.c_str());
+-	saveStatePrefix_ = SaveState::GetGamePrefix(g_paramSFO);
+-	SaveState::Rescan(saveStatePrefix_);
++	if (!FloppyPauseMenuEnabled() || (!bootPending_ && PSP_IsInited())) {
++		saveStatePrefix_ = SaveState::GetGamePrefix(g_paramSFO);
++		SaveState::Rescan(saveStatePrefix_);
++	}
+ 	g_controlMapper.AddListener(this);
+ 	createdTime_ = time_now_d();
+ }
+@@ -457,9 +466,198 @@ UI::Margins GamePauseScreen::RootMargins() const {
+ 	}
+ }
+ 
++bool FloppyPauseMenuEnabled() {
++	static const bool enabled = [] {
++		const char *value = std::getenv("FLOPPY_PSP_PAUSE_MENU");
++		return value && std::string_view(value) == "1";
++	}();
++	return enabled;
++}
++
++bool FloppyResumeStateEnabled() {
++	static const bool enabled = [] {
++		const char *value = std::getenv("FLOPPY_PSP_RESUME_STATE");
++		return FloppyPauseMenuEnabled() && value && std::string_view(value) == "1";
++	}();
++	return enabled;
++}
++
++// Floppy's own state for a game, written when the game is ejected with resume on. Its name does
++// not start with "<prefix>_", so no slot list, newest-slot lookup or overwrite ever sees it.
++// The prefix comes from the game's PARAM.SFO: one that could leave the folder gets no state.
++Path FloppyResumeStatePath(std::string_view gamePrefix) {
++	if (gamePrefix.empty() || gamePrefix.find_first_of("/\\") != std::string_view::npos || gamePrefix.find("..") != std::string_view::npos)
++		return Path();
++	return GetSysDirectory(DIRECTORY_SAVESTATE) / (std::string(gamePrefix) + ".floppy-resume.ppst");
++}
++
++// A state older than any of the game's own saves is never resumed: the game was played on without
++// it (by slot's PSP core, for one), and resuming it would bring an older session back over them.
++bool FloppyResumeStateUsable(const Path &state) {
++	File::FileInfo stateInfo;
++	const std::string discId = g_paramSFO.GetValueString("DISC_ID");
++	if (discId.empty() || !File::GetFileInfo(state, &stateInfo))
++		return false;
++	std::vector<File::FileInfo> folders;
++	File::GetFilesInDir(GetSysDirectory(DIRECTORY_SAVEDATA), &folders, nullptr, 0, discId);
++	for (const auto &folder : folders) {
++		if (!folder.isDirectory)
++			continue;
++		std::vector<File::FileInfo> files;
++		File::GetFilesInDir(folder.fullName, &files);
++		for (const auto &file : files) {
++			if (!file.isDirectory && file.mtime > stateInfo.mtime)
++				return false;
++		}
++	}
++	return true;
++}
++
++bool GamePauseScreen::SaveFloppyResumeThenExit() {
++	if (!FloppyResumeStateEnabled())
++		return false;
++
++	const Path path = FloppyResumeStatePath(saveStatePrefix_);
++	if (path.empty())
++		return false;
++	// Whatever happens below, an older session must not stay behind to resume.
++	File::Delete(path, true);
++	if (!g_Config.bPauseMenuExitsEmulator || !CanUseFloppyState(true))
++		return false;
++	SaveState::Save(path, -1, [path](SaveState::Status status, std::string_view message) {
++		if (status != SaveState::Status::SUCCESS)
++			File::Delete(path, true);
++		System_ExitApp();
++	});
++	// States are written by the game screen before its next frame.
++	finishNextFrameResult_ = DR_BACK;
++	finishNextFrame_ = true;
++	return true;
++}
++
++class FloppyStatePicker : public UI::ListPopupScreen {
++public:
++	FloppyStatePicker(std::string_view title, const std::vector<std::string> &items,
++		std::vector<int> slots, int selected, bool save)
++		: ListPopupScreen(title, items, selected), slots_(std::move(slots)), save_(save) {}
++
++	const char *tag() const override { return "FloppyStatePicker"; }
++	int Slot() const { return slots_[GetChoice()]; }
++	bool IsSave() const { return save_; }
++
++protected:
++	UI::Size PopupWidth() const override { return 480; }
++
++private:
++	std::vector<int> slots_;
++	bool save_;
++};
++
++bool GamePauseScreen::CanUseFloppyState(bool save) const {
++	if (bootPending_ || !PSP_IsInited() || coreState == CORE_RUNTIME_ERROR || saveStatePrefix_.empty() || !g_paramSFO.IsValid() || !NetworkAllowSaveState())
++		return false;
++	return !Achievements::HardcoreModeActive() || (save && g_Config.bAchievementsSaveStateInHardcoreMode);
++}
++
++void GamePauseScreen::PickFloppyState(bool save) {
++	if (!CanUseFloppyState(save))
++		return;
++
++	auto pa = GetI18NCategory(I18NCat::PAUSE);
++	auto di = GetI18NCategory(I18NCat::DIALOG);
++	std::vector<std::string> items;
++	std::vector<int> slots;
++	int selected = 0;
++	for (int slot = 0; slot < g_Config.iSaveStateSlotCount; ++slot) {
++		const bool occupied = SaveState::HasSaveInSlot(saveStatePrefix_, slot);
++		if (!save && !occupied)
++			continue;
++
++		if (slot == SaveState::GetCurrentSlot())
++			selected = (int)slots.size();
++		slots.push_back(slot);
++		std::string label = ApplySafeSubstitutions(di->T("Slot %1"), std::to_string(slot + 1));
++		label += "  -  ";
++		if (occupied) {
++			label += SaveState::GetSlotDateAsString(saveStatePrefix_, slot);
++		} else {
++			label += pa->T("Floppy Empty Slot", "Empty");
++		}
++		items.push_back(std::move(label));
++	}
++	if (!slots.empty()) {
++		auto *picker = new FloppyStatePicker(save ? pa->T("Floppy Save State", "Save State") : pa->T("Floppy Load State", "Load State"),
++			items, std::move(slots), selected, save);
++		if (PSP_CoreParameter().compat.flags().SaveStatesNotRecommended) {
++			picker->SetNotification(NoticeLevel::WARN, pa->T("Using save states is not recommended in this game"));
++		}
++		screenManager()->push(picker);
++	}
++}
++
++void GamePauseScreen::RunFloppyState(int slot, bool save) {
++	if (!CanUseFloppyState(save))
++		return;
++
++	if (save) {
++		SaveState::SaveSlot(saveStatePrefix_, slot, &AfterSaveStateAction);
++	} else {
++		if (!SaveState::HasSaveInSlot(saveStatePrefix_, slot))
++			return;
++		SaveState::LoadSlot(saveStatePrefix_, slot, &AfterSaveStateAction);
++	}
++	g_Config.iCurrentStateSlot = slot;
++	finishNextFrame_ = true;
++}
++
+ void GamePauseScreen::CreateViews() {
+ 	using namespace UI;
+ 
++	if (FloppyPauseMenuEnabled() && !floppyAdvanced_) {
++		auto pa = GetI18NCategory(I18NCat::PAUSE);
++		auto &dc = *screenManager()->getUIContext();
++		const Bounds bounds = dc.GetLayoutBounds(LayoutMode(), UseImmersiveMode());
++		const Margins margins = RootMargins();
++		const float width = std::min(360.0f, bounds.w - margins.horiz() - 24.0f);
++		root_ = new AnchorLayout();
++		auto *panel = root_->Add(new LinearLayout(ORIENT_VERTICAL, new AnchorLayoutParams(
++			width, WRAP_CONTENT, (bounds.w - margins.horiz()) * 0.5f,
++			(bounds.h - margins.vert()) * 0.5f, NONE, NONE, Centering::Both)));
++		panel->SetBG(dc.GetTheme().popupStyle.background);
++		panel->Add(new PopupHeader("Floppy"));
++
++		const float rowHeight = std::min(ITEM_HEIGHT, (bounds.h - margins.vert() - 24.0f - ITEM_HEIGHT) / 5.0f);
++		auto *resume = panel->Add(new Choice(pa->T("Floppy Resume", "Resume"), ImageID("I_PLAY"),
++			new LinearLayoutParams(FILL_PARENT, rowHeight)));
++		resume->OnClick.Handle<UIScreen>(this, &UIScreen::OnBack);
++		UI::EnableFocusMovement(true);
++		root_->SetDefaultFocusView(resume);
++
++		auto *save = panel->Add(new Choice(pa->T("Floppy Save State", "Save State"), ImageID("I_FILE_SAVE"),
++			new LinearLayoutParams(FILL_PARENT, rowHeight)));
++		save->SetEnabled(CanUseFloppyState(true) && g_Config.iSaveStateSlotCount > 0);
++		save->OnClick.Add([this](UI::EventParams &) { PickFloppyState(true); });
++
++		auto *load = panel->Add(new Choice(pa->T("Floppy Load State", "Load State"), ImageID("I_FOLDER_OPEN"),
++			new LinearLayoutParams(FILL_PARENT, rowHeight)));
++		load->SetEnabled(CanUseFloppyState(false) && SaveState::GetNewestSlot(saveStatePrefix_) >= 0);
++		load->OnClick.Add([this](UI::EventParams &) { PickFloppyState(false); });
++
++		auto *eject = panel->Add(new Choice(pa->T("Floppy Eject", "Eject"), ImageID("I_EXIT"),
++			new LinearLayoutParams(FILL_PARENT, rowHeight)));
++		eject->OnClick.Handle(this, &GamePauseScreen::OnExit);
++		eject->SetEnabled(!bootPending_);
++
++		auto *advanced = panel->Add(new Choice(pa->T("Floppy PPSSPP Menu", "PPSSPP menu"), ImageID("I_GEAR"),
++			new LinearLayoutParams(FILL_PARENT, rowHeight)));
++		advanced->SetEnabled(!bootPending_);
++		advanced->OnClick.Add([this](UI::EventParams &) {
++			floppyAdvanced_ = true;
++			RecreateViews();
++		});
++		return;
++	}
++
+ 	bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
+ 
+ 	Margins scrollMargins(0, 10, 0, 0);
+@@ -792,7 +990,24 @@ void GamePauseScreen::OnState(UI::EventParams &e) {
+ 
+ void GamePauseScreen::dialogFinished(const Screen *dialog, DialogResult dr) {
+ 	std::string tag = dialog->tag();
+-	if (tag == "ScreenshotView") {
++	if (tag == "FloppyStatePicker") {
++		if (dr == DR_OK) {
++			const auto *picker = static_cast<const FloppyStatePicker *>(dialog);
++			const int slot = picker->Slot();
++			if (picker->IsSave() && SaveState::HasSaveInSlot(saveStatePrefix_, slot)) {
++				auto pa = GetI18NCategory(I18NCat::PAUSE);
++				auto di = GetI18NCategory(I18NCat::DIALOG);
++				screenManager()->push(new UI::MessagePopupScreen(pa->T("Floppy Save State", "Save State"),
++					pa->T("Floppy Overwrite State", "Overwrite this save state?"),
++					pa->T("Floppy Save State", "Save State"), di->T("Cancel"), [this, slot](bool confirmed) {
++						if (confirmed)
++							RunFloppyState(slot, true);
++					}));
++			} else {
++				RunFloppyState(slot, picker->IsSave());
++			}
++		}
++	} else if (tag == "ScreenshotView") {
+ 		if (dr == DR_OK) {
+ 			finishNextFrame_ = true;
+ 		} else if (dr != DR_CANCEL && dr != DR_BACK) {
+@@ -866,7 +1081,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+ 		std::string_view title = di->T("Are you sure you want to exit?");
+ 		screenManager()->push(new UI::MessagePopupScreen(title, confirmExitMessage, di->T("Exit"), di->T("Cancel"), [this](bool result) {
+ 			if (result) {
+-				if (g_Config.bPauseMenuExitsEmulator) {
++				if (SaveFloppyResumeThenExit()) {
++					// Leaves once Floppy's state is written.
++				} else if (g_Config.bPauseMenuExitsEmulator) {
+ 					System_ExitApp();
+ 				} else {
+ 					finishNextFrameResult_ = DR_OK;  // exit game
+@@ -875,7 +1092,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+ 			}
+ 		}));
+ 	} else {
+-		if (g_Config.bPauseMenuExitsEmulator) {
++		if (SaveFloppyResumeThenExit()) {
++			// Leaves once Floppy's state is written.
++		} else if (g_Config.bPauseMenuExitsEmulator) {
+ 			System_ExitApp();
+ 		} else {
+ 			TriggerFinish(DR_OK);
+diff --git a/UI/PauseScreen.h b/UI/PauseScreen.h
+index 5cf57ac..3c3fcf3 100644
+--- a/UI/PauseScreen.h
++++ b/UI/PauseScreen.h
+@@ -61,6 +61,10 @@ private:
+ 	void OnDeleteConfig(UI::EventParams &e);
+ 
+ 	void OnState(UI::EventParams &e);
++	bool CanUseFloppyState(bool save) const;
++	void PickFloppyState(bool save);
++	void RunFloppyState(int slot, bool save);
++	bool SaveFloppyResumeThenExit();
+ 	void ShowContextMenu(UI::View *menuButton, bool portrait);
+ 
+ 	void AddExtraOptions(UI::ViewGroup *parent);
+@@ -79,9 +83,14 @@ private:
+ 	bool lastDNSConfigLoaded_ = false;
+ 
+ 	bool bootPending_ = false;
++	bool floppyAdvanced_ = false;
+ 
+ 	std::string saveStatePrefix_;
+ 	double createdTime_ = 0.0;
+ };
+ 
++bool FloppyPauseMenuEnabled();
++bool FloppyResumeStateEnabled();
++Path FloppyResumeStatePath(std::string_view gamePrefix);
++bool FloppyResumeStateUsable(const Path &state);
+ std::string GetConfirmExitMessage();
+diff --git a/assets/lang/fr_FR.ini b/assets/lang/fr_FR.ini
+index 00aa139..413a90e 100644
+--- a/assets/lang/fr_FR.ini
++++ b/assets/lang/fr_FR.ini
+@@ -1062,6 +1062,13 @@ You're in Offline Mode, go to lobby or online hall = Vous êtes en mode hors lig
+ [Pause]
+ Cheats = Codes de triche
+ Continue = Continuer
++Floppy Resume = Reprendre
++Floppy Eject = Éjecter
++Floppy PPSSPP Menu = Menu PPSSPP
++Floppy Empty Slot = Vide
++Floppy Save State = Sauvegarder un état
++Floppy Load State = Charger un état
++Floppy Overwrite State = Écraser cet état sauvegardé ?
+ Create Game Config = Créer config. de jeu
+ Delete Game Config = Supprimer config. de jeu
+ Exit to menu = Retour au menu
