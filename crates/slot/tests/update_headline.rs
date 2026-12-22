@@ -107,6 +107,7 @@ fn every_update_title_shows_whole_with_a_margin() {
         shown(Some(UpdateEvent::Failed(UpdateFail::Offline))),
     ];
     for fail in [
+        UpdateFail::Offline,
         UpdateFail::NoWifi,
         UpdateFail::Clock,
         UpdateFail::Download,
@@ -120,9 +121,12 @@ fn every_update_title_shows_whole_with_a_margin() {
         jobs.send(&mut a, UpdateEvent::Available(vec![release(Kind::Slot)]));
         press(&mut a, Btn::A);
         jobs.send(&mut a, UpdateEvent::Failed(fail));
-        titles.push((a.update_text().expect("a title").0, a.update_headline()));
+        let (title, headline) = (a.update_text().expect("a title").0, a.update_headline());
+        assert!(!headline, "the failure was not reached: {title:?}");
+        titles.push((title, headline));
     }
-    // The notices and the low-battery warning use the same plain face as the failures.
+    // The notices and the low-battery warning use the same plain face as the failures. They are
+    // copied from App::update_text (app.rs): add a new title there to this list too.
     for t in [
         "Battery is low",
         "Invalid Password",
@@ -153,18 +157,19 @@ fn every_update_title_shows_whole_with_a_margin() {
                     true => headline_face(title),
                     false => menu_face(title),
                 };
-                // The untruncated line is at least this wide: a lost word makes the face narrower.
-                let whole = text::line_width(font, &tr(title).to_uppercase(), HEADLINE_PX, 0.0);
+                // headline_face lays the title out on one line of the 720 px canvas and keeps
+                // only the first line when it does not fit: the layout must be the whole title.
+                let laid = text::fit(font, title, 720.0, 1, HEADLINE_PX, HEADLINE_PX).lines;
+                let lost = *headline && laid != [tr(title).to_uppercase()];
                 eprintln!(
                     "{lang:?} pixel={pixel} headline={headline} {title:?}: {} px",
                     face.w
                 );
                 for screen in [640u32, 720] {
-                    let lost = *headline && (face.w as f32) < whole.floor();
                     let tight = face.w > screen - 2 * MARGIN;
                     if lost || tight {
                         bad.push(format!(
-                            "{lang:?} pixel={pixel} {screen}px {title:?}: face {} wide, whole {whole:.0}, lost={lost}, tight={tight}",
+                            "{lang:?} pixel={pixel} {screen}px {title:?}: face {} wide, lost={lost}, tight={tight}",
                             face.w
                         ));
                     }
