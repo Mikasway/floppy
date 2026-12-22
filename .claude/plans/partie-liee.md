@@ -83,19 +83,19 @@ mémoire de sauvegarde. Les fermetures ci-dessous ne dépendent pas de la répon
 
 ### (a) Fermer les chemins de perte
 
-- [ ] a1. Invité : poser « sauvegarde refusée » et « reprise refusée » AVANT de tenter la restauration
+- [x] a1. Invité : poser « sauvegarde refusée » et « reprise refusée » AVANT de tenter la restauration
   de l'état de l'hôte (`slot/src/emu.rs`). Test rouge puis vert : cœur dont `unserialize` échoue en
   abîmant la mémoire de sauvegarde ; l'invité ne doit plus être de confiance.
-- [ ] a2. Le rembobinage ne traverse jamais une partie liée : bande vidée au début ET à la fin de tout
+- [x] a2. Le rembobinage ne traverse jamais une partie liée : bande vidée au début ET à la fin de tout
   lien (câble et paquets), aucun instantané pris pendant (`slot/src/emu.rs`, `slot/src/rewind.rs`).
   Test rouge puis vert au niveau `EmuHandle` avec un pair simulé.
-- [ ] a3. L'offre « annuler le chargement / la remise à zéro » tombe au début d'un lien
+- [x] a3. L'offre « annuler le chargement / la remise à zéro » tombe au début d'un lien
   (`slot/src/app.rs`). L'offre « annuler la sauvegarde d'état » reste (elle ne touche pas le jeu).
   Le test existant `a_live_session_refuses_to_undo_a_load` est adapté : plus rien à annuler.
-- [ ] a4. Copie d'avant session : au début du lien, écriture immédiate de la sauvegarde courante puis
+- [x] a4. Copie d'avant session : au début du lien, écriture immédiate de la sauvegarde courante puis
   copie du fichier de la carte dans `Backups/link/<date>/Saves/<console>/<jeu>.sav`
   (`slot/src/save_backup.rs::keep`). Une par session. Fichier neuf `slot/src/link_save.rs`.
-- [ ] a5. Pendant un lien, la sauvegarde est vérifiée toutes les 5 s au lieu de 60 s (écrite seulement
+- [x] a5. Pendant un lien, la sauvegarde est vérifiée toutes les 5 s au lieu de 60 s (écrite seulement
   si elle a changé). À la fin du lien, écriture immédiate de la sauvegarde et de l'état de reprise.
   Invité du câble : toujours rien d'écrit.
 
@@ -105,14 +105,14 @@ qu'aucun des deux cœurs ne sait resynchroniser le pair après un saut dans le t
 
 ### (b) Message à la coupure
 
-- [ ] b1. Perte du lien : message « The cable came loose » (câble) ou « Lost the connection » (sans
+- [x] b1. Perte du lien : message « The cable came loose » (câble) ou « Lost the connection » (sans
   fil), aujourd'hui muet. Ami qui termine : « Your friend unplugged » (existant).
-- [ ] b2. Seconde ligne « Your save is safe » seulement quand c'est vérifié : joueur dont la
+- [x] b2. Seconde ligne « Your save is safe » seulement quand c'est vérifié : joueur dont la
   sauvegarde vit (hôte, gpSP) = écriture de fin de lien réussie et relue identique sur la carte ;
   invité du câble = fichier de la carte identique à celui du début de session. Sinon la cause seule
   (l'alarme carte de la PR 46 dit le reste).
-- [ ] b3. Français, gabarits de traduction (`locales/`), guide `site/docs/guide/linking.md`.
-- [ ] b4. Rendus CPU avant/après dans `art-work/partie-liee/` (640 et 720, normal et pixel, français ;
+- [x] b3. Français, gabarits de traduction (`locales/`), guide `site/docs/guide/linking.md`.
+- [x] b4. Rendus CPU avant/après dans `art-work/partie-liee/` (640 et 720, normal et pixel, français ;
   anglais en 640), `mesures.txt`.
 
 ### (c) Qualité du lien et rôle
@@ -143,3 +143,9 @@ qu'aucun des deux cœurs ne sait resynchroniser le pair après un saut dans le t
   un lot de suivi avec deux consoles.
 - 2026-12-22 copie d'avant session dans `Backups/link`, jamais purgée par Floppy (≤ 128 Ko par
   session) — si faux : place carte grignotée lentement, purge à prévoir.
+- 2026-12-22 une sauvegarde vierge (jamais écrite par le jeu) n'est jamais dite « intacte » — il n'y a rien à
+  protéger — si faux : une ligne en moins, aucune perte.
+- 2026-12-22 la copie d'avant session ne prend que le `.sav` ; un jeu dont la carte ne porte qu'un `.srm`
+  identique n'a pas de copie — si faux : copier aussi le `.srm` dans un lot de suivi.
+- 2026-12-22 lignes du toast posées une par une (`stacked`), pas par `fit_even` qui coupe à largeur égale —
+  si faux : la cause et « Your save is safe » se mélangeraient sur une ligne.
