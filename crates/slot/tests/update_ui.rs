@@ -207,12 +207,16 @@ fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
     press(&mut a, Btn::A);
     jobs.send(&mut a, UpdateEvent::Available(vec![big_release()]));
     advance(&mut a, 1_000);
-    let check = |a: &App| {
+    let cartless = |a: &App| {
         let mut draws = Vec::new();
         a.draw(&mut draws);
-        assert!(draws.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if *tex == brand)));
         assert!(!draws.iter().any(|d| matches!(d,
             Draw::Turned { tex, .. } | Draw::Tex { tex, .. } if *tex == shell || *tex == board)));
+        draws
+    };
+    let check = |a: &App| {
+        let draws = cartless(a);
+        assert!(draws.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if *tex == brand)));
         draws
     };
     check(&a);
@@ -236,7 +240,7 @@ fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
         if a.relaunching() {
             break;
         }
-        if check(&a).iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
+        if cartless(&a).iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
             if *tex == boot && *alpha > 0.0 && *alpha < 1.0))
         {
             crossfaded = true;
@@ -985,4 +989,52 @@ fn the_offers_are_centred_on_what_can_be_seen_of_them() {
             );
         }
     }
+}
+
+#[test]
+fn the_closing_fade_never_shows_two_floppy_logos_at_once() {
+    let (_d, mut a, jobs) = on_updates();
+    let brand = TexId::from_raw(101);
+    let boot = TexId::from_raw(104);
+    let cart = UpdateCart {
+        cart: brand,
+        interior: brand,
+        face: brand,
+    };
+    a.set_update_scene(UpdateScene {
+        carts: [cart; 2],
+        chip: TexId::from_raw(103),
+        board: TexId::from_raw(103),
+        logo: (boot, 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Available(vec![big_release()]));
+    advance(&mut a, 1_000);
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Staged);
+    let seen = |a: &App, wanted: TexId| {
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        draws.iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
+            if *tex == wanted && *alpha > 0.0))
+    };
+    let (mut brand_seen, mut boot_full) = (false, false);
+    for _ in 0..2_000 {
+        a.tick_ms(a.now() + 5);
+        a.update(0.005);
+        if a.relaunching() {
+            break;
+        }
+        let (b, l) = (seen(&a, brand), seen(&a, boot));
+        assert!(!(b && l), "both Floppy logos drawn at {} ms", a.now());
+        brand_seen |= b;
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        boot_full |= draws.iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
+            if *tex == boot && *alpha >= 1.0));
+    }
+    assert!(a.relaunching(), "never relaunched");
+    assert!(brand_seen, "the update logo was never drawn while closing");
+    assert!(boot_full, "the boot logo never fully faded in");
 }

@@ -14817,14 +14817,18 @@ impl App {
             let screen = ((inserting - INSERT_S) / POWER_ON_S).clamp(0.0, 1.0);
             let kind = self.update_chosen().unwrap_or(Kind::Slot);
             if kind == Kind::Slot {
-                self.draw_update_brand(scene, slot_ui::shelf_cart(canvas), 1.0, out);
+                // One Floppy logo at a time: the update's leaves before the boot one comes in.
+                let leaving = (1.0 - 2.0 * screen).max(0.0);
+                if leaving > 0.0 {
+                    self.draw_update_brand(scene, slot_ui::shelf_cart(canvas), leaving, out);
+                }
                 if screen > 0.0 {
-                    self.draw_update_logo(scene, screen, out);
+                    self.draw_update_logo(scene, screen, (2.0 * screen - 1.0).max(0.0), out);
                 }
                 return;
             }
             if screen > 0.0 {
-                self.draw_update_logo(scene, screen, out);
+                self.draw_update_logo(scene, screen, screen, out);
             }
             let cart = cart_for(kind);
             SlotChrome {
@@ -14976,7 +14980,7 @@ impl App {
         }
     }
 
-    fn draw_update_logo(&self, scene: UpdateScene, alpha: f32, out: &mut Vec<Draw>) {
+    fn draw_update_logo(&self, scene: UpdateScene, ground: f32, alpha: f32, out: &mut Vec<Draw>) {
         let canvas = self.canvas();
         let [r, g, b, _] = scene.logo_ground;
         out.push(Draw::Rect {
@@ -14984,7 +14988,7 @@ impl App {
             y: 0.0,
             w: canvas.w,
             h: self.canvas().h,
-            colour: [r, g, b, alpha],
+            colour: [r, g, b, ground],
         });
         let (tex, w, h) = scene.logo;
         out.push(Draw::Tex {
