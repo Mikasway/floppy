@@ -132,20 +132,25 @@ fn start_leaves_a_complete_conf_alone() {
     );
 }
 
+/// A file of the card as slot names it to a program: joined the way the system joins paths, so
+/// the same words hold where the separator is not `/`.
+fn on_card(d: &tempfile::TempDir, file: &str) -> String {
+    d.path().join(file).display().to_string()
+}
+
 #[test]
 fn start_runs_slotlink_with_the_card_conf() {
     let (mut w, calls, d) = wpa(TWO, TWO_CONF);
     assert!(w.start());
-    let root = d.path().display().to_string();
     let c = calls.lock().unwrap();
     assert_eq!(
         c[0],
         [
             "/bin/sh".to_string(),
-            format!("{root}/System/slotlink.sh"),
+            on_card(&d, "System/slotlink.sh"),
             "wifi".into(),
             "start".into(),
-            format!("{root}/Config/wifi.conf"),
+            on_card(&d, "Config/wifi.conf"),
         ]
     );
 }
@@ -161,12 +166,11 @@ fn start_fails_when_slotlink_fails() {
 fn stop_runs_wifi_stop() {
     let (mut w, calls, d) = wpa(TWO, TWO_CONF);
     w.stop();
-    let root = d.path().display().to_string();
     assert_eq!(
         calls.lock().unwrap()[0],
         [
             "/bin/sh".to_string(),
-            format!("{root}/System/slotlink.sh"),
+            on_card(&d, "System/slotlink.sh"),
             "wifi".into(),
             "stop".into()
         ]
@@ -177,12 +181,11 @@ fn stop_runs_wifi_stop() {
 fn block_runs_wifi_off() {
     let (mut w, calls, d) = wpa(TWO, TWO_CONF);
     w.block();
-    let root = d.path().display().to_string();
     assert_eq!(
         calls.lock().unwrap()[0],
         [
             "/bin/sh".to_string(),
-            format!("{root}/System/slotlink.sh"),
+            on_card(&d, "System/slotlink.sh"),
             "wifi".into(),
             "off".into()
         ]

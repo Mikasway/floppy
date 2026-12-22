@@ -14,6 +14,7 @@ import Button from '@/components/ui/Button.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Input from '@/components/ui/Input.vue'
 import Progress from '@/components/ui/Progress.vue'
+import ReadError from '@/components/ui/ReadError.vue'
 import Breadcrumbs, { type Crumb } from '@/components/layout/Breadcrumbs.vue'
 import { ArrowLeft, Upload, File as FileIcon, Folder, FolderPlus, CheckCircle, Trash2, MoveRight, Pencil, ChevronRight, XCircle, Ban, Loader2, Download, Eye } from 'lucide-vue-next'
 
@@ -28,6 +29,8 @@ const { t } = useI18n()
 
 const entries = ref<FileEntry[]>([])
 const loading = ref(true)
+/** The folder the console would not read. */
+const loadError = ref('')
 const uploading = ref(false)
 const uploadProgress = ref(0)
 const uploadResult = ref<string[]>([])
@@ -63,6 +66,7 @@ const moveBrowsePath = ref<string[]>([])
 const moveFolders = ref<string[]>([])
 const moveLoading = ref(false)
 const moveError = ref('')
+const moveFoldersError = ref('')
 const renamingEntry = ref<string | null>(null)
 const renameValue = ref('')
 const renameError = ref('')
@@ -93,16 +97,31 @@ const breadcrumbs = computed(() => {
   return crumbs
 })
 
+let lastLoad = 0
+
+/** Without `showLoading`, the same folder is read again: a refusal leaves its list in place. */
 async function load(showLoading = true) {
-  if (showLoading) loading.value = true
+  const mine = ++lastLoad
+  if (showLoading) {
+    loading.value = true
+    entries.value = []
+  }
+  loadError.value = ''
   try {
     const data = await listFiles(props.resource, ...apiSegments.value)
+    // Another folder was opened meanwhile.
+    if (mine !== lastLoad) return
     entries.value = data.entries
-  } catch {
-    entries.value = []
+  } catch (e) {
+    if (mine === lastLoad) loadError.value = uploadErrorText(e, t('browse.readFailed'))
   } finally {
-    loading.value = false
+    if (mine === lastLoad) loading.value = false
   }
+}
+
+/** Out of the list at once: it stays as it is when the console will not read the folder again. */
+function gone(name: string) {
+  entries.value = entries.value.filter(e => e.name !== name)
 }
 
 async function reload() {
@@ -257,6 +276,7 @@ async function handleDelete(entry: FileEntry) {
   listError.value = ''
   try {
     await deleteFile(props.resource, ...apiSegments.value, entry.name)
+    gone(entry.name)
     refreshFree()
     await reload()
   } catch (e) {
@@ -281,16 +301,23 @@ async function handleDownload(name: string) {
   }
 }
 
+let lastMoveLoad = 0
+
 async function loadMoveFolders() {
+  const mine = ++lastMoveLoad
   moveLoading.value = true
+  moveFoldersError.value = ''
   try {
     const segments = [props.tag, ...moveBrowsePath.value].filter(Boolean) as string[]
     const data = await listFiles(props.resource, ...segments)
+    if (mine !== lastMoveLoad) return
     moveFolders.value = data.entries.filter(e => e.type === 'dir').map(e => e.name)
-  } catch {
+  } catch (e) {
+    if (mine !== lastMoveLoad) return
     moveFolders.value = []
+    moveFoldersError.value = uploadErrorText(e, t('browse.readFailed'))
   } finally {
-    moveLoading.value = false
+    if (mine === lastMoveLoad) moveLoading.value = false
   }
 }
 
@@ -332,6 +359,7 @@ async function confirmMove() {
   try {
     await moveFile(props.resource, fromSegments, destPath)
     listError.value = ''
+    if (moveBrowsePath.value.join('/') !== subpath.value.join('/')) gone(movingEntry.value)
     cancelMove()
     await reload()
   } catch (e) {
@@ -361,6 +389,9 @@ async function confirmRename() {
   try {
     await moveFile(props.resource, fromSegments, destPath)
     listError.value = ''
+    const from = renamingEntry.value
+    const name = renameValue.value.trim()
+    entries.value = entries.value.map(e => (e.name === from ? { ...e, name } : e))
     cancelRename()
     await reload()
   } catch (e) {
@@ -403,7 +434,7 @@ watch(() => route.query.path, () => {
   load()
 })
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <template>
@@ -511,9 +542,10 @@ onMounted(load)
     <ErrorNote v-if="listError" ref="listErrorNote" class="scroll-mt-28">{{ listError }}</ErrorNote>
 
     <div v-if="loading" class="text-sm text-muted-foreground py-8 text-center">{{ $t('common.loading') }}</div>
+    <ReadError v-else-if="loadError" :retry="() => load()">{{ loadError }}</ReadError>
     <div v-else-if="!entries.length" class="text-sm text-muted-foreground py-8 text-center">{{ $t('browse.noFilesYet') }}</div>
 
-    <div v-else class="rounded-xl border border-border overflow-hidden">
+    <div v-if="!loading && entries.length" class="rounded-xl border border-border overflow-hidden">
       <div
         v-for="(entry, idx) in entries"
         :key="entry.name"
@@ -621,7 +653,8 @@ onMounted(load)
             <ArrowLeft class="h-3.5 w-3.5 text-muted-foreground" />
             <span class="text-muted-foreground">..</span>
           </button>
-          <div v-if="!moveFolders.length && moveBrowsePath.length === 0" class="p-3 text-sm text-muted-foreground text-center">
+          <ReadError v-if="moveFoldersError" class="m-2" :retry="loadMoveFolders">{{ moveFoldersError }}</ReadError>
+          <div v-else-if="!moveFolders.length && moveBrowsePath.length === 0" class="p-3 text-sm text-muted-foreground text-center">
             {{ $t('browse.noSubfolders') }}
           </div>
           <button

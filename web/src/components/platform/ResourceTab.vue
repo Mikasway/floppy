@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { listFiles, deleteFile, resourceFileBlob, type FileEntry } from '@/api/client'
@@ -7,8 +7,9 @@ import { ensureRoom, uploadFiles } from '@/api/upload'
 import { useFreeSpace } from '@/composables/useFreeSpace'
 import { isLost, uploadErrorText } from '@/lib/uploadError'
 import { formatSize, isPreviewable } from '@/lib/format'
-import Button from '@/components/ui/Button.vue'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Progress from '@/components/ui/Progress.vue'
+import ReadError from '@/components/ui/ReadError.vue'
 import { confirm } from '@/lib/confirm'
 import { Check, File as FileIcon, LayoutGrid, Table as TableIcon, Trash2, Upload, Eye } from 'lucide-vue-next'
 
@@ -33,7 +34,17 @@ function openView(name: string) {
 
 const entries = ref<FileEntry[]>([])
 const loading = ref(true)
-const error = ref<string | null>(null)
+/** The list could not be read: what it showed last stays. */
+const loadError = ref('')
+/** A delete or an upload that failed. */
+const error = ref('')
+const errorNote = ref<InstanceType<typeof ErrorNote>>()
+
+/** Says it where the user is looking: the note sits above a list that may be long. */
+function failed(said: string) {
+  error.value = said
+  nextTick(() => errorNote.value?.$el.scrollIntoView({ block: 'nearest' }))
+}
 const deleting = ref(false)
 
 const fileInput = ref<HTMLInputElement>()
@@ -68,20 +79,25 @@ async function loadThumbnails() {
   }
 }
 
+let lastLoad = 0
+
 async function load() {
+  const mine = ++lastLoad
   loading.value = true
-  error.value = null
-  clearThumbnails()
+  loadError.value = ''
+  error.value = ''
   selected.clear()
   try {
     const res = await listFiles(props.resource, props.tag, ...(props.subPath ?? []))
+    // Another console was opened meanwhile.
+    if (mine !== lastLoad) return
+    clearThumbnails()
     entries.value = (res.entries ?? []).filter(e => e.type === 'file')
     if (props.display === 'images' || viewMode.value === 'images') await loadThumbnails()
-  } catch {
-    error.value = t('platform.loadFilesFailed')
-    entries.value = []
+  } catch (e) {
+    if (mine === lastLoad) loadError.value = uploadErrorText(e, t('platform.loadFilesFailed'))
   } finally {
-    loading.value = false
+    if (mine === lastLoad) loading.value = false
   }
 }
 
@@ -89,19 +105,25 @@ watch(viewMode, async v => {
   if (v === 'images') await loadThumbnails()
 })
 
+/** Out of the list at once: it stays as it is when the console will not read the folder again. */
+async function deleteEntry(name: string) {
+  await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
+  entries.value = entries.value.filter(e => e.name !== name)
+}
+
 async function deleteSelected() {
   if (!selected.size) return
   const title = t('browse.deleteSelectedConfirm', selected.size)
   if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
   deleting.value = true
   try {
-    for (const name of [...selected]) await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
+    for (const name of [...selected]) await deleteEntry(name)
     await load()
   } catch (e) {
     // The list is read again: what was deleted before the refusal is gone from it.
     const said = uploadErrorText(e, t('platform.deleteFailed'))
     await load()
-    error.value = said
+    failed(said)
   } finally {
     deleting.value = false
     refreshFree()
@@ -113,13 +135,13 @@ async function deleteOne(name: string) {
   if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
   deleting.value = true
   try {
-    await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
+    await deleteEntry(name)
     await load()
   } catch (e) {
     // The list is read again: what was deleted before the refusal is gone from it.
     const said = uploadErrorText(e, t('platform.deleteFailed'))
     await load()
-    error.value = said
+    failed(said)
   } finally {
     deleting.value = false
     refreshFree()
@@ -134,7 +156,7 @@ function toggleSelect(name: string) {
 async function doUpload(files: File[]) {
   if (!files.length || uploading.value) return
   uploading.value = true
-  error.value = null
+  error.value = ''
   uploadTotal.value = files.length
   uploadCurrent.value = 1
   uploadName.value = files[0]!.name
@@ -159,7 +181,7 @@ async function doUpload(files: File[]) {
   } catch (e) {
     // With the console gone, reloading would leave for the login page and hide why.
     if (sent && !isLost(e)) await load()
-    error.value = uploadErrorText(e, t('platform.uploadFailed'))
+    failed(uploadErrorText(e, t('platform.uploadFailed')))
   } finally {
     uploading.value = false
     refreshFree()
@@ -202,7 +224,10 @@ function onWindowDrop(e: DragEvent) {
   doUpload(Array.from(e.dataTransfer?.files ?? []))
 }
 
-watch(() => [props.tag, props.resource, (props.subPath ?? []).join('/')], load)
+watch(() => [props.tag, props.resource, (props.subPath ?? []).join('/')], () => {
+  entries.value = []
+  load()
+})
 onMounted(() => {
   load()
   window.addEventListener('dragenter', onWindowDragEnter)
@@ -274,14 +299,13 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <ErrorNote v-if="error" ref="errorNote" class="scroll-mt-28">{{ error }}</ErrorNote>
+    <ReadError v-if="loadError" :retry="load">{{ loadError }}</ReadError>
+
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('common.loading') }}</p>
-    <div v-else-if="error" class="text-base py-8 text-center space-y-2">
-      <p class="text-destructive">{{ error }}</p>
-      <Button variant="outline" size="sm" @click="load">{{ $t('common.retry') }}</Button>
-    </div>
-    <p v-else-if="!entries.length" class="text-base text-foreground/75 py-8 text-center">
-      {{ emptyMessage }}
-    </p>
+    <template v-else-if="!entries.length">
+      <p v-if="!loadError" class="text-base text-foreground/75 py-8 text-center">{{ emptyMessage }}</p>
+    </template>
 
     <div
       v-else-if="viewMode === 'images'"

@@ -40,7 +40,8 @@ pub fn route(root: &Path, req: Request) -> Reply {
 
 pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
     if req.path.first().map(String::as_str) != Some("api") {
-        return static_page(root, &req);
+        // No other site may show the page in a frame and have it clicked unseen.
+        return static_page(root, &req).with_header("X-Frame-Options", "DENY");
     }
     match req.path.get(1).map(String::as_str) {
         Some("fs") => files::fs(root, req, measure),

@@ -5,7 +5,7 @@ import * as client from '@/api/client'
 import { ConsoleRefusal } from '@/api/refusal'
 import { i18n } from '@/i18n'
 import { formatRoom } from '@/lib/format'
-import { loginStart, offersLinkPin, ownPin } from '@/lib/loginStart'
+import { loginStart, offersLinkPin, ownPin, pinToResend, triesKeptAgain } from '@/lib/loginStart'
 import { pinComplete } from '@/lib/pin'
 import { uploadErrorText } from '@/lib/uploadError'
 
@@ -29,6 +29,20 @@ describe('a change the console refuses', () => {
     ['new folder', () => client.createFolder('fs', 'card', 'Docs')],
     ['delete', () => client.deleteFile('fs', 'card', 'a.txt')],
   ]
+  const asked: [string, () => Promise<unknown>][] = [
+    ['game rename', () => client.renameGame('GBA', 3, 'Pokemon')],
+    ['folder read', () => client.listFiles('fs', 'card', 'Docs')],
+    ['card read', () => client.listVolumes()],
+    ['games read', () => client.getGames('GBA')],
+    ['download', () => client.downloadToDisk('fs', ['card', 'a.txt'], 'a.txt')],
+    ['diagnostic', () => client.downloadDiagnostic()],
+  ]
+
+  it.each(asked)('keeps the reason of the console: %s', async (_, ask) => {
+    consoleAnswers(503, { error: 'busy' })
+    const e = await ask().catch((x: unknown) => x)
+    expect(uploadErrorText(e, 'Failed')).toBe('Failed: the console is busy, try again in a moment')
+  })
 
   it.each(changes)('is not taken for done: %s', async (_, change) => {
     consoleAnswers(409, { error: 'destination already exists' })
@@ -83,8 +97,66 @@ describe('a change the console refuses', () => {
     expect(src('components/platform/ResourceTab.vue').match(/uploadErrorText\(e, t\('platform\.deleteFailed'\)\)/g)).toHaveLength(2)
     // What a refusal leaves on the card is read again.
     for (const page of ['components/platform/BiosSlot.vue', 'views/BootLogoView.vue']) {
-      expect(src(page), page).toContain('if (e instanceof ConsoleRefusal) await load()')
+      expect(src(page), page).toContain('if (e instanceof ConsoleRefusal && what === failed) await load()')
+      // A change that went through is never called a failure because reading it back failed.
+      expect(src(page), page).toMatch(/await job\(\)[^}]*what = t\('fileSlot\.loadFailed'\)\s+await load\(\)/)
     }
+  })
+})
+
+describe('the diagnostic report', () => {
+  it('tells a console that does not answer without leaving the page', async () => {
+    const left = vi.fn()
+    client.setConnectionErrorHandler(left)
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    const e = await client.downloadDiagnostic().catch((x: unknown) => x)
+    expect(left).not.toHaveBeenCalled()
+    expect(uploadErrorText(e, 'Download failed')).toBe('Download failed: the console is not answering, check its Wi-Fi and keep Gamebit open')
+  })
+
+  it('is asked from the tools, and its failure is shown there', () => {
+    expect(src('components/tools/ToolsTab.vue')).toContain('<DiagnosticReport />')
+    const button = src('components/tools/DiagnosticReport.vue')
+    expect(button).toContain('await downloadDiagnostic()')
+    expect(button).toContain('<ErrorNote v-if="error">')
+  })
+
+  it('is the file the console serves', () => {
+    expect(src('../../crates/slot/src/server/mod.rs')).toContain('Some("diagnostic") =>')
+    expect(src('../../crates/slot/src/server/diagnostic.rs')).toContain('"floppy-diagnostic.txt"')
+    expect(src('api/client.ts')).toContain("'/api/diagnostic', 'floppy-diagnostic.txt'")
+  })
+})
+
+describe('a list the console will not read', () => {
+  it('is never shown as an empty one', () => {
+    const browse = src('views/BrowseView.vue')
+    expect(browse).toContain("loadError.value = uploadErrorText(e, t('browse.readFailed'))")
+    expect(browse).toContain("moveFoldersError.value = uploadErrorText(e, t('browse.readFailed'))")
+    expect(browse.indexOf('v-else-if="loadError"')).toBeGreaterThan(0)
+    expect(browse.indexOf('v-else-if="loadError"')).toBeLessThan(browse.indexOf("$t('browse.noFilesYet')"))
+    const card = src('views/FileManagerView.vue')
+    expect(card.indexOf('v-else-if="error"')).toBeGreaterThan(0)
+    expect(card.indexOf('v-else-if="error"')).toBeLessThan(card.indexOf("$t('tools.noVolumes')"))
+  })
+
+  it('stays beside its error on a resource tab', () => {
+    const tab = src('components/platform/ResourceTab.vue')
+    expect(tab).toContain('<ErrorNote v-if="error"')
+    expect(tab).toContain('<ReadError v-if="loadError"')
+    // Neither takes the place of the list, and a failed read does not empty it.
+    expect(tab).not.toContain('v-else-if="error"')
+    expect(tab.match(/entries\.value = \[\]/g)).toHaveLength(1)
+  })
+})
+
+describe('a game the console will not rename', () => {
+  it('says why, on both pages', () => {
+    expect(src('components/platform/GamesTab.vue')).toContain("uploadErrorText(e, t('platform.renameFailed'))")
+    expect(src('views/GameDetailView.vue')).toContain("uploadError.value = uploadErrorText(e, t('game.renameGameFailed'))")
+    const said = (why: string) => uploadErrorText(new ConsoleRefusal(409, why), 'Échec')
+    french()
+    expect(said('Pokemon.gba already exists')).toBe('Échec\u00a0: «\u00a0Pokemon.gba\u00a0» existe déjà')
   })
 })
 
@@ -124,7 +196,7 @@ describe('a PIN that comes in the address', () => {
     // The only PIN sent when the page opens is the kept one.
     expect(login.match(/connect\(true\)/g)).toHaveLength(1)
     expect(login).toContain('if (start.kept)')
-    expect(login).toContain('@click="connect()"')
+    expect(login).toContain('@click="sendOffered"')
     expect(login).toContain('digits.value = ownPin(')
     // Nothing gives the button the focus: a key meant for another page would send the PIN.
     expect(login).not.toContain('sendButton')
@@ -143,6 +215,26 @@ describe('a PIN that comes in the address', () => {
     // The very PIN the console just refused.
     expect(offersLinkPin({ kept: '4821', offered: '4821' }, null)).toBe(false)
     expect(offersLinkPin({ kept: '7391', offered: null }, null)).toBe(false)
+  })
+
+  it('can be tried again without a new scan when the console could not answer', () => {
+    const link = { kept: '7391', offered: '4821' }
+    expect(triesKeptAgain(link, 'busy')).toBe(true)
+    expect(triesKeptAgain(link, 'connection')).toBe(true)
+    // Refused, or locked out: trying it again gets nowhere.
+    expect(triesKeptAgain(link, null)).toBe(false)
+    expect(triesKeptAgain(link, 'locked')).toBe(false)
+    expect(triesKeptAgain({ kept: null, offered: '4821' }, 'busy')).toBe(false)
+    const login = src('views/LoginView.vue')
+    expect(login).toContain('keptUnanswered = triesKeptAgain(start, problem.value)')
+    expect(login).toContain('@click="retry"')
+    expect(login).toContain('if (refusalOf(err) || silent) emptyDigits()')
+  })
+
+  it('gives way to the PIN typed since, which is newer', () => {
+    expect(pinToResend(['5', '5', '5', '5'])).toBe('5555')
+    expect(pinToResend(['5', '', '', ''])).toBeNull()
+    expect(src('views/LoginView.vue')).toContain('if (pinToResend(digits.value)) await connect()')
   })
 
   it('sets a kept PIN aside without forgetting it when the console could not answer', () => {

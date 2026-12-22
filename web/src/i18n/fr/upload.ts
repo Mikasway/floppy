@@ -3,6 +3,7 @@ export default {
   free: '{size} libres',
   noRoom: 'Espace insuffisant sur la carte : {need} à envoyer, {free} libres. Rien n\'a été envoyé.',
   full: 'Espace insuffisant sur la carte. Supprimez quelque chose, puis renvoyez le fichier.',
+  unreachable: 'la console ne répond pas, vérifiez son Wi-Fi et gardez Gamebit ouvert',
   lost: 'La console ne répond plus. Vérifiez son Wi-Fi et gardez Gamebit ouvert, puis renvoyez le fichier pour reprendre.',
   cut: 'La console ne répond plus, le fichier n\'est peut-être pas enregistré. Vérifiez son Wi-Fi et gardez Gamebit ouvert, puis renvoyez-le.',
   interrupted: 'L\'envoi a été interrompu, le fichier n\'est peut-être pas enregistré. Renvoyez-le.',

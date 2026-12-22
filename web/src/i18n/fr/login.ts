@@ -3,6 +3,8 @@ export default {
   ensureRunning: 'Vérifiez que Gamebit est ouvert sur la console.',
   busy: 'La console est occupée.',
   tryAgain: 'Patientez un instant, puis entrez à nouveau le PIN.',
+  retryLater: 'Patientez un instant, puis réessayez.',
+  digit: 'Chiffre {n} sur {total}',
   wrongPin: 'PIN incorrect.',
   checkPin: 'Entrez celui affiché en ce moment sur la console. Il change à chaque ouverture de Gamebit.',
   locked: 'Trop d\'essais.',

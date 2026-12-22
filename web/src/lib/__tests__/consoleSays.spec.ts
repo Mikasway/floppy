@@ -64,7 +64,6 @@ const NOT_SHOWN = [
   'guides are .txt',
   'name needs an extension',
   // Games: the page says which change failed, without the reason. Not silent, but not told.
-  '{} already exists',
   'rename failed',
   'rename failed: {e}',
   'platform not found',
@@ -121,6 +120,13 @@ describe('what the console says when it refuses', () => {
   it('keeps the name the console quotes', () => {
     expect(reasonKey('"a?.gba" starts with a dot')).toEqual({ key: 'startsWithDot', name: 'a?.gba' })
     expect(reasonKey('forbidden')).toEqual({ key: 'forbidden', name: '' })
+    expect(reasonKey('Pokemon.gba already exists')).toEqual({ key: 'nameTaken', name: 'Pokemon.gba' })
+    expect(reasonKey('destination already exists')).toEqual({ key: 'taken', name: '' })
     expect(reasonKey('something new')).toBeNull()
+  })
+
+  it('knows a card nothing can be written to by the number of the system', () => {
+    expect(reasonKey('rename failed: Read-only file system (os error 30)')).toEqual({ key: 'readOnly', name: '' })
+    expect(reasonKey('rename failed: Input/output error (os error 5)')).toBeNull()
   })
 })

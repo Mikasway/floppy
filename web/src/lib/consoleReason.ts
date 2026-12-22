@@ -23,7 +23,11 @@ export const SAID: Record<keyof typeof en, string> = {
   topMove: "top-level folders can't be renamed or moved",
   sameFolder: 'moves must stay within the same subdirectory',
   busy: 'busy',
+  nameTaken: '{} already exists',
 }
+
+/** A game the card would not rename: the words of its system, which has a number for a card it cannot write to. */
+const READ_ONLY = /^rename failed: .*\(os error 30\)$/
 
 /** Which reason the console gave, and the name it quoted, or null for words the page does not know. */
 export function reasonKey(said: string): { key: string; name: string } | null {
@@ -31,7 +35,11 @@ export function reasonKey(said: string): { key: string; name: string } | null {
   const quoted = /^"(.*)" (?=ends |has |starts )/.exec(said)
   const words = quoted ? `"{name}" ${said.slice(quoted[0].length)}` : said
   const known = Object.entries(SAID).find(([, text]) => text === words)
-  return known ? { key: known[0], name: quoted?.[1] ?? '' } : null
+  if (known) return { key: known[0], name: quoted?.[1] ?? '' }
+  // The one that names a file without quotes.
+  const taken = /^(.+) already exists$/.exec(said)
+  if (taken) return { key: 'nameTaken', name: taken[1]! }
+  return READ_ONLY.test(said) ? { key: 'readOnly', name: '' } : null
 }
 
 /**

@@ -13,6 +13,7 @@ export function isLost(e: unknown): boolean {
 export function uploadErrorText(e: unknown, failed: string): string {
   const { t } = i18n.global
   if (e instanceof ConsoleRefusal) return refused(failed, e.message)
+  if (e instanceof Error && e.message === 'ConnectionError') return refusedFor(failed, t('upload.unreachable'))
   if (!(e instanceof UploadError)) return failed
   if (e.kind === 'lost') return t('upload.lost')
   if (e.kind === 'cut') return t('upload.cut')
@@ -29,5 +30,9 @@ export function uploadErrorText(e: unknown, failed: string): string {
 
 function refused(failed: string, said: string): string {
   const reason = consoleReason(said)
-  return reason ? i18n.global.t('upload.refused', { failed, reason }) : failed
+  return reason ? refusedFor(failed, reason) : failed
+}
+
+function refusedFor(failed: string, reason: string): string {
+  return i18n.global.t('upload.refused', { failed, reason })
 }

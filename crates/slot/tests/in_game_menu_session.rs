@@ -79,6 +79,23 @@ fn open_menu(s: &mut Session, now: &mut Millis) {
     panic!("a tap of MENU never opened the in-game menu");
 }
 
+/// Walks the open in-game menu down to a row of its Screen page. Each row is looked for by name,
+/// since the rows a page shows, and so the presses it takes, change with the game and the build.
+fn go_to(s: &mut Session, now: &mut Millis, row: QuickRow) {
+    for step in [QuickRow::Settings, QuickRow::PlayScreen, row] {
+        for _ in 0..16 {
+            if s.app().in_game_menu() == Some(step) {
+                break;
+            }
+            tap(s, now, Btn::Down);
+        }
+        assert_eq!(s.app().in_game_menu(), Some(step), "never reached {step:?}");
+        if step != row {
+            tap(s, now, Btn::A);
+        }
+    }
+}
+
 #[test]
 fn the_in_game_menu_pauses_the_game_and_resume_runs_it_again() {
     let (mut s, _d, mut now) = session_playing();
@@ -109,10 +126,7 @@ fn colour_correction_changed_behind_the_menu_redraws_the_paused_frame() {
     );
     open_menu(&mut s, &mut now);
     assert!(runs_at(&mut s, &mut now, Speed::Paused));
-    for btn in [Btn::Down, Btn::A, Btn::A, Btn::Down] {
-        tap(&mut s, &mut now, btn);
-    }
-    assert_eq!(s.app().in_game_menu(), Some(QuickRow::ColourCorrection));
+    go_to(&mut s, &mut now, QuickRow::ColourCorrection);
     let shown = s.emu().map(|e| e.published_count()).expect("no core");
     tap(&mut s, &mut now, Btn::Right);
     let deadline = Instant::now() + BAIL;
@@ -136,10 +150,7 @@ fn frame_blending_changed_behind_the_menu_reaches_the_gpu_and_leaves_the_core_pa
     );
     open_menu(&mut s, &mut now);
     assert!(runs_at(&mut s, &mut now, Speed::Paused));
-    for btn in [Btn::Down, Btn::A, Btn::A, Btn::Down, Btn::Down] {
-        tap(&mut s, &mut now, btn);
-    }
-    assert_eq!(s.app().in_game_menu(), Some(QuickRow::Blending));
+    go_to(&mut s, &mut now, QuickRow::Blending);
     assert_eq!(s.app().frame_blend(), slot_gfx::FrameBlend::Off);
     tap(&mut s, &mut now, Btn::Right);
     assert_eq!(s.app().frame_blend(), slot_gfx::FrameBlend::Mix);
