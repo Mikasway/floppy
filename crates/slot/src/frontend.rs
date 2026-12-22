@@ -607,7 +607,9 @@ impl Frontend {
         let mut session = Session::boot_sheltered(
             platform.root().to_path_buf(),
             sink,
-            platform.save_shelter().map(crate::save_shelter::Place::at),
+            platform
+                .save_shelter()
+                .map(|dir| crate::save_shelter::Place::at(dir, platform.root())),
         );
         session
             .app_mut()

@@ -38,7 +38,8 @@ pub fn unpack(bytes: &[u8]) -> Result<Vec<u8>> {
         let left = (total - out.len()) as u64 + 1;
         flate2::read::ZlibDecoder::new(chunk)
             .take(left)
-            .read_to_end(&mut out)?;
+            .read_to_end(&mut out)
+            .map_err(|e| Error::new(ErrorKind::InvalidData, e))?;
         if out.len() > total {
             return Err(bad());
         }

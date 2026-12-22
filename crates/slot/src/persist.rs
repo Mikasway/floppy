@@ -128,7 +128,7 @@ pub fn read_sav(root: &Path, platform: Platform, stem: &str) -> std::io::Result<
 
 /// A whole save file, RetroArch's compressed ones unpacked. A file no save comes near in size is
 /// not read: it would take the memory of the game.
-fn read_save_file(path: &Path) -> std::io::Result<Vec<u8>> {
+pub(crate) fn read_save_file(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)?
         .take(crate::sync::files::MAX_FILE + 1)

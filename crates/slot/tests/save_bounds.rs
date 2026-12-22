@@ -65,9 +65,14 @@ fn a_compressed_save_that_unpacks_without_end_is_refused() {
     assert!(bomb.len() < 64 << 10, "not much of a bomb");
     put_file(d.path(), SAV, &bomb);
     assert!(read(d.path()).is_err());
-    // One that says it is small.
-    put_file(d.path(), SAV, &rzip(&raw, raw.len(), 8192));
-    assert!(read(d.path()).is_err());
+    // One that says it is small, cut far from there: left before it gets to the cut.
+    let mut lies = rzip(&raw, raw.len(), 8192);
+    let keep = lies.len() - 1000;
+    lies.truncate(keep);
+    let len = (keep - 24) as u32;
+    lies[20..24].copy_from_slice(&len.to_le_bytes());
+    put_file(d.path(), SAV, &lies);
+    assert_eq!(read(d.path()).unwrap_err().to_string(), "bad rzip save");
 }
 
 #[test]
@@ -127,7 +132,8 @@ fn a_sync_keeps_the_newest_copies_of_a_save() {
     }
     let mut left: Vec<u8> = copies(d.path()).iter().map(|(_, b)| b[0]).collect();
     left.sort();
-    let newest: Vec<u8> = (29 - KEPT as u8..29).collect();
+    // And the first of the day.
+    let newest: Vec<u8> = (29 - KEPT as u8..29).chain([100]).collect();
     assert_eq!(left, newest);
     assert_eq!(read(d.path()).unwrap(), Some(vec![29; 64]));
 }
@@ -177,8 +183,50 @@ fn the_copy_just_made_stays_whatever_its_date() {
     }
     files::put(d.path(), SAV, &[101; 64], 0).unwrap();
     let all = copies(d.path());
-    assert_eq!(all.len(), KEPT);
+    assert_eq!(all.len(), KEPT + 1, "the newest, and the first of ten days");
     assert!(all.iter().any(|(_, b)| b[0] == 100), "it went at once");
+}
+
+/// The clock went back once the card had its fill of copies.
+#[test]
+fn copies_made_with_the_clock_behind_are_not_the_oldest() {
+    let d = tempfile::tempdir().unwrap();
+    put_file(d.path(), SAV, &[100; 64]);
+    for n in 1..=12 {
+        let name = format!("{}/2990-01-{n:02}/{SAV}", files::BACKUPS);
+        put_file(d.path(), &name, &[n; 64]);
+    }
+    for v in 101..105 {
+        files::put(d.path(), SAV, &[v; 64], 0).unwrap();
+    }
+    let mut left: Vec<u8> = copies(d.path()).iter().map(|(_, b)| b[0]).collect();
+    left.sort();
+    assert_eq!(left, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 100, 101, 102, 103]);
+}
+
+#[test]
+fn a_compressed_copy_of_nothing_does_not_count_as_a_save() {
+    let d = tempfile::tempdir().unwrap();
+    let blank = rzip(&[0; 8192], 0x2_0000, 8192);
+    put_file(d.path(), SAV, &blank);
+    let good = old_copy(d.path(), 1, &[5; 64]);
+    for day in 2..=13 {
+        old_copy(d.path(), day, &blank);
+    }
+    for _ in 0..15 {
+        files::put(d.path(), SAV, &blank, 0).unwrap();
+    }
+    assert!(has(d.path(), &good));
+}
+
+#[test]
+fn a_damaged_compressed_save_is_called_unreadable() {
+    let d = tempfile::tempdir().unwrap();
+    let mut cut = rzip(&[7; 8192], 0x2_0000, 8192);
+    cut[24..].fill(0x55);
+    put_file(d.path(), SAV, &cut);
+    let e = read(d.path()).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
 }
 
 #[test]
@@ -187,12 +235,69 @@ fn the_last_copy_that_holds_a_save_stays() {
     put_file(d.path(), SAV, &[0; 64]);
     let good = old_copy(d.path(), 2, &[5; 64]);
     let older = old_copy(d.path(), 1, &[4; 64]);
+    for day in 3..=13 {
+        old_copy(d.path(), day, &[0; 64]);
+    }
     for v in 0..15 {
         files::put(d.path(), SAV, &[[0; 64], [0xff; 64]][v % 2], 0).unwrap();
     }
     assert!(has(d.path(), &good), "the only save left among blanks went");
     assert!(!has(d.path(), &older));
-    assert_eq!(copies(d.path()).len(), KEPT + 1);
+    assert_eq!(copies(d.path()).len(), 2 * KEPT + 1);
+}
+
+/// A console gone wrong, or worse: it must not push the good save out in one sitting.
+#[test]
+fn a_flood_of_bad_saves_leaves_the_good_one() {
+    let d = tempfile::tempdir().unwrap();
+    put_file(d.path(), SAV, &[100; 64]);
+    for v in 0..40 {
+        files::put(d.path(), SAV, &[v; 64], 0).unwrap();
+    }
+    let all = copies(d.path());
+    assert!(all.iter().any(|(_, b)| *b == [100; 64]));
+    assert!(all.len() <= 2 * KEPT);
+}
+
+/// What the card has now cannot be read: its copies are all there is.
+#[test]
+fn no_copy_goes_while_the_cards_save_cannot_be_read() {
+    let d = tempfile::tempdir().unwrap();
+    for n in 1..=20 {
+        old_copy(d.path(), n, &[n as u8; 64]);
+    }
+    files::put(d.path(), SAV, b"#RZIPv\x01#cut", 0).unwrap();
+    files::put(d.path(), SAV, b"#RZIPv\x01#cut!", 0).unwrap();
+    assert_eq!(copies(d.path()).len(), 21);
+}
+
+/// A name another console chose, made to look like a copy of the day.
+#[test]
+fn a_save_named_like_a_copy_takes_none_away() {
+    let d = tempfile::tempdir().unwrap();
+    let secs = 1_578_000_000;
+    let day = files::day(secs);
+    let trap = format!("Saves/GBA/Emerald.sav.{secs}");
+    let good = format!("{day}/{SAV}.{secs}");
+    put_file(d.path(), &format!("{}/{good}", files::BACKUPS), &[5; 64]);
+    put_file(d.path(), &trap, b"x");
+    for v in 0..40 {
+        files::put(d.path(), &trap, &[v; 64], 0).unwrap();
+    }
+    assert!(has(d.path(), &good));
+}
+
+#[test]
+fn a_folder_that_is_no_day_is_left_alone() {
+    let d = tempfile::tempdir().unwrap();
+    put_file(d.path(), SAV, &[100; 64]);
+    let mine = format!("2019-kept/{SAV}");
+    put_file(d.path(), &format!("{}/{mine}", files::BACKUPS), &[5; 64]);
+    for n in 1..=25 {
+        old_copy(d.path(), n, &[n as u8; 64]);
+    }
+    files::put(d.path(), SAV, &[1; 64], 0).unwrap();
+    assert!(has(d.path(), &mine));
 }
 
 /// Whatever took it away, its copies are all there is.
@@ -206,7 +311,7 @@ fn no_copy_goes_while_the_card_has_no_save() {
         for n in 1..=12 {
             old_copy(d.path(), n, &[n as u8; 64]);
         }
-        purge(d.path(), files::BACKUPS, SAV, Path::new(""));
+        purge(d.path(), files::BACKUPS, SAV);
         assert_eq!(copies(d.path()).len(), 12);
     }
 }
@@ -228,15 +333,13 @@ fn shelf(s: &Session) -> bool {
     matches!(s.app().phase(), Phase::Shelf)
 }
 
-/// Lets `ms` go by, the save thread done each time.
+/// Lets `ms` go by, and a file be read again on its thread.
 fn wait(s: &mut Session, at: &mut u64, ms: u64) {
-    for _ in 0..3 {
-        *at += ms / 3 + 1;
+    for _ in 0..15 {
+        *at += ms / 15 + 1;
         s.app_mut().tick_ms(*at);
-        s.app_mut().finish_writes();
+        std::thread::sleep(Duration::from_millis(20));
     }
-    *at += 1;
-    s.app_mut().tick_ms(*at);
 }
 
 #[test]
@@ -281,12 +384,12 @@ fn one_unread_file_never_hides_another() {
     held.read_sav(d.path(), GBA, "Ruby", Err(&cut()), &card);
     held.read_sav(d.path(), GBA, "Zzz", Ok(()), &card);
     // Ruby's is no longer there.
-    held.read_again(&card);
+    held.read_again(None, &card);
     assert!(held.unread() && card.failing());
     assert_eq!(held.failing().unwrap().0, "Emerald.sav");
     // A card pulled out says nothing.
     std::fs::rename(d.path().join("Saves"), d.path().join("away")).unwrap();
-    held.read_again(&card);
+    held.read_again(None, &card);
     assert!(held.unread() && card.failing());
     std::fs::rename(d.path().join("away"), d.path().join("Saves")).unwrap();
     // A new save takes its place.
@@ -301,4 +404,21 @@ fn one_unread_file_never_hides_another() {
     };
     assert!(held.write(job, &card).ok);
     assert!(!held.unread() && !card.failing());
+}
+
+/// The game that runs has nothing to do with it.
+#[test]
+fn a_save_mended_during_another_game_leaves_the_alarm() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = common::app_playing_in(d.path(), "Emerald");
+    put_file(d.path(), "Saves/GBA/Ruby.sav", &[5; 64]);
+    a.held_saves()
+        .read_sav(d.path(), GBA, "Ruby", Err(&cut()), a.card_writes());
+    a.tick_ms(10);
+    assert!(a.card_alarm());
+    for n in 1..=15 {
+        a.tick_ms(10 + n * 3_000);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!a.card_alarm(), "it stayed for the whole game");
 }

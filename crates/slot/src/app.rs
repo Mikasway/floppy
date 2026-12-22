@@ -881,6 +881,7 @@ pub struct App {
     missing_since: Option<Millis>,
     retry_saves_at: Millis,
     read_again_at: Millis,
+    reading: Option<std::thread::JoinHandle<()>>,
     eject_write: Option<std::thread::JoinHandle<bool>>,
     two_panels: bool,
     bottom_lit: Option<bool>,
@@ -1431,6 +1432,7 @@ impl App {
             missing_since: None,
             retry_saves_at: 0,
             read_again_at: 0,
+            reading: None,
             eject_write: None,
             two_panels: false,
             bottom_lit: None,
@@ -5593,6 +5595,9 @@ impl App {
             let what = read.as_ref().map(|_| ());
             self.held_saves
                 .read_sav(root, cart.platform, &cart.stem, what, &self.card_writes);
+        } else if let Err(e) = &read {
+            eprintln!("slot: save read: {e}");
+            self.card_writes.failed("save", e);
         }
         read.ok()
     }
@@ -5605,6 +5610,9 @@ impl App {
             let what = read.as_ref().map(|_| ());
             self.held_saves
                 .read_resume(root, cart.platform, self.core, &cart.stem, what, &self.card_writes);
+        } else if let Err(e) = &read {
+            eprintln!("slot: resume read: {e}");
+            self.card_writes.failed("resume", e);
         }
         read.ok()
     }
@@ -8459,6 +8467,7 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
+        self.read_unread_again();
         let unwritable = self.card_writes.failing() || self.card_read_only;
         // First: it is said once, and the card's own trouble stays.
         let missing = self.held_saves.missing().is_some();
@@ -8467,6 +8476,8 @@ impl App {
             if self.now().saturating_sub(since) >= MISSING_MS {
                 self.held_saves.let_go_missing();
             }
+        } else {
+            self.missing_since = None;
         }
         let failing = unwritable || missing;
         if failing != self.hud.alarmed() {
@@ -15643,17 +15654,6 @@ impl App {
         if self.pending_save.is_some() || self.eject_write.is_some() {
             return;
         }
-        if self.now() >= self.read_again_at
-            && self.seated_cart().is_none()
-            && self.held_saves.unread()
-        {
-            self.read_again_at = self.now() + READ_AGAIN_MS;
-            let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
-            return self.save_on_a_thread(move || {
-                held.read_again(&card);
-                SaveTurn::Other
-            });
-        }
         if self.now() < self.retry_saves_at || self.held_saves.is_empty() {
             return;
         }
@@ -15663,6 +15663,33 @@ impl App {
             held.retry(&card);
             SaveTurn::Retry
         });
+    }
+
+    /// Has what games were opened without read again. On a thread nothing waits for: a bad card
+    /// may take seconds over each file.
+    fn read_unread_again(&mut self) {
+        if self.reading.as_ref().is_some_and(|h| !h.is_finished()) {
+            return;
+        }
+        if self.reading.take().is_some() {
+            self.read_again_at = self.now() + READ_AGAIN_MS;
+        }
+        if self.now() < self.read_again_at || !self.held_saves.unread() {
+            return;
+        }
+        let playing = self.seated_cart().map(|c| (c.platform, c.stem.clone()));
+        let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
+        let read = move || {
+            let playing = playing.as_ref().map(|(p, stem)| (*p, stem.as_str()));
+            held.read_again(playing, &card);
+        };
+        match std::thread::Builder::new()
+            .name("slot-reread".into())
+            .spawn(read)
+        {
+            Ok(h) => self.reading = Some(h),
+            Err(e) => eprintln!("slot: no thread to read the card again: {e}"),
+        }
     }
 
     fn save_on_a_thread(&mut self, write: impl FnOnce() -> SaveTurn + Send + 'static) {
@@ -15709,6 +15736,14 @@ impl App {
             resume,
             verb,
         })
+    }
+
+    pub fn held_saves(&self) -> &crate::held_saves::HeldSaves {
+        &self.held_saves
+    }
+
+    pub fn card_writes(&self) -> &crate::card_log::CardWrites {
+        &self.card_writes
     }
 
     /// Takes back the saves an earlier run could not write to this card.

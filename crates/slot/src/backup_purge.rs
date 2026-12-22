@@ -1,31 +1,28 @@
-//! Keeps the copies a sync sets aside from filling the card: for each save, the newest
-//! [`KEPT`] stay. Called for one save once its new version is on the card, so a copy taken away
-//! is never the only one left, and the last copy that is not blank always stays.
+//! Keeps the copies a sync sets aside from filling the card: of each save, the newest [`KEPT`]
+//! stay, and the first of each of the last [`KEPT`] days it changed. A console gone wrong may
+//! send any number in one day: that first one is the save from before.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use crate::save_backup::{blank, number};
+use crate::persist::read_save_file;
+use crate::save_backup::{blank, copies, Copy};
 
-/// Copies kept of one save.
 pub const KEPT: usize = 10;
 
-/// Takes away the oldest copies of `path` (from the root of the card) in `<under>/<date>/`.
-/// `new` is the one just made: a console whose clock went back would call it the oldest.
-pub fn purge(root: &Path, under: &str, path: &str, new: &Path) {
-    let has_save = std::fs::metadata(root.join(path)).is_ok_and(|m| m.is_file() && m.len() > 0);
-    if !has_save {
+/// Takes away the other copies of `path` (from the root of the card) under `under`. None goes
+/// while the card's own save cannot be read, nor the last that is known to hold one.
+pub fn purge(root: &Path, under: &str, path: &str) {
+    let own = read_save_file(&root.join(path));
+    if looks_like_a_copy(path) || !own.is_ok_and(|sav| !sav.is_empty()) {
         return;
     }
-    let mut copies = copies(&root.join(under), path);
-    copies.sort_by_key(|c| (c.path != new, std::cmp::Reverse((c.day.clone(), c.made))));
-    if copies.len() <= KEPT {
-        return;
-    }
-    let old = copies.split_off(KEPT);
-    let is_blank = |c: &Copy| std::fs::read(&c.path).ok().map(|b| blank(&b));
+    let mut all = copies(&root.join(under), path);
+    all.sort_by_key(|c| std::cmp::Reverse(c.at));
+    let (kept, old) = sort_out(all);
+    let is_blank = |c: &Copy| read_save_file(&c.path).ok().map(|sav| blank(&sav));
     let holds = |c: &Copy| is_blank(c) == Some(false);
     // With no save known among the kept ones, the newest that holds one stays too.
-    let safe = copies.iter().any(holds);
+    let safe = old.is_empty() || kept.iter().any(holds);
     let spared = if safe {
         None
     } else {
@@ -39,43 +36,39 @@ pub fn purge(root: &Path, under: &str, path: &str, new: &Path) {
         if !goes {
             continue;
         }
+        let name = copy.path.display();
         match std::fs::remove_file(&copy.path) {
-            Ok(()) => drop_empty_dirs(&copy.path, &root.join(under)),
-            Err(e) => eprintln!("slot: {}: old copy not removed: {e}", copy.path.display()),
-        }
-    }
-}
-
-struct Copy {
-    path: PathBuf,
-    /// Its folder, `YYYY-MM-DD`.
-    day: String,
-    made: u64,
-}
-
-fn copies(under: &Path, path: &str) -> Vec<Copy> {
-    let path = Path::new(path);
-    let (Some(dir), Some(name)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for day in std::fs::read_dir(under).into_iter().flatten().flatten() {
-        let Ok(day) = day.file_name().into_string() else {
-            continue;
-        };
-        let files = std::fs::read_dir(under.join(&day).join(dir));
-        for file in files.into_iter().flatten().flatten() {
-            let made = number(&file.file_name().to_string_lossy(), name, &day);
-            if let (Some(made), true) = (made, file.file_type().is_ok_and(|t| t.is_file())) {
-                out.push(Copy {
-                    path: file.path(),
-                    day: day.clone(),
-                    made,
-                });
+            Ok(()) => {
+                eprintln!("slot: {name}: old copy removed");
+                drop_empty_dirs(&copy.path, &root.join(under));
             }
+            Err(e) => eprintln!("slot: {name}: old copy not removed: {e}"),
         }
     }
-    out
+}
+
+/// The ones that stay and the ones that may go, from copies sorted newest first.
+fn sort_out(all: Vec<Copy>) -> (Vec<Copy>, Vec<Copy>) {
+    let days: Vec<String> = all.iter().map(|c| c.day.clone()).collect();
+    let (mut kept, mut old) = (Vec::new(), Vec::new());
+    let mut seen = 0;
+    for (i, copy) in all.into_iter().enumerate() {
+        if i == 0 || days[i - 1] != days[i] {
+            seen += 1;
+        }
+        let first = days.get(i + 1) != Some(&days[i]);
+        match i < KEPT || (first && seen <= KEPT) {
+            true => kept.push(copy),
+            false => old.push(copy),
+        }
+    }
+    (kept, old)
+}
+
+/// A name another console chose may be the one a copy of another save has.
+fn looks_like_a_copy(path: &str) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, end)| !end.is_empty() && end.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The folders left empty above `file`, up to `under` and not `under` itself.
