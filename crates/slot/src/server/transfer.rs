@@ -14,7 +14,7 @@ use serde_json::json;
 
 use super::files::fresh_names;
 use super::paths::{card_name, resolve, Refused};
-use super::space::{Measure, Space};
+use super::space::{Measure, Space, RESERVE};
 use super::{Body, Reply};
 
 pub const TEMP_DIR: &str = "Cache/uploads";
@@ -72,13 +72,19 @@ impl Claim {
     }
 
     fn check_room(&self, root: &Path, need: u64, measure: Measure) -> Result<(), Refused> {
-        make_room(&table(), root, need, Some(&self.path), measure)
+        make_room(&table(), root, need, Some(&self.path), measure, RESERVE)
     }
 
-    /// Checks the room and keeps it from the other uploads, in one step.
-    pub(super) fn reserve(&self, root: &Path, need: u64, measure: Measure) -> Result<(), Refused> {
+    /// Checks the room and keeps it from the other uploads, in one step. `keep` stays free.
+    pub(super) fn reserve(
+        &self,
+        root: &Path,
+        need: u64,
+        measure: Measure,
+        keep: u64,
+    ) -> Result<(), Refused> {
         let table = table();
-        make_room(&table, root, need, Some(&self.path), measure)?;
+        make_room(&table, root, need, Some(&self.path), measure, keep)?;
         self.left.store(need, Ordering::Relaxed);
         Ok(())
     }
@@ -150,14 +156,14 @@ pub fn sweep(root: &Path) {
 }
 
 /// Room left once the other uploads under way are complete. `None`: the card could not be read.
-fn room(root: &Path, table: &Table, asking: Option<&Path>, space: Space) -> Option<u64> {
+fn room(root: &Path, table: &Table, asking: Option<&Path>, space: Space, keep: u64) -> Option<u64> {
     let coming: u64 = table
         .busy
         .iter()
         .filter(|(path, _)| path.starts_with(root) && Some(path.as_path()) != asking)
         .map(|(_, left)| left.load(Ordering::Relaxed))
         .sum();
-    Some(space.for_uploads()?.saturating_sub(coming))
+    Some(space.without(keep)?.saturating_sub(coming))
 }
 
 fn idle_bytes(root: &Path, table: &Table) -> u64 {
@@ -171,7 +177,7 @@ pub(super) fn sendable(root: &Path, space: Space) -> u64 {
         free: space.free.saturating_add(idle_bytes(root, &table)),
         ..space
     };
-    room(root, &table, None, swept).unwrap_or(0)
+    room(root, &table, None, swept, RESERVE).unwrap_or(0)
 }
 
 /// Refuses `need` more bytes that the card cannot take. Leftovers are only given up when that
@@ -182,9 +188,10 @@ fn make_room(
     need: u64,
     asking: Option<&Path>,
     measure: Measure,
+    keep: u64,
 ) -> Result<(), Refused> {
     let space = measure(root);
-    let Some(free) = room(root, table, asking, space) else {
+    let Some(free) = room(root, table, asking, space, keep) else {
         return Ok(());
     };
     if need <= free {
@@ -194,11 +201,11 @@ fn make_room(
         free: space.free.saturating_add(idle_bytes(root, table)),
         ..space
     };
-    if room(root, table, asking, swept).is_some_and(|free| need > free) {
+    if room(root, table, asking, swept, keep).is_some_and(|free| need > free) {
         return Err(full());
     }
     remove_idle(root, table);
-    match room(root, table, asking, measure(root)) {
+    match room(root, table, asking, measure(root), keep) {
         Some(free) if need > free => Err(full()),
         _ => Ok(()),
     }
@@ -240,7 +247,8 @@ pub(super) fn finish(root: &Path, temp: &Path, dest: &Path, segs: &[String]) -> 
     Ok(())
 }
 
-/// Takes a file sent whole in one request, as the page of a game does.
+/// Takes a file sent whole in one request, as the page of a game does. It may use the room that
+/// big uploads leave: that room is there for saves.
 pub(super) fn receive_whole(
     root: &Path,
     segs: &[String],
@@ -253,7 +261,7 @@ pub(super) fn receive_whole(
         return Err(too_big());
     }
     let claim = Claim::fresh(root).map_err(|e| write_failed(&e))?;
-    claim.reserve(root, size, measure)?;
+    claim.reserve(root, size, measure, 0)?;
     let result = write_whole(&claim, size, body)
         .and_then(|()| finish(root, claim.path(), &dest, segs).map_err(|e| write_failed(&e)));
     if result.is_err() {
@@ -391,7 +399,7 @@ impl Upload {
         if offset != self.received() {
             return Err(Refused::new(409, "the upload goes on from another point"));
         }
-        claim.reserve(root, body.len(), measure)?;
+        claim.reserve(root, body.len(), measure, RESERVE)?;
         let dropped = |e: io::Error| {
             let _ = fs::remove_file(&self.temp);
             let refusal = write_failed(&e);

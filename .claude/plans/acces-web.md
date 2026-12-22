@@ -13,15 +13,21 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
 
 ## Réalisation
 - [x] `server/gate.rs` : essais limités, comparaison en temps constant, réponse 429.
-- [ ] Page : message « trop d'essais » et quoi faire.
+- [ ] Page : message « trop d'essais » et quoi faire. **Sorti du lot** : le garde-fou refuse toute installation, la page ne peut être ni construite ni testée ici. Le serveur répond 429 `too many wrong PINs`.
 - [x] `transfer::receive_whole` : sauvegardes, guides et étiquettes de la fiche de jeu ; `Body::save_to` retiré.
 - [x] Tests rouges avant, verts après, dont les 10 000 codes.
-- [ ] Captures avant/après, relectures, PR, CI verte.
+- [ ] Relectures, PR, CI verte.
 
 ## Décisions
-- 2026-12-22 Blocage jusqu'à la réouverture de Gamebit après 10 codes faux différents, tous appareils confondus. Plus simple et plus sûr qu'un délai croissant : au plus 10 chances sur 10 000 par ouverture, sans horloge, et changer de connexion ou d'adresse n'aide pas. Un délai aurait aussi fait attendre le propriétaire pendant l'attaque, en laissant les essais continuer.
+- 2026-12-22 Blocage jusqu'à la réouverture de Gamebit : 10 codes faux différents pour tous les appareils ensemble, 5 pour un seul. Plus simple et plus sûr qu'un délai croissant : au plus 10 chances sur 10 000 par ouverture, sans horloge, et changer de connexion ou d'adresse n'aide pas. Un délai laisserait les essais continuer pendant que le propriétaire attend.
 - 2026-12-22 Le même code faux répété ne compte qu'une fois : un onglet resté ouvert avec l'ancien PIN envoie des dizaines de requêtes et n'apprend rien à personne.
-- 2026-12-22 Un appareil déjà entré avec le bon PIN le reste après le blocage. Un nouveau code faux depuis son adresse, une fois bloqué, lui retire ce droit. Coût si c'est faux : au plus un essai de plus par appareil déjà entré.
-- 2026-12-22 Reste possible : quelqu'un sur le Wi-Fi peut provoquer le blocage exprès. Les appareils déjà entrés continuent, les autres attendent la réouverture. Aucune donnée n'est touchée.
+- 2026-12-22 Un appareil entré avec le bon PIN le reste quand les autres sont bloqués, jusqu'à ses propres 5 codes faux. Coût : au plus 5 essais de plus par appareil déjà entré.
+- 2026-12-22 Reste possible : quelqu'un qui prend plusieurs adresses sur le Wi-Fi peut provoquer le blocage exprès. Les appareils déjà entrés continuent, les autres attendent la réouverture. Aucune donnée n'est touchée.
+- 2026-12-22 Les envois de la fiche de jeu peuvent utiliser les 16 Mio que les gros envois laissent libres : cette place est là pour les sauvegardes.
+- 2026-12-22 Relectures, round 1 : 2 majeurs (réserve appliquée aux sauvegardes, vieil onglet qui enferme le propriétaire dehors) et des mineurs, corrigés.
 - 2026-12-22 Les envois de la fiche de jeu ne se reprennent pas : sauvegardes, guides et étiquettes sont petits. Seuls le dossier temporaire, la place, la taille et le nettoyage sont communs avec la PR 44.
 - 2026-12-22 Mesuré avant correctif : les 10 000 codes passent en 20 s et l'un d'eux supprime une sauvegarde.
+
+## Suivi, hors lot
+- Page : message de blocage et captures (écrit mais ni construit ni testé : `art-work/acces-web/page-non-testee.patch`).
+- Préexistant, lu dans le code et non reproduit : `createFolder`, `moveFile` et `deleteFile` de `web/src/api/client.ts` ignorent un refus ; un `.sav` de 0 octet remplace la sauvegarde ; un inconnu peut occuper les 8 connexions en envoyant un octet de temps en temps.

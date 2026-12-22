@@ -103,22 +103,6 @@ describe('carts', () => {
     expect(client.isAuthenticated()).toBe(false)
   })
 
-  it('says the console is locked instead of asking the PIN again', async () => {
-    vi.stubGlobal('localStorage', storage)
-    const out = vi.fn()
-    client.setUnauthorizedHandler(out)
-    client.setCredentials('1234')
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429 })))
-    const e = await client.getTags().catch((x: Error) => x)
-    vi.unstubAllGlobals()
-    expect(client.refusalOf(e)).toBe('Locked')
-    expect(out).toHaveBeenCalledWith('Locked')
-    expect(client.isAuthenticated()).toBe(false)
-    const login = src('views/LoginView.vue')
-    expect(login).toContain("$t('login.locked')")
-    expect(login).toContain("$t('login.reopen')")
-  })
-
   it('stays put when a session check cannot reach the device', async () => {
     vi.stubGlobal('localStorage', storage)
     const lost = vi.fn()

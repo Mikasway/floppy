@@ -1,4 +1,4 @@
-import { authHeaders, buildPath, listVolumes, refusalOf, request } from '@/api/client'
+import { authHeaders, buildPath, listVolumes, request } from '@/api/client'
 
 const RETRY_MS = 2000
 const GIVE_UP_MS = 120_000
@@ -145,7 +145,7 @@ async function sendFile(path: string, file: File, signal: AbortSignal, { onProgr
       return
     } catch (e) {
       if (signal.aborted) throw new UploadError('cancelled')
-      if (e instanceof UploadError || refusalOf(e)) throw e
+      if (e instanceof UploadError || (e instanceof Error && e.message === 'Unauthorized')) throw e
       // A file gone from this computer looks like a cut link too.
       await readable(file, Math.max(0, best), 1)
       silentSince ||= Date.now()

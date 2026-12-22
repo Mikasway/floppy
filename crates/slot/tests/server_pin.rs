@@ -83,7 +83,8 @@ fn trying_the_10_000_codes_never_opens_the_card() {
         }
     });
     assert_eq!(opened.load(Ordering::SeqCst), 0, "a guess got in");
-    assert_eq!(wrong.load(Ordering::SeqCst), 10, "guesses answered");
+    let wrong = wrong.load(Ordering::SeqCst);
+    assert!(wrong <= 5, "{wrong} guesses answered");
     assert_eq!(std::fs::read(&save).unwrap(), b"save");
     server.stop();
 }

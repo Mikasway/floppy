@@ -1,13 +1,15 @@
 //! Who may use the API. The PIN has 4 digits, so what protects the card is how few of them can
 //! be tried: after `MAX_WRONG` wrong ones, no new device gets in until Gamebit is opened again,
-//! with a new PIN. The count is the server's, whatever the connection or the address.
+//! with a new PIN. That count is the server's, whatever the connection or the address. A device
+//! stops at `MAX_EACH`, so that one alone does not shut the door on the others.
 
 use std::collections::{HashMap, HashSet};
 use std::hint::black_box;
 use std::net::IpAddr;
 use std::sync::{Mutex, MutexGuard};
 
-pub(super) const MAX_WRONG: usize = 10;
+const MAX_WRONG: usize = 10;
+const MAX_EACH: usize = 5;
 const USER: &str = "slot";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,12 +21,18 @@ pub(super) enum Access {
 }
 
 #[derive(Default)]
+struct Device {
+    /// Gave the right PIN: it stays in when the others are locked out.
+    known: bool,
+    wrong: usize,
+}
+
+#[derive(Default)]
 struct Tries {
     /// Different wrong PINs. The same one again teaches nothing: a page left open with an old
     /// PIN sends it many times.
     wrong: HashSet<String>,
-    /// Devices that gave the right PIN: they stay in when the others are locked out.
-    known: HashSet<IpAddr>,
+    devices: HashMap<IpAddr, Device>,
 }
 
 pub(super) struct Gate {
@@ -54,24 +62,22 @@ impl Gate {
     fn try_pin(&self, pin: &str, from: IpAddr) -> Access {
         // Held from the count to the answer, so that guesses sent together are counted one by one.
         let mut tries = self.tries();
-        let locked = tries.wrong.len() >= MAX_WRONG;
-        if locked && !tries.known.contains(&from) {
+        let (known, wrong) = tries
+            .devices
+            .get(&from)
+            .map_or((false, 0), |d| (d.known, d.wrong));
+        if wrong >= MAX_EACH || !known && tries.wrong.len() >= MAX_WRONG {
             return Access::Locked;
         }
         if same(pin, &self.pin) {
-            tries.known.insert(from);
+            tries.devices.entry(from).or_default().known = true;
             return Access::Granted;
         }
-        if tries.wrong.contains(pin) {
-            return Access::Wrong;
-        }
-        if locked {
-            tries.known.remove(&from);
-            return Access::Locked;
-        }
-        tries.wrong.insert(pin.to_string());
-        if tries.wrong.len() == MAX_WRONG {
-            eprintln!("slot: server: {MAX_WRONG} wrong PINs, new devices wait for a new one");
+        if tries.wrong.insert(pin.to_string()) {
+            tries.devices.entry(from).or_default().wrong += 1;
+            if tries.wrong.len() == MAX_WRONG {
+                eprintln!("slot: server: {MAX_WRONG} wrong PINs, new devices wait for a new one");
+            }
         }
         Access::Wrong
     }
@@ -128,12 +134,11 @@ mod tests {
         Ipv4Addr::from(0x0a00_0000 + n as u32).into()
     }
 
+    /// Other devices use up the wrong PINs, from 0000 on.
     fn lock(gate: &Gate) {
         for code in 0..MAX_WRONG {
-            assert_eq!(
-                gate.try_pin(&format!("{code:04}"), device(9)),
-                Access::Wrong
-            );
+            let answer = gate.try_pin(&format!("{code:04}"), device(100 + code));
+            assert_eq!(answer, Access::Wrong);
         }
     }
 
@@ -149,14 +154,27 @@ mod tests {
     }
 
     #[test]
+    fn one_device_does_not_lock_the_others_out() {
+        let gate = Gate::new("7391".into());
+        let wrong = (0..7391)
+            .filter(|code| gate.try_pin(&format!("{code:04}"), device(1)) == Access::Wrong)
+            .count();
+        assert_eq!(wrong, MAX_EACH);
+        assert_eq!(gate.try_pin("7391", device(1)), Access::Locked);
+        assert_eq!(gate.try_pin("7391", device(2)), Access::Granted);
+    }
+
+    #[test]
     fn a_device_already_in_stays_in_when_the_others_are_locked_out() {
         let gate = Gate::new("7391".into());
         assert_eq!(gate.try_pin("7391", device(1)), Access::Granted);
         lock(&gate);
         assert_eq!(gate.try_pin("7391", device(2)), Access::Locked);
         assert_eq!(gate.try_pin("7391", device(1)), Access::Granted);
-        // Its other tab, with a PIN already known to be wrong.
-        assert_eq!(gate.try_pin("0000", device(1)), Access::Wrong);
+        // Its other tab, left open since an earlier PIN nobody tried.
+        for _ in 0..20 {
+            assert_eq!(gate.try_pin("5822", device(1)), Access::Wrong);
+        }
         assert_eq!(gate.try_pin("7391", device(1)), Access::Granted);
     }
 
@@ -165,7 +183,10 @@ mod tests {
         let gate = Gate::new("7391".into());
         assert_eq!(gate.try_pin("7391", device(1)), Access::Granted);
         lock(&gate);
-        assert_eq!(gate.try_pin("5000", device(1)), Access::Locked);
+        let wrong = (1000..7391)
+            .filter(|code| gate.try_pin(&code.to_string(), device(1)) == Access::Wrong)
+            .count();
+        assert_eq!(wrong, MAX_EACH);
         assert_eq!(gate.try_pin("7391", device(1)), Access::Locked);
     }
 

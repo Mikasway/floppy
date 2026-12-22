@@ -63,10 +63,10 @@ router.beforeEach((to) => {
   }
 })
 
-setUnauthorizedHandler((why) => {
+setUnauthorizedHandler(() => {
   const current = router.currentRoute.value
   if (current.name === 'login') return
-  router.push({ name: 'login', query: { ...(why === 'Locked' && { error: 'locked' }), redirect: current.fullPath } })
+  router.push({ name: 'login', query: { redirect: current.fullPath } })
 })
 
 setConnectionErrorHandler(() => {

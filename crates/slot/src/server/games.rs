@@ -667,7 +667,8 @@ fn upload(
     match sent {
         Ok(_) => Ok(()),
         Err(r) => {
-            transfer::drain(&mut req.body);
+            // All of it: the page reads this answer, and only this one.
+            drain(req);
             Err(refused(r))
         }
     }

@@ -14,18 +14,10 @@ export interface ListResponse {
 const token = ref('')
 const authenticated = ref(false)
 
-/** The console refused the PIN: a wrong one, or any new one after too many wrong ones. */
-export type Refusal = 'Unauthorized' | 'Locked'
-
-export function refusalOf(e: unknown): Refusal | null {
-  const why = e instanceof Error ? e.message : ''
-  return why === 'Unauthorized' || why === 'Locked' ? why : null
-}
-
-let onUnauthorized: ((why: Refusal) => void) | null = null
+let onUnauthorized: (() => void) | null = null
 let onConnectionError: (() => void) | null = null
 
-export function setUnauthorizedHandler(handler: (why: Refusal) => void) {
+export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler
 }
 
@@ -77,11 +69,10 @@ export async function request(path: string, init?: RequestInit, quiet = false): 
     if (!quiet) onConnectionError?.()
     throw new Error('ConnectionError')
   }
-  if (res.status === 401 || res.status === 429) {
-    const why = res.status === 429 ? 'Locked' : 'Unauthorized'
+  if (res.status === 401) {
     clearCredentials()
-    onUnauthorized?.(why)
-    throw new Error(why)
+    onUnauthorized?.()
+    throw new Error('Unauthorized')
   }
   return res
 }
