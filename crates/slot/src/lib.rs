@@ -36,6 +36,8 @@ pub mod crash;
 pub mod crash {
     pub fn install() {}
 }
+pub mod diagnostic;
+pub mod diagnostic_mask;
 pub mod drc;
 pub mod ds_view;
 pub mod editing;
