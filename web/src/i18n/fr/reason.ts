@@ -1,4 +1,5 @@
 export default {
+  noGame: 'jeu introuvable, revenez à la liste',
   notPng: 'l\'étiquette doit être un fichier PNG',
   readOnly: 'la carte est en lecture seule',
   notStored: 'la carte n\'a pas pu enregistrer le fichier',

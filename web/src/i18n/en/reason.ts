@@ -1,4 +1,5 @@
 export default {
+  noGame: 'game not found',
   notPng: 'label must be a png',
   readOnly: 'the card is read-only',
   notStored: 'the card could not store the file',
