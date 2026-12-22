@@ -16,7 +16,9 @@ pixel grid. The committed files are the inputs to Floppy:
   `Wallpapers/Formats/640x480/`, `Wallpapers/Formats/720x480/`, or
   `Wallpapers/Formats/720x720/`. The PNG directly under `Wallpapers/` is the menu
   entry and fallback.
-- `card/System/Bootscreens/*.bmp` contains the 240 × 160 RGB boot variants.
+- `card/System/Bootscreens/*.bmp` contains the 24-bit RGB boot variants.
+  The collection variants (`Castlevania`, `Mario`, `The Legend of Zelda`) are
+  720 × 480 images committed as they are: `make_art.py` does not draw them.
   A custom screen of the same name on the card takes priority.
 - `card/System/bootlogo.bmp` contains the 480 × 320 RGB default logo. Its corners
   and background share one exact color because the update screen also uses it

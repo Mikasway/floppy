@@ -515,6 +515,8 @@ pub struct SlotState {
     pub pixel_ui: bool,
     pub boot_screen: String,
     pub pixel_wallpapers_given: bool,
+    /// The Castlevania, Mario and Zelda collection art was copied to the card once.
+    pub collection_wallpapers_given: bool,
     pub battery_display: BatteryDisplay,
     pub language: Language,
     pub language_picked: bool,
@@ -809,6 +811,7 @@ impl Default for SlotState {
             pixel_ui: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
+            collection_wallpapers_given: false,
             battery_display: BatteryDisplay::Both,
             language: Language::French,
             language_picked: false,
@@ -965,6 +968,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     if s.pixel_wallpapers_given {
         text.push_str("pixel_wallpapers_given=1\n");
     }
+    if s.collection_wallpapers_given {
+        text.push_str("collection_wallpapers_given=1\n");
+    }
     text.push_str(&format!("battery_display={}\n", s.battery_display.key()));
     text.push_str(&format!("language={}\n", s.language.key()));
     if s.language_picked {
@@ -1094,6 +1100,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut pixel_ui = None;
     let mut boot_screen = None;
     let mut pixel_wallpapers_given = None;
+    let mut collection_wallpapers_given = None;
     let mut battery_display = None;
     let mut language = None;
     let mut language_picked = false;
@@ -1174,6 +1181,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "pixel_ui" => pixel_ui = flag(value),
             "boot_screen" => boot_screen = Some(value.to_string()),
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
+            "collection_wallpapers_given" => collection_wallpapers_given = flag(value),
             "battery_display" => battery_display = BatteryDisplay::parse(value),
             "language" => language = Language::parse(value),
             "language_picked" => language_picked = flag(value).unwrap_or(false),
@@ -1283,6 +1291,7 @@ fn parse(text: &str) -> Option<SlotState> {
         pixel_ui: pixel_ui.unwrap_or(fallback.pixel_ui),
         boot_screen: boot_screen.unwrap_or_default(),
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),
+        collection_wallpapers_given: collection_wallpapers_given.unwrap_or(false),
         battery_display: battery_display.unwrap_or(fallback.battery_display),
         language: language.unwrap_or(fallback.language),
         language_picked,

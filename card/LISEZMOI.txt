@@ -62,6 +62,9 @@ COLLECTIONS AUTOMATIQUES (menu Étagère > Collections automatiques)
   feuillettent ces étagères ; Mode étagère > Collections les met dans la rangée L1 / R1.
   Les coches sont dans Config/series.txt. Une image Wallpapers/Collections/<nom>.png
   sert de fond à l'étagère du même nom.
+  Floppy fournit les fonds Castlevania, Mario et The Legend of Zelda pour leurs
+  étagères et dans le choix de fonds. Les écrans assortis sont dans Système >
+  Écran de démarrage.
   Les collections faites à la main (Collections/*.txt) ne sont plus lues ; leurs
   fichiers restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
   garde son étagère Terminés, cochée d'office tant que rien n'est coché ni décoché.

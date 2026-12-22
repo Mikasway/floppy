@@ -93,6 +93,38 @@ const H700_NAMES: [&str; 9] = [
 ];
 const H700_FORMATS: [&str; 3] = ["640x480", "720x480", "720x720"];
 
+/// The collection art Floppy ships, copied once to the card.
+const COLLECTION_ART: [&str; 3] = ["Castlevania.png", "Mario.png", "The Legend of Zelda.png"];
+/// A shipped collection picture is a 720 x 480 PNG, far below this.
+const COLLECTION_ART_BOUND: u64 = 8 << 20;
+
+/// Copies the collection art once, both as shelf art and as selectable wallpapers. A name
+/// missing from System/ is skipped; a picture already on the card keeps its own. Returns
+/// whether the copy ran, so the caller records it: false when System/ has no collection art.
+pub(crate) fn give_collection_art(root: &Path) -> std::io::Result<bool> {
+    let source = root.join("System/Wallpapers/Collections");
+    if !source.try_exists()? {
+        return Ok(false);
+    }
+    let library = root.join("Wallpapers");
+    let collections = library.join("Collections");
+    std::fs::create_dir_all(&collections)?;
+    for name in COLLECTION_ART {
+        let from = source.join(name);
+        if !from.try_exists()? {
+            continue;
+        }
+        let art = slot_ui::plain_file::read(&from, COLLECTION_ART_BOUND)?;
+        for dir in [&library, &collections] {
+            let target = dir.join(name);
+            if !target.try_exists()? {
+                slot_store::atomic_write(&target, &art)?;
+            }
+        }
+    }
+    Ok(true)
+}
+
 /// A release replaces System/, so the collection travels there and is copied into the
 /// player's wallpaper library once. A custom image with the same name keeps its own crops.
 pub(crate) fn give_h700(root: &Path) -> std::io::Result<bool> {
@@ -478,6 +510,41 @@ impl Rng {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collection_art_is_installed_once_and_keeps_custom_wallpapers() {
+        let card = tempfile::tempdir().unwrap();
+        let root = card.path();
+        let packaged = root.join("System/Wallpapers/Collections");
+        let library = root.join("Wallpapers");
+        let shelves = library.join("Collections");
+        assert!(!give_collection_art(root).unwrap(), "nothing to copy yet");
+
+        std::fs::create_dir_all(&packaged).unwrap();
+        std::fs::create_dir_all(&shelves).unwrap();
+        let names = ["Castlevania.png", "Mario.png", "The Legend of Zelda.png"];
+        // A release missing one picture still copies the others.
+        for name in &names[..2] {
+            std::fs::write(packaged.join(name), name).unwrap();
+        }
+        assert!(give_collection_art(root).unwrap());
+        assert_eq!(list(root), &names[..2]);
+        for name in names {
+            std::fs::write(packaged.join(name), name).unwrap();
+        }
+        let custom = shelves.join("Mario.png");
+        std::fs::write(&custom, b"custom").unwrap();
+
+        assert!(give_collection_art(root).unwrap());
+        assert_eq!(list(root), names);
+        assert_eq!(collection_list(root), names);
+        assert_eq!(std::fs::read(&custom).unwrap(), b"custom");
+        assert_eq!(
+            std::fs::read(library.join("Mario.png")).unwrap(),
+            b"Mario.png"
+        );
+
+    }
 
     #[test]
     fn refreshing_art_only_replaces_the_original_file() {

@@ -3631,6 +3631,7 @@ impl App {
     }
 
     fn install_wallpapers(&mut self, root: &Path) {
+        self.give_collection_art(root);
         match crate::wallpaper::give_h700(root) {
             Ok(true) => {
                 let retired = matches!(&self.state.wallpaper, WallpaperPick::File(name)
@@ -3692,6 +3693,22 @@ impl App {
             if let Err(e) = write_slot_state(root, &self.state) {
                 eprintln!("slot: slot.state: {e}");
             }
+        }
+    }
+
+    fn give_collection_art(&mut self, root: &Path) {
+        if self.state.collection_wallpapers_given {
+            return;
+        }
+        match crate::wallpaper::give_collection_art(root) {
+            Ok(true) => {
+                self.state.collection_wallpapers_given = true;
+                if let Err(e) = write_slot_state(root, &self.state) {
+                    eprintln!("slot: slot.state: {e}");
+                }
+            }
+            Ok(false) => {}
+            Err(e) => eprintln!("slot: collection wallpapers: {e}"),
         }
     }
 
