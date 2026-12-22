@@ -28,6 +28,8 @@ pub struct Job {
     pub core: Core,
     pub stem: String,
     pub sav: Option<Vec<u8>>,
+    /// Saves a loaded state replaced by an older one since the last write.
+    pub displaced: Vec<Vec<u8>>,
     pub resume: Resume,
     /// What asked for it, for the log.
     pub verb: &'static str,
@@ -157,6 +159,9 @@ struct Inner {
     /// Games whose save moved on since this core's last resume state: on a core whose states
     /// hold the save, that state would bring the old save back.
     ahead: Vec<(Platform, String, Core)>,
+    /// Saves a loaded state replaced, to be copied to `Backups/before-load` before the card's
+    /// is written over.
+    displaced: Vec<(Platform, String, Vec<u8>)>,
     /// The save each game last had on the card, for when it can no longer be read.
     seen: Vec<(Platform, String, Option<Print>)>,
     /// Saves of an earlier run that do not come back.
@@ -186,9 +191,7 @@ impl Unread {
     fn over(&self) -> bool {
         let read = match self.file {
             File::Sav => persist::read_sav(&self.root, self.platform, &self.stem),
-            File::Resume(core) => {
-                persist::read_resume(&self.root, self.platform, core, &self.stem)
-            }
+            File::Resume(core) => persist::read_resume(&self.root, self.platform, core, &self.stem),
         };
         match read {
             Ok(Some(_)) => true,
@@ -408,13 +411,19 @@ impl HeldSaves {
             restored: false,
             safe: true,
         };
+        for sav in job.displaced {
+            let all = &mut self.lock().displaced;
+            all.push((job.platform, job.stem.clone(), sav));
+        }
         if let Some(sav) = job.sav {
+            let _one = save_backup::exclusive();
             // The game went on from the card's: the held one is not this one's past.
             let before = self.find(job.platform, &job.stem, File::Sav);
             let before = before.filter(|h| !h.outdated() || self.give_way(h, card));
             let known = before.as_ref().is_some_and(|h| *h.bytes == sav);
             let new = held(File::Sav, sav);
-            let landed = match before.map_or(Ok(()), |h| h.keep_unknown()) {
+            let kept = before.map_or(Ok(()), |h| h.keep_unknown());
+            let landed = match kept.and_then(|()| self.keep_displaced(&new)) {
                 Ok(()) => self.put(new, card),
                 Err(e) => {
                     self.hold(new, &e, card);
@@ -477,6 +486,7 @@ impl HeldSaves {
             .collect();
         waiting.sort_by_key(|(_, _, file)| *file != File::Sav);
         for (platform, stem, file) in waiting {
+            let _one = save_backup::exclusive();
             // Read again each time: a save that just landed changes what its resume waits for.
             let Some(held) = self.find(platform, &stem, file) else {
                 continue;
@@ -486,7 +496,8 @@ impl HeldSaves {
                 continue;
             }
             if file == File::Sav {
-                if let Err(e) = held.keep_unknown() {
+                let kept = held.keep_unknown();
+                if let Err(e) = kept.and_then(|()| self.keep_displaced(&held)) {
                     self.hold(held, &e, card);
                     continue;
                 }
@@ -566,6 +577,26 @@ impl HeldSaves {
         unread(true)
             .or_else(|| all.first().map(|h| (h.file.label(&h.stem), h.cause)))
             .or_else(|| unread(false))
+    }
+
+    /// Copies the saves of the game that a loaded state replaced, before `new` goes over the
+    /// card's. One that is not copied stays for the next time.
+    fn keep_displaced(&self, new: &Held) -> std::io::Result<()> {
+        let its = |(p, s, _): &(Platform, String, Vec<u8>)| *p == new.platform && *s == new.stem;
+        if new.bytes.is_empty() {
+            return Ok(());
+        }
+        let name = new.file.name(new.platform, &new.stem);
+        loop {
+            let first = self.lock().displaced.iter().find(|d| its(d)).cloned();
+            let Some(first) = first else { return Ok(()) };
+            // Back to it since: it is the one being written.
+            if !save_backup::same_save(&first.2, &new.bytes) {
+                save_backup::store_in(&new.root, save_backup::LOAD, &name, &first.2)?;
+                crate::backup_purge::purge(&new.root, save_backup::LOAD, &name);
+            }
+            self.lock().displaced.retain(|d| *d != first);
+        }
     }
 
     fn put(&self, mut held: Held, card: &CardWrites) -> Option<SavWrite> {

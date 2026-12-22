@@ -25,6 +25,7 @@ fn eject(
         core,
         stem: stem.into(),
         sav: sav.map(<[u8]>::to_vec),
+        displaced: Vec::new(),
         resume: state.map_or(Resume::Missing, |s| Resume::Write(s.to_vec())),
         verb: "eject",
     };

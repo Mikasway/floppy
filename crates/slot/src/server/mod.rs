@@ -1,10 +1,12 @@
 mod carts;
+mod copies;
 mod diagnostic;
 mod files;
 mod games;
 mod gate;
 mod http;
 mod net;
+mod overwrite;
 mod paths;
 mod refs;
 mod session;

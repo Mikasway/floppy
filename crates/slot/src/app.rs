@@ -15860,6 +15860,11 @@ impl App {
         // The save first: a state taken after it is never older than it.
         let began = std::time::Instant::now();
         let sav = trusted_sav(snapshot.as_ref(), verb);
+        // Left where they are without a save to write: nothing goes over the card's then.
+        let displaced = match sav {
+            Some(_) => snapshot.displaced(),
+            None => Vec::new(),
+        };
         let hung = sav.is_none() && began.elapsed() >= crate::emu::ANSWER_WAIT;
         let resume = match resume {
             false => Resume::Keep,
@@ -15883,6 +15888,7 @@ impl App {
             core: self.core,
             stem: stem.to_owned(),
             sav,
+            displaced,
             resume,
             verb,
         })

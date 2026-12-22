@@ -1,0 +1,21 @@
+# saves-3 — aucune progression remplacée sans copie récupérable
+
+Base : console-build 3273e689. Cadrage : brief orchestrateur (task_9ef046a19f00), plan déjà validé. Rust seulement (`crates/`), aucun écran ni réglage.
+
+## Tâches
+- [x] Tests rouges sur la base (`server_copies`, `old_state`, `save_shelter`)
+- [x] 1. Copie avant écrasement par le web, au seul point de passage des envois (`server/transfer.rs::finish`) → `Backups/web`
+- [x] 2. Progression gardée quand un état chargé fait revenir une sauvegarde plus ancienne → `Backups/before-load`
+- [x] 3. API : lister et rendre une copie (`server/copies.rs`), version remplacée gardée dans `Backups/restore`
+- [x] 4. Abri : deux cartes parties de la même sauvegarde, l'une sans identifiant
+- [ ] Vérifs complètes, silent-failure-hunter, reviewer + security-reviewer, PR, CI
+
+## Décisions
+- 2026-12-23 « plus ancien » se juge au contenu et non à la date : l'horloge et les dates d'une carte copiée depuis un PC mentent. L'émulateur compare la sauvegarde du jeu avant et après le chargement ; si elle change, celle d'avant est copiée juste avant la première écriture par-dessus. Coût si faux : une copie de trop, bornée.
+- 2026-12-23 un dossier par origine sous `Backups/` (`saves`, `sync` existants, `web`, `before-load`, `restore`) : le dossier EST l'origine, rien d'autre à écrire.
+- 2026-12-23 trous réels laissés par la PR 56 : (a) une reprise plus ancienne que la sauvegarde (envoyée par la page, copiée d'un PC) la remplaçait au premier enregistrement, sans copie ; (b) `before-load` ne garde qu'un instant : deux chargements espacés de plus de 30 s perdaient la progression. Couvert par la PR 56 et non refait : l'instant exact d'avant UN chargement.
+- 2026-12-23 abri : quand deux versions différentes peuvent être celle de la carte sans identifiant, aucune n'est choisie : toutes deux vont dans `Backups/saves` et restent dans l'abri pour leur carte. Coût si faux : la bonne ne revient pas seule, le message existant le dit.
+- 2026-12-23 rendre une sauvegarde met de côté la reprise du jeu (comme la synchro), copiée d'abord dans `Backups/restore` : sinon la reprise la défait au lancement suivant.
+- 2026-12-23 `Backups/web` ne reçoit jamais `Saves/RetroAchievements` (jeton de compte).
+- 2026-12-23 une copie identique déjà présente dans la même origine n'est pas refaite : aller et retour entre deux versions ne chasse pas les autres.
+- 2026-12-23 limites : renommer un jeu ne renomme pas ses copies ; l'état « Avant chargement » de l'album n'est pas listé (il se charge depuis la console) ; une reprise contestée dont la copie échoue reste dans l'abri mais y cède sa place comme les autres reprises.

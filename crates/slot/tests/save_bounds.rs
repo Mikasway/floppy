@@ -401,6 +401,7 @@ fn one_unread_file_never_hides_another() {
         core: Core::Mgba,
         stem: "Emerald".to_owned(),
         sav: Some(vec![6; 32]),
+        displaced: Vec::new(),
         resume: Resume::Keep,
         verb: "test",
     };

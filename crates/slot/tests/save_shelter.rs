@@ -90,6 +90,7 @@ fn job(root: &Path, stem: &str, sav: &[u8], resume: Resume) -> Job {
         core: Core::Mgba,
         stem: stem.to_owned(),
         sav: Some(sav.to_vec()),
+        displaced: Vec::new(),
         resume,
         verb: "test",
     }
@@ -1193,4 +1194,42 @@ fn a_file_is_not_let_go_for_another_save_that_landed() {
     let other = [!landed[0]; 1024];
     let sheltered = |f: &PathBuf| std::fs::read(f).unwrap().ends_with(&other);
     assert!(c.files().iter().any(sheltered), "the other one is nowhere");
+}
+
+/// Two cards from the same save, each with its own that it refused. One loses its identity: both
+/// look like its own, and one would take the name of the other.
+#[test]
+fn two_cards_from_the_same_save_lose_neither_when_one_is_no_longer_known() {
+    let (a, b) = (Console::new(), Console::new());
+    // Both known to the console before.
+    boot(&a.place(), a.root());
+    boot(&a.place(), b.root());
+    let good = refuse(a.root());
+    refuse(b.root());
+    let (of_a, of_b) = (&good[..512], &good[..600]);
+    for (c, sav) in [(&a, of_a), (&b, of_b)] {
+        let (held, card) = boot(&a.place(), c.root());
+        let state = Resume::Write(sav.to_vec());
+        block(c.root(), "States");
+        held.write(job(c.root(), "Emerald", sav, state), &card);
+    }
+    assert_eq!(a.files().len(), 4);
+    std::fs::remove_file(a.root().join("Config/card-id.txt")).unwrap();
+    // The card still takes no copy: everything waits.
+    boot(&a.place(), a.root());
+    assert_eq!(a.files().len(), 4);
+    unblock(a.root(), "Backups");
+    unblock(a.root(), "States");
+    let (held, _) = boot(&a.place(), a.root());
+    assert_eq!(held.missing().unwrap().cause, "in Backups/saves");
+    let copies = kept(a.root());
+    assert!(copies.contains(&of_a.to_vec()) && copies.contains(&of_b.to_vec()));
+    assert_eq!(sav(a.root()), Some(good.clone()), "one of the two was picked");
+    drop(held);
+    // The other card still gets its own.
+    unblock(b.root(), "Backups");
+    unblock(b.root(), "States");
+    boot(&a.place(), b.root());
+    assert_eq!(sav(b.root()), Some(of_b.to_vec()));
+    assert_eq!(resume(b.root()), Some(of_b.to_vec()));
 }

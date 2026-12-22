@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::overwrite;
 use super::paths::{card_name, is_hidden, resolve, Refused};
 use super::space::{Measure, RESERVE};
 use super::transfer::{self, Claim, Upload};
@@ -566,6 +567,9 @@ fn upload(
         if let Err(e) = result {
             let _ = fs::remove_file(temp.path());
             return Err(match e.kind() {
+                _ if overwrite::refusal(&e).is_some() => {
+                    Failure::Refused(transfer::write_failed(&e))
+                }
                 io::ErrorKind::StorageFull | io::ErrorKind::FileTooLarge => {
                     Failure::Refused(transfer::write_failed(&e))
                 }

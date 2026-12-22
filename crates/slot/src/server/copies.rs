@@ -1,0 +1,235 @@
+//! The copies of a game's saves and states in `Backups`: the page lists them, and has one given
+//! back. What it takes the place of is copied first, so that this too can be undone. No copy is
+//! ever deleted from here.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde_json::{json, Value};
+use slot_store::{atomic_copy, is_stamp, read_slot_state, Cart, Core, StateRing};
+
+use super::games::{at, refused};
+use super::overwrite::{keep_first, not_copied};
+use super::paths::Refused;
+use super::transfer::write_failed;
+use super::{Reply, Request};
+use crate::backup_purge::purge;
+use crate::save_backup::{copies_in, exclusive, keep_once, same_file, BACKUPS, LOAD, RESTORE, WEB};
+use crate::sync::files::{day, retire_resumes, BACKUPS as SYNC};
+
+/// The folders copies are in, and the name the page knows each by.
+const ORIGINS: [(&str, &str); 5] = [
+    (WEB, "web"),
+    (LOAD, "load"),
+    (RESTORE, "restore"),
+    (BACKUPS, "console"),
+    (SYNC, "sync"),
+];
+const RESUME: &str = "resume";
+
+struct Found {
+    /// Its path in `Backups`. Only ever compared with what the page sends.
+    id: String,
+    file: PathBuf,
+    origin: &'static str,
+    /// Where it goes back, from the root of the card.
+    path: String,
+    /// For a state, its core and its date or `resume`.
+    state: Option<(Core, String)>,
+    time: u64,
+    size: u64,
+}
+
+impl Found {
+    fn json(&self) -> Value {
+        let name = self.path.rsplit('/').next().unwrap_or_default();
+        let mut out = json!({
+            "id": self.id,
+            "kind": if self.state.is_some() { "state" } else { "save" },
+            "origin": self.origin,
+            "file": name,
+            "time": self.time,
+            "size": self.size,
+        });
+        if let Some((core, stamp)) = &self.state {
+            out["coreId"] = json!(core.as_str());
+            out["core"] = json!(core.text());
+            out["stamp"] = json!(stamp);
+        }
+        out
+    }
+}
+
+pub fn copies(root: &Path, cart: &Cart, req: &Request) -> Reply {
+    match req.method.as_str() {
+        "GET" | "HEAD" => {
+            let (mut all, whole) = found(root, cart);
+            all.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
+            let all: Vec<Value> = all.iter().map(Found::json).collect();
+            Reply::json(json!({ "copies": all, "complete": whole }))
+        }
+        "POST" => match req.query.get("id") {
+            Some(id) => restore(root, cart, id).unwrap_or_else(refused),
+            None => Reply::error(400, "id param required"),
+        },
+        _ => Reply::error(405, "method not allowed"),
+    }
+}
+
+/// Every copy of the game's saves and states, and whether all of `Backups` was read.
+fn found(root: &Path, cart: &Cart) -> (Vec<Found>, bool) {
+    let tag = cart.platform.dir_name();
+    let mut out = Vec::new();
+    let mut whole = true;
+    for (under, origin) in ORIGINS {
+        let mut add = |dir: String, state: Option<Core>| {
+            let (all, read) = copies_in(root, under, Path::new(&dir));
+            whole &= read;
+            for (name, copy) in all {
+                let state = match state {
+                    None if is_save_of(&name, &cart.stem) => None,
+                    Some(core) => match stamp_of(&name) {
+                        Some(stamp) => Some((core, stamp)),
+                        None => continue,
+                    },
+                    None => continue,
+                };
+                let Some((id, file)) = inside(root, &copy.path) else {
+                    continue;
+                };
+                let Ok(meta) = fs::metadata(&file) else {
+                    whole = false;
+                    continue;
+                };
+                // The first of a day has no time in its name; its file does.
+                let made = meta.modified().ok();
+                let made = made.and_then(|t| t.duration_since(UNIX_EPOCH).ok());
+                let made = made.map(|d| d.as_secs()).filter(|s| day(*s) == copy.day);
+                out.push(Found {
+                    id,
+                    file,
+                    origin,
+                    path: format!("{dir}/{name}"),
+                    state,
+                    time: made.unwrap_or(copy.at),
+                    size: meta.len(),
+                });
+            }
+        };
+        add(format!("Saves/{tag}"), None);
+        for core in Core::ALL.into_iter().filter(|c| c.runs(cart.platform)) {
+            let dir = format!("States/{tag}/{}/{}", core.as_str(), cart.stem);
+            add(dir, Some(core));
+        }
+    }
+    (out, whole)
+}
+
+fn is_save_of(name: &str, stem: &str) -> bool {
+    let its = Path::new(name).file_stem();
+    !name.starts_with('.')
+        && its.is_some_and(|s| s.to_string_lossy().to_lowercase() == stem.to_lowercase())
+}
+
+fn stamp_of(name: &str) -> Option<String> {
+    let stamp = name.strip_suffix(".state")?;
+    (stamp == RESUME || is_stamp(stamp)).then(|| stamp.to_owned())
+}
+
+/// Its path in `Backups` and its file, none when a link leads it out of the card.
+fn inside(root: &Path, file: &Path) -> Option<(String, PathBuf)> {
+    let path = file.strip_prefix(root).ok()?;
+    let names: Option<Vec<&str>> = path.iter().map(|n| n.to_str()).collect();
+    let names = names?;
+    let file = at(root, &names).ok()?;
+    Some((names[1..].join("/"), file))
+}
+
+fn restore(root: &Path, cart: &Cart, id: &str) -> Result<Reply, Refused> {
+    let _one = exclusive();
+    let (all, _) = found(root, cart);
+    let copy = all.iter().find(|c| c.id == id);
+    let copy = copy.ok_or_else(|| Refused::new(404, "copy not found"))?;
+    let slot = read_slot_state(root);
+    let same_platform = slot.cart_platform.is_none_or(|p| p == cart.platform);
+    if same_platform && slot.cart.as_deref() == Some(&cart.stem) {
+        return Err(Refused::new(409, "the game is running"));
+    }
+    let names: Vec<&str> = copy.path.split('/').collect();
+    let dest = at(root, &names)?;
+    if same_file(&copy.file, &dest).unwrap_or(false) {
+        return Ok(done(false, &[]));
+    }
+    let cores = put_back(root, cart, copy, &dest).map_err(|e| write_failed(&e))?;
+    eprintln!("slot: copies: {} given back from {}", copy.path, copy.id);
+    Ok(done(true, &cores))
+}
+
+fn done(changed: bool, cores: &[&str]) -> Reply {
+    Reply::json(json!({ "ok": true, "changed": changed, "resumeCores": cores }))
+}
+
+/// The cores whose resume state was set aside with the save it went with.
+fn put_back(root: &Path, cart: &Cart, copy: &Found, dest: &Path) -> io::Result<Vec<&'static str>> {
+    let there = match fs::symlink_metadata(dest) {
+        Ok(_) => true,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        Err(e) => return Err(not_copied(e)),
+    };
+    let kept = there && keep_first(root, RESTORE, &copy.file, &copy.path)?;
+    let mut cores = Vec::new();
+    let mut retired: Vec<StateRing> = Vec::new();
+    if copy.state.is_none() {
+        cores = keep_resumes(root, cart).map_err(not_copied)?;
+    }
+    let written = match copy.state {
+        // Some cores keep the save in their states: one from before would undo this.
+        None => retire_resumes(root, &copy.path, &mut retired),
+        Some(_) => Ok(()),
+    };
+    let written = written.and_then(|()| {
+        if let Some(dir) = dest.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        atomic_copy(&copy.file, dest)
+    });
+    if let Err(e) = written {
+        for ring in retired {
+            if let Err(e) = ring.bring_resume_back() {
+                eprintln!(
+                    "slot: copies: {}: its resume state stays aside: {e}",
+                    copy.path
+                );
+            }
+        }
+        return Err(e);
+    }
+    if kept {
+        purge(root, RESTORE, &copy.path);
+    }
+    cores.retain(|core| !ring(root, cart, *core).has_resume());
+    Ok(cores.into_iter().map(Core::text).collect())
+}
+
+/// Copies the game's resume states. The cores that have one.
+fn keep_resumes(root: &Path, cart: &Cart) -> io::Result<Vec<Core>> {
+    let has = |c: &Core| c.runs(cart.platform) && ring(root, cart, *c).has_resume();
+    let cores: Vec<Core> = Core::ALL.into_iter().filter(has).collect();
+    for core in &cores {
+        let tag = cart.platform.dir_name();
+        let path = format!(
+            "States/{tag}/{}/{}/{RESUME}.state",
+            core.as_str(),
+            cart.stem
+        );
+        keep_once(root, RESTORE, &path)?;
+        purge(root, RESTORE, &path);
+    }
+    Ok(cores)
+}
+
+fn ring(root: &Path, cart: &Cart, core: Core) -> StateRing {
+    StateRing::new(root, cart.platform, core, &cart.stem)
+}

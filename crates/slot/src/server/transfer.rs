@@ -13,6 +13,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use serde_json::json;
 
 use super::files::fresh_names;
+use super::overwrite;
 use super::paths::{card_name, resolve, Refused};
 use super::space::{Measure, Space, RESERVE};
 use super::{Body, Reply};
@@ -226,6 +227,9 @@ fn full() -> Refused {
 
 pub(super) fn write_failed(e: &io::Error) -> Refused {
     eprintln!("slot: upload: {e}");
+    if let Some(refused) = overwrite::refusal(e) {
+        return refused;
+    }
     match e.kind() {
         io::ErrorKind::StorageFull => full(),
         io::ErrorKind::FileTooLarge => too_big(),
@@ -234,13 +238,17 @@ pub(super) fn write_failed(e: &io::Error) -> Refused {
     }
 }
 
-/// Gives a complete temporary file its name, over the old file if there is one.
+/// Gives a complete temporary file its name, over the old file if there is one: a save or a
+/// state is copied first.
 pub(super) fn finish(root: &Path, temp: &Path, dest: &Path, segs: &[String]) -> io::Result<()> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::rename(temp, dest)?;
-    slot_store::sync_dir(dest);
+    overwrite::with_copy(root, temp, dest, || {
+        fs::rename(temp, dest)?;
+        slot_store::sync_dir(dest);
+        Ok(())
+    })?;
     // A label sent over one learned at boot is dated again on its next drawing, even if the
     // session ends without a rescan. Learned dates are keyed by the card path, not `dest`.
     crate::label_cache::forget_sent(root, segs);

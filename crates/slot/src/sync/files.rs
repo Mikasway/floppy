@@ -247,6 +247,7 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
             "path refused",
         ));
     }
+    let _one = crate::save_backup::exclusive();
     let to = root.join(path);
     let replaces = path.starts_with("Saves/") && to.exists();
     if replaces {
@@ -294,7 +295,11 @@ pub fn delete(root: &Path, path: &str) -> std::io::Result<()> {
 
 /// The resume states of the game whose save another console replaces: some cores keep the save
 /// in their states, and resuming would put the old one back over the one that just came.
-fn retire_resumes(root: &Path, path: &str, retired: &mut Vec<StateRing>) -> std::io::Result<()> {
+pub(crate) fn retire_resumes(
+    root: &Path,
+    path: &str,
+    retired: &mut Vec<StateRing>,
+) -> std::io::Result<()> {
     let ["Saves", system, file] = path.split('/').collect::<Vec<_>>()[..] else {
         return Ok(());
     };

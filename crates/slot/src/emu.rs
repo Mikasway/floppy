@@ -14,6 +14,7 @@ use crate::frames::{FrameRef, Frames};
 use crate::link_state;
 use crate::persist::Snapshot;
 use crate::resample::Resampler;
+use crate::save_backup;
 use crate::rewind::{RewindThread, REWIND_BYTES};
 
 const PRESENT: Duration = Duration::from_nanos(16_666_667);
@@ -122,6 +123,8 @@ struct Shared {
     cuts: AtomicU64,
     resume_refused: AtomicBool,
     sav_refused: AtomicBool,
+    /// Saves a loaded state took the place of, until the save thread has copied them.
+    displaced: Mutex<Vec<Vec<u8>>>,
     link_lost: AtomicBool,
     linked: AtomicU64,
     peer_ended: AtomicBool,
@@ -235,6 +238,7 @@ impl EmuHandle {
             cuts: AtomicU64::new(0),
             resume_refused: AtomicBool::new(false),
             sav_refused: AtomicBool::new(false),
+            displaced: Mutex::default(),
             link_lost: AtomicBool::new(false),
             linked: AtomicU64::new(0),
             peer_ended: AtomicBool::new(false),
@@ -558,6 +562,10 @@ impl Snapshot for EmuSnapshot {
         request(&self.cmds, &self.shared, Cmd::Reset);
     }
 
+    fn displaced(&self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut *self.shared.displaced.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
     fn resume_trusted(&self) -> bool {
         !self.shared.resume_refused.load(Ordering::Acquire)
     }
@@ -629,7 +637,30 @@ struct Worker {
     player: Option<u8>,
 }
 
+/// The most saves kept for the save thread, which asks every minute.
+const DISPLACED_MAX: usize = 8;
+
 impl Worker {
+    /// Notes `before`, the game's save, when the state just loaded brought another one.
+    fn displaced(&self, before: Option<Vec<u8>>, core: &dyn RetroCore) {
+        let (Some(before), Some(now)) = (before, core.save_ram()) else {
+            return;
+        };
+        if save_backup::blank(&before) || save_backup::same_save(&before, &now) {
+            return;
+        }
+        let mut all = self.shared.displaced.lock().unwrap_or_else(|e| e.into_inner());
+        if all.contains(&before) {
+            return;
+        }
+        if all.len() == DISPLACED_MAX {
+            // The first is what was played; the later ones came from states still on the card.
+            eprintln!("slot: emu: too many states loaded in a row, a save between two not kept");
+            return;
+        }
+        all.push(before);
+    }
+
     fn for_core(&self, state: Vec<u8>) -> Vec<u8> {
         match self.player {
             Some(_) if !link_state::is_pair(&state) => link_state::pair(&state),
@@ -664,15 +695,19 @@ impl Worker {
                 .store(CoreState::Failed as u8, Ordering::Release);
             return;
         }
+        let mut started_from = None;
         if let Some(sav) = sav {
             eprintln!(
                 "slot: emu: save ram, {} bytes, at {:.1} ms",
                 sav.len(),
                 crate::boot_time::ms()
             );
-            if let Err(e) = core.load_save_ram(&sav) {
-                eprintln!("slot: save ram: {e}");
-                self.shared.sav_refused.store(true, Ordering::Release);
+            match core.load_save_ram(&sav) {
+                Ok(()) => started_from = Some(sav),
+                Err(e) => {
+                    eprintln!("slot: save ram: {e}");
+                    self.shared.sav_refused.store(true, Ordering::Release);
+                }
             }
         }
         if let Some(resume) = resume {
@@ -685,6 +720,7 @@ impl Worker {
                 eprintln!("slot: resume: {e}");
                 self.shared.resume_refused.store(true, Ordering::Release);
             }
+            self.displaced(started_from, &*core);
         }
         self.publish_discs(&*core);
         let offered = core.option_cheats();
@@ -1104,9 +1140,11 @@ impl Worker {
                 Err(e) => eprintln!("slot: {e}"),
             },
             Cmd::Load(state) => {
+                let before = core.save_ram();
                 if let Err(e) = core.unserialize(&self.for_core(state)) {
                     eprintln!("slot: {e}");
                 }
+                self.displaced(before, core);
                 self.shared.cuts.fetch_add(1, Ordering::Relaxed);
             }
             Cmd::Refresh => match core.serialize() {

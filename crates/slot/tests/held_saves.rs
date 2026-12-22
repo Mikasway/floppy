@@ -73,6 +73,7 @@ fn job(root: &Path, stem: &str, sav: &[u8], resume: Resume) -> Job {
         core: Core::Mgba,
         stem: stem.into(),
         sav: Some(sav.to_vec()),
+        displaced: Vec::new(),
         resume,
         verb: "test",
     }
