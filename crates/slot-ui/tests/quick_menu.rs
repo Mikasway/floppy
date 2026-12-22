@@ -128,7 +128,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Next Shelf",
             "Favorite",
             "Remove Recent",
-            "Mark as Finished (Hold X)"
+            "Finished (Hold X)"
         ]
     );
     assert_eq!(

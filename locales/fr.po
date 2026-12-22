@@ -396,8 +396,8 @@ msgstr "Existant"
 msgid "Finished"
 msgstr "Terminé"
 
-msgid "Mark as Finished (Hold X)"
-msgstr "Marquer comme terminé (X maintenu)"
+msgid "Finished (Hold X)"
+msgstr "Terminé (X maintenu)"
 
 msgid "Cheats"
 msgstr "Cheats"
