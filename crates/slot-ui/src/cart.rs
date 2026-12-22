@@ -251,13 +251,6 @@ fn spec(shape: Shape) -> Spec {
 pub const SEATED_W: u32 = 240;
 const SEATED_H: u32 = 141;
 const GB_SEATED_H: u32 = 259;
-/// A console's cart seats at the GBA cart's scale: two thirds of its size.
-const fn seated_like_gba(w: u32, h: u32) -> (u32, u32) {
-    (
-        (w * SEATED_H + CART_H / 2) / CART_H,
-        (h * SEATED_H + CART_H / 2) / CART_H,
-    )
-}
 
 pub fn seated_box(platform: Platform) -> (u32, u32) {
     match platform {
@@ -268,8 +261,7 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
             SEATED_H,
         ),
         Platform::Gb | Platform::Gbc => (SEATED_W, GB_SEATED_H),
-        Platform::Ps1 => seated_like_gba(console::DISC_W, console::DISC_H),
-        Platform::Psp => seated_like_gba(console::UMD_W, console::UMD_H),
+        Platform::Ps1 | Platform::Psp => cart_box(platform),
         // Seated as a Game Boy pak is: its width to 240, its height in proportion.
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             let (w, h) = HomeMould::default_for(platform).map_or((312, 337), |m| m.size());
