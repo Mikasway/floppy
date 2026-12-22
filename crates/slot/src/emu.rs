@@ -641,24 +641,26 @@ struct Worker {
 const DISPLACED_MAX: usize = 8;
 
 impl Worker {
-    /// Notes `before`, the game's save, when the state just loaded brought another one.
-    fn displaced(&self, before: Option<Vec<u8>>, core: &dyn RetroCore) {
+    /// Notes `before`, the game's save, when the state just loaded brought another one. Whether
+    /// it did.
+    fn displaced(&self, before: &Option<Vec<u8>>, core: &dyn RetroCore) -> bool {
         let (Some(before), Some(now)) = (before, core.save_ram()) else {
-            return;
+            return false;
         };
-        if save_backup::blank(&before) || save_backup::same_save(&before, &now) {
-            return;
+        if save_backup::blank(before) || save_backup::same_save(before, &now) {
+            return false;
         }
         let mut all = self.shared.displaced.lock().unwrap_or_else(|e| e.into_inner());
-        if all.contains(&before) {
-            return;
+        if all.contains(before) {
+            return true;
         }
         if all.len() == DISPLACED_MAX {
             // The first is what was played; the later ones came from states still on the card.
             eprintln!("slot: emu: too many states loaded in a row, a save between two not kept");
-            return;
+            return true;
         }
-        all.push(before);
+        all.push(before.clone());
+        true
     }
 
     fn for_core(&self, state: Vec<u8>) -> Vec<u8> {
@@ -720,7 +722,7 @@ impl Worker {
                 eprintln!("slot: resume: {e}");
                 self.shared.resume_refused.store(true, Ordering::Release);
             }
-            self.displaced(started_from, &*core);
+            self.displaced(&started_from, &*core);
         }
         self.publish_discs(&*core);
         let offered = core.option_cheats();
@@ -746,6 +748,9 @@ impl Worker {
         let mut out = Vec::new();
         let mut gated = (false, false);
         let rewind = RewindThread::spawn(REWIND_BYTES);
+        // The save as a rewind began, until going back changed it.
+        let mut rewound_from: Option<Vec<u8>> = None;
+        let mut was_rewinding = false;
         let mut since_snapshot = 0;
         let mut every = SNAPSHOT_EVERY;
         let mut cost = FrameCost::seed();
@@ -870,10 +875,17 @@ impl Worker {
             if speed != Speed::Fast {
                 owed = 0;
             }
+            if rewinding && !was_rewinding {
+                rewound_from = core.save_ram();
+            }
+            was_rewinding = rewinding;
             if rewinding {
                 if let Some(state) = rewind.pop() {
                     if let Err(e) = core.unserialize(&state) {
                         eprintln!("slot: rewind: {e}");
+                    }
+                    if rewound_from.is_some() && self.displaced(&rewound_from, &*core) {
+                        rewound_from = None;
                     }
                     core.set_frame_skip(false);
                     core.run_frame(ButtonMask(0));
@@ -1144,7 +1156,7 @@ impl Worker {
                 if let Err(e) = core.unserialize(&self.for_core(state)) {
                     eprintln!("slot: {e}");
                 }
-                self.displaced(before, core);
+                self.displaced(&before, core);
                 self.shared.cuts.fetch_add(1, Ordering::Relaxed);
             }
             Cmd::Refresh => match core.serialize() {

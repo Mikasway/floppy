@@ -86,7 +86,7 @@ fn looks_like_a_copy(path: &str) -> bool {
 }
 
 /// The folders left empty above `file`, up to `under` and not `under` itself.
-fn drop_empty_dirs(file: &Path, under: &Path) {
+pub(crate) fn drop_empty_dirs(file: &Path, under: &Path) {
     for dir in file.ancestors().skip(1).take_while(|d| *d != under) {
         // Refused while anything is in it.
         if std::fs::remove_dir(dir).is_err() {

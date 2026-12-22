@@ -26,7 +26,12 @@ pub fn exclusive() -> MutexGuard<'static, ()> {
 pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     let from = root.join(path);
     match std::fs::metadata(&from) {
-        Ok(_) => slot_store::atomic_copy(&from, &place(root, under, path)?),
+        Ok(_) => {
+            // The old one goes on the word of this copy: it must really be there.
+            let card = slot_store::FsWatch::open(root)?;
+            slot_store::atomic_copy(&from, &place(root, under, path)?)?;
+            card.written()
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
     }
@@ -39,10 +44,24 @@ pub fn keep_once(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     let (there, _) = copies(root, under, path);
     // One that does not read is no copy.
     let same = |copy: &Copy| same_file(&from, &copy.path).unwrap_or(false);
-    if there.iter().any(same) {
-        return Ok(());
+    match there.iter().find(|copy| same(copy)) {
+        Some(copy) => make_newest(root, under, path, copy),
+        None => keep(root, under, path),
     }
-    keep(root, under, path)
+}
+
+/// Dates the copy again: the first to go would otherwise be one that was just replaced.
+fn make_newest(root: &Path, under: &str, path: &str, copy: &Copy) -> std::io::Result<()> {
+    let card = slot_store::FsWatch::open(root)?;
+    let to = place(root, under, path)?;
+    std::fs::rename(&copy.path, &to)?;
+    if let Ok(file) = File::options().write(true).open(&to) {
+        // Only for the list the page shows.
+        let _ = file.set_modified(SystemTime::now());
+    }
+    slot_store::sync_dir(&to);
+    crate::backup_purge::drop_empty_dirs(&copy.path, &root.join(under));
+    card.written()
 }
 
 /// Whether two files hold the same, never all in memory.
@@ -75,18 +94,32 @@ pub fn move_away(root: &Path, path: &str) -> std::io::Result<PathBuf> {
 
 /// Writes there a save that never reached `path`, unless it is there already: false then.
 pub fn store(root: &Path, path: &str, bytes: &[u8]) -> std::io::Result<bool> {
-    store_in(root, BACKUPS, path, bytes)
-}
-
-/// [`store`], in the folder `under`.
-pub fn store_in(root: &Path, under: &str, path: &str, bytes: &[u8]) -> std::io::Result<bool> {
-    if stored(root, under, path, bytes) {
+    if stored(root, path, bytes) {
         return Ok(false);
     }
-    slot_store::atomic_write(&place(root, under, path)?, bytes).map(|()| true)
+    write_copy(root, BACKUPS, path, bytes).map(|()| true)
 }
 
-fn stored(root: &Path, under: &str, path: &str, bytes: &[u8]) -> bool {
+/// [`store`], in the folder `under`. One there already becomes the newest.
+pub fn store_newest(root: &Path, under: &str, path: &str, bytes: &[u8]) -> std::io::Result<bool> {
+    let (there, _) = copies(root, under, path);
+    let same = |copy: &&Copy| {
+        std::fs::metadata(&copy.path).is_ok_and(|m| m.len() == bytes.len() as u64)
+            && std::fs::read(&copy.path).is_ok_and(|there| there == bytes)
+    };
+    match there.iter().find(same) {
+        Some(copy) => make_newest(root, under, path, copy).map(|()| false),
+        None => write_copy(root, under, path, bytes).map(|()| true),
+    }
+}
+
+fn write_copy(root: &Path, under: &str, path: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let card = slot_store::FsWatch::open(root)?;
+    slot_store::atomic_write(&place(root, under, path)?, bytes)?;
+    card.written()
+}
+
+fn stored(root: &Path, path: &str, bytes: &[u8]) -> bool {
     let path = Path::new(path);
     let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
         return false;
@@ -97,7 +130,7 @@ fn stored(root: &Path, under: &str, path: &str, bytes: &[u8]) -> bool {
             && copy.metadata().is_ok_and(|m| m.len() == bytes.len() as u64)
             && std::fs::read(copy.path()).is_ok_and(|there| there == bytes)
     };
-    let days = std::fs::read_dir(root.join(under)).into_iter().flatten();
+    let days = std::fs::read_dir(root.join(BACKUPS)).into_iter().flatten();
     days.flatten()
         .filter_map(|day| std::fs::read_dir(day.path().join(dir)).ok())
         .any(|copies| copies.flatten().any(same))
@@ -249,6 +282,28 @@ mod tests {
         let day = std::fs::read_dir(d.path().join(BACKUPS)).unwrap().next();
         let dir = day.unwrap().unwrap().path().join("Saves/GBA");
         assert_eq!(std::fs::read_dir(dir).unwrap().count(), 4);
+    }
+
+    /// The one just replaced is the last to go, even when its copy was made long ago.
+    #[test]
+    fn a_copy_wanted_again_is_the_newest() {
+        let d = tempfile::tempdir().unwrap();
+        let sav = d.path().join("Saves/GBA/Emerald.sav");
+        std::fs::create_dir_all(sav.parent().unwrap()).unwrap();
+        let mut put = |v: u8| {
+            std::fs::write(&sav, [v; 8]).unwrap();
+            keep_once(d.path(), WEB, "Saves/GBA/Emerald.sav").unwrap();
+            crate::backup_purge::purge(d.path(), WEB, "Saves/GBA/Emerald.sav");
+        };
+        (0..12).for_each(&mut put);
+        put(2);
+        (12..20).for_each(&mut put);
+        let (all, _) = copies(d.path(), WEB, "Saves/GBA/Emerald.sav");
+        let held: Vec<u8> = all
+            .iter()
+            .map(|c| std::fs::read(&c.path).unwrap()[0])
+            .collect();
+        assert!(held.contains(&2) && held.contains(&0), "{held:?}");
     }
 
     #[test]

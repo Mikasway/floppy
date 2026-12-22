@@ -28,8 +28,6 @@ pub struct Job {
     pub core: Core,
     pub stem: String,
     pub sav: Option<Vec<u8>>,
-    /// Saves a loaded state replaced by an older one since the last write.
-    pub displaced: Vec<Vec<u8>>,
     pub resume: Resume,
     /// What asked for it, for the log.
     pub verb: &'static str,
@@ -89,11 +87,17 @@ struct Held {
     restored: bool,
     /// Off the card too, or nowhere to put it.
     safe: bool,
+    /// Where it is copied when it gives way.
+    under: &'static str,
 }
 
 impl Held {
     fn is(&self, platform: Platform, stem: &str, file: File) -> bool {
         self.platform == platform && self.stem == stem && self.file == file
+    }
+
+    fn same_game(&self, other: &Held) -> bool {
+        self.platform == other.platform && self.stem == other.stem
     }
 
     /// The card's save, `None` when nothing can be said of it: a card pulled out leaves an
@@ -159,8 +163,8 @@ struct Inner {
     /// Games whose save moved on since this core's last resume state: on a core whose states
     /// hold the save, that state would bring the old save back.
     ahead: Vec<(Platform, String, Core)>,
-    /// Saves a loaded state replaced, to be copied to `Backups/before-load` before the card's
-    /// is written over.
+    /// Saves a loaded state replaced, for the next write to see to before it goes over the
+    /// card's.
     displaced: Vec<(Platform, String, Vec<u8>)>,
     /// The save each game last had on the card, for when it can no longer be read.
     seen: Vec<(Platform, String, Option<Print>)>,
@@ -235,6 +239,7 @@ impl HeldSaves {
             cause: "card error",
             restored: true,
             safe: true,
+            under: save_backup::BACKUPS,
         };
         eprintln!(
             "slot: {}: taken back from an earlier run",
@@ -410,11 +415,8 @@ impl HeldSaves {
             cause: "",
             restored: false,
             safe: true,
+            under: save_backup::BACKUPS,
         };
-        for sav in job.displaced {
-            let all = &mut self.lock().displaced;
-            all.push((job.platform, job.stem.clone(), sav));
-        }
         if let Some(sav) = job.sav {
             let _one = save_backup::exclusive();
             // The game went on from the card's: the held one is not this one's past.
@@ -422,9 +424,11 @@ impl HeldSaves {
             let before = before.filter(|h| !h.outdated() || self.give_way(h, card));
             let known = before.as_ref().is_some_and(|h| *h.bytes == sav);
             let new = held(File::Sav, sav);
-            let kept = before.map_or(Ok(()), |h| h.keep_unknown());
-            let landed = match kept.and_then(|()| self.keep_displaced(&new)) {
-                Ok(()) => self.put(new, card),
+            let landed = match before.map_or(Ok(()), |h| h.keep_unknown()) {
+                Ok(()) => {
+                    self.copy_displaced(&new, card);
+                    self.put(new, card)
+                }
                 Err(e) => {
                     self.hold(new, &e, card);
                     None
@@ -477,7 +481,10 @@ impl HeldSaves {
 
     /// Tries everything held again. True when nothing is left.
     pub fn retry(&self, card: &CardWrites) -> bool {
-        self.copy_aside(card);
+        {
+            let _one = save_backup::exclusive();
+            self.copy_aside(card);
+        }
         let mut waiting: Vec<_> = self
             .lock()
             .held
@@ -496,8 +503,7 @@ impl HeldSaves {
                 continue;
             }
             if file == File::Sav {
-                let kept = held.keep_unknown();
-                if let Err(e) = kept.and_then(|()| self.keep_displaced(&held)) {
+                if let Err(e) = held.keep_unknown() {
                     self.hold(held, &e, card);
                     continue;
                 }
@@ -579,29 +585,63 @@ impl HeldSaves {
             .or_else(|| unread(false))
     }
 
-    /// Copies the saves of the game that a loaded state replaced, before `new` goes over the
-    /// card's. One that is not copied stays for the next time.
-    fn keep_displaced(&self, new: &Held) -> std::io::Result<()> {
-        let its = |(p, s, _): &(Platform, String, Vec<u8>)| *p == new.platform && *s == new.stem;
-        if new.bytes.is_empty() {
-            return Ok(());
-        }
-        let name = new.file.name(new.platform, &new.stem);
-        loop {
-            let first = self.lock().displaced.iter().find(|d| its(d)).cloned();
-            let Some(first) = first else { return Ok(()) };
-            // Back to it since: it is the one being written.
-            if !save_backup::same_save(&first.2, &new.bytes) {
-                save_backup::store_in(&new.root, save_backup::LOAD, &name, &first.2)?;
-                crate::backup_purge::purge(&new.root, save_backup::LOAD, &name);
+    /// Saves of the game that a loaded state replaced by its own since the last write.
+    pub fn displaced(&self, platform: Platform, stem: &str, saves: Vec<Vec<u8>>) {
+        let all = &mut self.lock().displaced;
+        all.extend(
+            saves
+                .into_iter()
+                .map(|sav| (platform, stem.to_owned(), sav)),
+        );
+    }
+
+    /// Copies those to `Backups/before-load`, before `new` goes over the card's. One the card
+    /// refuses waits with what gave way, in the shelter too.
+    fn copy_displaced(&self, new: &Held, card: &CardWrites) {
+        {
+            let mut inner = self.lock();
+            let all = std::mem::take(&mut inner.displaced);
+            let its =
+                |(p, s, _): &(Platform, String, Vec<u8>)| *p == new.platform && *s == new.stem;
+            let (its, others) = all.into_iter().partition(its);
+            inner.displaced = others;
+            for (_, _, sav) in its {
+                let there = inner
+                    .to_copy
+                    .iter()
+                    .any(|h| new.same_game(h) && *h.bytes == sav);
+                // Back to it since: it is the one being written.
+                if there || save_backup::same_save(&sav, &new.bytes) {
+                    continue;
+                }
+                inner.to_copy.push(Held {
+                    bytes: Arc::new(sav),
+                    under: save_backup::LOAD,
+                    ..new.clone()
+                });
             }
-            self.lock().displaced.retain(|d| *d != first);
         }
+        if self.owes_a_copy(new) {
+            self.copy_aside(card);
+        }
+    }
+
+    /// A save that `new` would replace on the card is still to be copied.
+    fn owes_a_copy(&self, new: &Held) -> bool {
+        let owed = |h: &Held| {
+            h.under == save_backup::LOAD
+                && h.same_game(new)
+                && !save_backup::same_save(&h.bytes, &new.bytes)
+        };
+        self.lock().to_copy.iter().any(owed)
     }
 
     fn put(&self, mut held: Held, card: &CardWrites) -> Option<SavWrite> {
         let (root, platform, stem) = (&held.root, held.platform, &held.stem);
         let written = match held.file {
+            File::Sav if self.owes_a_copy(&held) => Err(std::io::Error::other(
+                "the save it replaces is not copied yet",
+            )),
             File::Sav => persist::write_sav(root, platform, stem, &held.bytes),
             File::Resume(core) => persist::write_resume(root, platform, core, stem, &held.bytes)
                 .map(|()| SavWrite::Same),
@@ -679,9 +719,16 @@ impl HeldSaves {
         for held in waiting {
             let name = held.file.name(held.platform, &held.stem);
             // Not the save's own name: the game's next save landing must not clear the alarm.
-            let what = format!("{}/{name}", save_backup::BACKUPS);
-            match save_backup::store(&held.root, &name, &held.bytes) {
+            let what = format!("{}/{name}", held.under);
+            let stored = match held.under {
+                save_backup::BACKUPS => save_backup::store(&held.root, &name, &held.bytes),
+                under => save_backup::store_newest(&held.root, under, &name, &held.bytes),
+            };
+            match stored {
                 Ok(_) => {
+                    if held.under != save_backup::BACKUPS {
+                        crate::backup_purge::purge(&held.root, held.under, &name);
+                    }
                     card.ok(&what);
                     let mut inner = self.lock();
                     let left = &mut inner.to_copy;
@@ -706,7 +753,7 @@ impl HeldSaves {
         }
         for held in &self.lock().to_copy {
             let name = held.file.name(held.platform, &held.stem);
-            let what = format!("{}/{name}", save_backup::BACKUPS);
+            let what = format!("{}/{name}", held.under);
             card.failed_as(&what, format!("{what}: {}", held.cause));
         }
     }
@@ -719,6 +766,7 @@ impl HeldSaves {
         card: &CardWrites,
     ) -> Option<Vec<u8>> {
         let held = self.find(platform, stem, file)?;
+        let _one = save_backup::exclusive();
         if held.outdated() {
             self.give_way(&held, card);
             return None;

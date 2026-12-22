@@ -9,8 +9,11 @@ use std::time::{Duration, Instant};
 use common::{app_playing_with, tmp_root_with_carts};
 use slot::app::App;
 use slot::audio::{AudioSink, StubSink};
+use slot::card_log::CardWrites;
 use slot::emu::{CoreState, EmuHandle};
-use slot::persist;
+use slot::held_saves::HeldSaves;
+use slot::persist::{self, Snapshot};
+use slot::save_shelter::Place;
 use slot_retro::{AvInfo, ButtonMask, CoreError, MockCore, RetroCore};
 use slot_store::{Core, Platform, StateRing};
 
@@ -134,6 +137,66 @@ fn a_state_with_the_same_save_makes_no_copy() {
     a.apply_at(slot_input::Action::LoadState, 1_000);
     a.flush_resume();
     assert!(!d.path().join("Backups").exists());
+}
+
+#[test]
+fn a_rewind_past_a_save_does_not_cost_it() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, emu) = play(d.path(), 5, None);
+    emu.set_speed(slot::emu::Speed::Normal);
+    emu.set_rewind_recording(true);
+    let end = Instant::now() + Duration::from_secs(20);
+    while emu.published_count() < 60 {
+        assert!(Instant::now() < end, "nothing to rewind to");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    emu.set_rewind_recording(false);
+    // As if the game saved.
+    emu.request_load(state(9));
+    a.flush_resume();
+    assert_eq!(sav(d.path()), vec![9; LEN]);
+    emu.set_rewinding(true);
+    while Snapshot::save_ram(&emu.snapshot()) != Some(vec![5; LEN]) {
+        assert!(Instant::now() < end, "it never went back");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    a.flush_resume();
+    assert_eq!(sav(d.path()), vec![5; LEN]);
+    assert_eq!(kept(d.path()), [5, 9]);
+}
+
+/// The card takes nothing at all, then the console goes off: what was played is in the shelter.
+#[test]
+fn a_save_replaced_on_a_card_that_refuses_outlives_a_power_off() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let own = tempfile::tempdir().unwrap();
+    let place = Place::sound(own.path().join("slot-saves"));
+    push(d.path(), 1, "2026-01-01_00-00-01");
+    let (mut a, emu) = play(d.path(), 7, None);
+    a.open_shelter(&place);
+    let (saves, away) = (d.path().join("Saves/GBA"), d.path().join("away"));
+    std::fs::rename(&saves, &away).unwrap();
+    std::fs::write(&saves, b"").unwrap();
+    std::fs::write(d.path().join("Backups"), b"").unwrap();
+    emu.request_load(state(9));
+    a.flush_resume();
+    a.apply_at(slot_input::Action::LoadState, 1_000);
+    a.flush_resume();
+    assert!(!a.held_saves().exposed());
+    drop((a, emu));
+    std::fs::remove_file(&saves).unwrap();
+    std::fs::rename(&away, &saves).unwrap();
+    std::fs::remove_file(d.path().join("Backups")).unwrap();
+    let (held, card) = <(HeldSaves, CardWrites)>::default();
+    held.open_shelter(&place, d.path(), &card);
+    assert!(held.is_empty());
+    let mut all = Vec::new();
+    for day in std::fs::read_dir(d.path().join("Backups/saves")).unwrap() {
+        let dir = day.unwrap().path().join("Saves/GBA");
+        let of = |e: std::io::Result<std::fs::DirEntry>| std::fs::read(e.unwrap().path());
+        all.extend(std::fs::read_dir(dir).unwrap().map(|e| of(e).unwrap()[0]));
+    }
+    assert!(all.contains(&9), "what was played is nowhere: {all:?}");
 }
 
 /// No copy, no write: the save stays on the card, and the old one waits.

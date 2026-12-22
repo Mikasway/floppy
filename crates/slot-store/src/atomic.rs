@@ -62,6 +62,32 @@ pub fn sync_fs(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Tells whether all written since it was opened reached the card. [`atomic_write`] syncs too, but
+/// says nothing of a failure, and the system reports each only once to a file opened before it.
+pub struct FsWatch {
+    #[cfg(target_os = "linux")]
+    dir: File,
+}
+
+impl FsWatch {
+    pub fn open(dir: &Path) -> std::io::Result<FsWatch> {
+        #[cfg(not(target_os = "linux"))]
+        let _ = dir;
+        Ok(FsWatch {
+            #[cfg(target_os = "linux")]
+            dir: File::open(dir)?,
+        })
+    }
+
+    pub fn written(&self) -> std::io::Result<()> {
+        #[cfg(target_os = "linux")]
+        if unsafe { libc::syncfs(std::os::fd::AsRawFd::as_raw_fd(&self.dir)) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
 fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut f = File::create(tmp)?;
     f.write_all(bytes)?;
