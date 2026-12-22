@@ -81,6 +81,8 @@ pub struct Request {
 
 pub enum Reply {
     Json(u16, String),
+    /// Plain text, made here and never stored.
+    Text(String),
     File(PathBuf),
     Empty(u16),
     Headed(Vec<(String, String)>, Box<Reply>),
@@ -373,6 +375,13 @@ fn write_reply(
         Reply::Json(code, body) => {
             stream
                 .write_all(head(code, "application/json", body.len() as u64, extra).as_bytes())?;
+            if !head_only {
+                stream.write_all(body.as_bytes())?;
+            }
+        }
+        Reply::Text(body) => {
+            let ctype = "text/plain; charset=utf-8";
+            stream.write_all(head(200, ctype, body.len() as u64, extra).as_bytes())?;
             if !head_only {
                 stream.write_all(body.as_bytes())?;
             }

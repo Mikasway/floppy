@@ -1,4 +1,5 @@
 mod carts;
+mod diagnostic;
 mod files;
 mod games;
 mod gate;
@@ -43,6 +44,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
         Some("games") => games::games(root, req, measure),
+        Some("diagnostic") => diagnostic::download(root, &req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),
     }
