@@ -23,8 +23,8 @@ Base : console-build bdc48d53. Branche : claude/etats-dates-2def. Cadrage : brie
 - [x] Rendus avant/après (640, 720, normal, pixel, fr ; en 640) + mesures.txt
 - [x] Review r1 : reviewer FAIL (M1 2e chargement dans la foulée, M2 date du nouveau, m1 à m3), sécurité PASS (3 mineurs), design FAIL (titre réduit) → tous corrigés (3c134233)
 - [x] Review r2 : design PASS ; reviewer FAIL (P1 majeur : sauvegarde ou reset entre deux chargements rouvrait M1 ; P2 mineur : existant daté 9999) → corrigés avec tests, NON relus (2 rounds atteints, remonté à l'orchestrateur)
-- [ ] Vérifs complètes : slot-store, slot-ui, slot, clippy
-- [ ] PR vers console-build, CI verte
+- [x] Vérifs complètes sur 93a109cc : slot-store exit 0, slot-ui exit 0 ; slot : seuls les rouges connus de Windows (app, bootlogo, emu, header_index_boot, in_game_menu, in_game_menu_session, romm_conf, server_files, wifi_sp) + shot_loader instable, vert rejoué seul ; clippy local rouge sur slot-gfx/fbdev.rs (non touché, code mort sous Windows), vert en CI
+- [x] PR 56 vers console-build, CI verte
 
 ## Décisions
 - 2026-12-22 « écrire sur un emplacement occupé garde l'ancien contenu une fois » : sans objet tel quel, Floppy n'a pas d'emplacements, une sauvegarde n'écrase rien. Le seul équivalent est l'éviction du plus ancien des 10, déjà rattrapable 30 s. Non étendu — coût si faux : le 11e état sauvegardé fait perdre le plus ancien après 30 s.
