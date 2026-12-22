@@ -10,9 +10,10 @@
 use super::conf::BASES;
 use super::proto;
 use sha2::{Digest, Sha256};
+use slot_store::{Core, Platform};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 /// Saves bigger than this stay put (no handheld save comes near).
 pub const MAX_FILE: u64 = 64 << 20;
@@ -203,7 +204,7 @@ pub fn write_base(root: &Path, peer: &str) -> std::io::Result<()> {
             if let Some(parent) = to.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            std::fs::copy(root.join(path), to)?;
+            slot_store::atomic_write(&to, &std::fs::read(root.join(path))?)?;
         }
     }
     slot_store::atomic_write(&dir.join("base.txt"), text.as_bytes())
@@ -250,6 +251,7 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
     if path.starts_with("Saves/") && to.exists() {
         keep_aside(root, path)?;
     }
+    retire_resumes(root, path)?;
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir)?;
     }
@@ -275,28 +277,27 @@ pub fn delete(root: &Path, path: &str) -> std::io::Result<()> {
     std::fs::remove_file(root.join(path))
 }
 
+/// The resume states of the game whose save another console replaces: some cores keep the save
+/// in their states, and resuming would put the old one back over the one that just came.
+fn retire_resumes(root: &Path, path: &str) -> std::io::Result<()> {
+    let ["Saves", system, file] = path.split('/').collect::<Vec<_>>()[..] else {
+        return Ok(());
+    };
+    let Some(stem) = [".sav", ".srm"].iter().find_map(|e| file.strip_suffix(e)) else {
+        return Ok(());
+    };
+    let Some(platform) = Platform::ALL.into_iter().find(|p| p.dir_name() == system) else {
+        return Ok(());
+    };
+    for core in Core::ALL {
+        crate::persist::set_resume_aside(root, platform, core, stem)?;
+    }
+    Ok(())
+}
+
 /// Copies a file to Backups/sync/<date>/ before it is replaced or deleted.
 pub fn keep_aside(root: &Path, path: &str) -> std::io::Result<()> {
-    let from = root.join(path);
-    if !from.exists() {
-        return Ok(());
-    }
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let mut to = root.join(BACKUPS).join(day(secs)).join(path);
-    if to.exists() {
-        let stamp = format!(".{secs}");
-        let name = to
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        to.set_file_name(format!("{name}{stamp}"));
-    }
-    if let Some(dir) = to.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::copy(&from, &to).map(|_| ())
+    crate::save_backup::keep(root, BACKUPS, path)
 }
 
 /// `YYYY-MM-DD` of unix seconds, UTC.

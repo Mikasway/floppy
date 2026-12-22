@@ -407,3 +407,20 @@ fn a_well_formed_line_parses_whatever_its_path_and_the_session_leaves_a_refused_
         assert!(files::parse_manifest_line(&garbled).is_none(), "{garbled}");
     }
 }
+
+/// Some cores keep the save in their states: resuming an older one would put the old save back.
+#[test]
+fn a_save_that_comes_sets_the_old_resume_states_aside() {
+    let d = tempfile::tempdir().unwrap();
+    let ring = |p, c, stem: &str| slot_store::StateRing::new(d.path(), p, c, stem);
+    use slot_store::{Core, Platform};
+    let gb = ring(Platform::Gb, Core::Gambatte, "Tetris");
+    let other = ring(Platform::Gb, Core::Gambatte, "Zelda");
+    gb.write_resume(b"old").unwrap();
+    other.write_resume(b"mine").unwrap();
+    files::put(d.path(), "Saves/GB/Tetris.sav", b"new", 0).unwrap();
+    assert!(!gb.has_resume());
+    assert!(other.has_resume());
+    let aside = d.path().join("States/GB/gambatte/Tetris/resume-before.state");
+    assert_eq!(std::fs::read(aside).unwrap(), b"old");
+}

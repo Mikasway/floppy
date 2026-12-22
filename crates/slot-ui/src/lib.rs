@@ -218,4 +218,4 @@ pub use sticker::{
     sticker_lines, sticker_rect, sticker_rect_sized, StickerFields, COPYRIGHT, CREDITS, DC,
     DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, ORIGIN, STICKER_H, STICKER_W,
 };
-pub use toast::{toast_box, toast_face, toast_face_text, toast_rect, Toast};
+pub use toast::{alarm_face, alarm_rect, toast_box, toast_face, toast_face_text, toast_rect, Toast};

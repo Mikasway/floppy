@@ -1550,3 +1550,12 @@ msgstr "{} consoles"
 #. template
 msgid "Achievements are on for {}."
 msgstr "Succès activés pour {}."
+
+msgid "card full"
+msgstr "carte pleine"
+
+msgid "read-only card"
+msgstr "carte en lecture seule"
+
+msgid "card error"
+msgstr "erreur de la carte"

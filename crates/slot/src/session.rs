@@ -652,6 +652,9 @@ impl Session {
         let stem = stem.to_owned();
         let clean = self.app.starting_clean() || switched;
         let player = self.app.link_player();
+        // A save the card refused earlier is still newer than the one on it.
+        let held_sav = self.app.held_sav(platform, &stem);
+        let held_resume = self.app.held_resume(platform, core, &stem);
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
         let join = std::thread::Builder::new()
@@ -659,7 +662,10 @@ impl Session {
             .spawn(move || {
                 let resume = match clean {
                     true => Ok(None),
-                    false => persist::read_resume(&root, platform, core, &stem),
+                    false => match held_resume {
+                        Some(state) => Ok(Some(state)),
+                        None => persist::read_resume(&root, platform, core, &stem),
+                    },
                 };
                 launch("resume state read");
                 let card = rom.clone();
@@ -679,7 +685,10 @@ impl Session {
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);
                 launch("core opened");
-                let sav = persist::read_sav(&root, platform, &stem);
+                let sav = match held_sav {
+                    Some(sav) => Ok(Some(sav)),
+                    None => persist::read_sav(&root, platform, &stem),
+                };
                 launch("save read");
                 Loaded {
                     opened,

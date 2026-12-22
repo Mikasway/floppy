@@ -5,10 +5,34 @@ use std::time::{Duration, Instant};
 use common::{app_playing_in, boot, tmp_root_with_carts, StubSnapshot};
 use slot::app::Phase;
 use slot::emu::Speed;
-use slot::persist::eject;
+use slot::held_saves::{HeldSaves, Job, Resume};
 use slot_input::Action;
 use slot_store::{read_slot_state, write_slot_state, Core, Platform, SlotState, StateRing};
 use slot_ui::{Draw, CART_W, OUT_H, OUT_W};
+
+fn eject(
+    root: &std::path::Path,
+    platform: Platform,
+    core: Core,
+    stem: &str,
+    state: Option<&[u8]>,
+    sav: Option<&[u8]>,
+    slot: &SlotState,
+) -> Result<(), &'static str> {
+    let job = Job {
+        root: root.to_owned(),
+        platform,
+        core,
+        stem: stem.into(),
+        sav: sav.map(<[u8]>::to_vec),
+        resume: state.map_or(Resume::Missing, |s| Resume::Write(s.to_vec())),
+        verb: "eject",
+    };
+    match HeldSaves::default().eject(job, slot, &Default::default()) {
+        true => Ok(()),
+        false => Err("the card refused a file"),
+    }
+}
 
 fn seated(cart: &str) -> SlotState {
     SlotState {

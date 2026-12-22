@@ -479,6 +479,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Unlocks are saved first.", "Les succès sont d'abord enregistrés."),
     ("Could not sign out", "Déconnexion impossible"),
     ("The card could not be written.", "Impossible d'écrire sur la carte."),
+    ("card full", "carte pleine"),
+    ("read-only card", "carte en lecture seule"),
+    ("card error", "erreur de la carte"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
