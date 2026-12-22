@@ -1559,3 +1559,9 @@ msgstr ""
 
 msgid "card error"
 msgstr ""
+
+msgid "don't turn off"
+msgstr ""
+
+msgid "copy unreadable"
+msgstr ""

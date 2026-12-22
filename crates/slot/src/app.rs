@@ -118,6 +118,8 @@ const PEEK_OUT_MS: Millis = 200;
 const RESUME_MS: Millis = 300_000;
 /// How long a save the card refused waits before it is tried again.
 const RETRY_SAVES_MS: Millis = 10_000;
+/// How long the alarm says that a sheltered save could not be read: nothing will mend it.
+const UNREAD_MS: Millis = 15_000;
 /// Minutes in a row with a new save before the game counts as one that saves without end.
 const SAVE_CHURNS: u8 = 2;
 const SETTLED_MS: Millis = 10_000;
@@ -8443,6 +8445,9 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
+        if self.now() >= UNREAD_MS && self.held_saves.unread() {
+            self.held_saves.let_go_unread(&self.card_writes);
+        }
         let failing = self.card_writes.failing() || self.card_read_only;
         if failing != self.hud.alarmed() {
             eprintln!(
@@ -15674,6 +15679,20 @@ impl App {
             resume,
             verb,
         })
+    }
+
+    /// Takes back the saves an earlier run could not write to this card.
+    pub fn open_shelter(&self, place: &crate::save_shelter::Place) {
+        if let Some(root) = &self.root {
+            self.held_saves.open_shelter(place, root, &self.card_writes);
+        }
+    }
+
+    /// The save the card gave for the game being opened.
+    pub fn saw_save(&self, sav: Option<&[u8]>) {
+        if let Some(cart) = self.seated_cart() {
+            self.held_saves.saw(cart.platform, &cart.stem, sav);
+        }
     }
 
     /// The save the card would not take for this game, if any: newer than the one on it.

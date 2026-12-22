@@ -482,6 +482,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("card full", "carte pleine"),
     ("read only", "lecture seule"),
     ("card error", "erreur carte"),
+    ("don't turn off", "ne pas éteindre"),
+    ("copy unreadable", "copie illisible"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
