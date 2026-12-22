@@ -367,9 +367,14 @@ pub fn rename_via_temp(
     Ok(())
 }
 
+/// Off Unix there is no inode to compare: two names are the same file when they resolve to the
+/// same path, which is how a rename that only changes the case is told from a real clash.
 #[cfg(not(unix))]
-pub(super) fn same_inode(_a: &Path, _b: &Path) -> bool {
-    false
+pub(super) fn same_inode(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
 }
 
 #[cfg(unix)]

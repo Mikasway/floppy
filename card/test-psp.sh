@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 
+# psp.sh points PPSSPP's memory stick at the card with a symbolic link. Git for Windows makes a
+# copy where `ln -s` is asked for a link unless it is told to make real ones; every other system
+# ignores this variable.
+MSYS=winsymlinks:nativestrict
+export MSYS
+
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/System/external/psp.sh"
 TMP="$(mktemp -d)"

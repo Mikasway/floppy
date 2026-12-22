@@ -133,6 +133,17 @@ fn the_game_does_not_draw_during_the_insert() {
     common::clocked(d.path());
     let mut s = Session::boot(d.path().to_path_buf());
     s.feed([RawEvent::Down(Btn::A), RawEvent::Up(Btn::A)], 16);
+    // The cart moves on the frames counted here and the core loads on the machine's own time. A
+    // core still loading when the cart has landed lights the empty panel, which is not the game
+    // playing behind the cart: the frames are held at the first one until the core is ready, so
+    // that whichever is slower the insert runs with the game loaded under it.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while s.emu().map(EmuHandle::state) != Some(slot::emu::CoreState::Ready) {
+        assert!(Instant::now() < deadline, "the core never loaded");
+        s.update(0.0);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    s.update(0.0);
     for i in 0..120 {
         s.update(1.0 / 60.0);
         std::thread::sleep(Duration::from_millis(1));
@@ -144,9 +155,17 @@ fn the_game_does_not_draw_during_the_insert() {
         }
     }
     assert!(
-        s.game_visible(),
-        "the core never published, so the insert proved nothing"
+        matches!(s.app().phase(), Phase::Playing { .. }),
+        "the cart never seated, so the insert proved nothing"
     );
+    while !s.game_visible() {
+        assert!(
+            Instant::now() < deadline,
+            "the core never published, so the insert proved nothing"
+        );
+        s.update(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 #[test]

@@ -72,15 +72,19 @@ fn the_worker_answers_with_the_newest() {
     for gen in 1..=5 {
         worker.ask(job(gen, None));
     }
+    // Which answer comes last does not depend on time: the newest asked is always the last one
+    // built. The deadline only says when to stop waiting for a worker that died, so it is long
+    // enough for a machine busy with something else to draw up to five previews.
     let mut last = 0;
-    for _ in 0..400 {
-        if let Some(StudioDone::Preview(done)) = worker.take() {
-            last = done.gen;
-            if last == 5 {
-                break;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while last != 5 && std::time::Instant::now() < deadline {
+        match worker.take() {
+            Some(StudioDone::Preview(done)) => {
+                assert!(done.gen > last, "an older preview came after a newer one");
+                last = done.gen;
             }
+            _ => std::thread::sleep(std::time::Duration::from_millis(5)),
         }
-        std::thread::sleep(std::time::Duration::from_millis(5));
     }
     assert_eq!(last, 5);
 }

@@ -107,6 +107,8 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
         a.in_game_hidden(),
         [
             &[
+                QuickRow::GameFraming,
+                QuickRow::RestoreGameScreen,
                 QuickRow::Disc,
                 QuickRow::SnesCore,
                 QuickRow::NeoGeoBios,
@@ -127,6 +129,8 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
         a.in_game_hidden(),
         [
             &[
+                QuickRow::GameFraming,
+                QuickRow::RestoreGameScreen,
                 QuickRow::Disc,
                 QuickRow::SnesCore,
                 QuickRow::NeoGeoBios,
@@ -220,13 +224,16 @@ fn the_in_game_screen_page_ends_with_brightness_blue_light_saturation_and_contra
     let (power, backlight) = common::panel(d.path(), std::time::Duration::from_secs(300));
     a.set_power(power);
     let shown = QuickRow::PlayBrightness.shown(&a.in_game_hidden());
+    // The page closes on the way into this game's own screen settings: the four rows of the
+    // panel sit together just above it.
     assert_eq!(
-        shown[shown.len() - 4..],
+        shown[shown.len() - 5..],
         [
             QuickRow::PlayBrightness,
             QuickRow::PlayBlueLight,
             QuickRow::PlaySaturation,
-            QuickRow::PlayContrast
+            QuickRow::PlayContrast,
+            QuickRow::PlayScreenThisGame
         ]
     );
     let before = a.brightness();

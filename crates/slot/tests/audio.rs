@@ -5,6 +5,8 @@ use slot::audio::{ring_capacity, AudioSink, Ring, StubSink, OUTPUT_HZ};
 use slot::emu::{CoreState, EmuHandle, Speed};
 use slot_retro::MockCore;
 
+mod real_time;
+
 fn ramp(frames: usize, from: i16) -> Vec<i16> {
     (0..frames * 2)
         .map(|i| from.wrapping_add(i as i16))
@@ -61,16 +63,29 @@ fn a_steady_producer_and_consumer_neither_drop_nor_starve() {
 
 #[test]
 fn push_blocking_waits_instead_of_discarding() {
+    // The producer gives up 50 ms after it started: it has to be given the processor inside
+    // that time, whatever else the machine is building.
+    real_time::ahead_of_other_work();
     let r = std::sync::Arc::new(Ring::new(64));
     let w = r.clone();
     let h = std::thread::spawn(move || w.push_blocking(&[7i16; 256]));
+    // The block is twice what the ring holds, so the producer has to wait for the device however
+    // the two threads are scheduled. The device reads until the producer is done instead of
+    // sleeping between reads: no pause of its own can outlast the producer's patience.
     let mut out = vec![0i16; 64];
-    for _ in 0..8 {
-        std::thread::sleep(std::time::Duration::from_millis(2));
+    let mut heard = 0;
+    while !h.is_finished() {
         r.fill(&mut out);
+        heard += out.iter().filter(|s| **s == 7).count();
+        std::thread::yield_now();
     }
     h.join().unwrap();
     assert_eq!(r.overruns(), 0, "push_blocking dropped rather than waited");
+    assert_eq!(
+        heard + r.queued_frames() * 2,
+        256,
+        "part of the block never reached the device"
+    );
 }
 
 #[test]
@@ -84,12 +99,22 @@ fn the_ring_holds_enough_to_ride_out_a_late_frame() {
 
 #[test]
 fn a_muted_or_paused_core_does_not_block_on_audio() {
-    let r = std::sync::Arc::new(Ring::new(64));
-    r.set_muted(true);
-    let w = r.clone();
-    let h = std::thread::spawn(move || w.push_blocking(&[7i16; 4096]));
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    assert!(h.is_finished(), "a muted sink blocked the emulator thread");
+    // A push that waited on a device nobody drains gives up after 50 ms and counts what it
+    // dropped. The time is taken around the call itself, on a fresh ring each try, and the
+    // quickest of five is kept: a wait would slow every one of them, a busy machine slows a few.
+    let mut quickest = Duration::MAX;
+    for _ in 0..5 {
+        let r = Ring::new(64);
+        r.set_muted(true);
+        let began = Instant::now();
+        r.push_blocking(&[7i16; 4096]);
+        quickest = quickest.min(began.elapsed());
+        assert_eq!(r.overruns(), 0, "a muted sink counted a drop, so it waited");
+    }
+    assert!(
+        quickest < Duration::from_millis(25),
+        "a muted sink blocked the emulator thread for {quickest:?}"
+    );
 }
 
 #[test]
@@ -253,7 +278,14 @@ fn a_rewinding_core_does_not_report_the_device_as_starved() {
     }
 
     emu.set_rewinding(true);
-    std::thread::sleep(Duration::from_millis(60));
+    // The worker answers a state request at the top of a turn and settles the ring further down
+    // that same turn. The second answer says the first turn is over, so the ring has been told
+    // of the rewind: nothing here depends on how long a turn takes.
+    for _ in 0..2 {
+        emu.request_state()
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the worker never answered a state request");
+    }
     sink.device_drain();
     let before = ring.underruns();
     for _ in 0..10 {

@@ -274,7 +274,11 @@ fn replace(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     f.sync_all()?;
     drop(f);
     fs::rename(&tmp, dir.join(name))?;
-    File::open(dir)?.sync_all()
+    // The rename is made durable by syncing the folder it happened in. Only Unix opens a folder
+    // as a file: the console is the one place a boot logo is ever installed.
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    Ok(())
 }
 
 pub fn chosen(card: &Path) -> Option<Logo> {
