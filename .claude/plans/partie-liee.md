@@ -149,3 +149,29 @@ qu'aucun des deux cœurs ne sait resynchroniser le pair après un saut dans le t
   identique n'a pas de copie — si faux : copier aussi le `.srm` dans un lot de suivi.
 - 2026-12-22 lignes du toast posées une par une (`stacked`), pas par `fit_even` qui coupe à largeur égale —
   si faux : la cause et « Your save is safe » se mélangeraient sur une ligne.
+
+## Round 1 (relectures sur 07a96ad9 : sécurité FAIL, code FAIL, design PASS)
+
+- [x] F1. Un invité ne peut plus couper les sauvegardes de l'hôte : `Cable::accept` jette tout état
+  reçu par l'hôte et tout état après le premier chez l'invité ; un hôte dont le cœur n'est plus de
+  confiance n'a jamais la ligne « safe » (`link_save::Game::Unknown`).
+- [x] F2. Bornes dans `Cable::accept` : état plafonné à `MAX_STATE_BYTES` (16 Mio, au-delà abandonné
+  et plus rien accumulé), masques refusés au-delà de `frame + MASK_WINDOW` (600 images).
+- [x] F3. `save_job` et `save_state` revérifient `resume_trusted()` après avoir pris l'état.
+- [x] F4. « safe » jamais dit à l'invité si l'écriture de début a été refusée, ni à personne tant
+  qu'une sauvegarde attend encore la carte.
+- [x] F5. Le début du lien écrit aussi l'état de reprise et remet les deux échéances.
+- [x] F6. `trusted_sav` ne demande plus rien au cœur, et ne journalise plus, quand le snapshot n'est
+  déjà pas fiable.
+- [x] F7. Vidage de la bande à `EndLink` retiré : rien n'est enregistré tant qu'un transport existe,
+  la bande vidée au début est donc encore vide à la fin. Le test ne garde que ce qui est prouvé
+  (vide pendant le lien, se remplit de nouveau après).
+
+Décisions du round 1 :
+
+- 2026-12-22 écritures de début et de fin de lien restent synchrones — le toast doit dire vrai au
+  moment où il s'affiche — si faux : un à-coup à la fin du lien sur carte lente, à mesurer sur console.
+- 2026-12-22 fins par capot, alimentation, extinction inchangées — elles écrivent déjà par
+  `flush_resume` — si faux : rien de perdu, seulement pas de ligne « safe » sur ces fins.
+- 2026-12-22 « safe » refusé dès qu'une sauvegarde quelconque attend la carte (pas seulement celle du
+  jeu lié) — plus simple et plus prudent — si faux : une ligne en moins.
