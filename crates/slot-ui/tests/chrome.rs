@@ -377,7 +377,8 @@ fn optical_media_grow_from_the_moving_shelf_to_native_size_at_the_lip() {
 fn only_optical_media_change_their_seated_size() {
     for platform in Platform::ALL {
         let expected = match platform {
-            Platform::Ps1 | Platform::Psp => cart_box(platform),
+            Platform::Ps1 => (212, 212),
+            Platform::Psp => (224, 224),
             Platform::Gba | Platform::Gbav => (240, 141),
             Platform::Gb | Platform::Gbc => (240, 259),
             #[cfg(feature = "nds")]
