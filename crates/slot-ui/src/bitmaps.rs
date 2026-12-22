@@ -340,17 +340,39 @@ pub fn chip() -> &'static [u8] {
 #[cfg(feature = "nds")]
 const MOUTH_SPAN: (usize, usize) = (232, 488);
 #[cfg(feature = "nds")]
-const MOUTH_CUTS: [(usize, usize); 2] = [(276, 329), (391, 445)];
-#[cfg(feature = "nds")]
 pub const DS_MOUTH_W: u32 = 149;
+
+/// Columns of the mouth the RG DS+ slot leaves out, spread evenly. Each is a copy of the column
+/// on its left in all four slot faces, so every step of the scoop and every pin keeps its edges:
+/// cutting two fixed bands broke the scoop and halved pins.
+#[cfg(feature = "nds")]
+fn ds_dropped() -> &'static [usize] {
+    static P: OnceLock<Vec<usize>> = OnceLock::new();
+    P.get_or_init(|| {
+        let faces = [slot_back(), slot_front(), slot_back_light(), slot_front_light()];
+        let w = SLOT_W as usize;
+        // Transparent pixels only carry bleed colour: they all read the same.
+        let seen = |f: &[u8], x: usize, y: usize| {
+            let p = &f[(y * w + x) * 4..(y * w + x) * 4 + 4];
+            if p[3] == 0 { [0; 4] } else { [p[0], p[1], p[2], p[3]] }
+        };
+        let repeat = |x: usize| {
+            faces.iter().all(|f| (0..SLOT_H as usize).all(|y| seen(f, x, y) == seen(f, x - 1, y)))
+        };
+        let (left, right) = MOUTH_SPAN;
+        let spare: Vec<usize> = (left + 1..right).filter(|&x| repeat(x)).collect();
+        let cut = (right - left) - DS_MOUTH_W as usize;
+        assert!(spare.len() >= cut, "the slot mouth has {} spare columns", spare.len());
+        (0..cut).map(|i| spare[(2 * i + 1) * spare.len() / (2 * cut)]).collect()
+    })
+}
 
 #[cfg(feature = "nds")]
 fn narrowed(src: &[u8]) -> Vec<u8> {
     let w = SLOT_W as usize;
     let (left, right) = MOUTH_SPAN;
-    let kept: Vec<usize> = (left..right)
-        .filter(|x| !MOUTH_CUTS.iter().any(|(a, b)| (*a..*b).contains(x)))
-        .collect();
+    let dropped = ds_dropped();
+    let kept: Vec<usize> = (left..right).filter(|x| !dropped.contains(x)).collect();
     let start = (left + right - kept.len()) / 2;
     let gap = start - left;
     let mut out = src.to_vec();

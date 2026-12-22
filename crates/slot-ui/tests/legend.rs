@@ -225,3 +225,92 @@ fn pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth() {
     assert!(measured >= 28, "only {measured} legends measured");
     println!("widest spread row: {widest} of 640");
 }
+
+/// Ink columns of a face: first and one past the last painted column.
+fn ink_span(face: &UndoFace) -> (f32, f32) {
+    let cols: Vec<u32> = (0..face.w).filter(|&x| painted(face, x..x + 1, 0..face.h)).collect();
+    (cols[0] as f32, (cols[cols.len() - 1] + 1) as f32)
+}
+
+/// The app's spread row (App::draw_spread_legends_each): the narrowest ink gap between two
+/// neighbours on a screen `room` wide, and the row's scale.
+fn spread_gap(row: &[&UndoFace], room: f32) -> (f32, f32) {
+    let seen = |f: &UndoFace| f.w.saturating_sub(HINT_EDGE) as f32;
+    let total: f32 = row.iter().map(|f| seen(f)).sum();
+    let scale = (room / total).min(1.0);
+    let gap = ((room - total * scale) / (row.len() - 1) as f32).max(0.0);
+    let mut x = 0.0f32;
+    let mut inks = Vec::new();
+    for f in row {
+        let (a, b) = ink_span(f);
+        inks.push((x.round() + a * scale, x.round() + b * scale));
+        x += seen(f) * scale + gap;
+    }
+    let narrowest = inks.windows(2).map(|p| p[1].0 - p[0].1).fold(f32::MAX, f32::min);
+    (narrowest, scale)
+}
+
+/// Two neighbouring footer legends keep at least four letter gaps of ink between them.
+const MIN_GAP: f32 = 8.0;
+
+/// Pixel mode and the language are global: this test runs again in a process of its own.
+#[test]
+fn neighbouring_footer_legends_stay_well_apart() {
+    const ALONE: &str = "SLOT_LEGEND_GAPS_ALONE";
+    let name = "neighbouring_footer_legends_stay_well_apart";
+    if std::env::var_os(ALONE).is_none() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([name, "--exact", "--test-threads=1", "--nocapture"])
+            .env(ALONE, "1")
+            .env_remove("SLOT_LANG")
+            .output()
+            .expect("the test runs again on its own");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{said}{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        return;
+    }
+    let mut others = f32::MAX;
+    let mut controls = Vec::new();
+    for pixel in [false, true] {
+        slot_ui::text::set_pixel(pixel);
+        for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
+            slot_ui::i18n::set_lang(lang);
+            let ink = footer_ink(false);
+            let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
+            let [done, turn, page, edit, select, finish] = slot_ui::clock_legend_faces(ink);
+            let [cancel, _, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
+            let core = core_button_legends(ink);
+            let rows: Vec<Vec<&UndoFace>> = vec![
+                vec![&back, &clear, &set],
+                vec![&finish, &page, &select],
+                vec![&back, &turn, &done],
+                vec![&back, &edit],
+                vec![&back, &open],
+                vec![&back, &change],
+                vec![&cancel, &unselect, &visibility],
+                core.iter().collect(),
+            ];
+            for room in [640.0, 720.0] {
+                for row in &rows {
+                    let (gap, scale) = spread_gap(row, room);
+                    others = others.min(gap);
+                    assert!(gap >= MIN_GAP && scale == 1.0, "a row {gap} px apart, scale {scale}");
+                }
+                // Controls with a key changed: Back, Reset All, Clear, Set.
+                let (gap, scale) = spread_gap(&[&back, &reset, &clear, &set], room);
+                controls.push((pixel, room, gap, scale));
+            }
+        }
+    }
+    slot_ui::text::set_pixel(false);
+    println!("narrowest gap of the other rows: {others} px");
+    for (pixel, room, gap, scale) in controls {
+        println!("controls pixel={pixel} {room}: gap {gap} px, scale {scale}");
+        assert_eq!(scale, 1.0, "the Controls row is squeezed on {room}");
+        assert!(gap >= MIN_GAP, "Controls legends {gap} px apart on {room}");
+    }
+}
