@@ -140,7 +140,8 @@ fn a_save_made_during_a_link_is_on_the_card_within_five_seconds() {
 
 #[test]
 fn a_save_made_just_before_a_link_ends_is_on_the_card_as_it_ends() {
-    let endings: [(&str, fn(&mut App)); 4] = [
+    type Ending = (&'static str, fn(&mut App));
+    let endings: [Ending; 4] = [
         ("the link went quiet", drops),
         ("the friend unplugged", |a| a.peer_ended()),
         ("the BIOS did not match", |a| a.bios_mismatch()),
