@@ -11,6 +11,7 @@ import { isLost, uploadErrorText } from '@/lib/uploadError'
 import { confirm } from '@/lib/confirm'
 import { formatSize, isPreviewable } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Input from '@/components/ui/Input.vue'
 import Progress from '@/components/ui/Progress.vue'
 import Breadcrumbs, { type Crumb } from '@/components/layout/Breadcrumbs.vue'
@@ -45,6 +46,9 @@ const uploadQueue = ref<{ name: string; status: UploadStatus }[]>([])
 const showNewFolder = ref(false)
 const newFolderName = ref('')
 const creatingFolder = ref(false)
+const newFolderError = ref('')
+/** A delete or a download of the list that failed. */
+const listError = ref('')
 const deleting = ref<string | null>(null)
 const downloading = ref<string | null>(null)
 const movingEntry = ref<string | null>(null)
@@ -243,10 +247,13 @@ async function handleDelete(entry: FileEntry) {
     : t('browse.deleteFileConfirm', { name: entry.name })
   if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
   deleting.value = entry.name
+  listError.value = ''
   try {
     await deleteFile(props.resource, ...apiSegments.value, entry.name)
     refreshFree()
     await reload()
+  } catch (e) {
+    listError.value = uploadErrorText(e, t('fileSlot.deleteFailed'))
   } finally {
     deleting.value = null
   }
@@ -254,8 +261,11 @@ async function handleDelete(entry: FileEntry) {
 
 async function handleDownload(name: string) {
   downloading.value = name
+  listError.value = ''
   try {
     await downloadToDisk(props.resource, [...apiSegments.value, name], name)
+  } catch (e) {
+    listError.value = uploadErrorText(e, t('fileSlot.downloadFailed'))
   } finally {
     downloading.value = null
   }
@@ -313,8 +323,8 @@ async function confirmMove() {
     await moveFile(props.resource, fromSegments, destPath)
     cancelMove()
     await reload()
-  } catch {
-    moveError.value = t('browse.moveFailed')
+  } catch (e) {
+    moveError.value = uploadErrorText(e, t('browse.moveFailed'))
   }
 }
 
@@ -341,8 +351,8 @@ async function confirmRename() {
     await moveFile(props.resource, fromSegments, destPath)
     cancelRename()
     await reload()
-  } catch {
-    renameError.value = t('browse.renameFailed')
+  } catch (e) {
+    renameError.value = uploadErrorText(e, t('browse.renameFailed'))
   }
 }
 
@@ -363,17 +373,23 @@ async function handleCreateFolder() {
   if (!name) return
 
   creatingFolder.value = true
+  newFolderError.value = ''
   try {
     await createFolder(props.resource, ...apiSegments.value, name)
     newFolderName.value = ''
     showNewFolder.value = false
     openFolder(name)
+  } catch (e) {
+    newFolderError.value = uploadErrorText(e, t('browse.newFolderFailed'))
   } finally {
     creatingFolder.value = false
   }
 }
 
-watch(() => route.query.path, () => load())
+watch(() => route.query.path, () => {
+  listError.value = ''
+  load()
+})
 
 onMounted(load)
 </script>
@@ -403,10 +419,11 @@ onMounted(load)
       <Button size="sm" :disabled="creatingFolder || !newFolderName.trim()" @click="handleCreateFolder">
         {{ $t('common.create') }}
       </Button>
-      <Button variant="ghost" size="sm" @click="showNewFolder = false; newFolderName = ''">
+      <Button variant="ghost" size="sm" @click="showNewFolder = false; newFolderName = ''; newFolderError = ''">
         {{ $t('common.cancel') }}
       </Button>
     </div>
+    <ErrorNote v-if="showNewFolder && newFolderError">{{ newFolderError }}</ErrorNote>
 
     <div
       class="rounded-xl border-2 border-dashed p-6 text-center transition-all duration-150"
@@ -477,6 +494,8 @@ onMounted(load)
         <span>{{ $t('browse.uploaded', uploadResult.length) }}</span>
       </div>
     </div>
+
+    <ErrorNote v-if="listError">{{ listError }}</ErrorNote>
 
     <div v-if="loading" class="text-sm text-muted-foreground py-8 text-center">{{ $t('common.loading') }}</div>
     <div v-else-if="!entries.length" class="text-sm text-muted-foreground py-8 text-center">{{ $t('browse.noFilesYet') }}</div>
@@ -552,7 +571,7 @@ onMounted(load)
         @keydown.enter="confirmRename"
         @keydown.escape="cancelRename"
       />
-      <p v-if="renameError" class="text-xs text-destructive">{{ renameError }}</p>
+      <p v-if="renameError" class="text-xs text-destructive" role="alert">{{ renameError }}</p>
       <div class="flex items-center gap-2">
         <Button size="sm" :disabled="!renameValue.trim() || renameValue === renamingEntry" @click="confirmRename">{{ $t('common.rename') }}</Button>
         <Button variant="ghost" size="sm" @click="cancelRename">{{ $t('common.cancel') }}</Button>
@@ -605,7 +624,7 @@ onMounted(load)
         </template>
       </div>
 
-      <p v-if="moveError" class="text-xs text-destructive">{{ moveError }}</p>
+      <p v-if="moveError" class="text-xs text-destructive" role="alert">{{ moveError }}</p>
       <div class="flex items-center gap-2">
         <Button size="sm" @click="confirmMove">
           {{ $t('browse.moveHere') }}

@@ -2,8 +2,10 @@
 import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { setCredentials, clearCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
-import { pinFromSearch, normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
+import { normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
+import { loginStart } from '@/lib/loginStart'
 import { LOGIN_TEXTS, loginProblem, problemInQuery, type LoginProblem } from '@/lib/loginProblem'
+import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Wordmark from '@/components/ui/Wordmark.vue'
 
@@ -26,44 +28,54 @@ const pinError = ref(false)
 const problem = ref<LoginProblem | null>(null)
 const loading = ref(false)
 const checking = ref(true)
+/** The PIN shown came with the link: it waits for the user to send it. */
+const offered = ref(false)
+const sendButton = ref<InstanceType<typeof Button>>()
 
 onMounted(async () => {
   problem.value = problemInQuery(route.query.error)
 
-  const queryPin = pinFromSearch(window.location.search)
-  if (queryPin || window.location.search) {
+  const start = loginStart(window.location.search, localStorage.getItem(PIN_KEY))
+  if (window.location.search) {
     window.history.replaceState({}, '', window.location.pathname)
   }
 
-  const pin = queryPin ?? localStorage.getItem(PIN_KEY)
-  if (pin) {
-    digits.value = normalizePin(pin)
-    if (pinComplete(digits.value)) {
-      await connect(queryPin === null)
-      return
-    }
+  if (start.kept) {
+    digits.value = normalizePin(start.kept)
+    if (await connect(true)) return
+  }
+  if (start.offered) {
+    digits.value = normalizePin(start.offered)
+    offered.value = true
   }
 
   checking.value = false
-  nextTick(() => digitRefs.value[0]?.focus())
+  nextTick(() => (offered.value ? sendButton.value?.$el : digitRefs.value[0])?.focus())
 })
+
+function emptyDigits() {
+  offered.value = false
+  digits.value = Array(PIN_LENGTH).fill('')
+}
 
 function setDigitRef(el: unknown, i: number) {
   if (el instanceof HTMLInputElement) digitRefs.value[i] = el
 }
 
-async function connect(silent = false) {
+/** True once in. */
+async function connect(silent = false): Promise<boolean> {
   const pin = digits.value.join('')
-  if (!pinComplete(digits.value)) return
+  if (!pinComplete(digits.value)) return false
 
   loading.value = true
   try {
     setCredentials(pin)
     await getTags()
     proceed()
+    return true
   } catch (err) {
     clearCredentials()
-    digits.value = Array(PIN_LENGTH).fill('')
+    emptyDigits()
     loading.value = false
     checking.value = false
     nextTick(() => digitRefs.value[0]?.focus())
@@ -72,12 +84,22 @@ async function connect(silent = false) {
       pinError.value = true
       setTimeout(() => { pinError.value = false }, 600)
     }
+    return false
   }
 }
 
 function onDigitInput(i: number, event: Event) {
   const input = event.target as HTMLInputElement
-  const val = input.value.replace(/\D/g, '')
+  let val = input.value.replace(/\D/g, '')
+
+  if (offered.value) {
+    // A digit typed starts a PIN of one's own: nothing of the link's is sent with it.
+    emptyDigits()
+    val = ((event as InputEvent).data ?? '').replace(/\D/g, '').slice(0, 1)
+    i = 0
+    input.value = ''
+    if (!val) digitRefs.value[0]?.focus()
+  }
 
   if (val.length > 1) {
     const chars = val.slice(0, PIN_LENGTH - i).split('')
@@ -103,6 +125,7 @@ function onDigitKeydown(i: number, event: KeyboardEvent) {
 
 function onDigitPaste(event: ClipboardEvent) {
   event.preventDefault()
+  if (offered.value) emptyDigits()
   const chars = normalizePin(event.clipboardData?.getData('text') ?? '').filter(Boolean)
   chars.forEach((ch, i) => { digits.value[i] = ch })
   const next = Math.min(chars.length, PIN_LENGTH - 1)
@@ -121,7 +144,7 @@ function onDigitPaste(event: ClipboardEvent) {
             <p class="text-lg font-bold text-destructive">{{ $t(LOGIN_TEXTS[problem].what) }}</p>
             <p class="text-sm text-foreground">{{ $t(LOGIN_TEXTS[problem].todo) }}</p>
           </div>
-          <p v-else class="pt-2 text-balance text-lg font-semibold text-foreground">{{ $t('login.enterPin') }}</p>
+          <p v-else class="pt-2 text-balance text-lg font-semibold text-foreground">{{ $t(offered ? 'login.confirmPin' : 'login.enterPin') }}</p>
         </template>
       </div>
 
@@ -143,6 +166,10 @@ function onDigitPaste(event: ClipboardEvent) {
           />
         </div>
       </div>
+
+      <Button v-if="!checking && offered" ref="sendButton" size="lg" class="w-full" :disabled="loading" @click="connect()">
+        {{ $t('login.connect') }}
+      </Button>
     </Card>
   </div>
 </template>

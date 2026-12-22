@@ -10,5 +10,12 @@ export default {
   endsBadly: '« {name} » se termine par un espace ou un point, impossible sur la carte',
   spaceBeforeExtension: '« {name} » a un espace avant l\'extension, impossible sur la carte',
   badCharacter: '« {name} » contient un caractère impossible sur la carte',
+  gone: 'introuvable sur la carte',
+  sourceGone: 'introuvable sur la carte',
+  taken: 'ce nom est déjà pris à cet endroit',
+  fileExists: 'un fichier porte déjà ce nom',
+  topDelete: 'ce dossier ne peut pas être supprimé',
+  topMove: 'ce dossier ne peut être ni renommé ni déplacé',
+  sameFolder: 'impossible de le sortir de son dossier',
   startsWithDot: '« {name} » commence par un point',
 }
