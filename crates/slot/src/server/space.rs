@@ -55,7 +55,8 @@ pub fn space(root: &Path) -> Space {
 fn largest(path: &std::ffi::CStr) -> Option<u64> {
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     let read = unsafe { libc::statfs(path.as_ptr(), &mut st) } == 0;
-    (read && st.f_type as i64 == libc::MSDOS_SUPER_MAGIC as i64).then_some(u32::MAX as u64)
+    // MSDOS_SUPER_MAGIC, as a literal: the type of `f_type` changes with the target.
+    (read && st.f_type == 0x4d44).then_some(u32::MAX as u64)
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
