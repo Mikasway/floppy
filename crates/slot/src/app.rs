@@ -118,6 +118,8 @@ const PEEK_OUT_MS: Millis = 200;
 const RESUME_MS: Millis = 300_000;
 /// How long a save the card refused waits before it is tried again.
 const RETRY_SAVES_MS: Millis = 10_000;
+/// How long the alarm says that a save of an earlier run is missing: nothing will mend it.
+const MISSING_MS: Millis = 15_000;
 /// Minutes in a row with a new save before the game counts as one that saves without end.
 const SAVE_CHURNS: u8 = 2;
 const SETTLED_MS: Millis = 10_000;
@@ -873,6 +875,8 @@ pub struct App {
     /// Minutes in a row the game's save changed.
     save_churns: u8,
     held_saves: Arc<HeldSaves>,
+    /// Since when the alarm says that a save is missing.
+    missing_since: Option<Millis>,
     retry_saves_at: Millis,
     eject_write: Option<std::thread::JoinHandle<bool>>,
     two_panels: bool,
@@ -1421,6 +1425,7 @@ impl App {
             pending_save: None,
             save_churns: 0,
             held_saves: Arc::default(),
+            missing_since: None,
             retry_saves_at: 0,
             eject_write: None,
             two_panels: false,
@@ -8443,7 +8448,16 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
-        let failing = self.card_writes.failing() || self.card_read_only;
+        let unwritable = self.card_writes.failing() || self.card_read_only;
+        // First: it is said once, and the card's own trouble stays.
+        let missing = self.held_saves.missing().is_some();
+        if missing {
+            let since = *self.missing_since.get_or_insert(self.now());
+            if self.now().saturating_sub(since) >= MISSING_MS {
+                self.held_saves.let_go_missing();
+            }
+        }
+        let failing = unwritable || missing;
         if failing != self.hud.alarmed() {
             eprintln!(
                 "slot: card: alarm {} (read-only {})",
@@ -8453,12 +8467,12 @@ impl App {
             self.log_card(failing);
         }
         self.hud.set_alarm(failing, self.now());
-        self.hud.set_alarm_file(self.held_saves.failing().is_some());
+        self.hud.set_alarm_file(self.failing_save().is_some());
+        // A repair starts the console again: not the thing to ask for with a save only in memory.
+        let repair = self.repair_possible() && !self.kid_locked() && !self.held_saves.exposed();
         self.hud.set_alarm_toast(
-            match (
-                self.repair_possible() && !self.kid_locked(),
-                self.charged_to_repair(),
-            ) {
+            match (repair, self.charged_to_repair()) {
+                _ if missing => Toast::SaveMissing,
                 (true, true) => Toast::CardRepair,
                 (true, false) => Toast::CardRepairCharge,
                 (false, _) => Toast::CardUnwritable,
@@ -15676,6 +15690,20 @@ impl App {
         })
     }
 
+    /// Takes back the saves an earlier run could not write to this card.
+    pub fn open_shelter(&self, place: &crate::save_shelter::Place) {
+        if let Some(root) = &self.root {
+            self.held_saves.open_shelter(place, root, &self.card_writes);
+        }
+    }
+
+    /// The save the card gave for the game being opened.
+    pub fn saw_save(&self, sav: Option<&[u8]>) {
+        if let Some(cart) = self.seated_cart() {
+            self.held_saves.saw(cart.platform, &cart.stem, sav);
+        }
+    }
+
     /// The save the card would not take for this game, if any: newer than the one on it.
     pub fn held_sav(&self, platform: Platform, stem: &str) -> Option<Vec<u8>> {
         self.held_saves.sav(platform, stem, &self.card_writes)
@@ -15693,6 +15721,11 @@ impl App {
 
     /// What the card alarm names: the file that is not on the card, and why.
     pub fn failing_save(&self) -> Option<(String, &'static str)> {
+        if let Some(missing) = self.held_saves.missing() {
+            let file = missing.file?;
+            let stem = file.strip_suffix(".sav").unwrap_or(&file);
+            return Some((format!("{}.sav", slot_store::clean_label(stem)), missing.cause));
+        }
         self.held_saves.failing()
     }
 

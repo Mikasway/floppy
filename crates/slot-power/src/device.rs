@@ -21,6 +21,7 @@ const DEV_INPUT: &str = "/dev/input";
 const RUN_DIR: &str = "/run";
 
 const CARD_LOG: &str = "/data/slot-card.log";
+const SAVE_SHELTER: &str = "/data/slot-saves";
 
 const REPAIR_SCRIPT: &str = "repair.sh";
 
@@ -551,6 +552,10 @@ impl Platform for DevicePlatform {
 
     fn card_log(&self) -> Option<PathBuf> {
         Some(PathBuf::from(CARD_LOG))
+    }
+
+    fn save_shelter(&self) -> Option<PathBuf> {
+        Some(PathBuf::from(SAVE_SHELTER))
     }
 
     fn card_kernel_lines(&self) -> Vec<String> {
