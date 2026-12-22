@@ -16306,13 +16306,15 @@ impl App {
         };
         let prior = snapshot.state();
         if let (Some(prior), Some(ring)) = (&prior, self.ring()) {
-            let thumb = snapshot.thumb().unwrap_or_default();
-            let stamp = free_stamp(&stamps_of(&ring), self.wall_secs());
-            let kept = ring.keep_before_load(prior, &thumb, &stamp);
-            self.card_writes.wrote("before load", &kept);
-            match kept {
-                Ok(()) => self.has_states = true,
-                Err(e) => eprintln!("slot: before load: {e}"),
+            let before = ring.before_load();
+            // A load made right after another one starts from a state just loaded: the moment
+            // worth keeping is still the one from before the first.
+            let just_loaded = matches!(&self.pending, Some((PendingUndo::Load { .. }, _)))
+                && self.undo_available(self.now());
+            if !(just_loaded && before.is_some())
+                && self.keep_before_load(&ring, before.map(|e| e.stamp), prior)
+            {
+                self.has_states = true;
             }
         }
         snapshot.load(bytes);
@@ -16321,6 +16323,21 @@ impl App {
             self.pending = Some((PendingUndo::Load { prior }, self.now()));
         }
         true
+    }
+
+    /// Writes the moment before a load beside the ring, dated after the one it replaces: were
+    /// power lost before the old one goes, the latest of the two is still the right one.
+    fn keep_before_load(&self, ring: &StateRing, before: Option<String>, prior: &[u8]) -> bool {
+        let thumb = self.snapshot.as_ref().and_then(|s| s.thumb()).unwrap_or_default();
+        let mut taken = stamps_of(ring);
+        taken.extend(before);
+        let stamp = free_stamp(&taken, self.wall_secs());
+        let kept = ring.keep_before_load(prior, &thumb, &stamp);
+        self.card_writes.wrote("before load", &kept);
+        if let Err(e) = &kept {
+            eprintln!("slot: before load: {e}");
+        }
+        kept.is_ok()
     }
 
     pub fn shot_requested(&self) -> bool {
@@ -16365,8 +16382,12 @@ impl App {
         };
         let thumb = snapshot.thumb().unwrap_or_default();
         let mut taken = stamps_of(&ring);
-        taken.extend(ring.before_load().map(|e| e.stamp));
-        let stamp = free_stamp(&taken, self.wall_secs());
+        let mut stamp = free_stamp(&taken, self.wall_secs());
+        // Never the date of the moment kept before a load: two polaroids would share a title.
+        if ring.before_load().is_some_and(|e| e.stamp == stamp) {
+            taken.push(stamp);
+            stamp = free_stamp(&taken, self.wall_secs());
+        }
         let evicted = doomed(&ring);
         let pushed = ring.push(&state, &thumb, &stamp);
         self.card_writes.wrote("save state", &pushed);

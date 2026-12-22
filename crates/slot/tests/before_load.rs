@@ -89,10 +89,10 @@ fn the_next_load_replaces_it() {
     }
     let second = core.bytes();
     assert_ne!(first, second);
-    a.apply_at(Action::LoadState, 5_000);
+    a.apply_at(Action::LoadState, 1_000 + UNDO_GRACE_MS + 5_000);
     let kept = ring(d.path()).before_load().unwrap();
     assert_eq!(std::fs::read(&kept.state).unwrap(), second);
-    a.apply_at(Action::Polaroids, 6_000);
+    a.apply_at(Action::Polaroids, 1_000 + UNDO_GRACE_MS + 6_000);
     assert_eq!(
         a.polaroid_entries()
             .iter()
@@ -111,16 +111,17 @@ fn loading_it_back_keeps_the_moment_left_behind() {
         core.run_frame();
     }
     let left = core.bytes();
-    a.apply_at(Action::Polaroids, 2_000);
+    let late = 1_000 + UNDO_GRACE_MS + 1_000;
+    a.apply_at(Action::Polaroids, late);
     let at = a
         .polaroid_entries()
         .iter()
         .position(|e| e.is_before_load())
         .unwrap();
     for _ in 0..at {
-        a.apply_at(Action::GbaDown(Btn::Right), 2_010);
+        a.apply_at(Action::GbaDown(Btn::Right), late + 10);
     }
-    a.apply_at(Action::GbaDown(Btn::A), 2_100);
+    a.apply_at(Action::GbaDown(Btn::A), late + 100);
     assert_eq!(core.bytes(), before);
     let kept = ring(d.path()).before_load().unwrap();
     assert_eq!(std::fs::read(&kept.state).unwrap(), left);
@@ -213,4 +214,40 @@ fn a_refused_load_keeps_nothing() {
     a.begin_link(0);
     a.apply_at(Action::LoadState, 1_000);
     assert!(ring(d.path()).before_load().is_none());
+}
+
+#[test]
+fn a_second_load_right_after_the_first_does_not_lose_the_game() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let core = CoreSnapshot::new();
+    let (mut a, before) = played_then_loaded_by_mistake(d.path(), &core);
+    core.run_frame();
+    a.apply_at(Action::LoadState, 3_000);
+    a.apply_at(Action::Polaroids, 4_000);
+    a.apply_at(Action::GbaDown(Btn::Right), 4_100);
+    a.apply_at(Action::GbaDown(Btn::A), 4_200);
+    let kept = ring(d.path()).before_load().expect("nothing is kept");
+    assert_eq!(
+        std::fs::read(&kept.state).unwrap(),
+        before,
+        "loading again replaced the game that was lost with a state just loaded"
+    );
+}
+
+#[test]
+fn the_one_kept_is_always_dated_after_the_one_it_replaces() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let r = ring(d.path());
+    r.keep_before_load(&[1u8; 64], b"old", "2099-01-01_00-00-00")
+        .unwrap();
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.apply_at(Action::SaveState, 500);
+    a.apply_at(Action::LoadState, 1_000);
+    let kept = r.before_load().unwrap();
+    assert!(
+        kept.stamp.as_str() > "2099-01-01_00-00-00",
+        "a clock set back dated the new one before the old: {}",
+        kept.stamp
+    );
+    assert_eq!(std::fs::read(&kept.state).unwrap(), [9u8; 1024]);
 }

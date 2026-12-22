@@ -219,7 +219,7 @@ fn the_moment_before_a_load_is_named_and_dated() {
         before_load(d, "2026-08-09_14-30-05"),
         entry(d, "2026-08-09_12-00-00"),
     ]);
-    assert_eq!(p.title("2026-08-09_14-36-05", true), "Before Load, 6 min ago");
+    assert_eq!(p.title("2026-08-09_14-36-05", true), "Before Load");
     p.right();
     assert_eq!(p.title("2026-08-09_14-36-05", true), "2 hr ago");
 }

@@ -30,8 +30,15 @@ impl StateRing {
         }
         std::fs::create_dir_all(&self.dir)?;
         let name = format!("{PREFIX}{stamp}");
-        atomic_write(&self.path(&name, THUMB_EXT), thumb_png)?;
-        atomic_write(&self.path(&name, STATE_EXT), state)?;
+        let (thumb, kept) = (self.path(&name, THUMB_EXT), self.path(&name, STATE_EXT));
+        atomic_write(&thumb, thumb_png)?;
+        if let Err(e) = atomic_write(&kept, state) {
+            // No picture is left waiting for a state that never came.
+            if !kept.is_file() {
+                let _ = std::fs::remove_file(&thumb);
+            }
+            return Err(e);
+        }
         self.drop_before_loads(Some(stamp))
     }
 
@@ -61,14 +68,16 @@ impl StateRing {
         // States first: a picture never outlives its state by more than a cut.
         let mut files = self.before_load_files();
         files.sort_by_key(|(_, ext, _)| ext != STATE_EXT);
-        for (stamp, _, path) in files {
+        for (stamp, ext, path) in files {
             if keep == Some(stamp.as_str()) {
                 continue;
             }
             match std::fs::remove_file(&path) {
                 Ok(()) => gone = true,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => failed = Some(e),
+                // A state that stays would still be shown; a picture left behind is only litter.
+                Err(e) if ext == STATE_EXT => failed = Some(e),
+                Err(_) => {}
             }
         }
         if gone {
@@ -84,6 +93,10 @@ impl StateRing {
         };
         dir.flatten()
             .filter_map(|entry| {
+                // Only files: a folder by that name is nothing this wrote, and is left alone.
+                if entry.file_type().ok()?.is_dir() {
+                    return None;
+                }
                 let path = entry.path();
                 let ext = path.extension()?.to_str()?.to_string();
                 let stamp = path.file_stem()?.to_str()?.strip_prefix(PREFIX)?.to_string();

@@ -108,7 +108,7 @@ fn power_lost_before_the_old_one_is_removed_shows_the_new_one() {
 }
 
 #[test]
-fn a_clock_set_back_does_not_bring_an_older_one_forward() {
+fn a_whole_write_leaves_only_what_it_wrote_whatever_the_dates() {
     let d = tempdir().unwrap();
     let (r, _) = ring(d.path());
     r.keep_before_load(&[1u8; 64], b"one", SECOND).unwrap();
@@ -137,4 +137,29 @@ fn a_name_that_is_not_a_date_is_never_taken_for_it() {
     std::fs::write(dir.join("before-load_nope.state"), b"x").unwrap();
     assert!(r.before_load().is_none());
     assert!(r.keep_before_load(b"s", b"t", "../escape").is_err());
+}
+
+#[test]
+fn a_state_that_cannot_be_written_leaves_no_picture_behind() {
+    let d = tempdir().unwrap();
+    let (r, dir) = ring(d.path());
+    std::fs::create_dir_all(&dir).unwrap();
+    for hour in 15..18 {
+        let stamp = format!("2026-08-09_{hour}-00-00");
+        let blocked = dir.join(format!("before-load_{stamp}.state"));
+        std::fs::create_dir(&blocked).unwrap();
+        assert!(r.keep_before_load(&[2u8; 64], b"two", &stamp).is_err());
+        assert!(!dir.join(format!("before-load_{stamp}.png")).exists());
+    }
+}
+
+#[test]
+fn a_folder_by_its_name_neither_fails_a_write_nor_blocks_a_removal() {
+    let d = tempdir().unwrap();
+    let (r, dir) = ring(d.path());
+    std::fs::create_dir_all(dir.join("before-load_2020-01-01_00-00-00.state")).unwrap();
+    r.keep_before_load(&[1u8; 64], b"one", FIRST).unwrap();
+    assert_eq!(r.before_load().map(|e| e.stamp), Some(FIRST.to_string()));
+    r.remove_before_load().unwrap();
+    assert!(r.before_load().is_none());
 }

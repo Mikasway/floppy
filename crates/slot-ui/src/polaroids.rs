@@ -5,7 +5,6 @@ use slot_store::{parse_stamp, StateEntry};
 use crate::art;
 use crate::footer::{draw_corners, Printed};
 use crate::hud::{PLATE, PLATE_H};
-use crate::i18n::tr;
 use crate::plate::{hint_quad, hint_row, hint_width, Hint, HINT_GAP, HINT_H, TITLE_H, TITLE_W};
 
 pub const PHOTO_W: u32 = 240;
@@ -110,11 +109,11 @@ impl Polaroids {
         let Some(e) = self.selected() else {
             return String::new();
         };
-        let age = Self::relative_time(&e.stamp, now, clock_24h);
         match e.is_before_load() {
-            // Put together in the player's language here: the age is a sentence of its own.
-            true => format!("{}, {}", tr(BEFORE_LOAD), tr(&age)),
-            false => age,
+            // Named, not dated: there is only ever one, and the name with an age no longer
+            // fits the plate at the size of the other titles.
+            true => BEFORE_LOAD.to_string(),
+            false => Self::relative_time(&e.stamp, now, clock_24h),
         }
     }
 

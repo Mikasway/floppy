@@ -129,46 +129,44 @@ fn the_shelf_controls_are_lettered_at_one_size() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// « Avant chargement » and its age, down to the longest date, stay on the album's title plate.
+/// « Avant chargement » is lettered whole on the album's title plate, at the size of the other
+/// titles: it was once followed by its age, and shrank to the size of the legends.
 #[test]
-fn the_moment_before_a_load_is_titled_whole_on_the_album_plate() {
-    if ran_alone("the_moment_before_a_load_is_titled_whole_on_the_album_plate") {
+fn the_moment_before_a_load_is_titled_at_the_size_of_the_other_polaroids() {
+    if ran_alone("the_moment_before_a_load_is_titled_at_the_size_of_the_other_polaroids") {
         return;
     }
     let dir = std::path::Path::new("/nonexistent");
-    let now = "2026-12-22_22-48-58";
+    let entry = |name: &str| slot_store::StateEntry {
+        stamp: "2026-12-22_22-48-50".to_string(),
+        state: dir.join(format!("{name}.state")),
+        thumb: dir.join(format!("{name}.png")),
+    };
+    let now = "2026-12-22_22-50-58";
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
         for pixel in [false, true] {
             set_pixel(pixel);
-            for (stamp, clock_24h) in [
-                ("2026-12-22_22-48-50", true),
-                ("2026-12-22_21-49-58", true),
-                ("2026-12-22_10-49-58", true),
-                ("2026-12-20_22-48-58", true),
-                ("2026-12-20_22-48-58", false),
-            ] {
-                let p = slot_ui::Polaroids::new(vec![slot_store::StateEntry {
-                    stamp: stamp.to_string(),
-                    state: dir.join(format!("before-load_{stamp}.state")),
-                    thumb: dir.join(format!("before-load_{stamp}.png")),
-                }]);
-                let title = p.title(now, clock_24h);
-                let font = label_font().expect("label font");
-                let layout = lettering::fit(font, &title, slot_ui::TITLE_W as f32, 1, 20.0, 12.0);
-                let whole = layout.lines.len() == 1
-                    && layout.lines[0].to_uppercase() == title.to_uppercase();
-                let w = layout.lines.first().map_or(0.0, |l| lettering::width(font, &layout, l));
-                if !whole || w > slot_ui::TITLE_W as f32 {
-                    wrong.push(format!("{lang:?} pixel={pixel} {title:?}: {w}, drawn {:?}", layout.lines));
-                }
-                if lang == Lang::Fr && !title.starts_with("Avant chargement, ") {
-                    wrong.push(format!("not French: {title:?}"));
-                }
+            let font = label_font().expect("label font");
+            let fit = |title: &str| lettering::fit(font, title, slot_ui::TITLE_W as f32, 1, 20.0, 12.0);
+            let other = slot_ui::Polaroids::new(vec![entry("2026-12-22_22-48-50")]).title(now, true);
+            let title = slot_ui::Polaroids::new(vec![entry("before-load_2026-12-22_22-48-50")]).title(now, true);
+            let (layout, usual) = (fit(&title), fit(&other));
+            let whole = layout.lines.len() == 1
+                && layout.lines[0].to_uppercase() == tr(&title).to_uppercase();
+            let w = layout.lines.first().map_or(0.0, |l| lettering::width(font, &layout, l));
+            let same_size = layout.px == usual.px && layout.lettering == usual.lettering;
+            if !whole || !same_size || w > slot_ui::TITLE_W as f32 {
+                wrong.push(format!(
+                    "{lang:?} pixel={pixel} {title:?}: {w} px, drawn {:?}, same size as {other:?}: {same_size}",
+                    layout.lines
+                ));
             }
         }
     }
+    set_lang(Lang::Fr);
+    assert_eq!(tr("Before Load"), "Avant chargement");
     set_pixel(false);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
