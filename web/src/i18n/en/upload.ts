@@ -1,4 +1,5 @@
 export default {
+  refused: '{failed}: {reason}',
   free: '{size} free',
   noRoom: 'Not enough space on the card: {need} to send, {free} free. Nothing was sent.',
   full: 'Not enough space on the card. Delete something, then send the file again.',

@@ -1,5 +1,6 @@
 import { UploadError } from '@/api/upload'
 import { i18n } from '@/i18n'
+import { consoleReason } from '@/lib/consoleReason'
 import { formatSize } from '@/lib/format'
 
 /** True when the console no longer answers. */
@@ -18,7 +19,7 @@ export function uploadErrorText(e: unknown, failed: string): string {
   if (e.kind === 'busy') return t('upload.busy')
   if (e.kind === 'unreadable') return t('upload.unreadable', { name: e.message })
   if (e.kind === 'space') {
-    return e.need ? t('upload.noRoom', { need: formatSize(e.need), free: formatSize(e.free) || '0 B' }) : t('upload.full')
+    return e.need ? t('upload.noRoom', { need: formatSize(e.need), free: formatSize(e.free) || t('format.b', { n: 0 }) }) : t('upload.full')
   }
-  return e.message ? `${failed}: ${e.message}` : failed
+  return e.message ? t('upload.refused', { failed, reason: consoleReason(e.message) }) : failed
 }

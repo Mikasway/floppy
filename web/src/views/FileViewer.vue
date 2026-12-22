@@ -60,8 +60,8 @@ async function load() {
     const { url, type } = await fileBlob(props.resource, ...segments.value)
     blobUrl.value = url
     contentType.value = type
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : t('browse.fileViewer.failedToLoad')
+  } catch {
+    error.value = t('browse.fileViewer.failedToLoad')
   } finally {
     loading.value = false
   }

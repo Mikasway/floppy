@@ -131,8 +131,8 @@ async function load() {
   try {
     const res = await getGames(props.tag)
     games.value = res.games
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('platform.loadFailed')
+  } catch {
+    error.value = t('platform.loadFailed')
   } finally {
     loading.value = false
   }
@@ -142,8 +142,8 @@ async function reload() {
   try {
     const res = await getGames(props.tag)
     games.value = res.games
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('platform.loadFailed')
+  } catch {
+    error.value = t('platform.loadFailed')
   }
 }
 
@@ -360,8 +360,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div class="flex items-center justify-between gap-3">
-      <div class="relative w-64">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="relative w-full sm:w-64">
         <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/70 pointer-events-none" />
         <Input v-model="search" :placeholder="$t('platform.searchPlaceholder')" class="!pl-9 !h-10 !text-base !rounded-lg" />
       </div>

@@ -5,7 +5,11 @@ import * as client from '@/api/client'
 import { PLATFORM_TAGS, platformName } from '@/api/platforms'
 import { pinFromSearch, normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
 import { saveWarning } from '@/lib/saveWarning'
+import { i18n } from '@/i18n'
 import { groupStates, stampLabel } from '@/lib/states'
+
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
 
 const storage = { setItem: () => {}, removeItem: () => {}, getItem: () => null }
 const src = (...parts: string[]) => readFileSync(resolve(__dirname, '../..', ...parts), 'utf8')

@@ -77,8 +77,8 @@ async function load() {
     const res = await listFiles(props.resource, props.tag, ...(props.subPath ?? []))
     entries.value = (res.entries ?? []).filter(e => e.type === 'file')
     if (props.display === 'images' || viewMode.value === 'images') await loadThumbnails()
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : t('platform.loadFilesFailed')
+  } catch {
+    error.value = t('platform.loadFilesFailed')
     entries.value = []
   } finally {
     loading.value = false

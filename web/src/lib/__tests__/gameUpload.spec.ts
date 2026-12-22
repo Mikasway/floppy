@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { refusalOf, setConnectionErrorHandler, setCredentials, setUnauthorizedHandler } from '@/api/client'
 import { uploadGameArt, uploadGameGuide, uploadGameSave } from '@/api/gameUpload'
+import { i18n } from '@/i18n'
 import { uploadErrorText } from '@/lib/uploadError'
+
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
 
 const save = new File(['0123'], 'Émeraude & co.SAV')
 const guide = new File(['0123'], 'a.txt')
