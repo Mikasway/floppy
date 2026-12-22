@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureRoom, uploadFiles, UploadError } from '@/api/upload'
-import { listVolumes, setConnectionErrorHandler } from '@/api/client'
+import { listVolumes, refusalOf, setConnectionErrorHandler } from '@/api/client'
 import { useFreeSpace } from '@/composables/useFreeSpace'
 import { uploadErrorText } from '@/lib/uploadError'
 
@@ -153,6 +153,17 @@ describe('uploads', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'x' }, { status: 409 })))
     const e = (await outcome(uploadFiles('roms', ['GBA'], [file]).promise)) as UploadError
     expect(e.kind).toBe('busy')
+  })
+
+  it('stops at once when the console refuses the PIN', async () => {
+    for (const status of [401, 429]) {
+      const send = vi.fn(async () => new Response('', { status }))
+      vi.stubGlobal('localStorage', { removeItem: () => {} })
+      vi.stubGlobal('fetch', send)
+      const e = await outcome(uploadFiles('roms', ['GBA'], [file]).promise)
+      expect(refusalOf(e)).not.toBeNull()
+      expect(send).toHaveBeenCalledOnce()
+    }
   })
 
   it('says when the file left this computer', async () => {

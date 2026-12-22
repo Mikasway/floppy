@@ -1,9 +1,9 @@
-use slot::server::Server;
+use slot::server::{Server, UPLOADS_DIR};
 use slot_store::{Core, Platform, StateRing};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const AUTH: &str = "c2xvdDoxMjM0";
 
@@ -709,5 +709,97 @@ fn gamebit_does_not_serve_ds_games() {
     put(d.path(), "Games/NDS/Mario Kart DS.nds", b"ds-rom");
     let (status, body) = call(server.port(), "GET", "/api/games/NDS", b"");
     assert_ne!(status, 200, "{body}");
+    server.stop();
+}
+
+/// Starts an upload of 1000 bytes and leaves it halfway, once the console holds some of it.
+fn stalled(root: &Path, port: u16, target: &str, start: &[u8]) -> TcpStream {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(
+        s,
+        "POST {target} HTTP/1.1\r\nAuthorization: Basic {AUTH}\r\nContent-Length: 1000\r\n\r\n"
+    )
+    .unwrap();
+    s.write_all(start).unwrap();
+    let begun = Instant::now();
+    while names(root, UPLOADS_DIR).is_empty() && begun.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    s
+}
+
+fn names(root: &Path, folder: &str) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_game_page_upload_is_received_away_from_the_users_files() {
+    for (target, folder, old) in [
+        ("saves?name=a.sav", "Saves/GBA", "Alpha.sav"),
+        ("guides?name=a.txt", "Guides/GBA", "Alpha.txt"),
+    ] {
+        let (d, server) = start();
+        library(d.path());
+        let before = std::fs::read(d.path().join(folder).join(old)).unwrap();
+        let target = format!("/api/games/GBA/0/{target}");
+        let s = stalled(d.path(), server.port(), &target, b"half");
+        // A power cut here leaves only what the next start sweeps.
+        assert_eq!(names(d.path(), folder), [old], "{target}");
+        assert_eq!(names(d.path(), UPLOADS_DIR).len(), 1, "{target}");
+        let begun = Instant::now();
+        server.stop();
+        assert!(begun.elapsed() < Duration::from_secs(3), "{target}");
+        drop(s);
+        assert_eq!(names(d.path(), folder), [old], "{target}");
+        assert!(names(d.path(), UPLOADS_DIR).is_empty(), "{target}");
+        let after = std::fs::read(d.path().join(folder).join(old)).unwrap();
+        assert_eq!(after, before, "{target}");
+    }
+}
+
+#[test]
+fn a_game_page_upload_leaves_an_old_part_file_alone() {
+    let (d, server) = start();
+    library(d.path());
+    put(d.path(), "Saves/GBA/Alpha.sav.part", b"not ours");
+    let target = "/api/games/GBA/0/saves?name=a.sav";
+    assert_eq!(call(server.port(), "POST", target, b"new-save").0, 200);
+    server.stop();
+    assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), "new-save");
+    assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav.part"), "not ours");
+}
+
+#[test]
+fn a_game_page_upload_without_its_size_changes_nothing() {
+    let (d, server) = start();
+    library(d.path());
+    for (target, file) in [
+        ("saves?name=a.sav", "Saves/GBA/Alpha.sav"),
+        ("guides?name=a.txt", "Guides/GBA/Alpha.txt"),
+    ] {
+        let before = read(d.path(), file);
+        for length in ["", "Transfer-Encoding: chunked\r\n"] {
+            let mut s = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            write!(
+                s,
+                "POST /api/games/GBA/0/{target} HTTP/1.1\r\nAuthorization: Basic {AUTH}\r\n{length}\r\n"
+            )
+            .unwrap();
+            let mut out = String::new();
+            let _ = s.read_to_string(&mut out);
+            assert!(out.starts_with("HTTP/1.1 400"), "{target}: {out}");
+            assert_eq!(read(d.path(), file), before, "{target}");
+        }
+    }
     server.stop();
 }

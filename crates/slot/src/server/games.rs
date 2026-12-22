@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
-use slot_store::{atomic_write, listing, scan_platform, Cart, Core, Platform, StateRing};
+use slot_store::{listing, scan_platform, Cart, Core, Platform, StateRing};
 
 use super::files::same_inode;
 use super::paths::{card_name, resolve, Refused};
 use super::refs::{self, GuideMove};
+use super::space::Measure;
+use super::transfer;
 use super::{Body, Reply, Request};
 
 pub(super) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -60,6 +62,10 @@ pub fn tags(req: Request) -> Reply {
 pub(super) fn at(root: &Path, segments: &[&str]) -> Result<PathBuf, Refused> {
     let owned: Vec<String> = segments.iter().map(|s| s.to_string()).collect();
     resolve(root, &owned)
+}
+
+fn card_path(folder: &str, tag: &str, name: &str) -> Vec<String> {
+    vec![folder.to_string(), tag.to_string(), name.to_string()]
 }
 
 fn file_name(path: &Path) -> String {
@@ -212,7 +218,7 @@ fn detail(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
     value
 }
 
-pub fn games(root: &Path, mut req: Request) -> Reply {
+pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
     let Some(platform) = req.path.get(2).and_then(|t| platform_for(t)) else {
         return Reply::error(404, "platform not found");
     };
@@ -257,7 +263,7 @@ pub fn games(root: &Path, mut req: Request) -> Reply {
             "DELETE" => delete(root, &index(), cart, &req),
             _ => Reply::error(405, "method not allowed"),
         },
-        Some("art") => art(root, cart, &mut req),
+        Some("art") => art(root, cart, &mut req, measure),
         Some("cart") => super::carts::cart(root, cart, &req),
         Some("fetch-label") => {
             if method != "POST" {
@@ -281,8 +287,8 @@ pub fn games(root: &Path, mut req: Request) -> Reply {
                 None => Reply::error(400, "name param required"),
             }
         }
-        Some("saves") => saves(root, &index(), cart, &mut req),
-        Some("guides") => guides(root, &index(), cart, &mut req),
+        Some("saves") => saves(root, &index(), cart, &mut req, measure),
+        Some("guides") => guides(root, &index(), cart, &mut req, measure),
         Some("states") => super::states::states(root, cart, &req),
         Some("roms") => {
             if !read {
@@ -319,7 +325,7 @@ fn drain(req: &mut Request) {
     let _ = io::copy(&mut req.body, &mut io::sink());
 }
 
-fn art(root: &Path, cart: &Cart, req: &mut Request) -> Reply {
+fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
     let tag = cart.platform.dir_name();
     match req.method.as_str() {
         "GET" | "HEAD" => {
@@ -337,14 +343,10 @@ fn art(root: &Path, cart: &Cart, req: &mut Request) -> Reply {
                 .as_ref()
                 .map(|l| file_name(l))
                 .unwrap_or_else(|| format!("{}.png", cart.stem));
-            let dest = card_name(&name).and_then(|_| at(root, &["Labels", tag, &name]));
-            let dest = match dest {
-                Ok(d) => d,
-                Err(r) => {
-                    drain(req);
-                    return refused(r);
-                }
-            };
+            if let Err(r) = card_name(&name) {
+                drain(req);
+                return refused(r);
+            }
             let bytes = match take_body(req).read_all(MAX_ART) {
                 Ok(b) => b,
                 Err(_) => return Reply::error(413, "image too large"),
@@ -352,9 +354,14 @@ fn art(root: &Path, cart: &Cart, req: &mut Request) -> Reply {
             if !bytes.starts_with(PNG_MAGIC) {
                 return Reply::error(400, "label must be a png");
             }
-            let made = dest.parent().map(fs::create_dir_all).unwrap_or(Ok(()));
-            match made.and_then(|_| atomic_write(&dest, &bytes)) {
-                Ok(()) => {
+            let mut body = Body::from_bytes(bytes);
+            match transfer::receive_whole(
+                root,
+                &card_path("Labels", tag, &name),
+                &mut body,
+                measure,
+            ) {
+                Ok(dest) => {
                     let mut labeled = cart.clone();
                     labeled.label = Some(dest);
                     labeled.read_header();
@@ -362,7 +369,7 @@ fn art(root: &Path, cart: &Cart, req: &mut Request) -> Reply {
                     let _ = crate::label_cache::label_art(root, &labeled);
                     ok()
                 }
-                Err(_) => Reply::error(500, "upload failed"),
+                Err(r) => refused(r),
             }
         }
         "DELETE" => {
@@ -644,34 +651,29 @@ fn extension(name: &str) -> Option<String> {
 }
 
 fn upload(
+    root: &Path,
     req: &mut Request,
-    dest: Result<PathBuf, Refused>,
+    segs: Result<Vec<String>, Refused>,
     max: Option<usize>,
+    measure: Measure,
 ) -> Result<(), Reply> {
-    let dest = match dest {
-        Ok(d) => d,
-        Err(r) => {
-            drain(req);
-            return Err(refused(r));
+    let sent = segs.and_then(|segs| {
+        transfer::sized(&req.headers)?;
+        if max.is_some_and(|m| req.body.len() > m as u64) {
+            return Err(Refused::new(413, "file too large"));
         }
-    };
-    if dest
-        .parent()
-        .map(fs::create_dir_all)
-        .is_some_and(|r| r.is_err())
-    {
-        drain(req);
-        return Err(Reply::error(500, "upload failed"));
+        transfer::receive_whole(root, &segs, &mut req.body, measure)
+    });
+    match sent {
+        Ok(_) => Ok(()),
+        Err(r) => {
+            transfer::drain(&mut req.body);
+            Err(refused(r))
+        }
     }
-    let body = take_body(req);
-    if max.is_some_and(|m| body.len() > m as u64) {
-        return Err(Reply::error(413, "file too large"));
-    }
-    body.save_to(&dest)
-        .map_err(|_| Reply::error(500, "upload failed"))
 }
 
-fn saves(root: &Path, index: &Index, cart: &Cart, req: &mut Request) -> Reply {
+fn saves(root: &Path, index: &Index, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
     let tag = cart.platform.dir_name();
     let owned = index.saves(&cart.stem);
     match req.method.as_str() {
@@ -708,7 +710,7 @@ fn saves(root: &Path, index: &Index, cart: &Cart, req: &mut Request) -> Reply {
                 drain(req);
                 return Reply::error(400, "name param required");
             };
-            let dest = card_name(&name).and_then(|_| {
+            let segs = card_name(&name).and_then(|_| {
                 let ext =
                     extension(&name).ok_or_else(|| Refused::new(400, "name needs an extension"))?;
                 if !SAVE_EXTENSIONS.contains(&ext.as_str()) {
@@ -716,9 +718,9 @@ fn saves(root: &Path, index: &Index, cart: &Cart, req: &mut Request) -> Reply {
                 }
                 let target = format!("{}.{ext}", cart.stem);
                 card_name(&target)?;
-                at(root, &["Saves", tag, &target])
+                Ok(card_path("Saves", tag, &target))
             });
-            match upload(req, dest, None) {
+            match upload(root, req, segs, None, measure) {
                 Ok(()) => {
                     Reply::json(json!({ "ok": true, "resumeCores": resume_cores(root, cart) }))
                 }
@@ -729,7 +731,7 @@ fn saves(root: &Path, index: &Index, cart: &Cart, req: &mut Request) -> Reply {
     }
 }
 
-fn guides(root: &Path, index: &Index, cart: &Cart, req: &mut Request) -> Reply {
+fn guides(root: &Path, index: &Index, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
     let tag = cart.platform.dir_name();
     let owned = index.guide(&cart.stem);
     match req.method.as_str() {
@@ -766,7 +768,7 @@ fn guides(root: &Path, index: &Index, cart: &Cart, req: &mut Request) -> Reply {
                 drain(req);
                 return Reply::error(400, "name param required");
             };
-            let dest = card_name(&name).and_then(|_| {
+            let segs = card_name(&name).and_then(|_| {
                 if extension(&name).as_deref() != Some("txt") {
                     return Err(Refused::new(400, "guides are .txt"));
                 }
@@ -774,9 +776,9 @@ fn guides(root: &Path, index: &Index, cart: &Cart, req: &mut Request) -> Reply {
                     .map(str::to_string)
                     .unwrap_or_else(|| format!("{}.txt", cart.stem));
                 card_name(&target)?;
-                at(root, &["Guides", tag, &target])
+                Ok(card_path("Guides", tag, &target))
             });
-            match upload(req, dest, Some(MAX_GUIDE)) {
+            match upload(root, req, segs, Some(MAX_GUIDE), measure) {
                 Ok(()) => ok(),
                 Err(reply) => reply,
             }

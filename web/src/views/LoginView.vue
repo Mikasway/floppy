@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { setCredentials, clearCredentials, getTags, PIN_KEY } from '@/api/client'
+import { setCredentials, clearCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
 import { pinFromSearch, normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
 import Card from '@/components/ui/Card.vue'
 import Wordmark from '@/components/ui/Wordmark.vue'
@@ -22,6 +22,7 @@ const digits = ref<string[]>(Array(PIN_LENGTH).fill(''))
 const digitRefs = ref<HTMLInputElement[]>([])
 const pinError = ref(false)
 const connectionError = ref(false)
+const locked = ref(false)
 const loading = ref(false)
 const checking = ref(true)
 
@@ -29,6 +30,7 @@ onMounted(async () => {
   if (route.query.error === 'connection') {
     connectionError.value = true
   }
+  locked.value = route.query.error === 'locked'
 
   const queryPin = pinFromSearch(window.location.search)
   if (queryPin || window.location.search) {
@@ -57,6 +59,7 @@ async function connect(silent = false) {
   if (!pinComplete(digits.value)) return
 
   connectionError.value = false
+  locked.value = false
   loading.value = true
   try {
     setCredentials(pin)
@@ -71,7 +74,9 @@ async function connect(silent = false) {
     if (err instanceof Error) {
       if (err.message === 'ConnectionError') {
         connectionError.value = true
-      } else if (!silent && err.message === 'Unauthorized') {
+      } else if (refusalOf(err) === 'Locked') {
+        locked.value = true
+      } else if (!silent && refusalOf(err)) {
         pinError.value = true
         setTimeout(() => { pinError.value = false }, 600)
       }
@@ -122,6 +127,7 @@ function onDigitPaste(event: ClipboardEvent) {
         <Wordmark class="text-5xl" />
         <template v-if="!checking">
           <p v-if="connectionError" class="text-sm font-medium text-destructive">{{ $t('login.cannotConnect') }}<br>{{ $t('login.ensureRunning') }}</p>
+          <p v-else-if="locked" class="text-sm font-medium text-destructive">{{ $t('login.locked') }}<br>{{ $t('login.reopen') }}</p>
           <p v-else class="text-lg font-semibold text-foreground">{{ $t('login.enterPin') }}</p>
         </template>
       </div>

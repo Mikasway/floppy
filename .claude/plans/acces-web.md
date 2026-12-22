@@ -12,10 +12,10 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
   - Hors envoi, donc hors lot : images de cartouches (`carts.rs`, dans `Cache/`), étiquette cherchée en ligne (`fetch-label`), renommages, dossiers.
 
 ## Réalisation
-- [ ] `server/gate.rs` : essais limités, comparaison en temps constant, réponse 429.
+- [x] `server/gate.rs` : essais limités, comparaison en temps constant, réponse 429.
 - [ ] Page : message « trop d'essais » et quoi faire.
-- [ ] `transfer::receive_whole` : sauvegardes, guides et étiquettes de la fiche de jeu ; `Body::save_to` retiré.
-- [ ] Tests rouges avant, verts après, dont les 10 000 codes.
+- [x] `transfer::receive_whole` : sauvegardes, guides et étiquettes de la fiche de jeu ; `Body::save_to` retiré.
+- [x] Tests rouges avant, verts après, dont les 10 000 codes.
 - [ ] Captures avant/après, relectures, PR, CI verte.
 
 ## Décisions
@@ -23,3 +23,5 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
 - 2026-12-22 Le même code faux répété ne compte qu'une fois : un onglet resté ouvert avec l'ancien PIN envoie des dizaines de requêtes et n'apprend rien à personne.
 - 2026-12-22 Un appareil déjà entré avec le bon PIN le reste après le blocage. Un nouveau code faux depuis son adresse, une fois bloqué, lui retire ce droit. Coût si c'est faux : au plus un essai de plus par appareil déjà entré.
 - 2026-12-22 Reste possible : quelqu'un sur le Wi-Fi peut provoquer le blocage exprès. Les appareils déjà entrés continuent, les autres attendent la réouverture. Aucune donnée n'est touchée.
+- 2026-12-22 Les envois de la fiche de jeu ne se reprennent pas : sauvegardes, guides et étiquettes sont petits. Seuls le dossier temporaire, la place, la taille et le nettoyage sont communs avec la PR 44.
+- 2026-12-22 Mesuré avant correctif : les 10 000 codes passent en 20 s et l'un d'eux supprime une sauvegarde.

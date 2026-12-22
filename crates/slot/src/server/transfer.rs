@@ -240,6 +240,60 @@ pub(super) fn finish(root: &Path, temp: &Path, dest: &Path, segs: &[String]) -> 
     Ok(())
 }
 
+/// Takes a file sent whole in one request, as the page of a game does.
+pub(super) fn receive_whole(
+    root: &Path,
+    segs: &[String],
+    body: &mut Body,
+    measure: Measure,
+) -> Result<PathBuf, Refused> {
+    let dest = resolve(root, segs)?;
+    let size = body.len();
+    if measure(root).largest.is_some_and(|max| size > max) {
+        return Err(too_big());
+    }
+    let claim = Claim::fresh(root).map_err(|e| write_failed(&e))?;
+    claim.reserve(root, size, measure)?;
+    let result = write_whole(&claim, size, body)
+        .and_then(|()| finish(root, claim.path(), &dest, segs).map_err(|e| write_failed(&e)));
+    if result.is_err() {
+        let _ = fs::remove_file(claim.path());
+    }
+    result.map(|()| dest)
+}
+
+fn write_whole(claim: &Claim, size: u64, body: &mut Body) -> Result<(), Refused> {
+    let mut file = claim.create().map_err(|e| write_failed(&e))?;
+    let mut chunk = vec![0u8; CHUNK];
+    while !body.is_empty() {
+        let n = match body.read(&mut chunk) {
+            Ok(0) => return Err(interrupted()),
+            Err(e) => {
+                eprintln!("slot: upload cut: {e}");
+                return Err(interrupted());
+            }
+            Ok(n) => n,
+        };
+        file.write_all(&chunk[..n]).map_err(|e| write_failed(&e))?;
+    }
+    file.sync_all().map_err(|e| write_failed(&e))?;
+    drop(file);
+    match fs::metadata(claim.path()) {
+        Ok(m) if m.len() == size => Ok(()),
+        Ok(_) => Err(write_failed(&io::Error::other("size on the card differs"))),
+        Err(e) => Err(write_failed(&e)),
+    }
+}
+
+/// A file sent without its size would pass for an empty one, and replace the old file.
+pub(super) fn sized(headers: &HashMap<String, String>) -> Result<(), Refused> {
+    if headers.contains_key("content-length") && !headers.contains_key("transfer-encoding") {
+        Ok(())
+    } else {
+        Err(Refused::new(400, "the size of the file is required"))
+    }
+}
+
 pub(super) struct Upload {
     name: String,
     segs: Vec<String>,

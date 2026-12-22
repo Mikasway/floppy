@@ -93,35 +93,6 @@ fn stop_frees_the_port() {
 }
 
 #[test]
-fn stop_during_a_stalled_upload_returns() {
-    let dir = tempfile::tempdir().unwrap();
-    let handler: slot::server::Handler =
-        std::sync::Arc::new(|root, req| match req.body.save_to(&root.join("up.bin")) {
-            Ok(()) => Reply::json(serde_json::json!({})),
-            Err(_) => Reply::error(500, "failed"),
-        });
-    let server = Server::start_with(dir.path().to_path_buf(), 0, "1234".into(), handler).unwrap();
-    let auth = b64("slot:1234");
-    let mut s = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
-    write!(
-        s,
-        "POST /api/upload/x HTTP/1.1\r\nAuthorization: Basic {auth}\r\nContent-Length: 1000\r\n\r\nhalf"
-    )
-    .unwrap();
-    let part = dir.path().join("up.bin.part");
-    let t = Instant::now();
-    while !part.exists() && t.elapsed() < Duration::from_secs(3) {
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert!(part.exists());
-    let t = Instant::now();
-    server.stop();
-    assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
-    assert!(!part.exists());
-    assert!(!dir.path().join("up.bin").exists());
-}
-
-#[test]
 fn stop_during_a_stalled_download_returns() {
     let dir = tempfile::tempdir().unwrap();
     let big = dir.path().join("big.bin");
@@ -162,22 +133,6 @@ fn generated_pin_is_four_digits() {
     let pin = slot::server::generate_pin();
     assert_eq!(pin.len(), 4);
     assert!(pin.chars().all(|c| c.is_ascii_digit()));
-}
-
-#[test]
-fn body_save_is_atomic_and_cleans_up() {
-    use slot::server::Body;
-    let dir = tempfile::tempdir().unwrap();
-    let ok = dir.path().join("a.bin");
-    Body::from_bytes(b"hello".to_vec()).save_to(&ok).unwrap();
-    assert_eq!(std::fs::read(&ok).unwrap(), b"hello");
-    assert!(!dir.path().join("a.bin.part").exists());
-
-    let bad = dir.path().join("b.bin");
-    let short = Body::new(Box::new(std::io::Cursor::new(b"abc".to_vec())), 10);
-    assert!(short.save_to(&bad).is_err());
-    assert!(!bad.exists());
-    assert!(!dir.path().join("b.bin.part").exists());
 }
 
 fn with_web() -> (tempfile::TempDir, Server) {

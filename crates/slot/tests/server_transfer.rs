@@ -454,3 +454,24 @@ fn a_multipart_upload_gives_back_the_room_it_has_filled() {
     drop(s);
     server.stop();
 }
+
+#[test]
+fn a_game_page_upload_the_card_cannot_take_keeps_the_old_save() {
+    let (d, server) = start(tight);
+    let save = d.path().join("Saves/GBA/Alpha.sav");
+    for (path, bytes) in [
+        (d.path().join("Games/GBA/Alpha.gba"), b"rom"),
+        (save.clone(), b"old"),
+    ] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    let target = "/api/games/GBA/0/saves?name=a.sav";
+    let (code, body) = post(server.port(), target, &[1; 101]);
+    assert_eq!(code, 507, "{body}");
+    assert_eq!(std::fs::read(&save).unwrap(), b"old");
+    assert_eq!(temps(d.path()), 0);
+    assert_eq!(post(server.port(), target, &[1; 100]).0, 200);
+    assert_eq!(std::fs::read(&save).unwrap(), [1; 100]);
+    server.stop();
+}
