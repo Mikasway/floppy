@@ -19,4 +19,5 @@ export default {
   sameFolder: 'impossible de le sortir de son dossier',
   startsWithDot: '« {name} » commence par un point',
   busy: 'la console est occupée, réessayez dans un instant',
+  nameTaken: '« {name} » existe déjà',
 }

@@ -7,8 +7,10 @@ import { ensureRoom, uploadFiles } from '@/api/upload'
 import { useFreeSpace } from '@/composables/useFreeSpace'
 import { isLost, uploadErrorText } from '@/lib/uploadError'
 import Button from '@/components/ui/Button.vue'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Input from '@/components/ui/Input.vue'
 import Progress from '@/components/ui/Progress.vue'
+import ReadError from '@/components/ui/ReadError.vue'
 import { shownTitles } from '@/lib/names'
 import GameCover from '@/components/game/GameCover.vue'
 import { MIN_PAGE_SIZE, pageSizeFor } from '@/lib/coverMode'
@@ -131,8 +133,8 @@ async function load() {
   try {
     const res = await getGames(props.tag)
     games.value = res.games
-  } catch {
-    error.value = t('platform.loadFailed')
+  } catch (e) {
+    error.value = uploadErrorText(e, t('platform.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -142,8 +144,8 @@ async function reload() {
   try {
     const res = await getGames(props.tag)
     games.value = res.games
-  } catch {
-    error.value = t('platform.loadFailed')
+  } catch (e) {
+    error.value = uploadErrorText(e, t('platform.loadFailed'))
   }
 }
 
@@ -178,11 +180,12 @@ function endSelection() {
 async function onRename(newName: string) {
   const target = renameTarget.value
   if (!target) return
+  error.value = null
   try {
     await renameGame(props.tag, target.gameId, newName)
     await reload()
-  } catch {
-    error.value = t('platform.renameFailed')
+  } catch (e) {
+    error.value = uploadErrorText(e, t('platform.renameFailed'))
   } finally {
     renamePromptOpen.value = false
     endSelection()
@@ -399,11 +402,9 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <p v-if="error && !loading" class="text-base text-center text-destructive">{{ error }}</p>
+    <ErrorNote v-if="error && !loading && games.length">{{ error }}</ErrorNote>
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('platform.loadingGames') }}</p>
-    <div v-else-if="error && !games.length" class="text-base py-4 text-center">
-      <Button variant="outline" size="sm" @click="load">{{ $t('common.retry') }}</Button>
-    </div>
+    <ReadError v-else-if="error && !games.length" :retry="load">{{ error }}</ReadError>
     <p v-else-if="!filtered.length" class="text-base text-foreground/75 py-8 text-center">
       {{ search ? $t('platform.noGamesMatch', { query: search }) : $t('platform.noGamesYet') }}
     </p>

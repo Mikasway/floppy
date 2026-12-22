@@ -14,6 +14,7 @@ export default {
   fileCountOfTotal: '({current} sur {total})',
   uploaded: '{n} fichier envoyé | {n} fichiers envoyés',
   noFilesYet: 'Aucun fichier.',
+  readFailed: 'Lecture du dossier impossible',
   newFolderFailed: 'Échec de la création du dossier',
   renameLabel: 'Renommer',
   newName: 'Nouveau nom',

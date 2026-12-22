@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import DiagnosticReport from '@/components/tools/DiagnosticReport.vue'
 import { FolderOpen } from 'lucide-vue-next'
 
 const router = useRouter()
 </script>
 
 <template>
-  <div class="space-y-4 flex-1">
+  <div class="space-y-6 flex-1">
     <div class="grid grid-cols-1 min-[480px]:grid-cols-2 sm:grid-cols-3 gap-4">
       <button
         type="button"
@@ -21,5 +22,6 @@ const router = useRouter()
         </div>
       </button>
     </div>
+    <DiagnosticReport />
   </div>
 </template>

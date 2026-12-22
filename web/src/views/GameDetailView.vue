@@ -179,8 +179,8 @@ async function onRenameGame(newName: string) {
   try {
     await renameGame(props.tag, romId.value, newName)
     await loadGame()
-  } catch {
-    error.value = t('game.renameGameFailed')
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('game.renameGameFailed'))
   } finally {
     showRename.value = false
   }

@@ -34,6 +34,22 @@ export function ownPin(typed: string | null): string[] {
 }
 
 /**
+ * Whether the page offers to try the kept PIN again: the console did not answer about it, so it
+ * may still be the right one, and nobody should have to scan the code again.
+ */
+export function triesKeptAgain(start: LoginStart, keptProblem: LoginProblem | null): boolean {
+  return start.kept !== null && (keptProblem === 'busy' || keptProblem === 'connection')
+}
+
+/**
+ * What "retry" sends: the PIN typed since, when it is still on the screen, as it is newer than
+ * the kept one. Null when the page opens again from the kept one.
+ */
+export function pinToResend(shown: string[]): string | null {
+  return pinComplete(shown) ? shown.join('') : null
+}
+
+/**
  * Whether the PIN of the link is shown, once the kept one was tried. `keptProblem` is what that
  * try ran into, null when the console refused it as wrong. Not while the kept PIN may still be
  * the right one: a busy console says nothing against it. Not when locked out, where no PIN gets
