@@ -31,11 +31,37 @@ fn psp_card(with_ppsspp: bool) -> tempfile::TempDir {
     d
 }
 
+/// `SLOT_RUN` belongs to the whole process, and `App::boot` leaves its loading mark in the folder
+/// it names. Run as threads of one process, these tests would write that mark into each other's
+/// folder, and a game found marked at boot is not seated again. Each test holds this for its
+/// whole run, and the one that sets the variable takes it away when it is done.
+fn run_dir_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+struct RunDir(tempfile::TempDir);
+
+impl RunDir {
+    fn set() -> RunDir {
+        let run = tempfile::tempdir().unwrap();
+        std::env::set_var("SLOT_RUN", run.path());
+        RunDir(run)
+    }
+}
+
+impl Drop for RunDir {
+    fn drop(&mut self) {
+        std::env::remove_var("SLOT_RUN");
+    }
+}
+
 #[test]
 fn a_psp_game_goes_to_ppsspp_and_slot_comes_back_on_the_shelf() {
+    let _alone = run_dir_lock();
     let d = psp_card(true);
-    let run = tempfile::tempdir().unwrap();
-    std::env::set_var("SLOT_RUN", run.path());
+    let run = RunDir::set();
+    let run = &run.0;
     let mut a = App::boot(d.path());
     assert!(a.hands_to_ppsspp(), "no core is to load for a game going to PPSSPP");
     assert!(
@@ -64,6 +90,7 @@ fn a_psp_game_goes_to_ppsspp_and_slot_comes_back_on_the_shelf() {
 
 #[test]
 fn without_ppsspp_a_psp_game_plays_on_the_core() {
+    let _alone = run_dir_lock();
     let d = psp_card(false);
     let a = App::boot(d.path());
     assert!(!a.relaunching());
@@ -73,6 +100,7 @@ fn without_ppsspp_a_psp_game_plays_on_the_core() {
 
 #[test]
 fn a_ppsspp_that_could_not_start_leaves_psp_games_to_the_core() {
+    let _alone = run_dir_lock();
     let d = psp_card(true);
     std::fs::write(d.path().join("System/PPSSPP/broken"), b"exit 127").unwrap();
     let mut a = App::boot(d.path());

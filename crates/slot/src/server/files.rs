@@ -311,7 +311,7 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     if !src.exists() {
         return Reply::error(404, "source not found");
     }
-    if dst.exists() && !same_inode(src, &dst) {
+    if dst.exists() && !same_file(src, &dst) {
         return Reply::error(409, "destination already exists");
     }
     if let Some(leaf) = to_segs.last() {
@@ -334,7 +334,7 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
 }
 
 pub fn move_path(src: &Path, dst: &Path) -> io::Result<()> {
-    if src.file_name() != dst.file_name() && same_inode(src, dst) {
+    if src.file_name() != dst.file_name() && same_file(src, dst) {
         rename_via_temp(src, dst, &|a, b| fs::rename(a, b))
     } else {
         fs::rename(src, dst)
@@ -370,6 +370,21 @@ pub fn rename_via_temp(
 #[cfg(not(unix))]
 pub(super) fn same_inode(_a: &Path, _b: &Path) -> bool {
     false
+}
+
+/// Whether two names of the card are one file, which is how a rename that only changes the case
+/// is told from a real clash. Off Unix there is no inode to compare: the two are one file when
+/// they resolve to the same path. Only the file moves here ask it that way: a game's rename
+/// carries its saves and lists along, and off Unix still refuses a name that exists.
+fn same_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        same_inode(a, b)
+    }
+    #[cfg(not(unix))]
+    {
+        matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+    }
 }
 
 #[cfg(unix)]
