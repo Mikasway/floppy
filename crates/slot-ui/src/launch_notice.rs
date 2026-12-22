@@ -1,0 +1,157 @@
+//! The words shown when a game cannot start: what is missing, by its exact name, and where to
+//! put it. Three lines in the middle of the screen, gone by themselves or at the next press.
+
+use slot_gfx::Canvas;
+use slot_store::Blocker;
+
+use crate::hud::HUD_INK;
+use crate::icon::{haloed, HALO_PX};
+use crate::{lettering, text, CartFace};
+
+/// How long the notice stays: time to read a file's name and a folder's.
+pub const NOTICE_HOLD_MS: crate::hud::Millis = 8_000;
+
+pub const NOTICE_W: u32 = 560;
+const TITLE_H: u32 = 44;
+const TITLE_PX: f32 = 32.0;
+const TITLE_MIN_PX: f32 = 20.0;
+const LINE_H: u32 = 30;
+const LINE_PX: f32 = 20.0;
+const LINE_MIN_PX: f32 = 12.0;
+/// Kept clear on each side of the widest line.
+const SIDE: f32 = 8.0;
+
+/// What the screen says of a game that cannot start. `title` and `advice` are English, put in
+/// the player's language as they are drawn; `named` is a file's own name and stays as it is.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LaunchNotice {
+    pub title: String,
+    pub named: String,
+    pub advice: String,
+}
+
+impl LaunchNotice {
+    /// The notice for what [`slot_store::check_game`] found: the first of them by name, the
+    /// others counted. None when nothing keeps the game from starting.
+    pub fn of(blockers: &[Blocker]) -> Option<LaunchNotice> {
+        let put_in = |folder: &str| format!("Put it in {folder}");
+        let (named, advice) = match blockers.first()? {
+            Blocker::Bios { any_of, folder } => (either(any_of), put_in(folder)),
+            Blocker::CueFile { file, folder, .. } => (file.clone(), put_in(folder)),
+            Blocker::M3uDisc { disc, folder, .. } => (disc.clone(), put_in(folder)),
+            Blocker::Unreadable { file, .. } => {
+                return Some(LaunchNotice {
+                    title: "This file can't be read".into(),
+                    named: file.clone(),
+                    advice: "Copy it to the card again".into(),
+                });
+            }
+        };
+        let missing = blockers
+            .iter()
+            .filter(|b| !matches!(b, Blocker::Unreadable { .. }))
+            .count();
+        let title = match missing {
+            1 => "A file is missing".to_string(),
+            n => format!("{n} files are missing"),
+        };
+        Some(LaunchNotice {
+            title,
+            named,
+            advice,
+        })
+    }
+}
+
+/// "neogeo.zip or aes.zip": any one of them will do.
+fn either(names: &[&str]) -> String {
+    let or = match crate::i18n::lang() {
+        crate::i18n::Lang::Fr => " ou ",
+        crate::i18n::Lang::En => " or ",
+    };
+    names.join(or)
+}
+
+fn widest(font: &fontdue::Font, layout: &text::Layout) -> f32 {
+    layout
+        .lines
+        .iter()
+        .map(|l| lettering::width(font, layout, l))
+        .fold(0.0, f32::max)
+}
+
+/// The file's name on one line at full size. Too long, the name is cut and its extension
+/// kept: "A VERY LONG NA...(TRACK 02).BIN" would hide which track, so the end goes last.
+fn named_line(font: &fontdue::Font, named: &str) -> text::Layout {
+    let room = NOTICE_W as f32 - 2.0 * SIDE;
+    let (name, ext) = match named.rsplit_once('.') {
+        Some((name, ext)) if !name.is_empty() && !ext.contains(' ') => (name, format!(".{ext}")),
+        _ => (named, String::new()),
+    };
+    let mut kept: Vec<char> = name.chars().collect();
+    let mut cut = "";
+    loop {
+        let name: String = kept.iter().collect();
+        let said = format!("{}{cut}{ext}", name.trim_end());
+        // Laid out with room to spare, then measured: fitting would cut the end of it.
+        let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, LINE_PX, LINE_PX);
+        if widest(font, &layout) <= room || kept.pop().is_none() {
+            return layout;
+        }
+        cut = "...";
+    }
+}
+
+fn layouts(font: &fontdue::Font, notice: &LaunchNotice) -> [text::Layout; 3] {
+    let room = NOTICE_W as f32 - 2.0 * SIDE;
+    [
+        lettering::fit(font, &notice.title, room, 1, TITLE_PX, TITLE_MIN_PX),
+        named_line(font, &notice.named),
+        lettering::fit(font, &notice.advice, room, 1, LINE_PX, LINE_MIN_PX),
+    ]
+}
+
+/// The three lines as they are drawn, in the player's language, cut where they had to be.
+pub fn launch_notice_lines(notice: &LaunchNotice) -> [String; 3] {
+    let Some(font) = text::label_font() else {
+        return Default::default();
+    };
+    layouts(font, notice).map(|l| l.lines.join(" "))
+}
+
+/// The widest of the three lines, in screen pixels.
+pub fn launch_notice_ink_width(notice: &LaunchNotice) -> f32 {
+    let Some(font) = text::label_font() else {
+        return 0.0;
+    };
+    layouts(font, notice)
+        .iter()
+        .map(|l| widest(font, l))
+        .fold(0.0, f32::max)
+}
+
+pub fn launch_notice_box() -> (u32, u32) {
+    (NOTICE_W + 2 * HALO_PX, TITLE_H + 2 * LINE_H + 2 * HALO_PX)
+}
+
+/// Where the notice sits: the middle of the screen, whatever its width.
+pub fn launch_notice_rect(canvas: Canvas) -> (f32, f32, f32, f32) {
+    let (w, h) = launch_notice_box();
+    let (w, h) = (w as f32, h as f32);
+    (canvas.centred(w).round(), ((canvas.h - h) / 2.0).round(), w, h)
+}
+
+pub fn launch_notice_face(notice: &LaunchNotice) -> CartFace {
+    let Some(font) = text::label_font() else {
+        return CartFace {
+            rgba: Vec::new(),
+            w: 0,
+            h: 0,
+        };
+    };
+    let [title, named, advice] = layouts(font, notice);
+    let mut cov = text::coverage(NOTICE_W, TITLE_H, &title);
+    cov.extend(text::coverage(NOTICE_W, LINE_H, &named));
+    cov.extend(text::coverage(NOTICE_W, LINE_H, &advice));
+    haloed(&cov, NOTICE_W, TITLE_H + 2 * LINE_H, HUD_INK)
+}

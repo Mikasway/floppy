@@ -1559,3 +1559,20 @@ msgstr ""
 
 msgid "card error"
 msgstr ""
+
+msgid "A file is missing"
+msgstr ""
+
+#. template
+msgid "{n} files are missing"
+msgstr ""
+
+msgid "This file can't be read"
+msgstr ""
+
+#. template
+msgid "Put it in {}"
+msgstr ""
+
+msgid "Copy it to the card again"
+msgstr ""

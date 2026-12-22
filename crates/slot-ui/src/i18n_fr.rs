@@ -482,6 +482,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("card full", "carte pleine"),
     ("read only", "lecture seule"),
     ("card error", "erreur carte"),
+    ("A file is missing", "Il manque un fichier"),
+    ("This file can't be read", "Fichier illisible"),
+    ("Copy it to the card again", "Copiez-le à nouveau sur la carte"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
@@ -523,4 +526,6 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("{} D Ago", "Il y a {} j"),
     ("{} Consoles", "{} consoles"),
     ("Achievements are on for {}.", "Succès activés pour {}."),
+    ("{n} files are missing", "Il manque {n} fichiers"),
+    ("Put it in {}", "À mettre dans {}"),
 ];
