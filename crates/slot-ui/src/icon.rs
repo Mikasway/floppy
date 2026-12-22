@@ -198,9 +198,11 @@ const CHECK: [&str; 9] = [
     "..#####......",
     "...###.......",
 ];
-const CHECK_INK: [u8; 3] = [0xff, 0xd2, 0x3f];
+/// Gold of the finished check, shared by everything else drawn in that gold.
+pub const CHECK_INK: [u8; 3] = [0xff, 0xd2, 0x3f];
 const CHECK_LIGHT: [u8; 3] = [0xff, 0xf0, 0x9a];
-const CHECK_SHADE: [u8; 3] = [0xd8, 0x96, 0x00];
+/// Darker gold along the lower edge of the finished check.
+pub const CHECK_SHADE: [u8; 3] = [0xd8, 0x96, 0x00];
 /// The dark rim round the check, and round everything else drawn in its gold.
 pub(crate) const CHECK_RIM: [u8; 3] = [0x2b, 0x1d, 0x00];
 

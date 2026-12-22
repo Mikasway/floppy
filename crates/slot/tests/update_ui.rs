@@ -4,13 +4,13 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, CLOCK_IS_SET};
-use slot::app::{App, Phase};
+use slot::app::{App, Phase, UpdateCart, UpdateScene, UPDATE_TRACK_TOP, UPDATE_TRACK_WIDTH};
 use slot::build_info::Build;
 use slot::core_picker::{CLOSE_MS, HOP_MS, OPEN_MS};
 use slot::update::{Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, SlotState};
-use slot_ui::QuickRow;
+use slot_ui::{Draw, QuickRow, TexId};
 use tempfile::TempDir;
 
 #[derive(Default)]
@@ -183,6 +183,103 @@ fn progress_counts_bytes_against_the_release_size() {
     assert_eq!(a.update_progress(), Some(0.25));
     jobs.send(&mut a, UpdateEvent::Progress(8_000));
     assert_eq!(a.update_progress(), Some(1.0));
+}
+
+#[test]
+fn floppy_updates_draw_the_logo_and_byte_progress_without_a_cart() {
+    let (_d, mut a, jobs) = on_updates();
+    let brand = TexId::from_raw(101);
+    let shell = TexId::from_raw(102);
+    let board = TexId::from_raw(103);
+    let boot = TexId::from_raw(104);
+    let cart = UpdateCart {
+        cart: shell,
+        interior: shell,
+        face: brand,
+    };
+    a.set_update_scene(UpdateScene {
+        carts: [cart; 2],
+        chip: board,
+        board,
+        logo: (boot, 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Available(vec![big_release()]));
+    advance(&mut a, 1_000);
+    let cartless = |a: &App| {
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        assert!(!draws.iter().any(|d| matches!(d,
+            Draw::Turned { tex, .. } | Draw::Tex { tex, .. } if *tex == shell || *tex == board)));
+        draws
+    };
+    let check = |a: &App| {
+        let draws = cartless(a);
+        assert!(draws.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if *tex == brand)));
+        draws
+    };
+    check(&a);
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Progress(2_000));
+    let draws = check(&a);
+    let rest = slot_ui::shelf_cart(a.canvas());
+    let track = (rest.w * UPDATE_TRACK_WIDTH).round();
+    let left = a.canvas().centred(track).round();
+    let top = (rest.y + rest.h * UPDATE_TRACK_TOP).round();
+    let widths: Vec<_> = draws.iter().filter_map(|d| match d {
+        Draw::Rect { x, y, w, h, .. } if (*x, *y, *h) == (left, top, 4.0) => Some(*w),
+        _ => None,
+    }).collect();
+    assert_eq!(widths, [track, (track * 0.25).round()]);
+    jobs.send(&mut a, UpdateEvent::Staged);
+    let mut crossfaded = false;
+    for _ in 0..120 {
+        advance(&mut a, 25);
+        a.update(0.025);
+        if a.relaunching() {
+            break;
+        }
+        if cartless(&a).iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
+            if *tex == boot && *alpha > 0.0 && *alpha < 1.0))
+        {
+            crossfaded = true;
+            break;
+        }
+    }
+    assert!(crossfaded, "the boot logo did not fade in");
+}
+
+#[test]
+fn update_offers_dim_the_unselected_item_even_when_their_shapes_differ() {
+    let (_d, mut a, _jobs) = offered_both();
+    let floppy = TexId::from_raw(101);
+    let baseos = TexId::from_raw(102);
+    let art = |tex| UpdateCart { cart: tex, interior: tex, face: tex };
+    a.set_update_scene(UpdateScene {
+        carts: [art(floppy), art(baseos)],
+        chip: baseos,
+        board: baseos,
+        logo: (floppy, 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    advance(&mut a, 1_000);
+    let opacities = |a: &App| {
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        [floppy, baseos].map(|wanted| {
+            draws.iter().find_map(|draw| match draw {
+                Draw::Tex { tex, alpha, .. } | Draw::Turned { tex, alpha, .. }
+                    if *tex == wanted => Some(*alpha),
+                _ => None,
+            }).expect("missing offer")
+        })
+    };
+    let [floppy_alpha, baseos_alpha] = opacities(&a);
+    assert!(floppy_alpha > baseos_alpha);
+    press(&mut a, Btn::Right);
+    let [floppy_alpha, baseos_alpha] = opacities(&a);
+    assert!(baseos_alpha > floppy_alpha);
 }
 
 #[test]
@@ -812,4 +909,132 @@ fn without_wifi_up_slot_does_not_look_for_updates() {
     let (_d, mut a, jobs) = on_shelf_with(false);
     wait(&mut a, slot::app::AUTO_UPDATE_EVERY_MS);
     assert!(jobs.asked().is_empty(), "it looked with no network");
+}
+
+/// Columns of a face that hold any opaque pixel: its first and one past its last.
+fn ink_columns(face: &slot_ui::CartFace) -> (f32, f32) {
+    let opaque = |x: u32| (0..face.h).any(|y| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
+    let first = (0..face.w).find(|&x| opaque(x)).unwrap();
+    let last = (0..face.w).rev().find(|&x| opaque(x)).unwrap();
+    (first as f32, (last + 1) as f32)
+}
+
+/// Left and right margins of what can be seen of the offers, from the faces' opaque columns.
+fn visible_offer_margins(panel: (u32, u32), offers: Vec<Release>, pick_baseos: bool) -> (f32, f32) {
+    let (_d, mut a, jobs) = on_updates();
+    a.set_panel(panel);
+    let (brand, shell) = (TexId::from_raw(101), TexId::from_raw(102));
+    a.set_update_scene(UpdateScene {
+        carts: [
+            UpdateCart {
+                cart: brand,
+                interior: brand,
+                face: brand,
+            },
+            UpdateCart {
+                cart: shell,
+                interior: TexId::from_raw(103),
+                face: TexId::from_raw(104),
+            },
+        ],
+        chip: TexId::from_raw(105),
+        board: TexId::from_raw(106),
+        logo: (TexId::from_raw(107), 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Available(offers));
+    if pick_baseos {
+        press(&mut a, Btn::Right);
+    }
+    advance(&mut a, 1_500);
+    let logo = ink_columns(&slot_ui::update_cart_face());
+    let cart = ink_columns(&slot_ui::baseos_cart_face());
+    let cart_w = slot_ui::CART_W as f32;
+    let mut draws = Vec::new();
+    a.draw(&mut draws);
+    let seen: Vec<(f32, f32)> = draws
+        .iter()
+        .filter_map(|d| match *d {
+            Draw::Tex { x, w, tex, .. } if tex == brand => {
+                Some((x + w * logo.0 / cart_w, x + w * logo.1 / cart_w))
+            }
+            Draw::Turned { x, w, tex, .. } if tex == shell => {
+                let inner = w * cart_w / (cart_w + 2.0 * slot_ui::TURN_PAD as f32);
+                let x = x + (w - inner) / 2.0;
+                Some((x + inner * cart.0 / cart_w, x + inner * cart.1 / cart_w))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(!seen.is_empty(), "no offer drawn");
+    let left = seen.iter().map(|s| s.0).fold(f32::MAX, f32::min);
+    let right = seen.iter().map(|s| s.1).fold(f32::MIN, f32::max);
+    (left, a.canvas().w - right)
+}
+
+#[test]
+fn the_offers_are_centred_on_what_can_be_seen_of_them() {
+    for panel in [(720, 480), (640, 480)] {
+        for (name, offers, pick_baseos) in [
+            ("Floppy alone", vec![big_release()], false),
+            ("BaseOS alone", vec![baseos()], false),
+            ("both, Floppy chosen", vec![big_release(), baseos()], false),
+            ("both, BaseOS chosen", vec![big_release(), baseos()], true),
+        ] {
+            let (left, right) = visible_offer_margins(panel, offers, pick_baseos);
+            assert!(
+                (left - right).abs() <= 1.0,
+                "{name} at {panel:?}: {left} px seen on the left, {right} on the right"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_closing_fade_never_shows_two_floppy_logos_at_once() {
+    let (_d, mut a, jobs) = on_updates();
+    let brand = TexId::from_raw(101);
+    let boot = TexId::from_raw(104);
+    let cart = UpdateCart {
+        cart: brand,
+        interior: brand,
+        face: brand,
+    };
+    a.set_update_scene(UpdateScene {
+        carts: [cart; 2],
+        chip: TexId::from_raw(103),
+        board: TexId::from_raw(103),
+        logo: (boot, 480, 320),
+        logo_ground: [0.0, 0.0, 0.0, 1.0],
+    });
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Available(vec![big_release()]));
+    advance(&mut a, 1_000);
+    press(&mut a, Btn::A);
+    jobs.send(&mut a, UpdateEvent::Staged);
+    let seen = |a: &App, wanted: TexId| {
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        draws.iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
+            if *tex == wanted && *alpha > 0.0))
+    };
+    let (mut brand_seen, mut boot_full) = (false, false);
+    for _ in 0..2_000 {
+        a.tick_ms(a.now() + 5);
+        a.update(0.005);
+        if a.relaunching() {
+            break;
+        }
+        let (b, l) = (seen(&a, brand), seen(&a, boot));
+        assert!(!(b && l), "both Floppy logos drawn at {} ms", a.now());
+        brand_seen |= b;
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        boot_full |= draws.iter().any(|d| matches!(d, Draw::Tex { tex, alpha, .. }
+            if *tex == boot && *alpha >= 1.0));
+    }
+    assert!(a.relaunching(), "never relaunched");
+    assert!(brand_seen, "the update logo was never drawn while closing");
+    assert!(boot_full, "the boot logo never fully faded in");
 }

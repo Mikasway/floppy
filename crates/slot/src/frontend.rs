@@ -2771,13 +2771,20 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
         let (logo, logo_ground) = bundled_logo();
         let (lw, lh) = (logo.w, logo.h);
         let mut up = |f: CartFace| compositor.create_texture(f.w, f.h, &f.rgba);
+        // The Slot update shows only its logo face, so the shell and interior
+        // textures would sit unused in video memory: share the face instead.
+        let slot_face = up(update_cart_face());
         let mut cart = |face: fn() -> CartFace, kind: crate::update::Kind| UpdateCart {
             cart: up(padded(&face(), TURN_PAD)),
             interior: up(slot_ui::cart_interior(&crate::app::cart_for(kind))),
             face: up(face()),
         };
         let carts = [
-            cart(update_cart_face, crate::update::Kind::Slot),
+            UpdateCart {
+                cart: slot_face,
+                interior: slot_face,
+                face: slot_face,
+            },
             cart(slot_ui::baseos_cart_face, crate::update::Kind::BaseOs),
         ];
         app.set_update_scene(UpdateScene {

@@ -998,11 +998,15 @@ fn the_update_scene_renders_each_moment() {
     wait(&mut f, &mut input, 400);
     assert_eq!(f.app().update_progress(), Some(0.47));
     let downloading = composed(&mut f, &mut c, "update-downloading");
-    let [r, g, b] = at(&downloading, 196, 250);
+    let rest = slot_ui::shelf_cart(f.app().canvas());
+    let y = (rest.y + rest.h * 0.76).round() as usize + 1;
+    let [r, g, b] = at(&downloading, OUT_W as usize / 2 - 60, y);
     assert!(
-        b > g + 30 && r > g,
-        "the open cart's back is not the shell's purple: {r},{g},{b}"
+        r > 210 && g > 155 && b < 125,
+        "the download progress is not gold: {r},{g},{b}"
     );
+    let [r, g, b] = at(&downloading, OUT_W as usize / 2 + 60, y);
+    assert!(r < 90 && g < 90 && b < 90, "the unfilled track is not dark");
     say(slot::update::UpdateEvent::Staged);
     wait(&mut f, &mut input, 150);
     composed(&mut f, &mut c, "update-closing");

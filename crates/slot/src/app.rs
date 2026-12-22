@@ -573,6 +573,11 @@ enum NetNotice {
     SignOutFailed,
 }
 
+/// Width of the update progress track, as a share of the cart picture.
+pub const UPDATE_TRACK_WIDTH: f32 = 0.56;
+/// Top of the update progress track, as a share of the cart picture height.
+pub const UPDATE_TRACK_TOP: f32 = 0.76;
+
 #[derive(Debug, Clone, Copy)]
 pub struct UpdateCart {
     pub cart: TexId,
@@ -14810,10 +14815,21 @@ impl App {
             (&self.update, self.update_inserting())
         {
             let screen = ((inserting - INSERT_S) / POWER_ON_S).clamp(0.0, 1.0);
-            if screen > 0.0 {
-                self.draw_update_logo(scene, screen, out);
-            }
             let kind = self.update_chosen().unwrap_or(Kind::Slot);
+            if kind == Kind::Slot {
+                // One Floppy logo at a time: the update's leaves before the boot one comes in.
+                let leaving = (1.0 - 2.0 * screen).max(0.0);
+                if leaving > 0.0 {
+                    self.draw_update_brand(scene, slot_ui::shelf_cart(canvas), leaving, out);
+                }
+                if screen > 0.0 {
+                    self.draw_update_logo(scene, screen, (2.0 * screen - 1.0).max(0.0), out);
+                }
+                return;
+            }
+            if screen > 0.0 {
+                self.draw_update_logo(scene, screen, screen, out);
+            }
             let cart = cart_for(kind);
             SlotChrome {
                 cart: &cart,
@@ -14842,7 +14858,7 @@ impl App {
                 let drop = 1.0 + (k + 1.0) * u * u * u + k * u * u;
                 let phase =
                     (t - UPDATE_DROP_MS as f32).max(0.0) / UPDATE_BOB_MS * std::f32::consts::TAU;
-                let rests = match offers.len() {
+                let boxes: Vec<Placed> = match offers.len() {
                     1 => vec![rest],
                     n => {
                         let scales: Vec<f32> = (0..n)
@@ -14864,6 +14880,28 @@ impl App {
                             .collect()
                     }
                 };
+                // The Floppy logo fills only the middle of its box, so centre what is seen.
+                let ink = |kind: Kind| match kind {
+                    Kind::Slot => slot_ui::update_cart_ink(),
+                    Kind::BaseOs => slot_ui::baseos_cart_ink(),
+                };
+                let seen = offers.iter().zip(&boxes).map(|(offer, at)| {
+                    let [first, past] = ink(offer.kind);
+                    (at.x + at.w * first, at.x + at.w * past)
+                });
+                let (left, right) =
+                    seen.fold((f32::MAX, f32::MIN), |(l, r), (a, b)| (l.min(a), r.max(b)));
+                let shift = match offers.len() {
+                    1 => 0.0,
+                    _ => canvas.w / 2.0 - (left + right) / 2.0,
+                };
+                let rests: Vec<Placed> = boxes
+                    .into_iter()
+                    .map(|at| Placed {
+                        x: at.x + shift,
+                        ..at
+                    })
+                    .collect();
                 let back = match self.update_back {
                     true => ease(((t - UPDATE_DROP_MS as f32) / UPDATE_BACK_MS).clamp(0.0, 1.0)),
                     false => 1.0,
@@ -14880,7 +14918,7 @@ impl App {
                     };
                     let alpha = match i == *chosen {
                         true => 1.0,
-                        false => back,
+                        false => back * 0.48,
                     };
                     let (bob, sway) = match i == *chosen {
                         true => (
@@ -14889,16 +14927,27 @@ impl App {
                         ),
                         false => (0.0, 0.0),
                     };
-                    let y = at.y - (at.y + at.h) * (1.0 - drop) - bob;
-                    let cart = scene.carts[offer.kind.index()];
-                    self.draw_update_cart(cart, Placed { y, ..at }, sway, alpha, out);
+                    if offer.kind == Kind::Slot {
+                        self.draw_update_brand(scene, at, alpha * drop.clamp(0.0, 1.0), out);
+                    } else {
+                        let y = at.y - (at.y + at.h) * (1.0 - drop) - bob;
+                        let cart = scene.carts[offer.kind.index()];
+                        self.draw_update_cart(cart, Placed { y, ..at }, sway, alpha, out);
+                    }
                 }
             }
             Some(
                 UpdateState::Downloading(..)
                 | UpdateState::Cancelling(..)
                 | UpdateState::Closing(_),
-            ) => self.draw_update_open(scene, self.update_openness(), out),
+            ) => {
+                if self.update_chosen() == Some(Kind::Slot) {
+                    self.draw_update_brand(scene, rest, 1.0, out);
+                    self.draw_update_progress(rest, out);
+                } else {
+                    self.draw_update_open(scene, self.update_openness(), out);
+                }
+            }
             _ => {}
         }
         slot_ui::draw_slot_front(canvas, self.slot_faces, 1.0, out);
@@ -14931,7 +14980,7 @@ impl App {
         }
     }
 
-    fn draw_update_logo(&self, scene: UpdateScene, alpha: f32, out: &mut Vec<Draw>) {
+    fn draw_update_logo(&self, scene: UpdateScene, ground: f32, alpha: f32, out: &mut Vec<Draw>) {
         let canvas = self.canvas();
         let [r, g, b, _] = scene.logo_ground;
         out.push(Draw::Rect {
@@ -14939,7 +14988,7 @@ impl App {
             y: 0.0,
             w: canvas.w,
             h: self.canvas().h,
-            colour: [r, g, b, alpha],
+            colour: [r, g, b, ground],
         });
         let (tex, w, h) = scene.logo;
         out.push(Draw::Tex {
@@ -14950,6 +14999,34 @@ impl App {
             tex,
             alpha,
         });
+    }
+
+    fn draw_update_brand(&self, scene: UpdateScene, at: Placed, alpha: f32, out: &mut Vec<Draw>) {
+        out.push(Draw::Tex {
+            x: at.x.round(),
+            y: at.y.round(),
+            w: at.w.round(),
+            h: at.h.round(),
+            tex: scene.carts[Kind::Slot.index()].face,
+            alpha,
+        });
+    }
+
+    fn draw_update_progress(&self, at: Placed, out: &mut Vec<Draw>) {
+        let w = (at.w * UPDATE_TRACK_WIDTH).round();
+        let x = self.canvas().centred(w).round();
+        let y = (at.y + at.h * UPDATE_TRACK_TOP).round();
+        let gold = |c: [u8; 3]| [c[0], c[1], c[2], 255].map(|v| v as f32 / 255.0);
+        let filled = (w * self.update_progress().unwrap_or(0.0)).round();
+        for (w, y, h, colour) in [
+            (w, y, 4.0, [0.20, 0.23, 0.26, 1.0]),
+            (filled, y, 4.0, gold(slot_ui::CHECK_INK)),
+            (filled, y + 3.0, 1.0, gold(slot_ui::CHECK_SHADE)),
+        ] {
+            if w > 0.0 {
+                out.push(Draw::Rect { x, y, w, h, colour });
+            }
+        }
     }
 
     fn draw_update_cart(
