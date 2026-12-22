@@ -351,8 +351,8 @@ fn ds_dropped() -> &'static [usize] {
     static P: OnceLock<Vec<usize>> = OnceLock::new();
     P.get_or_init(|| {
         const PITCHES: std::ops::Range<usize> = 309..309 + 6 * 16;
-        const FLAT_LEFT: std::ops::Range<usize> = 256..262;
-        const FLAT_RIGHT: std::ops::Range<usize> = 459..464;
+        const FLAT_LEFT: std::ops::Range<usize> = 256..261;
+        const FLAT_RIGHT: std::ops::Range<usize> = 459..465;
         let dropped: Vec<usize> = FLAT_LEFT.chain(PITCHES).chain(FLAT_RIGHT).collect();
         let (left, right) = MOUTH_SPAN;
         assert_eq!(dropped.len(), (right - left) - DS_MOUTH_W as usize);
