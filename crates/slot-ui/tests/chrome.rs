@@ -753,3 +753,64 @@ fn a_clear_carts_board_goes_into_the_slot_and_comes_out_with_it() {
         }
     }
 }
+
+#[test]
+fn pixel_slot_has_32_centered_contacts_in_both_themes() {
+    for (back, front, plugged) in [
+        (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel(), slot_ui::slot_plugged_pixel()),
+        (
+            slot_ui::slot_back_light_pixel(),
+            slot_ui::slot_front_light_pixel(),
+            slot_ui::slot_plugged_light_pixel(),
+        ),
+    ] {
+        let w = slot_ui::SLOT_W as usize;
+        let y = 14;
+        let contacts: Vec<_> = (0..w)
+            .filter(|&x| {
+                let i = (y * w + x) * 4;
+                back[i..i + 3] == slot_ui::CHECK_INK && back[i + 3] == 255 && front[i + 3] == 0
+            })
+            .collect();
+        let expected: Vec<_> = (0..32).flat_map(|i| [266 + i * 6, 267 + i * 6]).collect();
+        assert_eq!(contacts, expected);
+        let shade = |x: usize| {
+            let i = (18 * w + x) * 4;
+            back[i..i + 3] == slot_ui::CHECK_SHADE
+        };
+        assert!(expected.iter().all(|&x| shade(x)), "the pins keep the check's darker gold");
+        assert!(plugged.chunks_exact(4).all(|p| p[3] == 255));
+    }
+}
+
+/// Every pin of the slot, in either style and theme, RG DS+ included, is the gold of the
+/// Finished check: its ink, or its shade underneath. Nothing warm in the bar is any other colour.
+#[test]
+fn every_slot_pin_is_the_finished_check_gold() {
+    let gold = [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE];
+    #[allow(unused_mut)]
+    let mut faces: Vec<(&str, &[u8])> = vec![
+        ("normal dark", slot_ui::slot_back()),
+        ("normal light", slot_ui::slot_back_light()),
+        ("pixel dark", slot_ui::slot_back_pixel()),
+        ("pixel light", slot_ui::slot_back_light_pixel()),
+    ];
+    #[cfg(feature = "nds")]
+    faces.extend([
+        ("ds normal dark", slot_ui::ds_slot_back()),
+        ("ds normal light", slot_ui::ds_slot_back_light()),
+        ("ds pixel dark", slot_ui::ds_slot_back_pixel()),
+        ("ds pixel light", slot_ui::ds_slot_back_light_pixel()),
+    ]);
+    for (name, face) in faces {
+        let mut pins = 0;
+        for p in face.chunks_exact(4).filter(|p| p[3] > 0) {
+            let warm = p[0] as i32 - p[2] as i32 > 60 && p[0] >= p[1];
+            if warm {
+                assert!(gold.contains(&[p[0], p[1], p[2]]), "{name}: a pin pixel {p:?}");
+                pins += 1;
+            }
+        }
+        assert!(pins > 0, "{name} has no pins");
+    }
+}

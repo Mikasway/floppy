@@ -1,9 +1,11 @@
-use crate::bitmaps::{button_legend, ButtonLegend};
+use crate::bitmaps::{alpha_rows, button_legend, ButtonLegend, SLOT_H};
 use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use crate::icon::{Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
-use crate::plate::{blit, word_face, word_ink, UndoFace, CAP_GAP, HINT_EDGE};
+use crate::plate::{
+    blit, hud_word, pixel_footer_word, word_face, word_ink, UndoFace, HINT_EDGE,
+};
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
 use crate::text;
@@ -1912,12 +1914,13 @@ pub fn fetch_legends(ink: [u8; 3]) -> UndoFace {
 
 fn small_button(which: ButtonLegend) -> UndoFace {
     let (src, w, h) = button_legend(which);
-    let side = PRINT_STOP_BUTTON;
-    let rgba = crate::art::cover_rgba(src, w, h, side, side).unwrap_or_default();
+    // The V3 glyph keeps its whole two-pixel grid: cropped to its ink, never resampled.
+    let rows = alpha_rows(src, w).unwrap_or(0..h);
+    let stride = (w * 4) as usize;
     UndoFace {
-        rgba,
-        w: side,
-        h: side,
+        rgba: src[rows.start as usize * stride..rows.end as usize * stride].to_vec(),
+        w,
+        h: rows.end - rows.start,
     }
 }
 
@@ -1935,8 +1938,6 @@ pub fn small_prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] 
 pub fn fetch_skip_legend(ink: [u8; 3]) -> UndoFace {
     with_hint(button_face(ButtonLegend::X), "Skip", Some(ink), false)
 }
-
-const PRINT_STOP_BUTTON: u32 = 24;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudioGlyph {
@@ -1974,22 +1975,46 @@ pub fn prompt_legends(ink: [u8; 3], no: &str, yes: &str) -> [UndoFace; 2] {
 }
 
 /// `hint_on_right` puts the word after the button, for a legend parked on the left of the footer.
-fn with_hint(button: UndoFace, label: &str, ink: Option<[u8; 3]>, hint_on_right: bool) -> UndoFace {
-    let word = match ink {
-        Some(ink) => word_ink(label, ink),
-        None => word_face(label),
+pub(crate) fn with_hint(
+    button: UndoFace,
+    label: &str,
+    ink: Option<[u8; 3]>,
+    hint_on_right: bool,
+) -> UndoFace {
+    let word = match (text::pixel(), button.h, ink) {
+        (true, SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (true, _, Some(ink)) => hud_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (_, _, Some(ink)) => word_ink(label, ink),
+        // No caller passes no ink: such a word keeps the plain face, pixel mode or not.
+        (_, _, None) => word_face(label),
     };
-    let w = button.w + CAP_GAP + word.w + HINT_EDGE;
+    let gap = crate::plate::footer_gap(button.h);
+    let w = button.w + gap + word.w + HINT_EDGE;
     let h = button.h;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let text_y = h.saturating_sub(word.h) / 2;
     let (button_x, text_x) = match hint_on_right {
-        true => (0, button.w + CAP_GAP),
-        false => (word.w + CAP_GAP, 0),
+        true => (0, button.w + gap),
+        false => (word.w + gap, 0),
     };
     blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
+    let text_y = match (text::pixel(), button.h, ink) {
+        // The normal word's box keeps its line height: centre its capitals on the button instead.
+        (false, SLOT_H, Some(ink)) => capitals_on_button(&button, word.h, ink),
+        _ => None,
+    }
+    .unwrap_or(h.saturating_sub(word.h) / 2);
     blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
     UndoFace { rgba, w, h }
+}
+
+/// Where a normal-style word `word_h` tall goes so its capitals stand centred on the button's
+/// ink: the capitals of an H in the same face, so accents and descenders keep the baseline.
+fn capitals_on_button(button: &UndoFace, word_h: u32, ink: [u8; 3]) -> Option<u32> {
+    let cap = word_ink("H", ink);
+    let (button, cap) = (alpha_rows(&button.rgba, button.w)?, alpha_rows(&cap.rgba, cap.w)?);
+    let y = (button.start + button.end) as i32 - (cap.start + cap.end) as i32;
+    let y = (y + y.signum()) / 2;
+    (y >= 0 && y as u32 + word_h <= SLOT_H).then_some(y as u32)
 }
 
 pub(crate) fn button_face(which: ButtonLegend) -> UndoFace {

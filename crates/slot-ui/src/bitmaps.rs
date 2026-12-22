@@ -4,6 +4,7 @@ use slot_gfx::OUT_W;
 use slot_store::Platform;
 
 use crate::art::decode_png_bytes;
+use crate::icon::{CHECK_INK, CHECK_SHADE};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Mould {
@@ -33,6 +34,19 @@ pub const GB_CHIP_H: u32 = 92;
 pub const SLOT_W: u32 = OUT_W;
 pub const SLOT_H: u32 = 52;
 const SLOT_TRIM_H: u32 = 6;
+
+/// Top of the visible ink, centred between the trim and the bottom of the footer.
+pub(crate) fn pixel_footer_y(ink_h: u32) -> u32 {
+    SLOT_TRIM_H + (SLOT_H - SLOT_TRIM_H - ink_h) / 2
+}
+
+pub(crate) fn alpha_rows(rgba: &[u8], width: u32) -> Option<std::ops::Range<u32>> {
+    let mut rows = rgba.chunks_exact((width * 4) as usize);
+    let painted = |row: &[u8]| row.chunks_exact(4).any(|pixel| pixel[3] != 0);
+    let first = rows.clone().position(painted)?;
+    let last = rows.rposition(painted).expect("first painted row exists");
+    Some(first as u32..last as u32 + 1)
+}
 pub const PORT_W: u32 = OUT_W;
 pub const PORT_H: u32 = SLOT_H;
 pub const PLUG_W: u32 = 92;
@@ -326,17 +340,32 @@ pub fn chip() -> &'static [u8] {
 #[cfg(feature = "nds")]
 const MOUTH_SPAN: (usize, usize) = (232, 488);
 #[cfg(feature = "nds")]
-const MOUTH_CUTS: [(usize, usize); 2] = [(276, 329), (391, 445)];
-#[cfg(feature = "nds")]
 pub const DS_MOUTH_W: u32 = 149;
+
+/// Columns of the mouth the RG DS+ slot leaves out: six whole pin pitches (a pin and the gap
+/// after it) from the stretch where the slot's four faces only repeat, so the pins left keep
+/// their 6 px and their 16 px pitch, then a few columns of the flat runs either side of the pins,
+/// so the pins stay centred in the narrowed mouth. Spreading single columns broke the pins.
+#[cfg(feature = "nds")]
+fn ds_dropped() -> &'static [usize] {
+    static P: OnceLock<Vec<usize>> = OnceLock::new();
+    P.get_or_init(|| {
+        const PITCHES: std::ops::Range<usize> = 309..309 + 6 * 16;
+        const FLAT_LEFT: std::ops::Range<usize> = 256..261;
+        const FLAT_RIGHT: std::ops::Range<usize> = 459..465;
+        let dropped: Vec<usize> = FLAT_LEFT.chain(PITCHES).chain(FLAT_RIGHT).collect();
+        let (left, right) = MOUTH_SPAN;
+        assert_eq!(dropped.len(), (right - left) - DS_MOUTH_W as usize);
+        dropped
+    })
+}
 
 #[cfg(feature = "nds")]
 fn narrowed(src: &[u8]) -> Vec<u8> {
     let w = SLOT_W as usize;
     let (left, right) = MOUTH_SPAN;
-    let kept: Vec<usize> = (left..right)
-        .filter(|x| !MOUTH_CUTS.iter().any(|(a, b)| (*a..*b).contains(x)))
-        .collect();
+    let dropped = ds_dropped();
+    let kept: Vec<usize> = (left..right).filter(|x| !dropped.contains(x)).collect();
     let start = (left + right - kept.len()) / 2;
     let gap = start - left;
     let mut out = src.to_vec();
@@ -385,6 +414,141 @@ pub fn ds_slot_front_light() -> &'static [u8] {
 pub fn slot_back() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     load(SLOT_BACK_DARK_PNG, SLOT_W, SLOT_H, &P)
+}
+
+#[derive(Clone, Copy)]
+enum PixelSlotLayer {
+    Back,
+    Front,
+    Plugged,
+}
+
+/// Mouth of the V3 slot on its two-pixel grid: first and last inside columns.
+const PIXEL_MOUTH: (i32, i32) = (118, 241);
+/// The RG DS+ mouth: the same slot, narrowed round the DS card to [`DS_MOUTH_W`] wide.
+#[cfg(feature = "nds")]
+const PIXEL_DS_MOUTH: (i32, i32) = (143, 216);
+
+/// The V3 slot uses the same two-pixel grid as the pixel footer legends.
+fn pixel_slot(light: bool, layer: PixelSlotLayer, (left, right): (i32, i32)) -> Vec<u8> {
+    const SCOOP_INSETS: [i32; 7] = [0, 1, 2, 4, 7, 11, 16];
+    const EDGE: [u8; 3] = [0x12, 0x11, 0x16];
+    const WALL: [u8; 3] = [0x4e, 0x59, 0x55];
+    let (bar, highlight, trim) = if light {
+        ([0xa8, 0xaa, 0xaa], [0xc9, 0xcc, 0xcc], [0xbc, 0xbe, 0xbe])
+    } else {
+        ([0x24, 0x24, 0x29], [0x71, 0x76, 0x79], [0x4d, 0x4d, 0x57])
+    };
+    let inside = |x: i32, y: i32| match y {
+        1..=12 => (left..=right).contains(&x),
+        13..=19 => {
+            let inset = SCOOP_INSETS[(y - 13) as usize];
+            (left + 17 + inset..=right - 17 - inset).contains(&x)
+        }
+        _ => false,
+    };
+    let outline = |x, y| {
+        y > 0 && !inside(x, y)
+            && (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1))
+    };
+    let mut rgba = vec![0; (SLOT_W * SLOT_H * 4) as usize];
+    for y in 0..SLOT_H as i32 / 2 {
+        for x in 0..SLOT_W as i32 / 2 {
+            let in_mouth = inside(x, y);
+            let edge = outline(x, y);
+            let colour = match layer {
+                PixelSlotLayer::Back if in_mouth => {
+                    let pin = (left + 15..=right - 15).contains(&x)
+                        && (2 * x - left - right).rem_euclid(3) == 0;
+                    match (y, pin) {
+                        (7 | 8, true) => CHECK_INK,
+                        (9, true) => CHECK_SHADE,
+                        (13.., _) => [0x0e, 0x0e, 0x0d],
+                        (_, _) if x == left || x == right => WALL,
+                        (1, _) => [0x3c, 0x33, 0x31],
+                        (2 | 3, _) => WALL,
+                        _ => [0x1e, 0x1d, 0x1b],
+                    }
+                }
+                PixelSlotLayer::Back => continue,
+                PixelSlotLayer::Front if in_mouth => continue,
+                PixelSlotLayer::Front if edge => EDGE,
+                PixelSlotLayer::Front
+                    if y > 2 && (left..=right).contains(&x) && outline(x, y - 1) =>
+                {
+                    highlight
+                }
+                _ => match y {
+                    0 => EDGE,
+                    1 => highlight,
+                    2 => trim,
+                    _ => bar,
+                },
+            };
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let i = (((y * 2 + dy) * SLOT_W as i32 + x * 2 + dx) * 4) as usize;
+                    rgba[i..i + 4].copy_from_slice(&[colour[0], colour[1], colour[2], 255]);
+                }
+            }
+        }
+    }
+    bleed(&mut rgba, SLOT_W, SLOT_H);
+    rgba
+}
+
+pub fn slot_back_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_MOUTH))
+}
+
+pub fn slot_back_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_MOUTH))
+}
+
+pub fn slot_front_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_MOUTH))
+}
+
+pub fn slot_front_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_MOUTH))
+}
+
+pub fn slot_plugged_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Plugged, PIXEL_MOUTH))
+}
+
+pub fn slot_plugged_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Plugged, PIXEL_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_back_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_front_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_back_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
+}
+
+#[cfg(feature = "nds")]
+pub fn ds_slot_front_light_pixel() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
 }
 
 pub fn slot_back_light() -> &'static [u8] {
@@ -522,66 +686,71 @@ pub(crate) enum ButtonLegend {
     Down,
 }
 
-const BUTTON_LEGEND_PNG: [&[u8]; 13] = [
-    include_bytes!("../../../assets/buttonlegend_round_a.png"),
-    include_bytes!("../../../assets/buttonlegend_round_b.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_left.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_right.png"),
-    include_bytes!("../../../assets/buttonlegend_long_select.png"),
-    include_bytes!("../../../assets/buttonlegend_round_x.png"),
-    include_bytes!("../../../assets/buttonlegend_round_y.png"),
-    include_bytes!("../../../assets/buttonlegend_square_l1.png"),
-    include_bytes!("../../../assets/buttonlegend_square_r1.png"),
-    include_bytes!("../../../assets/buttonlegend_long_start.png"),
-    include_bytes!("../../../assets/buttonlegend_round_menu.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_up.png"),
-    include_bytes!("../../../assets/buttonlegend_dpad_down.png"),
-];
-
-pub(crate) fn button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
-    static ALL: OnceLock<Vec<(Vec<u8>, u32, u32)>> = OnceLock::new();
-    let all = ALL.get_or_init(|| {
-        BUTTON_LEGEND_PNG
+/// V3 direction C glyphs in ButtonLegend order, on a one-pixel source grid.
+fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
+    const WIDTHS: [u32; 13] = [15, 15, 15, 15, 48, 15, 15, 21, 21, 43, 15, 15, 15];
+    const ROW_H: u32 = 15;
+    // SELECT, the widest pill, fills its cell: one empty source column each side keeps it off the
+    // screen edge as the round buttons are. START stays as it is: the Visibility row would shrink.
+    const PAD: [u32; 13] = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+    static FACES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+    let index = which as usize;
+    let width = WIDTHS[index] + 2 * PAD[index];
+    let faces = FACES.get_or_init(|| {
+        let (atlas, stride, height) =
+            decode_png_bytes(include_bytes!("../../../assets/buttonlegend_pixel_v3.png"))
+                .expect("the V3 button atlas decodes");
+        assert_eq!(height, ROW_H * WIDTHS.len() as u32);
+        assert!(stride >= WIDTHS.into_iter().max().unwrap_or(0), "the atlas holds its widest glyph");
+        WIDTHS
             .iter()
             .enumerate()
-            .map(|(index, bytes)| {
-                let (mut src, w, h) = decode_png_bytes(bytes).expect("a button legend decodes");
-                let top_colors = [([123, 38, 46], [226, 98, 99]), ([153, 113, 36], [255, 215, 107])];
-                if let Some((edge, highlight)) = top_colors.get(index) {
-                    // A and B have their own bevel, separate from the gray slot trim.
-                    for pixel in src.chunks_exact_mut(4).take((w * 8) as usize) {
-                        match pixel {
-                            [35, 34, 34, 255] => pixel[..3].copy_from_slice(edge),
-                            [201, 204, 204, 255] => pixel[..3].copy_from_slice(highlight),
-                            _ => {}
-                        }
+            .map(|(index, &width)| {
+                let pad = PAD[index];
+                let w = (width + 2 * pad) * 2;
+                let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
+                let stride_bytes = (stride * 4) as usize;
+                let start = index * ROW_H as usize * stride_bytes;
+                let glyph = &atlas[start..start + ROW_H as usize * stride_bytes];
+                let rows = alpha_rows(glyph, stride).expect("button atlas row contains a glyph");
+                let ink_h = (rows.end - rows.start) * 2;
+                let top = pixel_footer_y(ink_h);
+                for y in 0..ink_h {
+                    for x in 2 * pad..w - 2 * pad {
+                        let from = (((rows.start + y / 2) * stride + x / 2 - pad) * 4) as usize;
+                        let to = (((top + y) * w + x) * 4) as usize;
+                        rgba[to..to + 4].copy_from_slice(&glyph[from..from + 4]);
                     }
                 }
-                let mut rgba = fit_footer_button(&src, w, h);
                 bleed(&mut rgba, w, SLOT_H);
-                (rgba, w, SLOT_H)
+                rgba
             })
             .collect()
     });
-    let (rgba, w, h) = &all[which as usize];
-    (rgba, *w, *h)
+    (&faces[index], width * 2, SLOT_H)
 }
 
-fn fit_footer_button(src: &[u8], w: u32, h: u32) -> Vec<u8> {
-    let room = SLOT_H - SLOT_TRIM_H;
-    let height = (room - 2).min(h);
-    let top = SLOT_TRIM_H + (room - height) / 2;
-    let width = (w * height + h / 2) / h;
-    let left = (w - width) / 2;
-    let mut rgba = vec![0; (w * SLOT_H * 4) as usize];
-    for y in 0..height {
-        let sy = (2 * y + 1) * h / (2 * height);
-        for x in 0..width {
-            let sx = (2 * x + 1) * w / (2 * width);
-            let from = ((sy * w + sx) * 4) as usize;
-            let to = (((top + y) * w + left + x) * 4) as usize;
-            rgba[to..to + 4].copy_from_slice(&src[from..from + 4]);
+/// Every button legend, pixel style or not, is the V3 glyph drawn at 2x: the normal style keeps
+/// its own lettering beside the same buttons.
+pub(crate) fn button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
+    pixel_button_legend(which)
+}
+
+#[cfg(test)]
+mod pixel_legend_tests {
+    use super::*;
+
+    #[test]
+    fn every_button_has_a_v3_glyph_including_menu() {
+        for which in [ButtonLegend::A, ButtonLegend::Menu, ButtonLegend::Start, ButtonLegend::Down] {
+            let (rgba, w, h) = pixel_button_legend(which);
+            assert_eq!(h, SLOT_H);
+            let rows = alpha_rows(rgba, w).expect("the glyph is drawn");
+            assert_eq!(rows.start + rows.end, SLOT_H + SLOT_TRIM_H, "centred below the trim");
         }
+        let (menu, w, _) = pixel_button_legend(ButtonLegend::Menu);
+        assert_eq!(w, 30);
+        let white = menu.chunks_exact(4).filter(|p| p == &[255, 255, 255, 255]).count();
+        assert_eq!(white, 13 * 4, "the M is thirteen source pixels, each drawn 2x2");
     }
-    rgba
 }

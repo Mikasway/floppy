@@ -16,7 +16,8 @@ use slot_ui::{
     quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
-    repair_legends, slot_back, slot_back_light, slot_front, slot_front_light, socket_face,
+    repair_legends, slot_back, slot_back_light, slot_back_light_pixel, slot_back_pixel,
+    slot_front, slot_front_light, slot_front_light_pixel, slot_front_pixel, socket_face,
     socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
     update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
@@ -788,21 +789,24 @@ impl Frontend {
             tick.h,
         );
         self.session.app_mut().set_shot_tick_face(tick);
-        let clock_legends = [false, true].map(|light| {
-            slot_ui::clock_legend_faces(footer_ink(light))
-                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
-        });
+        let mut inks = Vec::new();
+        let mut legend_tex = |f: UndoFace| {
+            let tex = compositor.create_texture(f.w, f.h, &f.rgba);
+            inks.extend(slot_ui::legend_ink(&f).map(|ink| (tex, ink)));
+            (tex, f.w)
+        };
+        let clock_legends =
+            [false, true].map(|light| slot_ui::clock_legend_faces(footer_ink(light)).map(&mut legend_tex));
         self.session.app_mut().set_clock_legend_faces(clock_legends);
+        let picking =
+            [false, true].map(|light| slot_ui::picking_legend_faces(footer_ink(light)).map(&mut legend_tex));
+        self.session.app_mut().set_picking_faces(picking);
+        self.session.app_mut().note_legend_inks(inks);
         let title = menu_face("Set the clock");
         let tex = compositor.create_texture(title.w, title.h, &title.rgba);
         self.session
             .app_mut()
             .set_clock_title_face((tex, title.w, title.h));
-        let picking = [false, true].map(|light| {
-            slot_ui::picking_legend_faces(footer_ink(light))
-                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
-        });
-        self.session.app_mut().set_picking_faces(picking);
         let heart = slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK);
         let id = compositor.create_texture_nearest(heart.w, heart.h, &heart.rgba);
         self.session.app_mut().set_heart_face(id, heart.w, heart.h);
@@ -827,39 +831,76 @@ impl Frontend {
         self.session
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
+        let pixel = slot_ui::text::pixel();
         let slot = {
             let mut upload =
-                |bytes: &[u8]| compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes);
-            [
-                [upload(slot_back()), upload(slot_front())],
-                [upload(slot_back_light()), upload(slot_front_light())],
-            ]
+                |bytes: &[u8]| {
+                    if pixel {
+                        compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                    } else {
+                        compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                    }
+                };
+            if pixel {
+                [
+                    [upload(slot_back_pixel()), upload(slot_front_pixel())],
+                    [upload(slot_back_light_pixel()), upload(slot_front_light_pixel())],
+                ]
+            } else {
+                [
+                    [upload(slot_back()), upload(slot_front())],
+                    [upload(slot_back_light()), upload(slot_front_light())],
+                ]
+            }
         };
         #[cfg(feature = "nds")]
         let ds_slot = {
-            let mut upload =
-                |bytes: &[u8]| compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes);
-            Some([
+            let mut upload = |bytes: &[u8]| {
+                if pixel {
+                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                } else {
+                    compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+                }
+            };
+            Some(if pixel {
                 [
-                    upload(slot_ui::ds_slot_back()),
-                    upload(slot_ui::ds_slot_front()),
-                ],
+                    [
+                        upload(slot_ui::ds_slot_back_pixel()),
+                        upload(slot_ui::ds_slot_front_pixel()),
+                    ],
+                    [
+                        upload(slot_ui::ds_slot_back_light_pixel()),
+                        upload(slot_ui::ds_slot_front_light_pixel()),
+                    ],
+                ]
+            } else {
                 [
-                    upload(slot_ui::ds_slot_back_light()),
-                    upload(slot_ui::ds_slot_front_light()),
-                ],
-            ])
+                    [
+                        upload(slot_ui::ds_slot_back()),
+                        upload(slot_ui::ds_slot_front()),
+                    ],
+                    [
+                        upload(slot_ui::ds_slot_back_light()),
+                        upload(slot_ui::ds_slot_front_light()),
+                    ],
+                ]
+            })
         };
         #[cfg(not(feature = "nds"))]
         let ds_slot = None;
-        let plugged = [
-            compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, slot_ui::slot_plugged()),
-            compositor.create_texture(
-                slot_ui::SLOT_W,
-                slot_ui::SLOT_H,
-                slot_ui::slot_plugged_light(),
-            ),
-        ];
+        let plugged = [false, true].map(|light| {
+            let bytes = match (pixel, light) {
+                (true, false) => slot_ui::slot_plugged_pixel(),
+                (true, true) => slot_ui::slot_plugged_light_pixel(),
+                (false, false) => slot_ui::slot_plugged(),
+                (false, true) => slot_ui::slot_plugged_light(),
+            };
+            if pixel {
+                compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+            } else {
+                compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
+            }
+        });
         let dark_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(false));
         let light_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(true));
         let bolt = [
@@ -1052,9 +1093,12 @@ impl Frontend {
             .map(|v| v.map(&mut up))
             .collect();
         let descriptions = faces.descriptions.map(&mut up);
+        let mut inks = Vec::new();
         let mut pack_legend = |faces: [UndoFace; 8]| {
             faces.map(|f| {
+                let ink = slot_ui::legend_ink(&f);
                 let (tex, w, _) = up(f);
+                inks.extend(ink.map(|ink| (tex, ink)));
                 (tex, w)
             })
         };
@@ -1066,7 +1110,9 @@ impl Frontend {
             faces
                 .into_iter()
                 .map(|f| {
+                    let ink = slot_ui::legend_ink(&f);
                     let (tex, w, _) = up(f);
+                    inks.extend(ink.map(|ink| (tex, ink)));
                     (tex, w)
                 })
                 .collect()
@@ -1093,6 +1139,7 @@ impl Frontend {
             look.applied = None;
         }
         let app = self.session.app_mut();
+        app.note_legend_inks(inks);
         app.set_link_badge_faces(link_badges);
         app.set_shutdown_faces(lines);
         app.set_repair_faces(repair);

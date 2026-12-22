@@ -271,7 +271,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Repair the SD card?", "Réparer la carte SD ?"),
     ("Repairing SD Card", "Réparation de la carte SD"),
     ("Reset", "Réinitialiser"),
-    ("Reset All", "Tout réinitialiser"),
+    ("Reset All", "Réinitialiser"),
     ("Reset all controls?", "Réinitialiser toutes les commandes ?"),
     ("Reset all shelf keys?", "Réinitialiser les touches d'étagère ?"),
     ("Reset all shortcuts?", "Réinitialiser tous les raccourcis ?"),

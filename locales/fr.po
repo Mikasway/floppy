@@ -817,7 +817,7 @@ msgid "Reset"
 msgstr "Réinitialiser"
 
 msgid "Reset All"
-msgstr "Tout réinitialiser"
+msgstr "Réinitialiser"
 
 msgid "Reset all controls?"
 msgstr "Réinitialiser toutes les commandes ?"

@@ -9,6 +9,18 @@ const CAP_MAX_W: f32 = 64.0;
 pub const HINT_GAP: f32 = 14.0;
 
 pub const CAP_GAP: u32 = 5;
+/// Gap between a footer button and its word, tighter so the widest French row of four legends
+/// fits a 640 screen without being squeezed. The V3 buttons serve both styles, so does the gap.
+pub const FOOTER_GAP: u32 = 3;
+
+/// Gap between a footer legend's button and its word: [`FOOTER_GAP`] beside a V3 footer
+/// button, in either style, else [`CAP_GAP`].
+pub(crate) fn footer_gap(button_h: u32) -> u32 {
+    match button_h == crate::bitmaps::SLOT_H {
+        true => FOOTER_GAP,
+        false => CAP_GAP,
+    }
+}
 const EDGE: u32 = 2;
 pub const HINT_EDGE: u32 = EDGE;
 const LABEL_MAX_W: f32 = 140.0;
@@ -126,28 +138,51 @@ pub fn hud_word(text: &str, ink: [u8; 3]) -> UndoFace {
     let Some(font) = text::pixel_font() else {
         return word_ink(text, ink);
     };
+    hud_raster(font, text, ink, HINT_H, None)
+}
+
+/// A footer legend shares the clock's glyphs but keeps all capitals on one baseline.
+pub(crate) fn pixel_footer_word(text: &str, ink: [u8; 3]) -> UndoFace {
+    let Some(font) = text::pixel_font() else {
+        return word_ink(text, ink);
+    };
+    let cap = font.metrics('H', text::PIXEL_EM);
+    let top = crate::bitmaps::pixel_footer_y(cap.height as u32 * HUD_SCALE);
+    let baseline = top as i32 + (cap.ymin + cap.height as i32) * HUD_SCALE as i32;
+    hud_raster(font, text, ink, crate::bitmaps::SLOT_H, Some(baseline))
+}
+
+fn hud_raster(
+    font: &fontdue::Font,
+    text: &str,
+    ink: [u8; 3],
+    height: u32,
+    baseline: Option<i32>,
+) -> UndoFace {
     let glyphs: Vec<_> = text
         .chars()
         .map(|c| font.rasterize(c, text::PIXEL_EM))
         .collect();
-    let rows = (HINT_H / HUD_SCALE) as i32;
-    let top = glyphs
-        .iter()
-        .filter(|(m, _)| m.height > 0)
-        .map(|(m, _)| m.ymin + m.height as i32)
-        .max()
-        .unwrap_or(0);
-    let bottom = glyphs
-        .iter()
-        .filter(|(m, _)| m.height > 0)
-        .map(|(m, _)| m.ymin)
-        .min()
-        .unwrap_or(0);
-    let base = (rows - (top - bottom)) / 2 + top;
+    let scale = HUD_SCALE as i32;
+    let base = baseline.unwrap_or_else(|| {
+        let visible = glyphs.iter().map(|(m, _)| m).filter(|m| m.height > 0);
+        let top = visible
+            .clone()
+            .map(|m| m.ymin + m.height as i32)
+            .max()
+            .unwrap_or(0);
+        let bottom = visible.map(|m| m.ymin).min().unwrap_or(0);
+        ((height as i32 / scale - (top - bottom)) / 2 + top) * scale
+    });
     let mut pen = glyphs.first().map_or(0, |(m, _)| (-m.xmin).max(0));
     let mut placed = Vec::new();
     for (m, cov) in &glyphs {
-        placed.push((pen + m.xmin, base - (m.ymin + m.height as i32), m, cov));
+        placed.push((
+            pen + m.xmin,
+            base - (m.ymin + m.height as i32) * scale,
+            m,
+            cov,
+        ));
         pen += m.advance_width.round() as i32;
     }
     let cols = placed
@@ -156,7 +191,7 @@ pub fn hud_word(text: &str, ink: [u8; 3]) -> UndoFace {
         .max()
         .unwrap_or(0)
         .max(1);
-    let (w, h) = (cols as u32 * HUD_SCALE, HINT_H);
+    let (w, h) = (cols as u32 * HUD_SCALE, height);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     for (gx, gy, m, cov) in placed {
         for y in 0..m.height {
@@ -164,14 +199,14 @@ pub fn hud_word(text: &str, ink: [u8; 3]) -> UndoFace {
                 if cov[y * m.width + x] < 128 {
                     continue;
                 }
-                let (nx, ny) = (gx + x as i32, gy + y as i32);
-                if nx < 0 || ny < 0 || ny >= rows {
+                let (nx, ny) = (gx + x as i32, gy + y as i32 * scale);
+                if nx < 0 || ny < 0 || ny + scale > h as i32 {
                     continue;
                 }
                 for dy in 0..HUD_SCALE {
                     for dx in 0..HUD_SCALE {
                         let px = nx as u32 * HUD_SCALE + dx;
-                        let py = ny as u32 * HUD_SCALE + dy;
+                        let py = ny as u32 + dy;
                         let at = ((py * w + px) * 4) as usize;
                         rgba[at..at + 3].copy_from_slice(&ink);
                         rgba[at + 3] = 255;
