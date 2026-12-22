@@ -394,6 +394,9 @@ impl Snapshot for Swapped {
         None
     }
     fn load(&self, _state: Vec<u8>) {}
+    fn save_ram_trusted(&self) -> bool {
+        self.own.load(Ordering::Acquire)
+    }
     fn resume_trusted(&self) -> bool {
         self.own.load(Ordering::Acquire)
     }
@@ -441,4 +444,24 @@ fn a_joiner_that_keeps_its_own_game_and_is_not_trusted_is_never_told_it_is_safe(
     drops(&mut a);
     assert_eq!(on_card(d.path()), Some(vec![7; 32]), "the card changed");
     assert_eq!(a.toast(), Some(Toast::CableLoose));
+}
+
+#[test]
+fn a_joiner_whose_core_gave_no_save_as_the_link_began_is_not_told_it_is_safe() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let file = d.path().join(persist::sav_name(GBA, "Emerald"));
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, [5; 32]).unwrap();
+    let (mut a, armed) = swapped(d.path());
+    armed.store(true, Ordering::Release);
+
+    a.set_link_player(Some(1));
+    a.begin_link(1);
+    a.peer_ended();
+    assert_eq!(on_card(d.path()), Some(vec![5; 32]));
+    assert_eq!(
+        a.toast(),
+        Some(Toast::PeerEnded),
+        "nobody knows whether the card has the last save"
+    );
 }

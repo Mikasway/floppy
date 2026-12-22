@@ -195,3 +195,5 @@ Décisions du round 1 :
 - `Backups/link` reste hors de la purge des copies de synchro (PR 53) : rien n'y est jamais effacé.
 - `app::the_game_does_not_draw_during_the_insert` : instable déjà sur d35752aa (5 échecs sur 25, branche
   4 sur 25, en alternance machine au repos), traité par la PR 60.
+- [x] Cœur muet au début du lien (2 s sans réponse) : l'invité n'est plus jamais dit « intact ». Test
+  `link_save::a_joiner_whose_core_gave_no_save_as_the_link_began_is_not_told_it_is_safe`, rouge avant.

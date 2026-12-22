@@ -22,11 +22,13 @@ pub const LINK_AUTOSAVE_MS: Millis = 5_000;
 /// reach it. A copy that fails never stops the link.
 pub fn begin(job: Job, held: &HeldSaves, card: &CardWrites) -> Option<Vec<u8>> {
     let (root, platform, stem) = (job.root.clone(), job.platform, job.stem.clone());
+    // A core that gave no save may have one the card has not.
+    let gave = job.sav.is_some();
     let written = held.write(job, card);
     if let Err(e) = save_backup::keep(&root, BACKUPS, &persist::sav_name(platform, &stem)) {
         eprintln!("slot: link: no copy of the save of {stem} kept: {e}");
     }
-    on_card(&root, platform, &stem).filter(|_| written.ok)
+    on_card(&root, platform, &stem).filter(|_| gave && written.ok)
 }
 
 /// Whose game the core ran as a link ended.
