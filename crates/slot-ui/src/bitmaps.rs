@@ -699,6 +699,7 @@ fn pixel_button_legend(which: ButtonLegend) -> (&'static [u8], u32, u32) {
             decode_png_bytes(include_bytes!("../../../assets/buttonlegend_pixel_v3.png"))
                 .expect("the V3 button atlas decodes");
         assert_eq!(height, ROW_H * WIDTHS.len() as u32);
+        assert!(stride >= WIDTHS.into_iter().max().unwrap_or(0), "the atlas holds its widest glyph");
         WIDTHS
             .iter()
             .enumerate()

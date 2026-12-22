@@ -1996,6 +1996,7 @@ pub(crate) fn with_hint(
         (true, SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
         (true, _, Some(ink)) => hud_word(&crate::i18n::tr(label).to_uppercase(), ink),
         (_, _, Some(ink)) => word_ink(label, ink),
+        // No caller passes no ink: such a word keeps the plain face, pixel mode or not.
         (_, _, None) => word_face(label),
     };
     let gap = crate::plate::footer_gap(button.h);
