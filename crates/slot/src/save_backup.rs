@@ -6,12 +6,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// Where a save goes before a blank, cut or unreadable one is replaced on this console.
 pub const BACKUPS: &str = "Backups/saves";
 
-/// Copies `path` (from the root of the card) to `<under>/<date>/<path>`. Nothing to copy is fine.
-pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
+/// Copies `path` (from the root of the card) to `<under>/<date>/<path>`. Where it went, `None`
+/// with nothing to copy.
+pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<Option<PathBuf>> {
     let from = root.join(path);
     match std::fs::metadata(&from) {
-        Ok(_) => slot_store::atomic_copy(&from, &place(root, under, path)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Ok(_) => {
+            let to = place(root, under, path)?;
+            slot_store::atomic_copy(&from, &to).map(|()| Some(to))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -47,20 +51,29 @@ fn stored(root: &Path, path: &str, bytes: &[u8]) -> bool {
         .any(|copies| copies.flatten().any(same))
 }
 
-/// A free name for `path` in `<under>/<date>/`, its folder made.
+/// A free name for `path` in `<under>/<date>/`, its folder made. Never one before the copies
+/// already there, whose first may have been taken away.
 fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let mut to = root
-        .join(under)
-        .join(crate::sync::files::day(secs))
-        .join(path);
+    let day = crate::sync::files::day(secs);
+    let mut to = root.join(under).join(&day).join(path);
     let name = to
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut n = secs;
+    let there = to.parent().and_then(|dir| std::fs::read_dir(dir).ok());
+    let last = there
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|copy| number(&copy.file_name().to_string_lossy(), &name, &day))
+        .max();
+    let mut n = secs.max(last.map_or(0, |last| last + 1));
+    if last.is_some() {
+        to.set_file_name(format!("{name}.{n}"));
+    }
     while to.exists() {
         to.set_file_name(format!("{name}.{n}"));
         n += 1;
@@ -69,6 +82,17 @@ fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
         std::fs::create_dir_all(dir)?;
     }
     Ok(to)
+}
+
+/// Which copy of `name` the file `copy` of `day` is: 0 for the first, then the second it was
+/// made. `None` for another file's, whatever its name ends with.
+pub(crate) fn number(copy: &str, name: &str, day: &str) -> Option<u64> {
+    let ending = copy.strip_prefix(name)?;
+    if ending.is_empty() {
+        return Some(0);
+    }
+    let secs = ending.strip_prefix('.')?.parse().ok()?;
+    (crate::sync::files::day(secs) == day).then_some(secs)
 }
 
 /// Whether writing `new` over `old` would lose a save: `new` is blank where `old` was not, or
@@ -85,7 +109,7 @@ pub fn loses(old: &[u8], new: &[u8]) -> bool {
 
 /// Nothing was ever saved: one same 0x00 or 0xff throughout, the clock after the last whole
 /// 512 bytes left out.
-fn blank(sav: &[u8]) -> bool {
+pub(crate) fn blank(sav: &[u8]) -> bool {
     let whole = sav.len() / 512 * 512;
     let body = if whole == 0 { sav } else { &sav[..whole] };
     body.iter().all(|b| *b == 0) || body.iter().all(|b| *b == 0xff)

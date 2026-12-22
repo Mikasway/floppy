@@ -3,7 +3,7 @@ use std::path::Path;
 
 use slot_store::{atomic_write, Core, Platform, StateRing};
 
-use crate::save_backup;
+use crate::{rzip, save_backup};
 
 pub trait Snapshot {
     fn state(&self) -> Option<Vec<u8>>;
@@ -115,8 +115,7 @@ pub fn read_sav(root: &Path, platform: Platform, stem: &str) -> std::io::Result<
         .join(platform.dir_name())
         .join(format!("{stem}.srm"));
     for path in [root.join(sav_name(platform, stem)), srm] {
-        match std::fs::read(&path) {
-            Ok(bytes) if bytes.starts_with(RZIP_MAGIC) => return unrzip(&bytes).map(Some),
+        match read_save_file(&path) {
             // An empty file holds no save: the RetroArch one beside it may.
             Ok(bytes) if bytes.is_empty() => {}
             Ok(bytes) => return Ok(Some(bytes)),
@@ -127,24 +126,22 @@ pub fn read_sav(root: &Path, platform: Platform, stem: &str) -> std::io::Result<
     Ok(None)
 }
 
-const RZIP_MAGIC: &[u8] = b"#RZIPv\x01#";
-
-fn unrzip(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
-    let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "bad rzip save");
-    let total = bytes.get(12..20).ok_or_else(bad)?;
-    let total = u64::from_le_bytes(total.try_into().map_err(|_| bad())?);
-    let mut rest = &bytes[20..];
-    let mut out = Vec::new();
-    while let Some((len, body)) = rest.split_first_chunk::<4>() {
-        let len = u32::from_le_bytes(*len) as usize;
-        let chunk = body.get(..len).ok_or_else(bad)?;
-        flate2::read::ZlibDecoder::new(chunk).read_to_end(&mut out)?;
-        rest = &body[len..];
+/// A whole save file, RetroArch's compressed ones unpacked. A file no save comes near in size is
+/// not read: it would take the memory of the game.
+fn read_save_file(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(crate::sync::files::MAX_FILE + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > crate::sync::files::MAX_FILE {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "save file too big",
+        ));
     }
-    if out.len() as u64 == total {
-        Ok(out)
-    } else {
-        Err(bad())
+    match bytes.starts_with(rzip::MAGIC) {
+        true => rzip::unpack(&bytes),
+        false => Ok(bytes),
     }
 }
 

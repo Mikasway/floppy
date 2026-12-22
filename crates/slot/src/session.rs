@@ -744,8 +744,8 @@ impl Session {
         if let (true, Ok(sav)) = (loaded.from_card, &loaded.sav) {
             self.app.saw_save(sav.as_deref());
         }
-        let sav = self.app.card_read("save", loaded.sav);
-        let resume = self.app.card_read("resume", loaded.resume);
+        let sav = self.app.sav_read(loaded.sav);
+        let resume = self.app.resume_read(loaded.resume);
         let (sav_unread, resume_unread) = (sav.is_none(), resume.is_none());
         let (core, rom, sav, resume) = (
             loaded.opened.core,

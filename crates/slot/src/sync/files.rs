@@ -248,9 +248,10 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
         ));
     }
     let to = root.join(path);
-    if path.starts_with("Saves/") && to.exists() {
-        keep_aside(root, path)?;
-    }
+    let aside = match path.starts_with("Saves/") && to.exists() {
+        true => keep_aside(root, path)?,
+        false => None,
+    };
     let mut retired = Vec::new();
     let written = retire_resumes(root, path, &mut retired).and_then(|()| {
         if let Some(dir) = to.parent() {
@@ -272,6 +273,9 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
         if let Ok(f) = std::fs::File::options().write(true).open(&to) {
             let _ = f.set_modified(at);
         }
+    }
+    if let Some(aside) = aside {
+        crate::backup_purge::purge(root, BACKUPS, path, &aside);
     }
     Ok(())
 }
@@ -314,8 +318,8 @@ fn retire_resumes(root: &Path, path: &str, retired: &mut Vec<StateRing>) -> std:
     Ok(())
 }
 
-/// Copies a file to Backups/sync/<date>/ before it is replaced or deleted.
-pub fn keep_aside(root: &Path, path: &str) -> std::io::Result<()> {
+/// Copies a file to Backups/sync/<date>/ before it is replaced or deleted. Where it went.
+pub fn keep_aside(root: &Path, path: &str) -> std::io::Result<Option<PathBuf>> {
     crate::save_backup::keep(root, BACKUPS, path)
 }
 
