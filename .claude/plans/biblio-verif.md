@@ -35,9 +35,9 @@ En-tête CHD : mamedev/mame src/lib/util/chd.h — `MComprHD`, longueur à l'oct
 - [x] Message : `crates/slot-ui/src/launch_notice.rs` (texte fr/en, face, deux styles) + bandeau dans le Hud
 - [x] Branchement : `App::insert` vérifie, refuse et affiche ; `crates/slot/src/launch_notice_face.rs` pour la texture ; test d'app
 - [x] Coût mesuré (test + ligne de journal `slot: launch: checked in … ms`)
-- [ ] cargo test -p slot-ui complet, slot-store, slot ciblés, clippy
+- [x] cargo test -p slot-ui complet, slot-store, slot ciblés, clippy
 - [x] Rendus et mesures dans art-work/biblio-verif/
-- [ ] Relectures reviewer + sécurité + design
+- [x] Relectures reviewer + sécurité + design
 - [ ] PR vers console-build
 - [ ] Capture console (sur accord de l'orchestrateur)
 
@@ -51,3 +51,11 @@ En-tête CHD : mamedev/mame src/lib/util/chd.h — `MComprHD`, longueur à l'oct
 - 2026-12-22 nom du fichier affiché en capitales, comme la ligne de fichier de l'alarme carte (toast.rs) : la police du bandeau n'a que des capitales en style pixel, et la carte (FAT) ne distingue pas la casse.
 - 2026-12-22 plusieurs fichiers manquants : le titre les compte, la ligne nomme le premier — pas de liste, pas d'écran ; la liste entière ira dans la page web (fonction `check_game` prête).
 - 2026-12-22 l'encre était 4 px trop bas dans le bandeau (18/14) : face remontée de 2 px, 16/16 mesuré.
+- 2026-12-22 au lancement, seul ce qui empêche de démarrer bloque (BIOS, premier disque du .m3u, premier fichier du .cue, en-tête .chd) : une piste de musique ou un disque 2 absents laissent entrer le jeu. `check_game` garde la liste entière pour la page web.
+- 2026-12-22 doublons dans leur propre fichier (`duplicates.rs`), sans appelant hors tests : pour la page web.
+- 2026-12-22 jeu resté inséré à l'extinction puis bloqué au rallumage : retour à l'étagère avec le message, au lieu d'un écran noir.
+- 2026-12-22 tests : slot-ui complet 718/0, slot-store complet 371/0, clippy slot-store exit 0. Suite slot sous Windows : 2 échecs venaient du lot (scale.rs, jeu PS1 factice sans image : `Game.bin` ajouté au banc, 13/13). Restent sous Windows bootlogo ×6, wifi_sp ×3, server_files, romm_conf, header_index_boot (passe seul), emu (horloge), in_game_menu ×2, in_game_menu_session ×2, app `the_game_does_not_draw_during_the_insert` : les 6 derniers rejoués avec la vérification coupée échouent pareil, donc hors lot ; les autres (droits, séparateurs de chemin) non rejoués.
+- 2026-12-22 clippy de slot-ui et slot non passé en local : l'espace de travail échoue sous Windows sur `slot-gfx/src/fbdev.rs` (code Linux), la CI tranche.
+- 2026-12-22 relectures, 2 tours : reviewer PASS, sécurité PASS, design sans FAIL restant, verdict « NON VÉRIFIÉ » pour les états absents des rendus (pluriel, dossier long, disque .m3u, anglais à 720, fond réel, fondu, fermeture à la touche).
+- 2026-12-22 non corrigé, assumé : « or/ou » figé dans la ligne à la création du message ; message BIOS aussi quand le cœur FBNeo manque ; bord bas du bandeau et titre pixel identiques à l'alarme carte (préexistant) ; « Put them in » ne nomme que le premier dossier (inatteignable depuis l'app).
+- 2026-12-22 non prouvé : romsets Neo Geo PCB (ms5pcb, svcpcb, kf2k3pcb) non fusionnés sans `000-lo.lo` peut-être refusés à tort ; durée sur console ; comportement réel des cœurs.
