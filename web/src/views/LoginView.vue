@@ -32,6 +32,8 @@ const offered = ref(false)
 const again = ref(false)
 /** The PIN shown was typed and got no answer: it waits for "retry", like the one of a link. */
 const unanswered = ref(false)
+/** The same, of the kept PIN alone: what "retry" is left with once the typed one is changed. */
+let keptUnanswered = false
 const againButton = ref<InstanceType<typeof Button>>()
 /** When the PIN of the link took the place of "retry", under the same finger. */
 let offeredAt = -Infinity
@@ -51,7 +53,8 @@ async function open() {
     digits.value = normalizePin(start.kept)
     if (await connect(true)) return
   }
-  again.value = triesKeptAgain(start, problem.value)
+  keptUnanswered = triesKeptAgain(start, problem.value)
+  again.value = keptUnanswered
   if (start.offered && offersLinkPin(start, problem.value)) {
     digits.value = normalizePin(start.offered)
     offered.value = true
@@ -127,6 +130,7 @@ function onDigitInput(i: number, event: Event) {
   let val = input.value.replace(/\D/g, '')
 
   if (offered.value || unanswered.value) {
+    if (unanswered.value) again.value = keptUnanswered
     // A digit typed starts a new PIN: nothing of the one shown is sent with it.
     offered.value = false
     unanswered.value = false
@@ -161,6 +165,7 @@ function onDigitKeydown(i: number, event: KeyboardEvent) {
 
 function onDigitPaste(event: ClipboardEvent) {
   event.preventDefault()
+  if (unanswered.value) again.value = keptUnanswered
   if (offered.value || unanswered.value) emptyDigits()
   const chars = normalizePin(event.clipboardData?.getData('text') ?? '').filter(Boolean)
   chars.forEach((ch, i) => { digits.value[i] = ch })

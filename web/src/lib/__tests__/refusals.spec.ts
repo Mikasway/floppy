@@ -226,7 +226,7 @@ describe('a PIN that comes in the address', () => {
     expect(triesKeptAgain(link, 'locked')).toBe(false)
     expect(triesKeptAgain({ kept: null, offered: '4821' }, 'busy')).toBe(false)
     const login = src('views/LoginView.vue')
-    expect(login).toContain('again.value = triesKeptAgain(start, problem.value)')
+    expect(login).toContain('keptUnanswered = triesKeptAgain(start, problem.value)')
     expect(login).toContain('@click="retry"')
     expect(login).toContain('if (refusalOf(err) || silent) emptyDigits()')
   })

@@ -389,7 +389,9 @@ async function confirmRename() {
   try {
     await moveFile(props.resource, fromSegments, destPath)
     listError.value = ''
-    gone(renamingEntry.value)
+    const from = renamingEntry.value
+    const name = renameValue.value.trim()
+    entries.value = entries.value.map(e => (e.name === from ? { ...e, name } : e))
     cancelRename()
     await reload()
   } catch (e) {
