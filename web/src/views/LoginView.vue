@@ -88,7 +88,7 @@ async function connect(silent = false): Promise<boolean> {
     loading.value = false
     problem.value = loginProblem(err, silent)
     if (!silent) {
-      again.value = false
+      if (refusalOf(err)) again.value = false
       if (!offered.value) nextTick(() => digitRefs.value[0]?.focus())
     }
     if (refusalOf(err) && !silent) {

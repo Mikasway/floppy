@@ -295,18 +295,23 @@ async function handleDownload(name: string) {
   }
 }
 
+let lastMoveLoad = 0
+
 async function loadMoveFolders() {
+  const mine = ++lastMoveLoad
   moveLoading.value = true
   moveFoldersError.value = ''
   try {
     const segments = [props.tag, ...moveBrowsePath.value].filter(Boolean) as string[]
     const data = await listFiles(props.resource, ...segments)
+    if (mine !== lastMoveLoad) return
     moveFolders.value = data.entries.filter(e => e.type === 'dir').map(e => e.name)
   } catch (e) {
+    if (mine !== lastMoveLoad) return
     moveFolders.value = []
     moveFoldersError.value = uploadErrorText(e, t('browse.readFailed'))
   } finally {
-    moveLoading.value = false
+    if (mine === lastMoveLoad) moveLoading.value = false
   }
 }
 

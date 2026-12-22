@@ -96,7 +96,9 @@ describe('a change the console refuses', () => {
     expect(src('components/platform/ResourceTab.vue').match(/uploadErrorText\(e, t\('platform\.deleteFailed'\)\)/g)).toHaveLength(2)
     // What a refusal leaves on the card is read again.
     for (const page of ['components/platform/BiosSlot.vue', 'views/BootLogoView.vue']) {
-      expect(src(page), page).toContain('if (e instanceof ConsoleRefusal) await load()')
+      expect(src(page), page).toContain('if (e instanceof ConsoleRefusal && what === failed) await load()')
+      // A change that went through is never called a failure because reading it back failed.
+      expect(src(page), page).toMatch(/await job\(\)[^}]*what = t\('fileSlot\.loadFailed'\)\s+await load\(\)/)
     }
   })
 })
@@ -225,6 +227,8 @@ describe('a PIN that comes in the address', () => {
     const login = src('views/LoginView.vue')
     expect(login).toContain('again.value = triesKeptAgain(start, problem.value)')
     expect(login).toContain('@click="open"')
+    // A PIN typed meanwhile and not answered either does not take that away.
+    expect(login).toContain('if (refusalOf(err)) again.value = false')
     expect(login).toContain('if (refusalOf(err) || !offered.value) emptyDigits()')
   })
 

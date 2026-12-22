@@ -5,7 +5,7 @@ Base : console-build 93c04bdd. Branche : claude/suivi-web-2-7c3e. Plan validé p
 ## Tâches
 - [x] 1. Bouton « Diagnostic » dans l'onglet Outils (DiagnosticReport.vue), refus ou console injoignable dits sur place.
 - [x] 2. Lecture refusée : BrowseView (liste et choix du dossier de déplacement), FileManagerView (ReadError.vue, bouton Réessayer).
-- [ ] 3. X-Frame-Options: DENY sur la page (server/mod.rs), test rouge avant dans tests/server_http.rs.
+- [x] 3. X-Frame-Options: DENY sur la page (server/mod.rs), test rouge avant dans tests/server_http.rs.
 - [x] 4. redirect=/?x : lib/redirect.ts, retour à l'accueil.
 - [x] 5. Renommage d'un jeu : raison affichée (GamesTab, GameDetailView).
 - [x] 6. Onglet de ressources : la liste reste, l'erreur est à côté.
@@ -20,3 +20,4 @@ Base : console-build 93c04bdd. Branche : claude/suivi-web-2-7c3e. Plan validé p
 - 2026-12-22 pas de CSP existante : seulement X-Frame-Options.
 - 2026-12-22 PIN du lien envoyé pendant que la console est occupée : il reste affiché, prêt à être renvoyé (même défaut que le point 9).
 - 2026-12-22 hors lot : files.rs `list` répond une liste vide quand la carte ne peut pas lire un dossier (read_dir en erreur) ; la page ne peut pas le savoir, correctif côté Rust.
+- 2026-12-23 ecc-typescript-reviewer : 5 mineurs, tous corrigés (BIOS et logo : une relecture ratée après un envoi réussi n'est plus dite « échec de l'envoi » ; Réessayer reste après un PIN tapé sans réponse ; course dans le choix du dossier de déplacement ; erreur de blob non attribuée au Wi-Fi ; « à relire » dans le texte du diagnostic).

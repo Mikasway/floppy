@@ -33,7 +33,7 @@ async function download() {
         <Download v-else class="h-4 w-4" />
         {{ $t('tools.diagnostic') }}
       </Button>
-      <p class="min-w-0 max-w-prose flex-1 basis-64 text-pretty text-sm text-muted-foreground">{{ $t('tools.diagnosticNote') }}</p>
+      <p class="min-w-0 max-w-prose flex-1 basis-64 text-balance text-sm text-muted-foreground">{{ $t('tools.diagnosticNote') }}</p>
     </div>
     <ErrorNote v-if="error">{{ error }}</ErrorNote>
   </div>
