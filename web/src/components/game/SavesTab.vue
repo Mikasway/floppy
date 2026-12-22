@@ -46,6 +46,7 @@ async function picked(event: Event) {
   if (!file) return
   busy.value = true
   uploadError.value = ''
+  warning.value = null
   try {
     const result = await uploadGameSave(props.tag, props.id, file)
     warning.value = saveWarning(result.resumeCores)
@@ -68,6 +69,7 @@ async function onDelete(f: GameFile) {
   if (!await confirm({ title: t('game.deleteFileTitle', { name: f.name }), confirmLabel: t('common.delete'), destructive: true })) return
   busy.value = true
   error.value = null
+  uploadError.value = ''
   try {
     await deleteGameSave(props.tag, props.id, f.name)
     await load()

@@ -70,6 +70,7 @@ async function onDelete(f: GameFile) {
   if (!await confirm({ title: t('game.deleteFileTitle', { name: f.name }), confirmLabel: t('common.delete'), destructive: true })) return
   busy.value = true
   error.value = null
+  uploadError.value = ''
   try {
     await deleteGameGuide(props.tag, props.id, f.name)
     await load()

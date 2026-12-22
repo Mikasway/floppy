@@ -197,7 +197,7 @@ describe('uploads', () => {
   it('stops when the card is full', async () => {
     device.reply = Response.json({ error: 'x' }, { status: 507 })
     const e = (await outcome(uploadFiles('roms', ['GBA'], [file]).promise)) as UploadError
-    expect(uploadErrorText(e, 'Failed')).toBe('Not enough space on the card.')
+    expect(uploadErrorText(e, 'Failed')).toBe('Not enough space on the card. Delete something, then send the file again.')
   })
 
   it('stops when cancelled while waiting', async () => {

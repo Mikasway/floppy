@@ -131,10 +131,10 @@ function onDigitPaste(event: ClipboardEvent) {
         <Wordmark class="text-5xl" />
         <template v-if="!checking">
           <div v-if="problem" class="space-y-1 pt-2 text-balance" role="alert">
-            <p class="text-lg font-semibold text-destructive">{{ $t(PROBLEMS[problem].what) }}</p>
+            <p class="text-lg font-bold text-destructive">{{ $t(PROBLEMS[problem].what) }}</p>
             <p class="text-sm text-foreground">{{ $t(PROBLEMS[problem].todo) }}</p>
           </div>
-          <p v-else class="text-lg font-semibold text-foreground">{{ $t('login.enterPin') }}</p>
+          <p v-else class="pt-2 text-balance text-lg font-semibold text-foreground">{{ $t('login.enterPin') }}</p>
         </template>
       </div>
 

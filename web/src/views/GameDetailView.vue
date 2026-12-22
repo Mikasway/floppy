@@ -116,6 +116,7 @@ async function onFetchArt() {
   if (fetching.value) return
   if (game.value?.hasArt && !await confirm({ title: t('game.fetchReplaceTitle'), confirmLabel: t('game.fetchReplace') })) return
   fetching.value = true
+  uploadError.value = ''
   toast(t('game.fetchingLabel'), true)
   try {
     const found = await fetchGameArt(props.tag, romId.value)
@@ -130,6 +131,7 @@ async function onFetchArt() {
 
 async function onDeleteArt() {
   if (!await confirm({ title: t('game.deleteBoxArtTitle'), confirmLabel: t('common.delete'), destructive: true })) return
+  uploadError.value = ''
   try {
     await deleteGameArt(props.tag, romId.value)
     await reloadRow()

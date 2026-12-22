@@ -1,5 +1,8 @@
-import { gameBase, refusalOf, request } from '@/api/client'
+import { checkSession, gameBase, refusalOf, request } from '@/api/client'
 import { failure, readable, UploadError, WRITE_MS } from '@/api/upload'
+
+/** What the console takes for a label. Past it, it closes the link before the page can read why. */
+const MAX_ART = 8 * 1024 * 1024
 
 /** Sends a small file in one request. A cut link is reported, not resumed: it is sent again whole. */
 async function sendWhole(path: string, file: File): Promise<string> {
@@ -14,7 +17,10 @@ async function sendWhole(path: string, file: File): Promise<string> {
     status = res.status
     body = await res.text()
   } catch (e) {
-    throw refusalOf(e) ? e : new UploadError('cut')
+    if (refusalOf(e)) throw e
+    // A refused PIN can look like a cut link too: the login page then takes over.
+    void checkSession()
+    throw new UploadError('cut')
   } finally {
     clearTimeout(timer)
   }
@@ -42,5 +48,6 @@ export async function uploadGameGuide(tag: string, id: number, file: File): Prom
 }
 
 export async function uploadGameArt(tag: string, id: number, file: File): Promise<void> {
+  if (file.size > MAX_ART) throw new UploadError('tooBig')
   await sendTo(tag, id, 'art', file)
 }

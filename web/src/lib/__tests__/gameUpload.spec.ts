@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { refusalOf, setConnectionErrorHandler } from '@/api/client'
+import { refusalOf, setConnectionErrorHandler, setCredentials, setUnauthorizedHandler } from '@/api/client'
 import { uploadGameArt, uploadGameGuide, uploadGameSave } from '@/api/gameUpload'
 import { uploadErrorText } from '@/lib/uploadError'
 
@@ -33,9 +35,9 @@ describe('uploads from the page of a game', () => {
 
   it('says each refusal in words', async () => {
     answers(413)
-    expect(await told(uploadGameGuide('GBA', 8, file))).toBe('This file is too big. Nothing was changed on the card.')
+    expect(await told(uploadGameGuide('GBA', 8, file))).toBe('This file is too big, so it was not saved on the card.')
     answers(507)
-    expect(await told(uploadGameSave('GBA', 8, file))).toBe('Not enough space on the card.')
+    expect(await told(uploadGameSave('GBA', 8, file))).toBe('Not enough space on the card. Delete something, then send the file again.')
     answers(503)
     expect(await told(uploadGameSave('GBA', 8, file))).toContain('The console is busy')
     answers(400, 'label must be a png')
@@ -58,6 +60,35 @@ describe('uploads from the page of a game', () => {
     const text = told(uploadGameSave('GBA', 8, file))
     await vi.advanceTimersByTimeAsync(200_000)
     expect(await text).toContain('The console stopped answering')
+  })
+
+  it('refuses a label the console will not take before sending it', async () => {
+    const send = vi.fn()
+    vi.stubGlobal('fetch', send)
+    const big = new File([new Uint8Array(8 * 1024 * 1024 + 1)], 'label.png')
+    expect(await told(uploadGameArt('GBA', 8, big))).toContain('This file is too big')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('goes to the login page when the link was cut over a refused PIN', async () => {
+    vi.stubGlobal('localStorage', { setItem: () => {}, removeItem: () => {} })
+    const out = vi.fn()
+    setUnauthorizedHandler(out)
+    setCredentials('1234')
+    vi.stubGlobal('fetch', vi.fn(async (_path: string, init: RequestInit) => {
+      if (init.method === 'POST') throw new TypeError('reset')
+      return new Response('', { status: 401 })
+    }))
+    await told(uploadGameSave('GBA', 8, file))
+    await vi.waitFor(() => expect(out).toHaveBeenCalledWith('Unauthorized'))
+  })
+
+  it('forgets a refused upload once something else is done', () => {
+    const src = (name: string) => readFileSync(resolve(__dirname, '../..', name), 'utf8')
+    const clears = (name: string) => src(name).match(/uploadError\.value = ''/g)?.length
+    expect(clears('components/game/SavesTab.vue')).toBe(2)
+    expect(clears('components/game/GuidesTab.vue')).toBe(2)
+    expect(clears('views/GameDetailView.vue')).toBe(3)
   })
 
   it('leaves a refused PIN to the login page', async () => {
