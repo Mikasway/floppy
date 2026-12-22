@@ -421,10 +421,6 @@ impl HeldSaves {
             .cloned()
     }
 
-    fn bytes(&self, platform: Platform, stem: &str, file: File) -> Option<Vec<u8>> {
-        self.find(platform, stem, file).map(|h| h.bytes.to_vec())
-    }
-
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
