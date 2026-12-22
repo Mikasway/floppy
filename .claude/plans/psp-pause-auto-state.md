@@ -9,11 +9,11 @@ Branche : claude/psp-pause-auto-state-6ee9. Cadrage : brief orchestrateur (task_
 - [x] m1 : psp.sh suit `resume_insert=1` de Config/slot.state (en plus des deux marqueurs)
 - [x] m2 : un seul patch `floppy-pause-menu.patch`, build-sdl.sh l'applique une fois
 - [x] Tests card/test-psp.sh (trois conditions + purge)
-- [ ] Build PPSSPPSDL (compilation du patch)
+- [x] Build PPSSPPSDL (md5 f8c2ed44, exit 0)
 - [x] Review r1 : reviewer FAIL (B1 hardcore/réseau, B2 cœur slot quand PPSSPP cassé, m1 préfixe homebrew), sécurité PASS (2 mineurs : préfixe DISC_ID non assaini) → corrigés
-- [ ] Review r2
-- [ ] Essai console du M1 (après OK orchestrateur)
-- [ ] PR vers console-build (pas de merge, pas de ligne Design)
+- [x] Review r2 : reviewer PASS, sécurité PASS
+- [x] Essai console du M1 : Éjecter écrit l'état réservé, relance = « Auto Load Savestate » + « État chargé », état consommé ; console rendue (md5 identiques)
+- [x] PR vers console-build (pas de merge, pas de ligne Design)
 
 ## Décisions
 - 2026-12-22 m1 : marqueurs psp-pause-menu ET psp-resume-state ET resume_insert=1 (validé par l'orchestrateur, msg_a441d7fbbfaf). Limite : le départ propre (A maintenu) n'est pas transmis à psp.sh → lot de suivi. Coût si faux : PPSSPP reprend alors que le joueur voulait repartir de zéro.
