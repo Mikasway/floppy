@@ -178,6 +178,21 @@ fn router_paths_fall_back_to_index() {
 }
 
 #[test]
+fn another_site_cannot_put_the_page_in_a_frame() {
+    let (_d, server) = with_web();
+    for path in ["/", "/?pin=1234", "/index.html", "/platform/GBA/game/3"] {
+        let r = request(server.port(), &format!("GET {path} HTTP/1.1\r\n\r\n"));
+        assert!(r.starts_with("HTTP/1.1 200"), "{path}: {r}");
+        let head = r.split("\r\n\r\n").next().unwrap();
+        assert!(
+            head.contains("\r\nX-Frame-Options: DENY"),
+            "{path}: {head}"
+        );
+    }
+    server.stop();
+}
+
+#[test]
 fn web_folder_is_served_though_system_is_refused_by_api() {
     let (_d, server) = with_web();
     let p = server.port();

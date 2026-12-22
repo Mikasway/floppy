@@ -7,6 +7,7 @@ import { ensureRoom, uploadFiles } from '@/api/upload'
 import { useFreeSpace } from '@/composables/useFreeSpace'
 import { isLost, uploadErrorText } from '@/lib/uploadError'
 import Button from '@/components/ui/Button.vue'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Input from '@/components/ui/Input.vue'
 import Progress from '@/components/ui/Progress.vue'
 import { shownTitles } from '@/lib/names'
@@ -400,7 +401,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <p v-if="error && !loading" class="text-base text-center text-destructive">{{ error }}</p>
+    <ErrorNote v-if="error && !loading">{{ error }}</ErrorNote>
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('platform.loadingGames') }}</p>
     <div v-else-if="error && !games.length" class="text-base py-4 text-center">
       <Button variant="outline" size="sm" @click="load">{{ $t('common.retry') }}</Button>

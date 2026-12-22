@@ -6,5 +6,5 @@ export default {
   volumeFreeOfTotal: '{free} free of {total}',
   volumesFailed: 'Could not read the card',
   diagnostic: 'Diagnostic',
-  diagnosticNote: 'A text file to attach when you ask for help: no password, no user or network name, only names of games. It is not sent anywhere.',
+  diagnosticNote: 'A text file to attach when you ask for help: no password, no user or network name, only names of games, and it is not sent anywhere.',
 }
