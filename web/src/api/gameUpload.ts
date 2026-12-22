@@ -14,8 +14,8 @@ async function whyCut(): Promise<Error> {
   const late = new AbortController()
   const timer = setTimeout(() => late.abort(), ASK_MS)
   try {
-    await request('/api/tags', { signal: late.signal }, true)
-    return new UploadError('busy')
+    const { status } = await request('/api/tags', { signal: late.signal }, true)
+    return new UploadError(status === 503 ? 'busy' : 'interrupted')
   } catch (e) {
     // A refused PIN can look like a cut link too: the login page then takes over.
     return e instanceof Error && refusalOf(e) ? e : new UploadError('cut')

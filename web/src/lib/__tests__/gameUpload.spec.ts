@@ -106,6 +106,12 @@ describe('uploads from the page of a game', () => {
     expect(text).not.toContain('Wi-Fi')
   })
 
+  it('blames neither the console nor the Wi-Fi when the link is back', async () => {
+    play = (x) => x.dispatchEvent(new Event('error'))
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ tags: [] })))
+    expect(await told(uploadGameSave('GBA', 8, save))).toBe('The upload was interrupted, so the file may not be saved. Send it again.')
+  })
+
   it('lets a slow link finish, however long it takes', async () => {
     vi.useFakeTimers()
     play = async (x) => {
