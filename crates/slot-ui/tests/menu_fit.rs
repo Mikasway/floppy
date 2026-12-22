@@ -128,3 +128,47 @@ fn the_shelf_controls_are_lettered_at_one_size() {
     set_pixel(false);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// « Avant chargement » and its age, down to the longest date, stay on the album's title plate.
+#[test]
+fn the_moment_before_a_load_is_titled_whole_on_the_album_plate() {
+    if ran_alone("the_moment_before_a_load_is_titled_whole_on_the_album_plate") {
+        return;
+    }
+    let dir = std::path::Path::new("/nonexistent");
+    let now = "2026-12-22_22-48-58";
+    let mut wrong = Vec::new();
+    for lang in [Lang::Fr, Lang::En] {
+        set_lang(lang);
+        for pixel in [false, true] {
+            set_pixel(pixel);
+            for (stamp, clock_24h) in [
+                ("2026-12-22_22-48-50", true),
+                ("2026-12-22_21-49-58", true),
+                ("2026-12-22_10-49-58", true),
+                ("2026-12-20_22-48-58", true),
+                ("2026-12-20_22-48-58", false),
+            ] {
+                let p = slot_ui::Polaroids::new(vec![slot_store::StateEntry {
+                    stamp: stamp.to_string(),
+                    state: dir.join(format!("before-load_{stamp}.state")),
+                    thumb: dir.join(format!("before-load_{stamp}.png")),
+                }]);
+                let title = p.title(now, clock_24h);
+                let font = label_font().expect("label font");
+                let layout = lettering::fit(font, &title, slot_ui::TITLE_W as f32, 1, 20.0, 12.0);
+                let whole = layout.lines.len() == 1
+                    && layout.lines[0].to_uppercase() == title.to_uppercase();
+                let w = layout.lines.first().map_or(0.0, |l| lettering::width(font, &layout, l));
+                if !whole || w > slot_ui::TITLE_W as f32 {
+                    wrong.push(format!("{lang:?} pixel={pixel} {title:?}: {w}, drawn {:?}", layout.lines));
+                }
+                if lang == Lang::Fr && !title.starts_with("Avant chargement, ") {
+                    wrong.push(format!("not French: {title:?}"));
+                }
+            }
+        }
+    }
+    set_pixel(false);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

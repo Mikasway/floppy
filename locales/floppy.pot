@@ -198,6 +198,9 @@ msgstr ""
 msgid "Battery is low"
 msgstr ""
 
+msgid "Before Load"
+msgstr ""
+
 msgid "Bezel"
 msgstr ""
 

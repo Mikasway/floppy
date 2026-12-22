@@ -6,8 +6,8 @@ use crate::platform::Platform;
 
 pub const RING_MAX: usize = 10;
 
-const STATE_EXT: &str = "state";
-const THUMB_EXT: &str = "png";
+pub(crate) const STATE_EXT: &str = "state";
+pub(crate) const THUMB_EXT: &str = "png";
 const RESUME: &str = "resume";
 const ASIDE: &str = "resume-before";
 const REFUSED: &str = "resume-refused";
@@ -20,7 +20,7 @@ pub struct StateEntry {
 }
 
 pub struct StateRing {
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
 }
 
 impl StateRing {
@@ -153,7 +153,7 @@ impl StateRing {
         Ok(())
     }
 
-    fn path(&self, stem: &str, ext: &str) -> PathBuf {
+    pub(crate) fn path(&self, stem: &str, ext: &str) -> PathBuf {
         self.dir.join(format!("{stem}.{ext}"))
     }
 

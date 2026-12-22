@@ -2562,7 +2562,7 @@ impl App {
     }
 
     fn refresh_albums(&mut self) {
-        self.has_states = !self.entries().is_empty();
+        self.has_states = !self.album_entries().is_empty();
         let removing = self.shot_writer.removing();
         self.has_shots = self.shot_dir().is_some_and(|s| s.any(&removing));
         self.has_guide = self.guide_file().is_some();
@@ -15747,11 +15747,21 @@ impl App {
         self.ring().and_then(|r| r.list().ok()).unwrap_or_default()
     }
 
+    /// What the album shows: the saves, and the moment before the last load among them by date.
+    fn album_entries(&self) -> Vec<StateEntry> {
+        let mut entries = self.entries();
+        if let Some(kept) = self.ring().and_then(|r| r.before_load()) {
+            let at = entries.partition_point(|e| e.stamp > kept.stamp);
+            entries.insert(at, kept);
+        }
+        entries
+    }
+
     fn open_polaroids(&mut self) {
         if self.link_active() {
             return self.refuse();
         }
-        let entries = self.entries();
+        let entries = self.album_entries();
         if entries.is_empty() {
             return self.refuse();
         }
@@ -16221,19 +16231,23 @@ impl App {
     }
 
     fn delete_selected(&mut self) {
-        let stamp = self
+        let selected = self
             .polaroids
             .as_ref()
             .and_then(|p| p.selected())
-            .map(|e| e.stamp.clone());
-        let (Some(stamp), Some(ring)) = (stamp, self.ring()) else {
+            .map(|e| (e.stamp.clone(), e.is_before_load()));
+        let (Some((stamp, before_load)), Some(ring)) = (selected, self.ring()) else {
             return;
         };
-        if let Err(e) = ring.remove(&stamp) {
+        let removed = match before_load {
+            true => ring.remove_before_load(),
+            false => ring.remove(&stamp),
+        };
+        if let Err(e) = removed {
             eprintln!("slot: delete: {e}");
             return;
         }
-        if self.undo_targets(&stamp) {
+        if !before_load && self.undo_targets(&stamp) {
             self.pending = None;
         }
         self.refresh_albums();
@@ -16291,6 +16305,16 @@ impl App {
             }
         };
         let prior = snapshot.state();
+        if let (Some(prior), Some(ring)) = (&prior, self.ring()) {
+            let thumb = snapshot.thumb().unwrap_or_default();
+            let stamp = free_stamp(&stamps_of(&ring), self.wall_secs());
+            let kept = ring.keep_before_load(prior, &thumb, &stamp);
+            self.card_writes.wrote("before load", &kept);
+            match kept {
+                Ok(()) => self.has_states = true,
+                Err(e) => eprintln!("slot: before load: {e}"),
+            }
+        }
         snapshot.load(bytes);
         self.hud.toast(Toast::StateLoaded, self.now());
         if let Some(prior) = prior {
@@ -16340,7 +16364,9 @@ impl App {
             return;
         };
         let thumb = snapshot.thumb().unwrap_or_default();
-        let stamp = free_stamp(&stamps_of(&ring), self.wall_secs());
+        let mut taken = stamps_of(&ring);
+        taken.extend(ring.before_load().map(|e| e.stamp));
+        let stamp = free_stamp(&taken, self.wall_secs());
         let evicted = doomed(&ring);
         let pushed = ring.push(&state, &thumb, &stamp);
         self.card_writes.wrote("save state", &pushed);
