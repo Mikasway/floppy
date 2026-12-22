@@ -37,7 +37,7 @@ mod slot_state;
 mod stamp;
 mod zone;
 
-pub use atomic::{atomic_copy, atomic_write, sweep_temps, sync_dir};
+pub use atomic::{atomic_copy, atomic_write, sweep_temps, sync_dir, sync_fs};
 pub use bindings::{
     read_carousel, read_controls, read_shortcuts, write_carousel, write_controls, write_shortcuts,
     Binding, CarouselAction, CarouselKeys, Controls, Device, GameButton, Modifier, Shortcut,
