@@ -2,40 +2,60 @@
 //! every byte is there. What was received stays while the server runs, so a cut upload goes on.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::hash::{Hash, Hasher};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use serde_json::json;
 
 use super::files::fresh_names;
 use super::paths::{card_name, resolve, Refused};
-use super::space::Measure;
+use super::space::{Measure, Space};
 use super::{Body, Reply};
 
 pub const TEMP_DIR: &str = "Cache/uploads";
 const CHUNK: usize = 64 * 1024;
 const DRAIN: u64 = 1024 * 1024;
 
-/// Temporary files being written right now: never swept, never written twice at once.
-static ACTIVE: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
-
-fn active() -> MutexGuard<'static, Option<HashSet<PathBuf>>> {
-    ACTIVE.lock().unwrap_or_else(|e| e.into_inner())
+struct Table {
+    /// Temporary files in use, with the bytes still to come: never swept, never written twice.
+    busy: HashMap<PathBuf, Arc<AtomicU64>>,
+    /// How the last send of a temporary file ended, for a page that lost the answer.
+    ended: HashMap<PathBuf, Result<(), Refused>>,
 }
 
-pub(super) struct Claim(PathBuf);
+static TABLE: LazyLock<Mutex<Table>> = LazyLock::new(|| {
+    Mutex::new(Table {
+        busy: HashMap::new(),
+        ended: HashMap::new(),
+    })
+});
+
+fn table() -> MutexGuard<'static, Table> {
+    TABLE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(super) struct Claim {
+    path: PathBuf,
+    left: Arc<AtomicU64>,
+}
 
 impl Claim {
     fn new(temp: &Path) -> Option<Claim> {
-        active()
-            .get_or_insert_default()
-            .insert(temp.to_path_buf())
-            .then(|| Claim(temp.to_path_buf()))
+        let mut table = table();
+        if table.busy.contains_key(temp) {
+            return None;
+        }
+        let left = Arc::new(AtomicU64::new(0));
+        table.busy.insert(temp.to_path_buf(), left.clone());
+        Some(Claim {
+            path: temp.to_path_buf(),
+            left,
+        })
     }
 
     /// A temporary file of its own, for an upload that is not resumed.
@@ -48,25 +68,39 @@ impl Claim {
     }
 
     pub(super) fn path(&self) -> &Path {
-        &self.0
+        &self.path
+    }
+
+    fn check_room(&self, root: &Path, need: u64, measure: Measure) -> Result<(), Refused> {
+        make_room(&table(), root, need, Some(&self.path), measure)
+    }
+
+    /// Checks the room and keeps it from the other uploads, in one step.
+    pub(super) fn reserve(&self, root: &Path, need: u64, measure: Measure) -> Result<(), Refused> {
+        let table = table();
+        make_room(&table, root, need, Some(&self.path), measure)?;
+        self.left.store(need, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn wrote(&self, n: u64) {
+        self.left.fetch_sub(n, Ordering::Relaxed);
     }
 }
 
 impl Drop for Claim {
     fn drop(&mut self) {
-        if let Some(set) = active().as_mut() {
-            set.remove(&self.0);
-        }
+        table().busy.remove(&self.path);
     }
 }
 
-fn idle(root: &Path, busy: &HashSet<PathBuf>) -> Vec<(PathBuf, u64)> {
+fn idle(root: &Path, table: &Table) -> Vec<(PathBuf, u64)> {
     let Ok(entries) = fs::read_dir(root.join(TEMP_DIR)) else {
         return Vec::new();
     };
     entries
         .flatten()
-        .filter(|e| !busy.contains(&e.path()))
+        .filter(|e| !table.busy.contains_key(&e.path()))
         .filter_map(|e| {
             let meta = e.metadata().ok().filter(|m| m.is_file())?;
             Some((e.path(), meta.len()))
@@ -74,49 +108,75 @@ fn idle(root: &Path, busy: &HashSet<PathBuf>) -> Vec<(PathBuf, u64)> {
         .collect()
 }
 
-fn sweep_except(root: &Path, keep: Option<&Path>) {
-    let mut guard = active();
-    for (path, _) in idle(root, guard.get_or_insert_default()) {
-        if keep != Some(path.as_path()) {
-            if let Err(e) = fs::remove_file(&path) {
-                eprintln!("slot: upload sweep: {}: {e}", path.display());
-            }
+fn remove_idle(root: &Path, table: &Table) {
+    for (path, _) in idle(root, table) {
+        if let Err(e) = fs::remove_file(&path) {
+            eprintln!("slot: upload sweep: {}: {e}", path.display());
         }
     }
 }
 
 /// Removes what unfinished uploads left behind.
 pub fn sweep(root: &Path) {
-    sweep_except(root, None);
+    let mut table = table();
+    remove_idle(root, &table);
+    let dir = root.join(TEMP_DIR);
+    table.ended.retain(|temp, _| !temp.starts_with(&dir));
+}
+
+/// Room left once the other uploads under way are complete. `None`: the card could not be read.
+fn room(root: &Path, table: &Table, asking: Option<&Path>, space: Space) -> Option<u64> {
+    let coming: u64 = table
+        .busy
+        .iter()
+        .filter(|(path, _)| path.starts_with(root) && Some(path.as_path()) != asking)
+        .map(|(_, left)| left.load(Ordering::Relaxed))
+        .sum();
+    Some(space.for_uploads()?.saturating_sub(coming))
+}
+
+fn idle_bytes(root: &Path, table: &Table) -> u64 {
+    idle(root, table).iter().map(|(_, len)| len).sum()
 }
 
 /// What the page may still send: idle leftovers count as free, they go when room is short.
-pub(super) fn sendable(root: &Path, measure: Measure) -> u64 {
-    let left: u64 = idle(root, active().get_or_insert_default())
-        .iter()
-        .map(|(_, len)| len)
-        .sum();
-    measure(root)
-        .for_uploads()
-        .map_or(0, |free| free.saturating_add(left))
+pub(super) fn sendable(root: &Path, space: Space) -> u64 {
+    let table = table();
+    room(root, &table, None, space).map_or(0, |free| free.saturating_add(idle_bytes(root, &table)))
 }
 
-/// Refuses `need` more bytes that the card cannot take. `keep` is the upload asking.
-pub(super) fn make_room(
+/// Refuses `need` more bytes that the card cannot take. Leftovers are only given up when that
+/// is enough. `asking` is the upload that needs the room.
+fn make_room(
+    table: &Table,
     root: &Path,
     need: u64,
-    keep: Option<&Path>,
+    asking: Option<&Path>,
     measure: Measure,
 ) -> Result<(), Refused> {
-    let fits = || measure(root).for_uploads().is_none_or(|free| need <= free);
-    if fits() {
+    let Some(free) = room(root, table, asking, measure(root)) else {
+        return Ok(());
+    };
+    if need <= free {
         return Ok(());
     }
-    sweep_except(root, keep);
-    if fits() {
-        return Ok(());
+    if need > free.saturating_add(idle_bytes(root, table)) {
+        return Err(full());
     }
-    Err(full())
+    remove_idle(root, table);
+    match room(root, table, asking, measure(root)) {
+        Some(free) if need > free => Err(full()),
+        _ => Ok(()),
+    }
+}
+
+/// Answered as "ask again": the page may only have lost the link for a moment.
+fn interrupted() -> Refused {
+    Refused::new(409, "upload interrupted")
+}
+
+fn too_big() -> Refused {
+    Refused::new(413, "the card cannot store a file this big")
 }
 
 fn full() -> Refused {
@@ -127,7 +187,8 @@ pub(super) fn write_failed(e: &io::Error) -> Refused {
     eprintln!("slot: upload: {e}");
     match e.kind() {
         io::ErrorKind::StorageFull => full(),
-        io::ErrorKind::FileTooLarge => Refused::new(413, "the card cannot store a file this big"),
+        io::ErrorKind::FileTooLarge => too_big(),
+        io::ErrorKind::ReadOnlyFilesystem => Refused::new(500, "the card is read-only"),
         _ => Refused::new(500, "the card could not store the file"),
     }
 }
@@ -151,6 +212,7 @@ pub(super) struct Upload {
     dest: PathBuf,
     temp: PathBuf,
     size: u64,
+    retry: bool,
 }
 
 fn number(query: &HashMap<String, String>, key: &str) -> Result<u64, Refused> {
@@ -178,7 +240,8 @@ impl Upload {
         if let Some(parent) = dest.parent() {
             fresh_names(parent)?;
         }
-        // The same file sent again finds what it left: same place, name, size and date.
+        // The same file sent again finds what it left: same place, name,
+        // size and stamp, which holds a digest of its content.
         let mut key = DefaultHasher::new();
         (&dest, size, query.get("stamp")).hash(&mut key);
         let temp = root.join(TEMP_DIR).join(format!("{:016x}", key.finish()));
@@ -188,6 +251,7 @@ impl Upload {
             dest,
             temp,
             size,
+            retry: query.contains_key("retry"),
         })
     }
 
@@ -198,14 +262,24 @@ impl Upload {
     /// Before sending: where to start from, or why the card will not take the file.
     /// 409 always means the same thing to the page: ask again in a moment.
     pub(super) fn status(&self, root: &Path, measure: Measure) -> Result<Reply, Refused> {
-        let _claim = self.claim()?;
+        let claim = self.claim()?;
+        // A cut can hide how the last send ended: the page that asks again is told.
+        let ended = table().ended.remove(&self.temp);
+        if self.retry {
+            match ended {
+                Some(Err(refusal)) => return Err(refusal),
+                Some(Ok(())) if fs::metadata(&self.dest).is_ok_and(|m| m.len() == self.size) => {
+                    table().ended.insert(self.temp.clone(), Ok(()));
+                    return Ok(Reply::json(json!({ "received": self.size, "done": true })));
+                }
+                _ => {}
+            }
+        }
+        if measure(root).largest.is_some_and(|max| self.size > max) {
+            return Err(too_big());
+        }
         let received = self.received();
-        make_room(
-            root,
-            self.size.saturating_sub(received),
-            Some(&self.temp),
-            measure,
-        )?;
+        claim.check_room(root, self.size.saturating_sub(received), measure)?;
         Ok(Reply::json(json!({ "received": received })))
     }
 
@@ -225,22 +299,32 @@ impl Upload {
         if offset.checked_add(body.len()) != Some(self.size) {
             return Err(Refused::new(400, "the size sent is not the size announced"));
         }
-        let _claim = self.claim()?;
+        let claim = self.claim()?;
         if offset != self.received() {
             return Err(Refused::new(409, "the upload goes on from another point"));
         }
-        make_room(root, body.len(), Some(&self.temp), measure)?;
+        claim.reserve(root, body.len(), measure)?;
         let dropped = |e: io::Error| {
             let _ = fs::remove_file(&self.temp);
-            write_failed(&e)
+            let refusal = write_failed(&e);
+            let kept = Err(refusal.clone());
+            table().ended.insert(self.temp.clone(), kept);
+            refusal
         };
         let mut file = self.open().map_err(dropped)?;
         let mut chunk = vec![0u8; CHUNK];
         while !body.is_empty() {
             match body.read(&mut chunk) {
                 // The link was cut: what arrived is kept for the rest to follow.
-                Ok(0) | Err(_) => return Err(Refused::new(400, "upload interrupted")),
-                Ok(n) => file.write_all(&chunk[..n]).map_err(dropped)?,
+                Ok(0) => return Err(interrupted()),
+                Err(e) => {
+                    eprintln!("slot: upload cut: {e}");
+                    return Err(interrupted());
+                }
+                Ok(n) => {
+                    file.write_all(&chunk[..n]).map_err(dropped)?;
+                    claim.wrote(n as u64);
+                }
             }
         }
         file.sync_all().map_err(dropped)?;
@@ -249,6 +333,7 @@ impl Upload {
             return Err(dropped(io::Error::other("size on the card differs")));
         }
         finish(root, &self.temp, &self.dest, &self.segs).map_err(dropped)?;
+        table().ended.insert(self.temp.clone(), Ok(()));
         Ok(Reply::json(json!({ "ok": true, "files": [self.name] })))
     }
 
@@ -264,7 +349,7 @@ impl Upload {
 }
 
 /// Reads a little of a refused body, so that a small one gets its answer instead of a reset.
-/// The page asks for the status of a big one, and reads the refusal there.
+/// The page never sees the answer to a big one: its next status call gives it the refusal.
 pub(super) fn drain(body: &mut Body) {
     let _ = io::copy(&mut body.take(DRAIN), &mut io::sink());
 }

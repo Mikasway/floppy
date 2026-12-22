@@ -2,13 +2,16 @@ import { authHeaders, buildPath, listVolumes, request } from '@/api/client'
 
 const RETRY_MS = 2000
 const GIVE_UP_MS = 120_000
+/** Sends in a row that brought nothing more to the console. */
+const MAX_BARREN = 10
+const SAMPLE = 64 * 1024
 const STATUS_MS = 15_000
 /** No byte leaves the browser for this long: the link is dead, even if nobody said so. */
 const STALL_MS = 30_000
 /** Everything is sent: the console still has to write it to the card. */
 const WRITE_MS = 180_000
 
-export type UploadFailure = 'space' | 'lost' | 'refused' | 'cancelled'
+export type UploadFailure = 'space' | 'lost' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
 
 export class UploadError extends Error {
   readonly kind: UploadFailure
@@ -22,8 +25,14 @@ export class UploadError extends Error {
   }
 }
 
-/** The link or the console is busy: worth another try. */
-class Interrupted extends Error {}
+/** Worth another try: the link was cut, or the console is busy. */
+class Interrupted extends Error {
+  readonly busy: boolean
+  constructor(busy = false) {
+    super('Interrupted')
+    this.busy = busy
+  }
+}
 
 export interface UploadProgress {
   onProgress?: (pct: number) => void
@@ -33,14 +42,15 @@ export interface UploadProgress {
 
 /** Refuses a batch the card cannot take, before its first byte is sent. */
 export async function ensureRoom(files: File[]): Promise<void> {
-  const card = (await listVolumes())?.[0]
+  // Unknown room refuses nothing: the console checks each file again.
+  const card = (await listVolumes().catch(() => []))[0]
   if (!card?.totalBytes) return
   const need = files.reduce((sum, f) => sum + f.size, 0)
   if (need > card.freeBytes) throw new UploadError('space', '', need, card.freeBytes)
 }
 
 function failure(status: number, body: string): Error {
-  if (status === 409 || status === 503) return new Interrupted()
+  if (status === 409 || status === 503) return new Interrupted(true)
   let message = ''
   try {
     message = JSON.parse(body).error ?? ''
@@ -48,7 +58,7 @@ function failure(status: number, body: string): Error {
   return new UploadError(status === 507 ? 'space' : 'refused', message)
 }
 
-async function received(path: string, signal: AbortSignal): Promise<number> {
+async function received(path: string, signal: AbortSignal): Promise<{ from: number; done: boolean }> {
   const late = new AbortController()
   const stop = () => late.abort()
   const timer = setTimeout(stop, STATUS_MS)
@@ -57,7 +67,8 @@ async function received(path: string, signal: AbortSignal): Promise<number> {
     const res = await request(path, { signal: late.signal }, true)
     const body = await res.text()
     if (!res.ok) throw failure(res.status, body)
-    return JSON.parse(body).received
+    const { received: from, done } = JSON.parse(body)
+    return { from, done: done === true }
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', stop)
@@ -97,25 +108,50 @@ function pause(signal: AbortSignal): Promise<void> {
   })
 }
 
+async function readable(file: File, from: number, length: number): Promise<Uint8Array> {
+  try {
+    return new Uint8Array(await file.slice(from, from + length).arrayBuffer())
+  } catch {
+    throw new UploadError('unreadable', file.name)
+  }
+}
+
+/** Tells apart two files of the same name, size and date, so one never goes on from the other. */
+async function digest(file: File): Promise<string> {
+  let hash = 0x811c9dc5
+  for (const from of [0, Math.floor(file.size / 2), Math.max(0, file.size - SAMPLE)]) {
+    for (const byte of await readable(file, from, SAMPLE)) hash = Math.imul(hash ^ byte, 0x01000193)
+  }
+  return (hash >>> 0).toString(16)
+}
+
 async function sendFile(path: string, file: File, signal: AbortSignal, { onProgress, onWaiting }: UploadProgress): Promise<void> {
   let best = -1
-  let failingSince = 0
+  let barren = 0
+  let silentSince = 0
+  let retry = ''
   for (;;) {
     try {
-      const from = await received(path, signal)
+      const { from, done } = await received(path + retry, signal)
       if (signal.aborted) throw new UploadError('cancelled')
       onWaiting?.(false)
-      if (from > best) {
-        best = from
-        failingSince = 0
-      }
+      if (done) return
+      silentSince = 0
+      barren = from > best ? 0 : barren + 1
+      best = from
+      if (barren > MAX_BARREN) throw new UploadError('lost')
+      retry = '&retry'
       await sendRest(path, file, from, signal, onProgress)
       return
     } catch (e) {
       if (signal.aborted) throw new UploadError('cancelled')
       if (e instanceof UploadError || (e instanceof Error && e.message === 'Unauthorized')) throw e
-      failingSince ||= Date.now()
-      if (Date.now() - failingSince > GIVE_UP_MS) throw new UploadError('lost')
+      // A file gone from this computer looks like a cut link too.
+      await readable(file, Math.max(0, best), 1)
+      silentSince ||= Date.now()
+      if (Date.now() - silentSince > GIVE_UP_MS) {
+        throw new UploadError(e instanceof Interrupted && e.busy ? 'busy' : 'lost')
+      }
       onWaiting?.(true)
       await pause(signal)
     }
@@ -132,7 +168,8 @@ export function uploadFiles(
   const stop = new AbortController()
   const run = async () => {
     for (const file of files) {
-      const query = new URLSearchParams({ name: file.name, size: String(file.size), stamp: String(file.lastModified) })
+      const stamp = `${file.lastModified}-${await digest(file)}`
+      const query = new URLSearchParams({ name: file.name, size: String(file.size), stamp })
       const path = `${buildPath(resource, ...subpath)}?upload&${query}`
       await sendFile(path, file, stop.signal, progress)
     }

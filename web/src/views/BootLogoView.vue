@@ -24,6 +24,7 @@ const custom = ref<string | null>(null)
 const checked = ref(false)
 const width = ref<number | null>(null)
 const busy = ref(false)
+const waiting = ref(false)
 const dragOver = ref(false)
 const error = ref<string | null>(null)
 const input = ref<HTMLInputElement>()
@@ -47,6 +48,7 @@ async function load() {
 
 async function run(job: () => Promise<unknown>, failed: string) {
   busy.value = true
+  waiting.value = false
   error.value = null
   try {
     await job()
@@ -61,8 +63,8 @@ async function run(job: () => Promise<unknown>, failed: string) {
 
 function store(file: File | undefined) {
   if (!file) return
-  const named = new File([file], FILE, { type: file.type })
-  run(() => uploadFiles('fs', FOLDER, [named]).promise, t('fileSlot.uploadFailed'))
+  const named = new File([file], FILE, { type: file.type, lastModified: file.lastModified })
+  run(() => uploadFiles('fs', FOLDER, [named], { onWaiting: w => { waiting.value = w } }).promise, t('fileSlot.uploadFailed'))
 }
 
 function picked(event: Event) {
@@ -128,6 +130,7 @@ onUnmounted(clearCustom)
       <p class="text-center text-sm">
         <a :href="DOCS" target="_blank" rel="noopener" class="text-muted-foreground underline hover:text-foreground">{{ $t('dashboard.bootLogoDocs') }}</a>
       </p>
+      <p v-if="busy && waiting" class="text-sm text-muted-foreground">{{ $t('upload.waiting') }}</p>
       <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
     </div>
   </div>

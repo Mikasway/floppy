@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { listFiles, deleteFile, resourceFileBlob, type FileEntry } from '@/api/client'
 import { ensureRoom, uploadFiles } from '@/api/upload'
 import { useFreeSpace } from '@/composables/useFreeSpace'
-import { uploadErrorText } from '@/lib/uploadError'
+import { isLost, uploadErrorText } from '@/lib/uploadError'
 import { formatSize, isPreviewable } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import Progress from '@/components/ui/Progress.vue'
@@ -101,6 +101,7 @@ async function deleteSelected() {
     error.value = t('platform.deleteFailed')
   } finally {
     deleting.value = false
+    refreshFree()
   }
 }
 
@@ -115,6 +116,7 @@ async function deleteOne(name: string) {
     error.value = t('platform.deleteFailed')
   } finally {
     deleting.value = false
+    refreshFree()
   }
 }
 
@@ -132,6 +134,7 @@ async function doUpload(files: File[]) {
   uploadName.value = files[0]!.name
   uploadProgress.value = 0
   uploadWaiting.value = false
+  let sent = 0
   try {
     await ensureRoom(files)
     for (let i = 0; i < files.length; i++) {
@@ -144,9 +147,12 @@ async function doUpload(files: File[]) {
         onWaiting: waiting => { uploadWaiting.value = waiting },
       })
       await promise
+      sent++
     }
     await load()
   } catch (e) {
+    // With the console gone, reloading would leave for the login page and hide why.
+    if (sent && !isLost(e)) await load()
     error.value = uploadErrorText(e, t('platform.uploadFailed'))
   } finally {
     uploading.value = false
@@ -216,7 +222,7 @@ onBeforeUnmount(() => {
         <span class="text-foreground font-medium truncate">
           {{ uploadName }}<span v-if="uploadTotal > 1" class="text-foreground/60 font-normal"> {{ $t('platform.uploadCount', { current: uploadCurrent, total: uploadTotal }) }}</span>
         </span>
-        <span class="font-mono text-foreground/60 ml-2 shrink-0">{{ uploadWaiting ? $t('upload.waiting') : `${uploadProgress}%` }}</span>
+        <span class="text-foreground/60 ml-2 shrink-0" :class="{ 'font-mono': !uploadWaiting }">{{ uploadWaiting ? $t('upload.waiting') : `${uploadProgress}%` }}</span>
       </div>
       <Progress :value="uploadProgress" />
     </div>

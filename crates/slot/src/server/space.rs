@@ -7,6 +7,8 @@ pub const RESERVE: u64 = 16 * 1024 * 1024;
 pub struct Space {
     pub total: u64,
     pub free: u64,
+    /// The biggest file the card can store, when it has such a limit.
+    pub largest: Option<u64>,
 }
 
 impl Space {
@@ -18,7 +20,11 @@ impl Space {
 
 pub type Measure = fn(&Path) -> Space;
 
-const UNKNOWN: Space = Space { total: 0, free: 0 };
+const UNKNOWN: Space = Space {
+    total: 0,
+    free: 0,
+    largest: None,
+};
 
 #[cfg(not(unix))]
 pub fn space(_root: &Path) -> Space {
@@ -40,5 +46,19 @@ pub fn space(root: &Path) -> Space {
     Space {
         total: st.f_blocks as u64 * unit,
         free: st.f_bavail as u64 * unit,
+        largest: largest(&path),
     }
+}
+
+/// FAT32 stores a file size on 32 bits; exFAT has no limit worth checking.
+#[cfg(target_os = "linux")]
+fn largest(path: &std::ffi::CStr) -> Option<u64> {
+    let mut st: libc::statfs = unsafe { std::mem::zeroed() };
+    let read = unsafe { libc::statfs(path.as_ptr(), &mut st) } == 0;
+    (read && st.f_type as i64 == libc::MSDOS_SUPER_MAGIC as i64).then_some(u32::MAX as u64)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn largest(_path: &std::ffi::CStr) -> Option<u64> {
+    None
 }

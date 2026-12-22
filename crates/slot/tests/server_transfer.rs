@@ -12,22 +12,38 @@ fn roomy(_: &Path) -> Space {
     Space {
         total: 32 * GB,
         free: 8 * GB,
+        largest: Some(4 * GB - 1),
     }
+}
+
+/// Read from the files themselves: a folder listing is late on a file still open on Windows.
+fn bytes_received(root: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(root.join(UPLOADS_DIR)) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .filter_map(|e| std::fs::metadata(e.path()).ok())
+        .map(|m| m.len())
+        .sum()
 }
 
 /// A card with 100 bytes left for uploads, on which the bytes received take their place.
 fn tight(root: &Path) -> Space {
-    let used: u64 = std::fs::read_dir(root.join(UPLOADS_DIR))
-        .map(|d| d.flatten().map(|e| e.metadata().unwrap().len()).sum())
-        .unwrap_or(0);
+    let used = bytes_received(root);
     Space {
         total: 32 * GB,
         free: RESERVE + 100 - used.min(100),
+        largest: None,
     }
 }
 
 fn unreadable(_: &Path) -> Space {
-    Space { total: 0, free: 0 }
+    Space {
+        total: 0,
+        free: 0,
+        largest: None,
+    }
 }
 
 fn start_on(root: &Path, measure: Measure) -> Server {
@@ -82,7 +98,8 @@ fn post(port: u16, target: &str, body: &[u8]) -> (u16, serde_json::Value) {
 fn cut(port: u16, target: &str, length: usize, body: &[u8]) {
     let s = open(port, &format!("POST {target}"), length, body);
     s.shutdown(Shutdown::Write).unwrap();
-    assert_eq!(answer(s).0, 400);
+    // 409 is "ask again" for the page: a cut is never the end of an upload.
+    assert_eq!(answer(s).0, 409);
 }
 
 fn temps(root: &Path) -> usize {
@@ -306,5 +323,84 @@ fn no_name_leaves_the_folder_and_the_pin_is_asked() {
     )
     .unwrap();
     assert_eq!(answer(s).0, 401);
+    server.stop();
+}
+
+#[test]
+fn a_file_over_the_card_format_limit_is_refused_before_it_is_sent() {
+    let (_d, server) = start(roomy);
+    let target = "/api/roms/GBA?upload&name=big.gba&size=";
+    assert_eq!(status(server.port(), &format!("{target}{}", 4 * GB)).0, 413);
+    assert_eq!(
+        status(server.port(), &format!("{target}{}", 4 * GB - 1)).0,
+        200
+    );
+    server.stop();
+}
+
+/// The browser never reads the answer to a big body the server stopped reading.
+#[test]
+fn a_page_that_lost_the_refusal_is_told_when_it_asks_again() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    // The card fails: the uploads folder cannot be made.
+    std::fs::create_dir_all(d.path().join("Cache")).unwrap();
+    std::fs::write(d.path().join(UPLOADS_DIR), b"").unwrap();
+    assert_eq!(post(p, &format!("{ROM}&offset=0"), b"0123456789").0, 500);
+    let (code, body) = status(p, &format!("{ROM}&retry"));
+    assert_eq!(code, 500);
+    assert_eq!(body["error"], "the card could not store the file");
+    std::fs::remove_file(d.path().join(UPLOADS_DIR)).unwrap();
+    assert_eq!(status(p, ROM).0, 200, "a new try starts clean");
+    server.stop();
+}
+
+#[test]
+fn a_page_that_lost_the_success_does_not_send_again() {
+    let (d, server) = start(roomy);
+    let p = server.port();
+    assert_eq!(post(p, &format!("{ROM}&offset=0"), b"0123456789").0, 200);
+    for _ in 0..2 {
+        assert_eq!(status(p, &format!("{ROM}&retry")).1["done"], true);
+    }
+    std::fs::remove_file(d.path().join("Games/GBA/Emerald.gba")).unwrap();
+    let (code, body) = status(p, &format!("{ROM}&retry"));
+    assert_eq!((code, &body["received"]), (200, &0.into()), "{body}");
+    assert_eq!(post(p, &format!("{ROM}&offset=0"), b"0123456789").0, 200);
+    let (_, body) = status(p, ROM);
+    assert_eq!(body["received"], 0, "sent again on purpose: {body}");
+    server.stop();
+}
+
+#[test]
+fn uploads_under_way_keep_their_room() {
+    let (d, server) = start(tight);
+    let p = server.port();
+    let first = "/api/roms/GBA?upload&name=a.gba&size=60&offset=0";
+    let mut s = open(p, &format!("POST {first}"), 60, &[1; 20]);
+    let begun = Instant::now();
+    while bytes_received(d.path()) < 20 {
+        assert!(begun.elapsed() < Duration::from_secs(3));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(status(p, "/api/fs").1["volumes"][0]["freeBytes"], 40);
+    let other = "/api/roms/GBA?upload&name=b.gba&size=";
+    assert_eq!(status(p, &format!("{other}41")).0, 507);
+    assert_eq!(status(p, &format!("{other}40")).0, 200);
+    s.write_all(&[1; 40]).unwrap();
+    assert_eq!(answer(s).0, 200);
+    server.stop();
+}
+
+#[test]
+fn an_impossible_file_does_not_cost_the_others_what_they_sent() {
+    let (_d, server) = start(tight);
+    let p = server.port();
+    let first = "/api/roms/GBA?upload&name=a.gba&size=90";
+    cut(p, &format!("{first}&offset=0"), 90, &[1; 60]);
+    let huge = "/api/roms/GBA?upload&name=b.gba&size=5000";
+    assert_eq!(status(p, huge).0, 507);
+    assert_eq!(status(p, first).1["received"], 60);
     server.stop();
 }

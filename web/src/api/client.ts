@@ -365,7 +365,8 @@ export interface Volume {
 }
 
 export async function listVolumes(): Promise<Volume[]> {
-  const res = await request('/api/fs')
+  const res = await request('/api/fs', undefined, true)
+  if (!res.ok) throw new Error(`listVolumes ${res.status}`)
   const data = await res.json()
   return data.volumes
 }

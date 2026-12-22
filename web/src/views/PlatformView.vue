@@ -69,7 +69,7 @@ const actionItems = computed<DropdownItem[]>(() => {
     <div class="flex flex-wrap items-center gap-3">
       <Breadcrumbs :items="crumbs" />
       <div class="flex items-center gap-3 sm:ml-auto">
-        <FreeSpace />
+        <FreeSpace v-if="actionItems.length" class="order-last sm:order-none" />
         <Dropdown v-if="actionItems.length" :items="actionItems" />
       </div>
     </div>

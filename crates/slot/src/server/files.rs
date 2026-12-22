@@ -96,8 +96,8 @@ fn ok() -> Reply {
 }
 
 fn volumes(root: &Path, measure: Measure) -> Reply {
-    let total = measure(root).total;
-    let free = transfer::sendable(root, measure);
+    let space = measure(root);
+    let (total, free) = (space.total, transfer::sendable(root, space));
     Reply::json(json!({
         "volumes": [{ "id": VOLUME, "label": "SD Card", "totalBytes": total, "freeBytes": free }]
     }))
@@ -401,9 +401,7 @@ fn post(req: &mut Request, root: &Path, dir: &[String], measure: Measure) -> Rep
     let Some(boundary) = boundary(&ctype) else {
         return Reply::error(400, "multipart upload required");
     };
-    let result = transfer::make_room(root, req.body.len(), None, measure)
-        .map_err(Failure::Refused)
-        .and_then(|_| upload(root, dir, &mut req.body, &boundary));
+    let result = upload(root, dir, &mut req.body, &boundary, measure);
     match result {
         Ok(names) if names.is_empty() => Reply::error(400, "no file in upload"),
         Ok(names) => Reply::json(json!({ "ok": true, "files": names })),
@@ -515,6 +513,7 @@ fn upload(
     dir: &[String],
     body: &mut Body,
     boundary: &str,
+    measure: Measure,
 ) -> Result<Vec<String>, Failure> {
     let delim = format!("\r\n--{boundary}").into_bytes();
     let mut parts = Parts {
@@ -554,6 +553,8 @@ fn upload(
             made_dir = true;
         }
         let temp = Claim::fresh(root)?;
+        temp.reserve(root, parts.body.len(), measure)
+            .map_err(Failure::Refused)?;
         let result = (|| -> io::Result<()> {
             let mut f = File::create(temp.path())?;
             parts.until(&delim, Some(&mut f))?;
@@ -564,8 +565,13 @@ fn upload(
         if let Err(e) = result {
             let _ = fs::remove_file(temp.path());
             return Err(match e.kind() {
-                io::ErrorKind::StorageFull => Failure::Refused(transfer::write_failed(&e)),
-                _ => Failure::Io,
+                io::ErrorKind::StorageFull | io::ErrorKind::FileTooLarge => {
+                    Failure::Refused(transfer::write_failed(&e))
+                }
+                _ => {
+                    eprintln!("slot: upload: {e}");
+                    Failure::Io
+                }
             });
         }
         written.push(name);

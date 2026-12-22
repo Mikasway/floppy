@@ -17,6 +17,7 @@ const name = computed(() => biosFile(props.tag))
 const platform = computed(() => platformName(props.tag))
 const size = ref<number | null>(null)
 const busy = ref(false)
+const waiting = ref(false)
 const dragOver = ref(false)
 const error = ref<string | null>(null)
 const input = ref<HTMLInputElement>()
@@ -27,6 +28,7 @@ async function load() {
 
 async function run(job: () => Promise<unknown>, failed: string) {
   busy.value = true
+  waiting.value = false
   error.value = null
   try {
     await job()
@@ -40,8 +42,8 @@ async function run(job: () => Promise<unknown>, failed: string) {
 
 function store(file: File | undefined) {
   if (!file) return
-  const named = new File([file], name.value, { type: file.type })
-  run(() => uploadFiles('bios', [], [named]).promise, t('fileSlot.uploadFailed'))
+  const named = new File([file], name.value, { type: file.type, lastModified: file.lastModified })
+  run(() => uploadFiles('bios', [], [named], { onWaiting: w => { waiting.value = w } }).promise, t('fileSlot.uploadFailed'))
 }
 
 function picked(event: Event) {
@@ -115,6 +117,7 @@ onMounted(() => run(async () => {}, t('fileSlot.loadFailed')))
     </div>
 
     <p class="text-sm text-muted-foreground">{{ $t('platform.biosNote') }}</p>
+    <p v-if="busy && waiting" class="text-sm text-muted-foreground">{{ $t('upload.waiting') }}</p>
     <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
   </div>
 </template>
