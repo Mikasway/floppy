@@ -1100,7 +1100,8 @@ impl Worker {
         rewind: &RewindThread,
     ) {
         // What a link trades is saved on the other console too: no rewinding across one.
-        if matches!(cmd, Cmd::BeginLink(..) | Cmd::BeginCable(..) | Cmd::EndLink) {
+        // Nothing is taped while it lasts, so the tape is still empty when it ends.
+        if matches!(cmd, Cmd::BeginLink(..) | Cmd::BeginCable(..)) {
             rewind.clear();
             self.shared.rewind_fill.store(0, Ordering::Relaxed);
         }

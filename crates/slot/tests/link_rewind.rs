@@ -103,11 +103,7 @@ fn the_tape_starts_again_from_nothing_once_the_link_is_over() {
     let emu = playing_alone();
     emu.begin_link(0, Box::new(LoopbackLink::default()));
     plays(&emu, 30);
+    assert_eq!(emu.rewind_fill(), 0, "the link went on the tape");
     emu.end_link();
-    assert_eq!(
-        emu.rewind_fill(),
-        0,
-        "the link just ended can be rewound into"
-    );
     fills(&emu, "after the link");
 }
