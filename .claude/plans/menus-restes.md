@@ -12,7 +12,7 @@ Hors lot : tout le reste des menus.
 - [x] 1. Message sur le mur sans jeu
 - [x] 2. « Done » / « Fin »
 - [x] 3. Dernière étagère visible gardée, « Gardez une étagère visible »
-- [ ] Rendus, mesures, suites complètes, relectures, PR, CI
+- [x] Rendus, mesures, suites complètes, relectures, PR 52, CI
 
 ## Décisions
 - 2026-12-22 trois messages : aucun jeu trouvé, tout masqué, mode étagère Collections sans collection — « copiez des jeux » serait faux sur une carte pleine. Coût si faux : un texte.
@@ -24,3 +24,4 @@ Hors lot : tout le reste des menus.
 - 2026-12-22 en mode Collections, masquer le dernier jeu d'une collection n'est plus refusé (les étagères de consoles ont encore des jeux) : le mur vide le dit. Coût si faux : une condition.
 - 2026-12-22 round design 1 : consigne « tout masqué » contradictoire, Gamebit est dans Outils, titre pas détaché ; corrigés. Test ajouté pour la série de deux jeux.
 - Non testé par machine : le bloc de `frontend.rs` qui envoie le texte à l'écran (pas de banc pour le compositeur).
+- 2026-12-22 suites : `slot-ui` complet vert (76 groupes). `slot` : 32 tests rouges sur la tête comme sur la base c7db954a sous Windows, 24 identiques ; les 8 autres rejoués seuls : 7 instables, 1 toujours rouge sur la base aussi. `link_invites` : 1 échec sur 12 des deux côtés.
