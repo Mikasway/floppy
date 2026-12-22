@@ -677,6 +677,8 @@ pub struct App {
     core_gb_blank_chip_face: Option<TexId>,
     core_chip_shadow_face: Option<TexId>,
     core_legend_faces: [Vec<(TexId, u32)>; 2],
+    /// The ink of each footer legend face that a spread row may hold.
+    legend_inks: Vec<(TexId, slot_ui::LegendInk)>,
     game_menu: Option<GameMenu>,
     link_sprites: Option<LinkSprites>,
     link_shot: Option<TexId>,
@@ -1231,6 +1233,7 @@ impl App {
             core_gb_blank_chip_face: None,
             core_chip_shadow_face: None,
             core_legend_faces: [Vec::new(), Vec::new()],
+            legend_inks: Vec::new(),
             game_menu: None,
             link_sprites: None,
             link_shot: None,
@@ -9813,22 +9816,30 @@ impl App {
         alphas: &[f32],
         out: &mut Vec<Draw>,
     ) {
-        let seen = |w: u32| w.saturating_sub(HINT_EDGE) as f32;
         let room = self.canvas().w - 2.0 * LINK_LEGEND_EDGE;
-        let total = legends.iter().map(|l| seen(l.1)).sum::<f32>();
-        let scale = (room / total).min(1.0);
-        let gap = ((room - total * scale) / (legends.len() - 1) as f32).max(0.0);
-        let mut x = LINK_LEGEND_EDGE;
-        for (&(tex, w), &alpha) in legends.iter().zip(alphas) {
+        let widths: Vec<u32> = legends.iter().map(|l| l.1).collect();
+        let inks: Vec<Option<slot_ui::LegendInk>> = legends
+            .iter()
+            .map(|l| self.legend_inks.iter().find(|i| i.0 == l.0).map(|i| i.1))
+            .collect();
+        let (xs, scale) = slot_ui::spread_xs(&widths, &inks, room);
+        for ((&(tex, w), &alpha), x) in legends.iter().zip(alphas).zip(xs) {
             out.push(Draw::Tex {
-                x: x.round(),
+                x: LINK_LEGEND_EDGE + x,
                 y: y + (1.0 - scale) * MOUTH_H / 2.0,
                 w: w as f32 * scale,
                 h: MOUTH_H * scale,
                 tex,
                 alpha,
             });
-            x += seen(w) * scale + gap;
+        }
+    }
+
+    /// Notes the ink of footer legend faces, so a spread row keeps their words apart.
+    pub fn note_legend_inks(&mut self, inks: impl IntoIterator<Item = (TexId, slot_ui::LegendInk)>) {
+        for (tex, ink) in inks {
+            self.legend_inks.retain(|i| i.0 != tex);
+            self.legend_inks.push((tex, ink));
         }
     }
 

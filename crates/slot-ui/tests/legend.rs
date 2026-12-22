@@ -226,32 +226,42 @@ fn pixel_footer_legends_sit_on_the_baseline_and_beside_the_slot_mouth() {
     println!("widest spread row: {widest} of 640");
 }
 
-/// Ink columns of a face: first and one past the last painted column.
-fn ink_span(face: &UndoFace) -> (f32, f32) {
-    let cols: Vec<u32> = (0..face.w).filter(|&x| painted(face, x..x + 1, 0..face.h)).collect();
-    (cols[0] as f32, (cols[cols.len() - 1] + 1) as f32)
-}
-
-/// The app's spread row (App::draw_spread_legends_each): the narrowest ink gap between two
-/// neighbours on a screen `room` wide, and the row's scale.
-fn spread_gap(row: &[&UndoFace], room: f32) -> (f32, f32) {
+/// The even spread the app used before words were kept apart: each legend's left edge.
+fn even_xs(row: &[&UndoFace], room: f32) -> Vec<f32> {
     let seen = |f: &UndoFace| f.w.saturating_sub(HINT_EDGE) as f32;
     let total: f32 = row.iter().map(|f| seen(f)).sum();
-    let scale = (room / total).min(1.0);
-    let gap = ((room - total * scale) / (row.len() - 1) as f32).max(0.0);
+    let gap = ((room - total) / (row.len() - 1) as f32).max(0.0);
     let mut x = 0.0f32;
-    let mut inks = Vec::new();
-    for f in row {
-        let (a, b) = ink_span(f);
-        inks.push((x.round() + a * scale, x.round() + b * scale));
-        x += seen(f) * scale + gap;
-    }
-    let narrowest = inks.windows(2).map(|p| p[1].0 - p[0].1).fold(f32::MAX, f32::min);
-    (narrowest, scale)
+    row.iter()
+        .map(|f| {
+            let at = x.round();
+            x += seen(f) + gap;
+            at
+        })
+        .collect()
 }
 
-/// Two neighbouring footer legends keep at least four letter gaps of ink between them.
-const MIN_GAP: f32 = 8.0;
+/// The app's spread row (App::draw_spread_legends_each): its left edges, its scale, and the ink
+/// gaps between neighbours, each marked true when two words meet with no button between.
+fn spread(row: &[&UndoFace], room: f32) -> (Vec<f32>, f32, Vec<(f32, bool)>) {
+    let inks: Vec<_> = row.iter().map(|f| slot_ui::legend_ink(f)).collect();
+    let widths: Vec<u32> = row.iter().map(|f| f.w).collect();
+    let (xs, scale) = slot_ui::spread_xs(&widths, &inks, room);
+    let gaps = ink_gaps(row, &xs);
+    (xs, scale, gaps)
+}
+
+/// The ink gaps of a row laid at `xs`, each marked true when two words meet with no button
+/// between.
+fn ink_gaps(row: &[&UndoFace], xs: &[f32]) -> Vec<(f32, bool)> {
+    let inks: Vec<_> = row.iter().map(|f| slot_ui::legend_ink(f).unwrap()).collect();
+    (0..row.len() - 1)
+        .map(|i| {
+            let gap = (xs[i + 1] + inks[i + 1].start as f32) - (xs[i] + inks[i].end as f32);
+            (gap, inks[i].button_first && !inks[i + 1].button_first)
+        })
+        .collect()
+}
 
 /// Pixel mode and the language are global: this test runs again in a process of its own.
 #[test]
@@ -271,9 +281,11 @@ fn neighbouring_footer_legends_stay_well_apart() {
             "{said}{}",
             String::from_utf8_lossy(&run.stderr)
         );
+        println!("{said}");
         return;
     }
-    let mut others = f32::MAX;
+    let (min_gap, min_words) = (slot_ui::MIN_LEGEND_GAP as f32, slot_ui::MIN_WORD_GAP as f32);
+    let (mut parted, mut words) = (f32::MAX, f32::MAX);
     let mut controls = Vec::new();
     for pixel in [false, true] {
         slot_ui::text::set_pixel(pixel);
@@ -282,9 +294,11 @@ fn neighbouring_footer_legends_stay_well_apart() {
             let ink = footer_ink(false);
             let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
             let [done, turn, page, edit, select, finish] = slot_ui::clock_legend_faces(ink);
-            let [cancel, _, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
+            let [cancel, picked, unselect, visibility, ..] = slot_ui::picking_legend_faces(ink);
             let core = core_button_legends(ink);
             let rows: Vec<Vec<&UndoFace>> = vec![
+                // Controls with a key changed: the one row whose words come too close.
+                vec![&back, &reset, &clear, &set],
                 vec![&back, &clear, &set],
                 vec![&finish, &page, &select],
                 vec![&back, &turn, &done],
@@ -292,25 +306,41 @@ fn neighbouring_footer_legends_stay_well_apart() {
                 vec![&back, &open],
                 vec![&back, &change],
                 vec![&cancel, &unselect, &visibility],
+                vec![&cancel, &picked, &visibility],
+                vec![&cancel, &picked],
                 core.iter().collect(),
             ];
             for room in [640.0, 720.0] {
-                for row in &rows {
-                    let (gap, scale) = spread_gap(row, room);
-                    others = others.min(gap);
-                    assert!(gap >= MIN_GAP && scale == 1.0, "a row {gap} px apart, scale {scale}");
+                for (i, row) in rows.iter().enumerate() {
+                    let (xs, scale, gaps) = spread(row, room);
+                    assert_eq!(scale, 1.0, "a spread row is squeezed on {room}");
+                    for &(gap, word) in &gaps {
+                        match word {
+                            true => words = words.min(gap),
+                            false => parted = parted.min(gap),
+                        }
+                        assert!(gap >= min_gap, "two legends {gap} px apart on {room}");
+                        assert!(!word || gap >= min_words, "two words {gap} px apart on {room}");
+                    }
+                    // Words far enough apart already: the even spread, to the pixel.
+                    let even = even_xs(row, room);
+                    if ink_gaps(row, &even).iter().all(|&(g, w)| !w || g >= min_words) {
+                        assert_eq!(xs, even, "a row that fits moved on {room}");
+                    }
+                    if i > 0 {
+                        assert_eq!(xs, even, "only the Controls row may leave the even spread");
+                    } else {
+                        controls.push((pixel, lang, room, gaps, xs != even));
+                    }
                 }
-                // Controls with a key changed: Back, Reset All, Clear, Set.
-                let (gap, scale) = spread_gap(&[&back, &reset, &clear, &set], room);
-                controls.push((pixel, room, gap, scale));
             }
         }
     }
     slot_ui::text::set_pixel(false);
-    println!("narrowest gap of the other rows: {others} px");
-    for (pixel, room, gap, scale) in controls {
-        println!("controls pixel={pixel} {room}: gap {gap} px, scale {scale}");
-        assert_eq!(scale, 1.0, "the Controls row is squeezed on {room}");
-        assert!(gap >= MIN_GAP, "Controls legends {gap} px apart on {room}");
+    for (pixel, lang, room, gaps, moved) in controls {
+        let gaps: Vec<f32> = gaps.iter().map(|g| g.0).collect();
+        println!("controls pixel={pixel} {lang:?} {room}: gaps {gaps:?}, moved {moved}");
     }
+    println!("narrowest of every row: {parted} px round a button, {words} px between words");
 }
+

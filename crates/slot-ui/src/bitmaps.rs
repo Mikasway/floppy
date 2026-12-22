@@ -342,28 +342,21 @@ const MOUTH_SPAN: (usize, usize) = (232, 488);
 #[cfg(feature = "nds")]
 pub const DS_MOUTH_W: u32 = 149;
 
-/// Columns of the mouth the RG DS+ slot leaves out, spread evenly. Each is a copy of the column
-/// on its left in all four slot faces, so every step of the scoop and every pin keeps its edges:
-/// cutting two fixed bands broke the scoop and halved pins.
+/// Columns of the mouth the RG DS+ slot leaves out: six whole pin pitches (a pin and the gap
+/// after it) from the stretch where the slot's four faces only repeat, so the pins left keep
+/// their 6 px and their 16 px pitch, then a few columns of the flat runs either side of the pins,
+/// so the pins stay centred in the narrowed mouth. Spreading single columns broke the pins.
 #[cfg(feature = "nds")]
 fn ds_dropped() -> &'static [usize] {
     static P: OnceLock<Vec<usize>> = OnceLock::new();
     P.get_or_init(|| {
-        let faces = [slot_back(), slot_front(), slot_back_light(), slot_front_light()];
-        let w = SLOT_W as usize;
-        // Transparent pixels only carry bleed colour: they all read the same.
-        let seen = |f: &[u8], x: usize, y: usize| {
-            let p = &f[(y * w + x) * 4..(y * w + x) * 4 + 4];
-            if p[3] == 0 { [0; 4] } else { [p[0], p[1], p[2], p[3]] }
-        };
-        let repeat = |x: usize| {
-            faces.iter().all(|f| (0..SLOT_H as usize).all(|y| seen(f, x, y) == seen(f, x - 1, y)))
-        };
+        const PITCHES: std::ops::Range<usize> = 310..310 + 6 * 16;
+        const FLAT_LEFT: std::ops::Range<usize> = 256..262;
+        const FLAT_RIGHT: std::ops::Range<usize> = 459..464;
+        let dropped: Vec<usize> = FLAT_LEFT.chain(PITCHES).chain(FLAT_RIGHT).collect();
         let (left, right) = MOUTH_SPAN;
-        let spare: Vec<usize> = (left + 1..right).filter(|&x| repeat(x)).collect();
-        let cut = (right - left) - DS_MOUTH_W as usize;
-        assert!(spare.len() >= cut, "the slot mouth has {} spare columns", spare.len());
-        (0..cut).map(|i| spare[(2 * i + 1) * spare.len() / (2 * cut)]).collect()
+        assert_eq!(dropped.len(), (right - left) - DS_MOUTH_W as usize);
+        dropped
     })
 }
 

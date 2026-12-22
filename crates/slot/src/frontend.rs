@@ -789,21 +789,24 @@ impl Frontend {
             tick.h,
         );
         self.session.app_mut().set_shot_tick_face(tick);
-        let clock_legends = [false, true].map(|light| {
-            slot_ui::clock_legend_faces(footer_ink(light))
-                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
-        });
+        let mut inks = Vec::new();
+        let mut legend_tex = |f: UndoFace| {
+            let tex = compositor.create_texture(f.w, f.h, &f.rgba);
+            inks.extend(slot_ui::legend_ink(&f).map(|ink| (tex, ink)));
+            (tex, f.w)
+        };
+        let clock_legends =
+            [false, true].map(|light| slot_ui::clock_legend_faces(footer_ink(light)).map(&mut legend_tex));
         self.session.app_mut().set_clock_legend_faces(clock_legends);
+        let picking =
+            [false, true].map(|light| slot_ui::picking_legend_faces(footer_ink(light)).map(&mut legend_tex));
+        self.session.app_mut().set_picking_faces(picking);
+        self.session.app_mut().note_legend_inks(inks);
         let title = menu_face("Set the clock");
         let tex = compositor.create_texture(title.w, title.h, &title.rgba);
         self.session
             .app_mut()
             .set_clock_title_face((tex, title.w, title.h));
-        let picking = [false, true].map(|light| {
-            slot_ui::picking_legend_faces(footer_ink(light))
-                .map(|f| (compositor.create_texture(f.w, f.h, &f.rgba), f.w))
-        });
-        self.session.app_mut().set_picking_faces(picking);
         let heart = slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK);
         let id = compositor.create_texture_nearest(heart.w, heart.h, &heart.rgba);
         self.session.app_mut().set_heart_face(id, heart.w, heart.h);
@@ -1090,9 +1093,12 @@ impl Frontend {
             .map(|v| v.map(&mut up))
             .collect();
         let descriptions = faces.descriptions.map(&mut up);
+        let mut inks = Vec::new();
         let mut pack_legend = |faces: [UndoFace; 8]| {
             faces.map(|f| {
+                let ink = slot_ui::legend_ink(&f);
                 let (tex, w, _) = up(f);
+                inks.extend(ink.map(|ink| (tex, ink)));
                 (tex, w)
             })
         };
@@ -1104,7 +1110,9 @@ impl Frontend {
             faces
                 .into_iter()
                 .map(|f| {
+                    let ink = slot_ui::legend_ink(&f);
                     let (tex, w, _) = up(f);
+                    inks.extend(ink.map(|ink| (tex, ink)));
                     (tex, w)
                 })
                 .collect()
@@ -1131,6 +1139,7 @@ impl Frontend {
             look.applied = None;
         }
         let app = self.session.app_mut();
+        app.note_legend_inks(inks);
         app.set_link_badge_faces(link_badges);
         app.set_shutdown_faces(lines);
         app.set_repair_faces(repair);
