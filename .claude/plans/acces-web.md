@@ -16,7 +16,7 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
 - [ ] Page : message « trop d'essais » et quoi faire. **Sorti du lot** : le garde-fou refuse toute installation, la page ne peut être ni construite ni testée ici. Le serveur répond 429 `too many wrong PINs`.
 - [x] `transfer::receive_whole` : sauvegardes, guides et étiquettes de la fiche de jeu ; `Body::save_to` retiré.
 - [x] Tests rouges avant, verts après, dont les 10 000 codes.
-- [ ] Relectures, PR, CI verte.
+- [x] Relectures (2 tours), PR 47, CI verte.
 
 ## Décisions
 - 2026-12-22 Blocage jusqu'à la réouverture de Gamebit : 10 codes faux différents pour tous les appareils ensemble, 5 pour un seul. Plus simple et plus sûr qu'un délai croissant : au plus 10 chances sur 10 000 par ouverture, sans horloge, et changer de connexion ou d'adresse n'aide pas. Un délai laisserait les essais continuer pendant que le propriétaire attend.
@@ -31,3 +31,4 @@ Base : console-build 4b39ef5a. Suite de la PR 44. Plan validé par l'orchestrate
 ## Suivi, hors lot
 - Page : message de blocage et captures (écrit mais ni construit ni testé : `art-work/acces-web/page-non-testee.patch`).
 - Préexistant, lu dans le code et non reproduit : `createFolder`, `moveFile` et `deleteFile` de `web/src/api/client.ts` ignorent un refus ; un `.sav` de 0 octet remplace la sauvegarde ; un inconnu peut occuper les 8 connexions en envoyant un octet de temps en temps.
+- Relecture, round 2 : sécurité PASS ; code FAIL sur un seul point, à arbitrer. Sans la partie page, un appareil bloqué (5 codes faux) voit ses chiffres s'effacer sans explication. À livrer dans la même version que ce lot.

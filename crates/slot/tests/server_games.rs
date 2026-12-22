@@ -521,15 +521,16 @@ fn guides_list_download_upload_and_delete() {
 #[test]
 fn art_upload_caches_the_label_for_the_shelf() {
     let (d, server) = start();
-    library(d.path());
+    // A name of its own: a label sent under the same name by another test holds back the cache.
+    put(d.path(), "Games/GBA/Shelved.gba", b"rom");
     let (status, _) = call(
         server.port(),
         "POST",
-        "/api/games/GBA/1/art?name=cover.png",
+        "/api/games/GBA/0/art?name=cover.png",
         b"\x89PNG\r\n\x1a\nrest",
     );
     assert_eq!(status, 200);
-    assert!(d.path().join("Cache/Labels/GBA/Beta.lz4").exists());
+    assert!(d.path().join("Cache/Labels/GBA/Shelved.lz4").exists());
     server.stop();
 }
 
