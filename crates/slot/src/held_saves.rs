@@ -650,7 +650,7 @@ impl HeldSaves {
             // Not the save's own name: the game's next save landing must not clear the alarm.
             let what = format!("{}/{name}", save_backup::BACKUPS);
             match save_backup::store(&held.root, &name, &held.bytes) {
-                Ok(()) => {
+                Ok(_) => {
                     card.ok(&what);
                     let mut inner = self.lock();
                     let left = &mut inner.to_copy;

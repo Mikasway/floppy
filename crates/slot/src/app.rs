@@ -15806,9 +15806,7 @@ impl App {
         if self.reading.as_ref().is_some_and(|h| !h.is_finished()) {
             return;
         }
-        if self.reading.take().is_some() {
-            self.read_again_at = self.now() + READ_AGAIN_MS;
-        }
+        self.finish_reading();
         if self.now() < self.read_again_at || !self.held_saves.unread() {
             return;
         }
@@ -15824,6 +15822,16 @@ impl App {
         {
             Ok(h) => self.reading = Some(h),
             Err(e) => eprintln!("slot: no thread to read the card again: {e}"),
+        }
+    }
+
+    /// Waits for that thread, if it runs. For tests: a frame never does.
+    pub fn finish_reading(&mut self) {
+        if let Some(reading) = self.reading.take() {
+            if reading.join().is_err() {
+                eprintln!("slot: reading the card again went wrong");
+            }
+            self.read_again_at = self.now() + READ_AGAIN_MS;
         }
     }
 
