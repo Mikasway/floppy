@@ -44,7 +44,7 @@ describe('page language', () => {
     french()
     const said = (why: string) => uploadErrorText(new UploadError('refused', why), 'Échec')
     expect(said('the card is read-only')).toBe('Échec\u00a0: la carte est en lecture seule')
-    expect(said('"a?.gba" has a character the card cannot store')).toBe('Échec\u00a0: "a?.gba" contient un caractère impossible sur la carte')
+    expect(said('"a?.gba" has a character the card cannot store')).toBe('Échec\u00a0: «\u00a0a?.gba\u00a0» contient un caractère impossible sur la carte')
     expect(said('game not found')).toContain('jeu introuvable')
     expect(said('something new')).toBe('Échec\u00a0: something new')
   })

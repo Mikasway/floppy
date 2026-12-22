@@ -5,7 +5,7 @@ import en from '@/i18n/en/reason'
 export function consoleReason(said: string): string {
   // Some start with the name of the file, between quotes.
   const quoted = /^"(.*)" (?=ends |has |starts )/.exec(said)
-  const words = quoted ? `{name} ${said.slice(quoted[0].length)}` : said
+  const words = quoted ? `"{name}" ${said.slice(quoted[0].length)}` : said
   const known = Object.entries(en).find(([, text]) => text === words)
-  return known ? i18n.global.t(`reason.${known[0]}`, { name: quoted ? `"${quoted[1]}"` : '' }) : said
+  return known ? i18n.global.t(`reason.${known[0]}`, { name: quoted?.[1] ?? '' }) : said
 }

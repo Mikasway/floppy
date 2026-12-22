@@ -387,9 +387,9 @@ onMounted(load)
       <div class="flex-1 min-w-0">
         <Breadcrumbs :items="crumbs" />
       </div>
-      <Button v-if="!['bios', 'wallpapers'].includes(props.resource)" variant="outline" size="sm" class="shrink-0" @click="showNewFolder = !showNewFolder">
+      <Button v-if="!['bios', 'wallpapers'].includes(props.resource)" variant="outline" size="sm" class="shrink-0" :aria-label="$t('common.newFolder')" :title="$t('common.newFolder')" @click="showNewFolder = !showNewFolder">
         <FolderPlus class="h-4 w-4" />
-        {{ $t('common.newFolder') }}
+        <span class="hidden sm:inline">{{ $t('common.newFolder') }}</span>
       </Button>
     </div>
 

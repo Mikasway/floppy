@@ -76,7 +76,7 @@ onUnmounted(() => {
         <button
           v-for="item in items"
           :key="item.label"
-          class="w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-muted transition-colors duration-100 cursor-pointer"
+          class="w-full flex items-center gap-2 px-3 py-2 text-sm text-left whitespace-nowrap hover:bg-muted transition-colors duration-100 cursor-pointer"
           :class="item.danger ? 'text-destructive' : 'text-foreground'"
           @click="select(item)"
         >

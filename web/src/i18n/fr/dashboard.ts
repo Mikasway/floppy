@@ -6,7 +6,7 @@ export default {
   bootLogoNote: 'Un nouveau logo s\'affiche au deuxième allumage. Floppy l\'installe pendant le premier.',
   bootLogoDocs: 'Guide du logo de démarrage',
   bootLogoReplace: 'Remplacer',
-  bootLogoRestore: 'Réglage de la console',
+  bootLogoRestore: 'Revenir au réglage de la console',
   wallpapers: 'Fonds d\'écran',
   footerIconsPrefix: 'Icônes des consoles fournies par ',
   footerIconsSuffix: ' (CC BY 4.0).',

@@ -7,8 +7,8 @@ export default {
   folderExists: 'un dossier porte déjà ce nom',
   emptyName: 'nom de fichier vide',
   forbidden: 'emplacement interdit',
-  endsBadly: '{name} se termine par une espace ou un point, impossible sur la carte',
-  spaceBeforeExtension: '{name} a une espace avant l\'extension, impossible sur la carte',
-  badCharacter: '{name} contient un caractère impossible sur la carte',
-  startsWithDot: '{name} commence par un point',
+  endsBadly: '« {name} » se termine par un espace ou un point, impossible sur la carte',
+  spaceBeforeExtension: '« {name} » a un espace avant l\'extension, impossible sur la carte',
+  badCharacter: '« {name} » contient un caractère impossible sur la carte',
+  startsWithDot: '« {name} » commence par un point',
 }

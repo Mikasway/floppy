@@ -14,7 +14,7 @@ export default {
   fetchNoLabel: 'Aucune étiquette trouvée pour ce jeu',
   fetchFailed: 'Serveur d\'images injoignable',
   replace: 'Remplacer',
-  removeArt: 'Retirer l\'étiquette',
+  removeArt: 'Supprimer l\'étiquette',
   artUploadFailed: 'Échec de l\'envoi de l\'étiquette',
   artDeleteFailed: 'Échec de la suppression de l\'étiquette',
   deleteBoxArtTitle: 'Supprimer l\'étiquette ?',
