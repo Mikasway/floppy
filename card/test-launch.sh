@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-# Every part by default. Name some to run only those: base back faults cut-update cut-rollback cut-undo.
-PARTS=" ${*:-base back faults cut-update cut-rollback cut-undo} "
+# Every part by default. Name some to run only those: base back faults cut-update cut-rollback cut-undo cut-again.
+PARTS=" ${*:-base back faults cut-update cut-rollback cut-undo cut-again} "
 part() {
 	case "$PARTS" in *" $1 "*) ;; *) return 1 ;; esac
 }
@@ -372,6 +372,48 @@ is_old "a rollback that was not cut"
 echo "launch: a rollback survives a cut at each of $((n - 1)) moves and syncs"
 fi
 
+# 2.0.0 never started, its rollback is stuck on one file, and 3.0.0, just as bad, is staged.
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in *System.prev/files/both.txt*System/both.txt) exit 1 ;; esac'
+	echo 'exec mv "$@"'
+} > "$TMP/mv-stuck"
+chmod 755 "$TMP/mv-stuck"
+stuck_then_bad() {
+	offer bad
+	start
+	echo 3 > "$TMP/card/System.prev/trial"
+	# gone/ comes before both.txt in the list: it is given back before the rollback stops.
+	printf 'gone/a file.txt\nboth.txt\nled.sh\nlid.sh\nslot\nlaunch_frontend.sh\n' > "$TMP/card/System.prev/manifest"
+	MV_FAKE="$TMP/mv-stuck" start
+	[ "$(cat "$TMP/card/System.prev/trial")" = back ] || fail "the rollback was not stuck"
+	mkdir -p "$TMP/card/System.new"
+	cp "$SCRIPT" "$TMP/card/System.new/launch_frontend.sh"
+	echo bad3 > "$TMP/card/System.new/slot"
+	echo three > "$TMP/card/System.new/both.txt"
+	printf '2.0.0\n3.0.0\n' > "$TMP/card/System.new/.versions"
+	printf 'slot\nlaunch_frontend.sh\nboth.txt\n' > "$TMP/card/System.new/.manifest"
+}
+if part cut-again; then
+n=1
+while
+	stuck_then_bad
+	echo "System.prev/files/both.txt $TMP/card/System/both.txt" > "$TMP/stuck"
+	cut_start $n
+do
+	rm "$TMP/stuck"
+	start
+	[ "$(tail -1 "$TMP/started")" = bad3 ] || fail "again cut $n: 3.0.0 was thrown away"
+	spent
+	start
+	is_old "a second bad update cut at $n"
+	n=$((n + 1))
+done
+rm "$TMP/stuck"
+[ $n -gt 12 ] || fail "only $n cuts were tried in a second update"
+echo "launch: a second update survives a cut at each of $((n - 1)) moves and syncs"
+fi
+
 # A move that fails, then the power cut while the old version is put back.
 if part cut-undo; then
 echo System.new/slot > "$TMP/stuck"
@@ -550,6 +592,29 @@ printf 'slot\nlaunch_frontend.sh\nboth.txt\n' > "$TMP/card/System.new/.manifest"
 } > "$TMP/mv"
 MV_FAKE="$TMP/mv" start
 [ "$(cat "$TMP/card/System/slot")" = good ] || fail "a stuck rollback threw the next update away"
+
+# The same with a next update that is bad too: the copy it leaves behind is still 1.0.0, whole.
+stuck_then_bad
+cp "$TMP/mv-stuck" "$TMP/mv"
+MV_FAKE="$TMP/mv" start
+[ "$(cat "$TMP/card/System/slot")" = bad3 ] || fail "a stuck rollback threw a bad next update away"
+[ "$(cat "$TMP/card/System.prev/files/slot")" = old ] || fail "the good copy was given up for a half-restored one"
+[ "$(cat "$TMP/card/System.prev/files/both.txt")" = one ] || fail "the good copy lost a file"
+[ "$(cat "$TMP/card/System.prev/files/gone/a file.txt")" = gone ] || fail "a file already given back was not kept again"
+grep -q '^# from 1.0.0' "$TMP/card/System.prev/files/launch_frontend.sh" || fail "the good copy lost its launcher"
+start; start; start
+is_old "two bad updates in a row"
+[ "$(cat "$TMP/card/Config/update-rejected")" = 3.0.0 ] || fail "the second bad version was not set aside"
+
+# A launcher found broken when a cut update goes on: back to the old version, by the good launcher.
+offer bad
+echo 9 > "$TMP/cut"
+cut_start 9 || fail "the update was not cut"
+[ -f "$TMP/card/System.new/.saving" ] && [ -f "$TMP/card/System.new/launch_frontend.sh" ] || fail "the cut came at the wrong moment"
+echo 'if then' > "$TMP/card/System.new/launch_frontend.sh"
+start
+is_old "a launcher broken by a cut"
+[ "$(tail -1 "$TMP/started")" = old ] || fail "a launcher broken by a cut: slot was not started"
 
 # An update made by hand, with no versions in it.
 offer bad

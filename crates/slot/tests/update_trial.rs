@@ -31,6 +31,7 @@ fn no_trial_without_an_update() {
 #[test]
 fn a_half_done_rollback_is_not_confirmed() {
     assert!(Trial::open(card(Some("back\n")).path()).is_none());
+    assert!(Trial::open(card(Some("back again\n")).path()).is_none());
 }
 
 #[test]

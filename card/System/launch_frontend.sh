@@ -44,7 +44,8 @@ say() {
 # Floppy: the version before an update waits in System.prev until the new one has proved itself.
 # files/ is that System, manifest its list, versions "from" and "to", and trial how many times
 # the new version was started without saying it runs (slot removes trial once it does), or
-# "back" while the old one is being put back. No copy, no trial: slot just starts, as it always did.
+# "back" while the old one is being put back, "back again" when that got stuck and the copy goes
+# on to serve the update staged since. No copy, no trial: slot just starts, as it always did.
 OLD="$SD/System.prev"
 KEPT="$OLD/files"
 TRIAL="$OLD/trial"
@@ -125,10 +126,31 @@ set_trial() {
 	$SYNC
 }
 
+# A rollback got stuck: System is half the bad version, and only the copy is good. It stays the
+# copy. keep() gives it back the files System already had, and leaves the ones still in it.
+reuse_copy() {
+	if [ ! -e "$KEPT/launch_frontend.sh" ]; then
+		cp "$SYS/launch_frontend.sh" "$OLD/launcher" && $MV -f "$OLD/launcher" "$KEPT/launch_frontend.sh" \
+			|| log "update: the copy has no launcher, it cannot be put back"
+	fi
+	printf '%s\n%s\n' "$(version 1 "$OLD/versions")" "$to" > "$OLD/versions.tmp" \
+		&& $MV -f "$OLD/versions.tmp" "$OLD/versions" || log "update: could not note the versions"
+	if set_trial "back again" && echo saving > "$NEW/.saving"; then
+		$SYNC
+		log "update: keeping the copy of $(version 1 "$OLD/versions")"
+		return 0
+	fi
+	log "update: could not keep the old version, going on without a copy"
+	return 1
+}
+
 # Files are renamed into the copy, so it takes no room and no time. Only launch_frontend.sh is
 # doubled: BaseOS must find one at any moment.
 start_copy() {
 	[ -f "$NEW/.saving" ] && [ -s "$OLD/manifest" ] && return 0
+	case "$(cat "$TRIAL" 2>/dev/null)" in
+	back*) sound "$OLD/manifest" && { reuse_copy; return; } ;;
+	esac
 	while IFS= read -r f; do
 		if [ -n "$f" ] && [ ! -e "$NEW/$f" ]; then
 			log "update: already half applied, going on without a copy"
@@ -162,9 +184,13 @@ apply_update() {
 		rm -rf "$NEW"
 		return 0
 	fi
-	if [ ! -f "$NEW/.saving" ] && [ -f "$NEW/launch_frontend.sh" ] \
-		&& ! /bin/sh -n "$NEW/launch_frontend.sh"; then
+	if [ -f "$NEW/launch_frontend.sh" ] && ! /bin/sh -n "$NEW/launch_frontend.sh"; then
 		log "discarded an update: its launcher is broken"
+		if [ -f "$NEW/.saving" ] && sound "$OLD/manifest"; then
+			saving=1
+			undo launch_frontend.sh
+			return 1
+		fi
 		rm -rf "$NEW"
 		return 0
 	fi
@@ -183,10 +209,14 @@ apply_update() {
 	done
 	$SYNC
 	purge "$NEW/.manifest"
-	if [ -n "$saving" ] && [ ! -f "$TRIAL" ]; then
-		set_trial 0 || log "update: could not start the trial of $to"
+	if [ -n "$saving" ]; then
+		case "$(cat "$TRIAL" 2>/dev/null)" in
+		[0-3]) ;;
+		*) set_trial 0 || log "update: could not start the trial of $to" ;;
+		esac
 	fi
 	rm -f "$NEW/.manifest"
+	$SYNC
 	rm -rf "$NEW"
 	$SYNC
 	log "update applied: $to"
@@ -225,6 +255,7 @@ restore() {
 			log "rollback: could not clear System.new"
 			return 1
 		fi
+		$SYNC
 		rm -rf "$NEW"
 	fi
 	while IFS= read -r f; do
@@ -251,7 +282,11 @@ restore() {
 
 # A rollback the power cut goes on before anything else.
 finish_rollback() {
-	[ "$(cat "$TRIAL" 2>/dev/null)" = back ] || return 0
+	case "$(cat "$TRIAL" 2>/dev/null)" in
+	back) ;;
+	"back again") [ ! -s "$NEW/.manifest" ] || return 0 ;;
+	*) return 0 ;;
+	esac
 	if [ ! -s "$OLD/manifest" ]; then
 		log "rollback: the list of the old version is gone, staying on this one"
 		rm -f "$TRIAL"
@@ -272,7 +307,7 @@ check_trial() {
 		cp "$LOGS/slot.log" "$LOGS/slot-update.log" || log "update: could not keep slot.log"
 		;;
 	2) next=3 ;;
-	back) return 0 ;;
+	back*) return 0 ;;
 	3)
 		if ! whole_copy; then
 			log "rollback: the copy is not whole, staying on this version"

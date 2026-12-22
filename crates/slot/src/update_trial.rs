@@ -32,7 +32,7 @@ impl Trial {
         match std::fs::read(&file) {
             Err(e) if e.kind() == ErrorKind::NotFound => return None,
             Err(e) => eprintln!("slot: update trial: {e}"),
-            Ok(state) if state.trim_ascii() == b"back" => return None,
+            Ok(state) if state.starts_with(b"back") => return None,
             Ok(_) => {}
         }
         Some(Trial {
