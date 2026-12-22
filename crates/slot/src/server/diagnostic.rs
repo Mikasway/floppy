@@ -19,10 +19,14 @@ const LOG_MAX: u64 = 256 * 1024;
 /// A config file bigger than this is not one of ours.
 const CONF_MAX: u64 = 256 * 1024;
 
+/// More config files than Floppy ever wrote.
+const CONF_FILES: usize = 64;
+
 const MODEL: &str = "/proc/device-tree/model";
 const SCREEN_MODES: &str = "/sys/class/graphics/fb0/modes";
 const SCREEN_SIZE: &str = "/sys/class/graphics/fb0/virtual_size";
 const BASEOS_CONF: &str = "/run/baseos.conf";
+const PPSSPP_INI: &str = "Saves/PSP/SYSTEM/ppsspp.ini";
 const PSP_BROKEN: &str = "System/PPSSPP/broken";
 
 pub fn download(root: &Path, req: &Request, measure: Measure) -> Reply {
@@ -33,7 +37,12 @@ pub fn download(root: &Path, req: &Request, measure: Measure) -> Reply {
         return Reply::error(405, "method not allowed");
     }
     let connected = super::wifi_ip().is_some();
-    let text = report(&facts(root, measure, connected), &mask(root));
+    let mut mask = mask(root);
+    // The code this request came in with: the one the console shows right now.
+    if let Some(pin) = super::gate::pin_sent(&req.headers) {
+        mask.code(&pin);
+    }
+    let text = report(&facts(root, measure, connected), &mask);
     Reply::Text(text)
         .with_header(
             "Content-Disposition",
@@ -50,9 +59,16 @@ fn mask(root: &Path) -> Mask {
     if let Ok(full) = root.canonicalize() {
         mask.root(&full);
     }
+    let mut files = 0;
     let mut feed = |path: &Path| {
-        if let Some(text) = small(path) {
-            mask.config(&text);
+        if !path.is_file() {
+            return;
+        }
+        files += 1;
+        match small(path) {
+            Some(text) if files <= CONF_FILES => mask.config(&text),
+            // Too big, too many or unreadable: its values cannot be told from the rest.
+            _ => mask.distrust(),
         }
     };
     for entry in std::fs::read_dir(root.join("Config"))
@@ -77,6 +93,11 @@ fn mask(root: &Path) -> Mask {
         feed(&account.path().join("auth.json"));
     }
     feed(Path::new(BASEOS_CONF));
+    // Files of plain settings with a private value or two among them.
+    mask.secret(&read_slot_state(root).nickname);
+    if let Some(text) = small(&root.join(PPSSPP_INI)) {
+        mask.private_keys(&text);
+    }
     mask
 }
 
@@ -98,7 +119,7 @@ fn facts(root: &Path, measure: Measure, wifi_connected: bool) -> Facts {
         version: build.version.to_string(),
         build: build.serial(),
         date: build.date.to_string(),
-        device: first_line(Path::new(MODEL)),
+        device: crate::baseos::var("BASEOS_MODEL").or_else(|| first_line(Path::new(MODEL))),
         screen: first_line(Path::new(SCREEN_MODES)).or_else(|| first_line(Path::new(SCREEN_SIZE))),
         cores,
         cores_chosen_by_hand: read_selected_cores(root).len(),

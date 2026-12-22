@@ -12,6 +12,7 @@ const BASEOS_CONF: &str = "ssh_password=hunter2-ssh\nmdns=true\n";
 fn card() -> Mask {
     let mut mask = Mask::new();
     mask.root(Path::new("C:\\Users\\camille\\Floppy\\carte"));
+    mask.code("7391");
     for conf in [
         WIFI_CONF,
         ROMM_CONF,
@@ -83,7 +84,6 @@ const LEAKS: &[(&str, &[&str])] = &[
         "slot: server: http://192.168.1.42/?pin=7391",
         &["192.168.1.42", "7391"],
     ),
-    ("slot: server: pin 7391 wrong, PIN: 7391", &["PIN: 7391"]),
     ("slot: gamebit at 10.0.0.7:2003", &["10.0.0.7"]),
     (
         "wlan0: associated with a4:91:b1:0c:5e:7f",
@@ -158,6 +158,20 @@ const LEAKS: &[(&str, &[&str])] = &[
         "session eyJhbGciOiJIUzI1NiJ9abcdefghij0123456789",
         &["eyJhbGciOiJIUzI1NiJ9"],
     ),
+    // Lines the console really writes about the consoles around it.
+    (
+        "slot: invite: ble nickname \"Zor\\\"glub 2\" from a4:91:b1:0c:5e:7f at 81234 ms, 4 ms after",
+        &["Zor", "glub", "a4:91"],
+    ),
+    ("slot: invite: nickname 'Zorglub' is my own", &["Zorglub"]),
+    ("listening on [fe80::a691:b1ff:fe0c:5e7f]:2003", &["fe80", "a691", "5e7f"]),
+    ("src=fe80::1 dst=::1", &["fe80", "::1"]),
+    ("user: Jean Dupont, retry in 5 s", &["Jean", "Dupont"]),
+    ("wrong pin 7391 from the phone", &["7391"]),
+    ("slot: server: pin 7391 wrong, PIN: 7391, code 7391.", &["7391"]),
+    ("the password hunter3 was refused", &["hunter3"]),
+    ("header dGFydGlmbGV0dGUgZHUgNzQ= sent", &["dGFydGlmbGV0dGUgZHUgNzQ="]),
+    ("wlan0 a491b10c5e7f up", &["a491b10c5e7f"]),
 ];
 
 #[test]
@@ -193,6 +207,10 @@ fn what_is_not_private_is_kept() {
         "Floppy 1.4.2 (3F2A91C, 2026-12-18)",
         "libre : 12,3 Go sur 59,4 Go",
         "slot: update: std::io::Error: No such file or directory (os error 2)",
+        "slot: server: 10 wrong PINs, new devices wait for a new one",
+        "external psp: back, exit code: 139",
+        "20:02:11: update: 1.4.1 to 1.4.2, 1:02:03 later",
+        "slot: boot: 7391000 bytes, 17391 frames, 73910 ms",
     ] {
         assert_eq!(mask.apply(line), line);
     }
@@ -243,5 +261,87 @@ fn control_characters_do_not_reach_the_reader() {
     assert_eq!(
         Mask::new().apply("red \u{1b}[31m bell \u{7}\r\n"),
         "red  [31m bell   \n"
+    );
+}
+
+#[test]
+fn a_name_is_found_as_wpa_supplicant_and_rust_print_it() {
+    let mut mask = Mask::new();
+    mask.secret("Café \"Box\"");
+    for line in [
+        "wlan0: trying Caf\\xc3\\xa9 \\\"Box\\\" now",
+        "slot: wifi: joining \"Café \\\"Box\\\"\" now",
+        "slot: wifi: joining café \"box\" now",
+    ] {
+        let out = mask.apply(line);
+        assert!(
+            !out.to_lowercase().contains("box"),
+            "{out:?} (from {line:?})"
+        );
+    }
+}
+
+/// A hole must not name what it hides: the words every line starts with are never masked, and
+/// what stands beside a secret goes with it.
+#[test]
+fn a_hole_does_not_give_the_value_away() {
+    let mut mask = Mask::new();
+    mask.config("server=romm\nhostname=slot\nname=Floppy\n");
+    let line = "slot: romm: could not save Config/romm_gifts.txt on Floppy";
+    assert_eq!(mask.apply(line), line);
+
+    let mut mask = Mask::new();
+    mask.config("username = \"metroid\"\n");
+    let out =
+        mask.apply("slot: emu: loading /mnt/sdcard/Roms/GBA/Metroid Fusion (Europe).gba at 5 ms");
+    assert_eq!(
+        out,
+        format!("slot: emu: loading /mnt/sdcard/Roms/GBA/{MASKED}")
+    );
+    let out = mask.apply("slot: achievements: metroid signed in: 12 unlocks");
+    assert_eq!(out, format!("slot: achievements:{MASKED}: 12 unlocks"));
+}
+
+#[test]
+fn only_the_private_keys_of_a_settings_file_are_secrets() {
+    let mut mask = Mask::new();
+    mask.private_keys(
+        "[SystemParam]\nNickName = Zorglub\nMacAddress = a4:91:b1:0c:5e:7f\niLanguage = french\nproAdhocServer = adhoc.chezmoi.example\n",
+    );
+    assert_eq!(mask.apply("language french"), "language french");
+    for (line, secret) in [
+        ("hello Zorglub!", "Zorglub"),
+        ("joining adhoc.chezmoi.example", "chezmoi"),
+    ] {
+        assert!(!mask.apply(line).contains(secret), "{line}");
+    }
+}
+
+/// Somebody with the PIN fills a config file to keep the console busy: it shows nothing instead.
+#[test]
+fn too_many_values_and_no_line_of_a_log_is_shown() {
+    let mut mask = Mask::new();
+    let conf: String = (0..5000)
+        .map(|n| format!("k{n}=value-number-{n}\n"))
+        .collect();
+    mask.config(&conf);
+    assert_eq!(
+        mask.apply("slot: anything at all\n\nmore"),
+        format!("{MASKED}\n\n{MASKED}")
+    );
+}
+
+/// The code is four digits: masked where it stands alone, not inside a longer number.
+#[test]
+fn the_web_access_code_is_masked_where_it_stands_alone() {
+    let mut mask = Mask::new();
+    mask.code("7391");
+    assert_eq!(
+        mask.apply("gamebit shows 7391, then (7391) and x7391y"),
+        format!("gamebit shows {MASKED}, then ({MASKED}) and x{MASKED}y")
+    );
+    assert_eq!(
+        mask.apply("17391 frames, 73910 ms"),
+        "17391 frames, 73910 ms"
     );
 }

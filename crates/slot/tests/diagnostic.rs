@@ -15,6 +15,7 @@ slot: achievements: login as MikaRetro failed
 slot: server: http://192.168.1.42/?pin=7391
 slot: emu: loading /mnt/sdcard/Roms/PS1/Wipeout 3 (Europe).chd at 81234.9 ms
 slot: could not load /mnt/sdcard/Roms/PS1/Wipeout 3 (Europe).chd: the core refused the disc
+slot: invite: ble nickname \"Zorglub\" from a4:91:b1:0c:5e:7f at 81300 ms, 4 ms after its first advert
 slot: update: could not reach the release: timed out
 ";
 
@@ -54,7 +55,8 @@ const CRASH_LOG: &str =
     "2026-12-17 22:01:45 pid=812 signal=11 thread=slot-emu exe=/mnt/sdcard/System/slot\n";
 
 /// Every secret of the fixtures: none may be read in a report.
-const SECRETS: [&str; 22] = [
+const SECRETS: [&str; 23] = [
+    "Zorglub",
     "Livebox",
     "A1B2C",
     "tartiflette",
@@ -82,6 +84,7 @@ const SECRETS: [&str; 22] = [
 fn mask() -> Mask {
     let mut mask = Mask::new();
     mask.root(Path::new("/mnt/sdcard"));
+    mask.code("7391");
     for conf in [
         "network={\n\tssid=4c697665626f782d4131423243\n\tpsk=\"tartiflette du 74\"\n}\n",
         "protocol=https\nserver=romm.chezmoi.example\nport=8443\nclient_id=0f1e2d3c4b5a69788796a5b4c3d2e1f0\ndevice_id=7c9e6679-7425-40de-944b-e07fc1f90ae7\ntoken=rmm_Zx81QpLw93HhT\n",
@@ -168,7 +171,7 @@ fn the_report_says_what_runs_and_what_went_wrong() {
         "could not reach the release: timed out",
         "Read-only file system",
         "signal=11 thread=slot-emu",
-        "  13 lignes lues dans slot.log",
+        "  14 lignes lues dans slot.log",
         "  4 lignes lues dans slot-session.log",
     ] {
         assert!(
@@ -238,4 +241,45 @@ fn sizes_read_like_the_console_says_them() {
     assert_eq!(size(512 * 1024 * 1024), "512 Mo");
     assert_eq!(size(1024 * 1024 * 1024), "1,0 Go");
     assert_eq!(size(63_780_683_776), "59,4 Go");
+}
+
+/// The report's own words are not given to the mask: a hole in a sentence everybody knows would
+/// name the value it hides.
+#[test]
+fn a_secret_that_is_a_word_of_the_report_leaves_no_hole_in_it() {
+    let mut mask = mask();
+    for word in [
+        "configuré",
+        "RAPPORT",
+        "Game Boy Advance",
+        "lignes lues",
+        "mGBA",
+        "1.4.2",
+    ] {
+        mask.secret(word);
+    }
+    let text = report(&facts(), &mask);
+    for said in [
+        "RAPPORT DE DIAGNOSTIC FLOPPY",
+        "  Floppy 1.4.2 (3F2A91C, 2026-12-18)",
+        "  Game Boy Advance : mGBA",
+        "  RomM : configuré",
+        "  14 lignes lues dans slot.log",
+    ] {
+        assert!(
+            text.contains(said),
+            "{said:?} is not in the report:\n{text}"
+        );
+    }
+}
+
+#[test]
+fn a_line_too_long_to_mask_whole_is_not_shown_by_its_end() {
+    let mut facts = facts();
+    // The mask hides the long run and would leave the half of the token it was given.
+    let long = format!("{} rmm_Zx81QpLw93HhT refused", "a1".repeat(2045));
+    facts.logs.current = Some(long);
+    let text = report(&facts, &mask());
+    assert!(!text.contains("rmm_"), "{text}");
+    assert!(!text.contains("Zx8"), "{text}");
 }

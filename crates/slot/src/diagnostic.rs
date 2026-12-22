@@ -2,10 +2,12 @@
 //! send when something does not work. It reads nothing itself: it is given facts and the text of
 //! the logs, and everything it writes goes through the mask.
 
-use crate::diagnostic_mask::Mask;
+use crate::diagnostic_mask::{Mask, MASKED};
 
 /// Longer log lines are cut: a report is read by a person.
 const LINE_MAX: usize = 240;
+/// What the mask is given of one line: a longer one is nothing a person wrote.
+const MASK_MAX: usize = 4096;
 const ERRORS_NOW: usize = 30;
 const ERRORS_BEFORE: usize = 15;
 const UPDATE_LINES: usize = 8;
@@ -91,14 +93,15 @@ pub fn report(facts: &Facts, mask: &Mask) -> String {
         out.push_str(text.trim_end());
         out.push('\n');
     };
+    // Lines of a log: the only text here that the program did not write itself.
     let lines = |out: &mut String, found: &[&str], none: &str| match found.is_empty() {
         true => line(out, none),
-        false => found.iter().for_each(|l| line(out, l)),
+        false => found.iter().for_each(|l| line(out, &shown(mask, l))),
     };
 
     out.push_str("RAPPORT DE DIAGNOSTIC FLOPPY\n");
     out.push_str("Mots de passe, noms de réseau, adresses et comptes sont remplacés par ");
-    out.push_str(crate::diagnostic_mask::MASKED);
+    out.push_str(MASKED);
     out.push_str(".\nLe rapport cite des noms de jeux. Relis-le avant de l'envoyer.\n");
 
     title(&mut out, "VERSION");
@@ -108,15 +111,12 @@ pub fn report(facts: &Facts, mask: &Mask) -> String {
     );
 
     title(&mut out, "APPAREIL");
-    let unknown = "inconnu".to_string();
-    line(
-        &mut out,
-        &format!("modèle : {}", facts.device.as_ref().unwrap_or(&unknown)),
-    );
-    line(
-        &mut out,
-        &format!("écran : {}", facts.screen.as_ref().unwrap_or(&unknown)),
-    );
+    let read = |value: &Option<String>| match value {
+        Some(value) => shown(mask, value),
+        None => "inconnu".to_string(),
+    };
+    line(&mut out, &format!("modèle : {}", read(&facts.device)));
+    line(&mut out, &format!("écran : {}", read(&facts.screen)));
 
     title(&mut out, "MOTEURS");
     for (console, core) in &facts.cores {
@@ -232,7 +232,6 @@ pub fn report(facts: &Facts, mask: &Mask) -> String {
         ("slot-card.log", &logs.card),
         ("crash/cores.log", &logs.crashes),
     ] {
-        // The name comes last: before a colon, `slot-session.log` would read as a key to mask.
         match text {
             Some(text) => line(
                 &mut out,
@@ -242,13 +241,24 @@ pub fn report(facts: &Facts, mask: &Mask) -> String {
         }
     }
 
-    // Cut after the mask: half a secret left at the end of a line would not be recognised.
-    let mut masked = String::with_capacity(out.len());
-    for line in mask.apply(&out).lines() {
-        masked.push_str(&cut(line));
-        masked.push('\n');
+    out
+}
+
+/// A line from outside, masked then cut: half a secret left at the end of a line would not be
+/// recognised. The report's own words never go through the mask, where a hole in a sentence
+/// everybody knows would name what it hides.
+fn shown(mask: &Mask, text: &str) -> String {
+    let text = text.trim_end();
+    let (kept, whole) = match text.char_indices().nth(MASK_MAX) {
+        Some((at, _)) => (&text[..at], false),
+        None => (text, true),
+    };
+    let masked = mask.apply(&kept.replace('\n', " "));
+    // Cut before the mask saw its end, and short enough now to show that end.
+    if !whole && masked.chars().count() <= LINE_MAX {
+        return MASKED.to_string();
     }
-    masked
+    cut(&masked)
 }
 
 /// The last game that started loading and never got ready, with what the log said next.

@@ -87,6 +87,11 @@ fn card(root: &Path) {
         "Saves/RetroAchievements/0123456789abcdef0123456789abcdef/auth.json",
         r#"{"username":"MikaRetro","token":"zZ9yY8xX7wW6"}"#,
     );
+    put(
+        root,
+        "Saves/PSP/SYSTEM/ppsspp.ini",
+        "[SystemParam]\nNickName = Zorglub\niLanguage = french\n",
+    );
     let here = root.display();
     put(
         root,
@@ -99,7 +104,10 @@ fn card(root: &Path) {
              slot: sync: could not reach Console de Camille (9b8a7c6d5e4f3a2b)\n\
              slot: server: http://192.168.1.42/?pin={PIN} failed\n\
              slot: emu: loading {here}/Roms/GBA/Metroid Fusion (Europe).gba at 512.0 ms\n\
-             slot: could not load the game: bad header\n"
+             slot: could not load the game: bad header\n\
+             slot: invite: ble nickname \"Petit Spirou\" from a4:91:b1:0c:5e:7f at 600 ms\n\
+             slot: gamebit could not print the code {PIN} on paper\n\
+             PPSSPP: adhoc as Zorglub failed\n"
         ),
     );
     put(
@@ -109,7 +117,9 @@ fn card(root: &Path) {
     );
 }
 
-const SECRETS: [&str; 16] = [
+const SECRETS: [&str; 18] = [
+    "Zorglub",
+    "Spirou",
     "Livebox",
     "tartiflette",
     "4c697665626f78",
@@ -189,7 +199,7 @@ fn the_report_comes_as_a_text_file_with_nothing_private_in_it() {
 }
 
 #[test]
-fn the_report_is_only_read_never_written() {
+fn the_report_answers_get_and_head_only() {
     let dir = tempfile::tempdir().unwrap();
     card(dir.path());
     let server = Server::start(dir.path().to_path_buf(), 0, PIN.to_string()).unwrap();
