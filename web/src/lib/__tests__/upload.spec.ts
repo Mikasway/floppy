@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ensureRoom, uploadFiles, UploadError } from '@/api/upload'
-import { listVolumes, setConnectionErrorHandler } from '@/api/client'
+import { listVolumes, refusalOf, setConnectionErrorHandler } from '@/api/client'
 import { useFreeSpace } from '@/composables/useFreeSpace'
+import { i18n } from '@/i18n'
 import { uploadErrorText } from '@/lib/uploadError'
+
+// This computer may speak French: the texts checked here are the English ones.
+i18n.global.locale.value = 'en'
 
 /** The console: keeps what it received, and cuts the link after `cuts[n]` bytes of the nth send. */
 class Console {
@@ -155,6 +159,17 @@ describe('uploads', () => {
     expect(e.kind).toBe('busy')
   })
 
+  it('stops at once when the console refuses the PIN', async () => {
+    for (const status of [401, 429]) {
+      const send = vi.fn(async () => new Response('', { status }))
+      vi.stubGlobal('localStorage', { removeItem: () => {} })
+      vi.stubGlobal('fetch', send)
+      const e = await outcome(uploadFiles('roms', ['GBA'], [file]).promise)
+      expect(refusalOf(e)).not.toBeNull()
+      expect(send).toHaveBeenCalledOnce()
+    }
+  })
+
   it('says when the file left this computer', async () => {
     const gone = new File(['0123456789'], 'gone.gba')
     gone.slice = () => ({ arrayBuffer: () => Promise.reject(new DOMException('gone')) }) as unknown as Blob
@@ -186,7 +201,7 @@ describe('uploads', () => {
   it('stops when the card is full', async () => {
     device.reply = Response.json({ error: 'x' }, { status: 507 })
     const e = (await outcome(uploadFiles('roms', ['GBA'], [file]).promise)) as UploadError
-    expect(uploadErrorText(e, 'Failed')).toBe('Not enough space on the card.')
+    expect(uploadErrorText(e, 'Failed')).toBe('Not enough space on the card. Delete something, then send the file again.')
   })
 
   it('stops when cancelled while waiting', async () => {

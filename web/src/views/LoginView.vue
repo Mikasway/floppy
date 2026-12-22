@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { setCredentials, clearCredentials, getTags, PIN_KEY } from '@/api/client'
+import { setCredentials, clearCredentials, getTags, refusalOf, PIN_KEY } from '@/api/client'
 import { pinFromSearch, normalizePin, pinComplete, PIN_LENGTH } from '@/lib/pin'
+import { LOGIN_TEXTS, loginProblem, problemInQuery, type LoginProblem } from '@/lib/loginProblem'
 import Card from '@/components/ui/Card.vue'
 import Wordmark from '@/components/ui/Wordmark.vue'
 
@@ -21,14 +22,13 @@ function proceed() {
 const digits = ref<string[]>(Array(PIN_LENGTH).fill(''))
 const digitRefs = ref<HTMLInputElement[]>([])
 const pinError = ref(false)
-const connectionError = ref(false)
+/** What the last try ran into. Stays until the next one is answered. */
+const problem = ref<LoginProblem | null>(null)
 const loading = ref(false)
 const checking = ref(true)
 
 onMounted(async () => {
-  if (route.query.error === 'connection') {
-    connectionError.value = true
-  }
+  problem.value = problemInQuery(route.query.error)
 
   const queryPin = pinFromSearch(window.location.search)
   if (queryPin || window.location.search) {
@@ -56,7 +56,6 @@ async function connect(silent = false) {
   const pin = digits.value.join('')
   if (!pinComplete(digits.value)) return
 
-  connectionError.value = false
   loading.value = true
   try {
     setCredentials(pin)
@@ -68,13 +67,10 @@ async function connect(silent = false) {
     loading.value = false
     checking.value = false
     nextTick(() => digitRefs.value[0]?.focus())
-    if (err instanceof Error) {
-      if (err.message === 'ConnectionError') {
-        connectionError.value = true
-      } else if (!silent && err.message === 'Unauthorized') {
-        pinError.value = true
-        setTimeout(() => { pinError.value = false }, 600)
-      }
+    problem.value = loginProblem(err, silent)
+    if (refusalOf(err) && !silent) {
+      pinError.value = true
+      setTimeout(() => { pinError.value = false }, 600)
     }
   }
 }
@@ -121,8 +117,11 @@ function onDigitPaste(event: ClipboardEvent) {
       <div class="space-y-3 text-center">
         <Wordmark class="text-5xl" />
         <template v-if="!checking">
-          <p v-if="connectionError" class="text-sm font-medium text-destructive">{{ $t('login.cannotConnect') }}<br>{{ $t('login.ensureRunning') }}</p>
-          <p v-else class="text-lg font-semibold text-foreground">{{ $t('login.enterPin') }}</p>
+          <div v-if="problem" class="space-y-1 pt-2 text-balance" role="alert">
+            <p class="text-lg font-bold text-destructive">{{ $t(LOGIN_TEXTS[problem].what) }}</p>
+            <p class="text-sm text-foreground">{{ $t(LOGIN_TEXTS[problem].todo) }}</p>
+          </div>
+          <p v-else class="pt-2 text-balance text-lg font-semibold text-foreground">{{ $t('login.enterPin') }}</p>
         </template>
       </div>
 

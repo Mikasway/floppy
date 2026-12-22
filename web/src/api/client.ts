@@ -14,10 +14,18 @@ export interface ListResponse {
 const token = ref('')
 const authenticated = ref(false)
 
-let onUnauthorized: (() => void) | null = null
+/** The console refused the PIN: a wrong one, or any new one after too many wrong ones. */
+export type Refusal = 'Unauthorized' | 'Locked'
+
+export function refusalOf(e: unknown): Refusal | null {
+  const why = e instanceof Error ? e.message : ''
+  return why === 'Unauthorized' || why === 'Locked' ? why : null
+}
+
+let onUnauthorized: ((why: Refusal) => void) | null = null
 let onConnectionError: (() => void) | null = null
 
-export function setUnauthorizedHandler(handler: () => void) {
+export function setUnauthorizedHandler(handler: (why: Refusal) => void) {
   onUnauthorized = handler
 }
 
@@ -69,12 +77,17 @@ export async function request(path: string, init?: RequestInit, quiet = false): 
     if (!quiet) onConnectionError?.()
     throw new Error('ConnectionError')
   }
-  if (res.status === 401) {
-    clearCredentials()
-    onUnauthorized?.()
-    throw new Error('Unauthorized')
-  }
+  checkPin(res.status)
   return res
+}
+
+/** Throws a `Refusal`, and leaves for the login page, when the console refused the PIN. */
+export function checkPin(status: number) {
+  if (status !== 401 && status !== 429) return
+  const why = status === 429 ? 'Locked' : 'Unauthorized'
+  clearCredentials()
+  onUnauthorized?.(why)
+  throw new Error(why)
 }
 
 let checkingSession = false
@@ -134,7 +147,7 @@ export async function getGame(tag: string, id: number): Promise<GameDetail> {
   return res.json()
 }
 
-function gameBase(tag: string, id: number): string {
+export function gameBase(tag: string, id: number): string {
   return `/api/games/${encodeURIComponent(tag)}/${id}`
 }
 
@@ -174,14 +187,6 @@ export async function fileBlob(resource: string, ...segments: string[]): Promise
   if (!res.ok) throw new Error(`fileBlob ${res.status}`)
   const blob = await res.blob()
   return { url: URL.createObjectURL(blob), type: blob.type }
-}
-
-export async function uploadGameArt(tag: string, id: number, file: File): Promise<void> {
-  const res = await request(`${gameBase(tag, id)}/art?name=${encodeURIComponent(file.name)}`, {
-    method: 'POST',
-    body: await file.arrayBuffer(),
-  })
-  if (!res.ok) throw new Error(`uploadGameArt ${res.status}`)
 }
 
 export async function fetchGameArt(tag: string, id: number): Promise<boolean> {
@@ -228,21 +233,6 @@ export async function downloadGameSave(tag: string, id: number, name: string): P
   await downloadFile(`${gameBase(tag, id)}/saves?file=${encodeURIComponent(name)}`, name)
 }
 
-export interface SaveUploadResult {
-  ok: boolean
-  resumeCores: string[]
-}
-
-export async function uploadGameSave(tag: string, id: number, file: File): Promise<SaveUploadResult> {
-  const res = await request(`${gameBase(tag, id)}/saves?name=${encodeURIComponent(file.name)}`, {
-    method: 'POST',
-    body: await file.arrayBuffer(),
-  })
-  if (!res.ok) throw new Error(`uploadGameSave ${res.status}`)
-  const data = await res.json()
-  return { ok: data.ok === true, resumeCores: Array.isArray(data.resumeCores) ? data.resumeCores : [] }
-}
-
 export async function deleteGameSave(tag: string, id: number, name: string): Promise<void> {
   const res = await request(`${gameBase(tag, id)}/saves?file=${encodeURIComponent(name)}`, { method: 'DELETE' })
   if (!res.ok) throw new Error(`deleteGameSave ${res.status}`)
@@ -262,14 +252,6 @@ export async function gameGuideText(tag: string, id: number, name: string): Prom
   const res = await request(`${gameBase(tag, id)}/guides?file=${encodeURIComponent(name)}`)
   if (!res.ok) throw new Error(`gameGuideText ${res.status}`)
   return res.text()
-}
-
-export async function uploadGameGuide(tag: string, id: number, file: File): Promise<void> {
-  const res = await request(`${gameBase(tag, id)}/guides?name=${encodeURIComponent(file.name)}`, {
-    method: 'POST',
-    body: await file.arrayBuffer(),
-  })
-  if (!res.ok) throw new Error(`uploadGameGuide ${res.status}`)
 }
 
 export async function deleteGameGuide(tag: string, id: number, name: string): Promise<void> {

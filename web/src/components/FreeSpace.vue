@@ -8,5 +8,5 @@ onMounted(refresh)
 </script>
 
 <template>
-  <span v-if="free !== null" class="text-sm text-muted-foreground tabular-nums whitespace-nowrap">{{ $t('upload.free', { size: formatSize(free) || '0 B' }) }}</span>
+  <span v-if="free !== null" class="text-sm text-muted-foreground tabular-nums whitespace-nowrap">{{ $t('upload.free', { size: formatSize(free) || $t('format.b', { n: 0 }) }) }}</span>
 </template>

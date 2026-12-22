@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { isAuthenticated, restoreCredentials, setUnauthorizedHandler, setConnectionErrorHandler } from '@/api/client'
+import { refusedQuery } from '@/lib/loginProblem'
 import LoginView from '@/views/LoginView.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import PlatformView from '@/views/PlatformView.vue'
@@ -63,10 +64,10 @@ router.beforeEach((to) => {
   }
 })
 
-setUnauthorizedHandler(() => {
+setUnauthorizedHandler((why) => {
   const current = router.currentRoute.value
   if (current.name === 'login') return
-  router.push({ name: 'login', query: { redirect: current.fullPath } })
+  router.push({ name: 'login', query: refusedQuery(why, current.fullPath) })
 })
 
 setConnectionErrorHandler(() => {

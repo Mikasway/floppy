@@ -2,7 +2,7 @@ use std::io::{Cursor, Read, Write};
 
 use slot::update::{
     check_with, clean_baseos, clock_is_wrong, install_baseos_with, install_with, newer,
-    parse_baseos, parse_release, read_counted, stage, verify, wifi_conf, will_apply, Device, Kind,
+    parse_baseos, parse_release, read_counted, verify, wifi_conf, will_apply, Device, Kind,
     Release, Running, Stoppable, Ticket, UpdateEvent, UpdateFail,
 };
 
@@ -24,7 +24,11 @@ fn release_json(tag: &str, zip: &str, sha256: &str) -> String {
 }
 
 fn slot_only(slot: &str) -> Running<'_> {
-    Running { slot, baseos: None }
+    Running {
+        slot,
+        baseos: None,
+        rejected: None,
+    }
 }
 
 const BOS: &str = "7e4e9ea57b6c52bb52bd627196017263e6072691a54c66e440e85faf03f1a6b1";
@@ -91,6 +95,7 @@ fn check_both(json: String, slot: &str, baseos: &str) -> UpdateEvent {
         Running {
             slot,
             baseos: Some(("rgsp", baseos)),
+            rejected: None,
         },
     )
 }
@@ -224,6 +229,46 @@ fn verify_rejects_one_flipped_byte() {
     let mut bad = bytes.clone();
     bad[0] ^= 1;
     assert_eq!(verify(&bad, &release), Err(UpdateFail::Checksum));
+}
+
+fn stage(root: &std::path::Path, zip: &[u8]) -> Result<(), UpdateFail> {
+    slot::update::stage(root, zip, &release_for(zip))
+}
+
+#[test]
+fn stage_says_which_version_replaces_which() {
+    let d = tempfile::tempdir().unwrap();
+    stage(d.path(), &release_zip(&[])).unwrap();
+    let new = d.path().join("System.new");
+    assert_eq!(
+        std::fs::read_to_string(new.join(".versions")).unwrap(),
+        "1.11.0\n1.12.0\n"
+    );
+    let listed = std::fs::read_to_string(new.join(".manifest")).unwrap();
+    assert!(!listed.contains(".versions"));
+}
+
+#[test]
+fn a_version_that_was_rolled_back_is_not_offered_again() {
+    let list = |v: &str| {
+        format!(
+            r#"{{"version": "{v}", "tag": "v{v}", "zip": "floppy-v{v}-h700.zip", "size": 1, "sha256": "{BOS}"}}"#
+        )
+    };
+    let check = |v: &str| {
+        let mut fetch = |url: &str| match url == slot::update::FLOPPY_LATEST {
+            true => Ok(list(v).into_bytes()),
+            false => Err(UpdateFail::Offline),
+        };
+        let running = Running {
+            slot: "2.0.0",
+            baseos: None,
+            rejected: Some("2.1.0"),
+        };
+        check_with(u64::MAX / 2, &mut fetch, running)
+    };
+    assert_eq!(check("2.1.0"), UpdateEvent::UpToDate);
+    assert_eq!(kinds(check("2.1.1")), [Kind::Slot], "the next one is offered");
 }
 
 #[test]
@@ -771,6 +816,7 @@ fn a_check_on_the_ds_plus_offers_the_ds_plus_zip() {
         Running {
             slot: "1.10.0",
             baseos: Some(("rgdsplus", "0.0.1")),
+            rejected: None,
         },
     );
     let UpdateEvent::Available(offers) = event else {
@@ -801,6 +847,7 @@ fn the_app_comes_from_floppy_and_baseos_from_the_official_list() {
     let running = Running {
         slot: "2.0.0",
         baseos: Some(("rgsp", "1.3.0")),
+        rejected: None,
     };
     let UpdateEvent::Available(offers) = check_with(u64::MAX / 2, &mut fetch, running) else {
         panic!("no offers");

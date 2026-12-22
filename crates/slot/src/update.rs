@@ -9,6 +9,8 @@ use sha2::{Digest, Sha256};
 
 pub const STAGING: &str = "System.new";
 pub const MANIFEST: &str = ".manifest";
+/// The version running and the one staged, a line each, for `launch_frontend.sh` to log and judge.
+const VERSIONS: &str = ".versions";
 const REQUIRED: [&str; 5] = [
     "slot",
     "launch_frontend.sh",
@@ -192,17 +194,18 @@ pub fn verify(bytes: &[u8], release: &Release) -> Result<(), UpdateFail> {
     }
 }
 
-pub fn stage(root: &Path, zip: &[u8]) -> Result<(), UpdateFail> {
+pub fn stage(root: &Path, zip: &[u8], release: &Release) -> Result<(), UpdateFail> {
+    crate::update_trial::drop_copy(root);
     let dir = root.join(STAGING);
     let _ = std::fs::remove_dir_all(&dir);
-    let result = unpack(&dir, zip);
+    let result = unpack(&dir, zip, release);
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&dir);
     }
     result
 }
 
-fn unpack(dir: &Path, zip: &[u8]) -> Result<(), UpdateFail> {
+fn unpack(dir: &Path, zip: &[u8], release: &Release) -> Result<(), UpdateFail> {
     let mut archive = zip::ZipArchive::new(Cursor::new(zip)).map_err(|_| UpdateFail::Bad)?;
     let mut listed = Vec::new();
     for i in 0..archive.len() {
@@ -213,19 +216,44 @@ fn unpack(dir: &Path, zip: &[u8]) -> Result<(), UpdateFail> {
         };
         let out = dir.join(&rel);
         if let Some(parent) = out.parent() {
-            std::fs::create_dir_all(parent).map_err(|_| UpdateFail::Bad)?;
+            std::fs::create_dir_all(parent).map_err(card_fail)?;
         }
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).map_err(|_| UpdateFail::Bad)?;
-        std::fs::write(&out, bytes).map_err(|_| UpdateFail::Bad)?;
+        write_synced(&out, &bytes)?;
         listed.push(rel.to_string_lossy().replace('\\', "/"));
     }
     if REQUIRED.iter().any(|r| !listed.iter().any(|l| l == r)) {
         return Err(UpdateFail::Bad);
     }
+    let versions = format!("{}\n{}\n", release.running, release.version);
+    write_synced(&dir.join(VERSIONS), versions.as_bytes())?;
+    // The manifest says the rest is whole: the card must hold the rest first.
+    slot_store::sync_fs(dir).map_err(card_fail)?;
     let mut manifest = listed.join("\n");
     manifest.push('\n');
-    slot_store::atomic_write(&dir.join(MANIFEST), manifest.as_bytes()).map_err(|_| UpdateFail::Bad)
+    slot_store::atomic_write(&dir.join(MANIFEST), manifest.as_bytes()).map_err(card_fail)?;
+    slot_store::sync_fs(dir).map_err(card_fail)
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), UpdateFail> {
+    let write = || {
+        let mut f = std::fs::File::create(path)?;
+        f.write_all(bytes)?;
+        f.sync_all()
+    };
+    write().map_err(|e| {
+        eprintln!("slot: update: {}", path.display());
+        card_fail(e)
+    })
+}
+
+fn card_fail(e: std::io::Error) -> UpdateFail {
+    eprintln!("slot: update: {e}");
+    match e.raw_os_error() {
+        Some(libc::ENOSPC) => UpdateFail::Space,
+        _ => UpdateFail::Bad,
+    }
 }
 
 fn system_path(name: &str) -> Result<Option<PathBuf>, UpdateFail> {
@@ -350,6 +378,8 @@ const BASEOS_RELEASES: &str = "https://github.com/pvaibhav/BaseOS/releases/downl
 pub struct Running<'a> {
     pub slot: &'a str,
     pub baseos: Option<(&'a str, &'a str)>,
+    /// A version that did not start here and was rolled back.
+    pub rejected: Option<&'a str>,
 }
 
 pub fn parse_rssi(text: &str) -> Option<i32> {
@@ -407,6 +437,7 @@ pub fn check_with(
         .as_ref()
         .ok()
         .and_then(|body| parse_floppy(body, device).ok())
+        .filter(|r| Some(r.version.as_str()) != running.rejected)
         .map(|r| Release {
             running: running.slot.to_string(),
             ..r
@@ -443,7 +474,7 @@ pub fn install_with(
             false => Err(UpdateFail::Download),
         })
         .and_then(|bytes| verify(&bytes, release).map(|()| bytes))
-        .and_then(|bytes| stage(root, &bytes));
+        .and_then(|bytes| stage(root, &bytes, release));
     match staged {
         Ok(()) => UpdateEvent::Staged,
         Err(e) => UpdateEvent::Failed(e),
@@ -713,12 +744,14 @@ fn run(root: &Path, job: &UpdateJob, ticket: &Ticket, tx: &Sender<UpdateEvent>) 
         UpdateJob::Check => {
             let target = crate::baseos::var("BASEOS_TARGET");
             let version = crate::baseos::var("BASEOS_VERSION");
+            let rejected = crate::update_trial::rejected(root);
             check_with(
                 now_unix(),
                 &mut |url| fetch(url, API_TIMEOUT, &mut |_| {}),
                 Running {
                     slot: crate::build_info::Build::current().version,
                     baseos: target.as_deref().zip(version.as_deref()),
+                    rejected: rejected.as_deref(),
                 },
             )
         }

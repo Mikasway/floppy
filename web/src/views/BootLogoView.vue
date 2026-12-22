@@ -119,7 +119,7 @@ onUnmounted(clearCustom)
       >
         <img v-if="shown" :src="shown" :alt="$t('dashboard.bootLogo')" :style="{ width: shownWidth, imageRendering: 'pixelated' }" @load="measured" />
       </div>
-      <div class="flex items-center justify-center gap-2">
+      <div class="flex flex-wrap items-center justify-center gap-2">
         <Button v-if="custom" variant="ghost" size="sm" :disabled="busy" @click="restore">{{ $t('dashboard.bootLogoRestore') }}</Button>
         <Button size="sm" :disabled="busy" @click="input?.click()">
           <Upload class="h-3.5 w-3.5" />{{ $t('dashboard.bootLogoReplace') }}
