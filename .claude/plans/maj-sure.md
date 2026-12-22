@@ -14,3 +14,6 @@ Base : console-build 4b39ef5a. Faits : `maj-sure-recon.md`. Plan validé par l'o
 - 2026-12-22 Confirmation : première image puis 10 s de boucle sans trou de plus de 4 s. Au-dessus du chien de garde (4 s), égale à la marque de chargement d'un jeu (10 s), sous la première recherche automatique (20 s).
 - 2026-12-22 Copie gardée après confirmation : 166 Mo ; `stage` la supprime avant de préparer la suivante, donc jamais trois versions sur la carte.
 - 2026-12-22 Trois lancements ratés sont laissés à la nouvelle version ; le retour se fait au lancement qui suit.
+- 2026-12-22 Échange raté : l'ancienne version est remise entière tout de suite et la mise à jour sera reproposée, au lieu d'attendre dans System.new sur un System/ mélangé (relecture r1).
+- 2026-12-22 Sortie voulue après la première image (extinction, redémarrage, relance, réparation, SIGTERM) = confirmée : sinon trois sessions courtes rejetteraient une version saine (relecture r1).
+- 2026-12-22 Un lanceur que sh ne sait pas lire est refusé avant l'échange ; slot et launch_frontend.sh ne sont jamais purgés (relecture r1).

@@ -216,7 +216,7 @@ fn unpack(dir: &Path, zip: &[u8], release: &Release) -> Result<(), UpdateFail> {
         };
         let out = dir.join(&rel);
         if let Some(parent) = out.parent() {
-            std::fs::create_dir_all(parent).map_err(|_| UpdateFail::Bad)?;
+            std::fs::create_dir_all(parent).map_err(card_fail)?;
         }
         let mut bytes = Vec::new();
         entry.read_to_end(&mut bytes).map_err(|_| UpdateFail::Bad)?;
@@ -237,9 +237,15 @@ fn unpack(dir: &Path, zip: &[u8], release: &Release) -> Result<(), UpdateFail> {
 }
 
 fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), UpdateFail> {
-    let mut f = std::fs::File::create(path).map_err(card_fail)?;
-    f.write_all(bytes).map_err(card_fail)?;
-    f.sync_all().map_err(card_fail)
+    let write = || {
+        let mut f = std::fs::File::create(path)?;
+        f.write_all(bytes)?;
+        f.sync_all()
+    };
+    write().map_err(|e| {
+        eprintln!("slot: update: {}", path.display());
+        card_fail(e)
+    })
 }
 
 fn card_fail(e: std::io::Error) -> UpdateFail {

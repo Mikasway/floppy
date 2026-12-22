@@ -154,15 +154,22 @@ pub fn run() {
         frontend.advance(&mut input);
         frontend.set_ds_touch(input.touch());
         frontend.set_sticks(input.sticks());
+        // Leaving in good order after a picture is no failed start, however soon it comes.
+        let leaving = frontend.restarting()
+            || frontend.relaunching()
+            || frontend.repairing()
+            || frontend.powering_off()
+            || slot::crash::stopping();
+        if leaving && drawn {
+            if let Some(trial) = trial.take() {
+                trial.confirm();
+            }
+        }
         if frontend.restarting() {
             frontend.restart();
         }
         if frontend.relaunching() {
             frontend.relaunch();
-            // Asked for from the menus: they work.
-            if let Some(trial) = trial.filter(|_| drawn) {
-                trial.confirm();
-            }
             return;
         }
         if frontend.repairing() {

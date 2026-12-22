@@ -75,7 +75,8 @@ swap() {
 		drop_copy
 	fi
 	put "$NEW" "$1" && return 0
-	[ -z "$saving" ] || [ -e "$SYS/$1" ] || $MV -f "$KEPT/$1" "$SYS/$1"
+	[ -z "$saving" ] || [ -e "$SYS/$1" ] || $MV -f "$KEPT/$1" "$SYS/$1" \
+		|| log "update: could not put the old $1 back"
 	return 1
 }
 
@@ -85,16 +86,25 @@ drop_copy() {
 	rm -rf "$OLD"
 }
 
-files() {
-	(cd "$SYS" && find . -type f) | sed 's|^\./||'
+# Whether the list $1 names what BaseOS and this script cannot do without.
+sound() {
+	grep -qxF slot "$1" 2>/dev/null && grep -qxF launch_frontend.sh "$1" 2>/dev/null
 }
 
-# Takes out of System every file the list $1 does not name. A list that cannot be read names all.
+# Takes out of System every file the list $1 does not name. slot and its launcher stay whatever
+# the list says, and a list that cannot be read takes nothing out.
 purge() {
-	files | while IFS= read -r f; do
+	[ -r "$1" ] || log "cannot read $1, nothing taken out of System"
+	(cd "$SYS" && find . -type f) | sed 's|^\./||' | while IFS= read -r f; do
+		case "$f" in
+		slot | launch_frontend.sh) continue ;;
+		esac
 		grep -qxF -e "$f" "$1" 2>/dev/null
 		[ $? -eq 1 ] || continue
-		[ -z "$saving" ] || keep "$f" || log "update: could not keep the old $f"
+		if [ -n "$saving" ] && ! keep "$f"; then
+			log "update: could not keep the old $f, the copy is not whole"
+			continue
+		fi
 		rm -f "$SYS/$f"
 	done
 	find "$SYS" -mindepth 1 -type d -empty -delete 2>/dev/null
@@ -126,23 +136,34 @@ start_copy() {
 		fi
 	done < "$NEW/.manifest"
 	rm -rf "$OLD"
-	if mkdir -p "$KEPT" && files > "$OLD/manifest" && [ -s "$OLD/manifest" ] \
+	if [ -e "$OLD" ]; then
+		log "update: the copy from before will not go away, going on without one"
+		return 1
+	fi
+	if mkdir -p "$KEPT" && (cd "$SYS" && find . -type f) > "$OLD/found" \
+		&& sed 's|^\./||' "$OLD/found" > "$OLD/manifest" && sound "$OLD/manifest" \
 		&& cp "$SYS/launch_frontend.sh" "$KEPT/launch_frontend.sh"; then
-		[ ! -f "$NEW/.versions" ] || cp "$NEW/.versions" "$OLD/versions"
+		[ ! -f "$NEW/.versions" ] || cp "$NEW/.versions" "$OLD/versions" \
+			|| log "update: could not note the versions"
 		$SYNC
 		if echo saving > "$NEW/.saving"; then
 			$SYNC
 			return 0
 		fi
 	fi
-	log "update: no room to keep the old version, going on without a copy"
+	log "update: could not keep the old version, going on without a copy"
 	return 1
 }
 
 apply_update() {
 	[ -d "$NEW" ] || return 0
-	if [ ! -f "$NEW/.manifest" ]; then
+	if [ ! -s "$NEW/.manifest" ]; then
 		log "discarded an unfinished update"
+		rm -rf "$NEW"
+		return 0
+	fi
+	if [ -f "$NEW/launch_frontend.sh" ] && ! /bin/sh -n "$NEW/launch_frontend.sh"; then
+		log "discarded an update: its launcher is broken"
 		rm -rf "$NEW"
 		return 0
 	fi
@@ -154,10 +175,10 @@ apply_update() {
 		case "$f" in
 		"" | slot | launch_frontend.sh) continue ;;
 		esac
-		swap "$f" || { log "update: could not move $f"; say "UPDATE FAILED"; return 1; }
+		swap "$f" || { undo "$f"; return 1; }
 	done < "$NEW/.manifest"
 	for f in slot launch_frontend.sh; do
-		swap "$f" || { log "update: could not move $f"; say "UPDATE FAILED"; return 1; }
+		swap "$f" || { undo "$f"; return 1; }
 	done
 	$SYNC
 	purge "$NEW/.manifest"
@@ -176,17 +197,32 @@ apply_update() {
 	exec /bin/sh "$SYS/launch_frontend.sh"
 }
 
+# $1 would not move: System is half new. With a copy the old version goes back whole, and the
+# update is offered again. Without one System.new waits for the next start, as it always did.
+undo() {
+	log "update: could not move $1"
+	say "UPDATE FAILED"
+	[ -n "$saving" ] || return 0
+	saving=
+	log "update: putting $(version 1 "$OLD/versions") back"
+	set_trial back && restore || log "update: could not put the old version back"
+}
+
 whole_copy() {
-	[ -s "$KEPT/slot" ] && [ -s "$KEPT/launch_frontend.sh" ] && [ -s "$OLD/manifest" ] || return 1
+	[ -s "$KEPT/slot" ] && [ -s "$KEPT/launch_frontend.sh" ] && sound "$OLD/manifest" || return 1
 	while IFS= read -r f; do
 		[ -e "$KEPT/$f" ] || return 1
 	done < "$OLD/manifest"
 }
 
-roll_back() {
-	to="$(version 2 "$OLD/versions")"
-	log "rollback: $to did not start in 3 tries, back to $(version 1 "$OLD/versions")"
-	say "RESTORING LAST VERSION"
+# Puts the copy back in System. Safe to run again after a power cut, as long as trial says "back".
+restore() {
+	rm -f "$NEW/.manifest"
+	if [ -e "$NEW/.manifest" ]; then
+		log "rollback: could not clear System.new"
+		return 1
+	fi
+	rm -rf "$NEW"
 	while IFS= read -r f; do
 		case "$f" in
 		"" | slot | launch_frontend.sh) continue ;;
@@ -207,7 +243,6 @@ roll_back() {
 	fi
 	rm -rf "$OLD"
 	log "rollback: done"
-	exec /bin/sh "$SYS/launch_frontend.sh"
 }
 
 # A rollback the power cut goes on before anything else.
@@ -218,7 +253,9 @@ finish_rollback() {
 		rm -f "$TRIAL"
 		return 0
 	fi
-	roll_back
+	log "rollback: going on"
+	say "RESTORING LAST VERSION"
+	restore && exec /bin/sh "$SYS/launch_frontend.sh"
 }
 
 # Counts this start. slot is given three; the next one goes back.
@@ -228,7 +265,7 @@ check_trial() {
 	0) next=1 ;;
 	1)
 		next=2
-		cp "$LOGS/slot.log" "$LOGS/slot-update.log" 2>/dev/null
+		cp "$LOGS/slot.log" "$LOGS/slot-update.log" || log "update: could not keep slot.log"
 		;;
 	2) next=3 ;;
 	back) return 0 ;;
@@ -239,12 +276,16 @@ check_trial() {
 			return 0
 		fi
 		to="$(version 2 "$OLD/versions")"
-		if [ "$to" != unknown ]; then
+		log "rollback: $to did not start in 3 tries, back to $(version 1 "$OLD/versions")"
+		say "RESTORING LAST VERSION"
+		if [ "$to" = unknown ]; then
+			log "rollback: no version noted, none set aside"
+		else
 			mkdir -p "$SD/Config" && echo "$to" > "$SD/Config/update-rejected" \
 				|| log "rollback: could not set $to aside"
 		fi
 		set_trial back || { log "rollback: could not begin"; return 1; }
-		roll_back
+		restore && exec /bin/sh "$SYS/launch_frontend.sh"
 		return
 		;;
 	*)

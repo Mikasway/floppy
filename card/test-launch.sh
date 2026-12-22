@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-# Every part by default. Name some to run only those: base back faults cut-update cut-rollback.
-PARTS=" ${*:-base back faults cut-update cut-rollback} "
+# Every part by default. Name some to run only those: base back faults cut-update cut-rollback cut-undo.
+PARTS=" ${*:-base back faults cut-update cut-rollback cut-undo} "
 part() {
 	case "$PARTS" in *" $1 "*) ;; *) return 1 ;; esac
 }
@@ -191,7 +191,8 @@ manifest
 chmod 755 "$TMP/mv"
 MV_FAKE="$TMP/mv" launch
 grep -q "UPDATE FAILED" "$TMP/splash.log" 2>/dev/null || fail "a failed move showed no UPDATE FAILED toast"
-[ -f "$TMP/card/System.new/.manifest" ] || fail "a failed swap threw the staging folder away"
+[ ! -e "$TMP/card/System.new" ] || fail "a failed swap left a half-used staging folder"
+[ ! -e "$TMP/card/System.prev" ] || fail "a failed swap left the copy it put back"
 [ "$(cat "$TMP/card/System/slot")" = old ] || fail "a failed swap changed slot"
 tail -1 "$TMP/card/Logs/slot-session.log" | grep -q "exec $TMP/card/System/slot" \
 	|| fail "a failed swap did not go on to start slot"
@@ -241,13 +242,15 @@ for tool in mv sync; do
 		echo "[ ! -e \"$TMP/dark\" ] || exit 1"
 		echo "n=\$((\$(cat \"$TMP/calls\") + 1)); echo \$n > \"$TMP/calls\""
 		echo "if [ \$n = \"\$(cat \"$TMP/cut\")\" ]; then echo > \"$TMP/dark\"; kill -9 \"\$(cat \"$TMP/pid\")\" \$PPID; exit 1; fi"
+		[ "$tool" = sync ] || echo "case \"\$*\" in *\$(cat \"$TMP/stuck\" 2>/dev/null || echo nothing-is-stuck)*) exit 1 ;; esac"
 		[ "$tool" = sync ] || echo 'exec mv "$@"'
 	} > "$TMP/cut-$tool"
 done
 chmod 755 "$TMP/slot-fake" "$TMP/cut-mv" "$TMP/cut-sync"
 
 start() {
-	SLOT_ROOT="$TMP/card" AGS_RUN="$TMP/run" AGS_SPLASH="$TMP/splash" AGS_HOLD=0 AGS_LOADER="$TMP/slot-fake" \
+	PATH="${BIN_FAKE:+$BIN_FAKE:}$PATH" \
+		SLOT_ROOT="$TMP/card" AGS_RUN="$TMP/run" AGS_SPLASH="$TMP/splash" AGS_HOLD=0 AGS_LOADER="$TMP/slot-fake" \
 		AGS_MV="${MV_FAKE:-mv}" AGS_SYNC="${SYNC_FAKE:-$TMP/sync}" \
 		sh -c 'echo $$ > "$1"; exec "$2" "$3"' - "$TMP/pid" "${TEST_SH:-sh}" "$TMP/card/System/launch_frontend.sh" \
 		> /dev/null 2>&1 || true
@@ -369,6 +372,27 @@ is_old "a rollback that was not cut"
 echo "launch: a rollback survives a cut at each of $((n - 1)) moves and syncs"
 fi
 
+# A move that fails, then the power cut while the old version is put back.
+if part cut-undo; then
+echo System.new/slot > "$TMP/stuck"
+n=1
+while offer bad; cut_start $n; do
+	[ -f "$TMP/card/System/launch_frontend.sh" ] || fail "undo cut $n: BaseOS has no launcher to start"
+	rm "$TMP/stuck"
+	start
+	case "$(cat "$TMP/card/System/slot")" in
+	old) is_old "an undo cut at $n" ;;
+	*) is_new "an undo cut at $n, finished" bad ;;
+	esac
+	echo System.new/slot > "$TMP/stuck"
+	n=$((n + 1))
+done
+is_old "an undo that was not cut"
+rm "$TMP/stuck"
+[ $n -gt 12 ] || fail "only $n cuts were tried in an undo"
+echo "launch: an undo survives a cut at each of $((n - 1)) moves and syncs"
+fi
+
 if part faults; then
 # No room for the copy (nothing can be made at System.prev): the update goes on without it.
 offer bad
@@ -416,7 +440,7 @@ rm -r "$TMP/card/System.prev"
 start
 is_new "no copy at all" bad
 
-# A move that fails halfway: slot is put back and started, and the next start finishes.
+# A move that fails halfway: the old version is put back whole and started.
 offer bad
 {
 	echo '#!/bin/sh'
@@ -424,11 +448,76 @@ offer bad
 	echo 'exec mv "$@"'
 } > "$TMP/mv"
 MV_FAKE="$TMP/mv" start
+is_old "a failed move"
 [ "$(cat "$TMP/started")" = old ] || fail "a failed move left no slot to start"
+[ ! -e "$TMP/card/Config/update-rejected" ] || fail "an update that was never started was set aside"
+start
+is_old "the start after a failed move"
+
+# The same with no copy: the staging folder waits, and the next start finishes.
+offer bad
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in *System.new/slot* | *System.prev*) exit 1 ;; esac'
+	echo 'exec mv "$@"'
+} > "$TMP/mv"
+MV_FAKE="$TMP/mv" start
+[ "$(cat "$TMP/started")" = old ] || fail "a failed move with no copy left no slot to start"
 start
 is_new "an update finished on the second start" bad
+
+# A card that lists only part of System: no copy, and slot and its launcher are never swept away.
+mkdir -p "$TMP/bin"
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in *-empty*) exit 0 ;; esac'
+	echo 'echo ./led.sh; echo ./lid.sh; exit 1'
+} > "$TMP/bin/find"
+chmod 755 "$TMP/bin/find"
+offer bad
+BIN_FAKE="$TMP/bin" start
+[ "$(cat "$TMP/started")" = bad ] || fail "a card that lists badly stopped the update"
+[ ! -e "$TMP/card/System.prev" ] || fail "a partial list was taken for a copy"
+offer bad
 start; start; start
-is_old "a rollback after a failed move"
+printf 'led.sh\nlid.sh\n' > "$TMP/card/System.prev/manifest"
+start
+is_new "a copy with a partial list" bad
+offer bad
+start; start; start
+echo back > "$TMP/card/System.prev/trial"
+printf 'both.txt\n' > "$TMP/card/System.prev/manifest"
+start
+[ -s "$TMP/card/System/slot" ] && [ -s "$TMP/card/System/launch_frontend.sh" ] \
+	|| fail "a rollback with a partial list swept slot away"
+
+# A copy from before that will not go away is not taken for the new one.
+{
+	echo '#!/bin/sh'
+	echo 'case "$*" in "-rf "*System.prev) exit 1 ;; esac'
+	echo "exec $(command -v rm) \"\$@\""
+} > "$TMP/bin/rm"
+chmod 755 "$TMP/bin/rm"
+"$(command -v rm)" "$TMP/bin/find"
+offer bad
+mkdir -p "$TMP/card/System.prev/files"
+echo ancient > "$TMP/card/System.prev/files/slot"
+echo 3 > "$TMP/card/System.prev/trial"
+BIN_FAKE="$TMP/bin" start
+start
+is_new "an old copy that will not go away" bad
+
+# An empty manifest, or a launcher sh cannot read, is no update.
+offer bad
+: > "$TMP/card/System.new/.manifest"
+start
+is_old "an empty manifest"
+offer bad
+echo 'if then' > "$TMP/card/System.new/launch_frontend.sh"
+start
+is_old "a broken launcher"
+[ "$(cat "$TMP/started")" = old ] || fail "a broken launcher: slot was not started"
+session | grep -q "launcher is broken" || fail "a broken launcher: the log does not say so"
 
 # A rollback that cannot move a file still starts slot, and tries again.
 offer bad

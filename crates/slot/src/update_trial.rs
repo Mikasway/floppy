@@ -75,13 +75,20 @@ pub fn rejected(root: &Path) -> Option<String> {
             return None;
         }
     };
-    Some(text.trim().to_string()).filter(|v| crate::update::plain(v))
+    let version = text.trim();
+    if !crate::update::plain(version) {
+        eprintln!("slot: update-rejected: not a version: {version:?}");
+        return None;
+    }
+    Some(version.to_string())
 }
 
 /// Makes room for the next version. A copy still on trial stays.
 pub fn drop_copy(root: &Path) {
-    if root.join(TRIAL).exists() {
-        return;
+    match root.join(TRIAL).try_exists() {
+        Ok(false) => {}
+        Ok(true) => return,
+        Err(e) => return eprintln!("slot: update: {TRIAL}: {e}"),
     }
     match std::fs::remove_dir_all(root.join(COPY)) {
         Err(e) if e.kind() != ErrorKind::NotFound => eprintln!("slot: update: {COPY}: {e}"),
