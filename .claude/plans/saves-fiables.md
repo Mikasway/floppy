@@ -85,6 +85,8 @@ Sources lues : cœurs aux commits épinglés du `taskfile.yml` pour mGBA, gpSP, 
 - 2026-12-22 alarme : une ligne de plus, « jeu.sav : cause ». Un nom trop long est coupé, jamais la cause. Titre français raccourci en « Écriture SD impossible » : l'ancien perdait « carte SD » en police normale.
 - 2026-12-22 relecture 1 : ce qui arrive d'ailleurs (synchro, page web, PC) gagne sur ce qui est gardé en mémoire ; la sauvegarde gardée va dans `Backups/saves`. La synchro attend qu'il ne reste rien à écrire. Coût si faux : la progression refusée par la carte est dans la copie, pas dans le jeu.
 - 2026-12-22 relecture 1 : langue et pixel ne relancent pas Floppy tant qu'une sauvegarde attend en mémoire ; les textes déjà dessinés changent au prochain démarrage.
+- 2026-12-22 relecture de l'orchestrateur : une sauvegarde qui a cédé la place reste en mémoire et l'alarme allumée tant que `Backups/saves` ne l'a pas reçue ; rien n'est écrasé sans copie quand la carte était illisible au moment de l'échec ; « reprise en retard » se retient par cœur, plus par jeu.
+- 2026-12-22 `Saves/<console>` devenu un fichier (carte abîmée) : Linux rend ENOTDIR, Windows NotFound. Laissé en erreur de lecture : l'écriture échoue aussi, la sauvegarde est gardée, et ce qui apparaît ensuite est copié avant d'être remplacé.
 
 ## Préexistants à reprendre (hors lot)
 - `persist.rs` `unrzip` : décompression sans borne, un `.sav` RZIP hostile venu de la synchro épuise la mémoire.

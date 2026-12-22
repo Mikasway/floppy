@@ -156,17 +156,33 @@ fn another_games_save_does_not_hide_the_one_that_failed() {
     );
 }
 
+/// A blank save over a good one wants a copy first: with no room for it nothing is written, on
+/// a card that still reads.
+fn hold_a_blank(root: &Path) -> (HeldSaves, CardWrites) {
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let good: Vec<u8> = (0..1024u32).map(|i| (i % 251) as u8).collect();
+    persist::write_sav(root, GBA, "Emerald", &good).unwrap();
+    std::fs::write(root.join("Backups"), b"").unwrap();
+    held.write(job(root, "Emerald", &[0; 1024], Resume::Keep), &card);
+    assert!(card.failing());
+    assert_eq!(sav(root), Some(good));
+    (held, card)
+}
+
+/// What the web page or a computer does.
+fn send(root: &Path, sav: &[u8]) {
+    std::fs::write(root.join("Saves/GBA/Emerald.sav"), sav).unwrap();
+}
+
 #[test]
 fn a_save_that_came_meanwhile_wins_and_the_held_one_is_kept_aside() {
     let d = tempfile::tempdir().unwrap();
-    let (held, card) = (HeldSaves::default(), CardWrites::default());
-    block(d.path(), "Saves");
-    held.write(job(d.path(), "Emerald", &[7; 32], Resume::Keep), &card);
-    unblock(d.path(), "Saves");
-    persist::write_sav(d.path(), GBA, "Emerald", &[5; 32]).unwrap();
+    let (held, card) = hold_a_blank(d.path());
+    send(d.path(), &[5; 32]);
+    unblock(d.path(), "Backups");
     assert!(held.retry(&card));
     assert_eq!(sav(d.path()), Some(vec![5; 32]));
-    assert_eq!(kept(d.path()), vec![vec![7; 32]]);
+    assert_eq!(kept(d.path()), vec![vec![0; 1024]]);
     assert!(!card.failing());
 }
 
@@ -220,14 +236,7 @@ fn a_held_resume_state_does_not_undo_a_save_from_another_console() {
 #[test]
 fn a_held_save_does_not_bring_back_one_deleted_meanwhile() {
     let d = tempfile::tempdir().unwrap();
-    let (held, card) = (HeldSaves::default(), CardWrites::default());
-    let good: Vec<u8> = (0..1024u32).map(|i| (i % 251) as u8).collect();
-    persist::write_sav(d.path(), GBA, "Emerald", &good).unwrap();
-    // A blank save over a good one wants a copy first: no room for it, nothing is written.
-    std::fs::write(d.path().join("Backups"), b"").unwrap();
-    held.write(job(d.path(), "Emerald", &[0; 1024], Resume::Keep), &card);
-    assert!(card.failing());
-    assert_eq!(sav(d.path()), Some(good));
+    let (held, card) = hold_a_blank(d.path());
     std::fs::remove_file(d.path().join("Saves/GBA/Emerald.sav")).unwrap();
     assert!(!held.retry(&card), "let go of without a copy");
     unblock(d.path(), "Backups");
@@ -265,47 +274,115 @@ fn a_resume_state_that_lands_late_is_the_one_to_start_from() {
     block(d.path(), "Saves");
     let state = Resume::Write(vec![3; 64]);
     held.write(job(d.path(), "Emerald", &[2; 32], state), &card);
-    assert!(held.ahead(GBA, "Emerald"));
+    assert!(held.ahead(GBA, Core::Mgba, "Emerald"));
     unblock(d.path(), "Saves");
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(held.retry(&card));
     assert_eq!(resume(d.path()), Some(vec![3; 64]));
-    assert!(!held.ahead(GBA, "Emerald"), "a launch would leave it out");
+    assert!(
+        !held.ahead(GBA, Core::Mgba, "Emerald"),
+        "a launch would leave it out"
+    );
 }
 
-/// Nothing says what the card held when the write failed: what is there now is copied first.
+/// A save held from a card that could not be read, then one put there: nothing says which was
+/// there first.
+fn hold_unread(root: &Path) -> (HeldSaves, CardWrites) {
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let path = root.join("Saves/GBA/Emerald.sav");
+    std::fs::create_dir_all(path.join("bad")).unwrap();
+    std::fs::write(root.join("Backups"), b"").unwrap();
+    held.write(job(root, "Emerald", &[2; 32], Resume::Keep), &card);
+    assert!(card.failing(), "nothing was refused");
+    std::fs::remove_dir_all(&path).unwrap();
+    send(root, &[5; 32]);
+    (held, card)
+}
+
 #[test]
 fn a_save_found_on_a_card_that_could_not_be_read_is_kept_aside() {
     let d = tempfile::tempdir().unwrap();
-    let (held, card) = (HeldSaves::default(), CardWrites::default());
-    let path = d.path().join("Saves/GBA/Emerald.sav");
-    std::fs::create_dir_all(path.join("bad")).unwrap();
-    std::fs::write(d.path().join("Backups"), b"").unwrap();
-    held.write(job(d.path(), "Emerald", &[2; 32], Resume::Keep), &card);
-    assert!(card.failing(), "nothing was refused");
-    std::fs::remove_dir_all(&path).unwrap();
+    let (held, card) = hold_unread(d.path());
     unblock(d.path(), "Backups");
-    persist::write_sav(d.path(), GBA, "Emerald", &[5; 32]).unwrap();
     held.retry(&card);
     assert_eq!(sav(d.path()), Some(vec![2; 32]));
     assert_eq!(kept(d.path()), vec![vec![5; 32]]);
 }
 
-/// The game goes on from the card's save: writing the next one must not drop the held one.
 #[test]
-fn a_held_save_that_gave_way_is_copied_before_the_next_one_takes_its_place() {
+fn a_save_that_cannot_be_kept_aside_is_not_written_over() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = hold_unread(d.path());
+    assert!(!held.retry(&card));
+    assert_eq!(sav(d.path()), Some(vec![5; 32]), "lost without a copy");
+    assert_eq!(held.sav(GBA, "Emerald", &card), Some(vec![2; 32]));
+    assert!(card.failing());
+    unblock(d.path(), "Backups");
+    assert!(held.retry(&card));
+    assert_eq!(sav(d.path()), Some(vec![2; 32]));
+    assert_eq!(kept(d.path()), vec![vec![5; 32]]);
+}
+
+/// The minute, the eject and the power button all write before the retry's ten seconds.
+#[test]
+fn the_next_write_keeps_an_unknown_save_aside_too() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = hold_unread(d.path());
+    let next = |v: u8| job(d.path(), "Emerald", &[v; 32], Resume::Keep);
+    assert!(!held.write(next(3), &card).ok);
+    assert_eq!(sav(d.path()), Some(vec![5; 32]), "lost without a copy");
+    assert_eq!(held.sav(GBA, "Emerald", &card), Some(vec![3; 32]));
+    unblock(d.path(), "Backups");
+    assert!(held.write(next(4), &card).ok);
+    assert_eq!(sav(d.path()), Some(vec![4; 32]));
+    assert_eq!(kept(d.path()), vec![vec![5; 32]]);
+    assert!(!card.failing());
+}
+
+/// The game goes on from the card's save while `Backups` takes nothing: its next writes must
+/// not drop the held one.
+#[test]
+fn a_held_save_that_gave_way_stays_until_it_is_copied() {
+    for next in [5, 6] {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = hold_a_blank(d.path());
+        send(d.path(), &[5; 32]);
+        assert_eq!(held.sav(GBA, "Emerald", &card), None);
+        held.write(job(d.path(), "Emerald", &[next; 32], Resume::Keep), &card);
+        assert_eq!(sav(d.path()), Some(vec![next; 32]));
+        assert!(!held.is_empty(), "{next}: gone without a copy");
+        assert!(card.failing(), "{next}: the alarm went off");
+        assert_eq!(held.failing().unwrap().0, "Emerald.sav");
+        assert!(!held.retry(&card));
+        unblock(d.path(), "Backups");
+        assert!(held.retry(&card));
+        assert_eq!(sav(d.path()), Some(vec![next; 32]));
+        assert_eq!(kept(d.path()), vec![vec![0; 1024]]);
+        assert!(!card.failing());
+    }
+}
+
+/// One core's resume state landing says nothing of another's, older than the save.
+#[test]
+fn a_resume_state_landing_for_one_core_does_not_vouch_for_another() {
     let d = tempfile::tempdir().unwrap();
     let (held, card) = (HeldSaves::default(), CardWrites::default());
-    block(d.path(), "Saves");
-    held.write(job(d.path(), "Emerald", &[7; 32], Resume::Keep), &card);
-    unblock(d.path(), "Saves");
-    persist::write_sav(d.path(), GBA, "Emerald", &[5; 32]).unwrap();
-    std::fs::write(d.path().join("Backups"), b"").unwrap();
-    assert_eq!(held.sav(GBA, "Emerald", &card), None);
-    unblock(d.path(), "Backups");
-    held.write(job(d.path(), "Emerald", &[6; 32], Resume::Keep), &card);
-    assert_eq!(sav(d.path()), Some(vec![6; 32]));
-    assert_eq!(kept(d.path()), vec![vec![7; 32]]);
+    let refuse = |core: &str| {
+        let dir = d.path().join("States/GBA").join(core).join("Emerald");
+        std::fs::create_dir_all(dir.join("resume.state/old")).unwrap();
+        std::fs::create_dir_all(dir.join("resume-before.state/old")).unwrap();
+        dir
+    };
+    let (mgba, _) = (refuse("mgba"), refuse("gpsp"));
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(d.path(), "Emerald", &[1; 32], state), &card);
+    let mut other = job(d.path(), "Emerald", &[2; 32], Resume::Missing);
+    other.core = Core::Gpsp;
+    held.write(other, &card);
+    assert!(held.wants_resume(GBA, Core::Gpsp, "Emerald"));
+    std::fs::remove_dir_all(mgba).unwrap();
+    assert!(held.retry(&card));
+    assert!(held.wants_resume(GBA, Core::Gpsp, "Emerald"));
 }
 
 #[test]
@@ -512,4 +589,37 @@ fn a_held_resume_state_does_not_come_back_over_a_newer_save() {
     assert!(held.retry(&card));
     assert!(!card.failing());
     assert_eq!(resume(d.path()), None);
+}
+
+/// The mock's state is its frame count: only the resume state starts it that high.
+#[test]
+fn a_game_put_back_in_starts_from_the_resume_state_that_landed_late() {
+    let d = tmp_root_with_carts(&["Emerald", "Zzz"]);
+    persist::write_sav(d.path(), GBA, "Emerald", &[5; 8192]).unwrap();
+    let ring = StateRing::new(d.path(), GBA, Core::Mgba, "Emerald");
+    ring.write_resume(&500_000u64.to_le_bytes()).unwrap();
+    common::clocked(d.path());
+    let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
+    let ready = |s: &Session| matches!(s.app().phase(), Phase::Playing { .. });
+    s.app_mut().apply(Action::Insert);
+    until(&mut s, "never played", ready);
+    std::fs::remove_dir_all(d.path().join("States")).unwrap();
+    let dir = refuse_resume(d.path());
+    std::fs::create_dir_all(dir.join("resume-before.state/old")).unwrap();
+    block(d.path(), "Saves");
+    s.app_mut().apply(Action::Eject);
+    until(&mut s, "never came out", |s| {
+        matches!(s.app().phase(), Phase::Shelf)
+    });
+    assert!(s.app().failing_save().is_some());
+    unblock(d.path(), "Saves");
+    std::fs::remove_dir_all(&dir).unwrap();
+    s.app_mut().settle_saves();
+    assert!(s.app().failing_save().is_none());
+    assert!(ring.has_resume());
+    s.app_mut().apply(Action::Insert);
+    until(&mut s, "never played again", ready);
+    let state = s.emu().unwrap().snapshot().state().unwrap();
+    let frames = u64::from_le_bytes(state.try_into().unwrap());
+    assert!(frames >= 500_000, "started cold, at {frames}");
 }

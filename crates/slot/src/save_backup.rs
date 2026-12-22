@@ -36,12 +36,14 @@ fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
         .join(under)
         .join(crate::sync::files::day(secs))
         .join(path);
-    if to.exists() {
-        let name = to
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        to.set_file_name(format!("{name}.{secs}"));
+    let name = to
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut n = secs;
+    while to.exists() {
+        to.set_file_name(format!("{name}.{n}"));
+        n += 1;
     }
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir)?;
@@ -72,6 +74,17 @@ fn blank(sav: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_one_save_made_together_are_all_kept() {
+        let d = tempfile::tempdir().unwrap();
+        for v in 0..4 {
+            store(d.path(), "Saves/GBA/Emerald.sav", &[v; 8]).unwrap();
+        }
+        let day = std::fs::read_dir(d.path().join(BACKUPS)).unwrap().next();
+        let dir = day.unwrap().unwrap().path().join("Saves/GBA");
+        assert_eq!(std::fs::read_dir(dir).unwrap().count(), 4);
+    }
 
     #[test]
     fn only_a_blank_or_cut_save_loses_one() {

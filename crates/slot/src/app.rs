@@ -15687,8 +15687,8 @@ impl App {
     }
 
     /// The resume state on the card would bring back a save older than the held one.
-    pub fn resume_outdated(&self, platform: Platform, stem: &str) -> bool {
-        self.held_saves.ahead(platform, stem)
+    pub fn resume_outdated(&self, platform: Platform, core: Core, stem: &str) -> bool {
+        self.held_saves.ahead(platform, core, stem)
     }
 
     /// What the card alarm names: the file that is not on the card, and why.

@@ -657,7 +657,7 @@ impl Session {
         self.app.finish_writes();
         let held_sav = self.app.held_sav(platform, &stem);
         let held_resume = self.app.held_resume(platform, core, &stem);
-        let outdated = self.app.resume_outdated(platform, &stem);
+        let outdated = self.app.resume_outdated(platform, core, &stem);
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
         let join = std::thread::Builder::new()
