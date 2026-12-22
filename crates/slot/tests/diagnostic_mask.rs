@@ -384,3 +384,34 @@ fn a_known_value_inside_a_key_does_not_uncover_what_the_key_named() {
         }
     }
 }
+
+/// `psp.sh` writes the name of each controller in external.log: a name somebody may have chosen.
+#[test]
+fn the_name_of_an_input_device_is_masked() {
+    let mask = Mask::new();
+    assert_eq!(
+        mask.apply("input: Manette de Camille is a JOYSTICK"),
+        format!("input: {MASKED}")
+    );
+    assert_eq!(
+        mask.apply("input:  is a KEYBOARD"),
+        format!("input: {MASKED}")
+    );
+    let kept = "slot: input 3: No such device";
+    assert_eq!(mask.apply(kept), kept);
+}
+
+#[test]
+fn the_private_keys_of_ppsspp_are_found_whatever_their_case() {
+    let mut mask = Mask::new();
+    mask.private_keys(
+        "InfrastructureUsername = Zorglub\nachievementsusername = Fantasio\n",
+        &["InfrastructureUsername", "AchievementsUserName"],
+    );
+    for (line, secret) in [
+        ("hello Zorglub!", "Zorglub"),
+        ("hello Fantasio!", "Fantasio"),
+    ] {
+        assert!(!mask.apply(line).contains(secret), "{line}");
+    }
+}

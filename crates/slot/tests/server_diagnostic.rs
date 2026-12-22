@@ -214,3 +214,76 @@ fn the_report_answers_get_and_head_only() {
     assert!(!out.contains("RAPPORT"), "{out}");
     server.stop();
 }
+
+fn report_of(root: &Path) -> String {
+    let server = Server::start(root.to_path_buf(), 0, PIN.to_string()).unwrap();
+    let (status, out) = ask(server.port(), REPORT, Some(PIN));
+    server.stop();
+    assert_eq!(status, 200, "{out}");
+    out
+}
+
+const NOTHING_SHOWN: &str = "Journaux masqués en entier";
+
+/// A folder where a file is expected cannot be read as one, on any system: what a damaged card
+/// gives for a config file.
+fn unreadable(root: &Path, file: &str) {
+    let path = root.join(file);
+    let _ = std::fs::remove_file(&path);
+    std::fs::create_dir_all(path).unwrap();
+}
+
+#[test]
+fn a_card_whose_secrets_can_be_read_shows_its_logs() {
+    let dir = tempfile::tempdir().unwrap();
+    card(dir.path());
+    let out = report_of(dir.path());
+    assert!(!out.contains(NOTHING_SHOWN), "{out}");
+    assert!(out.contains("bad header"), "{out}");
+}
+
+/// The values to hide could not be read: the logs are not shown masked by their shape alone.
+#[test]
+fn a_config_that_cannot_be_read_and_no_line_of_a_log_is_shown() {
+    for file in [
+        "Config/wifi.conf",
+        "Config/romm.toml",
+        "Config/slot.state",
+        "Saves/PSP/SYSTEM/ppsspp.ini",
+        "Saves/RetroAchievements/0123456789abcdef0123456789abcdef/auth.json",
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        card(dir.path());
+        unreadable(dir.path(), file);
+        let out = report_of(dir.path());
+        assert!(out.contains(NOTHING_SHOWN), "{file}:\n{out}");
+        assert!(!out.contains("bad header"), "{file}:\n{out}");
+    }
+}
+
+#[test]
+fn a_config_folder_that_cannot_be_listed_and_no_line_of_a_log_is_shown() {
+    for folder in ["Config", "Saves/RetroAchievements"] {
+        let dir = tempfile::tempdir().unwrap();
+        card(dir.path());
+        std::fs::remove_dir_all(dir.path().join(folder)).unwrap();
+        std::fs::write(dir.path().join(folder), b"not a folder").unwrap();
+        let out = report_of(dir.path());
+        assert!(out.contains(NOTHING_SHOWN), "{folder}:\n{out}");
+        assert!(!out.contains("bad header"), "{folder}:\n{out}");
+    }
+}
+
+/// A card that never had these files is an ordinary card.
+#[test]
+fn a_card_without_config_shows_its_logs() {
+    let dir = tempfile::tempdir().unwrap();
+    put(
+        dir.path(),
+        "Logs/slot.log",
+        "slot: could not load the game: bad header\n",
+    );
+    let out = report_of(dir.path());
+    assert!(!out.contains(NOTHING_SHOWN), "{out}");
+    assert!(out.contains("bad header"), "{out}");
+}

@@ -2,8 +2,8 @@
 //! Behind the PIN like the rest of `/api`. It only reads the card, and sends nothing anywhere.
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 
 use slot_store::{core_for_platform, read_selected_cores, read_slot_state, Platform};
 
@@ -26,8 +26,17 @@ const MODEL: &str = "/proc/device-tree/model";
 const SCREEN_MODES: &str = "/sys/class/graphics/fb0/modes";
 const SCREEN_SIZE: &str = "/sys/class/graphics/fb0/virtual_size";
 const BASEOS_CONF: &str = "/run/baseos.conf";
+const SLOT_STATE: &str = "Config/slot.state";
 const PPSSPP_INI: &str = "Saves/PSP/SYSTEM/ppsspp.ini";
-const PPSSPP_PRIVATE: [&str; 3] = ["NickName", "MacAddress", "proAdhocServer"];
+const PPSSPP_PRIVATE: [&str; 7] = [
+    "NickName",
+    "MacAddress",
+    "proAdhocServer",
+    "InfrastructureUsername",
+    "AchievementsUserName",
+    "LastRemoteISOServer",
+    "CurrentDirectory",
+];
 const PSP_BROKEN: &str = "System/PPSSPP/broken";
 
 pub fn download(root: &Path, req: &Request, measure: Measure) -> Reply {
@@ -53,7 +62,9 @@ pub fn download(root: &Path, req: &Request, measure: Measure) -> Reply {
         .with_header("X-Content-Type-Options", "nosniff")
 }
 
-/// Every value the card's config files hold is a secret to the report.
+/// Every value the card's config files hold is a secret to the report. A file or a folder that
+/// is there and cannot be read (a damaged card) holds values nobody can name: the mask then
+/// shows no line of a log. Only "not there" is an ordinary card.
 fn mask(root: &Path) -> Mask {
     let mut mask = Mask::new();
     mask.root(root);
@@ -61,48 +72,83 @@ fn mask(root: &Path) -> Mask {
         mask.root(&full);
     }
     let mut files = 0;
-    let mut feed = |path: &Path| {
-        if !path.is_file() {
-            return;
+    let mut feed = |mask: &mut Mask, path: &Path| match conf(path) {
+        Ok(None) => {}
+        Ok(Some(text)) if files < CONF_FILES => {
+            files += 1;
+            mask.config(&text);
         }
-        files += 1;
-        match small(path) {
-            Some(text) if files <= CONF_FILES => mask.config(&text),
-            // Too big, too many or unreadable: its values cannot be told from the rest.
-            _ => mask.distrust(),
-        }
+        // Too many or unreadable: its values cannot be told from the rest.
+        _ => mask.distrust(),
     };
-    for entry in std::fs::read_dir(root.join("Config"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let path = entry.path();
-        let conf = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "conf" | "toml"));
-        if conf {
-            feed(&path);
+    match entries(&root.join("Config")) {
+        Ok(paths) => {
+            for path in paths {
+                let conf = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "conf" | "toml"));
+                if conf {
+                    feed(&mut mask, &path);
+                }
+            }
         }
+        Err(()) => mask.distrust(),
     }
-    for account in std::fs::read_dir(root.join("Saves/RetroAchievements"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        feed(&account.path().join("auth.json"));
+    match entries(&root.join("Saves/RetroAchievements")) {
+        Ok(accounts) => {
+            for account in accounts {
+                match std::fs::metadata(&account) {
+                    Ok(meta) if meta.is_dir() => feed(&mut mask, &account.join("auth.json")),
+                    Ok(_) => {}
+                    Err(e) if e.kind() == ErrorKind::NotFound => {}
+                    Err(_) => mask.distrust(),
+                }
+            }
+        }
+        Err(()) => mask.distrust(),
     }
-    feed(Path::new(BASEOS_CONF));
+    feed(&mut mask, Path::new(BASEOS_CONF));
     // Files of plain settings with a private value or two among them.
-    mask.secret(&read_slot_state(root).nickname);
-    let ini = root.join(PPSSPP_INI);
-    match small(&ini) {
-        Some(text) => mask.private_keys(&text, &PPSSPP_PRIVATE),
-        None if ini.exists() => mask.distrust(),
-        None => {}
+    match conf(&root.join(SLOT_STATE)) {
+        Ok(_) => mask.secret(&read_slot_state(root).nickname),
+        Err(()) => mask.distrust(),
+    }
+    match conf(&root.join(PPSSPP_INI)) {
+        Ok(Some(text)) => mask.private_keys(&text, &PPSSPP_PRIVATE),
+        Ok(None) => {}
+        Err(()) => mask.distrust(),
     }
     mask
+}
+
+/// What a folder holds. `Ok` and empty when it is not there; `Err` when it, or one of its
+/// entries, cannot be read.
+fn entries(dir: &Path) -> Result<Vec<PathBuf>, ()> {
+    let list = match std::fs::read_dir(dir) {
+        Ok(list) => list,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(()),
+    };
+    list.map(|entry| entry.map(|e| e.path()).map_err(|_| ()))
+        .collect()
+}
+
+/// The text of a config file. `Ok(None)` when it is not there; `Err` when it is there and
+/// cannot be read whole: an error of the card, a folder in its place, a size that is not ours.
+fn conf(path: &Path) -> Result<Option<String>, ()> {
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(()),
+    };
+    if !meta.is_file() || meta.len() > CONF_MAX {
+        return Err(());
+    }
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Err(_) => Err(()),
+    }
 }
 
 fn facts(root: &Path, measure: Measure, wifi_connected: bool) -> Facts {

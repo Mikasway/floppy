@@ -84,6 +84,9 @@ const WORDS: [&str; 15] = [
 ];
 const WORDS_ENDS: [&str; 4] = ["address", "server", "host", "mac"];
 
+/// How `card/System/external/psp.sh` starts the line that names an input device.
+const INPUT: &str = "input:";
+
 /// Folders whose next part is somebody's name.
 const HOMES: [&str; 8] = [
     "/home/",
@@ -253,6 +256,10 @@ impl Mask {
             .chars()
             .map(|c| if c.is_control() && c != '\t' { ' ' } else { c })
             .collect();
+        // `psp.sh` names each controller in external.log: a name somebody may have chosen.
+        if line.trim_start().starts_with(INPUT) {
+            return format!("{INPUT} {MASKED}");
+        }
         let line = replace_roots(&line, &self.roots);
         let line = self.replace_known(&line);
         let line = self.replace_codes(&line);
