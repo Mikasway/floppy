@@ -1,4 +1,4 @@
-import { authHeaders, buildPath, listVolumes, request } from '@/api/client'
+import { authHeaders, buildPath, checkPin, listVolumes, refusalOf, request } from '@/api/client'
 
 const RETRY_MS = 2000
 const GIVE_UP_MS = 120_000
@@ -11,7 +11,7 @@ const STALL_MS = 30_000
 /** Everything is sent: the console still has to write it to the card. */
 const WRITE_MS = 180_000
 
-export type UploadFailure = 'space' | 'lost' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
+export type UploadFailure = 'space' | 'tooBig' | 'wrongType' | 'lost' | 'cut' | 'busy' | 'unreadable' | 'refused' | 'cancelled'
 
 export class UploadError extends Error {
   readonly kind: UploadFailure
@@ -49,13 +49,15 @@ export async function ensureRoom(files: File[]): Promise<void> {
   if (need > card.freeBytes) throw new UploadError('space', '', need, card.freeBytes)
 }
 
-function failure(status: number, body: string): Error {
+export function failure(status: number, body: string): Error {
   if (status === 409 || status === 503) return new Interrupted(true)
   let message = ''
   try {
     message = JSON.parse(body).error ?? ''
   } catch {}
-  return new UploadError(status === 507 ? 'space' : 'refused', message)
+  if (status === 507) return new UploadError('space')
+  if (status === 413) return new UploadError('tooBig')
+  return new UploadError('refused', message)
 }
 
 async function received(path: string, signal: AbortSignal): Promise<{ from: number; done: boolean }> {
@@ -75,30 +77,51 @@ async function received(path: string, signal: AbortSignal): Promise<{ from: numb
   }
 }
 
-function sendRest(path: string, file: File, from: number, signal: AbortSignal, onProgress?: (pct: number) => void): Promise<void> {
+/** Sends a body of `size` bytes. Slow is fine: only a link where nothing moves any more is cut. */
+export function post(
+  url: string,
+  data: Blob | ArrayBuffer,
+  size: number,
+  signal?: AbortSignal,
+  onSent?: (bytes: number) => void,
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const stop = () => xhr.abort()
     let timer = setTimeout(stop, STALL_MS)
-    const rest = file.slice(from)
     const settle = (end: () => void) => {
       clearTimeout(timer)
-      signal.removeEventListener('abort', stop)
+      signal?.removeEventListener('abort', stop)
       end()
     }
     xhr.upload.addEventListener('progress', (e) => {
       clearTimeout(timer)
-      timer = setTimeout(stop, e.loaded >= rest.size ? WRITE_MS : STALL_MS)
-      if (file.size) onProgress?.(Math.floor(((from + Math.min(e.loaded, rest.size)) / file.size) * 100))
+      timer = setTimeout(stop, e.loaded >= size ? WRITE_MS : STALL_MS)
+      onSent?.(Math.min(e.loaded, size))
     })
-    xhr.addEventListener('load', () => settle(() => (xhr.status === 200 ? resolve() : reject(failure(xhr.status, xhr.responseText)))))
+    xhr.addEventListener('load', () => settle(() => {
+      try {
+        checkPin(xhr.status)
+        resolve({ status: xhr.status, body: xhr.responseText })
+      } catch (e) {
+        reject(e)
+      }
+    }))
     xhr.addEventListener('error', () => settle(() => reject(new Interrupted())))
     xhr.addEventListener('abort', () => settle(() => reject(new Interrupted())))
-    xhr.open('POST', `${path}&offset=${from}`)
+    xhr.open('POST', url)
     for (const [name, value] of Object.entries(authHeaders())) xhr.setRequestHeader(name, value)
-    signal.addEventListener('abort', stop)
-    xhr.send(rest)
+    signal?.addEventListener('abort', stop)
+    xhr.send(data)
   })
+}
+
+async function sendRest(path: string, file: File, from: number, signal: AbortSignal, onProgress?: (pct: number) => void): Promise<void> {
+  const rest = file.slice(from)
+  const { status, body } = await post(`${path}&offset=${from}`, rest, rest.size, signal, (sent) => {
+    if (file.size) onProgress?.(Math.floor(((from + sent) / file.size) * 100))
+  })
+  if (status !== 200) throw failure(status, body)
 }
 
 function pause(signal: AbortSignal): Promise<void> {
@@ -108,7 +131,7 @@ function pause(signal: AbortSignal): Promise<void> {
   })
 }
 
-async function readable(file: File, from: number, length: number): Promise<Uint8Array> {
+export async function readable(file: File, from: number, length: number): Promise<Uint8Array<ArrayBuffer>> {
   try {
     return new Uint8Array(await file.slice(from, from + length).arrayBuffer())
   } catch {
@@ -145,7 +168,7 @@ async function sendFile(path: string, file: File, signal: AbortSignal, { onProgr
       return
     } catch (e) {
       if (signal.aborted) throw new UploadError('cancelled')
-      if (e instanceof UploadError || (e instanceof Error && e.message === 'Unauthorized')) throw e
+      if (e instanceof UploadError || refusalOf(e)) throw e
       // A file gone from this computer looks like a cut link too.
       await readable(file, Math.max(0, best), 1)
       silentSince ||= Date.now()

@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { onMounted, onActivated, onDeactivated, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { listGameSaves, downloadGameSave, uploadGameSave, deleteGameSave, type GameFile } from '@/api/client'
+import { listGameSaves, downloadGameSave, deleteGameSave, type GameFile } from '@/api/client'
+import { uploadGameSave } from '@/api/gameUpload'
+import { uploadErrorText } from '@/lib/uploadError'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { confirm } from '@/lib/confirm'
 import { formatSize, formatRelativeTime as formatWhen } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
@@ -15,6 +18,7 @@ const { t } = useI18n()
 const entries = ref<GameFile[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
+const uploadError = ref('')
 const busy = ref(false)
 const warning = ref<string | null>(null)
 const input = ref<HTMLInputElement | null>(null)
@@ -41,14 +45,15 @@ async function picked(event: Event) {
   el.value = ''
   if (!file) return
   busy.value = true
-  error.value = null
+  uploadError.value = ''
+  warning.value = null
   try {
     const result = await uploadGameSave(props.tag, props.id, file)
     warning.value = saveWarning(result.resumeCores)
     await load()
     emit('changed')
-  } catch {
-    error.value = t('game.uploadFailed')
+  } catch (e) {
+    uploadError.value = uploadErrorText(e, t('game.uploadFailed'))
   } finally {
     busy.value = false
   }
@@ -64,6 +69,7 @@ async function onDelete(f: GameFile) {
   if (!await confirm({ title: t('game.deleteFileTitle', { name: f.name }), confirmLabel: t('common.delete'), destructive: true })) return
   busy.value = true
   error.value = null
+  uploadError.value = ''
   try {
     await deleteGameSave(props.tag, props.id, f.name)
     await load()
@@ -86,6 +92,8 @@ onMounted(load)
         <Upload class="h-4 w-4 mr-1.5" /> {{ $t('common.upload') }}
       </Button>
     </Teleport>
+
+    <ErrorNote v-if="uploadError">{{ uploadError }}</ErrorNote>
 
     <div
       v-if="warning"

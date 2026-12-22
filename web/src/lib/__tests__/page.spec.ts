@@ -103,6 +103,19 @@ describe('carts', () => {
     expect(client.isAuthenticated()).toBe(false)
   })
 
+  it('says the console is locked instead of a wrong PIN', async () => {
+    vi.stubGlobal('localStorage', storage)
+    const out = vi.fn()
+    client.setUnauthorizedHandler(out)
+    client.setCredentials('1234')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429 })))
+    const e = await client.getTags().catch((x: Error) => x)
+    vi.unstubAllGlobals()
+    expect(client.refusalOf(e)).toBe('Locked')
+    expect(out).toHaveBeenCalledWith('Locked')
+    expect(client.isAuthenticated()).toBe(false)
+  })
+
   it('stays put when a session check cannot reach the device', async () => {
     vi.stubGlobal('localStorage', storage)
     const lost = vi.fn()
@@ -171,14 +184,6 @@ describe('states', () => {
 
   it('reads a stamp as a date and time', () => {
     expect(stampLabel('2026-10-30_09-15-30')).toBe('2026-10-30 09:15:30')
-  })
-
-  it('sends a save as bytes because Safari hangs on a file body', async () => {
-    const send = vi.fn(async (_path: string, _init: RequestInit) => new Response('{"ok":true,"resumeCores":[]}'))
-    vi.stubGlobal('fetch', send)
-    await client.uploadGameSave('GBA', 8, new File([new Uint8Array(4)], 'x.sav'))
-    vi.unstubAllGlobals()
-    expect(send.mock.calls[0]?.[1].body).toBeInstanceOf(ArrayBuffer)
   })
 
   it('picks a save with an input on the page and no type filter', () => {

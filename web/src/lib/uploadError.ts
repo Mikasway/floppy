@@ -12,6 +12,9 @@ export function uploadErrorText(e: unknown, failed: string): string {
   const { t } = i18n.global
   if (!(e instanceof UploadError)) return failed
   if (e.kind === 'lost') return t('upload.lost')
+  if (e.kind === 'cut') return t('upload.cut')
+  if (e.kind === 'tooBig') return t('upload.tooBig')
+  if (e.kind === 'wrongType') return t('upload.wrongType', { types: e.message })
   if (e.kind === 'busy') return t('upload.busy')
   if (e.kind === 'unreadable') return t('upload.unreadable', { name: e.message })
   if (e.kind === 'space') {
