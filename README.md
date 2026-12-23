@@ -45,8 +45,8 @@ with everything new below.
 Floppy is the frontend: the shelf, the menus and the emulators. It runs on **BaseOS**, a small system
 that takes the place of Anbernic’s on the card. So you install BaseOS first, then Floppy.
 
-**What has been checked**: Floppy 3.0.4 on the RG34XX SP, with BaseOS 1.5.5. It is the only console
-supported today. Other H700 consoles and other screen formats are planned, not available yet.
+**Tested setup**: Floppy 3.0.4 on the RG34XX SP, with BaseOS 1.5.5. The RG34XX SP is the only console
+supported today. Other H700 consoles and other screen sizes are planned, not available yet.
 
 ### Before you start
 
@@ -71,7 +71,7 @@ step and gives you the tool to write the card. In short:
 
 1. Download [BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest): the file for the RG34XX SP
    starts with `baseos-rg34xxsp` and ends with `.img.zip`. Unzip it. This link gives you the latest
-   version, newer than the one that was checked: if you run into trouble, use
+   version, newer than the one that was tested: if you run into trouble, use
    [1.5.5](https://github.com/pvaibhav/BaseOS/releases/tag/v1.5.5).
 2. Write the `.img` file to the card with the tool from the guide. Copying the file over is not enough.
    Wait for the verification to finish, then eject the card safely.
@@ -120,7 +120,8 @@ A BIOS is a file from the original console. Floppy does not come with any. They 
    TF1 and Floppy in TF2. Turn the console on: Floppy asks for the language, then the time.
 2. The shelf appears. **Left / Right** pick a game, **L1 / R1** switch consoles and **A** starts the game.
 3. In game, **MENU** opens the menu. Hold it to go back to the shelf. On PSP, **MENU** opens PPSSPP’s
-   menu, and its last button, *Exit*, takes you back to the shelf.
+   menu, which is in French by default, even if Floppy is in English. Its last button, *Quitter* (*Exit*
+   in English), takes you back to the shelf. PPSSPP has its own language setting.
 4. On the shelf, **MENU** opens Settings. Connect the console in *System > Wi-Fi*, then run
    *Tools > Fetch Missing Art* to dress up your cartridges.
 
@@ -159,15 +160,15 @@ itself. This protection starts with the update after the one that brings it.
 |---|---|
 | Batch selection and editing on the shelf, better label search and a Retro Game Corps boot screen. | Automatic collections by series, better protected saves, safer web access, automatic rollback after a failed update and standalone PPSSPP 1.20.4 on `console-build`. Neo Geo on `main`. |
 
-[3.0.4 release notes](https://github.com/Mikasway/floppy/releases/tag/v3.0.4) · [console-build branch](https://github.com/Mikasway/floppy/tree/console-build)
+[3.0.4 release notes](https://github.com/Mikasway/floppy/releases/tag/v3.0.4) (in French) · [console-build branch](https://github.com/Mikasway/floppy/tree/console-build)
 
 Everything new from here down to the *Sync* section is on `console-build`, not in a published version
 yet. Sync and Gamebit themselves are already in 3.0.4.
 
-### Three themes and their boot screens
+### Three scenes and their boot screens
 
 Castlevania, The Legend of Zelda and Mario each have a shelf wallpaper and a matching boot screen with
-the official logo. All three are installed and checked on the test RG34XX SP. When the series is
+the official logo. All three are installed and tested on our test RG34XX SP. When the series is
 ticked in [Auto Collections](#auto-collections), its shelf picks up that wallpaper by itself.
 
 | Castlevania | The Legend of Zelda | Mario |
@@ -177,7 +178,8 @@ ticked in [Auto Collections](#auto-collections), its shelf picks up that wallpap
 ### Floppy’s PSP menu
 
 The prototype, on standalone PPSSPP 1.20.4, has been tested on an RG34XX SP. **MENU** opens Floppy’s
-panel, **Resume** takes you back to the game and **Eject** returns to the selected UMD. You can also
+panel, **Resume** takes you back to the game and **Eject** returns to the selected UMD. The panel
+follows PPSSPP’s language: in French, as in the picture, they read *Reprendre* and *Éjecter*. You can also
 save or load a state there, and open the full PPSSPP menu. This menu is still opt-in. To try it, create
 an empty file named `Config/psp-pause-menu` on the card.
 
@@ -188,14 +190,14 @@ it keeps its full size when you insert it, just like PS1 discs.
 
 ### Better protected saves
 
-- **A copy first.** Before an upload from the web page, a sync or an old save state replaces a save,
-  the previous one is kept in `Backups/`. For a Game Boy, Game Boy Color or GBA game, its page on the
-  web shows those copies, and *Restore this copy* puts back the one you pick. For the other consoles,
+- **A copy first.** Before an upload from the web page, a sync or loading an old state replaces a save,
+  the previous one is kept in `Backups/`. For a Game Boy, Game Boy Color or GBA game, its entry
+  on the web page shows those copies, and *Restore this copy* puts back the one you pick. For the other consoles,
   you put them back by hand; then hold **A** when you start the game.
 - **A card that refuses to write.** The save waits in a safe place outside the games volume, and comes
   back as soon as the card accepts it, even after a power off. The alarm names the file and the cause
   (*card full*, for example), or says *don’t turn off* if the save could not be put there.
-- **A state loaded by mistake.** The moment before stays on the card until the next load. Find it in
+- **A state loaded by mistake.** Where you were just before loading stays on the card until the next load. Find it in
   *In-game menu > States*, titled *Before Load*. PPSSPP keeps its own states.
 - **A linked game.** The save is copied to `Backups/link/` at the start, then checked every 5 seconds.
   If the link drops, Floppy tells you. *Your save is safe* only shows once the card has been read back.
@@ -211,7 +213,7 @@ browser is, and in English otherwise.
 
 - An interrupted game upload picks up where it stopped, as long as Gamebit stays open.
 - Free space is shown, and an upload that is too big is refused before it starts.
-- A refusal tells you why: card full, file too big, game open on the console…
+- If something is refused, the page tells you why: card full, file too big, game open on the console…
 - After 5 wrong PINs, the device is locked out. Reopen Gamebit to get a new PIN.
 - *Tools > Diagnostic* downloads a report to read over, then attach when you ask for help. It names
   games, never a password, an account name or a Wi-Fi network name.
@@ -230,7 +232,7 @@ browser is, and in English otherwise.
 
 *Settings > Tools > Sync*
 
-Maybe you have several RG34XX SPs: one in the living room, one in your bag, the kids’ one. **Floppy
+Maybe you have several RG34XX SPs: one in the living room, one in your bag, one for the kids. **Floppy
 connects them**: start a game on one, carry on with it on another, with no
 cable, no SD card to copy, no account and no cloud. Your game data stays on your Wi-Fi.
 
@@ -258,7 +260,7 @@ the network. *Unlink This Console* takes it out of the group without erasing any
 
 ## ✨ New: Pixel Mode
 
-Three settings that turn the console into a little pixel art object, from boot to shelf.
+Three settings that turn the console into a little piece of pixel art, from boot to shelf.
 
 ### 🕹️ Pixel Mode
 
@@ -307,7 +309,7 @@ This sheet shows the new disc drive faceplates from the `main` branch.
 | **Original** | the console’s original logo, which Floppy keeps aside |
 | **Pixel Aube**, **Pixel Nuit**, **Pixel Cosmos**, **Pixel Rétro** | one of the four pixel art screens |
 | **Retro Game Corps** | a pixel art tribute on the channel’s green mat |
-| **Castlevania**, **Mario**, **The Legend of Zelda** (`console-build`) | the screen that matches the theme |
+| **Castlevania**, **Mario**, **The Legend of Zelda** (`console-build`) | the screen that matches the wallpaper |
 
 Your choice is written to the boot partition as soon as you change it, and shows at the next power on.
 To add a screen, put a 24-bit `.bmp` in `Bootscreens/` at the root of the card. Floppy scales the
@@ -393,7 +395,8 @@ the others with **A** (*PICK* / *DROP*), then press **SELECT** (*VISIBLE*).
 - 🖼️ **Screen filters**: Sharp, Crisp, Smooth, Scanlines, CRT, LCD 1x and LCD PSP, full screen or
   original aspect ratio. LCD 1x and LCD PSP work on every console, including Game Boy, GBA and PSP.
 - 👾 **Pixel Mode** with its own font, nine pixel art wallpapers and a choice of boot screens.
-- 🇫🇷 **In French or English**, your choice, right down to PPSSPP’s pause menu.
+- 🇫🇷 **In French or English**, your choice. PPSSPP’s menu has its own language setting, French by
+  default.
 - 🔄 **Updates from the console**, straight from this repository.
 
 ## Consoles
@@ -421,20 +424,20 @@ the others with **A** (*PICK* / *DROP*), then press **SELECT** (*VISIBLE*).
     both BIOS files are there. In MVS mode, **SELECT** adds a credit. If a cartridge and a romset have the
     same name, Floppy keeps the `.neo` one. Rename the cartridge to show both.
     [Geolith documentation](https://docs.libretro.com/library/geolith/)
-- **NES**: on `console-build`, START picks the emulator game by game. A game that already has save states
+- **NES**: on `console-build`, START lets you pick the emulator for each game. A game that already has save states
   on FCEUmm stays on it.
 - **PlayStation**: disc swapping (`.m3u`, in-game menu > Disc), analog sticks (DualShock controller),
   L2/R2, fast forward (SELECT + R2). On `console-build`, a multi-disc game shows up once, under the name
   of its `.m3u`, placed in the same folder as the discs.
 - **Mega Drive**: 6-button controller (L1/X/R1 = X/Y/Z, SELECT = Mode).
-- **Super Nintendo**: START picks the emulator game by game. A game left running on Snes9x stays on it, to
-  keep its resume state.
+- **Super Nintendo**: START lets you pick the emulator for each game. A game you left partway
+  through on Snes9x stays on it, to keep its resume state.
 - **PSP**. In version 3.0.4, Floppy launches Anbernic’s PPSSPP. The `console-build` branch ships standalone
   PPSSPP 1.20.4, built for Floppy, in `System/PPSSPP`. If it cannot start, Floppy moves PSP games back to
   its built-in core. PPSSPP’s saves and settings are in `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), the
   same ones the core uses: an update does not touch them. In game, you get Floppy’s shortcuts (SELECT + R1 /
   L1 to save / load a state, hold R2 to fast forward) and the filter you chose in Floppy; **MENU** opens
-  PPSSPP’s menu, and its last button, *Exit*, takes you back to Floppy.
+  PPSSPP’s menu, and its last button, *Quitter* (*Exit* in English), takes you back to Floppy.
 
 ## Game art
 
@@ -475,7 +478,7 @@ PPSSPP, which has its own cheats. They are off during a linked game.
 | **SELECT + R1 / L1** | save / load a state (PSP included) |
 | **SELECT + R2** | fast forward (PS1); on PSP, hold **R2** |
 | **In-game menu** | screen, filters, disc (PS1), rewind, Cheats, Finished… |
-| **MENU** (PSP) | PPSSPP menu; *Exit* takes you back to Floppy |
+| **MENU** (PSP) | PPSSPP menu; *Quitter* (*Exit* in English) takes you back to Floppy |
 
 ## Sources and credits
 

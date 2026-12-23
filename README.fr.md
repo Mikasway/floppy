@@ -402,7 +402,8 @@ Coche ou décoche les autres avec **A** (*CHOIX* / *ÔTER*), puis appuie sur **S
 - 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
   d'origine. LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
 - 👾 **Mode pixel** avec police dédiée, neuf fonds pixel art et un écran de démarrage au choix.
-- 🇫🇷 **En français**, ou en anglais au choix, jusque dans le menu pause de PPSSPP.
+- 🇫🇷 **En français**, ou en anglais au choix. Le menu de PPSSPP a son propre réglage de langue, en
+  français au départ.
 - 🔄 **Mises à jour depuis la console**, directement depuis ce dépôt.
 
 ## Consoles
