@@ -7,7 +7,7 @@ Source : art-work/revue-pixel/RAPPORT.md, lot 5, écrans 27 à 29.
 - [x] Boutons V3 dans les trois écrans et l'aide du clavier, en style pixel et normal
 - [x] Coche des captures choisies : celle des jeux terminés ; point de l'état choisi dans l'or
 - [x] Test `slot-ui/tests/album_legends.rs`, rouge sur l'ancien dessin
-- [ ] Relectures code, sécurité et design (2 tours au plus), PR
+- [x] Relectures code, sécurité et design (2 tours), PR
 - [ ] Suites slot-ui et slot complètes sur la tête finale, RAPPORT.md, ménage, worker_done
 
 ## Décisions
