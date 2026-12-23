@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { buildPath, deleteFile, fileBlob, listFiles } from '@/api/client'
+import { buildPath, createFolder, deleteFile, fileBlob, listFiles } from '@/api/client'
 import { uploadFiles } from '@/api/upload'
 import { i18n } from '@/i18n'
+import { uploadErrorText } from '@/lib/uploadError'
 import BrowseView from '@/views/BrowseView.vue'
 import { mountPage } from './mountPage'
 
@@ -33,6 +34,16 @@ describe('the address of a folder', () => {
 
   it('keeps the names that only look like it', () => {
     expect(buildPath('fs', 'card', '...', '..a', 'a..b', '%2e%2e', undefined, 'Été #1')).toBe('/api/fs/card/.../..a/a..b/%252e%252e/%C3%89t%C3%A9%20%231')
+  })
+
+  it.each([
+    ['Action/RPG', '« Action/RPG » contient un caractère impossible sur la carte'],
+    ['a\\b', '« a\\b » contient un caractère impossible sur la carte'],
+    ['..', '« .. » se termine par un espace ou un point, impossible sur la carte'],
+  ])('a new folder typed as "%s" is refused for its name', async (name, why) => {
+    const e = await createFolder('fs', 'card', name).catch((x: unknown) => x)
+    expect(uploadErrorText(e, 'Échec').replace(/\u00a0/g, ' ')).toBe(`Échec : ${why}`)
+    expect(asked).toEqual([])
   })
 
   it('from a link that leads elsewhere, says there is no such folder and shows none', async () => {

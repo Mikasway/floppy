@@ -370,6 +370,12 @@ export async function listFiles(resource: string, ...subpath: (string | undefine
 }
 
 export async function createFolder(resource: string, ...subpath: (string | undefined)[]): Promise<{ ok: boolean }> {
+  // A name the user typed, not a place that is missing: said as the console does.
+  const name = subpath[subpath.length - 1] ?? ''
+  if (leadsElsewhere(name)) {
+    const why = /[/\\]/.test(name) ? 'has a character' : 'ends with a space or dot, which'
+    throw new ConsoleRefusal(400, `"${name}" ${why} the card cannot store`)
+  }
   const res = await accepted(await request(buildPath(resource, ...subpath), { method: 'PUT' }))
   return res.json()
 }
