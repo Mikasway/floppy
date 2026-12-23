@@ -3,6 +3,7 @@ export default {
   origin: {
     web: 'Remplacée par un envoi depuis cette page',
     load: 'Gardée avant le chargement d\'un état',
+    link: 'Gardée avant une partie liée',
     restore: 'Remplacée par une copie rendue',
     console: 'Gardée par la console',
     sync: 'Gardée avant une synchronisation',

@@ -3,6 +3,7 @@ export default {
   origin: {
     web: 'Replaced by an upload from this page',
     load: 'Kept before a save state was loaded',
+    link: 'Kept before a linked game',
     restore: 'Replaced by a restored copy',
     console: 'Kept by the console',
     sync: 'Kept before a sync',

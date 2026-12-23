@@ -262,7 +262,20 @@ describe('a copy in words', () => {
     expect(copyQuestion(SAVE, true).title).toContain('Restore the .sav copy from')
   })
 
-  it.each(['link', 'toString', ''])('keeps a neutral word for an origin the page does not know: "%s"', (origin) => {
+  it('says when it was kept before a linked game', () => {
+    expect(copyDetails(copy('x', { origin: 'link' }), false)).toBe('Kept before a linked game · 128 KB')
+    i18n.global.locale.value = 'fr'
+    expect(copyDetails(copy('x', { origin: 'link' }), false)).toContain('Gardée avant une partie liée · ')
+  })
+
+  it('says it of a resume state the console kept by itself', () => {
+    const kept = { ...STATE, origin: 'console' }
+    expect(copyDetails(kept, false)).toBe('mGBA · Resume state · Kept by the console · 128 KB')
+    expect(copyQuestion(kept, false).title).toContain('Restore the mGBA copy from')
+    expect(copyQuestion(kept, false).body).toBe('It takes the place of the resume state. If there is one, a copy of it is kept first.')
+  })
+
+  it.each(['another', 'toString', ''])('keeps a neutral word for an origin the page does not know: "%s"', (origin) => {
     expect(copyDetails(copy('x', { origin }), false)).toBe('Automatic copy · 128 KB')
   })
 

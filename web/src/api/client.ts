@@ -66,8 +66,14 @@ export function setAsideCredentials() {
   authenticated.value = false
 }
 
+/** A part of an address the browser or the console would take for another folder. No name on the card is like it. */
+const leadsElsewhere = (part: string) => part === '.' || part === '..' || /[/\\]/.test(part)
+
+/** Throws, as when the console finds nothing there, for a part that leads elsewhere: it may come from a link. */
 export function buildPath(resource: string, ...segments: (string | undefined)[]): string {
-  const encoded = [resource, ...segments.filter(Boolean)].map(p => encodeURIComponent(p!))
+  const parts = [resource, ...segments.filter((p) => p !== undefined && p !== '') as string[]]
+  if (parts.some(leadsElsewhere)) throw new ConsoleRefusal(404, 'not found')
+  const encoded = parts.map(encodeURIComponent)
   return `/api/${encoded.join('/')}`
 }
 
@@ -364,6 +370,12 @@ export async function listFiles(resource: string, ...subpath: (string | undefine
 }
 
 export async function createFolder(resource: string, ...subpath: (string | undefined)[]): Promise<{ ok: boolean }> {
+  // A name the user typed, not a place that is missing: said as the console does.
+  const name = subpath[subpath.length - 1] ?? ''
+  if (leadsElsewhere(name)) {
+    const why = /[/\\]/.test(name) ? 'has a character' : 'ends with a space or dot, which'
+    throw new ConsoleRefusal(400, `"${name}" ${why} the card cannot store`)
+  }
   const res = await accepted(await request(buildPath(resource, ...subpath), { method: 'PUT' }))
   return res.json()
 }
