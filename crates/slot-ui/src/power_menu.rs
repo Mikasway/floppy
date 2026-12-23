@@ -1,5 +1,6 @@
 use crate::lettering;
 use crate::plate::UndoFace;
+use crate::quick_menu::row_ink;
 use crate::text;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -53,6 +54,15 @@ pub fn menu_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
 }
 
 pub fn heading_face(label: &str) -> UndoFace {
+    heading_face_ink(label, MENU_INK)
+}
+
+/// [`heading_face`] on a list's chosen row, in the row's ink.
+pub fn chosen_heading_face(label: &str) -> UndoFace {
+    heading_face_ink(label, row_ink(true))
+}
+
+fn heading_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
     let label = &*crate::i18n::tr(label);
     let Some(font) = text::label_font() else {
         return UndoFace {
@@ -69,7 +79,7 @@ pub fn heading_face(label: &str) -> UndoFace {
     let w = ink + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
     let layout = lettering::fit(font, label, w as f32, 1, MENU_PX, MENU_PX);
-    text::draw_centred(&mut rgba, w, MENU_H, &layout, MENU_INK);
+    text::draw_centred(&mut rgba, w, MENU_H, &layout, colour);
     UndoFace { rgba, w, h: MENU_H }
 }
 
@@ -77,6 +87,15 @@ const DETAIL_PX: f32 = 20.0;
 const DETAIL_H: u32 = 28;
 
 pub fn menu_detail_face(label: &str) -> UndoFace {
+    menu_detail_face_ink(label, MENU_INK)
+}
+
+/// [`menu_detail_face`] on a list's chosen row, in the row's ink.
+pub fn chosen_detail_face(label: &str) -> UndoFace {
+    menu_detail_face_ink(label, row_ink(true))
+}
+
+fn menu_detail_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
     let label = &*crate::i18n::tr(label);
     let Some(font) = text::label_font() else {
         return UndoFace {
@@ -95,7 +114,7 @@ pub fn menu_detail_face(label: &str) -> UndoFace {
     let w = ink + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * DETAIL_H * 4) as usize];
     let layout = lettering::fit(font, label, w as f32, 1, DETAIL_PX, DETAIL_PX);
-    text::draw_centred(&mut rgba, w, DETAIL_H, &layout, MENU_INK);
+    text::draw_centred(&mut rgba, w, DETAIL_H, &layout, colour);
     UndoFace {
         rgba,
         w,

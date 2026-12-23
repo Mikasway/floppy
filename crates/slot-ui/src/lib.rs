@@ -154,7 +154,7 @@ pub use hud::{
     badge_at, ff_badge, footer_ink, low_badge_at, FfState, Hud, HudKind, LinkBadge, Millis, ALARM_BAND_H,
     HUD_ICON_PX, HUD_INK, HUD_MS, LINK_HOST_INK, LINK_JOIN_INK, PLATE, PLATE_H,
 };
-pub use icon::{badge_face, check_face, CHECK_INK, CHECK_SHADE, heart_face, icon_box, icon_face, warm_fonts, Badge, Icon};
+pub use icon::{badge_face, check_face, gold_ink, CHECK_INK, CHECK_SHADE, heart_face, icon_box, icon_face, warm_fonts, Badge, Icon};
 pub use keyboard::{
     draw_keyboard, draw_keyboard_legends, key_rect, keyboard_cap_faces, keyboard_faces,
     keyboard_help_columns, keyboard_help_face, keyboard_text_face, Cap, KeyTex, Keyboard,
@@ -181,7 +181,8 @@ pub use polaroids::{
     draw_album_chrome, photo_face, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H, PHOTO_W,
 };
 pub use power_menu::{
-    heading_face, menu_detail_face, menu_face, menu_face_ink, PowerChoice, MENU_PAD,
+    chosen_detail_face, chosen_heading_face, heading_face, menu_detail_face, menu_face,
+    menu_face_ink, PowerChoice, MENU_PAD,
 };
 pub use list_parts::LabelCuts;
 pub use quick_menu::{

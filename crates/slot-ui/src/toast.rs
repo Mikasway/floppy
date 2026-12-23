@@ -2,7 +2,7 @@ use slot_gfx::Canvas;
 use slot_store::GbColors;
 
 use crate::hud::{HUD_INK, PLATE_H};
-use crate::icon::{haloed, haloed_with, icon_coverage, Icon, HALO_PX, WARNING_INK};
+use crate::icon::{haloed, haloed_with, icon_coverage, gold_ink, Icon, HALO_PX, WARNING_INK};
 use crate::lettering;
 use crate::text;
 use crate::{CartFace, QuickRow};
@@ -443,9 +443,10 @@ pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
     if tinted.is_empty() || toast.icon() != Some(Icon::Alert) {
         return haloed(&cov, s.w, tall + detail_h(toast), HUD_INK);
     }
+    let warning = gold_ink(WARNING_INK);
     haloed_with(&cov, s.w, tall + detail_h(toast), |x, _| {
         match tinted.contains(&(x as u32)) {
-            true => WARNING_INK,
+            true => warning,
             false => HUD_INK,
         }
     })

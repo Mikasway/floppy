@@ -41,6 +41,13 @@ fn ink_rows(f: &UndoFace, from: u32) -> (u32, u32) {
     (top, (0..f.h).rev().find(|y| white(*y)).unwrap() + 1)
 }
 
+/// The same in pixel mode, whose letters go from white at the top to a light grey at the foot.
+fn letter_rows(f: &UndoFace, from: u32) -> (u32, u32) {
+    let light = |y: u32| (from..f.w).any(|x| px(f, x, y)[..3].iter().all(|c| *c > 0xb0));
+    let top = (0..f.h).find(|y| light(*y)).expect("the name has ink");
+    (top, (0..f.h).rev().find(|y| light(*y)).unwrap() + 1)
+}
+
 #[test]
 fn six_series_and_finished_have_an_emblem_the_rest_none() {
     let _g = classic();
@@ -118,10 +125,11 @@ fn the_name_s_capitals_sit_in_the_middle_of_the_ground_22_tall_and_20_in_pixel_m
     assert!((22..=23).contains(&(bottom - top)), "label capitals {} tall", bottom - top);
     let (above, below) = (top as i32, (GROUND - bottom) as i32);
     assert!((above - below).abs() <= 1, "{above} above, {below} below");
-    assert_eq!(ink_rows(&pixel, 0), (7, 27), "pixel capitals rows 7 to 26");
-    // The shadow, 2 down, stays in the ground: to row 28 in pixel mode (inside its cut corners).
+    // One row under the middle: an accent and its free row take the eight above.
+    assert_eq!(letter_rows(&pixel, 0), (8, 28), "pixel capitals rows 8 to 27");
+    // The shadow, 2 down, stays in the ground: to row 29 in pixel mode (inside its cut corners).
     let black_row = |y: u32| (8..pixel.w - 8).any(|x| px(&pixel, x, y)[..3] == [0, 0, 0]);
-    assert!(black_row(28) && !(29..GROUND).any(black_row), "the pixel shadow is not rows to 28");
+    assert!(black_row(29) && !(30..GROUND).any(black_row), "the pixel shadow is not rows to 29");
 }
 
 #[test]
@@ -155,7 +163,7 @@ fn the_name_has_a_black_shadow_two_down_and_right() {
 }
 
 #[test]
-fn in_pixel_mode_every_name_with_an_emblem_keeps_twice_the_font_s_size() {
+fn in_pixel_mode_every_name_with_an_emblem_keeps_the_largest_letters() {
     let guard = classic();
     set_pixel(true);
     let names = [
@@ -171,16 +179,16 @@ fn in_pixel_mode_every_name_with_an_emblem_keeps_twice_the_font_s_size() {
     let mut small = Vec::new();
     for (name, emblem) in names {
         for cw in [640.0, 720.0] {
-            // At 28 px the capitals end on row 26; at 14 they would be half as tall.
+            // The largest capitals end on row 27; the next size's, 16 px tall, on row 24.
             let f = series_header_face(name, Some(emblem), cw);
-            if ink_rows(&f, 33 + emblem_pixels(emblem).unwrap().1).1 != 27 {
+            if letter_rows(&f, 33 + emblem_pixels(emblem).unwrap().1).1 != 28 {
                 small.push(format!("{name} on {cw}"));
             }
         }
     }
     set_pixel(false);
     drop(guard);
-    assert!(small.is_empty(), "dropped to 14 px: {small:?}");
+    assert!(small.is_empty(), "dropped to a smaller size: {small:?}");
 }
 
 #[test]
@@ -293,10 +301,15 @@ fn pixel_mode_keeps_the_frame_and_its_geometry() {
     set_pixel(false);
     drop(guard);
     assert_eq!(pixel.h, plain.h);
-    assert!((330..=354).contains(&pixel.w), "{} wide, the mockup 342", pixel.w);
-    for (x, y) in [(2, 0), (10, 36), (10, 34), (10, 0)] {
+    // Pad, emblem, gap, the name in the titles' letters, pad.
+    let name = slot_ui::lettering::advance_px(slot_ui::lettering::Size::T3X2, "FINAL FANTASY");
+    assert_eq!(pixel.w, 33 + 22 + 14 + name + 33);
+    for (x, y) in [(0, 0), (4, 0), (10, 34), (10, 38), (10, 0)] {
         assert_eq!(px(&pixel, x, y), px(&plain, x, y), "the frame changed at {x},{y}");
     }
+    // Only its gold is another: the finished check's, in shade along the bottom.
+    assert_eq!(px(&pixel, 2, 0)[..3], slot_ui::CHECK_INK);
+    assert_eq!(px(&pixel, 10, 36)[..3], slot_ui::CHECK_SHADE);
     let (first, _) = ink_columns(&pixel, 33 + 22);
     assert!(first >= 33 + 22 + 14);
 }

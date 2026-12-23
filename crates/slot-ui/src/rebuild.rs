@@ -2,7 +2,7 @@ use slot_gfx::{Canvas, Draw, TexId, OUT_W};
 
 use crate::hud::{FILL, HUD_INK, TRACK};
 use crate::plate::UndoFace;
-use crate::text;
+use crate::{lettering, text};
 
 const BAR_W: f32 = 440.0;
 const BAR_H: f32 = 10.0;
@@ -11,6 +11,7 @@ const TITLE_H: u32 = 52;
 pub const HEADLINE_PX: f32 = 35.0;
 const HEADLINE_H: u32 = 46;
 const COUNT_PX: f32 = 26.0;
+const PIXEL_COUNT_PX: f32 = 20.0;
 const COUNT_H: u32 = 36;
 const TITLE_GAP: f32 = 30.0;
 const COUNT_GAP: f32 = 24.0;
@@ -23,8 +24,10 @@ pub fn headline_face(text: &str) -> UndoFace {
     line_face(text, HEADLINE_PX, HEADLINE_H)
 }
 
-pub fn rebuild_count_face(text: &str) -> UndoFace {
-    line_face(text, COUNT_PX, COUNT_H)
+pub fn rebuild_count_face(label: &str) -> UndoFace {
+    // In the pixel style, one whole size under the title's.
+    let px = if text::pixel() { PIXEL_COUNT_PX } else { COUNT_PX };
+    line_face(label, px, COUNT_H)
 }
 
 fn line_face(label: &str, px: f32, h: u32) -> UndoFace {
@@ -37,7 +40,7 @@ fn line_face(label: &str, px: f32, h: u32) -> UndoFace {
     };
     let w = OUT_W;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
-    let layout = text::fit(font, label, w as f32, 1, px, px);
+    let layout = lettering::fit(font, label, w as f32, 1, px, px);
     text::draw_centred(&mut rgba, w, h, &layout, HUD_INK);
     trim(&rgba, w, h)
 }

@@ -87,6 +87,15 @@ pub const HALO_PX: u32 = 1;
 
 pub const WARNING_INK: [u8; 3] = [0xff, 0xb8, 0x2e];
 
+/// The ink of something yellow: the finished check's gold in the pixel style, which has only
+/// that one, `normal` in the normal style.
+pub fn gold_ink(normal: [u8; 3]) -> [u8; 3] {
+    match crate::text::pixel() {
+        true => CHECK_INK,
+        false => normal,
+    }
+}
+
 pub fn haloed(cov: &[u8], cw: u32, ch: u32, colour: [u8; 3]) -> CartFace {
     haloed_with(cov, cw, ch, |_, _| colour)
 }
@@ -200,7 +209,7 @@ const CHECK: [&str; 9] = [
 ];
 /// Gold of the finished check, shared by everything else drawn in that gold.
 pub const CHECK_INK: [u8; 3] = [0xff, 0xd2, 0x3f];
-const CHECK_LIGHT: [u8; 3] = [0xff, 0xf0, 0x9a];
+pub(crate) const CHECK_LIGHT: [u8; 3] = [0xff, 0xf0, 0x9a];
 /// Darker gold along the lower edge of the finished check.
 pub const CHECK_SHADE: [u8; 3] = [0xd8, 0x96, 0x00];
 /// The dark rim round the check, and round everything else drawn in its gold.

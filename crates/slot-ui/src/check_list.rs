@@ -2,7 +2,7 @@
 //! menu's type, pointer, rows and scroll bar (the Auto Collections screen).
 
 use crate::draw::{Canvas, Draw};
-use crate::icon::CHECK_INK;
+use crate::icon::gold_ink;
 use crate::network_menu::{net_row_top, net_window, NetFace};
 use crate::plate::UndoFace;
 use crate::power_menu::{MENU_H, MENU_PAD};
@@ -44,8 +44,7 @@ pub struct CheckList<'a> {
 /// The check box, ticked or not, in the row's ink.
 pub fn check_box_face(on: bool, lit: bool) -> UndoFace {
     let ink = row_ink(lit);
-    // On the chosen row of the pixel style the tick is in the row's own gold.
-    let mark = if ink == CHECK_INK { ink } else { CHECK_MARK };
+    let mark = gold_ink(CHECK_MARK);
     let side = CHECK_BOX;
     let mut rgba = vec![0u8; (side * side * 4) as usize];
     let mut put = |x: u32, y: u32, c: [u8; 3]| {

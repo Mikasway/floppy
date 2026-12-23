@@ -16,7 +16,10 @@ const NAME_H: f32 = 24.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Style {
     Heading,
+    /// The chosen row of a list, its name then its value.
+    ChosenHeading,
     Detail,
+    ChosenDetail,
     Digit,
     DigitOn,
 }
@@ -59,6 +62,8 @@ pub enum Item {
         y: f32,
         size: f32,
         alpha: f32,
+        /// The chosen row's own dot.
+        chosen: bool,
     },
     Sheet,
 }
@@ -266,10 +271,20 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     let total: f32 = rows.iter().map(height).sum();
     let mut y = ((FOOTER_TOP - total) / 2.0).floor();
     for (i, r) in rows.iter().enumerate() {
-        let alpha = if i == row { 1.0 } else { 0.6 };
+        let chosen = i == row;
+        let alpha = if chosen { 1.0 } else { 0.6 };
+        // The pixel style's gold is whole, never let through to the ground.
+        let value_alpha = match chosen && slot_ui::text::pixel() {
+            true => 1.0,
+            false => alpha * 0.8,
+        };
+        let (name, detail) = match chosen {
+            true => (Style::ChosenHeading, Style::ChosenDetail),
+            false => (Style::Heading, Style::Detail),
+        };
         out.push(Item::Text {
             text: row_name(*r).into(),
-            style: Style::Heading,
+            style: name,
             align: Align::Center,
             x: mid,
             y: y + 8.0,
@@ -279,11 +294,11 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
         if let Some((value, at)) = row_choice(s, *r) {
             out.push(text(
                 value,
-                Style::Detail,
+                detail,
                 Align::Center,
                 mid,
                 y + 46.0,
-                alpha * 0.8,
+                value_alpha,
             ));
             let left = mid - DOT / 2.0 - DOT_STEP;
             for dot in 0..3 {
@@ -292,6 +307,7 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
                     y: y + 78.0,
                     size: DOT,
                     alpha: if dot == at { 1.0 } else { 0.25 },
+                    chosen: chosen && dot == at,
                 });
             }
         }

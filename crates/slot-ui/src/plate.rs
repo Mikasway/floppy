@@ -133,9 +133,29 @@ pub fn word_ink(text: &str, ink: [u8; 3]) -> UndoFace {
 /// Each pixel of the footer's type is this many screen pixels square, as in the menus' titles.
 pub const HUD_SCALE: u32 = 2;
 
-/// The footer's clock and battery percent: the pixel font at its own size, every one of its
-/// pixels blown up to a HUD_SCALE square, centred in a HINT_H-tall face.
+/// The footer's clock and battery percent, in a HINT_H-tall face: in the pixel style in the
+/// titles' letters, which leave it no room for an accent; else [`old_word`].
 pub fn hud_word(text: &str, ink: [u8; 3]) -> UndoFace {
+    if !text::pixel() {
+        return old_word(text, ink);
+    }
+    title_word(text, ink, HINT_H)
+}
+
+/// `text` in the pixel style's title letters, in a face `h` tall holding their shadow.
+pub(crate) fn title_word(text: &str, ink: [u8; 3], h: u32) -> UndoFace {
+    let size = lettering::Size::T3X2;
+    let layout = lettering::fit_verbatim_at(text, f32::INFINITY, size);
+    let line = layout.lines.first().map_or("", String::as_str);
+    let w = lettering::advance_px(size, line).max(1) + size.scale;
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    lettering::draw(&mut rgba, w, h, &layout, size, ink, Some(0.0));
+    UndoFace { rgba, w, h }
+}
+
+/// The pixel font at its own size, every one of its pixels blown up to a HUD_SCALE square,
+/// centred in a HINT_H-tall face.
+pub(crate) fn old_word(text: &str, ink: [u8; 3]) -> UndoFace {
     let Some(font) = text::pixel_font() else {
         return word_ink(text, ink);
     };

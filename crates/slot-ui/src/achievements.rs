@@ -3,9 +3,10 @@
 //! piece is drawn on whole pixels at HUD_SCALE, in the menus' grey, highlight, shadow and gold.
 
 use crate::draw::{Canvas, Draw, TexId};
-use crate::icon::{check_gold, CHECK_RIM};
+use crate::icon::{check_gold, CHECK_LIGHT, CHECK_RIM};
 use crate::network_menu::{net_row_top, net_window};
-use crate::plate::{hud_word, UndoFace, HUD_SCALE};
+use crate::lettering::{self, Size};
+use crate::plate::{old_word, title_word, UndoFace, HUD_SCALE};
 use crate::power_menu::{MENU_H, MENU_PAD};
 use crate::quick_menu::{
     draw_menu_ground, MenuGround, POINTER_BLEED, POINTER_GAP, QUICK_EDGE, QUICK_LABEL_X,
@@ -13,6 +14,7 @@ use crate::quick_menu::{
 };
 use crate::series_header::{frame, GROUND_H, HEADER_H};
 use crate::slot_chrome::MOUTH_H;
+use crate::text;
 
 pub const PLATE_GREY: [u8; 3] = [168, 170, 170];
 pub const PLATE_LIGHT: [u8; 3] = [201, 204, 204];
@@ -143,7 +145,47 @@ const TROPHY: [&str; 12] = [
 pub const TROPHY_W: u32 = 13;
 pub const TROPHY_H: u32 = 12;
 
+/// The cells of `rows` that `hit`, in the gold of a finished game's check and its shades, its
+/// rim one art unit all round.
+fn gild(art: &mut Art, x: i32, y: i32, rows: &[&str], hit: impl Fn(u8) -> bool) {
+    let inked = |cx: i32, cy: i32| {
+        let row = usize::try_from(cy).ok().and_then(|cy| rows.get(cy));
+        let cell = usize::try_from(cx).ok().and_then(|cx| row?.as_bytes().get(cx));
+        cell.is_some_and(|c| hit(*c))
+    };
+    let across = rows.first().map_or(0, |r| r.len()) as i32;
+    for cy in -1..=rows.len() as i32 {
+        for cx in -1..=across {
+            let ink = if inked(cx, cy) {
+                check_gold(inked(cx, cy - 1), inked(cx, cy + 1))
+            } else if (-1..=1).any(|dy| (-1..=1).any(|dx| inked(cx + dx, cy + dy))) {
+                CHECK_RIM
+            } else {
+                continue;
+            };
+            art.set(x + cx, y + cy, ink);
+        }
+    }
+}
+
+/// The star on the cup of a game with every achievement unlocked, its middle at (x, y).
+fn draw_star(art: &mut Art, x: i32, y: i32, ink: [u8; 3]) {
+    for (dx, dy) in [(0, -1), (-1, 0), (0, 0), (1, 0), (0, 1)] {
+        art.set(x + dx, y + dy, ink);
+    }
+}
+
+/// In the pixel style the trophy is the shelf counter's, rim and all: hollow before the first
+/// unlock, a star on the cup once every one is.
 fn draw_trophy(art: &mut Art, x: i32, y: i32, look: TrophyLook) {
+    if text::pixel() {
+        let hollow = look == TrophyLook::Outline;
+        gild(art, x, y, &TROPHY, |c| c == b'O' || c != b'.' && !hollow);
+        if look == TrophyLook::Full {
+            draw_star(art, x + 6, y + 3, SPARK);
+        }
+        return;
+    }
     for (row, line) in TROPHY.iter().enumerate() {
         for (col, c) in line.bytes().enumerate() {
             let ink = match (c, look) {
@@ -159,10 +201,7 @@ fn draw_trophy(art: &mut Art, x: i32, y: i32, look: TrophyLook) {
         }
     }
     if look == TrophyLook::Full {
-        // A star on the cup.
-        for (dx, dy) in [(6, 2), (5, 3), (6, 3), (7, 3), (6, 4)] {
-            art.set(x + dx, y + dy, SPARK);
-        }
+        draw_star(art, x + 6, y + 3, SPARK);
     }
 }
 
@@ -174,10 +213,11 @@ fn draw_sparkle(art: &mut Art, x: i32, y: i32, phase: u32) {
         2 => 2,
         _ => return,
     };
+    let shine = if text::pixel() { CHECK_LIGHT } else { GOLD_SHINE };
     art.set(x, y, SPARK);
     for d in 1..=arm {
         for (dx, dy) in [(d, 0), (-d, 0), (0, d), (0, -d)] {
-            art.set(x + dx, y + dy, if d == 2 { GOLD_SHINE } else { SPARK });
+            art.set(x + dx, y + dy, if d == 2 { shine } else { SPARK });
         }
     }
 }
@@ -209,23 +249,7 @@ const COUNT_SHADOW: i32 = 2;
 fn gold_trophy(sparkle: Option<u32>) -> UndoFace {
     let (m, tw, th) = (SPARKLE_ROOM, TROPHY_W as i32, TROPHY_H as i32);
     let mut art = Art::new((tw + 2 * m) as u32, (th + 2 * m) as u32);
-    let inked = |x: i32, y: i32| {
-        (0..tw).contains(&x)
-            && (0..th).contains(&y)
-            && TROPHY[y as usize].as_bytes()[x as usize] != b'.'
-    };
-    for y in -1..=th {
-        for x in -1..=tw {
-            let ink = if inked(x, y) {
-                check_gold(inked(x, y - 1), inked(x, y + 1))
-            } else if (-1..=1).any(|dy| (-1..=1).any(|dx| inked(x + dx, y + dy))) {
-                CHECK_RIM
-            } else {
-                continue;
-            };
-            art.set(m + x, m + y, ink);
-        }
-    }
+    gild(&mut art, m, m, &TROPHY, |c| c != b'.');
     if let Some(frame) = sparkle.filter(|f| *f < SPARKLE_FRAMES) {
         let spots = [
             (m - 2, m - 1, 0),
@@ -284,15 +308,11 @@ fn lay(dst: &mut [u8], w: u32, src: &UndoFace, (x, y): (i32, i32), clip: [i32; 4
 /// ground. `sparkle` is the frame (below SPARKLE_FRAMES) of the burst a newly completed game
 /// plays once.
 pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> UndoFace {
-    let count = format!("{unlocked} / {total}");
-    let (white, shadow) = (hud_word(&count, COUNT_INK), hud_word(&count, [0, 0, 0]));
-    let (ink_x, ink_w, ink_y, _) = ink_box(&white);
-    // Placed by a digit's ink, as the header's name by a capital's: the slash reaches lower.
-    let digit_h = ink_box(&hud_word("0", COUNT_INK)).3;
+    let count = Count::of(&format!("{unlocked} / {total}"));
     let rimmed = |cells: u32| (cells + 2) * HUD_SCALE;
     let (trophy_w, trophy_h) = (rimmed(TROPHY_W), rimmed(TROPHY_H));
     let (w, h) = (
-        COUNTER_LEAD + trophy_w + COUNTER_GAP + ink_w + COUNTER_TAIL,
+        COUNTER_LEAD + trophy_w + COUNTER_GAP + count.ink_w() + COUNTER_TAIL,
         HEADER_H,
     );
     let mut rgba = vec![0u8; (w * h * 4) as usize];
@@ -309,17 +329,52 @@ pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> Und
         (COUNTER_LEAD as i32 - rim_at, trophy_y - rim_at),
         ground,
     );
-    let x = (COUNTER_LEAD + trophy_w + COUNTER_GAP) as i32 - ink_x;
-    let y = (GROUND_H - digit_h) as i32 / 2 - ink_y;
-    lay(
-        &mut rgba,
-        w,
-        &shadow,
-        (x + COUNT_SHADOW, y + COUNT_SHADOW),
-        ground,
-    );
-    lay(&mut rgba, w, &white, (x, y), ground);
+    let x = (COUNTER_LEAD + trophy_w + COUNTER_GAP) as i32;
+    count.lay(&mut rgba, w, x, ground);
     UndoFace { rgba, w, h }
+}
+
+/// The counter's count, white over its black shadow.
+enum Count {
+    /// The titles' letters, on the row the series header's name stands on.
+    Lettered(text::Layout, Size),
+    /// The normal style's: the word and its shadow.
+    Plain(UndoFace, UndoFace),
+}
+
+impl Count {
+    fn of(count: &str) -> Count {
+        if text::pixel() {
+            let size = Size::T3X2;
+            return Count::Lettered(lettering::fit_verbatim_at(count, f32::INFINITY, size), size);
+        }
+        Count::Plain(old_word(count, COUNT_INK), old_word(count, [0, 0, 0]))
+    }
+
+    fn ink_w(&self) -> u32 {
+        match self {
+            Count::Lettered(layout, size) => {
+                layout.lines.first().map_or(0, |line| lettering::advance_px(*size, line))
+            }
+            Count::Plain(white, _) => ink_box(white).1,
+        }
+    }
+
+    /// The count, its ink from `x`, only inside `ground` (x0, y0, x1, y1).
+    fn lay(&self, dst: &mut [u8], w: u32, x: i32, ground: [i32; 4]) {
+        let (white, shadow) = match self {
+            Count::Lettered(layout, size) => {
+                return lettering::draw(dst, w, GROUND_H, layout, *size, COUNT_INK, Some(x as f32));
+            }
+            Count::Plain(white, shadow) => (white, shadow),
+        };
+        let (ink_x, _, ink_y, _) = ink_box(white);
+        // Placed by a digit's ink, as the header's name by a capital's: the slash reaches lower.
+        let digit_h = ink_box(&old_word("0", COUNT_INK)).3;
+        let (x, y) = (x - ink_x, (GROUND_H - digit_h) as i32 / 2 - ink_y);
+        lay(dst, w, shadow, (x + COUNT_SHADOW, y + COUNT_SHADOW), ground);
+        lay(dst, w, white, (x, y), ground);
+    }
 }
 
 /// The counter at the top right, hanging from the top edge as the series header does.
@@ -417,8 +472,18 @@ const PADLOCK: [&str; 8] = [
 ];
 
 /// The sheet's marks: a gold check for an unlocked achievement, a padlock for a locked one.
+/// In the pixel style the check has the finished check's rim, and the padlock the same room
+/// around it, so both stand on one column.
 pub fn sheet_mark_face(unlocked: bool) -> UndoFace {
     let rows: &[&str] = if unlocked { &CHECK } else { &PADLOCK };
+    if text::pixel() {
+        let mut art = Art::new(10, rows.len() as u32 + 2);
+        match unlocked {
+            true => gild(&mut art, 1, 1, rows, |c| c != b'.'),
+            false => stencil(&mut art, 1, 1, rows, LOCK_INK),
+        }
+        return art.face();
+    }
     let mut art = Art::new(8, rows.len() as u32);
     for (y, line) in rows.iter().enumerate() {
         for (x, c) in line.bytes().enumerate() {
@@ -434,12 +499,28 @@ pub fn sheet_mark_face(unlocked: bool) -> UndoFace {
     art.face()
 }
 
+/// `rows`' cells that are not dots, in one ink.
+fn stencil(art: &mut Art, x: i32, y: i32, rows: &[&str], ink: [u8; 3]) {
+    for (cy, line) in rows.iter().enumerate() {
+        for (cx, _) in line.bytes().enumerate().filter(|(_, c)| *c != b'.') {
+            art.set(x + cx as i32, y + cy as i32, ink);
+        }
+    }
+}
+
+/// The pixel style's heading: eight rows for an accent and the free row under it, the 20 of
+/// the capitals, two for the shadow.
+const PIXEL_HEADING_H: u32 = 30;
+/// Between the trophy's rim and the word, in art units.
+const PIXEL_HEADING_GAP: i32 = 4;
+
 /// The sheet's heading: the trophy, the word and the count, in the menus' white.
 pub fn sheet_header_face(word: &str, unlocked: u32, total: u32) -> UndoFace {
-    let text = hud_word(
-        &format!("{word}  {unlocked} / {total}"),
-        crate::power_menu::MENU_INK,
-    );
+    let text = format!("{word}  {unlocked} / {total}");
+    if text::pixel() {
+        return pixel_heading(&text, TrophyLook::of(unlocked, total));
+    }
+    let text = old_word(&text, crate::power_menu::MENU_INK);
     let text_w = (text.w / HUD_SCALE) as i32;
     let rows = (text.h / HUD_SCALE) as i32;
     let mut art = Art::new(
@@ -456,13 +537,29 @@ pub fn sheet_header_face(word: &str, unlocked: u32, total: u32) -> UndoFace {
     art.face()
 }
 
+/// The heading in the pixel style: the titles' letters, the trophy in the middle of their
+/// capitals.
+fn pixel_heading(text: &str, look: TrophyLook) -> UndoFace {
+    let text = title_word(text, crate::power_menu::MENU_INK, PIXEL_HEADING_H);
+    let unit = HUD_SCALE as i32;
+    let text_x = TROPHY_W as i32 + 2 + PIXEL_HEADING_GAP;
+    let mut art = Art::new(
+        text_x as u32 + text.w / HUD_SCALE,
+        PIXEL_HEADING_H / HUD_SCALE,
+    );
+    let middle = lettering::cap_centre(Size::T3X2, PIXEL_HEADING_H) as i32 / unit;
+    draw_trophy(&mut art, 1, middle - TROPHY_H as i32 / 2, look);
+    art.stamp(&text, text_x, 0);
+    art.face()
+}
+
 /// The popup an unlock brings up: the badge, the achievement's name at HUD size and its
 /// points under it, on the shelf plate's grey. `badge` is BADGE_PX square.
 pub fn unlock_popup_face(badge: &UndoFace, title: &str, detail: &str, max_w: u32) -> UndoFace {
     let unit = HUD_SCALE as i32;
     let fixed = 1 + 3 + (BADGE_PX as i32 / unit) + 4 + 3 + 1;
     let room = (max_w as i32 / unit - fixed).max(8) as u32 * HUD_SCALE;
-    let title = fitted(title, PLATE_INK, room, hud_word);
+    let title = fitted(title, PLATE_INK, room, old_word);
     let detail = fitted(detail, PLATE_SHADOW, room, small_word);
     let text_w = (title.w.max(detail.w) / HUD_SCALE) as i32;
     let text_h = (title.h + detail.h) as i32 / unit;
@@ -482,7 +579,7 @@ pub fn unlock_popup_face(badge: &UndoFace, title: &str, detail: &str, max_w: u32
 
 /// The pixel font at its own size (one art unit per pixel doubled is too big for a detail).
 fn small_word(text: &str, ink: [u8; 3]) -> UndoFace {
-    let big = hud_word(text, ink);
+    let big = old_word(text, ink);
     // Halve the HUD face: every glyph pixel was a HUD_SCALE square.
     let (w, h) = (big.w / HUD_SCALE, big.h / HUD_SCALE);
     let mut rgba = vec![0u8; (w * h * 4) as usize];

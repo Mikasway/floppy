@@ -39,6 +39,7 @@ use crate::session::Session;
 
 const DOZE_TIMEOUT: Duration = Duration::from_secs(180);
 
+/// The alert's yellow in the normal style.
 const ALERT_INK: [u8; 3] = [0xf0, 0xb4, 0x3c];
 
 pub struct Frontend {
@@ -231,16 +232,21 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
         }
         let liner = slot_ui::liner::liner_face(136, 121);
         let liner = compositor.create_texture(liner.w, liner.h, &liner.rgba);
-        let mut disc = vec![255u8; 64 * 64 * 4];
+        let mut shape = vec![255u8; 64 * 64 * 4];
         for y in 0..64 {
             for x in 0..64 {
                 let (dx, dy) = (x as f32 - 31.5, y as f32 - 31.5);
-                disc[(y * 64 + x) * 4 + 3] =
+                shape[(y * 64 + x) * 4 + 3] =
                     ((32.0 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0) * 255.0) as u8;
             }
         }
-        let disc = compositor.create_texture(64, 64, &disc);
+        let disc = compositor.create_texture(64, 64, &shape);
         app.set_studio_paper(liner, disc);
+        let gold = slot_ui::gold_ink([0xff; 3]);
+        for p in shape.chunks_exact_mut(4) {
+            p[..3].copy_from_slice(&gold);
+        }
+        app.set_studio_chosen_disc(compositor.create_texture(64, 64, &shape));
     }
     if app.studio().is_none() {
         st.last = None;
@@ -265,10 +271,12 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
     for (text, style) in app.studio_wanted_text() {
         let face = match style {
             Style::Heading => slot_ui::heading_face(&text),
+            Style::ChosenHeading => slot_ui::chosen_heading_face(&text),
             Style::Digit => menu_face(&text),
             // On its light box: dark ink, so no shadow in pixel mode.
             Style::DigitOn => slot_ui::menu_face_ink(&text, [0x1c, 0x1a, 0x18]),
             Style::Detail => menu_detail_face(&text),
+            Style::ChosenDetail => slot_ui::chosen_detail_face(&text),
         };
         let tex = compositor.create_texture(face.w, face.h, &face.rgba);
         app.set_studio_text((text, style), (tex, face.w, face.h));
@@ -746,7 +754,7 @@ impl Frontend {
             })
             .collect();
         self.session.app_mut().set_icon_faces(icons);
-        let alert = icon_face(Icon::Alert, ALERT_PX, ALERT_INK);
+        let alert = icon_face(Icon::Alert, ALERT_PX, slot_ui::gold_ink(ALERT_INK));
         let alert = compositor.create_texture(alert.w, alert.h, &alert.rgba);
         self.session.app_mut().set_alert_face(alert);
         let legend = legend_faces(compositor, &LEGEND);

@@ -883,17 +883,17 @@ fn whole_letters(size: Size, line: &str, room: f32) -> Option<(usize, u32)> {
     Some(kept.unwrap_or((0, 0)))
 }
 
-/// A title: T3 x2 when it fits on one line, else T2 x2, else two lines of T2 x2. In the label
-/// mode it is [`text::fit`] on one line.
+/// A title: T3 x2 when it fits on one line, else T2 x2, else two lines of T2 x2 cut in the
+/// middle. In the label mode it is [`text::fit`] on one line.
 pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
     if !text::pixel() {
         return text::fit(font, s, max_w, 1, max_px, min_px);
     }
-    fit_upper(
+    fit_halves(
         &crate::i18n::tr(s).to_uppercase(),
         max_w,
-        2,
         &[Size::T3X2, Size::T2X2],
+        &[Size::T2X2],
     )
 }
 
@@ -903,16 +903,21 @@ pub fn fit_even(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> L
     if !text::pixel() {
         return text::fit_even(font, s, max_w, max_px, min_px);
     }
-    let upper = crate::i18n::tr(s).to_uppercase();
-    let words: Vec<&str> = upper.split_whitespace().collect();
     let sizes = steps(max_px, min_px);
+    fit_halves(&crate::i18n::tr(s).to_uppercase(), max_w, &sizes, &sizes)
+}
+
+/// One line at the largest size of `one` that fits, else two lines as close in width as the
+/// words allow, never the last word alone, at the largest size of `two` where they fit.
+fn fit_halves(upper: &str, max_w: f32, one: &[Size], two: &[Size]) -> Layout {
+    let words: Vec<&str> = upper.split_whitespace().collect();
     let fits = |size: Size, ws: &[&str]| advance_px(size, &ws.join(" ")) as f32 <= max_w;
-    for &size in &sizes {
+    for &size in one {
         if fits(size, &words) {
             return pixel_layout(vec![words.join(" ")], size);
         }
     }
-    for &size in &sizes {
+    for &size in two {
         let longer = |i: usize| {
             advance_px(size, &words[..i].join(" ")).max(advance_px(size, &words[i..].join(" ")))
         };
@@ -924,7 +929,7 @@ pub fn fit_even(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> L
             return pixel_layout(vec![words[..i].join(" "), words[i..].join(" ")], size);
         }
     }
-    fit_upper(&upper, max_w, 2, &sizes)
+    fit_upper(upper, max_w, 2, two)
 }
 
 /// One line at the largest of `sizes` that fits; else wrapped over up to `max_lines` at the
@@ -999,16 +1004,6 @@ const WHITE_RAMP: [[u8; 3]; 8] = [
     [0xc2, 0xc0, 0xc8],
     [0xb5, 0xb3, 0xbd],
 ];
-const YELLOW_RAMP: [[u8; 3]; 8] = [
-    [0xff, 0xfb, 0xe0],
-    [0xff, 0xf3, 0xa8],
-    [0xff, 0xe9, 0x7a],
-    [0xff, 0xdd, 0x52],
-    [0xfb, 0xcd, 0x38],
-    [0xf3, 0xb5, 0x2a],
-    [0xe7, 0x9a, 0x22],
-    [0xd8, 0x82, 0x1c],
-];
 const SHADOW: [u8; 3] = [0, 0, 0];
 
 fn light(ink: [u8; 3]) -> bool {
@@ -1027,14 +1022,12 @@ fn dim_ramp() -> [[u8; 3]; 8] {
     })
 }
 
-/// T2's shading for `ink`, one colour per font row: the mock-up's ramps for the menus' white
-/// and yellow, the dim ramp for their grey, else the white ramp's light and shade applied to
-/// the ink.
+/// T2's shading for `ink`, one colour per font row: the mock-up's ramp for the menus' white,
+/// the dim ramp for their grey, the finished check's gold as the check wears it, else the white
+/// ramp's light and shade applied to the ink.
 fn ramp(ink: [u8; 3]) -> [[u8; 3]; 8] {
-    for r in [WHITE_RAMP, YELLOW_RAMP] {
-        if r.contains(&ink) {
-            return r;
-        }
+    if WHITE_RAMP.contains(&ink) {
+        return WHITE_RAMP;
     }
     if ink == DIM_INK {
         return dim_ramp();

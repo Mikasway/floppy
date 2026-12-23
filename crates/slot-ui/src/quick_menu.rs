@@ -1,10 +1,10 @@
 use crate::bitmaps::{alpha_rows, button_legend, ButtonLegend, SLOT_H};
 use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
-use crate::icon::{CHECK_INK, Icon, WARNING_INK};
+use crate::icon::{gold_ink, CHECK_INK, Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
 use crate::plate::{
-    blit, hud_word, pixel_footer_word, word_face, word_ink, UndoFace, HINT_EDGE,
+    blit, old_word, pixel_footer_word, word_face, word_ink, UndoFace, HINT_EDGE,
 };
 use crate::power_menu::{MENU_H, MENU_INK, MENU_MIN_PX, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
@@ -1737,6 +1737,7 @@ pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
         iw + WARNING_GAP,
         0,
     );
+    let warning = gold_ink(WARNING_INK);
     for gy in 0..ih.min(h.saturating_sub(top)) {
         for gx in 0..iw {
             let a = cov[(gy * iw + gx) as usize];
@@ -1744,7 +1745,7 @@ pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
                 continue;
             }
             let at = (((top + gy) * w + MENU_PAD + gx) * 4) as usize;
-            rgba[at..at + 4].copy_from_slice(&[WARNING_INK[0], WARNING_INK[1], WARNING_INK[2], a]);
+            rgba[at..at + 4].copy_from_slice(&[warning[0], warning[1], warning[2], a]);
         }
     }
     UndoFace { rgba, w, h }
@@ -2040,7 +2041,7 @@ pub(crate) fn with_hint(
 ) -> UndoFace {
     let word = match (text::pixel(), button.h, ink) {
         (true, SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
-        (true, _, Some(ink)) => hud_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (true, _, Some(ink)) => old_word(&crate::i18n::tr(label).to_uppercase(), ink),
         (_, _, Some(ink)) => word_ink(label, ink),
         // No caller passes no ink: such a word keeps the plain face, pixel mode or not.
         (_, _, None) => word_face(label),
