@@ -3256,13 +3256,15 @@ impl App {
 
     fn device_name(&self) -> &'static str {
         match self.device.as_deref() {
-            Some("rg34xxsp") => return "RG SP",
+            Some("rg34xxsp") => return "RG34XX SP",
+            Some("rg34xx") => return "RG34XX",
+            Some("rgsp") => return "RG SP",
             Some("rg35xxsp") => return "RG35XXSP",
             Some("rg35xxh") => return "RG35XXH",
             _ => {}
         }
         match self.panel {
-            (720, 480) => "RG SP",
+            (720, 480) => "RG34XX SP",
             (640, 480) => "RG35XXSP",
             _ => "Floppy",
         }
@@ -8428,6 +8430,11 @@ impl App {
 
     pub fn set_panel(&mut self, panel: (u32, u32)) {
         self.panel = panel;
+    }
+
+    /// The panel in pixels, once a window gave its size.
+    pub fn panel(&self) -> Option<(u32, u32)> {
+        (self.panel != (0, 0)).then_some(self.panel)
     }
 
     fn legend_y(&self) -> f32 {

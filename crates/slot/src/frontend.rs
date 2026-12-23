@@ -2896,6 +2896,7 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
         version: build.version,
         baseos: baseos.as_deref(),
         model: &model,
+        screen: app.panel(),
     };
     let face = match crate::baseos::var("BASEOS_TARGET").as_deref() {
         Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),
