@@ -121,7 +121,8 @@ fn serve(root: &Path, mut req: Request, t: Target, measure: Measure) -> Reply {
         Err(r) => return refused(r),
     };
     let at_root = t.sub.is_empty() && t.base.is_empty();
-    if !matches!(req.method.as_str(), "GET" | "HEAD") {
+    // Asked where an upload stands, too: the page asks first, and would send it for nothing.
+    if !matches!(req.method.as_str(), "GET" | "HEAD") || req.query.contains_key("upload") {
         if let Err(r) = ports::refuse_write(root, &path) {
             transfer::drain(&mut req.body);
             return refused(r);

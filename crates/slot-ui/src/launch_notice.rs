@@ -32,11 +32,11 @@ pub struct LaunchNotice {
 
 impl LaunchNotice {
     /// The notice for a PC game on a BaseOS that does not tell it which device is the pad.
-    pub fn old_baseos() -> LaunchNotice {
+    pub fn old_baseos(game: &str) -> LaunchNotice {
         LaunchNotice {
             title: "BaseOS is too old".into(),
-            named: "BaseOS 1.6.0".into(),
-            advice: "Install this version or a newer one".into(),
+            named: game.into(),
+            advice: "Install BaseOS 1.6.0 or newer".into(),
         }
     }
 

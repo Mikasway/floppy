@@ -57,7 +57,8 @@ echo \$PPID > "$TMP/port.pid"
 echo \$\$ > "$TMP/game.pid"
 cat "$TMP/run/slot-port/lib/libSDL2-2.0.so.0" > "$TMP/sdl"
 echo "\$LD_LIBRARY_PATH" > "$TMP/path"
-echo mine > "\$XDG_CONFIG_HOME/blobby/config.xml"
+echo mine > "\$XDG_DATA_HOME/blobby/config.xml"
+echo "\$HOME \$XDG_CONFIG_HOME" > "$TMP/home"
 $1
 EOF
 }
@@ -83,6 +84,7 @@ grep -q -- "-1 blobby.aarch64 -c .*/blobby.gptk" "$TMP/pad.args" || fail "gptoke
 [ "$(cat "$TMP/read")" = shipped ] || fail "the game did not find the settings Floppy ships"
 [ "$(cat "$TMP/sdl")" = sdl ] || fail "the game does not reach PPSSPP's SDL"
 [ ! -e "$TMP/leak" ] || fail "the game's libraries are in the way of the console's own tools"
+grep -q "Saves" "$TMP/home" && fail "a file sent to Saves would pass for a system setting"
 grep -q "gl4es" "$TMP/path" || fail "the game was not given its libraries"
 grep -q "PPSSPP" "$TMP/path" && fail "PPSSPP's own glibc is in the game's way"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not land in Saves/PORTS"

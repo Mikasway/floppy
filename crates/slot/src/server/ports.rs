@@ -16,7 +16,7 @@ pub(super) fn refuse_write(root: &Path, path: &Path) -> Result<(), Refused> {
     let mut names = rel.components().map(|c| c.as_os_str());
     let mut next_is = |want: &str| names.next().is_some_and(|n| n.eq_ignore_ascii_case(want));
     if next_is("Games") && next_is("PORTS") {
-        return Err(Refused::new(403, "the ports can only be changed on the card itself"));
+        return Err(Refused::new(403, "forbidden"));
     }
     Ok(())
 }

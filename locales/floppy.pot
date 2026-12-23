@@ -1615,7 +1615,7 @@ msgstr ""
 msgid "BaseOS is too old"
 msgstr ""
 
-msgid "Install this version or a newer one"
+msgid "Install BaseOS 1.6.0 or newer"
 msgstr ""
 
 #. template

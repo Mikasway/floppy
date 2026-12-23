@@ -1615,8 +1615,8 @@ msgstr "Fichier illisible"
 msgid "BaseOS is too old"
 msgstr "BaseOS est trop ancien"
 
-msgid "Install this version or a newer one"
-msgstr "Installez cette version ou une plus récente"
+msgid "Install BaseOS 1.6.0 or newer"
+msgstr "Installez BaseOS 1.6.0 ou plus récent"
 
 #. template
 msgid "Put it in {}"

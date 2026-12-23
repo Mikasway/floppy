@@ -453,6 +453,7 @@ fn the_ports_are_read_and_never_written() {
             assert_eq!(upload(p, &format!("{top}/{ports}"), "x.port", b"evil").0, 403, "{dir}");
             let resumed = format!("{dir}?upload&name=gptokeyb&size=4");
             assert_eq!(call(p, "POST", &resumed, b"evil").0, 403, "{resumed}");
+            assert_eq!(call(p, "GET", &resumed, b"").0, 403, "{resumed}");
             assert_eq!(call(p, "PUT", &format!("{dir}/new"), b"").0, 403, "{dir}");
             assert_eq!(call(p, "DELETE", &file, b"").0, 403, "{file}");
             assert_eq!(call(p, "DELETE", &format!("{top}/{ports}"), b"").0, 403, "{ports}");

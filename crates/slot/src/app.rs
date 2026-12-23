@@ -10857,7 +10857,7 @@ impl App {
             let old = cart.platform == Platform::Port && !crate::port_handoff::pad_is_told(&run_dir());
             old.then(|| {
                 eprintln!("slot: launch: no udevd, the game would answer no button");
-                slot_ui::LaunchNotice::old_baseos()
+                slot_ui::LaunchNotice::old_baseos(&cart.stem)
             })
         })
     }

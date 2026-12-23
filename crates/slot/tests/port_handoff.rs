@@ -89,7 +89,7 @@ fn a_port_goes_to_its_launcher_and_no_core_ever_plays_it() {
     std::fs::remove_file(&udevd).unwrap();
     let d = port_card();
     let mut a = App::boot(d.path());
-    assert_eq!(a.launch_notice().map(|n| n.named.as_str()), Some("BaseOS 1.6.0"));
+    assert_eq!(a.launch_notice().map(|n| n.title.as_str()), Some("BaseOS is too old"));
     run(&mut a, 120);
     assert!(matches!(a.phase(), Phase::Shelf) && !note.exists());
     std::fs::write(&udevd, b"").unwrap();

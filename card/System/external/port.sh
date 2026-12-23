@@ -36,7 +36,7 @@ blobbyvolley2) game=blobby.aarch64 keys=blobby.gptk ;;
 esac
 DIR="$SD/Games/PORTS/$id"
 SAVES="$SD/Saves/PORTS/$id"
-cd "$DIR" && mkdir -p "$SAVES" "$RUN/lib" || exit 1
+cd "$DIR" && mkdir -p "$SAVES" "$RUN/lib" "$RUN/home" || exit 1
 
 # The settings Floppy starts a game with, once: after that they are the player's.
 if [ -d defaults ]; then
@@ -47,7 +47,9 @@ if [ -d defaults ]; then
 	done
 fi
 
-export HOME="$SAVES" XDG_DATA_HOME="$SAVES" XDG_CONFIG_HOME="$SAVES"
+# Saves/ is written to from afar (the web page, another console): the game keeps its settings
+# there and nothing else is looked for in it. ALSA loads the libraries ~/.asoundrc names.
+export HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home" XDG_DATA_HOME="$SAVES"
 # PPSSPP's SDL alone, through a link: the glibc beside it is not the console's.
 ln -sf "$SYS/PPSSPP/lib/libSDL2-2.0.so.0" "$RUN/lib/libSDL2-2.0.so.0" || exit 1
 # For the game and gptokeyb alone: the tools this script calls keep the console's libraries.
