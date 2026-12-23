@@ -340,8 +340,12 @@ impl Hud {
     }
 
     /// The plate a screen lays over its own top, under the HUD: as the HUD's plate comes and goes
-    /// over it, the two together stay as dark as [`PLATE`].
+    /// over it, the two together stay as dark as [`PLATE`]. The pixel style's HUD has a frame
+    /// and no plate across the screen: nothing to make up for.
     pub fn plate_under(&self, now: Millis) -> [f32; 4] {
+        if pixel() {
+            return PLATE;
+        }
         let shown = self.alpha(now).max(self.toast_alpha(now));
         faded(PLATE, (1.0 - shown) / (1.0 - PLATE[3] * shown))
     }

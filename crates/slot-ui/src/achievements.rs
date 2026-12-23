@@ -680,8 +680,10 @@ pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &m
     if shown <= 0.0 {
         return;
     }
-    let y = -(h as f32) + (h as f32 + TROPHY_EDGE) * shown;
-    if crate::text::pixel() {
+    let framed = crate::text::pixel();
+    let hidden = h as f32 + if framed { FRAME_BORDER } else { 0.0 };
+    let y = -hidden + (hidden + TROPHY_EDGE) * shown;
+    if framed {
         let (w, h) = (w as f32 + 2.0 * FRAME_BORDER, h as f32 + 2.0 * FRAME_BORDER);
         let rect = (canvas.centred(w), y.round() - FRAME_BORDER, w, h);
         draw_message_frame(rect, None, 1.0, out);

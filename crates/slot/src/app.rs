@@ -3961,7 +3961,7 @@ impl App {
         [ground, blur, own]
     }
 
-    fn menu_ground(&self) -> Option<slot_ui::MenuGround> {
+    pub(crate) fn menu_ground(&self) -> Option<slot_ui::MenuGround> {
         let tint = match self.own_wallpaper_shown() {
             true => tint_alpha(self.state.wallpaper_tint),
             false => 0.0,

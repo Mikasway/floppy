@@ -20,6 +20,20 @@ fn a_line_too_wide_for_the_frame_is_set_on_two() {
             assert_eq!(face.h, 2 * h, "{said}: not on two lines");
         }
     }
+    // Cut with an ellipsis rather than dropped: the name's start and the question mark stay.
+    let name = "W".repeat(32);
+    for (long, cut) in [
+        (format!("Oublier {name} ?"), format!("Oublier {}... ?", "W".repeat(24))),
+        (format!("Forget {name}?"), format!("Forget {}...?", "W".repeat(24))),
+    ] {
+        let kept = (15..32).rev().find(|n| {
+            let said = cut.replace(&"W".repeat(24), &"W".repeat(*n));
+            message_title_face(&long).rgba == message_title_face(&said).rgba
+        });
+        assert!(kept.is_some(), "{long}: cut some other way");
+    }
+    let endless = "refused because ".repeat(5_000);
+    assert_eq!(message_detail_face(&endless).h, 56, "a reason with no end");
     assert_eq!(message_detail_face("Rien n'a changé.").h, 28, "a short line is left alone");
     set_pixel(false);
     let long = "Chaque touche d'étagère reprend sa valeur par défaut.";

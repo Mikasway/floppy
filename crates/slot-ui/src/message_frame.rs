@@ -77,14 +77,59 @@ pub fn message_detail_face(label: &str) -> UndoFace {
     in_the_frame(label, DETAIL_PX, menu_detail_face)
 }
 
+/// More letters than two lines ever hold.
+const LETTERS_MAX: usize = 200;
+
+/// `label` on two lines at `px`. Longer than that, its end is cut with an ellipsis, never the
+/// question mark: a network's name can be one word wider than the frame.
+fn two_lines(font: &fontdue::Font, label: &str, px: f32) -> Vec<String> {
+    let label = crate::i18n::tr(label);
+    let set = |said: &str| lettering::fit_even(font, said, LINE_ROOM, px, px).lines;
+    let letters = |s: &str| s.chars().filter(|c| !c.is_whitespace()).count();
+    let whole = |said: &str, lines: &[String]| {
+        letters(&said.to_uppercase()) == lines.iter().map(|l| letters(l)).sum::<usize>()
+    };
+    let asks = if label.ends_with(" ?") { " ?" } else if label.ends_with('?') { "?" } else { "" };
+    let head: Vec<char> = label[..label.len() - asks.len()].chars().take(LETTERS_MAX + 1).collect();
+    if head.len() <= LETTERS_MAX {
+        let lines = set(&label);
+        if whole(&label, &lines) {
+            return lines;
+        }
+    }
+    let cut = |kept: usize| {
+        let start: String = head[..kept].iter().collect();
+        let said = format!("{}...{asks}", start.trim_end());
+        let lines = set(&said);
+        (whole(&said, &lines), lines)
+    };
+    let (mut holds, mut too_long) = (0, head.len());
+    while too_long - holds > 1 {
+        let middle = (holds + too_long) / 2;
+        match cut(middle).0 {
+            true => holds = middle,
+            false => too_long = middle,
+        }
+    }
+    cut(holds).1
+}
+
 /// `label` as `draw` sets it; in the pixel style over two lines when the frame is too narrow.
 fn in_the_frame(label: &str, px: f32, draw: fn(&str) -> UndoFace) -> UndoFace {
-    let whole = draw(label);
-    let ink = whole.w.saturating_sub(2 * MENU_PAD) as f32;
-    let (true, Some(font)) = (text::pixel() && ink > LINE_ROOM, text::label_font()) else {
-        return whole;
+    if !text::pixel() {
+        return draw(label);
+    }
+    // A reason can come without an end: never drawn whole to learn that it is too wide.
+    if label.chars().nth(LETTERS_MAX).is_none() {
+        let whole = draw(label);
+        if whole.w.saturating_sub(2 * MENU_PAD) as f32 <= LINE_ROOM {
+            return whole;
+        }
+    }
+    let Some(font) = text::label_font() else {
+        return draw(label);
     };
-    let lines = lettering::fit_even(font, label, LINE_ROOM, px, px).lines;
+    let lines = two_lines(font, label, px);
     let faces: Vec<UndoFace> = lines.iter().map(|l| draw(l)).collect();
     let w = faces.iter().map(|f| f.w).max().unwrap_or(0);
     let h = faces.iter().map(|f| f.h).sum::<u32>();

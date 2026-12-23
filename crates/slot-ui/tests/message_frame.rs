@@ -3,11 +3,12 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use slot_ui::i18n::{set_lang, Lang};
+use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
     alarm_face, draw_empty_shelf, draw_unlock_popup, empty_shelf_face, icon_box, launch_notice_face,
-    toast_face, unlock_popup_face, Canvas, Draw, Hud, HudKind, LaunchNotice, TexId, Toast,
+    rebuild_count_face, rebuild_title_face, toast_face, unlock_popup_face, MenuGround, RebuildScreen,
+    Canvas, Draw, Hud, HudKind, LaunchNotice, TexId, Toast,
     UndoFace, BADGE_PX, HUD_ICON_PX,
 };
 
@@ -26,6 +27,13 @@ const CANVASES: [Canvas; 2] = [NARROW, Canvas::FRAMED];
 const LANGS: [Lang; 2] = [Lang::Fr, Lang::En];
 /// What stays clear between a frame and the sides of the screen.
 const MARGIN: f32 = 8.0;
+
+/// What an empty shelf says, as slot::empty_shelf has it.
+const EMPTY: [[&str; 3]; 3] = [
+    ["No games found", "Copy some to Games/GBA, GB...", "or open Gamebit (Tools)"],
+    ["All games are hidden", "Hold SELECT", "to show them again"],
+    ["No collections", "Change Shelf Mode", "in Settings"],
+];
 
 type Box4 = [f32; 4];
 
@@ -239,12 +247,17 @@ fn the_empty_shelf_and_an_unlock_are_in_the_frame() {
     for lang in LANGS {
         let _mode = mode(lang, true);
         for canvas in CANVASES {
-            let what = format!("empty shelf {lang:?} {}", canvas.w);
-            let face = empty_shelf_face(&["No game found", "Copy some into Games/GBA, GB...", "or open Gamebit (Tools)"]);
-            let mut out = Vec::new();
-            draw_empty_shelf(canvas, (tex, face.w, face.h), &mut out);
-            let frame = only_frame(&what, canvas, &out);
-            reads_inside(&what, frame, &out, tex, (&face.rgba, face.w, face.h));
+            for words in EMPTY {
+                let what = format!("{} {lang:?} {}", words[0], canvas.w);
+                for said in words {
+                    assert!(lang == Lang::En || tr(said) != said, "{said}: not in the table");
+                }
+                let face = empty_shelf_face(&words);
+                let mut out = Vec::new();
+                draw_empty_shelf(canvas, (tex, face.w, face.h), &mut out);
+                let frame = only_frame(&what, canvas, &out);
+                reads_inside(&what, frame, &out, tex, (&face.rgba, face.w, face.h));
+            }
 
             let badge = UndoFace {
                 rgba: vec![0xff; (BADGE_PX * BADGE_PX * 4) as usize],
@@ -258,6 +271,42 @@ fn the_empty_shelf_and_an_unlock_are_in_the_frame() {
             assert!(y >= 2.0 && x > 0.0, "the unlock touches the top");
             let corner = face.rgba[3];
             assert_eq!(corner, 0, "the unlock still has a plate of its own");
+            let mut out = Vec::new();
+            draw_unlock_popup(canvas, Some((tex, face.w, face.h)), 0.001, &mut out);
+            let [_, y, _, h] = frames(&out)[0];
+            assert!(y + h <= 1.0, "the unlock pops in: {} px at once", y + h);
+        }
+    }
+}
+
+/// The label cache's screen, whose title is the widest of the messages.
+#[test]
+fn the_label_caches_screen_is_in_the_frame() {
+    for lang in LANGS {
+        let _mode = mode(lang, true);
+        for canvas in CANVASES {
+            let title = rebuild_title_face("Caching New Labels");
+            let count = rebuild_count_face("12 / 340");
+            let (a, b) = (TexId::from_raw(1), TexId::from_raw(2));
+            let ground = MenuGround { tex: TexId::from_raw(9), w: 720, tint: 0.0 };
+            let screen = RebuildScreen {
+                title: Some((a, title.w, title.h)),
+                count: Some((b, count.w, count.h)),
+                fraction: 0.4,
+            };
+            let mut out = Vec::new();
+            screen.draw(canvas, Some(ground), &mut out);
+            assert!(matches!(out[0], Draw::Part { tex, .. } if tex == TexId::from_raw(9)), "no ground");
+            let found = frames(&out);
+            assert_eq!(found.len(), 1, "{lang:?} {}", canvas.w);
+            let [x, y, w, h] = found[0];
+            assert!(x >= MARGIN && x + w <= canvas.w - MARGIN);
+            assert!(title.w as f32 <= w - 40.0, "{lang:?} {}: title {} in {w}", canvas.w, title.w);
+            for d in &out {
+                if let Draw::Tex { y: ty, h: th, .. } = *d {
+                    assert!(ty >= y + 12.0 && ty + th <= y + h - 12.0, "a line leaves the frame");
+                }
+            }
         }
     }
 }
@@ -270,6 +319,10 @@ fn a_frame_fades_whole_and_the_normal_style_has_none() {
     let out = drawn(&hud, NARROW, 1_400);
     assert_eq!(frames(&out).len(), 1);
     assert!(out.iter().all(|d| matches!(d, Draw::Rect { colour, .. } if colour[3] < 0.5)));
+    // The plate a screen lays over its top has no band of the HUD's to leave its place to.
+    for now in [0, 1_400, 3_000] {
+        assert_eq!(hud.plate_under(now), slot_ui::PLATE, "at {now} ms");
+    }
     set_pixel(false);
     let out = drawn(&hud, NARROW, 0);
     assert!(frames(&out).is_empty());

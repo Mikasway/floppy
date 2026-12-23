@@ -1602,7 +1602,8 @@ impl Frontend {
             fraction: done as f32 / rebuild.total().max(1) as f32,
         };
         self.draws.clear();
-        screen.draw(self.session.app().canvas(), &mut self.draws);
+        let app = self.session.app();
+        screen.draw(app.canvas(), app.menu_ground(), &mut self.draws);
         compositor.draw_list(&self.draws);
         true
     }
@@ -2071,8 +2072,8 @@ fn sync_gallery(app: &mut App, compositor: &mut Compositor, state: &mut Switcher
     let prompted = app.delete_shot_lines();
     if prompted != state.prompted {
         if let Some((title, detail)) = &prompted {
-            let t = menu_face(title);
-            let d = menu_detail_face(detail);
+            let t = slot_ui::message_title_face(title);
+            let d = slot_ui::message_detail_face(detail);
             let tid = upload_rgba(compositor, &mut state.prompt_title, t.w, t.h, &t.rgba);
             let did = upload_rgba(compositor, &mut state.prompt_detail, d.w, d.h, &d.rgba);
             app.set_delete_shot_text((tid, t.w, t.h), (did, d.w, d.h));
