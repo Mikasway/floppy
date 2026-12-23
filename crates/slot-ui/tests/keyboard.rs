@@ -278,7 +278,7 @@ fn the_symbols_key_reads_hash_plus_equals() {
 #[test]
 fn the_help_fits_between_the_plates_and_inside_a_640_screen() {
     for layout in [Layout::General, Layout::Numeric] {
-        let face = slot_ui::keyboard_help_face(layout);
+        let face = slot_ui::keyboard_help_face(layout, slot_ui::Canvas::FRAMED);
         assert!(
             face.h as f32 <= 480.0 - 2.0 * slot_ui::PLATE_H,
             "{layout:?}: {}",

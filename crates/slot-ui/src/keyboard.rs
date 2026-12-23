@@ -494,6 +494,8 @@ const KEY_W: u32 = 50;
 const KEY_GAP: u32 = 6;
 const KEY_MARGIN: f32 = 24.0;
 const HELP_COLUMN_GAP: u32 = 40;
+/// Kept clear on each side of the help's two columns, which close up to fit.
+const HELP_EDGE: u32 = 4;
 const ROW_KEYS: u32 = 12;
 const SPACE_W: u32 = 300;
 const KEY_R: f32 = 7.0;
@@ -761,14 +763,16 @@ pub fn keyboard_help_columns(layout: Layout) -> [Vec<Shortcut>; 2] {
     }
 }
 
-pub fn keyboard_help_face(layout: Layout) -> UndoFace {
+pub fn keyboard_help_face(layout: Layout, canvas: Canvas) -> UndoFace {
     let [left, right] = keyboard_help_columns(layout)
         .map(|column| help_rows_face(column.into_iter().map(|s| (s.art(), s.label())).collect()));
-    let w = left.w + HELP_COLUMN_GAP + right.w;
+    let room = (canvas.w as u32).saturating_sub(left.w + right.w + 2 * HELP_EDGE);
+    let gap = HELP_COLUMN_GAP.min(room);
+    let w = left.w + gap + right.w;
     let h = left.h.max(right.h);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     blit(&mut rgba, w, &left.rgba, left.w, left.h, 0, 0);
-    let x = left.w + HELP_COLUMN_GAP;
+    let x = left.w + gap;
     blit(&mut rgba, w, &right.rgba, right.w, right.h, x, 0);
     UndoFace { rgba, w, h }
 }
@@ -783,7 +787,7 @@ pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas) -> KeyboardFaces {
         text,
         stops,
         caps: keyboard_cap_faces(kb, canvas),
-        help: keyboard_help_face(kb.layout()),
+        help: keyboard_help_face(kb.layout(), canvas),
         help_title: title_face(KEYBOARD_HELP_TITLE),
         help_back: hint_face(GUIDE_HELP_HINT.0, GUIDE_HELP_HINT.1),
         legends: [

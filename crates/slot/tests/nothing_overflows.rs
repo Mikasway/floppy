@@ -286,6 +286,9 @@ fn a_keyboard_has_the_footer_to_itself() {
                 a.set_keyboard_tex(Some(tex));
                 wait(&mut a, 800);
                 let mut foot = faces.drawn(&a);
+                for i in foot.iter().filter(|i| i.left < 0.0 || i.right > look.w as f32) {
+                    wrong.push(format!("{row:?}, help {help}: off the screen: {i:?}"));
+                }
                 foot.retain(|i| i.top >= 480.0 - MOUTH_H);
                 let found = overflows(&foot, look, Some(MOUTH_W / 2.0));
                 wrong.extend(
