@@ -415,6 +415,11 @@ fn the_pixel_label_is_shown_at_its_own_size_and_nothing_runs_out_of_it() {
                 let last = (l.x..face.w).rev().find(|x| rows.clone().any(|y| white(*x, y)));
                 assert_eq!(last, Some(edge - 1), "{w} {model}: {} ends short", l.text);
             }
+            // The check digit in the middle of its box.
+            let dark: Vec<bool> = (face.w / 2..edge - 4).map(|x| (96..116).any(|y| !white(x, y))).collect();
+            // From the right: the panel, the box's side, a gap, the digit, a gap, its other side.
+            let runs: Vec<usize> = dark.chunk_by(|a, b| a == b).rev().map(<[bool]>::len).take(6).collect();
+            assert_eq!(runs[2], runs[4], "{w} {model}: the check digit in its box: {runs:?}");
             // Clear of the notch under them.
             for l in &lines {
                 let under = l.y + l.size.cap_px() + 6;

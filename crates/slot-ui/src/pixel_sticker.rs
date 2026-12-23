@@ -128,7 +128,7 @@ pub fn pixel_sticker_face(f: &StickerFields, canvas_w: u32) -> UndoFace {
     // The serial and its check digit in a box of its own.
     let (body, check) = split_check(f.serial);
     let size = Size::T3X2;
-    let (bw, cw) = (lettering::advance_px(size, body), lettering::advance_px(size, check));
+    let (bw, cw) = (lettering::advance_px(size, body), lettering::pen_px(size, check));
     let boxed = cw + 12;
     let x = (px + (pw - (bw + 10 + boxed).min(pw)) / 2) & !1;
     let y = py + 84;
