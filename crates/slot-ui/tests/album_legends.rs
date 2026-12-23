@@ -102,41 +102,55 @@ fn measure(at: &str, canvas: Canvas) {
         check(&format!("{at} states {undo:?}"), canvas, &spans, 6.0);
     }
 
-    let mut faces = Faces::default();
-    let shots = (0..200).map(|_| ShotEntry { stamp: String::new(), path: "".into() }).collect();
-    let mut v = ShotViewer::new(shots);
-    v.index = 199;
-    v.set_hint_faces(SHOT_HINTS.iter().map(|(k, l)| faces.bake(l, album_legend_face(k, l, false))).collect());
-    let mut look = |v: &mut ShotViewer, screen: &str| {
-        v.set_count_face(Some(faces.bake("count", word_face(&v.count_text()))));
-        let mut out = Vec::new();
-        v.draw(canvas, gauge, None, clock, &mut out);
-        // The zoomed view's little map is a rectangle in another: they overlap on purpose.
-        let mut spans = faces.plate(canvas, &out);
-        spans.dedup_by(|b, a| b.0 >= a.0 && b.1 <= a.1);
-        assert_eq!(spans.len(), v.legend().len() + 1, "{at} {screen}");
-        check(&format!("{at} {screen}"), canvas, &spans, 6.0);
-    };
-    look(&mut v, "shots");
-    v.toggle_selecting();
-    v.tick_selected();
-    look(&mut v, "picking shots");
-    v.toggle_selecting();
-    v.open();
-    look(&mut v, "a shot");
-    v.set_face(Some((TexId::from_raw(9000), 720, 480)));
-    v.zoom_in(canvas);
-    look(&mut v, "a zoomed shot");
+    // A thousand shots squeeze the count against its neighbour, but never onto it.
+    for (total, least) in [(200, 6.0), (1000, 4.0)] {
+        let mut faces = Faces::default();
+        let shots = (0..total).map(|_| ShotEntry { stamp: String::new(), path: "".into() }).collect();
+        let mut v = ShotViewer::new(shots);
+        v.index = total - 1;
+        v.set_hint_faces(SHOT_HINTS.iter().map(|(k, l)| faces.bake(l, album_legend_face(k, l, false))).collect());
+        let mut look = |v: &mut ShotViewer, screen: &str| {
+            v.set_count_face(Some(faces.bake("count", word_face(&v.count_text()))));
+            let mut out = Vec::new();
+            v.draw(canvas, gauge, None, clock, &mut out);
+            // The zoomed view's little map is a rectangle in another: they overlap on purpose.
+            let mut spans = faces.plate(canvas, &out);
+            spans.dedup_by(|b, a| b.0 >= a.0 && b.1 <= a.1);
+            assert_eq!(spans.len(), v.legend().len() + 1, "{at} {screen}");
+            check(&format!("{at} {total} {screen}"), canvas, &spans, least);
+        };
+        look(&mut v, "shots");
+        v.toggle_selecting();
+        v.tick_selected();
+        look(&mut v, "picking shots");
+        v.toggle_selecting();
+        v.open();
+        look(&mut v, "a shot");
+        v.set_face(Some((TexId::from_raw(9000), 720, 480)));
+        v.zoom_in(canvas);
+        look(&mut v, "a zoomed shot");
+    }
 
     let mut faces = Faces::default();
     let mut g = Guide::new(vec!["one line".into()], None, canvas);
     let hints = GUIDE_HINTS.iter().chain([&GUIDE_HELP_HINT]);
     g.set_hint_faces(hints.map(|(k, l)| faces.bake(l, album_legend_face(k, l, *k == "MENU"))).collect());
-    for (screen, legends) in [("guide", 2), ("guide help", 1)] {
+    // Y Close on the left and MENU Help on the right; then B Back alone, on the left.
+    for (screen, legends) in [("guide", vec![(1, true), (2, false)]), ("guide help", vec![(3, true)])] {
         let mut out = Vec::new();
         g.draw(canvas, gauge, None, clock, &mut out);
         let spans = faces.plate(canvas, &out);
-        assert_eq!(spans.len(), legends, "{at} {screen}");
+        assert_eq!(spans.len(), legends.len(), "{at} {screen}");
+        let drawn: Vec<_> = out
+            .iter()
+            .filter_map(|d| match *d {
+                Draw::Tex { x, tex, .. } => {
+                    (1..=3).find(|&i| TexId::from_raw(i) == tex).map(|i| (i, x < canvas.w / 2.0))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(drawn, legends, "{at} {screen}: the wrong legend, or on the wrong side");
         check(&format!("{at} {screen}"), canvas, &spans, 6.0);
         g.toggle_help();
     }

@@ -32,11 +32,11 @@ pub fn album_legend_face(key: &str, label: &str, right: bool) -> UndoFace {
     with_hint(button, label, Some(footer_ink(false)), !right)
 }
 
-/// What X takes back in the saved states. French says only Annuler: with what it undoes, it
-/// would run over the dots.
+/// What X takes back in the saved states. French has room for one word beside the dots, and it is
+/// not Annuler: that one leaves without a change everywhere else, and X may remove a save.
 pub fn undo_legend_face(label: &str) -> UndoFace {
     let word = match (lang(), label) {
-        (Lang::Fr, _) => "Cancel",
+        (Lang::Fr, _) => "Undo",
         (_, "undo save") => "Undo Save",
         (_, "undo load") => "Undo Load",
         (_, "undo reset") => "Undo Reset",

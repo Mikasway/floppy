@@ -127,16 +127,6 @@ fn the_page_follows_the_scroll() {
     assert!(!after[line_h..].iter().any(|&b| b));
 }
 
-#[test]
-fn the_legend_is_back_and_help_only() {
-    let g = Guide::new(lines(3, 10), None, WIDE);
-    let keys: Vec<(&str, String)> = g.hints().into_iter().map(|h| (h.key, h.label)).collect();
-    assert_eq!(
-        keys,
-        [("Y", "Close".to_string()), ("MENU", "Help".to_string())]
-    );
-}
-
 fn prose(words: usize) -> String {
     vec!["word"; words].join(" ")
 }

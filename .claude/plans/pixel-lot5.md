@@ -12,6 +12,6 @@ Source : art-work/revue-pixel/RAPPORT.md, lot 5, écrans 27 à 29.
 
 ## Décisions
 - 2026-12-23 : le bandeau sombre des états et des captures reste. La barre de slot, plus haute, cacherait la photo ; le plan de finition ne demande que les boutons.
-- 2026-12-23 : « Fin » au lieu de « Retour » dans les états et la grille des captures (règle `leave_word`, déjà celle de l'étagère) ; « Annuler » seul en français pour X.
+- 2026-12-23 : « Fin » au lieu de « Retour » dans les états et la grille des captures (règle `leave_word`, déjà celle de l'étagère) ; « Défaire » en français pour X : « Annuler » veut dire sortir partout ailleurs (relectures sécurité et design).
 - 2026-12-23 : compteur « 23/25 » au lieu de « 23 sur 25 », pour tenir à côté de quatre légendes jusqu'à 200 captures.
 - 2026-12-23 : les anciens boutons sont supprimés de `plate.rs`, plus rien ne s'en servait hors des tests.

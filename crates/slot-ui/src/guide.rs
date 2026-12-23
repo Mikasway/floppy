@@ -11,7 +11,7 @@ use crate::bitmaps::ButtonLegend;
 use crate::footer::Printed;
 use crate::hud::PLATE_H;
 use crate::plate::{
-    blit, hint_row, Hint, UndoFace, TITLE_H, TITLE_W,
+    blit, UndoFace, TITLE_H, TITLE_W,
 };
 use crate::polaroids::{draw_album_chrome, plate, AlbumChrome};
 use crate::power_menu::{MENU_INK, MENU_PAD};
@@ -324,10 +324,6 @@ impl Guide {
 
     pub fn set_page_face(&mut self, tex: TexId, view: GuideView) {
         self.page = Some((tex, view));
-    }
-
-    pub fn hints(&self) -> Vec<Hint> {
-        hint_row(&GUIDE_HINTS)
     }
 
     pub fn help(&self) -> bool {

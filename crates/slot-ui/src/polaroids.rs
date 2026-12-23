@@ -19,7 +19,8 @@ pub const DOT: f32 = 6.0;
 /// legends of a 640 screen. The normal style's words are wider, and leave less.
 const PIXEL_DOT_GAP: f32 = 4.0;
 const NORMAL_DOT_GAP: f32 = 3.0;
-const DOT_DIM: f32 = 0.35;
+/// Three to one against the plate, even over a white photo.
+const DOT_DIM: f32 = 0.45;
 
 pub const LEGEND: [(&str, &str); 3] = [("B", "Leave"), ("Y", "Delete"), ("A", "Load")];
 const WAYS_OUT: usize = 2;
