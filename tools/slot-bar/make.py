@@ -57,17 +57,19 @@ def front(mask, theme):
     y = np.arange(H)[:, None, None]
     f = np.ones((H, W, 3)) * bar + grain(strength) + (0.5 - y / H) * light
     f[0], f[1:3], f[3], f[4] = EDGE, hi, (hi + trim) / 2, trim
-    # The lit lip under the mouth.
-    rim = np.clip(np.roll(blur(mask, 0.8), 2, 0) - m, 0, 1)[..., None] * 0.85
-    rim[:4] = 0
-    f = f * (1 - rim) + hi * rim
+    # A dark line round the mouth, which a seated cart does not cover, and the lit lip under it.
+    ring = np.clip(blur(mask, 1.0) * 14, 0, 1)
+    lip = np.clip(np.roll(ring, 2, 0) - ring, 0, 1)[..., None] * 0.85
+    lip[:4] = 0
+    f = f * (1 - lip) + hi * lip
+    f = f * (1 - ring[..., None]) + np.array(EDGE) * ring[..., None]
     return np.dstack([f, 255 * (1 - m)])
 
 
 def back(mask, left, right):
     y = np.arange(H)[:, None, None]
     wall = np.array((78, 89, 85)) * (0.55 + 0.45 * np.clip((y - 1) / 5, 0, 1))
-    b = np.where(y < 8, wall, np.where(y < SHOULDER - 1, (30.0, 29, 27), (3.0, 3, 4)))
+    b = np.where(y < 8, wall, np.where(y < SHOULDER - 1, (30.0, 29, 27), (14.0, 14, 13)))
     b = np.broadcast_to(b, (H, W, 3)).copy()
     b[:2] = EDGE
     b *= 1 - np.clip((1 - blur(mask, 2.2)) * 2, 0, 1)[..., None] * 0.7

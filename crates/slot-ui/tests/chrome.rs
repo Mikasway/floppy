@@ -960,6 +960,15 @@ fn the_normal_slot_is_the_pixel_slot_smoothed() {
         }
         let open = |px: &[u8]| -> Vec<usize> { (0..w).filter(|&x| px[(10 * w + x) * 4 + 3] == 0).collect() };
         assert_eq!(open(front), open(pixel_front), "the mouths differ");
+        let at = |px: &[u8], x: usize, y: usize| -> [u8; 3] { px[(y * w + x) * 4..][..3].try_into().unwrap() };
+        assert_eq!(at(back, 360, 32), at(pixel_back, 360, 32), "the scoops differ");
+        // Under a seated cart, which hides the back, a dark line still parts it from the lit lip.
+        for x in [300, 360, 420] {
+            let y = (30..48).find(|&y| front[(y * w + x) * 4 + 3] == 255).unwrap();
+            let sum = |y| at(front, x, y).iter().map(|&c| c as u32).sum::<u32>();
+            assert!(sum(y) < 75, "no dark line under the mouth at {x},{y}: {:?}", at(front, x, y));
+            assert!((y..y + 4).any(|y| sum(y) > 200), "no lit lip under the mouth at {x}");
+        }
         // The grain stays a grain: the bar keeps the pixel bar's colour.
         for c in 0..3 {
             let mean = (0..200).map(|x| front[(40 * w + x) * 4 + c] as f32).sum::<f32>() / 200.0;

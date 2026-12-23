@@ -107,13 +107,15 @@ fn the_ds_slot_is_narrower_than_the_gba_slot_and_keeps_its_ends() {
     assert_eq!(gba.len(), ds.len());
     let w = slot_ui::SLOT_W as usize;
     let row = |px: &[u8], y: usize, x: usize| px[(y * w + x) * 4..(y * w + x) * 4 + 4].to_vec();
-    for y in [5usize, 30, 50] {
-        for x in [10usize, 200, 520, 710] {
-            assert_eq!(
-                row(gba, y, x),
-                row(ds, y, x),
-                "the strip changed outside the mouth at {x},{y}"
-            );
+    for (gba, ds) in [
+        (slot_ui::slot_front(), slot_ui::ds_slot_front()),
+        (slot_ui::slot_front_light(), slot_ui::ds_slot_front_light()),
+    ] {
+        for y in [5usize, 30, 50] {
+            for x in [10usize, 200, 520, 710] {
+                assert_eq!(row(gba, y, x)[3], 255, "no bar at {x},{y}");
+                assert_eq!(row(gba, y, x), row(ds, y, x), "the strip changed outside the mouth at {x},{y}");
+            }
         }
     }
     assert_ne!(gba, ds, "the DS slot is the GBA slot");
