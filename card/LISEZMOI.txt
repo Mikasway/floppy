@@ -112,7 +112,9 @@ PSP : PPSSPP (INCLUS)
   Les jeux PSP passent par PPSSPP v1.20.4, compilé par Floppy (System/PPSSPP/), qui dessine
   avec le GPU de la console (pilote de BaseOS) et la SDL de l'OS Anbernic : insérer l'UMD
   ferme Floppy et ouvre le jeu dans PPSSPP. Pour revenir à Floppy : MENU, puis le dernier
-  bouton du menu de PPSSPP, Quitter.
+  bouton du menu de PPSSPP, Quitter (Exit si Floppy est en anglais) : PPSSPP prend la langue
+  de Floppy à chaque lancement, et les jeux en plusieurs langues aussi, sauf si tu en fixes
+  une autre dans PPSSPP (langue du jeu).
   En jeu : SELECT + R1 sauvegarde un état, SELECT + L1 le recharge, R2 maintenu = avance
   rapide. Le filtre choisi dans Floppy (LCD 1x, LCD PSP) s'applique aussi dans PPSSPP.
   Sauvegardes et réglages : Saves/PSP (SAVEDATA, SYSTEM/ppsspp.ini, SYSTEM/controls.ini),
