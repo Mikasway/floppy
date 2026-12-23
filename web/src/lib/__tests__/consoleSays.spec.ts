@@ -48,8 +48,6 @@ const NOT_SHOWN = [
   // The page goes by the status of the answer, and says it in its own words.
   'unauthorized',
   'too many wrong PINs',
-  'not enough space on the card',
-  'the card cannot store a file this big',
   'upload interrupted',
   'this file is already being sent',
   'the upload goes on from another point',
@@ -84,6 +82,7 @@ const NOT_SHOWN = [
   'name param required',
   'file param required',
   'rom param required',
+  'id param required',
   '{key} param required',
   'the size of the file is required',
   'the size sent is not the size announced',

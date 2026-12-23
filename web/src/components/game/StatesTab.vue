@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   listGameStates, deleteGameState, downloadGameState, gameStateThumbBlob,
@@ -9,6 +9,7 @@ import { confirm } from '@/lib/confirm'
 import { formatSize, stripExtension } from '@/lib/format'
 import { groupStates, stampLabel, RESUME_STAMP } from '@/lib/states'
 import Button from '@/components/ui/Button.vue'
+import GameCopies from '@/components/game/GameCopies.vue'
 import { Download, Trash2, History } from 'lucide-vue-next'
 
 const props = defineProps<{ game: GameRef }>()
@@ -94,6 +95,12 @@ async function onDelete(core: string, stamp: string) {
 
 let left = false
 onMounted(load)
+// A save given back in its tab sets the resume states aside.
+let opened = false
+onActivated(() => {
+  if (opened) load(true)
+  opened = true
+})
 onBeforeUnmount(() => {
   left = true
   clearThumbs()
@@ -187,5 +194,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
+
+    <GameCopies :game="game" kind="state" @given-back="load(true)" />
   </div>
 </template>

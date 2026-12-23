@@ -8,6 +8,7 @@ import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { confirm } from '@/lib/confirm'
 import { formatSize, formatRelativeTime as formatWhen } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
+import GameCopies from '@/components/game/GameCopies.vue'
 import { saveWarning } from '@/lib/saveWarning'
 import { Save, Upload, Download, Trash2, TriangleAlert } from 'lucide-vue-next'
 
@@ -22,6 +23,7 @@ const uploadError = ref('')
 const busy = ref(false)
 const warning = ref<string | null>(null)
 const input = ref<HTMLInputElement | null>(null)
+const copies = ref<InstanceType<typeof GameCopies>>()
 
 const isActive = ref(true)
 onActivated(() => { isActive.value = true })
@@ -39,6 +41,14 @@ async function load() {
   }
 }
 
+/** The save is another one: what was said of the one before no longer stands. */
+async function onGivenBack() {
+  warning.value = null
+  uploadError.value = ''
+  await load()
+  emit('changed')
+}
+
 async function picked(event: Event) {
   const el = event.target as HTMLInputElement
   const file = el.files?.[0]
@@ -51,6 +61,7 @@ async function picked(event: Event) {
     const result = await uploadGameSave(props.game, file)
     warning.value = saveWarning(result.resumeCores)
     await load()
+    copies.value?.load()
     emit('changed')
   } catch (e) {
     uploadError.value = uploadErrorText(e, t('game.uploadFailed'))
@@ -146,5 +157,7 @@ onMounted(load)
         </div>
       </div>
     </div>
+
+    <GameCopies ref="copies" :game="game" kind="save" @given-back="onGivenBack" />
   </div>
 </template>
