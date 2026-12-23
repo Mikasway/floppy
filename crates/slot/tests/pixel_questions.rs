@@ -97,6 +97,7 @@ fn dress(a: &mut App, panel: (u32, u32)) {
     a.set_panel(panel);
     a.set_ground(GROUND);
     a.set_blur(GROUND);
+    a.set_wallpaper(GROUND);
     a.set_ground_width(panel.0);
 }
 
