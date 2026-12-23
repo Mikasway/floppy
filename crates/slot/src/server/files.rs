@@ -177,34 +177,12 @@ fn sort_key(name: &str) -> String {
 }
 
 fn list(dir: &Path, display: &str, recursive: bool, hide_reserved: bool) -> Reply {
-    let mut entries: Vec<(bool, String, u64)> = Vec::new();
-    if dir.is_dir() {
-        if recursive {
-            walk(dir, dir, hide_reserved, &mut entries);
-            entries.sort_by_key(|e| sort_key(&e.1));
-        } else if let Ok(rd) = fs::read_dir(dir) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if hide_reserved && is_hidden(&name) || dotfile(&name) {
-                    continue;
-                }
-                let Ok(ft) = e.file_type() else { continue };
-                if ft.is_symlink() {
-                    continue;
-                }
-                let size = if ft.is_file() {
-                    e.metadata().map(|m| m.len()).unwrap_or(0)
-                } else {
-                    0
-                };
-                entries.push((ft.is_dir(), name, size));
-            }
-            entries.sort_by(|a, b| {
-                b.0.cmp(&a.0)
-                    .then_with(|| sort_key(&a.1).cmp(&sort_key(&b.1)))
-            });
-        }
-    }
+    let entries = match read(dir, recursive, hide_reserved) {
+        Ok(entries) => entries,
+        // Not made yet: nothing in it.
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !dir.exists() => Vec::new(),
+        Err(_) => return Reply::error(500, "card unavailable"),
+    };
     let list: Vec<_> = entries
         .into_iter()
         .map(|(is_dir, name, size)| json!({ "name": name, "type": if is_dir { "dir" } else { "file" }, "size": size }))
@@ -212,9 +190,46 @@ fn list(dir: &Path, display: &str, recursive: bool, hide_reserved: bool) -> Repl
     Reply::json(json!({ "path": display, "entries": list }))
 }
 
-fn walk(top: &Path, dir: &Path, hide_reserved: bool, out: &mut Vec<(bool, String, u64)>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
+/// The whole folder or an error: part of it would look like files that are gone.
+fn read(dir: &Path, recursive: bool, hide_reserved: bool) -> io::Result<Vec<(bool, String, u64)>> {
+    let mut entries: Vec<(bool, String, u64)> = Vec::new();
+    if recursive {
+        walk(dir, dir, hide_reserved, &mut entries)?;
+        entries.sort_by_key(|e| sort_key(&e.1));
+        return Ok(entries);
+    }
+    for e in fs::read_dir(dir)? {
+        let e = e?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        if hide_reserved && is_hidden(&name) || dotfile(&name) {
+            continue;
+        }
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_symlink() {
+            continue;
+        }
+        let size = if ft.is_file() {
+            e.metadata().map(|m| m.len()).unwrap_or(0)
+        } else {
+            0
+        };
+        entries.push((ft.is_dir(), name, size));
+    }
+    entries.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| sort_key(&a.1).cmp(&sort_key(&b.1)))
+    });
+    Ok(entries)
+}
+
+fn walk(
+    top: &Path,
+    dir: &Path,
+    hide_reserved: bool,
+    out: &mut Vec<(bool, String, u64)>,
+) -> io::Result<()> {
+    for e in fs::read_dir(dir)? {
+        let e = e?;
         let name = e.file_name().to_string_lossy().into_owned();
         if hide_reserved && dir == top && is_hidden(&name) || dotfile(&name) {
             continue;
@@ -224,7 +239,7 @@ fn walk(top: &Path, dir: &Path, hide_reserved: bool, out: &mut Vec<(bool, String
             continue;
         }
         if ft.is_dir() {
-            walk(top, &e.path(), hide_reserved, out);
+            walk(top, &e.path(), hide_reserved, out)?;
         } else if ft.is_file() {
             let rel = e
                 .path()
@@ -234,6 +249,7 @@ fn walk(top: &Path, dir: &Path, hide_reserved: bool, out: &mut Vec<(bool, String
             out.push((false, rel, e.metadata().map(|m| m.len()).unwrap_or(0)));
         }
     }
+    Ok(())
 }
 
 pub(super) fn fresh_names(path: &Path) -> Result<(), Refused> {

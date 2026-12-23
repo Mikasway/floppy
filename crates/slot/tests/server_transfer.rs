@@ -483,7 +483,7 @@ fn a_game_page_upload_uses_the_last_room_and_no_more() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, b"old").unwrap();
         }
-        let target = format!("/api/games/GBA/0/{target}");
+        let target = format!("/api/games/GBA/0/{target}&rom=Alpha.gba");
         let (code, body) = post(server.port(), &target, &png(101));
         assert_eq!(code, 507, "{target}: {body}");
         assert_eq!(std::fs::read(&file).unwrap(), b"old", "{target}");
@@ -505,7 +505,11 @@ fn a_big_file_refused_by_the_game_page_still_gets_its_answer() {
     std::fs::write(rom, b"rom").unwrap();
     let big = vec![7; 8 << 20];
     for target in ["saves?name=a.zip", "guides?name=a.pdf", "guides?name=a.txt"] {
-        let (code, body) = post(server.port(), &format!("/api/games/GBA/0/{target}"), &big);
+        let (code, body) = post(
+            server.port(),
+            &format!("/api/games/GBA/0/{target}&rom=Alpha.gba"),
+            &big,
+        );
         assert!(code == 400 || code == 413, "{target}: {code} {body}");
     }
     server.stop();

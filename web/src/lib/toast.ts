@@ -1,6 +1,8 @@
 import { reactive } from 'vue'
 
 const SHOWN_MS = 3500
+/** Long enough to read a longer message. */
+const READ_MS_PER_CHARACTER = 70
 
 export const toastState = reactive<{ message: string | null; working: boolean }>({ message: null, working: false })
 
@@ -10,5 +12,5 @@ export function toast(message: string, working = false) {
   clearTimeout(timer)
   toastState.message = message
   toastState.working = working
-  if (!working) timer = setTimeout(() => { toastState.message = null }, SHOWN_MS)
+  if (!working) timer = setTimeout(() => { toastState.message = null }, Math.max(SHOWN_MS, message.length * READ_MS_PER_CHARACTER))
 }

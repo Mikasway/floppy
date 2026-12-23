@@ -440,7 +440,7 @@ onMounted(() => load())
 <template>
   <div class="mx-auto max-w-[1600px] p-6 space-y-6">
     <div class="flex flex-wrap items-center gap-3">
-      <Button variant="ghost" size="icon" @click="goBack">
+      <Button variant="ghost" size="icon" :aria-label="$t('common.back')" :title="$t('common.back')" @click="goBack">
         <ArrowLeft class="h-5 w-5" />
       </Button>
       <div class="flex-1 min-w-0">
@@ -549,7 +549,7 @@ onMounted(() => load())
       <div
         v-for="(entry, idx) in entries"
         :key="entry.name"
-        class="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50"
+        class="group flex flex-wrap sm:flex-nowrap items-center gap-3 max-sm:gap-y-1 px-4 py-3 hover:bg-muted/50"
         :class="[
           idx > 0 ? 'border-t border-border' : '',
           entry.type === 'dir' ? 'cursor-pointer' : '',
@@ -558,51 +558,53 @@ onMounted(() => load())
       >
         <Folder v-if="entry.type === 'dir'" class="h-4 w-4 text-accent shrink-0" />
         <FileIcon v-else class="h-4 w-4 text-muted-foreground shrink-0" />
-        <span class="flex-1 truncate text-sm">{{ entry.name }}</span>
+        <span class="flex-1 min-w-0 truncate max-sm:whitespace-normal max-sm:break-words text-sm">{{ entry.name }}</span>
         <span class="text-xs text-muted-foreground tabular-nums">{{ formatSize(entry.size) }}</span>
-        <button
-          v-if="entry.type === 'file' && isPreviewable(entry.name)"
-          class="shrink-0 p-1 rounded text-muted-foreground/50 hover:text-accent hover:bg-accent/10 transition-colors"
-          :title="$t('common.view')"
-          @click.stop="openView(entry.name)"
-        >
-          <Eye class="h-3.5 w-3.5" />
-        </button>
-        <button
-          v-if="props.resource === 'fs' && entry.type === 'file'"
-          class="shrink-0 p-1 rounded text-muted-foreground/50 hover:text-accent hover:bg-accent/10 transition-colors"
-          :title="$t('common.download')"
-          :disabled="downloading === entry.name"
-          @click.stop="handleDownload(entry.name)"
-        >
-          <Loader2 v-if="downloading === entry.name" class="h-3.5 w-3.5 animate-spin" />
-          <Download v-else class="h-3.5 w-3.5" />
-        </button>
-        <button
-          v-if="!(entry.type === 'dir' && atCardRoot)"
-          class="shrink-0 p-1 rounded text-muted-foreground/50 hover:text-accent hover:bg-accent/10 transition-colors"
-          :title="$t('common.rename')"
-          @click.stop="startRename(entry.name)"
-        >
-          <Pencil class="h-3.5 w-3.5" />
-        </button>
-        <button
-          v-if="props.resource !== 'wallpapers' && !(entry.type === 'dir' && atCardRoot)"
-          class="shrink-0 p-1 rounded text-muted-foreground/50 hover:text-accent hover:bg-accent/10 transition-colors"
-          :title="$t('common.move')"
-          @click.stop="startMove(entry.name)"
-        >
-          <MoveRight class="h-3.5 w-3.5" />
-        </button>
-        <button
-          v-if="!(entry.type === 'dir' && atCardRoot)"
-          class="shrink-0 p-1 rounded text-muted-foreground/50 hover:text-destructive hover:bg-destructive/10 transition-colors"
-          :title="$t('common.delete')"
-          :disabled="deleting === entry.name"
-          @click.stop="handleDelete(entry)"
-        >
-          <Trash2 class="h-3.5 w-3.5" />
-        </button>
+        <div class="flex items-center gap-3 max-sm:w-full max-sm:justify-end max-sm:gap-1 max-sm:-mb-2 max-sm:-mr-3 empty:hidden">
+          <button
+            v-if="entry.type === 'file' && isPreviewable(entry.name)"
+            class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-accent hover:bg-accent/10 transition-colors"
+            :title="$t('common.view')"
+            @click.stop="openView(entry.name)"
+          >
+            <Eye class="h-3.5 w-3.5" />
+          </button>
+          <button
+            v-if="props.resource === 'fs' && entry.type === 'file'"
+            class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-accent hover:bg-accent/10 transition-colors"
+            :title="$t('common.download')"
+            :disabled="downloading === entry.name"
+            @click.stop="handleDownload(entry.name)"
+          >
+            <Loader2 v-if="downloading === entry.name" class="h-3.5 w-3.5 animate-spin" />
+            <Download v-else class="h-3.5 w-3.5" />
+          </button>
+          <button
+            v-if="!(entry.type === 'dir' && atCardRoot)"
+            class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-accent hover:bg-accent/10 transition-colors"
+            :title="$t('common.rename')"
+            @click.stop="startRename(entry.name)"
+          >
+            <Pencil class="h-3.5 w-3.5" />
+          </button>
+          <button
+            v-if="props.resource !== 'wallpapers' && !(entry.type === 'dir' && atCardRoot)"
+            class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-accent hover:bg-accent/10 transition-colors"
+            :title="$t('common.move')"
+            @click.stop="startMove(entry.name)"
+          >
+            <MoveRight class="h-3.5 w-3.5" />
+          </button>
+          <button
+            v-if="!(entry.type === 'dir' && atCardRoot)"
+            class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+            :title="$t('common.delete')"
+            :disabled="deleting === entry.name"
+            @click.stop="handleDelete(entry)"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </div>
 

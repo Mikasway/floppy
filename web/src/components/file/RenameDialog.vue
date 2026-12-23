@@ -14,10 +14,13 @@ const emit = defineEmits<{
 }>()
 
 const name = ref(props.currentName)
+/** Asked once: a second one would be about a name the game no longer has. */
+const sent = ref(false)
 
 function submit() {
   const trimmed = name.value.trim()
-  if (!trimmed || trimmed === props.currentName) return
+  if (sent.value || !trimmed || trimmed === props.currentName) return
+  sent.value = true
   emit('rename', trimmed)
 }
 </script>
@@ -31,7 +34,7 @@ function submit() {
     />
     <template #footer>
       <Button variant="ghost" @click="$emit('close')">{{ $t('common.cancel') }}</Button>
-      <Button :disabled="!name.trim() || name.trim() === props.currentName" @click="submit">{{ $t('common.rename') }}</Button>
+      <Button :disabled="sent || !name.trim() || name.trim() === props.currentName" @click="submit">{{ $t('common.rename') }}</Button>
     </template>
   </Modal>
 </template>

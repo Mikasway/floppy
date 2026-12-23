@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { isAuthenticated, restoreCredentials, setUnauthorizedHandler, setConnectionErrorHandler } from '@/api/client'
+import { isAuthenticated, restoreCredentials, setUnauthorizedHandler, setConnectionErrorHandler, setStaleListHandler } from '@/api/client'
 import { refusedQuery } from '@/lib/loginProblem'
+import { leaveStaleGame } from '@/lib/staleGame'
 import LoginView from '@/views/LoginView.vue'
 import DashboardView from '@/views/DashboardView.vue'
 import PlatformView from '@/views/PlatformView.vue'
@@ -75,5 +76,7 @@ setConnectionErrorHandler(() => {
   if (current.name === 'login') return
   router.push({ name: 'login', query: { error: 'connection', redirect: current.fullPath } })
 })
+
+setStaleListHandler(leaveStaleGame(router))
 
 export default router

@@ -67,6 +67,12 @@ impl Rewind {
         Some(cur)
     }
 
+    pub fn clear(&mut self) {
+        self.cur = None;
+        self.deltas.clear();
+        self.bytes = 0;
+    }
+
     pub fn bytes_used(&self) -> usize {
         self.bytes
     }
@@ -91,6 +97,7 @@ pub struct RewindThread {
 enum Msg {
     Push(Vec<u8>),
     Pop(std::sync::mpsc::SyncSender<Option<Vec<u8>>>),
+    Clear,
 }
 
 impl RewindThread {
@@ -113,6 +120,10 @@ impl RewindThread {
                             published.store(rewind.fill(), std::sync::atomic::Ordering::Relaxed);
                             let _ = reply.send(out);
                         }
+                        Msg::Clear => {
+                            rewind.clear();
+                            published.store(0, std::sync::atomic::Ordering::Relaxed);
+                        }
                     }
                 }
             })
@@ -132,7 +143,32 @@ impl RewindThread {
         rx.recv().ok().flatten()
     }
 
+    /// Forgets every state, those still on their way to the tape too.
+    pub fn clear(&self) {
+        let _ = self.tx.send(Msg::Clear);
+        self.fill.store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub fn fill(&self) -> u8 {
         self.fill.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cleared_tape_holds_nothing_and_takes_new_states() {
+        let mut tape = Rewind::new(1024);
+        for i in 0..4u8 {
+            tape.push(&[i; 64]);
+        }
+        assert!(tape.depth() > 0 && tape.bytes_used() > 0);
+        tape.clear();
+        assert_eq!((tape.depth(), tape.bytes_used(), tape.fill()), (0, 0, 0));
+        assert_eq!(tape.pop(), None, "a state from before came back");
+        tape.push(&[9; 64]);
+        assert_eq!(tape.pop(), Some(vec![9; 64]));
     }
 }

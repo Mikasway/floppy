@@ -17,7 +17,7 @@ defineProps<{ items: Crumb[] }>()
       <RouterLink
         v-if="item.to && i < items.length - 1"
         :to="item.to"
-        class="text-muted-foreground hover:text-foreground transition-colors truncate min-w-0 sm:shrink-0"
+        class="text-muted-foreground hover:text-foreground transition-colors truncate min-w-0 max-sm:min-w-[44px] max-sm:leading-[44px] sm:shrink-0"
         :class="{ 'hidden sm:block': i < items.length - 2 }"
       >{{ item.label }}</RouterLink>
       <span

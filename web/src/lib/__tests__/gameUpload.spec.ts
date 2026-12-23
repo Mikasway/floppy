@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { refusalOf, setConnectionErrorHandler, setCredentials, setUnauthorizedHandler } from '@/api/client'
+import {
+  refusalOf, setConnectionErrorHandler, setCredentials, setStaleListHandler, setUnauthorizedHandler, StaleListError,
+} from '@/api/client'
 import { uploadGameArt, uploadGameGuide, uploadGameSave } from '@/api/gameUpload'
 import { i18n } from '@/i18n'
 import { uploadErrorText } from '@/lib/uploadError'
@@ -57,6 +59,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const game = { tag: 'GBA', id: 8, rom: 'Red & co.gba' }
+
 async function told(sending: Promise<unknown>): Promise<string> {
   return uploadErrorText(await sending.catch((e: unknown) => e), 'Upload failed')
 }
@@ -64,35 +68,46 @@ async function told(sending: Promise<unknown>): Promise<string> {
 describe('uploads from the page of a game', () => {
   it('sends the bytes, because Safari hangs on a file body, and reads the answer', async () => {
     play = (x) => x.answer(200, { ok: true, resumeCores: ['mgba'] })
-    expect(await uploadGameSave('GBA', 8, save)).toEqual({ ok: true, resumeCores: ['mgba'] })
-    expect(sent[0]!.url).toBe('/api/games/GBA/8/saves?name=%C3%89meraude%20%26%20co.SAV')
+    expect(await uploadGameSave(game, save)).toEqual({ ok: true, resumeCores: ['mgba'] })
+    expect(sent[0]!.url).toBe('/api/games/GBA/8/saves?name=%C3%89meraude%20%26%20co.SAV&rom=Red%20%26%20co.gba')
     expect(sent[0]!.body).toBeInstanceOf(ArrayBuffer)
     expect((sent[0]!.body as ArrayBuffer).byteLength).toBe(4)
   })
 
   it('says each refusal in words', async () => {
     answers(413)
-    expect(await told(uploadGameSave('GBA', 8, save))).toBe('This file is too big, so it was not saved on the card.')
+    expect(await told(uploadGameSave(game, save))).toBe('This file is too big, so it was not saved on the card.')
     answers(507)
-    expect(await told(uploadGameSave('GBA', 8, save))).toBe('Not enough space on the card. Delete something, then send the file again.')
+    expect(await told(uploadGameSave(game, save))).toBe('Not enough space on the card. Delete something, then send the file again.')
     answers(503)
-    expect(await told(uploadGameSave('GBA', 8, save))).toContain('The console is busy')
+    expect(await told(uploadGameSave(game, save))).toContain('The console is busy')
     answers(400, 'label must be a png')
-    expect(await told(uploadGameArt('GBA', 8, label))).toBe('Upload failed: label must be a png')
+    expect(await told(uploadGameArt(game, label))).toBe('Upload failed: label must be a png')
+  })
+
+  it('leaves the page of the game when another one took its place, and never sends again', async () => {
+    const left = vi.fn()
+    setStaleListHandler(left)
+    answers(409, 'the game at that id has changed')
+    for (const send of [() => uploadGameSave(game, save), () => uploadGameGuide(game, guide), () => uploadGameArt(game, label)]) {
+      expect(await send().catch((e: unknown) => e)).toBeInstanceOf(StaleListError)
+    }
+    expect(left.mock.calls).toEqual([[game], [game], [game]])
+    expect(sent).toHaveLength(3)
   })
 
   it('refuses what the console will not take before sending it', async () => {
     const big = (name: string, mib: number) => new File([new Uint8Array(mib * 1024 * 1024 + 1)], name)
-    expect(await told(uploadGameArt('GBA', 8, big('a.png', 8)))).toContain('This file is too big')
-    expect(await told(uploadGameGuide('GBA', 8, big('a.txt', 4)))).toContain('This file is too big')
-    expect(await told(uploadGameSave('GBA', 8, guide))).toBe('Choose a .sav / .srm file.')
-    expect(await told(uploadGameGuide('GBA', 8, save))).toBe('Choose a .txt file.')
+    expect(await told(uploadGameArt(game, big('a.png', 8)))).toContain('This file is too big')
+    expect(await told(uploadGameGuide(game, big('a.txt', 4)))).toContain('This file is too big')
+    expect(await told(uploadGameSave(game, guide))).toBe('Choose a .sav / .srm file.')
+    expect(await told(uploadGameGuide(game, save))).toBe('Choose a .txt file.')
     expect(sent).toHaveLength(0)
   })
 
   it('stays on the page to say that the link was cut', async () => {
     play = (x) => x.dispatchEvent(new Event('error'))
-    const text = await told(uploadGameSave('GBA', 8, save))
+    const text = await told(uploadGameSave(game, save))
     expect(text).toContain('The console stopped answering')
     expect(text).toContain('may not be saved')
     expect(leave).not.toHaveBeenCalled()
@@ -101,7 +116,7 @@ describe('uploads from the page of a game', () => {
   it('says busy, not the Wi-Fi, when a cut link hides a console that still answers', async () => {
     play = (x) => x.dispatchEvent(new Event('error'))
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'busy' }, { status: 503 })))
-    const text = await told(uploadGameSave('GBA', 8, save))
+    const text = await told(uploadGameSave(game, save))
     expect(text).toContain('The console is busy')
     expect(text).not.toContain('Wi-Fi')
   })
@@ -109,7 +124,7 @@ describe('uploads from the page of a game', () => {
   it('blames neither the console nor the Wi-Fi when the link is back', async () => {
     play = (x) => x.dispatchEvent(new Event('error'))
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ tags: [] })))
-    expect(await told(uploadGameSave('GBA', 8, save))).toBe('The upload was interrupted, so the file may not be saved. Send it again.')
+    expect(await told(uploadGameSave(game, save))).toBe('The upload was interrupted, so the file may not be saved. Send it again.')
   })
 
   it('lets a slow link finish, however long it takes', async () => {
@@ -121,7 +136,7 @@ describe('uploads from the page of a game', () => {
       }
       x.answer(200, { ok: true })
     }
-    const text = uploadGameArt('GBA', 8, label).then(() => 'sent', (e: unknown) => uploadErrorText(e, 'failed'))
+    const text = uploadGameArt(game, label).then(() => 'sent', (e: unknown) => uploadErrorText(e, 'failed'))
     await vi.advanceTimersByTimeAsync(500_000)
     expect(await text).toBe('sent')
   })
@@ -129,14 +144,14 @@ describe('uploads from the page of a game', () => {
   it('does not wait forever for a link that died in silence', async () => {
     vi.useFakeTimers()
     play = () => {}
-    const text = told(uploadGameSave('GBA', 8, save))
+    const text = told(uploadGameSave(game, save))
     await vi.advanceTimersByTimeAsync(40_000)
     expect(await text).toContain('The console stopped answering')
   })
 
   it('leaves a refused PIN to the login page', async () => {
     answers(429)
-    const e = await uploadGameSave('GBA', 8, save).catch((x: unknown) => x)
+    const e = await uploadGameSave(game, save).catch((x: unknown) => x)
     expect(refusalOf(e)).toBe('Locked')
     expect(login).toHaveBeenCalledWith('Locked')
   })
@@ -144,7 +159,7 @@ describe('uploads from the page of a game', () => {
   it('goes to the login page when the link was cut over a refused PIN', async () => {
     play = (x) => x.dispatchEvent(new Event('error'))
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })))
-    await told(uploadGameSave('GBA', 8, save))
+    await told(uploadGameSave(game, save))
     await vi.waitFor(() => expect(login).toHaveBeenCalledWith('Unauthorized'))
   })
 })

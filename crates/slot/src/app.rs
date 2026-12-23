@@ -38,6 +38,7 @@ use crate::invite::{best_host, worth_a_look, Advert, Spot};
 use crate::invite_card::{InviteCard, InviteFaces};
 use crate::link_kind::{link_carried, link_dual, link_kind, serial_option, LinkKind};
 use crate::link_radio::{radio_jobs, HostAp, LinkRole, RadioJob, RadioJobs, RadioRole};
+use crate::link_save::{self, LINK_AUTOSAVE_MS};
 use crate::link_screen::LinkSprites;
 use crate::link_start::{link_port, LinkFail, LinkProgress, LinkStarter, LinkStep};
 use crate::loading_mark::LoadingMark;
@@ -236,6 +237,8 @@ pub enum PendingUndo {
 struct LinkSession {
     client_id: u16,
     lost_at: Option<Millis>,
+    /// The save on the card when the link began.
+    sav_before: Option<Vec<u8>>,
 }
 
 struct LinkStarting {
@@ -5075,14 +5078,72 @@ impl App {
     }
 
     pub fn begin_link(&mut self, client_id: u16) {
+        // A state from before the link must not come back once it is over.
+        if matches!(
+            &self.pending,
+            Some((PendingUndo::Load { .. } | PendingUndo::Reset { .. }, _))
+        ) {
+            self.pending = None;
+        }
+        // Nor count as just before: a load after the link keeps what the link left.
+        self.kept_before_load_at = None;
+        let sav_before = match self.link.take() {
+            Some(session) => session.sav_before,
+            None => self.save_link_start(),
+        };
         self.link = Some(LinkSession {
             client_id,
             lost_at: None,
+            sav_before,
         });
+        self.autosave_at = self.autosave_at.min(self.now() + LINK_AUTOSAVE_MS);
         self.sync_link_badge();
         if self.link_core.is_some() {
             self.joined_link = true;
             self.retire_switched_resume();
+        }
+    }
+
+    /// The save and the resume state written as a link begins, a copy of the save kept. The
+    /// card's save then.
+    fn save_link_start(&mut self) -> Option<Vec<u8>> {
+        self.finish_writes();
+        self.autosave_at = self.now() + AUTOSAVE_MS;
+        self.resume_at = self.now() + RESUME_MS;
+        let job = self.seated().and_then(|s| self.save_job(s, true, "link"))?;
+        link_save::begin(job, &self.held_saves, &self.card_writes)
+    }
+
+    /// The save and the resume state written as a link ends, before [`Self::end_link`].
+    /// Whether the save is known to be safe on the card.
+    fn save_link_end(&mut self) -> bool {
+        if !self.link_active() {
+            return false;
+        }
+        self.finish_writes();
+        self.autosave_at = self.now() + AUTOSAVE_MS;
+        self.resume_at = self.now() + RESUME_MS;
+        let before = self.link.as_mut().and_then(|s| s.sav_before.take());
+        let Some(job) = self.seated().and_then(|s| self.save_job(s, true, "link end")) else {
+            return false;
+        };
+        let own = self.snapshot.as_ref().is_some_and(|s| s.save_ram_trusted());
+        // Only the joiner of a cable link runs another console's game.
+        let joined = self.link_player.is_some_and(|p| p != 0);
+        let game = match (own, joined) {
+            (true, _) => link_save::Game::Own,
+            (false, true) => link_save::Game::Hosts {
+                before: before.as_deref(),
+            },
+            (false, false) => link_save::Game::Unknown,
+        };
+        link_save::end(job, game, &self.held_saves, &self.card_writes)
+    }
+
+    fn autosave_ms(&self) -> Millis {
+        match self.link_active() {
+            true => LINK_AUTOSAVE_MS,
+            false => AUTOSAVE_MS,
         }
     }
 
@@ -5239,6 +5300,7 @@ impl App {
         let role = self
             .link_client_id()
             .map_or(self.last_role, LinkRow::from_client_id);
+        self.save_link_end();
         self.end_link();
         self.hud.toast(Toast::BiosMismatch, self.now());
         self.unplug(role);
@@ -5251,8 +5313,12 @@ impl App {
         let role = self
             .link_client_id()
             .map_or(self.last_role, LinkRow::from_client_id);
+        let said = match self.save_link_end() {
+            true => Toast::PeerEnded.with_save_safe(),
+            false => Toast::PeerEnded,
+        };
         self.end_link();
-        self.hud.toast(Toast::PeerEnded, self.now());
+        self.hud.toast(said, self.now());
         self.unplug(role);
     }
 
@@ -5622,6 +5688,10 @@ impl App {
 
     pub fn take_link_reload(&mut self) -> Option<(String, &'static str)> {
         self.link_reload.take()
+    }
+
+    pub fn set_link_player(&mut self, player: Option<u8>) {
+        self.link_player = player;
     }
 
     pub fn link_player(&self) -> Option<u8> {
@@ -8633,7 +8703,16 @@ impl App {
         }
         if let Some(at) = self.link.as_ref().and_then(|s| s.lost_at) {
             if self.now().saturating_sub(at) >= LINK_LOST_MS {
+                let lost = match self.link_hardware {
+                    LinkKind::Cable => Toast::CableLoose,
+                    LinkKind::Wireless => Toast::ConnectionLost,
+                };
+                let said = match self.save_link_end() {
+                    true => lost.with_save_safe(),
+                    false => lost,
+                };
                 self.end_link();
+                self.hud.toast(said, self.now());
             }
         }
     }
@@ -11106,6 +11185,7 @@ impl App {
         let role = self
             .link_client_id()
             .map_or(self.last_role, LinkRow::from_client_id);
+        self.save_link_end();
         self.end_link();
         self.hud.toast(Toast::LinkEnded, self.now());
         self.unplug(role);
@@ -15881,13 +15961,18 @@ impl App {
                 eprintln!("slot: {verb}: the core refused the resume it was given, not overwriting the saved one");
                 Resume::Keep
             }
-            true => snapshot.state().map_or_else(
-                || {
+            true => match snapshot.state() {
+                None => {
                     eprintln!("slot: {verb}: the core gave up no state");
                     Resume::Missing
-                },
-                Resume::Write,
-            ),
+                }
+                // Asked again: the host's game may have come in while the state was taken.
+                Some(_) if !snapshot.resume_trusted() => {
+                    eprintln!("slot: {verb}: the core changed games, not overwriting the saved resume");
+                    Resume::Keep
+                }
+                Some(state) => Resume::Write(state),
+            },
         };
         Some(Job {
             root: root.clone(),
@@ -15948,7 +16033,7 @@ impl App {
     }
 
     fn autosave(&mut self) {
-        self.autosave_at = self.now() + AUTOSAVE_MS;
+        self.autosave_at = self.now() + self.autosave_ms();
         self.state_writer.flush();
         self.take_pending_save(true);
         let resume = self.now() >= self.resume_at;
@@ -15973,7 +16058,7 @@ impl App {
 
     pub fn flush_resume(&mut self) {
         self.finish_writes();
-        self.autosave_at = self.now() + AUTOSAVE_MS;
+        self.autosave_at = self.now() + self.autosave_ms();
         self.resume_at = self.now() + RESUME_MS;
         if let Some(job) = self.seated().and_then(|s| self.save_job(s, true, "flush")) {
             self.held_saves.write(job, &self.card_writes);
@@ -16643,6 +16728,11 @@ impl App {
             eprintln!("slot: save: the core gave up no state");
             return;
         };
+        // Asked again: the host's game may have come in while the state was taken.
+        if !snapshot.resume_trusted() {
+            eprintln!("slot: save: the core changed games, not pushing a state");
+            return self.refuse();
+        }
         let thumb = snapshot.thumb().unwrap_or_default();
         let mut taken = stamps_of(&ring);
         let mut stamp = free_stamp(&taken, self.wall_secs());
@@ -16903,6 +16993,10 @@ enum SaveTurn {
 }
 
 fn trusted_sav(snapshot: &dyn Snapshot, verb: &str) -> Option<Vec<u8>> {
+    // Already refused: nothing to ask the core for, and nothing new to say.
+    if !snapshot.save_ram_trusted() {
+        return None;
+    }
     let sav = snapshot.save_ram();
     if snapshot.save_ram_trusted() {
         return sav;

@@ -372,3 +372,25 @@ fn an_old_one_that_will_not_go_does_not_cost_the_new_one() {
     let kept = r.before_load().expect("nothing is kept");
     assert_eq!(std::fs::read(&kept.state).unwrap(), before);
 }
+
+#[test]
+fn a_load_right_after_a_link_keeps_what_the_link_left() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let core = CoreSnapshot::new();
+    let (mut a, _) = played_then_loaded_by_mistake(d.path(), &core);
+    a.begin_link(0);
+    for _ in 0..30 {
+        core.run_frame();
+    }
+    a.end_link();
+    let traded = core.bytes();
+
+    a.apply_at(Action::LoadState, 5_000);
+    assert_ne!(core.bytes(), traded, "the load never moved the core");
+    let kept = ring(d.path()).before_load().expect("nothing is kept");
+    assert_eq!(
+        std::fs::read(&kept.state).unwrap(),
+        traded,
+        "what the link left is nowhere on the card"
+    );
+}

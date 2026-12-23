@@ -222,6 +222,7 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
     let Some(platform) = req.path.get(2).and_then(|t| platform_for(t)) else {
         return Reply::error(404, "platform not found");
     };
+    // Before the name of the game is checked: `v` already says which picture, whatever the place.
     if req.path.len() == 5 && req.path[4] == "cart" {
         if let Some(reply) = super::carts::cached(root, platform, &req) {
             return reply;
@@ -246,13 +247,19 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
             "games": rows,
         }));
     }
-    let Some(id) = parse_id(&req.path[3]).filter(|i| *i < list.len()) else {
-        return Reply::error(404, "game not found");
-    };
-    let cart = &list[id];
     let method = req.method.clone();
     let method = method.as_str();
     let read = method == "GET" || method == "HEAD";
+    let id = parse_id(&req.path[3]);
+    let found = id.and_then(|id| Some((id, list.get(id)?)));
+    let (id, cart) = match asked_for(found, req.query.get("rom"), read) {
+        Ok(found) => found,
+        Err(reply) => {
+            // All of it: the page reads this answer, and only this one.
+            drain(&mut req);
+            return reply;
+        }
+    };
     let sub = req.path.get(4).cloned();
     if req.path.len() > 5 && sub.as_deref() != Some("states") {
         return Reply::error(404, "not found");
@@ -315,6 +322,23 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
             }
         }
         _ => Reply::error(404, "not found"),
+    }
+}
+
+/// A game is asked for by its place in the list, which moves when a game is added, renamed or
+/// deleted. The name of its file says which one the page shows: another game is never answered
+/// for it, and nothing is changed without that name.
+fn asked_for<'a>(
+    found: Option<(usize, &'a Cart)>,
+    rom: Option<&String>,
+    read: bool,
+) -> Result<(usize, &'a Cart), Reply> {
+    match (found, rom) {
+        (Some((id, cart)), Some(rom)) if *rom == file_name(&cart.rom) => Ok((id, cart)),
+        (_, Some(_)) => Err(Reply::error(409, "the game at that id has changed")),
+        (Some(found), None) if read => Ok(found),
+        (Some(_), None) => Err(Reply::error(400, "rom param required")),
+        (None, None) => Err(Reply::error(404, "game not found")),
     }
 }
 
@@ -421,13 +445,6 @@ fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {
     let tag = cart.platform.dir_name();
     let purge = req.query.get("purge").map(String::as_str) == Some("true");
     let rom_name = file_name(&cart.rom);
-    match req.query.get("rom") {
-        Some(rom) if *rom != rom_name => {
-            return Reply::error(409, "the game at that id has changed")
-        }
-        None if purge => return Reply::error(400, "rom param required"),
-        _ => {}
-    }
     let rom = match at(root, &["Games", tag, &rom_name]) {
         Ok(p) => p,
         Err(r) => return refused(r),
