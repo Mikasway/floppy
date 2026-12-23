@@ -250,7 +250,10 @@ fn read(root: &Path) -> String {
 #[test]
 fn gamebit_delete_removes_the_gift() {
     let (dir, server) = gamebit("GBA/Alpha\nGBA/Other\n");
-    assert_eq!(request(server.port(), "DELETE /api/games/GBA/0"), 200);
+    assert_eq!(
+        request(server.port(), "DELETE /api/games/GBA/0?rom=Alpha.gba"),
+        200
+    );
     assert_eq!(read(dir.path()), "GBA/Other\n");
     server.stop();
 }
@@ -259,7 +262,10 @@ fn gamebit_delete_removes_the_gift() {
 fn gamebit_rename_moves_the_gift() {
     let (dir, server) = gamebit("GBA/Alpha\n");
     assert_eq!(
-        request(server.port(), "POST /api/games/GBA/0/rename?name=Omega.gba"),
+        request(
+            server.port(),
+            "POST /api/games/GBA/0/rename?name=Omega.gba&rom=Alpha.gba"
+        ),
         200
     );
     assert_eq!(read(dir.path()), "GBA/Omega\n");
@@ -270,7 +276,10 @@ fn gamebit_rename_moves_the_gift() {
 fn gamebit_rename_leaves_an_absent_gifts_file_absent() {
     let (dir, server) = gamebit("");
     assert_eq!(
-        request(server.port(), "POST /api/games/GBA/0/rename?name=Omega.gba"),
+        request(
+            server.port(),
+            "POST /api/games/GBA/0/rename?name=Omega.gba&rom=Alpha.gba"
+        ),
         200
     );
     assert!(!dir.path().join(GIFTS).exists());

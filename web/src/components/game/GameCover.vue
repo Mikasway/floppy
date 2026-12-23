@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { GameRow } from '@/api/client'
+import { cartPath, type GameRow } from '@/api/client'
 import { useCartImage } from '@/composables/useCartImage'
 import { cartAspect } from '@/lib/coverMode'
 
@@ -11,7 +11,7 @@ const props = defineProps<{
 }>()
 
 const root = ref<HTMLElement | null>(null)
-const src = useCartImage(() => props.game.cartUrl, root)
+const src = useCartImage(() => cartPath(props.game), root)
 const shape = computed(() => ({ aspectRatio: String(cartAspect(props.tag)) }))
 </script>
 

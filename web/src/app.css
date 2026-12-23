@@ -40,6 +40,24 @@ body {
   font-family: Inter, system-ui, -apple-system, sans-serif;
 }
 
+/* On a phone, nothing to press is smaller than a finger. */
+@layer base {
+  @media (width < 40rem) {
+    button,
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
+    label:has(> input[type="checkbox"]) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    /* An icon alone. With words next to it, the icon stays where they are. */
+    button[title] > svg:only-child {
+      margin-inline: auto;
+    }
+  }
+}
+
 .slot-label {
   font-family: "Slot Label", Inter, system-ui, sans-serif;
   font-weight: 700;

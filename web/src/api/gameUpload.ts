@@ -1,4 +1,4 @@
-import { gameBase, refusalOf, request } from '@/api/client'
+import { checkGame, gamePath, refusalOf, request, type GameRef } from '@/api/client'
 import { failure, post, readable, UploadError } from '@/api/upload'
 
 /** What the console takes. Said here before sending, not after a long upload for nothing. */
@@ -33,15 +33,24 @@ function upTo(file: File, max: number) {
   if (file.size > max) throw new UploadError('tooBig')
 }
 
+function reasonIn(body: string): string {
+  try {
+    return JSON.parse(body).error ?? ''
+  } catch {
+    return ''
+  }
+}
+
 /** Sends a small file in one request. A cut link is reported, not resumed: it is sent again whole. */
-async function sendWhole(tag: string, id: number, what: string, file: File): Promise<string> {
+async function sendWhole(game: GameRef, what: string, file: File): Promise<string> {
   // As bytes: Safari hangs on a file body.
   const bytes = await readable(file, 0, file.size)
-  const path = `${gameBase(tag, id)}/${what}?name=${encodeURIComponent(file.name)}`
+  const path = gamePath(game, `/${what}`, { name: file.name })
   const { status, body } = await post(path, bytes.buffer, file.size).catch(async (e: unknown) => {
     throw refusalOf(e) ? e : await whyCut()
   })
   if (status === 200) return body
+  checkGame(game, status, reasonIn(body))
   const e = failure(status, body)
   throw e instanceof UploadError ? e : new UploadError('busy')
 }
@@ -51,19 +60,19 @@ export interface SaveUploadResult {
   resumeCores: string[]
 }
 
-export async function uploadGameSave(tag: string, id: number, file: File): Promise<SaveUploadResult> {
+export async function uploadGameSave(game: GameRef, file: File): Promise<SaveUploadResult> {
   ofType(file, SAVES)
-  const data = JSON.parse(await sendWhole(tag, id, 'saves', file))
+  const data = JSON.parse(await sendWhole(game, 'saves', file))
   return { ok: data.ok === true, resumeCores: Array.isArray(data.resumeCores) ? data.resumeCores : [] }
 }
 
-export async function uploadGameGuide(tag: string, id: number, file: File): Promise<void> {
+export async function uploadGameGuide(game: GameRef, file: File): Promise<void> {
   ofType(file, GUIDES)
   upTo(file, MAX_GUIDE)
-  await sendWhole(tag, id, 'guides', file)
+  await sendWhole(game, 'guides', file)
 }
 
-export async function uploadGameArt(tag: string, id: number, file: File): Promise<void> {
+export async function uploadGameArt(game: GameRef, file: File): Promise<void> {
   upTo(file, MAX_ART)
-  await sendWhole(tag, id, 'art', file)
+  await sendWhole(game, 'art', file)
 }

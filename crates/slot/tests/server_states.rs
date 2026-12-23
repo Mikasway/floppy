@@ -131,13 +131,22 @@ fn delete_removes_state_and_thumb() {
     library(d.path());
     ring(d.path(), Core::Mgba).push(b"one", b"png1", A).unwrap();
     let p = server.port();
-    let (status, body) = call(p, "DELETE", &format!("/api/games/GBA/0/states/mgba/{A}"));
+    let (status, body) = call(
+        p,
+        "DELETE",
+        &format!("/api/games/GBA/0/states/mgba/{A}?rom=Alpha.gba"),
+    );
     assert_eq!(status, 200, "{body}");
     let dir = d.path().join("States/GBA/mgba/Alpha");
     assert!(!dir.join(format!("{A}.state")).exists());
     assert!(!dir.join(format!("{A}.png")).exists());
     assert_eq!(
-        call(p, "DELETE", &format!("/api/games/GBA/0/states/mgba/{A}")).0,
+        call(
+            p,
+            "DELETE",
+            &format!("/api/games/GBA/0/states/mgba/{A}?rom=Alpha.gba")
+        )
+        .0,
         404
     );
     server.stop();
@@ -150,7 +159,12 @@ fn delete_resume_removes_it() {
     ring(d.path(), Core::Mgba).write_resume(b"r").unwrap();
     let p = server.port();
     assert_eq!(
-        call(p, "DELETE", "/api/games/GBA/0/states/mgba/resume").0,
+        call(
+            p,
+            "DELETE",
+            "/api/games/GBA/0/states/mgba/resume?rom=Alpha.gba"
+        )
+        .0,
         200
     );
     assert!(!ring(d.path(), Core::Mgba).has_resume());
@@ -162,9 +176,17 @@ fn post_is_refused() {
     let (d, server) = start();
     library(d.path());
     let p = server.port();
-    assert_eq!(call(p, "POST", "/api/games/GBA/0/states").0, 405);
     assert_eq!(
-        call(p, "POST", &format!("/api/games/GBA/0/states/mgba/{A}")).0,
+        call(p, "POST", "/api/games/GBA/0/states?rom=Alpha.gba").0,
+        405
+    );
+    assert_eq!(
+        call(
+            p,
+            "POST",
+            &format!("/api/games/GBA/0/states/mgba/{A}?rom=Alpha.gba")
+        )
+        .0,
         405
     );
     server.stop();
@@ -176,7 +198,10 @@ fn bad_stamp_is_refused() {
     library(d.path());
     let p = server.port();
     assert_eq!(call(p, "GET", "/api/games/GBA/0/states/mgba/..").0, 400);
-    assert_eq!(call(p, "DELETE", "/api/games/GBA/0/states/mgba/..").0, 400);
+    assert_eq!(
+        call(p, "DELETE", "/api/games/GBA/0/states/mgba/..?rom=Alpha.gba").0,
+        400
+    );
     assert_eq!(
         call(p, "GET", "/api/games/GBA/0/states/mgba/x.state").0,
         400
@@ -203,11 +228,21 @@ fn symlinked_stem_dir_is_not_followed() {
         403
     );
     assert_eq!(
-        call(p, "DELETE", &format!("/api/games/GBA/0/states/mgba/{A}")).0,
+        call(
+            p,
+            "DELETE",
+            &format!("/api/games/GBA/0/states/mgba/{A}?rom=Alpha.gba")
+        )
+        .0,
         403
     );
     assert_eq!(
-        call(p, "DELETE", "/api/games/GBA/0/states/mgba/resume").0,
+        call(
+            p,
+            "DELETE",
+            "/api/games/GBA/0/states/mgba/resume?rom=Alpha.gba"
+        )
+        .0,
         403
     );
     assert!(outside.path().join(format!("{A}.state")).exists());

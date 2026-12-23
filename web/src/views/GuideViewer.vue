@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { gameGuideText, getGame, downloadGameGuide, type GameDetail } from '@/api/client'
+import { gameGuideText, getGame, downloadGameGuide, type GameDetail, type GameRef } from '@/api/client'
 import { platformName, platformRoute } from '@/api/platforms'
 import Breadcrumbs, { type Crumb } from '@/components/layout/Breadcrumbs.vue'
 import Button from '@/components/ui/Button.vue'
@@ -10,7 +11,7 @@ import { Download, Loader2 } from 'lucide-vue-next'
 const props = defineProps<{ tag: string; id: string; file: string }>()
 
 const { t } = useI18n()
-const gameId = computed(() => Number(props.id))
+const route = useRoute()
 const game = ref<GameDetail | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -24,12 +25,19 @@ const crumbs = computed<Crumb[]>(() => [
   { label: props.file },
 ])
 
+/** The game of this guide: its file name comes with the address, or is asked for once. */
+async function shown(): Promise<GameRef> {
+  const id = Number(props.id)
+  const { rom } = route.query
+  game.value ??= await getGame(props.tag, id, typeof rom === 'string' ? rom : undefined)
+  return { tag: props.tag, id, rom: game.value.rom }
+}
+
 async function load() {
   loading.value = true
   error.value = null
-  getGame(props.tag, gameId.value).then(g => { game.value = g }).catch(() => {})
   try {
-    text.value = await gameGuideText(props.tag, gameId.value, props.file)
+    text.value = await gameGuideText(await shown(), props.file)
   } catch {
     error.value = t('browse.guideViewer.failedToLoad')
   } finally {
@@ -40,7 +48,7 @@ async function load() {
 async function onDownload() {
   downloadError.value = ''
   try {
-    await downloadGameGuide(props.tag, gameId.value, props.file)
+    await downloadGameGuide(await shown(), props.file)
   } catch {
     downloadError.value = t('browse.guideViewer.downloadFailed')
   }

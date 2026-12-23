@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { accepted } from '@/api/refusal'
+import { accepted, ConsoleRefusal } from '@/api/refusal'
 
 export interface FileEntry {
   name: string
@@ -147,14 +147,57 @@ export async function getGames(tag: string): Promise<PlatformGames> {
   return res.json()
 }
 
-export async function getGame(tag: string, id: number): Promise<GameDetail> {
-  const res = await request(`/api/games/${encodeURIComponent(tag)}/${id}`)
-  if (!res.ok) throw new Error(`getGame ${res.status}`)
-  return res.json()
+/**
+ * A game as the console finds it: by its place in the list, which moves when a game is added,
+ * renamed or deleted. The file name goes with every ask, so that the console refuses when
+ * another game took the place.
+ */
+export interface GameRef {
+  tag: string
+  id: number
+  rom: string
 }
 
-export function gameBase(tag: string, id: number): string {
-  return `/api/games/${encodeURIComponent(tag)}/${id}`
+/** Without `rom`, whichever game is at that place: only to open a page from its address. */
+export async function getGame(tag: string, id: number, rom?: string): Promise<GameDetail> {
+  if (rom !== undefined) return (await askGame({ tag, id, rom })).json()
+  return (await accepted(await request(`/api/games/${encodeURIComponent(tag)}/${id}`))).json()
+}
+
+export function gamePath({ tag, id, rom }: GameRef, what = '', query: Record<string, string> = {}): string {
+  const asked = Object.entries({ ...query, rom }).map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+  return `/api/games/${encodeURIComponent(tag)}/${id}${what}?${asked.join('&')}`
+}
+
+/** The picture of a game. Its address, given by the console, already ends with a query. */
+export function cartPath(game: Pick<GameRow, 'cartUrl' | 'rom'>): string {
+  return `${game.cartUrl}&rom=${encodeURIComponent(game.rom)}`
+}
+
+function askGame(game: GameRef, what = '', query: Record<string, string> = {}, init?: RequestInit): Promise<Response> {
+  return keepGame(game, request(gamePath(game, what, query), init).then(accepted))
+}
+
+async function keepGame<T>(game: GameRef, asked: Promise<T>): Promise<T> {
+  try {
+    return await asked
+  } catch (e) {
+    if (e instanceof ConsoleRefusal) checkGame(game, e.status, e.message)
+    throw e
+  }
+}
+
+/** Throws a `StaleListError`, and leaves the page of the game, when another one took its place. */
+export function checkGame(game: GameRef, status: number, said: string) {
+  if (status !== 409 || said !== 'the game at that id has changed') return
+  onStaleList?.(game)
+  throw new StaleListError()
+}
+
+let onStaleList: ((game: GameRef) => void) | undefined
+
+export function setStaleListHandler(handler: (game: GameRef) => void) {
+  onStaleList = handler
 }
 
 export interface GameFile {
@@ -195,73 +238,62 @@ export async function fileBlob(resource: string, ...segments: string[]): Promise
   return { url: URL.createObjectURL(blob), type: blob.type }
 }
 
-export async function fetchGameArt(tag: string, id: number): Promise<boolean> {
-  const res = await request(`${gameBase(tag, id)}/fetch-label`, { method: 'POST' })
-  if (res.status === 404) return false
-  if (!res.ok) throw new Error(`fetchGameArt ${res.status}`)
-  return true
+export async function fetchGameArt(game: GameRef): Promise<boolean> {
+  try {
+    await askGame(game, '/fetch-label', {}, { method: 'POST' })
+    return true
+  } catch (e) {
+    if (e instanceof ConsoleRefusal && e.status === 404) return false
+    throw e
+  }
 }
 
-export async function deleteGameArt(tag: string, id: number): Promise<void> {
-  const res = await request(`${gameBase(tag, id)}/art`, { method: 'DELETE' })
-  if (!res.ok) throw new Error(`deleteGameArt ${res.status}`)
+export async function deleteGameArt(game: GameRef): Promise<void> {
+  await askGame(game, '/art', {}, { method: 'DELETE' })
 }
 
-export async function listGameRoms(tag: string, id: number): Promise<GameRomFile[]> {
-  const res = await request(`${gameBase(tag, id)}/roms`)
-  if (!res.ok) throw new Error(`listGameRoms ${res.status}`)
-  return (await res.json()).files
+export async function listGameRoms(game: GameRef): Promise<GameRomFile[]> {
+  return (await (await askGame(game, '/roms')).json()).files
 }
 
-export async function downloadGameRomFile(tag: string, id: number, path: string, filename: string): Promise<void> {
-  await downloadFile(`${gameBase(tag, id)}/rom?file=${encodeURIComponent(path)}`, filename)
+export async function downloadGameRomFile(game: GameRef, path: string, filename: string): Promise<void> {
+  await keepGame(game, downloadFile(gamePath(game, '/rom', { file: path }), filename))
 }
 
-export async function deleteGame(tag: string, id: number, rom: string, purge: boolean): Promise<void> {
-  const query = `?rom=${encodeURIComponent(rom)}${purge ? '&purge=true' : ''}`
-  const res = await request(`${gameBase(tag, id)}${query}`, { method: 'DELETE' })
-  if (res.status === 409) throw new StaleListError()
-  if (!res.ok) throw new Error(`deleteGame ${res.status}`)
+export async function deleteGame(game: GameRef, purge: boolean): Promise<void> {
+  await askGame(game, '', purge ? { purge: 'true' } : {}, { method: 'DELETE' })
 }
 
-export async function renameGame(tag: string, id: number, name: string): Promise<void> {
-  await accepted(await request(`${gameBase(tag, id)}/rename?name=${encodeURIComponent(name)}`, { method: 'POST' }))
+export async function renameGame(game: GameRef, name: string): Promise<void> {
+  await askGame(game, '/rename', { name }, { method: 'POST' })
 }
 
-export async function listGameSaves(tag: string, id: number): Promise<GameFile[]> {
-  const res = await request(`${gameBase(tag, id)}/saves`)
-  if (!res.ok) throw new Error(`listGameSaves ${res.status}`)
-  return (await res.json()).files
+export async function listGameSaves(game: GameRef): Promise<GameFile[]> {
+  return (await (await askGame(game, '/saves')).json()).files
 }
 
-export async function downloadGameSave(tag: string, id: number, name: string): Promise<void> {
-  await downloadFile(`${gameBase(tag, id)}/saves?file=${encodeURIComponent(name)}`, name)
+export async function downloadGameSave(game: GameRef, name: string): Promise<void> {
+  await keepGame(game, downloadFile(gamePath(game, '/saves', { file: name }), name))
 }
 
-export async function deleteGameSave(tag: string, id: number, name: string): Promise<void> {
-  const res = await request(`${gameBase(tag, id)}/saves?file=${encodeURIComponent(name)}`, { method: 'DELETE' })
-  if (!res.ok) throw new Error(`deleteGameSave ${res.status}`)
+export async function deleteGameSave(game: GameRef, name: string): Promise<void> {
+  await askGame(game, '/saves', { file: name }, { method: 'DELETE' })
 }
 
-export async function listGameGuides(tag: string, id: number): Promise<GameFile[]> {
-  const res = await request(`${gameBase(tag, id)}/guides`)
-  if (!res.ok) throw new Error(`listGameGuides ${res.status}`)
-  return (await res.json()).files
+export async function listGameGuides(game: GameRef): Promise<GameFile[]> {
+  return (await (await askGame(game, '/guides')).json()).files
 }
 
-export async function downloadGameGuide(tag: string, id: number, name: string): Promise<void> {
-  await downloadFile(`${gameBase(tag, id)}/guides?file=${encodeURIComponent(name)}`, name)
+export async function downloadGameGuide(game: GameRef, name: string): Promise<void> {
+  await keepGame(game, downloadFile(gamePath(game, '/guides', { file: name }), name))
 }
 
-export async function gameGuideText(tag: string, id: number, name: string): Promise<string> {
-  const res = await request(`${gameBase(tag, id)}/guides?file=${encodeURIComponent(name)}`)
-  if (!res.ok) throw new Error(`gameGuideText ${res.status}`)
-  return res.text()
+export async function gameGuideText(game: GameRef, name: string): Promise<string> {
+  return (await askGame(game, '/guides', { file: name })).text()
 }
 
-export async function deleteGameGuide(tag: string, id: number, name: string): Promise<void> {
-  const res = await request(`${gameBase(tag, id)}/guides?file=${encodeURIComponent(name)}`, { method: 'DELETE' })
-  if (!res.ok) throw new Error(`deleteGameGuide ${res.status}`)
+export async function deleteGameGuide(game: GameRef, name: string): Promise<void> {
+  await askGame(game, '/guides', { file: name }, { method: 'DELETE' })
 }
 
 export interface StateEntry {
@@ -276,29 +308,29 @@ export interface CoreStates {
   states: StateEntry[]
 }
 
-export async function listGameStates(tag: string, id: number): Promise<CoreStates[]> {
-  const res = await request(`${gameBase(tag, id)}/states`)
-  if (!res.ok) throw new Error(`listGameStates ${res.status}`)
-  return (await res.json()).cores
+export async function listGameStates(game: GameRef): Promise<CoreStates[]> {
+  return (await (await askGame(game, '/states')).json()).cores
 }
 
-function statePath(tag: string, id: number, core: string, stamp: string): string {
-  return `${gameBase(tag, id)}/states/${encodeURIComponent(core)}/${encodeURIComponent(stamp)}`
+function statePath(core: string, stamp: string): string {
+  return `/states/${encodeURIComponent(core)}/${encodeURIComponent(stamp)}`
 }
 
-export async function gameStateThumbBlob(tag: string, id: number, core: string, stamp: string): Promise<string | null> {
-  const res = await request(`${statePath(tag, id, core, stamp)}/thumb`)
-  if (!res.ok) return null
-  return URL.createObjectURL(await res.blob())
+export async function gameStateThumbBlob(game: GameRef, core: string, stamp: string): Promise<string | null> {
+  try {
+    return URL.createObjectURL(await (await askGame(game, `${statePath(core, stamp)}/thumb`)).blob())
+  } catch (e) {
+    if (e instanceof ConsoleRefusal) return null
+    throw e
+  }
 }
 
-export async function downloadGameState(tag: string, id: number, core: string, stamp: string, filename: string): Promise<void> {
-  await downloadFile(statePath(tag, id, core, stamp), filename)
+export async function downloadGameState(game: GameRef, core: string, stamp: string, filename: string): Promise<void> {
+  await keepGame(game, downloadFile(gamePath(game, statePath(core, stamp)), filename))
 }
 
-export async function deleteGameState(tag: string, id: number, core: string, stamp: string): Promise<void> {
-  const res = await request(statePath(tag, id, core, stamp), { method: 'DELETE' })
-  if (!res.ok) throw new Error(`deleteGameState ${res.status}`)
+export async function deleteGameState(game: GameRef, core: string, stamp: string): Promise<void> {
+  await askGame(game, statePath(core, stamp), {}, { method: 'DELETE' })
 }
 
 export async function listFiles(resource: string, ...subpath: (string | undefined)[]): Promise<ListResponse> {

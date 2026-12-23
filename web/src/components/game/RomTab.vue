@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { listGameRoms, downloadGameRomFile, type GameRomFile } from '@/api/client'
+import { listGameRoms, downloadGameRomFile, type GameRef, type GameRomFile } from '@/api/client'
 import { formatSize } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import { Gamepad2, Download } from 'lucide-vue-next'
 
-const props = defineProps<{ tag: string; id: number }>()
+const props = defineProps<{ game: GameRef }>()
 const { t } = useI18n()
 
 const files = ref<GameRomFile[]>([])
@@ -17,7 +17,7 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    files.value = await listGameRoms(props.tag, props.id)
+    files.value = await listGameRoms(props.game)
   } catch {
     error.value = t('game.loadRomsFailed')
   } finally {
@@ -27,7 +27,7 @@ async function load() {
 
 async function onDownload(f: GameRomFile) {
   try {
-    await downloadGameRomFile(props.tag, props.id, f.path, f.name)
+    await downloadGameRomFile(props.game, f.path, f.name)
   } catch { error.value = t('game.downloadFailed') }
 }
 
@@ -53,7 +53,7 @@ onMounted(load)
           <Gamepad2 class="h-4 w-4 text-accent" />
         </div>
         <div class="flex-1 min-w-0">
-          <div class="text-base font-semibold text-foreground truncate">{{ f.name }}</div>
+          <div class="text-base font-semibold text-foreground truncate max-sm:whitespace-normal max-sm:break-words">{{ f.name }}</div>
           <div class="text-sm text-foreground/60">{{ formatSize(f.size) || '-' }}</div>
         </div>
         <button

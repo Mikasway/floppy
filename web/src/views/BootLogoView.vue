@@ -106,7 +106,7 @@ onUnmounted(clearCustom)
 <template>
   <div class="mx-auto max-w-[1600px] p-6 space-y-6">
     <div class="flex items-center gap-3">
-      <Button variant="ghost" size="icon" @click="goBack">
+      <Button variant="ghost" size="icon" :aria-label="$t('common.back')" :title="$t('common.back')" @click="goBack">
         <ArrowLeft class="h-5 w-5" />
       </Button>
       <div class="flex-1 min-w-0">
@@ -134,7 +134,7 @@ onUnmounted(clearCustom)
       <input ref="input" type="file" accept=".bmp,image/bmp" class="hidden" @change="picked" />
       <p class="text-center text-sm text-muted-foreground">{{ $t('dashboard.bootLogoNote') }}</p>
       <p class="text-center text-sm">
-        <a :href="DOCS" target="_blank" rel="noopener" class="text-muted-foreground underline hover:text-foreground">{{ $t('dashboard.bootLogoDocs') }}</a>
+        <a :href="DOCS" target="_blank" rel="noopener" class="max-sm:inline-block max-sm:leading-[44px] text-muted-foreground underline hover:text-foreground">{{ $t('dashboard.bootLogoDocs') }}</a>
       </p>
       <p v-if="busy && waiting" class="text-sm text-muted-foreground">{{ $t('upload.waiting') }}</p>
       <p v-if="error" class="text-sm text-destructive">{{ error }}</p>

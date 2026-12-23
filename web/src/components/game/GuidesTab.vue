@@ -2,7 +2,7 @@
 import { onMounted, onActivated, onDeactivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { listGameGuides, downloadGameGuide, deleteGameGuide, type GameFile } from '@/api/client'
+import { listGameGuides, downloadGameGuide, deleteGameGuide, type GameFile, type GameRef } from '@/api/client'
 import { uploadGameGuide } from '@/api/gameUpload'
 import { uploadErrorText } from '@/lib/uploadError'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
@@ -11,13 +11,13 @@ import { formatSize, formatRelativeTime as formatWhen } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import { BookOpen, Upload, Download, Trash2, Eye } from 'lucide-vue-next'
 
-const props = defineProps<{ tag: string; id: number }>()
+const props = defineProps<{ game: GameRef }>()
 const emit = defineEmits<{ changed: [] }>()
 const router = useRouter()
 const { t } = useI18n()
 
 function openGuide(f: GameFile) {
-  router.push({ name: 'guide-view', params: { tag: props.tag, id: props.id, file: f.name } })
+  router.push({ name: 'guide-view', params: { tag: props.game.tag, id: props.game.id, file: f.name }, query: { rom: props.game.rom } })
 }
 
 const entries = ref<GameFile[]>([])
@@ -34,7 +34,7 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    entries.value = await listGameGuides(props.tag, props.id)
+    entries.value = await listGameGuides(props.game)
   } catch {
     error.value = t('game.loadGuidesFailed')
   } finally {
@@ -52,7 +52,7 @@ async function picked(event: Event) {
   busy.value = true
   uploadError.value = ''
   try {
-    await uploadGameGuide(props.tag, props.id, file)
+    await uploadGameGuide(props.game, file)
     await load()
     emit('changed')
   } catch (e) {
@@ -64,7 +64,7 @@ async function picked(event: Event) {
 
 async function onDownload(f: GameFile) {
   try {
-    await downloadGameGuide(props.tag, props.id, f.name)
+    await downloadGameGuide(props.game, f.name)
   } catch { error.value = t('game.downloadFailed') }
 }
 
@@ -74,7 +74,7 @@ async function onDelete(f: GameFile) {
   error.value = null
   uploadError.value = ''
   try {
-    await deleteGameGuide(props.tag, props.id, f.name)
+    await deleteGameGuide(props.game, f.name)
     await load()
     emit('changed')
   } catch {
@@ -111,18 +111,18 @@ onMounted(load)
       <div
         v-for="f in entries"
         :key="f.name"
-        class="flex items-center gap-3 px-4 py-3 rounded-lg border border-border bg-card"
+        class="flex flex-wrap sm:flex-nowrap items-center gap-3 max-sm:gap-y-1 px-4 py-3 rounded-lg border border-border bg-card"
       >
         <div class="flex items-center justify-center h-9 w-9 rounded-lg bg-accent/15 shrink-0">
           <BookOpen class="h-4 w-4 text-accent" />
         </div>
         <div class="flex-1 min-w-0">
-          <div class="text-base font-semibold text-foreground truncate">{{ f.name }}</div>
+          <div class="text-base font-semibold text-foreground truncate max-sm:whitespace-normal max-sm:break-words">{{ f.name }}</div>
           <div class="text-sm text-foreground/60">
             {{ formatSize(f.size) }}<template v-if="formatWhen(f.modified)"> &middot; {{ formatWhen(f.modified) }}</template>
           </div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0 max-sm:w-full max-sm:justify-end max-sm:-mb-2 max-sm:-mr-3">
           <button
             class="p-2 rounded text-foreground/70 hover:bg-muted hover:text-foreground disabled:opacity-40"
             :disabled="busy"

@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { fetchGameArt, deleteGameArt, deleteGame, getGame, renameGame, StaleListError, type GameDetail } from '@/api/client'
+import { fetchGameArt, deleteGameArt, deleteGame, getGame, getGames, renameGame, cartPath, refusalOf, StaleListError, type GameDetail, type GameRef } from '@/api/client'
 import { uploadGameArt } from '@/api/gameUpload'
 import { platformName, platformRoute } from '@/api/platforms'
 import { cartAspect } from '@/lib/coverMode'
 import { useCartImage } from '@/composables/useCartImage'
 import { confirm } from '@/lib/confirm'
+import { renamedGame } from '@/lib/renamedGame'
 import { uploadErrorText } from '@/lib/uploadError'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
-import { toast } from '@/lib/toast'
+import { renamedFrom } from '@/lib/staleGame'
+import { toast, toastState } from '@/lib/toast'
 import Button from '@/components/ui/Button.vue'
 import Modal from '@/components/ui/Modal.vue'
 import Dropdown from '@/components/ui/Dropdown.vue'
@@ -27,12 +29,13 @@ type TabKey = 'rom' | 'saves' | 'states' | 'guides'
 const TAB_KEYS: readonly TabKey[] = ['rom', 'saves', 'states', 'guides']
 
 const props = defineProps<{ tag: string; id: string; tab?: string }>()
-const romId = computed(() => Number(props.id))
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
 
 const game = ref<GameDetail | null>(null)
+/** What every ask is about: the game shown, never whichever is now at the place in the address. */
+const shown = computed<GameRef>(() => ({ tag: props.tag, id: game.value!.id, rom: game.value!.rom }))
 
 function backRoute() {
   const query = route.query.page ? { page: route.query.page } : {}
@@ -51,7 +54,7 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const uploadError = ref('')
 const hero = ref<HTMLElement | null>(null)
-const cartSrc = useCartImage(() => game.value?.cartUrl, hero)
+const cartSrc = useCartImage(() => game.value ? cartPath(game.value) : undefined, hero)
 const showDelete = ref(false)
 const purge = ref(false)
 const deleting = ref(false)
@@ -81,15 +84,25 @@ const tabs = computed(() => {
   ]
 })
 
+let lastLoad = 0
+
+/** The game the page is for, as soon as its file name is known: asked again after a failure. */
+let expected: string | undefined
+
 async function loadGame() {
+  const mine = ++lastLoad
   loading.value = true
   error.value = null
   try {
-    game.value = await getGame(props.tag, romId.value)
+    const read = await getGame(props.tag, Number(props.id), expected)
+    // Another game was opened meanwhile.
+    if (mine !== lastLoad) return
+    expected = read.rom
+    game.value = read
   } catch {
-    error.value = t('game.loadFailed')
+    if (mine === lastLoad) error.value = t('game.loadFailed')
   } finally {
-    loading.value = false
+    if (mine === lastLoad) loading.value = false
   }
 }
 
@@ -100,7 +113,12 @@ function onChanged() {
 }
 
 async function reloadRow() {
-  game.value = await getGame(props.tag, romId.value)
+  // A rename opened the new place of the game: it is being read already.
+  if (!game.value) return
+  const asked = shown.value
+  const read = await getGame(asked.tag, asked.id, asked.rom)
+  // Another game was opened meanwhile.
+  if (game.value?.rom === asked.rom) game.value = read
 }
 
 const labelInput = ref<HTMLInputElement | null>(null)
@@ -112,7 +130,7 @@ async function onLabelPicked(event: Event) {
   if (!file) return
   uploadError.value = ''
   try {
-    await uploadGameArt(props.tag, romId.value, file)
+    await uploadGameArt(shown.value, file)
     await reloadRow()
   } catch (e) {
     uploadError.value = uploadErrorText(e, t('game.artUploadFailed'))
@@ -126,21 +144,26 @@ async function onFetchArt() {
   uploadError.value = ''
   toast(t('game.fetchingLabel'), true)
   try {
-    const found = await fetchGameArt(props.tag, romId.value)
-    await reloadRow()
+    const found = await fetchGameArt(shown.value)
     toast(found ? t('game.fetchedLabel') : t('game.fetchNoLabel'))
-  } catch {
-    toast(t('game.fetchFailed'))
+  } catch (e) {
+    // The list is then shown, with its own message.
+    if (!(e instanceof StaleListError) || toastState.working) toast(t('game.fetchFailed'))
+    return
   } finally {
     fetching.value = false
   }
+  // The search is over, whatever comes of reading the game again.
+  await reloadRow().catch((e: unknown) => {
+    if (!(e instanceof StaleListError)) uploadError.value = t('game.loadFailed')
+  })
 }
 
 async function onDeleteArt() {
   if (!await confirm({ title: t('game.deleteBoxArtTitle'), confirmLabel: t('common.delete'), destructive: true })) return
   uploadError.value = ''
   try {
-    await deleteGameArt(props.tag, romId.value)
+    await deleteGameArt(shown.value)
     await reloadRow()
   } catch {
     error.value = t('game.artDeleteFailed')
@@ -150,10 +173,10 @@ async function onDeleteArt() {
 async function confirmDelete() {
   deleting.value = true
   try {
-    await deleteGame(props.tag, romId.value, game.value!.rom, purge.value)
+    await deleteGame(shown.value, purge.value)
     router.push(backRoute())
-  } catch (e) {
-    error.value = e instanceof StaleListError ? t('game.staleList') : t('game.deleteGameFailed')
+  } catch {
+    error.value = t('game.deleteGameFailed')
     deleting.value = false
     showDelete.value = false
   }
@@ -177,16 +200,67 @@ const actionItems = computed<DropdownItem[]>(() => {
 async function onRenameGame(newName: string) {
   uploadError.value = ''
   try {
-    await renameGame(props.tag, romId.value, newName)
-    await loadGame()
+    const from = shown.value
+    renamedFrom(from)
+    try {
+      await renameGame(from, newName)
+    } catch (e) {
+      renamedFrom(undefined)
+      throw e
+    }
+    await followRenamed(newName)
   } catch (e) {
+    if (e instanceof StaleListError && !left) {
+      toast(t('game.staleList'))
+      router.push(backRoute())
+      return
+    }
+    // The login page is shown, with why.
+    if (refusalOf(e)) return
     uploadError.value = uploadErrorText(e, t('game.renameGameFailed'))
   } finally {
     showRename.value = false
   }
 }
 
-onMounted(loadGame)
+let left = false
+onBeforeUnmount(() => { left = true })
+
+/** Its new name may have moved it in the list. Back to the list rather than show another game. */
+async function followRenamed(newName: string) {
+  const from = shown.value
+  const list = await getGames(from.tag).catch((e: unknown) => {
+    if (refusalOf(e)) throw e
+    return null
+  })
+  if (left || game.value?.rom !== from.rom) return
+  const found = renamedGame(list?.games ?? [], from.rom, newName)
+  if (!found) {
+    toast(t('game.renamedInList'))
+    await router.push(backRoute())
+  } else if (found.id === from.id) {
+    if (found.rom === from.rom) renamedFrom(undefined)
+    expected = found.rom
+    await loadGame()
+  } else {
+    following = found.rom
+    await router.replace({ name: 'game', params: { ...route.params, id: found.id }, query: route.query })
+  }
+}
+
+/** The game the next address is for, when the page itself changes it. */
+let following: string | undefined
+
+watch(() => [props.tag, props.id], () => {
+  expected = following
+  following = undefined
+  game.value = null
+  loadGame()
+})
+onMounted(() => {
+  renamedFrom(undefined)
+  loadGame()
+})
 </script>
 
 <template>
@@ -260,10 +334,10 @@ onMounted(loadGame)
 
       <div class="mt-6">
         <keep-alive>
-          <RomTab v-if="activeTab === 'rom'" :tag="tag" :id="romId" />
-          <SavesTab v-else-if="activeTab === 'saves'" :tag="tag" :id="romId" @changed="onChanged" />
-          <StatesTab v-else-if="activeTab === 'states'" :tag="tag" :id="romId" :rom-name="game.rom" />
-          <GuidesTab v-else-if="activeTab === 'guides'" :tag="tag" :id="romId" @changed="onChanged" />
+          <RomTab v-if="activeTab === 'rom'" :game="shown" />
+          <SavesTab v-else-if="activeTab === 'saves'" :game="shown" @changed="onChanged" />
+          <StatesTab v-else-if="activeTab === 'states'" :game="shown" />
+          <GuidesTab v-else-if="activeTab === 'guides'" :game="shown" @changed="onChanged" />
                   </keep-alive>
       </div>
 
