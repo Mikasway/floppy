@@ -4,7 +4,8 @@
 # own volume in SLOT_GAME_FILTER (the note's third line).
 #
 #   Games/PORTS/<title>.port   one line, the game's id
-#   Games/PORTS/<id>/          its files, gptokeyb (the pad as a keyboard) and defaults/
+#   Games/PORTS/<id>/          its files, gptokeyb (the pad as a keyboard) and defaults/, what its
+#                              data folder holds when it starts
 #   Saves/PORTS/<id>/          its settings
 #
 # The id is only compared with the list below: nothing read from the card is run or used as a
@@ -28,7 +29,10 @@ id=
 IFS= read -r id < "$1"
 id="$(printf %s "$id" | tr -d '\r')"
 case "$id" in
-blobbyvolley2) game=blobby.aarch64 keys=blobby.gptk settings=blobby/config.xml ;;
+blobbyvolley2)
+	game=blobby.aarch64 keys=blobby.gptk
+	settings="blobby/config.xml blobby/inputconfig.xml"
+	;;
 *)
 	say "not a game Floppy knows: $1"
 	exit 1
@@ -37,31 +41,52 @@ esac
 DIR="$SD/Games/PORTS/$id"
 SAVES="$SD/Saves/PORTS/$id"
 DATA="$RUN/data"
-rm -rf "$DATA"
-cd "$DIR" && mkdir -p "$SAVES" "$RUN/lib" "$RUN/home" "$DATA/$(dirname "$settings")" || exit 1
-
-# The settings Floppy starts a game with, once: after that they are the player's.
-if [ -d defaults ]; then
-	(cd defaults && find . -type f) | while IFS= read -r f; do
-		[ -e "$SAVES/$f" ] && continue
-		mkdir -p "$SAVES/$(dirname "$f")" && cp "defaults/$f" "$SAVES/$f.new" \
-			&& mv -f "$SAVES/$f.new" "$SAVES/$f" || say "could not copy $f"
-	done
-fi
+cd "$DIR" || exit 1
 
 # Saves/ is written to from afar (the web page, another console), and a game looks in its data
 # folder before its own files: Blobby Volley 2 would run the Lua it finds there, a replay's rules
-# too. That folder is in /run, and the settings alone come from Saves/ and go back to it.
-# ALSA loads the libraries ~/.asoundrc names.
+# too. That folder is in /run, made anew from defaults/, and the settings alone come from Saves/
+# and go back to it. ALSA loads the libraries ~/.asoundrc names.
 export HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home" XDG_DATA_HOME="$DATA"
-if [ -f "$SAVES/$settings" ]; then
-	cp "$SAVES/$settings" "$DATA/$settings" || exit 1
+# No settings are this big, and /run is small: slot leaves its notes there.
+BIG=65536
+fill() {
+	rm -rf "$DATA"
+	mkdir -p "$RUN/lib" "$RUN/home" "$DATA" || return 1
+	[ ! -d defaults ] || cp -r defaults/. "$DATA/" || return 1
+	for f in $settings; do
+		[ -e "$SAVES/$f" ] || continue
+		if [ ! -f "$SAVES/$f" ]; then
+			say "$f is not a file: left out"
+			continue
+		fi
+		dd if="$SAVES/$f" of="$DATA/new" bs=$((BIG + 1)) count=1 2> /dev/null || return 1
+		if [ "$(wc -c < "$DATA/new")" -gt "$BIG" ]; then
+			say "$f is too big: left out"
+			rm -f "$DATA/new"
+			continue
+		fi
+		mkdir -p "$DATA/$(dirname "$f")" && mv -f "$DATA/new" "$DATA/$f" || return 1
+	done
+}
+if ! fill; then
+	say "no room for the game's settings"
+	rm -rf "$DATA"
+	exit 1
 fi
+# The settings the game changed, back on the card. One caught half-written waits for the next time.
 keep() {
-	[ -s "$DATA/$settings" ] || return 0
-	cmp -s "$DATA/$settings" "$SAVES/$settings" && return 0
-	mkdir -p "$SAVES/$(dirname "$settings")" && cp "$DATA/$settings" "$SAVES/$settings.new" \
-		&& mv -f "$SAVES/$settings.new" "$SAVES/$settings" || say "could not keep the settings"
+	for f in $settings; do
+		[ -s "$DATA/$f" ] || continue
+		cmp -s "$DATA/$f" "$SAVES/$f" && continue
+		if [ -d "$SAVES/$f" ] || [ -d "$SAVES/$f.new" ]; then
+			say "could not keep $f: a folder is in its place"
+			continue
+		fi
+		mkdir -p "$SAVES/$(dirname "$f")" && cp "$DATA/$f" "$SAVES/$f.new" \
+			&& cmp -s "$DATA/$f" "$SAVES/$f.new" && mv -f "$SAVES/$f.new" "$SAVES/$f" \
+			|| say "could not keep $f"
+	done
 }
 # PPSSPP's SDL alone, through a link: the glibc beside it is not the console's.
 ln -sf "$SYS/PPSSPP/lib/libSDL2-2.0.so.0" "$RUN/lib/libSDL2-2.0.so.0" || exit 1
@@ -112,8 +137,10 @@ stop() {
 	kill -9 "$1" 2> /dev/null
 }
 clean() {
-	trap - EXIT HUP INT TERM
+	trap - EXIT
+	trap '' HUP INT TERM
 	[ -n "$guard" ] && kill "$guard" 2> /dev/null
+	keep
 	stop "$played"
 	keep
 	[ -n "$pad" ] && kill -9 "$pad" 2> /dev/null
@@ -162,6 +189,8 @@ LD_LIBRARY_PATH="$LIBS" $LOADER "./$game" &
 played=$!
 (
 	while $SLEEP 10; do
+		# The lid and a held power button turn the console off without a word to this script.
+		keep > /dev/null 2>&1
 		empty || continue
 		say "battery at $left%: stopping the game"
 		: > "$RUN/empty"

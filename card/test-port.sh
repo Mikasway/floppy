@@ -139,6 +139,83 @@ game_gone "after a TERM"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings were lost after a TERM"
 [ ! -s "$TMP/calls" ] || fail "powered off after a TERM"
 
+# Both files the game keeps its settings in, the player's before the ones Floppy ships. What else
+# Floppy ships for its data folder is given to it and never lands in Saves.
+setup
+mkdir -p "$SAVES/blobby"
+echo keys > "$SAVES/blobby/inputconfig.xml"
+echo list > "$GAME/defaults/blobby/onlineserver.xml"
+game "cat \"\$XDG_DATA_HOME/blobby/inputconfig.xml\" \"\$XDG_DATA_HOME/blobby/onlineserver.xml\" > \"$TMP/seen\"
+echo mykeys > \"\$XDG_DATA_HOME/blobby/inputconfig.xml\""
+play || fail "a game with two settings files"
+[ "$(tr '\n' ' ' < "$TMP/seen")" = "keys list " ] || fail "the game was given: $(cat "$TMP/seen")"
+[ "$(cat "$SAVES/blobby/inputconfig.xml")" = mykeys ] || fail "the player's buttons were lost"
+[ ! -e "$SAVES/blobby/onlineserver.xml" ] || fail "a file that is not the player's went to Saves"
+
+# The lid or a held power button never tells this script: the settings reach the card during the game.
+setup
+rm -f "$TMP/port.pid"
+game 'exec sleep 8'
+play &
+shell=$!
+n=0
+until [ "$(cat "$SAVES/blobby/config.xml" 2> /dev/null)" = mine ]; do
+	n=$((n + 1))
+	[ "$n" -lt 50 ] || fail "the settings wait for the end of the game"
+	sleep 0.1
+done
+wait "$shell" || fail "the game whose settings were kept on the way"
+
+# Told twice to stop, while the game will not hear of it: it still ends its work.
+setup
+rm -f "$TMP/port.pid" "$TMP/pad.args"
+game 'trap "" TERM
+while :; do sleep 1; done'
+play &
+shell=$!
+n=0
+until [ -s "$TMP/port.pid" ] && [ -s "$TMP/pad.args" ]; do
+	n=$((n + 1))
+	[ "$n" -lt 100 ] || fail "the game to interrupt twice never started"
+	sleep 0.1
+done
+sleep 0.5
+kill "$(cat "$TMP/port.pid")"
+sleep 1
+kill "$(cat "$TMP/port.pid")"
+wait "$shell" && fail "a game interrupted twice passed for one that ended well"
+mixer_is 63 "after two TERMs"
+game_gone "after two TERMs"
+[ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings were lost after two TERMs"
+
+# A folder sent in the place of the settings: the game has the ones Floppy ships, and it is said.
+for odd in config.xml config.xml.new; do
+	setup
+	mkdir -p "$SAVES/blobby/$odd"
+	play || fail "a folder named $odd kept the game out"
+	[ "$(cat "$TMP/read")" = shipped ] || fail "no settings for the game beside a folder named $odd"
+	grep -q "could not keep" "$TMP/out.log" || fail "a folder named $odd lost the settings in silence"
+	[ -z "$(ls "$SAVES/blobby/$odd")" ] || fail "the settings went inside the folder $odd"
+done
+
+# Settings too big to be any: /run is small, and slot writes there.
+setup
+mkdir -p "$SAVES/blobby"
+head -c 65537 /dev/zero > "$SAVES/blobby/config.xml"
+play || fail "settings too big kept the game out"
+[ "$(cat "$TMP/read")" = shipped ] || fail "the game was given settings too big to be any"
+grep -q "too big" "$TMP/out.log" || fail "settings too big were left out in silence"
+
+# Its data folder cannot be made ready: nothing starts, and nothing stays in /run.
+setup
+rm -rf "$GAME/defaults" "$TMP/heard"
+mkdir -p "$GAME/defaults" "$SAVES/blobby"
+echo file > "$GAME/defaults/blobby"
+echo mine > "$SAVES/blobby/config.xml"
+play && fail "a game without its settings started"
+[ ! -e "$TMP/heard" ] || fail "the game ran without its data folder"
+[ ! -e "$TMP/run/slot-port/data" ] || fail "a data folder half made was left in /run"
+
 # No step to set: the mixer is left alone.
 setup
 for VOLUME in "" lcd1x "5;reboot"; do
