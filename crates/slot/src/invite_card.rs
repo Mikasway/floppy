@@ -200,7 +200,10 @@ pub fn draw_invite_card(out: &mut Vec<Draw>, faces: &InviteFaces, screen: (u32, 
     });
     let (x, y) = card_origin(screen);
     let (cw, ch) = (faces.card.w as f32, faces.card.h as f32);
-    tex(out, faces.card, x, y, cw, ch);
+    match text::pixel() {
+        true => slot_ui::draw_message_frame((x, y, cw, ch), None, 1.0, out),
+        false => tex(out, faces.card, x, y, cw, ch),
+    }
     let mid = x + cw / 2.0;
     if let Some((art, kind)) = faces.art {
         let scale = PLUG_SHOWN_H / PLUG_H as f32;

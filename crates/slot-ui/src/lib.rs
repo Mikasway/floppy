@@ -43,6 +43,7 @@ pub use label_shape::forget_label_dims;
 mod link_art;
 mod network_menu;
 mod list_parts;
+mod message_frame;
 mod check_list;
 pub use check_list::{check_box_face, CheckLine, CheckList, CHECK_BOX_X, CHECK_COUNT_EDGE, CHECK_LABEL_X};
 mod opening;
@@ -214,6 +215,10 @@ pub use shot_viewer::{
     PAN_KEY, PAN_TAP, SHOT_HINTS, TICK_SCALE,
 };
 pub use silhouette::{gb_silhouette, silhouette, GbShell};
+pub use message_frame::{
+    draw_message_frame, draw_middle_frame, message_detail_face, message_title_face, FRAME_BORDER,
+    FRAME_MARGIN, FRAME_PAD, FRAME_SIDE, TOP_FRAME_H, TOP_FRAME_Y,
+};
 pub use slot_chrome::{
     band_y, draw_empty_slot, draw_slot_back, draw_slot_front, draw_slot_title,
     ease, edge, housing, opening, recess, seated_rect, slot_name_y, SlotChrome, ALERT_PX, LIP_H,

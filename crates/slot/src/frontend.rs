@@ -1591,7 +1591,8 @@ impl Frontend {
             fraction: done as f32 / rebuild.total().max(1) as f32,
         };
         self.draws.clear();
-        screen.draw(self.session.app().canvas(), &mut self.draws);
+        let app = self.session.app();
+        screen.draw(app.canvas(), app.menu_ground(), &mut self.draws);
         compositor.draw_list(&self.draws);
         true
     }
@@ -1869,34 +1870,34 @@ impl UiFaces {
             update_legends: [false, true].map(|light| update_legends(footer_ink(light))),
             repair: prompt_faces(
                 vec![
-                    menu_face("Repair the SD card?"),
-                    menu_detail_face("Floppy restarts when it is done."),
+                    slot_ui::message_title_face("Repair the SD card?"),
+                    slot_ui::message_detail_face("Floppy restarts when it is done."),
                 ],
                 repair_legends,
             ),
             delete: prompt_faces(
                 vec![
-                    menu_face("Delete this save state?"),
-                    menu_detail_face("It cannot be brought back."),
+                    slot_ui::message_title_face("Delete this save state?"),
+                    slot_ui::message_detail_face("It cannot be brought back."),
                 ],
                 delete_legends,
             ),
             kid: crate::kid_prompt::kid_prompt_faces(),
             delete_shot: prompt_faces(
                 vec![
-                    menu_face("Delete this screenshot?"),
-                    menu_detail_face("It cannot be brought back."),
+                    slot_ui::message_title_face("Delete this screenshot?"),
+                    slot_ui::message_detail_face("It cannot be brought back."),
                 ],
                 delete_legends,
             ),
             reset: prompt_faces(
                 vec![
-                    menu_face("Reset all controls?"),
-                    menu_detail_face("Every button goes back to its default."),
-                    menu_face("Reset all shortcuts?"),
-                    menu_detail_face("Every shortcut goes back to its default."),
-                    menu_face("Reset all shelf keys?"),
-                    menu_detail_face("Every shelf key goes back to its default."),
+                    slot_ui::message_title_face("Reset all controls?"),
+                    slot_ui::message_detail_face("Every button goes back to its default."),
+                    slot_ui::message_title_face("Reset all shortcuts?"),
+                    slot_ui::message_detail_face("Every shortcut goes back to its default."),
+                    slot_ui::message_title_face("Reset all shelf keys?"),
+                    slot_ui::message_detail_face("Every shelf key goes back to its default."),
                 ],
                 |ink| prompt_legends(ink, "Cancel", "Reset"),
             ),
@@ -2052,8 +2053,8 @@ fn sync_gallery(app: &mut App, compositor: &mut Compositor, state: &mut Switcher
     let prompted = app.delete_shot_lines();
     if prompted != state.prompted {
         if let Some((title, detail)) = &prompted {
-            let t = menu_face(title);
-            let d = menu_detail_face(detail);
+            let t = slot_ui::message_title_face(title);
+            let d = slot_ui::message_detail_face(detail);
             let tid = upload_rgba(compositor, &mut state.prompt_title, t.w, t.h, &t.rgba);
             let did = upload_rgba(compositor, &mut state.prompt_detail, d.w, d.h, &d.rgba);
             app.set_delete_shot_text((tid, t.w, t.h), (did, d.w, d.h));
@@ -2847,12 +2848,12 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
     };
     let title = match app.update_headline() {
         true => slot_ui::headline_face(&title),
-        false => menu_face(&title),
+        false => slot_ui::message_title_face(&title),
     };
     let (tw, th) = (title.w, title.h);
     let mut faces = vec![(upload(compositor, &mut state.title, title), tw, th)];
     if !detail.is_empty() {
-        let detail = menu_detail_face(&detail);
+        let detail = slot_ui::message_detail_face(&detail);
         let (dw, dh) = (detail.w, detail.h);
         faces.push((upload(compositor, &mut state.detail, detail), dw, dh));
     }

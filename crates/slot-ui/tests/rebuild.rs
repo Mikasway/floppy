@@ -27,7 +27,7 @@ fn the_message_sits_in_the_middle_of_the_panel_whatever_its_shape() {
     };
     for canvas in [Canvas::FRAMED, Canvas { w: 640.0, h: 480.0 }] {
         let mut out = Vec::new();
-        screen.draw(canvas, &mut out);
+        screen.draw(canvas, None, &mut out);
         let (x, y) = stack_middle(&out);
         assert_eq!(x, canvas.w / 2.0, "off centre across a {canvas:?} canvas");
         assert_eq!(y, 240.0, "off centre down a {canvas:?} canvas");
