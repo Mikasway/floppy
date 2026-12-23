@@ -310,6 +310,8 @@ struct Unread {
     /// Which opening it was: a later one of the same game may have gone wrong again.
     opening: Arc<()>,
     root: PathBuf,
+    /// The card in when slot started, if that is known.
+    here: Option<Here>,
     platform: Platform,
     stem: String,
     file: File,
@@ -324,6 +326,9 @@ impl Unread {
 
     /// It reads again, or is no longer there. A card pulled out says nothing of it.
     fn over(&self) -> bool {
+        if self.here.as_ref().is_some_and(Here::gone) {
+            return false;
+        }
         let read = match self.file {
             File::Sav => persist::read_sav(&self.root, self.platform, &self.stem),
             File::Resume(core) => persist::read_resume(&self.root, self.platform, core, &self.stem),
@@ -359,6 +364,10 @@ impl HeldSaves {
             .into_iter()
             .flat_map(|kept| self.take_back(kept, root))
             .collect();
+        // All of them before any is seen to: the shelter forgets what is not said here.
+        for (platform, stem, core) in &ahead {
+            self.set_ahead(*platform, *core, stem, true);
+        }
         // Once all are back: a resume state may say that the card's is newer than it.
         for (platform, stem, core) in ahead {
             self.set_ahead(platform, core, &stem, true);
@@ -484,6 +493,7 @@ impl HeldSaves {
         let unread = Unread {
             opening: Arc::new(()),
             root: root.to_owned(),
+            here: self.here(),
             platform,
             stem: stem.to_owned(),
             file,
@@ -553,6 +563,7 @@ impl HeldSaves {
         };
         let all: Vec<_> = {
             let inner = self.lock();
+            shelter.no_longer_ahead(&inner.ahead);
             let held = inner.held.iter().map(|h| h.kept(&inner.ahead));
             held.chain(inner.to_copy.iter().map(|h| Kept {
                 kind: match h.file {
@@ -1846,51 +1857,104 @@ mod tests {
         }
     }
 
-    /// The card's identity cannot be read: the word is still heard, but not that the state is
-    /// too old, which would come back at each start.
+    /// [`started_then_sent`], the state sent then known to be older than the save, and the card's
+    /// identity one that cannot be read.
+    fn ahead_with_no_identity(d: &Path) -> PathBuf {
+        let root = d.join("card");
+        let (held, card) = started_then_sent(d);
+        assert!(held.retry(&card));
+        held.set_ahead(GBA, Core::Mgba, "Emerald", true);
+        held.shelter();
+        let id = root.join("Config/card-id.txt");
+        std::fs::remove_file(&id).unwrap();
+        std::fs::create_dir(&id).unwrap();
+        root
+    }
+
+    /// What the game starts from at this start, by its first byte.
+    fn loaded(held: &HeldSaves, root: &Path, card: &CardWrites) -> Option<u8> {
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", card), None);
+        match held.ahead(GBA, Core::Mgba, "Emerald") {
+            true => None,
+            false => resume(root).map(|s| s[0]),
+        }
+    }
+
+    /// The card's identity cannot be read: the word is heard whole, and what is loaded is not
+    /// the state known to be older than the save.
     #[test]
     fn a_card_that_cannot_say_which_it_is_keeps_its_state_to_copy() {
         let d = tempfile::tempdir().unwrap();
-        let root = d.path().join("card");
-        let (held, card) = started_then_sent(d.path());
-        assert!(held.retry(&card));
-        held.set_ahead(GBA, Core::Mgba, "Emerald", true);
-        held.shelter();
-        drop(held);
-        let id = root.join("Config/card-id.txt");
-        std::fs::remove_file(&id).unwrap();
-        std::fs::create_dir(&id).unwrap();
-        let (held, _) = started(d.path());
-        assert!(held.unseen(GBA, Core::Mgba, "Emerald"));
-        assert!(!held.ahead(GBA, Core::Mgba, "Emerald"));
-        assert_eq!(resume(&root), Some(vec![4; 64]));
+        let root = ahead_with_no_identity(d.path());
+        for _ in 0..2 {
+            let (held, card) = started(d.path());
+            assert_eq!(loaded(&held, &root, &card), None);
+            assert!(resumes_kept(&root).contains(&(64, 4)));
+        }
     }
 
-    /// TEMP: each start of a card whose identity cannot be read.
+    /// That the state is too old is said of that one only, not of those the game writes next.
     #[test]
-    fn temp_a_game_goes_on_from_its_own_state_at_each_start() {
+    fn a_game_goes_on_from_its_own_state_at_each_start() {
+        let d = tempfile::tempdir().unwrap();
+        let root = ahead_with_no_identity(d.path());
+        let mut all = Vec::new();
+        for state in [10, 11, 12] {
+            let (held, card) = started(d.path());
+            all.push(loaded(&held, &root, &card));
+            held.write(job(&root, 1, Resume::Write(vec![state; 64])), &card);
+        }
+        assert_eq!(all, [None, Some(10), Some(11)]);
+    }
+
+    /// The old state could not be copied, so it is still there: still known to be too old.
+    #[test]
+    fn a_state_too_old_left_on_a_card_with_no_identity_is_so_at_the_next_start() {
+        let d = tempfile::tempdir().unwrap();
+        let root = ahead_with_no_identity(d.path());
+        let (copies, away) = (root.join("Backups"), d.path().join("copies"));
+        std::fs::rename(&copies, &away).unwrap();
+        std::fs::write(&copies, b"").unwrap();
+        for _ in 0..2 {
+            let (held, card) = started(d.path());
+            assert_eq!(resume(&root), Some(vec![4; 64]));
+            assert_eq!(loaded(&held, &root, &card), None);
+        }
+        std::fs::remove_file(&copies).unwrap();
+        std::fs::rename(&away, &copies).unwrap();
+        let (held, card) = started(d.path());
+        assert_eq!(resume(&root), None);
+        assert_eq!(loaded(&held, &root, &card), None);
+    }
+
+    /// The power goes at the first of two games: neither state is taken for a good one.
+    #[test]
+    fn a_cut_at_one_game_does_not_forget_that_anothers_state_is_too_old() {
         let d = tempfile::tempdir().unwrap();
         let root = d.path().join("card");
-        let (held, card) = started_then_sent(d.path());
-        assert!(held.retry(&card));
-        held.set_ahead(GBA, Core::Mgba, "Emerald", true);
+        std::fs::create_dir_all(root.join("Config")).unwrap();
+        let (held, _) = started(d.path());
+        for stem in ["Emerald", "Ruby"] {
+            persist::write_sav(&root, GBA, stem, &[1; 32]).unwrap();
+            persist::write_resume(&root, GBA, Core::Mgba, stem, &[4; 64]).unwrap();
+            held.saw(GBA, stem, Some(&[1; 32]));
+            held.mark_unseen(GBA, Core::Mgba, stem);
+            held.set_ahead(GBA, Core::Mgba, stem, true);
+        }
         held.shelter();
         drop(held);
         let id = root.join("Config/card-id.txt");
         std::fs::remove_file(&id).unwrap();
         std::fs::create_dir(&id).unwrap();
-        let mut loaded = Vec::new();
-        for state in [10, 11, 12] {
-            let (held, card) = started(d.path());
-            let from = held.resume(GBA, Core::Mgba, "Emerald", &card);
-            assert_eq!(from, None);
-            loaded.push(match held.ahead(GBA, Core::Mgba, "Emerald") {
-                true => None,
-                false => resume(&root).map(|s| s[0]),
-            });
-            held.write(job(&root, 1, Resume::Write(vec![state; 64])), &card);
+        CUT.set(true);
+        let cut = std::panic::catch_unwind(|| started(d.path()));
+        CUT.set(false);
+        assert!(cut.is_err());
+        started(d.path());
+        for stem in ["Emerald", "Ruby"] {
+            let there = persist::read_resume(&root, GBA, Core::Mgba, stem).unwrap();
+            assert_eq!(there, None, "{stem}");
         }
-        assert_eq!(loaded, [None, Some(10), Some(11)]);
     }
 
     /// Pulled out, the folder it was on may hold a file of the same name: the alarm stays.

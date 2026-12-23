@@ -10,7 +10,7 @@ S1 : reprise retenue. S2 : reprise envoyée sur la carte, jamais vue par le jeu.
 - [x] Carte retirée ou lecture en erreur : jamais « rien de nouveau »
 - [x] F4 : garde root du test du fichier illisible
 - [x] Relectures (reviewer, sécurité, erreurs silencieuses), 2 tours
-- [ ] Suites complètes, PR, CI
+- [x] Suites complètes, PR 75 (résultats dans le retour au pilote)
 
 ## Décisions
 - 2026-12-23 M1 tel qu'écrit (branche `outdated()` du nouvel essai) ne se reproduit pas : f53aeeeb pose déjà la marque (test `a_save_and_a_resume_state_sent_together_do_not_cost_the_state`, vert sur la base). Variante ouverte, corrigée : seule la sauvegarde est retenue, la carte reçoit sauvegarde et reprise.
@@ -36,13 +36,16 @@ S1 : reprise retenue. S2 : reprise envoyée sur la carte, jamais vue par le jeu.
   - marque illisible : ni alarme ni place prise à une sauvegarde abîmée ; impossible à renommer : ne ferme plus l'abri ; carte sans identité : la marque impose la copie, pas le retrait.
 - 2026-12-23 limites : carte échangée contre une autre pendant la partie (seul le montage est relu, pas l'identité) ; aucune carte vue au démarrage : un retrait n'est pas remarqué ; retrait entre le contrôle et l'écriture.
 
-## Tour 3 borné (relecture du pilote de ef3d5ddf..76ecd1ff), EN COURS, WIP avant migration
-Rien de ce tour n'a été compilé ni exécuté : ni les tests ci-dessous, ni l'essai m3.
-- [ ] m1 `Shelter::keep` : ne pas retirer un `.unseen` tant que la marque du même jeu et du même cœur n'est pas écrite. Test écrit : `a_state_to_copy_that_keeps_its_old_name_closes_nothing` compte les `.unseen`. Piste : noter dans `OnDisk` l'identité de la marque (`name_of("", kept)`) et la comparer dans `unsafe_bytes`. Limite à vérifier : le fichier gardé porte l'ancienne identité de carte ; après une coupure avant sa réécriture, `take_in` ne l'écoute pas.
-- [ ] m2 `Shelter::take_in`, marque illisible : `out.miss(None, UNREADABLE)`, garder le nom à part (pas dans `unread`, qui mène à `.damaged`), puis au `keep()` suivant réécrire ou retirer le fichier. `keep()` sort trop tôt quand tout est vide. Test écrit : `a_state_to_copy_that_does_not_read_is_said_once`.
-- [ ] m3 `ahead` sans identité de carte. Le code contient un ESSAI de la règle du pilote (`ahead` ignoré si la reprise a déjà une copie). Le test `temp_a_game_goes_on_from_its_own_state_at_each_start` doit dire si le jeu perd sa reprise à chaque démarrage : c'est attendu, car le fichier de marque reste et chaque nouvelle reprise n'a pas encore de copie. Si oui, NE PAS livrer : poser la question. Proposition : une fois la marque appliquée, réécrire son fichier sans `ahead`. Ensuite, retirer le test `temp_` et faire dire à `a_card_that_cannot_say_which_it_is_keeps_its_state_to_copy` ce qui est chargé.
-- [ ] m4 `Unread::over` : porter `here` dans `Unread`, rendre `false` si `gone()`. Test écrit : `a_file_in_the_folder_a_card_was_mounted_on_does_not_end_its_alarm`.
-- [ ] Suites complètes slot, slot-ui, slot-store, clippy, CI.
+## Tour 3 borné (relecture du pilote de ef3d5ddf..76ecd1ff)
+Chaque correctif a eu son test rouge d'abord. Base c7e6a115 déjà intégrée (1df3a5a6).
+- [x] m1 `Shelter::keep` : un `.unseen` gardé sous son ancien nom reste tant que la marque du même jeu et du même cœur n'est pas écrite. Test : `a_state_to_copy_that_keeps_its_old_name_closes_nothing`.
+- [x] m2 marque illisible : alarme « copy unreadable », nom gardé à part, fichier réécrit ou retiré au `keep()` suivant. Test : `a_state_to_copy_that_does_not_read_is_said_once`.
+- [x] m3 carte sans identité ou contestée : décision du pilote, `ahead` appliqué une fois, puis la marque est réécrite sans lui (`Shelter::no_longer_ahead`). Réécrite seulement quand la vieille reprise est mise de côté ou remplacée : copie refusée ou coupure, elle reste « trop vieille » au démarrage suivant. Tests : `a_game_goes_on_from_its_own_state_at_each_start` (l'ancien `temp_`), `a_card_that_cannot_say_which_it_is_keeps_its_state_to_copy`, `a_state_too_old_left_on_a_card_with_no_identity_is_so_at_the_next_start`, `a_cut_at_one_game_does_not_forget_that_anothers_state_is_too_old`.
+- [x] m4 `Unread::over` : carte sortie, l'alarme reste. Test : `a_file_in_the_folder_a_card_was_mounted_on_does_not_end_its_alarm`.
+
+Limites connues, non corrigées :
+- m1 : le fichier gardé porte l'ancienne identité de carte. Coupure avant sa réécriture : le démarrage suivant le prend pour celui d'une autre carte et ne l'écoute pas.
+- m2 : sans identité de carte, rien n'est retiré de l'abri : une marque illisible est redite à chaque démarrage. Une marque illisible d'une autre carte est retirée aussi, rien ne dit à qui elle est.
 
 À inscrire, sans corriger (relecture du pilote) :
 - P1 `save_backup.rs` 34 et 183, `or_undone` : sous Linux, une copie neuve est supprimée quand `syncfs` signale une erreur. Piste : l'écarter sous un autre nom.

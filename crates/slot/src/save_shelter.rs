@@ -152,6 +152,12 @@ impl OnDisk {
         self.head == head && (Arc::ptr_eq(&self.bytes, &kept.bytes) || self.bytes == kept.bytes)
     }
 
+    /// The card it was kept for.
+    fn card(&self) -> &str {
+        let line = self.head.lines().next().unwrap_or_default();
+        line.strip_prefix("card ").unwrap_or_default()
+    }
+
     fn is_state(&self) -> bool {
         ["resume", ASIDE_STATE]
             .iter()
@@ -186,6 +192,11 @@ pub struct Shelter {
     others: Vec<Other>,
     /// Files that did not read: moved away before another takes their name.
     unread: BTreeSet<String>,
+    /// The same for a [`Kind::Unseen`]: written over, or let go.
+    unread_words: BTreeSet<String>,
+    /// Those that said a state is too old and stay under the name they had, each with the card
+    /// it is for: see [`Self::no_longer_ahead`].
+    said_ahead: Vec<(String, String, Kept)>,
     /// This card's, given or not an identity the card itself never got.
     nameless: Vec<(String, Kept)>,
     /// Games more than one card kept a different version of, that would each pass for this
@@ -238,6 +249,8 @@ impl Shelter {
             ours: BTreeMap::new(),
             others: Vec::new(),
             unread: BTreeSet::new(),
+            unread_words: BTreeSet::new(),
+            said_ahead: Vec::new(),
             nameless: Vec::new(),
             contested: BTreeSet::new(),
             mounted: place.mounted,
@@ -307,8 +320,10 @@ impl Shelter {
         let file = match std::fs::read(path) {
             Ok(file) => file,
             Err(e) if only_a_word => {
-                // No save is missing for it, and the next one may be written over it.
+                // Which state it was for is not known: one may be loaded that is too old.
                 eprintln!("slot: shelter: {}: {e}", path.display());
+                self.unread_words.insert(name);
+                out.miss(None, UNREADABLE);
                 return true;
             }
             Err(e) => {
@@ -318,7 +333,7 @@ impl Shelter {
                 return true;
             }
         };
-        let Some((card, copied, mut kept)) = parse(&file) else {
+        let Some((card, copied, kept)) = parse(&file) else {
             if only_a_word {
                 // It has nothing to give back, and must not push out a damaged save.
                 eprintln!("slot: shelter: {}: damaged, let go", path.display());
@@ -356,16 +371,10 @@ impl Shelter {
         let state = kept.kind.is_state();
         let what = match kept.kind {
             Kind::Unseen(_) => {
-                // This very card's, as far as can be told: a copy too many costs less. Not that
-                // the state is too old: this file stays, and would say it of the next ones too.
+                // This very card's, as far as can be told: a copy too many costs less.
                 if (self.card.is_none() || contested) && self.goes_with_the_card(&kept) {
-                    if let Kind::Unseen(core) = kept.kind {
-                        let name = format!("States/{}/{}/{}/resume.state", kept.platform.dir_name(), core.as_str(), kept.stem);
-                        let from = self.root.join(&name);
-                        let (all, _) = save_backup::copies(&self.root, save_backup::BACKUPS, &name);
-                        if all.iter().any(|c| save_backup::same_file(&from, &c.path).unwrap_or(false)) {
-                            kept.ahead.clear();
-                        }
+                    if !kept.ahead.is_empty() {
+                        self.said_ahead.push((name, card, kept.clone()));
                     }
                     out.kept.push(kept);
                 }
@@ -487,13 +496,35 @@ impl Shelter {
         std::fs::rename(&from, from.with_extension(DAMAGED))
     }
 
+    /// `ahead` is what is still too old on the card. A file that says it of another state, and
+    /// stays, must not say it again of the ones the game writes next.
+    pub fn no_longer_ahead(&mut self, ahead: &[(Platform, String, Core)]) {
+        let dir = &self.dir;
+        self.said_ahead.retain_mut(|(name, card, kept)| {
+            let is = |core| (kept.platform, kept.stem.clone(), core);
+            if kept.ahead.iter().any(|core| ahead.contains(&is(*core))) {
+                return true;
+            }
+            let word = Kept {
+                ahead: Vec::new(),
+                ..kept.clone()
+            };
+            let file = whole(&head(card, &[], &word), &word.bytes);
+            let written = atomic_write(&dir.join(&*name), &file);
+            if let Err(e) = &written {
+                eprintln!("slot: shelter: {name}: {e}");
+            }
+            written.is_err()
+        });
+    }
+
     /// Makes what is kept for this card be `all`. Whether each is safe there.
     pub fn keep(&mut self, all: &[Kept]) -> Vec<bool> {
         let Some(card) = self.card.clone() else {
             self.let_go_landed();
             return vec![false; all.len()];
         };
-        if all.is_empty() && self.ours.is_empty() {
+        if all.is_empty() && self.ours.is_empty() && self.unread_words.is_empty() {
             return Vec::new();
         }
         let names: Vec<_> = all.iter().map(|k| name_of(&card, k)).collect();
@@ -546,14 +577,26 @@ impl Shelter {
                 Err(e) => eprintln!("slot: shelter: {}: {e}", sav_name(kept)),
             }
         }
-        // One that changed its name here and found no room keeps the file it had.
-        let unsafe_bytes = |file: &OnDisk| {
-            (0..all.len()).any(|i| !safe[i] && Arc::ptr_eq(&all[i].bytes, &file.bytes))
+        // Said once: it is gone, or written over, unless it still waits for that.
+        for name in std::mem::take(&mut self.unread_words) {
+            let at = names.iter().position(|n| *n == name);
+            if !at.map_or_else(|| self.remove(&name), |i| safe[i]) {
+                self.unread_words.insert(name);
+            }
+        }
+        // One that changed its name here and found no room keeps the file it had. A word has no
+        // bytes to be known by: it is by the name it had.
+        let keeps = |kept: &Kept, name: &str, file: &OnDisk| match kept.kind {
+            Kind::Unseen(_) => name == name_of(file.card(), kept),
+            _ => Arc::ptr_eq(&kept.bytes, &file.bytes),
+        };
+        let still_wanted = |name: &str, file: &OnDisk| {
+            (0..all.len()).any(|i| !safe[i] && keeps(&all[i], name, file))
         };
         let gone: Vec<_> = self
             .ours
             .iter()
-            .filter(|(name, file)| !names.contains(*name) && !unsafe_bytes(file))
+            .filter(|(name, file)| !names.contains(*name) && !still_wanted(name, file))
             .map(|(name, _)| name.clone())
             .collect();
         if gone.is_empty() {

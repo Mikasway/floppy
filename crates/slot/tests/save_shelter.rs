@@ -12,7 +12,7 @@ use slot::audio::StubSink;
 use slot::card_log::CardWrites;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
-use slot::save_shelter::{mounted_from, mounted_in, Place};
+use slot::save_shelter::{mounted_from, mounted_in, Place, Shelter};
 use slot::server::Space;
 use slot::session::Session;
 use slot_input::Action;
@@ -1417,7 +1417,11 @@ fn two_cards_from_the_same_save_lose_neither_when_one_is_no_longer_known() {
     assert_eq!(held.missing().unwrap().cause, "in Backups/saves");
     let copies = kept(a.root());
     assert!(copies.contains(&of_a.to_vec()) && copies.contains(&of_b.to_vec()));
-    assert_eq!(sav(a.root()), Some(good.clone()), "one of the two was picked");
+    assert_eq!(
+        sav(a.root()),
+        Some(good.clone()),
+        "one of the two was picked"
+    );
     drop(held);
     // The other card still gets its own.
     unblock(b.root(), "Backups");
