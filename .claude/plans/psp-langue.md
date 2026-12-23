@@ -12,7 +12,7 @@ Base : console-build 3dc5f0f3. Branche : claude/psp-langue-dbcc. Cadrage : brief
 - [x] Test dans `card/test-psp.sh`, rouge avant le correctif
 - [x] `card/System/external/psp-language.sh`, appelé par `psp.sh` avant chaque lancement
 - [x] `card/LISEZMOI.txt`
-- [x] Suites : test-psp, coresave, led, lid verts ; slotlink rouge sous charge, vert seul ; slot-ui 727/0 dont i18n_po. launch et repair non conclus sur ce PC (bloqués ; scripts et tests identiques à la base)
+- [x] Suites : test-psp, coresave, led, lid verts ; slotlink rouge sous charge, vert seul ; slot-ui 727/0 dont i18n_po. repair rouge deux fois sur ce PC (« a hung unmount did not reboot »), launch interrompu après 20 min sans conclure ; scripts et tests des deux identiques à la base, qui n’a pas été rejouée
 - [x] Review r1 : sécurité PASS ; reviewer 2 mineurs (copie des réglages livrés non atomique, garde sans test) corrigés, pas de round 2 dû
 - [x] PR #71 vers console-build, CI verte (pas de merge)
 
