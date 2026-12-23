@@ -60,8 +60,19 @@ If slot says "Please switch to gpSP", the game needs the wireless adapter. Chang
 - The game keeps running behind menus. Pausing one device would freeze the other.
 - Fast-forward, rewind, loading states and opening the state switcher are all disabled.
 - A badge shows whether you're Hosting or Joined.
-- If the other device goes quiet for 2 seconds, the link ends.
+- If the other device goes quiet for 2 seconds, the link ends. slot says "The cable came loose" or "Lost the connection".
 - If the other player ends the link, you'll see "Your friend unplugged".
+
+## Your save during a link
+
+- When the link starts, slot writes your save to the card and keeps a copy of it in `Backups/link`, in a folder named after the day. If a trade goes wrong, that copy is your save from before the link.
+- While you're linked, a save you make in the game reaches the card within 5 seconds.
+- When the link ends, slot writes your save and your resume state at once.
+- If slot adds "Your save is safe" under the message, it has read your save back from the card. Without that line, the save could not be checked. A game with no save never shows it.
+- Rewind starts from nothing after a link. You can't rewind back into a trade.
+- Undoing a state load or a reset from before the link is no longer offered once you link.
+
+slot never deletes the copies in `Backups/link`. Remove old ones from a computer when you no longer need them.
 
 ## Link messages
 
@@ -70,8 +81,10 @@ If slot says "Please switch to gpSP", the game needs the wireless adapter. Chang
 | This device has no Wi-Fi | Wi-Fi hardware could not be detected. Ensure your device has Wi-Fi. |
 | The radio did not come up, Check logs | Wi-Fi didn't start on this device. Try again. If it keeps happening, please file an issue on GitHub with `Logs/slot.log` attached. See [Troubleshooting](troubleshooting.md) for more steps. |
 | No one joined, try again | The host waited and nobody joined, or Join found no host. |
-| The cable came loose | A cable link connected, then dropped. |
-| Lost the connection | A wireless adapter link connected, then dropped. |
+| The cable came loose | A cable link dropped, while connecting or during play. |
+| Lost the connection | A wireless adapter link dropped, while connecting or during play. |
+| Your friend unplugged | The other player ended the link. |
+| Your save is safe | Shown under one of the three messages above. slot wrote your save when the link ended and read it back from the card. |
 | BIOS does not match | One device has a `gba_bios.bin` and the other doesn't. The link ends. |
 | Please switch to mGBA | The game is on Gambatte, which can't link. Change the emulator with <kbd>START</kbd> on the shelf. |
 | Please switch to gpSP | The game needs the wireless adapter, or only links on gpSP. |

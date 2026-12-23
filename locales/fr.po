@@ -1245,6 +1245,9 @@ msgstr "Votre ami s'est déconnecté"
 msgid "Your phone"
 msgstr "Votre téléphone"
 
+msgid "Your save is safe"
+msgstr "Votre sauvegarde est intacte"
+
 msgid "Zip could not be read"
 msgstr "Zip illisible"
 

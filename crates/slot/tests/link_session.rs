@@ -245,7 +245,7 @@ fn a_live_session_refuses_a_switcher_pick_even_when_one_exists() {
 }
 
 #[test]
-fn a_live_session_refuses_to_undo_a_load() {
+fn a_link_drops_the_offer_to_undo_a_load() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let r = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
     r.push(&[7u8; 64], b"png", "2026-08-09_00-00-00").unwrap();
@@ -258,19 +258,21 @@ fn a_live_session_refuses_to_undo_a_load() {
     *loaded.lock().unwrap() = None;
 
     a.begin_link(0);
-    a.undo(a.now());
-
     assert!(
-        a.refusal_active(a.now()),
-        "undoing a load must be refused during a session, the same hazard load_file guards"
+        !a.undo_available(a.now()),
+        "a state from before the link is still on offer"
     );
+    a.undo(a.now());
     assert!(
         loaded.lock().unwrap().is_none(),
         "the core must not have been moved to the prior state"
     );
+
+    a.end_link();
+    a.undo(a.now());
     assert!(
-        a.undo_available(a.now()),
-        "a refused undo must not consume the offer"
+        loaded.lock().unwrap().is_none(),
+        "the link over, undo brought back a state from before it"
     );
 }
 

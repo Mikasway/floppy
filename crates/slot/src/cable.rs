@@ -13,6 +13,12 @@ const KIND_READY: u8 = 3;
 
 const CHUNK: usize = 60_000;
 
+/// The largest state a joiner takes from the wire. A longer one is dropped whole.
+pub const MAX_STATE_BYTES: usize = 16 * 1024 * 1024;
+
+/// How far past the frame being run a button mask may be stamped.
+pub const MASK_WINDOW: u64 = 600;
+
 pub fn encode(frame: u64, mask: ButtonMask) -> [u8; PACKET] {
     let mut out = [0u8; PACKET];
     out[0] = KIND_MASK;
@@ -60,6 +66,8 @@ pub struct Cable {
     primed: bool,
     incoming: Vec<u8>,
     complete: bool,
+    /// No state is taken from the wire: this is the host, or the one state came or was dropped.
+    closed: bool,
     peer_ready: bool,
 }
 
@@ -76,6 +84,7 @@ impl Cable {
             primed: player == 0,
             incoming: Vec::new(),
             complete: false,
+            closed: player == 0,
             peer_ready: player != 0,
         }
     }
@@ -124,13 +133,8 @@ impl Cable {
                 self.peer_ready = true;
                 return true;
             }
-            Some(&KIND_STATE) => {
-                self.incoming.extend_from_slice(&buf[1..]);
-                return true;
-            }
-            Some(&KIND_STATE_END) => {
-                self.incoming.extend_from_slice(&buf[1..]);
-                self.complete = true;
+            Some(&kind @ (KIND_STATE | KIND_STATE_END)) => {
+                self.take_chunk(&buf[1..], kind == KIND_STATE_END);
                 return true;
             }
             _ => {}
@@ -138,11 +142,28 @@ impl Cable {
         let Some((frame, mask)) = decode(buf) else {
             return false;
         };
-        if frame < self.frame {
+        if frame < self.frame || frame > self.frame.saturating_add(MASK_WINDOW) {
             return false;
         }
         self.remote.insert(frame, mask);
         true
+    }
+
+    /// A piece of the host's state, read and dropped once no state is taken any more.
+    fn take_chunk(&mut self, chunk: &[u8], last: bool) {
+        if self.closed {
+            return;
+        }
+        if self.incoming.len() + chunk.len() > MAX_STATE_BYTES {
+            self.incoming = Vec::new();
+            self.closed = true;
+            return;
+        }
+        self.incoming.extend_from_slice(chunk);
+        if last {
+            self.complete = true;
+            self.closed = true;
+        }
     }
 
     pub fn ready(&self) -> Option<(ButtonMask, ButtonMask)> {

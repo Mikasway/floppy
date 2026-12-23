@@ -738,7 +738,7 @@ impl Worker {
                 // A state loaded, a reset or new cheats: the game's timeline jumps, and a
                 // rollback must never cross back over it.
                 let jumps = matches!(cmd, Cmd::Load(_) | Cmd::Reset | Cmd::SetCheats(_));
-                self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link);
+                self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link, &rewind);
                 if jumps {
                     preempt.clear();
                 }
@@ -756,6 +756,10 @@ impl Worker {
                                 eprintln!("slot: cable: the host runs another GBA BIOS");
                                 self.shared.bios_mismatch.store(true, Ordering::Relaxed);
                             } else {
+                                // Refused first: a state the core takes in part is not this
+                                // console's game either.
+                                self.shared.sav_refused.store(true, Ordering::Release);
+                                self.shared.resume_refused.store(true, Ordering::Release);
                                 match core.unserialize(&state) {
                                     Ok(()) => {
                                         self.shared.cuts.fetch_add(1, Ordering::Relaxed);
@@ -763,8 +767,6 @@ impl Worker {
                                         "slot: cable: restored {} bytes, running the host's game",
                                         state.len()
                                     );
-                                        self.shared.sav_refused.store(true, Ordering::Release);
-                                        self.shared.resume_refused.store(true, Ordering::Release);
                                         c.prime();
                                         t.send(NETPACKET_RELIABLE, &cable::ready_packet());
                                     }
@@ -975,7 +977,7 @@ impl Worker {
                 self.frame_done(served);
 
                 since_snapshot += 1;
-                if cable.is_some()
+                if transport.is_some()
                     || speed == Speed::Fast
                     || !self.shared.recording.load(Ordering::Relaxed)
                 {
@@ -1048,7 +1050,7 @@ impl Worker {
                         }
                         Wait::Request => {
                             for cmd in self.cmds.try_iter() {
-                                self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link);
+                                self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link, &rewind);
                             }
                             continue;
                         }
@@ -1071,7 +1073,7 @@ impl Worker {
             }
         }
         for cmd in self.cmds.try_iter() {
-            self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link);
+            self.apply(cmd, core.as_mut(), &mut transport, &mut cable, &link, &rewind);
         }
         ring.set_muted(false);
         ring.set_idle(false);
@@ -1095,7 +1097,14 @@ impl Worker {
         transport: &mut Option<Box<dyn LinkChannel>>,
         cable: &mut Option<Cable>,
         link: &Link,
+        rewind: &RewindThread,
     ) {
+        // What a link trades is saved on the other console too: no rewinding across one.
+        // Nothing is taped while it lasts, so the tape is still empty when it ends.
+        if matches!(cmd, Cmd::BeginLink(..) | Cmd::BeginCable(..)) {
+            rewind.clear();
+            self.shared.rewind_fill.store(0, Ordering::Relaxed);
+        }
         match cmd {
             Cmd::Save(reply) => match core.serialize() {
                 Ok(state) => {
