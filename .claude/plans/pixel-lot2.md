@@ -11,7 +11,7 @@ Objectif : une seule empreinte de barre sur tous les écrans à pied de page, en
 - [x] 5. Mots courts, français et anglais.
 - [x] 6. Thème clair : claviers, mise à jour, questions.
 - [x] 7. Rendus et mesures dans art-work/pixel-lot2/.
-- [ ] 8. Suites complètes, clippy, relectures, PR vers console-build.
+- [x] 8. Suites complètes, clippy, relectures, PR vers console-build.
 
 ## Décisions
 - 2026-12-23 marge de 14 px partout, dans les deux styles : tout tient. Il reste 177 px par côté en 640 (bord 14, fente à 194, air 3).
