@@ -5,7 +5,7 @@
 #
 #   Games/PORTS/<title>.port   one line, the game's id
 #   Games/PORTS/<id>/          its files, gptokeyb (the pad as a keyboard) and defaults/
-#   Saves/PORTS/<id>/          its settings and saves
+#   Saves/PORTS/<id>/          its settings
 #
 # The id is only compared with the list below: nothing read from the card is run or used as a
 # path. crates/slot-store/src/port.rs holds the same list, and the files each game needs.
@@ -28,7 +28,7 @@ id=
 IFS= read -r id < "$1"
 id="$(printf %s "$id" | tr -d '\r')"
 case "$id" in
-blobbyvolley2) game=blobby.aarch64 keys=blobby.gptk ;;
+blobbyvolley2) game=blobby.aarch64 keys=blobby.gptk settings=blobby/config.xml ;;
 *)
 	say "not a game Floppy knows: $1"
 	exit 1
@@ -36,7 +36,9 @@ blobbyvolley2) game=blobby.aarch64 keys=blobby.gptk ;;
 esac
 DIR="$SD/Games/PORTS/$id"
 SAVES="$SD/Saves/PORTS/$id"
-cd "$DIR" && mkdir -p "$SAVES" "$RUN/lib" "$RUN/home" || exit 1
+DATA="$RUN/data"
+rm -rf "$DATA"
+cd "$DIR" && mkdir -p "$SAVES" "$RUN/lib" "$RUN/home" "$DATA/$(dirname "$settings")" || exit 1
 
 # The settings Floppy starts a game with, once: after that they are the player's.
 if [ -d defaults ]; then
@@ -47,9 +49,20 @@ if [ -d defaults ]; then
 	done
 fi
 
-# Saves/ is written to from afar (the web page, another console): the game keeps its settings
-# there and nothing else is looked for in it. ALSA loads the libraries ~/.asoundrc names.
-export HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home" XDG_DATA_HOME="$SAVES"
+# Saves/ is written to from afar (the web page, another console), and a game looks in its data
+# folder before its own files: Blobby Volley 2 would run the Lua it finds there, a replay's rules
+# too. That folder is in /run, and the settings alone come from Saves/ and go back to it.
+# ALSA loads the libraries ~/.asoundrc names.
+export HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home" XDG_DATA_HOME="$DATA"
+if [ -f "$SAVES/$settings" ]; then
+	cp "$SAVES/$settings" "$DATA/$settings" || exit 1
+fi
+keep() {
+	[ -s "$DATA/$settings" ] || return 0
+	cmp -s "$DATA/$settings" "$SAVES/$settings" && return 0
+	mkdir -p "$SAVES/$(dirname "$settings")" && cp "$DATA/$settings" "$SAVES/$settings.new" \
+		&& mv -f "$SAVES/$settings.new" "$SAVES/$settings" || say "could not keep the settings"
+}
 # PPSSPP's SDL alone, through a link: the glibc beside it is not the console's.
 ln -sf "$SYS/PPSSPP/lib/libSDL2-2.0.so.0" "$RUN/lib/libSDL2-2.0.so.0" || exit 1
 # For the game and gptokeyb alone: the tools this script calls keep the console's libraries.
@@ -102,6 +115,7 @@ clean() {
 	trap - EXIT HUP INT TERM
 	[ -n "$guard" ] && kill "$guard" 2> /dev/null
 	stop "$played"
+	keep
 	[ -n "$pad" ] && kill -9 "$pad" 2> /dev/null
 	loud
 	if [ -n "$lab" ]; then

@@ -91,6 +91,27 @@ grep -q "PPSSPP" "$TMP/path" && fail "PPSSPP's own glibc is in the game's way"
 play || fail "the second game"
 [ "$(cat "$TMP/read")" = mine ] || fail "the player's settings were written over"
 
+# What the game would run comes from its own files alone: its data folder is looked in first, and
+# a script, a replay (which carries rules) or a library sent to Saves is not there. It stays on the card.
+setup
+mkdir -p "$SAVES/blobby/scripts" "$SAVES/blobby/replays"
+echo evil > "$SAVES/blobby/scripts/bot.lua"
+echo evil > "$SAVES/blobby/api.lua"
+echo evil > "$SAVES/blobby/replays/one.bvr"
+mkdir -p "$TMP/run/slot-port/data/blobby/rules"
+echo evil > "$TMP/run/slot-port/data/blobby/rules/default.lua"
+game "(cd \"\$XDG_DATA_HOME\" && find . -type f) > \"$TMP/seen\""
+play || fail "a game with files sent to Saves"
+[ "$(cat "$TMP/seen")" = ./blobby/config.xml ] || fail "the game reads more than its settings: $(cat "$TMP/seen")"
+[ -f "$SAVES/blobby/scripts/bot.lua" ] && [ -f "$SAVES/blobby/api.lua" ] && [ -f "$SAVES/blobby/replays/one.bvr" ] \
+	|| fail "a file of the player's was removed"
+[ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not come back to Saves"
+
+# Settings the game left empty do not take the place of the player's.
+game ': > "$XDG_DATA_HOME/blobby/config.xml"'
+play || fail "a game that emptied its settings"
+[ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "empty settings took the place of the player's"
+
 game 'exit 3'
 play && fail "a game that failed passed for one that did not"
 mixer_is 63 "after a game that failed"
@@ -115,6 +136,7 @@ wait "$shell" && fail "an interrupted game passed for one that ended well"
 mixer_is 63 "after a TERM"
 pad_gone "after a TERM"
 game_gone "after a TERM"
+[ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings were lost after a TERM"
 [ ! -s "$TMP/calls" ] || fail "powered off after a TERM"
 
 # No step to set: the mixer is left alone.
@@ -150,6 +172,7 @@ play || true
 [ "$(tr '\n' ' ' < "$TMP/calls")" = "sync  rmmod 8821cs sync  poweroff  " ] || fail "powered off as: $(cat "$TMP/calls")"
 mixer_is 63 "before the power off"
 pad_gone "before the power off"
+[ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings were lost before the power off"
 
 # The same for a game that will not hear of it.
 setup
