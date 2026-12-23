@@ -33,5 +33,5 @@ Il faut Rust 1.96 (`rust-toolchain.toml`) et [Task](https://taskfile.dev) ; sous
 
 ## Où lire la suite
 - `README.md` : fonctions, traduction, développement, releases. `CHANGELOG.md` : versions de slot., le projet d'origine.
-- `.handoff/HANDOFF.md` : historique et pièges seulement, à revérifier dans le code. Ses accords, commandes et prochains pas sont périmés : ne pas les suivre.
+- `.handoff/HANDOFF.md` : la version suivie par git date du 18/12/2026 : historique et pièges seulement, à revérifier dans le code.
 - `.claude/plans/` : plans des lots. `tools/LAB.md` : débogage sur console. `cores/ppsspp/README.md` : PPSSPP.
