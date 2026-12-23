@@ -55,7 +55,7 @@ fill() {
 	mkdir -p "$RUN/lib" "$RUN/home" "$DATA" || return 1
 	[ ! -d defaults ] || cp -r defaults/. "$DATA/" || return 1
 	for f in $settings; do
-		[ -e "$SAVES/$f" ] || continue
+		[ -d "$SAVES/$f" ] || [ -s "$SAVES/$f" ] || continue
 		if [ ! -f "$SAVES/$f" ]; then
 			say "$f is not a file: left out"
 			continue
