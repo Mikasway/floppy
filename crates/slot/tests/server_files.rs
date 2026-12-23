@@ -434,6 +434,48 @@ fn a_label_sent_under_another_case_is_drawn_again_without_a_rescan() {
     server.stop();
 }
 
+/// What is in Games/PORTS runs as root: the page reads it and changes nothing there.
+#[test]
+fn the_ports_are_read_and_never_written() {
+    let (d, server) = start();
+    let p = server.port();
+    let game = d.path().join("Games/PORTS/blobbyvolley2");
+    std::fs::create_dir_all(&game).unwrap();
+    std::fs::create_dir_all(d.path().join("Games/GBA/blobbyvolley2")).unwrap();
+    std::fs::write(game.join("gptokeyb"), b"ours").unwrap();
+    std::fs::write(d.path().join("Games/GBA/evil.gba"), b"evil").unwrap();
+
+    for (top, up) in [("/api/roms", ""), ("/api/fs/card/Games", "Games/")] {
+        for ports in ["PORTS", "ports", "%50orts"] {
+            let dir = format!("{top}/{ports}/blobbyvolley2");
+            let file = format!("{dir}/gptokeyb");
+            assert_eq!(upload(p, &dir, "gptokeyb", b"evil").0, 403, "{dir}");
+            assert_eq!(upload(p, &format!("{top}/{ports}"), "x.port", b"evil").0, 403, "{dir}");
+            let resumed = format!("{dir}?upload&name=gptokeyb&size=4");
+            assert_eq!(call(p, "POST", &resumed, b"evil").0, 403, "{resumed}");
+            assert_eq!(call(p, "PUT", &format!("{dir}/new"), b"").0, 403, "{dir}");
+            assert_eq!(call(p, "DELETE", &file, b"").0, 403, "{file}");
+            assert_eq!(call(p, "DELETE", &format!("{top}/{ports}"), b"").0, 403, "{ports}");
+            let away = format!("{{\"to\":\"{up}PORTS/blobbyvolley2/old\"}}");
+            assert_eq!(call(p, "PATCH", &file, away.as_bytes()).0, 403, "{file}");
+        }
+        // Moved in from elsewhere, a file or a whole folder.
+        let into = format!("{{\"to\":\"{up}ports/blobbyvolley2/evil\"}}");
+        assert_eq!(call(p, "PATCH", &format!("{top}/GBA/evil.gba"), into.as_bytes()).0, 403);
+        let whole = format!("{{\"to\":\"{up}Ports\"}}");
+        assert_eq!(call(p, "PATCH", &format!("{top}/GBA"), whole.as_bytes()).0, 403);
+        let (status, body) = call(p, "GET", &format!("{top}/PORTS/blobbyvolley2/gptokeyb"), b"");
+        assert_eq!((status, body.as_str()), (200, "ours"));
+    }
+    let names: Vec<_> = std::fs::read_dir(&game).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(names, ["gptokeyb"]);
+    assert_eq!(std::fs::read(game.join("gptokeyb")).unwrap(), b"ours");
+    // The folder next to it, and a name that only starts the same, are the page's as before.
+    assert_eq!(upload(p, "/api/roms/PORTS2", "a.txt", b"a").0, 200);
+    assert_eq!(call(p, "DELETE", "/api/roms/GBA/evil.gba", b"").0, 200);
+    server.stop();
+}
+
 #[test]
 fn delete_removes_the_file() {
     let (d, server) = start();

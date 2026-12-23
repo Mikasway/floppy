@@ -248,7 +248,7 @@ impl GameButton {
             Platform::Gba | Platform::Gbav => &GameButton::ALL,
             // X and Y (Turbo A and B on a handheld) are the console's own X and Y buttons.
             // The Mega Drive's six-button pad: A, B and C on Y, B and A; X, Y and Z on L, X and R.
-            Platform::Ps1 | Platform::Snes | Platform::Psp | Platform::Md | Platform::NeoGeo => &GameButton::ALL,
+            Platform::Ps1 | Platform::Snes | Platform::Psp | Platform::Md | Platform::NeoGeo | Platform::Port => &GameButton::ALL,
             Platform::Gb | Platform::Gbc => &GameButton::GAME_BOY,
             // A, B, SELECT and START, with Turbo A and B on X and Y.
             Platform::Nes | Platform::Sms | Platform::Gg => &GameButton::GAME_BOY,

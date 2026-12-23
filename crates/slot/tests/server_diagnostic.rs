@@ -223,6 +223,14 @@ fn report_of(root: &Path) -> String {
     out
 }
 
+#[test]
+fn no_core_is_named_for_the_ports() {
+    let d = tempfile::tempdir().unwrap();
+    card(d.path());
+    let out = report_of(d.path());
+    assert!(out.contains("Neo Geo") && !out.contains("Ports"), "{out}");
+}
+
 const NOTHING_SHOWN: &str = "Journaux masqués en entier";
 
 /// A folder where a file is expected cannot be read as one, on any system: what a damaged card

@@ -1612,6 +1612,12 @@ msgstr "Il manque {n} fichiers"
 msgid "This file can't be read"
 msgstr "Fichier illisible"
 
+msgid "BaseOS is too old"
+msgstr "BaseOS est trop ancien"
+
+msgid "Install this version or a newer one"
+msgstr "Installez cette version ou une plus récente"
+
 #. template
 msgid "Put it in {}"
 msgstr "À mettre dans {}"
@@ -1637,3 +1643,6 @@ msgstr "La dernière progression manque"
 
 msgid "in Backups/saves"
 msgstr "dans Backups/saves"
+
+msgid "Ports"
+msgstr "Portages"

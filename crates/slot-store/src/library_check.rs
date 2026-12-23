@@ -50,7 +50,10 @@ pub enum Blocker {
         disc: String,
         folder: String,
     },
-    /// A .chd whose header is not one, or a .cue or .m3u that lists nothing.
+    /// A file a PC game starts with is not there: its own, or one of Floppy's it needs.
+    PortFile { file: String, folder: String },
+    /// A .chd whose header is not one, a .cue or .m3u that lists nothing, or a .port that
+    /// names no game Floppy knows.
     Unreadable { file: String, folder: String },
 }
 
@@ -81,6 +84,7 @@ fn check(root: &Path, rom: &Path, platform: Platform, core: Core, scope: Scope) 
         "cue" => cue(root, rom, scope, &mut found),
         "m3u" => m3u(root, rom, scope, &mut found),
         "chd" => chd(root, rom, &mut found),
+        "port" => port(root, rom, &mut found),
         _ => {}
     }
     found.truncate(MAX_BLOCKERS);
@@ -355,6 +359,19 @@ fn cue(root: &Path, sheet_path: &Path, scope: Scope, found: &mut Vec<Blocker>) {
             folder: folder_of(root, dir),
         });
     }
+}
+
+fn port(root: &Path, file: &Path, found: &mut Vec<Blocker>) {
+    let Some(missing) = crate::port::missing(root, file) else {
+        return unreadable(root, file, found);
+    };
+    found.extend(missing.iter().map(|path| {
+        let (folder, file) = path.rsplit_once('/').unwrap_or(("", path));
+        Blocker::PortFile {
+            file: file.to_string(),
+            folder: format!("{folder}/"),
+        }
+    }));
 }
 
 fn m3u(root: &Path, list: &Path, scope: Scope, found: &mut Vec<Blocker>) {

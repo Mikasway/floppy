@@ -1,0 +1,171 @@
+#!/bin/sh
+set -eu
+
+# port.sh reaches PPSSPP's SDL through a symbolic link: see test-psp.sh for MSYS.
+MSYS=winsymlinks:nativestrict
+export MSYS
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+CARD="$TMP/card"
+GAME="$CARD/Games/PORTS/blobbyvolley2"
+PORT="$CARD/Games/PORTS/Blobby Volley 2.port"
+SAVES="$CARD/Saves/PORTS/blobbyvolley2"
+
+fail() {
+	echo "port: $*" >&2
+	[ ! -f "$TMP/out.log" ] || cat "$TMP/out.log" >&2
+	exit 1
+}
+
+# A card with a stand-in game and gptokeyb, a mixer that remembers its step, and a battery.
+setup() {
+	rm -rf "$CARD" "$TMP/run" "$TMP/bat" "$TMP/calls"
+	mkdir -p "$CARD/System/external" "$CARD/System/PPSSPP/lib" "$GAME/defaults/blobby" "$TMP/run" "$TMP/bat" "$TMP/bin"
+	cp "$HERE/System/external/port.sh" "$CARD/System/external/"
+	echo sdl > "$CARD/System/PPSSPP/lib/libSDL2-2.0.so.0"
+	echo "blobbyvolley2" > "$PORT"
+	echo shipped > "$GAME/defaults/blobby/config.xml"
+	echo 100 > "$TMP/bat/capacity"
+	echo Discharging > "$TMP/bat/status"
+	echo 63 > "$TMP/mixer"
+	: > "$TMP/calls"
+	cat > "$TMP/bin/amixer" <<EOF
+#!/bin/sh
+[ -z "\${LD_LIBRARY_PATH:-}" ] || echo amixer >> "$TMP/leak"
+case "\$1" in
+sget) printf "Simple mixer control 'digital volume',0\n  Limits: 0 - 63\n  Mono: %s [87%%]\n" "\$(cat "$TMP/mixer")" ;;
+-q) echo "\$4" > "$TMP/mixer" ;;
+esac
+EOF
+	for name in sync rmmod poweroff; do
+		printf '#!/bin/sh\necho "%s $*" >> "%s"\n' "$name" "$TMP/calls" > "$TMP/bin/$name"
+	done
+	# Ten seconds of the battery's watch go by in one.
+	printf '#!/bin/sh\nexec sleep 1\n' > "$TMP/bin/sleep1"
+	printf 'echo $$ > "%s"\necho "$@" > "%s"\nexec sleep 60\n' "$TMP/pad.pid" "$TMP/pad.args" > "$GAME/gptokeyb"
+	game 'exit 0'
+	chmod +x "$TMP/bin/"*
+}
+
+game() {
+	cat > "$GAME/blobby.aarch64" <<EOF
+cat "$TMP/mixer" > "$TMP/heard"
+cat "\$XDG_DATA_HOME/blobby/config.xml" > "$TMP/read"
+echo \$PPID > "$TMP/port.pid"
+echo \$\$ > "$TMP/game.pid"
+cat "$TMP/run/slot-port/lib/libSDL2-2.0.so.0" > "$TMP/sdl"
+echo "\$LD_LIBRARY_PATH" > "$TMP/path"
+echo mine > "\$XDG_CONFIG_HOME/blobby/config.xml"
+$1
+EOF
+}
+
+play() {
+	SLOT_RUN="$TMP/run" AGS_PSY="$TMP/bat" AGS_AMIXER="$TMP/bin/amixer" AGS_SYNC="$TMP/bin/sync" \
+		AGS_RMMOD="$TMP/bin/rmmod" AGS_POWEROFF="$TMP/bin/poweroff" AGS_SLEEP="$TMP/bin/sleep1" AGS_LOADER=sh \
+		AGS_NO_LAB=1 SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
+}
+
+mixer_is() { [ "$(cat "$TMP/mixer")" = "$1" ] || fail "$2: the mixer is at $(cat "$TMP/mixer")"; }
+pad_gone() { ! kill -0 "$(cat "$TMP/pad.pid")" 2> /dev/null || fail "$1: gptokeyb still runs"; }
+
+game_gone() { ! kill -0 "$(cat "$TMP/game.pid")" 2> /dev/null || fail "$1: the game still runs"; }
+
+setup
+play || fail "a game that ends well did not"
+[ "$(cat "$TMP/heard")" = 55 ] || fail "the game did not play at Floppy's volume"
+mixer_is 63 "after the game"
+[ ! -e "$TMP/run/slot-port/mixer" ] || fail "the mixer's step was kept after it was put back"
+pad_gone "after the game"
+grep -q -- "-1 blobby.aarch64 -c .*/blobby.gptk" "$TMP/pad.args" || fail "gptokeyb was not told what to do"
+[ "$(cat "$TMP/read")" = shipped ] || fail "the game did not find the settings Floppy ships"
+[ "$(cat "$TMP/sdl")" = sdl ] || fail "the game does not reach PPSSPP's SDL"
+[ ! -e "$TMP/leak" ] || fail "the game's libraries are in the way of the console's own tools"
+grep -q "gl4es" "$TMP/path" || fail "the game was not given its libraries"
+grep -q "PPSSPP" "$TMP/path" && fail "PPSSPP's own glibc is in the game's way"
+[ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not land in Saves/PORTS"
+play || fail "the second game"
+[ "$(cat "$TMP/read")" = mine ] || fail "the player's settings were written over"
+
+game 'exit 3'
+play && fail "a game that failed passed for one that did not"
+mixer_is 63 "after a game that failed"
+pad_gone "after a game that failed"
+
+# Told to stop in the middle of a game, it leaves nothing running and the mixer as it was.
+setup
+rm -f "$TMP/port.pid"
+game 'exec sleep 60'
+play &
+shell=$!
+n=0
+until [ -s "$TMP/port.pid" ] && [ -s "$TMP/pad.args" ]; do
+	n=$((n + 1))
+	[ "$n" -lt 100 ] || fail "the game to interrupt never started"
+	sleep 0.1
+done
+sleep 1
+mixer_is 55 "during the game"
+kill "$(cat "$TMP/port.pid")"
+wait "$shell" && fail "an interrupted game passed for one that ended well"
+mixer_is 63 "after a TERM"
+pad_gone "after a TERM"
+game_gone "after a TERM"
+[ ! -s "$TMP/calls" ] || fail "powered off after a TERM"
+
+# No step to set: the mixer is left alone.
+setup
+for VOLUME in "" lcd1x "5;reboot"; do
+	play || true
+	[ "$(cat "$TMP/heard")" = 63 ] || fail "the mixer moved for '$VOLUME'"
+done
+unset VOLUME
+
+# A script killed half-way left the mixer low: the step from before is the one put back.
+echo 63 > "$TMP/run/slot-port/mixer"
+echo 20 > "$TMP/mixer"
+play || true
+mixer_is 63 "after a script killed half-way"
+
+# Nothing but a known id starts anything.
+for id in "" ../blobbyvolley2 'blobbyvolley2;reboot' '$(reboot)' '*' blobbyvolley; do
+	setup
+	printf '%s\n' "$id" > "$PORT"
+	play && fail "started '$id'"
+	[ ! -e "$TMP/run/slot-port" ] && [ ! -e "$CARD/Saves" ] || fail "'$id' left something behind"
+done
+setup
+printf 'blobbyvolley2\r\n' > "$PORT"
+play || fail "a line ended the Windows way was refused"
+
+# At 5 % and not charging, the game stops and the console goes down by itself.
+setup
+game 'exec sleep 60'
+echo 5 > "$TMP/bat/capacity"
+play || true
+[ "$(tr '\n' ' ' < "$TMP/calls")" = "sync  rmmod 8821cs sync  poweroff  " ] || fail "powered off as: $(cat "$TMP/calls")"
+mixer_is 63 "before the power off"
+pad_gone "before the power off"
+
+# The same for a game that will not hear of it.
+setup
+game 'trap "" TERM
+while :; do sleep 1; done'
+echo 5 > "$TMP/bat/capacity"
+play || true
+grep -q poweroff "$TMP/calls" || fail "a frozen game kept the console on at 5 %"
+mixer_is 63 "before the power off of a frozen game"
+game_gone "before the power off of a frozen game"
+
+for state in "5 Charging" "5 Full" "6 Discharging" "? Discharging"; do
+	setup
+	game 'exec sleep 3'
+	echo "${state% *}" > "$TMP/bat/capacity"
+	echo "${state#* }" > "$TMP/bat/status"
+	play || fail "the game was stopped at $state"
+	[ ! -s "$TMP/calls" ] || fail "powered off at $state"
+done
+
+echo "port: all passed"

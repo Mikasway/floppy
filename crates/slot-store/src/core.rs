@@ -170,6 +170,8 @@ impl Core {
             Platform::Nes => [Core::Nestopia, Core::Fceumm],
             Platform::Psp => [Core::Ppsspp, Core::Ppsspp],
             Platform::NeoGeo => [Core::Geolith, Core::Geolith],
+            // None plays it: slot hands it over before a core is asked for.
+            Platform::Port => [Core::Mgba, Core::Mgba],
             Platform::Md | Platform::Sms | Platform::Gg => [Core::GenesisPlusGx, Core::GenesisPlusGx],
             #[cfg(feature = "nds")]
             Platform::Nds => [Core::Dsperate, Core::MelonDs],

@@ -54,7 +54,7 @@ pub fn targets(root: &Path, replace: bool) -> Vec<Cart> {
     slot_store::scan(root)
         .unwrap_or_default()
         .into_iter()
-        .filter(|c| (replace || c.label.is_none()) && c.platform.is_console())
+        .filter(|c| (replace || c.label.is_none()) && c.platform.is_console() && c.platform != Platform::Port)
         .collect()
 }
 
@@ -319,15 +319,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_neo_geo_game_is_a_label_target_but_a_handheld_one_is_not() {
+    fn a_neo_geo_game_is_a_label_target_but_a_handheld_one_or_a_port_is_not() {
         let d = tempfile::tempdir().unwrap();
-        for (dir, file) in [("NEOGEO", "mslug.zip"), ("GBA", "game.gba")] {
+        for (dir, file) in [("NEOGEO", "mslug.zip"), ("GBA", "game.gba"), ("PORTS", "Blobby Volley 2.port")] {
             let games = d.path().join("Games").join(dir);
             std::fs::create_dir_all(&games).unwrap();
             std::fs::write(games.join(file), b"x").unwrap();
         }
         let got: Vec<Platform> = targets(d.path(), false).iter().map(|c| c.platform).collect();
         assert_eq!(got, [Platform::NeoGeo]);
+        assert!(targets(d.path(), true).iter().all(|c| c.platform != Platform::Port));
     }
 
     #[test]

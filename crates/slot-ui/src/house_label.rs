@@ -20,7 +20,7 @@ pub const DS_H: u32 = 1104;
 
 pub fn size(platform: Platform) -> (u32, u32) {
     match platform {
-        Platform::Gba | Platform::Gbav => (W, H),
+        Platform::Gba | Platform::Gbav | Platform::Port => (W, H),
         #[cfg(feature = "nds")]
         Platform::Nds => (DS_W, DS_H),
         Platform::Ps1 => (GB_W, GB_W),

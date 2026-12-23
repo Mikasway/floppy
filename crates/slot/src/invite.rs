@@ -73,7 +73,7 @@ fn platform_byte(platform: Platform) -> u8 {
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg | Platform::NeoGeo => 0,
+        | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
     }

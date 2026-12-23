@@ -38,7 +38,7 @@ pub fn foot_y(canvas: Canvas, h: f32) -> f32 {
 
 pub fn box_size(platform: Platform) -> (u32, u32) {
     match platform {
-        Platform::Gba | Platform::Gbav => (318, 282),
+        Platform::Gba | Platform::Gbav | Platform::Port => (318, 282),
         #[cfg(feature = "nds")]
         Platform::Nds => (318, 282),
         Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => (318, 282),
@@ -494,7 +494,7 @@ impl Shelf {
 
     fn slot_width(&self, slot: i32) -> (f32, bool) {
         match self.cart_at_offset(slot).map(|i| self.carts[i].platform) {
-            Some(Platform::Gba | Platform::Gbav) | None => (CART_W as f32, true),
+            Some(Platform::Gba | Platform::Gbav | Platform::Port) | None => (CART_W as f32, true),
             Some(p) => (cart_box(p).0 as f32, false),
         }
     }

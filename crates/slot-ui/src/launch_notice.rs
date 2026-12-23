@@ -31,6 +31,15 @@ pub struct LaunchNotice {
 }
 
 impl LaunchNotice {
+    /// The notice for a PC game on a BaseOS that does not tell it which device is the pad.
+    pub fn old_baseos() -> LaunchNotice {
+        LaunchNotice {
+            title: "BaseOS is too old".into(),
+            named: "BaseOS 1.6.0".into(),
+            advice: "Install this version or a newer one".into(),
+        }
+    }
+
     /// The notice for what [`slot_store::check_game`] found: the first of them by name, the
     /// others counted. None when nothing keeps the game from starting.
     pub fn of(blockers: &[Blocker]) -> Option<LaunchNotice> {
@@ -45,6 +54,7 @@ impl LaunchNotice {
         let (named, advice) = match blockers.first()? {
             Blocker::Bios { any_of, folder } => (either(any_of), put_in(folder)),
             Blocker::CueFile { file, folder, .. } => (file.clone(), put_in(folder)),
+            Blocker::PortFile { file, folder } => (file.clone(), put_in(folder)),
             Blocker::M3uDisc { disc, folder, .. } => (disc.clone(), put_in(folder)),
             Blocker::Unreadable { file, .. } => {
                 return Some(LaunchNotice {

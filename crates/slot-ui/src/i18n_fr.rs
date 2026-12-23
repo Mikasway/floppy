@@ -498,12 +498,15 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("card error", "erreur carte"),
     ("A file is missing", "Il manque un fichier"),
     ("This file can't be read", "Fichier illisible"),
+    ("BaseOS is too old", "BaseOS est trop ancien"),
+    ("Install this version or a newer one", "Installez cette version ou une plus récente"),
     ("Copy it to the card again", "Copiez-le à nouveau sur la carte"),
     ("don't turn off", "ne pas éteindre"),
     ("copy unreadable", "copie illisible"),
     ("A save is missing", "Sauvegarde manquante"),
     ("Your last progress did not come back", "La dernière progression manque"),
     ("in Backups/saves", "dans Backups/saves"),
+    ("Ports", "Portages"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::overwrite;
 use super::paths::{card_name, is_hidden, resolve, Refused};
+use super::ports;
 use super::space::{Measure, RESERVE};
 use super::transfer::{self, Claim, Upload};
 use super::{Body, Reply, Request};
@@ -120,6 +121,12 @@ fn serve(root: &Path, mut req: Request, t: Target, measure: Measure) -> Reply {
         Err(r) => return refused(r),
     };
     let at_root = t.sub.is_empty() && t.base.is_empty();
+    if !matches!(req.method.as_str(), "GET" | "HEAD") {
+        if let Err(r) = ports::refuse_write(root, &path) {
+            transfer::drain(&mut req.body);
+            return refused(r);
+        }
+    }
     match req.method.as_str() {
         "GET" if req.query.contains_key("upload") => Upload::new(root, &segs, &req.query)
             .and_then(|u| u.status(root, measure))
@@ -324,6 +331,9 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     };
     if let Some(leaf) = to_segs.last() {
         dst.set_file_name(leaf);
+    }
+    if let Err(r) = ports::refuse_write(root, &dst) {
+        return refused(r);
     }
     if !src.exists() {
         return Reply::error(404, "source not found");

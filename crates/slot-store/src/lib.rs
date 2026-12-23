@@ -31,6 +31,7 @@ mod neo_geo;
 mod nds_header;
 pub mod overlay;
 mod platform;
+mod port;
 mod ring;
 mod scan;
 mod series;

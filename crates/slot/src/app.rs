@@ -791,7 +791,7 @@ pub struct App {
     restarting: bool,
     relaunching: bool,
     /// The shelf place of a PSP game going in to be handed to PPSSPP once it is seated.
-    ppsspp_at: Option<usize>,
+    outside_at: Option<usize>,
     repairing: bool,
     repair_prompt: bool,
     reset_prompt: Option<QuickRow>,
@@ -1362,7 +1362,7 @@ impl App {
             link_transport: None,
             restarting: false,
             relaunching: false,
-            ppsspp_at: None,
+            outside_at: None,
             repairing: false,
             repair_prompt: false,
             reset_prompt: None,
@@ -2576,6 +2576,11 @@ impl App {
             hidden.extend([QuickRow::ScreenThisGame, QuickRow::PlayScreenThisGame]);
             return;
         };
+        // Played outside slot, which draws none of it.
+        if cart.platform == Platform::Port {
+            hidden.extend([QuickRow::ScreenThisGame, QuickRow::PlayScreenThisGame]);
+            return;
+        }
         if self.game_framing_choices(cart.platform).len() < 2 {
             hidden.push(QuickRow::GameFraming);
         }
@@ -3584,7 +3589,7 @@ impl App {
 
     fn bezel_pick(&mut self, platform: Platform) -> &mut BezelPick {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 &mut self.state.bezel_gba
             }
             #[cfg(feature = "nds")]
@@ -3600,7 +3605,7 @@ impl App {
             return BezelPick::None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => &self.state.bezel_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.bezel_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.bezel_gba,
             Platform::Gb => &self.state.bezel_gb,
@@ -3656,7 +3661,7 @@ impl App {
 
     fn overlay_pick(&mut self, platform: Platform) -> &mut Option<String> {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 &mut self.state.overlay_gba
             }
             #[cfg(feature = "nds")]
@@ -3671,7 +3676,7 @@ impl App {
             return None;
         }
         let pick = match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => &self.state.overlay_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => &self.state.overlay_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => &self.state.overlay_nds,
             Platform::Gb => &self.state.overlay_gb,
@@ -4595,7 +4600,7 @@ impl App {
 
     fn scale_of(&self, platform: Platform) -> Scale {
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => self.state.scale_gba,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => self.state.scale_gba,
             #[cfg(feature = "nds")]
             Platform::Nds => self.state.scale_gba,
             Platform::Gb => self.state.scale_gb,
@@ -4607,7 +4612,7 @@ impl App {
         match platform {
             Platform::Gb => self.state.stretch_gb,
             Platform::Gbc => self.state.stretch_gbc,
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => Stretch::Classic,
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Stretch::Classic,
             #[cfg(feature = "nds")]
             Platform::Nds => Stretch::Classic,
         }
@@ -4748,7 +4753,7 @@ impl App {
             (at + n - 1) % n
         }];
         match platform {
-            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
+            Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 self.state.scale_gba = to
             }
             #[cfg(feature = "nds")]
@@ -5524,7 +5529,7 @@ impl App {
             Platform::Gb => self.state.shader_gb,
             Platform::Gbc => self.state.shader_gbc,
             platform @ (Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp
-            | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo) => self.state.console_picture(platform).0,
+            | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port) => self.state.console_picture(platform).0,
         }
     }
 
@@ -5617,7 +5622,7 @@ impl App {
             Platform::Nds => false,
             Platform::Gb => self.state.colour_correction_gb,
             Platform::Gbc => self.state.colour_correction_gbc,
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => false,
+            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => false,
         }
     }
 
@@ -5628,7 +5633,7 @@ impl App {
             Platform::Nds => Blending::Off,
             Platform::Gb => self.state.blending_gb,
             Platform::Gbc => self.state.blending_gbc,
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => Blending::Off,
+            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => Blending::Off,
         }
     }
 
@@ -7984,7 +7989,7 @@ impl App {
             Platform::Nds => (&mut self.state.shader_gba, gba_shaders),
             Platform::Gb => (&mut self.state.shader_gb, &Shader::GB[..]),
             Platform::Gbc => (&mut self.state.shader_gbc, &Shader::GB[..]),
-            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
+            Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
                 let shader = self.state.console_picture(platform).0.step(&Shader::CONSOLE, right);
                 self.state.set_console_shader(platform, shader);
                 self.persist();
@@ -8061,7 +8066,7 @@ impl App {
                 Platform::Nds => QuickRow::GbaColourCorrection,
                 Platform::Gb => QuickRow::GbColourCorrection,
                 Platform::Gbc => QuickRow::GbcColourCorrection,
-                Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => QuickRow::GbaColourCorrection,
+                Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => QuickRow::GbaColourCorrection,
             };
             self.change_setting(row, true);
             let said = match self.colour_correction() {
@@ -8350,10 +8355,10 @@ impl App {
                 };
                 let at = SEATED_AT - clicks.0.lead() * fly.0;
                 touched = !*resumed && was < at && *t >= at;
-                // ppsspp_at stays set while slot steps aside: the session must not load the
-                // PSP core for a game PPSSPP is about to play.
+                // outside_at stays set while slot steps aside: the session must not load the
+                // core for a game another program is about to play.
                 if *t >= INSERT_S && !self.relaunching {
-                    handing = self.ppsspp_at;
+                    handing = self.outside_at;
                 }
                 (*t >= INSERT_S && *core_ready).then(|| Phase::Playing {
                     cart: std::mem::take(cart),
@@ -8380,10 +8385,14 @@ impl App {
             });
         }
         if let Some(at) = handing {
-            // Seated: PPSSPP takes it from here. If it cannot, the core loads it as usual.
-            if !self.hand_to_ppsspp(at) {
-                self.ppsspp_at = None;
-                eprintln!("slot: psp: could not hand the game to PPSSPP, playing on the core");
+            // Seated: another program takes it from here. If it cannot, the core loads a PSP game
+            // as usual; no core plays a PC game, which goes back to the shelf.
+            if !self.hand_over(at) {
+                self.outside_at = None;
+                match self.seated_platform {
+                    Some(Platform::Port) => self.eject(),
+                    _ => eprintln!("slot: psp: could not hand the game to PPSSPP, playing on the core"),
+                }
             }
         }
         if let Some(phase) = next {
@@ -10786,8 +10795,14 @@ impl App {
             return self.refuse();
         }
         self.hud.hush_notice();
-        // A PSP game goes in as any other, then is handed to PPSSPP once it is seated.
-        self.ppsspp_at = (platform == Platform::Psp && self.ppsspp_ready()).then_some(at);
+        // A PSP game goes in as any other, then is handed to PPSSPP once it is seated; a PC
+        // game to its own launcher, the same way.
+        let outside = match platform {
+            Platform::Psp => self.ppsspp_ready(),
+            Platform::Port => true,
+            _ => false,
+        };
+        self.outside_at = outside.then_some(at);
         self.seated_platform = Some(platform);
         eprintln!(
             "slot: launch: insert {cart} at {:.1} ms",
@@ -10798,7 +10813,7 @@ impl App {
         self.refused_from = None;
         self.sunlight_manual = None;
         self.stop_romm();
-        if let Some(mark) = self.loading.as_ref().filter(|_| self.ppsspp_at.is_none()) {
+        if let Some(mark) = self.loading.as_ref().filter(|_| self.outside_at.is_none()) {
             mark.set(&cart);
             self.marked = true;
             self.playing_since = None;
@@ -10838,7 +10853,13 @@ impl App {
         if blockers.len() > 5 {
             eprintln!("slot: launch: and {} more", blockers.len() - 5);
         }
-        slot_ui::LaunchNotice::of(&blockers)
+        slot_ui::LaunchNotice::of(&blockers).or_else(|| {
+            let old = cart.platform == Platform::Port && !crate::port_handoff::pad_is_told(&run_dir());
+            old.then(|| {
+                eprintln!("slot: launch: no udevd, the game would answer no button");
+                slot_ui::LaunchNotice::old_baseos()
+            })
+        })
     }
 
     /// The words of the game that could not start, for the face that draws them.
@@ -10874,12 +10895,12 @@ impl App {
         true
     }
 
-    /// The UMD going in is PPSSPP's: no core is loaded for it.
-    pub fn hands_to_ppsspp(&self) -> bool {
-        self.ppsspp_at.is_some()
+    /// The game going in is played outside slot (PPSSPP, `port.sh`): no core is loaded for it.
+    pub fn hands_over(&self) -> bool {
+        self.outside_at.is_some()
     }
 
-    fn hand_to_ppsspp(&mut self, at: usize) -> bool {
+    fn hand_over(&mut self, at: usize) -> bool {
         let Some(root) = self.root.clone() else {
             return false;
         };
@@ -10894,15 +10915,18 @@ impl App {
             true => rom,
             false => root.join(rom),
         };
-        let run = std::env::var_os("SLOT_RUN").map_or_else(|| PathBuf::from("/run"), PathBuf::from);
-        let note = format!("psp\n{}\n{shader}\n", rom.display());
+        let run = run_dir();
+        let (note, kind, to) = match cart.platform {
+            Platform::Port => (crate::port_handoff::note(&rom, self.output_volume()), "port", "port.sh"),
+            _ => (format!("psp\n{}\n{shader}\n", rom.display()), "psp", "PPSSPP"),
+        };
         if let Err(e) = std::fs::write(run.join("slot-external"), note) {
-            eprintln!("slot: psp: could not leave the note for PPSSPP: {e}");
+            eprintln!("slot: {kind}: could not leave the note for {to}: {e}");
             return false;
         }
-        eprintln!("slot: psp: handing {} to PPSSPP", rom.display());
+        eprintln!("slot: {kind}: handing {} to {to}", rom.display());
         // Nothing is left seated: started again, slot opens on the shelf, never on this game,
-        // or every return from PPSSPP would hand it straight back.
+        // or every return would hand it straight back.
         self.state.cart = None;
         self.state.cart_platform = None;
         if let Some(cart) = self.shelf().carts.get(at).cloned() {
@@ -10932,7 +10956,7 @@ impl App {
     }
 
     fn eject(&mut self) {
-        self.ppsspp_at = None;
+        self.outside_at = None;
         self.shot_wanted = false;
         self.eject_overlay = match self.shows_game() {
             true => self.overlay_slide(),
@@ -11124,6 +11148,10 @@ impl App {
         let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
             return;
         };
+        // No core plays it: there is nothing to choose.
+        if cart.platform == Platform::Port {
+            return self.refuse();
+        }
         let seat = cart.core(&root, self.state.gb_core);
         let choices = if cart.platform == Platform::NeoGeo {
             [seat; 2]
@@ -11268,6 +11296,10 @@ impl App {
         let wifi = self.wifi_up();
         let shelf = self.shelf();
         let picked = shelf.carts.get(shelf.index).cloned();
+        // A PC game comes with its label, and no picture is known for it elsewhere.
+        if picked.as_ref().is_some_and(|c| c.platform == Platform::Port) {
+            return self.refuse();
+        }
         if picked
             .as_ref()
             .is_some_and(|c| self.studio_saving.as_deref() == Some(c.stem.as_str()))
@@ -13278,7 +13310,7 @@ impl App {
             return;
         };
         let (scale, well) = match scene.cart.platform {
-            Platform::Gba | Platform::Gbav => (
+            Platform::Gba | Platform::Gbav | Platform::Port => (
                 1.0,
                 [
                     slot_ui::LABEL_X,
@@ -17039,6 +17071,11 @@ impl App {
     }
 }
 
+/// Where slot and `launch_frontend.sh` leave each other notes, until the console goes off.
+fn run_dir() -> PathBuf {
+    std::env::var_os("SLOT_RUN").map_or_else(|| PathBuf::from("/run"), PathBuf::from)
+}
+
 fn system_subsec_ms() -> u32 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -17224,7 +17261,7 @@ struct OverlayScan {
 
 pub fn overlay_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
         Platform::Gb => 1,
         Platform::Gbc => 2,
         #[cfg(feature = "nds")]
@@ -17234,7 +17271,7 @@ pub fn overlay_slot(platform: Platform) -> usize {
 
 fn bezel_slot(platform: Platform) -> usize {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => 0,
+        Platform::Gba | Platform::Gbav | Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => 0,
         #[cfg(feature = "nds")]
         Platform::Nds => 0,
         Platform::Gb => 1,

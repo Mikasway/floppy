@@ -17,6 +17,8 @@ pub enum Platform {
     #[cfg(feature = "nds")]
     Nds,
     NeoGeo,
+    /// Not a console: a free game brought from the PC, run beside slot by `external/port.sh`.
+    Port,
 }
 
 impl Platform {
@@ -25,7 +27,7 @@ impl Platform {
     ];
 
     #[cfg(not(feature = "nds"))]
-    pub const ALL: [Platform; 12] = [
+    pub const ALL: [Platform; 13] = [
         Platform::Gba,
         Platform::Gbav,
         Platform::Gbc,
@@ -38,9 +40,10 @@ impl Platform {
         Platform::Ps1,
         Platform::Psp,
         Platform::NeoGeo,
+        Platform::Port,
     ];
     #[cfg(feature = "nds")]
-    pub const ALL: [Platform; 13] = [
+    pub const ALL: [Platform; 14] = [
         Platform::Nds,
         Platform::Gba,
         Platform::Gbav,
@@ -54,6 +57,7 @@ impl Platform {
         Platform::Ps1,
         Platform::Psp,
         Platform::NeoGeo,
+        Platform::Port,
     ];
 
     pub fn name(self) -> &'static str {
@@ -70,6 +74,7 @@ impl Platform {
             Platform::Sms => "Master System",
             Platform::Gg => "Game Gear",
             Platform::NeoGeo => "Neo Geo",
+            Platform::Port => "Ports",
             #[cfg(feature = "nds")]
             Platform::Nds => "Nintendo DS",
         }
@@ -89,6 +94,7 @@ impl Platform {
             Platform::Sms => "SMS",
             Platform::Gg => "GG",
             Platform::NeoGeo => "NEOGEO",
+            Platform::Port => "PORTS",
             #[cfg(feature = "nds")]
             Platform::Nds => "NDS",
         }
@@ -113,6 +119,7 @@ impl Platform {
             Platform::Sms => &["sms"],
             Platform::Gg => &["gg"],
             Platform::NeoGeo => &["neo", "zip"],
+            Platform::Port => &["port"],
             #[cfg(feature = "nds")]
             Platform::Nds => &["nds"],
         }
@@ -130,7 +137,8 @@ impl Platform {
             | Platform::Md
             | Platform::Sms
             | Platform::Gg
-            | Platform::NeoGeo => (240, 160),
+            | Platform::NeoGeo
+            | Platform::Port => (240, 160),
             #[cfg(feature = "nds")]
             Platform::Nds => (256, 192),
         }
@@ -149,6 +157,7 @@ impl Platform {
                 | Platform::Sms
                 | Platform::Gg
                 | Platform::NeoGeo
+                | Platform::Port
         )
     }
 
@@ -156,7 +165,7 @@ impl Platform {
     /// for every game, and a Neo Geo .zip is a romset, not an archive around one ROM.
     pub fn takes_zip(self) -> bool {
         match self {
-            Platform::Ps1 | Platform::Psp | Platform::NeoGeo => false,
+            Platform::Ps1 | Platform::Psp | Platform::NeoGeo | Platform::Port => false,
             #[cfg(feature = "nds")]
             Platform::Nds => false,
             _ => true,
