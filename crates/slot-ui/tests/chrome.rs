@@ -937,6 +937,42 @@ fn pixel_slot_has_32_centered_contacts_in_both_themes() {
     }
 }
 
+/// The normal slot is the pixel one with smooth edges: same pins, same bar, a mouth as wide.
+#[test]
+fn the_normal_slot_is_the_pixel_slot_smoothed() {
+    let w = slot_ui::SLOT_W as usize;
+    let gold = |px: &[u8], y: usize| -> Vec<usize> {
+        (0..w)
+            .filter(|&x| [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE].iter().any(|c| px[(y * w + x) * 4..][..3] == *c))
+            .collect()
+    };
+    for (back, front, pixel_back, pixel_front) in [
+        (slot_ui::slot_back(), slot_ui::slot_front(), slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        (
+            slot_ui::slot_back_light(),
+            slot_ui::slot_front_light(),
+            slot_ui::slot_back_light_pixel(),
+            slot_ui::slot_front_light_pixel(),
+        ),
+    ] {
+        for y in 0..slot_ui::SLOT_H as usize {
+            assert_eq!(gold(back, y), gold(pixel_back, y), "pins differ on row {y}");
+        }
+        let open = |px: &[u8]| -> Vec<usize> { (0..w).filter(|&x| px[(10 * w + x) * 4 + 3] == 0).collect() };
+        assert_eq!(open(front), open(pixel_front), "the mouths differ");
+        // The grain stays a grain: the bar keeps the pixel bar's colour.
+        for c in 0..3 {
+            let mean = (0..200).map(|x| front[(40 * w + x) * 4 + c] as f32).sum::<f32>() / 200.0;
+            let flat = pixel_front[(40 * w + 100) * 4 + c] as f32;
+            assert!((mean - flat).abs() < 4.0, "bar {mean}, pixel bar {flat}");
+        }
+        assert!(
+            (0..w * slot_ui::SLOT_H as usize).all(|i| back[i * 4 + 3] == 255 || front[i * 4 + 3] == 255),
+            "a hole through the bar"
+        );
+    }
+}
+
 /// Every pin of the slot, in either style and theme, RG DS+ included, is the gold of the
 /// Finished check: its ink, or its shade underneath. Nothing warm in the bar is any other colour.
 #[test]

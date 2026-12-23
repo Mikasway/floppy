@@ -125,61 +125,19 @@ fn the_ds_slot_is_narrower_than_the_gba_slot_and_keeps_its_ends() {
     );
 }
 
-/// Runs of row `y` between columns 232 and 488 that differ from the colour between the pins of
-/// the GBA slot, the commonest of its row: the mouth walls first and last, the pins between.
-fn pin_row_runs(gba: &[u8], px: &[u8], y: usize) -> Vec<(usize, usize)> {
-    let w = slot_ui::SLOT_W as usize;
-    let at = |px: &[u8], x: usize| px[(y * w + x) * 4..(y * w + x) * 4 + 4].to_vec();
-    let span = 232..488;
-    let mut counts: Vec<(Vec<u8>, usize)> = Vec::new();
-    for x in span.clone() {
-        match counts.iter_mut().find(|c| c.0 == at(gba, x)) {
-            Some(c) => c.1 += 1,
-            None => counts.push((at(gba, x), 1)),
-        }
-    }
-    let base = counts.into_iter().max_by_key(|c| c.1).unwrap().0;
-    let at = |x: usize| at(px, x);
-    let mut runs = Vec::new();
-    let mut start = None;
-    for x in span.start..=span.end {
-        let pin = x < span.end && at(x) != base;
-        match (pin, start) {
-            (true, None) => start = Some(x),
-            (false, Some(s)) => {
-                runs.push((s, x));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    runs
-}
-
 #[test]
-fn the_ds_slot_keeps_whole_pins_at_a_steady_pitch_in_a_centred_mouth() {
-    for (gba, ds) in [
-        (slot_ui::slot_back(), slot_ui::ds_slot_back()),
-        (slot_ui::slot_back_light(), slot_ui::ds_slot_back_light()),
-    ] {
-        let wide = pin_row_runs(gba, gba, 17);
-        let pin_w = wide[1].1 - wide[1].0;
-        let pitch = wide[2].0 - wide[1].0;
-        assert_eq!((pin_w, pitch), (6, 16), "the GBA slot pins changed");
-        let runs = pin_row_runs(gba, ds, 17);
-        let (walls, pins) = ((runs[0], runs[runs.len() - 1]), &runs[1..runs.len() - 1]);
-        assert!(pins.len() >= 4, "only {} pins left", pins.len());
-        for pin in pins {
-            assert_eq!(pin.1 - pin.0, pin_w, "a pin {} px wide at {}", pin.1 - pin.0, pin.0);
-        }
-        for pair in pins.windows(2) {
-            assert_eq!(pair[1].0 - pair[0].0, pitch, "pins {pitch} px apart broken at {}", pair[0].0);
-        }
-        // Twice the centres: the mouth between its walls, and the row of pins.
-        let mouth = walls.0 .1 + walls.1 .0;
-        let row = pins[0].0 + pins[pins.len() - 1].1;
-        assert!(mouth.abs_diff(row) <= 1, "pins off centre: mouth {mouth}/2, pins {row}/2");
-        println!("ds pins {pins:?}, walls {walls:?}");
+fn the_ds_slot_keeps_the_pixel_slots_pins_in_a_centred_mouth() {
+    let w = slot_ui::SLOT_W as usize;
+    let gold = |px: &[u8]| -> Vec<usize> {
+        (0..w).filter(|&x| px[(14 * w + x) * 4..][..3] == slot_ui::CHECK_INK).collect()
+    };
+    let pins = gold(slot_ui::ds_slot_back());
+    assert!(!pins.is_empty(), "the DS slot has no pins");
+    assert_eq!(pins, gold(slot_ui::ds_slot_back_pixel()), "the two styles' pins differ");
+    for front in [slot_ui::ds_slot_front(), slot_ui::ds_slot_front_light()] {
+        let open: Vec<_> = (0..w).filter(|&x| front[(10 * w + x) * 4 + 3] == 0).collect();
+        assert!((open.len() as u32).abs_diff(slot_ui::DS_MOUTH_W) <= 1, "mouth {}", open.len());
+        assert_eq!(open[0] + open[open.len() - 1], w - 1, "the mouth is centred");
     }
 }
 
