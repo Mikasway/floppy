@@ -1,6 +1,6 @@
 use crate::bitmaps::{alpha_rows, button_legend, ButtonLegend, SLOT_H};
 use crate::draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
-use crate::icon::{Icon, WARNING_INK};
+use crate::icon::{CHECK_INK, Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
 use crate::plate::{
@@ -1518,6 +1518,8 @@ pub const QUICK_EDGE: f32 = 32.0;
 pub const QUICK_LABEL_X: f32 = 53.0;
 pub const QUICK_VALUE_GAP: f32 = 24.0;
 pub(crate) const VALUE_MIN_SCALE: f32 = 0.6;
+/// The least a row's name keeps beside a long value.
+const LABEL_MIN_W: f32 = 64.0;
 pub(crate) const POINTER_GAP: f32 = 17.0;
 const POINTER_SCALE: usize = 3;
 const POINTER: [&str; 11] = [
@@ -1530,6 +1532,16 @@ const GAME_SCRIM: f32 = 0.8;
 pub(crate) const TYPE_DROP: f32 = 4.0;
 pub(crate) const LEGEND_Y: f32 = 427.0;
 pub(crate) const DIM_INK: [u8; 3] = [0x9a, 0x9a, 0xa4];
+
+/// The ink of a row: grey, and for the chosen one the finished check's gold in the pixel style,
+/// white in the normal one.
+pub(crate) fn row_ink(lit: bool) -> [u8; 3] {
+    match (lit, text::pixel()) {
+        (true, true) => CHECK_INK,
+        (true, false) => MENU_INK,
+        (false, _) => DIM_INK,
+    }
+}
 const DESCRIPTION_PX: f32 = 16.0;
 const DESCRIPTION_GAP: f32 = 8.0;
 const PANEL_GAP: f32 = 12.0;
@@ -1554,7 +1566,7 @@ fn pixel_value_layout(s: &str) -> text::Layout {
     // Reserve room for a readable label on the narrowest supported screen. Ordinary menu
     // values and bindings fit. Player-supplied filenames and names can require shortening.
     // The face is drawn before the screen is known, so a 720 px screen keeps the same bound.
-    const VALUE_MAX_WIDTH: f32 = 640.0 - QUICK_EDGE - QUICK_LABEL_X - QUICK_VALUE_GAP - 64.0;
+    const VALUE_MAX_WIDTH: f32 = 640.0 - QUICK_EDGE - QUICK_LABEL_X - QUICK_VALUE_GAP - LABEL_MIN_W;
     lettering::fit_ellipsized(s, VALUE_MAX_WIDTH, PIXEL_VALUE)
 }
 
@@ -1562,7 +1574,7 @@ pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
-    quick_layout_face(font, &label_layout(font, row), if lit { MENU_INK } else { DIM_INK })
+    quick_layout_face(font, &label_layout(font, row), row_ink(lit))
 }
 
 /// A page label on its one line. One too long for the narrowest screen's margins is lettered
@@ -1580,7 +1592,7 @@ pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
-    quick_layout_face(font, &list_label_layout(label), if lit { MENU_INK } else { DIM_INK })
+    quick_layout_face(font, &list_label_layout(label), row_ink(lit))
 }
 
 /// Where [`quick_list_label_face`]'s name may be cut short.
@@ -1633,7 +1645,11 @@ fn cap_centre(label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
     }
 }
 
+/// The pointer beside a row of the menus.
 pub fn quick_pointer_face() -> UndoFace {
+    if text::pixel() {
+        return lettering::pointer(lettering::size_for(MENU_PX), MENU_H, POINTER_BLEED);
+    }
     let s = POINTER_SCALE;
     let w = POINTER[0].len() * s;
     let h = (MENU_H + 2 * POINTER_BLEED) as usize;
@@ -1666,8 +1682,17 @@ pub fn quick_pointer_face() -> UndoFace {
     }
 }
 
+/// The pointer beside a list whose names are drawn at a value's size: the networks and the
+/// collections.
+pub fn quick_name_pointer_face() -> UndoFace {
+    match text::pixel() {
+        true => lettering::pointer(PIXEL_VALUE, MENU_H, POINTER_BLEED),
+        false => quick_pointer_face(),
+    }
+}
+
 pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
-    quick_value_face_ink(text, if lit { MENU_INK } else { DIM_INK })
+    quick_value_face_ink(text, row_ink(lit))
 }
 
 /// A value the player typed (an account's name): drawn as it is, never translated.
@@ -1676,12 +1701,17 @@ pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
         return quick_text_face("", MENU_INK);
     };
     let layout = value_layout(font, name, true);
-    quick_layout_face(font, &layout, if lit { MENU_INK } else { DIM_INK })
+    quick_layout_face(font, &layout, row_ink(lit))
 }
 
 pub(crate) const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
 
+/// A value still to be set. The pixel style draws it like any other: the fainter grey is lost on
+/// the ground, and the chosen row is gold from end to end.
 pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
+    if text::pixel() {
+        return quick_value_face(text, lit);
+    }
     quick_value_face_ink(text, if lit { DIM_INK } else { FAINT_INK })
 }
 
@@ -1870,7 +1900,7 @@ pub fn link_button_legends(ink: [u8; 3]) -> Vec<UndoFace> {
     let hint = Some(ink);
     vec![
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
-        with_edge(with_hint(button_face(ButtonLegend::Select), "Mode", hint, true)),
+        with_hint(button_face(ButtonLegend::Select), "Mode", hint, false),
         with_hint(
             button_pair(ButtonLegend::Left, ButtonLegend::Right),
             "Swap",
@@ -1884,10 +1914,12 @@ pub fn link_button_legends(ink: [u8; 3]) -> Vec<UndoFace> {
     ]
 }
 
-pub fn clock_legend_faces(ink: [u8; 3]) -> [UndoFace; 6] {
+/// OK (a part set, a city chosen), the pad that turns a part, Page, Change, and B that ends the
+/// first setting of the clock.
+pub fn clock_legend_faces(ink: [u8; 3]) -> [UndoFace; 5] {
     let hint = Some(ink);
     [
-        with_hint(button_face(ButtonLegend::A), "Done", hint, false),
+        with_hint(button_face(ButtonLegend::A), "OK", hint, false),
         with_hint(up_down_pair(), "+/-", hint, false),
         with_hint(
             button_pair(ButtonLegend::Left, ButtonLegend::Right),
@@ -1896,7 +1928,6 @@ pub fn clock_legend_faces(ink: [u8; 3]) -> [UndoFace; 6] {
             false,
         ),
         with_hint(button_face(ButtonLegend::A), "Change", hint, false),
-        with_hint(button_face(ButtonLegend::A), "OK", hint, false),
         with_hint(button_face(ButtonLegend::B), "Done", hint, true),
     ]
 }
@@ -2033,29 +2064,6 @@ pub(crate) fn with_hint(
     UndoFace { rgba, w, h }
 }
 
-/// `face` with its ink [`HINT_EDGE`] short of the screen when it is parked on the right, for a
-/// word that ends there: parked, a legend loses the clear columns it was built with.
-fn with_edge(face: UndoFace) -> UndoFace {
-    let inked = |x: &u32| (0..face.h).any(|y| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
-    let Some(last) = (0..face.w).rev().find(inked) else {
-        return face;
-    };
-    let w = last + 1 + 2 * HINT_EDGE;
-    let mut rgba = vec![0u8; (w * face.h * 4) as usize];
-    let keep = (w.min(face.w) * 4) as usize;
-    for (to, from) in rgba
-        .chunks_exact_mut((w * 4) as usize)
-        .zip(face.rgba.chunks_exact((face.w * 4) as usize))
-    {
-        to[..keep].copy_from_slice(&from[..keep]);
-    }
-    UndoFace {
-        rgba,
-        w,
-        h: face.h,
-    }
-}
-
 /// Where a normal-style word `word_h` tall goes so its capitals stand centred on the button's
 /// ink: the capitals of an H in the same face, so accents and descenders keep the baseline.
 fn capitals_on_button(button: &UndoFace, word_h: u32, ink: [u8; 3]) -> Option<u32> {
@@ -2123,6 +2131,8 @@ pub struct QuickMenuFaces {
     pub legend: [(TexId, u32); 8],
     pub legend_light: [(TexId, u32); 8],
     pub descriptions: [(TexId, u32, u32); 2],
+    /// The heading over the first choice of a language, never a row: `heading_face("Language")`.
+    pub language_heading: (TexId, u32, u32),
 }
 
 pub struct QuickMenu<'a> {
@@ -2182,127 +2192,70 @@ impl QuickMenu<'_> {
             return;
         };
         if self.row.page() == QuickRow::LANGUAGE_SETUP {
-            let (tex, w, h) = faces.labels[QuickRow::Language.index()][1];
+            let (tex, w, h) = faces.language_heading;
             let top = quick_row_top(self.canvas, self.row.page()[0], self.hidden) - QUICK_PITCH;
             push(out, tex, self.canvas.centred(w as f32), top, w, h);
         }
         let pad = MENU_PAD as f32;
         let shown = self.row.shown(self.hidden);
-        let sync = self.row.page() == QuickRow::SYNC;
-        let layout_rows = if sync { shown.as_slice() } else { self.row.page() };
-        let main_w = layout_rows
-            .iter()
-            .filter_map(|r| faces.labels.get(r.index()))
-            .map(|l| l[1].1)
-            .max()
-            .unwrap_or(0);
-        let value_w = [QuickRow::SyncLink, QuickRow::SyncPeers, QuickRow::SyncNow]
-            .into_iter()
-            .zip(self.sync)
-            .filter(|(row, _)| shown.contains(row))
-            .filter_map(|(_, faces)| faces.map(|pair| pair[1].1))
-            .max()
-            .unwrap_or(0);
-        let group_w = if sync && value_w > 0 {
-            (main_w as f32 + value_w as f32 - 2.0 * pad + QUICK_VALUE_GAP)
-                .min(self.canvas.w - 2.0 * QUICK_EDGE)
-        } else {
-            main_w as f32
-        };
-        let right = if sync && value_w > 0 {
-            (self.canvas.w + group_w) / 2.0 - pad
-        } else {
-            self.canvas.w - QUICK_EDGE
-        };
+        let (left, right) = self.columns(faces, &shown);
+        let room = right - left - QUICK_VALUE_GAP;
         let (start, len) = quick_window(self.canvas, self.row, self.hidden);
         for row in shown.into_iter().skip(start).take(len) {
             let y = quick_row_top_at(self.canvas, row, self.row, self.hidden) + TYPE_DROP;
             let lit = row == self.row;
-            let value = match row {
-                QuickRow::DateTime => self.clock.map(|c| c[lit as usize]),
-                QuickRow::Wallpaper => self.wallpaper.map(|c| c[lit as usize]),
-                QuickRow::Wifi | QuickRow::Networks => self.networks.map(|c| c[lit as usize]),
-                QuickRow::Romm => self.romm[0].map(|c| c[lit as usize]),
-                QuickRow::RommServer | QuickRow::RommPairedServer => {
-                    self.romm[1].map(|c| c[lit as usize])
-                }
-                QuickRow::RommPort => self.romm[2].map(|c| c[lit as usize]),
-                QuickRow::RommStatus => self.romm[3].map(|c| c[lit as usize]),
-                QuickRow::SyncLink => self.sync[0].map(|c| c[lit as usize]),
-                QuickRow::SyncPeers => self.sync[1].map(|c| c[lit as usize]),
-                QuickRow::SyncNow => self.sync[2].map(|c| c[lit as usize]),
-                QuickRow::KidShelf => self.kid_shelf.map(|c| c[lit as usize]),
-                QuickRow::Nickname => self.nickname.map(|c| c[lit as usize]),
-                QuickRow::Ra | QuickRow::RaAccount => self.ra.map(|c| c[lit as usize]),
-                QuickRow::BootScreen => self.boot_screen.map(|c| c[lit as usize]),
-                QuickRow::Palette | QuickRow::GbPalette => self.palette.map(|c| c[lit as usize]),
-                QuickRow::GbaBezel => self.gba_bezel.map(|c| c[lit as usize]),
-                QuickRow::GbBezel => self.gb_bezel.map(|c| c[lit as usize]),
-                QuickRow::GbcBezel => self.gbc_bezel.map(|c| c[lit as usize]),
-                QuickRow::Bezel => self.bezel.map(|c| c[lit as usize]),
-                QuickRow::GbaOverlay => self.gba_overlay.map(|c| c[lit as usize]),
-                QuickRow::GbOverlay => self.gb_overlay.map(|c| c[lit as usize]),
-                QuickRow::GbcOverlay => self.gbc_overlay.map(|c| c[lit as usize]),
-                QuickRow::Overlay => self.overlay.map(|c| c[lit as usize]),
-                _ if row.binds() => self
-                    .bound
-                    .and_then(|b| b.get(row.index()).copied().flatten())
-                    .map(|c| c[lit as usize]),
-                _ => self.values[row.index()]
-                    .and_then(|v| faces.values.get(v.index()))
-                    .map(|v| v[lit as usize]),
-            };
-            let pixel = text::pixel();
-            let mut label_end = QUICK_LABEL_X;
-            if let Some(&(tex, w, h)) = faces.labels.get(row.index()).map(|l| &l[lit as usize]) {
-                let mut x = match row.centred() {
-                    true => self.canvas.centred(group_w),
-                    false => QUICK_LABEL_X - pad,
+            let label = faces.labels.get(row.index()).map(|l| l[lit as usize]);
+            let label_w = label.map_or(0.0, |(_, w, _)| w as f32 - 2.0 * pad);
+            let mut label_room = f32::INFINITY;
+            if let Some((tex, w, h)) = self.value(faces, row, lit) {
+                let ink = w as f32 - 2.0 * pad;
+                let s = match text::pixel() {
+                    true => 1.0,
+                    false => ((room - label_w) / ink).clamp(VALUE_MIN_SCALE, 1.0),
                 };
-                label_end = x + w as f32 - pad;
-                let available = value.filter(|_| pixel).map_or(f32::INFINITY, |(_, vw, _)| {
-                    (right - (vw as f32 - pad)).round() + pad - QUICK_VALUE_GAP
-                });
-                if label_end > available {
-                    // A centred label that would be cut starts at the left edge instead, so a
-                    // long value never leaves it without room even for its dots.
-                    x = x.min(QUICK_LABEL_X - pad);
-                    label_end = x + w as f32 - pad;
-                }
-                if label_end > available {
-                    let left = x.round() + pad;
-                    let none = LabelCuts::default();
-                    let cuts = faces.label_cuts.get(row.index()).unwrap_or(&none);
-                    crate::list_parts::draw_fitted_label(
-                        out, (tex, w, h), cuts, left, y, available - left, lit,
-                    );
-                } else {
-                    push(out, tex, x, y, w, h);
-                }
-                if lit {
-                    let (tex, pw, ph) = faces.pointer;
-                    let px = x + pad - POINTER_GAP - pw as f32;
-                    push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
+                // A value longer than its smallest size allows ends where the label's least
+                // room starts.
+                let shown = (ink * s).min(room - LABEL_MIN_W);
+                label_room = room - shown;
+                let (sw, sh) = (w as f32 * s, h as f32 * s);
+                let y = (y + (h as f32 - sh) / 2.0).round();
+                match shown < ink * s {
+                    true => out.push(Draw::Part {
+                        x: (right - shown - pad * s).round(),
+                        y,
+                        w: shown + pad * s,
+                        h: sh,
+                        tex,
+                        alpha: 1.0,
+                        uv: [0.0, 0.0, (shown + pad * s) / sw, 1.0],
+                    }),
+                    false => out.push(Draw::Tex {
+                        x: (right - (w as f32 - pad) * s).round(),
+                        y,
+                        w: sw,
+                        h: sh,
+                        tex,
+                        alpha: 1.0,
+                    }),
                 }
             }
-            let Some((tex, w, h)) = value else {
+            let Some((tex, w, h)) = label else {
                 continue;
             };
-            if pixel {
-                push(out, tex, right - (w as f32 - pad), y, w, h);
-                continue;
+            if label_w > label_room {
+                let none = LabelCuts::default();
+                let cuts = faces.label_cuts.get(row.index()).unwrap_or(&none);
+                crate::list_parts::draw_fitted_label(
+                    out, (tex, w, h), cuts, left, y, label_room, lit,
+                );
+            } else {
+                push(out, tex, left - pad, y, w, h);
             }
-            let room = right - label_end - QUICK_VALUE_GAP;
-            let s = (room / (w as f32 - 2.0 * pad)).clamp(VALUE_MIN_SCALE, 1.0);
-            let (sw, sh) = (w as f32 * s, h as f32 * s);
-            out.push(Draw::Tex {
-                x: (right - (w as f32 - pad) * s).round(),
-                y: (y + (h as f32 - sh) / 2.0).round(),
-                w: sw,
-                h: sh,
-                tex,
-                alpha: 1.0,
-            });
+            if lit {
+                let (tex, pw, ph) = faces.pointer;
+                let px = left - POINTER_GAP - pw as f32;
+                push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
+            }
         }
         if let Some(bar) = quick_scroll(self.canvas, self.row, self.hidden) {
             let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
@@ -2328,6 +2281,79 @@ impl QuickMenu<'_> {
             push(out, tex, self.canvas.centred(w as f32), y, w, h);
         }
     }
+
+    /// Where the page's names start and its values end: one line down the page for each. A
+    /// centred page whose longest rows would not hold their value starts at the left edge
+    /// instead, all of it.
+    fn columns(&self, faces: &QuickMenuFaces, shown: &[QuickRow]) -> (f32, f32) {
+        let pad = MENU_PAD as f32;
+        let edges = (QUICK_LABEL_X, self.canvas.w - QUICK_EDGE);
+        if !self.row.centred() {
+            return edges;
+        }
+        let ink = |face: Option<(TexId, u32, u32)>| face.map(|(_, w, _)| w as f32 - 2.0 * pad);
+        let label_w = |row: &QuickRow| ink(faces.labels.get(row.index()).map(|l| l[1]));
+        let value_w = |row: &QuickRow| ink(self.value(faces, *row, true));
+        let sync = self.row.page() == QuickRow::SYNC;
+        let named = if sync { shown } else { self.row.page() };
+        let names = named.iter().filter_map(label_w).fold(0.0, f32::max);
+        // The Sync page is centred with its values beside its names.
+        let values = match sync {
+            true => shown.iter().filter_map(value_w).fold(0.0, f32::max),
+            false => 0.0,
+        };
+        let group = names + if values > 0.0 { values + QUICK_VALUE_GAP } else { 0.0 };
+        let left = self.canvas.centred(group + 2.0 * pad).round() + pad;
+        let right = if values > 0.0 { left + group } else { edges.1 };
+        let holds = |row: &QuickRow| {
+            let (Some(name), Some(value)) = (label_w(row), value_w(row)) else {
+                return true;
+            };
+            left + name + QUICK_VALUE_GAP + value <= right
+        };
+        match left >= edges.0 && shown.iter().all(holds) {
+            true => (left, right),
+            false => edges,
+        }
+    }
+
+    /// What `row` says on its right.
+    fn value(&self, faces: &QuickMenuFaces, row: QuickRow, lit: bool) -> Option<(TexId, u32, u32)> {
+        match row {
+            QuickRow::DateTime => self.clock.map(|c| c[lit as usize]),
+            QuickRow::Wallpaper => self.wallpaper.map(|c| c[lit as usize]),
+            QuickRow::Wifi | QuickRow::Networks => self.networks.map(|c| c[lit as usize]),
+            QuickRow::Romm => self.romm[0].map(|c| c[lit as usize]),
+            QuickRow::RommServer | QuickRow::RommPairedServer => {
+                self.romm[1].map(|c| c[lit as usize])
+            }
+            QuickRow::RommPort => self.romm[2].map(|c| c[lit as usize]),
+            QuickRow::RommStatus => self.romm[3].map(|c| c[lit as usize]),
+            QuickRow::SyncLink => self.sync[0].map(|c| c[lit as usize]),
+            QuickRow::SyncPeers => self.sync[1].map(|c| c[lit as usize]),
+            QuickRow::SyncNow => self.sync[2].map(|c| c[lit as usize]),
+            QuickRow::KidShelf => self.kid_shelf.map(|c| c[lit as usize]),
+            QuickRow::Nickname => self.nickname.map(|c| c[lit as usize]),
+            QuickRow::Ra | QuickRow::RaAccount => self.ra.map(|c| c[lit as usize]),
+            QuickRow::BootScreen => self.boot_screen.map(|c| c[lit as usize]),
+            QuickRow::Palette | QuickRow::GbPalette => self.palette.map(|c| c[lit as usize]),
+            QuickRow::GbaBezel => self.gba_bezel.map(|c| c[lit as usize]),
+            QuickRow::GbBezel => self.gb_bezel.map(|c| c[lit as usize]),
+            QuickRow::GbcBezel => self.gbc_bezel.map(|c| c[lit as usize]),
+            QuickRow::Bezel => self.bezel.map(|c| c[lit as usize]),
+            QuickRow::GbaOverlay => self.gba_overlay.map(|c| c[lit as usize]),
+            QuickRow::GbOverlay => self.gb_overlay.map(|c| c[lit as usize]),
+            QuickRow::GbcOverlay => self.gbc_overlay.map(|c| c[lit as usize]),
+            QuickRow::Overlay => self.overlay.map(|c| c[lit as usize]),
+            _ if row.binds() => self
+                .bound
+                .and_then(|b| b.get(row.index()).copied().flatten())
+                .map(|c| c[lit as usize]),
+            _ => self.values[row.index()]
+                .and_then(|v| faces.values.get(v.index()))
+                .map(|v| v[lit as usize]),
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -2339,6 +2365,9 @@ pub struct MenuGround {
 
 pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Vec<Draw>) {
     let (w, h) = (canvas.w, canvas.h);
+    // As dark as over a game in the pixel style: the grey of a row not chosen keeps 4.5 to 1 on
+    // the brightest wallpaper.
+    let scrim = if text::pixel() { GAME_SCRIM } else { GROUND_SCRIM };
     match ground {
         Some(ground) => {
             out.push(Draw::Part {
@@ -2364,7 +2393,7 @@ pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Ve
                 y: 0.0,
                 w,
                 h,
-                colour: [0.0, 0.0, 0.0, GROUND_SCRIM],
+                colour: [0.0, 0.0, 0.0, scrim],
             });
         }
         None => out.push(Draw::Rect {
@@ -2393,20 +2422,6 @@ pub struct QuickScroll {
     pub thumb_h: f32,
 }
 
-fn scrolls(page: &[QuickRow]) -> bool {
-    [
-        // Eight rows since the SNES core row: unscrolled, the first ran under the status bar.
-        &QuickRow::GAME[..],
-        &QuickRow::CONTROLS,
-        &QuickRow::SHORTCUTS,
-        &QuickRow::GENERAL,
-        &QuickRow::PLAY_SCREEN,
-        &QuickRow::SYSTEM,
-        &QuickRow::SCREEN,
-    ]
-    .contains(&page)
-}
-
 pub fn visible_rows(canvas: Canvas) -> usize {
     QUICK_VISIBLE + (canvas.inset_y() * 2.0 / QUICK_PITCH).max(0.0) as usize
 }
@@ -2425,7 +2440,7 @@ fn visible(canvas: Canvas, page: &[QuickRow]) -> usize {
 pub fn quick_window(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow]) -> (usize, usize) {
     let count = selected.shown(hidden).len();
     let fits = visible(canvas, selected.page());
-    if !scrolls(selected.page()) || count <= fits {
+    if count <= fits {
         return (0, count);
     }
     let at = selected.position(hidden);

@@ -785,9 +785,11 @@ pub struct App {
     legend_faces: Vec<TexId>,
     undo_face: Option<TexId>,
     clock_faces: Option<ClockFaces>,
-    clock_legends: Option<[[(TexId, u32); 6]; 2]>,
+    clock_legends: Option<[[(TexId, u32); 5]; 2]>,
     clock_title: Option<(TexId, u32, u32)>,
     quick_menu_faces: Option<QuickMenuFaces>,
+    /// The pointer of the networks and the collections, whose names are drawn smaller.
+    name_pointer: Option<slot_ui::NetFace>,
     quick_clock_faces: Option<[(TexId, u32, u32); 2]>,
     quick_wallpaper_faces: Option<[(TexId, u32, u32); 2]>,
     quick_network_faces: Option<[(TexId, u32, u32); 2]>,
@@ -1349,6 +1351,7 @@ impl App {
             clock_legends: None,
             clock_title: None,
             quick_menu_faces: None,
+            name_pointer: None,
             quick_clock_faces: None,
             quick_wallpaper_faces: None,
             quick_network_faces: None,
@@ -4126,8 +4129,12 @@ impl App {
         self.clock_faces = Some(faces);
     }
 
-    pub fn set_clock_legend_faces(&mut self, legends: [[(TexId, u32); 6]; 2]) {
+    pub fn set_clock_legend_faces(&mut self, legends: [[(TexId, u32); 5]; 2]) {
         self.clock_legends = Some(legends);
+    }
+
+    pub fn set_name_pointer_face(&mut self, face: slot_ui::NetFace) {
+        self.name_pointer = Some(face);
     }
 
     pub fn set_clock_title_face(&mut self, title: (TexId, u32, u32)) {
@@ -9416,8 +9423,7 @@ impl App {
             }
             Phase::QuickMenu { .. } if self.keyboard.is_some() => self.draw_networks(out),
             Phase::QuickMenu { row: QuickRow::AutoCollections } if self.auto.list_open() => {
-                let pointer = self.quick_menu_faces.as_ref().map(|f| f.pointer);
-                self.auto.draw(self.canvas(), pointer, self.menu_ground(), out);
+                self.auto.draw(self.canvas(), self.name_pointer, self.menu_ground(), out);
                 if !self.two_panels {
                     slot_ui::draw_corners(
                         self.canvas(),
@@ -10003,11 +10009,11 @@ impl App {
             true => faces.legend_light,
             false => faces.legend,
         };
-        let [done, turn, page, edit, select, finish] = clock[self.light() as usize];
+        let [ok, turn, page, edit, finish] = clock[self.light() as usize];
         let back = if from_menu { back } else { finish };
         let right = match (picker.highlighted(), picker.editing(), picker.row()) {
-            (Some(_), _, _) => &[page, select][..],
-            (None, true, _) => &[turn, done],
+            (Some(_), _, _) => &[page, ok][..],
+            (None, true, _) => &[turn, ok],
             (None, false, ClockRow::Date | ClockRow::Time) => &[edit],
             (None, false, ClockRow::Zone) => &[open],
             (None, false, ClockRow::Clock | ClockRow::NetworkTime) => &[change],
@@ -14601,7 +14607,7 @@ impl App {
             icons: self.net_icons,
             selected: self.network_screen().map_or(0, |s| s.selected),
             message: self.net_message,
-            pointer: self.quick_menu_faces.as_ref().map(|f| f.pointer),
+            pointer: self.name_pointer,
             ground: self.menu_ground(),
             canvas: self.canvas(),
         }

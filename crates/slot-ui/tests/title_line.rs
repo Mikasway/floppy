@@ -42,3 +42,30 @@ fn the_title_sits_on_the_rack_names_baseline_and_grows_upward() {
     assert_eq!(y + h, slot_name_y(slot_ui::Canvas::FRAMED) + HINT_H as f32);
     assert_eq!(x + w / 2.0, 320.0);
 }
+
+/// The title stands on the wallpaper: a white letter has a dark edge all round, or it is lost on
+/// a light one.
+#[test]
+fn a_title_is_edged_so_it_reads_on_a_white_wallpaper() {
+    let face = title_line_face("The Legend of Zelda");
+    let at = |x: i64, y: i64| -> [u8; 4] {
+        if x < 0 || y < 0 || x >= face.w as i64 || y >= face.h as i64 {
+            return [0; 4];
+        }
+        let i = ((y * face.w as i64 + x) * 4) as usize;
+        face.rgba[i..i + 4].try_into().unwrap()
+    };
+    let mut lost = 0;
+    for y in 0..face.h as i64 {
+        for x in 0..face.w as i64 {
+            let [r, _, _, a] = at(x, y);
+            if a < 250 || r < 250 {
+                continue;
+            }
+            // A full white pixel never touches the wallpaper.
+            let around = [(-1, 0), (1, 0), (0, -1), (0, 1)].map(|(dx, dy)| at(x + dx, y + dy)[3]);
+            lost += usize::from(around.iter().any(|a| *a < 250));
+        }
+    }
+    assert_eq!(lost, 0, "white pixels right against the wallpaper");
+}

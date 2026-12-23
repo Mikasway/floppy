@@ -1,4 +1,5 @@
 use crate::draw::{Draw, TexId};
+use crate::icon::{haloed, HALO_PX};
 use crate::lettering;
 use crate::text;
 
@@ -264,10 +265,13 @@ pub fn title_line_face(text: &str) -> UndoFace {
             h: 0,
         };
     };
+    // The normal letters wear the messages' dark edge, one pixel all round, so they read on a
+    // light wallpaper; the pixel ones have their shadow.
+    let edge = if text::pixel() { 0 } else { HALO_PX };
     let layout = lettering::fit_title(
         font,
         text,
-        TITLE_LINE_MAX_W,
+        TITLE_LINE_MAX_W - 2.0 * edge as f32,
         TITLE_LINE_PX,
         TITLE_LINE_MIN_PX,
     );
@@ -276,13 +280,17 @@ pub fn title_line_face(text: &str) -> UndoFace {
         .iter()
         .map(|l| lettering::width(font, &layout, l))
         .fold(0.0, f32::max);
-    let w = (ink.ceil() as u32).clamp(1, TITLE_LINE_MAX_W as u32);
+    let w = (ink.ceil() as u32).clamp(1, TITLE_LINE_MAX_W as u32 - 2 * edge);
+    if edge > 0 {
+        let h = TITLE_LINE_H - 2 * edge;
+        let face = haloed(&text::coverage(w, h, &layout), w, h, [0xff, 0xff, 0xff]);
+        return UndoFace { rgba: face.rgba, w: face.w, h: face.h };
+    }
     // In pixel mode the face holds the accents over the first line and the tails (Q, comma,
     // cedilla) under the last with their shadow: nothing of the letters or shadow is cut.
-    let h = match (text::pixel(), layout.lines.len()) {
-        (false, _) => TITLE_LINE_H,
-        (true, 1) => PIXEL_TITLE_LINE_H,
-        (true, _) => PIXEL_TITLE_LINES_H,
+    let h = match layout.lines.len() {
+        1 => PIXEL_TITLE_LINE_H,
+        _ => PIXEL_TITLE_LINES_H,
     };
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     text::draw_centred(&mut rgba, w, h, &layout, [0xff, 0xff, 0xff]);

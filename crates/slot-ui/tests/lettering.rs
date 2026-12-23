@@ -335,7 +335,7 @@ const BASE_LABEL_MODE: [(&str, u64); 9] = [
     ("value", 0xea64e3e3cda220a2),
     ("description", 0x8ae32cdaac27f57c),
     ("toast", 0xc88d51dd33e794b1),
-    ("title", 0xb5c932ba6569ae93),
+    ("title", 0x9976845db34a1716),
     ("hint", 0xb9232cea93693c1a),
 ];
 
@@ -345,7 +345,8 @@ const BASE_PIXEL_KEYBOARD: [(&str, u64); 3] = [
     ("subtitle", 0xe812cbaecbf34c3e),
 ];
 
-/// The sites the lettering reaches draw in the label mode exactly as the base did.
+/// The sites the lettering reaches draw in the label mode exactly as the base did, but for the
+/// title: it has since been given a dark edge.
 #[test]
 fn the_label_mode_draws_as_the_base_did() {
     pixel_mode(false, || assert_eq!(label_mode_cases(), BASE_LABEL_MODE));
@@ -426,7 +427,11 @@ fn a_value_is_sixteen_pixels_tall_at_a_whole_scale() {
 #[test]
 fn an_unchosen_row_is_darker_than_the_chosen_one_throughout() {
     pixel_mode(true, || {
-        let lum = |p: &[u8]| 2126 * p[0] as u32 + 7152 * p[1] as u32 + 722 * p[2] as u32;
+        // Light as the eye gets it: the gold's shade is a dark orange, bright only in its red.
+        let lum = |p: &[u8]| {
+            let [r, g, b] = [0, 1, 2].map(|i| (f64::from(p[i]) / 255.0).powf(2.2));
+            (1e6 * (0.2126 * r + 0.7152 * g + 0.0722 * b)) as u32
+        };
         let face = |lit| slot_ui::quick_label_face(slot_ui::QuickRow::MAIN[1], lit);
         let range = |lit| {
             let f = face(lit);

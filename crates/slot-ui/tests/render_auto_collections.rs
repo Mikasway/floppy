@@ -197,6 +197,7 @@ fn menu_faces(faces: &mut Faces) -> QuickMenuFaces {
         legend,
         legend_light,
         descriptions: [blank, blank],
+        language_heading: blank,
     }
 }
 

@@ -14,7 +14,7 @@ use slot_ui::{
     footer_ink, game_bezel_face, gb_cart_shadow, hint_face, icon_face, link_button_legends,
     menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
     quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
-    quick_pointer_face,
+    quick_name_pointer_face, quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
     repair_legends, slot_back, slot_back_light, slot_back_light_pixel, slot_back_pixel,
     slot_front, slot_front_light, slot_front_light_pixel, slot_front_pixel, socket_face,
@@ -1079,12 +1079,14 @@ impl Frontend {
             .map(|l| l.map(&mut up))
             .collect();
         let pointer = up(faces.quick_pointer);
+        let name_pointer = up(faces.name_pointer);
         let values = faces
             .quick_values
             .into_iter()
             .map(|v| v.map(&mut up))
             .collect();
         let descriptions = faces.descriptions.map(&mut up);
+        let language_heading = up(faces.language_heading);
         let mut pack_legend = |faces: [UndoFace; 8]| {
             faces.map(|f| {
                 let (tex, w, _) = up(f);
@@ -1136,6 +1138,7 @@ impl Frontend {
         app.set_kid_faces(kid);
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
+        app.set_name_pointer_face(name_pointer);
         app.set_quick_menu_faces(QuickMenuFaces {
             labels,
             label_cuts: faces.quick_label_cuts,
@@ -1144,6 +1147,7 @@ impl Frontend {
             legend,
             legend_light,
             descriptions,
+            language_heading,
         });
         app.set_core_part_faces(sockets, chips, blank, shadow);
         app.set_core_gb_part_faces(gb_sockets, gb_chips, gb_blank);
@@ -1760,10 +1764,12 @@ struct UiFaces {
     quick_labels: Vec<[UndoFace; 2]>,
     quick_label_cuts: Vec<LabelCuts>,
     quick_pointer: UndoFace,
+    name_pointer: UndoFace,
     quick_values: Vec<[UndoFace; 2]>,
     quick_legend: [UndoFace; 8],
     quick_legend_light: [UndoFace; 8],
     descriptions: [UndoFace; 2],
+    language_heading: UndoFace,
     sockets: Vec<CartFace>,
     chips: Vec<CartFace>,
     blank_chip: CartFace,
@@ -1819,12 +1825,14 @@ impl UiFaces {
                 .collect(),
             quick_label_cuts: QuickRow::ALL.iter().map(|r| quick_label_cuts(*r)).collect(),
             quick_pointer: quick_pointer_face(),
+            name_pointer: quick_name_pointer_face(),
             quick_values: QuickValue::ALL
                 .iter()
                 .map(|v| [false, true].map(|lit| quick_value_face(v.text(), lit)))
                 .collect(),
             quick_legend: quick_legend_faces(footer_ink(false)),
             quick_legend_light: quick_legend_faces(footer_ink(true)),
+            language_heading: slot_ui::heading_face("Language"),
             descriptions: [
                 quick_description_face(&["Supports single button and MENU+button."]),
                 quick_description_face(&["Supports single button and two button chords."]),

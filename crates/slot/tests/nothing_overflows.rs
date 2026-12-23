@@ -239,6 +239,7 @@ fn menu_faces(a: &mut App, faces: &mut Faces) {
         legend: legend(false),
         legend_light: legend(true),
         descriptions: [(id(4), 300, 44); 2],
+        language_heading: (id(7), 200, 40),
     });
 }
 
@@ -651,6 +652,7 @@ fn dress(a: &mut App) -> Faces {
         legend: menu[0],
         legend_light: menu[1],
         descriptions: [(id(4), 300, 44); 2],
+        language_heading: (id(7), 200, 40),
     });
     a.set_clock_legend_faces(pick(&both(&|ink| slot_ui::clock_legend_faces(ink).into())));
     a.set_picking_faces(pick(&both(&|ink| slot_ui::picking_legend_faces(ink).into())));
