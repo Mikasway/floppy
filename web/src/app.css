@@ -45,12 +45,14 @@ body {
   @media (width < 40rem) {
     button,
     select,
+    input:not([type="checkbox"], [type="radio"], [type="file"]),
     label:has(> input[type="checkbox"]) {
       min-width: 44px;
       min-height: 44px;
     }
 
-    button > svg:only-child {
+    /* An icon alone. With words next to it, the icon stays where they are. */
+    button[title] > svg:only-child {
       margin-inline: auto;
     }
   }

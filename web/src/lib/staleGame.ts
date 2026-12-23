@@ -17,8 +17,8 @@ export function renamedFrom(game: GameRef | undefined) {
 /** Another game took the place of the one shown: back to the list, and why. Nothing is asked again. */
 export function leaveStaleGame(router: Router) {
   return (game: GameRef) => {
-    if (game.tag === oldName?.tag && game.rom === oldName.rom) return
     const { name, params, query } = router.currentRoute.value
+    if (name === 'game' && game.tag === oldName?.tag && game.rom === oldName.rom) return
     const shown = (name === 'game' || name === 'guide-view') && params.tag === game.tag && Number(params.id) === game.id
     if (!shown) return
     router.push(platformRoute(game.tag, query.page ? { page: query.page } : {}))

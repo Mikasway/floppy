@@ -749,10 +749,15 @@ impl Unreadable {
     fn new(dir: std::path::PathBuf) -> Unreadable {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("kept.txt"), b"x").unwrap();
-        Unreadable::rights(&dir, false);
-        assert!(dir.is_dir(), "the folder must still be seen");
-        assert!(std::fs::read_dir(&dir).is_err(), "still readable");
-        Unreadable(dir)
+        let made = Unreadable(dir);
+        Unreadable::rights(&made.0, false);
+        assert!(made.0.is_dir(), "the folder must still be seen");
+        made
+    }
+
+    /// Nothing is refused to root, which these tests are on the console.
+    fn works(&self) -> bool {
+        std::fs::read_dir(&self.0).is_err()
     }
 
     #[cfg(windows)]
@@ -785,8 +790,12 @@ impl Drop for Unreadable {
 #[test]
 fn a_folder_the_card_cannot_read_is_refused_not_shown_empty() {
     let (dir, server) = start();
-    let _docs = Unreadable::new(dir.path().join("Docs/Old"));
-    let _bezels = Unreadable::new(dir.path().join("Bezels/GBA"));
+    let docs = Unreadable::new(dir.path().join("Docs/Old"));
+    let bezels = Unreadable::new(dir.path().join("Bezels/GBA"));
+    if !docs.works() || !bezels.works() {
+        eprintln!("skipped: this user can read everything");
+        return;
+    }
     for target in [
         "/api/fs/card/Docs/Old",
         "/api/overlays/GBA",

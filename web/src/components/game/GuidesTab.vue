@@ -111,7 +111,7 @@ onMounted(load)
       <div
         v-for="f in entries"
         :key="f.name"
-        class="flex items-center gap-3 px-4 py-3 rounded-lg border border-border bg-card"
+        class="flex flex-wrap sm:flex-nowrap items-center gap-3 max-sm:gap-y-1 px-4 py-3 rounded-lg border border-border bg-card"
       >
         <div class="flex items-center justify-center h-9 w-9 rounded-lg bg-accent/15 shrink-0">
           <BookOpen class="h-4 w-4 text-accent" />
@@ -122,7 +122,7 @@ onMounted(load)
             {{ formatSize(f.size) }}<template v-if="formatWhen(f.modified)"> &middot; {{ formatWhen(f.modified) }}</template>
           </div>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0 max-sm:w-full max-sm:justify-end max-sm:-mb-2 max-sm:-mr-3">
           <button
             class="p-2 rounded text-foreground/70 hover:bg-muted hover:text-foreground disabled:opacity-40"
             :disabled="busy"

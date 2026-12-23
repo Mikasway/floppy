@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Component } from 'vue'
 import * as client from '@/api/client'
+import RenameDialog from '@/components/file/RenameDialog.vue'
 import GuidesTab from '@/components/game/GuidesTab.vue'
 import RomTab from '@/components/game/RomTab.vue'
 import SavesTab from '@/components/game/SavesTab.vue'
@@ -151,6 +152,32 @@ describe('the page of a game that was renamed', () => {
     expect(toastState.message).toBeNull()
   })
 
+  it('is renamed once, however many times the key repeats', async () => {
+    const asked = vi.fn()
+    await open('/platform/GBA/game/1', RenameDialog, { currentName: 'Metroid', onRename: asked })
+    page.inside().name = 'Yoshi'
+    await page.act('submit')
+    await page.act('submit')
+    expect(asked).toHaveBeenCalledExactlyOnceWith('Yoshi')
+  })
+
+  it('still leaves for the list later, when the rename changed nothing', async () => {
+    await open('/platform/GBA/game/1')
+    await page.act('onRenameGame', 'Metroid.gba')
+    card.push('Bomberman.gba')
+    await page.act('onDeleteArt')
+    expect(page.at()).toBe('/platform/GBA')
+  })
+
+  it('a guide opened again under the old name leads to the list', async () => {
+    await open('/platform/GBA/game/1')
+    await page.act('onRenameGame', 'Metroid Fusion')
+    await page.router.push('/platform/GBA/game/1/guides/Metroid.txt')
+    await client.getGame('GBA', 1, 'Metroid.gba').catch(() => {})
+    await settled()
+    expect(page.at()).toBe('/platform/GBA')
+  })
+
   it('is asked again by its name when its page could not be read', async () => {
     await open('/platform/GBA/game/0')
     const real = fetch
@@ -255,6 +282,24 @@ describe('a list that changed while the page of a game was open', () => {
     await asked
     expect(page.at()).toBe('/dashboard')
     expect(toastState.message).toBeNull()
+  })
+
+  it.each([['during the search', true], ['just after it', false]])('never leaves the label search running on screen when the game went %s', async (_, during) => {
+    await open('/platform/GBA/game/1')
+    let arrive = () => {}
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      new Promise((r) => { arrive = () => r(answer(url, init)) }))
+    const asked = page.act('onFetchArt')
+    await settled()
+    expect(toastState.working).toBe(true)
+    await page.router.push('/platform/GBA')
+    if (during) card.splice(1, 1)
+    arrive()
+    await settled()
+    if (!during) card.splice(1, 1)
+    arrive()
+    await asked
+    expect(toastState.working).toBe(false)
   })
 
   it('another game opened by its address is read anew', async () => {

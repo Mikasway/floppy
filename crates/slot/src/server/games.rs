@@ -222,6 +222,7 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
     let Some(platform) = req.path.get(2).and_then(|t| platform_for(t)) else {
         return Reply::error(404, "platform not found");
     };
+    // Before the name of the game is checked: `v` already says which picture, whatever the place.
     if req.path.len() == 5 && req.path[4] == "cart" {
         if let Some(reply) = super::carts::cached(root, platform, &req) {
             return reply;

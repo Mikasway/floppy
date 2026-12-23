@@ -12,7 +12,7 @@ import { renamedGame } from '@/lib/renamedGame'
 import { uploadErrorText } from '@/lib/uploadError'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { renamedFrom } from '@/lib/staleGame'
-import { toast } from '@/lib/toast'
+import { toast, toastState } from '@/lib/toast'
 import Button from '@/components/ui/Button.vue'
 import Modal from '@/components/ui/Modal.vue'
 import Dropdown from '@/components/ui/Dropdown.vue'
@@ -145,14 +145,18 @@ async function onFetchArt() {
   toast(t('game.fetchingLabel'), true)
   try {
     const found = await fetchGameArt(shown.value)
-    await reloadRow()
     toast(found ? t('game.fetchedLabel') : t('game.fetchNoLabel'))
   } catch (e) {
     // The list is then shown, with its own message.
-    if (!(e instanceof StaleListError)) toast(t('game.fetchFailed'))
+    if (!(e instanceof StaleListError) || toastState.working) toast(t('game.fetchFailed'))
+    return
   } finally {
     fetching.value = false
   }
+  // The search is over, whatever comes of reading the game again.
+  await reloadRow().catch((e: unknown) => {
+    if (!(e instanceof StaleListError)) uploadError.value = t('game.loadFailed')
+  })
 }
 
 async function onDeleteArt() {
@@ -235,6 +239,7 @@ async function followRenamed(newName: string) {
     toast(t('game.renamedInList'))
     await router.push(backRoute())
   } else if (found.id === from.id) {
+    if (found.rom === from.rom) renamedFrom(undefined)
     expected = found.rom
     await loadGame()
   } else {

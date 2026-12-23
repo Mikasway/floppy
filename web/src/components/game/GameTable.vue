@@ -39,7 +39,7 @@ const columns = computed<{ key: string; label: string; align: string }[]>(() => 
           <th
             v-for="col in columns"
             :key="col.key"
-            class="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-foreground/60 border-b border-border cursor-pointer select-none hover:text-foreground"
+            class="px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-foreground/60 max-sm:h-[44px] border-b border-border cursor-pointer select-none hover:text-foreground"
             :class="[col.align, col.key === 'saves' || col.key === 'states' || col.key === 'guides' ? 'w-20' : '']"
             @click="$emit('sort', col.key)"
           >
@@ -51,7 +51,7 @@ const columns = computed<{ key: string; label: string; align: string }[]>(() => 
         <tr
           v-for="(g, idx) in games"
           :key="g.id"
-          class="cursor-pointer select-none"
+          class="cursor-pointer select-none max-sm:h-[44px]"
           :class="selectMode && selectedGameIds?.has(g.id) ? 'bg-accent/15' : [idx % 2 === 1 ? 'bg-muted/20' : '', 'hover:bg-muted/50']"
           @click="$emit('click-game', g.id, $event)"
           @pointerdown="$emit('press-game', g.id, $event)"

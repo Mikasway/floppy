@@ -32,7 +32,7 @@ export default {
   romUploadFailed: 'ROM upload failed',
   deleteFailed: 'Delete failed',
   renameFailed: 'Rename failed',
-  staleList: 'The game list changed on the device. It has been refreshed, so check the selection and try again.',
+  staleList: 'The game list changed on the console. It has been refreshed, so check the selection and try again.',
   dropRomsToUpload: 'Drop ROM files to upload',
   deleteTitle: 'Delete {n} game? | Delete {n} games?',
   deleteBody: 'The ROMs are removed. Tick the box to remove their saves, save states, labels and guides too.',
