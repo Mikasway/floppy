@@ -155,8 +155,10 @@ const REPAIR_GAP: u32 = 12;
 const CORE_PICKER_RECEDE: f32 = 0.26;
 
 const SLOT_NAME_IN_MS: Millis = 200;
-const SLOT_NAME_HOLD_MS: Millis = 1200;
-const SLOT_NAME_OUT_MS: Millis = 800;
+const SLOT_NAME_HOLD_MS: Millis = 1400;
+const SLOT_NAME_OUT_MS: Millis = 400;
+/// The game's title comes in once the shelf's name is gone: the two share one line.
+const SHELF_TITLE_IN_MS: Millis = 200;
 const SLOT_NAME_ALPHA: f32 = 1.0;
 const CORE_PICKER_DIM: f32 = 0.25 / (1.0 - CORE_PICKER_RECEDE);
 const LINK_TEXT_Y: f32 = 44.0;
@@ -4332,11 +4334,12 @@ impl App {
         if !self.state.show_titles || (self.name_pending && self.slot_text().is_some()) {
             return 0.0;
         }
-        let named = self.shelf_named.map(|at| self.now().saturating_sub(at));
-        if named.is_some_and(|t| t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS) {
-            return 0.0;
-        }
-        1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA
+        let Some(at) = self.shelf_named else {
+            return 1.0;
+        };
+        let name_gone = at + SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS + SLOT_NAME_OUT_MS;
+        let t = self.now().saturating_sub(name_gone);
+        ease((t as f32 / SHELF_TITLE_IN_MS as f32).min(1.0))
     }
 
     pub fn shelf_platform_name(&self) -> Option<&str> {
