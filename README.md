@@ -42,7 +42,7 @@ de là, avec toutes les nouveautés ci-dessous.
 
 | Disponible dans **Floppy 3.0.4** | En développement |
 |---|---|
-| Sélection et édition par lot sur l’étagère, meilleure recherche d’étiquettes et écran de démarrage Retro Game Corps. | Collections automatiques par série, en-têtes de collection et PPSSPP 1.20.4 autonome sur `console-build`. Neo Geo sur `main`. |
+| Sélection et édition par lot sur l’étagère, meilleure recherche d’étiquettes et écran de démarrage Retro Game Corps. | Collections automatiques par série, sauvegardes mieux protégées, accès web plus sûr, retour automatique après une mise à jour ratée et PPSSPP 1.20.4 autonome sur `console-build`. Neo Geo sur `main`. |
 
 [Notes de la version 3.0.4](https://github.com/Mikasway/floppy/releases/tag/v3.0.4) · [Branche console-build](https://github.com/Mikasway/floppy/tree/console-build)
 
@@ -50,6 +50,8 @@ de là, avec toutes les nouveautés ci-dessous.
 
 Castlevania, The Legend of Zelda et Mario ont chacun un fond d’étagère et un écran de démarrage
 assorti avec le logo officiel. Les trois décors sont installés et vérifiés sur la RG34XX-SP de test.
+Quand la série est cochée dans [Collections automatiques](#collections-automatiques), son étagère
+prend ce fond toute seule.
 
 | Castlevania | The Legend of Zelda | Mario |
 | :---: | :---: | :---: |
@@ -58,9 +60,55 @@ assorti avec le logo officiel. Les trois décors sont installés et vérifiés s
 ### Menu PSP Floppy
 
 Le prototype sur PPSSPP 1.20.4 autonome a été testé sur RG34XX-SP. **MENU** ouvre le panneau
-Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné.
+Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné. On peut aussi y
+sauvegarder ou charger un état et ouvrir le menu complet de PPSSPP. Ce menu reste en option. Pour
+l’essayer, crée un fichier vide `Config/psp-pause-menu` sur la carte.
 
 <p align="center"><img src=".github/resources/pixel/psp-menu.png" alt="Menu PSP Floppy sur RG34XX-SP, avec Reprendre et Éjecter" width="360"></p>
+
+L’image montre le premier essai, avec deux boutons. Sur l’étagère, le disque remplit maintenant sa
+coque UMD, et il garde sa taille entière quand on l’insère, comme les disques PS1.
+
+### Des sauvegardes mieux protégées
+
+Cette partie et les deux suivantes sont sur `console-build`, pas encore dans une version publiée.
+
+- **Une copie d’abord.** Avant qu’un envoi depuis la page web, une synchro ou le chargement d’un vieil
+  état ne remplace une sauvegarde, l’ancienne est gardée dans `Backups/`. Sur la page web, la fiche
+  du jeu montre ces copies, et *Rendre cette copie* remet celle que tu choisis.
+- **Une carte qui refuse d’écrire.** La sauvegarde attend dans un abri, hors de la carte de jeux, et y
+  retourne dès que la carte l’accepte, même après une extinction. L’alarme nomme le fichier et la
+  cause (*carte pleine*, par exemple), et dit *ne pas éteindre* si l’abri n’a pas pu la prendre.
+- **Un état chargé par erreur.** L’instant d’avant le chargement reste sur la carte. Il est dans
+  *Menu en jeu > États*, sous le titre *Avant chargement*. PPSSPP garde ses propres états.
+- **Une partie liée.** La sauvegarde est copiée dans `Backups/link/` au début, puis vérifiée toutes les
+  5 secondes. Si le lien se coupe, Floppy le dit. *Votre sauvegarde est intacte* ne s’affiche
+  qu’après relecture de la carte.
+
+### Un accès web plus sûr
+
+*Réglages > Outils > Gamebit*
+
+La console affiche un QR code, une adresse et un PIN. Ouvre la page sur un téléphone ou un ordinateur
+du même Wi-Fi pour gérer tes jeux, tes sauvegardes et tes étiquettes. Elle est en français si ton
+navigateur l’est.
+
+- Un envoi de jeux coupé reprend là où il s’était arrêté, tant que Gamebit reste ouvert.
+- L’espace libre est affiché, et un envoi trop gros est refusé avant de commencer.
+- Un refus dit pourquoi : carte pleine, fichier trop gros, jeu ouvert sur la console…
+- Après 5 PIN faux, l’appareil est bloqué. Rouvre Gamebit pour avoir un nouveau PIN.
+- *Outils > Diagnostic* télécharge un rapport à joindre si tu demandes de l’aide. Il cite des noms de
+  jeux, jamais un mot de passe, un nom de compte ou un nom de réseau Wi-Fi.
+
+### Des écrans plus clairs
+
+- La barre de slot est la même partout, avec des légendes courtes (*FIN*, *CHOIX*, *ÔTER*…) et plus
+  aucun texte hors de l’écran, avec ou sans le mode pixel.
+- Une étagère vide dit quoi faire : où copier des jeux, ou comment réafficher ceux qui sont masqués.
+- Un jeu qui ne peut pas démarrer dit quel fichier manque et dans quel dossier le mettre : un BIOS, le
+  fichier d’un `.cue` ou le premier disque d’un `.m3u`.
+- Avec un compte RetroAchievements (*Réglages > Outils*), un compteur de trophées affiche en haut à
+  droite de l’étagère les succès du jeu sélectionné.
 
 ## 🔗 Nouveau : la synchro entre consoles
 
@@ -81,9 +129,8 @@ partie, toutes les 10 minutes, ou tout de suite avec *Synchroniser*.
 
 | Ce qui se synchronise | Comment |
 |---|---|
-| 💾 **Sauvegardes** | Changée sur une console, elle passe sur l'autre. Changée sur les deux, la plus récente gagne et l'autre est gardée dans `Backups/sync/`. |
+| 💾 **Sauvegardes** | Changée sur une console, elle passe sur l'autre. Changée sur les deux, la plus récente gagne. Celle qui est remplacée est gardée dans `Backups/sync/`. |
 | ⭐ **Favoris** et ✔️ **jeux terminés** | Ce qui est ajouté ou retiré d'un côté l'est aussi de l'autre. |
-| 📚 **Collections** | Pareil, jusqu'à la suppression d'une collection. |
 | 🔄 **Mises à jour de Floppy** | Les consoles se signalent les versions plus récentes sur le Wi-Fi. Le téléchargement de la mise à jour passe par GitHub et nécessite Internet. |
 
 Pour la PSP, seul le dossier `Saves/PSP/SAVEDATA/` voyage entre les consoles. Les commandes,
@@ -146,6 +193,7 @@ La planche montre les nouvelles façades optiques de la branche `main`.
 | **Original** | le logo d'origine de la console, que Floppy garde de côté |
 | **Pixel Aube**, **Pixel Nuit**, **Pixel Cosmos**, **Pixel Rétro** | un des quatre écrans pixel art |
 | **Retro Game Corps** | un hommage pixel art sur le tapis vert de la chaîne |
+| **Castlevania**, **Mario**, **The Legend of Zelda** (`console-build`) | l'écran assorti au décor |
 
 Le choix est écrit sur la partition de démarrage dès qu'on le change et s'affiche au prochain
 allumage. Pour ajouter un écran, place un `.bmp` 24 bits dans `Bootscreens/` à la racine de la carte.
@@ -159,7 +207,7 @@ Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
 | **START** | choisir l'émulateur du jeu : la cartouche s'ouvre sur sa carte, Gauche / Droite déplace la puce, A garde le choix pour ce jeu |
 | **SELECT** | le Studio : changer l'étiquette du jeu (vraie étiquette découpée dans une photo, jaquette, ou titre écrit à la main) |
 | **X maintenu** | marquer le jeu **Terminé** : un ✔ jaune en pixel art s'affiche sur le jeu ; recommencer l'enlève |
-| **Y** / **Y maintenu** | favori / ajouter à une collection (ou retirer le jeu de la collection ouverte) |
+| **Y** | favori |
 
 Sur Super Nintendo, START propose Snes9x 2005 Plus (rapide) ou Snes9x (précis), comme mGBA / gpSP
 sur GBA. Les consoles qui n'ont qu'un émulateur montrent leur puce seule. Chaque console a sa
@@ -168,21 +216,36 @@ contacts de son port), la carte mère de la PlayStation ou de la PSP pour un dis
 Comme sur GBA, la carte reste posée dans son support : le dos de la coque de la cartouche, à sa
 couleur, ou le boîtier ouvert de la console (la PS1 grise et ses ports, la PSP et sa forme ovale).
 
-*Terminé* est aussi dans le menu en jeu. Les jeux terminés se rangent tout seuls dans la collection
-**Jeux terminés** (créée au premier, retirée avec le dernier), et le nom de chaque console, en
-arrivant sur son étagère, dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
+*Terminé* est aussi dans le menu en jeu. Le nom de chaque console, en arrivant sur son étagère, dit
+où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
 
+### Collections automatiques
 
-### Éditer une étagère
+*Réglages > Étagère > Collections automatiques* (branche `console-build`)
 
-Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche les jeux avec **A**.
+Coche ce que tu veux voir sur le mur : **Terminés**, pour tes jeux finis, et chaque série dont tu as
+au moins deux jeux (*Zelda*, *Final Fantasy*, *Castlevania*…). Floppy reconnaît la série d'après le
+nom du fichier et range ses jeux par date de sortie. En haut de l'étagère, un cadre affiche le nom de
+la série, avec un emblème pour les plus connues.
 
-| Touche en mode édition | Action |
+Les étagères cochées suivent les Favoris : **L2 / R2** passent de l'une à l'autre. Une image
+`Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
+
+Les collections faites à la main de la version 3.0.4 disparaissent. Leurs fichiers `Collections/*.txt`
+restent sur la carte, mais Floppy ne les lit plus. Si tu avais déjà des jeux terminés, l'étagère
+**Terminés** est cochée d'office.
+
+### Masquer des jeux ou une étagère
+
+Maintiens **SELECT** sur l'étagère d'une console ou dans les Favoris, coche les jeux avec **A**
+(*CHOIX* / *ÔTER*), puis appuie sur **SELECT** (*VISIBLE*).
+
+| Touche | Action |
 |---|---|
-| **START** | ajouter les jeux cochés à une collection |
-| **X** | dans une collection, placer les jeux cochés juste avant la cartouche non cochée que tu pointes |
-| **Y maintenu** | retirer les jeux cochés de la collection ouverte. Les ROMs et les sauvegardes restent sur la carte |
-| **B** | quitter la sélection depuis l’étagère ou la collection visible en mode normal |
+| **X** | masquer les jeux cochés. Les ROMs et les sauvegardes restent sur la carte |
+| **Y** | les montrer à nouveau |
+| **START** | masquer l'étagère de la console ouverte, ou la montrer à nouveau |
+| **B** | quitter (*FIN*) |
 
 ## Points forts
 
@@ -197,8 +260,12 @@ Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche 
 - 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range dans la
-  collection *Jeux terminés* et compte, console par console, combien tu en as fini.
+- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range sur l'étagère
+  *Terminés* si elle est cochée et compte, console par console, combien tu en as fini.
+- 📚 **Collections automatiques** : une étagère par série, dans l'ordre de sortie. Voir
+  [les collections](#collections-automatiques).
+- 💾 **Sauvegardes protégées** : l'ancienne est copiée avant d'être remplacée. Voir
+  [les sauvegardes](#des-sauvegardes-mieux-protégées).
 - 🪄 **Cheats** : les codes de la base libretro (Game Genie, Action Replay, GameShark…)
   arrivent avec les images, et se cochent dans le menu en jeu.
 - 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa
@@ -231,6 +298,8 @@ Les versions suivantes s'installent depuis la console : *Réglages > Système > 
 Toute seule, quand elle est sur l'étagère avec le Wi-Fi, la console regarde s'il y a une nouvelle
 version (peu après le démarrage, puis toutes les 6 heures) et la propose : A pour l'installer,
 B pour plus tard. Toutes tes consoles restent ainsi sur la même version.
+Sur `console-build`, si une nouvelle version ne démarre pas après trois essais, la précédente revient
+toute seule. Cette protection commence à la mise à jour qui suit celle qui l'apporte.
 Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 
 ## Consoles
@@ -239,7 +308,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 |---|---|---|---|
 | **Game Boy / Color** | `GB` `GBC` | mGBA, Gambatte | cartouche Game Boy |
 | **Game Boy Advance** | `GBA` | mGBA, gpSP | cartouche GBA |
-| **NES / Famicom** | `NES` | FCEUmm | cartouche NES ou Famicom, avec sa vraie étiquette |
+| **NES / Famicom** | `NES` | FCEUmm ; Nestopia par défaut sur `console-build` | cartouche NES ou Famicom, avec sa vraie étiquette |
 | **Super Nintendo** | `SNES` | Snes9x 2005 Plus (rapide) ou Snes9x (précis) | cartouche US ou Super Famicom / PAL |
 | **Mega Drive / Genesis** | `MD` | Genesis Plus GX | cartouche de la région et de l'éditeur |
 | **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
@@ -259,7 +328,8 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
     Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
     [Documentation Geolith](https://docs.libretro.com/library/geolith/)
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Disque), sticks analogiques
-  (manette DualShock), L2/R2, avance rapide (SELECT + R2).
+  (manette DualShock), L2/R2, avance rapide (SELECT + R2). Sur `console-build`, un jeu en plusieurs
+  disques s'affiche une seule fois, sous le nom de son `.m3u` placé dans le même dossier que les disques.
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
   reste, pour garder sa sauvegarde de reprise.
@@ -274,7 +344,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 
 ## Images des jeux
 
-*Réglages > Réseau > Récupérer les images* (Wi-Fi) habille chaque jeu qui n'a pas encore d'image :
+*Réglages > Outils > Récupérer les images* (Wi-Fi) habille chaque jeu qui n'a pas encore d'image :
 
 | Console | Image |
 |---|---|
@@ -339,7 +409,8 @@ Floppy réunit le travail de beaucoup de monde :
   configuration. Le pilote GPU Mali, propriétaire, n'est pas publié ici.
 - Émulateurs : [mGBA](https://github.com/mgba-emu/mgba), [gpSP](https://github.com/libretro/gpsp),
   [Gambatte](https://github.com/libretro/gambatte-libretro),
-  [FCEUmm](https://github.com/libretro/libretro-fceumm), [Snes9x](https://github.com/libretro/snes9x),
+  [FCEUmm](https://github.com/libretro/libretro-fceumm),
+  [Nestopia UE](https://github.com/libretro/nestopia), [Snes9x](https://github.com/libretro/snes9x),
   [Snes9x 2005](https://github.com/libretro/snes9x2005) (compilé pour le H700),
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;
   compilé pour le H700, licence non commerciale),
