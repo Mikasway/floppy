@@ -481,7 +481,7 @@ msgid "Full Screen"
 msgstr "Plein écran"
 
 msgid "Game Reset"
-msgstr "Jeu réinitialisé"
+msgstr "Jeu redémarré"
 
 msgid "Game Titles"
 msgstr "Titres des jeux"

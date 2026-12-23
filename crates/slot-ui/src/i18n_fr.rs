@@ -159,7 +159,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Frame Blending", "Fusion d'images"),
     ("Free some space, then try again.", "Libérez de l'espace, puis réessayez."),
     ("Full Screen", "Plein écran"),
-    ("Game Reset", "Jeu réinitialisé"),
+    ("Game Reset", "Jeu redémarré"),
     ("Game Titles", "Titres des jeux"),
     ("Game is gone from the server", "Le jeu n'est plus sur le serveur"),
     ("Gamebit failed", "Échec de Gamebit"),

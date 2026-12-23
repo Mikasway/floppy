@@ -28,4 +28,6 @@ fn undoing_has_one_word_and_a_message() {
         assert!(tr(row.label()).starts_with("Défaire "), "{}", tr(row.label()));
         assert_eq!(tr(&toast.text()), done);
     }
+    // The reset is a restart in French, from the message it leaves to its undo.
+    assert_eq!(tr(&Toast::GameReset.text()), "Jeu redémarré");
 }

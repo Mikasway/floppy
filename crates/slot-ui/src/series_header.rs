@@ -96,8 +96,8 @@ pub fn emblem_pixels(emblem: Emblem) -> Option<(Vec<u8>, u32, u32)> {
 }
 
 /// The header: the frame, the emblem on the left, the name (upper case, as given: already in
-/// the player's language). The name shrinks, then
-/// gives way to a short one, to keep the frame `CANVAS_ROOM` inside the canvas.
+/// the player's language). The name shrinks, then gives way to a short one, to keep the frame
+/// `CANVAS_ROOM` inside the canvas.
 pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> UndoFace {
     let emblem = emblem.and_then(emblem_pixels);
     let Some(font) = text::label_font() else {
@@ -122,8 +122,9 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
 }
 
 /// The name as set on a canvas `canvas_w` wide (or the series' short name, when the whole one
-/// would be cut), after an emblem `emblem_w` wide if there is one, and where it starts (`lead`: the pad, and the emblem and its gap). The one place both
-/// the face and [`series_header_name`] take the name from.
+/// would be cut), after an emblem `emblem_w` wide if there is one, and where it starts (`lead`:
+/// the pad, and the emblem and its gap). The one place both the face and [`series_header_name`]
+/// take the name from.
 fn shown_name(
     font: &fontdue::Font,
     name: &str,
@@ -367,7 +368,8 @@ const COUNTER_GAP: f32 = 6.0;
 
 /// The width to set the header for on a canvas `canvas_w` wide: the canvas', or, with the
 /// trophy counter shown (`counter`: how far in from the right edge it reaches), less what keeps
-/// the centred header clear of it on both sides. A long name is then cut sooner, never covered.
+/// the centred header clear of it on both sides. A long name is then said
+/// short, never covered.
 pub fn series_header_room(canvas_w: f32, counter: Option<f32>) -> f32 {
     counter.map_or(canvas_w, |taken| {
         (canvas_w - 2.0 * (taken + COUNTER_GAP) + CANVAS_ROOM).min(canvas_w)

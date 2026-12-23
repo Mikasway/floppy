@@ -6,8 +6,8 @@ Source : brief du pilote (2 demandes du propriétaire, 2026-12-23), art-work/pix
 - [x] Table des noms courts (`series_short.rs`), l'en-tête prend le premier nom qui tient
 - [x] Même verbe partout, trois messages de confirmation, `fr.po` et `floppy.pot`
 - [x] Tests : `slot-ui/tests/short_series_names.rs`, `slot-ui/tests/undo_words.rs`, `slot/tests/undo.rs`
-- [ ] Rouges sur l'ancien code
-- [ ] Captures avant/après, planches, RAPPORT.md
+- [x] Rouges sur l'ancien code
+- [x] Captures avant/après, planches, RAPPORT.md
 - [ ] PR, relectures code, sécurité et design (2 tours au plus)
 - [ ] Suites slot-ui et slot complètes sur la tête finale, ménage, worker_done
 
@@ -16,3 +16,6 @@ Source : brief du pilote (2 demandes du propriétaire, 2026-12-23), art-work/pix
 - 2026-12-23 : dans les états, X garde « Défaire » seul en français. « Défaire la sauvegarde » (241 px en pixel, 275 en normal) ne tient pas entre les points et Charger en 640. Le menu en jeu dit le verbe et la chose, et le message confirme.
 - 2026-12-23 : un effacement refusé par la carte n'affiche pas « Sauvegarde défaite ». Rien d'autre ne change dans la logique.
 - 2026-12-23 : le menu PSP (`card/System/external/psp.sh`) dit encore « Annuler sauvegarde ». `card/` est hors lot : signalé, pas touché.
+
+## Relectures
+- Round 1 (58e84e8e) : sécurité PASS (1 mineur), code FAIL (3 mineurs), design FAIL (1 mineur). Tous corrigés : « Jeu réinitialisé » devient « Jeu redémarré », pas de « Sauvegarde défaite » si l'état évincé ne revient pas, commentaires. « Samurai » devient « SamSho ».

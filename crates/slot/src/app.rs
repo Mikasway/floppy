@@ -16978,7 +16978,7 @@ impl App {
         self.close_polaroids();
     }
 
-    /// True once the save is off the card.
+    /// True once the save is off the card and the one it pushed out is back.
     fn undo_save(&self, stamp: &str, evicted: Option<(String, Vec<u8>, Vec<u8>)>) -> bool {
         let Some(ring) = self.ring() else {
             return false;
@@ -16992,6 +16992,7 @@ impl App {
         };
         if let Err(e) = ring.push(&state, &thumb, &stamp) {
             eprintln!("slot: undo: {e}");
+            return false;
         }
         true
     }

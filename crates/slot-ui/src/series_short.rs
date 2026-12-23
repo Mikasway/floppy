@@ -16,7 +16,7 @@ const SHORT_NAMES: [(&str, &[&str]); 17] = [
     ("CT Special Forces", &["Special Forces"]),
     ("Teenage Mutant Ninja Turtles", &["TMNT"]),
     ("The King of Fighters", &["King of Fighters"]),
-    ("Samurai Shodown", &["Samurai"]),
+    ("Samurai Shodown", &["SamSho"]),
     ("Sonic the Hedgehog", &["Sonic"]),
     ("Ecco the Dolphin", &["Ecco"]),
     ("Valkyria Chronicles", &["Valkyria"]),
