@@ -12,7 +12,7 @@ use crate::card_log::CardWrites;
 use crate::persist::{self, SavWrite};
 use crate::save_backup;
 use crate::save_shelter::{
-    print, print_of, Kept, Kind, Missing, Place, Print, Shelter, IN_BACKUPS,
+    print, print_of, Here, Kept, Kind, Missing, Place, Print, Shelter, IN_BACKUPS,
 };
 
 /// No core's state comes near: a bigger file is somebody's own, moved but never read.
@@ -92,6 +92,8 @@ enum There {
 #[derive(Clone)]
 struct Held {
     root: PathBuf,
+    /// The card in when slot started, if that is known.
+    here: Option<Here>,
     platform: Platform,
     stem: String,
     file: File,
@@ -120,11 +122,23 @@ impl Held {
         self.platform == other.platform && self.stem == other.stem
     }
 
-    /// The card's save, `None` when nothing can be said of it: a card pulled out leaves an
-    /// empty folder, which is not a save taken away.
+    /// The card is out: the folder it was on may still take writes.
+    fn gone(&self) -> bool {
+        self.here.as_ref().is_some_and(Here::gone)
+    }
+
+    /// A card pulled out leaves an empty folder: what is not there was not taken away.
+    fn pulled_out(&self) -> bool {
+        self.gone() || !crate::root::saves_dir(&self.root).is_dir()
+    }
+
+    /// The card's save, `None` when nothing can be said of it.
     fn on_card(&self) -> Option<Option<Print>> {
+        if self.gone() {
+            return None;
+        }
         let there = persist::read_sav(&self.root, self.platform, &self.stem).ok()?;
-        if there.is_none() && !crate::root::saves_dir(&self.root).is_dir() {
+        if there.is_none() && self.pulled_out() {
             return None;
         }
         Some(there.map(|sav| print(&sav)))
@@ -144,7 +158,7 @@ impl Held {
     /// [`Self::on_card`].
     fn state_on_card(&self, core: Core) -> Option<Option<Print>> {
         let there = self.read_state(core).ok()?;
-        if there.is_none() && !crate::root::saves_dir(&self.root).is_dir() {
+        if there.is_none() && self.pulled_out() {
             return None;
         }
         Some(there)
@@ -153,6 +167,9 @@ impl Held {
     /// Never all in memory: anything may have been put there.
     fn read_state(&self, core: Core) -> std::io::Result<Option<Print>> {
         use std::io::ErrorKind::{NotADirectory, NotFound};
+        if self.gone() {
+            return Err(out());
+        }
         let name = File::Resume(core).name(self.platform, &self.stem);
         let read = std::fs::File::open(self.root.join(name)).and_then(|file| {
             match file.metadata()?.len() > STATE_MAX {
@@ -170,6 +187,7 @@ impl Held {
     /// What the card's resume state is to this one.
     fn there(&self, core: Core) -> There {
         match (self.read_state(core), self.over) {
+            (Ok(None), _) if self.pulled_out() => There::Unknown,
             // One taken away leaves its place to this one.
             (Ok(None), _) => There::Known,
             // One too big is nobody's to start from, and looks like any other as big.
@@ -186,16 +204,26 @@ impl Held {
         matches!(self.file, File::Resume(core) if self.there(core) == There::Sent)
     }
 
-    /// Copies the card's resume state, for this one to take its place.
+    /// Copies the card's resume state, for this one to take its place. An error when the card
+    /// is out: nothing says it has none.
     fn keep_card_state(&self, core: Core) -> std::io::Result<()> {
-        let name = self.file.name(self.platform, &self.stem);
+        #[cfg(test)]
+        assert!(!tests::CUT.get(), "the power went");
+        let name = File::Resume(core).name(self.platform, &self.stem);
+        let none = || match self.pulled_out() {
+            true => Err(out()),
+            false => Ok(()),
+        };
+        if self.gone() {
+            return Err(out());
+        }
         match self.read_state(core) {
-            Ok(None) => Ok(()),
+            Ok(None) => none(),
             // Nothing to read, nor room to find.
             Ok(Some(TOO_BIG)) => save_backup::move_away(&self.root, &name).map(|_| ()),
             Ok(Some(there)) if there == print(&self.bytes) => Ok(()),
             Ok(Some(_)) => {
-                save_backup::keep_once(&self.root, save_backup::BACKUPS, &name)?;
+                save_backup::keep_and_check(&self.root, save_backup::BACKUPS, &name)?;
                 crate::backup_purge::purge(&self.root, save_backup::BACKUPS, &name);
                 Ok(())
             }
@@ -204,7 +232,7 @@ impl Held {
                     save_backup::move_away(&self.root, &name).map(|_| ())
                 }
                 Ok(_) => Ok(()),
-                Err(gone) if gone.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(gone) if gone.kind() == std::io::ErrorKind::NotFound => none(),
                 Err(_) => Err(e),
             },
         }
@@ -254,9 +282,11 @@ struct Inner {
     /// Games whose save moved on since this core's last resume state: on a core whose states
     /// hold the save, that state would bring the old save back.
     ahead: Vec<(Platform, String, Core)>,
-    /// Resume states from elsewhere that won over a held one: a game started from that one is
-    /// not theirs, and copies them before it writes its own.
+    /// Resume states on the card that no game started from: put there meanwhile, or not read.
+    /// Each stays here, and in the shelter, until it is copied or a game does start from it.
     unseen: Vec<(Platform, String, Core)>,
+    /// The game last put in, when it is to start from the card's resume state.
+    starting: Option<(Platform, String, Core)>,
     /// Saves a loaded state replaced, for the next write to see to before it goes over the
     /// card's.
     displaced: Vec<(Platform, String, Vec<u8>)>,
@@ -267,12 +297,21 @@ struct Inner {
     unread: Vec<Unread>,
 }
 
+impl Inner {
+    fn seen(&self, platform: Platform, stem: &str) -> Option<Option<Print>> {
+        let its = |(p, s, _): &&(Platform, String, Option<Print>)| *p == platform && s == stem;
+        self.seen.iter().find(its).map(|(_, _, sav)| *sav)
+    }
+}
+
 /// A file on the card a game was opened without: nothing of it can be read.
 #[derive(Clone)]
 struct Unread {
     /// Which opening it was: a later one of the same game may have gone wrong again.
     opening: Arc<()>,
     root: PathBuf,
+    /// The card in when slot started, if that is known.
+    here: Option<Here>,
     platform: Platform,
     stem: String,
     file: File,
@@ -287,6 +326,9 @@ impl Unread {
 
     /// It reads again, or is no longer there. A card pulled out says nothing of it.
     fn over(&self) -> bool {
+        if self.here.as_ref().is_some_and(Here::gone) {
+            return false;
+        }
         let read = match self.file {
             File::Sav => persist::read_sav(&self.root, self.platform, &self.stem),
             File::Resume(core) => persist::read_resume(&self.root, self.platform, core, &self.stem),
@@ -303,12 +345,18 @@ impl Unread {
 pub struct HeldSaves {
     inner: Mutex<Inner>,
     shelter: Mutex<Option<Shelter>>,
+    here: Mutex<Option<Here>>,
 }
 
 impl HeldSaves {
     /// Takes back what an earlier run could not write to this card, and tries it again. Before
     /// any game is opened.
     pub fn open_shelter(&self, place: &Place, root: &Path, card: &CardWrites) {
+        let here = Here::now(place, root);
+        if here.is_none() {
+            eprintln!("slot: no card seen at the start: one pulled out later will not be noticed");
+        }
+        *self.here.lock().unwrap_or_else(|e| e.into_inner()) = here;
         let (shelter, opened) = Shelter::open(place, root);
         *self.shelter.lock().unwrap_or_else(|e| e.into_inner()) = Some(shelter);
         let ahead: Vec<_> = opened
@@ -316,12 +364,23 @@ impl HeldSaves {
             .into_iter()
             .flat_map(|kept| self.take_back(kept, root))
             .collect();
+        // All of them before any is seen to: the shelter forgets what is not said here.
+        for (platform, stem, core) in &ahead {
+            self.set_ahead(*platform, *core, stem, true);
+        }
         // Once all are back: a resume state may say that the card's is newer than it.
         for (platform, stem, core) in ahead {
             self.set_ahead(platform, core, &stem, true);
-            let held = self.find(platform, &stem, File::Resume(core));
-            // Nor when nothing says which came first: it is copied then.
-            if !held.is_some_and(|h| h.over.is_none() || h.there(core) != There::Known) {
+            let goes = match self.find(platform, &stem, File::Resume(core)) {
+                // Nor when nothing says which came first: it is copied then.
+                Some(h) => h.over.is_some() && h.there(core) == There::Known,
+                // It may have been put there while slot was off.
+                None => {
+                    self.mark_unseen(platform, core, &stem);
+                    self.copy_unseen(&self.blank(root, platform, &stem, core), core, card)
+                }
+            };
+            if goes {
                 self.set_aside(root, platform, core, &stem);
             }
         }
@@ -333,10 +392,13 @@ impl HeldSaves {
     fn take_back(&self, kept: Kept, root: &Path) -> Vec<(Platform, String, Core)> {
         let held = Held {
             root: root.to_owned(),
+            here: self.here(),
             platform: kept.platform,
             stem: kept.stem,
             file: match kept.kind {
-                Kind::Resume(core) | Kind::AsideState(core) => File::Resume(core),
+                Kind::Resume(core) | Kind::AsideState(core) | Kind::Unseen(core) => {
+                    File::Resume(core)
+                }
                 Kind::Sav | Kind::Aside => File::Sav,
             },
             bytes: kept.bytes,
@@ -358,13 +420,17 @@ impl HeldSaves {
         }
         let outdated = held.outdated();
         let (platform, stem) = (held.platform, held.stem.clone());
+        let ahead = kept.ahead.into_iter().filter(|_| !outdated);
+        let ahead: Vec<_> = ahead.map(|core| (platform, stem.clone(), core)).collect();
         // What the next save goes on from, should the card still not be read by then.
         if let Some(was) = held.was {
             self.set_seen(platform, &stem, was);
         }
-        self.lock().held.push(held);
-        let ahead = kept.ahead.into_iter().filter(|_| !outdated);
-        ahead.map(|core| (platform, stem.clone(), core)).collect()
+        match kept.kind {
+            Kind::Unseen(core) => self.mark_unseen(platform, core, &stem),
+            _ => self.lock().held.push(held),
+        }
+        ahead
     }
 
     /// A save of an earlier run that does not come back, one at a time: the next after
@@ -414,10 +480,20 @@ impl HeldSaves {
         card: &CardWrites,
     ) {
         self.reads(platform, stem, file, card);
-        let Err(e) = read else { return };
+        let Err(e) = read else {
+            if let File::Resume(core) = file {
+                let from = self.lock().starting.take();
+                if from.is_some_and(|(p, s, c)| (p, s.as_str(), c) == (platform, stem, core)) {
+                    self.saw_state(platform, core, stem);
+                    self.shelter();
+                }
+            }
+            return;
+        };
         let unread = Unread {
             opening: Arc::new(()),
             root: root.to_owned(),
+            here: self.here(),
             platform,
             stem: stem.to_owned(),
             file,
@@ -426,6 +502,10 @@ impl HeldSaves {
                 _ => "card error",
             },
         };
+        if let File::Resume(core) = file {
+            self.mark_unseen(platform, core, stem);
+            self.shelter();
+        }
         let what = unread.alarm();
         eprintln!("slot: {what}: {e}");
         card.failed_as(&what, format!("{what}: {e}"));
@@ -483,6 +563,7 @@ impl HeldSaves {
         };
         let all: Vec<_> = {
             let inner = self.lock();
+            shelter.no_longer_ahead(&inner.ahead);
             let held = inner.held.iter().map(|h| h.kept(&inner.ahead));
             held.chain(inner.to_copy.iter().map(|h| Kept {
                 kind: match h.file {
@@ -491,6 +572,15 @@ impl HeldSaves {
                 },
                 ahead: Vec::new(),
                 ..h.kept(&[])
+            }))
+            .chain(inner.unseen.iter().map(|it| Kept {
+                kind: Kind::Unseen(it.2),
+                platform: it.0,
+                stem: it.1.clone(),
+                was: inner.seen(it.0, &it.1),
+                ahead: Vec::from_iter(inner.ahead.contains(it).then_some(it.2)),
+                over: None,
+                bytes: Arc::default(),
             }))
             .collect()
         };
@@ -510,8 +600,10 @@ impl HeldSaves {
             ok: true,
             changed: false,
         };
+        let here = self.here();
         let held = |file, bytes| Held {
             root: job.root.clone(),
+            here: here.clone(),
             platform: job.platform,
             stem: job.stem.clone(),
             file,
@@ -546,6 +638,10 @@ impl HeldSaves {
         }
         if out.changed {
             self.set_ahead(job.platform, job.core, &job.stem, true);
+            if self.unseen(job.platform, job.core, &job.stem) {
+                // Known to be older than the save, were the power to go while it is copied.
+                self.shelter();
+            }
         }
         let resume = File::Resume(job.core);
         let stale = match job.resume {
@@ -554,26 +650,41 @@ impl HeldSaves {
                 out.changed
                     && self.find(job.platform, &job.stem, resume).is_some()
                     && self.copy_unseen(&held(resume, Vec::new()), job.core, card)
-                    && self.forget(job.platform, &job.stem, resume, card)
+                    && {
+                        self.forget(job.platform, &job.stem, resume, card);
+                        true
+                    }
             }
             Resume::Missing => self.copy_unseen(&held(resume, Vec::new()), job.core, card),
             Resume::Write(state) => {
                 let _one = save_backup::exclusive();
                 let mut new = held(resume, state);
-                let mut unseen = self.saw_state(job.platform, job.core, &job.stem);
+                let mut unseen = self.unseen(job.platform, job.core, &job.stem);
                 if let Some(before) = self.find(job.platform, &job.stem, resume) {
                     // The game went on from the held one: the card's was not seen by it.
                     let there = before.there(job.core);
-                    if there == There::Sent {
-                        self.give_way(&before, card);
+                    if there != There::Known {
+                        let ahead = self.ahead(job.platform, job.core, &job.stem);
+                        if there == There::Sent {
+                            self.make_way(&before, card);
+                        }
+                        self.set_ahead(job.platform, job.core, &job.stem, ahead);
+                        self.mark_unseen(job.platform, job.core, &job.stem);
+                        // Before the copies, were the power to go meanwhile.
+                        self.shelter();
+                        self.copy_aside(card);
+                        unseen = true;
                     }
-                    unseen |= there != There::Known;
                     new.over = before.over.filter(|_| !unseen);
                 }
                 let kept = match unseen {
                     true => new.keep_card_state(job.core),
                     false => Ok(()),
                 };
+                match kept.is_ok() {
+                    true => self.saw_state(job.platform, job.core, &job.stem),
+                    false => self.mark_unseen(job.platform, job.core, &job.stem),
+                }
                 let landed = match &kept {
                     Ok(()) => self.put(new, card).is_some(),
                     Err(e) => {
@@ -638,10 +749,6 @@ impl HeldSaves {
             };
             if held.outdated() {
                 self.give_way(&held, card);
-                if let File::Resume(core) = file {
-                    // One may have come with that save.
-                    self.lock().unseen.push((platform, stem, core));
-                }
                 continue;
             }
             if file == File::Sav {
@@ -654,14 +761,14 @@ impl HeldSaves {
                 let there = held.there(core);
                 if there == There::Sent {
                     self.give_way(&held, card);
-                    self.lock().unseen.push((platform, stem, core));
                     continue;
                 }
-                if there == There::Unknown {
+                if there == There::Unknown || self.unseen(platform, core, &stem) {
                     if let Err(e) = held.keep_card_state(core) {
                         self.hold(held, &e, card);
                         continue;
                     }
+                    self.saw_state(platform, core, &stem);
                 }
             }
             let root = held.root.clone();
@@ -695,9 +802,13 @@ impl HeldSaves {
         card: &CardWrites,
     ) -> Option<Vec<u8>> {
         let resume = self.newest(platform, stem, File::Resume(core), card);
-        // With none held, the game starts from the card's, unless that one is too old.
-        if resume.is_none() && !self.ahead(platform, core, stem) {
-            self.saw_state(platform, core, stem);
+        // With none held, the game starts from the card's, unless that one is too old. Seen once
+        // it is read: the card may be out, or the game started afresh.
+        let from_card = resume.is_none() && !self.ahead(platform, core, stem);
+        self.lock().starting = from_card.then(|| (platform, stem.to_owned(), core));
+        if from_card && self.here().is_some_and(|here| here.gone()) {
+            // It will read as none.
+            self.mark_unseen(platform, core, stem);
         }
         self.shelter();
         resume
@@ -720,6 +831,15 @@ impl HeldSaves {
     pub fn forget_resume(&self, platform: Platform, core: Core, stem: &str, card: &CardWrites) {
         self.forget(platform, stem, File::Resume(core), card);
         self.shelter();
+    }
+
+    /// The core did not take the resume state it was given: one still on the card was seen by
+    /// no game, whatever was read of it.
+    pub fn refused_resume(&self, root: &Path, platform: Platform, core: Core, stem: &str) {
+        let name = File::Resume(core).name(platform, stem);
+        if root.join(name).try_exists().unwrap_or(true) {
+            self.mark_unseen(platform, core, stem);
+        }
     }
 
     /// The file to name on the alarm and why it failed: one that is nowhere but in memory
@@ -801,6 +921,7 @@ impl HeldSaves {
     fn put(&self, mut held: Held, card: &CardWrites) -> Option<SavWrite> {
         let (root, platform, stem) = (&held.root, held.platform, &held.stem);
         let written = match held.file {
+            _ if held.gone() => Err(out()),
             File::Sav if self.owes_a_copy(&held) => Err(std::io::Error::other(
                 "the save it replaces is not copied yet",
             )),
@@ -868,16 +989,29 @@ impl HeldSaves {
     /// The card's save or resume state came from elsewhere since: what is held is not written
     /// over it, and goes to `Backups/saves`. Always false: it is not to be written.
     fn give_way(&self, held: &Held, card: &CardWrites) -> bool {
+        self.make_way(held, card);
+        self.copy_aside(card);
+        false
+    }
+
+    /// [`Self::give_way`], the copy still to be made.
+    fn make_way(&self, held: &Held, card: &CardWrites) {
         let name = held.file.name(held.platform, &held.stem);
         eprintln!("slot: {name}: changed on the card meanwhile, held copy not written over it");
         if let (File::Resume(core), true) = (held.file, held.resent()) {
             // The card's was chosen after the save: it is not one from before it.
             self.set_ahead(held.platform, core, &held.stem, false);
         }
+        // One may have come with a save, or be on its way.
+        let its = |core: &Core| match held.file {
+            File::Resume(its) => *core == its,
+            File::Sav => core.runs(held.platform),
+        };
+        for core in Core::ALL.into_iter().filter(its) {
+            self.mark_unseen(held.platform, core, &held.stem);
+        }
         self.lock().to_copy.push(held.clone());
         self.forget(held.platform, &held.stem, held.file, card);
-        self.copy_aside(card);
-        false
     }
 
     /// Copies to `Backups/saves` what gave way; one refused stays for the next time.
@@ -890,6 +1024,7 @@ impl HeldSaves {
             // A save's stay there for good, as before; states are too big for that.
             let for_good = held.under == save_backup::BACKUPS && held.file == File::Sav;
             let stored = match held.under {
+                _ if held.gone() => Err(out()),
                 save_backup::BACKUPS if for_good => {
                     save_backup::store(&held.root, &name, &held.bytes)
                 }
@@ -930,27 +1065,32 @@ impl HeldSaves {
     }
 
     /// Before the card's resume state is set aside for a save made without it: one the game
-    /// never saw is copied. Without that copy it stays there, for the next write to see to, and
-    /// what was held goes to `Backups/saves` when it can: false then. `new` is of that game.
+    /// never saw is copied, and what was held goes to `Backups/saves` when it can. False without
+    /// that copy: it stays there, for the next write to see to. `new` is of that game.
     fn copy_unseen(&self, new: &Held, core: Core, card: &CardWrites) -> bool {
         let _one = save_backup::exclusive();
         let (platform, stem) = (new.platform, &new.stem);
         let before = self.find(platform, stem, new.file);
-        let marked = self.saw_state(platform, core, stem);
-        let sent = before.as_ref().map(|h| h.there(core));
-        if !marked && sent.is_none_or(|there| there == There::Known) {
+        let there = before.as_ref().map_or(There::Known, |h| h.there(core));
+        if !self.unseen(platform, core, stem) && there == There::Known {
             return true;
         }
-        let Err(e) = new.keep_card_state(core) else {
-            return true;
-        };
-        eprintln!("slot: resume: {stem}: the card's not copied, left there: {e}");
-        if let Some(before) = before {
-            self.give_way(&before, card);
+        let ahead = self.ahead(platform, core, stem);
+        // Older than the save, or the card's was chosen after it.
+        if let Some(before) = before.filter(|_| ahead || there == There::Sent) {
+            self.make_way(&before, card);
         }
-        self.set_ahead(platform, core, stem, true);
-        self.lock().unseen.push((platform, stem.clone(), core));
-        false
+        self.set_ahead(platform, core, stem, ahead);
+        self.mark_unseen(platform, core, stem);
+        // Before the copies, were the power to go meanwhile.
+        self.shelter();
+        self.copy_aside(card);
+        if let Err(e) = new.keep_card_state(core) {
+            eprintln!("slot: resume: {stem}: the card's not copied, left there: {e}");
+            return false;
+        }
+        self.saw_state(platform, core, stem);
+        true
     }
 
     fn newest(
@@ -993,9 +1133,13 @@ impl HeldSaves {
         if !self.ahead(platform, core, stem) {
             return;
         }
+        let card = self.blank(root, platform, stem, core);
+        if card.gone() {
+            return;
+        }
         match StateRing::new(root, platform, core, stem).set_resume_aside() {
             // Pulled out, it says nothing of what it has: the state may be back with it.
-            Ok(false) if !crate::root::saves_dir(root).is_dir() => {}
+            Ok(false) if card.pulled_out() => {}
             Ok(had) => {
                 if had {
                     eprintln!("slot: resume: {stem}: older than its save, set aside");
@@ -1020,12 +1164,26 @@ impl HeldSaves {
         }
     }
 
-    /// The card's resume state is known to the game from now on. Whether it was not.
-    fn saw_state(&self, platform: Platform, core: Core, stem: &str) -> bool {
-        let unseen = &mut self.lock().unseen;
-        let before = unseen.len();
-        unseen.retain(|(p, s, c)| !(*p == platform && s == stem && *c == core));
-        unseen.len() < before
+    /// The card's resume state is one no game started from: see [`Inner::unseen`].
+    fn mark_unseen(&self, platform: Platform, core: Core, stem: &str) {
+        let it = (platform, stem.to_owned(), core);
+        let mut inner = self.lock();
+        // What the game being opened read is not that one.
+        inner.starting = inner.starting.take().filter(|starting| *starting != it);
+        if !inner.unseen.contains(&it) {
+            inner.unseen.push(it);
+        }
+    }
+
+    fn unseen(&self, platform: Platform, core: Core, stem: &str) -> bool {
+        let is = |(p, s, c): &(Platform, String, Core)| *p == platform && s == stem && *c == core;
+        self.lock().unseen.iter().any(is)
+    }
+
+    /// It is copied, or the game starts from it.
+    fn saw_state(&self, platform: Platform, core: Core, stem: &str) {
+        let is = |(p, s, c): &(Platform, String, Core)| *p == platform && s == stem && *c == core;
+        self.lock().unseen.retain(|it| !is(it));
     }
 
     fn set_seen(&self, platform: Platform, stem: &str, sav: Option<Print>) {
@@ -1035,12 +1193,7 @@ impl HeldSaves {
     }
 
     fn seen(&self, platform: Platform, stem: &str) -> Option<Option<Print>> {
-        let inner = self.lock();
-        let seen = inner
-            .seen
-            .iter()
-            .find(|(p, s, _)| *p == platform && s == stem);
-        seen.map(|(_, _, sav)| *sav)
+        self.lock().seen(platform, stem)
     }
 
     fn find(&self, platform: Platform, stem: &str, file: File) -> Option<Held> {
@@ -1052,9 +1205,37 @@ impl HeldSaves {
             .cloned()
     }
 
+    fn here(&self) -> Option<Here> {
+        let here = self.here.lock().unwrap_or_else(|e| e.into_inner());
+        here.clone()
+    }
+
+    /// No resume state at all, to see to the card's.
+    fn blank(&self, root: &Path, platform: Platform, stem: &str, core: Core) -> Held {
+        Held {
+            root: root.to_owned(),
+            here: self.here(),
+            platform,
+            stem: stem.to_owned(),
+            file: File::Resume(core),
+            bytes: Arc::default(),
+            verb: "start",
+            was: None,
+            over: None,
+            cause: "",
+            restored: false,
+            safe: true,
+            under: save_backup::BACKUPS,
+        }
+    }
+
     fn lock(&self) -> MutexGuard<'_, Inner> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
+}
+
+fn out() -> std::io::Error {
+    std::io::Error::other("the card is out")
 }
 
 fn cause(e: &std::io::Error) -> &'static str {
@@ -1072,6 +1253,11 @@ mod tests {
 
     const GBA: Platform = Platform::Gba;
 
+    thread_local! {
+        /// The power goes as the card's resume state is about to be copied.
+        pub(super) static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
     /// A resume state refused over `there`, the game's save on the card.
     fn refused_over(root: &Path, there: &[u8]) -> (HeldSaves, CardWrites) {
         persist::write_sav(root, GBA, "Emerald", &[1; 32]).unwrap();
@@ -1079,6 +1265,7 @@ mod tests {
         let (held, card) = (HeldSaves::default(), CardWrites::default());
         let one = Held {
             root: root.to_owned(),
+            here: None,
             platform: GBA,
             stem: "Emerald".into(),
             file: File::Resume(Core::Mgba),
@@ -1337,6 +1524,505 @@ mod tests {
         }
     }
 
+    /// A file where the folder should be: every write under it fails.
+    fn block(root: &Path, dir: &str) {
+        std::fs::write(root.join(dir), b"").unwrap();
+    }
+
+    fn unblock(root: &Path, dir: &str) {
+        std::fs::remove_file(root.join(dir)).unwrap();
+    }
+
+    /// Whether the card's resume state of the time (4) is among the copies.
+    fn sent_is_kept(root: &Path) -> bool {
+        resumes_kept(root).contains(&(64, 4))
+    }
+
+    /// Slot started on the card, its shelter beside it.
+    fn started(d: &Path) -> (HeldSaves, CardWrites) {
+        let (held, card) = (HeldSaves::default(), CardWrites::default());
+        let mut place = Place::sound(d.join("own"));
+        place.mounted = |root| root.join("Config").is_dir();
+        held.open_shelter(&place, &d.join("card"), &card);
+        (held, card)
+    }
+
+    /// [`started`] with a resume state (1) refused over an older one (2), then another sent (4).
+    fn started_then_sent(d: &Path) -> (HeldSaves, CardWrites) {
+        let root = d.join("card");
+        std::fs::create_dir_all(root.join("Config")).unwrap();
+        let (refused, _) = refused_over(&root, &[2; 64]);
+        let one = refused.lock().held[0].clone();
+        let (held, card) = started(d);
+        held.saw(GBA, "Emerald", Some(&[1; 32]));
+        let one = Held {
+            here: held.here(),
+            ..one
+        };
+        held.hold(one, &std::io::ErrorKind::StorageFull.into(), &card);
+        held.shelter();
+        send(&root, 4);
+        (held, card)
+    }
+
+    /// Only the save was refused, its resume state landed; the page then sends both.
+    #[test]
+    fn a_state_sent_with_a_save_that_wins_is_copied_with_no_state_held() {
+        for retried in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let (held, card) = refused_over(d.path(), &[2; 64]);
+            {
+                let mut inner = held.lock();
+                inner.held[0].file = File::Sav;
+                inner.held[0].bytes = Arc::new(vec![7; 32]);
+            }
+            persist::write_sav(d.path(), GBA, "Emerald", &[9; 32]).unwrap();
+            send(d.path(), 4);
+            if retried {
+                assert!(held.retry(&card));
+            }
+            held.write(job(d.path(), 8, Resume::Write(vec![3; 64])), &card);
+            assert_eq!(resume(d.path()), Some(vec![3; 64]));
+            assert!(sent_is_kept(d.path()), "retried {retried}");
+        }
+    }
+
+    /// Let go of for a newer save while another was sent: neither is lost.
+    #[test]
+    fn the_held_state_is_copied_too_when_a_save_leaves_both_behind() {
+        for over in [Some(Some(print(&[2; 64]))), None] {
+            for later in [Resume::Keep, Resume::Missing] {
+                let missing = matches!(later, Resume::Missing);
+                let d = tempfile::tempdir().unwrap();
+                let (held, card) = refused_over(d.path(), &[2; 64]);
+                held.lock().held[0].over = over;
+                send(d.path(), 4);
+                held.write(job(d.path(), 5, later), &card);
+                held.retry(&card);
+                let kept = resumes_kept(d.path());
+                let both = kept.contains(&(64, 4)) && kept.contains(&(64, 1));
+                assert!(both, "over {over:?}, missing {missing}: {kept:?}");
+                assert_eq!(resume(d.path()), None, "older than the save");
+            }
+        }
+    }
+
+    /// Power cut with the save held and the old state still on the card, another sent while off:
+    /// it is copied before it is set aside, or left there.
+    #[test]
+    fn a_state_sent_around_a_cut_is_not_set_aside_without_a_copy() {
+        for full in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let root = d.path().join("card");
+            std::fs::create_dir_all(root.join("Config")).unwrap();
+            refused_over(&root, &[2; 64]);
+            let (held, _) = started(d.path());
+            held.shelter.lock().unwrap().as_mut().unwrap().keep(&[Kept {
+                kind: Kind::Sav,
+                platform: GBA,
+                stem: "Emerald".into(),
+                was: Some(Some(print(&[1; 32]))),
+                ahead: vec![Core::Mgba],
+                over: None,
+                bytes: Arc::new(vec![3; 32]),
+            }]);
+            drop(held);
+            send(&root, 4);
+            if full {
+                block(&root, "Backups");
+                let (held, _) = started(d.path());
+                assert_eq!(resume(&root), Some(vec![4; 64]), "gone with no copy");
+                assert!(held.ahead(GBA, Core::Mgba, "Emerald"), "it would be loaded");
+                unblock(&root, "Backups");
+                drop(held);
+            }
+            let (held, _) = started(d.path());
+            assert!(held.is_empty());
+            assert!(sent_is_kept(&root), "full {full}");
+            assert_eq!(resume(&root), None);
+        }
+    }
+
+    /// Pulled out as the game writes, then back with what was sent on it.
+    #[test]
+    fn a_card_pulled_out_does_not_pass_for_one_with_nothing_sent() {
+        for retried in [false, true] {
+            for later in [0, 1, 2] {
+                let d = tempfile::tempdir().unwrap();
+                let (held, card) = refused_over(d.path(), &[2; 64]);
+                send(d.path(), 4);
+                if retried {
+                    held.retry(&card);
+                }
+                let away = d.path().join("away");
+                std::fs::create_dir(&away).unwrap();
+                for dir in ["Saves", "States"] {
+                    std::fs::rename(d.path().join(dir), away.join(dir)).unwrap();
+                    block(d.path(), dir);
+                }
+                let later = match later {
+                    0 => Resume::Keep,
+                    1 => Resume::Missing,
+                    _ => Resume::Write(vec![5; 64]),
+                };
+                held.write(job(d.path(), 5, later), &card);
+                for dir in ["Saves", "States"] {
+                    unblock(d.path(), dir);
+                    std::fs::rename(away.join(dir), d.path().join(dir)).unwrap();
+                }
+                held.retry(&card);
+                held.write(job(d.path(), 6, Resume::Write(vec![3; 64])), &card);
+                assert_eq!(resume(d.path()), Some(vec![3; 64]));
+                assert!(sent_is_kept(d.path()), "retried {retried}");
+            }
+        }
+    }
+
+    /// Both sent, then the game put in before the card is tried again: it does not start from
+    /// that state, older than its save as far as is known.
+    #[test]
+    fn a_state_left_out_of_a_launch_is_copied_before_it_is_replaced() {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = refused_over(d.path(), &[2; 64]);
+        held.lock().held[0].over = None;
+        held.set_ahead(GBA, Core::Mgba, "Emerald", true);
+        persist::write_sav(d.path(), GBA, "Emerald", &[9; 32]).unwrap();
+        send(d.path(), 4);
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        assert!(held.ahead(GBA, Core::Mgba, "Emerald"));
+        held.write(job(d.path(), 8, Resume::Write(vec![3; 64])), &card);
+        assert_eq!(resume(d.path()), Some(vec![3; 64]));
+        assert!(sent_is_kept(d.path()));
+    }
+
+    /// Opened without its resume state, which the card did not give that time.
+    #[test]
+    fn a_state_that_did_not_read_at_the_launch_is_copied_before_it_is_replaced() {
+        let d = tempfile::tempdir().unwrap();
+        persist::write_sav(d.path(), GBA, "Emerald", &[1; 32]).unwrap();
+        send(d.path(), 4);
+        let (held, card) = (HeldSaves::default(), CardWrites::default());
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        let e = std::io::Error::other("no answer");
+        held.read_resume(d.path(), GBA, Core::Mgba, "Emerald", Err(&e), &card);
+        held.write(job(d.path(), 1, Resume::Write(vec![3; 64])), &card);
+        assert_eq!(resume(d.path()), Some(vec![3; 64]));
+        assert!(sent_is_kept(d.path()));
+    }
+
+    /// Cut between the save made in the game and the copy of the state sent: still older than
+    /// the save at the next start, and still to be copied.
+    #[test]
+    fn a_cut_before_the_copy_forgets_nothing_of_a_state_sent() {
+        for retried in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let root = d.path().join("card");
+            let (held, card) = started_then_sent(d.path());
+            if retried {
+                assert!(held.retry(&card));
+            }
+            let _ = std::fs::rename(root.join("Backups"), d.path().join("before"));
+            block(&root, "Backups");
+            held.write(job(&root, 5, Resume::Keep), &card);
+            drop(held);
+            for _ in 0..2 {
+                let (held, _) = started(d.path());
+                assert_eq!(resume(&root), Some(vec![4; 64]), "gone with no copy");
+                assert!(held.ahead(GBA, Core::Mgba, "Emerald"), "it would be loaded");
+            }
+            unblock(&root, "Backups");
+            let (held, _) = started(d.path());
+            assert!(sent_is_kept(&root), "retried {retried}");
+            assert_eq!(resume(&root), None, "older than the save");
+            assert!(held.is_empty());
+            drop(held);
+            let left = std::fs::read_dir(d.path().join("own")).unwrap().count();
+            assert_eq!(left, 0, "said again at each start");
+        }
+    }
+
+    /// The word kept of one card says nothing of another's, and waits for its own.
+    #[test]
+    fn a_state_to_copy_on_one_card_is_no_matter_to_another() {
+        let d = tempfile::tempdir().unwrap();
+        let (root, away) = (d.path().join("card"), d.path().join("away"));
+        let (held, card) = started_then_sent(d.path());
+        assert!(held.retry(&card));
+        drop(held);
+        std::fs::rename(&root, &away).unwrap();
+        std::fs::create_dir_all(root.join("Config")).unwrap();
+        std::fs::write(root.join("Config/card-id.txt"), [b'a'; 32]).unwrap();
+        persist::write_sav(&root, GBA, "Emerald", &[1; 32]).unwrap();
+        send(&root, 6);
+        let (held, _) = started(d.path());
+        assert!(!held.unseen(GBA, Core::Mgba, "Emerald"));
+        assert_eq!(held.missing(), None);
+        assert_eq!(resume(&root), Some(vec![6; 64]));
+        assert!(!root.join("Backups").exists());
+        drop(held);
+        std::fs::remove_dir_all(&root).unwrap();
+        std::fs::rename(&away, &root).unwrap();
+        let (held, card) = started(d.path());
+        assert!(held.unseen(GBA, Core::Mgba, "Emerald"));
+        // The game starts from it: it is no longer to be copied.
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        held.read_resume(&root, GBA, Core::Mgba, "Emerald", Ok(()), &card);
+        drop(held);
+        let left = std::fs::read_dir(d.path().join("own")).unwrap().count();
+        assert_eq!(left, 0);
+    }
+
+    /// The game is put in, but starts afresh, or the card is out by the time it is read.
+    #[test]
+    fn a_launch_that_does_not_read_the_state_sent_has_not_seen_it() {
+        for read in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let (held, card) = refused_over(d.path(), &[2; 64]);
+            send(d.path(), 4);
+            assert!(held.retry(&card));
+            assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+            if read {
+                held.read_resume(d.path(), GBA, Core::Mgba, "Emerald", Ok(()), &card);
+            }
+            held.write(job(d.path(), 1, Resume::Write(vec![3; 64])), &card);
+            assert_eq!(resume(d.path()), Some(vec![3; 64]));
+            assert_eq!(sent_is_kept(d.path()), !read);
+        }
+    }
+
+    /// Pulled out, it leaves a bare folder that takes every write.
+    #[test]
+    fn nothing_lands_in_the_folder_a_card_was_mounted_on() {
+        for (later, left) in [0, 1, 2].into_iter().flat_map(|l| [(l, false), (l, true)]) {
+            let d = tempfile::tempdir().unwrap();
+            let (root, away) = (d.path().join("card"), d.path().join("away"));
+            let (held, card) = started_then_sent(d.path());
+            assert!(held.retry(&card));
+            std::fs::rename(&root, &away).unwrap();
+            // As a start without the card leaves it.
+            std::fs::create_dir_all(root.join("Saves")).unwrap();
+            if left {
+                // By a slot that wrote there, long ago.
+                persist::write_sav(&root, GBA, "Emerald", &[9; 32]).unwrap();
+                send(&root, 9);
+            }
+            let later = match later {
+                0 => Resume::Keep,
+                1 => Resume::Missing,
+                _ => Resume::Write(vec![5; 64]),
+            };
+            assert!(!held.write(job(&root, 5, later), &card).ok);
+            assert!(!held.retry(&card));
+            assert_eq!(resume(&root), left.then(|| vec![9; 64]));
+            std::fs::remove_dir_all(&root).unwrap();
+            std::fs::rename(&away, &root).unwrap();
+            assert_eq!(resume(&root), Some(vec![4; 64]));
+            held.retry(&card);
+            let sav = persist::read_sav(&root, GBA, "Emerald").unwrap();
+            assert_eq!(sav, Some(vec![5; 32]), "the save went with the folder");
+            held.write(job(&root, 6, Resume::Write(vec![3; 64])), &card);
+            assert_eq!(resume(&root), Some(vec![3; 64]));
+            assert!(sent_is_kept(&root));
+        }
+    }
+
+    /// The power goes as the copy of the state sent begins, the save just landed.
+    #[test]
+    fn a_cut_as_the_copy_begins_does_not_bring_an_old_state_back() {
+        for retried in [false, true] {
+            for later in [Resume::Keep, Resume::Missing, Resume::Write(vec![3; 64])] {
+                let d = tempfile::tempdir().unwrap();
+                let root = d.path().join("card");
+                let (held, card) = started_then_sent(d.path());
+                if retried {
+                    assert!(held.retry(&card));
+                }
+                let keep = matches!(later, Resume::Keep);
+                held.write(job(&root, 1, Resume::Keep), &card);
+                CUT.set(true);
+                let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    held.write(job(&root, 5, later), &card)
+                }));
+                CUT.set(false);
+                // With nothing held, a save alone leaves the card's for the next write.
+                assert_eq!(cut.is_err(), !retried || !keep);
+                drop(held);
+                assert_eq!(resume(&root), Some(vec![4; 64]));
+                let (held, _) = started(d.path());
+                assert_eq!(resume(&root), None, "older than the save");
+                assert!(sent_is_kept(&root));
+                assert!(resumes_kept(&root).contains(&(64, 1)));
+                assert!(held.is_empty());
+            }
+        }
+    }
+
+    /// [`started_then_sent`], the state sent then known to be older than the save, and the card's
+    /// identity one that cannot be read.
+    fn ahead_with_no_identity(d: &Path) -> PathBuf {
+        let root = d.join("card");
+        let (held, card) = started_then_sent(d);
+        assert!(held.retry(&card));
+        held.set_ahead(GBA, Core::Mgba, "Emerald", true);
+        held.shelter();
+        let id = root.join("Config/card-id.txt");
+        std::fs::remove_file(&id).unwrap();
+        std::fs::create_dir(&id).unwrap();
+        root
+    }
+
+    /// What the game starts from at this start, by its first byte.
+    fn loaded(held: &HeldSaves, root: &Path, card: &CardWrites) -> Option<u8> {
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", card), None);
+        match held.ahead(GBA, Core::Mgba, "Emerald") {
+            true => None,
+            false => resume(root).map(|s| s[0]),
+        }
+    }
+
+    /// The card's identity cannot be read: the word is heard whole, and what is loaded is not
+    /// the state known to be older than the save.
+    #[test]
+    fn a_card_that_cannot_say_which_it_is_keeps_its_state_to_copy() {
+        let d = tempfile::tempdir().unwrap();
+        let root = ahead_with_no_identity(d.path());
+        for _ in 0..2 {
+            let (held, card) = started(d.path());
+            assert_eq!(loaded(&held, &root, &card), None);
+            assert!(resumes_kept(&root).contains(&(64, 4)));
+        }
+    }
+
+    /// That the state is too old is said of that one only, not of those the game writes next.
+    #[test]
+    fn a_game_goes_on_from_its_own_state_at_each_start() {
+        let d = tempfile::tempdir().unwrap();
+        let root = ahead_with_no_identity(d.path());
+        let mut all = Vec::new();
+        for state in [10, 11, 12] {
+            let (held, card) = started(d.path());
+            all.push(loaded(&held, &root, &card));
+            held.write(job(&root, 1, Resume::Write(vec![state; 64])), &card);
+        }
+        assert_eq!(all, [None, Some(10), Some(11)]);
+    }
+
+    /// The old state could not be copied, so it is still there: still known to be too old.
+    #[test]
+    fn a_state_too_old_left_on_a_card_with_no_identity_is_so_at_the_next_start() {
+        let d = tempfile::tempdir().unwrap();
+        let root = ahead_with_no_identity(d.path());
+        let (copies, away) = (root.join("Backups"), d.path().join("copies"));
+        std::fs::rename(&copies, &away).unwrap();
+        std::fs::write(&copies, b"").unwrap();
+        for _ in 0..2 {
+            let (held, card) = started(d.path());
+            assert_eq!(resume(&root), Some(vec![4; 64]));
+            assert_eq!(loaded(&held, &root, &card), None);
+        }
+        std::fs::remove_file(&copies).unwrap();
+        std::fs::rename(&away, &copies).unwrap();
+        let (held, card) = started(d.path());
+        assert_eq!(resume(&root), None);
+        assert_eq!(loaded(&held, &root, &card), None);
+    }
+
+    /// The power goes at the first of two games: neither state is taken for a good one.
+    #[test]
+    fn a_cut_at_one_game_does_not_forget_that_anothers_state_is_too_old() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("card");
+        std::fs::create_dir_all(root.join("Config")).unwrap();
+        let (held, _) = started(d.path());
+        for stem in ["Emerald", "Ruby"] {
+            persist::write_sav(&root, GBA, stem, &[1; 32]).unwrap();
+            persist::write_resume(&root, GBA, Core::Mgba, stem, &[4; 64]).unwrap();
+            held.saw(GBA, stem, Some(&[1; 32]));
+            held.mark_unseen(GBA, Core::Mgba, stem);
+            held.set_ahead(GBA, Core::Mgba, stem, true);
+        }
+        held.shelter();
+        drop(held);
+        let id = root.join("Config/card-id.txt");
+        std::fs::remove_file(&id).unwrap();
+        std::fs::create_dir(&id).unwrap();
+        CUT.set(true);
+        let cut = std::panic::catch_unwind(|| started(d.path()));
+        CUT.set(false);
+        assert!(cut.is_err());
+        started(d.path());
+        for stem in ["Emerald", "Ruby"] {
+            let there = persist::read_resume(&root, GBA, Core::Mgba, stem).unwrap();
+            assert_eq!(there, None, "{stem}");
+        }
+    }
+
+    /// Pulled out, the folder it was on may hold a file of the same name: the alarm stays.
+    #[test]
+    fn a_file_in_the_folder_a_card_was_mounted_on_does_not_end_its_alarm() {
+        for file in [File::Sav, File::Resume(Core::Mgba)] {
+            let d = tempfile::tempdir().unwrap();
+            let (root, away) = (d.path().join("card"), d.path().join("away"));
+            std::fs::create_dir_all(root.join("Config")).unwrap();
+            persist::write_sav(&root, GBA, "Emerald", &[1; 32]).unwrap();
+            send(&root, 1);
+            let (held, card) = started(d.path());
+            let e = std::io::Error::other("no answer");
+            held.was_read(&root, GBA, "Emerald", file, Err(&e), &card);
+            std::fs::rename(&root, &away).unwrap();
+            for left in [false, true] {
+                std::fs::create_dir_all(root.join("Saves")).unwrap();
+                if left {
+                    persist::write_sav(&root, GBA, "Emerald", &[9; 32]).unwrap();
+                    send(&root, 9);
+                }
+                held.read_again(None, &card);
+                assert!(held.unread(), "{file:?}, left {left}");
+            }
+            std::fs::remove_dir_all(&root).unwrap();
+            std::fs::rename(&away, &root).unwrap();
+            held.read_again(None, &card);
+            assert!(!held.unread());
+        }
+    }
+
+    /// The game was still opening with the state it had read when another was sent.
+    #[test]
+    fn a_state_sent_while_the_game_opens_is_not_the_one_it_read() {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = refused_over(d.path(), &[2; 64]);
+        {
+            let mut inner = held.lock();
+            inner.held[0].file = File::Sav;
+            inner.held[0].bytes = Arc::new(vec![7; 32]);
+        }
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        // The save first: its state is on its way.
+        persist::write_sav(d.path(), GBA, "Emerald", &[9; 32]).unwrap();
+        assert!(held.retry(&card));
+        send(d.path(), 4);
+        held.read_resume(d.path(), GBA, Core::Mgba, "Emerald", Ok(()), &card);
+        held.write(job(d.path(), 8, Resume::Write(vec![3; 64])), &card);
+        assert!(sent_is_kept(d.path()));
+    }
+
+    /// Read, but not taken by the core: the player never saw it, and saves in the new game.
+    #[test]
+    fn a_state_the_core_refused_and_left_there_is_copied_before_it_is_replaced() {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = refused_over(d.path(), &[2; 64]);
+        send(d.path(), 4);
+        assert!(held.retry(&card));
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        held.read_resume(d.path(), GBA, Core::Mgba, "Emerald", Ok(()), &card);
+        held.refused_resume(d.path(), GBA, Core::Mgba, "Emerald");
+        held.write(job(d.path(), 5, Resume::Keep), &card);
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        held.write(job(d.path(), 5, Resume::Write(vec![3; 64])), &card);
+        assert_eq!(resume(d.path()), Some(vec![3; 64]));
+        assert!(sent_is_kept(d.path()));
+    }
+
     /// Makes the file one that is there and does not read, while what this gives is held.
     #[cfg(windows)]
     fn unreadable(path: &Path) -> std::fs::File {
@@ -1363,7 +2049,12 @@ mod tests {
             let (held, card) = refused_over(d.path(), &[2; 64]);
             send(d.path(), 4);
             let guard = unreadable(&state_path(d.path()));
-            assert!(std::fs::read(state_path(d.path())).is_err(), "it reads");
+            let reads = std::fs::read(state_path(d.path())).is_ok();
+            if cfg!(unix) && reads {
+                // Nothing is unreadable to root.
+                return;
+            }
+            assert!(!reads);
             let last = match write {
                 true => {
                     held.write(job(d.path(), 1, Resume::Write(vec![3; 64])), &card);

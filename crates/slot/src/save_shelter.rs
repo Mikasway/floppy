@@ -36,8 +36,11 @@ const RESERVE: u64 = 4 << 20;
 
 const MAGIC: &str = "slot-save 1 ";
 const ASIDE_STATE: &str = "aside-state";
+const UNSEEN: &str = "unseen";
 const OVER: &str = "over:";
 const EXT: &str = "save";
+/// For [`Kind::Unseen`]: a slot from before it leaves that file alone.
+const EXT_UNSEEN: &str = "unseen";
 /// What a file that does not read back becomes, for whoever comes looking, and how many stay.
 const DAMAGED: &str = "damaged";
 const DAMAGED_MAX: usize = 4;
@@ -54,11 +57,14 @@ pub enum Kind {
     Aside,
     /// A resume state of one core that did, for the same place.
     AsideState(Core),
+    /// Nothing but a word: the card's resume state of one core is to be copied before anything
+    /// takes its place. `ahead` when it is older than the save `was`.
+    Unseen(Core),
 }
 
 impl Kind {
     fn is_state(self) -> bool {
-        matches!(self, Kind::Resume(_) | Kind::AsideState(_))
+        !matches!(self, Kind::Sav | Kind::Aside)
     }
 }
 
@@ -108,6 +114,27 @@ impl Place {
     }
 }
 
+/// Where the card that was in as slot started is mounted.
+#[derive(Clone)]
+pub struct Here {
+    root: PathBuf,
+    mounted: fn(&Path) -> bool,
+}
+
+impl Here {
+    /// `None` without a card there: nothing could be told of it later.
+    pub fn now(place: &Place, root: &Path) -> Option<Here> {
+        (place.mounted)(root).then(|| Here {
+            root: root.to_owned(),
+            mounted: place.mounted,
+        })
+    }
+
+    pub fn gone(&self) -> bool {
+        !(self.mounted)(&self.root)
+    }
+}
+
 type Game = (&'static str, String);
 
 fn game(kept: &Kept) -> Game {
@@ -123,6 +150,12 @@ impl OnDisk {
     /// Nothing to write for `kept`.
     fn holds(&self, head: &str, kept: &Kept) -> bool {
         self.head == head && (Arc::ptr_eq(&self.bytes, &kept.bytes) || self.bytes == kept.bytes)
+    }
+
+    /// The card it was kept for.
+    fn card(&self) -> &str {
+        let line = self.head.lines().next().unwrap_or_default();
+        line.strip_prefix("card ").unwrap_or_default()
     }
 
     fn is_state(&self) -> bool {
@@ -159,6 +192,11 @@ pub struct Shelter {
     others: Vec<Other>,
     /// Files that did not read: moved away before another takes their name.
     unread: BTreeSet<String>,
+    /// The same for a [`Kind::Unseen`]: written over, or let go.
+    unread_words: BTreeSet<String>,
+    /// Those that said a state is too old and stay under the name they had, each with the card
+    /// it is for: see [`Self::no_longer_ahead`].
+    said_ahead: Vec<(String, String, Kept)>,
     /// This card's, given or not an identity the card itself never got.
     nameless: Vec<(String, Kept)>,
     /// Games more than one card kept a different version of, that would each pass for this
@@ -211,6 +249,8 @@ impl Shelter {
             ours: BTreeMap::new(),
             others: Vec::new(),
             unread: BTreeSet::new(),
+            unread_words: BTreeSet::new(),
+            said_ahead: Vec::new(),
             nameless: Vec::new(),
             contested: BTreeSet::new(),
             mounted: place.mounted,
@@ -246,7 +286,8 @@ impl Shelter {
             shelter.contested = shelter.find_contested(&paths);
         }
         for path in paths {
-            if path.extension().is_some_and(|e| e == EXT) {
+            let ours = |e: &std::ffi::OsStr| e == EXT || e == EXT_UNSEEN;
+            if path.extension().is_some_and(ours) {
                 renamed &= shelter.take_in(&path, drawn, &mut out);
             }
         }
@@ -275,8 +316,16 @@ impl Shelter {
     fn take_in(&mut self, path: &Path, drawn: bool, out: &mut Opened) -> bool {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned();
+        let only_a_word = path.extension().is_some_and(|e| e == EXT_UNSEEN);
         let file = match std::fs::read(path) {
             Ok(file) => file,
+            Err(e) if only_a_word => {
+                // Which state it was for is not known: one may be loaded that is too old.
+                eprintln!("slot: shelter: {}: {e}", path.display());
+                self.unread_words.insert(name);
+                out.miss(None, UNREADABLE);
+                return true;
+            }
             Err(e) => {
                 eprintln!("slot: shelter: {}: {e}", path.display());
                 self.unread.insert(name);
@@ -285,6 +334,12 @@ impl Shelter {
             }
         };
         let Some((card, copied, kept)) = parse(&file) else {
+            if only_a_word {
+                // It has nothing to give back, and must not push out a damaged save.
+                eprintln!("slot: shelter: {}: damaged, let go", path.display());
+                self.remove(&name);
+                return true;
+            }
             eprintln!("slot: shelter: {}: damaged, set aside", path.display());
             out.miss(said_name(&file), UNREADABLE);
             if let Err(e) = self.set_aside(&name) {
@@ -303,8 +358,10 @@ impl Shelter {
                 bytes: kept.bytes.clone(),
             };
             self.ours.insert(name.clone(), on_disk);
-            let named = here == card || self.rename(&name, &here, &kept);
-            if here != card {
+            let word = matches!(kept.kind, Kind::Unseen(_));
+            // One that keeps its old name is heard all the same, and closes nothing.
+            let named = here == card || self.rename(&name, &here, &kept) || word;
+            if here != card && !word {
                 let name = if named { name_of(&here, &kept) } else { name };
                 self.nameless.push((name, kept.clone()));
             }
@@ -313,6 +370,16 @@ impl Shelter {
         }
         let state = kept.kind.is_state();
         let what = match kept.kind {
+            Kind::Unseen(_) => {
+                // This very card's, as far as can be told: a copy too many costs less.
+                if (self.card.is_none() || contested) && self.goes_with_the_card(&kept) {
+                    if !kept.ahead.is_empty() {
+                        self.said_ahead.push((name, card, kept.clone()));
+                    }
+                    out.kept.push(kept);
+                }
+                return true;
+            }
             Kind::Resume(core) | Kind::AsideState(core) => format!(
                 "States/{}/{}/{}/resume.state",
                 kept.platform.dir_name(),
@@ -429,13 +496,35 @@ impl Shelter {
         std::fs::rename(&from, from.with_extension(DAMAGED))
     }
 
+    /// `ahead` is what is still too old on the card. A file that says it of another state, and
+    /// stays, must not say it again of the ones the game writes next.
+    pub fn no_longer_ahead(&mut self, ahead: &[(Platform, String, Core)]) {
+        let dir = &self.dir;
+        self.said_ahead.retain_mut(|(name, card, kept)| {
+            let is = |core| (kept.platform, kept.stem.clone(), core);
+            if kept.ahead.iter().any(|core| ahead.contains(&is(*core))) {
+                return true;
+            }
+            let word = Kept {
+                ahead: Vec::new(),
+                ..kept.clone()
+            };
+            let file = whole(&head(card, &[], &word), &word.bytes);
+            let written = atomic_write(&dir.join(&*name), &file);
+            if let Err(e) = &written {
+                eprintln!("slot: shelter: {name}: {e}");
+            }
+            written.is_err()
+        });
+    }
+
     /// Makes what is kept for this card be `all`. Whether each is safe there.
     pub fn keep(&mut self, all: &[Kept]) -> Vec<bool> {
         let Some(card) = self.card.clone() else {
             self.let_go_landed();
             return vec![false; all.len()];
         };
-        if all.is_empty() && self.ours.is_empty() {
+        if all.is_empty() && self.ours.is_empty() && self.unread_words.is_empty() {
             return Vec::new();
         }
         let names: Vec<_> = all.iter().map(|k| name_of(&card, k)).collect();
@@ -445,6 +534,15 @@ impl Shelter {
         let order = (0..all.len()).filter(|i| !is_state(&all[*i]));
         for i in order.chain((0..all.len()).filter(|i| is_state(&all[*i]))) {
             let (kept, len) = (&all[i], all[i].bytes.len() as u64);
+            if let Kind::Unseen(core) = kept.kind {
+                let written = self.write(&names[i], &card, kept);
+                if let Err(e) = &written {
+                    let (stem, core) = (&kept.stem, core.as_str());
+                    eprintln!("slot: shelter: {stem}: {core} state to copy, not noted: {e}");
+                }
+                safe[i] = written.is_ok();
+                continue;
+            }
             let state = is_state(kept);
             let fits = |others: &[Other]| {
                 let of = |state| -> u64 {
@@ -479,14 +577,26 @@ impl Shelter {
                 Err(e) => eprintln!("slot: shelter: {}: {e}", sav_name(kept)),
             }
         }
-        // One that changed its name here and found no room keeps the file it had.
-        let unsafe_bytes = |file: &OnDisk| {
-            (0..all.len()).any(|i| !safe[i] && Arc::ptr_eq(&all[i].bytes, &file.bytes))
+        // Said once: it is gone, or written over, unless it still waits for that.
+        for name in std::mem::take(&mut self.unread_words) {
+            let at = names.iter().position(|n| *n == name);
+            if !at.map_or_else(|| self.remove(&name), |i| safe[i]) {
+                self.unread_words.insert(name);
+            }
+        }
+        // One that changed its name here and found no room keeps the file it had. A word has no
+        // bytes to be known by: it is by the name it had.
+        let keeps = |kept: &Kept, name: &str, file: &OnDisk| match kept.kind {
+            Kind::Unseen(_) => name == name_of(file.card(), kept),
+            _ => Arc::ptr_eq(&kept.bytes, &file.bytes),
+        };
+        let still_wanted = |name: &str, file: &OnDisk| {
+            (0..all.len()).any(|i| !safe[i] && keeps(&all[i], name, file))
         };
         let gone: Vec<_> = self
             .ours
             .iter()
-            .filter(|(name, file)| !names.contains(*name) && !unsafe_bytes(file))
+            .filter(|(name, file)| !names.contains(*name) && !still_wanted(name, file))
             .map(|(name, _)| name.clone())
             .collect();
         if gone.is_empty() {
@@ -515,6 +625,7 @@ impl Shelter {
         }
         for (name, kept) in std::mem::take(&mut self.nameless) {
             let there = match kept.kind {
+                Kind::Unseen(_) => Ok(None),
                 Kind::Resume(core) | Kind::AsideState(core) => {
                     crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem)
                 }
@@ -545,7 +656,8 @@ impl Shelter {
         let state = kept.kind.is_state();
         loop {
             match self.write_file(name, &file) {
-                Err(e) if is_full(&e) => {
+                // A word is not worth what another left there.
+                Err(e) if is_full(&e) && !matches!(kept.kind, Kind::Unseen(_)) => {
                     let gives = self.would_fit(state, file.len() as u64);
                     if !gives || !(self.drop_other(state) || (!state && self.drop_states())) {
                         return Err(e);
@@ -643,7 +755,11 @@ fn name_of(card: &str, kept: &Kept) -> String {
     if matches!(kept.kind, Kind::Aside | Kind::AsideState(_)) {
         of.update(print(&kept.bytes));
     }
-    format!("{}.{EXT}", &proto::hex(&of.finalize())[..32])
+    let ext = match kept.kind {
+        Kind::Unseen(_) => EXT_UNSEEN,
+        _ => EXT,
+    };
+    format!("{}.{ext}", &proto::hex(&of.finalize())[..32])
 }
 
 fn kind_words(kind: Kind) -> (&'static str, &'static str) {
@@ -652,6 +768,7 @@ fn kind_words(kind: Kind) -> (&'static str, &'static str) {
         Kind::Resume(core) => ("resume", core.as_str()),
         Kind::Aside => ("aside", "-"),
         Kind::AsideState(core) => (ASIDE_STATE, core.as_str()),
+        Kind::Unseen(core) => (UNSEEN, core.as_str()),
     }
 }
 
@@ -715,6 +832,7 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         "resume" => Kind::Resume(Core::parse(core)?),
         "aside" => Kind::Aside,
         ASIDE_STATE => Kind::AsideState(Core::parse(core)?),
+        UNSEEN => Kind::Unseen(Core::parse(core)?),
         _ => return None,
     };
     let system = field("system")?;

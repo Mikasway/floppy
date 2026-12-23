@@ -12,7 +12,7 @@ use slot::audio::StubSink;
 use slot::card_log::CardWrites;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
-use slot::save_shelter::{mounted_from, mounted_in, Place};
+use slot::save_shelter::{mounted_from, mounted_in, Place, Shelter};
 use slot::server::Space;
 use slot::session::Session;
 use slot_input::Action;
@@ -50,9 +50,18 @@ impl Console {
     }
 
     fn files(&self) -> Vec<PathBuf> {
+        self.files_as("save")
+    }
+
+    /// The states still to be copied.
+    fn words(&self) -> Vec<PathBuf> {
+        self.files_as("unseen")
+    }
+
+    fn files_as(&self, ext: &str) -> Vec<PathBuf> {
         std::fs::read_dir(self.place().dir).map_or(Vec::new(), |d| {
             d.map(|e| e.unwrap().path())
-                .filter(|p| p.extension().is_some_and(|e| e == "save"))
+                .filter(|p| p.extension().is_some_and(|e| e == ext))
                 .collect()
         })
     }
@@ -379,6 +388,8 @@ fn a_save_waits_for_its_own_card() {
         assert_eq!(kept(other.root()), vec![vec![7; 32]]);
     }
     unblock(c.root(), "Saves");
+    // As every start makes it: a card without that folder passes for one pulled out.
+    std::fs::create_dir(c.root().join("Saves")).unwrap();
     let (held, _) = c.boot();
     assert!(held.is_empty() && c.files().is_empty());
     assert_eq!(sav(c.root()), Some(vec![7; 32]));
@@ -1022,6 +1033,113 @@ fn a_partition_under_its_reserve_gives_nothing_up_for_nothing() {
     assert_eq!(c.files(), files);
 }
 
+/// Only a word is to be kept for this card: it does not cost another card's resume state.
+#[test]
+fn a_state_to_copy_takes_no_room_from_another_cards() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    let state = Resume::Write(vec![3; 3 << 20]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state), &card);
+    drop(held);
+    let files = c.files();
+    assert_eq!(files.len(), 1);
+    let new = Console::new();
+    let place = Place {
+        space: under_the_reserve,
+        ..c.place()
+    };
+    let (held, card) = boot(&place, new.root());
+    let e = std::io::Error::other("no answer");
+    held.read_resume(new.root(), GBA, Core::Mgba, "Ruby", Err(&e), &card);
+    assert_eq!(c.files(), files);
+}
+
+/// Its new name cannot be given: what comes later still has its shelter once there is room.
+#[test]
+fn a_state_to_copy_that_keeps_its_old_name_closes_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static ROOM: AtomicBool = AtomicBool::new(true);
+    fn some_time(_: &Path) -> Space {
+        Space {
+            total: 64 << 20,
+            free: u64::from(ROOM.load(Ordering::SeqCst)) * (32 << 20),
+            largest: None,
+        }
+    }
+    let c = Console::new();
+    let place = Place {
+        space: some_time,
+        ..c.place()
+    };
+    persist::write_sav(c.root(), GBA, "Emerald", &[1; 32]).unwrap();
+    let (held, card) = boot(&place, c.root());
+    held.saw(GBA, "Emerald", Some(&[1; 32]));
+    let e = std::io::Error::other("no answer");
+    held.read_resume(c.root(), GBA, Core::Mgba, "Emerald", Err(&e), &card);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    ROOM.store(false, Ordering::SeqCst);
+    let (held, card) = boot(&place, c.root());
+    assert_eq!(c.words().len(), 1, "gone with nothing in its place");
+    ROOM.store(true, Ordering::SeqCst);
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Ruby", &[8; 32], Resume::Keep), &card);
+    assert_ne!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files().len(), 1);
+    assert_eq!(c.words().len(), 1, "both names kept");
+}
+
+/// Makes the file one that is there and does not read, while what this gives is held.
+#[cfg(windows)]
+fn unreadable(path: &Path) -> std::fs::File {
+    let file = std::fs::File::options().read(true).write(true).open(path);
+    let file = file.unwrap();
+    file.lock().unwrap();
+    file
+}
+
+#[cfg(unix)]
+fn unreadable(path: &Path) -> std::fs::File {
+    use std::os::unix::fs::PermissionsExt;
+    let file = std::fs::File::open(path).unwrap();
+    file.set_permissions(std::fs::Permissions::from_mode(0o000))
+        .unwrap();
+    file
+}
+
+/// Which state was to be copied is not known any more: it is said, and once.
+#[test]
+fn a_state_to_copy_that_does_not_read_is_said_once() {
+    for again in [false, true] {
+        let c = Console::new();
+        let (held, card) = c.boot();
+        let e = std::io::Error::other("no answer");
+        held.read_resume(c.root(), GBA, Core::Mgba, "Emerald", Err(&e), &card);
+        drop(held);
+        let word = c.words().remove(0);
+        let (_, opened) = Shelter::open(&c.place(), c.root());
+        assert_eq!(opened.kept.len(), 1);
+        let guard = unreadable(&word);
+        if std::fs::read(&word).is_ok() {
+            // Nothing is unreadable to root.
+            return;
+        }
+        let (mut shelter, unread) = Shelter::open(&c.place(), c.root());
+        assert!(unread.kept.is_empty());
+        assert_eq!(unread.missing.len(), 1);
+        assert_eq!(unread.missing[0].cause, "copy unreadable");
+        drop(guard);
+        let kept = if again { opened.kept } else { Vec::new() };
+        assert_eq!(shelter.keep(&kept), vec![true; kept.len()]);
+        let (_, opened) = Shelter::open(&c.place(), c.root());
+        assert!(opened.missing.is_empty(), "said again at each start");
+        assert_eq!(opened.kept.len(), kept.len());
+        let all = std::fs::read_dir(c.place().dir).unwrap().count();
+        assert_eq!(all, kept.len(), "in the place of a damaged save");
+    }
+}
+
 /// 1 MiB left to slot beside 13 MiB of another card's.
 fn beside_another_card(dir: &Path) -> Space {
     Space {
@@ -1299,7 +1417,11 @@ fn two_cards_from_the_same_save_lose_neither_when_one_is_no_longer_known() {
     assert_eq!(held.missing().unwrap().cause, "in Backups/saves");
     let copies = kept(a.root());
     assert!(copies.contains(&of_a.to_vec()) && copies.contains(&of_b.to_vec()));
-    assert_eq!(sav(a.root()), Some(good.clone()), "one of the two was picked");
+    assert_eq!(
+        sav(a.root()),
+        Some(good.clone()),
+        "one of the two was picked"
+    );
     drop(held);
     // The other card still gets its own.
     unblock(b.root(), "Backups");
