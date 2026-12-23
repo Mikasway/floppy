@@ -1347,9 +1347,12 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn unreadable(path: &Path) {
+    fn unreadable(path: &Path) -> std::fs::File {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0)).unwrap();
+        let file = std::fs::File::open(path).unwrap();
+        file.set_permissions(std::fs::Permissions::from_mode(0o000))
+            .unwrap();
+        file
     }
 
     /// Sent (4), then on a part of the card that no longer reads.
@@ -1371,7 +1374,6 @@ mod tests {
                     1
                 }
             };
-            #[allow(clippy::drop_non_drop)]
             drop(guard);
             assert_eq!(resume(d.path()), Some(vec![last; 64]));
             let name = File::Resume(Core::Mgba).name(GBA, "Emerald");
