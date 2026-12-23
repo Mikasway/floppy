@@ -29,8 +29,8 @@ pub fn cells_lit(percent: u8) -> u8 {
     (u16::from(percent.min(100)) * u16::from(CELLS)).div_ceil(100) as u8
 }
 
-const BOLT_W: f32 = 14.0;
-const BOLT_H: f32 = 14.0;
+pub(crate) const BOLT_W: f32 = 14.0;
+pub(crate) const BOLT_H: f32 = 14.0;
 const BOLT_GAP: f32 = 5.0;
 const _: () = assert!(BOLT_GAP > 0.0);
 

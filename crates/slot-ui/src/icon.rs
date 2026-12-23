@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use fontdue::{Font, FontSettings};
 
-use crate::CartFace;
+use crate::{pixel_icon, text, CartFace};
 
 const SYMBOLS_TTF: &[u8] = include_bytes!("../assets/SymbolsNerdFontMono-Regular.ttf");
 
@@ -160,6 +160,17 @@ pub fn icon_face(icon: Icon, px: f32, colour: [u8; 3]) -> CartFace {
         };
     };
     haloed(&r.cov, r.w, r.h, colour)
+}
+
+/// The charging bolt beside the battery, in the pixel style exactly the size it is drawn at.
+pub fn bolt_face(colour: [u8; 3]) -> CartFace {
+    if !text::pixel() {
+        return icon_face(Icon::Charging, crate::BOLT_PX, colour);
+    }
+    let (w, h) = (crate::battery::BOLT_W as u32, crate::battery::BOLT_H as u32);
+    let cov = pixel_icon::coverage(pixel_icon::icon(Icon::Charging), w, h);
+    let rgba = cov.iter().flat_map(|a| [colour[0], colour[1], colour[2], *a]).collect();
+    CartFace { rgba, w, h }
 }
 
 pub fn icon_box(px: f32) -> (u32, u32) {
@@ -329,6 +340,10 @@ pub fn badge_face(badge: Badge, px: f32, colour: [u8; 3]) -> CartFace {
         };
     };
     let f = frame(font, px);
+    if text::pixel() {
+        let cov = pixel_icon::coverage(pixel_icon::badge(badge), f.w, f.h);
+        return haloed(&cov, f.w, f.h, colour);
+    }
     let (m, cov) = font.rasterize(badge.glyph(), px);
     let x0 = m.xmin - f.left;
     let y0 = f.top - (m.ymin + m.height as i32);
@@ -351,7 +366,7 @@ struct Raster {
     h: u32,
 }
 
-type Cache = Mutex<HashMap<(Icon, u32), Arc<Raster>>>;
+type Cache = Mutex<HashMap<(Icon, u32, bool), Arc<Raster>>>;
 
 pub(crate) fn icon_coverage(icon: Icon, px: f32) -> Option<(Vec<u8>, u32, u32)> {
     raster(icon, px).map(|r| (r.cov.clone(), r.w, r.h))
@@ -360,7 +375,7 @@ pub(crate) fn icon_coverage(icon: Icon, px: f32) -> Option<(Vec<u8>, u32, u32)> 
 fn raster(icon: Icon, px: f32) -> Option<Arc<Raster>> {
     static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(Mutex::default);
-    let key = (icon, px.to_bits());
+    let key = (icon, px.to_bits(), text::pixel());
     let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = cache.get(&key) {
         return Some(r.clone());
@@ -373,6 +388,13 @@ fn raster(icon: Icon, px: f32) -> Option<Arc<Raster>> {
 fn rasterise(icon: Icon, px: f32) -> Option<Raster> {
     let font = symbols_font()?;
     let f = frame(font, px);
+    if text::pixel() {
+        return Some(Raster {
+            cov: pixel_icon::coverage(pixel_icon::icon(icon), f.w, f.h),
+            w: f.w,
+            h: f.h,
+        });
+    }
     let (m, cov) = font.rasterize(icon.glyph(), px);
     let x0 = m.xmin - f.left;
     let y0 = f.top - (m.ymin + m.height as i32);
@@ -407,9 +429,12 @@ fn frame(font: &Font, px: f32) -> Frame {
         top = top.max(m.ymin + m.height as i32);
         bottom = bottom.min(m.ymin);
     }
+    let (w, h) = ((right - left).max(1) as u32, (top - bottom).max(1) as u32);
+    // An even box is centred on whole pixels: half a pixel off, every edge would soften.
+    let even = |v: u32| if text::pixel() { v.next_multiple_of(2) } else { v };
     Frame {
-        w: (right - left).max(1) as u32,
-        h: (top - bottom).max(1) as u32,
+        w: even(w),
+        h: even(h),
         left,
         top,
     }

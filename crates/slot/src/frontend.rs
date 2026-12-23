@@ -21,7 +21,7 @@ use slot_ui::{
     socket_face_text, sticker_face, time_text, title_face, toast_face, update_cart_face,
     update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
-    UndoFace, ALERT_PX, BOLT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
+    UndoFace, ALERT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
 };
 
 use crate::app::{App, LinkRow, Phase, UpdateCart, UpdateScene};
@@ -230,7 +230,11 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
                 app.set_studio_legend((legend, left, light), (tex, face.w));
             }
         }
-        let liner = slot_ui::liner::liner_face(136, 121);
+        let pixel = slot_ui::text::pixel();
+        let liner = match pixel {
+            true => slot_ui::liner::pixel_liner_face(),
+            false => slot_ui::liner::liner_face(136, 121),
+        };
         let liner = compositor.create_texture(liner.w, liner.h, &liner.rgba);
         let mut shape = vec![255u8; 64 * 64 * 4];
         for y in 0..64 {
@@ -240,7 +244,16 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
                     ((32.0 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0) * 255.0) as u8;
             }
         }
-        let disc = compositor.create_texture(64, 64, &shape);
+        let disc = match pixel {
+            true => {
+                // The chosen chip's ring: the chip's stairs, one step wider all round.
+                let ring = crate::studio_faces::CHIP + 2 * crate::studio_faces::CELL;
+                let shape = crate::studio_faces::stair_disc(ring);
+                let rgba: Vec<u8> = shape.iter().flat_map(|on| [255, 255, 255, 255 * *on as u8]).collect();
+                compositor.create_texture(ring, ring, &rgba)
+            }
+            false => compositor.create_texture(64, 64, &shape),
+        };
         app.set_studio_paper(liner, disc);
         let gold = slot_ui::gold_ink([0xff; 3]);
         for p in shape.chunks_exact_mut(4) {
@@ -276,6 +289,7 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
             // On its light box: dark ink, so no shadow in pixel mode.
             Style::DigitOn => slot_ui::menu_face_ink(&text, [0x1c, 0x1a, 0x18]),
             Style::Detail => menu_detail_face(&text),
+            Style::Small => slot_ui::word_face(&text),
             Style::ChosenDetail => slot_ui::chosen_detail_face(&text),
         };
         let tex = compositor.create_texture(face.w, face.h, &face.rgba);
@@ -903,8 +917,8 @@ impl Frontend {
                 compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
             }
         };
-        let dark_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(false));
-        let light_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(true));
+        let dark_bolt = slot_ui::bolt_face(footer_ink(false));
+        let light_bolt = slot_ui::bolt_face(footer_ink(true));
         let bolt = [
             compositor.create_texture(dark_bolt.w, dark_bolt.h, &dark_bolt.rgba),
             compositor.create_texture(light_bolt.w, light_bolt.h, &light_bolt.rgba),
@@ -2900,6 +2914,9 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
     };
     let face = match crate::baseos::var("BASEOS_TARGET").as_deref() {
         Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),
+        _ if slot_ui::text::pixel() => {
+            slot_ui::pixel_sticker_face(&fields, app.canvas().w as u32)
+        }
         _ => sticker_face(&fields),
     };
     let (w, h) = (face.w, face.h);
@@ -2912,6 +2929,7 @@ struct CoreTextures {
     interior: Option<TexId>,
     board: Option<TexId>,
     lid: Option<TexId>,
+    names: [Option<TexId>; 4],
 }
 
 fn sync_core_picker(
@@ -2922,6 +2940,30 @@ fn sync_core_picker(
     tex: &mut CoreTextures,
     built: &mut Option<(Console, String)>,
 ) {
+    if let Some(made_for) = app.core_names_wanted() {
+        use slot_ui::CorePart;
+        // In place of the last pair's textures, never beside them.
+        let mut slots = tex.names.iter_mut();
+        let mut made = |part: CorePart| {
+            made_for.pair.map(|core| {
+                let f = slot_ui::core_name_face(
+                    core.text(),
+                    &made_for.seats,
+                    made_for.zoom,
+                    part,
+                    made_for.turned,
+                );
+                let slot = slots.next().expect("two names on two parts");
+                (upload_rgba(compositor, slot, f.w, f.h, &f.rgba), f.w, f.h)
+            })
+        };
+        let (sockets, chips) = (made(CorePart::Socket), made(CorePart::Chip));
+        app.set_core_names(crate::app::CoreNames {
+            made_for,
+            sockets,
+            chips,
+        });
+    }
     if app.take_core_stale() {
         *asked = None;
         *built = None;

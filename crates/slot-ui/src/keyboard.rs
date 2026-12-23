@@ -568,7 +568,7 @@ fn blank() -> UndoFace {
 fn plain(line: &str, px: f32) -> text::Layout {
     text::Layout {
         lines: vec![line.to_string()],
-        px,
+        px: text::whole_px(px),
         tracking: 0.0,
         lettering: None,
     }
@@ -580,7 +580,7 @@ fn line_face(line: &str, px: f32, h: u32, ink: [u8; 3]) -> (UndoFace, f32) {
     let Some(font) = text::label_font() else {
         return (blank(), 0.0);
     };
-    let set = text::line_width(font, line, px, 0.0);
+    let set = text::line_width(font, line, text::whole_px(px), 0.0);
     let w = set.ceil() as u32 + 2;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     text::draw_left(&mut rgba, w, h, &plain(line, px), LINE_LEAD, ink);
@@ -596,7 +596,7 @@ pub fn keyboard_text_face(kb: &Keyboard) -> (UndoFace, Vec<f32>) {
     let mut stops = vec![lead];
     let mut pen = lead;
     for ch in typed.chars() {
-        pen += font.metrics(ch, FIELD_PX).advance_width;
+        pen += font.metrics(ch, text::whole_px(FIELD_PX)).advance_width;
         stops.push(pen);
     }
     (face, stops)
@@ -610,6 +610,7 @@ fn subtitle_face(label: &str, alert: bool, named: bool) -> UndoFace {
         true => (ALERT_PX, MENU_INK),
         false => (SUBTITLE_PX, DIM_INK),
     };
+    let px = text::whole_px(px);
     let layout = match named {
         true => text::fit_verbatim(font, label, f32::INFINITY, 1, px, px),
         false => text::fit(font, label, f32::INFINITY, 1, px, px),
@@ -631,6 +632,19 @@ fn subtitle_face(label: &str, alert: bool, named: bool) -> UndoFace {
 
 fn tile(w: u32, h: u32, fill: [u8; 4]) -> Vec<u8> {
     let mut rgba = vec![0u8; (w * h * 4) as usize];
+    if text::pixel() {
+        for y in 0..h {
+            for x in 0..w {
+                // Corners in two steps of the lettering's squares.
+                let (sx, sy) = (x.min(w - 1 - x) / 2, y.min(h - 1 - y) / 2);
+                if sx + sy >= 2 {
+                    let at = ((y * w + x) * 4) as usize;
+                    rgba[at..at + 4].copy_from_slice(&fill);
+                }
+            }
+        }
+        return rgba;
+    }
     let (fw, fh) = (w as f32, h as f32);
     for y in 0..h {
         for x in 0..w {

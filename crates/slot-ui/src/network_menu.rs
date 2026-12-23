@@ -114,6 +114,9 @@ fn glyph_face(ch: char, px: f32, glyphs: &[char], ink: [u8; 3]) -> UndoFace {
 
 pub fn net_bars_face(bars: u8, lit: bool) -> UndoFace {
     let ink = row_ink(lit);
+    if crate::text::pixel() {
+        return pixel_bars(bars, ink);
+    }
     glyph_face(
         BAR_GLYPHS[bars.min(3) as usize],
         NET_ICON_PX,
@@ -150,10 +153,49 @@ pub fn wifi_face(bars: u8, ink: [u8; 3]) -> UndoFace {
 
 pub fn net_lock_face(lit: bool) -> UndoFace {
     let ink = row_ink(lit);
+    if crate::text::pixel() {
+        let (w, h) = pixel_box();
+        let cov = crate::pixel_icon::coverage(crate::pixel_icon::LOCK, w, h);
+        let rgba = cov.iter().flat_map(|a| [ink[0], ink[1], ink[2], *a]).collect();
+        return UndoFace { rgba, w, h };
+    }
     glyph_face(LOCK, NET_ICON_PX, &NET_GLYPHS, ink)
 }
 
+/// The list's icons in the pixel style: an even box, so they land on whole pixels.
+fn pixel_box() -> (u32, u32) {
+    frame().map_or((32, 32), |f| (f.w.next_multiple_of(2), f.h.next_multiple_of(2)))
+}
+
+/// The footer's stepped bars in the list's box, against its right edge as the values are: the
+/// ones out of reach in a darker ink, whole like the rest.
+fn pixel_bars(bars: u8, ink: [u8; 3]) -> UndoFace {
+    let art = wifi_face(bars, ink);
+    let (w, h) = pixel_box();
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    let (x0, y0) = (w - art.w, (h - art.h) / 4 * 2);
+    for y in 0..art.h {
+        for x in 0..art.w {
+            let from = ((y * art.w + x) * 4) as usize;
+            let a = u32::from(art.rgba[from + 3]);
+            if a == 0 {
+                continue;
+            }
+            let at = (((y0 + y) * w + x0 + x) * 4) as usize;
+            for k in 0..3 {
+                rgba[at + k] = (u32::from(ink[k]) * a / 255) as u8;
+            }
+            rgba[at + 3] = 255;
+        }
+    }
+    UndoFace { rgba, w, h }
+}
+
 fn icon_size() -> (f32, f32) {
+    if crate::text::pixel() {
+        let (w, h) = pixel_box();
+        return (w as f32, h as f32);
+    }
     frame().map_or((0.0, 0.0), |f| (f.w as f32, f.h as f32))
 }
 

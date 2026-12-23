@@ -22,6 +22,14 @@ pub fn pixel() -> bool {
 /// pixel, every edge on the grid.
 pub const PIXEL_EM: f32 = 14.0;
 
+/// `px`, in pixel mode the nearest size at which every pixel of the font is a whole square.
+pub fn whole_px(px: f32) -> f32 {
+    match pixel() {
+        true => (px / PIXEL_EM).round().max(1.0) * PIXEL_EM,
+        false => px,
+    }
+}
+
 /// A glyph of the label font. In pixel mode it is drawn at the font's own pixel size and blown
 /// up square by square, so its edges stay hard at any size instead of blurring or closing up.
 pub fn glyph(font: &Font, ch: char, px: f32) -> (Metrics, Vec<u8>) {
