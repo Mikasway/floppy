@@ -153,7 +153,7 @@ fn show_titles_is_flipped_from_the_shelf_page_and_saved() {
 }
 
 #[test]
-fn the_rack_name_fades_into_the_title_on_a_rack_change() {
+fn the_rack_name_gives_way_to_the_title_on_a_rack_change() {
     let d = card();
     let mut a = boot(d.path(), true);
     tick(&mut a, 4.0);
@@ -238,7 +238,10 @@ fn the_slots_word_and_the_title_are_never_up_together() {
             );
         }
 
-        while a.title_text().as_deref() != Some("Emerald") {
+        for _ in 0..16 {
+            if a.title_text().as_deref() == Some("Emerald") {
+                break;
+            }
             press(&mut a, Btn::R1);
         }
         press(&mut a, Btn::Down);
