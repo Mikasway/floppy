@@ -8,7 +8,7 @@ Hors périmètre: BaseOS, chargeur, CI, web/, card/, README. Merge interdit.
 - [x] 1. Test rouge (crates/slot/tests/show_titles.rs)
 - [x] 2. Correctif (crates/slot/src/app.rs : durées et title_alpha)
 - [x] 3. Planche avant/après dans art-work/titre-croise/
-- [ ] 4. Relectures reviewer + security-reviewer + design-reviewer (2 rounds max)
+- [x] 4. Relectures reviewer + security-reviewer + design-reviewer (2 rounds max)
 - [ ] 5. Suites complètes, PR vers console-build, CI
 
 ## Décisions
@@ -18,3 +18,4 @@ Hors périmètre: BaseOS, chargeur, CI, web/, card/, README. Merge interdit.
 - 2026-12-23 `the_rack_name_fades_into_the_title_on_a_rack_change` (renommé `…gives_way_to…`) regardait à 1700 ms un titre à demi visible : c'était le défaut lui-même. Il regarde maintenant à 2100 ms.
 - 2026-12-23 Séries et Terminés : leur nom est dans l'en-tête, le titre s'affiche tout de suite, rien ne change. Retour de jeu : le nom n'est pas réaffiché, rien ne change.
 - 2026-12-23 Round 1 : sécurité PASS, code PASS, aucun finding. Retouches du test seul : boucle bornée, un nom. Titres masqués : le nom suit les mêmes durées et disparaît à 2000 ms au lieu de 2200 ; demi-opacité inchangée à 1800 ms.
+- 2026-12-23 Round 1 : rendu PASS (textes et durées relus sur les 4 planches). Base 6e2ef36d (#72) intégrée avant les suites, sans conflit.
