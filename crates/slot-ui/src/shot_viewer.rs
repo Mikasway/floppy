@@ -6,12 +6,12 @@ use crate::footer::Printed;
 use crate::hud::PLATE_H;
 use std::path::Path;
 
-use crate::plate::{hint_row, Hint, HINT_H};
+use crate::plate::HINT_H;
 use crate::polaroids::{draw_album_chrome, AlbumChrome, Polaroids};
 
 pub const PAN_KEY: &str = "PAN";
 
-pub const SHOT_HINTS: [(&str, &str); 9] = [
+pub const SHOT_HINTS: [(&str, &str); 10] = [
     ("A", "View"),
     ("B", "Back"),
     ("Y", "Delete"),
@@ -21,9 +21,10 @@ pub const SHOT_HINTS: [(&str, &str); 9] = [
     ("SELECT", "Multi"),
     ("A", "Tick"),
     ("B", "Done"),
+    ("B", "Leave"),
 ];
 
-const GRID_LEGEND: [usize; 4] = [0, 1, 2, 6];
+const GRID_LEGEND: [usize; 4] = [0, 9, 2, 6];
 const PICK_LEGEND: [usize; 3] = [7, 2, 8];
 const FULL_LEGEND: [usize; 3] = [3, 1, 2];
 const ZOOM_LEGEND: [usize; 3] = [4, 3, 5];
@@ -39,6 +40,8 @@ const OUTLINE: f32 = 3.0;
 const OUTLINE_GAP: f32 = 2.0;
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 const TICK_INSET: f32 = 6.0;
+/// The ticked shot's badge: the finished games' check, its cells 2 px as the buttons' are.
+pub const TICK_SCALE: u32 = 2;
 const SPOT_W: f32 = 48.0;
 const SPOT_H: f32 = 32.0;
 const SPOT_BACK: [f32; 4] = [1.0, 1.0, 1.0, 0.25];
@@ -79,7 +82,7 @@ pub struct ShotViewer {
     tick_face: Option<(TexId, u32, u32)>,
     count: Option<(TexId, u32)>,
     title: Option<TexId>,
-    hint_faces: Vec<TexId>,
+    hint_faces: Vec<(TexId, u32)>,
 }
 
 impl ShotViewer {
@@ -343,7 +346,7 @@ impl ShotViewer {
         self.title = face;
     }
 
-    pub fn set_hint_faces(&mut self, faces: Vec<TexId>) {
+    pub fn set_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.hint_faces = faces;
     }
 
@@ -355,12 +358,6 @@ impl ShotViewer {
             ShotMode::Zoomed if self.zoom >= MAX_ZOOM => ZOOM_MAX_LEGEND.to_vec(),
             ShotMode::Zoomed => ZOOM_LEGEND.to_vec(),
         }
-    }
-
-    pub fn hints(&self) -> Vec<Hint> {
-        let pairs: Vec<(&'static str, &'static str)> =
-            self.legend().iter().map(|&i| SHOT_HINTS[i]).collect();
-        hint_row(&pairs)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -378,7 +375,7 @@ impl ShotViewer {
         if self.selecting {
             return format!("{} selected", self.ticked_count());
         }
-        format!("{} of {}", self.index + 1, self.entries.len())
+        format!("{}/{}", self.index + 1, self.entries.len())
     }
 
     pub fn title(&self, now: &str, clock_24h: bool) -> String {
@@ -487,8 +484,7 @@ impl ShotViewer {
             ShotMode::Grid => self.draw_grid(canvas, out),
             _ => self.draw_shot(canvas, out),
         }
-        let hints = self.hints();
-        let faces: Vec<TexId> = self
+        let faces: Vec<_> = self
             .legend()
             .iter()
             .filter_map(|&i| self.hint_faces.get(i).copied())
@@ -497,9 +493,8 @@ impl ShotViewer {
             canvas,
             AlbumChrome {
                 title: self.title,
-                hints: &hints,
-                hint_faces: &faces,
-                ways_out: hints.len(),
+                left: &faces,
+                right: &[],
                 dots: None,
             },
             gauge,

@@ -2,10 +2,12 @@ use crate::battery::Gauge;
 use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{parse_stamp, StateEntry};
 
+use crate::album_legend::draw_album_legends;
 use crate::art;
 use crate::footer::{draw_corners, Printed};
 use crate::hud::{PLATE, PLATE_H};
-use crate::plate::{hint_quad, hint_row, hint_width, Hint, HINT_GAP, HINT_H, TITLE_H, TITLE_W};
+use crate::icon::gold_ink;
+use crate::plate::{hint_row, Hint, TITLE_H, TITLE_W};
 
 pub const PHOTO_W: u32 = 240;
 pub const PHOTO_H: u32 = 160;
@@ -13,12 +15,14 @@ pub const PHOTO_H: u32 = 160;
 const BLANK: [u8; 3] = [0x3a, 0x3a, 0x3e];
 
 pub const DOT: f32 = 6.0;
-const DOT_GAP: f32 = 10.0;
-const DOT_DIM: f32 = 0.35;
+/// A full ring and the moment before the last load, eleven dots, stand between the French
+/// legends of a 640 screen. The normal style's words are wider, and leave less.
+const PIXEL_DOT_GAP: f32 = 4.0;
+const NORMAL_DOT_GAP: f32 = 3.0;
+/// Three to one against the plate, even over a white photo.
+const DOT_DIM: f32 = 0.45;
 
-const MARGIN: f32 = 16.0;
-
-pub const LEGEND: [(&str, &str); 3] = [("B", "Back"), ("Y", "Delete"), ("A", "Load")];
+pub const LEGEND: [(&str, &str); 3] = [("B", "Leave"), ("Y", "Delete"), ("A", "Load")];
 const WAYS_OUT: usize = 2;
 const UNDO_KEY: &str = "X";
 const BEFORE_LOAD: &str = "Before Load";
@@ -50,7 +54,7 @@ pub struct Polaroids {
     pub index: usize,
     faces: Vec<TexId>,
     title: Option<TexId>,
-    hint_faces: Vec<TexId>,
+    hint_faces: Vec<(TexId, u32)>,
     undo: Option<String>,
 }
 
@@ -74,7 +78,7 @@ impl Polaroids {
         self.title = face;
     }
 
-    pub fn set_hint_faces(&mut self, faces: Vec<TexId>) {
+    pub fn set_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.hint_faces = faces;
     }
 
@@ -149,14 +153,16 @@ impl Polaroids {
         clock: Printed,
         out: &mut Vec<Draw>,
     ) {
-        let hints = self.hints();
+        let (left, right) = self.hint_faces.split_at(WAYS_OUT.min(self.hint_faces.len()));
+        // A stands at the edge, as in the menus, and stays there when X comes or goes.
+        let mut right: Vec<_> = right.iter().take(self.hints().len() - WAYS_OUT).copied().collect();
+        right.reverse();
         draw_album_chrome(
             canvas,
             AlbumChrome {
                 title: self.title,
-                hints: &hints,
-                hint_faces: &self.hint_faces,
-                ways_out: WAYS_OUT,
+                left,
+                right: &right,
                 dots: Some(self.dots()),
             },
             gauge,
@@ -221,9 +227,9 @@ pub(crate) fn plate(canvas: Canvas, y: f32) -> Draw {
 
 pub struct AlbumChrome<'a> {
     pub title: Option<TexId>,
-    pub hints: &'a [Hint],
-    pub hint_faces: &'a [TexId],
-    pub ways_out: usize,
+    /// The legends of each end of the bottom plate, left to right, with their widths.
+    pub left: &'a [(TexId, u32)],
+    pub right: &'a [(TexId, u32)],
     pub dots: Option<(usize, usize)>,
 }
 
@@ -250,39 +256,30 @@ pub fn draw_album_chrome(
 
     let top = canvas.h - PLATE_H;
     out.push(plate(canvas, top));
-    let y = top + (PLATE_H - HINT_H as f32) / 2.0;
-    let widths: Vec<f32> = chrome
-        .hints
-        .iter()
-        .map(|h| match h.key == crate::shot_viewer::PAN_KEY {
-            true => crate::plate::pad_hint_width(&h.label) as f32,
-            false => hint_width(h.key, &h.label) as f32,
-        })
-        .collect();
-    let tail = &widths[chrome.ways_out.min(widths.len())..];
-    let tail_w = tail.iter().sum::<f32>() + HINT_GAP * tail.len().saturating_sub(1) as f32;
-    let mut x = MARGIN;
-    for (i, w) in widths.iter().enumerate() {
-        if i == chrome.ways_out {
-            x = canvas.w - MARGIN - tail_w;
-        }
-        out.push(hint_quad(x, y, *w, chrome.hint_faces.get(i).copied()));
-        x += w + HINT_GAP;
-    }
+    draw_album_legends(canvas, chrome.left, false, out);
+    draw_album_legends(canvas, chrome.right, true, out);
 
     let Some((n, index)) = chrome.dots else {
         return;
     };
-    let row = n as f32 * DOT + (n as f32 - 1.0).max(0.0) * DOT_GAP;
+    let gap = match crate::text::pixel() {
+        true => PIXEL_DOT_GAP,
+        false => NORMAL_DOT_GAP,
+    };
+    let row = n as f32 * DOT + (n as f32 - 1.0).max(0.0) * gap;
     let mut x = canvas.centred(row);
+    let [r, g, b] = gold_ink([0xff; 3]).map(|c| c as f32 / 255.0);
     for i in 0..n {
         out.push(Draw::Rect {
             x,
             y: top + (PLATE_H - DOT) / 2.0,
             w: DOT,
             h: DOT,
-            colour: [1.0, 1.0, 1.0, if i == index { 1.0 } else { DOT_DIM }],
+            colour: match i == index {
+                true => [r, g, b, 1.0],
+                false => [1.0, 1.0, 1.0, DOT_DIM],
+            },
         });
-        x += DOT + DOT_GAP;
+        x += DOT + gap;
     }
 }

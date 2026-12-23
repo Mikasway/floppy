@@ -1,6 +1,7 @@
 use slot_store::GuideSpot;
 use slot_ui::{
-    cell, fitting_zoom, page_box, Canvas, Guide, GuideGlyphs, GUIDE_COLUMNS, GUIDE_ZOOMS,
+    cell, fitting_zoom, page_box, Canvas, Guide, GuideGlyphs, GUIDE_COLUMNS, GUIDE_HELP_HINT, GUIDE_HINTS,
+    GUIDE_ZOOMS,
 };
 
 const WIDE: Canvas = Canvas { w: 720.0, h: 480.0 };
@@ -128,13 +129,9 @@ fn the_page_follows_the_scroll() {
 }
 
 #[test]
-fn the_legend_is_back_and_help_only() {
-    let g = Guide::new(lines(3, 10), None, WIDE);
-    let keys: Vec<(&str, String)> = g.hints().into_iter().map(|h| (h.key, h.label)).collect();
-    assert_eq!(
-        keys,
-        [("Y", "Close".to_string()), ("MENU", "Help".to_string())]
-    );
+fn the_legends_name_the_buttons_that_act() {
+    assert_eq!(GUIDE_HINTS, [("Y", "Close"), ("MENU", "Help")]);
+    assert_eq!(GUIDE_HELP_HINT, ("B", "Back"));
 }
 
 fn prose(words: usize) -> String {

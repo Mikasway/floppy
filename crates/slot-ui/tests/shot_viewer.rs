@@ -115,7 +115,7 @@ fn full_screen_steps_stop_at_either_end() {
 fn the_count_is_one_based() {
     let mut v = viewer(22);
     v.index = 1;
-    assert_eq!(v.count_text(), "2 of 22");
+    assert_eq!(v.count_text(), "2/22");
 }
 
 fn labels(v: &ShotViewer) -> Vec<&'static str> {
@@ -125,7 +125,7 @@ fn labels(v: &ShotViewer) -> Vec<&'static str> {
 #[test]
 fn each_mode_has_its_legend() {
     let mut v = viewer(2);
-    assert_eq!(labels(&v), ["View", "Back", "Delete", "Multi"]);
+    assert_eq!(labels(&v), ["View", "Leave", "Delete", "Multi"]);
     v.open();
     assert_eq!(labels(&v), ["Zoom", "Back", "Delete"]);
 }
@@ -415,11 +415,12 @@ fn thumbnail_fits_whole_and_averages() {
 #[test]
 fn the_pan_hint_is_drawn_at_its_arrows_width() {
     let mut v = full(720, 480);
-    v.set_hint_faces((0..9).map(|i| TexId::from_raw(200 + i)).collect());
+    let widths = SHOT_HINTS.map(|(key, label)| slot_ui::album_legend_face(key, label, false).w);
+    v.set_hint_faces(widths.iter().enumerate().map(|(i, w)| (TexId::from_raw(200 + i), *w)).collect());
     v.zoom_in(C720);
     let out = drawn(&v, C720);
     let (.., w, _) = tex_at(&out, TexId::from_raw(204)).expect("no pan hint");
-    assert_eq!(w, slot_ui::pad_hint_width("Pan") as f32);
+    assert_eq!(w, widths[4] as f32);
 }
 
 #[test]
@@ -481,7 +482,7 @@ fn leaving_multi_select_clears_the_ticks() {
     v.tick_selected();
     v.toggle_selecting();
     assert_eq!(v.ticked_count(), 0);
-    assert_eq!(v.count_text(), "1 of 3");
+    assert_eq!(v.count_text(), "1/3");
 }
 
 #[test]
@@ -513,7 +514,7 @@ fn removing_the_ticked_keeps_the_rest_and_leaves_multi_select() {
 #[test]
 fn the_multi_select_legend() {
     let mut v = viewer(3);
-    assert_eq!(labels(&v), ["View", "Back", "Delete", "Multi"]);
+    assert_eq!(labels(&v), ["View", "Leave", "Delete", "Multi"]);
     v.toggle_selecting();
     assert_eq!(labels(&v), ["Tick", "Delete", "Done"]);
 }

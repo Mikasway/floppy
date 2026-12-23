@@ -1095,6 +1095,9 @@ msgstr ""
 msgid "Turn on Wi-Fi to see networks"
 msgstr ""
 
+msgid "Undo"
+msgstr ""
+
 msgid "Undo Load"
 msgstr ""
 

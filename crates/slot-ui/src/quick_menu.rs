@@ -2094,6 +2094,10 @@ pub(crate) fn button_pair(left: ButtonLegend, right: ButtonLegend) -> UndoFace {
     join((a, aw, ah), (b, bw, bh))
 }
 
+pub(crate) fn join_faces(a: &UndoFace, b: &UndoFace) -> UndoFace {
+    join((&a.rgba, a.w, a.h), (&b.rgba, b.w, b.h))
+}
+
 fn join((a, aw, ah): (&[u8], u32, u32), (b, bw, bh): (&[u8], u32, u32)) -> UndoFace {
     let opaque =
         |px: &[u8], w: u32, h: u32, x: u32| px[(((h / 2) * w + x) * 4 + 3) as usize] == 255;

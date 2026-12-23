@@ -1,6 +1,7 @@
 mod common;
 
 use common::{app_playing_in, app_playing_with, tmp_root_with_carts, CoreSnapshot};
+use slot_gfx::{Draw, TexId};
 use slot_input::{Action, Btn};
 use slot_store::{Core, Platform, StateRing};
 
@@ -190,11 +191,18 @@ fn the_plate_is_drawn_only_over_the_switcher_and_only_while_the_offer_stands() {
     assert!(playing.is_empty(), "the offer reached the game");
 
     a.apply_at(Action::Polaroids, 4_000);
+    // Only baked legends are drawn. X's stays handed over: the end of the offer alone hides it.
+    let x = TexId::from_raw(904);
+    a.set_legend_faces((901..904).map(|i| (TexId::from_raw(i), 60)).collect());
+    a.set_undo_face(Some((x, 60)));
+    let shows_x = |out: &[Draw]| out.iter().any(|d| matches!(*d, Draw::Tex { tex, .. } if tex == x));
     let mut open = Vec::new();
     a.draw(&mut open);
+    assert!(shows_x(&open), "the offer has no legend");
     a.tick_ms(40_000);
     let mut expired = Vec::new();
     a.draw(&mut expired);
+    assert!(!shows_x(&expired), "X outlived the offer");
     assert_eq!(
         open.len(),
         expired.len() + 1,

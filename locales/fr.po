@@ -1095,6 +1095,9 @@ msgstr "Activer le mode enfant ?"
 msgid "Turn on Wi-Fi to see networks"
 msgstr "Activez le Wi-Fi pour voir les réseaux"
 
+msgid "Undo"
+msgstr "Défaire"
+
 msgid "Undo Load"
 msgstr "Annuler chargement"
 
