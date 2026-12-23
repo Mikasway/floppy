@@ -6,6 +6,7 @@ use crate::draw::{Canvas, Draw, TexId};
 use crate::icon::{gold_ink, CHECK_SHADE};
 use crate::lettering::{self, Size};
 use crate::plate::UndoFace;
+use crate::series_short::short_names;
 use crate::text;
 
 /// The frame hangs from the top of the screen: what shows of it, from the top edge down. It has
@@ -17,9 +18,9 @@ pub(crate) const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
 const HEADER_PAD: u32 = 33;
 const EMBLEM_GAP: u32 = 14;
 /// The label font's capitals are 0.714 of its size: 31 px sets them 22 px tall (24 would push
-/// an accent off the top edge), 20 px 14 tall.
+/// an accent off the top edge), 17 px 12 tall, as the pixel style's smallest.
 const NAME_PX: f32 = 31.0;
-const NAME_MIN_PX: f32 = 20.0;
+const NAME_MIN_PX: f32 = 17.0;
 /// The pixel style's letters, the titles', largest first: capitals 20, 16, else 12 px tall.
 const PIXEL_NAME_SIZES: [Size; 3] = [Size::T3X2, Size::T2X2, Size::S2X2];
 /// The name's black shadow, down and right of it.
@@ -95,7 +96,8 @@ pub fn emblem_pixels(emblem: Emblem) -> Option<(Vec<u8>, u32, u32)> {
 }
 
 /// The header: the frame, the emblem on the left, the name (upper case, as given: already in
-/// the player's language). The name shrinks to keep the frame `CANVAS_ROOM` inside the canvas.
+/// the player's language). The name shrinks, then gives way to a short one, to keep the frame
+/// `CANVAS_ROOM` inside the canvas.
 pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> UndoFace {
     let emblem = emblem.and_then(emblem_pixels);
     let Some(font) = text::label_font() else {
@@ -119,9 +121,10 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
     UndoFace { rgba, w, h }
 }
 
-/// The name as set on a canvas `canvas_w` wide, after an emblem `emblem_w` wide if there is
-/// one, and where it starts (`lead`: the pad, and the emblem and its gap). The one place both
-/// the face and [`series_header_name`] take the name from.
+/// The name as set on a canvas `canvas_w` wide (or the series' short name, when the whole one
+/// would be cut), after an emblem `emblem_w` wide if there is one, and where it starts (`lead`:
+/// the pad, and the emblem and its gap). The one place both the face and [`series_header_name`]
+/// take the name from.
 fn shown_name(
     font: &fontdue::Font,
     name: &str,
@@ -130,10 +133,20 @@ fn shown_name(
 ) -> (text::Layout, u32) {
     let lead = HEADER_PAD + emblem_w.map_or(0, |w| w + EMBLEM_GAP);
     let room = (canvas_w - CANVAS_ROOM - (lead + HEADER_PAD) as f32).max(1.0);
-    (name_layout(font, name, room), lead)
+    let whole = name_layout(font, name, room);
+    if !is_cut(&whole) {
+        return (whole, lead);
+    }
+    let mut short = short_names(name).iter().map(|s| name_layout(font, s, room));
+    (short.find(|l| !is_cut(l)).unwrap_or(whole), lead)
 }
 
-/// The name as the header shows it on a canvas `canvas_w` wide: whole, or cut with an ellipsis.
+fn is_cut(layout: &text::Layout) -> bool {
+    layout.lines.first().is_none_or(|line| line.ends_with('\u{2026}'))
+}
+
+/// The name as the header shows it on a canvas `canvas_w` wide: whole, else its short name, else
+/// cut with an ellipsis (a name with no short one that fits).
 pub fn series_header_name(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> String {
     let Some(font) = text::label_font() else {
         return String::new();
@@ -355,7 +368,8 @@ const COUNTER_GAP: f32 = 6.0;
 
 /// The width to set the header for on a canvas `canvas_w` wide: the canvas', or, with the
 /// trophy counter shown (`counter`: how far in from the right edge it reaches), less what keeps
-/// the centred header clear of it on both sides. A long name is then cut sooner, never covered.
+/// the centred header clear of it on both sides. A long name is then said
+/// short, never covered.
 pub fn series_header_room(canvas_w: f32, counter: Option<f32>) -> f32 {
     counter.map_or(canvas_w, |taken| {
         (canvas_w - 2.0 * (taken + COUNTER_GAP) + CANVAS_ROOM).min(canvas_w)

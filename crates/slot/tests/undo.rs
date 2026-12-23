@@ -237,3 +237,77 @@ fn undo_load_in_the_menu_returns_the_emulator_to_the_prior_state() {
     a.apply_at(Action::GbaDown(Btn::A), at);
     assert_eq!(core.bytes(), before);
 }
+
+/// Each undo says what it took back, from X in the saved states as from the in-game menu.
+#[test]
+fn every_undo_says_what_was_undone() {
+    use slot_ui::{QuickRow, Toast};
+    let undos = [
+        (Action::SaveState, QuickRow::UndoSave, Toast::SaveUndone),
+        (Action::LoadState, QuickRow::UndoLoad, Toast::LoadUndone),
+        (Action::Reset, QuickRow::UndoReset, Toast::ResetUndone),
+    ];
+    for (action, row, said) in undos {
+        for from_the_menu in [false, true] {
+            let d = tmp_root_with_carts(&["Emerald"]);
+            let core = CoreSnapshot::new();
+            let mut a = app_playing_with(d.path(), "Emerald", core.boxed());
+            core.run_frame();
+            a.apply_at(Action::SaveState, 500);
+            a.apply_at(action, 1_000);
+            let mut at = 1_200;
+            if from_the_menu {
+                a.apply_at(Action::QuickMenu, 1_100);
+                common::reach(
+                    &mut a,
+                    row,
+                    |a| a.in_game_menu(),
+                    |a| {
+                        a.apply_at(Action::GbaDown(Btn::Down), at);
+                        a.apply_at(Action::GbaUp(Btn::Down), at + 50);
+                        at += 100;
+                    },
+                );
+                a.apply_at(Action::GbaDown(Btn::A), at);
+            } else {
+                a.apply_at(Action::Polaroids, 1_100);
+                a.apply_at(Action::GbaDown(Btn::X), at);
+            }
+            assert_eq!(a.toast(), Some(said), "{row:?}, from the menu: {from_the_menu}");
+        }
+    }
+}
+
+/// A save the card would not give up is still there: nothing says it was undone.
+#[test]
+fn a_save_that_would_not_go_is_not_said_undone() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let r = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.apply_at(Action::SaveState, 1_000);
+    // A folder in the state's place cannot be removed as a file.
+    let state = r.list().unwrap()[0].state.clone();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    a.undo(2_000);
+    assert_ne!(a.toast(), Some(slot_ui::Toast::SaveUndone));
+}
+
+/// The save is gone but the one it pushed out did not come back: that is not an undo.
+#[test]
+fn a_save_whose_evicted_entry_stays_lost_is_not_said_undone() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let r = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
+    for i in 0..10 {
+        r.push(&[i as u8; 64], b"png", &format!("2026-08-09_00-00-{i:02}")).unwrap();
+    }
+    let mut a = app_playing_in(d.path(), "Emerald");
+    a.apply_at(Action::SaveState, 1_000);
+    // A folder that is not empty stands where the evicted state goes back.
+    let evicted = r.list().unwrap()[0].state.with_file_name("2026-08-09_00-00-00.state");
+    std::fs::create_dir(&evicted).unwrap();
+    std::fs::write(evicted.join("x"), b"x").unwrap();
+    a.undo(2_000);
+    assert!(evicted.is_dir(), "the evicted state was put back");
+    assert_ne!(a.toast(), Some(slot_ui::Toast::SaveUndone));
+}

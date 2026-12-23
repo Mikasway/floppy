@@ -26,7 +26,7 @@ pub struct SeriesHeaderSync {
 
 impl HeaderKey {
     /// What the header must show now (none off an automatic shelf): set beside the trophy
-    /// counter when the wall shows it, so a long name is cut sooner.
+    /// counter when the wall shows it, so a long name is said short.
     pub fn of(app: &App) -> Option<HeaderKey> {
         let (name, emblem) = app.series_header_view()?;
         let canvas = app.canvas();
