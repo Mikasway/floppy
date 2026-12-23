@@ -318,6 +318,13 @@ impl Hud {
         self.alpha(now) > 0.0
     }
 
+    /// The plate a screen lays over its own top, under the HUD: as the HUD's plate comes and goes
+    /// over it, the two together stay as dark as [`PLATE`].
+    pub fn plate_under(&self, now: Millis) -> [f32; 4] {
+        let shown = self.alpha(now).max(self.toast_alpha(now));
+        faded(PLATE, (1.0 - shown) / (1.0 - PLATE[3] * shown))
+    }
+
     pub fn draw(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
         let alpha = self.alpha(now);
         let toast = self.toast_alpha(now);

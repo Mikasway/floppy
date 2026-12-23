@@ -10084,7 +10084,9 @@ impl App {
             side(&[(act, dim_unless(to_hide || to_show))], true, out);
             // Start hides the shelf, not the games on it: its legend, too wide for the bar beside
             // another, stands over the shelf. Where no shelf can be hidden, Show has the place
-            // when Hide has the bar; a series has its name there.
+            // when Hide has the bar. A series has its name there, and says Hide alone with a
+            // hidden game and a shown one both checked: a choice, the rule of the consoles'
+            // shelves, where Y shows the games again without a legend too.
             let over = match self.active_visibility_shelf() {
                 Some(_) => Some(faces[0][6]),
                 None => (to_show && to_hide && !self.on_auto()).then_some(faces[0][5]),
@@ -10092,14 +10094,14 @@ impl App {
             let now = self.now();
             let said = self.hud.toast_visible(now) || self.hud.visible(now);
             if let Some(legend) = over {
-                // On a plate, any wallpaper may be under it. The words said there come and go
-                // over the plate, and have the place to themselves.
+                // On a plate, any wallpaper may be under it. The words said there bring theirs,
+                // and have the place to themselves.
                 out.push(Draw::Rect {
                     x: 0.0,
                     y: 0.0,
                     w: self.canvas().w,
                     h: slot_ui::PLATE_H,
-                    colour: slot_ui::PLATE,
+                    colour: self.hud.plate_under(now),
                 });
                 let y = slot_ui::PLATE_H / 2.0 - slot_ui::LEGEND_INK_MID;
                 if !said {
