@@ -1853,7 +1853,7 @@ impl App {
         };
         let t = self.now().saturating_sub(at);
         // The pixel style changes at once: no half-faded letters.
-        if self.state.pixel_ui {
+        if slot_ui::text::pixel() {
             return match t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
                 true => SLOT_NAME_ALPHA,
                 false => 0.0,
@@ -4415,7 +4415,7 @@ impl App {
             return 0.0;
         }
         // The pixel style changes at once: the title is there as the name goes.
-        if self.state.pixel_ui {
+        if slot_ui::text::pixel() {
             return 1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA;
         }
         let Some(at) = self.shelf_named else {

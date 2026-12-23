@@ -41,6 +41,8 @@ pub struct StickerFields<'a> {
     pub serial: &'a str,
     pub version: &'a str,
     pub baseos: Option<&'a str>,
+    /// The system `baseos` is the version of.
+    pub os: &'a str,
     /// What BaseOS calls the console; empty when it says nothing.
     pub model: &'a str,
     /// The panel, in pixels.
@@ -96,7 +98,7 @@ pub(crate) fn split_check(serial: &str) -> (&str, &str) {
 pub(crate) fn version_lines(f: &StickerFields) -> Vec<String> {
     let mut out = vec![format!("VERSION {}", f.version)];
     let baseos = f.baseos.filter(|v| !v.is_empty());
-    out.extend(baseos.map(|v| format!("BASEOS {v}")));
+    out.extend(baseos.map(|v| format!("{} {v}", f.os)));
     out
 }
 

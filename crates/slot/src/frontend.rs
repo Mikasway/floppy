@@ -2892,20 +2892,20 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
     let build = Build::current();
     let baseos = crate::baseos::var("BASEOS_VERSION");
     let model = crate::baseos::var("BASEOS_MODEL").unwrap_or_default();
+    let ds_plus = crate::baseos::var("BASEOS_TARGET").as_deref() == Some("rgdsplus");
     let fields = StickerFields {
         battery,
         serial: &build.serial(),
         version: build.version,
         baseos: baseos.as_deref(),
+        os: if ds_plus { "DSOS" } else { "BASEOS" },
         model: &model,
         screen: app.panel(),
     };
-    let face = match crate::baseos::var("BASEOS_TARGET").as_deref() {
-        _ if slot_ui::text::pixel() => {
-            slot_ui::pixel_sticker_face(&fields, app.canvas().w as u32)
-        }
-        Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),
-        _ => sticker_face(&fields),
+    let face = match (slot_ui::text::pixel(), ds_plus) {
+        (true, _) => slot_ui::pixel_sticker_face(&fields, app.canvas().w as u32),
+        (false, true) => slot_ui::ds_sticker_face(&fields),
+        (false, false) => sticker_face(&fields),
     };
     let (w, h) = (face.w, face.h);
     let id = upload(compositor, &mut state.tex, face);

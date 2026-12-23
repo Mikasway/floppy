@@ -25,6 +25,7 @@ fn fields() -> StickerFields<'static> {
         serial: "04738857",
         version: "0.1.0",
         baseos: None,
+        os: "BASEOS",
         model: "RG34XX SP",
         screen: Some((720, 480)),
     }
@@ -356,6 +357,9 @@ fn the_sp_label_is_not_the_ds_label() {
 #[test]
 fn the_pixel_label_says_all_that_the_label_says() {
     for (w, _) in [(640, 0), (720, 0)] {
+        let ds = StickerFields { baseos: Some("0.0.1"), os: "DSOS", ..fields() };
+        let ds = slot_ui::pixel_sticker_layout(&ds, w);
+        assert!(ds.iter().any(|l| l.text == "DSOS 0.0.1"), "the RG DS+'s system is misnamed");
         let f = StickerFields { baseos: Some("1.5.2"), ..fields() };
         let lines = slot_ui::pixel_sticker_layout(&f, w);
         let said = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join(" ");
