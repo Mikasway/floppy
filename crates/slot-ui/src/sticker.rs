@@ -9,7 +9,8 @@ use crate::text;
 const ANBERNIC_PATHS: &str = include_str!("../assets/anbernic.txt");
 const MODEL_GLYPHS: &str = include_str!("../assets/model_glyphs.txt");
 
-const DEFAULT_MODEL: &str = "RG SP";
+/// The name on the sticker of a console BaseOS does not name.
+const UNKNOWN: &str = "FLOPPY";
 
 const LOCKUP_PAD: f32 = 22.5;
 const LOCKUP_H: f32 = 145.0;
@@ -40,39 +41,51 @@ pub struct StickerFields<'a> {
     pub serial: &'a str,
     pub version: &'a str,
     pub baseos: Option<&'a str>,
+    /// What BaseOS calls the console; empty when it says nothing.
     pub model: &'a str,
+    /// The panel, in pixels.
+    pub screen: Option<(u32, u32)>,
 }
 
-pub const CREDITS: [&str; 12] = [
-    "THE EXQUISITE SKEUOMORPHIC",
-    "ARTWORK MADE BY MARKUS.",
-    "EMULATION POWERED BY MGBA,",
-    "GPSP AND GAMBATTE.",
-    "UNDERLYING OS IS",
-    "BASEOS BY PVAIBHAV. TYPE IS",
-    "OPEN SANS AND NERD FONTS",
+pub const CREDITS: [&str; 11] = [
+    "FLOPPY IS BUILT ON SLOT BY",
+    "BRANDON T. KOWALSKI.",
+    "SKEUOMORPHIC ART BY MARKUS.",
+    "EMULATION BY MGBA, GPSP,",
+    "GAMBATTE AND MORE.",
+    "SYSTEM: BASEOS BY PVAIBHAV.",
+    "TYPE: OPEN SANS, NERD FONTS",
     "SYMBOLS BY RYAN L MCINTYRE.",
-    "THE PANEL MASK IS DERIVED",
-    "FROM GIGAHERZ'S LCD3X. THE",
-    "CART SOUNDS ARE MY CHILDHOOD",
-    "GAMEBOY.",
+    "PANEL MASK FROM GIGAHERZ'S",
+    "LCD3X. CART SOUNDS FROM",
+    "BRANDON'S OWN GAME BOY.",
 ];
+
+/// Floppy's own small print: under the panel, then under the credits.
+const READY: &str = "DRIVE A: READY";
+const MADE: [&str; 2] = ["MADE ON A SD CARD", "INSERT CART TO PLAY"];
 
 pub const ORIGIN: [&str; 2] = ["S/LOT-USA", "MADE IN ITHACA"];
 
 pub const COPYRIGHT: &str = "\u{a9} 2026 BRANDON T. KOWALSKI";
 
-pub const HOME: &str = "SEE README.";
+pub const HOME: &str = "MORE CREDITS: SEE README.";
 
-pub fn head_rows(f: &StickerFields) -> [String; 3] {
-    [
-        "MODEL NO. AGS-102".into(),
-        format!("INPUT : 5V{DC}1.5A"),
-        match f.battery {
-            Some(p) => format!("BATTERY : LI-ION ({p}%)"),
-            None => "BATTERY : LI-ION".to_string(),
-        },
-    ]
+/// The console's name as the sticker prints it, without its maker. None when BaseOS gives no name,
+/// or one that is not an Anbernic's.
+fn model_name(model: &str) -> Option<String> {
+    let first = model.split('/').next().unwrap_or_default().trim().to_uppercase();
+    let name = first.strip_prefix("ANBERNIC ").unwrap_or(&first).trim();
+    (name.starts_with("RG") && glyphs(name).is_some()).then(|| name.to_string())
+}
+
+/// What the console says of itself. A value that cannot be read has no row.
+pub fn head_rows(f: &StickerFields) -> Vec<String> {
+    let number = (model_name(f.model).as_deref() == Some("RG34XX SP"))
+        .then(|| "MODEL NO. FLP-34SP".to_string());
+    let battery = f.battery.map(|p| format!("BATTERY : LI-ION ({p}%)"));
+    let screen = f.screen.map(|(w, h)| format!("SCREEN : {w} X {h}"));
+    [number, battery, screen].into_iter().flatten().collect()
 }
 
 fn split_check(serial: &str) -> (&str, &str) {
@@ -82,19 +95,31 @@ fn split_check(serial: &str) -> (&str, &str) {
 
 fn version_lines(f: &StickerFields) -> Vec<String> {
     let mut out = vec![format!("VERSION {}", f.version)];
-    out.extend(f.baseos.map(|v| format!("BASEOS {v}")));
+    let baseos = f.baseos.filter(|v| !v.is_empty());
+    out.extend(baseos.map(|v| format!("BASEOS {v}")));
+    out
+}
+
+/// The lines under the name, set against the right edge.
+fn foot_lines(f: &StickerFields) -> Vec<String> {
+    let mut out = vec![format!("SLOT {COPYRIGHT}")];
+    out.extend(version_lines(f));
+    out.push(HOME.to_string());
     out
 }
 
 pub fn sticker_lines(f: &StickerFields) -> Vec<String> {
-    let mut out: Vec<String> = head_rows(f).into();
+    let mut out = head_rows(f);
     out.extend(CREDITS.iter().map(|s| s.to_string()));
-    out.extend(ORIGIN.iter().map(|s| s.to_string()));
+    out.extend(MADE.iter().map(|s| s.to_string()));
     let (body, check) = split_check(f.serial);
     out.push(format!("{body} {check}"));
-    out.push(COPYRIGHT.to_string());
-    out.extend(version_lines(f));
-    out.push(HOME.to_string());
+    out.push(READY.to_string());
+    out.push(match model_name(f.model) {
+        Some(name) => format!("ANBERNIC {name}"),
+        None => UNKNOWN.to_string(),
+    });
+    out.extend(foot_lines(f));
     out
 }
 
@@ -310,27 +335,17 @@ pub fn sticker_face(f: &StickerFields) -> UndoFace {
 
     let left = MARGIN;
     let mut y = MARGIN;
-    for (n, line) in head_rows(f).iter().enumerate() {
-        if n == 1 {
-            if let Some((before, after)) = line.split_once(DC) {
-                let bw = c.print_measure(before, HEAD_PX);
-                c.print(left, y, before, HEAD_PX, WHITE);
-                let dw = c.dc(left + bw + 4.0, y, HEAD_PX, WHITE);
-                y = c.print(left + bw + dw + 8.0, y, after, HEAD_PX, WHITE);
-                continue;
-            }
-        }
-        y = c.print(left, y, line, HEAD_PX, WHITE);
+    for line in head_rows(f) {
+        y = c.print(left, y, &line, HEAD_PX, WHITE);
     }
     y += 3.0;
     for line in CREDITS {
         y = c.print(left, y, line, BODY_PX, WHITE);
     }
     y += 3.0;
-    let col_right = panel_x as f32 - MARGIN;
-    c.print(left, y, ORIGIN[0], BODY_PX, WHITE);
-    let maker_w = c.print_measure(ORIGIN[1], BODY_PX);
-    c.print(col_right - maker_w, y, ORIGIN[1], BODY_PX, WHITE);
+    for line in MADE {
+        y = c.print(left, y, line, BODY_PX, WHITE);
+    }
 
     let bars_y = panel_y + 14;
     let bars_h = 62;
@@ -345,7 +360,11 @@ pub fn sticker_face(f: &StickerFields) -> UndoFace {
 
     let mut ry = panel_y as f32 + panel_h as f32 + 10.0;
     let right_edge = (panel_x + panel_w) as f32;
-    if let Some(mark) = wordmark(f.model) {
+    let ready_x = panel_x as f32 + 10.0;
+    c.print(ready_x, ry + 7.0, READY, SMALL_PX, WHITE);
+    let ready_w = c.print_measure(READY, SMALL_PX);
+    let room = right_edge - 10.0 - (ready_x + ready_w + MARGIN);
+    if let Some(mark) = wordmark(model_name(f.model).as_deref(), room) {
         let (mw, mh) = mark.1;
         c.blit(
             (right_edge - mw as f32 - 10.0) as u32,
@@ -356,14 +375,9 @@ pub fn sticker_face(f: &StickerFields) -> UndoFace {
         );
         ry += mh as f32 + 4.0;
     }
-    let lines = [COPYRIGHT.to_string()]
-        .into_iter()
-        .chain(version_lines(f))
-        .chain([HOME.to_string()]);
-    for line in lines {
-        let line = line.as_str();
-        let lw = c.print_measure(line, SMALL_PX);
-        ry = c.print(right_edge - lw - 10.0, ry, line, SMALL_PX, WHITE);
+    for line in foot_lines(f) {
+        let lw = c.print_measure(&line, SMALL_PX);
+        ry = c.print(right_edge - lw - 10.0, ry, &line, SMALL_PX, WHITE);
     }
 
     UndoFace {
@@ -567,7 +581,7 @@ pub fn ds_sticker_face(f: &StickerFields) -> UndoFace {
     let mut y = m;
     let mut head_bottom = y + DS_HEAD_PX * 1.6;
     let mut after_mark = m;
-    if let Some((rgba, (mw, mh))) = wordmark(DS_MODEL) {
+    if let Some((rgba, (mw, mh))) = wordmark(Some(DS_MODEL), f32::MAX) {
         let lift = WORDMARK_PX_PER_UNIT * LOCKUP_PAD;
         c.blit(
             (m - lift).max(0.0) as u32,
@@ -676,11 +690,11 @@ pub fn ds_sticker_face(f: &StickerFields) -> UndoFace {
     UndoFace { rgba: c.px, w, h }
 }
 
-fn model_line(model: &str) -> Option<(Vec<(f32, &'static str)>, f32)> {
+/// The letters of a name and its width, or None when the sticker has no shape for one of them.
+fn glyphs(name: &str) -> Option<(Vec<(f32, &'static str)>, f32)> {
     let mut x = 0.0;
     let mut glyphs = Vec::new();
-    let first = model.split('/').next().unwrap_or_default();
-    for ch in first.trim().to_uppercase().chars() {
+    for ch in name.chars() {
         let (advance, path) = MODEL_GLYPHS.lines().find_map(|line| {
             let mut cols = line.split('\t');
             (cols.next()?.chars().eq([ch])).then_some(())?;
@@ -694,18 +708,21 @@ fn model_line(model: &str) -> Option<(Vec<(f32, &'static str)>, f32)> {
     (!glyphs.is_empty()).then_some((glyphs, x))
 }
 
-fn wordmark_svg(model: &str) -> String {
-    let (glyphs, advance) = model_line(model)
-        .or_else(|| model_line(DEFAULT_MODEL))
-        .unwrap_or_default();
-    let w = 2.0 * LOCKUP_PAD + MODEL_X + advance;
-    let paths: String = ANBERNIC_PATHS
+/// The maker's logo and the model, or Floppy's name alone for a console without one.
+fn wordmark_svg(model: Option<&str>) -> String {
+    let (maker, model_x) = match model {
+        Some(_) => (ANBERNIC_PATHS, MODEL_X),
+        None => ("", 0.0),
+    };
+    let (glyphs, advance) = glyphs(model.unwrap_or(UNKNOWN)).unwrap_or_default();
+    let w = 2.0 * LOCKUP_PAD + model_x + advance;
+    let paths: String = maker
         .lines()
         .map(|d| format!("<path d=\"{d}\"/>"))
         .chain(glyphs.iter().map(|(x, d)| {
             format!(
                 "<path transform=\"translate({:.4} 0)\" d=\"{d}\"/>",
-                MODEL_X + x
+                model_x + x
             )
         }))
         .collect();
@@ -718,12 +735,14 @@ fn wordmark_svg(model: &str) -> String {
     )
 }
 
-fn wordmark(model: &str) -> Option<(Vec<u8>, (u32, u32))> {
+/// The name drawn at its usual size, or smaller when it would not fit `room`.
+fn wordmark(model: Option<&str>, room: f32) -> Option<(Vec<u8>, (u32, u32))> {
     let svg = wordmark_svg(model);
     let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).ok()?;
     let size = tree.size();
-    let w = (size.width() * WORDMARK_PX_PER_UNIT).round() as u32;
-    let h = (size.height() * WORDMARK_PX_PER_UNIT).round() as u32;
+    let scale = WORDMARK_PX_PER_UNIT.min(room / size.width());
+    let w = (size.width() * scale).round() as u32;
+    let h = (size.height() * scale).round() as u32;
     Some((render_svg(&svg, w, h)?, (w, h)))
 }
 

@@ -1,4 +1,23 @@
-use slot_ui::{sticker_lines, StickerFields};
+use std::sync::{Mutex, PoisonError};
+
+use slot_ui::text::set_pixel;
+use slot_ui::{sticker_face, sticker_lines, StickerFields, UndoFace};
+
+/// The style is one switch for the whole process: a test holds the lock while it draws.
+static STYLE: Mutex<()> = Mutex::new(());
+
+fn drawn(pixel: bool, f: &StickerFields) -> UndoFace {
+    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
+    set_pixel(pixel);
+    let face = sticker_face(f);
+    set_pixel(false);
+    face
+}
+
+fn ds_drawn() -> UndoFace {
+    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
+    slot_ui::ds_sticker_face(&fields())
+}
 
 fn fields() -> StickerFields<'static> {
     StickerFields {
@@ -6,56 +25,179 @@ fn fields() -> StickerFields<'static> {
         serial: "04738857",
         version: "0.1.0",
         baseos: None,
-        model: "RG SP",
+        model: "RG34XX SP",
+        screen: Some((720, 480)),
     }
 }
 
 #[test]
-fn the_headline_rows_read_as_a_device_plate() {
-    let all = sticker_lines(&fields()).join("\n");
-    assert!(all.contains("AGS-102"), "{all}");
-    assert!(all.contains("5V"), "{all}");
-    assert!(all.contains("1.5A"), "{all}");
-    assert!(all.contains("87"), "the gauge reading is missing: {all}");
-    assert!(all.contains("0473885"), "the serial went missing: {all}");
-}
-
-#[test]
-fn the_input_row_carries_the_real_dc_symbol() {
-    let all = sticker_lines(&fields()).join("\n");
-    assert!(all.contains(slot_ui::DC), "the rating row lost its symbol");
-    assert_eq!(slot_ui::DC, '\u{2393}');
-}
-
-#[test]
-fn a_missing_gauge_is_not_drawn_as_empty() {
-    let mut f = fields();
-    f.battery = None;
-    let all = sticker_lines(&f).join("\n");
-    assert!(
-        !all.contains("0%"),
-        "no gauge was drawn as a flat battery: {all}"
-    );
-    assert!(
-        all.contains("BATTERY"),
-        "the row should still be there: {all}"
-    );
-}
-
-#[test]
-fn the_compliance_block_is_the_credits() {
-    let all = sticker_lines(&fields()).join("\n").to_uppercase();
+fn the_plate_reads_what_the_console_says() {
+    let lines = sticker_lines(&fields());
     for owed in [
+        "ANBERNIC RG34XX SP",
+        "MODEL NO. FLP-34SP",
+        "BATTERY : LI-ION (87%)",
+        "SCREEN : 720 X 480",
+        "DRIVE A: READY",
+        "INSERT CART TO PLAY",
+        "MADE ON A SD CARD",
+    ] {
+        assert!(lines.iter().any(|l| l == owed), "no line {owed}: {lines:?}");
+    }
+}
+
+#[test]
+fn nothing_of_another_console_is_left() {
+    let all = sticker_lines(&fields()).join("\n");
+    for gone in ["AGS-102", "5V", "1.5A", "S/LOT-USA", "ITHACA"] {
+        assert!(!all.contains(gone), "{gone} is still there: {all}");
+    }
+}
+
+#[test]
+fn a_value_that_cannot_be_read_has_no_line() {
+    let all = sticker_lines(&StickerFields {
+        battery: None,
+        screen: None,
+        baseos: Some(""),
+        ..fields()
+    })
+    .join("\n");
+    for gone in ["BATTERY", "SCREEN", "BASEOS \n"] {
+        assert!(!all.contains(gone), "{gone:?} has no value: {all}");
+    }
+}
+
+#[test]
+fn an_unknown_console_is_called_floppy_and_has_no_model_number() {
+    let floppy = drawn(false, &StickerFields { model: "", ..fields() });
+    for model in ["", " ", "RG#SP", "TrimUI Brick", "Anbernic"] {
+        let f = StickerFields { model, ..fields() };
+        let lines = sticker_lines(&f);
+        assert!(lines.iter().any(|l| l == "FLOPPY"), "{model:?}: {lines:?}");
+        for made_up in ["ANBERNIC", "RG SP", "MODEL NO."] {
+            assert!(!lines.join("\n").contains(made_up), "{model:?} says {made_up}");
+        }
+        assert!(drawn(false, &f).rgba == floppy.rgba, "{model:?} did not draw FLOPPY");
+    }
+}
+
+#[test]
+fn only_the_rg34xx_sp_has_the_flp_34sp_number() {
+    for model in ["RG34XX", "RG35XX SP", "RG SP", "RG40XX H"] {
+        let lines = sticker_lines(&StickerFields { model, ..fields() });
+        assert!(lines.contains(&format!("ANBERNIC {}", model)), "{lines:?}");
+        assert!(!lines.join("\n").contains("MODEL NO."), "{model}: {lines:?}");
+    }
+}
+
+#[test]
+fn a_model_that_already_names_its_maker_does_not_say_it_twice() {
+    let twice = StickerFields { model: "Anbernic RG34XX SP", ..fields() };
+    assert_eq!(sticker_lines(&twice), sticker_lines(&fields()));
+    assert!(drawn(false, &twice).rgba == drawn(false, &fields()).rgba);
+}
+
+/// Attributions owed under the GPL and the other licences: all of them stay.
+#[test]
+fn every_credit_is_kept() {
+    let all = sticker_lines(&fields()).join(" ");
+    for owed in [
+        "BUILT ON SLOT BY BRANDON T. KOWALSKI",
+        "SLOT \u{a9} 2026 BRANDON T. KOWALSKI",
+        "MARKUS",
         "MGBA",
         "GPSP",
         "GAMBATTE",
         "BASEOS BY PVAIBHAV",
         "OPEN SANS",
-        "NERD",
-        "LCD3X",
-        "MARKUS",
+        "NERD FONTS SYMBOLS BY RYAN L MCINTYRE",
+        "GIGAHERZ'S LCD3X",
+        "CART SOUNDS",
+        "SEE README",
     ] {
-        assert!(all.contains(owed), "the credits do not mention {owed}");
+        assert!(all.contains(owed), "the credits do not mention {owed}: {all}");
+    }
+}
+
+/// Every pixel the text changed, against the bare sticker.
+fn inked(pixel: bool, f: &StickerFields) -> Vec<(u32, u32)> {
+    let paper = image(include_bytes!("../../../assets/sticker.png"));
+    let face = drawn(pixel, f);
+    (0..face.w * face.h)
+        .filter(|i| {
+            let at = (*i * 4) as usize;
+            // The bare sticker's own edge is a shade off once it is loaded: that is no ink.
+            (at..at + 3).any(|k| face.rgba[k].abs_diff(paper[k]) > 40) && face.rgba[at + 3] > 0
+        })
+        .map(|i| (i % face.w, i / face.w))
+        .collect()
+}
+
+/// The columns inked on the row of the ready line and the name.
+fn under_the_panel(ink: &[(u32, u32)]) -> Vec<u32> {
+    let on_row = ink.iter().filter(|p| (130..165).contains(&p.1) && p.0 >= 199);
+    on_row.map(|p| p.0).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+}
+
+/// The credits are owed on the sticker itself, not only in the list of its lines.
+#[test]
+fn every_line_of_the_left_column_is_drawn() {
+    for pixel in [false, true] {
+        let rows: std::collections::BTreeSet<u32> =
+            inked(pixel, &fields()).iter().filter(|p| p.0 < 192).map(|p| p.1).collect();
+        let drawn = rows.iter().filter(|y| !rows.contains(&(*y + 1))).count();
+        let owed = slot_ui::head_rows(&fields()).len() + slot_ui::CREDITS.len() + 2;
+        assert_eq!(drawn, owed, "pixel {pixel}");
+    }
+}
+
+fn image(bytes: &[u8]) -> Vec<u8> {
+    let mut r = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
+    let mut px = vec![0; r.output_buffer_size()];
+    r.next_frame(&mut px).unwrap();
+    px
+}
+
+/// The white panel is x 199..649, y 12..126; the notch under it leaves the sticker's body to the
+/// credits on the left and to the name and versions on the right.
+#[test]
+fn no_text_leaves_the_sticker_or_runs_into_its_neighbour() {
+    let paper = image(include_bytes!("../../../assets/sticker.png"));
+    let alpha = |x: i32, y: i32| match (0..660).contains(&x) && (0..228).contains(&y) {
+        true => paper[((y * 660 + x) * 4 + 3) as usize],
+        false => 0,
+    };
+    let models = [
+        "", "RG28XX", "RG34XX", "RG34XX SP", "RG35XX Plus / RG35XX 2024", "RG35XX H",
+        "RG35XX Pro", "RG35XX SP", "RG40XX H", "RG40XX V", "RG CubeXX", "RG SP",
+        "RG WWWWWWWWWWWWWWWW",
+    ];
+    for pixel in [false, true] {
+        // FLOPPY is short: the widest gap of its row is the one after READY.
+        let row = under_the_panel(&inked(pixel, &StickerFields { model: "", ..fields() }));
+        let ready_end = row.windows(2).max_by_key(|w| w[1] - w[0]).unwrap()[0];
+        for model in models {
+            let ink = inked(pixel, &StickerFields {
+                battery: Some(100),
+                baseos: Some("10.10.10"),
+                version: "10.10.10",
+                model,
+                ..fields()
+            });
+            let what = format!("{model:?}, pixel {pixel}");
+            for &(x, y) in &ink {
+                for (dx, dy) in [(-4, 0), (4, 0), (0, -4), (0, 4)] {
+                    assert_eq!(alpha(x as i32 + dx, y as i32 + dy), 255, "{what}: ink at {x},{y}");
+                }
+                assert!(x < 649, "{what}: ink right of the panel at {x},{y}");
+            }
+            for x in 192..199 {
+                assert!(!ink.iter().any(|p| p.0 == x), "{what}: the credits reach the panel at {x}");
+            }
+            let next = under_the_panel(&ink).into_iter().find(|x| *x > ready_end).unwrap();
+            assert!(next - ready_end >= 8, "{what}: the name starts {} px after READY", next - ready_end);
+        }
     }
 }
 
@@ -74,9 +216,8 @@ fn every_line_is_already_upper_case() {
 
 #[test]
 fn the_wordmarks_top_edge_is_antialiased_not_a_hard_step() {
-    use slot_ui::sticker_face;
     const INK: [u8; 3] = [0xff, 0xff, 0xff];
-    let face = sticker_face(&fields());
+    let face = drawn(false, &fields());
     let get = |x: u32, y: u32| -> [u8; 3] {
         let i = ((y * face.w + x) * 4) as usize;
         [face.rgba[i], face.rgba[i + 1], face.rgba[i + 2]]
@@ -100,7 +241,7 @@ fn the_wordmarks_top_edge_is_antialiased_not_a_hard_step() {
 #[test]
 fn the_version_rides_above_the_readme_line() {
     let lines = sticker_lines(&fields());
-    let home = lines.iter().position(|l| l == "SEE README.").unwrap();
+    let home = lines.iter().position(|l| l == "MORE CREDITS: SEE README.").unwrap();
     assert_eq!(lines[home - 1], "VERSION 0.1.0");
 }
 
@@ -110,17 +251,18 @@ fn the_baseos_version_sits_under_slots() {
         baseos: Some("1.5.2"),
         ..fields()
     });
-    let home = lines.iter().position(|l| l == "SEE README.").unwrap();
+    let home = lines.iter().position(|l| l == "MORE CREDITS: SEE README.").unwrap();
     assert_eq!(lines[home - 2..home], ["VERSION 0.1.0", "BASEOS 1.5.2"]);
 }
 
 fn wordmark_left_edge(model: &str) -> u32 {
-    let face = slot_ui::sticker_face(&StickerFields { model, ..fields() });
+    let face = drawn(false, &StickerFields { model, ..fields() });
     let lit = |x: u32, y: u32| {
         let i = ((y * face.w + x) * 4) as usize;
         face.rgba[i..i + 3].iter().all(|&c| c > 200)
     };
-    (200..face.w)
+    // Right of the ready line, which shares these rows.
+    (296..face.w)
         .find(|&x| (136..164).any(|y| lit(x, y)))
         .unwrap()
 }
@@ -131,21 +273,12 @@ fn a_longer_model_name_reaches_further_left_from_the_same_right_edge() {
 }
 
 #[test]
-fn a_model_the_face_cannot_set_falls_back_to_rg_sp() {
-    let rg_sp = slot_ui::sticker_face(&fields()).rgba;
-    for model in ["", "RG#SP"] {
-        let face = slot_ui::sticker_face(&StickerFields { model, ..fields() });
-        assert!(face.rgba == rg_sp, "{model:?} did not draw RG SP");
-    }
-}
-
-#[test]
 fn the_model_is_set_in_capitals_whatever_baseos_wrote() {
-    let upper = slot_ui::sticker_face(&StickerFields {
+    let upper = drawn(false, &StickerFields {
         model: "RG35XX SP",
         ..fields()
     });
-    let lower = slot_ui::sticker_face(&StickerFields {
+    let lower = drawn(false, &StickerFields {
         model: "rg35xx sp",
         ..fields()
     });
@@ -154,11 +287,11 @@ fn the_model_is_set_in_capitals_whatever_baseos_wrote() {
 
 #[test]
 fn a_model_baseos_gives_two_names_shows_the_first() {
-    let both = slot_ui::sticker_face(&StickerFields {
+    let both = drawn(false, &StickerFields {
         model: "RG35XX Plus / RG35XX 2024",
         ..fields()
     });
-    let plus = slot_ui::sticker_face(&StickerFields {
+    let plus = drawn(false, &StickerFields {
         model: "RG35XX Plus",
         ..fields()
     });
@@ -200,7 +333,7 @@ fn the_ds_label_carries_the_same_facts_as_the_sp_label() {
 
 #[test]
 fn the_ds_label_is_its_own_shape() {
-    let face = slot_ui::ds_sticker_face(&fields());
+    let face = ds_drawn();
     assert_eq!(
         (face.w, face.h),
         (slot_ui::DS_STICKER_W, slot_ui::DS_STICKER_H)
@@ -213,7 +346,7 @@ fn the_ds_label_is_its_own_shape() {
 #[test]
 fn the_sp_label_is_not_the_ds_label() {
     assert_ne!(
-        slot_ui::sticker_face(&fields()).w,
-        slot_ui::ds_sticker_face(&fields()).w
+        drawn(false, &fields()).w,
+        ds_drawn().w
     );
 }

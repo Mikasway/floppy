@@ -1114,7 +1114,7 @@ fn an_empty_nickname_falls_back_to_the_device_name() {
     let (d, mut a, _log) = booted(Fake::demo());
     assert_eq!(a.nickname(), "Floppy");
     a.set_panel((720, 480));
-    assert_eq!(a.nickname(), "RG SP");
+    assert_eq!(a.nickname(), "RG34XX SP");
     a.set_panel((640, 480));
     assert_eq!(a.nickname(), "RG35XXSP");
     a.set_panel((720, 720));
@@ -1122,7 +1122,12 @@ fn an_empty_nickname_falls_back_to_the_device_name() {
     a.set_device(Some("rg35xxh".into()));
     assert_eq!(a.nickname(), "RG35XXH", "an RG35XXH is not an SP for its 640x480");
     a.set_device(Some("rg34xxsp".into()));
-    assert_eq!(a.nickname(), "RG SP");
+    assert_eq!(a.nickname(), "RG34XX SP");
+    a.set_panel((720, 480));
+    for (target, name) in [("rg34xx", "RG34XX"), ("rgsp", "RG SP")] {
+        a.set_device(Some(target.into()));
+        assert_eq!(a.nickname(), name, "the other 720x480 consoles keep their own name");
+    }
     a.set_device(None);
     a.set_panel((640, 480));
     open_nickname(&mut a);
