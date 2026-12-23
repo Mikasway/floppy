@@ -89,6 +89,22 @@ fn a_psp_game_goes_to_ppsspp_and_slot_comes_back_on_the_shelf() {
 }
 
 #[test]
+fn back_from_ppsspp_the_only_game_of_the_card_waits_on_the_shelf() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    std::fs::remove_file(d.path().join("Games/GBA/Zzz.gba")).unwrap();
+    let _run = RunDir::set();
+    for relaunched in [true, false] {
+        let mut a = App::boot(d.path());
+        for _ in 0..120 {
+            a.update(1.0 / 60.0);
+        }
+        assert_eq!(a.relaunching(), relaunched, "{:?}", a.phase());
+        assert_eq!(matches!(a.phase(), Phase::Shelf), !relaunched, "{:?}", a.phase());
+    }
+}
+
+#[test]
 fn without_ppsspp_a_psp_game_plays_on_the_core() {
     let _alone = run_dir_lock();
     let d = psp_card(false);

@@ -94,6 +94,10 @@ fn a_refused_cart_shows_an_alert_and_does_not_jitter() {
 fn the_alert_is_gone_before_the_cart_is() {
     let d = tmp_root_with_carts(&["Broken"]);
     let mut a = boot(d.path());
+    a.apply(Action::Insert);
+    for _ in 0..30 {
+        a.update(1.0 / 60.0);
+    }
     a.on_core_failed();
     assert!(a.alert_visible(), "the alert never appeared");
     let mut last = 1.0;
