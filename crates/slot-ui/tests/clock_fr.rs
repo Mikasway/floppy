@@ -44,4 +44,31 @@ fn the_date_reads_day_first_in_french_and_month_first_in_english() {
         }
     }
     slot_ui::text::set_pixel(false);
+
+    // Day first, a day must outlive the shorter months on the way to its own.
+    set_lang(Lang::Fr);
+    let on_the_day = |month| {
+        let mut c = ClockPicker::from_ymd(2026, month, 15);
+        while c.row() != ClockRow::Date {
+            c.down();
+        }
+        c.a();
+        (0..16).for_each(|_| c.up());
+        c
+    };
+    for (month, ups, want) in [
+        (1, 2, "31 MARS 2026"),
+        (2, 1, "31 MARS 2026"),
+        (2, 2, "30 AVR 2026"),
+    ] {
+        let mut c = on_the_day(month);
+        c.right();
+        (0..ups).for_each(|_| c.up());
+        assert_eq!(c.value_text(ClockRow::Date), want, "from month {month}");
+    }
+    // Left on a day its month does not have, the date is still one that exists.
+    let mut c = on_the_day(2);
+    assert_eq!(c.day(), 28);
+    c.a();
+    assert_eq!(c.value_text(ClockRow::Date), "28 FÉVR 2026");
 }

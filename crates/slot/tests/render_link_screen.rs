@@ -152,7 +152,7 @@ fn at(px: &[u8], x: usize, y: usize) -> [u8; 3] {
 fn render(menu: GameMenu, kind: LinkKind, now: u64, name: &str) -> Vec<u8> {
     let (sprites, faces) = sprites_and_faces();
     let mut out = Vec::new();
-    draw_link_art(Canvas::FRAMED, menu, kind, now, &sprites, &mut out);
+    draw_link_art(Canvas::FRAMED, menu, kind, now, &sprites, 0.0, &mut out);
     let px = composite(&out, &faces);
     dump(&px, name);
     px
@@ -320,7 +320,7 @@ fn legend_faces() -> Vec<(TexId, Face)> {
                 LinkLegend::Link => hint_face("A", "Link"),
                 LinkLegend::Ok => hint_face("A", "OK"),
                 LinkLegend::Back => hint_face("B", "Back"),
-                LinkLegend::EndLink => hint_face("A", "End Link"),
+                LinkLegend::EndLink => hint_face("A", "Unlink"),
             }
             .into();
             (TexId::from_raw(900 + k.index()), f)
@@ -398,13 +398,13 @@ fn cap_ink(key: &'static str, label: &'static str) -> usize {
 }
 
 #[test]
-fn the_connected_screen_shows_back_and_end_link() {
+fn the_connected_screen_shows_back_and_unlink() {
     let px = connected_legend_pixels("legend-connected");
     assert!(ink(&px) > 0, "the connected screen drew no legend at all");
     assert_eq!(
         ink(&px),
-        cap_ink("B", "Back") + cap_ink("A", "End Link"),
-        "the row is not exactly a Back cap and an End Link cap"
+        cap_ink("B", "Back") + cap_ink("A", "Unlink"),
+        "the row is not exactly a Back cap and an Unlink cap"
     );
 }
 

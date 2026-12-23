@@ -8,20 +8,21 @@ mod common;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, write_hack_header, CLOCK_IS_SET};
-use slot::app::App;
+use slot::app::{App, LinkRow};
 use slot::fetch_art::choice_xs;
 use slot::fetch_faces::example_faces;
-use slot::invite_card::line_one_face;
+use slot::invite_card::{line_one_face, NO_NAME};
 use slot::kid_prompt::kid_prompt_faces;
+use slot::link_screen::{LinkSprites, Sprite};
 use slot::studio::{Row, Screen};
 use slot::studio_faces::LEGENDS;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Core, Language, SlotState};
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::{
-    fetch_choice_legends, footer_ink, keyboard_faces, link_button_legends, menu_detail_face,
-    menu_face, quick_legend_faces, studio_legend, text, Draw, QuickMenuFaces, QuickRow, QuickValue,
-    TexId, UndoFace, MOUTH_H, MOUTH_W,
+    fetch_choice_legends, footer_ink, keyboard_faces, link_art, link_button_legends,
+    menu_detail_face, menu_face, quick_legend_faces, studio_legend, text, CartFace, Draw,
+    QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace, MOUTH_H, MOUTH_W,
 };
 use tempfile::TempDir;
 
@@ -248,6 +249,7 @@ fn the_kid_mode_question_stays_on_the_screen() {
 fn a_keyboard_has_the_footer_to_itself() {
     in_every_look(|look| {
         let mut wrong = Vec::new();
+        let mut measured = 0;
         for path in [
             &[QuickRow::System, QuickRow::Nickname][..],
             &[QuickRow::Network, QuickRow::Romm, QuickRow::RommServer],
@@ -273,6 +275,7 @@ fn a_keyboard_has_the_footer_to_itself() {
                     .keyboard()
                     .unwrap_or_else(|| panic!("{row:?}: no keyboard"));
                 assert_eq!(kb.help(), help, "{row:?}");
+                measured += 1;
                 let mut n = 0;
                 let tex = keyboard_faces(kb, a.canvas()).upload(|f| {
                     n += 1;
@@ -286,7 +289,10 @@ fn a_keyboard_has_the_footer_to_itself() {
                 a.set_keyboard_tex(Some(tex));
                 wait(&mut a, 800);
                 let mut foot = faces.drawn(&a);
-                for i in foot.iter().filter(|i| i.left < 0.0 || i.right > look.w as f32) {
+                for i in foot
+                    .iter()
+                    .filter(|i| i.left < 0.0 || i.right > look.w as f32)
+                {
                     wrong.push(format!("{row:?}, help {help}: off the screen: {i:?}"));
                 }
                 foot.retain(|i| i.top >= 480.0 - MOUTH_H);
@@ -301,6 +307,8 @@ fn a_keyboard_has_the_footer_to_itself() {
                 }
             }
         }
+        let rows = 2 + usize::from(cfg!(feature = "romm")) + usize::from(!cfg!(feature = "nds"));
+        assert_eq!(measured, 2 * rows, "a keyboard was not measured");
         wrong
     });
 }
@@ -388,8 +396,8 @@ fn the_choice_of_art_leaves_the_slot_alone() {
     });
 }
 
-fn link_inks(look: Look, open: impl Fn(&mut App)) -> Vec<Ink> {
-    let (_d, mut a) = booted(look);
+fn seated(look: Look) -> (TempDir, App) {
+    let (d, mut a) = booted(look);
     while a.browsed_rom().and_then(|r| r.file_stem()) != Some("Emerald".as_ref()) {
         a.apply(Action::ShelfRight);
         wait(&mut a, 600);
@@ -400,6 +408,11 @@ fn link_inks(look: Look, open: impl Fn(&mut App)) -> Vec<Ink> {
     for _ in 0..120 {
         a.update(1.0 / 60.0);
     }
+    (d, a)
+}
+
+fn link_inks(look: Look, open: impl Fn(&mut App)) -> Vec<Ink> {
+    let (_d, mut a) = seated(look);
     let mut faces = Faces::default();
     let set = faces.all("link", link_button_legends(footer_ink(false)));
     a.set_link_legend_faces(set.into_iter().map(|(tex, w, _)| (tex, w)).collect());
@@ -435,25 +448,127 @@ fn every_link_legend_keeps_the_same_margin() {
     });
 }
 
-/// The width a line is set at, whole, at the size the card gives a short one.
-fn set_width(line: &str) -> u32 {
+#[test]
+fn the_swap_arrows_keep_off_both_roles() {
+    in_every_look(|look| {
+        let (_d, mut a) = seated(look);
+        let mut faces = Faces::default();
+        let roles = LinkRow::ALL.iter().map(|r| menu_face(r.text())).collect();
+        a.set_link_menu_faces(faces.all("role", roles));
+        let art = link_art();
+        let mut arrow = |name: &str, f: CartFace| Sprite {
+            w: f.w,
+            h: f.h,
+            tex: faces.up(
+                name,
+                UndoFace {
+                    rgba: f.rgba,
+                    w: f.w,
+                    h: f.h,
+                },
+            ),
+        };
+        let (left, right) = (
+            arrow("left arrow", art.arrow_left),
+            arrow("right arrow", art.arrow_right),
+        );
+        let none = Sprite {
+            tex: TexId::from_raw(1),
+            w: 1,
+            h: 1,
+        };
+        a.set_link_sprites(LinkSprites {
+            port: none,
+            plug_host: none,
+            plug_join: none,
+            adapter: none,
+            arcs_right: [none; 3],
+            arcs_left: [none; 3],
+            clicks: none,
+            arrow_left: left,
+            arrow_right: right,
+        });
+        a.apply(Action::GameMenu);
+        let mut wrong = Vec::new();
+        let mut arrows = Vec::new();
+        for role in LinkRow::ALL {
+            let inks = faces.drawn(&a);
+            assert_eq!(inks.len(), 3, "{look:?}, {role:?}: {inks:?}");
+            wrong.extend(overflows(&inks, look, None));
+            arrows.push(inks[0].left);
+            press(&mut a, Btn::Right);
+        }
+        if arrows[0] != arrows[1] {
+            wrong.push(format!("the arrows move with the role: {arrows:?}"));
+        }
+        wrong
+    });
+}
+
+/// The width a line is set at, whole, at `px`.
+fn set_width_at(line: &str, px: f32) -> u32 {
     let font = text::label_font().expect("label font");
-    let layout = text::fit(font, "0", f32::INFINITY, 1, 22.0, 22.0);
+    let layout = text::fit(font, "0", f32::INFINITY, 1, px, px);
     text::line_width(font, line, layout.px, layout.tracking).ceil() as u32
+}
+
+/// [`set_width_at`] the size the card gives a short line.
+fn set_width(line: &str) -> u32 {
+    set_width_at(line, 22.0)
 }
 
 #[test]
 fn an_invitation_speaks_the_language_of_the_console() {
     in_every_look(|look| {
-        let want = match look.lang {
-            Lang::Fr => "ZOE VEUT JOUER",
-            Lang::En => "ZOE WANTS TO PLAY",
+        let (rest, unnamed) = match look.lang {
+            Lang::Fr => ("VEUT JOUER", "JOUEUR 1"),
+            Lang::En => ("WANTS TO PLAY", "PLAYER 1"),
         };
-        let (face, want_w) = (line_one_face("Zoe"), set_width(want));
-        if face.w == want_w {
-            return Vec::new();
+        let mut wrong = Vec::new();
+        for (nickname, name) in [("Zoe", "ZOE"), (NO_NAME, unnamed), ("{} x", "{} X")] {
+            let said = format!("{name} {rest}");
+            let (w, want) = (line_one_face(nickname).w, set_width(&said));
+            if w != want {
+                wrong.push(format!("{w} px wide, {said:?} is {want}"));
+            }
         }
-        vec![format!("{} px wide, {want:?} is {want_w}", face.w)]
+        wrong
+    });
+}
+
+/// The white ink of an invitation, what follows the name: its first and last column.
+fn asked(f: &UndoFace) -> (u32, u32) {
+    let white = |x: u32| {
+        (0..f.h).any(|y| {
+            let at = ((y * f.w + x) * 4) as usize;
+            f.rgba[at..at + 4] == [0xff; 4]
+        })
+    };
+    let cols: Vec<u32> = (0..f.w).filter(|x| white(*x)).collect();
+    (cols[0], cols[cols.len() - 1])
+}
+
+#[test]
+fn a_long_nickname_never_cuts_what_it_asks() {
+    in_every_look(|look| {
+        let rest = match look.lang {
+            Lang::Fr => "VEUT JOUER",
+            Lang::En => "WANTS TO PLAY",
+        };
+        // At the smallest size the card sets, less the clear and smoothed edges of its two ends.
+        let whole = set_width_at(rest, 14.0) - 5;
+        let wide = "W".repeat(29);
+        let gap = format!("a{}b", " ".repeat(27));
+        let mut wrong = Vec::new();
+        for nickname in [&wide, "Console de Marie-Christine 29", &gap] {
+            let face = line_one_face(nickname);
+            let (from, to) = asked(&face);
+            if to - from + 1 < whole || face.w > 380 {
+                let shown = to - from + 1;
+                wrong.push(format!("{nickname:?}: {shown} px of {rest:?}, not {whole}"));
+            }
+        }
+        wrong
     });
 }
 

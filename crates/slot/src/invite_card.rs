@@ -87,8 +87,16 @@ pub fn line_one_face(nickname: &str) -> UndoFace {
         NO_NAME => tr(NO_NAME).to_uppercase(),
         own => own.to_uppercase(),
     };
-    let whole = format!("{name}{rest}");
-    let whole = text::fit_verbatim(font, &whole, LINE_MAX_W, 1, LINE_ONE_PX, LINE_MIN_PX);
+    let mut name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let whole = loop {
+        let said = format!("{name}{rest}");
+        let set = text::fit_verbatim(font, &said, LINE_MAX_W, 1, LINE_ONE_PX, LINE_MIN_PX);
+        // Too long at the smallest size, the name is cut, never what it asks.
+        let fits = text::line_width(font, &said, set.px, set.tracking) <= LINE_MAX_W;
+        if fits || name.pop().is_none() {
+            break set;
+        }
+    };
     let width = |s: &str| text::line_width(font, s, whole.px, whole.tracking);
     let full = width(&format!("{name}{rest}"));
     let w = (full.ceil() as u32).clamp(1, LINE_MAX_W as u32);

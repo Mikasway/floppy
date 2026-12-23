@@ -151,7 +151,7 @@ fn a_save_made_just_before_a_link_ends_is_on_the_card_as_it_ends() {
         ("the link went quiet", drops),
         ("the friend unplugged", |a| a.peer_ended()),
         ("the BIOS did not match", |a| a.bios_mismatch()),
-        ("End Link", |a| {
+        ("Unlink", |a| {
             a.apply(Action::GameMenu);
             a.apply(Action::GbaDown(Btn::A));
         }),

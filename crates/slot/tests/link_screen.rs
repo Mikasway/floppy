@@ -130,6 +130,7 @@ fn a_searching_plug_sits_in_the_port() {
         LinkKind::Cable,
         1000,
         &s,
+        0.0,
         &mut out,
     );
     let plug = out
@@ -167,6 +168,7 @@ fn the_swap_arrows_show_on_pick_only() {
         LinkKind::Cable,
         0,
         &s,
+        0.0,
         &mut out,
     );
     assert!(texes(&out).contains(&s.arrow_left.tex));
@@ -177,6 +179,7 @@ fn the_swap_arrows_show_on_pick_only() {
         LinkKind::Cable,
         50,
         &s,
+        0.0,
         &mut out,
     );
     assert!(!texes(&out).contains(&s.arrow_left.tex));
@@ -192,6 +195,7 @@ fn a_failed_plug_is_drawn_turned() {
         LinkKind::Cable,
         250,
         &s,
+        0.0,
         &mut out,
     );
     assert!(out.iter().any(
@@ -267,6 +271,7 @@ fn the_adapter_calls_out_with_its_arcs_while_working() {
         LinkKind::Wireless,
         800,
         &s,
+        0.0,
         &mut out,
     );
     let t = texes(&out);

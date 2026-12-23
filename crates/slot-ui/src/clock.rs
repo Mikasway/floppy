@@ -134,6 +134,8 @@ pub struct ClockPicker {
     year: i64,
     month: i64,
     day: i64,
+    /// The day last picked: a shorter month on the way to another one does not lose it.
+    wanted_day: i64,
     hour: i64,
     minute: i64,
     zone: Zone,
@@ -153,6 +155,7 @@ impl ClockPicker {
             year: year.clamp(YEAR_MIN, YEAR_MAX),
             month,
             day,
+            wanted_day: day,
             hour: rem / 3600,
             minute: rem / 60 % 60,
             zone,
@@ -174,6 +177,7 @@ impl ClockPicker {
             year: year.clamp(YEAR_MIN, YEAR_MAX),
             month,
             day,
+            wanted_day: day,
             hour: 0,
             minute: 0,
             zone: Zone::default(),
@@ -186,7 +190,7 @@ impl ClockPicker {
     }
 
     pub fn secs(&self) -> i64 {
-        let local = days_from_civil(self.year, self.month, self.day) * DAY
+        let local = days_from_civil(self.year, self.month, self.day()) * DAY
             + self.hour * 3600
             + self.minute * 60;
         self.zone.utc(local)
@@ -205,7 +209,7 @@ impl ClockPicker {
     }
 
     pub fn day(&self) -> i64 {
-        self.day
+        self.day.min(days_in_month(self.year, self.month))
     }
 
     pub fn network_time(&self) -> Option<bool> {
@@ -268,6 +272,7 @@ impl ClockPicker {
     }
 
     pub fn left(&mut self) {
+        self.settle_day();
         match (self.choosing, self.part, self.row()) {
             (Some(i), _, _) => self.choosing = Some(i.saturating_sub(CITY_PAGE)),
             (None, Some(i), _) => self.part = Some(i.saturating_sub(1)),
@@ -278,6 +283,7 @@ impl ClockPicker {
     }
 
     pub fn right(&mut self) {
+        self.settle_day();
         match (self.choosing, self.part, self.row()) {
             (Some(i), _, _) => self.choosing = Some((i + CITY_PAGE).min(Zone::ALL.len() - 1)),
             (None, Some(i), _) => self.part = Some((i + 1).min(self.parts().len() - 1)),
@@ -288,6 +294,7 @@ impl ClockPicker {
     }
 
     pub fn a(&mut self) {
+        self.settle_day();
         if self.b() {
             return;
         }
@@ -338,7 +345,14 @@ impl ClockPicker {
             Some(Part::Year) => self.year = wrap(self.year + by, YEAR_MIN, YEAR_MAX),
             Some(Part::Month) => self.month = wrap(self.month + by, 1, 12),
             Some(Part::Day) => {
-                self.day = wrap(self.day + by, 1, days_in_month(self.year, self.month))
+                // Picked before its month, a day may be one this month does not have.
+                let last = match date_order()[0] {
+                    Part::Day => 31,
+                    _ => days_in_month(self.year, self.month),
+                };
+                self.day = wrap(self.day + by, 1, last);
+                self.wanted_day = self.day;
+                return;
             }
             Some(Part::Hour) if self.clock_24h => self.hour = wrap(self.hour + by, 0, 23),
             Some(Part::Hour) => self.hour = wrap(self.hour % 12 + by, 0, 11) + self.hour / 12 * 12,
@@ -346,7 +360,11 @@ impl ClockPicker {
             Some(Part::Meridiem) => self.hour = (self.hour + 12) % 24,
             None => {}
         }
-        self.day = self.day.min(days_in_month(self.year, self.month));
+        self.settle_day();
+    }
+
+    fn settle_day(&mut self) {
+        self.day = self.wanted_day.min(days_in_month(self.year, self.month));
     }
 
     fn pieces(&self, row: ClockRow) -> Vec<(Option<Part>, String)> {

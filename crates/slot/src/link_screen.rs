@@ -1,6 +1,6 @@
 use slot_ui::{
     ease, Canvas, Draw, Millis, TexId, ADAPTER_BASE_X, ADAPTER_BASE_Y, ARCS, ARROW_LEFT_X,
-    ARROW_RIGHT_X, ARROW_Y, CLICKS_X, CLICKS_Y, OUT_W, PLUG_H, PLUG_TIP_X, PORT_Y,
+    ARROW_RIGHT_X, ARROW_W, ARROW_Y, CLICKS_X, CLICKS_Y, OUT_W, PLUG_H, PLUG_TIP_X, PORT_Y,
 };
 
 use crate::app::{GameMenu, LinkRow};
@@ -42,6 +42,8 @@ const PICK_TIP: f32 = PICK_BASE + PLUG_IN_PORT;
 const ARC_MS: f32 = 1200.0;
 const ARC_STAGGER_MS: f32 = 300.0;
 const ARROW_ALPHA: f32 = 0.7;
+/// Between the longest role's face and an arrow's.
+const ARROW_AIR: f32 = 6.0;
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     if t >= 1.0 {
@@ -178,12 +180,14 @@ fn tex(out: &mut Vec<Draw>, s: Sprite, x: f32, y: f32, alpha: f32) {
     });
 }
 
+/// `role_w` is the width of the longest role's face, between the two arrows.
 pub fn draw_link_art(
     canvas: Canvas,
     menu: GameMenu,
     kind: LinkKind,
     now: Millis,
     s: &LinkSprites,
+    role_w: f32,
     out: &mut Vec<Draw>,
 ) {
     let start = out.len();
@@ -244,8 +248,12 @@ pub fn draw_link_art(
         }
     }
     if matches!(menu, GameMenu::Pick(_)) {
-        tex(out, s.arrow_left, ARROW_LEFT_X + dx, ARROW_Y, ARROW_ALPHA);
-        tex(out, s.arrow_right, ARROW_RIGHT_X + dx, ARROW_Y, ARROW_ALPHA);
+        // Clear of the longest role, so they stay put from one to the other.
+        let half = role_w / 2.0 + ARROW_AIR;
+        let left = (ARROW_LEFT_X + dx).min(centre - half - ARROW_W as f32);
+        let right = (ARROW_RIGHT_X + dx).max(centre + half);
+        tex(out, s.arrow_left, left, ARROW_Y, ARROW_ALPHA);
+        tex(out, s.arrow_right, right, ARROW_Y, ARROW_ALPHA);
     }
     crate::app::shift_down(&mut out[start..], canvas.h - slot_gfx::OUT_H as f32);
 }

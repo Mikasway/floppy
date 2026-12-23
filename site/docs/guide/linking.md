@@ -16,7 +16,7 @@ There's no cable. One device runs its own Wi-Fi network and the other joins it. 
 
 The host waits 30 seconds for the joiner to show up. The game may reload once while it gets ready for the link.
 
-To unlink, press <kbd>SELECT</kbd> + <kbd>MENU</kbd> again and pick End Link.
+To unlink, press <kbd>SELECT</kbd> + <kbd>MENU</kbd> again and pick Unlink.
 
 Closing the lid, powering off or ejecting also ends a link session.
 

@@ -509,6 +509,9 @@ fn detail_line(font: &fontdue::Font, detail: &str) -> Vec<u8> {
 
 /// Each line in a row of its own, `row_h` tall: an accent never meets the line above it.
 fn rows(w: u32, row_h: u32, layout: &text::Layout) -> Vec<u8> {
+    if layout.lines.is_empty() {
+        return vec![0; (w * row_h) as usize];
+    }
     layout
         .lines
         .iter()
@@ -531,7 +534,7 @@ fn beside(
     w: u32,
     row_h: u32,
 ) -> (Vec<u8>, std::ops::Range<u32>) {
-    let h = row_h * layout.lines.len() as u32;
+    let h = row_h * layout.lines.len().max(1) as u32;
     let set = layout
         .lines
         .iter()
