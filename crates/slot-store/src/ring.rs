@@ -95,6 +95,11 @@ impl StateRing {
         }
     }
 
+    pub fn resume_len(&self) -> Option<u64> {
+        let meta = std::fs::metadata(self.path(RESUME, STATE_EXT)).ok()?;
+        Some(meta.len())
+    }
+
     pub fn has_resume(&self) -> bool {
         self.path(RESUME, STATE_EXT).is_file()
     }

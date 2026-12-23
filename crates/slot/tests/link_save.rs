@@ -445,11 +445,7 @@ fn a_state_taken_as_the_hosts_game_came_in_is_not_written_as_the_resume() {
     let (mut a, armed) = swapped(d.path());
     armed.store(true, Ordering::Release);
     a.flush_resume();
-    assert_eq!(
-        resume(d.path()),
-        None,
-        "the host's game is the resume state"
-    );
+    assert_eq!(resume(d.path()), None, "the host's game is the resume state");
 }
 
 #[test]

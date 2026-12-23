@@ -1734,7 +1734,14 @@ fn home_wifi_waits_while_the_card_joins_early() {
     app.set_wifi(slot::wifi::Wifi::inline(Box::new(fake)));
     let starts = || log.lock().unwrap().iter().filter(|l| *l == "start").count();
     ble.hear(common::heard_host(&d, "Emerald", 7, AP, -60));
-    assert!(card_up(&mut app), "the card never opened");
+    // The game's clock stands still while a thread looks the game up: home Wi-Fi comes by
+    // itself after a while, and would be there first.
+    let deadline = Instant::now() + BAIL;
+    while app.invite_card().is_none() {
+        assert!(Instant::now() < deadline, "the card never opened");
+        app.update(0.0);
+        std::thread::sleep(Duration::from_millis(1));
+    }
     assert_eq!(app.joining_early(), Some(AP));
     for _ in 0..4 {
         ble.hear(common::heard_host(&d, "Emerald", 7, AP, -60));

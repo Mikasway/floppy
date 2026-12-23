@@ -290,6 +290,89 @@ fn a_held_resume_state_stays_until_it_is_copied() {
     assert_eq!(kept_resumes(d.path()), [vec![1; 64]]);
 }
 
+/// The card pulled out, an empty folder in its place that takes nothing, then back.
+#[test]
+fn a_card_pulled_out_and_back_gets_the_held_resume_state() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let old = Resume::Write(vec![2; 64]);
+    held.write(job(d.path(), "Emerald", &[0; 32], old), &card);
+    let away = tempfile::tempdir().unwrap();
+    std::fs::rename(d.path().join("States"), away.path().join("States")).unwrap();
+    std::fs::rename(d.path().join("Saves"), away.path().join("Saves")).unwrap();
+    // Every write fails, and nothing is there.
+    std::fs::write(d.path().join("Saves"), b"").unwrap();
+    std::fs::write(d.path().join("States"), b"").unwrap();
+    let state = Resume::Write(vec![1; 64]);
+    held.write(job(d.path(), "Emerald", &[1; 32], state), &card);
+    unblock(d.path(), "Saves");
+    unblock(d.path(), "States");
+    std::fs::rename(away.path().join("States"), d.path().join("States")).unwrap();
+    std::fs::rename(away.path().join("Saves"), d.path().join("Saves")).unwrap();
+    assert!(held.retry(&card));
+    assert_eq!(sav(d.path()), Some(vec![1; 32]));
+    assert_eq!(resume(d.path()), Some(vec![1; 64]), "the old one won");
+    assert!(!held.ahead(GBA, Core::Mgba, "Emerald"));
+}
+
+/// The game goes on from the card's while the copy of the held one is still refused.
+#[test]
+fn a_resume_state_that_gave_way_outlives_the_next_write() {
+    for refused in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = hold_a_resume_then_send(d.path());
+        block(d.path(), "Backups");
+        assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        let away = d.path().join("away");
+        if refused {
+            std::fs::rename(d.path().join("States"), &away).unwrap();
+            block(d.path(), "States");
+        }
+        let next = Resume::Write(vec![3; 64]);
+        held.write(job(d.path(), "Emerald", &[1; 32], next), &card);
+        assert!(card.failing(), "said to be safe");
+        if refused {
+            unblock(d.path(), "States");
+            std::fs::rename(&away, d.path().join("States")).unwrap();
+        }
+        unblock(d.path(), "Backups");
+        assert!(held.retry(&card));
+        assert!(kept_resumes(d.path()).contains(&vec![1; 64]));
+    }
+}
+
+/// The game went on from the held one, and writes before the card is tried again.
+#[test]
+fn the_next_write_copies_a_resume_state_it_never_saw() {
+    for known in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = (HeldSaves::default(), CardWrites::default());
+        let dir = refuse_resume(d.path());
+        std::fs::create_dir_all(dir.join("resume-before.state/old")).unwrap();
+        if known {
+            std::fs::remove_dir_all(&dir).unwrap();
+            block(d.path(), "States");
+        }
+        let state = |v: u8| Resume::Write(vec![v; 64]);
+        held.write(job(d.path(), "Emerald", &[1; 32], state(1)), &card);
+        match known {
+            true => unblock(d.path(), "States"),
+            false => std::fs::remove_dir_all(&dir).unwrap(),
+        }
+        persist::write_resume(d.path(), GBA, Core::Mgba, "Emerald", &[2; 64]).unwrap();
+        block(d.path(), "Backups");
+        held.write(job(d.path(), "Emerald", &[1; 32], state(3)), &card);
+        assert_eq!(resume(d.path()), Some(vec![2; 64]), "replaced with no copy");
+        assert!(card.failing());
+        unblock(d.path(), "Backups");
+        held.write(job(d.path(), "Emerald", &[1; 32], state(4)), &card);
+        assert!(held.retry(&card));
+        assert_eq!(resume(d.path()), Some(vec![4; 64]));
+        assert!(kept_resumes(d.path()).contains(&vec![2; 64]));
+        assert_eq!(kept_resumes(d.path()).contains(&vec![1; 64]), known);
+    }
+}
+
 /// The card's could not be read at the time: nothing says which came first, both stay.
 #[test]
 fn a_resume_state_nobody_could_read_is_copied_before_it_is_replaced() {

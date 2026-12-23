@@ -15,6 +15,10 @@ Base : console-build 067ac502. Cadrage : brief orchestrateur (task_661b84ac823c)
 - 2026-12-23 l'empreinte de la reprise refusée suit dans l'abri, comme un mot de la ligne `ahead` : une version plus ancienne de slot l'ignore au lieu de croire le fichier abîmé.
 - 2026-12-23 `Backups/link` n'avait aucune borne : il prend celles des autres (10 plus récentes et la première de chacun des 10 derniers jours).
 - 2026-12-23 les tests rouges sous charge ne cachent pas de défaut du produit : `Session` attend déjà la fin de l'écriture d'éjection avant de remettre un jeu.
+- 2026-12-23 round 1 : reviewer FAIL (1 bloquant, 3 majeurs, 1 mineur), sécurité FAIL (2 mineurs), corrigés avec tests rouges sans le correctif : une carte retirée ne dit rien de sa reprise (l'ancienne gagnait à son retour) ; une reprise qui a cédé attend sa copie à part, dans l'abri aussi, et l'écriture suivante ne la fait plus disparaître ; l'écriture suivante copie d'abord une reprise de la carte que le jeu n'a pas vue ; au démarrage, elle est comparée avant d'être mise de côté ; un fichier de plus de 256 Mio n'est ni lu ni copié, il reste en place.
+- 2026-12-23 une reprise qui cède ne donne pas de message : la sauvegarde, elle, est sur la carte, et la copie est dans la liste de la page. L'annonce existante parle d'une sauvegarde et serait fausse.
+- 2026-12-23 un slot plus ancien ne connaît pas le genre `aside-state` de l'abri : il met ce fichier de côté comme abîmé, sans l'effacer.
+- 2026-12-23 `home_wifi_waits_while_the_card_joins_early` a rougi sous la même charge : corrigé aussi, dans le test seul.
 
 ## API (remplace celle de saves-3.md)
 - `GET /api/games/<TAG>/<id>/copies` (`rom=` facultatif, vérifié s'il est là) : `{"copies":[…],"complete":bool}`, plus récentes d'abord. Copie : `id`, `kind` (`save` ou `state`), `origin`, `file`, `time` (secondes unix), `size` ; pour un état, aussi `coreId`, `core`, `stamp`.
