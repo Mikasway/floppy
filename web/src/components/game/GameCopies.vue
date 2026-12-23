@@ -3,7 +3,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMoun
 import { useI18n } from 'vue-i18n'
 import { giveBackCopy, listGameCopies, StaleListError, type GameCopy, type GameRef } from '@/api/client'
 import { confirm } from '@/lib/confirm'
-import { copyDate, copyDetails } from '@/lib/copies'
+import { copyDate, copyDetails, copyQuestion, severalOf } from '@/lib/copies'
 import { toast } from '@/lib/toast'
 import { uploadErrorText } from '@/lib/uploadError'
 import Button from '@/components/ui/Button.vue'
@@ -32,8 +32,25 @@ const errorNote = ref<InstanceType<typeof ErrorNote>>()
 const busy = ref(false)
 const all = ref(false)
 
-const several = computed(() => new Set(copies.value.map((c) => c.file)).size > 1)
+const several = computed(() => severalOf(copies.value))
 const listed = computed(() => (all.value ? copies.value : copies.value.slice(0, FIRST)))
+
+const section = ref<HTMLElement>()
+
+/** Gives the keyboard its place back, unless the user has gone elsewhere: on this copy, or the first one when it is gone. */
+async function focusCopy(copy?: GameCopy) {
+  await nextTick()
+  if (document.activeElement !== document.body) return
+  const buttons = [...section.value?.querySelectorAll<HTMLElement>('[data-copy]') ?? []]
+  const button = buttons.find((b) => b.dataset.copy === copy?.id) ?? buttons[0]
+  button?.focus({ preventScroll: true })
+}
+
+function showAll() {
+  const next = copies.value[FIRST]
+  all.value = true
+  return focusCopy(next)
+}
 
 let lastLoad = 0
 
@@ -59,12 +76,7 @@ function said({ changed, resumeCores }: Awaited<ReturnType<typeof giveBackCopy>>
 async function giveBack(copy: GameCopy) {
   if (busy.value) return
   const game = props.game
-  const ok = await confirm({
-    title: t('copies.confirmTitle', { date: copyDate(copy) }),
-    body: props.kind === 'state' ? t('copies.confirmState') : t('copies.confirmSave'),
-    confirmLabel: t('copies.confirm'),
-  })
-  if (!ok) return
+  if (!await confirm(copyQuestion(copy, several.value))) return focusCopy(copy)
   busy.value = true
   error.value = ''
   try {
@@ -81,10 +93,10 @@ async function giveBack(copy: GameCopy) {
     busy.value = false
   }
   // One that is gone leaves the list.
-  if (!error.value) return
+  if (!error.value) return focusCopy(copy)
   await load()
   // The button may be far below the note.
-  await nextTick()
+  await focusCopy(copy)
   errorNote.value?.$el.scrollIntoView({ block: 'nearest' })
 }
 
@@ -93,11 +105,14 @@ onActivated(() => { away = false })
 onDeactivated(() => { away = true })
 onBeforeUnmount(() => { away = true })
 onMounted(load)
-watch(() => props.version, load)
+watch(() => props.version, () => {
+  error.value = ''
+  load()
+})
 </script>
 
 <template>
-  <section v-if="copies.length || loadError || !complete || error" class="space-y-2 pt-4">
+  <section v-if="copies.length || loadError || !complete || error" ref="section" class="space-y-2 pt-4">
     <h2 class="text-sm font-semibold uppercase tracking-wider text-foreground/60">{{ $t('copies.title') }}</h2>
     <ErrorNote v-if="error" ref="errorNote" class="scroll-mt-28">{{ error }}</ErrorNote>
     <ReadError v-if="loadError" :retry="load">{{ loadError }}</ReadError>
@@ -119,13 +134,14 @@ watch(() => props.version, load)
         size="sm"
         class="shrink-0 max-sm:w-full"
         :disabled="busy"
+        :data-copy="copy.id"
         :aria-label="$t('copies.giveBackDated', { date: copyDate(copy) })"
         @click="giveBack(copy)"
       >
         {{ $t('copies.giveBack') }}
       </Button>
     </div>
-    <Button v-if="listed.length < copies.length" variant="ghost" size="sm" @click="all = true">
+    <Button v-if="listed.length < copies.length" variant="ghost" size="sm" @click="showAll">
       {{ $t('copies.more', copies.length - listed.length) }}
     </Button>
   </section>

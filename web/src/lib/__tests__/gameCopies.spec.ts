@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as client from '@/api/client'
 import type { GameCopy } from '@/api/client'
 import GameCopies from '@/components/game/GameCopies.vue'
+import SavesTab from '@/components/game/SavesTab.vue'
 import StatesTab from '@/components/game/StatesTab.vue'
 import { i18n } from '@/i18n'
-import { copyDate, copyDetails } from '@/lib/copies'
+import { copyDate, copyDetails, copyQuestion } from '@/lib/copies'
 import { leaveStaleGame } from '@/lib/staleGame'
 import { toastState } from '@/lib/toast'
 import { mountPage, settled } from './mountPage'
@@ -77,7 +80,7 @@ describe('the copies of a game', () => {
     agreed = false
     await open()
     await page.act('giveBack', SAVE)
-    expect(asked[0]!.body).toBe('A copy of the current save is kept first.')
+    expect(asked[0]!.body).toContain('Copies of the current save and of the resume state, if any, are kept first.')
     expect(calls.map((c) => c.method)).toEqual(['GET'])
   })
 
@@ -134,6 +137,39 @@ describe('what is read again', () => {
     expect(shown()).toEqual(['new', SAVE.id])
   })
 
+  it('the saves and the page of the game, when a copy was given back', async () => {
+    const onChanged = vi.fn()
+    page = await mountPage(SavesTab, routes, '/platform/GBA/game/2/saves', { game: { tag: 'GBA', id: 2, rom: 'Zelda.gba' }, onChanged })
+    calls = []
+    await page.act('onGivenBack')
+    expect(calls.map((c) => c.what)).toEqual(['/api/games/GBA/2/saves'])
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
+  it('the tab is told of a copy given back, not of one refused', async () => {
+    const onGivenBack = vi.fn()
+    page = await mountPage(GameCopies, routes, '/platform/GBA/game/2/saves', { game: { tag: 'GBA', id: 2, rom: 'Zelda.gba' }, kind: 'save', onGivenBack })
+    await page.act('giveBack', SAVE)
+    expect(onGivenBack).toHaveBeenCalledTimes(1)
+    reply = { status: 409, body: { error: 'the game is running' } }
+    await page.act('giveBack', SAVE)
+    expect(onGivenBack).toHaveBeenCalledTimes(1)
+    expect(page.inside().error).not.toBe('')
+    page.props.version = 1
+    await settled()
+    expect(page.inside().error).toBe('')
+  })
+
+  it('every tab, by the page of the game', () => {
+    const view = readFileSync(resolve(__dirname, '../../views/GameDetailView.vue'), 'utf8')
+    expect(view).toMatch(/function onChanged\(\) \{\s+version\.value\+\+/)
+    for (const tab of ['SavesTab', 'StatesTab']) expect(view).toMatch(new RegExp(`<${tab} [^>]*:version="version" @changed="onChanged"`))
+    for (const tab of ['SavesTab', 'StatesTab']) {
+      const code = readFileSync(resolve(__dirname, `../../components/game/${tab}.vue`), 'utf8')
+      expect(code).toMatch(/<GameCopies [^>]*:version="version" @given-back=/)
+    }
+  })
+
   it('a refusal that comes once the page is left is told all the same, without another ask', async () => {
     await open()
     let answer = () => {}
@@ -171,6 +207,15 @@ describe('the states of a game read again', () => {
     expect(page.inside().loading).toBe(false)
   })
 
+  it('a state that is deleted leaves the list at once, and the page is told', async () => {
+    const onChanged = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/thumb') ? json(404, {}) : json(200, cores('one'))))
+    page = await mountPage(StatesTab, routes, '/platform/GBA/game/2/states', { game, version: 0, onChanged })
+    await page.act('onDelete', 'mgba', 'one')
+    expect(stamps()).toEqual([])
+    expect(onChanged).toHaveBeenCalledTimes(1)
+  })
+
   it('a reading that fails leaves the list on screen, and says so', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/thumb') ? json(404, {}) : json(200, cores('one'))))
     page = await mountPage(StatesTab, routes, '/platform/GBA/game/2/states', { game, version: 0 })
@@ -190,8 +235,14 @@ describe('a copy in words', () => {
   })
 
   it('names the core and the date of a state', () => {
-    expect(copyDetails(STATE, true)).toBe('mGBA · Resume state · Replaced by a copy given back · 128 KB')
-    expect(copyDetails({ ...STATE, stamp: '2026-10-01_10-00-00' }, false)).toContain('mGBA · 2026-10-01 10:00:00 · ')
+    expect(copyDetails(STATE, true)).toBe('mGBA · Resume state · Replaced by a restored copy · 128 KB')
+    expect(copyDetails({ ...STATE, stamp: '2026-10-01_10-00-00' }, false)).toMatch(/^State from October 1, 2026 at 10:00\sAM · /)
+  })
+
+  it('says before it is given back what it takes the place of', () => {
+    expect(copyQuestion(STATE, false).body).toContain('the resume state')
+    expect(copyQuestion({ ...STATE, stamp: '2026-10-01_10-00-00' }, false).body).toContain('the state from October 1, 2026')
+    expect(copyQuestion(SAVE, true).title).toContain('Restore the .sav copy from')
   })
 
   it.each(['link', 'toString', ''])('keeps a neutral word for an origin the page does not know: "%s"', (origin) => {

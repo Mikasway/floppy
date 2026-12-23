@@ -105,6 +105,10 @@ async function onDelete(core: string, stamp: string) {
   rowError.value.delete(key(core, stamp))
   try {
     await deleteGameState(props.game, core, stamp)
+    cores.value = cores.value.map((c) => {
+      if (c.id !== core) return c
+      return resume ? { ...c, resume: false } : { ...c, states: c.states.filter((s) => s.stamp !== stamp) }
+    })
     emit('changed')
   } catch {
     rowError.value.set(key(core, stamp), t('game.stateDeleteFailed'))

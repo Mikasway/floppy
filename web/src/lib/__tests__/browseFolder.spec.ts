@@ -146,6 +146,35 @@ describe('another folder opened before a change is over', () => {
     expect(names()).toContain('x.txt')
   })
 
+  it('a folder opened before it is deleted is read again', async () => {
+    card['A/Old'] = ['z.txt']
+    const done = page.act('handleDelete', { name: 'Old', type: 'dir', size: 0 })
+    await settled()
+    await open('/browse/fs/card?path=A/Old')
+    const list = page.inside().entries
+    letGo()
+    await done
+    expect(page.inside().entries).not.toBe(list)
+  })
+
+  it.each([
+    ['move', 'startMove', 'confirmMove', 'moveBrowsePath', []],
+    ['rename', 'startRename', 'confirmRename', 'renameValue', 'new.txt'],
+  ])('a %s asked twice is sent once, and no failure is told', async (_, start, confirm, field, value) => {
+    await page.act(start, 'notes.txt')
+    page.inside()[field] = value
+    const done = Promise.all([page.act(confirm), page.act(confirm)])
+    letGo()
+    await done
+    expect(asked).toEqual(['PATCH A/notes.txt'])
+    expect(page.inside().listError).toBe('')
+  })
+
+  it('files sent elsewhere are not said to be here', async () => {
+    await leaveDuring('doUpload', [new File([''], '1.png')])
+    expect(page.inside().uploadResult).toEqual([])
+  })
+
   it('a refusal names the file and its folder', async () => {
     refuse = true
     await leaveDuring('handleDelete', { name: 'notes.txt', type: 'file', size: 1 })
