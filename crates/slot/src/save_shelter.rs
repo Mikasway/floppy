@@ -36,6 +36,7 @@ const RESERVE: u64 = 4 << 20;
 
 const MAGIC: &str = "slot-save 1 ";
 const ASIDE_STATE: &str = "aside-state";
+const UNSEEN: &str = "unseen";
 const OVER: &str = "over:";
 const EXT: &str = "save";
 /// What a file that does not read back becomes, for whoever comes looking, and how many stay.
@@ -54,11 +55,14 @@ pub enum Kind {
     Aside,
     /// A resume state of one core that did, for the same place.
     AsideState(Core),
+    /// Nothing but a word: the card's resume state of one core is to be copied before anything
+    /// takes its place. `ahead` when it is older than the save `was`.
+    Unseen(Core),
 }
 
 impl Kind {
     fn is_state(self) -> bool {
-        matches!(self, Kind::Resume(_) | Kind::AsideState(_))
+        !matches!(self, Kind::Sav | Kind::Aside)
     }
 }
 
@@ -313,6 +317,8 @@ impl Shelter {
         }
         let state = kept.kind.is_state();
         let what = match kept.kind {
+            // Of no use to this card, and no room to win from it.
+            Kind::Unseen(_) => return true,
             Kind::Resume(core) | Kind::AsideState(core) => format!(
                 "States/{}/{}/{}/resume.state",
                 kept.platform.dir_name(),
@@ -515,7 +521,7 @@ impl Shelter {
         }
         for (name, kept) in std::mem::take(&mut self.nameless) {
             let there = match kept.kind {
-                Kind::Resume(core) | Kind::AsideState(core) => {
+                Kind::Resume(core) | Kind::AsideState(core) | Kind::Unseen(core) => {
                     crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem)
                 }
                 Kind::Sav | Kind::Aside => {
@@ -652,6 +658,7 @@ fn kind_words(kind: Kind) -> (&'static str, &'static str) {
         Kind::Resume(core) => ("resume", core.as_str()),
         Kind::Aside => ("aside", "-"),
         Kind::AsideState(core) => (ASIDE_STATE, core.as_str()),
+        Kind::Unseen(core) => (UNSEEN, core.as_str()),
     }
 }
 
@@ -715,6 +722,7 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         "resume" => Kind::Resume(Core::parse(core)?),
         "aside" => Kind::Aside,
         ASIDE_STATE => Kind::AsideState(Core::parse(core)?),
+        UNSEEN => Kind::Unseen(Core::parse(core)?),
         _ => return None,
     };
     let system = field("system")?;

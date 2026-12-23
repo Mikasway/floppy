@@ -382,6 +382,7 @@ fn a_resume_state_the_game_never_saw_is_copied_after_a_retry_too() {
         assert!(held.retry(&card));
         if launched {
             assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+            held.read_resume(d.path(), GBA, Core::Mgba, "Emerald", Ok(()), &card);
         }
         let next = Resume::Write(vec![3; 64]);
         held.write(job(d.path(), "Emerald", &[1; 32], next), &card);
