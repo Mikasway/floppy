@@ -3,6 +3,8 @@
 //! texture by the frontend, again when the name, the type (pixel mode) or the language changes.
 
 use crate::draw::{Canvas, Draw, TexId};
+use crate::icon::{gold_ink, CHECK_SHADE};
+use crate::lettering::{self, Size};
 use crate::plate::UndoFace;
 use crate::text;
 
@@ -18,10 +20,8 @@ const EMBLEM_GAP: u32 = 14;
 /// an accent off the top edge), 20 px 14 tall.
 const NAME_PX: f32 = 31.0;
 const NAME_MIN_PX: f32 = 20.0;
-/// The pixel font only at whole multiples of its own pixel size, so every edge stays hard:
-/// twice (capitals 20 px tall), else once.
-const PIXEL_NAME_PX: f32 = 2.0 * text::PIXEL_EM;
-const PIXEL_NAME_MIN_PX: f32 = text::PIXEL_EM;
+/// The pixel style's letters, the titles', largest first: capitals 20, 16, else 12 px tall.
+const PIXEL_NAME_SIZES: [Size; 3] = [Size::T3X2, Size::T2X2, Size::S2X2];
 /// The name's black shadow, down and right of it.
 const SHADOW: i32 = 2;
 /// The frame stays this far inside the canvas, both sides together.
@@ -34,6 +34,7 @@ mod look {
     pub const CUT: u32 = 2;
     pub const LAYER: u32 = 2;
     pub const RIM: [u8; 3] = [0x00, 0x00, 0x00];
+    /// The normal style's gold; the pixel style's is the finished check's.
     pub const GOLD: [u8; 3] = [0xf0, 0xc8, 0x50];
     /// The gold's lowest rows, in shade.
     pub const GOLD_SHADE: [u8; 3] = [0xb0, 0x7a, 0x20];
@@ -105,15 +106,16 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
         };
     };
     let (layout, lead) = shown_name(font, name, emblem.as_ref().map(|e| e.1), canvas_w);
-    let name = SetName::of(font, &layout);
     // The pads run to the name's own ink, so emblem and name sit in the middle of the ground.
-    let (w, h) = (lead + name.ink_w + HEADER_PAD, HEADER_H);
+    let set = SetName::of(font, &layout);
+    let (w, h) = (lead + set.ink_w() + HEADER_PAD, HEADER_H);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     frame(&mut rgba, w, h);
     if let Some((px, pw, ph)) = &emblem {
-        put(&mut rgba, w, px, *pw, *ph, HEADER_PAD, GROUND_H.saturating_sub(*ph) / 2);
+        let y = set.middle().saturating_sub(*ph / 2);
+        put(&mut rgba, w, px, *pw, *ph, HEADER_PAD, y);
     }
-    name.stamp(&mut rgba, w, h, lead as i32);
+    set.stamp(&mut rgba, w, h, lead as i32);
     UndoFace { rgba, w, h }
 }
 
@@ -141,28 +143,25 @@ pub fn series_header_name(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
     layout.lines.into_iter().next().unwrap_or_default()
 }
 
-/// The name on one line: in pixel mode at twice the font's pixel size, or once when that does
-/// not fit (never a size in between); in the label font shrunk as far as it must. Still too
-/// long at the smallest size, it is cut and ends in an ellipsis: never wider than `room`.
+/// The name on one line: in pixel mode at the largest of its whole sizes that fits; in the
+/// label font shrunk as far as it must. Still too long at the smallest size, it is cut and ends
+/// in an ellipsis: never wider than `room`.
 fn name_layout(font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
     let upper = name.split_whitespace().collect::<Vec<_>>().join(" ").to_uppercase();
-    let (px, tracking) = if text::pixel() {
-        // Two of the font's pixels between letters, on its grid.
-        let tracking = |px: f32| 2.0 * px / text::PIXEL_EM;
-        let px = match text::line_width(font, &upper, PIXEL_NAME_PX, tracking(PIXEL_NAME_PX)) <= room {
-            true => PIXEL_NAME_PX,
-            false => PIXEL_NAME_MIN_PX,
-        };
-        (px, tracking(px))
-    } else {
-        let layout = text::fit_verbatim(font, name, room, 1, NAME_PX, NAME_MIN_PX);
-        if layout.lines.first() == Some(&upper) {
-            return layout;
-        }
-        (NAME_MIN_PX, text::tracking_for(NAME_MIN_PX))
-    };
+    if text::pixel() {
+        let wide = |size: Size, line: &str| lettering::advance_px(size, line) as f32;
+        let [.., least] = PIXEL_NAME_SIZES;
+        let size = PIXEL_NAME_SIZES.into_iter().find(|s| wide(*s, &upper) <= room).unwrap_or(least);
+        let shown = cut_to(&upper, room, |line| wide(size, line));
+        return lettering::fit_verbatim_at(&shown, f32::INFINITY, size);
+    }
+    let layout = text::fit_verbatim(font, name, room, 1, NAME_PX, NAME_MIN_PX);
+    if layout.lines.first() == Some(&upper) {
+        return layout;
+    }
+    let (px, tracking) = (NAME_MIN_PX, text::tracking_for(NAME_MIN_PX));
     text::Layout {
-        lines: vec![cut_to(font, &upper, px, tracking, room)],
+        lines: vec![cut_to(&upper, room, |line| text::line_width(font, line, px, tracking))],
         px,
         tracking,
         lettering: None,
@@ -170,15 +169,15 @@ fn name_layout(font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
 }
 
 /// `line` as it is when it fits `room`, else as many of its letters as fit with an ellipsis.
-fn cut_to(font: &fontdue::Font, line: &str, px: f32, tracking: f32, room: f32) -> String {
-    if text::line_width(font, line, px, tracking) <= room {
+fn cut_to(line: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
+    if width(line) <= room {
         return line.to_string();
     }
     let chars: Vec<char> = line.chars().collect();
     (0..chars.len())
         .rev()
         .map(|n| format!("{}\u{2026}", chars[..n].iter().collect::<String>().trim_end()))
-        .find(|cut| text::line_width(font, cut, px, tracking) <= room)
+        .find(|cut| width(cut) <= room)
         .unwrap_or_default()
 }
 
@@ -198,8 +197,9 @@ pub(crate) fn frame(rgba: &mut [u8], w: u32, h: u32) {
         fill(rgba, w, h, x, y + cut, rw, rh - 2 * cut, c);
     };
     cut_rect(0, top, w, whole, RIM);
-    cut_rect(l, top + l, w - 2 * l, whole - 2 * l, GOLD);
-    cut_rect(l, h - l - shade, w - 2 * l, shade, GOLD_SHADE);
+    let gold_shade = if text::pixel() { CHECK_SHADE } else { GOLD_SHADE };
+    cut_rect(l, top + l, w - 2 * l, whole - 2 * l, gold_ink(GOLD));
+    cut_rect(l, h - l - shade, w - 2 * l, shade, gold_shade);
     cut_rect(2 * l, top + 2 * l, w - 4 * l, whole - 4 * l, FILLET);
     cut_rect(3 * l, top + 3 * l, w - 6 * l, whole - 6 * l, GROUND);
 }
@@ -233,10 +233,54 @@ fn put(rgba: &mut [u8], w: u32, src: &[u8], sw: u32, sh: u32, x: u32, y: u32) {
 /// it is placed.
 const SET_H: u32 = 96;
 
-/// The name set once in a strip `SET_H` tall: its coverage, where its ink starts and how wide
-/// it is, and how far down it goes for its capitals to sit in the middle of the ground (placed
-/// by a capital H's ink, so an accent above a letter does not push the name down).
-struct SetName {
+/// The name set once, ready to go into the frame.
+enum SetName<'a> {
+    /// The titles' letters, drawn straight into the ground.
+    Lettered(&'a text::Layout, Size),
+    Soft(SoftName),
+}
+
+impl SetName<'_> {
+    fn of<'a>(font: &fontdue::Font, layout: &'a text::Layout) -> SetName<'a> {
+        match layout.lettering {
+            Some(size) => SetName::Lettered(layout, size),
+            None => SetName::Soft(SoftName::of(font, layout)),
+        }
+    }
+
+    fn ink_w(&self) -> u32 {
+        match self {
+            SetName::Lettered(layout, size) => {
+                layout.lines.first().map_or(0, |line| lettering::advance_px(*size, line))
+            }
+            SetName::Soft(name) => name.ink_w,
+        }
+    }
+
+    /// The row the capitals' middle is on, the emblem's too.
+    fn middle(&self) -> u32 {
+        match self {
+            SetName::Lettered(_, size) => lettering::cap_centre(*size, GROUND_H) as u32,
+            SetName::Soft(_) => GROUND_H / 2,
+        }
+    }
+
+    /// The name, its ink from `x`, over its black shadow.
+    fn stamp(&self, rgba: &mut [u8], w: u32, h: u32, x: i32) {
+        match self {
+            // As a face as tall as the ground: the accents are kept inside it.
+            SetName::Lettered(layout, size) => {
+                lettering::draw(rgba, w, GROUND_H, layout, *size, NAME_INK, Some(x as f32))
+            }
+            SetName::Soft(name) => name.stamp(rgba, w, h, x),
+        }
+    }
+}
+
+/// The normal style's name in a strip `SET_H` tall: its coverage, where its ink starts and how
+/// wide it is, and how far down it goes for its capitals to sit in the middle of the ground
+/// (placed by a capital H's ink, so an accent above a letter does not push the name down).
+struct SoftName {
     cov: Vec<u8>,
     cov_w: u32,
     ink_x: i32,
@@ -244,8 +288,8 @@ struct SetName {
     shift: i32,
 }
 
-impl SetName {
-    fn of(font: &fontdue::Font, layout: &text::Layout) -> SetName {
+impl SoftName {
+    fn of(font: &fontdue::Font, layout: &text::Layout) -> SoftName {
         let line = layout.lines.first().map_or("", String::as_str);
         // Room around the line for a letter reaching out of its advance.
         let margin = layout.px.ceil() as u32;
@@ -269,7 +313,7 @@ impl SetName {
             (Some(t), Some(b)) => (GROUND_H as i32 - (b - t + 1) as i32) / 2 - t as i32,
             _ => 0,
         };
-        SetName {
+        SoftName {
             cov,
             cov_w,
             ink_x,

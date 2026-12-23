@@ -721,3 +721,28 @@ fn a_worn_label_with_no_art_found_says_there_are_no_other_labels() {
     assert!(texts.contains(&"No Other Labels".to_string()), "{texts:?}");
     assert!(!texts.contains(&"No Art Found".to_string()));
 }
+
+/// The chosen row of the list has its own faces, its name's and its value's, which no other row
+/// uses: the pixel style draws them in the gold of the menus' chosen row.
+#[test]
+fn the_chosen_row_has_its_own_faces() {
+    let mut s = Studio::new(cart(Platform::Gb), true);
+    for row in [Row::Color, Row::Finish, Row::Shape] {
+        to_row(&mut s, row);
+        for w in [640.0, 720.0] {
+            let styles: Vec<(bool, Style)> = view(&s, w)
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Text { style, alpha, .. } => Some((*alpha > 0.6, *style)),
+                    _ => None,
+                })
+                .collect();
+            let of = |lit: bool| -> std::collections::HashSet<Style> {
+                styles.iter().filter(|(l, _)| *l == lit).map(|(_, s)| *s).collect()
+            };
+            assert!(!of(true).is_empty() && !of(false).is_empty());
+            assert!(of(true).is_disjoint(&of(false)), "{row:?}: {styles:?}");
+        }
+    }
+}

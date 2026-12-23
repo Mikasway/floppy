@@ -956,6 +956,8 @@ pub struct App {
     studio_from: [f32; 4],
     studio_liner: Option<TexId>,
     studio_disc: Option<TexId>,
+    /// The disc in the chosen row's ink.
+    studio_chosen_disc: Option<TexId>,
     studio_printer: Option<TexId>,
     studio_scene: Option<crate::studio::ApplyScene>,
     studio_writing: Option<f64>,
@@ -1167,6 +1169,7 @@ impl App {
             studio_from: [0.0; 4],
             studio_liner: None,
             studio_disc: None,
+            studio_chosen_disc: None,
             studio_printer: None,
             studio_scene: None,
             studio_writing: None,
@@ -1774,6 +1777,13 @@ impl App {
             return 0.0;
         };
         let t = self.now().saturating_sub(at);
+        // The pixel style changes at once: no half-faded letters.
+        if self.state.pixel_ui {
+            return match t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
+                true => SLOT_NAME_ALPHA,
+                false => 0.0,
+            };
+        }
         let level = if t < SLOT_NAME_IN_MS {
             t as f32 / SLOT_NAME_IN_MS as f32
         } else if t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
@@ -4326,6 +4336,10 @@ impl App {
     fn title_alpha(&self) -> f32 {
         if !self.state.show_titles || (self.name_pending && self.slot_text().is_some()) {
             return 0.0;
+        }
+        // The pixel style changes at once: the title is there as the name goes.
+        if self.state.pixel_ui {
+            return 1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA;
         }
         let Some(at) = self.shelf_named else {
             return 1.0;
@@ -11546,6 +11560,10 @@ impl App {
         self.studio_disc = Some(disc);
     }
 
+    pub fn set_studio_chosen_disc(&mut self, disc: TexId) {
+        self.studio_chosen_disc = Some(disc);
+    }
+
     pub fn set_studio_legend(
         &mut self,
         key: (crate::studio::Legend, bool, bool),
@@ -11717,8 +11735,9 @@ impl App {
                     y,
                     selected,
                 } => self.draw_studio_chip(*cell, *row, *x, *y, *selected, out),
-                Item::Dot { x, y, size, alpha } => {
-                    if let Some(disc) = self.studio_disc {
+                Item::Dot { x, y, size, alpha, chosen } => {
+                    let own = self.studio_chosen_disc.filter(|_| *chosen);
+                    if let Some(disc) = own.or(self.studio_disc) {
                         out.push(Draw::Tex {
                             x: *x,
                             y: *y,
