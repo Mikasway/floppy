@@ -10,5 +10,6 @@ import fileSlot from './fileSlot'
 import upload from './upload'
 import format from './format'
 import reason from './reason'
+import copies from './copies'
 
-export default { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot, upload, format, reason }
+export default { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot, upload, format, reason, copies }

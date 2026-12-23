@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   listGameStates, deleteGameState, downloadGameState, gameStateThumbBlob,
@@ -9,14 +9,23 @@ import { confirm } from '@/lib/confirm'
 import { formatSize, stripExtension } from '@/lib/format'
 import { groupStates, stampLabel, RESUME_STAMP } from '@/lib/states'
 import Button from '@/components/ui/Button.vue'
+import ErrorNote from '@/components/ui/ErrorNote.vue'
+import GameCopies from '@/components/game/GameCopies.vue'
 import { Download, Trash2, History } from 'lucide-vue-next'
 
-const props = defineProps<{ game: GameRef }>()
+const props = defineProps<{
+  game: GameRef
+  /** Another one each time the game changed: a save given back sets the resume states aside. */
+  version?: number
+}>()
+const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 
 const cores = ref<CoreStates[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
+/** The list on screen could not be read again. */
+const staleError = ref('')
 const busy = ref(false)
 const thumbs = ref<Map<string, string>>(new Map())
 const rowError = ref<Map<string, string>>(new Map())
@@ -38,27 +47,39 @@ function clearThumbs() {
   thumbs.value = new Map()
 }
 
+let lastLoad = 0
+
+/** `silent` leaves the list on screen while it is read again, and when it cannot be. */
 async function load(silent = false) {
+  const mine = ++lastLoad
+  const over = () => left || mine !== lastLoad
+  const next = new Map<string, string>()
+  const drop = () => { for (const url of next.values()) URL.revokeObjectURL(url) }
   if (!silent) loading.value = true
-  error.value = null
   rowError.value = new Map()
   try {
-    cores.value = await listGameStates(props.game)
-    const next = new Map<string, string>()
-    for (const group of groupStates(cores.value)) {
+    const found = await listGameStates(props.game)
+    if (over()) return
+    cores.value = found
+    error.value = null
+    staleError.value = ''
+    for (const group of groupStates(found)) {
       for (const s of group.states) {
-        if (left) return
         const url = await gameStateThumbBlob(props.game, group.id, s.stamp)
         if (url) next.set(key(group.id, s.stamp), url)
+        if (over()) return drop()
       }
     }
     const previous = thumbs.value
     thumbs.value = next
     for (const url of previous.values()) URL.revokeObjectURL(url)
   } catch {
-    error.value = t('game.loadStatesFailed')
+    drop()
+    if (over()) return
+    if (silent && !loading.value && !error.value) staleError.value = t('game.loadStatesFailed')
+    else error.value = t('game.loadStatesFailed')
   } finally {
-    if (!silent) loading.value = false
+    if (!over()) loading.value = false
   }
 }
 
@@ -84,7 +105,11 @@ async function onDelete(core: string, stamp: string) {
   rowError.value.delete(key(core, stamp))
   try {
     await deleteGameState(props.game, core, stamp)
-    await load(true)
+    cores.value = cores.value.map((c) => {
+      if (c.id !== core) return c
+      return resume ? { ...c, resume: false } : { ...c, states: c.states.filter((s) => s.stamp !== stamp) }
+    })
+    emit('changed')
   } catch {
     rowError.value.set(key(core, stamp), t('game.stateDeleteFailed'))
   } finally {
@@ -93,7 +118,8 @@ async function onDelete(core: string, stamp: string) {
 }
 
 let left = false
-onMounted(load)
+onMounted(() => load())
+watch(() => props.version, () => load(true))
 onBeforeUnmount(() => {
   left = true
   clearThumbs()
@@ -108,6 +134,8 @@ onBeforeUnmount(() => {
       <Button variant="outline" size="sm" @click="load()">{{ $t('common.retry') }}</Button>
     </div>
     <p v-else-if="!groups.length" class="text-base text-foreground/75 py-8 text-center">{{ $t('game.noStates') }}</p>
+
+    <ErrorNote v-if="staleError">{{ staleError }}</ErrorNote>
 
     <section v-for="group in visibleGroups" :key="group.id" class="space-y-3" :data-core="group.id">
       <h2 class="text-sm font-semibold uppercase tracking-wider text-foreground/60">{{ group.core }}</h2>
@@ -187,5 +215,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
+
+    <GameCopies :game="game" kind="state" :version="version" @given-back="emit('changed')" />
   </div>
 </template>

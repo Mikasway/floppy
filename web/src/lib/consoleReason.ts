@@ -24,6 +24,13 @@ export const SAID: Record<keyof typeof en, string> = {
   sameFolder: 'moves must stay within the same subdirectory',
   busy: 'busy',
   nameTaken: '{} already exists',
+  full: 'not enough space on the card',
+  tooBig: 'the card cannot store a file this big',
+  running: 'the game is running',
+  copyGone: 'copy not found',
+  copyNoRoom: 'not enough space on the card to keep a copy of the file it replaces',
+  copyTooBig: 'the file on the card is too big to be copied first, nothing was replaced',
+  copyFailed: 'the file on the card could not be copied first, nothing was replaced',
 }
 
 /** A game the card would not rename: the words of its system, which has a number for a card it cannot write to. */
