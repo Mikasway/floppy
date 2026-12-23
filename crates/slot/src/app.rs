@@ -15845,6 +15845,10 @@ impl App {
             let saves = snapshot.displaced();
             self.held_saves.displaced(self.platform, stem, saves);
         }
+        if !snapshot.resume_trusted() {
+            self.held_saves
+                .refused_resume(root, self.platform, self.core, stem);
+        }
         let hung = sav.is_none() && began.elapsed() >= crate::emu::ANSWER_WAIT;
         let resume = match resume {
             false => Resume::Keep,

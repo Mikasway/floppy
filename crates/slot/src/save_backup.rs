@@ -52,6 +52,43 @@ pub fn keep_once(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     }
 }
 
+/// [`keep_once`], the copy then read back: something goes on the word of it. One just made that
+/// reads and does not hold the same is no copy, and is taken away. When either does not read, it
+/// stays: it may be all that is left.
+pub fn keep_and_check(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
+    keep_checked_by(root, under, path, same_file)
+}
+
+fn keep_checked_by(
+    root: &Path,
+    under: &str,
+    path: &str,
+    same_file: impl Fn(&Path, &Path) -> std::io::Result<bool>,
+) -> std::io::Result<()> {
+    let from = root.join(path);
+    let (before, all_before) = copies(root, under, path);
+    keep_once(root, under, path)?;
+    let (after, _) = copies(root, under, path);
+    // One given a new date keeps the number of copies as it was.
+    let made = all_before && after.len() > before.len();
+    let is_new = |c: &Copy| made && !before.iter().any(|b| b.path == c.path);
+    let mut why = None;
+    let mut differs = None;
+    for copy in &after {
+        match same_file(&from, &copy.path) {
+            Ok(true) => return Ok(()),
+            Ok(false) if is_new(copy) => differs = Some(copy),
+            Ok(false) => {}
+            Err(e) => why = Some(e),
+        }
+    }
+    if let Some(copy) = differs {
+        eprintln!("slot: copies: {}: not the same", copy.path.display());
+        std::fs::remove_file(&copy.path)?;
+    }
+    Err(why.unwrap_or_else(|| std::io::Error::other("no copy holds the same")))
+}
+
 enum Already<'a> {
     Newest,
     /// An older one, that can be dated again.
@@ -383,6 +420,32 @@ mod tests {
         let lost = Err(std::io::Error::other("lost"));
         assert!(or_undone(lost, || std::fs::remove_file(&copy)).is_err());
         assert!(!copy.exists());
+    }
+
+    /// A dying card gives a file whole once, then no more: that copy is the only one left.
+    #[test]
+    fn a_copy_goes_only_when_it_is_the_one_that_differs() {
+        for differs in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let name = "Saves/GBA/Emerald.sav";
+            std::fs::create_dir_all(d.path().join("Saves/GBA")).unwrap();
+            std::fs::write(d.path().join(name), b"old").unwrap();
+            keep(d.path(), BACKUPS, name).unwrap();
+            std::fs::write(d.path().join(name), b"now").unwrap();
+            let read = |_: &Path, _: &Path| match differs {
+                true => Ok(false),
+                false => Err(std::io::Error::other("the original does not read")),
+            };
+            assert!(keep_checked_by(d.path(), BACKUPS, name, read).is_err());
+            let (all, _) = copies(d.path(), BACKUPS, name);
+            let read = |c: &Copy| std::fs::read(&c.path).unwrap();
+            let mut held: Vec<_> = all.iter().map(read).collect();
+            held.sort();
+            match differs {
+                true => assert_eq!(held, [b"old"]),
+                false => assert_eq!(held, [b"now", b"old"]),
+            }
+        }
     }
 
     #[test]
