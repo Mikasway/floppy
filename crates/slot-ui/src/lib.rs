@@ -67,6 +67,8 @@ mod shell;
 mod shot_viewer;
 mod silhouette;
 mod slot_chrome;
+mod album_legend;
+pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
 pub use legend_row::{draw_legends, LEGEND_MARGIN};
 mod socket_label;
@@ -172,10 +174,8 @@ pub use network_menu::{
     PAIR_QR,
 };
 pub use plate::{
-    arrows_hint_coloured, arrows_hint_face, arrows_hint_width, cap_width, hint_coloured, hint_face,
-    hint_quad, hint_row, hint_width, pad_hint_face, pad_hint_width, tick_cap_face, title_face,
-    title_line_face, word_face, word_ink, word_width, hud_word, HUD_SCALE, Hint, UndoFace, ARROW_GAP, CAP, CAP_GAP,
-    HINT_EDGE, HINT_GAP, HINT_H, TITLE_H, TITLE_LINE_H, TITLE_W,
+    hint_row, title_face, title_line_face, word_face, word_ink, word_width, hud_word, HUD_SCALE,
+    Hint, UndoFace, CAP_GAP, HINT_EDGE, HINT_H, TITLE_H, TITLE_LINE_H, TITLE_W,
 };
 pub use polaroids::{
     draw_album_chrome, photo_face, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H, PHOTO_W,
@@ -211,7 +211,7 @@ pub use shell::{
 };
 pub use shot_viewer::{
     grid_cell, grid_rows_shown, thumbnail, ShotMode, ShotViewer, GRID_COLS, GRID_GAP, MAX_ZOOM,
-    PAN_KEY, PAN_TAP, SHOT_HINTS,
+    PAN_KEY, PAN_TAP, SHOT_HINTS, TICK_SCALE,
 };
 pub use silhouette::{gb_silhouette, silhouette, GbShell};
 pub use slot_chrome::{

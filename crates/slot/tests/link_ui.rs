@@ -21,7 +21,7 @@ use slot::session::Session;
 use slot_input::{Action, Btn, Millis, RawEvent};
 use slot_retro::{ButtonMask, LinkChannel};
 use slot_store::{write_slot_state, Core, Platform, SlotState};
-use slot_ui::{arrows_hint_face, hint_face, Draw, TexId, Toast, HINT_EDGE, MOUTH_H, OUT_H, OUT_W};
+use slot_ui::{link_button_legends, Draw, TexId, Toast, HINT_EDGE, MOUTH_H, OUT_H, OUT_W};
 use tempfile::TempDir;
 
 const BAIL: Duration = Duration::from_secs(5);
@@ -1355,18 +1355,10 @@ fn a_switch_is_refused_over_a_resume_the_core_would_not_take() {
 #[test]
 fn pick_names_cancel_and_mode_across_the_strip() {
     let (mut app, _d) = playing_on(Core::Gpsp);
-    let width = |k: LinkLegend| match k {
-        LinkLegend::Cancel => hint_face("B", "Cancel").w,
-        LinkLegend::Mode => hint_face("SELECT", "Mode").w,
-        LinkLegend::Swap => arrows_hint_face("Swap").w,
-        LinkLegend::Link => hint_face("A", "Link").w,
-        LinkLegend::Ok => hint_face("A", "OK").w,
-        LinkLegend::Back => hint_face("B", "Back").w,
-        LinkLegend::EndLink => hint_face("A", "Unlink").w,
-    };
+    let legends = link_button_legends(slot_ui::footer_ink(false));
     let faces: Vec<(TexId, u32)> = LinkLegend::ALL
         .iter()
-        .map(|k| (TexId::from_raw(900 + k.index()), width(*k)))
+        .map(|k| (TexId::from_raw(900 + k.index()), legends[k.index()].w))
         .collect();
     app.set_link_legend_faces(faces.clone());
     app.apply(Action::GameMenu);

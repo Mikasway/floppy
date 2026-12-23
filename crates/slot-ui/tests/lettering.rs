@@ -295,7 +295,6 @@ fn label_mode_cases() -> Vec<(&'static str, u64)> {
         ),
         ("toast", digest(&[(toast.w, toast.h, &toast.rgba)], &[])),
         ("title", one(&title_line_face("Metroid Fusion"))),
-        ("hint", one(&hint_face("A", "Open"))),
     ]
 }
 
@@ -327,7 +326,7 @@ fn keyboard_cases() -> Vec<(&'static str, u64)> {
     ]
 }
 
-const BASE_LABEL_MODE: [(&str, u64); 9] = [
+const BASE_LABEL_MODE: [(&str, u64); 8] = [
     ("menu", 0x4086252524919551),
     ("detail", 0xe331c9f1fb6a7d2b),
     ("label-lit", 0x193370dcb3867e95),
@@ -336,7 +335,6 @@ const BASE_LABEL_MODE: [(&str, u64); 9] = [
     ("description", 0x8ae32cdaac27f57c),
     ("toast", 0xc88d51dd33e794b1),
     ("title", 0x9976845db34a1716),
-    ("hint", 0xb9232cea93693c1a),
 ];
 
 const BASE_PIXEL_KEYBOARD: [(&str, u64); 3] = [

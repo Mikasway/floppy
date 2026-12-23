@@ -1,8 +1,11 @@
 use std::path::Path;
 
-use slot_gfx::{Draw, OUT_H, OUT_W};
+use slot_gfx::{Draw, TexId, OUT_H, OUT_W};
 use slot_store::{StateEntry, RING_MAX};
-use slot_ui::{hint_face, hint_width, Gauge, Polaroids, Printed, DOT, HINT_H, LEGEND, PLATE_H};
+use slot_ui::{
+    album_legend_face, undo_legend_face, Gauge, Polaroids, Printed, DOT, HINT_EDGE, LEGEND, MOUTH_H,
+    PLATE_H,
+};
 
 fn entry(stamp: &str) -> StateEntry {
     StateEntry {
@@ -13,11 +16,16 @@ fn entry(stamp: &str) -> StateEntry {
 }
 
 fn switcher_with(n: usize) -> Polaroids {
-    Polaroids::new(
+    let mut p = Polaroids::new(
         (0..n)
             .map(|i| entry(&format!("2026-08-09_{:02}-00-00", 14 - i)))
             .collect(),
-    )
+    );
+    // As the console bakes them: the three legends, then the undo's, offered or not.
+    let faces = LEGEND.map(|(key, label)| album_legend_face(key, label, key == "A").w);
+    let faces = faces.into_iter().chain([undo_legend_face("undo save").w]);
+    p.set_hint_faces(faces.enumerate().map(|(i, w)| (TexId::from_raw(100 + i), w)).collect());
+    p
 }
 
 fn draw(p: &Polaroids) -> Vec<Draw> {
@@ -83,10 +91,12 @@ fn highlighted_dots(out: &[Draw]) -> Vec<Quad> {
         .collect()
 }
 
+/// The legends' faces, left to right; their ink ends HINT_EDGE columns before they do.
 fn hint_quads(out: &[Draw]) -> Vec<Quad> {
     quads(out)
         .into_iter()
-        .filter(|q| q.h == HINT_H as f32)
+        .filter(|q| q.h == MOUTH_H)
+        .map(|q| Quad { w: q.w - HINT_EDGE as f32, ..q })
         .collect()
 }
 
@@ -160,8 +170,8 @@ fn the_legend_runs_left_to_right_along_the_bottom_plate() {
     }
     for h in hints {
         assert!(
-            h.y >= OUT_H as f32 - PLATE_H && h.y + h.h <= OUT_H as f32,
-            "a hint at {} left the bottom plate",
+            h.y + slot_ui::LEGEND_INK_MID == OUT_H as f32 - PLATE_H / 2.0,
+            "a hint at {} is off the bottom plate's middle",
             h.y
         );
     }
@@ -227,29 +237,17 @@ fn hint_rect(out: &[Draw], key: &str) -> Option<Quad> {
         "X" => LEGEND.len(),
         _ => LEGEND.iter().position(|(k, _)| *k == key)?,
     };
-    hint_quads(out).get(i).copied()
+    let at = out.iter().position(|d| matches!(d, Draw::Tex { tex, .. } if *tex == TexId::from_raw(100 + i)))?;
+    quads(out).get(at).copied()
 }
 
 #[test]
-fn a_hint_is_tighter_than_it_was() {
-    let f = hint_face("A", "Load");
-    assert!(f.w < 128, "the hint is still the old fixed width: {}", f.w);
-}
-
-#[test]
-fn the_full_legend_fits_across_the_bar() {
+fn load_stands_at_the_edge_with_or_without_an_undo() {
     let mut p = switcher_with(3);
-    p.set_undo(Some("Undo save"));
-    let total: u32 = p.hints().iter().map(|h| hint_face(h.key, &h.label).w).sum();
-    assert!(
-        total < OUT_W,
-        "the legend is {total}px wide, wider than the screen"
-    );
-}
-
-#[test]
-fn a_hint_is_laid_out_at_the_width_it_rasterises_to() {
-    for (key, label) in [("A", "Load"), ("X", "Undo an interminable action")] {
-        assert_eq!(hint_width(key, label), hint_face(key, label).w);
-    }
+    let alone = hint_rect(&draw(&p), "A").expect("no A hint").x;
+    p.set_undo(Some("undo save"));
+    let out = draw(&p);
+    let (a, x) = (hint_rect(&out, "A").expect("no A hint"), hint_rect(&out, "X").expect("no X hint"));
+    assert_eq!(a.x, alone, "Load moved when the undo came");
+    assert!(x.x < a.x, "A is not the one at the edge");
 }

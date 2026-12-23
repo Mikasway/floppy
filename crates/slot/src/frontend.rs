@@ -11,7 +11,7 @@ use slot_store::{format_stamp, BezelPick, Platform as Console};
 use slot_ui::{
     badge_face, bare_board_face, bezel_face, cart_shadow, chip_face, chip_face_text,
     chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
-    footer_ink, game_bezel_face, gb_cart_shadow, hint_face, icon_face, link_button_legends,
+    footer_ink, game_bezel_face, gb_cart_shadow, icon_face, link_button_legends,
     menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
     quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_name_pointer_face, quick_pointer_face,
@@ -757,31 +757,20 @@ impl Frontend {
         let alert = icon_face(Icon::Alert, ALERT_PX, slot_ui::gold_ink(ALERT_INK));
         let alert = compositor.create_texture(alert.w, alert.h, &alert.rgba);
         self.session.app_mut().set_alert_face(alert);
-        let legend = legend_faces(compositor, &LEGEND);
-        self.session.app_mut().set_legend_faces(legend);
-        let shot_hints = slot_ui::SHOT_HINTS
-            .iter()
-            .map(|&(key, label)| {
-                let f = match key == slot_ui::PAN_KEY {
-                    true => slot_ui::pad_hint_face(label),
-                    false => hint_face(key, label),
-                };
-                compositor.create_texture(f.w, f.h, &f.rgba)
-            })
-            .collect();
-        self.session.app_mut().set_shot_hint_faces(shot_hints);
-        let guide_hints = slot_ui::GUIDE_HINTS
+        let mut album = |key: &str, label: &str, right: bool| {
+            let f = slot_ui::album_legend_face(key, label, right);
+            (compositor.create_texture(f.w, f.h, &f.rgba), f.w)
+        };
+        let states = LEGEND.iter().map(|&(key, label)| album(key, label, key == "A")).collect();
+        let shots = slot_ui::SHOT_HINTS.iter().map(|&(key, label)| album(key, label, false)).collect();
+        let guide = slot_ui::GUIDE_HINTS
             .iter()
             .chain([&slot_ui::GUIDE_HELP_HINT])
-            .map(|&(key, label)| {
-                let f = match key == slot_ui::PAN_KEY {
-                    true => slot_ui::pad_hint_face(label),
-                    false => hint_face(key, label),
-                };
-                compositor.create_texture(f.w, f.h, &f.rgba)
-            })
+            .map(|&(key, label)| album(key, label, key == "MENU"))
             .collect();
-        self.session.app_mut().set_guide_hint_faces(guide_hints);
+        self.session.app_mut().set_legend_faces(states);
+        self.session.app_mut().set_shot_hint_faces(shots);
+        self.session.app_mut().set_guide_hint_faces(guide);
         let help = slot_ui::guide_help_face();
         let help = (
             compositor.create_texture(help.w, help.h, &help.rgba),
@@ -791,9 +780,9 @@ impl Frontend {
         let title = title_face(slot_ui::GUIDE_HELP_TITLE);
         let title = compositor.create_texture(title.w, title.h, &title.rgba);
         self.session.app_mut().set_guide_help_face(help, title);
-        let tick = slot_ui::tick_cap_face();
+        let tick = slot_ui::check_face(slot_ui::TICK_SCALE);
         let tick = (
-            compositor.create_texture(tick.w, tick.h, &tick.rgba),
+            compositor.create_texture_nearest(tick.w, tick.h, &tick.rgba),
             tick.w,
             tick.h,
         );
@@ -1756,16 +1745,6 @@ fn link_legend_faces(ink: [u8; 3]) -> Vec<UndoFace> {
     link_button_legends(ink)
 }
 
-fn legend_faces(compositor: &mut Compositor, legend: &[(&str, &str)]) -> Vec<TexId> {
-    legend
-        .iter()
-        .map(|(key, label)| {
-            let f = hint_face(key, label);
-            compositor.create_texture(f.w, f.h, &f.rgba)
-        })
-        .collect()
-}
-
 struct UiFaces {
     link_badges: Vec<CartFace>,
     shutdown: Vec<UndoFace>,
@@ -1962,7 +1941,9 @@ fn sync_switcher(app: &mut App, compositor: &mut Compositor, texes: Faces, state
 
         let label = app
             .undo_label()
-            .map(|l| upload(compositor, texes.undo, hint_face("X", l)));
+            .map(slot_ui::undo_legend_face)
+            .map(|f| (f.w, upload(compositor, texes.undo, f)))
+            .map(|(w, tex)| (tex, w));
         app.set_undo_face(label);
     }
     if state.titled.as_deref() != app.polaroid_stamp() {
