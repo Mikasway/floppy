@@ -89,7 +89,8 @@ memstick() {
 	mkdir -p "$STICK/SYSTEM" "$STICK/SAVEDATA" "$STICK/PPSSPP_STATE" || return 1
 	for f in ppsspp.ini controls.ini; do
 		[ -f "$STICK/SYSTEM/$f" ] || [ ! -f "$DIR/PSP/SYSTEM/$f" ] \
-			|| cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f" || return 1
+			|| { cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f.new" && mv -f "$STICK/SYSTEM/$f.new" "$STICK/SYSTEM/$f"; } \
+			|| { rm -f "$STICK/SYSTEM/$f.new"; return 1; }
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
 	# Once per card (the marker): on a read-only console the saves stay there too, and a save the
@@ -116,9 +117,15 @@ else
 	echo "memory stick: could not point PPSSPP at $STICK"
 fi
 
+# PPSSPP, and Floppy's pause menu in it, speak the language picked in Floppy. Settings that are
+# shipped but could not be copied above are left for the next launch to copy.
+ini="$STICK/SYSTEM/ppsspp.ini"
+if [ -f "$ini" ] || [ ! -f "$DIR/PSP/SYSTEM/ppsspp.ini" ]; then
+	sh "$SYS/external/psp-language.sh" "$SD/Config/slot.state" "$ini"
+fi
+
 # The way back to slot: leaving the game from the pause menu quits PPSSPP.
 # PPSSPP writes its ini with a BOM, hence no ^ before [General].
-ini="$STICK/SYSTEM/ppsspp.ini"
 if [ -f "$ini" ]; then
 	if grep -q '^PauseMenuExitsEmulator' "$ini"; then
 		sed -i 's/^PauseMenuExitsEmulator = .*/PauseMenuExitsEmulator = True/' "$ini"

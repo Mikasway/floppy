@@ -3,13 +3,21 @@
 
 #[path = "support/legend_ink.rs"]
 mod legend_ink;
+#[path = "support/menu_pages.rs"]
+mod menu_pages;
 
 use legend_ink::legend_ink;
+use menu_pages::{faults, hidden, ink_rows, pages, pieces, Book, Faces, Kind, Piece, ROUNDS};
+use slot_store::Zone;
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::text::{label_font, set_pixel};
 use slot_ui::{
-    core_button_legends, footer_ink, lettering, picking_legend_faces, quick_label_face, quick_legend_faces,
-    QuickRow, UndoFace, HINT_EDGE, MENU_PAD, QUICK_EDGE, QUICK_LABEL_X,
+    clock_legend_faces, core_button_legends, draw_menu_ground, footer_ink, lettering,
+    link_button_legends, picking_legend_faces, prompt_legends, quick_label_face,
+    quick_legend_faces, quick_list_label_face, quick_name_pointer_face, quick_pointer_face,
+    quick_value_face, Canvas,
+    ClockFaces, ClockPicker, ClockScreen, Draw, MenuGround, QuickRow, TexId, UndoFace, HINT_EDGE,
+    MENU_PAD, QUICK_EDGE, QUICK_LABEL_X,
 };
 
 /// Pixel mode and the language are global: `name` runs again in a process of its own. True in
@@ -206,4 +214,235 @@ fn the_moment_before_a_load_is_titled_at_the_size_of_the_other_polaroids() {
     assert_eq!(tr("Before Load"), "Avant chargement");
     set_pixel(false);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// How tall the letters of a menu's row stand, their shadow included.
+fn cap(pixel: bool) -> f32 {
+    if !pixel {
+        return 0.0;
+    }
+    let (top, bottom) = ink_rows(&quick_list_label_face("HHH", true));
+    (bottom - top) as f32
+}
+
+/// Runs `check` for the four pairs of a language and a style, at both widths.
+fn in_every_look(check: impl Fn(Lang, bool, Canvas) -> Vec<String>) {
+    let mut wrong = Vec::new();
+    for lang in [Lang::Fr, Lang::En] {
+        set_lang(lang);
+        for pixel in [true, false] {
+            set_pixel(pixel);
+            for w in [640.0, 720.0] {
+                let found = check(lang, pixel, Canvas { w, h: 480.0 });
+                wrong.extend(found.into_iter().map(|e| format!("{lang:?} pixel={pixel} {w}: {e}")));
+            }
+        }
+    }
+    set_pixel(false);
+    wrong.dedup();
+    let n = wrong.len();
+    wrong.truncate(60);
+    assert!(wrong.is_empty(), "{n} faults\n{}", wrong.join("\n"));
+}
+
+/// The Sync page stands in the middle, by the rows it shows, unless it starts at the edge.
+fn off_centre(drawn: &[Piece], w: f32) -> Option<String> {
+    let rows = || drawn.iter().filter(|p| matches!(p.kind, Kind::Label | Kind::Value));
+    let left = rows().map(|p| p.from).fold(f32::MAX, f32::min);
+    let right = rows().map(|p| p.to).fold(0.0, f32::max);
+    let off = (left + right - w) / 2.0;
+    (left > QUICK_LABEL_X + 1.0 && off.abs() > 1.0).then(|| format!("{off} px off the middle"))
+}
+
+/// Every page of the menu, with each of its rows chosen: one left edge for the names, one right
+/// edge for the values, no name under a value, six rows at most, and in the pixel style a chosen
+/// row in the finished check's gold behind a pointer as tall as its letters.
+#[test]
+fn every_menu_page_keeps_its_columns_and_its_chosen_row() {
+    if ran_alone("every_menu_page_keeps_its_columns_and_its_chosen_row") {
+        return;
+    }
+    in_every_look(|_, pixel, canvas| {
+        let book = Book::new();
+        let mut wrong = Vec::new();
+        for page in pages() {
+            for gone in hidden(page) {
+                for round in 0..ROUNDS {
+                    for row in page.iter().filter(|r| !gone.contains(r)) {
+                        let drawn = book.draw(canvas, *row, &gone, round);
+                        let mut found = faults(&drawn, canvas.w, pixel, cap(pixel));
+                        if page == QuickRow::SYNC {
+                            found.extend(off_centre(&drawn, canvas.w));
+                        }
+                        let at = format!("{row:?} without {gone:?} round {round}");
+                        wrong.extend(found.into_iter().map(|e| format!("{at}: {e}")));
+                    }
+                }
+            }
+        }
+        wrong
+    });
+}
+
+/// The networks' and the collections' names are drawn smaller: so is their pointer.
+#[test]
+fn a_pointer_stands_on_the_rows_of_the_letters_beside_it() {
+    if ran_alone("a_pointer_stands_on_the_rows_of_the_letters_beside_it") {
+        return;
+    }
+    set_pixel(true);
+    for (pointer, letters) in [
+        (quick_pointer_face(), quick_list_label_face("H", true)),
+        (quick_name_pointer_face(), quick_value_face("H", true)),
+    ] {
+        let bleed = (pointer.h - letters.h) / 2;
+        let (top, bottom) = ink_rows(&letters);
+        assert_eq!(ink_rows(&pointer), (top + bleed, bottom + bleed));
+        // Every square of it is two pixels wide and tall.
+        for y in (0..pointer.h).step_by(2) {
+            for x in (0..pointer.w).step_by(2) {
+                let at = |dx, dy| {
+                    let i = (((y + dy) * pointer.w + x + dx) * 4) as usize;
+                    &pointer.rgba[i..i + 4]
+                };
+                assert!([(1, 0), (0, 1), (1, 1)].iter().all(|(dx, dy)| at(*dx, *dy) == at(0, 0)));
+            }
+        }
+    }
+    set_pixel(false);
+}
+
+/// The clock and its cities keep to the same columns.
+#[test]
+fn the_clock_keeps_its_columns_and_its_chosen_row() {
+    if ran_alone("the_clock_keeps_its_columns_and_its_chosen_row") {
+        return;
+    }
+    in_every_look(|_, pixel, canvas| {
+        let mut wrong = Vec::new();
+        let mut look = |what: String, picker: &ClockPicker| {
+            let mut faces = Faces::default();
+            let mut put = |kind: Kind, [dim, lit]: [UndoFace; 2]| {
+                [faces.up(kind, &what, dim), faces.up(kind, &what, lit)]
+            };
+            let set = picker.faces();
+            let rows = set
+                .rows
+                .into_iter()
+                .map(|[label, value]| [put(Kind::Label, label), put(Kind::Value, value)])
+                .collect();
+            let pointer = faces.up(Kind::Pointer, "pointer", quick_pointer_face());
+            let mut out = Vec::new();
+            ClockScreen {
+                picker,
+                faces: Some(&ClockFaces { rows, caret: set.caret }),
+                title: None,
+                pointer: Some(pointer),
+                ground: None,
+                canvas,
+            }
+            .draw(&mut out);
+            let found = faults(&pieces(&faces, &out), canvas.w, pixel, cap(pixel));
+            wrong.extend(found.into_iter().map(|e| format!("{what}: {e}")));
+        };
+        for auto in [false, true] {
+            let mut picker = ClockPicker::new(1_786_567_980, Zone::ALL[0], false)
+                .with_network_time(Some(auto));
+            for line in 0..5 {
+                look(format!("line {line}, auto {auto}"), &picker);
+                picker.down();
+            }
+        }
+        for zone in Zone::ALL {
+            let mut picker = ClockPicker::new(1_786_567_980, zone, true).with_network_time(Some(false));
+            for _ in 0..3 {
+                picker.down();
+            }
+            picker.a();
+            assert!(picker.highlighted().is_some(), "the cities are not open");
+            look(format!("{zone:?}"), &picker);
+        }
+        wrong
+    });
+}
+
+/// How far apart two colours stand, by the usual measure: 3 is what large text wants.
+fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let light = |c: [f32; 3]| {
+        let [r, g, b] = c.map(|v| match v <= 0.03928 {
+            true => v / 12.92,
+            false => ((v + 0.055) / 1.055).powf(2.4),
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    };
+    let (a, b) = (light(a), light(b));
+    a.max(b) / a.min(b)
+}
+
+/// The grey of the rows not chosen stays readable on the brightest wallpaper: it fell to 2.6 on
+/// the lamp and the television of the one that comes with the console.
+#[test]
+fn a_grey_row_is_readable_on_the_brightest_ground() {
+    if ran_alone("a_grey_row_is_readable_on_the_brightest_ground") {
+        return;
+    }
+    set_pixel(true);
+    let ground = MenuGround { tex: TexId::from_raw(7), w: 640, tint: 0.0 };
+    let mut out = Vec::new();
+    draw_menu_ground(Canvas { w: 640.0, h: 480.0 }, Some(ground), &mut out);
+    let mut white = [1.0f32; 3];
+    for d in &out {
+        if let Draw::Rect { colour: [r, g, b, a], .. } = *d {
+            for (under, over) in white.iter_mut().zip([r, g, b]) {
+                *under = *under * (1.0 - a) + over * a;
+            }
+        }
+    }
+    for (what, face) in [
+        ("a name", quick_list_label_face("H", false)),
+        ("a value", quick_value_face("H", false)),
+        ("a value to set", slot_ui::quick_placeholder_face("H", false)),
+    ] {
+        // Every pixel of the letter, its black shadow left out: it shades down to a fainter grey.
+        let ink: Vec<f32> = face
+            .rgba
+            .chunks(4)
+            .filter(|p| p[3] == 255 && p[..3] != [0, 0, 0])
+            .map(|p| contrast([p[0], p[1], p[2]].map(|c| f32::from(c) / 255.0), white))
+            .collect();
+        let most = ink.iter().copied().fold(0.0, f32::max);
+        let least = ink.iter().copied().fold(f32::MAX, f32::min);
+        let mean = ink.iter().sum::<f32>() / ink.len() as f32;
+        println!("{what}: {most:.2} at the top, {mean:.2} over the letter, {least:.2} at the foot");
+        assert!(mean >= 3.0, "{what} stands at {mean:.2} on a white ground");
+    }
+    set_pixel(false);
+}
+
+/// On the right of the footer the word comes before its button, the link's Mode included; and
+/// one gesture has one word, a date set or a city chosen.
+#[test]
+fn a_legend_on_the_right_names_its_button_from_the_left() {
+    if ran_alone("a_legend_on_the_right_names_its_button_from_the_left") {
+        return;
+    }
+    in_every_look(|lang, _, _| {
+        let mut wrong = Vec::new();
+        let ink = footer_ink(false);
+        for (i, face) in link_button_legends(ink).iter().enumerate() {
+            // Cancel and Back stand on the left.
+            if legend_ink(face).button_first != [0, 5].contains(&i) {
+                wrong.push(format!("the link's legend {i} has its button on the wrong side"));
+            }
+        }
+        let [_, ok] = prompt_legends(ink, "", "OK");
+        if !clock_legend_faces(ink).iter().any(|f| f.rgba == ok.rgba) {
+            wrong.push(format!("{lang:?}: no OK on the clock"));
+        }
+        let [_, done] = prompt_legends(ink, "", "Done");
+        if done.rgba != ok.rgba && clock_legend_faces(ink).iter().any(|f| f.rgba == done.rgba) {
+            wrong.push("the clock says Done on A beside OK".into());
+        }
+        wrong
+    });
 }

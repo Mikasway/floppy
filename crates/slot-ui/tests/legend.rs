@@ -36,8 +36,8 @@ fn footer_legends_keep_the_hint_on_the_inner_side() {
     assert_eq!(link.len(), 7);
     assert!(link.iter().all(|f| f.h == MOUTH_H as u32));
     assert!(
-        hint_is_beside(&link[1], true),
-        "Mode sits to the right of Select"
+        hint_is_beside(&link[1], false),
+        "Mode sits to the left of Select"
     );
     assert!(
         hint_is_beside(&link[2], false),
@@ -237,7 +237,7 @@ fn neighbouring_footer_legends_stay_well_apart() {
             slot_ui::i18n::set_lang(lang);
             let ink = footer_ink(false);
             let [back, change, open, _, _, set, clear, reset] = quick_legend_faces(ink);
-            let [done, turn, page, edit, select, finish] = slot_ui::clock_legend_faces(ink);
+            let [ok, turn, page, edit, finish] = slot_ui::clock_legend_faces(ink);
             let [leave, tick, untick, visibility, hide, show, shelf] =
                 slot_ui::picking_legend_faces(ink);
             let core = core_button_legends(ink);
@@ -250,8 +250,8 @@ fn neighbouring_footer_legends_stay_well_apart() {
                 (false, vec![&leave, &untick]),
                 (false, vec![&core[0]]),
                 (true, vec![&clear, &set]),
-                (true, vec![&page, &select]),
-                (true, vec![&turn, &done]),
+                (true, vec![&page, &ok]),
+                (true, vec![&turn, &ok]),
                 (true, vec![&edit]),
                 (true, vec![&open]),
                 (true, vec![&change]),
