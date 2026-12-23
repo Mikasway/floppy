@@ -28,7 +28,7 @@ export async function mountPage(page: Component, routes: RouteRecordRaw[], path:
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   let inside: { $: { setupState: Inside } } | undefined
-  const props = reactive({ ...fixed })
+  const props: Record<string, unknown> = reactive({ ...fixed })
   const app = createApp(defineComponent(() => () => {
     const { name, params } = router.currentRoute.value
     if (name !== routes[0]!.name) return h('elsewhere')
@@ -42,6 +42,7 @@ export async function mountPage(page: Component, routes: RouteRecordRaw[], path:
   await settled()
   return {
     router,
+    props,
     act: async (name: string, ...args: unknown[]) => {
       await inside!.$.setupState[name](...args)
       await settled()

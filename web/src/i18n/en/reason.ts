@@ -20,4 +20,11 @@ export default {
   startsWithDot: '"{name}" starts with a dot',
   busy: 'the console is busy, try again in a moment',
   nameTaken: '"{name}" already exists',
+  full: 'there is not enough space on the card',
+  tooBig: 'this file is too big for the card',
+  running: 'this game is open on the console, quit it and try again',
+  copyGone: 'this copy is no longer on the card',
+  copyNoRoom: 'there is not enough space on the card to keep a copy of the current file first',
+  copyTooBig: 'the current file is too big to keep a copy of it first, nothing was replaced',
+  copyFailed: 'the current file could not be copied first, nothing was replaced',
 }

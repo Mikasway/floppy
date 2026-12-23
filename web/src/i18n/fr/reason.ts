@@ -20,4 +20,11 @@ export default {
   startsWithDot: '« {name} » commence par un point',
   busy: 'la console est occupée, réessayez dans un instant',
   nameTaken: '« {name} » existe déjà',
+  full: 'il n\'y a plus assez de place sur la carte',
+  tooBig: 'ce fichier est trop gros pour la carte',
+  running: 'ce jeu est ouvert sur la console, quittez-le puis réessayez',
+  copyGone: 'cette copie n\'est plus sur la carte',
+  copyNoRoom: 'il n\'y a pas assez de place sur la carte pour garder d\'abord une copie du fichier actuel',
+  copyTooBig: 'le fichier actuel est trop gros pour en garder d\'abord une copie, rien n\'a été remplacé',
+  copyFailed: 'le fichier actuel n\'a pas pu être copié d\'abord, rien n\'a été remplacé',
 }

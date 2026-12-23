@@ -106,8 +106,12 @@ async function loadGame() {
   }
 }
 
+/** Has the tabs read their files again: what one changes shows in the others. */
+const version = ref(0)
+
 /** A tab changed the game: what was said of a label no longer stands. */
 function onChanged() {
+  version.value++
   uploadError.value = ''
   return reloadRow()
 }
@@ -335,8 +339,8 @@ onMounted(() => {
       <div class="mt-6">
         <keep-alive>
           <RomTab v-if="activeTab === 'rom'" :game="shown" />
-          <SavesTab v-else-if="activeTab === 'saves'" :game="shown" @changed="onChanged" />
-          <StatesTab v-else-if="activeTab === 'states'" :game="shown" />
+          <SavesTab v-else-if="activeTab === 'saves'" :game="shown" :version="version" @changed="onChanged" />
+          <StatesTab v-else-if="activeTab === 'states'" :game="shown" :version="version" @changed="onChanged" />
           <GuidesTab v-else-if="activeTab === 'guides'" :game="shown" @changed="onChanged" />
                   </keep-alive>
       </div>
