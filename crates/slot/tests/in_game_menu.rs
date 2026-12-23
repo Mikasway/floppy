@@ -577,13 +577,13 @@ fn the_shelf_menu_still_opens_from_the_shelf() {
 }
 
 #[test]
-fn exit_game_is_not_offered_with_only_one_cart() {
+fn exit_game_is_offered_with_only_one_cart() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = app_playing_in(d.path(), "Emerald");
     a.apply(Action::SaveState);
     a.apply(Action::QuickMenu);
     let mut seen = Vec::new();
-    for _ in 0..6 {
+    for _ in 0..7 {
         seen.push(a.in_game_menu().expect("the menu closed"));
         press(&mut a, Btn::Down);
     }
@@ -595,10 +595,11 @@ fn exit_game_is_not_offered_with_only_one_cart() {
             QuickRow::States,
             QuickRow::Finished,
             QuickRow::Settings,
+            QuickRow::ExitGame,
             QuickRow::Resume
         ]
     );
-    assert!(a.in_game_hidden().contains(&QuickRow::ExitGame));
+    assert!(!a.in_game_hidden().contains(&QuickRow::ExitGame));
 }
 
 #[test]
