@@ -14,3 +14,4 @@ Base : console-build 067ac502. Branche : claude/page-copies-4d7a. Lot dispatché
 - 2026-12-23 cinq copies montrées, les autres derrière un bouton : la console peut en garder dix par origine et par fichier.
 - 2026-12-23 `complete: false` est dit même sans aucune copie : se taire ferait croire qu'il n'y en a pas.
 - 2026-12-23 changer de dossier ferme les panneaux « Déplacer » et « Renommer » : leur fichier n'est plus montré.
+- 2026-12-23 ecc-typescript-reviewer (c451d419) : 11 points, tous corrigés sauf le bandeau « n fichiers envoyés », encore montré après un changement de dossier. Un compteur `version` dans la fiche remplace la relecture à l'activation des onglets ; un refus qui arrive une fois la page quittée passe par le message court.

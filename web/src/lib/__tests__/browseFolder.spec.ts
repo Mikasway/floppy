@@ -113,9 +113,14 @@ describe('another folder opened before a change is over', () => {
   ])('a %s that ends then leaves the other list alone', async (_, start, confirm, field, value) => {
     await page.act(start, 'notes.txt')
     page.inside()[field] = value
-    await leaveDuring(confirm)
+    const done = page.act(confirm)
+    await settled()
+    await open(B)
+    const list = page.inside().entries
+    letGo()
+    await done
     expect(asked).toEqual(['PATCH A/notes.txt'])
-    expect(names()).toEqual(['notes.txt', 'y.txt'])
+    expect(page.inside().entries).toBe(list)
   })
 
   it.each([
@@ -127,6 +132,35 @@ describe('another folder opened before a change is over', () => {
     page.inside()[field] = value
     await leaveDuring(confirm)
     expect(page.inside().listError).not.toBe('')
+  })
+
+  it('a file moved to that other folder shows there', async () => {
+    await page.act('startMove', 'x.txt')
+    page.inside().moveBrowsePath = ['B']
+    const done = page.act('confirmMove')
+    await settled()
+    await open(B)
+    card.B!.push('x.txt')
+    letGo()
+    await done
+    expect(names()).toContain('x.txt')
+  })
+
+  it('a refusal names the file and its folder', async () => {
+    refuse = true
+    await leaveDuring('handleDelete', { name: 'notes.txt', type: 'file', size: 1 })
+    expect(page.inside().listError).toMatch(/^A\/notes\.txt · /)
+  })
+
+  it('a rename that ends leaves the panel of another file open', async () => {
+    await page.act('startRename', 'notes.txt')
+    page.inside().renameValue = 'new.txt'
+    const done = page.act('confirmRename')
+    await settled()
+    await page.act('startRename', 'x.txt')
+    letGo()
+    await done
+    expect(page.inside().renamingEntry).toBe('x.txt')
   })
 
   it('a folder created then does not take the user away', async () => {

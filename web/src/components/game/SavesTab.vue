@@ -12,7 +12,7 @@ import GameCopies from '@/components/game/GameCopies.vue'
 import { saveWarning } from '@/lib/saveWarning'
 import { Save, Upload, Download, Trash2, TriangleAlert } from 'lucide-vue-next'
 
-const props = defineProps<{ game: GameRef }>()
+const props = defineProps<{ game: GameRef; version?: number }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 
@@ -23,21 +23,24 @@ const uploadError = ref('')
 const busy = ref(false)
 const warning = ref<string | null>(null)
 const input = ref<HTMLInputElement | null>(null)
-const copies = ref<InstanceType<typeof GameCopies>>()
 
 const isActive = ref(true)
 onActivated(() => { isActive.value = true })
 onDeactivated(() => { isActive.value = false })
 
+let lastLoad = 0
+
 async function load() {
+  const mine = ++lastLoad
   loading.value = true
   error.value = null
   try {
-    entries.value = await listGameSaves(props.game)
+    const found = await listGameSaves(props.game)
+    if (mine === lastLoad) entries.value = found
   } catch {
-    error.value = t('game.loadSavesFailed')
+    if (mine === lastLoad) error.value = t('game.loadSavesFailed')
   } finally {
-    loading.value = false
+    if (mine === lastLoad) loading.value = false
   }
 }
 
@@ -61,7 +64,6 @@ async function picked(event: Event) {
     const result = await uploadGameSave(props.game, file)
     warning.value = saveWarning(result.resumeCores)
     await load()
-    copies.value?.load()
     emit('changed')
   } catch (e) {
     uploadError.value = uploadErrorText(e, t('game.uploadFailed'))
@@ -158,6 +160,6 @@ onMounted(load)
       </div>
     </div>
 
-    <GameCopies ref="copies" :game="game" kind="save" @given-back="onGivenBack" />
+    <GameCopies :game="game" kind="save" :version="version" @given-back="onGivenBack" />
   </div>
 </template>

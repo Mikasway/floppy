@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onMounted, ref } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { giveBackCopy, listGameCopies, StaleListError, type GameCopy, type GameRef } from '@/api/client'
 import { confirm } from '@/lib/confirm'
@@ -12,7 +12,12 @@ import ReadError from '@/components/ui/ReadError.vue'
 import { History } from 'lucide-vue-next'
 
 /** The copies the console kept of a game's saves, or of its states, each with a button to give it back. */
-const props = defineProps<{ game: GameRef; kind: GameCopy['kind'] }>()
+const props = defineProps<{
+  game: GameRef
+  kind: GameCopy['kind']
+  /** Another one each time the game changed: what was replaced has a copy. */
+  version?: number
+}>()
 const emit = defineEmits<{ givenBack: [] }>()
 const { t } = useI18n()
 
@@ -68,25 +73,27 @@ async function giveBack(copy: GameCopy) {
   } catch (e) {
     // The page has left for the list, which says why.
     if (e instanceof StaleListError) return
-    error.value = uploadErrorText(e, t('copies.failed'))
+    const why = uploadErrorText(e, t('copies.failed'))
+    // Another tab or page is on screen: a note here would not be seen.
+    if (away) return toast(why)
+    error.value = why
   } finally {
     busy.value = false
   }
-  // What was replaced is a copy too now, and one that is gone leaves the list.
+  // One that is gone leaves the list.
+  if (!error.value) return
   await load()
   // The button may be far below the note.
   await nextTick()
   errorNote.value?.$el.scrollIntoView({ block: 'nearest' })
 }
 
-defineExpose({ load })
+let away = false
+onActivated(() => { away = false })
+onDeactivated(() => { away = true })
+onBeforeUnmount(() => { away = true })
 onMounted(load)
-// Something given back in the other tab makes copies here.
-let opened = false
-onActivated(() => {
-  if (opened) load()
-  opened = true
-})
+watch(() => props.version, load)
 </script>
 
 <template>

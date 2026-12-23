@@ -85,6 +85,9 @@ const apiSegments = computed(() => [props.tag, ...subpath.value].filter(Boolean)
 const here = () => ({ page: route.name, resource: props.resource, segments: apiSegments.value })
 type Place = ReturnType<typeof here>
 const keyOf = (place: Place) => [place.resource, ...place.segments].join('/')
+/** What went wrong there, with its place when another folder is on screen. */
+const saidOf = (place: Place, name: string, said: string) =>
+  (isShown(place) ? said : `${[...place.segments.slice(props.tag ? 1 : 0), name].join('/')} · ${said}`)
 const isShown = (place: Place) => place.page === route.name && keyOf(place) === keyOf(here())
 
 const atCardRoot = computed(() => props.resource === 'fs' && apiSegments.value.length <= 1)
@@ -296,7 +299,7 @@ async function handleDelete(entry: FileEntry) {
     const said = uploadErrorText(e, t('fileSlot.deleteFailed'))
     // Refused because it is gone already: the list shows it.
     if (isShown(from)) await reload()
-    failedInList(said)
+    failedInList(saidOf(from, entry.name, said))
   } finally {
     deleting.value = null
   }
@@ -348,8 +351,11 @@ async function startMove(name: string) {
   movingEntry.value = name
   moveBrowsePath.value = [...subpath.value]
   moveError.value = ''
-  await loadMoveFolders()
   await showPanel()
+  await loadMoveFolders()
+  // Its folders make it taller.
+  await nextTick()
+  panel.value?.scrollIntoView({ block: 'nearest' })
 }
 
 function cancelMove() {
@@ -380,19 +386,23 @@ async function confirmMove() {
   const from = here()
   const destRoot = props.resource === 'fs' ? [] : [props.tag]
   const destPath = [...destRoot, ...moveBrowsePath.value, name].filter(Boolean).join('/')
-  const leaves = moveBrowsePath.value.join('/') !== subpath.value.join('/')
+  const to = { ...from, segments: [props.tag, ...moveBrowsePath.value].filter(Boolean) as string[] }
   try {
     await moveFile(from.resource, [...from.segments, name], destPath)
-    if (!isShown(from)) return
-    listError.value = ''
-    if (leaves) gone(name)
-    cancelMove()
-    await reload()
+    if (isShown(from)) {
+      listError.value = ''
+      if (keyOf(to) !== keyOf(from)) gone(name)
+      if (movingEntry.value === name) cancelMove()
+      await reload()
+    } else if (isShown(to)) {
+      // Opened before the file was there.
+      await reload()
+    }
   } catch (e) {
     const said = uploadErrorText(e, t('browse.moveFailed'))
-    // Its panel closed with the folder.
-    if (isShown(from)) moveError.value = said
-    else failedInList(said)
+    // Its panel may be closed, or be for another entry.
+    if (isShown(from) && movingEntry.value === name) moveError.value = said
+    else failedInList(saidOf(from, name, said))
   }
 }
 
@@ -423,12 +433,12 @@ async function confirmRename() {
     if (!isShown(from)) return
     listError.value = ''
     entries.value = entries.value.map(e => (e.name === old ? { ...e, name } : e))
-    cancelRename()
+    if (renamingEntry.value === old) cancelRename()
     await reload()
   } catch (e) {
     const said = uploadErrorText(e, t('browse.renameFailed'))
-    if (isShown(from)) renameError.value = said
-    else failedInList(said)
+    if (isShown(from) && renamingEntry.value === old) renameError.value = said
+    else failedInList(saidOf(from, old, said))
   }
 }
 
@@ -453,11 +463,11 @@ async function handleCreateFolder() {
   newFolderError.value = ''
   try {
     await createFolder(inside.resource, ...inside.segments, name)
-    newFolderName.value = ''
-    showNewFolder.value = false
     if (isShown(inside)) openFolder(name)
   } catch (e) {
-    newFolderError.value = uploadErrorText(e, t('browse.newFolderFailed'))
+    const said = uploadErrorText(e, t('browse.newFolderFailed'))
+    if (isShown(inside) && showNewFolder.value) newFolderError.value = said
+    else failedInList(saidOf(inside, name, said))
   } finally {
     creatingFolder.value = false
   }
@@ -467,6 +477,8 @@ watch(() => keyOf(here()), () => {
   listError.value = ''
   cancelMove()
   cancelRename()
+  showNewFolder.value = false
+  newFolderName.value = ''
   load()
 })
 

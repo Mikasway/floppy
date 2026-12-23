@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as client from '@/api/client'
 import type { GameCopy } from '@/api/client'
 import GameCopies from '@/components/game/GameCopies.vue'
+import StatesTab from '@/components/game/StatesTab.vue'
 import { i18n } from '@/i18n'
 import { copyDate, copyDetails } from '@/lib/copies'
 import { leaveStaleGame } from '@/lib/staleGame'
 import { toastState } from '@/lib/toast'
-import { mountPage } from './mountPage'
+import { mountPage, settled } from './mountPage'
 
 let agreed: boolean
 const asked: { title: string; body?: string }[] = []
@@ -64,10 +65,10 @@ describe('the copies of a game', () => {
     expect(shown()).toEqual([STATE.id])
   })
 
-  it('are given back by their id, with the file of the game, and read again', async () => {
+  it('are given back by their id, with the file of the game', async () => {
     await open()
     await page.act('giveBack', SAVE)
-    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST', 'GET'])
+    expect(calls.map((c) => c.method)).toEqual(['GET', 'POST'])
     expect(calls[1]).toEqual({ method: 'POST', what: '/api/games/GBA/2/copies', id: SAVE.id, rom: 'Zelda & co.gba' })
     expect(toastState.message).toBe('Save restored.')
   })
@@ -121,6 +122,64 @@ describe('the copies of a game', () => {
     await page.act('load')
     expect(shown()).toEqual([SAVE.id])
     expect(page.inside().loadError).toContain('the console is busy')
+  })
+})
+
+describe('what is read again', () => {
+  it('the copies, each time the game changed', async () => {
+    await open()
+    list = { copies: [copy('new'), SAVE], complete: true }
+    page.props.version = 1
+    await settled()
+    expect(shown()).toEqual(['new', SAVE.id])
+  })
+
+  it('a refusal that comes once the page is left is told all the same, without another ask', async () => {
+    await open()
+    let answer = () => {}
+    const fetched = vi.fn(() => new Promise((r) => { answer = () => r(json(409, { error: 'the game is running' })) }))
+    vi.stubGlobal('fetch', fetched)
+    const done = page.act('giveBack', SAVE)
+    await settled()
+    await page.router.push('/platform/GBA')
+    await settled()
+    answer()
+    await done
+    expect(toastState.message).toContain('this game is open on the console')
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the states of a game read again', () => {
+  const cores = (stamp: string) => ({ cores: [{ id: 'mgba', core: 'mGBA', resume: false, states: [{ stamp, size: 1 }] }] })
+  const game = { tag: 'GBA', id: 2, rom: 'Zelda.gba' }
+  const stamps = () => page.inside().cores.flatMap((c: { states: { stamp: string }[] }) => c.states.map((s) => s.stamp))
+
+  it('the last reading wins, even when an older one ends after it', async () => {
+    const answers: ((r: Response) => void)[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/thumb')
+      ? Promise.resolve(json(404, {}))
+      : new Promise<Response>((r) => { answers.push(r) })))
+    page = await mountPage(StatesTab, routes, '/platform/GBA/game/2/states', { game, version: 0 })
+    page.props.version = 1
+    await settled()
+    answers[1]!(json(200, cores('new')))
+    await settled()
+    answers[0]!(json(200, cores('old')))
+    await settled()
+    expect(stamps()).toEqual(['new'])
+    expect(page.inside().loading).toBe(false)
+  })
+
+  it('a reading that fails leaves the list on screen, and says so', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/thumb') ? json(404, {}) : json(200, cores('one'))))
+    page = await mountPage(StatesTab, routes, '/platform/GBA/game/2/states', { game, version: 0 })
+    vi.stubGlobal('fetch', vi.fn(async () => json(503, { error: 'busy' })))
+    page.props.version = 1
+    await settled()
+    expect(stamps()).toEqual(['one'])
+    expect(page.inside().error).toBeNull()
+    expect(page.inside().staleError).not.toBe('')
   })
 })
 
