@@ -66,8 +66,14 @@ export function setAsideCredentials() {
   authenticated.value = false
 }
 
+/** A part of an address the browser or the console would take for another folder. No name on the card is like it. */
+const leadsElsewhere = (part: string) => part === '.' || part === '..' || /[/\\]/.test(part)
+
+/** Throws, as when the console finds nothing there, for a part that leads elsewhere: it may come from a link. */
 export function buildPath(resource: string, ...segments: (string | undefined)[]): string {
-  const encoded = [resource, ...segments.filter(Boolean)].map(p => encodeURIComponent(p!))
+  const parts = [resource, ...segments.filter((p) => p !== undefined && p !== '') as string[]]
+  if (parts.some(leadsElsewhere)) throw new ConsoleRefusal(404, 'not found')
+  const encoded = parts.map(encodeURIComponent)
   return `/api/${encoded.join('/')}`
 }
 
