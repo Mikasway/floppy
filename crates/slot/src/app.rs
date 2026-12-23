@@ -9924,6 +9924,7 @@ impl App {
         let mut y = if slot_ui::text::pixel() {
             slot_ui::draw_menu_ground(canvas, self.menu_ground(), out);
             let widest = lines.iter().map(|l| l.1).max().unwrap_or(0);
+            let widest = widest.saturating_sub(2 * slot_ui::MENU_PAD);
             slot_ui::draw_middle_frame(canvas, widest as f32, total as f32, out)
         } else {
             out.push(Draw::Rect {

@@ -1890,34 +1890,34 @@ impl UiFaces {
             update_legends: [false, true].map(|light| update_legends(footer_ink(light))),
             repair: prompt_faces(
                 vec![
-                    menu_face("Repair the SD card?"),
-                    menu_detail_face("Floppy restarts when it is done."),
+                    slot_ui::message_title_face("Repair the SD card?"),
+                    slot_ui::message_detail_face("Floppy restarts when it is done."),
                 ],
                 repair_legends,
             ),
             delete: prompt_faces(
                 vec![
-                    menu_face("Delete this save state?"),
-                    menu_detail_face("It cannot be brought back."),
+                    slot_ui::message_title_face("Delete this save state?"),
+                    slot_ui::message_detail_face("It cannot be brought back."),
                 ],
                 delete_legends,
             ),
             kid: crate::kid_prompt::kid_prompt_faces(),
             delete_shot: prompt_faces(
                 vec![
-                    menu_face("Delete this screenshot?"),
-                    menu_detail_face("It cannot be brought back."),
+                    slot_ui::message_title_face("Delete this screenshot?"),
+                    slot_ui::message_detail_face("It cannot be brought back."),
                 ],
                 delete_legends,
             ),
             reset: prompt_faces(
                 vec![
-                    menu_face("Reset all controls?"),
-                    menu_detail_face("Every button goes back to its default."),
-                    menu_face("Reset all shortcuts?"),
-                    menu_detail_face("Every shortcut goes back to its default."),
-                    menu_face("Reset all shelf keys?"),
-                    menu_detail_face("Every shelf key goes back to its default."),
+                    slot_ui::message_title_face("Reset all controls?"),
+                    slot_ui::message_detail_face("Every button goes back to its default."),
+                    slot_ui::message_title_face("Reset all shortcuts?"),
+                    slot_ui::message_detail_face("Every shortcut goes back to its default."),
+                    slot_ui::message_title_face("Reset all shelf keys?"),
+                    slot_ui::message_detail_face("Every shelf key goes back to its default."),
                 ],
                 |ink| prompt_legends(ink, "Cancel", "Reset"),
             ),
@@ -2866,12 +2866,12 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
     };
     let title = match app.update_headline() {
         true => slot_ui::headline_face(&title),
-        false => menu_face(&title),
+        false => slot_ui::message_title_face(&title),
     };
     let (tw, th) = (title.w, title.h);
     let mut faces = vec![(upload(compositor, &mut state.title, title), tw, th)];
     if !detail.is_empty() {
-        let detail = menu_detail_face(&detail);
+        let detail = slot_ui::message_detail_face(&detail);
         let (dw, dh) = (detail.w, detail.h);
         faces.push((upload(compositor, &mut state.detail, detail), dw, dh));
     }

@@ -502,7 +502,7 @@ impl Hud {
         let alarm = self.alarm_toast.unwrap_or(Toast::CardUnwritable);
         let (x, y, w, h) = alarm_rect(canvas, alarm, self.alarm_file);
         match pixel() {
-            true => draw_message_frame(band_frame(canvas, w), Some(pulse(age)), 1.0, out),
+            true => draw_message_frame(band_frame(canvas, w), Some(solid(pulse(age))), 1.0, out),
             false => out.push(Draw::Rect {
                 x: 0.0,
                 y: (canvas.h - ALARM_BAND_H) / 2.0,
@@ -609,6 +609,10 @@ fn pulse(age: Millis) -> [f32; 4] {
     let phase = (age % PULSE_MS) as f32 / PULSE_MS as f32;
     let t = 0.5 + 0.5 * (phase * std::f32::consts::TAU).cos();
     std::array::from_fn(|i| ALARM_DIM[i] + (ALARM_BRIGHT[i] - ALARM_DIM[i]) * t)
+}
+
+fn solid([r, g, b, _]: [f32; 4]) -> [f32; 4] {
+    [r, g, b, 1.0]
 }
 
 fn faded(colour: [f32; 4], alpha: f32) -> [f32; 4] {

@@ -216,7 +216,8 @@ pub use shot_viewer::{
 };
 pub use silhouette::{gb_silhouette, silhouette, GbShell};
 pub use message_frame::{
-    draw_message_frame, draw_middle_frame, FRAME_BORDER, FRAME_PAD, FRAME_SIDE, TOP_FRAME_H, TOP_FRAME_Y,
+    draw_message_frame, draw_middle_frame, message_detail_face, message_title_face, FRAME_BORDER,
+    FRAME_MARGIN, FRAME_PAD, FRAME_SIDE, TOP_FRAME_H, TOP_FRAME_Y,
 };
 pub use slot_chrome::{
     band_y, draw_empty_slot, draw_slot_back, draw_slot_front, draw_slot_title,
