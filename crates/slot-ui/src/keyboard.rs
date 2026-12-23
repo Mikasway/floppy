@@ -5,7 +5,7 @@ use crate::draw::{Canvas, Draw, TexId};
 use crate::guide::{draw_help_screen, help_rows_face, GUIDE_HELP_HINT};
 use crate::hud::footer_ink;
 use crate::icon::{icon_coverage, Icon};
-use crate::plate::{blit, hint_face, title_face, UndoFace, HINT_EDGE};
+use crate::plate::{blit, hint_face, title_face, UndoFace};
 use crate::power_menu::{heading_face, MENU_INK};
 use crate::quick_menu::{button_face, button_pair, draw_menu_ground, DIM_INK};
 use crate::slot_chrome::MOUTH_H;
@@ -715,8 +715,8 @@ pub fn keyboard_cap_faces(kb: &Keyboard, canvas: Canvas) -> Vec<Vec<[UndoFace; 2
 }
 
 /// The keyboard's footer legends are drawn like every other footer legend.
-fn legend(button: UndoFace, word: &str, button_first: bool) -> UndoFace {
-    crate::quick_menu::with_hint(button, word, Some(footer_ink(false)), button_first)
+fn legend(button: UndoFace, word: &str, ink: [u8; 3], button_first: bool) -> UndoFace {
+    crate::quick_menu::with_hint(button, word, Some(ink), button_first)
 }
 
 pub const KEYBOARD_HELP_TITLE: &str = "Keyboard Help";
@@ -777,7 +777,8 @@ pub fn keyboard_help_face(layout: Layout, canvas: Canvas) -> UndoFace {
     UndoFace { rgba, w, h }
 }
 
-pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas) -> KeyboardFaces {
+/// `light` is the bar's theme: the legends stand on it.
+pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas, light: bool) -> KeyboardFaces {
     let (text, stops) = keyboard_text_face(kb);
     KeyboardFaces {
         title: heading_face(kb.title()),
@@ -791,8 +792,8 @@ pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas) -> KeyboardFaces {
         help_title: title_face(KEYBOARD_HELP_TITLE),
         help_back: hint_face(GUIDE_HELP_HINT.0, GUIDE_HELP_HINT.1),
         legends: [
-            legend(button_face(ButtonLegend::Y), "Cancel", true),
-            legend(button_face(ButtonLegend::Menu), "Help", false),
+            legend(button_face(ButtonLegend::Y), "Cancel", footer_ink(light), true),
+            legend(button_face(ButtonLegend::Menu), "Help", footer_ink(light), false),
         ],
     }
 }
@@ -900,22 +901,7 @@ pub fn draw_keyboard(
 
 pub fn draw_keyboard_legends(canvas: Canvas, faces: &KeyboardTex, out: &mut Vec<Draw>) {
     let y = canvas.h - MOUTH_H;
-    let [(cancel, cw, _), (done, dw, _)] = faces.legends;
-    for (tex, w, x) in [
-        (cancel, cw, 0.0),
-        (
-            done,
-            dw,
-            (canvas.w - dw.saturating_sub(HINT_EDGE) as f32).round(),
-        ),
-    ] {
-        out.push(Draw::Tex {
-            x,
-            y,
-            w: w as f32,
-            h: MOUTH_H,
-            tex,
-            alpha: 1.0,
-        });
-    }
+    let [cancel, help] = faces.legends.map(|(tex, w, _)| ((tex, w), 1.0));
+    crate::draw_legends(canvas, &[cancel], false, y, out);
+    crate::draw_legends(canvas, &[help], true, y, out);
 }

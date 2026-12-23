@@ -92,12 +92,6 @@ fn upload_shelf_faces(app: &mut App, c: &mut Compositor) {
         .map(|f| (tex(c, f.w, f.h, &f.rgba), f.w))
         .collect::<Vec<_>>();
     app.set_core_legend_faces(legend.clone(), legend);
-    let strip = match app.light() {
-        true => slot_ui::slot_plugged_light(),
-        false => slot_ui::slot_plugged(),
-    };
-    let plugged = tex(c, slot_ui::SLOT_W, slot_ui::SLOT_H, strip);
-    app.set_plugged_face(plugged);
 }
 
 fn upload_board_faces(app: &mut App, c: &mut Compositor) {

@@ -381,12 +381,6 @@ pub fn draw_slot_title(canvas: Canvas, title: Printed, h: u32, alpha: f32, out: 
     });
 }
 
-pub fn draw_plugged_slot(canvas: Canvas, plugged: Option<TexId>, alpha: f32, out: &mut Vec<Draw>) {
-    if let Some(tex) = plugged {
-        strip(canvas, tex, alpha, out);
-    }
-}
-
 pub fn draw_empty_slot(canvas: Canvas, slot: Option<(TexId, TexId)>, out: &mut Vec<Draw>) {
     draw_slot_back(canvas, slot, 1.0, out);
     draw_slot_front(canvas, slot, 1.0, out);

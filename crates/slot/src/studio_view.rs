@@ -66,7 +66,6 @@ pub enum Item {
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
     pub items: Vec<Item>,
-    pub closed_bar: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,12 +221,20 @@ fn row_name(row: Row) -> &'static str {
     }
 }
 
+/// The see-through shell. "Clear" alone is translated as the verb of the footers.
+fn clear_finish() -> &'static str {
+    match slot_ui::i18n::lang() {
+        slot_ui::i18n::Lang::En => "Clear",
+        slot_ui::i18n::Lang::Fr => "See-Through",
+    }
+}
+
 fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
     let shell = s.current_shell();
     match row {
         Row::Finish => Some(match shell.finish {
             ShellFinish::Solid => ("Solid", 0),
-            ShellFinish::Clear => ("Clear", 1),
+            ShellFinish::Clear => (clear_finish(), 1),
             ShellFinish::Glitter => ("Glitter", 2),
         }),
         Row::Shape => Some(match shell.outline {
@@ -530,7 +537,6 @@ pub fn view(s: &Studio, canvas_w: f32) -> View {
     let right = canvas_w - l.margin;
     let mid = l.cart_x + l.cart_w / 2.0;
     let mut items = vec![Item::Cart];
-    let closed_bar = s.legends().len() > 2;
     match s.screen {
         Screen::List { row } => list(
             s,
@@ -568,7 +574,7 @@ pub fn view(s: &Studio, canvas_w: f32) -> View {
             ..
         } => hex(target, digits, pos, l.edge, right, &mut items),
     }
-    View { items, closed_bar }
+    View { items }
 }
 
 pub const SLIP_PAD: f32 = 4.0;

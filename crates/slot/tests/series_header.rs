@@ -252,3 +252,82 @@ fn while_selecting_on_an_auto_shelf_the_header_keeps_no_room_for_the_hidden_coun
     let key = slot::series_header_faces::HeaderKey::of(&a).unwrap();
     assert_eq!(key.canvas_w, a.canvas().w as u32, "room kept for a counter not shown");
 }
+
+/// In Visibility, a series keeps the top of the screen for its name: with a hidden game and a
+/// shown one both checked, Favorites says Show up there, a series does not.
+#[test]
+fn visibility_leaves_the_name_of_a_series_alone() {
+    let (_d, mut a) = wall();
+    let show = TexId::from_raw(95);
+    let mut legends = [(TexId::from_raw(94), 80); 7];
+    legends[5] = (show, 80);
+    a.set_picking_faces([legends; 2]);
+    go_to(&mut a, "Favorites");
+    common::hold(&mut a, Btn::Select, 800);
+    common::through(&mut a, Btn::Select);
+    let quiet = |a: &mut App| {
+        let now = a.now();
+        a.tick_ms(now + 2_000);
+    };
+    go_to(&mut a, "Golden Sun");
+    for btn in [Btn::A, Btn::X, Btn::A, Btn::Right, Btn::A] {
+        common::through(&mut a, btn);
+        quiet(&mut a);
+    }
+    assert_eq!(a.picked_count(), Some(2), "one hidden, one shown");
+    assert_eq!(drawn(&a, show), None, "Show stands on the name of the series");
+    go_to(&mut a, "Favorites");
+    quiet(&mut a);
+    assert!(drawn(&a, show).is_some(), "Favorites has room for Show");
+}
+
+/// The opacity of each band laid over the top of the screen.
+fn top_bands(a: &App) -> Vec<f32> {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    out.iter()
+        .filter_map(|d| match *d {
+            Draw::Rect { x, y, w, h, colour } => {
+                let band = (x, y, w) == (0.0, 0.0, a.canvas().w) && (slot_ui::PLATE_H..200.0).contains(&h);
+                band.then_some(colour[3])
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The top of a console's shelf in Visibility is a plate, and a message or the volume shows on a
+/// plate of its own: together they stay as dark as one, while the words are there, while they
+/// fade and once they are gone.
+#[test]
+fn the_plate_of_visibility_is_as_dark_whatever_is_said_on_it() {
+    let (_d, mut a) = wall();
+    a.set_picking_faces([[(TexId::from_raw(94), 80); 7]; 2]);
+    go_to(&mut a, "Game Boy Advance");
+    common::hold(&mut a, Btn::Select, 800);
+    let mut wrong = Vec::new();
+    for (what, action) in [
+        ("Visibility opens", Some(Btn::Select)),
+        ("the shelf is hidden", Some(Btn::Start)),
+        ("the volume", None),
+    ] {
+        let from = a.now();
+        match action {
+            Some(btn) => common::through(&mut a, btn),
+            None => a.apply(slot_input::Action::VolumeUp),
+        }
+        let mut faded = 0;
+        while a.now() < from + 2_500 {
+            let bands = top_bands(&a);
+            let dark = 1.0 - bands.iter().map(|b| 1.0 - b).product::<f32>();
+            if (dark - slot_ui::PLATE[3]).abs() > 0.002 {
+                wrong.push(format!("{what}, {} ms: {dark}", a.now() - from));
+            }
+            faded += usize::from(bands.iter().any(|b| (0.01..0.71).contains(b)));
+            let now = a.now();
+            a.tick_ms(now + 16);
+        }
+        assert!(faded > 0, "{what}: no fade was seen");
+    }
+    assert!(wrong.is_empty(), "{} times, first {:?}", wrong.len(), &wrong[..wrong.len().min(3)]);
+}

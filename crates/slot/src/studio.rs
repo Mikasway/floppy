@@ -63,8 +63,12 @@ pub enum Effect {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Legend {
     Back,
+    /// Back, in a word short enough to stand beside another legend.
+    Leave,
     Open,
     Change,
+    /// Change, beside another legend.
+    Adjust,
     Apply,
     Write,
     Reset,
@@ -722,7 +726,7 @@ impl Studio {
                 _ => vec![Legend::Back],
             },
             Screen::Custom { .. } => {
-                vec![Legend::Back, Legend::Change, Legend::Reset, Legend::Hex]
+                vec![Legend::Leave, Legend::Reset, Legend::Adjust, Legend::Hex]
             }
             Screen::Hex { .. } => vec![Legend::Back, Legend::Reset],
         }

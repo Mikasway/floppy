@@ -12,7 +12,7 @@ const FADE_MS: Millis = 250;
 const PULSE_MS: Millis = 500;
 
 pub const PLATE_H: f32 = 40.0;
-pub(crate) const PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
+pub const PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
 pub const ALARM_BAND_H: f32 = 120.0;
 const ALARM_BRIGHT: [f32; 4] = [0.82, 0.10, 0.10, 0.94];
 const ALARM_DIM: [f32; 4] = [0.40, 0.03, 0.03, 0.94];
@@ -316,6 +316,13 @@ impl Hud {
 
     pub fn visible(&self, now: Millis) -> bool {
         self.alpha(now) > 0.0
+    }
+
+    /// The plate a screen lays over its own top, under the HUD: as the HUD's plate comes and goes
+    /// over it, the two together stay as dark as [`PLATE`].
+    pub fn plate_under(&self, now: Millis) -> [f32; 4] {
+        let shown = self.alpha(now).max(self.toast_alpha(now));
+        faded(PLATE, (1.0 - shown) / (1.0 - PLATE[3] * shown))
     }
 
     pub fn draw(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {

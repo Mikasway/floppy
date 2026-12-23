@@ -6,7 +6,7 @@ use slot_store::{Cart, Outline, ShellChoice, ShellFinish};
 use slot_ui::house_label::{pale_for, Label};
 use slot_ui::{
     bare_face, cart_backing, cart_face_with, cart_interior, cover, gb_shell_of, home_mould_of,
-    label_size, shell_for, shell_presets, shows_interior, CartFace, Finish, HomeMould, StudioGlyph,
+    label_size, leave_word, reset_word, shell_for, shell_presets, shows_interior, CartFace, Finish, HomeMould, StudioGlyph,
 };
 
 use crate::studio::{LabelKind, Legend};
@@ -15,15 +15,19 @@ use crate::studio_view::well_of;
 pub const CHIP: u32 = 48;
 
 /// Every legend of the studio's footer: its button and its word.
-pub const LEGENDS: [(Legend, StudioGlyph, &str); 7] = [
-    (Legend::Back, StudioGlyph::B, "Back"),
-    (Legend::Open, StudioGlyph::A, "Open"),
-    (Legend::Apply, StudioGlyph::A, "Apply"),
-    (Legend::Write, StudioGlyph::A, "Write"),
-    (Legend::Change, StudioGlyph::LeftRight, "Change"),
-    (Legend::Reset, StudioGlyph::X, "Reset"),
-    (Legend::Hex, StudioGlyph::Y, "Hex"),
-];
+pub fn legends() -> [(Legend, StudioGlyph, &'static str); 9] {
+    [
+        (Legend::Back, StudioGlyph::B, "Back"),
+        (Legend::Leave, StudioGlyph::B, leave_word()),
+        (Legend::Open, StudioGlyph::A, "Open"),
+        (Legend::Apply, StudioGlyph::A, "Apply"),
+        (Legend::Write, StudioGlyph::A, "Write"),
+        (Legend::Change, StudioGlyph::LeftRight, "Change"),
+        (Legend::Adjust, StudioGlyph::LeftRight, "-/+"),
+        (Legend::Reset, StudioGlyph::X, reset_word()),
+        (Legend::Hex, StudioGlyph::Y, "Hex"),
+    ]
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreviewJob {

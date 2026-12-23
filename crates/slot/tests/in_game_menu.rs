@@ -636,6 +636,9 @@ fn cart_y(a: &App) -> f32 {
         .expect("the seated cart is not drawn")
 }
 
+/// A footer legend's face stands here from the edge: its ink, HINT_EDGE further in, on the margin.
+const FOOT: f32 = slot_ui::LEGEND_MARGIN - HINT_EDGE as f32;
+
 fn legend_at(a: &App, id: usize) -> (f32, f32, f32) {
     let mut out = Vec::new();
     a.draw(&mut out);
@@ -725,10 +728,10 @@ fn pause_legends_sit_on_the_link_line_at_either_end() {
     let footer = OUT_H as f32 - MOUTH_H;
     assert_eq!(ly, footer, "Resume does not fill the footer");
     assert_eq!(ry, footer, "Open does not fill the footer");
-    assert!(lx.abs() < 1.0, "Resume is not on the left: {lx}");
+    assert!((lx - FOOT).abs() < 1.0, "Resume is not on the left: {lx}");
     let right = rx + rw - HINT_EDGE as f32;
     assert!(
-        (right - OUT_W as f32).abs() < 1.0,
+        (right - (OUT_W as f32 - FOOT)).abs() < 1.0,
         "Open is not on the right: {right}"
     );
     assert!(legend_missing(&a, 400), "Back is drawn beside Resume");
@@ -750,10 +753,10 @@ fn a_value_row_puts_change_on_the_right_of_the_footer() {
     let (lx, ly, _) = legend_at(&a, 400);
     let (rx, ry, rw) = legend_at(&a, 401);
     assert_eq!((ly, ry), (OUT_H as f32 - MOUTH_H, OUT_H as f32 - MOUTH_H));
-    assert!(lx.abs() < 1.0, "Back is not on the left: {lx}");
+    assert!((lx - FOOT).abs() < 1.0, "Back is not on the left: {lx}");
     let right = rx + rw - HINT_EDGE as f32;
     assert!(
-        (right - OUT_W as f32).abs() < 1.0,
+        (right - (OUT_W as f32 - FOOT)).abs() < 1.0,
         "Change is not on the right: {right}"
     );
     assert!(

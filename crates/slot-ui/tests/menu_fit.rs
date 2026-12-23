@@ -1,10 +1,14 @@
 //! The menus' words and legends keep to their room: a page label is shown whole, a button at the
 //! end of a legend keeps the footer's edge margin.
 
+#[path = "support/legend_ink.rs"]
+mod legend_ink;
+
+use legend_ink::legend_ink;
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::text::{label_font, set_pixel};
 use slot_ui::{
-    clock_legend_faces, footer_ink, legend_ink, lettering, picking_legend_faces, quick_label_face, quick_legend_faces,
+    core_button_legends, footer_ink, lettering, picking_legend_faces, quick_label_face, quick_legend_faces,
     QuickRow, UndoFace, HINT_EDGE, MENU_PAD, QUICK_EDGE, QUICK_LABEL_X,
 };
 
@@ -88,7 +92,7 @@ fn every_footer_button_keeps_the_same_edge_margin() {
             let ink = footer_ink(false);
             let faces = quick_legend_faces(ink).into_iter().chain(picking_legend_faces(ink));
             for (i, face) in faces.enumerate() {
-                let at = legend_ink(&face).unwrap();
+                let at = legend_ink(&face);
                 let margin = match at.button_first {
                     true => at.start,
                     false => face.w - HINT_EDGE - at.end,
@@ -129,8 +133,8 @@ fn the_shelf_controls_are_lettered_at_one_size() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// B leaves Visibility with everything already done: it says « Fin » in French, and in English the
-/// "Done" of the clock's B. It said "Cancel", which undid nothing.
+/// B leaves Visibility with everything already done: it says « Fin » in French, and "Back" in
+/// English. It said "Cancel", which undid nothing.
 #[test]
 fn leaving_visibility_cancels_nothing_in_either_language() {
     if ran_alone("leaving_visibility_cancels_nothing_in_either_language") {
@@ -144,10 +148,15 @@ fn leaving_visibility_cancels_nothing_in_either_language() {
             for light in [false, true] {
                 let ink = footer_ink(light);
                 let picking = picking_legend_faces(ink);
-                let (cancel, leave) = (&picking[0], &picking[4]);
-                let done = &clock_legend_faces(ink)[5];
+                let leave = &picking[0];
+                let cancel = &core_button_legends(ink)[0];
+                let said = match lang {
+                    Lang::Fr => "End",
+                    Lang::En => "Back",
+                };
+                let said = &slot_ui::prompt_legends(ink, said, "OK")[0];
                 let same = |f: &UndoFace| (f.w, &f.rgba) == (leave.w, &leave.rgba);
-                if same(cancel) || (lang == Lang::En && !same(done)) {
+                if same(cancel) || !same(said) {
                     wrong.push(format!("{lang:?} pixel={pixel} light={light}: {} px", leave.w));
                 }
             }

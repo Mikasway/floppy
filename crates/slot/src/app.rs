@@ -21,7 +21,7 @@ use slot_ui::{
     ClockFaces, ClockPicker, ClockRow, ClockScreen, Draw, FfState, GbShell, Guide, Hud, HudKind,
     Icon, LinkBadge, Millis, Placed, Polaroids, PowerChoice, QuickMenu, QuickMenuFaces, QuickRow,
     QuickValue, Refusal, Seats, Shelf, ShotMode, ShotViewer, SlotChrome, TexId, Toast, CART_W,
-    HINT_EDGE, HOP_LIFT, MOUTH_H, REPEAT_DELAY_MS, SHADOW_H, SHADOW_W, TURN_PAD,
+    HOP_LIFT, MOUTH_H, REPEAT_DELAY_MS, SHADOW_H, SHADOW_W, TURN_PAD,
 };
 
 use crate::art::jobs::{no_art_jobs, ArtEvent, ArtJob, ArtJobs};
@@ -198,16 +198,6 @@ const WRITE_LEAD: f32 = 0.10;
 const MARKER_GLOW: f32 = 0.45;
 const WRITE_SPAN: f32 = 0.80;
 pub const LINK_SCRIM: [f32; 4] = [0.0, 0.0, 0.0, 0.5];
-const LINK_LEGEND_GAP: f32 = 40.0;
-const LINK_LEGEND_EDGE: f32 = 0.0;
-
-fn link_keys_w(faces: &[(TexId, u32)]) -> f32 {
-    faces
-        .iter()
-        .map(|(_, w)| w.saturating_sub(HINT_EDGE) as f32)
-        .sum::<f32>()
-        + LINK_LEGEND_GAP * faces.len().saturating_sub(1) as f32
-}
 const LID_SHADOW_W: f32 = 168.0;
 const LID_SHADOW_H: f32 = 18.0;
 const LID_SHADOW_DROP: f32 = 27.1;
@@ -683,7 +673,7 @@ pub struct App {
     /// Whether the last scan found a game, hidden ones included.
     card_has_games: bool,
     empty_shelf_face: Option<(TexId, u32, u32)>,
-    picking_faces: Option<[[(TexId, u32); 10]; 2]>,
+    picking_faces: Option<[[(TexId, u32); 7]; 2]>,
     core_board_face: Option<TexId>,
     core_interior_face: Option<TexId>,
     core_lid_face: Option<TexId>,
@@ -696,8 +686,6 @@ pub struct App {
     core_gb_blank_chip_face: Option<TexId>,
     core_chip_shadow_face: Option<TexId>,
     core_legend_faces: [Vec<(TexId, u32)>; 2],
-    /// The ink of each footer legend face that a spread row may hold.
-    legend_inks: Vec<(TexId, slot_ui::LegendInk)>,
     game_menu: Option<GameMenu>,
     link_sprites: Option<LinkSprites>,
     link_shot: Option<TexId>,
@@ -740,7 +728,6 @@ pub struct App {
     left_stick: bool,
     controls: Controls,
     capture: Option<BindCapture>,
-    plugged_face: Option<TexId>,
     binding_faces: HashMap<String, [(TexId, u32, u32); 2]>,
     carousel: CarouselKeys,
     shortcuts: ShortcutKeys,
@@ -999,7 +986,7 @@ pub struct App {
     update_at: Millis,
     update_sounded: bool,
     update_faces: Vec<(TexId, u32, u32)>,
-    update_legends: Option<[(TexId, u32); 3]>,
+    update_legends: Option<[[(TexId, u32); 3]; 2]>,
     update_scene: Option<UpdateScene>,
     update_picker: Option<CorePicker>,
     update_seat_at: Option<Millis>,
@@ -1266,7 +1253,6 @@ impl App {
             core_gb_blank_chip_face: None,
             core_chip_shadow_face: None,
             core_legend_faces: [Vec::new(), Vec::new()],
-            legend_inks: Vec::new(),
             game_menu: None,
             link_sprites: None,
             link_shot: None,
@@ -1308,7 +1294,6 @@ impl App {
             left_stick: false,
             controls: Controls::default(),
             capture: None,
-            plugged_face: None,
             binding_faces: HashMap::new(),
             carousel: CarouselKeys::default(),
             shortcuts: ShortcutKeys::default(),
@@ -4331,7 +4316,7 @@ impl App {
     }
 
     /// The trophy counter's face when the wall shows it: not while picking or editing, when
-    /// the plugged slot and its legends take the footer. The series header leaves it room.
+    /// the legends take the footer. The series header leaves it room.
     pub fn shown_trophy_plate(&self) -> Option<(TexId, u32, u32)> {
         let editing = self.edit.is_some() && self.core_picker_shown().is_none();
         self.ach.plate_face().filter(|_| !editing)
@@ -4755,10 +4740,6 @@ impl App {
         self.studio_printer = Some(tex);
     }
 
-    pub fn set_plugged_face(&mut self, tex: TexId) {
-        self.plugged_face = Some(tex);
-    }
-
     pub fn capturing(&self) -> bool {
         self.capture.is_some()
     }
@@ -4923,13 +4904,8 @@ impl App {
             4
         };
         match self.reset_faces[..] {
-            [_, _, _, _, _, _, cancel, reset] => {
-                vec![
-                    self.reset_faces[at],
-                    self.reset_faces[at + 1],
-                    cancel,
-                    reset,
-                ]
+            [_, _, _, _, _, _, ref legends @ ..] if !legends.is_empty() => {
+                [&self.reset_faces[at..at + 2], legends].concat()
             }
             _ => Vec::new(),
         }
@@ -9434,7 +9410,7 @@ impl App {
                     canvas: self.canvas(),
                 }
                 .draw(out);
-                slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out);
+                draw_empty_slot(self.canvas(), self.slot_faces, out);
                 self.draw_clock_legends(picker, *from_menu, out);
                 return;
             }
@@ -9558,7 +9534,7 @@ impl App {
                     slot_ui::draw_series_header(self.canvas(), self.series_header, dim, out);
                 }
                 if self.edit.is_some() && self.core_picker_shown().is_none() {
-                    slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out);
+                    draw_empty_slot(self.canvas(), self.slot_faces, out);
                     self.draw_picking_legends(out);
                 } else {
                     draw_footer(
@@ -9582,7 +9558,8 @@ impl App {
                 }
                 if let Some(picker) = self.core_picker_shown() {
                     let lift = lift_of(picker.openness(self.now()));
-                    slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, lift, out);
+                    // The bar clears its gauge and its clock for the legends, and keeps its slot.
+                    slot_ui::draw_slot_front(self.canvas(), self.slot_faces, lift, out);
                 }
             }
             Phase::About => {
@@ -9841,16 +9818,8 @@ impl App {
         let start = out.len();
         let row = match &self.phase {
             Phase::Playing { cart } if self.footer > 0.0 => {
-                let row = self.in_game_menu_shown().or(self.footer_row);
-                match row.is_some_and(QuickRow::binds) {
-                    true => slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out),
-                    false => self.draw_seated_mouth(cart, out),
-                }
-                row
-            }
-            Phase::QuickMenu { row } if row.binds() => {
-                slot_ui::draw_plugged_slot(self.canvas(), self.plugged_face, 1.0, out);
-                Some(*row)
+                self.draw_seated_mouth(cart, out);
+                self.in_game_menu_shown().or(self.footer_row)
             }
             Phase::QuickMenu { row } => {
                 draw_empty_slot(self.canvas(), self.slot_faces, out);
@@ -9918,6 +9887,17 @@ impl App {
         .draw(out);
     }
 
+    /// The bar under a question or a message over the whole screen: the game seated in its slot
+    /// stays there.
+    fn draw_prompt_bar(&self, out: &mut Vec<Draw>) {
+        match self.seated_cart() {
+            Some(cart) => self.draw_seated_mouth(&cart.stem, out),
+            None => draw_empty_slot(self.canvas(), self.slot_faces, out),
+        }
+    }
+
+    /// A question over the whole screen: its lines, then the legends [`crate::prompt_faces`] ends
+    /// it with, on the bar every other screen has.
     fn draw_prompt(&self, faces: &[(TexId, u32, u32)], out: &mut Vec<Draw>) {
         out.push(Draw::Rect {
             x: 0.0,
@@ -9926,7 +9906,7 @@ impl App {
             h: self.canvas().h,
             colour: [0.0, 0.0, 0.0, 1.0],
         });
-        let [lines @ .., no, yes] = faces else {
+        let [lines @ .., no, yes, no_light, yes_light] = faces else {
             return;
         };
         let gaps = REPAIR_GAP * lines.len().saturating_sub(1) as u32;
@@ -9943,6 +9923,11 @@ impl App {
             });
             y += (h + REPAIR_GAP) as f32;
         }
+        self.draw_prompt_bar(out);
+        let (no, yes) = match self.light() {
+            true => (no_light, yes_light),
+            false => (no, yes),
+        };
         self.draw_side_legend((no.0, no.1), false, self.legend_y(), out);
         self.draw_side_legend((yes.0, yes.1), true, self.legend_y(), out);
     }
@@ -9976,11 +9961,13 @@ impl App {
             return;
         }
         if row.binds() {
-            let legends = match self.page_is_default(row) {
-                true => vec![back, clear, set],
-                false => vec![back, reset, clear, set],
+            // The short way out whether Reset is there or not: the word stays put when it comes.
+            let back = self.picking_faces.map_or(back, |f| f[self.light() as usize][0]);
+            let left = match self.page_is_default(row) {
+                true => &[back][..],
+                false => &[back, reset],
             };
-            self.draw_spread_legends(&legends, y, 1.0, out);
+            self.draw_legend_sides(left, &[clear, set], y, 1.0, out);
             return;
         }
         if row == QuickRow::AutoCollections && self.auto.list_open() {
@@ -10018,63 +10005,28 @@ impl App {
         };
         let [done, turn, page, edit, select, finish] = clock[self.light() as usize];
         let back = if from_menu { back } else { finish };
-        let legends = match (picker.highlighted(), picker.editing(), picker.row()) {
-            (Some(_), _, _) => vec![back, page, select],
-            (None, true, _) => vec![back, turn, done],
-            (None, false, ClockRow::Date | ClockRow::Time) => vec![back, edit],
-            (None, false, ClockRow::Zone) => vec![back, open],
-            (None, false, ClockRow::Clock | ClockRow::NetworkTime) => vec![back, change],
+        let right = match (picker.highlighted(), picker.editing(), picker.row()) {
+            (Some(_), _, _) => &[page, select][..],
+            (None, true, _) => &[turn, done],
+            (None, false, ClockRow::Date | ClockRow::Time) => &[edit],
+            (None, false, ClockRow::Zone) => &[open],
+            (None, false, ClockRow::Clock | ClockRow::NetworkTime) => &[change],
         };
-        self.draw_spread_legends(&legends, self.legend_y(), 1.0, out);
+        self.draw_legend_sides(&[back], right, self.legend_y(), 1.0, out);
     }
 
-    fn draw_spread_legends(
+    /// The legends on each side of the slot, left to right, all as opaque as one another.
+    fn draw_legend_sides(
         &self,
-        legends: &[(TexId, u32)],
+        left: &[(TexId, u32)],
+        right: &[(TexId, u32)],
         y: f32,
         alpha: f32,
         out: &mut Vec<Draw>,
     ) {
-        let alphas = vec![alpha; legends.len()];
-        self.draw_spread_legends_each(legends, y, &alphas, out);
-    }
-
-    fn draw_spread_legends_each(
-        &self,
-        legends: &[(TexId, u32)],
-        y: f32,
-        alphas: &[f32],
-        out: &mut Vec<Draw>,
-    ) {
-        let (widths, inks) = self.spread_inks(legends);
-        let room = self.canvas().w - 2.0 * LINK_LEGEND_EDGE;
-        let (xs, scale) = slot_ui::spread_xs(&widths, &inks, room);
-        for ((&(tex, w), &alpha), x) in legends.iter().zip(alphas).zip(xs) {
-            out.push(Draw::Tex {
-                x: LINK_LEGEND_EDGE + x,
-                y: y + (1.0 - scale) * MOUTH_H / 2.0,
-                w: w as f32 * scale,
-                h: MOUTH_H * scale,
-                tex,
-                alpha,
-            });
-        }
-    }
-
-    fn spread_inks(&self, legends: &[(TexId, u32)]) -> (Vec<u32>, Vec<Option<slot_ui::LegendInk>>) {
-        let widths = legends.iter().map(|l| l.1).collect();
-        let inks = legends
-            .iter()
-            .map(|l| self.legend_inks.iter().find(|i| i.0 == l.0).map(|i| i.1))
-            .collect();
-        (widths, inks)
-    }
-
-    /// Notes the ink of footer legend faces, so a spread row keeps their words apart.
-    pub fn note_legend_inks(&mut self, inks: impl IntoIterator<Item = (TexId, slot_ui::LegendInk)>) {
-        for (tex, ink) in inks {
-            self.legend_inks.retain(|i| i.0 != tex);
-            self.legend_inks.push((tex, ink));
+        for (side, legends) in [(false, left), (true, right)] {
+            let legends: Vec<_> = legends.iter().map(|l| (*l, alpha)).collect();
+            slot_ui::draw_legends(self.canvas(), &legends, side, y, out);
         }
     }
 
@@ -10110,43 +10062,58 @@ impl App {
             return;
         };
         let ink = self.light() as usize;
-        let [cancel, select, unselect, visibility, end, tick, untick, hide, show, shelf_key] = faces[ink];
+        let [leave, tick, untick, visibility, hide, show, _] = faces[ink];
         let Edit::Selecting { checked, .. } = edit;
         let shelf = self.shelf();
         let front_checked =
             shelf.carts.get(shelf.index).is_some_and(|c| edit.is_checked(c.platform, &c.stem));
+        let dim_unless = |enabled| if enabled { 1.0 } else { PICK_DIM_ALPHA };
+        // Nothing to check on a card with no game.
+        let check = (if front_checked { untick } else { tick }, dim_unless(!shelf.carts.is_empty()));
+        let side = |legends: &[_], right, out: &mut Vec<Draw>| {
+            slot_ui::draw_legends(self.canvas(), legends, right, self.legend_y(), out);
+        };
         if self.editing_visibility {
-            let dim_unless = |enabled| if enabled { 1.0 } else { PICK_DIM_ALPHA };
             let hidden = |game: &Recent| self.visibility.game_hidden(game.platform, &game.stem);
             let (to_show, to_hide) =
                 (checked.iter().any(hidden), checked.iter().any(|game| !hidden(game)));
-            let shelf_key = self.active_visibility_shelf().map(|_| shelf_key);
-            let mut legends = vec![end, if front_checked { untick } else { tick }];
-            // Both keys always work. Beside the shelf's own, a pixel style row on a 640 screen has
-            // room for one, and the bar says the same on every screen: Hide, unless there is
-            // nothing checked but hidden games to show again.
-            if to_hide || !to_show {
-                legends.push(hide);
+            // Both keys always work, and the bar has room for one: Hide, unless there is nothing
+            // checked but hidden games to show again.
+            let act = if to_show && !to_hide { show } else { hide };
+            side(&[(leave, 1.0), check], false, out);
+            side(&[(act, dim_unless(to_hide || to_show))], true, out);
+            // Start hides the shelf, not the games on it: its legend, too wide for the bar beside
+            // another, stands over the shelf. Where no shelf can be hidden, Show has the place
+            // when Hide has the bar. A series has its name there, and says Hide alone with a
+            // hidden game and a shown one both checked: a choice, the rule of the consoles'
+            // shelves, where Y shows the games again without a legend too.
+            let over = match self.active_visibility_shelf() {
+                Some(_) => Some(faces[0][6]),
+                None => (to_show && to_hide && !self.on_auto()).then_some(faces[0][5]),
+            };
+            let now = self.now();
+            let said = self.hud.toast_visible(now) || self.hud.visible(now);
+            if let Some(legend) = over {
+                // On a plate, any wallpaper may be under it. The words said there bring theirs,
+                // and have the place to themselves.
+                out.push(Draw::Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: self.canvas().w,
+                    h: slot_ui::PLATE_H,
+                    colour: self.hud.plate_under(now),
+                });
+                let y = slot_ui::PLATE_H / 2.0 - slot_ui::LEGEND_INK_MID;
+                if !said {
+                    slot_ui::draw_legends(self.canvas(), &[(legend, 1.0)], true, y, out);
+                }
             }
-            if to_show && (!to_hide || shelf_key.is_none()) {
-                legends.push(show);
-            }
-            legends.extend(shelf_key);
-            let mut alphas = vec![1.0; legends.len()];
-            alphas[1] = dim_unless(!shelf.carts.is_empty());
-            alphas[2] = dim_unless(to_hide || to_show);
-            self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
             return;
         }
-        let check = if front_checked { unselect } else { select };
-        let mut legends = vec![cancel, check];
-        // Nothing to select on a card with no game.
-        let mut alphas = vec![1.0, if shelf.carts.is_empty() { PICK_DIM_ALPHA } else { 1.0 }];
+        side(&[(leave, 1.0), check], false, out);
         if !self.kid_locked() {
-            legends.push(visibility);
-            alphas.push(1.0);
+            side(&[(visibility, 1.0)], true, out);
         }
-        self.draw_spread_legends_each(&legends, self.legend_y(), &alphas, out);
     }
 
     pub fn picked_count(&self) -> Option<usize> {
@@ -10154,25 +10121,12 @@ impl App {
         Some(checked.len())
     }
 
-    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 10]; 2]) {
+    pub fn set_picking_faces(&mut self, faces: [[(TexId, u32); 7]; 2]) {
         self.picking_faces = Some(faces);
     }
 
     fn draw_side_legend(&self, face: (TexId, u32), right: bool, y: f32, out: &mut Vec<Draw>) {
-        let seen = face.1.saturating_sub(HINT_EDGE) as f32;
-        let x = if right {
-            (self.canvas().w - LINK_LEGEND_EDGE - seen).round()
-        } else {
-            LINK_LEGEND_EDGE
-        };
-        out.push(Draw::Tex {
-            x,
-            y,
-            w: face.1 as f32,
-            h: MOUTH_H,
-            tex: face.0,
-            alpha: 1.0,
-        });
+        slot_ui::draw_legends(self.canvas(), &[(face, 1.0)], right, y, out);
     }
 
     fn chrome(&self, stem: &str, dim: f32, out: &mut Vec<Draw>) {
@@ -10548,9 +10502,8 @@ impl App {
             });
         }
 
-        let legends = &self.core_legend_faces[self.light() as usize];
-        if !legends.is_empty() {
-            self.draw_spread_legends(legends, self.legend_y(), lift, out);
+        if let [cancel, act @ ..] = &self.core_legend_faces[self.light() as usize][..] {
+            self.draw_legend_sides(&[*cancel], act, self.legend_y(), lift, out);
         }
     }
 
@@ -10638,58 +10591,13 @@ impl App {
             GameMenu::Unplug { .. } => (&[], &[]),
         };
         let (left, right) = (self.link_faces(left), self.link_faces(right));
-        let room = self.canvas().w - 2.0 * LINK_LEGEND_EDGE;
-        if link_keys_w(&left) + link_keys_w(&right) + LINK_LEGEND_GAP <= room {
-            self.draw_link_keys(&left, false, out);
-            self.draw_link_keys(&right, true, out);
-            return;
-        }
-        let all: Vec<(TexId, u32)> = left.into_iter().chain(right).collect();
-        let seen = |w: u32| w.saturating_sub(HINT_EDGE) as f32;
-        let gap = (room - all.iter().map(|(_, w)| seen(*w)).sum::<f32>())
-            / all.len().saturating_sub(1).max(1) as f32;
-        let mut x = LINK_LEGEND_EDGE;
-        for (tex, w) in all {
-            out.push(Draw::Tex {
-                x: x.round(),
-                y: self.legend_y(),
-                w: w as f32,
-                h: MOUTH_H,
-                tex,
-                alpha: 1.0,
-            });
-            x += seen(w) + gap;
-        }
+        self.draw_legend_sides(&left, &right, self.legend_y(), 1.0, out);
     }
 
     fn link_faces(&self, keys: &[LinkLegend]) -> Vec<(TexId, u32)> {
         keys.iter()
             .filter_map(|k| self.link_legend_faces.get(k.index()).copied())
             .collect()
-    }
-
-    fn draw_link_keys(&self, faces: &[(TexId, u32)], right: bool, out: &mut Vec<Draw>) {
-        if faces.is_empty() {
-            return;
-        }
-        let seen = |w: u32| w.saturating_sub(HINT_EDGE) as f32;
-        let total = link_keys_w(faces);
-        let mut x = if right {
-            (self.canvas().w - LINK_LEGEND_EDGE - total).round()
-        } else {
-            LINK_LEGEND_EDGE
-        };
-        for &(tex, w) in faces {
-            out.push(Draw::Tex {
-                x,
-                y: self.legend_y(),
-                w: w as f32,
-                h: MOUTH_H,
-                tex,
-                alpha: 1.0,
-            });
-            x += seen(w) + LINK_LEGEND_GAP;
-        }
     }
 
     fn auto_link(&self, stem: &str) -> Option<(&Cart, LinkKind)> {
@@ -11831,11 +11739,7 @@ impl App {
                 shift_down(&mut out[start..], canvas.inset_y());
             }
         }
-        if shown.closed_bar {
-            slot_ui::draw_plugged_slot(canvas, self.plugged_face, 1.0, out);
-        } else {
-            draw_empty_slot(canvas, self.slot_faces, out);
-        }
+        draw_empty_slot(canvas, self.slot_faces, out);
         if let (Some(scene), Some(tex)) = (&self.studio_scene, &self.studio_tex) {
             self.draw_apply_cart(scene, tex, true, out);
         }
@@ -11897,35 +11801,14 @@ impl App {
                 legends.retain(|l| *l != Legend::Write);
             }
         }
-        let n = legends.len();
-        let light = self.light();
-        if n <= 2 {
-            for (i, legend) in legends.iter().enumerate() {
-                if let Some(face) = self.studio_legends.get(&(*legend, i == 0, light)) {
-                    self.draw_side_legend(*face, i == 1, self.legend_y(), out);
-                }
-            }
-            return;
-        }
-        let faces: Vec<_> = legends
-            .iter()
-            .enumerate()
-            .filter_map(|(i, l)| self.studio_legends.get(&(*l, i < n / 2, light)).copied())
-            .collect();
-        let total: f32 = faces.iter().map(|f| f.1 as f32).sum();
-        let gap = (self.canvas().w - total) / (faces.len() + 1) as f32;
-        let mut x = gap;
-        for (tex, w) in faces {
-            out.push(Draw::Tex {
-                x: x.floor(),
-                y: self.legend_y(),
-                w: w as f32,
-                h: MOUTH_H,
-                tex,
-                alpha: 1.0,
-            });
-            x += w as f32 + gap;
-        }
+        // Back alone on the left, or two on each side.
+        let (left, right) = legends.split_at(legends.len().div_ceil(2));
+        let faces = |on: &[Legend], left: bool| -> Vec<_> {
+            let key = |l: &Legend| (*l, left, self.light());
+            on.iter().filter_map(|l| self.studio_legends.get(&key(l)).copied()).collect()
+        };
+        let (left, right) = (faces(left, true), faces(right, false));
+        self.draw_legend_sides(&left, &right, self.legend_y(), 1.0, out);
     }
 
     fn draw_studio_cart(&self, out: &mut Vec<Draw>) {
@@ -15282,7 +15165,7 @@ impl App {
                 alpha: 1.0,
             });
         }
-        let Some([cancel, install, _]) = self.update_legends else {
+        let Some([cancel, install, _]) = self.update_legends.map(|l| l[self.light() as usize]) else {
             return;
         };
         match self.update {
@@ -15437,7 +15320,8 @@ impl App {
             });
             y += (h + REPAIR_GAP) as f32;
         }
-        let Some([cancel, install, back]) = self.update_legends else {
+        self.draw_prompt_bar(out);
+        let Some([cancel, install, back]) = self.update_legends.map(|l| l[self.light() as usize]) else {
             return;
         };
         match self.update {
@@ -15509,7 +15393,8 @@ impl App {
         matches!(self.update, Some(UpdateState::Available(..)))
     }
 
-    pub fn set_update_legends(&mut self, legends: [(TexId, u32); 3]) {
+    /// Cancel, Install and Back, for the dark bar then for the light one.
+    pub fn set_update_legends(&mut self, legends: [[(TexId, u32); 3]; 2]) {
         self.update_legends = Some(legends);
     }
 

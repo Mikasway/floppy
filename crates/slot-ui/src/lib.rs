@@ -67,10 +67,8 @@ mod shell;
 mod shot_viewer;
 mod silhouette;
 mod slot_chrome;
-mod spread;
-pub use spread::{
-    legend_ink, spread_xs, LegendInk, BUTTON_LEAD, MIN_LEGEND_GAP, MIN_WORD_GAP,
-};
+mod legend_row;
+pub use legend_row::{draw_legends, LEGEND_MARGIN};
 mod socket_label;
 #[cfg(feature = "nds")]
 pub use box_screen::BoxScreen;
@@ -154,7 +152,7 @@ pub use guide::{
 };
 pub use hud::{
     badge_at, ff_badge, footer_ink, low_badge_at, FfState, Hud, HudKind, LinkBadge, Millis, ALARM_BAND_H,
-    HUD_ICON_PX, HUD_INK, HUD_MS, LINK_HOST_INK, LINK_JOIN_INK, PLATE_H,
+    HUD_ICON_PX, HUD_INK, HUD_MS, LINK_HOST_INK, LINK_JOIN_INK, PLATE, PLATE_H,
 };
 pub use icon::{badge_face, check_face, CHECK_INK, CHECK_SHADE, heart_face, icon_box, icon_face, warm_fonts, Badge, Icon};
 pub use keyboard::{
@@ -188,13 +186,13 @@ pub use power_menu::{
 pub use list_parts::LabelCuts;
 pub use quick_menu::{
     clock_legend_faces, core_button_legends, delete_legends, draw_menu_ground,
-    fetch_choice_legends, fetch_legends, fetch_skip_legend, link_button_legends,
+    fetch_choice_legends, fetch_legends, fetch_skip_legend, leave_word, link_button_legends,
     picking_legend_faces, print_stop_legend, prompt_legends, quick_description_face,
     quick_label_face, quick_legend_faces, quick_name_face, quick_placeholder_face,
     quick_label_cuts, quick_list_label_cuts, quick_list_label_face, quick_name_cuts,
     quick_pointer_face, quick_row_top, quick_row_top_at, quick_scroll, quick_value_cuts,
     quick_value_face,
-    quick_warning_value_face, quick_window, repair_legends, small_prompt_legends, studio_legend,
+    quick_warning_value_face, quick_window, repair_legends, reset_word, small_prompt_legends, studio_legend,
     update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll,
     QuickValue, StudioGlyph, LEGEND_INK_MID, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
 };
@@ -216,7 +214,7 @@ pub use shot_viewer::{
 };
 pub use silhouette::{gb_silhouette, silhouette, GbShell};
 pub use slot_chrome::{
-    band_y, draw_empty_slot, draw_plugged_slot, draw_slot_back, draw_slot_front, draw_slot_title,
+    band_y, draw_empty_slot, draw_slot_back, draw_slot_front, draw_slot_title,
     ease, edge, housing, opening, recess, seated_rect, slot_name_y, SlotChrome, ALERT_PX, LIP_H,
     MOUTH_H, MOUTH_W,
 };

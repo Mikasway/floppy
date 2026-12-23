@@ -9,6 +9,7 @@ use slot_ui::{
 };
 
 use crate::app::{App, NetLegends, PairFaces, PairView};
+use crate::prompt_faces::prompt_faces;
 use crate::networks::{Line, SCANNING_MESSAGE, WIFI_OFF_MESSAGE};
 
 #[derive(PartialEq)]
@@ -168,8 +169,9 @@ impl NetworkSync {
             disconnect: word("Disconnect"),
             forget: word("Forget"),
         });
-        let [no, yes] = prompt_legends(footer_ink(false), "Cancel", "Forget");
-        self.forget = [menu_face("Forget"), no, yes].iter().map(&mut up).collect();
+        let ask = |ink| prompt_legends(ink, "Cancel", "Forget");
+        let forget = prompt_faces(vec![menu_face("Forget")], ask);
+        self.forget = forget.iter().map(&mut up).collect();
         app.set_forget_faces(self.forget.clone());
     }
 
@@ -301,7 +303,7 @@ impl NetworkSync {
         let pool = &mut self.pool;
         let mut at = 0;
         let canvas = app.canvas();
-        let tex = keyboard_faces(kb, canvas).upload(|f| {
+        let tex = keyboard_faces(kb, canvas, app.light()).upload(|f| {
             let id = match pool.get(at) {
                 Some(&id) => {
                     compositor.update_texture(id, f.w, f.h, &f.rgba);

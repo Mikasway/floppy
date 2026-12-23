@@ -261,9 +261,6 @@ msgstr "Vérifiez l'accès internet du réseau."
 msgid "Checking for updates"
 msgstr "Recherche de mises à jour"
 
-msgid "Choose"
-msgstr "Choisir"
-
 msgid "City"
 msgstr "Ville"
 
@@ -271,7 +268,7 @@ msgid "Classic"
 msgstr "Classique"
 
 msgid "Clear"
-msgstr "Effacer"
+msgstr "Vider"
 
 msgid "Clock"
 msgstr "Horloge"
@@ -344,6 +341,9 @@ msgstr "Étiquette perso"
 
 msgid "Custom Shell"
 msgstr "Coque perso"
+
+msgid "Core"
+msgstr "Puce"
 
 msgid "Dark"
 msgstr "Sombre"
@@ -810,9 +810,6 @@ msgstr "Réparation de la carte SD"
 msgid "Reset"
 msgstr "Réinitialiser"
 
-msgid "Reset All"
-msgstr "Réinitialiser"
-
 msgid "Reset all controls?"
 msgstr "Réinitialiser toutes les commandes ?"
 
@@ -827,6 +824,9 @@ msgstr "Redémarrer"
 
 msgid "Restarting"
 msgstr "Redémarrage"
+
+msgid "Restore"
+msgstr "Défaut"
 
 msgid "Resume"
 msgstr "Reprendre"
@@ -900,8 +900,8 @@ msgstr "Captures"
 msgid "Scroll"
 msgstr "Défiler"
 
-msgid "Select"
-msgstr "Sélectionner"
+msgid "See-Through"
+msgstr "Transparent"
 
 msgid "SELECT"
 msgstr "SELECT"
@@ -913,7 +913,7 @@ msgid "Server"
 msgstr "Serveur"
 
 msgid "Set"
-msgstr "Régler"
+msgstr "Lier"
 
 msgid "Set Automatically"
 msgstr "Régler automatiquement"
@@ -1104,9 +1104,6 @@ msgstr "Annuler la réinit."
 msgid "Undo Save"
 msgstr "Annuler sauvegarde"
 
-msgid "Unselect"
-msgstr "Désélectionner"
-
 msgid "Visibility"
 msgstr "Visibilité"
 
@@ -1126,10 +1123,10 @@ msgid "End"
 msgstr "Fin"
 
 msgid "Check"
-msgstr "Cocher"
+msgstr "Choix"
 
 msgid "Uncheck"
-msgstr "Décocher"
+msgstr "Ôter"
 
 msgid "Reveal"
 msgstr "Montrer"

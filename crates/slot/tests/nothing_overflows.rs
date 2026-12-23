@@ -5,24 +5,28 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, write_hack_header, CLOCK_IS_SET};
-use slot::app::{App, LinkRow};
+use slot::app::{App, LinkRow, NetLegends};
+use slot::auto_collections::AutoListFaces;
 use slot::fetch_art::choice_xs;
 use slot::fetch_faces::example_faces;
 use slot::invite_card::{line_one_face, NO_NAME};
 use slot::kid_prompt::kid_prompt_faces;
 use slot::link_screen::{LinkSprites, Sprite};
 use slot::studio::{Row, Screen};
-use slot::studio_faces::LEGENDS;
+use slot::prompt_faces::prompt_faces;
+use slot::studio_faces::legends;
+use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Core, Language, SlotState};
+use slot_store::{write_slot_state, Appearance, Core, Language, Platform, SlotState, StateRing};
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::{
     fetch_choice_legends, footer_ink, keyboard_faces, link_art, link_button_legends,
-    menu_detail_face, menu_face, quick_legend_faces, studio_legend, text, CartFace, Draw,
-    QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace, MOUTH_H, MOUTH_W,
+    menu_detail_face, menu_face, prompt_legends, quick_legend_faces, studio_legend, text, CartFace,
+    Draw, QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace, HINT_EDGE, MOUTH_H, MOUTH_W,
 };
 use tempfile::TempDir;
 
@@ -32,6 +36,11 @@ const PORT_HALF: f32 = 47.0;
 fn turn() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
     LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+thread_local! {
+    /// The theme the next console boots in.
+    static THEME: Cell<Appearance> = const { Cell::new(Appearance::Dark) };
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -72,6 +81,7 @@ fn booted(look: Look) -> (TempDir, App) {
                 Lang::En => Language::English,
             },
             language_picked: true,
+            appearance: THEME.with(Cell::get),
             ..SlotState::default()
         },
     )
@@ -157,6 +167,7 @@ impl Faces {
                     top: y + t as f32 * ky,
                     right: x + r as f32 * kx,
                     bottom: y + b as f32 * ky,
+                    scale: kx.max(ky),
                 })
             })
             .collect()
@@ -183,6 +194,7 @@ struct Ink {
     top: f32,
     right: f32,
     bottom: f32,
+    scale: f32,
 }
 
 /// What is off the screen, over another text, or in the middle `bar` of the bottom strip.
@@ -277,7 +289,7 @@ fn a_keyboard_has_the_footer_to_itself() {
                 assert_eq!(kb.help(), help, "{row:?}");
                 measured += 1;
                 let mut n = 0;
-                let tex = keyboard_faces(kb, a.canvas()).upload(|f| {
+                let tex = keyboard_faces(kb, a.canvas(), a.light()).upload(|f| {
                     n += 1;
                     let face = UndoFace {
                         rgba: f.rgba.clone(),
@@ -287,6 +299,7 @@ fn a_keyboard_has_the_footer_to_itself() {
                     faces.up(format!("keyboard {n}"), face)
                 });
                 a.set_keyboard_tex(Some(tex));
+                a.set_slot_faces(TexId::from_raw(SLOT_BACK), TexId::from_raw(SLOT_FRONT));
                 wait(&mut a, 800);
                 let mut foot = faces.drawn(&a);
                 for i in foot
@@ -296,6 +309,16 @@ fn a_keyboard_has_the_footer_to_itself() {
                     wrong.push(format!("{row:?}, help {help}: off the screen: {i:?}"));
                 }
                 foot.retain(|i| i.top >= 480.0 - MOUTH_H);
+                for i in foot.iter().filter(|_| !help) {
+                    let edge = i.left.min(look.w as f32 - i.right);
+                    let air = (look.w as f32 / 2.0 - i.right).max(i.left - look.w as f32 / 2.0) - MOUTH_W / 2.0;
+                    if edge < EDGE || air < AIR {
+                        wrong.push(format!("{row:?}: {edge} px from the edge, {air} px from the slot"));
+                    }
+                }
+                if !help && !slot_is_drawn(&a) {
+                    wrong.push(format!("{row:?}: no slot on the bar"));
+                }
                 let found = overflows(&foot, look, Some(MOUTH_W / 2.0));
                 wrong.extend(
                     found
@@ -318,7 +341,7 @@ fn the_colour_code_names_two_buttons_clear_of_the_slot() {
     in_every_look(|look| {
         let (_d, mut a) = booted(look);
         let mut faces = Faces::default();
-        for (legend, glyph, word) in LEGENDS {
+        for (legend, glyph, word) in legends() {
             for (left, light) in [(true, false), (false, false), (true, true), (false, true)] {
                 let face = studio_legend(glyph, word, footer_ink(light), left);
                 let w = face.w;
@@ -341,7 +364,7 @@ fn the_colour_code_names_two_buttons_clear_of_the_slot() {
         let inks = faces.drawn(&a);
         let mut wrong = overflows(&inks, look, Some(MOUTH_W / 2.0));
         let names: Vec<&str> = inks.iter().map(|i| i.name.as_str()).collect();
-        if names != ["Back", "Reset"] {
+        if names != ["Back", slot_ui::reset_word()] {
             wrong.push(format!("the footer names {names:?}"));
         }
         wrong
@@ -590,4 +613,441 @@ fn a_console_with_no_server_reads_as_one_to_set_up() {
         }
         vec![format!("{said:?}, not {want:?}")]
     });
+}
+
+// ----- the footer ---------------------------------------------------------------------------
+
+/// The bar's two layers, wherever they are drawn.
+const SLOT_BACK: usize = 40_000;
+const SLOT_FRONT: usize = 40_001;
+/// The least a legend keeps from the screen's edge, and from the slot.
+const EDGE: f32 = 14.0;
+const AIR: f32 = 3.0;
+
+const DARK: &str = "dark";
+const LIGHT: &str = "light";
+
+/// Every footer legend of the console, handed to the app as it hands them itself: the ones for
+/// the dark bar named [`DARK`], the ones for the light bar [`LIGHT`].
+fn dress(a: &mut App) -> Faces {
+    let mut faces = Faces::default();
+    let id = TexId::from_raw;
+    a.set_slot_faces(id(SLOT_BACK), id(SLOT_FRONT));
+    let mut both = |what: &dyn Fn([u8; 3]) -> Vec<UndoFace>| {
+        [(DARK, false), (LIGHT, true)].map(|(name, light)| {
+            let set = faces.all(name, what(footer_ink(light)));
+            set.into_iter().map(|(tex, w, _)| (tex, w)).collect::<Vec<_>>()
+        })
+    };
+    fn pick<const N: usize>(set: &[Vec<(TexId, u32)>; 2]) -> [[(TexId, u32); N]; 2] {
+        [0, 1].map(|i| std::array::from_fn(|k| set[i][k]))
+    }
+    let menu = pick(&both(&|ink| quick_legend_faces(ink).into()));
+    a.set_quick_menu_faces(QuickMenuFaces {
+        labels: vec![[(id(1), 200, 40); 2]; QuickRow::ALL.len()],
+        label_cuts: Vec::new(),
+        pointer: (id(2), 32, 48),
+        values: vec![[(id(3), 60, 40); 2]; QuickValue::ALL.len()],
+        legend: menu[0],
+        legend_light: menu[1],
+        descriptions: [(id(4), 300, 44); 2],
+    });
+    a.set_clock_legend_faces(pick(&both(&|ink| slot_ui::clock_legend_faces(ink).into())));
+    a.set_picking_faces(pick(&both(&|ink| slot_ui::picking_legend_faces(ink).into())));
+    let [dark, light] = both(&slot_ui::core_button_legends);
+    a.set_core_legend_faces(dark, light);
+    let fetch: [[(TexId, u32); 6]; 2] = pick(&both(&|ink| {
+        let [cancel, _, start] = fetch_choice_legends(ink);
+        let [done, _] = prompt_legends(ink, "Done", "");
+        let none = || UndoFace { rgba: vec![0; 4], w: 1, h: 1 };
+        vec![
+            cancel,
+            none(),
+            slot_ui::fetch_legends(ink),
+            done,
+            slot_ui::fetch_skip_legend(ink),
+            start,
+        ]
+    }));
+    a.set_fetch_legends(fetch);
+    let mut right = |word: &'static str| {
+        let [one] = [0].map(|_| pick::<1>(&both(&|ink| {
+            let [_, yes] = prompt_legends(ink, "Back", word);
+            vec![yes]
+        })));
+        one.map(|o| o[0])
+    };
+    let net = ["Join", "Scan", "Connect", "Retry", "Disconnect", "Forget"].map(&mut right);
+    let cancel = pick::<1>(&both(&|ink| {
+        let [no, _] = prompt_legends(ink, "Cancel", "Join");
+        vec![no]
+    }))
+    .map(|o| o[0]);
+    let [join, scan, connect, retry, disconnect, forget] = net;
+    a.set_network_legends(NetLegends {
+        join,
+        scan,
+        cancel,
+        connect,
+        retry,
+        disconnect,
+        forget,
+    });
+    let tick = pick(&both(&|ink| prompt_legends(ink, "Back", "Tick").into()));
+    a.set_auto_list_faces(AutoListFaces {
+        legends: Some(tick),
+        ..AutoListFaces::default()
+    });
+    for (legend, glyph, word) in legends() {
+        for left in [true, false] {
+            let set = pick::<1>(&both(&|ink| vec![studio_legend(glyph, word, ink, left)]));
+            for (light, [face]) in [false, true].into_iter().zip(set) {
+                a.set_studio_legend((legend, left, light), face);
+            }
+        }
+    }
+    dress_prompts(a, &mut faces);
+    faces
+}
+
+/// The questions that fill the screen, and the update's legends.
+fn dress_prompts(a: &mut App, faces: &mut Faces) {
+    let mut ask = |lines: usize, legends: &dyn Fn([u8; 3]) -> [UndoFace; 2]| {
+        let mut set = prompt_faces(Vec::new(), legends);
+        let light = set.split_off(2);
+        let mut all = vec![(TexId::from_raw(5), 300, 30); lines];
+        all.extend(faces.all(DARK, set));
+        all.extend(faces.all(LIGHT, light));
+        all
+    };
+    a.set_kid_faces(ask(4, &|ink| prompt_legends(ink, "Cancel", "Turn On")));
+    a.set_repair_faces(ask(2, &slot_ui::repair_legends));
+    a.set_forget_faces(ask(1, &|ink| prompt_legends(ink, "Cancel", "Forget")));
+    a.set_reset_faces(ask(6, &|ink| prompt_legends(ink, "Cancel", "Reset")));
+    a.set_delete_faces(ask(2, &slot_ui::delete_legends));
+    a.set_update_legends([(DARK, false), (LIGHT, true)].map(|(name, light)| {
+        let set = faces.all(name, slot_ui::update_legends(footer_ink(light)).into());
+        std::array::from_fn(|i| (set[i].0, set[i].1))
+    }));
+}
+
+fn slot_is_drawn(a: &App) -> bool {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    [SLOT_BACK, SLOT_FRONT].into_iter().all(|layer| {
+        out.iter().any(|d| match *d {
+            Draw::Tex { y, h, tex, alpha, .. } | Draw::Part { y, h, tex, alpha, .. } => {
+                tex == TexId::from_raw(layer) && y == 480.0 - MOUTH_H && h == MOUTH_H && alpha == 1.0
+            }
+            _ => false,
+        })
+    })
+}
+
+/// What is wrong with the footer on show: its margins, the slot and the air round it, the scale
+/// and the ink of its legends. `count` legends are expected in the strip.
+fn footer_faults(a: &App, faces: &Faces, look: Look, count: usize) -> Vec<String> {
+    let mut wrong = Vec::new();
+    let mut foot = faces.drawn(a);
+    foot.retain(|i| i.bottom > 480.0 - MOUTH_H);
+    foot.sort_by(|a, b| a.left.total_cmp(&b.left));
+    if foot.len() != count {
+        wrong.push(format!("{} legends, not {count}", foot.len()));
+    }
+    let want = [DARK, LIGHT][usize::from(a.light())];
+    let (from, to) = (
+        look.w as f32 / 2.0 - MOUTH_W / 2.0,
+        look.w as f32 / 2.0 + MOUTH_W / 2.0,
+    );
+    for i in &foot {
+        let name = i.name.split(' ').next().unwrap_or_default();
+        if name != want {
+            wrong.push(format!("the {name} ink on the {want} bar"));
+        }
+        let edge = i.left.min(look.w as f32 - i.right);
+        if edge < EDGE {
+            wrong.push(format!("{edge} px from the edge"));
+        }
+        let air = (from - i.right).max(i.left - to);
+        if air < AIR {
+            wrong.push(format!("{air} px from the slot"));
+        }
+        if i.scale != 1.0 {
+            wrong.push(format!("drawn at {} times its size", i.scale));
+        }
+    }
+    for pair in foot.windows(2) {
+        let gap = pair[1].left - pair[0].right;
+        if gap < 10.0 {
+            wrong.push(format!("two legends {gap} px apart"));
+        }
+    }
+    if !slot_is_drawn(a) {
+        wrong.push("no slot in the bar".into());
+    }
+    wrong
+}
+
+type Opened = (TempDir, App);
+
+fn on_shelf(look: Look, more: impl FnOnce(&mut App)) -> Opened {
+    let (d, mut a) = booted(look);
+    more(&mut a);
+    (d, a)
+}
+
+fn changed_key(a: &mut App, page: &[QuickRow]) {
+    open_at(a, page);
+    press(a, Btn::X);
+}
+
+fn in_visibility(a: &mut App) {
+    common::hold(a, Btn::Select, 800);
+    common::through(a, Btn::Select);
+}
+
+/// The first line of a network page whose label starts with `label`.
+fn to_line(a: &mut App, label: &str) {
+    for _ in 0..20 {
+        let page = a.network_screen().expect("no network page");
+        if page.lines[page.selected].label.starts_with(label) {
+            return;
+        }
+        press(a, Btn::Down);
+    }
+    panic!("no line {label}");
+}
+
+fn in_networks(a: &mut App, line: Option<&str>) {
+    connect(a);
+    open_at(a, &[QuickRow::System, QuickRow::Wifi, QuickRow::Networks]);
+    press(a, Btn::A);
+    wait(a, 1_500);
+    if let Some(label) = line {
+        to_line(a, label);
+        press(a, Btn::A);
+        wait(a, 1_500);
+    }
+}
+
+/// The update's answer, once it has been asked for.
+struct Answer(Option<UpdateEvent>);
+
+impl UpdateJobs for Answer {
+    fn ask(&mut self, _job: UpdateJob) {}
+    fn take(&mut self) -> Option<UpdateEvent> {
+        self.0.take()
+    }
+}
+
+fn offer() -> UpdateEvent {
+    UpdateEvent::Available(vec![Release {
+        kind: Kind::Slot,
+        running: "1.0.0".into(),
+        version: "99.0.0".into(),
+        url: "https://example.invalid/slot.zip".into(),
+        sha256: [0; 32],
+        size: 1,
+    }])
+}
+
+fn updating(a: &mut App, answer: UpdateEvent) {
+    connect(a);
+    a.set_update_jobs(Box::new(Answer(None)));
+    open_at(a, &[QuickRow::System, QuickRow::CheckUpdates]);
+    press(a, Btn::A);
+    a.set_update_jobs(Box::new(Answer(Some(answer))));
+    wait(a, 1_500);
+    assert!(a.update_shown());
+}
+
+fn hexed(a: &mut App, keys: &[Btn]) {
+    a.apply(Action::SelectTap);
+    wait(a, 1_000);
+    while a.studio().and_then(|s| s.row()) != Some(Row::Color) {
+        press(a, Btn::Down);
+    }
+    for btn in keys {
+        press(a, *btn);
+    }
+}
+
+fn clock_at(a: &mut App, downs: usize, keys: &[Btn]) {
+    open_at(a, &[QuickRow::System, QuickRow::DateTime]);
+    press(a, Btn::A);
+    for _ in 0..downs {
+        press(a, Btn::Down);
+    }
+    for btn in keys {
+        press(a, *btn);
+    }
+}
+
+/// Every screen with a footer that is reached by one path, and how many legends it shows.
+fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
+    use QuickRow as Q;
+    let shortcuts = [Q::Controls, Q::Shortcuts, Q::ScSave];
+    let shelf_keys = [Q::Controls, Q::ControlsShelf, Q::ShelfFinish];
+    let buttons = [Q::Controls, Q::ControlsInGame, Q::GameUp];
+    let collections = [Q::Controls, Q::ControlsCollections, Q::CollPrev];
+    let hex = [Btn::A, Btn::Right, Btn::Right, Btn::A];
+    vec![
+        ("the menu", 2, on_shelf(look, |a| open_at(a, &[Q::General]))),
+        ("a page", 2, on_shelf(look, |a| open_at(a, &[Q::General, Q::Theme]))),
+        ("a row with no key", 1, on_shelf(look, |a| open_at(a, &shelf_keys))),
+        ("shortcuts", 3, on_shelf(look, |a| open_at(a, &shortcuts))),
+        ("changed shortcuts", 4, on_shelf(look, |a| changed_key(a, &shortcuts))),
+        ("buttons", 3, on_shelf(look, |a| open_at(a, &buttons))),
+        ("changed buttons", 4, on_shelf(look, |a| changed_key(a, &buttons))),
+        ("collection keys", 3, on_shelf(look, |a| open_at(a, &collections))),
+        ("the reset question", 2, on_shelf(look, |a| {
+            changed_key(a, &shortcuts);
+            press(a, Btn::Y);
+            assert!(a.reset_prompt());
+        })),
+        ("the Kid Mode question", 2, on_shelf(look, |a| {
+            open_at(a, &[Q::General, Q::KidMode]);
+            press(a, Btn::Right);
+            assert!(a.kid_prompt().is_some());
+        })),
+        ("a message", 1, on_shelf(look, |a| {
+            open_at(a, &[Q::Network, Q::Server]);
+            press(a, Btn::A);
+            assert!(a.update_shown());
+        })),
+        ("the networks", 2, on_shelf(look, |a| in_networks(a, None))),
+        ("the scan", 2, on_shelf(look, |a| in_networks(a, Some("Scan")))),
+        ("a network", 2, on_shelf(look, |a| {
+            in_networks(a, Some("Home"));
+            to_line(a, "Disconnect");
+        })),
+        ("the forget question", 2, on_shelf(look, |a| {
+            in_networks(a, Some("Home"));
+            to_line(a, "Forget");
+            press(a, Btn::A);
+            assert!(a.forget_prompt().is_some());
+        })),
+        ("the collections' list", 2, on_shelf(look, |a| {
+            open_at(a, &[Q::General, Q::AutoCollections]);
+            press(a, Btn::A);
+        })),
+        ("the update's offer", 2, on_shelf(look, |a| updating(a, offer()))),
+        ("about", 2, on_shelf(look, |a| {
+            open_at(a, &[Q::System, Q::About]);
+            press(a, Btn::A);
+        })),
+        ("the clock", 2, on_shelf(look, |a| clock_at(a, 0, &[]))),
+        ("the date", 2, on_shelf(look, |a| clock_at(a, 1, &[]))),
+        ("the date being set", 3, on_shelf(look, |a| clock_at(a, 1, &[Btn::A]))),
+        ("the time being set", 3, on_shelf(look, |a| clock_at(a, 2, &[Btn::A]))),
+        ("the cities", 3, on_shelf(look, |a| clock_at(a, 3, &[Btn::A]))),
+        ("picking", 3, on_shelf(look, |a| common::hold(a, Btn::Select, 800))),
+        ("one picked", 3, on_shelf(look, |a| {
+            common::hold(a, Btn::Select, 800);
+            common::through(a, Btn::A);
+        })),
+        ("visibility", 3, on_shelf(look, in_visibility)),
+        ("visibility, one checked", 3, on_shelf(look, |a| {
+            in_visibility(a);
+            common::through(a, Btn::A);
+        })),
+        ("visibility, one hidden", 3, on_shelf(look, |a| {
+            in_visibility(a);
+            for btn in [Btn::A, Btn::X, Btn::A] {
+                common::through(a, btn);
+            }
+        })),
+        ("the choice of core", 3, on_shelf(look, |a| {
+            let id = TexId::from_raw;
+            a.set_core_part_faces(vec![id(6); 9], vec![id(6); 9], id(6), id(6));
+            press(a, Btn::Start);
+            a.set_core_board_faces(id(6), id(6));
+            for _ in 0..90 {
+                a.update(1.0 / 60.0);
+            }
+            assert!(a.core_picker().is_some());
+        })),
+        ("the shell", 2, on_shelf(look, |a| {
+            a.apply(Action::SelectTap);
+            wait(a, 1_000);
+        })),
+        ("its own colour", 4, on_shelf(look, |a| hexed(a, &hex))),
+        ("its code", 2, on_shelf(look, |a| hexed(a, &[&hex[..], &[Btn::Y]].concat()))),
+        ("the choice of art", 2, on_shelf(look, |a| {
+            connect(a);
+            a.set_art_jobs(slot::art::jobs::no_art_jobs());
+            a.open_fetch_art();
+        })),
+        ("the menu over a game", 2, {
+            let (d, mut a) = seated(look);
+            a.apply(Action::QuickMenu);
+            for _ in 0..60 {
+                a.update(1.0 / 60.0);
+            }
+            assert!(a.in_game_menu().is_some());
+            (d, a)
+        }),
+        ("a deleted state", 2, {
+            let (d, mut a) = seated(look);
+            let states = StateRing::new(d.path(), Platform::Gba, Core::Gpsp, "Emerald");
+            states.push(&[0; 64], b"png", "2026-08-09_00-00-00").unwrap();
+            a.apply(Action::Polaroids);
+            press(&mut a, Btn::Y);
+            assert!(a.delete_prompt());
+            (d, a)
+        }),
+    ]
+}
+
+#[test]
+fn every_footer_leaves_the_same_mark() {
+    in_every_look(|look| {
+        let mut wrong = Vec::new();
+        // The theme changes the ink, not the places: one width tells.
+        let themes = match look.w {
+            640 => &[Appearance::Dark, Appearance::Light][..],
+            _ => &[Appearance::Dark],
+        };
+        for &theme in themes {
+            THEME.with(|t| t.set(theme));
+            for (name, count, (_d, mut a)) in footed_screens(look) {
+                assert_eq!(a.light(), theme.light());
+                let faces = dress(&mut a);
+                let found = footer_faults(&a, &faces, look, count);
+                wrong.extend(found.into_iter().map(|e| format!("{theme:?}, {name}: {e}")));
+            }
+        }
+        THEME.with(|t| t.set(Appearance::Dark));
+        wrong
+    });
+}
+
+/// The rows a face's word paints: what is left of it past its button.
+fn word_rows(face: &UndoFace, button: u32, button_first: bool) -> u32 {
+    let xs = match button_first {
+        true => button..face.w,
+        false => 0..face.w - button - HINT_EDGE,
+    };
+    let lit = |x: u32, y: u32| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0;
+    let rows: Vec<u32> = (0..face.h).filter(|y| xs.clone().any(|x| lit(x, *y))).collect();
+    rows[rows.len() - 1] + 1 - rows[0]
+}
+
+#[test]
+fn a_pixel_legend_is_twelve_pixels_tall_and_centred_on_its_button() {
+    let _turn = turn();
+    std::env::remove_var("SLOT_LANG");
+    set_lang(Lang::En);
+    text::set_pixel(true);
+    for light in [false, true] {
+        let ink = footer_ink(light);
+        let button = studio_legend(slot_ui::StudioGlyph::A, "", ink, true).w;
+        // White letters drop a shadow one font pixel down.
+        let want = if light { 12 } else { 14 };
+        for (word, first) in [("BACK", true), ("OPEN", false), ("DELETE", false)] {
+            let face = studio_legend(slot_ui::StudioGlyph::A, word, ink, first);
+            assert_eq!(word_rows(&face, button - HINT_EDGE, first), want, "{word}");
+        }
+    }
+    text::set_pixel(false);
 }
