@@ -9915,25 +9915,29 @@ impl App {
         }
     }
 
-    /// A question over the whole screen: its lines, then the legends [`crate::prompt_faces`] ends
-    /// it with, on the bar every other screen has.
-    fn draw_prompt(&self, faces: &[(TexId, u32, u32)], out: &mut Vec<Draw>) {
-        out.push(Draw::Rect {
-            x: 0.0,
-            y: 0.0,
-            w: self.canvas().w,
-            h: self.canvas().h,
-            colour: [0.0, 0.0, 0.0, 1.0],
-        });
-        let [lines @ .., no, yes, no_light, yes_light] = faces else {
-            return;
-        };
+    /// The lines of a question or of a message over the whole screen, and the bar under them: on
+    /// black, or in the pixel style in the messages' frame over the menus' ground.
+    fn draw_question(&self, lines: &[(TexId, u32, u32)], out: &mut Vec<Draw>) {
+        let canvas = self.canvas();
         let gaps = REPAIR_GAP * lines.len().saturating_sub(1) as u32;
         let total = lines.iter().map(|l| l.2).sum::<u32>() + gaps;
-        let mut y = ((self.canvas().h as u32).saturating_sub(total) / 2) as f32;
+        let mut y = if slot_ui::text::pixel() {
+            slot_ui::draw_menu_ground(canvas, self.menu_ground(), out);
+            let widest = lines.iter().map(|l| l.1).max().unwrap_or(0);
+            slot_ui::draw_middle_frame(canvas, widest as f32, total as f32, out)
+        } else {
+            out.push(Draw::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: canvas.w,
+                h: canvas.h,
+                colour: [0.0, 0.0, 0.0, 1.0],
+            });
+            ((canvas.h as u32).saturating_sub(total) / 2) as f32
+        };
         for &(tex, w, h) in lines {
             out.push(Draw::Tex {
-                x: self.canvas().centred(w as f32).floor(),
+                x: canvas.centred(w as f32).floor(),
                 y,
                 w: w as f32,
                 h: h as f32,
@@ -9943,6 +9947,15 @@ impl App {
             y += (h + REPAIR_GAP) as f32;
         }
         self.draw_prompt_bar(out);
+    }
+
+    /// A question over the whole screen: its lines, then the legends [`crate::prompt_faces`] ends
+    /// it with, on the bar every other screen has.
+    fn draw_prompt(&self, faces: &[(TexId, u32, u32)], out: &mut Vec<Draw>) {
+        let [lines @ .., no, yes, no_light, yes_light] = faces else {
+            return;
+        };
+        self.draw_question(lines, out);
         let (no, yes) = match self.light() {
             true => (no_light, yes_light),
             false => (no, yes),
@@ -15319,29 +15332,7 @@ impl App {
     }
 
     fn draw_update_prompt(&self, out: &mut Vec<Draw>) {
-        out.push(Draw::Rect {
-            x: 0.0,
-            y: 0.0,
-            w: self.canvas().w,
-            h: self.canvas().h,
-            colour: [0.0, 0.0, 0.0, 1.0],
-        });
-        let lines = &self.update_faces;
-        let gaps = REPAIR_GAP * lines.len().saturating_sub(1) as u32;
-        let total = lines.iter().map(|l| l.2).sum::<u32>() + gaps;
-        let mut y = ((self.canvas().h as u32).saturating_sub(total) / 2) as f32;
-        for &(tex, w, h) in lines {
-            out.push(Draw::Tex {
-                x: self.canvas().centred(w as f32).floor(),
-                y,
-                w: w as f32,
-                h: h as f32,
-                tex,
-                alpha: 1.0,
-            });
-            y += (h + REPAIR_GAP) as f32;
-        }
-        self.draw_prompt_bar(out);
+        self.draw_question(&self.update_faces, out);
         let Some([cancel, install, back]) = self.update_legends.map(|l| l[self.light() as usize]) else {
             return;
         };

@@ -2,7 +2,9 @@ use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{BLUE_LIGHT_MAX, BRIGHTNESS_MAX, DIM_MAX, SUNLIGHT_MAX, VOLUME_MAX};
 
 use crate::icon::icon_box;
-use crate::toast::{alarm_rect, toast_band, toast_lines, toast_rect_lines};
+use crate::message_frame::{draw_message_frame, FRAME_BORDER, FRAME_SIDE, TOP_FRAME_H, TOP_FRAME_Y};
+use crate::text::pixel;
+use crate::toast::{alarm_rect, toast_band, toast_ink_width, toast_lines, toast_rect_lines};
 use crate::{Badge, Icon, Toast};
 
 pub type Millis = u64;
@@ -56,6 +58,14 @@ pub(crate) const FILL: [f32; 4] = [
     1.0,
 ];
 
+/// The pixel style's gauge: a cube a step, two pixels apart, or one plain bar.
+const CUBES_W: f32 = 178.0;
+const CUBES_H: f32 = 12.0;
+const CUBE_GAP: f32 = 2.0;
+const CUBE_OFF: [f32; 4] = [0x3a as f32 / 255.0, 0x3a as f32 / 255.0, 0x42 as f32 / 255.0, 1.0];
+/// From a toast's band to the middle of its frame.
+const TOAST_DROP: f32 = TOP_FRAME_Y + FRAME_BORDER / 2.0;
+
 #[derive(Copy, Clone, Default, PartialEq, Eq, Debug)]
 pub enum HudKind {
     #[default]
@@ -88,6 +98,15 @@ impl HudKind {
             HudKind::Volume => VOLUME_MAX,
             HudKind::Rewind => 100,
             HudKind::Sunlight => SUNLIGHT_MAX,
+        }
+    }
+
+    /// The cubes of its gauge: one a press. None for the rewind, which runs on.
+    fn cubes(self) -> Option<u8> {
+        match self {
+            HudKind::Rewind => None,
+            HudKind::Volume => Some(VOLUME_MAX / 5),
+            other => Some(other.max()),
         }
     }
 }
@@ -161,6 +180,7 @@ pub struct Hud {
     ff: FfState,
     said: Option<(Toast, Millis)>,
     said_lines: usize,
+    said_w: f32,
     alarm: Option<Millis>,
     alarm_toast: Option<Toast>,
     alarm_file: bool,
@@ -197,6 +217,7 @@ impl Hud {
     pub fn toast_saying(&mut self, toast: Toast, said: &str, now: Millis) {
         self.said = Some((toast, now));
         self.said_lines = toast_lines(toast, said);
+        self.said_w = toast_ink_width(toast, said);
     }
 
     pub fn hush(&mut self) {
@@ -328,7 +349,13 @@ impl Hud {
     pub fn draw(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
         let alpha = self.alpha(now);
         let toast = self.toast_alpha(now);
-        if alpha > 0.0 || toast > 0.0 {
+        if pixel() {
+            if toast > 0.0 {
+                self.draw_toast(canvas, now, out);
+            } else if alpha > 0.0 {
+                self.draw_cubes(canvas, alpha, out);
+            }
+        } else if alpha > 0.0 || toast > 0.0 {
             out.push(Draw::Rect {
                 x: 0.0,
                 y: 0.0,
@@ -368,14 +395,17 @@ impl Hud {
         let (true, Some(tex)) = (alpha > 0.0, self.notice_face) else {
             return;
         };
-        out.push(Draw::Rect {
-            x: 0.0,
-            y: (canvas.h - ALARM_BAND_H) / 2.0,
-            w: canvas.w,
-            h: ALARM_BAND_H,
-            colour: faded(NOTICE_BAND, alpha),
-        });
         let (x, y, w, h) = crate::launch_notice_rect(canvas);
+        match pixel() {
+            true => draw_message_frame(band_frame(canvas, w), None, alpha, out),
+            false => out.push(Draw::Rect {
+                x: 0.0,
+                y: (canvas.h - ALARM_BAND_H) / 2.0,
+                w: canvas.w,
+                h: ALARM_BAND_H,
+                colour: faded(NOTICE_BAND, alpha),
+            }),
+        }
         out.push(Draw::Tex {
             x,
             y,
@@ -415,6 +445,45 @@ impl Hud {
         });
     }
 
+    fn draw_cubes(&self, canvas: Canvas, alpha: f32, out: &mut Vec<Draw>) {
+        let (icon_w, icon_h) = icon_box(HUD_ICON_PX);
+        let (icon_w, icon_h) = (icon_w as f32, icon_h as f32);
+        let w = 2.0 * FRAME_SIDE + icon_w + ICON_GAP + CUBES_W;
+        let left = canvas.centred(w).round();
+        draw_message_frame((left, TOP_FRAME_Y, w, TOP_FRAME_H), None, alpha, out);
+        let middle = TOP_FRAME_Y + TOP_FRAME_H / 2.0;
+        let x = left + FRAME_SIDE;
+        if let Some(tex) = self.icon() {
+            out.push(Draw::Tex {
+                x,
+                y: (middle - icon_h / 2.0).round(),
+                w: icon_w,
+                h: icon_h,
+                tex,
+                alpha,
+            });
+        }
+        let x = x + icon_w + ICON_GAP;
+        let y = middle - CUBES_H / 2.0;
+        let mut bar = |x: f32, y: f32, w: f32, colour| {
+            out.push(Draw::Rect { x, y, w, h: CUBES_H, colour: faded(colour, alpha) })
+        };
+        const SHADE: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+        let Some(cubes) = self.kind.cubes() else {
+            bar(x + CUBE_GAP, y + CUBE_GAP, CUBES_W, SHADE);
+            bar(x, y, CUBES_W, CUBE_OFF);
+            return bar(x, y, (CUBES_W * self.fraction()).round(), FILL);
+        };
+        let pitch = (CUBES_W + CUBE_GAP) / f32::from(cubes);
+        // A step begun is a cube lit: only silence, or the lowest light, leaves none.
+        let lit = (self.fraction() * f32::from(cubes)).ceil() as u8;
+        for cube in 0..cubes {
+            let x = x + f32::from(cube) * pitch;
+            bar(x + CUBE_GAP, y + CUBE_GAP, pitch - CUBE_GAP, SHADE);
+            bar(x, y, pitch - CUBE_GAP, if cube < lit { FILL } else { CUBE_OFF });
+        }
+    }
+
     fn place_badge(&self, canvas: Canvas, tex: TexId, out: &mut Vec<Draw>) {
         let (w, h) = icon_box(HUD_ICON_PX);
         let (w, h) = (w as f32, h as f32);
@@ -430,18 +499,21 @@ impl Hud {
     }
 
     fn draw_alarm(&self, canvas: Canvas, age: Millis, out: &mut Vec<Draw>) {
-        out.push(Draw::Rect {
-            x: 0.0,
-            y: (canvas.h - ALARM_BAND_H) / 2.0,
-            w: canvas.w,
-            h: ALARM_BAND_H,
-            colour: pulse(age),
-        });
         let alarm = self.alarm_toast.unwrap_or(Toast::CardUnwritable);
+        let (x, y, w, h) = alarm_rect(canvas, alarm, self.alarm_file);
+        match pixel() {
+            true => draw_message_frame(band_frame(canvas, w), Some(pulse(age)), 1.0, out),
+            false => out.push(Draw::Rect {
+                x: 0.0,
+                y: (canvas.h - ALARM_BAND_H) / 2.0,
+                w: canvas.w,
+                h: ALARM_BAND_H,
+                colour: pulse(age),
+            }),
+        }
         let Some(tex) = self.toasts.get(alarm.index()).copied() else {
             return;
         };
-        let (x, y, w, h) = alarm_rect(canvas, alarm, self.alarm_file);
         out.push(Draw::Tex {
             x,
             y,
@@ -467,7 +539,14 @@ impl Hud {
         let Some((said, _)) = self.said else {
             return;
         };
-        let (x, y, w, h) = toast_rect_lines(canvas, said, self.said_lines);
+        let (x, mut y, w, h) = toast_rect_lines(canvas, said, self.said_lines);
+        if pixel() {
+            let frame_w = self.said_w + 2.0 * FRAME_SIDE;
+            let frame_h = toast_band(self.said_lines) + FRAME_BORDER;
+            let rect = (canvas.centred(frame_w), TOP_FRAME_Y, frame_w, frame_h);
+            draw_message_frame(rect, None, alpha, out);
+            y += TOAST_DROP;
+        }
         out.push(Draw::Tex {
             x,
             y,
@@ -506,6 +585,12 @@ impl Hud {
             None => 0.0,
         }
     }
+}
+
+/// The frame of the alarm and of the notice: the band's height, around a face `w` wide.
+fn band_frame(canvas: Canvas, w: f32) -> (f32, f32, f32, f32) {
+    let w = w + 2.0 * (FRAME_SIDE - FRAME_BORDER);
+    (canvas.centred(w), (canvas.h - ALARM_BAND_H) / 2.0, w, ALARM_BAND_H)
 }
 
 fn fade(shown: Millis, now: Millis) -> f32 {
