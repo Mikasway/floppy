@@ -380,6 +380,17 @@ pub fn toast_lines(toast: Toast, said: &str) -> usize {
     text::label_font().map_or(1, |font| layout_for(font, toast, said).lines.len().max(1))
 }
 
+/// The words' own width with the icon beside them, for a frame that fits them.
+pub fn toast_ink_width(toast: Toast, said: &str) -> f32 {
+    let Some(font) = text::label_font() else {
+        return 0.0;
+    };
+    let layout = layout_for(font, toast, said);
+    let words = layout.lines.iter().map(|l| lettering::width(font, &layout, l));
+    let icon = toast.icon().and_then(|i| icon_coverage(i, TOAST_ICON_PX));
+    words.fold(0.0, f32::max) + icon.map_or(0.0, |(_, w, _)| (w + ICON_GAP) as f32)
+}
+
 pub fn toast_band(lines: usize) -> f32 {
     PLATE_H + TOAST_H as f32 * lines.saturating_sub(1) as f32
 }

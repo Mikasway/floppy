@@ -1,6 +1,7 @@
 use slot_gfx::{Canvas, Draw, TexId, OUT_W};
 
 use crate::hud::{FILL, HUD_INK, TRACK};
+use crate::message_frame::{draw_message_frame, FRAME_MARGIN, FRAME_PAD, FRAME_SIDE};
 use crate::plate::UndoFace;
 use crate::{lettering, text};
 
@@ -78,18 +79,27 @@ pub struct RebuildScreen {
 }
 
 impl RebuildScreen {
-    pub fn draw(&self, canvas: Canvas, out: &mut Vec<Draw>) {
-        out.push(Draw::Rect {
-            x: 0.0,
-            y: 0.0,
-            w: canvas.w,
-            h: canvas.h,
-            colour: [0.0, 0.0, 0.0, 1.0],
-        });
+    /// On black, or in the pixel style in the messages' frame over the menus' `ground`.
+    pub fn draw(&self, canvas: Canvas, ground: Option<crate::MenuGround>, out: &mut Vec<Draw>) {
         let height = |line: Option<(TexId, u32, u32)>, gap: f32| {
             line.map_or(0.0, |(_, _, h)| h as f32 + gap)
         };
         let stack = height(self.title, TITLE_GAP) + BAR_H + height(self.count, COUNT_GAP);
+        if text::pixel() {
+            crate::draw_menu_ground(canvas, ground, out);
+            let widest = self.title.map_or(BAR_W, |t| BAR_W.max(t.1 as f32));
+            let w = (widest + 2.0 * FRAME_SIDE).min(canvas.w - 2.0 * FRAME_MARGIN);
+            let h = stack + 2.0 * (FRAME_PAD + 4.0);
+            draw_message_frame((canvas.centred(w), (canvas.h - h) / 2.0, w, h), None, 1.0, out);
+        } else {
+            out.push(Draw::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: canvas.w,
+                h: canvas.h,
+                colour: [0.0, 0.0, 0.0, 1.0],
+            });
+        }
         let x = canvas.centred(BAR_W);
         let y = canvas.h / 2.0 - stack / 2.0 + height(self.title, TITLE_GAP);
         let centred = |(tex, w, h): (TexId, u32, u32), top: f32| Draw::Tex {

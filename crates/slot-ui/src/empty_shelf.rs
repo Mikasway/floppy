@@ -54,6 +54,9 @@ pub fn empty_shelf_face(lines: &[&str]) -> UndoFace {
 /// In the middle of the wall, above the slot bar.
 pub fn draw_empty_shelf(canvas: Canvas, (tex, w, h): (TexId, u32, u32), out: &mut Vec<Draw>) {
     let (w, h) = (w as f32, h as f32);
+    if crate::text::pixel() {
+        crate::message_frame::draw_middle_frame(canvas, w, h, out);
+    }
     out.push(Draw::Tex {
         x: canvas.centred(w).round(),
         y: ((canvas.h - MOUTH_H - h) / 2.0).round(),

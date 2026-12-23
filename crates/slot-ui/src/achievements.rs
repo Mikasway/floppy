@@ -4,6 +4,7 @@
 
 use crate::draw::{Canvas, Draw, TexId};
 use crate::icon::{check_gold, CHECK_LIGHT, CHECK_RIM};
+use crate::message_frame::{draw_message_frame, FRAME_BORDER};
 use crate::network_menu::{net_row_top, net_window};
 use crate::lettering::{self, Size};
 use crate::plate::{old_word, title_word, UndoFace, HUD_SCALE};
@@ -602,15 +603,23 @@ pub fn unlock_popup_face(badge: &UndoFace, title: &str, detail: &str, max_w: u32
     let unit = HUD_SCALE as i32;
     let fixed = 1 + 3 + (BADGE_PX as i32 / unit) + 4 + 3 + 1;
     let room = (max_w as i32 / unit - fixed).max(8) as u32 * HUD_SCALE;
-    let title = fitted(title, PLATE_INK, room, old_word);
-    let detail = fitted(detail, PLATE_SHADOW, room, small_word);
+    // In the pixel style the words are read on the messages' dark frame, drawn under the face.
+    let framed = crate::text::pixel();
+    let (ink, faint) = match framed {
+        true => (crate::hud::HUD_INK, LOCK_INK),
+        false => (PLATE_INK, PLATE_SHADOW),
+    };
+    let title = fitted(title, ink, room, old_word);
+    let detail = fitted(detail, faint, room, small_word);
     let text_w = (title.w.max(detail.w) / HUD_SCALE) as i32;
     let text_h = (title.h + detail.h) as i32 / unit;
     let inner = text_h.max(BADGE_PX as i32 / unit);
     let w = fixed + text_w;
     let h = 1 + 2 + inner + 2 + 1;
     let mut art = Art::new(w as u32, h as u32);
-    draw_plate(&mut art, 0, 0, w, h);
+    if !framed {
+        draw_plate(&mut art, 0, 0, w, h);
+    }
     let badge_y = 3 + (inner - BADGE_PX as i32 / unit) / 2;
     art.stamp(badge, 4, badge_y);
     let tx = 4 + BADGE_PX as i32 / unit + 4;
@@ -671,7 +680,14 @@ pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &m
     if shown <= 0.0 {
         return;
     }
-    let y = -(h as f32) + (h as f32 + TROPHY_EDGE) * shown;
+    let framed = crate::text::pixel();
+    let hidden = h as f32 + if framed { FRAME_BORDER } else { 0.0 };
+    let y = -hidden + (hidden + TROPHY_EDGE) * shown;
+    if framed {
+        let (w, h) = (w as f32 + 2.0 * FRAME_BORDER, h as f32 + 2.0 * FRAME_BORDER);
+        let rect = (canvas.centred(w), y.round() - FRAME_BORDER, w, h);
+        draw_message_frame(rect, None, 1.0, out);
+    }
     out.push(Draw::Tex {
         x: canvas.centred(w as f32).round(),
         y: y.round(),

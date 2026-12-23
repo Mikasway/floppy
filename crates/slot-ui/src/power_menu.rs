@@ -83,7 +83,7 @@ fn heading_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
     UndoFace { rgba, w, h: MENU_H }
 }
 
-const DETAIL_PX: f32 = 20.0;
+pub(crate) const DETAIL_PX: f32 = 20.0;
 const DETAIL_H: u32 = 28;
 
 pub fn menu_detail_face(label: &str) -> UndoFace {

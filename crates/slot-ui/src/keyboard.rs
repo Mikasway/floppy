@@ -879,13 +879,16 @@ pub fn draw_keyboard(
     out: &mut Vec<Draw>,
 ) {
     if kb.help() {
-        out.push(Draw::Rect {
-            x: 0.0,
-            y: 0.0,
-            w: canvas.w,
-            h: canvas.h,
-            colour: [0.0, 0.0, 0.0, 1.0],
-        });
+        match crate::text::pixel() {
+            true => draw_menu_ground(canvas, ground, out),
+            false => out.push(Draw::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: canvas.w,
+                h: canvas.h,
+                colour: [0.0, 0.0, 0.0, 1.0],
+            }),
+        }
         let (title, back) = (faces.help_title.0, (faces.help_back.0, faces.help_back.1));
         return draw_help_screen(canvas, Some(title), Some(back), Some(faces.help), out);
     }
