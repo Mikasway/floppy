@@ -225,6 +225,10 @@ fn overflows(inks: &[Ink], look: Look, bar: Option<f32>) -> Vec<String> {
     wrong
 }
 
+/// The pointer of the menus' rows, and the one of the lists in smaller letters.
+const POINTER: usize = 2;
+const NAME_POINTER: usize = 8;
+
 fn menu_faces(a: &mut App, faces: &mut Faces) {
     let id = TexId::from_raw;
     let mut legend = |light: bool| {
@@ -234,12 +238,13 @@ fn menu_faces(a: &mut App, faces: &mut Faces) {
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: vec![[(id(1), 200, 40); 2]; QuickRow::ALL.len()],
         label_cuts: Vec::new(),
-        pointer: (id(2), 32, 48),
+        pointer: (id(POINTER), 32, 48),
         values: vec![[(id(3), 60, 40); 2]; QuickValue::ALL.len()],
         legend: legend(false),
         legend_light: legend(true),
         descriptions: [(id(4), 300, 44); 2],
         language_heading: (id(7), 200, 40),
+        name_pointer: (id(NAME_POINTER), 32, 48),
     });
 }
 
@@ -647,12 +652,13 @@ fn dress(a: &mut App) -> Faces {
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: vec![[(id(1), 200, 40); 2]; QuickRow::ALL.len()],
         label_cuts: Vec::new(),
-        pointer: (id(2), 32, 48),
+        pointer: (id(POINTER), 32, 48),
         values: vec![[(id(3), 60, 40); 2]; QuickValue::ALL.len()],
         legend: menu[0],
         legend_light: menu[1],
         descriptions: [(id(4), 300, 44); 2],
         language_heading: (id(7), 200, 40),
+        name_pointer: (id(NAME_POINTER), 32, 48),
     });
     a.set_clock_legend_faces(pick(&both(&|ink| slot_ui::clock_legend_faces(ink).into())));
     a.set_picking_faces(pick(&both(&|ink| slot_ui::picking_legend_faces(ink).into())));
@@ -830,6 +836,60 @@ fn in_networks(a: &mut App, line: Option<&str>) {
         press(a, Btn::A);
         wait(a, 1_500);
     }
+}
+
+/// The networks and the collections are named in smaller letters than the menus: the pointer
+/// beside them is theirs.
+#[test]
+fn the_lists_in_small_letters_wear_their_own_pointer() {
+    in_every_look(|look| {
+        let pair = [(TexId::from_raw(9), 100, 40); 2];
+        let mut wrong = Vec::new();
+        let mut points = |a: &App, what: &str, want: usize| {
+            let mut out = Vec::new();
+            a.draw(&mut out);
+            for id in [POINTER, NAME_POINTER] {
+                let drawn = out
+                    .iter()
+                    .filter(|d| matches!(**d, Draw::Tex { tex, .. } if tex == TexId::from_raw(id)))
+                    .count();
+                if drawn != usize::from(id == want) {
+                    wrong.push(format!("{what}: the pointer {id} is drawn {drawn} times"));
+                }
+            }
+        };
+        let (_d, mut a) = booted(look);
+        let _faces = dress(&mut a);
+        in_networks(&mut a, None);
+        let line = slot_ui::NetLine {
+            label: pair,
+            cuts: Default::default(),
+            value: None,
+            lock: false,
+            bars: None,
+        };
+        a.set_network_faces(vec![line; 6], None);
+        points(&a, "networks", NAME_POINTER);
+
+        let (_d, mut a) = booted(look);
+        let _faces = dress(&mut a);
+        open_at(&mut a, &[QuickRow::General, QuickRow::AutoCollections]);
+        points(&a, "a page", POINTER);
+        press(&mut a, Btn::A);
+        let line = slot_ui::CheckLine {
+            label: pair,
+            cuts: Default::default(),
+            count: pair,
+            on: false,
+        };
+        a.set_auto_list_faces(AutoListFaces {
+            lines: vec![line; 6],
+            boxes: Some([pair; 2]),
+            legends: None,
+        });
+        points(&a, "collections", NAME_POINTER);
+        wrong
+    });
 }
 
 /// The update's answer, once it has been asked for.

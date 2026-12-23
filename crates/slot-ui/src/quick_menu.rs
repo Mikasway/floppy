@@ -2133,6 +2133,8 @@ pub struct QuickMenuFaces {
     pub descriptions: [(TexId, u32, u32); 2],
     /// The heading over the first choice of a language, never a row: `heading_face("Language")`.
     pub language_heading: (TexId, u32, u32),
+    /// The pointer of the networks and the collections: [`quick_name_pointer_face`].
+    pub name_pointer: (TexId, u32, u32),
 }
 
 pub struct QuickMenu<'a> {
@@ -2365,8 +2367,8 @@ pub struct MenuGround {
 
 pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Vec<Draw>) {
     let (w, h) = (canvas.w, canvas.h);
-    // As dark as over a game in the pixel style: the grey of a row not chosen keeps 4.5 to 1 on
-    // the brightest wallpaper.
+    // As dark as over a game in the pixel style, whose grey rows shade down to a fainter grey:
+    // on a white wallpaper they keep 3.4 to 1 over the letter, 4.5 on its top row.
     let scrim = if text::pixel() { GAME_SCRIM } else { GROUND_SCRIM };
     match ground {
         Some(ground) => {

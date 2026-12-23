@@ -61,6 +61,7 @@ fn faces() -> QuickMenuFaces {
         legend_light: legend,
         descriptions: [(id(410), 300, 44), (id(411), 340, 44)],
         language_heading: (id(412), 200, 40),
+        name_pointer: (id(701), 32, 48),
     }
 }
 

@@ -1031,6 +1031,7 @@ fn fake_faces(a: &mut App) {
         ],
         descriptions: [(id(410), 300, 44), (id(411), 340, 44)],
         language_heading: (id(412), 200, 40),
+        name_pointer: (id(701), 32, 48),
     });
     a.set_quick_clock_faces((id(500), 150, 40), (id(501), 150, 40));
     a.set_clock_legend_faces(
@@ -1547,6 +1548,7 @@ fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize
         ],
         descriptions: [(id(410), 300, 44), (id(411), 340, 44)],
         language_heading: (id(412), 200, 40),
+        name_pointer: (id(701), 32, 48),
     });
     let mut checked = 0;
     for page in [

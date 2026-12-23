@@ -69,3 +69,12 @@ fn a_title_is_edged_so_it_reads_on_a_white_wallpaper() {
     }
     assert_eq!(lost, 0, "white pixels right against the wallpaper");
 }
+
+/// The lines of the empty shelf wear one dark edge, like a title: a second one round the first
+/// would make them two pixels wider.
+#[test]
+fn the_empty_shelf_is_edged_once() {
+    let line = "Copy games into the Games folder";
+    let face = slot_ui::empty_shelf_face(&["No games", line]);
+    assert_eq!(face.w, title_line_face(line).w);
+}

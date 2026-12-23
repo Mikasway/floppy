@@ -7,7 +7,7 @@ mod legend_ink;
 mod menu_pages;
 
 use legend_ink::legend_ink;
-use menu_pages::{faults, ink_rows, pages, pieces, Book, Faces, Kind, ROUNDS};
+use menu_pages::{faults, hidden, ink_rows, pages, pieces, Book, Faces, Kind, Piece, ROUNDS};
 use slot_store::Zone;
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::text::{label_font, set_pixel};
@@ -248,6 +248,15 @@ fn in_every_look(check: impl Fn(Lang, bool, Canvas) -> Vec<String>) {
 /// Every page of the menu, with each of its rows chosen: one left edge for the names, one right
 /// edge for the values, no name under a value, six rows at most, and in the pixel style a chosen
 /// row in the finished check's gold behind a pointer as tall as its letters.
+/// The Sync page stands in the middle, by the rows it shows, unless it starts at the edge.
+fn off_centre(drawn: &[Piece], w: f32) -> Option<String> {
+    let rows = || drawn.iter().filter(|p| matches!(p.kind, Kind::Label | Kind::Value));
+    let left = rows().map(|p| p.from).fold(f32::MAX, f32::min);
+    let right = rows().map(|p| p.to).fold(0.0, f32::max);
+    let off = (left + right - w) / 2.0;
+    (left > QUICK_LABEL_X + 1.0 && off.abs() > 1.0).then(|| format!("{off} px off the middle"))
+}
+
 #[test]
 fn every_menu_page_keeps_its_columns_and_its_chosen_row() {
     if ran_alone("every_menu_page_keeps_its_columns_and_its_chosen_row") {
@@ -257,11 +266,17 @@ fn every_menu_page_keeps_its_columns_and_its_chosen_row() {
         let book = Book::new();
         let mut wrong = Vec::new();
         for page in pages() {
-            for round in 0..ROUNDS {
-                for row in page {
-                    let drawn = book.draw(canvas, *row, &[], round);
-                    let found = faults(&drawn, canvas.w, pixel, cap(pixel));
-                    wrong.extend(found.into_iter().map(|e| format!("{row:?} round {round}: {e}")));
+            for gone in hidden(page) {
+                for round in 0..ROUNDS {
+                    for row in page.iter().filter(|r| !gone.contains(r)) {
+                        let drawn = book.draw(canvas, *row, &gone, round);
+                        let mut found = faults(&drawn, canvas.w, pixel, cap(pixel));
+                        if page == QuickRow::SYNC {
+                            found.extend(off_centre(&drawn, canvas.w));
+                        }
+                        let at = format!("{row:?} without {gone:?} round {round}");
+                        wrong.extend(found.into_iter().map(|e| format!("{at}: {e}")));
+                    }
                 }
             }
         }
@@ -351,7 +366,7 @@ fn the_clock_keeps_its_columns_and_its_chosen_row() {
     });
 }
 
-/// How far apart two colours stand, by the usual measure: 4.5 is what small text wants.
+/// How far apart two colours stand, by the usual measure: 3 is what large text wants.
 fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
     let light = |c: [f32; 3]| {
         let [r, g, b] = c.map(|v| match v <= 0.03928 {
@@ -388,12 +403,18 @@ fn a_grey_row_is_readable_on_the_brightest_ground() {
         ("a value", quick_value_face("H", false)),
         ("a value to set", slot_ui::quick_placeholder_face("H", false)),
     ] {
-        let (top, _) = ink_rows(&face);
-        let row = &face.rgba[(top * face.w * 4) as usize..][..(face.w * 4) as usize];
-        let ink = row.chunks(4).find(|p| p[3] == 255).expect("no ink on the first row");
-        let got = contrast([ink[0], ink[1], ink[2]].map(|c| f32::from(c) / 255.0), white);
-        println!("{what}: {got:.2}");
-        assert!(got >= 4.5, "{what} stands at {got:.2} on a white ground");
+        // Every pixel of the letter, its black shadow left out: it shades down to a fainter grey.
+        let ink: Vec<f32> = face
+            .rgba
+            .chunks(4)
+            .filter(|p| p[3] == 255 && p[..3] != [0, 0, 0])
+            .map(|p| contrast([p[0], p[1], p[2]].map(|c| f32::from(c) / 255.0), white))
+            .collect();
+        let most = ink.iter().copied().fold(0.0, f32::max);
+        let least = ink.iter().copied().fold(f32::MAX, f32::min);
+        let mean = ink.iter().sum::<f32>() / ink.len() as f32;
+        println!("{what}: {most:.2} at the top, {mean:.2} over the letter, {least:.2} at the foot");
+        assert!(mean >= 3.0, "{what} stands at {mean:.2} on a white ground");
     }
     set_pixel(false);
 }

@@ -1138,7 +1138,6 @@ impl Frontend {
         app.set_kid_faces(kid);
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
-        app.set_name_pointer_face(name_pointer);
         app.set_quick_menu_faces(QuickMenuFaces {
             labels,
             label_cuts: faces.quick_label_cuts,
@@ -1148,6 +1147,7 @@ impl Frontend {
             legend_light,
             descriptions,
             language_heading,
+            name_pointer,
         });
         app.set_core_part_faces(sockets, chips, blank, shadow);
         app.set_core_gb_part_faces(gb_sockets, gb_chips, gb_blank);

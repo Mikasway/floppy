@@ -236,6 +236,7 @@ fn menu_faces(faces: &mut Faces) -> QuickMenuFaces {
         legend_light,
         descriptions,
         language_heading,
+        name_pointer: pointer,
     }
 }
 

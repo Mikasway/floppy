@@ -62,6 +62,8 @@ pub struct Piece {
     pub top: f32,
     pub bottom: f32,
     pub colours: BTreeSet<[u8; 3]>,
+    /// Its first letter to its last.
+    pub whole: bool,
 }
 
 /// The rows an opaque face shows ink on, first and past the last.
@@ -113,6 +115,7 @@ pub fn pieces(faces: &Faces, out: &[Draw]) -> Vec<Piece> {
                 top: y + face.rows.0 as f32 * sy,
                 bottom: y + face.rows.1 as f32 * sy,
                 colours: face.colours.clone(),
+                whole: first <= pad && last >= face.w - pad,
             })
         })
         .collect()
@@ -129,6 +132,23 @@ pub fn pages() -> Vec<&'static [QuickRow]> {
     all
 }
 
+/// What each page hides in turn: nothing, then what it hides once linked, paired or signed in
+/// and before.
+pub fn hidden(page: &[QuickRow]) -> Vec<Vec<QuickRow>> {
+    let but = |kept: &[QuickRow]| page.iter().filter(|r| !kept.contains(r)).copied().collect();
+    let mut all = vec![Vec::new()];
+    if page == QuickRow::SYNC {
+        all.extend([but(&QuickRow::SYNC_LINKED), QuickRow::SYNC_LINKED.to_vec()]);
+    } else if page == QuickRow::ROMM {
+        all.extend([but(&QuickRow::ROMM_SETUP), but(&QuickRow::ROMM_PAIRED)]);
+    } else if page == QuickRow::RA {
+        all.extend([but(&QuickRow::RA_SIGNED_IN), but(&[QuickRow::RaSignIn])]);
+    } else if page == QuickRow::MAIN || page == QuickRow::NETWORK {
+        all.push(page[1..3].to_vec());
+    }
+    all
+}
+
 /// What the rows of a page say on their right, one round after another.
 pub const ROUNDS: usize = 5;
 
@@ -138,7 +158,7 @@ fn said(row: QuickRow) -> &'static [&'static str] {
     match row {
         Q::DateTime => &["AUG 12 2026 8:53 PM", "SEP 30 20:53"],
         Q::Wallpaper | Q::BootScreen => &["Une capture au nom bien trop long pour tenir ici.png", "Floppy"],
-        Q::Wifi | Q::Networks => &["Livebox-de-la-maison-du-fond-5G", "Not Connected", "Off"],
+        Q::Wifi | Q::Networks => &["WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW", "Livebox-de-la-maison-du-fond-5G", "Not Connected", "Off"],
         Q::Romm => &["OFFLINE", "SETUP", "ONLINE"],
         Q::RommServer | Q::RommPairedServer => &["romm.exemple-tres-lo...", "Not Set"],
         Q::RommPort => &["65535"],
@@ -184,6 +204,7 @@ impl Book {
             legend_light: legend,
             descriptions: [(TexId::from_raw(90_001), 300, 44); 2],
             language_heading: faces.up(Kind::Heading, "Language", heading_face("Language")),
+            name_pointer: (TexId::from_raw(90_002), 1, 1),
         };
         let mut words = Vec::new();
         for row in QuickRow::ALL {
@@ -221,7 +242,8 @@ impl Book {
             networks: word(QuickRow::Wifi),
             romm: [QuickRow::Romm, QuickRow::RommServer, QuickRow::RommPort, QuickRow::RommStatus]
                 .map(word),
-            sync: [QuickRow::SyncLink, QuickRow::SyncPeers, QuickRow::SyncNow].map(word),
+            sync: [QuickRow::SyncLink, QuickRow::SyncPeers, QuickRow::SyncNow]
+                .map(|r| word(r).filter(|_| !bare)),
             kid_shelf: word(QuickRow::KidShelf),
             nickname: word(QuickRow::Nickname),
             ra: Some(self.account[round % 2]),
@@ -287,6 +309,10 @@ pub fn faults(drawn: &[Piece], w: f32, pixel: bool, cap: f32) -> Vec<String> {
                 wrong.push(format!("{:?} under {:?} by {} px", l.name, v.name, l.to - v.from));
             }
         }
+    }
+    // Every value of these pages has a size that fits beside its name.
+    for v in values.iter().filter(|v| !v.whole) {
+        wrong.push(format!("{:?} is cut", v.name));
     }
     // Gold tells the chosen row alone.
     for h in of(Kind::Heading) {

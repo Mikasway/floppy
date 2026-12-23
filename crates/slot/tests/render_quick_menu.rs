@@ -728,7 +728,7 @@ fn open_check_for_updates(f: &mut Frontend, input: &mut Script) {
 }
 
 #[test]
-fn the_tools_page_renders_centred() {
+fn the_tools_page_renders_in_one_column() {
     let Ok(surface) = HeadlessSurface::new() else {
         return;
     };
@@ -745,26 +745,21 @@ fn the_tools_page_renders_centred() {
     open_network(&mut f, &mut input);
     let px = composed(&mut f, &mut c, "tools");
     let hidden = f.app().hidden_rows();
-    let spans: Vec<(usize, usize)> = QuickRow::NETWORK
+    let starts: Vec<usize> = QuickRow::NETWORK
         .into_iter()
         .filter(|r| !hidden.contains(r))
         .map(|row| {
             let top = quick_row_top(slot_ui::Canvas::FRAMED, row, &hidden) as usize;
-            let from = pointer(&px, top).map_or(170, |p| p.label_first);
+            let from = pointer(&px, top).map_or(48, |p| p.label_first);
             let ink = inked(&px, from..OUT_W as usize - 40, top);
-            (
-                *ink.first().expect("a row with no label"),
-                *ink.last().unwrap(),
-            )
+            *ink.first().expect("a row with no label")
         })
         .collect();
-    let left = spans.iter().map(|s| s.0).min().unwrap();
-    let right = spans.iter().map(|s| s.1).max().unwrap();
-    for (first, _) in &spans {
-        assert!(first - left <= 3, "a label starts at x {first}, not {left}");
+    // A row too long for its value beside it sends the whole page to the left edge.
+    let left = slot_ui::QUICK_LABEL_X as usize;
+    for first in &starts {
+        assert!(first.abs_diff(left) <= 4, "a label starts at x {first}, not {left}");
     }
-    let off = (left + right) as f32 / 2.0 - OUT_W as f32 / 2.0;
-    assert!(off.abs() <= 4.0, "the column sits {off} px off centre");
 }
 
 fn ink_at(px: &[u8], xs: std::ops::Range<usize>, top: usize) -> bool {
