@@ -1,12 +1,13 @@
 mod common;
 
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slot::app::{App, GameMenu, LinkRow, Phase};
 use slot::ble::{BleWant, FakeBle, FakeBleRemote};
-use slot::invite::decode;
+use slot::invite::{decode, FRESH_MS};
 use slot::link_net::{Cancel, TcpLink};
 use slot::link_radio::{HostAp, RadioRole};
 use slot::link_start::{LinkFail, LinkStarter, LinkStep};
@@ -439,13 +440,19 @@ fn a_kid_powering_off_turns_bluetooth_off_and_shows_no_card() {
 #[test]
 fn a_vanished_host_closes_the_card() {
     let (mut app, d, ble) = kid_on_shelf(true);
-    ble.hear(common::heard_host(&d, "Emerald", 7, AP, -60));
+    let clock = Arc::new(AtomicU64::new(1000));
+    let shown = clock.clone();
+    app.set_ble_clock(move || shown.load(Ordering::SeqCst));
+    let mut heard = common::heard_host(&d, "Emerald", 7, AP, -60);
+    heard.at = 1000;
+    ble.hear(heard);
     assert!(card_up(&mut app), "the card never opened");
-    idle(&mut app, 2500);
+    clock.store(1000 + FRESH_MS, Ordering::SeqCst);
+    idle(&mut app, 100);
     assert!(app.invite_card().is_some(), "the card closed too soon");
-    idle(&mut app, 600);
+    clock.store(1000 + FRESH_MS + 1, Ordering::SeqCst);
     assert!(
-        app.invite_card().is_none(),
+        pump(&mut app, |a| a.invite_card().is_none()),
         "the card stayed up after the host went quiet"
     );
 }

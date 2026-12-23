@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 use common::{app_playing_in, app_playing_with, tmp_root_with_carts};
 use slot::app::{App, LINK_LOST_MS};
-use slot::link_save::LINK_AUTOSAVE_MS;
+use slot::card_log::CardWrites;
+use slot::held_saves::{HeldSaves, Job, Resume};
+use slot::link_save::{self, LINK_AUTOSAVE_MS};
 use slot::persist::{self, Snapshot};
 use slot_input::{Action, Btn};
 use slot_store::{Core, Platform, StateRing};
@@ -108,6 +110,32 @@ fn a_link_begins_with_the_save_on_the_card_and_a_copy_of_it() {
     assert_eq!(copies.len(), 1, "{copies:?}");
     assert!(copies[0].ends_with("Saves/GBA/Emerald.sav"), "{copies:?}");
     assert_eq!(std::fs::read(&copies[0]).unwrap(), vec![7; 32]);
+}
+
+/// The bounds every other copy has: the ten newest and the first of the day.
+#[test]
+fn the_copies_of_many_links_stay_within_the_bounds() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let begin = |sav: u8| {
+        let job = Job {
+            root: d.path().to_owned(),
+            platform: GBA,
+            core: Core::Mgba,
+            stem: "Emerald".into(),
+            sav: Some(vec![sav; 32]),
+            resume: Resume::Keep,
+            verb: "link",
+        };
+        link_save::begin(job, &held, &card);
+    };
+    (1..=20).for_each(begin);
+    // The same save twice is one copy, and pushes no other out.
+    (0..12).for_each(|_| begin(20));
+    let all = copies(d.path());
+    let mut held: Vec<u8> = all.iter().map(|p| std::fs::read(p).unwrap()[0]).collect();
+    held.sort();
+    assert_eq!(held, [1, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
 }
 
 #[test]
@@ -417,7 +445,11 @@ fn a_state_taken_as_the_hosts_game_came_in_is_not_written_as_the_resume() {
     let (mut a, armed) = swapped(d.path());
     armed.store(true, Ordering::Release);
     a.flush_resume();
-    assert_eq!(resume(d.path()), None, "the host's game is the resume state");
+    assert_eq!(
+        resume(d.path()),
+        None,
+        "the host's game is the resume state"
+    );
 }
 
 #[test]

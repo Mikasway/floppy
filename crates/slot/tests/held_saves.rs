@@ -233,6 +233,83 @@ fn a_held_resume_state_does_not_undo_a_save_from_another_console() {
     }
 }
 
+const RESUME: &str = "States/GBA/mgba/Emerald/resume.state";
+
+/// Every copy of the resume state in `Backups/saves`.
+fn kept_resumes(root: &Path) -> Vec<Vec<u8>> {
+    let days = std::fs::read_dir(root.join("Backups/saves"));
+    let days = days.into_iter().flatten().flatten();
+    let dirs = days.filter_map(|day| std::fs::read_dir(day.path().join(RESUME).parent()?).ok());
+    let mut all: Vec<_> = dirs
+        .flatten()
+        .map(|file| std::fs::read(file.unwrap().path()).unwrap())
+        .collect();
+    all.sort();
+    all
+}
+
+/// A resume state refused by a card that answers, its save landed, and one the page sends then.
+fn hold_a_resume_then_send(root: &Path) -> (HeldSaves, CardWrites) {
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    block(root, "States");
+    let state = Resume::Write(vec![1; 64]);
+    held.write(job(root, "Emerald", &[1; 32], state), &card);
+    assert!(!held.is_empty());
+    unblock(root, "States");
+    persist::write_resume(root, GBA, Core::Mgba, "Emerald", &[2; 64]).unwrap();
+    (held, card)
+}
+
+#[test]
+fn a_resume_state_sent_meanwhile_wins_and_the_held_one_is_kept_aside() {
+    for launched in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = hold_a_resume_then_send(d.path());
+        if launched {
+            assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        }
+        assert!(held.retry(&card));
+        assert_eq!(resume(d.path()), Some(vec![2; 64]));
+        assert_eq!(kept_resumes(d.path()), [vec![1; 64]]);
+        assert!(!card.failing());
+        assert!(!held.ahead(GBA, Core::Mgba, "Emerald"), "left out");
+    }
+}
+
+#[test]
+fn a_held_resume_state_stays_until_it_is_copied() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = hold_a_resume_then_send(d.path());
+    block(d.path(), "Backups");
+    assert!(!held.retry(&card), "let go of without a copy");
+    assert!(card.failing());
+    assert_eq!(resume(d.path()), Some(vec![2; 64]));
+    unblock(d.path(), "Backups");
+    assert!(held.retry(&card));
+    assert_eq!(resume(d.path()), Some(vec![2; 64]));
+    assert_eq!(kept_resumes(d.path()), [vec![1; 64]]);
+}
+
+/// The card's could not be read at the time: nothing says which came first, both stay.
+#[test]
+fn a_resume_state_nobody_could_read_is_copied_before_it_is_replaced() {
+    let d = tempfile::tempdir().unwrap();
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let dir = refuse_resume(d.path());
+    std::fs::create_dir_all(dir.join("resume-before.state/old")).unwrap();
+    let state = Resume::Write(vec![1; 64]);
+    held.write(job(d.path(), "Emerald", &[1; 32], state), &card);
+    std::fs::remove_dir_all(&dir).unwrap();
+    persist::write_resume(d.path(), GBA, Core::Mgba, "Emerald", &[2; 64]).unwrap();
+    block(d.path(), "Backups");
+    assert!(!held.retry(&card));
+    assert_eq!(resume(d.path()), Some(vec![2; 64]), "replaced with no copy");
+    unblock(d.path(), "Backups");
+    assert!(held.retry(&card));
+    assert_eq!(resume(d.path()), Some(vec![1; 64]));
+    assert_eq!(kept_resumes(d.path()), [vec![2; 64]]);
+}
+
 #[test]
 fn a_held_save_does_not_bring_back_one_deleted_meanwhile() {
     let d = tempfile::tempdir().unwrap();
@@ -568,6 +645,8 @@ fn a_game_put_back_in_starts_from_the_save_the_card_refused() {
     until(&mut s, "never came out", |s| {
         matches!(s.app().phase(), Phase::Shelf)
     });
+    // The eject writes on a thread of its own, which may outlast the way out.
+    s.app_mut().finish_writes();
     assert_eq!(s.app().held_sav(GBA, "Emerald"), Some(vec![5; 8192]));
     s.app_mut().apply(Action::Insert);
     until(&mut s, "never played again", ready);
@@ -611,6 +690,8 @@ fn a_game_put_back_in_starts_from_the_resume_state_that_landed_late() {
     until(&mut s, "never came out", |s| {
         matches!(s.app().phase(), Phase::Shelf)
     });
+    // The eject writes on a thread of its own, which may outlast the way out.
+    s.app_mut().finish_writes();
     assert!(s.app().failing_save().is_some());
     unblock(d.path(), "Saves");
     std::fs::remove_dir_all(&dir).unwrap();

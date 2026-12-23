@@ -475,6 +475,32 @@ fn a_resume_state_outlives_a_cut_after_its_save_landed() {
     }
 }
 
+/// Turned off with a resume state still waiting, the card then given another by a computer.
+#[test]
+fn a_resume_state_put_there_while_off_is_not_written_over() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    let state = Resume::Write(vec![3; 64]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state), &card);
+    drop(held);
+    unblock(c.root(), "States");
+    persist::write_resume(c.root(), GBA, Core::Mgba, "Emerald", &[4; 64]).unwrap();
+    let (held, _) = c.boot();
+    assert!(held.is_empty());
+    assert_eq!(resume(c.root()), Some(vec![4; 64]));
+    let days = std::fs::read_dir(c.root().join("Backups/saves")).unwrap();
+    let copies: Vec<_> = days
+        .map(|day| {
+            day.unwrap()
+                .path()
+                .join("States/GBA/mgba/Emerald/resume.state")
+        })
+        .map(|copy| std::fs::read(copy).unwrap())
+        .collect();
+    assert_eq!(copies, [vec![3; 64]]);
+}
+
 /// What broke the card's file system took its identity too.
 #[test]
 fn a_card_that_lost_its_identity_is_known_by_its_save() {
@@ -1223,7 +1249,11 @@ fn two_cards_from_the_same_save_lose_neither_when_one_is_no_longer_known() {
     assert_eq!(held.missing().unwrap().cause, "in Backups/saves");
     let copies = kept(a.root());
     assert!(copies.contains(&of_a.to_vec()) && copies.contains(&of_b.to_vec()));
-    assert_eq!(sav(a.root()), Some(good.clone()), "one of the two was picked");
+    assert_eq!(
+        sav(a.root()),
+        Some(good.clone()),
+        "one of the two was picked"
+    );
     drop(held);
     // The other card still gets its own.
     unblock(b.root(), "Backups");

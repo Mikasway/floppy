@@ -28,6 +28,7 @@ const MAX_STATES: u64 = 12 << 20;
 const RESERVE: u64 = 4 << 20;
 
 const MAGIC: &str = "slot-save 1 ";
+const OVER: &str = "over:";
 const EXT: &str = "save";
 /// What a file that does not read back becomes, for whoever comes looking, and how many stay.
 const DAMAGED: &str = "damaged";
@@ -54,6 +55,9 @@ pub struct Kept {
     pub was: Option<Option<Print>>,
     /// Cores whose resume state on the card is older than this save.
     pub ahead: Vec<Core>,
+    /// For a resume state, the one the card had when it refused this one; `None` when that is
+    /// not known.
+    pub over: Option<Option<Print>>,
     pub bytes: Arc<Vec<u8>>,
 }
 
@@ -639,7 +643,12 @@ fn head(card: &str, copied: &[String], kept: &Kept) -> String {
         Some(None) => "none".to_owned(),
         Some(Some(print)) => proto::hex(print),
     };
-    let ahead: Vec<_> = kept.ahead.iter().map(|c| c.as_str()).collect();
+    let mut ahead: Vec<_> = kept.ahead.iter().map(|c| c.as_str().to_owned()).collect();
+    // Among the cores, where a slot from before this word passes over it.
+    ahead.extend(kept.over.map(|over| match over {
+        None => format!("{OVER}none"),
+        Some(print) => format!("{OVER}{}", proto::hex(&print)),
+    }));
     format!(
         "card {card}\ncopied {}\nkind {kind}\ncore {core}\nsystem {}\nwas {was}\nahead {}\nsize {}\nstem {}\n",
         copied.join(","),
@@ -696,6 +705,10 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         hex => Some(Some(proto::unhex(hex)?.try_into().ok()?)),
     };
     let ahead = words(field("ahead")?);
+    let over = ahead.iter().find_map(|w| match w.strip_prefix(OVER)? {
+        "none" => Some(None),
+        hex => Some(Some(proto::unhex(hex)?.try_into().ok()?)),
+    });
     let ahead = ahead.iter().filter_map(|c| Core::parse(c)).collect();
     let size: usize = field("size")?.parse().ok()?;
     let (stem, bytes) = at.split_at_checked(at.len().checked_sub(size)?)?;
@@ -710,6 +723,7 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         stem,
         was,
         ahead,
+        over,
         bytes: Arc::new(bytes.to_vec()),
     };
     Some((card, copied, kept))
