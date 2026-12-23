@@ -33,7 +33,7 @@ pub const GB_CHIP_W: u32 = 59;
 pub const GB_CHIP_H: u32 = 92;
 pub const SLOT_W: u32 = OUT_W;
 pub const SLOT_H: u32 = 52;
-const SLOT_TRIM_H: u32 = 6;
+pub(crate) const SLOT_TRIM_H: u32 = 6;
 
 /// Top of the visible ink, centred between the trim and the bottom of the footer.
 pub(crate) fn pixel_footer_y(ink_h: u32) -> u32 {

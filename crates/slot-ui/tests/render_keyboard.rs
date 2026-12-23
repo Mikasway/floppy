@@ -44,7 +44,7 @@ fn rendered(c: &mut Compositor, kb: &Keyboard) -> Vec<u8> {
     });
     let back = c.create_texture(SLOT_W, SLOT_H, slot_back());
     let front = c.create_texture(SLOT_W, SLOT_H, slot_front());
-    let tex = keyboard_faces(kb, canvas).upload(|f| c.create_texture(f.w, f.h, &f.rgba));
+    let tex = keyboard_faces(kb, canvas, false).upload(|f| c.create_texture(f.w, f.h, &f.rgba));
     let mut list: Vec<Draw> = Vec::new();
     draw_keyboard(canvas, ground, &tex, kb, &mut list);
     if !kb.help() {

@@ -308,7 +308,7 @@ fn keyboard_cases() -> Vec<(&'static str, u64)> {
         Some("Home Wi-Fi \u{df}"),
         "Livebox-2C8f \u{df}",
     );
-    let f = keyboard_faces(&kb, Canvas::FRAMED);
+    let f = keyboard_faces(&kb, Canvas::FRAMED, false);
     let caps: Vec<(u32, u32, &[u8])> = f
         .caps
         .iter()

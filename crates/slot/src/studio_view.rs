@@ -66,7 +66,6 @@ pub enum Item {
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
     pub items: Vec<Item>,
-    pub closed_bar: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -530,7 +529,6 @@ pub fn view(s: &Studio, canvas_w: f32) -> View {
     let right = canvas_w - l.margin;
     let mid = l.cart_x + l.cart_w / 2.0;
     let mut items = vec![Item::Cart];
-    let closed_bar = s.legends().len() > 2;
     match s.screen {
         Screen::List { row } => list(
             s,
@@ -568,7 +566,7 @@ pub fn view(s: &Studio, canvas_w: f32) -> View {
             ..
         } => hex(target, digits, pos, l.edge, right, &mut items),
     }
-    View { items, closed_bar }
+    View { items }
 }
 
 pub const SLIP_PAD: f32 = 4.0;

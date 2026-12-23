@@ -261,9 +261,6 @@ msgstr ""
 msgid "Checking for updates"
 msgstr ""
 
-msgid "Choose"
-msgstr ""
-
 msgid "City"
 msgstr ""
 
@@ -343,6 +340,9 @@ msgid "Custom Label"
 msgstr ""
 
 msgid "Custom Shell"
+msgstr ""
+
+msgid "Core"
 msgstr ""
 
 msgid "Dark"
@@ -810,9 +810,6 @@ msgstr ""
 msgid "Reset"
 msgstr ""
 
-msgid "Reset All"
-msgstr ""
-
 msgid "Reset all controls?"
 msgstr ""
 
@@ -826,6 +823,9 @@ msgid "Restart"
 msgstr ""
 
 msgid "Restarting"
+msgstr ""
+
+msgid "Restore"
 msgstr ""
 
 msgid "Resume"
@@ -1102,9 +1102,6 @@ msgid "Undo Reset"
 msgstr ""
 
 msgid "Undo Save"
-msgstr ""
-
-msgid "Unselect"
 msgstr ""
 
 msgid "Visibility"

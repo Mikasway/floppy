@@ -55,6 +55,7 @@ pub mod invite_card;
 pub mod invite_find;
 pub mod kid;
 pub mod kid_prompt;
+pub mod prompt_faces;
 pub mod label_cache;
 pub mod latency;
 pub mod launch_notice_face;

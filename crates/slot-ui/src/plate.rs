@@ -138,33 +138,33 @@ pub fn hud_word(text: &str, ink: [u8; 3]) -> UndoFace {
     let Some(font) = text::pixel_font() else {
         return word_ink(text, ink);
     };
-    hud_raster(font, text, ink, HINT_H, None)
+    hud_raster(font, text, ink, HINT_H)
 }
 
-/// A footer legend shares the clock's glyphs but keeps all capitals on one baseline.
+/// The size of a pixel footer legend: capitals 12 px tall, smaller than the menu's rows.
+const FOOTER_SIZE: lettering::Size = lettering::Size::S2X2;
+
+/// A footer legend's word in the pixel style, its capitals centred on the footer's buttons
+/// whatever stands over them.
 pub(crate) fn pixel_footer_word(text: &str, ink: [u8; 3]) -> UndoFace {
-    let Some(font) = text::pixel_font() else {
-        return word_ink(text, ink);
-    };
-    let cap = font.metrics('H', text::PIXEL_EM);
-    let top = crate::bitmaps::pixel_footer_y(cap.height as u32 * HUD_SCALE);
-    let baseline = top as i32 + (cap.ymin + cap.height as i32) * HUD_SCALE as i32;
-    hud_raster(font, text, ink, crate::bitmaps::SLOT_H, Some(baseline))
+    use crate::bitmaps::{SLOT_H, SLOT_TRIM_H};
+    let layout = lettering::fit_at(text, f32::INFINITY, FOOTER_SIZE);
+    let w = lettering::advance_px(FOOTER_SIZE, text).max(1);
+    // Centred in the bar's height and its trim's, the capitals stand in the middle below the trim.
+    let h = SLOT_H + SLOT_TRIM_H;
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    lettering::draw(&mut rgba, w, h, &layout, FOOTER_SIZE, ink, Some(0.0));
+    rgba.truncate((w * SLOT_H * 4) as usize);
+    UndoFace { rgba, w, h: SLOT_H }
 }
 
-fn hud_raster(
-    font: &fontdue::Font,
-    text: &str,
-    ink: [u8; 3],
-    height: u32,
-    baseline: Option<i32>,
-) -> UndoFace {
+fn hud_raster(font: &fontdue::Font, text: &str, ink: [u8; 3], height: u32) -> UndoFace {
     let glyphs: Vec<_> = text
         .chars()
         .map(|c| font.rasterize(c, text::PIXEL_EM))
         .collect();
     let scale = HUD_SCALE as i32;
-    let base = baseline.unwrap_or_else(|| {
+    let base = {
         let visible = glyphs.iter().map(|(m, _)| m).filter(|m| m.height > 0);
         let top = visible
             .clone()
@@ -173,7 +173,7 @@ fn hud_raster(
             .unwrap_or(0);
         let bottom = visible.map(|m| m.ymin).min().unwrap_or(0);
         ((height as i32 / scale - (top - bottom)) / 2 + top) * scale
-    });
+    };
     let mut pen = glyphs.first().map_or(0, |(m, _)| (-m.xmin).max(0));
     let mut placed = Vec::new();
     for (m, cov) in &glyphs {

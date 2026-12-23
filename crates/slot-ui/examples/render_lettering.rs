@@ -461,7 +461,7 @@ fn screen(name: &str) -> (Vec<u8>, u32, u32) {
                 "Livebox-2C8F",
             );
             let g = ground(&mut faces);
-            let tex = keyboard_faces(&kb, CANVAS).upload(|f| faces.add(f.w, f.h, f.rgba.clone()));
+            let tex = keyboard_faces(&kb, CANVAS, false).upload(|f| faces.add(f.w, f.h, f.rgba.clone()));
             draw_keyboard(CANVAS, g, &tex, &kb, &mut out);
             let slot = (
                 faces.add(SLOT_W, SLOT_H, slot_back().to_vec()),

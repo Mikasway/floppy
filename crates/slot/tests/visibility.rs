@@ -250,7 +250,6 @@ fn dress(a: &mut App) {
     let faces = slot_ui::picking_legend_faces([255; 3]);
     let set = std::array::from_fn(|i| (TexId::from_raw(LEGENDS + i), faces[i].w));
     a.set_picking_faces([set; 2]);
-    a.note_legend_inks((0..faces.len()).map(|i| (set[i].0, slot_ui::legend_ink(&faces[i]).unwrap())));
     let name = slot_ui::title_line_face("Game Boy");
     a.set_shelf_platform_face(TexId::from_raw(NAME), name.w, name.h);
     for (i, want) in a.face_wants().into_iter().enumerate().take(40) {
@@ -262,7 +261,8 @@ fn dress(a: &mut App) {
 }
 
 /// Opening Visibility on `shelf` moves neither its carts nor its name, and whatever is chosen its
-/// legends stand on the bar, in one row at their own size, apart and on the screen.
+/// legends stand on the bar, in one row at their own size, apart, on the screen and off the slot.
+/// The shelf's own stands over the shelf, clear of its name and its carts.
 fn visibility_is_laid_out(a: &mut App, shelf: &str, count: usize, at: &str) {
     go_to(a, shelf);
     common::hold(a, Btn::Select, 800);
@@ -273,25 +273,47 @@ fn visibility_is_laid_out(a: &mut App, shelf: &str, count: usize, at: &str) {
     press(a, Btn::Select);
     assert_eq!(wall(a), before, "{at}: opening Visibility moves the shelf");
     let canvas = a.canvas();
+    let mut talks = true;
     // The game in front checked, then not; the shelf shown, then hidden.
     for btn in [Btn::A, Btn::Start, Btn::A, Btn::Start] {
-        let seen: Vec<[f32; 4]> = legends(a).into_iter().map(|d| d.1).collect();
+        // Opening Visibility and hiding a shelf say so, over the place of the shelf's legend.
+        assert!(!talks || legends(a).iter().all(|d| d.0 != SHELF), "{at}: the shelf's legend over the words said");
+        let now = a.now();
+        a.tick_ms(now + 2_000);
+        let (over, on_bar): (Vec<_>, Vec<_>) = legends(a).into_iter().partition(|d| d.0 == SHELF);
+        assert_eq!(over.len(), (shelf != "Favorites") as usize, "{at}: the shelf's legend");
+        for (_, [l, t, r, b]) in over {
+            assert_eq!(b - t, slot_ui::MOUTH_H, "{at}: the shelf's legend is squeezed");
+            assert!(r - slot_ui::HINT_EDGE as f32 <= canvas.w && t >= -slot_ui::MOUTH_H / 2.0, "{at}");
+            // Its ink: the button, the tallest of it, is 30 px high round the middle of the face.
+            let ink = [l, t + slot_ui::LEGEND_INK_MID - 15.0, r, t + slot_ui::LEGEND_INK_MID + 15.0];
+            for (id, [cl, ct, cr, cb]) in wall(a) {
+                let apart = ink[2] <= cl || cr <= ink[0] || ink[3] <= ct || cb <= ink[1];
+                assert!(apart, "{at}: the shelf's legend {ink:?} covers {id} {:?}", [cl, ct, cr, cb]);
+            }
+        }
+        let seen: Vec<[f32; 4]> = on_bar.into_iter().map(|d| d.1).collect();
+        let mouth = canvas.centred(slot_ui::MOUTH_W);
         for &[l, t, r, b] in &seen {
             assert_eq!(b - t, slot_ui::MOUTH_H, "{at}: a legend is squeezed");
             assert_eq!(b, canvas.h, "{at}: a legend is off the bar");
             assert!(l >= 0.0 && r - slot_ui::HINT_EDGE as f32 <= canvas.w, "{at}: {l}..{r}");
+            let (first, last) = (l + slot_ui::HINT_EDGE as f32, r - slot_ui::HINT_EDGE as f32);
+            assert!(last <= mouth - 3.0 || first >= mouth + slot_ui::MOUTH_W + 3.0, "{at}: {l}..{r} on the slot");
         }
         assert_eq!(seen.len(), count, "{at}: the legends");
         for p in seen.windows(2) {
             let gap = p[1][0] - (p[0][2] - slot_ui::HINT_EDGE as f32);
-            assert!(gap >= slot_ui::MIN_LEGEND_GAP as f32, "{at}: {gap} px apart");
+            assert!(gap >= 8.0, "{at}: {gap} px apart");
         }
         press(a, btn);
+        talks = btn == Btn::Start;
     }
 }
 
-const HIDE: usize = LEGENDS + 7;
-const SHOW: usize = LEGENDS + 8;
+const HIDE: usize = LEGENDS + 4;
+const SHOW: usize = LEGENDS + 5;
+const SHELF: usize = LEGENDS + 6;
 
 /// Which of Hide and Show the bar says.
 fn hide_and_show(a: &App) -> (bool, bool) {
@@ -349,8 +371,8 @@ fn a_hidden_game_alone_says_show_and_y_shows_it_again() {
 
 #[test]
 fn a_mixed_choice_can_be_hidden_or_shown_whatever_the_bar_says() {
-    // On a console's shelf START takes the room of one of the two; Favorites has room for both.
-    for (shelf, bar) in [("Game Boy Advance", (true, false)), ("Favorites", (true, true))] {
+    // The bar has room for one of the two, on every shelf.
+    for (shelf, bar) in [("Game Boy Advance", (true, false)), ("Favorites", (true, false))] {
         for (btn, hidden) in [(Btn::X, true), (Btn::Y, false)] {
             let (d, mut a) = one_of_two_hidden(shelf);
             press(&mut a, Btn::Left);
@@ -391,7 +413,7 @@ fn the_visibility_legends_stand_in_one_row_at_their_own_size() {
         for pixel_ui in [false, true] {
             for panel in [(640, 480), (720, 480), (1024, 768)] {
                 // Favorites has no shelf to hide: no START there.
-                for (shelf, count) in [("Game Boy Advance", 4), ("Game Boy", 4), ("Favorites", 3)] {
+                for (shelf, count) in [("Game Boy Advance", 3), ("Game Boy", 3), ("Favorites", 3)] {
                     let d = card();
                     let state = SlotState {
                         language,

@@ -1441,43 +1441,43 @@ fn the_open_cart_rests_over_the_shelf_with_its_lid_turned() {
     let [cancel, swap, choose] = f.legend;
     let at = |tex| tex_at(&out, tex).expect("a legend hint is missing").1;
     let seen = |w: u32| (w - HINT_EDGE) as f32;
+    let edge = slot_ui::LEGEND_MARGIN - HINT_EDGE as f32;
     let y = OUT_H as f32 - MOUTH_H;
     assert_eq!((at(cancel.0)[1], at(swap.0)[1], at(choose.0)[1]), (y, y, y));
     assert_eq!(
-        at(choose.0)[0] + seen(choose.1),
-        OUT_W as f32 - at(cancel.0)[0],
-        "Cancel and Choose do not hold the footer's two edges"
+        (at(cancel.0)[0], at(choose.0)[0] + seen(choose.1)),
+        (edge, OUT_W as f32 - edge),
+        "Cancel and OK do not hold the footer's two margins"
     );
-    let left = at(swap.0)[0] - at(cancel.0)[0] - seen(cancel.1);
-    let right = at(choose.0)[0] - at(swap.0)[0] - seen(swap.1);
+    let mouth = Canvas::FRAMED.centred(slot_ui::MOUTH_W);
+    let gap = at(choose.0)[0] - at(swap.0)[0] - seen(swap.1);
+    assert!(gap > 0.0, "the pad runs into OK: {gap}");
     assert!(
-        (left - right).abs() <= 1.0,
-        "Swap is not spread: {left} {right}"
+        at(cancel.0)[0] + seen(cancel.1) < mouth && at(swap.0)[0] > mouth + slot_ui::MOUTH_W,
+        "a legend stands over the slot"
     );
 }
 
 #[test]
-fn the_core_picker_plugs_the_slot_over_the_footer() {
+fn the_core_picker_clears_the_bar_and_keeps_its_slot() {
     let (_d, mut app) = on_shelf(&["Emerald", "Zzz"]);
     let f = fake_picker_faces(&mut app);
-    let plugged = TexId::from_raw(950);
-    app.set_plugged_face(plugged);
-    let plug = |out: &[Draw]| {
-        out.iter().find_map(|d| match *d {
-            Draw::Part { tex, alpha, .. } if tex == plugged => Some(alpha),
-            _ => None,
-        })
+    let (back, front) = (TexId::from_raw(950), TexId::from_raw(951));
+    app.set_slot_faces(back, front);
+    let bars = |out: &[Draw]| {
+        let whole = |d: &Draw| matches!(*d, Draw::Part { tex, alpha, .. } if tex == front && alpha == 1.0);
+        out.iter().filter(|d| whole(d)).count()
     };
-    assert_eq!(plug(&frame(&app)), None, "the shelf's slot is plugged");
+    let shelf = bars(&frame(&app));
     app.apply(Action::GbaDown(Btn::Start));
     let_it_open(&mut app);
     let out = frame(&app);
-    assert_eq!(plug(&out), Some(1.0), "the open picker left the slot empty");
+    assert_eq!(bars(&out), shelf + 1, "the open picker left the gauge and the clock on the bar");
     let (legend, _) = tex_at(&out, f.legend[0].0).expect("no legend");
     let strip = out
         .iter()
-        .position(|d| matches!(*d, Draw::Part { tex, .. } if tex == plugged));
-    assert!(strip < Some(legend), "the plug is drawn over the legends");
+        .rposition(|d| matches!(*d, Draw::Part { tex, .. } if tex == front));
+    assert!(strip < Some(legend), "the bar is drawn over the legends");
 }
 
 #[test]

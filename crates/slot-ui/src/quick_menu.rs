@@ -1774,27 +1774,39 @@ pub fn quick_legend_faces(ink: [u8; 3]) -> [UndoFace; 8] {
         with_hint(button_face(ButtonLegend::X), "Restart", hint, false),
         with_hint(button_face(ButtonLegend::A), "Set", hint, false),
         with_hint(button_face(ButtonLegend::X), "Clear", hint, false),
-        with_hint(button_face(ButtonLegend::Y), "Reset All", hint, true),
+        with_hint(button_face(ButtonLegend::Y), reset_word(), hint, true),
     ]
 }
 
-/// Selecting games on the shelf: Cancel, Select, Unselect, Visibility. Then Visibility's own: leave,
-/// check, uncheck, hide, show, shelf. All it does is done at once: leaving cancels nothing. The
-/// French of the shared words is too long for its one row: it has shorter ones of its own.
-pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 10] {
+/// The way out of a screen that has a second legend on its left: Retour leaves no room for one.
+pub fn leave_word() -> &'static str {
+    match crate::i18n::lang() {
+        crate::i18n::Lang::En => "Back",
+        crate::i18n::Lang::Fr => "End",
+    }
+}
+
+/// Puts back what the console came with, beside another legend. The French of Reset is too long.
+pub fn reset_word() -> &'static str {
+    match crate::i18n::lang() {
+        crate::i18n::Lang::En => "Reset",
+        crate::i18n::Lang::Fr => "Restore",
+    }
+}
+
+/// Picking games on the shelf: leave, check, uncheck, Visible. Then Visibility's own: hide, show,
+/// shelf. All it does is done at once: leaving cancels nothing.
+pub fn picking_legend_faces(ink: [u8; 3]) -> [UndoFace; 7] {
     let hint = Some(ink);
-    let [leave, check, uncheck, show] = match crate::i18n::lang() {
-        crate::i18n::Lang::En => ["Done", "Select", "Unselect", "Show"],
-        crate::i18n::Lang::Fr => ["End", "Check", "Uncheck", "Reveal"],
+    let [check, uncheck, show] = match crate::i18n::lang() {
+        crate::i18n::Lang::En => ["Pick", "Drop", "Show"],
+        crate::i18n::Lang::Fr => ["Check", "Uncheck", "Reveal"],
     };
     [
-        with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
-        with_hint(button_face(ButtonLegend::A), "Select", hint, false),
-        with_hint(button_face(ButtonLegend::A), "Unselect", hint, false),
-        with_hint(button_face(ButtonLegend::Select), "Visibility", hint, false),
-        with_hint(button_face(ButtonLegend::B), leave, hint, true),
-        with_hint(button_face(ButtonLegend::A), check, hint, false),
-        with_hint(button_face(ButtonLegend::A), uncheck, hint, false),
+        with_hint(button_face(ButtonLegend::B), leave_word(), hint, true),
+        with_hint(button_face(ButtonLegend::A), check, hint, true),
+        with_hint(button_face(ButtonLegend::A), uncheck, hint, true),
+        with_hint(button_face(ButtonLegend::Select), "Visible", hint, false),
         with_hint(button_face(ButtonLegend::X), "Hide", hint, false),
         with_hint(button_face(ButtonLegend::Y), show, hint, false),
         with_hint(button_face(ButtonLegend::Start), "Shelf", hint, false),
@@ -1838,18 +1850,18 @@ pub fn quick_description_face(lines: &[&str]) -> UndoFace {
     UndoFace { rgba, w, h }
 }
 
-/// Cancel, Swap, Choose. Swap keeps the button before the word, the way the old arrows did.
+/// Cancel, the pad that changes the core, OK.
 pub fn core_button_legends(ink: [u8; 3]) -> Vec<UndoFace> {
     let hint = Some(ink);
     vec![
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
         with_hint(
             button_pair(ButtonLegend::Left, ButtonLegend::Right),
-            "Swap",
+            "Core",
             hint,
-            true,
+            false,
         ),
-        with_hint(button_face(ButtonLegend::A), "Choose", hint, false),
+        with_hint(button_face(ButtonLegend::A), "OK", hint, false),
     ]
 }
 
@@ -1876,7 +1888,7 @@ pub fn clock_legend_faces(ink: [u8; 3]) -> [UndoFace; 6] {
     let hint = Some(ink);
     [
         with_hint(button_face(ButtonLegend::A), "Done", hint, false),
-        with_hint(up_down_pair(), "Change", hint, false),
+        with_hint(up_down_pair(), "+/-", hint, false),
         with_hint(
             button_pair(ButtonLegend::Left, ButtonLegend::Right),
             "Page",
@@ -1884,7 +1896,7 @@ pub fn clock_legend_faces(ink: [u8; 3]) -> [UndoFace; 6] {
             false,
         ),
         with_hint(button_face(ButtonLegend::A), "Change", hint, false),
-        with_hint(button_face(ButtonLegend::A), "Select", hint, false),
+        with_hint(button_face(ButtonLegend::A), "OK", hint, false),
         with_hint(button_face(ButtonLegend::B), "Done", hint, true),
     ]
 }

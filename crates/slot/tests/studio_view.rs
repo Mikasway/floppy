@@ -97,15 +97,13 @@ fn chips_have_a_heading_and_the_name_under_the_cart() {
 }
 
 #[test]
-fn custom_uses_the_closed_bar() {
+fn custom_shows_the_custom_shell() {
     let mut s = gba();
-    assert!(!view(&s, 720.0).closed_bar);
     to_row(&mut s, Row::Color);
     s.press(Btn::A);
     s.chips_jump(2);
     s.press(Btn::A);
     let v = view(&s, 720.0);
-    assert!(v.closed_bar);
     assert!(texts(&v.items).contains(&"Custom Shell".to_string()));
 }
 

@@ -1395,11 +1395,11 @@ fn pick_names_cancel_and_mode_across_the_strip() {
     let (x, _, w, _) = keys[keys.len() - 1];
     let right = x + w - HINT_EDGE as f32;
     assert!(
-        left.abs() < 1.0,
+        (left - FOOT).abs() < 1.0,
         "Cancel is not on the left of the strip: {left}"
     );
     assert!(
-        (right - OUT_W as f32).abs() < 1.0,
+        (right - (OUT_W as f32 - FOOT)).abs() < 1.0,
         "Mode is not on the right of the strip: {right}"
     );
     let cancel_end = keys[0].0 + keys[0].2 - HINT_EDGE as f32;
@@ -1409,6 +1409,9 @@ fn pick_names_cancel_and_mode_across_the_strip() {
         "no gap between Cancel and Mode for the socket: {cancel_end}..{mode_start}"
     );
 }
+
+/// A footer legend's face stands here from the edge: its ink, HINT_EDGE further in, on the margin.
+const FOOT: f32 = slot_ui::LEGEND_MARGIN - HINT_EDGE as f32;
 
 fn counter(s: &Session) -> u64 {
     let state = s

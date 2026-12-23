@@ -1124,10 +1124,10 @@ fn the_carousel_menu_keeps_the_empty_footer_where_the_shelf_left_it() {
     let (rx, ry, rw) = legend_box(&open, 402);
     let footer = OUT_H as f32 - MOUTH_H;
     assert_eq!((ly, ry), (footer, footer));
-    assert!(lx.abs() < 1.0, "Back is not on the left: {lx}");
+    assert!((lx - FOOT).abs() < 1.0, "Back is not on the left: {lx}");
     let right = rx + rw - HINT_EDGE as f32;
     assert!(
-        (right - OUT_W as f32).abs() < 1.0,
+        (right - (OUT_W as f32 - FOOT)).abs() < 1.0,
         "Open is not on the right: {right}"
     );
     assert!(!drawn(&open, 403), "Resume is on the carousel menu");
@@ -1147,14 +1147,17 @@ fn the_carousel_menu_keeps_the_empty_footer_where_the_shelf_left_it() {
     let (rx, ry, rw) = legend_box(&values, 401);
     let footer = OUT_H as f32 - MOUTH_H;
     assert_eq!((ly, ry), (footer, footer));
-    assert!(lx.abs() < 1.0, "Back left the left edge: {lx}");
+    assert!((lx - FOOT).abs() < 1.0, "Back left the left edge: {lx}");
     let right = rx + rw - HINT_EDGE as f32;
     assert!(
-        (right - OUT_W as f32).abs() < 1.0,
+        (right - (OUT_W as f32 - FOOT)).abs() < 1.0,
         "Change is not on the right: {right}"
     );
     assert!(!drawn(&values, 79), "the value page seated a cart");
 }
+
+/// A footer legend's face stands here from the edge: its ink, HINT_EDGE further in, on the margin.
+const FOOT: f32 = slot_ui::LEGEND_MARGIN - HINT_EDGE as f32;
 
 fn strip_y(a: &App, id: usize) -> f32 {
     frame(a)

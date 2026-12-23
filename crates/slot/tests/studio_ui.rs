@@ -590,7 +590,7 @@ fn the_printer_body_stays_light_in_both_themes() {
     use slot_gfx::{Draw, TexId};
     let (_d, mut a) = on_shelf();
     let (themed, light) = (TexId::from_raw(30), TexId::from_raw(31));
-    a.set_plugged_face(themed);
+    a.set_slot_faces(themed, themed);
     a.set_printer_face(light);
     a.apply(Action::SelectTap);
     let t = a.now();
@@ -598,9 +598,11 @@ fn the_printer_body_stays_light_in_both_themes() {
     press(&mut a, Btn::A);
     let mut out = Vec::new();
     a.draw(&mut out);
+    // The themed face is the bar's own: only what stands above the bar is the printer.
+    let bar = slot_ui::OUT_H as f32 - slot_ui::MOUTH_H;
     let body = |tex: TexId| {
         out.iter()
-            .any(|d| matches!(*d, Draw::Part { tex: t, .. } if t == tex))
+            .any(|d| matches!(*d, Draw::Part { y, tex: t, .. } if t == tex && y < bar))
     };
     assert!(body(light));
     assert!(!body(themed));

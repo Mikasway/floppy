@@ -32,6 +32,7 @@ use crate::face_builder::FaceBuilder;
 use crate::label_cache::{self, Rebuild};
 use crate::link_art_builder::LinkArtBuilder;
 use crate::link_kind::LinkKind;
+use crate::prompt_faces::prompt_faces;
 use crate::link_screen::{LinkSprites, Sprite};
 use crate::link_start::{LinkFail, LinkStep};
 use crate::session::Session;
@@ -221,7 +222,7 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
     use crate::studio_view::Style;
     if !st.setup {
         st.setup = true;
-        for (legend, glyph, word) in crate::studio_faces::LEGENDS {
+        for (legend, glyph, word) in crate::studio_faces::legends() {
             for (left, light) in [(true, false), (false, false), (true, true), (false, true)] {
                 let face = slot_ui::studio_legend(glyph, word, footer_ink(light), left);
                 let tex = compositor.create_texture(face.w, face.h, &face.rgba);
@@ -539,7 +540,8 @@ struct Clocks {
 struct ShelfLook {
     slot: [[TexId; 2]; 2],
     ds_slot: Option<[[TexId; 2]; 2]>,
-    plugged: [TexId; 2],
+    /// The closed bar the printer stands on.
+    printer: TexId,
     bolt: [TexId; 2],
     port: [Option<TexId>; 2],
     legend: [Vec<(TexId, u32)>; 2],
@@ -788,19 +790,14 @@ impl Frontend {
             tick.h,
         );
         self.session.app_mut().set_shot_tick_face(tick);
-        let mut inks = Vec::new();
-        let mut legend_tex = |f: UndoFace| {
-            let tex = compositor.create_texture(f.w, f.h, &f.rgba);
-            inks.extend(slot_ui::legend_ink(&f).map(|ink| (tex, ink)));
-            (tex, f.w)
-        };
+        let mut legend_tex =
+            |f: UndoFace| (compositor.create_texture(f.w, f.h, &f.rgba), f.w);
         let clock_legends =
             [false, true].map(|light| slot_ui::clock_legend_faces(footer_ink(light)).map(&mut legend_tex));
         self.session.app_mut().set_clock_legend_faces(clock_legends);
         let picking =
             [false, true].map(|light| slot_ui::picking_legend_faces(footer_ink(light)).map(&mut legend_tex));
         self.session.app_mut().set_picking_faces(picking);
-        self.session.app_mut().note_legend_inks(inks);
         let title = menu_face("Set the clock");
         let tex = compositor.create_texture(title.w, title.h, &title.rgba);
         self.session
@@ -887,19 +884,17 @@ impl Frontend {
         };
         #[cfg(not(feature = "nds"))]
         let ds_slot = None;
-        let plugged = [false, true].map(|light| {
-            let bytes = match (pixel, light) {
-                (true, false) => slot_ui::slot_plugged_pixel(),
-                (true, true) => slot_ui::slot_plugged_light_pixel(),
-                (false, false) => slot_ui::slot_plugged(),
-                (false, true) => slot_ui::slot_plugged_light(),
+        let printer = {
+            let bytes = match pixel {
+                true => slot_ui::slot_plugged_light_pixel(),
+                false => slot_ui::slot_plugged_light(),
             };
             if pixel {
                 compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
             } else {
                 compositor.create_texture(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
             }
-        });
+        };
         let dark_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(false));
         let light_bolt = icon_face(Icon::Charging, BOLT_PX, footer_ink(true));
         let bolt = [
@@ -921,7 +916,7 @@ impl Frontend {
         self.look = Some(ShelfLook {
             slot,
             ds_slot,
-            plugged,
+            printer,
             bolt,
             port: [None, None],
             legend: [Vec::new(), Vec::new()],
@@ -973,7 +968,6 @@ impl Frontend {
             (
                 look.applied == Some((light, legend_ready, port_ready)),
                 look.slot[i],
-                look.plugged[i],
                 look.bolt[i],
                 look.bolt[0],
                 look.port[i],
@@ -982,7 +976,7 @@ impl Frontend {
                 port_ready,
             )
         });
-        let Some((done, slot, plugged, bolt, hud_bolt, port, legend, legend_ready, port_ready)) =
+        let Some((done, slot, bolt, hud_bolt, port, legend, legend_ready, port_ready)) =
             ready
         else {
             return;
@@ -995,8 +989,7 @@ impl Frontend {
             let ds = ds[usize::from(light)];
             self.session.app_mut().set_ds_slot_faces(ds[0], ds[1]);
         }
-        self.session.app_mut().set_plugged_face(plugged);
-        if let Some(tex) = self.look.as_ref().map(|look| look.plugged[1]) {
+        if let Some(tex) = self.look.as_ref().map(|look| look.printer) {
             self.session.app_mut().set_printer_face(tex);
         }
         self.session.app_mut().set_bolt_face(bolt);
@@ -1092,12 +1085,9 @@ impl Frontend {
             .map(|v| v.map(&mut up))
             .collect();
         let descriptions = faces.descriptions.map(&mut up);
-        let mut inks = Vec::new();
         let mut pack_legend = |faces: [UndoFace; 8]| {
             faces.map(|f| {
-                let ink = slot_ui::legend_ink(&f);
                 let (tex, w, _) = up(f);
-                inks.extend(ink.map(|ink| (tex, ink)));
                 (tex, w)
             })
         };
@@ -1109,14 +1099,12 @@ impl Frontend {
             faces
                 .into_iter()
                 .map(|f| {
-                    let ink = slot_ui::legend_ink(&f);
                     let (tex, w, _) = up(f);
-                    inks.extend(ink.map(|ink| (tex, ink)));
                     (tex, w)
                 })
                 .collect()
         };
-        let update = pack(faces.update_legends.into());
+        let update = faces.update_legends.map(|bar| pack(bar.into()));
         let link_legend = pack(faces.link_legend);
         let link_legend_light = pack(faces.link_legend_light);
         let core_legend = pack(faces.core_legend);
@@ -1138,12 +1126,11 @@ impl Frontend {
             look.applied = None;
         }
         let app = self.session.app_mut();
-        app.note_legend_inks(inks);
         app.set_link_badge_faces(link_badges);
         app.set_shutdown_faces(lines);
         app.set_repair_faces(repair);
-        if let Ok(update) = <[(TexId, u32); 3]>::try_from(update) {
-            app.set_update_legends(update);
+        if let [&[a, b, c], &[d, e, f]] = [&update[0][..], &update[1][..]] {
+            app.set_update_legends([[a, b, c], [d, e, f]]);
         }
         app.set_reset_faces(reset);
         app.set_kid_faces(kid);
@@ -1800,7 +1787,7 @@ struct UiFaces {
     kid: Vec<UndoFace>,
     delete: Vec<UndoFace>,
     delete_shot: Vec<UndoFace>,
-    update_legends: [UndoFace; 3],
+    update_legends: [[UndoFace; 3]; 2],
 }
 
 impl UiFaces {
@@ -1884,37 +1871,30 @@ impl UiFaces {
                 .map(|f| f.hint().map(menu_detail_face))
                 .collect(),
             toasts: Toast::all().into_iter().map(toast_face).collect(),
-            update_legends: update_legends(footer_ink(false)),
-            repair: {
-                let [not_now, repair] = repair_legends(footer_ink(false));
+            update_legends: [false, true].map(|light| update_legends(footer_ink(light))),
+            repair: prompt_faces(
                 vec![
                     menu_face("Repair the SD card?"),
                     menu_detail_face("Floppy restarts when it is done."),
-                    not_now,
-                    repair,
-                ]
-            },
-            delete: {
-                let [keep, delete] = delete_legends(footer_ink(false));
+                ],
+                repair_legends,
+            ),
+            delete: prompt_faces(
                 vec![
                     menu_face("Delete this save state?"),
                     menu_detail_face("It cannot be brought back."),
-                    keep,
-                    delete,
-                ]
-            },
+                ],
+                delete_legends,
+            ),
             kid: crate::kid_prompt::kid_prompt_faces(),
-            delete_shot: {
-                let [keep, delete] = delete_legends(footer_ink(false));
+            delete_shot: prompt_faces(
                 vec![
                     menu_face("Delete this screenshot?"),
                     menu_detail_face("It cannot be brought back."),
-                    keep,
-                    delete,
-                ]
-            },
-            reset: {
-                let [cancel, reset] = prompt_legends(footer_ink(false), "Cancel", "Reset");
+                ],
+                delete_legends,
+            ),
+            reset: prompt_faces(
                 vec![
                     menu_face("Reset all controls?"),
                     menu_detail_face("Every button goes back to its default."),
@@ -1922,10 +1902,9 @@ impl UiFaces {
                     menu_detail_face("Every shortcut goes back to its default."),
                     menu_face("Reset all shelf keys?"),
                     menu_detail_face("Every shelf key goes back to its default."),
-                    cancel,
-                    reset,
-                ]
-            },
+                ],
+                |ink| prompt_legends(ink, "Cancel", "Reset"),
+            ),
         }
     }
 }
