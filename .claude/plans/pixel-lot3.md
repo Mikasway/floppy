@@ -10,7 +10,7 @@ Base 3dc5f0f3. Brief : tâche Orca task_8cc59e7e283d (plan validé par le propri
 - [x] Style normal : 0 recouvrement libellé/valeur
 - [x] Liaison : MODE avant son bouton ; horloge en anglais : OK pour la date comme pour la ville ; titre du jeu lisible sur fond clair
 - [x] Rendus avant/après, mesures, RAPPORT.md
-- [ ] Relectures opus (code, sécurité, design), 2 tours au plus
+- [x] Relectures opus (code, sécurité, design), 2 tours au plus
 - [ ] Suites complètes slot-ui et slot, clippy, PR, CI verte
 
 ## Hors périmètre

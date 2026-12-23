@@ -245,9 +245,6 @@ fn in_every_look(check: impl Fn(Lang, bool, Canvas) -> Vec<String>) {
     assert!(wrong.is_empty(), "{n} faults\n{}", wrong.join("\n"));
 }
 
-/// Every page of the menu, with each of its rows chosen: one left edge for the names, one right
-/// edge for the values, no name under a value, six rows at most, and in the pixel style a chosen
-/// row in the finished check's gold behind a pointer as tall as its letters.
 /// The Sync page stands in the middle, by the rows it shows, unless it starts at the edge.
 fn off_centre(drawn: &[Piece], w: f32) -> Option<String> {
     let rows = || drawn.iter().filter(|p| matches!(p.kind, Kind::Label | Kind::Value));
@@ -257,6 +254,9 @@ fn off_centre(drawn: &[Piece], w: f32) -> Option<String> {
     (left > QUICK_LABEL_X + 1.0 && off.abs() > 1.0).then(|| format!("{off} px off the middle"))
 }
 
+/// Every page of the menu, with each of its rows chosen: one left edge for the names, one right
+/// edge for the values, no name under a value, six rows at most, and in the pixel style a chosen
+/// row in the finished check's gold behind a pointer as tall as its letters.
 #[test]
 fn every_menu_page_keeps_its_columns_and_its_chosen_row() {
     if ran_alone("every_menu_page_keeps_its_columns_and_its_chosen_row") {

@@ -788,7 +788,6 @@ pub struct App {
     clock_legends: Option<[[(TexId, u32); 5]; 2]>,
     clock_title: Option<(TexId, u32, u32)>,
     quick_menu_faces: Option<QuickMenuFaces>,
-    /// The pointer of the networks and the collections, whose names are drawn smaller.
     quick_clock_faces: Option<[(TexId, u32, u32); 2]>,
     quick_wallpaper_faces: Option<[(TexId, u32, u32); 2]>,
     quick_network_faces: Option<[(TexId, u32, u32); 2]>,
