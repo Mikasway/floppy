@@ -7,6 +7,7 @@ Base : console-build 067ac502. Cadrage : brief orchestrateur (task_661b84ac823c)
 - [x] 1. Origine `link` (`Backups/link`) listée et rendue ; bornes communes et copie identique non refaite
 - [x] 2. Reprise retenue : jamais écrite sur une reprise arrivée entre-temps, copiée dans `Backups/saves`
 - [x] 3. Trois tests rendus déterministes
+- [x] Tour 3 borné : M1, M2, M3, m1 de la relecture du pilote
 - [x] Preuve sous charge, relectures, suite complète, PR, CI
 
 ## Décisions
@@ -23,6 +24,10 @@ Base : console-build 067ac502. Cadrage : brief orchestrateur (task_661b84ac823c)
 - 2026-12-23 `home_wifi_waits_while_the_card_joins_early` a rougi sous la même charge : corrigé aussi, dans le test seul.
 - 2026-12-23 suite complète sur 950c20e8 : slot 2669 verts, slot-ui 725, slot-store 382, 0 rouge. Pendant une compilation : `at_most_two` et `landed_late` 10 sur 10, `a_vanished_host` et `home_wifi_waits` 20 sur 20.
 - 2026-12-23 vu une fois sur 16 avec quatre exemplaires du binaire à la fois : `link_invites::join_listens_then_joins_the_matching_host`, non traité.
+- 2026-12-23 tour 3 (relecture de 950c20e8 par le pilote), quatre points reproduits par des tests rouges puis corrigés : sauvegarde et reprise envoyées ensemble (M1) ; sauvegarde faite dans le jeu pendant que la reprise de la carte attend sa copie (M2) ; reprise de la carte illisible à la nouvelle tentative (M3) ; fichier de plus de 256 Mio, jamais « arrivé », toujours déplacé (m1).
+- 2026-12-23 M2, écart avec la piste : copie refusée, la reprise retenue n'est pas gardée comme reprise à écrire, car elle est plus vieille que la sauvegarde et la défaisait à la nouvelle tentative. Elle attend sa copie vers `Backups/saves` ; celle de la carte reste en place jusqu'à l'écriture suivante, qui la copie d'abord.
+- 2026-12-23 la même protection vaut quand le cœur ne donne pas d'état (`Resume::Missing`), qui mène au même retrait.
+- 2026-12-23 au lot suivant : `set_aside` de `write` après la libération de `exclusive()` ; `read_resume` sans borne (lancement, `Unread::over`, abri) ; `move_away` sans `sync_dir` ; `.sav` géant copié en entier.
 
 ## API (remplace celle de saves-3.md)
 - `GET /api/games/<TAG>/<id>/copies` (`rom=` facultatif, vérifié s'il est là) : `{"copies":[…],"complete":bool}`, plus récentes d'abord. Copie : `id`, `kind` (`save` ou `state`), `origin`, `file`, `time` (secondes unix), `size` ; pour un état, aussi `coreId`, `core`, `stamp`.
