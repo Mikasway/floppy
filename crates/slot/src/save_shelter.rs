@@ -303,8 +303,14 @@ impl Shelter {
     fn take_in(&mut self, path: &Path, drawn: bool, out: &mut Opened) -> bool {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned();
+        let only_a_word = path.extension().is_some_and(|e| e == EXT_UNSEEN);
         let file = match std::fs::read(path) {
             Ok(file) => file,
+            Err(e) if only_a_word => {
+                // No save is missing for it, and the next one may be written over it.
+                eprintln!("slot: shelter: {}: {e}", path.display());
+                return true;
+            }
             Err(e) => {
                 eprintln!("slot: shelter: {}: {e}", path.display());
                 self.unread.insert(name);
@@ -312,8 +318,8 @@ impl Shelter {
                 return true;
             }
         };
-        let Some((card, copied, kept)) = parse(&file) else {
-            if path.extension().is_some_and(|e| e == EXT_UNSEEN) {
+        let Some((card, copied, mut kept)) = parse(&file) else {
+            if only_a_word {
                 // It has nothing to give back, and must not push out a damaged save.
                 eprintln!("slot: shelter: {}: damaged, let go", path.display());
                 self.remove(&name);
@@ -337,8 +343,10 @@ impl Shelter {
                 bytes: kept.bytes.clone(),
             };
             self.ours.insert(name.clone(), on_disk);
-            let named = here == card || self.rename(&name, &here, &kept);
-            if here != card && !matches!(kept.kind, Kind::Unseen(_)) {
+            let word = matches!(kept.kind, Kind::Unseen(_));
+            // One that keeps its old name is heard all the same, and closes nothing.
+            let named = here == card || self.rename(&name, &here, &kept) || word;
+            if here != card && !word {
                 let name = if named { name_of(&here, &kept) } else { name };
                 self.nameless.push((name, kept.clone()));
             }
@@ -348,8 +356,10 @@ impl Shelter {
         let state = kept.kind.is_state();
         let what = match kept.kind {
             Kind::Unseen(_) => {
-                // This very card's, as far as can be told: a copy too many costs less.
+                // This very card's, as far as can be told: a copy too many costs less. Not that
+                // the state is too old: this file stays, and would say it of the next ones too.
                 if (self.card.is_none() || contested) && self.goes_with_the_card(&kept) {
+                    kept.ahead.clear();
                     out.kept.push(kept);
                 }
                 return true;

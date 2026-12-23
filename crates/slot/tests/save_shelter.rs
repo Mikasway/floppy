@@ -1046,6 +1046,39 @@ fn a_state_to_copy_takes_no_room_from_another_cards() {
     assert_eq!(c.files(), files);
 }
 
+/// Its new name cannot be given: what comes later still has its shelter once there is room.
+#[test]
+fn a_state_to_copy_that_keeps_its_old_name_closes_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static ROOM: AtomicBool = AtomicBool::new(true);
+    fn some_time(_: &Path) -> Space {
+        Space {
+            total: 64 << 20,
+            free: u64::from(ROOM.load(Ordering::SeqCst)) * (32 << 20),
+            largest: None,
+        }
+    }
+    let c = Console::new();
+    let place = Place {
+        space: some_time,
+        ..c.place()
+    };
+    persist::write_sav(c.root(), GBA, "Emerald", &[1; 32]).unwrap();
+    let (held, card) = boot(&place, c.root());
+    held.saw(GBA, "Emerald", Some(&[1; 32]));
+    let e = std::io::Error::other("no answer");
+    held.read_resume(c.root(), GBA, Core::Mgba, "Emerald", Err(&e), &card);
+    drop(held);
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    ROOM.store(false, Ordering::SeqCst);
+    let (held, card) = boot(&place, c.root());
+    ROOM.store(true, Ordering::SeqCst);
+    block(c.root(), "Saves");
+    held.write(job(c.root(), "Ruby", &[8; 32], Resume::Keep), &card);
+    assert_ne!(held.failing().unwrap().1, "don't turn off");
+    assert_eq!(c.files().len(), 1);
+}
+
 /// 1 MiB left to slot beside 13 MiB of another card's.
 fn beside_another_card(dir: &Path) -> Space {
     Space {
