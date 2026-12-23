@@ -46,8 +46,8 @@ de là, avec toutes les nouveautés ci-dessous.
 
 [Notes de la version 3.0.4](https://github.com/Mikasway/floppy/releases/tag/v3.0.4) · [Branche console-build](https://github.com/Mikasway/floppy/tree/console-build)
 
-Les parties qui suivent, jusqu’à la synchro, sont sur `console-build`, pas encore dans une version
-publiée.
+Les nouveautés décrites d’ici à la partie *Synchro* sont sur `console-build`, pas encore dans une
+version publiée. La synchro et Gamebit, eux, sont déjà dans la 3.0.4.
 
 ### Trois décors et leurs écrans de démarrage
 
@@ -77,7 +77,8 @@ coque UMD, et il garde sa taille entière quand on l’insère, comme les disque
 - **Une copie d’abord.** Avant qu’un envoi depuis la page web, une synchro ou le chargement d’un vieil
   état ne remplace une sauvegarde, l’ancienne est gardée dans `Backups/`. Pour un jeu Game
   Boy, Game Boy Color ou GBA, sa fiche sur la page web montre ces copies, et *Rendre cette copie*
-  remet celle que tu choisis. Pour les autres consoles, elles se remettent à la main.
+  remet celle que tu choisis. Pour les autres consoles, elles se remettent à la main ;
+  lance ensuite le jeu en maintenant **A**.
 - **Une carte qui refuse d’écrire.** La sauvegarde attend dans un abri, hors du volume des jeux, et
   revient dès que la carte l’accepte, même après une extinction. L’alarme nomme le fichier et la
   cause (*carte pleine*, par exemple), ou dit *ne pas éteindre* si l’abri n’a pas pu la prendre.
@@ -266,7 +267,8 @@ Coche ou décoche les autres avec **A** (*CHOIX* / *ÔTER*), puis appuie sur **S
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
 - ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis et compte, console par
-  console, combien tu en as fini. Sur `console-build`, ils ont aussi leur étagère *Terminés*.
+  console, combien tu en as fini. Sur `console-build`, ils ont aussi leur étagère *Terminés*,
+  à cocher dans les collections automatiques.
 - 📚 **Collections automatiques** (`console-build`) : une étagère par série, dans l'ordre de sortie. Voir
   [les collections](#collections-automatiques).
 - 💾 **Sauvegardes protégées** (`console-build`) : l'ancienne est copiée avant d'être remplacée. Voir
