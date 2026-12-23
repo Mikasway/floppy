@@ -12,7 +12,7 @@ const FADE_MS: Millis = 250;
 const PULSE_MS: Millis = 500;
 
 pub const PLATE_H: f32 = 40.0;
-pub(crate) const PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
+pub const PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
 pub const ALARM_BAND_H: f32 = 120.0;
 const ALARM_BRIGHT: [f32; 4] = [0.82, 0.10, 0.10, 0.94];
 const ALARM_DIM: [f32; 4] = [0.40, 0.03, 0.03, 0.94];

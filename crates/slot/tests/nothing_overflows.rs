@@ -19,6 +19,7 @@ use slot::link_screen::{LinkSprites, Sprite};
 use slot::studio::{Row, Screen};
 use slot::prompt_faces::prompt_faces;
 use slot::studio_faces::legends;
+use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Appearance, Core, Language, Platform, SlotState, StateRing};
 use slot_ui::i18n::{set_lang, tr, Lang};
@@ -298,6 +299,7 @@ fn a_keyboard_has_the_footer_to_itself() {
                     faces.up(format!("keyboard {n}"), face)
                 });
                 a.set_keyboard_tex(Some(tex));
+                a.set_slot_faces(TexId::from_raw(SLOT_BACK), TexId::from_raw(SLOT_FRONT));
                 wait(&mut a, 800);
                 let mut foot = faces.drawn(&a);
                 for i in foot
@@ -307,6 +309,16 @@ fn a_keyboard_has_the_footer_to_itself() {
                     wrong.push(format!("{row:?}, help {help}: off the screen: {i:?}"));
                 }
                 foot.retain(|i| i.top >= 480.0 - MOUTH_H);
+                for i in foot.iter().filter(|_| !help) {
+                    let edge = i.left.min(look.w as f32 - i.right);
+                    let air = (look.w as f32 / 2.0 - i.right).max(i.left - look.w as f32 / 2.0) - MOUTH_W / 2.0;
+                    if edge < EDGE || air < AIR {
+                        wrong.push(format!("{row:?}: {edge} px from the edge, {air} px from the slot"));
+                    }
+                }
+                if !help && !slot_is_drawn(&a) {
+                    wrong.push(format!("{row:?}: no slot on the bar"));
+                }
                 let found = overflows(&foot, look, Some(MOUTH_W / 2.0));
                 wrong.extend(
                     found
@@ -794,6 +806,61 @@ fn in_visibility(a: &mut App) {
     common::through(a, Btn::Select);
 }
 
+/// The first line of a network page whose label starts with `label`.
+fn to_line(a: &mut App, label: &str) {
+    for _ in 0..20 {
+        let page = a.network_screen().expect("no network page");
+        if page.lines[page.selected].label.starts_with(label) {
+            return;
+        }
+        press(a, Btn::Down);
+    }
+    panic!("no line {label}");
+}
+
+fn in_networks(a: &mut App, line: Option<&str>) {
+    connect(a);
+    open_at(a, &[QuickRow::System, QuickRow::Wifi, QuickRow::Networks]);
+    press(a, Btn::A);
+    wait(a, 1_500);
+    if let Some(label) = line {
+        to_line(a, label);
+        press(a, Btn::A);
+        wait(a, 1_500);
+    }
+}
+
+/// The update's answer, once it has been asked for.
+struct Answer(Option<UpdateEvent>);
+
+impl UpdateJobs for Answer {
+    fn ask(&mut self, _job: UpdateJob) {}
+    fn take(&mut self) -> Option<UpdateEvent> {
+        self.0.take()
+    }
+}
+
+fn offer() -> UpdateEvent {
+    UpdateEvent::Available(vec![Release {
+        kind: Kind::Slot,
+        running: "1.0.0".into(),
+        version: "99.0.0".into(),
+        url: "https://example.invalid/slot.zip".into(),
+        sha256: [0; 32],
+        size: 1,
+    }])
+}
+
+fn updating(a: &mut App, answer: UpdateEvent) {
+    connect(a);
+    a.set_update_jobs(Box::new(Answer(None)));
+    open_at(a, &[QuickRow::System, QuickRow::CheckUpdates]);
+    press(a, Btn::A);
+    a.set_update_jobs(Box::new(Answer(Some(answer))));
+    wait(a, 1_500);
+    assert!(a.update_shown());
+}
+
 fn hexed(a: &mut App, keys: &[Btn]) {
     a.apply(Action::SelectTap);
     wait(a, 1_000);
@@ -848,6 +915,23 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             press(a, Btn::A);
             assert!(a.update_shown());
         })),
+        ("the networks", 2, on_shelf(look, |a| in_networks(a, None))),
+        ("the scan", 2, on_shelf(look, |a| in_networks(a, Some("Scan")))),
+        ("a network", 2, on_shelf(look, |a| {
+            in_networks(a, Some("Home"));
+            to_line(a, "Disconnect");
+        })),
+        ("the forget question", 2, on_shelf(look, |a| {
+            in_networks(a, Some("Home"));
+            to_line(a, "Forget");
+            press(a, Btn::A);
+            assert!(a.forget_prompt().is_some());
+        })),
+        ("the collections' list", 2, on_shelf(look, |a| {
+            open_at(a, &[Q::General, Q::AutoCollections]);
+            press(a, Btn::A);
+        })),
+        ("the update's offer", 2, on_shelf(look, |a| updating(a, offer()))),
         ("about", 2, on_shelf(look, |a| {
             open_at(a, &[Q::System, Q::About]);
             press(a, Btn::A);

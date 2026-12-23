@@ -164,10 +164,13 @@ fn custom_and_hex_render() {
     press(&mut f, Btn::Right);
     press(&mut f, Btn::A);
     let img = frame(&mut f, &mut c, "custom");
-    assert!(
-        lit(&img, 200..520, 430..470) > 40,
-        "legends should spread across the bar"
-    );
+    // Two legends on each side, none of their ink on the slot's mouth.
+    let slot = (OUT_W as f32 / 2.0 - slot_ui::MOUTH_W / 2.0) as usize;
+    let sides = [14..slot - 3, OUT_W as usize - slot + 3..OUT_W as usize - 14];
+    for side in sides {
+        assert!(lit(&img, side.clone(), 430..470) > 40, "no legends in {side:?}");
+    }
+    assert!(lit(&img, slot..OUT_W as usize - slot, 445..470) < 40, "ink on the slot");
     press(&mut f, Btn::Y);
     assert!(matches!(
         f.app().studio().unwrap().screen,

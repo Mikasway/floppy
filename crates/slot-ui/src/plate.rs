@@ -9,8 +9,8 @@ const CAP_MAX_W: f32 = 64.0;
 pub const HINT_GAP: f32 = 14.0;
 
 pub const CAP_GAP: u32 = 5;
-/// Gap between a footer button and its word, tighter so the widest French row of four legends
-/// fits a 640 screen without being squeezed. The V3 buttons serve both styles, so does the gap.
+/// Gap between a footer button and its word, tighter so two French legends fit beside the slot on
+/// a 640 screen. The V3 buttons serve both styles, so does the gap.
 pub const FOOTER_GAP: u32 = 3;
 
 /// Gap between a footer legend's button and its word: [`FOOTER_GAP`] beside a V3 footer

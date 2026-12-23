@@ -900,7 +900,7 @@ msgstr ""
 msgid "Scroll"
 msgstr ""
 
-msgid "Select"
+msgid "See-Through"
 msgstr ""
 
 msgid "SELECT"

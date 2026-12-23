@@ -221,12 +221,20 @@ fn row_name(row: Row) -> &'static str {
     }
 }
 
+/// The see-through shell. "Clear" alone is translated as the verb of the footers.
+fn clear_finish() -> &'static str {
+    match slot_ui::i18n::lang() {
+        slot_ui::i18n::Lang::En => "Clear",
+        slot_ui::i18n::Lang::Fr => "See-Through",
+    }
+}
+
 fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
     let shell = s.current_shell();
     match row {
         Row::Finish => Some(match shell.finish {
             ShellFinish::Solid => ("Solid", 0),
-            ShellFinish::Clear => ("Clear", 1),
+            ShellFinish::Clear => (clear_finish(), 1),
             ShellFinish::Glitter => ("Glitter", 2),
         }),
         Row::Shape => Some(match shell.outline {

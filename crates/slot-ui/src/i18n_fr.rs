@@ -299,7 +299,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Screenshot Failed", "Échec de la capture"),
     ("Screenshots", "Captures"),
     ("Scroll", "Défiler"),
-    ("Select", "Sélectionner"),
+    ("See-Through", "Transparent"),
     ("SELECT", "SELECT"),
     ("START", "START"),
     ("Server", "Serveur"),

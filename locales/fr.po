@@ -900,8 +900,8 @@ msgstr "Captures"
 msgid "Scroll"
 msgstr "Défiler"
 
-msgid "Select"
-msgstr "Sélectionner"
+msgid "See-Through"
+msgstr "Transparent"
 
 msgid "SELECT"
 msgstr "SELECT"

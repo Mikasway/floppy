@@ -346,6 +346,9 @@ fn one_of_two_hidden(shelf: &str) -> (TempDir, App) {
     go_to(&mut a, shelf);
     open_visibility(&mut a);
     dress(&mut a);
+    // The word said on opening has the top of the screen to itself, then goes.
+    let now = a.now();
+    a.tick_ms(now + 2_000);
     (d, a)
 }
 
@@ -371,8 +374,8 @@ fn a_hidden_game_alone_says_show_and_y_shows_it_again() {
 
 #[test]
 fn a_mixed_choice_can_be_hidden_or_shown_whatever_the_bar_says() {
-    // The bar has room for one of the two, on every shelf.
-    for (shelf, bar) in [("Game Boy Advance", (true, false)), ("Favorites", (true, false))] {
+    // On a console's shelf START takes the room of one of the two; Favorites has room for both.
+    for (shelf, bar) in [("Game Boy Advance", (true, false)), ("Favorites", (true, true))] {
         for (btn, hidden) in [(Btn::X, true), (Btn::Y, false)] {
             let (d, mut a) = one_of_two_hidden(shelf);
             press(&mut a, Btn::Left);

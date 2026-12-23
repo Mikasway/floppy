@@ -152,7 +152,7 @@ pub use guide::{
 };
 pub use hud::{
     badge_at, ff_badge, footer_ink, low_badge_at, FfState, Hud, HudKind, LinkBadge, Millis, ALARM_BAND_H,
-    HUD_ICON_PX, HUD_INK, HUD_MS, LINK_HOST_INK, LINK_JOIN_INK, PLATE_H,
+    HUD_ICON_PX, HUD_INK, HUD_MS, LINK_HOST_INK, LINK_JOIN_INK, PLATE, PLATE_H,
 };
 pub use icon::{badge_face, check_face, CHECK_INK, CHECK_SHADE, heart_face, icon_box, icon_face, warm_fonts, Badge, Icon};
 pub use keyboard::{

@@ -10083,12 +10083,25 @@ impl App {
             side(&[(leave, 1.0), check], false, out);
             side(&[(act, dim_unless(to_hide || to_show))], true, out);
             // Start hides the shelf, not the games on it: its legend, too wide for the bar beside
-            // another, stands over the shelf. The words said there have the place to themselves.
+            // another, stands over the shelf. Where no shelf can be hidden, Show has the place
+            // when Hide has the bar. The words said there have it to themselves.
+            let over = match self.active_visibility_shelf() {
+                Some(_) => Some(faces[0][6]),
+                None => (to_show && to_hide).then_some(faces[0][5]),
+            };
             let now = self.now();
             let said = self.hud.toast_visible(now) || self.hud.visible(now);
-            if self.active_visibility_shelf().is_some() && !said {
+            if let (Some(legend), false) = (over, said) {
+                // On the plate of the words it takes turns with: any wallpaper may be under it.
+                out.push(Draw::Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: self.canvas().w,
+                    h: slot_ui::PLATE_H,
+                    colour: slot_ui::PLATE,
+                });
                 let y = slot_ui::PLATE_H / 2.0 - slot_ui::LEGEND_INK_MID;
-                slot_ui::draw_legends(self.canvas(), &[(faces[0][6], 1.0)], true, y, out);
+                slot_ui::draw_legends(self.canvas(), &[(legend, 1.0)], true, y, out);
             }
             return;
         }
