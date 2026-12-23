@@ -859,8 +859,8 @@ pub struct App {
     pending: Option<(PendingUndo, Millis)>,
     /// When the moment before a load was last written to the card.
     kept_before_load_at: Option<Millis>,
-    legend_faces: Vec<TexId>,
-    undo_face: Option<TexId>,
+    legend_faces: Vec<(TexId, u32)>,
+    undo_face: Option<(TexId, u32)>,
     clock_faces: Option<ClockFaces>,
     clock_legends: Option<[[(TexId, u32); 5]; 2]>,
     clock_title: Option<(TexId, u32, u32)>,
@@ -1082,13 +1082,13 @@ pub struct App {
     has_shots: bool,
     shot_viewer: Option<ShotViewer>,
     delete_shot_faces: Vec<(TexId, u32, u32)>,
-    shot_hint_faces: Vec<TexId>,
+    shot_hint_faces: Vec<(TexId, u32)>,
     shot_opens: u64,
     shot_tick_face: Option<(TexId, u32, u32)>,
     delete_shot_text: Option<[(TexId, u32, u32); 2]>,
     has_guide: bool,
     guide: Option<(Guide, PathBuf)>,
-    guide_hint_faces: Vec<TexId>,
+    guide_hint_faces: Vec<(TexId, u32)>,
     guide_help_face: Option<((TexId, u32, u32), TexId)>,
 }
 
@@ -16539,7 +16539,7 @@ impl App {
         }
     }
 
-    pub fn set_guide_hint_faces(&mut self, faces: Vec<TexId>) {
+    pub fn set_guide_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.guide_hint_faces = faces;
     }
 
@@ -16835,12 +16835,12 @@ impl App {
         }
     }
 
-    pub fn set_legend_faces(&mut self, faces: Vec<TexId>) {
+    pub fn set_legend_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.legend_faces = faces;
         self.push_hint_faces();
     }
 
-    pub fn set_undo_face(&mut self, face: Option<TexId>) {
+    pub fn set_undo_face(&mut self, face: Option<(TexId, u32)>) {
         self.undo_face = face;
         self.push_hint_faces();
     }
@@ -16904,7 +16904,7 @@ impl App {
         })
     }
 
-    pub fn set_shot_hint_faces(&mut self, faces: Vec<TexId>) {
+    pub fn set_shot_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.shot_hint_faces = faces;
         self.push_hint_faces();
     }

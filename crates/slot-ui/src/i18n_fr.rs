@@ -364,6 +364,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Turn On", "Activer"),
     ("Turn on Kid Mode?", "Activer le mode enfant ?"),
     ("Turn on Wi-Fi to see networks", "Activez le Wi-Fi pour voir les réseaux"),
+    ("Undo", "Défaire"),
     ("Undo Load", "Annuler chargement"),
     ("Undo Reset", "Annuler la réinit."),
     ("Undo Save", "Annuler sauvegarde"),

@@ -14,7 +14,7 @@ use slot::link_start::{LinkFail, LinkStarter, LinkStep};
 use slot_input::Action;
 use slot_store::Core;
 use slot_ui::{
-    arrows_hint_face, hint_face, link_art, menu_detail_face, menu_face, toast_face, Canvas,
+    link_art, menu_detail_face, menu_face, toast_face, Canvas,
     CartFace, Draw, TexId, Toast, UndoFace, OUT_H, OUT_W, PORT_Y,
 };
 
@@ -309,21 +309,16 @@ fn inked_rows(px: &[u8]) -> (usize, usize) {
     )
 }
 
+fn link_legend(k: LinkLegend) -> Face {
+    let mut legends = slot_ui::link_button_legends(slot_ui::footer_ink(false));
+    legends.swap_remove(k.index()).into()
+}
+
 fn legend_faces() -> Vec<(TexId, Face)> {
     LinkLegend::ALL
         .iter()
         .map(|k| {
-            let f: Face = match k {
-                LinkLegend::Cancel => hint_face("B", "Cancel"),
-                LinkLegend::Mode => hint_face("SELECT", "Mode"),
-                LinkLegend::Swap => arrows_hint_face("Swap"),
-                LinkLegend::Link => hint_face("A", "Link"),
-                LinkLegend::Ok => hint_face("A", "OK"),
-                LinkLegend::Back => hint_face("B", "Back"),
-                LinkLegend::EndLink => hint_face("A", "Unlink"),
-            }
-            .into();
-            (TexId::from_raw(900 + k.index()), f)
+            (TexId::from_raw(900 + k.index()), link_legend(*k))
         })
         .collect()
 }
@@ -382,8 +377,8 @@ fn connected_legend_pixels(name: &str) -> Vec<u8> {
     px
 }
 
-fn cap_ink(key: &'static str, label: &'static str) -> usize {
-    let f: Face = hint_face(key, label).into();
+fn cap_ink(k: LinkLegend) -> usize {
+    let f = link_legend(k);
     let (w, h) = (f.w as f32, f.h as f32);
     let tex = TexId::from_raw(1);
     let draw = Draw::Tex {
@@ -403,7 +398,7 @@ fn the_connected_screen_shows_back_and_unlink() {
     assert!(ink(&px) > 0, "the connected screen drew no legend at all");
     assert_eq!(
         ink(&px),
-        cap_ink("B", "Back") + cap_ink("A", "Unlink"),
+        cap_ink(LinkLegend::Back) + cap_ink(LinkLegend::EndLink),
         "the row is not exactly a Back cap and an Unlink cap"
     );
 }
@@ -541,12 +536,12 @@ fn the_legend_shows_select_mode_only_where_the_hardware_can_be_switched() {
 
     assert_eq!(
         ink(&switchable),
-        cap_ink("B", "Cancel") + cap_ink("SELECT", "Mode"),
+        cap_ink(LinkLegend::Cancel) + cap_ink(LinkLegend::Mode),
         "the switchable row is not exactly a Cancel cap and a SELECT Mode cap"
     );
     assert_eq!(
         ink(&fixed),
-        cap_ink("B", "Cancel") + cap_ink("A", "Link"),
+        cap_ink(LinkLegend::Cancel) + cap_ink(LinkLegend::Link),
         "the fixed row is not exactly a Cancel cap and a Link cap"
     );
 
