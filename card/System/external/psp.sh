@@ -89,7 +89,8 @@ memstick() {
 	mkdir -p "$STICK/SYSTEM" "$STICK/SAVEDATA" "$STICK/PPSSPP_STATE" || return 1
 	for f in ppsspp.ini controls.ini; do
 		[ -f "$STICK/SYSTEM/$f" ] || [ ! -f "$DIR/PSP/SYSTEM/$f" ] \
-			|| cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f" || return 1
+			|| { cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f.new" && mv -f "$STICK/SYSTEM/$f.new" "$STICK/SYSTEM/$f"; } \
+			|| { rm -f "$STICK/SYSTEM/$f.new"; return 1; }
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
 	# Once per card (the marker): on a read-only console the saves stay there too, and a save the

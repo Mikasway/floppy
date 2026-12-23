@@ -12,8 +12,8 @@ Base : console-build 3dc5f0f3. Branche : claude/psp-langue-dbcc. Cadrage : brief
 - [x] Test dans `card/test-psp.sh`, rouge avant le correctif
 - [x] `card/System/external/psp-language.sh`, appelé par `psp.sh` avant chaque lancement
 - [x] `card/LISEZMOI.txt`
-- [ ] Suites complètes (scripts carte, slot-ui dont i18n_po)
-- [ ] Review r1 (reviewer + security-reviewer)
+- [ ] Suites complètes : scripts carte verts (slotlink rouge une fois sous charge, vert seul) ; slot-ui dont i18n_po
+- [x] Review r1 : sécurité PASS ; reviewer 2 mineurs (copie des réglages livrés non atomique, garde sans test) corrigés, pas de round 2 dû
 - [ ] PR vers console-build, CI verte (pas de merge)
 
 ## Décisions

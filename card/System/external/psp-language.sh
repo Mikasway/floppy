@@ -29,7 +29,8 @@ new="$ini.floppy-language"
 if awk -v lang="$lang" '
 	/\[General\]/ && !done {
 		print
-		print "Language = " lang (/\r$/ ? "\r" : "")
+		end = /\r$/ ? "\r" : ""
+		print "Language = " lang end
 		general = done = 1
 		next
 	}

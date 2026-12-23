@@ -203,6 +203,18 @@ printf 'language=en\n' > "$state"
 play
 speaks en_US
 grep -qx shipped "$TMP/read.ini" || fail "the shipped settings were lost with the language"
+# Shipped settings whose copy is cut short (a full card) are copied whole at the next launch: the
+# language must not make a file of its own in their place.
+rm -rf "$CARD/Saves"
+rm -f "$TMP/bin/awk"
+printf '#!/bin/sh\nfor to; do :; done\n: > "$to"\nexit 1\n' > "$TMP/bin/cp"
+chmod +x "$TMP/bin/cp"
+mkdir -p "$XDGH/ppsspp" "$CARD/Saves/PSP/SYSTEM"
+(PATH="$TMP/bin:$PATH"; play)
+[ ! -e "$ini" ] || fail "settings cut short, or the language alone, took the shipped ones' place: $(cat "$ini")"
+play
+speaks en_US
+grep -qx shipped "$ini" || fail "the shipped settings were not copied at the next launch"
 
 # slot's console filter carries over to PPSSPP when it is LCD 1x or LCD PSP.
 setup
