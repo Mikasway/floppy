@@ -250,6 +250,14 @@ for odd in config.xml config.xml.new; do
 	[ -z "$(ls "$SAVES/blobby/$odd")" ] || fail "the settings went inside the folder $odd"
 done
 
+# Settings left empty on the card, a copy cut short: the game has the ones Floppy ships.
+setup
+mkdir -p "$SAVES/blobby"
+: > "$SAVES/blobby/config.xml"
+play || fail "empty settings kept the game out"
+[ "$(cat "$TMP/read")" = shipped ] || fail "the game was given empty settings"
+[ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not take the place of the empty ones"
+
 # Settings too big to be any: /run is small, and slot writes there.
 setup
 mkdir -p "$SAVES/blobby"
