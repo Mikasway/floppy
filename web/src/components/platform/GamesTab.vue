@@ -170,7 +170,7 @@ const renameTarget = computed(() => {
   if (selectedGameIds.size !== 1) return null
   const id = [...selectedGameIds][0]!
   const game = games.value.find(g => g.id === id)
-  return game ? { name: game.displayName, gameId: id } : null
+  return game ? { name: game.displayName, id, rom: game.rom } : null
 })
 
 function endSelection() {
@@ -182,10 +182,15 @@ async function onRename(newName: string) {
   if (!target) return
   error.value = null
   try {
-    await renameGame(props.tag, target.gameId, newName)
+    await renameGame({ tag: props.tag, id: target.id, rom: target.rom }, newName)
     await reload()
   } catch (e) {
-    error.value = uploadErrorText(e, t('platform.renameFailed'))
+    if (e instanceof StaleListError) {
+      await reload()
+      error.value = t('platform.staleList')
+    } else {
+      error.value = uploadErrorText(e, t('platform.renameFailed'))
+    }
   } finally {
     renamePromptOpen.value = false
     endSelection()
@@ -198,7 +203,7 @@ async function onDelete() {
     .sort((a, b) => b.id - a.id)
   try {
     for (const game of picked) {
-      await deleteGame(props.tag, game.id, game.rom, purge.value)
+      await deleteGame({ tag: props.tag, id: game.id, rom: game.rom }, purge.value)
     }
     await reload()
   } catch (e) {

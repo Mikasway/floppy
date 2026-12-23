@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onActivated, onDeactivated, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { listGameSaves, downloadGameSave, deleteGameSave, type GameFile } from '@/api/client'
+import { listGameSaves, downloadGameSave, deleteGameSave, type GameFile, type GameRef } from '@/api/client'
 import { uploadGameSave } from '@/api/gameUpload'
 import { uploadErrorText } from '@/lib/uploadError'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
@@ -11,7 +11,7 @@ import Button from '@/components/ui/Button.vue'
 import { saveWarning } from '@/lib/saveWarning'
 import { Save, Upload, Download, Trash2, TriangleAlert } from 'lucide-vue-next'
 
-const props = defineProps<{ tag: string; id: number }>()
+const props = defineProps<{ game: GameRef }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 
@@ -31,7 +31,7 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    entries.value = await listGameSaves(props.tag, props.id)
+    entries.value = await listGameSaves(props.game)
   } catch {
     error.value = t('game.loadSavesFailed')
   } finally {
@@ -48,7 +48,7 @@ async function picked(event: Event) {
   uploadError.value = ''
   warning.value = null
   try {
-    const result = await uploadGameSave(props.tag, props.id, file)
+    const result = await uploadGameSave(props.game, file)
     warning.value = saveWarning(result.resumeCores)
     await load()
     emit('changed')
@@ -61,7 +61,7 @@ async function picked(event: Event) {
 
 async function onDownload(f: GameFile) {
   try {
-    await downloadGameSave(props.tag, props.id, f.name)
+    await downloadGameSave(props.game, f.name)
   } catch { error.value = t('game.downloadFailed') }
 }
 
@@ -71,7 +71,7 @@ async function onDelete(f: GameFile) {
   error.value = null
   uploadError.value = ''
   try {
-    await deleteGameSave(props.tag, props.id, f.name)
+    await deleteGameSave(props.game, f.name)
     await load()
     emit('changed')
   } catch {
@@ -121,7 +121,7 @@ onMounted(load)
           <Save class="h-4 w-4 text-accent" />
         </div>
         <div class="flex-1 min-w-0">
-          <div class="text-base font-semibold text-foreground truncate">{{ f.name }}</div>
+          <div class="text-base font-semibold text-foreground truncate max-sm:whitespace-normal max-sm:break-words">{{ f.name }}</div>
           <div class="text-sm text-foreground/60">
             {{ formatSize(f.size) }}<template v-if="formatWhen(f.modified)"> &middot; {{ formatWhen(f.modified) }}</template>
           </div>

@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   listGameStates, deleteGameState, downloadGameState, gameStateThumbBlob,
-  type CoreStates,
+  type CoreStates, type GameRef,
 } from '@/api/client'
 import { confirm } from '@/lib/confirm'
 import { formatSize, stripExtension } from '@/lib/format'
@@ -11,7 +11,7 @@ import { groupStates, stampLabel, RESUME_STAMP } from '@/lib/states'
 import Button from '@/components/ui/Button.vue'
 import { Download, Trash2, History } from 'lucide-vue-next'
 
-const props = defineProps<{ tag: string; id: number; romName: string }>()
+const props = defineProps<{ game: GameRef }>()
 const { t } = useI18n()
 
 const cores = ref<CoreStates[]>([])
@@ -23,7 +23,7 @@ const rowError = ref<Map<string, string>>(new Map())
 
 const groups = computed(() => groupStates(cores.value))
 const visibleGroups = computed(() => (loading.value || error.value ? [] : groups.value))
-const romBase = computed(() => stripExtension(props.romName))
+const romBase = computed(() => stripExtension(props.game.rom))
 
 function key(core: string, stamp: string): string {
   return `${core}/${stamp}`
@@ -43,11 +43,11 @@ async function load(silent = false) {
   error.value = null
   rowError.value = new Map()
   try {
-    cores.value = await listGameStates(props.tag, props.id)
+    cores.value = await listGameStates(props.game)
     const next = new Map<string, string>()
     for (const group of groupStates(cores.value)) {
       for (const s of group.states) {
-        const url = await gameStateThumbBlob(props.tag, props.id, group.id, s.stamp)
+        const url = await gameStateThumbBlob(props.game, group.id, s.stamp)
         if (url) next.set(key(group.id, s.stamp), url)
       }
     }
@@ -64,7 +64,7 @@ async function load(silent = false) {
 async function onDownload(core: string, stamp: string) {
   rowError.value.delete(key(core, stamp))
   try {
-    await downloadGameState(props.tag, props.id, core, stamp, fileName(core, stamp))
+    await downloadGameState(props.game, core, stamp, fileName(core, stamp))
   } catch {
     rowError.value.set(key(core, stamp), t('game.downloadFailed'))
   }
@@ -82,7 +82,7 @@ async function onDelete(core: string, stamp: string) {
   busy.value = true
   rowError.value.delete(key(core, stamp))
   try {
-    await deleteGameState(props.tag, props.id, core, stamp)
+    await deleteGameState(props.game, core, stamp)
     await load(true)
   } catch {
     rowError.value.set(key(core, stamp), t('game.stateDeleteFailed'))

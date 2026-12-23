@@ -46,7 +46,7 @@ function usedPct(v: Volume): number {
 <template>
   <div class="mx-auto max-w-[1600px] p-6 space-y-6">
     <div class="flex items-center gap-3">
-      <Button variant="ghost" size="icon" @click="router.push({ name: 'dashboard', params: { tab: 'tools' } })">
+      <Button variant="ghost" size="icon" :aria-label="$t('common.back')" :title="$t('common.back')" @click="router.push({ name: 'dashboard', params: { tab: 'tools' } })">
         <ArrowLeft class="h-5 w-5" />
       </Button>
       <h1 class="text-2xl font-bold tracking-tight">{{ $t('tools.fileManager') }}</h1>

@@ -740,3 +740,73 @@ fn top_level_folders_cannot_be_deleted() {
     assert!(!d.path().join("Games/GBA").exists());
     server.stop();
 }
+
+/// A folder the card has but will not read, given back its rights when dropped so that the
+/// temporary card can be cleaned up.
+struct Unreadable(std::path::PathBuf);
+
+impl Unreadable {
+    fn new(dir: std::path::PathBuf) -> Unreadable {
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("kept.txt"), b"x").unwrap();
+        Unreadable::rights(&dir, false);
+        assert!(dir.is_dir(), "the folder must still be seen");
+        assert!(std::fs::read_dir(&dir).is_err(), "still readable");
+        Unreadable(dir)
+    }
+
+    #[cfg(windows)]
+    fn rights(dir: &Path, readable: bool) {
+        let everyone = "*S-1-1-0";
+        let mut icacls = std::process::Command::new("icacls");
+        icacls.arg(dir);
+        if readable {
+            icacls.args(["/remove:d", everyone]);
+        } else {
+            icacls.args(["/deny", &format!("{everyone}:(RD)")]);
+        }
+        assert!(icacls.output().unwrap().status.success());
+    }
+
+    #[cfg(unix)]
+    fn rights(dir: &Path, readable: bool) {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if readable { 0o755 } else { 0o000 };
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+}
+
+impl Drop for Unreadable {
+    fn drop(&mut self) {
+        Unreadable::rights(&self.0, true);
+    }
+}
+
+#[test]
+fn a_folder_the_card_cannot_read_is_refused_not_shown_empty() {
+    let (dir, server) = start();
+    let _docs = Unreadable::new(dir.path().join("Docs/Old"));
+    let _bezels = Unreadable::new(dir.path().join("Bezels/GBA"));
+    for target in [
+        "/api/fs/card/Docs/Old",
+        "/api/overlays/GBA",
+        "/api/fs/card/Docs/Old?recursive=true",
+        // One folder missing from it would be a list that looks whole.
+        "/api/fs/card/Docs?recursive=true",
+    ] {
+        let (status, body) = call(server.port(), "GET", target, b"");
+        assert_eq!(status, 500, "{target}: {body}");
+        assert_eq!(body, r#"{"error":"card unavailable"}"#, "{target}");
+    }
+    let (status, body) = call(server.port(), "GET", "/api/fs/card/Docs", b"");
+    assert_eq!(status, 200);
+    assert_eq!(names_in(&body), ["Old"]);
+}
+
+#[test]
+fn a_folder_of_the_card_not_made_yet_is_empty_not_refused() {
+    let (_dir, server) = start();
+    let (status, body) = call(server.port(), "GET", "/api/overlays", b"");
+    assert_eq!(status, 200, "{body}");
+    assert!(names_in(&body).is_empty());
+}

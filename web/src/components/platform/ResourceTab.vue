@@ -105,47 +105,38 @@ watch(viewMode, async v => {
   if (v === 'images') await loadThumbnails()
 })
 
-/** Out of the list at once: it stays as it is when the console will not read the folder again. */
-async function deleteEntry(name: string) {
-  await deleteFile(props.resource, props.tag, ...(props.subPath ?? []), name)
-  entries.value = entries.value.filter(e => e.name !== name)
+const folder = () => [props.tag, ...(props.subPath ?? [])]
+
+/** All from the folder shown when they were picked, even when another one is opened before the end. */
+async function deleteFiles(names: string[], title: string) {
+  const from = folder()
+  const stillShown = () => folder().join('/') === from.join('/')
+  if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
+  deleting.value = true
+  try {
+    for (const name of names) {
+      await deleteFile(props.resource, ...from, name)
+      // Out of the list at once: it stays as it is when the console will not read the folder again.
+      if (stillShown()) entries.value = entries.value.filter(e => e.name !== name)
+    }
+    if (stillShown()) await load()
+  } catch (e) {
+    // The list is read again: what was deleted before the refusal is gone from it.
+    const said = uploadErrorText(e, t('platform.deleteFailed'))
+    if (stillShown()) await load()
+    failed(said)
+  } finally {
+    deleting.value = false
+    refreshFree()
+  }
 }
 
 async function deleteSelected() {
-  if (!selected.size) return
-  const title = t('browse.deleteSelectedConfirm', selected.size)
-  if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
-  deleting.value = true
-  try {
-    for (const name of [...selected]) await deleteEntry(name)
-    await load()
-  } catch (e) {
-    // The list is read again: what was deleted before the refusal is gone from it.
-    const said = uploadErrorText(e, t('platform.deleteFailed'))
-    await load()
-    failed(said)
-  } finally {
-    deleting.value = false
-    refreshFree()
-  }
+  if (selected.size) await deleteFiles([...selected], t('browse.deleteSelectedConfirm', selected.size))
 }
 
 async function deleteOne(name: string) {
-  const title = t('browse.deleteFileConfirm', { name })
-  if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
-  deleting.value = true
-  try {
-    await deleteEntry(name)
-    await load()
-  } catch (e) {
-    // The list is read again: what was deleted before the refusal is gone from it.
-    const said = uploadErrorText(e, t('platform.deleteFailed'))
-    await load()
-    failed(said)
-  } finally {
-    deleting.value = false
-    refreshFree()
-  }
+  await deleteFiles([name], t('browse.deleteFileConfirm', { name }))
 }
 
 function toggleSelect(name: string) {
@@ -354,7 +345,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <div class="mt-1.5 text-xs text-foreground/80 truncate text-center" :title="entry.name">{{ entry.name }}</div>
+        <div class="mt-1.5 text-xs text-foreground/80 truncate max-sm:whitespace-normal max-sm:break-words text-center" :title="entry.name">{{ entry.name }}</div>
       </div>
     </div>
 
@@ -362,7 +353,7 @@ onBeforeUnmount(() => {
       <div
         v-for="(entry, idx) in entries"
         :key="entry.name"
-        class="group flex items-center gap-3 px-4 py-3 hover:bg-muted/50 cursor-pointer"
+        class="group flex flex-wrap sm:flex-nowrap items-center gap-3 max-sm:gap-y-1 px-4 py-3 hover:bg-muted/50 cursor-pointer"
         :class="[idx > 0 ? 'border-t border-border' : '', selected.has(entry.name) ? 'bg-accent/5' : '']"
         @click="toggleSelect(entry.name)"
       >
@@ -373,24 +364,26 @@ onBeforeUnmount(() => {
           <Check v-if="selected.has(entry.name)" class="h-2.5 w-2.5 text-accent-foreground" />
         </span>
         <FileIcon class="h-4 w-4 text-muted-foreground shrink-0" />
-        <span class="flex-1 truncate text-sm">{{ entry.name }}</span>
+        <span class="flex-1 min-w-0 truncate max-sm:whitespace-normal max-sm:break-words text-sm">{{ entry.name }}</span>
         <span class="text-xs text-muted-foreground tabular-nums">{{ formatSize(entry.size) }}</span>
-        <button
-          v-if="isPreviewable(entry.name)"
-          class="shrink-0 p-1 rounded text-muted-foreground/50 hover:text-accent hover:bg-accent/10 transition-colors"
-          :title="$t('common.view')"
-          @click.stop="openView(entry.name)"
-        >
-          <Eye class="h-3.5 w-3.5" />
-        </button>
-        <button
-          class="shrink-0 p-1 rounded text-muted-foreground/50 hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
-          :disabled="deleting"
-          :title="$t('common.delete')"
-          @click.stop="deleteOne(entry.name)"
-        >
-          <Trash2 class="h-3.5 w-3.5" />
-        </button>
+        <div class="flex items-center gap-3 max-sm:w-full max-sm:justify-end max-sm:gap-1 max-sm:-mb-2 max-sm:-mr-3 empty:hidden">
+          <button
+            v-if="isPreviewable(entry.name)"
+            class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-accent hover:bg-accent/10 transition-colors"
+            :title="$t('common.view')"
+            @click.stop="openView(entry.name)"
+          >
+            <Eye class="h-3.5 w-3.5" />
+          </button>
+          <button
+            class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
+            :disabled="deleting"
+            :title="$t('common.delete')"
+            @click.stop="deleteOne(entry.name)"
+          >
+            <Trash2 class="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </div>
 

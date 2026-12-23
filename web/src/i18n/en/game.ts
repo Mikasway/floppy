@@ -22,7 +22,8 @@ export default {
   deleteBoxArtTitle: 'Delete label?',
 
   deleteGameFailed: 'Failed to delete game',
-  staleList: 'The game list changed on the device, so nothing was deleted. Go back to the list and try again.',
+  staleList: 'The game list changed on the console, so nothing was changed. Open the game again, then retry.',
+  renamedInList: 'Game renamed. Find it in the list.',
   renameGameFailed: 'Failed to rename game',
 
   deleteGameTitle: 'Delete game?',

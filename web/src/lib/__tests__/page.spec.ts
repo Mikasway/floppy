@@ -81,7 +81,7 @@ describe('login', () => {
 describe('carts', () => {
   it('shows the cart image lazily on the grid', () => {
     const cover = src('components/game/GameCover.vue')
-    expect(cover).toContain('props.game.cartUrl')
+    expect(cover).toContain('cartPath(props.game)')
     expect(cover).toContain('loading="lazy"')
     expect(cover).toContain('decoding="async"')
     expect(cover).not.toContain('game.artUrl')
@@ -89,7 +89,7 @@ describe('carts', () => {
 
   it('shows the same image on the game page and reloads the row after art changes', () => {
     const view = src('views/GameDetailView.vue')
-    expect(view).toContain('game.value?.cartUrl')
+    expect(view).toContain('cartPath(game.value)')
     expect(view).not.toContain('gameArtBlob')
     expect(view.match(/await reloadRow\(\)/g)).toHaveLength(3)
   })

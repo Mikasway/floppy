@@ -30,7 +30,7 @@ describe('a change the console refuses', () => {
     ['delete', () => client.deleteFile('fs', 'card', 'a.txt')],
   ]
   const asked: [string, () => Promise<unknown>][] = [
-    ['game rename', () => client.renameGame('GBA', 3, 'Pokemon')],
+    ['game rename', () => client.renameGame({ tag: 'GBA', id: 3, rom: 'Red.gba' }, 'Pokemon')],
     ['folder read', () => client.listFiles('fs', 'card', 'Docs')],
     ['card read', () => client.listVolumes()],
     ['games read', () => client.getGames('GBA')],
@@ -94,7 +94,7 @@ describe('a change the console refuses', () => {
     for (const failed of ['fileSlot.deleteFailed', 'fileSlot.downloadFailed', 'browse.moveFailed', 'browse.renameFailed', 'browse.newFolderFailed']) {
       expect(browse, failed).toContain(`uploadErrorText(e, t('${failed}'))`)
     }
-    expect(src('components/platform/ResourceTab.vue').match(/uploadErrorText\(e, t\('platform\.deleteFailed'\)\)/g)).toHaveLength(2)
+    expect(src('components/platform/ResourceTab.vue').match(/uploadErrorText\(e, t\('platform\.deleteFailed'\)\)/g)).toHaveLength(1)
     // What a refusal leaves on the card is read again.
     for (const page of ['components/platform/BiosSlot.vue', 'views/BootLogoView.vue']) {
       expect(src(page), page).toContain('if (e instanceof ConsoleRefusal && what === failed) await load()')

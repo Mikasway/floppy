@@ -40,6 +40,22 @@ body {
   font-family: Inter, system-ui, -apple-system, sans-serif;
 }
 
+/* On a phone, nothing to press is smaller than a finger. */
+@layer base {
+  @media (width < 40rem) {
+    button,
+    select,
+    label:has(> input[type="checkbox"]) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    button > svg:only-child {
+      margin-inline: auto;
+    }
+  }
+}
+
 .slot-label {
   font-family: "Slot Label", Inter, system-ui, sans-serif;
   font-weight: 700;

@@ -136,7 +136,12 @@ fn rename_moves_save_label_and_guide() {
     let ring = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Alpha");
     ring.write_resume(b"resume").unwrap();
     let p = server.port();
-    let (status, body) = call(p, "POST", "/api/games/GBA/0/rename?name=Gamma.gba", b"");
+    let (status, body) = call(
+        p,
+        "POST",
+        "/api/games/GBA/0/rename?name=Gamma.gba&rom=Alpha.gba",
+        b"",
+    );
     assert_eq!(status, 200, "{body}");
     let r = d.path();
     assert!(r.join("Games/GBA/Gamma.gba").exists());
@@ -178,7 +183,7 @@ fn rename_refuses_bad_names_and_moves_nothing() {
         let (status, body) = call(
             p,
             "POST",
-            &format!("/api/games/GBA/0/rename?name={name}"),
+            &format!("/api/games/GBA/0/rename?name={name}&rom=Alpha.gba"),
             b"",
         );
         assert!(status == 400 || status == 403, "{name}: {status} {body}");
@@ -198,7 +203,12 @@ fn rename_onto_an_existing_game_conflicts() {
     let (d, server) = start();
     library(d.path());
     let p = server.port();
-    let (status, _) = call(p, "POST", "/api/games/GBA/0/rename?name=Beta.gba", b"");
+    let (status, _) = call(
+        p,
+        "POST",
+        "/api/games/GBA/0/rename?name=Beta.gba&rom=Alpha.gba",
+        b"",
+    );
     assert_eq!(status, 409);
     assert!(d.path().join("Games/GBA/Alpha.gba").exists());
     assert!(d.path().join("Saves/GBA/Alpha.sav").exists());
@@ -209,7 +219,12 @@ fn rename_onto_an_existing_game_conflicts() {
 fn delete_without_purge_keeps_save_label_and_guide() {
     let (d, server) = start();
     library(d.path());
-    let (status, _) = call(server.port(), "DELETE", "/api/games/GBA/0", b"");
+    let (status, _) = call(
+        server.port(),
+        "DELETE",
+        "/api/games/GBA/0?rom=Alpha.gba",
+        b"",
+    );
     assert_eq!(status, 200);
     let r = d.path();
     assert!(!r.join("Games/GBA/Alpha.gba").exists());
@@ -253,7 +268,7 @@ fn save_upload_names_cores_with_a_resume_state() {
     let (status, body) = call(
         server.port(),
         "POST",
-        "/api/games/GBA/0/saves?name=whatever.SAV",
+        "/api/games/GBA/0/saves?name=whatever.SAV&rom=Alpha.gba",
         b"new-save",
     );
     assert_eq!(status, 200, "{body}");
@@ -275,7 +290,7 @@ fn save_upload_with_no_resume_reports_none() {
     let (status, body) = call(
         server.port(),
         "POST",
-        "/api/games/GBA/1/saves?name=x.srm",
+        "/api/games/GBA/1/saves?name=x.srm&rom=Beta.gba",
         b"fresh",
     );
     assert_eq!(status, 200, "{body}");
@@ -299,7 +314,7 @@ fn resume_state_is_left_alone() {
     call(
         server.port(),
         "POST",
-        "/api/games/GBA/0/saves?name=a.sav",
+        "/api/games/GBA/0/saves?name=a.sav&rom=Alpha.gba",
         b"new-save",
     );
     assert_eq!(ring.read_resume().unwrap().unwrap(), b"resume-bytes");
@@ -314,7 +329,7 @@ fn save_upload_with_a_bad_name_writes_nothing() {
         let (status, _) = call(
             server.port(),
             "POST",
-            &format!("/api/games/GBA/0/saves?name={name}"),
+            &format!("/api/games/GBA/0/saves?name={name}&rom=Alpha.gba"),
             b"x",
         );
         assert!(status == 400 || status == 403, "{name}: {status}");
@@ -339,7 +354,12 @@ fn saves_list_download_and_delete() {
     assert_eq!((status, body.as_str()), (200, "save-bytes"));
     let (status, _) = call(p, "GET", "/api/games/GBA/1/saves?file=Alpha.sav", b"");
     assert_eq!(status, 404);
-    let (status, _) = call(p, "DELETE", "/api/games/GBA/0/saves?file=Alpha.sav", b"");
+    let (status, _) = call(
+        p,
+        "DELETE",
+        "/api/games/GBA/0/saves?file=Alpha.sav&rom=Alpha.gba",
+        b"",
+    );
     assert_eq!(status, 200);
     assert!(!d.path().join("Saves/GBA/Alpha.sav").exists());
     server.stop();
@@ -372,7 +392,7 @@ fn rename_carries_favorites_recents_shell_and_guide_spot() {
     let (status, body) = call(
         server.port(),
         "POST",
-        "/api/games/GBA/0/rename?name=Gamma.gba",
+        "/api/games/GBA/0/rename?name=Gamma.gba&rom=Alpha.gba",
         b"",
     );
     assert_eq!(status, 200, "{body}");
@@ -427,7 +447,12 @@ fn delete_without_purge_leaves_references() {
     let (d, server) = start();
     library(d.path());
     references(d.path());
-    call(server.port(), "DELETE", "/api/games/GBA/0", b"");
+    call(
+        server.port(),
+        "DELETE",
+        "/api/games/GBA/0?rom=Alpha.gba",
+        b"",
+    );
     assert_eq!(
         read(d.path(), "Config/favorites.txt"),
         "gba/Alpha\ngba/Beta\n"
@@ -475,7 +500,7 @@ fn save_upload_takes_only_sav_and_srm() {
         let (status, _) = call(
             server.port(),
             "POST",
-            &format!("/api/games/GBA/0/saves?name={name}"),
+            &format!("/api/games/GBA/0/saves?name={name}&rom=Alpha.gba"),
             b"x",
         );
         assert_eq!(status, 400, "{name}");
@@ -504,14 +529,24 @@ fn guides_list_download_upload_and_delete() {
     let (status, _) = call(
         p,
         "POST",
-        "/api/games/GBA/1/guides?name=whatever.txt",
+        "/api/games/GBA/1/guides?name=whatever.txt&rom=Beta.gba",
         b"beta guide",
     );
     assert_eq!(status, 200);
     assert_eq!(read(d.path(), "Guides/GBA/Beta.txt"), "beta guide");
-    let (status, _) = call(p, "POST", "/api/games/GBA/1/guides?name=x.pdf", b"nope");
+    let (status, _) = call(
+        p,
+        "POST",
+        "/api/games/GBA/1/guides?name=x.pdf&rom=Beta.gba",
+        b"nope",
+    );
     assert_eq!(status, 400);
-    let (status, _) = call(p, "DELETE", "/api/games/GBA/0/guides?file=Alpha.txt", b"");
+    let (status, _) = call(
+        p,
+        "DELETE",
+        "/api/games/GBA/0/guides?file=Alpha.txt&rom=Alpha.gba",
+        b"",
+    );
     assert_eq!(status, 200);
     assert!(!d.path().join("Guides/GBA/Alpha.txt").exists());
     assert!(!read(d.path(), "Config/guides.txt").contains("Alpha"));
@@ -526,7 +561,7 @@ fn art_upload_caches_the_label_for_the_shelf() {
     let (status, _) = call(
         server.port(),
         "POST",
-        "/api/games/GBA/0/art?name=cover.png",
+        "/api/games/GBA/0/art?name=cover.png&rom=Shelved.gba",
         b"\x89PNG\r\n\x1a\nrest",
     );
     assert_eq!(status, 200);
@@ -573,7 +608,7 @@ fn art_upload_over_a_label_learned_at_boot_shows_the_new_label() {
     let (status, _) = call(
         server.port(),
         "POST",
-        "/api/games/GBA/0/art?name=new.png",
+        "/api/games/GBA/0/art?name=new.png&rom=Gamma.gba",
         &solid_png(640, 330, [10, 10, 200]),
     );
     assert_eq!(status, 200);
@@ -590,22 +625,32 @@ fn art_upload_replaces_the_label_and_delete_removes_it() {
     library(d.path());
     let p = server.port();
     let png = b"\x89PNG\r\n\x1a\nrest";
-    let (status, _) = call(p, "POST", "/api/games/GBA/1/art?name=cover.jpg", png);
+    let (status, _) = call(
+        p,
+        "POST",
+        "/api/games/GBA/1/art?name=cover.jpg&rom=Beta.gba",
+        png,
+    );
     assert_eq!(status, 200);
     assert_eq!(
         std::fs::read(d.path().join("Labels/GBA/Beta.png")).unwrap(),
         png
     );
-    let (status, _) = call(p, "POST", "/api/games/GBA/0/art?name=x.png", b"not a png");
+    let (status, _) = call(
+        p,
+        "POST",
+        "/api/games/GBA/0/art?name=x.png&rom=Alpha.gba",
+        b"not a png",
+    );
     assert_eq!(status, 400);
     assert_eq!(
         std::fs::read(d.path().join("Labels/GBA/Alpha.png")).unwrap(),
         b"png-bytes"
     );
-    let (status, _) = call(p, "DELETE", "/api/games/GBA/0/art", b"");
+    let (status, _) = call(p, "DELETE", "/api/games/GBA/0/art?rom=Alpha.gba", b"");
     assert_eq!(status, 200);
     assert!(!d.path().join("Labels/GBA/Alpha.png").exists());
-    let (status, _) = call(p, "DELETE", "/api/games/GBA/0/art", b"");
+    let (status, _) = call(p, "DELETE", "/api/games/GBA/0/art?rom=Alpha.gba", b"");
     assert_eq!(status, 404);
     server.stop();
 }
@@ -637,7 +682,7 @@ fn resume_names(platform: Platform, tag: &str, file: &str) -> serde_json::Value 
     let (status, body) = call(
         server.port(),
         "POST",
-        &format!("/api/games/{tag}/0/saves?name=a.sav"),
+        &format!("/api/games/{tag}/0/saves?name=a.sav&rom={file}"),
         b"x",
     );
     assert_eq!(status, 200, "{body}");
@@ -676,7 +721,7 @@ fn rename_and_purge_leave_collections_alone() {
     let (status, body) = call(
         server.port(),
         "POST",
-        "/api/games/GBA/0/rename?name=Gamma.gba",
+        "/api/games/GBA/0/rename?name=Gamma.gba&rom=Alpha.gba",
         b"",
     );
     assert_eq!(status, 200, "{body}");
@@ -751,7 +796,7 @@ fn a_game_page_upload_is_received_away_from_the_users_files() {
         let (d, server) = start();
         library(d.path());
         let before = std::fs::read(d.path().join(folder).join(old)).unwrap();
-        let target = format!("/api/games/GBA/0/{target}");
+        let target = format!("/api/games/GBA/0/{target}&rom=Alpha.gba");
         let s = stalled(d.path(), server.port(), &target, b"half");
         // A power cut here leaves only what the next start sweeps.
         assert_eq!(names(d.path(), folder), [old], "{target}");
@@ -772,7 +817,7 @@ fn a_game_page_upload_leaves_an_old_part_file_alone() {
     let (d, server) = start();
     library(d.path());
     put(d.path(), "Saves/GBA/Alpha.sav.part", b"not ours");
-    let target = "/api/games/GBA/0/saves?name=a.sav";
+    let target = "/api/games/GBA/0/saves?name=a.sav&rom=Alpha.gba";
     assert_eq!(call(server.port(), "POST", target, b"new-save").0, 200);
     server.stop();
     assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), "new-save");
@@ -793,7 +838,7 @@ fn a_game_page_upload_without_its_size_changes_nothing() {
             s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             write!(
                 s,
-                "POST /api/games/GBA/0/{target} HTTP/1.1\r\nAuthorization: Basic {AUTH}\r\n{length}\r\n"
+                "POST /api/games/GBA/0/{target}&rom=Alpha.gba HTTP/1.1\r\nAuthorization: Basic {AUTH}\r\n{length}\r\n"
             )
             .unwrap();
             let mut out = String::new();
@@ -802,5 +847,144 @@ fn a_game_page_upload_without_its_size_changes_nothing() {
             assert_eq!(read(d.path(), file), before, "{target}");
         }
     }
+    server.stop();
+}
+
+/// Every file of the card with what it holds.
+fn everything(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.extend(everything(&path));
+        } else {
+            out.push((path.clone(), std::fs::read(&path).unwrap()));
+        }
+    }
+    out.sort();
+    out
+}
+
+const STAMP: &str = "2026-10-09_10-00-00";
+
+/// One write of each kind, as the page asks for them about the game at place 0.
+fn writes() -> Vec<(&'static str, String, &'static [u8])> {
+    let png = b"\x89PNG\r\n\x1a\nnew";
+    let mut out: Vec<(&str, &str, &[u8])> = vec![
+        ("POST", "/rename?name=Gamma.gba", b""),
+        ("POST", "/art?name=a.png", png),
+        ("DELETE", "/art?", b""),
+        ("POST", "/fetch-label?", b""),
+        ("POST", "/saves?name=a.sav", b"new"),
+        ("DELETE", "/saves?file=Alpha.sav", b""),
+        ("POST", "/guides?name=a.txt", b"new"),
+        ("DELETE", "/guides?file=Alpha.txt", b""),
+        ("DELETE", "/states/mgba/resume?", b""),
+        ("DELETE", "?", b""),
+        ("DELETE", "?purge=true", b""),
+    ];
+    let stamped = format!("/states/mgba/{STAMP}?");
+    out.push(("DELETE", &stamped, b""));
+    out.into_iter()
+        .map(|(method, what, body)| (method, format!("/api/games/GBA/0{what}"), body))
+        .collect()
+}
+
+fn with_states(root: &Path) {
+    library(root);
+    put(root, "States/GBA/mgba/Alpha/resume.state", b"resume");
+    put(
+        root,
+        &format!("States/GBA/mgba/Alpha/{STAMP}.state"),
+        b"state",
+    );
+}
+
+#[test]
+fn a_write_about_a_game_whose_place_was_taken_changes_nothing() {
+    let (d, server) = start();
+    with_states(d.path());
+    let before = everything(d.path());
+    // The page shows Aaa.gba, at place 0. It is gone since: Alpha.gba has that place.
+    for (method, target, body) in writes() {
+        let target = format!("{target}&rom=Aaa.gba");
+        let (status, said) = call(server.port(), method, &target, body);
+        assert_eq!(status, 409, "{method} {target}: {said}");
+        assert_eq!(
+            said, r#"{"error":"the game at that id has changed"}"#,
+            "{method} {target}"
+        );
+        assert_eq!(everything(d.path()), before, "{method} {target}");
+    }
+    server.stop();
+}
+
+#[test]
+fn a_write_that_does_not_name_its_game_is_refused() {
+    let (d, server) = start();
+    with_states(d.path());
+    let before = everything(d.path());
+    for (method, target, body) in writes() {
+        let (status, said) = call(server.port(), method, &target, body);
+        assert_eq!(status, 400, "{method} {target}: {said}");
+        assert_eq!(
+            said, r#"{"error":"rom param required"}"#,
+            "{method} {target}"
+        );
+        assert_eq!(everything(d.path()), before, "{method} {target}");
+    }
+    server.stop();
+}
+
+#[test]
+fn a_read_that_names_its_game_never_answers_for_another() {
+    let (d, server) = start();
+    with_states(d.path());
+    let p = server.port();
+    for what in [
+        "",
+        "/art",
+        "/cart",
+        "/roms",
+        "/rom",
+        "/saves",
+        "/guides",
+        "/states",
+        "/states/mgba/resume",
+    ] {
+        let target = format!("/api/games/GBA/0{what}");
+        let (status, _) = call(p, "GET", &format!("{target}?rom=Aaa.gba"), b"");
+        assert_eq!(status, 409, "{target}");
+        let (status, _) = call(p, "GET", &format!("{target}?rom=Alpha.gba"), b"");
+        assert_eq!(status, 200, "{target}");
+        let (status, _) = call(p, "GET", &target, b"");
+        assert_eq!(status, 200, "{target}");
+    }
+    server.stop();
+}
+
+/// The last game of the list went: nothing is at its place any more.
+#[test]
+fn a_game_named_at_a_place_that_is_gone_has_changed() {
+    let (d, server) = start();
+    library(d.path());
+    let p = server.port();
+    let save = "/api/games/GBA/2/saves?name=a.sav&rom=Zeta.gba";
+    assert_eq!(call(p, "POST", save, b"new").0, 409);
+    assert_eq!(call(p, "GET", "/api/games/GBA/2?rom=Zeta.gba", b"").0, 409);
+    assert_eq!(call(p, "GET", "/api/games/GBA/2", b"").0, 404);
+    server.stop();
+}
+
+/// The page reads an answer only once its whole file is taken.
+#[test]
+fn a_big_save_for_a_game_whose_place_was_taken_still_gets_its_answer() {
+    let (d, server) = start();
+    library(d.path());
+    let big = vec![7; 8 << 20];
+    let target = "/api/games/GBA/0/saves?name=a.sav&rom=Aaa.gba";
+    let (status, said) = call(server.port(), "POST", target, &big);
+    assert_eq!(status, 409, "{said}");
+    assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), "save-bytes");
     server.stop();
 }

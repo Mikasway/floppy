@@ -46,7 +46,7 @@ function goHome() {
           v-for="item in NAV"
           :key="item.tab"
           :to="{ name: 'dashboard', params: { tab: item.tab } }"
-          class="block rounded-lg px-3.5 py-2 text-[16px] font-semibold whitespace-nowrap transition-colors"
+          class="flex items-center max-sm:min-h-[44px] rounded-lg px-3.5 py-2 text-[16px] font-semibold whitespace-nowrap transition-colors"
           :class="current === item.tab ? 'bg-border text-foreground' : 'text-muted-foreground hover:text-foreground'"
           :aria-current="current === item.tab ? 'page' : undefined"
         >

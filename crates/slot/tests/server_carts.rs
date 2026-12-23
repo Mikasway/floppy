@@ -181,7 +181,7 @@ fn cart_refuses_a_write() {
     let (dir, server) = start();
     put(dir.path(), "Games/GBA/Alpha.gba", b"rom");
     let raw = format!(
-        "DELETE /api/games/GBA/0/cart HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {AUTH}\r\n\r\n"
+        "DELETE /api/games/GBA/0/cart?rom=Alpha.gba HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {AUTH}\r\n\r\n"
     );
     let mut s = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
     s.write_all(raw.as_bytes()).unwrap();
@@ -498,7 +498,10 @@ fn rename_removes_the_cached_cart() {
     let port = server.port();
     get(port, &cart_url(port, "GBA", 0));
     assert_eq!(cached_files(dir.path(), "GBA").len(), 1);
-    assert_eq!(post(port, "/api/games/GBA/0/rename?name=Omega.gba"), 200);
+    assert_eq!(
+        post(port, "/api/games/GBA/0/rename?name=Omega.gba&rom=Alpha.gba"),
+        200
+    );
     assert!(cached_files(dir.path(), "GBA").is_empty());
     server.stop();
 }
