@@ -2810,21 +2810,27 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
         let (logo, logo_ground) = bundled_logo();
         let (lw, lh) = (logo.w, logo.h);
         let mut up = |f: CartFace| compositor.create_texture(f.w, f.h, &f.rgba);
-        // The Slot update shows only its logo face, so the shell and interior
-        // textures would sit unused in video memory: share the face instead.
-        let slot_face = up(update_cart_face());
+        // A mark shows only its face, so the shell and interior textures would sit
+        // unused in video memory: share the face instead.
+        let mut mark = |face: CartFace| {
+            let face = up(face);
+            UpdateCart {
+                cart: face,
+                interior: face,
+                face,
+            }
+        };
+        let slot = mark(update_cart_face());
+        let pixel_baseos = slot_ui::text::pixel().then(|| mark(slot_ui::baseos_cart_face()));
         let mut cart = |face: fn() -> CartFace, kind: crate::update::Kind| UpdateCart {
             cart: up(padded(&face(), TURN_PAD)),
             interior: up(slot_ui::cart_interior(&crate::app::cart_for(kind))),
             face: up(face()),
         };
         let carts = [
-            UpdateCart {
-                cart: slot_face,
-                interior: slot_face,
-                face: slot_face,
-            },
-            cart(slot_ui::baseos_cart_face, crate::update::Kind::BaseOs),
+            slot,
+            pixel_baseos
+                .unwrap_or_else(|| cart(slot_ui::baseos_cart_face, crate::update::Kind::BaseOs)),
         ];
         app.set_update_scene(UpdateScene {
             carts,
@@ -2895,10 +2901,10 @@ fn sync_about(app: &mut App, compositor: &mut Compositor, state: &mut AboutFace)
         screen: app.panel(),
     };
     let face = match crate::baseos::var("BASEOS_TARGET").as_deref() {
-        Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),
         _ if slot_ui::text::pixel() => {
             slot_ui::pixel_sticker_face(&fields, app.canvas().w as u32)
         }
+        Some("rgdsplus") => slot_ui::ds_sticker_face(&fields),
         _ => sticker_face(&fields),
     };
     let (w, h) = (face.w, face.h);

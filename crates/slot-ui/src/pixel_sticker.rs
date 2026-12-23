@@ -15,7 +15,7 @@ const PANEL: (u32, u32, u32) = (202, 12, 114);
 /// A line of the small print to the next one's.
 const PITCH: u32 = 16;
 /// Half the notch's flat, and its height: its sides go out a square a row.
-const NOTCH: (u32, u32) = (60, 40);
+const NOTCH: (u32, u32) = (60, 32);
 
 pub struct Line {
     pub x: u32,
@@ -51,7 +51,7 @@ pub fn pixel_sticker_layout(f: &StickerFields, canvas_w: u32) -> Vec<Line> {
     let right = w - MARGIN;
     let left = |y: u32, text: &str| Line { x: MARGIN, y, size: small, text: text.to_string() };
     let at_right = |y: u32, size: Size, text: &str| Line {
-        x: right - lettering::advance_px(size, text),
+        x: right - lettering::pen_px(size, text),
         y,
         size,
         text: text.to_string(),
@@ -91,7 +91,7 @@ pub fn pixel_sticker_layout(f: &StickerFields, canvas_w: u32) -> Vec<Line> {
         y += PITCH;
     }
     y += 6;
-    out.push(left(y, &format!("SLOT {COPYRIGHT}")));
+    out.push(left(y, &format!("SLOT {}", COPYRIGHT.replace('\u{a9}', "(C)"))));
     out.push(left(y + PITCH, HOME));
     // On the two feet either side of the notch.
     let foot = (w / 2 - NOTCH.0 - NOTCH.1 - 2 * MARGIN) as f32;
@@ -119,7 +119,7 @@ pub fn pixel_sticker_face(f: &StickerFields, canvas_w: u32) -> UndoFace {
         }
     }
     let (px, py, ph) = PANEL;
-    let pw = w - 12 - px;
+    let pw = w - MARGIN - px;
     stepped_box(&mut c, px, py, pw, ph, WHITE);
     c.barcode(px, pw, py + 12, 62, &format!("SLOT-{}", f.serial));
     for line in pixel_sticker_layout(f, canvas_w) {

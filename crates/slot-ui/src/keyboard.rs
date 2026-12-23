@@ -709,6 +709,8 @@ fn cap_face(kb: &Keyboard, cap: Cap, chosen: bool, key_w: u32) -> UndoFace {
             let label = kb.label(cap);
             let px = match label.chars().count() {
                 1 => CAP_PX,
+                // The pixel font has no size between: at 16 px it is half the letters'.
+                _ if text::pixel() => CAP_PX,
                 _ => WORD_PX,
             };
             text::draw_centred(&mut rgba, w, h, &plain(&label, px), ink);

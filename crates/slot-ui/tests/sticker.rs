@@ -367,7 +367,8 @@ fn the_pixel_label_says_all_that_the_label_says() {
             if slot_ui::CREDITS.contains(&line.as_str()) || line == "0473885 7" {
                 continue;
             }
-            assert!(said.contains(&line.replace(" : ", " ")), "{line} is missing: {said}");
+            let line = line.replace(" : ", " ").replace('\u{a9}', "(C)");
+            assert!(said.contains(&line), "{line} is missing: {said}");
         }
         for l in &lines {
             for ch in l.text.chars().filter(|c| *c != ' ') {
@@ -400,6 +401,24 @@ fn the_pixel_label_is_shown_at_its_own_size_and_nothing_runs_out_of_it() {
             assert!(at.1 + at.3 <= 428.0, "over the footer on {w}");
             assert!(face.rgba.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255));
             let lines = slot_ui::pixel_sticker_layout(&f, w);
+            // The panel and the words set to the right end on one line.
+            let edge = face.w - 16;
+            // The big capitals are shaded: pale, not all white.
+            let white = |x: u32, y: u32| face.rgba[((y * face.w + x) * 4) as usize] > 0x60;
+            assert!(white(edge - 1, 60) && !white(edge, 60), "the panel's edge on {w}");
+            for l in lines.iter().filter(|l| l.x > face.w / 2) {
+                let rows = l.y..l.y + l.size.cap_px();
+                let last = (l.x..face.w).rev().find(|x| rows.clone().any(|y| white(*x, y)));
+                assert_eq!(last, Some(edge - 1), "{w} {model}: {} ends short", l.text);
+            }
+            // Clear of the notch under them.
+            for l in &lines {
+                let under = l.y + l.size.cap_px() + 6;
+                for x in l.x..l.x + advance_px(l.size, &l.text) {
+                    let at = ((under.min(face.h - 6) * face.w + x) * 4 + 3) as usize;
+                    assert_eq!(face.rgba[at], 255, "{w} {model}: {} touches the notch", l.text);
+                }
+            }
             for (i, a) in lines.iter().enumerate() {
                 assert!(a.size.scale == 2 && a.size.cap_px() >= Size::S2X2.cap_px());
                 let right = a.x + advance_px(a.size, &a.text);

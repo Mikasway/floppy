@@ -8,14 +8,16 @@ use std::sync::{Mutex, PoisonError};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::{UpdateCart, UpdateScene};
+use slot::card_log::CardWrites;
+use slot::held_saves::{Job, Resume};
 use slot::studio::{LabelKind, Screen, Studio, Target};
 use slot::studio_view::{layout, view, Item, Style};
 use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Cart, Platform, SlotState};
+use slot_store::{write_slot_state, Cart, Core, Platform, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
-use slot_ui::{Draw, QuickRow, TexId, MENU_PAD};
+use slot_ui::{CorePart, Draw, QuickRow, TexId, MENU_PAD};
 
 static STYLE: Mutex<()> = Mutex::new(());
 
@@ -102,6 +104,123 @@ fn the_studio_draws_every_word_and_dot_whole() {
     set_lang(Lang::En);
     set_pixel(false);
     assert!(bad.is_empty(), "{} not whole:\n{}", bad.len(), bad.into_iter().collect::<Vec<_>>().join("\n"));
+}
+
+/// On the shelf, the style set as `pixel`.
+fn on_the_shelf(root: &std::path::Path, pixel: bool) -> slot::app::App {
+    let state = SlotState { clock_set: true, pixel_ui: pixel, ..SlotState::default() };
+    write_slot_state(root, &state).unwrap();
+    let (a, _clock) = app_booting_at(root, CLOCK_IS_SET);
+    assert_eq!(slot_ui::text::pixel(), pixel);
+    a
+}
+
+fn press(a: &mut slot::app::App, btn: Btn) {
+    a.apply(Action::GbaDown(btn));
+    a.apply(Action::GbaUp(btn));
+}
+
+fn turn_the_style(a: &mut slot::app::App) {
+    a.apply(Action::QuickMenu);
+    for row in [QuickRow::General, QuickRow::PixelMode] {
+        while a.quick_menu() != Some(row) {
+            press(a, Btn::Down);
+        }
+        press(a, if row == QuickRow::PixelMode { Btn::Right } else { Btn::A });
+    }
+}
+
+/// Slot keeps running on the faces it has: half of them in the other style would not match.
+#[test]
+fn the_style_waits_for_the_restart_a_held_save_puts_off() {
+    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
+    for (held, from) in [(true, false), (true, true), (false, false), (false, true)] {
+        let d = tmp_root_with_carts(&["Emerald"]);
+        let mut a = on_the_shelf(d.path(), from);
+        if held {
+            let saves = d.path().join("Saves");
+            let _ = std::fs::remove_dir_all(&saves);
+            std::fs::write(&saves, b"").unwrap();
+            let job = Job {
+                root: d.path().to_owned(),
+                platform: Platform::Gba,
+                core: Core::Mgba,
+                stem: "Emerald".into(),
+                sav: Some(vec![7; 32]),
+                resume: Resume::Keep,
+                verb: "test",
+            };
+            a.held_saves().write(job, &CardWrites::default());
+            assert!(!a.held_saves().is_empty(), "the card took the save");
+        }
+        turn_the_style(&mut a);
+        assert_eq!(a.relaunching(), !held);
+        assert_eq!(slot_ui::text::pixel(), from != a.relaunching(), "held {held}, from {from}");
+        let kept = slot_store::read_slot_state(d.path()).pixel_ui;
+        assert_eq!(kept, !from, "the choice is not kept for the next start");
+    }
+    set_pixel(false);
+}
+
+/// The names lie on their parts as the frontend draws them: two sockets and the seated chip.
+#[test]
+fn the_core_choice_draws_its_names_whole_on_their_parts() {
+    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
+    for panel in [(640, 480), (720, 480)] {
+        let d = tmp_root_with_carts(&["Emerald"]);
+        let mut a = on_the_shelf(d.path(), true);
+        a.set_panel(panel);
+        let part = |from: usize| (0..Core::ALL.len()).map(|i| TexId::from_raw(from + i)).collect();
+        let id = TexId::from_raw;
+        a.set_core_part_faces(part(1000), part(1100), id(1200), id(1201));
+        a.set_core_legend_faces(vec![(id(1202), 60); 3], vec![(id(1202), 60); 3]);
+        a.set_core_board_faces(id(1203), id(1204));
+        press(&mut a, Btn::Start);
+        for _ in 0..80 {
+            a.tick_ms(a.now() + 25);
+        }
+        let made_for = a.core_names_wanted().expect("no names are asked for");
+        let mut n = 2000;
+        let mut made = |part| {
+            made_for.pair.map(|core| {
+                let (seats, zoom) = (&made_for.seats, made_for.zoom);
+                let f = slot_ui::core_name_face(core.text(), seats, zoom, part, made_for.turned);
+                n += 1;
+                (id(n), f.w, f.h)
+            })
+        };
+        let (sockets, chips) = (made(CorePart::Socket), made(CorePart::Chip));
+        a.set_core_names(slot::app::CoreNames { made_for, sockets, chips });
+        assert_eq!(a.core_names_wanted(), None, "asked for again");
+        let mut draws = Vec::new();
+        a.draw(&mut draws);
+        let at = |tex: TexId| {
+            draws.iter().find_map(|d| match *d {
+                Draw::Tex { x, y, w, h, tex: t, .. } if t == tex => Some([x, y, w, h]),
+                Draw::Turned { x, y, w, h, tex: t, .. } if t == tex => Some([x, y, w, h]),
+                _ => None,
+            })
+        };
+        for (i, core) in made_for.pair.into_iter().enumerate() {
+            let (tex, w, h) = sockets[i];
+            let name = at(tex).unwrap_or_else(|| panic!("{panel:?}: {core:?} has no name"));
+            assert_eq!([name[2], name[3]], [w as f32, h as f32], "{panel:?}: stretched");
+            let socket = at(id(1000 + core.index())).expect("no socket");
+            assert_eq!(name[..2], socket[..2], "{panel:?}: {core:?} is off its socket");
+            assert!((name[2] - socket[2]).abs() <= 0.5 && (name[3] - socket[3]).abs() <= 0.5);
+        }
+        let named: Vec<_> = (0..2).filter_map(|i| at(chips[i].0).map(|r| (i, r))).collect();
+        let [(i, name)] = named[..] else { panic!("{panel:?}: {} chips named", named.len()) };
+        assert_eq!([name[2], name[3]], [chips[i].1 as f32, chips[i].2 as f32], "{panel:?}");
+        // The chip's picture carries room to turn all round it: the same middle.
+        let chip = at(id(1100 + made_for.pair[i].index())).expect("the named chip is not seated");
+        for (o, s) in [(0, 2), (1, 3)] {
+            let off = (name[o] + name[s] / 2.0) - (chip[o] + chip[s] / 2.0);
+            assert!(off.abs() <= 1.0, "{panel:?}: the name is {off} px off its chip");
+        }
+        assert!(whole(name[0]) && whole(name[1]));
+    }
+    set_pixel(false);
 }
 
 struct Offers(Vec<UpdateEvent>);

@@ -7953,10 +7953,13 @@ impl App {
     }
 
     /// Like the language, every face slot drew has the old letters: outside a game slot starts
-    /// again to draw them in the new ones.
+    /// again to draw them in the new ones. The style waits for that start: half the faces in the
+    /// new one would not match the rest.
     fn switch_pixel(&mut self) {
-        slot_ui::text::set_pixel(self.state.pixel_ui);
         self.relaunch_for_faces();
+        if self.relaunching {
+            slot_ui::text::set_pixel(self.state.pixel_ui);
+        }
     }
 
     pub fn apply_at(&mut self, action: Action, now: Millis) {

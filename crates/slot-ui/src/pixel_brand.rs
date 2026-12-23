@@ -3,11 +3,12 @@
 
 use crate::cart::{CartFace, CART_H, CART_W};
 use crate::icon::CHECK_INK;
-use crate::lettering::{self, Size};
 
 /// A square of the Floppy mark, the middle of which is this far down the cart's box.
 const K: u32 = 3;
 const MIDDLE: u32 = 106;
+/// The rows FLOPPY's capitals start at in that mark.
+const WORD_TOP: u32 = 95;
 const TEAL: [u8; 3] = [65, 113, 118];
 const DEEP: [u8; 3] = [43, 82, 90];
 const CREAM: [u8; 3] = [247, 237, 208];
@@ -38,6 +39,17 @@ const CHIP: [&str; 21] = [
     "....eee..eee..eee....",
 ];
 
+/// The word in FLOPPY's letters: seven squares tall, one between two letters.
+const WORD: [&str; 7] = [
+    "#####...####...#####.######....####...#####",
+    "######.######.######.######...######.######",
+    "##..##.##..##.##.....##.......##..##.##....",
+    "#####..######.######.#####....##..##.######",
+    "##..##.######.....##.##.......##..##.....##",
+    "######.##..##.######.######...######.######",
+    "#####..##..##.#####..######....####..#####.",
+];
+
 pub fn pixel_baseos_face() -> CartFace {
     let (w, h) = (CART_W, CART_H);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
@@ -47,15 +59,12 @@ pub fn pixel_baseos_face() -> CartFace {
             rgba[at + 3] = 255;
         }
     };
-    let size = Size::T2X3;
-    let layout = lettering::fit_verbatim_at("BASE OS", f32::INFINITY, size);
-    // The word and a square of edge all round it, a square of the grid to a cell.
-    let (cols, rows) = (lettering::pen_px(size, "BASE OS") / K + 2, size.cap_px() / K + 2);
-    let word = lettering::mask(cols * K, rows * K, &layout, size, Some(K as f32));
+    // The word and a square of edge all round it.
+    let (cols, rows) = (WORD[0].len() as u32 + 2, WORD.len() as u32 + 2);
     let lit = |c: i32, r: i32| {
-        (0..cols as i32).contains(&c)
-            && (0..rows as i32).contains(&r)
-            && word[((r as u32 * K + 1) * cols * K + c as u32 * K + 1) as usize] > 0
+        let row = usize::try_from(r - 1).ok().and_then(|r| WORD.get(r));
+        let cell = usize::try_from(c - 1).ok().and_then(|c| row?.as_bytes().get(c));
+        cell == Some(&b'#')
     };
     let side = CHIP.len() as u32;
     let x0 = (w - (side + 4 + cols) * K) / 2;
@@ -73,7 +82,7 @@ pub fn pixel_baseos_face() -> CartFace {
             square(x0 + c as u32 * K, y0 + r as u32 * K, ink);
         }
     }
-    let (wx, wy) = (x0 + (side + 4) * K, y0 + (side - rows) / 2 * K);
+    let (wx, wy) = (x0 + (side + 4) * K, WORD_TOP - K);
     for r in 0..rows as i32 {
         for c in 0..cols as i32 {
             let near = (-1..=1).any(|dy| (-1..=1).any(|dx| lit(c + dx, r + dy)));
