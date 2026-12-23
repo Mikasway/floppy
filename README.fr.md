@@ -559,6 +559,8 @@ Place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   le même dossier que les disques.
 - **PSP.** PPSSPP 1.20.4 autonome, compilé pour Floppy, remplace celui d’Anbernic. Sur l’étagère, le disque remplit sa
   coque UMD et garde sa taille entière quand tu l’insères, comme les disques PS1.
+- **PSP dans ta langue.** PPSSPP et le panneau PSP de Floppy suivent la langue choisie dans Floppy, français
+  ou anglais.
 
 ## Merci
 

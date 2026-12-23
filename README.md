@@ -552,6 +552,8 @@ Put your games in `Games/NEOGEO/`. Floppy picks the core from the format.
   the discs.
 - **PSP.** Standalone PPSSPP 1.20.4, built for Floppy, replaces Anbernic’s. On the shelf, the disc fills its UMD
   shell and keeps its full size when you insert it, just like PS1 discs.
+- **PSP in your language.** PPSSPP and Floppy’s PSP panel follow the language you chose in Floppy, French or
+  English.
 
 ## Thank you
 
