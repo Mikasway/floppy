@@ -154,6 +154,8 @@ async function doUpload(files: File[]) {
   uploadProgress.value = 0
   uploadWaiting.value = false
   let sent = 0
+  const from = folder()
+  const stillShown = () => folder().join('/') === from.join('/')
   try {
     await ensureRoom(files)
     for (let i = 0; i < files.length; i++) {
@@ -161,17 +163,17 @@ async function doUpload(files: File[]) {
       uploadCurrent.value = i + 1
       uploadName.value = file.name
       uploadProgress.value = 0
-      const { promise } = uploadFiles(props.resource, [props.tag, ...(props.subPath ?? [])], [file], {
+      const { promise } = uploadFiles(props.resource, from, [file], {
         onProgress: pct => { uploadProgress.value = pct },
         onWaiting: waiting => { uploadWaiting.value = waiting },
       })
       await promise
       sent++
     }
-    await load()
+    if (stillShown()) await load()
   } catch (e) {
     // With the console gone, reloading would leave for the login page and hide why.
-    if (sent && !isLost(e)) await load()
+    if (sent && !isLost(e) && stillShown()) await load()
     failed(uploadErrorText(e, t('platform.uploadFailed')))
   } finally {
     uploading.value = false

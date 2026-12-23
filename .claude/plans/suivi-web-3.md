@@ -18,3 +18,4 @@ Base : console-build ffd316db. Branche : claude/suivi-web-3-9b2f. Lot dispatché
 - 2026-12-23 GamesTab et GuideViewer envoient aussi `rom=`.
 - 2026-12-23 image de cartouche : `rom=` ajouté à son adresse ; un refus laisse l'image vide, sans quitter la page.
 - 2026-12-23 cibles de 44 px : une règle unique dans app.css plutôt que bouton par bouton. Exception : lien « Libretro » dans une phrase.
+- 2026-12-23 ecc-typescript-reviewer : 5 points corrigés, tests à l'appui. Le principal : une réponse demandée sous l'ancien nom (miniature d'état) ramenait à la liste après un renommage réussi. L'envoi multiple de cadres avait le même défaut que la suppression : dossier figé aussi.

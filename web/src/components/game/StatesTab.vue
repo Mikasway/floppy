@@ -47,6 +47,7 @@ async function load(silent = false) {
     const next = new Map<string, string>()
     for (const group of groupStates(cores.value)) {
       for (const s of group.states) {
+        if (left) return
         const url = await gameStateThumbBlob(props.game, group.id, s.stamp)
         if (url) next.set(key(group.id, s.stamp), url)
       }
@@ -91,8 +92,12 @@ async function onDelete(core: string, stamp: string) {
   }
 }
 
+let left = false
 onMounted(load)
-onBeforeUnmount(clearThumbs)
+onBeforeUnmount(() => {
+  left = true
+  clearThumbs()
+})
 </script>
 
 <template>

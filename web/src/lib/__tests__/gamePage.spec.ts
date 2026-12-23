@@ -136,6 +136,45 @@ describe('the page of a game that was renamed', () => {
     expect(toastState.message).toBe('Game renamed. Find it in the list.')
   })
 
+  it('stays there when what was asked under its old name comes back refused', async () => {
+    await open('/platform/GBA/game/1/states')
+    let arrive = () => {}
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => url.includes('/thumb')
+      ? new Promise((r) => { arrive = () => r(answer(url, init)) })
+      : answer(url, init))
+    const thumb = client.gameStateThumbBlob({ tag: 'GBA', id: 1, rom: 'Metroid.gba' }, 'mgba', 'x').catch((e: unknown) => e)
+    await page.act('onRenameGame', 'Metroid Fusion')
+    arrive()
+    expect(await thumb).toBeInstanceOf(client.StaleListError)
+    await settled()
+    expect(page.at()).toBe('/platform/GBA/game/1/states')
+    expect(toastState.message).toBeNull()
+  })
+
+  it('is asked again by its name when its page could not be read', async () => {
+    await open('/platform/GBA/game/0')
+    const real = fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => url.includes('/1?') ? json(503, { error: 'busy' }) : real(url, init))
+    await page.act('onRenameGame', 'Yoshi')
+    expect(page.inside().error).toBe('Failed to load game')
+    vi.stubGlobal('fetch', real)
+    asks = []
+    await page.act('loadGame')
+    expect(asks).toEqual(['GET game Yoshi.gba'])
+    expect(shows()).toBe('Yoshi')
+  })
+
+  it('leaves the user on the login page when the PIN is refused just after', async () => {
+    const out = vi.fn()
+    client.setUnauthorizedHandler(out)
+    onRenamed = () => vi.stubGlobal('fetch', async () => json(429, {}))
+    await open('/platform/GBA/game/0')
+    await page.act('onRenameGame', 'Yoshi')
+    expect(out).toHaveBeenCalledWith('Locked')
+    expect(page.at()).toBe('/platform/GBA/game/0')
+    expect(page.inside().uploadError).toBe('')
+  })
+
   it('stays with the reason when the rename is refused', async () => {
     await open('/platform/GBA/game/0')
     busy = (method) => method === 'POST'

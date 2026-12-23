@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { fetchGameArt, deleteGameArt, deleteGame, getGame, getGames, renameGame, cartPath, StaleListError, type GameDetail, type GameRef } from '@/api/client'
+import { fetchGameArt, deleteGameArt, deleteGame, getGame, getGames, renameGame, cartPath, refusalOf, StaleListError, type GameDetail, type GameRef } from '@/api/client'
 import { uploadGameArt } from '@/api/gameUpload'
 import { platformName, platformRoute } from '@/api/platforms'
 import { cartAspect } from '@/lib/coverMode'
@@ -11,6 +11,7 @@ import { confirm } from '@/lib/confirm'
 import { renamedGame } from '@/lib/renamedGame'
 import { uploadErrorText } from '@/lib/uploadError'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
+import { renamedFrom } from '@/lib/staleGame'
 import { toast } from '@/lib/toast'
 import Button from '@/components/ui/Button.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -85,14 +86,19 @@ const tabs = computed(() => {
 
 let lastLoad = 0
 
-async function loadGame(rom = game.value?.rom) {
+/** The game the page is for, as soon as its file name is known: asked again after a failure. */
+let expected: string | undefined
+
+async function loadGame() {
   const mine = ++lastLoad
   loading.value = true
   error.value = null
   try {
-    const read = await getGame(props.tag, Number(props.id), rom)
+    const read = await getGame(props.tag, Number(props.id), expected)
     // Another game was opened meanwhile.
-    if (mine === lastLoad) game.value = read
+    if (mine !== lastLoad) return
+    expected = read.rom
+    game.value = read
   } catch {
     if (mine === lastLoad) error.value = t('game.loadFailed')
   } finally {
@@ -107,6 +113,8 @@ function onChanged() {
 }
 
 async function reloadRow() {
+  // A rename opened the new place of the game: it is being read already.
+  if (!game.value) return
   const asked = shown.value
   const read = await getGame(asked.tag, asked.id, asked.rom)
   // Another game was opened meanwhile.
@@ -188,9 +196,23 @@ const actionItems = computed<DropdownItem[]>(() => {
 async function onRenameGame(newName: string) {
   uploadError.value = ''
   try {
-    await renameGame(shown.value, newName)
+    const from = shown.value
+    renamedFrom(from)
+    try {
+      await renameGame(from, newName)
+    } catch (e) {
+      renamedFrom(undefined)
+      throw e
+    }
     await followRenamed(newName)
   } catch (e) {
+    if (e instanceof StaleListError && !left) {
+      toast(t('game.staleList'))
+      router.push(backRoute())
+      return
+    }
+    // The login page is shown, with why.
+    if (refusalOf(e)) return
     uploadError.value = uploadErrorText(e, t('game.renameGameFailed'))
   } finally {
     showRename.value = false
@@ -203,14 +225,18 @@ onBeforeUnmount(() => { left = true })
 /** Its new name may have moved it in the list. Back to the list rather than show another game. */
 async function followRenamed(newName: string) {
   const from = shown.value
-  const list = await getGames(from.tag).catch(() => null)
+  const list = await getGames(from.tag).catch((e: unknown) => {
+    if (refusalOf(e)) throw e
+    return null
+  })
   if (left || game.value?.rom !== from.rom) return
   const found = renamedGame(list?.games ?? [], from.rom, newName)
   if (!found) {
     toast(t('game.renamedInList'))
     await router.push(backRoute())
   } else if (found.id === from.id) {
-    await loadGame(found.rom)
+    expected = found.rom
+    await loadGame()
   } else {
     following = found.rom
     await router.replace({ name: 'game', params: { ...route.params, id: found.id }, query: route.query })
@@ -221,12 +247,15 @@ async function followRenamed(newName: string) {
 let following: string | undefined
 
 watch(() => [props.tag, props.id], () => {
-  const rom = following
+  expected = following
   following = undefined
   game.value = null
-  loadGame(rom)
+  loadGame()
 })
-onMounted(() => loadGame())
+onMounted(() => {
+  renamedFrom(undefined)
+  loadGame()
+})
 </script>
 
 <template>
@@ -235,7 +264,7 @@ onMounted(() => loadGame())
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('common.loading') }}</p>
     <div v-else-if="error" class="text-base py-8 text-center space-y-2">
       <p class="text-destructive">{{ error }}</p>
-      <Button variant="outline" size="sm" @click="loadGame()">{{ $t('common.retry') }}</Button>
+      <Button variant="outline" size="sm" @click="loadGame">{{ $t('common.retry') }}</Button>
     </div>
     <template v-else-if="game">
       <div class="flex items-center justify-between gap-3 mb-4">
