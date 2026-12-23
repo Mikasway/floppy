@@ -52,6 +52,30 @@ pub fn keep_once(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     }
 }
 
+/// [`keep_once`], the copy then read back: something goes on the word of it. One just made that
+/// does not hold the same is no copy, and is taken away.
+pub fn keep_and_check(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
+    let from = root.join(path);
+    let (before, _) = copies(root, under, path);
+    keep_once(root, under, path)?;
+    let (after, _) = copies(root, under, path);
+    let mut why = std::io::Error::other("no copy holds the same");
+    for copy in &after {
+        match same_file(&from, &copy.path) {
+            Ok(true) => return Ok(()),
+            Ok(false) => {}
+            Err(e) => why = e,
+        }
+    }
+    // One given a new date keeps the number of copies as it was.
+    let new = after.iter().max_by_key(|c| c.at);
+    if let Some(new) = new.filter(|_| after.len() > before.len()) {
+        eprintln!("slot: copies: {}: {why}", new.path.display());
+        std::fs::remove_file(&new.path)?;
+    }
+    Err(why)
+}
+
 enum Already<'a> {
     Newest,
     /// An older one, that can be dated again.

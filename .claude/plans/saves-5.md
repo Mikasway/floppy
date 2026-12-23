@@ -13,10 +13,18 @@ S1 : reprise retenue. S2 : reprise envoyée sur la carte, jamais vue par le jeu.
 
 ## Décisions
 - 2026-12-23 M1 tel qu'écrit (branche `outdated()` du nouvel essai) ne se reproduit pas : f53aeeeb pose déjà la marque (test `a_save_and_a_resume_state_sent_together_do_not_cost_the_state`, vert sur la base). Variante ouverte, corrigée : seule la sauvegarde est retenue, la carte reçoit sauvegarde et reprise.
-- 2026-12-23 la marque est posée dans `give_way`, seul endroit où la carte gagne ; pour une sauvegarde, sur chaque cœur dont la reprise est là. Coût si c'est trop : une copie de plus dans `Backups/saves`, borné.
+- 2026-12-23 la marque est posée dans `give_way`, seul endroit où la carte gagne ; pour une sauvegarde, sur chaque cœur de la console du jeu, la reprise pouvant être encore en route. Coût si c'est trop : une copie de plus dans `Backups/saves`, borné.
 - 2026-12-23 effacée quand la copie se relit à l'identique, ou quand le jeu a vraiment lu cette reprise (`read_resume` Ok). `resume()` l'effaçait avant la lecture : partie repartie de zéro ou carte retirée au lancement.
-- 2026-12-23 dans l'abri : genre `unseen`, sans contenu, un fichier par jeu et par cœur. Un slot plus ancien le met de côté comme abîmé, sans l'effacer (même choix que `aside-state`).
+- 2026-12-23 dans l'abri : genre `unseen`, sans contenu, un fichier `.unseen` par jeu et par cœur. Un slot plus ancien ne lit que les `.save` : il laisse ces fichiers tranquilles.
 - 2026-12-23 au démarrage, une reprise plus vieille qu'une sauvegarde de l'abri est toujours copiée avant d'être mise de côté : elle a pu arriver console éteinte.
 - 2026-12-23 `Saves` absent = carte retirée : chaque démarrage crée ce dossier (`root::ensure`) avant d'ouvrir l'abri.
-- 2026-12-23 fenêtre qui reste : coupure entre l'arrivée de la sauvegarde sur la carte et l'écriture de l'abri qui suit ; la marque est là, pas « plus vieille » : S2 peut être chargée, la sauvegarde qu'elle remplace est alors copiée (`Backups/before-load`).
+- 2026-12-23 fenêtre qui reste : coupure entre l'arrivée de la sauvegarde sur la carte et l'écriture de la marque, tout de suite après ; S2 peut alors être chargée, rien n'est perdu.
 - 2026-12-23 vu, non corrigé [PRÉEXISTANT base] : reprise posée sur la carte pendant la partie sans rien de retenu, remplacée sans copie (F6) ; `Resume::Missing` garde une reprise retenue plus vieille que la sauvegarde.
+- 2026-12-23 round 1 : 0 bloquant. Reviewer FAIL (3 majeurs), sécurité FAIL (5 mineurs), erreurs silencieuses 1 majeur et 7 mineurs. Corrigés avec tests rouges d'abord :
+  - carte retirée dont le dossier de montage accepte les écritures : le montage est relu, plus rien n'y est écrit et rien n'y est cru absent. Vaut seulement si une carte était montée au démarrage ;
+  - une marque ne fait céder la place à personne dans l'abri ; abîmée, elle s'en va sans alarme ; sans identité de carte, elle sert quand même ;
+  - reprise refusée par le cœur et laissée sur la carte : marquée de nouveau ;
+  - marque « plus vieille » écrite avant la copie, pas après ; une reprise envoyée pendant l'ouverture du jeu n'est pas celle qu'il a lue ;
+  - copie relue différente : retirée, erreur dite.
+- 2026-12-23 non retenus : marques d'autres cartes non comptées (quelques centaines d'octets, un fichier par jeu et par cœur) ; copie d'une grosse reprise au démarrage (demandée par la règle de copie).
+- 2026-12-23 [PRÉEXISTANT base] à signaler : la synchro met une reprise dans `resume-before.state` sans copie (`sync/files.rs`, `retire_resumes`) ; `forget_resume` oublie une reprise retenue sans copie (partie liée gpSP) ; `Resume::Keep` oublie la reprise retenue de la partie en cours quand rien n'a été envoyé ; `.sav` illisible ni copiable ni déplaçable remplacée quand même ; `read_resume` sans borne ; fichiers de plus de 256 Mio déplacés sans purge.

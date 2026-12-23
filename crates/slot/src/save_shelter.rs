@@ -39,6 +39,8 @@ const ASIDE_STATE: &str = "aside-state";
 const UNSEEN: &str = "unseen";
 const OVER: &str = "over:";
 const EXT: &str = "save";
+/// For [`Kind::Unseen`]: a slot from before it leaves that file alone.
+const EXT_UNSEEN: &str = "unseen";
 /// What a file that does not read back becomes, for whoever comes looking, and how many stay.
 const DAMAGED: &str = "damaged";
 const DAMAGED_MAX: usize = 4;
@@ -109,6 +111,27 @@ impl Place {
             mounted: |_| true,
             space,
         }
+    }
+}
+
+/// Where the card that was in as slot started is mounted.
+#[derive(Clone)]
+pub struct Here {
+    root: PathBuf,
+    mounted: fn(&Path) -> bool,
+}
+
+impl Here {
+    /// `None` without a card there: nothing could be told of it later.
+    pub fn now(place: &Place, root: &Path) -> Option<Here> {
+        (place.mounted)(root).then(|| Here {
+            root: root.to_owned(),
+            mounted: place.mounted,
+        })
+    }
+
+    pub fn gone(&self) -> bool {
+        !(self.mounted)(&self.root)
     }
 }
 
@@ -250,7 +273,8 @@ impl Shelter {
             shelter.contested = shelter.find_contested(&paths);
         }
         for path in paths {
-            if path.extension().is_some_and(|e| e == EXT) {
+            let ours = |e: &std::ffi::OsStr| e == EXT || e == EXT_UNSEEN;
+            if path.extension().is_some_and(ours) {
                 renamed &= shelter.take_in(&path, drawn, &mut out);
             }
         }
@@ -289,6 +313,12 @@ impl Shelter {
             }
         };
         let Some((card, copied, kept)) = parse(&file) else {
+            if path.extension().is_some_and(|e| e == EXT_UNSEEN) {
+                // It has nothing to give back, and must not push out a damaged save.
+                eprintln!("slot: shelter: {}: damaged, let go", path.display());
+                self.remove(&name);
+                return true;
+            }
             eprintln!("slot: shelter: {}: damaged, set aside", path.display());
             out.miss(said_name(&file), UNREADABLE);
             if let Err(e) = self.set_aside(&name) {
@@ -308,7 +338,7 @@ impl Shelter {
             };
             self.ours.insert(name.clone(), on_disk);
             let named = here == card || self.rename(&name, &here, &kept);
-            if here != card {
+            if here != card && !matches!(kept.kind, Kind::Unseen(_)) {
                 let name = if named { name_of(&here, &kept) } else { name };
                 self.nameless.push((name, kept.clone()));
             }
@@ -317,8 +347,13 @@ impl Shelter {
         }
         let state = kept.kind.is_state();
         let what = match kept.kind {
-            // Of no use to this card, and no room to win from it.
-            Kind::Unseen(_) => return true,
+            Kind::Unseen(_) => {
+                // This very card's, as far as can be told: a copy too many costs less.
+                if (self.card.is_none() || contested) && self.goes_with_the_card(&kept) {
+                    out.kept.push(kept);
+                }
+                return true;
+            }
             Kind::Resume(core) | Kind::AsideState(core) => format!(
                 "States/{}/{}/{}/resume.state",
                 kept.platform.dir_name(),
@@ -451,6 +486,15 @@ impl Shelter {
         let order = (0..all.len()).filter(|i| !is_state(&all[*i]));
         for i in order.chain((0..all.len()).filter(|i| is_state(&all[*i]))) {
             let (kept, len) = (&all[i], all[i].bytes.len() as u64);
+            if let Kind::Unseen(core) = kept.kind {
+                let written = self.write(&names[i], &card, kept);
+                if let Err(e) = &written {
+                    let (stem, core) = (&kept.stem, core.as_str());
+                    eprintln!("slot: shelter: {stem}: {core} state to copy, not noted: {e}");
+                }
+                safe[i] = written.is_ok();
+                continue;
+            }
             let state = is_state(kept);
             let fits = |others: &[Other]| {
                 let of = |state| -> u64 {
@@ -521,7 +565,8 @@ impl Shelter {
         }
         for (name, kept) in std::mem::take(&mut self.nameless) {
             let there = match kept.kind {
-                Kind::Resume(core) | Kind::AsideState(core) | Kind::Unseen(core) => {
+                Kind::Unseen(_) => Ok(None),
+                Kind::Resume(core) | Kind::AsideState(core) => {
                     crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem)
                 }
                 Kind::Sav | Kind::Aside => {
@@ -551,7 +596,8 @@ impl Shelter {
         let state = kept.kind.is_state();
         loop {
             match self.write_file(name, &file) {
-                Err(e) if is_full(&e) => {
+                // A word is not worth what another left there.
+                Err(e) if is_full(&e) && !matches!(kept.kind, Kind::Unseen(_)) => {
                     let gives = self.would_fit(state, file.len() as u64);
                     if !gives || !(self.drop_other(state) || (!state && self.drop_states())) {
                         return Err(e);
@@ -649,7 +695,11 @@ fn name_of(card: &str, kept: &Kept) -> String {
     if matches!(kept.kind, Kind::Aside | Kind::AsideState(_)) {
         of.update(print(&kept.bytes));
     }
-    format!("{}.{EXT}", &proto::hex(&of.finalize())[..32])
+    let ext = match kept.kind {
+        Kind::Unseen(_) => EXT_UNSEEN,
+        _ => EXT,
+    };
+    format!("{}.{ext}", &proto::hex(&of.finalize())[..32])
 }
 
 fn kind_words(kind: Kind) -> (&'static str, &'static str) {

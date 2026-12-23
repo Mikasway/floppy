@@ -1024,6 +1024,28 @@ fn a_partition_under_its_reserve_gives_nothing_up_for_nothing() {
     assert_eq!(c.files(), files);
 }
 
+/// Only a word is to be kept for this card: it does not cost another card's resume state.
+#[test]
+fn a_state_to_copy_takes_no_room_from_another_cards() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    block(c.root(), "States");
+    let state = Resume::Write(vec![3; 3 << 20]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state), &card);
+    drop(held);
+    let files = c.files();
+    assert_eq!(files.len(), 1);
+    let new = Console::new();
+    let place = Place {
+        space: under_the_reserve,
+        ..c.place()
+    };
+    let (held, card) = boot(&place, new.root());
+    let e = std::io::Error::other("no answer");
+    held.read_resume(new.root(), GBA, Core::Mgba, "Ruby", Err(&e), &card);
+    assert_eq!(c.files(), files);
+}
+
 /// 1 MiB left to slot beside 13 MiB of another card's.
 fn beside_another_card(dir: &Path) -> Space {
     Space {
