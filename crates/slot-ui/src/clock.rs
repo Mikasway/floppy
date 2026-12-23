@@ -295,6 +295,7 @@ impl ClockPicker {
 
     pub fn a(&mut self) {
         self.settle_day();
+        self.wanted_day = self.day;
         if self.b() {
             return;
         }

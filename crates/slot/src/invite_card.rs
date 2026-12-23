@@ -96,6 +96,7 @@ pub fn line_one_face(nickname: &str) -> UndoFace {
         if fits || name.pop().is_none() {
             break set;
         }
+        name.truncate(name.trim_end().len());
     };
     let width = |s: &str| text::line_width(font, s, whole.px, whole.tracking);
     let full = width(&format!("{name}{rest}"));

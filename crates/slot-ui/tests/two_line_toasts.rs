@@ -27,6 +27,7 @@ fn two_lines_never_touch() {
         for pixel in [true, false] {
             set_pixel(pixel);
             let one_line = toast_face_text(Toast::Collection, "OK").h;
+            assert_eq!(toast_face_text(Toast::Collection, " ").h, one_line);
             let long = ["Échec de la mise à jour demandée à l'écran d'été"];
             let own = Toast::all().into_iter().map(|t| (t, None));
             let set = long.into_iter().map(|s| (Toast::Collection, Some(s)));

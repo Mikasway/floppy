@@ -15,7 +15,7 @@ Objectif : en 640×480 et 720×480, français et anglais, styles pixel et normal
 - [x] 16. Date du réglage de l'heure : jour, mois, année en français.
 - [x] 44. Invitation : VEUT JOUER.
 - [x] Tests rouges avant, verts après ; rendus et mesures dans art-work/pixel-lot1/.
-- [ ] Relectures, PR vers console-build, CI verte, worker_done.
+- [x] Relectures, PR #66 vers console-build.
 
 ## Décisions
 - 2026-12-23 n° 5 : la croix seule entre les cartouches, sans le mot CHOISIR. Sur le fond du menu le mot deviendrait illisible en thème clair, et il ne tient pas à côté de LANCER.
@@ -28,3 +28,4 @@ Objectif : en 640×480 et 720×480, français et anglais, styles pixel et normal
 - 2026-12-23 orchestrateur : les deux chevauchements libellé/valeur du style normal vont dans un lot suivant.
 - 2026-12-23 round 1 (0dde9363) : sécurité PASS ; reviewer FAIL (1 majeur, 6 mineurs) ; design FAIL (1 majeur préexistant, 2 mineurs). Corrigé : le jour choisi survit à un mois plus court, et peut monter à 31 avant le choix du mois en français ; REJOINDRE dégagé de ses flèches en style normal (écran du lot, correctif local) ; un surnom long est raccourci, jamais « VEUT JOUER » ; la croix et les noms s'affichent sans attendre les cartouches ; message vide sans plantage ; guide et tests « Unlink » ; claviers mesurés comptés.
 - 2026-12-23 laissés : RÉINITIALISER à 3 px de la fente (640, français, pixel), le mot est demandé et la taille des légendes est hors périmètre ; aide du clavier décentrée de 7 px, préexistant.
+- 2026-12-23 round 2 (b7369a36) : reviewer PASS, sécurité PASS, rendus PASS. Derniers mineurs corrigés avec tests : pas d'espace double après un surnom raccourci, le jour voulu est oublié une fois la date validée. Assumé : « 31 FÉVR » peut s'afficher tant qu'on règle le jour ; la date enregistrée existe toujours.

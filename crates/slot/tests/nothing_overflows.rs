@@ -373,6 +373,9 @@ fn the_choice_of_art_leaves_the_slot_alone() {
             })
             .collect();
         a.set_fetch_text(faces.all("text", lines));
+        // The names and the pad are there before the two carts are.
+        let waiting = faces.drawn(&a);
+        assert_eq!(waiting.len(), 7, "{look:?}: {waiting:?}");
         let examples = example_faces().map(|f| (TexId::from_raw(2), f.w, f.h));
         a.set_fetch_example_tex(examples);
         let inks = faces.drawn(&a);

@@ -71,4 +71,9 @@ fn the_date_reads_day_first_in_french_and_month_first_in_english() {
     assert_eq!(c.day(), 28);
     c.a();
     assert_eq!(c.value_text(ClockRow::Date), "28 FÉVR 2026");
+    // Agreed to with A, that day is the one the date keeps.
+    c.a();
+    c.right();
+    c.up();
+    assert_eq!(c.value_text(ClockRow::Date), "28 MARS 2026");
 }
