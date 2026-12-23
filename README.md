@@ -46,6 +46,9 @@ de là, avec toutes les nouveautés ci-dessous.
 
 [Notes de la version 3.0.4](https://github.com/Mikasway/floppy/releases/tag/v3.0.4) · [Branche console-build](https://github.com/Mikasway/floppy/tree/console-build)
 
+Les parties qui suivent, jusqu’à la synchro, sont sur `console-build`, pas encore dans une version
+publiée.
+
 ### Trois décors et leurs écrans de démarrage
 
 Castlevania, The Legend of Zelda et Mario ont chacun un fond d’étagère et un écran de démarrage
@@ -71,16 +74,15 @@ coque UMD, et il garde sa taille entière quand on l’insère, comme les disque
 
 ### Des sauvegardes mieux protégées
 
-Cette partie et les deux suivantes sont sur `console-build`, pas encore dans une version publiée.
-
 - **Une copie d’abord.** Avant qu’un envoi depuis la page web, une synchro ou le chargement d’un vieil
-  état ne remplace une sauvegarde, l’ancienne est gardée dans `Backups/`. Sur la page web, la fiche
-  du jeu montre ces copies, et *Rendre cette copie* remet celle que tu choisis.
-- **Une carte qui refuse d’écrire.** La sauvegarde attend dans un abri, hors de la carte de jeux, et y
-  retourne dès que la carte l’accepte, même après une extinction. L’alarme nomme le fichier et la
-  cause (*carte pleine*, par exemple), et dit *ne pas éteindre* si l’abri n’a pas pu la prendre.
-- **Un état chargé par erreur.** L’instant d’avant le chargement reste sur la carte. Il est dans
-  *Menu en jeu > États*, sous le titre *Avant chargement*. PPSSPP garde ses propres états.
+  état ne remplace une sauvegarde, l’ancienne est gardée dans `Backups/`. Pour un jeu Game
+  Boy, Game Boy Color ou GBA, sa fiche sur la page web montre ces copies, et *Rendre cette copie*
+  remet celle que tu choisis. Pour les autres consoles, elles se remettent à la main.
+- **Une carte qui refuse d’écrire.** La sauvegarde attend dans un abri, hors du volume des jeux, et
+  revient dès que la carte l’accepte, même après une extinction. L’alarme nomme le fichier et la
+  cause (*carte pleine*, par exemple), ou dit *ne pas éteindre* si l’abri n’a pas pu la prendre.
+- **Un état chargé par erreur.** L’instant d’avant reste sur la carte jusqu’au prochain
+  chargement. Il est dans *Menu en jeu > États*, sous le titre *Avant chargement*. PPSSPP garde ses propres états.
 - **Une partie liée.** La sauvegarde est copiée dans `Backups/link/` au début, puis vérifiée toutes les
   5 secondes. Si le lien se coupe, Floppy le dit. *Votre sauvegarde est intacte* ne s’affiche
   qu’après relecture de la carte.
@@ -90,14 +92,15 @@ Cette partie et les deux suivantes sont sur `console-build`, pas encore dans une
 *Réglages > Outils > Gamebit*
 
 La console affiche un QR code, une adresse et un PIN. Ouvre la page sur un téléphone ou un ordinateur
-du même Wi-Fi pour gérer tes jeux, tes sauvegardes et tes étiquettes. Elle est en français si ton
-navigateur l’est.
+du même Wi-Fi pour gérer tes jeux Game Boy, Game Boy Color et GBA, leurs sauvegardes et leurs
+étiquettes. Pour les autres consoles, *Outils > Fichiers* donne accès à la carte. La page est en
+français si ton navigateur l’est.
 
 - Un envoi de jeux coupé reprend là où il s’était arrêté, tant que Gamebit reste ouvert.
 - L’espace libre est affiché, et un envoi trop gros est refusé avant de commencer.
 - Un refus dit pourquoi : carte pleine, fichier trop gros, jeu ouvert sur la console…
 - Après 5 PIN faux, l’appareil est bloqué. Rouvre Gamebit pour avoir un nouveau PIN.
-- *Outils > Diagnostic* télécharge un rapport à joindre si tu demandes de l’aide. Il cite des noms de
+- *Outils > Diagnostic* télécharge un rapport à relire, puis à joindre si tu demandes de l’aide. Il cite des noms de
   jeux, jamais un mot de passe, un nom de compte ou un nom de réseau Wi-Fi.
 
 ### Des écrans plus clairs
@@ -224,11 +227,11 @@ où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
 *Réglages > Étagère > Collections automatiques* (branche `console-build`)
 
 Coche ce que tu veux voir sur le mur : **Terminés**, pour tes jeux finis, et chaque série dont tu as
-au moins deux jeux (*Zelda*, *Final Fantasy*, *Castlevania*…). Floppy reconnaît la série d'après le
+au moins deux jeux (*The Legend of Zelda*, *Final Fantasy*…). Floppy reconnaît la série d'après le
 nom du fichier et range ses jeux par date de sortie. En haut de l'étagère, un cadre affiche le nom de
 la série, avec un emblème pour les plus connues.
 
-Les étagères cochées suivent les Favoris : **L2 / R2** passent de l'une à l'autre. Une image
+Les étagères cochées suivent les Favoris : depuis ceux-ci, **L2 / R2** passent de l'une à l'autre. Une image
 `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
 
 Les collections faites à la main de la version 3.0.4 disparaissent. Leurs fichiers `Collections/*.txt`
@@ -237,8 +240,10 @@ restent sur la carte, mais Floppy ne les lit plus. Si tu avais déjà des jeux t
 
 ### Masquer des jeux ou une étagère
 
-Maintiens **SELECT** sur l'étagère d'une console ou dans les Favoris, coche les jeux avec **A**
-(*CHOIX* / *ÔTER*), puis appuie sur **SELECT** (*VISIBLE*).
+*SELECT maintenu* (branche `console-build`)
+
+Maintiens **SELECT** sur l'étagère d'une console ou dans les Favoris : le jeu devant toi est coché.
+Coche ou décoche les autres avec **A** (*CHOIX* / *ÔTER*), puis appuie sur **SELECT** (*VISIBLE*).
 
 | Touche | Action |
 |---|---|
@@ -260,11 +265,11 @@ Maintiens **SELECT** sur l'étagère d'une console ou dans les Favoris, coche le
 - 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range sur l'étagère
-  *Terminés* si elle est cochée et compte, console par console, combien tu en as fini.
-- 📚 **Collections automatiques** : une étagère par série, dans l'ordre de sortie. Voir
+- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis et compte, console par
+  console, combien tu en as fini. Sur `console-build`, ils ont aussi leur étagère *Terminés*.
+- 📚 **Collections automatiques** (`console-build`) : une étagère par série, dans l'ordre de sortie. Voir
   [les collections](#collections-automatiques).
-- 💾 **Sauvegardes protégées** : l'ancienne est copiée avant d'être remplacée. Voir
+- 💾 **Sauvegardes protégées** (`console-build`) : l'ancienne est copiée avant d'être remplacée. Voir
   [les sauvegardes](#des-sauvegardes-mieux-protégées).
 - 🪄 **Cheats** : les codes de la base libretro (Game Genie, Action Replay, GameShark…)
   arrivent avec les images, et se cochent dans le menu en jeu.
@@ -298,7 +303,7 @@ Les versions suivantes s'installent depuis la console : *Réglages > Système > 
 Toute seule, quand elle est sur l'étagère avec le Wi-Fi, la console regarde s'il y a une nouvelle
 version (peu après le démarrage, puis toutes les 6 heures) et la propose : A pour l'installer,
 B pour plus tard. Toutes tes consoles restent ainsi sur la même version.
-Sur `console-build`, si une nouvelle version ne démarre pas après trois essais, la précédente revient
+Sur `console-build`, après trois démarrages ratés d'une nouvelle version, la précédente revient
 toute seule. Cette protection commence à la mise à jour qui suit celle qui l'apporte.
 Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 
@@ -327,6 +332,8 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
     Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
     Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
     [Documentation Geolith](https://docs.libretro.com/library/geolith/)
+- **NES** : sur `console-build`, l'émulateur se choisit par jeu avec START. Un jeu qui a déjà des états
+  sauvegardés sous FCEUmm y reste.
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2). Sur `console-build`, un jeu en plusieurs
   disques s'affiche une seule fois, sous le nom de son `.m3u` placé dans le même dossier que les disques.
