@@ -9,7 +9,6 @@ MSYS=winsymlinks:nativestrict
 export MSYS
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SCRIPT="$HERE/System/external/psp.sh"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 
@@ -27,7 +26,7 @@ fail() {
 setup() {
 	rm -rf "$TMP/card" "$TMP/vendor" "$TMP/run"
 	mkdir -p "$CARD/System/external" "$CARD/System/PPSSPP/lib" "$CARD/System/PPSSPP/PSP/SYSTEM"
-	cp "$SCRIPT" "$CARD/System/external/psp.sh"
+	cp "$HERE/System/external/"*.sh "$CARD/System/external/"
 	cp -R "$HERE/System/external/ppsspp-shaders" "$CARD/System/external/"
 	printf '[General]\nshipped\n' > "$CARD/System/PPSSPP/PSP/SYSTEM/ppsspp.ini"
 	echo shipped > "$CARD/System/PPSSPP/PSP/SYSTEM/controls.ini"
@@ -42,7 +41,7 @@ EOF
 }
 
 play() {
-	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB=1 sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
+	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB=1 AGS_SYNC=true sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
 		> "$TMP/out.log" 2>&1 || fail "psp.sh failed: $(cat "$TMP/out.log")"
 }
 
@@ -131,6 +130,79 @@ play
 lang="$CARD/System/PPSSPP/assets-1.20.4/lang/fr_FR.ini"
 grep -qx "Undo last load = Annuler chargement" "$lang" || fail "Undo last load stayed English in assets-1.20.4: $(cat "$lang")"
 grep -q "^Save State = Sauvegarder" "$lang" || fail "the rest of PPSSPP's French in assets-1.20.4 was touched"
+
+# PPSSPP speaks Floppy's language at every launch, and nothing else of its settings moves: not a
+# value with odd characters, not a key of the same name in another section, not the line ends.
+setup
+mkdir -p "$CARD/Config" "$CARD/Saves/PSP/SYSTEM"
+ini="$CARD/Saves/PSP/SYSTEM/ppsspp.ini"
+state="$CARD/Config/slot.state"
+speaks() { # EXPECTED, with the slot.state in place
+	[ "$(sed -n '/\[General\]/,/^\[S/s/^Language = //p' "$ini" | tr -d '\r')" = "$1" ] \
+		|| fail "PPSSPP does not speak $1 with '$(cat "$state" 2>/dev/null)': $(cat "$ini")"
+}
+language() { # EXPECTED: the script alone, as psp.sh calls it
+	AGS_SYNC=true sh "$CARD/System/external/psp-language.sh" "$state" "$ini" > "$TMP/out.log" 2>&1 \
+		|| fail "psp-language.sh failed: $(cat "$TMP/out.log")"
+	speaks "$1"
+}
+# Both sides through awk: Git for Windows' drops the \r it reads, every other keeps them.
+untouched() {
+	awk '{ print }' "$TMP/others.ini" > "$TMP/expected.ini"
+	awk '!/^Language = (fr_FR|en_US)/' "$ini" | cmp -s - "$TMP/expected.ini" \
+		|| fail "more than the language changed: $(cat "$ini")"
+	[ -z "$(find "$CARD/Saves/PSP/SYSTEM" -name 'ppsspp.ini.*')" ] || fail "a temporary file was left behind"
+}
+printf '\357\273\277[General]\r\nPauseMenuExitsEmulator = True\r\nFirstRun = False\r\nCurrentDirectory = /a\\b & \303\251\r\n' > "$TMP/head.ini"
+printf '[SystemParam]\r\nLanguage = theirs\r\nGameLanguage = -1\r\n' > "$TMP/tail.ini"
+cat "$TMP/head.ini" "$TMP/tail.ini" > "$TMP/others.ini"
+{ cat "$TMP/head.ini"; printf 'Language = fr_FR\r\n'; cat "$TMP/tail.ini"; } > "$ini"
+printf 'volume=5\nlanguage=en\nlanguage_picked=1\n' > "$state"
+play
+speaks en_US
+cmp -s "$ini" "$TMP/read.ini" || fail "PPSSPP started before its language was set"
+untouched
+printf 'language=fr\n' > "$state"
+play
+speaks fr_FR
+untouched
+# A language Floppy would have and PPSSPP is not told of: English. None saved: Floppy's default.
+printf 'language=xx\n' > "$state"
+language en_US
+printf 'volume=5\n' > "$state"
+language fr_FR
+printf 'language=en\n' > "$state"
+language en_US
+rm -f "$state"
+language fr_FR
+untouched
+# Settings that name no language, that are empty, or that are not there at all.
+cp "$TMP/others.ini" "$ini"
+printf 'language=en\n' > "$state"
+language en_US
+untouched
+: > "$ini"
+language en_US
+rm -f "$ini"
+language en_US
+# A copy cut short (a full card) never replaces the player's settings.
+printf '[General]\nLanguage = fr_FR\nmine\n' > "$ini"
+mkdir "$TMP/bin"
+printf '#!/bin/sh\nprintf "[General]\\nLanguage = en_US\\n"\n' > "$TMP/bin/awk"
+chmod +x "$TMP/bin/awk"
+PATH="$TMP/bin:$PATH" AGS_SYNC=true sh "$CARD/System/external/psp-language.sh" "$state" "$ini" > /dev/null \
+	&& fail "a copy cut short was taken for a good one"
+[ "$(cat "$ini")" = "$(printf '[General]\nLanguage = fr_FR\nmine')" ] \
+	|| fail "a copy cut short replaced the player's settings: $(cat "$ini")"
+[ ! -e "$ini.floppy-language" ] || fail "the copy cut short was left behind"
+# The first launch of a card shipped in French, with Floppy in English.
+setup
+mkdir -p "$CARD/Config"
+printf '[General]\nLanguage = fr_FR\nshipped\n' > "$CARD/System/PPSSPP/PSP/SYSTEM/ppsspp.ini"
+printf 'language=en\n' > "$state"
+play
+speaks en_US
+grep -qx shipped "$TMP/read.ini" || fail "the shipped settings were lost with the language"
 
 # slot's console filter carries over to PPSSPP when it is LCD 1x or LCD PSP.
 setup

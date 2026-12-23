@@ -116,9 +116,15 @@ else
 	echo "memory stick: could not point PPSSPP at $STICK"
 fi
 
+# PPSSPP, and Floppy's pause menu in it, speak the language picked in Floppy. Settings that are
+# shipped but could not be copied above are left for the next launch to copy.
+ini="$STICK/SYSTEM/ppsspp.ini"
+if [ -f "$ini" ] || [ ! -f "$DIR/PSP/SYSTEM/ppsspp.ini" ]; then
+	sh "$SYS/external/psp-language.sh" "$SD/Config/slot.state" "$ini"
+fi
+
 # The way back to slot: leaving the game from the pause menu quits PPSSPP.
 # PPSSPP writes its ini with a BOM, hence no ^ before [General].
-ini="$STICK/SYSTEM/ppsspp.ini"
 if [ -f "$ini" ]; then
 	if grep -q '^PauseMenuExitsEmulator' "$ini"; then
 		sed -i 's/^PauseMenuExitsEmulator = .*/PauseMenuExitsEmulator = True/' "$ini"
