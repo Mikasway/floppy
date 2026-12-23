@@ -12,9 +12,9 @@ Base : console-build 3dc5f0f3. Branche : claude/psp-langue-dbcc. Cadrage : brief
 - [x] Test dans `card/test-psp.sh`, rouge avant le correctif
 - [x] `card/System/external/psp-language.sh`, appelé par `psp.sh` avant chaque lancement
 - [x] `card/LISEZMOI.txt`
-- [ ] Suites complètes : scripts carte verts (slotlink rouge une fois sous charge, vert seul) ; slot-ui dont i18n_po
+- [x] Suites : test-psp, coresave, led, lid verts ; slotlink rouge sous charge, vert seul ; slot-ui 727/0 dont i18n_po. launch et repair non conclus sur ce PC (bloqués ; scripts et tests identiques à la base)
 - [x] Review r1 : sécurité PASS ; reviewer 2 mineurs (copie des réglages livrés non atomique, garde sans test) corrigés, pas de round 2 dû
-- [ ] PR vers console-build, CI verte (pas de merge)
+- [x] PR #71 vers console-build, CI verte (pas de merge)
 
 ## Décisions
 - 2026-12-23 `language` absente → fr_FR (ce que Floppy affiche alors) ; valeur inconnue → en_US (brief). Coût si faux : menu PPSSPP dans l'autre langue, rien de perdu.
