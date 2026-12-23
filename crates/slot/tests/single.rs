@@ -135,8 +135,6 @@ fn the_lone_cart_stands_centred_and_nothing_scrolls_it() {
 fn the_shoulders_favorites_and_the_selection_work_with_one_cart() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = boot(d.path());
-    settle(&mut a);
-    let home = a.shelf_platform_name().map(str::to_string);
     a.apply(Action::Favorite);
     let mut seen = Vec::new();
     for btn in [Btn::R1, Btn::R1, Btn::R1, Btn::L1, Btn::L1, Btn::L1] {
@@ -147,7 +145,7 @@ fn the_shoulders_favorites_and_the_selection_work_with_one_cart() {
         seen.extend(a.shelf_platform_name().map(str::to_string));
     }
     assert!(seen.iter().any(|s| s == "Favorites"), "{seen:?}");
-    assert_eq!(a.shelf_platform_name().map(str::to_string), home, "{seen:?}");
+    assert_eq!(a.shelf_platform_name(), Some("Game Boy Advance"), "{seen:?}");
     a.apply(Action::Favorite);
     hold(&mut a, Btn::Select, 800);
     through(&mut a, Btn::A);

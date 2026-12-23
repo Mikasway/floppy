@@ -86,7 +86,8 @@ fn nothing_but_the_renderer_takes_a_frame() {
         now: 0,
     };
     p.tap(Btn::A);
-    p.until("the first frame", |s| s.game_visible());
+    // The screen lights up while the game loads, before there is a frame to wait on.
+    p.until("the first frame", |s| s.game_visible() && s.frame_ready());
 
     p.now += FRAME_MS;
     p.session.feed([RawEvent::Down(Btn::Lid)], p.now);

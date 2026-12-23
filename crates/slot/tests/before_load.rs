@@ -66,6 +66,9 @@ fn it_outlives_the_session() {
     let core = CoreSnapshot::new();
     let (mut a, before) = played_then_loaded_by_mistake(d.path(), &core);
     a.apply_at(Action::Eject, 2_000);
+    assert!(matches!(a.phase(), Phase::Ejecting { .. }), "{:?}", a.phase());
+    // The console only turns off once the eject is written.
+    a.settle_saves();
     drop(a);
 
     let again = CoreSnapshot::new();
