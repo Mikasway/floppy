@@ -1,15 +1,14 @@
-<h1 align="center"><img src=".github/resources/floppy-logo.png" alt="Floppy" width="304"></h1>
-
-<p align="center"><a href="README.fr.md">Français</a></p>
+<h1 align="center"><img src=".github/resources/floppy-logo.png" alt="Floppy" width="152"></h1>
 
 <p align="center">
 <b>Your cartridges on a shelf. Your saves from one console to the next.</b><br>
-A retro gaming frontend for the Anbernic RG34XX SP, running on BaseOS.
+A retro gaming frontend for the Anbernic RG34XX SP, running on BaseOS.<br>
+<a href="README.fr.md">Français</a>
 </p>
 
 <p align="center"><img src=".github/resources/floppy-shelf.gif" alt="The Floppy shelf in Pixel Mode: Super Nintendo cartridges go by, then a Mega Drive cartridge slides into the slot" width="720"></p>
 
-<p align="center"><sub>The shelf in Pixel Mode, drawn by Floppy at the RG34XX SP’s screen size. Taken from a development build.</sub></p>
+<p align="center"><sub>The shelf in Pixel Mode, at the RG34XX SP’s screen size. Taken from a development build: the bar at the bottom can look different in the version you download.</sub></p>
 
 <p align="center"><a href="https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip"><img src=".github/resources/download-en.png" alt="Download Floppy 3.0.4" width="312"></a></p>
 
@@ -62,7 +61,7 @@ In Floppy, every game is a **cartridge on a shelf**: pick it, slide it in, play.
 </details>
 
 **What you download today**: everything on this page is in version 3.0.4, except what is under
-[In the works](#in-the-works).
+[In the works](#in-the-works) and the bar at the bottom of the two shelf pictures.
 
 Thank you to [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) and
 [@TechDweeb](https://www.youtube.com/@TechDweeb), who got me into retro gaming.
@@ -224,16 +223,16 @@ language.
 
 <p align="center"><img src=".github/resources/pixel/etagere-gba.png" alt="A GBA cartridge on the shelf in Pixel Mode, in front of the Forêt wallpaper" width="720"></p>
 
-<p align="center"><sub>Pixel Mode on the Forêt wallpaper. Taken from a development build.</sub></p>
+<p align="center"><sub>Pixel Mode on the Forêt wallpaper. Development build: the bar at the bottom can look different on yours.</sub></p>
 
 ### 🌆 Pixel art wallpapers
 
 *Settings > Shelf > Wallpaper*
 
 <table>
-<tr><td align="center"><img src="card/System/Wallpapers/Floppy.png" alt="Floppy" width="240"><br>Floppy</td><td align="center"><img src="card/System/Wallpapers/Cosmos.png" alt="Cosmos" width="240"><br>Cosmos</td><td align="center"><img src="card/System/Wallpapers/Cr%C3%A9puscule.png" alt="Dusk (Crépuscule)" width="240"><br>Crépuscule</td></tr>
-<tr><td align="center"><img src="card/System/Wallpapers/D%C3%A9sert.png" alt="Desert (Désert)" width="240"><br>Désert</td><td align="center"><img src="card/System/Wallpapers/For%C3%AAt.png" alt="Forest (Forêt)" width="240"><br>Forêt</td><td align="center"><img src="card/System/Wallpapers/Montagnes.png" alt="Mountains (Montagnes)" width="240"><br>Montagnes</td></tr>
-<tr><td align="center"><img src="card/System/Wallpapers/Ville%20la%20nuit.png" alt="City at night (Ville la nuit)" width="240"><br>Ville la nuit</td><td align="center"><img src="card/System/Wallpapers/Formats/720x480/TechDweeb.png" alt="TechDweeb" width="240"><br>TechDweeb</td><td align="center"><img src="card/System/Wallpapers/Formats/720x480/Retro%20Game%20Corps.png" alt="Retro Game Corps" width="240"><br>Retro Game Corps</td></tr>
+<tr><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Floppy.png" alt="Floppy" width="240"><br>Floppy</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Cosmos.png" alt="Cosmos" width="240"><br>Cosmos</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Cr%C3%A9puscule.png" alt="Dusk (Crépuscule)" width="240"><br>Crépuscule</td></tr>
+<tr><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/D%C3%A9sert.png" alt="Desert (Désert)" width="240"><br>Désert</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/For%C3%AAt.png" alt="Forest (Forêt)" width="240"><br>Forêt</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Montagnes.png" alt="Mountains (Montagnes)" width="240"><br>Montagnes</td></tr>
+<tr><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Ville%20la%20nuit.png" alt="City at night (Ville la nuit)" width="240"><br>Ville la nuit</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Formats/720x480/TechDweeb.png" alt="TechDweeb" width="240"><br>TechDweeb</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Formats/720x480/Retro%20Game%20Corps.png" alt="Retro Game Corps" width="240"><br>Retro Game Corps</td></tr>
 </table>
 
 A new card starts on **Floppy**. **TechDweeb** and **Retro Game Corps** are framed for the 720 × 480
@@ -301,6 +300,7 @@ still wins over this setting.
 | **SELECT** | the Studio: change the game’s label (a real label cut out of a photo, box art, or a handwritten title) |
 | **Hold X** | mark the game **Finished**: a yellow pixel art check mark shows on the game; do it again to remove it |
 | **Y** | favorite |
+| **Hold Y** | add to a collection, or take the game out of the open one |
 
 *Finished* is also in the in-game menu. When you land on a console’s shelf, its name tells you how far
 along you are: *SUPER NINTENDO · 3/36 FINISHED*.
@@ -368,6 +368,19 @@ PPSSPP, which has its own cheats. They are off during a linked game.
 
 </details>
 
+## Gamebit, the web page
+
+<details>
+<summary><b>Manage your games from a browser</b></summary>
+
+*Settings > Tools > Gamebit*
+
+The console shows a QR code, an address and a PIN. Open the page on a phone or computer on the same
+Wi-Fi to manage your Game Boy, Game Boy Color and GBA games, their saves and their labels. For the
+other consoles, *Tools > File Manager* gives you access to the card.
+
+</details>
+
 <a id="whats-new"></a>
 
 ## In the works
@@ -382,8 +395,10 @@ Castlevania, The Legend of Zelda and Mario each have a shelf wallpaper and a mat
 the official logo. All three are installed and tested on our test RG34XX SP. When the series is
 ticked in [Auto Collections](#auto-collections), its shelf picks up that wallpaper by itself.
 
+The three boot screens:
+
 <table>
-<tr><td align="center"><img src=".github/resources/pixel/boot-castlevania.png" alt="Floppy logo in front of an abbey under the moon" width="240"><br>Castlevania</td><td align="center"><img src=".github/resources/pixel/boot-zelda.png" alt="Floppy logo in a forest with mossy ruins" width="240"><br>The Legend of Zelda</td><td align="center"><img src=".github/resources/pixel/boot-mario.png" alt="Floppy logo above a bridge and hills in pixel art" width="240"><br>Mario</td></tr>
+<tr><td width="33%" align="center" valign="top"><img src=".github/resources/pixel/boot-castlevania.png" alt="Floppy logo in front of an abbey under the moon" width="240"><br>Castlevania</td><td width="33%" align="center" valign="top"><img src=".github/resources/pixel/boot-zelda.png" alt="Floppy logo in a forest with mossy ruins" width="240"><br>The Legend of Zelda</td><td width="33%" align="center" valign="top"><img src=".github/resources/pixel/boot-mario.png" alt="Floppy logo above a bridge and hills in pixel art" width="240"><br>Mario</td></tr>
 </table>
 
 ### Auto Collections
@@ -459,13 +474,7 @@ Gamebit, the console’s web page, is already in 3.0.4. The improvements below a
 <details>
 <summary><b>Uploads, copies, PIN and diagnostic</b></summary>
 
-*Settings > Tools > Gamebit*
-
-The console shows a QR code, an address and a PIN. Open the page on a phone or computer on the same
-Wi-Fi to manage your Game Boy, Game Boy Color and GBA games, their saves and their labels. For the
-other consoles, *Tools > File Manager* gives you access to the card. The page is in French if your
-browser is, and in English otherwise.
-
+- The page is in French if your browser is, and in English otherwise.
 - An interrupted game upload picks up where it stopped, as long as Gamebit stays open.
 - Free space is shown, and an upload that is too big is refused before it starts.
 - If something is refused, the page tells you why: card full, file too big, game open on the console…
@@ -476,6 +485,8 @@ browser is, and in English otherwise.
 </details>
 
 ### Clearer screens
+
+One bar everywhere, and messages that tell you what to do.
 
 <details>
 <summary><b>Button hints, empty shelves, missing files, trophies</b></summary>
@@ -506,17 +517,18 @@ an empty file named `Config/psp-pause-menu` on the card.
 
 <p align="center"><img src=".github/resources/pixel/psp-menu.png" alt="Floppy’s PSP menu on an RG34XX SP, in French, with Resume and Eject" width="360"></p>
 
-The picture shows the first test, with two buttons. On the shelf, the disc now fills its UMD shell, and
-it keeps its full size when you insert it, just like PS1 discs.
+The picture shows the first test, with two buttons.
 
 </details>
 
 ### Neo Geo
 
+An eleventh console, with its own cartridge.
+
 <details>
 <summary><b>Games, BIOS files and emulators</b></summary>
 
-Put your games in `Games/NEOGEO/`. Floppy picks the core from the format. On the shelf, Neo Geo gets its own cartridge.
+Put your games in `Games/NEOGEO/`. Floppy picks the core from the format.
 
 - **FinalBurn Neo** for `.zip` romsets. Keep the original file name (`mslug.zip`, for example) and use a
   romset that matches your version of the core. Put the `neogeo.zip` BIOS in `BIOS/fbneo/`, unless your
@@ -538,7 +550,8 @@ Put your games in `Games/NEOGEO/`. Floppy picks the core from the format. On the
   that already has save states on FCEUmm stays on it.
 - **PlayStation.** A multi-disc game shows up once, under the name of its `.m3u`, placed in the same folder as
   the discs.
-- **PSP.** Standalone PPSSPP 1.20.4, built for Floppy, replaces Anbernic’s.
+- **PSP.** Standalone PPSSPP 1.20.4, built for Floppy, replaces Anbernic’s. On the shelf, the disc fills its UMD
+  shell and keeps its full size when you insert it, just like PS1 discs.
 
 ## Thank you
 
@@ -574,7 +587,7 @@ Floppy brings together the work of a lot of people:
 - Emulators: [mGBA](https://github.com/mgba-emu/mgba), [gpSP](https://github.com/libretro/gpsp),
   [Gambatte](https://github.com/libretro/gambatte-libretro),
   [FCEUmm](https://github.com/libretro/libretro-fceumm),
-  [Nestopia UE](https://github.com/libretro/nestopia), [Snes9x](https://github.com/libretro/snes9x),
+  [Nestopia UE](https://github.com/libretro/nestopia) (in the works), [Snes9x](https://github.com/libretro/snes9x),
   [Snes9x 2005](https://github.com/libretro/snes9x2005) (built for the H700),
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald; built for
   the H700, non-commercial license),
@@ -584,6 +597,8 @@ Floppy brings together the work of a lot of people:
 - Pictures: the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos of cartridges, discs
   and UMDs) and [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails) (box art
   and title screens). The console downloads the photos, and they remain the property of their authors.
+  The labels in this page’s shelf pictures come from [ScreenScraper](https://www.screenscraper.fr), under
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 - Filters: lcd1x by jdgleaver (based on lcd3x by Gigaherz) and psp_color by hunterk and Pokefan531.
 - Pixel Mode font: [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type Project, SIL OFL
   1.1 license), with its em adjusted to land on the pixel grid; renamed “Floppy Pixel” as the license
