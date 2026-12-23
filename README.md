@@ -1,372 +1,627 @@
-<p align="center"><img src=".github/resources/floppy-logo.png" alt="Logo officiel de Floppy, une disquette au-dessus du mot Floppy" width="228"></p>
-
-<h1 align="center">Floppy</h1>
+<h1 align="center"><img src=".github/resources/floppy-logo.png" alt="Floppy" width="152"></h1>
 
 <p align="center">
-<b>Tes cartouches sur une étagère. Tes sauvegardes d’une console à l’autre.</b><br>
-Une interface de rétrogaming pour les consoles Anbernic H700 sous BaseOS.
+<b>Your cartridges on a shelf. Your saves from one console to the next.</b><br>
+A retro gaming frontend for the Anbernic RG34XX SP, running on BaseOS.<br>
+<a href="README.fr.md">Français</a>
 </p>
 
-<p align="center">
-<img src="https://img.shields.io/badge/H700-RG34XXSP%20·%20RG35XXH%20·%20RG35XXSP-555?style=for-the-badge" alt="Consoles">
-<a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-c0392b?style=for-the-badge" alt="GPL-3.0"></a>
-</p>
+<p align="center"><img src=".github/resources/floppy-shelf.gif" alt="The Floppy shelf in Pixel Mode: Super Nintendo cartridges go by, then a Mega Drive cartridge slides into the slot" width="720"></p>
+
+<p align="center"><sub>The shelf in Pixel Mode, at the RG34XX SP’s screen size. Taken from a development build: the bar at the bottom can look different in the version you download.</sub></p>
+
+<p align="center"><a href="https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip"><img src=".github/resources/download-en.png" alt="Download Floppy 3.0.4" width="312"></a></p>
+
+<p align="center">Version 3.0.4 for the RG34XX SP · <a href="https://github.com/Mikasway/floppy/releases/tag/v3.0.4">Release notes</a> (in French) · Free, under the <a href="LICENSE">GPL-3.0</a> license</p>
 
 <p align="center">
-<a href="https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip"><b>⬇ Télécharger Floppy 3.0.4</b></a> ·
-<a href="#installation"><b>Installer</b></a> ·
-<a href="#nouveautés"><b>Nouveautés</b></a> ·
-<a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
+<a href="#installation"><b>Install</b></a> ·
+<a href="#-new-sync-between-consoles"><b>Sync</b></a> ·
+<a href="#-new-pixel-mode"><b>Pixel Mode</b></a> ·
 <a href="#consoles"><b>Consoles</b></a> ·
-<a href="#sources-et-crédits"><b>Crédits</b></a>
+<a href="#in-the-works"><b>In the works</b></a> ·
+<a href="#sources-and-credits"><b>Credits</b></a>
 </p>
 
-<p align="center"><img src=".github/resources/floppy-hero.png" alt="Cartouches, disques et UMD sur l’étagère de Floppy" width="100%"></p>
+In Floppy, every game is a **cartridge on a shelf**: pick it, slide it in, play.
 
-Dans Floppy, chaque jeu est une **cartouche sur une étagère** : on la choisit, on l'insère, on
-joue. **Game Boy, Game Boy Color, GBA, NES, Super Nintendo, Mega Drive, Master System, Game Gear,
-PlayStation et PSP** ont chacune leur cartouche, leur disque ou leur UMD. Sur le même Wi-Fi, tu peux
-reprendre une partie sur une autre console avec ta sauvegarde.
+## Highlights
 
-> **Merci à [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) et
-> [@TechDweeb](https://www.youtube.com/@TechDweeb).** Vos vidéos m’ont donné envie de me lancer
-> dans le rétrogaming. Floppy porte un clin d’œil à chacun de vous avec deux fonds en pixel art,
-> le tapis de découpe vert de Retro Game Corps et le bureau en bois de TechDweeb.
->
-> *If you ever give Floppy a try on one of your handhelds, I’d love to hear what you think.*
+- **Real cartridges, real labels.** Every game takes the shape and color of its original cartridge, disc or
+  UMD. Its label downloads over Wi-Fi.
+- **Ten consoles, one shelf.** Game Boy, Game Boy Color, GBA, NES, Super Nintendo, Mega Drive, Master System,
+  Game Gear, PlayStation and PSP, with the emulators already installed.
+- **Sync between consoles.** Saves, favorites and finished games move from one console to another over your
+  own Wi-Fi, with no account and no cloud. [See sync](#-new-sync-between-consoles).
+- **Pixel Mode.** Its own font, nine wallpapers and pixel art boot screens.
+  [See Pixel Mode](#-new-pixel-mode).
+- **Everything you need in game.** Screen filters, save states, fast forward, cheats, and a check mark on the
+  games you have finished.
 
-Merci à [slot.](https://github.com/slot-cfw/slot) pour l'idée de départ : on a créé Floppy à partir
-de là, avec toutes les nouveautés ci-dessous.
+<details>
+<summary><b>Everything else, in detail</b></summary>
 
-## Nouveautés
+- **The exact shape.** Based on the game’s region and publisher: NES or Famicom (Namco, Konami…), US SNES or
+  Super Famicom, European, Japanese, EA, Accolade or Codemasters Mega Drive, Virtua Racing, Sonic & Knuckles,
+  Master System or Mark III… and Zelda in gold.
+- **Labels.** *Fetch Missing Art* cuts the label out of a photo of the real cartridge, the disc print out of a
+  photo of the real PS1 disc, and puts the photo of the real UMD on PSP games.
+- **Finished games.** Hold X to put a yellow pixel art check mark on a game, and Floppy counts them for you,
+  console by console.
+- **A board for every console.** START opens the cartridge or disc on its console’s circuit board, from the
+  NES to the PSP motherboard.
+- **PSP with GPU rendering.** Floppy goes back to the shelf when you quit PPSSPP.
+- **Fast.** CPU at full speed during console games, Snes9x 2005 by default on SNES, PS1 rendering on a second
+  core, real fast forward.
+- **Screen filters.** Sharp, Crisp, Smooth, Scanlines, CRT, LCD 1x and LCD PSP, full screen or original aspect
+  ratio. LCD 1x and LCD PSP work on every console, including Game Boy, GBA and PSP.
+- **In French or English**, your choice. PPSSPP’s menu has its own language setting, French by default.
+- **Updates from the console**, straight from this repository.
 
-| Disponible dans **Floppy 3.0.4** | En développement |
-|---|---|
-| Sélection et édition par lot sur l’étagère, meilleure recherche d’étiquettes et écran de démarrage Retro Game Corps. | Collections automatiques par série, en-têtes de collection et PPSSPP 1.20.4 autonome sur `console-build`. Neo Geo sur `main`. |
+</details>
 
-[Notes de la version 3.0.4](https://github.com/Mikasway/floppy/releases/tag/v3.0.4) · [Branche console-build](https://github.com/Mikasway/floppy/tree/console-build)
+**What you download today**: everything on this page is in version 3.0.4, except what is under
+[In the works](#in-the-works) and the bar at the bottom of the two shelf pictures.
 
-### Trois décors et leurs écrans de démarrage
-
-Castlevania, The Legend of Zelda et Mario ont chacun un fond d’étagère et un écran de démarrage
-assorti avec le logo officiel. Les trois décors sont installés et vérifiés sur la RG34XX-SP de test.
-
-| Castlevania | The Legend of Zelda | Mario |
-| :---: | :---: | :---: |
-| ![Logo Floppy devant une abbaye sous la lune](.github/resources/pixel/boot-castlevania.png) | ![Logo Floppy au milieu d’une forêt et de ruines moussues](.github/resources/pixel/boot-zelda.png) | ![Logo Floppy au-dessus d’un pont et de collines en pixel art](.github/resources/pixel/boot-mario.png) |
-
-### Menu PSP Floppy
-
-Le prototype sur PPSSPP 1.20.4 autonome a été testé sur RG34XX-SP. **MENU** ouvre le panneau
-Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné.
-
-<p align="center"><img src=".github/resources/pixel/psp-menu.png" alt="Menu PSP Floppy sur RG34XX-SP, avec Reprendre et Éjecter" width="360"></p>
-
-## 🔗 Nouveau : la synchro entre consoles
-
-*Réglages > Outils > Synchro*
-
-Les consoles Anbernic à puce H700 sont partout, et beaucoup de joueurs en ont plusieurs, une dans le salon, une dans le sac, celle des enfants. **Floppy les
-relie** : tu commences une partie sur l'une, tu la continues sur l'autre, sans câble, sans carte SD
-à recopier, sans compte ni cloud. Tes données de jeu restent sur ton Wi-Fi.
-
-**Une seule fois, pour lier deux consoles** (sur le même Wi-Fi) :
-
-1. Sur la première : *Lier une console*. Un code à 4 chiffres s'affiche.
-2. Sur l'autre : *Entrer un code*, et taper ce code.
-
-Pour une troisième, recommencer depuis n'importe laquelle des deux. Ensuite **elles se
-synchronisent toutes seules** dès qu'elles se retrouvent sur le même Wi-Fi : juste après chaque
-partie, toutes les 10 minutes, ou tout de suite avec *Synchroniser*.
-
-| Ce qui se synchronise | Comment |
-|---|---|
-| 💾 **Sauvegardes** | Changée sur une console, elle passe sur l'autre. Changée sur les deux, la plus récente gagne et l'autre est gardée dans `Backups/sync/`. |
-| ⭐ **Favoris** et ✔️ **jeux terminés** | Ce qui est ajouté ou retiré d'un côté l'est aussi de l'autre. |
-| 📚 **Collections** | Pareil, jusqu'à la suppression d'une collection. |
-| 🔄 **Mises à jour de Floppy** | Les consoles se signalent les versions plus récentes sur le Wi-Fi. Le téléchargement de la mise à jour passe par GitHub et nécessite Internet. |
-
-Pour la PSP, seul le dossier `Saves/PSP/SAVEDATA/` voyage entre les consoles. Les commandes,
-les filtres et les états instantanés de PPSSPP restent propres à chaque appareil.
-
-Rien ne bouge pendant qu'un jeu tourne, une sauvegarde supprimée n'est jamais supprimée sur l'autre
-console, et seules les consoles liées avec le code se reconnaissent : le secret partagé ne passe
-jamais en clair sur le réseau. *Délier cette console* la sort du groupe sans rien effacer.
-
-## ✨ Nouveau : le mode pixel
-
-Trois réglages pour faire de la console un petit objet pixel art, du démarrage jusqu'à l'étagère.
-
-### 🕹️ Mode pixel
-
-*Réglages > Étagère > Mode pixel*
-
-Tout le texte de Floppy passe en **police pixel** : menus, légendes des boutons, barre d'état,
-étiquettes. Les lettres sont dessinées à leur taille d'origine puis agrandies case par case, sans
-lissage : elles restent nettes à toutes les tailles, avec les accents, le Œ et le −. Floppy redémarre
-quand on change le réglage, comme pour la langue.
-
-### 🌆 Fonds d'écran pixel art
-
-*Réglages > Étagère > Fond d'écran*
-
-<table>
-<tr><td align="center"><img src="card/System/Wallpapers/Floppy.png" alt="Floppy" width="200"><br>Floppy</td><td align="center"><img src="card/System/Wallpapers/Cosmos.png" alt="Cosmos" width="200"><br>Cosmos</td><td align="center"><img src="card/System/Wallpapers/Cr%C3%A9puscule.png" alt="Crépuscule" width="200"><br>Crépuscule</td></tr>
-<tr><td align="center"><img src="card/System/Wallpapers/D%C3%A9sert.png" alt="Désert" width="200"><br>Désert</td><td align="center"><img src="card/System/Wallpapers/For%C3%AAt.png" alt="Forêt" width="200"><br>Forêt</td><td align="center"><img src="card/System/Wallpapers/Montagnes.png" alt="Montagnes" width="200"><br>Montagnes</td></tr>
-<tr><td align="center"><img src="card/System/Wallpapers/Ville%20la%20nuit.png" alt="Ville la nuit" width="200"><br>Ville la nuit</td><td align="center"><img src="card/System/Wallpapers/TechDweeb.png" alt="TechDweeb" width="200"><br>TechDweeb</td><td align="center"><img src="card/System/Wallpapers/Retro%20Game%20Corps.png" alt="Retro Game Corps" width="200"><br>Retro Game Corps</td></tr>
-</table>
-
-Les sept décors pixel art d’origine reviennent, de **Cosmos** à **Ville la nuit**.
-**TechDweeb** et **Retro Game Corps** complètent la collection,
-avec un cadrage dédié en 720 × 480, 640 × 480 et 720 × 720. Une carte neuve s’ouvre sur **Floppy**.
-Tes fonds personnels se placent dans `Wallpapers/`.
-
-La façade suit la console de la cartouche sélectionnée. Neuf styles clair et sombre viennent
-de [slot. for Android](https://github.com/Baggio94/slot-for-android), dont les façades NES et
-Famicom distinctes. Sur **PlayStation 1**, on voit le logement du CD avec le moyeu
-et le bloc optique. Sur **PSP**, le logement UMD laisse apparaître les rails et le
-loquet. Les lecteurs sont vus de dessus, à vide, en thème clair et foncé. Le CD ou
-l’UMD reste un élément séparé pendant l’animation d’insertion.
-
-La planche montre les nouvelles façades optiques de la branche `main`.
-
-<p align="center"><img src=".github/resources/pixel/facades.png" alt="Les onze façades Floppy, dont les lecteurs PS1 et PSP à vide en clair et foncé" width="100%"></p>
-
-<a id="boot-logo"></a>
-
-### 🚀 Écran de démarrage au choix
-
-*Réglages > Système > Écran de démarrage*
-
-<p align="center"><img src=".github/resources/pixel/demarrage.png" alt="Le logo Floppy et les variantes Pixel Aube, Pixel Nuit, Pixel Cosmos et Pixel Rétro" width="100%"></p>
-
-| Choix | Ce qui s'affiche à l'allumage |
-|---|---|
-| **Floppy** | le logo de Floppy |
-| **Original** | le logo d'origine de la console, que Floppy garde de côté |
-| **Pixel Aube**, **Pixel Nuit**, **Pixel Cosmos**, **Pixel Rétro** | un des quatre écrans pixel art |
-| **Retro Game Corps** | un hommage pixel art sur le tapis vert de la chaîne |
-
-Le choix est écrit sur la partition de démarrage dès qu'on le change et s'affiche au prochain
-allumage. Pour ajouter un écran, place un `.bmp` 24 bits dans `Bootscreens/` à la racine de la carte.
-Floppy redimensionne l’image sans lissage pour remplir l’écran et la recadre au centre.
-Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
-
-## Sur l'étagère, pareil pour toutes les consoles
-
-| Touche | Action |
-|---|---|
-| **START** | choisir l'émulateur du jeu : la cartouche s'ouvre sur sa carte, Gauche / Droite déplace la puce, A garde le choix pour ce jeu |
-| **SELECT** | le Studio : changer l'étiquette du jeu (vraie étiquette découpée dans une photo, jaquette, ou titre écrit à la main) |
-| **X maintenu** | marquer le jeu **Terminé** : un ✔ jaune en pixel art s'affiche sur le jeu ; recommencer l'enlève |
-| **Y** / **Y maintenu** | favori / ajouter à une collection (ou retirer le jeu de la collection ouverte) |
-
-Sur Super Nintendo, START propose Snes9x 2005 Plus (rapide) ou Snes9x (précis), comme mGBA / gpSP
-sur GBA. Les consoles qui n'ont qu'un émulateur montrent leur puce seule. Chaque console a sa
-carte : le circuit de la cartouche NES, SNES, Mega Drive, Master System ou Game Gear (avec les
-contacts de son port), la carte mère de la PlayStation ou de la PSP pour un disque ou un UMD.
-Comme sur GBA, la carte reste posée dans son support : le dos de la coque de la cartouche, à sa
-couleur, ou le boîtier ouvert de la console (la PS1 grise et ses ports, la PSP et sa forme ovale).
-
-*Terminé* est aussi dans le menu en jeu. Les jeux terminés se rangent tout seuls dans la collection
-**Jeux terminés** (créée au premier, retirée avec le dernier), et le nom de chaque console, en
-arrivant sur son étagère, dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
-
-
-### Éditer une étagère
-
-Maintiens **SELECT** pour ouvrir la sélection multiple, puis coche ou décoche les jeux avec **A**.
-
-| Touche en mode édition | Action |
-|---|---|
-| **START** | ajouter les jeux cochés à une collection |
-| **X** | dans une collection, placer les jeux cochés juste avant la cartouche non cochée que tu pointes |
-| **Y maintenu** | retirer les jeux cochés de la collection ouverte. Les ROMs et les sauvegardes restent sur la carte |
-| **B** | quitter la sélection depuis l’étagère ou la collection visible en mode normal |
-
-## Points forts
-
-- 🔗 **Synchro locale** des sauvegardes, favoris et jeux terminés. Les consoles se signalent aussi
-  les mises à jour disponibles. Voir [la synchro](#-nouveau--la-synchro-entre-consoles).
-- 🎮 **Dix consoles, une seule étagère.** Game Boy, GBC, GBA, NES, SNES, Mega Drive, Master System,
-  Game Gear, PS1 et PSP, avec les bons émulateurs déjà installés.
-- 🧩 **De vraies cartouches.** Chaque jeu prend la forme et la couleur de sa cartouche d'origine,
-  d'après sa région et son éditeur : NES ou Famicom (Namco, Konami…), SNES US ou Super Famicom,
-  Mega Drive européenne, japonaise, EA, Accolade, Codemasters, Virtua Racing, Sonic & Knuckles,
-  Master System ou Mark III… et Zelda en or.
-- 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
-  cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
-  jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range dans la
-  collection *Jeux terminés* et compte, console par console, combien tu en as fini.
-- 🪄 **Cheats** : les codes de la base libretro (Game Genie, Action Replay, GameShark…)
-  arrivent avec les images, et se cochent dans le menu en jeu.
-- 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa
-  console, de la NES à la carte mère de la PSP.
-- 🚀 **PSP avec rendu GPU.** Floppy revient à l’étagère quand on quitte PPSSPP.
-- ⚡ **Rapide.** Processeur à fond pendant les jeux console, Snes9x 2005 par défaut sur SNES, rendu
-  PS1 sur un second cœur, avance rapide réelle.
-- 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
-  d'origine. LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
-- 👾 **Mode pixel** avec police dédiée, neuf fonds pixel art H700 et un écran de démarrage au choix.
-- 🇫🇷 **En français**, ou en anglais au choix, jusque dans le menu pause de PPSSPP.
-- 🔄 **Mises à jour depuis la console**, directement depuis ce dépôt.
+Thank you to [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) and
+[@TechDweeb](https://www.youtube.com/@TechDweeb), who got me into retro gaming.
+[There is a nod to them further down](#thank-you).
 
 ## Installation
 
-**BaseOS est requis.** Floppy 3.0.4 a été vérifié sur une RG34XX SP avec BaseOS 1.5.5.
+Floppy is the frontend: the shelf, the menus and the emulators. It runs on **BaseOS**, a small system
+that takes the place of Anbernic’s on the card. So you install BaseOS first, then Floppy.
 
-1. Sur une carte neuve, sauvegarde d’abord son contenu, puis flashe la version de BaseOS prévue
-   pour ton modèle sur la carte TF1. Le flash efface cette carte. [Télécharger BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest) · [Guide officiel BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide)
-2. Décompresse Floppy et copie **le contenu** du dossier `floppy-v3.0.4` à la racine du volume
-   `BASEOS` sur TF1, ou de la carte TF2 dédiée à Floppy. Le dossier `System/` doit être à la racine.
-   [Télécharger Floppy 3.0.4 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)
-3. Place tes jeux dans `Games/<CONSOLE>` puis démarre la console. Sur une carte neuve, Floppy te
-   demande la langue avant de régler l’heure.
+**Tested setup**: Floppy 3.0.4 on the RG34XX SP, with BaseOS 1.5.5. The RG34XX SP is the only console
+supported today. Other H700 consoles and other screen sizes are planned, not available yet.
 
-Si BaseOS est déjà installé, passe directement à l’étape 2. Pour migrer d’une ancienne version
-de slot ou de Floppy, sauvegarde ta carte et copie la mise à jour par-dessus l’installation existante.
+### Before you start
 
-Les versions suivantes s'installent depuis la console : *Réglages > Système > Mises à jour*.
-Toute seule, quand elle est sur l'étagère avec le Wi-Fi, la console regarde s'il y a une nouvelle
-version (peu après le démarrage, puis toutes les 6 heures) et la propose : A pour l'installer,
-B pour plus tard. Toutes tes consoles restent ainsi sur la même version.
-Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
+- An Anbernic RG34XX SP.
+- A microSD card of at least 4 GB for BaseOS, with extra room for your games. One card is enough.
+- A computer and a microSD card reader.
+- At least two games of your own. Floppy does not come with any.
+
+The console has two card slots. **TF1** (also called SD1) takes the BaseOS card. **TF2** (SD2) can take
+a second card, for Floppy and your games. With a single card, everything goes on TF1 and TF2 stays
+empty.
+
+⚠️ Installing BaseOS **erases the whole card**. If it is the one that came with the console, copy its
+contents to your computer first, or use another card.
+
+### 1. Install BaseOS
+
+Already have BaseOS on your console? Go straight to step 2: there is nothing to erase.
+
+The [official BaseOS guide](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide) shows every
+step and gives you the tool to write the card. In short:
+
+1. Download [BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest): the file for the RG34XX SP
+   starts with `baseos-rg34xxsp` and ends with `.img.zip`. Unzip it. This link gives you the latest
+   version, newer than the one that was tested: if you run into trouble, use
+   [1.5.5](https://github.com/pvaibhav/BaseOS/releases/tag/v1.5.5).
+2. Write the `.img` file to the card with the tool from the guide. Copying the file over is not enough.
+   Wait for the verification to finish, then eject the card safely.
+3. Put the card in TF1 and turn the console on. BaseOS expands its storage, then shows
+   **ADD FRONTEND TO SD CARD**. That is normal: it is waiting for Floppy.
+4. Hold POWER to turn it off.
+
+### 2. Install Floppy
+
+1. Download [Floppy 3.0.4](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)
+   and unzip it.
+2. Put the card back in your computer and open the `BASEOS` volume. Do not format it. With two cards,
+   open the second one instead, formatted as FAT32 or exFAT with an MBR partition table. Formatting a
+   card erases everything on it.
+3. Copy **what is inside** the `floppy-v3.0.4` folder, not the folder itself. You should see the
+   `System`, `Games` and `BIOS` folders as soon as you open the card.
+
+### 3. Add your games and BIOS files
+
+Put each game in the folder for its console:
+
+| Console | Folder |
+|---|---|
+| Game Boy, Game Boy Color, GBA | `Games/GB`, `Games/GBC`, `Games/GBA` |
+| NES, Super Nintendo | `Games/NES`, `Games/SNES` |
+| Mega Drive, Master System, Game Gear | `Games/MD`, `Games/SMS`, `Games/GG` |
+| PlayStation, PSP | `Games/PS1`, `Games/PSP` |
+
+**Add at least two games.** With only one, Floppy starts it at power on and never shows the shelf: you
+would not be able to reach Wi-Fi or Settings.
+
+Put games directly in these folders and unzip them: Floppy 3.0.4 does not read `.zip` or `.7z` files and
+does not look in subfolders. Accepted formats: `.gb` and `.gbc` for Game Boy and Game Boy Color, `.gba`
+for GBA. For the other consoles, see `LISEZMOI.txt` (in French), at the root of the card.
+
+A BIOS is a file from the original console. Floppy does not come with any. They go in `BIOS/`:
+
+- **PlayStation**: recommended, `scph5501.bin`, `scph1001.bin` or `scph7001.bin`.
+- **PSP**: nothing to add.
+- **Neo Geo**: not in 3.0.4. See [In the works](#neo-geo).
+- **Everything else**: no BIOS needed, except for `.fds` NES games, which need `disksys.rom`.
+
+### 4. First boot
+
+1. Eject the card from your computer. With a single card, put it back in TF1. With two, BaseOS goes in
+   TF1 and Floppy in TF2. Turn the console on: Floppy asks for the language, then the time.
+2. The shelf appears. **Left / Right** pick a game, **L1 / R1** switch consoles and **A** starts the game.
+3. In game, **MENU** opens the menu. Hold it to go back to the shelf. On PSP, **MENU** opens PPSSPP’s
+   menu, which is in French by default, even if Floppy is in English. Its last button, *Quitter* (*Exit*
+   in English), takes you back to the shelf. PPSSPP has its own language setting.
+4. On the shelf, **MENU** opens Settings. Connect the console in *System > Wi-Fi*, then run
+   *Tools > Fetch Missing Art* to dress up your cartridges.
+
+### Updating
+
+*Settings > System > Check for Updates* looks for a new version of Floppy or BaseOS. With Wi-Fi on, the
+console also checks by itself while you are on the shelf, shortly after it starts and then every 6
+hours. **A** installs, **B** puts it off.
+
+Coming from an older version of Floppy or slot.? Back up your card, then copy the contents of the new
+zip over it. Your games, saves and settings stay. Do not keep anything of yours in `System/`: updates
+replace it.
+
+### If something goes wrong
+
+- **ADD FRONTEND TO SD CARD stays on screen.** BaseOS cannot find Floppy. Check that `System` is at the
+  root of the card, not inside a `floppy-v3.0.4` folder. With a single card, leave TF2 empty. With two,
+  Floppy has to be on the one in TF2.
+- **The shelf is empty or a game is missing.** Check the folder, the file extension, and that the game is
+  not in a `.zip` or a subfolder.
+- **The console always opens the same game and holding MENU does nothing.** There is only one game on the
+  card. Turn it off, add a second one, turn it back on.
+- **A red alarm says the card refuses to write.** Your progress is not being saved. If the screen offers
+  it, **SELECT + START** tries to repair the card. If the alarm comes back, copy `Saves/` and `States/`
+  to your computer and change cards.
+- **Nothing shows up, or BaseOS does not start.** Go back to step 1 with the
+  [BaseOS guide](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide), which has its own list of
+  questions.
+
+## 🔗 New: sync between consoles
+
+*Settings > Tools > Sync*
+
+Maybe you have several RG34XX SPs: one in the living room, one in your bag, one for the kids. **Floppy
+connects them**: start a game on one, carry on with it on another, with no
+cable, no SD card to copy, no account and no cloud. Your game data stays on your Wi-Fi.
+
+**Just once, to link two consoles** (on the same Wi-Fi):
+
+1. On the first one: *Link a Console*. A 4-digit code appears.
+2. On the other one: *Enter a Code*, and type that code.
+
+For a third one, do it again from either of the two. After that, **they sync by themselves** whenever
+they are on the same Wi-Fi: right after each session, every 10 minutes, or straight away with *Sync
+Now*.
+
+| What syncs | How |
+|---|---|
+| **Saves** | Changed on one console, it goes to the other. Changed on both, the most recent wins. The one that gets replaced is kept in `Backups/sync/`. |
+| **Favorites** and **finished games** | Whatever you add or remove on one side is added or removed on the other. |
+| **Floppy updates** | Consoles tell each other about newer versions over Wi-Fi. The update itself is downloaded from GitHub and needs Internet access. |
+
+For PSP, only the `Saves/PSP/SAVEDATA/` folder travels between consoles. PPSSPP’s controls, filters and
+save states stay on each device.
+
+Nothing moves while a game is running, a deleted save is never deleted on the other console, and only
+consoles linked with the code recognize each other: the shared secret is never sent in the clear over
+the network. *Unlink This Console* takes it out of the group without erasing anything.
+
+## ✨ New: Pixel Mode
+
+Three settings that turn the console into a little piece of pixel art, from boot to shelf.
+
+### 🕹️ Pixel Mode
+
+*Settings > Shelf > Pixel Mode*
+
+All of Floppy’s text switches to a **pixel font**: menus, button hints, status bar, labels. Letters are
+drawn at their native size, then scaled up block by block with no smoothing: they stay sharp at every
+size, including accents, Œ and −. Floppy restarts when you change this setting, as it does for the
+language.
+
+<p align="center"><img src=".github/resources/pixel/etagere-gba.png" alt="A GBA cartridge on the shelf in Pixel Mode, in front of the Forêt wallpaper" width="720"></p>
+
+<p align="center"><sub>Pixel Mode on the Forêt wallpaper. Development build: the bar at the bottom can look different on yours.</sub></p>
+
+### 🌆 Pixel art wallpapers
+
+*Settings > Shelf > Wallpaper*
+
+<table>
+<tr><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Floppy.png" alt="Floppy" width="240"><br>Floppy</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Cosmos.png" alt="Cosmos" width="240"><br>Cosmos</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Cr%C3%A9puscule.png" alt="Dusk (Crépuscule)" width="240"><br>Crépuscule</td></tr>
+<tr><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/D%C3%A9sert.png" alt="Desert (Désert)" width="240"><br>Désert</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/For%C3%AAt.png" alt="Forest (Forêt)" width="240"><br>Forêt</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Montagnes.png" alt="Mountains (Montagnes)" width="240"><br>Montagnes</td></tr>
+<tr><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Ville%20la%20nuit.png" alt="City at night (Ville la nuit)" width="240"><br>Ville la nuit</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Formats/720x480/TechDweeb.png" alt="TechDweeb" width="240"><br>TechDweeb</td><td width="33%" align="center" valign="top"><img src="card/System/Wallpapers/Formats/720x480/Retro%20Game%20Corps.png" alt="Retro Game Corps" width="240"><br>Retro Game Corps</td></tr>
+</table>
+
+A new card starts on **Floppy**. **TechDweeb** and **Retro Game Corps** are framed for the 720 × 480
+screen. Your own wallpapers go in `Wallpapers/`.
+
+The faceplate follows the console of the selected cartridge. Nine styles, light and dark, come from
+[slot. for Android](https://github.com/Baggio94/slot-for-android), including separate NES and Famicom
+ones. Floppy adds its own for PlayStation and PSP.
+
+<a id="boot-logo"></a>
+
+### 🚀 Pick your boot screen
+
+*Settings > System > Boot Screen*
+
+<p align="center"><img src=".github/resources/pixel/demarrage.png" alt="The Floppy logo and the Pixel Aube, Pixel Nuit, Pixel Cosmos and Pixel Rétro variants" width="100%"></p>
+
+| Choice | What shows at power on |
+|---|---|
+| **Floppy** | the Floppy logo |
+| **Original** | the console’s original logo, which Floppy keeps aside |
+| **Pixel Aube**, **Pixel Nuit**, **Pixel Cosmos**, **Pixel Rétro** | one of the four pixel art screens |
+| **Retro Game Corps** | a pixel art tribute on the channel’s green mat |
+
+Your choice is written to the boot partition as soon as you change it, and shows at the next power on.
+To add a screen, put a 24-bit `.bmp` in `Bootscreens/` at the root of the card. Floppy scales the
+picture without smoothing to fill the screen and crops it from the center. A `Config/bootlogo.bmp`
+still wins over this setting.
 
 ## Consoles
 
-| Console | Dossier | Émulateur | Sur l'étagère |
-|---|---|---|---|
-| **Game Boy / Color** | `GB` `GBC` | mGBA, Gambatte | cartouche Game Boy |
-| **Game Boy Advance** | `GBA` | mGBA, gpSP | cartouche GBA |
-| **NES / Famicom** | `NES` | FCEUmm | cartouche NES ou Famicom, avec sa vraie étiquette |
-| **Super Nintendo** | `SNES` | Snes9x 2005 Plus (rapide) ou Snes9x (précis) | cartouche US ou Super Famicom / PAL |
-| **Mega Drive / Genesis** | `MD` | Genesis Plus GX | cartouche de la région et de l'éditeur |
-| **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
-| **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
-| **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
-| **PSP** | `PSP` | PPSSPP autonome (GPU), cœur PPSSPP en secours | UMD |
-| **Neo Geo AES / MVS** (branche `main`) | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
+| Console | Folder | Emulator |
+|---|---|---|
+| **Game Boy / Color** | `GB` `GBC` | mGBA, Gambatte |
+| **Game Boy Advance** | `GBA` | mGBA, gpSP |
+| **NES / Famicom** | `NES` | FCEUmm |
+| **Super Nintendo** | `SNES` | Snes9x 2005 Plus (fast) or Snes9x (accurate) |
+| **Mega Drive / Genesis** | `MD` | Genesis Plus GX |
+| **Master System** | `SMS` | Genesis Plus GX |
+| **Game Gear** | `GG` | Genesis Plus GX |
+| **PlayStation** | `PS1` | PCSX ReARMed |
+| **PSP** | `PSP` | Anbernic’s PPSSPP (GPU), PPSSPP core as a fallback |
 
-- **Neo Geo** (branche `main`) : place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
-  - **FinalBurn Neo** pour les romsets `.zip`. Garde le nom d’origine du fichier (par exemple `mslug.zip`) et utilise
-    un romset compatible avec ta version du cœur. Place le BIOS `neogeo.zip` dans `BIOS/fbneo/`, sauf si ton romset
-    inclut déjà le BIOS. Installe un cœur Linux ARM64 compatible avec ton Base OS dans `Cores/fbneo_libretro.so`
-    à la racine de Floppy. Le dossier `Cores/` est conservé lors des mises à jour.
-    [Documentation FinalBurn Neo](https://docs.libretro.com/library/fbneo/) · [Builds Linux ARM64 publiés par Libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/)
-  - **Geolith** pour les cartouches `.neo`. Place `aes.zip` ou `neogeo.zip` dans `BIOS/`.
-    Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
-    Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
-    [Documentation Geolith](https://docs.libretro.com/library/geolith/)
-- **PlayStation** : changement de disque (`.m3u`, menu en jeu > Disque), sticks analogiques
-  (manette DualShock), L2/R2, avance rapide (SELECT + R2).
-- **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
-- **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
-  reste, pour garder sa sauvegarde de reprise.
-- **PSP**. Floppy lance le PPSSPP d’Anbernic dans la version 3.0.4. La branche `console-build`
-  fournit le PPSSPP 1.20.4 autonome compilé pour Floppy dans `System/PPSSPP`.
-  S'il ne peut pas démarrer, Floppy repasse les jeux PSP sur son cœur intégré. Les sauvegardes et
-  les réglages de PPSSPP sont dans `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que
-  ceux du cœur : une mise à jour n'y touche pas. En jeu, on retrouve les raccourcis de Floppy
-  (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide) et le
-  filtre choisi dans Floppy ; **MENU** ouvre le menu de PPSSPP, dont le dernier bouton, *Quitter*,
-  ramène à Floppy.
+<details>
+<summary><b>Good to know for PlayStation, Mega Drive, Super Nintendo and PSP</b></summary>
 
-## Images des jeux
+- **PlayStation**: disc swapping (`.m3u`, in-game menu > Disc), analog sticks (DualShock controller), L2/R2,
+  fast forward (SELECT + R2).
+- **Mega Drive**: 6-button controller (L1/X/R1 = X/Y/Z, SELECT = Mode).
+- **Super Nintendo**: START lets you pick the emulator for each game. A game you left partway through on
+  Snes9x stays on it, to keep its resume state.
+- **PSP**: Floppy launches Anbernic’s PPSSPP, included in `System/PPSSPP`. If it cannot start, Floppy moves
+  PSP games back to its built-in core. Saves and settings are in `Saves/PSP` (`SAVEDATA`,
+  `SYSTEM/ppsspp.ini`), the same ones the core uses: an update does not touch them. In game, you get Floppy’s
+  shortcuts and the filter you chose in Floppy. **MENU** opens PPSSPP’s menu, and its last button, *Quitter*
+  (*Exit* in English), takes you back to Floppy.
 
-*Réglages > Réseau > Récupérer les images* (Wi-Fi) habille chaque jeu qui n'a pas encore d'image :
+</details>
 
-| Console | Image |
+## On the shelf, the same for every console
+
+| Button | Action |
 |---|---|
-| NES, Famicom, SNES, Mega Drive, Master System, Game Gear | la vraie étiquette, découpée dans une photo de la cartouche de la bonne région |
-| PlayStation | la vraie sérigraphie du disque (sinon la jaquette) |
-| PSP | la photo du vrai UMD (sinon l'écran titre) |
+| **START** | choose the game’s emulator: the cartridge opens on its board, Left / Right moves the chip, A keeps that choice for this game |
+| **SELECT** | the Studio: change the game’s label (a real label cut out of a photo, box art, or a handwritten title) |
+| **Hold X** | mark the game **Finished**: a yellow pixel art check mark shows on the game; do it again to remove it |
+| **Y** | favorite |
+| **Hold Y** | add to a collection, or take the game out of the open one |
 
-*Remplacer les images*, juste en dessous, refait tout, images existantes comprises.
-La recherche par titre prend en compte les variantes d’écriture (par exemple *Final Fantasy 7* et *Final Fantasy VII*), certains titres régionaux et la région du fichier. En cas d’ambiguïté, Floppy laisse l’étiquette à choisir dans le Studio.
+*Finished* is also in the in-game menu. When you land on a console’s shelf, its name tells you how far
+along you are: *SUPER NINTENDO · 3/36 FINISHED*.
 
-SELECT ouvre le Studio. On peut aussi poser ses propres images dans `Labels/<CONSOLE>/<nom du jeu>.png`.
-Les jaquettes et écrans titres viennent de libretro-thumbnails, ou de son miroir GitHub quand le
-serveur de libretro ne répond pas.
+<details>
+<summary><b>What START shows you</b></summary>
+
+On Super Nintendo, START offers Snes9x 2005 Plus (fast) or Snes9x (accurate), like mGBA / gpSP on GBA.
+Consoles with a single emulator show their chip alone. Every console has its own board: the cartridge
+PCB for NES, SNES, Mega Drive, Master System or Game Gear (with the contacts for its slot), the
+PlayStation or PSP motherboard for a disc or UMD. As on GBA, the board sits in its housing: the back of
+the cartridge shell, in its color, or the console’s open case (the gray PS1 with its ports, the PSP with
+its oval shape).
+
+</details>
+
+## In-game controls
+
+| Buttons | Action |
+|---|---|
+| **SELECT + A / B** | previous / next screen filter |
+| **SELECT + Y** | full screen ⇄ original aspect ratio |
+| **SELECT + R1 / L1** | save / load a state (PSP included) |
+| **SELECT + R2** | fast forward (PS1); on PSP, hold **R2** |
+| **In-game menu** | screen, filters, disc (PS1), rewind, Cheats, Finished… |
+| **MENU** (PSP) | PPSSPP menu; *Quitter* (*Exit* in English) takes you back to Floppy |
+
+## Game art
+
+<details>
+<summary><b>Where labels come from, and how to add your own</b></summary>
+
+*Settings > Tools > Fetch Missing Art* (Wi-Fi) dresses up every game that has no picture yet:
+
+| Console | Picture |
+|---|---|
+| NES, Famicom, SNES, Mega Drive, Master System, Game Gear | the real label, cut out of a photo of the cartridge from the right region |
+| PlayStation | the real disc print (or the box art) |
+| PSP | a photo of the real UMD (or the title screen) |
+
+*Replace All Art*, just below, redoes everything, including pictures you already have.
+The title search handles spelling variants (*Final Fantasy 7* and *Final Fantasy VII*, for example), some regional titles and the file’s region. When in doubt, Floppy leaves the label for you to pick in the Studio.
+
+SELECT opens the Studio. You can also add your own pictures as `Labels/<CONSOLE>/<game name>.png`.
+Box art and title screens come from libretro-thumbnails, or from its GitHub mirror when the libretro
+server does not answer.
+
+</details>
 
 ## Cheats
 
-*Récupérer les images* télécharge aussi les cheats de chaque jeu qui n'en a pas encore, depuis la
-base de libretro (les fichiers `.cht` de RetroArch), dans `Cheats/<CONSOLE>/<nom du jeu>.cht`.
-L'écran de fin dit combien de jeux ont reçu leurs cheats.
-En jeu, **Menu > Cheats** liste les codes du jeu : A (ou Gauche / Droite) active ou coupe le code
-sélectionné, L1 / R1 sautent d'une page, B revient au menu. Le choix est gardé dans le fichier et
-les cheats actifs reviennent au prochain lancement du jeu.
+<details>
+<summary><b>Get them, turn them on, add your own</b></summary>
 
-On peut poser ses propres fichiers `.cht` (format RetroArch) au même endroit : ils ne sont jamais
-remplacés. Les cheats marchent sur Game Boy, GBC, GBA, NES, SNES, Mega Drive, Master System,
-Game Gear et PS1 ; la PSP passe par PPSSPP, qui a ses propres cheats. Ils sont coupés pendant une
-partie en link.
+*Fetch Missing Art* also downloads cheats for every game that has none yet, from the libretro database
+(RetroArch `.cht` files), to `Cheats/<CONSOLE>/<game name>.cht`. The final screen tells you how many
+games got cheats.
+In game, **Menu > Cheats** lists the game’s codes: A (or Left / Right) turns the selected code on or off,
+L1 / R1 jump a page, B goes back to the menu. Your choice is kept in the file, and active cheats come back
+the next time you start the game.
 
-## Commandes en jeu
+You can put your own `.cht` files (RetroArch format) in the same place: they are never replaced. Cheats
+work on Game Boy, GBC, GBA, NES, SNES, Mega Drive, Master System, Game Gear and PS1; PSP goes through
+PPSSPP, which has its own cheats. They are off during a linked game.
 
-| Touches | Action |
+</details>
+
+## Gamebit, the web page
+
+<details>
+<summary><b>Manage your games from a browser</b></summary>
+
+*Settings > Tools > Gamebit*
+
+The console shows a QR code, an address and a PIN. Open the page on a phone or computer on the same
+Wi-Fi to manage your Game Boy, Game Boy Color and GBA games, their saves and their labels. For the
+other consoles, *Tools > File Manager* gives you access to the card.
+
+</details>
+
+<a id="whats-new"></a>
+
+## In the works
+
+> [!IMPORTANT]
+> **Nothing in this section is in version 3.0.4, the one you download.** The code is public, on the
+> [console-build](https://github.com/Mikasway/floppy/tree/console-build) branch, but it is not in any published version.
+
+### Three scenes and their boot screens
+
+Castlevania, The Legend of Zelda and Mario each have a shelf wallpaper and a matching boot screen with
+the official logo. All three are installed and tested on our test RG34XX SP. When the series is
+ticked in [Auto Collections](#auto-collections), its shelf picks up that wallpaper by itself.
+
+The three boot screens:
+
+<table>
+<tr><td width="33%" align="center" valign="top"><img src=".github/resources/pixel/boot-castlevania.png" alt="Floppy logo in front of an abbey under the moon" width="240"><br>Castlevania</td><td width="33%" align="center" valign="top"><img src=".github/resources/pixel/boot-zelda.png" alt="Floppy logo in a forest with mossy ruins" width="240"><br>The Legend of Zelda</td><td width="33%" align="center" valign="top"><img src=".github/resources/pixel/boot-mario.png" alt="Floppy logo above a bridge and hills in pixel art" width="240"><br>Mario</td></tr>
+</table>
+
+### Auto Collections
+
+One shelf per series, in release order, and one for the games you have finished.
+
+<details>
+<summary><b>How it works</b></summary>
+
+*Settings > Shelf > Auto Collections*
+
+Tick what you want on the wall: **Completed**, for your finished games, and every series you have at
+least two games of (*The Legend of Zelda*, *Final Fantasy*…). Floppy works out the series from the file
+name and sorts its games by release date. At the top of the shelf, a frame shows the series name, with
+an emblem for the best known ones.
+
+Ticked shelves come right after Favorites: from there, **L2 / R2** move from one to the next. A
+`Wallpapers/Collections/<name>.png` picture is used as the wallpaper of the shelf with that name.
+
+The hand-made collections of version 3.0.4 are going away. Their `Collections/*.txt` files stay on the
+card, but Floppy no longer reads them. If you already had finished games, the **Completed** shelf is
+ticked for you.
+
+</details>
+
+### Hide games or a shelf
+
+Put away what you no longer want to see, without erasing anything from the card.
+
+<details>
+<summary><b>The buttons</b></summary>
+
+*Hold SELECT*
+
+Hold **SELECT** on a console’s shelf or in Favorites: the game in front of you is ticked. Tick or untick
+the others with **A** (*PICK* / *DROP*), then press **SELECT** (*VISIBLE*).
+
+| Button | Action |
 |---|---|
-| **SELECT + A / B** | filtre d'image précédent / suivant |
-| **SELECT + Y** | plein écran ⇄ format d'origine |
-| **SELECT + R1 / L1** | sauvegarder / charger un état (PSP comprise) |
-| **SELECT + R2** | avance rapide (PS1) ; sur PSP, **R2** maintenu |
-| **Menu en jeu** | écran, filtres, disque (PS1), retour arrière, Cheats, Terminé… |
-| **MENU** (PSP) | menu de PPSSPP ; *Quitter* ramène à Floppy |
+| **X** | hide the ticked games. ROMs and saves stay on the card |
+| **Y** | show them again |
+| **START** | hide the shelf of the console you are on, or show it again |
+| **B** | leave (*BACK*) |
 
-## Sources et crédits
+</details>
 
-Floppy réunit le travail de beaucoup de monde :
+### Better protected saves
 
-- **[slot.](https://github.com/slot-cfw/slot)** (Brandon Kowalski, slot-cfw) : merci pour l'input
-  de départ, l'art de [Markus](https://github.com/MarkusMaribu) et **BaseOS**, le système sur lequel
-  Floppy tourne.
-- **[slot. for Android](https://github.com/Baggio94/slot-for-android)** (Baggio94) : les moules des
-  cartouches NES / Famicom, Super Nintendo, Mega Drive, Master System et Game Gear, dessinés par
-  Siham d'après les captures *support-2D* de [ScreenScraper](https://www.screenscraper.fr), et le
-  choix de la forme et de la couleur de chaque cartouche (`home.rs`, `famicom.tsv`,
-  `home_shells.tsv`).
-- **[slot.ps1](https://github.com/gmaster1998/slot.ps1)** (gmaster1998) : le point de départ de la
-  prise en charge de la PlayStation et de la Super Nintendo.
-- **[Slot. for the TrimUI Brick](https://github.com/LordNordyx/Slot-Brick)** (LordNordyx) : les cœurs
-  FCEUmm, Snes9x et PCSX ReARMed précompilés, les listes de photos NES, Famicom, SNES et PS1, la
-  méthode de découpage des étiquettes et son générateur de listes (adapté ici dans
-  `tools/make-cart-labels.py` pour la PSP et les consoles Sega), la recherche des noms de jeux
-  (`thumbs.rs`).
+The old save is copied before it is replaced, and the new one waits in a safe place when the card refuses to
+write.
+
+<details>
+<summary><b>The four protections</b></summary>
+
+- **A copy first.** Before an upload from the web page, a sync or loading an old state replaces a save,
+  the previous one is kept in `Backups/`. For a Game Boy, Game Boy Color or GBA game, its entry
+  on the web page shows those copies, and *Restore this copy* puts back the one you pick. For the other consoles,
+  you put them back by hand; then hold **A** when you start the game.
+- **A card that refuses to write.** The save waits in a safe place outside the games volume, and comes
+  back as soon as the card accepts it, even after a power off. The alarm names the file and the cause
+  (*card full*, for example), or says *don’t turn off* if the save could not be put there.
+- **A state loaded by mistake.** Where you were just before loading stays on the card until the next load. Find it in
+  *In-game menu > States*, titled *Before Load*. PPSSPP keeps its own states.
+- **A linked game.** The save is copied to `Backups/link/` at the start, then checked every 5 seconds.
+  If the link drops, Floppy tells you. *Your save is safe* only shows once the card has been read back.
+
+</details>
+
+### Safer web access
+
+Gamebit, the console’s web page, is already in 3.0.4. The improvements below are not.
+
+<details>
+<summary><b>Uploads, copies, PIN and diagnostic</b></summary>
+
+- The page is in French if your browser is, and in English otherwise.
+- An interrupted game upload picks up where it stopped, as long as Gamebit stays open.
+- Free space is shown, and an upload that is too big is refused before it starts.
+- If something is refused, the page tells you why: card full, file too big, game open on the console…
+- After 5 wrong PINs, the device is locked out. Reopen Gamebit to get a new PIN.
+- *Tools > Diagnostic* downloads a report to read over, then attach when you ask for help. It names
+  games, never a password, an account name or a Wi-Fi network name.
+
+</details>
+
+### Clearer screens
+
+One bar everywhere, and messages that tell you what to do.
+
+<details>
+<summary><b>Button hints, empty shelves, missing files, trophies</b></summary>
+
+- The slot bar becomes the same everywhere, instead of one faceplate per console, with short button hints (*BACK*, *PICK*, *DROP*…), and no text
+  runs off the screen any more, with or without Pixel Mode.
+- An empty shelf tells you what to do: where to copy games, or how to bring hidden ones back.
+- A game that cannot start tells you which file is missing and which folder it goes in: a BIOS, the
+  file a `.cue` points to or the first disc of an `.m3u`.
+- With a RetroAchievements account (*Settings > Tools*), a trophy counter at the top right of the shelf
+  shows the selected game’s achievements.
+
+</details>
+
+### Floppy’s PSP menu
+
+If you turn it on, a Floppy panel takes the place of PPSSPP’s menu on the **MENU** button. In 3.0.4, **MENU**
+always opens PPSSPP’s menu.
+
+<details>
+<summary><b>See the prototype</b></summary>
+
+The prototype, on standalone PPSSPP 1.20.4, has been tested on an RG34XX SP. **MENU** opens Floppy’s
+panel, **Resume** takes you back to the game and **Eject** returns to the selected UMD. The panel
+follows PPSSPP’s language: in French, as in the picture, they read *Reprendre* and *Éjecter*. You can also
+save or load a state there, and open the full PPSSPP menu. This menu is still opt-in. To try it, create
+an empty file named `Config/psp-pause-menu` on the card.
+
+<p align="center"><img src=".github/resources/pixel/psp-menu.png" alt="Floppy’s PSP menu on an RG34XX SP, in French, with Resume and Eject" width="360"></p>
+
+The picture shows the first test, with two buttons.
+
+</details>
+
+### Neo Geo
+
+An eleventh console, with its own cartridge.
+
+<details>
+<summary><b>Games, BIOS files and emulators</b></summary>
+
+Put your games in `Games/NEOGEO/`. Floppy picks the core from the format.
+
+- **FinalBurn Neo** for `.zip` romsets. Keep the original file name (`mslug.zip`, for example) and use a
+  romset that matches your version of the core. Put the `neogeo.zip` BIOS in `BIOS/fbneo/`, unless your
+  romset already includes it. Install a Linux ARM64 core that works with your BaseOS as
+  `Cores/fbneo_libretro.so`, at the root of Floppy. The `Cores/` folder is kept across updates.
+  [FinalBurn Neo documentation](https://docs.libretro.com/library/fbneo/) · [Linux ARM64 builds published by Libretro](https://buildbot.libretro.com/nightly/linux/aarch64/latest/)
+- **Geolith** for `.neo` cartridges. Put `aes.zip` or `neogeo.zip` in `BIOS/`. Floppy prefers the AES if
+  both BIOS files are there. In MVS mode, **SELECT** adds a credit. If a cartridge and a romset have the
+  same name, Floppy keeps the `.neo` one. Rename the cartridge to show both.
+  [Geolith documentation](https://docs.libretro.com/library/geolith/)
+
+</details>
+
+### And also
+
+- **Updates.** After three failed starts of a new version, the previous one comes back by itself. This
+  protection starts with the update after the one that brings it.
+- **NES.** Nestopia becomes the default emulator, and START lets you pick the emulator for each game. A game
+  that already has save states on FCEUmm stays on it.
+- **PlayStation.** A multi-disc game shows up once, under the name of its `.m3u`, placed in the same folder as
+  the discs.
+- **PSP.** Standalone PPSSPP 1.20.4, built for Floppy, replaces Anbernic’s. On the shelf, the disc fills its UMD
+  shell and keeps its full size when you insert it, just like PS1 discs.
+- **PSP in your language.** PPSSPP and Floppy’s PSP panel follow the language you chose in Floppy, French or
+  English.
+
+## Thank you
+
+> **Thank you to [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) and
+> [@TechDweeb](https://www.youtube.com/@TechDweeb).** Your videos are what got me into retro gaming.
+> Floppy has a nod to each of you, with two pixel art wallpapers: Retro Game Corps’ green cutting mat
+> and TechDweeb’s wooden desk.
+>
+> *If you ever give Floppy a try on one of your handhelds, I’d love to hear what you think.*
+
+Thanks to [slot.](https://github.com/slot-cfw/slot) for the original idea: Floppy was built from it.
+
+## Sources and credits
+
+Floppy brings together the work of a lot of people:
+
+- **[slot.](https://github.com/slot-cfw/slot)** (Brandon Kowalski, slot-cfw): thank you for the starting
+  point, the art by [Markus](https://github.com/MarkusMaribu) and **BaseOS**, the system Floppy runs on.
+- **[slot. for Android](https://github.com/Baggio94/slot-for-android)** (Baggio94): the molds for the
+  NES / Famicom, Super Nintendo, Mega Drive, Master System and Game Gear cartridges, drawn by Siham from
+  [ScreenScraper](https://www.screenscraper.fr)’s *support-2D* pictures, and the choice of each
+  cartridge’s shape and color (`home.rs`, `famicom.tsv`, `home_shells.tsv`).
+- **[slot.ps1](https://github.com/gmaster1998/slot.ps1)** (gmaster1998): the starting point for
+  PlayStation and Super Nintendo support.
+- **[Slot. for the TrimUI Brick](https://github.com/LordNordyx/Slot-Brick)** (LordNordyx): the prebuilt
+  FCEUmm, Snes9x and PCSX ReARMed cores, the photo lists for NES, Famicom, SNES and PS1, the label
+  cutting method and its list generator (adapted here in `tools/make-cart-labels.py` for PSP and the Sega
+  consoles), and the game name lookup (`thumbs.rs`).
 - **[Anbernic H700 StockOS Modification](https://github.com/cbepx-me/Anbernic-H700-RG-xx-StockOS-Modification)**
-  (cbepx-me) : la référence qui a montré comment l'OS Anbernic lance son PPSSPP.
-- **L'OS d'origine Anbernic** : le PPSSPP autonome, sa SDL avec le pilote « mali » et sa
-  configuration. Le pilote GPU Mali, propriétaire, n'est pas publié ici.
-- Émulateurs : [mGBA](https://github.com/mgba-emu/mgba), [gpSP](https://github.com/libretro/gpsp),
+  (cbepx-me): the reference that showed how Anbernic’s OS launches its PPSSPP.
+- **Anbernic’s stock OS**: the standalone PPSSPP, its SDL with the “mali” driver and its configuration.
+  The Mali GPU driver is proprietary and is not published here.
+- Emulators: [mGBA](https://github.com/mgba-emu/mgba), [gpSP](https://github.com/libretro/gpsp),
   [Gambatte](https://github.com/libretro/gambatte-libretro),
-  [FCEUmm](https://github.com/libretro/libretro-fceumm), [Snes9x](https://github.com/libretro/snes9x),
-  [Snes9x 2005](https://github.com/libretro/snes9x2005) (compilé pour le H700),
-  [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;
-  compilé pour le H700, licence non commerciale),
+  [FCEUmm](https://github.com/libretro/libretro-fceumm),
+  [Nestopia UE](https://github.com/libretro/nestopia) (in the works), [Snes9x](https://github.com/libretro/snes9x),
+  [Snes9x 2005](https://github.com/libretro/snes9x2005) (built for the H700),
+  [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald; built for
+  the H700, non-commercial license),
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
-  [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec le correctif de
+  [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (built for the H700, with the patch in
   `cores/ppsspp`).
-- Images : la [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos de cartouches,
-  de disques et d'UMD) et [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
-  (jaquettes et écrans titres). Les photos sont téléchargées par la console et restent la propriété
-  de leurs auteurs.
-- Filtres : lcd1x de jdgleaver (d'après lcd3x de Gigaherz) et psp_color de hunterk et Pokefan531.
-- Police du mode pixel : [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type
-  Project, licence SIL OFL 1.1), avec son em ajusté pour tomber sur la grille de pixels ; renommée
-  « Floppy Pixel » comme le demande la licence.
-- Fonds d'écran et écrans de démarrage pixel art : illustrations originales pour Floppy,
-  générées avec ImageGen et adaptées à la définition de l'écran.
+- Pictures: the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos of cartridges, discs
+  and UMDs) and [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails) (box art
+  and title screens). The console downloads the photos, and they remain the property of their authors.
+  The labels in this page’s shelf pictures come from [ScreenScraper](https://www.screenscraper.fr), under
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+- Filters: lcd1x by jdgleaver (based on lcd3x by Gigaherz) and psp_color by hunterk and Pokefan531.
+- Pixel Mode font: [Jersey 10](https://github.com/scfried/soft-type-jersey) (The Soft Type Project, SIL OFL
+  1.1 license), with its em adjusted to land on the pixel grid; renamed “Floppy Pixel” as the license
+  requires.
+- Pixel art wallpapers and boot screens: original illustrations for Floppy, generated with ImageGen and
+  adapted to the screen’s resolution.
 
-Le détail des licences est dans `System/licenses/` de chaque release. Floppy est un projet
-indépendant, sans lien avec les auteurs de slot. ni avec Anbernic.
+Full license details are in `System/licenses/` in every release. Floppy is an independent project, not
+affiliated with the authors of slot. or with Anbernic.
 
-## Développement
+## Development
 
-- Construire et publier une release : `tools/make-release.sh VERSION [BASE]` produit le zip et
-  `versions.json` ; une branche `release-vVERSION` qui les contient est publiée par le workflow
-  *Publish release*, puis supprimée. Avant la première publication, indique en deuxième argument le dossier ou le ZIP de base local. Ajoute aussi `release-notes.md` à la branche de publication.
-- Refaire les listes de photos d'étiquettes : pousser une branche `cart-labels-*` ; le workflow
-  *Cart label lists* lance `tools/make-cart-labels.py` et y ajoute les listes et des photos
-  d'exemple pour vérifier les découpes.
-- Le cœur PPSSPP libretro se construit avec `cores/ppsspp/build.sh`.
-- Voir `tools/pixel-art/README.md` pour les formats des fonds d'écran et des logos.
+<details>
+<summary><b>Build and publish</b></summary>
+
+- To build and publish a release: `tools/make-release.sh VERSION [BASE]` makes the zip and
+  `versions.json`; a `release-vVERSION` branch containing them is published by the *Publish release*
+  workflow, then deleted. Before the first release, pass the local base folder or ZIP as the second argument. Also add `release-notes.md` to the release branch.
+- To rebuild the label photo lists: push a `cart-labels-*` branch; the *Cart label lists* workflow runs
+  `tools/make-cart-labels.py` and adds the lists to it, with sample photos to check the cuts.
+- The PPSSPP libretro core is built with `cores/ppsspp/build.sh`.
+- See `tools/pixel-art/README.md` for the wallpaper and logo formats.
+
+</details>
