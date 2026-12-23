@@ -44,9 +44,31 @@ pub fn keep_once(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     let (there, _) = copies(root, under, path);
     // One that does not read is no copy.
     let same = |copy: &Copy| same_file(&from, &copy.path).unwrap_or(false);
-    match there.iter().find(|copy| same(copy)) {
-        Some(copy) => make_newest(root, under, path, copy),
-        None => keep(root, under, path),
+    match already(&there, same) {
+        Already::Newest => Ok(()),
+        Already::Movable(copy) => make_newest(root, under, path, copy),
+        Already::No => keep(root, under, path),
+    }
+}
+
+enum Already<'a> {
+    Newest,
+    /// An older one, that can be dated again.
+    Movable(&'a Copy),
+    /// None, or only the first of a day: that place is what a flood of others leaves, and is
+    /// not given up.
+    No,
+}
+
+fn already(there: &[Copy], same: impl Fn(&Copy) -> bool) -> Already<'_> {
+    let newest = there.iter().max_by_key(|c| c.at);
+    if newest.is_some_and(&same) {
+        return Already::Newest;
+    }
+    let first = |c: &Copy| !there.iter().any(|o| o.day == c.day && o.at < c.at);
+    match there.iter().find(|c| !first(c) && same(c)) {
+        Some(copy) => Already::Movable(copy),
+        None => Already::No,
     }
 }
 
@@ -103,13 +125,14 @@ pub fn store(root: &Path, path: &str, bytes: &[u8]) -> std::io::Result<bool> {
 /// [`store`], in the folder `under`. One there already becomes the newest.
 pub fn store_newest(root: &Path, under: &str, path: &str, bytes: &[u8]) -> std::io::Result<bool> {
     let (there, _) = copies(root, under, path);
-    let same = |copy: &&Copy| {
+    let same = |copy: &Copy| {
         std::fs::metadata(&copy.path).is_ok_and(|m| m.len() == bytes.len() as u64)
             && std::fs::read(&copy.path).is_ok_and(|there| there == bytes)
     };
-    match there.iter().find(same) {
-        Some(copy) => make_newest(root, under, path, copy).map(|()| false),
-        None => write_copy(root, under, path, bytes).map(|()| true),
+    match already(&there, same) {
+        Already::Newest => Ok(false),
+        Already::Movable(copy) => make_newest(root, under, path, copy).map(|()| false),
+        Already::No => write_copy(root, under, path, bytes).map(|()| true),
     }
 }
 
@@ -224,6 +247,10 @@ fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
     let (there, _) = copies(root, under, path);
     let last = there.iter().map(|copy| copy.at).max();
     let mut n = secs.max(last.map_or(0, |last| last + 1));
+    if crate::sync::files::day_start(&crate::sync::files::day(n)).is_none() {
+        // After the end of time: no such date would be read again.
+        n = secs;
+    }
     let day = crate::sync::files::day(n);
     let mut to = root.join(under).join(&day).join(path);
     let name = to
@@ -297,6 +324,7 @@ mod tests {
         };
         (0..12).for_each(&mut put);
         put(2);
+        put(0);
         (12..20).for_each(&mut put);
         let (all, _) = copies(d.path(), WEB, "Saves/GBA/Emerald.sav");
         let held: Vec<u8> = all
@@ -304,6 +332,37 @@ mod tests {
             .map(|c| std::fs::read(&c.path).unwrap()[0])
             .collect();
         assert!(held.contains(&2) && held.contains(&0), "{held:?}");
+        assert!(held.len() <= 11, "{held:?}");
+    }
+
+    /// The first of the day is what is left of before a flood of others.
+    #[test]
+    fn a_copy_wanted_again_stays_the_first_of_its_day() {
+        let d = tempfile::tempdir().unwrap();
+        let name = "Saves/GBA/Emerald.sav";
+        std::fs::create_dir_all(d.path().join("Saves/GBA")).unwrap();
+        std::fs::write(d.path().join(name), b"now").unwrap();
+        for v in [0, 1, 0].into_iter().chain(2..14u8) {
+            store_newest(d.path(), LOAD, name, &[v; 8]).unwrap();
+            crate::backup_purge::purge(d.path(), LOAD, name);
+        }
+        let (all, _) = copies(d.path(), LOAD, name);
+        let held: Vec<u8> = all
+            .iter()
+            .map(|c| std::fs::read(&c.path).unwrap()[0])
+            .collect();
+        assert!(held.contains(&0), "{held:?}");
+    }
+
+    #[test]
+    fn a_copy_dated_at_the_end_of_time_hides_none() {
+        let d = tempfile::tempdir().unwrap();
+        let name = "Saves/GBA/Emerald.sav";
+        let last = d.path().join(WEB).join("9999-12-31").join(name);
+        std::fs::create_dir_all(last.parent().unwrap()).unwrap();
+        std::fs::write(last.with_file_name("Emerald.sav.253402300799"), b"x").unwrap();
+        store_newest(d.path(), WEB, name, b"mine").unwrap();
+        assert_eq!(copies(d.path(), WEB, name).0.len(), 2);
     }
 
     #[test]

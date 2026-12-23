@@ -139,6 +139,21 @@ fn a_state_with_the_same_save_makes_no_copy() {
     assert!(!d.path().join("Backups").exists());
 }
 
+/// The write saw the save a rewind was just leaving: the next one still knows it.
+#[test]
+fn a_save_left_while_it_was_written_is_kept_at_the_next_write() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, emu) = play(d.path(), 9, None);
+    a.held_saves().displaced(GBA, "Emerald", vec![vec![9; LEN]]);
+    a.flush_resume();
+    assert!(!d.path().join("Backups").exists());
+    emu.request_load(state(4));
+    let _ = emu.snapshot().save_ram();
+    let _ = emu.snapshot().displaced();
+    a.flush_resume();
+    assert_eq!(kept(d.path()), [9]);
+}
+
 #[test]
 fn a_rewind_past_a_save_does_not_cost_it() {
     let d = tmp_root_with_carts(&["Emerald"]);

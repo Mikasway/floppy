@@ -13492,6 +13492,11 @@ impl App {
         let Some(root) = self.root.clone().filter(|_| self.server_allowed()) else {
             return;
         };
+        if self.held_saves.is_empty() {
+            // An eject the card refused left the game seated there; all of it landed since.
+            self.state.cart = None;
+            self.state.cart_platform = None;
+        }
         self.persist();
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }

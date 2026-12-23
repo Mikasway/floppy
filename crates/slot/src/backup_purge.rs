@@ -14,13 +14,15 @@ pub const KEPT: usize = 10;
 pub fn purge(root: &Path, under: &str, path: &str) {
     let own = root.join(path);
     // A state has no shape to know a blank one by, and may be too big to read for nothing.
-    let is_state = path.starts_with("States/");
+    // Nor has a file no save comes near in size.
+    let len = std::fs::metadata(&own).map_or(0, |m| m.len());
+    let is_state = path.starts_with("States/") || len > crate::sync::files::MAX_FILE;
     let any = |file: &Path| std::fs::metadata(file).ok().map(|m| m.len() > 0);
     let there = match is_state {
         true => any(&own) == Some(true),
         false => read_save_file(&own).is_ok_and(|sav| !sav.is_empty()),
     };
-    if looks_like_a_copy(path) || !there {
+    if looks_like_a_copy(root, path) || !there {
         return;
     }
     let (mut all, whole) = copies(root, under, path);
@@ -80,9 +82,12 @@ fn sort_out(all: Vec<Copy>) -> (Vec<Copy>, Vec<Copy>) {
 }
 
 /// A name another console chose may be the one a copy of another save has.
-fn looks_like_a_copy(path: &str) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, end)| !end.is_empty() && end.bytes().all(|b| b.is_ascii_digit()))
+fn looks_like_a_copy(root: &Path, path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(before, end)| {
+        let numbered = !end.is_empty() && end.bytes().all(|b| b.is_ascii_digit());
+        // `DATA.1` is a name of its own, with no `DATA` beside it.
+        numbered && (Path::new(before).extension().is_some() || root.join(before).exists())
+    })
 }
 
 /// The folders left empty above `file`, up to `under` and not `under` itself.

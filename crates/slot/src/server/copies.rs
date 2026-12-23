@@ -13,7 +13,8 @@ use slot_store::{atomic_copy, is_stamp, read_slot_state, Cart, Core, StateRing};
 use super::games::{at, refused};
 use super::overwrite::{keep_first, not_copied};
 use super::paths::Refused;
-use super::transfer::write_failed;
+use super::space::Measure;
+use super::transfer::{write_failed, Claim};
 use super::{Reply, Request};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies_in, exclusive, keep_once, same_file, BACKUPS, LOAD, RESTORE, WEB};
@@ -62,7 +63,7 @@ impl Found {
     }
 }
 
-pub fn copies(root: &Path, cart: &Cart, req: &Request) -> Reply {
+pub fn copies(root: &Path, cart: &Cart, req: &Request, measure: Measure) -> Reply {
     match req.method.as_str() {
         "GET" | "HEAD" => {
             let (mut all, whole) = found(root, cart);
@@ -71,7 +72,7 @@ pub fn copies(root: &Path, cart: &Cart, req: &Request) -> Reply {
             Reply::json(json!({ "copies": all, "complete": whole }))
         }
         "POST" => match req.query.get("id") {
-            Some(id) => restore(root, cart, id).unwrap_or_else(refused),
+            Some(id) => restore(root, cart, id, measure).unwrap_or_else(refused),
             None => Reply::error(400, "id param required"),
         },
         _ => Reply::error(405, "method not allowed"),
@@ -147,7 +148,7 @@ fn inside(root: &Path, file: &Path) -> Option<(String, PathBuf)> {
     Some((names[1..].join("/"), file))
 }
 
-fn restore(root: &Path, cart: &Cart, id: &str) -> Result<Reply, Refused> {
+fn restore(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<Reply, Refused> {
     let _one = exclusive();
     let (all, _) = found(root, cart);
     let copy = all.iter().find(|c| c.id == id);
@@ -157,13 +158,21 @@ fn restore(root: &Path, cart: &Cart, id: &str) -> Result<Reply, Refused> {
     if same_platform && slot.cart.as_deref() == Some(&cart.stem) {
         return Err(Refused::new(409, "the game is running"));
     }
-    let names: Vec<&str> = copy.path.split('/').collect();
+    let path = goes_back_to(root, cart, copy);
+    let names: Vec<&str> = path.split('/').collect();
     let dest = at(root, &names)?;
     if same_file(&copy.file, &dest).unwrap_or(false) {
         return Ok(done(false, &[]));
     }
-    let cores = put_back(root, cart, copy, &dest).map_err(|e| write_failed(&e))?;
-    eprintln!("slot: copies: {} given back from {}", copy.path, copy.id);
+    // Room for the file and for the copies of all it replaces, beside the uploads under way.
+    let resumes = Core::ALL.into_iter().map(|core| resume_path(cart, core));
+    let replaced = std::iter::once(path.clone()).chain(resumes);
+    let replaced = replaced.filter_map(|p| fs::metadata(root.join(p)).ok());
+    let need = copy.size + replaced.map(|m| m.len()).sum::<u64>();
+    let claim = Claim::fresh(root).map_err(|e| write_failed(&e))?;
+    claim.reserve(root, need, measure, 0)?;
+    let cores = put_back(root, cart, copy, &path, &dest).map_err(|e| write_failed(&e))?;
+    eprintln!("slot: copies: {path} given back from {}", copy.id);
     Ok(done(true, &cores))
 }
 
@@ -171,14 +180,35 @@ fn done(changed: bool, cores: &[&str]) -> Reply {
     Reply::json(json!({ "ok": true, "changed": changed, "resumeCores": cores }))
 }
 
+/// The file a copy takes the place of. A `.sav` and a `.srm` are one save to the game, which
+/// reads the first and looks at the other only without it: the one it reads is replaced.
+fn goes_back_to(root: &Path, cart: &Cart, copy: &Found) -> String {
+    let ends = |ext: &str| copy.path.to_lowercase().ends_with(ext);
+    if copy.state.is_none() && (ends(".sav") || ends(".srm")) {
+        let both = [".sav", ".srm"]
+            .map(|ext| format!("Saves/{}/{}{ext}", cart.platform.dir_name(), cart.stem));
+        let read = |p: &String| fs::metadata(root.join(p)).is_ok_and(|m| m.len() > 0);
+        if let Some(path) = both.into_iter().find(read) {
+            return path;
+        }
+    }
+    copy.path.clone()
+}
+
 /// The cores whose resume state was set aside with the save it went with.
-fn put_back(root: &Path, cart: &Cart, copy: &Found, dest: &Path) -> io::Result<Vec<&'static str>> {
+fn put_back(
+    root: &Path,
+    cart: &Cart,
+    copy: &Found,
+    path: &str,
+    dest: &Path,
+) -> io::Result<Vec<&'static str>> {
     let there = match fs::symlink_metadata(dest) {
         Ok(_) => true,
         Err(e) if e.kind() == io::ErrorKind::NotFound => false,
         Err(e) => return Err(not_copied(e)),
     };
-    let kept = there && keep_first(root, RESTORE, &copy.file, &copy.path)?;
+    let kept = there && keep_first(root, RESTORE, &copy.file, path)?;
     let mut cores = Vec::new();
     let mut retired: Vec<StateRing> = Vec::new();
     if copy.state.is_none() {
@@ -186,7 +216,7 @@ fn put_back(root: &Path, cart: &Cart, copy: &Found, dest: &Path) -> io::Result<V
     }
     let written = match copy.state {
         // Some cores keep the save in their states: one from before would undo this.
-        None => retire_resumes(root, &copy.path, &mut retired),
+        None => retire_resumes(root, path, &mut retired),
         Some(_) => Ok(()),
     };
     let written = written.and_then(|()| {
@@ -198,16 +228,13 @@ fn put_back(root: &Path, cart: &Cart, copy: &Found, dest: &Path) -> io::Result<V
     if let Err(e) = written {
         for ring in retired {
             if let Err(e) = ring.bring_resume_back() {
-                eprintln!(
-                    "slot: copies: {}: its resume state stays aside: {e}",
-                    copy.path
-                );
+                eprintln!("slot: copies: {path}: its resume state stays aside: {e}");
             }
         }
         return Err(e);
     }
     if kept {
-        purge(root, RESTORE, &copy.path);
+        purge(root, RESTORE, path);
     }
     cores.retain(|core| !ring(root, cart, *core).has_resume());
     Ok(cores.into_iter().map(Core::text).collect())
@@ -218,16 +245,20 @@ fn keep_resumes(root: &Path, cart: &Cart) -> io::Result<Vec<Core>> {
     let has = |c: &Core| c.runs(cart.platform) && ring(root, cart, *c).has_resume();
     let cores: Vec<Core> = Core::ALL.into_iter().filter(has).collect();
     for core in &cores {
-        let tag = cart.platform.dir_name();
-        let path = format!(
-            "States/{tag}/{}/{}/{RESUME}.state",
-            core.as_str(),
-            cart.stem
-        );
+        let path = resume_path(cart, *core);
         keep_once(root, RESTORE, &path)?;
         purge(root, RESTORE, &path);
     }
     Ok(cores)
+}
+
+fn resume_path(cart: &Cart, core: Core) -> String {
+    let tag = cart.platform.dir_name();
+    format!(
+        "States/{tag}/{}/{}/{RESUME}.state",
+        core.as_str(),
+        cart.stem
+    )
 }
 
 fn ring(root: &Path, cart: &Cart, core: Core) -> StateRing {

@@ -588,11 +588,12 @@ impl HeldSaves {
     /// Saves of the game that a loaded state replaced by its own since the last write.
     pub fn displaced(&self, platform: Platform, stem: &str, saves: Vec<Vec<u8>>) {
         let all = &mut self.lock().displaced;
-        all.extend(
-            saves
-                .into_iter()
-                .map(|sav| (platform, stem.to_owned(), sav)),
-        );
+        for sav in saves {
+            let sav = (platform, stem.to_owned(), sav);
+            if !all.contains(&sav) {
+                all.push(sav);
+            }
+        }
     }
 
     /// Copies those to `Backups/before-load`, before `new` goes over the card's. One the card
@@ -601,17 +602,18 @@ impl HeldSaves {
         {
             let mut inner = self.lock();
             let all = std::mem::take(&mut inner.displaced);
-            let its =
-                |(p, s, _): &(Platform, String, Vec<u8>)| *p == new.platform && *s == new.stem;
-            let (its, others) = all.into_iter().partition(its);
+            // The very save being written stays for the next: a rewind may have left it since.
+            let goes = |(p, s, sav): &(Platform, String, Vec<u8>)| {
+                *p == new.platform && *s == new.stem && !save_backup::same_save(sav, &new.bytes)
+            };
+            let (its, others) = all.into_iter().partition(goes);
             inner.displaced = others;
             for (_, _, sav) in its {
-                let there = inner
+                if inner
                     .to_copy
                     .iter()
-                    .any(|h| new.same_game(h) && *h.bytes == sav);
-                // Back to it since: it is the one being written.
-                if there || save_backup::same_save(&sav, &new.bytes) {
+                    .any(|h| new.same_game(h) && *h.bytes == sav)
+                {
                     continue;
                 }
                 inner.to_copy.push(Held {

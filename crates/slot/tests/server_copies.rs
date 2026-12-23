@@ -333,6 +333,40 @@ fn a_save_deleted_since_comes_back() {
     assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), b"old");
 }
 
+/// The game reads the `.sav`, and the `.srm` only without one.
+#[test]
+fn a_copy_given_back_takes_the_place_of_the_file_the_game_reads() {
+    let read_by_game = |root: &Path| {
+        slot::persist::read_sav(root, Platform::Gba, "Alpha")
+            .unwrap()
+            .unwrap()
+    };
+    let (d, s) = start();
+    put(d.path(), "Saves/GBA/Alpha.sav", b"now");
+    put(d.path(), "Saves/GBA/Alpha.srm", b"unread");
+    put(
+        d.path(),
+        "Backups/web/2026-01-02/Saves/GBA/Alpha.srm",
+        b"old",
+    );
+    assert_eq!(restore(&s, &id_of(&s, "web", "save")).0, 200);
+    assert_eq!(read_by_game(d.path()), b"old");
+    assert_eq!(restore(&s, &id_of(&s, "restore", "save")).0, 200);
+    assert_eq!(read_by_game(d.path()), b"now");
+
+    let (d, s) = start();
+    put(d.path(), "Saves/GBA/Alpha.srm", b"now");
+    put(
+        d.path(),
+        "Backups/web/2026-01-02/Saves/GBA/Alpha.sav",
+        b"old",
+    );
+    assert_eq!(restore(&s, &id_of(&s, "web", "save")).0, 200);
+    assert_eq!(read_by_game(d.path()), b"old");
+    assert_eq!(restore(&s, &id_of(&s, "restore", "save")).0, 200);
+    assert_eq!(read_by_game(d.path()), b"now");
+}
+
 /// The resume state would put the replaced save back at the next start.
 #[test]
 fn the_resume_state_does_not_undo_a_save_given_back() {

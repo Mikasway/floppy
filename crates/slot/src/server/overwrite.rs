@@ -10,6 +10,10 @@ use super::paths::Refused;
 use crate::backup_purge::purge;
 use crate::save_backup::{exclusive, keep_once, same_file, WEB};
 
+/// The biggest file copied: no save nor state comes near, and a copy cannot be stopped half way
+/// when the console is turned off.
+const MAX: u64 = 256 << 20;
+
 /// The copy could not be made: the write it was for did not happen.
 #[derive(Debug)]
 struct NotCopied(io::Error);
@@ -33,6 +37,10 @@ pub(super) fn refusal(e: &io::Error) -> Option<Refused> {
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => Refused::new(
             507,
             "not enough space on the card to keep a copy of the file it replaces",
+        ),
+        io::ErrorKind::FileTooLarge => Refused::new(
+            413,
+            "the file on the card is too big to be copied first, nothing was replaced",
         ),
         io::ErrorKind::ReadOnlyFilesystem => Refused::new(500, "the card is read-only"),
         _ => Refused::new(
@@ -63,11 +71,16 @@ pub(super) fn with_copy(
         return write();
     }
     let _one = exclusive();
-    let path = match fs::metadata(dest) {
+    let names = match fs::metadata(dest) {
         Ok(_) => as_stored(&base, &names).map_err(not_copied)?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return write(),
         Err(e) => return Err(not_copied(e)),
     };
+    // By its own names: a card gives long ones a short alias too.
+    if !is_progress(&names) {
+        return write();
+    }
+    let path = names.join("/");
     let kept = keep_first(root, WEB, new, &path)?;
     write()?;
     if kept {
@@ -80,9 +93,13 @@ pub(super) fn with_copy(
 /// same content, or an empty file. The caller holds [`exclusive`].
 pub(super) fn keep_first(root: &Path, under: &str, new: &Path, path: &str) -> io::Result<bool> {
     let old = root.join(path);
-    let empty = fs::metadata(&old).is_ok_and(|m| m.is_file() && m.len() == 0);
+    let meta = fs::metadata(&old).map_err(not_copied)?;
+    let empty = meta.is_file() && meta.len() == 0;
     if empty || same_file(&old, new).unwrap_or(false) {
         return Ok(false);
+    }
+    if meta.len() > MAX {
+        return Err(not_copied(io::ErrorKind::FileTooLarge.into()));
     }
     keep_once(root, under, path).map_err(not_copied)?;
     Ok(true)
@@ -102,7 +119,7 @@ fn is_progress(names: &[String]) -> bool {
 
 /// The path from the root of the card, each name as the card has it: the page may write it in
 /// another case, and copies are looked for by name.
-fn as_stored(base: &Path, names: &[String]) -> io::Result<String> {
+fn as_stored(base: &Path, names: &[String]) -> io::Result<Vec<String>> {
     let mut at = base.to_path_buf();
     let mut out = Vec::new();
     for name in names {
@@ -117,11 +134,11 @@ fn as_stored(base: &Path, names: &[String]) -> io::Result<String> {
                 found = Some(there);
             }
         }
-        let name = found.unwrap_or_else(|| name.clone());
+        let name = found.ok_or_else(|| io::Error::other("the card lists no such name"))?;
         at.push(&name);
         out.push(name);
     }
-    Ok(out.join("/"))
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -186,6 +203,17 @@ mod tests {
         let (d, _, _) = card();
         let names = ["saves", "gba", "ALPHA.sav"].map(str::to_owned);
         let stored = as_stored(d.path(), &names).unwrap();
-        assert_eq!(stored, "Saves/GBA/Alpha.sav");
+        assert_eq!(stored.join("/"), "Saves/GBA/Alpha.sav");
+        // An alias the card answers to but does not list.
+        let alias = ["Saves", "GBA", "ALPHA~1.SAV"].map(str::to_owned);
+        assert!(as_stored(d.path(), &alias).is_err());
+    }
+
+    #[test]
+    fn a_file_too_big_to_copy_is_not_replaced() {
+        let (d, new, dest) = card();
+        fs::File::create(&dest).unwrap().set_len(MAX + 1).unwrap();
+        let refused = with_copy(d.path(), &new, &dest, || panic!("written"));
+        assert_eq!(refusal(&refused.unwrap_err()).unwrap().status, 413);
     }
 }
