@@ -226,6 +226,7 @@ fn menu_faces(faces: &mut Faces) -> QuickMenuFaces {
             "Supports single button and two button chords.",
         ])),
     ];
+    let language_heading = faces.face(slot_ui::heading_face("Language"));
     QuickMenuFaces {
         labels,
         label_cuts: QuickRow::ALL.iter().map(|r| quick_label_cuts(*r)).collect(),
@@ -234,6 +235,8 @@ fn menu_faces(faces: &mut Faces) -> QuickMenuFaces {
         legend,
         legend_light,
         descriptions,
+        language_heading,
+        name_pointer: pointer,
     }
 }
 

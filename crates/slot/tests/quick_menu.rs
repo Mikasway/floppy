@@ -1030,6 +1030,8 @@ fn fake_faces(a: &mut App) {
             (id(407), 90),
         ],
         descriptions: [(id(410), 300, 44), (id(411), 340, 44)],
+        language_heading: (id(412), 200, 40),
+        name_pointer: (id(701), 32, 48),
     });
     a.set_quick_clock_faces((id(500), 150, 40), (id(501), 150, 40));
     a.set_clock_legend_faces(
@@ -1038,7 +1040,6 @@ fn fake_faces(a: &mut App) {
             (id(421), 110),
             (id(422), 90),
             (id(423), 100),
-            (id(424), 100),
             (id(425), 80),
         ]; 2],
     );
@@ -1301,10 +1302,9 @@ fn the_clock_offers_b_back_and_never_a_set() {
         press(app, Btn::A);
         let out = frame(app);
         assert!(
-            drawn(&out, 424),
-            "{way}: the city list does not offer A SELECT"
+            drawn(&out, 420),
+            "{way}: the city list does not offer A OK"
         );
-        assert!(!drawn(&out, 420), "{way}: the city list still says A DONE");
         press(app, Btn::B);
         let out = frame(app);
         assert!(!drawn(&out, 405), "{way}: the city still offers A SET");
@@ -1547,6 +1547,8 @@ fn rows_in_hand_keep_clear(a: &mut App, value_w: Option<u32>, gap: f32) -> usize
             (id(407), 90),
         ],
         descriptions: [(id(410), 300, 44), (id(411), 340, 44)],
+        language_heading: (id(412), 200, 40),
+        name_pointer: (id(701), 32, 48),
     });
     let mut checked = 0;
     for page in [

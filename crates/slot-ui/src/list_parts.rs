@@ -7,8 +7,8 @@ use crate::draw::{Canvas, Draw};
 use crate::hud::HUD_INK;
 use crate::lettering;
 use crate::network_menu::{net_row_top, net_window, NetFace};
-use crate::power_menu::{MENU_INK, MENU_PAD};
-use crate::quick_menu::{DIM_INK, QUICK_PITCH, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
+use crate::power_menu::MENU_PAD;
+use crate::quick_menu::{row_ink, DIM_INK, QUICK_PITCH, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
 use crate::text;
 
 /// Where a row's pixel name may be cut: the pen's width after each of its whole letters, at
@@ -105,8 +105,7 @@ pub(crate) fn draw_fitted_label(
         });
         dots_x = x - pad + shown + gap;
     }
-    let ink = if lit { MENU_INK } else { DIM_INK };
-    lettering::draw_dots(out, size, dots_x, y, h, ink);
+    lettering::draw_dots(out, size, dots_x, y, h, row_ink(lit));
 }
 
 /// The face scaled by `s` from `left`, cut after `room` of its letters.

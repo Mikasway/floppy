@@ -4,7 +4,7 @@ use slot_store::{civil_from_days, days_from_civil, days_in_month, parse_stamp, Z
 use crate::plate::UndoFace;
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
 use crate::quick_menu::{
-    draw_menu_ground, legend_y, quick_value_face, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
+    draw_menu_ground, legend_y, quick_value_face, row_ink, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
     QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE, TYPE_DROP,
 };
 use crate::text;
@@ -545,7 +545,7 @@ impl ClockScreen<'_> {
                 let vx = right + pad - w as f32;
                 push(out, tex, vx, y, w, h);
                 if let (true, Some((cx, cw))) = (lit, faces.caret) {
-                    let ink = MENU_INK.map(|c| f32::from(c) / 255.0);
+                    let ink = row_ink(true).map(|c| f32::from(c) / 255.0);
                     out.push(Draw::Rect {
                         x: (vx + cx as f32).round(),
                         y: (y + MENU_H as f32).round(),

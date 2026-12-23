@@ -916,7 +916,7 @@ msgid "Set"
 msgstr "Lier"
 
 msgid "Set Automatically"
-msgstr "Régler automatiquement"
+msgstr "Réglage automatique"
 
 msgid "Set Server before pairing."
 msgstr "Réglez le serveur avant d'associer."

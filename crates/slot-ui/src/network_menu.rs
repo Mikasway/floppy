@@ -5,7 +5,7 @@ use crate::icon::symbols_font;
 use crate::plate::UndoFace;
 use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD};
 use crate::quick_menu::{
-    draw_menu_ground, legend_y, visible_rows, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
+    draw_menu_ground, legend_y, row_ink, visible_rows, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
     QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, TYPE_DROP,
 };
 use crate::slot_chrome::MOUTH_H;
@@ -113,7 +113,7 @@ fn glyph_face(ch: char, px: f32, glyphs: &[char], ink: [u8; 3]) -> UndoFace {
 }
 
 pub fn net_bars_face(bars: u8, lit: bool) -> UndoFace {
-    let ink = if lit { MENU_INK } else { DIM_INK };
+    let ink = row_ink(lit);
     glyph_face(
         BAR_GLYPHS[bars.min(3) as usize],
         NET_ICON_PX,
@@ -149,7 +149,7 @@ pub fn wifi_face(bars: u8, ink: [u8; 3]) -> UndoFace {
 }
 
 pub fn net_lock_face(lit: bool) -> UndoFace {
-    let ink = if lit { MENU_INK } else { DIM_INK };
+    let ink = row_ink(lit);
     glyph_face(LOCK, NET_ICON_PX, &NET_GLYPHS, ink)
 }
 

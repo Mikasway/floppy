@@ -14,6 +14,8 @@ use std::sync::OnceLock;
 
 use fontdue::Font;
 
+use crate::icon::{check_gold, CHECK_INK};
+use crate::plate::UndoFace;
 use crate::quick_menu::{DIM_INK, FAINT_INK};
 use crate::text::{self, Layout};
 
@@ -1037,6 +1039,11 @@ fn ramp(ink: [u8; 3]) -> [[u8; 3]; 8] {
     if ink == DIM_INK {
         return dim_ramp();
     }
+    // The finished check's gold as the check wears it: light along the top, shade along the
+    // bottom.
+    if ink == CHECK_INK {
+        return std::array::from_fn(|row| check_gold(row > 0, row < 7));
+    }
     if ink == [0xff, 0xff, 0xff] {
         return WHITE_RAMP;
     }
@@ -1186,6 +1193,27 @@ pub fn draw(
         let c = shades.map_or(ink, |r| r[shade as usize]);
         fill(dst, w, h, x, y, k, c);
     }
+}
+
+/// The arrow beside a chosen row: as tall as `size`'s capitals and on their rows, drawn in the
+/// same squares, in the row's gold with the letters' shadow. The letters' face is `h` tall and
+/// this one goes `bleed` past it above and below.
+pub(crate) fn pointer(size: Size, h: u32, bleed: u32) -> UndoFace {
+    let k = size.scale as i32;
+    let rows = font(size.face).cap as i32;
+    let top = cap_top(size, h, 1) + bleed as i32;
+    let (w, h) = (((rows + 1) / 2 * k) as u32, h + 2 * bleed);
+    let shades = ramp(CHECK_INK);
+    let mut rgba = vec![0u8; ((w + size.scale) * h * 4) as usize];
+    let cells = || (0..rows).flat_map(|y| (0..=y.min(rows - 1 - y)).map(move |x| (x, y)));
+    for (x, y) in cells() {
+        fill(&mut rgba, w + size.scale, h, (x + 1) * k, top + (y + 1) * k, k, SHADOW);
+    }
+    for (x, y) in cells() {
+        let shade = (y * 7 + (rows - 1) / 2) / (rows - 1);
+        fill(&mut rgba, w + size.scale, h, x * k, top + y * k, k, shades[shade as usize]);
+    }
+    UndoFace { rgba, w: w + size.scale, h }
 }
 
 /// The face's coverage alone (no shadow), 0 or 255: for callers that ink it themselves.
