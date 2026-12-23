@@ -8,6 +8,7 @@ Base : console-build 3273e689. Cadrage : brief orchestrateur (task_9ef046a19f00)
 - [x] 2. Progression gardée quand un état chargé fait revenir une sauvegarde plus ancienne → `Backups/before-load`
 - [x] 3. API : lister et rendre une copie (`server/copies.rs`), version remplacée gardée dans `Backups/restore`
 - [x] 4. Abri : deux cartes parties de la même sauvegarde, l'une sans identifiant
+- [ ] Intégration de la base après les PR 61 et 63 (`rom=` obligatoire en écriture), suite complète, CI
 - [x] Vérifs complètes, silent-failure-hunter, reviewer + security-reviewer, PR, CI
 
 ## Décisions
@@ -24,3 +25,8 @@ Base : console-build 3273e689. Cadrage : brief orchestrateur (task_9ef046a19f00)
 - 2026-12-23 round 1 : reviewer FAIL (2 majeurs, 2 mineurs), sécurité FAIL (4 mineurs, aucun sans le PIN), corrigés avec tests : la première copie d'un jour n'est jamais redatée ; une copie rendue va au fichier que le jeu lit (`.sav`, sinon `.srm`) ; une progression quittée pendant son écriture est retenue pour l'écriture suivante ; noms courts vfat refusés ; fichier de plus de 256 Mio jamais copié ni remplacé (413) ; purge des fichiers de plus de 64 Mio et des noms `DATA.1` ; place vérifiée avant de rendre ; date de fin des temps ; jeu resté « en place » après une éjection refusée puis réussie.
 - 2026-12-23 non corrigé, assumé : remplacer une sauvegarde par un fichier vide suspend la purge jusqu'au remplacement suivant (règle existante : rien ne part tant que la carte n'a pas de sauvegarde).
 - 2026-12-23 round 2 : reviewer FAIL (0 bloquant, 0 majeur, 4 mineurs), sécurité FAIL (2 mineurs, dont un commun), tous corrigés, sans relecture : une copie que la carte signale non écrite est retirée (la nouvelle tentative la croyait bonne) ; un état appelé par un alias vfat (`RESUME~1.STA`) est jugé sur le nom listé ; la limite de 256 Mio vaut aussi pour rendre une copie ; la place demandée pour rendre un état ne compte plus les reprises ; le serveur attend l'écriture d'éjection avant de s'ouvrir (sans test : l'ouverture passe par l'écran).
+- 2026-12-23 relecture ciblée de d6542f2c : code PASS, sécurité PASS.
+
+## API
+- `GET /api/games/<TAG>/<id>/copies` : liste les copies (`rom=` facultatif, vérifié s'il est là).
+- `POST /api/games/<TAG>/<id>/copies?id=<id>&rom=<fichier du jeu>` : rend une copie. `rom=` vient de la garde commune de la PR 63 : absent, 400 `rom param required` ; d'un autre jeu ou place disparue, 409 `the game at that id has changed`. Les autres refus : 400 `id param required`, 404 `copy not found`, 409 `the game is running`, 413, 500 et 507 quand la copie préalable est impossible.

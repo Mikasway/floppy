@@ -8,7 +8,7 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-const SAVES: &str = "/api/games/GBA/0/saves?name=Alpha.sav";
+const SAVES: &str = "/api/games/GBA/0/saves?name=Alpha.sav&rom=Alpha.gba";
 const COPIES: &str = "/api/games/GBA/0/copies";
 const STATES: &str = "States/GBA/mgba/Alpha";
 const STAMP: &str = "2026-10-01_10-00-00";
@@ -122,7 +122,12 @@ fn enc(id: &str) -> String {
 }
 
 fn restore(s: &Server, id: &str) -> (u16, serde_json::Value) {
-    call(s, "POST", &format!("{COPIES}?id={}", enc(id)), b"")
+    call(
+        s,
+        "POST",
+        &format!("{COPIES}?id={}&rom=Alpha.gba", enc(id)),
+        b"",
+    )
 }
 
 fn id_of(s: &Server, origin: &str, kind: &str) -> String {
@@ -493,8 +498,38 @@ fn only_a_listed_copy_of_that_game_is_given_back() {
             "{id}"
         );
     }
-    assert_eq!(call(&s, "POST", COPIES, b"").0, 400);
+    let (status, v) = call(&s, "POST", &format!("{COPIES}?rom=Alpha.gba"), b"");
+    assert_eq!((status, &v["error"]), (400, &"id param required".into()));
     assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), b"now");
+}
+
+/// Asks for the copy with `rom` added to the request: the answer, once nothing is seen to move.
+fn refused_with(rom: &str) -> (u16, serde_json::Value) {
+    let (d, s) = start();
+    let copy = "web/2026-01-02/Saves/GBA/Alpha.sav";
+    put(d.path(), "Games/GBA/Beta.gba", b"rom");
+    put(d.path(), "Saves/GBA/Alpha.sav", b"now");
+    put(d.path(), "Saves/GBA/Beta.sav", b"beta");
+    put(d.path(), &format!("Backups/{copy}"), b"old");
+    let answer = call(&s, "POST", &format!("{COPIES}?id={}{rom}", enc(copy)), b"");
+    assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), b"now");
+    assert_eq!(read(d.path(), "Saves/GBA/Beta.sav"), b"beta");
+    assert_eq!(kept(d.path()), vec![b"old".to_vec()]);
+    answer
+}
+
+#[test]
+fn nothing_is_given_back_without_the_name_of_the_game() {
+    let (status, v) = refused_with("");
+    assert_eq!((status, &v["error"]), (400, &"rom param required".into()));
+}
+
+/// The list moved since the page read it: that place is another game's now.
+#[test]
+fn nothing_is_given_back_when_the_place_is_another_game_s() {
+    let (status, v) = refused_with("&rom=Beta.gba");
+    let said = "the game at that id has changed";
+    assert_eq!((status, &v["error"]), (409, &said.into()));
 }
 
 #[test]
@@ -502,7 +537,7 @@ fn the_pin_is_asked_and_no_copy_can_be_deleted_there() {
     let (d, s) = start();
     let copy = "web/2026-01-02/Saves/GBA/Alpha.sav";
     put(d.path(), &format!("Backups/{copy}"), b"old");
-    let target = format!("{COPIES}?id={}", enc(copy));
+    let target = format!("{COPIES}?id={}&rom=Alpha.gba", enc(copy));
     assert_eq!(ask(s.port(), false, "GET", COPIES, b"").0, 401);
     assert_eq!(ask(s.port(), false, "POST", &target, b"").0, 401);
     for method in ["DELETE", "PUT", "PATCH"] {
