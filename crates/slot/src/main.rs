@@ -31,6 +31,14 @@ fn main() {
         slot::root::ensure(std::path::Path::new(&dir));
         return;
     }
+    if first.as_deref() == Some("--port-volume") {
+        let Some(card) = std::env::var_os("SLOT_ROOT") else {
+            eprintln!("slot: --port-volume needs SLOT_ROOT");
+            std::process::exit(2);
+        };
+        slot::port_volume::run(std::path::Path::new(&card));
+        return;
+    }
     #[cfg(all(feature = "device", not(feature = "nds")))]
     if let Some(mode) = std::env::var_os("SLOT_BLE_PROBE") {
         slot::ble::probe(&mode.to_string_lossy());

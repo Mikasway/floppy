@@ -125,6 +125,7 @@ if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [
 fi
 
 pad=
+vol=
 played=
 guard=
 # Asks, then insists: a frozen game does not hold the console.
@@ -136,6 +137,20 @@ stop() {
 	done
 	kill -9 "$1" 2> /dev/null
 }
+# The volume keys, before the mixer is put back: slot may still write the level to the card, which
+# it has three seconds for.
+deaf() {
+	[ -n "$vol" ] || return 0
+	kill "$vol" 2> /dev/null
+	(
+		$SLEEP 3
+		kill -9 "$vol" 2> /dev/null
+	) &
+	late=$!
+	wait "$vol" 2> /dev/null
+	kill -9 "$late" 2> /dev/null
+	vol=
+}
 clean() {
 	trap - EXIT
 	trap '' HUP INT TERM
@@ -144,6 +159,7 @@ clean() {
 	stop "$played"
 	keep
 	[ -n "$pad" ] && kill -9 "$pad" 2> /dev/null
+	deaf
 	loud
 	if [ -n "$lab" ]; then
 		kill "$lab" 2> /dev/null
@@ -187,6 +203,17 @@ LD_LIBRARY_PATH="$LIBS" $LOADER ./gptokeyb -1 "$game" -c "$DIR/$keys" &
 pad=$!
 LD_LIBRARY_PATH="$LIBS" $LOADER "./$game" &
 played=$!
+# Vol+ and Vol-: slot, stopped, does not answer them, so its binary listens beside the game. Only
+# one that says it can: an older slot would put the shelf over the game. Not with a mixer nobody
+# would put back.
+if [ -s "$RUN/mixer" ]; then
+	(
+		grep -qF 'slot: port volume keys' "$SYS/slot" 2> /dev/null || exit 0
+		export SLOT_ROOT="$SD" AGS_AMIXER="$AMIXER"
+		exec "${AGS_LOADER:-/lib/ld-linux-aarch64.so.1}" "$SYS/slot" --port-volume
+	) &
+	vol=$!
+fi
 (
 	while $SLEEP 10; do
 		# The lid and a held power button turn the console off without a word to this script.
