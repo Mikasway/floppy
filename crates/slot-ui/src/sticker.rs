@@ -10,7 +10,7 @@ const ANBERNIC_PATHS: &str = include_str!("../assets/anbernic.txt");
 const MODEL_GLYPHS: &str = include_str!("../assets/model_glyphs.txt");
 
 /// The name on the sticker of a console BaseOS does not name.
-const UNKNOWN: &str = "FLOPPY";
+pub(crate) const UNKNOWN: &str = "FLOPPY";
 
 const LOCKUP_PAD: f32 = 22.5;
 const LOCKUP_H: f32 = 145.0;
@@ -20,8 +20,8 @@ const WORDMARK_PX_PER_UNIT: f32 = 250.0 / 1283.0;
 pub const STICKER_W: u32 = 660;
 pub const STICKER_H: u32 = 228;
 
-const BLACK: [u8; 3] = [0x23, 0x1f, 0x20];
-const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
+pub(crate) const BLACK: [u8; 3] = [0x23, 0x1f, 0x20];
+pub(crate) const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 
 const PANEL_FX: f32 = 62.133 / 205.762;
 const PANEL_FY: f32 = 3.81 / 71.116;
@@ -41,6 +41,8 @@ pub struct StickerFields<'a> {
     pub serial: &'a str,
     pub version: &'a str,
     pub baseos: Option<&'a str>,
+    /// The system `baseos` is the version of.
+    pub os: &'a str,
     /// What BaseOS calls the console; empty when it says nothing.
     pub model: &'a str,
     /// The panel, in pixels.
@@ -62,8 +64,8 @@ pub const CREDITS: [&str; 11] = [
 ];
 
 /// Floppy's own small print: under the panel, then under the credits.
-const READY: &str = "DRIVE A: READY";
-const MADE: [&str; 2] = ["MADE ON A SD CARD", "INSERT CART TO PLAY"];
+pub(crate) const READY: &str = "DRIVE A: READY";
+pub(crate) const MADE: [&str; 2] = ["MADE ON AN SD CARD", "INSERT CART TO PLAY"];
 
 pub const ORIGIN: [&str; 2] = ["S/LOT-USA", "MADE IN ITHACA"];
 
@@ -73,7 +75,7 @@ pub const HOME: &str = "MORE CREDITS: SEE README.";
 
 /// The console's name as the sticker prints it, without its maker. None when BaseOS gives no name,
 /// or one that is not an Anbernic's.
-fn model_name(model: &str) -> Option<String> {
+pub(crate) fn model_name(model: &str) -> Option<String> {
     let first = model.split('/').next().unwrap_or_default().trim().to_uppercase();
     let name = first.strip_prefix("ANBERNIC ").unwrap_or(&first).trim();
     (name.starts_with("RG") && glyphs(name).is_some()).then(|| name.to_string())
@@ -88,15 +90,15 @@ pub fn head_rows(f: &StickerFields) -> Vec<String> {
     [number, battery, screen].into_iter().flatten().collect()
 }
 
-fn split_check(serial: &str) -> (&str, &str) {
+pub(crate) fn split_check(serial: &str) -> (&str, &str) {
     let at = serial.char_indices().last().map_or(0, |(i, _)| i);
     serial.split_at(at)
 }
 
-fn version_lines(f: &StickerFields) -> Vec<String> {
+pub(crate) fn version_lines(f: &StickerFields) -> Vec<String> {
     let mut out = vec![format!("VERSION {}", f.version)];
     let baseos = f.baseos.filter(|v| !v.is_empty());
-    out.extend(baseos.map(|v| format!("BASEOS {v}")));
+    out.extend(baseos.map(|v| format!("{} {v}", f.os)));
     out
 }
 
@@ -123,8 +125,8 @@ pub fn sticker_lines(f: &StickerFields) -> Vec<String> {
     out
 }
 
-struct Canvas {
-    px: Vec<u8>,
+pub(crate) struct Canvas {
+    pub(crate) px: Vec<u8>,
     w: u32,
     h: u32,
 }
@@ -138,7 +140,7 @@ impl Canvas {
         }
     }
 
-    fn set(&mut self, x: u32, y: u32, c: [u8; 3], a: u8) {
+    pub(crate) fn set(&mut self, x: u32, y: u32, c: [u8; 3], a: u8) {
         if x >= self.w || y >= self.h {
             return;
         }
@@ -147,7 +149,7 @@ impl Canvas {
         self.px[at + 3] = a;
     }
 
-    fn rect(&mut self, x: u32, y: u32, w: u32, h: u32, c: [u8; 3]) {
+    pub(crate) fn rect(&mut self, x: u32, y: u32, w: u32, h: u32, c: [u8; 3]) {
         for yy in y..(y + h).min(self.h) {
             for xx in x..(x + w).min(self.w) {
                 self.set(xx, yy, c, 255);
@@ -209,7 +211,7 @@ impl Canvas {
         }
     }
 
-    fn outline(&mut self, x: f32, y: f32, w: f32, h: f32, t: f32, c: [u8; 3]) {
+    pub(crate) fn outline(&mut self, x: f32, y: f32, w: f32, h: f32, t: f32, c: [u8; 3]) {
         let (x, y, w, h, t) = (x as u32, y as u32, w as u32, h as u32, t as u32);
         self.rect(x, y, w, t, c);
         self.rect(x, y + h - t, w, t, c);
@@ -277,7 +279,7 @@ impl Canvas {
 }
 
 impl Canvas {
-    fn barcode(&mut self, panel_x: u32, panel_w: u32, bars_y: u32, bars_h: u32, payload: &str) {
+    pub(crate) fn barcode(&mut self, panel_x: u32, panel_w: u32, bars_y: u32, bars_h: u32, payload: &str) {
         let Some(run) = code39(&format!("*{payload}*")) else {
             return;
         };
@@ -459,7 +461,7 @@ fn mirror(i: u32, n: u32) -> u32 {
 }
 
 impl Canvas {
-    fn blank(w: u32, h: u32) -> Canvas {
+    pub(crate) fn blank(w: u32, h: u32) -> Canvas {
         Canvas {
             px: vec![0; (w * h * 4) as usize],
             w,
@@ -746,7 +748,7 @@ fn wordmark(model: Option<&str>, room: f32) -> Option<(Vec<u8>, (u32, u32))> {
     Some((render_svg(&svg, w, h)?, (w, h)))
 }
 
-const STICKER_MARGIN: f32 = 16.0;
+pub(crate) const STICKER_MARGIN: f32 = 16.0;
 
 pub fn sticker_rect(canvas: slot_gfx::Canvas) -> (f32, f32, f32, f32) {
     sticker_rect_sized(canvas, STICKER_W, STICKER_H)

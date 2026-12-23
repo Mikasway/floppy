@@ -22,6 +22,8 @@ pub enum Style {
     ChosenDetail,
     Digit,
     DigitOn,
+    /// Inside a chip, in the pixel style.
+    Small,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,6 +253,14 @@ fn row_choice(s: &Studio, row: Row) -> Option<(&'static str, usize)> {
     }
 }
 
+/// Whole in the pixel style: half a pixel off, every edge would soften.
+fn whole(v: f32) -> f32 {
+    match slot_ui::text::pixel() {
+        true => v.round(),
+        false => v,
+    }
+}
+
 fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     const OPEN_H: f32 = 64.0;
     const INLINE_H: f32 = 100.0;
@@ -258,8 +268,14 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     const LONGEST_NAME: f32 = 290.0;
     const DOT: f32 = 10.0;
     const DOT_STEP: f32 = 18.0;
-    let mid = (left + right) / 2.0;
-    let name_scale = ((right - left - 24.0) / LONGEST_NAME).min(MAX_SCALE);
+    /// A dot of the pixel style: a square of four of the lettering's.
+    const SQUARE: f32 = 8.0;
+    let pixel = slot_ui::text::pixel();
+    let mid = whole((left + right) / 2.0);
+    let name_scale = match pixel {
+        true => 1.0,
+        false => ((right - left - 24.0) / LONGEST_NAME).min(MAX_SCALE),
+    };
     let rows = s.rows();
     let height = |r: &Row| {
         if row_choice(s, *r).is_some() {
@@ -302,6 +318,20 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
             ));
             let left = mid - DOT / 2.0 - DOT_STEP;
             for dot in 0..3 {
+                if pixel {
+                    let color = match (chosen && dot == at).then(|| slot_ui::gold_ink([0xff; 3])) {
+                        Some([r, g, b]) => [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
+                        None => [1.0, 1.0, 1.0, if dot == at { 1.0 } else { 0.25 }],
+                    };
+                    out.push(Item::Rect {
+                        x: mid + (dot as f32 - 1.0) * DOT_STEP - SQUARE / 2.0,
+                        y: y + 79.0,
+                        w: SQUARE,
+                        h: SQUARE,
+                        color,
+                    });
+                    continue;
+                }
                 out.push(Item::Dot {
                     x: left + dot as f32 * DOT_STEP,
                     y: y + 78.0,
@@ -338,7 +368,7 @@ fn chips(
     let height = probe.last().map_or(0.0, |p| p.y) + CHIP_SIZE;
     let room = GRID_BOTTOM - GRID_TOP;
     let wanted = probe[at].y + CHIP_SIZE / 2.0 - room / 2.0;
-    let scroll = wanted.clamp(0.0, (height - room).max(0.0));
+    let scroll = whole(wanted.clamp(0.0, (height - room).max(0.0)));
     let top = 16.0;
     let x0 = right - GRID_W;
     let heading = match target {
@@ -378,12 +408,12 @@ fn chips(
         if p.chip == Chip::Auto {
             out.push(Item::Text {
                 text: "AUTO".into(),
-                style: Style::Detail,
+                style: if slot_ui::text::pixel() { Style::Small } else { Style::Detail },
                 align: Align::Center,
                 x: p.x + CHIP_SIZE / 2.0,
-                y: p.y + 14.0,
+                y: p.y + if slot_ui::text::pixel() { 12.0 } else { 14.0 },
                 alpha: 1.0,
-                scale: 0.7,
+                scale: if slot_ui::text::pixel() { 1.0 } else { 0.7 },
             });
         }
         if p.chip == Chip::Custom {
@@ -420,7 +450,10 @@ fn chips(
     let (sin, cos) = CART_TILT.to_radians().abs().sin_cos();
     let bottom = l.cart_y + l.cart_h / 2.0 + (l.cart_w * sin + l.cart_h * cos) / 2.0;
     let gap = FOOTER_TOP - bottom;
-    let scale = (gap / 32.0).clamp(0.72, 1.0);
+    let scale = match slot_ui::text::pixel() {
+        true => 1.0,
+        false => (gap / 32.0).clamp(0.72, 1.0),
+    };
     let name_y = (bottom + (gap - NAME_H * scale) / 2.0 - 3.0).floor();
     out.push(Item::Text {
         text: name,

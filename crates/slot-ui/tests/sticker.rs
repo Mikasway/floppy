@@ -25,6 +25,7 @@ fn fields() -> StickerFields<'static> {
         serial: "04738857",
         version: "0.1.0",
         baseos: None,
+        os: "BASEOS",
         model: "RG34XX SP",
         screen: Some((720, 480)),
     }
@@ -40,7 +41,7 @@ fn the_plate_reads_what_the_console_says() {
         "SCREEN : 720 X 480",
         "DRIVE A: READY",
         "INSERT CART TO PLAY",
-        "MADE ON A SD CARD",
+        "MADE ON AN SD CARD",
     ] {
         assert!(lines.iter().any(|l| l == owed), "no line {owed}: {lines:?}");
     }
@@ -349,4 +350,99 @@ fn the_sp_label_is_not_the_ds_label() {
         drawn(false, &fields()).w,
         ds_drawn().w
     );
+}
+
+/// The pixel style's own label, on both screens: nothing owed is dropped and no letter stands in
+/// for a missing one.
+#[test]
+fn the_pixel_label_says_all_that_the_label_says() {
+    for (w, _) in [(640, 0), (720, 0)] {
+        let ds = StickerFields { baseos: Some("0.0.1"), os: "DSOS", ..fields() };
+        let ds = slot_ui::pixel_sticker_layout(&ds, w);
+        assert!(ds.iter().any(|l| l.text == "DSOS 0.0.1"), "the RG DS+'s system is misnamed");
+        let f = StickerFields { baseos: Some("1.5.2"), ..fields() };
+        let lines = slot_ui::pixel_sticker_layout(&f, w);
+        let said = lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>().join(" ");
+        for owed in slot_ui::CREDITS.join(" ").split_whitespace() {
+            assert!(said.contains(owed), "{owed} is missing: {said}");
+        }
+        for line in sticker_lines(&f) {
+            // The serial is drawn on the panel, with its check digit in a box.
+            if slot_ui::CREDITS.contains(&line.as_str()) || line == "0473885 7" {
+                continue;
+            }
+            let line = line.replace(" : ", " ").replace('\u{a9}', "(C)");
+            assert!(said.contains(&line), "{line} is missing: {said}");
+        }
+        for l in &lines {
+            for ch in l.text.chars().filter(|c| *c != ' ') {
+                assert!(slot_ui::lettering::has_glyph(l.size.face, ch), "no {ch} in {}", l.text);
+            }
+        }
+    }
+}
+
+/// Drawn at the size it is shown, whole squares only: every pixel of it is paint or nothing.
+#[test]
+fn the_pixel_label_is_shown_at_its_own_size_and_nothing_runs_out_of_it() {
+    use slot_ui::lettering::{advance_px, Size};
+    for w in [640u32, 720] {
+        for model in ["", "RG34XX SP", "RG35XX Plus / RG35XX 2024", "RG WWWWWWWWWWWWWWWW"] {
+            let f = StickerFields {
+                battery: Some(100),
+                baseos: Some("10.10.10"),
+                version: "10.10.10",
+                model,
+                ..fields()
+            };
+            let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
+            set_pixel(true);
+            let face = slot_ui::pixel_sticker_face(&f, w);
+            set_pixel(false);
+            let canvas = slot_ui::Canvas { w: w as f32, h: 480.0 };
+            let at = slot_ui::sticker_rect_sized(canvas, face.w, face.h);
+            assert_eq!((at.2, at.3), (face.w as f32, face.h as f32), "stretched on {w}");
+            assert!(at.1 + at.3 <= 428.0, "over the footer on {w}");
+            assert!(face.rgba.chunks_exact(4).all(|p| p[3] == 0 || p[3] == 255));
+            let lines = slot_ui::pixel_sticker_layout(&f, w);
+            // The panel and the words set to the right end on one line.
+            let edge = face.w - 16;
+            // The big capitals are shaded: pale, not all white.
+            let white = |x: u32, y: u32| face.rgba[((y * face.w + x) * 4) as usize] > 0x60;
+            assert!(white(edge - 1, 60) && !white(edge, 60), "the panel's edge on {w}");
+            for l in lines.iter().filter(|l| l.x > face.w / 2) {
+                let rows = l.y..l.y + l.size.cap_px();
+                let last = (l.x..face.w).rev().find(|x| rows.clone().any(|y| white(*x, y)));
+                assert_eq!(last, Some(edge - 1), "{w} {model}: {} ends short", l.text);
+            }
+            // The check digit in the middle of its box.
+            let dark: Vec<bool> = (face.w / 2..edge - 4).map(|x| (96..116).any(|y| !white(x, y))).collect();
+            // From the right: the panel, the box's side, a gap, the digit, a gap, its other side.
+            let runs: Vec<usize> = dark.chunk_by(|a, b| a == b).rev().map(<[bool]>::len).take(6).collect();
+            assert_eq!(runs[2], runs[4], "{w} {model}: the check digit in its box: {runs:?}");
+            // Clear of the notch under them.
+            for l in &lines {
+                let under = l.y + l.size.cap_px() + 6;
+                for x in l.x..l.x + advance_px(l.size, &l.text) {
+                    let at = ((under.min(face.h - 6) * face.w + x) * 4 + 3) as usize;
+                    assert_eq!(face.rgba[at], 255, "{w} {model}: {} touches the notch", l.text);
+                }
+            }
+            for (i, a) in lines.iter().enumerate() {
+                assert!(a.size.scale == 2 && a.size.cap_px() >= Size::S2X2.cap_px());
+                let right = a.x + advance_px(a.size, &a.text);
+                assert!(a.x >= 16 && right <= face.w - 14, "{w} {model}: {}", a.text);
+                for x in [a.x, right - 1] {
+                    for y in [a.y, a.y + a.size.cap_px()] {
+                        assert_eq!(face.rgba[((y * face.w + x) * 4 + 3) as usize], 255, "{}", a.text);
+                    }
+                }
+                for b in &lines[i + 1..] {
+                    let apart = a.y.max(b.y) >= (a.y + a.size.cap_px()).min(b.y + b.size.cap_px());
+                    let clear = right + 8 <= b.x || b.x + advance_px(b.size, &b.text) + 8 <= a.x;
+                    assert!(apart || clear, "{w} {model}: {} runs into {}", a.text, b.text);
+                }
+            }
+        }
+    }
 }

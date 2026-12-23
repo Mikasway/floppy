@@ -73,6 +73,8 @@ pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
 pub use legend_row::{draw_legends, LEGEND_MARGIN};
 mod socket_label;
+mod core_name;
+pub use core_name::{core_name_face, CorePart};
 #[cfg(feature = "nds")]
 pub use box_screen::BoxScreen;
 pub mod hand;
@@ -86,8 +88,11 @@ pub use launch_notice::{
 };
 pub mod liner;
 pub mod palette;
+mod pixel_brand;
+mod pixel_icon;
 pub mod plain_file;
 mod sticker;
+mod pixel_sticker;
 pub mod sticker_curl;
 pub mod text;
 mod toast;
@@ -157,7 +162,7 @@ pub use hud::{
     badge_at, ff_badge, footer_ink, low_badge_at, FfState, Hud, HudKind, LinkBadge, Millis, ALARM_BAND_H,
     HUD_ICON_PX, HUD_INK, HUD_MS, LINK_HOST_INK, LINK_JOIN_INK, PLATE, PLATE_H,
 };
-pub use icon::{badge_face, check_face, gold_ink, CHECK_INK, CHECK_SHADE, heart_face, icon_box, icon_face, warm_fonts, Badge, Icon};
+pub use icon::{badge_face, bolt_face, check_face, gold_ink, CHECK_INK, CHECK_SHADE, heart_face, icon_box, icon_face, warm_fonts, Badge, Icon};
 pub use keyboard::{
     draw_keyboard, draw_keyboard_legends, key_rect, keyboard_cap_faces, keyboard_faces,
     keyboard_help_columns, keyboard_help_face, keyboard_text_face, Cap, KeyTex, Keyboard,
@@ -224,6 +229,7 @@ pub use slot_chrome::{
     ease, edge, housing, opening, recess, seated_rect, slot_name_y, SlotChrome, ALERT_PX, LIP_H,
     MOUTH_H, MOUTH_W,
 };
+pub use pixel_sticker::{pixel_sticker_face, pixel_sticker_layout};
 pub use sticker::{
     draw_sticker, ds_head_rows, ds_sticker_face, ds_sticker_lines, head_rows, sticker_face,
     sticker_lines, sticker_rect, sticker_rect_sized, StickerFields, COPYRIGHT, CREDITS, DC,

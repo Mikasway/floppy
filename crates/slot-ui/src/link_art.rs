@@ -3,6 +3,7 @@ use slot_gfx::{OUT_H, OUT_W};
 use crate::art::render_svg;
 use crate::bitmaps;
 use crate::cart::CartFace;
+use crate::pixel_icon::{self, CELL};
 
 pub const PORT_W: u32 = bitmaps::PORT_W;
 pub const PORT_H: u32 = bitmaps::PORT_H;
@@ -84,8 +85,14 @@ fn bitmap_face(rgba: &[u8], w: u32, h: u32) -> CartFace {
 }
 
 fn svg_face(svg: &str, w: u32, h: u32) -> CartFace {
-    let rgba = render_svg(svg, w, h).unwrap_or_else(|| vec![0; (w * h * 4) as usize]);
-    CartFace { rgba, w, h }
+    let drawn = |w: u32, h: u32| {
+        let rgba = render_svg(svg, w, h).unwrap_or_else(|| vec![0; (w * h * 4) as usize]);
+        CartFace { rgba, w, h }
+    };
+    match crate::text::pixel() {
+        true => pixel_icon::stepped(&drawn(w.div_ceil(CELL), h.div_ceil(CELL)), w, h),
+        false => drawn(w, h),
+    }
 }
 
 fn arrow_svg(path: &str) -> String {

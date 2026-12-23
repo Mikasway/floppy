@@ -15,6 +15,7 @@ fn render_about() {
         serial: "04738857",
         version: "0.1.0",
         baseos: Some("1.5.2"),
+        os: "BASEOS",
         model: &model,
         screen: Some((720, 480)),
     };

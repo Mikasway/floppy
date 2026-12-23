@@ -605,6 +605,72 @@ pub fn update_cart() -> Cart {
     shelled([0x7b, 0x3f, 0xe4], slot_store::ShellFinish::Clear)
 }
 
+/// What the pixel style's core names were drawn for: the pair, and the board they lie on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoreNamesFor {
+    pub pair: [Core; 2],
+    pub seats: Seats,
+    pub zoom: f32,
+    pub turned: bool,
+}
+
+pub type CoreNameFace = (TexId, u32, u32);
+
+pub struct CoreNames {
+    pub made_for: CoreNamesFor,
+    pub sockets: [CoreNameFace; 2],
+    pub chips: [CoreNameFace; 2],
+}
+
+impl CoreNames {
+    /// `core`'s name of `faces` over its part at `at`, turned as the part is.
+    fn over(
+        &self,
+        faces: &[CoreNameFace; 2],
+        core: Core,
+        at: (f32, f32),
+        zoom: f32,
+        (turn, alpha): (f32, f32),
+    ) -> Option<Draw> {
+        let i = self.made_for.pair.iter().position(|c| *c == core)?;
+        let (tex, w, h) = faces[i];
+        let k = zoom / self.made_for.zoom;
+        Some(Draw::Turned {
+            x: at.0.round(),
+            y: at.1.round(),
+            w: w as f32 * k,
+            h: h as f32 * k,
+            tex,
+            alpha,
+            turn,
+        })
+    }
+}
+
+/// A part of the pixel style's backing paper at its own size, from `top` pixels down it.
+fn liner_part([x, y, w, h]: [f32; 4], top: f32, tex: TexId) -> Draw {
+    let side = slot_ui::liner::PIXEL_SIDE as f32;
+    Draw::Part {
+        x,
+        y,
+        w,
+        h,
+        tex,
+        alpha: 1.0,
+        uv: [0.0, top / side, w / side, h / side],
+    }
+}
+
+/// A DS card, not a GBA cart's shape.
+fn is_card(platform: Platform) -> bool {
+    #[cfg(feature = "nds")]
+    if platform == Platform::Nds {
+        return true;
+    }
+    let _ = platform;
+    false
+}
+
 pub fn baseos_cart() -> Cart {
     shelled([0x1b, 0x1b, 0x1e], slot_store::ShellFinish::Solid)
 }
@@ -647,6 +713,13 @@ const UPDATE_CHECK_Y: f32 = 170.0;
 const UPDATE_PAIR_SCALE: f32 = 0.88;
 const UPDATE_PAIR_GAP: f32 = 24.0;
 const UPDATE_PAIR_SIDE: f32 = 0.78;
+/// Between two marks' boxes in the pixel style: each mark fills the middle of its own.
+const UPDATE_MARK_GAP: f32 = -96.0;
+
+/// An update shown as a mark on the ground, not as a cartridge: in the pixel style both.
+fn branded(kind: Kind) -> bool {
+    kind == Kind::Slot || slot_ui::text::pixel()
+}
 const UPDATE_BACK_MS: f32 = 350.0;
 const UPDATE_TITLE_Y: f32 = 30.0;
 const TARNISH: [f32; 3] = [0.24, 0.22, 0.16];
@@ -687,6 +760,7 @@ pub struct App {
     core_gb_chip_faces: Vec<TexId>,
     core_gb_blank_chip_face: Option<TexId>,
     core_chip_shadow_face: Option<TexId>,
+    core_names: Option<CoreNames>,
     core_legend_faces: [Vec<(TexId, u32)>; 2],
     game_menu: Option<GameMenu>,
     link_sprites: Option<LinkSprites>,
@@ -1257,6 +1331,7 @@ impl App {
             core_gb_socket_faces: Vec::new(),
             core_gb_chip_faces: Vec::new(),
             core_gb_blank_chip_face: None,
+            core_names: None,
             core_chip_shadow_face: None,
             core_legend_faces: [Vec::new(), Vec::new()],
             game_menu: None,
@@ -1778,7 +1853,7 @@ impl App {
         };
         let t = self.now().saturating_sub(at);
         // The pixel style changes at once: no half-faded letters.
-        if self.state.pixel_ui {
+        if slot_ui::text::pixel() {
             return match t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
                 true => SLOT_NAME_ALPHA,
                 false => 0.0,
@@ -4340,7 +4415,7 @@ impl App {
             return 0.0;
         }
         // The pixel style changes at once: the title is there as the name goes.
-        if self.state.pixel_ui {
+        if slot_ui::text::pixel() {
             return 1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA;
         }
         let Some(at) = self.shelf_named else {
@@ -7878,10 +7953,13 @@ impl App {
     }
 
     /// Like the language, every face slot drew has the old letters: outside a game slot starts
-    /// again to draw them in the new ones.
+    /// again to draw them in the new ones. The style waits for that start: half the faces in the
+    /// new one would not match the rest.
     fn switch_pixel(&mut self) {
-        slot_ui::text::set_pixel(self.state.pixel_ui);
         self.relaunch_for_faces();
+        if self.relaunching {
+            slot_ui::text::set_pixel(self.state.pixel_ui);
+        }
     }
 
     pub fn apply_at(&mut self, action: Action, now: Millis) {
@@ -10312,6 +10390,24 @@ impl App {
         self.link_sprites.is_some()
     }
 
+    /// What the pixel style's core names are to be drawn for, when they are not yet.
+    pub fn core_names_wanted(&self) -> Option<CoreNamesFor> {
+        let picker = self.core_picker_shown().filter(|_| slot_ui::text::pixel())?;
+        let seats = self.core_seats();
+        let wanted = CoreNamesFor {
+            pair: picker.pair(),
+            seats,
+            zoom: seats.zoom(self.core_board(1.0).0),
+            turned: self.shelf().selected_shell().is_some(),
+        };
+        let made = self.core_names.as_ref().is_some_and(|n| n.made_for == wanted);
+        (!made).then_some(wanted)
+    }
+
+    pub fn set_core_names(&mut self, names: CoreNames) {
+        self.core_names = Some(names);
+    }
+
     fn core_picker_shown(&self) -> Option<CorePicker> {
         self.core_picker.filter(|p| !p.waiting())
     }
@@ -10343,6 +10439,7 @@ impl App {
         chip: Chip,
         faces: &[TexId],
         blank: Option<TexId>,
+        names: Option<&CoreNames>,
         lift: f32,
         out: &mut Vec<Draw>,
     ) {
@@ -10370,6 +10467,9 @@ impl App {
                 tex,
                 alpha: 1.0,
             });
+            if let Some(n) = names {
+                out.extend(n.over(&n.sockets, core, (x, y), zoom, (0.0, 0.5)));
+            }
         }
         let u = match single {
             true => mid(seats.chip_u),
@@ -10413,32 +10513,39 @@ impl App {
                 alpha: 1.0,
                 turn: chip.tip,
             });
+            if let (Some(n), Some(core)) = (names, chip.seated) {
+                out.extend(n.over(&n.chips, core, (body.x, y), zoom, (chip.tip, 1.0)));
+            }
         }
     }
 
-    fn draw_core_picker(&self, picker: &CorePicker, out: &mut Vec<Draw>) {
-        let now = self.now();
-        let progress = picker.openness(now);
-        let lift = lift_of(progress);
+    fn core_seats(&self) -> Seats {
+        let Some(cart) = self.selected_cart() else {
+            return seats(None);
+        };
+        match is_card(cart.platform) {
+            true => slot_ui::CARD_SEATS,
+            false => slot_ui::console_seats(cart.platform)
+                .unwrap_or(seats(self.shelf().selected_shell())),
+        }
+    }
+
+    /// The open cart's board and its lid, `progress` of the way from the shelf.
+    fn core_board(&self, progress: f32) -> (Placed, (Placed, f32)) {
         let (rest, scale) = self.shelf().selected_at(self.canvas());
         let shell = self.shelf().selected_shell();
         // A console cart opens on its own board, a disc or UMD on its console's mainboard, from its outline.
         // So does a DS card: it is not a GBA cart's shape either.
-        #[cfg(feature = "nds")]
-        let ds = |p: Platform| p == Platform::Nds;
-        #[cfg(not(feature = "nds"))]
-        let ds = |_: Platform| false;
-        let card = self.selected_cart().is_some_and(|c| ds(c.platform));
         let boxed = self
             .selected_cart()
-            .filter(|c| c.platform.is_console() || ds(c.platform))
+            .filter(|c| c.platform.is_console() || is_card(c.platform))
             .map(|c| (c.platform, slot_ui::cart_box(c.platform)));
         let canvas = self.canvas();
-        let (board, (lid, turn)) = match boxed {
+        match boxed {
             Some((platform, b)) => {
                 let shelf = shelf_cart_boxed(canvas, b, rest, scale);
                 let board = slot_ui::board_opening(canvas, platform, shelf, progress);
-                let lid = match card {
+                let lid = match is_card(platform) {
                     true => lid_from_boxed(canvas, b, shelf, progress),
                     false => slot_ui::lid_opening(canvas, platform, shelf, progress),
                 };
@@ -10449,7 +10556,15 @@ impl App {
                 let board = board_from_shaped(canvas, shell, shelf, progress);
                 (board, lid_from_shaped(canvas, shell, shelf, progress))
             }
-        };
+        }
+    }
+
+    fn draw_core_picker(&self, picker: &CorePicker, out: &mut Vec<Draw>) {
+        let now = self.now();
+        let progress = picker.openness(now);
+        let lift = lift_of(progress);
+        let shell = self.shelf().selected_shell();
+        let (board, (lid, turn)) = self.core_board(progress);
         let ready = self.core_faces_ready();
 
         if ready {
@@ -10486,20 +10601,15 @@ impl App {
                     self.core_blank_chip_face,
                 ),
             };
-            let own = self
-                .selected_cart()
-                .and_then(|c| slot_ui::console_seats(c.platform));
             self.draw_board_chip(
                 board,
-                match card {
-                    true => slot_ui::CARD_SEATS,
-                    false => own.unwrap_or(seats(shell)),
-                },
+                self.core_seats(),
                 picker.pair(),
                 sockets,
                 picker.chip(now),
                 chips,
                 blank,
+                self.core_names.as_ref().filter(|_| slot_ui::text::pixel()),
                 lift,
                 out,
             );
@@ -11794,12 +11904,17 @@ impl App {
             return;
         };
         let size = crate::studio_faces::CHIP as f32;
-        let grow = if selected { 3.0 } else { 0.0 };
+        // In the pixel style the chosen chip keeps its size, its ring the disc's own.
+        let (grow, rim) = match (selected, slot_ui::text::pixel()) {
+            (false, _) => (0.0, 0.0),
+            (true, false) => (3.0, 3.0),
+            (true, true) => (0.0, crate::studio_faces::CELL as f32),
+        };
         if let (true, Some(disc)) = (selected, self.studio_disc) {
-            let ring = size + 2.0 * grow + 6.0;
+            let ring = size + 2.0 * (grow + rim);
             out.push(Draw::Tex {
-                x: x - grow - 3.0,
-                y: y - grow - 3.0,
+                x: x - grow - rim,
+                y: y - grow - rim,
                 w: ring,
                 h: ring,
                 tex: disc,
@@ -12137,7 +12252,11 @@ impl App {
         };
         let t = tray(self.canvas().w, &studio.cart);
         let (w, h) = (t.slip_w * zoom, t.slip_h * zoom);
-        let (x, y) = (t.x + shift - (w - t.slip_w) / 2.0, y - (h - t.slip_h) / 2.0);
+        let (mut x, mut y) = (t.x + shift - (w - t.slip_w) / 2.0, y - (h - t.slip_h) / 2.0);
+        let (mut w, mut h) = (w, h);
+        if slot_ui::text::pixel() {
+            (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
+        }
         out.push(Draw::Rect {
             x: x + 1.0,
             y: y + 3.0,
@@ -12145,13 +12264,16 @@ impl App {
             h,
             colour: [0.0, 0.0, 0.0, 0.4],
         });
-        out.push(Draw::Tex {
-            x,
-            y,
-            w,
-            h,
-            tex: liner,
-            alpha: 1.0,
+        out.push(match slot_ui::text::pixel() {
+            true => liner_part([x, y, w, h], 0.0, liner),
+            false => Draw::Tex {
+                x,
+                y,
+                w,
+                h,
+                tex: liner,
+                alpha: 1.0,
+            },
         });
         let (Some(kind), Some(tex)) = (kind, &self.studio_tex) else {
             return;
@@ -12446,7 +12568,11 @@ impl App {
         let printing = self.studio_slips.iter().find(|s| s.printing(now));
         let travel =
             self.studio_prints as f32 * t.slip_h + printing.map_or(0.0, |s| s.y(now) - s.y1);
-        if let Some(liner) = self.studio_liner {
+        if let Some(liner) = self.studio_liner.filter(|_| slot_ui::text::pixel()) {
+            let period = slot_ui::liner::PIXEL_PERIOD as f32;
+            let from = period - travel.rem_euclid(period).round();
+            out.push(liner_part([t.x, 0.0, t.slip_w.round(), 24.0], from, liner));
+        } else if let Some(liner) = self.studio_liner {
             let tile = 60.0 / 121.0;
             out.push(Draw::Part {
                 x: t.x,
@@ -12479,7 +12605,13 @@ impl App {
                 h: 32.0,
                 tex: body,
                 alpha: 1.0,
-                uv: [0.1, 0.1, pw / 720.0, 32.0 / 58.0],
+                uv: match slot_ui::text::pixel() {
+                    true => {
+                        let (sw, sh) = (slot_ui::SLOT_W as f32, slot_ui::SLOT_H as f32);
+                        [72.0 / sw, 6.0 / sh, pw / sw, 32.0 / sh]
+                    }
+                    false => [0.1, 0.1, pw / 720.0, 32.0 / 58.0],
+                },
             });
         }
         let waiting = !studio.art_ready() && !studio.art_failed;
@@ -12928,7 +13060,7 @@ impl App {
         };
         out.push(Draw::Tex {
             x: (cx - w as f32 / 2.0).floor(),
-            y,
+            y: if slot_ui::text::pixel() { y.round() } else { y },
             w: w as f32,
             h: h as f32,
             tex,
@@ -15051,11 +15183,11 @@ impl App {
         {
             let screen = ((inserting - INSERT_S) / POWER_ON_S).clamp(0.0, 1.0);
             let kind = self.update_chosen().unwrap_or(Kind::Slot);
-            if kind == Kind::Slot {
+            if branded(kind) {
                 // One Floppy logo at a time: the update's leaves before the boot one comes in.
                 let leaving = (1.0 - 2.0 * screen).max(0.0);
                 if leaving > 0.0 {
-                    self.draw_update_brand(scene, slot_ui::shelf_cart(canvas), leaving, out);
+                    self.draw_update_brand(scene, kind, slot_ui::shelf_cart(canvas), leaving, out);
                 }
                 if screen > 0.0 {
                     self.draw_update_logo(scene, screen, (2.0 * screen - 1.0).max(0.0), out);
@@ -15096,20 +15228,25 @@ impl App {
                 let boxes: Vec<Placed> = match offers.len() {
                     1 => vec![rest],
                     n => {
+                        // The pixel style's marks keep their size: only the light tells them apart.
+                        let (scale, side, gap) = match slot_ui::text::pixel() {
+                            true => (1.0, 1.0, UPDATE_MARK_GAP),
+                            false => (UPDATE_PAIR_SCALE, UPDATE_PAIR_SIDE, UPDATE_PAIR_GAP),
+                        };
                         let scales: Vec<f32> = (0..n)
                             .map(|i| match i == *chosen {
-                                true => UPDATE_PAIR_SCALE,
-                                false => UPDATE_PAIR_SCALE * UPDATE_PAIR_SIDE,
+                                true => scale,
+                                false => scale * side,
                             })
                             .collect();
-                        let total = scales.iter().sum::<f32>() * CART_W as f32
-                            + UPDATE_PAIR_GAP * (n - 1) as f32;
+                        let total =
+                            scales.iter().sum::<f32>() * CART_W as f32 + gap * (n - 1) as f32;
                         let mut x = canvas.centred(total);
                         scales
                             .iter()
                             .map(|&scale| {
                                 let at = slot_ui::shelf_cart_at(self.canvas(), x, scale);
-                                x += at.w + UPDATE_PAIR_GAP;
+                                x += at.w + gap;
                                 at
                             })
                             .collect()
@@ -15162,8 +15299,8 @@ impl App {
                         ),
                         false => (0.0, 0.0),
                     };
-                    if offer.kind == Kind::Slot {
-                        self.draw_update_brand(scene, at, alpha * drop.clamp(0.0, 1.0), out);
+                    if branded(offer.kind) {
+                        self.draw_update_brand(scene, offer.kind, at, alpha * drop.clamp(0.0, 1.0), out);
                     } else {
                         let y = at.y - (at.y + at.h) * (1.0 - drop) - bob;
                         let cart = scene.carts[offer.kind.index()];
@@ -15176,8 +15313,8 @@ impl App {
                 | UpdateState::Cancelling(..)
                 | UpdateState::Closing(_),
             ) => {
-                if self.update_chosen() == Some(Kind::Slot) {
-                    self.draw_update_brand(scene, rest, 1.0, out);
+                if let Some(kind) = self.update_chosen().filter(|k| branded(*k)) {
+                    self.draw_update_brand(scene, kind, rest, 1.0, out);
                     self.draw_update_progress(rest, out);
                 } else {
                     self.draw_update_open(scene, self.update_openness(), out);
@@ -15236,13 +15373,20 @@ impl App {
         });
     }
 
-    fn draw_update_brand(&self, scene: UpdateScene, at: Placed, alpha: f32, out: &mut Vec<Draw>) {
+    fn draw_update_brand(
+        &self,
+        scene: UpdateScene,
+        kind: Kind,
+        at: Placed,
+        alpha: f32,
+        out: &mut Vec<Draw>,
+    ) {
         out.push(Draw::Tex {
             x: at.x.round(),
             y: at.y.round(),
             w: at.w.round(),
             h: at.h.round(),
-            tex: scene.carts[Kind::Slot.index()].face,
+            tex: scene.carts[kind.index()].face,
             alpha,
         });
     }
@@ -15307,6 +15451,7 @@ impl App {
                 picker.chip(self.now()),
                 &self.update_chips,
                 Some(scene.chip),
+                None,
                 lift_of(open),
                 out,
             );

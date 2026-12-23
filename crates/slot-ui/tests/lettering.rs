@@ -338,9 +338,9 @@ const BASE_LABEL_MODE: [(&str, u64); 8] = [
 ];
 
 const BASE_PIXEL_KEYBOARD: [(&str, u64); 3] = [
-    ("caps", 0x2a2fb2de64bbc78f),
-    ("field", 0x83194c42d338c5b0),
-    ("subtitle", 0xe812cbaecbf34c3e),
+    ("caps", 0x34d1527f07ae4be5),
+    ("field", 0xa94698b4f0e9e00a),
+    ("subtitle", 0xdf951d3107504e8e),
 ];
 
 /// The sites the lettering reaches draw in the label mode exactly as the base did, but for the
@@ -350,8 +350,9 @@ fn the_label_mode_draws_as_the_base_did() {
     pixel_mode(false, || assert_eq!(label_mode_cases(), BASE_LABEL_MODE));
 }
 
-/// The keyboard keeps the old pixel font: its keys, the typed text with its caret stops and
-/// the subtitle are the base's, small letters and an \u{df} included.
+/// The keyboard keeps the old pixel font: its letters, the typed text with its caret stops and
+/// the subtitle are the base's, small letters and an \u{df} included, each at a whole number of
+/// the font's own size. Its icons and its "#+=" have since been drawn as bold as the letters.
 #[test]
 fn the_keyboard_keeps_its_letters_and_their_case_in_pixel_mode() {
     pixel_mode(true, || assert_eq!(keyboard_cases(), BASE_PIXEL_KEYBOARD));

@@ -251,7 +251,29 @@ fn wearing(cart: &Cart, label: &std::path::Path) -> Cart {
     }
 }
 
+/// The pixel style's steps on a chip: four squares of the lettering's to a side.
+pub const CELL: u32 = 4;
+
+/// A disc `size` across as a staircase of `CELL` squares: which of its pixels are inside.
+pub fn stair_disc(size: u32) -> Vec<bool> {
+    let n = (size / CELL) as i32;
+    let inside = |v: u32| (2 * (v / CELL) as i32 + 1 - n).pow(2);
+    (0..size * size).map(|i| inside(i % size) + inside(i / size) <= n * n).collect()
+}
+
 fn disc(cell: &mut [u8]) {
+    if slot_ui::text::pixel() {
+        let (whole, shape) = (cell.to_vec(), stair_disc(CHIP));
+        for (i, on) in shape.into_iter().enumerate() {
+            let (x, y) = (i as u32 % CHIP, i as u32 / CHIP);
+            // Each square of the stairs in one colour, its middle's.
+            let mid = |v: u32| v / CELL * CELL + CELL / 2;
+            let from = ((mid(y) * CHIP + mid(x)) * 4) as usize;
+            cell[i * 4..i * 4 + 3].copy_from_slice(&whole[from..from + 3]);
+            cell[i * 4 + 3] = 255 * on as u8;
+        }
+        return;
+    }
     let r = CHIP as f32 / 2.0;
     for y in 0..CHIP {
         for x in 0..CHIP {
