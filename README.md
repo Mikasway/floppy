@@ -51,9 +51,10 @@ disponibles.
 ### Avant de commencer
 
 - Une Anbernic RG34XX SP.
-- Une carte SD d’au moins 4 Go pour BaseOS, avec de la place en plus pour tes jeux. Une seule suffit.
-- Un ordinateur et un lecteur de carte SD.
-- Tes jeux. Floppy n’en fournit aucun.
+- Une carte microSD d’au moins 4 Go pour BaseOS, avec de la place en plus pour tes jeux. Une seule
+  suffit.
+- Un ordinateur et un lecteur de carte microSD.
+- Au moins deux jeux à toi. Floppy n’en fournit aucun.
 
 La console a deux fentes. **TF1** (aussi appelée SD1) reçoit la carte de BaseOS. **TF2** (SD2) peut
 recevoir une seconde carte, pour Floppy et tes jeux. Avec une seule carte, tout va sur TF1 et TF2 reste
@@ -64,12 +65,17 @@ ton ordinateur, ou prends une autre carte.
 
 ### 1. Installer BaseOS
 
+BaseOS est déjà sur ta console ? Passe directement à l’étape 2 : tu n’as rien à effacer.
+
 Le [guide officiel de BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide) (en anglais)
 montre chaque étape et donne l’outil pour écrire la carte. En bref :
 
 1. Télécharge [BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest) : le fichier de la RG34XX SP
-   commence par `baseos-rg34xxsp` et finit par `.img.zip`. Décompresse-le.
-2. Écris le fichier `.img` sur la carte avec l’outil du guide. Copier le fichier ne suffit pas.
+   commence par `baseos-rg34xxsp` et finit par `.img.zip`. Décompresse-le. Ce lien donne la dernière
+   version, plus récente que celle vérifiée : en cas de souci, prends la
+   [1.5.5](https://github.com/pvaibhav/BaseOS/releases/tag/v1.5.5).
+2. Écris le fichier `.img` sur la carte avec l’outil du guide. Copier le fichier ne suffit pas. Attends la
+   fin de la vérification, puis éjecte la carte proprement.
 3. Mets la carte dans TF1 et allume la console. BaseOS agrandit son espace, puis affiche
    **ADD FRONTEND TO SD CARD**. C’est normal : il attend Floppy.
 4. Maintiens POWER pour éteindre.
@@ -79,7 +85,8 @@ montre chaque étape et donne l’outil pour écrire la carte. En bref :
 1. Télécharge [Floppy 3.0.4](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)
    et décompresse-le.
 2. Remets la carte dans l’ordinateur et ouvre le volume `BASEOS`. Ne le formate pas. Avec deux cartes,
-   ouvre plutôt la seconde, formatée en FAT32.
+   ouvre plutôt la seconde, formatée en FAT32 ou en exFAT, avec une table de partition MBR. Formater
+   une carte efface tout ce qu’elle contient.
 3. Copie **ce qu’il y a dans** le dossier `floppy-v3.0.4`, pas le dossier lui-même. Les dossiers
    `System`, `Games` et `BIOS` doivent se voir dès que tu ouvres la carte.
 
@@ -94,9 +101,12 @@ Pose chaque jeu dans le dossier de sa console :
 | Mega Drive, Master System, Game Gear | `Games/MD`, `Games/SMS`, `Games/GG` |
 | PlayStation, PSP | `Games/PS1`, `Games/PSP` |
 
-Mets les jeux directement dans ces dossiers et décompresse-les : Floppy 3.0.4 ne lit pas les `.zip` et
-ne cherche pas dans les sous-dossiers. Les formats acceptés sont dans `LISEZMOI.txt`, à la racine de la
-carte.
+**Mets au moins deux jeux.** Avec un seul, Floppy le lance dès l’allumage et ne montre pas l’étagère :
+tu n’aurais accès ni au Wi-Fi ni aux Réglages.
+
+Mets les jeux directement dans ces dossiers et décompresse-les : Floppy 3.0.4 ne lit ni les `.zip` ni les
+`.7z`, et ne cherche pas dans les sous-dossiers. Formats acceptés : `.gb` et `.gbc` pour Game Boy et Game
+Boy Color, `.gba` pour GBA. Pour les autres consoles, vois `LISEZMOI.txt`, à la racine de la carte.
 
 Un BIOS est un fichier de la console d’origine. Floppy n’en fournit pas. Ils vont dans `BIOS/` :
 
@@ -107,9 +117,10 @@ Un BIOS est un fichier de la console d’origine. Floppy n’en fournit pas. Ils
 
 ### 4. Premier démarrage
 
-1. Remets la carte dans sa fente et allume. Floppy demande la langue, puis l’heure.
+1. Éjecte la carte depuis l’ordinateur. Avec une seule carte, remets-la dans TF1. Avec deux, BaseOS va
+   dans TF1 et Floppy dans TF2. Allume : Floppy demande la langue, puis l’heure.
 2. L’étagère s’affiche. **Gauche / Droite** choisissent un jeu, **L1 / R1** changent de console et **A**
-   lance le jeu. S’il n’y a qu’un jeu sur la carte, il se lance tout seul.
+   lance le jeu.
 3. En jeu, **MENU** ouvre le menu. Maintenu, il ramène à l’étagère. Sur PSP, **MENU** ouvre le menu de
    PPSSPP, dont le dernier bouton, *Quitter*, ramène à l’étagère.
 4. Sur l’étagère, **MENU** ouvre les Réglages. Connecte la console dans *Système > Wi-Fi*, puis lance
@@ -135,6 +146,8 @@ revient toute seule. Cette protection commence à la mise à jour qui suit celle
   Avec deux, Floppy doit être sur celle de TF2.
 - **L’étagère est vide ou un jeu manque.** Vérifie le dossier, l’extension du fichier, et que le jeu
   n’est ni dans un `.zip` ni dans un sous-dossier.
+- **La console ouvre toujours le même jeu et MENU maintenu ne fait rien.** Il n’y a qu’un jeu sur la
+  carte. Éteins, ajoute-en un second, rallume.
 - **Une alarme rouge dit que la carte refuse d’écrire.** Ta progression n’est pas enregistrée. Si
   l’écran le propose, **SELECT + START** tente de réparer la carte. Si l’alarme revient, copie `Saves/`
   et `States/` sur ton ordinateur et change de carte.
@@ -222,8 +235,8 @@ français si ton navigateur l’est.
 
 *Réglages > Outils > Synchro*
 
-Tu as peut-être plusieurs consoles, une dans le salon, une dans le sac, celle des enfants. **Floppy relie
-celles où il est installé** : tu commences une partie sur l'une, tu la continues sur l'autre, sans câble, sans carte SD
+Tu as peut-être plusieurs RG34XX SP, une dans le salon, une dans le sac, celle des enfants. **Floppy
+les relie** : tu commences une partie sur l'une, tu la continues sur l'autre, sans câble, sans carte SD
 à recopier, sans compte ni cloud. Tes données de jeu restent sur ton Wi-Fi.
 
 **Une seule fois, pour lier deux consoles** (sur le même Wi-Fi) :
