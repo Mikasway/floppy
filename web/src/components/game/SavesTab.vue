@@ -30,15 +30,18 @@ onDeactivated(() => { isActive.value = false })
 
 let lastLoad = 0
 
-async function load() {
+/** `silent` leaves the list on screen while it is read again, and when it cannot be: what is below does not move. */
+async function load(silent = false) {
   const mine = ++lastLoad
-  loading.value = true
+  if (!silent) loading.value = true
   error.value = null
   try {
     const found = await listGameSaves(props.game)
     if (mine === lastLoad) entries.value = found
   } catch {
-    if (mine === lastLoad) error.value = t('game.loadSavesFailed')
+    if (mine !== lastLoad) return
+    if (silent) uploadError.value = t('game.loadSavesFailed')
+    else error.value = t('game.loadSavesFailed')
   } finally {
     if (mine === lastLoad) loading.value = false
   }
@@ -48,7 +51,7 @@ async function load() {
 async function onGivenBack() {
   warning.value = null
   uploadError.value = ''
-  await load()
+  await load(true)
   emit('changed')
 }
 
@@ -94,7 +97,7 @@ async function onDelete(f: GameFile) {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <template>
@@ -120,7 +123,7 @@ onMounted(load)
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('common.loading') }}</p>
     <div v-else-if="error" class="py-8 text-center space-y-2">
       <p class="text-destructive">{{ error }}</p>
-      <Button variant="outline" size="sm" @click="load">{{ $t('common.retry') }}</Button>
+      <Button variant="outline" size="sm" @click="load()">{{ $t('common.retry') }}</Button>
     </div>
     <p v-else-if="!entries.length" class="text-base text-foreground/75 py-8 text-center">{{ $t('game.noSaves') }}</p>
 

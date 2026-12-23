@@ -146,6 +146,22 @@ describe('what is read again', () => {
     expect(onChanged).toHaveBeenCalledTimes(1)
   })
 
+  it('the saves, which stay on screen meanwhile and when they cannot be read', async () => {
+    const game = { tag: 'GBA', id: 2, rom: 'Zelda.gba' }
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { files: [{ name: 'Zelda.sav', size: 1, modified: 0 }] })))
+    page = await mountPage(SavesTab, routes, '/platform/GBA/game/2/saves', { game })
+    let answer = () => {}
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((r) => { answer = () => r(json(503, { error: 'busy' })) })))
+    const done = page.act('onGivenBack')
+    await settled()
+    expect(page.inside().loading).toBe(false)
+    answer()
+    await done
+    expect(page.inside().entries).toHaveLength(1)
+    expect(page.inside().error).toBeNull()
+    expect(page.inside().uploadError).not.toBe('')
+  })
+
   it('the tab is told of a copy given back, not of one refused', async () => {
     const onGivenBack = vi.fn()
     page = await mountPage(GameCopies, routes, '/platform/GBA/game/2/saves', { game: { tag: 'GBA', id: 2, rom: 'Zelda.gba' }, kind: 'save', onGivenBack })
@@ -236,11 +252,12 @@ describe('a copy in words', () => {
 
   it('names the core and the date of a state', () => {
     expect(copyDetails(STATE, true)).toBe('mGBA · Resume state · Replaced by a restored copy · 128 KB')
-    expect(copyDetails({ ...STATE, stamp: '2026-10-01_10-00-00' }, false)).toMatch(/^State from October 1, 2026 at 10:00\sAM · /)
+    expect(copyDetails({ ...STATE, stamp: '2026-10-01_10-00-00' }, false)).toMatch(/^mGBA · State from October 1, 2026 at 10:00:00\sAM · /)
   })
 
   it('says before it is given back what it takes the place of', () => {
     expect(copyQuestion(STATE, false).body).toContain('the resume state')
+    expect(copyQuestion(STATE, false).title).toContain('Restore the mGBA copy from')
     expect(copyQuestion({ ...STATE, stamp: '2026-10-01_10-00-00' }, false).body).toContain('the state from October 1, 2026')
     expect(copyQuestion(SAVE, true).title).toContain('Restore the .sav copy from')
   })

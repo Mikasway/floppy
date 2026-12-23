@@ -32,10 +32,10 @@ export function formatRelativeTime(ms: number): string {
   return t('format.days', { n: Math.floor(hr / 24) })
 }
 
-/** A day and an hour in full, where the user is. Empty for an unknown date. */
-export function formatDate(ms: number): string {
+/** A day and an hour in full, where the user is, to the second when asked. Empty for an unknown date. */
+export function formatDate(ms: number, seconds = false): string {
   if (!ms || ms <= 0) return ''
-  return new Date(ms).toLocaleString(i18n.global.locale.value, { dateStyle: 'long', timeStyle: 'short' })
+  return new Date(ms).toLocaleString(i18n.global.locale.value, { dateStyle: 'long', timeStyle: seconds ? 'medium' : 'short' })
 }
 
 export function stripExtension(name: string): string {

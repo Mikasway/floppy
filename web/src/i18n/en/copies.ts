@@ -13,7 +13,7 @@ export default {
   confirmTitle: 'Restore the copy from {date}?',
   confirmTitleOf: 'Restore the {file} copy from {date}?',
   stateOf: 'State from {date}',
-  confirmSave: 'The game will start with this copy. Copies of the current save and of the resume state, if any, are kept first.',
+  confirmSave: 'Copies of the current save and of the resume state, if any, are kept first.',
   confirmState: 'It takes the place of the state from {date}. If that one still exists, a copy of it is kept first.',
   confirmResume: 'It takes the place of the resume state. If there is one, a copy of it is kept first.',
   confirm: 'Restore',

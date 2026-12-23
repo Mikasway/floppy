@@ -13,7 +13,7 @@ export default {
   confirmTitle: 'Rendre la copie du {date} ?',
   confirmTitleOf: 'Rendre la copie {file} du {date} ?',
   stateOf: 'État du {date}',
-  confirmSave: 'Le jeu démarrera avec cette copie. La sauvegarde actuelle et l\'état de reprise, s\'ils existent, sont d\'abord gardés en copie.',
+  confirmSave: 'La sauvegarde actuelle et l\'état de reprise, s\'ils existent, sont d\'abord gardés en copie.',
   confirmState: 'Elle prend la place de l\'état du {date}, d\'abord gardé en copie s\'il existe encore.',
   confirmResume: 'Elle prend la place de l\'état de reprise, d\'abord gardé en copie s\'il existe encore.',
   confirm: 'Rendre',
