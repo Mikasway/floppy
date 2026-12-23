@@ -156,6 +156,8 @@ fn facts(root: &Path, measure: Measure, wifi_connected: bool) -> Facts {
     let state = read_slot_state(root);
     let cores = Platform::ALL
         .iter()
+        // No core plays the PC games.
+        .filter(|p| **p != Platform::Port)
         .map(|p| {
             let core = core_for_platform(root, "", *p, state.gb_core);
             (p.name().to_string(), core.text().to_string())

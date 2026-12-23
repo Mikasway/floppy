@@ -1612,6 +1612,12 @@ msgstr ""
 msgid "This file can't be read"
 msgstr ""
 
+msgid "BaseOS is too old"
+msgstr ""
+
+msgid "Install BaseOS 1.6.0 or newer"
+msgstr ""
+
 #. template
 msgid "Put it in {}"
 msgstr ""
@@ -1635,4 +1641,7 @@ msgid "Your last progress did not come back"
 msgstr ""
 
 msgid "in Backups/saves"
+msgstr ""
+
+msgid "Ports"
 msgstr ""

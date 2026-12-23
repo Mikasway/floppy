@@ -34,7 +34,7 @@ fn root_for(platform: Platform) -> TempDir {
             std::fs::write(dir.join("Game.nds"), vec![0u8; 0x200]).unwrap();
             d
         }
-        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
+        Platform::Ps1 | Platform::Snes | Platform::Nes | Platform::Psp | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
             let d = tmp_root_with_carts(&["Zzz"]);
             let dir = d.path().join("Games").join(platform.dir_name());
             std::fs::create_dir_all(&dir).unwrap();

@@ -350,7 +350,7 @@ mod tests {
             .into_iter()
             .filter(|p| system(*p).is_none())
             .collect();
-        assert_eq!(without, vec![Platform::Gbav]);
+        assert_eq!(without, vec![Platform::Gbav, Platform::Port]);
     }
 
     fn tiny_png() -> Vec<u8> {

@@ -145,8 +145,8 @@ fn every_line_stays_inside_the_band_in_both_styles_and_both_languages() {
         (Lang::En, true),
     ] {
         let _mode = mode(lang, pixel);
-        for blockers in samples() {
-            let notice = LaunchNotice::of(&blockers).unwrap();
+        let found = samples().into_iter().map(|b| LaunchNotice::of(&b).unwrap());
+        for notice in found.chain([LaunchNotice::old_baseos("Blobby Volley 2")]) {
             let what = format!("{lang:?} pixel {pixel} {:?}", launch_notice_lines(&notice));
             let width = launch_notice_ink_width(&notice);
             assert!(width <= NOTICE_W as f32 - 16.0, "{width} px: {what}");

@@ -6,7 +6,7 @@ fn every_platform_has_a_directory() {
     let names: Vec<&str> = Platform::ALL.iter().map(|p| p.dir_name()).collect();
     assert_eq!(
         names,
-        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "PSP", "NEOGEO"]
+        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "PSP", "NEOGEO", "PORTS"]
     );
 }
 
@@ -28,6 +28,7 @@ fn every_platform_is_a_shelf_of_its_own() {
             Platform::Ps1,
             Platform::Psp,
             Platform::NeoGeo,
+            Platform::Port,
         ]
     );
     for (i, p) in Platform::ALL.iter().enumerate() {
@@ -91,6 +92,7 @@ fn nds_is_a_platform_with_its_own_folder() {
             Platform::Ps1,
             Platform::Psp,
             Platform::NeoGeo,
+            Platform::Port,
         ]
     );
 }
