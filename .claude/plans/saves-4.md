@@ -7,7 +7,7 @@ Base : console-build 067ac502. Cadrage : brief orchestrateur (task_661b84ac823c)
 - [x] 1. Origine `link` (`Backups/link`) listée et rendue ; bornes communes et copie identique non refaite
 - [x] 2. Reprise retenue : jamais écrite sur une reprise arrivée entre-temps, copiée dans `Backups/saves`
 - [x] 3. Trois tests rendus déterministes
-- [ ] Preuve sous charge, relectures, suite complète, PR, CI
+- [x] Preuve sous charge, relectures, suite complète, PR, CI
 
 ## Décisions
 - 2026-12-23 « arrivée entre-temps » se juge au contenu : la reprise de la carte n'est plus celle qu'elle avait au refus. Celle de la carte gagne (elle a été choisie après), la retenue est copiée. Copie refusée : la retenue reste, rien n'est écrit.
@@ -21,6 +21,8 @@ Base : console-build 067ac502. Cadrage : brief orchestrateur (task_661b84ac823c)
 - 2026-12-23 au lot suivant [PRÉEXISTANT base] : `StateRing::read_resume` lit un fichier de n'importe quelle taille au lancement ; une reprise posée sur la carte pendant la partie, sans que rien n'ait été retenu, est remplacée sans copie.
 - 2026-12-23 un slot plus ancien ne connaît pas le genre `aside-state` de l'abri : il met ce fichier de côté comme abîmé, sans l'effacer.
 - 2026-12-23 `home_wifi_waits_while_the_card_joins_early` a rougi sous la même charge : corrigé aussi, dans le test seul.
+- 2026-12-23 suite complète sur 950c20e8 : slot 2669 verts, slot-ui 725, slot-store 382, 0 rouge. Pendant une compilation : `at_most_two` et `landed_late` 10 sur 10, `a_vanished_host` et `home_wifi_waits` 20 sur 20.
+- 2026-12-23 vu une fois sur 16 avec quatre exemplaires du binaire à la fois : `link_invites::join_listens_then_joins_the_matching_host`, non traité.
 
 ## API (remplace celle de saves-3.md)
 - `GET /api/games/<TAG>/<id>/copies` (`rom=` facultatif, vérifié s'il est là) : `{"copies":[…],"complete":bool}`, plus récentes d'abord. Copie : `id`, `kind` (`save` ou `state`), `origin`, `file`, `time` (secondes unix), `size` ; pour un état, aussi `coreId`, `core`, `stamp`.
