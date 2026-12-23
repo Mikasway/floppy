@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use slot_store::{atomic_copy, is_stamp, read_slot_state, Cart, Core, StateRing};
 
 use super::games::{at, refused};
-use super::overwrite::{keep_first, not_copied};
+use super::overwrite::{keep_first, not_copied, MAX};
 use super::paths::Refused;
 use super::space::Measure;
 use super::transfer::{write_failed, Claim};
@@ -161,14 +161,25 @@ fn restore(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<Reply
     let path = goes_back_to(root, cart, copy);
     let names: Vec<&str> = path.split('/').collect();
     let dest = at(root, &names)?;
+    // A save sets the game's resume states aside, a state takes the place of one file.
+    let resumes = Core::ALL.into_iter().filter(|_| copy.state.is_none());
+    let resumes = resumes.map(|core| resume_path(cart, core));
+    let sizes: Vec<u64> = std::iter::once(path.clone())
+        .chain(resumes)
+        .filter_map(|p| fs::metadata(root.join(p)).ok())
+        .map(|m| m.len())
+        .chain([copy.size])
+        .collect();
+    if sizes.iter().any(|size| *size > MAX) {
+        return Err(write_failed(&not_copied(
+            io::ErrorKind::FileTooLarge.into(),
+        )));
+    }
     if same_file(&copy.file, &dest).unwrap_or(false) {
         return Ok(done(false, &[]));
     }
     // Room for the file and for the copies of all it replaces, beside the uploads under way.
-    let resumes = Core::ALL.into_iter().map(|core| resume_path(cart, core));
-    let replaced = std::iter::once(path.clone()).chain(resumes);
-    let replaced = replaced.filter_map(|p| fs::metadata(root.join(p)).ok());
-    let need = copy.size + replaced.map(|m| m.len()).sum::<u64>();
+    let need = sizes.iter().sum::<u64>();
     let claim = Claim::fresh(root).map_err(|e| write_failed(&e))?;
     claim.reserve(root, need, measure, 0)?;
     let cores = put_back(root, cart, copy, &path, &dest).map_err(|e| write_failed(&e))?;
@@ -263,4 +274,64 @@ fn resume_path(cart: &Cart, core: Core) -> String {
 
 fn ring(root: &Path, cart: &Cart, core: Core) -> StateRing {
     StateRing::new(root, cart.platform, core, &cart.stem)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::space::Space;
+
+    const RESUMED: &str = "States/GBA/mgba/Alpha/resume.state";
+
+    fn card() -> (tempfile::TempDir, Cart) {
+        let d = tempfile::tempdir().unwrap();
+        put(d.path(), "Games/GBA/Alpha.gba", 3);
+        let cart = slot_store::scan(d.path()).unwrap().remove(0);
+        (d, cart)
+    }
+
+    fn put(root: &Path, path: &str, size: u64) {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::File::create(path).unwrap().set_len(size).unwrap();
+    }
+
+    fn give(root: &Path, cart: &Cart, path: &str) -> Result<Reply, Refused> {
+        let room = |_: &Path| Space {
+            total: 1000,
+            free: 25,
+            largest: None,
+        };
+        restore(root, cart, &format!("web/2026-01-02/{path}"), room)
+    }
+
+    /// Ten bytes over nine others: nineteen are needed, not twenty-eight.
+    #[test]
+    fn a_state_needs_room_for_itself_and_the_one_it_replaces() {
+        let (d, cart) = card();
+        put(d.path(), RESUMED, 9);
+        put(d.path(), &format!("{WEB}/2026-01-02/{RESUMED}"), 10);
+        assert!(give(d.path(), &cart, RESUMED).is_ok());
+        assert_eq!(fs::metadata(d.path().join(RESUMED)).unwrap().len(), 10);
+    }
+
+    #[test]
+    fn what_is_too_big_to_copy_is_neither_given_back_nor_set_aside() {
+        let sav = "Saves/GBA/Alpha.sav";
+        let of = |copy, save, resume| {
+            let (d, cart) = card();
+            put(d.path(), &format!("{WEB}/2026-01-02/{sav}"), copy);
+            put(d.path(), sav, save);
+            put(d.path(), RESUMED, resume);
+            let refused = give(d.path(), &cart, sav).err().map(|r| r.status);
+            assert_eq!(fs::metadata(d.path().join(sav)).unwrap().len(), save);
+            assert!(d.path().join(RESUMED).exists());
+            refused
+        };
+        assert_eq!(of(MAX + 1, 9, 1), Some(413));
+        assert_eq!(of(10, MAX + 1, 1), Some(413));
+        assert_eq!(of(10, 9, MAX + 1), Some(413));
+        // Too big, but not even different.
+        assert_eq!(of(MAX + 1, MAX + 1, 1), Some(413));
+    }
 }

@@ -12,7 +12,7 @@ use crate::save_backup::{exclusive, keep_once, same_file, WEB};
 
 /// The biggest file copied: no save nor state comes near, and a copy cannot be stopped half way
 /// when the console is turned off.
-const MAX: u64 = 256 << 20;
+pub(super) const MAX: u64 = 256 << 20;
 
 /// The copy could not be made: the write it was for did not happen.
 #[derive(Debug)]
@@ -67,7 +67,7 @@ pub(super) fn with_copy(
         .filter(|c| matches!(c, Component::Normal(_)))
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect();
-    if !is_progress(&names) {
+    if !["Saves", "States"].iter().any(|dir| is(&names, 0, dir)) {
         return write();
     }
     let _one = exclusive();
@@ -76,7 +76,7 @@ pub(super) fn with_copy(
         Err(e) if e.kind() == io::ErrorKind::NotFound => return write(),
         Err(e) => return Err(not_copied(e)),
     };
-    // By its own names: a card gives long ones a short alias too.
+    // By its own names: a card gives long ones a short alias too, `RESUME~1.STA` for a state.
     if !is_progress(&names) {
         return write();
     }
@@ -94,12 +94,12 @@ pub(super) fn with_copy(
 pub(super) fn keep_first(root: &Path, under: &str, new: &Path, path: &str) -> io::Result<bool> {
     let old = root.join(path);
     let meta = fs::metadata(&old).map_err(not_copied)?;
+    if meta.len() > MAX {
+        return Err(not_copied(io::ErrorKind::FileTooLarge.into()));
+    }
     let empty = meta.is_file() && meta.len() == 0;
     if empty || same_file(&old, new).unwrap_or(false) {
         return Ok(false);
-    }
-    if meta.len() > MAX {
-        return Err(not_copied(io::ErrorKind::FileTooLarge.into()));
     }
     keep_once(root, under, path).map_err(not_copied)?;
     Ok(true)
@@ -108,13 +108,16 @@ pub(super) fn keep_first(root: &Path, under: &str, new: &Path, path: &str) -> io
 /// A save or a state. The folder of RetroAchievements holds an account's token instead, and a
 /// sign-out must leave no copy of it.
 fn is_progress(names: &[String]) -> bool {
-    let is = |at: usize, name: &str| names.get(at).is_some_and(|n| n.eq_ignore_ascii_case(name));
     let state = |n: &String| n.to_ascii_lowercase().ends_with(".state");
     match names.len() {
         0 | 1 => false,
-        _ if is(0, "Saves") => !is(1, "RetroAchievements"),
-        _ => is(0, "States") && names.last().is_some_and(state),
+        _ if is(names, 0, "Saves") => !is(names, 1, "RetroAchievements"),
+        _ => is(names, 0, "States") && names.last().is_some_and(state),
     }
+}
+
+fn is(names: &[String], at: usize, name: &str) -> bool {
+    names.get(at).is_some_and(|n| n.eq_ignore_ascii_case(name))
 }
 
 /// The path from the root of the card, each name as the card has it: the page may write it in
@@ -207,6 +210,31 @@ mod tests {
         // An alias the card answers to but does not list.
         let alias = ["Saves", "GBA", "ALPHA~1.SAV"].map(str::to_owned);
         assert!(as_stored(d.path(), &alias).is_err());
+    }
+
+    #[test]
+    fn a_picture_beside_the_states_is_just_replaced() {
+        let (d, new, _) = card();
+        let dir = d.path().join("States/GBA/mgba/Alpha");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("x.png"), b"old").unwrap();
+        with_copy(d.path(), &new, &dir.join("x.png"), || Ok(())).unwrap();
+        assert!(!d.path().join(WEB).exists());
+    }
+
+    /// As `RESUME~1.STA` on vfat: the file is there, under a name that ends like no state and
+    /// that the card does not list. Windows has one too, with a dot at the end.
+    #[cfg(windows)]
+    #[test]
+    fn a_state_called_by_an_alias_is_not_replaced() {
+        let (d, new, _) = card();
+        let dir = d.path().join("States/GBA/mgba/Alpha");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("resume.state"), b"old").unwrap();
+        let alias = dir.join("resume.state.");
+        assert!(fs::metadata(&alias).is_ok(), "no alias to try");
+        let refused = with_copy(d.path(), &new, &alias, || panic!("written"));
+        assert_eq!(refusal(&refused.unwrap_err()).unwrap().status, 500);
     }
 
     #[test]

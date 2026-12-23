@@ -29,8 +29,9 @@ pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
         Ok(_) => {
             // The old one goes on the word of this copy: it must really be there.
             let card = slot_store::FsWatch::open(root)?;
-            slot_store::atomic_copy(&from, &place(root, under, path)?)?;
-            card.written()
+            let to = place(root, under, path)?;
+            slot_store::atomic_copy(&from, &to)?;
+            or_undone(card.written(), || std::fs::remove_file(&to))
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
@@ -82,8 +83,10 @@ fn make_newest(root: &Path, under: &str, path: &str, copy: &Copy) -> std::io::Re
         let _ = file.set_modified(SystemTime::now());
     }
     slot_store::sync_dir(&to);
+    // Under its old name it is not the newest: the next try dates it, and checks, again.
+    or_undone(card.written(), || std::fs::rename(&to, &copy.path))?;
     crate::backup_purge::drop_empty_dirs(&copy.path, &root.join(under));
-    card.written()
+    Ok(())
 }
 
 /// Whether two files hold the same, never all in memory.
@@ -138,8 +141,23 @@ pub fn store_newest(root: &Path, under: &str, path: &str, bytes: &[u8]) -> std::
 
 fn write_copy(root: &Path, under: &str, path: &str, bytes: &[u8]) -> std::io::Result<()> {
     let card = slot_store::FsWatch::open(root)?;
-    slot_store::atomic_write(&place(root, under, path)?, bytes)?;
-    card.written()
+    let to = place(root, under, path)?;
+    slot_store::atomic_write(&to, bytes)?;
+    or_undone(card.written(), || std::fs::remove_file(&to))
+}
+
+/// Takes back what the card reported it did not write. The report comes only once: left there,
+/// the next try would read it from memory and call it a good copy.
+fn or_undone(
+    written: std::io::Result<()>,
+    undo: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    if written.is_err() {
+        if let Err(e) = undo() {
+            eprintln!("slot: copies: one the card did not write stays there: {e}");
+        }
+    }
+    written
 }
 
 fn stored(root: &Path, path: &str, bytes: &[u8]) -> bool {
@@ -352,6 +370,19 @@ mod tests {
             .map(|c| std::fs::read(&c.path).unwrap()[0])
             .collect();
         assert!(held.contains(&0), "{held:?}");
+    }
+
+    /// The card says once that it lost a write: the next try must not take that copy for good.
+    #[test]
+    fn a_copy_the_card_did_not_write_is_not_left_there() {
+        let d = tempfile::tempdir().unwrap();
+        let copy = d.path().join("copy");
+        std::fs::write(&copy, b"x").unwrap();
+        assert!(or_undone(Ok(()), || std::fs::remove_file(&copy)).is_ok());
+        assert!(copy.exists());
+        let lost = Err(std::io::Error::other("lost"));
+        assert!(or_undone(lost, || std::fs::remove_file(&copy)).is_err());
+        assert!(!copy.exists());
     }
 
     #[test]

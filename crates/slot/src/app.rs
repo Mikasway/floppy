@@ -13492,6 +13492,8 @@ impl App {
         let Some(root) = self.root.clone().filter(|_| self.server_allowed()) else {
             return;
         };
+        // A game still being written would land over what the page puts there.
+        self.finish_writes();
         if self.held_saves.is_empty() {
             // An eject the card refused left the game seated there; all of it landed since.
             self.state.cart = None;

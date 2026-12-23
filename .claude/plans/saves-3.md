@@ -8,7 +8,7 @@ Base : console-build 3273e689. Cadrage : brief orchestrateur (task_9ef046a19f00)
 - [x] 2. Progression gardée quand un état chargé fait revenir une sauvegarde plus ancienne → `Backups/before-load`
 - [x] 3. API : lister et rendre une copie (`server/copies.rs`), version remplacée gardée dans `Backups/restore`
 - [x] 4. Abri : deux cartes parties de la même sauvegarde, l'une sans identifiant
-- [ ] Vérifs complètes, silent-failure-hunter, reviewer + security-reviewer, PR, CI
+- [x] Vérifs complètes, silent-failure-hunter, reviewer + security-reviewer, PR, CI
 
 ## Décisions
 - 2026-12-23 « plus ancien » se juge au contenu et non à la date : l'horloge et les dates d'une carte copiée depuis un PC mentent. L'émulateur compare la sauvegarde du jeu avant et après le chargement ; si elle change, celle d'avant est copiée juste avant la première écriture par-dessus. Coût si faux : une copie de trop, bornée.
@@ -23,3 +23,4 @@ Base : console-build 3273e689. Cadrage : brief orchestrateur (task_9ef046a19f00)
 - 2026-12-23 laissés au lot suivant [PRÉEXISTANT base] : (3) sauvegarde arrivée par synchro pendant la partie, écrasée sans copie locale (elle reste sur l'autre console) ; (9) `resume-before.state` ne garde que la dernière reprise mise de côté.
 - 2026-12-23 round 1 : reviewer FAIL (2 majeurs, 2 mineurs), sécurité FAIL (4 mineurs, aucun sans le PIN), corrigés avec tests : la première copie d'un jour n'est jamais redatée ; une copie rendue va au fichier que le jeu lit (`.sav`, sinon `.srm`) ; une progression quittée pendant son écriture est retenue pour l'écriture suivante ; noms courts vfat refusés ; fichier de plus de 256 Mio jamais copié ni remplacé (413) ; purge des fichiers de plus de 64 Mio et des noms `DATA.1` ; place vérifiée avant de rendre ; date de fin des temps ; jeu resté « en place » après une éjection refusée puis réussie.
 - 2026-12-23 non corrigé, assumé : remplacer une sauvegarde par un fichier vide suspend la purge jusqu'au remplacement suivant (règle existante : rien ne part tant que la carte n'a pas de sauvegarde).
+- 2026-12-23 round 2 : reviewer FAIL (0 bloquant, 0 majeur, 4 mineurs), sécurité FAIL (2 mineurs, dont un commun), tous corrigés, sans relecture : une copie que la carte signale non écrite est retirée (la nouvelle tentative la croyait bonne) ; un état appelé par un alias vfat (`RESUME~1.STA`) est jugé sur le nom listé ; la limite de 256 Mio vaut aussi pour rendre une copie ; la place demandée pour rendre un état ne compte plus les reprises ; le serveur attend l'écriture d'éjection avant de s'ouvrir (sans test : l'ouverture passe par l'écran).
