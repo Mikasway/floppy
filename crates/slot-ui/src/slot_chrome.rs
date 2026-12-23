@@ -1,5 +1,5 @@
 use slot_gfx::{Canvas, Draw, TexId, OUT_H};
-use slot_store::Cart;
+use slot_store::{Cart, Platform};
 
 use crate::cart::{cart_box, label_colour, label_text, seated_box, SEATED_W};
 use crate::footer::Printed;
@@ -104,7 +104,8 @@ pub struct SlotChrome<'a> {
     pub game: bool,
     /// When set, the picture opens behind a fading slot. A resumed boot, the picture opening, and the eject back to the shelf keep the cart between the slot back and front.
     pub over: bool,
-    /// The back plastic and the board a see-through cart shows under its front shell.
+    /// The back plastic and the board a see-through cart shows under its front shell; or what a PC
+    /// game's CD case holds (`cd_case::case_inside`).
     pub behind: [Option<TexId>; 2],
     pub slot: Option<(TexId, TexId)>,
     pub canvas: Canvas,
@@ -135,6 +136,15 @@ impl SlotChrome<'_> {
         }
 
         draw_slot_back(canvas, self.slot, slot_alpha, out);
+
+        if self.cart.platform == Platform::Port {
+            crate::cd_case::draw_case(self, slot_alpha, out);
+            draw_slot_front(canvas, self.slot, slot_alpha, out);
+            if self.game && opening && !self.over {
+                out.push(Draw::Game);
+            }
+            return;
+        }
 
         let (cw, ch) = cart_box(self.cart.platform);
         let (cw, ch) = (cw as f32, ch as f32);
@@ -386,7 +396,7 @@ pub fn draw_empty_slot(canvas: Canvas, slot: Option<(TexId, TexId)>, out: &mut V
     draw_slot_front(canvas, slot, 1.0, out);
 }
 
-fn travel(seat: f32, catch: f32) -> f32 {
+pub(crate) fn travel(seat: f32, catch: f32) -> f32 {
     if seat < CATCH_IN {
         catch * ease(seat / CATCH_IN)
     } else if seat < CATCH_OUT {

@@ -88,7 +88,7 @@ pub struct Layout {
 pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
     let narrow = canvas_w < 700.0;
     let (w, ratio) = match platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => (
+        Platform::Gba | Platform::Gbav => (
             if narrow {
                 268.0
             } else {
@@ -116,7 +116,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg | Platform::NeoGeo => {
+        | Platform::Gg | Platform::NeoGeo | Platform::Port => {
             // Drawn at the narrow screens' size everywhere: a Super Nintendo cart is wider than
             // a GBA one, and at full size it pushes the studio's rows off the screen.
             let (cw, ch) = slot_ui::cart_box(platform);
@@ -145,7 +145,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
     let (sin, cos) = CART_TILT.to_radians().abs().sin_cos();
     let wide = (w - 2.0 * inset) * cos + h * sin;
     let sticker = match platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => slot_ui::LABEL_W as f32 / slot_ui::CART_W as f32,
+        Platform::Gba | Platform::Gbav => slot_ui::LABEL_W as f32 / slot_ui::CART_W as f32,
         #[cfg(feature = "nds")]
         Platform::Nds => slot_ui::DS_LABEL_W as f32 / slot_ui::DS_CART_W as f32,
         Platform::Gb | Platform::Gbc => slot_ui::GB_LABEL_W as f32 / GB_CART_W as f32,
@@ -155,6 +155,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
                 .map_or(0.5, |m| m.label().2 as f32 / m.size().0 as f32)
         }
         Platform::Psp => slot_ui::UMD_LABEL_W as f32 / slot_ui::UMD_W as f32,
+        Platform::Port => slot_ui::CASE_WELL.2 as f32 / slot_ui::CASE_W as f32,
     };
     let printer = w * sticker + 2.0 * (SLIP_PAD + PRINTER_LIP);
     let margin = ((canvas_w - wide - printer) / 3.0).floor().max(EDGE);
@@ -804,7 +805,7 @@ pub fn well_of(cart: &slot_store::Cart) -> [u32; 4] {
 
 pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4] {
     let (w, h) = match cart.platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => (slot_ui::CART_W as f32, slot_ui::CART_H as f32),
+        Platform::Gba | Platform::Gbav => (slot_ui::CART_W as f32, slot_ui::CART_H as f32),
         #[cfg(feature = "nds")]
         Platform::Nds => (slot_ui::DS_CART_W as f32, slot_ui::DS_CART_H as f32),
         Platform::Gb | Platform::Gbc => (GB_CART_W as f32, GB_CART_H as f32),
@@ -814,7 +815,7 @@ pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4]
         | Platform::Psp
         | Platform::Md
         | Platform::Sms
-        | Platform::Gg | Platform::NeoGeo => {
+        | Platform::Gg | Platform::NeoGeo | Platform::Port => {
             let (w, h) = slot_ui::cart_box(cart.platform);
             (w as f32, h as f32)
         }

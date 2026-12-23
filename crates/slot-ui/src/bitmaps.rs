@@ -13,6 +13,8 @@ pub enum Mould {
     Rounded,
     Disc,
     Umd,
+    /// A PC game's CD case (`crate::cd_case`).
+    Case,
     /// The NES, Super Nintendo and Sega carts (`crate::home`).
     Home(crate::home::HomeMould),
     #[cfg(feature = "nds")]
@@ -661,6 +663,7 @@ pub fn shell_asset(mould: Mould, clear: bool) -> &'static [u8] {
         (Mould::Rounded, true) => (GBC_CLEAR_PNG, GB_CART_W, GB_CART_H, &GBC_CLEAR),
         (Mould::Disc, _) => return crate::console::disc_paint(),
         (Mould::Umd, _) => return crate::console::umd_paint(),
+        (Mould::Case, _) => return crate::cd_case::blank(),
         (Mould::Home(m), _) => return m.neutral(),
         #[cfg(feature = "nds")]
         (Mould::Ds, _) => return ds_cart(),

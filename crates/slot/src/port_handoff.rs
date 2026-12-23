@@ -23,6 +23,25 @@ pub fn note(game: &Path, volume: u8) -> String {
     format!("port\n{}\n{}\n", game.display(), mixer_step(volume))
 }
 
+/// Where slot tells the slot started after the game which one it was. In /run: a console turned off
+/// during the game comes back on the shelf.
+const BACK: &str = "slot-port-back";
+
+/// Leaves the game's name for `take_back`. Without it the return is only not shown.
+pub fn leave_back(run: &Path, stem: &str) {
+    if let Err(e) = std::fs::write(run.join(BACK), stem) {
+        eprintln!("slot: port: could not leave the game's name for the return: {e}");
+    }
+}
+
+/// The game slot comes back from, once.
+pub fn take_back(run: &Path) -> Option<String> {
+    let path = run.join(BACK);
+    let stem = std::fs::read_to_string(&path).ok()?;
+    std::fs::remove_file(&path).ok()?;
+    Some(stem)
+}
+
 /// Whether BaseOS runs its udevd (1.6.0 does, 1.5.5 does not). Without it gptokeyb's SDL takes
 /// the console's buttons for a keyboard: the game would start and answer no button, not even
 /// the ones that quit it. The sign is the lock it takes at every start, on a /run emptied at every

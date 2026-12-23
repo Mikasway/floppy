@@ -307,11 +307,14 @@ impl Shelf {
 
     /// What a see-through cart shows behind its front shell, back plastic first and then the board.
     /// The shelf draws these under the face. The slot has to as well, or the board vanishes
-    /// as the cart goes in or comes out.
+    /// as the cart goes in or comes out. A PC game's CD case gives what it holds, for the slot alone.
     pub fn behind(&self, stem: &str) -> [Option<TexId>; 2] {
         let Some(i) = self.carts.iter().position(|c| c.stem == stem) else {
             return [None, None];
         };
+        if self.carts[i].platform == Platform::Port {
+            return [self.interiors.get(i).copied().flatten(), None];
+        }
         if !self.clear(i) || self.face(i).is_none() {
             return [None, None];
         }
@@ -494,7 +497,7 @@ impl Shelf {
 
     fn slot_width(&self, slot: i32) -> (f32, bool) {
         match self.cart_at_offset(slot).map(|i| self.carts[i].platform) {
-            Some(Platform::Gba | Platform::Gbav | Platform::Port) | None => (CART_W as f32, true),
+            Some(Platform::Gba | Platform::Gbav) | None => (CART_W as f32, true),
             Some(p) => (cart_box(p).0 as f32, false),
         }
     }
@@ -766,8 +769,11 @@ impl Shelf {
             // rows a taller mould of the same console would fill.
             let mould = crate::home::home_mould_of(cart);
             if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
-                let (lx, ly, lw, _) = mould
-                    .map_or_else(|| label_rect(self.shell(i)), |m| m.label_share());
+                let (lx, ly, lw, _) = match (mould, cart.platform) {
+                    (Some(m), _) => m.label_share(),
+                    (None, Platform::Port) => crate::cd_case::label_share(),
+                    (None, _) => label_rect(self.shell(i)),
+                };
                 out.push(Draw::Tex {
                     x: (x + (lx + lw) * w - sw - HEART_INSET).round(),
                     y: (y + ly * h + HEART_INSET).round(),

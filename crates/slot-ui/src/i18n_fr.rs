@@ -506,7 +506,6 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("A save is missing", "Sauvegarde manquante"),
     ("Your last progress did not come back", "La dernière progression manque"),
     ("in Backups/saves", "dans Backups/saves"),
-    ("Ports", "Portages"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

@@ -73,9 +73,56 @@ fn a_port_goes_to_its_launcher_and_no_core_ever_plays_it() {
     assert_eq!(read_slot_state(d.path()).cart, None, "it would be started again at every return");
     std::fs::remove_file(&note).unwrap();
 
+    // Back: the CD leaves the slot for its case, then the shelf, and nothing starts again.
     let mut a = App::boot(d.path());
+    assert!(matches!(a.phase(), Phase::Ejecting { .. }), "{:?}", a.phase());
+    assert_eq!(a.seat(), 1.0);
+    let frames = (1..200).find(|_| {
+        a.update(1.0 / 60.0);
+        matches!(a.phase(), Phase::Shelf)
+    });
+    assert!(frames.is_some_and(|n| (102..=103).contains(&n)), "the return is not 1.7 s long: {frames:?}");
     run(&mut a, 120);
     assert!(matches!(a.phase(), Phase::Shelf) && !note.exists(), "back, it started again");
+    // Once: the console turned on again opens on the shelf.
+    assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
+
+    // Put in by hand, it is handed over once the case is shut again, not before.
+    a.apply(Action::GbaDown(Btn::A));
+    a.apply(Action::GbaUp(Btn::A));
+    let (mut clicked, mut handed, mut seated) = (None, None, None);
+    for frame in 1..200 {
+        // A slow frame does not make the case jump.
+        let (before, dt) = (a.seat(), if frame == 5 { 0.4 } else { 1.0 / 60.0 });
+        a.update(dt);
+        assert!(a.seat() - before < 0.03, "a jump of {}", a.seat() - before);
+        if a.take_sfx().is_some() {
+            clicked = Some(a.seat());
+        }
+        seated = seated.or((a.seat() >= 1.0).then_some(frame));
+        if a.relaunching() {
+            handed = Some(frame);
+            break;
+        }
+        assert!(!note.exists(), "handed over on the way in");
+    }
+    let (clicked, seated, handed) = (clicked.expect("no click"), seated.unwrap(), handed.expect("never handed over"));
+    assert!((0.7..=slot_ui::CASE_CD_HOME).contains(&clicked), "clicked at {clicked}");
+    assert!((100..=106).contains(&seated), "the way in took {seated} frames");
+    assert!(handed > seated && note.exists());
+    std::fs::remove_file(&note).unwrap();
+
+    // Called back on its way in: it turns round where it is and nothing is handed over.
+    let mut a = App::boot(d.path());
+    run(&mut a, 120);
+    a.apply(Action::Insert);
+    run(&mut a, 60);
+    let caught = a.seat();
+    assert!(caught > 0.3 && caught < 0.9, "{caught}");
+    a.apply(Action::Eject);
+    assert!((a.seat() - caught).abs() < 1e-4, "it jumped from {caught} to {}", a.seat());
+    run(&mut a, 120);
+    assert!(matches!(a.phase(), Phase::Shelf) && !a.relaunching() && !note.exists());
 
     // Nothing in slot plays or draws it: no core, no Studio, no filter of its own.
     assert_eq!(a.selected_cart().map(|c| c.platform), Some(Platform::Port));

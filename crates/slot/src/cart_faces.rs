@@ -6,8 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slot_gfx::{Compositor, TexId};
-use slot_store::Cart;
-use slot_ui::{cart_face_with, cart_interior, shows_interior, CartFace};
+use slot_store::{Cart, Platform};
+use slot_ui::{case_inside, cart_face_with, cart_interior, shows_interior, CartFace};
 
 use crate::app::{App, FaceWant};
 use crate::label_cache::label_art;
@@ -19,7 +19,8 @@ const ON_SCREEN_WAIT: Duration = Duration::from_secs(1);
 
 type Key = (usize, usize);
 
-/// A cart's face and, for a clear GBA cart, the game-coloured inside it is drawn over.
+/// A cart's face and, for a clear GBA cart, the game-coloured inside it is drawn over; for a PC
+/// game's CD case, what it holds.
 type Built = (Key, CartFace, Option<CartFace>);
 
 #[derive(Default)]
@@ -200,7 +201,10 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
         };
         slot_store::header_index::verify(&cart.rom);
         let face = cart_face_with(&cart, label_art(root, &cart));
-        let interior = shows_interior(&cart).then(|| cart_interior(&cart));
+        let interior = match cart.platform {
+            Platform::Port => Some(case_inside(&cart, &face)),
+            _ => shows_interior(&cart).then(|| cart_interior(&cart)),
+        };
         if outbox.send((key, face, interior)).is_err() {
             return;
         }
@@ -210,7 +214,6 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use slot_store::Platform;
 
     fn cart(stem: &str) -> Cart {
         Cart {
