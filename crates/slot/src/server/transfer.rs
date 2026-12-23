@@ -15,6 +15,7 @@ use serde_json::json;
 use super::files::fresh_names;
 use super::overwrite;
 use super::paths::{card_name, resolve, Refused};
+use super::ports;
 use super::space::{Measure, Space, RESERVE};
 use super::{Body, Reply};
 
@@ -264,6 +265,7 @@ pub(super) fn receive_whole(
     measure: Measure,
 ) -> Result<PathBuf, Refused> {
     let dest = resolve(root, segs)?;
+    ports::refuse_write(root, &dest)?;
     let size = body.len();
     if measure(root).largest.is_some_and(|max| size > max) {
         return Err(too_big());
@@ -338,6 +340,7 @@ impl Upload {
         let mut segs = dir.to_vec();
         segs.push(name.clone());
         let dest = resolve(root, &segs)?;
+        ports::refuse_write(root, &dest)?;
         if dest.is_dir() {
             return Err(Refused::new(400, "a folder with that name exists"));
         }

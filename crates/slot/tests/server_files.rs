@@ -477,6 +477,25 @@ fn the_ports_are_read_and_never_written() {
     server.stop();
 }
 
+/// A file sent under the folder's own name would take its place, and the page could not undo it.
+#[test]
+fn a_file_cannot_take_the_place_of_the_ports_folder() {
+    let (d, server) = start();
+    let p = server.port();
+    let games = d.path().join("Games");
+    std::fs::create_dir_all(&games).unwrap();
+    for top in ["/api/roms", "/api/fs/card/Games"] {
+        for name in ["PORTS", "ports"] {
+            let resumed = format!("{top}?upload&name={name}&size=4&offset=0");
+            assert_eq!(call(p, "GET", &resumed, b"").0, 403, "GET {resumed}");
+            assert_eq!(call(p, "POST", &resumed, b"evil").0, 403, "POST {resumed}");
+            assert_eq!(upload(p, top, name, b"evil").0, 403, "{top} {name}");
+        }
+    }
+    assert_eq!(std::fs::read_dir(&games).unwrap().count(), 0, "something was made in Games");
+    server.stop();
+}
+
 #[test]
 fn delete_removes_the_file() {
     let (d, server) = start();

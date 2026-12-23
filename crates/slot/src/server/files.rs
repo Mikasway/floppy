@@ -589,6 +589,7 @@ fn upload(
         let mut segs = dir.to_vec();
         segs.push(name.clone());
         let dest = resolve(root, &segs).map_err(Failure::Refused)?;
+        ports::refuse_write(root, &dest).map_err(Failure::Refused)?;
         let parent = dest.parent().map(Path::to_path_buf).unwrap_or_default();
         if !made_dir {
             fresh_names(&parent).map_err(Failure::Refused)?;
