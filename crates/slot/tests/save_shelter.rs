@@ -520,6 +520,37 @@ fn a_resume_state_still_to_be_copied_outlives_a_power_off() {
     assert_eq!(resume_copies(c.root()), [vec![3; 64]]);
 }
 
+/// Refused for want of a copy of the card's, its save landed: still the newest after a cut.
+#[test]
+fn a_resume_state_waiting_for_a_copy_is_the_newest_after_a_power_off() {
+    let c = Console::new();
+    let (held, card) = c.boot();
+    // Neither written nor set aside: what the card has is not known.
+    for refused in ["resume.state/old", "resume-before.state/old"] {
+        let dir = c.root().join("States/GBA/mgba/Emerald");
+        std::fs::create_dir_all(dir.join(refused)).unwrap();
+    }
+    let state = |v: u8| Resume::Write(vec![v; 64]);
+    held.write(job(c.root(), "Emerald", &[7; 32], state(1)), &card);
+    for state in std::fs::read_dir(c.root().join("States/GBA/mgba/Emerald")).unwrap() {
+        std::fs::remove_dir_all(state.unwrap().path()).unwrap();
+    }
+    persist::write_resume(c.root(), GBA, Core::Mgba, "Emerald", &[2; 64]).unwrap();
+    block(c.root(), "Backups");
+    held.write(job(c.root(), "Emerald", &[8; 32], state(3)), &card);
+    assert_eq!(sav(c.root()), Some(vec![8; 32]));
+    drop(held);
+    let (held, card) = c.boot();
+    let newest = held.resume(GBA, Core::Mgba, "Emerald", &card);
+    assert_eq!(newest, Some(vec![3; 64]));
+    drop(held);
+    unblock(c.root(), "Backups");
+    let (held, _) = c.boot();
+    assert!(held.is_empty());
+    assert_eq!(resume(c.root()), Some(vec![3; 64]));
+    assert_eq!(resume_copies(c.root()), [vec![2; 64]]);
+}
+
 /// What broke the card's file system took its identity too.
 #[test]
 fn a_card_that_lost_its_identity_is_known_by_its_save() {

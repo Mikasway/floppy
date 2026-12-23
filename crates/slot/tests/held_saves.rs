@@ -373,6 +373,24 @@ fn the_next_write_copies_a_resume_state_it_never_saw() {
     }
 }
 
+/// The card is tried again before the game, started from the held one, writes its next.
+#[test]
+fn a_resume_state_the_game_never_saw_is_copied_after_a_retry_too() {
+    for launched in [false, true] {
+        let d = tempfile::tempdir().unwrap();
+        let (held, card) = hold_a_resume_then_send(d.path());
+        assert!(held.retry(&card));
+        if launched {
+            assert_eq!(held.resume(GBA, Core::Mgba, "Emerald", &card), None);
+        }
+        let next = Resume::Write(vec![3; 64]);
+        held.write(job(d.path(), "Emerald", &[1; 32], next), &card);
+        assert_eq!(resume(d.path()), Some(vec![3; 64]));
+        // Started from the card's, the game is that one's own.
+        assert_eq!(kept_resumes(d.path()).contains(&vec![2; 64]), !launched);
+    }
+}
+
 /// The card's could not be read at the time: nothing says which came first, both stay.
 #[test]
 fn a_resume_state_nobody_could_read_is_copied_before_it_is_replaced() {
