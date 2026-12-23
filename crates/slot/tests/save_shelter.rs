@@ -379,6 +379,8 @@ fn a_save_waits_for_its_own_card() {
         assert_eq!(kept(other.root()), vec![vec![7; 32]]);
     }
     unblock(c.root(), "Saves");
+    // As every start makes it: a card without that folder passes for one pulled out.
+    std::fs::create_dir(c.root().join("Saves")).unwrap();
     let (held, _) = c.boot();
     assert!(held.is_empty() && c.files().is_empty());
     assert_eq!(sav(c.root()), Some(vec![7; 32]));
