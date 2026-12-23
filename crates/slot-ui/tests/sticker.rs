@@ -134,6 +134,24 @@ fn inked(pixel: bool, f: &StickerFields) -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// The columns inked on the row of the ready line and the name.
+fn under_the_panel(ink: &[(u32, u32)]) -> Vec<u32> {
+    let on_row = ink.iter().filter(|p| (130..165).contains(&p.1) && p.0 >= 199);
+    on_row.map(|p| p.0).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+}
+
+/// The credits are owed on the sticker itself, not only in the list of its lines.
+#[test]
+fn every_line_of_the_left_column_is_drawn() {
+    for pixel in [false, true] {
+        let rows: std::collections::BTreeSet<u32> =
+            inked(pixel, &fields()).iter().filter(|p| p.0 < 192).map(|p| p.1).collect();
+        let drawn = rows.iter().filter(|y| !rows.contains(&(*y + 1))).count();
+        let owed = slot_ui::head_rows(&fields()).len() + slot_ui::CREDITS.len() + 2;
+        assert_eq!(drawn, owed, "pixel {pixel}");
+    }
+}
+
 fn image(bytes: &[u8]) -> Vec<u8> {
     let mut r = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
     let mut px = vec![0; r.output_buffer_size()];
@@ -156,6 +174,9 @@ fn no_text_leaves_the_sticker_or_runs_into_its_neighbour() {
         "RG WWWWWWWWWWWWWWWW",
     ];
     for pixel in [false, true] {
+        // FLOPPY is short: the widest gap of its row is the one after READY.
+        let row = under_the_panel(&inked(pixel, &StickerFields { model: "", ..fields() }));
+        let ready_end = row.windows(2).max_by_key(|w| w[1] - w[0]).unwrap()[0];
         for model in models {
             let ink = inked(pixel, &StickerFields {
                 battery: Some(100),
@@ -174,13 +195,8 @@ fn no_text_leaves_the_sticker_or_runs_into_its_neighbour() {
             for x in 192..199 {
                 assert!(!ink.iter().any(|p| p.0 == x), "{what}: the credits reach the panel at {x}");
             }
-            // Between the ready line and the name, a clear gap.
-            let mut xs: Vec<u32> =
-                ink.iter().filter(|p| (130..165).contains(&p.1) && p.0 >= 199).map(|p| p.0).collect();
-            xs.sort_unstable();
-            xs.dedup();
-            let gap = xs.windows(2).map(|w| w[1] - w[0]).max().unwrap();
-            assert!(gap >= 8, "{what}: the ready line and the name are {gap} px apart");
+            let next = under_the_panel(&ink).into_iter().find(|x| *x > ready_end).unwrap();
+            assert!(next - ready_end >= 8, "{what}: the name starts {} px after READY", next - ready_end);
         }
     }
 }
