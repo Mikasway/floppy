@@ -55,7 +55,7 @@ In Floppy, every game is a **cartridge on a shelf**: pick it, slide it in, play.
   core, real fast forward.
 - **Screen filters.** Sharp, Crisp, Smooth, Scanlines, CRT, LCD 1x and LCD PSP, full screen or original aspect
   ratio. LCD 1x and LCD PSP work on every console, including Game Boy, GBA and PSP.
-- **In French or English**, your choice. PPSSPP’s menu has its own language setting, French by default.
+- **In French or English**, your choice. PPSSPP uses the same language.
 - **Updates from the console**, straight from this repository.
 
 </details>
@@ -80,7 +80,7 @@ supported today. Other H700 consoles and other screen sizes are planned, not ava
 - An Anbernic RG34XX SP.
 - A microSD card of at least 4 GB for BaseOS, with extra room for your games. One card is enough.
 - A computer and a microSD card reader.
-- At least two games of your own. Floppy does not come with any.
+- At least one game of your own. Floppy does not come with any.
 
 The console has two card slots. **TF1** (also called SD1) takes the BaseOS card. **TF2** (SD2) can take
 a second card, for Floppy and your games. With a single card, everything goes on TF1 and TF2 stays
@@ -127,9 +127,6 @@ Put each game in the folder for its console:
 | Mega Drive, Master System, Game Gear | `Games/MD`, `Games/SMS`, `Games/GG` |
 | PlayStation, PSP | `Games/PS1`, `Games/PSP` |
 
-**Add at least two games.** With only one, Floppy starts it at power on and never shows the shelf: you
-would not be able to reach Wi-Fi or Settings.
-
 Put games directly in these folders and unzip them: Floppy 3.0.4 does not read `.zip` or `.7z` files and
 does not look in subfolders. Accepted formats: `.gb` and `.gbc` for Game Boy and Game Boy Color, `.gba`
 for GBA. For the other consoles, see `LISEZMOI.txt` (in French), at the root of the card.
@@ -147,8 +144,7 @@ A BIOS is a file from the original console. Floppy does not come with any. They 
    TF1 and Floppy in TF2. Turn the console on: Floppy asks for the language, then the time.
 2. The shelf appears. **Left / Right** pick a game, **L1 / R1** switch consoles and **A** starts the game.
 3. In game, **MENU** opens the menu. Hold it to go back to the shelf. On PSP, **MENU** opens PPSSPP’s
-   menu, which is in French by default, even if Floppy is in English. Its last button, *Quitter* (*Exit*
-   in English), takes you back to the shelf. PPSSPP has its own language setting.
+   menu, and its last button, *Exit*, takes you back to the shelf.
 4. On the shelf, **MENU** opens Settings. Connect the console in *System > Wi-Fi*, then run
    *Tools > Fetch Missing Art* to dress up your cartridges.
 
@@ -169,8 +165,6 @@ replace it.
   Floppy has to be on the one in TF2.
 - **The shelf is empty or a game is missing.** Check the folder, the file extension, and that the game is
   not in a `.zip` or a subfolder.
-- **The console always opens the same game and holding MENU does nothing.** There is only one game on the
-  card. Turn it off, add a second one, turn it back on.
 - **A red alarm says the card refuses to write.** Your progress is not being saved. If the screen offers
   it, **SELECT + START** tries to repair the card. If the alarm comes back, copy `Saves/` and `States/`
   to your computer and change cards.
@@ -287,8 +281,8 @@ still wins over this setting.
 - **PSP**: Floppy launches Anbernic’s PPSSPP, included in `System/PPSSPP`. If it cannot start, Floppy moves
   PSP games back to its built-in core. Saves and settings are in `Saves/PSP` (`SAVEDATA`,
   `SYSTEM/ppsspp.ini`), the same ones the core uses: an update does not touch them. In game, you get Floppy’s
-  shortcuts and the filter you chose in Floppy. **MENU** opens PPSSPP’s menu, and its last button, *Quitter*
-  (*Exit* in English), takes you back to Floppy.
+  shortcuts and the filter you chose in Floppy. **MENU** opens PPSSPP’s menu, and its last button, *Exit*,
+  takes you back to Floppy. PPSSPP switches to Floppy’s language each time you start a game.
 
 </details>
 
@@ -326,7 +320,7 @@ its oval shape).
 | **SELECT + R1 / L1** | save / load a state (PSP included) |
 | **SELECT + R2** | fast forward (PS1); on PSP, hold **R2** |
 | **In-game menu** | screen, filters, disc (PS1), rewind, Cheats, Finished… |
-| **MENU** (PSP) | PPSSPP menu; *Quitter* (*Exit* in English) takes you back to Floppy |
+| **MENU** (PSP) | PPSSPP menu; *Exit* takes you back to Floppy |
 
 ## Game art
 
@@ -511,7 +505,7 @@ always opens PPSSPP’s menu.
 
 The prototype, on standalone PPSSPP 1.20.4, has been tested on an RG34XX SP. **MENU** opens Floppy’s
 panel, **Resume** takes you back to the game and **Eject** returns to the selected UMD. The panel
-follows PPSSPP’s language: in French, as in the picture, they read *Reprendre* and *Éjecter*. You can also
+follows Floppy’s language: in French, as in the picture, they read *Reprendre* and *Éjecter*. You can also
 save or load a state there, and open the full PPSSPP menu. This menu is still opt-in. To try it, create
 an empty file named `Config/psp-pause-menu` on the card.
 
@@ -552,8 +546,6 @@ Put your games in `Games/NEOGEO/`. Floppy picks the core from the format.
   the discs.
 - **PSP.** Standalone PPSSPP 1.20.4, built for Floppy, replaces Anbernic’s. On the shelf, the disc fills its UMD
   shell and keeps its full size when you insert it, just like PS1 discs.
-- **PSP in your language.** PPSSPP and Floppy’s PSP panel follow the language you chose in Floppy, French or
-  English.
 
 ## Thank you
 

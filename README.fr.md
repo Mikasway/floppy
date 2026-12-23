@@ -54,8 +54,7 @@ Dans Floppy, chaque jeu est une **cartouche sur une étagère** : tu la choisis,
   second cœur, avance rapide réelle.
 - **Filtres d’image.** Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format d’origine.
   LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
-- **En français**, ou en anglais au choix. Le menu de PPSSPP a son propre réglage de langue, en français au
-  départ.
+- **En français**, ou en anglais au choix. PPSSPP prend la même langue.
 - **Mises à jour depuis la console**, directement depuis ce dépôt.
 
 </details>
@@ -83,7 +82,7 @@ disponibles.
 - Une carte microSD d’au moins 4 Go pour BaseOS, avec de la place en plus pour tes jeux. Une seule
   suffit.
 - Un ordinateur et un lecteur de carte microSD.
-- Au moins deux jeux à toi. Floppy n’en fournit aucun.
+- Au moins un jeu à toi. Floppy n’en fournit aucun.
 
 La console a deux fentes. **TF1** (aussi appelée SD1) reçoit la carte de BaseOS. **TF2** (SD2) peut
 recevoir une seconde carte, pour Floppy et tes jeux. Avec une seule carte, tout va sur TF1 et TF2 reste
@@ -130,9 +129,6 @@ Pose chaque jeu dans le dossier de sa console :
 | Mega Drive, Master System, Game Gear | `Games/MD`, `Games/SMS`, `Games/GG` |
 | PlayStation, PSP | `Games/PS1`, `Games/PSP` |
 
-**Mets au moins deux jeux.** Avec un seul, Floppy le lance dès l’allumage et ne montre pas l’étagère :
-tu n’aurais accès ni au Wi-Fi ni aux Réglages.
-
 Mets les jeux directement dans ces dossiers et décompresse-les : Floppy 3.0.4 ne lit ni les `.zip` ni les
 `.7z`, et ne cherche pas dans les sous-dossiers. Formats acceptés : `.gb` et `.gbc` pour Game Boy et Game
 Boy Color, `.gba` pour GBA. Pour les autres consoles, vois `LISEZMOI.txt`, à la racine de la carte.
@@ -172,8 +168,6 @@ nouveau zip par-dessus. Tes jeux, tes sauvegardes et tes réglages restent. Ne r
   Avec deux, Floppy doit être sur celle de TF2.
 - **L’étagère est vide ou un jeu manque.** Vérifie le dossier, l’extension du fichier, et que le jeu
   n’est ni dans un `.zip` ni dans un sous-dossier.
-- **La console ouvre toujours le même jeu et MENU maintenu ne fait rien.** Il n’y a qu’un jeu sur la
-  carte. Éteins, ajoute-en un second, rallume.
 - **Une alarme rouge dit que la carte refuse d’écrire.** Ta progression n’est pas enregistrée. Si
   l’écran le propose, **SELECT + START** tente de réparer la carte. Si l’alarme revient, copie `Saves/`
   et `States/` sur ton ordinateur et change de carte.
@@ -292,7 +286,7 @@ Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
   repasse les jeux PSP sur son cœur intégré. Les sauvegardes et les réglages sont dans `Saves/PSP`
   (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que ceux du cœur : une mise à jour n’y touche pas. En jeu, tu
   retrouves les raccourcis de Floppy et le filtre choisi dans Floppy. **MENU** ouvre le menu de PPSSPP, dont
-  le dernier bouton, *Quitter*, ramène à Floppy.
+  le dernier bouton, *Quitter*, ramène à Floppy. PPSSPP prend la langue de Floppy à chaque lancement d’un jeu.
 
 </details>
 
@@ -518,9 +512,9 @@ Si tu l’actives, un panneau de Floppy prend la place du menu de PPSSPP sur la 
 <summary><b>Voir le prototype</b></summary>
 
 Le prototype sur PPSSPP 1.20.4 autonome a été testé sur RG34XX SP. **MENU** ouvre le panneau
-Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné. On peut aussi y
-sauvegarder ou charger un état et ouvrir le menu complet de PPSSPP. Ce menu reste en option. Pour
-l’essayer, crée un fichier vide `Config/psp-pause-menu` sur la carte.
+Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné. Le panneau
+suit la langue de Floppy. On peut aussi y sauvegarder ou charger un état et ouvrir le menu complet de
+PPSSPP. Ce menu reste en option. Pour l’essayer, crée un fichier vide `Config/psp-pause-menu` sur la carte.
 
 <p align="center"><img src=".github/resources/pixel/psp-menu.png" alt="Menu PSP Floppy sur RG34XX SP, avec Reprendre et Éjecter" width="360"></p>
 
@@ -559,8 +553,6 @@ Place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   le même dossier que les disques.
 - **PSP.** PPSSPP 1.20.4 autonome, compilé pour Floppy, remplace celui d’Anbernic. Sur l’étagère, le disque remplit sa
   coque UMD et garde sa taille entière quand tu l’insères, comme les disques PS1.
-- **PSP dans ta langue.** PPSSPP et le panneau PSP de Floppy suivent la langue choisie dans Floppy, français
-  ou anglais.
 
 ## Merci
 
