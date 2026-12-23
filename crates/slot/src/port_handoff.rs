@@ -25,9 +25,10 @@ pub fn note(game: &Path, volume: u8) -> String {
 
 /// Whether BaseOS runs its udevd (1.6.0 does, 1.5.5 does not). Without it gptokeyb's SDL takes
 /// the console's buttons for a keyboard: the game would start and answer no button, not even
-/// the ones that quit it.
+/// the ones that quit it. The sign is the lock it takes at every start, on a /run emptied at every
+/// boot: it opens no `udev/control`, and psp.sh writes entries in `udev/data` too.
 pub fn pad_is_told(run: &Path) -> bool {
-    run.join("udev/control").exists()
+    run.join("udev/baseos-udevd.lock").exists()
 }
 
 #[cfg(test)]
