@@ -1866,6 +1866,62 @@ mod tests {
         assert_eq!(resume(&root), Some(vec![4; 64]));
     }
 
+    /// TEMP: each start of a card whose identity cannot be read.
+    #[test]
+    fn temp_a_game_goes_on_from_its_own_state_at_each_start() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("card");
+        let (held, card) = started_then_sent(d.path());
+        assert!(held.retry(&card));
+        held.set_ahead(GBA, Core::Mgba, "Emerald", true);
+        held.shelter();
+        drop(held);
+        let id = root.join("Config/card-id.txt");
+        std::fs::remove_file(&id).unwrap();
+        std::fs::create_dir(&id).unwrap();
+        let mut loaded = Vec::new();
+        for state in [10, 11, 12] {
+            let (held, card) = started(d.path());
+            let from = held.resume(GBA, Core::Mgba, "Emerald", &card);
+            assert_eq!(from, None);
+            loaded.push(match held.ahead(GBA, Core::Mgba, "Emerald") {
+                true => None,
+                false => resume(&root).map(|s| s[0]),
+            });
+            held.write(job(&root, 1, Resume::Write(vec![state; 64])), &card);
+        }
+        assert_eq!(loaded, [None, Some(10), Some(11)]);
+    }
+
+    /// Pulled out, the folder it was on may hold a file of the same name: the alarm stays.
+    #[test]
+    fn a_file_in_the_folder_a_card_was_mounted_on_does_not_end_its_alarm() {
+        for file in [File::Sav, File::Resume(Core::Mgba)] {
+            let d = tempfile::tempdir().unwrap();
+            let (root, away) = (d.path().join("card"), d.path().join("away"));
+            std::fs::create_dir_all(root.join("Config")).unwrap();
+            persist::write_sav(&root, GBA, "Emerald", &[1; 32]).unwrap();
+            send(&root, 1);
+            let (held, card) = started(d.path());
+            let e = std::io::Error::other("no answer");
+            held.was_read(&root, GBA, "Emerald", file, Err(&e), &card);
+            std::fs::rename(&root, &away).unwrap();
+            for left in [false, true] {
+                std::fs::create_dir_all(root.join("Saves")).unwrap();
+                if left {
+                    persist::write_sav(&root, GBA, "Emerald", &[9; 32]).unwrap();
+                    send(&root, 9);
+                }
+                held.read_again(None, &card);
+                assert!(held.unread(), "{file:?}, left {left}");
+            }
+            std::fs::remove_dir_all(&root).unwrap();
+            std::fs::rename(&away, &root).unwrap();
+            held.read_again(None, &card);
+            assert!(!held.unread());
+        }
+    }
+
     /// The game was still opening with the state it had read when another was sent.
     #[test]
     fn a_state_sent_while_the_game_opens_is_not_the_one_it_read() {

@@ -359,7 +359,14 @@ impl Shelter {
                 // This very card's, as far as can be told: a copy too many costs less. Not that
                 // the state is too old: this file stays, and would say it of the next ones too.
                 if (self.card.is_none() || contested) && self.goes_with_the_card(&kept) {
-                    kept.ahead.clear();
+                    if let Kind::Unseen(core) = kept.kind {
+                        let name = format!("States/{}/{}/{}/resume.state", kept.platform.dir_name(), core.as_str(), kept.stem);
+                        let from = self.root.join(&name);
+                        let (all, _) = save_backup::copies(&self.root, save_backup::BACKUPS, &name);
+                        if all.iter().any(|c| save_backup::same_file(&from, &c.path).unwrap_or(false)) {
+                            kept.ahead.clear();
+                        }
+                    }
                     out.kept.push(kept);
                 }
                 return true;

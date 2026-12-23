@@ -50,9 +50,18 @@ impl Console {
     }
 
     fn files(&self) -> Vec<PathBuf> {
+        self.files_as("save")
+    }
+
+    /// The states still to be copied.
+    fn words(&self) -> Vec<PathBuf> {
+        self.files_as("unseen")
+    }
+
+    fn files_as(&self, ext: &str) -> Vec<PathBuf> {
         std::fs::read_dir(self.place().dir).map_or(Vec::new(), |d| {
             d.map(|e| e.unwrap().path())
-                .filter(|p| p.extension().is_some_and(|e| e == "save"))
+                .filter(|p| p.extension().is_some_and(|e| e == ext))
                 .collect()
         })
     }
@@ -1072,11 +1081,63 @@ fn a_state_to_copy_that_keeps_its_old_name_closes_nothing() {
     std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
     ROOM.store(false, Ordering::SeqCst);
     let (held, card) = boot(&place, c.root());
+    assert_eq!(c.words().len(), 1, "gone with nothing in its place");
     ROOM.store(true, Ordering::SeqCst);
     block(c.root(), "Saves");
     held.write(job(c.root(), "Ruby", &[8; 32], Resume::Keep), &card);
     assert_ne!(held.failing().unwrap().1, "don't turn off");
     assert_eq!(c.files().len(), 1);
+    assert_eq!(c.words().len(), 1, "both names kept");
+}
+
+/// Makes the file one that is there and does not read, while what this gives is held.
+#[cfg(windows)]
+fn unreadable(path: &Path) -> std::fs::File {
+    let file = std::fs::File::options().read(true).write(true).open(path);
+    let file = file.unwrap();
+    file.lock().unwrap();
+    file
+}
+
+#[cfg(unix)]
+fn unreadable(path: &Path) -> std::fs::File {
+    use std::os::unix::fs::PermissionsExt;
+    let file = std::fs::File::open(path).unwrap();
+    file.set_permissions(std::fs::Permissions::from_mode(0o000))
+        .unwrap();
+    file
+}
+
+/// Which state was to be copied is not known any more: it is said, and once.
+#[test]
+fn a_state_to_copy_that_does_not_read_is_said_once() {
+    for again in [false, true] {
+        let c = Console::new();
+        let (held, card) = c.boot();
+        let e = std::io::Error::other("no answer");
+        held.read_resume(c.root(), GBA, Core::Mgba, "Emerald", Err(&e), &card);
+        drop(held);
+        let word = c.words().remove(0);
+        let (_, opened) = Shelter::open(&c.place(), c.root());
+        assert_eq!(opened.kept.len(), 1);
+        let guard = unreadable(&word);
+        if std::fs::read(&word).is_ok() {
+            // Nothing is unreadable to root.
+            return;
+        }
+        let (mut shelter, unread) = Shelter::open(&c.place(), c.root());
+        assert!(unread.kept.is_empty());
+        assert_eq!(unread.missing.len(), 1);
+        assert_eq!(unread.missing[0].cause, "copy unreadable");
+        drop(guard);
+        let kept = if again { opened.kept } else { Vec::new() };
+        assert_eq!(shelter.keep(&kept), vec![true; kept.len()]);
+        let (_, opened) = Shelter::open(&c.place(), c.root());
+        assert!(opened.missing.is_empty(), "said again at each start");
+        assert_eq!(opened.kept.len(), kept.len());
+        let all = std::fs::read_dir(c.place().dir).unwrap().count();
+        assert_eq!(all, kept.len(), "in the place of a damaged save");
+    }
 }
 
 /// 1 MiB left to slot beside 13 MiB of another card's.
