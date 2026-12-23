@@ -242,7 +242,7 @@ const COUNTER_TAIL: u32 = 16;
 const PIXEL_COUNTER_TAIL: u32 = 12;
 /// On either side of the slash in the pixel style: close, as every pixel the counter takes is
 /// taken twice from the series header beside it.
-const SLASH_GAP: u32 = 6;
+const SLASH_GAP: u32 = 4;
 /// The count in white over its black shadow, down and right of it, as the series header's name.
 const COUNT_INK: [u8; 3] = [0xff, 0xff, 0xff];
 const COUNT_SHADOW: i32 = 2;
