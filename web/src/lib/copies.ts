@@ -5,7 +5,7 @@ import { fileExt, formatDate, formatSize } from '@/lib/format'
 import type { ConfirmOptions } from '@/lib/confirm'
 import { RESUME_STAMP } from '@/lib/states'
 
-const ORIGINS = ['web', 'load', 'restore', 'console', 'sync'] satisfies (keyof typeof en.origin)[]
+const ORIGINS = ['web', 'load', 'link', 'restore', 'console', 'sync'] satisfies (keyof typeof en.origin)[]
 
 export const copyDate = (copy: GameCopy) => formatDate(copy.time * 1000)
 
