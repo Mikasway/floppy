@@ -434,8 +434,8 @@ pub fn toast_face_text(toast: Toast, said: &str) -> CartFace {
     let layout = layout_for(font, toast, said);
     let tall = s.h * layout.lines.len().max(1) as u32;
     let (mut cov, tinted) = match icon {
-        Some(icon) => beside(icon, font, &layout, s.w, tall),
-        None => (text::coverage(s.w, tall, &layout), 0..0),
+        Some(icon) => beside(icon, font, &layout, s.w, s.h),
+        None => (rows(s.w, s.h, &layout), 0..0),
     };
     if let Some(detail) = toast.detail() {
         cov.extend(detail_line(font, detail));
@@ -507,20 +507,38 @@ fn detail_line(font: &fontdue::Font, detail: &str) -> Vec<u8> {
     text::coverage(ALARM_W, DETAIL_H, &layout)
 }
 
+/// Each line in a row of its own, `row_h` tall: an accent never meets the line above it.
+fn rows(w: u32, row_h: u32, layout: &text::Layout) -> Vec<u8> {
+    layout
+        .lines
+        .iter()
+        .flat_map(|line| {
+            let one = text::Layout {
+                lines: vec![line.clone()],
+                px: layout.px,
+                tracking: layout.tracking,
+                lettering: layout.lettering,
+            };
+            text::coverage(w, row_h, &one)
+        })
+        .collect()
+}
+
 fn beside(
     (icon, iw, ih): (Vec<u8>, u32, u32),
     font: &fontdue::Font,
     layout: &text::Layout,
     w: u32,
-    h: u32,
+    row_h: u32,
 ) -> (Vec<u8>, std::ops::Range<u32>) {
+    let h = row_h * layout.lines.len() as u32;
     let set = layout
         .lines
         .iter()
         .map(|l| lettering::width(font, layout, l))
         .fold(0.0, f32::max);
     let tw = (set.ceil() as u32 + 2).min(w.saturating_sub(iw + ICON_GAP));
-    let words = text::coverage(tw, h, layout);
+    let words = rows(tw, row_h, layout);
     let left = w.saturating_sub(iw + ICON_GAP + tw) / 2;
     let mut cov = vec![0u8; (w * h) as usize];
     let top = h.saturating_sub(ih) / 2;

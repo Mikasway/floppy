@@ -303,15 +303,7 @@ fn legends_follow_the_screen() {
         vec![Legend::Back, Legend::Change, Legend::Reset, Legend::Hex]
     );
     s.press(Btn::Y);
-    assert_eq!(
-        s.legends(),
-        vec![
-            Legend::Back,
-            Legend::Move,
-            Legend::ChangeVertical,
-            Legend::Reset
-        ]
-    );
+    assert_eq!(s.legends(), vec![Legend::Back, Legend::Reset]);
 }
 
 #[test]

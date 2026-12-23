@@ -153,7 +153,7 @@ fn chips_render() {
 }
 
 #[test]
-fn custom_and_hex_render_on_the_closed_bar() {
+fn custom_and_hex_render() {
     let Some((_d, mut f, mut c, _s)) = setup() else {
         return;
     };

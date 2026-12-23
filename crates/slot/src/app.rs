@@ -9828,6 +9828,10 @@ impl App {
     }
 
     fn draw_menu_footer(&self, out: &mut Vec<Draw>) {
+        // An open keyboard has the strip, with its own legends.
+        if self.keyboard.is_some() {
+            return;
+        }
         let carousel = matches!(self.phase, Phase::QuickMenu { .. } | Phase::About);
         let dy = if carousel {
             0.0
@@ -13093,16 +13097,6 @@ impl App {
             let legends = legends[usize::from(self.light())];
             self.draw_side_legend(legends[legend], false, self.legend_y(), out);
             if legend == 0 {
-                // The choice: the pick between the two kinds in the middle, A to start on the right.
-                let (tex, w) = legends[1];
-                out.push(Draw::Tex {
-                    x: ((self.canvas().w - w as f32) / 2.0).round(),
-                    y: self.legend_y(),
-                    w: w as f32,
-                    h: MOUTH_H,
-                    tex,
-                    alpha: 1.0,
-                });
                 self.draw_side_legend(legends[5], true, self.legend_y(), out);
             }
             if self.fetch_can_skip() {
@@ -13204,6 +13198,21 @@ impl App {
             });
             self.draw_fetch_text(2 + i, x + w / 2.0, TOP + h + 16.0, out);
         }
+        // The pad that picks, level with the two names and between them.
+        let (Some(legends), Some(&(_, _, name_h))) = (self.fetch_legends, self.fetch_text.get(2))
+        else {
+            return;
+        };
+        let (tex, w) = legends[usize::from(self.light())][1];
+        let name_y = TOP + faces[0].2 as f32 * SCALE + 16.0;
+        out.push(Draw::Tex {
+            x: self.canvas().centred(w as f32).round(),
+            y: (name_y + name_h as f32 / 2.0 - slot_ui::LEGEND_INK_MID).round(),
+            w: w as f32,
+            h: MOUTH_H,
+            tex,
+            alpha: 1.0,
+        });
     }
 
     fn draw_fetch_scene(&self, scene: &ArtScene, out: &mut Vec<Draw>) {

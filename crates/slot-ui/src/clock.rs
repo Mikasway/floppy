@@ -63,6 +63,14 @@ const MONTHS_FR: [&str; 12] = [
     "JANV", "FÉVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOÛT", "SEPT", "OCT", "NOV", "DÉC",
 ];
 
+/// The parts of a date in the order the language says them.
+fn date_order() -> &'static [Part] {
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Fr => &[Part::Day, Part::Month, Part::Year],
+        crate::i18n::Lang::En => &[Part::Month, Part::Day, Part::Year],
+    }
+}
+
 fn month_name(month: i64) -> &'static str {
     let names = match crate::i18n::lang() {
         crate::i18n::Lang::Fr => &MONTHS_FR,
@@ -231,7 +239,7 @@ impl ClockPicker {
 
     fn parts(&self) -> &'static [Part] {
         match (self.row(), self.clock_24h) {
-            (ClockRow::Date, _) => &[Part::Month, Part::Day, Part::Year],
+            (ClockRow::Date, _) => date_order(),
             (ClockRow::Time, true) => &[Part::Hour, Part::Minute],
             (ClockRow::Time, false) => &[Part::Hour, Part::Minute, Part::Meridiem],
             _ => &[],
@@ -351,13 +359,21 @@ impl ClockPicker {
                 }
                 .into(),
             )],
-            ClockRow::Date => vec![
-                (Some(Part::Month), month_name(self.month).into()),
-                (None, " ".into()),
-                (Some(Part::Day), self.day.to_string()),
-                (None, " ".into()),
-                (Some(Part::Year), self.year.to_string()),
-            ],
+            ClockRow::Date => {
+                let mut v = Vec::new();
+                for part in date_order() {
+                    if !v.is_empty() {
+                        v.push((None, " ".into()));
+                    }
+                    let said = match part {
+                        Part::Month => month_name(self.month).into(),
+                        Part::Day => self.day.to_string(),
+                        _ => self.year.to_string(),
+                    };
+                    v.push((Some(*part), said));
+                }
+                v
+            }
             ClockRow::Time => {
                 let hour = match self.clock_24h {
                     true => format!("{:02}", self.hour),

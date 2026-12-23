@@ -375,9 +375,6 @@ msgstr ""
 msgid "Download kept failing"
 msgstr ""
 
-msgid "End Link"
-msgstr ""
-
 msgid "Enter Password"
 msgstr ""
 
@@ -642,9 +639,6 @@ msgstr ""
 msgid "Mix"
 msgstr ""
 
-msgid "Move"
-msgstr ""
-
 msgid "Multi-file ROMs are not supported"
 msgstr ""
 
@@ -756,9 +750,6 @@ msgstr ""
 msgid "Percentage"
 msgstr ""
 
-msgid "Pick"
-msgstr ""
-
 msgid "Picture: 4:3"
 msgstr ""
 
@@ -868,6 +859,9 @@ msgid "SD card repaired"
 msgstr ""
 
 msgid "SP Screen"
+msgstr ""
+
+msgid "SETUP"
 msgstr ""
 
 msgid "Scale"
@@ -1083,7 +1077,7 @@ msgstr ""
 msgid "Time"
 msgstr ""
 
-msgid "To unlock, hold START, SELECT, L2 and R2"
+msgid "To unlock: START, SELECT, L2 and R2"
 msgstr ""
 
 msgid "Tools"
@@ -1308,7 +1302,7 @@ msgstr ""
 msgid "expired"
 msgstr ""
 
-msgid "while turning on."
+msgid "held while turning on."
 msgstr ""
 
 msgid "Pan"
@@ -1369,6 +1363,9 @@ msgid "Link a Console"
 msgstr ""
 
 msgid "Enter a Code"
+msgstr ""
+
+msgid "Unlink"
 msgstr ""
 
 msgid "Unlink This Console"
