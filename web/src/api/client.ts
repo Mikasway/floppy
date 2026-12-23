@@ -333,6 +333,31 @@ export async function deleteGameState(game: GameRef, core: string, stamp: string
   await askGame(game, statePath(core, stamp), {}, { method: 'DELETE' })
 }
 
+/** What a save or a state was before something took its place, kept by the console. */
+export interface GameCopy {
+  id: string
+  kind: 'save' | 'state'
+  /** What took its place. The console may know more of them than the page. */
+  origin: string
+  file: string
+  /** In seconds. */
+  time: number
+  size: number
+  /** For a state, the name of its core and its date or `resume`. */
+  core?: string
+  stamp?: string
+}
+
+/** `complete` is false when the console could not read them all. */
+export async function listGameCopies(game: GameRef): Promise<{ copies: GameCopy[]; complete: boolean }> {
+  return (await askGame(game, '/copies')).json()
+}
+
+/** `changed` is false when the copy was already what the game has. `resumeCores` had their resume state set aside. */
+export async function giveBackCopy(game: GameRef, id: string): Promise<{ changed: boolean; resumeCores: string[] }> {
+  return (await askGame(game, '/copies', { id }, { method: 'POST' })).json()
+}
+
 export async function listFiles(resource: string, ...subpath: (string | undefined)[]): Promise<ListResponse> {
   const res = await accepted(await request(buildPath(resource, ...subpath)))
   return res.json()

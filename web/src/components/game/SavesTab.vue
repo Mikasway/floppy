@@ -8,10 +8,11 @@ import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { confirm } from '@/lib/confirm'
 import { formatSize, formatRelativeTime as formatWhen } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
+import GameCopies from '@/components/game/GameCopies.vue'
 import { saveWarning } from '@/lib/saveWarning'
 import { Save, Upload, Download, Trash2, TriangleAlert } from 'lucide-vue-next'
 
-const props = defineProps<{ game: GameRef }>()
+const props = defineProps<{ game: GameRef; version?: number }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 
@@ -27,16 +28,31 @@ const isActive = ref(true)
 onActivated(() => { isActive.value = true })
 onDeactivated(() => { isActive.value = false })
 
-async function load() {
-  loading.value = true
+let lastLoad = 0
+
+/** `silent` leaves the list on screen while it is read again, and when it cannot be: what is below does not move. */
+async function load(silent = false) {
+  const mine = ++lastLoad
+  if (!silent) loading.value = true
   error.value = null
   try {
-    entries.value = await listGameSaves(props.game)
+    const found = await listGameSaves(props.game)
+    if (mine === lastLoad) entries.value = found
   } catch {
-    error.value = t('game.loadSavesFailed')
+    if (mine !== lastLoad) return
+    if (silent) uploadError.value = t('game.loadSavesFailed')
+    else error.value = t('game.loadSavesFailed')
   } finally {
-    loading.value = false
+    if (mine === lastLoad) loading.value = false
   }
+}
+
+/** The save is another one: what was said of the one before no longer stands. */
+async function onGivenBack() {
+  warning.value = null
+  uploadError.value = ''
+  await load(true)
+  emit('changed')
 }
 
 async function picked(event: Event) {
@@ -81,7 +97,7 @@ async function onDelete(f: GameFile) {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <template>
@@ -107,7 +123,7 @@ onMounted(load)
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('common.loading') }}</p>
     <div v-else-if="error" class="py-8 text-center space-y-2">
       <p class="text-destructive">{{ error }}</p>
-      <Button variant="outline" size="sm" @click="load">{{ $t('common.retry') }}</Button>
+      <Button variant="outline" size="sm" @click="load()">{{ $t('common.retry') }}</Button>
     </div>
     <p v-else-if="!entries.length" class="text-base text-foreground/75 py-8 text-center">{{ $t('game.noSaves') }}</p>
 
@@ -146,5 +162,7 @@ onMounted(load)
         </div>
       </div>
     </div>
+
+    <GameCopies :game="game" kind="save" :version="version" @given-back="onGivenBack" />
   </div>
 </template>

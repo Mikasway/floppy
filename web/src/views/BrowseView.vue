@@ -77,6 +77,22 @@ const subpath = computed<string[]>(() => {
 })
 
 const apiSegments = computed(() => [props.tag, ...subpath.value].filter(Boolean) as string[])
+
+/**
+ * The folder on screen. A change is for the one that was open when the user asked for it: another
+ * may be opened before the change is over, with a file of the same name.
+ */
+const here = () => ({ page: route.name, resource: props.resource, segments: apiSegments.value })
+type Place = ReturnType<typeof here>
+const keyOf = (place: Place) => [place.resource, ...place.segments].join('/')
+/** What went wrong there, with its place when another folder is on screen. */
+const saidOf = (place: Place, name: string, said: string) =>
+  (isShown(place) ? said : `${[...place.segments.slice(props.tag ? 1 : 0), name].join('/')} · ${said}`)
+/** A folder of that place, or one below it, is on screen: it is no longer where the page thinks. */
+const isInside = (place: Place, name: string) =>
+  place.page === route.name && `${keyOf(here())}/`.startsWith(`${keyOf(place)}/${name}/`)
+const isShown = (place: Place) => place.page === route.name && keyOf(place) === keyOf(here())
+
 const atCardRoot = computed(() => props.resource === 'fs' && apiSegments.value.length <= 1)
 
 const resourceLabel = computed(() => {
@@ -192,6 +208,7 @@ function triggerUpload() {
 async function doUpload(files: globalThis.File[]) {
   if (!files.length || uploading.value) return
 
+  const to = here()
   uploading.value = true
   uploadWaiting.value = false
   uploadError.value = ''
@@ -221,8 +238,8 @@ async function doUpload(files: globalThis.File[]) {
       uploadQueue.value[i]!.status = 'uploading'
 
       const { promise, abort } = uploadFiles(
-        props.resource,
-        apiSegments.value,
+        to.resource,
+        to.segments,
         [file],
         {
           onProgress: (pct) => { uploadProgress.value = pct },
@@ -243,16 +260,16 @@ async function doUpload(files: globalThis.File[]) {
         } else {
           uploadQueue.value[i]!.status = 'failed'
           lost = isLost(e)
-          uploadError.value = uploadErrorText(e, t('fileSlot.uploadFailed'))
+          uploadError.value = saidOf(to, file.name, uploadErrorText(e, t('fileSlot.uploadFailed')))
         }
         break
       } finally {
         abortUpload.value = null
       }
     }
-    uploadResult.value = uploaded
+    if (isShown(to)) uploadResult.value = uploaded
     // With the console gone, reloading would leave for the login page and hide why.
-    if (uploaded.length && !lost && !(uploadCancelled.value && uploadWaiting.value)) await reload()
+    if (uploaded.length && isShown(to) && !lost && !(uploadCancelled.value && uploadWaiting.value)) await reload()
   } catch (e) {
     uploadError.value = uploadErrorText(e, t('fileSlot.uploadFailed'))
   } finally {
@@ -268,6 +285,7 @@ function cancelUpload() {
 }
 
 async function handleDelete(entry: FileEntry) {
+  const from = here()
   const title = entry.type === 'dir'
     ? t('browse.deleteFolderConfirm', { name: entry.name })
     : t('browse.deleteFileConfirm', { name: entry.name })
@@ -275,30 +293,53 @@ async function handleDelete(entry: FileEntry) {
   deleting.value = entry.name
   listError.value = ''
   try {
-    await deleteFile(props.resource, ...apiSegments.value, entry.name)
-    gone(entry.name)
+    await deleteFile(from.resource, ...from.segments, entry.name)
     refreshFree()
+    if (isInside(from, entry.name)) return await reload()
+    if (!isShown(from)) return
+    gone(entry.name)
     await reload()
   } catch (e) {
     const said = uploadErrorText(e, t('fileSlot.deleteFailed'))
     // Refused because it is gone already: the list shows it.
-    await reload()
-    failedInList(said)
+    if (isShown(from)) await reload()
+    failedInList(saidOf(from, entry.name, said))
   } finally {
     deleting.value = null
   }
 }
 
 async function handleDownload(name: string) {
+  const from = here()
   downloading.value = name
   listError.value = ''
   try {
     await downloadToDisk(props.resource, [...apiSegments.value, name], name)
   } catch (e) {
-    failedInList(uploadErrorText(e, t('fileSlot.downloadFailed')))
+    failedInList(saidOf(from, name, uploadErrorText(e, t('fileSlot.downloadFailed'))))
   } finally {
     downloading.value = null
   }
+}
+
+/** The panel to move or rename an entry, below a list that may be long. */
+const panel = ref<HTMLElement>()
+/** The button that opened it. */
+let opener: HTMLElement | undefined
+/** A move or a rename is on its way: a second press sends nothing. */
+const moving = ref(false)
+
+async function showPanel() {
+  await nextTick()
+  panel.value?.scrollIntoView({ block: 'nearest' })
+  panel.value?.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true })
+}
+
+/** Closed by the user, who goes back to the entry it was for. */
+function leavePanel() {
+  cancelMove()
+  cancelRename()
+  opener?.focus()
 }
 
 let lastMoveLoad = 0
@@ -321,12 +362,18 @@ async function loadMoveFolders() {
   }
 }
 
-async function startMove(name: string) {
+async function startMove(name: string, button?: HTMLElement) {
+  opener = button
   renamingEntry.value = null
   movingEntry.value = name
   moveBrowsePath.value = [...subpath.value]
   moveError.value = ''
+  await showPanel()
   await loadMoveFolders()
+  // Its folders make it taller. The user may have gone elsewhere in the page meanwhile.
+  const seen = (panel.value?.getBoundingClientRect().top ?? Infinity) < window.innerHeight
+  await nextTick()
+  if (seen) panel.value?.scrollIntoView({ block: 'nearest' })
 }
 
 function cancelMove() {
@@ -352,26 +399,41 @@ async function moveBrowseToRoot() {
 }
 
 async function confirmMove() {
-  if (!movingEntry.value) return
-  const fromSegments = [...apiSegments.value, movingEntry.value]
+  const name = movingEntry.value
+  if (!name || moving.value) return
+  const from = here()
   const destRoot = props.resource === 'fs' ? [] : [props.tag]
-  const destPath = [...destRoot, ...moveBrowsePath.value, movingEntry.value].filter(Boolean).join('/')
+  const destPath = [...destRoot, ...moveBrowsePath.value, name].filter(Boolean).join('/')
+  const to = { ...from, segments: [props.tag, ...moveBrowsePath.value].filter(Boolean) as string[] }
+  moving.value = true
   try {
-    await moveFile(props.resource, fromSegments, destPath)
-    listError.value = ''
-    if (moveBrowsePath.value.join('/') !== subpath.value.join('/')) gone(movingEntry.value)
-    cancelMove()
-    await reload()
+    await moveFile(from.resource, [...from.segments, name], destPath)
+    if (isShown(from)) {
+      listError.value = ''
+      if (keyOf(to) !== keyOf(from)) gone(name)
+      if (movingEntry.value === name) cancelMove()
+      await reload()
+    } else if (isShown(to) || isInside(from, name)) {
+      // Opened before the file was there, or before it went.
+      await reload()
+    }
   } catch (e) {
-    moveError.value = uploadErrorText(e, t('browse.moveFailed'))
+    const said = uploadErrorText(e, t('browse.moveFailed'))
+    // Its panel may be closed, or be for another entry.
+    if (isShown(from) && movingEntry.value === name) moveError.value = said
+    else failedInList(saidOf(from, name, said))
+  } finally {
+    moving.value = false
   }
 }
 
-function startRename(name: string) {
+function startRename(name: string, button?: HTMLElement) {
+  opener = button
   movingEntry.value = null
   renamingEntry.value = name
   renameValue.value = name
   renameError.value = ''
+  return showPanel()
 }
 
 function cancelRename() {
@@ -381,21 +443,28 @@ function cancelRename() {
 }
 
 async function confirmRename() {
-  if (!renamingEntry.value || !renameValue.value.trim()) return
-  if (renameValue.value.trim() === renamingEntry.value) { cancelRename(); return }
-  const fromSegments = [...apiSegments.value, renamingEntry.value]
+  const old = renamingEntry.value
+  const name = renameValue.value.trim()
+  if (!old || !name || moving.value) return
+  if (name === old) { cancelRename(); return }
+  const from = here()
   const destRoot = props.resource === 'fs' ? [] : [props.tag]
-  const destPath = [...destRoot, ...subpath.value, renameValue.value.trim()].filter(Boolean).join('/')
+  const destPath = [...destRoot, ...subpath.value, name].filter(Boolean).join('/')
+  moving.value = true
   try {
-    await moveFile(props.resource, fromSegments, destPath)
+    await moveFile(from.resource, [...from.segments, old], destPath)
+    if (isInside(from, old)) return await reload()
+    if (!isShown(from)) return
     listError.value = ''
-    const from = renamingEntry.value
-    const name = renameValue.value.trim()
-    entries.value = entries.value.map(e => (e.name === from ? { ...e, name } : e))
-    cancelRename()
+    entries.value = entries.value.map(e => (e.name === old ? { ...e, name } : e))
+    if (renamingEntry.value === old) cancelRename()
     await reload()
   } catch (e) {
-    renameError.value = uploadErrorText(e, t('browse.renameFailed'))
+    const said = uploadErrorText(e, t('browse.renameFailed'))
+    if (isShown(from) && renamingEntry.value === old) renameError.value = said
+    else failedInList(saidOf(from, old, said))
+  } finally {
+    moving.value = false
   }
 }
 
@@ -415,22 +484,31 @@ async function handleCreateFolder() {
   const name = newFolderName.value.trim()
   if (!name) return
 
+  const inside = here()
   creatingFolder.value = true
   newFolderError.value = ''
   try {
-    await createFolder(props.resource, ...apiSegments.value, name)
-    newFolderName.value = ''
-    showNewFolder.value = false
-    openFolder(name)
+    await createFolder(inside.resource, ...inside.segments, name)
+    if (isShown(inside)) openFolder(name)
   } catch (e) {
-    newFolderError.value = uploadErrorText(e, t('browse.newFolderFailed'))
+    const said = uploadErrorText(e, t('browse.newFolderFailed'))
+    if (isShown(inside) && showNewFolder.value) newFolderError.value = said
+    else failedInList(saidOf(inside, name, said))
   } finally {
     creatingFolder.value = false
   }
 }
 
-watch(() => route.query.path, () => {
+watch(() => keyOf(here()), () => {
   listError.value = ''
+  cancelMove()
+  cancelRename()
+  showNewFolder.value = false
+  newFolderName.value = ''
+  if (!uploading.value) {
+    uploadResult.value = []
+    uploadError.value = ''
+  }
   load()
 })
 
@@ -583,7 +661,7 @@ onMounted(() => load())
             v-if="!(entry.type === 'dir' && atCardRoot)"
             class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-accent hover:bg-accent/10 transition-colors"
             :title="$t('common.rename')"
-            @click.stop="startRename(entry.name)"
+            @click.stop="startRename(entry.name, $event.currentTarget as HTMLElement)"
           >
             <Pencil class="h-3.5 w-3.5" />
           </button>
@@ -591,7 +669,7 @@ onMounted(() => load())
             v-if="props.resource !== 'wallpapers' && !(entry.type === 'dir' && atCardRoot)"
             class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-accent hover:bg-accent/10 transition-colors"
             :title="$t('common.move')"
-            @click.stop="startMove(entry.name)"
+            @click.stop="startMove(entry.name, $event.currentTarget as HTMLElement)"
           >
             <MoveRight class="h-3.5 w-3.5" />
           </button>
@@ -608,34 +686,35 @@ onMounted(() => load())
       </div>
     </div>
 
-    <div v-if="renamingEntry" class="rounded-xl border border-accent/50 bg-card p-4 space-y-3">
-      <p class="text-sm">
+    <div v-if="renamingEntry" ref="panel" class="rounded-xl border border-accent/50 bg-card p-4 space-y-3">
+      <p class="text-sm break-words">
         {{ $t('browse.renameLabel') }} <span class="font-semibold text-foreground">{{ renamingEntry }}</span>
       </p>
       <Input
         v-model="renameValue"
+        data-first
         :placeholder="$t('browse.newName')"
         @keydown.enter="confirmRename"
-        @keydown.escape="cancelRename"
+        @keydown.escape="leavePanel"
       />
       <ErrorNote v-if="renameError">{{ renameError }}</ErrorNote>
       <div class="flex items-center gap-2">
-        <Button size="sm" :disabled="!renameValue.trim() || renameValue === renamingEntry" @click="confirmRename">{{ $t('common.rename') }}</Button>
-        <Button variant="ghost" size="sm" @click="cancelRename">{{ $t('common.cancel') }}</Button>
+        <Button size="sm" :disabled="moving || !renameValue.trim() || renameValue === renamingEntry" @click="confirmRename">{{ $t('common.rename') }}</Button>
+        <Button variant="ghost" size="sm" @click="leavePanel">{{ $t('common.cancel') }}</Button>
       </div>
     </div>
 
-    <div v-if="movingEntry" class="rounded-xl border border-accent/50 bg-card p-4 space-y-3">
-      <p class="text-sm">
+    <div v-if="movingEntry" ref="panel" @keydown.escape="leavePanel" class="rounded-xl border border-accent/50 bg-card p-4 space-y-3">
+      <p class="text-sm break-words">
         {{ $t('browse.moveLabel') }} <span class="font-semibold text-foreground">{{ movingEntry }}</span> {{ $t('browse.moveToSuffix') }}
       </p>
 
       <div class="flex items-center gap-1 text-sm text-muted-foreground flex-wrap">
-        <button class="hover:text-foreground font-medium" @click="moveBrowseToRoot">{{ resourceLabel }}{{ props.tag && props.resource !== 'fs' ? `/${tagLabel}` : '' }}</button>
+        <button data-first class="hover:text-foreground font-medium" @click="moveBrowseToRoot">{{ resourceLabel }}{{ props.tag && props.resource !== 'fs' ? `/${tagLabel}` : '' }}</button>
         <template v-for="(seg, i) in moveBrowsePath" :key="i">
           <ChevronRight class="h-3.5 w-3.5 shrink-0" />
           <button
-            class="hover:text-foreground"
+            class="min-w-0 max-sm:min-w-11 break-words text-left hover:text-foreground"
             :class="i === moveBrowsePath.length - 1 ? 'text-foreground font-medium' : ''"
             @click="moveBrowsePath = moveBrowsePath.slice(0, i + 1); loadMoveFolders()"
           >
@@ -674,10 +753,10 @@ onMounted(() => load())
 
       <ErrorNote v-if="moveError">{{ moveError }}</ErrorNote>
       <div class="flex items-center gap-2">
-        <Button size="sm" @click="confirmMove">
+        <Button size="sm" :disabled="moving" @click="confirmMove">
           {{ $t('browse.moveHere') }}
         </Button>
-        <Button variant="ghost" size="sm" @click="cancelMove">{{ $t('common.cancel') }}</Button>
+        <Button variant="ghost" size="sm" @click="leavePanel">{{ $t('common.cancel') }}</Button>
       </div>
     </div>
 
