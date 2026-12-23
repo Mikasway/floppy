@@ -4,11 +4,11 @@
 
 <p align="center">
 <b>Tes cartouches sur une étagère. Tes sauvegardes d’une console à l’autre.</b><br>
-Une interface de rétrogaming pour les consoles Anbernic H700 sous BaseOS.
+Une interface de rétrogaming pour l’Anbernic RG34XX SP, sous BaseOS.
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/H700-RG34XXSP%20·%20RG35XXH%20·%20RG35XXSP-555?style=for-the-badge" alt="Consoles">
+<img src="https://img.shields.io/badge/Anbernic-RG34XX%20SP-555?style=for-the-badge" alt="Console : Anbernic RG34XX SP">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-c0392b?style=for-the-badge" alt="GPL-3.0"></a>
 </p>
 
@@ -37,6 +37,110 @@ reprendre une partie sur une autre console avec ta sauvegarde.
 
 Merci à [slot.](https://github.com/slot-cfw/slot) pour l'idée de départ : on a créé Floppy à partir
 de là, avec toutes les nouveautés ci-dessous.
+
+## Installation
+
+Floppy est l’interface : l’étagère, les menus et les émulateurs. Il tourne sur **BaseOS**, un petit
+système qui prend la place de celui d’Anbernic sur la carte. On installe donc BaseOS, puis
+Floppy.
+
+**Ce qui est vérifié** : Floppy 3.0.4 sur RG34XX SP, avec BaseOS 1.5.5. C’est la seule console prise en
+charge aujourd’hui. Les autres consoles H700 et les autres formats d’écran sont prévus, pas encore
+disponibles.
+
+### Avant de commencer
+
+- Une Anbernic RG34XX SP.
+- Une carte SD d’au moins 4 Go pour BaseOS, avec de la place en plus pour tes jeux. Une seule suffit.
+- Un ordinateur et un lecteur de carte SD.
+- Tes jeux. Floppy n’en fournit aucun.
+
+La console a deux fentes. **TF1** (aussi appelée SD1) reçoit la carte de BaseOS. **TF2** (SD2) peut
+recevoir une seconde carte, pour Floppy et tes jeux. Avec une seule carte, tout va sur TF1 et TF2 reste
+vide.
+
+⚠️ Installer BaseOS **efface toute la carte**. Si c’est celle d’origine, copie d’abord son contenu sur
+ton ordinateur, ou prends une autre carte.
+
+### 1. Installer BaseOS
+
+Le [guide officiel de BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide) (en anglais)
+montre chaque étape et donne l’outil pour écrire la carte. En bref :
+
+1. Télécharge [BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest) : le fichier de la RG34XX SP
+   commence par `baseos-rg34xxsp` et finit par `.img.zip`. Décompresse-le.
+2. Écris le fichier `.img` sur la carte avec l’outil du guide. Copier le fichier ne suffit pas.
+3. Mets la carte dans TF1 et allume la console. BaseOS agrandit son espace, puis affiche
+   **ADD FRONTEND TO SD CARD**. C’est normal : il attend Floppy.
+4. Maintiens POWER pour éteindre.
+
+### 2. Installer Floppy
+
+1. Télécharge [Floppy 3.0.4](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)
+   et décompresse-le.
+2. Remets la carte dans l’ordinateur et ouvre le volume `BASEOS`. Ne le formate pas. Avec deux cartes,
+   ouvre plutôt la seconde, formatée en FAT32.
+3. Copie **ce qu’il y a dans** le dossier `floppy-v3.0.4`, pas le dossier lui-même. Les dossiers
+   `System`, `Games` et `BIOS` doivent se voir dès que tu ouvres la carte.
+
+### 3. Ajouter tes jeux et les BIOS
+
+Pose chaque jeu dans le dossier de sa console :
+
+| Console | Dossier |
+|---|---|
+| Game Boy, Game Boy Color, GBA | `Games/GB`, `Games/GBC`, `Games/GBA` |
+| NES, Super Nintendo | `Games/NES`, `Games/SNES` |
+| Mega Drive, Master System, Game Gear | `Games/MD`, `Games/SMS`, `Games/GG` |
+| PlayStation, PSP | `Games/PS1`, `Games/PSP` |
+
+Mets les jeux directement dans ces dossiers et décompresse-les : Floppy 3.0.4 ne lit pas les `.zip` et
+ne cherche pas dans les sous-dossiers. Les formats acceptés sont dans `LISEZMOI.txt`, à la racine de la
+carte.
+
+Un BIOS est un fichier de la console d’origine. Floppy n’en fournit pas. Ils vont dans `BIOS/` :
+
+- **PlayStation** : conseillé, `scph5501.bin`, `scph1001.bin` ou `scph7001.bin`.
+- **PSP** : rien à ajouter.
+- **Neo Geo** : pas dans la 3.0.4. Voir [Consoles](#consoles) pour la branche `main`.
+- **Les autres** : pas besoin de BIOS, sauf pour les jeux NES en `.fds`, qui demandent `disksys.rom`.
+
+### 4. Premier démarrage
+
+1. Remets la carte dans sa fente et allume. Floppy demande la langue, puis l’heure.
+2. L’étagère s’affiche. **Gauche / Droite** choisissent un jeu, **L1 / R1** changent de console et **A**
+   lance le jeu. S’il n’y a qu’un jeu sur la carte, il se lance tout seul.
+3. En jeu, **MENU** ouvre le menu. Maintenu, il ramène à l’étagère. Sur PSP, **MENU** ouvre le menu de
+   PPSSPP, dont le dernier bouton, *Quitter*, ramène à l’étagère.
+4. Sur l’étagère, **MENU** ouvre les Réglages. Connecte la console dans *Système > Wi-Fi*, puis lance
+   *Outils > Récupérer les images* pour habiller tes cartouches.
+
+### Mettre à jour
+
+*Réglages > Système > Mises à jour* cherche une nouvelle version de Floppy ou de BaseOS. Avec le Wi-Fi,
+sur l’étagère, la console regarde aussi toute seule, peu après le démarrage puis toutes les 6 heures.
+**A** installe, **B** remet à plus tard.
+
+Tu viens d’une ancienne version de Floppy ou de slot. ? Sauvegarde ta carte, puis copie le contenu du
+nouveau zip par-dessus. Tes jeux, tes sauvegardes et tes réglages restent. Ne range rien à toi dans
+`System/`, qu’une mise à jour remplace.
+
+*À venir, sur `console-build`* : après trois démarrages ratés d’une nouvelle version, la précédente
+revient toute seule. Cette protection commence à la mise à jour qui suit celle qui l’apporte.
+
+### Si ça ne marche pas
+
+- **ADD FRONTEND TO SD CARD reste affiché.** BaseOS ne trouve pas Floppy. Vérifie que `System` est à la
+  racine de la carte, et non dans un dossier `floppy-v3.0.4`. Avec une seule carte, laisse TF2 vide.
+  Avec deux, Floppy doit être sur celle de TF2.
+- **L’étagère est vide ou un jeu manque.** Vérifie le dossier, l’extension du fichier, et que le jeu
+  n’est ni dans un `.zip` ni dans un sous-dossier.
+- **Une alarme rouge dit que la carte refuse d’écrire.** Ta progression n’est pas enregistrée. Si
+  l’écran le propose, **SELECT + START** tente de réparer la carte. Si l’alarme revient, copie `Saves/`
+  et `States/` sur ton ordinateur et change de carte.
+- **Rien ne s’affiche, ou BaseOS ne démarre pas.** Reprends l’étape 1 avec le
+  [guide de BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide), qui a sa propre liste
+  de questions.
 
 ## Nouveautés
 
@@ -118,8 +222,8 @@ français si ton navigateur l’est.
 
 *Réglages > Outils > Synchro*
 
-Les consoles Anbernic à puce H700 sont partout, et beaucoup de joueurs en ont plusieurs, une dans le salon, une dans le sac, celle des enfants. **Floppy les
-relie** : tu commences une partie sur l'une, tu la continues sur l'autre, sans câble, sans carte SD
+Tu as peut-être plusieurs consoles, une dans le salon, une dans le sac, celle des enfants. **Floppy relie
+celles où il est installé** : tu commences une partie sur l'une, tu la continues sur l'autre, sans câble, sans carte SD
 à recopier, sans compte ni cloud. Tes données de jeu restent sur ton Wi-Fi.
 
 **Une seule fois, pour lier deux consoles** (sur le même Wi-Fi) :
@@ -169,7 +273,7 @@ quand on change le réglage, comme pour la langue.
 
 Les sept décors pixel art d’origine reviennent, de **Cosmos** à **Ville la nuit**.
 **TechDweeb** et **Retro Game Corps** complètent la collection,
-avec un cadrage dédié en 720 × 480, 640 × 480 et 720 × 720. Une carte neuve s’ouvre sur **Floppy**.
+avec un cadrage dédié à l’écran 720 × 480. Une carte neuve s’ouvre sur **Floppy**.
 Tes fonds personnels se placent dans `Wallpapers/`.
 
 La façade suit la console de la cartouche sélectionnée. Neuf styles clair et sombre viennent
@@ -282,32 +386,9 @@ Coche ou décoche les autres avec **A** (*CHOIX* / *ÔTER*), puis appuie sur **S
   PS1 sur un second cœur, avance rapide réelle.
 - 🖼️ **Filtres d'image** : Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format
   d'origine. LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
-- 👾 **Mode pixel** avec police dédiée, neuf fonds pixel art H700 et un écran de démarrage au choix.
+- 👾 **Mode pixel** avec police dédiée, neuf fonds pixel art et un écran de démarrage au choix.
 - 🇫🇷 **En français**, ou en anglais au choix, jusque dans le menu pause de PPSSPP.
 - 🔄 **Mises à jour depuis la console**, directement depuis ce dépôt.
-
-## Installation
-
-**BaseOS est requis.** Floppy 3.0.4 a été vérifié sur une RG34XX SP avec BaseOS 1.5.5.
-
-1. Sur une carte neuve, sauvegarde d’abord son contenu, puis flashe la version de BaseOS prévue
-   pour ton modèle sur la carte TF1. Le flash efface cette carte. [Télécharger BaseOS](https://github.com/pvaibhav/BaseOS/releases/latest) · [Guide officiel BaseOS](https://github.com/pvaibhav/BaseOS/wiki/BaseOS-Install-Guide)
-2. Décompresse Floppy et copie **le contenu** du dossier `floppy-v3.0.4` à la racine du volume
-   `BASEOS` sur TF1, ou de la carte TF2 dédiée à Floppy. Le dossier `System/` doit être à la racine.
-   [Télécharger Floppy 3.0.4 pour H700](https://github.com/Mikasway/floppy/releases/download/v3.0.4/floppy-v3.0.4-h700.zip)
-3. Place tes jeux dans `Games/<CONSOLE>` puis démarre la console. Sur une carte neuve, Floppy te
-   demande la langue avant de régler l’heure.
-
-Si BaseOS est déjà installé, passe directement à l’étape 2. Pour migrer d’une ancienne version
-de slot ou de Floppy, sauvegarde ta carte et copie la mise à jour par-dessus l’installation existante.
-
-Les versions suivantes s'installent depuis la console : *Réglages > Système > Mises à jour*.
-Toute seule, quand elle est sur l'étagère avec le Wi-Fi, la console regarde s'il y a une nouvelle
-version (peu après le démarrage, puis toutes les 6 heures) et la propose : A pour l'installer,
-B pour plus tard. Toutes tes consoles restent ainsi sur la même version.
-Sur `console-build`, après trois démarrages ratés d'une nouvelle version, la précédente revient
-toute seule. Cette protection commence à la mise à jour qui suit celle qui l'apporte.
-Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 
 ## Consoles
 
