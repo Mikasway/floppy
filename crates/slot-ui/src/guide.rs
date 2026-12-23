@@ -6,11 +6,12 @@ use fontdue::{Font, FontSettings, Metrics};
 use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::GuideSpot;
 
+use crate::album_legend::draw_album_legends;
 use crate::bitmaps::ButtonLegend;
 use crate::footer::Printed;
 use crate::hud::PLATE_H;
 use crate::plate::{
-    blit, hint_quad, hint_row, hint_width, Hint, UndoFace, HINT_H, TITLE_H, TITLE_W,
+    blit, hint_row, Hint, UndoFace, TITLE_H, TITLE_W,
 };
 use crate::polaroids::{draw_album_chrome, plate, AlbumChrome};
 use crate::power_menu::{MENU_INK, MENU_PAD};
@@ -137,7 +138,7 @@ pub struct Guide {
     col: usize,
     zoom: u8,
     page: Option<(TexId, GuideView)>,
-    hint_faces: Vec<TexId>,
+    hint_faces: Vec<(TexId, u32)>,
     help: bool,
     help_face: Option<(TexId, u32, u32)>,
     help_title: Option<TexId>,
@@ -312,7 +313,7 @@ impl Guide {
         true
     }
 
-    pub fn set_hint_faces(&mut self, faces: Vec<TexId>) {
+    pub fn set_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.hint_faces = faces;
     }
 
@@ -389,14 +390,14 @@ impl Guide {
             return self.draw_help(canvas, out);
         }
         self.draw_page(canvas, out);
-        let hints = self.hints();
+        let hints = self.hint_faces.get(..GUIDE_HINTS.len()).unwrap_or_default();
+        let (left, right) = hints.split_at(WAYS_OUT.min(hints.len()));
         draw_album_chrome(
             canvas,
             AlbumChrome {
                 title: None,
-                hints: &hints,
-                hint_faces: &self.hint_faces,
-                ways_out: WAYS_OUT,
+                left,
+                right,
                 dots: None,
             },
             gauge,
@@ -461,7 +462,7 @@ impl Guide {
 pub(crate) fn draw_help_screen(
     canvas: Canvas,
     title: Option<TexId>,
-    back: Option<TexId>,
+    back: Option<(TexId, u32)>,
     face: Option<(TexId, u32, u32)>,
     out: &mut Vec<Draw>,
 ) {
@@ -476,15 +477,8 @@ pub(crate) fn draw_help_screen(
             alpha: 1.0,
         });
     }
-    let top = canvas.h - PLATE_H;
-    out.push(plate(canvas, top));
-    let (key, label) = GUIDE_HELP_HINT;
-    out.push(hint_quad(
-        EDGE,
-        top + (PLATE_H - HINT_H as f32) / 2.0,
-        hint_width(key, label) as f32,
-        back,
-    ));
+    out.push(plate(canvas, canvas.h - PLATE_H));
+    draw_album_legends(canvas, back.as_slice(), false, out);
     let Some((tex, w, h)) = face else {
         return;
     };

@@ -2,10 +2,11 @@ use slot_input::Btn;
 
 use crate::bitmaps::ButtonLegend;
 use crate::draw::{Canvas, Draw, TexId};
+use crate::album_legend::album_legend_face;
 use crate::guide::{draw_help_screen, help_rows_face, GUIDE_HELP_HINT};
 use crate::hud::footer_ink;
 use crate::icon::{icon_coverage, Icon};
-use crate::plate::{blit, hint_face, title_face, UndoFace};
+use crate::plate::{blit, title_face, UndoFace};
 use crate::power_menu::{heading_face, MENU_INK};
 use crate::quick_menu::{button_face, button_pair, draw_menu_ground, DIM_INK};
 use crate::slot_chrome::MOUTH_H;
@@ -790,7 +791,7 @@ pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas, light: bool) -> KeyboardFac
         caps: keyboard_cap_faces(kb, canvas),
         help: keyboard_help_face(kb.layout(), canvas),
         help_title: title_face(KEYBOARD_HELP_TITLE),
-        help_back: hint_face(GUIDE_HELP_HINT.0, GUIDE_HELP_HINT.1),
+        help_back: album_legend_face(GUIDE_HELP_HINT.0, GUIDE_HELP_HINT.1, false),
         legends: [
             legend(button_face(ButtonLegend::Y), "Cancel", footer_ink(light), true),
             legend(button_face(ButtonLegend::Menu), "Help", footer_ink(light), false),
@@ -871,7 +872,7 @@ pub fn draw_keyboard(
             h: canvas.h,
             colour: [0.0, 0.0, 0.0, 1.0],
         });
-        let (title, back) = (faces.help_title.0, faces.help_back.0);
+        let (title, back) = (faces.help_title.0, (faces.help_back.0, faces.help_back.1));
         return draw_help_screen(canvas, Some(title), Some(back), Some(faces.help), out);
     }
     draw_menu_ground(canvas, ground, out);
