@@ -1362,7 +1362,7 @@ fn pick_names_cancel_and_mode_across_the_strip() {
         LinkLegend::Link => hint_face("A", "Link").w,
         LinkLegend::Ok => hint_face("A", "OK").w,
         LinkLegend::Back => hint_face("B", "Back").w,
-        LinkLegend::EndLink => hint_face("A", "End Link").w,
+        LinkLegend::EndLink => hint_face("A", "Unlink").w,
     };
     let faces: Vec<(TexId, u32)> = LinkLegend::ALL
         .iter()

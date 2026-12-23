@@ -9828,6 +9828,10 @@ impl App {
     }
 
     fn draw_menu_footer(&self, out: &mut Vec<Draw>) {
+        // An open keyboard has the strip, with its own legends.
+        if self.keyboard.is_some() {
+            return;
+        }
         let carousel = matches!(self.phase, Phase::QuickMenu { .. } | Phase::About);
         let dy = if carousel {
             0.0
@@ -10570,12 +10574,14 @@ impl App {
             colour: LINK_SCRIM,
         });
         if let Some(sprites) = &self.link_sprites {
+            let role_w = self.link_menu_faces.iter().map(|f| f.1).max().unwrap_or(0) as f32;
             crate::link_screen::draw_link_art(
                 self.canvas(),
                 menu,
                 self.link_hardware,
                 self.now(),
                 sprites,
+                role_w,
                 out,
             );
         }
@@ -13093,16 +13099,6 @@ impl App {
             let legends = legends[usize::from(self.light())];
             self.draw_side_legend(legends[legend], false, self.legend_y(), out);
             if legend == 0 {
-                // The choice: the pick between the two kinds in the middle, A to start on the right.
-                let (tex, w) = legends[1];
-                out.push(Draw::Tex {
-                    x: ((self.canvas().w - w as f32) / 2.0).round(),
-                    y: self.legend_y(),
-                    w: w as f32,
-                    h: MOUTH_H,
-                    tex,
-                    alpha: 1.0,
-                });
                 self.draw_side_legend(legends[5], true, self.legend_y(), out);
             }
             if self.fetch_can_skip() {
@@ -13181,29 +13177,46 @@ impl App {
     fn draw_fetch_choice(&self, pick: ArtKind, out: &mut Vec<Draw>) {
         const SCALE: f32 = 0.8;
         const TOP: f32 = 150.0;
-        let Some(faces) = self.fetch_example_tex else {
-            return;
-        };
+        const CART: (u32, u32) = (360, 212);
+        // The names and the pad do not wait for the carts, made in the background.
+        let faces = self.fetch_example_tex;
+        let (w, h) = faces.map_or(CART, |[(_, w, h), _]| (w, h));
+        let (w, h) = (w as f32 * SCALE, h as f32 * SCALE);
         self.draw_fetch_text(1, self.canvas().w / 2.0, 72.0, out);
         let [left, right] = crate::fetch_art::choice_xs(self.canvas().w);
         for (i, (x, kind)) in [(left, ArtKind::Real), (right, ArtKind::Logo)]
             .into_iter()
             .enumerate()
         {
-            let (tex, w, h) = faces[i];
-            let (w, h) = (w as f32 * SCALE, h as f32 * SCALE);
             let on = kind == pick;
             let y = if on { TOP - 10.0 } else { TOP };
-            out.push(Draw::Tex {
-                x,
-                y,
-                w,
-                h,
-                tex,
-                alpha: if on { 1.0 } else { 0.6 },
-            });
+            if let Some(faces) = faces {
+                out.push(Draw::Tex {
+                    x,
+                    y,
+                    w,
+                    h,
+                    tex: faces[i].0,
+                    alpha: if on { 1.0 } else { 0.6 },
+                });
+            }
             self.draw_fetch_text(2 + i, x + w / 2.0, TOP + h + 16.0, out);
         }
+        // The pad that picks, level with the two names and between them.
+        let (Some(legends), Some(&(_, _, name_h))) = (self.fetch_legends, self.fetch_text.get(2))
+        else {
+            return;
+        };
+        let (tex, w) = legends[usize::from(self.light())][1];
+        let name_y = TOP + h + 16.0;
+        out.push(Draw::Tex {
+            x: self.canvas().centred(w as f32).round(),
+            y: (name_y + name_h as f32 / 2.0 - slot_ui::LEGEND_INK_MID).round(),
+            w: w as f32,
+            h: MOUTH_H,
+            tex,
+            alpha: 1.0,
+        });
     }
 
     fn draw_fetch_scene(&self, scene: &ArtScene, out: &mut Vec<Draw>) {

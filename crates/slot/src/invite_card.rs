@@ -1,4 +1,5 @@
 use slot_input::Millis;
+use slot_ui::i18n::tr;
 use slot_ui::{
     footer_ink, small_prompt_legends, text, Draw, UndoFace, ADAPTER_BASE_X, LINK_HOST_INK, PLUG_H,
     PLUG_TIP_X,
@@ -76,15 +77,28 @@ fn line(text: &str, px: f32) -> Option<text::Layout> {
 }
 
 pub fn line_one_face(nickname: &str) -> UndoFace {
-    let (Some(font), Some(whole)) = (
-        text::label_font(),
-        line(&format!("{nickname} wants to play"), LINE_ONE_PX),
-    ) else {
+    let Some(font) = text::label_font() else {
         return empty();
     };
+    // The name first in every language, in its own ink; what follows it is translated.
+    let said = tr("{} wants to play");
+    let rest = said.strip_prefix("{}").unwrap_or(&said).to_uppercase();
+    let name = match nickname {
+        NO_NAME => tr(NO_NAME).to_uppercase(),
+        own => own.to_uppercase(),
+    };
+    let mut name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let whole = loop {
+        let said = format!("{name}{rest}");
+        let set = text::fit_verbatim(font, &said, LINE_MAX_W, 1, LINE_ONE_PX, LINE_MIN_PX);
+        // Too long at the smallest size, the name is cut, never what it asks.
+        let fits = text::line_width(font, &said, set.px, set.tracking) <= LINE_MAX_W;
+        if fits || name.pop().is_none() {
+            break set;
+        }
+        name.truncate(name.trim_end().len());
+    };
     let width = |s: &str| text::line_width(font, s, whole.px, whole.tracking);
-    let name = nickname.to_uppercase();
-    let rest = " WANTS TO PLAY".to_string();
     let full = width(&format!("{name}{rest}"));
     let w = (full.ceil() as u32).clamp(1, LINE_MAX_W as u32);
     let h = LINE_ONE_H;

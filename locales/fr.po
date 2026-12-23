@@ -375,9 +375,6 @@ msgstr "Échec du téléchargement"
 msgid "Download kept failing"
 msgstr "Le téléchargement échoue sans cesse"
 
-msgid "End Link"
-msgstr "Terminer la liaison"
-
 msgid "Enter Password"
 msgstr "Mot de passe"
 
@@ -642,9 +639,6 @@ msgstr "Connexion perdue"
 msgid "Mix"
 msgstr "Mélange"
 
-msgid "Move"
-msgstr "Déplacer"
-
 msgid "Multi-file ROMs are not supported"
 msgstr "ROM multi-fichiers non prises en charge"
 
@@ -756,9 +750,6 @@ msgstr "Mot de passe"
 msgid "Percentage"
 msgstr "Pourcentage"
 
-msgid "Pick"
-msgstr "Choisir"
-
 msgid "Picture: 4:3"
 msgstr "Image : 4:3"
 
@@ -869,6 +860,9 @@ msgstr "Carte SD réparée"
 
 msgid "SP Screen"
 msgstr "Écran SP"
+
+msgid "SETUP"
+msgstr "À RÉGLER"
 
 msgid "Scale"
 msgstr "Échelle"
@@ -1083,8 +1077,8 @@ msgstr "Cocher"
 msgid "Time"
 msgstr "Heure"
 
-msgid "To unlock, hold START, SELECT, L2 and R2"
-msgstr "Pour déverrouiller, maintenez START, SELECT, L2 et R2"
+msgid "To unlock: START, SELECT, L2 and R2"
+msgstr "Pour déverrouiller : START, SELECT, L2 et R2"
 
 msgid "Tools"
 msgstr "Outils"
@@ -1308,8 +1302,8 @@ msgstr "a été refusée"
 msgid "expired"
 msgstr "a expiré"
 
-msgid "while turning on."
-msgstr "pendant l'allumage."
+msgid "held while turning on."
+msgstr "maintenus à l'allumage."
 
 msgid "Pan"
 msgstr "Déplacer"
@@ -1370,6 +1364,9 @@ msgstr "Lier une console"
 
 msgid "Enter a Code"
 msgstr "Entrer un code"
+
+msgid "Unlink"
+msgstr "Terminer"
 
 msgid "Unlink This Console"
 msgstr "Délier cette console"

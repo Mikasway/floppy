@@ -65,10 +65,8 @@ pub enum Legend {
     Back,
     Open,
     Change,
-    ChangeVertical,
     Apply,
     Write,
-    Move,
     Reset,
     Hex,
 }
@@ -726,12 +724,7 @@ impl Studio {
             Screen::Custom { .. } => {
                 vec![Legend::Back, Legend::Change, Legend::Reset, Legend::Hex]
             }
-            Screen::Hex { .. } => vec![
-                Legend::Back,
-                Legend::Move,
-                Legend::ChangeVertical,
-                Legend::Reset,
-            ],
+            Screen::Hex { .. } => vec![Legend::Back, Legend::Reset],
         }
     }
 }

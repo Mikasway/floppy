@@ -1853,12 +1853,12 @@ pub fn core_button_legends(ink: [u8; 3]) -> Vec<UndoFace> {
     ]
 }
 
-/// Cancel, Mode, Swap, Link, OK, Back, End Link.
+/// Cancel, Mode, Swap, Link, OK, Back, Unlink.
 pub fn link_button_legends(ink: [u8; 3]) -> Vec<UndoFace> {
     let hint = Some(ink);
     vec![
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
-        with_hint(button_face(ButtonLegend::Select), "Mode", hint, true),
+        with_edge(with_hint(button_face(ButtonLegend::Select), "Mode", hint, true)),
         with_hint(
             button_pair(ButtonLegend::Left, ButtonLegend::Right),
             "Swap",
@@ -1868,7 +1868,7 @@ pub fn link_button_legends(ink: [u8; 3]) -> Vec<UndoFace> {
         with_hint(button_face(ButtonLegend::A), "Link", hint, false),
         with_hint(button_face(ButtonLegend::A), "OK", hint, false),
         with_hint(button_face(ButtonLegend::B), "Back", hint, true),
-        with_hint(button_face(ButtonLegend::A), "End Link", hint, false),
+        with_hint(button_face(ButtonLegend::A), "Unlink", hint, false),
     ]
 }
 
@@ -1910,17 +1910,13 @@ pub fn delete_legends(ink: [u8; 3]) -> [UndoFace; 2] {
     ]
 }
 
-/// Cancel, the pick between the two kinds of art, and A that starts the fetch.
+/// Cancel, the pad that picks between the two kinds of art, and A that starts the fetch. The pad
+/// has no word: it stands between the two names it picks from.
 pub fn fetch_choice_legends(ink: [u8; 3]) -> [UndoFace; 3] {
     let hint = Some(ink);
     [
         with_hint(button_face(ButtonLegend::B), "Cancel", hint, true),
-        with_hint(
-            button_pair(ButtonLegend::Left, ButtonLegend::Right),
-            "Pick",
-            hint,
-            false,
-        ),
+        button_pair(ButtonLegend::Left, ButtonLegend::Right),
         with_hint(button_face(ButtonLegend::A), "Start", hint, false),
     ]
 }
@@ -1956,6 +1952,9 @@ pub fn fetch_skip_legend(ink: [u8; 3]) -> UndoFace {
     with_hint(button_face(ButtonLegend::X), "Skip", Some(ink), false)
 }
 
+/// The row a footer button's ink is centred on, in a face [`SLOT_H`] tall.
+pub const LEGEND_INK_MID: f32 = 29.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudioGlyph {
     A,
@@ -1963,7 +1962,6 @@ pub enum StudioGlyph {
     X,
     Y,
     LeftRight,
-    UpDown,
 }
 
 pub fn studio_legend(
@@ -1978,7 +1976,6 @@ pub fn studio_legend(
         StudioGlyph::X => button_face(ButtonLegend::X),
         StudioGlyph::Y => button_face(ButtonLegend::Y),
         StudioGlyph::LeftRight => button_pair(ButtonLegend::Left, ButtonLegend::Right),
-        StudioGlyph::UpDown => up_down_pair(),
     };
     with_hint(button, word, Some(ink), hint_on_right)
 }
@@ -2022,6 +2019,29 @@ pub(crate) fn with_hint(
     .unwrap_or(h.saturating_sub(word.h) / 2);
     blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
     UndoFace { rgba, w, h }
+}
+
+/// `face` with its ink [`HINT_EDGE`] short of the screen when it is parked on the right, for a
+/// word that ends there: parked, a legend loses the clear columns it was built with.
+fn with_edge(face: UndoFace) -> UndoFace {
+    let inked = |x: &u32| (0..face.h).any(|y| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0);
+    let Some(last) = (0..face.w).rev().find(inked) else {
+        return face;
+    };
+    let w = last + 1 + 2 * HINT_EDGE;
+    let mut rgba = vec![0u8; (w * face.h * 4) as usize];
+    let keep = (w.min(face.w) * 4) as usize;
+    for (to, from) in rgba
+        .chunks_exact_mut((w * 4) as usize)
+        .zip(face.rgba.chunks_exact((face.w * 4) as usize))
+    {
+        to[..keep].copy_from_slice(&from[..keep]);
+    }
+    UndoFace {
+        rgba,
+        w,
+        h: face.h,
+    }
 }
 
 /// Where a normal-style word `word_h` tall goes so its capitals stand centred on the button's

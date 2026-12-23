@@ -63,6 +63,14 @@ const MONTHS_FR: [&str; 12] = [
     "JANV", "FÉVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOÛT", "SEPT", "OCT", "NOV", "DÉC",
 ];
 
+/// The parts of a date in the order the language says them.
+fn date_order() -> &'static [Part] {
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Fr => &[Part::Day, Part::Month, Part::Year],
+        crate::i18n::Lang::En => &[Part::Month, Part::Day, Part::Year],
+    }
+}
+
 fn month_name(month: i64) -> &'static str {
     let names = match crate::i18n::lang() {
         crate::i18n::Lang::Fr => &MONTHS_FR,
@@ -126,6 +134,8 @@ pub struct ClockPicker {
     year: i64,
     month: i64,
     day: i64,
+    /// The day last picked: a shorter month on the way to another one does not lose it.
+    wanted_day: i64,
     hour: i64,
     minute: i64,
     zone: Zone,
@@ -145,6 +155,7 @@ impl ClockPicker {
             year: year.clamp(YEAR_MIN, YEAR_MAX),
             month,
             day,
+            wanted_day: day,
             hour: rem / 3600,
             minute: rem / 60 % 60,
             zone,
@@ -166,6 +177,7 @@ impl ClockPicker {
             year: year.clamp(YEAR_MIN, YEAR_MAX),
             month,
             day,
+            wanted_day: day,
             hour: 0,
             minute: 0,
             zone: Zone::default(),
@@ -178,7 +190,7 @@ impl ClockPicker {
     }
 
     pub fn secs(&self) -> i64 {
-        let local = days_from_civil(self.year, self.month, self.day) * DAY
+        let local = days_from_civil(self.year, self.month, self.day()) * DAY
             + self.hour * 3600
             + self.minute * 60;
         self.zone.utc(local)
@@ -197,7 +209,7 @@ impl ClockPicker {
     }
 
     pub fn day(&self) -> i64 {
-        self.day
+        self.day.min(days_in_month(self.year, self.month))
     }
 
     pub fn network_time(&self) -> Option<bool> {
@@ -231,7 +243,7 @@ impl ClockPicker {
 
     fn parts(&self) -> &'static [Part] {
         match (self.row(), self.clock_24h) {
-            (ClockRow::Date, _) => &[Part::Month, Part::Day, Part::Year],
+            (ClockRow::Date, _) => date_order(),
             (ClockRow::Time, true) => &[Part::Hour, Part::Minute],
             (ClockRow::Time, false) => &[Part::Hour, Part::Minute, Part::Meridiem],
             _ => &[],
@@ -260,6 +272,7 @@ impl ClockPicker {
     }
 
     pub fn left(&mut self) {
+        self.settle_day();
         match (self.choosing, self.part, self.row()) {
             (Some(i), _, _) => self.choosing = Some(i.saturating_sub(CITY_PAGE)),
             (None, Some(i), _) => self.part = Some(i.saturating_sub(1)),
@@ -270,6 +283,7 @@ impl ClockPicker {
     }
 
     pub fn right(&mut self) {
+        self.settle_day();
         match (self.choosing, self.part, self.row()) {
             (Some(i), _, _) => self.choosing = Some((i + CITY_PAGE).min(Zone::ALL.len() - 1)),
             (None, Some(i), _) => self.part = Some((i + 1).min(self.parts().len() - 1)),
@@ -280,6 +294,8 @@ impl ClockPicker {
     }
 
     pub fn a(&mut self) {
+        self.settle_day();
+        self.wanted_day = self.day;
         if self.b() {
             return;
         }
@@ -330,7 +346,14 @@ impl ClockPicker {
             Some(Part::Year) => self.year = wrap(self.year + by, YEAR_MIN, YEAR_MAX),
             Some(Part::Month) => self.month = wrap(self.month + by, 1, 12),
             Some(Part::Day) => {
-                self.day = wrap(self.day + by, 1, days_in_month(self.year, self.month))
+                // Picked before its month, a day may be one this month does not have.
+                let last = match date_order()[0] {
+                    Part::Day => 31,
+                    _ => days_in_month(self.year, self.month),
+                };
+                self.day = wrap(self.day + by, 1, last);
+                self.wanted_day = self.day;
+                return;
             }
             Some(Part::Hour) if self.clock_24h => self.hour = wrap(self.hour + by, 0, 23),
             Some(Part::Hour) => self.hour = wrap(self.hour % 12 + by, 0, 11) + self.hour / 12 * 12,
@@ -338,7 +361,11 @@ impl ClockPicker {
             Some(Part::Meridiem) => self.hour = (self.hour + 12) % 24,
             None => {}
         }
-        self.day = self.day.min(days_in_month(self.year, self.month));
+        self.settle_day();
+    }
+
+    fn settle_day(&mut self) {
+        self.day = self.wanted_day.min(days_in_month(self.year, self.month));
     }
 
     fn pieces(&self, row: ClockRow) -> Vec<(Option<Part>, String)> {
@@ -351,13 +378,21 @@ impl ClockPicker {
                 }
                 .into(),
             )],
-            ClockRow::Date => vec![
-                (Some(Part::Month), month_name(self.month).into()),
-                (None, " ".into()),
-                (Some(Part::Day), self.day.to_string()),
-                (None, " ".into()),
-                (Some(Part::Year), self.year.to_string()),
-            ],
+            ClockRow::Date => {
+                let mut v = Vec::new();
+                for part in date_order() {
+                    if !v.is_empty() {
+                        v.push((None, " ".into()));
+                    }
+                    let said = match part {
+                        Part::Month => month_name(self.month).into(),
+                        Part::Day => self.day.to_string(),
+                        _ => self.year.to_string(),
+                    };
+                    v.push((Some(*part), said));
+                }
+                v
+            }
             ClockRow::Time => {
                 let hour = match self.clock_24h {
                     true => format!("{:02}", self.hour),

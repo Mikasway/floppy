@@ -216,23 +216,12 @@ impl StudioSync {
 }
 
 fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) {
-    use crate::studio::{LabelKind, Legend};
+    use crate::studio::LabelKind;
     use crate::studio_faces::StudioDone;
     use crate::studio_view::Style;
-    use slot_ui::StudioGlyph as G;
     if !st.setup {
         st.setup = true;
-        for (legend, glyph, word) in [
-            (Legend::Back, G::B, "Back"),
-            (Legend::Open, G::A, "Open"),
-            (Legend::Apply, G::A, "Apply"),
-            (Legend::Write, G::A, "Write"),
-            (Legend::Change, G::LeftRight, "Change"),
-            (Legend::ChangeVertical, G::UpDown, "Change"),
-            (Legend::Move, G::LeftRight, "Move"),
-            (Legend::Reset, G::X, "Reset"),
-            (Legend::Hex, G::Y, "Hex"),
-        ] {
+        for (legend, glyph, word) in crate::studio_faces::LEGENDS {
             for (left, light) in [(true, false), (false, false), (true, true), (false, true)] {
                 let face = slot_ui::studio_legend(glyph, word, footer_ink(light), left);
                 let tex = compositor.create_texture(face.w, face.h, &face.rgba);
@@ -1914,17 +1903,7 @@ impl UiFaces {
                     delete,
                 ]
             },
-            kid: {
-                let [cancel, on] = prompt_legends(footer_ink(false), "Cancel", "Turn On");
-                vec![
-                    menu_face("Turn on Kid Mode?"),
-                    menu_detail_face("Settings and editing lock."),
-                    menu_detail_face("To unlock, hold START, SELECT, L2 and R2"),
-                    menu_detail_face("while turning on."),
-                    cancel,
-                    on,
-                ]
-            },
+            kid: crate::kid_prompt::kid_prompt_faces(),
             delete_shot: {
                 let [keep, delete] = delete_legends(footer_ink(false));
                 vec![
