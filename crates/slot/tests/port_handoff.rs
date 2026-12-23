@@ -53,9 +53,12 @@ fn a_port_goes_to_its_launcher_and_no_core_ever_plays_it() {
     let run_dir = tempfile::tempdir().unwrap();
     std::env::set_var("SLOT_RUN", run_dir.path());
     let note = run_dir.path().join("slot-external");
-    let udevd = run_dir.path().join("udev/control");
-    std::fs::create_dir_all(udevd.parent().unwrap()).unwrap();
+    // /run/udev as BaseOS 1.6.1 has it on the console: its udevd's lock and entries, no `control`.
+    let udevd = run_dir.path().join("udev/baseos-udevd.lock");
+    let pad = run_dir.path().join("udev/data/c13:65");
+    std::fs::create_dir_all(pad.parent().unwrap()).unwrap();
     std::fs::write(&udevd, b"").unwrap();
+    std::fs::write(&pad, "I:1\nE:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n").unwrap();
 
     let d = port_card();
     let mut a = App::boot(d.path());
@@ -86,6 +89,7 @@ fn a_port_goes_to_its_launcher_and_no_core_ever_plays_it() {
     assert!(a.hidden_rows().contains(&QuickRow::ScreenThisGame));
 
     // A BaseOS without udevd: the game would answer no button, so it does not start.
+    // The entry stays: psp.sh writes the same on 1.5.5, and leaves it when it is killed.
     std::fs::remove_file(&udevd).unwrap();
     let d = port_card();
     let mut a = App::boot(d.path());
