@@ -49,7 +49,9 @@ pub fn write_resume(
     state: &[u8],
 ) -> std::io::Result<()> {
     let ring = StateRing::new(root, platform, core, stem);
-    if matches!(ring.read_resume(), Ok(Some(old)) if old == state) {
+    // Its size first: anything may have been put there.
+    let same_len = ring.resume_len() == Some(state.len() as u64);
+    if same_len && matches!(ring.read_resume(), Ok(Some(old)) if old == state) {
         return Ok(());
     }
     ring.write_resume(state)

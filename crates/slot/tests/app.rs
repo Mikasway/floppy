@@ -175,7 +175,7 @@ fn the_reveal_waits_for_the_power_on_to_finish() {
     let mut a = App::boot(d.path());
     a.apply(Action::Insert);
     a.on_core_ready();
-    while a.seat() < 1.0 {
+    while !matches!(a.phase(), Phase::Playing { .. }) {
         a.update(1.0 / 60.0);
     }
     assert!(

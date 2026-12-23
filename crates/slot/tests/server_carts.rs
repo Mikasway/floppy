@@ -376,14 +376,24 @@ fn at_most_two_render_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let running = Arc::new(AtomicUsize::new(0));
     let peak = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::new(AtomicUsize::new(0));
     let threads: Vec<_> = (0..6)
         .map(|i| {
             let dest = dir.path().join(format!("{i}.webp"));
-            let (running, peak) = (running.clone(), peak.clone());
+            let (running, peak, asked) = (running.clone(), peak.clone(), asked.clone());
             std::thread::spawn(move || {
+                asked.fetch_add(1, Ordering::SeqCst);
                 render_once(&dest, &NEVER, || {
                     let now = running.fetch_add(1, Ordering::SeqCst) + 1;
                     peak.fetch_max(now, Ordering::SeqCst);
+                    // The first stays until a second is beside it and all six have asked.
+                    let end = Instant::now() + Duration::from_secs(20);
+                    let all =
+                        || peak.load(Ordering::SeqCst) >= 2 && asked.load(Ordering::SeqCst) == 6;
+                    while !all() && Instant::now() < end {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    // Time for a third to come in, were it let.
                     std::thread::sleep(Duration::from_millis(30));
                     running.fetch_sub(1, Ordering::SeqCst);
                     Some(b"cart".to_vec())
