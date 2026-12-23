@@ -4337,6 +4337,10 @@ impl App {
         if !self.state.show_titles || (self.name_pending && self.slot_text().is_some()) {
             return 0.0;
         }
+        // The pixel style changes at once: the title is there as the name goes.
+        if self.state.pixel_ui {
+            return 1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA;
+        }
         let Some(at) = self.shelf_named else {
             return 1.0;
         };

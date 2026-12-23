@@ -57,6 +57,6 @@ fn the_racks_name_gives_way_to_the_title_at_once() {
         seen.push(rack == 1.0);
     }
     let held = seen.iter().take_while(|rack| **rack).count();
-    assert!((78..=90).contains(&held), "the rack's name held {held} frames");
+    assert!((90..=102).contains(&held), "the rack's name held {held} frames");
     assert!(seen[held..].iter().all(|rack| !rack), "the rack's name came back");
 }
