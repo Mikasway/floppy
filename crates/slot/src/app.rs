@@ -753,6 +753,7 @@ pub struct App {
     link_player: Option<u8>,
     join_target: Option<HostAp>,
     ble: Box<dyn Ble>,
+    ble_clock: Box<dyn Fn() -> Millis + Send>,
     ble_on: bool,
     ble_warm: bool,
     ble_warm_at: Option<Millis>,
@@ -1315,6 +1316,7 @@ impl App {
             link_player: None,
             join_target: None,
             ble: crate::ble::ble(),
+            ble_clock: Box::new(crate::ble::clock),
             ble_on: false,
             ble_warm: false,
             ble_warm_at: None,
@@ -5801,6 +5803,11 @@ impl App {
         self.prejoin.as_ref().map(|p| p.ap)
     }
 
+    /// What says how old an invite is, in place of [`crate::ble::clock`].
+    pub fn set_ble_clock(&mut self, clock: impl Fn() -> Millis + Send + 'static) {
+        self.ble_clock = Box::new(clock);
+    }
+
     pub fn set_ble(&mut self, ble: Box<dyn Ble>) {
         self.ble = ble;
         self.ble_on = false;
@@ -6133,7 +6140,7 @@ impl App {
     }
 
     fn poll_ble(&mut self) {
-        let clock = crate::ble::clock();
+        let clock = (self.ble_clock)();
         for mut heard in self.ble.heard() {
             let session = heard.advert.session;
             match self.heard.get(&session) {
@@ -6296,7 +6303,7 @@ impl App {
             crate::boot_time::ms(),
             self.first_heard
                 .get(&heard.advert.session)
-                .map_or(0, |at| crate::ble::clock().saturating_sub(*at)),
+                .map_or(0, |at| (self.ble_clock)().saturating_sub(*at)),
             match &heard.nickname {
                 Some(name) => format!("nickname {name:?}"),
                 None => "no nickname, showing the fallback".to_string(),
@@ -6407,18 +6414,18 @@ impl App {
         let found = best_host(
             &self.heard,
             |a| worth_a_look(a, &spot, &self.ignored, bios_of(bios, a.core)),
-            crate::ble::clock(),
+            (self.ble_clock)(),
         )
         .cloned();
         if let Some(heard) = found {
-            if self.named_or_waited(&heard, crate::ble::clock()) {
+            if self.named_or_waited(&heard, (self.ble_clock)()) {
                 self.open_invite(heard, stem);
             }
         }
     }
 
     fn invite_on_shelf(&mut self) {
-        let clock = crate::ble::clock();
+        let clock = (self.ble_clock)();
         let mut fresh: Vec<&Heard> = self
             .heard
             .values()

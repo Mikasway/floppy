@@ -21,6 +21,13 @@ pub fn print(bytes: &[u8]) -> Print {
     Sha256::digest(bytes).into()
 }
 
+/// [`print`] of a file, never all in memory.
+pub fn print_of(mut file: impl Read) -> Result<Print> {
+    let mut of = Sha256::new();
+    std::io::copy(&mut file, &mut of)?;
+    Ok(of.finalize().into())
+}
+
 /// All it may hold, and how much of that for resume states: they never crowd a save out.
 const MAX: u64 = 16 << 20;
 const MAX_STATES: u64 = 12 << 20;
@@ -28,6 +35,8 @@ const MAX_STATES: u64 = 12 << 20;
 const RESERVE: u64 = 4 << 20;
 
 const MAGIC: &str = "slot-save 1 ";
+const ASIDE_STATE: &str = "aside-state";
+const OVER: &str = "over:";
 const EXT: &str = "save";
 /// What a file that does not read back becomes, for whoever comes looking, and how many stay.
 const DAMAGED: &str = "damaged";
@@ -43,6 +52,14 @@ pub enum Kind {
     Resume(Core),
     /// A save that gave way to the card's, to be copied to `Backups/saves`.
     Aside,
+    /// A resume state of one core that did, for the same place.
+    AsideState(Core),
+}
+
+impl Kind {
+    fn is_state(self) -> bool {
+        matches!(self, Kind::Resume(_) | Kind::AsideState(_))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +71,9 @@ pub struct Kept {
     pub was: Option<Option<Print>>,
     /// Cores whose resume state on the card is older than this save.
     pub ahead: Vec<Core>,
+    /// For a resume state, the one the card had when it refused this one; `None` when that is
+    /// not known.
+    pub over: Option<Option<Print>>,
     pub bytes: Arc<Vec<u8>>,
 }
 
@@ -106,7 +126,9 @@ impl OnDisk {
     }
 
     fn is_state(&self) -> bool {
-        self.head.contains("\nkind resume\n")
+        ["resume", ASIDE_STATE]
+            .iter()
+            .any(|kind| self.head.contains(&format!("\nkind {kind}\n")))
     }
 }
 
@@ -244,7 +266,7 @@ impl Shelter {
         // The ones with a name first.
         out.missing.sort_by_key(|m| m.file.is_none());
         // A save landing says which card its resume state goes with.
-        out.kept.sort_by_key(|k| matches!(k.kind, Kind::Resume(_)));
+        out.kept.sort_by_key(|k| k.kind.is_state());
         (shelter, out)
     }
 
@@ -289,9 +311,9 @@ impl Shelter {
             out.kept.push(kept);
             return named;
         }
-        let state = matches!(kept.kind, Kind::Resume(_));
+        let state = kept.kind.is_state();
         let what = match kept.kind {
-            Kind::Resume(core) => format!(
+            Kind::Resume(core) | Kind::AsideState(core) => format!(
                 "States/{}/{}/{}/resume.state",
                 kept.platform.dir_name(),
                 core.as_str(),
@@ -419,7 +441,7 @@ impl Shelter {
         let names: Vec<_> = all.iter().map(|k| name_of(&card, k)).collect();
         let mut safe = vec![false; all.len()];
         let (mut saves, mut states) = (0, 0);
-        let is_state = |k: &Kept| matches!(k.kind, Kind::Resume(_));
+        let is_state = |k: &Kept| k.kind.is_state();
         let order = (0..all.len()).filter(|i| !is_state(&all[*i]));
         for i in order.chain((0..all.len()).filter(|i| is_state(&all[*i]))) {
             let (kept, len) = (&all[i], all[i].bytes.len() as u64);
@@ -493,7 +515,7 @@ impl Shelter {
         }
         for (name, kept) in std::mem::take(&mut self.nameless) {
             let there = match kept.kind {
-                Kind::Resume(core) => {
+                Kind::Resume(core) | Kind::AsideState(core) => {
                     crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem)
                 }
                 Kind::Sav | Kind::Aside => {
@@ -520,7 +542,7 @@ impl Shelter {
             self.unread.remove(name);
         }
         let file = whole(&head, &kept.bytes);
-        let state = matches!(kept.kind, Kind::Resume(_));
+        let state = kept.kind.is_state();
         loop {
             match self.write_file(name, &file) {
                 Err(e) if is_full(&e) => {
@@ -618,7 +640,7 @@ fn name_of(card: &str, kept: &Kept) -> String {
         of.update(part.as_bytes());
         of.update([0]);
     }
-    if kept.kind == Kind::Aside {
+    if matches!(kept.kind, Kind::Aside | Kind::AsideState(_)) {
         of.update(print(&kept.bytes));
     }
     format!("{}.{EXT}", &proto::hex(&of.finalize())[..32])
@@ -629,6 +651,7 @@ fn kind_words(kind: Kind) -> (&'static str, &'static str) {
         Kind::Sav => ("sav", "-"),
         Kind::Resume(core) => ("resume", core.as_str()),
         Kind::Aside => ("aside", "-"),
+        Kind::AsideState(core) => (ASIDE_STATE, core.as_str()),
     }
 }
 
@@ -639,7 +662,12 @@ fn head(card: &str, copied: &[String], kept: &Kept) -> String {
         Some(None) => "none".to_owned(),
         Some(Some(print)) => proto::hex(print),
     };
-    let ahead: Vec<_> = kept.ahead.iter().map(|c| c.as_str()).collect();
+    let mut ahead: Vec<_> = kept.ahead.iter().map(|c| c.as_str().to_owned()).collect();
+    // Among the cores, where a slot from before this word passes over it.
+    ahead.extend(kept.over.map(|over| match over {
+        None => format!("{OVER}none"),
+        Some(print) => format!("{OVER}{}", proto::hex(&print)),
+    }));
     format!(
         "card {card}\ncopied {}\nkind {kind}\ncore {core}\nsystem {}\nwas {was}\nahead {}\nsize {}\nstem {}\n",
         copied.join(","),
@@ -686,6 +714,7 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         "sav" => Kind::Sav,
         "resume" => Kind::Resume(Core::parse(core)?),
         "aside" => Kind::Aside,
+        ASIDE_STATE => Kind::AsideState(Core::parse(core)?),
         _ => return None,
     };
     let system = field("system")?;
@@ -696,6 +725,10 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         hex => Some(Some(proto::unhex(hex)?.try_into().ok()?)),
     };
     let ahead = words(field("ahead")?);
+    let over = ahead.iter().find_map(|w| match w.strip_prefix(OVER)? {
+        "none" => Some(None),
+        hex => Some(Some(proto::unhex(hex)?.try_into().ok()?)),
+    });
     let ahead = ahead.iter().filter_map(|c| Core::parse(c)).collect();
     let size: usize = field("size")?.parse().ok()?;
     let (stem, bytes) = at.split_at_checked(at.len().checked_sub(size)?)?;
@@ -710,6 +743,7 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         stem,
         was,
         ahead,
+        over,
         bytes: Arc::new(bytes.to_vec()),
     };
     Some((card, copied, kept))

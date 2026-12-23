@@ -325,6 +325,29 @@ fn going_back_and_forth_costs_no_other_copy() {
     assert!(kept(d.path()).contains(&b"zzzz".to_vec()));
 }
 
+/// The save from before a link: what was traded since is on both consoles.
+#[test]
+fn the_save_from_before_a_link_is_given_back_too() {
+    let (d, s) = start();
+    let sav = "Saves/GBA/Alpha.sav";
+    put(d.path(), sav, b"traded");
+    put(
+        d.path(),
+        &format!("Backups/link/2026-01-02/{sav}"),
+        b"before",
+    );
+    assert_eq!(copies(&s)[0]["origin"], "link");
+    let id = id_of(&s, "link", "save");
+    play(d.path(), "Alpha");
+    assert_eq!(restore(&s, &id).0, 409);
+    play(d.path(), "Other");
+    assert_eq!(restore(&s, &id).0, 200);
+    assert_eq!(read(d.path(), sav), b"before");
+    assert_eq!(restore(&s, &id_of(&s, "restore", "save")).0, 200);
+    assert_eq!(read(d.path(), sav), b"traded");
+    assert!(kept(d.path()).contains(&b"before".to_vec()));
+}
+
 #[test]
 fn a_save_deleted_since_comes_back() {
     let (d, s) = start();

@@ -17,13 +17,15 @@ use super::space::Measure;
 use super::transfer::{write_failed, Claim};
 use super::{Reply, Request};
 use crate::backup_purge::purge;
+use crate::link_save::BACKUPS as LINK;
 use crate::save_backup::{copies_in, exclusive, keep_once, same_file, BACKUPS, LOAD, RESTORE, WEB};
 use crate::sync::files::{day, retire_resumes, BACKUPS as SYNC};
 
 /// The folders copies are in, and the name the page knows each by.
-const ORIGINS: [(&str, &str); 5] = [
+const ORIGINS: [(&str, &str); 6] = [
     (WEB, "web"),
     (LOAD, "load"),
+    (LINK, "link"),
     (RESTORE, "restore"),
     (BACKUPS, "console"),
     (SYNC, "sync"),

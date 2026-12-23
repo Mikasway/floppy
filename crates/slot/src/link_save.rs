@@ -6,12 +6,13 @@ use std::path::Path;
 use slot_input::Millis;
 use slot_store::Platform;
 
+use crate::backup_purge;
 use crate::card_log::CardWrites;
 use crate::held_saves::{HeldSaves, Job};
 use crate::persist;
 use crate::save_backup;
 
-/// Where the save a link began with is copied, one per session.
+/// Where the save a link began with is copied, within the bounds of every copy.
 pub const BACKUPS: &str = "Backups/link";
 
 /// How often the save is checked while linked: what is traded is on the other console at once.
@@ -25,8 +26,13 @@ pub fn begin(job: Job, held: &HeldSaves, card: &CardWrites) -> Option<Vec<u8>> {
     // A core that gave no save may have one the card has not.
     let gave = job.sav.is_some();
     let written = held.write(job, card);
-    if let Err(e) = save_backup::keep(&root, BACKUPS, &persist::sav_name(platform, &stem)) {
-        eprintln!("slot: link: no copy of the save of {stem} kept: {e}");
+    let name = persist::sav_name(platform, &stem);
+    {
+        let _one = save_backup::exclusive();
+        match save_backup::keep_once(&root, BACKUPS, &name) {
+            Ok(()) => backup_purge::purge(&root, BACKUPS, &name),
+            Err(e) => eprintln!("slot: link: no copy of the save of {stem} kept: {e}"),
+        }
     }
     on_card(&root, platform, &stem).filter(|_| gave && written.ok)
 }
