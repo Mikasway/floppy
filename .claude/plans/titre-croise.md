@@ -9,7 +9,7 @@ Hors périmètre: BaseOS, chargeur, CI, web/, card/, README. Merge interdit.
 - [x] 2. Correctif (crates/slot/src/app.rs : durées et title_alpha)
 - [x] 3. Planche avant/après dans art-work/titre-croise/
 - [x] 4. Relectures reviewer + security-reviewer + design-reviewer (2 rounds max)
-- [ ] 5. Suites complètes, PR vers console-build, CI
+- [x] 5. Suites complètes, PR 74 vers console-build, CI
 
 ## Décisions
 - 2026-12-23 (propriétaire) Les deux textes se succèdent. Durée totale non allongée, nom pas sensiblement moins lisible.
@@ -19,3 +19,4 @@ Hors périmètre: BaseOS, chargeur, CI, web/, card/, README. Merge interdit.
 - 2026-12-23 Séries et Terminés : leur nom est dans l'en-tête, le titre s'affiche tout de suite, rien ne change. Retour de jeu : le nom n'est pas réaffiché, rien ne change.
 - 2026-12-23 Round 1 : sécurité PASS, code PASS, aucun finding. Retouches du test seul : boucle bornée, un nom. Titres masqués : le nom suit les mêmes durées et disparaît à 2000 ms au lieu de 2200 ; demi-opacité inchangée à 1800 ms.
 - 2026-12-23 Round 1 : rendu PASS (textes et durées relus sur les 4 planches). Base 6e2ef36d (#72) intégrée avant les suites, sans conflit.
+- 2026-12-23 Suites sur 3981b3a1 : 273 binaires, 3428 verts, 3 rouges, 9 ignorés. Les 3 rouges mesurent des durées réelles du fil de l'émulateur (emu.rs, nds_emu.rs, sans App) pendant que d'autres compilations tournaient. Rejoués 3 fois : tout vert 2 fois, 2 des 3 rouges au 2e passage. Non rejoués sur la base.
