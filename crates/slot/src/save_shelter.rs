@@ -88,6 +88,12 @@ impl Place {
     }
 }
 
+type Game = (&'static str, String);
+
+fn game(kept: &Kept) -> Game {
+    (kept.platform.dir_name(), kept.stem.clone())
+}
+
 struct OnDisk {
     head: String,
     bytes: Arc<Vec<u8>>,
@@ -133,6 +139,9 @@ pub struct Shelter {
     unread: BTreeSet<String>,
     /// This card's, given or not an identity the card itself never got.
     nameless: Vec<(String, Kept)>,
+    /// Games more than one card kept a different version of, that would each pass for this
+    /// card's now that it has no identity: which one is its own cannot be told.
+    contested: BTreeSet<Game>,
     mounted: fn(&Path) -> bool,
 }
 
@@ -181,6 +190,7 @@ impl Shelter {
             others: Vec::new(),
             unread: BTreeSet::new(),
             nameless: Vec::new(),
+            contested: BTreeSet::new(),
             mounted: place.mounted,
         };
         if !(place.mounted)(root) {
@@ -210,6 +220,9 @@ impl Shelter {
                 return (shelter, out);
             }
         };
+        if drawn {
+            shelter.contested = shelter.find_contested(&paths);
+        }
         for path in paths {
             if path.extension().is_some_and(|e| e == EXT) {
                 renamed &= shelter.take_in(&path, drawn, &mut out);
@@ -259,7 +272,9 @@ impl Shelter {
             return true;
         };
         let here = self.card.clone();
-        let mine = |h: &String| *h == card || (drawn && self.goes_with_the_card(&kept));
+        let contested = self.contested.contains(&game(&kept)) && self.goes_with_the_card(&kept);
+        let mine =
+            |h: &String| *h == card || (drawn && !contested && self.goes_with_the_card(&kept));
         if let Some(here) = here.filter(mine) {
             let on_disk = OnDisk {
                 head: head(&card, &[], &kept),
@@ -274,9 +289,17 @@ impl Shelter {
             out.kept.push(kept);
             return named;
         }
-        let what = sav_name(&kept);
-        eprintln!("slot: shelter: {what}: waits for another card");
         let state = matches!(kept.kind, Kind::Resume(_));
+        let what = match kept.kind {
+            Kind::Resume(core) => format!(
+                "States/{}/{}/{}/resume.state",
+                kept.platform.dir_name(),
+                core.as_str(),
+                kept.stem
+            ),
+            Kind::Sav | Kind::Aside => sav_name(&kept),
+        };
+        eprintln!("slot: shelter: {what}: waits for another card");
         let mut other = Other {
             name,
             len: kept.bytes.len() as u64,
@@ -286,12 +309,13 @@ impl Shelter {
         let file = Some(format!("{}.sav", kept.stem));
         match self.card.clone() {
             None => out.miss(file, "card error"),
-            Some(here) if !state && !copied.contains(&here) => {
+            // A resume state too, when it may be this very card's: it will not be known again.
+            Some(here) if (!state || contested) && !copied.contains(&here) => {
                 // That card may never come back, or this is it, its identity lost.
                 match save_backup::store(&self.root, &what, &kept.bytes) {
                     Ok(new) => {
-                        // One found there was said when it was made.
-                        if new {
+                        // One found there was said when it was made. The words are for a save.
+                        if new && !state {
                             out.miss(file, IN_BACKUPS);
                         }
                         other.copied = true;
@@ -303,7 +327,9 @@ impl Shelter {
                     }
                     Err(e) => {
                         eprintln!("slot: shelter: {what}: not copied to this card: {e}");
-                        out.miss(file, "card error");
+                        if !state {
+                            out.miss(file, "card error");
+                        }
                     }
                 }
             }
@@ -311,6 +337,32 @@ impl Shelter {
         }
         self.others.push(other);
         true
+    }
+
+    /// The games of which two files, not the same, would take one name under this card's new
+    /// identity: the second would be written over the first.
+    fn find_contested(&self, paths: &[PathBuf]) -> BTreeSet<Game> {
+        let mut seen: BTreeMap<String, Print> = BTreeMap::new();
+        let mut out = BTreeSet::new();
+        for path in paths {
+            // One that does not read is said when its turn comes.
+            let Some((_, _, kept)) = std::fs::read(path).ok().and_then(|f| parse(&f)) else {
+                continue;
+            };
+            if !self.goes_with_the_card(&kept) {
+                continue;
+            }
+            let bytes = print(&kept.bytes);
+            let other = seen.insert(name_of("", &kept), bytes);
+            if other.is_some_and(|other| other != bytes) {
+                eprintln!(
+                    "slot: shelter: {}: two cards' own, none picked",
+                    sav_name(&kept)
+                );
+                out.insert(game(&kept));
+            }
+        }
+        out
     }
 
     /// Gives what was kept under another identity of this card its new one. Nothing makes room

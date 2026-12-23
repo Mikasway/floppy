@@ -1,4 +1,4 @@
-//! Keeps the copies a sync sets aside from filling the card: of each save, the newest [`KEPT`]
+//! Keeps the copies set aside from filling the card: of each save, the newest [`KEPT`]
 //! stay, and the first of each of the last [`KEPT`] days it changed. A console gone wrong may
 //! send any number in one day: that first one is the save from before.
 
@@ -12,8 +12,17 @@ pub const KEPT: usize = 10;
 /// Takes away the other copies of `path` (from the root of the card) under `under`. None goes
 /// while the card's own save cannot be read, nor the last that is known to hold one.
 pub fn purge(root: &Path, under: &str, path: &str) {
-    let own = read_save_file(&root.join(path));
-    if looks_like_a_copy(path) || !own.is_ok_and(|sav| !sav.is_empty()) {
+    let own = root.join(path);
+    // A state has no shape to know a blank one by, and may be too big to read for nothing.
+    // Nor has a file no save comes near in size.
+    let len = std::fs::metadata(&own).map_or(0, |m| m.len());
+    let is_state = path.starts_with("States/") || len > crate::sync::files::MAX_FILE;
+    let any = |file: &Path| std::fs::metadata(file).ok().map(|m| m.len() > 0);
+    let there = match is_state {
+        true => any(&own) == Some(true),
+        false => read_save_file(&own).is_ok_and(|sav| !sav.is_empty()),
+    };
+    if looks_like_a_copy(root, path) || !there {
         return;
     }
     let (mut all, whole) = copies(root, under, path);
@@ -23,7 +32,10 @@ pub fn purge(root: &Path, under: &str, path: &str) {
     }
     all.sort_by_key(|c| std::cmp::Reverse(c.at));
     let (kept, old) = sort_out(all);
-    let is_blank = |c: &Copy| read_save_file(&c.path).ok().map(|sav| blank(&sav));
+    let is_blank = |c: &Copy| match is_state {
+        true => any(&c.path).map(|any| !any),
+        false => read_save_file(&c.path).ok().map(|sav| blank(&sav)),
+    };
     let holds = |c: &Copy| is_blank(c) == Some(false);
     // With no save known among the kept ones, the newest that holds one stays too.
     let safe = old.is_empty() || kept.iter().any(holds);
@@ -70,13 +82,16 @@ fn sort_out(all: Vec<Copy>) -> (Vec<Copy>, Vec<Copy>) {
 }
 
 /// A name another console chose may be the one a copy of another save has.
-fn looks_like_a_copy(path: &str) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, end)| !end.is_empty() && end.bytes().all(|b| b.is_ascii_digit()))
+fn looks_like_a_copy(root: &Path, path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(before, end)| {
+        let numbered = !end.is_empty() && end.bytes().all(|b| b.is_ascii_digit());
+        // `DATA.1` is a name of its own, with no `DATA` beside it.
+        numbered && (Path::new(before).extension().is_some() || root.join(before).exists())
+    })
 }
 
 /// The folders left empty above `file`, up to `under` and not `under` itself.
-fn drop_empty_dirs(file: &Path, under: &Path) {
+pub(crate) fn drop_empty_dirs(file: &Path, under: &Path) {
     for dir in file.ancestors().skip(1).take_while(|d| *d != under) {
         // Refused while anything is in it.
         if std::fs::remove_dir(dir).is_err() {

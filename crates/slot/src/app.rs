@@ -13572,6 +13572,13 @@ impl App {
         let Some(root) = self.root.clone().filter(|_| self.server_allowed()) else {
             return;
         };
+        // A game still being written would land over what the page puts there.
+        self.finish_writes();
+        if self.held_saves.is_empty() {
+            // An eject the card refused left the game seated there; all of it landed since.
+            self.state.cart = None;
+            self.state.cart_platform = None;
+        }
         self.persist();
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
@@ -15940,6 +15947,11 @@ impl App {
         // The save first: a state taken after it is never older than it.
         let began = std::time::Instant::now();
         let sav = trusted_sav(snapshot.as_ref(), verb);
+        // Left where they are without a save to write: nothing goes over the card's then.
+        if sav.is_some() {
+            let saves = snapshot.displaced();
+            self.held_saves.displaced(self.platform, stem, saves);
+        }
         let hung = sav.is_none() && began.elapsed() >= crate::emu::ANSWER_WAIT;
         let resume = match resume {
             false => Resume::Keep,

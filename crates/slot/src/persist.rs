@@ -13,6 +13,11 @@ pub trait Snapshot {
 
     fn reset(&self) {}
 
+    /// The saves of the game that a state loaded since the last call replaced by its own.
+    fn displaced(&self) -> Vec<Vec<u8>> {
+        Vec::new()
+    }
+
     fn resume_trusted(&self) -> bool {
         true
     }

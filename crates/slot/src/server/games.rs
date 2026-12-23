@@ -295,6 +295,7 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
             }
         }
         Some("saves") => saves(root, &index(), cart, &mut req, measure),
+        Some("copies") => super::copies::copies(root, cart, &req, measure),
         Some("guides") => guides(root, &index(), cart, &mut req, measure),
         Some("states") => super::states::states(root, cart, &req),
         Some("roms") => {
