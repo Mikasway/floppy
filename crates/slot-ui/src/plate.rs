@@ -147,7 +147,7 @@ pub(crate) fn title_word(text: &str, ink: [u8; 3], h: u32) -> UndoFace {
     let size = lettering::Size::T3X2;
     let layout = lettering::fit_verbatim_at(text, f32::INFINITY, size);
     let line = layout.lines.first().map_or("", String::as_str);
-    let w = lettering::advance_px(size, line).max(1) + size.scale;
+    let w = lettering::advance_px(size, line).max(1);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     lettering::draw(&mut rgba, w, h, &layout, size, ink, Some(0.0));
     UndoFace { rgba, w, h }

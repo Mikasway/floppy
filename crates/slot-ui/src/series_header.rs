@@ -112,7 +112,8 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     frame(&mut rgba, w, h);
     if let Some((px, pw, ph)) = &emblem {
-        put(&mut rgba, w, px, *pw, *ph, HEADER_PAD, GROUND_H.saturating_sub(*ph) / 2);
+        let y = set.middle().saturating_sub(*ph / 2);
+        put(&mut rgba, w, px, *pw, *ph, HEADER_PAD, y);
     }
     set.stamp(&mut rgba, w, h, lead as i32);
     UndoFace { rgba, w, h }
@@ -253,6 +254,14 @@ impl SetName<'_> {
                 layout.lines.first().map_or(0, |line| lettering::advance_px(*size, line))
             }
             SetName::Soft(name) => name.ink_w,
+        }
+    }
+
+    /// The row the capitals' middle is on, the emblem's too.
+    fn middle(&self) -> u32 {
+        match self {
+            SetName::Lettered(_, size) => lettering::cap_centre(*size, GROUND_H) as u32,
+            SetName::Soft(_) => GROUND_H / 2,
         }
     }
 

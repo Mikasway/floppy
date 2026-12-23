@@ -239,6 +239,10 @@ const SPARKLE_ROOM: i32 = 3;
 const COUNTER_LEAD: u32 = 12;
 const COUNTER_GAP: u32 = 6;
 const COUNTER_TAIL: u32 = 16;
+const PIXEL_COUNTER_TAIL: u32 = 12;
+/// On either side of the slash in the pixel style: close, as every pixel the counter takes is
+/// taken twice from the series header beside it.
+const SLASH_GAP: u32 = 6;
 /// The count in white over its black shadow, down and right of it, as the series header's name.
 const COUNT_INK: [u8; 3] = [0xff, 0xff, 0xff];
 const COUNT_SHADOW: i32 = 2;
@@ -308,11 +312,11 @@ fn lay(dst: &mut [u8], w: u32, src: &UndoFace, (x, y): (i32, i32), clip: [i32; 4
 /// ground. `sparkle` is the frame (below SPARKLE_FRAMES) of the burst a newly completed game
 /// plays once.
 pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> UndoFace {
-    let count = Count::of(&format!("{unlocked} / {total}"));
+    let count = Count::of(unlocked, total);
     let rimmed = |cells: u32| (cells + 2) * HUD_SCALE;
     let (trophy_w, trophy_h) = (rimmed(TROPHY_W), rimmed(TROPHY_H));
     let (w, h) = (
-        COUNTER_LEAD + trophy_w + COUNTER_GAP + count.ink_w() + COUNTER_TAIL,
+        COUNTER_LEAD + trophy_w + COUNTER_GAP + count.ink_w() + count.tail(),
         HEADER_H,
     );
     let mut rgba = vec![0u8; (w * h * 4) as usize];
@@ -321,7 +325,7 @@ pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> Und
     let side = (HEADER_H - GROUND_H) as i32;
     let ground = [side, 0, w as i32 - side, GROUND_H as i32];
     let rim_at = (SPARKLE_ROOM - 1) * HUD_SCALE as i32;
-    let trophy_y = (GROUND_H - trophy_h) as i32 / 2;
+    let trophy_y = (count.middle() - trophy_h / 2) as i32;
     lay(
         &mut rgba,
         w,
@@ -336,35 +340,69 @@ pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> Und
 
 /// The counter's count, white over its black shadow.
 enum Count {
-    /// The titles' letters, on the row the series header's name stands on.
-    Lettered(text::Layout, Size),
+    /// The titles' letters, on the row the series header's name stands on: the two numbers
+    /// and the slash between them.
+    Lettered([text::Layout; 3], Size),
     /// The normal style's: the word and its shadow.
     Plain(UndoFace, UndoFace),
 }
 
 impl Count {
-    fn of(count: &str) -> Count {
+    fn of(unlocked: u32, total: u32) -> Count {
         if text::pixel() {
             let size = Size::T3X2;
-            return Count::Lettered(lettering::fit_verbatim_at(count, f32::INFINITY, size), size);
+            let parts = [unlocked.to_string(), "/".into(), total.to_string()];
+            let laid = |s: String| lettering::fit_verbatim_at(&s, f32::INFINITY, size);
+            return Count::Lettered(parts.map(laid), size);
         }
-        Count::Plain(old_word(count, COUNT_INK), old_word(count, [0, 0, 0]))
+        let count = format!("{unlocked} / {total}");
+        Count::Plain(old_word(&count, COUNT_INK), old_word(&count, [0, 0, 0]))
+    }
+
+    /// The pieces' starts, from the first one's, and where the last one's shadow ends.
+    fn starts(parts: &[text::Layout; 3], size: Size) -> ([u32; 3], u32) {
+        let mut end = 0;
+        let starts = std::array::from_fn(|i| {
+            let start = if i == 0 { 0 } else { end + SLASH_GAP };
+            let line = parts[i].lines.first().map_or("", String::as_str);
+            end = start + lettering::pen_px(size, line);
+            start
+        });
+        (starts, end + size.scale)
     }
 
     fn ink_w(&self) -> u32 {
         match self {
-            Count::Lettered(layout, size) => {
-                layout.lines.first().map_or(0, |line| lettering::advance_px(*size, line))
-            }
+            Count::Lettered(parts, size) => Self::starts(parts, *size).1,
             Count::Plain(white, _) => ink_box(white).1,
+        }
+    }
+
+    /// From the count's ink to the frame's outer edge.
+    fn tail(&self) -> u32 {
+        match self {
+            Count::Lettered(..) => PIXEL_COUNTER_TAIL,
+            Count::Plain(..) => COUNTER_TAIL,
+        }
+    }
+
+    /// The row the digits' middle is on, the trophy's too.
+    fn middle(&self) -> u32 {
+        match self {
+            Count::Lettered(_, size) => lettering::cap_centre(*size, GROUND_H) as u32,
+            Count::Plain(..) => GROUND_H / 2,
         }
     }
 
     /// The count, its ink from `x`, only inside `ground` (x0, y0, x1, y1).
     fn lay(&self, dst: &mut [u8], w: u32, x: i32, ground: [i32; 4]) {
         let (white, shadow) = match self {
-            Count::Lettered(layout, size) => {
-                return lettering::draw(dst, w, GROUND_H, layout, *size, COUNT_INK, Some(x as f32));
+            Count::Lettered(parts, size) => {
+                for (part, at) in parts.iter().zip(Self::starts(parts, *size).0) {
+                    let left = Some(x as f32 + at as f32);
+                    lettering::draw(dst, w, GROUND_H, part, *size, COUNT_INK, left);
+                }
+                return;
             }
             Count::Plain(white, shadow) => (white, shadow),
         };
@@ -509,18 +547,20 @@ fn stencil(art: &mut Art, x: i32, y: i32, rows: &[&str], ink: [u8; 3]) {
 }
 
 /// The pixel style's heading: eight rows for an accent and the free row under it, the 20 of
-/// the capitals, two for the shadow.
-const PIXEL_HEADING_H: u32 = 30;
+/// the capitals, and four for the trophy's foot and its rim.
+const PIXEL_HEADING_H: u32 = 32;
 /// Between the trophy's rim and the word, in art units.
 const PIXEL_HEADING_GAP: i32 = 4;
+/// Between the word and the count, wider than the count's own spaces.
+const PIXEL_COUNT_GAP: i32 = 10;
 
 /// The sheet's heading: the trophy, the word and the count, in the menus' white.
 pub fn sheet_header_face(word: &str, unlocked: u32, total: u32) -> UndoFace {
-    let text = format!("{word}  {unlocked} / {total}");
+    let count = format!("{unlocked} / {total}");
     if text::pixel() {
-        return pixel_heading(&text, TrophyLook::of(unlocked, total));
+        return pixel_heading(word, &count, TrophyLook::of(unlocked, total));
     }
-    let text = old_word(&text, crate::power_menu::MENU_INK);
+    let text = old_word(&format!("{word}  {count}"), crate::power_menu::MENU_INK);
     let text_w = (text.w / HUD_SCALE) as i32;
     let rows = (text.h / HUD_SCALE) as i32;
     let mut art = Art::new(
@@ -539,17 +579,20 @@ pub fn sheet_header_face(word: &str, unlocked: u32, total: u32) -> UndoFace {
 
 /// The heading in the pixel style: the titles' letters, the trophy in the middle of their
 /// capitals.
-fn pixel_heading(text: &str, look: TrophyLook) -> UndoFace {
-    let text = title_word(text, crate::power_menu::MENU_INK, PIXEL_HEADING_H);
+fn pixel_heading(word: &str, count: &str, look: TrophyLook) -> UndoFace {
+    let [word, count] =
+        [word, count].map(|text| title_word(text, crate::power_menu::MENU_INK, PIXEL_HEADING_H));
     let unit = HUD_SCALE as i32;
-    let text_x = TROPHY_W as i32 + 2 + PIXEL_HEADING_GAP;
+    let word_x = TROPHY_W as i32 + 2 + PIXEL_HEADING_GAP;
+    let count_x = word_x + word.w as i32 / unit + PIXEL_COUNT_GAP;
     let mut art = Art::new(
-        text_x as u32 + text.w / HUD_SCALE,
+        count_x as u32 + count.w / HUD_SCALE,
         PIXEL_HEADING_H / HUD_SCALE,
     );
     let middle = lettering::cap_centre(Size::T3X2, PIXEL_HEADING_H) as i32 / unit;
     draw_trophy(&mut art, 1, middle - TROPHY_H as i32 / 2, look);
-    art.stamp(&text, text_x, 0);
+    art.stamp(&word, word_x, 0);
+    art.stamp(&count, count_x, 0);
     art.face()
 }
 
