@@ -8,7 +8,7 @@ Base : console-build 3273e689. Cadrage : brief orchestrateur (task_9ef046a19f00)
 - [x] 2. Progression gardée quand un état chargé fait revenir une sauvegarde plus ancienne → `Backups/before-load`
 - [x] 3. API : lister et rendre une copie (`server/copies.rs`), version remplacée gardée dans `Backups/restore`
 - [x] 4. Abri : deux cartes parties de la même sauvegarde, l'une sans identifiant
-- [ ] Intégration de la base après les PR 61 et 63 (`rom=` obligatoire en écriture), suite complète, CI
+- [x] Intégration de la base après les PR 61 et 63 (`rom=` obligatoire en écriture), suite complète, CI
 - [x] Vérifs complètes, silent-failure-hunter, reviewer + security-reviewer, PR, CI
 
 ## Décisions
@@ -26,6 +26,8 @@ Base : console-build 3273e689. Cadrage : brief orchestrateur (task_9ef046a19f00)
 - 2026-12-23 non corrigé, assumé : remplacer une sauvegarde par un fichier vide suspend la purge jusqu'au remplacement suivant (règle existante : rien ne part tant que la carte n'a pas de sauvegarde).
 - 2026-12-23 round 2 : reviewer FAIL (0 bloquant, 0 majeur, 4 mineurs), sécurité FAIL (2 mineurs, dont un commun), tous corrigés, sans relecture : une copie que la carte signale non écrite est retirée (la nouvelle tentative la croyait bonne) ; un état appelé par un alias vfat (`RESUME~1.STA`) est jugé sur le nom listé ; la limite de 256 Mio vaut aussi pour rendre une copie ; la place demandée pour rendre un état ne compte plus les reprises ; le serveur attend l'écriture d'éjection avant de s'ouvrir (sans test : l'ouverture passe par l'écran).
 - 2026-12-23 relecture ciblée de d6542f2c : code PASS, sécurité PASS.
+- 2026-12-23 base 949c1b6f fusionnée (PR 61 et 63) sans conflit ni changement de code. Suite complète : slot 2648 verts, 2 rouges sous charge et verts seuls (`held_saves` 12 fois sur 12, `server_carts` 5 sur 5), slot-ui 725, slot-store 382.
+- 2026-12-23 au lot suivant : la PR 61 range la sauvegarde d'avant une partie liée dans `Backups/link`, que la liste des copies ne montre pas ; une reprise retenue après un refus de la carte est réécrite sur un `resume.state` envoyé entre-temps par la page, sans copie.
 
 ## API
 - `GET /api/games/<TAG>/<id>/copies` : liste les copies (`rom=` facultatif, vérifié s'il est là).
