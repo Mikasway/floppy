@@ -394,19 +394,14 @@ fn a_game_bound_to_l2_keeps_it() {
 }
 
 #[test]
-fn single_cart_menu_does_nothing_and_makes_no_sound() {
+fn menu_ejects_the_only_cart_to_the_shelf() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = playing(&d, "Emerald", KidMode::Shelves);
-    assert!(a.single_cart());
     a.apply(Action::QuickMenu);
     assert!(a.in_game_menu().is_none(), "the in-game menu opened");
     assert!(!a.refusal_active(a.now()), "the menu refused out loud");
     settle(&mut a);
-    assert!(
-        matches!(a.phase(), Phase::Playing { .. }),
-        "{:?}",
-        a.phase()
-    );
+    assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
 }
 
 #[test]

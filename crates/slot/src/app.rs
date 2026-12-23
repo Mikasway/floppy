@@ -1548,20 +1548,16 @@ impl App {
         if let Some(stem) = self.loading.as_ref().and_then(LoadingMark::left) {
             return self.start_after_a_crash(&stem);
         }
-        let seated = if self.single_cart() && !self.shelf().carts.is_empty() {
-            Some((self.shelf_at, 0))
-        } else {
-            let stem = self.state.cart.clone();
-            let platform = self.state.cart_platform;
-            stem.and_then(|stem| {
-                let shelf = &self.shelf().carts;
-                let here = shelf
-                    .iter()
-                    .position(|c| c.stem == stem && platform.is_none_or(|p| c.platform == p));
-                here.map(|i| (self.shelf_at, i))
-                    .or_else(|| self.seat_of(&stem, platform))
-            })
-        };
+        let stem = self.state.cart.clone();
+        let platform = self.state.cart_platform;
+        let seated = stem.and_then(|stem| {
+            let shelf = &self.shelf().carts;
+            let here = shelf
+                .iter()
+                .position(|c| c.stem == stem && platform.is_none_or(|p| c.platform == p));
+            here.map(|i| (self.shelf_at, i))
+                .or_else(|| self.seat_of(&stem, platform))
+        });
         self.phase = Phase::Shelf;
         match seated {
             Some((at, i)) => {
@@ -2566,9 +2562,6 @@ impl App {
         }
         if self.stretch_choices(self.playing_platform()).len() < 2 {
             hidden.push(QuickRow::Stretch);
-        }
-        if self.single_cart() {
-            hidden.push(QuickRow::ExitGame);
         }
         if self.playing_platform().hardware() != Platform::Gba
             && !self.playing_platform().is_console()
@@ -4384,10 +4377,6 @@ impl App {
             .carts
             .iter()
             .find(|c| c.stem == *stem && self.seated_platform.is_none_or(|p| c.platform == p))
-    }
-
-    pub fn single_cart(&self) -> bool {
-        self.carts().count() == 1
     }
 
     pub fn set_faces(&mut self, faces: Vec<TexId>) {
@@ -6679,7 +6668,6 @@ impl App {
                     _ => crate::kid::KidWhere::Other,
                 };
                 match crate::kid::allowed(at, self.state.kid_mode, action) {
-                    Some(Action::Eject) if self.single_cart() => return,
                     Some(kept) => kept,
                     None => return,
                 }
@@ -10796,9 +10784,6 @@ impl App {
     }
 
     fn eject(&mut self) {
-        if self.single_cart() {
-            return self.refuse();
-        }
         self.ppsspp_at = None;
         self.shot_wanted = false;
         self.eject_overlay = match self.shows_game() {
