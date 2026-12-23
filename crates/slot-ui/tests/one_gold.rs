@@ -412,10 +412,9 @@ fn the_sheets_trophy_keeps_its_rim() {
     });
 }
 
-/// Beside the trophy counter, on the narrowest canvas, the header still names every series but
-/// the longest one, and Zelda beside two totals of three wide figures.
+/// Beside the trophy counter, on the narrowest canvas, the header cuts no series' name.
 #[test]
-fn the_counter_leaves_the_series_names_whole() {
+fn the_counter_cuts_no_series_name() {
     let table = include_str!("../../slot-store/data/series.txt");
     let mut names: Vec<&str> = table
         .lines()
@@ -444,11 +443,6 @@ fn the_counter_leaves_the_series_names_whole() {
                 }
             }
         }
-        cut.retain(|c| {
-            let longest = c.starts_with("Teenage Mutant") && !c.contains("/40 ");
-            let zelda = c.starts_with("The Legend of Zelda") && c.contains(", 200/");
-            !(c.ends_with("on 640") && (longest || zelda))
-        });
         assert!(cut.is_empty(), "cut: {cut:#?}");
     });
 }

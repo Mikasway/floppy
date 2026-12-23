@@ -69,12 +69,15 @@ pub enum Toast {
     CableLooseSafe,
     ConnectionLostSafe,
     PeerEndedSafe,
+    SaveUndone,
+    LoadUndone,
+    ResetUndone,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 60] = [
+    const FIXED: [Toast; 63] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -135,6 +138,9 @@ impl Toast {
         Toast::CableLooseSafe,
         Toast::ConnectionLostSafe,
         Toast::PeerEndedSafe,
+        Toast::SaveUndone,
+        Toast::LoadUndone,
+        Toast::ResetUndone,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -288,6 +294,9 @@ impl Toast {
             Toast::RaSignOutFailed => "Could not sign out",
             Toast::CableLoose | Toast::CableLooseSafe => "The cable came loose",
             Toast::ConnectionLost | Toast::ConnectionLostSafe => "Lost the connection",
+            Toast::SaveUndone => "Save Undone",
+            Toast::LoadUndone => "Load Undone",
+            Toast::ResetUndone => "Reset Undone",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

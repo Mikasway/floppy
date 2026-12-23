@@ -1095,17 +1095,26 @@ msgstr "Activer le mode enfant ?"
 msgid "Turn on Wi-Fi to see networks"
 msgstr "Activez le Wi-Fi pour voir les réseaux"
 
+msgid "Load Undone"
+msgstr "Chargement défait"
+
+msgid "Reset Undone"
+msgstr "Redémarrage défait"
+
+msgid "Save Undone"
+msgstr "Sauvegarde défaite"
+
 msgid "Undo"
 msgstr "Défaire"
 
 msgid "Undo Load"
-msgstr "Annuler chargement"
+msgstr "Défaire le chargement"
 
 msgid "Undo Reset"
-msgstr "Annuler la réinit."
+msgstr "Défaire le redémarrage"
 
 msgid "Undo Save"
-msgstr "Annuler sauvegarde"
+msgstr "Défaire la sauvegarde"
 
 msgid "Visibility"
 msgstr "Visibilité"

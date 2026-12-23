@@ -16952,7 +16952,12 @@ impl App {
             return;
         };
         let kept_undone = matches!(&what, PendingUndo::Load { kept: true, .. });
-        match what {
+        let said = match &what {
+            PendingUndo::Save { .. } => Toast::SaveUndone,
+            PendingUndo::Load { .. } => Toast::LoadUndone,
+            PendingUndo::Reset { .. } => Toast::ResetUndone,
+        };
+        let done = match what {
             PendingUndo::Save { stamp, evicted } => self.undo_save(&stamp, evicted),
             PendingUndo::Load { prior, .. } | PendingUndo::Reset { prior } => {
                 if let Some(snapshot) = &self.snapshot {
@@ -16963,26 +16968,32 @@ impl App {
                     self.kept_before_load_at = None;
                 }
                 self.states_from_menu = false;
+                self.snapshot.is_some()
             }
+        };
+        if done {
+            self.hud.toast(said, self.now());
         }
         self.refresh_albums();
         self.close_polaroids();
     }
 
-    fn undo_save(&self, stamp: &str, evicted: Option<(String, Vec<u8>, Vec<u8>)>) {
+    /// True once the save is off the card.
+    fn undo_save(&self, stamp: &str, evicted: Option<(String, Vec<u8>, Vec<u8>)>) -> bool {
         let Some(ring) = self.ring() else {
-            return;
+            return false;
         };
         if let Err(e) = ring.remove(stamp) {
             eprintln!("slot: undo: {e}");
-            return;
+            return false;
         }
         let Some((stamp, state, thumb)) = evicted else {
-            return;
+            return true;
         };
         if let Err(e) = ring.push(&state, &thumb, &stamp) {
             eprintln!("slot: undo: {e}");
         }
+        true
     }
 
     pub fn polaroid_entries(&self) -> &[StateEntry] {
