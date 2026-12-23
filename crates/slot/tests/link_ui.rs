@@ -1932,6 +1932,25 @@ fn dropped_on(title: &str, code: &str) -> App {
 }
 
 #[test]
+fn a_session_that_goes_quiet_says_what_dropped() {
+    for (title, code, said) in [
+        ("POKEMON RUBY", "AXVE", Toast::CableLoose),
+        ("POKEMON EMER", "BPEE", Toast::ConnectionLost),
+    ] {
+        let d = common::tmp_root_with_carts(&["Zzz"]);
+        common::write_retail_header(&d, "Cart", title, code);
+        let mut app = seated_on_gpsp(&d);
+        app.apply(Action::GameMenu);
+        app.begin_link(0);
+        app.peer_lost();
+        assert_eq!(app.toast(), None, "{title}: it spoke before the two seconds");
+        app.tick_ms(app.now() + LINK_LOST_MS);
+        assert!(!app.link_active(), "{title}: the quiet session never ended");
+        assert_eq!(app.toast(), Some(said), "{title}");
+    }
+}
+
+#[test]
 fn a_dropped_link_names_the_hardware_it_ran_on() {
     let dropped = LinkFail::PeerVanished
         .shown()

@@ -64,12 +64,17 @@ pub enum Toast {
     SyncUnlinked,
     RaSignInFailed,
     RaSignOutFailed,
+    CableLoose,
+    ConnectionLost,
+    CableLooseSafe,
+    ConnectionLostSafe,
+    PeerEndedSafe,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 55] = [
+    const FIXED: [Toast; 60] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -125,6 +130,11 @@ impl Toast {
         Toast::SyncUnlinked,
         Toast::RaSignInFailed,
         Toast::RaSignOutFailed,
+        Toast::CableLoose,
+        Toast::ConnectionLost,
+        Toast::CableLooseSafe,
+        Toast::ConnectionLostSafe,
+        Toast::PeerEndedSafe,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -189,6 +199,26 @@ impl Toast {
         }
     }
 
+    /// A line of its own under the text: the save was checked on the card as the link ended.
+    pub fn second(self) -> Option<&'static str> {
+        match self {
+            Toast::CableLooseSafe | Toast::ConnectionLostSafe | Toast::PeerEndedSafe => {
+                Some("Your save is safe")
+            }
+            _ => None,
+        }
+    }
+
+    /// The same words, with the line that says the save is safe.
+    pub fn with_save_safe(self) -> Toast {
+        match self {
+            Toast::CableLoose => Toast::CableLooseSafe,
+            Toast::ConnectionLost => Toast::ConnectionLostSafe,
+            Toast::PeerEnded => Toast::PeerEndedSafe,
+            other => other,
+        }
+    }
+
     pub fn text(self) -> String {
         match self {
             Toast::Duplicate(row) if row.game_button().is_some() => {
@@ -212,7 +242,7 @@ impl Toast {
             Toast::NoLink => "No link support",
             Toast::NoWifi => "This device has no Wi-Fi",
             Toast::LinkEnded => "Link ended",
-            Toast::PeerEnded => "Your friend unplugged",
+            Toast::PeerEnded | Toast::PeerEndedSafe => "Your friend unplugged",
             Toast::BiosMismatch => "BIOS does not match",
             Toast::ColourOn => "Correction On",
             Toast::ColourOff => "Correction Off",
@@ -256,6 +286,8 @@ impl Toast {
             Toast::SyncUnlinked => "Console unlinked",
             Toast::RaSignInFailed => "Sign-in failed",
             Toast::RaSignOutFailed => "Could not sign out",
+            Toast::CableLoose | Toast::CableLooseSafe => "The cable came loose",
+            Toast::ConnectionLost | Toast::ConnectionLostSafe => "Lost the connection",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }
@@ -316,10 +348,32 @@ fn layout_for(font: &fontdue::Font, toast: Toast, said: &str) -> text::Layout {
         .icon()
         .and_then(|i| icon_coverage(i, TOAST_ICON_PX))
         .map_or(s.w, |(_, iw, _)| s.w.saturating_sub(iw + ICON_GAP));
+    if let Some(second) = toast.second() {
+        return stacked(font, said, second, room as f32, &s);
+    }
     match s.lines {
         1 => lettering::fit(font, said, room as f32, 1, s.px, s.min_px),
         _ => lettering::fit_even(font, said, room as f32, s.px, s.min_px),
     }
+}
+
+/// `first` over `second`, each whole on its own line, both at the size of the smaller.
+fn stacked(
+    font: &fontdue::Font,
+    first: &str,
+    second: &str,
+    room: f32,
+    s: &Setting,
+) -> text::Layout {
+    let line = |said: &str| lettering::fit(font, said, room, 1, s.px, s.min_px);
+    let (a, b) = (line(first), line(second));
+    let lines = vec![a.lines.join(" "), b.lines.join(" ")];
+    let longer = lines[1].chars().count() > lines[0].chars().count();
+    let set = match b.px < a.px || (b.px == a.px && longer) {
+        true => b,
+        false => a,
+    };
+    text::Layout { lines, ..set }
 }
 
 pub fn toast_lines(toast: Toast, said: &str) -> usize {
@@ -491,15 +545,18 @@ mod tests {
     fn ink_width(toast: Toast) -> u32 {
         let font = text::label_font().expect("label font");
         let s = setting(toast);
-        let layout = text::fit(font, &toast.text(), s.w as f32, 1, s.px, s.min_px);
-        let cov = text::coverage(s.w, s.h, &layout);
-        let cols: Vec<u32> = (0..s.w)
-            .filter(|x| (0..s.h).any(|y| cov[(y * s.w + x) as usize] > 0))
-            .collect();
-        match (cols.first(), cols.last()) {
-            (Some(a), Some(b)) => b - a + 1,
-            _ => 0,
-        }
+        let width = |said: &str| {
+            let layout = text::fit(font, said, s.w as f32, 1, s.px, s.min_px);
+            let cov = text::coverage(s.w, s.h, &layout);
+            let cols: Vec<u32> = (0..s.w)
+                .filter(|x| (0..s.h).any(|y| cov[(y * s.w + x) as usize] > 0))
+                .collect();
+            match (cols.first(), cols.last()) {
+                (Some(a), Some(b)) => b - a + 1,
+                _ => 0,
+            }
+        };
+        width(&toast.text()).max(toast.second().map_or(0, width))
     }
 
     fn ink_rows(face: &CartFace) -> (u32, u32) {
@@ -575,6 +632,19 @@ mod tests {
             );
             let w = ink_width(t);
             assert!(w <= s.w, "{:?} is {w} px wide in a {} px box", t, s.w);
+        }
+    }
+
+    #[test]
+    fn the_safe_line_is_the_second_line_whole() {
+        let font = text::label_font().expect("label font");
+        for t in Toast::all().into_iter().filter(|t| t.second().is_some()) {
+            let layout = layout_for(font, t, &t.text());
+            assert_eq!(
+                layout.lines,
+                [t.text().to_uppercase(), "YOUR SAVE IS SAFE".to_string()],
+                "{t:?}"
+            );
         }
     }
 }

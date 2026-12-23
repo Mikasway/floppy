@@ -1,4 +1,4 @@
-use slot::cable::{decode, encode, Cable, DELAY};
+use slot::cable::{decode, encode, state_packets, Cable, DELAY, MASK_WINDOW, MAX_STATE_BYTES};
 use slot_retro::ButtonMask;
 
 const A: ButtonMask = ButtonMask(ButtonMask::A);
@@ -214,4 +214,70 @@ fn a_joiner_is_not_armed_until_it_has_restored() {
     assert!(!join.armed(), "an unprimed joiner armed");
     join.prime();
     assert!(join.armed(), "the joiner never armed after restoring");
+}
+
+#[test]
+fn a_host_never_takes_a_state_from_the_wire() {
+    let mut host = Cable::new(0);
+    assert!(host.accept(&state_packets(&[])[0]));
+    assert!(host.take_state().is_none(), "an empty state reached the host");
+    for p in state_packets(&[9u8; 2048]) {
+        assert!(host.accept(&p));
+    }
+    assert!(
+        host.take_state().is_none(),
+        "the joiner's state would replace the host's game"
+    );
+}
+
+#[test]
+fn a_joiner_takes_one_state_and_never_a_second() {
+    let mut join = Cable::new(1);
+    for p in state_packets(&[1u8; 64]) {
+        assert!(join.accept(&p));
+    }
+    assert_eq!(join.take_state(), Some(vec![1u8; 64]));
+    for p in state_packets(&[2u8; 64]) {
+        assert!(join.accept(&p));
+    }
+    assert!(join.take_state().is_none(), "a second state was taken");
+}
+
+#[test]
+fn a_state_longer_than_the_cap_is_dropped_whole() {
+    let mut join = Cable::new(1);
+    let state = vec![5u8; MAX_STATE_BYTES + 1];
+    for p in state_packets(&state) {
+        join.accept(&p);
+    }
+    assert!(join.take_state().is_none(), "an endless state was kept");
+    for p in state_packets(&[1u8; 64]) {
+        join.accept(&p);
+    }
+    assert!(
+        join.take_state().is_none(),
+        "a state was pieced together after one was dropped"
+    );
+
+    let mut join = Cable::new(1);
+    let whole = vec![5u8; MAX_STATE_BYTES];
+    for p in state_packets(&whole) {
+        join.accept(&p);
+    }
+    assert_eq!(
+        join.take_state().map(|s| s.len()),
+        Some(MAX_STATE_BYTES),
+        "a state of exactly the cap was refused"
+    );
+}
+
+#[test]
+fn a_mask_stamped_far_past_the_frame_is_refused() {
+    let mut c = Cable::new(0);
+    assert!(c.accept(&encode(MASK_WINDOW, A)), "the edge of the window");
+    assert!(
+        !c.accept(&encode(MASK_WINDOW + 1, A)),
+        "a mask for a frame that far ahead was kept"
+    );
+    assert!(!c.accept(&encode(u64::MAX, A)));
 }
