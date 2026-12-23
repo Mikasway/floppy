@@ -252,3 +252,31 @@ fn while_selecting_on_an_auto_shelf_the_header_keeps_no_room_for_the_hidden_coun
     let key = slot::series_header_faces::HeaderKey::of(&a).unwrap();
     assert_eq!(key.canvas_w, a.canvas().w as u32, "room kept for a counter not shown");
 }
+
+/// In Visibility, a series keeps the top of the screen for its name: with a hidden game and a
+/// shown one both checked, Favorites says Show up there, a series does not.
+#[test]
+fn visibility_leaves_the_name_of_a_series_alone() {
+    let (_d, mut a) = wall();
+    let show = TexId::from_raw(95);
+    let mut legends = [(TexId::from_raw(94), 80); 7];
+    legends[5] = (show, 80);
+    a.set_picking_faces([legends; 2]);
+    go_to(&mut a, "Favorites");
+    common::hold(&mut a, Btn::Select, 800);
+    common::through(&mut a, Btn::Select);
+    let quiet = |a: &mut App| {
+        let now = a.now();
+        a.tick_ms(now + 2_000);
+    };
+    go_to(&mut a, "Golden Sun");
+    for btn in [Btn::A, Btn::X, Btn::A, Btn::Right, Btn::A] {
+        common::through(&mut a, btn);
+        quiet(&mut a);
+    }
+    assert_eq!(a.picked_count(), Some(2), "one hidden, one shown");
+    assert_eq!(drawn(&a, show), None, "Show stands on the name of the series");
+    go_to(&mut a, "Favorites");
+    quiet(&mut a);
+    assert!(drawn(&a, show).is_some(), "Favorites has room for Show");
+}
