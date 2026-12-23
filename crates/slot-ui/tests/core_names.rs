@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use slot_store::{Core, Platform};
 use slot_ui::{
-    board_at, board_opening, console_seats, core_name_face, seats, shelf_cart, Canvas, CorePart,
+    board_at, board_from_shaped, board_opening, console_seats, core_name_face, seats, shelf_cart, Canvas, CorePart,
     GbShell, Seats, CARD_SEATS,
 };
 
@@ -23,7 +23,7 @@ const CONSOLES: [Platform; 9] = [
 
 /// Every board with its sockets, how big it is shown on each screen, and whether it is turned.
 fn boards() -> Vec<(String, Seats, f32, bool)> {
-    let mut out = vec![("Game Boy".to_string(), seats(Some(GbShell::Notched)), 1.0, true)];
+    let mut out = Vec::new();
     for w in [640.0, 720.0] {
         let canvas = Canvas { w, h: 480.0 };
         for platform in CONSOLES {
@@ -33,6 +33,11 @@ fn boards() -> Vec<(String, Seats, f32, bool)> {
                 None => (seats(None), board_at(canvas, 1.0)),
             };
             out.push((format!("{platform:?} at {w}"), s, s.zoom(at), false));
+        }
+        for shell in [GbShell::Notched, GbShell::Rounded] {
+            let s = seats(Some(shell));
+            let at = board_from_shaped(canvas, Some(shell), shelf_cart(canvas), 1.0);
+            out.push((format!("{shell:?} at {w}"), s, s.zoom(at), true));
         }
         out.push((format!("card at {w}"), CARD_SEATS, CARD_SEATS.zoom(board_at(canvas, 1.0)), false));
     }
