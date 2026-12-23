@@ -19,11 +19,11 @@ chmod +x PPSSPPSDL lib/ld-linux-aarch64.so.1 2>/dev/null
 
 export HOME="$DIR/home"
 mkdir -p "$HOME"
-# SDL tells pads from keyboards by the properties udevd keeps in /run/udev/data. BaseOS has
-# libudev but runs no udevd, so SDL guesses, and its guess wants ABS_X/ABS_Y: the console's
-# buttons (ANBERNIC-keys: buttons and a hat, plus KEY_ESC) pass for a keyboard, and PPSSPP gets
-# no button at all (only KEY_ESC, which opens its menu). The entries udevd would write are
-# written here: a device the kernel also gives a js* node is a joystick, any other a keyboard.
+# SDL tells pads from keyboards by the properties udevd keeps in /run/udev/data. BaseOS
+# before 1.6.0 has libudev but runs no udevd, so SDL guesses, and its guess wants ABS_X/ABS_Y:
+# the console's buttons (ANBERNIC-keys: buttons and a hat, plus KEY_ESC) pass for a keyboard, and
+# PPSSPP gets no button at all (only KEY_ESC, which opens its menu). The entries udevd would write
+# are written here: a device the kernel also gives a js* node is a joystick, any other a keyboard.
 UDEV="${AGS_UDEV_DATA:-/run/udev/data}"
 INPUT="${AGS_INPUT_SYS:-/sys/class/input}"
 made=""

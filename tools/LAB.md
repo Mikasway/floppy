@@ -52,7 +52,7 @@ quinzaine de secondes après le lancement avant que la console réponde de nouve
 
 ## 3. Problèmes ouverts
 
-- ~~PPSSPP se bloque à la boîte « sauvegarder sur le Memory Stick ? »~~ Réglé : PPSSPP ne recevait aucun bouton. BaseOS n'a pas `udevd`, et la SDL d'Anbernic prenait les boutons de la console pour un clavier. `psp.sh` écrit les entrées `/run/udev/data` qu'`udevd` aurait faites. MENU ouvre le menu de PPSSPP, dont « Quitter » ramène à slot (`PauseMenuExitsEmulator`).
+- ~~PPSSPP se bloque à la boîte « sauvegarder sur le Memory Stick ? »~~ Réglé : PPSSPP ne recevait aucun bouton. BaseOS n'avait pas `udevd` avant la 1.6.0, et la SDL d'Anbernic prenait les boutons de la console pour un clavier. `psp.sh` écrit les entrées `/run/udev/data` qu'`udevd` aurait faites. MENU ouvre le menu de PPSSPP, dont « Quitter » ramène à slot (`PauseMenuExitsEmulator`).
 - **UMD :** depuis la v2.1.1, l'UMD doit entrer dans la fente avant que PPSSPP prenne le relais. Dans `slot.log`, la ligne `slot: psp: handing … to PPSSPP` doit venir après l'animation.
 
 ## 4. Construire et publier
