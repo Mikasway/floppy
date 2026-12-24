@@ -479,7 +479,7 @@ impl Drop for Unreadable {
 fn unreadable(path: &Path) -> Option<Unreadable> {
     use std::os::unix::fs::PermissionsExt;
     let was = std::fs::metadata(path).unwrap().permissions();
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o0)).unwrap();
     let held = Unreadable(path.to_path_buf(), was);
     let read = std::fs::read(path).is_ok() || std::fs::read_dir(path).is_ok();
     (!read).then_some(held)
