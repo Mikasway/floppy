@@ -15,7 +15,7 @@ export default {
     confirm: 'Rentrer le sac',
     packing: 'La console prépare le sac. Le téléchargement démarre dès qu\'il est prêt.',
     packed: 'Le sac est sorti : {name}.',
-    packedWithout: '{n} fichier de la carte n\'a pas pu y entrer : trop gros, ou avec un nom qu\'une autre carte refuserait. Copiez-le à part avant de changer de carte. | {n} fichiers de la carte n\'ont pas pu y entrer : trop gros, ou avec un nom qu\'une autre carte refuserait. Copiez-les à part avant de changer de carte.',
+    packedWithout: '{n} fichier de la carte n\'a pas pu y entrer : trop gros, illisible, ou avec un nom qu\'une autre carte refuserait. Copiez-le à part avant de changer de carte. | {n} fichiers de la carte n\'ont pas pu y entrer : trop gros, illisibles, ou avec un nom qu\'une autre carte refuserait. Copiez-les à part avant de changer de carte.',
     sending: 'Envoi du sac',
     checking: 'La console vérifie le sac. Rien n\'est encore changé sur la carte.',
     nothingTitle: 'Rien à rentrer',

@@ -15,7 +15,7 @@ export default {
     confirm: 'Unpack the bag',
     packing: 'The console is packing the bag. The download starts as soon as it is ready.',
     packed: 'The bag is packed: {name}.',
-    packedWithout: '{n} file of the card could not go in it: too big, or with a name another card would refuse. Copy it separately before you change cards. | {n} files of the card could not go in it: too big, or with a name another card would refuse. Copy them separately before you change cards.',
+    packedWithout: '{n} file of the card could not go in it: too big, unreadable, or with a name another card would refuse. Copy it separately before you change cards. | {n} files of the card could not go in it: too big, unreadable, or with a name another card would refuse. Copy them separately before you change cards.',
     sending: 'Sending the bag',
     checking: 'The console is checking the bag. Nothing has changed on the card yet.',
     nothingTitle: 'Nothing to unpack',
