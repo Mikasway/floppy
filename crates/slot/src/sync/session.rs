@@ -26,10 +26,19 @@
 //! so as soon as the list is left out, before any GET or PUT when the lists already tell: the sync
 //! may stop before BASE. It names one of the two lists, and can only bring lines back.
 //!
-//! That holds between the two consoles of that sync. A third one still has what it agreed, and
-//! may take a list mended by taking it away for a deleted one. So may any console when no sync
-//! took place while the list could not be read. If the link drops before the caller has read the
-//! LIST, or before FORGET arrives, the console not told keeps what was agreed.
+//! A save one side cannot read is never replaced. The caller stops before any GET or PUT when the
+//! other console has it too, and goes on without it when it has not. The called one answers NO to
+//! the PUT, which stops the sync there: what is sorted before has passed, and is not noted as
+//! agreed. When it stops, no sync with that console ends until the save can be read.
+//!
+//! An achievement image one side cannot read is not replaced either, and stops nothing: the caller
+//! goes on without it, the called one answers OK to the PUT and writes nothing. The next sync
+//! keeps the newer of the two, whatever was agreed.
+//!
+//! What is said of lists holds between the two consoles of that sync. A third one still has what it
+//! agreed, and may take a list mended by taking it away for a deleted one. So may any console when
+//! no sync took place while the list could not be read. If the link drops before the caller has
+//! read the LIST, or before FORGET arrives, the console not told keeps what was agreed.
 //!
 //! That takes two up-to-date consoles. With one of an older version:
 //! - it calls, the list called for cannot be read: it asks for it, gets NONE and stops. No line is
@@ -41,6 +50,8 @@
 //! - it is called by a console that cannot read its own: nothing is lost by that sync, but it
 //!   answers NO to FORGET, ignores the names after BASE and notes its list as agreed. If it is the
 //!   one calling once the list is mended, the lines missing from the mended list are lost on both.
+//! - it is called and cannot read an achievement image: it answers NO to the PUT, which stops the
+//!   sync, each time until the image can be read.
 
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest};
@@ -52,6 +63,9 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const LINE_MAX: usize = 1024;
+/// Lines of a LIST. Not only saves: the achievement images of the whole library are listed too,
+/// some fifty a game. Few enough to hold in memory.
+pub const LISTED_MAX: usize = 500_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
@@ -69,10 +83,12 @@ pub struct Outcome {
 #[derive(Debug)]
 pub enum Failure {
     Io(std::io::Error),
-    /// The other console is not of the group.
+    /// The other console is not of the group, or not the one called.
     Stranger,
     /// A game is running there.
     Busy,
+    /// A save cannot be read here, and the other console has it too.
+    Unread,
     Garbled,
 }
 
@@ -131,8 +147,13 @@ fn group(conf: &SyncConf) -> Result<Key, Failure> {
 
 // ------------------------------------------------------------------------------- caller
 
-/// Syncs with the console at the other end of `stream`.
-pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, Failure> {
+/// Syncs with the console at the other end of `stream`, that must be `called`.
+pub fn call(
+    stream: TcpStream,
+    root: &Path,
+    conf: &SyncConf,
+    called: &str,
+) -> Result<Outcome, Failure> {
     let key = group(conf)?;
     let mut wire = Wire::new(stream)?;
     let mine = proto::random::<16>();
@@ -145,6 +166,9 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
     let ["OK", peer, theirs, proof] = w.as_slice() else {
         return Err(Failure::Stranger);
     };
+    if !proto::id_ok(peer) || *peer != called {
+        return Err(Failure::Stranger);
+    }
     let theirs: [u8; 16] = proto::unhex(theirs)
         .and_then(|b| b.try_into().ok())
         .ok_or(Failure::Garbled)?;
@@ -164,10 +188,15 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
 
     wire.say("LIST")?;
     let mut theirs = Manifest::new();
+    let mut listed = 0;
     loop {
         let line = wire.line()?;
         if line == "END" {
             break;
+        }
+        listed += 1;
+        if listed > LISTED_MAX {
+            return Err(Failure::Garbled);
         }
         let (path, e) = files::parse_manifest_line(&line).ok_or(Failure::Garbled)?;
         // Well formed but not synced here (a token an older console still lists): left out.
@@ -192,18 +221,36 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
             .flatten()
             .any(not_read)
     });
+    let (lists, saves): (Vec<&String>, Vec<&String>) = not_read
+        .into_iter()
+        .partition(|path| files::kind(path) == Kind::Lines);
     let mut left_out: Vec<&str> = Vec::new();
     // All of them here first: the sync may stop at any answer.
-    for path in &not_read {
+    for path in &lists {
         files::forget_lines(root, &peer, path)?;
     }
     // Before any GET or PUT: one refused stops the sync.
-    for path in not_read {
+    for path in lists {
         left_out.push(path);
         leave_out(&mut wire, root, &peer, path, "a console cannot read it")?;
     }
+    // One that cannot be read is not one that is gone: the other console's does not replace it.
+    let skipped = |path: &str| saves.iter().any(|at| files::within(at, path));
+    if theirs
+        .keys()
+        .any(|path| !files::cache(path) && skipped(path))
+    {
+        return Err(Failure::Unread);
+    }
     for path in paths {
-        let (m, t, b) = (mine.get(path), theirs.get(path), base.get(path));
+        // In a folder of images that cannot be read.
+        if skipped(path) {
+            continue;
+        }
+        // An image may have been skipped by one console and noted as agreed by the other: the
+        // newer wins, whatever was agreed.
+        let agreed = base.get(path).filter(|_| !files::cache(path));
+        let (m, t, b) = (mine.get(path), theirs.get(path), agreed);
         if let (Some(m), Some(t)) = (m, t) {
             if m.sha == t.sha {
                 continue;
@@ -301,6 +348,8 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
     if wire.line()? != "OK" {
         return Err(Failure::Garbled);
     }
+    // It may read again by now: skipped all the same.
+    left_out.extend(saves.iter().map(|save| save.as_str()));
     files::write_base(root, &peer, &left_out)?;
     let _ = wire.say("BYE");
     Ok(out)
@@ -383,7 +432,7 @@ pub fn answer(
     let [magic, "SYNC", peer, theirs] = w.as_slice() else {
         return Err(Failure::Garbled);
     };
-    if *magic != MAGIC || peer.is_empty() || !peer.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if *magic != MAGIC || !proto::id_ok(peer) {
         return Err(Failure::Garbled);
     }
     if busy {
@@ -410,6 +459,7 @@ pub fn answer(
         peer: peer.to_string(),
         ..Outcome::default()
     };
+    let mut unread: Vec<String> = Vec::new();
     loop {
         let line = match wire.line() {
             Ok(l) => l,
@@ -421,7 +471,12 @@ pub fn answer(
             "LIST" => {
                 let mine = files::scan(root);
                 // Now, not at BASE: an older caller stops before it.
-                for (list, _) in mine.iter().filter(|(_, e)| e.unread()) {
+                unread = mine
+                    .iter()
+                    .filter(|(_, e)| e.unread())
+                    .map(|(path, _)| path.clone())
+                    .collect();
+                for list in unread.iter().filter(|p| files::kind(p) == Kind::Lines) {
                     files::forget_lines(root, peer, list)?;
                 }
                 let text = files::manifest_text(&mine);
@@ -452,6 +507,12 @@ pub fn answer(
                     wire.say("OK")?;
                     continue;
                 }
+                // Not in the LIST it was given, and there all the same.
+                if unread.iter().any(|at| files::within(at, path)) {
+                    // Nothing is written. An image is no reason to stop the sync.
+                    wire.say(if files::cache(path) { "OK" } else { "NO" })?;
+                    continue;
+                }
                 match files::put(root, path, &bytes, mtime) {
                     Ok(()) => {
                         out.pulled += 1;
@@ -475,7 +536,12 @@ pub fn answer(
                 wire.say("OK")?;
             }
             "BASE" => {
-                files::write_base(root, peer, &rest.split(' ').collect::<Vec<_>>())?;
+                let mut left_out: Vec<&str> = rest
+                    .split(' ')
+                    .filter(|path| files::kind(path) == Kind::Lines)
+                    .collect();
+                left_out.extend(unread.iter().map(String::as_str));
+                files::write_base(root, peer, &left_out)?;
                 wire.say("OK")?;
             }
             "BYE" => return Ok(out),
