@@ -708,6 +708,12 @@ msgstr ""
 msgid "Number of frames"
 msgstr ""
 
+msgid "OFFLINE"
+msgstr ""
+
+msgid "ONLINE"
+msgstr ""
+
 msgid "Off"
 msgstr ""
 

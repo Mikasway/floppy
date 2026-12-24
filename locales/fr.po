@@ -708,6 +708,12 @@ msgstr "Rien n'a changé. Réessayez plus tard."
 msgid "Number of frames"
 msgstr "Nombre d'images"
 
+msgid "OFFLINE"
+msgstr "HORS LIGNE"
+
+msgid "ONLINE"
+msgstr "EN LIGNE"
+
 msgid "Off"
 msgstr "Non"
 

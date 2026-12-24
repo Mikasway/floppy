@@ -235,6 +235,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Notched", "Encoche"),
     ("Nothing was changed. Try again later.", "Rien n'a changé. Réessayez plus tard."),
     ("Number of frames", "Nombre d'images"),
+    ("OFFLINE", "HORS LIGNE"),
+    ("ONLINE", "EN LIGNE"),
     ("Off", "Non"),
     ("On", "Oui"),
     ("One Shelf", "Une étagère"),
