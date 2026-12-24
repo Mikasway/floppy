@@ -246,13 +246,7 @@ fn unpack_it(root: &Path, req: &Request, id: &str, measure: Measure) -> Result<R
         }
         Err(stopped) => {
             eprintln!("slot: bag: stopped after {} files", stopped.files);
-            let mut out = stopped.why.json();
-            out["reason"] = out["code"].take();
-            out["code"] = json!("stopped");
-            out["files"] = json!(stopped.files);
-            out["mixed"] = json!(stopped.mixed);
-            out["at"] = stopped.at.map_or(Value::Null, |game| game.json());
-            Ok(Reply::Json(stopped.why.status, out.to_string()))
+            Ok(Reply::Json(stopped.why.status, stopped.json().to_string()))
         }
     }
 }

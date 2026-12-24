@@ -2,7 +2,7 @@
 //! and then for [`apply`] to do: saves, then lists, then settings, each game whole or not at all.
 //! The old file is copied to `Backups/web` first, and unpacking the same bag again does the rest.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -10,12 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{json, Value};
 use slot_store::{
-    atomic_copy, atomic_write, known_slot_state, read_slot_state, write_slot_state, Core, FsWatch,
-    Platform, Recent, SlotState, StateRing, RECENTS_MAX,
+    atomic_copy, atomic_write, known_slot_state, plain_file, read_slot_state, scan_platform,
+    write_slot_state, Core, FsWatch, Platform, Recent, SlotState, StateRing, RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{LISTS, MAX_LINES, STATE};
+use super::contents::{too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, WEB};
@@ -58,8 +58,38 @@ impl Game {
         })
     }
 
+    /// As the page is told of it: `copied` when a save of its own was, or will be.
+    fn told(mut self, copied: bool, pages: &mut Pages) -> Game {
+        self.restorable = self.restorable && copied && pages.has(&self);
+        self
+    }
+
     pub fn json(&self) -> Value {
         json!({ "name": self.name, "platform": self.platform, "restorable": self.restorable })
+    }
+}
+
+/// The games of the card, each console's read once: only those have a page.
+struct Pages<'a> {
+    root: &'a Path,
+    seen: BTreeMap<String, HashSet<String>>,
+}
+
+impl Pages<'_> {
+    fn of(root: &Path) -> Pages<'_> {
+        let seen = BTreeMap::new();
+        Pages { root, seen }
+    }
+
+    fn has(&mut self, game: &Game) -> bool {
+        let root = self.root;
+        let stems = self.seen.entry(game.platform.clone()).or_insert_with(|| {
+            let platform = Platform::ALL.into_iter();
+            let platform = platform.filter(|p| p.dir_name() == game.platform);
+            let carts = platform.flat_map(|p| scan_platform(root, p).unwrap_or_default());
+            carts.map(|cart| cart.stem.to_lowercase()).collect()
+        });
+        stems.contains(&game.name.to_lowercase())
     }
 }
 
@@ -106,7 +136,22 @@ pub struct Stopped {
     pub at: Option<Game>,
     /// Whether that save is left with files of both cards.
     pub mixed: bool,
+    /// Whether a state the game resumed from stays aside, though its save is the old one.
+    pub resume_aside: bool,
     pub why: Fault,
+}
+
+impl Stopped {
+    pub fn json(&self) -> Value {
+        let mut out = self.why.json();
+        out["reason"] = out["code"].take();
+        out["code"] = json!("stopped");
+        out["files"] = json!(self.files);
+        out["mixed"] = json!(self.mixed);
+        out["resume_aside"] = json!(self.resume_aside);
+        out["at"] = self.at.as_ref().map_or(Value::Null, Game::json);
+        out
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -165,6 +210,7 @@ pub fn apply(root: &Path, zip: &Path, bag: &Checked, stop: &AtomicBool) -> Resul
         files: 0,
         at: None,
         mixed: false,
+        resume_aside: false,
         why,
     })?;
     carry_out(root, zip, plan, || stop.load(Ordering::SeqCst))
@@ -180,6 +226,7 @@ fn carry_out(
         files,
         at,
         mixed: false,
+        resume_aside: false,
         why,
     };
     let mut archive = open(zip).map_err(|e| stopped(0, None, e.into()))?;
@@ -200,10 +247,14 @@ fn carry_out(
         let (now, rest) = steps.split_at(together.count());
         // But one of so many files that it is written in several goes.
         let begun = at.is_some() && at == last;
+        let told = |at: Option<Game>| {
+            let copied = |s: &Step| matches!(s, Step::Save { old: Some(_), .. });
+            at.map(|game| game.told(now.iter().any(copied), &mut Pages::of(root)))
+        };
         if closing() {
             return Err(Stopped {
                 mixed: begun,
-                ..stopped(files, at, Fault::closing())
+                ..stopped(files, told(at), Fault::closing())
             });
         }
         let written = match first {
@@ -218,8 +269,9 @@ fn carry_out(
             Ok(n) => files += n,
             Err(e) => {
                 return Err(Stopped {
-                    mixed: begun || e.mixed,
-                    ..stopped(files, at, e.why.into())
+                    mixed: begun || e.left.mixed,
+                    resume_aside: e.left.resume_aside,
+                    ..stopped(files, told(at), e.why)
                 })
             }
         }
@@ -251,42 +303,50 @@ fn plan<'a>(
     };
     let (saves, config): (Vec<&Item>, Vec<&Item>) =
         bag.items.iter().partition(|i| i.path.starts_with("Saves/"));
-    let mut games: BTreeMap<Game, Change> = BTreeMap::new();
+    // What becomes of each, and whether a save of it is copied.
+    let mut games: BTreeMap<Game, (Change, bool)> = BTreeMap::new();
     let saves: Vec<(&Item, String)> = saves.iter().map(|i| (*i, known_as(&i.path))).collect();
     for (item, path) in &saves {
         go_on(stop)?;
-        let of_it = |e: io::Error| Fault::from(e).of(path);
+        let unread = |e: io::Error| Fault::unread(path, &e);
         let path = goes_to(root, path, &saves);
         // As the card has it: its other files are looked for by name.
-        let path = known_as(&stored(root, &path).map_err(of_it)?);
-        let to = on_card(root, &path).map_err(of_it)?;
-        let (mut change, mut size) = compare(&to, item).map_err(of_it)?;
+        let path = known_as(&stored(root, &path).map_err(unread)?);
+        let to = on_card(root, &path).map_err(unread)?;
+        let (mut change, mut size) = compare(&to, item).map_err(unread)?;
         let mut old = (change == Change::Replaced).then(|| path.clone());
         if let Some(srm) = hides(root, &path, change, item) {
-            let there = on_card(root, &srm).map_err(of_it)?;
-            (change, size) = compare(&there, item).map_err(of_it)?;
+            let srm = known_as(&stored(root, &srm).map_err(unread)?);
+            let there = on_card(root, &srm).map_err(unread)?;
+            (change, size) = compare(&there, item).map_err(unread)?;
             // Another `.srm` comes too: without its `.sav`, the game would read that one.
             if change == Change::Same && brings(&saves, &srm) {
                 change = Change::New;
             }
             old = Some(srm);
         }
+        let written = change != Change::Same;
+        let resumes = written && item.size > 0 && resumes(root, &path).map_err(unread)?;
         if let Some(game) = Game::of(&path) {
-            let resumes = change == Change::New && item.size > 0 && resumes(root, &path);
             let seen = if resumes { Change::Replaced } else { change };
-            let so_far = games.entry(game).or_insert(seen);
-            *so_far = seen.max(*so_far);
+            let copied = written && old.is_some();
+            let so_far = games.entry(game).or_insert((seen, copied));
+            *so_far = (seen.max(so_far.0), copied || so_far.1);
         }
-        if change != Change::Same {
+        if written {
             plan.need += item.size + size + SPARE;
             plan.steps.push(Step::Save { item, path, old });
         }
     }
-    for (game, change) in games {
+    let mut pages = Pages::of(root);
+    for (game, (change, copied)) in games {
         match change {
             Change::Same => plan.changes.saves_same += 1,
             Change::New => plan.changes.saves_new += 1,
-            Change::Replaced => plan.changes.saves_replaced.push(game),
+            Change::Replaced => {
+                let game = game.told(copied, &mut pages);
+                plan.changes.saves_replaced.push(game);
+            }
         }
     }
     let theirs = lay_out(root, zip, &config)?;
@@ -295,8 +355,10 @@ fn plan<'a>(
     for (i, path) in LISTS.into_iter().enumerate() {
         go_on(stop)?;
         let theirs = [&theirs.favorites, &theirs.finished, &theirs.recents][i].clone();
-        let (text, added, left) =
-            joined(root, path, &theirs).map_err(|e| Fault::from(e).of(path))?;
+        if theirs.is_empty() {
+            continue;
+        }
+        let (text, added, left) = joined(root, path, &theirs)?;
         plan.changes.lists_left[i] = left;
         if added > 0 {
             plan.changes.lists_added[i] = added;
@@ -327,7 +389,7 @@ fn plan<'a>(
         }
         let (change, old) = on_card(root, &item.path)
             .and_then(|to| compare(&to, item))
-            .map_err(|e| Fault::from(e).of(&item.path))?;
+            .map_err(|e| Fault::unread(&item.path, &e))?;
         if change != Change::Same {
             plan.steps.push(Step::Setting { item });
             plan.need += item.size + old + SPARE;
@@ -362,13 +424,16 @@ fn keep_lists(state: &mut SlotState, card: &SlotState) {
     state.unread = card.unread;
 }
 
-/// The path with its console's folder and its ending as this Floppy spells them: a card takes
-/// `gba` for `GBA` and `.SAV` for `.sav`, what looks after the states does not.
+/// The path with its folders and its ending as this Floppy spells them: a card takes `saves` for
+/// `Saves`, `gba` for `GBA` and `.SAV` for `.sav`, what tells the games and their states does not.
 fn known_as(path: &str) -> String {
     let parts: Vec<&str> = path.splitn(3, '/').collect();
-    let ["Saves", tag, rest] = parts[..] else {
+    let [saves, tag, rest] = parts[..] else {
         return path.to_owned();
     };
+    if !saves.eq_ignore_ascii_case("Saves") {
+        return path.to_owned();
+    }
     let mut known = Platform::ALL.into_iter().map(Platform::dir_name);
     let tag = known.find(|k| k.eq_ignore_ascii_case(tag)).unwrap_or(tag);
     let rest = match rest.rsplit_once('.') {
@@ -378,7 +443,10 @@ fn known_as(path: &str) -> String {
         {
             format!("{stem}.{}", end.to_ascii_lowercase())
         }
-        _ => rest.to_owned(),
+        _ => match rest.split_once('/') {
+            Some((dir, rest)) if dir.eq_ignore_ascii_case("SAVEDATA") => format!("SAVEDATA/{rest}"),
+            _ => rest.to_owned(),
+        },
     };
     format!("Saves/{tag}/{rest}")
 }
@@ -406,24 +474,29 @@ fn brings(saves: &[(&Item, String)], path: &str) -> bool {
         .any(|(i, at)| i.size > 0 && at.to_lowercase() == path)
 }
 
-/// Whether the game has a state to resume, that goes aside when this save is written.
-fn resumes(root: &Path, path: &str) -> bool {
+/// Whether the game has a state to resume, that goes aside when this save is written. An error
+/// when it is another game's, that the card only answers with to a short name.
+fn resumes(root: &Path, path: &str) -> io::Result<bool> {
     let ["Saves", tag, file] = path.split('/').collect::<Vec<_>>()[..] else {
-        return false;
+        return Ok(false);
     };
     let sav = |stem| format!("Saves/{tag}/{stem}.sav");
     let stem = match (file.strip_suffix(".sav"), file.strip_suffix(".srm")) {
         (Some(stem), _) => stem,
         (_, Some(stem)) if !has_some(root, &sav(stem)) => stem,
-        _ => return false,
+        _ => return Ok(false),
     };
-    let platform = Platform::ALL.into_iter().find(|p| p.dir_name() == tag);
-    let of = |p| {
-        Core::ALL
-            .into_iter()
-            .any(|c| StateRing::new(root, p, c, stem).has_resume())
+    let Some(platform) = Platform::ALL.into_iter().find(|p| p.dir_name() == tag) else {
+        return Ok(false);
     };
-    platform.is_some_and(of)
+    let mut any = false;
+    for core in Core::ALL {
+        if StateRing::new(root, platform, core, stem).has_resume() {
+            stored(root, &format!("States/{tag}/{}/{stem}", core.as_str()))?;
+            any = true;
+        }
+    }
+    Ok(any)
 }
 
 fn has_some(root: &Path, path: &str) -> bool {
@@ -528,13 +601,20 @@ fn join(mine: &str, theirs: &[Recent], most: usize) -> (String, usize, usize) {
     (text, now - had, both.lines().count() - now)
 }
 
-/// The list as it is on the card now, joined with the bag's games.
-fn joined(root: &Path, path: &str, theirs: &[Recent]) -> io::Result<(String, usize, usize)> {
-    let mine = match fs::read_to_string(on_card(root, path)?) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
+/// The list as it is on the card now, joined with the bag's games. One longer than any a bag
+/// holds is refused before that: the console would be at it for minutes.
+fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<(String, usize, usize), Fault> {
+    let unread = |e: io::Error| Fault::unread(path, &e);
+    let long = || Fault::new(413, "list_too_long", "a list of the card is too long").of(path);
+    let mine = match plain_file::read(&on_card(root, path).map_err(unread)?, MAX_CONFIG) {
+        Ok(bytes) if too_long(path, &bytes) => return Err(long()),
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+        // What it says of a file past its bound.
+        Err(e) if e.kind() == ErrorKind::InvalidData => return Err(long()),
+        Err(e) => return Err(unread(e)),
     };
+    let mine = String::from_utf8(mine).map_err(|e| unread(io::Error::other(e)))?;
     let most = if path == LISTS[2] {
         RECENTS_MAX
     } else {
@@ -544,10 +624,11 @@ fn joined(root: &Path, path: &str, theirs: &[Recent]) -> io::Result<(String, usi
 }
 
 /// Joined anew: a sync may have added to the list since the plan.
-fn put_list(root: &Path, path: &str, theirs: &[Recent]) -> io::Result<usize> {
+fn put_list(root: &Path, path: &str, theirs: &[Recent]) -> Result<usize, Fault> {
     let _one = exclusive();
     let (text, ..) = joined(root, path, theirs)?;
-    atomic_write(&on_card(root, path)?, text.as_bytes()).map(|()| 1)
+    atomic_write(&on_card(root, path)?, text.as_bytes())?;
+    Ok(1)
 }
 
 fn put_setting(root: &Path, path: &str, bytes: &[u8]) -> io::Result<usize> {
@@ -575,15 +656,22 @@ fn put_state(root: &Path, theirs: &SlotState) -> io::Result<usize> {
 }
 
 struct Failed {
-    why: io::Error,
-    /// What was written of the game could not all be taken back.
-    mixed: bool,
+    why: Fault,
+    left: Left,
 }
 
-impl From<io::Error> for Failed {
-    fn from(why: io::Error) -> Failed {
-        Failed { why, mixed: false }
+impl<E: Into<Fault>> From<E> for Failed {
+    fn from(why: E) -> Failed {
+        let (why, left) = (why.into(), Left::default());
+        Failed { why, left }
     }
+}
+
+/// What could not be taken back of a game that was begun.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Left {
+    mixed: bool,
+    resume_aside: bool,
 }
 
 /// What a file was before it was written.
@@ -602,9 +690,8 @@ struct Begun {
 }
 
 impl Begun {
-    /// Whether every file is again what it was.
-    fn undo(self, root: &Path) -> bool {
-        let mut whole = true;
+    fn undo(self, root: &Path) -> Left {
+        let mut left = Left::default();
         for (to, path, was) in self.written {
             let back = match was {
                 Was::Absent => drop_file(&to),
@@ -613,15 +700,16 @@ impl Begun {
             };
             if let Err(e) = back {
                 eprintln!("slot: bag: {path}: not taken back: {e}");
-                whole = false;
+                left.mixed = true;
             }
         }
         for ring in self.retired {
             if let Err(e) = ring.bring_resume_back() {
                 eprintln!("slot: bag: a resume state stays aside: {e}");
+                left.resume_aside = true;
             }
         }
-        whole
+        left
     }
 }
 
@@ -642,8 +730,8 @@ fn put_game(root: &Path, archive: &mut Archive, saves: &[Step]) -> Result<usize,
     let _one = exclusive();
     let (mut kept, mut begun) = (Vec::new(), Begun::default());
     if let Err(why) = write_game(root, archive, saves, &mut kept, &mut begun) {
-        let mixed = !begun.undo(root);
-        return Err(Failed { why, mixed });
+        let left = begun.undo(root);
+        return Err(Failed { why, left });
     }
     for old in kept {
         purge(root, WEB, &old);
@@ -657,15 +745,17 @@ fn write_game(
     saves: &[Step],
     kept: &mut Vec<String>,
     begun: &mut Begun,
-) -> io::Result<()> {
-    let mut keep = |path: &str| match size_there(&on_card(root, path)?).map_err(not_copied)? {
-        None => Ok(Was::Absent),
-        Some(0) => Ok(Was::Empty),
-        Some(size) if size > MAX => Err(not_copied(ErrorKind::FileTooLarge.into())),
-        Some(_) => {
-            keep_once(root, WEB, path).map_err(not_copied)?;
-            kept.push(path.to_owned());
-            Ok(Was::Kept)
+) -> Result<(), Fault> {
+    let mut keep = |path: &str| -> io::Result<Was> {
+        match size_there(&on_card(root, path)?).map_err(not_copied)? {
+            None => Ok(Was::Absent),
+            Some(0) => Ok(Was::Empty),
+            Some(size) if size > MAX => Err(not_copied(ErrorKind::FileTooLarge.into())),
+            Some(_) => {
+                keep_once(root, WEB, path).map_err(not_copied)?;
+                kept.push(path.to_owned());
+                Ok(Was::Kept)
+            }
         }
     };
     // Looked at again: another page, or a sync, may have put a save there since the plan.
@@ -674,19 +764,20 @@ fn write_game(
         let Step::Save { item, path, old } = save else {
             continue;
         };
-        let there = stored(root, path)?;
+        let unread = |e: io::Error| Fault::unread(path, &e);
+        let there = stored(root, path).map_err(unread)?;
         if item.size == 0 && size_there(&on_card(root, &there)?)?.is_some_and(|size| size > 0) {
             continue;
         }
         let was = keep(&there)?;
         if let Some(old) = old.as_ref().filter(|old| *old != path) {
-            keep(&stored(root, old)?)?;
+            keep(&stored(root, old).map_err(unread)?)?;
         }
         all.push((item, path, there, was));
     }
     for (item, path, there, was) in all {
         // Some cores keep the save in their states: resuming one would bring the old save back.
-        if item.size > 0 {
+        if item.size > 0 && resumes(root, path).map_err(|e| Fault::unread(path, &e))? {
             retire_resumes(root, path, &mut begun.retired)?;
         }
         let to = on_card(root, &there)?;
@@ -729,6 +820,7 @@ mod tests {
 
     static GO: AtomicBool = AtomicBool::new(false);
     const SAV: &str = "Saves/GBA/Alpha.sav";
+    const ROM: &str = "Games/GBA/Alpha.gba";
     const RESUME: &str = "States/GBA/mgba/Alpha/resume.state";
 
     struct Card(tempfile::TempDir);
@@ -811,7 +903,7 @@ mod tests {
 
     #[test]
     fn another_save_gives_way_once_copied_with_its_resume_state() {
-        let card = Card::new(&[(SAV, b"old"), (RESUME, b"state")]);
+        let card = Card::new(&[(SAV, b"old"), (RESUME, b"state"), (ROM, b"rom")]);
         let bag = bag(&[(SAV, b"new")]);
         let game = Game {
             name: "Alpha".into(),
@@ -1409,7 +1501,7 @@ mod tests {
     fn what_the_page_cannot_give_back_is_told() {
         let psp = "Saves/PSP/SAVEDATA/ULUS1/A.BIN";
         let port = "Saves/PORTS/doom/a.cfg";
-        let card = Card::new(&[(SAV, b"old"), (psp, b"old"), (port, b"old")]);
+        let card = Card::new(&[(ROM, b"rom"), (SAV, b"old"), (psp, b"old"), (port, b"old")]);
         let seen = card.preview(&bag(&[(SAV, b"new"), (psp, b"new"), (port, b"new")]));
         let told = seen.json()["saves_replaced"].clone();
         let of = |i: usize| (told[i]["name"].clone(), told[i]["restorable"].clone());
@@ -1452,5 +1544,162 @@ mod tests {
             let n = names.iter().filter(|n| n.starts_with(of)).count();
             assert!((10..=11).contains(&n), "{of}: {n}");
         }
+    }
+
+    /// A card whose folders were made on a computer, in small letters.
+    #[cfg(windows)]
+    #[test]
+    fn a_card_with_its_saves_folder_in_small_letters_is_like_any_other() {
+        let card = Card::new(&[("saves/GBA/Alpha.sav", b"old"), (RESUME, b"state")]);
+        let new = bag(&[(SAV, b"new")]);
+        let seen = card.preview(&new);
+        assert_eq!((seen.saves_new, seen.saves_replaced.len()), (0, 1));
+        card.unpack(&new).unwrap();
+        assert_eq!(
+            (card.has(SAV), card.copy(SAV)),
+            ("new".into(), Some("old".into()))
+        );
+        assert!(!card.root().join(RESUME).exists());
+        let names = fs::read_dir(card.root()).unwrap();
+        let mut names = names.map(|e| e.unwrap().file_name());
+        assert!(names.any(|n| n == "saves"), "the card keeps its own name");
+        // A game of several files is still one.
+        let of = |name: &str| format!("Saves/PSP/SAVEDATA/ULUS1/{name}");
+        let (a, c) = (of("A.BIN"), of("sub/C.BIN"));
+        let small = |path: &str| path.replacen('S', "s", 1);
+        let card = Card::new(&[(&small(&a), b"old"), (&small(&of("sub")), b"")]);
+        let stopped = card.unpack(&bag(&[(&a, b"new"), (&c, b"new")]));
+        let stopped = stopped.unwrap_err();
+        assert_eq!((stopped.files, stopped.mixed), (0, false));
+        assert_eq!(stopped.at.unwrap().name, "ULUS1");
+        assert_eq!(card.has(&a), "old");
+    }
+
+    #[test]
+    fn the_games_of_a_savedata_folder_in_small_letters_are_told_apart() {
+        let of = |game: &str| format!("Saves/PSP/savedata/{game}/A.BIN");
+        let card = Card::new(&[]);
+        let bag = bag(&[(&of("ULUS1"), b"new"), (&of("ULUS2"), b"new")]);
+        assert_eq!(card.preview(&bag).saves_new, 2);
+        assert_eq!(card.unpack(&bag).unwrap().files, 2);
+    }
+
+    /// What a short name leads to is another game's: its `.srm`, or its states.
+    #[cfg(windows)]
+    #[test]
+    fn what_goes_with_a_save_called_by_a_short_name_is_left_alone() {
+        let srm = "Saves/GBA/Pokemon Emeraude.srm";
+        let resume = "States/GBA/mgba/Pokemon Emeraude/resume.state";
+        let bag = bag(&[("Saves/GBA/POKEMO~1.sav", b"new")]);
+        for (path, short) in [
+            (srm, "Saves/GBA/POKEMO~1.srm"),
+            (resume, "States/GBA/mgba/POKEMO~1/resume.state"),
+        ] {
+            let card = Card::new(&[(path, b"old")]);
+            assert!(card.root().join(short).exists(), "no short name to try");
+            let why = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO);
+            assert_eq!(why.unwrap_err().code, "unread", "{path}");
+            assert_eq!(card.unpack(&bag).unwrap_err().files, 0);
+            // Nor what came since the plan.
+            if path == resume {
+                let card = Card::new(&[]);
+                assert!(late(&card, &bag, || card.put(path, b"old")).is_err());
+                assert_eq!(card.has(path), "old");
+            }
+            assert_eq!(card.has(path), "old");
+        }
+    }
+
+    #[test]
+    fn only_a_copy_the_page_of_a_game_shows_is_told_restorable() {
+        let new = bag(&[(SAV, b"new")]);
+        let told = |files: &[(&str, &[u8])]| {
+            let seen = Card::new(files).preview(&new).json();
+            seen["saves_replaced"][0]["restorable"].clone()
+        };
+        let rom: (&str, &[u8]) = (ROM, b"rom");
+        assert_eq!(told(&[rom, (SAV, b"old")]), true);
+        assert_eq!(told(&[rom, ("Saves/GBA/Alpha.srm", b"old")]), true);
+        assert_eq!(told(&[(SAV, b"old")]), false, "the game is gone");
+        assert_eq!(told(&[rom, (RESUME, b"state")]), false, "nothing copied");
+    }
+
+    #[test]
+    fn a_list_of_the_card_too_long_to_be_joined_is_told() {
+        let lines = "gba/Alpha\n".repeat(MAX_LINES + 1);
+        let wide = vec![b'x'; (1 << 20) + 1];
+        let bag = bag(&[(SAV, b"new"), ("Config/favorites.txt", b"gba/Beta\n")]);
+        let saves = self::bag(&[(SAV, b"new")]);
+        for list in [lines.as_bytes(), &wide] {
+            let card = Card::new(&[("Config/favorites.txt", list)]);
+            let why = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap_err();
+            assert_eq!((why.status, why.code), (413, "list_too_long"));
+            assert_eq!(why.path.as_deref(), Some("Config/favorites.txt"));
+            // A bag without that list has nothing to do with it.
+            assert_eq!(card.unpack(&saves).unwrap().files, 1);
+            // Nor one that grew since the plan.
+            let card = Card::new(&[]);
+            let grown = late(&card, &bag, || card.put("Config/favorites.txt", list));
+            assert_eq!(grown.unwrap_err().why.code, "list_too_long");
+        }
+    }
+
+    #[test]
+    fn a_file_of_the_card_that_does_not_read_is_told_as_one() {
+        for path in [SAV, "Config/controls.txt", "Config/favorites.txt"] {
+            // A folder has its name.
+            let card = Card::new(&[(&format!("{path}/x"), b"")]);
+            let bag = bag(&[(path, b"gba/Alpha\n")]);
+            let why = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap_err();
+            assert_eq!((why.code, why.path.as_deref()), ("unread", Some(path)));
+        }
+    }
+
+    #[test]
+    fn a_game_that_cannot_be_taken_back_is_told_mixed() {
+        let of = |name: &str| format!("Saves/PORTS/doom/{name}");
+        let card = Card::new(&[]);
+        let bag = bag(&[(&of("sub"), b"a file"), (&of("sub/C.BIN"), b"c")]);
+        let checked = check(&bag, &GO).unwrap();
+        let mut steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        // The folder of the first is then in the place of the second, and stays.
+        steps.steps.reverse();
+        let stopped = carry_out(card.root(), &bag, steps, || false).unwrap_err();
+        assert_eq!((stopped.files, stopped.mixed), (0, true));
+        assert_eq!(stopped.json()["mixed"], true);
+        assert_eq!(card.has(&of("sub/C.BIN")), "");
+    }
+
+    #[test]
+    fn a_save_that_was_empty_is_empty_again() {
+        let of = |name: &str| format!("Saves/PORTS/doom/{name}");
+        let (a, c) = (of("a"), of("sub/c"));
+        let card = Card::new(&[(&a, b""), (&of("sub"), b"")]);
+        let stopped = card.unpack(&bag(&[(&a, b"new"), (&c, b"new")]));
+        assert!(!stopped.unwrap_err().mixed);
+        assert_eq!(fs::read(card.root().join(&a)).unwrap(), b"");
+    }
+
+    #[test]
+    fn a_resume_state_that_stays_aside_is_told() {
+        let card = Card::new(&[(RESUME, b"state")]);
+        let ring = StateRing::new(card.root(), Platform::Gba, Core::Mgba, "Alpha");
+        assert!(ring.set_resume_aside().unwrap());
+        // It cannot have its name back: a folder took it.
+        card.put(&format!("{RESUME}/x"), b"");
+        let begun = Begun {
+            retired: vec![ring],
+            ..Begun::default()
+        };
+        let left = begun.undo(card.root());
+        assert_eq!((left.mixed, left.resume_aside), (false, true));
+        let stopped = Stopped {
+            files: 0,
+            at: None,
+            mixed: left.mixed,
+            resume_aside: left.resume_aside,
+            why: Fault::closing(),
+        };
+        assert_eq!(stopped.json()["resume_aside"], true);
     }
 }

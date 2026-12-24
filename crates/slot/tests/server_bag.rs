@@ -103,6 +103,7 @@ fn a_bag_goes_from_one_card_to_another() {
 
     let (to, s) = card(&[
         (SAV, b"other"),
+        ("Games/GBA/Alpha.gba", b"rom"),
         ("Config/favorites.txt", b"gba/Beta\n"),
         ("Config/wifi.conf", b"psk=mine"),
     ]);
@@ -141,8 +142,6 @@ fn a_bag_goes_from_one_card_to_another() {
     assert!(!to.path().join("Saves/RetroAchievements").exists());
 
     // The old save is one the game's page can give back.
-    std::fs::create_dir_all(to.path().join("Games/GBA")).unwrap();
-    std::fs::write(to.path().join("Games/GBA/Alpha.gba"), b"rom").unwrap();
     let (_, copies) = call(&s, "GET /api/games/GBA/0/copies", b"");
     assert_eq!(copies["copies"][0]["origin"], "web", "{copies}");
     assert_eq!(copies["copies"][0]["file"], "Alpha.sav");
