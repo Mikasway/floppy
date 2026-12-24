@@ -19,6 +19,7 @@ let calls: string[]
 let answers: Record<string, () => Response>
 let sent: { status: number; body: string } | 'cut'
 let holdSend: Promise<void> | undefined
+let holdCheck: Promise<void> | undefined
 
 class FakeXhr extends EventTarget {
   upload = new EventTarget()
@@ -33,6 +34,7 @@ class FakeXhr extends EventTarget {
     await holdSend
     if (sent === 'cut') return this.dispatchEvent(new Event('error'))
     this.upload.dispatchEvent(Object.assign(new Event('progress'), { loaded: body.size }))
+    await holdCheck
     this.status = sent.status
     this.responseText = sent.body
     this.dispatchEvent(new Event('load'))
@@ -49,6 +51,7 @@ beforeEach(() => {
   calls = []
   sent = { status: 200, body: JSON.stringify(seen) }
   holdSend = undefined
+  holdCheck = undefined
   toastState.message = null
   answers = { DELETE: () => Response.json({ ok: true }), POST: () => Response.json({ ...nothing, ok: true, files: 2, saves_new: 2 }) }
   vi.stubGlobal('localStorage', { setItem: () => {}, removeItem: () => {}, getItem: () => null })
@@ -239,6 +242,29 @@ describe('the moving bag on the page', () => {
     page.close()
     await settled()
     expect(calls.filter((c) => c === 'DELETE /api/bag?id=a%20b')).toHaveLength(2)
+  })
+
+  it('throws the bag away when the user leaves while the console checks it', async () => {
+    let go = () => {}
+    holdCheck = new Promise((r) => { go = r })
+    const page = await open()
+    const sending = page.act('send', bag)
+    await settled()
+    expect(page.inside().step).toBe('checking')
+    page.close()
+    go()
+    await sending
+    expect(calls).toEqual(['POST /api/bag', 'DELETE /api/bag?id=a%20b'])
+  })
+
+  it('leaves no refused bag on the card, whose room it would take', async () => {
+    const page = await open()
+    await page.act('send', bag)
+    answers.POST = refusal(507, { error: 'x', code: 'no_room' })
+    await page.act('apply')
+    expect(page.inside().error).toBe(en.tools.bag.error.full)
+    expect(calls[calls.length - 1]).toBe('DELETE /api/bag?id=a%20b')
+    page.close()
   })
 
   it('does one thing at a time', async () => {

@@ -101,7 +101,11 @@ async function apply() {
     step.value = 'done'
     if (away) toast(t('tools.bag.doneTitle'))
   } catch (e) {
-    if (!(e instanceof BagError) || !e.stopped) return failed(e, 'apply')
+    if (!(e instanceof BagError) || !e.stopped) {
+      // Refused before the first file: the bag would keep its room on the card.
+      if (e instanceof BagError && e.code !== 'lost') dropBag(preview.value.id)
+      return failed(e, 'apply')
+    }
     stop.value = e
     step.value = 'stopped'
     if (away) toast(t('tools.bag.stoppedTitle'))
@@ -115,7 +119,8 @@ function close() {
 
 onBeforeUnmount(() => {
   away = true
-  sending?.abort()
+  // Sent whole, it already waits on the console: its answer says which bag to throw away.
+  if (step.value === 'sending') sending?.abort()
   if (step.value === 'preview' && preview.value) dropBag(preview.value.id)
 })
 </script>
