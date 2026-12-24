@@ -4,17 +4,22 @@ use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::{App, KeyboardFor, Phase};
 use slot::romm::{PairFail, Protocol, RommConf, RommEvent, RommJob, RommJobs};
 use slot_input::{Action, Btn, Millis};
-use slot_store::{write_slot_state, Platform, SlotState};
+use slot_store::{write_slot_state, KidMode, Platform, SlotState};
 use slot_ui::QuickRow;
 use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 
 fn booted() -> (TempDir, App) {
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    booted_with(KidMode::Off)
+}
+
+fn booted_with(kid_mode: KidMode) -> (TempDir, App) {
+    let d = tmp_root_with_carts(&["Emerald", "Fusion", "Metroid", "Pokemon", "Sonic", "Zelda"]);
     write_slot_state(
         d.path(),
         &SlotState {
             clock_set: true,
+            kid_mode,
             ..SlotState::default()
         },
     )
@@ -410,6 +415,49 @@ fn a_late_pairing_that_cannot_be_written_says_so_in_the_menu() {
     assert_eq!(a.update_text().unwrap().0, "RomM settings not saved");
 }
 
+/// Paired on the shelf, then told to forget it while the settings cannot be written.
+fn refused_on_the_shelf(kid_mode: KidMode, held: Option<Btn>) -> (TempDir, App) {
+    let (d, mut a) = booted_with(kid_mode);
+    pair(&mut a);
+    let script = scripted(&mut a);
+    std::fs::create_dir_all(d.path().join("Config/romm.conf")).unwrap();
+    if let Some(btn) = held {
+        a.apply(Action::GbaDown(btn));
+    }
+    script.events.lock().unwrap().push(RommEvent::Unpaired);
+    pump(&mut a);
+    (d, a)
+}
+
+#[test]
+fn a_locked_kid_shelf_gets_no_notice_it_could_not_close() {
+    let (_d, a) = refused_on_the_shelf(KidMode::Shelves, None);
+    assert!(a.kid_locked());
+    assert_eq!(a.update_text(), None);
+}
+
+#[test]
+fn a_held_when_the_notice_arrives_does_not_start_the_game() {
+    let (_d, mut a) = refused_on_the_shelf(KidMode::Off, Some(Btn::A));
+    assert_eq!(a.update_text().unwrap().0, "RomM settings not saved");
+    advance(&mut a, 600);
+    assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
+}
+
+#[test]
+fn a_direction_let_go_under_the_notice_does_not_run_the_shelf_after_it() {
+    let (_d, mut a) = refused_on_the_shelf(KidMode::Off, Some(Btn::Right));
+    let at = a.selected_stem().map(str::to_owned);
+    a.apply(Action::GbaUp(Btn::Right));
+    press(&mut a, Btn::B);
+    assert_eq!(a.update_text(), None);
+    for _ in 0..20 {
+        advance(&mut a, 100);
+        a.update(0.1);
+        assert_eq!(a.selected_stem(), at.as_deref());
+    }
+}
+
 #[test]
 fn paired_after_leaving_the_screen_is_still_stored() {
     let (d, mut a) = booted();
@@ -600,7 +648,7 @@ fn does_not_poll_when_not_paired() {
 
 #[test]
 fn does_not_poll_when_wifi_is_down() {
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let d = tmp_root_with_carts(&["Emerald", "Fusion", "Metroid", "Pokemon", "Sonic", "Zelda"]);
     let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
     pair(&mut a);
     let script = scripted(&mut a);

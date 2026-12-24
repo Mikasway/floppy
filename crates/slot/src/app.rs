@@ -14110,7 +14110,11 @@ impl App {
         eprintln!("slot: romm: settings not saved: {why}");
         match self.phase {
             Phase::RommPair => self.pair_screen = PairScreen::Failed(PairFail::NotSaved),
-            Phase::Shelf | Phase::QuickMenu { .. } if self.update.is_none() => {
+            Phase::Shelf | Phase::QuickMenu { .. }
+                if self.update.is_none() && !self.kid_locked() =>
+            {
+                self.shelf_mut().release_hold();
+                self.play_held = None;
                 self.set_update(Some(UpdateState::Notice(NetNotice::RommNotSaved)));
             }
             _ => {}
