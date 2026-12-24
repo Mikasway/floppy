@@ -72,6 +72,14 @@ pub struct Checked {
     pub skipped: u64,
 }
 
+impl Checked {
+    /// Tells this bag from another: what is kept of it.
+    pub fn id(&self) -> String {
+        let line = |i: &Item| format!("{}\n{}\n", i.path, i.sha);
+        sha(self.items.iter().map(line).collect::<String>().as_bytes())
+    }
+}
+
 pub fn check(zip: &Path, stop: &AtomicBool) -> Result<Checked, Refusal> {
     check_within(zip, &LIMITS, stop)
 }

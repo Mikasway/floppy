@@ -55,6 +55,12 @@ fn call(s: &Server, line: &str, body: &[u8]) -> (u16, serde_json::Value) {
     (status, serde_json::from_slice(&body).unwrap())
 }
 
+/// Unpacks the bag that `seen` told of.
+fn apply(s: &Server, seen: &serde_json::Value) -> (u16, serde_json::Value) {
+    let id = seen["id"].as_str().unwrap();
+    call(s, &format!("POST /api/bag?apply={id}"), b"")
+}
+
 fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, body) in files {
@@ -106,7 +112,7 @@ fn a_bag_goes_from_one_card_to_another() {
     assert_eq!(seen["saves_new"], 1);
     assert_eq!(
         seen["saves_replaced"],
-        serde_json::json!([{ "name": "Alpha", "platform": "GBA" }])
+        serde_json::json!([{ "name": "Alpha", "platform": "GBA", "restorable": true }])
     );
     assert_eq!(seen["lists_added"]["favorites"], 1);
     assert_eq!(
@@ -119,7 +125,7 @@ fn a_bag_goes_from_one_card_to_another() {
         "only looked at"
     );
 
-    let (status, done) = call(&s, "POST /api/bag?apply", b"");
+    let (status, done) = apply(&s, &seen);
     assert_eq!(
         (status, &done["ok"], &done["files"]),
         (200, &true.into(), &4.into()),
@@ -177,7 +183,7 @@ fn a_bag_with_secrets_put_in_by_hand_leaves_them_out() {
         (status, &seen["ignored"], &seen["saves_new"]),
         (200, &6.into(), &1.into())
     );
-    assert_eq!(call(&s, "POST /api/bag?apply", b"").1["files"], 1);
+    assert_eq!(apply(&s, &seen).1["files"], 1);
     assert_eq!(
         std::fs::read(d.path().join("Config/wifi.conf")).unwrap(),
         b"mine"
@@ -249,8 +255,8 @@ fn a_bag_the_card_has_no_room_for_says_how_much() {
 fn a_bag_stopped_half_way_says_where() {
     let (d, s) = card(&[("Backups", b""), (SAV, b"old")]);
     let bag = zip_of(&[MANIFEST, ("Saves/GBA/Aaa.sav", b"x"), (SAV, b"new")]);
-    assert_eq!(call(&s, "POST /api/bag", &bag).0, 200);
-    let (status, v) = call(&s, "POST /api/bag?apply", b"");
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    let (status, v) = apply(&s, &seen);
     assert_eq!(
         (status, &v["code"], &v["reason"]),
         (500, &"stopped".into(), &"card".into())
@@ -259,6 +265,7 @@ fn a_bag_stopped_half_way_says_where() {
         (&v["files"], &v["at"]["name"]),
         (&1.into(), &"Alpha".into())
     );
+    assert_eq!(v["mixed"], false);
     assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"old");
 }
 
@@ -335,6 +342,95 @@ fn achievements_stay_with_their_card_even_put_in_by_hand() {
         (&seen["ignored"], &seen["saves_replaced"]),
         (&1.into(), &serde_json::json!([]))
     );
-    assert_eq!(call(&s, "POST /api/bag?apply", b"").1["files"], 0);
+    assert_eq!(apply(&s, &seen).1["files"], 0);
     assert_eq!(std::fs::read(d.path().join(unlocks)).unwrap(), b"mine");
+}
+
+/// Bytes no zip makes smaller.
+fn noise(n: usize) -> Vec<u8> {
+    let mut x = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x as u8
+    };
+    (0..n).map(|_| next()).collect()
+}
+
+/// A bag got short would be all the player leaves a card with.
+#[test]
+fn two_bags_asked_for_at_once_are_both_whole() {
+    let body = noise(200_000);
+    let (_d, s) = card(&[(SAV, &body)]);
+    let (_to, there) = card(&[]);
+    let bags: Vec<_> = std::thread::scope(|scope| {
+        let ask = || {
+            (0..5)
+                .map(|_| raw(&s, PIN, "GET /api/bag", 0, b""))
+                .collect()
+        };
+        let all: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
+        all.into_iter()
+            .flat_map(|h| -> Vec<(u16, String, Vec<u8>)> { h.join().unwrap() })
+            .collect()
+    });
+    for (status, head, bag) in &bags {
+        assert_eq!(*status, 200, "{head}");
+        assert!(
+            head.contains(&format!("Content-Length: {}", bag.len())),
+            "{head}"
+        );
+        assert_eq!(call(&there, "POST /api/bag", bag).0, 200);
+    }
+}
+
+/// Eight gigabytes chosen by mistake would keep the page waiting for half an hour.
+#[test]
+fn a_refused_bag_is_neither_read_to_its_end_nor_in_the_way() {
+    let (_d, s) = card(&[]);
+    let connect = || {
+        let mut c = TcpStream::connect(("127.0.0.1", s.port())).unwrap();
+        let head = format!(
+            "POST /api/bag HTTP/1.1\r\nHost: x\r\n{PIN}Content-Length: {}\r\n\r\n",
+            8u64 << 30
+        );
+        c.write_all(head.as_bytes()).unwrap();
+        c
+    };
+    let mut quiet = connect();
+    std::thread::sleep(Duration::from_millis(500));
+    let asked = std::time::Instant::now();
+    assert_eq!(call(&s, "DELETE /api/bag", b"").0, 200);
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        asked.elapsed()
+    );
+    quiet.write_all(b"x").unwrap();
+    drop(quiet);
+    let mut c = connect();
+    c.set_write_timeout(Some(Duration::from_secs(10))).unwrap();
+    let chunk = vec![0; 1 << 20];
+    let sent = (0..512).take_while(|_| c.write_all(&chunk).is_ok()).count();
+    assert!(sent < 200, "{sent} MiB read");
+}
+
+#[test]
+fn only_the_bag_that_was_looked_at_is_unpacked() {
+    let (d, s) = card(&[]);
+    let first = zip_of(&[MANIFEST, (SAV, b"first")]);
+    let second = zip_of(&[MANIFEST, (SAV, b"second")]);
+    let (_, one) = call(&s, "POST /api/bag", &first);
+    let (_, two) = call(&s, "POST /api/bag", &second);
+    let id = |v: &serde_json::Value| v["id"].as_str().unwrap_or_default().to_owned();
+    for asked in ["?apply".into(), format!("?apply={}", id(&one))] {
+        let (status, v) = call(&s, &format!("POST /api/bag{asked}"), b"");
+        assert_eq!((status, &v["code"]), (409, &"other_bag".into()), "{asked}");
+        assert!(!d.path().join(SAV).exists());
+    }
+    // The one that waits still does.
+    let (status, v) = call(&s, &format!("POST /api/bag?apply={}", id(&two)), b"");
+    assert_eq!(status, 200, "{v}");
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"second");
 }

@@ -3,10 +3,11 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use super::check::safe;
+use super::Fault;
 use crate::sync::files::{allowed, MAX_FILE};
 
 /// What [`allowed`] takes, in bytes.
@@ -92,26 +93,29 @@ fn short_name(saves: &str) -> bool {
 
 /// Whether a list has more games than two can be joined of while the player waits.
 pub fn too_long(path: &str, bytes: &[u8]) -> bool {
-    LISTS.contains(&path) && bytes.iter().filter(|b| **b == b'\n').count() > MAX_LINES
+    let ended = bytes.iter().filter(|b| **b == b'\n').count();
+    let last = bytes.last().is_some_and(|b| *b != b'\n');
+    LISTS.contains(&path) && ended + usize::from(last) > MAX_LINES
 }
 
 /// What this card would put in a bag, and how many of its files no bag can hold: too big, or a
 /// name another card could not store. A folder that does not read is an error: the player would
 /// leave the card believing the saves in it came along.
-pub fn entries(root: &Path) -> io::Result<(Vec<BagFile>, usize)> {
+pub fn entries(root: &Path) -> Result<(Vec<BagFile>, usize), Fault> {
     let mut found = Found::default();
     found.walk(root, "Saves")?;
     for name in CONFIG_FILES {
         let path = root.join(name);
+        let unread = |e: io::Error| Fault::unread(name, &e);
         match fs::symlink_metadata(&path) {
             Ok(m) if !m.is_file() => {}
             Ok(m) if m.len() > MAX_CONFIG => found.skipped += 1,
-            Ok(m) => match String::from_utf8(fs::read(&path)?) {
+            Ok(m) => match String::from_utf8(fs::read(&path).map_err(unread)?) {
                 Ok(text) if !too_long(name, text.as_bytes()) => found.add(name.into(), m.len()),
                 _ => found.skipped += 1,
             },
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => return Err(unread(e)),
         }
     }
     found.files.sort_by(|a, b| a.name.cmp(&b.name));
@@ -134,14 +138,15 @@ impl Found {
         }
     }
 
-    fn walk(&mut self, root: &Path, dir: &str) -> io::Result<()> {
+    fn walk(&mut self, root: &Path, dir: &str) -> Result<(), Fault> {
+        let unread = |e: io::Error| Fault::unread(dir, &e);
         let listed = match fs::read_dir(root.join(dir)) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-            listed => listed?,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            listed => listed.map_err(unread)?,
         };
         for entry in listed {
-            let entry = entry?;
-            let kind = entry.file_type()?;
+            let entry = entry.map_err(unread)?;
+            let kind = entry.file_type().map_err(unread)?;
             let Ok(name) = entry.file_name().into_string() else {
                 self.skipped += 1;
                 continue;
@@ -152,8 +157,10 @@ impl Found {
             let path = format!("{dir}/{name}");
             if kind.is_dir() {
                 self.walk(root, &path)?;
+            } else if !kind.is_file() {
+                // A pipe would be read without end.
             } else if accepts(&path) {
-                match entry.metadata()?.len() {
+                match entry.metadata().map_err(unread)?.len() {
                     size if size > MAX_SAVE => self.skipped += 1,
                     size => self.add(path, size),
                 }
@@ -309,5 +316,25 @@ mod tests {
         put(d.path(), "Saves/RetroAchievements/abc/unlocks.json", b"x");
         let (files, skipped) = entries(d.path()).unwrap();
         assert_eq!((files.len(), skipped), (0, 1));
+    }
+
+    #[test]
+    fn a_last_line_that_does_not_end_counts() {
+        let list = "a\n".repeat(MAX_LINES);
+        assert!(!too_long(LISTS[0], list.as_bytes()));
+        assert!(!too_long(LISTS[0], list.trim_end().as_bytes()));
+        assert!(too_long(LISTS[0], format!("{list}a").as_bytes()));
+    }
+
+    /// Opening one waits for whoever writes in it: nobody.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_no_save() {
+        let d = tempfile::tempdir().unwrap();
+        put(d.path(), "Saves/GBA/Alpha.sav", b"x");
+        let pipe = d.path().join("Saves/GBA/x.sav");
+        let made = std::process::Command::new("mkfifo").arg(pipe).status();
+        assert!(made.unwrap().success());
+        assert_eq!(names(d.path()), ["Saves/GBA/Alpha.sav"]);
     }
 }

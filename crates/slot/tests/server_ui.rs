@@ -577,10 +577,12 @@ fn bag_of(files: &[(&str, &str)]) -> Vec<u8> {
 
 /// Sends the bag to the server the app opened, and has it unpacked.
 fn unpack_bag(a: &mut App, bag: &[u8]) {
-    for (line, body) in [("POST /api/bag", bag), ("POST /api/bag?apply", &[][..])] {
-        let answer = ask(a, line, body);
-        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
-    }
+    let seen = ask(a, "POST /api/bag", bag);
+    assert!(seen.starts_with("HTTP/1.1 200"), "{seen}");
+    let (_, id) = seen.split_once("\"id\":\"").unwrap();
+    let id = id.split('"').next().unwrap();
+    let answer = ask(a, &format!("POST /api/bag?apply={id}"), &[]);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
 
 /// What the server the app opened answers.
@@ -787,9 +789,11 @@ fn a_save_the_card_refuses_holds_back_the_new_start_a_bag_asks_for() {
     let state = state_with(&d, |s| s.volume = 12);
     let bag = bag_of(&[("Config/slot.state", state.as_str())]);
     // The one in memory would be missing from a bag, and would be written over one that comes.
-    for (line, body) in [("GET /api/bag", &[][..]), ("POST /api/bag", &bag)] {
+    let asked = [("GET /api/bag", &[][..]), ("POST /api/bag", &bag), ("POST /api/bag?apply", &[])];
+    for (line, body) in asked {
         let answer = ask(&mut a, line, body);
         assert!(answer.starts_with("HTTP/1.1 409"), "{line}: {answer}");
+        assert!(answer.contains("\"save_waiting\""), "{line}: {answer}");
     }
     // As a bag unpacked all the same would leave the card.
     std::fs::write(d.path().join("Config/slot.state"), &state).unwrap();
@@ -805,6 +809,43 @@ fn a_save_the_card_refuses_holds_back_the_new_start_a_bag_asks_for() {
     std::fs::remove_file(&saves).unwrap();
     until(&mut a, |a| a.relaunching());
     assert!(a.failing_save().is_none());
+}
+
+#[test]
+fn a_bag_is_made_once_the_card_took_the_save_it_refused() {
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let mut a = common::app_playing_with(d.path(), "Emerald", Box::new(Unsaved));
+    let saves = d.path().join("Saves");
+    std::fs::remove_dir_all(&saves).unwrap();
+    std::fs::write(&saves, b"").unwrap();
+    a.apply(Action::Eject);
+    until(&mut a, |a| {
+        a.update(1.0 / 60.0);
+        matches!(a.phase(), Phase::Shelf)
+    });
+    a.settle_saves();
+    assert!(a.failing_save().is_some());
+    common::connect(&mut a);
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    // The shelf left no game in the slot, though its save is still to be written.
+    assert_eq!(slot_store::read_slot_state(d.path()).cart, None);
+    let answer = ask(&mut a, "GET /api/bag", b"");
+    assert!(answer.contains("\"save_waiting\""), "{answer}");
+    std::fs::remove_file(&saves).unwrap();
+    until(&mut a, |a| {
+        a.update(1.0 / 60.0);
+        a.held_saves().is_empty()
+    });
+    let t = a.now();
+    a.tick_ms(t + 16);
+    let answer = ask(&mut a, "GET /api/bag", b"");
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    // Nor is the game back in the slot once the page closes.
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    assert_eq!(slot_store::read_slot_state(d.path()).cart, None);
 }
 
 fn solid_png(path: &std::path::Path, w: u32, h: u32, rgb: [u8; 3]) {
