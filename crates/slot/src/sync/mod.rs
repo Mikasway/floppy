@@ -70,6 +70,9 @@ pub enum SyncEvent {
     Failed {
         asked: bool,
     },
+    /// Favorites or Finished changed here in a sync that did not go to its end: the shelf rereads
+    /// them.
+    Lists,
     /// The consoles of the group, as now known.
     Peers(Vec<Peer>),
     /// A console of the group runs this newer Floppy.
@@ -434,10 +437,16 @@ impl Service {
         };
         let _ = stream.set_nonblocking(false);
         let conf = self.conf.clone();
-        match session::answer(stream, &self.root, &conf, self.playing) {
-            Ok(outcome) => self.synced(outcome, false),
+        let mut outcome = Outcome::default();
+        match session::answer_into(stream, &self.root, &conf, self.playing, &mut outcome) {
+            Ok(()) => self.synced(outcome, false),
             Err(Failure::Busy) => {}
-            Err(e) => eprintln!("slot: sync: answering: {e:?}"),
+            Err(e) => {
+                eprintln!("slot: sync: answering: {e:?}");
+                if outcome.lists {
+                    self.tell(SyncEvent::Lists);
+                }
+            }
         }
     }
 
@@ -571,6 +580,7 @@ mod tests {
         assert!(card.path().join(FAVORITES).is_file());
         assert_eq!(service.conf.peers[0].last_sync, 42);
         assert!(!done(&told), "{told:?}");
+        assert!(told.contains(&SyncEvent::Lists), "the shelf is not told");
     }
 
     #[test]
@@ -578,5 +588,6 @@ mod tests {
         let (_card, service, told) = called(false);
         assert!(service.conf.peers[0].last_sync > 42);
         assert!(done(&told), "{told:?}");
+        assert!(!told.contains(&SyncEvent::Lists), "told twice");
     }
 }

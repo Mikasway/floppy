@@ -425,6 +425,18 @@ pub fn answer(
     conf: &SyncConf,
     busy: bool,
 ) -> Result<Outcome, Failure> {
+    let mut out = Outcome::default();
+    answer_into(stream, root, conf, busy, &mut out).map(|()| out)
+}
+
+/// [`answer`], that says in `out` what was done here even when the sync fails.
+pub(super) fn answer_into(
+    stream: TcpStream,
+    root: &Path,
+    conf: &SyncConf,
+    busy: bool,
+    out: &mut Outcome,
+) -> Result<(), Failure> {
     let key = group(conf)?;
     let mut wire = Wire::new(stream)?;
     let first = wire.line()?;
@@ -455,10 +467,7 @@ pub fn answer(
         return Err(Failure::Stranger);
     }
     wire.say("GO")?;
-    let mut out = Outcome {
-        peer: peer.to_string(),
-        ..Outcome::default()
-    };
+    out.peer = peer.to_string();
     let mut unread: Vec<String> = Vec::new();
     loop {
         // The link ending is no BYE: the caller gave up, and does not say so.
@@ -541,7 +550,7 @@ pub fn answer(
                 files::write_base(root, peer, &left_out)?;
                 wire.say("OK")?;
             }
-            "BYE" => return Ok(out),
+            "BYE" => return Ok(()),
             _ => wire.say("NO")?,
         }
     }
