@@ -1,8 +1,10 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::atomic::atomic_write;
 use crate::core::Core;
 use crate::gb_palette::{GbColors, GbPalette};
+use crate::plain_file;
 use crate::platform::Platform;
 use crate::zone::Zone;
 
@@ -27,7 +29,7 @@ pub const FF_SPEED_DEFAULT: u8 = 24;
 
 pub const RECENTS_MAX: usize = 10;
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Recent {
     pub platform: Platform,
     pub stem: String,
@@ -882,6 +884,9 @@ const RECENTS_FILE: &str = "recents.txt";
 const FAVORITES_FILE: &str = "favorites.txt";
 const FINISHED_FILE: &str = "finished.txt";
 
+/// Some 80 000 games, at about 50 bytes a line: no real list comes near it.
+const LIST_MAX: u64 = 4 * 1024 * 1024;
+
 fn list_path(root: &Path, name: &str) -> PathBuf {
     root.join("Config").join(name)
 }
@@ -907,9 +912,18 @@ fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
     s
 }
 
-/// The file's bytes, or none when there is no file.
+/// The file's bytes, or none when there is no file. A link, a pipe, a folder or a file past
+/// `LIST_MAX` is an error: something is there, and it is not read.
 fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::read(path) {
+    // `plain_file` follows links.
+    let read = std::fs::symlink_metadata(path).and_then(|there| match there.is_symlink() {
+        true => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a link, not a plain file",
+        )),
+        false => plain_file::read(path, LIST_MAX),
+    });
+    match read {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
@@ -944,13 +958,14 @@ fn ansi_char(byte: u8) -> char {
 fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
     // Notepad's byte order mark is not part of the first game's name.
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let mut seen: HashSet<Recent> = list.iter().cloned().collect();
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let game = match std::str::from_utf8(line) {
             Ok(text) => recent_value(text),
             Err(_) => recent_value(&line.iter().map(|b| ansi_char(*b)).collect::<String>()),
         };
-        if let Some(r) = game.filter(|r| !list.contains(r)) {
+        if let Some(r) = game.filter(|r| seen.insert(r.clone())) {
             list.push(r);
         }
     }
