@@ -19,9 +19,94 @@ fail() {
 	exit 1
 }
 
+# BaseOS's own /etc/asound.conf (1.6.1 and 1.7.2), to the letter: it holds the mixer at the top for
+# as long as a game plays.
+baseos_sound() {
+	cat <<'EOF'
+pcm.!default {
+	type hooks
+	slave.pcm "hw:audiocodec"
+	hooks.0 {
+	type ctl_elems
+	hook_args [
+		{
+			name "LINEOUT Switch"
+			preserve true
+			lock true
+			value 1
+		}
+		{
+			name "SPK Switch"
+			preserve true
+			lock true
+			value 1
+		}
+		{
+			name "OutputL Mixer DACL Switch"
+			preserve true
+			lock true
+			value 1
+		}
+		{
+            name "OutputR Mixer DACR Switch"
+            preserve true
+			lock true
+            value 1
+        }
+		{
+            name "digital volume"
+            preserve true
+			lock true
+            value 63
+        }
+	]
+	}
+}
+
+pcm.playback_hp {
+	type hooks
+	slave.pcm "hw:audiocodec"
+	hooks.0 {
+	type ctl_elems
+	hook_args [
+		{
+            name "LINEOUT Switch"
+            preserve true
+			lock true
+            value 1
+        }
+		{
+            name "OutputL Mixer DACL Switch"
+            preserve true
+			lock true
+            value 1
+        }
+		{
+            name "OutputR Mixer DACR Switch"
+            preserve true
+			lock true
+            value 1
+        }
+		{
+            name "digital volume"
+            preserve true
+			lock true
+            value 63
+        }
+	]
+	}
+}
+
+pcm.playback_hdmi {
+	type hw
+	card ahubhdmi
+}
+EOF
+}
+
 # A card with a stand-in game and gptokeyb, a mixer that remembers its step, and a battery.
 setup() {
-	rm -rf "$CARD" "$TMP/run" "$TMP/bat" "$TMP/calls" "$TMP/slot.pid" "$TMP/kept"
+	rm -rf "$CARD" "$TMP/run" "$TMP/bat" "$TMP/calls" "$TMP/slot.pid" "$TMP/kept" "$TMP/lock"
 	mkdir -p "$CARD/System/external" "$CARD/System/PPSSPP/lib" "$GAME/defaults/blobby" "$TMP/run" "$TMP/bat" "$TMP/bin"
 	cp "$HERE/System/external/port.sh" "$CARD/System/external/"
 	echo sdl > "$CARD/System/PPSSPP/lib/libSDL2-2.0.so.0"
@@ -30,13 +115,20 @@ setup() {
 	echo 100 > "$TMP/bat/capacity"
 	echo Discharging > "$TMP/bat/status"
 	echo 63 > "$TMP/mixer"
+	baseos_sound > "$TMP/asound.conf"
 	: > "$TMP/calls"
 	cat > "$TMP/bin/amixer" <<EOF
 #!/bin/sh
 [ -z "\${LD_LIBRARY_PATH:-}" ] || echo amixer >> "$TMP/leak"
 case "\$1" in
 sget) printf "Simple mixer control 'digital volume',0\n  Limits: 0 - 63\n  Mono: %s [87%%]\n" "\$(cat "$TMP/mixer")" ;;
--q) echo "\$4" > "$TMP/mixer" ;;
+-q)
+	if [ -s "$TMP/lock" ] && kill -0 "\$(cat "$TMP/lock")" 2> /dev/null; then
+		echo "amixer: Invalid command!" >&2
+		exit 1
+	fi
+	echo "\$4" > "$TMP/mixer"
+	;;
 esac
 EOF
 	for name in sync rmmod poweroff; do
@@ -64,8 +156,16 @@ while :; do sleep 0.1; done
 EOF
 }
 
+# It opens the sound as ALSA does: ~/.asoundrc has the last word on the console's own file, and a
+# mixer step named there is set, and held until the game ends.
 game() {
 	cat > "$GAME/blobby.aarch64" <<EOF
+conf="\$HOME/.asoundrc"
+[ -f "\$conf" ] || conf="$TMP/asound.conf"
+if grep -q "digital volume" "\$conf" 2> /dev/null; then
+	echo 63 > "$TMP/mixer"
+	echo \$\$ > "$TMP/lock"
+fi
 cat "$TMP/mixer" > "$TMP/heard"
 cat "\$XDG_DATA_HOME/blobby/config.xml" > "$TMP/read"
 echo \$PPID > "$TMP/port.pid"
@@ -81,7 +181,7 @@ EOF
 play() {
 	SLOT_RUN="$TMP/run" AGS_PSY="$TMP/bat" AGS_AMIXER="$TMP/bin/amixer" AGS_SYNC="$TMP/bin/sync" \
 		AGS_RMMOD="$TMP/bin/rmmod" AGS_POWEROFF="$TMP/bin/poweroff" AGS_SLEEP="$TMP/bin/sleep1" AGS_LOADER=sh \
-		AGS_NO_LAB=1 SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
+		AGS_NO_LAB=1 AGS_ASOUND="$TMP/asound.conf" SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
 }
 
 mixer_is() { [ "$(cat "$TMP/mixer")" = "$1" ] || fail "$2: the mixer is at $(cat "$TMP/mixer")"; }
@@ -108,6 +208,51 @@ grep -q "PPSSPP" "$TMP/path" && fail "PPSSPP's own glibc is in the game's way"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not land in Saves/PORTS"
 play || fail "the second game"
 [ "$(cat "$TMP/read")" = mine ] || fail "the player's settings were written over"
+
+# The mixer answers while the game plays, and all the rest of BaseOS's sound is as it was.
+RC="$TMP/run/slot-port/home/.asoundrc"
+squeeze() { tr -d ' \t\n' < "$1"; }
+setup
+game "LD_LIBRARY_PATH= \"$TMP/bin/amixer\" -q sset 'digital volume' 30 && cp \"$TMP/mixer\" \"$TMP/heard\""
+play || fail "the mixer is held while the game plays"
+[ "$(cat "$TMP/heard")" = 30 ] || fail "the volume did not move during the game"
+mixer_is 63 "after a game whose volume moved"
+awk '/^[ \t]*\{$/ { block = $0; next } block { block = block $0; if (/\}/) { if (block !~ /digital volume/) print block; block = "" } next } 1' \
+	"$TMP/asound.conf" > "$TMP/expected"
+[ "$(squeeze "$RC")" = "$(squeeze "$TMP/expected")" ] || fail "BaseOS's sound was changed: $(cat "$RC")"
+[ "$(grep -c Switch "$RC")" = 7 ] || fail "a switch of the sound chip was lost"
+
+# The same on one line.
+setup
+echo 'pcm.!default { type hooks slave.pcm "hw:0" hooks.0 { type ctl_elems hook_args [ { name "SPK Switch" value 1 } { name "digital volume" lock true value 63 } ] } }' > "$TMP/asound.conf"
+play || fail "a game with the sound on one line"
+[ "$(cat "$TMP/heard")" = 55 ] || fail "the volume is held by a file on one line"
+[ "$(squeeze "$RC")" = 'pcm.!default{typehooksslave.pcm"hw:0"hooks.0{typectl_elemshook_args[{name"SPKSwitch"value1}]}}' ] \
+	|| fail "the sound on one line was changed: $(cat "$RC")"
+
+# One it cannot take the volume out of is left alone, out loud, and the game still runs.
+# Without its block, a named entry would leave its name behind, and ALSA refuse the whole file.
+for shape in 'pcm.!default.hooks.0.hook_args.0.name "digital volume"' \
+	'pcm.!default { hooks.0 { hook_args { 0 { name "SPK Switch" value 1 } 1 { name "digital volume" value 63 } } } }'; do
+	echo "$shape" > "$TMP/asound.conf"
+	play || fail "a sound file of another shape kept the game out"
+	[ ! -e "$RC" ] || fail "a sound file of another shape was used: $(cat "$RC")"
+	grep -q "holds the volume" "$TMP/out.log" || fail "the volume is held in silence"
+	mixer_is 63 "after a sound file of another shape"
+done
+
+# Nothing holds the volume, or there is no such file: ALSA is left as it is, and what an earlier
+# game left there is gone.
+for sound in 'pcm.!default { type hw card 0 }' ""; do
+	setup
+	mkdir -p "$TMP/run/slot-port/home"
+	echo stale > "$RC"
+	if [ -n "$sound" ]; then echo "$sound" > "$TMP/asound.conf"; else rm "$TMP/asound.conf"; fi
+	play || fail "a game with '$sound' for the sound"
+	[ ! -e "$RC" ] || fail "a sound file was made out of '$sound'"
+	[ "$(cat "$TMP/heard")" = 55 ] || fail "the game did not play at Floppy's volume with '$sound'"
+	grep -q "holds the volume" "$TMP/out.log" && fail "'$sound' was said to hold the volume"
+done
 
 # The volume keys: slot listens as long as the game, and the level is on the card when it is back.
 setup
