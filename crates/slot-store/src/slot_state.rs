@@ -885,7 +885,7 @@ const FAVORITES_FILE: &str = "favorites.txt";
 const FINISHED_FILE: &str = "finished.txt";
 
 /// Some 80 000 games, at about 50 bytes a line: no real list comes near it.
-const LIST_MAX: u64 = 4 * 1024 * 1024;
+pub const LIST_MAX: u64 = 4 * 1024 * 1024;
 
 /// The longest file name FAT takes, 255 UTF-16 units, at three bytes of UTF-8 each. A stem is that
 /// name less its extension.
@@ -924,7 +924,7 @@ fn keep_recents(list: &mut Vec<Recent>) {
 
 /// The file's bytes, or none when there is no file. A link, a pipe, a folder or a file past
 /// `LIST_MAX` is an error: something is there, and it is not read.
-fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+pub fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     // `plain_file` follows links, and opens a pipe before it turns it down.
     let read = std::fs::symlink_metadata(path).and_then(|there| match there.is_file() {
         true => plain_file::read(path, LIST_MAX),
