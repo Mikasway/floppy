@@ -272,3 +272,83 @@ fn a_game_listed_twice_keeps_its_first_place() {
         b"gb/Tetris\ngba/Emerald\ngb/Emerald\ngba/Doom\n"
     );
 }
+
+#[test]
+fn a_recents_file_past_its_bound_starts_over() {
+    let huge = b"gba/Emerald\n".repeat(5 * 1024 * 1024 / 12);
+    let d = card(b"gba/Emerald\n");
+    let path = d.path().join("Config/recents.txt");
+    fs::write(&path, &huge).unwrap();
+    // Ten games at most: nothing in there is worth an alarm at every write.
+    let mut s = read_slot_state(d.path());
+    assert!(s.recents.is_empty() && !s.unread.recents);
+    assert_eq!(stems(&s.favorites), ["Emerald"]);
+    write_slot_state(d.path(), &s).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"");
+    s.played(Platform::Gb, "Tetris");
+    write_slot_state(d.path(), &s).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"gb/Tetris\n");
+    // Out of reach at first, too big since.
+    let mut s = read_short(&d);
+    fs::write(&path, &huge).unwrap();
+    s.played(Platform::Snes, "F-Zero");
+    write_slot_state(d.path(), &s).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"snes/F-Zero\n");
+}
+
+#[test]
+fn a_list_is_never_written_past_what_is_read_back() {
+    const BOUND: usize = 4 * 1024 * 1024;
+    let d = card(b"gba/Emerald\n");
+    let path = d.path().join("Config/favorites.txt");
+    let mut full = b"gba/Emerald\ngb/".to_vec();
+    full.resize(BOUND - 1, b'a');
+    full.push(b'\n');
+    fs::write(&path, &full).unwrap();
+    let mut s = read_slot_state(d.path());
+    assert_eq!(s.favorites.len(), 2);
+    write_slot_state(d.path(), &s).unwrap();
+    s.toggle_favorite(Platform::Gb, "Tetris");
+    assert!(write_slot_state(d.path(), &s).is_err(), "written past the bound");
+    assert!(fs::read(&path).unwrap() == full);
+    // In ANSI under the bound, in UTF-8 over it: each é takes a second byte.
+    let mut ansi = b"gb/".to_vec();
+    ansi.resize(BOUND * 5 / 8, 0xE9);
+    fs::write(&path, &ansi).unwrap();
+    let s = read_slot_state(d.path());
+    assert_eq!(s.favorites.len(), 1);
+    assert!(write_slot_state(d.path(), &s).is_err(), "written past the bound");
+    assert!(fs::read(&path).unwrap() == ansi);
+}
+
+/// An open for reading lets go a writer that waits at the pipe: here none comes.
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_place_of_a_list_is_not_even_opened() {
+    use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
+    use std::time::Duration;
+    let d = card(b"gba/Emerald\n");
+    let path = d.path().join("Config/favorites.txt");
+    fs::remove_file(&path).unwrap();
+    let c_path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: a valid NUL-terminated path; mkfifo only creates the node.
+    assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let to = path.clone();
+    let writer = std::thread::spawn(move || {
+        let pipe = fs::OpenOptions::new().write(true).open(to);
+        let _ = tx.send(());
+        drop(pipe);
+    });
+    // Time for the writer to be waiting.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(read_slot_state(d.path()).unread.favorites);
+    let let_go = rx.recv_timeout(Duration::from_millis(300)).is_ok();
+    let _reader = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&path)
+        .unwrap();
+    writer.join().unwrap();
+    assert!(!let_go, "the pipe was opened");
+}

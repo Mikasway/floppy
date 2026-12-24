@@ -436,3 +436,20 @@ fn a_game_shown_again_in_visibility_brings_its_series_back() {
     assert!(!slot_store::Visibility::load(d.path()).game_hidden(Platform::Gba, GS2));
     assert_eq!(stack_after_favorites(&mut a), "series/Golden Sun");
 }
+
+#[test]
+fn a_console_shelf_counts_its_finished_games() {
+    let d = card();
+    let with = |finished| SlotState {
+        shelf: Some("gba".into()),
+        finished,
+        ..SlotState::default()
+    };
+    let mut a = boot_with(d.path(), with(vec![game(KIRBY), game("Not on this card")]));
+    assert_eq!(a.shelf_key(), "gba");
+    assert_eq!(a.finished_on_shelf(), Some((1, 7)));
+    // Another console finished one more.
+    write_slot_state(d.path(), &with(vec![game(KIRBY), game(CV)])).unwrap();
+    a.reload_synced();
+    assert_eq!(a.finished_on_shelf(), Some((2, 7)));
+}

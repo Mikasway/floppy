@@ -915,13 +915,13 @@ fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
 /// The file's bytes, or none when there is no file. A link, a pipe, a folder or a file past
 /// `LIST_MAX` is an error: something is there, and it is not read.
 fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    // `plain_file` follows links.
-    let read = std::fs::symlink_metadata(path).and_then(|there| match there.is_symlink() {
-        true => Err(std::io::Error::new(
+    // `plain_file` follows links, and opens a pipe before it turns it down.
+    let read = std::fs::symlink_metadata(path).and_then(|there| match there.is_file() {
+        true => plain_file::read(path, LIST_MAX),
+        false => Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
-            "a link, not a plain file",
+            "not a plain file",
         )),
-        false => plain_file::read(path, LIST_MAX),
     });
     match read {
         Ok(bytes) => Ok(Some(bytes)),
@@ -930,14 +930,20 @@ fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     }
 }
 
-/// The list, and whether it was there and could not be read.
+/// Whether `e` is only that the recents outgrew `LIST_MAX`. Ten games at most are kept there, so
+/// nothing in the file is worth holding a write back: it starts over.
+fn starts_over(name: &str, e: &std::io::Error) -> bool {
+    name == RECENTS_FILE && e.kind() == std::io::ErrorKind::InvalidData
+}
+
+/// The list, and whether it was there, could not be read and must be kept.
 fn read_list(root: &Path, name: &str) -> (Vec<Recent>, bool) {
     let mut list = Vec::new();
     match list_bytes(&list_path(root, name)) {
         Ok(bytes) => add_lines(&mut list, &bytes.unwrap_or_default()),
         Err(e) => {
             eprintln!("slot: {name}: {e}");
-            return (list, true);
+            return (list, !starts_over(name, &e));
         }
     }
     (list, false)
@@ -974,7 +980,9 @@ fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
 fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io::Result<()> {
     let path = list_path(root, name);
     let mut list = list.to_vec();
-    let old = match list_bytes(&path) {
+    let old = list_bytes(&path);
+    let unread = unread && !old.as_ref().is_err_and(|e| starts_over(name, e));
+    let old = match old {
         Ok(old) => Some(old.unwrap_or_default()),
         // Nothing to say, and what is there is not known.
         Err(_) if unread && list.is_empty() => return Ok(()),
@@ -991,6 +999,13 @@ fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io
         .collect();
     if old.is_some_and(|old| old == text.as_bytes()) {
         return Ok(());
+    }
+    // It would not be read back: the file that is there still can be.
+    if text.len() as u64 > LIST_MAX {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "list past its bound",
+        ));
     }
     atomic_write(&path, text.as_bytes())
 }
