@@ -524,6 +524,25 @@ fn a_folder_not_read_here_stops_the_sync_before_anything_moves() {
     nothing_moves_while_not_read("Saves/GB");
 }
 
+/// The card takes both names for the same save.
+#[test]
+fn a_save_not_read_here_is_known_under_another_case() {
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    let (b, cb) = card(group, "bbbb0002");
+    write(a.path(), TETRIS, b"mine", now() - AGO);
+    write(b.path(), "Saves/gb/tetris.sav", b"theirs", now());
+    let Some(held) = unreadable(&a.path().join(TETRIS)) else {
+        return;
+    };
+    let out = sync(a.path(), &ca, b.path(), &cb, false);
+    drop(held);
+    assert!(matches!(out, Err(Failure::Unread)), "{out:?}");
+    assert_eq!(read(a.path(), TETRIS).unwrap(), b"mine");
+    assert!(files::within("Saves/GB", "Saves/gb/tetris.sav"));
+    assert!(!files::within("Saves/GB", "Saves/gba/tetris.sav"));
+}
+
 /// Agreed once, taken away there, not read here for one sync: it is not taken for one that is
 /// gone from both, and goes back as soon as it reads.
 #[test]

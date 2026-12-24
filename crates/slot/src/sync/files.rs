@@ -237,10 +237,13 @@ pub fn scan(root: &Path) -> Manifest {
     out
 }
 
-/// Whether `path` is `at`, or inside it.
+/// Whether `path` is `at`, or inside it. Without the case, as on the card.
 pub fn within(at: &str, path: &str) -> bool {
-    path.strip_prefix(at)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    path.as_bytes()
+        .split_at_checked(at.len())
+        .is_some_and(|(start, rest)| {
+            start.eq_ignore_ascii_case(at.as_bytes()) && matches!(rest, [] | [b'/', ..])
+        })
 }
 
 /// The list said to another console. A save that cannot be read is not in it.
