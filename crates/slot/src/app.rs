@@ -10976,7 +10976,7 @@ impl App {
             Platform::Port => (crate::port_handoff::note(&rom, self.output_volume()), "port", "port.sh"),
             _ => (format!("psp\n{}\n{shader}\n", rom.display()), "psp", "PPSSPP"),
         };
-        if let Err(e) = std::fs::write(run.join("slot-external"), note) {
+        if let Err(e) = crate::loading_mark::write_new(&run.join("slot-external"), &note) {
             eprintln!("slot: {kind}: could not leave the note for {to}: {e}");
             return false;
         }
