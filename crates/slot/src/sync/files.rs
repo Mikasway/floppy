@@ -44,6 +44,11 @@ pub fn kind(path: &str) -> Kind {
     }
 }
 
+/// Whether `size` bytes are more than a list may hold. Asked before they are waited for.
+pub fn too_long(path: &str, size: u64) -> bool {
+    kind(path) == Kind::Lines && size > slot_store::LIST_MAX
+}
+
 /// A path another console may name: inside what is synced, no way out of it.
 pub fn allowed(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
@@ -231,41 +236,37 @@ pub fn base_lines(root: &Path, peer: &str, path: &str) -> Option<String> {
     std::fs::read_to_string(base_dir(root, peer).join("files").join(path)).ok()
 }
 
-/// Notes the card as it is now as the last sync with `peer`. The lists `left_out` of that sync,
-/// and those that cannot be read here, keep what was agreed before: noting them as they are would
-/// make a line added since look taken away by the other console.
+/// Forgets the lines of `list` agreed with `peer`, for a list left out of a sync. The player may
+/// mend it any way, taking it away included: with nothing agreed, the next sync keeps every line
+/// of both consoles instead of taking the missing ones for games taken off the list.
+pub fn forget_lines(root: &Path, peer: &str, list: &str) -> std::io::Result<()> {
+    match std::fs::remove_file(base_dir(root, peer).join("files").join(list)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Notes the card as it is now as the last sync with `peer`, less the lists `left_out` of it and
+/// those that cannot be read here (see [`forget_lines`]).
 pub fn write_base(root: &Path, peer: &str, left_out: &[&str]) -> std::io::Result<()> {
     let dir = base_dir(root, peer);
-    let mut now = scan(root);
-    let agreed = read_base(root, peer);
-    let mut kept = Vec::new();
-    for list in LISTS {
-        if left_out.contains(&list) || now.get(list).is_some_and(Entry::unread) {
-            now.remove(list);
-            if let (Some(sha), Some(lines)) = (agreed.get(list), base_lines(root, peer, list)) {
-                kept.push((list, sha, lines));
-            }
-        }
-    }
     let _ = std::fs::remove_dir_all(dir.join("files"));
     std::fs::create_dir_all(&dir)?;
-    let note = |path: &str, lines: &str| {
-        let to = dir.join("files").join(path);
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        slot_store::atomic_write(&to, lines.as_bytes())
-    };
+    let mut now = scan(root);
+    now.retain(|path, e| {
+        kind(path) != Kind::Lines || !(e.unread() || left_out.contains(&path.as_str()))
+    });
     let mut text = String::new();
     for (path, e) in &now {
         text.push_str(&format!("{} {path}\n", e.sha));
         if kind(path) != Kind::Whole {
-            note(path, &list_text(root, path)?.unwrap_or_default())?;
+            let to = dir.join("files").join(path);
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            let lines = list_text(root, path)?.unwrap_or_default();
+            slot_store::atomic_write(&to, lines.as_bytes())?;
         }
-    }
-    for (path, sha, lines) in kept {
-        text.push_str(&format!("{sha} {path}\n"));
-        note(path, &lines)?;
     }
     slot_store::atomic_write(&dir.join("base.txt"), text.as_bytes())
 }
@@ -309,8 +310,15 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
     }
     let _one = crate::save_backup::exclusive();
     if kind(path) == Kind::Lines {
-        // Nothing goes over a list that is there and cannot be read.
+        // Nothing goes over a list that is there and cannot be read, and nothing that could not
+        // be read back goes over one that can.
         list_text(root, path)?;
+        if too_long(path, bytes.len() as u64) || std::str::from_utf8(bytes).is_err() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "not a list",
+            ));
+        }
     }
     let to = root.join(path);
     // A card that does not answer is not one without the save.

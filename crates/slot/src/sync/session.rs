@@ -14,10 +14,23 @@
 //! caller: BYE
 //! ```
 //!
+//! In a LIST, a sha of 64 zeros names a list (favorites, finished) that is there and cannot be
+//! read. Said of anything else, it ends the sync.
+//!
 //! The caller decides everything from both lists and what both held at the last sync: a file
 //! changed on one side only goes to the other; changed on both, the newer wins and the older
 //! is kept in Backups/sync. A list one side cannot read is left out: nothing is written, pushed
-//! or taken away. An older caller asks for it, gets NONE and stops there.
+//! or taken away, and both forget what was agreed for it, so that the next sync keeps every line
+//! of both, however the list was mended. A game taken off it meanwhile may come back.
+//!
+//! That takes two up-to-date consoles. With one of an older version:
+//! - it calls, the list called for cannot be read: it asks for it, gets NONE and stops. No line is
+//!   lost by that sync, but its saves no longer pass until the list is mended.
+//! - it is called and cannot read its own list: it does not say so, and the list still looks
+//!   deleted. Lines can be lost on both.
+//! - it is called by a console that cannot read its own: nothing is lost by that sync, but it
+//!   ignores the names after BASE and notes its list as agreed. If it is the one calling once the
+//!   list is mended, the lines missing from the mended list are lost on both.
 
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest};
@@ -152,6 +165,9 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
             eprintln!("slot: sync: left out a path this console does not sync");
             continue;
         }
+        if e.unread() && files::kind(&path) != Kind::Lines {
+            return Err(Failure::Garbled);
+        }
         theirs.insert(path, e);
     }
     let mine = files::scan(root);
@@ -162,9 +178,14 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
     let mut left_out: Vec<&str> = Vec::new();
     for path in paths {
         let (m, t, b) = (mine.get(path), theirs.get(path), base.get(path));
-        if [m, t].into_iter().flatten().any(files::Entry::unread) {
-            eprintln!("slot: sync: {path}: left out, a console cannot read it");
+        let mut leave_out = |why: &str| {
+            eprintln!("slot: sync: {path}: left out, {why}");
             left_out.push(path);
+            files::forget_lines(root, &peer, path)
+        };
+        let not_read = |e: &files::Entry| e.unread() || files::too_long(path, e.size);
+        if [m, t].into_iter().flatten().any(not_read) {
+            leave_out("a console cannot read it")?;
             continue;
         }
         if let (Some(m), Some(t)) = (m, t) {
@@ -229,8 +250,7 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
                         let bytes = get(&mut wire, path)?.ok_or(Failure::Garbled)?;
                         // An older console lists one that is not UTF-8.
                         let Ok(text) = String::from_utf8(bytes) else {
-                            eprintln!("slot: sync: {path}: left out, not UTF-8 there");
-                            left_out.push(path);
+                            leave_out("not UTF-8 there")?;
                             continue;
                         };
                         Some(text)
@@ -242,9 +262,8 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
                     mine_text.as_deref(),
                     theirs_text.as_deref(),
                 );
-                if merged.len() as u64 > slot_store::LIST_MAX {
-                    eprintln!("slot: sync: {path}: left out, too long once merged");
-                    left_out.push(path);
+                if files::too_long(path, merged.len() as u64) {
+                    leave_out("too long once merged")?;
                     continue;
                 }
                 let now = now_secs();
@@ -285,6 +304,9 @@ fn get(wire: &mut Wire, path: &str) -> Result<Option<Vec<u8>>, Failure> {
         .strip_prefix("DATA ")
         .and_then(|s| s.parse().ok())
         .ok_or(Failure::Garbled)?;
+    if files::too_long(path, size) {
+        return Err(Failure::Garbled);
+    }
     wire.bytes(size).map(Some)
 }
 
@@ -364,7 +386,12 @@ pub fn answer(
         let (verb, rest) = line.split_once(' ').unwrap_or((line.as_str(), ""));
         match verb {
             "LIST" => {
-                let text = files::manifest_text(&files::scan(root));
+                let mine = files::scan(root);
+                // Now, not at BASE: an older caller stops before it.
+                for (list, _) in mine.iter().filter(|(_, e)| e.unread()) {
+                    files::forget_lines(root, peer, list)?;
+                }
+                let text = files::manifest_text(&mine);
                 wire.w.write_all(text.as_bytes())?;
                 wire.say("END")?;
             }
@@ -382,6 +409,11 @@ pub fn answer(
                 };
                 let mtime: u64 = mtime.parse().map_err(|_| Failure::Garbled)?;
                 let size: u64 = size.parse().map_err(|_| Failure::Garbled)?;
+                if files::too_long(path, size) {
+                    // What follows is not read: the session cannot go on.
+                    wire.say("NO")?;
+                    return Err(Failure::Garbled);
+                }
                 let bytes = wire.bytes(size)?;
                 if files::retired(path) {
                     wire.say("OK")?;
