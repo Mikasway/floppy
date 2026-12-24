@@ -145,7 +145,7 @@ fn the_note_is_never_written_through_what_was_left_in_its_place() {
     std::fs::hard_link(&theirs, &note).unwrap();
     assert!(handed_over(d.path()));
     assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "kept");
-    let rom = d.path().join("Games/PSP/Game.iso");
+    let rom = d.path().join("Games").join("PSP").join("Game.iso");
     assert_eq!(std::fs::read_to_string(&note).unwrap(), format!("psp\n{}\n\n", rom.display()));
 }
 
