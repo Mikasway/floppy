@@ -2,6 +2,7 @@
 mod common;
 
 use std::fs;
+use std::path::Path;
 
 use common::tmp_root;
 use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
@@ -81,4 +82,46 @@ fn an_unreadable_list_does_not_hold_the_others_back() {
     assert!(write_slot_state(d.path(), &s).is_err(), "a list was not written and nothing says so");
     assert!(path.is_dir());
     assert_eq!(stems(&read_slot_state(d.path()).favorites).len(), 2);
+}
+
+/// The file cannot be read while this is held, but another can take its place.
+#[cfg(windows)]
+fn unreadable(path: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_DELETE: u32 = 4;
+    fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_DELETE).open(path).unwrap()
+}
+
+/// A link to itself: no read gets through, even as root, and a rename replaces it.
+#[cfg(unix)]
+fn unreadable(path: &Path) {
+    fs::remove_file(path).unwrap();
+    std::os::unix::fs::symlink(path, path).unwrap();
+}
+
+#[test]
+fn a_list_read_whole_is_written_even_when_its_file_reads_no_more() {
+    let d = card(b"gba/Emerald\n");
+    let path = d.path().join("Config/favorites.txt");
+    let mut s = read_slot_state(d.path());
+    let held = unreadable(&path);
+    assert!(fs::read(&path).is_err());
+    s.toggle_favorite(Platform::Gb, "Tetris");
+    let wrote = write_slot_state(d.path(), &s);
+    drop(held);
+    assert!(wrote.is_ok(), "{wrote:?}");
+    assert_eq!(fs::read(&path).unwrap(), b"gba/Emerald\ngb/Tetris\n");
+}
+
+#[test]
+fn the_last_favorite_goes_even_when_its_file_reads_no_more() {
+    let d = card(b"gba/Emerald\n");
+    let path = d.path().join("Config/favorites.txt");
+    let mut s = read_slot_state(d.path());
+    let held = unreadable(&path);
+    s.toggle_favorite(Platform::Gba, "Emerald");
+    let wrote = write_slot_state(d.path(), &s);
+    drop(held);
+    assert!(wrote.is_ok(), "{wrote:?}");
+    assert_eq!(fs::read(&path).unwrap(), b"");
 }

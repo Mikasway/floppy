@@ -941,21 +941,24 @@ fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
 
 fn write_list(root: &Path, name: &str, list: &[Recent]) -> std::io::Result<()> {
     let path = list_path(root, name);
-    let old = match list_bytes(&path) {
-        Ok(old) => old,
-        // Nothing to say, and what is there is not known.
-        Err(_) if list.is_empty() => return Ok(()),
-        Err(e) => return Err(e),
-    };
+    let unread = UNREAD.lock().unwrap_or_else(|e| e.into_inner()).contains(&path);
     let mut list = list.to_vec();
-    if UNREAD.lock().unwrap_or_else(|e| e.into_inner()).contains(&path) {
+    let old = match list_bytes(&path) {
+        Ok(old) => Some(old.unwrap_or_default()),
+        // Nothing to say, and what is there is not known.
+        Err(_) if unread && list.is_empty() => return Ok(()),
+        Err(e) if unread => return Err(e),
+        // It was read whole before: the list in memory is the right one.
+        Err(_) => None,
+    };
+    if unread {
         add_lines(&mut list, old.as_deref().unwrap_or_default());
     }
     let text: String = list
         .iter()
         .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
         .collect();
-    if old.map_or(text.is_empty(), |old| old == text.as_bytes()) {
+    if old.is_some_and(|old| old == text.as_bytes()) {
         return Ok(());
     }
     atomic_write(&path, text.as_bytes())
