@@ -440,3 +440,198 @@ fn a_save_that_does_not_land_leaves_the_resume_state_where_it_was() {
     files::put(d.path(), "Saves/GB/Tetris.srm", b"other", 0).unwrap();
     assert!(gb.has_resume(), "a .srm the game does not read");
 }
+
+// ------------------------------------------------------- a list that is there and not read
+
+const FAVORITES: &str = "Config/favorites.txt";
+const AGREED: &[u8] = b"gba/Emerald\ngb/Tetris\n";
+
+fn a_folder(list: &Path) {
+    std::fs::remove_file(list).unwrap();
+    std::fs::create_dir(list).unwrap();
+}
+
+fn past_its_bound(list: &Path) {
+    let f = std::fs::File::options().write(true).open(list).unwrap();
+    f.set_len(files::MAX_FILE + 1).unwrap();
+}
+
+#[cfg(unix)]
+fn a_link(list: &Path) {
+    let kept = list.with_extension("kept");
+    std::fs::rename(list, &kept).unwrap();
+    std::os::unix::fs::symlink(&kept, list).unwrap();
+}
+
+/// What stands at `list`, without following it: folder, link, size.
+fn standing(list: &Path) -> (bool, bool, u64) {
+    let m = std::fs::symlink_metadata(list).unwrap();
+    let size = if m.is_file() { m.len() } else { 0 };
+    (m.is_dir(), m.is_symlink(), size)
+}
+
+/// Two consoles agree on their favorites, then one's cannot be read. `broken_calls` and
+/// `mended_calls`: whether that console is the one calling, in that sync and in the next one.
+fn a_list_not_read(damage: fn(&Path), broken_calls: bool, mended_calls: bool) {
+    let said = format!("broken calls: {broken_calls}, mended calls: {mended_calls}");
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    let (b, cb) = card(group, "bbbb0002");
+    let sync_from = |a_calls: bool| match a_calls {
+        true => sync(a.path(), &ca, b.path(), &cb, false),
+        false => sync(b.path(), &cb, a.path(), &ca, false),
+    };
+    let t = now() - AGO;
+    write(a.path(), FAVORITES, AGREED, t);
+    write(b.path(), FAVORITES, AGREED, t);
+    // One sync, whoever calls: both note what was agreed.
+    sync_from(true).unwrap();
+
+    let list = a.path().join(FAVORITES);
+    damage(&list);
+    let damaged = standing(&list);
+    let grown = [AGREED, b"gb/Zelda\n"].concat();
+    write(b.path(), FAVORITES, &grown, t + 10);
+    write(a.path(), "Saves/GBA/Emerald.sav", b"from A", t);
+    write(b.path(), "Saves/GB/Tetris.sav", b"from B", t);
+    let out = sync_from(broken_calls);
+    let left = read(b.path(), FAVORITES).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&left),
+        String::from_utf8_lossy(&grown),
+        "the other console's list, {said}"
+    );
+    out.unwrap();
+    assert_eq!(standing(&list), damaged, "written over, {said}");
+    // The rest of the sync went on.
+    assert_eq!(read(b.path(), "Saves/GBA/Emerald.sav").unwrap(), b"from A");
+    assert_eq!(read(a.path(), "Saves/GB/Tetris.sav").unwrap(), b"from B");
+
+    // Read again, as it was: what the other console added meanwhile was not taken away here.
+    match damaged.0 {
+        true => std::fs::remove_dir(&list).unwrap(),
+        false => std::fs::remove_file(&list).unwrap(),
+    }
+    write(a.path(), FAVORITES, b"gba/Emerald\n", t + 20);
+    sync_from(mended_calls).unwrap();
+    for root in [a.path(), b.path()] {
+        let mut now: Vec<String> = String::from_utf8(read(root, FAVORITES).unwrap())
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect();
+        now.sort();
+        assert_eq!(now, ["gb/Zelda", "gba/Emerald"], "once mended, {said}");
+    }
+}
+
+fn whichever_calls(damage: fn(&Path)) {
+    for broken_calls in [false, true] {
+        for mended_calls in [true, false] {
+            a_list_not_read(damage, broken_calls, mended_calls);
+        }
+    }
+}
+
+#[test]
+fn a_folder_in_place_of_a_list_empties_no_console() {
+    whichever_calls(a_folder);
+}
+
+#[test]
+fn a_list_past_its_bound_empties_no_console() {
+    whichever_calls(past_its_bound);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_place_of_a_list_empties_no_console() {
+    whichever_calls(a_link);
+}
+
+/// A list the player did delete still takes its lines away on the other console.
+#[test]
+fn a_deleted_list_still_goes_on_both() {
+    for a_calls in [true, false] {
+        let group = proto::random::<32>();
+        let (a, ca) = card(group, "aaaa0001");
+        let (b, cb) = card(group, "bbbb0002");
+        write(a.path(), FAVORITES, AGREED, now() - AGO);
+        sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+        assert_eq!(read(b.path(), FAVORITES).unwrap(), AGREED);
+        std::fs::remove_file(a.path().join(FAVORITES)).unwrap();
+        match a_calls {
+            true => sync(a.path(), &ca, b.path(), &cb, false).unwrap(),
+            false => sync(b.path(), &cb, a.path(), &ca, false).unwrap(),
+        };
+        assert_eq!(read(b.path(), FAVORITES).unwrap(), b"");
+    }
+}
+
+/// Saved in ANSI on a PC: neither rewritten with broken accents, nor in the way of the saves.
+#[test]
+fn a_list_that_is_not_utf_8_is_left_as_it_is() {
+    for a_calls in [true, false] {
+        let group = proto::random::<32>();
+        let (a, ca) = card(group, "aaaa0001");
+        let (b, cb) = card(group, "bbbb0002");
+        let ansi = b"gba/Pok\xe9mon\n";
+        write(a.path(), FAVORITES, ansi, now() - AGO);
+        write(b.path(), FAVORITES, AGREED, now() - AGO);
+        write(a.path(), "Saves/GBA/Emerald.sav", b"from A", now() - AGO);
+        let out = match a_calls {
+            true => sync(a.path(), &ca, b.path(), &cb, false),
+            false => sync(b.path(), &cb, a.path(), &ca, false),
+        };
+        assert!(out.is_ok(), "a calls: {a_calls}: {out:?}");
+        assert_eq!(read(a.path(), FAVORITES).unwrap(), ansi);
+        assert_eq!(read(b.path(), FAVORITES).unwrap(), AGREED);
+        assert_eq!(read(b.path(), "Saves/GBA/Emerald.sav").unwrap(), b"from A");
+    }
+}
+
+/// An older console knows nothing of lists left out: it is told the list is there, then that it
+/// cannot have it, and stops before it takes it for a deleted one.
+#[test]
+fn an_older_caller_is_not_told_that_the_list_is_gone() {
+    use std::io::{BufRead, BufReader, Write};
+    let group = proto::random::<32>();
+    let (b, cb) = card(group, "bbbb0002");
+    write(b.path(), FAVORITES, AGREED, now() - AGO);
+    a_folder(&b.path().join(FAVORITES));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (root, conf) = (b.path().to_path_buf(), cb.clone());
+    let server = std::thread::spawn(move || {
+        let (s, _) = listener.accept().unwrap();
+        session::answer(s, &root, &conf, false)
+    });
+    let stream = TcpStream::connect(addr).unwrap();
+    let mut w = stream.try_clone().unwrap();
+    let mut r = BufReader::new(stream);
+    let mut line = || {
+        let mut l = String::new();
+        r.read_line(&mut l).unwrap();
+        l.trim_end().to_string()
+    };
+    let mine = proto::random::<16>();
+    writeln!(w, "{} SYNC aaaa0001 {}", proto::MAGIC, proto::hex(&mine)).unwrap();
+    let theirs: [u8; 16] = proto::unhex(line().split(' ').nth(2).unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let proof = proto::proof(&group, "c", &mine, &theirs);
+    writeln!(w, "{}", proto::hex(&proof)).unwrap();
+    assert_eq!(line(), "GO");
+    writeln!(w, "LIST").unwrap();
+    let (path, _) = files::parse_manifest_line(&line()).expect("the list was not named");
+    assert_eq!(path, FAVORITES);
+    assert_eq!(line(), "END");
+    writeln!(w, "GET {FAVORITES}").unwrap();
+    assert_eq!(line(), "NONE");
+    writeln!(w, "PUT 1 5 {FAVORITES}\ngb/X").unwrap();
+    assert_eq!(line(), "NO", "written over");
+    writeln!(w, "BYE").unwrap();
+    server.join().unwrap().unwrap();
+    assert!(b.path().join(FAVORITES).is_dir());
+}

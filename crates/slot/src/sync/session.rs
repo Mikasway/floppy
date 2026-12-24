@@ -9,13 +9,15 @@
 //! caller: GET <path>                      called: DATA <size>\n<bytes>  or NONE
 //! caller: PUT <mtime> <size> <path>\n<bytes>   called: OK  or NO
 //! caller: DEL <path>                      called: OK  or NO
-//! caller: BASE                            called: OK   (both note the card as the last sync)
+//! caller: BASE [<list>...]                called: OK   (both note the card as the last sync,
+//!                                         less the lists left out of it)
 //! caller: BYE
 //! ```
 //!
 //! The caller decides everything from both lists and what both held at the last sync: a file
 //! changed on one side only goes to the other; changed on both, the newer wins and the older
-//! is kept in Backups/sync.
+//! is kept in Backups/sync. A list one side cannot read is left out: nothing is written, pushed
+//! or taken away. An older caller asks for it, gets NONE and stops there.
 
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest};
@@ -157,8 +159,14 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
     let mut paths: Vec<&String> = mine.keys().chain(theirs.keys()).collect();
     paths.sort();
     paths.dedup();
+    let mut left_out: Vec<&str> = Vec::new();
     for path in paths {
         let (m, t, b) = (mine.get(path), theirs.get(path), base.get(path));
+        if [m, t].into_iter().flatten().any(files::Entry::unread) {
+            eprintln!("slot: sync: {path}: left out, a console cannot read it");
+            left_out.push(path);
+            continue;
+        }
         if let (Some(m), Some(t)) = (m, t) {
             if m.sha == t.sha {
                 continue;
@@ -213,13 +221,19 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
                     }
                 }
                 let mine_text = match m {
-                    Some(_) => Some(std::fs::read_to_string(root.join(path))?),
+                    Some(_) => files::list_text(root, path)?,
                     None => None,
                 };
                 let theirs_text = match t {
                     Some(_) => {
                         let bytes = get(&mut wire, path)?.ok_or(Failure::Garbled)?;
-                        Some(String::from_utf8_lossy(&bytes).into_owned())
+                        // An older console lists one that is not UTF-8.
+                        let Ok(text) = String::from_utf8(bytes) else {
+                            eprintln!("slot: sync: {path}: left out, not UTF-8 there");
+                            left_out.push(path);
+                            continue;
+                        };
+                        Some(text)
                     }
                     None => None,
                 };
@@ -228,6 +242,11 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
                     mine_text.as_deref(),
                     theirs_text.as_deref(),
                 );
+                if merged.len() as u64 > slot_store::LIST_MAX {
+                    eprintln!("slot: sync: {path}: left out, too long once merged");
+                    left_out.push(path);
+                    continue;
+                }
                 let now = now_secs();
                 if mine_text.as_deref() != Some(merged.as_str()) {
                     files::put(root, path, merged.as_bytes(), now)?;
@@ -241,11 +260,11 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
             }
         }
     }
-    wire.say("BASE")?;
+    wire.say(&[&["BASE"][..], &left_out].concat().join(" "))?;
     if wire.line()? != "OK" {
         return Err(Failure::Garbled);
     }
-    files::write_base(root, &peer)?;
+    files::write_base(root, &peer, &left_out)?;
     let _ = wire.say("BYE");
     Ok(out)
 }
@@ -287,6 +306,13 @@ fn del(wire: &mut Wire, path: &str) -> Result<(), Failure> {
 }
 
 // ------------------------------------------------------------------------------- called
+
+fn bytes_of(root: &Path, path: &str) -> Option<Vec<u8>> {
+    match files::kind(path) {
+        Kind::Lines => files::list_text(root, path).ok()?.map(String::into_bytes),
+        _ => std::fs::read(root.join(path)).ok(),
+    }
+}
 
 /// Answers a console that called. `busy`: a game runs here, so nothing is touched.
 pub fn answer(
@@ -342,8 +368,8 @@ pub fn answer(
                 wire.w.write_all(text.as_bytes())?;
                 wire.say("END")?;
             }
-            "GET" if files::allowed(rest) => match std::fs::read(root.join(rest)) {
-                Ok(bytes) if bytes.len() as u64 <= files::MAX_FILE => {
+            "GET" if files::allowed(rest) => match bytes_of(root, rest) {
+                Some(bytes) if bytes.len() as u64 <= files::MAX_FILE => {
                     wire.say(&format!("DATA {}", bytes.len()))?;
                     wire.w.write_all(&bytes)?;
                 }
@@ -380,7 +406,7 @@ pub fn answer(
                 Err(_) => wire.say("NO")?,
             },
             "BASE" => {
-                files::write_base(root, peer)?;
+                files::write_base(root, peer, &rest.split(' ').collect::<Vec<_>>())?;
                 wire.say("OK")?;
             }
             "BYE" => return Ok(out),

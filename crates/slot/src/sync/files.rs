@@ -3,7 +3,9 @@
 //! - `Saves/**`: game saves. Whole files; a deleted save is never deleted elsewhere. Not a
 //!   RetroAchievements token (`Saves/RetroAchievements/<account>/auth.json`): it stays on the
 //!   console that signed in, so a sign-out is not undone by a linked console.
-//! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line.
+//! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line. One
+//!   that is there and cannot be read is listed as such ([`Entry::unread`]) and left out of the
+//!   sync: it is not a list the player emptied.
 //! - `Collections/`: no longer synced. Hand-made collections are not read any more: their
 //!   files stay on each card as they are, and a linked console naming them is not listened to.
 
@@ -91,6 +93,16 @@ pub struct Entry {
     pub size: u64,
 }
 
+/// The sha listed for a list that is there and cannot be read: no file has it.
+const UNREAD: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+
+impl Entry {
+    /// A list that is there and cannot be read. A deleted one has no entry at all.
+    pub fn unread(&self) -> bool {
+        self.sha == UNREAD
+    }
+}
+
 pub type Manifest = BTreeMap<String, Entry>;
 
 pub fn sha(bytes: &[u8]) -> String {
@@ -115,6 +127,35 @@ fn entry(path: &Path) -> Option<Entry> {
         mtime: mtime_of(&meta),
         size: bytes.len() as u64,
     })
+}
+
+/// A merged list's text, `None` when there is no list. One that is there and cannot be read (not
+/// a plain file, past its bound, not UTF-8, a card error) is an error.
+pub fn list_text(root: &Path, list: &str) -> std::io::Result<Option<String>> {
+    let Some(bytes) = slot_store::list_bytes(&root.join(list))? else {
+        return Ok(None);
+    };
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+fn list_entry(root: &Path, list: &str) -> Option<Entry> {
+    match list_text(root, list) {
+        Ok(text) => text.map(|text| Entry {
+            sha: sha(text.as_bytes()),
+            mtime: std::fs::metadata(root.join(list)).map_or(0, |m| mtime_of(&m)),
+            size: text.len() as u64,
+        }),
+        Err(e) => {
+            eprintln!("slot: sync: {list}: not read, left out: {e}");
+            Some(Entry {
+                sha: UNREAD.to_string(),
+                mtime: 0,
+                size: 0,
+            })
+        }
+    }
 }
 
 fn walk(root: &Path, rel: &str, out: &mut Manifest) {
@@ -145,7 +186,7 @@ pub fn scan(root: &Path) -> Manifest {
     let mut out = Manifest::new();
     walk(root, "Saves", &mut out);
     for list in LISTS {
-        if let Some(e) = entry(&root.join(list)) {
+        if let Some(e) = list_entry(root, list) {
             out.insert(list.to_string(), e);
         }
     }
@@ -190,22 +231,41 @@ pub fn base_lines(root: &Path, peer: &str, path: &str) -> Option<String> {
     std::fs::read_to_string(base_dir(root, peer).join("files").join(path)).ok()
 }
 
-/// Notes the card as it is now as the last sync with `peer`.
-pub fn write_base(root: &Path, peer: &str) -> std::io::Result<()> {
+/// Notes the card as it is now as the last sync with `peer`. The lists `left_out` of that sync,
+/// and those that cannot be read here, keep what was agreed before: noting them as they are would
+/// make a line added since look taken away by the other console.
+pub fn write_base(root: &Path, peer: &str, left_out: &[&str]) -> std::io::Result<()> {
     let dir = base_dir(root, peer);
+    let mut now = scan(root);
+    let agreed = read_base(root, peer);
+    let mut kept = Vec::new();
+    for list in LISTS {
+        if left_out.contains(&list) || now.get(list).is_some_and(Entry::unread) {
+            now.remove(list);
+            if let (Some(sha), Some(lines)) = (agreed.get(list), base_lines(root, peer, list)) {
+                kept.push((list, sha, lines));
+            }
+        }
+    }
     let _ = std::fs::remove_dir_all(dir.join("files"));
     std::fs::create_dir_all(&dir)?;
-    let now = scan(root);
+    let note = |path: &str, lines: &str| {
+        let to = dir.join("files").join(path);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        slot_store::atomic_write(&to, lines.as_bytes())
+    };
     let mut text = String::new();
     for (path, e) in &now {
         text.push_str(&format!("{} {path}\n", e.sha));
         if kind(path) != Kind::Whole {
-            let to = dir.join("files").join(path);
-            if let Some(parent) = to.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            slot_store::atomic_write(&to, &std::fs::read(root.join(path))?)?;
+            note(path, &list_text(root, path)?.unwrap_or_default())?;
         }
+    }
+    for (path, sha, lines) in kept {
+        text.push_str(&format!("{sha} {path}\n"));
+        note(path, &lines)?;
     }
     slot_store::atomic_write(&dir.join("base.txt"), text.as_bytes())
 }
@@ -248,6 +308,10 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
         ));
     }
     let _one = crate::save_backup::exclusive();
+    if kind(path) == Kind::Lines {
+        // Nothing goes over a list that is there and cannot be read.
+        list_text(root, path)?;
+    }
     let to = root.join(path);
     // A card that does not answer is not one without the save.
     let there = match std::fs::metadata(&to) {
