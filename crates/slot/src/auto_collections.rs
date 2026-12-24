@@ -176,6 +176,11 @@ impl AutoCollections {
         }
     }
 
+    /// The ticks as the card has them now. The shelves follow with the next rescan.
+    pub fn read_ticks(&mut self, root: &Path, finished: &[Recent]) {
+        self.checks = AutoCollections::load(Some(root), finished).checks;
+    }
+
     /// The series worked out again from the games on the card.
     pub fn rescan<'a>(&mut self, carts: impl IntoIterator<Item = &'a Cart>) {
         let games: Vec<(&'static str, &str, Platform)> = carts
