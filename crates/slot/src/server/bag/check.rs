@@ -91,11 +91,18 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
     };
     let mut names = HashSet::new();
     let mut total = 0;
+    // Entries that share their bytes would have a small file read without end.
+    let mut packed = 0u64;
+    let size = zip.metadata().map_err(|_| Refusal::NotABag)?.len();
     for index in 0..archive.len() {
         if stop.load(Ordering::SeqCst) {
             return Err(Refusal::Closing);
         }
         let entry = archive.by_index_raw(index).map_err(|_| Refusal::Damaged)?;
+        packed = packed.saturating_add(entry.compressed_size());
+        if packed > size {
+            return Err(Refusal::Damaged);
+        }
         let name = entry.name().to_owned();
         if !safe(name.strip_suffix('/').unwrap_or(&name)) || !names.insert(name.to_lowercase()) {
             return Err(Refusal::Damaged);
@@ -188,7 +195,8 @@ fn listed(zip: &Path, limits: &Limits) -> Result<Listed, Refusal> {
     let short = |bytes: &[u8], at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
     let long = |at: usize| u32::from_le_bytes([end[at], end[at + 1], end[at + 2], end[at + 3]]);
     let (entries, size, at) = (u64::from(short(&end, 10)), long(12), long(16));
-    if !end.starts_with(END) || short(&end, 20) != 0 {
+    // The count is there twice: the library reads the first.
+    if !end.starts_with(END) || short(&end, 20) != 0 || short(&end, 8) != short(&end, 10) {
         return Err(Refusal::NotABag);
     }
     // No list of that many entries is longer: a name is 400 bytes at most, see `allowed`.
@@ -621,5 +629,52 @@ mod tests {
         let zip = bag(&[("Saves/GBA/a.sav", b"x")]);
         let got = check(zip.path(), &AtomicBool::new(true)).err();
         assert_eq!(got, Some(Refusal::Closing));
+    }
+
+    #[test]
+    fn an_end_record_that_counts_two_ways_is_refused() {
+        let mut bytes = bytes_of(&bag(&[("Saves/GBA/a.sav", b"x")]));
+        let end = bytes.len() - 22;
+        bytes[end + 8] = 9;
+        assert_eq!(
+            listed(file_of(&bytes).path(), &SMALL).err(),
+            Some(Refusal::NotABag)
+        );
+    }
+
+    #[test]
+    fn entries_that_share_their_bytes_are_refused() {
+        let out = tempfile::NamedTempFile::new().unwrap();
+        let mut zip = zip::ZipWriter::new(out.reopen().unwrap());
+        let plain = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for (name, body) in [
+            (MANIFEST, GOOD.as_bytes()),
+            ("Saves/GBA/a.sav", &[7; 900][..]),
+        ] {
+            zip.start_file(name, plain).unwrap();
+            zip.write_all(body).unwrap();
+        }
+        zip.finish().unwrap();
+        assert_eq!(refusal(&out), None);
+        let bytes = bytes_of(&out);
+        let end = bytes.len() - 22;
+        let last = bytes[..end]
+            .windows(4)
+            .rposition(|w| w == b"PK\x01\x02")
+            .unwrap();
+        let mut more = bytes[..end].to_vec();
+        for name in [b"b.sav", b"c.sav"] {
+            let mut entry = bytes[last..end].to_vec();
+            let at = entry.windows(5).position(|w| w == b"a.sav").unwrap();
+            entry[at..at + 5].copy_from_slice(name);
+            more.extend(entry);
+        }
+        let list = u32_at(&bytes, end + 16);
+        let size = (more.len() - list) as u32;
+        let mut tail = bytes[end..].to_vec();
+        (tail[8], tail[10]) = (4, 4);
+        tail[12..16].copy_from_slice(&size.to_le_bytes());
+        more.extend(tail);
+        assert_eq!(refusal(&file_of(&more)), Some(Refusal::Damaged));
     }
 }

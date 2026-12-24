@@ -8,11 +8,12 @@ mod contents;
 mod pack;
 mod unpack;
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use serde_json::{json, Value};
 use slot_store::read_slot_state;
@@ -221,11 +222,29 @@ fn unpack_it(root: &Path, req: &Request, measure: Measure) -> Result<Reply, Faul
 }
 
 /// An eject the card refused leaves the game seated: its save is still to be written.
+/// One refused before another game was played is only in memory: a bag would go without it, and
+/// it would be written over the one a bag brings.
 fn none_seated(root: &Path) -> Result<(), Fault> {
+    if held().contains(root) {
+        return Err(Fault::new(409, "save_waiting", "a save is still to be written"));
+    }
     match read_slot_state(root).cart.is_some_and(|cart| !cart.is_empty()) {
         true => Err(Fault::new(409, "game_seated", "a game is in the slot")),
         false => Ok(()),
     }
+}
+
+/// The cards with a save the application could not write yet.
+fn held() -> MutexGuard<'static, HashSet<PathBuf>> {
+    static HELD: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn saves_held(root: &Path, any: bool) {
+    match any {
+        true => held().insert(root.to_owned()),
+        false => held().remove(root),
+    };
 }
 
 /// Removes the bags left there. What says that one was unpacked stays for the application.

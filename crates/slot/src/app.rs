@@ -8729,8 +8729,7 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
-        let on_shelf = matches!(self.phase, Phase::Shelf) && self.game_menu.is_none();
-        self.start_for_bag(on_shelf && self.server.is_none() && !self.updating());
+        self.start_for_bag(self.idle_on_shelf());
         self.read_unread_again();
         let unwritable = self.card_writes.failing() || self.card_read_only;
         // First: it is said once, and the card's own trouble stays.
@@ -13739,6 +13738,7 @@ impl App {
             self.state.cart_platform = None;
         }
         self.persist();
+        crate::server::saves_held(&root, !self.held_saves.is_empty());
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
 
@@ -13756,6 +13756,9 @@ impl App {
         let Some(server) = &mut self.server else {
             return;
         };
+        if let Some(root) = &self.root {
+            crate::server::saves_held(root, !self.held_saves.is_empty());
+        }
         server.poll(now);
         self.print_cues.extend(server.cues(now));
         if !server.finished(now) {
@@ -13803,6 +13806,19 @@ impl App {
         if failed {
             self.set_update(Some(UpdateState::Notice(NetNotice::ServerFailed)));
         }
+    }
+
+    /// Nothing open over the shelf that a new start would lose.
+    fn idle_on_shelf(&self) -> bool {
+        self.on_shelf()
+            && self.server.is_none()
+            && self.update.is_none()
+            && self.game_menu.is_none()
+            && self.core_picker.is_none()
+            && self.keyboard.is_none()
+            && self.fetch_art.is_none()
+            && self.studio.is_none()
+            && self.edit.is_none()
     }
 
     fn start_for_bag(&mut self, calm: bool) {

@@ -30,7 +30,7 @@ pub use space::{Measure, Space, RESERVE};
 pub use transfer::TEMP_DIR as UPLOADS_DIR;
 #[cfg(test)]
 pub(crate) use bag::{mark_applied, CONFIG_FILES as BAG_CONFIG_FILES};
-pub(crate) use bag::{applied, clear_applied, keep_card_keys};
+pub(crate) use bag::{applied, clear_applied, keep_card_keys, saves_held};
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};

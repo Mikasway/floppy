@@ -80,7 +80,14 @@ pub fn accepts(path: &str) -> bool {
 /// A card also answers to its short name, `RETROA~1`, and no console's folder has such a one.
 fn achievements(saves: &str) -> bool {
     let folder = saves.split('/').next().unwrap_or_default();
-    folder.eq_ignore_ascii_case("RetroAchievements") || folder.contains('~')
+    folder.eq_ignore_ascii_case("RetroAchievements") || short_name(saves)
+}
+
+fn short_name(saves: &str) -> bool {
+    saves
+        .split('/')
+        .next()
+        .is_some_and(|folder| folder.contains('~'))
 }
 
 /// Whether a list has more games than two can be joined of while the player waits.
@@ -150,7 +157,7 @@ impl Found {
                     size if size > MAX_SAVE => self.skipped += 1,
                     size => self.add(path, size),
                 }
-            } else if !safe(&path) || path.len() > MAX_PATH {
+            } else if !safe(&path) || path.len() > MAX_PATH || short_name(&path["Saves/".len()..]) {
                 self.skipped += 1;
             }
         }
@@ -293,5 +300,14 @@ mod tests {
         let (files, skipped) = entries(&root).unwrap();
         let names: Vec<_> = files.iter().map(|f| f.name.as_str()).collect();
         assert_eq!((names, skipped), (vec![LISTS[1]], 2));
+    }
+
+    #[test]
+    fn a_folder_that_could_be_a_short_name_is_left_and_counted() {
+        let d = tempfile::tempdir().unwrap();
+        put(d.path(), "Saves/Mine~/x.sav", b"x");
+        put(d.path(), "Saves/RetroAchievements/abc/unlocks.json", b"x");
+        let (files, skipped) = entries(d.path()).unwrap();
+        assert_eq!((files.len(), skipped), (0, 1));
     }
 }

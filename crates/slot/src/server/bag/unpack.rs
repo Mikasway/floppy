@@ -29,6 +29,8 @@ const APPLIED: &str = "applied";
 pub const READ: &str = "read";
 /// What the card may spend on a file beside its bytes: its last cluster, and its copy's folders.
 const SPARE: u64 = 128 * 1024;
+/// Written in one go of a game, whose files belong together. More would keep the power waiting.
+const TOGETHER: usize = 256;
 
 /// A game as the page names it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -164,15 +166,20 @@ fn carry_out(
     let card = FsWatch::open(root).map_err(|e| stopped(0, None, e.into()))?;
     let mut files = 0;
     let mut last = None;
+    let mut together = 0;
     for step in &plan.steps {
         let at = match step {
             Step::Save { path, .. } => Game::of(path),
             _ => None,
         };
         // A game of several files is all of one card or all of the other.
-        if (at.is_none() || at != last) && closing() {
-            return Err(stopped(files, at, Fault::closing()));
+        if at.is_none() || at != last || together == TOGETHER {
+            if closing() {
+                return Err(stopped(files, at, Fault::closing()));
+            }
+            together = 0;
         }
+        together += 1;
         let written = match step {
             Step::Save { item, path, old } => read(&mut archive, item)
                 .and_then(|bytes| put_save(root, path, &bytes, old.as_deref())),
@@ -225,6 +232,10 @@ fn plan<'a>(
         let mut old = (change == Change::Replaced).then(|| path.clone());
         if let Some(srm) = hides(root, &path, change, item) {
             (change, size) = compare(&on_card(root, &srm)?, item)?;
+            // Another `.srm` comes too: without its `.sav`, the game would read that one.
+            if change == Change::Same && saves.iter().any(|(i, at)| *at == srm && i.size > 0) {
+                change = Change::New;
+            }
             old = Some(srm);
         }
         if let Some(game) = Game::of(&path) {
@@ -458,11 +469,19 @@ fn put_state(root: &Path, theirs: &SlotState) -> io::Result<()> {
 fn put_save(root: &Path, path: &str, bytes: &[u8], old: Option<&str>) -> io::Result<()> {
     let _one = exclusive();
     let to = on_card(root, path)?;
-    if let Some(old) = old {
-        if fs::metadata(on_card(root, old)?)?.len() > MAX {
-            return Err(not_copied(io::ErrorKind::FileTooLarge.into()));
+    // Looked at again: another page, or a sync, may have put a save there since the plan.
+    let mut kept = Vec::new();
+    for old in std::iter::once(path).chain(old.filter(|old| *old != path)) {
+        match fs::metadata(on_card(root, old)?) {
+            Ok(m) if m.len() == 0 => continue,
+            Ok(m) if m.len() > MAX => {
+                return Err(not_copied(io::ErrorKind::FileTooLarge.into()));
+            }
+            Ok(_) => keep_once(root, WEB, old).map_err(not_copied)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(not_copied(e)),
         }
-        keep_once(root, WEB, old).map_err(not_copied)?;
+        kept.push(old);
     }
     let mut retired = Vec::new();
     // Some cores keep the save in their states: resuming one would bring the old save back.
@@ -478,8 +497,10 @@ fn put_save(root: &Path, path: &str, bytes: &[u8], old: Option<&str>) -> io::Res
                 eprintln!("slot: bag: {path}: its resume state stays aside: {e}");
             }
         }
-    } else if let Some(old) = old {
-        purge(root, WEB, old);
+    } else {
+        for old in kept {
+            purge(root, WEB, old);
+        }
     }
     written
 }
@@ -1018,5 +1039,58 @@ mod tests {
         card.unpack(&bag).unwrap();
         assert_eq!(card.has(SAV), "new");
         assert!(!card.root().join(RESUME).exists());
+    }
+
+    #[test]
+    fn a_save_that_came_since_the_plan_is_copied_first() {
+        let card = Card::new(&[]);
+        let bag = bag(&[(SAV, b"new")]);
+        let checked = check(&bag, &GO).unwrap();
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        card.put(SAV, b"late");
+        carry_out(card.root(), &bag, steps, || false).unwrap();
+        assert_eq!(card.has(SAV), "new");
+        assert_eq!(card.copy(SAV).as_deref(), Some("late"));
+    }
+
+    #[test]
+    fn a_save_gone_since_the_plan_stops_nothing() {
+        let card = Card::new(&[(SAV, b"old")]);
+        let bag = bag(&[(SAV, b"new")]);
+        let checked = check(&bag, &GO).unwrap();
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        fs::remove_file(card.root().join(SAV)).unwrap();
+        carry_out(card.root(), &bag, steps, || false).unwrap();
+        assert_eq!(card.has(SAV), "new");
+    }
+
+    #[test]
+    fn an_older_srm_of_the_bag_does_not_become_the_save() {
+        let srm = "Saves/GBA/Alpha.srm";
+        let card = Card::new(&[(srm, b"good")]);
+        let bag = bag(&[(SAV, b"good"), (srm, b"older")]);
+        card.unpack(&bag).unwrap();
+        assert_eq!(
+            (card.has(SAV), card.has(srm)),
+            ("good".into(), "older".into())
+        );
+        assert_eq!(card.copy(srm).as_deref(), Some("good"));
+        assert_eq!(card.unpack(&bag).unwrap().files, 0);
+    }
+
+    #[test]
+    fn a_game_of_very_many_files_does_not_hold_back_the_power() {
+        let card = Card::new(&[]);
+        let names: Vec<String> = (0..300).map(|i| format!("Saves/PORTS/x/{i:03}")).collect();
+        let files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
+        let bag = bag(&files);
+        let checked = check(&bag, &GO).unwrap();
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        let mut asked = 0;
+        let stopped = carry_out(card.root(), &bag, steps, || {
+            asked += 1;
+            asked > 1
+        });
+        assert_eq!(stopped.unwrap_err().files, 256);
     }
 }

@@ -577,6 +577,14 @@ fn bag_of(files: &[(&str, &str)]) -> Vec<u8> {
 
 /// Sends the bag to the server the app opened, and has it unpacked.
 fn unpack_bag(a: &mut App, bag: &[u8]) {
+    for (line, body) in [("POST /api/bag", bag), ("POST /api/bag?apply", &[][..])] {
+        let answer = ask(a, line, body);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+}
+
+/// What the server the app opened answers.
+fn ask(a: &mut App, line: &str, body: &[u8]) -> String {
     use std::io::{Read, Write};
     let ServerPaper::Code { pin, ip, .. } = paper(a) else {
         panic!("no server");
@@ -590,17 +598,15 @@ fn unpack_bag(a: &mut App, bag: &[u8]) {
         auth.extend((0..4).rev().map(|i| DIGITS[(n >> (6 * i) & 63) as usize] as char));
     }
     let port = ip.rsplit_once(':').map_or("80", |(_, port)| port);
-    for (target, body) in [("/api/bag", bag), ("/api/bag?apply", &[][..])] {
-        let mut s = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
-        let head = format!(
-            "POST {target} HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\nContent-Length: {}\r\n\r\n",
-            body.len()
-        );
-        s.write_all(&[head.as_bytes(), body].concat()).unwrap();
-        let mut answer = String::new();
-        s.read_to_string(&mut answer).unwrap();
-        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
-    }
+    let mut s = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+    let head = format!(
+        "{line} HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    s.write_all(&[head.as_bytes(), body].concat()).unwrap();
+    let mut answer = Vec::new();
+    s.read_to_end(&mut answer).unwrap();
+    String::from_utf8_lossy(&answer).into_owned()
 }
 
 /// The text of `slot.state` once `change` was made to the card's own.
@@ -719,6 +725,20 @@ fn a_bag_unpacked_before_a_sleep_starts_floppy_again_at_the_wake() {
 }
 
 #[test]
+fn a_new_start_for_a_bag_waits_for_the_player_to_be_done_on_the_shelf() {
+    let (d, mut a) = on_shelf();
+    asleep_after_a_bag(&mut a, &d);
+    a.apply(Action::LidOpen);
+    a.apply(Action::SelectHold);
+    assert!(a.edit().is_some());
+    let t = a.now();
+    a.tick_ms(t + 16);
+    assert!(!a.relaunching(), "with games being selected");
+    press(&mut a, Btn::B);
+    until(&mut a, |a| a.relaunching());
+}
+
+#[test]
 fn a_console_turned_off_in_its_sleep_does_not_start_again_for_a_bag() {
     let (d, mut a) = on_shelf();
     asleep_after_a_bag(&mut a, &d);
@@ -760,12 +780,21 @@ fn a_save_the_card_refuses_holds_back_the_new_start_a_bag_asks_for() {
     common::connect(&mut a);
     a.set_server_net(net(&[free_port()]));
     open(&mut a);
-    // Seated for the card, or no bag would be taken: another game was played since.
+    // Another game was played since: none is seated any more.
     let mut there = slot_store::read_slot_state(d.path());
     (there.cart, there.cart_platform) = (None, None);
     write_slot_state(d.path(), &there).unwrap();
     let state = state_with(&d, |s| s.volume = 12);
-    unpack_bag(&mut a, &bag_of(&[("Config/slot.state", state.as_str())]));
+    let bag = bag_of(&[("Config/slot.state", state.as_str())]);
+    // The one in memory would be missing from a bag, and would be written over one that comes.
+    for (line, body) in [("GET /api/bag", &[][..]), ("POST /api/bag", &bag)] {
+        let answer = ask(&mut a, line, body);
+        assert!(answer.starts_with("HTTP/1.1 409"), "{line}: {answer}");
+    }
+    // As a bag unpacked all the same would leave the card.
+    std::fs::write(d.path().join("Config/slot.state"), &state).unwrap();
+    std::fs::create_dir_all(d.path().join("Cache/bag")).unwrap();
+    std::fs::write(d.path().join("Cache/bag/applied"), "Config/slot.state").unwrap();
     press(&mut a, Btn::B);
     until(&mut a, |a| !a.server_open());
     for _ in 0..4 {
