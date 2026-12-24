@@ -76,7 +76,7 @@ fn waiting(called: &Console) -> (TcpStream, Answered) {
 fn sync(a: &Console, b: &Console, a_calls: bool) -> Result<session::Outcome, Failure> {
     let (caller, called) = if a_calls { (a, b) } else { (b, a) };
     let (to, answered) = waiting(called);
-    let out = session::call(to, caller.root(), &caller.conf);
+    let out = session::call(to, caller.root(), &caller.conf, &called.conf.id);
     let _ = answered.join().unwrap();
     out
 }
@@ -182,7 +182,7 @@ fn call_a_hand(
             }
         }
     });
-    let out = session::call(to, a.root(), &a.conf);
+    let out = session::call(to, a.root(), &a.conf, &b.conf.id);
     (out, answered.join().unwrap())
 }
 
@@ -539,7 +539,7 @@ fn forgotten_here_though_it_stops(lists: &[&str], last: &str) {
             }
         }
     });
-    assert!(session::call(to, a.root(), &a.conf).is_err());
+    assert!(session::call(to, a.root(), &a.conf, &b.conf.id).is_err());
     assert_eq!(answered.join().unwrap(), format!("{last} {}", lists[0]));
     for list in lists {
         let lines = files::base_lines(a.root(), &b.conf.id, list);
