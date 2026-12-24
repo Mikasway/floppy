@@ -175,7 +175,10 @@ onBeforeUnmount(() => {
     <div v-if="step === 'packed'" role="status" class="flex items-start gap-3 text-sm">
       <Check class="mt-0.5 h-4 w-4 shrink-0" />
       <div class="min-w-0 space-y-1">
-        <p class="break-words">{{ $t('tools.bag.packed', { name: packed.name }) }}</p>
+        <i18n-t keypath="tools.bag.packed" tag="p">
+          <!-- Whole on a line of its own rather than cut at a hyphen. -->
+          <template #name><span class="inline-block max-w-full break-words">{{ packed.name }}</span></template>
+        </i18n-t>
         <p v-if="packed.skipped" class="text-warn">{{ $t('tools.bag.packedWithout', packed.skipped) }}</p>
       </div>
     </div>

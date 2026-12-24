@@ -84,7 +84,10 @@ function close() {
     <template #footer>
       <template v-if="(props.step === 'preview' && !nothing) || props.step === 'applying'">
         <Button variant="ghost" :disabled="props.step === 'applying'" @click="close">{{ $t('common.cancel') }}</Button>
-        <Button :disabled="props.step === 'applying'" @click="emit('apply')">{{ $t('tools.bag.confirm') }}</Button>
+        <Button :disabled="props.step === 'applying'" @click="emit('apply')">
+          <Loader2 v-if="props.step === 'applying'" class="h-4 w-4 animate-spin" />
+          {{ $t('tools.bag.confirm') }}
+        </Button>
       </template>
       <Button v-else @click="close">{{ $t('common.close') }}</Button>
     </template>
