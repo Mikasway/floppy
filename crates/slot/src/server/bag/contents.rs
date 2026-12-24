@@ -9,6 +9,9 @@ use std::path::Path;
 use super::check::safe;
 use crate::sync::files::{allowed, MAX_FILE};
 
+/// What [`allowed`] takes, in bytes.
+const MAX_PATH: usize = 400;
+
 pub const STATE: &str = "Config/slot.state";
 /// Merged with the card's, never put in their place.
 pub const LISTS: [&str; 3] = [
@@ -49,6 +52,8 @@ const LEFTOVERS: [&str; 3] = [".tmp", ".new", ".part"];
 
 pub const MAX_SAVE: u64 = MAX_FILE;
 pub const MAX_CONFIG: u64 = 1 << 20;
+/// Of a list: joining two compares each game of one with those of the other.
+pub const MAX_LINES: usize = 5000;
 
 #[derive(Debug)]
 pub struct BagFile {
@@ -63,10 +68,24 @@ pub fn accepts(path: &str) -> bool {
         return false;
     }
     let left = |end: &&str| path.to_ascii_lowercase().ends_with(*end);
-    match path.starts_with("Saves/") {
-        true => allowed(path) && !LEFTOVERS.iter().any(|end| left(end)),
-        false => CONFIG_FILES.contains(&path),
+    match path.strip_prefix("Saves/") {
+        Some(rest) => {
+            !achievements(rest) && allowed(path) && !LEFTOVERS.iter().any(|end| left(end))
+        }
+        None => CONFIG_FILES.contains(&path),
     }
+}
+
+/// The folder of RetroAchievements, whose service holds its files in memory and writes them back.
+/// A card also answers to its short name, `RETROA~1`, and no console's folder has such a one.
+fn achievements(saves: &str) -> bool {
+    let folder = saves.split('/').next().unwrap_or_default();
+    folder.eq_ignore_ascii_case("RetroAchievements") || folder.contains('~')
+}
+
+/// Whether a list has more games than two can be joined of while the player waits.
+pub fn too_long(path: &str, bytes: &[u8]) -> bool {
+    LISTS.contains(&path) && bytes.iter().filter(|b| **b == b'\n').count() > MAX_LINES
 }
 
 /// What this card would put in a bag, and how many of its files no bag can hold: too big, or a
@@ -81,8 +100,8 @@ pub fn entries(root: &Path) -> io::Result<(Vec<BagFile>, usize)> {
             Ok(m) if !m.is_file() => {}
             Ok(m) if m.len() > MAX_CONFIG => found.skipped += 1,
             Ok(m) => match String::from_utf8(fs::read(&path)?) {
-                Ok(_) => found.add(name.into(), m.len()),
-                Err(_) => found.skipped += 1,
+                Ok(text) if !too_long(name, text.as_bytes()) => found.add(name.into(), m.len()),
+                _ => found.skipped += 1,
             },
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(e),
@@ -131,7 +150,7 @@ impl Found {
                     size if size > MAX_SAVE => self.skipped += 1,
                     size => self.add(path, size),
                 }
-            } else if !safe(&path) {
+            } else if !safe(&path) || path.len() > MAX_PATH {
                 self.skipped += 1;
             }
         }
@@ -163,7 +182,6 @@ mod tests {
                 "Saves/GBA/Alpha.sav",
                 "Saves/PORTS/doom/settings.cfg",
                 "Saves/PSP/SAVEDATA/ULUS1/DATA.BIN",
-                "Saves/RetroAchievements/abc/unlocks.json",
                 "Saves/SNES/Beta.srm",
             ]
             .map(String::from),
@@ -187,6 +205,10 @@ mod tests {
             "Config/other.txt",
             "Labels/GBA/Alpha.png",
             "Labels/other.txt",
+            "Saves/RetroAchievements/abc/unlocks.json",
+            "Saves/retroachievements/abc/unlocks.json",
+            "Saves/RETROA~1/abc/unlocks.json",
+            "Saves/RETROA~1/abc/AUTH~1.JSO",
             "Saves/RetroAchievements/abc/auth.json",
             "Saves/RetroAchievements/auth.json",
             "Saves/RetroAchievements/abc/old/AUTH.json",
@@ -247,5 +269,29 @@ mod tests {
         link("Config", "Saves/SNES");
         link("Config/wifi.conf", "Config/controls.txt");
         assert_eq!(names(d.path()), ["Saves/GBA/Alpha.sav"]);
+    }
+
+    #[test]
+    fn too_long_a_path_or_a_list_is_left_and_counted() {
+        let d = tempfile::tempdir().unwrap();
+        // As the card may have it, longer than a bag takes, in names short enough to be made.
+        let deep = format!(
+            "Saves/PORTS/doom/{}x.cfg",
+            format!("{}/", "d".repeat(95)).repeat(4)
+        );
+        let at = d.path().join(&deep);
+        // Windows only makes such a path when asked for it by its full name.
+        let at = match cfg!(windows) {
+            true => format!(r"\\?\{}", at.display()).replace('/', r"\").into(),
+            false => at,
+        };
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(&at, b"x").unwrap();
+        put(d.path(), LISTS[0], "a\n".repeat(MAX_LINES + 1).as_bytes());
+        put(d.path(), LISTS[1], "a\n".repeat(MAX_LINES).as_bytes());
+        let root = d.path().canonicalize().unwrap();
+        let (files, skipped) = entries(&root).unwrap();
+        let names: Vec<_> = files.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!((names, skipped), (vec![LISTS[1]], 2));
     }
 }

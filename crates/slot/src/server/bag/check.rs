@@ -1,14 +1,17 @@
 //! Whether a file sent as a moving bag may be unpacked. Nothing here writes to the card, and
 //! nothing in the file is taken at its word: every name is judged, every size is counted.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use zip::ZipArchive;
 
-use super::contents::{accepts, MAX_CONFIG, MAX_SAVE};
+use super::contents::{accepts, too_long, MAX_CONFIG, MAX_SAVE};
 use crate::server::paths::card_name;
 use crate::sync::files::sha;
 
@@ -17,6 +20,8 @@ pub const MANIFEST: &str = "floppy-bag.json";
 pub const FORMAT: u64 = 1;
 const MAX_MANIFEST: u64 = 64 * 1024;
 pub const MAX_ARCHIVE: u64 = 1 << 30;
+
+pub type Archive = ZipArchive<Source>;
 
 pub struct Limits {
     archive: u64,
@@ -44,6 +49,8 @@ pub enum Refusal {
     TooBig,
     /// A name or a file no Floppy packs, or a file that does not read back.
     Damaged,
+    /// Not the bag: the page is being closed.
+    Closing,
 }
 
 /// A file of the bag that may be unpacked.
@@ -61,27 +68,33 @@ pub struct Checked {
     pub items: Vec<Item>,
     /// The entries left out: folders, links, and what no bag holds.
     pub ignored: usize,
+    /// The files the card it was made on could not put in it.
+    pub skipped: u64,
 }
 
-pub fn check(zip: &Path) -> Result<Checked, Refusal> {
-    check_within(zip, &LIMITS)
+pub fn check(zip: &Path, stop: &AtomicBool) -> Result<Checked, Refusal> {
+    check_within(zip, &LIMITS, stop)
 }
 
-fn check_within(zip: &Path, limits: &Limits) -> Result<Checked, Refusal> {
+fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checked, Refusal> {
     let listed = listed(zip, limits)?;
-    let mut archive = open(zip).map_err(|_| Refusal::NotABag)?;
-    manifest(&mut archive)?;
+    let mut archive = open_listed(zip, &listed).map_err(|_| Refusal::NotABag)?;
+    let skipped = manifest(&mut archive)?;
     // The archive keeps one entry of each name.
-    if archive.len() as u64 != listed {
+    if archive.len() as u64 != listed.entries {
         return Err(Refusal::Damaged);
     }
     let mut checked = Checked {
         items: Vec::new(),
         ignored: 0,
+        skipped,
     };
     let mut names = HashSet::new();
     let mut total = 0;
     for index in 0..archive.len() {
+        if stop.load(Ordering::SeqCst) {
+            return Err(Refusal::Closing);
+        }
         let entry = archive.by_index_raw(index).map_err(|_| Refusal::Damaged)?;
         let name = entry.name().to_owned();
         if !safe(name.strip_suffix('/').unwrap_or(&name)) || !names.insert(name.to_lowercase()) {
@@ -113,6 +126,9 @@ fn check_within(zip: &Path, limits: &Limits) -> Result<Checked, Refusal> {
         if !save && std::str::from_utf8(&bytes).is_err() {
             return Err(Refusal::Damaged);
         }
+        if too_long(&name, &bytes) {
+            return Err(Refusal::TooBig);
+        }
         checked.items.push(Item {
             index,
             path: name,
@@ -124,12 +140,14 @@ fn check_within(zip: &Path, limits: &Limits) -> Result<Checked, Refusal> {
     Ok(checked)
 }
 
-pub fn open(zip: &Path) -> io::Result<ZipArchive<BufReader<File>>> {
-    Ok(ZipArchive::new(BufReader::new(File::open(zip)?))?)
+/// Opens a bag that [`check`] let pass.
+pub fn open(zip: &Path) -> io::Result<Archive> {
+    let listed = listed(zip, &LIMITS).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+    open_listed(zip, &listed)
 }
 
 /// The file `item` stands for, the very one that was checked.
-pub fn read(archive: &mut ZipArchive<BufReader<File>>, item: &Item) -> io::Result<Vec<u8>> {
+pub fn read(archive: &mut Archive, item: &Item) -> io::Result<Vec<u8>> {
     let bytes = bounded(archive, item.index, item.size)?;
     match sha(&bytes) == item.sha {
         true => Ok(bytes),
@@ -142,53 +160,127 @@ pub fn safe(path: &str) -> bool {
     path.split('/').all(|name| card_name(name).is_ok())
 }
 
-/// How many entries the archive says it has, asked before anything reads its list: the list of a
-/// made up one could fill the memory.
-fn listed(zip: &Path, limits: &Limits) -> Result<u64, Refusal> {
+/// The list of an archive, as told by its last bytes.
+struct Listed {
+    at: u64,
+    entries: u64,
+}
+
+/// Goes over the list before the library does. It would believe a second end record, or look for
+/// an older one when this list does not read: either could announce enough to fill the memory.
+/// Only the plain form is taken, what every tool makes of a bag: no comment, the list right before
+/// the end record, and just the entries it says.
+fn listed(zip: &Path, limits: &Limits) -> Result<Listed, Refusal> {
     const END: &[u8] = b"PK\x05\x06";
-    const END_LEN: usize = 22;
-    // No list of that many entries is longer: a name is 400 bytes at most, see `allowed`.
-    let list_max = limits.entries * 512;
-    let read_end = || -> io::Result<(u64, Vec<u8>)> {
-        let mut file = File::open(zip)?;
-        let len = file.metadata()?.len();
-        // The end record, and a comment of any length.
-        file.seek(SeekFrom::Start(len.saturating_sub(END_LEN as u64 + 65_535)))?;
-        let mut tail = Vec::new();
-        file.take(END_LEN as u64 + 65_535).read_to_end(&mut tail)?;
-        Ok((len, tail))
-    };
-    let (len, tail) = read_end().map_err(|_| Refusal::NotABag)?;
+    const END_LEN: u64 = 22;
+    const ENTRY: &[u8] = b"PK\x01\x02";
+    const ENTRY_LEN: usize = 46;
+    let broken = |_| Refusal::NotABag;
+    let mut file = File::open(zip).map_err(broken)?;
+    let len = file.metadata().map_err(broken)?.len();
     if len > limits.archive {
         return Err(Refusal::TooBig);
     }
-    let end = tail.windows(END_LEN).rev().find(|w| w.starts_with(END));
-    let end = end.ok_or(Refusal::NotABag)?;
-    let entries = u64::from(u16::from_le_bytes([end[10], end[11]]));
-    let list = u64::from(u32::from_le_bytes([end[12], end[13], end[14], end[15]]));
-    match entries > limits.entries || list > list_max {
-        true => Err(Refusal::TooBig),
-        false => Ok(entries),
+    let end_at = len.checked_sub(END_LEN).ok_or(Refusal::NotABag)?;
+    let mut end = [0; END_LEN as usize];
+    file.seek(SeekFrom::Start(end_at)).map_err(broken)?;
+    file.read_exact(&mut end).map_err(broken)?;
+    let short = |bytes: &[u8], at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+    let long = |at: usize| u32::from_le_bytes([end[at], end[at + 1], end[at + 2], end[at + 3]]);
+    let (entries, size, at) = (u64::from(short(&end, 10)), long(12), long(16));
+    if !end.starts_with(END) || short(&end, 20) != 0 {
+        return Err(Refusal::NotABag);
+    }
+    // No list of that many entries is longer: a name is 400 bytes at most, see `allowed`.
+    if entries > limits.entries || u64::from(size) > limits.entries * 512 {
+        return Err(Refusal::TooBig);
+    }
+    // `u32::MAX` is how an archive sends to its second end record.
+    if at == u32::MAX || u64::from(at) + u64::from(size) != end_at {
+        return Err(Refusal::NotABag);
+    }
+    let mut list = vec![0; size as usize];
+    file.seek(SeekFrom::Start(at.into())).map_err(broken)?;
+    file.read_exact(&mut list).map_err(broken)?;
+    if list.windows(END.len()).any(|w| w == END) {
+        return Err(Refusal::NotABag);
+    }
+    let mut rest = &list[..];
+    for _ in 0..entries {
+        if rest.len() < ENTRY_LEN || !rest.starts_with(ENTRY) {
+            return Err(Refusal::NotABag);
+        }
+        // The name, the extra field and the comment follow.
+        let more: usize = [28, 30, 32].map(|at| short(rest, at).into()).iter().sum();
+        rest = rest.get(ENTRY_LEN + more..).ok_or(Refusal::NotABag)?;
+    }
+    match rest.is_empty() {
+        true => Ok(Listed {
+            at: at.into(),
+            entries,
+        }),
+        false => Err(Refusal::NotABag),
     }
 }
 
-fn manifest(archive: &mut ZipArchive<BufReader<File>>) -> Result<(), Refusal> {
+/// The file, with zeros before its list as long as `hidden`: no older end record is found there.
+pub struct Source {
+    file: BufReader<File>,
+    at: u64,
+    list: u64,
+    hidden: Rc<Cell<bool>>,
+}
+
+impl Read for Source {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let before = self.list.saturating_sub(self.at);
+        let read = match self.hidden.get() && before > 0 {
+            true => {
+                let n = buf.len().min(before.try_into().unwrap_or(usize::MAX));
+                buf[..n].fill(0);
+                self.file.seek_relative(n as i64)?;
+                n
+            }
+            false => self.file.read(buf)?,
+        };
+        self.at += read as u64;
+        Ok(read)
+    }
+}
+
+impl Seek for Source {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.at = self.file.seek(to)?;
+        Ok(self.at)
+    }
+}
+
+fn open_listed(zip: &Path, listed: &Listed) -> io::Result<Archive> {
+    let hidden = Rc::new(Cell::new(true));
+    let archive = ZipArchive::new(Source {
+        file: BufReader::new(File::open(zip)?),
+        at: 0,
+        list: listed.at,
+        hidden: hidden.clone(),
+    })?;
+    hidden.set(false);
+    Ok(archive)
+}
+
+/// How many files the bag says were left out of it.
+fn manifest(archive: &mut Archive) -> Result<u64, Refusal> {
     let index = archive.index_for_name(MANIFEST).ok_or(Refusal::NotABag)?;
     let bytes = bounded(archive, index, MAX_MANIFEST).map_err(|_| Refusal::NotABag)?;
     let made: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| Refusal::NotABag)?;
     match made["format"].as_u64() {
         None | Some(0) => Err(Refusal::NotABag),
         Some(format) if format > FORMAT => Err(Refusal::Newer),
-        Some(_) => Ok(()),
+        Some(_) => Ok(made["skipped"].as_u64().unwrap_or(0)),
     }
 }
 
 /// An entry's bytes, `max` at most whatever size it announces.
-fn bounded(
-    archive: &mut ZipArchive<BufReader<File>>,
-    index: usize,
-    max: u64,
-) -> io::Result<Vec<u8>> {
+fn bounded(archive: &mut Archive, index: usize, max: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     archive
         .by_index(index)?
@@ -203,9 +295,11 @@ fn bounded(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::server::bag::contents::{LISTS, MAX_LINES};
     use std::io::Write;
     use zip::write::SimpleFileOptions;
 
+    static GO: AtomicBool = AtomicBool::new(false);
     const GOOD: &str = r#"{"format":1}"#;
     const SMALL: Limits = Limits {
         archive: 1 << 20,
@@ -234,7 +328,7 @@ mod tests {
     }
 
     fn refusal(zip: &tempfile::NamedTempFile) -> Option<Refusal> {
-        check_within(zip.path(), &SMALL).err()
+        check_within(zip.path(), &SMALL, &GO).err()
     }
 
     /// Changes bytes of the file wherever they are.
@@ -257,7 +351,7 @@ mod tests {
             ("Saves/GBA/Alpha.sav", b"save"),
             ("Config/controls.txt", b"a=b"),
         ]);
-        let got = check(zip.path()).unwrap();
+        let got = check(zip.path(), &GO).unwrap();
         let paths: Vec<_> = got
             .items
             .iter()
@@ -297,7 +391,7 @@ mod tests {
         }
         let long = format!("{GOOD}{}", " ".repeat(MAX_MANIFEST as usize));
         let zip = zip_of(&[(MANIFEST, long.as_bytes())]);
-        assert_eq!(check(zip.path()).err(), Some(Refusal::NotABag));
+        assert_eq!(check(zip.path(), &GO).err(), Some(Refusal::NotABag));
     }
 
     #[test]
@@ -322,7 +416,7 @@ mod tests {
             ..SMALL
         };
         assert_eq!(
-            check_within(zip.path(), &tight).err(),
+            check_within(zip.path(), &tight, &GO).err(),
             Some(Refusal::TooBig)
         );
     }
@@ -426,7 +520,7 @@ mod tests {
             ("Games/PORTS/x.sh", b"rm"),
             ("System/slot", b"elf"),
         ]);
-        let got = check_within(zip.path(), &SMALL).unwrap();
+        let got = check_within(zip.path(), &SMALL, &GO).unwrap();
         assert_eq!((got.items.len(), got.ignored), (0, 4));
     }
 
@@ -441,7 +535,91 @@ mod tests {
         zip.add_symlink("Saves/GBA/a.sav", "../../Config/wifi.conf", options)
             .unwrap();
         zip.finish().unwrap();
-        let got = check_within(out.path(), &SMALL).unwrap();
+        let got = check_within(out.path(), &SMALL, &GO).unwrap();
         assert_eq!((got.items.len(), got.ignored), (0, 2));
+    }
+
+    fn bytes_of(zip: &tempfile::NamedTempFile) -> Vec<u8> {
+        std::fs::read(zip.path()).unwrap()
+    }
+
+    fn file_of(bytes: &[u8]) -> tempfile::NamedTempFile {
+        let out = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(out.path(), bytes).unwrap();
+        out
+    }
+
+    fn u32_at(bytes: &[u8], at: usize) -> usize {
+        u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
+    }
+
+    #[test]
+    fn a_list_announced_elsewhere_is_never_looked_for() {
+        // The end record sends to a second one, which could announce any number of entries.
+        let mut bytes = bytes_of(&bag(&[("Saves/GBA/a.sav", b"x")]));
+        let end = bytes.len() - 22;
+        bytes[end + 16..end + 20].copy_from_slice(&[0xff; 4]);
+        assert_eq!(
+            listed(file_of(&bytes).path(), &SMALL).err(),
+            Some(Refusal::NotABag)
+        );
+    }
+
+    #[test]
+    fn a_list_longer_than_announced_is_refused() {
+        let mut bytes = bytes_of(&bag(&[
+            ("Saves/GBA/a.sav", b"x"),
+            ("Saves/GBA/b.sav", b"y"),
+        ]));
+        let end = bytes.len() - 22;
+        for at in [end + 8, end + 10] {
+            bytes[at] = 2;
+        }
+        assert_eq!(refusal(&file_of(&bytes)), Some(Refusal::NotABag));
+    }
+
+    #[test]
+    fn a_list_that_does_not_read_gives_way_to_no_older_one() {
+        let mut bytes = bytes_of(&bag(&[("Saves/GBA/a.sav", b"x")]));
+        let end = bytes.len() - 22;
+        let list = u32_at(&bytes, end + 16);
+        let mut again = bytes[list..].to_vec();
+        let start = bytes.len();
+        // Its first entry begins after the list: no archive is so.
+        again[42..46].copy_from_slice(&[0xf0, 0xff, 0xff, 0x7f]);
+        let to = again.len() - 6;
+        again[to..to + 4].copy_from_slice(&(start as u32).to_le_bytes());
+        bytes.extend(again);
+        assert_eq!(refusal(&file_of(&bytes)), Some(Refusal::NotABag));
+    }
+
+    #[test]
+    fn an_end_record_inside_the_list_is_refused() {
+        let mut bytes = bytes_of(&bag(&[("Saves/GBA/abcd.sav", b"x")]));
+        let at = bytes.windows(4).rposition(|w| w == b"abcd").unwrap();
+        bytes[at..at + 4].copy_from_slice(b"PK\x05\x06");
+        assert_eq!(refusal(&file_of(&bytes)), Some(Refusal::NotABag));
+    }
+
+    #[test]
+    fn a_list_of_too_many_games_is_refused() {
+        let of = |n: usize| "a\n".repeat(n);
+        let of_lines = |n: usize| check(bag(&[(LISTS[0], of(n).as_bytes())]).path(), &GO).err();
+        assert_eq!(of_lines(MAX_LINES), None);
+        assert_eq!(of_lines(MAX_LINES + 1), Some(Refusal::TooBig));
+    }
+
+    #[test]
+    fn the_files_its_card_could_not_pack_are_told() {
+        let zip = zip_of(&[(MANIFEST, br#"{"format":1,"skipped":3}"#)]);
+        assert_eq!(check(zip.path(), &GO).unwrap().skipped, 3);
+        assert_eq!(check(bag(&[]).path(), &GO).unwrap().skipped, 0);
+    }
+
+    #[test]
+    fn a_page_being_closed_stops_the_look() {
+        let zip = bag(&[("Saves/GBA/a.sav", b"x")]);
+        let got = check(zip.path(), &AtomicBool::new(true)).err();
+        assert_eq!(got, Some(Refusal::Closing));
     }
 }

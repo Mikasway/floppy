@@ -298,3 +298,43 @@ fn a_bag_asks_for_the_pin() {
         assert_eq!(raw(&s, "", line, 0, b"").0, 401, "{line}");
     }
 }
+
+#[test]
+fn no_bag_is_made_with_a_save_still_to_be_written() {
+    let (d, s) = card(&[(SAV, b"old")]);
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    let seated = SlotState {
+        cart: Some("Alpha".into()),
+        cart_platform: Some(Platform::Gba),
+        ..SlotState::default()
+    };
+    write_slot_state(d.path(), &seated).unwrap();
+    let (status, v) = call(&s, "GET /api/bag", b"");
+    assert_eq!((status, &v["code"]), (409, &"game_seated".into()));
+}
+
+#[test]
+fn what_could_not_be_packed_is_told_on_both_sides() {
+    let (_from, s) = card(&[(SAV, b"x"), ("Config/controls.txt", b"\xff")]);
+    let (status, head, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    assert!(head.contains("X-Floppy-Skipped: 1"), "{head}");
+    let (_to, s) = card(&[]);
+    assert_eq!(call(&s, "POST /api/bag", &bag).1["skipped"], 1);
+}
+
+#[test]
+fn achievements_stay_with_their_card_even_put_in_by_hand() {
+    let unlocks = "Saves/RetroAchievements/abc/unlocks.json";
+    let (d, s) = card(&[(unlocks, b"mine"), (SAV, b"x")]);
+    let (_, _, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert!(!bag.windows(12).any(|w| w == b"unlocks.json"));
+    let by_hand = zip_of(&[MANIFEST, (unlocks, b"theirs")]);
+    let (_, seen) = call(&s, "POST /api/bag", &by_hand);
+    assert_eq!(
+        (&seen["ignored"], &seen["saves_replaced"]),
+        (&1.into(), &serde_json::json!([]))
+    );
+    assert_eq!(call(&s, "POST /api/bag?apply", b"").1["files"], 0);
+    assert_eq!(std::fs::read(d.path().join(unlocks)).unwrap(), b"mine");
+}

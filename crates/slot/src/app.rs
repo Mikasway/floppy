@@ -793,6 +793,7 @@ pub struct App {
     link_transport: Option<(u16, Box<dyn LinkChannel>)>,
     restarting: bool,
     relaunching: bool,
+    bag_start: crate::bag_reload::NewStart,
     /// The shelf place of a PSP game going in to be handed to PPSSPP once it is seated.
     outside_at: Option<usize>,
     repairing: bool,
@@ -1365,6 +1366,7 @@ impl App {
             link_transport: None,
             restarting: false,
             relaunching: false,
+            bag_start: Default::default(),
             outside_at: None,
             repairing: false,
             repair_prompt: false,
@@ -8727,6 +8729,8 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
+        let on_shelf = matches!(self.phase, Phase::Shelf) && self.game_menu.is_none();
+        self.start_for_bag(on_shelf && self.server.is_none() && !self.updating());
         self.read_unread_again();
         let unwritable = self.card_writes.failing() || self.card_read_only;
         // First: it is said once, and the card's own trouble stays.
@@ -13794,11 +13798,18 @@ impl App {
             self.remember_shelf();
         }
         self.persist();
-        if settings_came && !hurried && !self.shutting_down() {
-            self.relaunch_for_faces();
-        }
+        self.bag_start.ask(settings_came);
+        self.start_for_bag(!hurried);
         if failed {
             self.set_update(Some(UpdateState::Notice(NetNotice::ServerFailed)));
+        }
+    }
+
+    fn start_for_bag(&mut self, calm: bool) {
+        let calm = calm && !self.shutting_down() && !self.relaunching && self.held_saves.is_empty();
+        if self.bag_start.take(calm) {
+            self.relaunch_for_faces();
+            self.bag_start.ask(!self.relaunching);
         }
     }
 

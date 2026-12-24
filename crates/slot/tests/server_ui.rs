@@ -693,6 +693,91 @@ fn a_bag_does_not_hold_back_the_power_nor_the_sleep() {
     }
 }
 
+/// Closes the lid on a page that just unpacked other settings.
+fn asleep_after_a_bag(a: &mut App, d: &TempDir) {
+    let state = state_with(d, |s| s.volume = 12);
+    a.set_server_net(net(&[free_port()]));
+    open(a);
+    unpack_bag(a, &bag_of(&[("Config/slot.state", state.as_str())]));
+    a.apply(Action::LidClose);
+    until(a, |a| !a.server_open());
+    assert!(!a.relaunching());
+}
+
+#[test]
+fn a_bag_unpacked_before_a_sleep_starts_floppy_again_at_the_wake() {
+    let (d, mut a) = on_shelf();
+    asleep_after_a_bag(&mut a, &d);
+    let t = a.now();
+    a.tick_ms(t + 1000);
+    assert!(!a.relaunching(), "while asleep");
+    a.apply(Action::LidOpen);
+    assert!(matches!(a.phase(), Phase::Shelf));
+    let t = a.now();
+    a.tick_ms(t + 16);
+    assert!(a.relaunching());
+}
+
+#[test]
+fn a_console_turned_off_in_its_sleep_does_not_start_again_for_a_bag() {
+    let (d, mut a) = on_shelf();
+    asleep_after_a_bag(&mut a, &d);
+    a.apply(Action::PowerHold);
+    until(&mut a, |a| a.ready_to_power_off());
+    assert!(!a.relaunching());
+}
+
+/// A game with something to save.
+struct Unsaved;
+
+impl slot::persist::Snapshot for Unsaved {
+    fn state(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn save_ram(&self) -> Option<Vec<u8>> {
+        Some(vec![7; 32])
+    }
+    fn thumb(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn load(&self, _state: Vec<u8>) {}
+}
+
+#[test]
+fn a_save_the_card_refuses_holds_back_the_new_start_a_bag_asks_for() {
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let mut a = common::app_playing_with(d.path(), "Emerald", Box::new(Unsaved));
+    let saves = d.path().join("Saves");
+    std::fs::remove_dir_all(&saves).unwrap();
+    std::fs::write(&saves, b"").unwrap();
+    a.apply(Action::Eject);
+    until(&mut a, |a| {
+        a.update(1.0 / 60.0);
+        matches!(a.phase(), Phase::Shelf)
+    });
+    a.settle_saves();
+    assert!(a.failing_save().is_some());
+    common::connect(&mut a);
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    // Seated for the card, or no bag would be taken: another game was played since.
+    let mut there = slot_store::read_slot_state(d.path());
+    (there.cart, there.cart_platform) = (None, None);
+    write_slot_state(d.path(), &there).unwrap();
+    let state = state_with(&d, |s| s.volume = 12);
+    unpack_bag(&mut a, &bag_of(&[("Config/slot.state", state.as_str())]));
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    for _ in 0..4 {
+        press(&mut a, Btn::B);
+    }
+    until(&mut a, |a| matches!(a.phase(), Phase::Shelf));
+    assert!(!a.relaunching(), "with a save only in memory");
+    std::fs::remove_file(&saves).unwrap();
+    until(&mut a, |a| a.relaunching());
+    assert!(a.failing_save().is_none());
+}
+
 fn solid_png(path: &std::path::Path, w: u32, h: u32, rgb: [u8; 3]) {
     let file = std::fs::File::create(path).unwrap();
     let mut e = png::Encoder::new(std::io::BufWriter::new(file), w, h);

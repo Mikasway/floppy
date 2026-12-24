@@ -10,13 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{json, Value};
 use slot_store::{
-    atomic_write, known_slot_state, read_slot_state, write_slot_state, Recent, SlotState,
-    RECENTS_MAX,
+    atomic_write, known_slot_state, read_slot_state, write_slot_state, FsWatch, Platform, Recent,
+    SlotState, RECENTS_MAX,
 };
 
 use super::check::{open, read, Checked, Item};
-use super::contents::{LISTS, STATE};
-use super::{Fault, DIR};
+use super::contents::{LISTS, MAX_LINES, STATE};
+use super::{go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{exclusive, keep_once, WEB};
 use crate::server::overwrite::{not_copied, MAX};
@@ -42,8 +42,6 @@ impl Game {
         let (platform, name) = match path.split('/').collect::<Vec<_>>()[..] {
             ["Saves", tag, file] => (tag, file.rsplit_once('.').map_or(file, |(stem, _)| stem)),
             ["Saves", tag, "SAVEDATA", folder, ..] => (tag, folder),
-            // Its folders are accounts: no name to show.
-            ["Saves", tag @ "RetroAchievements", ..] => (tag, tag),
             ["Saves", tag, folder, ..] => (tag, folder),
             _ => return None,
         };
@@ -110,15 +108,17 @@ enum Step<'a> {
     Save {
         item: &'a Item,
         path: String,
-        change: Change,
+        /// The file it takes the place of, copied first.
+        old: Option<String>,
     },
     List {
         path: &'static str,
-        text: String,
+        theirs: Vec<Recent>,
     },
     Setting {
         item: &'a Item,
     },
+    /// What [`keep_card_keys`] leaves to the card is taken from it again when this is written.
     State(Box<SlotState>),
 }
 
@@ -130,50 +130,68 @@ struct Plan<'a> {
 }
 
 /// What the bag would change, and the room that takes.
-pub fn preview(root: &Path, zip: &Path, bag: &Checked) -> io::Result<(Preview, u64)> {
-    plan(root, zip, bag).map(|plan| (plan.changes, plan.need))
+pub fn preview(
+    root: &Path,
+    zip: &Path,
+    bag: &Checked,
+    stop: &AtomicBool,
+) -> Result<(Preview, u64), Fault> {
+    plan(root, zip, bag, stop).map(|plan| (plan.changes, plan.need))
 }
 
 pub fn apply(root: &Path, zip: &Path, bag: &Checked, stop: &AtomicBool) -> Result<Done, Stopped> {
+    let plan = plan(root, zip, bag, stop).map_err(|why| Stopped {
+        files: 0,
+        at: None,
+        why,
+    })?;
+    carry_out(root, zip, plan, || stop.load(Ordering::SeqCst))
+}
+
+fn carry_out(
+    root: &Path,
+    zip: &Path,
+    plan: Plan,
+    mut closing: impl FnMut() -> bool,
+) -> Result<Done, Stopped> {
     let stopped = |files, at, why: Fault| Stopped { files, at, why };
-    let plan = plan(root, zip, bag).map_err(|e| stopped(0, None, e.into()))?;
     let mut archive = open(zip).map_err(|e| stopped(0, None, e.into()))?;
     if !plan.steps.is_empty() {
-        let state = plan.steps.iter().any(|s| matches!(s, Step::State(_)));
         // Before the first file: a cut in between only has the card read once for nothing.
-        mark_applied(root, state).map_err(|e| stopped(0, None, e.into()))?;
+        mark_applied(root, false).map_err(|e| stopped(0, None, e.into()))?;
     }
+    // The card reports what it did not write only to one that watched from before.
+    let card = FsWatch::open(root).map_err(|e| stopped(0, None, e.into()))?;
     let mut files = 0;
+    let mut last = None;
     for step in &plan.steps {
         let at = match step {
             Step::Save { path, .. } => Game::of(path),
             _ => None,
         };
-        if stop.load(Ordering::SeqCst) {
-            let why = Fault::new(503, "closing", "the console is closing the page");
-            return Err(stopped(files, at, why));
+        // A game of several files is all of one card or all of the other.
+        if (at.is_none() || at != last) && closing() {
+            return Err(stopped(files, at, Fault::closing()));
         }
         let written = match step {
-            Step::Save { item, path, change } => read(&mut archive, item)
-                .and_then(|bytes| put_save(root, path, &bytes, *change == Change::Replaced)),
-            Step::List { path, text } => {
-                on_card(root, path).and_then(|to| atomic_write(&to, text.as_bytes()))
-            }
+            Step::Save { item, path, old } => read(&mut archive, item)
+                .and_then(|bytes| put_save(root, path, &bytes, old.as_deref())),
+            Step::List { path, theirs } => put_list(root, path, theirs),
             Step::Setting { item } => read(&mut archive, item).and_then(|bytes| {
                 let to = on_card(root, &item.path)?;
                 keep_once(root, WEB, &item.path).map_err(not_copied)?;
                 atomic_write(&to, &bytes)
             }),
-            Step::State(state) => on_card(root, STATE).and_then(|_| {
-                keep_once(root, WEB, STATE).map_err(not_copied)?;
-                let mut state = state.clone();
-                // They are written together: the lists as this bag just left them.
-                keep_lists(&mut state, &read_slot_state(root));
-                write_slot_state(root, &state)
-            }),
+            Step::State(state) => put_state(root, state),
         };
-        written.map_err(|e| stopped(files, at, e.into()))?;
+        if let Err(e) = written {
+            return Err(stopped(files, at, e.into()));
+        }
         files += 1;
+        last = at;
+    }
+    if files > 0 {
+        card.written().map_err(|e| stopped(files, None, e.into()))?;
     }
     Ok(Done {
         changes: plan.changes,
@@ -181,7 +199,12 @@ pub fn apply(root: &Path, zip: &Path, bag: &Checked, stop: &AtomicBool) -> Resul
     })
 }
 
-fn plan<'a>(root: &Path, zip: &Path, bag: &'a Checked) -> io::Result<Plan<'a>> {
+fn plan<'a>(
+    root: &Path,
+    zip: &Path,
+    bag: &'a Checked,
+    stop: &AtomicBool,
+) -> Result<Plan<'a>, Fault> {
     let mut plan = Plan {
         steps: Vec::new(),
         changes: Preview {
@@ -193,17 +216,24 @@ fn plan<'a>(root: &Path, zip: &Path, bag: &'a Checked) -> io::Result<Plan<'a>> {
     let (saves, config): (Vec<&Item>, Vec<&Item>) =
         bag.items.iter().partition(|i| i.path.starts_with("Saves/"));
     let mut games: BTreeMap<Game, Change> = BTreeMap::new();
-    for item in &saves {
-        let path = goes_to(root, item, &saves);
+    let saves: Vec<(&Item, String)> = saves.iter().map(|i| (*i, folder_of(&i.path))).collect();
+    for (item, path) in &saves {
+        go_on(stop)?;
+        let path = goes_to(root, path, &saves);
         let to = on_card(root, &path)?;
-        let (change, old) = compare(&to, item)?;
+        let (mut change, mut size) = compare(&to, item)?;
+        let mut old = (change == Change::Replaced).then(|| path.clone());
+        if let Some(srm) = hides(root, &path, change, item) {
+            (change, size) = compare(&on_card(root, &srm)?, item)?;
+            old = Some(srm);
+        }
         if let Some(game) = Game::of(&path) {
             let so_far = games.entry(game).or_insert(change);
             *so_far = change.max(*so_far);
         }
         if change != Change::Same {
-            plan.need += item.size + old + SPARE;
-            plan.steps.push(Step::Save { item, path, change });
+            plan.need += item.size + size + SPARE;
+            plan.steps.push(Step::Save { item, path, old });
         }
     }
     for (game, change) in games {
@@ -217,29 +247,20 @@ fn plan<'a>(root: &Path, zip: &Path, bag: &'a Checked) -> io::Result<Plan<'a>> {
     let theirs_known = known_slot_state(&theirs);
     let theirs = read_slot_state(&theirs);
     for (i, path) in LISTS.into_iter().enumerate() {
-        let list = [&theirs.favorites, &theirs.finished, &theirs.recents][i];
-        let card = on_card(root, path)?;
-        let mine = match fs::read_to_string(card) {
-            Ok(text) => text,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e),
-        };
-        let most = if path == LISTS[2] {
-            RECENTS_MAX
-        } else {
-            usize::MAX
-        };
-        let (text, added) = join(&mine, list, most);
+        go_on(stop)?;
+        let theirs = [&theirs.favorites, &theirs.finished, &theirs.recents][i].clone();
+        let (text, added) = joined(root, path, &theirs)?;
         if added > 0 {
             plan.changes.lists_added[i] = added;
             plan.need += text.len() as u64 + SPARE;
-            plan.steps.push(Step::List { path, text });
+            plan.steps.push(Step::List { path, theirs });
         }
     }
     for item in config
         .into_iter()
         .filter(|i| !LISTS.contains(&i.path.as_str()))
     {
+        go_on(stop)?;
         if item.path == STATE {
             // One that does not read would give the card the settings of a first start.
             let Some(mut state) = theirs_known.clone() else {
@@ -291,17 +312,45 @@ fn keep_lists(state: &mut SlotState, card: &SlotState) {
     state.unread = card.unread;
 }
 
+/// The path with its console's folder as this Floppy spells it: a card takes `gba` for `GBA`,
+/// what looks after the states does not.
+fn folder_of(path: &str) -> String {
+    let parts: Vec<&str> = path.splitn(3, '/').collect();
+    let known = Platform::ALL.into_iter().map(Platform::dir_name);
+    match parts[..] {
+        ["Saves", tag, rest] => {
+            let tag = known
+                .into_iter()
+                .find(|k| k.eq_ignore_ascii_case(tag))
+                .unwrap_or(tag);
+            format!("Saves/{tag}/{rest}")
+        }
+        _ => path.to_owned(),
+    }
+}
+
+/// The `.srm` the game read until now, when a `.sav` that comes takes over from it.
+fn hides(root: &Path, path: &str, change: Change, item: &Item) -> Option<String> {
+    let stem = path.strip_suffix(".sav")?;
+    if change != Change::New || item.size == 0 || path.split('/').count() != 3 {
+        return None;
+    }
+    let srm = format!("{stem}.srm");
+    let read_here = fs::metadata(root.join(&srm)).is_ok_and(|m| m.is_file() && m.len() > 0);
+    read_here.then_some(srm)
+}
+
 /// Where the item goes. A `.sav` and a `.srm` are one save to the game, which looks at the second
 /// only without the first: a bag with the second alone would change nothing it reads.
-fn goes_to(root: &Path, item: &Item, saves: &[&Item]) -> String {
-    let sav = match item.path.strip_suffix(".srm") {
-        Some(stem) if item.path.split('/').count() == 3 => format!("{stem}.sav"),
-        _ => return item.path.clone(),
+fn goes_to(root: &Path, path: &str, saves: &[(&Item, String)]) -> String {
+    let sav = match path.strip_suffix(".srm") {
+        Some(stem) if path.split('/').count() == 3 => format!("{stem}.sav"),
+        _ => return path.to_owned(),
     };
     let read_here = fs::metadata(root.join(&sav)).is_ok_and(|m| m.len() > 0);
-    match read_here && !saves.iter().any(|i| i.path == sav && i.size > 0) {
+    match read_here && !saves.iter().any(|(i, at)| *at == sav && i.size > 0) {
         true => sav,
-        false => item.path.clone(),
+        false => path.to_owned(),
     }
 }
 
@@ -371,14 +420,49 @@ fn join(mine: &str, theirs: &[Recent], most: usize) -> (String, usize) {
     (text, added)
 }
 
-fn put_save(root: &Path, path: &str, bytes: &[u8], replaces: bool) -> io::Result<()> {
+/// The list as it is on the card now, joined with the bag's games.
+fn joined(root: &Path, path: &str, theirs: &[Recent]) -> io::Result<(String, usize)> {
+    let mine = match fs::read_to_string(on_card(root, path)?) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let most = if path == LISTS[2] {
+        RECENTS_MAX
+    } else {
+        MAX_LINES
+    };
+    Ok(join(&mine, theirs, most))
+}
+
+/// Joined anew: a sync may have added to the list since the plan.
+fn put_list(root: &Path, path: &str, theirs: &[Recent]) -> io::Result<()> {
+    let _one = exclusive();
+    let (text, _) = joined(root, path, theirs)?;
+    atomic_write(&on_card(root, path)?, text.as_bytes())
+}
+
+fn put_state(root: &Path, theirs: &SlotState) -> io::Result<()> {
+    let _one = exclusive();
+    on_card(root, STATE)?;
+    keep_once(root, WEB, STATE).map_err(not_copied)?;
+    let card = read_slot_state(root);
+    let mut state = theirs.clone();
+    keep_card_keys(&mut state, &card);
+    // They are written together: the lists as this bag just left them.
+    keep_lists(&mut state, &card);
+    mark_applied(root, true)?;
+    write_slot_state(root, &state)
+}
+
+fn put_save(root: &Path, path: &str, bytes: &[u8], old: Option<&str>) -> io::Result<()> {
     let _one = exclusive();
     let to = on_card(root, path)?;
-    if replaces {
-        if fs::metadata(&to)?.len() > MAX {
+    if let Some(old) = old {
+        if fs::metadata(on_card(root, old)?)?.len() > MAX {
             return Err(not_copied(io::ErrorKind::FileTooLarge.into()));
         }
-        keep_once(root, WEB, path).map_err(not_copied)?;
+        keep_once(root, WEB, old).map_err(not_copied)?;
     }
     let mut retired = Vec::new();
     // Some cores keep the save in their states: resuming one would bring the old save back.
@@ -394,8 +478,8 @@ fn put_save(root: &Path, path: &str, bytes: &[u8], replaces: bool) -> io::Result
                 eprintln!("slot: bag: {path}: its resume state stays aside: {e}");
             }
         }
-    } else if replaces {
-        purge(root, WEB, path);
+    } else if let Some(old) = old {
+        purge(root, WEB, old);
     }
     written
 }
@@ -424,9 +508,10 @@ mod tests {
     use super::*;
     use crate::server::bag::check::check;
     use crate::server::bag::contents::CONFIG_FILES;
-    use slot_store::{Appearance, Platform, WallpaperPick};
+    use slot_store::{Appearance, WallpaperPick};
     use std::io::Write;
 
+    static GO: AtomicBool = AtomicBool::new(false);
     const SAV: &str = "Saves/GBA/Alpha.sav";
     const RESUME: &str = "States/GBA/mgba/Alpha/resume.state";
 
@@ -463,16 +548,13 @@ mod tests {
         }
 
         fn preview(&self, bag: &Path) -> Preview {
-            preview(self.root(), bag, &check(bag).unwrap()).unwrap().0
+            preview(self.root(), bag, &check(bag, &GO).unwrap(), &GO)
+                .unwrap()
+                .0
         }
 
         fn unpack(&self, bag: &Path) -> Result<Done, Stopped> {
-            apply(
-                self.root(),
-                bag,
-                &check(bag).unwrap(),
-                &AtomicBool::new(false),
-            )
+            apply(self.root(), bag, &check(bag, &GO).unwrap(), &GO)
         }
     }
 
@@ -576,11 +658,11 @@ mod tests {
     }
 
     #[test]
-    fn a_page_being_closed_stops_between_two_files() {
+    fn a_page_being_closed_stops_before_the_first_file() {
         let card = Card::new(&[]);
         let bag = bag(&[(SAV, b"new")]);
         let stop = AtomicBool::new(true);
-        let stopped = apply(card.root(), &bag, &check(&bag).unwrap(), &stop).unwrap_err();
+        let stopped = apply(card.root(), &bag, &check(&bag, &GO).unwrap(), &stop).unwrap_err();
         assert_eq!((stopped.files, stopped.why.code), (0, "closing"));
         assert_eq!(card.has(SAV), "");
     }
@@ -810,7 +892,7 @@ mod tests {
     fn the_room_asked_is_for_the_new_and_the_copy_of_the_old() {
         let card = Card::new(&[(SAV, &[1; 300])]);
         let bag = bag(&[(SAV, &[2; 500])]);
-        let (_, need) = preview(card.root(), &bag, &check(&bag).unwrap()).unwrap();
+        let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
         assert_eq!(need, 800 + SPARE);
     }
 
@@ -828,5 +910,113 @@ mod tests {
         }
         assert_eq!(card.has("Config/wifi.conf"), "psk");
         assert!(!card.root().join("Config/wifi.sav").exists());
+    }
+
+    #[test]
+    fn a_page_being_closed_leaves_no_game_half_done() {
+        let card = Card::new(&[]);
+        let bag = bag(&[
+            ("Saves/PSP/SAVEDATA/ULUS1/A.BIN", b"a"),
+            ("Saves/PSP/SAVEDATA/ULUS1/B.BIN", b"b"),
+            ("Saves/PSP/SAVEDATA/ULUS2/A.BIN", b"a"),
+        ]);
+        let checked = check(&bag, &GO).unwrap();
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        let mut asked = 0;
+        let stopped = carry_out(card.root(), &bag, steps, || {
+            asked += 1;
+            asked > 1
+        });
+        let stopped = stopped.unwrap_err();
+        assert_eq!(
+            (stopped.files, stopped.at.unwrap().name.as_str()),
+            (2, "ULUS2")
+        );
+        assert_eq!(card.has("Saves/PSP/SAVEDATA/ULUS1/B.BIN"), "b");
+        // The same bag does the rest.
+        assert_eq!(card.unpack(&bag).unwrap().files, 1);
+    }
+
+    #[test]
+    fn a_page_being_closed_stops_the_plan() {
+        let card = Card::new(&[]);
+        let bag = bag(&[(SAV, b"new")]);
+        let stop = AtomicBool::new(true);
+        let why = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &stop).unwrap_err();
+        assert_eq!((why.status, why.code), (503, "closing"));
+    }
+
+    #[test]
+    fn a_srm_the_new_save_would_hide_is_copied_first() {
+        let srm = "Saves/GBA/Alpha.srm";
+        for empty_sav in [false, true] {
+            let card = Card::new(&[(srm, b"old")]);
+            if empty_sav {
+                card.put(SAV, b"");
+            }
+            let same = bag(&[(SAV, b"old")]);
+            assert_eq!(card.preview(&same).saves_same, 1);
+            let bag = bag(&[(SAV, b"new")]);
+            assert_eq!(card.preview(&bag).saves_replaced.len(), 1);
+            card.unpack(&bag).unwrap();
+            assert_eq!(card.has(SAV), "new");
+            assert_eq!(card.copy(srm).as_deref(), Some("old"));
+        }
+    }
+
+    #[test]
+    fn what_joins_a_list_or_the_settings_meanwhile_stays() {
+        let (mine, theirs) = mine_and_theirs();
+        let card = Card::new(&[("Config/favorites.txt", b"gba/Beta\n")]);
+        write_slot_state(card.root(), &mine).unwrap();
+        card.put("Config/favorites.txt", b"gba/Beta\n");
+        let bag = bag(&[
+            ("Config/favorites.txt", b"gba/Alpha\n"),
+            (STATE, &state_text(&theirs)),
+        ]);
+        let checked = check(&bag, &GO).unwrap();
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        card.put("Config/favorites.txt", b"gba/Beta\nsnes/Late\n");
+        let mut late = read_slot_state(card.root());
+        late.nickname = "Late".into();
+        write_slot_state(card.root(), &late).unwrap();
+        carry_out(card.root(), &bag, steps, || false).unwrap();
+        assert_eq!(
+            card.has("Config/favorites.txt"),
+            "gba/Beta\nsnes/Late\ngba/Alpha\n"
+        );
+        assert_eq!(read_slot_state(card.root()).nickname, "Late");
+    }
+
+    #[test]
+    fn the_settings_are_told_changed_only_once_they_are() {
+        let (_, theirs) = mine_and_theirs();
+        let card = Card::new(&[("Saves/SNES", b"")]);
+        let bag = bag(&[
+            (SAV, b"new"),
+            ("Saves/SNES/Beta.sav", b"beta"),
+            (STATE, &state_text(&theirs)),
+        ]);
+        assert_eq!(card.unpack(&bag).unwrap_err().files, 1);
+        assert_eq!(applied(card.root()), Some(false));
+    }
+
+    #[test]
+    fn a_new_start_has_read_the_card_already() {
+        let card = Card::new(&[]);
+        mark_applied(card.root(), true).unwrap();
+        crate::root::ensure(card.root());
+        assert_eq!(applied(card.root()), None);
+    }
+
+    #[test]
+    fn a_console_folder_in_other_letters_is_the_consoles() {
+        let card = Card::new(&[(SAV, b"old"), (RESUME, b"state")]);
+        let bag = bag(&[("Saves/gba/Alpha.sav", b"new")]);
+        let seen = card.preview(&bag);
+        assert_eq!(seen.saves_replaced[0].platform, "GBA");
+        card.unpack(&bag).unwrap();
+        assert_eq!(card.has(SAV), "new");
+        assert!(!card.root().join(RESUME).exists());
     }
 }

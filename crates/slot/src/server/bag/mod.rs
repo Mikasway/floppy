@@ -11,6 +11,7 @@ mod unpack;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{json, Value};
@@ -51,6 +52,10 @@ impl Fault {
         }
     }
 
+    fn closing() -> Fault {
+        Fault::new(503, "closing", "the console is closing the page")
+    }
+
     fn json(&self) -> Value {
         let mut out = json!({ "error": self.message, "code": self.code });
         if let Some((need, free)) = self.room {
@@ -71,6 +76,7 @@ impl From<Refusal> for Fault {
             Refusal::NotABag => Fault::new(400, "not_a_bag", "not a Floppy bag"),
             Refusal::Newer => Fault::new(400, "newer", "this bag comes from a newer Floppy"),
             Refusal::TooBig => Fault::new(413, "too_big", "this bag is too big"),
+            Refusal::Closing => Fault::closing(),
             Refusal::Damaged => Fault::new(400, "damaged", "this bag is damaged"),
         }
     }
@@ -105,6 +111,14 @@ fn room_for(root: &Path, need: u64, measure: Measure) -> Result<(), Fault> {
     }
 }
 
+/// Asked between two files: the page being closed, and the power, wait for none more.
+fn go_on(stop: &AtomicBool) -> Result<(), Fault> {
+    match stop.load(Ordering::SeqCst) {
+        true => Err(Fault::closing()),
+        false => Ok(()),
+    }
+}
+
 /// One request at a time: they share the files of [`DIR`].
 fn alone() -> MutexGuard<'static, ()> {
     static ONE: Mutex<()> = Mutex::new(());
@@ -116,9 +130,12 @@ pub(super) fn bag(root: &Path, mut req: Request, measure: Measure) -> Reply {
         return Reply::error(404, "not found");
     }
     let _one = alone();
+    if let Err(closing) = go_on(&req.stop) {
+        return closing.reply();
+    }
     let apply = req.query.contains_key("apply");
     let done = match req.method.as_str() {
-        "GET" => send(root, measure),
+        "GET" => send(root, &req, measure),
         "POST" if apply => unpack_it(root, &req, measure),
         "POST" => {
             let taken = take_in(root, &mut req, measure);
@@ -137,10 +154,14 @@ pub(super) fn bag(root: &Path, mut req: Request, measure: Measure) -> Reply {
     done.unwrap_or_else(|fault| fault.reply())
 }
 
-fn send(root: &Path, measure: Measure) -> Result<Reply, Fault> {
+fn send(root: &Path, req: &Request, measure: Measure) -> Result<Reply, Fault> {
+    none_seated(root)?;
+    let (out, skipped) = pack(root, measure, &req.stop)?;
     let name = format!("attachment; filename=\"floppy-bag-{}.zip\"", today());
-    Ok(Reply::file(pack(root, measure)?)
+    Ok(Reply::file(out)
         .with_header("Content-Disposition", &name)
+        // As the manifest has it, for a page that does not open the file.
+        .with_header("X-Floppy-Skipped", &skipped.to_string())
         .with_header("Cache-Control", "no-store")
         .with_header("X-Content-Type-Options", "nosniff"))
 }
@@ -159,9 +180,12 @@ fn take_in(root: &Path, req: &mut Request, measure: Measure) -> Result<Reply, Fa
         fs::create_dir_all(root.join(DIR))?;
         fs::rename(temp, &waiting)
     })?;
-    let (changes, need) = preview(root, &waiting, &check(&waiting)?)?;
+    let checked = check(&waiting, &req.stop)?;
+    let (changes, need) = preview(root, &waiting, &checked, &req.stop)?;
     room_for(root, need, measure)?;
-    Ok(Reply::json(changes.json()))
+    let mut out = changes.json();
+    out["skipped"] = json!(checked.skipped);
+    Ok(Reply::json(out))
 }
 
 fn unpack_it(root: &Path, req: &Request, measure: Measure) -> Result<Reply, Fault> {
@@ -170,8 +194,8 @@ fn unpack_it(root: &Path, req: &Request, measure: Measure) -> Result<Reply, Faul
     if !waiting.is_file() {
         return Err(Fault::new(409, "no_bag", "no bag is waiting"));
     }
-    let checked = check(&waiting)?;
-    let (_, need) = preview(root, &waiting, &checked)?;
+    let checked = check(&waiting, &req.stop)?;
+    let (_, need) = preview(root, &waiting, &checked, &req.stop)?;
     room_for(root, need, measure)?;
     let done = apply(root, &waiting, &checked, &req.stop);
     // Done or not, the same bag is sent again to go on: its room is given back.

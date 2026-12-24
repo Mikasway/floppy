@@ -33,6 +33,9 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     let lists = read_slot_state(root);
     let fresh = known_slot_state(root).filter(|_| settings);
     let changed = fresh.is_some();
+    if settings && !changed {
+        eprintln!("slot: bag: the settings it brought do not read: those in memory stay");
+    }
     if let Some(mut fresh) = fresh {
         // Those a bag leaves alone may have been changed on the console meanwhile.
         keep_card_keys(&mut fresh, memory.state);
@@ -50,6 +53,21 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     *memory.screens = GameScreens::load(root);
     clear_applied(root);
     changed
+}
+
+/// The new start those settings wait for. A sleep, or a save the card still refuses, puts it off.
+#[derive(Default)]
+pub(crate) struct NewStart(bool);
+
+impl NewStart {
+    pub fn ask(&mut self, wanted: bool) {
+        self.0 |= wanted;
+    }
+
+    /// Whether to start again now: once, and only when `calm`.
+    pub fn take(&mut self, calm: bool) -> bool {
+        calm && std::mem::take(&mut self.0)
+    }
 }
 
 #[cfg(test)]
