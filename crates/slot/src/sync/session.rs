@@ -29,10 +29,11 @@
 //! A save one side cannot read is never replaced. The caller stops before any GET or PUT when the
 //! other console has it too, and goes on without it when it has not. The called one answers NO to
 //! the PUT, which stops the sync there: what is sorted before has passed, and is not noted as
-//! agreed. Either way no sync with that console ends until the save can be read.
+//! agreed. When it stops, no sync with that console ends until the save can be read.
 //!
 //! An achievement image one side cannot read is not replaced either, and stops nothing: the caller
-//! goes on without it, the called one answers OK to the PUT and writes nothing.
+//! goes on without it, the called one answers OK to the PUT and writes nothing. The next sync
+//! keeps the newer of the two, whatever was agreed.
 //!
 //! What is said of lists holds between the two consoles of that sync. A third one still has what it
 //! agreed, and may take a list mended by taking it away for a deleted one. So may any console when
@@ -49,6 +50,8 @@
 //! - it is called by a console that cannot read its own: nothing is lost by that sync, but it
 //!   answers NO to FORGET, ignores the names after BASE and notes its list as agreed. If it is the
 //!   one calling once the list is mended, the lines missing from the mended list are lost on both.
+//! - it is called and cannot read an achievement image: it answers NO to the PUT, which stops the
+//!   sync, each time until the image can be read.
 
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest};
