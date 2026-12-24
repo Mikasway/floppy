@@ -60,15 +60,36 @@ export SDL_GAMECONTROLLERCONFIG="${SDL_GAMECONTROLLERCONFIG:-1900000001000000010
 # another console does not pick up that console's Anbernic saves.
 VENDOR="${AGS_PPSSPP_STICK:-/mnt/vendor/deep/ppsspp}"
 XDGH="${AGS_PPSSPP_XDG:-/run/slot-ppsspp}"
+SYNC="${AGS_SYNC:-sync}"
 STICK="$SD/Saves/PSP"
 export XDG_CONFIG_HOME="$XDGH"
+
+PIECE="$STICK/SYSTEM/bring.new"
+# bring FROM TO: a save comes to the card from the console's storage. It takes its name only once
+# whole and written: a piece left by a full card or a power cut would pass for the save. Until then
+# it is $PIECE: in SYSTEM/, where no save goes and the sync between consoles does not look. FROM goes
+# last, and stays when that storage is read-only. Not for a save already on the card: mv only
+# renames it there, which needs no room.
+bring() {
+	if cp "$1" "$PIECE" && { touch -r "$1" "$PIECE" 2> /dev/null || :; } && $SYNC \
+		&& mv -f "$PIECE" "$2"; then
+		$SYNC
+		rm -f "$1"
+	else
+		rm -f "$PIECE"
+	fi
+}
 
 # merge FROM: what FROM holds (but its SYSTEM/) joins Saves/PSP, never overwriting.
 merge() {
 	(cd "$1" && find . -type f) | while IFS= read -r f; do
 		case "$f" in ./SYSTEM/*) continue ;; esac
 		[ -e "$STICK/$f" ] && continue
-		mkdir -p "$(dirname "$STICK/$f")" && mv "$1/$f" "$STICK/$f"
+		mkdir -p "$(dirname "$STICK/$f")" || continue
+		case "$1" in
+		"$SD"/*) mv "$1/$f" "$STICK/$f" ;;
+		*) bring "$1/$f" "$STICK/$f" ;;
+		esac
 	done
 }
 
@@ -85,28 +106,43 @@ link() {
 	ln -s "$STICK" "$1"
 }
 
+# unseeded F: a shipped settings file is not on the card yet, or a power cut left it empty there.
+# Until it is copied, nothing else is written in its place: it would keep the shipped one out.
+unseeded() {
+	[ ! -s "$STICK/SYSTEM/$1" ] && [ -s "$DIR/PSP/SYSTEM/$1" ]
+}
+
+# seed F: copies it whole. New controls get slot's shortcuts again, whatever the marker says.
+seed() {
+	rm -rf "$STICK/SYSTEM/$1.new"
+	cp "$DIR/PSP/SYSTEM/$1" "$STICK/SYSTEM/$1.new" || return 1
+	[ "$1" != controls.ini ] || rm -f "$STICK/SYSTEM/slot-shortcuts" || return 1
+	mv -f "$STICK/SYSTEM/$1.new" "$STICK/SYSTEM/$1"
+}
+
 memstick() {
 	mkdir -p "$STICK/SYSTEM" "$STICK/SAVEDATA" "$STICK/PPSSPP_STATE" || return 1
+	rm -rf "$PIECE" # left by a power cut
 	for f in ppsspp.ini controls.ini; do
-		[ -f "$STICK/SYSTEM/$f" ] || [ ! -f "$DIR/PSP/SYSTEM/$f" ] \
-			|| { cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f.new" && mv -f "$STICK/SYSTEM/$f.new" "$STICK/SYSTEM/$f"; } \
-			|| { rm -f "$STICK/SYSTEM/$f.new"; return 1; }
+		# A copy that fails never stops the link below: without it the game has no saves.
+		! unseeded "$f" || seed "$f" || rm -f "$STICK/SYSTEM/$f.new"
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
 	# Once per card (the marker): on a read-only console the saves stay there too, and a save the
 	# player deletes later on the card must not come back. The marker waits until every save
-	# left on the console is also on the card: one that could not be moved (card full...) is
-	# tried again next time. Never stops the link below.
+	# left on the console is also on the card, as a file: one that could not be moved (card full,
+	# a folder in its place...) or a console that could not be read whole is tried again next
+	# time. Never stops the link below.
 	vmark="$STICK/SYSTEM/vendor-merged"
 	if [ ! -e "$vmark" ] && [ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ]; then
 		merge "$VENDOR/PSP"
-		missing="$( (cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*') | while IFS= read -r f; do
-			[ -e "$STICK/$f" ] || echo "$f"
-		done)"
-		if [ -n "$missing" ]; then
-			echo "memory stick: some saves stayed in $VENDOR/PSP, tried again next time"
-		else
+		if left="$(cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*')" \
+			&& [ -z "$(printf '%s\n' "$left" | while IFS= read -r f; do
+				[ -f "$STICK/$f" ] || echo "$f"
+			done)" ]; then
 			date '+%F %T' > "$vmark"
+		else
+			echo "memory stick: some saves stayed in $VENDOR/PSP, tried again next time"
 		fi
 	fi
 	link "$XDGH/ppsspp/PSP"
@@ -120,7 +156,7 @@ fi
 # PPSSPP, and Floppy's pause menu in it, speak the language picked in Floppy. Settings that are
 # shipped but could not be copied above are left for the next launch to copy.
 ini="$STICK/SYSTEM/ppsspp.ini"
-if [ -f "$ini" ] || [ ! -f "$DIR/PSP/SYSTEM/ppsspp.ini" ]; then
+if ! unseeded ppsspp.ini; then
 	sh "$SYS/external/psp-language.sh" "$SD/Config/slot.state" "$ini"
 fi
 
@@ -128,7 +164,7 @@ fi
 # PPSSPP writes its ini with a BOM, hence no ^ before [General].
 if [ -f "$ini" ]; then
 	if grep -q '^PauseMenuExitsEmulator' "$ini"; then
-		sed -i 's/^PauseMenuExitsEmulator = .*/PauseMenuExitsEmulator = True/' "$ini"
+		sed -i 's/^\(PauseMenuExitsEmulator = \)[A-Za-z]*/\1True/' "$ini"
 	else
 		sed -i '/\[General\]/a PauseMenuExitsEmulator = True' "$ini"
 	fi
@@ -165,7 +201,7 @@ hotkey() {
 		sed -i "/\[ControlMapping\]/a $1 = $2" "$keys"
 	fi
 }
-if [ -f "$keys" ] && [ ! -e "$mark" ] \
+if [ -f "$keys" ] && ! unseeded controls.ini && [ ! -e "$mark" ] \
 	&& hotkey "Save State" "10-196:10-192" && hotkey "Load State" "10-196:10-193" \
 	&& hotkey "Fast-forward" "10-4010"; then
 	echo "slot's shortcuts, mapped once: SELECT+R1, SELECT+L1, R2" > "$mark"
@@ -229,7 +265,7 @@ restore_game_filter() {
 	rm -f "$filter_pending"
 }
 restore_game_filter || echo "filter: could not restore previous settings"
-if [ -f "$ini" ]; then
+if [ -f "$ini" ] && ! unseeded ppsspp.ini; then
 	now="$(sed -n 's/^PostShader1 = //p' "$ini" | head -n 1)"
 	filter_ready=1
 	if [ -n "$game_filter" ]; then
