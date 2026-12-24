@@ -3,7 +3,8 @@
 //! - `Saves/**`: game saves. Whole files; a deleted save is never deleted elsewhere. Not a
 //!   RetroAchievements token (`Saves/RetroAchievements/<account>/auth.json`): it stays on the
 //!   console that signed in, so a sign-out is not undone by a linked console. A save that is
-//!   there and cannot be read is not replaced: the sync stops if the other console has it too.
+//!   there and cannot be read is not replaced: the sync stops if the other console has it too,
+//!   unless it is an achievement image ([`cache`]), that is only skipped.
 //! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line. One
 //!   that is there and cannot be read is listed as such ([`Entry::unread`]) and left out of the
 //!   sync: it is not a list the player emptied.
@@ -90,6 +91,18 @@ pub fn retired(path: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// The achievement images (`Saves/RetroAchievements/<account>/badges`), the folder or what is in
+/// it: downloaded, not played for. One that cannot be read stops no sync. All else beside it, the
+/// unlocks first, is a save.
+pub fn cache(path: &str) -> bool {
+    matches!(
+        path.split('/').collect::<Vec<_>>().as_slice(),
+        ["Saves", system, _, folder, ..]
+            if system.eq_ignore_ascii_case("RetroAchievements")
+                && folder.eq_ignore_ascii_case("badges")
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

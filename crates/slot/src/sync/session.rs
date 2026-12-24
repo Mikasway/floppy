@@ -30,6 +30,9 @@
 //! other console has it too, and goes on without it when it has not; the called one answers NO to
 //! the PUT, which stops the sync. Either way nothing else passes until it can be read.
 //!
+//! An achievement image one side cannot read is not replaced either, and stops nothing: the caller
+//! goes on without it, the called one answers OK to the PUT and writes nothing.
+//!
 //! What is said of lists holds between the two consoles of that sync. A third one still has what it
 //! agreed, and may take a list mended by taking it away for a deleted one. So may any console when
 //! no sync took place while the list could not be read. If the link drops before the caller has
@@ -228,13 +231,18 @@ pub fn call(
         leave_out(&mut wire, root, &peer, path, "a console cannot read it")?;
     }
     // One that cannot be read is not one that is gone: the other console's does not replace it.
-    if saves
-        .iter()
-        .any(|save| theirs.keys().any(|path| files::within(save, path)))
+    let skipped = |path: &str| saves.iter().any(|at| files::within(at, path));
+    if theirs
+        .keys()
+        .any(|path| !files::cache(path) && skipped(path))
     {
         return Err(Failure::Unread);
     }
     for path in paths {
+        // In a folder of images that cannot be read.
+        if skipped(path) {
+            continue;
+        }
         let (m, t, b) = (mine.get(path), theirs.get(path), base.get(path));
         if let (Some(m), Some(t)) = (m, t) {
             if m.sha == t.sha {
@@ -492,7 +500,8 @@ pub fn answer(
                 }
                 // Not in the LIST it was given, and there all the same.
                 if unread.iter().any(|at| files::within(at, path)) {
-                    wire.say("NO")?;
+                    // Nothing is written. An image is no reason to stop the sync.
+                    wire.say(if files::cache(path) { "OK" } else { "NO" })?;
                     continue;
                 }
                 match files::put(root, path, &bytes, mtime) {

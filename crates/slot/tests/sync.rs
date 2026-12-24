@@ -596,3 +596,74 @@ fn a_save_not_read_where_it_is_pushed_is_not_replaced() {
     server.join().unwrap().unwrap();
     assert_eq!(read(b.path(), TETRIS).unwrap(), b"mine");
 }
+
+// ------------------------------------------------------------------- an image that is not read
+
+const BADGES: &str = "Saves/RetroAchievements/0123abcd/badges";
+
+/// `a` cannot read `locked`, an achievement image or the folder of them: the image stays as it is
+/// on both, and all the rest passes.
+fn the_rest_passes(locked: &str, a_calls: bool) {
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    let (b, cb) = card(group, "bbbb0002");
+    let t = now() - AGO;
+    let badge = format!("{BADGES}/12345.png");
+    write(a.path(), &badge, b"here", t);
+    write(b.path(), &badge, b"there", t + 60);
+    // One is sorted before the image, the other after.
+    write(a.path(), TETRIS, b"tetris", t);
+    write(b.path(), "Saves/SNES/Zelda.sav", b"zelda", t);
+
+    let Some(held) = unreadable(&a.path().join(locked)) else {
+        return;
+    };
+    let out = match a_calls {
+        true => sync(a.path(), &ca, b.path(), &cb, false),
+        false => sync(b.path(), &cb, a.path(), &ca, false),
+    };
+    drop(held);
+    assert!(out.is_ok(), "{out:?}");
+    assert_eq!(read(a.path(), &badge).unwrap(), b"here");
+    assert_eq!(read(b.path(), &badge).unwrap(), b"there");
+    assert_eq!(read(a.path(), "Saves/SNES/Zelda.sav").unwrap(), b"zelda");
+    assert_eq!(read(b.path(), TETRIS).unwrap(), b"tetris");
+}
+
+#[test]
+fn an_image_not_read_where_it_calls_stops_nothing() {
+    the_rest_passes(&format!("{BADGES}/12345.png"), true);
+}
+
+#[test]
+fn an_image_not_read_where_it_is_called_stops_nothing() {
+    the_rest_passes(&format!("{BADGES}/12345.png"), false);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_of_images_not_read_where_it_calls_stops_nothing() {
+    the_rest_passes(BADGES, true);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_of_images_not_read_where_it_is_called_stops_nothing() {
+    the_rest_passes(BADGES, false);
+}
+
+#[test]
+fn only_the_images_are_a_cache() {
+    for yes in ["", "/12345.png", "/slotgame_067895.png"] {
+        assert!(files::cache(&format!("{BADGES}{yes}")), "{yes}");
+    }
+    for no in [
+        "Saves/RetroAchievements/0123abcd",
+        "Saves/RetroAchievements/0123abcd/unlocks.json",
+        "Saves/RetroAchievements/0123abcd/library.json",
+        "Saves/PSP/SAVEDATA/badges/DATA.BIN",
+        TETRIS,
+    ] {
+        assert!(!files::cache(no), "{no}");
+    }
+}
