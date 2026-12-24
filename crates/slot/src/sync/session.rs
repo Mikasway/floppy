@@ -27,8 +27,9 @@
 //! may stop before BASE. It names one of the two lists, and can only bring lines back.
 //!
 //! A save one side cannot read is never replaced. The caller stops before any GET or PUT when the
-//! other console has it too, and goes on without it when it has not; the called one answers NO to
-//! the PUT, which stops the sync. Either way nothing else passes until it can be read.
+//! other console has it too, and goes on without it when it has not. The called one answers NO to
+//! the PUT, which stops the sync there: what is sorted before has passed, and is not noted as
+//! agreed. Either way no sync with that console ends until the save can be read.
 //!
 //! An achievement image one side cannot read is not replaced either, and stops nothing: the caller
 //! goes on without it, the called one answers OK to the PUT and writes nothing.
