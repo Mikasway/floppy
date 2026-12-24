@@ -231,11 +231,15 @@ play || fail "a game with the sound on one line"
 	|| fail "the sound on one line was changed: $(cat "$RC")"
 
 # One it cannot take the volume out of is left alone, out loud, and the game still runs.
-echo 'pcm.!default.hooks.0.hook_args.0.name "digital volume"' > "$TMP/asound.conf"
-play || fail "a sound file of another shape kept the game out"
-[ ! -e "$RC" ] || fail "a sound file of another shape was used: $(cat "$RC")"
-grep -q "holds the volume" "$TMP/out.log" || fail "the volume is held in silence"
-mixer_is 63 "after a sound file of another shape"
+# Without its block, a named entry would leave its name behind, and ALSA refuse the whole file.
+for shape in 'pcm.!default.hooks.0.hook_args.0.name "digital volume"' \
+	'pcm.!default { hooks.0 { hook_args { 0 { name "SPK Switch" value 1 } 1 { name "digital volume" value 63 } } } }'; do
+	echo "$shape" > "$TMP/asound.conf"
+	play || fail "a sound file of another shape kept the game out"
+	[ ! -e "$RC" ] || fail "a sound file of another shape was used: $(cat "$RC")"
+	grep -q "holds the volume" "$TMP/out.log" || fail "the volume is held in silence"
+	mixer_is 63 "after a sound file of another shape"
+done
 
 # Nothing holds the volume, or there is no such file: ALSA is left as it is, and what an earlier
 # game left there is gone.

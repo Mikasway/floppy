@@ -116,12 +116,14 @@ loud() {
 }
 
 # BaseOS's sound file sets that step to the top, and holds it there, for as long as a program plays.
-# ALSA reads ~/.asoundrc after it, which gives the game the same file without that one entry.
+# ALSA reads ~/.asoundrc after it, which gives the game the same file without that one entry,
+# taken out of a list alone: out of anything else it would leave a file ALSA refuses.
 free_mixer() {
 	rc="$HOME/.asoundrc"
 	rm -f "$rc"
 	grep -q 'digital volume' "$ASOUND" 2> /dev/null || return 0
-	sed -e ':a' -e '$!{' -e 'N' -e 'ba' -e '}' -e 's/{[^{}]*digital volume[^{}]*}//g' "$ASOUND" > "$rc" \
+	sed -e ':a' -e '$!{' -e 'N' -e 'ba' -e '}' \
+		-e 's/\([[}][[:space:]]*\){[^{}]*digital volume[^{}]*}/\1/g' "$ASOUND" > "$rc" \
 		&& [ -s "$rc" ] && ! grep -q 'digital volume' "$rc" && return 0
 	rm -f "$rc"
 	say "$ASOUND holds the volume: the game plays at its own"
