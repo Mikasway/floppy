@@ -86,6 +86,8 @@ export function post(
   onSent?: (bytes: number) => void,
   writeMs = WRITE_MS,
 ): Promise<{ status: number; body: string }> {
+  // An abort already past is not told again to who listens from here on.
+  if (signal?.aborted) return Promise.reject(new Interrupted())
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const stop = () => xhr.abort()

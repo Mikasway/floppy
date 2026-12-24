@@ -54,6 +54,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { setItem: () => {}, removeItem: () => {}, getItem: () => null })
   vi.stubGlobal('XMLHttpRequest', FakeXhr)
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.signal?.aborted) throw new DOMException('left', 'AbortError')
     const method = init?.method ?? 'GET'
     calls.push(`${method} ${url}`)
     const answer = answers[url] ?? answers[method]
@@ -100,6 +101,16 @@ describe('the moving bag, asked of the console', () => {
     expect((await why(sendBag(big(100e6)))).code).toBe('game_seated')
     answers.POST = refusal(400, { error: 'x', code: 'not_a_bag' })
     expect(await sendBag(big(100e6))).toEqual(seen)
+  })
+
+  it.each(['/api/fs', 'POST'])('is not sent once the user left during the question to %s', async (asked) => {
+    const left = new AbortController()
+    answers['/api/fs'] = () => Response.json({ volumes: [] })
+    answers.POST = refusal(400, { error: 'x', code: 'not_a_bag' })
+    const answer = answers[asked]!
+    answers[asked] = () => { left.abort(); return answer() }
+    expect((await why(sendBag(big(100e6), undefined, left.signal))).code).toBe('lost')
+    expect(calls).toEqual(asked === 'POST' ? ['GET /api/fs', 'POST /api/bag'] : ['GET /api/fs'])
   })
 
   it('tells a cut link from a refused PIN', async () => {

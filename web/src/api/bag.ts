@@ -95,7 +95,7 @@ export async function downloadBag(): Promise<{ name: string; skipped: number }> 
 }
 
 /** What the console would say at once of any bag, asked with an empty one before a long send. */
-async function ensureWelcome(file: File) {
+async function ensureWelcome(file: File, signal?: AbortSignal) {
   try {
     await ensureRoom([file])
   } catch (e) {
@@ -103,7 +103,7 @@ async function ensureWelcome(file: File) {
     throw e
   }
   try {
-    await ask('/api/bag', { method: 'POST', body: '' })
+    await ask('/api/bag', { method: 'POST', body: '', signal })
   } catch (e) {
     if (!(e instanceof BagError) || e.code !== 'not_a_bag') throw e
   }
@@ -112,7 +112,7 @@ async function ensureWelcome(file: File) {
 /** Sends a bag, and brings back what it would change. Nothing is written on the card yet. */
 export async function sendBag(file: File, onProgress?: (pct: number) => void, signal?: AbortSignal): Promise<BagPreview> {
   if (file.size > MAX_BAG) throw new BagError('too_big')
-  if (file.size > READ_ON) await ensureWelcome(file)
+  if (file.size > READ_ON) await ensureWelcome(file, signal)
   let answer: { status: number; body: string }
   try {
     answer = await post('/api/bag', file, file.size, signal, (sent) => {
