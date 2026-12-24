@@ -297,6 +297,34 @@ fn a_recents_file_past_its_bound_starts_over() {
 }
 
 #[test]
+fn a_recent_no_file_can_be_named_after_is_dropped() {
+    const BOUND: usize = 4 * 1024 * 1024;
+    // The longest name FAT takes, 255 UTF-16 units of three bytes each: that one is kept.
+    let longest = "\u{30dd}".repeat(255);
+    let mut ansi = b"gb/".to_vec();
+    ansi.resize(BOUND * 5 / 8, 0xE9);
+    let mut full = b"gb/".to_vec();
+    full.resize(BOUND - longest.len() - 5, b'a');
+    for line in [ansi, full] {
+        let bytes = [format!("gba/{longest}\n").as_bytes(), &line[..]].concat();
+        let d = card(b"gba/Emerald\n");
+        let path = d.path().join("Config/recents.txt");
+        fs::write(&path, &bytes).unwrap();
+        let mut s = read_slot_state(d.path());
+        assert!(!s.unread.recents);
+        s.played(Platform::Gb, "Tetris");
+        write_slot_state(d.path(), &s).unwrap();
+        assert!(stems(&read_slot_state(d.path()).recents) == ["Tetris", longest.as_str()]);
+        // Out of reach at first: the same line comes in by the merge.
+        let mut s = read_short(&d);
+        fs::write(&path, &bytes).unwrap();
+        s.played(Platform::Snes, "F-Zero");
+        write_slot_state(d.path(), &s).unwrap();
+        assert!(stems(&read_slot_state(d.path()).recents) == ["F-Zero", longest.as_str()]);
+    }
+}
+
+#[test]
 fn a_list_is_never_written_past_what_is_read_back() {
     const BOUND: usize = 4 * 1024 * 1024;
     let d = card(b"gba/Emerald\n");

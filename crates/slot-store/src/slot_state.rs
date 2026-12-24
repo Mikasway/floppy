@@ -887,6 +887,10 @@ const FINISHED_FILE: &str = "finished.txt";
 /// Some 80 000 games, at about 50 bytes a line: no real list comes near it.
 const LIST_MAX: u64 = 4 * 1024 * 1024;
 
+/// The longest file name FAT takes, 255 UTF-16 units, at three bytes of UTF-8 each. A stem is that
+/// name less its extension.
+const STEM_MAX: usize = 255 * 3;
+
 fn list_path(root: &Path, name: &str) -> PathBuf {
     root.join("Config").join(name)
 }
@@ -906,10 +910,16 @@ fn read_settings(root: &Path) -> Option<SlotState> {
 
 fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
     (s.recents, s.unread.recents) = read_list(root, RECENTS_FILE);
-    s.recents.truncate(RECENTS_MAX);
+    keep_recents(&mut s.recents);
     (s.favorites, s.unread.favorites) = read_list(root, FAVORITES_FILE);
     (s.finished, s.unread.finished) = read_list(root, FINISHED_FILE);
     s
+}
+
+/// The last games, less those no file can be named after: written back, one could outgrow `LIST_MAX`.
+fn keep_recents(list: &mut Vec<Recent>) {
+    list.retain(|r| r.stem.len() <= STEM_MAX);
+    list.truncate(RECENTS_MAX);
 }
 
 /// The file's bytes, or none when there is no file. A link, a pipe, a folder or a file past
@@ -992,6 +1002,9 @@ fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io
     };
     if unread {
         add_lines(&mut list, old.as_deref().unwrap_or_default());
+    }
+    if name == RECENTS_FILE {
+        keep_recents(&mut list);
     }
     let text: String = list
         .iter()
