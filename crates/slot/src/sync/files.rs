@@ -2,7 +2,9 @@
 //!
 //! - `Saves/**`: game saves. Whole files; a deleted save is never deleted elsewhere. Not a
 //!   RetroAchievements token (`Saves/RetroAchievements/<account>/auth.json`): it stays on the
-//!   console that signed in, so a sign-out is not undone by a linked console.
+//!   console that signed in, so a sign-out is not undone by a linked console. A save that is
+//!   there and cannot be read is not replaced: the sync stops if the other console has it too,
+//!   unless it is an achievement image ([`cache`]), that is only skipped.
 //! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line. One
 //!   that is there and cannot be read is listed as such ([`Entry::unread`]) and left out of the
 //!   sync: it is not a list the player emptied.
@@ -13,7 +15,7 @@ use super::conf::BASES;
 use super::proto;
 use sha2::{Digest, Sha256};
 use slot_store::{Core, Platform, StateRing};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -91,6 +93,18 @@ pub fn retired(path: &str) -> bool {
     }
 }
 
+/// The achievement images (`Saves/RetroAchievements/<account>/badges`), the folder or what is in
+/// it: downloaded, not played for. One that cannot be read stops no sync. All else beside it, the
+/// unlocks first, is a save.
+pub fn cache(path: &str) -> bool {
+    matches!(
+        path.split('/').collect::<Vec<_>>().as_slice(),
+        ["Saves", system, _, folder, ..]
+            if system.eq_ignore_ascii_case("RetroAchievements")
+                && folder.eq_ignore_ascii_case("badges")
+    )
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub sha: String,
@@ -98,13 +112,23 @@ pub struct Entry {
     pub size: u64,
 }
 
-/// The sha listed for a list that is there and cannot be read: no file has it.
+/// The sha of what is there and cannot be read: no file has it. Only a list is said so to the
+/// other console.
 const UNREAD: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
 impl Entry {
-    /// A list that is there and cannot be read. A deleted one has no entry at all.
+    /// Something that is there and cannot be read. What was deleted has no entry at all.
     pub fn unread(&self) -> bool {
         self.sha == UNREAD
+    }
+
+    fn not_read(path: &str, e: std::io::Error) -> Entry {
+        eprintln!("slot: sync: {path}: not read, left out: {e}");
+        Entry {
+            sha: UNREAD.to_string(),
+            mtime: 0,
+            size: 0,
+        }
     }
 }
 
@@ -121,17 +145,17 @@ pub fn mtime_of(meta: &std::fs::Metadata) -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-fn entry(path: &Path) -> Option<Entry> {
-    let meta = std::fs::symlink_metadata(path).ok()?;
+fn entry(path: &Path) -> std::io::Result<Option<Entry>> {
+    let meta = std::fs::symlink_metadata(path)?;
     if !meta.is_file() || meta.len() > MAX_FILE {
-        return None;
+        return Ok(None);
     }
-    let bytes = std::fs::read(path).ok()?;
-    Some(Entry {
+    let bytes = std::fs::read(path)?;
+    Ok(Some(Entry {
         sha: sha(&bytes),
         mtime: mtime_of(&meta),
         size: bytes.len() as u64,
-    })
+    }))
 }
 
 /// A merged list's text, `None` when there is no list. One that is there and cannot be read (not
@@ -152,41 +176,56 @@ fn list_entry(root: &Path, list: &str) -> Option<Entry> {
             mtime: std::fs::metadata(root.join(list)).map_or(0, |m| mtime_of(&m)),
             size: text.len() as u64,
         }),
-        Err(e) => {
-            eprintln!("slot: sync: {list}: not read, left out: {e}");
-            Some(Entry {
-                sha: UNREAD.to_string(),
-                mtime: 0,
-                size: 0,
-            })
-        }
+        Err(e) => Some(Entry::not_read(list, e)),
+    }
+}
+
+/// Notes what is there and cannot be read: it is not gone.
+fn not_read(out: &mut Manifest, path: &str, e: std::io::Error) {
+    if e.kind() != std::io::ErrorKind::NotFound {
+        out.insert(path.to_string(), Entry::not_read(path, e));
     }
 }
 
 fn walk(root: &Path, rel: &str, out: &mut Manifest) {
-    let Ok(dir) = std::fs::read_dir(root.join(rel)) else {
-        return;
+    let all: std::io::Result<Vec<_>> =
+        std::fs::read_dir(root.join(rel)).and_then(Iterator::collect);
+    let all = match all {
+        Ok(all) => all,
+        Err(e) => return not_read(out, rel, e),
     };
-    for e in dir.flatten() {
+    for e in all {
         let Ok(name) = e.file_name().into_string() else {
             continue;
         };
         let path = format!("{rel}/{name}");
-        let Ok(ft) = e.file_type() else { continue };
-        if name.starts_with('.') || ft.is_symlink() {
+        if name.starts_with('.') {
+            continue;
+        }
+        let ft = match e.file_type() {
+            Ok(ft) => ft,
+            Err(e) => {
+                not_read(out, &path, e);
+                continue;
+            }
+        };
+        if ft.is_symlink() {
             continue;
         }
         if ft.is_dir() {
             walk(root, &path, out);
         } else if allowed(&path) {
-            if let Some(entry) = entry(&e.path()) {
-                out.insert(path, entry);
+            match entry(&e.path()) {
+                Ok(Some(entry)) => drop(out.insert(path, entry)),
+                Ok(None) => {}
+                Err(e) => not_read(out, &path, e),
             }
         }
     }
 }
 
-/// Everything synced that is on this card.
+/// Everything synced that is on this card, what cannot be read included ([`Entry::unread`]): a
+/// list, a save, or a whole folder of them.
 pub fn scan(root: &Path) -> Manifest {
     let mut out = Manifest::new();
     walk(root, "Saves", &mut out);
@@ -198,8 +237,19 @@ pub fn scan(root: &Path) -> Manifest {
     out
 }
 
+/// Whether `path` is `at`, or inside it. Without the case, as on the card.
+pub fn within(at: &str, path: &str) -> bool {
+    path.as_bytes()
+        .split_at_checked(at.len())
+        .is_some_and(|(start, rest)| {
+            start.eq_ignore_ascii_case(at.as_bytes()) && matches!(rest, [] | [b'/', ..])
+        })
+}
+
+/// The list said to another console. A save that cannot be read is not in it.
 pub fn manifest_text(m: &Manifest) -> String {
     m.iter()
+        .filter(|(p, e)| !e.unread() || kind(p) == Kind::Lines)
         .map(|(p, e)| format!("{} {} {} {p}\n", e.sha, e.mtime, e.size))
         .collect()
 }
@@ -240,22 +290,25 @@ pub fn base_lines(root: &Path, peer: &str, path: &str) -> Option<String> {
 /// mend it any way, taking it away included: with nothing agreed, the next sync keeps every line
 /// of both consoles instead of taking the missing ones for games taken off the list.
 pub fn forget_lines(root: &Path, peer: &str, list: &str) -> std::io::Result<()> {
-    match std::fs::remove_file(base_dir(root, peer).join("files").join(list)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+    let agreed = base_dir(root, peer).join("files").join(list);
+    match std::fs::remove_file(&agreed) {
+        Ok(()) => {
+            slot_store::sync_dir(&agreed);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
     }
 }
 
-/// Notes the card as it is now as the last sync with `peer`, less the lists `left_out` of it and
-/// those that cannot be read here (see [`forget_lines`]).
+/// Notes the card as it is now as the last sync with `peer`, less what was `left_out` of it (a
+/// list, see [`forget_lines`], a save or a folder skipped) and what cannot be read here.
 pub fn write_base(root: &Path, peer: &str, left_out: &[&str]) -> std::io::Result<()> {
     let dir = base_dir(root, peer);
     let _ = std::fs::remove_dir_all(dir.join("files"));
     std::fs::create_dir_all(&dir)?;
     let mut now = scan(root);
-    now.retain(|path, e| {
-        kind(path) != Kind::Lines || !(e.unread() || left_out.contains(&path.as_str()))
-    });
+    now.retain(|path, e| !e.unread() && !left_out.iter().any(|at| within(at, path)));
     let mut text = String::new();
     for (path, e) in &now {
         text.push_str(&format!("{} {path}\n", e.sha));
@@ -273,29 +326,28 @@ pub fn write_base(root: &Path, peer: &str, left_out: &[&str]) -> std::io::Result
 
 // ------------------------------------------------------------------------------ merging
 
-fn lines(text: Option<&str>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for l in text.unwrap_or("").lines() {
-        let l = l.trim_start_matches('\u{feff}').trim();
-        if !l.is_empty() && !out.iter().any(|o| o == l) {
-            out.push(l.to_string());
-        }
-    }
-    out
+/// The lines of a list, in order, each once.
+fn lines(text: Option<&str>) -> Vec<&str> {
+    let mut seen = HashSet::new();
+    text.unwrap_or("")
+        .lines()
+        .map(|l| l.trim_start_matches('\u{feff}').trim())
+        .filter(|l| !l.is_empty() && seen.insert(*l))
+        .collect()
 }
 
 /// Both consoles' lines since the last sync: what either added stays, what either took
 /// away goes. Mine keep their order; theirs that are new follow.
 pub fn merge_lines(base: Option<&str>, mine: Option<&str>, theirs: Option<&str>) -> String {
     let (b, m, t) = (lines(base), lines(mine), lines(theirs));
-    let gone = |l: &String| b.contains(l) && (!m.contains(l) || !t.contains(l));
-    let mut out: Vec<&String> = Vec::new();
-    for l in m.iter().chain(t.iter()) {
-        if !gone(l) && !out.contains(&l) {
-            out.push(l);
-        }
-    }
-    out.iter().map(|l| format!("{l}\n")).collect()
+    let [in_b, in_m, in_t] = [&b, &m, &t].map(|l| l.iter().copied().collect::<HashSet<&str>>());
+    let gone = |l: &str| in_b.contains(l) && !(in_m.contains(l) && in_t.contains(l));
+    let new = t.iter().filter(|l| !in_m.contains(**l));
+    m.iter()
+        .chain(new)
+        .filter(|l| !gone(l))
+        .map(|l| format!("{l}\n"))
+        .collect()
 }
 
 // ------------------------------------------------------------------------------ writing
@@ -347,8 +399,9 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
         }
         return Err(e);
     }
-    if mtime > 0 {
-        let at = UNIX_EPOCH + Duration::from_secs(mtime);
+    // A date that does not hold leaves the save with the one it was written at.
+    let at = UNIX_EPOCH.checked_add(Duration::from_secs(mtime));
+    if let Some(at) = at.filter(|_| mtime > 0) {
         if let Ok(f) = std::fs::File::options().write(true).open(&to) {
             let _ = f.set_modified(at);
         }

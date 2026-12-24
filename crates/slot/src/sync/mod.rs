@@ -484,7 +484,7 @@ impl Service {
             let result =
                 TcpStream::connect_timeout(&SocketAddr::new(addr, PORT), Duration::from_secs(4))
                     .map_err(Failure::Io)
-                    .and_then(|s| session::call(s, &self.root, &self.conf));
+                    .and_then(|s| session::call(s, &self.root, &self.conf, &id));
             match result {
                 Ok(outcome) => {
                     self.due.insert(id, now + SYNC_EVERY);
