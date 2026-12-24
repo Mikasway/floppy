@@ -28,7 +28,8 @@
 //!
 //! That holds between the two consoles of that sync. A third one still has what it agreed, and
 //! may take a list mended by taking it away for a deleted one. So may any console when no sync
-//! took place while the list could not be read.
+//! took place while the list could not be read. If the link drops before the caller has read the
+//! LIST, or before FORGET arrives, the console not told keeps what was agreed.
 //!
 //! That takes two up-to-date consoles. With one of an older version:
 //! - it calls, the list called for cannot be read: it asks for it, gets NONE and stops. No line is
@@ -192,6 +193,10 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
             .any(not_read)
     });
     let mut left_out: Vec<&str> = Vec::new();
+    // All of them here first: the sync may stop at any answer.
+    for path in &not_read {
+        files::forget_lines(root, &peer, path)?;
+    }
     // Before any GET or PUT: one refused stops the sync.
     for path in not_read {
         left_out.push(path);

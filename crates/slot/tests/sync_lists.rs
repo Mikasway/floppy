@@ -511,13 +511,19 @@ fn a_list_left_out_is_said_before_anything_is_asked_for() {
     left_out(two, data.as_bytes(), &asks);
 }
 
-/// What was agreed for a list left out is forgotten here at once, not at the end of the sync.
-#[test]
-fn a_list_left_out_is_forgotten_here_even_if_the_sync_stops() {
+/// `a` calls a console that cannot read any of `lists`, and that goes away when it hears `last`:
+/// what was agreed for them is forgotten here already.
+fn forgotten_here_though_it_stops(lists: &[&str], last: &str) {
     let (a, b) = pair();
-    write(a.root(), FAVORITES, AGREED);
+    for list in lists {
+        write(a.root(), list, AGREED);
+    }
     sync(&a, &b, true).unwrap();
-    assert!(files::base_lines(a.root(), &b.conf.id, FAVORITES).is_some());
+    for list in lists {
+        assert!(files::base_lines(a.root(), &b.conf.id, list).is_some());
+    }
+    let unread: String = lists.iter().map(|l| listed('0', 0, l) + "\n").collect();
+    let stop = last.to_string();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let to = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let conf = b.conf.clone();
@@ -526,15 +532,29 @@ fn a_list_left_out_is_forgotten_here_even_if_the_sync_stops() {
         loop {
             let line = hand.line();
             match line.split(' ').next().unwrap() {
-                "LIST" => hand.say(&format!("{}\nEND", listed('0', 0, FAVORITES))),
+                verb if verb == stop => return line,
+                "LIST" => hand.say(&format!("{unread}END")),
                 "FORGET" => hand.say("OK"),
                 _ => return line,
             }
         }
     });
     assert!(session::call(to, a.root(), &a.conf).is_err());
-    assert_eq!(answered.join().unwrap(), "BASE Config/favorites.txt");
-    assert_eq!(files::base_lines(a.root(), &b.conf.id, FAVORITES), None);
+    assert_eq!(answered.join().unwrap(), format!("{last} {}", lists[0]));
+    for list in lists {
+        let lines = files::base_lines(a.root(), &b.conf.id, list);
+        assert_eq!(lines, None, "{list}");
+    }
+}
+
+#[test]
+fn a_list_left_out_is_forgotten_here_even_if_the_sync_stops() {
+    forgotten_here_though_it_stops(&[FAVORITES], "BASE");
+}
+
+#[test]
+fn both_lists_left_out_are_forgotten_here_before_the_first_is_said() {
+    forgotten_here_though_it_stops(&[FAVORITES, FINISHED], "FORGET");
 }
 
 /// Only the exact name of a list is forgotten: nothing else goes from what was agreed.
