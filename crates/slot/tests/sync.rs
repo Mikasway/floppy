@@ -440,3 +440,148 @@ fn a_save_that_does_not_land_leaves_the_resume_state_where_it_was() {
     files::put(d.path(), "Saves/GB/Tetris.srm", b"other", 0).unwrap();
     assert!(gb.has_resume(), "a .srm the game does not read");
 }
+
+// ------------------------------------------------------------------- a save that is not read
+
+const TETRIS: &str = "Saves/GB/Tetris.sav";
+
+/// Nothing opens `path` until what comes back is dropped. `None` when that cannot be had here
+/// (root reads everything).
+#[cfg(windows)]
+fn unreadable(path: &Path) -> Option<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let mut alone = std::fs::File::options();
+    Some(alone.read(true).share_mode(0).open(path).unwrap())
+}
+
+#[cfg(unix)]
+struct Unreadable(std::path::PathBuf, std::fs::Permissions);
+
+#[cfg(unix)]
+impl Drop for Unreadable {
+    fn drop(&mut self) {
+        std::fs::set_permissions(&self.0, self.1.clone()).unwrap();
+    }
+}
+
+#[cfg(unix)]
+fn unreadable(path: &Path) -> Option<Unreadable> {
+    use std::os::unix::fs::PermissionsExt;
+    let was = std::fs::metadata(path).unwrap().permissions();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0)).unwrap();
+    let held = Unreadable(path.to_path_buf(), was);
+    let read = std::fs::read(path).is_ok() || std::fs::read_dir(path).is_ok();
+    (!read).then_some(held)
+}
+
+/// `a` cannot read `locked`, that `b` has too: nothing moves. Once it reads, all of it does.
+fn nothing_moves_while_not_read(locked: &str) {
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    let (b, cb) = card(group, "bbbb0002");
+    let t = now() - AGO;
+    write(a.path(), TETRIS, b"start", t);
+    sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+    write(b.path(), TETRIS, b"later", t + 60);
+    write(b.path(), "Saves/ATARI/Pong.sav", b"pong", t);
+    write(a.path(), "Saves/ATARI/Combat.sav", b"combat", t);
+
+    let Some(held) = unreadable(&a.path().join(locked)) else {
+        return;
+    };
+    let out = sync(a.path(), &ca, b.path(), &cb, false);
+    assert!(out.is_err(), "{out:?}");
+    drop(held);
+    assert_eq!(read(a.path(), TETRIS).unwrap(), b"start");
+    assert_eq!(read(a.path(), "Saves/ATARI/Pong.sav"), None);
+    assert_eq!(read(b.path(), "Saves/ATARI/Combat.sav"), None);
+
+    let out = sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+    assert_eq!(out.conflicts, 0, "what was agreed is still known");
+    assert_eq!(read(a.path(), TETRIS).unwrap(), b"later");
+    assert_eq!(read(a.path(), "Saves/ATARI/Pong.sav").unwrap(), b"pong");
+}
+
+#[test]
+fn a_save_not_read_here_stops_the_sync_before_anything_moves() {
+    nothing_moves_while_not_read(TETRIS);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_not_read_here_stops_the_sync_before_anything_moves() {
+    nothing_moves_while_not_read("Saves/GB");
+}
+
+/// Agreed once, taken away there, not read here for one sync: it is not taken for one that is
+/// gone from both, and goes back as soon as it reads.
+#[test]
+fn a_save_not_read_here_and_gone_there_is_only_skipped() {
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    let (b, cb) = card(group, "bbbb0002");
+    let t = now() - AGO;
+    write(a.path(), TETRIS, b"mine", t);
+    sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+    for a_calls in [true, false] {
+        let both = || match a_calls {
+            true => sync(a.path(), &ca, b.path(), &cb, false),
+            false => sync(b.path(), &cb, a.path(), &ca, false),
+        };
+        std::fs::remove_file(b.path().join(TETRIS)).unwrap();
+        let other = format!("Saves/GBA/{a_calls}.sav");
+        write(b.path(), &other, b"other", t);
+        let Some(held) = unreadable(&a.path().join(TETRIS)) else {
+            return;
+        };
+        both().unwrap();
+        drop(held);
+        assert_eq!(read(a.path(), &other).unwrap(), b"other");
+        assert_eq!(read(a.path(), TETRIS).unwrap(), b"mine");
+        assert_eq!(read(b.path(), TETRIS), None);
+        both().unwrap();
+        assert_eq!(read(a.path(), TETRIS).unwrap(), b"mine");
+        assert_eq!(read(b.path(), TETRIS).unwrap(), b"mine");
+    }
+}
+
+/// Not read when the caller asked what is here, and read again when it pushes its own.
+#[test]
+fn a_save_not_read_where_it_is_pushed_is_not_replaced() {
+    use std::io::{BufRead, BufReader, Write};
+    let group = proto::random::<32>();
+    let (b, cb) = card(group, "bbbb0002");
+    write(b.path(), TETRIS, b"mine", now() - AGO);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut w = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let mut r = BufReader::new(w.try_clone().unwrap());
+    let root = b.path().to_path_buf();
+    let server = std::thread::spawn(move || {
+        let (s, _) = listener.accept().unwrap();
+        session::answer(s, &root, &cb, false)
+    });
+    let mut line = || {
+        let mut l = String::new();
+        r.read_line(&mut l).unwrap();
+        l.trim_end().to_string()
+    };
+    let mine = proto::random::<16>();
+    writeln!(w, "{} SYNC aaaa0001 {}", proto::MAGIC, proto::hex(&mine)).unwrap();
+    let theirs = proto::unhex(line().split(' ').nth(2).unwrap()).unwrap();
+    let proof = proto::proof(&group, "c", &mine, &theirs.try_into().unwrap());
+    writeln!(w, "{}", proto::hex(&proof)).unwrap();
+    assert_eq!(line(), "GO");
+
+    let Some(held) = unreadable(&b.path().join(TETRIS)) else {
+        return;
+    };
+    writeln!(w, "LIST").unwrap();
+    assert_eq!(line(), "END", "said to another console");
+    drop(held);
+    writeln!(w, "PUT 1 5 {TETRIS}").unwrap();
+    w.write_all(b"older").unwrap();
+    assert_eq!(line(), "NO");
+    writeln!(w, "BYE").unwrap();
+    server.join().unwrap().unwrap();
+    assert_eq!(read(b.path(), TETRIS).unwrap(), b"mine");
+}

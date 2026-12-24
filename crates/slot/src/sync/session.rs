@@ -26,10 +26,14 @@
 //! so as soon as the list is left out, before any GET or PUT when the lists already tell: the sync
 //! may stop before BASE. It names one of the two lists, and can only bring lines back.
 //!
-//! That holds between the two consoles of that sync. A third one still has what it agreed, and
-//! may take a list mended by taking it away for a deleted one. So may any console when no sync
-//! took place while the list could not be read. If the link drops before the caller has read the
-//! LIST, or before FORGET arrives, the console not told keeps what was agreed.
+//! A save one side cannot read is never replaced. The caller stops before any GET or PUT when the
+//! other console has it too, and goes on without it when it has not; the called one answers NO to
+//! the PUT, which stops the sync. Either way nothing else passes until it can be read.
+//!
+//! What is said of lists holds between the two consoles of that sync. A third one still has what it
+//! agreed, and may take a list mended by taking it away for a deleted one. So may any console when
+//! no sync took place while the list could not be read. If the link drops before the caller has
+//! read the LIST, or before FORGET arrives, the console not told keeps what was agreed.
 //!
 //! That takes two up-to-date consoles. With one of an older version:
 //! - it calls, the list called for cannot be read: it asks for it, gets NONE and stops. No line is
@@ -75,6 +79,8 @@ pub enum Failure {
     Stranger,
     /// A game is running there.
     Busy,
+    /// A save cannot be read here, and the other console has it too.
+    Unread,
     Garbled,
 }
 
@@ -207,15 +213,25 @@ pub fn call(
             .flatten()
             .any(not_read)
     });
+    let (lists, saves): (Vec<&String>, Vec<&String>) = not_read
+        .into_iter()
+        .partition(|path| files::kind(path) == Kind::Lines);
     let mut left_out: Vec<&str> = Vec::new();
     // All of them here first: the sync may stop at any answer.
-    for path in &not_read {
+    for path in &lists {
         files::forget_lines(root, &peer, path)?;
     }
     // Before any GET or PUT: one refused stops the sync.
-    for path in not_read {
+    for path in lists {
         left_out.push(path);
         leave_out(&mut wire, root, &peer, path, "a console cannot read it")?;
+    }
+    // One that cannot be read is not one that is gone: the other console's does not replace it.
+    if saves
+        .iter()
+        .any(|save| theirs.keys().any(|path| files::within(save, path)))
+    {
+        return Err(Failure::Unread);
     }
     for path in paths {
         let (m, t, b) = (mine.get(path), theirs.get(path), base.get(path));
@@ -425,6 +441,7 @@ pub fn answer(
         peer: peer.to_string(),
         ..Outcome::default()
     };
+    let mut unread: Vec<String> = Vec::new();
     loop {
         let line = match wire.line() {
             Ok(l) => l,
@@ -436,7 +453,12 @@ pub fn answer(
             "LIST" => {
                 let mine = files::scan(root);
                 // Now, not at BASE: an older caller stops before it.
-                for (list, _) in mine.iter().filter(|(_, e)| e.unread()) {
+                unread = mine
+                    .iter()
+                    .filter(|(_, e)| e.unread())
+                    .map(|(path, _)| path.clone())
+                    .collect();
+                for list in unread.iter().filter(|p| files::kind(p) == Kind::Lines) {
                     files::forget_lines(root, peer, list)?;
                 }
                 let text = files::manifest_text(&mine);
@@ -465,6 +487,11 @@ pub fn answer(
                 let bytes = wire.bytes(size)?;
                 if files::retired(path) {
                     wire.say("OK")?;
+                    continue;
+                }
+                // Not in the LIST it was given, and there all the same.
+                if unread.iter().any(|at| files::within(at, path)) {
+                    wire.say("NO")?;
                     continue;
                 }
                 match files::put(root, path, &bytes, mtime) {
