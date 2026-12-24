@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { applyBag, BagError, downloadBag, dropBag, sendBag, type BagChanges, type BagPreview } from '@/api/bag'
 import { refusalOf } from '@/api/client'
-import { bagErrorText, type BagStep } from '@/lib/bag'
+import { bagErrorText, bagStopTitle, type BagStep } from '@/lib/bag'
 import { toast } from '@/lib/toast'
 import BagDialog from '@/components/tools/BagDialog.vue'
 import Button from '@/components/ui/Button.vue'
@@ -118,7 +118,7 @@ async function apply() {
     }
     stop.value = e
     step.value = 'stopped'
-    if (away) toast(t('tools.bag.stoppedTitle'))
+    if (away) toast(bagStopTitle(e))
   }
 }
 

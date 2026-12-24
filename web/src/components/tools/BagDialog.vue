@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { BagChanges, BagError } from '@/api/bag'
-import { bagCounts, bagLeftOut, bagStopDoubt, bagStopNext, bagStopText, oldSavesText } from '@/lib/bag'
+import { bagCounts, bagLeftOut, bagStopLines, bagStopText, bagStopTitle, oldSavesText } from '@/lib/bag'
 import Button from '@/components/ui/Button.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -15,13 +16,17 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ apply: []; close: [] }>()
 
+const { t } = useI18n()
 const counts = computed(() => bagCounts(props.changes))
 const leftOut = computed(() => bagLeftOut(props.changes))
 const nothing = computed(() => props.step === 'preview' && !counts.value.length)
 const replaced = computed(() =>
   [...props.changes.saves_replaced].sort((a, b) => a.name.localeCompare(b.name) || a.platform.localeCompare(b.platform)),
 )
-const title = computed(() => (nothing.value ? 'nothingTitle' : `${props.step}Title`))
+const title = computed(() => {
+  if (props.step === 'stopped' && props.stop) return bagStopTitle(props.stop)
+  return t(`tools.bag.${nothing.value ? 'nothing' : props.step}Title`)
+})
 
 function close() {
   if (props.step !== 'applying') emit('close')
@@ -30,7 +35,7 @@ function close() {
 
 <template>
   <!-- One dialog a step: each has the focus when it comes, and is read out. -->
-  <Modal :key="props.step" :title="$t(`tools.bag.${title}`)" @close="close">
+  <Modal :key="props.step" :title="title" @close="close">
     <p v-if="nothing" class="text-sm text-foreground/80">{{ $t('tools.bag.nothingBody') }}</p>
 
     <div v-if="props.step === 'applying'" role="status" class="flex items-start gap-3 text-sm">
@@ -40,11 +45,7 @@ function close() {
 
     <template v-if="props.step === 'stopped' && props.stop?.stopped">
       <ErrorNote>{{ bagStopText(props.stop) }}</ErrorNote>
-      <p class="text-sm">{{ $t(bagStopDoubt(props.stop) ? 'tools.bag.stoppedWritten' : 'tools.bag.stoppedCount', props.stop.stopped.files) }}</p>
-      <p class="text-sm">{{ $t(props.stop.stopped.mixed ? 'tools.bag.stoppedMixed' : 'tools.bag.stoppedRest') }}</p>
-      <p v-if="props.stop.stopped.resume_aside" class="text-sm">{{ $t('tools.bag.stoppedResume') }}</p>
-      <p v-if="!bagStopDoubt(props.stop)" class="text-sm">{{ $t('tools.bag.stoppedKept') }}</p>
-      <p class="text-sm">{{ bagStopNext(props.stop) }}</p>
+      <p v-for="line in bagStopLines(props.stop)" :key="line" class="text-sm">{{ line }}</p>
     </template>
 
     <template v-if="props.step === 'preview' || props.step === 'done'">

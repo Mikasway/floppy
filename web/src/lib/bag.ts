@@ -50,11 +50,37 @@ export function bagStopText(e: BagError): string {
   return t(`tools.bag.stoppedHere.${why}`, { path: e.path }, e.stopped?.files ?? 0)
 }
 
-/** What to do for the same bag to go on. */
-export const bagStopNext = (e: BagError) => i18n.global.t(`tools.bag.stoppedNext.${stopCause(e)}`)
+/** Whether the bag stopped before anything of it was on the card. */
+const stopNone = (e: BagError) => !e.stopped?.files && !e.stopped?.mixed
+
+export const bagStopTitle = (e: BagError) => i18n.global.t(stopNone(e) ? 'tools.bag.stoppedNoneTitle' : 'tools.bag.stoppedTitle')
+
+/** What to do for the same bag to go on, or to be unpacked at all. */
+export function bagStopNext(e: BagError): string {
+  const { t } = i18n.global
+  const again = t(stopNone(e) ? 'tools.bag.stoppedAgainNone' : 'tools.bag.stoppedAgain')
+  return t(`tools.bag.stoppedNext.${stopCause(e)}`, { again })
+}
 
 /** Whether what was written before, copies too, may not be stored: the card erred, and not at one save. */
 export const bagStopDoubt = (e: BagError) => stopCause(e) === 'card' && !e.stopped?.at
+
+/** What became of the bag and of the card, line by line, and what to do next. */
+export function bagStopLines(e: BagError): string[] {
+  const { t } = i18n.global
+  const { files = 0, mixed = false, resume_aside = false } = e.stopped ?? {}
+  const none = stopNone(e)
+  const lines = [
+    // Not of a save half unpacked: none of its files was counted.
+    files || none ? t(bagStopDoubt(e) ? 'tools.bag.stoppedWritten' : 'tools.bag.stoppedCount', files) : '',
+    mixed ? t('tools.bag.stoppedMixed') : '',
+    none || mixed ? '' : t('tools.bag.stoppedRest'),
+    resume_aside ? t('tools.bag.stoppedResume') : '',
+    none || bagStopDoubt(e) ? '' : t('tools.bag.stoppedKept'),
+    bagStopNext(e),
+  ]
+  return lines.filter(Boolean)
+}
 
 /** Whether the page has a place that gives the old save of this game back. */
 const givenBackHere = (game: BagGame) => game.restorable && PLATFORM_TAGS.some((tag) => tag === game.platform)

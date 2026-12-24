@@ -4,7 +4,7 @@ import { setUnauthorizedHandler } from '@/api/client'
 import MovingBag from '@/components/tools/MovingBag.vue'
 import { i18n } from '@/i18n'
 import en from '@/i18n/en'
-import { bagCounts, bagErrorText, bagLeftOut, bagStopDoubt, bagStopNext, bagStopText, oldSavesText } from '@/lib/bag'
+import { bagCounts, bagErrorText, bagLeftOut, bagStopDoubt, bagStopLines, bagStopNext, bagStopText, bagStopTitle, oldSavesText } from '@/lib/bag'
 import { toastState } from '@/lib/toast'
 import { mountPage, settled } from './mountPage'
 
@@ -175,7 +175,8 @@ describe('the words for a bag', () => {
 
   it.each(['en', 'fr'] as const)('says what to do next, by what stopped it, in %s', (lang) => {
     i18n.global.locale.value = lang
-    const stop = (code: string, path = '') => new BagError(code, { path, stopped: { files: 1, at: null, mixed: false, resume_aside: false } })
+    const stop = (code: string, path = '') =>
+      new BagError(code, { path, stopped: { files: 1, at: code === 'too_big' ? zelda : null, mixed: false, resume_aside: false } })
     const next = ['no_room', 'closing', 'unread', 'too_big', 'card'].map((code) => bagStopNext(stop(code)))
     next.push(bagStopNext(stop('list_too_long', 'Config/favorites.txt')))
     expect(new Set(next).size).toBe(6)
@@ -183,6 +184,36 @@ describe('the words for a bag', () => {
       expect(said).toContain(lang === 'fr' ? 'le même sac\u00a0: il reprend là où il s\'est arrêté.' : 'the same bag: it picks up where it stopped.')
     }
     expect(bagStopNext(stop('something new'))).toBe(bagStopNext(stop('card')))
+  })
+
+  it.each(['en', 'fr'] as const)('says of a bag of which nothing was unpacked only what is true, in %s', (lang) => {
+    i18n.global.locale.value = lang
+    const { t } = i18n.global
+    const said = (more: object, code = 'closing') => {
+      const e = new BagError(code, { path: 'Config/recents.txt', stopped: { files: 0, at: null, mixed: false, resume_aside: false, ...more } })
+      return [bagStopTitle(e), ...bagStopLines(e)]
+    }
+    const [none, partly] = [t('tools.bag.stoppedNoneTitle'), t('tools.bag.stoppedTitle')]
+    const [rest, kept, aside] = ['stoppedRest', 'stoppedKept', 'stoppedResume'].map((key) => t(`tools.bag.${key}`))
+    const onward = lang === 'fr' ? 'reprend là où' : 'picks up where'
+    expect(none).not.toBe(partly)
+    for (const code of ['no_room', 'closing', 'unread', 'too_big', 'card', 'list_too_long']) {
+      const lines = said({}, code)
+      expect(lines, code).toHaveLength(3)
+      expect(lines[0], code).toBe(none)
+      expect(lines.join(' '), code).not.toMatch(new RegExp(`${onward}|tools\\.|\\{`))
+      expect(lines, code).not.toContain(rest)
+      expect(lines, code).not.toContain(kept)
+    }
+    expect(said({ at: zelda, resume_aside: true })).toContain(aside)
+    // The first game was begun: the bag is on the card in part, whatever the count says.
+    const begun = said({ at: zelda, mixed: true })
+    expect([begun[0], begun[1]]).toEqual([partly, t('tools.bag.stoppedMixed')])
+    expect(begun[begun.length - 1]).toContain(onward)
+    const some = said({ files: 2 })
+    expect(some[0]).toBe(partly)
+    expect(some).toEqual(expect.arrayContaining([rest, kept]))
+    expect(some[some.length - 1]).toContain(onward)
   })
 
   it('takes nothing for stored after an error of the card at no save', () => {
@@ -291,6 +322,16 @@ describe('the moving bag on the page', () => {
     expect(page.inside().step).toBe('preview')
     expect(calls).toEqual(['POST /api/bag', 'POST /api/bag'])
     page.close()
+  })
+
+  it('tells a user who went elsewhere that nothing was unpacked', async () => {
+    const page = await open()
+    await page.act('send', bag)
+    answers.POST = refusal(503, { error: 'x', code: 'stopped', reason: 'closing', files: 0, mixed: false, resume_aside: false, at: null })
+    const ends = page.act('apply')
+    page.close()
+    await ends
+    expect(toastState.message).toBe(i18n.global.t('tools.bag.stoppedNoneTitle'))
   })
 
   it('leaves no refused bag on the card, whose room it would take', async () => {
