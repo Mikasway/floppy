@@ -100,3 +100,10 @@ fn a_list_that_does_not_end_is_given_up() {
     let out = call(d.path(), PEER, line.repeat(LISTED_MAX + 1));
     assert!(matches!(out, Err(Failure::Garbled)), "{out:?}");
 }
+
+#[test]
+fn a_date_past_the_end_of_time_is_left_out() {
+    let d = tempfile::tempdir().unwrap();
+    files::put(d.path(), SAVE, b"theirs", u64::MAX).unwrap();
+    assert_eq!(std::fs::read(d.path().join(SAVE)).unwrap(), b"theirs");
+}

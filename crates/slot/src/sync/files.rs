@@ -347,8 +347,9 @@ pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result
         }
         return Err(e);
     }
-    if mtime > 0 {
-        let at = UNIX_EPOCH + Duration::from_secs(mtime);
+    // A date that does not hold leaves the save with the one it was written at.
+    let at = UNIX_EPOCH.checked_add(Duration::from_secs(mtime));
+    if let Some(at) = at.filter(|_| mtime > 0) {
         if let Ok(f) = std::fs::File::options().write(true).open(&to) {
             let _ = f.set_modified(at);
         }
