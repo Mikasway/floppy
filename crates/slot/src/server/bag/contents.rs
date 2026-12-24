@@ -89,6 +89,12 @@ fn short_name(saves: &str) -> bool {
         .is_some_and(|folder| folder.contains('~'))
 }
 
+/// Whether a file of `Config` is the text it should be. A list may be in ANSI, as a PC saves it:
+/// what reads the lists of a card takes both.
+pub fn text(path: &str, bytes: &[u8]) -> bool {
+    LISTS.contains(&path) || std::str::from_utf8(bytes).is_ok()
+}
+
 /// Whether a list has more games than two can be joined of while the player waits.
 pub fn too_long(path: &str, bytes: &[u8]) -> bool {
     let ended = bytes.iter().filter(|b| **b == b'\n').count();
@@ -108,8 +114,10 @@ pub fn entries(root: &Path) -> Result<(Vec<BagFile>, usize), Fault> {
         match fs::symlink_metadata(&path) {
             Ok(m) if !m.is_file() => {}
             Ok(m) if m.len() > MAX_CONFIG => found.skipped += 1,
-            Ok(m) => match String::from_utf8(fs::read(&path).map_err(unread)?) {
-                Ok(text) if !too_long(name, text.as_bytes()) => found.add(name.into(), m.len()),
+            Ok(m) => match fs::read(&path).map_err(unread)? {
+                bytes if text(name, &bytes) && !too_long(name, &bytes) => {
+                    found.add(name.into(), m.len())
+                }
                 _ => found.skipped += 1,
             },
             Err(e) if e.kind() == ErrorKind::NotFound => {}
@@ -260,6 +268,14 @@ mod tests {
         big.set_len(MAX_SAVE + 1).unwrap();
         let (files, skipped) = entries(d.path()).unwrap();
         assert_eq!((files.len(), skipped), (1, 3));
+    }
+
+    #[test]
+    fn a_list_saved_in_ansi_comes_along() {
+        let d = tempfile::tempdir().unwrap();
+        put(d.path(), "Config/finished.txt", b"gba/Pok\xe9mon\n");
+        let (files, skipped) = entries(d.path()).unwrap();
+        assert_eq!((files.len(), skipped), (1, 0));
     }
 
     #[test]

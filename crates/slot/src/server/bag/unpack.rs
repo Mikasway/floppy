@@ -10,8 +10,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{json, Value};
 use slot_store::{
-    atomic_copy, atomic_write, known_slot_state, plain_file, read_slot_state, scan_platform,
-    write_slot_state, Core, FsWatch, Platform, Recent, SlotState, StateRing, RECENTS_MAX,
+    atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
+    scan_platform, write_slot_state, Core, FsWatch, Platform, Recent, SlotState, StateRing,
+    RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
@@ -367,11 +368,11 @@ fn plan<'a>(
         if theirs.is_empty() {
             continue;
         }
-        let (text, added, left) = joined(root, path, &theirs)?;
-        plan.changes.lists_left[i] = left;
-        if added > 0 {
-            plan.changes.lists_added[i] = added;
-            plan.need += text.len() as u64 + SPARE;
+        let list = joined(root, path, &theirs)?;
+        plan.changes.lists_left[i] = list.left;
+        if list.added > 0 {
+            plan.changes.lists_added[i] = list.added;
+            plan.need += list.text.len() as u64 + list.ansi.unwrap_or(0) + SPARE;
             plan.steps.push(Step::List { path, theirs });
         }
     }
@@ -612,9 +613,18 @@ fn join(mine: &str, theirs: &[Recent], most: usize) -> (String, usize, usize) {
     (text, now - had, both.lines().count() - now)
 }
 
+struct Joined {
+    text: String,
+    added: usize,
+    left: usize,
+    /// The size of the card's own list when a PC saved it in ANSI: it is copied before it is
+    /// written in UTF-8.
+    ansi: Option<u64>,
+}
+
 /// The list as it is on the card now, joined with the bag's games. One longer than any a bag
 /// holds is refused before that: the console would be at it for minutes.
-fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<(String, usize, usize), Fault> {
+fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<Joined, Fault> {
     let unread = |e: io::Error| Fault::unread(path, &e);
     let long = || Fault::new(413, "list_too_long", "a list of the card is too long").of(path);
     let mine = match plain_file::read(&on_card(root, path).map_err(unread)?, MAX_CONFIG) {
@@ -625,20 +635,35 @@ fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<(String, usize, 
         Err(e) if e.kind() == ErrorKind::InvalidData => return Err(long()),
         Err(e) => return Err(unread(e)),
     };
-    let mine = String::from_utf8(mine).map_err(|e| unread(io::Error::other(e)))?;
+    let ansi = std::str::from_utf8(&mine)
+        .is_err()
+        .then_some(mine.len() as u64);
+    let lines: Vec<_> = mine.split(|b| *b == b'\n').map(list_line).collect();
     let most = if path == LISTS[2] {
         RECENTS_MAX
     } else {
         MAX_LINES
     };
-    Ok(join(&mine, theirs, most))
+    let (text, added, left) = join(&lines.join("\n"), theirs, most);
+    Ok(Joined {
+        text,
+        added,
+        left,
+        ansi,
+    })
 }
 
 /// Joined anew: a sync may have added to the list since the plan.
 fn put_list(root: &Path, path: &str, theirs: &[Recent]) -> Result<usize, Fault> {
     let _one = exclusive();
-    let (text, ..) = joined(root, path, theirs)?;
-    atomic_write(&on_card(root, path)?, text.as_bytes())?;
+    let list = joined(root, path, theirs)?;
+    if list.ansi.is_some() {
+        keep_once(root, WEB, path).map_err(|e| Fault::unread(path, &e))?;
+    }
+    atomic_write(&on_card(root, path)?, list.text.as_bytes())?;
+    if list.ansi.is_some() {
+        purge(root, WEB, path);
+    }
     Ok(1)
 }
 
@@ -1076,14 +1101,58 @@ mod tests {
     }
 
     #[test]
-    fn a_list_that_does_not_read_is_not_written_over() {
-        let card = Card::new(&[("Config/favorites.txt", b"gba/Pok\xe9mon\n")]);
-        let bag = bag(&[("Config/favorites.txt", b"gba/Alpha\n")]);
-        assert_eq!(card.unpack(&bag).unwrap_err().files, 0);
+    fn a_list_of_the_bag_saved_in_ansi_keeps_its_accents() {
+        let card = Card::new(&[("Config/favorites.txt", b"gba/Alpha\n")]);
+        let bag = bag(&[("Config/favorites.txt", b"gba/Pok\xe9mon\r\ngba/Alpha\r\n")]);
+        assert_eq!(card.preview(&bag).lists_added, [1, 0, 0]);
+        card.unpack(&bag).unwrap();
         assert_eq!(
-            fs::read(card.root().join("Config/favorites.txt")).unwrap(),
-            b"gba/Pok\xe9mon\n"
+            card.has("Config/favorites.txt"),
+            "gba/Alpha\ngba/Pok\u{e9}mon\n"
         );
+    }
+
+    #[test]
+    fn a_list_that_does_not_read_is_not_written_over() {
+        let bag = bag(&[("Config/favorites.txt", b"gba/Alpha\n")]);
+        // A folder in its place.
+        let card = Card::new(&[("Config/favorites.txt/x", b"")]);
+        assert_eq!(card.unpack(&bag).unwrap_err().files, 0);
+        assert!(card.root().join("Config/favorites.txt/x").exists());
+        // In ANSI too, but longer than any that is joined.
+        let long = b"gba/Pok\xe9mon\n".repeat(MAX_LINES + 1);
+        let card = Card::new(&[("Config/favorites.txt", &long)]);
+        let stopped = card.unpack(&bag).unwrap_err();
+        assert_eq!((stopped.files, stopped.why.code), (0, "list_too_long"));
+        let there = fs::read(card.root().join("Config/favorites.txt")).unwrap();
+        assert!(there == long);
+    }
+
+    #[test]
+    fn a_list_of_the_card_saved_in_ansi_is_joined_once_copied() {
+        const LIST: &str = "Config/favorites.txt";
+        // The last is of a console this Floppy does not know.
+        let mine: &[u8] = b"gba/Pok\xe9mon\r\ngba/L\x92\x8cuf\r\nnext/Caf\xe9\r\n";
+        let bag = bag(&[(LIST, "gba/Alpha\ngba/Pok\u{e9}mon\n".as_bytes())]);
+        let card = Card::new(&[(LIST, mine)]);
+        assert_eq!(card.preview(&bag).lists_added, [1, 0, 0]);
+        assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
+        card.unpack(&bag).unwrap();
+        assert_eq!(
+            card.has(LIST),
+            "gba/Pok\u{e9}mon\ngba/L\u{2019}\u{152}uf\nnext/Caf\u{e9}\ngba/Alpha\n"
+        );
+        let day = fs::read_dir(card.root().join(WEB)).unwrap().next();
+        let copy = day.unwrap().unwrap().path().join(LIST);
+        assert_eq!(fs::read(copy).unwrap(), mine);
+        assert_eq!(card.unpack(&bag).unwrap().files, 0);
+
+        // Without its copy, it stays as it is.
+        let card = Card::new(&[(LIST, mine), ("Backups", b"")]);
+        let stopped = card.unpack(&bag).unwrap_err();
+        assert_eq!((stopped.files, stopped.why.code), (0, "unread"));
+        assert_eq!(stopped.why.path.as_deref(), Some(LIST));
+        assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
     }
 
     #[test]
