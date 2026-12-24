@@ -639,7 +639,9 @@ fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<Joined, Fault> {
     let ansi = std::str::from_utf8(&mine)
         .is_err()
         .then_some(mine.len() as u64);
-    let lines: Vec<_> = mine.split(|b| *b == b'\n').map(list_line).collect();
+    // As what reads the lists does: the mark is no part of the first game's name.
+    let games = mine.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&mine);
+    let lines: Vec<_> = games.split(|b| *b == b'\n').map(list_line).collect();
     let most = if path == LISTS[2] {
         RECENTS_MAX
     } else {
@@ -1169,6 +1171,20 @@ mod tests {
         let stopped = late(&card, &bag, || card.put(LIST, mine)).unwrap_err();
         assert_eq!(stopped.why.code, "unread");
         assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
+    }
+
+    #[test]
+    fn the_mark_before_a_list_is_no_part_of_its_first_game() {
+        const LIST: &str = "Config/favorites.txt";
+        let bag = bag(&[(LIST, "gba/Alpha\ngba/Pok\u{e9}mon\n".as_bytes())]);
+        for mine in [
+            &b"\xef\xbb\xbfgba/Pok\xe9mon\r\n"[..],
+            "\u{feff}gba/Pok\u{e9}mon\r\n".as_bytes(),
+        ] {
+            let card = Card::new(&[(LIST, mine)]);
+            card.unpack(&bag).unwrap();
+            assert_eq!(card.has(LIST), "gba/Pok\u{e9}mon\ngba/Alpha\n");
+        }
     }
 
     #[test]
