@@ -1,14 +1,16 @@
 //! What another console of the group says of itself and of its card is checked before it is used.
 
 use slot::sync::conf::{SyncConf, BASES};
+use slot::sync::files;
 use slot::sync::proto;
-use slot::sync::session::{self, Failure, Outcome};
+use slot::sync::session::{self, Failure, Outcome, LISTED_MAX};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
 const PEER: &str = "bbbb0002";
+const SAVE: &str = "Saves/GB/Tetris.sav";
 
 fn write(root: &Path, path: &str, bytes: &[u8]) {
     let p = root.join(path);
@@ -86,4 +88,15 @@ fn only_the_console_called_may_answer() {
         assert!(tree(d.path()) == before, "{id:?}: the card changed");
     }
     assert_eq!(call(d.path(), PEER, String::new()).unwrap().peer, PEER);
+}
+
+/// The same line, over and over: a list has an end.
+#[test]
+fn a_list_that_does_not_end_is_given_up() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), SAVE, b"mine");
+    let line = format!("{} 1 4 {SAVE}\n", files::sha(b"mine"));
+    call(d.path(), PEER, line.repeat(LISTED_MAX)).unwrap();
+    let out = call(d.path(), PEER, line.repeat(LISTED_MAX + 1));
+    assert!(matches!(out, Err(Failure::Garbled)), "{out:?}");
 }

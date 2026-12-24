@@ -52,6 +52,8 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const LINE_MAX: usize = 1024;
+/// Lines of a LIST: far more than a full card has saves, and few enough to hold in memory.
+pub const LISTED_MAX: usize = 50_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
@@ -172,10 +174,15 @@ pub fn call(
 
     wire.say("LIST")?;
     let mut theirs = Manifest::new();
+    let mut listed = 0;
     loop {
         let line = wire.line()?;
         if line == "END" {
             break;
+        }
+        listed += 1;
+        if listed > LISTED_MAX {
+            return Err(Failure::Garbled);
         }
         let (path, e) = files::parse_manifest_line(&line).ok_or(Failure::Garbled)?;
         // Well formed but not synced here (a token an older console still lists): left out.
