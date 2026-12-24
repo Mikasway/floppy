@@ -90,10 +90,16 @@ const UPDATE_CART_PNG: &[u8] = include_bytes!("../../../assets/update_cart.png")
 const BASEOS_CART_PNG: &[u8] = include_bytes!("../../../assets/baseos_cart.png");
 const SOCKET_PNG: &[u8] = include_bytes!("../../../assets/socket.png");
 const CHIP_PNG: &[u8] = include_bytes!("../../../assets/chip.png");
-const SLOT_BACK_DARK_PNG: &[u8] = include_bytes!("../../../assets/slot_back_dark.png");
-const SLOT_BACK_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/slot_back_light.png");
+/// Drawn by tools/slot-bar/make.py, as the fronts are. One mouth for both themes.
+const SLOT_BACK_PNG: &[u8] = include_bytes!("../../../assets/slot_back.png");
 const SLOT_FRONT_DARK_PNG: &[u8] = include_bytes!("../../../assets/slot_front_dark.png");
 const SLOT_FRONT_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/slot_front_light.png");
+#[cfg(feature = "nds")]
+const DS_SLOT_BACK_PNG: &[u8] = include_bytes!("../../../assets/ds_slot_back.png");
+#[cfg(feature = "nds")]
+const DS_SLOT_FRONT_DARK_PNG: &[u8] = include_bytes!("../../../assets/ds_slot_front_dark.png");
+#[cfg(feature = "nds")]
+const DS_SLOT_FRONT_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/ds_slot_front_light.png");
 const SLOT_PLUGGED_DARK_PNG: &[u8] = include_bytes!("../../../assets/slot_plugged_dark.png");
 const SLOT_PLUGGED_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/slot_plugged_light.png");
 const PORT_DARK_PNG: &[u8] = include_bytes!("../../../assets/link_port_dark.png");
@@ -338,82 +344,34 @@ pub fn chip() -> &'static [u8] {
 }
 
 #[cfg(feature = "nds")]
-const MOUTH_SPAN: (usize, usize) = (232, 488);
-#[cfg(feature = "nds")]
 pub const DS_MOUTH_W: u32 = 149;
-
-/// Columns of the mouth the RG DS+ slot leaves out: six whole pin pitches (a pin and the gap
-/// after it) from the stretch where the slot's four faces only repeat, so the pins left keep
-/// their 6 px and their 16 px pitch, then a few columns of the flat runs either side of the pins,
-/// so the pins stay centred in the narrowed mouth. Spreading single columns broke the pins.
-#[cfg(feature = "nds")]
-fn ds_dropped() -> &'static [usize] {
-    static P: OnceLock<Vec<usize>> = OnceLock::new();
-    P.get_or_init(|| {
-        const PITCHES: std::ops::Range<usize> = 309..309 + 6 * 16;
-        const FLAT_LEFT: std::ops::Range<usize> = 256..261;
-        const FLAT_RIGHT: std::ops::Range<usize> = 459..465;
-        let dropped: Vec<usize> = FLAT_LEFT.chain(PITCHES).chain(FLAT_RIGHT).collect();
-        let (left, right) = MOUTH_SPAN;
-        assert_eq!(dropped.len(), (right - left) - DS_MOUTH_W as usize);
-        dropped
-    })
-}
-
-#[cfg(feature = "nds")]
-fn narrowed(src: &[u8]) -> Vec<u8> {
-    let w = SLOT_W as usize;
-    let (left, right) = MOUTH_SPAN;
-    let dropped = ds_dropped();
-    let kept: Vec<usize> = (left..right).filter(|x| !dropped.contains(x)).collect();
-    let start = (left + right - kept.len()) / 2;
-    let gap = start - left;
-    let mut out = src.to_vec();
-    for y in 0..SLOT_H as usize {
-        let px = |x: usize| (y * w + x) * 4;
-        for x in left..start {
-            let from = px(x - gap);
-            out[px(x)..px(x) + 4].copy_from_slice(&src[from..from + 4]);
-        }
-        for (i, &sx) in kept.iter().enumerate() {
-            let from = px(sx);
-            out[px(start + i)..px(start + i) + 4].copy_from_slice(&src[from..from + 4]);
-        }
-        for x in start + kept.len()..right {
-            let from = px(x + gap);
-            out[px(x)..px(x) + 4].copy_from_slice(&src[from..from + 4]);
-        }
-    }
-    out
-}
 
 #[cfg(feature = "nds")]
 pub fn ds_slot_back() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| narrowed(slot_back()))
+    load(DS_SLOT_BACK_PNG, SLOT_W, SLOT_H, &P)
 }
 
 #[cfg(feature = "nds")]
 pub fn ds_slot_front() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| narrowed(slot_front()))
+    load(DS_SLOT_FRONT_DARK_PNG, SLOT_W, SLOT_H, &P)
 }
 
 #[cfg(feature = "nds")]
 pub fn ds_slot_back_light() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| narrowed(slot_back_light()))
+    ds_slot_back()
 }
 
 #[cfg(feature = "nds")]
 pub fn ds_slot_front_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| narrowed(slot_front_light()))
+    load(DS_SLOT_FRONT_LIGHT_PNG, SLOT_W, SLOT_H, &P)
 }
 
 pub fn slot_back() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SLOT_BACK_DARK_PNG, SLOT_W, SLOT_H, &P)
+    load(SLOT_BACK_PNG, SLOT_W, SLOT_H, &P)
 }
 
 #[derive(Clone, Copy)]
@@ -552,8 +510,7 @@ pub fn ds_slot_front_light_pixel() -> &'static [u8] {
 }
 
 pub fn slot_back_light() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SLOT_BACK_LIGHT_PNG, SLOT_W, SLOT_H, &P)
+    slot_back()
 }
 
 pub fn slot_front() -> &'static [u8] {
