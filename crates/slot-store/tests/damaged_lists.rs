@@ -179,3 +179,15 @@ fn the_signs_of_windows_ansi_come_back() {
     let d = card(b"gba/L\x92\x9Cuf \x80\ngb/A\x81\n");
     assert_eq!(stems(&read_slot_state(d.path()).favorites), ["L’œuf €", "A\u{81}"]);
 }
+
+#[test]
+fn a_byte_order_mark_costs_no_first_line() {
+    let d = card(b"\xEF\xBB\xBFgba/Emerald\r\ngb/Tetris\r\n");
+    let mut s = read_slot_state(d.path());
+    assert_eq!(stems(&s.favorites), ["Emerald", "Tetris"]);
+    s.toggle_favorite(Platform::Snes, "F-Zero");
+    write_slot_state(d.path(), &s).unwrap();
+    let back = read_slot_state(d.path());
+    assert_eq!(back.favorites.len(), 3);
+    assert!(stems(&back.favorites).contains(&"Emerald"));
+}

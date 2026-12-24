@@ -942,6 +942,8 @@ fn ansi_char(byte: u8) -> char {
 /// a PC set to a western language leaves when it saves in ANSI: its accents come back, and no other
 /// line is lost.
 fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
+    // Notepad's byte order mark is not part of the first game's name.
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let game = match std::str::from_utf8(line) {
