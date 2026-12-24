@@ -400,7 +400,10 @@ export async function downloadDiagnostic(): Promise<void> {
 
 export async function downloadFile(path: string, filename: string, quiet = false): Promise<void> {
   const res = await accepted(await request(path, undefined, quiet))
-  const blob = await res.blob()
+  saveBlob(await res.blob(), filename)
+}
+
+export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url

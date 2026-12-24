@@ -84,6 +84,7 @@ export function post(
   size: number,
   signal?: AbortSignal,
   onSent?: (bytes: number) => void,
+  writeMs = WRITE_MS,
 ): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
@@ -96,7 +97,7 @@ export function post(
     }
     xhr.upload.addEventListener('progress', (e) => {
       clearTimeout(timer)
-      timer = setTimeout(stop, e.loaded >= size ? WRITE_MS : STALL_MS)
+      timer = setTimeout(stop, e.loaded >= size ? writeMs : STALL_MS)
       onSent?.(Math.min(e.loaded, size))
     })
     xhr.addEventListener('load', () => settle(() => {

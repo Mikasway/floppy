@@ -1,0 +1,260 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { applyBag, BagError, downloadBag, MAX_BAG, sendBag, type BagChanges } from '@/api/bag'
+import { setUnauthorizedHandler } from '@/api/client'
+import MovingBag from '@/components/tools/MovingBag.vue'
+import { i18n } from '@/i18n'
+import en from '@/i18n/en'
+import { bagCounts, bagErrorText, bagLeftOut, bagStopText, oldSavesText } from '@/lib/bag'
+import { toastState } from '@/lib/toast'
+import { mountPage, settled } from './mountPage'
+
+const none = { favorites: 0, finished: 0, recents: 0 }
+const nothing: BagChanges = {
+  saves_new: 0, saves_same: 3, saves_replaced: [], lists_added: none, lists_left: none, settings_replaced: 0, ignored: 0,
+}
+const seen = { ...nothing, saves_new: 2, skipped: 0, id: 'a b' }
+const zelda = { name: 'Zelda', platform: 'GBA', restorable: true }
+
+let calls: string[]
+let answers: Record<string, () => Response>
+let sent: { status: number; body: string } | 'cut'
+let holdSend: Promise<void> | undefined
+
+class FakeXhr extends EventTarget {
+  upload = new EventTarget()
+  status = 0
+  responseText = ''
+  open(method: string, url: string) { calls.push(`${method} ${url}`) }
+  setRequestHeader() {}
+  abort() { this.dispatchEvent(new Event('abort')) }
+  async send(body: Blob) {
+    const half = Object.assign(new Event('progress'), { loaded: body.size / 2 })
+    this.upload.dispatchEvent(half)
+    await holdSend
+    if (sent === 'cut') return this.dispatchEvent(new Event('error'))
+    this.upload.dispatchEvent(Object.assign(new Event('progress'), { loaded: body.size }))
+    this.status = sent.status
+    this.responseText = sent.body
+    this.dispatchEvent(new Event('load'))
+  }
+}
+
+const refusal = (status: number, body: unknown) => () => Response.json(body, { status })
+const bag = new File(['0123456789'], 'floppy-bag.zip')
+const big = (size: number) => Object.defineProperty(new File(['x'], 'big.zip'), 'size', { value: size })
+const why = (p: Promise<unknown>) => p.then(() => { throw new Error('it went through') }, (e: BagError) => e)
+
+beforeEach(() => {
+  i18n.global.locale.value = 'en'
+  calls = []
+  sent = { status: 200, body: JSON.stringify(seen) }
+  holdSend = undefined
+  toastState.message = null
+  answers = { DELETE: () => Response.json({ ok: true }), POST: () => Response.json({ ...nothing, ok: true, files: 2, saves_new: 2 }) }
+  vi.stubGlobal('localStorage', { setItem: () => {}, removeItem: () => {}, getItem: () => null })
+  vi.stubGlobal('XMLHttpRequest', FakeXhr)
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    calls.push(`${method} ${url}`)
+    const answer = answers[url] ?? answers[method]
+    if (!answer) throw new TypeError('no link')
+    return answer()
+  }))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  i18n.global.locale.value = 'en'
+})
+
+describe('the moving bag, asked of the console', () => {
+  it('is saved under the name the console gives it, and says what is missing from it', async () => {
+    const clicked: string[] = []
+    const a = { href: '', download: '', click() { clicked.push(this.download) }, remove() {} }
+    vi.stubGlobal('document', { createElement: () => a, body: { appendChild: () => {} } })
+    answers.GET = () => new Response('zip', {
+      headers: { 'Content-Disposition': 'attachment; filename="floppy-bag-2026-12-24.zip"', 'X-Floppy-Skipped': '2' },
+    })
+    expect(await downloadBag()).toEqual({ name: 'floppy-bag-2026-12-24.zip', skipped: 2 })
+    expect(clicked).toEqual(['floppy-bag-2026-12-24.zip'])
+  })
+
+  it('is sent with its progress, then unpacked by its id', async () => {
+    const pct: number[] = []
+    expect(await sendBag(bag, (p) => pct.push(p))).toEqual(seen)
+    await applyBag(seen.id)
+    expect(pct).toEqual([50, 100])
+    expect(calls).toEqual(['POST /api/bag', 'POST /api/bag?apply=a%20b'])
+  })
+
+  it('is not sent when it is bigger than any the console takes', async () => {
+    expect((await why(sendBag(big(MAX_BAG + 1)))).code).toBe('too_big')
+    expect(calls).toEqual([])
+  })
+
+  it('has the console asked first when it is too long for a refusal to come back', async () => {
+    const card = (freeBytes: number) => () => Response.json({ volumes: [{ totalBytes: 1e12, freeBytes }] })
+    answers['/api/fs'] = card(5)
+    expect(await why(sendBag(big(100e6)))).toMatchObject({ code: 'no_room', need: 100e6, free: 5 })
+    answers['/api/fs'] = card(1e11)
+    answers.POST = refusal(409, { error: 'x', code: 'game_seated' })
+    expect((await why(sendBag(big(100e6)))).code).toBe('game_seated')
+    answers.POST = refusal(400, { error: 'x', code: 'not_a_bag' })
+    expect(await sendBag(big(100e6))).toEqual(seen)
+  })
+
+  it('tells a cut link from a refused PIN', async () => {
+    sent = 'cut'
+    expect((await why(sendBag(bag))).code).toBe('lost')
+    delete answers.POST
+    expect((await why(applyBag('a'))).code).toBe('lost')
+    const left: string[] = []
+    setUnauthorizedHandler((r) => left.push(r))
+    answers.POST = refusal(401, {})
+    expect((await why(applyBag('a'))).message).toBe('Unauthorized')
+    expect(left).toEqual(['Unauthorized'])
+  })
+
+  it('tells where it stopped', async () => {
+    const at = { ...zelda, restorable: false }
+    answers.POST = refusal(507, { error: 'x', code: 'stopped', reason: 'no_room', files: 4, mixed: true, resume_aside: false, at })
+    const e = await why(applyBag('a'))
+    expect(e).toMatchObject({ code: 'no_room', stopped: { files: 4, mixed: true, resume_aside: false, at } })
+    expect(bagStopText(e)).toBe('There is not enough room left on the card for the Zelda (GBA) save.')
+  })
+})
+
+describe('the words for a bag', () => {
+  const codes = [
+    'not_a_bag', 'newer', 'damaged', 'too_big', 'no_room', 'card', 'closing', 'interrupted',
+    'game_seated', 'save_waiting', 'no_bag', 'other_bag', 'lost',
+  ]
+
+  it.each(['en', 'fr'] as const)('has its own for every refusal, in %s', (lang) => {
+    i18n.global.locale.value = lang
+    for (const step of ['pack', 'send', 'apply'] as const) {
+      const vague = bagErrorText(new BagError('something new'), step)
+      for (const code of codes) {
+        const said = bagErrorText(new BagError(code), step)
+        expect(said, code).not.toBe(vague)
+        expect(said, code).not.toMatch(/tools\.|_|\{/)
+      }
+    }
+    for (const code of [...codes, 'unread', 'something new']) {
+      for (const at of [zelda, null]) {
+        const said = bagStopText(new BagError(code, { stopped: { files: 1, at, mixed: false, resume_aside: false } }))
+        expect(said, code).not.toMatch(/tools\.|_|\{/)
+      }
+    }
+  })
+
+  it('names the list or the file at fault, and the room', () => {
+    const said = (code: string, more = {}) => bagErrorText(new BagError(code, more), 'send')
+    expect(said('list_too_long', { path: 'Config/favorites.txt' })).toContain('favorites list')
+    expect(said('list_too_long', { path: 'Config/finished.txt' })).toContain('finished games list')
+    expect(said('list_too_long', { path: 'Config/recents.txt' })).toContain('history')
+    expect(said('unread', { path: 'Saves/GBA/Zelda.sav' })).toContain('Saves/GBA/Zelda.sav')
+    expect(said('no_room', { need: 48 * 1024 ** 2, free: 0 })).toContain('48 MB needed, 0 B free')
+  })
+
+  it('counts in both languages', () => {
+    const left = { ...nothing, ignored: 1, skipped: 2, lists_left: { ...none, recents: 3 } }
+    expect(bagLeftOut(left)).toEqual([
+      '3 games of the history are left out: the console keeps the last 10.',
+      '1 file in the bag is not recognized and is left out.',
+      '2 files were already missing from this bag when it was packed.',
+    ])
+    i18n.global.locale.value = 'fr'
+    const { t } = i18n.global
+    expect(bagLeftOut(left)[1]).toBe('1 fichier du sac n\'est pas reconnu et est laissé de côté.')
+    expect(t('tools.bag.replacedTitle', 1)).toBe('1 sauvegarde sera remplacée')
+    expect(t('tools.bag.replacedTitle', 60)).toBe('60 sauvegardes seront remplacées')
+    expect([0, 1, 5].map((n) => t('tools.bag.stoppedCount', n))).toEqual([
+      'Aucun fichier n\'est rentré.', '1 fichier est déjà rentré.', '5 fichiers sont déjà rentrés.',
+    ])
+  })
+
+  it('has a name for every count', () => {
+    const all = bagCounts({
+      ...nothing, saves_new: 1, saves_replaced: [zelda], lists_added: { favorites: 1, finished: 1, recents: 1 }, settings_replaced: 1,
+    })
+    expect(all.map(({ key }) => key)).toEqual(Object.keys(en.tools.bag.count))
+    expect(bagCounts(nothing)).toEqual([])
+  })
+
+  it('sends to the page of a game only when there is one', () => {
+    const snes = { ...zelda, platform: 'SNES' }
+    expect(oldSavesText([zelda])).toContain('Saves tab')
+    expect(oldSavesText([zelda])).not.toContain('Backups/web')
+    expect(oldSavesText([zelda, snes])).toContain('For a Game Boy, Color or Advance game')
+    // The console says it could, but the page shows no game of the home consoles.
+    expect(oldSavesText([snes])).not.toContain('Saves tab')
+    expect(oldSavesText([{ ...zelda, restorable: false }])).toContain('Backups/web')
+  })
+})
+
+describe('the moving bag on the page', () => {
+  const routes = [{ path: '/dashboard/tools', name: 'tools', component: { template: '<i />' } }]
+  const open = () => mountPage(MovingBag, routes, '/dashboard/tools')
+
+  it('shows what changes, and unpacks only once asked', async () => {
+    const page = await open()
+    await page.act('send', bag)
+    expect(page.inside().step).toBe('preview')
+    expect(calls).toEqual(['POST /api/bag'])
+    await page.act('apply')
+    expect(page.inside().step).toBe('done')
+    page.close()
+    expect(calls).toEqual(['POST /api/bag', 'POST /api/bag?apply=a%20b'])
+  })
+
+  it('throws the bag away when the user gives up, or leaves', async () => {
+    const page = await open()
+    await page.act('send', bag)
+    await page.act('close')
+    expect(page.inside().step).toBe('idle')
+    await page.act('send', bag)
+    page.close()
+    await settled()
+    expect(calls.filter((c) => c === 'DELETE /api/bag')).toHaveLength(2)
+  })
+
+  it('does one thing at a time', async () => {
+    let go = () => {}
+    holdSend = new Promise((r) => { go = r })
+    const page = await open()
+    const first = page.act('send', bag)
+    await settled()
+    expect(page.inside().busy).toBe(true)
+    await page.act('send', bag)
+    await page.act('pack')
+    expect(calls).toEqual(['POST /api/bag'])
+    go()
+    await first
+    expect(page.inside().step).toBe('preview')
+    page.close()
+  })
+
+  it('says why it was refused, and where it stopped', async () => {
+    const page = await open()
+    sent = { status: 400, body: JSON.stringify({ error: 'x', code: 'newer' }) }
+    await page.act('send', bag)
+    expect([page.inside().step, page.inside().error]).toEqual(['idle', en.tools.bag.error.newer])
+    sent = { status: 200, body: JSON.stringify(seen) }
+    answers.POST = refusal(500, { error: 'x', code: 'stopped', reason: 'card', files: 1, mixed: false, resume_aside: false, at: zelda })
+    await page.act('send', bag)
+    expect(page.inside().error).toBe('')
+    await page.act('apply')
+    expect(page.inside().step).toBe('stopped')
+    page.close()
+  })
+
+  it('tells the end to a user who went elsewhere', async () => {
+    const page = await open()
+    await page.act('send', bag)
+    const ends = page.act('apply')
+    page.close()
+    await ends
+    expect(toastState.message).toBe(en.tools.bag.doneTitle)
+    expect(calls).not.toContain('DELETE /api/bag')
+  })
+})
