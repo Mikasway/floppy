@@ -10,8 +10,13 @@ use super::api::{Api, ApiError, Cancel, Install, Outcome};
 
 pub const TEMP_DIR: &str = "Cache/romm";
 
+/// The biggest game installed: a GBA cart holds 32 MiB. One limit while only GB, GBC and GBA
+/// install; each platform needs its own once others do.
+pub const MAX_GAME: u64 = 64 * 1024 * 1024;
+
 const CHUNK: usize = 64 * 1024;
 const CARD_FULL: &str = "Card is full";
+pub(super) const TOO_BIG: &str = "Game is too big";
 const SAVE_FAILED: &str = "Could not save the game";
 const UNSUPPORTED_FILE: &str = "Unsupported file type";
 
@@ -20,6 +25,12 @@ pub struct Finished {
     pub outcome: Outcome,
     pub stem: Option<String>,
     pub platform: Option<Platform>,
+}
+
+impl Finished {
+    pub fn too_big(&self) -> bool {
+        self.outcome == Outcome::Failed(TOO_BIG.to_string())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +95,7 @@ fn stopped(error: ApiError) -> Result<Finished, Stopped> {
         ApiError::Server(_) | ApiError::Truncated => Err(Stopped::Transient),
         ApiError::Cancelled => Err(Stopped::Cancelled),
         ApiError::Write(_) => failed(CARD_FULL),
+        ApiError::TooBig => failed(TOO_BIG),
         ApiError::Client(n) => failed(&format!("RomM refused the request ({n})")),
         lost @ (ApiError::Unauthorized | ApiError::NotFound) => Err(Stopped::Lost(lost)),
     }
@@ -260,7 +272,11 @@ fn unpack(
     let mut entry = archive
         .by_index(index)
         .map_err(|_| failed("Zip could not be read"))?;
-    if free(root) < compressed.saturating_add(entry.size()) {
+    let mut left = entry.size();
+    if left > MAX_GAME {
+        return Err(failed(TOO_BIG));
+    }
+    if free(root) < compressed.saturating_add(left) {
         return Err(failed(CARD_FULL));
     }
     let mut out = File::create(unpacked).map_err(|_| failed(CARD_FULL))?;
@@ -275,6 +291,10 @@ fn unpack(
         if n == 0 {
             break;
         }
+        // The room was checked for the size the zip announces: not one byte more is written.
+        left = left
+            .checked_sub(n as u64)
+            .ok_or_else(|| failed("Zip could not be read"))?;
         out.write_all(&buf[..n]).map_err(|_| failed(CARD_FULL))?;
     }
     out.flush().map_err(|_| failed(CARD_FULL))?;
