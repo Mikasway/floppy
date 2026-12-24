@@ -661,7 +661,7 @@ fn put_list(root: &Path, path: &str, theirs: &[Recent]) -> Result<usize, Fault> 
     let _one = exclusive();
     let list = joined(root, path, theirs)?;
     if list.ansi.is_some() {
-        keep_once(root, WEB, path).map_err(|e| Fault::unread(path, &e))?;
+        keep_once(root, WEB, path).map_err(not_copied)?;
     }
     atomic_write(&on_card(root, path)?, list.text.as_bytes())?;
     if list.ansi.is_some() {
@@ -1153,8 +1153,7 @@ mod tests {
         // Without its copy, it stays as it is.
         let card = Card::new(&[(LIST, mine), ("Backups", b"")]);
         let stopped = card.unpack(&bag).unwrap_err();
-        assert_eq!((stopped.files, stopped.why.code), (0, "unread"));
-        assert_eq!(stopped.why.path.as_deref(), Some(LIST));
+        assert_eq!((stopped.files, stopped.why.code), (0, "card"));
         assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
     }
 
