@@ -793,6 +793,7 @@ pub struct App {
     link_transport: Option<(u16, Box<dyn LinkChannel>)>,
     restarting: bool,
     relaunching: bool,
+    bag_start: crate::bag_reload::NewStart,
     /// The shelf place of a PSP game going in to be handed to PPSSPP once it is seated.
     outside_at: Option<usize>,
     repairing: bool,
@@ -1370,6 +1371,7 @@ impl App {
             link_transport: None,
             restarting: false,
             relaunching: false,
+            bag_start: Default::default(),
             outside_at: None,
             repairing: false,
             repair_prompt: false,
@@ -8730,6 +8732,7 @@ impl App {
             self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
+        self.start_for_bag(self.idle_on_shelf());
         self.read_unread_again();
         let unwritable = self.card_writes.failing() || self.card_read_only;
         // First: it is said once, and the card's own trouble stays.
@@ -13739,6 +13742,7 @@ impl App {
             self.state.cart_platform = None;
         }
         self.persist();
+        crate::server::saves_held(&root, !self.held_saves.is_empty());
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
 
@@ -13756,6 +13760,9 @@ impl App {
         let Some(server) = &mut self.server else {
             return;
         };
+        if let Some(root) = &self.root {
+            crate::server::saves_held(root, !self.held_saves.is_empty());
+        }
         server.poll(now);
         self.print_cues.extend(server.cues(now));
         if !server.finished(now) {
@@ -13766,6 +13773,18 @@ impl App {
         let rescan = server.take_rescan();
         self.server = None;
         self.reload_server_edits();
+        let settings_came = self.root.as_ref().is_some_and(|root| {
+            let memory = crate::bag_reload::Memory {
+                state: &mut self.state,
+                visibility: &mut self.visibility,
+                auto: &mut self.auto,
+                controls: &mut self.controls,
+                shortcuts: &mut self.shortcuts,
+                carousel: &mut self.carousel,
+                screens: &mut self.game_screens,
+            };
+            crate::bag_reload::read_again(root, memory)
+        });
         if let Some(root) = &self.root {
             self.gifts = crate::romm::Gifts::load(root);
         }
@@ -13786,8 +13805,31 @@ impl App {
             self.remember_shelf();
         }
         self.persist();
+        self.bag_start.ask(settings_came);
+        self.start_for_bag(!hurried);
         if failed {
             self.set_update(Some(UpdateState::Notice(NetNotice::ServerFailed)));
+        }
+    }
+
+    /// Nothing open over the shelf that a new start would lose.
+    fn idle_on_shelf(&self) -> bool {
+        self.on_shelf()
+            && self.server.is_none()
+            && self.update.is_none()
+            && self.game_menu.is_none()
+            && self.core_picker.is_none()
+            && self.keyboard.is_none()
+            && self.fetch_art.is_none()
+            && self.studio.is_none()
+            && self.edit.is_none()
+    }
+
+    fn start_for_bag(&mut self, calm: bool) {
+        let calm = calm && !self.shutting_down() && !self.relaunching && self.held_saves.is_empty();
+        if self.bag_start.take(calm) {
+            self.relaunch_for_faces();
+            self.bag_start.ask(!self.relaunching);
         }
     }
 

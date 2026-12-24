@@ -1,0 +1,435 @@
+//! The moving bag, as the page asks for it: out of one card, into another.
+
+use slot::server::{route_with, Measure, Server, Space, RESERVE};
+use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+const PIN: &str = "Authorization: Basic c2xvdDoxMjM0\r\n";
+const SAV: &str = "Saves/GBA/Alpha.sav";
+
+fn roomy(_: &Path) -> Space {
+    Space {
+        total: 1 << 40,
+        free: 1 << 39,
+        largest: None,
+    }
+}
+
+fn start_on(root: &Path, measure: Measure) -> Server {
+    let handler = Arc::new(move |root: &Path, req| route_with(root, req, measure));
+    Server::start_with(root.to_path_buf(), 0, "1234".into(), handler).unwrap()
+}
+
+fn card(files: &[(&str, &[u8])]) -> (tempfile::TempDir, Server) {
+    let d = tempfile::tempdir().unwrap();
+    for (path, body) in files {
+        let path = d.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+    let server = start_on(d.path(), roomy);
+    (d, server)
+}
+
+/// Status, head and body. `length` is the size announced.
+fn raw(s: &Server, auth: &str, line: &str, length: u64, body: &[u8]) -> (u16, String, Vec<u8>) {
+    let head = format!("{line} HTTP/1.1\r\nHost: x\r\n{auth}Content-Length: {length}\r\n\r\n");
+    let mut c = TcpStream::connect(("127.0.0.1", s.port())).unwrap();
+    c.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    c.write_all(&[head.as_bytes(), body].concat()).unwrap();
+    c.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut out = Vec::new();
+    let _ = c.read_to_end(&mut out);
+    let at = out.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8(out[..at].to_vec()).unwrap();
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, head, out[at + 4..].to_vec())
+}
+
+fn call(s: &Server, line: &str, body: &[u8]) -> (u16, serde_json::Value) {
+    let (status, _, body) = raw(s, PIN, line, body.len() as u64, body);
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+/// Unpacks the bag that `seen` told of.
+fn apply(s: &Server, seen: &serde_json::Value) -> (u16, serde_json::Value) {
+    let id = seen["id"].as_str().unwrap();
+    call(s, &format!("POST /api/bag?apply={id}"), b"")
+}
+
+fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, body) in files {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(body).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+const MANIFEST: (&str, &[u8]) = ("floppy-bag.json", b"{\"format\":1}");
+
+#[test]
+fn a_bag_goes_from_one_card_to_another() {
+    let (from, s) = card(&[
+        (SAV, b"alpha"),
+        ("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN", b"psp"),
+        ("Saves/RetroAchievements/abc/auth.json", b"token"),
+        ("States/GBA/mgba/Alpha/resume.state", b"state"),
+        ("Config/favorites.txt", b"gba/Alpha\n"),
+        ("Config/wifi.conf", b"psk=secret"),
+    ]);
+    let theirs = SlotState {
+        volume: 12,
+        ..SlotState::default()
+    };
+    write_slot_state(
+        from.path(),
+        &SlotState {
+            favorites: read_slot_state(from.path()).favorites,
+            ..theirs
+        },
+    )
+    .unwrap();
+    let (status, head, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    assert!(head.contains("filename=\"floppy-bag-2"), "{head}");
+    assert!(head.contains("no-store"), "{head}");
+    assert!(!bag.windows(6).any(|w| w == b"secret"));
+
+    let (to, s) = card(&[
+        (SAV, b"other"),
+        ("Games/GBA/Alpha.gba", b"rom"),
+        ("Config/favorites.txt", b"gba/Beta\n"),
+        ("Config/wifi.conf", b"psk=mine"),
+    ]);
+    write_slot_state(to.path(), &read_slot_state(to.path())).unwrap();
+    let (status, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(seen["saves_new"], 1);
+    assert_eq!(
+        seen["saves_replaced"],
+        serde_json::json!([{ "name": "Alpha", "platform": "GBA", "restorable": true }])
+    );
+    assert_eq!(seen["lists_added"]["favorites"], 1);
+    assert_eq!(
+        (&seen["settings_replaced"], &seen["ignored"]),
+        (&1.into(), &0.into())
+    );
+    assert_eq!(
+        std::fs::read(to.path().join(SAV)).unwrap(),
+        b"other",
+        "only looked at"
+    );
+
+    let (status, done) = apply(&s, &seen);
+    assert_eq!(
+        (status, &done["ok"], &done["files"]),
+        (200, &true.into(), &4.into()),
+        "{done}"
+    );
+    let has = |path: &str| std::fs::read(to.path().join(path)).unwrap();
+    assert_eq!(has(SAV), b"alpha");
+    assert_eq!(has("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN"), b"psp");
+    assert_eq!(has("Config/wifi.conf"), b"psk=mine");
+    let state = read_slot_state(to.path());
+    assert_eq!((state.volume, state.favorites.len()), (12, 2));
+    assert!(!to.path().join("States").exists());
+    assert!(!to.path().join("Saves/RetroAchievements").exists());
+
+    // The old save is one the game's page can give back.
+    let (_, copies) = call(&s, "GET /api/games/GBA/0/copies", b"");
+    assert_eq!(copies["copies"][0]["origin"], "web", "{copies}");
+    assert_eq!(copies["copies"][0]["file"], "Alpha.sav");
+
+    // It waits no more, and the same one has nothing left to change.
+    assert_eq!(call(&s, "POST /api/bag?apply", b"").0, 409);
+    let (_, again) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(
+        (&again["saves_new"], &again["saves_same"]),
+        (&0.into(), &2.into())
+    );
+    assert_eq!(
+        (&again["saves_replaced"], &again["settings_replaced"]),
+        (&serde_json::json!([]), &0.into())
+    );
+    assert_eq!(again["lists_added"]["favorites"], 0);
+}
+
+#[test]
+fn a_bag_with_secrets_put_in_by_hand_leaves_them_out() {
+    let (d, s) = card(&[("Config/wifi.conf", b"mine")]);
+    let secrets = [
+        "wifi.conf",
+        "sync.conf",
+        "romm.conf",
+        "retroachievements.toml",
+        "card-id.txt",
+    ];
+    let names: Vec<String> = secrets.iter().map(|n| format!("Config/{n}")).collect();
+    let mut files = vec![
+        MANIFEST,
+        ("Saves/RetroAchievements/abc/auth.json", &b"x"[..]),
+    ];
+    files.extend(names.iter().map(|n| (n.as_str(), &b"theirs"[..])));
+    files.push((SAV, b"new"));
+    let (status, seen) = call(&s, "POST /api/bag", &zip_of(&files));
+    assert_eq!(
+        (status, &seen["ignored"], &seen["saves_new"]),
+        (200, &6.into(), &1.into())
+    );
+    assert_eq!(apply(&s, &seen).1["files"], 1);
+    assert_eq!(
+        std::fs::read(d.path().join("Config/wifi.conf")).unwrap(),
+        b"mine"
+    );
+    for name in &names[1..] {
+        assert!(!d.path().join(name).exists(), "{name}");
+    }
+    assert!(!d.path().join("Saves/RetroAchievements").exists());
+}
+
+#[test]
+fn each_refusal_of_a_bag_has_its_own_code() {
+    let (d, s) = card(&[]);
+    let code = |line: &str, body: &[u8]| {
+        let (status, v) = call(&s, line, body);
+        assert!(v["error"].is_string(), "{v}");
+        (status, v["code"].as_str().unwrap_or_default().to_owned())
+    };
+    let is = |status: u16, code: &str| (status, code.to_owned());
+    assert_eq!(code("POST /api/bag", b"no zip"), is(400, "not_a_bag"));
+    let newer = zip_of(&[("floppy-bag.json", b"{\"format\":2}")]);
+    assert_eq!(code("POST /api/bag", &newer), is(400, "newer"));
+    let damaged = zip_of(&[MANIFEST, ("../x", b"")]);
+    assert_eq!(code("POST /api/bag", &damaged), is(400, "damaged"));
+    assert_eq!(code("POST /api/bag?apply", b""), is(409, "no_bag"));
+    let (status, _, body) = raw(&s, PIN, "POST /api/bag", (1 << 30) + 1, b"x");
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!((status, &body["code"]), (413, &"too_big".into()));
+    let cart = SlotState {
+        cart: Some("Alpha".into()),
+        cart_platform: Some(Platform::Gba),
+        ..SlotState::default()
+    };
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    write_slot_state(d.path(), &cart).unwrap();
+    let good = zip_of(&[MANIFEST, (SAV, b"x")]);
+    assert_eq!(code("POST /api/bag", &good), is(409, "game_seated"));
+    assert_eq!(code("POST /api/bag?apply", b""), is(409, "game_seated"));
+    assert!(!d.path().join(SAV).exists());
+    assert_eq!(call(&s, "PUT /api/bag", b"").0, 405);
+    assert_eq!(call(&s, "GET /api/bag/x", b"").0, 404);
+}
+
+#[test]
+fn a_bag_the_card_has_no_room_for_says_how_much() {
+    let d = tempfile::tempdir().unwrap();
+    // Room for the zip, not for what it unpacks to.
+    let s = start_on(d.path(), |_| Space {
+        total: 1 << 30,
+        free: RESERVE + 100_000,
+        largest: None,
+    });
+    let bag = zip_of(&[MANIFEST, (SAV, &[0; 90_000])]);
+    let (status, v) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(
+        (status, &v["code"], &v["free"]),
+        (507, &"no_room".into(), &100_000.into()),
+        "{v}"
+    );
+    assert!(v["need"].as_u64().unwrap() > 90_000);
+    assert_eq!(
+        call(&s, "POST /api/bag?apply", b"").0,
+        409,
+        "it does not wait"
+    );
+}
+
+#[test]
+fn a_bag_stopped_half_way_says_where() {
+    let (d, s) = card(&[("Backups", b""), (SAV, b"old")]);
+    let bag = zip_of(&[MANIFEST, ("Saves/GBA/Aaa.sav", b"x"), (SAV, b"new")]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    let (status, v) = apply(&s, &seen);
+    assert_eq!(
+        (status, &v["code"], &v["reason"]),
+        (500, &"stopped".into(), &"card".into())
+    );
+    assert_eq!(
+        (&v["files"], &v["at"]["name"]),
+        (&1.into(), &"Alpha".into())
+    );
+    assert_eq!(v["mixed"], false);
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"old");
+}
+
+#[test]
+fn a_bag_waits_until_it_is_thrown_away_or_the_page_closes() {
+    let (d, s) = card(&[]);
+    let bag = zip_of(&[MANIFEST, (SAV, b"x")]);
+    let waiting = d.path().join("Cache/bag/in.zip");
+    assert_eq!(call(&s, "POST /api/bag", &bag).0, 200);
+    assert!(waiting.exists());
+    assert_eq!(call(&s, "DELETE /api/bag", b"").0, 200);
+    assert!(!waiting.exists());
+    assert_eq!(call(&s, "POST /api/bag", &bag).0, 200);
+    assert_eq!(raw(&s, PIN, "GET /api/bag", 0, b"").0, 200);
+    s.stop();
+    assert_eq!(
+        std::fs::read_dir(d.path().join("Cache/bag"))
+            .unwrap()
+            .count(),
+        0
+    );
+    // One a cut left there goes when the page opens.
+    std::fs::write(&waiting, &bag).unwrap();
+    let s = start_on(d.path(), roomy);
+    assert_eq!(call(&s, "POST /api/bag?apply", b"").0, 409);
+}
+
+#[test]
+fn a_bag_asks_for_the_pin() {
+    let (_d, s) = card(&[(SAV, b"x")]);
+    for line in [
+        "GET /api/bag",
+        "POST /api/bag",
+        "POST /api/bag?apply",
+        "DELETE /api/bag",
+    ] {
+        assert_eq!(raw(&s, "", line, 0, b"").0, 401, "{line}");
+    }
+}
+
+#[test]
+fn no_bag_is_made_with_a_save_still_to_be_written() {
+    let (d, s) = card(&[(SAV, b"old")]);
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    let seated = SlotState {
+        cart: Some("Alpha".into()),
+        cart_platform: Some(Platform::Gba),
+        ..SlotState::default()
+    };
+    write_slot_state(d.path(), &seated).unwrap();
+    let (status, v) = call(&s, "GET /api/bag", b"");
+    assert_eq!((status, &v["code"]), (409, &"game_seated".into()));
+}
+
+#[test]
+fn what_could_not_be_packed_is_told_on_both_sides() {
+    let (_from, s) = card(&[(SAV, b"x"), ("Config/controls.txt", b"\xff")]);
+    let (status, head, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    assert!(head.contains("X-Floppy-Skipped: 1"), "{head}");
+    let (_to, s) = card(&[]);
+    assert_eq!(call(&s, "POST /api/bag", &bag).1["skipped"], 1);
+}
+
+#[test]
+fn achievements_stay_with_their_card_even_put_in_by_hand() {
+    let unlocks = "Saves/RetroAchievements/abc/unlocks.json";
+    let (d, s) = card(&[(unlocks, b"mine"), (SAV, b"x")]);
+    let (_, _, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert!(!bag.windows(12).any(|w| w == b"unlocks.json"));
+    let by_hand = zip_of(&[MANIFEST, (unlocks, b"theirs")]);
+    let (_, seen) = call(&s, "POST /api/bag", &by_hand);
+    assert_eq!(
+        (&seen["ignored"], &seen["saves_replaced"]),
+        (&1.into(), &serde_json::json!([]))
+    );
+    assert_eq!(apply(&s, &seen).1["files"], 0);
+    assert_eq!(std::fs::read(d.path().join(unlocks)).unwrap(), b"mine");
+}
+
+/// Bytes no zip makes smaller.
+fn noise(n: usize) -> Vec<u8> {
+    let mut x = 0x2545_f491_4f6c_dd1du64;
+    let mut next = || {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x as u8
+    };
+    (0..n).map(|_| next()).collect()
+}
+
+/// A bag got short would be all the player leaves a card with.
+#[test]
+fn two_bags_asked_for_at_once_are_both_whole() {
+    let body = noise(200_000);
+    let (_d, s) = card(&[(SAV, &body)]);
+    let (_to, there) = card(&[]);
+    let bags: Vec<_> = std::thread::scope(|scope| {
+        let ask = || {
+            (0..5)
+                .map(|_| raw(&s, PIN, "GET /api/bag", 0, b""))
+                .collect()
+        };
+        let all: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
+        all.into_iter()
+            .flat_map(|h| -> Vec<(u16, String, Vec<u8>)> { h.join().unwrap() })
+            .collect()
+    });
+    for (status, head, bag) in &bags {
+        assert_eq!(*status, 200, "{head}");
+        assert!(
+            head.contains(&format!("Content-Length: {}", bag.len())),
+            "{head}"
+        );
+        assert_eq!(call(&there, "POST /api/bag", bag).0, 200);
+    }
+}
+
+/// Eight gigabytes chosen by mistake would keep the page waiting for half an hour.
+#[test]
+fn a_refused_bag_is_neither_read_to_its_end_nor_in_the_way() {
+    let (_d, s) = card(&[]);
+    let connect = || {
+        let mut c = TcpStream::connect(("127.0.0.1", s.port())).unwrap();
+        let head = format!(
+            "POST /api/bag HTTP/1.1\r\nHost: x\r\n{PIN}Content-Length: {}\r\n\r\n",
+            8u64 << 30
+        );
+        c.write_all(head.as_bytes()).unwrap();
+        c
+    };
+    let mut quiet = connect();
+    std::thread::sleep(Duration::from_millis(500));
+    let asked = std::time::Instant::now();
+    assert_eq!(call(&s, "DELETE /api/bag", b"").0, 200);
+    assert!(
+        asked.elapsed() < Duration::from_secs(15),
+        "{:?}",
+        asked.elapsed()
+    );
+    quiet.write_all(b"x").unwrap();
+    drop(quiet);
+    let mut c = connect();
+    c.set_write_timeout(Some(Duration::from_secs(10))).unwrap();
+    let chunk = vec![0; 1 << 20];
+    let sent = (0..512).take_while(|_| c.write_all(&chunk).is_ok()).count();
+    assert!(sent < 200, "{sent} MiB read");
+}
+
+#[test]
+fn only_the_bag_that_was_looked_at_is_unpacked() {
+    let (d, s) = card(&[]);
+    let first = zip_of(&[MANIFEST, (SAV, b"first")]);
+    let second = zip_of(&[MANIFEST, (SAV, b"second")]);
+    let (_, one) = call(&s, "POST /api/bag", &first);
+    let (_, two) = call(&s, "POST /api/bag", &second);
+    let id = |v: &serde_json::Value| v["id"].as_str().unwrap_or_default().to_owned();
+    for asked in ["?apply".into(), format!("?apply={}", id(&one))] {
+        let (status, v) = call(&s, &format!("POST /api/bag{asked}"), b"");
+        assert_eq!((status, &v["code"]), (409, &"other_bag".into()), "{asked}");
+        assert!(!d.path().join(SAV).exists());
+    }
+    // The one that waits still does.
+    let (status, v) = call(&s, &format!("POST /api/bag?apply={}", id(&two)), b"");
+    assert_eq!(status, 200, "{v}");
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"second");
+}
