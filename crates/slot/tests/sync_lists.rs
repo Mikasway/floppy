@@ -12,6 +12,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::Path;
 
 const FAVORITES: &str = "Config/favorites.txt";
+const FINISHED: &str = "Config/finished.txt";
 const AGREED: &str = "gba/Emerald\ngb/Tetris\n";
 const SAVE: &str = "Saves/GB/Tetris.sav";
 
@@ -166,6 +167,8 @@ fn call_a_hand(
                 "GET" => {
                     let _ = hand.w.write_all(&data);
                 }
+                // As an older console does.
+                "FORGET" => hand.say("NO"),
                 "BASE" => hand.say("OK"),
                 _ => return asked,
             }
@@ -296,6 +299,47 @@ fn a_list_mended_by_taking_it_away_loses_nothing() {
 #[test]
 fn a_list_taken_away_then_started_again_loses_nothing() {
     nothing_is_lost_once_mended(Some("gba/Golden Sun\n"));
+}
+
+/// The sync that leaves `a`'s list out stops before its end (`b` cannot take a save). Then the
+/// list is mended, and no line is lost whichever console calls.
+fn nothing_is_lost_after_a_sync_cut_short(mended: Option<&str>, mended_calls: bool) {
+    let (a, b) = pair();
+    write(a.root(), FAVORITES, AGREED);
+    sync(&a, &b, true).unwrap();
+    let list = a.root().join(FAVORITES);
+    a_folder(&list);
+    write(a.root(), SAVE, b"from A");
+    std::fs::create_dir_all(b.root().join(SAVE)).unwrap();
+    let out = sync(&a, &b, true);
+    assert!(matches!(out, Err(Failure::Garbled)), "{out:?}");
+
+    std::fs::remove_dir(b.root().join(SAVE)).unwrap();
+    take_away(&list);
+    if let Some(text) = mended {
+        write(a.root(), FAVORITES, text);
+    }
+    let mut whole = games(a.root());
+    whole.extend(games(b.root()));
+    sync(&a, &b, mended_calls).unwrap();
+    assert_eq!(games(a.root()), whole, "mended: {mended:?}");
+    assert_eq!(games(b.root()), whole, "mended: {mended:?}");
+}
+
+#[test]
+fn cut_short_then_taken_away_the_other_console_calls() {
+    nothing_is_lost_after_a_sync_cut_short(None, false);
+}
+
+#[test]
+fn cut_short_then_started_again_the_other_console_calls() {
+    nothing_is_lost_after_a_sync_cut_short(Some("gba/Golden Sun\n"), false);
+}
+
+#[test]
+fn cut_short_then_the_same_console_calls() {
+    nothing_is_lost_after_a_sync_cut_short(None, true);
+    nothing_is_lost_after_a_sync_cut_short(Some("gba/Golden Sun\n"), true);
 }
 
 #[test]
@@ -435,14 +479,99 @@ fn left_out(listed: String, data: &[u8], asks: &[&str]) {
 
 #[test]
 fn a_list_too_long_there_is_not_asked_for() {
-    let asks = ["LIST", "BASE Config/favorites.txt"];
+    let asks = [
+        "LIST",
+        "FORGET Config/favorites.txt",
+        "BASE Config/favorites.txt",
+    ];
     left_out(listed('1', LIST_MAX + 1, FAVORITES), b"\n", &asks);
 }
 
 #[test]
 fn a_list_said_not_read_there_is_not_asked_for() {
-    let asks = ["LIST", "BASE Config/favorites.txt"];
+    let asks = [
+        "LIST",
+        "FORGET Config/favorites.txt",
+        "BASE Config/favorites.txt",
+    ];
     left_out(listed('0', 0, FAVORITES), b"\n", &asks);
+}
+
+/// Whatever stops the sync later, the other console has forgotten it too.
+#[test]
+fn a_list_left_out_is_said_before_anything_is_asked_for() {
+    let two = [listed('1', 24, FAVORITES), listed('0', 0, FINISHED)].join("\n");
+    let data = format!("DATA {}\n{AGREED}", AGREED.len());
+    let asks = [
+        "LIST",
+        "FORGET Config/finished.txt",
+        "GET Config/favorites.txt",
+        "BASE Config/finished.txt",
+    ];
+    left_out(two, data.as_bytes(), &asks);
+}
+
+/// What was agreed for a list left out is forgotten here at once, not at the end of the sync.
+#[test]
+fn a_list_left_out_is_forgotten_here_even_if_the_sync_stops() {
+    let (a, b) = pair();
+    write(a.root(), FAVORITES, AGREED);
+    sync(&a, &b, true).unwrap();
+    assert!(files::base_lines(a.root(), &b.conf.id, FAVORITES).is_some());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let conf = b.conf.clone();
+    let answered = std::thread::spawn(move || {
+        let mut hand = Hand::called(listener.accept().unwrap().0, &conf);
+        loop {
+            let line = hand.line();
+            match line.split(' ').next().unwrap() {
+                "LIST" => hand.say(&format!("{}\nEND", listed('0', 0, FAVORITES))),
+                "FORGET" => hand.say("OK"),
+                _ => return line,
+            }
+        }
+    });
+    assert!(session::call(to, a.root(), &a.conf).is_err());
+    assert_eq!(answered.join().unwrap(), "BASE Config/favorites.txt");
+    assert_eq!(files::base_lines(a.root(), &b.conf.id, FAVORITES), None);
+}
+
+/// Only the exact name of a list is forgotten: nothing else goes from what was agreed.
+#[test]
+fn only_a_list_is_forgotten() {
+    let (a, b) = pair();
+    write(a.root(), FAVORITES, AGREED);
+    write(a.root(), SAVE, b"from A");
+    sync(&a, &b, true).unwrap();
+    let agreed = files::read_base(b.root(), &a.conf.id);
+    assert_eq!(agreed.len(), 2);
+    let (to, answered) = waiting(&b);
+    let mut hand = Hand::calling(to, &a);
+    for not_one in [
+        SAVE,
+        "Saves/../Config/favorites.txt",
+        "../base.txt",
+        "Config",
+        "config/favorites.txt",
+        "Config/FAVORITES.TXT",
+        "Config/favorites.txt ",
+        "Config/favorites.txt Config/finished.txt",
+        "",
+    ] {
+        hand.say(&format!("FORGET {not_one}"));
+        assert_eq!(hand.line(), "NO", "{not_one}");
+        let lines = files::base_lines(b.root(), &a.conf.id, FAVORITES);
+        assert_eq!(lines.as_deref(), Some(AGREED), "{not_one}");
+        assert_eq!(files::read_base(b.root(), &a.conf.id), agreed, "{not_one}");
+    }
+    hand.say(&format!("FORGET {FAVORITES}"));
+    assert_eq!(hand.line(), "OK");
+    assert_eq!(files::base_lines(b.root(), &a.conf.id, FAVORITES), None);
+    hand.say("BYE");
+    answered.join().unwrap().unwrap();
+    assert_eq!(read(b.root(), FAVORITES).unwrap(), AGREED.as_bytes());
+    assert_eq!(read(b.root(), SAVE).unwrap(), b"from A");
 }
 
 #[test]
@@ -450,6 +579,7 @@ fn a_list_that_comes_not_utf_8_is_left_out() {
     let asks = [
         "LIST",
         "GET Config/favorites.txt",
+        "FORGET Config/favorites.txt",
         "BASE Config/favorites.txt",
     ];
     left_out(

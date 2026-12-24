@@ -9,6 +9,7 @@
 //! caller: GET <path>                      called: DATA <size>\n<bytes>  or NONE
 //! caller: PUT <mtime> <size> <path>\n<bytes>   called: OK  or NO
 //! caller: DEL <path>                      called: OK  or NO
+//! caller: FORGET <list>                   called: OK  or NO (not a list, or an older version)
 //! caller: BASE [<list>...]                called: OK   (both note the card as the last sync,
 //!                                         less the lists left out of it)
 //! caller: BYE
@@ -21,16 +22,24 @@
 //! changed on one side only goes to the other; changed on both, the newer wins and the older
 //! is kept in Backups/sync. A list one side cannot read is left out: nothing is written, pushed
 //! or taken away, and both forget what was agreed for it, so that the next sync keeps every line
-//! of both, however the list was mended. A game taken off it meanwhile may come back.
+//! of both, however the list was mended. A game taken off it meanwhile may come back. FORGET says
+//! so as soon as the list is left out, before any GET or PUT when the lists already tell: the sync
+//! may stop before BASE. It names one of the two lists, and can only bring lines back.
+//!
+//! That holds between the two consoles of that sync. A third one still has what it agreed, and
+//! may take a list mended by taking it away for a deleted one. So may any console when no sync
+//! took place while the list could not be read.
 //!
 //! That takes two up-to-date consoles. With one of an older version:
 //! - it calls, the list called for cannot be read: it asks for it, gets NONE and stops. No line is
-//!   lost by that sync, but its saves no longer pass until the list is mended.
+//!   lost by that sync, but its saves no longer pass until the list is mended, and it keeps what
+//!   was agreed. If it is the one calling once the list is mended, the lines missing from the
+//!   mended list are lost on both.
 //! - it is called and cannot read its own list: it does not say so, and the list still looks
 //!   deleted. Lines can be lost on both.
 //! - it is called by a console that cannot read its own: nothing is lost by that sync, but it
-//!   ignores the names after BASE and notes its list as agreed. If it is the one calling once the
-//!   list is mended, the lines missing from the mended list are lost on both.
+//!   answers NO to FORGET, ignores the names after BASE and notes its list as agreed. If it is the
+//!   one calling once the list is mended, the lines missing from the mended list are lost on both.
 
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest};
@@ -175,19 +184,21 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
     let mut paths: Vec<&String> = mine.keys().chain(theirs.keys()).collect();
     paths.sort();
     paths.dedup();
+    let (not_read, paths): (Vec<&String>, Vec<&String>) = paths.into_iter().partition(|path| {
+        let not_read = |e: &files::Entry| e.unread() || files::too_long(path, e.size);
+        [mine.get(*path), theirs.get(*path)]
+            .into_iter()
+            .flatten()
+            .any(not_read)
+    });
     let mut left_out: Vec<&str> = Vec::new();
+    // Before any GET or PUT: one refused stops the sync.
+    for path in not_read {
+        left_out.push(path);
+        leave_out(&mut wire, root, &peer, path, "a console cannot read it")?;
+    }
     for path in paths {
         let (m, t, b) = (mine.get(path), theirs.get(path), base.get(path));
-        let mut leave_out = |why: &str| {
-            eprintln!("slot: sync: {path}: left out, {why}");
-            left_out.push(path);
-            files::forget_lines(root, &peer, path)
-        };
-        let not_read = |e: &files::Entry| e.unread() || files::too_long(path, e.size);
-        if [m, t].into_iter().flatten().any(not_read) {
-            leave_out("a console cannot read it")?;
-            continue;
-        }
         if let (Some(m), Some(t)) = (m, t) {
             if m.sha == t.sha {
                 continue;
@@ -250,7 +261,8 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
                         let bytes = get(&mut wire, path)?.ok_or(Failure::Garbled)?;
                         // An older console lists one that is not UTF-8.
                         let Ok(text) = String::from_utf8(bytes) else {
-                            leave_out("not UTF-8 there")?;
+                            left_out.push(path);
+                            leave_out(&mut wire, root, &peer, path, "not UTF-8 there")?;
                             continue;
                         };
                         Some(text)
@@ -263,7 +275,8 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
                     theirs_text.as_deref(),
                 );
                 if files::too_long(path, merged.len() as u64) {
-                    leave_out("too long once merged")?;
+                    left_out.push(path);
+                    leave_out(&mut wire, root, &peer, path, "too long once merged")?;
                     continue;
                 }
                 let now = now_secs();
@@ -292,6 +305,21 @@ fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
+}
+
+/// Both consoles forget what was agreed for `list`, at once. An older one answers NO.
+fn leave_out(
+    wire: &mut Wire,
+    root: &Path,
+    peer: &str,
+    list: &str,
+    why: &str,
+) -> Result<(), Failure> {
+    eprintln!("slot: sync: {list}: left out, {why}");
+    files::forget_lines(root, peer, list)?;
+    wire.say(&format!("FORGET {list}"))?;
+    wire.line()?;
+    Ok(())
 }
 
 fn get(wire: &mut Wire, path: &str) -> Result<Option<Vec<u8>>, Failure> {
@@ -437,6 +465,10 @@ pub fn answer(
                 }
                 Err(_) => wire.say("NO")?,
             },
+            "FORGET" if files::kind(rest) == Kind::Lines => {
+                files::forget_lines(root, peer, rest)?;
+                wire.say("OK")?;
+            }
             "BASE" => {
                 files::write_base(root, peer, &rest.split(' ').collect::<Vec<_>>())?;
                 wire.say("OK")?;
