@@ -335,6 +335,19 @@ describe('the moving bag on the page', () => {
     page.close()
   })
 
+  it('starts nothing else behind its dialog, which the keyboard can leave', async () => {
+    const page = await open()
+    await page.act('send', bag)
+    expect(page.inside().busy).toBe(true)
+    await page.act('pack')
+    await page.act('send', bag)
+    expect([page.inside().step, calls]).toEqual(['preview', ['POST /api/bag']])
+    await page.act('close')
+    expect(page.inside().busy).toBe(false)
+    expect(calls).toContain('DELETE /api/bag?id=a%20b')
+    page.close()
+  })
+
   it('tells a user who went elsewhere that nothing was unpacked', async () => {
     const page = await open()
     await page.act('send', bag)

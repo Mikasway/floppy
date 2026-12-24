@@ -31,13 +31,14 @@ const done = ref<BagChanges>()
 const stop = ref<BagError | null>(null)
 const fileInput = ref<HTMLInputElement>()
 
-const busy = computed(() => ['packing', 'sending', 'checking', 'applying'].includes(step.value))
 const dialog = computed(() => {
   const at = step.value
   const changes = done.value ?? preview.value
   if (!changes) return null
   return at === 'preview' || at === 'applying' || at === 'done' || at === 'stopped' ? { step: at, changes, stop: stop.value } : null
 })
+// The keyboard reaches the buttons behind the dialog.
+const busy = computed(() => !!dialog.value || ['packing', 'sending', 'checking'].includes(step.value))
 
 let sending: AbortController | undefined
 let away = false
