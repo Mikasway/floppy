@@ -4,7 +4,7 @@ import { setUnauthorizedHandler } from '@/api/client'
 import MovingBag from '@/components/tools/MovingBag.vue'
 import { i18n } from '@/i18n'
 import en from '@/i18n/en'
-import { bagCounts, bagErrorText, bagLeftOut, bagStopText, oldSavesText } from '@/lib/bag'
+import { bagCounts, bagErrorText, bagLeftOut, bagStopDoubt, bagStopNext, bagStopText, oldSavesText } from '@/lib/bag'
 import { toastState } from '@/lib/toast'
 import { mountPage, settled } from './mountPage'
 
@@ -171,6 +171,25 @@ describe('the words for a bag', () => {
         expect(said, code).not.toMatch(/tools\.|_|\{/)
       }
     }
+  })
+
+  it.each(['en', 'fr'] as const)('says what to do next, by what stopped it, in %s', (lang) => {
+    i18n.global.locale.value = lang
+    const stop = (code: string, path = '') => new BagError(code, { path, stopped: { files: 1, at: null, mixed: false, resume_aside: false } })
+    const next = ['no_room', 'closing', 'unread', 'too_big', 'card'].map((code) => bagStopNext(stop(code)))
+    next.push(bagStopNext(stop('list_too_long', 'Config/favorites.txt')))
+    expect(new Set(next).size).toBe(6)
+    for (const said of next) {
+      expect(said).toContain(lang === 'fr' ? 'le même sac\u00a0: il reprend là où il s\'est arrêté.' : 'the same bag: it picks up where it stopped.')
+    }
+    expect(bagStopNext(stop('something new'))).toBe(bagStopNext(stop('card')))
+  })
+
+  it('takes nothing for stored after an error of the card at no save', () => {
+    const doubt = (code: string, at: typeof zelda | null, path = '') =>
+      bagStopDoubt(new BagError(code, { path, stopped: { files: 5, at, mixed: false, resume_aside: false } }))
+    expect([doubt('card', null), doubt('something new', null)]).toEqual([true, true])
+    expect([doubt('card', zelda), doubt('no_room', null), doubt('list_too_long', null, 'Config/recents.txt')]).toEqual([false, false, false])
   })
 
   it('names the list or the file at fault, and the room', () => {

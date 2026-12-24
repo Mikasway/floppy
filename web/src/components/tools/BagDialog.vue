@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { BagChanges, BagError } from '@/api/bag'
-import { bagCounts, bagLeftOut, bagStopText, oldSavesText } from '@/lib/bag'
+import { bagCounts, bagLeftOut, bagStopDoubt, bagStopNext, bagStopText, oldSavesText } from '@/lib/bag'
 import Button from '@/components/ui/Button.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Modal from '@/components/ui/Modal.vue'
@@ -40,10 +40,11 @@ function close() {
 
     <template v-if="props.step === 'stopped' && props.stop?.stopped">
       <ErrorNote>{{ bagStopText(props.stop) }}</ErrorNote>
-      <p class="text-sm">{{ $t('tools.bag.stoppedCount', props.stop.stopped.files) }}</p>
+      <p class="text-sm">{{ $t(bagStopDoubt(props.stop) ? 'tools.bag.stoppedWritten' : 'tools.bag.stoppedCount', props.stop.stopped.files) }}</p>
       <p class="text-sm">{{ $t(props.stop.stopped.mixed ? 'tools.bag.stoppedMixed' : 'tools.bag.stoppedRest') }}</p>
       <p v-if="props.stop.stopped.resume_aside" class="text-sm">{{ $t('tools.bag.stoppedResume') }}</p>
-      <p class="text-sm text-foreground/80">{{ $t('tools.bag.stoppedNext') }}</p>
+      <p v-if="!bagStopDoubt(props.stop)" class="text-sm">{{ $t('tools.bag.stoppedKept') }}</p>
+      <p class="text-sm">{{ bagStopNext(props.stop) }}</p>
     </template>
 
     <template v-if="props.step === 'preview' || props.step === 'done'">

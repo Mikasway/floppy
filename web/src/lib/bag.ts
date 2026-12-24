@@ -33,17 +33,28 @@ export function bagErrorText(e: unknown, step: BagStep): string {
   return t(`tools.bag.failed.${step}`)
 }
 
+/** What a bag stopped at, among what the page has words for. */
+function stopCause(e: BagError): string {
+  if (e.code === 'list_too_long' && listOf(e.path)) return e.code
+  return ['no_room', 'closing', 'unread', 'too_big'].includes(e.code) ? e.code : 'card'
+}
+
 /** Why a bag stopped on its way in, and at which save. */
 export function bagStopText(e: BagError): string {
   const { t } = i18n.global
   const at = e.stopped?.at
-  const list = listOf(e.path)
-  if (e.code === 'list_too_long' && list) return t(`tools.bag.listTooLong.${list}`)
-  const why = ['no_room', 'closing', 'unread', 'too_big'].includes(e.code) ? e.code : 'card'
+  const why = stopCause(e)
+  if (why === 'list_too_long') return t(`tools.bag.listTooLong.${listOf(e.path)}`)
   if (at) return t(`tools.bag.stoppedAt.${why}`, { name: at.name, platform: at.platform })
   // Of an error of the card, the console may only know that something was not stored.
   return t(`tools.bag.stoppedHere.${why}`, { path: e.path }, e.stopped?.files ?? 0)
 }
+
+/** What to do for the same bag to go on. */
+export const bagStopNext = (e: BagError) => i18n.global.t(`tools.bag.stoppedNext.${stopCause(e)}`)
+
+/** Whether what was written before, copies too, may not be stored: the card erred, and not at one save. */
+export const bagStopDoubt = (e: BagError) => stopCause(e) === 'card' && !e.stopped?.at
 
 /** Whether the page has a place that gives the old save of this game back. */
 const givenBackHere = (game: BagGame) => game.restorable && PLATFORM_TAGS.some((tag) => tag === game.platform)
