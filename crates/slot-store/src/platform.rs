@@ -74,7 +74,7 @@ impl Platform {
             Platform::Sms => "Master System",
             Platform::Gg => "Game Gear",
             Platform::NeoGeo => "Neo Geo",
-            Platform::Port => "Ports",
+            Platform::Port => "PortMaster",
             #[cfg(feature = "nds")]
             Platform::Nds => "Nintendo DS",
         }

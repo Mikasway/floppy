@@ -1642,6 +1642,3 @@ msgstr ""
 
 msgid "in Backups/saves"
 msgstr ""
-
-msgid "Ports"
-msgstr ""

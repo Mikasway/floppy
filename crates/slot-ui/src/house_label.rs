@@ -20,10 +20,12 @@ pub const DS_H: u32 = 1104;
 
 pub fn size(platform: Platform) -> (u32, u32) {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => (W, H),
+        Platform::Gba | Platform::Gbav => (W, H),
         #[cfg(feature = "nds")]
         Platform::Nds => (DS_W, DS_H),
         Platform::Ps1 => (GB_W, GB_W),
+        // 4:3, as the front of its CD case.
+        Platform::Port => (GB_W, 768),
         Platform::Snes => (W, H),
         Platform::Nes => (GB_W, GB_H),
         Platform::Psp => (W, H),

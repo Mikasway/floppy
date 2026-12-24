@@ -1643,6 +1643,3 @@ msgstr "La dernière progression manque"
 
 msgid "in Backups/saves"
 msgstr "dans Backups/saves"
-
-msgid "Ports"
-msgstr "Portages"

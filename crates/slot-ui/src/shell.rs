@@ -73,9 +73,6 @@ const GB_OVERSEAS_TITLES: &[(&str, Shell)] = &[
     ("POKEMON YEL", shell([0xe9, 0xa8, 0x26], Finish::Solid)),
 ];
 
-/// BASE OS's own dark cart: on it the console's name moulded in the shell is all but gone.
-const PORT_SHELL: Shell = shell([0x1b, 0x1b, 0x1e], Finish::Solid);
-
 const CRYSTAL: Shell = shell([0x86, 0xb9, 0xbf], Finish::Glitter);
 const KIRBY: Shell = shell([0xec, 0x94, 0xb4], Finish::Translucent);
 
@@ -87,8 +84,7 @@ pub fn shell_for(cart: &Cart) -> Shell {
         Platform::Gba | Platform::Gbav => gba_shell_for(&gba_code(cart)),
         #[cfg(feature = "nds")]
         Platform::Nds => gba_shell_for(""),
-        Platform::Ps1 | Platform::Psp => gba_shell_for(""),
-        Platform::Port => PORT_SHELL,
+        Platform::Ps1 | Platform::Psp | Platform::Port => gba_shell_for(""),
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             match crate::home::home_pick_labelled(cart.platform, &cart.stem, cart.label.as_deref()) {
                 Some((_, colour, true)) => shell(colour, Finish::Glitter),

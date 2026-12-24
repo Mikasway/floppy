@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use slot::label_cache::{
-    cache_path, fresh, label_art, learn_stamps, relearn_stamps, stale, Rebuild, SCREEN_FROM,
+    cache_path, cd_path, cd_print, fresh, label_art, learn_stamps, relearn_stamps, stale, Rebuild, SCREEN_FROM,
 };
 use slot_store::{Cart, Platform};
 use slot_ui::label_size;
@@ -581,4 +581,28 @@ fn a_psp_picture_sent_over_the_web_drops_its_cache() {
         !cached.exists(),
         "the sent picture's old cache is still served"
     );
+}
+
+#[test]
+fn a_pc_games_cd_is_printed_once_and_again_when_its_picture_changes() {
+    let d = tempfile::tempdir().unwrap();
+    let label = d.path().join("Labels/PORTS/Cave Story.png");
+    label_png(&label, 64, 48, [200, 40, 40]);
+    let cart = Cart {
+        platform: Platform::Port,
+        stem: "Cave Story".into(),
+        rom: "Games/PORTS/Cave Story.port".into(),
+        label: Some(label.clone()),
+        title: String::new(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    };
+    let first = cd_print(d.path(), &cart).unwrap();
+    assert_eq!(first.len(), (slot_ui::CD * slot_ui::CD * 4) as usize);
+    blank_keeping_stamp(&label);
+    assert_eq!(cd_print(d.path(), &cart), Some(first), "decoded again");
+    let segs = ["Labels", "PORTS", "Cave Story.png"].map(String::from);
+    assert!(slot::label_cache::forget_sent(d.path(), &segs));
+    assert!(!cd_path(d.path(), &cart).exists(), "the sent picture's old print is still served");
 }
