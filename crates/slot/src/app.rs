@@ -3268,7 +3268,9 @@ impl App {
     fn reload_synced(&mut self) {
         self.reload_server_edits();
         if let Some(root) = &self.root {
-            self.state.finished = read_slot_state(root).finished;
+            let disk = read_slot_state(root);
+            self.state.finished = disk.finished;
+            self.state.unread.finished = disk.unread.finished;
         }
         self.install_auto();
     }
@@ -13807,6 +13809,8 @@ impl App {
         let disk = read_slot_state(root);
         self.state.recents = disk.recents;
         self.state.favorites = disk.favorites;
+        self.state.unread.recents = disk.unread.recents;
+        self.state.unread.favorites = disk.unread.favorites;
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;

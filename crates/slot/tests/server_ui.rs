@@ -233,6 +233,36 @@ fn close_reloads_what_the_server_edited() {
 }
 
 #[test]
+fn after_the_reload_a_heart_taken_off_stays_off_though_the_boot_read_nothing() {
+    let (d, a) = on_shelf();
+    drop(a);
+    // The boot finds a list it cannot read: a folder is in its place.
+    let list = d.path().join("Config/favorites.txt");
+    std::fs::create_dir(&list).unwrap();
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    std::fs::remove_dir(&list).unwrap();
+    std::fs::write(&list, "gba/Emerald\ngba/Fusion\n").unwrap();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    paper(&mut a);
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    for _ in 0..4 {
+        if !matches!(a.phase(), Phase::Shelf) {
+            press(&mut a, Btn::B);
+        }
+    }
+    let stem = a.selected_stem().unwrap().to_string();
+    assert!(a.is_favorite(Platform::Gba, &stem));
+    a.apply(Action::Favorite);
+    a.flush_state();
+    let left = slot_store::read_slot_state(d.path()).favorites;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_ne!(left[0].stem, stem);
+}
+
+#[test]
 fn nothing_overwrites_the_servers_edits_during_a_session() {
     let (d, mut a) = on_shelf();
     a.set_server_net(net(&[free_port()]));

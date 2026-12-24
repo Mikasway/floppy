@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use crate::atomic::atomic_write;
 use crate::core::Core;
@@ -468,6 +467,16 @@ impl Blending {
     }
 }
 
+/// The lists of a `SlotState` that were on the card and could not be read. They may be short, so a
+/// write adds them to the card's and takes nothing off it. Goes with the lists it speaks of: whoever
+/// copies one from another state copies its mark too.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct UnreadLists {
+    pub recents: bool,
+    pub favorites: bool,
+    pub finished: bool,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SlotState {
     pub cart: Option<String>,
@@ -551,6 +560,7 @@ pub struct SlotState {
     pub favorites: Vec<Recent>,
     /// Games marked finished, drawn with a check on the shelf (`Config/finished.txt`).
     pub finished: Vec<Recent>,
+    pub unread: UnreadLists,
     pub shelf: Option<String>,
     pub shelf_cart: Option<Recent>,
     pub shelf_mode: ShelfMode,
@@ -844,6 +854,7 @@ impl Default for SlotState {
             recents: Vec::new(),
             favorites: Vec::new(),
             finished: Vec::new(),
+            unread: UnreadLists::default(),
             shelf: None,
             shelf_cart: None,
             shelf_mode: ShelfMode::All,
@@ -889,16 +900,12 @@ fn read_settings(root: &Path) -> Option<SlotState> {
 }
 
 fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
-    s.recents = read_list(root, RECENTS_FILE);
+    (s.recents, s.unread.recents) = read_list(root, RECENTS_FILE);
     s.recents.truncate(RECENTS_MAX);
-    s.favorites = read_list(root, FAVORITES_FILE);
-    s.finished = read_list(root, FINISHED_FILE);
+    (s.favorites, s.unread.favorites) = read_list(root, FAVORITES_FILE);
+    (s.finished, s.unread.finished) = read_list(root, FINISHED_FILE);
     s
 }
-
-/// The lists that were on the card and could not be read, since slot started: what is in memory for
-/// them may be short, so `write_list` takes nothing off the card's.
-static UNREAD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 /// The file's bytes, or none when there is no file.
 fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
@@ -909,19 +916,17 @@ fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     }
 }
 
-fn read_list(root: &Path, name: &str) -> Vec<Recent> {
-    let path = list_path(root, name);
-    let bytes = list_bytes(&path).unwrap_or_else(|e| {
-        eprintln!("slot: {name}: {e}");
-        let mut unread = UNREAD.lock().unwrap_or_else(|e| e.into_inner());
-        if !unread.contains(&path) {
-            unread.push(path);
-        }
-        None
-    });
+/// The list, and whether it was there and could not be read.
+fn read_list(root: &Path, name: &str) -> (Vec<Recent>, bool) {
     let mut list = Vec::new();
-    add_lines(&mut list, &bytes.unwrap_or_default());
-    list
+    match list_bytes(&list_path(root, name)) {
+        Ok(bytes) => add_lines(&mut list, &bytes.unwrap_or_default()),
+        Err(e) => {
+            eprintln!("slot: {name}: {e}");
+            return (list, true);
+        }
+    }
+    (list, false)
 }
 
 /// The file's games the list does not have yet. A line that is not UTF-8 is read as Latin-1, what a
@@ -939,9 +944,8 @@ fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
     }
 }
 
-fn write_list(root: &Path, name: &str, list: &[Recent]) -> std::io::Result<()> {
+fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io::Result<()> {
     let path = list_path(root, name);
-    let unread = UNREAD.lock().unwrap_or_else(|e| e.into_inner()).contains(&path);
     let mut list = list.to_vec();
     let old = match list_bytes(&path) {
         Ok(old) => Some(old.unwrap_or_default()),
@@ -1096,9 +1100,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     atomic_write(&state_path(root), text.as_bytes())?;
     // All three, even when one fails.
     [
-        write_list(root, RECENTS_FILE, &s.recents),
-        write_list(root, FAVORITES_FILE, &s.favorites),
-        write_list(root, FINISHED_FILE, &s.finished),
+        write_list(root, RECENTS_FILE, &s.recents, s.unread.recents),
+        write_list(root, FAVORITES_FILE, &s.favorites, s.unread.favorites),
+        write_list(root, FINISHED_FILE, &s.finished, s.unread.finished),
     ]
     .into_iter()
     .collect()
@@ -1382,6 +1386,7 @@ fn parse(text: &str) -> Option<SlotState> {
         recents: Vec::new(),
         favorites: Vec::new(),
         finished: Vec::new(),
+        unread: UnreadLists::default(),
         shelf,
         shelf_cart,
         shelf_mode: shelf_mode.unwrap_or(fallback.shelf_mode),

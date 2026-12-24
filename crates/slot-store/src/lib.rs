@@ -86,7 +86,7 @@ pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
     bezel_for_scale, bezel_scale, known_slot_state, legacy_turbo_off, read_slot_state,
     write_slot_state, Appearance, BatteryDisplay, BezelPick, Blending, KidMode, Language, Recent,
-    Scale, Shader, ShelfMode, SlotState,
+    Scale, Shader, ShelfMode, SlotState, UnreadLists,
     Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX,
     FF_SPEEDS, FF_SPEED_DEFAULT, KID_SHELF_ALL, LID_OFF_MIN, RECENTS_MAX, SATURATION_MAX,
     SUNLIGHT_MAX, VOLUME_MAX,

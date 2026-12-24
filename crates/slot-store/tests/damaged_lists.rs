@@ -125,3 +125,50 @@ fn the_last_favorite_goes_even_when_its_file_reads_no_more() {
     assert!(wrote.is_ok(), "{wrote:?}");
     assert_eq!(fs::read(&path).unwrap(), b"");
 }
+
+/// What was read while the three lists could not be.
+fn read_short(d: &tempfile::TempDir) -> SlotState {
+    let config = d.path().join("Config");
+    let names = ["recents.txt", "favorites.txt", "finished.txt"];
+    for name in names {
+        fs::rename(config.join(name), config.join(format!("{name}.aside"))).unwrap();
+        fs::create_dir(config.join(name)).unwrap();
+    }
+    let s = read_slot_state(d.path());
+    for name in names {
+        fs::remove_dir(config.join(name)).unwrap();
+        fs::rename(config.join(format!("{name}.aside")), config.join(name)).unwrap();
+    }
+    s
+}
+
+#[test]
+fn a_good_read_elsewhere_does_not_make_a_short_state_whole() {
+    let d = card(b"gba/Emerald\ngb/Tetris\n");
+    let mut s = read_short(&d);
+    // The web page reads the card for itself: the state above learns nothing from it.
+    assert_eq!(read_slot_state(d.path()).favorites.len(), 2);
+    s.toggle_favorite(Platform::Snes, "F-Zero");
+    s.toggle_finished(Platform::Snes, "F-Zero");
+    s.played(Platform::Snes, "F-Zero");
+    write_slot_state(d.path(), &s).unwrap();
+    let back = read_slot_state(d.path());
+    for list in [&back.recents, &back.favorites, &back.finished] {
+        for stem in ["Emerald", "Tetris", "F-Zero"] {
+            assert!(stems(list).contains(&stem), "{stem} lost: {list:?}");
+        }
+    }
+}
+
+#[test]
+fn a_game_taken_off_a_list_read_whole_again_stays_off() {
+    let d = card(b"gba/Emerald\ngb/Tetris\n");
+    read_short(&d);
+    let mut s = read_slot_state(d.path());
+    s.toggle_favorite(Platform::Gba, "Emerald");
+    s.toggle_finished(Platform::Gba, "Emerald");
+    write_slot_state(d.path(), &s).unwrap();
+    let back = read_slot_state(d.path());
+    assert_eq!(stems(&back.favorites), ["Tetris"]);
+    assert_eq!(stems(&back.finished), ["Tetris"]);
+}
