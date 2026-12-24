@@ -482,6 +482,12 @@ fn unreadable(path: &Path) -> Option<Unreadable> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o0)).unwrap();
     let held = Unreadable(path.to_path_buf(), was);
     let read = std::fs::read(path).is_ok() || std::fs::read_dir(path).is_ok();
+    if read {
+        // Not eprintln: that one is only shown when the test fails.
+        let mut err = std::io::stderr();
+        let path = path.display();
+        let _ = writeln!(err, "NOT PROVEN, this user reads everything: {path}");
+    }
     (!read).then_some(held)
 }
 
@@ -501,8 +507,8 @@ fn nothing_moves_while_not_read(locked: &str) {
         return;
     };
     let out = sync(a.path(), &ca, b.path(), &cb, false);
-    assert!(out.is_err(), "{out:?}");
     drop(held);
+    assert!(matches!(out, Err(Failure::Unread)), "{out:?}");
     assert_eq!(read(a.path(), TETRIS).unwrap(), b"start");
     assert_eq!(read(a.path(), "Saves/ATARI/Pong.sav"), None);
     assert_eq!(read(b.path(), "Saves/ATARI/Combat.sav"), None);
@@ -522,6 +528,41 @@ fn a_save_not_read_here_stops_the_sync_before_anything_moves() {
 #[test]
 fn a_folder_not_read_here_stops_the_sync_before_anything_moves() {
     nothing_moves_while_not_read("Saves/GB");
+}
+
+/// The save stops the sync, once both consoles have forgotten what was agreed for the list: taken
+/// away to mend it, it is not taken for a list that was emptied.
+#[test]
+fn a_list_and_a_save_not_read_together_lose_nothing() {
+    const LIST: &str = "Config/favorites.txt";
+    for a_calls in [true, false] {
+        let group = proto::random::<32>();
+        let (a, ca) = card(group, "aaaa0001");
+        let (b, cb) = card(group, "bbbb0002");
+        let t = now() - AGO;
+        write(a.path(), TETRIS, b"mine", t);
+        write(a.path(), LIST, b"gb/Tetris\n", t);
+        sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+
+        std::fs::remove_file(a.path().join(LIST)).unwrap();
+        std::fs::create_dir(a.path().join(LIST)).unwrap();
+        let Some(held) = unreadable(&a.path().join(TETRIS)) else {
+            return;
+        };
+        let out = sync(a.path(), &ca, b.path(), &cb, false);
+        drop(held);
+        assert!(matches!(out, Err(Failure::Unread)), "{out:?}");
+
+        std::fs::remove_dir(a.path().join(LIST)).unwrap();
+        match a_calls {
+            true => sync(a.path(), &ca, b.path(), &cb, false),
+            false => sync(b.path(), &cb, a.path(), &ca, false),
+        }
+        .unwrap();
+        for root in [a.path(), b.path()] {
+            assert_eq!(read(root, LIST).unwrap(), b"gb/Tetris\n", "{a_calls}");
+        }
+    }
 }
 
 /// The card takes both names for the same save.
