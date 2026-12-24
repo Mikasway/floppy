@@ -266,18 +266,30 @@ pub(super) fn receive_whole(
 ) -> Result<PathBuf, Refused> {
     let dest = resolve(root, segs)?;
     ports::refuse_write(root, &dest)?;
+    receive_then(root, body, measure, 0, |temp| finish(root, temp, &dest, segs))?;
+    Ok(dest)
+}
+
+/// Receives a whole file aside, then has `put` give it its place. `keep` bytes stay free.
+pub(super) fn receive_then(
+    root: &Path,
+    body: &mut Body,
+    measure: Measure,
+    keep: u64,
+    put: impl FnOnce(&Path) -> io::Result<()>,
+) -> Result<(), Refused> {
     let size = body.len();
     if measure(root).largest.is_some_and(|max| size > max) {
         return Err(too_big());
     }
     let claim = Claim::fresh(root).map_err(|e| write_failed(&e))?;
-    claim.reserve(root, size, measure, 0)?;
+    claim.reserve(root, size, measure, keep)?;
     let result = write_whole(&claim, size, body)
-        .and_then(|()| finish(root, claim.path(), &dest, segs).map_err(|e| write_failed(&e)));
+        .and_then(|()| put(claim.path()).map_err(|e| write_failed(&e)));
     if result.is_err() {
         let _ = fs::remove_file(claim.path());
     }
-    result.map(|()| dest)
+    result
 }
 
 fn write_whole(claim: &Claim, size: u64, body: &mut Body) -> Result<(), Refused> {

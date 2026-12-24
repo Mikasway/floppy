@@ -122,7 +122,7 @@ fn is(names: &[String], at: usize, name: &str) -> bool {
 
 /// The path from the root of the card, each name as the card has it: the page may write it in
 /// another case, and copies are looked for by name.
-fn as_stored(base: &Path, names: &[String]) -> io::Result<Vec<String>> {
+pub(super) fn as_stored(base: &Path, names: &[String]) -> io::Result<Vec<String>> {
     let mut at = base.to_path_buf();
     let mut out = Vec::new();
     for name in names {

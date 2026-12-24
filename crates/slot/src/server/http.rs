@@ -84,6 +84,8 @@ pub enum Reply {
     /// Plain text, made here and never stored.
     Text(String),
     File(PathBuf),
+    /// Opened when it was made, with its type: another may take its name before it is sent.
+    Opened(File, &'static str),
     Empty(u16),
     Headed(Vec<(String, String)>, Box<Reply>),
 }
@@ -390,6 +392,13 @@ fn write_reply(
         Reply::Empty(code) => {
             stream.write_all(head(code, "text/plain", 0, extra).as_bytes())?;
         }
+        Reply::Opened(mut file, ctype) => {
+            let size = file.metadata()?.len();
+            stream.write_all(head(200, ctype, size, extra).as_bytes())?;
+            if !head_only {
+                io::copy(&mut file, stream)?;
+            }
+        }
         Reply::File(path) => match File::open(&path).and_then(|f| f.metadata().map(|m| (f, m))) {
             Ok((mut f, m)) if m.is_file() => {
                 stream.write_all(head(200, mime(&path), m.len(), extra).as_bytes())?;
@@ -592,4 +601,17 @@ fn accept_loop(
         let _ = h.join();
     }
     super::sweep_uploads(&root);
+}
+
+/// What a page gets of `reply`.
+#[cfg(test)]
+pub(super) fn sent(reply: Reply) -> Vec<u8> {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let mut page = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (stream, _) = listener.accept().unwrap();
+    write_reply(&stream, &Arc::default(), reply, false).unwrap();
+    drop(stream);
+    let mut got = Vec::new();
+    page.read_to_end(&mut got).unwrap();
+    got
 }
