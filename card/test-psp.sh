@@ -243,6 +243,37 @@ play
 grep -qx "Save State = 10-196:10-192" "$CARD/Saves/PSP/SYSTEM/controls.ini" \
 	|| fail "no shortcuts without a [ControlMapping] section: $(cat "$CARD/Saves/PSP/SYSTEM/controls.ini")"
 
+# A power cut can leave a settings file empty on the card: the shipped one takes its place again,
+# with slot's shortcuts even though the marker says they were mapped once.
+setup
+play
+SYSTEM="$CARD/Saves/PSP/SYSTEM"
+[ -f "$SYSTEM/slot-shortcuts" ] || fail "the shortcuts were mapped and no marker says so"
+: > "$SYSTEM/ppsspp.ini"
+: > "$SYSTEM/controls.ini"
+play
+grep -qx shipped "$TMP/read.ini" || fail "an empty ppsspp.ini kept the shipped settings out"
+grep -qx shipped "$SYSTEM/controls.ini" || fail "an empty controls.ini kept the shipped one out"
+for key in "Save State = 10-196:10-192" "Load State = 10-196:10-193" "Fast-forward = 10-4010"; do
+	grep -qx "$key" "$SYSTEM/controls.ini" || fail "controls.ini came back without '$key': $(cat "$SYSTEM/controls.ini")"
+done
+# On a full card they cannot come back yet: nothing else may be written in the empty files (the
+# language, the filter, the shortcuts), or the shipped ones would stay out for good.
+mkdir -p "$CARD/Config" "$TMP/bin"
+echo "shader_ps1=lcd1x" > "$CARD/Config/slot.state"
+printf '#!/bin/sh\nfor to; do :; done\n: > "$to"\nexit 1\n' > "$TMP/bin/cp"
+chmod +x "$TMP/bin/cp"
+for f in ppsspp.ini controls.ini; do : > "$SYSTEM/$f"; done
+rm -f "$SYSTEM/slot-shortcuts"
+(PATH="$TMP/bin:$PATH"; play)
+for f in ppsspp.ini controls.ini; do
+	[ ! -s "$SYSTEM/$f" ] || fail "$f was written before the shipped one was back: $(cat "$SYSTEM/$f")"
+done
+rm -f "$TMP/bin/cp"
+play
+grep -qx shipped "$TMP/read.ini" || fail "the shipped ppsspp.ini did not come back once the card had room"
+grep -qx "Save State = 10-196:10-192" "$SYSTEM/controls.ini" || fail "the shortcuts did not come back once the card had room"
+
 # An earlier PPSSPP left a real memory stick on the console.
 setup
 mkdir -p "$VENDOR/PSP/SAVEDATA/OLD" "$VENDOR/PSP/SAVEDATA/BOTH" "$CARD/Saves/PSP/SAVEDATA/BOTH"

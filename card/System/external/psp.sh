@@ -85,12 +85,23 @@ link() {
 	ln -s "$STICK" "$1"
 }
 
+# unseeded F: a shipped settings file is not on the card yet, or a power cut left it empty there.
+# Until it is copied, nothing else is written in its place: it would keep the shipped one out.
+unseeded() {
+	[ ! -s "$STICK/SYSTEM/$1" ] && [ -s "$DIR/PSP/SYSTEM/$1" ]
+}
+
+# seed F: copies it whole. New controls get slot's shortcuts again, whatever the marker says.
+seed() {
+	cp "$DIR/PSP/SYSTEM/$1" "$STICK/SYSTEM/$1.new" || return 1
+	[ "$1" != controls.ini ] || rm -f "$STICK/SYSTEM/slot-shortcuts" || return 1
+	mv -f "$STICK/SYSTEM/$1.new" "$STICK/SYSTEM/$1"
+}
+
 memstick() {
 	mkdir -p "$STICK/SYSTEM" "$STICK/SAVEDATA" "$STICK/PPSSPP_STATE" || return 1
 	for f in ppsspp.ini controls.ini; do
-		[ -f "$STICK/SYSTEM/$f" ] || [ ! -f "$DIR/PSP/SYSTEM/$f" ] \
-			|| { cp "$DIR/PSP/SYSTEM/$f" "$STICK/SYSTEM/$f.new" && mv -f "$STICK/SYSTEM/$f.new" "$STICK/SYSTEM/$f"; } \
-			|| { rm -f "$STICK/SYSTEM/$f.new"; return 1; }
+		! unseeded "$f" || seed "$f" || { rm -f "$STICK/SYSTEM/$f.new"; return 1; }
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
 	# Once per card (the marker): on a read-only console the saves stay there too, and a save the
@@ -120,7 +131,7 @@ fi
 # PPSSPP, and Floppy's pause menu in it, speak the language picked in Floppy. Settings that are
 # shipped but could not be copied above are left for the next launch to copy.
 ini="$STICK/SYSTEM/ppsspp.ini"
-if [ -f "$ini" ] || [ ! -f "$DIR/PSP/SYSTEM/ppsspp.ini" ]; then
+if ! unseeded ppsspp.ini; then
 	sh "$SYS/external/psp-language.sh" "$SD/Config/slot.state" "$ini"
 fi
 
@@ -128,7 +139,7 @@ fi
 # PPSSPP writes its ini with a BOM, hence no ^ before [General].
 if [ -f "$ini" ]; then
 	if grep -q '^PauseMenuExitsEmulator' "$ini"; then
-		sed -i 's/^PauseMenuExitsEmulator = .*/PauseMenuExitsEmulator = True/' "$ini"
+		sed -i 's/^\(PauseMenuExitsEmulator = \)[A-Za-z]*/\1True/' "$ini"
 	else
 		sed -i '/\[General\]/a PauseMenuExitsEmulator = True' "$ini"
 	fi
@@ -165,7 +176,7 @@ hotkey() {
 		sed -i "/\[ControlMapping\]/a $1 = $2" "$keys"
 	fi
 }
-if [ -f "$keys" ] && [ ! -e "$mark" ] \
+if [ -f "$keys" ] && ! unseeded controls.ini && [ ! -e "$mark" ] \
 	&& hotkey "Save State" "10-196:10-192" && hotkey "Load State" "10-196:10-193" \
 	&& hotkey "Fast-forward" "10-4010"; then
 	echo "slot's shortcuts, mapped once: SELECT+R1, SELECT+L1, R2" > "$mark"
@@ -229,7 +240,7 @@ restore_game_filter() {
 	rm -f "$filter_pending"
 }
 restore_game_filter || echo "filter: could not restore previous settings"
-if [ -f "$ini" ]; then
+if [ -f "$ini" ] && ! unseeded ppsspp.ini; then
 	now="$(sed -n 's/^PostShader1 = //p' "$ini" | head -n 1)"
 	filter_ready=1
 	if [ -n "$game_filter" ]; then
