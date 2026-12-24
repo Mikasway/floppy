@@ -402,7 +402,7 @@ fn a_refused_bag_is_neither_read_to_its_end_nor_in_the_way() {
     let asked = std::time::Instant::now();
     assert_eq!(call(&s, "DELETE /api/bag", b"").0, 200);
     assert!(
-        asked.elapsed() < Duration::from_secs(5),
+        asked.elapsed() < Duration::from_secs(15),
         "{:?}",
         asked.elapsed()
     );

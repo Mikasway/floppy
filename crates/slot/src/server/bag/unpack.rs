@@ -138,7 +138,7 @@ pub struct Stopped {
     pub mixed: bool,
     /// Whether a state the game resumed from stays aside, though its save is the old one.
     pub resume_aside: bool,
-    pub why: Fault,
+    pub why: Box<Fault>,
 }
 
 impl Stopped {
@@ -211,7 +211,7 @@ pub fn apply(root: &Path, zip: &Path, bag: &Checked, stop: &AtomicBool) -> Resul
         at: None,
         mixed: false,
         resume_aside: false,
-        why,
+        why: Box::new(why),
     })?;
     carry_out(root, zip, plan, || stop.load(Ordering::SeqCst))
 }
@@ -227,7 +227,7 @@ fn carry_out(
         at,
         mixed: false,
         resume_aside: false,
-        why,
+        why: Box::new(why),
     };
     let mut archive = open(zip).map_err(|e| stopped(0, None, e.into()))?;
     if !plan.steps.is_empty() {
@@ -247,14 +247,11 @@ fn carry_out(
         let (now, rest) = steps.split_at(together.count());
         // But one of so many files that it is written in several goes.
         let begun = at.is_some() && at == last;
-        let told = |at: Option<Game>| {
-            let copied = |s: &Step| matches!(s, Step::Save { old: Some(_), .. });
-            at.map(|game| game.told(now.iter().any(copied), &mut Pages::of(root)))
-        };
+        let told = |at: Option<Game>, copied| at.map(|g| g.told(copied, &mut Pages::of(root)));
         if closing() {
             return Err(Stopped {
                 mixed: begun,
-                ..stopped(files, told(at), Fault::closing())
+                ..stopped(files, told(at, false), Fault::closing())
             });
         }
         let written = match first {
@@ -271,7 +268,7 @@ fn carry_out(
                 return Err(Stopped {
                     mixed: begun || e.left.mixed,
                     resume_aside: e.left.resume_aside,
-                    ..stopped(files, told(at), e.why)
+                    ..stopped(files, told(at, e.copied), e.why)
                 })
             }
         }
@@ -489,10 +486,12 @@ fn resumes(root: &Path, path: &str) -> io::Result<bool> {
     let Some(platform) = Platform::ALL.into_iter().find(|p| p.dir_name() == tag) else {
         return Ok(false);
     };
+    // A card drops the last dots of a folder's name, and lists it without.
+    let listed = stem.trim_end_matches('.');
     let mut any = false;
     for core in Core::ALL {
         if StateRing::new(root, platform, core, stem).has_resume() {
-            stored(root, &format!("States/{tag}/{}/{stem}", core.as_str()))?;
+            stored(root, &format!("States/{tag}/{}/{listed}", core.as_str()))?;
             any = true;
         }
     }
@@ -658,12 +657,17 @@ fn put_state(root: &Path, theirs: &SlotState) -> io::Result<usize> {
 struct Failed {
     why: Fault,
     left: Left,
+    /// Whether a copy of the old save was made.
+    copied: bool,
 }
 
 impl<E: Into<Fault>> From<E> for Failed {
     fn from(why: E) -> Failed {
-        let (why, left) = (why.into(), Left::default());
-        Failed { why, left }
+        Failed {
+            why: why.into(),
+            left: Left::default(),
+            copied: false,
+        }
     }
 }
 
@@ -731,7 +735,8 @@ fn put_game(root: &Path, archive: &mut Archive, saves: &[Step]) -> Result<usize,
     let (mut kept, mut begun) = (Vec::new(), Begun::default());
     if let Err(why) = write_game(root, archive, saves, &mut kept, &mut begun) {
         let left = begun.undo(root);
-        return Err(Failed { why, left });
+        let copied = !kept.is_empty();
+        return Err(Failed { why, left, copied });
     }
     for old in kept {
         purge(root, WEB, &old);
@@ -777,7 +782,8 @@ fn write_game(
     }
     for (item, path, there, was) in all {
         // Some cores keep the save in their states: resuming one would bring the old save back.
-        if item.size > 0 && resumes(root, path).map_err(|e| Fault::unread(path, &e))? {
+        if item.size > 0 {
+            resumes(root, path).map_err(|e| Fault::unread(path, &e))?;
             retire_resumes(root, path, &mut begun.retired)?;
         }
         let to = on_card(root, &there)?;
@@ -1475,8 +1481,8 @@ mod tests {
     fn a_write_that_fails_gives_the_resume_state_back() {
         let resume = "States/SNES/snes9x/Beta/resume.state";
         let card = Card::new(&[("Saves/SNES", b"")]);
-        let core = slot_store::Core::ALL.into_iter();
-        let core = core.filter(|c| c.runs(Platform::Snes)).next().unwrap();
+        let mut core = slot_store::Core::ALL.into_iter();
+        let core = core.find(|c| c.runs(Platform::Snes)).unwrap();
         let resume = resume.replace("snes9x", core.as_str());
         card.put(&resume, b"state");
         assert!(card
@@ -1698,8 +1704,49 @@ mod tests {
             at: None,
             mixed: left.mixed,
             resume_aside: left.resume_aside,
-            why: Fault::closing(),
+            why: Box::new(Fault::closing()),
         };
         assert_eq!(stopped.json()["resume_aside"], true);
+    }
+
+    /// The card drops the last dot of a folder, and lists it without.
+    #[cfg(windows)]
+    #[test]
+    fn a_game_whose_name_ends_in_a_dot_goes_with_its_resume_state() {
+        let sav = "Saves/NES/Super Mario Bros..sav";
+        let core = Core::ALL.into_iter().find(|c| c.runs(Platform::Nes));
+        let core = core.unwrap().as_str();
+        let resume = format!("States/NES/{core}/Super Mario Bros./resume.state");
+        let card = Card::new(&[(sav, b"old"), (&resume, b"state")]);
+        card.unpack(&bag(&[(sav, b"new")])).unwrap();
+        assert_eq!(card.has(sav), "new");
+        assert!(!card.root().join(&resume).exists());
+    }
+
+    #[test]
+    fn a_game_stopped_at_is_restorable_only_once_copied() {
+        let bag = bag(&[(SAV, b"new")]);
+        let restorable = |stopped: Stopped| stopped.json()["at"]["restorable"].clone();
+        let card = Card::new(&[(ROM, b"rom"), (SAV, b"old"), ("Backups", b"")]);
+        assert_eq!(restorable(card.unpack(&bag).unwrap_err()), false);
+        let card = Card::new(&[(ROM, b"rom"), (SAV, b"old")]);
+        let checked = check(&bag, &GO).unwrap();
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        let closed = carry_out(card.root(), &bag, steps, || true).unwrap_err();
+        assert_eq!(restorable(closed), false);
+        // Copied, then stopped: neither state can go aside, folders have both names.
+        card.put(&format!("{RESUME}/x"), b"");
+        card.put("States/GBA/mgba/Alpha/resume-before.state/x", b"");
+        assert_eq!(restorable(card.unpack(&bag).unwrap_err()), true);
+    }
+
+    /// One that does not answer as a file is not one that is absent.
+    #[test]
+    fn a_resume_state_that_cannot_go_aside_stops_the_game() {
+        let card = Card::new(&[(SAV, b"old")]);
+        card.put(&format!("{RESUME}/x"), b"");
+        card.put("States/GBA/mgba/Alpha/resume-before.state/x", b"");
+        assert_eq!(card.unpack(&bag(&[(SAV, b"new")])).unwrap_err().files, 0);
+        assert_eq!(card.has(SAV), "old");
     }
 }

@@ -70,9 +70,7 @@ pub fn accepts(path: &str) -> bool {
     }
     let left = |end: &&str| path.to_ascii_lowercase().ends_with(*end);
     match path.strip_prefix("Saves/") {
-        Some(rest) => {
-            !achievements(rest) && allowed(path) && !LEFTOVERS.iter().any(|end| left(end))
-        }
+        Some(rest) => !achievements(rest) && allowed(path) && !LEFTOVERS.iter().any(left),
         None => CONFIG_FILES.contains(&path),
     }
 }
