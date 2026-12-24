@@ -1,4 +1,4 @@
-use std::fs::File;
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
@@ -212,6 +212,11 @@ pub fn install(
         (part.clone(), name)
     };
 
+    // Before the last look at the folder: on a big game this takes a while.
+    let synced = OpenOptions::new().write(true).open(&source);
+    if synced.and_then(|file| file.sync_all()).is_err() {
+        return failed(CARD_FULL);
+    }
     if is_installed(&games, &final_name) {
         return Ok(Finished {
             outcome: Outcome::AlreadyInstalled,
@@ -235,9 +240,11 @@ pub fn install(
     if !same_device && free(&games) < size {
         return failed(CARD_FULL);
     }
-    if std::fs::rename(&source, games.join(&final_name)).is_err() {
+    let landed = games.join(&final_name);
+    if std::fs::rename(&source, &landed).is_err() {
         return failed(SAVE_FAILED);
     }
+    slot_store::sync_dir(&landed);
     let rom_stem = Path::new(&final_name)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned());

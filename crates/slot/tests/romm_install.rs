@@ -384,6 +384,24 @@ fn same_name_is_already_installed() {
 }
 
 #[test]
+fn a_game_already_there_in_other_letters_is_not_replaced() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let mine = d.path().join("Games/SNES/GAME.SFC");
+    std::fs::write(&mine, b"mine").unwrap();
+    let z = zip_of(&[("Game.sfc", b"theirs")]);
+    for api in [
+        Fake::new("snes", "Game.sfc", b"theirs".to_vec()),
+        Fake::new("sfam", "Pack.zip", z),
+    ] {
+        let done = run(d.path(), &api).unwrap();
+        assert_eq!(done.outcome, Outcome::AlreadyInstalled);
+        assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
+        assert!(temps_empty(d.path()));
+    }
+}
+
+#[test]
 fn zip_entry_with_parent_path_stays_in_the_folder() {
     let d = tempdir().unwrap();
     let z = zip_of(&[("../../evil.gba", b"evil")]);
