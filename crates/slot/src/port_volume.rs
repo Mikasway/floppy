@@ -145,7 +145,7 @@ impl Keys {
             return;
         }
         // Settings that cannot be read, now or when this began, would be replaced by the default
-        // ones, and a list by an empty one.
+        // ones. A list that cannot be read passes here: `write_slot_state` keeps the card's.
         let Some(mut state) = known_slot_state(root).filter(|s| Some(s) == self.saved.as_ref())
         else {
             eprintln!("slot: port volume: slot.state is not the one it was, left alone");

@@ -1,0 +1,84 @@
+//! Lists a PC or a damaged card left hard to read: nothing else in them may be lost.
+mod common;
+
+use std::fs;
+
+use common::tmp_root;
+use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
+
+fn stems(list: &[slot_store::Recent]) -> Vec<&str> {
+    list.iter().map(|r| r.stem.as_str()).collect()
+}
+
+/// A card whose settings are written, with these bytes for the three lists.
+fn card(bytes: &[u8]) -> tempfile::TempDir {
+    let d = tmp_root();
+    let clocked = SlotState {
+        clock_set: true,
+        ..SlotState::default()
+    };
+    write_slot_state(d.path(), &clocked).unwrap();
+    for name in ["recents.txt", "favorites.txt", "finished.txt"] {
+        fs::write(d.path().join("Config").join(name), bytes).unwrap();
+    }
+    d
+}
+
+#[test]
+fn a_line_that_is_not_utf8_costs_no_other_line() {
+    // As Notepad saves it in ANSI: 0xE9 alone is the é of Pokémon.
+    let d = card(b"gba/Emerald\r\ngb/Pok\xE9mon Rouge\r\ngbc/Zelda \xC3\xA9t\xC3\xA9\r\n");
+    let all = ["Emerald", "Pokémon Rouge", "Zelda été"];
+    let mut s = read_slot_state(d.path());
+    for list in [&s.recents, &s.favorites, &s.finished] {
+        assert_eq!(stems(list), all);
+    }
+    s.toggle_favorite(Platform::Snes, "F-Zero");
+    write_slot_state(d.path(), &s).unwrap();
+    let back = read_slot_state(d.path());
+    assert_eq!(stems(&back.favorites).len(), 4);
+    for stem in all.into_iter().chain(["F-Zero"]) {
+        assert!(stems(&back.favorites).contains(&stem), "{stem} lost: {:?}", back.favorites);
+    }
+    assert_eq!(stems(&back.recents), all);
+    assert_eq!(stems(&back.finished), all);
+}
+
+#[test]
+fn a_list_that_could_not_be_read_is_never_written_over() {
+    let d = card(b"gba/Emerald\ngb/Tetris\n");
+    let (path, aside) = (d.path().join("Config/favorites.txt"), d.path().join("aside"));
+    // A read that fails otherwise than for want of the file: a folder is in its place.
+    fs::rename(&path, &aside).unwrap();
+    fs::create_dir(&path).unwrap();
+    let mut s = read_slot_state(d.path());
+    assert!(s.clock_set && s.favorites.is_empty());
+    fs::remove_dir(&path).unwrap();
+    fs::rename(&aside, &path).unwrap();
+    // The card reads again, and what is known of the list is that it is empty.
+    write_slot_state(d.path(), &s).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"gba/Emerald\ngb/Tetris\n");
+    // As the game goes on: a heart, then more writes from the same state.
+    s.toggle_favorite(Platform::Snes, "F-Zero");
+    for _ in 0..2 {
+        write_slot_state(d.path(), &s).unwrap();
+        let back = read_slot_state(d.path());
+        for stem in ["Emerald", "Tetris", "F-Zero"] {
+            assert!(stems(&back.favorites).contains(&stem), "{stem} lost: {:?}", back.favorites);
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_list_does_not_hold_the_others_back() {
+    let d = card(b"gba/Emerald\n");
+    let path = d.path().join("Config/recents.txt");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let mut s = read_slot_state(d.path());
+    s.played(Platform::Gb, "Tetris");
+    s.toggle_favorite(Platform::Gb, "Tetris");
+    assert!(write_slot_state(d.path(), &s).is_err(), "a list was not written and nothing says so");
+    assert!(path.is_dir());
+    assert_eq!(stems(&read_slot_state(d.path()).favorites).len(), 2);
+}

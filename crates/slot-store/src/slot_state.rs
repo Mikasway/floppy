@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use crate::atomic::atomic_write;
 use crate::core::Core;
@@ -895,24 +896,66 @@ fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
     s
 }
 
-fn read_list(root: &Path, name: &str) -> Vec<Recent> {
-    let text = std::fs::read_to_string(list_path(root, name)).unwrap_or_default();
-    let mut list: Vec<Recent> = Vec::new();
-    for r in text.lines().filter_map(recent_value) {
-        if !list.contains(&r) {
-            list.push(r);
-        }
+/// The lists that were on the card and could not be read, since slot started: what is in memory for
+/// them may be short, so `write_list` takes nothing off the card's.
+static UNREAD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// The file's bytes, or none when there is no file.
+fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
     }
+}
+
+fn read_list(root: &Path, name: &str) -> Vec<Recent> {
+    let path = list_path(root, name);
+    let bytes = list_bytes(&path).unwrap_or_else(|e| {
+        eprintln!("slot: {name}: {e}");
+        let mut unread = UNREAD.lock().unwrap_or_else(|e| e.into_inner());
+        if !unread.contains(&path) {
+            unread.push(path);
+        }
+        None
+    });
+    let mut list = Vec::new();
+    add_lines(&mut list, &bytes.unwrap_or_default());
     list
 }
 
+/// The file's games the list does not have yet. A line that is not UTF-8 is read as Latin-1, what a
+/// PC's editor leaves when it saves in ANSI: its accents come back, and no other line is lost.
+fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
+    for line in bytes.split(|b| *b == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let game = match std::str::from_utf8(line) {
+            Ok(text) => recent_value(text),
+            Err(_) => recent_value(&line.iter().map(|b| *b as char).collect::<String>()),
+        };
+        if let Some(r) = game.filter(|r| !list.contains(r)) {
+            list.push(r);
+        }
+    }
+}
+
 fn write_list(root: &Path, name: &str, list: &[Recent]) -> std::io::Result<()> {
+    let path = list_path(root, name);
+    let old = match list_bytes(&path) {
+        Ok(old) => old,
+        // Nothing to say, and what is there is not known.
+        Err(_) if list.is_empty() => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let mut list = list.to_vec();
+    if UNREAD.lock().unwrap_or_else(|e| e.into_inner()).contains(&path) {
+        add_lines(&mut list, old.as_deref().unwrap_or_default());
+    }
     let text: String = list
         .iter()
         .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
         .collect();
-    let path = list_path(root, name);
-    if std::fs::read(&path).map_or(text.is_empty(), |old| old == text.as_bytes()) {
+    if old.map_or(text.is_empty(), |old| old == text.as_bytes()) {
         return Ok(());
     }
     atomic_write(&path, text.as_bytes())
@@ -1048,9 +1091,14 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     ));
     text.push_str(&format!("gba_video={}\n", s.gba_video as u8));
     atomic_write(&state_path(root), text.as_bytes())?;
-    write_list(root, RECENTS_FILE, &s.recents)?;
-    write_list(root, FAVORITES_FILE, &s.favorites)?;
-    write_list(root, FINISHED_FILE, &s.finished)
+    // All three, even when one fails.
+    [
+        write_list(root, RECENTS_FILE, &s.recents),
+        write_list(root, FAVORITES_FILE, &s.favorites),
+        write_list(root, FINISHED_FILE, &s.finished),
+    ]
+    .into_iter()
+    .collect()
 }
 
 fn auto_load_value(value: &str) -> Option<(bool, bool)> {
