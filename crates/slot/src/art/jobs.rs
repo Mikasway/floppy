@@ -174,6 +174,10 @@ fn label_for(
             return Ok(Some(png));
         }
     }
+    // The index lists handheld games only, and a disc would be read whole to look there.
+    if cart.platform.is_console() {
+        return Ok(None);
+    }
     let Ok(crc) = rom::cached_crc(root, &cart.rom) else {
         return Ok(None);
     };
@@ -1360,6 +1364,31 @@ mod blocked_tests {
             &mut fetch,
         );
         assert!(asked.get() > 0);
+    }
+
+    #[test]
+    fn a_home_console_game_the_set_does_not_know_is_not_read_whole() {
+        let _alone = floppy_set::alone_with_the_set();
+        let index = ArtIndex::parse("{}").expect("empty index");
+        for (platform, hashed) in [
+            (Platform::Ps1, false),
+            (Platform::Psp, false),
+            (Platform::NeoGeo, false),
+            (Platform::Gba, true),
+        ] {
+            let d = tempfile::tempdir().unwrap();
+            let mut cart = disc("Game");
+            cart.platform = platform;
+            cart.rom = d.path().join("game");
+            std::fs::write(&cart.rom, b"rom").unwrap();
+            let made = label_for(d.path(), &cart, Kind::Real, &index, &mut |_| {
+                Err(UpdateFail::Download)
+            });
+            assert!(matches!(made, Ok(None)));
+            // Every hash is kept there.
+            let kept = d.path().join("Cache/art/crc.txt").exists();
+            assert_eq!(kept, hashed, "{platform:?}");
+        }
     }
 
     #[test]
