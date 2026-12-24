@@ -14110,7 +14110,7 @@ impl App {
         eprintln!("slot: romm: settings not saved: {why}");
         match self.phase {
             Phase::RommPair => self.pair_screen = PairScreen::Failed(PairFail::NotSaved),
-            Phase::QuickMenu { .. } if self.update.is_none() => {
+            Phase::Shelf | Phase::QuickMenu { .. } if self.update.is_none() => {
                 self.set_update(Some(UpdateState::Notice(NetNotice::RommNotSaved)));
             }
             _ => {}
@@ -14126,13 +14126,14 @@ impl App {
     }
 
     fn start_pairing(&mut self) {
+        self.phase = Phase::RommPair;
         if let Some(root) = &self.root {
-            if self.romm.save(root).is_ok() {
-                self.romm = crate::romm::RommConf::load(root);
+            if let Err(e) = self.romm.save(root) {
+                return self.romm_not_saved(&e);
             }
+            self.romm = crate::romm::RommConf::load(root);
         }
         self.pair_screen = PairScreen::Starting;
-        self.phase = Phase::RommPair;
         self.romm_jobs.ask(RommJob::Pair(self.romm.clone()));
     }
 

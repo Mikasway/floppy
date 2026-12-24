@@ -232,6 +232,8 @@ fn pairing(a: &mut App) -> Script {
     let script = Script::default();
     a.set_romm_jobs(Box::new(script.clone()));
     a.romm.server = "romm.example.com".into();
+    // Drawing one needs /dev/urandom, which a Windows host lacks.
+    a.romm.client_id = "c1".into();
     open_at(a, QuickRow::RommPair);
     press(a, Btn::A);
     script
@@ -353,8 +355,49 @@ fn a_pairing_that_cannot_be_written_is_not_made_and_says_so() {
 }
 
 #[test]
+fn pairing_does_not_start_until_the_settings_are_written() {
+    let (d, mut a) = booted();
+    let script = scripted(&mut a);
+    a.romm.server = "romm.example.com".into();
+    a.romm.client_id = "c1".into();
+    let conf = d.path().join("Config/romm.conf");
+    std::fs::create_dir_all(&conf).unwrap();
+    open_at(&mut a, QuickRow::RommPair);
+    press(&mut a, Btn::A);
+    assert!(script.asked.lock().unwrap().is_empty());
+    assert_eq!(texts(&a), ["Pairing", "was not saved"]);
+    std::fs::remove_dir(&conf).unwrap();
+    press(&mut a, Btn::A);
+    assert!(matches!(
+        script.asked.lock().unwrap().as_slice(),
+        [RommJob::Pair(_)]
+    ));
+    assert_eq!(texts(&a), ["Connecting"]);
+}
+
+#[test]
+fn a_late_pairing_that_cannot_be_written_says_so_on_the_shelf() {
+    let (d, mut a) = booted();
+    let script = pairing(&mut a);
+    press(&mut a, Btn::B);
+    for _ in 0..4 {
+        if a.quick_menu().is_some() {
+            press(&mut a, Btn::B);
+        }
+    }
+    assert!(matches!(a.phase(), Phase::Shelf));
+    script.events.lock().unwrap().push(RommEvent::Paired {
+        token: "late\n".into(),
+        device_id: "dev-7".into(),
+    });
+    pump(&mut a);
+    assert!(!RommConf::load(d.path()).paired());
+    assert_eq!(a.update_text().unwrap().0, "RomM settings not saved");
+}
+
+#[test]
 fn a_late_pairing_that_cannot_be_written_says_so_in_the_menu() {
-    let (_d, mut a) = booted();
+    let (d, mut a) = booted();
     let script = pairing(&mut a);
     press(&mut a, Btn::B);
     script.events.lock().unwrap().push(RommEvent::Paired {
@@ -363,6 +406,7 @@ fn a_late_pairing_that_cannot_be_written_says_so_in_the_menu() {
     });
     pump(&mut a);
     assert!(!a.romm.paired());
+    assert!(!RommConf::load(d.path()).paired());
     assert_eq!(a.update_text().unwrap().0, "RomM settings not saved");
 }
 
