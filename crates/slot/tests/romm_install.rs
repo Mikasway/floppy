@@ -224,6 +224,115 @@ fn zip_with_no_rom_fails() {
 }
 
 #[test]
+fn a_neo_geo_zip_is_the_game_and_is_kept_as_it_is() {
+    let z = zip_of(&[("201-p1.p1", b"program"), ("201-c1.c1", b"sprites")]);
+    for (slug, bytes) in [("neogeomvs", z), ("neogeoaes", b"never opened".to_vec())] {
+        let d = tempdir().unwrap();
+        let done = run(d.path(), &Fake::new(slug, "mslug.zip", bytes.clone())).unwrap();
+        assert_eq!(done.outcome, Outcome::Done);
+        assert_eq!(done.stem.as_deref(), Some("mslug"));
+        let landed = std::fs::read(d.path().join("Games/NEOGEO/mslug.zip"));
+        assert_eq!(landed.unwrap(), bytes);
+    }
+}
+
+#[test]
+fn the_neo_geo_system_files_are_not_games() {
+    for name in ["neogeo.zip", "AES.zip"] {
+        let d = tempdir().unwrap();
+        let api = Fake::new("neogeomvs", name, b"x".to_vec());
+        assert_eq!(failed_with(run(d.path(), &api)), "Unsupported file type");
+        assert!(api.asked.lock().unwrap().is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn a_zip_inside_a_zip_is_not_a_game() {
+    let inner = zip_of(&[("Game.gba", b"rom")]);
+    let d = tempdir().unwrap();
+    let z = zip_of(&[("Game.zip", &inner)]);
+    let reason = failed_with(run(d.path(), &Fake::new("gba", "Pack.zip", z)));
+    assert_eq!(reason, "Zip holds no playable ROM");
+
+    let z = zip_of(&[("Extra.zip", &inner), ("Game.gba", b"rom")]);
+    let done = run(d.path(), &Fake::new("gba", "Pack.zip", z)).unwrap();
+    assert_eq!(done.stem.as_deref(), Some("Game"));
+}
+
+#[test]
+fn a_zipped_disc_installs_unpacked() {
+    for (slug, dir, name) in [
+        ("psx", "Games/PS1", "Game.chd"),
+        ("psp", "Games/PSP", "Game.iso"),
+    ] {
+        let d = tempdir().unwrap();
+        let z = zip_of(&[("readme.txt", b"hi"), (name, b"disc")]);
+        let done = run(d.path(), &Fake::new(slug, "Pack.zip", z)).unwrap();
+        assert_eq!(done.outcome, Outcome::Done, "{slug}");
+        let landed = std::fs::read(d.path().join(dir).join(name));
+        assert_eq!(landed.unwrap(), b"disc", "{slug}");
+    }
+}
+
+const MULTI_FILE: &str = "Multi-file ROMs are not supported";
+
+#[test]
+fn a_cue_alone_is_refused() {
+    let d = tempdir().unwrap();
+    let api = Fake::new("psx", "Game.cue", b"x".to_vec());
+    assert_eq!(failed_with(run(d.path(), &api)), MULTI_FILE);
+    assert!(api.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_m3u_alone_is_refused() {
+    let d = tempdir().unwrap();
+    let api = Fake::new("psx", "Game.M3U", b"x".to_vec());
+    assert_eq!(failed_with(run(d.path(), &api)), MULTI_FILE);
+    assert!(api.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_zip_of_a_cue_and_its_track_is_refused() {
+    let d = tempdir().unwrap();
+    let z = zip_of(&[("Game.cue", b"sheet"), ("Game.bin", b"track")]);
+    let reason = failed_with(run(d.path(), &Fake::new("psx", "Pack.zip", z)));
+    assert_eq!(reason, MULTI_FILE);
+    assert!(!d.path().join("Games/PS1/Game.cue").exists());
+    assert!(temps_empty(d.path()));
+}
+
+/// A zip of `count` empty files, then the game.
+fn crowded(count: usize) -> Vec<u8> {
+    let names: Vec<String> = (0..count).map(|n| format!("{n}.txt")).collect();
+    let mut entries: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b""[..])).collect();
+    entries.push(("Game.gba", b"rom"));
+    zip_of(&entries)
+}
+
+#[test]
+fn a_zip_holds_4096_files_at_most() {
+    let d = tempdir().unwrap();
+    let reason = failed_with(run(d.path(), &Fake::new("gba", "P.zip", crowded(4096))));
+    assert_eq!(reason, "Zip holds too many files");
+    assert!(temps_empty(d.path()));
+    let done = run(d.path(), &Fake::new("gba", "P.zip", crowded(4095))).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+}
+
+#[test]
+fn a_zip_with_a_comment_installs() {
+    let d = tempdir().unwrap();
+    let mut z = zip_of(&[("Game.gba", b"rom")]);
+    let comment = b"TORRENTZIPPED-0A1B2C3D";
+    let at = z.len() - 2;
+    z[at..].copy_from_slice(&(comment.len() as u16).to_le_bytes());
+    z.extend_from_slice(comment);
+    let done = run(d.path(), &Fake::new("gba", "Pack.zip", z)).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+}
+
+#[test]
 fn seven_z_fails() {
     let d = tempdir().unwrap();
     let reason = failed_with(run(d.path(), &Fake::new("gba", "Pack.7z", b"x".to_vec())));

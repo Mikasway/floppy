@@ -4,10 +4,12 @@ use std::io::{Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use slot_store::archive::is_zip;
 use slot_store::Platform;
 
 use super::api::{Api, ApiError, Cancel, Install, Outcome};
 use super::platforms::{target, Target};
+use super::zip_list::{self, Refused};
 
 pub const TEMP_DIR: &str = "Cache/romm";
 
@@ -16,6 +18,8 @@ const CARD_FULL: &str = "Card is full";
 pub(super) const TOO_BIG: &str = "Game is too big";
 const SAVE_FAILED: &str = "Could not save the game";
 const UNSUPPORTED_FILE: &str = "Unsupported file type";
+const MULTI_FILE: &str = "Multi-file ROMs are not supported";
+const BAD_ZIP: &str = "Zip could not be read";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finished {
@@ -106,6 +110,12 @@ fn temp_stem(id: &str) -> String {
     }
 }
 
+/// A PlayStation cue or m3u only names the files the game is in.
+fn names_others(platform: Platform, name: &str) -> bool {
+    let ext = Path::new(name).extension().unwrap_or_default();
+    platform == Platform::Ps1 && ["cue", "m3u"].iter().any(|e| ext.eq_ignore_ascii_case(e))
+}
+
 fn is_installed(dir: &Path, name: &str) -> bool {
     std::fs::read_dir(dir).is_ok_and(|entries| {
         entries
@@ -143,7 +153,7 @@ pub fn install(
     };
     let platform = target.platform;
     if req.file_ids.len() > 1 {
-        return failed("Multi-file ROMs are not supported");
+        return failed(MULTI_FILE);
     }
     let fs_name = match req.file_ids.as_slice() {
         [id] => rom.files.iter().find(|file| file.id == *id),
@@ -154,14 +164,16 @@ pub fn install(
     if name.is_empty() {
         return failed(UNSUPPORTED_FILE);
     }
-    let is_zip = Path::new(&name)
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-    if !is_zip && !platform.accepts(Path::new(&name)) {
+    // A Neo Geo zip is the game itself.
+    let packed = is_zip(Path::new(&name)) && platform != Platform::NeoGeo;
+    if !packed && !platform.accepts(Path::new(&name)) {
         return failed(UNSUPPORTED_FILE);
     }
+    if names_others(platform, &name) {
+        return failed(MULTI_FILE);
+    }
     let games = root.join("Games").join(platform.dir_name());
-    if !is_zip && is_installed(&games, &name) {
+    if !packed && is_installed(&games, &name) {
         return Ok(Finished {
             outcome: Outcome::AlreadyInstalled,
             stem: None,
@@ -186,7 +198,7 @@ pub fn install(
     }
     let compressed = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
 
-    let (source, final_name) = if is_zip {
+    let (source, final_name) = if packed {
         let inner = match unpack(&part, &unpacked, target, compressed, root, free, cancel) {
             Ok(inner) => inner,
             Err(result) => return result,
@@ -241,8 +253,10 @@ fn unpack(
     free: fn(&Path) -> u64,
     cancel: &Cancel,
 ) -> Result<String, Result<Finished, Stopped>> {
-    let file = File::open(part).map_err(|_| failed("Zip could not be read"))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|_| failed("Zip could not be read"))?;
+    let mut archive = zip_list::open(part).map_err(|refused| match refused {
+        Refused::Unreadable => failed(BAD_ZIP),
+        Refused::TooMany => failed("Zip holds too many files"),
+    })?;
     let mut found: Vec<(usize, String)> = Vec::new();
     for index in 0..archive.len() {
         let Ok(entry) = archive.by_index_raw(index) else {
@@ -252,7 +266,8 @@ fn unpack(
             continue;
         }
         let name = base_name(entry.name());
-        if !name.is_empty() && target.platform.accepts(Path::new(&name)) {
+        let path = Path::new(&name);
+        if !name.is_empty() && !is_zip(path) && target.platform.accepts(path) {
             found.push((index, name));
         }
     }
@@ -261,9 +276,12 @@ fn unpack(
         1 => found.remove(0),
         _ => return Err(failed("Zip holds more than one ROM")),
     };
+    if names_others(target.platform, &name) {
+        return Err(failed(MULTI_FILE));
+    }
     let mut entry = archive
         .by_index(index)
-        .map_err(|_| failed("Zip could not be read"))?;
+        .map_err(|_| failed(BAD_ZIP))?;
     let mut left = entry.size();
     if left > target.max {
         return Err(failed(TOO_BIG));
@@ -279,14 +297,14 @@ fn unpack(
         }
         let n = entry
             .read(&mut buf)
-            .map_err(|_| failed("Zip could not be read"))?;
+            .map_err(|_| failed(BAD_ZIP))?;
         if n == 0 {
             break;
         }
         // The room was checked for the size the zip announces: not one byte more is written.
         left = left
             .checked_sub(n as u64)
-            .ok_or_else(|| failed("Zip could not be read"))?;
+            .ok_or_else(|| failed(BAD_ZIP))?;
         out.write_all(&buf[..n]).map_err(|_| failed(CARD_FULL))?;
     }
     out.flush().map_err(|_| failed(CARD_FULL))?;
