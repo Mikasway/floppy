@@ -1107,6 +1107,11 @@ pub struct FaceWant {
     pub on_screen: bool,
 }
 
+/// A list to look every cart up in: as a `Vec`, a long one is gone through once a cart.
+fn game_set(list: &[Recent]) -> HashSet<(Platform, &str)> {
+    list.iter().map(|r| (r.platform, r.stem.as_str())).collect()
+}
+
 fn retain_headers(carts: &[Cart]) {
     let roms: Vec<std::path::PathBuf> = carts.iter().map(|c| c.rom.clone()).collect();
     slot_store::header_index::retain(&roms);
@@ -4258,10 +4263,11 @@ impl App {
 
     /// Hearts the favorites and checks the finished games, on every shelf.
     fn mark_hearts(&mut self) {
-        let state = &self.state;
+        let favorites = game_set(&self.state.favorites);
+        let finished = game_set(&self.state.finished);
         for (_, shelf) in &mut self.shelves {
-            shelf.mark_hearted(|c| state.is_favorite(c.platform, &c.stem));
-            shelf.mark_finished(|c| state.is_finished(c.platform, &c.stem));
+            shelf.mark_hearted(|c| favorites.contains(&(c.platform, c.stem.as_str())));
+            shelf.mark_finished(|c| finished.contains(&(c.platform, c.stem.as_str())));
         }
     }
 
@@ -4392,11 +4398,8 @@ impl App {
         let (Rack::Of(_), shelf) = &self.shelves[self.shelf_at] else {
             return None;
         };
-        let done = shelf
-            .carts
-            .iter()
-            .filter(|c| self.state.is_finished(c.platform, &c.stem))
-            .count();
+        // Asked at every frame: the marks `mark_hearts` left, not the list again.
+        let done = shelf.finished_count();
         (done > 0).then_some((done, shelf.carts.len()))
     }
 
@@ -8868,9 +8871,10 @@ impl App {
     }
 
     fn restock_favorites(&mut self) {
+        let favorites = game_set(&self.state.favorites);
         let mut carts: Vec<Cart> = self
             .carts()
-            .filter(|c| self.state.is_favorite(c.platform, &c.stem))
+            .filter(|c| favorites.contains(&(c.platform, c.stem.as_str())))
             .cloned()
             .collect();
         carts.sort_by(|a, b| {

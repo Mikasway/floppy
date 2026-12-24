@@ -228,6 +228,10 @@ impl Shelf {
         self.finished = self.carts.iter().map(finished).collect();
     }
 
+    pub fn finished_count(&self) -> usize {
+        self.finished.iter().filter(|f| **f).count()
+    }
+
     pub fn set_shadow(&mut self, face: TexId) {
         self.shadow = Some(face);
     }

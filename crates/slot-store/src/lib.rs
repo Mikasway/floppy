@@ -30,6 +30,7 @@ mod neo_geo;
 #[cfg(feature = "nds")]
 mod nds_header;
 pub mod overlay;
+pub mod plain_file;
 mod platform;
 mod port;
 mod ring;
