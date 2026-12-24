@@ -12,7 +12,7 @@ nds = []
 unicode-normalization.workspace = true
 zip.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
 [dev-dependencies]

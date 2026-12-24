@@ -92,7 +92,7 @@ pub mod liner;
 pub mod palette;
 mod pixel_brand;
 mod pixel_icon;
-pub mod plain_file;
+pub use slot_store::plain_file;
 mod sticker;
 mod pixel_sticker;
 pub mod sticker_curl;
