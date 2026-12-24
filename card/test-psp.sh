@@ -324,6 +324,37 @@ play
 	|| fail "a save that could not be moved was not tried again"
 [ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once every console save is on the card"
 
+# The console's storage fails to be read once and does not name every save: those left out are not
+# taken for merged, and come over at the next launch.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/SEEN" "$VENDOR/PSP/SAVEDATA/UNSEEN" "$TMP/bin"
+echo seen > "$VENDOR/PSP/SAVEDATA/SEEN/DATA.BIN"
+echo unseen > "$VENDOR/PSP/SAVEDATA/UNSEEN/DATA.BIN"
+printf '#!/bin/sh\n%s "$@" | grep -v UNSEEN\nexit 1\n' "$(command -v find)" > "$TMP/bin/find"
+chmod +x "$TMP/bin/find"
+(PATH="$TMP/bin:$PATH"; play)
+rm -f "$TMP/bin/find"
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/SEEN/DATA.BIN" 2>/dev/null)" = seen ] || fail "a save that could be read did not reach the card"
+[ ! -e "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a console that could not be read whole was marked as merged"
+grep -q "some saves stayed in $VENDOR/PSP" "$TMP/out.log" || fail "the log does not say the console could not be read whole"
+play
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/UNSEEN/DATA.BIN" 2>/dev/null)" = unseen ] || fail "a save missed by a failed read was not tried again"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once the console was read whole"
+
+# A folder on the card has the name of a console save: it is left alone, and the save waits.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/FOLDER" "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN"
+echo console > "$VENDOR/PSP/SAVEDATA/FOLDER/DATA.BIN"
+echo card > "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN/KEEP"
+play
+[ "$(ls "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN")" = KEEP ] || fail "a console save was written in a folder of the card"
+[ "$(cat "$VENDOR/PSP/SAVEDATA/FOLDER/DATA.BIN" 2>/dev/null)" = console ] || fail "a save a folder kept off the card was taken off the console"
+[ ! -e "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a save a folder kept off the card was marked as merged"
+rm -rf "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN"
+play
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN" 2>/dev/null)" = console ] || fail "a save a folder kept off the card was not tried again"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once the folder was gone and the save on the card"
+
 # A card that fills up while a console save is copied to it: the piece written is not taken for the
 # save, which comes over whole once the card has room. mv is cut short too, as it copies from one
 # storage to another.

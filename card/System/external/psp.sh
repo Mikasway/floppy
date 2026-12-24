@@ -130,18 +130,19 @@ memstick() {
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
 	# Once per card (the marker): on a read-only console the saves stay there too, and a save the
 	# player deletes later on the card must not come back. The marker waits until every save
-	# left on the console is also on the card: one that could not be moved (card full...) is
-	# tried again next time. Never stops the link below.
+	# left on the console is also on the card, as a file: one that could not be moved (card full,
+	# a folder in its place...) or a console that could not be read whole is tried again next
+	# time. Never stops the link below.
 	vmark="$STICK/SYSTEM/vendor-merged"
 	if [ ! -e "$vmark" ] && [ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ]; then
 		merge "$VENDOR/PSP"
-		missing="$( (cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*') | while IFS= read -r f; do
-			[ -e "$STICK/$f" ] || echo "$f"
-		done)"
-		if [ -n "$missing" ]; then
-			echo "memory stick: some saves stayed in $VENDOR/PSP, tried again next time"
-		else
+		if left="$(cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*')" \
+			&& [ -z "$(printf '%s\n' "$left" | while IFS= read -r f; do
+				[ -f "$STICK/$f" ] || echo "$f"
+			done)" ]; then
 			date '+%F %T' > "$vmark"
+		else
+			echo "memory stick: some saves stayed in $VENDOR/PSP, tried again next time"
 		fi
 	fi
 	link "$XDGH/ppsspp/PSP"
