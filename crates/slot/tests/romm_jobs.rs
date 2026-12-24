@@ -1043,6 +1043,80 @@ fn a_size_refusal_waits_for_the_next_tick_to_claim() {
     assert_eq!(api.fetched(), vec![1, 2]);
 }
 
+#[test]
+fn a_size_refusal_is_forgotten_once_the_server_drops_the_request() {
+    let d = card();
+    let api = fake();
+    let r1 = || Ok(vec![req("r1", 1)]);
+    api.claims(vec![r1(), Ok(Vec::new()), r1()]);
+    api.0.lock().unwrap().downloads = vec![ApiError::TooBig].into();
+    let mut r = runner(d.path(), &api);
+    for _ in 0..3 {
+        poll(&mut r);
+    }
+    assert_eq!(api.fetched(), vec![1, 1]);
+}
+
+/// Linked, one claim stuck at the server and more work queued behind it.
+fn backlog(root: &Path, api: &Fake, line: &Line) -> Box<dyn RommJobs> {
+    let mut jobs = linked(root, api, line);
+    api.0.lock().unwrap().stall = true;
+    line.push(Push::Queued);
+    until("the claim never stalled", || api.0.lock().unwrap().stalled);
+    for _ in 0..5 {
+        line.push(Push::Queued);
+        jobs.ask(RommJob::Claim);
+    }
+    settle();
+    jobs
+}
+
+fn unpaired(jobs: &mut Box<dyn RommJobs>) {
+    until("never unpaired", || {
+        std::iter::from_fn(|| jobs.take()).any(|e| e == RommEvent::Unpaired)
+    });
+}
+
+#[test]
+fn disconnect_does_not_wait_for_the_claims_queued_before_it() {
+    let d = card();
+    let (api, line) = (fake(), Line::default());
+    let mut jobs = backlog(d.path(), &api, &line);
+    jobs.ask(RommJob::Disconnect(conf()));
+    api.0.lock().unwrap().stall = false;
+    unpaired(&mut jobs);
+    assert_eq!(claimed(&api), 2);
+    assert_eq!(api.0.lock().unwrap().deleted, 1);
+}
+
+#[test]
+fn disconnect_does_not_wait_for_the_claims_queued_after_a_stop() {
+    let d = card();
+    let (api, line) = (fake(), Line::default());
+    let mut jobs = backlog(d.path(), &api, &line);
+    jobs.ask(RommJob::Stop);
+    for _ in 0..5 {
+        jobs.ask(RommJob::Claim);
+    }
+    jobs.ask(RommJob::Disconnect(conf()));
+    api.0.lock().unwrap().stall = false;
+    unpaired(&mut jobs);
+    assert_eq!(claimed(&api), 2);
+}
+
+#[test]
+fn stop_does_not_wait_for_the_claims_queued_before_it() {
+    let d = card();
+    let (api, line) = (fake(), Line::default());
+    let mut jobs = backlog(d.path(), &api, &line);
+    jobs.ask(RommJob::Stop);
+    api.0.lock().unwrap().stall = false;
+    settle();
+    assert_eq!(claimed(&api), 2);
+    jobs.ask(RommJob::Claim);
+    until("no claim after the stop", || claimed(&api) == 3);
+}
+
 struct Flood(Arc<Mutex<usize>>);
 
 impl Source for Flood {

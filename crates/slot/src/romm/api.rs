@@ -15,6 +15,7 @@ const CHUNK: usize = 64 * 1024;
 const MAX_INTERVAL: u64 = 60;
 const MAX_CODE: usize = 32;
 const MAX_PATH: usize = 512;
+const MAX_ID: usize = 128;
 const SCOPES: [&str; 3] = ["devices.read", "devices.write", "roms.read"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -204,6 +205,7 @@ pub fn parse_installs(json: &str) -> Result<Vec<Install>, ApiError> {
             Ok(Install {
                 id: item["id"]
                     .as_str()
+                    .filter(|id| id.chars().count() <= MAX_ID)
                     .ok_or(ApiError::Server(200))?
                     .to_string(),
                 rom_id: item["rom_id"].as_u64().ok_or(ApiError::Server(200))?,

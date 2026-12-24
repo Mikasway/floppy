@@ -178,7 +178,7 @@ pub struct Runner {
     link: Option<Link>,
     active: Option<Active>,
     tries: HashMap<String, u8>,
-    /// Requests refused for their size, never fetched again while paired.
+    /// Requests refused for their size, not fetched again while the server lists them.
     refused: HashSet<String>,
     noted: bool,
     owed: bool,
@@ -331,6 +331,7 @@ impl Runner {
     fn next(&mut self, list: Vec<Install>, emit: &mut dyn FnMut(RommEvent)) -> Option<Task> {
         let held = |id: &str| list.iter().any(|r| r.id == id);
         self.tries.retain(|id, _| held(id));
+        self.refused.retain(|id| held(id));
         if let Some(active) = &self.active {
             if !held(&active.id) {
                 active.cancel.set();
@@ -581,6 +582,8 @@ fn feed(
 }
 
 struct Queue {
+    /// The [`RommJob::Stop`]s and [`RommJob::Disconnect`]s sent and not yet reached.
+    stops: Arc<AtomicUsize>,
     jobs: Sender<Work>,
     events: Receiver<RommEvent>,
     halt: Arc<AtomicBool>,
@@ -589,6 +592,7 @@ struct Queue {
 impl RommJobs for Queue {
     fn ask(&mut self, job: RommJob) {
         if matches!(job, RommJob::Stop | RommJob::Disconnect(_)) {
+            self.stops.fetch_add(1, Ordering::SeqCst);
             self.halt.store(true, Ordering::SeqCst);
         }
         let _ = self.jobs.send(Work::Job(job));
@@ -617,8 +621,15 @@ pub fn spawn(mut runner: Runner) -> Box<dyn RommJobs> {
     let back = jobs.clone();
     let halt: Arc<AtomicBool> = Arc::default();
     runner.halt = halt.clone();
-    std::thread::spawn(move || work(runner, back, rx, tx));
-    Box::new(Queue { jobs, events, halt })
+    let stops: Arc<AtomicUsize> = Arc::default();
+    let asked = stops.clone();
+    std::thread::spawn(move || work(runner, back, rx, tx, asked));
+    Box::new(Queue {
+        stops,
+        jobs,
+        events,
+        halt,
+    })
 }
 
 fn begin(task: Task, back: Sender<Work>, tx: Sender<RommEvent>) {
@@ -640,7 +651,15 @@ fn claim(runner: &mut Runner, back: &Sender<Work>, tx: &Sender<RommEvent>) {
     }
 }
 
-fn work(mut runner: Runner, back: Sender<Work>, rx: Receiver<Work>, tx: Sender<RommEvent>) {
+fn work(
+    mut runner: Runner,
+    back: Sender<Work>,
+    rx: Receiver<Work>,
+    tx: Sender<RommEvent>,
+    stops: Arc<AtomicUsize>,
+) {
+    // One is on its way: what comes before it in the queue would only hold it back.
+    let stopping = || stops.load(Ordering::SeqCst) > 0;
     let mut later: VecDeque<Work> = VecDeque::new();
     let mut line = Line::new(runner.dial.clone(), runner.halt.clone(), back.clone());
     let mut live = false;
@@ -658,7 +677,11 @@ fn work(mut runner: Runner, back: Sender<Work>, rx: Receiver<Work>, tx: Sender<R
         if matches!(job, Work::Feed(..)) {
             line.waiting.fetch_sub(1, Ordering::SeqCst);
         }
+        if matches!(job, Work::Job(RommJob::Stop | RommJob::Disconnect(_))) {
+            stops.fetch_sub(1, Ordering::SeqCst);
+        }
         match job {
+            Work::Job(RommJob::Claim) | Work::Feed(..) if stopping() => {}
             Work::Job(RommJob::Pair(conf)) => {
                 let mut wait = |d: Duration| listen(&rx, &mut later, d);
                 runner.pair(&conf, &mut wait, &mut emit);
@@ -696,7 +719,7 @@ fn work(mut runner: Runner, back: Sender<Work>, rx: Receiver<Work>, tx: Sender<R
             }
             Work::Job(RommJob::CancelPair) => {}
             Work::Ran(id, result) => {
-                if runner.ran(&id, result, &mut emit) && live {
+                if runner.ran(&id, result, &mut emit) && live && !stopping() {
                     claim(&mut runner, &back, &tx);
                 }
             }

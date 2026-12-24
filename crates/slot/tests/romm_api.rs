@@ -110,6 +110,13 @@ fn parses_the_response_fixtures() {
 }
 
 #[test]
+fn an_install_id_has_128_characters_at_most() {
+    let listed = |id: String| parse_installs(&format!(r#"[{{"id":"{id}","rom_id":7}}]"#));
+    assert_eq!(listed("a".repeat(129)), Err(ApiError::Server(200)));
+    assert_eq!(listed("a".repeat(128)).unwrap().len(), 1);
+}
+
+#[test]
 fn builds_requests() {
     assert_eq!(
         content_path(7, "Game (USA).zip", &[1, 2]),
@@ -198,6 +205,18 @@ mod loopback {
                     break;
                 }
                 seen.extend_from_slice(&buf[..n]);
+            }
+            // Closing on a body left unread can take the answer away with it.
+            let head = String::from_utf8_lossy(&seen).to_ascii_lowercase();
+            let (head, body) = head.split_once("\r\n\r\n").unwrap_or((&head, ""));
+            let length = head.split("content-length: ").nth(1);
+            let length = length.and_then(|l| l.lines().next()?.parse().ok());
+            let mut left = length.unwrap_or(0usize).saturating_sub(body.len());
+            while left > 0 {
+                match sock.read(&mut buf).unwrap() {
+                    0 => break,
+                    n => left = left.saturating_sub(n),
+                }
             }
             let _ = tx.send(String::from_utf8_lossy(&seen).to_string());
             sock.write_all(response).unwrap();
