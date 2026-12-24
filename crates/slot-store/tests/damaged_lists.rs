@@ -86,17 +86,18 @@ fn an_unreadable_list_does_not_hold_the_others_back() {
 
 /// The file cannot be read while this is held, but another can take its place.
 #[cfg(windows)]
-fn unreadable(path: &Path) -> fs::File {
+fn unreadable(path: &Path) -> Option<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_SHARE_DELETE: u32 = 4;
-    fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_DELETE).open(path).unwrap()
+    Some(fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_DELETE).open(path).unwrap())
 }
 
 /// A link to itself: no read gets through, even as root, and a rename replaces it.
 #[cfg(unix)]
-fn unreadable(path: &Path) {
+fn unreadable(path: &Path) -> Option<fs::File> {
     fs::remove_file(path).unwrap();
     std::os::unix::fs::symlink(path, path).unwrap();
+    None
 }
 
 #[test]
