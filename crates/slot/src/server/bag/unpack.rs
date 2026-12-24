@@ -16,7 +16,7 @@ use slot_store::{
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE};
+use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, WEB};
@@ -628,6 +628,7 @@ fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<Joined, Fault> {
     let unread = |e: io::Error| Fault::unread(path, &e);
     let long = || Fault::new(413, "list_too_long", "a list of the card is too long").of(path);
     let mine = match plain_file::read(&on_card(root, path).map_err(unread)?, MAX_CONFIG) {
+        Ok(bytes) if !text(path, &bytes) => return Err(unread(ErrorKind::InvalidData.into())),
         Ok(bytes) if too_long(path, &bytes) => return Err(long()),
         Ok(bytes) => bytes,
         Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
@@ -1152,6 +1153,21 @@ mod tests {
         let stopped = card.unpack(&bag).unwrap_err();
         assert_eq!((stopped.files, stopped.why.code), (0, "unread"));
         assert_eq!(stopped.why.path.as_deref(), Some(LIST));
+        assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
+    }
+
+    #[test]
+    fn a_list_of_the_card_saved_in_utf_16_stays_as_it_is() {
+        const LIST: &str = "Config/favorites.txt";
+        let mine: &[u8] = b"\xff\xfeg\0b\0a\0/\0A\0\n\0";
+        let bag = bag(&[(LIST, b"gba/Beta\n")]);
+        let card = Card::new(&[(LIST, mine)]);
+        let why = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap_err();
+        assert_eq!((why.code, why.path.as_deref()), ("unread", Some(LIST)));
+        // Nor one that came since the plan.
+        let card = Card::new(&[]);
+        let stopped = late(&card, &bag, || card.put(LIST, mine)).unwrap_err();
+        assert_eq!(stopped.why.code, "unread");
         assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
     }
 

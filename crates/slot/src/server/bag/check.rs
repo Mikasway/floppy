@@ -521,6 +521,12 @@ mod tests {
     }
 
     #[test]
+    fn a_list_saved_in_utf_16_is_refused() {
+        let zip = bag(&[("Config/favorites.txt", b"\xff\xfeg\0b\0a\0/\0A\0\n\0")]);
+        assert_eq!(refusal(&zip), Some(Refusal::Damaged));
+    }
+
+    #[test]
     fn a_file_that_does_not_read_back_is_refused() {
         let out = tempfile::NamedTempFile::new().unwrap();
         let mut zip = zip::ZipWriter::new(out.reopen().unwrap());
