@@ -139,7 +139,8 @@ fn words(line: &str, verb: &str, n: usize) -> Option<Vec<String>> {
     Some(parts)
 }
 
-fn id_ok(id: &str) -> bool {
+/// An id names a folder of the card (see `conf::BASES`): nothing else may pass for one.
+pub fn id_ok(id: &str) -> bool {
     (4..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 

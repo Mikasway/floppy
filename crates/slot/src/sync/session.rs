@@ -69,7 +69,7 @@ pub struct Outcome {
 #[derive(Debug)]
 pub enum Failure {
     Io(std::io::Error),
-    /// The other console is not of the group.
+    /// The other console is not of the group, or not the one called.
     Stranger,
     /// A game is running there.
     Busy,
@@ -131,8 +131,13 @@ fn group(conf: &SyncConf) -> Result<Key, Failure> {
 
 // ------------------------------------------------------------------------------- caller
 
-/// Syncs with the console at the other end of `stream`.
-pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, Failure> {
+/// Syncs with the console at the other end of `stream`, that must be `called`.
+pub fn call(
+    stream: TcpStream,
+    root: &Path,
+    conf: &SyncConf,
+    called: &str,
+) -> Result<Outcome, Failure> {
     let key = group(conf)?;
     let mut wire = Wire::new(stream)?;
     let mine = proto::random::<16>();
@@ -145,6 +150,9 @@ pub fn call(stream: TcpStream, root: &Path, conf: &SyncConf) -> Result<Outcome, 
     let ["OK", peer, theirs, proof] = w.as_slice() else {
         return Err(Failure::Stranger);
     };
+    if !proto::id_ok(peer) || *peer != called {
+        return Err(Failure::Stranger);
+    }
     let theirs: [u8; 16] = proto::unhex(theirs)
         .and_then(|b| b.try_into().ok())
         .ok_or(Failure::Garbled)?;
@@ -383,7 +391,7 @@ pub fn answer(
     let [magic, "SYNC", peer, theirs] = w.as_slice() else {
         return Err(Failure::Garbled);
     };
-    if *magic != MAGIC || peer.is_empty() || !peer.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if *magic != MAGIC || !proto::id_ok(peer) {
         return Err(Failure::Garbled);
     }
     if busy {

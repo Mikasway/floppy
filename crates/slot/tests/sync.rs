@@ -189,12 +189,12 @@ fn sync(
 ) -> Result<session::Outcome, Failure> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
-    let (b, cb) = (b.to_path_buf(), cb.clone());
+    let (b, conf) = (b.to_path_buf(), cb.clone());
     let server = std::thread::spawn(move || {
         let (s, _) = listener.accept().unwrap();
-        session::answer(s, &b, &cb, busy)
+        session::answer(s, &b, &conf, busy)
     });
-    let out = session::call(TcpStream::connect(addr).unwrap(), a, ca);
+    let out = session::call(TcpStream::connect(addr).unwrap(), a, ca, &cb.id);
     let _ = server.join().unwrap();
     out
 }
