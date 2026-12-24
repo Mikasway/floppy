@@ -65,13 +65,12 @@ impl Api for Fake {
         name: &str,
         _: &[u64],
         to: &Path,
-        max: u64,
+        room: &slot::romm::Room,
         cancel: &Cancel,
     ) -> Result<(), ApiError> {
         self.asked.lock().unwrap().push(name.to_string());
-        if self.announced.is_some_and(|len| len > max) {
-            return Err(ApiError::TooBig);
-        }
+        let len = self.announced.unwrap_or(self.bytes.len() as u64);
+        room.check(len, len)?;
         std::fs::write(to, &self.bytes).unwrap();
         if let Some(e) = &self.fail {
             if *e == ApiError::Cancelled {
@@ -593,6 +592,27 @@ fn full_card_fails() {
     assert_eq!(failed_with(out), "Card is full");
     assert!(temps_empty(d.path()));
     assert!(!d.path().join("Games/GBA/Game.gba").exists());
+}
+
+#[test]
+fn a_game_with_no_room_for_its_announced_size_leaves_the_card_alone() {
+    const LEN: u64 = 700 * 1024 * 1024;
+    fn short(_: &Path) -> u64 {
+        LEN + slot::server::RESERVE - 1
+    }
+    fn just_enough(_: &Path) -> u64 {
+        LEN + slot::server::RESERVE
+    }
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let mut api = Fake::new("psx", "Game.chd", b"disc".to_vec());
+    api.announced = Some(LEN);
+    let out = install(d.path(), &api, &req(), &Cancel::default(), short);
+    assert_eq!(failed_with(out), "Card is full");
+    assert!(temps_empty(d.path()));
+    assert!(!d.path().join("Games/PS1/Game.chd").exists());
+    let out = install(d.path(), &api, &req(), &Cancel::default(), just_enough);
+    assert_eq!(out.unwrap().outcome, Outcome::Done);
 }
 
 #[test]

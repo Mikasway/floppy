@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use slot_store::archive::is_zip;
 use slot_store::Platform;
 
-use super::api::{Api, ApiError, Cancel, Install, Outcome};
+use super::api::{Api, ApiError, Cancel, Install, Outcome, Room};
 use super::platforms::{target, Target};
 use super::zip_list::{self, Refused};
 
@@ -190,7 +190,11 @@ pub fn install(
     let unpacked = temp_dir.join(format!("{stem}.rom"));
     let _temps = Temps(vec![part.clone(), unpacked.clone()]);
 
-    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, target.max, cancel) {
+    let room = Room {
+        max: target.max,
+        free: &|| free(root),
+    };
+    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, &room, cancel) {
         return stopped(e);
     }
     if cancel.is_set() {

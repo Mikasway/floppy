@@ -187,10 +187,15 @@ mod loopback {
     use std::thread;
 
     use slot::romm::api::http_api_within;
-    use slot::romm::{http_api, ApiError, Cancel, Protocol, RommConf};
+    use slot::romm::{http_api, ApiError, Cancel, Protocol, RommConf, Room};
+    use slot::server::RESERVE;
     use std::time::Duration;
 
     const MAX_GAME: u64 = 8 * 1024 * 1024;
+    const ROOM: Room = Room {
+        max: MAX_GAME,
+        free: &|| u64::MAX,
+    };
 
     fn serve(response: &'static [u8], hold: bool) -> (RommConf, mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -277,7 +282,7 @@ mod loopback {
             "a.gba",
             &[],
             &dir.path().join("a.gba"),
-            MAX_GAME,
+            &ROOM,
             &Cancel::default(),
         );
         assert_eq!(result, Err(ApiError::Truncated));
@@ -289,7 +294,7 @@ mod loopback {
         let dir = tempfile::tempdir().unwrap();
         let cancel = Cancel::default();
         cancel.set();
-        let result = http_api(&conf).download(1, "a.gba", &[], &dir.path().join("a.gba"), MAX_GAME, &cancel);
+        let result = http_api(&conf).download(1, "a.gba", &[], &dir.path().join("a.gba"), &ROOM, &cancel);
         assert_eq!(result, Err(ApiError::Cancelled));
         assert!(!dir.path().join("a.gba").exists());
     }
@@ -306,7 +311,7 @@ mod loopback {
             "a.gba",
             &[],
             &dir.path().join("missing").join("a.gba"),
-            MAX_GAME,
+            &ROOM,
             &Cancel::default(),
         );
         assert!(matches!(result, Err(ApiError::Write(_))));
@@ -338,7 +343,7 @@ mod loopback {
     }
 
     fn fetch(conf: &RommConf, to: &std::path::Path) -> Result<(), ApiError> {
-        http_api(conf).download(1, "a.gba", &[], to, MAX_GAME, &Cancel::default())
+        http_api(conf).download(1, "a.gba", &[], to, &ROOM, &Cancel::default())
     }
 
     #[test]
@@ -371,6 +376,51 @@ mod loopback {
         assert!(!to.exists());
     }
 
+    fn fetch_with(conf: &RommConf, to: &std::path::Path, free: u64) -> Result<(), ApiError> {
+        let room = Room {
+            max: MAX_GAME,
+            free: &|| free,
+        };
+        http_api(conf).download(1, "a.gba", &[], to, &room, &Cancel::default())
+    }
+
+    #[test]
+    fn a_download_that_would_not_leave_the_reserve_writes_nothing() {
+        let announced = || {
+            answering(|sock| sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc"))
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.gba");
+        let short = fetch_with(&announced(), &to, RESERVE + 2);
+        assert!(matches!(short, Err(ApiError::Write(_))), "{short:?}");
+        assert!(!to.exists());
+        assert_eq!(fetch_with(&announced(), &to, RESERVE + 3), Ok(()));
+    }
+
+    #[test]
+    fn a_download_with_no_announced_size_stops_at_the_reserve() {
+        let conf = answering(|sock| {
+            sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")?;
+            for _ in 0..64 {
+                sock.write_all(b"400\r\n")?;
+                sock.write_all(&[7; 0x400])?;
+                sock.write_all(b"\r\n")?;
+            }
+            sock.write_all(b"0\r\n\r\n")
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.gba");
+        const SPARE: u64 = 0x2000;
+        let used = || std::fs::metadata(&to).map_or(0, |m| m.len());
+        let room = Room {
+            max: MAX_GAME,
+            free: &|| RESERVE + SPARE - used(),
+        };
+        let got = http_api(&conf).download(1, "a.gba", &[], &to, &room, &Cancel::default());
+        assert!(matches!(got, Err(ApiError::Write(_))), "{got:?}");
+        assert!(used() <= SPARE);
+    }
+
     /// `body`, one byte every 50 ms.
     fn dripping(body: &'static [u8]) -> RommConf {
         answering(move |sock| {
@@ -399,7 +449,7 @@ mod loopback {
         let dir = tempfile::tempdir().unwrap();
         let to = dir.path().join("a.gba");
         let api = http_api_within(&conf, Duration::from_millis(400));
-        let got = api.download(1, "a.gba", &[], &to, MAX_GAME, &Cancel::default());
+        let got = api.download(1, "a.gba", &[], &to, &ROOM, &Cancel::default());
         assert_eq!(got, Ok(()));
         assert_eq!(std::fs::metadata(&to).unwrap().len(), 20);
     }
