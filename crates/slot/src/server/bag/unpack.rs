@@ -58,6 +58,12 @@ impl Game {
         })
     }
 
+    /// The same for all the files of one game: to a card, two names that differ by case are one.
+    fn key(&self) -> (String, String, bool) {
+        let (name, platform) = (self.name.to_lowercase(), self.platform.to_lowercase());
+        (name, platform, self.restorable)
+    }
+
     /// As the page is told of it: `copied` when a save of its own was, or will be.
     fn told(mut self, copied: bool, pages: &mut Pages) -> Game {
         self.restorable = self.restorable && copied && pages.has(&self);
@@ -243,10 +249,12 @@ fn carry_out(
         let at = first.game();
         // A game of several files is all of one card or all of the other.
         let most = if at.is_some() { TOGETHER } else { 1 };
-        let together = steps.iter().take(most).take_while(|s| s.game() == at);
+        let key = at.as_ref().map(Game::key);
+        let same = |s: &&Step| s.game().map(|g| g.key()) == key;
+        let together = steps.iter().take(most).take_while(same);
         let (now, rest) = steps.split_at(together.count());
         // But one of so many files that it is written in several goes.
-        let begun = at.is_some() && at == last;
+        let begun = key.is_some() && key == last;
         let told = |at: Option<Game>, copied| at.map(|g| g.told(copied, &mut Pages::of(root)));
         if closing() {
             return Err(Stopped {
@@ -272,7 +280,7 @@ fn carry_out(
                 })
             }
         }
-        last = at;
+        last = key;
         steps = rest;
     }
     if files > 0 {
@@ -301,7 +309,7 @@ fn plan<'a>(
     let (saves, config): (Vec<&Item>, Vec<&Item>) =
         bag.items.iter().partition(|i| i.path.starts_with("Saves/"));
     // What becomes of each, and whether a save of it is copied.
-    let mut games: BTreeMap<Game, (Change, bool)> = BTreeMap::new();
+    let mut games: BTreeMap<_, (Game, Change, bool)> = BTreeMap::new();
     let saves: Vec<(&Item, String)> = saves.iter().map(|i| (*i, known_as(&i.path))).collect();
     for (item, path) in &saves {
         go_on(stop)?;
@@ -327,16 +335,19 @@ fn plan<'a>(
         if let Some(game) = Game::of(&path) {
             let seen = if resumes { Change::Replaced } else { change };
             let copied = written && old.is_some();
-            let so_far = games.entry(game).or_insert((seen, copied));
-            *so_far = (seen.max(so_far.0), copied || so_far.1);
+            let (_, change, any) = games.entry(game.key()).or_insert((game, seen, copied));
+            (*change, *any) = (seen.max(*change), copied || *any);
         }
         if written {
             plan.need += item.size + size + SPARE;
             plan.steps.push(Step::Save { item, path, old });
         }
     }
+    // Stable: the files of a game stay in their order, and follow one another.
+    plan.steps
+        .sort_by_cached_key(|step| step.game().map(|game| game.key()));
     let mut pages = Pages::of(root);
-    for (game, (change, copied)) in games {
+    for (game, change, copied) in games.into_values() {
         match change {
             Change::Same => plan.changes.saves_same += 1,
             Change::New => plan.changes.saves_new += 1,
@@ -346,6 +357,7 @@ fn plan<'a>(
             }
         }
     }
+    plan.changes.saves_replaced.sort();
     let theirs = lay_out(root, zip, &config)?;
     let theirs_known = known_slot_state(&theirs);
     let theirs = read_slot_state(&theirs);
@@ -1372,6 +1384,33 @@ mod tests {
         );
         assert_eq!(card.copy(srm).as_deref(), Some("good"));
         assert_eq!(card.unpack(&bag).unwrap().files, 0);
+    }
+
+    /// `ulus1` comes after `ULUS2` in the bag, and is the folder `ULUS1` to a card.
+    #[test]
+    fn a_game_written_in_two_cases_is_unpacked_in_one_go() {
+        for there in [None, Some("Saves/PSP/SAVEDATA/ULUS1/OLD.BIN")] {
+            let card = Card::new(&[]);
+            if let Some(there) = there {
+                card.put(there, b"old");
+            }
+            let bag = bag(&[
+                ("Saves/PSP/SAVEDATA/ULUS1/A.BIN", b"a"),
+                ("Saves/PSP/SAVEDATA/ULUS2/A.BIN", b"a"),
+                ("Saves/PSP/SAVEDATA/ulus1/B.BIN", b"b"),
+            ]);
+            assert_eq!(card.preview(&bag).saves_new, 2, "{there:?}");
+            let checked = check(&bag, &GO).unwrap();
+            let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+            let mut asked = 0;
+            let stopped = carry_out(card.root(), &bag, steps, || {
+                asked += 1;
+                asked > 1
+            });
+            let stopped = stopped.unwrap_err();
+            assert_eq!((stopped.files, stopped.mixed), (2, false), "{there:?}");
+            assert_eq!(stopped.at.unwrap().name, "ULUS2");
+        }
     }
 
     #[test]
