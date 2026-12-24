@@ -549,7 +549,8 @@ impl Api for HttpApi {
             }
             total += n as u64;
             match expected {
-                Some(_) if total > room.max => return Err(ApiError::TooBig),
+                // The room was checked for the announced size only.
+                Some(len) if total > len => return Err(ApiError::Truncated),
                 Some(_) => {}
                 None => room.check(total, n as u64)?,
             }

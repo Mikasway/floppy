@@ -421,6 +421,20 @@ mod loopback {
         assert!(used() <= SPARE);
     }
 
+    #[test]
+    fn a_download_longer_than_announced_stops_there() {
+        let conf = answering(|sock| {
+            sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n")?;
+            sock.write_all(b"Transfer-Encoding: chunked\r\n\r\n")?;
+            sock.write_all(b"3\r\nabc\r\n0\r\n\r\n")
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.gba");
+        let got = fetch_with(&conf, &to, RESERVE + 1);
+        assert_eq!(got, Err(ApiError::Truncated));
+        assert!(std::fs::metadata(&to).map_or(0, |m| m.len()) <= 1);
+    }
+
     /// `body`, one byte every 50 ms.
     fn dripping(body: &'static [u8]) -> RommConf {
         answering(move |sock| {
