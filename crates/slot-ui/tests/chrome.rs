@@ -43,12 +43,12 @@ fn both() -> [(&'static str, Cart); 2] {
 
 fn label_band(c: &Cart) -> (f32, f32) {
     let (y, h) = match c.platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => (LABEL_Y as f32, LABEL_H as f32),
+        Platform::Gba | Platform::Gbav => (LABEL_Y as f32, LABEL_H as f32),
         #[cfg(feature = "nds")]
         Platform::Nds => (slot_ui::DS_LABEL_Y as f32, slot_ui::DS_LABEL_H as f32),
         Platform::Gb | Platform::Gbc => (GB_LABEL_Y as f32, GB_LABEL_H as f32),
         Platform::Ps1 => (0.0, slot_ui::DISC_H as f32),
-        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
+        Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo | Platform::Port => {
             let (_, (_, y, _, h)) = slot_ui::label_geometry(c);
             (y as f32, h as f32)
         }
@@ -379,7 +379,9 @@ fn only_optical_media_change_their_seated_size() {
         let expected = match platform {
             Platform::Ps1 => (212, 212),
             Platform::Psp => (224, 224),
-            Platform::Gba | Platform::Gbav | Platform::Port => (240, 141),
+            Platform::Gba | Platform::Gbav => (240, 141),
+            // The CD, out of its case.
+            Platform::Port => (180, 180),
             Platform::Gb | Platform::Gbc => (240, 259),
             #[cfg(feature = "nds")]
             Platform::Nds => (133, 141),
@@ -934,6 +936,51 @@ fn pixel_slot_has_32_centered_contacts_in_both_themes() {
         };
         assert!(expected.iter().all(|&x| shade(x)), "the pins keep the check's darker gold");
         assert!(plugged.chunks_exact(4).all(|p| p[3] == 255));
+    }
+}
+
+/// The normal slot is the pixel one with smooth edges: same pins, same bar, a mouth as wide.
+#[test]
+fn the_normal_slot_is_the_pixel_slot_smoothed() {
+    let w = slot_ui::SLOT_W as usize;
+    let gold = |px: &[u8], y: usize| -> Vec<usize> {
+        (0..w)
+            .filter(|&x| [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE].iter().any(|c| px[(y * w + x) * 4..][..3] == *c))
+            .collect()
+    };
+    for (back, front, pixel_back, pixel_front) in [
+        (slot_ui::slot_back(), slot_ui::slot_front(), slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        (
+            slot_ui::slot_back_light(),
+            slot_ui::slot_front_light(),
+            slot_ui::slot_back_light_pixel(),
+            slot_ui::slot_front_light_pixel(),
+        ),
+    ] {
+        for y in 0..slot_ui::SLOT_H as usize {
+            assert_eq!(gold(back, y), gold(pixel_back, y), "pins differ on row {y}");
+        }
+        let open = |px: &[u8]| -> Vec<usize> { (0..w).filter(|&x| px[(10 * w + x) * 4 + 3] == 0).collect() };
+        assert_eq!(open(front), open(pixel_front), "the mouths differ");
+        let at = |px: &[u8], x: usize, y: usize| -> [u8; 3] { px[(y * w + x) * 4..][..3].try_into().unwrap() };
+        assert_eq!(at(back, 360, 32), at(pixel_back, 360, 32), "the scoops differ");
+        // Under a seated cart, which hides the back, a dark line still parts it from the lit lip.
+        for x in [300, 360, 420] {
+            let y = (30..48).find(|&y| front[(y * w + x) * 4 + 3] == 255).unwrap();
+            let sum = |y| at(front, x, y).iter().map(|&c| c as u32).sum::<u32>();
+            assert!(sum(y) < 75, "no dark line under the mouth at {x},{y}: {:?}", at(front, x, y));
+            assert!((y..y + 4).any(|y| sum(y) > 200), "no lit lip under the mouth at {x}");
+        }
+        // The grain stays a grain: the bar keeps the pixel bar's colour.
+        for c in 0..3 {
+            let mean = (0..200).map(|x| front[(40 * w + x) * 4 + c] as f32).sum::<f32>() / 200.0;
+            let flat = pixel_front[(40 * w + 100) * 4 + c] as f32;
+            assert!((mean - flat).abs() < 4.0, "bar {mean}, pixel bar {flat}");
+        }
+        assert!(
+            (0..w * slot_ui::SLOT_H as usize).all(|i| back[i * 4 + 3] == 255 || front[i * 4 + 3] == 255),
+            "a hole through the bar"
+        );
     }
 }
 

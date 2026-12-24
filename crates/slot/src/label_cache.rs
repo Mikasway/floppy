@@ -15,6 +15,7 @@ const EXT: &str = "lz4";
 const OLD_EXT: &str = "rgba";
 const LANCZOS_DIR: &str = "Lanczos3";
 const UMD_DIR: &str = "Umd";
+const CD_DIR: &str = "Cd";
 const MAGIC: &[u8; 4] = b"SLC3";
 const HEAD: usize = 32;
 const STALL: Duration = Duration::from_secs(20);
@@ -195,6 +196,9 @@ fn remove_cached_label(src: &Path) {
         if platform == Platform::Psp {
             failed = failed.or(remove_cache_file(&dir.join(UMD_DIR).join(&file)));
         }
+        if platform == Platform::Port {
+            failed = failed.or(remove_cache_file(&dir.join(CD_DIR).join(&file)));
+        }
     }
     // A cache file that cannot go (a card mounted read-only) would be served again: say so,
     // once per label.
@@ -227,6 +231,30 @@ fn label_art_with(
     cart: &Cart,
     render: impl FnOnce(&Cart, &Path, u32, u32) -> Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
+    let cached = cache_path(root, cart);
+    cached_art(root, cart, &cached, label_size(cart), whole_face(cart), render)
+}
+
+/// A PC game's picture as its CD is printed with it, cached beside its label.
+pub fn cd_print(root: &Path, cart: &Cart) -> Option<Vec<u8>> {
+    let cached = cd_path(root, cart);
+    let print = |_: &Cart, src: &Path, _, _| slot_ui::cd_print(src);
+    cached_art(root, cart, &cached, (slot_ui::CD, slot_ui::CD), None, print)
+}
+
+pub fn cd_path(root: &Path, cart: &Cart) -> PathBuf {
+    let dir = root.join(DIR).join(cart.platform.dir_name()).join(CD_DIR);
+    dir.join(format!("{}.{EXT}", cart.stem))
+}
+
+fn cached_art(
+    root: &Path,
+    cart: &Cart,
+    cached: &Path,
+    (w, h): (u32, u32),
+    face: Option<(u32, u32)>,
+    render: impl FnOnce(&Cart, &Path, u32, u32) -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
     // A card photo is the card's whole face, never a label.
     let src = cart
         .label
@@ -234,15 +262,12 @@ fn label_art_with(
         .filter(|p| !slot_store::is_card_photo(p))?;
     let publication = publication_for(src);
     let generation = publication.generation.load(Ordering::Acquire);
-    let (w, h) = label_size(cart);
-    let face = whole_face(cart);
     let known = learned(src);
     let stamp = match known {
         Some(s) => s,
         None => stamp(src)?,
     };
-    let cached = cache_path(root, cart);
-    let bytes = slot_ui::plain_file::read(&cached, cache_bound(w, h, face)).unwrap_or_default();
+    let bytes = slot_ui::plain_file::read(cached, cache_bound(w, h, face)).unwrap_or_default();
     if let Some(art) = parse(&bytes, stamp, w, h, face) {
         return art;
     }
@@ -296,7 +321,7 @@ fn label_art_with(
     if publication.generation.load(Ordering::Relaxed) != generation {
         return art;
     }
-    if let Err(e) = slot_store::atomic_write(&cached, &out) {
+    if let Err(e) = slot_store::atomic_write(cached, &out) {
         eprintln!("slot: label cache: {}: {e}", cached.display());
     }
     let _ = std::fs::remove_file(cached.with_extension(OLD_EXT));
@@ -417,6 +442,9 @@ impl Rebuild {
                         #[cfg(test)]
                         stall_tests::hold(&root);
                         slot_ui::shell_for(cart);
+                        if cart.platform == Platform::Port {
+                            cd_print(&root, cart);
+                        }
                         label_art(&root, cart)
                     }));
                     done.fetch_add(1, Ordering::Release);

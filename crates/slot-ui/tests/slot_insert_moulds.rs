@@ -118,7 +118,8 @@ fn shown_rows(c: &Cart, face: &CartFace, seat: f32, name: &str) -> Option<(usize
     let mut rows = (0..OUT_H as usize).filter(|y| {
         (0..w).any(|x| {
             let i = (y * w + x) * 4;
-            (0..3).any(|k| px[i + k].abs_diff(empty[i + k]) > 8)
+            // A black cart is only a few levels off the slot's own near-black.
+            (0..3).any(|k| px[i + k].abs_diff(empty[i + k]) > 3)
         })
     });
     let first = rows.next()?;

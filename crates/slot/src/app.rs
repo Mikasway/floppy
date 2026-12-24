@@ -100,6 +100,9 @@ const DS_INSERT_FLY_S: f32 = 1.8;
 const DS_PART_S: f32 = 0.3;
 const DS_EJECT_FLY_S: f32 = 1.8;
 const DS_CLICK_GAP_S: f32 = 0.53;
+/// The longest step of a PC game's CD case: a slow frame (the card read as it goes in, the faces
+/// drawn as slot comes back) slows it down rather than have it jump.
+const CASE_STEP_S: f32 = 0.05;
 
 pub const POWER_ON_S: f32 = 0.22;
 
@@ -111,7 +114,7 @@ const GIFT_REACH: i32 = 4;
 const BLANK_WARM_S: f32 = 1.5;
 const BLANK_DIM: f32 = 0.1;
 
-const VOLUME_STEP: u8 = 5;
+pub(crate) const VOLUME_STEP: u8 = 5;
 
 const AUTOSAVE_MS: Millis = 60_000;
 const PEEK_IN_MS: Millis = 120;
@@ -1625,6 +1628,7 @@ impl App {
     }
 
     fn start(&mut self) {
+        let back = crate::port_handoff::take_back(&run_dir());
         if let Some(stem) = self.loading.as_ref().and_then(LoadingMark::left) {
             return self.start_after_a_crash(&stem);
         }
@@ -1659,8 +1663,22 @@ impl App {
                 self.state.cart = None;
                 self.state.cart_platform = None;
                 self.name_pending = true;
+                if let Some(stem) = back {
+                    self.come_back(stem);
+                }
             }
         }
+    }
+
+    /// Back from a PC game: its CD leaves the slot for its case, on the shelf slot opens on.
+    fn come_back(&mut self, stem: String) {
+        let here = |c: &Cart| c.platform == Platform::Port && c.stem == stem;
+        let Some(i) = self.shelf().carts.iter().position(here) else {
+            return;
+        };
+        self.shelf_mut().select(i);
+        self.seated_platform = Some(Platform::Port);
+        self.phase = Phase::Ejecting { cart: stem, t: 0.0 };
     }
 
     fn start_after_a_crash(&mut self, stem: &str) {
@@ -3247,10 +3265,12 @@ impl App {
     }
 
     /// Favorites and Finished, as another console left them on the card.
-    fn reload_synced(&mut self) {
+    pub fn reload_synced(&mut self) {
         self.reload_server_edits();
         if let Some(root) = &self.root {
-            self.state.finished = read_slot_state(root).finished;
+            let disk = read_slot_state(root);
+            self.state.finished = disk.finished;
+            self.state.unread.finished = disk.unread.finished;
         }
         self.install_auto();
     }
@@ -8328,7 +8348,11 @@ impl App {
         let mut touched = false;
         let mut handing = None;
         let at = self.shelf_at;
-        let fly = self.ds_fly_rates();
+        let fly = self.fly_rates();
+        let step = match self.case_in_hand() {
+            true => dt.min(CASE_STEP_S),
+            false => dt,
+        };
         let clicks = self.cart_clicks();
         let next = match &mut self.phase {
             Phase::Shelf => {
@@ -8350,10 +8374,10 @@ impl App {
             } => {
                 let was = *t;
                 *t += match *t < SEATED_AT {
-                    true => dt * fly.0,
+                    true => step * fly.0,
                     false => dt,
                 };
-                let at = SEATED_AT - clicks.0.lead() * fly.0;
+                let at = clicks.1 - clicks.0.lead() * fly.0;
                 touched = !*resumed && was < at && *t >= at;
                 // outside_at stays set while slot steps aside: the session must not load the
                 // core for a game another program is about to play.
@@ -8368,10 +8392,10 @@ impl App {
                 if self.screen <= 0.0 {
                     let was = *t;
                     *t += match *t >= 0.0 {
-                        true => dt * fly.1,
+                        true => step * fly.1,
                         false => dt,
                     };
-                    let at = clicks.2 - clicks.1.lead() * fly.1;
+                    let at = clicks.3 - clicks.2.lead() * fly.1;
                     touched = was < at && *t >= at;
                 }
                 (*t >= EJECT_S).then_some(Phase::Shelf)
@@ -8380,7 +8404,7 @@ impl App {
         };
         if touched {
             self.sfx = Some(match self.phase {
-                Phase::Ejecting { .. } => clicks.1,
+                Phase::Ejecting { .. } => clicks.2,
                 _ => clicks.0,
             });
         }
@@ -9134,19 +9158,33 @@ impl App {
         }
     }
 
-    fn ds_fly_rates(&self) -> (f32, f32) {
+    /// A PC game's CD case is going in or out.
+    fn case_in_hand(&self) -> bool {
+        self.seated_platform == Some(Platform::Port)
+    }
+
+    fn fly_rates(&self) -> (f32, f32) {
+        if self.case_in_hand() {
+            return (SEATED_AT / slot_ui::CASE_INSERT_S, EJECT_S / slot_ui::CASE_EJECT_S);
+        }
         match self.two_panels && self.ds_seated() {
             true => (SEATED_AT / DS_INSERT_FLY_S, EJECT_S / DS_EJECT_FLY_S),
             false => (1.0, 1.0),
         }
     }
 
-    fn cart_clicks(&self) -> (Sfx, Sfx, f32) {
+    /// The sound of a cart going in and when it is home, then of one coming out and when it lets go.
+    fn cart_clicks(&self) -> (Sfx, f32, Sfx, f32) {
+        if self.case_in_hand() {
+            // With the CD, not with the case that shuts after it.
+            let home = slot_ui::CASE_CD_HOME;
+            return (Sfx::Insert, SEATED_AT * home, Sfx::Eject, EJECT_S * (1.0 - home));
+        }
         #[cfg(feature = "nds")]
         if self.two_panels && self.ds_seated() {
-            return (Sfx::DsInsert, Sfx::DsEject, DS_PRESS_END * EJECT_S);
+            return (Sfx::DsInsert, SEATED_AT, Sfx::DsEject, DS_PRESS_END * EJECT_S);
         }
-        (Sfx::Insert, Sfx::Eject, Sfx::Eject.lead())
+        (Sfx::Insert, SEATED_AT, Sfx::Eject, Sfx::Eject.lead())
     }
 
     fn ds_flying(&self) -> bool {
@@ -9438,6 +9476,36 @@ impl App {
         );
     }
 
+    /// The other games as `stem` goes in or comes out. A CD case's lid opens over its neighbour:
+    /// they leave it the room, and the shelf's words stay under its CD.
+    fn draw_row_around(&self, stem: &str, out: &mut Vec<Draw>) {
+        let (canvas, seat) = (self.canvas(), self.seat());
+        if !self.case_in_hand() {
+            return self.shelf().draw_row(canvas, Some(stem), 0.0, seat, 1.0, out);
+        }
+        let part = slot_ui::case_pose(seat).part;
+        self.shelf().draw_row_parted(canvas, Some(stem), part, out);
+        self.draw_slot_words(out);
+    }
+
+    /// The shelf's name, then the game's title.
+    fn draw_slot_words(&self, out: &mut Vec<Draw>) {
+        slot_ui::draw_slot_title(
+            self.canvas(),
+            self.shelf_platform,
+            self.shelf_platform_h,
+            self.slot_name_alpha(),
+            out,
+        );
+        slot_ui::draw_slot_title(
+            self.canvas(),
+            self.shelf_title,
+            self.shelf_title_h,
+            self.title_alpha(),
+            out,
+        );
+    }
+
     fn draw_app(&self, below: bool, out: &mut Vec<Draw>) {
         if self.shutting_down() {
             out.push(Draw::Rect {
@@ -9611,21 +9679,7 @@ impl App {
                         if let (Some(_), Some(face)) = (self.empty_shelf(), self.empty_shelf_face) {
                             slot_ui::draw_empty_shelf(self.canvas(), face, out);
                         }
-                        let name_alpha = self.slot_name_alpha();
-                        slot_ui::draw_slot_title(
-                            self.canvas(),
-                            self.shelf_platform,
-                            self.shelf_platform_h,
-                            name_alpha,
-                            out,
-                        );
-                        slot_ui::draw_slot_title(
-                            self.canvas(),
-                            self.shelf_title,
-                            self.shelf_title_h,
-                            self.title_alpha(),
-                            out,
-                        );
+                        self.draw_slot_words(out);
                     }
                 }
                 if self.on_auto() {
@@ -9692,8 +9746,7 @@ impl App {
             Phase::Inserting { cart, resumed, .. } => {
                 if !resumed {
                     self.draw_background(out);
-                    self.shelf()
-                        .draw_row(self.canvas(), Some(cart), 0.0, self.seat(), 1.0, out);
+                    self.draw_row_around(cart, out);
                 }
                 self.chrome(cart, 0.0, out);
             }
@@ -9707,8 +9760,7 @@ impl App {
             }
             Phase::Ejecting { cart, .. } => {
                 self.draw_background(out);
-                self.shelf()
-                    .draw_row(self.canvas(), Some(cart), 0.0, self.seat(), 1.0, out);
+                self.draw_row_around(cart, out);
                 self.chrome(cart, 0.0, out);
             }
             Phase::Playing { cart } if self.screen < 1.0 => {
@@ -9945,8 +9997,11 @@ impl App {
     }
 
     fn draw_close_footer(&self, out: &mut Vec<Draw>) {
-        let Phase::Ejecting { cart, .. } = &self.phase else {
-            return;
+        let (cart, offset) = match &self.phase {
+            Phase::Ejecting { cart, .. } => (cart, self.menu_footer_offset()),
+            // A CD case takes its time: the shelf's footer stays as it goes in.
+            Phase::Inserting { cart, resumed: false, .. } if self.case_in_hand() => (cart, 0.0),
+            _ => return,
         };
         if !self.footer_on_carousel_canvas() {
             return;
@@ -9967,7 +10022,7 @@ impl App {
             slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
         }
         self.draw_kid_icon(out);
-        shift_down(&mut out[start..], self.menu_footer_offset());
+        shift_down(&mut out[start..], offset);
     }
 
     fn draw_seated_mouth(&self, stem: &str, out: &mut Vec<Draw>) {
@@ -10910,6 +10965,7 @@ impl App {
         let shader = self.game_screens.get(cart).shader
             .filter(|shader| matches!(shader, Shader::Off | Shader::Lcd | Shader::LcdPsp))
             .map_or("", Shader::name);
+        let (platform, stem) = (cart.platform, cart.stem.clone());
         let rom = cart.rom.clone();
         let rom = match rom.is_absolute() {
             true => rom,
@@ -10929,11 +10985,12 @@ impl App {
         // or every return would hand it straight back.
         self.state.cart = None;
         self.state.cart_platform = None;
-        if let Some(cart) = self.shelf().carts.get(at).cloned() {
-            self.state.played(cart.platform, &cart.stem);
-        }
+        self.state.played(platform, &stem);
         self.remember_shelf();
         self.settle_saves();
+        if kind == "port" {
+            crate::port_handoff::leave_back(&run, &stem);
+        }
         self.relaunching = true;
         true
     }
@@ -10963,6 +11020,11 @@ impl App {
             false => 0.0,
         };
         self.in_game_menu = None;
+        // A CD case called back on its way turns round where it is.
+        let t = match self.case_in_hand() && self.seat() < 1.0 {
+            true => (1.0 - self.seat()) * EJECT_S,
+            false => -EJECT_HOLD_S,
+        };
         let cart = match &mut self.phase {
             Phase::Playing { cart } | Phase::Inserting { cart, .. } => std::mem::take(cart),
             _ => return,
@@ -10974,10 +11036,7 @@ impl App {
         self.kept_before_load_at = None;
         self.refusal = None;
         self.refused_from = None;
-        self.phase = Phase::Ejecting {
-            cart,
-            t: -EJECT_HOLD_S,
-        };
+        self.phase = Phase::Ejecting { cart, t };
     }
 
     fn flush_eject(&mut self, stem: &str) {
@@ -13310,7 +13369,7 @@ impl App {
             return;
         };
         let (scale, well) = match scene.cart.platform {
-            Platform::Gba | Platform::Gbav | Platform::Port => (
+            Platform::Gba | Platform::Gbav => (
                 1.0,
                 [
                     slot_ui::LABEL_X,
@@ -13348,6 +13407,7 @@ impl App {
                 ],
             ),
             Platform::Ps1 => (1.0, [0, 0, slot_ui::DISC_W, slot_ui::DISC_H]),
+            Platform::Port => (1.0, slot_ui::CASE_WELL.into()),
             Platform::Psp => (
                 1.0,
                 [
@@ -13749,6 +13809,8 @@ impl App {
         let disk = read_slot_state(root);
         self.state.recents = disk.recents;
         self.state.favorites = disk.favorites;
+        self.state.unread.recents = disk.unread.recents;
+        self.state.unread.favorites = disk.unread.favorites;
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;

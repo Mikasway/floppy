@@ -4,6 +4,7 @@ use slot_store::{Cart, Outline, Platform};
 
 use crate::art;
 use crate::bitmaps::{self, Mould};
+use crate::cd_case;
 use crate::console;
 use crate::home::HomeMould;
 use crate::board::{BOARD_H, BOARD_W};
@@ -73,6 +74,7 @@ enum Shape {
     Gb(GbShell),
     Disc,
     Umd,
+    Case,
     Home(HomeMould),
     #[cfg(feature = "nds")]
     Ds,
@@ -128,7 +130,8 @@ pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
             None => folder_gb_shell(cart),
         },
     };
-    (shape, clear(shell))
+    // What a CD case holds is not a board under its plastic.
+    (shape, clear(shell) && cart.platform != Platform::Port)
 }
 
 pub fn gb_shell_of(cart: &Cart) -> Option<GbShell> {
@@ -165,6 +168,7 @@ fn shape_of(cart: &Cart) -> Shape {
     match cart.platform {
         Platform::Ps1 => return Shape::Disc,
         Platform::Psp => return Shape::Umd,
+        Platform::Port => return Shape::Case,
         _ => {}
     }
     if let Some(m) = crate::home::home_mould_of(cart) {
@@ -228,6 +232,14 @@ fn spec(shape: Shape) -> Spec {
             mould: Mould::Umd,
             paint: console::umd_paint(),
         },
+        Shape::Case => Spec {
+            w: cd_case::CASE_W,
+            h: cd_case::CASE_H,
+            label: cd_case::CASE_WELL,
+            mask: cd_case::mask(),
+            mould: Mould::Case,
+            paint: cd_case::blank(),
+        },
         Shape::Home(m) => Spec {
             w: m.size().0,
             h: m.size().1,
@@ -254,7 +266,7 @@ const GB_SEATED_H: u32 = 259;
 
 pub fn seated_box(platform: Platform) -> (u32, u32) {
     match platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => (SEATED_W, SEATED_H),
+        Platform::Gba | Platform::Gbav => (SEATED_W, SEATED_H),
         #[cfg(feature = "nds")]
         Platform::Nds => (
             (SEATED_H * bitmaps::DS_CART_W + bitmaps::DS_CART_H / 2) / bitmaps::DS_CART_H,
@@ -262,6 +274,8 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
         ),
         Platform::Gb | Platform::Gbc => (SEATED_W, GB_SEATED_H),
         Platform::Ps1 | Platform::Psp => cart_box(platform),
+        // Its CD alone goes in.
+        Platform::Port => (cd_case::CD, cd_case::CD),
         // Seated as a Game Boy pak is: its width to 240, its height in proportion.
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             let (w, h) = HomeMould::default_for(platform).map_or((312, 337), |m| m.size());
@@ -278,12 +292,13 @@ pub fn label_geometry(cart: &Cart) -> ((u32, u32), (u32, u32, u32, u32)) {
 
 pub fn cart_box(platform: Platform) -> (u32, u32) {
     let s = spec(match platform {
-        Platform::Gba | Platform::Gbav | Platform::Port => Shape::Gba,
+        Platform::Gba | Platform::Gbav => Shape::Gba,
         #[cfg(feature = "nds")]
         Platform::Nds => Shape::Ds,
         Platform::Gb | Platform::Gbc => Shape::Gb(GbShell::Notched),
         Platform::Ps1 => Shape::Disc,
         Platform::Psp => Shape::Umd,
+        Platform::Port => Shape::Case,
         p => Shape::Home(HomeMould::default_for(p).unwrap_or(HomeMould::Nes)),
     });
     (s.w, s.h)
@@ -321,6 +336,7 @@ pub fn cart_face(cart: &Cart) -> CartFace {
 /// A PSP game's picture is either its disc cut out (a see-through corner), which fills the UMD's
 /// window and becomes the UMD's face at the UMD's size, or a title screen stuck on at the label's.
 /// The PlayStation's disc print alone is shrunk with Lanczos3, sharper than the block average.
+/// A PC game's picture is shown whole on its CD case.
 /// A Super Nintendo label in a much wider well keeps its top (see `label_anchor`).
 pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
     if cart.platform == Platform::Psp {
@@ -333,6 +349,9 @@ pub fn label_art_from(cart: &Cart, path: &std::path::Path, w: u32, h: u32) -> Op
     if cart.platform == Platform::Ps1 {
         let (src, sw, sh) = art::decode(path)?;
         return crate::lanczos::cover_lanczos(&src, sw, sh, w, h);
+    }
+    if cart.platform == Platform::Port {
+        return cd_case::sleeve_art(path, w, h);
     }
     if cart.platform == Platform::Snes {
         return crate::label_anchor::label_cover(path, w, h);
@@ -472,7 +491,7 @@ fn ink_rgba(colour: [u8; 3], coverage: &[u8]) -> Vec<u8> {
 }
 
 fn handwritten(s: &Spec, cart: &Cart) -> Option<CartFace> {
-    if matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
+    if matches!(cart.platform, Platform::Ps1 | Platform::Psp | Platform::Port) {
         return None;
     }
     #[cfg(feature = "nds")]
@@ -486,7 +505,7 @@ fn handwritten(s: &Spec, cart: &Cart) -> Option<CartFace> {
 }
 
 pub fn writes_by_hand(cart: &Cart) -> bool {
-    if matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
+    if matches!(cart.platform, Platform::Ps1 | Platform::Psp | Platform::Port) {
         return false;
     }
     #[cfg(feature = "nds")]
@@ -506,7 +525,7 @@ pub struct HandReveal {
 
 pub fn hand_reveal(cart: &Cart, frames: u32) -> Option<HandReveal> {
     let s = spec(shape_of(cart));
-    if matches!(cart.platform, Platform::Ps1 | Platform::Psp) {
+    if matches!(cart.platform, Platform::Ps1 | Platform::Psp | Platform::Port) {
         return None;
     }
     #[cfg(feature = "nds")]
@@ -531,6 +550,7 @@ pub fn hand_reveal(cart: &Cart, frames: u32) -> Option<HandReveal> {
 pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     match cart.platform {
         Platform::Ps1 => return console::disc_face(cart, art),
+        Platform::Port => return cd_case::case_face(cart, art),
         Platform::Psp => {
             // A UMD with a photo of itself shows that photo, cut to the UMD's silhouette.
             let s = spec(Shape::Umd);
@@ -657,12 +677,13 @@ pub fn neutral_shell(mould: Mould, clear: bool) -> Vec<u8> {
         Mould::Rounded => Shape::Gb(GbShell::Rounded),
         Mould::Disc => Shape::Disc,
         Mould::Umd => Shape::Umd,
+        Mould::Case => Shape::Case,
         Mould::Home(m) => Shape::Home(m),
         #[cfg(feature = "nds")]
         Mould::Ds => Shape::Ds,
     };
     let s = spec(shape);
-    if matches!(mould, Mould::Disc | Mould::Umd | Mould::Home(_)) {
+    if matches!(mould, Mould::Disc | Mould::Umd | Mould::Case | Mould::Home(_)) {
         // Drawn whole: there is no embossed name or label well to add.
         return s.paint.to_vec();
     }
@@ -729,7 +750,7 @@ fn dress(s: &Spec, rgba: &mut [u8]) {
         Mould::Rounded => "GAME BOY COLOR",
         Mould::Disc => "PLAYSTATION",
         Mould::Umd => "UMD",
-        Mould::Home(_) => "",
+        Mould::Case | Mould::Home(_) => "",
         #[cfg(feature = "nds")]
         Mould::Ds => "",
     };
@@ -958,7 +979,7 @@ fn banner_label(s: &Spec, cart: &Cart) -> Vec<u8> {
     rgba
 }
 
-fn ink(bg: [u8; 3]) -> [u8; 3] {
+pub(crate) fn ink(bg: [u8; 3]) -> [u8; 3] {
     let luma = 0.2126 * bg[0] as f32 + 0.7152 * bg[1] as f32 + 0.0722 * bg[2] as f32;
     if luma > 140.0 {
         [0x1a, 0x18, 0x16]
