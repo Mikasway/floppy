@@ -708,6 +708,12 @@ msgstr ""
 msgid "Number of frames"
 msgstr ""
 
+msgid "OFFLINE"
+msgstr ""
+
+msgid "ONLINE"
+msgstr ""
+
 msgid "Off"
 msgstr ""
 
@@ -1303,6 +1309,12 @@ msgid "1 cart has no art"
 msgstr ""
 
 msgid "the server"
+msgstr ""
+
+msgid "RomM settings not saved"
+msgstr ""
+
+msgid "was not saved"
 msgstr ""
 
 msgid "was denied"

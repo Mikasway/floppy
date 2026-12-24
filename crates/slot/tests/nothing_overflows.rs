@@ -16,6 +16,7 @@ use slot::fetch_faces::example_faces;
 use slot::invite_card::{line_one_face, NO_NAME};
 use slot::kid_prompt::kid_prompt_faces;
 use slot::link_screen::{LinkSprites, Sprite};
+use slot::romm::{RommEvent, RommJob, RommJobs};
 use slot::studio::{Row, Screen};
 use slot::prompt_faces::prompt_faces;
 use slot::studio_faces::legends;
@@ -618,6 +619,40 @@ fn a_console_with_no_server_reads_as_one_to_set_up() {
             return Vec::new();
         }
         vec![format!("{said:?}, not {want:?}")]
+    });
+}
+
+/// A RomM worker that has heard from the server once.
+struct Heard(Option<RommEvent>);
+
+impl RommJobs for Heard {
+    fn ask(&mut self, _: RommJob) {}
+
+    fn take(&mut self) -> Option<RommEvent> {
+        self.0.take()
+    }
+}
+
+#[test]
+fn a_paired_console_says_in_its_language_if_the_server_answers() {
+    in_every_look(|look| {
+        let (_d, mut a) = booted(look);
+        connect(&mut a);
+        a.romm.server = "romm.local".into();
+        a.romm.device_id = Some("d1".into());
+        a.romm.token = Some("t1".into());
+        let offline = tr(&a.romm_texts()[0]).to_string();
+        a.set_romm_jobs(Box::new(Heard(Some(RommEvent::Online(true)))));
+        wait(&mut a, 100);
+        let online = tr(&a.romm_texts()[0]).to_string();
+        let want = match look.lang {
+            Lang::Fr => ["HORS LIGNE", "EN LIGNE"],
+            Lang::En => ["OFFLINE", "ONLINE"],
+        };
+        if [offline.as_str(), online.as_str()] == want {
+            return Vec::new();
+        }
+        vec![format!("{offline:?} then {online:?}, not {want:?}")]
     });
 }
 

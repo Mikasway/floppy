@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The console now has the RomM row in Settings → Tools, to pair it with your RomM server. Games you send from RomM arrive on the shelf, for Game Boy, Game Boy Color and Game Boy Advance only for now.
+
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
 - Carts with no label art now get their title handwritten on the plastic in black or white marker.

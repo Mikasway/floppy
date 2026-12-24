@@ -3,6 +3,8 @@ use std::io::{self, Read};
 use std::path::Path;
 
 pub const ROMM_CONF: &str = "Config/romm.conf";
+/// The longest value a line of the file holds: a token runs to a few hundred bytes.
+const MAX_VALUE: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Protocol {
@@ -39,6 +41,7 @@ impl RommConf {
         }
     }
 
+    /// Refuses, and leaves the file as it was, when a value is not one plain line of text.
     pub fn save(&self, root: &Path) -> io::Result<()> {
         let path = root.join(ROMM_CONF);
         let mut conf = self.clone();
@@ -50,6 +53,16 @@ impl RommConf {
         }
         if conf.client_id.is_empty() {
             conf.client_id = random_id()?;
+        }
+        let paired = [&conf.device_id, &conf.token];
+        let empty = paired.into_iter().flatten().any(String::is_empty);
+        let values = [&conf.server, &conf.client_id];
+        let mut values = values.into_iter().chain(paired.into_iter().flatten());
+        if empty || !values.all(|value| plain(value)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a RomM setting is not one plain line",
+            ));
         }
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -87,14 +100,29 @@ impl RommConf {
     }
 }
 
+/// Whether a line of the file gives `value` back as it is.
+fn plain(value: &str) -> bool {
+    value.len() <= MAX_VALUE && !value.chars().any(char::is_control) && value.trim() == value
+}
+
+/// The first line of a key is the one that counts: a repeated one changes nothing. A value
+/// [`RommConf::save`] would refuse is as good as missing, or nothing could be saved again.
 fn parse(text: &str) -> RommConf {
     let mut conf = RommConf::default();
+    let mut seen = Vec::new();
     for line in text.lines() {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
-        let value = value.trim();
-        match key.trim() {
+        let (key, value) = (key.trim(), value.trim());
+        if seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        if !plain(value) {
+            continue;
+        }
+        match key {
             "protocol" => {
                 conf.protocol = match value {
                     "http" => Protocol::Http,

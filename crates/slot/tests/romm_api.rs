@@ -110,6 +110,13 @@ fn parses_the_response_fixtures() {
 }
 
 #[test]
+fn an_install_id_has_128_characters_at_most() {
+    let listed = |id: String| parse_installs(&format!(r#"[{{"id":"{id}","rom_id":7}}]"#));
+    assert_eq!(listed("a".repeat(129)), Err(ApiError::Server(200)));
+    assert_eq!(listed("a".repeat(128)).unwrap().len(), 1);
+}
+
+#[test]
 fn builds_requests() {
     assert_eq!(
         content_path(7, "Game (USA).zip", &[1, 2]),
@@ -122,13 +129,67 @@ fn builds_requests() {
     );
 }
 
+fn pending(field: &str, value: serde_json::Value) -> Result<slot::romm::Pending, ApiError> {
+    let mut v = serde_json::json!({
+        "device_code": "dc",
+        "user_code": "ABCD-EFGH",
+        "verification_path_complete": "/pair",
+        "interval": 5,
+    });
+    v[field] = value;
+    parse_pending(&v.to_string())
+}
+
+#[test]
+fn a_pairing_interval_is_one_second_to_a_minute() {
+    for bad in [0, 61, 1_000_000_000, u64::MAX] {
+        assert_eq!(
+            pending("interval", bad.into()),
+            Err(ApiError::Server(200)),
+            "{bad}"
+        );
+    }
+    assert!(pending("interval", "5".into()).is_err());
+    for good in [1, 60] {
+        assert_eq!(pending("interval", good.into()).unwrap().interval, good);
+    }
+    assert_eq!(pending("interval", ().into()).unwrap().interval, 5);
+}
+
+#[test]
+fn a_pairing_code_has_32_characters_at_most() {
+    let long = "A".repeat(33);
+    assert_eq!(
+        pending("user_code", long.into()),
+        Err(ApiError::Server(200))
+    );
+    assert_eq!(pending("user_code", "".into()), Err(ApiError::Server(200)));
+    assert!(pending("user_code", "A".repeat(32).into()).is_ok());
+}
+
+#[test]
+fn a_pairing_path_is_a_short_path_on_the_same_server() {
+    let long = format!("/{}", "a".repeat(512));
+    for bad in ["", "@other/x", ".other/x", ":81/x", long.as_str()] {
+        assert_eq!(
+            pending("verification_path_complete", bad.into()),
+            Err(ApiError::Server(200)),
+            "{bad:.20}"
+        );
+    }
+    assert!(pending("verification_path_complete", long[..512].into()).is_ok());
+}
+
 mod loopback {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::mpsc;
     use std::thread;
 
+    use slot::romm::api::http_api_within;
+    use slot::romm::install::MAX_GAME;
     use slot::romm::{http_api, ApiError, Cancel, Protocol, RommConf};
+    use std::time::Duration;
 
     fn serve(response: &'static [u8], hold: bool) -> (RommConf, mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -144,6 +205,18 @@ mod loopback {
                     break;
                 }
                 seen.extend_from_slice(&buf[..n]);
+            }
+            // Closing on a body left unread can take the answer away with it.
+            let head = String::from_utf8_lossy(&seen).to_ascii_lowercase();
+            let (head, body) = head.split_once("\r\n\r\n").unwrap_or((&head, ""));
+            let length = head.split("content-length: ").nth(1);
+            let length = length.and_then(|l| l.lines().next()?.parse().ok());
+            let mut left = length.unwrap_or(0usize).saturating_sub(body.len());
+            while left > 0 {
+                match sock.read(&mut buf).unwrap() {
+                    0 => break,
+                    n => left = left.saturating_sub(n),
+                }
             }
             let _ = tx.send(String::from_utf8_lossy(&seen).to_string());
             sock.write_all(response).unwrap();
@@ -234,5 +307,97 @@ mod loopback {
             &Cancel::default(),
         );
         assert!(matches!(result, Err(ApiError::Write(_))));
+    }
+
+    /// Answers one request with whatever `answer` writes; a client that hangs up ends it.
+    fn answering(
+        answer: impl FnOnce(&mut std::net::TcpStream) -> std::io::Result<()> + Send + 'static,
+    ) -> RommConf {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut seen = Vec::new();
+            let mut byte = [0u8; 1];
+            while !seen.ends_with(b"\r\n\r\n") && sock.read(&mut byte).unwrap_or(0) == 1 {
+                seen.push(byte[0]);
+            }
+            let _ = answer(&mut sock);
+        });
+        RommConf {
+            protocol: Protocol::Http,
+            server: "127.0.0.1".into(),
+            port: Some(port),
+            device_id: Some("d".into()),
+            token: Some("t".into()),
+            ..RommConf::default()
+        }
+    }
+
+    fn fetch(conf: &RommConf, to: &std::path::Path) -> Result<(), ApiError> {
+        http_api(conf).download(1, "a.gba", &[], to, &Cancel::default())
+    }
+
+    #[test]
+    fn a_download_with_no_announced_size_stops_at_the_limit() {
+        let conf = answering(|sock| {
+            sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")?;
+            let mut chunk = b"100000\r\n".to_vec();
+            chunk.resize(chunk.len() + 0x10_0000, 7);
+            chunk.extend_from_slice(b"\r\n");
+            for _ in 0..MAX_GAME / 0x10_0000 + 8 {
+                sock.write_all(&chunk)?;
+            }
+            sock.write_all(b"0\r\n\r\n")
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.gba");
+        assert_eq!(fetch(&conf, &to), Err(ApiError::TooBig));
+        assert!(std::fs::metadata(&to).unwrap().len() <= MAX_GAME);
+    }
+
+    #[test]
+    fn a_download_announced_too_big_writes_nothing() {
+        let conf = answering(|sock| {
+            let len = MAX_GAME + 1;
+            sock.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n\r\n").as_bytes())
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.gba");
+        assert_eq!(fetch(&conf, &to), Err(ApiError::TooBig));
+        assert!(!to.exists());
+    }
+
+    /// `body`, one byte every 50 ms.
+    fn dripping(body: &'static [u8]) -> RommConf {
+        answering(move |sock| {
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+            sock.write_all(head.as_bytes())?;
+            for byte in body {
+                sock.write_all(&[*byte])?;
+                thread::sleep(Duration::from_millis(50));
+            }
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn an_answer_that_drips_in_is_given_up() {
+        let conf = dripping(b"[                                       ]");
+        let began = std::time::Instant::now();
+        let api = http_api_within(&conf, Duration::from_millis(400));
+        assert_eq!(api.claim(), Err(ApiError::Offline));
+        assert!(began.elapsed() < Duration::from_millis(1500));
+    }
+
+    #[test]
+    fn a_slow_download_outlives_the_limit_of_an_answer() {
+        let conf = dripping(b"0123456789abcdefghij");
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.gba");
+        let api = http_api_within(&conf, Duration::from_millis(400));
+        let got = api.download(1, "a.gba", &[], &to, &Cancel::default());
+        assert_eq!(got, Ok(()));
+        assert_eq!(std::fs::metadata(&to).unwrap().len(), 20);
     }
 }

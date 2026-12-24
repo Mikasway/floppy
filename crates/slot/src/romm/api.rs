@@ -6,10 +6,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::conf::RommConf;
+use super::install::MAX_GAME;
 use crate::update::CONNECT_TIMEOUT;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
+const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
 const CHUNK: usize = 64 * 1024;
+const MAX_INTERVAL: u64 = 60;
+const MAX_CODE: usize = 32;
+const MAX_PATH: usize = 512;
+const MAX_ID: usize = 128;
 const SCOPES: [&str; 3] = ["devices.read", "devices.write", "roms.read"];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +95,7 @@ pub enum ApiError {
     Offline,
     Cancelled,
     Truncated,
+    TooBig,
     Write(String),
 }
 
@@ -145,15 +152,27 @@ pub fn parse_version(json: &str) -> Result<String, ApiError> {
 }
 
 pub fn parse_pending(json: &str) -> Result<Pending, ApiError> {
-    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| ApiError::Server(200))?;
+    let unreadable = ApiError::Server(200);
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| unreadable.clone())?;
     let text = |key: &str| v[key].as_str().map(str::to_string);
-    Ok(Pending {
-        device_code: text("device_code").ok_or(ApiError::Server(200))?,
-        user_code: text("user_code").ok_or(ApiError::Server(200))?,
-        path: text("verification_path_complete").ok_or(ApiError::Server(200))?,
-        interval: v["interval"].as_u64().unwrap_or(5),
+    let pending = Pending {
+        device_code: text("device_code").ok_or(unreadable.clone())?,
+        user_code: text("user_code").ok_or(unreadable.clone())?,
+        path: text("verification_path_complete").ok_or(unreadable.clone())?,
+        interval: match &v["interval"] {
+            serde_json::Value::Null => 5,
+            given => given.as_u64().ok_or(unreadable.clone())?,
+        },
         expires_in: v["expires_in"].as_u64().unwrap_or(600),
-    })
+    };
+    let sound = (1..=MAX_INTERVAL).contains(&pending.interval)
+        && (1..=MAX_CODE).contains(&pending.user_code.chars().count())
+        && pending.path.len() <= MAX_PATH
+        && pending.path.starts_with('/');
+    match sound {
+        true => Ok(pending),
+        false => Err(unreadable),
+    }
 }
 
 pub fn parse_poll(status: u16, body: &str) -> Result<Poll, ApiError> {
@@ -186,6 +205,7 @@ pub fn parse_installs(json: &str) -> Result<Vec<Install>, ApiError> {
             Ok(Install {
                 id: item["id"]
                     .as_str()
+                    .filter(|id| id.chars().count() <= MAX_ID)
                     .ok_or(ApiError::Server(200))?
                     .to_string(),
                 rom_id: item["rom_id"].as_u64().ok_or(ApiError::Server(200))?,
@@ -286,30 +306,41 @@ pub fn pair_body(conf: &RommConf) -> String {
 
 struct HttpApi {
     agent: ureq::Agent,
+    downloads: ureq::Agent,
     origin: String,
     device_id: Option<String>,
     token: Option<String>,
 }
 
 pub fn http_api(conf: &RommConf) -> Box<dyn Api> {
-    let mut builder = ureq::Agent::config_builder()
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_per_read(Some(READ_TIMEOUT))
-        .http_status_as_error(false)
-        .redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost)
-        .user_agent(format!(
-            "floppy/{}",
-            crate::build_info::Build::current().version
-        ));
-    if conf.self_signed {
-        builder = builder.tls_config(
-            ureq::tls::TlsConfig::builder()
-                .disable_verification(true)
-                .build(),
-        );
-    }
+    http_api_within(conf, REPLY_TIMEOUT)
+}
+
+/// [`http_api`], with `reply` the longest a whole answer may take. A download has no such limit.
+pub fn http_api_within(conf: &RommConf, reply: Duration) -> Box<dyn Api> {
+    let agent = |whole: Option<Duration>| -> ureq::Agent {
+        let mut builder = ureq::Agent::config_builder()
+            .timeout_global(whole)
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_per_read(Some(READ_TIMEOUT))
+            .http_status_as_error(false)
+            .redirect_auth_headers(ureq::config::RedirectAuthHeaders::SameHost)
+            .user_agent(format!(
+                "floppy/{}",
+                crate::build_info::Build::current().version
+            ));
+        if conf.self_signed {
+            builder = builder.tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .disable_verification(true)
+                    .build(),
+            );
+        }
+        builder.build().into()
+    };
     Box::new(HttpApi {
-        agent: builder.build().into(),
+        agent: agent(Some(reply)),
+        downloads: agent(None),
         origin: conf.origin(),
         device_id: conf.device_id.clone(),
         token: conf.token.clone(),
@@ -332,7 +363,11 @@ impl HttpApi {
     }
 
     fn get(&self, path: &str) -> Result<Reply, ApiError> {
-        let mut req = self.agent.get(self.url(path));
+        self.get_with(&self.agent, path)
+    }
+
+    fn get_with(&self, agent: &ureq::Agent, path: &str) -> Result<Reply, ApiError> {
+        let mut req = agent.get(self.url(path));
         if let Some(h) = self.auth(self.token.as_deref()) {
             req = req.header("Authorization", h);
         }
@@ -462,12 +497,16 @@ impl Api for HttpApi {
         if cancel.is_set() {
             return Err(ApiError::Cancelled);
         }
-        let reply = ok(self.get(&content_path(rom, name, file_ids))?)?;
+        let path = content_path(rom, name, file_ids);
+        let reply = ok(self.get_with(&self.downloads, &path)?)?;
         let expected = reply
             .headers()
             .get("content-length")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u64>().ok());
+        if expected.is_some_and(|len| len > MAX_GAME) {
+            return Err(ApiError::TooBig);
+        }
         let mut reader = reply.into_body().into_reader();
         let mut file = File::create(to).map_err(|e| ApiError::Write(e.to_string()))?;
         let mut buf = vec![0u8; CHUNK];
@@ -486,9 +525,12 @@ impl Api for HttpApi {
             if n == 0 {
                 break;
             }
+            total += n as u64;
+            if total > MAX_GAME {
+                return Err(ApiError::TooBig);
+            }
             file.write_all(&buf[..n])
                 .map_err(|e| ApiError::Write(e.to_string()))?;
-            total += n as u64;
         }
         file.flush().map_err(|e| ApiError::Write(e.to_string()))?;
         match expected {

@@ -1,6 +1,6 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -9,7 +9,7 @@ use slot_store::{scan, Cart, Platform};
 
 use super::api::{version_ok, Api, ApiError, Cancel, Install, Outcome, Pending, Poll};
 use super::conf::RommConf;
-use super::install::{free_space, install, Finished, Stopped};
+use super::install::{free_space, install, Finished, Stopped, TOO_BIG};
 use super::socket::{dial, Push, Source};
 use crate::art::jobs::{fetch_one, load_art_index};
 use crate::update;
@@ -18,6 +18,9 @@ const SLOW_DOWN_STEP: u64 = 5;
 const POLL_FAILURES: u32 = 3;
 const MAX_PENDING: u64 = 600;
 const MAX_TRIES: u8 = 3;
+/// Pushes read from the socket and not yet looked at; the rest waits in the socket.
+const MAX_FEEDS: usize = 16;
+const FEED_WAIT: Duration = Duration::from_millis(20);
 const TRIES_SPENT: &str = "Download kept failing";
 const ROM_GONE: &str = "Game is gone from the server";
 const INSTALLS_OFF: &str = "Installs off on server";
@@ -39,6 +42,7 @@ pub enum PairFail {
     TooOld,
     Denied,
     Expired,
+    NotSaved,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +53,8 @@ pub enum RommEvent {
     },
     PairFailed(PairFail),
     Paired {
+        /// The server that answered.
+        origin: String,
         token: String,
         device_id: String,
     },
@@ -138,6 +144,8 @@ impl Task {
         match self.api.report(&self.req.id, &done.outcome) {
             Ok(()) => Ok(done),
             Err(ApiError::Unauthorized) => Err(Stopped::Lost(ApiError::Unauthorized)),
+            // Fetching it again would end the same: only the report is still owed.
+            Err(_) if done.too_big() => Ok(done),
             Err(_) => Err(Stopped::Offline),
         }
     }
@@ -170,6 +178,8 @@ pub struct Runner {
     link: Option<Link>,
     active: Option<Active>,
     tries: HashMap<String, u8>,
+    /// Requests refused for their size, not fetched again while the server lists them.
+    refused: HashSet<String>,
     noted: bool,
     owed: bool,
     online: Option<bool>,
@@ -186,6 +196,7 @@ impl Runner {
             link: None,
             active: None,
             tries: HashMap::new(),
+            refused: HashSet::new(),
             noted: false,
             owed: false,
             online: None,
@@ -216,8 +227,19 @@ impl Runner {
         let Some((token, device_id)) = poll_until(api.as_ref(), &pending, wait, emit) else {
             return;
         };
+        // A cancel that came in during a request is read here, and wins over its answer.
+        if wait(Duration::ZERO) {
+            return;
+        }
         let _ = api.enable_install(&device_id, &token);
-        emit(RommEvent::Paired { token, device_id });
+        if wait(Duration::ZERO) {
+            return;
+        }
+        emit(RommEvent::Paired {
+            origin: conf.origin(),
+            token,
+            device_id,
+        });
     }
 
     pub fn start(&mut self, conf: &RommConf) {
@@ -247,7 +269,7 @@ impl Runner {
                 if std::mem::take(&mut self.noted) {
                     emit(RommEvent::NoteCleared);
                 }
-                self.next(list)
+                self.next(list, emit)
             }
             Err(ApiError::Unauthorized) => {
                 self.unpair(emit);
@@ -306,16 +328,21 @@ impl Runner {
         }
     }
 
-    fn next(&mut self, list: Vec<Install>) -> Option<Task> {
+    fn next(&mut self, list: Vec<Install>, emit: &mut dyn FnMut(RommEvent)) -> Option<Task> {
         let held = |id: &str| list.iter().any(|r| r.id == id);
         self.tries.retain(|id, _| held(id));
+        self.refused.retain(|id| held(id));
         if let Some(active) = &self.active {
             if !held(&active.id) {
                 active.cancel.set();
             }
             return None;
         }
-        let req = list.into_iter().next()?;
+        // Still listed: the server missed the refusal.
+        if let Some(again) = list.iter().find(|r| self.refused.contains(&r.id)) {
+            self.fail(&again.id, TOO_BIG, emit);
+        }
+        let req = list.into_iter().find(|r| !self.refused.contains(&r.id))?;
         let api = (self.make)(&self.link.as_ref()?.conf);
         let cancel = Cancel::new(self.halt.clone());
         self.active = Some(Active {
@@ -347,6 +374,7 @@ impl Runner {
         self.stop();
         self.link = None;
         self.tries.clear();
+        self.refused.clear();
         self.noted = false;
         self.owed = false;
         self.online = None;
@@ -360,7 +388,11 @@ impl Runner {
         emit: &mut dyn FnMut(RommEvent),
     ) -> bool {
         self.active = None;
-        let again = matches!(result, Ok(_) | Err(Stopped::Cancelled));
+        let too_big = matches!(&result, Ok(done) if done.too_big());
+        if too_big {
+            self.refused.insert(id.to_string());
+        }
+        let again = !too_big && matches!(result, Ok(_) | Err(Stopped::Cancelled));
         self.owed |= !again;
         match result {
             Ok(_) => {
@@ -483,6 +515,7 @@ struct Line {
     halt: Arc<AtomicBool>,
     dial: Dial,
     back: Sender<Work>,
+    waiting: Arc<AtomicUsize>,
 }
 
 impl Line {
@@ -494,6 +527,7 @@ impl Line {
             halt,
             dial,
             back,
+            waiting: Arc::default(),
         }
     }
 
@@ -506,7 +540,8 @@ impl Line {
         let halt = self.halt.clone();
         let back = self.back.clone();
         let turn = self.turn;
-        std::thread::spawn(move || feed(dial, conf, turn, [stop, halt], back));
+        let waiting = self.waiting.clone();
+        std::thread::spawn(move || feed(dial, conf, turn, [stop, halt], back, waiting));
     }
 
     fn close(&mut self) {
@@ -516,8 +551,16 @@ impl Line {
     }
 }
 
-fn feed(dial: Dial, conf: RommConf, turn: u64, stops: [Arc<AtomicBool>; 2], back: Sender<Work>) {
+fn feed(
+    dial: Dial,
+    conf: RommConf,
+    turn: u64,
+    stops: [Arc<AtomicBool>; 2],
+    back: Sender<Work>,
+    waiting: Arc<AtomicUsize>,
+) {
     let send = |feed: Feed| {
+        waiting.fetch_add(1, Ordering::SeqCst);
         let _ = back.send(Work::Feed(turn, feed));
     };
     let mut source = match dial(&conf) {
@@ -526,6 +569,10 @@ fn feed(dial: Dial, conf: RommConf, turn: u64, stops: [Arc<AtomicBool>; 2], back
     };
     send(Feed::Up);
     while !stops.iter().any(|stop| stop.load(Ordering::SeqCst)) {
+        if waiting.load(Ordering::SeqCst) >= MAX_FEEDS {
+            std::thread::sleep(FEED_WAIT);
+            continue;
+        }
         match source.read() {
             Ok(None) => {}
             Ok(Some(Push::Closed)) | Err(_) => return send(Feed::Push(Push::Closed)),
@@ -535,6 +582,8 @@ fn feed(dial: Dial, conf: RommConf, turn: u64, stops: [Arc<AtomicBool>; 2], back
 }
 
 struct Queue {
+    /// The [`RommJob::Stop`]s and [`RommJob::Disconnect`]s sent and not yet reached.
+    stops: Arc<AtomicUsize>,
     jobs: Sender<Work>,
     events: Receiver<RommEvent>,
     halt: Arc<AtomicBool>,
@@ -543,6 +592,7 @@ struct Queue {
 impl RommJobs for Queue {
     fn ask(&mut self, job: RommJob) {
         if matches!(job, RommJob::Stop | RommJob::Disconnect(_)) {
+            self.stops.fetch_add(1, Ordering::SeqCst);
             self.halt.store(true, Ordering::SeqCst);
         }
         let _ = self.jobs.send(Work::Job(job));
@@ -571,8 +621,15 @@ pub fn spawn(mut runner: Runner) -> Box<dyn RommJobs> {
     let back = jobs.clone();
     let halt: Arc<AtomicBool> = Arc::default();
     runner.halt = halt.clone();
-    std::thread::spawn(move || work(runner, back, rx, tx));
-    Box::new(Queue { jobs, events, halt })
+    let stops: Arc<AtomicUsize> = Arc::default();
+    let asked = stops.clone();
+    std::thread::spawn(move || work(runner, back, rx, tx, asked));
+    Box::new(Queue {
+        stops,
+        jobs,
+        events,
+        halt,
+    })
 }
 
 fn begin(task: Task, back: Sender<Work>, tx: Sender<RommEvent>) {
@@ -594,7 +651,15 @@ fn claim(runner: &mut Runner, back: &Sender<Work>, tx: &Sender<RommEvent>) {
     }
 }
 
-fn work(mut runner: Runner, back: Sender<Work>, rx: Receiver<Work>, tx: Sender<RommEvent>) {
+fn work(
+    mut runner: Runner,
+    back: Sender<Work>,
+    rx: Receiver<Work>,
+    tx: Sender<RommEvent>,
+    stops: Arc<AtomicUsize>,
+) {
+    // One is on its way: what comes before it in the queue would only hold it back.
+    let stopping = || stops.load(Ordering::SeqCst) > 0;
     let mut later: VecDeque<Work> = VecDeque::new();
     let mut line = Line::new(runner.dial.clone(), runner.halt.clone(), back.clone());
     let mut live = false;
@@ -609,7 +674,14 @@ fn work(mut runner: Runner, back: Sender<Work>, rx: Receiver<Work>, tx: Sender<R
         let mut emit = |e: RommEvent| {
             let _ = tx.send(e);
         };
+        if matches!(job, Work::Feed(..)) {
+            line.waiting.fetch_sub(1, Ordering::SeqCst);
+        }
+        if matches!(job, Work::Job(RommJob::Stop | RommJob::Disconnect(_))) {
+            stops.fetch_sub(1, Ordering::SeqCst);
+        }
         match job {
+            Work::Job(RommJob::Claim) | Work::Feed(..) if stopping() => {}
             Work::Job(RommJob::Pair(conf)) => {
                 let mut wait = |d: Duration| listen(&rx, &mut later, d);
                 runner.pair(&conf, &mut wait, &mut emit);
@@ -647,7 +719,7 @@ fn work(mut runner: Runner, back: Sender<Work>, rx: Receiver<Work>, tx: Sender<R
             }
             Work::Job(RommJob::CancelPair) => {}
             Work::Ran(id, result) => {
-                if runner.ran(&id, result, &mut emit) && live {
+                if runner.ran(&id, result, &mut emit) && live && !stopping() {
                     claim(&mut runner, &back, &tx);
                 }
             }

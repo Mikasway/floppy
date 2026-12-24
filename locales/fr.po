@@ -708,6 +708,12 @@ msgstr "Rien n'a changé. Réessayez plus tard."
 msgid "Number of frames"
 msgstr "Nombre d'images"
 
+msgid "OFFLINE"
+msgstr "HORS LIGNE"
+
+msgid "ONLINE"
+msgstr "EN LIGNE"
+
 msgid "Off"
 msgstr "Non"
 
@@ -1304,6 +1310,12 @@ msgstr "1 jeu sans image"
 
 msgid "the server"
 msgstr "le serveur"
+
+msgid "RomM settings not saved"
+msgstr "Réglages RomM non enregistrés"
+
+msgid "was not saved"
+msgstr "n'a pas été enregistrée"
 
 msgid "was denied"
 msgstr "a été refusée"
