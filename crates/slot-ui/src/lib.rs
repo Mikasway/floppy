@@ -146,7 +146,7 @@ pub use cart::{
 };
 #[cfg(feature = "nds")]
 pub use cart::{DS_LABEL_H, DS_LABEL_W, DS_LABEL_X, DS_LABEL_Y};
-pub use cd_case::{case_inside, case_pose, CasePose, CASE_CD_HOME, CASE_EJECT_S, CASE_H, CASE_INSERT_S, CASE_W, CASE_WELL};
+pub use cd_case::{case_inside, case_pose, cd_print, CasePose, CD, CASE_CD_HOME, CASE_EJECT_S, CASE_H, CASE_INSERT_S, CASE_W, CASE_WELL};
 pub use clock::{
     clock_label, date_time_text, hhmm, time_text, ClockFaceSet, ClockFaces, ClockPicker, ClockRow,
     ClockScreen, Part,

@@ -10,7 +10,7 @@ use slot_store::{Cart, Platform};
 use slot_ui::{case_inside, cart_face_with, cart_interior, shows_interior, CartFace};
 
 use crate::app::{App, FaceWant};
-use crate::label_cache::label_art;
+use crate::label_cache::{cd_print, label_art};
 
 const WORKERS: usize = 2;
 
@@ -202,7 +202,7 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
         slot_store::header_index::verify(&cart.rom);
         let face = cart_face_with(&cart, label_art(root, &cart));
         let interior = match cart.platform {
-            Platform::Port => Some(case_inside(&cart, &face)),
+            Platform::Port => Some(case_inside(&cart, &face, cd_print(root, &cart))),
             _ => shows_interior(&cart).then(|| cart_interior(&cart)),
         };
         if outbox.send((key, face, interior)).is_err() {

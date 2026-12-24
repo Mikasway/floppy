@@ -81,7 +81,7 @@ fn the_cd_is_printed_with_the_games_picture() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.png");
     png_of(&path, 640, 480, |_, _| [200, 40, 40]);
-    let open = |c: &Cart| slot_ui::case_inside(c, &cart_face(c));
+    let open = |c: &Cart| slot_ui::case_inside(c, &cart_face(c), c.label.as_deref().and_then(slot_ui::cd_print));
     let (with, without) = (open(&cart(Some(path.clone()))), open(&cart(None)));
     assert_eq!((with.w, with.h), (without.w, without.h));
     assert_ne!(with.rgba, without.rgba);

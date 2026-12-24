@@ -4,6 +4,7 @@ use std::path::Path;
 
 use common::tmp_root_with_carts;
 use slot::app::{App, Phase};
+use slot::audio::Sfx;
 use slot_input::{Action, Btn};
 use slot_ui::QuickRow;
 use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
@@ -77,15 +78,24 @@ fn a_port_goes_to_its_launcher_and_no_core_ever_plays_it() {
     let mut a = App::boot(d.path());
     assert!(matches!(a.phase(), Phase::Ejecting { .. }), "{:?}", a.phase());
     assert_eq!(a.seat(), 1.0);
+    let mut heard = Vec::new();
     let frames = (1..200).find(|_| {
         a.update(1.0 / 60.0);
+        heard.extend(a.take_sfx());
         matches!(a.phase(), Phase::Shelf)
     });
+    assert_eq!(heard, [Sfx::Eject], "the return's sound");
     assert!(frames.is_some_and(|n| (102..=103).contains(&n)), "the return is not 1.7 s long: {frames:?}");
     run(&mut a, 120);
     assert!(matches!(a.phase(), Phase::Shelf) && !note.exists(), "back, it started again");
     // Once: the console turned on again opens on the shelf.
     assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
+
+    // A game deleted while it was played, or a marker naming none: the shelf, and no marker left.
+    let back = run_dir.path().join("slot-port-back");
+    std::fs::write(&back, "Gone").unwrap();
+    assert!(matches!(App::boot(d.path()).phase(), Phase::Shelf));
+    assert!(!back.exists());
 
     // Put in by hand, it is handed over once the case is shut again, not before.
     a.apply(Action::GbaDown(Btn::A));

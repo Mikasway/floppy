@@ -7,7 +7,8 @@ use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{Cart, Platform};
 
 use crate::art;
-use crate::cart::{ink, label_colour, label_text, CartFace};
+use crate::cart::{label_colour, label_text, CartFace};
+use crate::hand::ink_for;
 use crate::lanczos::cover_lanczos;
 use crate::shelf::foot_y;
 use crate::slot_chrome::{band_y, ease, seated_rect, travel, SlotChrome};
@@ -20,7 +21,7 @@ pub const CASE_WELL: (u32, u32, u32, u32) = (SLEEVE_X, SLEEVE_Y, SLEEVE, 141);
 const SLEEVE_X: u32 = 20;
 const SLEEVE_Y: u32 = 4;
 const SLEEVE: u32 = 188;
-pub(crate) const CD: u32 = 180;
+pub const CD: u32 = 180;
 
 /// Where the lid turns: left of it is the spine, the same one shut and open.
 const HINGE: u32 = 17;
@@ -41,7 +42,7 @@ const WHITE: [u8; 3] = [240, 240, 240];
 const FORMAT: &str = "PC CD-ROM";
 
 /// What the case holds, side by side in one texture with room between: the tray with the spine,
-/// the lid's back, the CD and its shadow.
+/// the lid's back, the CD and its shadow, the case's own shadow at half its size.
 const TRAY_AT: (u32, u32) = (0, 0);
 const BACK_AT: (u32, u32) = (CASE_W + 2, 0);
 const CD_AT: (u32, u32) = (0, CASE_H + 2);
@@ -50,8 +51,12 @@ const SHADOW_AT: (u32, u32) = (CD + 2, CASE_H + 2);
 const BLUR: u32 = 12;
 const SHADOW: u32 = CD + 2 * BLUR;
 const SHADOW_ALPHA: f32 = 110.0;
+const CASE_SHADOW_AT: (u32, u32) = (0, SHADOW_AT.1 + SHADOW + 2);
+/// How far the case's shadow is drawn past the case, on each side.
+const CASE_BLUR: u32 = 10;
+const CASE_SHADOW: (u32, u32) = (CASE_W / 2 + CASE_BLUR, CASE_H / 2 + CASE_BLUR);
 const INSIDE_W: u32 = BACK_AT.0 + LID_W;
-const INSIDE_H: u32 = SHADOW_AT.1 + SHADOW;
+const INSIDE_H: u32 = CASE_SHADOW_AT.1 + CASE_SHADOW.1;
 
 /// `CASE_WELL` as shares of the case.
 pub(crate) fn label_share() -> (f32, f32, f32, f32) {
@@ -147,7 +152,8 @@ fn letters(
     }
 }
 
-/// The game's title as big as the box takes it. The pixel font keeps to its own whole sizes.
+/// The game's title as big as the box takes it, ended with "…" where the box is full. The pixel
+/// font keeps to its own whole sizes.
 fn title_in(
     title: &str,
     (_, _, w, h): (u32, u32, u32, u32),
@@ -155,15 +161,30 @@ fn title_in(
     max_px: f32,
 ) -> Option<text::Layout> {
     let font = text::label_font()?;
-    let fit = |max, min| text::fit_box(font, title, w as f32, h as f32, lines, max, min);
-    if !text::pixel() {
-        return Some(fit(max_px, 10.0));
+    let w = w as f32;
+    let fit = |max, min| text::fit_box(font, title, w, h as f32, lines, max, min);
+    let big = 2.0 * text::PIXEL_EM;
+    let mut layout = match text::pixel() {
+        false => fit(max_px, 10.0),
+        true => Some(fit(big, big - 1.0))
+            .filter(|l| l.px == big)
+            .unwrap_or_else(|| fit(text::PIXEL_EM, text::PIXEL_EM)),
+    };
+    let px = layout.px;
+    let line = font.horizontal_line_metrics(px)?.new_line_size;
+    let room = lines.min((h as f32 / line) as usize);
+    let mut whole = text::fit_box(font, title, w, f32::INFINITY, usize::MAX, px, px).lines;
+    if whole.len() > room {
+        whole.truncate(room);
+        let last = whole.last_mut()?;
+        while text::line_width(font, &format!("{last}…"), px, layout.tracking) > w {
+            last.pop()?;
+        }
+        last.truncate(last.trim_end().len());
+        last.push('…');
+        layout.lines = whole;
     }
-    let big = fit(2.0 * text::PIXEL_EM, 2.0 * text::PIXEL_EM - 1.0);
-    Some(match big.px == 2.0 * text::PIXEL_EM {
-        true => big,
-        false => fit(text::PIXEL_EM, text::PIXEL_EM),
-    })
+    Some(layout)
 }
 
 fn format_name(face: &mut CartFace, at: (u32, u32, u32, u32), px: f32) {
@@ -235,7 +256,7 @@ fn case_shut(art: Option<Vec<u8>>, title: &str) -> CartFace {
             rect(&mut face, CASE_WELL, ground);
             let room = (x + 8, y + 6, w - 16, h - 12);
             if let Some(layout) = title_in(title, room, 8, 26.0) {
-                letters(&mut face, room, &layout, ink(ground));
+                letters(&mut face, room, &layout, ink_for(ground));
             }
         }
     }
@@ -311,9 +332,13 @@ fn cd(art: Option<Vec<u8>>, title: &str) -> CartFace {
     match art {
         Some(rgba) => face.rgba = rgba,
         None => {
-            let room = (42, 26, 96, 48);
+            // Three lines of the pixel font fill the room between the rim and the hole.
+            let room = match text::pixel() {
+                true => (42, 18, 96, 60),
+                false => (42, 26, 96, 48),
+            };
             if let Some(layout) = title_in(title, room, 3, 20.0) {
-                letters(&mut face, room, &layout, ink(ground));
+                letters(&mut face, room, &layout, ink_for(ground));
             }
         }
     }
@@ -350,26 +375,44 @@ fn cd_shadow() -> CartFace {
     face
 }
 
-/// Everything the case shows once open, in one texture. `shut` is its own shut face.
-pub fn case_inside(cart: &Cart, shut: &CartFace) -> CartFace {
-    let art = cart.label.as_deref().and_then(|p| {
-        let (src, sw, sh) = art::decode(p)?;
-        // Printed on black where the picture is see-through: the CD has no hole but its own.
-        let mut disc = cover_lanczos(&src, sw, sh, CD, CD)?;
-        for px in disc.chunks_exact_mut(4) {
-            let a = px[3] as u32;
-            px[..3]
-                .iter_mut()
-                .for_each(|c| *c = (*c as u32 * a / 255) as u8);
-        }
-        Some(disc)
-    });
+/// The case's shadow on the wall, at half size: the blur hides it.
+fn case_shadow() -> CartFace {
+    let mut face = sheet(CASE_SHADOW.0, CASE_SHADOW.1);
+    let cover = |at: u32, side: u32| {
+        let p = at as f32 * 2.0 + 1.0 - CASE_BLUR as f32;
+        ease(((p.min(side as f32 - p) + 8.0) / 16.0).clamp(0.0, 1.0))
+    };
+    for (i, px) in face.rgba.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i as u32 % CASE_SHADOW.0, i as u32 / CASE_SHADOW.0);
+        px[3] = (SHADOW_ALPHA * cover(x, CASE_W) * cover(y, CASE_H)).round() as u8;
+    }
+    face
+}
+
+/// The game's picture as the CD is printed with it, `CD` pixels a side.
+pub fn cd_print(path: &std::path::Path) -> Option<Vec<u8>> {
+    let (src, sw, sh) = art::decode(path)?;
+    // Printed on black where the picture is see-through: the CD has no hole but its own.
+    let mut disc = cover_lanczos(&src, sw, sh, CD, CD)?;
+    for px in disc.chunks_exact_mut(4) {
+        let a = px[3] as u32;
+        px[..3]
+            .iter_mut()
+            .for_each(|c| *c = (*c as u32 * a / 255) as u8);
+    }
+    Some(disc)
+}
+
+/// Everything the case shows once open, in one texture. `shut` is its own shut face, `print` its
+/// CD's picture (`cd_print`).
+pub fn case_inside(cart: &Cart, shut: &CartFace, print: Option<Vec<u8>>) -> CartFace {
     let mut out = sheet(INSIDE_W, INSIDE_H);
     let parts = [
         (TRAY_AT, tray(shut)),
         (BACK_AT, lid_back()),
-        (CD_AT, cd(art, &label_text(cart))),
+        (CD_AT, cd(print, &label_text(cart))),
         (SHADOW_AT, cd_shadow()),
+        (CASE_SHADOW_AT, case_shadow()),
     ];
     for ((x, y), part) in parts {
         let row = (part.w * 4) as usize;
@@ -506,6 +549,40 @@ fn draw_lid(
     }
 }
 
+/// A part of the case's texture (`case_inside`) in a rectangle of the screen.
+fn part(
+    inside: TexId,
+    [x, y, w, h]: [f32; 4],
+    (u, v): (u32, u32),
+    (pw, ph): (u32, u32),
+    alpha: f32,
+) -> Draw {
+    let (iw, ih) = (INSIDE_W as f32, INSIDE_H as f32);
+    let uv = [u as f32 / iw, v as f32 / ih, pw as f32 / iw, ph as f32 / ih];
+    Draw::Part {
+        x,
+        y,
+        w,
+        h,
+        tex: inside,
+        alpha,
+        uv,
+    }
+}
+
+/// The shadow of the case drawn in this rectangle, on the shelf as on its way to the slot.
+pub(crate) fn case_shade(inside: TexId, [x, y, w, h]: [f32; 4], alpha: f32) -> Draw {
+    let s = w / CASE_W as f32;
+    let out = CASE_BLUR as f32 * s;
+    let under = [
+        x - out + 3.0 * s,
+        y - out + 5.0 * s,
+        w + 2.0 * out,
+        h + 2.0 * out,
+    ];
+    part(inside, under, CASE_SHADOW_AT, CASE_SHADOW, alpha)
+}
+
 /// The case and its CD, between the slot's back and its front.
 pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
     let pose = case_pose(chrome.seat);
@@ -533,21 +610,8 @@ pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
             alpha,
         });
     };
-    let part =
-        |[x, y, w, h]: [f32; 4], (u, v): (u32, u32), (pw, ph): (u32, u32), alpha: f32| Draw::Part {
-            x,
-            y,
-            w,
-            h,
-            tex: inside,
-            alpha,
-            uv: [
-                u as f32 / INSIDE_W as f32,
-                v as f32 / INSIDE_H as f32,
-                pw as f32 / INSIDE_W as f32,
-                ph as f32 / INSIDE_H as f32,
-            ],
-        };
+    let part = |rect, from, size, alpha| part(inside, rect, from, size, alpha);
+    out.push(case_shade(inside, [x, y, w, h], alpha));
     let [dx, dy, side] = at.cd;
     let disc = part(
         [dx - side / 2.0, dy - side / 2.0, side, side],
@@ -716,5 +780,59 @@ mod tests {
             }
             assert_eq!(cd(None, title).rgba.len(), (CD * CD * 4) as usize);
         }
+    }
+
+    // In pixel mode: tests/port_title_pixel.rs, a process of its own.
+    #[test]
+    fn a_title_too_long_keeps_its_start_and_ends_on_an_ellipsis() {
+        let long = "Très long voyage à l'île ÉÀÙ of a game ".repeat(6);
+        for (room, lines, px) in [((28, 10, 172, 129), 8, 26.0), ((42, 26, 96, 48), 3, 20.0)] {
+            let layout = title_in(&long, room, lines, px).unwrap();
+            assert!(layout.lines[0].starts_with("TRÈS"), "{:?}", layout.lines);
+            assert!(layout.lines.last().unwrap().ends_with('…'), "{:?}", layout.lines);
+            let font = text::label_font().unwrap();
+            for line in &layout.lines {
+                let w = text::line_width(font, line, layout.px, layout.tracking);
+                assert!(w <= room.2 as f32, "{line} is {w} wide");
+            }
+            // As many inked rows as with room to spare: no letter lost its head or its foot.
+            let rows = |h: u32| {
+                let cover = text::coverage(room.2, h, &layout);
+                cover.chunks(room.2 as usize).filter(|r| r.iter().any(|c| *c > 0)).count()
+            };
+            assert_eq!(rows(room.3), rows(room.3 + 40), "cut in {room:?}");
+            assert_eq!(title_in("Doom", room, lines, px).unwrap().lines, ["DOOM"]);
+        }
+    }
+
+    #[test]
+    fn a_title_is_read_on_every_ground() {
+        let lum = |c: [u8; 3]| {
+            let lin = |v: u8| match v as f32 / 255.0 {
+                v if v <= 0.040_45 => v / 12.92,
+                v => ((v + 0.055) / 1.055).powf(2.4),
+            };
+            0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+        };
+        for i in 0..2000 {
+            let ground = label_colour(&format!("game {i}"));
+            let (a, b) = (lum(ground), lum(ink_for(ground)));
+            let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            // The worst ground is a purple halfway between the two inks.
+            assert!(contrast >= 4.2, "{contrast} on {ground:?}");
+        }
+    }
+
+    #[test]
+    fn the_case_has_a_shadow_under_its_foot_open_or_shut() {
+        let shadow = case_shadow();
+        let at = |x: u32, y: u32| shadow.rgba[((y * shadow.w + x) * 4 + 3) as usize];
+        assert_eq!(at(0, 0), 0, "the shadow ends on an edge");
+        assert_eq!(at(shadow.w / 2, shadow.h / 2), SHADOW_ALPHA as u8);
+        let Draw::Part { x, y, w, h, .. } = case_shade(TexId::from_raw(1), [100.0, 50.0, 212.0, 196.0], 1.0)
+        else {
+            panic!("no shadow")
+        };
+        assert_eq!([x, y, w, h], [93.0, 45.0, 232.0, 216.0]);
     }
 }

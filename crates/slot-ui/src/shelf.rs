@@ -588,6 +588,11 @@ impl Shelf {
                 });
             }
         }
+        if self.carts[i].platform == Platform::Port && self.face(i).is_some() {
+            if let Some(inside) = self.interiors.get(i).copied().flatten() {
+                out.push(crate::cd_case::case_shade(inside, rect, alpha));
+            }
+        }
         out.push(match self.face(i) {
             Some(tex) => Draw::Tex {
                 x,
