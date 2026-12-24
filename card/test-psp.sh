@@ -324,6 +324,48 @@ play
 	|| fail "a save that could not be moved was not tried again"
 [ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once every console save is on the card"
 
+# A card that fills up while a console save is copied to it: the piece written is not taken for the
+# save, which comes over whole once the card has room. mv is cut short too, as it copies from one
+# storage to another.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/WHOLE" "$TMP/bin"
+SAVE="$CARD/Saves/PSP/SAVEDATA/WHOLE/DATA.BIN"
+echo "a whole save" > "$VENDOR/PSP/SAVEDATA/WHOLE/DATA.BIN"
+printf '#!/bin/sh\nfor to; do :; done\nprintf "a who" > "$to"\nexit 1\n' > "$TMP/bin/cp"
+cp "$TMP/bin/cp" "$TMP/bin/mv"
+chmod +x "$TMP/bin/cp" "$TMP/bin/mv"
+(PATH="$TMP/bin:$PATH"; play)
+rm -f "$TMP/bin/cp" "$TMP/bin/mv"
+[ ! -e "$SAVE" ] || fail "a console save cut short was left on the card: $(cat "$SAVE")"
+[ ! -e "$SAVE.new" ] || fail "the piece of a console save was left behind on the card"
+[ ! -e "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a console save cut short was marked as merged"
+[ "$(cat "$VENDOR/PSP/SAVEDATA/WHOLE/DATA.BIN")" = "a whole save" ] || fail "a console save cut short was taken off the console"
+play
+[ "$(cat "$SAVE" 2>/dev/null)" = "a whole save" ] || fail "a console save cut short did not come over whole at the next launch"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once the console save is whole on the card"
+
+# A read-only console: the save is copied, and stays there too.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/KEPT" "$TMP/bin"
+echo kept > "$VENDOR/PSP/SAVEDATA/KEPT/DATA.BIN"
+printf '#!/bin/sh\ncase "$*" in *"%s"*) exit 1 ;; esac\nexec %s "$@"\n' "$VENDOR" "$(command -v rm)" > "$TMP/bin/rm"
+chmod +x "$TMP/bin/rm"
+(PATH="$TMP/bin:$PATH"; play)
+rm -f "$TMP/bin/rm"
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/KEPT/DATA.BIN" 2>/dev/null)" = kept ] || fail "a read-only console's save did not reach the card"
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a read-only console's saves would be copied again and again"
+
+# On the card itself a save only changes folders, which needs no room: a full card must not keep
+# it in System/PPSSPP/PSP, which an update clears.
+setup
+mkdir -p "$CARD/System/PPSSPP/PSP/SAVEDATA/FULL" "$TMP/bin"
+echo full > "$CARD/System/PPSSPP/PSP/SAVEDATA/FULL/DATA.BIN"
+printf '#!/bin/sh\nfor to; do :; done\n: > "$to"\nexit 1\n' > "$TMP/bin/cp"
+chmod +x "$TMP/bin/cp"
+(PATH="$TMP/bin:$PATH"; play)
+rm -f "$TMP/bin/cp"
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/FULL/DATA.BIN" 2>/dev/null)" = full ] || fail "a full card kept a save in System/PPSSPP/PSP"
+
 # Saves an earlier psp.sh let PPSSPP write in System/PPSSPP/PSP, which an update clears.
 setup
 mkdir -p "$CARD/System/PPSSPP/PSP/SAVEDATA/OLDGAME" "$CARD/System/PPSSPP/PSP/PPSSPP_STATE"

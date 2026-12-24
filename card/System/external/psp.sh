@@ -60,15 +60,34 @@ export SDL_GAMECONTROLLERCONFIG="${SDL_GAMECONTROLLERCONFIG:-1900000001000000010
 # another console does not pick up that console's Anbernic saves.
 VENDOR="${AGS_PPSSPP_STICK:-/mnt/vendor/deep/ppsspp}"
 XDGH="${AGS_PPSSPP_XDG:-/run/slot-ppsspp}"
+SYNC="${AGS_SYNC:-sync}"
 STICK="$SD/Saves/PSP"
 export XDG_CONFIG_HOME="$XDGH"
+
+# bring FROM TO: a save comes to the card from the console's storage. It takes its name only once
+# whole and written: a piece left by a full card or a power cut would pass for the save. FROM goes
+# last, and stays when that storage is read-only. Not for a save already on the card: mv only
+# renames it there, which needs no room.
+bring() {
+	if cp "$1" "$2.new" && { touch -r "$1" "$2.new" 2> /dev/null || :; } && $SYNC \
+		&& mv -f "$2.new" "$2"; then
+		$SYNC
+		rm -f "$1"
+	else
+		rm -f "$2.new"
+	fi
+}
 
 # merge FROM: what FROM holds (but its SYSTEM/) joins Saves/PSP, never overwriting.
 merge() {
 	(cd "$1" && find . -type f) | while IFS= read -r f; do
 		case "$f" in ./SYSTEM/*) continue ;; esac
 		[ -e "$STICK/$f" ] && continue
-		mkdir -p "$(dirname "$STICK/$f")" && mv "$1/$f" "$STICK/$f"
+		mkdir -p "$(dirname "$STICK/$f")" || continue
+		case "$1" in
+		"$SD"/*) mv "$1/$f" "$STICK/$f" ;;
+		*) bring "$1/$f" "$STICK/$f" ;;
+		esac
 	done
 }
 
