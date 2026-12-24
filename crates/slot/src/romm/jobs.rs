@@ -39,6 +39,7 @@ pub enum PairFail {
     TooOld,
     Denied,
     Expired,
+    NotSaved,
 }
 
 #[derive(Clone, Debug, PartialEq)]

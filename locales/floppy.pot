@@ -1311,6 +1311,12 @@ msgstr ""
 msgid "the server"
 msgstr ""
 
+msgid "RomM settings not saved"
+msgstr ""
+
+msgid "was not saved"
+msgstr ""
+
 msgid "was denied"
 msgstr ""
 

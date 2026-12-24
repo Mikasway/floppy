@@ -436,6 +436,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("1 cart will be redone", "1 image sera remplacée"),
     ("1 cart has no art", "1 jeu sans image"),
     ("the server", "le serveur"),
+    ("RomM settings not saved", "Réglages RomM non enregistrés"),
+    ("was not saved", "n'a pas été enregistrée"),
     ("was denied", "a été refusée"),
     ("expired", "a expiré"),
     ("held while turning on.", "maintenus à l'allumage."),

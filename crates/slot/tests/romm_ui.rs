@@ -335,6 +335,38 @@ fn paired_writes_token_to_conf() {
 }
 
 #[test]
+fn a_pairing_that_cannot_be_written_is_not_made_and_says_so() {
+    let (d, mut a) = booted();
+    let script = pairing(&mut a);
+    script.events.lock().unwrap().push(RommEvent::Paired {
+        token: "rmm_secret".into(),
+        device_id: "dev-9\nserver=other".into(),
+    });
+    pump(&mut a);
+    assert!(!a.romm.paired());
+    assert_eq!(texts(&a), ["Pairing", "was not saved"]);
+    let saved = RommConf::load(d.path());
+    assert_eq!(saved.server, "romm.example.com");
+    assert!(!saved.paired());
+    let asked = script.asked.lock().unwrap();
+    assert!(!asked.iter().any(|j| matches!(j, RommJob::Start(_))));
+}
+
+#[test]
+fn a_late_pairing_that_cannot_be_written_says_so_in_the_menu() {
+    let (_d, mut a) = booted();
+    let script = pairing(&mut a);
+    press(&mut a, Btn::B);
+    script.events.lock().unwrap().push(RommEvent::Paired {
+        token: "late\n".into(),
+        device_id: "dev-7".into(),
+    });
+    pump(&mut a);
+    assert!(!a.romm.paired());
+    assert_eq!(a.update_text().unwrap().0, "RomM settings not saved");
+}
+
+#[test]
 fn paired_after_leaving_the_screen_is_still_stored() {
     let (d, mut a) = booted();
     let script = pairing(&mut a);

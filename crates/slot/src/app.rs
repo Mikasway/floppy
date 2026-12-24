@@ -574,6 +574,7 @@ enum NetNotice {
     NoNetwork,
     RommNoServer,
     RommPort,
+    RommNotSaved,
     SigningIn,
     SignedIn,
     SignInRefused,
@@ -14098,9 +14099,21 @@ impl App {
         self.keyboard = Some((kb, task));
     }
 
-    fn save_romm(&self) {
-        if let Some(root) = &self.root {
-            let _ = self.romm.save(root);
+    fn save_romm(&mut self) {
+        let Some(root) = &self.root else { return };
+        if let Err(e) = self.romm.save(root) {
+            self.romm_not_saved(&e);
+        }
+    }
+
+    fn romm_not_saved(&mut self, why: &std::io::Error) {
+        eprintln!("slot: romm: settings not saved: {why}");
+        match self.phase {
+            Phase::RommPair => self.pair_screen = PairScreen::Failed(PairFail::NotSaved),
+            Phase::QuickMenu { .. } if self.update.is_none() => {
+                self.set_update(Some(UpdateState::Notice(NetNotice::RommNotSaved)));
+            }
+            _ => {}
         }
     }
 
@@ -14133,7 +14146,7 @@ impl App {
     fn pair_retryable(&self) -> bool {
         matches!(
             self.pair_screen,
-            PairScreen::Failed(PairFail::Offline | PairFail::Denied | PairFail::Expired)
+            PairScreen::Failed(PairFail::Offline | PairFail::Denied | PairFail::Expired | PairFail::NotSaved)
         )
     }
 
@@ -14315,10 +14328,16 @@ impl App {
         while let Some(event) = self.romm_jobs.take() {
             match event {
                 RommEvent::Paired { token, device_id } => {
-                    self.romm.token = Some(token);
-                    self.romm.device_id = Some(device_id);
+                    let mut paired = self.romm.clone();
+                    paired.token = Some(token);
+                    paired.device_id = Some(device_id);
+                    let saved = self.root.as_ref().map_or(Ok(()), |root| paired.save(root));
+                    if let Err(e) = saved {
+                        self.romm_not_saved(&e);
+                        continue;
+                    }
+                    self.romm = paired;
                     self.romm_online = false;
-                    self.save_romm();
                     self.romm_jobs.ask(RommJob::Start(self.romm.clone()));
                     if matches!(self.phase, Phase::RommPair) {
                         let hidden = self.hidden_rows();
@@ -14380,6 +14399,7 @@ impl App {
                     PairFail::TooOld => words([(Scan, "RomM 5.4.0"), (Phone, "or later needed")]),
                     PairFail::Denied => words([(Scan, "Pairing"), (Phone, "was denied")]),
                     PairFail::Expired => words([(Scan, "Pairing"), (Phone, "expired")]),
+                    PairFail::NotSaved => words([(Scan, "Pairing"), (Phone, "was not saved")]),
                 },
             },
         })
@@ -14954,6 +14974,9 @@ impl App {
             ),
             UpdateState::Notice(NetNotice::Password) => ("Invalid Password".into(), String::new()),
             UpdateState::Notice(NetNotice::RommPort) => ("Invalid Port".into(), String::new()),
+            UpdateState::Notice(NetNotice::RommNotSaved) => {
+                ("RomM settings not saved".into(), "Try again later.".into())
+            }
             UpdateState::Notice(NetNotice::NoNetwork) => {
                 ("Not connected".into(), "Join a Wi-Fi network first.".into())
             }

@@ -1311,6 +1311,12 @@ msgstr "1 jeu sans image"
 msgid "the server"
 msgstr "le serveur"
 
+msgid "RomM settings not saved"
+msgstr "Réglages RomM non enregistrés"
+
+msgid "was not saved"
+msgstr "n'a pas été enregistrée"
+
 msgid "was denied"
 msgstr "a été refusée"
 
