@@ -1,3 +1,4 @@
+mod bag;
 mod carts;
 mod copies;
 mod diagnostic;
@@ -26,7 +27,10 @@ pub use net::{
 pub use paths::{card_name, resolve, Refused};
 pub use session::{ServerNet, ServerPaper, ServerSession, NO_WIFI, SERVER_FAILED};
 pub use space::{Measure, Space, RESERVE};
-pub use transfer::{sweep as sweep_uploads, TEMP_DIR as UPLOADS_DIR};
+pub use transfer::TEMP_DIR as UPLOADS_DIR;
+#[cfg(test)]
+pub(crate) use bag::{mark_applied, CONFIG_FILES as BAG_CONFIG_FILES};
+pub(crate) use bag::{applied, clear_applied, keep_card_keys};
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -48,10 +52,17 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
         Some("games") => games::games(root, req, measure),
+        Some("bag") => bag::bag(root, req, measure),
         Some("diagnostic") => diagnostic::download(root, &req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),
     }
+}
+
+/// Removes what a server that ended, or never did, left behind: unfinished uploads and bags.
+pub fn sweep_uploads(root: &Path) {
+    transfer::sweep(root);
+    bag::sweep(root);
 }
 
 fn web_file(root: &Path, segments: &[String]) -> Option<PathBuf> {

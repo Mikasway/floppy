@@ -561,6 +561,138 @@ fn the_screen_takes_only_volume_mute_and_brightness() {
     assert_eq!(after.blue_light, base.blue_light);
 }
 
+// ------------------------------------------------------------------- the moving bag
+
+/// A bag made by hand, as the page would send one.
+fn bag_of(files: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, body) in [("floppy-bag.json", "{\"format\":1}")].iter().chain(files) {
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file(*name, options).unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// Sends the bag to the server the app opened, and has it unpacked.
+fn unpack_bag(a: &mut App, bag: &[u8]) {
+    use std::io::{Read, Write};
+    let ServerPaper::Code { pin, ip, .. } = paper(a) else {
+        panic!("no server");
+    };
+    // `slot:` in base64, then the PIN.
+    const DIGITS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut auth = String::new();
+    for three in format!("slot:{pin}").as_bytes().chunks(3) {
+        let n = three.iter().fold(0u32, |n, b| n << 8 | u32::from(*b));
+        assert_eq!(three.len(), 3);
+        auth.extend((0..4).rev().map(|i| DIGITS[(n >> (6 * i) & 63) as usize] as char));
+    }
+    let port = ip.rsplit_once(':').map_or("80", |(_, port)| port);
+    for (target, body) in [("/api/bag", bag), ("/api/bag?apply", &[][..])] {
+        let mut s = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        let head = format!(
+            "POST {target} HTTP/1.1\r\nHost: x\r\nAuthorization: Basic {auth}\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        s.write_all(&[head.as_bytes(), body].concat()).unwrap();
+        let mut answer = String::new();
+        s.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+}
+
+/// The text of `slot.state` once `change` was made to the card's own.
+fn state_with(d: &TempDir, change: impl FnOnce(&mut SlotState)) -> String {
+    let there = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(there.path().join("Config")).unwrap();
+    let mut state = slot_store::read_slot_state(d.path());
+    change(&mut state);
+    write_slot_state(there.path(), &state).unwrap();
+    std::fs::read_to_string(there.path().join("Config/slot.state")).unwrap()
+}
+
+#[test]
+fn a_bag_unpacked_by_the_page_outlives_its_closing() {
+    let (d, mut a) = on_shelf();
+    let state = state_with(&d, |s| {
+        s.volume = 12;
+        s.wallpaper = slot_store::WallpaperPick::File("Gone.png".into());
+        s.overlay_gba = Some("Gone".into());
+        s.nickname = "Theirs".into();
+    });
+    let bag = [
+        ("Config/slot.state", state.as_str()),
+        ("Config/favorites.txt", "gba/Fusion\n"),
+        ("Config/finished.txt", "gba/Emerald\n"),
+        ("Config/recents.txt", "gba/Fusion\n"),
+        ("Config/visibility.txt", "shelf=recents\n"),
+        ("Config/series.txt", "Finished Games\n"),
+        ("Config/controls.txt", "turbo_a=none\n"),
+        ("Config/shortcuts.txt", "fast_forward=none\n"),
+        ("Config/carousel.txt", "favorite=none\n"),
+        ("Config/selected_core.txt", "Emerald = gpsp\n"),
+        ("Config/video_mode.txt", "Emerald = stretch\n"),
+        ("Config/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),
+        ("Config/game_screen.json", "{\"GBA\":{\"Emerald\":[\"grid\",\"fill\"]}}"),
+        ("Config/guides.txt", "GBA/Emerald.txt = 1 2 3 1\n"),
+        ("Labels/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),
+    ];
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    unpack_bag(&mut a, &bag_of(&bag));
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    for (name, body) in &bag[1..] {
+        let there = std::fs::read_to_string(d.path().join(name)).unwrap();
+        assert_eq!(there, *body, "{name}");
+    }
+    let now = slot_store::read_slot_state(d.path());
+    assert_eq!((now.volume, now.nickname.as_str()), (12, ""));
+    assert!(now.clock_set);
+    assert!(a.is_favorite(Platform::Gba, "Fusion"));
+    // The letters and the language only change with a new start.
+    assert!(a.relaunching());
+    // The pictures it names did not come along.
+    assert_eq!(a.resolved_wallpaper(), slot_store::WallpaperPick::None);
+    assert!(a.resolved_overlay(Platform::Gba).is_none());
+    // A shell for a game that is not there touches no other.
+    assert_eq!(a.carts().filter(|c| c.shell.is_some()).count(), 0);
+}
+
+#[test]
+fn a_bag_of_saves_and_lists_starts_nothing_again() {
+    let (d, mut a) = on_shelf();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let bag = bag_of(&[("Saves/GBA/Emerald.sav", "new"), ("Config/finished.txt", "gba/Emerald\n")]);
+    unpack_bag(&mut a, &bag);
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    assert!(!a.relaunching());
+    assert_eq!(on_card(&d, "finished.txt"), "gba/Emerald\n");
+    assert!(!d.path().join("Cache/bag/applied").exists());
+}
+
+#[test]
+fn a_bag_does_not_hold_back_the_power_nor_the_sleep() {
+    for end in [Action::PowerHold, Action::LidClose] {
+        let (d, mut a) = on_shelf();
+        let state = state_with(&d, |s| s.volume = 12);
+        a.set_server_net(net(&[free_port()]));
+        open(&mut a);
+        unpack_bag(&mut a, &bag_of(&[("Config/slot.state", state.as_str())]));
+        a.apply(end);
+        until(&mut a, |a| !a.server_open());
+        a.flush_state();
+        assert!(!a.relaunching());
+        assert_eq!(slot_store::read_slot_state(d.path()).volume, 12);
+    }
+}
+
 fn solid_png(path: &std::path::Path, w: u32, h: u32, rgb: [u8; 3]) {
     let file = std::fs::File::create(path).unwrap();
     let mut e = png::Encoder::new(std::io::BufWriter::new(file), w, h);

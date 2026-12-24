@@ -13762,6 +13762,18 @@ impl App {
         let rescan = server.take_rescan();
         self.server = None;
         self.reload_server_edits();
+        let settings_came = self.root.as_ref().is_some_and(|root| {
+            let memory = crate::bag_reload::Memory {
+                state: &mut self.state,
+                visibility: &mut self.visibility,
+                auto: &mut self.auto,
+                controls: &mut self.controls,
+                shortcuts: &mut self.shortcuts,
+                carousel: &mut self.carousel,
+                screens: &mut self.game_screens,
+            };
+            crate::bag_reload::read_again(root, memory)
+        });
         if let Some(root) = &self.root {
             self.gifts = crate::romm::Gifts::load(root);
         }
@@ -13782,6 +13794,9 @@ impl App {
             self.remember_shelf();
         }
         self.persist();
+        if settings_came && !hurried && !self.shutting_down() {
+            self.relaunch_for_faces();
+        }
         if failed {
             self.set_update(Some(UpdateState::Notice(NetNotice::ServerFailed)));
         }
