@@ -133,6 +133,7 @@ fn every_update_title_shows_whole_with_a_margin() {
         "Invalid Port",
         "Not connected",
         "Enter a server first",
+        "RomM settings not saved",
         "Gamebit failed",
         "Signing in",
         "Signed in",

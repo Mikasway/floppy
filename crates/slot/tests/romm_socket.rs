@@ -343,3 +343,17 @@ fn self_signed_is_refused_unless_accepted() {
     ));
     server.join().unwrap();
 }
+
+#[test]
+fn a_message_over_64_kib_closes_the_socket() {
+    let (port, server) = plain_server(|ws| {
+        open(ws);
+        say(ws, r#"40/devices,{"sid":"b"}"#);
+        let _ = ws.send(Message::text("9".repeat(100 * 1024)));
+        let _ = ws.read();
+    });
+    let mut socket = connect(&conf(Protocol::Http, port)).unwrap();
+    assert_eq!(socket.read(), Err(ApiError::Offline));
+    drop(socket);
+    server.join().unwrap();
+}

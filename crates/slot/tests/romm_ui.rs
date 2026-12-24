@@ -4,17 +4,22 @@ use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::{App, KeyboardFor, Phase};
 use slot::romm::{PairFail, Protocol, RommConf, RommEvent, RommJob, RommJobs};
 use slot_input::{Action, Btn, Millis};
-use slot_store::{write_slot_state, Platform, SlotState};
+use slot_store::{write_slot_state, KidMode, Platform, SlotState};
 use slot_ui::QuickRow;
 use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 
 fn booted() -> (TempDir, App) {
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    booted_with(KidMode::Off)
+}
+
+fn booted_with(kid_mode: KidMode) -> (TempDir, App) {
+    let d = tmp_root_with_carts(&["Emerald", "Fusion", "Metroid", "Pokemon", "Sonic", "Zelda"]);
     write_slot_state(
         d.path(),
         &SlotState {
             clock_set: true,
+            kid_mode,
             ..SlotState::default()
         },
     )
@@ -78,7 +83,10 @@ fn tools_lists_romm_after_gamebit() {
         [
             "Gamebit",
             "RomM",
+            "RetroAchievements",
             "Fetch Missing Art",
+            "Replace All Art",
+            "Sync",
             #[cfg(feature = "nds")]
             "Fetch Box Art",
         ]
@@ -229,6 +237,8 @@ fn pairing(a: &mut App) -> Script {
     let script = Script::default();
     a.set_romm_jobs(Box::new(script.clone()));
     a.romm.server = "romm.example.com".into();
+    // Drawing one needs /dev/urandom, which a Windows host lacks.
+    a.romm.client_id = "c1".into();
     open_at(a, QuickRow::RommPair);
     press(a, Btn::A);
     script
@@ -319,6 +329,7 @@ fn paired_writes_token_to_conf() {
     let (d, mut a) = booted();
     let script = pairing(&mut a);
     script.events.lock().unwrap().push(RommEvent::Paired {
+        origin: "https://romm.example.com".into(),
         token: "rmm_secret".into(),
         device_id: "dev-9".into(),
     });
@@ -332,21 +343,209 @@ fn paired_writes_token_to_conf() {
 }
 
 #[test]
-fn paired_after_leaving_the_screen_is_still_stored() {
+fn a_pairing_that_cannot_be_written_is_not_made_and_says_so() {
+    let (d, mut a) = booted();
+    let script = pairing(&mut a);
+    script.events.lock().unwrap().push(RommEvent::Paired {
+        origin: "https://romm.example.com".into(),
+        token: "rmm_secret".into(),
+        device_id: "dev-9\nserver=other".into(),
+    });
+    pump(&mut a);
+    assert!(!a.romm.paired());
+    assert_eq!(texts(&a), ["Pairing", "was not saved"]);
+    let saved = RommConf::load(d.path());
+    assert_eq!(saved.server, "romm.example.com");
+    assert!(!saved.paired());
+    let asked = script.asked.lock().unwrap();
+    assert!(!asked.iter().any(|j| matches!(j, RommJob::Start(_))));
+}
+
+#[test]
+fn pairing_does_not_start_until_the_settings_are_written() {
+    let (d, mut a) = booted();
+    let script = scripted(&mut a);
+    a.romm.server = "romm.example.com".into();
+    a.romm.client_id = "c1".into();
+    let conf = d.path().join("Config/romm.conf");
+    std::fs::create_dir_all(&conf).unwrap();
+    open_at(&mut a, QuickRow::RommPair);
+    press(&mut a, Btn::A);
+    assert!(script.asked.lock().unwrap().is_empty());
+    assert_eq!(texts(&a), ["Pairing", "was not saved"]);
+    std::fs::remove_dir(&conf).unwrap();
+    press(&mut a, Btn::A);
+    assert!(matches!(
+        script.asked.lock().unwrap().as_slice(),
+        [RommJob::Pair(_)]
+    ));
+    assert_eq!(texts(&a), ["Connecting"]);
+}
+
+/// Paired on the shelf, then told to forget it while the settings cannot be written.
+fn refused_on_the_shelf(kid_mode: KidMode, held: Option<Btn>) -> (TempDir, App) {
+    let (d, mut a) = booted_with(kid_mode);
+    pair(&mut a);
+    let script = scripted(&mut a);
+    std::fs::create_dir_all(d.path().join("Config/romm.conf")).unwrap();
+    if let Some(btn) = held {
+        a.apply(Action::GbaDown(btn));
+    }
+    script.events.lock().unwrap().push(RommEvent::Unpaired);
+    pump(&mut a);
+    (d, a)
+}
+
+#[test]
+fn a_locked_kid_shelf_gets_no_notice_it_could_not_close() {
+    let (_d, a) = refused_on_the_shelf(KidMode::Shelves, None);
+    assert!(a.kid_locked());
+    assert_eq!(a.update_text(), None);
+}
+
+#[test]
+fn a_held_when_the_notice_arrives_does_not_start_the_game() {
+    let (_d, mut a) = refused_on_the_shelf(KidMode::Off, Some(Btn::A));
+    assert_eq!(a.update_text().unwrap().0, "RomM settings not saved");
+    advance(&mut a, 600);
+    assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
+}
+
+#[test]
+fn a_direction_let_go_under_the_notice_does_not_run_the_shelf_after_it() {
+    let (_d, mut a) = refused_on_the_shelf(KidMode::Off, Some(Btn::Right));
+    let at = a.selected_stem().map(str::to_owned);
+    a.apply(Action::GbaUp(Btn::Right));
+    press(&mut a, Btn::B);
+    assert_eq!(a.update_text(), None);
+    for _ in 0..20 {
+        advance(&mut a, 100);
+        a.update(0.1);
+        assert_eq!(a.selected_stem(), at.as_deref());
+    }
+}
+
+const NOT_SAVED: &str = "RomM settings not saved";
+
+fn headline(a: &App) -> Option<String> {
+    a.update_text().map(|(title, _)| title)
+}
+
+/// Paired, its settings file refusing every write from here on.
+fn unwritable() -> (TempDir, App, Script) {
+    let (d, mut a) = booted();
+    pair(&mut a);
+    let script = scripted(&mut a);
+    std::fs::create_dir_all(d.path().join("Config/romm.conf")).unwrap();
+    (d, a, script)
+}
+
+fn unpaired(a: &mut App, script: &Script) {
+    script.events.lock().unwrap().push(RommEvent::Unpaired);
+    pump(a);
+}
+
+#[test]
+fn settings_not_written_say_so_in_the_menu() {
+    let (_d, mut a, script) = unwritable();
+    open_at(&mut a, QuickRow::RommStatus);
+    unpaired(&mut a, &script);
+    assert_eq!(headline(&a).as_deref(), Some(NOT_SAVED));
+}
+
+#[test]
+fn settings_not_written_on_another_page_are_said_back_in_the_menu() {
+    let (_d, mut a, script) = unwritable();
+    open_at(&mut a, QuickRow::About);
+    press(&mut a, Btn::A);
+    assert!(matches!(a.phase(), Phase::About));
+    unpaired(&mut a, &script);
+    assert_eq!(headline(&a), None);
+    press(&mut a, Btn::B);
+    pump(&mut a);
+    assert_eq!(headline(&a).as_deref(), Some(NOT_SAVED));
+    press(&mut a, Btn::B);
+    pump(&mut a);
+    assert_eq!(headline(&a), None);
+}
+
+#[test]
+fn settings_not_written_under_another_notice_are_said_after_it() {
+    let (_d, mut a, script) = unwritable();
+    a.romm.unpair();
+    a.romm.server.clear();
+    open_at(&mut a, QuickRow::RommPair);
+    press(&mut a, Btn::A);
+    let first = headline(&a);
+    assert!(first.is_some());
+    unpaired(&mut a, &script);
+    assert_eq!(headline(&a), first);
+    press(&mut a, Btn::B);
+    pump(&mut a);
+    assert_eq!(headline(&a).as_deref(), Some(NOT_SAVED));
+}
+
+#[test]
+fn settings_not_written_on_a_locked_kid_shelf_are_said_once_unlocked() {
+    let (_d, mut a) = refused_on_the_shelf(KidMode::Shelves, None);
+    pump(&mut a);
+    assert_eq!(headline(&a), None);
+    a.unlock_kid_mode();
+    pump(&mut a);
+    assert_eq!(headline(&a).as_deref(), Some(NOT_SAVED));
+}
+
+#[test]
+fn settings_written_since_leave_nothing_to_say() {
+    let (d, mut a, script) = unwritable();
+    open_at(&mut a, QuickRow::About);
+    press(&mut a, Btn::A);
+    unpaired(&mut a, &script);
+    std::fs::remove_dir(d.path().join("Config/romm.conf")).unwrap();
+    unpaired(&mut a, &script);
+    press(&mut a, Btn::B);
+    pump(&mut a);
+    assert_eq!(headline(&a), None);
+}
+
+fn answered(a: &mut App, script: &Script) {
+    script.events.lock().unwrap().push(RommEvent::Paired {
+        origin: "https://romm.example.com".into(),
+        token: "late".into(),
+        device_id: "dev-7".into(),
+    });
+    pump(a);
+}
+
+fn starts(script: &Script) -> usize {
+    let asked = script.asked.lock().unwrap();
+    asked
+        .iter()
+        .filter(|j| matches!(j, RommJob::Start(_)))
+        .count()
+}
+
+#[test]
+fn an_answer_after_the_pairing_was_cancelled_pairs_nothing() {
     let (d, mut a) = booted();
     let script = pairing(&mut a);
     press(&mut a, Btn::B);
     assert!(!matches!(a.phase(), Phase::RommPair));
-    script.events.lock().unwrap().push(RommEvent::Paired {
-        token: "late".into(),
-        device_id: "dev-7".into(),
-    });
-    pump(&mut a);
-    let saved = RommConf::load(d.path());
-    assert_eq!(saved.token.as_deref(), Some("late"));
-    assert_eq!(saved.device_id.as_deref(), Some("dev-7"));
-    assert!(a.romm.paired());
-    assert!(!matches!(a.phase(), Phase::RommPair));
+    answered(&mut a, &script);
+    assert!(!a.romm.paired());
+    assert!(!RommConf::load(d.path()).paired());
+    assert_eq!(starts(&script), 0);
+}
+
+#[test]
+fn an_answer_from_a_server_no_longer_set_pairs_nothing() {
+    let (d, mut a) = booted();
+    let script = pairing(&mut a);
+    a.romm.server = "other.example.com".into();
+    answered(&mut a, &script);
+    assert!(!a.romm.paired());
+    assert!(!RommConf::load(d.path()).paired());
+    assert_eq!(starts(&script), 0);
 }
 
 fn scripted(a: &mut App) -> Script {
@@ -394,6 +593,7 @@ fn start_goes_out_right_after_paired() {
     let (_d, mut a) = booted();
     let script = pairing(&mut a);
     script.events.lock().unwrap().push(RommEvent::Paired {
+        origin: "https://romm.example.com".into(),
         token: "t".into(),
         device_id: "d".into(),
     });
@@ -521,7 +721,7 @@ fn does_not_poll_when_not_paired() {
 
 #[test]
 fn does_not_poll_when_wifi_is_down() {
-    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let d = tmp_root_with_carts(&["Emerald", "Fusion", "Metroid", "Pokemon", "Sonic", "Zelda"]);
     let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
     pair(&mut a);
     let script = scripted(&mut a);
@@ -604,6 +804,21 @@ fn romm_row_follows_whether_the_server_answers() {
     script.events.lock().unwrap().push(RommEvent::Online(false));
     pump(&mut a);
     assert_eq!(a.romm_texts()[0], "OFFLINE");
+}
+
+#[test]
+fn romm_row_is_not_online_without_wifi_and_is_again_with_it() {
+    let (_d, mut a, script) = paired_on_the_shelf();
+    script.events.lock().unwrap().push(RommEvent::Online(true));
+    pump(&mut a);
+    assert_eq!(a.romm_texts()[0], "ONLINE");
+    a.set_wifi(slot::wifi::Wifi::inline(Box::new(slot::wifi::Fake::demo())));
+    pump(&mut a);
+    assert!(!a.wifi_up());
+    assert_eq!(a.romm_texts()[0], "OFFLINE");
+    common::connect(&mut a);
+    assert!(a.wifi_up());
+    assert_eq!(a.romm_texts()[0], "ONLINE");
 }
 
 #[test]

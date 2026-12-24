@@ -10,6 +10,7 @@ use rustls::{
     ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore, SignatureScheme,
     StreamOwned,
 };
+use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
 use super::api::ApiError;
@@ -19,6 +20,8 @@ use crate::update::CONNECT_TIMEOUT;
 const PATH: &str = "/ws/socket.io/?EIO=4&transport=websocket";
 const NAMESPACE: &str = "/devices,";
 const READ_TICK: Duration = Duration::from_millis(500);
+/// What RomM says here is a word and an id.
+const MAX_MESSAGE: usize = 64 * 1024;
 const PING_INTERVAL_MS: u64 = 25_000;
 const PING_TIMEOUT_MS: u64 = 60_000;
 
@@ -253,8 +256,11 @@ pub struct Socket {
 pub fn connect(conf: &RommConf) -> Result<Socket, ApiError> {
     let token = conf.token.as_deref().ok_or(ApiError::Unauthorized)?;
     let wire = wire(conf)?;
-    let (ws, _) =
-        tungstenite::client::client(socket_url(conf), wire).map_err(|_| ApiError::Offline)?;
+    let limits = WebSocketConfig::default()
+        .max_message_size(Some(MAX_MESSAGE))
+        .max_frame_size(Some(MAX_MESSAGE));
+    let (ws, _) = tungstenite::client::client_with_config(socket_url(conf), wire, Some(limits))
+        .map_err(|_| ApiError::Offline)?;
     let mut socket = Socket {
         ws,
         silence: Duration::from_millis(PING_INTERVAL_MS + PING_TIMEOUT_MS),

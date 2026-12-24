@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use slot::romm::install::{free_space, install, sweep, target_dir, Stopped, TEMP_DIR};
+use slot::romm::install::{free_space, install, sweep, target_dir, Stopped, MAX_GAME, TEMP_DIR};
 use slot::romm::{
     Api, ApiError, Cancel, Install, Outcome, Pending, Poll, RomFile, RomInfo, RommConf,
 };
@@ -349,6 +349,53 @@ fn sweep_clears_temps() {
     assert!(temps_empty(d.path()));
     std::fs::write(d.path().join(TEMP_DIR).join("b.rom"), b"x").unwrap();
     slot::root::ensure(d.path());
+    assert!(temps_empty(d.path()));
+}
+
+/// `zip`, saying its one entry unpacks to `size` bytes, in its header and in its directory.
+fn announcing(mut zip: Vec<u8>, size: u32) -> Vec<u8> {
+    let at = |sig: &[u8]| zip.windows(4).position(|w| w == sig).unwrap();
+    let sizes = [at(b"PK\x03\x04") + 22, at(b"PK\x01\x02") + 24];
+    for from in sizes {
+        zip[from..from + 4].copy_from_slice(&size.to_le_bytes());
+    }
+    zip
+}
+
+#[test]
+fn a_zip_that_unpacks_past_its_announced_size_installs_nothing() {
+    let rom = vec![7u8; 300_000];
+    for said in [0, 10, 299_999] {
+        let d = tempdir().unwrap();
+        let z = announcing(zip_of(&[("Game.gba", &rom)]), said);
+        let reason = failed_with(run(d.path(), &Fake::new("gba", "Pack.zip", z)));
+        assert_eq!(reason, "Zip could not be read", "{said}");
+        assert!(temps_empty(d.path()), "{said}");
+        assert!(!d.path().join("Games/GBA/Game.gba").exists(), "{said}");
+    }
+    let d = tempdir().unwrap();
+    let z = announcing(zip_of(&[("Game.gba", &rom)]), 300_000);
+    let done = run(d.path(), &Fake::new("gba", "Pack.zip", z)).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+}
+
+#[test]
+fn a_zip_whose_game_is_too_big_installs_nothing() {
+    let d = tempdir().unwrap();
+    let rom = vec![0u8; MAX_GAME as usize + 1];
+    let z = zip_of(&[("Game.gba", &rom)]);
+    let reason = failed_with(run(d.path(), &Fake::new("gba", "Pack.zip", z)));
+    assert_eq!(reason, "Game is too big");
+    assert!(temps_empty(d.path()));
+    assert!(!d.path().join("Games/GBA/Game.gba").exists());
+}
+
+#[test]
+fn a_download_that_is_too_big_fails_with_its_reason() {
+    let d = tempdir().unwrap();
+    let mut api = Fake::new("gba", "Game.gba", vec![7u8; 64]);
+    api.fail = Some(ApiError::TooBig);
+    assert_eq!(failed_with(run(d.path(), &api)), "Game is too big");
     assert!(temps_empty(d.path()));
 }
 
