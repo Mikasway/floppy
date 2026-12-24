@@ -437,14 +437,13 @@ fn a_game_the_card_finds_by_another_name_is_not_replaced() {
     let other = "FINALF~1.CHD";
     assert!(mine.with_file_name(other).exists(), "no other name to try");
     let api = Fake::new("psx", other, b"theirs".to_vec());
-    let done = run(d.path(), &api).unwrap();
-    assert_eq!(done.outcome, Outcome::AlreadyInstalled);
+    assert_eq!(failed_with(run(d.path(), &api)), BAD_NAME);
     assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
     assert!(api.asked.lock().unwrap().is_empty());
 
     let z = zip_of(&[(other, b"theirs")]);
-    let done = run(d.path(), &Fake::new("psx", "Pack.zip", z)).unwrap();
-    assert_eq!(done.outcome, Outcome::AlreadyInstalled);
+    let out = run(d.path(), &Fake::new("psx", "Pack.zip", z));
+    assert_eq!(failed_with(out), BAD_NAME);
     assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
     assert!(temps_empty(d.path()));
 }
@@ -545,6 +544,53 @@ fn a_name_the_card_cannot_store_or_hides_is_refused_before_any_download() {
     let reason = failed_with(run(d.path(), &Fake::new("psx", "Pack.zip", z)));
     assert_eq!(reason, BAD_NAME);
     assert!(temps_empty(d.path()));
+}
+
+#[test]
+fn a_name_the_card_may_take_for_another_is_refused() {
+    for (slug, mine, theirs) in [
+        ("snes", "Games/SNES/Zelda.sfc", "Zelda..smc"),
+        ("snes", "Games/SNES/Zelda.sfc", "Zelda..sfc"),
+        ("psx", "Games/PS1/A long name (Disc 1).chd", "ALONGN~1.pbp"),
+        ("psx", "Games/PS1/A long name (Disc 1).chd", "along~12.pbp"),
+    ] {
+        let d = tempdir().unwrap();
+        slot::root::ensure(d.path());
+        std::fs::write(d.path().join(mine), b"mine").unwrap();
+        let api = Fake::new(slug, theirs, b"theirs".to_vec());
+        assert_eq!(failed_with(run(d.path(), &api)), BAD_NAME, "{theirs}");
+        assert!(api.asked.lock().unwrap().is_empty(), "{theirs}");
+
+        let z = zip_of(&[(theirs, b"theirs")]);
+        let out = run(d.path(), &Fake::new(slug, "Pack.zip", z));
+        assert_eq!(failed_with(out), BAD_NAME, "{theirs}");
+        let dir = d.path().join(mine).parent().unwrap().to_path_buf();
+        assert_eq!(std::fs::read_dir(dir).unwrap().count(), 1, "{theirs}");
+    }
+    let d = tempdir().unwrap();
+    let mut api = Fake::new("psp", "ALONGN~1", b"x".to_vec());
+    api.files = vec![RomFile {
+        id: 1,
+        file_name: "EBOOT.PBP".into(),
+    }];
+    assert_eq!(failed_with(run(d.path(), &api)), BAD_NAME);
+    assert!(api.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_long_name_and_a_tilde_are_fine() {
+    let longest = format!("{}.gba", "a".repeat(251));
+    for name in [
+        "Kirby ~ Dream Land.gba",
+        "Jeu~.gba",
+        "ABCDEFGHI~1.gba",
+        &longest,
+    ] {
+        let d = tempdir().unwrap();
+        let done = run(d.path(), &Fake::new("gba", name, b"rom".to_vec())).unwrap();
+        assert_eq!(done.outcome, Outcome::Done, "{name}");
+        assert!(d.path().join("Games/GBA").join(name).is_file(), "{name}");
+    }
 }
 
 #[test]

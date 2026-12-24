@@ -143,9 +143,23 @@ fn own_name(name: String, game: &str) -> String {
     }
 }
 
-/// Whether the card can store a game under `name`, and the shelf show it.
+/// Whether the card can store a game under `name`, and the shelf show it, its saves apart from
+/// those of any other.
 fn storable(name: &str) -> bool {
-    card_name(name).is_ok() && !name.starts_with('.') && name.len() <= MAX_NAME
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    card_name(name).is_ok()
+        && !name.starts_with('.')
+        && name.len() <= MAX_NAME
+        && !stem.ends_with('.')
+        && !is_short_name(stem)
+}
+
+/// The form of the short names a card makes up: `ZELDAA~1`.
+fn is_short_name(stem: &str) -> bool {
+    stem.chars().count() <= 8
+        && stem.rsplit_once('~').is_some_and(|(_, number)| {
+            !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+        })
 }
 
 /// Whether `name` would land on a file of `dir`, or share the saves of a game there: they go by
