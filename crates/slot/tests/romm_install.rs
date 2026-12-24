@@ -352,6 +352,33 @@ fn sweep_clears_temps() {
     assert!(temps_empty(d.path()));
 }
 
+/// `zip`, saying its one entry unpacks to `size` bytes, in its header and in its directory.
+fn announcing(mut zip: Vec<u8>, size: u32) -> Vec<u8> {
+    let at = |sig: &[u8]| zip.windows(4).position(|w| w == sig).unwrap();
+    let sizes = [at(b"PK\x03\x04") + 22, at(b"PK\x01\x02") + 24];
+    for from in sizes {
+        zip[from..from + 4].copy_from_slice(&size.to_le_bytes());
+    }
+    zip
+}
+
+#[test]
+fn a_zip_that_unpacks_past_its_announced_size_installs_nothing() {
+    let rom = vec![7u8; 300_000];
+    for said in [0, 10, 299_999] {
+        let d = tempdir().unwrap();
+        let z = announcing(zip_of(&[("Game.gba", &rom)]), said);
+        let reason = failed_with(run(d.path(), &Fake::new("gba", "Pack.zip", z)));
+        assert_eq!(reason, "Zip could not be read", "{said}");
+        assert!(temps_empty(d.path()), "{said}");
+        assert!(!d.path().join("Games/GBA/Game.gba").exists(), "{said}");
+    }
+    let d = tempdir().unwrap();
+    let z = announcing(zip_of(&[("Game.gba", &rom)]), 300_000);
+    let done = run(d.path(), &Fake::new("gba", "Pack.zip", z)).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+}
+
 #[test]
 fn full_card_fails() {
     fn tight(_: &Path) -> u64 {
