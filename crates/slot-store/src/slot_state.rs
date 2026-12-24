@@ -1,8 +1,10 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::atomic::atomic_write;
 use crate::core::Core;
 use crate::gb_palette::{GbColors, GbPalette};
+use crate::plain_file;
 use crate::platform::Platform;
 use crate::zone::Zone;
 
@@ -27,7 +29,7 @@ pub const FF_SPEED_DEFAULT: u8 = 24;
 
 pub const RECENTS_MAX: usize = 10;
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Recent {
     pub platform: Platform,
     pub stem: String,
@@ -882,6 +884,13 @@ const RECENTS_FILE: &str = "recents.txt";
 const FAVORITES_FILE: &str = "favorites.txt";
 const FINISHED_FILE: &str = "finished.txt";
 
+/// Some 80 000 games, at about 50 bytes a line: no real list comes near it.
+const LIST_MAX: u64 = 4 * 1024 * 1024;
+
+/// The longest file name FAT takes, 255 UTF-16 units, at three bytes of UTF-8 each. A stem is that
+/// name less its extension.
+const STEM_MAX: usize = 255 * 3;
+
 fn list_path(root: &Path, name: &str) -> PathBuf {
     root.join("Config").join(name)
 }
@@ -901,29 +910,50 @@ fn read_settings(root: &Path) -> Option<SlotState> {
 
 fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
     (s.recents, s.unread.recents) = read_list(root, RECENTS_FILE);
-    s.recents.truncate(RECENTS_MAX);
+    keep_recents(&mut s.recents);
     (s.favorites, s.unread.favorites) = read_list(root, FAVORITES_FILE);
     (s.finished, s.unread.finished) = read_list(root, FINISHED_FILE);
     s
 }
 
-/// The file's bytes, or none when there is no file.
+/// The last games, less those no file can be named after: written back, one could outgrow `LIST_MAX`.
+fn keep_recents(list: &mut Vec<Recent>) {
+    list.retain(|r| r.stem.len() <= STEM_MAX);
+    list.truncate(RECENTS_MAX);
+}
+
+/// The file's bytes, or none when there is no file. A link, a pipe, a folder or a file past
+/// `LIST_MAX` is an error: something is there, and it is not read.
 fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::read(path) {
+    // `plain_file` follows links, and opens a pipe before it turns it down.
+    let read = std::fs::symlink_metadata(path).and_then(|there| match there.is_file() {
+        true => plain_file::read(path, LIST_MAX),
+        false => Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "not a plain file",
+        )),
+    });
+    match read {
         Ok(bytes) => Ok(Some(bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
 }
 
-/// The list, and whether it was there and could not be read.
+/// Whether `e` is only that the recents outgrew `LIST_MAX`. Ten games at most are kept there, so
+/// nothing in the file is worth holding a write back: it starts over.
+fn starts_over(name: &str, e: &std::io::Error) -> bool {
+    name == RECENTS_FILE && e.kind() == std::io::ErrorKind::InvalidData
+}
+
+/// The list, and whether it was there, could not be read and must be kept.
 fn read_list(root: &Path, name: &str) -> (Vec<Recent>, bool) {
     let mut list = Vec::new();
     match list_bytes(&list_path(root, name)) {
         Ok(bytes) => add_lines(&mut list, &bytes.unwrap_or_default()),
         Err(e) => {
             eprintln!("slot: {name}: {e}");
-            return (list, true);
+            return (list, !starts_over(name, &e));
         }
     }
     (list, false)
@@ -944,13 +974,14 @@ fn ansi_char(byte: u8) -> char {
 fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
     // Notepad's byte order mark is not part of the first game's name.
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let mut seen: HashSet<Recent> = list.iter().cloned().collect();
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let game = match std::str::from_utf8(line) {
             Ok(text) => recent_value(text),
             Err(_) => recent_value(&line.iter().map(|b| ansi_char(*b)).collect::<String>()),
         };
-        if let Some(r) = game.filter(|r| !list.contains(r)) {
+        if let Some(r) = game.filter(|r| seen.insert(r.clone())) {
             list.push(r);
         }
     }
@@ -959,7 +990,9 @@ fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
 fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io::Result<()> {
     let path = list_path(root, name);
     let mut list = list.to_vec();
-    let old = match list_bytes(&path) {
+    let old = list_bytes(&path);
+    let unread = unread && !old.as_ref().is_err_and(|e| starts_over(name, e));
+    let old = match old {
         Ok(old) => Some(old.unwrap_or_default()),
         // Nothing to say, and what is there is not known.
         Err(_) if unread && list.is_empty() => return Ok(()),
@@ -970,12 +1003,22 @@ fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io
     if unread {
         add_lines(&mut list, old.as_deref().unwrap_or_default());
     }
+    if name == RECENTS_FILE {
+        keep_recents(&mut list);
+    }
     let text: String = list
         .iter()
         .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
         .collect();
     if old.is_some_and(|old| old == text.as_bytes()) {
         return Ok(());
+    }
+    // It would not be read back: the file that is there still can be.
+    if text.len() as u64 > LIST_MAX {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "list past its bound",
+        ));
     }
     atomic_write(&path, text.as_bytes())
 }
