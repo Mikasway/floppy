@@ -117,6 +117,17 @@ fn lines_merge_keeps_what_either_added_and_drops_what_either_took_away() {
     );
 }
 
+/// Mine first, in their order, then theirs that are new; a line said twice counts once.
+#[test]
+fn lines_merge_in_order_and_once() {
+    let mine = "\u{feff}gba/C\r\n gba/A \ngba/C\n\ngba/B\n";
+    let theirs = "gba/E\ngba/B\ngba/D\ngba/E\ngba/A\n";
+    assert_eq!(
+        merge_lines(Some("gba/D\ngba/D\ngba/A\n"), Some(mine), Some(theirs)),
+        "gba/C\ngba/A\ngba/B\ngba/E\n"
+    );
+}
+
 #[test]
 fn days_are_written_as_dates() {
     assert_eq!(files::day(0), "1970-01-01");

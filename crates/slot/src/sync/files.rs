@@ -14,7 +14,7 @@ use super::conf::BASES;
 use super::proto;
 use sha2::{Digest, Sha256};
 use slot_store::{Core, Platform, StateRing};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -274,9 +274,14 @@ pub fn base_lines(root: &Path, peer: &str, path: &str) -> Option<String> {
 /// mend it any way, taking it away included: with nothing agreed, the next sync keeps every line
 /// of both consoles instead of taking the missing ones for games taken off the list.
 pub fn forget_lines(root: &Path, peer: &str, list: &str) -> std::io::Result<()> {
-    match std::fs::remove_file(base_dir(root, peer).join("files").join(list)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
+    let agreed = base_dir(root, peer).join("files").join(list);
+    match std::fs::remove_file(&agreed) {
+        Ok(()) => {
+            slot_store::sync_dir(&agreed);
+            Ok(())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
     }
 }
 
@@ -307,29 +312,28 @@ pub fn write_base(root: &Path, peer: &str, left_out: &[&str]) -> std::io::Result
 
 // ------------------------------------------------------------------------------ merging
 
-fn lines(text: Option<&str>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for l in text.unwrap_or("").lines() {
-        let l = l.trim_start_matches('\u{feff}').trim();
-        if !l.is_empty() && !out.iter().any(|o| o == l) {
-            out.push(l.to_string());
-        }
-    }
-    out
+/// The lines of a list, in order, each once.
+fn lines(text: Option<&str>) -> Vec<&str> {
+    let mut seen = HashSet::new();
+    text.unwrap_or("")
+        .lines()
+        .map(|l| l.trim_start_matches('\u{feff}').trim())
+        .filter(|l| !l.is_empty() && seen.insert(*l))
+        .collect()
 }
 
 /// Both consoles' lines since the last sync: what either added stays, what either took
 /// away goes. Mine keep their order; theirs that are new follow.
 pub fn merge_lines(base: Option<&str>, mine: Option<&str>, theirs: Option<&str>) -> String {
     let (b, m, t) = (lines(base), lines(mine), lines(theirs));
-    let gone = |l: &String| b.contains(l) && (!m.contains(l) || !t.contains(l));
-    let mut out: Vec<&String> = Vec::new();
-    for l in m.iter().chain(t.iter()) {
-        if !gone(l) && !out.contains(&l) {
-            out.push(l);
-        }
-    }
-    out.iter().map(|l| format!("{l}\n")).collect()
+    let [in_b, in_m, in_t] = [&b, &m, &t].map(|l| l.iter().copied().collect::<HashSet<&str>>());
+    let gone = |l: &str| in_b.contains(l) && !(in_m.contains(l) && in_t.contains(l));
+    let new = t.iter().filter(|l| !in_m.contains(**l));
+    m.iter()
+        .chain(new)
+        .filter(|l| !gone(l))
+        .map(|l| format!("{l}\n"))
+        .collect()
 }
 
 // ------------------------------------------------------------------------------ writing
