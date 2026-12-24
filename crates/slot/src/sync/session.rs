@@ -244,7 +244,10 @@ pub fn call(
         if skipped(path) {
             continue;
         }
-        let (m, t, b) = (mine.get(path), theirs.get(path), base.get(path));
+        // An image may have been skipped by one console and noted as agreed by the other: the
+        // newer wins, whatever was agreed.
+        let agreed = base.get(path).filter(|_| !files::cache(path));
+        let (m, t, b) = (mine.get(path), theirs.get(path), agreed);
         if let (Some(m), Some(t)) = (m, t) {
             if m.sha == t.sha {
                 continue;

@@ -748,32 +748,41 @@ fn a_save_not_read_where_it_is_pushed_is_not_replaced() {
 const BADGES: &str = "Saves/RetroAchievements/0123abcd/badges";
 
 /// `a` cannot read `locked`, an achievement image or the folder of them: the image stays as it is
-/// on both, and all the rest passes.
+/// on both, and all the rest passes. Once it reads, the newer one is on both, whoever calls.
 fn the_rest_passes(locked: &str, a_calls: bool) {
-    let group = proto::random::<32>();
-    let (a, ca) = card(group, "aaaa0001");
-    let (b, cb) = card(group, "bbbb0002");
-    let t = now() - AGO;
-    let badge = format!("{BADGES}/12345.png");
-    write(a.path(), &badge, b"here", t);
-    write(b.path(), &badge, b"there", t + 60);
-    // One is sorted before the image, the other after.
-    write(a.path(), TETRIS, b"tetris", t);
-    write(b.path(), "Saves/SNES/Zelda.sav", b"zelda", t);
+    for a_calls_next in [true, false] {
+        let group = proto::random::<32>();
+        let (a, ca) = card(group, "aaaa0001");
+        let (b, cb) = card(group, "bbbb0002");
+        let both = |a_calls| match a_calls {
+            true => sync(a.path(), &ca, b.path(), &cb, false),
+            false => sync(b.path(), &cb, a.path(), &ca, false),
+        };
+        let t = now() - AGO;
+        let badge = format!("{BADGES}/12345.png");
+        write(a.path(), &badge, b"here", t);
+        write(b.path(), &badge, b"there", t + 60);
+        // One is sorted before the image, the other after.
+        write(a.path(), TETRIS, b"tetris", t);
+        write(b.path(), "Saves/SNES/Zelda.sav", b"zelda", t);
 
-    let Some(held) = unreadable(&a.path().join(locked)) else {
-        return;
-    };
-    let out = match a_calls {
-        true => sync(a.path(), &ca, b.path(), &cb, false),
-        false => sync(b.path(), &cb, a.path(), &ca, false),
-    };
-    drop(held);
-    assert!(out.is_ok(), "{out:?}");
-    assert_eq!(read(a.path(), &badge).unwrap(), b"here");
-    assert_eq!(read(b.path(), &badge).unwrap(), b"there");
-    assert_eq!(read(a.path(), "Saves/SNES/Zelda.sav").unwrap(), b"zelda");
-    assert_eq!(read(b.path(), TETRIS).unwrap(), b"tetris");
+        let Some(held) = unreadable(&a.path().join(locked)) else {
+            return;
+        };
+        let out = both(a_calls);
+        drop(held);
+        assert!(out.is_ok(), "{out:?}");
+        assert_eq!(read(a.path(), &badge).unwrap(), b"here");
+        assert_eq!(read(b.path(), &badge).unwrap(), b"there");
+        assert_eq!(read(a.path(), "Saves/SNES/Zelda.sav").unwrap(), b"zelda");
+        assert_eq!(read(b.path(), TETRIS).unwrap(), b"tetris");
+
+        both(a_calls_next).unwrap();
+        for root in [a.path(), b.path()] {
+            let got = read(root, &badge).unwrap();
+            assert_eq!(got, b"there", "then a calls: {a_calls_next}");
+        }
+    }
 }
 
 #[test]
