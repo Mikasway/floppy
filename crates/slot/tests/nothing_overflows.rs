@@ -637,6 +637,7 @@ impl RommJobs for Heard {
 fn a_paired_console_says_in_its_language_if_the_server_answers() {
     in_every_look(|look| {
         let (_d, mut a) = booted(look);
+        connect(&mut a);
         a.romm.server = "romm.local".into();
         a.romm.device_id = Some("d1".into());
         a.romm.token = Some("t1".into());

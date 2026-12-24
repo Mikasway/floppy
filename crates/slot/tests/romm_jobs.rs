@@ -989,3 +989,96 @@ fn a_device_check_that_cannot_reach_the_server_is_offline() {
     assert_eq!(reach(&mut r), vec![true]);
     assert_eq!(reach(&mut r), vec![false]);
 }
+
+fn too_big() -> Outcome {
+    Outcome::Failed("Game is too big".into())
+}
+
+#[test]
+fn a_game_refused_for_its_size_is_not_fetched_again() {
+    let d = card();
+    let api = fake();
+    api.claims(vec![
+        Ok(vec![req("r1", 1)]),
+        Ok(vec![req("r1", 1), req("r2", 2)]),
+    ]);
+    api.0.lock().unwrap().downloads = vec![ApiError::TooBig].into();
+    let mut r = runner(d.path(), &api);
+    poll(&mut r);
+    assert_eq!(api.reports(), vec![("r1".to_string(), too_big())]);
+    poll(&mut r);
+    assert_eq!(api.fetched(), vec![1, 2]);
+    let done = ("r2".to_string(), Outcome::Done);
+    let again = ("r1".to_string(), too_big());
+    assert_eq!(api.reports(), vec![again.clone(), again, done]);
+}
+
+#[test]
+fn a_size_refusal_the_server_did_not_take_is_said_again_and_not_fetched_again() {
+    let d = card();
+    let api = fake();
+    api.claims(vec![Ok(vec![req("r1", 1)]); 3]);
+    api.0.lock().unwrap().downloads = vec![ApiError::TooBig].into();
+    api.0.lock().unwrap().report = Some(ApiError::Server(500));
+    let mut r = runner(d.path(), &api);
+    for _ in 0..3 {
+        poll(&mut r);
+    }
+    assert_eq!(api.fetched(), vec![1]);
+    assert_eq!(api.reports(), vec![("r1".to_string(), too_big()); 3]);
+}
+
+#[test]
+fn a_size_refusal_waits_for_the_next_tick_to_claim() {
+    let d = card();
+    let (api, line) = (fake(), Line::default());
+    api.claims(vec![Ok(vec![req("r1", 1)]), Ok(vec![req("r2", 2)])]);
+    api.0.lock().unwrap().downloads = vec![ApiError::TooBig].into();
+    let mut jobs = linked(d.path(), &api, &line);
+    until("no refusal", || api.reports().len() == 1);
+    settle();
+    assert_eq!(claimed(&api), 1);
+    jobs.ask(RommJob::Claim);
+    until("the next game never came", || api.reports().len() == 2);
+    assert_eq!(api.fetched(), vec![1, 2]);
+}
+
+struct Flood(Arc<Mutex<usize>>);
+
+impl Source for Flood {
+    fn read(&mut self) -> Result<Option<Push>, ApiError> {
+        *self.0.lock().unwrap() += 1;
+        std::thread::sleep(Duration::from_micros(100));
+        Ok(Some(Push::Queued))
+    }
+}
+
+#[test]
+fn pushes_wait_at_the_socket_while_a_claim_is_out() {
+    let d = card();
+    let api = fake();
+    let read = Arc::new(Mutex::new(0));
+    let (made, seen) = (api.clone(), read.clone());
+    api.0.lock().unwrap().stall = true;
+    let runner = Runner::new(
+        PathBuf::from(d.path()),
+        Box::new(move |_| Box::new(made.clone())),
+        no_label,
+    );
+    let mut jobs = spawn(runner.with_dial(Arc::new(move |_| Ok(Box::new(Flood(seen.clone()))))));
+    jobs.ask(RommJob::Start(conf()));
+    jobs.ask(RommJob::Claim);
+    until("the claim never stalled", || api.0.lock().unwrap().stalled);
+    std::thread::sleep(Duration::from_millis(300));
+    let waiting = *read.lock().unwrap();
+    assert!(waiting <= 20, "{waiting} pushes taken in");
+    api.0.lock().unwrap().stall = false;
+    until("the pushes never moved again", || {
+        *read.lock().unwrap() > waiting + 20
+    });
+    jobs.ask(RommJob::Stop);
+    settle();
+    let last = *read.lock().unwrap();
+    settle();
+    assert_eq!(*read.lock().unwrap(), last);
+}

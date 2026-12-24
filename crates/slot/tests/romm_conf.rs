@@ -156,3 +156,42 @@ fn a_repeated_line_never_replaces_the_first() {
     std::fs::write(&path, text).unwrap();
     assert_eq!(RommConf::load(dir.path()), full());
 }
+
+#[test]
+fn a_value_that_would_not_read_back_the_same_is_refused() {
+    let dir = root();
+    full().save(dir.path()).unwrap();
+    for bad in ["", " ", " t", "t ", "\u{a0}t", "t\u{2003}"] {
+        for id in [true, false] {
+            let mut conf = full();
+            match id {
+                true => conf.device_id = Some(bad.into()),
+                false => conf.token = Some(bad.into()),
+            }
+            assert!(conf.save(dir.path()).is_err(), "{bad:?} {id}");
+            assert_eq!(RommConf::load(dir.path()), full(), "{bad:?} {id}");
+        }
+    }
+}
+
+#[test]
+fn a_line_that_could_not_be_saved_is_not_read() {
+    let dir = root();
+    let long = "x".repeat(5000);
+    for bad in ["a\tb", long.as_str()] {
+        full().save(dir.path()).unwrap();
+        let path = dir.path().join(ROMM_CONF);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let id = format!("client_id={}", full().client_id);
+        assert!(text.contains(&id));
+        std::fs::write(&path, text.replace(&id, &format!("client_id={bad}"))).unwrap();
+        let mut conf = RommConf::load(dir.path());
+        assert_eq!(conf.client_id, "");
+        assert_eq!(conf.token, full().token);
+        conf.unpair();
+        conf.save(dir.path()).unwrap();
+        let saved = RommConf::load(dir.path());
+        assert!(!saved.paired());
+        assert_eq!(saved.client_id.len(), 32);
+    }
+}

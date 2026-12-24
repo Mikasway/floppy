@@ -54,14 +54,15 @@ impl RommConf {
         if conf.client_id.is_empty() {
             conf.client_id = random_id()?;
         }
+        let paired = [&conf.device_id, &conf.token];
+        let empty = paired.into_iter().flatten().any(String::is_empty);
         let values = [&conf.server, &conf.client_id];
-        for value in values.into_iter().chain(&conf.device_id).chain(&conf.token) {
-            if value.len() > MAX_VALUE || value.chars().any(char::is_control) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    "a RomM setting is not one plain line",
-                ));
-            }
+        let mut values = values.into_iter().chain(paired.into_iter().flatten());
+        if empty || !values.all(|value| plain(value)) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a RomM setting is not one plain line",
+            ));
         }
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -99,7 +100,13 @@ impl RommConf {
     }
 }
 
-/// The first line of a key is the one that counts: a repeated one changes nothing.
+/// Whether a line of the file gives `value` back as it is.
+fn plain(value: &str) -> bool {
+    value.len() <= MAX_VALUE && !value.chars().any(char::is_control) && value.trim() == value
+}
+
+/// The first line of a key is the one that counts: a repeated one changes nothing. A value
+/// [`RommConf::save`] would refuse is as good as missing, or nothing could be saved again.
 fn parse(text: &str) -> RommConf {
     let mut conf = RommConf::default();
     let mut seen = Vec::new();
@@ -112,6 +119,9 @@ fn parse(text: &str) -> RommConf {
             continue;
         }
         seen.push(key);
+        if !plain(value) {
+            continue;
+        }
         match key {
             "protocol" => {
                 conf.protocol = match value {

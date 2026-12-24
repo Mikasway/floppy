@@ -2,14 +2,16 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use slot::romm::api::{Api, ApiError, Install, Outcome, Pending, Poll, RomInfo};
-use slot::romm::jobs::Runner;
-use slot::romm::{PairFail, RommConf, RommEvent};
+use slot::romm::jobs::{spawn, Runner};
+use slot::romm::{PairFail, RommConf, RommEvent, RommJob};
 
 #[derive(Default)]
 struct State {
     version: String,
     polls: Vec<Result<Poll, ApiError>>,
     polled: usize,
+    /// The server sits on its answer.
+    hold: bool,
     enable: Vec<Result<(), ApiError>>,
     enabled: Vec<(String, String)>,
 }
@@ -35,14 +37,20 @@ impl Api for Fake {
             device_code: "dc".into(),
             user_code: "K7M2QX9P".into(),
             path: "/pair/device?user_code=K7M2QX9P".into(),
-            interval: 5,
+            interval: match self.0.lock().unwrap().hold {
+                true => 1,
+                false => 5,
+            },
             expires_in: 600,
         })
     }
 
     fn pair_poll(&self, _device_code: &str) -> Result<Poll, ApiError> {
+        self.0.lock().unwrap().polled += 1;
+        while self.0.lock().unwrap().hold {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let mut s = self.0.lock().unwrap();
-        s.polled += 1;
         match s.polls.is_empty() {
             true => Ok(Poll::Waiting),
             false => s.polls.remove(0),
@@ -137,12 +145,14 @@ fn pairs_after_pending_then_success() {
                 code: "K7M2QX9P".into(),
             },
             RommEvent::Paired {
+                origin: "https://romm.example.com".into(),
                 token: "rmm_tok".into(),
                 device_id: "dev-1".into(),
             },
         ]
     );
-    assert_eq!(waits, vec![5, 5]);
+    // The two last ones only look for a cancel.
+    assert_eq!(waits, vec![5, 5, 0, 0]);
     assert_eq!(
         api.0.lock().unwrap().enabled,
         vec![("dev-1".to_string(), "rmm_tok".to_string())]
@@ -186,7 +196,7 @@ fn slow_down_lengthens_the_poll() {
     );
     let mut waits = Vec::new();
     run(&mut runner(&api), &mut waits, usize::MAX);
-    assert_eq!(waits, vec![5, 5, 10, 10]);
+    assert_eq!(waits, vec![5, 5, 10, 10, 0, 0]);
 }
 
 #[test]
@@ -198,6 +208,37 @@ fn cancel_stops_polling() {
     assert!(matches!(events[0], RommEvent::PairShow { .. }));
     assert_eq!(api.0.lock().unwrap().polled, 2);
     assert_eq!(waits.len(), 3);
+}
+
+#[test]
+fn a_cancel_during_the_last_poll_wins_over_its_answer() {
+    let api = fake("5.4.0", vec![Ok(paired())]);
+    let mut waits = Vec::new();
+    let events = run(&mut runner(&api), &mut waits, 1);
+    assert!(
+        matches!(events.as_slice(), [RommEvent::PairShow { .. }]),
+        "{events:?}"
+    );
+    assert!(api.0.lock().unwrap().enabled.is_empty());
+}
+
+#[test]
+fn a_cancel_sent_while_the_server_holds_its_answer_pairs_nothing() {
+    let api = fake("5.4.0", vec![Ok(paired())]);
+    api.0.lock().unwrap().hold = true;
+    let mut jobs = spawn(runner(&api));
+    jobs.ask(RommJob::Pair(conf()));
+    let began = std::time::Instant::now();
+    while api.0.lock().unwrap().polled == 0 {
+        assert!(began.elapsed() < Duration::from_secs(10), "never polled");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    jobs.ask(RommJob::CancelPair);
+    api.0.lock().unwrap().hold = false;
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(matches!(jobs.take(), Some(RommEvent::PairShow { .. })));
+    assert_eq!(jobs.take(), None);
+    assert!(api.0.lock().unwrap().enabled.is_empty());
 }
 
 #[test]

@@ -992,6 +992,10 @@ pub struct App {
     unwrap_tex: Option<UnwrapTextures>,
     romm_note: Option<String>,
     romm_online: bool,
+    /// An answer to the pairing is still wanted: neither here yet nor cancelled.
+    romm_pairing: bool,
+    /// The settings were not saved, and nobody was told yet.
+    romm_unsaved: bool,
     pair_screen: PairScreen,
     pair_faces: Option<PairFaces>,
     fetch_art: Option<FetchArt>,
@@ -1210,6 +1214,8 @@ impl App {
             unwrap_tex: None,
             romm_note: None,
             romm_online: false,
+            romm_pairing: false,
+            romm_unsaved: false,
             pair_screen: PairScreen::Starting,
             pair_faces: None,
             fetch_art: None,
@@ -3565,7 +3571,9 @@ impl App {
             }
             false => host.to_string(),
         };
-        let row = match (self.romm.paired(), self.romm_online) {
+        // The worker says nothing when Wi-Fi goes, nor when it finds the server where it was.
+        let online = self.romm_online && self.wifi_up();
+        let row = match (self.romm.paired(), online) {
             (false, _) => "SETUP",
             (true, true) => "ONLINE",
             (true, false) => "OFFLINE",
@@ -8689,6 +8697,7 @@ impl App {
         self.achievements_tick();
         self.take_art_events();
         self.take_romm_events();
+        self.tell_romm_unsaved();
         self.take_ra_sign_in();
         self.romm_tick(self.now());
         self.auto_update_tick();
@@ -11469,7 +11478,7 @@ impl App {
             }
         }
         if matches!(self.phase, Phase::RommPair) && self.update.is_none() && !self.wifi_up() {
-            self.romm_jobs.ask(RommJob::CancelPair);
+            self.cancel_pairing();
             self.phase = Phase::QuickMenu {
                 row: QuickRow::Romm,
             };
@@ -14105,24 +14114,38 @@ impl App {
 
     fn save_romm(&mut self) {
         let Some(root) = &self.root else { return };
-        if let Err(e) = self.romm.save(root) {
-            self.romm_not_saved(&e);
+        match self.romm.save(root) {
+            Ok(()) => self.romm_unsaved = false,
+            Err(e) => self.romm_not_saved(&e),
         }
     }
 
     fn romm_not_saved(&mut self, why: &std::io::Error) {
         eprintln!("slot: romm: settings not saved: {why}");
-        match self.phase {
-            Phase::RommPair => self.pair_screen = PairScreen::Failed(PairFail::NotSaved),
-            Phase::Shelf | Phase::QuickMenu { .. }
-                if self.update.is_none() && !self.kid_locked() =>
-            {
-                self.shelf_mut().release_hold();
-                self.play_held = None;
-                self.set_update(Some(UpdateState::Notice(NetNotice::RommNotSaved)));
-            }
-            _ => {}
+        if matches!(self.phase, Phase::RommPair) {
+            self.pair_screen = PairScreen::Failed(PairFail::NotSaved);
+            return;
         }
+        self.romm_unsaved = self.update != Some(UpdateState::Notice(NetNotice::RommNotSaved));
+        self.tell_romm_unsaved();
+    }
+
+    /// Says the settings were not saved, once the shelf or the menu can show it and close it.
+    fn tell_romm_unsaved(&mut self) {
+        let shown = matches!(self.phase, Phase::Shelf | Phase::QuickMenu { .. })
+            && self.update.is_none()
+            && self.keyboard.is_none()
+            && self.fetch_art.is_none()
+            && self.studio.is_none()
+            && self.server.is_none()
+            && !self.kid_locked();
+        if !self.romm_unsaved || !shown {
+            return;
+        }
+        self.romm_unsaved = false;
+        self.shelf_mut().release_hold();
+        self.play_held = None;
+        self.set_update(Some(UpdateState::Notice(NetNotice::RommNotSaved)));
     }
 
     fn pair_romm(&mut self) {
@@ -14140,13 +14163,20 @@ impl App {
                 return self.romm_not_saved(&e);
             }
             self.romm = crate::romm::RommConf::load(root);
+            self.romm_unsaved = false;
         }
+        self.romm_pairing = true;
         self.pair_screen = PairScreen::Starting;
         self.romm_jobs.ask(RommJob::Pair(self.romm.clone()));
     }
 
-    fn leave_pairing(&mut self) {
+    fn cancel_pairing(&mut self) {
+        self.romm_pairing = false;
         self.romm_jobs.ask(RommJob::CancelPair);
+    }
+
+    fn leave_pairing(&mut self) {
+        self.cancel_pairing();
         self.phase = Phase::QuickMenu {
             row: QuickRow::RommPair,
         };
@@ -14155,7 +14185,9 @@ impl App {
     fn pair_retryable(&self) -> bool {
         matches!(
             self.pair_screen,
-            PairScreen::Failed(PairFail::Offline | PairFail::Denied | PairFail::Expired | PairFail::NotSaved)
+            PairScreen::Failed(
+                PairFail::Offline | PairFail::Denied | PairFail::Expired | PairFail::NotSaved
+            )
         )
     }
 
@@ -14336,7 +14368,15 @@ impl App {
     fn take_romm_events(&mut self) {
         while let Some(event) = self.romm_jobs.take() {
             match event {
-                RommEvent::Paired { token, device_id } => {
+                RommEvent::Paired {
+                    origin,
+                    token,
+                    device_id,
+                } => {
+                    let wanted = std::mem::take(&mut self.romm_pairing);
+                    if !wanted || origin != self.romm.origin() {
+                        continue;
+                    }
                     let mut paired = self.romm.clone();
                     paired.token = Some(token);
                     paired.device_id = Some(device_id);
@@ -14346,6 +14386,7 @@ impl App {
                         continue;
                     }
                     self.romm = paired;
+                    self.romm_unsaved = false;
                     self.romm_online = false;
                     self.romm_jobs.ask(RommJob::Start(self.romm.clone()));
                     if matches!(self.phase, Phase::RommPair) {

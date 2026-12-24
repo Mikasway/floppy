@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use slot::romm::install::{free_space, install, sweep, target_dir, Stopped, TEMP_DIR};
+use slot::romm::install::{free_space, install, sweep, target_dir, Stopped, MAX_GAME, TEMP_DIR};
 use slot::romm::{
     Api, ApiError, Cancel, Install, Outcome, Pending, Poll, RomFile, RomInfo, RommConf,
 };
@@ -377,6 +377,26 @@ fn a_zip_that_unpacks_past_its_announced_size_installs_nothing() {
     let z = announcing(zip_of(&[("Game.gba", &rom)]), 300_000);
     let done = run(d.path(), &Fake::new("gba", "Pack.zip", z)).unwrap();
     assert_eq!(done.outcome, Outcome::Done);
+}
+
+#[test]
+fn a_zip_whose_game_is_too_big_installs_nothing() {
+    let d = tempdir().unwrap();
+    let rom = vec![0u8; MAX_GAME as usize + 1];
+    let z = zip_of(&[("Game.gba", &rom)]);
+    let reason = failed_with(run(d.path(), &Fake::new("gba", "Pack.zip", z)));
+    assert_eq!(reason, "Game is too big");
+    assert!(temps_empty(d.path()));
+    assert!(!d.path().join("Games/GBA/Game.gba").exists());
+}
+
+#[test]
+fn a_download_that_is_too_big_fails_with_its_reason() {
+    let d = tempdir().unwrap();
+    let mut api = Fake::new("gba", "Game.gba", vec![7u8; 64]);
+    api.fail = Some(ApiError::TooBig);
+    assert_eq!(failed_with(run(d.path(), &api)), "Game is too big");
+    assert!(temps_empty(d.path()));
 }
 
 #[test]
