@@ -64,17 +64,19 @@ SYNC="${AGS_SYNC:-sync}"
 STICK="$SD/Saves/PSP"
 export XDG_CONFIG_HOME="$XDGH"
 
+PIECE="$STICK/SYSTEM/bring.new"
 # bring FROM TO: a save comes to the card from the console's storage. It takes its name only once
-# whole and written: a piece left by a full card or a power cut would pass for the save. FROM goes
+# whole and written: a piece left by a full card or a power cut would pass for the save. Until then
+# it is $PIECE: in SYSTEM/, where no save goes and the sync between consoles does not look. FROM goes
 # last, and stays when that storage is read-only. Not for a save already on the card: mv only
 # renames it there, which needs no room.
 bring() {
-	if cp "$1" "$2.new" && { touch -r "$1" "$2.new" 2> /dev/null || :; } && $SYNC \
-		&& mv -f "$2.new" "$2"; then
+	if cp "$1" "$PIECE" && { touch -r "$1" "$PIECE" 2> /dev/null || :; } && $SYNC \
+		&& mv -f "$PIECE" "$2"; then
 		$SYNC
 		rm -f "$1"
 	else
-		rm -f "$2.new"
+		rm -f "$PIECE"
 	fi
 }
 
@@ -120,6 +122,7 @@ seed() {
 
 memstick() {
 	mkdir -p "$STICK/SYSTEM" "$STICK/SAVEDATA" "$STICK/PPSSPP_STATE" || return 1
+	rm -rf "$PIECE" # left by a power cut
 	for f in ppsspp.ini controls.ini; do
 		# A copy that fails never stops the link below: without it the game has no saves.
 		! unseeded "$f" || seed "$f" || rm -f "$STICK/SYSTEM/$f.new"

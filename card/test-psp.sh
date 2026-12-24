@@ -41,7 +41,7 @@ EOF
 }
 
 play() {
-	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB=1 AGS_SYNC=true sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
+	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB=1 AGS_SYNC="${SYNC:-true}" sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
 		> "$TMP/out.log" 2>&1 || fail "psp.sh failed: $(cat "$TMP/out.log")"
 }
 
@@ -337,7 +337,8 @@ chmod +x "$TMP/bin/cp" "$TMP/bin/mv"
 (PATH="$TMP/bin:$PATH"; play)
 rm -f "$TMP/bin/cp" "$TMP/bin/mv"
 [ ! -e "$SAVE" ] || fail "a console save cut short was left on the card: $(cat "$SAVE")"
-[ ! -e "$SAVE.new" ] || fail "the piece of a console save was left behind on the card"
+[ "$(ls "$CARD/Saves/PSP/SAVEDATA/WHOLE" "$CARD/Saves/PSP/SYSTEM" | grep -c '\.new$')" = 0 ] \
+	|| fail "the piece of a console save was left behind on the card"
 [ ! -e "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a console save cut short was marked as merged"
 [ "$(cat "$VENDOR/PSP/SAVEDATA/WHOLE/DATA.BIN")" = "a whole save" ] || fail "a console save cut short was taken off the console"
 play
@@ -353,7 +354,105 @@ chmod +x "$TMP/bin/rm"
 (PATH="$TMP/bin:$PATH"; play)
 rm -f "$TMP/bin/rm"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/KEPT/DATA.BIN" 2>/dev/null)" = kept ] || fail "a read-only console's save did not reach the card"
+[ -f "$VENDOR/PSP/SAVEDATA/KEPT/DATA.BIN" ] || fail "the console was not read-only: this test proves nothing"
 [ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a read-only console's saves would be copied again and again"
+rm -rf "$CARD/Saves/PSP/SAVEDATA/KEPT"
+play
+[ ! -e "$CARD/Saves/PSP/SAVEDATA/KEPT" ] || fail "a save the player deleted came back from a read-only console"
+
+# While a console save is copied, no other save is written over or taken away, whatever its name.
+# First: both D.BIN and D.BIN.new are on the console, and D.BIN.new comes over first.
+setup
+NAMES="$CARD/Saves/PSP/SAVEDATA/NAMES"
+mkdir -p "$VENDOR/PSP/SAVEDATA/NAMES" "$TMP/bin"
+echo one > "$VENDOR/PSP/SAVEDATA/NAMES/D.BIN"
+echo two > "$VENDOR/PSP/SAVEDATA/NAMES/D.BIN.new"
+printf '#!/bin/sh\n%s "$@" | sort -r\n' "$(command -v find)" > "$TMP/bin/find"
+chmod +x "$TMP/bin/find"
+(PATH="$TMP/bin:$PATH"; play)
+rm -f "$TMP/bin/find"
+[ "$(cat "$NAMES/D.BIN" 2>/dev/null)" = one ] || fail "D.BIN did not reach the card next to D.BIN.new"
+[ "$(cat "$NAMES/D.BIN.new" 2>/dev/null)" = two ] || fail "D.BIN.new was lost while D.BIN was copied"
+
+# A D.BIN.new the card already has.
+setup
+NAMES="$CARD/Saves/PSP/SAVEDATA/NAMES"
+mkdir -p "$VENDOR/PSP/SAVEDATA/NAMES" "$NAMES"
+echo one > "$VENDOR/PSP/SAVEDATA/NAMES/D.BIN"
+echo card > "$NAMES/D.BIN.new"
+play
+[ "$(cat "$NAMES/D.BIN" 2>/dev/null)" = one ] || fail "D.BIN did not reach a card that has a D.BIN.new"
+[ "$(cat "$NAMES/D.BIN.new" 2>/dev/null)" = card ] || fail "the card's D.BIN.new was lost while D.BIN was copied"
+
+# The same on a full card.
+setup
+NAMES="$CARD/Saves/PSP/SAVEDATA/NAMES"
+mkdir -p "$VENDOR/PSP/SAVEDATA/NAMES" "$NAMES" "$TMP/bin"
+echo one > "$VENDOR/PSP/SAVEDATA/NAMES/D.BIN"
+echo card > "$NAMES/D.BIN.new"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/cp"
+chmod +x "$TMP/bin/cp"
+(PATH="$TMP/bin:$PATH"; play)
+rm -f "$TMP/bin/cp"
+[ "$(cat "$NAMES/D.BIN.new" 2>/dev/null)" = card ] || fail "a full card lost its D.BIN.new"
+
+# A folder D.BIN.new on the card, and one where the save is put together.
+setup
+NAMES="$CARD/Saves/PSP/SAVEDATA/NAMES"
+mkdir -p "$VENDOR/PSP/SAVEDATA/NAMES" "$NAMES/D.BIN.new" "$CARD/Saves/PSP/SYSTEM/bring.new"
+echo one > "$VENDOR/PSP/SAVEDATA/NAMES/D.BIN"
+echo card > "$NAMES/D.BIN.new/KEEP"
+play
+[ -f "$NAMES/D.BIN" ] && [ "$(cat "$NAMES/D.BIN")" = one ] || fail "D.BIN did not come over as a file: $(ls -R "$NAMES")"
+[ "$(cat "$NAMES/D.BIN.new/KEEP" 2>/dev/null)" = card ] || fail "the card's folder D.BIN.new was changed"
+
+# The longest name a card takes, 255 characters: there is no room to add to it.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/LONG"
+long="$(printf '%0255d' 0)"
+echo long > "$VENDOR/PSP/SAVEDATA/LONG/$long"
+play
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/LONG/$long" 2>/dev/null)" = long ] || fail "a save with a 255-character name did not reach the card"
+
+# A power cut during the copy (here the copying shell is killed), then the save reaches the card
+# another way (a sync, slot's own PSP core): the piece goes all the same.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/CUT" "$TMP/bin"
+SAVE="$CARD/Saves/PSP/SAVEDATA/CUT/DATA.BIN"
+echo "a whole save" > "$VENDOR/PSP/SAVEDATA/CUT/DATA.BIN"
+printf '#!/bin/sh\ncase "$1" in "%s"*) printf "a who" > "$2"; kill -9 $PPID; exit 1 ;; esac\nexec %s "$@"\n' \
+	"$VENDOR" "$(command -v cp)" > "$TMP/bin/cp"
+chmod +x "$TMP/bin/cp"
+(PATH="$TMP/bin:$PATH"; play)
+rm -f "$TMP/bin/cp"
+[ "$(find "$CARD/Saves/PSP" -name '*.new' | wc -l)" -eq 1 ] || fail "the copy was not cut: this test proves nothing"
+[ ! -e "$SAVE" ] || fail "a console save cut by a power cut took its name"
+echo synced > "$SAVE"
+play
+[ "$(cat "$SAVE")" = synced ] || fail "a save on the card was overwritten by the console's"
+[ "$(find "$CARD/Saves/PSP" -name '*.new' | wc -l)" -eq 0 ] || fail "the piece of a cut copy stayed on the card for good"
+
+# The save is written for good before it takes its name, and has its name for good before the
+# console's goes. Its date comes along: the sync between consoles keeps the newer one.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/DATED" "$TMP/bin"
+SAVE="$CARD/Saves/PSP/SAVEDATA/DATED/DATA.BIN"
+echo dated > "$VENDOR/PSP/SAVEDATA/DATED/DATA.BIN"
+touch -t 202001020304 "$VENDOR/PSP/SAVEDATA/DATED/DATA.BIN" "$TMP/dated"
+cat > "$TMP/bin/fake-sync" <<EOF
+#!/bin/sh
+on() { [ -s "\$1" ] && echo yes || echo no; }
+echo "piece \$(on "$CARD/Saves/PSP/SYSTEM/bring.new") card \$(on "$SAVE") console \$(on "$VENDOR/PSP/SAVEDATA/DATED/DATA.BIN")" >> "$TMP/syncs"
+EOF
+chmod +x "$TMP/bin/fake-sync"
+rm -f "$TMP/syncs"
+SYNC="$TMP/bin/fake-sync"
+play
+SYNC=true
+[ "$(head -n 2 "$TMP/syncs" 2>/dev/null)" = "piece yes card no console yes
+piece no card yes console yes" ] || fail "a console save was not written for good at each step: $(cat "$TMP/syncs" 2>/dev/null)"
+[ ! -e "$VENDOR/PSP/SAVEDATA/DATED/DATA.BIN" ] || fail "a save brought to the card stayed on the console"
+[ ! "$SAVE" -nt "$TMP/dated" ] && [ ! "$SAVE" -ot "$TMP/dated" ] || fail "a console save lost its date: $(ls -l "$SAVE")"
 
 # On the card itself a save only changes folders, which needs no room: a full card must not keep
 # it in System/PPSSPP/PSP, which an update clears.
