@@ -187,9 +187,10 @@ mod loopback {
     use std::thread;
 
     use slot::romm::api::http_api_within;
-    use slot::romm::install::MAX_GAME;
     use slot::romm::{http_api, ApiError, Cancel, Protocol, RommConf};
     use std::time::Duration;
+
+    const MAX_GAME: u64 = 8 * 1024 * 1024;
 
     fn serve(response: &'static [u8], hold: bool) -> (RommConf, mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -276,6 +277,7 @@ mod loopback {
             "a.gba",
             &[],
             &dir.path().join("a.gba"),
+            MAX_GAME,
             &Cancel::default(),
         );
         assert_eq!(result, Err(ApiError::Truncated));
@@ -287,7 +289,7 @@ mod loopback {
         let dir = tempfile::tempdir().unwrap();
         let cancel = Cancel::default();
         cancel.set();
-        let result = http_api(&conf).download(1, "a.gba", &[], &dir.path().join("a.gba"), &cancel);
+        let result = http_api(&conf).download(1, "a.gba", &[], &dir.path().join("a.gba"), MAX_GAME, &cancel);
         assert_eq!(result, Err(ApiError::Cancelled));
         assert!(!dir.path().join("a.gba").exists());
     }
@@ -304,6 +306,7 @@ mod loopback {
             "a.gba",
             &[],
             &dir.path().join("missing").join("a.gba"),
+            MAX_GAME,
             &Cancel::default(),
         );
         assert!(matches!(result, Err(ApiError::Write(_))));
@@ -335,7 +338,7 @@ mod loopback {
     }
 
     fn fetch(conf: &RommConf, to: &std::path::Path) -> Result<(), ApiError> {
-        http_api(conf).download(1, "a.gba", &[], to, &Cancel::default())
+        http_api(conf).download(1, "a.gba", &[], to, MAX_GAME, &Cancel::default())
     }
 
     #[test]
@@ -396,7 +399,7 @@ mod loopback {
         let dir = tempfile::tempdir().unwrap();
         let to = dir.path().join("a.gba");
         let api = http_api_within(&conf, Duration::from_millis(400));
-        let got = api.download(1, "a.gba", &[], &to, &Cancel::default());
+        let got = api.download(1, "a.gba", &[], &to, MAX_GAME, &Cancel::default());
         assert_eq!(got, Ok(()));
         assert_eq!(std::fs::metadata(&to).unwrap().len(), 20);
     }

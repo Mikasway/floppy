@@ -7,12 +7,9 @@ use std::path::{Path, PathBuf};
 use slot_store::Platform;
 
 use super::api::{Api, ApiError, Cancel, Install, Outcome};
+use super::platforms::{target, Target};
 
 pub const TEMP_DIR: &str = "Cache/romm";
-
-/// The biggest game installed: a GBA cart holds 32 MiB. One limit while only GB, GBC and GBA
-/// install; each platform needs its own once others do.
-pub const MAX_GAME: u64 = 64 * 1024 * 1024;
 
 const CHUNK: usize = 64 * 1024;
 const CARD_FULL: &str = "Card is full";
@@ -39,15 +36,6 @@ pub enum Stopped {
     Offline,
     Transient,
     Lost(ApiError),
-}
-
-pub fn target_dir(slug: &str) -> Option<Platform> {
-    match slug.to_ascii_lowercase().as_str() {
-        "gb" => Some(Platform::Gb),
-        "gbc" => Some(Platform::Gbc),
-        "gba" => Some(Platform::Gba),
-        _ => None,
-    }
 }
 
 #[cfg(not(unix))]
@@ -150,9 +138,10 @@ pub fn install(
         Ok(rom) => rom,
         Err(e) => return stopped(e),
     };
-    let Some(platform) = target_dir(&rom.platform_slug) else {
-        return failed("slot only plays GB, GBC and GBA");
+    let Some(target) = target(&rom.platform_slug) else {
+        return failed("This console does not play this platform");
     };
+    let platform = target.platform;
     if req.file_ids.len() > 1 {
         return failed("Multi-file ROMs are not supported");
     }
@@ -189,7 +178,7 @@ pub fn install(
     let unpacked = temp_dir.join(format!("{stem}.rom"));
     let _temps = Temps(vec![part.clone(), unpacked.clone()]);
 
-    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, cancel) {
+    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, target.max, cancel) {
         return stopped(e);
     }
     if cancel.is_set() {
@@ -198,7 +187,7 @@ pub fn install(
     let compressed = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
 
     let (source, final_name) = if is_zip {
-        let inner = match unpack(&part, &unpacked, platform, compressed, root, free, cancel) {
+        let inner = match unpack(&part, &unpacked, target, compressed, root, free, cancel) {
             Ok(inner) => inner,
             Err(result) => return result,
         };
@@ -217,6 +206,10 @@ pub fn install(
     if cancel.is_set() {
         return Err(Stopped::Cancelled);
     }
+    // Not every folder is made when the console starts.
+    if std::fs::create_dir_all(&games).is_err() {
+        return failed(SAVE_FAILED);
+    }
     let size = std::fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
     let same_device = match (std::fs::metadata(&source), std::fs::metadata(&games)) {
         #[cfg(unix)]
@@ -226,8 +219,7 @@ pub fn install(
     if !same_device && free(&games) < size {
         return failed(CARD_FULL);
     }
-    let target = games.join(&final_name);
-    if std::fs::rename(&source, &target).is_err() {
+    if std::fs::rename(&source, games.join(&final_name)).is_err() {
         return failed(SAVE_FAILED);
     }
     let rom_stem = Path::new(&final_name)
@@ -243,7 +235,7 @@ pub fn install(
 fn unpack(
     part: &Path,
     unpacked: &Path,
-    platform: Platform,
+    target: Target,
     compressed: u64,
     root: &Path,
     free: fn(&Path) -> u64,
@@ -260,7 +252,7 @@ fn unpack(
             continue;
         }
         let name = base_name(entry.name());
-        if !name.is_empty() && platform.accepts(Path::new(&name)) {
+        if !name.is_empty() && target.platform.accepts(Path::new(&name)) {
             found.push((index, name));
         }
     }
@@ -273,7 +265,7 @@ fn unpack(
         .by_index(index)
         .map_err(|_| failed("Zip could not be read"))?;
     let mut left = entry.size();
-    if left > MAX_GAME {
+    if left > target.max {
         return Err(failed(TOO_BIG));
     }
     if free(root) < compressed.saturating_add(left) {

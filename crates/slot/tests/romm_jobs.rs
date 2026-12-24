@@ -125,6 +125,7 @@ impl Api for Fake {
         _name: &str,
         _file_ids: &[u64],
         to: &Path,
+        _max: u64,
         cancel: &Cancel,
     ) -> Result<(), ApiError> {
         std::fs::write(to, b"rom").unwrap();

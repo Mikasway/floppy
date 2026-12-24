@@ -6,7 +6,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::conf::RommConf;
-use super::install::MAX_GAME;
 use crate::update::CONNECT_TIMEOUT;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -113,6 +112,7 @@ pub trait Api: Send {
         name: &str,
         file_ids: &[u64],
         to: &Path,
+        max: u64,
         cancel: &Cancel,
     ) -> Result<(), ApiError>;
     fn report(&self, id: &str, outcome: &Outcome) -> Result<(), ApiError>;
@@ -492,6 +492,7 @@ impl Api for HttpApi {
         name: &str,
         file_ids: &[u64],
         to: &Path,
+        max: u64,
         cancel: &Cancel,
     ) -> Result<(), ApiError> {
         if cancel.is_set() {
@@ -504,7 +505,7 @@ impl Api for HttpApi {
             .get("content-length")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u64>().ok());
-        if expected.is_some_and(|len| len > MAX_GAME) {
+        if expected.is_some_and(|len| len > max) {
             return Err(ApiError::TooBig);
         }
         let mut reader = reply.into_body().into_reader();
@@ -526,7 +527,7 @@ impl Api for HttpApi {
                 break;
             }
             total += n as u64;
-            if total > MAX_GAME {
+            if total > max {
                 return Err(ApiError::TooBig);
             }
             file.write_all(&buf[..n])

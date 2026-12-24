@@ -3,6 +3,7 @@ pub mod conf;
 pub mod gifts;
 pub mod install;
 pub mod jobs;
+pub mod platforms;
 pub mod qr;
 pub mod socket;
 

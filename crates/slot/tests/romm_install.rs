@@ -1,11 +1,11 @@
 use std::io::Write;
 use std::path::Path;
 
-use slot::romm::install::{free_space, install, sweep, target_dir, Stopped, MAX_GAME, TEMP_DIR};
+use slot::romm::install::{free_space, install, sweep, Stopped, TEMP_DIR};
+use slot::romm::platforms::target;
 use slot::romm::{
     Api, ApiError, Cancel, Install, Outcome, Pending, Poll, RomFile, RomInfo, RommConf,
 };
-use slot_store::Platform;
 use tempfile::tempdir;
 
 struct Fake {
@@ -15,6 +15,8 @@ struct Fake {
     name: String,
     bytes: Vec<u8>,
     fail: Option<ApiError>,
+    /// The size the server announces, when it is not that of `bytes`.
+    announced: Option<u64>,
 }
 
 impl Fake {
@@ -26,6 +28,7 @@ impl Fake {
             name: name.to_string(),
             bytes,
             fail: None,
+            announced: None,
         }
     }
 }
@@ -62,9 +65,13 @@ impl Api for Fake {
         name: &str,
         _: &[u64],
         to: &Path,
+        max: u64,
         cancel: &Cancel,
     ) -> Result<(), ApiError> {
         self.asked.lock().unwrap().push(name.to_string());
+        if self.announced.is_some_and(|len| len > max) {
+            return Err(ApiError::TooBig);
+        }
         std::fs::write(to, &self.bytes).unwrap();
         if let Some(e) = &self.fail {
             if *e == ApiError::Cancelled {
@@ -127,13 +134,47 @@ fn temps_empty(root: &Path) -> bool {
         .is_none()
 }
 
+/// Every platform RomM names that has a shelf here, with a file it is played from.
+const PLAYED: [(&str, &str, &str); 17] = [
+    ("gb", "Games/GB", "Game.gb"),
+    ("gbc", "Games/GBC", "Game.gbc"),
+    ("GBA", "Games/GBA", "Game.gba"),
+    ("nes", "Games/NES", "Game.nes"),
+    ("famicom", "Games/NES", "Game.nes"),
+    ("fds", "Games/NES", "Game.fds"),
+    ("snes", "Games/SNES", "Game.sfc"),
+    ("sfam", "Games/SNES", "Game.smc"),
+    ("genesis", "Games/MD", "Game.md"),
+    ("sms", "Games/SMS", "Game.sms"),
+    ("gamegear", "Games/GG", "Game.gg"),
+    ("psx", "Games/PS1", "Game.chd"),
+    ("psx", "Games/PS1", "Game.pbp"),
+    ("psp", "Games/PSP", "Game.iso"),
+    ("psp", "Games/PSP", "Game.cso"),
+    ("neogeoaes", "Games/NEOGEO", "Game.neo"),
+    ("neogeomvs", "Games/NEOGEO", "mslug.neo"),
+];
+
 #[test]
-fn target_dir_maps_the_three_slugs() {
-    assert_eq!(target_dir("gb"), Some(Platform::Gb));
-    assert_eq!(target_dir("gbc"), Some(Platform::Gbc));
-    assert_eq!(target_dir("GBA"), Some(Platform::Gba));
-    assert_eq!(target_dir("gbav"), None);
-    assert_eq!(target_dir("snes"), None);
+fn a_game_of_each_platform_lands_in_its_folder() {
+    for (slug, dir, name) in PLAYED {
+        let d = tempdir().unwrap();
+        let done = run(d.path(), &Fake::new(slug, name, b"rom".to_vec())).unwrap();
+        assert_eq!(done.outcome, Outcome::Done, "{slug} {name}");
+        let landed = std::fs::read(d.path().join(dir).join(name));
+        assert_eq!(landed.unwrap(), b"rom", "{slug} {name}");
+        assert!(temps_empty(d.path()), "{slug} {name}");
+    }
+}
+
+#[test]
+fn a_ds_game_installs_where_the_console_plays_them() {
+    let d = tempdir().unwrap();
+    let api = Fake::new("nds", "Game.nds", b"rom".to_vec());
+    let out = run(d.path(), &api).unwrap().outcome;
+    let landed = d.path().join("Games/NDS/Game.nds").exists();
+    assert_eq!(landed, cfg!(feature = "nds"));
+    assert_eq!(out == Outcome::Done, cfg!(feature = "nds"));
 }
 
 #[test]
@@ -190,13 +231,14 @@ fn seven_z_fails() {
 }
 
 #[test]
-fn other_platform_fails_with_reason() {
-    let d = tempdir().unwrap();
-    let reason = failed_with(run(
-        d.path(),
-        &Fake::new("snes", "Mario.sfc", b"x".to_vec()),
-    ));
-    assert_eq!(reason, "slot only plays GB, GBC and GBA");
+fn a_platform_with_no_shelf_is_refused_before_any_download() {
+    for slug in ["arcade", "neo-geo-cd", "psp-minis", "gbav", "ports", "my-own", ""] {
+        let d = tempdir().unwrap();
+        let api = Fake::new(slug, "Game.zip", b"x".to_vec());
+        let reason = failed_with(run(d.path(), &api));
+        assert_eq!(reason, "This console does not play this platform", "{slug}");
+        assert!(api.asked.lock().unwrap().is_empty(), "{slug}");
+    }
 }
 
 #[test]
@@ -382,7 +424,7 @@ fn a_zip_that_unpacks_past_its_announced_size_installs_nothing() {
 #[test]
 fn a_zip_whose_game_is_too_big_installs_nothing() {
     let d = tempdir().unwrap();
-    let rom = vec![0u8; MAX_GAME as usize + 1];
+    let rom = vec![0u8; target("gba").unwrap().max as usize + 1];
     let z = zip_of(&[("Game.gba", &rom)]);
     let reason = failed_with(run(d.path(), &Fake::new("gba", "Pack.zip", z)));
     assert_eq!(reason, "Game is too big");
@@ -397,6 +439,31 @@ fn a_download_that_is_too_big_fails_with_its_reason() {
     api.fail = Some(ApiError::TooBig);
     assert_eq!(failed_with(run(d.path(), &api)), "Game is too big");
     assert!(temps_empty(d.path()));
+}
+
+#[test]
+fn each_platform_has_its_own_biggest_game() {
+    const MIB: u64 = 1024 * 1024;
+    let mut limits = vec![
+        ("gba", "Game.gba", 64 * MIB),
+        ("snes", "Game.sfc", 64 * MIB),
+        ("neogeoaes", "Game.neo", 256 * MIB),
+        ("psx", "Game.chd", 4096 * MIB - 1),
+        ("psp", "Game.iso", 4096 * MIB - 1),
+    ];
+    if cfg!(feature = "nds") {
+        limits.push(("nds", "Game.nds", 512 * MIB));
+    }
+    for (slug, name, max) in limits {
+        for (len, fits) in [(max, true), (max + 1, false)] {
+            let d = tempdir().unwrap();
+            let mut api = Fake::new(slug, name, b"rom".to_vec());
+            api.announced = Some(len);
+            let out = run(d.path(), &api).unwrap();
+            assert_eq!(out.outcome == Outcome::Done, fits, "{slug} {len}");
+            assert_eq!(out.too_big(), !fits, "{slug} {len}");
+        }
+    }
 }
 
 #[test]
