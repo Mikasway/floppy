@@ -40,9 +40,9 @@ export function bagStopText(e: BagError): string {
   const list = listOf(e.path)
   if (e.code === 'list_too_long' && list) return t(`tools.bag.listTooLong.${list}`)
   const why = ['no_room', 'closing', 'unread', 'too_big'].includes(e.code) ? e.code : 'card'
-  return at
-    ? t(`tools.bag.stoppedAt.${why}`, { name: at.name, platform: at.platform })
-    : t(`tools.bag.stoppedHere.${why}`)
+  if (at) return t(`tools.bag.stoppedAt.${why}`, { name: at.name, platform: at.platform })
+  // Of an error of the card, the console may only know that something was not stored.
+  return t(`tools.bag.stoppedHere.${why}`, { path: e.path }, e.stopped?.files ?? 0)
 }
 
 /** Whether the page has a place that gives the old save of this game back. */
