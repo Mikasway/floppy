@@ -101,6 +101,15 @@ fn a_list_that_does_not_end_is_given_up() {
     assert!(matches!(out, Err(Failure::Garbled)), "{out:?}");
 }
 
+/// The achievement images of a whole library are listed with the saves.
+#[test]
+fn a_card_full_of_achievement_images_is_listed_whole() {
+    let d = tempfile::tempdir().unwrap();
+    write(d.path(), SAVE, b"mine");
+    let line = format!("{} 1 4 {SAVE}\n", files::sha(b"mine"));
+    call(d.path(), PEER, line.repeat(1_200 * 50)).unwrap();
+}
+
 #[test]
 fn a_date_past_the_end_of_time_is_left_out() {
     let d = tempfile::tempdir().unwrap();

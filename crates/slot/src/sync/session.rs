@@ -56,8 +56,9 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const LINE_MAX: usize = 1024;
-/// Lines of a LIST: far more than a full card has saves, and few enough to hold in memory.
-pub const LISTED_MAX: usize = 50_000;
+/// Lines of a LIST. Not only saves: the achievement images of the whole library are listed too,
+/// some fifty a game. Few enough to hold in memory.
+pub const LISTED_MAX: usize = 500_000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
