@@ -8,7 +8,6 @@ use slot_store::{Cart, Platform};
 
 use crate::art;
 use crate::cart::{label_colour, label_text, CartFace};
-use crate::hand::ink_for;
 use crate::lanczos::cover_lanczos;
 use crate::shelf::foot_y;
 use crate::slot_chrome::{band_y, ease, seated_rect, travel, SlotChrome};
@@ -256,7 +255,7 @@ fn case_shut(art: Option<Vec<u8>>, title: &str) -> CartFace {
             rect(&mut face, CASE_WELL, ground);
             let room = (x + 8, y + 6, w - 16, h - 12);
             if let Some(layout) = title_in(title, room, 8, 26.0) {
-                letters(&mut face, room, &layout, ink_for(ground));
+                letters(&mut face, room, &layout, title_ink(ground));
             }
         }
     }
@@ -323,6 +322,20 @@ fn lid_back() -> CartFace {
     face
 }
 
+/// Black or white, whichever reads best on this ground: Floppy's two inks, a little off both, fall
+/// under 4.5:1 on some purples and greens.
+fn title_ink(ground: [u8; 3]) -> [u8; 3] {
+    let lin = |v: u8| match v as f32 / 255.0 {
+        v if v <= 0.040_45 => v / 12.92,
+        v => ((v + 0.055) / 1.055).powf(2.4),
+    };
+    let lum = 0.2126 * lin(ground[0]) + 0.7152 * lin(ground[1]) + 0.0722 * lin(ground[2]) + 0.05;
+    match lum / 0.05 >= 1.05 / lum {
+        true => [0; 3],
+        false => [255; 3],
+    }
+}
+
 /// The CD, printed from its hole to its rim. Without a picture, the title is over the hole.
 fn cd(art: Option<Vec<u8>>, title: &str) -> CartFace {
     const BAND: u32 = 142;
@@ -338,7 +351,7 @@ fn cd(art: Option<Vec<u8>>, title: &str) -> CartFace {
                 false => (42, 26, 96, 48),
             };
             if let Some(layout) = title_in(title, room, 3, 20.0) {
-                letters(&mut face, room, &layout, ink_for(ground));
+                letters(&mut face, room, &layout, title_ink(ground));
             }
         }
     }
@@ -650,6 +663,7 @@ pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shelf::Shelf;
 
     const REST: f32 = 254.0;
 
@@ -816,10 +830,9 @@ mod tests {
         };
         for i in 0..2000 {
             let ground = label_colour(&format!("game {i}"));
-            let (a, b) = (lum(ground), lum(ink_for(ground)));
+            let (a, b) = (lum(ground), lum(title_ink(ground)));
             let contrast = (a.max(b) + 0.05) / (a.min(b) + 0.05);
-            // The worst ground is a purple halfway between the two inks.
-            assert!(contrast >= 4.2, "{contrast} on {ground:?}");
+            assert!(contrast >= 4.5, "{contrast} on {ground:?}");
         }
     }
 
@@ -834,5 +847,60 @@ mod tests {
             panic!("no shadow")
         };
         assert_eq!([x, y, w, h], [93.0, 45.0, 232.0, 216.0]);
+    }
+
+    #[test]
+    fn the_shadow_is_drawn_behind_the_case_on_the_shelf_and_on_its_way() {
+        let (front, inside) = (TexId::from_raw(1), TexId::from_raw(2));
+        let (case_w, case_h) = (CASE_W as f32, CASE_H as f32);
+        let behind = |out: &[Draw], what: &str| {
+            let shadow = out.iter().position(|d| {
+                matches!(d, Draw::Part { w, h, tex, .. } if *tex == inside && *w > case_w && *h > case_h)
+            });
+            // The case itself: its shut face, or its tray.
+            let case = out.iter().position(|d| match d {
+                Draw::Tex { tex, .. } => *tex == front,
+                Draw::Part { w, h, tex, .. } => *tex == inside && (*w, *h) == (case_w, case_h),
+                _ => false,
+            });
+            let case = case.unwrap_or_else(|| panic!("no case {what}"));
+            assert!(shadow.is_some_and(|s| s < case), "no shadow behind the case {what}");
+        };
+        let game = Cart {
+            platform: Platform::Port,
+            stem: "Doom".into(),
+            rom: "Games/PORTS/Doom.port".into(),
+            label: None,
+            code: String::new(),
+            shell: None,
+            title: "DOOM".into(),
+            tags: Vec::new(),
+        };
+        let mut shelf = Shelf::new(vec![game.clone()]);
+        shelf.set_face(0, front);
+        shelf.set_interior(0, inside);
+        let mut out = Vec::new();
+        shelf.draw_cart_at(0, [100.0, 50.0, case_w, case_h], &mut out);
+        behind(&out, "on the shelf");
+        for (at, what) in [(0.0, "shut on its way"), (seat(0.62), "open on its way")] {
+            let chrome = SlotChrome {
+                cart: &game,
+                face: Some(front),
+                rest: REST,
+                scale: 1.0,
+                seat: at,
+                alert: None,
+                dim: 0.0,
+                screen: 0.0,
+                game: false,
+                over: false,
+                behind: [Some(inside), None],
+                slot: None,
+                canvas: Canvas::FRAMED,
+            };
+            let mut out = Vec::new();
+            draw_case(&chrome, 1.0, &mut out);
+            behind(&out, what);
+        }
     }
 }
