@@ -124,3 +124,68 @@ fn a_ppsspp_that_could_not_start_leaves_psp_games_to_the_core() {
     assert!(!a.hands_over());
     assert!(!a.relaunching(), "slot handed a game to a PPSSPP marked broken");
 }
+
+/// Starts the card's PSP game and plays its way in: whether slot stepped aside for PPSSPP.
+fn handed_over(root: &Path) -> bool {
+    let mut a = App::boot(root);
+    for _ in 0..120 {
+        a.update(1.0 / 60.0);
+    }
+    a.relaunching()
+}
+
+// A hard link stands for any link, where Windows lets a user make no symbolic one.
+#[test]
+fn the_note_is_never_written_through_what_was_left_in_its_place() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    let (note, theirs) = (run.0.path().join("slot-external"), run.0.path().join("theirs"));
+    std::fs::write(&theirs, "kept").unwrap();
+    std::fs::hard_link(&theirs, &note).unwrap();
+    assert!(handed_over(d.path()));
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "kept");
+    let rom = d.path().join("Games/PSP/Game.iso");
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), format!("psp\n{}\n\n", rom.display()));
+}
+
+#[test]
+fn a_note_that_cannot_be_left_hands_nothing_over() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    std::fs::create_dir(run.0.path().join("slot-external")).unwrap();
+    assert!(!handed_over(d.path()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_in_place_of_the_note_is_replaced() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    let (note, theirs) = (run.0.path().join("slot-external"), run.0.path().join("theirs"));
+    std::fs::write(&theirs, "kept").unwrap();
+    std::os::unix::fs::symlink(&theirs, &note).unwrap();
+    assert!(handed_over(d.path()));
+    assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "kept");
+    assert!(std::fs::symlink_metadata(&note).unwrap().is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_place_of_the_note_does_not_freeze_slot() {
+    use std::os::unix::ffi::OsStrExt;
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    let note = run.0.path().join("slot-external");
+    let c_path = std::ffi::CString::new(note.as_os_str().as_bytes()).unwrap();
+    // SAFETY: a valid NUL-terminated path; mkfifo only creates the node.
+    assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+    let (tx, rx) = std::sync::mpsc::channel();
+    let root = d.path().to_path_buf();
+    std::thread::spawn(move || tx.send(handed_over(&root)));
+    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(30)), Ok(true));
+    assert!(std::fs::symlink_metadata(&note).unwrap().is_file());
+}
