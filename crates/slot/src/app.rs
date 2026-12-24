@@ -3265,7 +3265,7 @@ impl App {
     }
 
     /// Favorites and Finished, as another console left them on the card.
-    fn reload_synced(&mut self) {
+    pub fn reload_synced(&mut self) {
         self.reload_server_edits();
         if let Some(root) = &self.root {
             let disk = read_slot_state(root);
