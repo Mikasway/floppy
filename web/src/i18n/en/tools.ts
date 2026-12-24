@@ -60,7 +60,7 @@ export default {
       closing: 'Gamebit was closed on the console.',
       unread: 'The console could not read {path} on the card.',
       too_big: 'A settings file on the card is too big to be copied first, so it was not replaced.',
-      card: 'The card reported a write error. | The card reported a write error: the file already unpacked may not be stored. | The card reported a write error: the files already unpacked may not all be stored.',
+      card: 'The card reported an error. | The card reported an error: the file already unpacked may not be stored. | The card reported an error: the files already unpacked may not all be stored.',
     },
     stoppedCount: 'No file was unpacked. | {n} file is already unpacked. | {n} files are already unpacked.',
     stoppedRest: 'The rest was not touched.',

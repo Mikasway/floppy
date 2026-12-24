@@ -60,7 +60,7 @@ export default {
       closing: 'Gamebit a été fermé sur la console.',
       unread: 'La console n\'a pas pu lire {path} sur la carte.',
       too_big: 'Un fichier de réglages de la carte est trop gros pour être copié d\'abord, il n\'a donc pas été remplacé.',
-      card: 'La carte a signalé une erreur d\'écriture. | La carte a signalé une erreur d\'écriture : le fichier déjà rentré n\'est peut-être pas enregistré. | La carte a signalé une erreur d\'écriture : les fichiers déjà rentrés ne sont peut-être pas tous enregistrés.',
+      card: 'La carte a signalé une erreur. | La carte a signalé une erreur : le fichier déjà rentré n\'est peut-être pas enregistré. | La carte a signalé une erreur : les fichiers déjà rentrés ne sont peut-être pas tous enregistrés.',
     },
     stoppedCount: 'Aucun fichier n\'est rentré. | {n} fichier est déjà rentré. | {n} fichiers sont déjà rentrés.',
     stoppedRest: 'Le reste n\'a pas été touché.',

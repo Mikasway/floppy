@@ -141,11 +141,11 @@ describe('the moving bag, asked of the console', () => {
       answers.POST = refusal(500, { error: 'x', code: 'stopped', mixed: false, resume_aside: false, at: null, ...more })
       return bagStopText(await why(applyBag('a')))
     }
-    expect(await stopped({ reason: 'card', files: 5 })).toBe('The card reported a write error: the files already unpacked may not all be stored.')
-    expect(await stopped({ reason: 'card', files: 0 })).toBe('The card reported a write error.')
+    expect(await stopped({ reason: 'card', files: 5 })).toBe('The card reported an error: the files already unpacked may not all be stored.')
+    expect(await stopped({ reason: 'card', files: 0 })).toBe('The card reported an error.')
     expect(await stopped({ reason: 'unread', files: 0, path: 'Saves/GBA/Zelda.sav' })).toBe('The console could not read Saves/GBA/Zelda.sav on the card.')
     i18n.global.locale.value = 'fr'
-    expect(await stopped({ reason: 'card', files: 5 })).toBe('La carte a signalé une erreur d\'écriture : les fichiers déjà rentrés ne sont peut-être pas tous enregistrés.')
+    expect(await stopped({ reason: 'card', files: 5 })).toBe('La carte a signalé une erreur : les fichiers déjà rentrés ne sont peut-être pas tous enregistrés.')
   })
 })
 
