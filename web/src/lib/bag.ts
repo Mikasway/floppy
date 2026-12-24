@@ -36,7 +36,9 @@ export function bagErrorText(e: unknown, step: BagStep): string {
 /** What a bag stopped at, among what the page has words for. */
 function stopCause(e: BagError): string {
   if (e.code === 'list_too_long' && listOf(e.path)) return e.code
-  return ['no_room', 'closing', 'unread', 'too_big'].includes(e.code) ? e.code : 'card'
+  // At no save, the console does not name the file: nothing to look for, still less to delete.
+  if (e.code === 'too_big' && e.stopped?.at) return e.code
+  return ['no_room', 'closing', 'unread'].includes(e.code) ? e.code : 'card'
 }
 
 /** Why a bag stopped on its way in, and at which save. */

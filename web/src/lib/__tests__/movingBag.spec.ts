@@ -216,6 +216,17 @@ describe('the words for a bag', () => {
     expect(some[some.length - 1]).toContain(onward)
   })
 
+  it.each(['en', 'fr'] as const)('has no file deleted that it does not name, in %s', (lang) => {
+    i18n.global.locale.value = lang
+    const stop = (code: string, at: typeof zelda | null) => {
+      const e = new BagError(code, { stopped: { files: 5, at, mixed: false, resume_aside: false } })
+      return [bagStopText(e), bagStopNext(e)]
+    }
+    expect(stop('too_big', null)).toEqual(stop('card', null))
+    expect(stop('too_big', zelda)[0]).toContain('Zelda (GBA)')
+    expect(stop('too_big', zelda)[1]).toMatch(/supprimez-le|delete it/)
+  })
+
   it('takes nothing for stored after an error of the card at no save', () => {
     const doubt = (code: string, at: typeof zelda | null, path = '') =>
       bagStopDoubt(new BagError(code, { path, stopped: { files: 5, at, mixed: false, resume_aside: false } }))
