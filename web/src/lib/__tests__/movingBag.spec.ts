@@ -238,7 +238,7 @@ describe('the moving bag on the page', () => {
     await page.act('send', bag)
     page.close()
     await settled()
-    expect(calls.filter((c) => c === 'DELETE /api/bag')).toHaveLength(2)
+    expect(calls.filter((c) => c === 'DELETE /api/bag?id=a%20b')).toHaveLength(2)
   })
 
   it('does one thing at a time', async () => {
@@ -278,6 +278,6 @@ describe('the moving bag on the page', () => {
     page.close()
     await ends
     expect(toastState.message).toBe(en.tools.bag.doneTitle)
-    expect(calls).not.toContain('DELETE /api/bag')
+    expect(calls.filter((c) => c.startsWith('DELETE'))).toEqual([])
   })
 })

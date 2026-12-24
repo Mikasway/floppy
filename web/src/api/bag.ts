@@ -133,7 +133,7 @@ export async function applyBag(id: string): Promise<BagChanges> {
   return res.json().catch(lost)
 }
 
-/** Throws the waiting bag away. The console does it too when it closes the page. */
-export async function dropBag(): Promise<void> {
-  await ask('/api/bag', { method: 'DELETE' }).catch(() => {})
+/** Throws the waiting bag away, when it is still that one. The console does it too when it closes the page. */
+export async function dropBag(id: string): Promise<void> {
+  await ask(`/api/bag?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {})
 }

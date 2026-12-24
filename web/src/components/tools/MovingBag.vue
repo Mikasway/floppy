@@ -85,7 +85,7 @@ async function send(file: File) {
       progress.value = pct
       if (pct >= 100) step.value = 'checking'
     }, sending.signal)
-    if (away) return dropBag()
+    if (away) return dropBag(seen.id)
     preview.value = seen
     step.value = 'preview'
   } catch (e) {
@@ -109,14 +109,14 @@ async function apply() {
 }
 
 function close() {
-  if (step.value === 'preview') dropBag()
+  if (step.value === 'preview' && preview.value) dropBag(preview.value.id)
   step.value = 'idle'
 }
 
 onBeforeUnmount(() => {
   away = true
   sending?.abort()
-  if (step.value === 'preview') dropBag()
+  if (step.value === 'preview' && preview.value) dropBag(preview.value.id)
 })
 </script>
 
