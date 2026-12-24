@@ -265,11 +265,18 @@ printf '#!/bin/sh\nfor to; do :; done\n: > "$to"\nexit 1\n' > "$TMP/bin/cp"
 chmod +x "$TMP/bin/cp"
 for f in ppsspp.ini controls.ini; do : > "$SYSTEM/$f"; done
 rm -f "$SYSTEM/slot-shortcuts"
+# As after a restart: /run is empty. The game must still find its saves, and keep them on the card.
+rm -rf "$XDGH"
+SAVES="$CARD/Saves/PSP/SAVEDATA"
+rm -rf "$SAVES/ULES01367"
 (PATH="$TMP/bin:$PATH"; play)
+[ -L "$XDGH/ppsspp/PSP" ] || fail "settings that could not be copied left the game without the card's saves"
+[ -f "$SAVES/ULES01367/DATA.BIN" ] || fail "the save did not reach the card when the settings could not be copied"
 for f in ppsspp.ini controls.ini; do
 	[ ! -s "$SYSTEM/$f" ] || fail "$f was written before the shipped one was back: $(cat "$SYSTEM/$f")"
 done
 rm -f "$TMP/bin/cp"
+mkdir "$SYSTEM/controls.ini.new" # even with a folder in the way of the copy
 play
 grep -qx shipped "$TMP/read.ini" || fail "the shipped ppsspp.ini did not come back once the card had room"
 grep -qx "Save State = 10-196:10-192" "$SYSTEM/controls.ini" || fail "the shortcuts did not come back once the card had room"

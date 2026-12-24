@@ -93,6 +93,7 @@ unseeded() {
 
 # seed F: copies it whole. New controls get slot's shortcuts again, whatever the marker says.
 seed() {
+	rm -rf "$STICK/SYSTEM/$1.new"
 	cp "$DIR/PSP/SYSTEM/$1" "$STICK/SYSTEM/$1.new" || return 1
 	[ "$1" != controls.ini ] || rm -f "$STICK/SYSTEM/slot-shortcuts" || return 1
 	mv -f "$STICK/SYSTEM/$1.new" "$STICK/SYSTEM/$1"
@@ -101,7 +102,8 @@ seed() {
 memstick() {
 	mkdir -p "$STICK/SYSTEM" "$STICK/SAVEDATA" "$STICK/PPSSPP_STATE" || return 1
 	for f in ppsspp.ini controls.ini; do
-		! unseeded "$f" || seed "$f" || { rm -f "$STICK/SYSTEM/$f.new"; return 1; }
+		# A copy that fails never stops the link below: without it the game has no saves.
+		! unseeded "$f" || seed "$f" || rm -f "$STICK/SYSTEM/$f.new"
 	done
 	[ -d "$DIR/PSP" ] && merge "$DIR/PSP"
 	# Once per card (the marker): on a read-only console the saves stay there too, and a save the
