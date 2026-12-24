@@ -137,10 +137,10 @@ impl Api for Fake {
             s.held = s.hold;
             s.hold
         };
-        while hold && !cancel.is_set() {
+        while hold && !cancel.is_set() && self.0.lock().unwrap().hold {
             std::thread::sleep(Duration::from_millis(1));
         }
-        match hold {
+        match hold && cancel.is_set() {
             true => Err(ApiError::Cancelled),
             false => Ok(()),
         }
@@ -1102,6 +1102,28 @@ fn disconnect_does_not_wait_for_the_claims_queued_after_a_stop() {
     api.0.lock().unwrap().stall = false;
     unpaired(&mut jobs);
     assert_eq!(claimed(&api), 2);
+}
+
+#[test]
+fn a_download_finished_before_a_disconnect_does_not_claim_again() {
+    let d = card();
+    let (api, line) = (fake(), Line::default());
+    api.claims(vec![Ok(vec![req("r1", 1)]), Ok(vec![req("r1", 1)])]);
+    api.0.lock().unwrap().hold = true;
+    let mut jobs = worker(d.path(), &api, &line);
+    jobs.ask(RommJob::Claim);
+    until("the download never began", || api.0.lock().unwrap().held);
+    api.0.lock().unwrap().stall = true;
+    line.push(Push::Queued);
+    until("the claim never stalled", || api.0.lock().unwrap().stalled);
+    api.0.lock().unwrap().hold = false;
+    until("the download never ended", || api.reports().len() == 1);
+    settle();
+    jobs.ask(RommJob::Disconnect(conf()));
+    api.0.lock().unwrap().stall = false;
+    unpaired(&mut jobs);
+    assert_eq!(claimed(&api), 2);
+    assert_eq!(api.reports(), vec![("r1".to_string(), Outcome::Done)]);
 }
 
 #[test]
