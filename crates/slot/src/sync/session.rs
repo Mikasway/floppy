@@ -12,7 +12,7 @@
 //! caller: FORGET <list>                   called: OK  or NO (not a list, or an older version)
 //! caller: BASE [<list>...]                called: OK   (both note the card as the last sync,
 //!                                         less the lists left out of it)
-//! caller: BYE
+//! caller: BYE                             (the only end of a sync that is done)
 //! ```
 //!
 //! In a LIST, a sha of 64 zeros names a list (favorites, finished) that is there and cannot be
@@ -461,11 +461,8 @@ pub fn answer(
     };
     let mut unread: Vec<String> = Vec::new();
     loop {
-        let line = match wire.line() {
-            Ok(l) => l,
-            Err(Failure::Garbled) => return Ok(out),
-            Err(e) => return Err(e),
-        };
+        // The link ending is no BYE: the caller gave up, and does not say so.
+        let line = wire.line()?;
         let (verb, rest) = line.split_once(' ').unwrap_or((line.as_str(), ""));
         match verb {
             "LIST" => {
