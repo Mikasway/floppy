@@ -140,7 +140,8 @@ stop() {
 # The volume keys, before the mixer is put back: slot may still write the level to the card, which
 # it has three seconds for.
 deaf() {
-	[ -n "$vol" ] || return 0
+	# One that ended early was waited for along with the game: its number may be another's by now.
+	[ -n "$vol" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$vol/status" 2> /dev/null || return 0
 	kill "$vol" 2> /dev/null
 	(
 		$SLEEP 3
@@ -206,9 +207,8 @@ played=$!
 # Vol+ and Vol-: slot, stopped, does not answer them, so its binary listens beside the game. Only
 # one that says it can: an older slot would put the shelf over the game. Not with a mixer nobody
 # would put back.
-if [ -s "$RUN/mixer" ]; then
+if [ -s "$RUN/mixer" ] && grep -qF 'slot: port volume keys' "$SYS/slot" 2> /dev/null; then
 	(
-		grep -qF 'slot: port volume keys' "$SYS/slot" 2> /dev/null || exit 0
 		export SLOT_ROOT="$SD" AGS_AMIXER="$AMIXER"
 		exec "${AGS_LOADER:-/lib/ld-linux-aarch64.so.1}" "$SYS/slot" --port-volume
 	) &

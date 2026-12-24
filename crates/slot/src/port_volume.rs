@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use slot_input::{Action, Btn, Gestures, Millis, RawEvent, MUTE_CHORD_MS};
 use slot_power::{has_bit, DevicePlatform, Platform};
-use slot_store::{read_slot_state, write_slot_state, SlotState, VOLUME_MAX};
+use slot_store::{known_slot_state, write_slot_state, SlotState, VOLUME_MAX};
 
 use crate::app::VOLUME_STEP;
 use crate::input::evdev::{decode, Keymap, EVENT_BYTES};
@@ -22,8 +22,17 @@ const HELD_MS: Millis = 20;
 /// off without a word, and a press must not cost a write.
 const SAVE_AFTER_MS: Millis = 2_000;
 
-const KEY_VOLUMEDOWN: u16 = 114;
-const KEY_VOLUMEUP: u16 = 115;
+/// KEY_CNT: how many key codes the kernel has.
+const KEY_CODES: u16 = 0x300;
+
+/// The volume keys, and the two buttons that change what they do.
+pub fn key_codes(keymap: Keymap) -> impl Iterator<Item = u16> {
+    (0..KEY_CODES).filter(move |code| keymap.btn(*code).is_some_and(listened))
+}
+
+fn listened(b: Btn) -> bool {
+    matches!(b, Btn::VolUp | Btn::VolDown | Btn::Select | Btn::Menu)
+}
 
 /// A level and whether it is muted.
 type Level = (u8, bool);
@@ -33,8 +42,8 @@ pub struct Keys {
     gestures: Gestures,
     held: Vec<Btn>,
     levels: [Level; 2],
-    /// The settings as the card has them.
-    saved: SlotState,
+    /// The settings as the card has them; none when they could not be read, and then never written.
+    saved: Option<SlotState>,
     before: Vec<(Millis, Level)>,
     save_at: Option<Millis>,
 }
@@ -44,12 +53,12 @@ fn levels(s: &SlotState) -> [Level; 2] {
 }
 
 impl Keys {
-    pub fn new(state: &SlotState) -> Keys {
+    pub fn new(saved: Option<SlotState>) -> Keys {
         Keys {
             gestures: Gestures::new(),
             held: Vec::new(),
-            levels: levels(state),
-            saved: state.clone(),
+            levels: levels(saved.as_ref().unwrap_or(&SlotState::default())),
+            saved,
             before: Vec::new(),
             save_at: None,
         }
@@ -63,14 +72,15 @@ impl Keys {
         }
     }
 
-    /// Whether the event did something to the volume. Every button but the two is the game's.
+    /// Whether the event did something to the volume. SELECT and MENU only change what a volume key
+    /// does.
     pub fn feed(&mut self, ev: RawEvent, now: Millis, headphones: bool) -> bool {
         let (RawEvent::Down(b) | RawEvent::Up(b)) = ev;
-        if !matches!(b, Btn::VolUp | Btn::VolDown) {
+        if !listened(b) {
             return false;
         }
         self.held.retain(|h| *h != b);
-        if ev == RawEvent::Down(b) {
+        if ev == RawEvent::Down(b) && !matches!(b, Btn::Select | Btn::Menu) {
             self.held.push(b);
         }
         let actions = self.gestures.feed(ev, now);
@@ -85,30 +95,36 @@ impl Keys {
     /// As `App::adjust` and `App::mute_toggle`; tests/port_volume.rs holds the two together.
     fn apply(&mut self, actions: &[Action], now: Millis, headphones: bool) -> bool {
         let out = &mut self.levels[usize::from(headphones)];
+        let mut moved = false;
         for action in actions {
-            if *action == Action::MuteToggle {
-                // The presses that made the pair moved the level: it goes back.
-                let recent = |(at, _): &&(Millis, Level)| now.saturating_sub(*at) <= MUTE_CHORD_MS;
-                if let Some((_, was)) = self.before.iter().find(recent) {
-                    *out = *was;
+            let level = match action {
+                Action::VolumeUp => out.0.saturating_add(VOLUME_STEP).min(VOLUME_MAX),
+                Action::VolumeDown => out.0.saturating_sub(VOLUME_STEP),
+                Action::MuteToggle => {
+                    // The presses that made the pair moved the level: it goes back.
+                    let recent =
+                        |(at, _): &&(Millis, Level)| now.saturating_sub(*at) <= MUTE_CHORD_MS;
+                    if let Some((_, was)) = self.before.iter().find(recent) {
+                        *out = *was;
+                    }
+                    self.before.clear();
+                    out.1 = !out.1;
+                    moved = true;
+                    continue;
                 }
-                self.before.clear();
-                out.1 = !out.1;
-                continue;
-            }
+                _ => continue,
+            };
             if self.before.len() == 2 {
                 self.before.remove(0);
             }
             self.before.push((now, *out));
-            *out = match action {
-                Action::VolumeUp => (out.0.saturating_add(VOLUME_STEP).min(VOLUME_MAX), false),
-                _ => (out.0.saturating_sub(VOLUME_STEP), false),
-            };
+            *out = (level, false);
+            moved = true;
         }
-        if !actions.is_empty() {
+        if moved {
             self.save_at = Some(now + SAVE_AFTER_MS);
         }
-        !actions.is_empty()
+        moved
     }
 
     /// How long to sleep when no key comes; none, until one does.
@@ -125,26 +141,27 @@ impl Keys {
     /// The levels, in the settings slot left on the card.
     pub fn save(&mut self, root: &Path) {
         self.save_at = None;
-        if self.levels == levels(&self.saved) {
+        if self.saved.as_ref().is_some_and(|saved| self.levels == levels(saved)) {
             return;
         }
-        let mut state = read_slot_state(root);
-        // A file that cannot be read gives default settings or an empty list: they must not
-        // replace it.
-        if state != self.saved {
+        // Settings that cannot be read, now or when this began, would be replaced by the default
+        // ones, and a list by an empty one.
+        let Some(mut state) = known_slot_state(root).filter(|s| Some(s) == self.saved.as_ref())
+        else {
             eprintln!("slot: port volume: slot.state is not the one it was, left alone");
             return;
-        }
+        };
         [(state.volume, state.muted), (state.volume_hp, state.muted_hp)] = self.levels;
         match write_slot_state(root, &state) {
-            Ok(()) => self.saved = state,
+            Ok(()) => self.saved = Some(state),
             Err(e) => eprintln!("slot: port volume: slot.state: {e}"),
         }
     }
 }
 
 enum Msg {
-    Key(RawEvent),
+    /// And when it came: amixer may hold the loop longer than two presses are apart.
+    Key(RawEvent, Millis),
     #[cfg(target_os = "linux")]
     Stop,
 }
@@ -159,15 +176,15 @@ pub fn run(root: &Path) {
     // port.sh looks for the start of this line in the binary before it runs it: a slot from
     // before this option would take it for a normal start.
     eprintln!("slot: port volume keys: {nodes:?}");
+    let began = Instant::now();
     for node in nodes {
         let tx = tx.clone();
-        std::thread::spawn(move || read_node(keymap, &node, &tx));
+        std::thread::spawn(move || read_node(keymap, &node, began, &tx));
     }
     drop(tx);
 
     let power = DevicePlatform::new(root.to_path_buf());
-    let mut keys = Keys::new(&read_slot_state(root));
-    let began = Instant::now();
+    let mut keys = Keys::new(known_slot_state(root));
     let now = || began.elapsed().as_millis() as Millis;
     let mut headphones = false;
     let mut set = None;
@@ -177,9 +194,9 @@ pub fn run(root: &Path) {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
         };
         let moved = match got {
-            Ok(Msg::Key(ev)) => {
+            Ok(Msg::Key(ev, at)) => {
                 headphones = power.headphones();
-                keys.feed(ev, now(), headphones)
+                keys.feed(ev, at, headphones)
             }
             Err(RecvTimeoutError::Timeout) => keys.tick(now(), headphones),
             #[cfg(target_os = "linux")]
@@ -198,19 +215,28 @@ pub fn run(root: &Path) {
     keys.save(root);
 }
 
-/// Waited for: once this process has ended, nothing of it moves the mixer.
+/// Waited for, and killed with this process: once it has ended, nothing of it moves the mixer.
 fn set_mixer(step: u8) {
     let amixer = std::env::var_os("AGS_AMIXER").unwrap_or_else(|| "amixer".into());
-    let done = Command::new(amixer)
+    let mut amixer = Command::new(amixer);
+    amixer
         .args(["-q", "sset", "digital volume", &step.to_string()])
-        .stdin(Stdio::null())
-        .status();
+        .stdin(Stdio::null());
+    #[cfg(target_os = "linux")]
+    unsafe {
+        use std::os::unix::process::CommandExt;
+        amixer.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL);
+            Ok(())
+        });
+    }
+    let done = amixer.status();
     if !done.as_ref().is_ok_and(|s| s.success()) {
         eprintln!("slot: port volume: amixer: {done:?}");
     }
 }
 
-/// The nodes a volume key can come from. The sticks alone would wake the process all along.
+/// The nodes `key_codes` can come from. The sticks alone would wake the process all along.
 pub fn volume_nodes(keymap: Keymap, dev: &Path, sys: &Path) -> Vec<PathBuf> {
     let mut nodes = keymap.pick_devices(dev, sys);
     nodes.retain(|node| {
@@ -219,19 +245,19 @@ pub fn volume_nodes(keymap: Keymap, dev: &Path, sys: &Path) -> Vec<PathBuf> {
             .map(|name| sys.join(name).join("device/capabilities/key"))
             .and_then(|path| std::fs::read_to_string(path).ok())
             .unwrap_or_default();
-        [KEY_VOLUMEDOWN, KEY_VOLUMEUP].iter().any(|key| has_bit(&caps, *key))
+        key_codes(keymap).any(|code| has_bit(&caps, code))
     });
     nodes
 }
 
 /// Opened beside the game and gptokeyb, never grabbed: they get every event too.
-fn read_node(keymap: Keymap, node: &Path, tx: &Sender<Msg>) {
+fn read_node(keymap: Keymap, node: &Path, began: Instant, tx: &Sender<Msg>) {
     let mut file = match std::fs::File::open(node) {
         Ok(f) => f,
         Err(e) => return eprintln!("slot: port volume: {}: {e}", node.display()),
     };
     #[cfg(target_os = "linux")]
-    only_volume_keys(&file);
+    only_key_codes(keymap, &file);
     let mut buf = [0u8; EVENT_BYTES * 16];
     loop {
         let read = match file.read(&mut buf) {
@@ -240,19 +266,20 @@ fn read_node(keymap: Keymap, node: &Path, tx: &Sender<Msg>) {
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => return eprintln!("slot: port volume: {}: {e}", node.display()),
         };
+        let at = began.elapsed().as_millis() as Millis;
         let events = buf[..read].chunks_exact(EVENT_BYTES).filter_map(decode);
         for ev in events.filter_map(|ev| keymap.to_raw(ev)) {
-            if tx.send(Msg::Key(ev)).is_err() {
+            if tx.send(Msg::Key(ev, at)).is_err() {
                 return;
             }
         }
     }
 }
 
-/// Where the volume keys share a node with the sticks, the kernel keeps the rest from this reader
-/// alone. A kernel that cannot sends everything, and `Keys` passes over it.
+/// Where these keys share a node with the sticks and the game's buttons, the kernel keeps the rest
+/// from this reader alone. A kernel that cannot sends everything, and `Keys` passes over it.
 #[cfg(target_os = "linux")]
-fn only_volume_keys(file: &std::fs::File) {
+fn only_key_codes(keymap: Keymap, file: &std::fs::File) {
     use std::os::fd::AsRawFd;
     // struct input_mask, for EVIOCSMASK: _IOW('E', 0x93, struct input_mask).
     #[repr(C)]
@@ -262,15 +289,18 @@ fn only_volume_keys(file: &std::fs::File) {
         codes: u64,
     }
     const EVIOCSMASK: u32 = 0x4010_4593;
-    let volume = [0u64, 1 << (KEY_VOLUMEDOWN - 64) | 1 << (KEY_VOLUMEUP - 64)];
-    let none = [0u64; 2];
+    let none = [0u64; KEY_CODES as usize / 64];
+    let mut keys = none;
+    for code in key_codes(keymap) {
+        keys[usize::from(code / 64)] |= 1 << (code % 64);
+    }
     for (kind, codes) in [
-        (crate::input::evdev::EV_KEY, &volume),
+        (crate::input::evdev::EV_KEY, &keys),
         (crate::input::evdev::EV_ABS, &none),
     ] {
         let mask = InputMask {
             kind: kind.into(),
-            bytes: 16,
+            bytes: std::mem::size_of_val(codes) as u32,
             codes: codes.as_ptr() as u64,
         };
         unsafe { libc::ioctl(file.as_raw_fd(), EVIOCSMASK as _, &mask) };
@@ -287,6 +317,10 @@ fn stop_on_term(tx: Sender<Msg>) {
         libc::sigaddset(&mut term, libc::SIGTERM);
         libc::pthread_sigmask(libc::SIG_BLOCK, &term, std::ptr::null_mut());
         libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+        // It died before that line: no signal will come.
+        if libc::getppid() == 1 {
+            let _ = tx.send(Msg::Stop);
+        }
         std::thread::spawn(move || {
             let mut got = 0;
             libc::sigwait(&term, &mut got);

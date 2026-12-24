@@ -3,11 +3,11 @@ mod common;
 use common::{app_playing_with_jack, tmp_root_with_carts};
 use slot::app::App;
 use slot::input::evdev::Keymap;
-use slot::port_volume::{volume_nodes, Keys};
-use slot_input::Btn::{VolDown, VolUp, A};
+use slot::port_volume::{key_codes, volume_nodes, Keys};
+use slot_input::Btn::{Menu, Select, VolDown, VolUp, A};
 use slot_input::Gestures;
 use slot_input::RawEvent::{self, Down, Up};
-use slot_store::{read_slot_state, write_slot_state, SlotState};
+use slot_store::{known_slot_state, read_slot_state, write_slot_state, SlotState};
 use std::sync::atomic::Ordering;
 
 fn write(path: &std::path::Path, text: &str) {
@@ -42,7 +42,7 @@ fn the_volume_keys_do_as_slot_does() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let (mut a, jack) = app_playing_with_jack(d.path(), "Emerald");
     a.flush_state();
-    let mut keys = Keys::new(&read_slot_state(d.path()));
+    let mut keys = Keys::new(Some(read_slot_state(d.path())));
     for headphones in [false, true] {
         jack.store(headphones, Ordering::Relaxed);
         let at = a.now() + 1_000;
@@ -64,6 +64,38 @@ fn the_volume_keys_do_as_slot_does() {
     }
 }
 
+/// The two keys of a rocker cannot be pressed together: SELECT and one of them mute.
+#[test]
+fn select_and_menu_change_the_volume_keys_as_in_slot() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, _jack) = app_playing_with_jack(d.path(), "Emerald");
+    a.flush_state();
+    let mut keys = Keys::new(Some(read_slot_state(d.path())));
+    let level = a.output_volume();
+    let held = [(0, Down(Select)), (100, Down(VolDown)), (900, Up(VolDown)), (1_000, Up(Select))];
+    both(&mut a, &mut keys, false, &held);
+    assert_eq!(keys.output(false), 0, "SELECT and Vol- do not mute");
+    both(&mut a, &mut keys, false, &[
+        // Again, with the other key: the level is back.
+        (0, Down(Select)), (100, Down(VolUp)), (150, Up(VolUp)), (200, Up(Select)),
+        // MENU keeps the key from the volume, held or not.
+        (1_000, Down(Menu)), (1_100, Down(VolUp)), (2_500, Up(VolUp)), (2_600, Up(Menu)),
+        // SELECT held for long is the game's: the key is a volume key again.
+        (4_000, Down(Select)), (5_000, Down(VolDown)), (5_050, Up(VolDown)), (5_100, Up(Select)),
+        // A press just before the pair is taken back with it.
+        (7_000, Down(VolUp)), (7_040, Up(VolUp)), (7_080, Down(Select)), (7_120, Down(VolUp)),
+        (7_200, Up(VolUp)), (7_250, Up(Select)),
+        (9_000, Down(VolUp)), (9_050, Up(VolUp)),
+    ]);
+    assert_eq!(keys.output(false), level);
+
+    // Neither wakes the process, nor writes to the card, on its own.
+    let mut keys = Keys::new(None);
+    for ev in [Down(Select), Up(Select), Down(Menu)] {
+        assert!(!keys.feed(ev, 0, false) && keys.wakes_in(0).is_none(), "{ev:?}");
+    }
+}
+
 #[test]
 fn slot_finds_the_level_and_every_other_setting_again() {
     let d = tempfile::tempdir().unwrap();
@@ -78,7 +110,7 @@ fn slot_finds_the_level_and_every_other_setting_again() {
     };
     std::fs::create_dir(d.path().join("Config")).unwrap();
     write_slot_state(d.path(), &before).unwrap();
-    let mut keys = Keys::new(&read_slot_state(d.path()));
+    let mut keys = Keys::new(known_slot_state(d.path()));
 
     assert_eq!(keys.wakes_in(0), None, "awake with nothing to do");
     assert!(!keys.feed(Down(A), 0, false) && keys.wakes_in(0).is_none(), "the game's buttons");
@@ -103,22 +135,34 @@ fn slot_finds_the_level_and_every_other_setting_again() {
     keys.feed(Down(VolUp), 9_000, false);
     keys.save(d.path());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "torn");
+
+    // Nor when they could not be read from the start: the keys still answer.
+    let mut keys = Keys::new(known_slot_state(d.path()));
+    assert!(keys.feed(Down(VolUp), 0, false));
+    keys.save(d.path());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "torn");
+    assert_eq!(keys.wakes_in(0), Some(20), "a save that cannot be done is tried again and again");
 }
 
 #[test]
-fn only_the_nodes_with_a_volume_key_are_read() {
+fn only_the_nodes_and_the_keys_that_matter_are_read() {
     let d = tempfile::tempdir().unwrap();
     let (dev, sys) = (d.path().join("dev"), d.path().join("sys"));
-    // The power key alone (116), the volume keys (114 and 115), the pad's buttons (0x130 on).
+    // The power key alone (116), the volume keys (114 and 115), A to X (0x130 on), then SELECT
+    // and MENU (0x136 and 0x138).
     for (node, caps) in [
         ("event0", "10000000000000 0\n"),
         ("event1", "c000000000000 0\n"),
         ("event2", "f000000000000 0 0 0 0\n"),
+        ("event3", "140000000000000 0 0 0 0\n"),
     ] {
         write(&dev.join(node), "");
         write(&sys.join(node).join("device/capabilities/key"), caps);
     }
-    assert_eq!(volume_nodes(Keymap::BaseOs, &dev, &sys), [dev.join("event1")]);
+    let nodes = volume_nodes(Keymap::BaseOs, &dev, &sys);
+    assert_eq!(nodes, [dev.join("event1"), dev.join("event3")]);
+    assert!(key_codes(Keymap::BaseOs).eq([114, 115, 0x136, 0x138]));
+    assert!(key_codes(Keymap::DsOs).eq([114, 115, 0x135, 0x13a]));
 }
 
 /// port.sh runs the binary for the volume keys only when it finds these words in it.

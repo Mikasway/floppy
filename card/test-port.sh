@@ -133,6 +133,27 @@ keys 'exit 1'
 play || fail "the volume keys took the game with them"
 mixer_is 63 "after the volume keys fell"
 
+# One that fell while the game ran left its number to another program, which is not to be stopped.
+# Only root on Linux can choose the next number: elsewhere there is nothing to see.
+setup
+keys "echo \$\$ > \"$TMP/fell\"; exit 1"
+game 'n=0
+until [ -s "'"$TMP"'/fell" ] || [ "$n" -ge 50 ]; do n=$((n + 1)); sleep 0.1; done
+fell=$(cat "'"$TMP"'/fell"); next=/proc/sys/kernel/ns_last_pid
+[ -w "$next" ] || exit 0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	sleep 0.1
+	echo $((fell - 1)) > "$next"
+	sleep 30 &
+	[ "$!" != "$fell" ] || { echo "$!" > "'"$TMP"'/heir"; exit 0; }
+	kill "$!"
+done'
+rm -f "$TMP/heir"
+play || fail "a game whose volume keys fell"
+if [ -s "$TMP/heir" ]; then
+	kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the volume keys"
+fi
+
 # An older slot would take the option for a normal start and put the shelf over the game.
 setup
 printf 'echo shelf > "%s"\n' "$TMP/shelf" > "$CARD/System/slot"
