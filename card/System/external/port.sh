@@ -15,6 +15,7 @@ SD="$(dirname "$SYS")"
 RUN="${SLOT_RUN:-/run}/slot-port"
 PSY="${AGS_PSY:-/sys/class/power_supply/axp2202-battery}"
 AMIXER="${AGS_AMIXER:-amixer}"
+ASOUND="${AGS_ASOUND:-/etc/asound.conf}"
 SYNC="${AGS_SYNC:-sync}"
 RMMOD="${AGS_RMMOD:-rmmod}"
 POWEROFF="${AGS_POWEROFF:-poweroff}"
@@ -114,6 +115,18 @@ loud() {
 	mixer "$(cat "$RUN/mixer")" && rm -f "$RUN/mixer" || say "could not put the volume back"
 }
 
+# BaseOS's sound file sets that step to the top, and holds it there, for as long as a program plays.
+# ALSA reads ~/.asoundrc after it, which gives the game the same file without that one entry.
+free_mixer() {
+	rc="$HOME/.asoundrc"
+	rm -f "$rc"
+	grep -q 'digital volume' "$ASOUND" 2> /dev/null || return 0
+	sed -e ':a' -e '$!{' -e 'N' -e 'ba' -e '}' -e 's/{[^{}]*digital volume[^{}]*}//g' "$ASOUND" > "$rc" \
+		&& [ -s "$rc" ] && ! grep -q 'digital volume' "$rc" && return 0
+	rm -f "$rc"
+	say "$ASOUND holds the volume: the game plays at its own"
+}
+
 # The lab, as in psp.sh: with SSH on, WiFi is brought back while the game runs.
 lab=
 if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [ -z "${AGS_NO_LAB:-}" ]; then
@@ -198,6 +211,7 @@ power_off() {
 }
 
 rm -f "$RUN/empty"
+free_mixer
 quiet
 say "$id"
 LD_LIBRARY_PATH="$LIBS" $LOADER ./gptokeyb -1 "$game" -c "$DIR/$keys" &
