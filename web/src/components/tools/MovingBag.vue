@@ -1,3 +1,8 @@
+<script lang="ts">
+/** Counts the bags sent since the page was loaded, whichever block sent them. */
+let sends = 0
+</script>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -80,12 +85,17 @@ async function send(file: File) {
   done.value = undefined
   stop.value = null
   sending = new AbortController()
+  const mine = ++sends
   try {
     const seen = await sendBag(file, (pct) => {
       progress.value = pct
       if (pct >= 100) step.value = 'checking'
     }, sending.signal)
-    if (away) return dropBag(seen.id)
+    if (away) {
+      // Back on the page, the user may have sent the same bag again: the console knows both by one id.
+      if (mine === sends) dropBag(seen.id)
+      return
+    }
     preview.value = seen
     step.value = 'preview'
   } catch (e) {

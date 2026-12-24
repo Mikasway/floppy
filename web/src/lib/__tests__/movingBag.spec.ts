@@ -257,6 +257,23 @@ describe('the moving bag on the page', () => {
     expect(calls).toEqual(['POST /api/bag', 'DELETE /api/bag?id=a%20b'])
   })
 
+  it('leaves the bag to a user who came back and sent it again', async () => {
+    let go = () => {}
+    holdCheck = new Promise((r) => { go = r })
+    const before = await open()
+    const sending = before.act('send', bag)
+    await settled()
+    before.close()
+    holdCheck = undefined
+    const page = await open()
+    await page.act('send', bag)
+    go()
+    await sending
+    expect(page.inside().step).toBe('preview')
+    expect(calls).toEqual(['POST /api/bag', 'POST /api/bag'])
+    page.close()
+  })
+
   it('leaves no refused bag on the card, whose room it would take', async () => {
     const page = await open()
     await page.act('send', bag)
