@@ -182,3 +182,26 @@ fn the_pixel_ds_slot_is_the_pixel_slot_narrowed_round_the_card() {
         "the DS pins are the check's gold"
     );
 }
+
+#[test]
+fn the_ds_slots_scoop_is_the_pixel_slots() {
+    let at = (32 * slot_ui::SLOT_W as usize + 360) * 4;
+    assert_eq!(
+        slot_ui::ds_slot_back()[at..at + 4],
+        slot_ui::ds_slot_back_pixel()[at..at + 4],
+        "the scoops differ"
+    );
+}
+
+/// Under a seated card, which hides the back, a dark line still parts it from the lit lip.
+#[test]
+fn a_dark_line_parts_the_ds_card_from_the_lit_lip() {
+    let w = slot_ui::SLOT_W as usize;
+    for front in [slot_ui::ds_slot_front(), slot_ui::ds_slot_front_light()] {
+        let at = |y: usize| &front[(y * w + 360) * 4..][..4];
+        let sum = |y: usize| at(y)[..3].iter().map(|&c| c as u32).sum::<u32>();
+        let y = (30..48).find(|&y| at(y)[3] == 255).unwrap();
+        assert!(sum(y) < 75, "no dark line under the mouth at 360,{y}: {:?}", at(y));
+        assert!((y..y + 4).any(|y| sum(y) > 200), "no lit lip under the mouth");
+    }
+}
