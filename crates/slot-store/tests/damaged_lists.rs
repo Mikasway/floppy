@@ -172,3 +172,10 @@ fn a_game_taken_off_a_list_read_whole_again_stays_off() {
     assert_eq!(stems(&back.favorites), ["Tetris"]);
     assert_eq!(stems(&back.finished), ["Tetris"]);
 }
+
+#[test]
+fn the_signs_of_windows_ansi_come_back() {
+    // ’ and œ, as Notepad saves them in ANSI, and the byte Windows gives no sign.
+    let d = card(b"gba/L\x92\x9Cuf \x80\ngb/A\x81\n");
+    assert_eq!(stems(&read_slot_state(d.path()).favorites), ["L’œuf €", "A\u{81}"]);
+}

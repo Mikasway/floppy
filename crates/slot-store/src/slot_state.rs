@@ -929,14 +929,24 @@ fn read_list(root: &Path, name: &str) -> (Vec<Recent>, bool) {
     (list, false)
 }
 
-/// The file's games the list does not have yet. A line that is not UTF-8 is read as Latin-1, what a
-/// PC's editor leaves when it saves in ANSI: its accents come back, and no other line is lost.
+/// Windows-1252: Latin-1, but for 0x80 to 0x9F. The five bytes it leaves free stay as they are.
+fn ansi_char(byte: u8) -> char {
+    const HIGH: &str = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
+    match byte {
+        0x80..=0x9F => HIGH.chars().nth(byte as usize - 0x80).unwrap_or(byte as char),
+        _ => byte as char,
+    }
+}
+
+/// The file's games the list does not have yet. A line that is not UTF-8 is read as Windows-1252, what
+/// a PC set to a western language leaves when it saves in ANSI: its accents come back, and no other
+/// line is lost.
 fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         let game = match std::str::from_utf8(line) {
             Ok(text) => recent_value(text),
-            Err(_) => recent_value(&line.iter().map(|b| *b as char).collect::<String>()),
+            Err(_) => recent_value(&line.iter().map(|b| ansi_char(*b)).collect::<String>()),
         };
         if let Some(r) = game.filter(|r| !list.contains(r)) {
             list.push(r);
