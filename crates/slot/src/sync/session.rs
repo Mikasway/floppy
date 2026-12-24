@@ -154,6 +154,18 @@ pub fn call(
     conf: &SyncConf,
     called: &str,
 ) -> Result<Outcome, Failure> {
+    let mut out = Outcome::default();
+    call_into(stream, root, conf, called, &mut out).map(|()| out)
+}
+
+/// [`call`], that says in `out` what was done here even when the sync fails.
+pub(super) fn call_into(
+    stream: TcpStream,
+    root: &Path,
+    conf: &SyncConf,
+    called: &str,
+    out: &mut Outcome,
+) -> Result<(), Failure> {
     let key = group(conf)?;
     let mut wire = Wire::new(stream)?;
     let mine = proto::random::<16>();
@@ -181,10 +193,7 @@ pub fn call(
         return Err(Failure::Stranger);
     }
     let peer = peer.to_string();
-    let mut out = Outcome {
-        peer: peer.clone(),
-        ..Outcome::default()
-    };
+    out.peer = peer.clone();
 
     wire.say("LIST")?;
     let mut theirs = Manifest::new();
@@ -352,7 +361,7 @@ pub fn call(
     left_out.extend(saves.iter().map(|save| save.as_str()));
     files::write_base(root, &peer, &left_out)?;
     let _ = wire.say("BYE");
-    Ok(out)
+    Ok(())
 }
 
 fn now_secs() -> u64 {
