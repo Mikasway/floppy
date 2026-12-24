@@ -410,6 +410,167 @@ fn a_game_already_there_in_other_letters_is_not_replaced() {
 }
 
 #[test]
+fn a_game_already_there_in_other_accented_letters_is_not_replaced() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let mine = d.path().join("Games/GBA/Pokémon.gba");
+    std::fs::write(&mine, b"mine").unwrap();
+    let z = zip_of(&[("POKÉMON.gba", b"theirs")]);
+    for api in [
+        Fake::new("gba", "POKÉMON.gba", b"theirs".to_vec()),
+        Fake::new("gba", "Pack.zip", z),
+    ] {
+        let done = run(d.path(), &api).unwrap();
+        assert_eq!(done.outcome, Outcome::AlreadyInstalled);
+        assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
+    }
+}
+
+/// The card gives a long name a short one too, and does not list it. So does Windows.
+#[cfg(windows)]
+#[test]
+fn a_game_the_card_finds_by_another_name_is_not_replaced() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let mine = d.path().join("Games/PS1/Final Fantasy VII (Disc 1).chd");
+    std::fs::write(&mine, b"mine").unwrap();
+    let other = "FINALF~1.CHD";
+    assert!(mine.with_file_name(other).exists(), "no other name to try");
+    let api = Fake::new("psx", other, b"theirs".to_vec());
+    let done = run(d.path(), &api).unwrap();
+    assert_eq!(done.outcome, Outcome::AlreadyInstalled);
+    assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
+    assert!(api.asked.lock().unwrap().is_empty());
+
+    let z = zip_of(&[(other, b"theirs")]);
+    let done = run(d.path(), &Fake::new("psx", "Pack.zip", z)).unwrap();
+    assert_eq!(done.outcome, Outcome::AlreadyInstalled);
+    assert_eq!(std::fs::read(&mine).unwrap(), b"mine");
+    assert!(temps_empty(d.path()));
+}
+
+#[test]
+fn a_folder_that_does_not_read_is_not_taken_for_an_empty_one() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    std::fs::write(d.path().join("Games/MD"), b"not a folder").unwrap();
+    let api = Fake::new("genesis", "Game.md", b"x".to_vec());
+    let reason = failed_with(run(d.path(), &api));
+    assert_eq!(reason, "Could not save the game");
+    assert!(api.asked.lock().unwrap().is_empty());
+}
+
+/// Saves and states go by the name with no extension.
+#[test]
+fn a_game_whose_saves_would_be_those_of_another_is_not_installed() {
+    for (slug, mine, theirs) in [
+        ("snes", "Games/SNES/Zelda.sfc", "zelda.smc"),
+        ("psx", "Games/PS1/Game.chd", "Game.pbp"),
+    ] {
+        let d = tempdir().unwrap();
+        slot::root::ensure(d.path());
+        std::fs::write(d.path().join(mine), b"mine").unwrap();
+        let api = Fake::new(slug, theirs, b"theirs".to_vec());
+        let done = run(d.path(), &api).unwrap();
+        assert_eq!(done.outcome, Outcome::AlreadyInstalled, "{slug}");
+        assert!(api.asked.lock().unwrap().is_empty(), "{slug}");
+
+        let z = zip_of(&[(theirs, b"theirs")]);
+        let done = run(d.path(), &Fake::new(slug, "Pack.zip", z)).unwrap();
+        assert_eq!(done.outcome, Outcome::AlreadyInstalled, "{slug}");
+        let dir = d.path().join(mine).parent().unwrap().to_path_buf();
+        assert_eq!(std::fs::read_dir(dir).unwrap().count(), 1, "{slug}");
+    }
+}
+
+#[test]
+fn a_file_that_is_no_game_does_not_stand_for_one() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    std::fs::write(d.path().join("Games/SNES/Zelda.txt"), b"notes").unwrap();
+    let done = run(d.path(), &Fake::new("snes", "Zelda.sfc", b"rom".to_vec())).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+}
+
+#[test]
+fn games_all_named_eboot_take_the_name_they_have_in_romm() {
+    for (slug, dir) in [("psp", "Games/PSP"), ("psx", "Games/PS1")] {
+        let d = tempdir().unwrap();
+        for (game, bytes) in [("Dr. One", b"one"), ("Two", b"two")] {
+            let mut api = Fake::new(slug, game, bytes.to_vec());
+            api.files = vec![RomFile {
+                id: 1,
+                file_name: "EBOOT.PBP".into(),
+            }];
+            let done = run(d.path(), &api).unwrap();
+            assert_eq!(done.outcome, Outcome::Done, "{slug} {game}");
+            assert_eq!(done.stem.as_deref(), Some(game), "{slug}");
+            assert_eq!(*api.asked.lock().unwrap(), ["EBOOT.PBP"]);
+            let landed = std::fs::read(d.path().join(dir).join(format!("{game}.pbp")));
+            assert_eq!(landed.unwrap(), bytes, "{slug} {game}");
+        }
+        for (game, bytes) in [("Three", b"three"), ("Fours", b"fours")] {
+            let z = zip_of(&[("GAME/Eboot.pbp", bytes)]);
+            let done = run(d.path(), &Fake::new(slug, &format!("{game}.zip"), z)).unwrap();
+            assert_eq!(done.outcome, Outcome::Done, "{slug} {game}");
+            let landed = std::fs::read(d.path().join(dir).join(format!("{game}.pbp")));
+            assert_eq!(landed.unwrap(), bytes, "{slug} {game}");
+        }
+    }
+}
+
+const BAD_NAME: &str = "The card cannot store this file name";
+
+#[test]
+fn a_name_the_card_cannot_store_or_hides_is_refused_before_any_download() {
+    let long = format!("{}.chd", "a".repeat(252));
+    for name in [
+        "Castlevania: Symphony.chd",
+        "What?.chd",
+        "A*.chd",
+        "\"A\".chd",
+        "<A>.chd",
+        "A|B.chd",
+        "._Game.chd",
+        "..chd",
+        &long,
+    ] {
+        let d = tempdir().unwrap();
+        let api = Fake::new("psx", name, b"x".to_vec());
+        assert_eq!(failed_with(run(d.path(), &api)), BAD_NAME, "{name}");
+        assert!(api.asked.lock().unwrap().is_empty(), "{name}");
+    }
+    let d = tempdir().unwrap();
+    let z = zip_of(&[("Castlevania: Symphony.chd", b"x")]);
+    let reason = failed_with(run(d.path(), &Fake::new("psx", "Pack.zip", z)));
+    assert_eq!(reason, BAD_NAME);
+    assert!(temps_empty(d.path()));
+}
+
+#[test]
+fn the_name_of_a_zip_is_not_stored_so_it_may_be_any() {
+    let d = tempdir().unwrap();
+    let z = zip_of(&[("Game.gba", b"rom")]);
+    let done = run(d.path(), &Fake::new("gba", "Game: Second.zip", z)).unwrap();
+    assert_eq!(done.stem.as_deref(), Some("Game"));
+}
+
+#[test]
+fn what_a_mac_adds_to_a_zip_is_not_a_second_game() {
+    let d = tempdir().unwrap();
+    let z = zip_of(&[
+        ("Game.sfc", b"rom"),
+        ("__MACOSX/._Game.sfc", b"mac"),
+        ("__MACOSX/Game.sfc", b"mac"),
+        (".Game.sfc", b"mac"),
+    ]);
+    let done = run(d.path(), &Fake::new("snes", "Pack.zip", z)).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+    let landed = std::fs::read(d.path().join("Games/SNES/Game.sfc"));
+    assert_eq!(landed.unwrap(), b"rom");
+}
+
+#[test]
 fn zip_entry_with_parent_path_stays_in_the_folder() {
     let d = tempdir().unwrap();
     let z = zip_of(&[("../../evil.gba", b"evil")]);
@@ -638,6 +799,46 @@ fn a_game_with_no_room_for_its_announced_size_leaves_the_card_alone() {
     assert!(temps_empty(d.path()));
     assert!(!d.path().join("Games/PS1/Game.chd").exists());
     let out = install(d.path(), &api, &req(), &Cancel::default(), just_enough);
+    assert_eq!(out.unwrap().outcome, Outcome::Done);
+}
+
+#[test]
+fn an_unpacked_game_leaves_the_card_its_reserve() {
+    const LEN: u64 = 4096;
+    fn short(_: &Path) -> u64 {
+        LEN + slot::server::RESERVE - 1
+    }
+    fn just_enough(_: &Path) -> u64 {
+        LEN + slot::server::RESERVE
+    }
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let api = Fake::new("gba", "P.zip", zip_of(&[("Game.gba", &[0; LEN as usize])]));
+    let out = install(d.path(), &api, &req(), &Cancel::default(), short);
+    assert_eq!(failed_with(out), "Card is full");
+    assert!(temps_empty(d.path()));
+    let out = install(d.path(), &api, &req(), &Cancel::default(), just_enough);
+    assert_eq!(out.unwrap().outcome, Outcome::Done);
+}
+
+/// Once the zip is on the card, what is free no longer counts it.
+#[test]
+fn the_room_a_zip_takes_is_not_asked_twice() {
+    const LEN: u64 = 17 * 1024 * 1024;
+    fn once(_: &Path) -> u64 {
+        LEN + slot::server::RESERVE + 1024
+    }
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let mut z = Vec::new();
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut z));
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    w.start_file("Game.gba", stored).unwrap();
+    w.write_all(&vec![7; LEN as usize]).unwrap();
+    w.finish().unwrap();
+    let api = Fake::new("gba", "Pack.zip", z);
+    let out = install(d.path(), &api, &req(), &Cancel::default(), once);
     assert_eq!(out.unwrap().outcome, Outcome::Done);
 }
 

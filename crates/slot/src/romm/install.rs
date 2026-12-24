@@ -1,15 +1,16 @@
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use slot_store::archive::is_zip;
+use slot_store::archive::{is_left_behind, is_zip};
 use slot_store::Platform;
 
 use super::api::{Api, ApiError, Cancel, Install, Outcome, Room};
 use super::platforms::{target, Target};
 use super::zip_list::{self, Refused};
+use crate::server::card_name;
 
 pub const TEMP_DIR: &str = "Cache/romm";
 
@@ -20,6 +21,9 @@ const SAVE_FAILED: &str = "Could not save the game";
 const UNSUPPORTED_FILE: &str = "Unsupported file type";
 const MULTI_FILE: &str = "Multi-file ROMs are not supported";
 const BAD_ZIP: &str = "Zip could not be read";
+const BAD_NAME: &str = "The card cannot store this file name";
+/// In bytes: a name this long fits every card.
+const MAX_NAME: usize = 255;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finished {
@@ -116,11 +120,64 @@ fn names_others(platform: Platform, name: &str) -> bool {
     platform == Platform::Ps1 && ["cue", "m3u"].iter().any(|e| ext.eq_ignore_ascii_case(e))
 }
 
-fn is_installed(dir: &Path, name: &str) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+/// `name`, or for an EBOOT.PBP, as many PSP and PlayStation games are called, that of the `game`
+/// in RomM.
+fn own_name(name: String, game: &str) -> String {
+    let path = Path::new(&name);
+    let ext = path.extension().unwrap_or_default().to_ascii_lowercase();
+    if ext != "pbp"
+        || !path
+            .file_stem()
+            .is_some_and(|s| s.eq_ignore_ascii_case("eboot"))
+    {
+        return name;
+    }
+    let game = base_name(game);
+    let bare = match game.rsplit_once('.') {
+        Some((bare, end)) if ["zip", "pbp"].iter().any(|e| end.eq_ignore_ascii_case(e)) => bare,
+        _ => &game,
+    };
+    match base_name(bare) {
+        bare if bare.is_empty() => name,
+        bare => format!("{bare}.pbp"),
+    }
+}
+
+/// Whether the card can store a game under `name`, and the shelf show it.
+fn storable(name: &str) -> bool {
+    card_name(name).is_ok() && !name.starts_with('.') && name.len() <= MAX_NAME
+}
+
+/// Whether `name` would land on a file of `dir`, or share the saves of a game there: they go by
+/// the name with no extension.
+fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
+    let missing = |e: &io::Error| e.kind() == io::ErrorKind::NotFound;
+    let stem = |path: &Path| path.file_stem().map(|s| s.to_string_lossy().to_lowercase());
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if missing(&e) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let there = PathBuf::from(entry?.file_name());
+        let same = there.to_string_lossy().to_lowercase() == name.to_lowercase();
+        if same || platform.accepts(&there) && stem(&there) == stem(Path::new(name)) {
+            return Ok(true);
+        }
+    }
+    // The card also finds a file by a short name it does not list.
+    match std::fs::symlink_metadata(dir.join(name)) {
+        Ok(_) => Ok(true),
+        Err(e) if missing(&e) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+fn already_installed() -> Result<Finished, Stopped> {
+    Ok(Finished {
+        outcome: Outcome::AlreadyInstalled,
+        stem: None,
+        platform: None,
     })
 }
 
@@ -160,7 +217,7 @@ pub fn install(
         _ => None,
     }
     .map_or(rom.fs_name.as_str(), |file| file.file_name.as_str());
-    let name = base_name(fs_name);
+    let name = own_name(base_name(fs_name), &rom.fs_name);
     if name.is_empty() {
         return failed(UNSUPPORTED_FILE);
     }
@@ -173,12 +230,16 @@ pub fn install(
         return failed(MULTI_FILE);
     }
     let games = root.join("Games").join(platform.dir_name());
-    if !packed && is_installed(&games, &name) {
-        return Ok(Finished {
-            outcome: Outcome::AlreadyInstalled,
-            stem: None,
-            platform: None,
-        });
+    // The name of a zip to open is not stored.
+    if !packed {
+        if !storable(&name) {
+            return failed(BAD_NAME);
+        }
+        match is_taken(&games, platform, &name) {
+            Ok(false) => {}
+            Ok(true) => return already_installed(),
+            Err(_) => return failed(SAVE_FAILED),
+        }
     }
 
     let temp_dir = root.join(TEMP_DIR);
@@ -200,10 +261,9 @@ pub fn install(
     if cancel.is_set() {
         return Err(Stopped::Cancelled);
     }
-    let compressed = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
 
     let (source, final_name) = if packed {
-        let inner = match unpack(&part, &unpacked, target, compressed, root, free, cancel) {
+        let inner = match unpack(&part, &unpacked, target, &rom.fs_name, &room, cancel) {
             Ok(inner) => inner,
             Err(result) => return result,
         };
@@ -216,13 +276,6 @@ pub fn install(
     let synced = OpenOptions::new().write(true).open(&source);
     if synced.and_then(|file| file.sync_all()).is_err() {
         return failed(CARD_FULL);
-    }
-    if is_installed(&games, &final_name) {
-        return Ok(Finished {
-            outcome: Outcome::AlreadyInstalled,
-            stem: None,
-            platform: None,
-        });
     }
     if cancel.is_set() {
         return Err(Stopped::Cancelled);
@@ -239,6 +292,12 @@ pub fn install(
     };
     if !same_device && free(&games) < size {
         return failed(CARD_FULL);
+    }
+    // Last thing before the rename, which would replace what is there.
+    match is_taken(&games, platform, &final_name) {
+        Ok(false) => {}
+        Ok(true) => return already_installed(),
+        Err(_) => return failed(SAVE_FAILED),
     }
     let landed = games.join(&final_name);
     if std::fs::rename(&source, &landed).is_err() {
@@ -259,9 +318,8 @@ fn unpack(
     part: &Path,
     unpacked: &Path,
     target: Target,
-    compressed: u64,
-    root: &Path,
-    free: fn(&Path) -> u64,
+    game: &str,
+    room: &Room,
     cancel: &Cancel,
 ) -> Result<String, Result<Finished, Stopped>> {
     let mut archive = zip_list::open(part).map_err(|refused| match refused {
@@ -273,7 +331,7 @@ fn unpack(
         let Ok(entry) = archive.by_index_raw(index) else {
             continue;
         };
-        if entry.is_dir() {
+        if entry.is_dir() || is_left_behind(entry.name()) {
             continue;
         }
         let name = base_name(entry.name());
@@ -290,14 +348,13 @@ fn unpack(
     if names_others(target.platform, &name) {
         return Err(failed(MULTI_FILE));
     }
+    let name = own_name(name, game);
+    if !storable(&name) {
+        return Err(failed(BAD_NAME));
+    }
     let mut entry = archive.by_index(index).map_err(|_| failed(BAD_ZIP))?;
     let mut left = entry.size();
-    if left > target.max {
-        return Err(failed(TOO_BIG));
-    }
-    if free(root) < compressed.saturating_add(left) {
-        return Err(failed(CARD_FULL));
-    }
+    room.check(left, left).map_err(stopped)?;
     let mut out = File::create(unpacked).map_err(|_| failed(CARD_FULL))?;
     let mut buf = vec![0u8; CHUNK];
     loop {
