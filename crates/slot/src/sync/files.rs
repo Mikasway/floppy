@@ -301,16 +301,14 @@ pub fn forget_lines(root: &Path, peer: &str, list: &str) -> std::io::Result<()> 
     }
 }
 
-/// Notes the card as it is now as the last sync with `peer`, less the lists `left_out` of it (see
-/// [`forget_lines`]) and what cannot be read here.
+/// Notes the card as it is now as the last sync with `peer`, less what was `left_out` of it (a
+/// list, see [`forget_lines`], a save or a folder skipped) and what cannot be read here.
 pub fn write_base(root: &Path, peer: &str, left_out: &[&str]) -> std::io::Result<()> {
     let dir = base_dir(root, peer);
     let _ = std::fs::remove_dir_all(dir.join("files"));
     std::fs::create_dir_all(&dir)?;
     let mut now = scan(root);
-    now.retain(|path, e| {
-        !e.unread() && (kind(path) != Kind::Lines || !left_out.contains(&path.as_str()))
-    });
+    now.retain(|path, e| !e.unread() && !left_out.iter().any(|at| within(at, path)));
     let mut text = String::new();
     for (path, e) in &now {
         text.push_str(&format!("{} {path}\n", e.sha));

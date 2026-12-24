@@ -2,6 +2,7 @@ use slot::sync::conf::SyncConf;
 use slot::sync::files::{self, merge_lines};
 use slot::sync::proto;
 use slot::sync::session::{self, Failure};
+use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -214,7 +215,6 @@ fn sync(
 /// without touching `Collections/`, so the older console's sync goes on to `Config/` and `Saves/`.
 #[test]
 fn an_older_caller_syncs_on_past_its_collections() {
-    use std::io::{BufRead, BufReader, Write};
     let group = proto::random::<32>();
     let (b, cb) = card(group, "bbbb0002");
     write(b.path(), "Collections/Old.txt", b"Metroid\n", now() - AGO);
@@ -575,44 +575,130 @@ fn a_save_not_read_here_and_gone_there_is_only_skipped() {
     }
 }
 
-/// Not read when the caller asked what is here, and read again when it pushes its own.
+/// One end of a sync, played line by line.
+struct Hand {
+    r: BufReader<TcpStream>,
+    w: TcpStream,
+}
+
+impl Hand {
+    fn new(w: TcpStream) -> Hand {
+        let r = BufReader::new(w.try_clone().unwrap());
+        Hand { r, w }
+    }
+
+    fn line(&mut self) -> String {
+        let mut l = String::new();
+        self.r.read_line(&mut l).unwrap();
+        l.trim_end().to_string()
+    }
+
+    fn say(&mut self, line: &str) {
+        self.w.write_all(format!("{line}\n").as_bytes()).unwrap();
+    }
+
+    /// The nonce, word `at` of the line that comes.
+    fn nonce(&mut self, at: usize) -> [u8; 16] {
+        let hex = self.line().split(' ').nth(at).unwrap().to_string();
+        proto::unhex(&hex).unwrap().try_into().unwrap()
+    }
+
+    /// `aaaa0001`, that calls.
+    fn calling(stream: TcpStream, group: &[u8; 32]) -> Hand {
+        let mut hand = Hand::new(stream);
+        let mine = proto::random::<16>();
+        let nonce = proto::hex(&mine);
+        hand.say(&format!("{} SYNC aaaa0001 {nonce}", proto::MAGIC));
+        let theirs = hand.nonce(2);
+        hand.say(&proto::hex(&proto::proof(group, "c", &mine, &theirs)));
+        assert_eq!(hand.line(), "GO");
+        hand
+    }
+
+    /// `bbbb0002`, that is called.
+    fn called(stream: TcpStream, group: &[u8; 32]) -> Hand {
+        let mut hand = Hand::new(stream);
+        let theirs = hand.nonce(3);
+        let mine = proto::random::<16>();
+        let proof = proto::hex(&proto::proof(group, "s", &theirs, &mine));
+        hand.say(&format!("OK bbbb0002 {} {proof}", proto::hex(&mine)));
+        hand.line();
+        hand.say("GO");
+        hand
+    }
+}
+
+/// Skipped, then read again by the time the sync is noted: it is not noted as agreed.
 #[test]
-fn a_save_not_read_where_it_is_pushed_is_not_replaced() {
-    use std::io::{BufRead, BufReader, Write};
+fn a_save_skipped_by_the_caller_is_not_agreed() {
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    write(a.path(), TETRIS, b"mine", now() - AGO);
+    let Some(held) = unreadable(&a.path().join(TETRIS)) else {
+        return;
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let root = a.path().to_path_buf();
+    let caller = std::thread::spawn(move || session::call(to, &root, &ca, "bbbb0002"));
+    let mut hand = Hand::called(listener.accept().unwrap().0, &group);
+    assert_eq!(hand.line(), "LIST");
+    hand.say("END");
+    assert_eq!(hand.line(), "BASE");
+    drop(held);
+    hand.say("OK");
+    caller.join().unwrap().unwrap();
+    assert!(!files::read_base(a.path(), "bbbb0002").contains_key(TETRIS));
+}
+
+#[test]
+fn a_save_not_read_where_it_is_called_is_not_agreed() {
     let group = proto::random::<32>();
     let (b, cb) = card(group, "bbbb0002");
     write(b.path(), TETRIS, b"mine", now() - AGO);
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let mut w = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-    let mut r = BufReader::new(w.try_clone().unwrap());
-    let root = b.path().to_path_buf();
-    let server = std::thread::spawn(move || {
-        let (s, _) = listener.accept().unwrap();
-        session::answer(s, &root, &cb, false)
-    });
-    let mut line = || {
-        let mut l = String::new();
-        r.read_line(&mut l).unwrap();
-        l.trim_end().to_string()
-    };
-    let mine = proto::random::<16>();
-    writeln!(w, "{} SYNC aaaa0001 {}", proto::MAGIC, proto::hex(&mine)).unwrap();
-    let theirs = proto::unhex(line().split(' ').nth(2).unwrap()).unwrap();
-    let proof = proto::proof(&group, "c", &mine, &theirs.try_into().unwrap());
-    writeln!(w, "{}", proto::hex(&proof)).unwrap();
-    assert_eq!(line(), "GO");
-
     let Some(held) = unreadable(&b.path().join(TETRIS)) else {
         return;
     };
-    writeln!(w, "LIST").unwrap();
-    assert_eq!(line(), "END", "said to another console");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let root = b.path().to_path_buf();
+    let called = std::thread::spawn(move || {
+        session::answer(listener.accept().unwrap().0, &root, &cb, false)
+    });
+    let mut hand = Hand::calling(to, &group);
+    hand.say("LIST");
+    assert_eq!(hand.line(), "END");
     drop(held);
-    writeln!(w, "PUT 1 5 {TETRIS}").unwrap();
-    w.write_all(b"older").unwrap();
-    assert_eq!(line(), "NO");
-    writeln!(w, "BYE").unwrap();
-    server.join().unwrap().unwrap();
+    hand.say("BASE");
+    assert_eq!(hand.line(), "OK");
+    hand.say("BYE");
+    called.join().unwrap().unwrap();
+    assert!(!files::read_base(b.path(), "aaaa0001").contains_key(TETRIS));
+}
+
+/// Not read when the caller asked what is here, and read again when it pushes its own.
+#[test]
+fn a_save_not_read_where_it_is_pushed_is_not_replaced() {
+    let group = proto::random::<32>();
+    let (b, cb) = card(group, "bbbb0002");
+    write(b.path(), TETRIS, b"mine", now() - AGO);
+    let Some(held) = unreadable(&b.path().join(TETRIS)) else {
+        return;
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let root = b.path().to_path_buf();
+    let called = std::thread::spawn(move || {
+        session::answer(listener.accept().unwrap().0, &root, &cb, false)
+    });
+    let mut hand = Hand::calling(to, &group);
+    hand.say("LIST");
+    assert_eq!(hand.line(), "END", "said to another console");
+    drop(held);
+    hand.say(&format!("PUT 1 5 {TETRIS}\nolder"));
+    assert_eq!(hand.line(), "NO");
+    hand.say("BYE");
+    called.join().unwrap().unwrap();
     assert_eq!(read(b.path(), TETRIS).unwrap(), b"mine");
 }
 

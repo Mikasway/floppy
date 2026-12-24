@@ -342,6 +342,8 @@ pub fn call(
     if wire.line()? != "OK" {
         return Err(Failure::Garbled);
     }
+    // It may read again by now: skipped all the same.
+    left_out.extend(saves.iter().map(|save| save.as_str()));
     files::write_base(root, &peer, &left_out)?;
     let _ = wire.say("BYE");
     Ok(out)
@@ -528,7 +530,12 @@ pub fn answer(
                 wire.say("OK")?;
             }
             "BASE" => {
-                files::write_base(root, peer, &rest.split(' ').collect::<Vec<_>>())?;
+                let mut left_out: Vec<&str> = rest
+                    .split(' ')
+                    .filter(|path| files::kind(path) == Kind::Lines)
+                    .collect();
+                left_out.extend(unread.iter().map(String::as_str));
+                files::write_base(root, peer, &left_out)?;
                 wire.say("OK")?;
             }
             "BYE" => return Ok(out),
