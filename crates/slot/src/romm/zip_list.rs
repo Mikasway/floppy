@@ -64,7 +64,7 @@ fn list_start(file: &mut File) -> Result<u64, Refused> {
     let entries = short(10);
     let list = u64::from(u32::from_le_bytes([end[16], end[17], end[18], end[19]]));
     // The count is there twice: the library reads the first.
-    if short(8) != entries || END_LEN + usize::from(short(20)) != end.len() {
+    if short(8) != entries || END_LEN + usize::from(short(20)) > end.len() {
         return Err(Refused::Unreadable);
     }
     if entries > MAX_ENTRIES {
@@ -140,6 +140,9 @@ mod tests {
         let mut file = tempfile::NamedTempFile::new().unwrap();
         file.write_all(bytes).unwrap();
         let mut zip = open(file.path())?;
+        // The list the library reads is the one that was checked.
+        let checked = list_start(file.as_file_mut()).unwrap();
+        assert_eq!(zip.central_directory_start(), checked);
         Ok((0..zip.len())
             .map(|n| {
                 let mut entry = zip.by_index(n).unwrap();
@@ -198,6 +201,26 @@ mod tests {
         zip.extend([0; 46]);
         zip.extend(end);
         assert_eq!(opened(&zip), Err(Refused::Unreadable));
+    }
+
+    #[test]
+    fn bytes_after_the_end_change_nothing() {
+        let zip = zip_of(&["a.gba"]);
+        for more in [&b"\n"[..], &[0; 512], b"PK\x05", &[0; MAX_COMMENT]] {
+            assert_eq!(opened(&[&zip, more].concat()).unwrap(), ["a.gba"]);
+        }
+    }
+
+    #[test]
+    fn an_older_list_is_not_used_when_the_last_end_does_not_fit() {
+        let zip = zip_of(&["old.gba"]);
+        // Cut short, then with a comment longer than what is left.
+        for more in [END.to_vec(), ending(zip_of(&[]), 20, &[1, 0])] {
+            assert_eq!(
+                opened(&[&zip[..], &more].concat()),
+                Err(Refused::Unreadable)
+            );
+        }
     }
 
     #[test]
