@@ -875,11 +875,19 @@ fn list_path(root: &Path, name: &str) -> PathBuf {
 }
 
 pub fn read_slot_state(root: &Path) -> SlotState {
-    let mut s: SlotState = std::fs::read(state_path(root))
-        .ok()
-        .and_then(|b| String::from_utf8(b).ok())
-        .and_then(|s| parse(&s))
-        .unwrap_or_default();
+    with_lists(root, read_settings(root).unwrap_or_default())
+}
+
+/// The settings on the card, or none where `read_slot_state` would give the default ones.
+pub fn known_slot_state(root: &Path) -> Option<SlotState> {
+    read_settings(root).map(|s| with_lists(root, s))
+}
+
+fn read_settings(root: &Path) -> Option<SlotState> {
+    parse(&String::from_utf8(std::fs::read(state_path(root)).ok()?).ok()?)
+}
+
+fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
     s.recents = read_list(root, RECENTS_FILE);
     s.recents.truncate(RECENTS_MAX);
     s.favorites = read_list(root, FAVORITES_FILE);

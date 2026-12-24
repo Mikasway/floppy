@@ -21,7 +21,7 @@ fail() {
 
 # A card with a stand-in game and gptokeyb, a mixer that remembers its step, and a battery.
 setup() {
-	rm -rf "$CARD" "$TMP/run" "$TMP/bat" "$TMP/calls"
+	rm -rf "$CARD" "$TMP/run" "$TMP/bat" "$TMP/calls" "$TMP/slot.pid" "$TMP/kept"
 	mkdir -p "$CARD/System/external" "$CARD/System/PPSSPP/lib" "$GAME/defaults/blobby" "$TMP/run" "$TMP/bat" "$TMP/bin"
 	cp "$HERE/System/external/port.sh" "$CARD/System/external/"
 	echo sdl > "$CARD/System/PPSSPP/lib/libSDL2-2.0.so.0"
@@ -45,8 +45,23 @@ EOF
 	# Ten seconds of the battery's watch go by in one.
 	printf '#!/bin/sh\nexec sleep 1\n' > "$TMP/bin/sleep1"
 	printf 'echo $$ > "%s"\necho "$@" > "%s"\nexec sleep 60\n' "$TMP/pad.pid" "$TMP/pad.args" > "$GAME/gptokeyb"
+	keys
 	game 'exit 0'
 	chmod +x "$TMP/bin/"*
+}
+
+# slot's binary, listening to the volume keys: told to stop it still moves the mixer, then takes
+# its time to write the level to the card.
+keys() {
+	[ $# -gt 0 ] || set -- "trap '\"\$AGS_AMIXER\" -q sset \"digital volume\" 20; sleep 0.3; echo \"\$SLOT_ROOT\" > \"$TMP/kept\"; exit 0' TERM"
+	cat > "$CARD/System/slot" <<EOF
+# slot: port volume keys
+[ -z "\${LD_LIBRARY_PATH:-}" ] || echo slot >> "$TMP/leak"
+$1
+echo \$\$ > "$TMP/slot.pid"
+echo "\$@" > "$TMP/slot.args"
+while :; do sleep 0.1; done
+EOF
 }
 
 game() {
@@ -70,7 +85,10 @@ play() {
 }
 
 mixer_is() { [ "$(cat "$TMP/mixer")" = "$1" ] || fail "$2: the mixer is at $(cat "$TMP/mixer")"; }
-pad_gone() { ! kill -0 "$(cat "$TMP/pad.pid")" 2> /dev/null || fail "$1: gptokeyb still runs"; }
+pad_gone() {
+	! kill -0 "$(cat "$TMP/pad.pid")" 2> /dev/null || fail "$1: gptokeyb still runs"
+	[ ! -s "$TMP/slot.pid" ] || ! kill -0 "$(cat "$TMP/slot.pid")" 2> /dev/null || fail "$1: slot still listens"
+}
 
 game_gone() { ! kill -0 "$(cat "$TMP/game.pid")" 2> /dev/null || fail "$1: the game still runs"; }
 
@@ -90,6 +108,61 @@ grep -q "PPSSPP" "$TMP/path" && fail "PPSSPP's own glibc is in the game's way"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not land in Saves/PORTS"
 play || fail "the second game"
 [ "$(cat "$TMP/read")" = mine ] || fail "the player's settings were written over"
+
+# The volume keys: slot listens as long as the game, and the level is on the card when it is back.
+setup
+listening='n=0
+until [ -s "'"$TMP"'/slot.pid" ] || [ "$n" -ge 50 ]; do n=$((n + 1)); sleep 0.1; done'
+game "$listening"
+play || fail "a game with the volume keys"
+[ "$(cat "$TMP/slot.args" 2> /dev/null)" = --port-volume ] || fail "nobody listens to the volume keys"
+[ "$(cat "$TMP/kept" 2> /dev/null)" = "$CARD" ] || fail "back before the level was on the card"
+[ ! -e "$TMP/leak" ] || fail "the game's libraries were given to slot"
+mixer_is 63 "after a game with the volume keys"
+pad_gone "after a game with the volume keys"
+
+# One that will not stop does not hold the console, and one that falls does not stop the game.
+setup
+keys 'trap "" TERM'
+game "$listening"
+play || fail "a game whose volume keys froze"
+mixer_is 63 "after the volume keys froze"
+pad_gone "after the volume keys froze"
+setup
+keys 'exit 1'
+play || fail "the volume keys took the game with them"
+mixer_is 63 "after the volume keys fell"
+
+# One that fell while the game ran left its number to another program, which is not to be stopped.
+# Only root on Linux can choose the next number: elsewhere there is nothing to see.
+setup
+keys "echo \$\$ > \"$TMP/fell\"; exit 1"
+game 'n=0
+until [ -s "'"$TMP"'/fell" ] || [ "$n" -ge 50 ]; do n=$((n + 1)); sleep 0.1; done
+fell=$(cat "'"$TMP"'/fell"); next=/proc/sys/kernel/ns_last_pid
+[ -w "$next" ] || exit 0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	sleep 0.1
+	echo $((fell - 1)) > "$next"
+	sleep 30 &
+	[ "$!" != "$fell" ] || { echo "$!" > "'"$TMP"'/heir"; exit 0; }
+	kill "$!"
+done'
+rm -f "$TMP/heir"
+play || fail "a game whose volume keys fell"
+if [ -s "$TMP/heir" ]; then
+	kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the volume keys"
+fi
+
+# An older slot would take the option for a normal start and put the shelf over the game.
+setup
+printf 'echo shelf > "%s"\n' "$TMP/shelf" > "$CARD/System/slot"
+game 'sleep 1'
+play || fail "a game beside an older slot"
+[ ! -e "$TMP/shelf" ] || fail "an older slot was started over the game"
+rm "$CARD/System/slot"
+play || fail "a game without slot's binary"
+mixer_is 63 "without the volume keys"
 
 # What the game would run comes from its own files alone: its data folder is looked in first, and
 # a script, a replay (which carries rules) or a library sent to Saves is not there. It stays on the card.
@@ -226,8 +299,10 @@ play && fail "a game without its settings started"
 
 # No step to set: the mixer is left alone.
 setup
+game "sleep 1"
 for VOLUME in "" lcd1x "5;reboot"; do
 	play || true
+	mixer_is 63 "after a game with '$VOLUME' for a volume"
 	[ "$(cat "$TMP/heard")" = 63 ] || fail "the mixer moved for '$VOLUME'"
 done
 unset VOLUME
