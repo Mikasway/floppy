@@ -340,7 +340,15 @@ fn seven_z_fails() {
 
 #[test]
 fn a_platform_with_no_shelf_is_refused_before_any_download() {
-    for slug in ["arcade", "neo-geo-cd", "psp-minis", "gbav", "ports", "my-own", ""] {
+    for slug in [
+        "arcade",
+        "neo-geo-cd",
+        "psp-minis",
+        "gbav",
+        "ports",
+        "my-own",
+        "",
+    ] {
         let d = tempdir().unwrap();
         let api = Fake::new(slug, "Game.zip", b"x".to_vec());
         let reason = failed_with(run(d.path(), &api));

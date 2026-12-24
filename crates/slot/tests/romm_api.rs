@@ -294,7 +294,8 @@ mod loopback {
         let dir = tempfile::tempdir().unwrap();
         let cancel = Cancel::default();
         cancel.set();
-        let result = http_api(&conf).download(1, "a.gba", &[], &dir.path().join("a.gba"), &ROOM, &cancel);
+        let result =
+            http_api(&conf).download(1, "a.gba", &[], &dir.path().join("a.gba"), &ROOM, &cancel);
         assert_eq!(result, Err(ApiError::Cancelled));
         assert!(!dir.path().join("a.gba").exists());
     }
@@ -386,9 +387,8 @@ mod loopback {
 
     #[test]
     fn a_download_that_would_not_leave_the_reserve_writes_nothing() {
-        let announced = || {
-            answering(|sock| sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc"))
-        };
+        let announced =
+            || answering(|sock| sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc"));
         let dir = tempfile::tempdir().unwrap();
         let to = dir.path().join("a.gba");
         let short = fetch_with(&announced(), &to, RESERVE + 2);

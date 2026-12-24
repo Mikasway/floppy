@@ -290,9 +290,7 @@ fn unpack(
     if names_others(target.platform, &name) {
         return Err(failed(MULTI_FILE));
     }
-    let mut entry = archive
-        .by_index(index)
-        .map_err(|_| failed(BAD_ZIP))?;
+    let mut entry = archive.by_index(index).map_err(|_| failed(BAD_ZIP))?;
     let mut left = entry.size();
     if left > target.max {
         return Err(failed(TOO_BIG));
@@ -306,16 +304,12 @@ fn unpack(
         if cancel.is_set() {
             return Err(Err(Stopped::Cancelled));
         }
-        let n = entry
-            .read(&mut buf)
-            .map_err(|_| failed(BAD_ZIP))?;
+        let n = entry.read(&mut buf).map_err(|_| failed(BAD_ZIP))?;
         if n == 0 {
             break;
         }
         // The room was checked for the size the zip announces: not one byte more is written.
-        left = left
-            .checked_sub(n as u64)
-            .ok_or_else(|| failed(BAD_ZIP))?;
+        left = left.checked_sub(n as u64).ok_or_else(|| failed(BAD_ZIP))?;
         out.write_all(&buf[..n]).map_err(|_| failed(CARD_FULL))?;
     }
     out.flush().map_err(|_| failed(CARD_FULL))?;
