@@ -467,6 +467,16 @@ impl Blending {
     }
 }
 
+/// The lists of a `SlotState` that were on the card and could not be read. They may be short, so a
+/// write adds them to the card's and takes nothing off it. Goes with the lists it speaks of: whoever
+/// copies one from another state copies its mark too.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct UnreadLists {
+    pub recents: bool,
+    pub favorites: bool,
+    pub finished: bool,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SlotState {
     pub cart: Option<String>,
@@ -550,6 +560,7 @@ pub struct SlotState {
     pub favorites: Vec<Recent>,
     /// Games marked finished, drawn with a check on the shelf (`Config/finished.txt`).
     pub finished: Vec<Recent>,
+    pub unread: UnreadLists,
     pub shelf: Option<String>,
     pub shelf_cart: Option<Recent>,
     pub shelf_mode: ShelfMode,
@@ -843,6 +854,7 @@ impl Default for SlotState {
             recents: Vec::new(),
             favorites: Vec::new(),
             finished: Vec::new(),
+            unread: UnreadLists::default(),
             shelf: None,
             shelf_cart: None,
             shelf_mode: ShelfMode::All,
@@ -888,31 +900,81 @@ fn read_settings(root: &Path) -> Option<SlotState> {
 }
 
 fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
-    s.recents = read_list(root, RECENTS_FILE);
+    (s.recents, s.unread.recents) = read_list(root, RECENTS_FILE);
     s.recents.truncate(RECENTS_MAX);
-    s.favorites = read_list(root, FAVORITES_FILE);
-    s.finished = read_list(root, FINISHED_FILE);
+    (s.favorites, s.unread.favorites) = read_list(root, FAVORITES_FILE);
+    (s.finished, s.unread.finished) = read_list(root, FINISHED_FILE);
     s
 }
 
-fn read_list(root: &Path, name: &str) -> Vec<Recent> {
-    let text = std::fs::read_to_string(list_path(root, name)).unwrap_or_default();
-    let mut list: Vec<Recent> = Vec::new();
-    for r in text.lines().filter_map(recent_value) {
-        if !list.contains(&r) {
+/// The file's bytes, or none when there is no file.
+fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The list, and whether it was there and could not be read.
+fn read_list(root: &Path, name: &str) -> (Vec<Recent>, bool) {
+    let mut list = Vec::new();
+    match list_bytes(&list_path(root, name)) {
+        Ok(bytes) => add_lines(&mut list, &bytes.unwrap_or_default()),
+        Err(e) => {
+            eprintln!("slot: {name}: {e}");
+            return (list, true);
+        }
+    }
+    (list, false)
+}
+
+/// Windows-1252: Latin-1, but for 0x80 to 0x9F. The five bytes it leaves free stay as they are.
+fn ansi_char(byte: u8) -> char {
+    const HIGH: &str = "€\u{81}‚ƒ„…†‡ˆ‰Š‹Œ\u{8d}Ž\u{8f}\u{90}‘’“”•–—˜™š›œ\u{9d}žŸ";
+    match byte {
+        0x80..=0x9F => HIGH.chars().nth(byte as usize - 0x80).unwrap_or(byte as char),
+        _ => byte as char,
+    }
+}
+
+/// The file's games the list does not have yet. A line that is not UTF-8 is read as Windows-1252, what
+/// a PC set to a western language leaves when it saves in ANSI: its accents come back, and no other
+/// line is lost.
+fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
+    // Notepad's byte order mark is not part of the first game's name.
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    for line in bytes.split(|b| *b == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let game = match std::str::from_utf8(line) {
+            Ok(text) => recent_value(text),
+            Err(_) => recent_value(&line.iter().map(|b| ansi_char(*b)).collect::<String>()),
+        };
+        if let Some(r) = game.filter(|r| !list.contains(r)) {
             list.push(r);
         }
     }
-    list
 }
 
-fn write_list(root: &Path, name: &str, list: &[Recent]) -> std::io::Result<()> {
+fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io::Result<()> {
+    let path = list_path(root, name);
+    let mut list = list.to_vec();
+    let old = match list_bytes(&path) {
+        Ok(old) => Some(old.unwrap_or_default()),
+        // Nothing to say, and what is there is not known.
+        Err(_) if unread && list.is_empty() => return Ok(()),
+        Err(e) if unread => return Err(e),
+        // It was read whole before: the list in memory is the right one.
+        Err(_) => None,
+    };
+    if unread {
+        add_lines(&mut list, old.as_deref().unwrap_or_default());
+    }
     let text: String = list
         .iter()
         .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
         .collect();
-    let path = list_path(root, name);
-    if std::fs::read(&path).map_or(text.is_empty(), |old| old == text.as_bytes()) {
+    if old.is_some_and(|old| old == text.as_bytes()) {
         return Ok(());
     }
     atomic_write(&path, text.as_bytes())
@@ -1048,9 +1110,14 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     ));
     text.push_str(&format!("gba_video={}\n", s.gba_video as u8));
     atomic_write(&state_path(root), text.as_bytes())?;
-    write_list(root, RECENTS_FILE, &s.recents)?;
-    write_list(root, FAVORITES_FILE, &s.favorites)?;
-    write_list(root, FINISHED_FILE, &s.finished)
+    // All three, even when one fails.
+    [
+        write_list(root, RECENTS_FILE, &s.recents, s.unread.recents),
+        write_list(root, FAVORITES_FILE, &s.favorites, s.unread.favorites),
+        write_list(root, FINISHED_FILE, &s.finished, s.unread.finished),
+    ]
+    .into_iter()
+    .collect()
 }
 
 fn auto_load_value(value: &str) -> Option<(bool, bool)> {
@@ -1331,6 +1398,7 @@ fn parse(text: &str) -> Option<SlotState> {
         recents: Vec::new(),
         favorites: Vec::new(),
         finished: Vec::new(),
+        unread: UnreadLists::default(),
         shelf,
         shelf_cart,
         shelf_mode: shelf_mode.unwrap_or(fallback.shelf_mode),

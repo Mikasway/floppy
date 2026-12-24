@@ -233,6 +233,95 @@ fn close_reloads_what_the_server_edited() {
 }
 
 #[test]
+fn after_the_reload_a_heart_taken_off_stays_off_though_the_boot_read_nothing() {
+    let (d, a) = on_shelf();
+    drop(a);
+    // The boot finds a list it cannot read: a folder is in its place.
+    let list = d.path().join("Config/favorites.txt");
+    std::fs::create_dir(&list).unwrap();
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    std::fs::remove_dir(&list).unwrap();
+    std::fs::write(&list, "gba/Emerald\ngba/Fusion\n").unwrap();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    paper(&mut a);
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    for _ in 0..4 {
+        if !matches!(a.phase(), Phase::Shelf) {
+            press(&mut a, Btn::B);
+        }
+    }
+    let stem = a.selected_stem().unwrap().to_string();
+    assert!(a.is_favorite(Platform::Gba, &stem));
+    a.apply(Action::Favorite);
+    a.flush_state();
+    let left = slot_store::read_slot_state(d.path()).favorites;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_ne!(left[0].stem, stem);
+}
+
+const TWO_GAMES: &str = "gba/Emerald\ngba/Fusion\n";
+
+/// A shelf whose three lists were read whole at the boot.
+fn on_shelf_with_lists() -> (TempDir, App) {
+    let (d, a) = on_shelf();
+    drop(a);
+    for name in ["recents.txt", "favorites.txt", "finished.txt"] {
+        std::fs::write(d.path().join("Config").join(name), TWO_GAMES).unwrap();
+    }
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    (d, a)
+}
+
+/// What the app does while these lists cannot be read: a folder is in the place of each.
+fn while_unreadable(d: &TempDir, names: &[&str], act: impl FnOnce()) {
+    let config = d.path().join("Config");
+    for name in names {
+        std::fs::remove_file(config.join(name)).unwrap();
+        std::fs::create_dir(config.join(name)).unwrap();
+    }
+    act();
+    for name in names {
+        std::fs::remove_dir(config.join(name)).unwrap();
+        std::fs::write(config.join(name), TWO_GAMES).unwrap();
+    }
+}
+
+fn on_card(d: &TempDir, name: &str) -> String {
+    std::fs::read_to_string(d.path().join("Config").join(name)).unwrap()
+}
+
+#[test]
+fn a_reload_that_fails_after_the_server_empties_no_list() {
+    let (d, mut a) = on_shelf_with_lists();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    paper(&mut a);
+    while_unreadable(&d, &["recents.txt", "favorites.txt"], || {
+        press(&mut a, Btn::B);
+        until(&mut a, |a| !a.server_open());
+    });
+    a.set_wifi_off(true);
+    a.flush_state();
+    assert!(slot_store::read_slot_state(d.path()).wifi_off, "nothing was written");
+    assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES);
+    assert_eq!(on_card(&d, "favorites.txt"), TWO_GAMES);
+}
+
+#[test]
+fn a_reload_that_fails_after_a_sync_empties_no_list() {
+    let (d, mut a) = on_shelf_with_lists();
+    while_unreadable(&d, &["finished.txt"], || a.reload_synced());
+    a.set_wifi_off(true);
+    a.flush_state();
+    assert!(slot_store::read_slot_state(d.path()).wifi_off, "nothing was written");
+    assert_eq!(on_card(&d, "finished.txt"), TWO_GAMES);
+}
+
+#[test]
 fn nothing_overwrites_the_servers_edits_during_a_session() {
     let (d, mut a) = on_shelf();
     a.set_server_net(net(&[free_port()]));
