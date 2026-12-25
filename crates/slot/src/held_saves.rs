@@ -151,6 +151,14 @@ impl Held {
         Some(there.map(|sav| print(&sav)))
     }
 
+    /// [`Self`], for the card that is there now whatever its identity.
+    fn whichever(&self) -> Held {
+        Held {
+            here: self.here.as_ref().map(Here::whichever),
+            ..self.clone()
+        }
+    }
+
     /// The card could not be read when this save failed: one there now may be from elsewhere.
     fn keep_unknown(&self) -> std::io::Result<()> {
         let there = self.on_card().flatten();
@@ -713,7 +721,12 @@ impl HeldSaves {
                             new.over = state_seen;
                             self.set_state_seen(job.platform, job.core, &job.stem, state_seen);
                         }
-                        new.was = new.on_card().or_else(seen);
+                        let there = new.on_card().or_else(|| {
+                            let now = self.known_by_its_state(&new, e)?;
+                            self.set_seen(job.platform, &job.stem, now);
+                            Some(now)
+                        });
+                        new.was = there.or_else(seen);
                         self.hold(new, e, card);
                         false
                     }
@@ -996,7 +1009,8 @@ impl HeldSaves {
                 Some(w)
             }
             Err(e) => {
-                held.was = match held.on_card() {
+                let there = held.on_card();
+                held.was = match there.or_else(|| self.known_by_its_state(&held, &e)) {
                     Some(now) => {
                         self.set_seen(platform, stem, now);
                         Some(now)
@@ -1011,6 +1025,21 @@ impl HeldSaves {
                 None
             }
         }
+    }
+
+    /// The save on a card that says nothing of itself, when it still has the resume state last
+    /// seen there: it is the same card, and its core wrote that save by itself.
+    fn known_by_its_state(&self, held: &Held, e: &std::io::Error) -> Option<Option<Print>> {
+        away(e).filter(|away| away.tells_nothing())?;
+        let there = held.whichever();
+        self.has_its_state(&there).then(|| there.on_card())?
+    }
+
+    fn has_its_state(&self, there: &Held) -> bool {
+        Core::ALL.into_iter().any(|core| {
+            let seen = self.state_seen(there.platform, core, &there.stem);
+            seen.flatten().is_some() && there.state_on_card(core) == seen
+        })
     }
 
     /// Keeps in memory what `e` kept from the card, in place of what was held for that file.

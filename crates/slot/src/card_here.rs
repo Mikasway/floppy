@@ -94,6 +94,11 @@ impl Here {
         }
     }
 
+    /// The same place, whichever card is there: for what is told by the games on it.
+    pub fn whichever(&self) -> Here {
+        Here { id: None, ..self.clone() }
+    }
+
     pub fn gone(&self) -> bool {
         self.check().is_err()
     }
