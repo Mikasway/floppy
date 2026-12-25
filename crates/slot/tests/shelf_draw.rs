@@ -638,3 +638,71 @@ fn in_kid_mode_b_given_to_an_action_by_the_parent_draws_nothing() {
         }
     }
 }
+
+/// A card where `bind` gave B away, opened out of kid mode and in both of its modes.
+fn each_mode(bind: fn(&Path), check: fn(&mut App, KidMode)) {
+    for mode in [KidMode::Off, KidMode::OneShelf, KidMode::Shelves] {
+        let d = tmp_root_with_carts(&["Amber", "Birch"]);
+        bind(d.path());
+        let state = SlotState {
+            kid_mode: mode,
+            kid_shelf: "gba".into(),
+            ..SlotState::default()
+        };
+        let mut a = boot_with(d.path(), state);
+        assert_eq!(a.kid_locked(), mode != KidMode::Off);
+        check(&mut a, mode);
+    }
+}
+
+fn give_favorite(root: &Path, binding: Option<Binding>) {
+    let mut keys = CarouselKeys::default();
+    keys.set(CarouselAction::Favorite, binding);
+    write_carousel(root, &keys).unwrap();
+}
+
+fn draws_nothing(a: &mut App, mode: KidMode) {
+    hold(a, Btn::B, 1000);
+    run(a, 1000);
+    assert_eq!(stem(a), "Amber", "{mode:?}");
+}
+
+fn draws(a: &mut App, mode: KidMode) {
+    hold(a, Btn::B, 600);
+    assert_eq!(stem(a), "Birch", "{mode:?}");
+}
+
+#[test]
+fn b_first_of_a_two_button_favorite_draws_nothing_in_any_mode() {
+    each_mode(|r| give_favorite(r, Binding::pair(Device::B, Device::Y)), draws_nothing);
+}
+
+#[test]
+fn b_second_of_a_two_button_favorite_draws_nothing_in_any_mode() {
+    each_mode(|r| give_favorite(r, Binding::pair(Device::A, Device::B)), draws_nothing);
+}
+
+#[test]
+fn b_and_up_given_to_the_brightness_draws_nothing_in_any_mode() {
+    each_mode(
+        |r| {
+            let mut keys = ShortcutKeys::default();
+            keys.set(Shortcut::BrightnessUp, Binding::pair(Device::B, Device::Up));
+            write_shortcuts(r, &keys).unwrap();
+        },
+        draws_nothing,
+    );
+}
+
+#[test]
+fn b_after_select_menu_or_start_leaves_b_alone_to_draw_in_any_mode() {
+    each_mode(
+        |r| give_favorite(r, Binding::with(Modifier::Select, Device::B)),
+        draws,
+    );
+    each_mode(
+        |r| give_favorite(r, Binding::with(Modifier::Menu, Device::B)),
+        draws,
+    );
+    each_mode(|r| give_favorite(r, Binding::pair(Device::Start, Device::B)), draws);
+}
