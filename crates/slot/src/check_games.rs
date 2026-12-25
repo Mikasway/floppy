@@ -336,10 +336,9 @@ impl CheckGames {
         &self.faces
     }
 
-    /// The way out, and what A does where it does something.
-    pub fn legends(&self, light: bool) -> Option<((TexId, u32), Option<(TexId, u32)>)> {
-        let [back, details] = self.faces.legends?[light as usize];
-        Some((back, (self.page() == Some(Page::List)).then_some(details)))
+    /// The way out and what A does: the second is for the list alone.
+    pub fn legends(&self, light: bool) -> Option<[(TexId, u32); 2]> {
+        self.faces.legends.map(|l| l[light as usize])
     }
 
     pub fn draw(

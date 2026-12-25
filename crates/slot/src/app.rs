@@ -10408,9 +10408,9 @@ impl App {
             return;
         }
         if row == QuickRow::CheckGames && self.check.page().is_some() {
-            if let Some((back, details)) = self.check.legends(self.light()) {
+            if let Some([back, details]) = self.check.legends(self.light()) {
                 self.draw_side_legend(back, false, y, out);
-                if let Some(details) = details {
+                if self.check.page() == Some(crate::check_games::Page::List) {
                     self.draw_side_legend(details, true, y, out);
                 }
             }
