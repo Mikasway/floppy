@@ -11,7 +11,11 @@ let deleted: string[]
 /** The files really touched. */
 let touched: string[]
 let refused: boolean
-let renamed: () => void
+let renamed: () => void | Promise<void>
+/** Holds what is read from now on, until each is let go. */
+let waiting: (() => void)[] | undefined
+/** No room left on the card. */
+let full: boolean
 /** Holds every deletion until it is let go. */
 let held: Promise<void>
 let letGo: () => void
@@ -23,15 +27,21 @@ beforeEach(async () => {
   touched = []
   refused = false
   renamed = () => {}
+  waiting = undefined
+  full = false
   held = new Promise((r) => { letGo = r })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('localStorage', { setItem: () => {}, removeItem: () => {}, getItem: () => null })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(url, 'http://console')
-    if (!init?.method || init.method === 'GET') return Response.json({ games: card.map(row) })
+    if (!init?.method || init.method === 'GET') {
+      const games = card.map(row)
+      if (waiting) await new Promise<void>((r) => { waiting!.push(r) })
+      return Response.json({ games, volumes: [{ totalBytes: 9, freeBytes: full ? 0 : 9 }] })
+    }
     touched.push(searchParams.get('rom')!)
     if (init.method !== 'DELETE') {
-      renamed()
+      await renamed()
       return Response.json({ ok: true })
     }
     deleted.push(`${pathname.split('/').slice(-2).join('/')}${searchParams.has('purge') ? ' with its saves' : ''}`)
@@ -46,6 +56,16 @@ afterEach(() => {
   page.close()
   vi.unstubAllGlobals()
 })
+
+/** An upload refused at once. Its word is all the user has to know of it. */
+async function failUpload() {
+  full = true
+  await page.act('doUpload', [new File(['New'], 'New.gba')])
+  const { error, uploadError } = page.inside()
+  expect(uploadError ?? error).toBeTruthy()
+  return uploadError ?? error
+}
+const words = () => [page.inside().uploadError, page.inside().error].filter(Boolean)
 
 describe('games deleted together', () => {
   it('all keep their saves, even when the box is ticked meanwhile', async () => {
@@ -108,11 +128,20 @@ describe('games deleted together', () => {
 
   it('leave the word of an upload that failed behind the question', async () => {
     await page.act('askDelete')
-    page.inside().error = 'The upload failed'
+    const failed = await failUpload()
     letGo()
     await page.act('onDelete')
     expect(deleted).toHaveLength(2)
-    expect(page.inside().error).toBe('The upload failed')
+    expect(words()).toEqual([failed])
+  })
+
+  it('leave it too when they are refused', async () => {
+    await page.act('askDelete')
+    const failed = await failUpload()
+    refused = true
+    letGo()
+    await page.act('onDelete')
+    expect(words()).toEqual([failed, i18n.global.t('platform.deleteFailed')])
   })
 })
 
@@ -180,5 +209,83 @@ describe('games picked before the list changes places', () => {
     await page.act('reload')
     hold?.()
     expect([...page.inside().selectedGameIds]).toEqual([1, 2])
+    // Let go: a finger clicks whichever game is under it by now.
+    page.inside().selectMode = true
+    await page.act('cancelPress')
+    await page.act('handleGameClick', 2, { detail: 1 })
+    expect([...page.inside().selectedGameIds]).toEqual([1, 2])
+    // A key has no press before its click.
+    await page.act('handleGameClick', 3, { detail: 0 })
+    expect([...page.inside().selectedGameIds]).toEqual([1, 2, 3])
+  })
+})
+
+describe('a game renamed', () => {
+  beforeEach(() => {
+    page.inside().deletePromptOpen = false
+    page.inside().selectMode = true
+    page.inside().selectedGameIds.delete(1)
+    page.inside().renamePromptOpen = true
+    renamed = () => { card = ['Castlevania.gba', 'Dynablaster.gba', 'Zelda.gba'] }
+  })
+
+  it('leaves what is picked while the list is read again', async () => {
+    waiting = []
+    const done = page.act('onRename', 'Dynablaster')
+    await settled()
+    expect(page.inside().selectMode).toBe(false)
+    page.inside().toggleSelectMode()
+    page.inside().selectedGameIds.add(2)
+    await page.act('askDelete')
+    waiting[0]!()
+    await done
+    expect([...page.inside().selectedGameIds]).toEqual([2])
+    expect(page.inside().deletePromptOpen).toBe(true)
+  })
+
+  it('leaves what is picked once its question was closed', async () => {
+    let answer = () => {}
+    const moved = renamed
+    renamed = async () => { await new Promise<void>((r) => { answer = r }); moved() }
+    const done = page.act('onRename', 'Dynablaster')
+    await settled()
+    page.inside().renamePromptOpen = false
+    page.inside().selectedGameIds.add(2)
+    await page.act('askDelete')
+    answer()
+    await done
+    expect([...page.inside().selectedGameIds]).toEqual([2])
+    expect(page.inside().deletePromptOpen).toBe(true)
+  })
+
+  it('is not said to be gone by a list read before the answer', async () => {
+    let answer = () => {}
+    const moved = renamed
+    renamed = async () => { moved(); await new Promise<void>((r) => { answer = r }) }
+    const done = page.act('onRename', 'Dynablaster')
+    await settled()
+    await page.act('reload')
+    expect(page.inside().renamePromptOpen).toBe(false)
+    answer()
+    await done
+    expect(words()).toEqual([])
+  })
+
+  it('leaves the word of an upload that failed behind the question', async () => {
+    const failed = await failUpload()
+    await page.act('onRename', 'Dynablaster')
+    expect(words()).toEqual([failed])
+  })
+
+  it('that is gone is still said so when the upload that hid it fails', async () => {
+    const held: (() => void)[] = waiting = []
+    const upload = failUpload()
+    await settled()
+    waiting = undefined
+    card = ['Castlevania.gba', 'Zelda.gba']
+    await page.act('reload')
+    for (const letGo of held) letGo()
+    const failed = await upload
+    expect(words()).toEqual([failed, i18n.global.t('platform.staleList')])
   })
 })
