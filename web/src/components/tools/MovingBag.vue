@@ -37,7 +37,7 @@ const dialog = computed(() => {
   if (!changes) return null
   return at === 'preview' || at === 'applying' || at === 'done' || at === 'stopped' ? { step: at, changes, stop: stop.value } : null
 })
-// The keyboard reaches the buttons behind the dialog.
+// The bag of an open dialog is not over: another one would take its place.
 const busy = computed(() => !!dialog.value || ['packing', 'sending', 'checking'].includes(step.value))
 
 let sending: AbortController | undefined
