@@ -9,6 +9,7 @@
 //! Everything runs on one thread of its own ([`Syncer::spawn`]); the shelf sends [`SyncCmd`]s and
 //! reads [`SyncEvent`]s each frame.
 
+pub mod clash;
 pub mod conf;
 pub mod files;
 pub mod proto;

@@ -22,7 +22,8 @@
 //! changed on one side only goes to the other; changed on both, the newer wins and the older
 //! is kept in Backups/sync. A save made of several files, PSP or port, is decided as one: all its
 //! files that differ come from the same console. One only the other console has stays, and passes:
-//! a sync never deletes a save. A list one side cannot read is left out: nothing is written, pushed
+//! a sync never deletes a save. The console that lost its save notes it for the player to choose
+//! ([`super::clash`]). A list one side cannot read is left out: nothing is written, pushed
 //! or taken away, and both forget what was agreed for it, so that the next sync keeps every line
 //! of both, however the list was mended. A game taken off it meanwhile may come back. FORGET says
 //! so as soon as the list is left out, before any GET or PUT when the lists already tell: the sync
@@ -55,6 +56,7 @@
 //! - it is called and cannot read an achievement image: it answers NO to the PUT, which stops the
 //!   sync, each time until the image can be read.
 
+use super::clash::Clashes;
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest, Texts};
 use super::proto::{self, Key, MAGIC};
@@ -223,6 +225,7 @@ pub(super) fn call_into(
     }
     let mine = files::scan(root);
     let base = files::read_base(root, &peer);
+    let mut clashes = Clashes::new(conf, &peer, &mine, &base);
     let mut paths: Vec<&String> = mine.keys().chain(theirs.keys()).collect();
     paths.sort();
     paths.dedup();
@@ -301,7 +304,7 @@ pub(super) fn call_into(
                     if files::sha(&bytes) != t.sha {
                         return Err(Failure::Garbled);
                     }
-                    files::put(root, path, &bytes, t.mtime)?;
+                    files::put_synced(root, path, &bytes, t.mtime, &mut clashes)?;
                     out.pulled += 1;
                     out.lists |= !path.starts_with("Saves/");
                 } else if let Some(m) = m {
@@ -493,6 +496,7 @@ pub(super) fn answer_into(
     // The lists as the caller last had them from here, or sent them. It says no word of one that
     // is the same there.
     let mut agreed = Texts::new();
+    let mut clashes = Clashes::new(conf, peer, &Manifest::new(), &Default::default());
     loop {
         // The link ending is no BYE: the caller gave up, and does not say so.
         let line = wire.line()?;
@@ -501,6 +505,7 @@ pub(super) fn answer_into(
             "LIST" => {
                 let (mine, texts) = files::scan_with_lists(root);
                 agreed = texts;
+                clashes = Clashes::new(conf, peer, &mine, &files::read_base(root, peer));
                 // Now, not at BASE: an older caller stops before it.
                 unread = mine
                     .iter()
@@ -557,7 +562,7 @@ pub(super) fn answer_into(
                             agreed.insert(path.to_string(), text);
                             Ok(())
                         }),
-                    _ => files::put(root, path, &bytes, mtime),
+                    _ => files::put_synced(root, path, &bytes, mtime, &mut clashes),
                 };
                 match put {
                     Ok(()) => {

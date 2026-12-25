@@ -29,6 +29,11 @@ fn known(file: &Path) -> Option<&'static (&'static str, &'static [&'static str])
     KNOWN.iter().find(|(known, _)| *known == id)
 }
 
+/// The id of the game `file` names, that its folders have too.
+pub fn id_of(file: &Path) -> Option<&'static str> {
+    known(file).map(|(id, _)| *id)
+}
+
 /// What the game of `file` lacks, from the card's root. None: not a game Floppy knows.
 pub fn missing(root: &Path, file: &Path) -> Option<Vec<String>> {
     let (id, files) = known(file)?;

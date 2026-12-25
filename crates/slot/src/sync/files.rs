@@ -11,6 +11,7 @@
 //! - `Collections/`: no longer synced. Hand-made collections are not read any more: their
 //!   files stay on each card as they are, and a linked console naming them is not listened to.
 
+use super::clash::Clashes;
 use super::conf::BASES;
 use super::proto;
 use sha2::{Digest, Sha256};
@@ -376,7 +377,20 @@ pub fn merge_lines(base: Option<&str>, mine: Option<&str>, theirs: Option<&str>)
 pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result<()> {
     let _one = crate::save_backup::exclusive();
     let _lists = (kind(path) == Kind::Lines).then(SlotState::hold_lists);
-    put_held(root, path, bytes, mtime)
+    put_held(root, path, bytes, mtime, None)
+}
+
+/// [`put`] in a sync: a save lost here is noted for the player to choose.
+pub(super) fn put_synced(
+    root: &Path,
+    path: &str,
+    bytes: &[u8],
+    mtime: u64,
+    clashes: &mut Clashes,
+) -> std::io::Result<()> {
+    let _one = crate::save_backup::exclusive();
+    let _lists = (kind(path) == Kind::Lines).then(SlotState::hold_lists);
+    put_held(root, path, bytes, mtime, Some(clashes))
 }
 
 /// Merges the other console's lines of a list into the one on the card, both changed since
@@ -424,13 +438,19 @@ fn change_list(
     let text = change(mine.as_deref());
     let changed = mine.as_deref() != Some(text.as_str()) && !too_long(path, text.len() as u64);
     if changed {
-        put_held(root, path, text.as_bytes(), mtime)?;
+        put_held(root, path, text.as_bytes(), mtime, None)?;
     }
     Ok((text, changed))
 }
 
 /// [`put`], for who holds what it holds.
-fn put_held(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result<()> {
+fn put_held(
+    root: &Path,
+    path: &str,
+    bytes: &[u8],
+    mtime: u64,
+    clashes: Option<&mut Clashes>,
+) -> std::io::Result<()> {
     if !allowed(path) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -457,7 +477,10 @@ fn put_held(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Resul
     };
     let replaces = path.starts_with("Saves/") && there;
     if replaces {
-        keep_aside(root, path)?;
+        match clashes {
+            Some(clashes) => clashes.before_put(root, path)?,
+            None => keep_aside(root, path).map(|_| ())?,
+        }
     }
     let mut retired = Vec::new();
     let written = retire_resumes(root, path, &mut retired).and_then(|()| {
@@ -472,6 +495,10 @@ fn put_held(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Resul
             if let Err(e) = ring.bring_resume_back() {
                 eprintln!("slot: sync: {path}: its resume state stays aside: {e}");
             }
+        }
+        // Noted, and not replaced after all.
+        if let Some(game) = crate::save_choice::game_of(path) {
+            crate::save_choice::drop_if_same(root, &game);
         }
         return Err(e);
     }
@@ -530,8 +557,8 @@ pub(crate) fn retire_resumes(
     Ok(())
 }
 
-/// Copies a file to Backups/sync/<date>/ before it is replaced or deleted.
-pub fn keep_aside(root: &Path, path: &str) -> std::io::Result<()> {
+/// Copies a file to Backups/sync/<date>/ before it is replaced or deleted. Where it went.
+pub fn keep_aside(root: &Path, path: &str) -> std::io::Result<Option<PathBuf>> {
     crate::save_backup::keep(root, BACKUPS, path)
 }
 
