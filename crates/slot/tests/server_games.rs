@@ -988,3 +988,60 @@ fn a_big_save_for_a_game_whose_place_was_taken_still_gets_its_answer() {
     assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), "save-bytes");
     server.stop();
 }
+
+/// Another writer looked, saw no save, and is about to put one: the rename waits for it, then
+/// finds the name taken and moves nothing.
+#[test]
+fn a_rename_waits_for_a_save_being_written() {
+    let (d, server) = start();
+    library(d.path());
+    let port = server.port();
+    let writing = slot::save_backup::exclusive();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    let came = d.path().join("Saves/GBA/Delta.sav").exists();
+    put(d.path(), "Saves/GBA/Delta.sav", b"written");
+    drop(writing);
+    assert!(!came, "renamed while another was writing");
+    assert_eq!(asked.join().unwrap(), 409);
+    assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), "written");
+    assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), "save-bytes");
+    assert_eq!(read(d.path(), "Games/GBA/Alpha.gba"), "alpha-rom");
+    server.stop();
+}
+
+/// The names were free when the rename looked: a save put at one of them before its turn came
+/// must not be replaced. The many files make the moves last.
+#[test]
+fn a_save_written_during_a_rename_is_not_replaced() {
+    let (d, server) = start();
+    library(d.path());
+    for i in 0..300 {
+        put(d.path(), &format!("Saves/GBA/Alpha.a{i:03}"), b"more");
+    }
+    let port = server.port();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    let begun = Instant::now();
+    while !d.path().join("Games/GBA/Delta.gba").exists() {
+        assert!(begun.elapsed() < Duration::from_secs(5), "never renamed");
+        std::thread::yield_now();
+    }
+    let wrote = {
+        let _one = slot::save_backup::exclusive();
+        let free = !d.path().join("Saves/GBA/Delta.sav").exists();
+        if free {
+            put(d.path(), "Saves/GBA/Delta.sav", b"written");
+        }
+        free
+    };
+    assert_eq!(asked.join().unwrap(), 200);
+    let want = if wrote { "written" } else { "save-bytes" };
+    assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), want);
+    server.stop();
+}
