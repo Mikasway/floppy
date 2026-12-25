@@ -161,6 +161,69 @@ fn a_good_read_elsewhere_does_not_make_a_short_state_whole() {
     }
 }
 
+/// A short state that put F-Zero in both lists, on a card that has two more games in each.
+fn marked_short() -> (tempfile::TempDir, SlotState) {
+    let d = card(b"gba/Emerald\ngb/Tetris\n");
+    let mut s = read_short(&d);
+    s.toggle_favorite(Platform::Snes, "F-Zero");
+    s.toggle_finished(Platform::Snes, "F-Zero");
+    write_slot_state(d.path(), &s).unwrap();
+    (d, s)
+}
+
+fn both(d: &tempfile::TempDir) -> [String; 2] {
+    ["favorites.txt", "finished.txt"]
+        .map(|n| fs::read_to_string(d.path().join("Config").join(n)).unwrap())
+}
+
+const TWO: &str = "gba/Emerald\ngb/Tetris\n";
+
+#[test]
+fn a_game_taken_off_elsewhere_does_not_come_back_from_a_short_state() {
+    // At a reload, then at a write that no reload came before.
+    for reload in [true, false] {
+        let (d, mut s) = marked_short();
+        for name in ["favorites.txt", "finished.txt"] {
+            fs::write(d.path().join("Config").join(name), TWO).unwrap();
+        }
+        if reload {
+            assert_eq!(s.write_refused_marks(d.path()), [true; 2]);
+        } else {
+            s.volume = 3;
+            write_slot_state(d.path(), &s).unwrap();
+        }
+        assert_eq!(both(&d), [TWO; 2], "reload: {reload}");
+    }
+}
+
+#[test]
+fn a_game_put_then_taken_off_a_short_state_is_off_the_card() {
+    let (d, mut s) = marked_short();
+    s.toggle_favorite(Platform::Snes, "F-Zero");
+    s.toggle_finished(Platform::Snes, "F-Zero");
+    write_slot_state(d.path(), &s).unwrap();
+    assert_eq!(both(&d), [TWO; 2]);
+}
+
+#[test]
+fn a_short_state_never_writes_over_a_list_that_reads_no_more() {
+    let (d, mut s) = marked_short();
+    let whole = both(&d);
+    let config = d.path().join("Config");
+    s.toggle_favorite(Platform::Gba, "Fusion");
+    s.toggle_finished(Platform::Snes, "F-Zero");
+    for name in ["favorites.txt", "finished.txt"] {
+        fs::rename(config.join(name), config.join("aside")).unwrap();
+        fs::create_dir(config.join(name)).unwrap();
+        assert!(write_slot_state(d.path(), &s).is_err(), "{name}");
+        fs::remove_dir(config.join(name)).unwrap();
+        fs::rename(config.join("aside"), config.join(name)).unwrap();
+        if name == "favorites.txt" {
+            assert_eq!(both(&d)[0], whole[0]);
+        }
+    }
+}
+
 #[test]
 fn a_game_taken_off_a_list_read_whole_again_stays_off() {
     let d = card(b"gba/Emerald\ngb/Tetris\n");

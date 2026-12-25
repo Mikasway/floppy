@@ -430,6 +430,116 @@ fn a_mark_the_card_still_refuses_when_the_page_closes_waits() {
     assert_eq!(on_card(&d, "favorites.txt"), left);
 }
 
+/// The picked game put in both lists (or taken off, `marked`) while the card takes no write, then
+/// `request` sent to the page, `{game}` standing for its file. What both lists say after.
+fn refused_then_asked(marked: bool, request: &str, synced: bool) -> (App, String, String) {
+    let (d, mut a) = if marked { on_shelf_with_lists() } else { on_shelf() };
+    let stem = a.selected_stem().unwrap().to_string();
+    marked_while_refused(&d, &mut a, |a, room| {
+        a.set_server_net(net(&[free_port()]));
+        open(a);
+        paper(a);
+        room();
+        let answer = ask(a, &request.replace("{game}", &format!("{stem}.gba")), &[]);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        if synced {
+            a.reload_synced();
+        }
+        press(a, Btn::B);
+        until(a, |a| !a.server_open());
+    });
+    a.set_wifi_off(true);
+    a.flush_state();
+    let list = on_card(&d, "favorites.txt");
+    assert_eq!(on_card(&d, "finished.txt"), list);
+    (a, stem, list)
+}
+
+const PURGE: &str = "DELETE /api/games/GBA/0?purge=true&rom={game}";
+const DELETE: &str = "DELETE /api/games/GBA/0?rom={game}";
+const RENAME: &str = "POST /api/games/GBA/0/rename?name=Renamed.gba&rom={game}";
+
+#[test]
+fn a_refused_mark_goes_with_the_game_the_page_purges() {
+    for synced in [false, true] {
+        let (a, stem, list) = refused_then_asked(false, PURGE, synced);
+        assert_eq!(list, "", "synced: {synced}");
+        assert!(!a.is_favorite(Platform::Gba, &stem));
+    }
+}
+
+#[test]
+fn a_refused_mark_follows_the_game_the_page_renames() {
+    for synced in [false, true] {
+        let (a, stem, list) = refused_then_asked(false, RENAME, synced);
+        assert_eq!(list, "gba/Renamed\n", "synced: {synced}");
+        assert!(a.is_favorite(Platform::Gba, "Renamed") && !a.is_favorite(Platform::Gba, &stem));
+    }
+}
+
+#[test]
+fn a_mark_taken_off_stays_off_the_game_the_page_renames() {
+    for synced in [false, true] {
+        let (a, stem, list) = refused_then_asked(true, RENAME, synced);
+        assert_eq!(list, TWO_GAMES.replace(&format!("gba/{stem}\n"), ""), "synced: {synced}");
+        assert!(!a.is_favorite(Platform::Gba, "Renamed"));
+    }
+}
+
+#[test]
+fn a_refused_mark_outlives_a_game_deleted_without_its_data() {
+    let (_, stem, list) = refused_then_asked(false, DELETE, false);
+    assert_eq!(list, format!("gba/{stem}\n"), "as a mark the card took does");
+}
+
+/// Both lists unreadable at the boot, then whole again, the picked game put in both: what the
+/// card has then.
+fn marked_after_a_short_boot() -> (TempDir, App, String) {
+    let (d, a) = on_shelf();
+    drop(a);
+    let names = ["favorites.txt", "finished.txt"].map(|n| d.path().join("Config").join(n));
+    names.iter().for_each(|list| std::fs::create_dir(list).unwrap());
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    for list in &names {
+        std::fs::remove_dir(list).unwrap();
+        std::fs::write(list, "gb/Tetris\n").unwrap();
+    }
+    let stem = a.selected_stem().unwrap().to_string();
+    a.apply(Action::Favorite);
+    a.apply(Action::ForgetRecentHold);
+    a.flush_state();
+    for list in ["favorites.txt", "finished.txt"] {
+        assert!(on_card(&d, list).contains(&stem), "{list} was not written");
+    }
+    (d, a, stem)
+}
+
+#[test]
+fn a_mark_taken_off_elsewhere_stays_off_though_the_boot_read_nothing() {
+    let sync = |d: &TempDir| {
+        for list in ["favorites.txt", "finished.txt"] {
+            std::fs::write(d.path().join("Config").join(list), "gb/Tetris\n").unwrap();
+        }
+    };
+    let ways: [fn(&mut App, &dyn Fn()); 2] = [
+        |a, edit| {
+            edit();
+            a.reload_synced();
+        },
+        |a, edit| a_page(a, edit),
+    ];
+    for way in ways {
+        let (d, mut a, stem) = marked_after_a_short_boot();
+        way(&mut a, &|| sync(&d));
+        a.set_wifi_off(true);
+        a.flush_state();
+        assert_eq!(on_card(&d, "favorites.txt"), "gb/Tetris\n");
+        assert_eq!(on_card(&d, "finished.txt"), "gb/Tetris\n");
+        assert!(!a.is_favorite(Platform::Gba, &stem));
+    }
+}
+
 #[test]
 fn a_reload_that_fails_after_the_server_empties_no_list() {
     let (d, mut a) = on_shelf_with_lists();
