@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
@@ -99,13 +100,8 @@ fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
                 {
                     r.stem = new.to_string();
                 }
-                let mut seen: Vec<(Platform, String)> = Vec::new();
-                list.retain(|r| {
-                    let id = (r.platform, r.stem.clone());
-                    let fresh = !seen.contains(&id);
-                    seen.push(id);
-                    fresh
-                });
+                let mut seen = HashSet::new();
+                list.retain(|r| seen.insert(r.clone()));
             }
             None => list.retain(|r| !(r.platform == platform && r.stem == stem)),
         }

@@ -1046,7 +1046,7 @@ fn a_save_written_during_a_rename_is_not_replaced() {
     server.stop();
 }
 
-/// The first save and the first state of a game, written while the rename waits, follow it.
+/// The first save, state and label of a game, written while the rename waits, follow it.
 #[test]
 fn a_rename_takes_along_what_was_written_while_it_waited() {
     let (d, server) = start();
@@ -1060,11 +1060,13 @@ fn a_rename_takes_along_what_was_written_while_it_waited() {
     std::thread::sleep(Duration::from_millis(500));
     put(d.path(), "Saves/GBA/Alpha.sav", b"first");
     put(d.path(), "States/GBA/mgba/Alpha/one", b"state");
+    put(d.path(), "Labels/GBA/alpha.PNG", b"label");
     drop(writing);
     assert_eq!(asked.join().unwrap(), 200);
     assert_eq!(read(d.path(), "Games/GBA/Delta.gba"), "alpha-rom");
     assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), "first");
     assert_eq!(read(d.path(), "States/GBA/mgba/Delta/one"), "state");
+    assert_eq!(read(d.path(), "Labels/GBA/Delta.PNG"), "label");
     assert!(!d.path().join("Saves/GBA/Alpha.sav").exists());
     server.stop();
 }
@@ -1100,6 +1102,26 @@ fn favorites_added_during_a_rename_are_not_lost() {
     assert_eq!(
         read(d.path(), "Config/favorites.txt"),
         "gba/Delta\ngba/Beta\n"
+    );
+    server.stop();
+}
+
+/// Every other writer waits for the rename: a very long list must not make it last. The answer is
+/// given up on after five seconds.
+#[test]
+fn a_rename_with_a_very_long_list_is_soon_over() {
+    let (d, server) = start();
+    library(d.path());
+    let others: String = (0..60_000).map(|i| format!("gba/Game {i:05}\n")).collect();
+    let list = format!("gba/Beta\ngba/Alpha\n{others}gba/Delta\n");
+    put(d.path(), "Config/favorites.txt", list.as_bytes());
+    let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+    let (status, body) = call(server.port(), "POST", target, b"");
+    assert_eq!(status, 200, "not over in five seconds: {body}");
+    let want = format!("gba/Beta\ngba/Delta\n{others}");
+    assert!(
+        read(d.path(), "Config/favorites.txt") == want,
+        "the list is not in its order"
     );
     server.stop();
 }

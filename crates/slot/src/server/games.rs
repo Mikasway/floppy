@@ -600,8 +600,13 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     for save in index.saves(&cart.stem) {
         plan_step(&mut plan, root, tag, &new_stem, "Saves", save)?;
     }
-    if let Some(label) = &cart.label {
-        plan_step(&mut plan, root, tag, &new_stem, "Labels", &file_name(label))?;
+    // Looked at anew, and told apart as the scan does: the one in `cart` dates from before the wait.
+    let labels = at(root, &["Labels", tag])
+        .map(|d| listing(&d))
+        .unwrap_or_default();
+    let label = labels.get(&format!("{}.png", cart.stem).to_lowercase());
+    if let Some(label) = label.filter(|name| !slot_store::is_card_photo(Path::new(name))) {
+        plan_step(&mut plan, root, tag, &new_stem, "Labels", label)?;
     }
     let guide = index.guide(&cart.stem);
     let guide_to = match guide {
