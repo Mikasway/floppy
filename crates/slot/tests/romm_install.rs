@@ -459,12 +459,41 @@ fn a_folder_that_does_not_read_is_not_taken_for_an_empty_one() {
     assert!(api.asked.lock().unwrap().is_empty());
 }
 
+/// The save opens, and is not among the first 4096 names of its folder, which Windows lists in
+/// order: nobody can tell whose it is.
+#[cfg(windows)]
+#[test]
+fn a_save_nobody_can_tell_the_owner_of_stops_the_install() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let saves = d.path().join("Saves/GBA");
+    for i in 0..4096 {
+        std::fs::File::create(saves.join(format!("a{i}"))).unwrap();
+    }
+    std::fs::write(saves.join("Game.sav"), b"mine").unwrap();
+    let plain = Fake::new("gba", "Game.gba", b"rom".to_vec());
+    let zipped = Fake::new("gba", "Pack.zip", zip_of(&[("Game.gba", b"rom")]));
+    for api in [&plain, &zipped] {
+        assert_eq!(failed_with(run(d.path(), api)), "Could not save the game");
+        assert!(!d.path().join("Games/GBA/Game.gba").exists());
+    }
+    assert!(plain.asked.lock().unwrap().is_empty());
+    assert!(temps_empty(d.path()));
+
+    // Listed under its name, it is what this very game left.
+    std::fs::remove_file(saves.join("a0")).unwrap();
+    let done = run(d.path(), &zipped).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+    assert_eq!(std::fs::read(saves.join("Game.sav")).unwrap(), b"mine");
+}
+
 /// Saves and states go by the name with no extension.
 #[test]
 fn a_game_whose_saves_would_be_those_of_another_is_not_installed() {
     for (slug, mine, theirs) in [
         ("snes", "Games/SNES/Zelda.sfc", "zelda.smc"),
         ("psx", "Games/PS1/Game.chd", "Game.pbp"),
+        ("psx", "Games/PS1/δεσ.chd", "δεΣ.pbp"),
         ("nes", "Games/NES/Game Bros..nes", "Game Bros.nes"),
     ] {
         let d = tempdir().unwrap();

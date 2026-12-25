@@ -8,6 +8,7 @@ use slot_store::archive::{is_left_behind, is_zip};
 use slot_store::Platform;
 
 use super::api::{Api, ApiError, Cancel, Install, Outcome, Room};
+use super::card_alias;
 use super::platforms::{target, Target};
 use super::zip_list::{self, Refused};
 use crate::server::card_name;
@@ -173,7 +174,7 @@ fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
     // A card drops the last dots of a folder's name.
     let stem = |path: &Path| {
         path.file_stem()
-            .map(|s| s.to_string_lossy().trim_end_matches('.').to_lowercase())
+            .map(|s| s.to_string_lossy().trim_end_matches('.').to_uppercase())
     };
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -201,6 +202,26 @@ fn already_installed() -> Result<Finished, Stopped> {
         stem: None,
         platform: None,
     })
+}
+
+/// Why a game cannot go in `dir` under `name`, if anything stands in its way.
+fn in_the_way(
+    root: &Path,
+    dir: &Path,
+    platform: Platform,
+    name: &str,
+) -> Option<Result<Finished, Stopped>> {
+    match is_taken(dir, platform, name) {
+        Ok(false) => {}
+        Ok(true) => return Some(already_installed()),
+        Err(_) => return Some(failed(SAVE_FAILED)),
+    }
+    let stem = Path::new(name).file_stem()?.to_string_lossy();
+    match card_alias::is_anothers(root, platform, &stem) {
+        Ok(false) => None,
+        Ok(true) => Some(failed(BAD_NAME)),
+        Err(_) => Some(failed(SAVE_FAILED)),
+    }
 }
 
 struct Temps(Vec<PathBuf>);
@@ -257,10 +278,8 @@ pub fn install(
         if !storable(&name) {
             return failed(BAD_NAME);
         }
-        match is_taken(&games, platform, &name) {
-            Ok(false) => {}
-            Ok(true) => return already_installed(),
-            Err(_) => return failed(SAVE_FAILED),
+        if let Some(why) = in_the_way(root, &games, platform, &name) {
+            return why;
         }
     }
 
@@ -316,10 +335,8 @@ pub fn install(
         return failed(CARD_FULL);
     }
     // Last thing before the rename, which would replace what is there.
-    match is_taken(&games, platform, &final_name) {
-        Ok(false) => {}
-        Ok(true) => return already_installed(),
-        Err(_) => return failed(SAVE_FAILED),
+    if let Some(why) = in_the_way(root, &games, platform, &final_name) {
+        return why;
     }
     let landed = games.join(&final_name);
     if std::fs::rename(&source, &landed).is_err() {
