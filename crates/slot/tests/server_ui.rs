@@ -300,7 +300,7 @@ fn a_reload_that_fails_after_the_server_empties_no_list() {
     a.set_server_net(net(&[free_port()]));
     open(&mut a);
     paper(&mut a);
-    while_unreadable(&d, &["recents.txt", "favorites.txt"], || {
+    while_unreadable(&d, &["recents.txt", "favorites.txt", "finished.txt"], || {
         press(&mut a, Btn::B);
         until(&mut a, |a| !a.server_open());
     });
@@ -309,6 +309,7 @@ fn a_reload_that_fails_after_the_server_empties_no_list() {
     assert!(slot_store::read_slot_state(d.path()).wifi_off, "nothing was written");
     assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES);
     assert_eq!(on_card(&d, "favorites.txt"), TWO_GAMES);
+    assert_eq!(on_card(&d, "finished.txt"), TWO_GAMES);
 }
 
 #[test]
@@ -319,6 +320,37 @@ fn a_reload_that_fails_after_a_sync_empties_no_list() {
     a.flush_state();
     assert!(slot_store::read_slot_state(d.path()).wifi_off, "nothing was written");
     assert_eq!(on_card(&d, "finished.txt"), TWO_GAMES);
+}
+
+/// The three lists as the page leaves them on the card, and still so once it is closed.
+fn the_lists_outlive_the_page(line: &str, left: &str) {
+    let (d, mut a) = on_shelf_with_lists();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let answer = ask(&mut a, line, &[]);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    let lists = ["recents.txt", "favorites.txt", "finished.txt"];
+    for name in lists {
+        assert_eq!(on_card(&d, name), left, "{name}, by the page");
+    }
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    for name in lists {
+        assert_eq!(on_card(&d, name), left, "{name}, once the page is closed");
+    }
+}
+
+#[test]
+fn a_game_renamed_by_the_page_keeps_its_marks() {
+    let line = "POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba";
+    the_lists_outlive_the_page(line, "gba/Zeta\ngba/Fusion\n");
+}
+
+#[test]
+fn a_game_purged_by_the_page_leaves_no_mark() {
+    let line = "DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba";
+    the_lists_outlive_the_page(line, "gba/Fusion\n");
 }
 
 #[test]
