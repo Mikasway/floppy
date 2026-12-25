@@ -624,11 +624,28 @@ fn a_mark_taken_off_that_waits_stays_off_after_a_bag_that_has_it() {
     assert_eq!(on_card(&d, "favorites.txt"), "gba/Fusion\ngba/Late\n");
 }
 
-/// Fusion played on a card that takes no write until the page is open, or closed (`late`): the
-/// recents once the page did `asked`.
+/// The second game of the shelf, played then ejected.
+fn play(a: &mut App, stem: &str) {
+    let wait = |a: &mut App| (0..120).for_each(|_| a.update(1.0 / 60.0));
+    a.set_snapshot(common::StubSnapshot::boxed());
+    press(a, Btn::Right);
+    assert_eq!(a.selected_stem(), Some(stem));
+    a.apply(Action::Insert);
+    a.on_core_ready();
+    wait(a);
+    assert!(matches!(a.phase(), Phase::Playing { .. }));
+    a.apply(Action::Eject);
+    wait(a);
+    assert!(matches!(a.phase(), Phase::Shelf));
+    a.finish_writes();
+    // A game turns the Wi-Fi off.
+    common::connect(a);
+}
+
+/// Fusion played on a card that takes no settings, so no list after them, until the page is open,
+/// or closed (`late`): the recents once the page did `asked`.
 fn played_while_refused(asked: Option<&str>, late: bool) -> String {
     let (d, mut a) = on_shelf_with_lists();
-    a.set_snapshot(common::StubSnapshot::boxed());
     a.set_server_net(net(&[free_port()]));
     let state = d.path().join("Config/slot.state");
     let aside = d.path().join("Config/aside");
@@ -636,22 +653,10 @@ fn played_while_refused(asked: Option<&str>, late: bool) -> String {
         std::fs::remove_dir(&state).unwrap();
         std::fs::rename(&aside, &state).unwrap();
     };
-    press(&mut a, Btn::Right);
-    assert_eq!(a.selected_stem(), Some("Fusion"));
     a.flush_state();
     std::fs::rename(&state, &aside).unwrap();
     std::fs::create_dir(&state).unwrap();
-    a.apply(Action::Insert);
-    a.on_core_ready();
-    let wait = |a: &mut App| (0..120).for_each(|_| a.update(1.0 / 60.0));
-    wait(&mut a);
-    assert!(matches!(a.phase(), Phase::Playing { .. }));
-    a.apply(Action::Eject);
-    wait(&mut a);
-    assert!(matches!(a.phase(), Phase::Shelf));
-    a.finish_writes();
-    // A game turns the Wi-Fi off.
-    common::connect(&mut a);
+    play(&mut a, "Fusion");
     open(&mut a);
     paper(&mut a);
     assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES, "the card took the game played");
@@ -683,6 +688,20 @@ fn a_game_played_that_the_card_refused_heads_the_recents_after_the_page() {
     ];
     let got = cases.map(|(asked, _)| [false, true].map(|late| played_while_refused(asked, late)));
     assert_eq!(got, cases.map(|(_, left)| [left; 2].map(String::from)));
+}
+
+/// A folder is in the place of the recents until the page is closed.
+#[test]
+fn a_game_played_that_the_card_still_refuses_when_the_page_closes_waits() {
+    let (d, mut a) = on_shelf_with_lists();
+    while_unreadable(&d, &["recents.txt"], || {
+        play(&mut a, "Fusion");
+        a_page(&mut a, || {});
+    });
+    assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES);
+    a.set_wifi_off(true);
+    a.flush_state();
+    assert_eq!(on_card(&d, "recents.txt"), "gba/Fusion\ngba/Emerald\n");
 }
 
 /// The lists the card took: as the page leaves them, and still so once it is closed.
