@@ -28,6 +28,8 @@ export interface BagChanges {
   settings_replaced: number
   /** Files of the bag this console does not know. */
   ignored: number
+  /** Lists of hidden games left out: the kid mode of the card keeps its own. */
+  hidden_kept: number
 }
 
 export interface BagPreview extends BagChanges {

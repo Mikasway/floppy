@@ -188,10 +188,13 @@ fn the_same_content_makes_no_copy_nor_does_a_first_save_or_another_file() {
     assert_eq!(call(&s, "POST", SAVES, b"first").0, 200);
     put(d.path(), "Guides/GBA/Alpha.txt", b"a");
     assert_eq!(send(&s, "Guides/GBA", "Alpha.txt", b"b").0, 200);
-    // A token of the player's account: a sign-out must not leave one behind.
+    // A token of the player's account: the page leaves it alone, and no copy of it is made, that
+    // a sign-out would leave behind.
     let account = "Saves/RetroAchievements/me";
     put(d.path(), &format!("{account}/auth.json"), b"secret");
-    assert_eq!(send(&s, account, "auth.json", b"other").0, 200);
+    assert_eq!(send(&s, account, "auth.json", b"other").0, 403);
+    assert_eq!(send_form(&s, account, "auth.json", b"other").0, 403);
+    assert_eq!(read(d.path(), &format!("{account}/auth.json")), b"secret");
     assert!(!d.path().join("Backups").exists());
 }
 
