@@ -66,6 +66,34 @@ wait_dev() {
 	[ -d "$NET/$1" ]
 }
 
+# Waits for a command this script started, $2 seconds at most, then kills it: 124. Looked at, not
+# waited for: one stuck in the driver does not even hear KILL.
+over() {
+	o=$(($2 * 4))
+	while grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2>/dev/null; do
+		[ "$o" -gt 0 ] || {
+			kill -9 "$1" 2>/dev/null
+			return 124
+		}
+		sleep 0.25 2>/dev/null || sleep 1
+		o=$((o - 1))
+	done
+	wait "$1"
+}
+
+# Runs a command, $1 seconds at most: a driver that hangs does not hold who asked.
+within() {
+	most=$1
+	shift
+	"$@" &
+	over "$!" "$most"
+}
+
+# A number kept in a file may be another program's by now: $2 is in the command line of the one meant.
+still() {
+	[ -n "$1" ] && tr '\0' ' ' 2>/dev/null < "/proc/$1/cmdline" | grep -qF -- "$2"
+} 2>/dev/null
+
 wifi_up() {
 	wait_dev wlan0 40 || return 0
 	trace "wlan0 present"
@@ -73,14 +101,32 @@ wifi_up() {
 	$IP link set wlan0 up 2>/dev/null || true
 }
 
+# By its socket, then by its number: it may have no socket, or not answer there.
 supplicant_stop() {
-	if $WPA_CLI -p "$1" -i "$2" terminate >/dev/null 2>&1; then
+	kept="$RUN/slotwpa.$2.pid"
+	it=$(cat "$kept" 2>/dev/null)
+	if within 3 $WPA_CLI -p "$1" -i "$2" terminate >/dev/null 2>&1; then
 		s=0
-		while [ -e "$1/$2" ] && [ "$s" -lt 8 ]; do
+		while { [ -e "$1/$2" ] || still "$it" "$kept"; } && [ "$s" -lt 8 ]; do
 			sleep 0.25 2>/dev/null || sleep 1
 			s=$((s + 1))
 		done
-	elif [ -e "$1/$2" ]; then
+	fi
+	if still "$it" "$kept"; then
+		trace "$2: supplicant $it does not answer"
+		kill "$it" 2>/dev/null
+		s=0
+		while still "$it" "$kept"; do
+			[ "$s" -lt 8 ] || {
+				kill -9 "$it" 2>/dev/null
+				break
+			}
+			sleep 0.25 2>/dev/null || sleep 1
+			s=$((s + 1))
+		done
+	fi
+	/bin/rm -f "$kept"
+	if [ -e "$1/$2" ]; then
 		trace "$2: stale socket removed"
 		/bin/rm -f "$1/$2"
 	fi
@@ -89,12 +135,12 @@ supplicant_stop() {
 
 link_clear() {
 	supplicant_stop "$RUN/wpa_ap" wlan1
-	$IP addr flush dev wlan1 2>/dev/null || true
+	within 3 $IP addr flush dev wlan1 2>/dev/null || true
 	/bin/rm -f "$RUN/slotlink-ap.conf" "$RUN/slotlink.ap"
 	wifi_stop
 	if [ -f "$RUN/slotlink-sta.conf" ]; then
 		supplicant_stop "$CTRL_DIR" wlan0
-		$IP addr flush dev wlan0 2>/dev/null || true
+		within 3 $IP addr flush dev wlan0 2>/dev/null || true
 		/bin/rm -f "$RUN/slotlink-sta.conf"
 	fi
 }
@@ -183,7 +229,7 @@ link_host() {
 	/bin/chmod 600 "$RUN/slotlink-ap.conf"
 
 	$IP link set wlan1 up 2>/dev/null || true
-	if ! $WPA_SUPPLICANT -B -i wlan1 -c "$RUN/slotlink-ap.conf" -Dnl80211 >"$RUN/slotlink-sup.err" 2>&1; then
+	if ! $WPA_SUPPLICANT -B -P "$RUN/slotwpa.wlan1.pid" -i wlan1 -c "$RUN/slotlink-ap.conf" -Dnl80211 >"$RUN/slotlink-sup.err" 2>&1; then
 		trace "host: wpa_supplicant failed: $(tr '\n' ' ' < "$RUN/slotlink-sup.err" | sed 's/ $//')"
 		/bin/rm -f "$RUN/slotlink-sup.err"
 		return 1
@@ -230,7 +276,7 @@ link_join() {
 
 	link_sta_conf "$freq" "$bssid"
 	supplicant_stop "$CTRL_DIR" wlan0
-	if $WPA_SUPPLICANT -B -i wlan0 -c "$RUN/slotlink-sta.conf" -Dnl80211 >/dev/null 2>&1; then
+	if $WPA_SUPPLICANT -B -P "$RUN/slotwpa.wlan0.pid" -i wlan0 -c "$RUN/slotlink-sta.conf" -Dnl80211 >/dev/null 2>&1; then
 		trace "join: attempt on $freq $bssid"
 		if link_wait "$CTRL_DIR" wlan0 "$LINK_PIN_WAIT_S" "$LINK_RESCAN" "$freq"; then
 			$IP addr add "$LINK_PEER_IP" dev wlan0 2>/dev/null || true
@@ -245,7 +291,7 @@ link_join() {
 link_down() {
 	trace "down"
 	link_clear
-	$IP link set wlan1 down 2>/dev/null || true
+	within 3 $IP link set wlan1 down 2>/dev/null || true
 	rmdir "$RUN/wpa_ap" 2>/dev/null || true
 	/bin/rm -f "$LINK_MARK"
 	return 0
@@ -260,14 +306,19 @@ link_warm() {
 
 wifi_start() {
 	[ -f "${1:-}" ] || return 3
-	# Told to stop, it lets the command it is on end: a supplicant half started could not be stopped.
-	trap 'exit 3' TERM
+	# Told to stop, it lets a supplicant half started end: nothing would find it later. One that takes
+	# more than six seconds is killed, before the callers' eight.
+	sup=
+	trap '[ -z "$sup" ] || over "$!" 6; exit 3' TERM
 	wifi_up
 	[ -d "$NET/wlan0" ] || return 3
 	/bin/mkdir -p "$CTRL_DIR"
 	supplicant_stop "$CTRL_DIR" wlan0
 	: > "$WIFI_MARK"
-	$WPA_SUPPLICANT -B -i wlan0 -c "$1" -Dnl80211 >/dev/null 2>&1 || return 3
+	sup=1
+	$WPA_SUPPLICANT -B -P "$RUN/slotwpa.wlan0.pid" -i wlan0 -c "$1" -Dnl80211 >/dev/null 2>&1 &
+	wait "$!" || return 3
+	sup=
 	n=0
 	while [ "$n" -lt 20 ]; do
 		$WPA_CLI -p "$CTRL_DIR" -i wlan0 ping 2>/dev/null | grep -q PONG && return 0
@@ -279,26 +330,28 @@ wifi_start() {
 
 wifi_stop() {
 	if [ -f "$RUN/udhcpc.wlan0.pid" ]; then
-		kill "$(cat "$RUN/udhcpc.wlan0.pid")" 2>/dev/null || true
+		it=$(cat "$RUN/udhcpc.wlan0.pid" 2>/dev/null)
+		still "$it" udhcpc.wlan0.pid && kill "$it" 2>/dev/null
 		/bin/rm -f "$RUN/udhcpc.wlan0.pid"
 	fi
 	[ -f "$WIFI_MARK" ] || return 0
 	supplicant_stop "$CTRL_DIR" wlan0
-	$IP addr flush dev wlan0 2>/dev/null || true
-	/bin/rm -f "$WIFI_MARK"
+	within 3 $IP addr flush dev wlan0 2>/dev/null
+	# Cut short, it leaves the mark: the next start of slot tries again.
+	[ "$?" -eq 124 ] || /bin/rm -f "$WIFI_MARK"
 	return 0
 }
 
 wifi_off() {
 	wifi_stop
-	$IP link set wlan0 down 2>/dev/null || true
-	$RFKILL block wifi 2>/dev/null || true
+	within 3 $IP link set wlan0 down 2>/dev/null || true
+	within 3 $RFKILL block wifi 2>/dev/null || true
 	return 0
 }
 
 bt_up() {
 	$RFKILL unblock bluetooth 2>/dev/null || true
-	if ! { [ -f "$BT_PID" ] && kill -0 "$(cat "$BT_PID")" 2>/dev/null; }; then
+	if ! still "$(cat "$BT_PID" 2>/dev/null)" rtk_h5; then
 		$RTK_HCIATTACH -n -s 115200 ttyS1 rtk_h5 >/dev/null 2>&1 &
 		echo "$!" > "$BT_PID"
 	fi
@@ -314,7 +367,8 @@ bt_up() {
 bt_down() {
 	$HCICONFIG hci0 down >/dev/null 2>&1 || true
 	if [ -f "$BT_PID" ]; then
-		kill "$(cat "$BT_PID")" 2>/dev/null || true
+		it=$(cat "$BT_PID" 2>/dev/null)
+		still "$it" rtk_h5 && kill "$it" 2>/dev/null
 		/bin/rm -f "$BT_PID"
 	fi
 	$RFKILL block bluetooth 2>/dev/null || true

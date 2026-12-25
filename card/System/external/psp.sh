@@ -359,7 +359,12 @@ fi
 ours() { [ -n "$1" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2> /dev/null; }
 if [ -n "$lab" ]; then
 	ours "$lab" && kill "$lab" 2> /dev/null
-	wait "$lab" 2> /dev/null
+	# Ten seconds at most: what it waits for may be stuck in the kernel, where KILL does not reach it.
+	n=0
+	while ours "$lab" && [ "$n" -lt 40 ]; do
+		sleep 0.25 2> /dev/null || sleep 1
+		n=$((n + 1))
+	done
 	sh "$SYS/slotlink.sh" wifi stop > /dev/null 2>&1
 fi
 [ -n "$was" ] && { echo "$was" > "$gov"; } 2>/dev/null

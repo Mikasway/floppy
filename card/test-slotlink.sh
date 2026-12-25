@@ -4,12 +4,29 @@ set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SCRIPT="$HERE/System/slotlink.sh"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+trap 'thaw; rm -rf "$TMP"' EXIT HUP INT TERM
 FAILS=0
 
 fail() {
 	echo "FAIL: $*"
 	FAILS=$((FAILS + 1))
+}
+
+# A disk that is frozen, for thirty seconds: what writes to it is stuck in the kernel, as with a driver
+# that hangs, and does not even hear KILL. Only root on Linux can.
+freeze() {
+	mkdir -p "$TMP/disk"
+	{
+		truncate -s 8M "$TMP/disk.img" && mkfs.ext4 -q "$TMP/disk.img" \
+			&& mount -o loop "$TMP/disk.img" "$TMP/disk" && fsfreeze -f "$TMP/disk"
+	} > /dev/null 2>&1 || return 1
+	(sleep 30; fsfreeze -u "$TMP/disk") > /dev/null 2>&1 &
+}
+thaw() {
+	[ -d "$TMP/disk" ] || return 0
+	fsfreeze -u "$TMP/disk" 2> /dev/null || true
+	umount "$TMP/disk" 2> /dev/null || true
+	rm -rf "$TMP/disk" "$TMP/disk.img"
 }
 
 make_fake() {
@@ -203,6 +220,147 @@ run absent wifi stop && rc=0 || rc=$?
 [ "$rc" = 0 ] || fail "wifi stop exited $rc"
 grep -q terminate "$TMP/cli.log" || fail "wifi stop left the supplicant running"
 grep -q 'addr flush dev wlan0' "$TMP/ip.log" || fail "wifi stop kept wlan0's address"
+
+# A driver that hangs: whoever asked is not held. The mark stays, for the next start to try again.
+for verb in "wifi stop" "wifi off" "link down"; do
+	reset yes
+	run absent wifi start "$TMP/wifi.conf" >/dev/null
+	make_fake ip "$TMP/ip.log" 'case "$*" in *flush* | *down*) exec sleep 25 ;; esac'
+	make_fake rfkill "$TMP/rfkill.log" 'case "$*" in block*) exec sleep 25 ;; esac'
+	[ "$verb" != "link down" ] || : > "$TMP/run/slotlink-sta.conf"
+	t0=$(date +%s)
+	run absent $verb || true
+	t1=$(date +%s)
+	grep -q 'addr flush dev wlan0' "$TMP/ip.log" || fail "$verb did not get to the address"
+	[ $((t1 - t0)) -lt 20 ] || fail "$verb took $((t1 - t0)) s with a driver that hangs"
+	[ -e "$TMP/run/slotwifi.on" ] || fail "$verb cut short left no mark"
+done
+
+# Stuck in the kernel, it does not even hear KILL.
+reset yes
+if freeze; then
+	run absent wifi start "$TMP/wifi.conf" >/dev/null
+	make_fake ip "$TMP/ip.log" "case \"\$*\" in *flush*) echo \$\$ > \"$TMP/stuck.pid\"; exec touch \"$TMP/disk/stuck\" ;; esac"
+	t0=$(date +%s)
+	run absent wifi stop || true
+	t1=$(date +%s)
+	if [ $((t1 - t0)) -ge 15 ]; then
+		fail "wifi stop took $((t1 - t0)) s with a driver stuck in the kernel"
+	else
+		kill -0 "$(cat "$TMP/stuck.pid")" 2>/dev/null || fail "nothing was stuck in the kernel"
+	fi
+else
+	echo "slotlink: not checked here, it takes root on Linux: a driver stuck in the kernel"
+fi
+thaw
+
+# A supplicant as the real one: it goes to the background, says its number where -P asks, and listens
+# where its conf says, if it does. TERM ends it.
+real_supplicant() {
+	cat > "$TMP/bin/wpa_supplicant" <<EOF
+#!/bin/sh
+if [ "\$1" = --there ]; then
+	trap 'rm -f "\$3"; exit 0' TERM
+	[ -z "\$2" ] || echo "\$\$" > "\$2"
+	[ -z "\$3" ] || : > "\$3"
+	echo "\$\$" > "$TMP/there.pid"
+	n=0; while [ "\$n" -lt 300 ]; do n=\$((n + 1)); sleep 0.1; done
+	exit 0
+fi
+pid= dev=
+while [ "\$#" -gt 0 ]; do
+	case "\$1" in
+	-P) pid=\$2; shift ;;
+	-i) dev=\$2; shift ;;
+	-c) conf=\$2; shift ;;
+	esac
+	shift
+done
+dir=\$(sed -n 's/^ctrl_interface=//p' "\$conf")
+"\$0" --there "\$pid" "\${dir:+\$dir/\$dev}" > /dev/null 2>&1 &
+until [ -s "$TMP/there.pid" ]; do sleep 0.1; done
+EOF
+}
+there() { [ -s "$TMP/there.pid" ] && kill -0 "$(cat "$TMP/there.pid")" 2>/dev/null; }
+gone() {
+	n=0
+	while there && [ "$n" -lt 10 ]; do n=$((n + 1)); sleep 0.1; done
+	! there || { fail "$1"; kill -9 "$(cat "$TMP/there.pid")"; }
+	rm -f "$TMP/there.pid"
+}
+
+# Its conf says nowhere to listen: it cannot be asked to stop.
+reset yes
+real_supplicant
+make_fake wpa_cli "$TMP/cli.log" 'exit 1'
+run absent wifi start "$TMP/wifi.conf" >/dev/null || true
+there || fail "the supplicant without a socket never started"
+run absent wifi stop || fail "wifi stop failed on a supplicant without a socket"
+gone "wifi stop left a supplicant without a socket running"
+
+# It is there and does not answer, at once or for long: without its socket nothing would reach it again.
+for answer in 'exit 1' 'exec sleep 10'; do
+	for verb in "wifi stop" "link down"; do
+		reset yes
+		real_supplicant
+		{ echo "ctrl_interface=$TMP/ctrl"; cat "$TMP/wifi.conf"; } > "$TMP/deaf.conf"
+		run absent wifi start "$TMP/deaf.conf" >/dev/null || true
+		make_fake wpa_cli "$TMP/cli.log" "$answer"
+		run absent $verb || true
+		gone "$verb left a supplicant that does not answer running ($answer)"
+		[ ! -e "$TMP/ctrl/wlan0" ] || fail "$verb left the socket of a supplicant that does not answer"
+		grep -q 'addr flush dev wlan0' "$TMP/ip.log" || fail "$verb kept the address of a supplicant that does not answer"
+	done
+done
+for side in "host" "join 5180 02:11:22:33:44:55"; do
+	reset yes
+	real_supplicant
+	run absent link $side >/dev/null || fail "link $side failed with a supplicant that is there"
+	make_fake wpa_cli "$TMP/cli.log" 'exit 1'
+	run absent link down || true
+	gone "link down left the supplicant of link $side running"
+done
+
+# The number kept for a program that ended may be another's by now.
+for kept in "udhcpc.wlan0.pid wifi stop" "slotbt.pid bt down" "slotwpa.wlan0.pid wifi stop"; do
+	reset yes
+	sleep 30 &
+	other=$!
+	echo "$other" > "$TMP/run/${kept%% *}"
+	: > "$TMP/run/slotwifi.on"
+	run absent ${kept#* } || true
+	kill "$other" 2>/dev/null || fail "${kept#* } stopped another program, whose number was in ${kept%% *}"
+	[ ! -e "$TMP/run/${kept%% *}" ] || fail "${kept#* } left ${kept%% *}"
+done
+reset yes
+sleep 30 &
+other=$!
+echo "$other" > "$TMP/run/slotbt.pid"
+run absent bt up || true
+sleep 0.3
+grep -q 'ttyS1 rtk_h5' "$TMP/hciattach.log" 2>/dev/null || fail "bt up took another program for the controller's"
+kill "$other" 2>/dev/null || true
+
+# Those that are still theirs are stopped.
+stays='n=0; while [ "$n" -lt 100 ]; do n=$((n + 1)); sleep 0.1; done'
+reset yes
+make_fake udhcpc "$TMP/dhcp.log" "$stays"
+"$TMP/bin/udhcpc" -i wlan0 -p /run/udhcpc.wlan0.pid &
+other=$!
+echo "$other" > "$TMP/run/udhcpc.wlan0.pid"
+sleep 0.3
+run absent wifi stop || true
+sleep 0.3
+! kill "$other" 2>/dev/null || fail "wifi stop left what asks for an address running"
+make_fake rtk_hciattach "$TMP/hciattach.log" "$stays"
+run absent bt up || true
+other=$(cat "$TMP/run/slotbt.pid")
+sleep 0.3
+run absent bt up || true
+[ "$(cat "$TMP/run/slotbt.pid")" = "$other" ] || fail "bt up attached the controller twice"
+run absent bt down || true
+sleep 0.3
+! kill "$other" 2>/dev/null || fail "bt down left the controller attached"
 
 reset yes
 run absent wifi start "$TMP/wifi.conf" >/dev/null
