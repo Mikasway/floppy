@@ -31,7 +31,7 @@ struct Case {
 
 const EVENING: [u64; 2] = [1_798_150_500, 1_798_148_400];
 
-const CASES: [Case; 7] = [
+const CASES: [Case; 8] = [
     Case { name: "simple", from: "Salon", title: None, times: EVENING },
     Case { name: "long", from: LONG, title: None, times: EVENING },
     Case { name: "undated", from: "", title: None, times: [9, EVENING[1]] },
@@ -40,6 +40,7 @@ const CASES: [Case; 7] = [
     // 2027-01-03 and 2026-12-24.
     Case { name: "years", from: "Salon", title: None, times: [1_799_000_100, EVENING[1]] },
     Case { name: "psp-unreadable", from: "Salon", title: Some("ルミネス"), times: EVENING },
+    Case { name: "psp-partly", from: "Salon", title: Some("モンスターハンター Portable 3rd"), times: EVENING },
 ];
 
 fn put(root: &std::path::Path, path: &str, bytes: &[u8]) {
@@ -157,6 +158,12 @@ fn check(case: &Case, lang: Lang, pixel: bool, light: bool, clock_12h: bool, w: 
     let mut raster = Raster::new();
     dress(&mut a, &mut raster, w, pixel, light);
     let words = a.save_question().unwrap_or_else(|| panic!("{what}: nothing asked")).words().clone();
+    match (case.name, lang) {
+        ("psp-unreadable", Lang::Fr) => assert_eq!(words.game.as_deref(), Some("Jeu PSP inconnu"), "{what}"),
+        ("psp-unreadable", _) => assert_eq!(words.game.as_deref(), Some("Unknown PSP game"), "{what}"),
+        ("psp-partly", _) => assert_eq!(words.game.as_deref(), Some("Portable 3rd"), "{what}"),
+        _ => {}
+    }
     let faces = save_question_faces(&words);
     let texes: Vec<_> = faces.iter().map(|f| (raster.tex(f.w, f.h, f.rgba.clone()), f.w, f.h)).collect();
     a.set_save_question_faces(texes.clone());
@@ -202,19 +209,22 @@ fn check(case: &Case, lang: Lang, pixel: bool, light: bool, clock_12h: bool, w: 
 }
 
 /// The card refuses the answer: the short message over the shelf.
-fn check_refused(lang: Lang, pixel: bool, w: u32) {
+fn check_refused(lang: Lang, pixel: bool, light: bool, w: u32) {
     let what = format!(
-        "refused-{}-{}-{w}",
+        "refused-{}-{}-{}-{w}",
         if pixel { "pixel" } else { "normal" },
         if lang == Lang::Fr { "fr" } else { "en" },
+        if light { "light" } else { "dark" },
     );
     let d = tmp_root_with_carts(&[]);
     std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
-    let mut a = asked(d.path(), &CASES[0], SlotState { pixel_ui: pixel, ..SlotState::default() });
+    let appearance = if light { Appearance::Light } else { Appearance::Dark };
+    let state = SlotState { pixel_ui: pixel, appearance, ..SlotState::default() };
+    let mut a = asked(d.path(), &CASES[0], state);
     set_pixel(pixel);
     set_lang(lang);
     let mut raster = Raster::new();
-    dress(&mut a, &mut raster, w, pixel, false);
+    dress(&mut a, &mut raster, w, pixel, light);
     let face = toast_face(Toast::SaveNotChanged);
     let tex = raster.tex(face.w, face.h, face.rgba);
     a.set_toast_faces(vec![tex; Toast::all().len()]);
@@ -244,29 +254,39 @@ fn check_refused(lang: Lang, pixel: bool, w: u32) {
     }
 }
 
+/// Every case on both screens: the dark bar, the light one, the hour on 12.
+fn check_all(lang: Lang, pixel: bool) {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    for w in [640, 720] {
+        for case in &CASES {
+            for (light, clock_12h) in [(false, false), (true, false), (false, true)] {
+                check(case, lang, pixel, light, clock_12h, w);
+            }
+        }
+        for light in [false, true] {
+            check_refused(lang, pixel, light, w);
+        }
+    }
+}
+
+// Apart, so that the pictures can be made side by side, each in its own process.
 #[test]
-fn the_question_is_whole_in_every_style_and_language() {
-    for case in &CASES {
-        for lang in [Lang::Fr, Lang::En] {
-            for pixel in [true, false] {
-                for w in [640, 720] {
-                    check(case, lang, pixel, false, false, w);
-                }
-            }
-        }
-    }
-    // The light bar, and the widest dates.
-    for pixel in [true, false] {
-        for lang in [Lang::Fr, Lang::En] {
-            for w in [640, 720] {
-                for case in &CASES[..5] {
-                    check(case, lang, pixel, true, false, w);
-                }
-                for case in [&CASES[0], &CASES[1], &CASES[4]] {
-                    check(case, lang, pixel, false, true, w);
-                }
-                check_refused(lang, pixel, w);
-            }
-        }
-    }
+fn the_question_is_whole_in_french() {
+    check_all(Lang::Fr, false);
+}
+
+#[test]
+fn the_question_is_whole_in_french_pixels() {
+    check_all(Lang::Fr, true);
+}
+
+#[test]
+fn the_question_is_whole_in_english() {
+    check_all(Lang::En, false);
+}
+
+#[test]
+fn the_question_is_whole_in_english_pixels() {
+    check_all(Lang::En, true);
 }

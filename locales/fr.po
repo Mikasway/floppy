@@ -1668,6 +1668,9 @@ msgstr "Autre console"
 msgid "Date unknown"
 msgstr "Date inconnue"
 
+msgid "Unknown PSP game"
+msgstr "Jeu PSP inconnu"
+
 msgid "The other one is kept."
 msgstr "L'autre reste gardée."
 

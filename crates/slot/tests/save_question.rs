@@ -262,7 +262,7 @@ fn every_console_asks_in_the_same_words() {
             "Games/PSP/Game.iso",
             PSP,
             &["Saves/PSP/SAVEDATA/ULES00001A/DATA.BIN", "Saves/PSP/SAVEDATA/ULES00001B/DATA.BIN"],
-            Some("ULES00001"),
+            Some("Unknown PSP game"),
         ),
         (
             "Games/PORTS/Blobby Volley 2.port",
@@ -315,8 +315,9 @@ fn two_saves_waiting_are_both_asked_before_the_game() {
     }
     let (mut a, _) = boot(d.path(), SlotState::default());
     press(&mut a, Btn::A);
-    for id in ["ULES00001", "ULES00002"] {
-        assert_eq!(a.save_question().unwrap().words().game.as_deref(), Some(id));
+    for left in [2, 1] {
+        assert_eq!(store::load(d.path()).len(), left);
+        assert_eq!(a.save_question().unwrap().words().game.as_deref(), Some("Unknown PSP game"));
         press(&mut a, Btn::A);
         settled(&mut a);
     }

@@ -1667,6 +1667,9 @@ msgstr ""
 msgid "Date unknown"
 msgstr ""
 
+msgid "Unknown PSP game"
+msgstr ""
+
 msgid "The other one is kept."
 msgstr ""
 

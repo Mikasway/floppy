@@ -514,6 +514,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("This console", "Cette console"),
     ("Other console", "Autre console"),
     ("Date unknown", "Date inconnue"),
+    ("Unknown PSP game", "Jeu PSP inconnu"),
     ("The other one is kept.", "L'autre reste gardée."),
     ("Play", "Jouer"),
     ("Save not changed", "Sauvegarde inchangée"),

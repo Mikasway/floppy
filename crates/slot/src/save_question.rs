@@ -93,15 +93,15 @@ fn joined(work: JoinHandle<Result<()>>) -> Result<()> {
 }
 
 /// Which PSP game the save is of: it is asked at the first one started, which may be another.
-/// Its disc id when its title does not read.
+/// Never its disc id, which says nothing to a player: "unknown" when its title does not read.
 fn psp_title(root: &Path, choice: &Choice) -> Option<String> {
-    let id = choice.game.strip_prefix(crate::save_choice::PSP)?;
+    choice.game.strip_prefix(crate::save_choice::PSP)?;
     let sfo = choice.files.iter().filter(|f| f.path.to_ascii_uppercase().ends_with("/PARAM.SFO"));
     let title = sfo.flat_map(|f| [&f.path, &f.copy]).find_map(|p| sfo::title_in(&root.join(p)));
     let shown = title.map(|t| slot_ui::drawable(&t)).unwrap_or_default();
     // A title in letters the console does not have leaves a digit or a dash.
     match shown.chars().filter(|c| c.is_alphabetic()).count() {
-        0 | 1 => Some(id.to_string()),
+        0 | 1 => Some(slot_ui::i18n::tr("Unknown PSP game").into_owned()),
         _ => Some(shown),
     }
 }
