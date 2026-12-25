@@ -5,6 +5,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::library_check::{Card, Plain, Seen};
+use crate::Platform;
 
 /// An .m3u lists a few disc names: anything past this is not read.
 const MAX_M3U_BYTES: u64 = 64 * 1024;
@@ -15,11 +16,16 @@ const MAX_M3U_BYTES: u64 = 64 * 1024;
 /// path hides nothing, so a playlist can never take a game in another folder off the shelf.
 /// An .m3u is never hidden, a hidden .m3u hides nothing, and neither does a playlist whose
 /// first disc is missing: the game would not start from it, so its other discs stay shown.
-pub(crate) fn discs_listed(dir: &Path) -> HashSet<String> {
+pub(crate) fn discs_listed(platform: Platform, dir: &Path) -> HashSet<String> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return HashSet::new();
     };
-    let files: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+    // A folder can hold any number of files the shelf does not show: their names are not kept.
+    let files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| !crate::scan::is_hidden(file) && platform.accepts(file))
+        .collect();
     let here = names_of(files.iter().map(PathBuf::as_path));
     let mut discs = HashSet::new();
     for file in &files {

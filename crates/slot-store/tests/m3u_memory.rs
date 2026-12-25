@@ -39,6 +39,8 @@ fn peak_of(run: impl FnOnce()) -> usize {
 const LISTS: usize = 50;
 const LIST_BYTES: usize = 64 * 1024;
 const MAX_KIB: usize = 4 * 1024;
+const STRANGERS: usize = 3000;
+const STRANGERS_KIB: usize = 512;
 
 /// A card of [`LISTS`] full .m3u files, each starting from a disc that is there.
 fn card(list: impl Fn(usize) -> Vec<u8>) -> tempfile::TempDir {
@@ -79,4 +81,16 @@ fn what_the_m3u_files_list_is_not_kept() {
     let kib = [peaks(one_long_name.path()), peaks(many_short_names.path())];
     println!("peaks in KiB, [shelf, check] for a long name then short ones: {kib:?}");
     assert!(kib.iter().flatten().all(|&kib| kib < MAX_KIB), "{kib:?}");
+
+    // Nor are the names of the files the shelf does not show: hidden, or of no console.
+    for (start, end) in [(".", ".chd"), ("", ".txt")] {
+        let card = card(|_| b"a.chd\n".repeat(LIST_BYTES / 6 + 1));
+        for n in 0..STRANGERS {
+            let name = format!("{start}{n:0>150}{end}");
+            std::fs::write(card.path().join("Games/PS1").join(name), b"").unwrap();
+        }
+        let kib = peaks(card.path());
+        println!("peaks in KiB, [shelf, check] beside {STRANGERS} {start}*{end}: {kib:?}");
+        assert!(kib.iter().all(|&kib| kib < STRANGERS_KIB), "{start}*{end}: {kib:?}");
+    }
 }
