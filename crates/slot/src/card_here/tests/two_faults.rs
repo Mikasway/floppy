@@ -209,6 +209,47 @@ fn a_save_the_core_wrote_does_not_part_the_state_from_its_card() {
     }
 }
 
+/// The card got a new identity and refused the save under it: from there on it is known by
+/// that one, and a card never seen does not pass for it.
+#[test]
+fn a_card_with_its_new_identity_is_not_taken_for_a_new_card() {
+    let mut c = Console::starting(without(true, true), true);
+    Loss::Erased.hits(&c.root());
+    assert!(!c.held.write(c.job(Some(vec![5; 32]), Resume::Keep), &c.card).ok, "setup");
+    let dir = c.root().join("Saves/GBA");
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, b"").unwrap();
+    c.restart();
+    assert!(!c.held.is_empty(), "setup: the card took it");
+    c.pull_out("first");
+    c.insert_new();
+    c.restart();
+    assert_eq!(c.on_card().0, None, "given to a card never seen");
+    assert_eq!(c.copies().0, [5]);
+    c.put_back("first");
+    std::fs::remove_file(&dir).unwrap();
+    c.restart();
+    assert_eq!(c.on_card().0, Some(5), "its own card");
+}
+
+/// The same with slot still running: the card is known again as it refuses the save.
+#[test]
+fn a_card_known_again_as_it_refuses_is_not_taken_for_a_new_card() {
+    let mut c = Console::starting(without(true, true), true);
+    let (id, away) = (c.root().join(CARD_ID), c.d.path().join("id"));
+    std::fs::rename(&id, &away).unwrap();
+    assert!(!c.held.write(c.job(Some(vec![5; 32]), Resume::Keep), &c.card).ok, "setup");
+    std::fs::rename(&away, &id).unwrap();
+    let dir = c.root().join("Saves/GBA");
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, b"").unwrap();
+    assert!(!c.held.retry(&c.card), "setup");
+    c.pull_out("first");
+    c.insert_new();
+    c.restart();
+    assert_eq!(c.on_card().0, None, "given to a card never seen");
+}
+
 /// A save made without a resume state: the state from before it, held as well, would undo it.
 #[test]
 fn a_save_alone_is_not_undone_by_the_state_held_before_it() {
