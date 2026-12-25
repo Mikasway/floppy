@@ -271,7 +271,10 @@ fn a_name_that_reads_again_does_not_hide_what_was_kept_by_number() {
     let mut c = console('a');
     kept_by_number(&mut c);
     std::fs::write(c.root().join(CARD_ID), [b'c'; 32]).unwrap();
-    // Refused again, and another state after it: one file for each all the same.
+    // With no room for others in the console, they are as safe as they were.
+    c.restart_at(&Shelf::Full.place(&c));
+    assert!(!c.held.is_empty() && !c.held.exposed(), "said not to be safe");
+    // Refused again: one file for each all the same.
     c.restart();
     assert!(!c.play(0, 6));
     assert_eq!(c.sheltered(), 2, "twice in the console");
@@ -327,6 +330,10 @@ fn a_copy_on_another_card_does_not_end_the_wait() {
             let states = if known { vec![] } else { vec![6] };
             assert_eq!(c.copies(), (vec![0], states), "known {known}");
         }
+        // Taken away by whoever has it, that copy is not made again.
+        std::fs::remove_dir_all(c.root().join("Backups")).unwrap();
+        c.restart();
+        assert_eq!(c.copies(), (vec![], vec![]), "known {known}: made again");
         assert_eq!(c.sheltered(), 2, "known {known}: it no longer waits");
         c.put_back("first");
         c.takes_again();
@@ -661,15 +668,16 @@ fn a_number_that_does_not_read_once_stays_noted() {
         c.refuse();
         std::fs::remove_file(c.root().join("number")).unwrap();
         c.restart();
-        let state = if changed { 8 } else { 6 };
+        // Both files change: neither may lose the number.
+        let (sav, state) = if changed { (0xff, 8) } else { (0, 6) };
         if changed {
-            assert!(!c.play(0, state));
+            assert!(!c.play(sav, state));
         }
         number(&c.root(), 'a');
         Loss::Erased.hits(&c.root());
         c.takes_again();
         c.restart();
-        assert_eq!(c.on_card(), (Some(0), Some(state)), "changed {changed}");
+        assert_eq!(c.on_card(), (Some(sav), Some(state)), "changed {changed}");
     }
 }
 
@@ -757,4 +765,49 @@ fn a_held_save_found_on_the_card_is_not_copied() {
     std::fs::write(c.root().join("Saves/GBA/Emerald.sav"), [0; 32]).unwrap();
     assert!(c.save(6));
     assert_eq!(c.copies().0, Vec::<u8>::new());
+}
+
+/// A word about a save nobody knows is no word about a card without any.
+#[test]
+fn a_word_about_an_unknown_save_costs_no_state() {
+    let mut c = Console::new();
+    let word = Kept { ahead: vec![MGBA], bytes: Default::default(), ..kept(Kind::Unseen(MGBA), 0) };
+    let (mut shelter, _) = Shelter::open(&c.place(true), &c.root());
+    assert_eq!(shelter.keep(&[word]), [true]);
+    Loss::Erased.hits(&c.root());
+    std::fs::remove_file(c.root().join("Saves/GBA/Emerald.sav")).unwrap();
+    c.restart();
+    assert_eq!(c.on_card(), (None, Some(2)));
+}
+
+/// A card that can take no name is a new one at each start: the console is not written for that.
+#[test]
+fn a_card_without_a_name_does_not_wear_the_console() {
+    let mut c = console('a');
+    c.refuse();
+    c.swap(Id::Missing);
+    number(&c.root(), 'b');
+    std::fs::remove_dir_all(c.root().join("Config")).unwrap();
+    std::fs::write(c.root().join("Config"), b"").unwrap();
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        c.restart();
+        let mut all: Vec<_> = files(&c).iter().map(|f| std::fs::read(f).unwrap()).collect();
+        all.sort();
+        seen.push(all);
+    }
+    assert_eq!(c.copies(), (vec![0], vec![6]));
+    assert!(seen[0] == seen[1] && seen[1] == seen[2], "written at each start");
+}
+
+/// The held save gives way as the card goes out: it is kept once, as what is to be copied.
+#[test]
+fn a_save_that_gave_way_is_not_kept_twice() {
+    let c = console('a');
+    let (mut shelter, _) = Shelter::open(&c.place(true), &c.root());
+    let sav = kept(Kind::Sav, 7);
+    assert_eq!(shelter.keep(&[sav.clone()]), [true]);
+    c.pull_out("first");
+    assert_eq!(shelter.keep(&[Kept { kind: Kind::Aside, ..sav }]), [true]);
+    assert_eq!(c.sheltered(), 1);
 }

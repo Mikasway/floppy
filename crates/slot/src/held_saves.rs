@@ -1148,12 +1148,8 @@ impl HeldSaves {
         let Ok(Some(there)) = there else {
             return Ok(());
         };
-        // Nor does it go over one still to be copied.
-        let waits =
-            |h: &Held| h.under == save_backup::LOAD && h.same_game(new) && *h.bytes == there;
         let known = self.seen(new.platform, &new.stem) == Some(Some(print(&there)))
             || there == *new.bytes
-            || self.lock().to_copy.iter().any(waits)
             || before.is_some_and(|h| there == *h.bytes);
         // That write makes its own copy of one it would lose.
         if known || save_backup::loses(&there, &new.bytes) {
@@ -2049,6 +2045,45 @@ mod tests {
         assert!(!id.exists());
         started(d.path());
         assert!(id.exists());
+    }
+
+    /// The same as what waited goes back on it.
+    #[test]
+    fn a_cut_as_the_card_gets_its_own_leaves_it_without_a_name() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("card");
+        std::fs::create_dir_all(root.join("Config")).unwrap();
+        persist::write_sav(&root, GBA, "Emerald", &[1; 32]).unwrap();
+        persist::write_resume(&root, GBA, Core::Mgba, "Emerald", &[4; 64]).unwrap();
+        let place = Place {
+            serial: |_| crate::card_here::Serial::of(&"ab".repeat(16)),
+            ..Place::sound(d.path().join("own"))
+        };
+        let start = || {
+            let (held, card) = (HeldSaves::default(), CardWrites::default());
+            held.open_shelter(&place, &root, &card);
+        };
+        start();
+        let state = Kept {
+            kind: Kind::Resume(Core::Mgba),
+            platform: GBA,
+            stem: "Emerald".into(),
+            was: Some(Some(print(&[1; 32]))),
+            ahead: Vec::new(),
+            over: None,
+            bytes: Arc::new(vec![6; 64]),
+        };
+        assert_eq!(Shelter::open(&place, &root).0.keep(&[state]), [true]);
+        let id = root.join("Config/card-id.txt");
+        std::fs::remove_file(&id).unwrap();
+        CUT.set(true);
+        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(start));
+        CUT.set(false);
+        assert!(cut.is_err(), "setup");
+        assert!(!id.exists());
+        start();
+        assert!(id.exists());
+        assert_eq!(resume(&root), Some(vec![6; 64]));
     }
 
     /// Pulled out, the folder it was on may hold a file of the same name: the alarm stays.
