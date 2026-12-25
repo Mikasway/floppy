@@ -45,6 +45,10 @@ fn carts() -> Vec<Cart> {
         assert_eq!(home_mould_of(&c), Some(mould), "{stem}");
         c
     });
+    for mould in HomeMould::ALL {
+        let listed = home.iter().any(|c| home_mould_of(c) == Some(mould));
+        assert!(listed, "{mould:?} has no cart here");
+    }
     let mut out = home.to_vec();
     for p in Platform::ALL {
         if !out.iter().any(|c| c.platform == p) {

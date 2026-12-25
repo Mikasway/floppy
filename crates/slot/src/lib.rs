@@ -30,6 +30,8 @@ pub mod card_log;
 mod cart_build;
 pub mod cart_faces;
 #[cfg(test)]
+mod broken_palette_tests;
+#[cfg(test)]
 mod cart_workers_tests;
 pub mod core;
 pub mod core_picker;
