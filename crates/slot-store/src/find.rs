@@ -511,6 +511,37 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_short_word_run_with_the_article_is_found() {
+        let mut lost = Vec::new();
+        for (title, texts) in [
+            ("Dr. Seuss' The Cat in the Hat", &["thecat", "thehat", "thecat hat", "seuss thecat"][..]),
+            ("The Cat in the Hat", &["thecat", "thehat", "thecatinthehat", "hat thecat"]),
+            ("Cat in the Hat, The", &["thecat", "thehat"]),
+            ("The V.I.P. Room", &["thevip", "theviproom"]),
+            ("The 7th Saga", &["the7th", "saga the7th"]),
+            ("Escape from the Io", &["theio"]),
+            ("Legend of Zelda, The", &["thelegend", "thelegendofzelda"]),
+        ] {
+            for text in texts {
+                if found(&[title], text).is_empty() {
+                    lost.push(format!("{title}: {text}"));
+                }
+            }
+        }
+        assert!(lost.is_empty(), "{lost:#?}");
+        for (text, title) in [
+            ("them", "The Mask"),
+            ("theme", "The Metroid"),
+            ("themes", "The Mesa"),
+            ("then", "Super Metroid, The - Next"),
+            ("thecat", "Cat Woman"),
+            ("thecat", "The Dog and Cat"),
+        ] {
+            assert!(found(&[title], text).is_empty(), "{title}: {text}");
+        }
+    }
+
     /// Words that are nothing but starts of one another try every way through.
     #[test]
     fn a_text_made_to_be_slow_is_not() {
