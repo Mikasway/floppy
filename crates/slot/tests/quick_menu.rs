@@ -338,15 +338,7 @@ fn up_and_down_move_the_bar_and_wrap_at_the_ends() {
         Some(QuickRow::System),
         "up from the top did not wrap to the bottom"
     );
-    for want in [
-        QuickRow::General,
-        QuickRow::Game,
-        QuickRow::Controls,
-        QuickRow::Screen,
-        QuickRow::Network,
-        QuickRow::System,
-        QuickRow::General,
-    ] {
+    for want in QuickRow::MAIN.into_iter().chain([QuickRow::MAIN[0]]) {
         press(&mut a, Btn::Down);
         assert_eq!(a.quick_menu(), Some(want));
     }

@@ -71,6 +71,9 @@ pub fn decode_rgba(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
     let mut dec = png::Decoder::new(std::io::BufReader::new(file));
     dec.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = dec.read_info().ok()?;
+    if !slot_ui::sound_palette(reader.info()) {
+        return None;
+    }
     let mut buf = vec![0u8; reader.output_buffer_size()];
     let info = reader.next_frame(&mut buf).ok()?;
     let px = &buf[..info.buffer_size()];

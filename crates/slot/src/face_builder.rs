@@ -3,9 +3,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
 use slot_store::{Cart, Platform};
-use slot_ui::{board_face, board_interior, cart_face_with, padded, CartFace, TURN_PAD};
+use slot_ui::{board_face, board_interior, padded, CartFace, TURN_PAD};
 
-use crate::label_cache::label_art;
+use crate::cart_build::face;
 
 pub struct BuiltFaces {
     pub platform: Platform,
@@ -36,7 +36,7 @@ impl FaceBuilder {
                         stem: cart.stem.clone(),
                         interior: board_interior(&cart),
                         board: board_face(&cart),
-                        lid: padded(&cart_face_with(&cart, label_art(&root, &cart)), TURN_PAD),
+                        lid: padded(&face(&root, &cart), TURN_PAD),
                     };
                     if outbox.send(faces).is_err() {
                         return;
