@@ -84,6 +84,7 @@ pub mod print_scene;
 pub mod ra_signin;
 pub mod resample;
 pub mod rewind;
+mod rng;
 pub mod romm;
 pub mod root;
 pub mod rzip;
