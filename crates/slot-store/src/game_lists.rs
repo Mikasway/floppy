@@ -17,14 +17,36 @@ pub fn follow_game(list: &mut Vec<Recent>, platform: Platform, stem: &str, to: O
 }
 
 impl SlotState {
-    /// Favorites and Finished in memory, with what each was known to be on the card: a mark that
-    /// waits to be written goes where its game went.
-    pub fn follow_marks(&mut self, platform: Platform, stem: &str, to: Option<&str>) {
-        for (mine, known) in [
+    /// Whether Favorites and Finished, just read from the card, may still name the game there.
+    pub fn marks_name(&self, platform: Platform, stem: &str) -> [bool; 2] {
+        [
+            (&self.favorites, self.unread.favorites),
+            (&self.finished, self.unread.finished),
+        ]
+        .map(|(list, unread)| {
+            unread || list.iter().any(|r| r.platform == platform && r.stem == stem)
+        })
+    }
+
+    /// Favorites and Finished in memory: a mark that waits to be written goes where its game went.
+    /// So does what each was known to be on the card, but for one the card still has under the
+    /// old name (`stays`): that line would look like one a sync brought.
+    pub fn follow_marks(
+        &mut self,
+        platform: Platform,
+        stem: &str,
+        to: Option<&str>,
+        stays: [bool; 2],
+    ) {
+        let lists = [
             (&mut self.favorites, &self.known.favorites),
             (&mut self.finished, &self.known.finished),
-        ] {
+        ];
+        for ((mine, known), stays) in lists.into_iter().zip(stays) {
             follow_game(mine, platform, stem, to);
+            if stays {
+                continue;
+            }
             if let Some(had) = known.list().as_mut() {
                 follow_game(had, platform, stem, to);
             }

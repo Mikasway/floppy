@@ -82,7 +82,7 @@ fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&st
 }
 
 fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
-    super::followed::tell(root, platform, stem, to);
+    let stays = super::followed::tell(root, platform, stem, to);
     let mut state = read_slot_state(root);
     let before = (
         state.recents.clone(),
@@ -114,7 +114,9 @@ fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
         state.cart.clone(),
         state.shelf_cart.clone(),
     );
-    if before != after {
-        let _ = write_slot_state(root, &state);
+    if before != after && write_slot_state(root, &state).is_err() {
+        // Each list is a file of its own: some may have been written.
+        state = read_slot_state(root);
     }
+    stays.set(state.marks_name(platform, stem));
 }
