@@ -65,7 +65,7 @@ fn open_keyboard(a: &mut App) {
 }
 
 /// Moves over the keys to `c` and presses it, as a hand does.
-fn type_char(a: &mut App, c: char) {
+fn type_char(a: &mut App, c: char, press: fn(&mut App, Btn)) {
     if c == ' ' {
         return press(a, Btn::X);
     }
@@ -83,7 +83,12 @@ fn type_char(a: &mut App, c: char) {
 }
 
 fn type_text(a: &mut App, text: &str) {
-    text.chars().for_each(|c| type_char(a, c));
+    text.chars().for_each(|c| type_char(a, c, press));
+}
+
+/// Types faster than the search answers.
+fn type_ahead(a: &mut App, text: &str) {
+    text.chars().for_each(|c| type_char(a, c, through));
 }
 
 fn look_for(a: &mut App, text: &str) {
@@ -570,6 +575,58 @@ fn an_answer_to_a_text_changed_since_is_dropped() {
     through(&mut a, Btn::Y);
     common::wait_for_search(&mut a);
     assert_eq!(a.quick_menu(), Some(QuickRow::Search));
+}
+
+/// The search asked before a game was hidden must not name it to the keyboard opened since.
+#[test]
+fn a_game_hidden_before_the_answer_came_is_never_named() {
+    let d = card();
+    let mut a = boot(d.path(), SlotState::default());
+    look_for(&mut a, "kart");
+    assert_eq!(a.selected_stem(), Some(KART));
+    open_keyboard(&mut a);
+    type_text(&mut a, "mario");
+    through(&mut a, Btn::Start);
+    assert!(a.search().waiting());
+    through(&mut a, Btn::Y);
+    through(&mut a, Btn::B);
+    common::hold(&mut a, Btn::Select, 800);
+    through(&mut a, Btn::Select);
+    a.apply(Action::ForgetRecent);
+    through(&mut a, Btn::B);
+    assert!(!a.shelf_stems().iter().any(|s| *s == KART), "it is still there");
+    a.apply(Action::QuickMenu);
+    for _ in 0..QuickRow::Search.position(&a.hidden_rows()) {
+        through(&mut a, Btn::Down);
+    }
+    through(&mut a, Btn::A);
+    type_ahead(&mut a, "mario");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    a.update(0.001);
+    common::wait_for_search(&mut a);
+    assert_eq!(titles(&a), [""; 0], "an answer from before");
+    assert_eq!(a.keyboard().expect("the keyboard went away").text(), "mario");
+    press(&mut a, Btn::Start);
+    assert_eq!(titles(&a).len(), 2, "{:?}", titles(&a));
+    assert!(!titles(&a).iter().any(|t| t.contains("Kart")));
+}
+
+#[test]
+fn a_keyboard_opened_again_waits_for_its_own_start() {
+    let d = card();
+    let mut a = boot(d.path(), SlotState::default());
+    open_keyboard(&mut a);
+    type_text(&mut a, "mario");
+    through(&mut a, Btn::Start);
+    through(&mut a, Btn::Y);
+    through(&mut a, Btn::A);
+    type_ahead(&mut a, "mario");
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    a.update(0.001);
+    common::wait_for_search(&mut a);
+    assert!(!a.search().list_open(), "a list nobody asked for");
+    press(&mut a, Btn::Start);
+    assert_eq!(titles(&a).len(), 3);
 }
 
 #[test]
