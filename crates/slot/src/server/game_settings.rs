@@ -214,7 +214,7 @@ impl Change<'_> {
                 games.remove(to.stem);
             }
             if let Some(set) = set {
-                games.entry(to.stem).or_insert(set);
+                games.entry(to.stem.to_string()).or_insert(set);
             }
         }
         if *games == before {
