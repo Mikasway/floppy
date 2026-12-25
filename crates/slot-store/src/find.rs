@@ -6,6 +6,8 @@
 //! is "Yoshi's", "megaman" is "Mega Man". A run keeps the title's order, or "superman" would
 //! find every Super game with a man in it.
 
+use std::collections::HashSet;
+
 use crate::series::{all_words, roman};
 
 /// A shorter text is not looked for as the start of a run in a title's middle.
@@ -70,9 +72,7 @@ pub struct Index {
 impl Index {
     pub fn new<'a>(titles: impl IntoIterator<Item = &'a str>) -> Index {
         let words = |title| {
-            let mut words = all_words(title);
-            words.dedup_by(|a, b| a == b && a == "the");
-            let mut words: Vec<Word> = words.into_iter().map(Word::new).collect();
+            let mut words: Vec<Word> = all_words(title).into_iter().map(Word::new).collect();
             mark_initials(&mut words);
             words
         };
@@ -113,7 +113,7 @@ impl Index {
 fn starts_with(title: &[Word], text: &str) -> bool {
     let first = title.iter().position(|w| w.text != "the");
     first.is_some_and(|at| {
-        let from = |text: &str| runs(&title[at..], text, Run::default(), true);
+        let from = |text: &str| runs(&title[at..], text, Run::default(), true, &mut Tried::new());
         from(text) || without_the(title, text).is_some_and(from)
     })
 }
@@ -121,9 +121,10 @@ fn starts_with(title: &[Word], text: &str) -> bool {
 /// Whether some words of `title` in a row, or one alone, start with `text`.
 fn holds_run(title: &[Word], text: &str) -> bool {
     let from_any = |text: &str| {
+        let mut tried = Tried::new();
         (0..title.len())
             .filter(|&at| title[at].text != "the")
-            .any(|at| runs(&title[at..], text, Run::default(), text.len() >= RUN_MIN))
+            .any(|at| runs(&title[at..], text, Run::default(), text.len() >= RUN_MIN, &mut tried))
     };
     from_any(text) || without_the(title, text).is_some_and(from_any)
 }
@@ -204,11 +205,12 @@ impl Number {
 }
 
 /// What a run has read so far.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 struct Run {
-    words: usize,
-    /// The letters of its longest word, the converted numbers left out.
-    longest: usize,
+    /// None, one, or two for more.
+    words: u8,
+    /// It has a word of two letters or more, the converted numbers left out.
+    real: bool,
     /// A figure of the title was read from Roman letters.
     converted: bool,
     number: Number,
@@ -220,30 +222,39 @@ impl Run {
     /// Letters are read as a figure in a word of their own or beside a real word: "manvii",
     /// but not "mix" for "M 9".
     fn sound(self) -> bool {
-        !self.converted || self.words == 1 || self.longest >= 2
+        !self.converted || self.words == 1 || self.real
     }
 }
 
+/// The small words a run came to in vain: words left, letters left, and what it had read.
+/// Each can be read or left out, so a title full of them is only walked in a bounded time if
+/// no such place is gone through twice.
+type Tried = HashSet<(usize, usize, Run)>;
+
 /// Whether `words`, run together from the first one, start with `text`. `cut`: a run of
 /// several words may stop inside the last.
-fn runs(words: &[Word], text: &str, run: Run, cut: bool) -> bool {
+fn runs(words: &[Word], text: &str, run: Run, cut: bool, tried: &mut Tried) -> bool {
+    #[cfg(test)]
+    tests::STEPS.set(tests::STEPS.get() + 1);
     let Some((word, more)) = words.split_first() else {
         return false;
     };
-    if run.words > 0 && word.small() && runs(more, text, run, cut) {
-        return true;
+    if run.words > 0 && word.small() {
+        if !tried.insert((words.len(), text.len(), run)) {
+            return false;
+        }
+        if runs(more, text, run, cut, tried) {
+            return true;
+        }
     }
-    let read = |form: &str, converted: bool| {
+    let mut read = |form: &str, converted: bool| {
         let number = Number::of(word, form);
         if run.number.blurs(number) {
             return false;
         }
         let now = Run {
-            words: run.words + 1,
-            longest: match converted {
-                true => run.longest,
-                false => run.longest.max(form.len().min(text.len())),
-            },
+            words: (run.words + 1).min(2),
+            real: run.real || !converted && form.len().min(text.len()) >= 2,
             converted: run.converted || converted,
             number,
             x: word.text == "x",
@@ -252,7 +263,7 @@ fn runs(words: &[Word], text: &str, run: Run, cut: bool) -> bool {
         let letters = word.roman != (Some(form) == word.other);
         match text.strip_prefix(form) {
             Some("") => now.sound(),
-            Some(rest) => runs(more, rest, now, cut),
+            Some(rest) => runs(more, rest, now, cut, tried),
             None => {
                 let part = !(letters && word.other.is_some()) && form.starts_with(text);
                 part && now.sound() && (cut || now.words == 1)
@@ -266,6 +277,11 @@ fn runs(words: &[Word], text: &str, run: Run, cut: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// How many words were read.
+        pub static STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
 
     fn found<'a>(titles: &[&'a str], text: &str) -> Vec<&'a str> {
         let index = Index::new(titles.iter().copied());
@@ -574,6 +590,22 @@ mod tests {
         assert!(found(&[&title], &text).is_empty());
         assert!(found(&[&title], &("thea".repeat(39) + "b")).is_empty());
         assert!(start.elapsed().as_millis() < 1_000, "{:?}", start.elapsed());
+    }
+
+    /// The bound itself: a few times the words by the letters, however many small words.
+    #[test]
+    fn the_steps_grow_as_the_words_by_the_letters() {
+        for unit in ["and ", "a & ", "the and ", "and i ", "i and v "] {
+            for (many, few) in [(8, 4), (16, 8), (32, 16), (62, 31), (62, 5), (200, 40)] {
+                let title = unit.repeat(many);
+                let text = unit.replace('&', "and").replace(' ', "").repeat(few) + "z";
+                let words = all_words(&title).len();
+                STEPS.set(0);
+                assert!(found(&[&title], &text).is_empty());
+                let (steps, most) = (STEPS.get(), 8 * words * text.len());
+                assert!(steps <= most, "{unit}x {many}, {few} typed: {steps} steps, {most} at most");
+            }
+        }
     }
 
     /// Every "and" of a title can be read or left out: 62 of them hold more ways than a
