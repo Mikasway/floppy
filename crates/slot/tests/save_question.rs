@@ -13,7 +13,7 @@ use slot::save_choice::settle::Pick;
 use slot::save_choice::{store, Aside, Choice};
 use slot::persist::Snapshot;
 use slot_input::{Action, Btn};
-use slot_store::{read_slot_state, write_slot_state, KidMode, SlotState};
+use slot_store::{write_slot_state, KidMode, SlotState};
 use slot_ui::Toast;
 use tempfile::TempDir;
 
@@ -323,28 +323,37 @@ fn two_saves_waiting_are_both_asked_before_the_game() {
     assert!(goes_in(&a));
 }
 
-/// Each date is the save's own, and a clock that was wrong says none.
-#[test]
-fn a_save_is_dated_unless_the_clock_was_wrong() {
+/// Emerald asked about, its two saves made at these times.
+fn dates_said(there: u64, mine: u64, clock_24h: bool) -> [Option<String>; 2] {
     let d = tmp_root_with_carts(&["Emerald"]);
     replaced(d.path(), SAV, &[SAV]);
     let file = std::fs::File::options().write(true).open(d.path().join(SAV)).unwrap();
-    let there = UNIX_EPOCH + Duration::from_secs(1_798_100_000);
-    file.set_modified(there).unwrap();
+    file.set_modified(UNIX_EPOCH + Duration::from_secs(there)).unwrap();
     drop(file);
-    let (mut a, _) = boot(d.path(), SlotState::default());
-    press(&mut a, Btn::A);
-    let [other, mine] = a.save_question().unwrap().words().dates.clone();
-    let zone = read_slot_state(d.path()).zone;
-    let said = |t: i64| Some(slot_ui::date_time_text(zone.local(t), a.clock_24h()));
-    assert_eq!((other, mine), (said(1_798_100_000), said(1_798_000_000)));
-    press(&mut a, Btn::B);
     let mut all = store::load(d.path());
-    all[0].mine_time = 1_000;
+    all[0].mine_time = mine;
     store::save(d.path(), &all).unwrap();
+    let (mut a, _) = boot(d.path(), SlotState { clock_24h, ..SlotState::default() });
     press(&mut a, Btn::A);
-    let dates = &a.save_question().unwrap().words().dates;
-    assert!(dates[0].is_some() && dates[1].is_none(), "{dates:?}");
+    let dates = a.save_question().unwrap().words().dates.clone();
+    dates
+}
+
+/// Each date is the save's own, with its year: the two may be of different ones.
+#[test]
+fn a_save_is_dated_with_its_year() {
+    let said = |s: &str| Some(s.to_string());
+    let dates = dates_said(1_798_150_500, 1_750_000_000, true);
+    assert_eq!(dates, [said("2026-12-24 22:15"), said("2025-06-15 15:06")]);
+    let dates = dates_said(1_798_150_500, 1_750_000_000, false);
+    assert_eq!(dates, [said("2026-12-24 10:15 PM"), said("2025-06-15 3:06 PM")]);
+}
+
+/// The console refuses such a time for its own clock too.
+#[test]
+fn a_save_from_a_clock_never_set_has_no_date() {
+    let dates = dates_said(1_577_836_800, 1_577_836_799, true);
+    assert_eq!(dates, [Some("2020-01-01 00:00".to_string()), None]);
 }
 
 struct Playing(Vec<u8>);
@@ -378,6 +387,8 @@ fn refused(root: &Path) -> App {
         assert!(Instant::now() < end, "never on the shelf");
         a.update(1.0 / 60.0);
     }
+    // The last frame may have started another try, beside what the test does next.
+    a.finish_writes();
     a
 }
 

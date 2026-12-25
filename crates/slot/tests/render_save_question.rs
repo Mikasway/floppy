@@ -16,7 +16,7 @@ use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Appearance, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
-use slot_ui::{save_question_faces, UndoFace};
+use slot_ui::{save_question_faces, toast_face, Toast, UndoFace};
 
 const LONG: &str = "Console du salon de Mimi";
 const WHOLE: &str = "WWWWWWWWWWWWWWWWWWWWWWWW";
@@ -25,15 +25,21 @@ struct Case {
     name: &'static str,
     from: &'static str,
     title: Option<&'static str>,
-    dated: bool,
+    /// When the save in place was made, then the one of here.
+    times: [u64; 2],
 }
 
-const CASES: [Case; 5] = [
-    Case { name: "simple", from: "Salon", title: None, dated: true },
-    Case { name: "long", from: LONG, title: None, dated: true },
-    Case { name: "undated", from: "", title: None, dated: false },
-    Case { name: "psp", from: "Salon", title: Some("Lumines"), dated: true },
-    Case { name: "widest", from: WHOLE, title: Some("Metal Gear Solid: Portable Ops Plus - The Whole Story"), dated: true },
+const EVENING: [u64; 2] = [1_798_150_500, 1_798_148_400];
+
+const CASES: [Case; 7] = [
+    Case { name: "simple", from: "Salon", title: None, times: EVENING },
+    Case { name: "long", from: LONG, title: None, times: EVENING },
+    Case { name: "undated", from: "", title: None, times: [9, EVENING[1]] },
+    Case { name: "psp", from: "Salon", title: Some("Lumines"), times: EVENING },
+    Case { name: "widest", from: WHOLE, title: Some("Metal Gear Solid: Portable Ops Plus - The Whole Story"), times: EVENING },
+    // 2027-01-03 and 2026-12-24.
+    Case { name: "years", from: "Salon", title: None, times: [1_799_000_100, EVENING[1]] },
+    Case { name: "psp-unreadable", from: "Salon", title: Some("ルミネス"), times: EVENING },
 ];
 
 fn put(root: &std::path::Path, path: &str, bytes: &[u8]) {
@@ -62,7 +68,7 @@ fn asked(root: &std::path::Path, case: &Case, state: SlotState) -> App {
     let rom = if case.title.is_some() { "Games/PSP/Game.iso" } else { "Games/GBA/Game.gba" };
     put(root, rom, &[0; 0x8000]);
     put(root, path, &case.title.map(sfo).unwrap_or_default());
-    let at = std::time::Duration::from_secs(if case.dated { 1_798_150_500 } else { 9 });
+    let at = std::time::Duration::from_secs(case.times[0]);
     let file = std::fs::File::options().write(true).open(root.join(path)).unwrap();
     file.set_modified(std::time::UNIX_EPOCH + at).unwrap();
     drop(file);
@@ -72,7 +78,7 @@ fn asked(root: &std::path::Path, case: &Case, state: SlotState) -> App {
         game: game.into(),
         from: "bbbb0002".into(),
         from_name: case.from.into(),
-        mine_time: 1_798_148_400,
+        mine_time: case.times[1],
         files: vec![Aside { path: path.into(), copy }],
         ..Choice::default()
     };
@@ -89,6 +95,12 @@ fn ink(f: &UndoFace) -> (f32, f32) {
     let lit = |x: &u32| (0..f.h).any(|y| f.rgba[((y * f.w + x) * 4 + 3) as usize] > 0x60);
     let all: Vec<u32> = (0..f.w).filter(lit).collect();
     (all[0] as f32, all[all.len() - 1] as f32 + 1.0)
+}
+
+/// The first row with ink from `from` down, in the last columns: those of a date.
+fn date_top(f: &UndoFace, from: u32) -> u32 {
+    let lit = |x: u32, y: u32| f.rgba[((y * f.w + x) * 4 + 3) as usize] > 0x60;
+    (from..f.h).find(|y| (f.w - 60..f.w).any(|x| lit(x, *y))).expect("no date")
 }
 
 fn save_png(raster: &Raster, w: u32, name: &str) {
@@ -162,9 +174,9 @@ fn check(case: &Case, lang: Lang, pixel: bool, light: bool, clock_12h: bool, w: 
                 _ => None,
             })
         };
-        let rows = if state == "there" { [2, 3] } else { [1, 4] };
-        let game = words.game.as_ref().map(|_| 10);
-        let lines: Vec<usize> = [Some(0), game, Some(rows[0]), Some(rows[1]), Some(5)].into_iter().flatten().collect();
+        let choices = if state == "there" { 1 } else { 2 };
+        let game = words.game.as_ref().map(|_| 8);
+        let lines: Vec<usize> = [Some(0), game, Some(choices), Some(3)].into_iter().flatten().collect();
         let mut below = 0.0;
         for i in lines {
             let (x, y) = at(i).unwrap_or_else(|| panic!("{what} {state}: face {i} is missing"));
@@ -174,13 +186,61 @@ fn check(case: &Case, lang: Lang, pixel: bool, light: bool, clock_12h: bool, w: 
             below = y + faces[i].h as f32;
         }
         assert!(below <= OUT_H as f32 - 60.0, "{what} {state}: over the slot bar");
-        let legends = (6..10).filter(|i| at(*i).is_some()).count();
+        // The two choices closer to each other than to the lines around them.
+        let pair = &faces[choices];
+        assert_eq!(pair.h, 80, "{what} {state}");
+        let apart = date_top(pair, 40) - date_top(pair, 0);
+        assert!(apart.abs_diff(40) <= 1, "{what} {state}: the choices are {apart} apart");
+        let legends = (4..8).filter(|i| at(*i).is_some()).count();
         assert_eq!(legends, if state == "working" { 0 } else { 2 }, "{what} {state}");
         // Slow, and nothing above reads the pixels.
         if std::env::var_os("SCRATCH_PNG_DIR").is_some() {
             raster.draw(&out);
             save_png(&raster, w, &format!("{what}-{state}"));
         }
+    }
+}
+
+/// The card refuses the answer: the short message over the shelf.
+fn check_refused(lang: Lang, pixel: bool, w: u32) {
+    let what = format!(
+        "refused-{}-{}-{w}",
+        if pixel { "pixel" } else { "normal" },
+        if lang == Lang::Fr { "fr" } else { "en" },
+    );
+    let d = tmp_root_with_carts(&[]);
+    std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
+    let mut a = asked(d.path(), &CASES[0], SlotState { pixel_ui: pixel, ..SlotState::default() });
+    set_pixel(pixel);
+    set_lang(lang);
+    let mut raster = Raster::new();
+    dress(&mut a, &mut raster, w, pixel, false);
+    let face = toast_face(Toast::SaveNotChanged);
+    let tex = raster.tex(face.w, face.h, face.rgba);
+    a.set_toast_faces(vec![tex; Toast::all().len()]);
+    // A file where the copy of the save in place would go.
+    put(d.path(), "Backups/restore", b"");
+    a.apply(Action::GbaDown(Btn::Down));
+    a.apply(Action::GbaDown(Btn::A));
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while a.toast() != Some(Toast::SaveNotChanged) {
+        assert!(std::time::Instant::now() < end, "{what}: nothing said");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        a.update(1.0 / 60.0);
+    }
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    let (x, wide) = out
+        .iter()
+        .find_map(|d| match *d {
+            Draw::Tex { x, w, tex: t, .. } if t == tex => Some((x, w)),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{what}: not drawn"));
+    assert!(x >= 0.0 && x + wide <= w as f32, "{what}: from {x}, {wide} wide");
+    if std::env::var_os("SCRATCH_PNG_DIR").is_some() {
+        raster.draw(&out);
+        save_png(&raster, w, &what);
     }
 }
 
@@ -198,8 +258,15 @@ fn the_question_is_whole_in_every_style_and_language() {
     // The light bar, and the widest dates.
     for pixel in [true, false] {
         for lang in [Lang::Fr, Lang::En] {
-            check(&CASES[0], lang, pixel, true, false, 640);
-            check(&CASES[4], lang, pixel, false, true, 640);
+            for w in [640, 720] {
+                for case in &CASES[..5] {
+                    check(case, lang, pixel, true, false, w);
+                }
+                for case in [&CASES[0], &CASES[1], &CASES[4]] {
+                    check(case, lang, pixel, false, true, w);
+                }
+                check_refused(lang, pixel, w);
+            }
         }
     }
 }

@@ -155,9 +155,6 @@ const PLAY_HOLD_MS: Millis = 500;
 const SHUTDOWN_SHOW_MS: Millis = 250;
 
 const REPAIR_GAP: u32 = 12;
-/// 2026-01-01: a save said to be older was made by a console whose clock was not set, or comes
-/// from another device, and a date is shown without its year.
-const SAVES_DATED_FROM: i64 = 1_767_225_600;
 
 const CORE_PICKER_RECEDE: f32 = 0.26;
 
@@ -216,6 +213,7 @@ const FACES_WAIT_MS: Millis = 1500;
 const ALERT_HOLD: f32 = 0.45;
 const ALERT_GONE: f32 = 0.9;
 
+/// 2020-01-01: a clock before it was never set, and a save made before it has no date to show.
 const CLOCK_FLOOR: i64 = 1_577_836_800;
 
 pub enum PendingUndo {
@@ -10165,20 +10163,17 @@ impl App {
         question: &crate::save_question::SaveQuestion,
         out: &mut Vec<Draw>,
     ) {
-        let [title, there, there_lit, mine, mine_lit, kept, legends @ ..] =
+        let [title, there, mine, kept, no, yes, no_light, yes_light, game @ ..] =
             &self.save_question_faces[..]
         else {
             return;
         };
-        let [no, yes, no_light, yes_light, game @ ..] = legends else {
-            return;
-        };
-        let [there, mine] = match question.picked() {
-            Pick::InPlace => [there_lit, mine],
-            Pick::Mine => [there, mine_lit],
+        let choices = match question.picked() {
+            Pick::InPlace => there,
+            Pick::Mine => mine,
         };
         let game = question.words().game.as_ref().and(game.first());
-        let lines = [Some(title), game, Some(there), Some(mine), Some(kept)];
+        let lines = [Some(title), game, Some(choices), Some(kept)];
         let mut faces: Vec<_> = lines.into_iter().flatten().copied().collect();
         // The answer is under way: no button does anything.
         if question.working() {
@@ -10947,8 +10942,10 @@ impl App {
             return None;
         }
         let date = |utc: u64| {
-            let utc = i64::try_from(utc).ok().filter(|t| *t >= SAVES_DATED_FROM)?;
-            Some(slot_ui::date_time_text(self.state.zone.local(utc), self.clock_24h()))
+            let utc = i64::try_from(utc).ok().filter(|t| *t >= CLOCK_FLOOR)?;
+            let local = self.state.zone.local(utc);
+            let time = slot_ui::time_text(local, self.clock_24h());
+            Some(format!("{} {time}", &format_stamp(local)[..10]))
         };
         Some(crate::save_question::SaveQuestion::new(&root, &choice, cart.rom, clean, date))
     }

@@ -26,7 +26,7 @@ pub struct SaveWords {
 /// More letters than a row ever holds.
 const LETTERS_MAX: usize = 64;
 
-/// The title, the row in place grey then lit, the row of this console the same way, the line
+/// The title, the two rows with the one in place lit, then with the one of this console, the line
 /// under them, the two legends for the dark bar, the two for the light one, and last the game's
 /// line if there is one.
 pub fn save_question_faces(words: &SaveWords) -> Vec<UndoFace> {
@@ -52,8 +52,9 @@ fn said(words: &str) -> String {
     crate::i18n::tr(words).into_owned()
 }
 
-/// Both rows as wide as the wider one, so that the names and the dates line up. A name too long
-/// is cut, a date never.
+/// Both rows in one picture, each lit in turn: as two lines of the question they would stand
+/// apart. As wide as the wider one, so that the names and the dates line up. A name too long is
+/// cut, a date never.
 fn rows(names: [String; 2], dates: [String; 2]) -> Vec<UndoFace> {
     let pointer = quick_name_pointer_face();
     // Its ink is MENU_PAD from the sides of a face: pointer, name and date never overlap.
@@ -66,9 +67,11 @@ fn rows(names: [String; 2], dates: [String; 2]) -> Vec<UndoFace> {
         faces.max().unwrap_or(0)
     };
     let w = left + of(&names) + of(&dates);
-    let mut out = Vec::new();
-    for (name, date) in names.iter().zip(&dates) {
-        for lit in [false, true] {
+    let pair = |picked: usize| {
+        let mut both = Vec::new();
+        for (i, (name, date)) in names.iter().zip(&dates).enumerate() {
+            let lit = i == picked;
+            // One at a time: the pointer has more above it than a row.
             let mut rgba = vec![0u8; (w * MENU_H * 4) as usize];
             if lit {
                 let above = (POINTER_BLEED * pointer.w * 4) as usize;
@@ -78,10 +81,11 @@ fn rows(names: [String; 2], dates: [String; 2]) -> Vec<UndoFace> {
             let (name, date) = (line(name, row_ink(lit)), line(date, row_ink(lit)));
             blit(&mut rgba, w, &name.rgba, name.w, name.h, left, 0);
             blit(&mut rgba, w, &date.rgba, date.w, date.h, w - date.w, 0);
-            out.push(UndoFace { rgba, w, h: MENU_H });
+            both.extend(rgba);
         }
-    }
-    out
+        UndoFace { rgba: both, w, h: 2 * MENU_H }
+    };
+    vec![pair(0), pair(1)]
 }
 
 /// As small as the line under the rows: a name and a date hold side by side at 640.
