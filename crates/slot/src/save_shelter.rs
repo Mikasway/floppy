@@ -172,6 +172,8 @@ pub struct Shelter {
     /// `None` when nothing kept here would be found again: no identity for the card, or a
     /// folder that is itself in memory.
     card: Option<String>,
+    /// The card's identity does not read, so it may well have one.
+    unreadable: bool,
     ours: BTreeMap<String, OnDisk>,
     others: Vec<Other>,
     /// Files that did not read: moved away before another takes their name.
@@ -218,12 +220,12 @@ impl Shelter {
     pub fn open(place: &Place, root: &Path) -> (Shelter, Opened) {
         let dir = place.dir.as_path();
         let mut out = Opened::default();
-        let (card, drawn) = match known_id(root) {
-            Ok(Some(id)) => (Some(id), false),
-            Ok(None) => (Some(proto::hex(&proto::random::<16>())), true),
+        let (card, drawn, unreadable) = match known_id(root) {
+            Ok(Some(id)) => (Some(id), false, false),
+            Ok(None) => (Some(proto::hex(&proto::random::<16>())), true, false),
             Err(e) => {
                 eprintln!("slot: shelter: {CARD_ID}: {e}");
-                (None, false)
+                (None, false, true)
             }
         };
         out.card = card.clone().filter(|_| !drawn);
@@ -233,6 +235,7 @@ impl Shelter {
             space: place.space,
             root: root.to_owned(),
             card,
+            unreadable,
             ours: BTreeMap::new(),
             others: Vec::new(),
             unread: BTreeSet::new(),
@@ -505,7 +508,13 @@ impl Shelter {
 
     /// The card still has the very save it had when it refused this one, or has this one. Having
     /// none is no sign, unless its identity was already gone as it was asked to take this one.
+    /// One whose identity does not read may be another that has the same save: what was refused
+    /// by a card that said which it was waits until it says so again.
     fn goes_with_the_card(&self, kept: &Kept) -> bool {
+        let only_a_word = matches!(kept.kind, Kind::Unseen(_));
+        if self.unreadable && !kept.lost_id && !only_a_word {
+            return false;
+        }
         let there = crate::persist::read_sav(&self.root, kept.platform, &kept.stem);
         let there = match there {
             Ok(Some(there)) => there,
