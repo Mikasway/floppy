@@ -71,7 +71,11 @@ fn in_every_look(check: impl Fn(Look) -> Vec<String>) {
 }
 
 fn booted(look: Look) -> (TempDir, App) {
-    let d = tmp_root_with_carts(&["Zzz"]);
+    booted_with(look, &["Zzz"])
+}
+
+fn booted_with(look: Look, stems: &[&str]) -> (TempDir, App) {
+    let d = tmp_root_with_carts(stems);
     write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
     write_slot_state(
         d.path(),
@@ -152,11 +156,13 @@ impl Faces {
         a.draw(&mut out);
         out.iter()
             .filter_map(|d| {
-                let Draw::Tex {
-                    x, y, w, h, tex, ..
-                } = *d
-                else {
-                    return None;
+                // A part from the face's left edge counts whole: a cut word then goes too far.
+                let (x, y, w, h, tex) = match *d {
+                    Draw::Tex { x, y, w, h, tex, .. } => (x, y, w, h, tex),
+                    Draw::Part { x, y, w, h, tex, uv: [0.0, 0.0, share, 1.0], .. } => {
+                        (x, y, w / share, h, tex)
+                    }
+                    _ => return None,
                 };
                 let at = (0..self.0.len()).find(|i| TexId::from_raw(FIRST + i) == tex)?;
                 let (name, face) = &self.0[at];
@@ -270,7 +276,8 @@ fn a_keyboard_has_the_footer_to_itself() {
         let mut wrong = Vec::new();
         let mut measured = 0;
         for path in [
-            &[QuickRow::System, QuickRow::Nickname][..],
+            &[QuickRow::Search][..],
+            &[QuickRow::System, QuickRow::Nickname],
             &[QuickRow::Network, QuickRow::Romm, QuickRow::RommServer],
             &[QuickRow::Network, QuickRow::Ra, QuickRow::RaSignIn],
             &[QuickRow::Network, QuickRow::Sync, QuickRow::SyncJoin],
@@ -337,7 +344,7 @@ fn a_keyboard_has_the_footer_to_itself() {
                 }
             }
         }
-        let rows = 2 + usize::from(cfg!(feature = "romm")) + usize::from(!cfg!(feature = "nds"));
+        let rows = 3 + usize::from(cfg!(feature = "romm")) + usize::from(!cfg!(feature = "nds"));
         assert_eq!(measured, 2 * rows, "a keyboard was not measured");
         wrong
     });
@@ -741,6 +748,11 @@ fn dress(a: &mut App) -> Faces {
         legends: Some(tick),
         ..AutoListFaces::default()
     });
+    let show = pick(&both(&|ink| prompt_legends(ink, "Back", "Show").into()));
+    a.set_search_faces(slot::search::Faces {
+        legends: Some(show),
+        ..Default::default()
+    });
     for (legend, glyph, word) in legends() {
         for left in [true, false] {
             let set = pick::<1>(&both(&|ink| vec![studio_legend(glyph, word, ink, left)]));
@@ -873,8 +885,8 @@ fn in_networks(a: &mut App, line: Option<&str>) {
     }
 }
 
-/// The networks and the collections are named in smaller letters than the menus: the pointer
-/// beside them is theirs.
+/// The networks, the collections and the found games are named in smaller letters than the
+/// menus: the pointer beside them is theirs.
 #[test]
 fn the_lists_in_small_letters_wear_their_own_pointer() {
     in_every_look(|look| {
@@ -923,6 +935,23 @@ fn the_lists_in_small_letters_wear_their_own_pointer() {
             legends: None,
         });
         points(&a, "collections", NAME_POINTER);
+
+        let (_d, mut a) = booted_with(look, &FOUND);
+        let _faces = dress(&mut a);
+        look_for_q(&mut a);
+        let line = slot_ui::NetLine {
+            label: pair,
+            cuts: Default::default(),
+            value: None,
+            lock: false,
+            bars: None,
+        };
+        a.set_search_faces(slot::search::Faces {
+            lines: vec![line; FOUND.len()],
+            count: FOUND.len(),
+            ..Default::default()
+        });
+        points(&a, "found games", NAME_POINTER);
         wrong
     });
 }
@@ -1028,6 +1057,11 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             open_at(a, &[Q::General, Q::AutoCollections]);
             press(a, Btn::A);
         })),
+        ("the found games", 2, {
+            let (d, mut a) = booted_with(look, &FOUND);
+            look_for_q(&mut a);
+            (d, a)
+        }),
         ("the update's offer", 2, on_shelf(look, |a| updating(a, offer()))),
         ("about", 2, on_shelf(look, |a| {
             open_at(a, &[Q::System, Q::About]);
@@ -1094,6 +1128,123 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             (d, a)
         }),
     ]
+}
+
+/// Eighty letters, then more rows than a screen shows.
+const FOUND: [&str; 9] = [
+    "Q Un titre de quatre-vingts lettres bien trop long pour tenir en une ligne encore (Europe)",
+    "Q Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww (USA)",
+    "Q 3",
+    "Q 4",
+    "Q 5",
+    "Q 6",
+    "Q 7",
+    "Q 8",
+    "Q 9",
+];
+
+/// The key the keyboard opens on.
+fn look_for_q(a: &mut App) {
+    open_at(a, &[QuickRow::Search]);
+    press(a, Btn::A);
+    press(a, Btn::A);
+    press(a, Btn::Start);
+    common::wait_for_search(a);
+    assert_eq!(a.search().place(), Some((FOUND.len(), 0)));
+}
+
+#[test]
+fn the_found_games_keep_to_their_rows() {
+    in_every_look(|look| {
+        let mut wrong = Vec::new();
+        let (_d, mut a) = booted_with(look, &FOUND);
+        look_for_q(&mut a);
+        let mut faces = Faces::default();
+        menu_faces(&mut a, &mut faces);
+        let room = slot_ui::result_room(a.canvas());
+        let lines = a.search().rows(0, FOUND.len());
+        let lines = lines.iter().map(|row| slot_ui::NetLine {
+            label: [false, true].map(|lit| {
+                let face = slot_ui::result_row_face(&row.title, &row.place, room, lit);
+                let (w, h) = (face.w, face.h);
+                (faces.up(&row.title, face), w, h)
+            }),
+            cuts: Default::default(),
+            value: None,
+            lock: false,
+            bars: None,
+        });
+        let faces_now = slot::search::Faces {
+            lines: lines.collect(),
+            count: FOUND.len(),
+            ..Default::default()
+        };
+        a.set_search_faces(faces_now);
+        for at in 0..FOUND.len() {
+            assert_eq!(a.search().place(), Some((FOUND.len(), at)));
+            let inks = faces.drawn(&a);
+            assert_eq!(inks.len(), slot_ui::visible_rows(a.canvas()), "{look:?}");
+            let mut found = overflows(&inks, look, None);
+            for i in &inks {
+                if i.scale != 1.0 {
+                    found.push(format!("drawn at {} times its size: {i:?}", i.scale));
+                }
+                if i.right > look.w as f32 - slot_ui::QUICK_EDGE || i.bottom > 480.0 - MOUTH_H {
+                    found.push(format!("past the list's edge: {i:?}"));
+                }
+            }
+            wrong.extend(found.into_iter().map(|e| format!("row {at}: {e}")));
+            press(&mut a, Btn::Down);
+        }
+        wrong
+    });
+}
+
+/// The whole first page, under the battery and the clock and over the footer.
+#[test]
+fn the_menu_shows_its_seven_rows_at_once() {
+    in_every_look(|look| {
+        let (_d, mut a) = booted(look);
+        let mut faces = Faces::default();
+        menu_faces(&mut a, &mut faces);
+        let mut labels = vec![[(TexId::from_raw(1), 200, 40); 2]; QuickRow::ALL.len()];
+        for row in QuickRow::MAIN {
+            labels[row.index()] = [false, true].map(|lit| {
+                let face = slot_ui::quick_label_face(row, lit);
+                let (w, h) = (face.w, face.h);
+                (faces.up(format!("{row:?}"), face), w, h)
+            });
+        }
+        let id = TexId::from_raw;
+        a.set_quick_menu_faces(QuickMenuFaces {
+            labels,
+            label_cuts: Vec::new(),
+            pointer: (id(POINTER), 32, 48),
+            values: vec![[(id(3), 60, 40); 2]; QuickValue::ALL.len()],
+            legend: [(id(3), 60); 8],
+            legend_light: [(id(3), 60); 8],
+            descriptions: [(id(4), 300, 44); 2],
+            language_heading: (id(7), 200, 40),
+            name_pointer: (id(NAME_POINTER), 32, 48),
+        });
+        let mut clock = 0;
+        let word = slot_ui::hud_word("88:88 PM", [255; 3]);
+        let w = word.w;
+        let word = faces.up("clock", word);
+        a.set_shelf_clock_face(word, w);
+        open_at(&mut a, &[QuickRow::Search]);
+        let mut wrong = Vec::new();
+        for _ in QuickRow::MAIN {
+            let inks = faces.drawn(&a);
+            clock += inks.iter().filter(|i| i.name == "clock").count();
+            assert_eq!(inks.len(), QuickRow::MAIN.len() + 1, "{look:?}: {inks:?}");
+            wrong.extend(overflows(&inks, look, None));
+            wrong.extend(inks.iter().filter(|i| i.bottom > 480.0 - MOUTH_H).map(|i| format!("over the bar: {i:?}")));
+            press(&mut a, Btn::Down);
+        }
+        assert_eq!(clock, QuickRow::MAIN.len());
+        wrong
+    });
 }
 
 #[test]
