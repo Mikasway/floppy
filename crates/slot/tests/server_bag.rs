@@ -268,6 +268,34 @@ fn a_bag_stopped_half_way_says_where() {
     assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"old");
 }
 
+/// A bag looks at a whole game, then writes it: a save moved meanwhile to a name still to be
+/// written would be replaced without a copy. The move waits, and finds the name taken.
+#[test]
+fn a_save_moved_into_a_game_being_unpacked_is_not_lost() {
+    const MINE: &str = "Saves/PORTS/other/mine";
+    let (to, s) = card(&[(MINE, b"mine")]);
+    let names: Vec<String> = (0..250).map(|i| format!("Saves/PORTS/x/{i:03}")).collect();
+    let mut files: Vec<(&str, &[u8])> = vec![MANIFEST];
+    files.extend(names.iter().map(|name| (name.as_str(), &b"bag"[..])));
+    let (status, seen) = call(&s, "POST /api/bag", &zip_of(&files));
+    assert_eq!(status, 200, "{seen}");
+    let at = |path: &str| to.path().join(path);
+    let last = names.last().unwrap();
+    let ((status, done), moved) = std::thread::scope(|scope| {
+        let unpacked = scope.spawn(|| apply(&s, &seen));
+        while !at(&names[0]).exists() && !unpacked.is_finished() {
+            std::thread::yield_now();
+        }
+        let body = serde_json::json!({ "to": last }).to_string();
+        let moved = call(&s, &format!("PATCH /api/fs/card/{MINE}"), body.as_bytes());
+        (unpacked.join().unwrap(), moved)
+    });
+    assert_eq!(status, 200, "{done}");
+    assert_eq!(moved.0, 409, "{}", moved.1);
+    assert_eq!(std::fs::read(at(MINE)).unwrap(), b"mine");
+    assert_eq!(std::fs::read(at(last)).unwrap(), b"bag");
+}
+
 #[test]
 fn a_bag_waits_until_it_is_thrown_away_or_the_page_closes() {
     let (d, s) = card(&[]);
