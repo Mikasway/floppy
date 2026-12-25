@@ -331,6 +331,8 @@ fn games_of(
     let mut unpacked = HashSet::new();
     let mut witnesses = Witnesses::default();
     for (n, game) in here.iter().enumerate() {
+        // What a playlist names has no length: it is kept for one at a time.
+        asked.seen.borrow_mut().clear();
         if platform.extensions().contains(&"m3u") {
             match crate::m3u::discs_of(asked, &dir, &game.rom) {
                 Ok(listed) => discs.extend(listed),

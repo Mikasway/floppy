@@ -368,6 +368,35 @@ fn many(kind: &str, n: usize, bytes: &[u8]) -> tempfile::TempDir {
     )
 }
 
+/// A playlist can name a disc sixty thousand letters long: its name is not kept for the next one.
+#[test]
+fn the_playlists_of_a_console_are_remembered_one_at_a_time() {
+    let card = many("m3u", 5, b"gone.chd\n");
+    let reads = Reads {
+        stat: &|path| std::fs::metadata(path),
+        list: &|path| Ok(Box::new(std::fs::read_dir(path)?)),
+        open: &|path| Ok(Box::new(File::open(path)?)),
+        real: &|path| path.canonicalize(),
+    };
+    let asked = Asked {
+        reads: &reads,
+        stop: &AtomicBool::new(false),
+        root: card.path(),
+        real: card.path().canonicalize().unwrap(),
+        silent: Cell::default(),
+        seen: RefCell::default(),
+        served: Files::new(LIMITS.files),
+        broken: Files::new(LIMITS.files),
+        doubt: Cell::default(),
+    };
+    let mut games = Vec::new();
+    let shown = Visibility::default();
+    games_of(&asked, LIMITS.entries, card.path(), Platform::Ps1, &shown, &mut games).unwrap();
+    assert_eq!(games.len(), 5);
+    // The last playlist and the disc it names.
+    assert_eq!(asked.seen.borrow().len(), 2);
+}
+
 #[test]
 fn each_limit_holds_and_says_so() {
     let checked = |kind, n, bytes| {
@@ -925,8 +954,8 @@ fn no_more_is_asked_of_a_card_in_doubt_than_it_takes() {
     assert!(!dead);
     assert_eq!(times(&opened, "A.m3u"), 3, "shelf, check, witness: {opened:?}");
 
-    // What a playlist names is remembered no longer than the playlist is looked at: for the
-    // shelf once, then for each of the two.
+    // What a playlist names is remembered no longer than the playlist is looked at: for each of
+    // the two, for the shelf then for the check.
     let files: [(&str, &[u8]); 3] = [
         ("Games/PS1/M.chd", &disc),
         ("Games/PS1/P.m3u", b"gone.chd\n"),
@@ -935,7 +964,7 @@ fn no_more_is_asked_of_a_card_in_doubt_than_it_takes() {
     let (dead, seen) =
         asked(&files, Ask::Stat, &|ask, path| ask == Ask::Read && path.ends_with("M.chd"));
     assert!(dead);
-    assert_eq!(times(&seen, "gone.chd"), 1 + 2);
+    assert_eq!(times(&seen, "gone.chd"), 2 + 2);
 }
 
 /// Taken away once its games are listed: the first that is gone is enough to know.
