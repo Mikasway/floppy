@@ -1,7 +1,9 @@
 //! The games two consoles played each on its own: which of the two saves to go on with is the
 //! player's to say. A sync puts the newer in place and notes here, on the console whose save it
-//! replaced, where the other went. Nothing is asked by this module, and nothing is put back.
+//! replaced, where the other went. Nothing is asked by this module; [`settle`] does as the
+//! player says.
 
+pub mod settle;
 pub mod store;
 
 use std::io::ErrorKind;
@@ -113,6 +115,22 @@ pub(crate) fn drop_if_same(root: &Path, game: &str) {
     let note = store::load(root).into_iter().find(|c| c.game == game);
     if note.is_some_and(|choice| matches!(worth_asking(root, &choice), Ok(false))) {
         retire(root, game);
+    }
+}
+
+/// The player put a save at `path` in another way, the page or a bag: that is the answer, and a
+/// newer one. For who holds [`exclusive`].
+pub fn forget_path(root: &Path, path: &str) {
+    let game = game_of(path);
+    let stem = |file: &str| save_stem(&file.to_ascii_lowercase()).map(str::to_string);
+    for choice in store::load(root) {
+        let same_file = stem(path).is_some() && stem(path) == stem(&choice.game);
+        let same_game = game
+            .as_ref()
+            .is_some_and(|g| g.eq_ignore_ascii_case(&choice.game));
+        if same_file || same_game {
+            retire(root, &choice.game);
+        }
     }
 }
 

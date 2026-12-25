@@ -433,3 +433,42 @@ fn only_the_bag_that_was_looked_at_is_unpacked() {
     assert_eq!(status, 200, "{v}");
     assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"second");
 }
+
+/// Notes a choice waiting for the save at `path`, with the copy it is about.
+fn waits(root: &Path, path: &str) {
+    use slot::save_choice::{store, Aside, Choice};
+    let copy = format!("Backups/sync/2026-12-25/{path}");
+    std::fs::create_dir_all(root.join(&copy).parent().unwrap()).unwrap();
+    std::fs::write(root.join(&copy), b"from here").unwrap();
+    let mut all = store::load(root);
+    all.push(Choice {
+        game: path.to_string(),
+        from: "bbbb0002".to_string(),
+        files: vec![Aside {
+            path: path.to_string(),
+            copy,
+        }],
+        ..Choice::default()
+    });
+    store::save(root, &all).unwrap();
+}
+
+fn waiting(root: &Path) -> Vec<String> {
+    let all = slot::save_choice::store::load(root);
+    all.into_iter().map(|c| c.game).collect()
+}
+
+#[test]
+fn a_bag_answers_the_choice_of_the_games_it_brings_and_no_other() {
+    let beta = "Saves/GBA/Beta.sav";
+    let (d, s) = card(&[(SAV, b"in place"), (beta, b"in place")]);
+    waits(d.path(), SAV);
+    waits(d.path(), beta);
+    let bag = zip_of(&[MANIFEST, (SAV, b"from the bag")]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(waiting(d.path()).len(), 2, "only looked at");
+    let (status, done) = apply(&s, &seen);
+    assert_eq!(status, 200, "{done}");
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"from the bag");
+    assert_eq!(waiting(d.path()), [beta]);
+}

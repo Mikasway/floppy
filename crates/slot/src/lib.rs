@@ -89,6 +89,7 @@ pub mod root;
 pub mod rzip;
 pub mod save_backup;
 pub mod save_choice;
+mod save_place;
 pub mod save_shelter;
 pub mod screen;
 pub mod server;

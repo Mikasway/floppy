@@ -741,6 +741,9 @@ fn put_game(root: &Path, archive: &mut Archive, saves: &[Step]) -> Result<usize,
     for old in kept {
         purge(root, WEB, &old);
     }
+    for (_, path, _) in &begun.written {
+        crate::save_choice::forget_path(root, path);
+    }
     Ok(begun.written.len())
 }
 

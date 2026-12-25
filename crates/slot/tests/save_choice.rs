@@ -2,7 +2,8 @@
 //! player to choose at the next launch of that game.
 
 use slot::save_backup;
-use slot::save_choice::{pending, store, Choice};
+use slot::save_choice::settle::{settle, Pick};
+use slot::save_choice::{forget_path, pending, store, Choice};
 use slot::sync::conf::SyncConf;
 use slot::sync::session::{self, Failure};
 use slot::sync::{files, proto};
@@ -477,4 +478,159 @@ fn an_older_console_that_calls_changes_nothing_to_it() {
     assert_eq!(line(), "OK");
     server.join().unwrap().unwrap();
     assert_eq!(b.kept(&one_note(&b))[0].1, b"loser");
+}
+
+// ------------------------------------------------------------------- what the player chose
+
+const SLOT2: &str = "Saves/PSP/SAVEDATA/ULES00001SLOT2/DATA.BIN";
+
+#[test]
+fn the_save_of_here_comes_back_and_goes_to_the_other_console() {
+    for a_loses in [true, false] {
+        let (a, b) = two();
+        let (loser, winner) = if a_loses { (&a, &b) } else { (&b, &a) };
+        both_played(loser, winner);
+        sync(&a, &b).unwrap();
+        settle(loser.root(), EMERALD, Pick::Mine).unwrap();
+        assert_eq!(loser.read(EMERALD), b"loser");
+        assert!(loser.notes().is_empty());
+        let restored = save_backup::RESTORE;
+        assert_eq!(copy_of_today(loser, restored, EMERALD), b"winner");
+        let out = sync(&a, &b).unwrap();
+        assert_eq!(out.conflicts, 0);
+        for c in [&a, &b] {
+            assert_eq!(c.read(EMERALD), b"loser");
+            assert!(c.notes().is_empty(), "chosen once, asked nowhere");
+        }
+        assert_eq!(copy_of_today(winner, files::BACKUPS, EMERALD), b"winner");
+    }
+}
+
+fn copy_of_today(c: &Console, under: &str, path: &str) -> Vec<u8> {
+    let copy = Path::new(under).join(files::day(now())).join(path);
+    c.read(copy.to_str().unwrap())
+}
+
+#[test]
+fn the_save_in_place_stays_when_it_is_chosen() {
+    let (a, b) = two();
+    both_played(&a, &b);
+    sync(&a, &b).unwrap();
+    let choice = one_note(&a);
+    settle(a.root(), EMERALD, Pick::InPlace).unwrap();
+    assert_eq!(a.read(EMERALD), b"winner");
+    assert!(a.notes().is_empty());
+    assert_eq!(a.kept(&choice)[0].1, b"loser");
+}
+
+#[test]
+fn the_resume_state_comes_back_with_its_save() {
+    let (a, b) = two();
+    both_played(&a, &b);
+    let ring = |core| StateRing::new(a.root(), Platform::Gba, core, "Emerald");
+    ring(Core::Mgba).write_resume(b"mine").unwrap();
+    sync(&a, &b).unwrap();
+    // Played since, from the other save, on another core too.
+    ring(Core::Mgba).write_resume(b"theirs").unwrap();
+    ring(Core::Gpsp).write_resume(b"theirs").unwrap();
+    settle(a.root(), EMERALD, Pick::Mine).unwrap();
+    let resume = |core| ring(core).read_resume().unwrap();
+    assert_eq!(resume(Core::Mgba).as_deref(), Some(&b"mine"[..]));
+    assert_eq!(resume(Core::Gpsp), None, "it would undo the save");
+    let theirs = "States/GBA/mgba/Emerald/resume.state";
+    assert_eq!(copy_of_today(&a, save_backup::RESTORE, theirs), b"theirs");
+}
+
+/// A PSP game of two folders, both lost by the first console.
+fn psp_lost() -> (Console, Console) {
+    let (a, b) = two();
+    let t = now() - 1000;
+    for path in [DATA, PARAM, SLOT2] {
+        a.write(path, b"loser", t);
+        b.write(path, b"winner", t + 10);
+    }
+    sync(&a, &b).unwrap();
+    (a, b)
+}
+
+#[test]
+fn a_folder_that_does_not_all_come_back_is_left_as_it_was() {
+    let (a, _b) = psp_lost();
+    let choice = one_note(&a);
+    // The last file has nowhere to go: a file is where its folder was.
+    let dir = a.root().join(SLOT2).parent().unwrap().to_path_buf();
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, b"").unwrap();
+    assert!(settle(a.root(), &choice.game, Pick::Mine).is_err());
+    assert_eq!(a.read(DATA), b"winner");
+    assert_eq!(a.read(PARAM), b"winner");
+    assert_eq!(one_note(&a), choice);
+    std::fs::remove_file(&dir).unwrap();
+    settle(a.root(), &choice.game, Pick::Mine).unwrap();
+    for path in [DATA, PARAM, SLOT2] {
+        assert_eq!(a.read(path), b"loser");
+    }
+}
+
+#[test]
+fn a_save_coming_back_when_the_console_went_off_is_ended_at_the_start() {
+    let (a, _b) = psp_lost();
+    let mut choice = one_note(&a);
+    choice.back = true;
+    store::save(a.root(), &[choice]).unwrap();
+    a.write(DATA, b"loser", now());
+    slot::root::ensure(a.root());
+    for path in [DATA, PARAM, SLOT2] {
+        assert_eq!(a.read(path), b"loser");
+    }
+    assert!(a.notes().is_empty());
+    // Once: what is played after is not touched.
+    a.write(DATA, b"played on", now());
+    slot::root::ensure(a.root());
+    assert_eq!(a.read(DATA), b"played on");
+}
+
+#[test]
+fn a_choice_only_waiting_is_not_made_at_the_start() {
+    let (a, _b) = psp_lost();
+    let choice = one_note(&a);
+    slot::root::ensure(a.root());
+    assert_eq!(a.read(DATA), b"winner");
+    assert_eq!(one_note(&a), choice);
+}
+
+/// The game reads the `.sav` first: a `.srm` put back beside it would not be seen.
+#[test]
+fn a_save_comes_back_where_the_game_reads_it() {
+    let srm = "Saves/GBA/Emerald.srm";
+    let (a, b) = two();
+    a.write(srm, b"loser", now() - 1000);
+    b.write(srm, b"winner", now() - 900);
+    sync(&a, &b).unwrap();
+    a.write(EMERALD, b"played since", now());
+    settle(a.root(), srm, Pick::Mine).unwrap();
+    assert_eq!(a.read(EMERALD), b"loser");
+}
+
+#[test]
+fn a_save_put_there_since_is_the_choice() {
+    let (a, b) = two();
+    let ruby = "Saves/GBA/Ruby.srm";
+    for path in [EMERALD, DATA, ruby] {
+        a.write(path, b"loser", now() - 1000);
+        b.write(path, b"winner", now() - 900);
+    }
+    sync(&a, &b).unwrap();
+    assert_eq!(a.notes().len(), 3);
+    let games = || -> Vec<String> { a.notes().into_iter().map(|c| c.game).collect() };
+    forget_path(a.root(), "Saves/GBA/Other.sav");
+    forget_path(a.root(), "States/GBA/mgba/Emerald/resume.state");
+    assert_eq!(a.notes().len(), 3);
+    // The other name of the same save, and any file of the game.
+    forget_path(a.root(), "Saves/GBA/Ruby.sav");
+    assert!(!games().contains(&ruby.to_string()));
+    forget_path(a.root(), PARAM);
+    assert_eq!(games(), [EMERALD]);
+    forget_path(a.root(), EMERALD);
+    assert!(a.notes().is_empty());
 }
