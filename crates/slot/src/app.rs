@@ -3255,6 +3255,7 @@ impl App {
                         self.hud.toast(Toast::SyncFailed, now);
                     }
                 }
+                SyncEvent::Lists => self.reload_synced(),
                 SyncEvent::Peers(peers) => {
                     self.sync_peers = peers;
                     self.reseat_sync_cursor();

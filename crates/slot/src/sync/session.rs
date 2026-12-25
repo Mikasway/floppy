@@ -12,7 +12,7 @@
 //! caller: FORGET <list>                   called: OK  or NO (not a list, or an older version)
 //! caller: BASE [<list>...]                called: OK   (both note the card as the last sync,
 //!                                         less the lists left out of it)
-//! caller: BYE
+//! caller: BYE                             (the only end of a sync that is done)
 //! ```
 //!
 //! In a LIST, a sha of 64 zeros names a list (favorites, finished) that is there and cannot be
@@ -154,6 +154,18 @@ pub fn call(
     conf: &SyncConf,
     called: &str,
 ) -> Result<Outcome, Failure> {
+    let mut out = Outcome::default();
+    call_into(stream, root, conf, called, &mut out).map(|()| out)
+}
+
+/// [`call`], that says in `out` what was done here even when the sync fails.
+pub(super) fn call_into(
+    stream: TcpStream,
+    root: &Path,
+    conf: &SyncConf,
+    called: &str,
+    out: &mut Outcome,
+) -> Result<(), Failure> {
     let key = group(conf)?;
     let mut wire = Wire::new(stream)?;
     let mine = proto::random::<16>();
@@ -181,10 +193,7 @@ pub fn call(
         return Err(Failure::Stranger);
     }
     let peer = peer.to_string();
-    let mut out = Outcome {
-        peer: peer.clone(),
-        ..Outcome::default()
-    };
+    out.peer = peer.clone();
 
     wire.say("LIST")?;
     let mut theirs = Manifest::new();
@@ -352,7 +361,7 @@ pub fn call(
     left_out.extend(saves.iter().map(|save| save.as_str()));
     files::write_base(root, &peer, &left_out)?;
     let _ = wire.say("BYE");
-    Ok(out)
+    Ok(())
 }
 
 fn now_secs() -> u64 {
@@ -425,6 +434,18 @@ pub fn answer(
     conf: &SyncConf,
     busy: bool,
 ) -> Result<Outcome, Failure> {
+    let mut out = Outcome::default();
+    answer_into(stream, root, conf, busy, &mut out).map(|()| out)
+}
+
+/// [`answer`], that says in `out` what was done here even when the sync fails.
+pub(super) fn answer_into(
+    stream: TcpStream,
+    root: &Path,
+    conf: &SyncConf,
+    busy: bool,
+    out: &mut Outcome,
+) -> Result<(), Failure> {
     let key = group(conf)?;
     let mut wire = Wire::new(stream)?;
     let first = wire.line()?;
@@ -455,17 +476,11 @@ pub fn answer(
         return Err(Failure::Stranger);
     }
     wire.say("GO")?;
-    let mut out = Outcome {
-        peer: peer.to_string(),
-        ..Outcome::default()
-    };
+    out.peer = peer.to_string();
     let mut unread: Vec<String> = Vec::new();
     loop {
-        let line = match wire.line() {
-            Ok(l) => l,
-            Err(Failure::Garbled) => return Ok(out),
-            Err(e) => return Err(e),
-        };
+        // The link ending is no BYE: the caller gave up, and does not say so.
+        let line = wire.line()?;
         let (verb, rest) = line.split_once(' ').unwrap_or((line.as_str(), ""));
         match verb {
             "LIST" => {
@@ -544,7 +559,7 @@ pub fn answer(
                 files::write_base(root, peer, &left_out)?;
                 wire.say("OK")?;
             }
-            "BYE" => return Ok(out),
+            "BYE" => return Ok(()),
             _ => wire.say("NO")?,
         }
     }
