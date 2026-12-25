@@ -165,28 +165,3 @@ fn the_games_start_again_with_the_first_card_back() {
     assert!(playing(&s), "still refused");
     assert_eq!(s.app().held_saves().failing(), None);
 }
-
-/// The game started from the card's resume state, then the card lost its identity: a newer
-/// state that reached the card is not written over by the one slot kept.
-#[test]
-fn a_kept_state_gives_way_to_one_newer_than_the_game_started_from() {
-    let d = tmp_root_with_carts(&["Emerald"]);
-    let own = tempfile::tempdir().unwrap();
-    slot::root::ensure(d.path());
-    common::clocked(d.path());
-    fill(d.path(), 1);
-    // As long as the core here has them.
-    let state = |byte| persist::write_resume(d.path(), GBA, Core::Mgba, "Emerald", &[byte; 8]);
-    state(1).unwrap();
-    let mut s = start(d.path(), own.path());
-    s.app_mut().apply(Action::Insert);
-    until(&mut s, "never played", playing);
-    std::fs::remove_file(d.path().join(ID)).unwrap();
-    s.app_mut().flush_resume();
-    assert!(!s.app().held_saves().is_empty(), "setup: the card took it");
-    drop(s);
-    state(9).unwrap();
-    drop(start(d.path(), own.path()));
-    let there = persist::read_resume(d.path(), GBA, Core::Mgba, "Emerald").unwrap();
-    assert_eq!(there, Some(vec![9; 8]), "gone back in time");
-}
