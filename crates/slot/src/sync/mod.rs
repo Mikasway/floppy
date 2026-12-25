@@ -13,6 +13,7 @@ pub mod conf;
 pub mod files;
 pub mod proto;
 pub mod session;
+pub mod whole;
 
 use conf::{Peer, SyncConf};
 use proto::{MAGIC, PORT};
