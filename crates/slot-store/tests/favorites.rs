@@ -112,3 +112,60 @@ fn nothing_hearted_writes_no_favorites_file() {
     write_slot_state(d.path(), &clocked()).unwrap();
     assert!(!d.path().join("Config/favorites.txt").exists());
 }
+
+#[test]
+fn a_game_that_came_on_the_card_stays_whatever_the_player_changes_next() {
+    let d = tmp_root();
+    write_slot_state(d.path(), &clocked()).unwrap();
+    let mut memory = read_slot_state(d.path());
+    memory.toggle_favorite(Platform::Gba, "Emerald");
+    // As the shelf does: another thread writes a copy.
+    write_slot_state(d.path(), &memory.clone()).unwrap();
+    let list = d.path().join("Config").join("favorites.txt");
+    std::fs::write(&list, "gba/Emerald\ngb/Tetris\n").unwrap();
+    memory.toggle_favorite(Platform::Gba, "Fusion");
+    write_slot_state(d.path(), &memory.clone()).unwrap();
+    memory.toggle_favorite(Platform::Gba, "Emerald");
+    write_slot_state(d.path(), &memory).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&list).unwrap(),
+        "gba/Fusion\ngb/Tetris\n"
+    );
+}
+
+#[test]
+fn a_game_taken_off_on_both_sides_can_come_again() {
+    let d = tmp_root();
+    let list = d.path().join("Config").join("favorites.txt");
+    let mut memory = clocked();
+    memory.toggle_favorite(Platform::Gba, "Emerald");
+    write_slot_state(d.path(), &memory).unwrap();
+    let mut memory = read_slot_state(d.path());
+    std::fs::write(&list, "").unwrap();
+    memory.toggle_favorite(Platform::Gba, "Emerald");
+    // Nothing to write, but both agree from here.
+    write_slot_state(d.path(), &memory).unwrap();
+    std::fs::write(&list, "gba/Emerald\n").unwrap();
+    write_slot_state(d.path(), &memory).unwrap();
+    assert_eq!(std::fs::read_to_string(&list).unwrap(), "gba/Emerald\n");
+}
+
+#[test]
+fn a_mark_the_card_refused_is_still_to_be_written() {
+    let d = tmp_root();
+    let list = d.path().join("Config").join("favorites.txt");
+    write_slot_state(d.path(), &clocked()).unwrap();
+    let mut memory = read_slot_state(d.path());
+    memory.toggle_favorite(Platform::Gba, "Emerald");
+    // With it, a name that makes the list too long to be written.
+    let long = "x".repeat(slot_store::LIST_MAX as usize);
+    memory.toggle_favorite(Platform::Gba, &long);
+    assert!(write_slot_state(d.path(), &memory).is_err());
+    memory.toggle_favorite(Platform::Gba, &long);
+    std::fs::write(&list, "gb/Tetris\n").unwrap();
+    write_slot_state(d.path(), &memory).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&list).unwrap(),
+        "gba/Emerald\ngb/Tetris\n"
+    );
+}
