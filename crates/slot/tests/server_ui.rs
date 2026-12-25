@@ -652,9 +652,9 @@ fn a_reload_that_fails_after_a_sync_empties_no_list() {
 
 // ------------------------------------- what the player set for one game, after the page
 
-const RENAME: (&str, &str) = ("POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba", "");
+const RENAME_EMERALD: (&str, &str) = ("POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba", "");
 const MOVE: (&str, &str) = ("PATCH /api/roms/GBA/Emerald.gba", "{\"to\":\"GBA/Zeta.gba\"}");
-const PURGE: (&str, &str) = ("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba", "");
+const PURGE_EMERALD: (&str, &str) = ("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba", "");
 
 /// Whether the game wears what was set for Emerald, as the app or its next launch sees it.
 type Wears = fn(&TempDir, &mut App, &str) -> bool;
@@ -738,7 +738,7 @@ fn follows(setting: Setting, change: (&str, &str), expected: &str) {
 }
 
 fn goes_away(setting: Setting, expected: &str) {
-    let (closed, booted, left) = worn_after(setting, PURGE, "Emerald");
+    let (closed, booted, left) = worn_after(setting, PURGE_EMERALD, "Emerald");
     let clean = !closed && !booted && !left.contains("Emerald");
     assert!(clean, "{expected} (closed {closed}, booted {booted}, card {left:?})");
 }
@@ -757,7 +757,7 @@ fn renamed_a_hidden_game_stays_hidden_from_a_child() {
     a.unlock_kid_mode();
     a.set_server_net(net(&[free_port()]));
     open(&mut a);
-    let answer = ask(&mut a, RENAME.0, &[]);
+    let answer = ask(&mut a, RENAME_EMERALD.0, &[]);
     assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
     press(&mut a, Btn::B);
     until(&mut a, |a| !a.server_open());
@@ -771,22 +771,22 @@ fn renamed_a_hidden_game_stays_hidden_from_a_child() {
 
 #[test]
 fn renamed_a_hidden_game_stays_hidden() {
-    follows(HIDDEN, RENAME, "a hidden game renamed by the page stays hidden");
+    follows(HIDDEN, RENAME_EMERALD, "a hidden game renamed by the page stays hidden");
 }
 
 #[test]
 fn renamed_a_game_keeps_its_filter() {
-    follows(FILTER, RENAME, "a game renamed by the page keeps its own filter");
+    follows(FILTER, RENAME_EMERALD, "a game renamed by the page keeps its own filter");
 }
 
 #[test]
 fn renamed_a_game_keeps_its_core() {
-    follows(CORE, RENAME, "a game renamed by the page keeps the core picked for it");
+    follows(CORE, RENAME_EMERALD, "a game renamed by the page keeps the core picked for it");
 }
 
 #[test]
 fn renamed_a_game_keeps_its_picture() {
-    follows(STRETCHED, RENAME, "a game renamed by the page keeps its stretched picture");
+    follows(STRETCHED, RENAME_EMERALD, "a game renamed by the page keeps its stretched picture");
 }
 
 #[test]
