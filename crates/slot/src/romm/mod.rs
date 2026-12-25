@@ -3,11 +3,14 @@ pub mod conf;
 pub mod gifts;
 pub mod install;
 pub mod jobs;
+pub mod platforms;
 pub mod qr;
 pub mod socket;
+mod zip_list;
 
 pub use api::{
     http_api, version_ok, Api, ApiError, Cancel, Install, Outcome, Pending, Poll, RomFile, RomInfo,
+    Room,
 };
 pub use conf::{Protocol, RommConf, ROMM_CONF};
 pub use gifts::{Gifts, GIFTS};

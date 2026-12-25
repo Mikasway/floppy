@@ -84,6 +84,7 @@ impl Api for Fake {
         _name: &str,
         _file_ids: &[u64],
         _to: &std::path::Path,
+        _room: &slot::romm::Room,
         _cancel: &slot::romm::Cancel,
     ) -> Result<(), ApiError> {
         Ok(())
