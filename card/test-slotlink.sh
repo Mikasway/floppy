@@ -426,52 +426,52 @@ for verb in "bt up" "bt down"; do
 	done
 done
 
-# Bounds are in seconds, also where sleep takes whole ones only.
+# Bounds are in seconds, also where sleep takes whole ones only. What is looked at is how many of those
+# the script took, not how long it was: a busy machine makes each longer, never more of them for a bound
+# read on a clock, and one counted in rounds takes four times more. A command that is not over at once
+# costs one, so each limit leaves room for those on the way.
 whole() {
 	make_fake sleep "$TMP/sleep.log" '[ "$1" != 0.25 ] || exit 1' "exec $REAL_SLEEP \"\$@\""
+	: > "$TMP/sleep.log"
 }
+naps() { grep -cx 1 "$TMP/sleep.log" || true; }
 REAL_SLEEP=$(command -v sleep)
 reset yes
 run absent wifi start "$TMP/wifi.conf" >/dev/null
 make_fake ip "$TMP/ip.log" 'case "$*" in *flush*) exec sleep 25 ;; esac'
 whole
-t0=$(date +%s)
 run absent wifi stop || true
-t1=$(date +%s)
-[ $((t1 - t0)) -lt 8 ] || fail "wifi stop took $((t1 - t0)) s with a sleep of whole seconds"
+[ "$(naps)" -lt 8 ] || fail "wifi stop took $(naps) naps with a sleep of whole seconds"
 reset yes
 real_supplicant
 whole
 make_fake wpa_cli "$TMP/cli.log" 'exit 1'
-t0=$(date +%s)
 run absent wifi start "$TMP/wifi.conf" >/dev/null || true
-t1=$(date +%s)
-[ $((t1 - t0)) -lt 10 ] || fail "wifi start waited $((t1 - t0)) s for an answer with a sleep of whole seconds"
+[ "$(naps)" -lt 14 ] || fail "wifi start took $(naps) naps to wait for an answer with a sleep of whole seconds"
 make_fake wpa_cli "$TMP/cli.log"
 cp "$TMP/there.pid" "$TMP/run/slotwpa.wlan0.pid"
 sed -i "s/^trap .*/trap '' TERM/; s/^	trap .*/	trap '' TERM/" "$TMP/bin/wpa_supplicant"
 kill -9 "$(cat "$TMP/there.pid")" 2>/dev/null || true
 rm -f "$TMP/there.pid"
 run absent wifi start "$TMP/wifi.conf" >/dev/null || true
-t0=$(date +%s)
+: > "$TMP/sleep.log"
 run absent wifi stop || true
-t1=$(date +%s)
+took=$(naps)
 gone "wifi stop left a supplicant that ignores TERM running"
-[ $((t1 - t0)) -lt 10 ] || fail "wifi stop took $((t1 - t0)) s for a supplicant that ignores TERM, with a sleep of whole seconds"
+[ "$took" -lt 8 ] || fail "wifi stop took $took naps for a supplicant that ignores TERM, with a sleep of whole seconds"
 reset yes
 rm -rf "$TMP/bt/hci0"
 whole
-t0=$(date +%s)
 run absent bt up || true
-t1=$(date +%s)
-[ $((t1 - t0)) -lt 10 ] || fail "bt up waited $((t1 - t0)) s for the controller with a sleep of whole seconds"
+[ "$(naps)" -lt 13 ] || fail "bt up took $(naps) naps to wait for the controller with a sleep of whole seconds"
 reset yes
 rm -rf "$TMP/net/wlan1"
 whole
-t0=$(date +%s)
+# The wait for wlan1 is short: counted from the last tool called before it, which always costs one.
+make_fake ip "$TMP/ip.log" "case \"\$*\" in *'wlan0 up'*) : > \"$TMP/sleep.log\"; sleep 0.5 ;; esac"
 run absent link host >/dev/null || true
-t1=$(date +%s)
-[ $((t1 - t0)) -lt 4 ] || fail "link host waited $((t1 - t0)) s for wlan1 with a sleep of whole seconds"
+grep -q "wlan0 up" "$TMP/ip.log" || fail "link host did not raise wlan0"
+[ "$(naps)" -lt 4 ] || fail "link host took $(naps) naps to wait for wlan1 with a sleep of whole seconds"
 
 # Killed, or told to stop, while the supplicant is on its way: it is not left to come up later.
 half() {
@@ -481,11 +481,16 @@ half() {
 	sed -i "s|^dir=|echo \$PPID > \"$TMP/asker\"; echo \$\$ > \"$TMP/half.pid\"; sleep ${half_for:-13}\n&|" "$TMP/bin/wpa_supplicant"
 	{ echo "ctrl_interface=$TMP/ctrl"; cat "$TMP/wifi.conf"; } > "$TMP/half.conf"
 	make_fake wpa_cli "$TMP/cli.log" 'exit 1'
+	# Before the script starts: a shell keeps the place of a program it already called.
+	${half_sleep:-:}
 	rm -f "$TMP/asker" "$TMP/half.pid"
 	run absent "$@" > /dev/null 2>&1 &
 	soon '[ -s "$TMP/half.pid" ]' || fail "$* never started a supplicant"
 }
 half_gone() {
+	# Killed, it may take a moment to be gone. Left alone, it stays for longer than this.
+	n=0
+	while kill -0 "$(cat "$TMP/half.pid")" 2>/dev/null && [ "$n" -lt 20 ]; do n=$((n + 1)); sleep 0.1; done
 	! kill -0 "$(cat "$TMP/half.pid")" 2>/dev/null || { fail "$1"; kill -9 "$(cat "$TMP/half.pid")"; }
 }
 for side in "host" "join 5180 02:11:22:33:44:55"; do
@@ -498,18 +503,16 @@ half wifi start "$TMP/half.conf"
 kill -9 "$(cat "$TMP/asker")"
 run absent wifi stop || true
 half_gone "wifi start killed on its way left a supplicant wifi stop did not find"
-half wifi start "$TMP/half.conf"
-whole
-t0=$(date +%s)
+half_sleep=whole half wifi start "$TMP/half.conf"
+: > "$TMP/sleep.log"
 kill "$(cat "$TMP/asker")"
 soon '! kill -0 "$(cat "$TMP/asker")" 2>/dev/null' || fail "wifi start told to stop still runs"
-t1=$(date +%s)
 half_gone "wifi start told to stop left its supplicant"
-[ $((t1 - t0)) -lt 8 ] || fail "wifi start took $((t1 - t0)) s to stop with a sleep of whole seconds"
+[ "$(naps)" -lt 10 ] || fail "wifi start took $(naps) naps to stop with a sleep of whole seconds"
 
 # It goes to the background, and has another number, while it is asked to stop.
 half_for=1 half wifi start "$TMP/half.conf"
-make_fake wpa_cli "$TMP/cli.log" 'sleep 2' 'exit 1'
+make_fake wpa_cli "$TMP/cli.log" "until [ -s \"$TMP/there.pid\" ]; do sleep 0.1; done" 'exit 1'
 kill -9 "$(cat "$TMP/asker")"
 run absent wifi stop || true
 [ -s "$TMP/there.pid" ] || fail "the supplicant did not go to the background while it was asked to stop"
