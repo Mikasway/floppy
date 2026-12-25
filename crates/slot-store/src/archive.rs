@@ -15,12 +15,18 @@ pub fn is_zip(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
 }
 
-/// A ROM a cartridge platform takes, outside the folders macOS and hidden files leave behind.
-fn is_rom_entry(name: &str) -> bool {
+/// An entry of the folder macOS adds to its zips, or a hidden file.
+pub fn is_left_behind(name: &str) -> bool {
     let file = name.rsplit('/').next().unwrap_or(name);
-    if name.starts_with("__MACOSX/") || file.starts_with('.') {
+    name.starts_with("__MACOSX/") || file.starts_with('.')
+}
+
+/// A ROM a cartridge platform takes, outside what [`is_left_behind`].
+fn is_rom_entry(name: &str) -> bool {
+    if is_left_behind(name) {
         return false;
     }
+    let file = name.rsplit('/').next().unwrap_or(name);
     Path::new(file)
         .extension()
         .and_then(|e| e.to_str())

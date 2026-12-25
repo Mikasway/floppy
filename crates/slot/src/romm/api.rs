@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use super::conf::RommConf;
-use super::install::MAX_GAME;
+use crate::server::RESERVE;
 use crate::update::CONNECT_TIMEOUT;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -54,6 +54,26 @@ pub struct RomInfo {
     pub platform_slug: String,
     pub fs_name: String,
     pub files: Vec<RomFile>,
+}
+
+/// What a download may take of the card.
+pub struct Room<'a> {
+    pub max: u64,
+    pub free: &'a dyn Fn() -> u64,
+}
+
+impl Room<'_> {
+    /// Refuses a file of `len` bytes that is too big, or whose `more` bytes still to write would
+    /// not leave the card its reserve.
+    pub fn check(&self, len: u64, more: u64) -> Result<(), ApiError> {
+        if len > self.max {
+            return Err(ApiError::TooBig);
+        }
+        if (self.free)() < more.saturating_add(RESERVE) {
+            return Err(ApiError::Write("no room".into()));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -113,6 +133,7 @@ pub trait Api: Send {
         name: &str,
         file_ids: &[u64],
         to: &Path,
+        room: &Room,
         cancel: &Cancel,
     ) -> Result<(), ApiError>;
     fn report(&self, id: &str, outcome: &Outcome) -> Result<(), ApiError>;
@@ -492,6 +513,7 @@ impl Api for HttpApi {
         name: &str,
         file_ids: &[u64],
         to: &Path,
+        room: &Room,
         cancel: &Cancel,
     ) -> Result<(), ApiError> {
         if cancel.is_set() {
@@ -504,8 +526,8 @@ impl Api for HttpApi {
             .get("content-length")
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<u64>().ok());
-        if expected.is_some_and(|len| len > MAX_GAME) {
-            return Err(ApiError::TooBig);
+        if let Some(len) = expected {
+            room.check(len, len)?;
         }
         let mut reader = reply.into_body().into_reader();
         let mut file = File::create(to).map_err(|e| ApiError::Write(e.to_string()))?;
@@ -526,8 +548,11 @@ impl Api for HttpApi {
                 break;
             }
             total += n as u64;
-            if total > MAX_GAME {
-                return Err(ApiError::TooBig);
+            match expected {
+                // The room was checked for the announced size only.
+                Some(len) if total > len => return Err(ApiError::Truncated),
+                Some(_) => {}
+                None => room.check(total, n as u64)?,
             }
             file.write_all(&buf[..n])
                 .map_err(|e| ApiError::Write(e.to_string()))?;
