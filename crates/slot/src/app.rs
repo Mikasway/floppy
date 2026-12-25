@@ -50,6 +50,7 @@ use crate::unwrap_scene::{unwrap_draws, UnwrapScene, UnwrapTextures};
 use crate::update::{
     no_update_jobs, Kind, Release, UpdateEvent, UpdateFail, UpdateJob, UpdateJobs,
 };
+use crate::unwritten_lists::UnwrittenLists;
 use crate::video_mode::{self, VideoMode};
 use crate::game_screen::{Framing, GameScreen, GameScreens};
 use slot_store::{
@@ -1053,6 +1054,8 @@ pub struct App {
     studio_applied: bool,
     studio: Option<crate::studio::Studio>,
     server: Option<ServerSession>,
+    /// What the card refused of the lists when the page opened.
+    unwritten_lists: Option<UnwrittenLists>,
     server_net: ServerNet,
     print_cues: Vec<Cue>,
     rescanned: bool,
@@ -1272,6 +1275,7 @@ impl App {
             studio_applied: false,
             studio: None,
             server: None,
+            unwritten_lists: None,
             server_net: ServerNet::default(),
             print_cues: Vec::new(),
             rescanned: false,
@@ -9006,9 +9010,10 @@ impl App {
         self.persist();
     }
 
-    fn persist(&self) {
+    /// False when the card refused it.
+    fn persist(&self) -> bool {
         let Some(root) = self.root.as_ref().filter(|_| self.server.is_none()) else {
-            return;
+            return true;
         };
         self.state_writer.flush();
         let written = write_slot_state(root, &self.state);
@@ -9016,6 +9021,7 @@ impl App {
             eprintln!("slot: slot.state: {e}");
         }
         self.card_writes.wrote("slot.state", &written);
+        written.is_ok()
     }
 
     fn persist_soon(&self) {
@@ -13747,7 +13753,9 @@ impl App {
             self.state.cart = None;
             self.state.cart_platform = None;
         }
-        self.persist();
+        let refused = !self.persist();
+        self.unwritten_lists =
+            refused.then(|| UnwrittenLists::between(&read_slot_state(&root), &self.state));
         crate::server::saves_held(&root, !self.held_saves.is_empty());
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
@@ -13791,6 +13799,13 @@ impl App {
             };
             crate::bag_reload::read_again(root, memory)
         });
+        if let Some(unwritten) = self.unwritten_lists.take() {
+            unwritten.put_back(&mut self.state, |game| {
+                let same = |c: &Cart| c.platform == game.platform && c.stem == game.stem;
+                rescan.as_ref().is_none_or(|r| r.carts.iter().any(same))
+            });
+            self.mark_hearts();
+        }
         if let Some(root) = &self.root {
             self.gifts = crate::romm::Gifts::load(root);
         }

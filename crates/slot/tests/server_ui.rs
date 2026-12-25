@@ -271,6 +271,7 @@ fn on_shelf_with_lists() -> (TempDir, App) {
     for name in ["recents.txt", "favorites.txt", "finished.txt"] {
         std::fs::write(d.path().join("Config").join(name), TWO_GAMES).unwrap();
     }
+    std::fs::write(d.path().join("Config/series.txt"), "Finished Games\n").unwrap();
     let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
     common::connect(&mut a);
     (d, a)
@@ -323,7 +324,7 @@ fn a_reload_that_fails_after_a_sync_empties_no_list() {
 }
 
 /// The three lists as the page leaves them on the card, and still so once it is closed.
-fn the_lists_outlive_the_page(line: &str, left: &str) {
+fn the_lists_outlive_the_page(line: &str, left: &str, shelf: &[&str]) {
     let (d, mut a) = on_shelf_with_lists();
     a.set_server_net(net(&[free_port()]));
     open(&mut a);
@@ -339,18 +340,111 @@ fn the_lists_outlive_the_page(line: &str, left: &str) {
     for name in lists {
         assert_eq!(on_card(&d, name), left, "{name}, once the page is closed");
     }
+    to_shelf(&mut a, "auto/finished");
+    assert_eq!(a.shelf_stems(), shelf);
+}
+
+/// Leaves the menu for that shelf.
+fn to_shelf(a: &mut App, key: &str) {
+    for _ in 0..4 {
+        if !matches!(a.phase(), Phase::Shelf) {
+            press(a, Btn::B);
+        }
+    }
+    for _ in 0..16 {
+        // The shelves of one console, or those stacked on Favorites.
+        for _ in 0..4 {
+            if a.shelf_key() == key {
+                return;
+            }
+            a.apply(Action::NextCollection);
+        }
+        a.apply(Action::NextShelf);
+    }
+    panic!("never reached the {key} shelf");
+}
+
+/// Nothing reaches the card while `act` runs, settings first: a folder is in the place of theirs.
+fn while_the_card_refuses(d: &TempDir, act: impl FnOnce()) {
+    let state = d.path().join("Config/slot.state");
+    let text = std::fs::read(&state).unwrap();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    act();
+    std::fs::remove_dir(&state).unwrap();
+    std::fs::write(&state, text).unwrap();
+}
+
+/// Emerald is marked, or its mark taken off, and the page opened, while the card refuses to be
+/// written. It has room again, the page does `line` and is closed: what `list` holds then.
+fn a_refused_mark(list: &str, mark: Action, before: &str, line: &str) -> String {
+    let (d, a) = on_shelf();
+    drop(a);
+    std::fs::write(d.path().join("Config").join(list), before).unwrap();
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    a.set_server_net(net(&[free_port()]));
+    while_the_card_refuses(&d, || {
+        to_shelf(&mut a, "gba");
+        while a.selected_stem() != Some("Emerald") {
+            press(&mut a, Btn::Right);
+        }
+        a.apply(mark);
+        open(&mut a);
+        paper(&mut a);
+        assert_eq!(on_card(&d, list), before, "the card took the mark");
+    });
+    let answer = ask(&mut a, line, &[]);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    on_card(&d, list)
+}
+
+const MARKS: [(&str, Action); 2] =
+    [("finished.txt", Action::ForgetRecentHold), ("favorites.txt", Action::Favorite)];
+
+#[test]
+fn a_mark_the_card_refused_outlives_the_page() {
+    let line = "DELETE /api/games/GBA/1?purge=true&rom=Fusion.gba";
+    for (list, mark) in MARKS {
+        assert_eq!(a_refused_mark(list, mark, "gba/Fusion\n", line), "gba/Emerald\n", "{list}");
+    }
+}
+
+#[test]
+fn a_mark_taken_off_that_the_card_refused_stays_off_after_the_page() {
+    let line = "POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba";
+    for (list, mark) in MARKS {
+        assert_eq!(a_refused_mark(list, mark, TWO_GAMES, line), "gba/Zeta\n", "{list}");
+    }
+}
+
+/// The page only knows the marks on the card: one it never had does not follow a rename. It is
+/// not left on the old name either, where another game would take it.
+#[test]
+fn a_mark_the_card_refused_goes_with_the_name_it_was_on() {
+    for line in [
+        "POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba",
+        "DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba",
+    ] {
+        for (list, mark) in MARKS {
+            assert_eq!(a_refused_mark(list, mark, "gba/Fusion\n", line), "gba/Fusion\n", "{list}");
+        }
+    }
 }
 
 #[test]
 fn a_game_renamed_by_the_page_keeps_its_marks() {
     let line = "POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba";
-    the_lists_outlive_the_page(line, "gba/Zeta\ngba/Fusion\n");
+    the_lists_outlive_the_page(line, "gba/Zeta\ngba/Fusion\n", &["Zeta", "Fusion"]);
 }
 
 #[test]
 fn a_game_purged_by_the_page_leaves_no_mark() {
     let line = "DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba";
-    the_lists_outlive_the_page(line, "gba/Fusion\n");
+    the_lists_outlive_the_page(line, "gba/Fusion\n", &["Fusion"]);
 }
 
 #[test]
