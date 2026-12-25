@@ -517,6 +517,8 @@ fn marked_after_a_short_boot() -> (TempDir, App, String) {
     (d, a, stem)
 }
 
+type Way = fn(&mut App, &dyn Fn());
+
 #[test]
 fn a_mark_taken_off_elsewhere_stays_off_though_the_boot_read_nothing() {
     let sync = |d: &TempDir| {
@@ -524,7 +526,7 @@ fn a_mark_taken_off_elsewhere_stays_off_though_the_boot_read_nothing() {
             std::fs::write(d.path().join("Config").join(list), "gb/Tetris\n").unwrap();
         }
     };
-    let ways: [fn(&mut App, &dyn Fn()); 2] = [
+    let ways: [Way; 2] = [
         |a, edit| {
             edit();
             a.reload_synced();
