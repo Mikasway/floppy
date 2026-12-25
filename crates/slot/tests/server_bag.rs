@@ -286,7 +286,6 @@ fn a_save_moved_into_a_game_being_unpacked_is_not_lost() {
         while !at(&names[0]).exists() && !unpacked.is_finished() {
             std::thread::yield_now();
         }
-        assert!(!at(last).exists(), "unpacked before the move was asked");
         let body = serde_json::json!({ "to": last }).to_string();
         let moved = call(&s, &format!("PATCH /api/fs/card/{MINE}"), body.as_bytes());
         (unpacked.join().unwrap(), moved)

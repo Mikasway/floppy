@@ -1045,3 +1045,61 @@ fn a_save_written_during_a_rename_is_not_replaced() {
     assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), want);
     server.stop();
 }
+
+/// The first save and the first state of a game, written while the rename waits, follow it.
+#[test]
+fn a_rename_takes_along_what_was_written_while_it_waited() {
+    let (d, server) = start();
+    put(d.path(), "Games/GBA/Alpha.gba", b"alpha-rom");
+    let port = server.port();
+    let writing = slot::save_backup::exclusive();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    put(d.path(), "Saves/GBA/Alpha.sav", b"first");
+    put(d.path(), "States/GBA/mgba/Alpha/one", b"state");
+    drop(writing);
+    assert_eq!(asked.join().unwrap(), 200);
+    assert_eq!(read(d.path(), "Games/GBA/Delta.gba"), "alpha-rom");
+    assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), "first");
+    assert_eq!(read(d.path(), "States/GBA/mgba/Delta/one"), "state");
+    assert!(!d.path().join("Saves/GBA/Alpha.sav").exists());
+    server.stop();
+}
+
+/// A bag adds favorites as soon as the rename lets it: neither the new ones nor the new name of
+/// the game are lost. The many files leave it the time to ask.
+#[test]
+fn favorites_added_during_a_rename_are_not_lost() {
+    let (d, server) = start();
+    library(d.path());
+    put(d.path(), "Config/favorites.txt", b"gba/Alpha\n");
+    for i in 0..300 {
+        put(d.path(), &format!("Saves/GBA/Alpha.a{i:03}"), b"more");
+    }
+    let port = server.port();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    let begun = Instant::now();
+    while !d.path().join("Games/GBA/Delta.gba").exists() {
+        assert!(begun.elapsed() < Duration::from_secs(5), "never renamed");
+        std::thread::yield_now();
+    }
+    {
+        let _one = slot::save_backup::exclusive();
+        let list = read(d.path(), "Config/favorites.txt");
+        std::thread::sleep(Duration::from_millis(200));
+        let list = format!("{list}gba/Beta\n");
+        put(d.path(), "Config/favorites.txt", list.as_bytes());
+    }
+    assert_eq!(asked.join().unwrap(), 200);
+    assert_eq!(
+        read(d.path(), "Config/favorites.txt"),
+        "gba/Delta\ngba/Beta\n"
+    );
+    server.stop();
+}

@@ -288,7 +288,7 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
                 return Reply::error(405, "method not allowed");
             }
             match req.query.get("name") {
-                Some(name) => match rename(root, &index(), cart, name) {
+                Some(name) => match rename(root, cart, name) {
                     Ok(()) => ok(),
                     Err(r) => refused(r),
                 },
@@ -557,7 +557,6 @@ pub fn sweep_names(root: &Path) {
         if !needs_sweep(root, platform) {
             continue;
         }
-        let index = Index::new(root, platform);
         for cart in carts(root, platform) {
             let clean = clean_stem(&cart.stem);
             if clean.is_empty() || clean == cart.stem {
@@ -570,7 +569,7 @@ pub fn sweep_names(root: &Path) {
                 .unwrap_or_default();
             let name = format!("{clean}.{ext}");
             let old = file_name(&cart.rom);
-            match rename(root, &index, &cart, &name) {
+            match rename(root, &cart, &name) {
                 Ok(()) => eprintln!("slot: renamed {old:?} to {name:?}"),
                 Err(r) => eprintln!("slot: left {old:?}: {}", r.message),
             }
@@ -578,7 +577,7 @@ pub fn sweep_names(root: &Path) {
     }
 }
 
-fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Refused> {
+fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     let tag = cart.platform.dir_name();
     let new_rom = new_rom_name(cart, name)?;
     let new_stem = stem_of(&new_rom);
@@ -589,6 +588,10 @@ fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Ref
     if new_rom == rom_name {
         return Ok(());
     }
+    // From the look at what follows the game to the last list: a save being written may be the
+    // game's first, or take one of the names, and a bag writes the same lists.
+    let _one = exclusive();
+    let index = Index::new(root, cart.platform);
     let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new();
     plan.push((
         at(root, &["Games", tag, &rom_name])?,
@@ -618,8 +621,6 @@ fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Ref
             plan.push((from, at(root, &["States", tag, core.as_str(), &new_stem])?));
         }
     }
-    // From the look at the names to the last move: a save being written may be about to take one.
-    let one = exclusive();
     for (from, to) in &plan {
         if fs::symlink_metadata(to).is_ok() && !same_inode(from, to) {
             return Err(Refused::new(
@@ -638,8 +639,6 @@ fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Ref
         }
         done.push(step);
     }
-    // The lists below are written through to the card, which takes long: no save waits for them.
-    drop(one);
     let guide_move = match (guide, guide_to.as_deref()) {
         (Some(from), Some(to)) => Some(GuideMove { from, to }),
         _ => None,
