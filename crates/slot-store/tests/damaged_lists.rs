@@ -207,20 +207,18 @@ fn a_game_put_then_taken_off_a_short_state_is_off_the_card() {
 
 #[test]
 fn a_short_state_never_writes_over_a_list_that_reads_no_more() {
-    let (d, mut s) = marked_short();
-    let whole = both(&d);
-    let config = d.path().join("Config");
-    s.toggle_favorite(Platform::Gba, "Fusion");
-    s.toggle_finished(Platform::Snes, "F-Zero");
-    for name in ["favorites.txt", "finished.txt"] {
+    for (at, name) in ["favorites.txt", "finished.txt"].into_iter().enumerate() {
+        let (d, mut s) = marked_short();
+        let whole = both(&d);
+        let config = d.path().join("Config");
+        s.toggle_favorite(Platform::Gba, "Fusion");
+        s.toggle_finished(Platform::Snes, "F-Zero");
         fs::rename(config.join(name), config.join("aside")).unwrap();
         fs::create_dir(config.join(name)).unwrap();
         assert!(write_slot_state(d.path(), &s).is_err(), "{name}");
         fs::remove_dir(config.join(name)).unwrap();
         fs::rename(config.join("aside"), config.join(name)).unwrap();
-        if name == "favorites.txt" {
-            assert_eq!(both(&d)[0], whole[0]);
-        }
+        assert_eq!(both(&d)[at], whole[at], "{name}");
     }
 }
 

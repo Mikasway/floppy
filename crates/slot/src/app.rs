@@ -13751,6 +13751,7 @@ impl App {
         }
         self.persist();
         crate::server::saves_held(&root, !self.held_saves.is_empty());
+        crate::server::forget_followed(&root);
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
 
@@ -13861,6 +13862,7 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
+        crate::server::follow_marks(root, &mut self.state);
         // Not persist: it would put back the game in the slot as it was before the page.
         let [favorites, finished] = self.state.write_refused_marks(root);
         let disk = read_slot_state(root);

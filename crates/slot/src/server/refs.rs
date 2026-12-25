@@ -1,9 +1,9 @@
-use std::collections::HashSet;
 use std::path::Path;
 
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
 use slot_store::{
-    atomic_write, ini, read_slot_state, write_slot_state, Platform, CONFIG_DIR, GUIDE_SPOTS_FILE,
+    atomic_write, follow_game, ini, read_slot_state, write_slot_state, Platform, CONFIG_DIR,
+    GUIDE_SPOTS_FILE,
 };
 
 pub struct GuideMove<'a> {
@@ -82,6 +82,7 @@ fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&st
 }
 
 fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+    super::followed::tell(root, platform, stem, to);
     let mut state = read_slot_state(root);
     let before = (
         state.recents.clone(),
@@ -91,19 +92,7 @@ fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
         state.shelf_cart.clone(),
     );
     for list in [&mut state.recents, &mut state.favorites, &mut state.finished] {
-        match to {
-            Some(new) => {
-                for r in list
-                    .iter_mut()
-                    .filter(|r| r.platform == platform && r.stem == stem)
-                {
-                    r.stem = new.to_string();
-                }
-                let mut seen = HashSet::new();
-                list.retain(|r| seen.insert(r.clone()));
-            }
-            None => list.retain(|r| !(r.platform == platform && r.stem == stem)),
-        }
+        follow_game(list, platform, stem, to);
     }
     if state.cart_platform == Some(platform) && state.cart.as_deref() == Some(stem) {
         state.cart = to.map(str::to_string);

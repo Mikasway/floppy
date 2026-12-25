@@ -450,8 +450,10 @@ fn refused_then_asked(marked: bool, request: &str, synced: bool) -> (App, String
     });
     a.set_wifi_off(true);
     a.flush_state();
-    let list = on_card(&d, "favorites.txt");
-    assert_eq!(on_card(&d, "finished.txt"), list);
+    // A list nothing was ever put in has no file.
+    let [list, finished] = ["favorites.txt", "finished.txt"]
+        .map(|n| std::fs::read_to_string(d.path().join("Config").join(n)).unwrap_or_default());
+    assert_eq!(finished, list);
     (a, stem, list)
 }
 
