@@ -67,7 +67,7 @@ function close() {
           tabindex="0"
           :aria-label="$t('tools.bag.replacedList')"
           :class="replaced.length > 3 ? 'min-h-24' : 'shrink-0'"
-          class="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-surface-sunken px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          class="more-below max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <li v-for="game in replaced" :key="`${game.platform}/${game.name}`" class="flex justify-between gap-4 py-2">
             <span class="min-w-0 break-words">{{ game.name }}</span>
@@ -94,3 +94,13 @@ function close() {
     </template>
   </Modal>
 </template>
+
+<style scoped>
+/* A glow at the bottom while the list goes on: the first layer, which scrolls along, hides it at the end. */
+.more-below {
+  background:
+    linear-gradient(var(--color-surface-sunken), var(--color-surface-sunken)) bottom / 100% 3rem no-repeat local,
+    linear-gradient(transparent, rgb(255 255 255 / 0.18)) bottom / 100% 3rem no-repeat scroll,
+    var(--color-surface-sunken);
+}
+</style>
