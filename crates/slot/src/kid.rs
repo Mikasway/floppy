@@ -16,7 +16,10 @@ pub fn allowed(at: KidWhere, mode: KidMode, action: Action) -> Option<Action> {
         (KidWhere::Playing, Action::GbaDown(_) | Action::GbaUp(_)) => true,
         (KidWhere::Playing, Action::BrightnessUp | Action::BrightnessDown) => true,
         (KidWhere::Shelf, Action::GbaDown(b) | Action::GbaUp(b)) => {
-            matches!(b, Btn::A | Btn::Up | Btn::Down | Btn::Left | Btn::Right)
+            matches!(
+                b,
+                Btn::A | Btn::B | Btn::Up | Btn::Down | Btn::Left | Btn::Right
+            )
         }
         (KidWhere::Shelf, Action::ShelfLeft | Action::ShelfRight | Action::Insert) => true,
         (KidWhere::Shelf, Action::BrightnessUp | Action::BrightnessDown) => {
