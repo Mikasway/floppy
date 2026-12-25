@@ -587,6 +587,28 @@ mod loopback {
         assert_eq!(std::fs::read_to_string(&to).unwrap(), "abcdef");
     }
 
+    /// What was kept is of no use then, and its place on the card is free again.
+    #[test]
+    fn a_game_sent_whole_again_has_the_room_its_first_part_took() {
+        let rest = format!(
+            "206 Partial Content\r\nContent-Length: 6\r\n{TAG}Content-Range: bytes 4-9/10\r\n\r\n45"
+        );
+        let whole = "200 OK\r\nContent-Length: 10\r\nETag: \"v2\"\r\n\r\nabcdefghij";
+        let (conf, _rx) = talking(vec![cut(TAG), say(rest), say(whole)]);
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("r1.part");
+        let room = Room {
+            max: MAX_GAME,
+            free: &|| RESERVE + 10 - std::fs::metadata(&to).map_or(0, |m| m.len()),
+        };
+        let fetch = || http_api(&conf).download(1, "a.gba", &[], &to, &room, &Cancel::default());
+        assert_eq!(fetch(), Err(ApiError::Truncated));
+        assert_eq!(fetch(), Err(ApiError::Truncated));
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), WHOLE[..6]);
+        assert_eq!(fetch(), Ok(()));
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "abcdefghij");
+    }
+
     /// Nothing of the first try is left, and the next one starts over.
     #[test]
     fn an_answer_that_is_not_the_rest_of_the_game_is_dropped() {
