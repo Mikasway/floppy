@@ -877,8 +877,11 @@ fn each_platform_has_its_own_biggest_game() {
             let mut api = Fake::new(slug, name, b"rom".to_vec());
             api.announced = Some(len);
             let out = run(d.path(), &api).unwrap();
-            assert_eq!(out.outcome == Outcome::Done, fits, "{slug} {len}");
-            assert_eq!(out.too_big(), !fits, "{slug} {len}");
+            let want = match fits {
+                true => Outcome::Done,
+                false => Outcome::Failed("Game is too big".into()),
+            };
+            assert_eq!(out.outcome, want, "{slug} {len}");
         }
     }
 }

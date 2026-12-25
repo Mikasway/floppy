@@ -35,12 +35,6 @@ pub struct Finished {
     pub platform: Option<Platform>,
 }
 
-impl Finished {
-    pub fn too_big(&self) -> bool {
-        self.outcome == Outcome::Failed(TOO_BIG.to_string())
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stopped {
     Cancelled,
