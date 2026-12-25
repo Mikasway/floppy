@@ -2777,9 +2777,12 @@ impl App {
         [self.in_game_hidden(), self.in_game_off()].concat()
     }
 
-    /// The first row of `row`'s page the cursor may stop on.
+    /// The first row of `row`'s page the cursor may stop on by itself. Never the undo of a save:
+    /// it deletes the state just made, for good, and a second press on A would do it.
     fn first_lit(&self, row: QuickRow) -> QuickRow {
-        row.shown(&self.in_game_skipped()).first().copied().unwrap_or(row)
+        let mut skipped = self.in_game_skipped();
+        skipped.push(QuickRow::UndoSave);
+        row.shown(&skipped).first().copied().unwrap_or(row)
     }
 
     fn refresh_albums(&mut self) {
@@ -10406,7 +10409,11 @@ impl App {
             false => back,
         };
         self.draw_side_legend(left, false, y, out);
-        let right = if row.opens() { open } else { change };
+        let right = match (row.acts(), self.clock_legends) {
+            (true, Some(clock)) => clock[self.light() as usize][0],
+            _ if row.opens() => open,
+            _ => change,
+        };
         self.draw_side_legend(right, true, y, out);
     }
 
@@ -17227,6 +17234,7 @@ impl App {
             Ok(bytes) => bytes,
             Err(e) => {
                 eprintln!("slot: load: {e}");
+                self.refuse();
                 return false;
             }
         };
@@ -17316,7 +17324,7 @@ impl App {
         }
         let Some(state) = snapshot.state() else {
             eprintln!("slot: save: the core gave up no state");
-            return;
+            return self.refuse();
         };
         // Asked again: the host's game may have come in while the state was taken.
         if !snapshot.resume_trusted() {
@@ -17336,7 +17344,7 @@ impl App {
         self.card_writes.wrote("save state", &pushed);
         if let Err(e) = pushed {
             eprintln!("slot: save: {e}");
-            return;
+            return self.refuse();
         }
         self.has_states = true;
         self.has_saves = true;

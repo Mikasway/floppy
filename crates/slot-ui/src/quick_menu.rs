@@ -1096,6 +1096,20 @@ impl QuickRow {
         }
     }
 
+    /// The in-game rows that do their thing at once and open nothing.
+    pub fn acts(self) -> bool {
+        matches!(
+            self,
+            QuickRow::Resume
+                | QuickRow::Save
+                | QuickRow::Load
+                | QuickRow::ExitGame
+                | QuickRow::UndoSave
+                | QuickRow::UndoLoad
+                | QuickRow::UndoReset
+        )
+    }
+
     pub fn opens(self) -> bool {
         #[cfg(feature = "nds")]
         if self == QuickRow::FetchBoxArt {
@@ -2345,7 +2359,11 @@ impl QuickMenu<'_> {
         let label_w = |row: &QuickRow| ink(faces.labels.get(row.index()).map(|l| l[1]));
         let value_w = |row: &QuickRow| ink(self.value(faces, *row, true));
         let sync = self.row.page() == QuickRow::SYNC;
-        let named = if sync { shown } else { self.row.page() };
+        // An undo is the longest name of More and rarely there: it takes no room while it is not.
+        let named = match sync || self.row.page() == QuickRow::MORE {
+            true => shown,
+            false => self.row.page(),
+        };
         let names = named.iter().filter_map(label_w).fold(0.0, f32::max);
         // The Sync page is centred with its values beside its names.
         let values = match sync {

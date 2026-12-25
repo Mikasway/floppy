@@ -42,12 +42,13 @@ fn one_dot(ink: &[u8], w: u32, h: u32) -> Vec<u8> {
 }
 
 /// The letters less themselves shrunk by [`LINE`]: a neighbour counts for what of it the line's
-/// disc covers, which keeps the inner edge as smooth as the outer one.
+/// disc covers, which keeps the inner edge as smooth as the outer one. The dot next to the edge
+/// is one away from the outside, not half: hence the whole dot past [`LINE`].
 fn smooth(ink: &[u8], w: u32, h: u32) -> Vec<u8> {
     let r = LINE.ceil() as i32;
     let disc: Vec<(i32, i32, f32)> = (-r..=r)
         .flat_map(|dy| (-r..=r).map(move |dx| (dx, dy)))
-        .map(|(dx, dy)| (dx, dy, (LINE + 0.5 - ((dx * dx + dy * dy) as f32).sqrt()).min(1.0)))
+        .map(|(dx, dy)| (dx, dy, (LINE + 1.0 - ((dx * dx + dy * dy) as f32).sqrt()).min(1.0)))
         .filter(|d| d.2 > 0.0)
         .collect();
     inside(ink, w, h, |x, y| {

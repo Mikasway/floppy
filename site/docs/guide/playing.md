@@ -28,7 +28,7 @@ Tap <kbd>MENU</kbd> while playing. The game pauses behind it.
 | More | Everything else, below |
 | Eject | Ejects the cart |
 
-These five rows are the same in every game. A row you can't use right now stays in its place with only the outline of its letters: Load, for example, until the game has a save state.
+These five rows are the same in every game slot plays itself. A row you can't use right now stays in its place with only the outline of its letters: Load, for example, until the game has a save state.
 
 More holds the rest. Some of its rows only show up when the game has something for them.
 

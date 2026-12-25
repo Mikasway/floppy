@@ -6,7 +6,7 @@ mod common;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use common::{app_playing_in, app_playing_with, tmp_root_with_carts, tmp_root_with_gb_carts};
+use common::{app_playing_in, app_playing_with, tmp_root_with_carts};
 use slot::app::{App, Phase};
 use slot::persist::Snapshot;
 use slot_input::{Action, Btn};
@@ -50,6 +50,22 @@ fn walk(a: &mut App, btn: Btn) -> Vec<QuickRow> {
     }
 }
 
+/// A core that gives up no state.
+struct Mute;
+
+impl Snapshot for Mute {
+    fn state(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn save_ram(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn thumb(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn load(&self, _state: Vec<u8>) {}
+}
+
 /// A game whose core may have refused the state it was resumed from.
 struct Game(Arc<AtomicBool>);
 
@@ -70,14 +86,34 @@ impl Snapshot for Game {
 }
 
 #[test]
-fn the_first_page_is_the_same_five_rows_and_never_scrolls() {
-    let gba = playing();
-    let d = tmp_root_with_gb_carts(&["Tetris"]);
-    let gb = app_playing_in(d.path(), "Tetris");
-    for a in [&gba.1, &gb] {
-        assert_eq!(QuickRow::Resume.shown(&a.in_game_hidden()), QuickRow::PLAY);
+fn the_first_page_is_the_same_five_rows_on_every_console_and_never_scrolls() {
+    let files = [QuickRow::Guide, QuickRow::Cheats];
+    let stopping = [&[QuickRow::Load, QuickRow::States][..], &files].concat();
+    // A port runs in slot's place: it has no menu of slot's.
+    for platform in Platform::ALL.into_iter().filter(|p| *p != Platform::Port) {
+        let d = tmp_root_with_carts(&[]);
+        // A sheet with nothing in it does not start.
+        let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
+        let game = d.path().join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
+        std::fs::create_dir_all(game.parent().unwrap()).unwrap();
+        std::fs::write(game, vec![0u8; 0x200]).unwrap();
+        std::fs::create_dir_all(d.path().join("BIOS")).unwrap();
+        std::fs::write(d.path().join("BIOS/neogeo.zip"), b"zip").unwrap();
+        let mut a = app_playing_in(d.path(), "Jeu");
+        a.set_platform(platform);
+        assert!(matches!(a.phase(), Phase::Playing { .. }), "{platform:?} does not play");
+        let rows = |a: &App| QuickRow::Resume.shown(&a.in_game_hidden());
+        a.apply(Action::QuickMenu);
+        assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), stopping.clone()), "{platform:?}");
+        go_to(&mut a, QuickRow::Save);
+        press(&mut a, Btn::A);
+        assert_eq!(a.toast(), Some(Toast::StateSaved), "{platform:?}");
+        a.apply(Action::QuickMenu);
+        assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), files.into()), "{platform:?}, a state");
+        a.begin_link(0);
+        assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), stopping.clone()), "{platform:?}, linked");
     }
-    let hidden = gba.1.in_game_hidden();
+    let hidden = playing().1.in_game_hidden();
     for canvas in [Canvas::FRAMED, Canvas::of((640, 480))] {
         for row in QuickRow::PLAY {
             assert!(quick_scroll(canvas, row, &hidden).is_none(), "{row:?} scrolls on {canvas:?}");
@@ -240,4 +276,145 @@ fn a_row_that_is_off_is_drawn_hollow() {
         a.update(1.0 / 60.0);
     }
     assert!(!drawn(&a, hollow) && drawn(&a, full), "Load is lit and looks off");
+}
+
+fn save_from_the_menu(a: &mut App) {
+    a.apply(Action::QuickMenu);
+    go_to(a, QuickRow::Save);
+    press(a, Btn::A);
+}
+
+/// Closed, back in the game, refused with the shake, and nothing said done.
+fn assert_refused(a: &App) {
+    assert_eq!(a.in_game_menu(), None);
+    assert!(matches!(a.phase(), Phase::Playing { .. }));
+    assert!(a.refusal_active(a.now()), "it failed without a sign");
+    assert_eq!(a.toast(), None);
+}
+
+#[test]
+fn a_save_from_the_menu_that_keeps_nothing_is_refused() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = app_playing_with(d.path(), "Emerald", Box::new(Mute));
+    save_from_the_menu(&mut a);
+    assert_refused(&a);
+    assert!(a.in_game_off().contains(&QuickRow::Load), "no state was made");
+
+    let (d, mut a) = playing();
+    std::fs::remove_dir_all(d.path().join("States")).unwrap();
+    std::fs::write(d.path().join("States"), b"").unwrap();
+    save_from_the_menu(&mut a);
+    assert_refused(&a);
+    assert!(a.in_game_off().contains(&QuickRow::Load), "no state was made");
+}
+
+#[test]
+fn a_load_from_the_menu_that_cannot_read_the_state_is_refused() {
+    let (d, mut a) = playing();
+    a.apply_at(Action::SaveState, 1_000);
+    let ring = StateRing::new(d.path(), Platform::Gba, a.core(), "Emerald");
+    let state = ring.list().unwrap()[0].state.clone();
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    a.tick_ms(60_000);
+    a.apply(Action::QuickMenu);
+    go_to(&mut a, QuickRow::Load);
+    press(&mut a, Btn::A);
+    assert_refused(&a);
+    assert!(a.in_game_hidden().contains(&QuickRow::UndoLoad), "nothing was loaded to undo");
+    assert_eq!(ring.list().unwrap().len(), 1, "the album changed");
+}
+
+/// Undoing a save deletes the state, for good: two presses in a row must not do it.
+#[test]
+fn more_never_opens_on_undo_save() {
+    let (d, mut a) = playing();
+    save_from_the_menu(&mut a);
+    open_more(&mut a);
+    assert_eq!(a.in_game_menu(), Some(QuickRow::States));
+    press(&mut a, Btn::A);
+    let ring = StateRing::new(d.path(), Platform::Gba, a.core(), "Emerald");
+    assert_eq!(ring.list().unwrap().len(), 1, "two presses deleted the state just made");
+
+    let (_d, mut a) = playing();
+    save_from_the_menu(&mut a);
+    open_more(&mut a);
+    press(&mut a, Btn::Up);
+    assert_eq!(a.in_game_menu(), Some(QuickRow::UndoSave), "it is no longer right above");
+}
+
+/// Every label 100 px wide, the undo of a save 260, each legend its own picture.
+fn dress(a: &mut App) {
+    let id = TexId::from_raw;
+    let wide = |i| if i == QuickRow::UndoSave.index() { 260 } else { 100 };
+    let legend = std::array::from_fn(|i| (id(700 + i), 70));
+    a.set_quick_menu_faces(slot_ui::QuickMenuFaces {
+        labels: (0..QuickRow::ALL.len())
+            .map(|i| [(id(100 + i), wide(i), 40), (id(400 + i), wide(i), 40)])
+            .collect(),
+        label_cuts: Vec::new(),
+        pointer: (id(750), 16, 40),
+        values: Vec::new(),
+        legend,
+        legend_light: legend,
+        descriptions: [(id(751), 300, 44); 2],
+        language_heading: (id(752), 200, 40),
+        name_pointer: (id(753), 32, 48),
+    });
+    a.set_clock_legend_faces([std::array::from_fn(|i| (id(760 + i), 70)); 2]);
+}
+
+fn x_of(a: &mut App, ids: [usize; 2]) -> Option<f32> {
+    for _ in 0..30 {
+        a.update(1.0 / 60.0);
+    }
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    out.iter().find_map(|d| match *d {
+        Draw::Tex { x, tex, .. } if ids.map(TexId::from_raw).contains(&tex) => Some(x),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_a_button_says_open_only_on_a_row_that_opens() {
+    const OPEN: usize = 702;
+    const OK: usize = 760;
+    let (_d, mut a) = playing();
+    dress(&mut a);
+    a.apply(Action::SaveState);
+    let said = |a: &mut App, row: QuickRow| {
+        go_to(a, row);
+        let [open, ok] = [OPEN, OK].map(|id| x_of(a, [id, id]).is_some());
+        assert_ne!(open, ok, "{row:?}");
+        open
+    };
+    a.apply(Action::QuickMenu);
+    for row in QuickRow::PLAY {
+        assert_eq!(said(&mut a, row), row == QuickRow::More, "{row:?}");
+    }
+    go_to(&mut a, QuickRow::More);
+    press(&mut a, Btn::A);
+    assert!(!said(&mut a, QuickRow::UndoSave));
+    assert!(said(&mut a, QuickRow::States));
+}
+
+#[test]
+fn more_is_centred_on_the_rows_it_shows() {
+    for w in [640, 720] {
+        let (_d, mut a) = playing();
+        a.set_panel((w, 480));
+        dress(&mut a);
+        let centred = |width: f32| (w as f32 - width) / 2.0;
+        let row = |r: QuickRow| [100 + r.index(), 400 + r.index()];
+        a.apply(Action::QuickMenu);
+        assert_eq!(x_of(&mut a, row(QuickRow::Resume)), Some(centred(100.0)), "{w}");
+        go_to(&mut a, QuickRow::More);
+        press(&mut a, Btn::A);
+        assert_eq!(x_of(&mut a, row(QuickRow::Settings)), Some(centred(100.0)), "{w}: it jumped");
+        a.apply(Action::QuickMenu);
+        a.apply(Action::SaveState);
+        open_more(&mut a);
+        assert_eq!(x_of(&mut a, row(QuickRow::Settings)), Some(centred(260.0)), "{w}, an undo");
+    }
 }

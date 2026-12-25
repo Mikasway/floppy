@@ -22,6 +22,17 @@ fn ink_box(f: &UndoFace, on: impl Fn(i32, i32) -> bool) -> [i32; 4] {
     })
 }
 
+/// Of the first letter's upright, halfway up `full`: how thick each of the two lines `hollow`
+/// keeps of it is, in dots, and the least ink left between them.
+fn upright(full: &UndoFace, hollow: &UndoFace) -> (f32, f32) {
+    let [left, top, _, bottom] = ink_box(full, |x, y| alpha(full, x, y) > 0);
+    let y = (top + bottom) / 2;
+    let line = (left..).take_while(|&x| alpha(full, x, y) > 0);
+    let inks: Vec<f32> = line.map(|x| f32::from(alpha(hollow, x, y)) / 255.0).collect();
+    let inner = inks[1..inks.len() - 1].iter().copied().fold(1.0, f32::min);
+    (inks.iter().sum::<f32>() / 2.0, inner)
+}
+
 /// One test for both styles: the style is the process's.
 #[test]
 fn a_hollow_word_is_the_outline_of_the_grey_one_in_the_same_place() {
@@ -35,6 +46,12 @@ fn a_hollow_word_is_the_outline_of_the_grey_one_in_the_same_place() {
         assert!(sum(&hollow) * 10 < sum(&full) * 9, "{row:?} is not hollow");
         for (x, y) in dots(&full) {
             assert!(alpha(&hollow, x, y) <= alpha(&full, x, y), "{row:?} grew at {x}, {y}");
+        }
+        // The L of Load: any thinner, the word fades into the game.
+        if row == QuickRow::Load {
+            let (line, inner) = upright(&full, &hollow);
+            assert!((1.3..=1.6).contains(&line), "a straight line is {line} dots thick");
+            assert!(inner < 0.4, "{inner} of the ink is left inside");
         }
 
         set_pixel(true);

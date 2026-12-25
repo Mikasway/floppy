@@ -358,7 +358,7 @@ fn undoing_a_load_from_states_lands_in_the_game_with_no_menu() {
 }
 
 #[test]
-fn undo_save_heads_the_more_page_only_after_a_save() {
+fn undo_save_heads_the_more_page_only_after_a_save_right_above_the_cursor() {
     let (_d, mut a) = playing();
     a.apply(Action::QuickMenu);
     assert!(a.in_game_hidden().contains(&QuickRow::UndoSave));
@@ -371,6 +371,7 @@ fn undo_save_heads_the_more_page_only_after_a_save() {
     a.apply(Action::QuickMenu);
     go_to(&mut a, QuickRow::More);
     press(&mut a, Btn::A);
+    press(&mut a, Btn::Up);
     assert_eq!(a.in_game_menu(), Some(QuickRow::UndoSave));
 }
 
