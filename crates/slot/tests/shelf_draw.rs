@@ -4,11 +4,13 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{tmp_root_with_carts, write_gb_cart};
-use slot::app::{App, Phase};
-use slot_gfx::{Draw, TexId};
+use slot::app::{App, Phase, AUTO_UPDATE_FIRST_MS};
+use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
+use slot_gfx::{Draw, TexId, OUT_W};
 use slot_input::{Action, Btn, Gestures, RawEvent};
 use slot_store::{
     read_slot_state, write_carousel, write_shortcuts, write_slot_state, Binding, CarouselAction,
@@ -295,6 +297,45 @@ fn an_invitation_during_the_press_calls_it_off() {
     assert_eq!(stem(&a), "Emerald");
 }
 
+struct Found(Arc<Mutex<Option<UpdateEvent>>>);
+
+impl UpdateJobs for Found {
+    fn ask(&mut self, _job: UpdateJob) {}
+
+    fn take(&mut self) -> Option<UpdateEvent> {
+        self.0.lock().unwrap().take()
+    }
+}
+
+#[test]
+fn an_update_offered_during_the_press_calls_it_off() {
+    let d = tmp_root_with_carts(&["Amber", "Birch"]);
+    std::fs::write(d.path().join("Config/wifi.conf"), b"network={}\n").unwrap();
+    let mut a = boot(d.path());
+    let found = Arc::new(Mutex::new(None));
+    a.set_update_jobs(Box::new(Found(found.clone())));
+    common::connect(&mut a);
+    run(&mut a, AUTO_UPDATE_FIRST_MS + 1000);
+    a.apply(Action::GbaDown(Btn::B));
+    run(&mut a, 200);
+    *found.lock().unwrap() = Some(UpdateEvent::Available(vec![Release {
+        kind: Kind::Slot,
+        running: "1.0.0".into(),
+        version: "99.0.0".into(),
+        url: "https://example.invalid/slot.zip".into(),
+        sha256: [0; 32],
+        size: 1,
+    }]));
+    run(&mut a, 1000);
+    assert!(a.update_shown(), "the offer never opened");
+    assert_eq!(stem(&a), "Amber", "drawn under the offer");
+    a.apply(Action::GbaUp(Btn::B));
+    common::through(&mut a, Btn::B);
+    assert!(!a.update_shown());
+    run(&mut a, 1000);
+    assert_eq!(stem(&a), "Amber", "drawn once the offer closed");
+}
+
 #[test]
 fn a_starts_the_drawn_game() {
     let d = tmp_root_with_carts(&["Amber", "Birch"]);
@@ -305,6 +346,35 @@ fn a_starts_the_drawn_game() {
     match a.phase() {
         Phase::Inserting { cart, .. } => assert_eq!(cart, "Birch"),
         other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_pressed_during_the_glide_takes_the_drawn_game_from_the_middle() {
+    for wait in [0, 50, 100, 150] {
+        let d = tmp_root_with_carts(&MANY);
+        let mut a = boot(d.path());
+        for w in a.face_wants() {
+            a.set_cart_face(w.shelf, w.index, TexId::from_raw(1000 + w.index));
+        }
+        hold(&mut a, Btn::B, 510);
+        run(&mut a, wait);
+        let drawn = stem(&a);
+        assert_ne!(drawn, "Amber", "nothing was drawn");
+        common::through(&mut a, Btn::A);
+        match a.phase() {
+            Phase::Inserting { cart, .. } => assert_eq!(*cart, drawn),
+            other => panic!("{other:?}"),
+        }
+        let face = TexId::from_raw(1000 + MANY.iter().position(|m| *m == drawn).unwrap());
+        let mut out = Vec::new();
+        a.draw(&mut out);
+        let middle = out.iter().find_map(|d| match *d {
+            Draw::Tex { x, w, tex, .. } if tex == face => Some(x + w / 2.0),
+            _ => None,
+        });
+        let middle = middle.expect("the drawn cart is not on screen");
+        assert!((middle - OUT_W as f32 / 2.0).abs() < 0.5, "after {wait} ms: {middle}");
     }
 }
 

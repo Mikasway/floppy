@@ -10884,6 +10884,10 @@ impl App {
             return self.refuse();
         }
         self.hud.hush_notice();
+        // The cart goes in from where it stands, and comes back there.
+        if self.shelf().gliding() {
+            self.shelf_mut().select(at);
+        }
         // A PSP game goes in as any other, then is handed to PPSSPP once it is seated; a PC
         // game to its own launcher, the same way.
         let outside = match platform {
