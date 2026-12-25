@@ -250,6 +250,28 @@ fn a_card_known_again_as_it_refuses_is_not_taken_for_a_new_card() {
     assert_eq!(c.on_card().0, None, "given to a card never seen");
 }
 
+/// Two cards with the same save. What one refused, known by its identity, is not given to the
+/// other because that one's does not read as slot starts.
+#[test]
+fn a_save_of_a_known_card_waits_when_the_identity_there_does_not_read() {
+    let mut c = Console::new();
+    std::fs::write(c.root().join("Backups"), b"").unwrap();
+    // Refused by a card that says which it is: the blank save wants a copy of the card's.
+    assert!(!c.play(0, 6) || !c.held.is_empty(), "setup");
+    assert!(!c.held.is_empty(), "setup: the card took it");
+    c.pull_out("first");
+    c.insert_new();
+    persist::write_sav(&c.root(), GBA, "Emerald", &[1; 32]).unwrap();
+    Id::Unreadable.give(&c.root());
+    c.restart();
+    assert_eq!(c.on_card().0, Some(1), "given to the other card");
+    assert_eq!(c.said(), in_backups());
+    c.put_back("first");
+    std::fs::remove_file(c.root().join("Backups")).unwrap();
+    c.restart();
+    assert_eq!(c.on_card().0, Some(0), "its own card");
+}
+
 /// A save made without a resume state: the state from before it, held as well, would undo it.
 #[test]
 fn a_save_alone_is_not_undone_by_the_state_held_before_it() {
