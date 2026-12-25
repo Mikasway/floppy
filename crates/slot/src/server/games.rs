@@ -13,6 +13,7 @@ use super::refs::{self, GuideMove};
 use super::space::Measure;
 use super::transfer;
 use super::{Body, Reply, Request};
+use crate::save_backup::exclusive;
 
 pub(super) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const SAVE_EXTENSIONS: [&str; 2] = ["sav", "srm"];
@@ -617,6 +618,8 @@ fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Ref
             plan.push((from, at(root, &["States", tag, core.as_str(), &new_stem])?));
         }
     }
+    // From the look at the names to the last move: a save being written may be about to take one.
+    let one = exclusive();
     for (from, to) in &plan {
         if fs::symlink_metadata(to).is_ok() && !same_inode(from, to) {
             return Err(Refused::new(
@@ -635,6 +638,8 @@ fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Ref
         }
         done.push(step);
     }
+    // The lists below are written through to the card, which takes long: no save waits for them.
+    drop(one);
     let guide_move = match (guide, guide_to.as_deref()) {
         (Some(from), Some(to)) => Some(GuideMove { from, to }),
         _ => None,
