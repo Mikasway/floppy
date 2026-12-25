@@ -171,3 +171,44 @@ fn a_favorite_whose_rom_is_gone_is_left_off_the_shelf() {
     go_to(&mut a, "Favorites");
     assert_eq!(a.selected_stem(), Some("Fusion"));
 }
+
+#[test]
+fn a_mark_that_came_from_another_console_stays_until_the_player_takes_it_off() {
+    let d = card();
+    let mut a = boot_with(d.path(), SlotState::default());
+    let here = favorite(Platform::Gba, a.selected_stem().unwrap());
+    let came = favorite(Platform::Gb, "Tetris");
+    for list in ["favorites.txt", "finished.txt"] {
+        std::fs::write(d.path().join("Config").join(list), "gb/Tetris\n").unwrap();
+    }
+    // Before the shelf reads it.
+    press(&mut a, Btn::Y);
+    a.apply(Action::ForgetRecentHold);
+    let card = read_slot_state(d.path());
+    assert_eq!(card.favorites, [here.clone(), came.clone()]);
+    assert_eq!(card.finished, [here.clone(), came.clone()]);
+    a.reload_synced();
+    assert!(a.is_favorite(Platform::Gb, "Tetris"));
+    // And after: it can be taken off like any other.
+    go_to(&mut a, "Game Boy");
+    press(&mut a, Btn::Y);
+    a.apply(Action::ForgetRecentHold);
+    let card = read_slot_state(d.path());
+    let left = vec![here];
+    assert_eq!((&card.favorites, &card.finished), (&left, &left));
+}
+
+#[test]
+fn a_mark_that_came_can_be_taken_off_as_soon_as_it_shows() {
+    let d = card();
+    let mut a = boot_with(d.path(), SlotState::default());
+    let line = format!("gba/{}\n", a.selected_stem().unwrap());
+    for list in ["favorites.txt", "finished.txt"] {
+        std::fs::write(d.path().join("Config").join(list), &line).unwrap();
+    }
+    a.reload_synced();
+    press(&mut a, Btn::Y);
+    a.apply(Action::ForgetRecentHold);
+    let card = read_slot_state(d.path());
+    assert_eq!((card.favorites, card.finished), (vec![], vec![]));
+}

@@ -12,12 +12,14 @@ pub mod archive;
 mod atomic;
 mod before_load;
 mod bindings;
+mod card_check;
 mod card_photo;
 pub mod cart_shell;
 mod cheats;
 mod config;
 mod core;
 mod find;
+mod game_lists;
 pub mod gb;
 mod gb_palette;
 mod gba;
@@ -53,6 +55,7 @@ pub use cheats::{
     cheat_path, enabled_codes, find_cheats, format_cheats, merge_cheats, option_cheat_list,
     option_key, parse_cheats, read_cheats, write_cheats, Cheat, CHEATS_DIR, OPTION_CHEAT,
 };
+pub use card_check::{check_card, CardCheck, CardReport, Fault, Problem};
 pub use duplicates::duplicates;
 pub use library_check::{check_game, launch_blockers, Blocker, BIOS_DIR};
 pub use neo_geo::{
@@ -67,6 +70,7 @@ pub use core::{
     write_selected_core, Core, SELECTED_CORE_FILE,
 };
 pub use find::Index as TitleIndex;
+pub use game_lists::follow_game;
 pub use gb_palette::{GbColors, GbPalette};
 pub use thumbs::{best_match, libretro_name, same_title_match, title_key};
 pub use gba::{header_clean, header_code, header_title, header_title_code};
