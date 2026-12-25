@@ -224,7 +224,7 @@ describe('the words for a bag', () => {
     }
     expect(stop('too_big', null)).toEqual(stop('card', null))
     expect(stop('too_big', zelda)[0]).toContain('Zelda (GBA)')
-    expect(stop('too_big', zelda)[1]).toMatch(/supprimez-le|delete it/)
+    expect(stop('too_big', zelda)[1]).toMatch(/supprimez\u2011le|delete it/)
   })
 
   it('takes nothing for stored after an error of the card at no save', () => {
