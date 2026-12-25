@@ -73,6 +73,10 @@ impl DsView {
             self.top = top;
             self.still = Some(self.take(top, self.still, compositor));
         }
+        self.put(draws);
+    }
+
+    fn put(&self, draws: &mut [Draw]) {
         let Some(tex) = self.shown() else {
             return;
         };
@@ -132,9 +136,19 @@ mod tests {
             last: vec![0xff; 4],
             ..DsView::default()
         };
-        assert_eq!(view.shown(), Some(TexId::from_raw(1)), "a paused game keeps its picture");
+        let mut paused = [Draw::Game];
+        view.put(&mut paused);
+        assert!(
+            matches!(paused[0], Draw::Shot { tex } if tex == TexId::from_raw(1)),
+            "a paused game lost its picture"
+        );
         // What `swap_game` does once no DS game is seated.
         view.last.clear();
-        assert_eq!(view.shown(), None, "the next game loads under the last one's picture");
+        let mut loading = [Draw::Game];
+        view.put(&mut loading);
+        assert!(
+            matches!(loading[0], Draw::Game),
+            "the next game loads under the last one's picture"
+        );
     }
 }
