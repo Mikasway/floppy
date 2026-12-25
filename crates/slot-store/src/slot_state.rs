@@ -1051,6 +1051,12 @@ fn joined(had: &[Recent], mine: &[Recent], card: &[Recent]) -> Vec<Recent> {
     stays.chain(came).cloned().collect()
 }
 
+fn list_text(list: &[Recent]) -> String {
+    list.iter()
+        .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
+        .collect()
+}
+
 /// The list, with what a sync changed on the card since it was `known`.
 fn write_list(
     root: &Path,
@@ -1062,6 +1068,9 @@ fn write_list(
     let _one = SlotState::hold_lists();
     let path = list_path(root, name);
     let mut list = mine.to_vec();
+    if name == RECENTS_FILE {
+        keep_recents(&mut list);
+    }
     let old = list_bytes(&path);
     let on_card = match &old {
         Ok(Some(bytes)) if !unread => Some(bytes.as_slice()),
@@ -1069,6 +1078,14 @@ fn write_list(
         _ => None,
     };
     let mut had = known.list();
+    // What memory has, not what is written: a line a sync brought is still to be read here, and
+    // must not look taken off by the player at the next write.
+    let now_known = had.is_some().then(|| mine.to_vec());
+    // The card has it already: nothing to join, however long it is.
+    if matches!(&old, Ok(Some(bytes)) if *bytes == list_text(&list).as_bytes()) {
+        *had = now_known;
+        return Ok(());
+    }
     if let (Some(bytes), Some(had)) = (on_card, had.as_deref()) {
         let mut card = Vec::new();
         add_lines(&mut card, bytes);
@@ -1089,13 +1106,7 @@ fn write_list(
     if name == RECENTS_FILE {
         keep_recents(&mut list);
     }
-    let text: String = list
-        .iter()
-        .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
-        .collect();
-    // What memory has, not what is written: a line a sync brought is still to be read here, and
-    // must not look taken off by the player at the next write.
-    let now_known = had.is_some().then(|| mine.to_vec());
+    let text = list_text(&list);
     if old.is_some_and(|old| old == text.as_bytes()) {
         *had = now_known;
         return Ok(());
