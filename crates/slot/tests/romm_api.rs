@@ -291,6 +291,20 @@ mod loopback {
         assert_eq!(result, Err(ApiError::Truncated));
     }
 
+    /// The server answered, then the line broke: not the same as no answer.
+    #[test]
+    fn a_body_that_breaks_off_is_a_line_dropped() {
+        let (conf, _rx) = serve(
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\nzz\r\n",
+            false,
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.gba");
+        assert_eq!(fetch(&conf, &to), Err(ApiError::Dropped));
+        let (conf, _rx) = serve(b"", false);
+        assert_eq!(fetch(&conf, &to), Err(ApiError::Offline));
+    }
+
     #[test]
     fn cancel_before_the_request_never_connects() {
         let (conf, _rx) = serve(b"", false);
@@ -582,6 +596,8 @@ mod loopback {
         for (what, answer) in [
             ("416", say(refused)),
             ("no range", part(TAG, "456789")),
+            // Named at first, and no more: nothing tells it is still the same game.
+            ("no tag", part("Content-Range: bytes 4-9/10\r\n", "456789")),
             ("another start", ranged("bytes 5-9/10", "56789")),
             ("another size", ranged("bytes 4-9/11", "456789")),
             ("not to the end", ranged("bytes 4-8/10", "45678")),

@@ -45,6 +45,8 @@ impl Finished {
 pub enum Stopped {
     Cancelled,
     Offline,
+    /// The line was lost while the server answered.
+    Dropped,
     Transient,
     Lost(ApiError),
 }
@@ -100,6 +102,7 @@ fn failed(reason: &str) -> Result<Finished, Stopped> {
 fn stopped(error: ApiError) -> Result<Finished, Stopped> {
     match error {
         ApiError::Offline => Err(Stopped::Offline),
+        ApiError::Dropped => Err(Stopped::Dropped),
         ApiError::Server(_) | ApiError::Truncated => Err(Stopped::Transient),
         ApiError::Cancelled => Err(Stopped::Cancelled),
         ApiError::Write(_) => failed(CARD_FULL),
@@ -124,6 +127,15 @@ fn temp_stem(id: &str) -> String {
     } else {
         clean
     }
+}
+
+fn part_of(root: &Path, id: &str) -> PathBuf {
+    root.join(TEMP_DIR).join(format!("{}.part", temp_stem(id)))
+}
+
+/// How much of the game the request `id` asks for is kept for its next try.
+pub(super) fn kept_len(root: &Path, id: &str) -> u64 {
+    std::fs::metadata(part_of(root, id)).map_or(0, |m| m.len())
 }
 
 /// A PlayStation cue or m3u only names the files the game is in.
@@ -254,13 +266,11 @@ pub fn install(
     cancel: &Cancel,
     free: fn(&Path) -> u64,
 ) -> Result<Finished, Stopped> {
-    let part = root
-        .join(TEMP_DIR)
-        .join(format!("{}.part", temp_stem(&req.id)));
+    let part = part_of(root, &req.id);
     let result = bring(root, api, req, cancel, free, &part);
     match result {
         // It is asked for again: the next try goes on from there.
-        Err(Stopped::Cancelled | Stopped::Offline | Stopped::Transient) => {
+        Err(Stopped::Cancelled | Stopped::Offline | Stopped::Dropped | Stopped::Transient) => {
             resume::forget_if_useless(&part)
         }
         Ok(_) | Err(Stopped::Lost(_)) => resume::forget(&part),

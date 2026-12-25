@@ -113,9 +113,12 @@ pub enum ApiError {
     NotFound,
     Client(u16),
     Server(u16),
+    /// No answer came.
     Offline,
     Cancelled,
     Truncated,
+    /// The answer began, and the line went silent or broke.
+    Dropped,
     TooBig,
     Write(String),
 }
@@ -583,7 +586,7 @@ impl Api for HttpApi {
                 Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
                     return Err(ApiError::Truncated)
                 }
-                Err(_) => return Err(ApiError::Offline),
+                Err(_) => return Err(ApiError::Dropped),
             };
             if n == 0 {
                 break;

@@ -9,7 +9,7 @@ use slot_store::{scan, Cart, Platform};
 
 use super::api::{version_ok, Api, ApiError, Cancel, Install, Outcome, Pending, Poll};
 use super::conf::RommConf;
-use super::install::{free_space, install, sweep_but, Finished, Stopped};
+use super::install::{free_space, install, kept_len, sweep_but, Finished, Stopped};
 use super::socket::{dial, Push, Source};
 use crate::art::jobs::{fetch_one, load_art_index};
 use crate::update;
@@ -17,7 +17,12 @@ use crate::update;
 const SLOW_DOWN_STEP: u64 = 5;
 const POLL_FAILURES: u32 = 3;
 const MAX_PENDING: u64 = 600;
+/// Failed tries in a row that brought nothing new.
 const MAX_TRIES: u8 = 3;
+/// What a try must add to the game for the failures before it to be forgotten.
+const PROGRESS: u64 = 1_000_000;
+/// Tries the server answered, for one game: past that, one that always moves on ends too.
+const MAX_ANSWERED: u8 = 50;
 /// Pushes read from the socket and not yet looked at; the rest waits in the socket.
 const MAX_FEEDS: usize = 16;
 const FEED_WAIT: Duration = Duration::from_millis(20);
@@ -168,6 +173,30 @@ impl Task {
     }
 }
 
+#[derive(Default)]
+struct Tries {
+    failed: u8,
+    answered: u8,
+    /// How long the game was when the failures were last counted from zero.
+    reached: u64,
+}
+
+impl Tries {
+    /// Counts a try that ended with `len` bytes of the game kept. True when it was the last.
+    fn spent(&mut self, stopped: &Stopped, len: u64) -> bool {
+        if len >= self.reached + PROGRESS {
+            self.failed = 0;
+            self.reached = len;
+        } else if *stopped == Stopped::Transient {
+            self.failed += 1;
+        }
+        if matches!(stopped, Stopped::Transient | Stopped::Dropped) {
+            self.answered += 1;
+        }
+        self.failed >= MAX_TRIES || self.answered >= MAX_ANSWERED
+    }
+}
+
 pub struct Runner {
     make: MakeApi,
     root: PathBuf,
@@ -175,7 +204,7 @@ pub struct Runner {
     dial: Dial,
     link: Option<Link>,
     active: Option<Active>,
-    tries: HashMap<String, u8>,
+    tries: HashMap<String, Tries>,
     /// How each request ended. While the server lists one, it is told again and nothing else.
     settled: HashMap<String, Outcome>,
     noted: bool,
@@ -405,11 +434,15 @@ impl Runner {
         self.owed |= !again;
         match result {
             Ok(done) => self.settle(id, done.outcome),
-            Err(Stopped::Cancelled | Stopped::Offline) => {}
-            Err(Stopped::Transient) => {
-                let tries = self.tries.entry(id.to_string()).or_insert(0);
-                *tries += 1;
-                if *tries >= MAX_TRIES {
+            Err(
+                stopped @ (Stopped::Cancelled
+                | Stopped::Offline
+                | Stopped::Dropped
+                | Stopped::Transient),
+            ) => {
+                let len = kept_len(&self.root, id);
+                let tries = self.tries.entry(id.to_string()).or_default();
+                if tries.spent(&stopped, len) {
                     self.fail(id, TRIES_SPENT, emit);
                 }
             }

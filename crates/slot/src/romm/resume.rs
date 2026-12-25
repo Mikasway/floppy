@@ -60,7 +60,7 @@ impl Kept {
         let range = format!("bytes {from}-{}/{total}", total - 1);
         text(headers, "content-range") == Some(&range)
             && length(headers).is_none_or(|len| len == total - from)
-            && validator(headers).is_none_or(|v| v == self.validator)
+            && validator(headers).map_or(!self.validator.starts_with('"'), |v| v == self.validator)
     }
 }
 
