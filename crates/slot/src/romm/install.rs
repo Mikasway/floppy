@@ -1,24 +1,29 @@
-use std::fs::File;
-use std::io::{Read, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Write};
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use slot_store::archive::{is_left_behind, is_zip};
 use slot_store::Platform;
 
-use super::api::{Api, ApiError, Cancel, Install, Outcome};
+use super::api::{Api, ApiError, Cancel, Install, Outcome, Room};
+use super::platforms::{target, Target};
+use super::zip_list::{self, Refused};
+use crate::server::card_name;
 
 pub const TEMP_DIR: &str = "Cache/romm";
-
-/// The biggest game installed: a GBA cart holds 32 MiB. One limit while only GB, GBC and GBA
-/// install; each platform needs its own once others do.
-pub const MAX_GAME: u64 = 64 * 1024 * 1024;
 
 const CHUNK: usize = 64 * 1024;
 const CARD_FULL: &str = "Card is full";
 pub(super) const TOO_BIG: &str = "Game is too big";
 const SAVE_FAILED: &str = "Could not save the game";
 const UNSUPPORTED_FILE: &str = "Unsupported file type";
+const MULTI_FILE: &str = "Multi-file ROMs are not supported";
+const BAD_ZIP: &str = "Zip could not be read";
+const BAD_NAME: &str = "The card cannot store this file name";
+/// In bytes: a name this long fits every card.
+const MAX_NAME: usize = 255;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finished {
@@ -39,15 +44,6 @@ pub enum Stopped {
     Offline,
     Transient,
     Lost(ApiError),
-}
-
-pub fn target_dir(slug: &str) -> Option<Platform> {
-    match slug.to_ascii_lowercase().as_str() {
-        "gb" => Some(Platform::Gb),
-        "gbc" => Some(Platform::Gbc),
-        "gba" => Some(Platform::Gba),
-        _ => None,
-    }
 }
 
 #[cfg(not(unix))]
@@ -118,11 +114,92 @@ fn temp_stem(id: &str) -> String {
     }
 }
 
-fn is_installed(dir: &Path, name: &str) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|entries| {
-        entries
-            .flatten()
-            .any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+/// A PlayStation cue or m3u only names the files the game is in.
+fn names_others(platform: Platform, name: &str) -> bool {
+    let ext = Path::new(name).extension().unwrap_or_default();
+    platform == Platform::Ps1 && ["cue", "m3u"].iter().any(|e| ext.eq_ignore_ascii_case(e))
+}
+
+/// `name`, or for an EBOOT.PBP, as many PSP and PlayStation games are called, that of the `game`
+/// in RomM.
+fn own_name(name: String, game: &str) -> String {
+    let path = Path::new(&name);
+    let ext = path.extension().unwrap_or_default().to_ascii_lowercase();
+    if ext != "pbp"
+        || !path
+            .file_stem()
+            .is_some_and(|s| s.eq_ignore_ascii_case("eboot"))
+    {
+        return name;
+    }
+    let game = base_name(game);
+    let bare = match game.rsplit_once('.') {
+        Some((bare, end)) if ["zip", "pbp"].iter().any(|e| end.eq_ignore_ascii_case(e)) => bare,
+        _ => &game,
+    };
+    match base_name(bare) {
+        bare if bare.is_empty() => name,
+        bare => format!("{bare}.pbp"),
+    }
+}
+
+/// Whether the card can store a game under `name`, and the shelf show it, its saves apart from
+/// those of any other.
+fn storable(name: &str) -> bool {
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    card_name(name).is_ok()
+        && !name.starts_with('.')
+        && name.len() <= MAX_NAME
+        && !stem.ends_with('.')
+        && !is_short_name(stem)
+}
+
+/// The form of the short names a card makes up: `ZELDAA~1`, or `ZELDAA~1.EXT`.
+fn is_short_name(stem: &str) -> bool {
+    let stem = match stem.rsplit_once('.') {
+        Some((base, ext)) if ext.chars().count() <= 3 => base,
+        _ => stem,
+    };
+    stem.chars().count() <= 8
+        && stem.rsplit_once('~').is_some_and(|(_, number)| {
+            !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+        })
+}
+
+/// Whether `name` would land on a file of `dir`, or share the saves of a game there: they go by
+/// the name with no extension.
+fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
+    let missing = |e: &io::Error| e.kind() == io::ErrorKind::NotFound;
+    // A card drops the last dots of a folder's name.
+    let stem = |path: &Path| {
+        path.file_stem()
+            .map(|s| s.to_string_lossy().trim_end_matches('.').to_lowercase())
+    };
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if missing(&e) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let there = PathBuf::from(entry?.file_name());
+        let same = there.to_string_lossy().to_lowercase() == name.to_lowercase();
+        if same || platform.accepts(&there) && stem(&there) == stem(Path::new(name)) {
+            return Ok(true);
+        }
+    }
+    // The card also finds a file by a short name it does not list.
+    match std::fs::symlink_metadata(dir.join(name)) {
+        Ok(_) => Ok(true),
+        Err(e) if missing(&e) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+fn already_installed() -> Result<Finished, Stopped> {
+    Ok(Finished {
+        outcome: Outcome::AlreadyInstalled,
+        stem: None,
+        platform: None,
     })
 }
 
@@ -150,34 +227,41 @@ pub fn install(
         Ok(rom) => rom,
         Err(e) => return stopped(e),
     };
-    let Some(platform) = target_dir(&rom.platform_slug) else {
-        return failed("slot only plays GB, GBC and GBA");
+    let Some(target) = target(&rom.platform_slug) else {
+        return failed("This console does not play this platform");
     };
+    let platform = target.platform;
     if req.file_ids.len() > 1 {
-        return failed("Multi-file ROMs are not supported");
+        return failed(MULTI_FILE);
     }
     let fs_name = match req.file_ids.as_slice() {
         [id] => rom.files.iter().find(|file| file.id == *id),
         _ => None,
     }
     .map_or(rom.fs_name.as_str(), |file| file.file_name.as_str());
-    let name = base_name(fs_name);
+    let name = own_name(base_name(fs_name), &rom.fs_name);
     if name.is_empty() {
         return failed(UNSUPPORTED_FILE);
     }
-    let is_zip = Path::new(&name)
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-    if !is_zip && !platform.accepts(Path::new(&name)) {
+    // A Neo Geo zip is the game itself.
+    let packed = is_zip(Path::new(&name)) && platform != Platform::NeoGeo;
+    if !packed && !platform.accepts(Path::new(&name)) {
         return failed(UNSUPPORTED_FILE);
     }
+    if names_others(platform, &name) {
+        return failed(MULTI_FILE);
+    }
     let games = root.join("Games").join(platform.dir_name());
-    if !is_zip && is_installed(&games, &name) {
-        return Ok(Finished {
-            outcome: Outcome::AlreadyInstalled,
-            stem: None,
-            platform: None,
-        });
+    // The name of a zip to open is not stored.
+    if !packed {
+        if !storable(&name) {
+            return failed(BAD_NAME);
+        }
+        match is_taken(&games, platform, &name) {
+            Ok(false) => {}
+            Ok(true) => return already_installed(),
+            Err(_) => return failed(SAVE_FAILED),
+        }
     }
 
     let temp_dir = root.join(TEMP_DIR);
@@ -189,16 +273,19 @@ pub fn install(
     let unpacked = temp_dir.join(format!("{stem}.rom"));
     let _temps = Temps(vec![part.clone(), unpacked.clone()]);
 
-    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, cancel) {
+    let room = Room {
+        max: target.max,
+        free: &|| free(root),
+    };
+    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, &room, cancel) {
         return stopped(e);
     }
     if cancel.is_set() {
         return Err(Stopped::Cancelled);
     }
-    let compressed = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
 
-    let (source, final_name) = if is_zip {
-        let inner = match unpack(&part, &unpacked, platform, compressed, root, free, cancel) {
+    let (source, final_name) = if packed {
+        let inner = match unpack(&part, &unpacked, target, &rom.fs_name, &room, cancel) {
             Ok(inner) => inner,
             Err(result) => return result,
         };
@@ -207,15 +294,17 @@ pub fn install(
         (part.clone(), name)
     };
 
-    if is_installed(&games, &final_name) {
-        return Ok(Finished {
-            outcome: Outcome::AlreadyInstalled,
-            stem: None,
-            platform: None,
-        });
+    // Before the last look at the folder: on a big game this takes a while.
+    let synced = OpenOptions::new().write(true).open(&source);
+    if synced.and_then(|file| file.sync_all()).is_err() {
+        return failed(CARD_FULL);
     }
     if cancel.is_set() {
         return Err(Stopped::Cancelled);
+    }
+    // Not every folder is made when the console starts.
+    if std::fs::create_dir_all(&games).is_err() {
+        return failed(SAVE_FAILED);
     }
     let size = std::fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
     let same_device = match (std::fs::metadata(&source), std::fs::metadata(&games)) {
@@ -226,10 +315,17 @@ pub fn install(
     if !same_device && free(&games) < size {
         return failed(CARD_FULL);
     }
-    let target = games.join(&final_name);
-    if std::fs::rename(&source, &target).is_err() {
+    // Last thing before the rename, which would replace what is there.
+    match is_taken(&games, platform, &final_name) {
+        Ok(false) => {}
+        Ok(true) => return already_installed(),
+        Err(_) => return failed(SAVE_FAILED),
+    }
+    let landed = games.join(&final_name);
+    if std::fs::rename(&source, &landed).is_err() {
         return failed(SAVE_FAILED);
     }
+    slot_store::sync_dir(&landed);
     let rom_stem = Path::new(&final_name)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned());
@@ -243,24 +339,26 @@ pub fn install(
 fn unpack(
     part: &Path,
     unpacked: &Path,
-    platform: Platform,
-    compressed: u64,
-    root: &Path,
-    free: fn(&Path) -> u64,
+    target: Target,
+    game: &str,
+    room: &Room,
     cancel: &Cancel,
 ) -> Result<String, Result<Finished, Stopped>> {
-    let file = File::open(part).map_err(|_| failed("Zip could not be read"))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|_| failed("Zip could not be read"))?;
+    let mut archive = zip_list::open(part).map_err(|refused| match refused {
+        Refused::Unreadable => failed(BAD_ZIP),
+        Refused::TooMany => failed("Zip holds too many files"),
+    })?;
     let mut found: Vec<(usize, String)> = Vec::new();
     for index in 0..archive.len() {
         let Ok(entry) = archive.by_index_raw(index) else {
             continue;
         };
-        if entry.is_dir() {
+        if entry.is_dir() || is_left_behind(entry.name()) {
             continue;
         }
         let name = base_name(entry.name());
-        if !name.is_empty() && platform.accepts(Path::new(&name)) {
+        let path = Path::new(&name);
+        if !name.is_empty() && !is_zip(path) && target.platform.accepts(path) {
             found.push((index, name));
         }
     }
@@ -269,32 +367,28 @@ fn unpack(
         1 => found.remove(0),
         _ => return Err(failed("Zip holds more than one ROM")),
     };
-    let mut entry = archive
-        .by_index(index)
-        .map_err(|_| failed("Zip could not be read"))?;
+    if names_others(target.platform, &name) {
+        return Err(failed(MULTI_FILE));
+    }
+    let name = own_name(name, game);
+    if !storable(&name) {
+        return Err(failed(BAD_NAME));
+    }
+    let mut entry = archive.by_index(index).map_err(|_| failed(BAD_ZIP))?;
     let mut left = entry.size();
-    if left > MAX_GAME {
-        return Err(failed(TOO_BIG));
-    }
-    if free(root) < compressed.saturating_add(left) {
-        return Err(failed(CARD_FULL));
-    }
+    room.check(left, left).map_err(stopped)?;
     let mut out = File::create(unpacked).map_err(|_| failed(CARD_FULL))?;
     let mut buf = vec![0u8; CHUNK];
     loop {
         if cancel.is_set() {
             return Err(Err(Stopped::Cancelled));
         }
-        let n = entry
-            .read(&mut buf)
-            .map_err(|_| failed("Zip could not be read"))?;
+        let n = entry.read(&mut buf).map_err(|_| failed(BAD_ZIP))?;
         if n == 0 {
             break;
         }
         // The room was checked for the size the zip announces: not one byte more is written.
-        left = left
-            .checked_sub(n as u64)
-            .ok_or_else(|| failed("Zip could not be read"))?;
+        left = left.checked_sub(n as u64).ok_or_else(|| failed(BAD_ZIP))?;
         out.write_all(&buf[..n]).map_err(|_| failed(CARD_FULL))?;
     }
     out.flush().map_err(|_| failed(CARD_FULL))?;

@@ -293,6 +293,21 @@ fn a_bag_waits_until_it_is_thrown_away_or_the_page_closes() {
 }
 
 #[test]
+fn only_the_bag_that_was_looked_at_is_thrown_away() {
+    let (d, s) = card(&[]);
+    let waiting = d.path().join("Cache/bag/in.zip");
+    let send = |save: &[u8]| {
+        let (_, seen) = call(&s, "POST /api/bag", &zip_of(&[MANIFEST, (SAV, save)]));
+        seen["id"].as_str().unwrap().to_owned()
+    };
+    let (one, two) = (send(b"first"), send(b"second"));
+    assert_eq!(call(&s, &format!("DELETE /api/bag?id={one}"), b"").0, 200);
+    assert!(waiting.exists());
+    assert_eq!(call(&s, &format!("DELETE /api/bag?id={two}"), b"").0, 200);
+    assert!(!waiting.exists());
+}
+
+#[test]
 fn a_bag_asks_for_the_pin() {
     let (_d, s) = card(&[(SAV, b"x")]);
     for line in [

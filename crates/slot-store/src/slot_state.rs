@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -1019,20 +1020,23 @@ fn ansi_char(byte: u8) -> char {
     }
 }
 
-/// The file's games the list does not have yet. A line that is not UTF-8 is read as Windows-1252, what
-/// a PC set to a western language leaves when it saves in ANSI: its accents come back, and no other
-/// line is lost.
+/// The text of a line. One that is not UTF-8 is read as Windows-1252, what a PC set to a western
+/// language leaves when it saves in ANSI: its accents come back.
+pub fn list_line(line: &[u8]) -> Cow<'_, str> {
+    match std::str::from_utf8(line) {
+        Ok(text) => text.into(),
+        Err(_) => line.iter().map(|b| ansi_char(*b)).collect(),
+    }
+}
+
+/// The file's games the list does not have yet. No line is lost to another that is not UTF-8.
 fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
     // Notepad's byte order mark is not part of the first game's name.
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let mut seen: HashSet<Recent> = list.iter().cloned().collect();
     for line in bytes.split(|b| *b == b'\n') {
         let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let game = match std::str::from_utf8(line) {
-            Ok(text) => recent_value(text),
-            Err(_) => recent_value(&line.iter().map(|b| ansi_char(*b)).collect::<String>()),
-        };
-        if let Some(r) = game.filter(|r| seen.insert(r.clone())) {
+        if let Some(r) = recent_value(&list_line(line)).filter(|r| seen.insert(r.clone())) {
             list.push(r);
         }
     }
