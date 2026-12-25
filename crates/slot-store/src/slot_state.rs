@@ -506,10 +506,11 @@ impl PartialEq for Known {
 
 impl Eq for Known {}
 
-/// What tells the player's changes from those of a sync, that writes these two lists on the card
-/// under a running shelf. Goes with the lists it speaks of, as [`UnreadLists`] does.
+/// What tells the player's changes from those of a sync or of the page, that write these lists on
+/// the card under a running shelf. Goes with the lists it speaks of, as [`UnreadLists`] does.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct KnownLists {
+    pub recents: Known,
     pub favorites: Known,
     pub finished: Known,
 }
@@ -962,6 +963,7 @@ fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
         false => Known::of(list),
     };
     s.known = KnownLists {
+        recents: known(&s.recents, s.unread.recents),
         favorites: known(&s.favorites, s.unread.favorites),
         finished: known(&s.finished, s.unread.finished),
     };
@@ -1132,12 +1134,13 @@ fn write_list(
 }
 
 impl SlotState {
-    /// Favorites and Finished written again where a mark the card refused is still in memory
-    /// alone. Whether each is on the card now: one that is not must stay in memory, with what it
-    /// was `known`.
-    pub fn write_refused_marks(&self, root: &Path) -> [bool; 2] {
+    /// Recents, Favorites and Finished written again where a change the card refused is still in
+    /// memory alone. Whether each is on the card now: one that is not must stay in memory, with
+    /// what it was `known`.
+    pub fn write_refused_lists(&self, root: &Path) -> [bool; 3] {
         let (unread, known) = (self.unread, &self.known);
         [
+            (RECENTS_FILE, &self.recents, unread.recents, &known.recents),
             (FAVORITES_FILE, &self.favorites, unread.favorites, &known.favorites),
             (FINISHED_FILE, &self.finished, unread.finished, &known.finished),
         ]
@@ -1295,7 +1298,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
             RECENTS_FILE,
             &s.recents,
             s.unread.recents,
-            &Known::default(),
+            &s.known.recents,
         ),
         write_list(
             root,
