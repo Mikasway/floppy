@@ -6,7 +6,8 @@
 //! `cargo run -p slot-ui --example render_lettering -- <folder> [prefix]` writes
 //! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s. With
 //! the prefix `police20` it writes T3's alphabet and comparison plates without `SLOT_LANG`.
-//! Add a width (640 or 720) after the prefix for the menu comparison set.
+//! Add a width (640 or 720) after the prefix for the menu comparison set. With the prefix `pause`
+//! it writes the in-game menu's two pages, rows off included, in both styles and both widths.
 
 use std::path::Path;
 
@@ -18,7 +19,7 @@ use slot_ui::{
     cart_face, decode_png_bytes, default_background, draw_empty_slot, draw_footer, draw_ground,
     draw_keyboard, draw_keyboard_legends, draw_series_header, draw_slot_title, footer_ink,
     hud_word, keyboard_faces, menu_detail_face, menu_face, quick_description_face,
-    quick_label_cuts, quick_label_face, quick_legend_faces, quick_pointer_face, quick_value_face,
+    quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces, quick_pointer_face, quick_value_face,
     series_emblem, series_header_face, slot_back, slot_front, title_line_face, toast_face,
     toast_rect, Canvas, Draw, Gauge, Keyboard, Layout, MenuGround, Printed, QuickMenu,
     QuickMenuFaces, QuickRow, QuickValue, Shelf, TexId, Toast, UndoFace, SLOT_H, SLOT_W,
@@ -248,6 +249,22 @@ fn menu(
     values: &[(QuickRow, QuickValue)],
     canvas: Canvas,
 ) {
+    menu_without(faces, out, row, over_game, values, canvas, &[], &[]);
+}
+
+/// [`menu`] with the rows `hidden` gone and the rows `off` hollow.
+#[allow(clippy::too_many_arguments)]
+fn menu_without(
+    faces: &mut Faces,
+    out: &mut Vec<Draw>,
+    row: QuickRow,
+    over_game: bool,
+    values: &[(QuickRow, QuickValue)],
+    canvas: Canvas,
+    hidden: &[QuickRow],
+    off: &[QuickRow],
+) {
+    let off: Vec<_> = off.iter().map(|r| (*r, faces.face(quick_hollow_face(*r)))).collect();
     let mf = menu_faces(faces);
     let ground = ground(faces);
     if over_game {
@@ -283,8 +300,8 @@ fn menu(
     });
     let qm = QuickMenu {
         row,
-        hidden: &[],
-        off: &[],
+        hidden,
+        off: &off,
         values: vals,
         clock: None,
         wallpaper: None,
@@ -912,6 +929,33 @@ const SCREENS: [&str; 13] = [
     "entete-serie",
 ];
 
+/// The in-game menu: its first page and More, on a game just begun (nothing to load, no guide,
+/// no cheats) and after a load, in both styles.
+fn pause(dir: &Path, tongue: &str) {
+    use QuickRow::*;
+    let begun = [UndoSave, UndoLoad, UndoReset, Disc, Screenshots, Achievements];
+    let loaded = [UndoSave, UndoReset, Disc];
+    let screens: [(&str, QuickRow, &[QuickRow], &[QuickRow]); 4] = [
+        ("page1-debut", Resume, &begun, &[Load]),
+        ("page1", Save, &loaded, &[]),
+        ("plus-debut", Finished, &begun, &[States, Guide, Cheats]),
+        ("plus-defaire", UndoLoad, &loaded, &[Cheats]),
+    ];
+    let values = [(Finished, QuickValue::flag(false))];
+    for (style, pixel) in [("normal", false), ("pixel", true)] {
+        set_pixel(pixel);
+        for (name, row, hidden, off) in screens {
+            for canvas in [NARROW, CANVAS] {
+                let (mut faces, mut out) = (Faces(Vec::new()), Vec::new());
+                menu_without(&mut faces, &mut out, row, true, &values, canvas, hidden, off);
+                let (w, h) = (canvas.w as u32, canvas.h as u32);
+                let file = dir.join(format!("pause-{name}-{style}-{tongue}-{w}.png"));
+                write_png(&file, &raster(&out, &faces, canvas), w, h);
+            }
+        }
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let dir = args
@@ -935,6 +979,10 @@ fn main() {
         Lang::Fr => "fr",
         Lang::En => "en",
     };
+    if prefix == "pause" {
+        pause(dir, tongue);
+        return;
+    }
     if let Some(width) = args.next() {
         let canvas = match width.as_str() {
             "640" => NARROW,

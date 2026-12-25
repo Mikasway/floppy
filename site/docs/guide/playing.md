@@ -8,7 +8,7 @@ Hold <kbd>A</kbd> to start the game fresh. The game will launch without autoload
 
 If you'd rather always start fresh, turn off Resume on Insert in Settings → Gameplay. Resume on Power On decides the same for the game you powered off in.
 
-To restart a game while you're playing it, bind Reset Game in [Shortcuts](controls.md). Pressed it by mistake? Open the menu and select `Undo Reset` within 30 seconds.
+To restart a game while you're playing it, bind Reset Game in [Shortcuts](controls.md). Pressed it by mistake? Open the menu, pick More and select `Undo Reset` within 30 seconds.
 
 ## Ejecting
 
@@ -23,10 +23,26 @@ Tap <kbd>MENU</kbd> while playing. The game pauses behind it.
 | Row | Does |
 | --- | --- |
 | Resume | Back to the game |
+| Save | Makes a new [save state](save-states.md) |
+| Load | Loads your newest save state |
+| More | Everything else, below |
+| Eject | Ejects the cart |
+
+These five rows are the same in every game. A row you can't use right now stays in its place with only the outline of its letters: Load, for example, until the game has a save state.
+
+More holds the rest. Some of its rows only show up when the game has something for them.
+
+| Row | Does |
+| --- | --- |
+| Undo Save, Undo Load, Undo Reset | Takes back what you just did, for 30 seconds |
 | States | Opens the [save state switcher](save-states.md) |
-| Screenshots | Opens the [screenshot gallery](screenshots.md) |
+| Finished | Marks the game as finished |
 | Settings | Screen and Gameplay for the system you're playing, and Controls |
-| Exit Game | Ejects the cart |
+| Guide | Opens the [game guide](game-guides.md) |
+| Cheats | Turns the game's cheats on and off |
+| Disc | Swaps the disc of a game that has several |
+| Screenshots | Opens the [screenshot gallery](screenshots.md) |
+| Achievements | Lists the game's achievements |
 
 ## Picking an emulator
 

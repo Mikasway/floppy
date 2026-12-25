@@ -485,6 +485,9 @@ fn dozing_in_states_wakes_back_to_the_menu_and_forgets_it_after() {
     assert!(matches!(a.phase(), Phase::Playing { .. }));
     assert_eq!(a.in_game_menu(), Some(QuickRow::States));
     press(&mut a, Btn::B);
+    assert_eq!(a.in_game_menu(), Some(QuickRow::More));
+    press(&mut a, Btn::B);
+    assert_eq!(a.in_game_menu(), None);
     for _ in 0..30 {
         a.update(1.0 / 60.0);
     }
