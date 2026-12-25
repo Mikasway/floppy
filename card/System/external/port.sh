@@ -130,17 +130,24 @@ free_mixer() {
 }
 
 # The lab, as in psp.sh: with SSH on, WiFi is brought back while the game runs. Told to stop, it
-# stops what brings WiFi up and waits for it, eight seconds at most: WiFi is not left to come up
-# after the game, and a driver that hangs does not hold the console.
+# stops what brings WiFi up and looks whether it is over, for eight seconds at most: WiFi is not left to
+# come up after the game, and what is stuck in the driver, where KILL is not heard, is not waited for.
 lab=
 if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [ -z "${AGS_NO_LAB:-}" ]; then
 	(
+		read -r me _ < /proc/self/stat
+		mine() { grep -q "^PPid:[[:space:]]*$me\$" "/proc/$1/status" 2> /dev/null; }
+		since() { cut -d. -f1 /proc/uptime; }
 		trap 'p=$!
-			kill "$p" 2> /dev/null
-			(sleep 8; kill -9 "$p" 2> /dev/null) &
-			late=$!
-			wait "$p"
-			kill -9 "$late" 2> /dev/null
+			mine "$p" && kill "$p" 2> /dev/null
+			end=$(($(since) + 8))
+			while mine "$p"; do
+				[ "$(since)" -lt "$end" ] || {
+					kill -9 "$p" 2> /dev/null
+					break
+				}
+				sleep 0.25 2> /dev/null || sleep 1
+			done
 			exit 1' TERM
 		sh "$SYS/slotlink.sh" wifi start "$SD/Config/wifi.conf" > /dev/null 2>&1 &
 		if wait "$!"; then
@@ -192,12 +199,7 @@ clean() {
 	loud
 	if [ -n "$lab" ]; then
 		ours "$lab" && kill "$lab" 2> /dev/null
-		# Ten seconds at most: what it waits for may be stuck in the kernel, where KILL does not reach it.
-		n=0
-		while ours "$lab" && [ "$n" -lt 40 ]; do
-			sleep 0.25 2> /dev/null || sleep 1
-			n=$((n + 1))
-		done
+		wait "$lab" 2> /dev/null
 		sh "$SYS/slotlink.sh" wifi stop > /dev/null 2>&1
 	fi
 }

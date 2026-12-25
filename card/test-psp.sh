@@ -19,11 +19,19 @@ freeze() {
 			&& mount -o loop "$TMP/disk.img" "$TMP/disk" && fsfreeze -f "$TMP/disk"
 	} > /dev/null 2>&1 || return 1
 	(sleep 30; fsfreeze -u "$TMP/disk") > /dev/null 2>&1 &
+	thawer=$!
 }
 thaw() {
 	[ -d "$TMP/disk" ] || return 0
+	[ -z "${thawer:-}" ] || kill "$thawer" 2> /dev/null || true
+	thawer=
 	fsfreeze -u "$TMP/disk" 2> /dev/null || true
-	umount "$TMP/disk" 2> /dev/null || true
+	# What was stuck may take a moment to let go of it.
+	n=0
+	while grep -q " $TMP/disk " /proc/mounts && [ "$n" -lt 100 ]; do
+		umount "$TMP/disk" 2> /dev/null || sleep 0.1
+		n=$((n + 1))
+	done
 	rm -rf "$TMP/disk" "$TMP/disk.img"
 }
 
@@ -598,6 +606,13 @@ else
 	echo "psp: not checked here, it takes root on Linux: the number the lab left to another program"
 fi
 
+# A sleep that takes whole seconds only, as some have: what is counted in rounds lasts four times more.
+whole_sleep() {
+	mkdir -p "$TMP/whole"
+	printf '#!/bin/sh\n[ "$1" != 0.25 ] || exit 1\nexec %s "$@"\n' "$(command -v sleep)" > "$TMP/whole/sleep"
+	chmod +x "$TMP/whole/sleep"
+}
+
 # For what brings WiFi up: waits until the lab was told to stop. It is gone then, or what it had started
 # is, or it has more to do than wait for that.
 told="up=\$PPID; lab=\$(sed -n 's/^PPid:[[:space:]]*//p' /proc/\$up/status); n=0
@@ -718,8 +733,9 @@ chmod +x "$TMP/radio/dhcp"
 AGS_UDHCPC="$TMP/radio/dhcp"
 if freeze; then
 	game "file=\"$TMP/radio/dhcp.pid\"; $come; sleep 1"
+	whole_sleep
 	begun=$(date +%s)
-	play
+	(PATH="$TMP/whole:$PATH"; play)
 	took=$(($(date +%s) - begun))
 	[ "$took" -lt 25 ] || fail "back after ${took}s: it waited for what is stuck in the kernel"
 	kill -0 "$(cat "$TMP/radio/dhcp.pid")" 2> /dev/null || fail "nothing was stuck in the kernel"
