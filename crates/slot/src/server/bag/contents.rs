@@ -6,6 +6,8 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
+use slot_store::list_line;
+
 use super::check::safe;
 use super::Fault;
 use crate::sync::files::{allowed, MAX_FILE};
@@ -89,6 +91,21 @@ fn short_name(saves: &str) -> bool {
         .is_some_and(|folder| folder.contains('~'))
 }
 
+/// Whether a file of `Config` is the text it should be. A list may be in ANSI, as a PC saves it:
+/// what reads the lists of a card takes both.
+pub fn text(path: &str, bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes).is_ok() || (LISTS.contains(&path) && ansi(bytes))
+}
+
+/// Whether what is not UTF-8 is a list in ANSI, and not one in UTF-16 or a damaged one: no game
+/// would be read in those.
+fn ansi(bytes: &[u8]) -> bool {
+    let wide = bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff");
+    let written = |c: char| !c.is_control() || matches!(c, '\t' | '\r');
+    let mut lines = bytes.split(|b| *b == b'\n');
+    !wide && lines.all(|line| list_line(line).chars().all(written))
+}
+
 /// Whether a list has more games than two can be joined of while the player waits.
 pub fn too_long(path: &str, bytes: &[u8]) -> bool {
     let ended = bytes.iter().filter(|b| **b == b'\n').count();
@@ -108,8 +125,10 @@ pub fn entries(root: &Path) -> Result<(Vec<BagFile>, usize), Fault> {
         match fs::symlink_metadata(&path) {
             Ok(m) if !m.is_file() => {}
             Ok(m) if m.len() > MAX_CONFIG => found.skipped += 1,
-            Ok(m) => match String::from_utf8(fs::read(&path).map_err(unread)?) {
-                Ok(text) if !too_long(name, text.as_bytes()) => found.add(name.into(), m.len()),
+            Ok(m) => match fs::read(&path).map_err(unread)? {
+                bytes if text(name, &bytes) && !too_long(name, &bytes) => {
+                    found.add(name.into(), m.len())
+                }
                 _ => found.skipped += 1,
             },
             Err(e) if e.kind() == ErrorKind::NotFound => {}
@@ -260,6 +279,47 @@ mod tests {
         big.set_len(MAX_SAVE + 1).unwrap();
         let (files, skipped) = entries(d.path()).unwrap();
         assert_eq!((files.len(), skipped), (1, 3));
+    }
+
+    #[test]
+    fn a_list_saved_in_ansi_comes_along() {
+        let d = tempfile::tempdir().unwrap();
+        put(d.path(), "Config/finished.txt", b"gba/Pok\xe9mon\n");
+        let (files, skipped) = entries(d.path()).unwrap();
+        assert_eq!((files.len(), skipped), (1, 0));
+    }
+
+    #[test]
+    fn a_list_saved_in_utf_16_is_left_and_counted() {
+        let d = tempfile::tempdir().unwrap();
+        put(d.path(), LISTS[0], b"\xff\xfeg\0b\0a\0/\0A\0\n\0");
+        let (files, skipped) = entries(d.path()).unwrap();
+        assert_eq!((files.len(), skipped), (0, 1));
+    }
+
+    #[test]
+    fn a_list_is_text_in_utf_8_or_in_ansi() {
+        for list in [
+            &b""[..],
+            "gba/Pok\u{e9}mon\n".as_bytes(),
+            b"gba/Pok\xe9mon\r\n\tgba/L\x92\x8cuf\r\n",
+            b"\xef\xbb\xbfgba/Pok\xe9mon\r\n",
+            // A line of each: the second byte of the first is none of ANSI's.
+            b"gba/\xc3\x81\ngba/Pok\xe9mon\n",
+        ] {
+            assert!(text(LISTS[0], list), "{list:?}");
+        }
+        for list in [
+            &b"\xff\xfeg\0b\0a\0"[..],
+            b"\xfe\xff\0g\0b\0a",
+            b"\xff\xfegba",
+            b"gba/Pok\xe9mon\n\0\0",
+            b"gba/Pok\xe9mon\n\x07",
+            b"gba/\xe9\x81\n",
+        ] {
+            assert!(!text(LISTS[0], list), "{list:?}");
+        }
+        assert!(!text("Config/controls.txt", b"caf\xe9"));
     }
 
     #[test]
