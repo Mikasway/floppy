@@ -181,7 +181,7 @@ fn runs(words: &[Word], text: &str, run: Run, cut: bool) -> bool {
         }
     };
     read(&word.text, false)
-        || (word.other).is_some_and(|form| !(run.x && !word.roman) && read(form, !word.roman))
+        || (word.other).is_some_and(|form| (!run.x || word.roman) && read(form, !word.roman))
 }
 
 #[cfg(test)]
