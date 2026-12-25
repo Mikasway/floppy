@@ -496,6 +496,178 @@ fn a_file_cannot_take_the_place_of_the_ports_folder() {
     server.stop();
 }
 
+const RESERVED: [&str; 9] = [
+    "Config/visibility.txt",
+    "Config/slot.state",
+    "Config/wifi.conf",
+    "Config/sync.conf",
+    "Config/sync/bases.txt",
+    "Config/romm.conf",
+    "Config/retroachievements.toml",
+    "Config/card-id.txt",
+    "Saves/RetroAchievements/abc/auth.json",
+];
+
+fn put(root: &Path, rel: &str, data: &[u8]) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, data).unwrap();
+}
+
+/// Every way the page has to reach a file, on each of those it must leave alone.
+#[test]
+fn the_reserved_files_are_neither_read_nor_written() {
+    let (d, server) = start();
+    let p = server.port();
+    put(d.path(), "Games/GBA/new.txt", b"theirs");
+    for path in RESERVED {
+        put(d.path(), path, b"ours");
+    }
+    let dates = || RESERVED.map(|path| std::fs::metadata(d.path().join(path)).unwrap().modified().unwrap());
+    let before = dates();
+    for path in RESERVED {
+        for path in [path.to_string(), path.to_uppercase(), path.replace("Config", "%43onfig")] {
+            let (dir, name) = path.rsplit_once('/').unwrap();
+            let mut ways = vec![(format!("/api/fs/card/{dir}"), name)];
+            if let Some(dir) = dir.strip_prefix("Saves/") {
+                ways.push((format!("/api/saves/{dir}"), name));
+            }
+            for (dir, name) in ways {
+                let file = format!("{dir}/{name}");
+                let resumed = format!("{dir}?upload&name={name}&size=6&offset=0");
+                for (method, target) in [
+                    ("GET", &file), ("HEAD", &file), ("PUT", &file), ("DELETE", &file),
+                    ("GET", &resumed), ("POST", &resumed),
+                ] {
+                    let body: &[u8] = if method == "POST" { b"theirs" } else { b"" };
+                    assert_eq!(call(p, method, target, body).0, 403, "{method} {target}");
+                }
+                let up = if file.contains("/api/saves/") { "RetroAchievements/abc" } else { "Games" };
+                let away = format!(r#"{{"to":"{up}/seen.txt"}}"#);
+                assert_eq!(call(p, "PATCH", &file, away.as_bytes()).0, 403, "PATCH {file}");
+                assert_eq!(upload(p, &dir, name, b"theirs").0, 403, "multipart {file}");
+            }
+            let into = format!(r#"{{"to":"{}"}}"#, path.replace("%43", "C"));
+            let from = "/api/fs/card/Games/GBA/new.txt";
+            assert_eq!(call(p, "PATCH", from, into.as_bytes()).0, 403, "PATCH to {path}");
+        }
+        assert_eq!(std::fs::read(d.path().join(path)).unwrap(), b"ours", "{path}");
+    }
+    assert_eq!(dates(), before);
+    assert!(d.path().join("Games/GBA/new.txt").is_file());
+    server.stop();
+}
+
+/// Those that are not there yet cannot be made either.
+#[test]
+fn a_reserved_file_cannot_be_made() {
+    let (d, server) = start();
+    let p = server.port();
+    put(d.path(), "Games/GBA/new.txt", b"theirs");
+    for path in RESERVED {
+        let (dir, name) = path.rsplit_once('/').unwrap();
+        let dir = format!("/api/fs/card/{dir}");
+        assert_eq!(upload(p, &dir, name, b"theirs").0, 403, "{path}");
+        let resumed = format!("{dir}?upload&name={name}&size=6&offset=0");
+        assert_eq!(call(p, "POST", &resumed, b"theirs").0, 403, "{path}");
+        assert_eq!(call(p, "PUT", &format!("{dir}/{name}"), b"").0, 403, "{path}");
+        let into = format!(r#"{{"to":"{path}"}}"#);
+        assert_eq!(call(p, "PATCH", "/api/fs/card/Games/GBA/new.txt", into.as_bytes()).0, 403, "{path}");
+        assert!(!d.path().join(path).exists(), "{path}");
+    }
+    assert!(!d.path().join("Config").exists(), "a folder was made for nothing");
+    server.stop();
+}
+
+#[test]
+fn the_reserved_files_are_not_listed() {
+    let (d, server) = start();
+    let p = server.port();
+    for path in RESERVED {
+        put(d.path(), path, b"ours");
+    }
+    put(d.path(), "Config/shortcuts.txt", b"seen");
+    put(d.path(), "Saves/RetroAchievements/abc/seen.txt", b"seen");
+    put(d.path(), "Games/GBA/wifi.conf", b"a file of the player");
+    for (target, seen) in [
+        ("/api/fs/card/Config", "shortcuts.txt"),
+        ("/api/fs/card/config", "shortcuts.txt"),
+        ("/api/fs/card/Config?recursive=true", "shortcuts.txt"),
+        ("/api/fs/card?recursive=true", "Config/shortcuts.txt"),
+        ("/api/fs/card/Saves/RetroAchievements/abc", "seen.txt"),
+        ("/api/saves/RetroAchievements/abc", "seen.txt"),
+        ("/api/saves?recursive=true", "RetroAchievements/abc/seen.txt"),
+    ] {
+        let (status, body) = call(p, "GET", target, b"");
+        assert_eq!(status, 200, "{target}");
+        assert!(body.contains(&format!("\"{seen}\"")), "{target}: {body}");
+        let body = body.replace("Games/GBA/wifi.conf", "");
+        for path in RESERVED {
+            let name = path.rsplit('/').next().unwrap();
+            assert!(!body.contains(name), "{target}: {body}");
+        }
+        assert!(!body.contains("\"sync\""), "{target}: {body}");
+    }
+    assert_eq!(call(p, "GET", "/api/fs/card/Config/sync", b"").0, 403);
+    // Only there: the name alone reserves nothing.
+    assert_eq!(call(p, "GET", "/api/fs/card/Games/GBA/wifi.conf", b"").0, 200);
+    assert_eq!(call(p, "DELETE", "/api/fs/card/Config/shortcuts.txt", b"").0, 200);
+    server.stop();
+}
+
+/// Elsewhere, what is in the folder would be read, or come from there.
+#[test]
+fn a_folder_does_not_carry_a_reserved_file() {
+    let (d, server) = start();
+    let p = server.port();
+    put(d.path(), "Saves/RetroAchievements/abc/auth.json", b"ours");
+    put(d.path(), "Games/bad/abc/auth.json", b"theirs");
+    put(d.path(), "Games/conf/visibility.txt", b"theirs");
+    for (from, to) in [
+        ("fs/card/Saves/RetroAchievements", "Games/away"),
+        ("fs/card/saves/retroachievements/abc", "Games/away"),
+        ("saves/RetroAchievements/abc", "RetroAchievements/away"),
+        ("fs/card/Games/bad", "Saves/RetroAchievements/new"),
+        ("fs/card/Games/bad/abc", "Saves/retroachievements/new"),
+        ("fs/card/Games/conf", "Config"),
+    ] {
+        let body = format!(r#"{{"to":"{to}"}}"#);
+        assert_eq!(call(p, "PATCH", &format!("/api/{from}"), body.as_bytes()).0, 403, "{from} to {to}");
+    }
+    assert_eq!(std::fs::read(d.path().join("Saves/RetroAchievements/abc/auth.json")).unwrap(), b"ours");
+    assert!(!d.path().join("Config").exists() && !d.path().join("Games/away").exists());
+    let body = br#"{"to":"Games/better"}"#;
+    assert_eq!(call(p, "PATCH", "/api/fs/card/Games/bad", body).0, 200);
+    server.stop();
+}
+
+/// A card answers to a short name it does not list, `VISIBI~1.TXT`: here, another link to the file.
+#[cfg(unix)]
+#[test]
+fn a_reserved_file_is_known_by_its_other_name() {
+    let (d, server) = start();
+    let p = server.port();
+    for (path, alias) in [
+        ("Config/visibility.txt", "Config/VISIBI~1.TXT"),
+        ("Saves/RetroAchievements/abc/auth.json", "Saves/RetroAchievements/abc/AUTH~1.JSO"),
+    ] {
+        put(d.path(), path, b"ours");
+        // On a real card, the name is there already.
+        if !d.path().join(alias).exists() {
+            std::fs::hard_link(d.path().join(path), d.path().join(alias)).unwrap();
+        }
+        let (dir, name) = alias.rsplit_once('/').unwrap();
+        for method in ["GET", "DELETE"] {
+            assert_eq!(call(p, method, &format!("/api/fs/card/{alias}"), b"").0, 403, "{method} {alias}");
+        }
+        let away = br#"{"to":"Games/seen.txt"}"#;
+        assert_eq!(call(p, "PATCH", &format!("/api/fs/card/{alias}"), away).0, 403, "{alias}");
+        assert_eq!(upload(p, &format!("/api/fs/card/{dir}"), name, b"theirs").0, 403, "{alias}");
+        assert_eq!(std::fs::read(d.path().join(path)).unwrap(), b"ours");
+    }
+    server.stop();
+}
+
 #[test]
 fn delete_removes_the_file() {
     let (d, server) = start();
