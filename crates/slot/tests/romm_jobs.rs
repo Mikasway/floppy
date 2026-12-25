@@ -990,13 +990,19 @@ fn a_server_that_answers_with_a_note_is_online() {
 
 #[test]
 fn a_device_check_that_cannot_reach_the_server_is_offline() {
-    let d = card();
-    let api = fake();
-    api.claims(vec![Ok(Vec::new()), Err(ApiError::NotFound)]);
-    api.0.lock().unwrap().exists = Err(ApiError::Offline);
-    let mut r = runner(d.path(), &api);
-    assert_eq!(reach(&mut r), vec![true]);
-    assert_eq!(reach(&mut r), vec![false]);
+    for error in [ApiError::Offline, ApiError::Dropped] {
+        let d = card();
+        let api = fake();
+        api.claims(vec![Ok(Vec::new()), Err(ApiError::NotFound)]);
+        api.0.lock().unwrap().exists = Err(error.clone());
+        let mut r = runner(d.path(), &api);
+        assert_eq!(poll_all(&mut r), vec![RommEvent::Online(true)], "{error:?}");
+        assert_eq!(
+            poll_all(&mut r),
+            vec![RommEvent::Online(false)],
+            "{error:?}"
+        );
+    }
 }
 
 fn too_big() -> Outcome {

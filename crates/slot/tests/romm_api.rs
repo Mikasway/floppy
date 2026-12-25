@@ -305,6 +305,37 @@ mod loopback {
         assert_eq!(fetch(&conf, &to), Err(ApiError::Offline));
     }
 
+    /// Something came each time: these tries are counted, and end.
+    #[test]
+    fn an_answer_that_cannot_be_read_is_not_a_silent_server() {
+        let game = |answers: Vec<Answer>| {
+            let (conf, _rx) = talking(answers);
+            let dir = tempfile::tempdir().unwrap();
+            fetch(&conf, &dir.path().join("a.gba"))
+        };
+        let away =
+            || say("302 Found\r\nLocation: /b\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        let around = (0..11).map(|_| away()).collect();
+        assert_eq!(game(around), Err(ApiError::Dropped), "redirects");
+        let broken = say("200 OK\r\nno colon here\r\n\r\n");
+        assert_eq!(game(vec![broken]), Err(ApiError::Dropped), "headers");
+        let long = say(format!("200 OK\r\nX: {}\r\n\r\n", "a".repeat(70_000)));
+        assert_eq!(game(vec![long]), Err(ApiError::Dropped), "long headers");
+
+        let (conf, _rx) = talking(vec![say("200 OK\r\nContent-Length: 5000\r\n\r\n{")]);
+        assert_eq!(http_api(&conf).rom(1), Err(ApiError::Dropped), "json");
+    }
+
+    #[test]
+    fn a_server_that_says_nothing_is_offline() {
+        let conf = answering(|_| {
+            thread::sleep(Duration::from_millis(900));
+            Ok(())
+        });
+        let api = http_api_within(&conf, Duration::from_millis(300));
+        assert_eq!(api.rom(1), Err(ApiError::Offline));
+    }
+
     #[test]
     fn cancel_before_the_request_never_connects() {
         let (conf, _rx) = serve(b"", false);
@@ -470,7 +501,7 @@ mod loopback {
         let conf = dripping(b"[                                       ]");
         let began = std::time::Instant::now();
         let api = http_api_within(&conf, Duration::from_millis(400));
-        assert_eq!(api.claim(), Err(ApiError::Offline));
+        assert_eq!(api.claim(), Err(ApiError::Dropped));
         assert!(began.elapsed() < Duration::from_millis(1500));
     }
 
