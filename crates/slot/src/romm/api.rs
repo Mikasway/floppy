@@ -536,9 +536,10 @@ impl Api for HttpApi {
         let path = content_path(rom, name, file_ids);
         let kept = Kept::read(to, &path);
         let range = kept.as_ref().map(|(_, from)| format!("bytes={from}-"));
-        let asked = match (&kept, &range) {
-            (Some((kept, _)), Some(range)) => {
-                vec![("Range", range.as_str()), ("If-Range", kept.validator())]
+        let validator = kept.as_ref().and_then(|(kept, _)| kept.validator());
+        let asked = match (&range, validator) {
+            (Some(range), Some(validator)) => {
+                vec![("Range", range.as_str()), ("If-Range", validator)]
             }
             _ => Vec::new(),
         };

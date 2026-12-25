@@ -12,28 +12,36 @@ pub(super) struct Kept {
     /// Where on the server the game came from.
     path: String,
     total: u64,
-    /// What the server names this very content by.
-    validator: String,
+    /// The `ETag` and the date the server gave with it. One of them at least names this very
+    /// content, see [`Kept::validator`].
+    tag: Option<String>,
+    date: Option<String>,
 }
 
 impl Kept {
     /// What to remember of a whole answer, when the server can be asked for the rest of it.
     pub fn of(path: &str, total: Option<u64>, headers: &HeaderMap) -> Option<Kept> {
-        Some(Kept {
+        let said = |name| text(headers, name).map(str::to_string);
+        let kept = Kept {
             path: path.to_string(),
             total: total?,
-            validator: validator(headers)?,
-        })
+            tag: said("etag"),
+            date: said("last-modified"),
+        };
+        kept.validator().is_some().then_some(kept)
     }
 
     /// What was kept for `part`, and the byte to go on from.
     pub fn read(part: &Path, path: &str) -> Option<(Kept, u64)> {
         let text = fs::read_to_string(note(part)).ok()?;
         let mut lines = text.lines();
+        let total = lines.next()?.parse().ok()?;
+        let mut said = || Some(Some(lines.next()?.to_string()).filter(|line| !line.is_empty()));
         let kept = Kept {
-            total: lines.next()?.parse().ok()?,
-            validator: lines.next()?.to_string(),
-            path: lines.next()?.to_string(),
+            total,
+            tag: said()?,
+            date: said()?,
+            path: said()??,
         };
         let len = fs::metadata(part).ok()?.len();
         // With nothing left to ask for, its last byte is: a server refuses an empty range.
@@ -42,7 +50,9 @@ impl Kept {
     }
 
     pub fn write(&self, part: &Path) -> io::Result<()> {
-        let text = format!("{}\n{}\n{}\n", self.total, self.validator, self.path);
+        let or_empty = |said: &Option<String>| said.clone().unwrap_or_default();
+        let (tag, date) = (or_empty(&self.tag), or_empty(&self.date));
+        let text = format!("{}\n{tag}\n{date}\n{}\n", self.total, self.path);
         fs::write(note(part), text)
     }
 
@@ -50,8 +60,10 @@ impl Kept {
         self.total
     }
 
-    pub fn validator(&self) -> &str {
-        &self.validator
+    /// What to ask for the rest with: an `ETag` that stands for the exact bytes, else the date.
+    pub fn validator(&self) -> Option<&str> {
+        let strong = self.tag.as_deref().filter(|tag| tag.starts_with('"'));
+        strong.or(self.date.as_deref())
     }
 
     /// Whether a partial answer is the rest of this content, from `from` to its end.
@@ -60,16 +72,19 @@ impl Kept {
         let range = format!("bytes {from}-{}/{total}", total - 1);
         text(headers, "content-range") == Some(&range)
             && length(headers).is_none_or(|len| len == total - from)
-            && validator(headers).map_or(!self.validator.starts_with('"'), |v| v == self.validator)
+            && self.is_named_by(headers)
     }
-}
 
-/// An `ETag` that stands for the exact bytes, else the date.
-fn validator(headers: &HeaderMap) -> Option<String> {
-    text(headers, "etag")
-        .filter(|tag| tag.starts_with('"'))
-        .or_else(|| text(headers, "last-modified"))
-        .map(str::to_string)
+    /// The tag must be said again, and be the same. The date may be left out, as the standard
+    /// allows, but not differ. Bytes are compared: a value that is no text is still another one.
+    fn is_named_by(&self, headers: &HeaderMap) -> bool {
+        let said = |name| headers.get(name).map(|value| value.as_bytes());
+        let same_date = match (said("last-modified"), &self.date) {
+            (Some(now), Some(then)) => now == then.as_bytes(),
+            _ => true,
+        };
+        said("etag") == self.tag.as_deref().map(str::as_bytes) && same_date
+    }
 }
 
 fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
