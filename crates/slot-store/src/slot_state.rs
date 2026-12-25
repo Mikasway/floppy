@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::atomic::atomic_write;
 use crate::core::Core;
@@ -480,6 +481,39 @@ pub struct UnreadLists {
     pub finished: bool,
 }
 
+/// A list as it was when memory and the card last agreed: read, then each time it is written.
+/// `None` for a state that was not read from a card: its list is written as it is. The copies of
+/// a state share it, so that one written by another thread is known here too.
+#[derive(Clone, Default, Debug)]
+pub struct Known(Arc<Mutex<Option<Vec<Recent>>>>);
+
+impl Known {
+    fn of(list: &[Recent]) -> Known {
+        Known(Arc::new(Mutex::new(Some(list.to_vec()))))
+    }
+
+    pub(crate) fn list(&self) -> MutexGuard<'_, Option<Vec<Recent>>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// No part of what a state says.
+impl PartialEq for Known {
+    fn eq(&self, _: &Known) -> bool {
+        true
+    }
+}
+
+impl Eq for Known {}
+
+/// What tells the player's changes from those of a sync, that writes these two lists on the card
+/// under a running shelf. Goes with the lists it speaks of, as [`UnreadLists`] does.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct KnownLists {
+    pub favorites: Known,
+    pub finished: Known,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SlotState {
     pub cart: Option<String>,
@@ -564,6 +598,7 @@ pub struct SlotState {
     /// Games marked finished, drawn with a check on the shelf (`Config/finished.txt`).
     pub finished: Vec<Recent>,
     pub unread: UnreadLists,
+    pub known: KnownLists,
     pub shelf: Option<String>,
     pub shelf_cart: Option<Recent>,
     pub shelf_mode: ShelfMode,
@@ -632,6 +667,13 @@ impl SlotState {
     pub fn forget(&mut self, platform: Platform, stem: &str) {
         self.recents
             .retain(|r| !(r.platform == platform && r.stem == stem));
+    }
+
+    /// Held from the look at a list on the card to the end of the write that takes its place: the
+    /// shelf and a sync write the same ones, each from its own thread.
+    pub fn hold_lists() -> MutexGuard<'static, ()> {
+        static ONE: Mutex<()> = Mutex::new(());
+        ONE.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn is_favorite(&self, platform: Platform, stem: &str) -> bool {
@@ -858,6 +900,7 @@ impl Default for SlotState {
             favorites: Vec::new(),
             finished: Vec::new(),
             unread: UnreadLists::default(),
+            known: KnownLists::default(),
             shelf: None,
             shelf_cart: None,
             shelf_mode: ShelfMode::All,
@@ -914,6 +957,14 @@ fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
     keep_recents(&mut s.recents);
     (s.favorites, s.unread.favorites) = read_list(root, FAVORITES_FILE);
     (s.finished, s.unread.finished) = read_list(root, FINISHED_FILE);
+    let known = |list: &[Recent], unread| match unread {
+        true => Known::default(),
+        false => Known::of(list),
+    };
+    s.known = KnownLists {
+        favorites: known(&s.favorites, s.unread.favorites),
+        finished: known(&s.finished, s.unread.finished),
+    };
     s
 }
 
@@ -991,30 +1042,81 @@ fn add_lines(list: &mut Vec<Recent>, bytes: &[u8]) {
     }
 }
 
-fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io::Result<()> {
+/// `mine` and what the `card` has now, both changed since they were `had`: what either added
+/// stays, what either took away goes.
+fn joined(had: &[Recent], mine: &[Recent], card: &[Recent]) -> Vec<Recent> {
+    let [in_had, in_mine, in_card] = [had, mine, card].map(|l| l.iter().collect::<HashSet<_>>());
+    let stays = mine
+        .iter()
+        .filter(|r| in_card.contains(r) || !in_had.contains(r));
+    let came = card
+        .iter()
+        .filter(|r| !in_mine.contains(r) && !in_had.contains(r));
+    stays.chain(came).cloned().collect()
+}
+
+fn list_text(list: &[Recent]) -> String {
+    list.iter()
+        .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
+        .collect()
+}
+
+/// The list, with what a sync changed on the card since it was `known`.
+fn write_list(
+    root: &Path,
+    name: &str,
+    mine: &[Recent],
+    unread: bool,
+    known: &Known,
+) -> std::io::Result<()> {
+    let _one = SlotState::hold_lists();
     let path = list_path(root, name);
-    let mut list = list.to_vec();
+    let mut list = mine.to_vec();
+    if name == RECENTS_FILE {
+        keep_recents(&mut list);
+    }
     let old = list_bytes(&path);
+    let mut had = known.list();
+    // A list never read is known all the same once it was written.
+    let joins = !unread || had.is_some();
+    let on_card = match &old {
+        Ok(Some(bytes)) if joins => Some(bytes.as_slice()),
+        // Gone from the card is not emptied by a sync: the one in memory is all that is left.
+        _ => None,
+    };
+    // What memory has, not what is written: a line a sync brought is still to be read here, and
+    // must not look taken off by the player at the next write.
+    let now_known = (unread || had.is_some()).then(|| mine.to_vec());
+    // The card has it already: nothing to join, however long it is.
+    if matches!(&old, Ok(Some(bytes)) if *bytes == list_text(&list).as_bytes()) {
+        *had = now_known;
+        return Ok(());
+    }
+    if let (Some(bytes), Some(had)) = (on_card, had.as_deref()) {
+        let mut card = Vec::new();
+        add_lines(&mut card, bytes);
+        list = joined(had, mine, &card);
+    }
     let unread = unread && !old.as_ref().is_err_and(|e| starts_over(name, e));
     let old = match old {
         Ok(old) => Some(old.unwrap_or_default()),
         // Nothing to say, and what is there is not known.
-        Err(_) if unread && list.is_empty() => return Ok(()),
+        Err(_) if unread && list.is_empty() && had.as_ref().is_none_or(Vec::is_empty) => {
+            return Ok(());
+        }
         Err(e) if unread => return Err(e),
         // It was read whole before: the list in memory is the right one.
         Err(_) => None,
     };
-    if unread {
+    if !joins {
         add_lines(&mut list, old.as_deref().unwrap_or_default());
     }
     if name == RECENTS_FILE {
         keep_recents(&mut list);
     }
-    let text: String = list
-        .iter()
-        .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
-        .collect();
+    let text = list_text(&list);
     if old.is_some_and(|old| old == text.as_bytes()) {
+        *had = now_known;
         return Ok(());
     }
     // It would not be read back: the file that is there still can be.
@@ -1024,7 +1126,36 @@ fn write_list(root: &Path, name: &str, list: &[Recent], unread: bool) -> std::io
             "list past its bound",
         ));
     }
-    atomic_write(&path, text.as_bytes())
+    atomic_write(&path, text.as_bytes())?;
+    *had = now_known;
+    Ok(())
+}
+
+impl SlotState {
+    /// Favorites and Finished written again where a mark the card refused is still in memory
+    /// alone. Whether each is on the card now: one that is not must stay in memory, with what it
+    /// was `known`.
+    pub fn write_refused_marks(&self, root: &Path) -> [bool; 2] {
+        let (unread, known) = (self.unread, &self.known);
+        [
+            (FAVORITES_FILE, &self.favorites, unread.favorites, &known.favorites),
+            (FINISHED_FILE, &self.finished, unread.finished, &known.finished),
+        ]
+        .map(|(name, mine, unread, known)| {
+            let waits = match known.list().as_deref() {
+                Some(had) => had != mine.as_slice(),
+                None => unread && !mine.is_empty(),
+            };
+            if !waits {
+                return true;
+            }
+            let written = write_list(root, name, mine, unread, known);
+            if let Err(e) = &written {
+                eprintln!("slot: {name}: {e}");
+            }
+            written.is_ok()
+        })
+    }
 }
 
 pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
@@ -1159,9 +1290,27 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     atomic_write(&state_path(root), text.as_bytes())?;
     // All three, even when one fails.
     [
-        write_list(root, RECENTS_FILE, &s.recents, s.unread.recents),
-        write_list(root, FAVORITES_FILE, &s.favorites, s.unread.favorites),
-        write_list(root, FINISHED_FILE, &s.finished, s.unread.finished),
+        write_list(
+            root,
+            RECENTS_FILE,
+            &s.recents,
+            s.unread.recents,
+            &Known::default(),
+        ),
+        write_list(
+            root,
+            FAVORITES_FILE,
+            &s.favorites,
+            s.unread.favorites,
+            &s.known.favorites,
+        ),
+        write_list(
+            root,
+            FINISHED_FILE,
+            &s.finished,
+            s.unread.finished,
+            &s.known.finished,
+        ),
     ]
     .into_iter()
     .collect()
@@ -1446,6 +1595,7 @@ fn parse(text: &str) -> Option<SlotState> {
         favorites: Vec::new(),
         finished: Vec::new(),
         unread: UnreadLists::default(),
+        known: KnownLists::default(),
         shelf,
         shelf_cart,
         shelf_mode: shelf_mode.unwrap_or(fallback.shelf_mode),

@@ -10,8 +10,8 @@
 //! caller: PUT <mtime> <size> <path>\n<bytes>   called: OK  or NO
 //! caller: DEL <path>                      called: OK  or NO
 //! caller: FORGET <list>                   called: OK  or NO (not a list, or an older version)
-//! caller: BASE [<list>...]                called: OK   (both note the card as the last sync,
-//!                                         less the lists left out of it)
+//! caller: BASE [<list>...]                called: OK   (both note the last sync: the lists as
+//!                                         they passed, less those left out, and the saves)
 //! caller: BYE                             (the only end of a sync that is done)
 //! ```
 //!
@@ -54,7 +54,7 @@
 //!   sync, each time until the image can be read.
 
 use super::conf::SyncConf;
-use super::files::{self, Kind, Manifest};
+use super::files::{self, Kind, Manifest, Texts};
 use super::proto::{self, Key, MAGIC};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -234,6 +234,8 @@ pub(super) fn call_into(
         .into_iter()
         .partition(|path| files::kind(path) == Kind::Lines);
     let mut left_out: Vec<&str> = Vec::new();
+    // What both consoles have once a list has passed. The player may change it here right after.
+    let mut agreed = Texts::new();
     // All of them here first: the sync may stop at any answer.
     for path in &lists {
         files::forget_lines(root, &peer, path)?;
@@ -258,14 +260,16 @@ pub(super) fn call_into(
         }
         // An image may have been skipped by one console and noted as agreed by the other: the
         // newer wins, whatever was agreed.
-        let agreed = base.get(path).filter(|_| !files::cache(path));
-        let (m, t, b) = (mine.get(path), theirs.get(path), agreed);
+        let b = base.get(path).filter(|_| !files::cache(path));
+        let (m, t) = (mine.get(path), theirs.get(path));
+        let kind = files::kind(path);
         if let (Some(m), Some(t)) = (m, t) {
-            if m.sha == t.sha {
+            // A list is compared as it is now, below.
+            if m.sha == t.sha && kind != Kind::Lines {
                 continue;
             }
         }
-        match files::kind(path) {
+        match kind {
             Kind::Whole => {
                 let changed_m = m.map(|e| &e.sha) != b;
                 let changed_t = t.map(|e| &e.sha) != b;
@@ -297,7 +301,7 @@ pub(super) fn call_into(
                     out.pushed += 1;
                 }
             }
-            kind @ (Kind::Lines | Kind::Collection) => {
+            Kind::Lines | Kind::Collection => {
                 let base_text = b.and_then(|_| files::base_lines(root, &peer, path));
                 if kind == Kind::Collection && b.is_some() {
                     // Deleted on one side and left alone on the other: it goes.
@@ -313,10 +317,12 @@ pub(super) fn call_into(
                         continue;
                     }
                 }
-                let mine_text = match m {
-                    Some(_) => files::list_text(root, path)?,
-                    None => None,
-                };
+                if let (Some(here), Some(t)) = (files::list_text(root, path)?, t) {
+                    if files::sha(here.as_bytes()) == t.sha {
+                        agreed.insert(path.clone(), here);
+                        continue;
+                    }
+                }
                 let theirs_text = match t {
                     Some(_) => {
                         let bytes = get(&mut wire, path)?.ok_or(Failure::Garbled)?;
@@ -330,26 +336,23 @@ pub(super) fn call_into(
                     }
                     None => None,
                 };
-                let merged = files::merge_lines(
-                    base_text.as_deref(),
-                    mine_text.as_deref(),
-                    theirs_text.as_deref(),
-                );
+                let (base, theirs) = (base_text.as_deref(), theirs_text.as_deref());
+                let now = now_secs();
+                let (merged, changed) = files::merge_into(root, path, base, theirs, now)?;
                 if files::too_long(path, merged.len() as u64) {
                     left_out.push(path);
                     leave_out(&mut wire, root, &peer, path, "too long once merged")?;
                     continue;
                 }
-                let now = now_secs();
-                if mine_text.as_deref() != Some(merged.as_str()) {
-                    files::put(root, path, merged.as_bytes(), now)?;
+                if changed {
                     out.pulled += 1;
                     out.lists = true;
                 }
-                if theirs_text.as_deref() != Some(merged.as_str()) {
+                if theirs != Some(merged.as_str()) {
                     push(&mut wire, path, merged.as_bytes(), now)?;
                     out.pushed += 1;
                 }
+                agreed.insert(path.clone(), merged);
             }
         }
     }
@@ -359,7 +362,7 @@ pub(super) fn call_into(
     }
     // It may read again by now: skipped all the same.
     left_out.extend(saves.iter().map(|save| save.as_str()));
-    files::write_base(root, &peer, &left_out)?;
+    files::write_base(root, &peer, &left_out, &agreed)?;
     let _ = wire.say("BYE");
     Ok(())
 }
@@ -478,13 +481,17 @@ pub(super) fn answer_into(
     wire.say("GO")?;
     out.peer = peer.to_string();
     let mut unread: Vec<String> = Vec::new();
+    // The lists as the caller last had them from here, or sent them. It says no word of one that
+    // is the same there.
+    let mut agreed = Texts::new();
     loop {
         // The link ending is no BYE: the caller gave up, and does not say so.
         let line = wire.line()?;
         let (verb, rest) = line.split_once(' ').unwrap_or((line.as_str(), ""));
         match verb {
             "LIST" => {
-                let mine = files::scan(root);
+                let (mine, texts) = files::scan_with_lists(root);
+                agreed = texts;
                 // Now, not at BASE: an older caller stops before it.
                 unread = mine
                     .iter()
@@ -502,6 +509,10 @@ pub(super) fn answer_into(
                 Some(bytes) if bytes.len() as u64 <= files::MAX_FILE => {
                     wire.say(&format!("DATA {}", bytes.len()))?;
                     wire.w.write_all(&bytes)?;
+                    if files::kind(rest) == Kind::Lines {
+                        let text = String::from_utf8(bytes).map_err(|_| Failure::Garbled)?;
+                        agreed.insert(rest.to_string(), text);
+                    }
                 }
                 _ => wire.say("NONE")?,
             },
@@ -528,7 +539,18 @@ pub(super) fn answer_into(
                     wire.say(if files::cache(path) { "OK" } else { "NO" })?;
                     continue;
                 }
-                match files::put(root, path, &bytes, mtime) {
+                let put = match files::kind(path) {
+                    Kind::Lines => String::from_utf8(bytes)
+                        .map_err(std::io::Error::other)
+                        .and_then(|text| {
+                            let given = agreed.get(path).map(String::as_str);
+                            files::take_merged(root, path, given, &text, mtime)?;
+                            agreed.insert(path.to_string(), text);
+                            Ok(())
+                        }),
+                    _ => files::put(root, path, &bytes, mtime),
+                };
+                match put {
                     Ok(()) => {
                         out.pulled += 1;
                         out.lists |= !path.starts_with("Saves/");
@@ -548,6 +570,7 @@ pub(super) fn answer_into(
             },
             "FORGET" if files::kind(rest) == Kind::Lines => {
                 files::forget_lines(root, peer, rest)?;
+                agreed.remove(rest);
                 wire.say("OK")?;
             }
             "BASE" => {
@@ -556,7 +579,7 @@ pub(super) fn answer_into(
                     .filter(|path| files::kind(path) == Kind::Lines)
                     .collect();
                 left_out.extend(unread.iter().map(String::as_str));
-                files::write_base(root, peer, &left_out)?;
+                files::write_base(root, peer, &left_out, &agreed)?;
                 wire.say("OK")?;
             }
             "BYE" => return Ok(()),
