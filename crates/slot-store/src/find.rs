@@ -128,10 +128,33 @@ fn holds_run(title: &[Word], text: &str) -> bool {
     from_any(text) || without_the(title, text).is_some_and(from_any)
 }
 
-/// "thelegend" for "Legend of Zelda, The".
+/// "thelegend" for "Legend of Zelda, The". What follows, when short, must be whole words of
+/// the title, first in it or after its article: "thecat", but not "theme" for "The Metroid".
 fn without_the<'a>(title: &[Word], text: &'a str) -> Option<&'a str> {
-    text.strip_prefix("the")
-        .filter(|rest| rest.len() > RUN_MIN && title.iter().any(|w| w.text == "the"))
+    let rest = text.strip_prefix("the")?;
+    let mut after = (1..title.len()).filter(|&at| title[at - 1].text == "the");
+    let known = match rest.len() {
+        0..RUN_MIN => after.any(|at| are_words(&title[at..], rest)),
+        RUN_MIN => {
+            let first = title.iter().any(|w| w.text == "the") && are_words(title, rest);
+            first || after.any(|at| are_words(&title[at..], rest))
+        }
+        _ => title.iter().any(|w| w.text == "the"),
+    };
+    known.then_some(rest)
+}
+
+/// Whether `text` is the first words, whole and run together.
+fn are_words(words: &[Word], text: &str) -> bool {
+    let mut left = text;
+    for word in words {
+        match left.strip_prefix(&*word.text) {
+            Some("") => return true,
+            Some(rest) => left = rest,
+            None => return false,
+        }
+    }
+    false
 }
 
 /// Whether every typed word is in `title`, alone or joined to those after it.
