@@ -374,8 +374,28 @@ mod tests {
 
     #[test]
     fn filters_of_another_shape_are_left_alone() {
-        for text in ["[]", r#"{"GBA":["Alpha"]}"#, r#"{"GBA":{"Alpha":"dot"}} x"#] {
+        for text in [
+            "[]",
+            r#"{"GBA":["Alpha"]}"#,
+            r#"{"GBA":{"Alpha":"dot"}} x"#,
+            r#"{"GBA":{"Alpha":["dot",""]},"x":[[0,0]]}"#,
+            r#"{"GBA":{"Alpha":["dot",""],"Beta":["dot"]}}"#,
+        ] {
             assert_eq!(both(SCREEN_FILE, text, ZETA).0, text);
+        }
+    }
+
+    /// Past what is read, it would not read again.
+    #[test]
+    fn a_text_too_long_to_read_is_not_written() {
+        let card = tempfile::tempdir().unwrap();
+        let path = card.path().join(SCREEN_FILE);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "old").unwrap();
+        let most = MAX_FILE as usize;
+        for (size, kept) in [(most + 1, 3), (most, most)] {
+            edit(card.path(), SCREEN_FILE, |_| Some("x".repeat(size)));
+            assert_eq!(std::fs::metadata(&path).unwrap().len(), kept as u64);
         }
     }
 

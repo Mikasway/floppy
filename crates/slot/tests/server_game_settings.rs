@@ -37,7 +37,11 @@ fn start() -> (tempfile::TempDir, Server) {
     (d, server)
 }
 
-fn call(port: u16, (method, target): (&str, &str), body: &str) -> u16 {
+fn call(port: u16, ask: (&str, &str), body: &str) -> u16 {
+    answer(port, ask, body).split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0)
+}
+
+fn answer(port: u16, (method, target): (&str, &str), body: &str) -> String {
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let auth = "Authorization: Basic c2xvdDoxMjM0";
@@ -45,7 +49,7 @@ fn call(port: u16, (method, target): (&str, &str), body: &str) -> u16 {
     write!(s, "{method} {target} HTTP/1.1\r\nHost: x\r\n{auth}\r\nContent-Length: {size}\r\n\r\n{body}").unwrap();
     let mut out = String::new();
     let _ = s.read_to_string(&mut out);
-    out.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0)
+    out
 }
 
 /// The page does `ask` on a card that holds `file`: what is at `then` afterwards.
@@ -572,12 +576,46 @@ fn a_hidden_game_does_not_pass_for_a_save() {
     assert_eq!(read(d.path(), HIDDEN), "game=gba/Alpha\n");
 }
 
+/// The file may be a save that was put aside: nothing would show, and the page does not say so.
+#[test]
+fn a_file_named_like_a_hidden_game_is_told_why_it_cannot_be_a_save() {
+    let (d, server) = start();
+    put(d.path(), HIDDEN, b"game=gba/Alpha\n");
+    put(d.path(), "Games/GBA/Alpha.bak", b"save");
+    let ask = ("PATCH", "/api/fs/card/Games/GBA/Alpha.bak");
+    let said = answer(server.port(), ask, r#"{"to":"Games/GBA/Alpha.sav"}"#);
+    assert!(said.contains(" 409 "), "{said}");
+    assert!(said.contains("a file named like a hidden game cannot become a save, nothing was moved"), "{said}");
+    let said = answer(server.port(), ask, r#"{"to":"Games/Old/Alpha.bak"}"#);
+    assert!(said.contains("a hidden game would show there, nothing was moved"), "{said}");
+    server.stop();
+}
+
+/// The parent did not hide the game whose name the save takes.
+#[test]
+fn a_save_that_takes_the_name_of_a_game_does_not_hide_it() {
+    for to in ["Games/GBA/Beta.sav", "Games/GBA/sub/Beta.SRM", "Games/GBC/Beta.sav"] {
+        let (d, server) = start();
+        put(d.path(), HIDDEN, b"game=gba/Alpha\n");
+        put(d.path(), "Games/GBA/Alpha.sav", b"save");
+        let ask = ("PATCH", "/api/fs/card/Games/GBA/Alpha.sav");
+        assert_eq!(call(server.port(), ask, &format!(r#"{{"to":"{to}"}}"#)), 200, "{to}");
+        server.stop();
+        assert_eq!(read(d.path(), to), "save");
+        assert_eq!(read(d.path(), HIDDEN), "game=gba/Alpha\n", "{to}");
+    }
+}
+
 /// What it hides is not known: nothing leaves the consoles.
 #[test]
 fn nothing_leaves_the_consoles_when_the_hidden_games_do_not_read() {
     let (d, server) = start();
     put(d.path(), HIDDEN, b"game=gba/Alpha\ngame=gba/Pok\xe9mon\n");
-    for (from, to) in [("Games/GBA", "Games/Old"), ("Games/GBA/Alpha.gba", "Games/Alpha.gba")] {
+    for (from, to) in [
+        ("Games/GBA", "Games/Old"),
+        ("Games/GBA/Alpha.gba", "Games/Alpha.gba"),
+        ("Games/GBA/Alpha.gba", "Games/GBA/Alpha.sav"),
+    ] {
         let ask = format!("/api/fs/card/{from}");
         let body = format!(r#"{{"to":"{to}"}}"#);
         assert_eq!(call(server.port(), ("PATCH", &ask), &body), 500, "{from}");
