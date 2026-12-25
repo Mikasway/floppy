@@ -129,11 +129,14 @@ free_mixer() {
 	say "$ASOUND holds the volume: the game plays at its own"
 }
 
-# The lab, as in psp.sh: with SSH on, WiFi is brought back while the game runs.
+# The lab, as in psp.sh: with SSH on, WiFi is brought back while the game runs. Told to stop, it
+# stops what brings WiFi up and waits for it: WiFi is not left to come up after the game.
 lab=
 if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [ -z "${AGS_NO_LAB:-}" ]; then
 	(
-		sh "$SYS/slotlink.sh" wifi start "$SD/Config/wifi.conf" > /dev/null 2>&1 \
+		trap 'kill "$!" 2> /dev/null; wait "$!"; exit 1' TERM
+		sh "$SYS/slotlink.sh" wifi start "$SD/Config/wifi.conf" > /dev/null 2>&1 &
+		wait "$!" && trap - TERM \
 			&& /sbin/udhcpc -i wlan0 -S -t 5 -T 7 -b -p /run/udhcpc.wlan0.pid > /dev/null 2>&1
 	) &
 	lab=$!
@@ -143,17 +146,17 @@ pad=
 vol=
 played=
 guard=
+# One that ended was waited for along with the rest: its number may be another's by now.
+ours() { [ -n "$1" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2> /dev/null; }
 # Asks, then insists: a frozen game does not hold the console.
 stop() {
-	[ -n "$1" ] && kill "$1" 2> /dev/null || return 0
+	ours "$1" && kill "$1" 2> /dev/null || return 0
 	for _ in 1 2 3; do
-		kill -0 "$1" 2> /dev/null || return 0
+		ours "$1" || return 0
 		$SLEEP 1
 	done
-	kill -9 "$1" 2> /dev/null
+	ours "$1" && kill -9 "$1" 2> /dev/null
 }
-# One that ended early was waited for along with the game: its number may be another's by now.
-ours() { [ -n "$1" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2> /dev/null; }
 # The volume keys, before the mixer is put back: slot may still write the level to the card, which
 # it has three seconds for.
 deaf() {

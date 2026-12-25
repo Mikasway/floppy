@@ -323,6 +323,86 @@ for who in "the volume keys" gptokeyb "the lab"; do
 	fi
 done
 
+# The game ends by itself once this script was told to stop, while the settings go to the card: its
+# number may be another program's before the script gets to it. What compares the settings ends it.
+setup
+rm -f "$TMP/port.pid" "$TMP/pad.args" "$TMP/fell" "$TMP/heir"
+mkdir -p "$TMP/slow"
+cat > "$TMP/slow/cmp" <<EOF
+#!/bin/sh
+if [ "\$PPID" = "\$(cat "$TMP/port.pid")" ] && [ ! -e "$TMP/fell" ]; then
+	cp "$TMP/game.pid" "$TMP/fell"
+	kill -9 "\$(cat "$TMP/fell")"
+	(
+$heir
+	)
+fi
+exec "$(command -v cmp)" "\$@"
+EOF
+chmod +x "$TMP/slow/cmp"
+game 'exec sleep 60'
+(
+	PATH="$TMP/slow:$PATH"
+	play
+) &
+shell=$!
+n=0
+until [ -s "$TMP/port.pid" ] && [ -s "$TMP/pad.args" ]; do
+	n=$((n + 1))
+	[ "$n" -lt 100 ] || fail "the game to end by itself never started"
+	sleep 0.1
+done
+sleep 0.5
+kill "$(cat "$TMP/port.pid")"
+wait "$shell" && fail "an interrupted game that ended by itself passed for one that ended well"
+[ -s "$TMP/fell" ] || fail "the game did not end while its settings were kept"
+if [ -s "$TMP/heir" ]; then
+	kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the game"
+else
+	echo "port: not checked here, it takes root on Linux: the number the game left to another program"
+fi
+
+# With SSH on, a game may end while WiFi is on its way: it is not left to come up beside slot.
+radio() {
+	lab
+	rm -rf "$TMP/radio"
+	mkdir -p "$TMP/radio/net" "$TMP/radio/ctrl" "$TMP/radio/run"
+	cp "$HERE/System/slotlink.sh" "$CARD/System/"
+	cat > "$TMP/radio/supplicant" <<EOF
+#!/bin/sh
+: > "$TMP/radio/asked"
+sleep 1
+: > "$TMP/radio/up"
+: > "$TMP/radio/ctrl/wlan0"
+EOF
+	cat > "$TMP/radio/cli" <<EOF
+#!/bin/sh
+[ "\$5" != ping ] || echo PONG
+[ "\$5" = terminate ] || exit 0
+[ -e "$TMP/radio/ctrl/wlan0" ] && rm -f "$TMP/radio/ctrl/wlan0" "$TMP/radio/up"
+EOF
+	chmod +x "$TMP/radio/supplicant" "$TMP/radio/cli"
+	export AGS_NET_SYS="$TMP/radio/net" AGS_RUN="$TMP/radio/run" AGS_CTRL_DIR="$TMP/radio/ctrl" \
+		AGS_WPA_SUPPLICANT="$TMP/radio/supplicant" AGS_WPA_CLI="$TMP/radio/cli" AGS_IP=true AGS_RFKILL=true
+}
+setup
+radio
+game 'sleep 1'
+play || fail "a game that ended before wlan0 was there"
+# The console's WiFi shows up once the game is over: nothing is left waiting for it.
+mkdir "$TMP/radio/net/wlan0"
+sleep 3
+[ ! -e "$TMP/radio/asked" ] || fail "WiFi came up after a game that ended before wlan0 was there"
+setup
+radio
+mkdir "$TMP/radio/net/wlan0"
+game 'n=0; until [ -e "'"$TMP"'/radio/asked" ] || [ "$n" -ge 50 ]; do n=$((n + 1)); sleep 0.1; done'
+play || fail "a game that ended while WiFi was joining"
+sleep 3
+[ -e "$TMP/radio/asked" ] || fail "the lab never asked for WiFi"
+[ ! -e "$TMP/radio/up" ] || fail "WiFi stayed up after a game that ended while it was joining"
+unset LAB AGS_NET_SYS AGS_RUN AGS_CTRL_DIR AGS_WPA_SUPPLICANT AGS_WPA_CLI AGS_IP AGS_RFKILL
+
 # An older slot would take the option for a normal start and put the shelf over the game.
 setup
 printf 'echo shelf > "%s"\n' "$TMP/shelf" > "$CARD/System/slot"

@@ -41,13 +41,14 @@ EOF
 }
 
 play() {
-	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB="${LAB-1}" AGS_SYNC="${SYNC:-true}" sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
+	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_UDEV_DATA="$TMP/udev" AGS_NO_LAB="${LAB-1}" AGS_SYNC="${SYNC:-true}" sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
 		> "$TMP/out.log" 2>&1 || fail "psp.sh failed: $(cat "$TMP/out.log")"
 }
 
 setup
 play
 [ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card"
+[ -e /run/udev/control ] || [ -d "$TMP/udev" ] || fail "the console's own input entries were written, not the test's"
 grep -qx shipped "$TMP/read.ini" || fail "PPSSPP did not read the settings shipped on the card"
 grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PPSSPP's menu does not quit back to slot"
 grep -qx '0' "$TMP/pause-menu" || fail "the lab pause menu was enabled by default"
@@ -579,5 +580,48 @@ if [ -s "$TMP/heir" ]; then
 else
 	echo "psp: not checked here, it takes root on Linux: the number the lab left to another program"
 fi
+
+# With SSH on, a game may end while WiFi is on its way: it is not left to come up beside slot.
+radio() {
+	setup
+	mkdir -p "$CARD/Config/ssh"
+	echo key > "$CARD/Config/ssh/authorized_keys"
+	: > "$CARD/Config/wifi.conf"
+	rm -rf "$TMP/radio"
+	mkdir -p "$TMP/radio/net" "$TMP/radio/ctrl" "$TMP/radio/run"
+	cp "$HERE/System/slotlink.sh" "$CARD/System/"
+	cat > "$TMP/radio/supplicant" <<EOF
+#!/bin/sh
+: > "$TMP/radio/asked"
+sleep 1
+: > "$TMP/radio/up"
+: > "$TMP/radio/ctrl/wlan0"
+EOF
+	cat > "$TMP/radio/cli" <<EOF
+#!/bin/sh
+[ "\$5" != ping ] || echo PONG
+[ "\$5" = terminate ] || exit 0
+[ -e "$TMP/radio/ctrl/wlan0" ] && rm -f "$TMP/radio/ctrl/wlan0" "$TMP/radio/up"
+EOF
+	chmod +x "$TMP/radio/supplicant" "$TMP/radio/cli"
+	export AGS_NET_SYS="$TMP/radio/net" AGS_RUN="$TMP/radio/run" AGS_CTRL_DIR="$TMP/radio/ctrl" \
+		AGS_WPA_SUPPLICANT="$TMP/radio/supplicant" AGS_WPA_CLI="$TMP/radio/cli" AGS_IP=true AGS_RFKILL=true
+}
+LAB=
+radio
+echo 'sleep 1' >> "$CARD/System/PPSSPP/PPSSPPSDL"
+play
+# The console's WiFi shows up once the game is over: nothing is left waiting for it.
+mkdir "$TMP/radio/net/wlan0"
+sleep 3
+[ ! -e "$TMP/radio/asked" ] || fail "WiFi came up after a game that ended before wlan0 was there"
+radio
+mkdir "$TMP/radio/net/wlan0"
+echo 'n=0; until [ -e "'"$TMP"'/radio/asked" ] || [ "$n" -ge 50 ]; do n=$((n + 1)); sleep 0.1; done' >> "$CARD/System/PPSSPP/PPSSPPSDL"
+play
+sleep 3
+[ -e "$TMP/radio/asked" ] || fail "the lab never asked for WiFi"
+[ ! -e "$TMP/radio/up" ] || fail "WiFi stayed up after a game that ended while it was joining"
+unset LAB AGS_NET_SYS AGS_RUN AGS_CTRL_DIR AGS_WPA_SUPPLICANT AGS_WPA_CLI AGS_IP AGS_RFKILL
 
 echo "psp: all passed"
