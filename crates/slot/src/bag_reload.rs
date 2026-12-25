@@ -45,6 +45,7 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     memory.state.favorites = lists.favorites;
     memory.state.finished = lists.finished;
     memory.state.unread = lists.unread;
+    memory.state.known = lists.known;
     *memory.visibility = Visibility::load(root);
     memory.auto.read_ticks(root, &memory.state.finished);
     *memory.controls = read_controls(root);
