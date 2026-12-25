@@ -181,7 +181,7 @@ fn scenes_reach_the_bottom_on_tall_panels() {
     let Some((_s, mut c)) = compositor() else {
         return;
     };
-    for taps in [&[Btn::Menu][..], &[Btn::Menu, Btn::A][..]] {
+    for taps in [&[Btn::Menu][..], &[Btn::Menu, Btn::Down, Btn::A][..]] {
         let reference = shelf(&mut c, (720, 480), taps);
         let square = shelf(&mut c, (720, 720), taps);
         for (low, high) in [(440, 680), (452, 692)] {
@@ -243,7 +243,7 @@ fn menu_text_is_the_same_size_on_every_panel() {
     let Some((_s, mut c)) = compositor() else {
         return;
     };
-    let taps = [Btn::Menu, Btn::A];
+    let taps = [Btn::Menu, Btn::Down, Btn::A];
     let reference = shelf(&mut c, (720, 480), &taps);
     let square = shelf(&mut c, (720, 720), &taps);
     let low = text_lines(&lit_rows(&reference, 40..300, 50..422));
@@ -378,7 +378,7 @@ fn contact_sheet() {
     for panel in [(720, 720), (1024, 768)] {
         shelf(&mut c, panel, &[]);
         shelf(&mut c, panel, &[Btn::Menu]);
-        shelf(&mut c, panel, &[Btn::Menu, Btn::A]);
+        shelf(&mut c, panel, &[Btn::Menu, Btn::Down, Btn::A]);
         for scale in [
             Scale::SpFrame,
             Scale::Integer,

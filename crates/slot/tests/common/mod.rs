@@ -94,7 +94,7 @@ fn tmp_root() -> TempDir {
     d
 }
 
-fn rom_path(d: &TempDir, stem: &str) -> PathBuf {
+pub fn rom_path(d: &TempDir, stem: &str) -> PathBuf {
     cart_path(d, CartPlatform::Gba, stem)
 }
 
@@ -632,6 +632,16 @@ fn seated(root: &Path, snapshot: Box<dyn Snapshot>, state: SlotState) -> App {
         a.update(1.0 / 60.0);
     }
     a
+}
+
+/// Lets the search's thread answer what was typed.
+pub fn wait_for_search(a: &mut App) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while a.search().waiting() {
+        assert!(std::time::Instant::now() < end, "the search never answered");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        a.update(0.001);
+    }
 }
 
 pub fn through(a: &mut App, btn: slot_input::Btn) {
