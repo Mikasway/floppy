@@ -471,6 +471,36 @@ fn a_hidden_game_in_a_folder_keeps_its_line() {
     assert!(Visibility::load(d.path()).game_hidden(Platform::Gba, "Alpha"));
 }
 
+/// The same, when a game takes the name of the one put aside, or the last game of that name goes.
+#[test]
+fn a_hidden_game_put_aside_stays_hidden_whatever_the_others_do() {
+    for aside in ["Games/GBA/sub/Zeta.gba", "Games/GBA/Zeta.old"] {
+        let (d, server) = start();
+        put(d.path(), aside, b"rom");
+        put(d.path(), HIDDEN, b"game=gba/Zeta\n");
+        assert_eq!(call(server.port(), RENAME, ""), 200);
+        assert_eq!(read(d.path(), HIDDEN), "game=gba/Zeta\n", "{aside}");
+        let purge = [0, 1].map(|id| format!("/api/games/GBA/{id}?purge=true&rom=Zeta.gba"));
+        assert!(purge.iter().any(|ask| call(server.port(), ("DELETE", ask), "") == 200));
+        server.stop();
+        assert_eq!(read(d.path(), HIDDEN), "game=gba/Zeta\n", "{aside}");
+    }
+}
+
+/// The card finds the cheats whatever the capitals: so does the other game.
+#[test]
+fn a_purged_game_leaves_the_cheats_of_a_twin_in_other_capitals() {
+    let (d, server) = start();
+    put(d.path(), "Games/GBA/ALPHA.zip", b"twin");
+    put(d.path(), "Cheats/GBA/Alpha.cht", b"cheats");
+    let sent = [0, 1, 2].map(|id| {
+        call(server.port(), ("DELETE", &format!("/api/games/GBA/{id}?purge=true&rom=Alpha.gba")), "")
+    });
+    assert!(sent.contains(&200), "{sent:?}");
+    server.stop();
+    assert_eq!(read(d.path(), "Cheats/GBA/Alpha.cht"), "cheats");
+}
+
 /// Out of its console, nothing says it is hidden any more.
 #[test]
 fn a_hidden_game_does_not_leave_the_consoles() {
