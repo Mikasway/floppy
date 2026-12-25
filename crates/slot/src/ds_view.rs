@@ -73,7 +73,11 @@ impl DsView {
             self.top = top;
             self.still = Some(self.take(top, self.still, compositor));
         }
-        let Some(tex) = self.still else {
+        self.put(draws);
+    }
+
+    fn put(&self, draws: &mut [Draw]) {
+        let Some(tex) = self.shown() else {
             return;
         };
         for d in draws.iter_mut() {
@@ -81,6 +85,12 @@ impl DsView {
                 *d = Draw::Shot { tex };
             }
         }
+    }
+
+    /// The picture drawn last, while the game it came from is in the slot: the next one loads
+    /// under the blank panel.
+    fn shown(&self) -> Option<TexId> {
+        self.still.filter(|_| !self.last.is_empty())
     }
 
     pub fn showing_top(&self) -> bool {
@@ -112,5 +122,33 @@ impl DsView {
 pub fn set_touch(session: &Session, at: Option<(u8, u8)>) {
     if let Some(emu) = session.emu().filter(|_| playing(session)) {
         emu.set_touch(at);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_that_left_the_slot_leaves_no_picture_to_the_next_one() {
+        let mut view = DsView {
+            still: Some(TexId::from_raw(1)),
+            last: vec![0xff; 4],
+            ..DsView::default()
+        };
+        let mut paused = [Draw::Game];
+        view.put(&mut paused);
+        assert!(
+            matches!(paused[0], Draw::Shot { tex } if tex == TexId::from_raw(1)),
+            "a paused game lost its picture"
+        );
+        // What `swap_game` does once no DS game is seated.
+        view.last.clear();
+        let mut loading = [Draw::Game];
+        view.put(&mut loading);
+        assert!(
+            matches!(loading[0], Draw::Game),
+            "the next game loads under the last one's picture"
+        );
     }
 }
