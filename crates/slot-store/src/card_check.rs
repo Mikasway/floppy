@@ -327,6 +327,7 @@ fn games_of(
         here.push(Game { platform, stem: stem.to_string(), rom });
     }
     asked.answers()?;
+    let names = crate::m3u::names_of(here.iter().map(|game| game.rom.as_path()));
     let mut discs = HashSet::new();
     let mut unpacked = HashSet::new();
     let mut witnesses = Witnesses::default();
@@ -334,7 +335,7 @@ fn games_of(
         // What a playlist names has no length: it is kept for one at a time.
         asked.seen.borrow_mut().clear();
         if platform.extensions().contains(&"m3u") {
-            match crate::m3u::discs_of(asked, &dir, &game.rom) {
+            match crate::m3u::discs_of(asked, &dir, &game.rom, &names) {
                 Ok(listed) => discs.extend(listed),
                 Err(e) => asked.failed(&game.rom, &e),
             }
