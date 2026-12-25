@@ -31,6 +31,8 @@ pub(super) struct Word {
     kind: Kind,
     platform: Platform,
     stem: String,
+    /// The save the card had, for one that nothing tells any more: see [`Kept::was`].
+    was: Option<Option<Print>>,
     /// What the shelter holds in place of the lost one: with anything else there, this word is
     /// from before it.
     beside: Option<Print>,
@@ -45,6 +47,7 @@ impl Word {
             kind: kind_of(kept.kind)?,
             platform: kept.platform,
             stem: kept.stem.clone(),
+            was: kept.was,
             beside,
             last: print(&kept.bytes),
         })
@@ -88,10 +91,11 @@ impl Word {
         let (kind, core) = kind_words(self.kind);
         let serial = self.of.serial.as_ref().map(Serial::hex);
         let text = format!(
-            "card {}\ndisk {}\nkind {kind}\ncore {core}\nsystem {}\nbeside {}\nlast {}\nstem {}\n",
+            "card {}\ndisk {}\nkind {kind}\ncore {core}\nsystem {}\nwas {}\nbeside {}\nlast {}\nstem {}\n",
             self.of.name.as_deref().unwrap_or(NO_NAME),
             serial.unwrap_or(NO_NAME.to_owned()),
             self.platform.dir_name(),
+            print_word(self.was),
             print_word(Some(self.beside)),
             proto::hex(&self.last),
             self.stem,
@@ -124,6 +128,7 @@ impl Word {
         };
         let system = field("system")?;
         let platform = Platform::ALL.into_iter().find(|p| p.dir_name() == system)?;
+        let was = parse_print(field("was")?)?;
         let beside = parse_print(field("beside")?)??;
         let last = parse_print(field("last")?)???;
         // Last, and whole: a name may hold anything.
@@ -136,6 +141,7 @@ impl Word {
             kind,
             platform,
             stem,
+            was,
             beside,
             last,
         })
@@ -214,7 +220,7 @@ impl Shelter {
                     true => heard.push((name, word)),
                     false => drop(self.remove(&name)),
                 }
-            } else if card.name.is_none() && self.on_card(&word).ok() != Some(Some(word.last)) {
+            } else if card.name.is_none() && self.may_be_told(&word) {
                 // It may be this one's, as what goes to `Backups` may: said, and left for its own.
                 let Missing { file, cause } = word.missing();
                 out.miss(file, cause);
@@ -230,6 +236,15 @@ impl Shelter {
             self.words.said.push((missing, name.clone()));
         }
         self.words.there.extend(heard);
+    }
+
+    /// The card has the save it had as it refused the lost one, or what it was given back since
+    /// in place of it.
+    fn may_be_told(&self, word: &Word) -> bool {
+        let sav = crate::persist::read_sav(&self.root, word.platform, &word.stem);
+        let sav = sav.ok().map(|there| there.map(|there| print(&there)));
+        let given_back = || word.beside.is_some() && self.on_card(word).ok() == Some(word.beside);
+        (sav.is_some() && sav == word.was) || given_back()
     }
 
     fn on_card(&self, word: &Word) -> std::io::Result<Option<Print>> {
@@ -281,7 +296,8 @@ impl Shelter {
                 continue;
             }
             // In the file it has, whatever its card was known by then.
-            let same_thing = |w: &Word| w.kind == word.kind && w.same_game(word.platform, &word.stem);
+            let same_thing =
+                |w: &Word| w.kind == word.kind && w.same_game(word.platform, &word.stem);
             let before = self.words.there.iter().find(|(_, w)| same_thing(w));
             let name = before.map_or_else(|| word.name(), |(name, _)| name.clone());
             if let Some((_, before)) = before {
@@ -357,7 +373,9 @@ impl Shelter {
             .and_then(|file| super::parse(&file))
             .and_then(|(of, _, kept)| Word::new(of, &kept, None));
         // First, were the power to go; or in the room it leaves.
-        let noted = word.as_ref().is_none_or(|word| self.write_word(&word.name(), word));
+        let noted = word
+            .as_ref()
+            .is_none_or(|word| self.write_word(&word.name(), word));
         if self.remove(name) && !noted {
             word.map(|word| self.write_word(&word.name(), &word));
         }
@@ -371,10 +389,10 @@ mod tests {
     #[test]
     fn a_word_reads_back_and_a_damaged_one_does_not() {
         for kind in [Kind::Sav, Kind::Resume(Core::Mgba)] {
-            for (name, serial, beside) in [
-                (Some("ab"), None, None),
-                (Some("ab"), Some("cd"), Some([4; 32])),
-                (None, Some("cd"), None),
+            for (name, serial, was, beside) in [
+                (Some("ab"), None, None, None),
+                (Some("ab"), Some("cd"), Some(None), Some([4; 32])),
+                (None, Some("cd"), Some(Some([5; 32])), None),
             ] {
                 let word = Word {
                     of: Marks {
@@ -384,6 +402,7 @@ mod tests {
                     kind,
                     platform: Platform::Gba,
                     stem: "Pok\u{e9}mon - Emerald (USA)".into(),
+                    was,
                     beside,
                     last: [6; 32],
                 };
