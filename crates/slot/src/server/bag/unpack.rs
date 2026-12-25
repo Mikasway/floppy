@@ -419,6 +419,7 @@ fn keep_lists(state: &mut SlotState, card: &SlotState) {
     state.favorites = card.favorites.clone();
     state.finished = card.finished.clone();
     state.unread = card.unread;
+    state.known = card.known.clone();
 }
 
 /// The path with its folders and its ending as this Floppy spells them: a card takes `saves` for
@@ -1123,6 +1124,21 @@ mod tests {
             ..SlotState::default()
         };
         (mine, theirs)
+    }
+
+    #[test]
+    fn a_list_changed_while_the_settings_are_put_stays_as_changed() {
+        const LIST: &str = "Config/finished.txt";
+        for (before, after) in [("gba/Alpha\n", ""), ("", "gba/Alpha\n")] {
+            let card = Card::new(&[(LIST, before.as_bytes())]);
+            // The bag's own lists are the other way round.
+            let theirs = Card::new(&[(LIST, after.as_bytes())]);
+            let mut state = read_slot_state(theirs.root());
+            keep_lists(&mut state, &read_slot_state(card.root()));
+            card.put(LIST, after.as_bytes());
+            write_slot_state(card.root(), &state).unwrap();
+            assert_eq!(card.has(LIST), after);
+        }
     }
 
     #[test]
