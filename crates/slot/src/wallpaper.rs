@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
+use crate::rng::Rng;
+
 pub struct LoadedWallpaper {
     pub name: String,
     pub size: (u32, u32),
@@ -494,19 +496,6 @@ fn write_deck(shown: &[String], queued: &[String]) -> String {
         text.push('\n');
     }
     text
-}
-
-struct Rng(u64);
-
-impl Rng {
-    fn below(&mut self, n: usize) -> usize {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^= z >> 31;
-        (z % n as u64) as usize
-    }
 }
 
 #[cfg(test)]
