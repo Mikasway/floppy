@@ -54,7 +54,8 @@ Dans Floppy, chaque jeu est une **cartouche sur une étagère** : tu la choisis,
   second cœur, avance rapide réelle.
 - **Filtres d’image.** Net, Brut, Lisse, Lignes, CRT, LCD 1x et LCD PSP, plein écran ou format d’origine.
   LCD 1x et LCD PSP marchent sur toutes les consoles, Game Boy, GBA et PSP comprises.
-- **En français**, ou en anglais au choix. PPSSPP prend la même langue.
+- **En français**, ou en anglais au choix. Le menu de PPSSPP a son propre réglage de langue, en français au
+  départ.
 - **Mises à jour depuis la console**, directement depuis ce dépôt.
 
 </details>
@@ -82,7 +83,7 @@ disponibles.
 - Une carte microSD d’au moins 4 Go pour BaseOS, avec de la place en plus pour tes jeux. Une seule
   suffit.
 - Un ordinateur et un lecteur de carte microSD.
-- Au moins un jeu à toi. Floppy n’en fournit aucun.
+- Au moins deux jeux à toi. Floppy n’en fournit aucun.
 
 La console a deux fentes. **TF1** (aussi appelée SD1) reçoit la carte de BaseOS. **TF2** (SD2) peut
 recevoir une seconde carte, pour Floppy et tes jeux. Avec une seule carte, tout va sur TF1 et TF2 reste
@@ -129,6 +130,9 @@ Pose chaque jeu dans le dossier de sa console :
 | Mega Drive, Master System, Game Gear | `Games/MD`, `Games/SMS`, `Games/GG` |
 | PlayStation, PSP | `Games/PS1`, `Games/PSP` |
 
+**Mets au moins deux jeux.** Avec un seul, Floppy le lance dès l’allumage et ne montre pas l’étagère :
+tu n’aurais accès ni au Wi-Fi ni aux Réglages.
+
 Mets les jeux directement dans ces dossiers et décompresse-les : Floppy 3.0.4 ne lit ni les `.zip` ni les
 `.7z`, et ne cherche pas dans les sous-dossiers. Formats acceptés : `.gb` et `.gbc` pour Game Boy et Game
 Boy Color, `.gba` pour GBA. Pour les autres consoles, vois `LISEZMOI.txt`, à la racine de la carte.
@@ -168,6 +172,8 @@ nouveau zip par-dessus. Tes jeux, tes sauvegardes et tes réglages restent. Ne r
   Avec deux, Floppy doit être sur celle de TF2.
 - **L’étagère est vide ou un jeu manque.** Vérifie le dossier, l’extension du fichier, et que le jeu
   n’est ni dans un `.zip` ni dans un sous-dossier.
+- **La console ouvre toujours le même jeu et MENU maintenu ne fait rien.** Il n’y a qu’un jeu sur la
+  carte. Éteins, ajoute-en un second, rallume.
 - **Une alarme rouge dit que la carte refuse d’écrire.** Ta progression n’est pas enregistrée. Si
   l’écran le propose, **SELECT + START** tente de réparer la carte. Si l’alarme revient, copie `Saves/`
   et `States/` sur ton ordinateur et change de carte.
@@ -286,7 +292,7 @@ Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
   repasse les jeux PSP sur son cœur intégré. Les sauvegardes et les réglages sont dans `Saves/PSP`
   (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que ceux du cœur : une mise à jour n’y touche pas. En jeu, tu
   retrouves les raccourcis de Floppy et le filtre choisi dans Floppy. **MENU** ouvre le menu de PPSSPP, dont
-  le dernier bouton, *Quitter*, ramène à Floppy. PPSSPP prend la langue de Floppy à chaque lancement d’un jeu.
+  le dernier bouton, *Quitter*, ramène à Floppy.
 
 </details>
 
@@ -486,6 +492,56 @@ Gamebit, la page web de la console, est déjà dans la 3.0.4. Les améliorations
 
 </details>
 
+### Le sac de déménagement
+
+Tu changes de carte ou de console ? Tes sauvegardes, tes listes et tes réglages tiennent dans un seul fichier.
+
+<details>
+<summary><b>Ce qu’il contient, et comment s’en servir</b></summary>
+
+Sur la page Gamebit, *Outils > Sac de déménagement*
+
+*Sortir le sac* télécharge un fichier avec tes sauvegardes, tes favoris, tes jeux terminés, ton historique et
+tes réglages. Sur l’autre carte, *Rentrer un sac* montre d’abord ce qui va changer, et attend ton accord. Une
+sauvegarde sur le point d’être remplacée est copiée d’abord, et tes favoris et jeux terminés s’ajoutent à ceux
+qui sont déjà là.
+
+Les jeux se copient à part. Les états, le Wi-Fi, les comptes et les succès RetroAchievements ne sont pas dans
+le sac.
+
+</details>
+
+### Des jeux envoyés depuis RomM
+
+Si tu gardes tes jeux sur ton propre serveur RomM, envoie-les à la console en Wi-Fi : ils arrivent sur
+l’étagère.
+
+<details>
+<summary><b>L’association, et ce qu’il faut</b></summary>
+
+*Réglages > Outils > RomM*
+
+Entre l’adresse de ton serveur, puis choisis *Associer*. Il faut RomM 5.4 ou plus récent. Ça marche pour les dix
+consoles de la 3.0.4 et pour la Neo Geo, avec un seul fichier par jeu pour l’instant : un jeu PlayStation fait
+d’un `.cue` ou d’un `.m3u` se copie encore à la main. Floppy vérifie qu’il y a assez de place sur la carte.
+
+</details>
+
+### RetroAchievements
+
+Gagne des succès dans tes jeux en cartouche.
+
+<details>
+<summary><b>La connexion, et les consoles concernées</b></summary>
+
+*Réglages > Outils > RetroAchievements*
+
+Connecte ton compte RetroAchievements sur la console et active le Wi-Fi. Les succès s’affichent pendant que tu
+joues, et *Succès*, dans le menu en jeu, donne la liste de ceux du jeu. Ça marche sur Game Boy, Game Boy Color,
+GBA, NES, Super Nintendo, Mega Drive, Master System, Game Gear et Neo Geo, pas sur PlayStation ni PSP.
+
+</details>
+
 ### Des écrans plus clairs
 
 Une barre identique partout, et des messages qui disent quoi faire.
@@ -500,6 +556,9 @@ Une barre identique partout, et des messages qui disent quoi faire.
   fichier d’un `.cue` ou le premier disque d’un `.m3u`.
 - Avec un compte RetroAchievements (*Réglages > Outils*), un compteur de trophées affiche en haut à
   droite de l’étagère les succès du jeu sélectionné.
+- En mode pixel, les boutons, les messages, les icônes et les titres sont tous dessinés en pixel art, sans rien
+  de lissé. Dans un menu, la ligne choisie passe en or, le même que celui de la coche des jeux terminés.
+- À 10 % de batterie ou moins, une petite batterie rouge clignote dans le coin du jeu.
 
 </details>
 
@@ -512,9 +571,9 @@ Si tu l’actives, un panneau de Floppy prend la place du menu de PPSSPP sur la 
 <summary><b>Voir le prototype</b></summary>
 
 Le prototype sur PPSSPP 1.20.4 autonome a été testé sur RG34XX SP. **MENU** ouvre le panneau
-Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné. Le panneau
-suit la langue de Floppy. On peut aussi y sauvegarder ou charger un état et ouvrir le menu complet de
-PPSSPP. Ce menu reste en option. Pour l’essayer, crée un fichier vide `Config/psp-pause-menu` sur la carte.
+Floppy, **Reprendre** rend la main au jeu et **Éjecter** revient à l’UMD sélectionné. On peut aussi y
+sauvegarder ou charger un état et ouvrir le menu complet de PPSSPP. Ce menu reste en option. Pour
+l’essayer, crée un fichier vide `Config/psp-pause-menu` sur la carte.
 
 <p align="center"><img src=".github/resources/pixel/psp-menu.png" alt="Menu PSP Floppy sur RG34XX SP, avec Reprendre et Éjecter" width="360"></p>
 
@@ -540,11 +599,43 @@ Place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   Floppy privilégie l’AES si les deux BIOS sont présents. En MVS, **SELECT** ajoute un crédit.
   Si une cartouche et un romset ont le même nom, Floppy conserve l’entrée `.neo`. Renomme la cartouche pour afficher les deux.
   [Documentation Geolith](https://docs.libretro.com/library/geolith/)
+- **BIOS, région et cheats.** *Réglages > Jeu* permet de choisir le BIOS Neo Geo (AES, MVS ou Universe BIOS, s’il
+  est sur ta carte) et la région. *Récupérer les images* télécharge aussi les cheats des jeux FinalBurn Neo.
+
+</details>
+
+### Un premier jeu PC
+
+Les jeux PC portés sur la console ont leur étagère, **PortMaster**. Pour l’instant, elle connaît un seul jeu :
+Blobby Volley 2.
+
+<details>
+<summary><b>À quoi ça ressemble, et ce qu’il faut</b></summary>
+
+Le jeu est rangé sur l’étagère dans un boîtier CD. Quand tu le lances, le boîtier s’ouvre et le disque glisse
+dans la fente ; quand tu le quittes, tu reviens à l’étagère. Les touches de volume marchent pendant la partie,
+et les réglages du jeu sont gardés.
+
+Il faut BaseOS 1.6.0 ou plus récent. Les fichiers du jeu ne sont pas fournis avec Floppy : ils vont dans
+`Games/PORTS/`.
 
 </details>
 
 ### Et aussi
 
+- **Un seul jeu suffit.** Avec un seul jeu sur la carte, Floppy s’ouvre sur l’étagère, avec le Wi-Fi et les
+  Réglages à portée de main, et **A** lance le jeu.
+- **Jeux compressés.** Les jeux Game Boy, Game Boy Color, GBA, NES, Super Nintendo, Mega Drive, Master System et
+  Game Gear peuvent rester dans leur `.zip`.
+- **Un écran par jeu.** *Réglages > Écran > Écran de ce jeu* garde un filtre pour ce jeu seulement, et sa propre
+  taille d’image sur la plupart des consoles.
+- **Des boutons plus réactifs.** *Réglages > Jeu > Images préemptives* fait réagir un jeu en cartouche une ou
+  deux images plus tôt. C’est désactivé au départ.
+- **Étiquettes.** Floppy cherche d’abord de vraies étiquettes scannées dans sa propre collection, et les jeux
+  Neo Geo ont aussi la leur.
+- **Synchro.** Si une console n’arrive pas à lire ses favoris ou ses jeux terminés, la synchro laisse cette liste
+  de côté au lieu de la vider sur l’autre. Une synchro coupée en route n’est plus annoncée comme réussie.
+- **Favoris et jeux terminés.** Une ligne abîmée dans le fichier ne vide plus toute la liste.
 - **Mises à jour.** Après trois démarrages ratés d’une nouvelle version, la précédente revient toute seule.
   Cette protection commence à la mise à jour qui suit celle qui l’apporte.
 - **NES.** Nestopia devient l’émulateur par défaut, et l’émulateur se choisit par jeu avec START. Un jeu qui a
@@ -553,6 +644,8 @@ Place les jeux dans `Games/NEOGEO/`. Floppy choisit le cœur selon le format.
   le même dossier que les disques.
 - **PSP.** PPSSPP 1.20.4 autonome, compilé pour Floppy, remplace celui d’Anbernic. Sur l’étagère, le disque remplit sa
   coque UMD et garde sa taille entière quand tu l’insères, comme les disques PS1.
+- **PSP dans ta langue.** PPSSPP et le panneau PSP de Floppy suivent la langue choisie dans Floppy, français
+  ou anglais.
 
 ## Merci
 
