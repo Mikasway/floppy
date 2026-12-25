@@ -10,7 +10,7 @@ import { mountPage, settled } from './mountPage'
 
 const none = { favorites: 0, finished: 0, recents: 0 }
 const nothing: BagChanges = {
-  saves_new: 0, saves_same: 3, saves_replaced: [], lists_added: none, lists_left: none, settings_replaced: 0, ignored: 0,
+  saves_new: 0, saves_same: 3, saves_replaced: [], lists_added: none, lists_left: none, settings_replaced: 0, ignored: 0, hidden_kept: 0,
 }
 const seen = { ...nothing, saves_new: 2, skipped: 0, id: 'a b' }
 const zelda = { name: 'Zelda', platform: 'GBA', restorable: true }
@@ -244,15 +244,17 @@ describe('the words for a bag', () => {
   })
 
   it('counts in both languages', () => {
-    const left = { ...nothing, ignored: 1, skipped: 2, lists_left: { ...none, recents: 3 } }
+    const left = { ...nothing, ignored: 1, hidden_kept: 1, skipped: 2, lists_left: { ...none, recents: 3 } }
     expect(bagLeftOut(left)).toEqual([
       '3 games of the history are left out: the console keeps the last 10.',
+      'The hidden games of the card do not change while Kid Mode is on.',
       '1 file in the bag is not recognized and is left out.',
       '2 files were already missing from this bag when it was packed.',
     ])
     i18n.global.locale.value = 'fr'
     const { t } = i18n.global
-    expect(bagLeftOut(left)[1]).toBe('1 fichier du sac n\'est pas reconnu et est laissé de côté.')
+    expect(bagLeftOut(left)[1]).toBe('Les jeux cachés de la carte ne changent pas tant que le mode enfant est allumé.')
+    expect(bagLeftOut(left)[2]).toBe('1 fichier du sac n\'est pas reconnu et est laissé de côté.')
     expect(t('tools.bag.replacedTitle', 1)).toBe('1 sauvegarde sera remplacée')
     expect(t('tools.bag.replacedTitle', 60)).toBe('60 sauvegardes seront remplacées')
     expect([0, 1, 5].map((n) => t('tools.bag.stoppedCount', n))).toEqual([

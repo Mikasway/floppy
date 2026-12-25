@@ -114,6 +114,7 @@ export function bagLeftOut(c: BagChanges & { skipped?: number }): string[] {
     { key: 'leftOut.favorites', n: c.lists_left.favorites },
     { key: 'leftOut.finished', n: c.lists_left.finished },
     { key: 'leftOut.history', n: c.lists_left.recents },
+    { key: 'leftOut.hidden', n: c.hidden_kept },
     { key: 'leftOut.ignored', n: c.ignored },
     { key: 'leftOut.skipped', n: c.skipped ?? 0 },
   ]

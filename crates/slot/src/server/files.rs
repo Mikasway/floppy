@@ -8,6 +8,7 @@ use super::follow;
 use super::overwrite;
 use super::paths::{card_name, is_hidden, resolve, Refused};
 use super::ports;
+use super::reserved;
 use super::space::{Measure, RESERVE};
 use super::transfer::{self, Claim, Upload};
 use super::{Body, Reply, Request};
@@ -122,6 +123,10 @@ fn serve(root: &Path, mut req: Request, t: Target, measure: Measure) -> Reply {
         Ok(p) => p,
         Err(r) => return refused(r),
     };
+    if let Err(r) = reserved::refuse(root, &path) {
+        transfer::drain(&mut req.body);
+        return refused(r);
+    }
     let at_root = t.sub.is_empty() && t.base.is_empty();
     // Asked where an upload stands, too: the page asks first, and would send it for nothing.
     if !matches!(req.method.as_str(), "GET" | "HEAD") || req.query.contains_key("upload") {
@@ -141,7 +146,7 @@ fn serve(root: &Path, mut req: Request, t: Target, measure: Measure) -> Reply {
                 Reply::error(404, "not found")
             } else {
                 let recursive = req.query.get("recursive").map(String::as_str) == Some("true");
-                list(&path, &t.display, recursive, at_root)
+                list(root, &path, &t.display, recursive, at_root)
             }
         }
         "POST" => post(&mut req, root, &segs, measure),
@@ -186,8 +191,9 @@ fn sort_key(name: &str) -> String {
     name.to_lowercase()
 }
 
-fn list(dir: &Path, display: &str, recursive: bool, hide_reserved: bool) -> Reply {
-    let entries = match read(dir, recursive, hide_reserved) {
+fn list(root: &Path, dir: &Path, display: &str, recursive: bool, at_root: bool) -> Reply {
+    let entries = root.canonicalize().and_then(|root| read(&root, dir, recursive, at_root));
+    let entries = match entries {
         Ok(entries) => entries,
         // Not made yet: nothing in it.
         Err(e) if e.kind() == io::ErrorKind::NotFound && !dir.exists() => Vec::new(),
@@ -201,17 +207,22 @@ fn list(dir: &Path, display: &str, recursive: bool, hide_reserved: bool) -> Repl
 }
 
 /// The whole folder or an error: part of it would look like files that are gone.
-fn read(dir: &Path, recursive: bool, hide_reserved: bool) -> io::Result<Vec<(bool, String, u64)>> {
+fn read(
+    root: &Path,
+    dir: &Path,
+    recursive: bool,
+    at_root: bool,
+) -> io::Result<Vec<(bool, String, u64)>> {
     let mut entries: Vec<(bool, String, u64)> = Vec::new();
     if recursive {
-        walk(dir, dir, hide_reserved, &mut entries)?;
+        walk(root, dir, dir, at_root, &mut entries)?;
         entries.sort_by_key(|e| sort_key(&e.1));
         return Ok(entries);
     }
     for e in fs::read_dir(dir)? {
         let e = e?;
         let name = e.file_name().to_string_lossy().into_owned();
-        if hide_reserved && is_hidden(&name) || dotfile(&name) {
+        if at_root && is_hidden(&name) || dotfile(&name) || reserved::is_hidden(root, &e.path()) {
             continue;
         }
         let Ok(ft) = e.file_type() else { continue };
@@ -233,15 +244,19 @@ fn read(dir: &Path, recursive: bool, hide_reserved: bool) -> io::Result<Vec<(boo
 }
 
 fn walk(
+    root: &Path,
     top: &Path,
     dir: &Path,
-    hide_reserved: bool,
+    at_root: bool,
     out: &mut Vec<(bool, String, u64)>,
 ) -> io::Result<()> {
     for e in fs::read_dir(dir)? {
         let e = e?;
         let name = e.file_name().to_string_lossy().into_owned();
-        if hide_reserved && dir == top && is_hidden(&name) || dotfile(&name) {
+        if at_root && dir == top && is_hidden(&name)
+            || dotfile(&name)
+            || reserved::is_hidden(root, &e.path())
+        {
             continue;
         }
         let Ok(ft) = e.file_type() else { continue };
@@ -249,7 +264,7 @@ fn walk(
             continue;
         }
         if ft.is_dir() {
-            walk(top, &e.path(), hide_reserved, out)?;
+            walk(root, top, &e.path(), at_root, out)?;
         } else if ft.is_file() {
             let rel = e
                 .path()
@@ -335,7 +350,8 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     if let Some(leaf) = to_segs.last() {
         dst.set_file_name(leaf);
     }
-    if let Err(r) = ports::refuse_write(root, &dst) {
+    let allowed = ports::refuse_write(root, &dst).and_then(|()| reserved::refuse(root, &dst));
+    if let Err(r) = allowed {
         return refused(r);
     }
     // From the look at the name to the end of the move: a save being written may be about to take
@@ -343,6 +359,13 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     let _one = exclusive();
     if !src.exists() {
         return Reply::error(404, "source not found");
+    }
+    if src.is_dir() {
+        let allowed =
+            reserved::refuse_folder(root, src).and_then(|()| reserved::refuse_folder(root, &dst));
+        if let Err(r) = allowed {
+            return refused(r);
+        }
     }
     if dst.exists() && !same_file(src, &dst) {
         return Reply::error(409, "destination already exists");
@@ -597,6 +620,7 @@ fn upload(
         segs.push(name.clone());
         let dest = resolve(root, &segs).map_err(Failure::Refused)?;
         ports::refuse_write(root, &dest).map_err(Failure::Refused)?;
+        reserved::refuse(root, &dest).map_err(Failure::Refused)?;
         let parent = dest.parent().map(Path::to_path_buf).unwrap_or_default();
         if !made_dir {
             fresh_names(&parent).map_err(Failure::Refused)?;

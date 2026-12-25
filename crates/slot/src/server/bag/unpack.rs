@@ -11,12 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use slot_store::{
     atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
-    scan_platform, write_slot_state, Core, FsWatch, Platform, Recent, SlotState, StateRing,
-    RECENTS_MAX,
+    scan_platform, write_slot_state, Core, FsWatch, KidMode, Platform, Recent, SlotState,
+    StateRing, RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE};
+use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE, VISIBILITY};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, WEB};
@@ -126,6 +126,8 @@ pub struct Preview {
     pub lists_left: [usize; 3],
     pub settings_replaced: usize,
     pub ignored: usize,
+    /// The hidden games of the bag, left out: the kid mode of the card keeps its own.
+    pub hidden_kept: usize,
 }
 
 impl Preview {
@@ -142,6 +144,7 @@ impl Preview {
             "lists_left": lists(self.lists_left),
             "settings_replaced": self.settings_replaced,
             "ignored": self.ignored,
+            "hidden_kept": self.hidden_kept,
         })
     }
 }
@@ -540,6 +543,10 @@ fn plan<'a>(
         let (change, old) = on_card(root, &item.path)
             .and_then(|to| compare(&to, item))
             .map_err(|e| Fault::unread(&item.path, &e))?;
+        if change != Change::Same && item.path == VISIBILITY && kid_mode_on(root) {
+            plan.changes.hidden_kept += 1;
+            continue;
+        }
         if change != Change::Same {
             plan.steps.push(Step::Setting { item });
             plan.need += item.size + old + SPARE;
@@ -547,6 +554,14 @@ fn plan<'a>(
         }
     }
     Ok(plan)
+}
+
+/// Settings that do not read may have had it on.
+fn kid_mode_on(root: &Path) -> bool {
+    match known_slot_state(root) {
+        Some(state) => state.kid_mode != KidMode::Off,
+        None => root.join(STATE).exists(),
+    }
 }
 
 /// The settings that speak of one card or one console, not of the player: a bag leaves them.
@@ -565,6 +580,9 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     state.language_picked = card.language_picked;
     state.wifi_off = card.wifi_off;
     state.nickname = card.nickname.clone();
+    // Set on the console, and only there.
+    state.kid_mode = card.kid_mode;
+    state.kid_shelf = card.kid_shelf.clone();
 }
 
 fn keep_lists(state: &mut SlotState, card: &SlotState) {

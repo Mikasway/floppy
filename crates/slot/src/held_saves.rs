@@ -295,6 +295,8 @@ struct Inner {
     seen: Vec<(Platform, String, Option<Print>)>,
     /// Saves of an earlier run that do not come back.
     missing: Vec<Missing>,
+    /// Those that were said, for the shelter to let go too.
+    heard: Vec<Missing>,
     unread: Vec<Unread>,
 }
 
@@ -461,8 +463,25 @@ impl HeldSaves {
     }
 
     pub fn let_go_missing(&self) {
-        let missing = &mut self.lock().missing;
-        missing.drain(..missing.len().min(1));
+        {
+            let mut inner = self.lock();
+            if inner.missing.is_empty() {
+                return;
+            }
+            let said = inner.missing.remove(0);
+            inner.heard.push(said);
+        }
+        // Asked on the thread that draws: with a save being written, that write sees to it.
+        if let Ok(mut shelter) = self.shelter.try_lock() {
+            self.tell_heard(shelter.as_mut());
+        }
+    }
+
+    fn tell_heard(&self, shelter: Option<&mut Shelter>) {
+        let heard = std::mem::take(&mut self.lock().heard);
+        if let Some(shelter) = shelter {
+            heard.iter().for_each(|missing| shelter.heard(missing));
+        }
     }
 
     /// What reading the game's save gave as it was opened. One that cannot be read stays on the
@@ -582,6 +601,7 @@ impl HeldSaves {
         let Some(shelter) = shelter.as_mut() else {
             return;
         };
+        self.tell_heard(Some(shelter));
         let all: Vec<_> = {
             let inner = self.lock();
             shelter.no_longer_ahead(&inner.ahead);
@@ -1436,6 +1456,26 @@ mod tests {
         assert_eq!(resume(&root), Some(vec![4; 64]));
         assert!(!held.ahead(GBA, Core::Mgba, "Emerald"));
         assert!(root.join("Backups/saves").is_dir());
+    }
+
+    /// The shelter was busy as a loss was said to its end: its word goes with the next write.
+    #[test]
+    fn a_loss_heard_while_the_shelter_is_busy_is_let_go_later() {
+        let d = tempfile::tempdir().unwrap();
+        let (place, root) = (Place::sound(d.path().join("own")), d.path().join("card"));
+        std::fs::create_dir_all(root.join("Config")).unwrap();
+        std::fs::create_dir_all(&place.dir).unwrap();
+        let word = place.dir.join("a.lost");
+        std::fs::write(&word, b"damaged").unwrap();
+        let (held, card) = (HeldSaves::default(), CardWrites::default());
+        held.open_shelter(&place, &root, &card);
+        assert!(held.missing().is_some(), "setup");
+        let busy = held.shelter.lock().unwrap();
+        held.let_go_missing();
+        assert!(word.exists() && held.missing().is_none(), "setup");
+        drop(busy);
+        held.shelter();
+        assert!(!word.exists());
     }
 
     /// Never read: it would fill the memory, then the card.
