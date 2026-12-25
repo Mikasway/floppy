@@ -980,7 +980,7 @@ fn a_full_partition_gives_nothing_up_for_what_will_not_fit() {
     assert_eq!(c.files(), files);
 }
 
-/// A partition 1 MiB of which is left to slot, less what its folder holds.
+/// A partition 1 MiB of which is left to resume states and 4 to saves, less what its folder holds.
 fn tight(dir: &Path) -> Space {
     let used: u64 =
         std::fs::read_dir(dir).map_or(0, |d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum());
@@ -1008,7 +1008,7 @@ fn a_full_partition_makes_room_for_a_save_that_will_fit() {
     let (held, card) = boot(&place, new.root());
     block(new.root(), "Saves");
     held.write(
-        job(new.root(), "Ruby", &[8; 700 << 10], Resume::Keep),
+        job(new.root(), "Ruby", &[8; 3500 << 10], Resume::Keep),
         &card,
     );
     assert_ne!(held.failing().unwrap().1, "don't turn off");
@@ -1019,7 +1019,7 @@ fn used(dir: &Path) -> u64 {
     std::fs::read_dir(dir).map_or(0, |d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum())
 }
 
-/// 1 MiB free with a resume state of 3 MiB there: less than what is left to the system.
+/// 1 MiB free with a resume state of 3 MiB there: both are less than a save of 5 MiB needs.
 fn under_the_reserve(dir: &Path) -> Space {
     Space {
         total: 64 << 20,
@@ -1045,7 +1045,7 @@ fn a_partition_under_its_reserve_gives_nothing_up_for_nothing() {
     };
     let (held, card) = boot(&place, new.root());
     block(new.root(), "Saves");
-    held.write(job(new.root(), "Ruby", &[8; 2 << 20], Resume::Keep), &card);
+    held.write(job(new.root(), "Ruby", &[8; 5 << 20], Resume::Keep), &card);
     assert_eq!(held.failing().unwrap().1, "don't turn off");
     assert_eq!(c.files(), files);
 }
@@ -1163,7 +1163,7 @@ fn a_state_to_copy_that_does_not_read_is_said_once() {
 fn beside_another_card(dir: &Path) -> Space {
     Space {
         total: 64 << 20,
-        free: ((18 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
+        free: ((15 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
         largest: None,
     }
 }
@@ -1266,7 +1266,7 @@ fn the_card_is_looked_for_where_the_system_lists_its_mounts() {
 fn room_for_a_small_one(_: &Path) -> Space {
     Space {
         total: 64 << 20,
-        free: (4 << 20) + 4096,
+        free: (1 << 20) + 4096,
         largest: None,
     }
 }
@@ -1306,7 +1306,7 @@ fn files_of_a_card_that_lost_its_identity_do_not_come_back_later() {
 fn a_little_more_beside(dir: &Path) -> Space {
     Space {
         total: 64 << 20,
-        free: ((19 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
+        free: ((16 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
         largest: None,
     }
 }

@@ -594,7 +594,7 @@ fn a_file_named_like_a_hidden_game_is_told_why_it_cannot_be_a_save() {
 /// The parent did not hide the game whose name the save takes.
 #[test]
 fn a_save_that_takes_the_name_of_a_game_does_not_hide_it() {
-    for to in ["Games/GBA/Beta.sav", "Games/GBA/sub/Beta.SRM", "Games/GBC/Beta.sav"] {
+    for to in ["Games/GBA/Beta.sav", "Games/GBA/sub/Beta.SRM", "Games/GBC/Beta.sav", "Games/GBA/Beta.bak"] {
         let (d, server) = start();
         put(d.path(), HIDDEN, b"game=gba/Alpha\n");
         put(d.path(), "Games/GBA/Alpha.sav", b"save");

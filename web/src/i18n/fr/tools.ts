@@ -38,6 +38,7 @@ export default {
       favorites: '{n} favori est laissé de côté : la liste est pleine. | {n} favoris sont laissés de côté : la liste est pleine.',
       finished: '{n} jeu terminé est laissé de côté : la liste est pleine. | {n} jeux terminés sont laissés de côté : la liste est pleine.',
       history: '{n} jeu de l\'historique est laissé de côté : la console garde les 10 derniers. | {n} jeux de l\'historique sont laissés de côté : la console garde les 10 derniers.',
+      hidden: 'Les jeux cachés de la carte ne changent pas tant que le mode enfant est allumé.',
       ignored: '{n} fichier du sac n\'est pas reconnu et est laissé de côté. | {n} fichiers du sac ne sont pas reconnus et sont laissés de côté.',
       skipped: '{n} fichier manquait déjà dans ce sac à sa sortie. | {n} fichiers manquaient déjà dans ce sac à sa sortie.',
     },

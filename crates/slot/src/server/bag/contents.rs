@@ -10,12 +10,14 @@ use slot_store::list_line;
 
 use super::check::safe;
 use super::Fault;
+use crate::server::reserved::SECRETS;
 use crate::sync::files::{allowed, MAX_FILE};
 
 /// What [`allowed`] takes, in bytes.
 const MAX_PATH: usize = 400;
 
 pub const STATE: &str = "Config/slot.state";
+pub const VISIBILITY: &str = "Config/visibility.txt";
 /// Merged with the card's, never put in their place.
 pub const LISTS: [&str; 3] = [
     "Config/favorites.txt",
@@ -28,7 +30,7 @@ pub const CONFIG_FILES: [&str; 15] = [
     LISTS[1],
     LISTS[2],
     STATE,
-    "Config/visibility.txt",
+    VISIBILITY,
     "Config/series.txt",
     "Config/controls.txt",
     "Config/shortcuts.txt",
@@ -40,15 +42,6 @@ pub const CONFIG_FILES: [&str; 15] = [
     "Config/guides.txt",
     // The shells the player chose: the only file of Labels/.
     "Labels/cart_shell.txt",
-];
-/// Never in a bag, in whatever folder: accounts, networks, and what tells one card from another.
-const NEVER: [&str; 6] = [
-    "wifi.conf",
-    "sync.conf",
-    "romm.conf",
-    "retroachievements.toml",
-    "card-id.txt",
-    "auth.json",
 ];
 /// Files being written when the power went.
 const LEFTOVERS: [&str; 3] = [".tmp", ".new", ".part"];
@@ -67,7 +60,7 @@ pub struct BagFile {
 
 pub fn accepts(path: &str) -> bool {
     let is = |name: &str, list: &[&str]| list.iter().any(|n| name.eq_ignore_ascii_case(n));
-    if !safe(path) || path.split('/').any(|name| is(name, &NEVER)) {
+    if !safe(path) || path.split('/').any(|name| is(name, &SECRETS)) {
         return false;
     }
     let left = |end: &&str| path.to_ascii_lowercase().ends_with(*end);

@@ -7,9 +7,9 @@ Pour une session (Claude Code ou toi) lancée sur un PC du même Wi-Fi que la co
 1. La console doit être en **v2.1.1 ou plus** (*Réglages > Système > Mises à jour*).
 2. Sur le PC, crée une clé réservée au labo :
    `ssh-keygen -t ed25519 -f ~/.ssh/slot_lab -N ""`
-3. Mets le contenu de `~/.ssh/slot_lab.pub` dans `Config/ssh/authorized_keys` sur la carte, de l'une de ces deux façons :
-   - par le serveur de la console (*Réglages > Réseau > Serveur*, ouvrir l'adresse affichée dans un navigateur, taper le code PIN) ;
-   - en mettant la carte SD dans le PC.
+3. Mets le contenu de `~/.ssh/slot_lab.pub` dans `Config/ssh/authorized_keys` sur la carte, de l'une de ces deux façons (la page web de la console ne touche pas à ce dossier) :
+   - en mettant la carte SD dans le PC ;
+   - par SSH, si un accès à la console est déjà ouvert.
 4. Redémarre la console (ou lance un jeu puis reviens : `launch_frontend.sh` relance le serveur SSH à chaque démarrage de slot).
 5. Connecte-toi : `ssh -p 2222 -i ~/.ssh/slot_lab root@<IP de la console>`. Pour l'IP, prends l'adresse affichée par *Réglages > Réseau > Serveur*, ou celle de la console dans la liste des appareils de ta box.
 

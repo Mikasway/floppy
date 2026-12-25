@@ -1,7 +1,7 @@
 //! The moving bag, as the page asks for it: out of one card, into another.
 
 use slot::server::{route_with, Measure, Server, Space, RESERVE};
-use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
+use slot_store::{read_slot_state, write_slot_state, KidMode, Platform, SlotState};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
@@ -158,6 +158,57 @@ fn a_bag_goes_from_one_card_to_another() {
         (&serde_json::json!([]), &0.into())
     );
     assert_eq!(again["lists_added"]["favorites"], 0);
+}
+
+/// A bag that sets `kid_mode` and hides Beta, unpacked on a card in `mine` that hides Alpha: the
+/// mode and its shelf, the hidden games, the volume the bag brought, then how many files it left out
+/// as unknown and as the hidden games of the bag.
+fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, String, u8, [u64; 2]) {
+    let (d, s) = card(&[("Config/visibility.txt", b"game=gba/Alpha\n")]);
+    match mine {
+        Some(kid_mode) => write_slot_state(d.path(), &SlotState { kid_mode, kid_shelf: "gba".into(), ..SlotState::default() }).unwrap(),
+        None => std::fs::write(d.path().join("Config/slot.state"), b"\xff").unwrap(),
+    }
+    let state = {
+        let from = tempfile::tempdir().unwrap();
+        std::fs::create_dir(from.path().join("Config")).unwrap();
+        let state = SlotState { kid_mode: theirs, volume: 12, ..SlotState::default() };
+        write_slot_state(from.path(), &state).unwrap();
+        std::fs::read(from.path().join("Config/slot.state")).unwrap()
+    };
+    let bag = zip_of(&[
+        MANIFEST,
+        ("Config/slot.state", &state),
+        ("Config/visibility.txt", b"game=gba/Beta\n"),
+        ("Config/series.txt", b"Finished Games\n"),
+    ]);
+    let (status, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(apply(&s, &seen).0, 200);
+    assert!(d.path().join("Config/series.txt").is_file(), "the rest comes");
+    let hidden = std::fs::read_to_string(d.path().join("Config/visibility.txt")).unwrap();
+    let state = read_slot_state(d.path());
+    let left = ["ignored", "hidden_kept"].map(|n| seen[n].as_u64().expect(n));
+    (state.kid_mode, state.kid_shelf, hidden, state.volume, left)
+}
+
+#[test]
+fn a_bag_leaves_kid_mode_and_what_it_hides() {
+    for mine in [KidMode::Shelves, KidMode::OneShelf] {
+        let (mode, shelf, hidden, volume, left) = unpacked_on(Some(mine), KidMode::Off);
+        assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (mine, "gba", "game=gba/Alpha\n", 12));
+        assert_eq!(left, [0, 1]);
+    }
+    // Off, the hidden games come with the bag, and the mode stays off.
+    let (mode, shelf, hidden, volume, left) = unpacked_on(Some(KidMode::Off), KidMode::Shelves);
+    assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (KidMode::Off, "gba", "game=gba/Beta\n", 12));
+    assert_eq!(left, [0, 0]);
+}
+
+/// Whether the mode is on is not known.
+#[test]
+fn a_bag_leaves_the_hidden_games_when_the_settings_do_not_read() {
+    assert_eq!(unpacked_on(None, KidMode::Off).2, "game=gba/Alpha\n");
 }
 
 #[test]

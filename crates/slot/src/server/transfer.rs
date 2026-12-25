@@ -16,6 +16,7 @@ use super::files::fresh_names;
 use super::overwrite;
 use super::paths::{card_name, resolve, Refused};
 use super::ports;
+use super::reserved;
 use super::space::{Measure, Space, RESERVE};
 use super::{Body, Reply};
 
@@ -353,6 +354,7 @@ impl Upload {
         segs.push(name.clone());
         let dest = resolve(root, &segs)?;
         ports::refuse_write(root, &dest)?;
+        reserved::refuse(root, &dest)?;
         if dest.is_dir() {
             return Err(Refused::new(400, "a folder with that name exists"));
         }
