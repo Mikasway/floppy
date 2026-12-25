@@ -14115,12 +14115,15 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
-        crate::server::follow_marks(root, &mut self.state);
+        crate::server::follow_lists(root, &mut self.state);
         // Not persist: it would put back the game in the slot as it was before the page.
-        let [favorites, finished] = self.state.write_refused_marks(root);
+        let [recents, favorites, finished] = self.state.write_refused_lists(root);
         let disk = read_slot_state(root);
-        self.state.recents = disk.recents;
-        self.state.unread.recents = disk.unread.recents;
+        if recents {
+            self.state.recents = disk.recents;
+            self.state.unread.recents = disk.unread.recents;
+            self.state.known.recents = disk.known.recents;
+        }
         if favorites {
             self.state.favorites = disk.favorites;
             self.state.unread.favorites = disk.unread.favorites;

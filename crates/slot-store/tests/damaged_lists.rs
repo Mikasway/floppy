@@ -187,7 +187,7 @@ fn a_game_taken_off_elsewhere_does_not_come_back_from_a_short_state() {
             fs::write(d.path().join("Config").join(name), TWO).unwrap();
         }
         if reload {
-            assert_eq!(s.write_refused_marks(d.path()), [true; 2]);
+            assert_eq!(s.write_refused_lists(d.path()), [true; 3]);
         } else {
             s.volume = 3;
             write_slot_state(d.path(), &s).unwrap();

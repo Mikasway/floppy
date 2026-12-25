@@ -118,5 +118,5 @@ fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
         // Each list is a file of its own: some may have been written.
         state = read_slot_state(root);
     }
-    stays.set(state.marks_name(platform, stem));
+    stays.set(state.lists_name(platform, stem));
 }
