@@ -80,9 +80,12 @@ bring() {
 	fi
 }
 
-# merge FROM: what FROM holds (but its SYSTEM/) joins Saves/PSP, never overwriting.
+NL='
+'
+# merge FROM: what FROM holds (but its SYSTEM/) joins Saves/PSP, never overwriting. A name on two
+# lines would be read as two files: it is left where it is.
 merge() {
-	(cd "$1" && find . -type f) | while IFS= read -r f; do
+	(cd "$1" && find . -type f ! -path "*$NL*") | while IFS= read -r f; do
 		case "$f" in ./SYSTEM/*) continue ;; esac
 		[ -e "$STICK/$f" ] && continue
 		mkdir -p "$(dirname "$STICK/$f")" || continue

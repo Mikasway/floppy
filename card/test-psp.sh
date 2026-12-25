@@ -355,6 +355,23 @@ play
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN" 2>/dev/null)" = console ] || fail "a save a folder kept off the card was not tried again"
 [ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once the folder was gone and the save on the card"
 
+# A name on two lines is no save's, and is not read as two files. It stays where it is, and the
+# saves beside it come over.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/GOOD" "$VENDOR/PSP/SAVEDATA/TWO
+AWAY" "$TMP/away"
+echo good > "$VENDOR/PSP/SAVEDATA/GOOD/DATA.BIN"
+echo two > "$VENDOR/PSP/SAVEDATA/TWO
+AWAY/FILE"
+echo away > "$TMP/away/FILE"
+ln -s "$TMP/away" "$VENDOR/PSP/AWAY"
+play
+[ "$(cat "$TMP/away/FILE" 2>/dev/null)" = away ] || fail "a file that is not a save was taken off the console"
+[ ! -e "$CARD/Saves/PSP/AWAY" ] || fail "a file that is not a save reached the card"
+[ "$(cat "$VENDOR/PSP/SAVEDATA/TWO
+AWAY/FILE" 2>/dev/null)" = two ] || fail "a file with a name on two lines was touched"
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/GOOD/DATA.BIN" 2>/dev/null)" = good ] || fail "a name on two lines kept a save off the card"
+
 # A card that fills up while a console save is copied to it: the piece written is not taken for the
 # save, which comes over whole once the card has room. mv is cut short too, as it copies from one
 # storage to another.
