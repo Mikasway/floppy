@@ -29,7 +29,10 @@ pub fn begin(job: Job, held: &HeldSaves, card: &CardWrites) -> Option<Vec<u8>> {
     let name = persist::sav_name(platform, &stem);
     {
         let _one = save_backup::exclusive();
-        match save_backup::keep_once(&root, BACKUPS, &name) {
+        let kept = held
+            .card_in()
+            .and_then(|()| save_backup::keep_once(&root, BACKUPS, &name));
+        match kept {
             Ok(()) => backup_purge::purge(&root, BACKUPS, &name),
             Err(e) => eprintln!("slot: link: no copy of the save of {stem} kept: {e}"),
         }
