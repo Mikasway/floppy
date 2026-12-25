@@ -33,6 +33,8 @@ const SPARE: u64 = 128 * 1024;
 /// Written in one go of a game, whose files belong together. More would keep the power waiting.
 const TOGETHER: usize = 256;
 
+type GameKey = (String, String, bool);
+
 /// A game as the page names it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Game {
@@ -60,9 +62,15 @@ impl Game {
     }
 
     /// The same for all the files of one game: to a card, two names that differ by case are one.
-    fn key(&self) -> (String, String, bool) {
+    fn key(&self) -> GameKey {
         let (name, platform) = (self.name.to_lowercase(), self.platform.to_lowercase());
         (name, platform, self.restorable)
+    }
+
+    /// Whether its save has the name of a game this card lacks. A folder of saves does not say
+    /// which game it is of.
+    fn orphan(&self, pages: &mut Pages) -> bool {
+        self.restorable && self.platform != Platform::Port.dir_name() && !pages.has(self)
     }
 
     /// As the page is told of it: `copied` when a save of its own was, or will be.
@@ -106,6 +114,8 @@ pub struct Preview {
     pub saves_new: usize,
     pub saves_same: usize,
     pub saves_replaced: Vec<Game>,
+    /// Those of the new and the replaced whose game is not on the card.
+    pub saves_without_game: usize,
     /// Lines added to each of [`LISTS`].
     pub lists_added: [usize; 3],
     /// Those of the bag that a full list has no room for.
@@ -121,6 +131,7 @@ impl Preview {
             "saves_new": self.saves_new,
             "saves_same": self.saves_same,
             "saves_replaced": self.saves_replaced.iter().map(Game::json).collect::<Vec<_>>(),
+            "saves_without_game": self.saves_without_game,
             "lists_added": lists(self.lists_added),
             "lists_left": lists(self.lists_left),
             "settings_replaced": self.settings_replaced,
@@ -310,7 +321,8 @@ fn plan<'a>(
     let (saves, config): (Vec<&Item>, Vec<&Item>) =
         bag.items.iter().partition(|i| i.path.starts_with("Saves/"));
     // What becomes of each, and whether a save of it is copied.
-    let mut games: BTreeMap<_, (Game, Change, bool)> = BTreeMap::new();
+    let mut games: BTreeMap<GameKey, (Game, Change, bool)> = BTreeMap::new();
+    let mut steps = Vec::new();
     let saves: Vec<(&Item, String)> = saves.iter().map(|i| (*i, known_as(&i.path))).collect();
     for (item, path) in &saves {
         go_on(stop)?;
@@ -340,15 +352,26 @@ fn plan<'a>(
             (*change, *any) = (seen.max(*change), copied || *any);
         }
         if written {
-            plan.need += item.size + size + SPARE;
-            plan.steps.push(Step::Save { item, path, old });
+            let need = item.size + size + SPARE;
+            steps.push((Step::Save { item, path, old }, need));
         }
+    }
+    if bag.keep {
+        games.retain(|_, (_, change, _)| *change != Change::Replaced);
+        steps.retain(|(step, _)| step.game().is_none_or(|g| games.contains_key(&g.key())));
+    }
+    for (step, need) in steps {
+        plan.need += need;
+        plan.steps.push(step);
     }
     // Stable: the files of a game stay in their order, and follow one another.
     plan.steps
         .sort_by_cached_key(|step| step.game().map(|game| game.key()));
     let mut pages = Pages::of(root);
     for (game, change, copied) in games.into_values() {
+        if change != Change::Same && game.orphan(&mut pages) {
+            plan.changes.saves_without_game += 1;
+        }
         match change {
             Change::Same => plan.changes.saves_same += 1,
             Change::New => plan.changes.saves_new += 1,

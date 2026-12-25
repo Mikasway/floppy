@@ -1,6 +1,7 @@
 //! `/api/bag`, the moving bag: the player's saves, lists and settings in one file, to take to
 //! another card or console. `GET` makes one. `POST` takes one in and says what it would change,
-//! `POST ?apply` unpacks it, `DELETE` throws it away. One bag waits at a time, none longer than
+//! `POST ?apply` unpacks it, with `&keep` but for the games that have another save on the card,
+//! `DELETE` throws it away. One bag waits at a time, none longer than
 //! the server.
 
 mod check;
@@ -245,7 +246,8 @@ fn unpack_it(root: &Path, req: &Request, id: &str, measure: Measure) -> Result<R
     if !waiting.is_file() {
         return Err(Fault::new(409, "no_bag", "no bag is waiting"));
     }
-    let checked = check(&waiting, &req.stop)?;
+    let mut checked = check(&waiting, &req.stop)?;
+    checked.keep = req.query.contains_key("keep");
     if checked.id() != id {
         return Err(Fault::new(409, "other_bag", "another bag is waiting"));
     }

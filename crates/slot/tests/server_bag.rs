@@ -448,3 +448,107 @@ fn only_the_bag_that_was_looked_at_is_unpacked() {
     assert_eq!(status, 200, "{v}");
     assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"second");
 }
+
+/// Unpacks the bag that `seen` told of, but for the games with another save on the card.
+fn apply_keep(s: &Server, seen: &serde_json::Value) -> (u16, serde_json::Value) {
+    let id = seen["id"].as_str().unwrap();
+    call(s, &format!("POST /api/bag?apply={id}&keep"), b"")
+}
+
+#[test]
+fn a_bag_can_leave_the_saves_of_the_card_as_they_are() {
+    const RESUME: &str = "States/GBA/mgba/Alpha/resume.state";
+    const PSP: &str = "Saves/PSP/SAVEDATA/ULUS1";
+    // Only its state would go aside.
+    const ASIDE: &str = "States/GBA/mgba/Gamma/resume.state";
+    let (d, s) = card(&[
+        (SAV, b"mine"),
+        (RESUME, b"state"),
+        (ASIDE, b"gamma"),
+        ("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN", b"mine"),
+        ("Saves/SNES/Delta.srm", b"mine"),
+        ("Config/favorites.txt", b"gba/Alpha\n"),
+    ]);
+    let bag = zip_of(&[
+        MANIFEST,
+        (SAV, b"old"),
+        ("Saves/GBA/Beta.sav", b"beta"),
+        ("Saves/GBA/Gamma.sav", b"old"),
+        ("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN", b"old"),
+        ("Saves/PSP/SAVEDATA/ULUS1/ICON0.PNG", b"old"),
+        ("Saves/PSP/SAVEDATA/ULUS2/DATA.BIN", b"two"),
+        ("Saves/SNES/Delta.sav", b"old"),
+        ("Config/favorites.txt", b"gba/Beta\n"),
+    ]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(seen["saves_replaced"].as_array().unwrap().len(), 4);
+    assert_eq!(seen["saves_new"], 2);
+    let (status, done) = apply_keep(&s, &seen);
+    // Beta, the other folder and the list.
+    assert_eq!((status, &done["files"]), (200, &3.into()), "{done}");
+    assert_eq!(done["saves_replaced"], serde_json::json!([]));
+    assert_eq!(done["saves_new"], 2);
+    let has = |path: &str| std::fs::read(d.path().join(path)).unwrap_or_default();
+    assert_eq!((has(SAV), has(RESUME)), (b"mine".into(), b"state".into()));
+    assert_eq!(has(ASIDE), b"gamma");
+    assert!(!d.path().join("Saves/GBA/Gamma.sav").exists());
+    assert_eq!(has(&format!("{PSP}/DATA.BIN")), b"mine");
+    assert!(!d.path().join(PSP).join("ICON0.PNG").exists());
+    assert_eq!(has("Saves/SNES/Delta.srm"), b"mine");
+    assert!(!d.path().join("Saves/SNES/Delta.sav").exists());
+    assert_eq!(has("Saves/GBA/Beta.sav"), b"beta");
+    assert_eq!(has("Saves/PSP/SAVEDATA/ULUS2/DATA.BIN"), b"two");
+    assert_eq!(has("Config/favorites.txt"), b"gba/Alpha\ngba/Beta\n");
+    assert!(!d.path().join("Backups").exists(), "nothing to copy");
+}
+
+#[test]
+fn no_room_is_asked_for_the_saves_that_are_left() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static FREE: AtomicU64 = AtomicU64::new(1 << 39);
+    let (d, _) = card(&[(SAV, b"mine")]);
+    let s = start_on(d.path(), |_| Space {
+        total: 1 << 40,
+        free: FREE.load(Ordering::SeqCst),
+        largest: None,
+    });
+    let big = vec![7; 2 << 20];
+    let bag = zip_of(&[MANIFEST, (SAV, &big), ("Saves/GBA/Beta.sav", b"beta")]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    FREE.store(RESERVE + (1 << 20), Ordering::SeqCst);
+    assert_eq!(apply(&s, &seen).0, 507);
+    let (status, done) = apply_keep(&s, &seen);
+    assert_eq!((status, &done["files"]), (200, &1.into()), "{done}");
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"mine");
+}
+
+#[test]
+fn the_saves_whose_game_is_not_on_the_card_are_counted() {
+    let (_d, s) = card(&[
+        ("Games/GBA/Alpha.gba", b"rom"),
+        ("Games/SNES/Delta.sfc", b"rom"),
+        (SAV, b"mine"),
+        ("Saves/GBA/Same.sav", b"same"),
+        ("Saves/GBA/Gone.sav", b"mine"),
+    ]);
+    let bag = zip_of(&[
+        MANIFEST,
+        // Their games are there.
+        (SAV, b"old"),
+        ("Saves/SNES/Delta.srm", b"x"),
+        // Nothing is brought of this one.
+        ("Saves/GBA/Same.sav", b"same"),
+        // These two have none, whether the save is new or not. The first is two files.
+        ("Saves/GBA/Beta.sav", b"x"),
+        ("Saves/GBA/Beta.srm", b"x"),
+        ("Saves/GBA/Gone.sav", b"old"),
+        // A folder does not say which game it is of.
+        ("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN", b"x"),
+        ("Saves/PORTS/doom/doom.cfg", b"x"),
+        ("Saves/PORTS/loose.sav", b"x"),
+    ]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(seen["saves_without_game"], 2, "{seen}");
+    // Of what was done: Gone stays as it is.
+    assert_eq!(apply_keep(&s, &seen).1["saves_without_game"], 1);
+}
