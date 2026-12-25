@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
@@ -65,13 +66,12 @@ fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&st
     if found.is_empty() {
         return;
     }
-    let mut out = text;
-    for (k, _) in &found {
-        let Ok(next) = ini::set(&out, k, None) else {
-            return;
-        };
-        out = next;
-    }
+    // In one pass, however many ways the name is written: other writers may be waiting.
+    let mut out: String = text
+        .lines()
+        .filter(|line| !ini::parse(line).keys().any(|k| matches(k)))
+        .flat_map(|line| [line, "\n"])
+        .collect();
     if let (Some(new), Some((_, value))) = (to, found.first()) {
         let Ok(next) = ini::set(&out, new, Some(value)) else {
             return;
@@ -99,13 +99,8 @@ fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
                 {
                     r.stem = new.to_string();
                 }
-                let mut seen: Vec<(Platform, String)> = Vec::new();
-                list.retain(|r| {
-                    let id = (r.platform, r.stem.clone());
-                    let fresh = !seen.contains(&id);
-                    seen.push(id);
-                    fresh
-                });
+                let mut seen = HashSet::new();
+                list.retain(|r| seen.insert(r.clone()));
             }
             None => list.retain(|r| !(r.platform == platform && r.stem == stem)),
         }
