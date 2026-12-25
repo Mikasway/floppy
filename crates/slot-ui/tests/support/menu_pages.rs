@@ -287,7 +287,9 @@ pub fn faults(drawn: &[Piece], w: f32, pixel: bool, cap: f32) -> Vec<String> {
         wrong.push("no row is drawn".into());
         return wrong;
     }
-    if labels.len() > 6 {
+    // The first page shows whole.
+    let first = labels.iter().all(|l| QuickRow::MAIN.iter().any(|r| r.label() == l.name));
+    if labels.len() > if first { QuickRow::MAIN.len() } else { 6 } {
         wrong.push(format!("{} rows", labels.len()));
     }
     for (what, ends) in [

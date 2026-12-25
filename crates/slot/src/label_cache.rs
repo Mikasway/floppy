@@ -115,6 +115,7 @@ fn invalidate(src: &Path, forget: impl FnOnce(&mut HashMap<PathBuf, Stamp>)) {
     let publication = publication_for(src);
     let _guard = publication.lock.lock().unwrap_or_else(|e| e.into_inner());
     remove_cached_label(src);
+    slot_ui::forget_label_dims(src);
     let mut stamps = stamps().lock().unwrap_or_else(|e| e.into_inner());
     forget(&mut stamps);
     FORGOTTEN.fetch_add(1, Ordering::SeqCst);
@@ -287,7 +288,9 @@ fn cached_art(
     };
     let art = match old_art(&cached.with_extension(OLD_EXT), stamp, w, h) {
         Some(art) => art,
-        None => render(cart, src, w, h),
+        // One that panics is kept as no picture, like one that does not read: the same file would
+        // panic at each visit.
+        None => crate::cart_build::caught(|| render(cart, src, w, h)).flatten(),
     };
     if let Some(dir) = cached.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -741,6 +744,37 @@ mod forgotten_tests {
             forget_sent(d.path(), &label),
             "a label sent over the web kept its date"
         );
+    }
+}
+
+#[cfg(test)]
+mod failed_drawing_tests {
+    use super::*;
+    use crate::cart_workers_tests::{cart, png_of};
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[test]
+    fn a_label_whose_drawing_panics_is_set_aside_until_it_is_replaced() {
+        let d = tempfile::tempdir().unwrap();
+        let c = cart(d.path(), slot_store::Platform::Gba, 0, Some((8, 8)));
+        let cached = d.path().join("Cache").join("G0.slab");
+        let tries = AtomicUsize::new(0);
+        let visit = || {
+            let draw = |_: &Cart, _: &Path, _, _| {
+                tries.fetch_add(1, Ordering::SeqCst);
+                panic!("this label cannot be drawn")
+            };
+            let art = || cached_art(d.path(), &c, &cached, (8, 8), None, draw);
+            assert_eq!(catch_unwind(AssertUnwindSafe(art)).ok(), Some(None));
+        };
+        visit();
+        visit();
+        assert_eq!(tries.load(Ordering::SeqCst), 1, "drawn again at the second visit");
+        let label = c.label.as_ref().unwrap();
+        crate::art::make::write_replacing(label, &png_of((9, 9))).unwrap();
+        forget_stamp(label);
+        visit();
+        assert_eq!(tries.load(Ordering::SeqCst), 2, "a new picture is drawn");
     }
 }
 
