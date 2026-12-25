@@ -61,7 +61,7 @@ pub fn before(root: &Path, src: &Path, dst: &Path) -> Result<Follow, Refused> {
         return Ok(Follow::default());
     };
     // A save is no game: nothing follows it to the saves, or from one name to another.
-    if was_save && is_save && (to[0].eq_ignore_ascii_case("Saves") || console(&to).is_some()) {
+    if was_save && (console(&to).is_some() || is_save && to[0].eq_ignore_ascii_case("Saves")) {
         return Ok(Follow::default());
     }
     // A hidden game does not pass for one: it would leave, and come back under another name.

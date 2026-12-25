@@ -1632,6 +1632,9 @@ msgstr ""
 msgid "wrong card"
 msgstr ""
 
+msgid "last moment lost"
+msgstr ""
+
 msgid "A file is missing"
 msgstr ""
 
