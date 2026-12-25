@@ -684,8 +684,6 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     let new_game = Game { stem: &new_stem, ..game_of(cart) };
     let hidden_first =
         game_settings::hide_first(root, game_of(cart), new_game).map_err(not_kept)?;
-    // Only goes when it is empty.
-    let _ = shots_to.map(fs::remove_dir);
     let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
     for step in &plan {
         if let Err(e) = super::move_path(&step.0, &step.1) {
