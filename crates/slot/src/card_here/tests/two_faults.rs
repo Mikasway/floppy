@@ -188,6 +188,34 @@ fn an_older_state_gives_way_after_a_save_made_without_it() {
     assert_eq!(c.on_card(), (Some(5), Some(9)), "gone back in time");
 }
 
+/// A resume state of the game is there, not the one the first card had, and no save on either:
+/// that is another card, and nothing goes over it.
+fn with_a_state_on_another_card(shut: Option<Shut>) -> Console {
+    let mut c = Console::starting(without(true, false), true);
+    if let Some(shut) = shut {
+        c.restart_at(&shut.place(&c));
+        c.put_in();
+    }
+    assert!(c.state(4), "setup");
+    c.pull_out("first");
+    c.insert_new();
+    persist::write_resume(&c.root(), GBA, MGBA, "Emerald", &[8; 64]).unwrap();
+    assert!(!c.state(6), "setup");
+    c
+}
+
+#[test]
+fn a_state_of_another_card_is_not_written_over_at_the_next_start() {
+    let mut c = with_a_state_on_another_card(None);
+    c.restart();
+    assert_eq!(c.on_card(), (None, Some(8)), "written over");
+    assert_eq!(c.copies().1, [6]);
+    assert_eq!(c.said(), in_backups());
+    c.put_back("first");
+    c.restart();
+    assert_eq!(c.on_card(), (None, Some(6)), "its own card");
+}
+
 /// The core writes its own save on the card, whatever slot knows of the card: that save is no
 /// sign of another one while the resume state there is still the one slot wrote last.
 #[test]
@@ -270,6 +298,22 @@ fn a_save_of_a_known_card_waits_when_the_identity_there_does_not_read() {
     std::fs::remove_file(c.root().join("Backups")).unwrap();
     c.restart();
     assert_eq!(c.on_card().0, Some(0), "its own card");
+}
+
+/// Nothing says which state came first: the card's is copied, and that is said.
+#[test]
+fn a_card_state_written_over_at_the_start_is_said() {
+    let mut c = Console::new();
+    let place = c.place(true);
+    let (mut shelter, _) = Shelter::open(&place, &c.root());
+    let was = Some(Some(crate::save_shelter::print(&[1; 32])));
+    assert_eq!(shelter.keep(&[Kept { was, ..kept(Kind::Resume(MGBA), 6) }]), [true]);
+    c.restart();
+    assert_eq!(c.on_card(), (Some(1), Some(6)));
+    assert_eq!(c.copies().1, [2]);
+    assert_eq!(c.said(), in_backups());
+    c.restart();
+    assert_eq!(c.said(), [], "said again");
 }
 
 /// A save made without a resume state: the state from before it, held as well, would undo it.
