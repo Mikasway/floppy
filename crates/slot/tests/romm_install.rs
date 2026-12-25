@@ -474,7 +474,8 @@ fn a_save_nobody_can_tell_the_owner_of_stops_the_install() {
     let plain = Fake::new("gba", "Game.gba", b"rom".to_vec());
     let zipped = Fake::new("gba", "Pack.zip", zip_of(&[("Game.gba", b"rom")]));
     for api in [&plain, &zipped] {
-        assert_eq!(failed_with(run(d.path(), api)), "Could not save the game");
+        let reason = failed_with(run(d.path(), api));
+        assert_eq!(reason, "Too many files in one folder");
         assert!(!d.path().join("Games/GBA/Game.gba").exists());
     }
     assert!(plain.asked.lock().unwrap().is_empty());
@@ -497,6 +498,31 @@ fn a_game_left_with_its_states_in_other_letters_installs_again() {
     let done = run(d.path(), &Fake::new("gba", "δεΣ.gba", b"rom".to_vec())).unwrap();
     assert_eq!(done.outcome, Outcome::Done);
     assert!(states.is_dir());
+}
+
+/// Capitals would make one name of each pair; the card keeps two.
+#[test]
+fn a_game_told_apart_by_one_letter_is_installed() {
+    for (mine, theirs) in [
+        ("Die Straße", "Die Strasse"),
+        ("Die Strasse", "Die Straße"),
+        ("Kapı", "Kapi"),
+        ("Kapi", "Kapı"),
+    ] {
+        let d = tempdir().unwrap();
+        slot::root::ensure(d.path());
+        let games = d.path().join("Games/GBA");
+        std::fs::write(games.join(format!("{mine}.gba")), b"mine").unwrap();
+        std::fs::write(d.path().join(format!("Saves/GBA/{mine}.sav")), b"mine").unwrap();
+        let api = Fake::new("gba", &format!("{theirs}.gba"), b"theirs".to_vec());
+        let done = run(d.path(), &api).unwrap();
+        assert_eq!(done.outcome, Outcome::Done, "{theirs}");
+        let read = |name: &str| std::fs::read(games.join(format!("{name}.gba"))).unwrap();
+        assert_eq!(
+            (read(mine), read(theirs)),
+            (b"mine".to_vec(), b"theirs".to_vec())
+        );
+    }
 }
 
 /// Saves and states go by the name with no extension.

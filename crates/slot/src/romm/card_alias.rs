@@ -12,10 +12,18 @@ const SAVE_EXTS: [&str; 7] = ["sav", "srm", "nv", "mcr", "brm", "ups", "ips"];
 /// The most names read in one folder.
 const MAX_LISTED: usize = 4096;
 
-/// Whether what a game called `stem` would keep on the card is already there under another name.
-/// An error when the card does not tell.
+/// Whether a game called `stem`, or what it would keep on the card, is already there under another
+/// name. An error when the card does not tell.
 pub(super) fn is_anothers(root: &Path, platform: Platform, stem: &str) -> io::Result<bool> {
     let console = platform.dir_name();
+    // The same short name with another extension: the two would share all they keep.
+    let games = root.join("Games").join(console);
+    let zip = platform.takes_zip().then_some("zip");
+    for ext in platform.extensions().iter().copied().chain(zip) {
+        if is_alias(&games, &format!("{stem}.{ext}"))? {
+            return Ok(true);
+        }
+    }
     let saves = root.join("Saves");
     for dir in [saves.join(console), saves] {
         for ext in SAVE_EXTS {
@@ -47,15 +55,24 @@ fn is_alias(dir: &Path, name: &str) -> io::Result<bool> {
     }
 }
 
+/// `name` as every game's name is compared. In small letters: in capitals, a sharp s would be two
+/// s, and a dotless i an i. A small sigma has two forms.
+pub(super) fn fold(name: &str) -> String {
+    let small = name.to_lowercase();
+    small
+        .chars()
+        .map(|c| if c == '\u{3c2}' { '\u{3c3}' } else { c })
+        .collect()
+}
+
 /// Whether `dir` lists `name`, in any case. An error past `most` names without it.
 fn listed(dir: &Path, name: &str, most: usize) -> io::Result<bool> {
-    // In capitals: a small sigma has two forms, and one capital.
-    let name = name.to_uppercase();
+    let name = fold(name);
     for (count, entry) in std::fs::read_dir(dir)?.enumerate() {
         if count == most {
             return Err(io::Error::other("too many names in one folder"));
         }
-        if entry?.file_name().to_string_lossy().to_uppercase() == name {
+        if fold(&entry?.file_name().to_string_lossy()) == name {
             return Ok(true);
         }
     }
@@ -82,6 +99,9 @@ mod tests {
             (Platform::Nes, format!("Saves/{stem}.ups")),
             (Platform::Nes, format!("Saves/{stem}.ips")),
             (Platform::Ps1, format!("Screenshots/PS1/{stem}/a.png")),
+            (Platform::Snes, format!("Games/SNES/{stem}.sfc")),
+            (Platform::Snes, format!("Games/SNES/{stem}.zip")),
+            (Platform::NeoGeo, format!("Games/NEOGEO/{stem}.zip")),
         ];
         for core in Core::ALL {
             let state = format!("States/GBA/{}/{stem}/resume.state", core.as_str());
@@ -162,6 +182,14 @@ mod tests {
                 assert!(!told, "{name} {}", at.display());
             }
         }
+    }
+
+    /// Not a game, and listed: it does not stand for another one.
+    #[test]
+    fn the_neo_geo_bios_is_not_an_alias() {
+        let card = tempfile::tempdir().unwrap();
+        put(card.path(), Path::new("Games/NEOGEO/neogeo.zip"));
+        assert!(!is_anothers(card.path(), Platform::NeoGeo, "neogeo").unwrap());
     }
 
     #[test]

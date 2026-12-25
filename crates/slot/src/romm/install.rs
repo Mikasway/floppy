@@ -19,6 +19,7 @@ const CHUNK: usize = 64 * 1024;
 const CARD_FULL: &str = "Card is full";
 pub(super) const TOO_BIG: &str = "Game is too big";
 const SAVE_FAILED: &str = "Could not save the game";
+const TOO_MANY_FILES: &str = "Too many files in one folder";
 const UNSUPPORTED_FILE: &str = "Unsupported file type";
 const MULTI_FILE: &str = "Multi-file ROMs are not supported";
 const BAD_ZIP: &str = "Zip could not be read";
@@ -174,7 +175,7 @@ fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
     // A card drops the last dots of a folder's name.
     let stem = |path: &Path| {
         path.file_stem()
-            .map(|s| s.to_string_lossy().trim_end_matches('.').to_uppercase())
+            .map(|s| card_alias::fold(s.to_string_lossy().trim_end_matches('.')))
     };
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -183,17 +184,12 @@ fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
     };
     for entry in entries {
         let there = PathBuf::from(entry?.file_name());
-        let same = there.to_string_lossy().to_lowercase() == name.to_lowercase();
+        let same = card_alias::fold(&there.to_string_lossy()) == card_alias::fold(name);
         if same || platform.accepts(&there) && stem(&there) == stem(Path::new(name)) {
             return Ok(true);
         }
     }
-    // The card also finds a file by a short name it does not list.
-    match std::fs::symlink_metadata(dir.join(name)) {
-        Ok(_) => Ok(true),
-        Err(e) if missing(&e) => Ok(false),
-        Err(e) => Err(e),
-    }
+    Ok(false)
 }
 
 fn already_installed() -> Result<Finished, Stopped> {
@@ -220,6 +216,7 @@ fn in_the_way(
     match card_alias::is_anothers(root, platform, &stem) {
         Ok(false) => None,
         Ok(true) => Some(failed(BAD_NAME)),
+        Err(e) if e.kind() == io::ErrorKind::Other => Some(failed(TOO_MANY_FILES)),
         Err(_) => Some(failed(SAVE_FAILED)),
     }
 }
@@ -410,4 +407,51 @@ fn unpack(
     }
     out.flush().map_err(|_| failed(CARD_FULL))?;
     Ok(name)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// `storable` stops these names sooner; on a card that puts no number in its short names,
+    /// nothing but the card tells.
+    #[test]
+    fn a_name_the_card_takes_for_another_games_is_refused() {
+        for (platform, mine, theirs) in [
+            (
+                Platform::Gba,
+                "Saves/GBA/Pokemon Emeraude.sav",
+                "POKEMO~1.gba",
+            ),
+            (
+                Platform::Gba,
+                "States/GBA/mgba/Pokemon Emeraude",
+                "POKEMO~1.gba",
+            ),
+            (
+                Platform::Snes,
+                "Games/SNES/Pokemon Emeraude.sfc",
+                "POKEMO~1.smc",
+            ),
+            (
+                Platform::Snes,
+                "Games/SNES/Pokemon Emeraude.sfc",
+                "POKEMO~1.sfc",
+            ),
+            (
+                Platform::Snes,
+                "Games/SNES/Pokemon Emeraude.zip",
+                "POKEMO~1.smc",
+            ),
+        ] {
+            let card = tempfile::tempdir().unwrap();
+            let games = card.path().join("Games").join(platform.dir_name());
+            std::fs::create_dir_all(&games).unwrap();
+            let mine = card.path().join(mine);
+            std::fs::create_dir_all(mine.parent().unwrap()).unwrap();
+            std::fs::write(&mine, b"mine").unwrap();
+            let why = in_the_way(card.path(), &games, platform, theirs);
+            assert_eq!(why, Some(failed(BAD_NAME)), "{} {theirs}", mine.display());
+        }
+    }
 }
