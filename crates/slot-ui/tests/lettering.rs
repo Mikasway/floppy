@@ -281,10 +281,10 @@ fn label_mode_cases() -> Vec<(&'static str, u64)> {
             "detail",
             one(&menu_detail_face("Floppy restarts when it is done.")),
         ),
-        ("label-lit", one(&quick_label_face(QuickRow::MAIN[0], true))),
+        ("label-lit", one(&quick_label_face(QuickRow::General, true))),
         (
             "label-dim",
-            one(&quick_label_face(QuickRow::MAIN[1], false)),
+            one(&quick_label_face(QuickRow::Game, false)),
         ),
         ("value", one(&quick_value_face("5 min", true))),
         (

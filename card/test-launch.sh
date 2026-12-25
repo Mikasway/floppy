@@ -206,6 +206,24 @@ launch
 launch
 grep -qx "wifi stop" "$TMP/link.log" 2>/dev/null || fail "WiFi left up by a crashed run was not torn down"
 
+# What is torn down may hang with the driver: slot starts all the same.
+printf '#!/bin/sh\ncase "$*" in *"flush dev wlan0"*) : > "%s"; exec sleep 30 ;; esac\n' "$TMP/flushed" > "$TMP/ip"
+chmod 755 "$TMP/ip"
+for mark in slotwifi.on slotlink.session; do
+	setup
+	cp "$HERE/System/slotlink.sh" "$TMP/card/System/"
+	rm -f "$TMP/flushed"
+	: > "$TMP/run/slotwifi.on"
+	: > "$TMP/run/$mark"
+	begun=$(date +%s)
+	AGS_IP="$TMP/ip" AGS_WPA_CLI=false AGS_RFKILL=true AGS_CTRL_DIR="$TMP/ctrl" launch
+	took=$(($(date +%s) - begun))
+	[ -e "$TMP/flushed" ] || fail "the address left with $mark was not emptied"
+	[ "$took" -lt 25 ] || fail "slot started after ${took}s with $mark: it waited for a driver that hangs"
+	tail -1 "$TMP/card/Logs/slot-session.log" | grep -q "exec $TMP/card/System/slot" \
+		|| fail "slot was not started after a driver that hangs"
+done
+
 setup
 mkdir -p "$TMP/card/System/external"
 printf 'echo "$1" > "%s"\n' "$TMP/psp.got" > "$TMP/card/System/external/psp.sh"

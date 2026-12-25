@@ -51,6 +51,8 @@ pub struct Keyboard {
     /// The subtitle is a name the player typed: drawn as it is, never translated.
     named: bool,
     alert: bool,
+    /// The subtitle a passing refusal stands in for, until the text changes.
+    hint: Option<Option<String>>,
     /// A password: the field shows one mask per character and the text is wiped on drop.
     masked: bool,
     text: Vec<char>,
@@ -179,6 +181,7 @@ impl Keyboard {
             subtitle: subtitle.map(str::to_string),
             named: false,
             alert: false,
+            hint: None,
             masked: false,
             cursor: text.len(),
             text,
@@ -239,6 +242,21 @@ impl Keyboard {
         self.subtitle = Some(why.to_string());
         self.named = false;
         self.alert = true;
+    }
+
+    /// A refusal shown until the text changes: the subtitle then comes back.
+    pub fn refuse_for_now(&mut self, why: &str) {
+        let hint = self.subtitle.clone();
+        self.hint.get_or_insert(hint);
+        self.refuse(why);
+    }
+
+    fn text_changed(&mut self) -> Typed {
+        if let Some(hint) = self.hint.take() {
+            self.subtitle = hint;
+            self.alert = false;
+        }
+        Typed::Changed
     }
 
     pub fn alert(&self) -> bool {
@@ -314,7 +332,7 @@ impl Keyboard {
         }
         self.text.insert(self.cursor, c);
         self.cursor += 1;
-        Typed::Changed
+        self.text_changed()
     }
 
     fn backspace(&mut self) -> Typed {
@@ -323,7 +341,7 @@ impl Keyboard {
         }
         self.cursor -= 1;
         self.text.remove(self.cursor);
-        Typed::Changed
+        self.text_changed()
     }
 
     fn done(&self) -> Typed {
