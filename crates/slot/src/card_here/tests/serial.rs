@@ -806,7 +806,7 @@ fn a_save_that_gave_way_is_not_kept_twice() {
     let c = console('a');
     let (mut shelter, _) = Shelter::open(&c.place(true), &c.root());
     let sav = kept(Kind::Sav, 7);
-    assert_eq!(shelter.keep(&[sav.clone()]), [true]);
+    assert_eq!(shelter.keep(std::slice::from_ref(&sav)), [true]);
     c.pull_out("first");
     assert_eq!(shelter.keep(&[Kept { kind: Kind::Aside, ..sav }]), [true]);
     assert_eq!(c.sheltered(), 1);
