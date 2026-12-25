@@ -1054,7 +1054,7 @@ pub struct App {
     studio_applied: bool,
     studio: Option<crate::studio::Studio>,
     server: Option<ServerSession>,
-    /// What the card refused of the lists when the page opened.
+    /// The lists, when the card refused them as the page opened.
     unwritten_lists: Option<UnwrittenLists>,
     server_net: ServerNet,
     print_cues: Vec<Cue>,
@@ -13755,7 +13755,8 @@ impl App {
         }
         let refused = !self.persist();
         self.unwritten_lists =
-            refused.then(|| UnwrittenLists::between(&read_slot_state(&root), &self.state));
+            refused.then(|| UnwrittenLists::new(&read_slot_state(&root), &self.state));
+        crate::server::keep_moves(&root, refused);
         crate::server::saves_held(&root, !self.held_saves.is_empty());
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
@@ -13800,10 +13801,8 @@ impl App {
             crate::bag_reload::read_again(root, memory)
         });
         if let Some(unwritten) = self.unwritten_lists.take() {
-            unwritten.put_back(&mut self.state, |game| {
-                let same = |c: &Cart| c.platform == game.platform && c.stem == game.stem;
-                rescan.as_ref().is_none_or(|r| r.carts.iter().any(same))
-            });
+            let moves = self.root.as_deref().map(crate::server::take_moves);
+            unwritten.put_back(&mut self.state, &moves.unwrap_or_default());
             self.mark_hearts();
         }
         if let Some(root) = &self.root {

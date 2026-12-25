@@ -3,6 +3,8 @@
 
 use slot_store::{Recent, SlotState, RECENTS_MAX};
 
+use crate::server::Move;
+
 #[derive(Default)]
 struct Changes {
     added: Vec<Recent>,
@@ -26,44 +28,68 @@ impl Changes {
     }
 }
 
+/// One list as the page opened: what the card had, what memory had.
+struct Both {
+    card: Vec<Recent>,
+    memory: Vec<Recent>,
+    short: bool,
+}
+
+impl Both {
+    fn new(card: &[Recent], memory: &[Recent], short: bool) -> Self {
+        Both { card: card.to_vec(), memory: memory.to_vec(), short }
+    }
+
+    /// What the page did to the card's, done to both: a change is then told by the names the
+    /// games have now, and never falls on another game that took a name.
+    fn moved(mut self, moves: &[Move]) -> Self {
+        for one in moves {
+            one.apply(&mut self.card);
+            one.apply(&mut self.memory);
+        }
+        self
+    }
+
+    fn changes(&self) -> Changes {
+        Changes::between(&self.card, &self.memory, self.short)
+    }
+}
+
 pub(crate) struct UnwrittenLists {
-    recents: Changes,
-    favorites: Changes,
-    finished: Changes,
+    recents: Both,
+    favorites: Both,
+    finished: Both,
 }
 
 impl UnwrittenLists {
-    pub fn between(card: &SlotState, memory: &SlotState) -> Self {
+    pub fn new(card: &SlotState, memory: &SlotState) -> Self {
         let unread = memory.unread;
-        let mut recents = Changes::between(&card.recents, &memory.recents, unread.recents);
-        recents.added = played_since(&card.recents, &memory.recents);
         UnwrittenLists {
-            recents,
-            favorites: Changes::between(&card.favorites, &memory.favorites, unread.favorites),
-            finished: Changes::between(&card.finished, &memory.finished, unread.finished),
+            recents: Both::new(&card.recents, &memory.recents, unread.recents),
+            favorites: Both::new(&card.favorites, &memory.favorites, unread.favorites),
+            finished: Both::new(&card.finished, &memory.finished, unread.finished),
         }
     }
 
-    /// Over the lists read again. `there` says whether a game is still on the card: one the page
-    /// renamed or deleted meanwhile leaves no mark for another game to take.
-    pub fn put_back(mut self, state: &mut SlotState, there: impl Fn(&Recent) -> bool) {
-        for changes in [&mut self.recents, &mut self.favorites, &mut self.finished] {
-            changes.added.retain(&there);
-        }
-        for (changes, list) in [
-            (&self.favorites, &mut state.favorites),
-            (&self.finished, &mut state.finished),
+    /// Over the lists read again, `moves` being what the page did meanwhile.
+    pub fn put_back(self, state: &mut SlotState, moves: &[Move]) {
+        for (list, both) in [
+            (&mut state.favorites, self.favorites),
+            (&mut state.finished, self.finished),
         ] {
+            let changes = both.moved(moves).changes();
             changes.take_off(list);
-            for game in &changes.added {
-                if !list.contains(game) {
-                    list.push(game.clone());
+            for game in changes.added {
+                if !list.contains(&game) {
+                    list.push(game);
                 }
             }
         }
-        self.recents.take_off(&mut state.recents);
-        state.recents.retain(|r| !self.recents.added.contains(r));
-        state.recents.splice(0..0, self.recents.added);
+        let recents = self.recents.moved(moves);
+        let played = played_since(&recents.card, &recents.memory);
+        recents.changes().take_off(&mut state.recents);
+        state.recents.retain(|r| !played.contains(r));
+        state.recents.splice(0..0, played);
         state.recents.truncate(RECENTS_MAX);
     }
 }
@@ -101,13 +127,28 @@ mod tests {
         list.iter().map(|r| r.stem.as_str()).collect()
     }
 
-    /// The card's lists at the opening, memory's, the card's at the closing: (recents, marks).
-    fn after(card: &SlotState, memory: &SlotState, page: &SlotState) -> (String, String) {
+    /// The card's lists at the opening, memory's, the card's at the closing, and what the page
+    /// did: "BZ" is B renamed Z, "B" is B purged. (recents, marks).
+    fn after_moves(
+        card: &SlotState,
+        memory: &SlotState,
+        page: &SlotState,
+        moves: &[&str],
+    ) -> (String, String) {
         let mut state = page.clone();
-        let there = |r: &Recent| r.stem != "X";
-        UnwrittenLists::between(card, memory).put_back(&mut state, there);
+        let one = |m: &&str| Move {
+            platform: Platform::Gba,
+            from: m[..1].into(),
+            to: (m.len() > 1).then(|| m[1..].into()),
+        };
+        let moves: Vec<Move> = moves.iter().map(one).collect();
+        UnwrittenLists::new(card, memory).put_back(&mut state, &moves);
         assert_eq!(state.favorites, state.finished);
         (stems(&state.recents), stems(&state.finished))
+    }
+
+    fn after(card: &SlotState, memory: &SlotState, page: &SlotState) -> (String, String) {
+        after_moves(card, memory, page, &[])
     }
 
     #[test]
@@ -119,20 +160,40 @@ mod tests {
     #[test]
     fn what_was_added_and_taken_off_goes_over_what_the_page_did() {
         // D marked and A unmarked in memory; the page renamed B to Z.
-        let got = after(&lists("ABC", "ABC"), &lists("DBC", "BCD"), &lists("AZC", "AZC"));
+        let (card, memory) = (lists("ABC", "ABC"), lists("DBC", "BCD"));
+        let got = after_moves(&card, &memory, &lists("AZC", "AZC"), &["BZ"]);
         assert_eq!(got, ("DZC".into(), "ZCD".into()));
     }
 
     #[test]
     fn a_game_played_again_goes_back_to_the_head_of_the_recents() {
-        let got = after(&lists("ABC", ""), &lists("CAB", ""), &lists("AZC", ""));
+        let (card, memory) = (lists("ABC", ""), lists("CAB", ""));
+        let got = after_moves(&card, &memory, &lists("AZC", ""), &["BZ"]);
         assert_eq!(got.0, "CAZ");
     }
 
     #[test]
-    fn a_game_no_longer_on_the_card_is_not_put_back() {
-        let got = after(&lists("A", "A"), &lists("XA", "AX"), &lists("A", "A"));
-        assert_eq!(got, ("A".into(), "A".into()));
+    fn a_change_follows_a_renamed_game_and_goes_with_a_purged_one() {
+        let (none, a) = (lists("", ""), lists("A", "A"));
+        let both = |s: &str| (s.to_string(), s.to_string());
+        // Added, then taken off.
+        assert_eq!(after_moves(&none, &a, &none, &["AZ"]), both("Z"));
+        assert_eq!(after_moves(&none, &a, &none, &["AY", "YZ"]), both("Z"));
+        assert_eq!(after_moves(&none, &a, &none, &["A"]), both(""));
+        assert_eq!(after_moves(&none, &a, &none, &[]), both("A"));
+        assert_eq!(after_moves(&a, &none, &lists("Z", "Z"), &["AZ"]), both(""));
+    }
+
+    #[test]
+    fn a_change_is_not_for_the_next_game_of_that_name() {
+        let both = |s: &str| (s.to_string(), s.to_string());
+        let (ab, b, a) = (lists("AB", "AB"), lists("B", "B"), lists("A", "A"));
+        // A taken off, purged or only deleted, then B renamed A: that one keeps its mark.
+        assert_eq!(after_moves(&ab, &b, &a, &["A", "BA"]), both("A"));
+        assert_eq!(after_moves(&ab, &b, &a, &["BA"]), both("A"));
+        // A marked and purged, then B, which has no mark, renamed A.
+        let none = lists("", "");
+        assert_eq!(after_moves(&none, &a, &none, &["A", "BA"]), both(""));
     }
 
     #[test]

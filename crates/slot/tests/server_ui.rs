@@ -376,8 +376,15 @@ fn while_the_card_refuses(d: &TempDir, act: impl FnOnce()) {
 }
 
 /// Emerald is marked, or its mark taken off, and the page opened, while the card refuses to be
-/// written. It has room again, the page does `line` and is closed: what `list` holds then.
-fn a_refused_mark(list: &str, mark: Action, before: &str, line: &str) -> String {
+/// written. It has room again, the page does `asked` and is closed: what `list` holds then.
+fn a_refused_mark(list: &str, mark: Action, before: &str, asked: &[Asked]) -> String {
+    let (d, mut a) = with_a_refused_mark(list, mark, before);
+    all_done(&mut a, asked);
+    close(&mut a);
+    on_card(&d, list)
+}
+
+fn with_a_refused_mark(list: &str, mark: Action, before: &str) -> (TempDir, App) {
     let (d, a) = on_shelf();
     drop(a);
     std::fs::write(d.path().join("Config").join(list), before).unwrap();
@@ -394,44 +401,144 @@ fn a_refused_mark(list: &str, mark: Action, before: &str, line: &str) -> String 
         paper(&mut a);
         assert_eq!(on_card(&d, list), before, "the card took the mark");
     });
-    let answer = ask(&mut a, line, &[]);
-    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
-    press(&mut a, Btn::B);
-    until(&mut a, |a| !a.server_open());
-    a.flush_state();
-    on_card(&d, list)
+    (d, a)
 }
+
+/// A request to the page's server: its first line, its body.
+type Asked = (&'static str, &'static str);
+
+fn all_done(a: &mut App, asked: &[Asked]) {
+    for (line, body) in asked {
+        let answer = ask(a, line, body.as_bytes());
+        assert!(answer.starts_with("HTTP/1.1 200"), "{line}: {answer}");
+    }
+}
+
+fn close(a: &mut App) {
+    press(a, Btn::B);
+    until(a, |a| !a.server_open());
+    a.flush_state();
+}
+
+const DELETE: Asked = ("DELETE /api/games/GBA/0?rom=Emerald.gba", "");
+const PURGE: Asked = ("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba", "");
+const RENAME: Asked = ("POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba", "");
+/// Once Emerald is gone, Fusion takes its name.
+const TAKE_NAME: Asked = ("POST /api/games/GBA/0/rename?name=Emerald.gba&rom=Fusion.gba", "");
 
 const MARKS: [(&str, Action); 2] =
     [("finished.txt", Action::ForgetRecentHold), ("favorites.txt", Action::Favorite)];
 
+/// Both lists, Emerald's mark refused by the card: `left` once the page did `asked`.
+fn refused_marks_leave(before: &str, asked: &[Asked], left: &str) {
+    let got = MARKS.map(|(list, mark)| a_refused_mark(list, mark, before, asked));
+    assert_eq!(got, [left; 2], "finished, favorites: {asked:?}");
+}
+
 #[test]
 fn a_mark_the_card_refused_outlives_the_page() {
-    let line = "DELETE /api/games/GBA/1?purge=true&rom=Fusion.gba";
-    for (list, mark) in MARKS {
-        assert_eq!(a_refused_mark(list, mark, "gba/Fusion\n", line), "gba/Emerald\n", "{list}");
-    }
+    let line = ("DELETE /api/games/GBA/1?purge=true&rom=Fusion.gba", "");
+    refused_marks_leave("gba/Fusion\n", &[line], "gba/Emerald\n");
 }
 
 #[test]
 fn a_mark_taken_off_that_the_card_refused_stays_off_after_the_page() {
-    let line = "POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba";
-    for (list, mark) in MARKS {
-        assert_eq!(a_refused_mark(list, mark, TWO_GAMES, line), "gba/Zeta\n", "{list}");
+    let line = ("POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba", "");
+    refused_marks_leave(TWO_GAMES, &[line], "gba/Zeta\n");
+}
+
+#[test]
+fn a_mark_the_card_refused_follows_its_game() {
+    refused_marks_leave("gba/Fusion\n", &[RENAME], "gba/Fusion\ngba/Zeta\n");
+    refused_marks_leave("gba/Fusion\n", &[PURGE], "gba/Fusion\n");
+}
+
+#[test]
+fn a_mark_taken_off_that_the_card_refused_does_not_come_back_under_a_new_name() {
+    refused_marks_leave(TWO_GAMES, &[RENAME], "gba/Fusion\n");
+}
+
+/// Without a purge the page leaves the marks of a deleted game: one the card refused too.
+#[test]
+fn a_mark_the_card_refused_stays_with_a_game_deleted_without_a_purge() {
+    refused_marks_leave("gba/Fusion\n", &[DELETE], "gba/Fusion\ngba/Emerald\n");
+    refused_marks_leave(TWO_GAMES, &[DELETE], "gba/Fusion\n");
+}
+
+#[test]
+fn a_mark_the_card_refused_is_not_for_the_next_game_of_that_name() {
+    // Taken off the first Emerald: the second keeps its own.
+    refused_marks_leave(TWO_GAMES, &[PURGE, TAKE_NAME], "gba/Emerald\n");
+    refused_marks_leave(TWO_GAMES, &[DELETE, TAKE_NAME], "gba/Emerald\n");
+    // Put on the first Emerald: the second has none.
+    refused_marks_leave("", &[PURGE, TAKE_NAME], "");
+}
+
+/// The page of the files moves no mark: one the card refused stays where a written one does.
+#[test]
+fn a_mark_the_card_refused_stays_put_when_the_files_move() {
+    const REMOVE: Asked = ("DELETE /api/roms/GBA/Emerald.gba", "");
+    const MOVE: Asked = ("PATCH /api/roms/GBA/Emerald.gba", "{\"to\":\"GBA/Zeta.gba\"}");
+    for asked in [REMOVE, MOVE] {
+        refused_marks_leave("gba/Fusion\n", &[asked], "gba/Fusion\ngba/Emerald\n");
+        refused_marks_leave(TWO_GAMES, &[asked], "gba/Fusion\n");
     }
 }
 
-/// The page only knows the marks on the card: one it never had does not follow a rename. It is
-/// not left on the old name either, where another game would take it.
+/// Emerald's refused mark, once the page did `then`, whose lists are `left`.
+fn a_refused_mark_and(before: &str, then: impl Fn(&TempDir, &mut App), left: &str) {
+    let got = MARKS.map(|(list, mark)| {
+        let (d, mut a) = with_a_refused_mark(list, mark, before);
+        then(&d, &mut a);
+        close(&mut a);
+        on_card(&d, list)
+    });
+    assert_eq!(got, [left; 2], "finished, favorites");
+}
+
 #[test]
-fn a_mark_the_card_refused_goes_with_the_name_it_was_on() {
-    for line in [
-        "POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba",
-        "DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba",
-    ] {
-        for (list, mark) in MARKS {
-            assert_eq!(a_refused_mark(list, mark, "gba/Fusion\n", line), "gba/Fusion\n", "{list}");
+fn a_mark_the_card_refused_does_not_need_its_game_to_be_found_again() {
+    let gone = |d: &TempDir, _: &mut App| {
+        std::fs::rename(d.path().join("Games/GBA"), d.path().join("Games/away")).unwrap();
+    };
+    a_refused_mark_and("gba/Fusion\n", gone, "gba/Fusion\ngba/Emerald\n");
+}
+
+/// The bag only joins its lists to the card's: what the player took off by hand stays off.
+#[test]
+fn a_mark_taken_off_that_the_card_refused_stays_off_after_a_bag_that_has_it() {
+    let bag = |_: &TempDir, a: &mut App| {
+        let list = "gba/Emerald\ngba/Late\n";
+        let files = [("Config/finished.txt", list), ("Config/favorites.txt", list)];
+        unpack_bag(a, &bag_of(&files));
+    };
+    a_refused_mark_and(TWO_GAMES, bag, "gba/Fusion\ngba/Late\n");
+}
+
+#[test]
+fn a_game_played_that_the_card_refused_heads_the_recents_once_deleted_or_renamed() {
+    let cases = [(DELETE, "gba/Emerald\n"), (RENAME, "gba/Zeta\n"), (PURGE, "")];
+    for (asked, head) in cases {
+        let (d, a) = on_shelf();
+        drop(a);
+        let mut a = app_playing_in(d.path(), "Emerald");
+        a.apply(Action::Eject);
+        for _ in 0..120 {
+            a.update(1.0 / 60.0);
         }
+        assert!(matches!(a.phase(), Phase::Shelf));
+        common::connect(&mut a);
+        a.set_server_net(net(&[free_port()]));
+        a.finish_writes();
+        while_the_card_refuses(&d, || {
+            // The card never heard of that last game.
+            std::fs::write(d.path().join("Config/recents.txt"), "").unwrap();
+            open(&mut a);
+            paper(&mut a);
+        });
+        all_done(&mut a, &[asked]);
+        close(&mut a);
+        assert_eq!(on_card(&d, "recents.txt"), head, "{asked:?}");
     }
 }
 

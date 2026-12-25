@@ -18,6 +18,7 @@ pub fn carry(
     new_stem: &str,
     guide: Option<GuideMove>,
 ) {
+    super::moves::note(root, platform, stem, Some(new_stem));
     lists(root, platform, stem, Some(new_stem));
     shells(root, stem, Some(new_stem));
     if let Some(g) = guide {
@@ -26,6 +27,7 @@ pub fn carry(
 }
 
 pub fn drop_all(root: &Path, platform: Platform, stem: &str, guide: Option<&str>) {
+    super::moves::note(root, platform, stem, None);
     lists(root, platform, stem, None);
     shells(root, stem, None);
     if let Some(g) = guide {
