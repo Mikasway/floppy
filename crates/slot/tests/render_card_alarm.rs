@@ -1,6 +1,7 @@
-//! The alarm of a card that is out, and of another card in its place, as it is drawn: in both
-//! styles, both languages, both bars, on both screens, whole and on the screen. On its own: the
-//! style and the language are the process's. `SCRATCH_PNG_DIR` keeps the pictures.
+//! The alarm of a card that is out, of another card in its place, and of a resume state that is
+//! gone, as it is drawn: in both styles, both languages, both bars, on both screens, whole and on
+//! the screen. On its own: the style and the language are the process's. `SCRATCH_PNG_DIR` keeps
+//! the pictures, `SCRATCH_PNG_ONLY` those whose name starts so.
 
 mod common;
 #[allow(dead_code)]
@@ -13,8 +14,9 @@ use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use raster::Raster;
 use slot::app::App;
 use slot::card_log::CardWrites;
-use slot::held_saves::{Job, Resume};
+use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::save_shelter::Place;
+use slot::server::Space;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_store::{write_slot_state, Appearance, Core, Platform, SlotState};
 use slot_ui::i18n::{set_lang, tr, Lang};
@@ -27,19 +29,61 @@ const NAMES: [&str; 3] =
 const ROOM: f32 = 560.0;
 const LINE_PX: f32 = 20.0;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Why {
+    Out,
+    Other,
+    /// At the start after the one that had no room for it.
+    Moment,
+}
+
+impl Why {
+    const ALL: [Why; 3] = [Why::Out, Why::Other, Why::Moment];
+
+    fn name(self) -> &'static str {
+        ["out", "other", "moment"][self as usize]
+    }
+
+    fn cause(self) -> &'static str {
+        ["card removed", "wrong card", "last moment lost"][self as usize]
+    }
+
+    fn toast(self) -> Toast {
+        match self {
+            Why::Moment => Toast::SaveMissing,
+            _ => Toast::CardUnwritable,
+        }
+    }
+}
+
 fn has_a_card(root: &Path) -> bool {
     root.join("Saves").is_dir()
 }
 
-/// A shelf whose card went out with a save still to write; `other` is in its place.
-fn alarmed(own: &Path, root: &Path, stem: &str, state: SlotState, other: bool) -> App {
-    write_slot_state(root, &SlotState { clock_set: true, language_picked: true, ..state }).unwrap();
-    let (mut a, _) = app_booting_at(root, CLOCK_IS_SET);
-    a.open_shelter(&Place { mounted: has_a_card, ..Place::sound(own.to_owned()) });
-    match other {
-        true => std::fs::write(root.join("Config/card-id.txt"), [b'b'; 32]).unwrap(),
-        false => std::fs::remove_dir_all(root.join("Saves")).unwrap(),
+/// Room for a save, not for a resume state.
+fn little(_: &Path) -> Space {
+    Space { total: 64 << 20, free: 2 << 20, largest: None }
+}
+
+/// The run before, its save kept in the console and the resume state nowhere.
+fn lose_the_moment(place: &Place, root: &Path, job: Job) {
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    held.open_shelter(place, root, &card);
+    for dir in ["Saves", "States"] {
+        let _ = std::fs::remove_dir_all(root.join(dir));
+        std::fs::write(root.join(dir), b"").unwrap();
     }
+    held.write(Job { resume: Resume::Write(vec![3; 64]), ..job }, &card);
+    assert!(held.exposed(), "setup");
+    for dir in ["Saves", "States"] {
+        std::fs::remove_file(root.join(dir)).unwrap();
+    }
+}
+
+/// A shelf whose card went out with a save still to write, or with another in its place, or one
+/// that starts after a loss.
+fn alarmed(own: &Path, root: &Path, stem: &str, state: SlotState, why: Why) -> App {
+    write_slot_state(root, &SlotState { clock_set: true, language_picked: true, ..state }).unwrap();
     let job = Job {
         root: root.to_owned(),
         platform: Platform::Gba,
@@ -49,6 +93,23 @@ fn alarmed(own: &Path, root: &Path, stem: &str, state: SlotState, other: bool) -
         resume: Resume::Keep,
         verb: "test",
     };
+    if why == Why::Moment {
+        let place = Place { space: little, ..Place::sound(own.to_owned()) };
+        lose_the_moment(&place, root, job);
+        let (mut a, _) = app_booting_at(root, CLOCK_IS_SET);
+        a.open_shelter(&place);
+        for _ in 0..2 {
+            let now = a.now();
+            a.tick_ms(now + 20);
+        }
+        return a;
+    }
+    let (mut a, _) = app_booting_at(root, CLOCK_IS_SET);
+    a.open_shelter(&Place { mounted: has_a_card, ..Place::sound(own.to_owned()) });
+    match why {
+        Why::Other => std::fs::write(root.join("Config/card-id.txt"), [b'b'; 32]).unwrap(),
+        _ => std::fs::remove_dir_all(root.join("Saves")).unwrap(),
+    }
     a.held_saves().write(job, &CardWrites::default());
     // Tried again by the shelf itself, then said.
     for wait in [11_000, 20, 20] {
@@ -97,10 +158,10 @@ fn save_png(raster: &Raster, w: u32, path: &Path) {
     e.write_header().unwrap().write_image_data(&px).unwrap();
 }
 
-fn check(stem: &str, other: bool, lang: Lang, pixel: bool, light: bool, w: u32) {
+fn check(stem: &str, why: Why, lang: Lang, pixel: bool, light: bool, w: u32) {
     let what = format!(
         "{}-{}-{}-{}-{}-{w}",
-        if other { "other" } else { "out" },
+        why.name(),
         ["short", "long", "french"][NAMES.iter().position(|n| *n == stem).unwrap()],
         if pixel { "pixel" } else { "normal" },
         if lang == Lang::Fr { "fr" } else { "en" },
@@ -110,11 +171,12 @@ fn check(stem: &str, other: bool, lang: Lang, pixel: bool, light: bool, w: u32) 
     let appearance = if light { Appearance::Light } else { Appearance::Dark };
     std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
     let state = SlotState { pixel_ui: pixel, appearance, ..SlotState::default() };
-    let mut a = alarmed(own.path(), d.path(), stem, state, other);
+    let mut a = alarmed(own.path(), d.path(), stem, state, why);
     set_pixel(pixel);
     set_lang(lang);
+    assert_eq!(a.alarm_toast(), Some(why.toast()), "{what}");
     let (file, cause) = a.failing_save().unwrap_or_else(|| panic!("{what}: nothing said"));
-    assert_eq!(cause, if other { "wrong card" } else { "card removed" }, "{what}");
+    assert_eq!(cause, why.cause(), "{what}");
     assert_ne!((lang, tr(cause).as_ref()), (Lang::Fr, cause), "{what}: still in English");
     // The cause and a short name are whole; a long name gives way, never the cause.
     let colon = if lang == Lang::Fr { " :" } else { ":" };
@@ -126,13 +188,14 @@ fn check(stem: &str, other: bool, lang: Lang, pixel: bool, light: bool, w: u32) 
     if stem != NAMES[2] {
         assert_eq!(whole <= ROOM, stem == NAMES[0], "{what}: {whole} px");
     }
-    let face = alarm_face(Toast::CardUnwritable, Some((&file, cause)));
+    let face = alarm_face(why.toast(), Some((&file, cause)));
     let (left, right) = ink(&face);
     assert!(right - left <= ROOM + 4.0, "{what}: {left} to {right}");
     if whole <= ROOM {
         assert!((right - left - whole).abs() <= 6.0, "{what}: {} of {whole} px", right - left);
     }
-    let pictures = std::env::var_os("SCRATCH_PNG_DIR");
+    let only = std::env::var("SCRATCH_PNG_ONLY").unwrap_or_default();
+    let pictures = std::env::var_os("SCRATCH_PNG_DIR").filter(|_| what.starts_with(&only));
     let mut raster = Raster::new();
     a.set_panel((w, OUT_H));
     // Slow, and nothing here reads the pixels.
@@ -164,8 +227,8 @@ fn the_alarm_says_whole_that_the_card_is_not_the_one() {
     for lang in [Lang::Fr, Lang::En] {
         for pixel in [false, true] {
             for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
-                for (stem, other) in NAMES.iter().flat_map(|n| [(*n, false), (*n, true)]) {
-                    check(stem, other, lang, pixel, light, w);
+                for (stem, why) in NAMES.iter().flat_map(|n| Why::ALL.map(|why| (*n, why))) {
+                    check(stem, why, lang, pixel, light, w);
                 }
             }
         }

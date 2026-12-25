@@ -16,6 +16,8 @@ use crate::save_backup;
 use crate::server::space::{space, Measure};
 use crate::sync::proto;
 
+mod lost;
+
 pub type Print = [u8; 32];
 
 pub fn print(bytes: &[u8]) -> Print {
@@ -32,8 +34,16 @@ pub fn print_of(mut file: impl Read) -> Result<Print> {
 /// All it may hold, and how much of that for resume states: they never crowd a save out.
 const MAX: u64 = 16 << 20;
 const MAX_STATES: u64 = 12 << 20;
-/// Left free beside it for the rest of the system.
+/// Left free beside it for the rest of the system, and by a save, that would be lost.
 const RESERVE: u64 = 4 << 20;
+const RESERVE_SAVE: u64 = 1 << 20;
+
+fn reserve(state: bool) -> u64 {
+    match state {
+        true => RESERVE,
+        false => RESERVE_SAVE,
+    }
+}
 
 const MAGIC: &str = "slot-save 1 ";
 const ASIDE_STATE: &str = "aside-state";
@@ -215,6 +225,8 @@ pub struct Shelter {
     /// Those that said a state is too old and are not known to be this card's, each with the
     /// card it is for: see [`Self::no_longer_ahead`].
     said_ahead: Vec<(String, Marks, Kept)>,
+    /// What is not here though it should be.
+    words: lost::Words,
 }
 
 /// A save that does not come back, for the alarm: its file when that is known, and why.
@@ -266,6 +278,7 @@ impl Shelter {
             unread: BTreeSet::new(),
             unread_words: BTreeSet::new(),
             said_ahead: Vec::new(),
+            words: lost::Words::default(),
         };
         let Some(marks) = shelter.here.as_ref().map(|here| here.marks().clone()) else {
             // Nothing is read, moved or let go: the card may be back at the next start.
@@ -293,17 +306,21 @@ impl Shelter {
             }
         };
         let (mut found, mut whole) = (Vec::new(), true);
-        for path in paths {
+        for path in &paths {
             let ours = |e: &std::ffi::OsStr| e == EXT || e == EXT_UNSEEN;
             if path.extension().is_some_and(ours) {
-                match shelter.read(&path, &mut out) {
+                match shelter.read(path, &mut out) {
                     Some(file) => found.push(file),
                     None => whole = false,
                 }
             }
         }
+        let words = shelter.read_words(&paths, &mut out);
         let names = match (&marks.name, &marks.serial) {
-            (None, Some(_)) if place.lasting => names_of(&found, &marks),
+            (None, Some(_)) if place.lasting => {
+                let of = found.iter().map(|f| &f.of);
+                names_of(of.chain(words.iter().map(|(_, w)| w.of())), &marks)
+            }
             _ => BTreeSet::new(),
         };
         // Two names for one card: neither is picked.
@@ -343,6 +360,7 @@ impl Shelter {
                 copied &= shelter.leave(file, any, to, card.name.is_some(), &mut out);
             }
         }
+        shelter.hear_words(words, &card, unsure, &mut out);
         // A new one hides what the card had before: not while that may be here unread, nor before
         // the card has its copies. Without a number the shelter is of no use to it until then.
         let ready = copied || card.serial.is_none();
@@ -532,7 +550,8 @@ impl Shelter {
         let Some(card) = self.card.clone() else {
             return vec![false; all.len()];
         };
-        if all.is_empty() && self.ours.is_empty() && self.unread_words.is_empty() {
+        let nothing = self.ours.is_empty() && self.unread_words.is_empty() && self.words.is_empty();
+        if all.is_empty() && nothing {
             return Vec::new();
         }
         let names: Vec<_> = all.iter().map(|k| self.name_for(&card, k)).collect();
@@ -593,6 +612,7 @@ impl Shelter {
                 Err(e) => eprintln!("slot: shelter: {}: {e}", sav_name(kept)),
             }
         }
+        self.note_lost(&card, all, &safe);
         // Said once: it is gone, or written over, unless it still waits for that.
         for name in std::mem::take(&mut self.unread_words) {
             let at = names.iter().position(|n| *n == name);
@@ -660,7 +680,8 @@ impl Shelter {
         if of == file.of {
             return;
         }
-        if let Err(e) = self.write_file(name, &whole(&head(&of, &[], kept), &kept.bytes)) {
+        let whole = whole(&head(&of, &[], kept), &kept.bytes);
+        if let Err(e) = self.write_file(name, &whole, reserve(kept.kind.is_state())) {
             eprintln!("slot: shelter: {name}: left as it was: {e}");
         }
         if let Some(file) = self.ours.get_mut(name) {
@@ -679,7 +700,7 @@ impl Shelter {
         let file = whole(&head(&of, &[], kept), &kept.bytes);
         let state = kept.kind.is_state();
         loop {
-            match self.write_file(name, &file) {
+            match self.write_file(name, &file, reserve(state)) {
                 // A word is not worth what another left there.
                 Err(e) if is_full(&e) && !matches!(kept.kind, Kind::Unseen(_)) => {
                     let gives = self.would_fit(state, file.len() as u64);
@@ -702,18 +723,18 @@ impl Shelter {
         let states = self.ours.values().filter(|f| !state && f.state);
         let gives: u64 =
             others.map(|o| o.len).sum::<u64>() + states.map(|f| f.bytes.len() as u64).sum::<u64>();
-        (space.total > 0).then(|| space.free + gives >= RESERVE + len)
+        (space.total > 0).then(|| space.free + gives >= reserve(state) + len)
     }
 
     /// Whether giving something up makes the room `len` is short of. Not known is no: what goes
     /// is another card's.
     fn would_fit(&self, state: bool, len: u64) -> bool {
-        let short = (self.space)(&self.dir).free < RESERVE + len;
+        let short = (self.space)(&self.dir).free < reserve(state) + len;
         short && self.reachable(state, len) == Some(true)
     }
 
-    fn write_file(&self, name: &str, file: &[u8]) -> Result<()> {
-        let room = (self.space)(&self.dir).without(RESERVE);
+    fn write_file(&self, name: &str, file: &[u8], reserve: u64) -> Result<()> {
+        let room = (self.space)(&self.dir).without(reserve);
         if room.is_some_and(|room| room < file.len() as u64) {
             return Err(ErrorKind::StorageFull.into());
         }
@@ -731,7 +752,7 @@ impl Shelter {
         // One that cannot be removed is not asked twice.
         let other = self.others.remove(at);
         eprintln!("slot: shelter: {}: gave its room up", other.name);
-        self.remove(&other.name);
+        self.give_up(&other.name);
         true
     }
 
@@ -781,9 +802,9 @@ fn place_of(kept: &Kept) -> String {
 }
 
 /// The names of the card `marks` has the serial number of.
-fn names_of(found: &[Found], marks: &Marks) -> BTreeSet<String> {
-    let its = found.iter().filter(|f| f.of.serial == marks.serial);
-    its.filter_map(|f| f.of.name.clone()).collect()
+fn names_of<'a>(kept_for: impl Iterator<Item = &'a Marks>, marks: &Marks) -> BTreeSet<String> {
+    let its = kept_for.filter(|of| of.serial == marks.serial);
+    its.filter_map(|of| of.name.clone()).collect()
 }
 
 fn what_of(kept: &Kept) -> String {
@@ -792,21 +813,18 @@ fn what_of(kept: &Kept) -> String {
 
 /// The same file for the same thing, so the newest takes the place of the one before.
 fn name_of(card: &Marks, kept: &Kept) -> String {
+    hashed(&key_of(card), kept)
+}
+
+/// What a card's files are named after.
+fn key_of(card: &Marks) -> String {
     let serial = || card.serial.as_ref().map(Serial::hex).unwrap_or_default();
-    let card = card
-        .name
-        .clone()
-        .unwrap_or_else(|| format!("{NO_NAME}{}", serial()));
-    hashed(&card, kept)
+    let name = card.name.clone();
+    name.unwrap_or_else(|| format!("{NO_NAME}{}", serial()))
 }
 
 fn hashed(card: &str, kept: &Kept) -> String {
-    let (kind, core) = kind_words(kept.kind);
-    let mut of = Sha256::new();
-    for part in [card, kind, core, kept.platform.dir_name(), &kept.stem] {
-        of.update(part.as_bytes());
-        of.update([0]);
-    }
+    let mut of = name_hash(card, kept.kind, kept.platform, &kept.stem);
     if matches!(kept.kind, Kind::Aside | Kind::AsideState(_)) {
         of.update(print(&kept.bytes));
     }
@@ -817,6 +835,16 @@ fn hashed(card: &str, kept: &Kept) -> String {
     format!("{}.{ext}", &proto::hex(&of.finalize())[..32])
 }
 
+fn name_hash(card: &str, kind: Kind, platform: Platform, stem: &str) -> Sha256 {
+    let (kind, core) = kind_words(kind);
+    let mut of = Sha256::new();
+    for part in [card, kind, core, platform.dir_name(), stem] {
+        of.update(part.as_bytes());
+        of.update([0]);
+    }
+    of
+}
+
 fn kind_words(kind: Kind) -> (&'static str, &'static str) {
     match kind {
         Kind::Sav => ("sav", "-"),
@@ -825,6 +853,23 @@ fn kind_words(kind: Kind) -> (&'static str, &'static str) {
         Kind::AsideState(core) => (ASIDE_STATE, core.as_str()),
         Kind::Unseen(core) => (UNSEEN, core.as_str()),
     }
+}
+
+fn print_word(print: Option<Option<Print>>) -> String {
+    match print {
+        None => "unknown".to_owned(),
+        Some(None) => "none".to_owned(),
+        Some(Some(print)) => proto::hex(&print),
+    }
+}
+
+/// [`print_word`] read back, `None` when it is no such word.
+fn parse_print(word: &str) -> Option<Option<Option<Print>>> {
+    Some(match word {
+        "unknown" => None,
+        "none" => Some(None),
+        hex => Some(Some(proto::unhex(hex)?.try_into().ok()?)),
+    })
 }
 
 fn head(card: &Marks, copied: &[String], kept: &Kept) -> String {
@@ -840,11 +885,7 @@ fn head(card: &Marks, copied: &[String], kept: &Kept) -> String {
 /// What a file says of `kept`, whichever card it is for.
 fn words(kept: &Kept) -> String {
     let (kind, core) = kind_words(kept.kind);
-    let was = match &kept.was {
-        None => "unknown".to_owned(),
-        Some(None) => "none".to_owned(),
-        Some(Some(print)) => proto::hex(print),
-    };
+    let was = print_word(kept.was);
     let mut ahead: Vec<_> = kept.ahead.iter().map(|c| c.as_str().to_owned()).collect();
     // Among the cores too.
     ahead.extend(kept.over.map(|over| match over {
@@ -902,11 +943,7 @@ fn parse(file: &[u8]) -> Option<(Marks, Vec<String>, Kept)> {
     };
     let system = field("system")?;
     let platform = Platform::ALL.into_iter().find(|p| p.dir_name() == system)?;
-    let was = match field("was")? {
-        "unknown" => None,
-        "none" => Some(None),
-        hex => Some(Some(proto::unhex(hex)?.try_into().ok()?)),
-    };
+    let was = parse_print(field("was")?)?;
     let ahead = words(field("ahead")?);
     let over = ahead.iter().find_map(|w| match w.strip_prefix(OVER)? {
         "none" => Some(None),
