@@ -743,6 +743,59 @@ fn a_save_not_read_where_it_is_pushed_is_not_replaced() {
     assert_eq!(read(b.path(), TETRIS).unwrap(), b"mine");
 }
 
+/// `bbbb0002` waits for one call.
+fn waiting(
+    root: &Path,
+    conf: SyncConf,
+) -> (
+    TcpStream,
+    std::thread::JoinHandle<Result<session::Outcome, Failure>>,
+) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let root = root.to_path_buf();
+    let called = std::thread::spawn(move || {
+        session::answer(listener.accept().unwrap().0, &root, &conf, false)
+    });
+    (to, called)
+}
+
+/// The caller stops at a save it cannot read: the console it called does not take it for done.
+#[test]
+fn a_sync_given_up_by_the_caller_is_not_done_where_it_is_called() {
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    let (b, cb) = card(group, "bbbb0002");
+    write(a.path(), TETRIS, b"mine", now() - AGO);
+    write(b.path(), TETRIS, b"theirs", now());
+    let Some(held) = unreadable(&a.path().join(TETRIS)) else {
+        return;
+    };
+    let (to, called) = waiting(b.path(), cb);
+    let out = session::call(to, a.path(), &ca, "bbbb0002");
+    drop(held);
+    assert!(matches!(out, Err(Failure::Unread)), "{out:?}");
+    let answered = called.join().unwrap();
+    assert!(answered.is_err(), "{answered:?}");
+}
+
+/// Only BYE ends a sync that is done: not the end of the link, a line cut short or no text.
+#[test]
+fn a_sync_that_ends_without_bye_is_not_done() {
+    let group = proto::random::<32>();
+    for last in [&b""[..], b"BYE", b"BY\xe9\n"] {
+        let (b, cb) = card(group, "bbbb0002");
+        let (to, called) = waiting(b.path(), cb);
+        let mut hand = Hand::calling(to, &group);
+        hand.say("LIST");
+        assert_eq!(hand.line(), "END");
+        hand.w.write_all(last).unwrap();
+        drop(hand);
+        let answered = called.join().unwrap();
+        assert!(answered.is_err(), "{last:?}: {answered:?}");
+    }
+}
+
 // ------------------------------------------------------------------- an image that is not read
 
 const BADGES: &str = "Saves/RetroAchievements/0123abcd/badges";
