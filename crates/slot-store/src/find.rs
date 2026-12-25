@@ -423,6 +423,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_title_in_initials_is_found_whatever_letters_they_are() {
+        let mut lost = Vec::new();
+        for (title, texts) in [
+            ("V.I.P.", &["vip", "v.i.p.", "v i p", "vi p"][..]),
+            ("L.I.V.E. Racer", &["live", "liveracer", "racer live", "l.i.v.e."]),
+            ("E.V.I.L. 2", &["evil", "evil2", "evil ii", "2 evil"]),
+            ("Agent of M.I.5", &["mi5", "agent mi5", "m.i.5"]),
+            ("The C.I.V. Files", &["civ", "civfiles", "files civ"]),
+            ("T.M.N.T.", &["tmnt", "t.m.n.t."]),
+            ("S.T.U.N. Runner", &["stun", "runner stun", "stunrunner"]),
+            ("VIP Racer", &["v.i.p.", "racer v.i.p."]),
+            ("Stalker Runner", &["runner s.t.a.l.k.e.r.", "s.t.a.l.k.e.r."]),
+        ] {
+            for text in texts {
+                if found(&[title], text).is_empty() {
+                    lost.push(format!("{title}: {text}"));
+                }
+            }
+        }
+        assert!(lost.is_empty(), "{lost:#?}");
+        for (text, title) in [
+            ("final fantasy iv", "Final Fantasy I+V"),
+            ("final fantasy vi", "Final Fantasy V & I"),
+            ("51p", "V.I.P."),
+            ("v1p", "V.I.P."),
+            ("mix", "M.I. 10"),
+        ] {
+            assert!(found(&[title], text).is_empty(), "{title}: {text}");
+        }
+    }
+
     /// Words that are nothing but starts of one another try every way through.
     #[test]
     fn a_text_made_to_be_slow_is_not() {
