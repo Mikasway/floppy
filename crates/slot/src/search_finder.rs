@@ -35,13 +35,15 @@ impl Wall {
 }
 
 enum Job {
-    Read(Vec<Found>),
+    Read(Vec<Found>, u64),
     Find(String),
 }
 
 pub struct Answer {
     pub text: String,
     pub games: Vec<Found>,
+    /// The mark of the wall they were found on.
+    pub mark: u64,
     /// How many walls were read so far, and the thread that read the last.
     pub read: (usize, ThreadId),
 }
@@ -64,13 +66,15 @@ pub fn mark<'a>(wall: impl Iterator<Item = &'a Cart>) -> u64 {
 
 fn work(jobs: Receiver<Job>, answers: Sender<Answer>) {
     let mut wall = Wall::read(Vec::new());
+    let mut mark = 0;
     let mut walls = 0;
     for job in jobs {
         let start = Instant::now();
         let ms = || start.elapsed().as_secs_f32() * 1_000.0;
         match job {
-            Job::Read(games) => {
+            Job::Read(games, of) => {
                 wall = Wall::read(games);
+                mark = of;
                 walls += 1;
                 eprintln!("slot: search: {} games read in {:.1} ms", wall.games.len(), ms());
             }
@@ -79,7 +83,7 @@ fn work(jobs: Receiver<Job>, answers: Sender<Answer>) {
                 let games: Vec<Found> = found.into_iter().map(|at| wall.games[at].clone()).collect();
                 eprintln!("slot: search: {} found in {:.1} ms", games.len(), ms());
                 let read = (walls, wall.by);
-                if answers.send(Answer { text, games, read }).is_err() {
+                if answers.send(Answer { text, games, mark, read }).is_err() {
                     return;
                 }
             }
@@ -101,10 +105,6 @@ impl Finder {
         })
     }
 
-    pub fn knows<'a>(&self, wall: impl Iterator<Item = &'a Cart>) -> bool {
-        self.wall == Some(mark(wall))
-    }
-
     /// Hands the wall over, unless it is the one the thread already has.
     pub fn read<'a>(&mut self, wall: impl Iterator<Item = &'a Cart> + Clone) {
         let mark = mark(wall.clone());
@@ -114,7 +114,7 @@ impl Finder {
         let start = Instant::now();
         let games: Vec<Found> = wall.map(Found::of).collect();
         let count = games.len();
-        let _ = self.jobs.send(Job::Read(games));
+        let _ = self.jobs.send(Job::Read(games, mark));
         self.wall = Some(mark);
         let ms = start.elapsed().as_secs_f32() * 1_000.0;
         eprintln!("slot: search: {count} games handed over in {ms:.1} ms");

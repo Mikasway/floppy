@@ -7143,6 +7143,7 @@ impl App {
     /// The titles are read in the background while the player types.
     fn open_search(&mut self, text: &str) {
         let wall = self.wall();
+        self.search.forget();
         self.search.read(wall.iter().flat_map(|&at| &self.shelves[at].1.carts));
         let hint = Some(crate::search::HINT);
         let layout = slot_ui::Layout::General;
@@ -7157,7 +7158,8 @@ impl App {
         self.search.ask(wall.iter().flat_map(|&at| &self.shelves[at].1.carts), text);
     }
 
-    /// Takes what the search found, unless the player typed on or left since.
+    /// Takes what the search found, unless the player typed on or left since, or the wall is
+    /// no longer the one it was found on.
     fn poll_search(&mut self) {
         let Some(answer) = self.search.answer() else {
             return;
@@ -7170,7 +7172,8 @@ impl App {
             return;
         }
         let wall = self.wall();
-        if !self.search.knows(wall.iter().flat_map(|&at| &self.shelves[at].1.carts)) {
+        let now = crate::search_finder::mark(wall.iter().flat_map(|&at| &self.shelves[at].1.carts));
+        if answer.mark != now {
             return self.search_typed(typed);
         }
         if let [only] = &answer.games[..] {

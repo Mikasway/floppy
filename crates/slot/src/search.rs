@@ -72,6 +72,8 @@ pub struct Search {
     finder: Option<Finder>,
     /// How many texts were sent whose games are still to come: only the last one counts.
     waiting: usize,
+    /// The last of them is still wanted.
+    wanted: bool,
     read: Option<(usize, ThreadId)>,
 }
 
@@ -107,7 +109,13 @@ impl Search {
         if let Some(finder) = &self.finder {
             finder.ask(text);
             self.waiting += 1;
+            self.wanted = true;
         }
+    }
+
+    /// What was asked so far opens nothing any more.
+    pub fn forget(&mut self) {
+        self.wanted = false;
     }
 
     pub fn waiting(&self) -> bool {
@@ -121,7 +129,7 @@ impl Search {
                 Ok(answer) => {
                     self.waiting -= 1;
                     self.read = Some(answer.read);
-                    if self.waiting == 0 {
+                    if self.waiting == 0 && self.wanted {
                         return Some(answer);
                     }
                 }
@@ -134,11 +142,6 @@ impl Search {
             }
         }
         None
-    }
-
-    /// Whether what was last read is still the wall.
-    pub fn knows<'a>(&self, wall: impl Iterator<Item = &'a Cart>) -> bool {
-        self.finder.as_ref().is_some_and(|f| f.knows(wall))
     }
 
     /// How many times the wall was read, and by which thread the last time.
