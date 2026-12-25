@@ -484,6 +484,54 @@ Gamebit, the console’s web page, is already in 3.0.4. The improvements below a
 
 </details>
 
+### The moving bag
+
+Changing cards or consoles? Your saves, lists and settings fit in one file.
+
+<details>
+<summary><b>What goes in it, and how to use it</b></summary>
+
+On the Gamebit page, *Tools > Moving bag*
+
+*Pack the bag* downloads one file with your saves, favorites, finished games, history and settings. On the
+other card, *Unpack a bag* first shows what will change, and waits for your OK. A save that is about to be
+replaced is copied first, and your favorites and finished games are added to the ones already there.
+
+Games are copied separately. Save states, Wi-Fi, accounts and RetroAchievements stay out of the bag.
+
+</details>
+
+### Games sent from RomM
+
+If you keep your games on your own RomM server, send them to the console over Wi-Fi: they arrive on the
+shelf.
+
+<details>
+<summary><b>Pairing, and what it takes</b></summary>
+
+*Settings > Tools > RomM*
+
+Enter your server’s address, then choose *Pair*. It takes RomM 5.4 or newer. It works for the ten consoles
+of 3.0.4 and for Neo Geo, with one file per game for now: a PlayStation game made of a `.cue` or an `.m3u`
+still has to be copied by hand. Floppy checks that there is enough room on the card.
+
+</details>
+
+### RetroAchievements
+
+Earn achievements in your cartridge games.
+
+<details>
+<summary><b>Signing in, and which consoles</b></summary>
+
+*Settings > Tools > RetroAchievements*
+
+Sign in on the console with your RetroAchievements account and turn Wi-Fi on. Achievements pop up while
+you play, and *Achievements* in the in-game menu lists the game’s. It works on Game Boy, Game Boy Color,
+GBA, NES, Super Nintendo, Mega Drive, Master System, Game Gear and Neo Geo, not on PlayStation or PSP.
+
+</details>
+
 ### Clearer screens
 
 One bar everywhere, and messages that tell you what to do.
@@ -498,6 +546,9 @@ One bar everywhere, and messages that tell you what to do.
   file a `.cue` points to or the first disc of an `.m3u`.
 - With a RetroAchievements account (*Settings > Tools*), a trophy counter at the top right of the shelf
   shows the selected game’s achievements.
+- In Pixel Mode, buttons, messages, icons and titles are all drawn in pixel art, with nothing smoothed. The
+  line you are on in a menu turns gold, the same gold as the finished check mark.
+- At 10% battery or less, a small red battery blinks in the corner of the game.
 
 </details>
 
@@ -539,11 +590,41 @@ Put your games in `Games/NEOGEO/`. Floppy picks the core from the format.
   both BIOS files are there. In MVS mode, **SELECT** adds a credit. If a cartridge and a romset have the
   same name, Floppy keeps the `.neo` one. Rename the cartridge to show both.
   [Geolith documentation](https://docs.libretro.com/library/geolith/)
+- **BIOS, region and cheats.** *Settings > Gameplay* lets you choose the Neo Geo BIOS (AES, MVS or Universe
+  BIOS, if it is on your card) and the region. *Fetch Missing Art* also gets cheats for FinalBurn Neo games.
+
+</details>
+
+### A first PC game
+
+PC games brought to the console get their own shelf, **PortMaster**. For now it knows one game: Blobby
+Volley 2.
+
+<details>
+<summary><b>How it looks, and what it takes</b></summary>
+
+The game stands on the shelf in a CD case. When you start it, the case opens and the disc slides into the
+slot; when you quit, you are back on the shelf. The volume buttons work while you play, and the game’s
+settings are kept.
+
+It takes BaseOS 1.6.0 or newer. The game’s files do not come with Floppy: they go in `Games/PORTS/`.
 
 </details>
 
 ### And also
 
+- **One game is enough.** With a single game on the card, Floppy opens on the shelf, with Wi-Fi and Settings
+  within reach, and **A** starts the game.
+- **Zipped games.** Game Boy, Game Boy Color, GBA, NES, Super Nintendo, Mega Drive, Master System and Game Gear
+  games can stay in their `.zip`.
+- **A screen for each game.** *Settings > Screen > This game’s screen* keeps a filter for that game alone, and
+  its own picture size on most consoles.
+- **Snappier buttons.** *Settings > Gameplay > Preemptive Frames* makes a cartridge game react one or two frames
+  sooner. It is off by default.
+- **Labels.** Floppy looks for real scanned labels in its own set first, and Neo Geo games get theirs too.
+- **Sync.** If a console cannot read its favorites or finished games, sync leaves that list alone instead of
+  emptying it on the other one. A sync that was cut short is no longer shown as done.
+- **Favorites and finished games.** One damaged line in the file no longer empties the whole list.
 - **Updates.** After three failed starts of a new version, the previous one comes back by itself. This
   protection starts with the update after the one that brings it.
 - **NES.** Nestopia becomes the default emulator, and START lets you pick the emulator for each game. A game
