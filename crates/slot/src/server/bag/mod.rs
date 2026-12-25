@@ -32,6 +32,8 @@ pub(crate) use {contents::CONFIG_FILES, unpack::mark_applied};
 
 const DIR: &str = "Cache/bag";
 const IN: &str = "in.zip";
+/// The id of the bag that waits, once checked: to know it again without reading it whole.
+const IN_ID: &str = "in.id";
 
 /// Why a request ends in an error, as the page is told: `code` is what it chooses its words by.
 #[derive(Debug)]
@@ -168,16 +170,30 @@ fn answer(root: &Path, req: &mut Request, measure: Measure) -> Reply {
         ("POST", None) => {
             let taken = take_in(root, req, measure);
             if taken.is_err() {
-                let _ = drop_file(&root.join(DIR).join(IN));
+                let _ = drop_waiting(root);
             }
             taken
         }
-        ("DELETE", _) => drop_file(&root.join(DIR).join(IN))
+        // Another page may have sent its own bag meanwhile: that one stays.
+        ("DELETE", _) if req.query.get("id").is_some_and(|id| !waits(root, id)) => {
+            Ok(Reply::json(json!({ "ok": true })))
+        }
+        ("DELETE", _) => drop_waiting(root)
             .map(|()| Reply::json(json!({ "ok": true })))
             .map_err(Fault::from),
         _ => return Reply::error(405, "method not allowed"),
     };
     done.unwrap_or_else(|fault| fault.reply())
+}
+
+fn drop_waiting(root: &Path) -> io::Result<()> {
+    let dir = root.join(DIR);
+    drop_file(&dir.join(IN)).and(drop_file(&dir.join(IN_ID)))
+}
+
+/// Whether the bag that waits is the one the page was told of as `id`.
+fn waits(root: &Path, id: &str) -> bool {
+    fs::read(root.join(DIR).join(IN_ID)).is_ok_and(|there| there == id.as_bytes())
 }
 
 fn send(root: &Path, req: &Request, measure: Measure) -> Result<Reply, Fault> {
@@ -205,7 +221,7 @@ fn take_in(root: &Path, req: &mut Request, measure: Measure) -> Result<Reply, Fa
         return Err(Refusal::TooBig.into());
     }
     let waiting = root.join(DIR).join(IN);
-    drop_file(&waiting)?;
+    drop_waiting(root)?;
     room_for(root, req.body.len(), measure)?;
     transfer::receive_then(root, &mut req.body, measure, RESERVE, |temp| {
         fs::create_dir_all(root.join(DIR))?;
@@ -214,9 +230,11 @@ fn take_in(root: &Path, req: &mut Request, measure: Measure) -> Result<Reply, Fa
     let checked = check(&waiting, &req.stop)?;
     let (changes, need) = preview(root, &waiting, &checked, &req.stop)?;
     room_for(root, need, measure)?;
+    let id = checked.id();
+    fs::write(root.join(DIR).join(IN_ID), &id)?;
     let mut out = changes.json();
     out["skipped"] = json!(checked.skipped);
-    out["id"] = json!(checked.id());
+    out["id"] = json!(id);
     Ok(Reply::json(out))
 }
 
@@ -235,7 +253,7 @@ fn unpack_it(root: &Path, req: &Request, id: &str, measure: Measure) -> Result<R
     room_for(root, need, measure)?;
     let done = apply(root, &waiting, &checked, &req.stop);
     // Done or not, the same bag is sent again to go on: its room is given back.
-    let _ = drop_file(&waiting);
+    let _ = drop_waiting(root);
     match done {
         Ok(done) => {
             eprintln!("slot: bag: {} files unpacked", done.files);
@@ -286,7 +304,7 @@ pub(crate) fn saves_held(root: &Path, any: bool) {
 
 /// Removes the bags left there. What says that one was unpacked stays for the application.
 pub(super) fn sweep(root: &Path) {
-    for name in [OUT, IN] {
+    for name in [OUT, IN, IN_ID] {
         if let Err(e) = drop_file(&root.join(DIR).join(name)) {
             eprintln!("slot: bag sweep: {name}: {e}");
         }
