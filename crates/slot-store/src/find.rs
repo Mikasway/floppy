@@ -12,6 +12,8 @@ use crate::series::{all_words, roman};
 const RUN_MIN: usize = 3;
 /// How many typed words may be one of the title's ("mega man" for "Megaman").
 const JOINED_MAX: usize = 3;
+/// How many typed letters, each alone, may be one of the title's: "s.t.a.l.k.e.r.".
+const INITIALS_MAX: usize = 8;
 /// The Roman numbers a title's words are read by: X is left a letter.
 const ROMANS: [&str; 19] = [
     "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "xi", "xii", "xiii", "xiv", "xv",
@@ -23,6 +25,8 @@ struct Word {
     /// A number's other writing: "7" for "vii", "vii" for "7".
     other: Option<&'static str>,
     roman: bool,
+    /// One of a name's initials: the I of "V.I.P." is no number.
+    initial: bool,
 }
 
 impl Word {
@@ -31,6 +35,7 @@ impl Word {
         Word {
             other: figures.or_else(|| ROMANS.into_iter().find(|r| roman(r) == Some(&text))),
             roman: figures.is_some(),
+            initial: false,
             text,
         }
     }
@@ -43,6 +48,19 @@ impl Word {
     fn number(&self) -> bool {
         self.roman || self.text.bytes().all(|b| b.is_ascii_digit())
     }
+
+    fn one_letter(&self) -> bool {
+        self.text.len() == 1 && self.text.as_bytes()[0].is_ascii_alphabetic()
+    }
+}
+
+/// Letters in a row are a name's initials once one of them is in no number: "V.I.P.", but
+/// not "I+V".
+fn mark_initials(words: &mut [Word]) {
+    for row in words.chunk_by_mut(|a, b| a.one_letter() && b.one_letter()) {
+        let named = row.iter().any(|w| w.one_letter() && !w.roman && w.text != "x");
+        row.iter_mut().for_each(|w| w.initial = named);
+    }
 }
 
 pub struct Index {
@@ -54,7 +72,9 @@ impl Index {
         let words = |title| {
             let mut words = all_words(title);
             words.dedup_by(|a, b| a == b && a == "the");
-            words.into_iter().map(Word::new).collect()
+            let mut words: Vec<Word> = words.into_iter().map(Word::new).collect();
+            mark_initials(&mut words);
+            words
         };
         Index {
             titles: titles.into_iter().map(words).collect(),
@@ -72,7 +92,8 @@ impl Index {
         let whole = typed.concat();
         let joined: Vec<Vec<String>> = (0..typed.len())
             .map(|at| {
-                let most = JOINED_MAX.min(typed.len() - at);
+                let letters = typed[at..].iter().take_while(|w| w.len() == 1).count();
+                let most = letters.clamp(JOINED_MAX, INITIALS_MAX).min(typed.len() - at);
                 (1..=most).map(|n| typed[at..at + n].concat()).collect()
             })
             .collect();
@@ -124,6 +145,41 @@ fn holds_words(title: &[Word], joined: &[Vec<String>]) -> bool {
     held[0]
 }
 
+/// The number a run's last word was, and how it was read.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+enum Number {
+    #[default]
+    None,
+    Initial,
+    Letters,
+    Figures,
+    /// Not the way it is written.
+    Other,
+}
+
+impl Number {
+    fn of(word: &Word, form: &str) -> Number {
+        match word {
+            _ if !word.number() => Number::None,
+            _ if form != word.text => Number::Other,
+            Word { initial: true, .. } => Number::Initial,
+            Word { roman: true, .. } => Number::Letters,
+            _ => Number::Figures,
+        }
+    }
+
+    /// Whether the two run together are another number: "I & II" is neither "12" nor "iii",
+    /// but the "vi" of "V.I.P." and the "i5" of "M.I.5" are none.
+    fn blurs(self, next: Number) -> bool {
+        use Number::{Figures, Initial, Letters, None};
+        !matches!(
+            (self, next),
+            (None, _) | (_, None) | (Initial, Initial)
+                | (Initial | Letters, Figures) | (Figures, Initial | Letters)
+        )
+    }
+}
+
 /// What a run has read so far.
 #[derive(Clone, Copy, Default)]
 struct Run {
@@ -132,7 +188,7 @@ struct Run {
     longest: usize,
     /// A figure of the title was read from Roman letters.
     converted: bool,
-    number: bool,
+    number: Number,
     /// The last word was X, which with letters after it would be another number.
     x: bool,
 }
@@ -154,11 +210,11 @@ fn runs(words: &[Word], text: &str, run: Run, cut: bool) -> bool {
     if run.words > 0 && word.small() && runs(more, text, run, cut) {
         return true;
     }
-    // Two numbers in a row are not one: "I & II" is not "12".
-    if run.number && word.number() {
-        return false;
-    }
     let read = |form: &str, converted: bool| {
+        let number = Number::of(word, form);
+        if run.number.blurs(number) {
+            return false;
+        }
         let now = Run {
             words: run.words + 1,
             longest: match converted {
@@ -166,7 +222,7 @@ fn runs(words: &[Word], text: &str, run: Run, cut: bool) -> bool {
                 false => run.longest.max(form.len().min(text.len())),
             },
             converted: run.converted || converted,
-            number: word.number(),
+            number,
             x: word.text == "x",
         };
         // A number in letters is read whole: "vi" is not the start of "vii".
