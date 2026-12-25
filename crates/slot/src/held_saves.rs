@@ -8,11 +8,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use slot_store::{clean_label, write_slot_state, Core, Platform, SlotState, StateRing};
 
+use crate::card_here::{Away, Here};
 use crate::card_log::CardWrites;
 use crate::persist::{self, SavWrite};
 use crate::save_backup;
 use crate::save_shelter::{
-    print, print_of, Here, Kept, Kind, Missing, Place, Print, Shelter, IN_BACKUPS,
+    print, print_of, Kept, Kind, Missing, Place, Print, Shelter, IN_BACKUPS,
 };
 
 /// No core's state comes near: a bigger file is somebody's own, moved but never read.
@@ -92,7 +93,7 @@ enum There {
 #[derive(Clone)]
 struct Held {
     root: PathBuf,
-    /// The card in when slot started, if that is known.
+    /// The card it is for, the one in when slot started, if that is known.
     here: Option<Here>,
     platform: Platform,
     stem: String,
@@ -122,9 +123,13 @@ impl Held {
         self.platform == other.platform && self.stem == other.stem
     }
 
-    /// The card is out: the folder it was on may still take writes.
+    /// An error when its card is not there: nothing of what is counts, nor is written over.
+    fn card_in(&self) -> std::io::Result<()> {
+        card_in(self.here.as_ref())
+    }
+
     fn gone(&self) -> bool {
-        self.here.as_ref().is_some_and(Here::gone)
+        self.card_in().is_err()
     }
 
     /// A card pulled out leaves an empty folder: what is not there was not taken away.
@@ -167,9 +172,7 @@ impl Held {
     /// Never all in memory: anything may have been put there.
     fn read_state(&self, core: Core) -> std::io::Result<Option<Print>> {
         use std::io::ErrorKind::{NotADirectory, NotFound};
-        if self.gone() {
-            return Err(out());
-        }
+        self.card_in()?;
         let name = File::Resume(core).name(self.platform, &self.stem);
         let read = std::fs::File::open(self.root.join(name)).and_then(|file| {
             match file.metadata()?.len() > STATE_MAX {
@@ -211,12 +214,10 @@ impl Held {
         assert!(!tests::CUT.get(), "the power went");
         let name = File::Resume(core).name(self.platform, &self.stem);
         let none = || match self.pulled_out() {
-            true => Err(out()),
+            true => Err(std::io::Error::other("the card has no saves folder")),
             false => Ok(()),
         };
-        if self.gone() {
-            return Err(out());
-        }
+        self.card_in()?;
         match self.read_state(core) {
             Ok(None) => none(),
             // Nothing to read, nor room to find.
@@ -352,12 +353,12 @@ impl HeldSaves {
     /// Takes back what an earlier run could not write to this card, and tries it again. Before
     /// any game is opened.
     pub fn open_shelter(&self, place: &Place, root: &Path, card: &CardWrites) {
-        let here = Here::now(place, root);
+        let (shelter, opened) = Shelter::open(place, root);
+        let here = Here::now(place, root, opened.card);
         if here.is_none() {
             eprintln!("slot: no card seen at the start: one pulled out later will not be noticed");
         }
         *self.here.lock().unwrap_or_else(|e| e.into_inner()) = here;
-        let (shelter, opened) = Shelter::open(place, root);
         *self.shelter.lock().unwrap_or_else(|e| e.into_inner()) = Some(shelter);
         let ahead: Vec<_> = opened
             .kept
@@ -720,7 +721,7 @@ impl HeldSaves {
         let mut slot = slot.clone();
         slot.cart = None;
         slot.cart_platform = None;
-        let written = write_slot_state(&root, &slot);
+        let written = card_in(self.here().as_ref()).and_then(|()| write_slot_state(&root, &slot));
         if let Err(e) = &written {
             eprintln!("slot: eject: {e}");
         }
@@ -920,15 +921,14 @@ impl HeldSaves {
 
     fn put(&self, mut held: Held, card: &CardWrites) -> Option<SavWrite> {
         let (root, platform, stem) = (&held.root, held.platform, &held.stem);
-        let written = match held.file {
-            _ if held.gone() => Err(out()),
+        let written = held.card_in().and_then(|()| match held.file {
             File::Sav if self.owes_a_copy(&held) => Err(std::io::Error::other(
                 "the save it replaces is not copied yet",
             )),
             File::Sav => persist::write_sav(root, platform, stem, &held.bytes),
             File::Resume(core) => persist::write_resume(root, platform, core, stem, &held.bytes)
                 .map(|()| SavWrite::Same),
-        };
+        });
         match written {
             Ok(w) => {
                 let landed = held.file == File::Sav && !held.bytes.is_empty();
@@ -1023,13 +1023,12 @@ impl HeldSaves {
             let what = format!("{}/{name}", held.under);
             // A save's stay there for good, as before; states are too big for that.
             let for_good = held.under == save_backup::BACKUPS && held.file == File::Sav;
-            let stored = match held.under {
-                _ if held.gone() => Err(out()),
+            let stored = held.card_in().and_then(|()| match held.under {
                 save_backup::BACKUPS if for_good => {
                     save_backup::store(&held.root, &name, &held.bytes)
                 }
                 under => save_backup::store_newest(&held.root, under, &name, &held.bytes),
-            };
+            });
             match stored {
                 Ok(_) => {
                     if !for_good {
@@ -1234,12 +1233,15 @@ impl HeldSaves {
     }
 }
 
-fn out() -> std::io::Error {
-    std::io::Error::other("the card is out")
+fn card_in(here: Option<&Here>) -> std::io::Result<()> {
+    here.map_or(Ok(()), |here| Ok(here.check()?))
 }
 
 fn cause(e: &std::io::Error) -> &'static str {
     use std::io::ErrorKind::{QuotaExceeded, ReadOnlyFilesystem, StorageFull};
+    if let Some(away) = e.get_ref().and_then(|e| e.downcast_ref::<Away>()) {
+        return away.cause();
+    }
     match e.kind() {
         StorageFull | QuotaExceeded => "card full",
         ReadOnlyFilesystem => "read only",

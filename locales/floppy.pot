@@ -1614,6 +1614,12 @@ msgstr ""
 msgid "card error"
 msgstr ""
 
+msgid "card removed"
+msgstr ""
+
+msgid "not its card"
+msgstr ""
+
 msgid "A file is missing"
 msgstr ""
 

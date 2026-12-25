@@ -11,6 +11,7 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 use slot_store::{atomic_write, Core, Platform};
 
+use crate::card_here::{known_id, read_id, write_id, CARD_ID};
 use crate::save_backup;
 use crate::server::space::{space, Measure};
 use crate::sync::proto;
@@ -44,7 +45,6 @@ const EXT_UNSEEN: &str = "unseen";
 /// What a file that does not read back becomes, for whoever comes looking, and how many stay.
 const DAMAGED: &str = "damaged";
 const DAMAGED_MAX: usize = 4;
-const CARD_ID: &str = "Config/card-id.txt";
 const UNREADABLE: &str = "copy unreadable";
 pub const IN_BACKUPS: &str = "in Backups/saves";
 
@@ -111,27 +111,6 @@ impl Place {
             mounted: |_| true,
             space,
         }
-    }
-}
-
-/// Where the card that was in as slot started is mounted.
-#[derive(Clone)]
-pub struct Here {
-    root: PathBuf,
-    mounted: fn(&Path) -> bool,
-}
-
-impl Here {
-    /// `None` without a card there: nothing could be told of it later.
-    pub fn now(place: &Place, root: &Path) -> Option<Here> {
-        (place.mounted)(root).then(|| Here {
-            root: root.to_owned(),
-            mounted: place.mounted,
-        })
-    }
-
-    pub fn gone(&self) -> bool {
-        !(self.mounted)(&self.root)
     }
 }
 
@@ -217,6 +196,8 @@ pub struct Opened {
     /// What waits for this card, saves before resume states.
     pub kept: Vec<Kept>,
     pub missing: Vec<Missing>,
+    /// The identity the card has by now, whatever becomes of the shelter.
+    pub card: Option<String>,
 }
 
 impl Opened {
@@ -240,6 +221,7 @@ impl Shelter {
                 (None, false)
             }
         };
+        out.card = card.clone().filter(|_| !drawn);
         let card = card.filter(|_| place.lasting);
         let mut shelter = Shelter {
             dir: dir.to_owned(),
@@ -301,6 +283,7 @@ impl Shelter {
                 eprintln!("slot: shelter: {CARD_ID}: {e}");
                 shelter.card = None;
             } else {
+                out.card = Some(id.clone());
                 shelter.nameless.clear();
             }
         }
@@ -872,40 +855,6 @@ fn said_name(file: &[u8]) -> Option<String> {
     let head = String::from_utf8_lossy(&file[..file.len().min(2048)]).into_owned();
     let stem = head.lines().find_map(|l| l.strip_prefix("stem "))?;
     (!stem.is_empty() && !stem.contains(char::REPLACEMENT_CHARACTER)).then(|| format!("{stem}.sav"))
-}
-
-/// Which card this is, `None` the first time it is seen or when that is lost.
-fn known_id(root: &Path) -> Result<Option<String>> {
-    let mut read = read_id(root);
-    for _ in 0..2 {
-        if read.is_err() {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            read = read_id(root);
-        }
-    }
-    read
-}
-
-fn write_id(root: &Path, id: &str) -> Result<()> {
-    let path = root.join(CARD_ID);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    atomic_write(&path, id.as_bytes())
-}
-
-fn read_id(root: &Path) -> Result<Option<String>> {
-    const LEN: usize = 32;
-    let mut id = Vec::new();
-    match std::fs::File::open(root.join(CARD_ID)) {
-        // Whatever the card holds under that name, no more than an identity and a line end.
-        Ok(f) => f.take(LEN as u64 + 2).read_to_end(&mut id)?,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let id = id.trim_ascii();
-    let good = id.len() == LEN && id.iter().all(u8::is_ascii_hexdigit);
-    Ok(good.then(|| String::from_utf8_lossy(id).into_owned()))
 }
 
 /// False when `dir` is in memory: BaseOS puts a tmpfs there when its partition does not mount.

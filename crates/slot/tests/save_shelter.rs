@@ -4,6 +4,7 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use common::tmp_root_with_carts;
@@ -657,11 +658,10 @@ fn a_save_written_where_the_card_was_stays_sheltered() {
     unblock(c.root(), "Saves");
     let (id, away) = (c.root().join("Config/card-id.txt"), c.own.path().join("id"));
     std::fs::rename(&id, &away).unwrap();
-    held.retry(&card);
-    std::fs::rename(&away, &id).unwrap();
-    held.retry(&card);
+    assert!(!held.retry(&card));
+    assert_eq!(sav(c.root()), None, "written where the card was");
     assert_eq!(c.files().len(), 1);
-    std::fs::remove_file(c.root().join("Saves/GBA/Emerald.sav")).unwrap();
+    std::fs::rename(&away, &id).unwrap();
     drop(held);
     c.boot();
     assert_eq!(sav(c.root()), Some(vec![7; 32]));
@@ -1429,4 +1429,59 @@ fn two_cards_from_the_same_save_lose_neither_when_one_is_no_longer_known() {
     boot(&a.place(), b.root());
     assert_eq!(sav(b.root()), Some(of_b.to_vec()));
     assert_eq!(resume(b.root()), Some(of_b.to_vec()));
+}
+
+static OUT: AtomicBool = AtomicBool::new(false);
+
+fn in_place(_: &Path) -> bool {
+    !OUT.load(Ordering::Relaxed)
+}
+
+/// The player expects a card that is out to be said out, not said to have an error.
+#[test]
+fn a_card_that_is_out_is_not_said_to_have_an_error() {
+    let cause = |out: bool| {
+        let (d, own) = (tmp_root_with_carts(&["Emerald"]), tempfile::tempdir().unwrap());
+        OUT.store(false, Ordering::Relaxed);
+        let place = Place { mounted: in_place, ..Place::sound(own.path().join("slot-saves")) };
+        let (held, card) = (HeldSaves::default(), CardWrites::default());
+        held.open_shelter(&place, d.path(), &card);
+        match out {
+            true => OUT.store(true, Ordering::Relaxed),
+            false => block(d.path(), "Saves"),
+        }
+        held.write(job(d.path(), "Emerald", &[7; 32], Resume::Keep), &card);
+        let said = held.failing().expect("setup: the card took it").1;
+        OUT.store(false, Ordering::Relaxed);
+        said
+    };
+    assert_ne!(cause(true), cause(false), "a card out and a bad card are said the same");
+}
+
+/// The player expects a save to wait for its own card, not to go on the one put in instead.
+#[test]
+fn a_held_save_does_not_go_on_another_card() {
+    let (d, own) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (root, away) = (d.path().join("card"), d.path().join("away"));
+    slot::root::ensure(&root);
+    let place = Place::sound(own.path().join("slot-saves"));
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    held.open_shelter(&place, &root, &card);
+    block(&root, "Saves");
+    held.write(job(&root, "Emerald", &[7; 32], Resume::Keep), &card);
+    assert!(!held.is_empty() && !held.exposed(), "setup: not held, or not sheltered");
+    // Another card in its place, slot still running.
+    std::fs::rename(&root, &away).unwrap();
+    slot::root::ensure(&root);
+    held.retry(&card);
+    let on_other = sav(&root);
+    drop(held);
+    // The first one again, at the next start.
+    std::fs::remove_dir_all(&root).unwrap();
+    std::fs::rename(&away, &root).unwrap();
+    unblock(&root, "Saves");
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    held.open_shelter(&place, &root, &card);
+    let (own, other) = (sav(&root).is_some(), on_other.is_some());
+    assert_eq!((own, other), (true, false), "(on its own card, on the other one)");
 }

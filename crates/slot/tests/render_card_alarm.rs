@@ -1,0 +1,170 @@
+//! The alarm of a card that is out, and of another card in its place, as it is drawn: in both
+//! styles, both languages, both bars, on both screens, whole and on the screen. On its own: the
+//! style and the language are the process's. `SCRATCH_PNG_DIR` keeps the pictures.
+
+mod common;
+#[allow(dead_code)]
+#[path = "../../slot-ui/tests/support/raster.rs"]
+mod raster;
+
+use std::path::Path;
+
+use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
+use raster::Raster;
+use slot::app::App;
+use slot::card_log::CardWrites;
+use slot::held_saves::{Job, Resume};
+use slot::save_shelter::Place;
+use slot_gfx::{Draw, OUT_H, OUT_W};
+use slot_store::{write_slot_state, Appearance, Core, Platform, SlotState};
+use slot_ui::i18n::{set_lang, tr, Lang};
+use slot_ui::text::{label_font, set_pixel};
+use slot_ui::{alarm_face, lettering, CartFace, Toast};
+
+const NAMES: [&str; 2] = ["Emerald", "Pokemon Mystery Dungeon - Red Rescue Team"];
+/// The room of a line of the alarm, and the size it is set in.
+const ROOM: f32 = 560.0;
+const LINE_PX: f32 = 20.0;
+
+fn has_a_card(root: &Path) -> bool {
+    root.join("Saves").is_dir()
+}
+
+/// A shelf whose card went out with a save still to write; `other` is in its place.
+fn alarmed(own: &Path, root: &Path, stem: &str, state: SlotState, other: bool) -> App {
+    write_slot_state(root, &SlotState { clock_set: true, language_picked: true, ..state }).unwrap();
+    let (mut a, _) = app_booting_at(root, CLOCK_IS_SET);
+    a.open_shelter(&Place { mounted: has_a_card, ..Place::sound(own.to_owned()) });
+    match other {
+        true => std::fs::write(root.join("Config/card-id.txt"), [b'b'; 32]).unwrap(),
+        false => std::fs::remove_dir_all(root.join("Saves")).unwrap(),
+    }
+    let job = Job {
+        root: root.to_owned(),
+        platform: Platform::Gba,
+        core: Core::Mgba,
+        stem: stem.into(),
+        sav: Some(vec![7; 32]),
+        resume: Resume::Keep,
+        verb: "test",
+    };
+    a.held_saves().write(job, &CardWrites::default());
+    // Tried again by the shelf itself, then said.
+    for wait in [11_000, 20, 20] {
+        let now = a.now();
+        a.tick_ms(now + wait);
+        a.finish_writes();
+    }
+    assert!(a.card_alarm(), "no alarm");
+    a
+}
+
+/// The first and last columns with ink, in the rows of the last line.
+fn ink(f: &CartFace) -> (f32, f32) {
+    let lit = |x: &u32| (f.h - 30..f.h).any(|y| f.rgba[((y * f.w + x) * 4 + 3) as usize] > 0x60);
+    let all: Vec<u32> = (0..f.w).filter(lit).collect();
+    (all[0] as f32, all[all.len() - 1] as f32 + 1.0)
+}
+
+/// The bar's own pictures and the ground, as the frontend hands them.
+fn dress(a: &mut App, raster: &mut Raster, w: u32, pixel: bool, light: bool) {
+    let ground = slot_ui::blur_background_at(w, OUT_H).expect("a ground");
+    let ground = raster.tex(w, OUT_H, ground);
+    a.set_ground(ground);
+    a.set_blur(ground);
+    a.set_wallpaper(ground);
+    a.set_ground_width(w);
+    let (back, front) = match (pixel, light) {
+        (true, false) => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        (true, true) => (slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()),
+        (false, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
+        (false, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
+    };
+    let back = raster.tex(OUT_W, back.len() as u32 / 4 / OUT_W, back.to_vec());
+    let front = raster.tex(OUT_W, front.len() as u32 / 4 / OUT_W, front.to_vec());
+    a.set_slot_faces(back, front);
+}
+
+fn save_png(raster: &Raster, w: u32, path: &Path) {
+    let px = raster.rgba8();
+    let rows = px.chunks_exact(OUT_W as usize * 4).flat_map(|r| &r[..w as usize * 4]);
+    let px: Vec<u8> = rows.copied().collect();
+    let file = std::fs::File::create(path).unwrap();
+    let mut e = png::Encoder::new(std::io::BufWriter::new(file), w, OUT_H);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header().unwrap().write_image_data(&px).unwrap();
+}
+
+fn check(stem: &str, other: bool, lang: Lang, pixel: bool, light: bool, w: u32) {
+    let what = format!(
+        "{}-{}-{}-{}-{}-{w}",
+        if other { "other" } else { "out" },
+        if stem == NAMES[0] { "short" } else { "long" },
+        if pixel { "pixel" } else { "normal" },
+        if lang == Lang::Fr { "fr" } else { "en" },
+        if light { "light" } else { "dark" },
+    );
+    let (d, own) = (tmp_root_with_carts(&[]), tempfile::tempdir().unwrap());
+    let appearance = if light { Appearance::Light } else { Appearance::Dark };
+    std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
+    let state = SlotState { pixel_ui: pixel, appearance, ..SlotState::default() };
+    let mut a = alarmed(own.path(), d.path(), stem, state, other);
+    set_pixel(pixel);
+    set_lang(lang);
+    let (file, cause) = a.failing_save().unwrap_or_else(|| panic!("{what}: nothing said"));
+    assert_eq!(cause, if other { "not its card" } else { "card removed" }, "{what}");
+    assert_ne!((lang, tr(cause).as_ref()), (Lang::Fr, cause), "{what}: still in English");
+    // The cause and a short name are whole; a long name gives way, never the cause.
+    let colon = if lang == Lang::Fr { " :" } else { ":" };
+    let said = format!("{file}{colon} {}", tr(cause));
+    let font = label_font().unwrap();
+    let line = lettering::fit_verbatim(font, &said, f32::MAX, 1, LINE_PX, LINE_PX);
+    let whole = lettering::width(font, &line, &line.lines[0]);
+    assert_eq!(whole <= ROOM, stem == NAMES[0], "{what}: {whole} px");
+    let face = alarm_face(Toast::CardUnwritable, Some((&file, cause)));
+    let (left, right) = ink(&face);
+    assert!(right - left <= ROOM + 4.0, "{what}: {left} to {right}");
+    if whole <= ROOM {
+        assert!((right - left - whole).abs() <= 6.0, "{what}: {} of {whole} px", right - left);
+    }
+    let pictures = std::env::var_os("SCRATCH_PNG_DIR");
+    let mut raster = Raster::new();
+    a.set_panel((w, OUT_H));
+    // Slow, and nothing here reads the pixels.
+    if pictures.is_some() {
+        dress(&mut a, &mut raster, w, pixel, light);
+    }
+    let (wide, tall) = (face.w, face.h);
+    let tex = raster.tex(wide, tall, face.rgba);
+    a.set_toast_faces(vec![tex; Toast::all().len()]);
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    let at = out.iter().find_map(|d| match *d {
+        Draw::Tex { x, y, w, h, tex: t, .. } if t == tex => Some((x, y, w, h)),
+        _ => None,
+    });
+    let (x, y, dw, dh) = at.unwrap_or_else(|| panic!("{what}: no alarm"));
+    assert_eq!((dw, dh), (wide as f32, tall as f32), "{what}: not at its own size");
+    assert!(x + left >= 24.0 && x + right <= w as f32 - 24.0, "{what}: off the screen");
+    assert!(y >= 0.0 && y + dh <= OUT_H as f32 - 60.0, "{what}: over the slot bar");
+    println!("{what}: {whole:.0} px, drawn from {} to {}", x + left, x + right);
+    if let Some(dir) = pictures {
+        raster.draw(&out);
+        save_png(&raster, w, &Path::new(&dir).join(format!("{what}.png")));
+    }
+}
+
+#[test]
+fn the_alarm_says_whole_that_the_card_is_not_the_one() {
+    for lang in [Lang::Fr, Lang::En] {
+        for pixel in [false, true] {
+            for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
+                for (stem, other) in [(NAMES[0], false), (NAMES[0], true), (NAMES[1], false), (NAMES[1], true)] {
+                    check(stem, other, lang, pixel, light, w);
+                }
+            }
+        }
+    }
+    set_pixel(false);
+}
