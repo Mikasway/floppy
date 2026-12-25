@@ -465,6 +465,7 @@ fn a_game_whose_saves_would_be_those_of_another_is_not_installed() {
     for (slug, mine, theirs) in [
         ("snes", "Games/SNES/Zelda.sfc", "zelda.smc"),
         ("psx", "Games/PS1/Game.chd", "Game.pbp"),
+        ("nes", "Games/NES/Game Bros..nes", "Game Bros.nes"),
     ] {
         let d = tempdir().unwrap();
         slot::root::ensure(d.path());
@@ -553,6 +554,12 @@ fn a_name_the_card_may_take_for_another_is_refused() {
         ("snes", "Games/SNES/Zelda.sfc", "Zelda..sfc"),
         ("psx", "Games/PS1/A long name (Disc 1).chd", "ALONGN~1.pbp"),
         ("psx", "Games/PS1/A long name (Disc 1).chd", "along~12.pbp"),
+        (
+            "nes",
+            "Games/NES/A long name. 3 (USA).nes",
+            "ALONGN~1.3(U.nes",
+        ),
+        ("nes", "Games/NES/Dr. Long.nes", "DR~1.LON.nes"),
     ] {
         let d = tempdir().unwrap();
         slot::root::ensure(d.path());
@@ -584,6 +591,7 @@ fn a_long_name_and_a_tilde_are_fine() {
         "Kirby ~ Dream Land.gba",
         "Jeu~.gba",
         "ABCDEFGHI~1.gba",
+        "ABCDEF~1.Four.gba",
         &longest,
     ] {
         let d = tempdir().unwrap();

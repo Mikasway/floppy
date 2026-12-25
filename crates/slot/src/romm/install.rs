@@ -154,8 +154,12 @@ fn storable(name: &str) -> bool {
         && !is_short_name(stem)
 }
 
-/// The form of the short names a card makes up: `ZELDAA~1`.
+/// The form of the short names a card makes up: `ZELDAA~1`, or `ZELDAA~1.EXT`.
 fn is_short_name(stem: &str) -> bool {
+    let stem = match stem.rsplit_once('.') {
+        Some((base, ext)) if ext.chars().count() <= 3 => base,
+        _ => stem,
+    };
     stem.chars().count() <= 8
         && stem.rsplit_once('~').is_some_and(|(_, number)| {
             !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
@@ -166,7 +170,11 @@ fn is_short_name(stem: &str) -> bool {
 /// the name with no extension.
 fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
     let missing = |e: &io::Error| e.kind() == io::ErrorKind::NotFound;
-    let stem = |path: &Path| path.file_stem().map(|s| s.to_string_lossy().to_lowercase());
+    // A card drops the last dots of a folder's name.
+    let stem = |path: &Path| {
+        path.file_stem()
+            .map(|s| s.to_string_lossy().trim_end_matches('.').to_lowercase())
+    };
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if missing(&e) => return Ok(false),
