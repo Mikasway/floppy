@@ -294,8 +294,8 @@ mod tests {
 
         fn cause(self) -> &'static str {
             match self {
-                Id::Unreadable => "card error",
-                _ => "wrong card",
+                Id::Own => "wrong card",
+                _ => "card error",
             }
         }
     }
