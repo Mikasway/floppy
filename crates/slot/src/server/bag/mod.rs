@@ -2,6 +2,9 @@
 //! another card or console. `GET` makes one. `POST` takes one in and says what it would change,
 //! `POST ?apply` unpacks it, `DELETE` throws it away. One bag waits at a time, none longer than
 //! the server.
+//!
+//! With `keep`, the games that have another save on the card are left as they are: `POST ?keep`
+//! asks for no room for them, and shows them still, `POST ?apply&keep` unpacks the rest.
 
 mod check;
 mod contents;
@@ -24,7 +27,7 @@ use super::transfer::{self, write_failed};
 use super::{Reply, Request};
 use check::{check, Refusal, MAX_ARCHIVE};
 use pack::{drop_file, pack, today, OUT};
-use unpack::{apply, preview};
+use unpack::{apply, preview, preview_both};
 
 pub(crate) use unpack::{applied, clear_applied, keep_card_keys};
 #[cfg(test)]
@@ -228,12 +231,18 @@ fn take_in(root: &Path, req: &mut Request, measure: Measure) -> Result<Reply, Fa
         fs::rename(temp, &waiting)
     })?;
     let checked = check(&waiting, &req.stop)?;
-    let (changes, need) = preview(root, &waiting, &checked, &req.stop)?;
-    room_for(root, need, measure)?;
+    let (changes, need, replacing) = preview_both(root, &waiting, &checked, &req.stop)?;
+    let all = room_for(root, need, measure);
+    let room_for_all = all.is_ok();
+    match req.query.contains_key("keep") {
+        true => room_for(root, need - replacing, measure)?,
+        false => all?,
+    }
     let id = checked.id();
     fs::write(root.join(DIR).join(IN_ID), &id)?;
     let mut out = changes.json();
     out["skipped"] = json!(checked.skipped);
+    out["room_for_all"] = json!(room_for_all);
     out["id"] = json!(id);
     Ok(Reply::json(out))
 }
@@ -245,7 +254,8 @@ fn unpack_it(root: &Path, req: &Request, id: &str, measure: Measure) -> Result<R
     if !waiting.is_file() {
         return Err(Fault::new(409, "no_bag", "no bag is waiting"));
     }
-    let checked = check(&waiting, &req.stop)?;
+    let mut checked = check(&waiting, &req.stop)?;
+    checked.keep = req.query.contains_key("keep");
     if checked.id() != id {
         return Err(Fault::new(409, "other_bag", "another bag is waiting"));
     }
