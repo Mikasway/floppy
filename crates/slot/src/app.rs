@@ -5263,8 +5263,8 @@ impl App {
         self.take_pending_save(true);
         self.held_saves
             .forget_resume(platform, own, &stem, &self.card_writes);
-        let ring = StateRing::new(&root, platform, own, &stem);
-        match ring.retire_resume(&format_stamp(self.wall_secs())) {
+        let stamp = format_stamp(self.wall_secs());
+        match self.held_saves.retire_resume(&root, platform, own, &stem, &stamp) {
             Ok(Some(to)) => eprintln!(
                 "slot: link: gpSP keeps its own save, moved the {} resume to {}",
                 own.as_str(),
@@ -9061,8 +9061,8 @@ impl App {
         };
         self.held_saves
             .forget_resume(self.platform, self.core, stem, &self.card_writes);
-        let ring = StateRing::new(root, self.platform, self.core, stem);
-        match ring.retire_resume(&format_stamp(self.wall_secs())) {
+        let stamp = format_stamp(self.wall_secs());
+        match self.held_saves.retire_resume(root, self.platform, self.core, stem, &stamp) {
             Ok(Some(to)) => eprintln!(
                 "slot: resume: {} refused this state, moved it to {}",
                 self.core.as_str(),

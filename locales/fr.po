@@ -1617,8 +1617,8 @@ msgstr "erreur carte"
 msgid "card removed"
 msgstr "carte retirée"
 
-msgid "not its card"
-msgstr "ce n'est pas sa carte"
+msgid "wrong card"
+msgstr "pas sa carte"
 
 msgid "A file is missing"
 msgstr "Il manque un fichier"

@@ -734,6 +734,11 @@ impl Session {
         let Some(loaded) = loaded else {
             return true;
         };
+        // Dropped before the core has the game: some write their saves by themselves.
+        if let Err(e) = self.app.held_saves().card_in() {
+            self.app.sav_read(Err(e));
+            return true;
+        }
         if self.app.core() == slot_store::Core::Fbneo && !loaded.opened.named {
             self.app.on_core_failed();
             return false;

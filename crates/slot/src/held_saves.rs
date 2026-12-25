@@ -112,6 +112,8 @@ struct Held {
     safe: bool,
     /// Where it is copied when it gives way.
     under: &'static str,
+    /// See [`Kept::lost_id`].
+    lost_id: bool,
 }
 
 impl Held {
@@ -257,6 +259,7 @@ impl Held {
                 .map(|(_, _, core)| *core)
                 .collect(),
             over: self.over,
+            lost_id: self.lost_id,
             bytes: self.bytes.clone(),
         }
     }
@@ -410,6 +413,7 @@ impl HeldSaves {
             restored: true,
             safe: true,
             under: save_backup::BACKUPS,
+            lost_id: kept.lost_id,
         };
         eprintln!(
             "slot: {}: taken back from an earlier run",
@@ -500,7 +504,7 @@ impl HeldSaves {
             file,
             cause: match e.kind() {
                 std::io::ErrorKind::InvalidData => "copy unreadable",
-                _ => "card error",
+                _ => away(e).map_or("card error", Away::cause),
             },
         };
         if let File::Resume(core) = file {
@@ -581,6 +585,10 @@ impl HeldSaves {
                 was: inner.seen(it.0, &it.1),
                 ahead: Vec::from_iter(inner.ahead.contains(it).then_some(it.2)),
                 over: None,
+                lost_id: {
+                    let its = |h: &&Held| h.platform == it.0 && h.stem == it.1;
+                    inner.held.iter().filter(its).any(|h| h.lost_id)
+                },
                 bytes: Arc::default(),
             }))
             .collect()
@@ -616,6 +624,7 @@ impl HeldSaves {
             restored: false,
             safe: true,
             under: save_backup::BACKUPS,
+            lost_id: false,
         };
         if let Some(sav) = job.sav {
             let _one = save_backup::exclusive();
@@ -843,6 +852,26 @@ impl HeldSaves {
         }
     }
 
+    /// Moves aside the card's resume state that `core` refused, or that a link leaves behind.
+    /// Where it went.
+    pub fn retire_resume(
+        &self,
+        root: &Path,
+        platform: Platform,
+        core: Core,
+        stem: &str,
+        stamp: &str,
+    ) -> std::io::Result<Option<PathBuf>> {
+        self.card_in()?;
+        StateRing::new(root, platform, core, stem).retire_resume(stamp)
+    }
+
+    /// An error when the card is not the one slot started with. For what is written beside the
+    /// saves, and before a game starts from what is there: it would be taken for that card's.
+    pub fn card_in(&self) -> std::io::Result<()> {
+        card_in(self.here().as_ref())
+    }
+
     /// The file to name on the alarm and why it failed: one that is nowhere but in memory
     /// first, then a save the game was opened without, then a save before a resume state.
     pub fn failing(&self) -> Option<(String, &'static str)> {
@@ -974,6 +1003,11 @@ impl HeldSaves {
         eprintln!("slot: {verb}: {name}: {e}");
         card.failed_as(&name, format!("{verb}: {name}: {e}"));
         held.cause = cause(e);
+        held.lost_id = match away(e) {
+            Some(away) => away.tells_nothing(),
+            // Still the word of the last time it was asked.
+            None => held.lost_id,
+        };
         let all = &mut self.lock().held;
         // As safe as the one before, until the shelter has its say.
         if let Some(before) = all
@@ -1225,6 +1259,7 @@ impl HeldSaves {
             restored: false,
             safe: true,
             under: save_backup::BACKUPS,
+            lost_id: false,
         }
     }
 
@@ -1237,9 +1272,13 @@ fn card_in(here: Option<&Here>) -> std::io::Result<()> {
     here.map_or(Ok(()), |here| Ok(here.check()?))
 }
 
+fn away(e: &std::io::Error) -> Option<&Away> {
+    e.get_ref()?.downcast_ref()
+}
+
 fn cause(e: &std::io::Error) -> &'static str {
     use std::io::ErrorKind::{QuotaExceeded, ReadOnlyFilesystem, StorageFull};
-    if let Some(away) = e.get_ref().and_then(|e| e.downcast_ref::<Away>()) {
+    if let Some(away) = away(e) {
         return away.cause();
     }
     match e.kind() {
@@ -1279,6 +1318,7 @@ mod tests {
             restored: false,
             safe: true,
             under: save_backup::BACKUPS,
+            lost_id: false,
         };
         held.hold(one, &std::io::ErrorKind::StorageFull.into(), &card);
         (held, card)
@@ -1338,6 +1378,7 @@ mod tests {
             was: Some(Some(print(&[1; 32]))),
             ahead,
             over,
+            lost_id: false,
             bytes: Arc::new(bytes),
         };
         {
@@ -1626,6 +1667,7 @@ mod tests {
                 was: Some(Some(print(&[1; 32]))),
                 ahead: vec![Core::Mgba],
                 over: None,
+                lost_id: false,
                 bytes: Arc::new(vec![3; 32]),
             }]);
             drop(held);

@@ -21,7 +21,8 @@ use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::text::{label_font, set_pixel};
 use slot_ui::{alarm_face, lettering, CartFace, Toast};
 
-const NAMES: [&str; 2] = ["Emerald", "Pokemon Mystery Dungeon - Red Rescue Team"];
+const NAMES: [&str; 3] =
+    ["Emerald", "Pokemon Mystery Dungeon - Red Rescue Team", "Pokemon - Version Emeraude (France)"];
 /// The room of a line of the alarm, and the size it is set in.
 const ROOM: f32 = 560.0;
 const LINE_PX: f32 = 20.0;
@@ -100,7 +101,7 @@ fn check(stem: &str, other: bool, lang: Lang, pixel: bool, light: bool, w: u32) 
     let what = format!(
         "{}-{}-{}-{}-{}-{w}",
         if other { "other" } else { "out" },
-        if stem == NAMES[0] { "short" } else { "long" },
+        ["short", "long", "french"][NAMES.iter().position(|n| *n == stem).unwrap()],
         if pixel { "pixel" } else { "normal" },
         if lang == Lang::Fr { "fr" } else { "en" },
         if light { "light" } else { "dark" },
@@ -113,7 +114,7 @@ fn check(stem: &str, other: bool, lang: Lang, pixel: bool, light: bool, w: u32) 
     set_pixel(pixel);
     set_lang(lang);
     let (file, cause) = a.failing_save().unwrap_or_else(|| panic!("{what}: nothing said"));
-    assert_eq!(cause, if other { "not its card" } else { "card removed" }, "{what}");
+    assert_eq!(cause, if other { "wrong card" } else { "card removed" }, "{what}");
     assert_ne!((lang, tr(cause).as_ref()), (Lang::Fr, cause), "{what}: still in English");
     // The cause and a short name are whole; a long name gives way, never the cause.
     let colon = if lang == Lang::Fr { " :" } else { ":" };
@@ -121,7 +122,10 @@ fn check(stem: &str, other: bool, lang: Lang, pixel: bool, light: bool, w: u32) 
     let font = label_font().unwrap();
     let line = lettering::fit_verbatim(font, &said, f32::MAX, 1, LINE_PX, LINE_PX);
     let whole = lettering::width(font, &line, &line.lines[0]);
-    assert_eq!(whole <= ROOM, stem == NAMES[0], "{what}: {whole} px");
+    // The French one is whole or not with the cause.
+    if stem != NAMES[2] {
+        assert_eq!(whole <= ROOM, stem == NAMES[0], "{what}: {whole} px");
+    }
     let face = alarm_face(Toast::CardUnwritable, Some((&file, cause)));
     let (left, right) = ink(&face);
     assert!(right - left <= ROOM + 4.0, "{what}: {left} to {right}");
@@ -160,7 +164,7 @@ fn the_alarm_says_whole_that_the_card_is_not_the_one() {
     for lang in [Lang::Fr, Lang::En] {
         for pixel in [false, true] {
             for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {
-                for (stem, other) in [(NAMES[0], false), (NAMES[0], true), (NAMES[1], false), (NAMES[1], true)] {
+                for (stem, other) in NAMES.iter().flat_map(|n| [(*n, false), (*n, true)]) {
                     check(stem, other, lang, pixel, light, w);
                 }
             }

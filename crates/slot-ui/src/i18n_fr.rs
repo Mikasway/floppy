@@ -501,7 +501,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("read only", "lecture seule"),
     ("card error", "erreur carte"),
     ("card removed", "carte retirée"),
-    ("not its card", "ce n'est pas sa carte"),
+    ("wrong card", "pas sa carte"),
     ("A file is missing", "Il manque un fichier"),
     ("This file can't be read", "Fichier illisible"),
     ("BaseOS is too old", "BaseOS est trop ancien"),

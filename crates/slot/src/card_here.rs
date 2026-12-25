@@ -14,8 +14,10 @@ pub(crate) const CARD_ID: &str = "Config/card-id.txt";
 pub enum Away {
     /// No card: the folder it was on may still take writes.
     Out,
-    /// Another card, or one that no longer says which it is.
+    /// It says that it is another one.
     Another,
+    /// It says nothing that reads: another one, or the first with its identity lost.
+    Nameless,
     /// Which card it is cannot be read: it may be for a moment.
     Unknown(Error),
 }
@@ -25,9 +27,16 @@ impl Away {
     pub fn cause(&self) -> &'static str {
         match self {
             Away::Out => "card removed",
-            Away::Another => "not its card",
+            Away::Another | Away::Nameless => "wrong card",
             Away::Unknown(_) => "card error",
         }
+    }
+}
+
+impl Away {
+    /// The first card may be in all the same, and is not known by its identity any more.
+    pub fn tells_nothing(&self) -> bool {
+        matches!(self, Away::Nameless | Away::Unknown(_))
     }
 }
 
@@ -36,6 +45,7 @@ impl std::fmt::Display for Away {
         match self {
             Away::Out => f.write_str("the card is out"),
             Away::Another => f.write_str("another card is in"),
+            Away::Nameless => f.write_str("the card has no identity"),
             Away::Unknown(e) => write!(f, "{CARD_ID}: {e}"),
         }
     }
@@ -78,7 +88,8 @@ impl Here {
         };
         match read_id(&self.root) {
             Ok(Some(there)) if there == *id => Ok(()),
-            Ok(_) => Err(Away::Another),
+            Ok(Some(_)) => Err(Away::Another),
+            Ok(None) => Err(Away::Nameless),
             Err(e) => Err(Away::Unknown(e)),
         }
     }
@@ -133,6 +144,7 @@ mod tests {
     use crate::card_log::CardWrites;
     use crate::held_saves::{HeldSaves, Job, Resume};
     use crate::persist;
+    use crate::save_shelter::{Kept, Kind, Shelter};
 
     const GBA: Platform = Platform::Gba;
 
@@ -169,9 +181,12 @@ mod tests {
             // The game is put in: it starts from what the card has.
             let core = Core::Mgba;
             assert_eq!(c.held.sav(GBA, "Emerald", &c.card), None);
-            c.held.saw(GBA, "Emerald", Some(&[1; 32]));
+            let there = persist::read_sav(&c.root(), GBA, "Emerald").unwrap();
+            c.held.saw(GBA, "Emerald", there.as_deref());
             assert_eq!(c.held.resume(GBA, core, "Emerald", &c.card), None);
-            c.held.read_resume(&c.root(), GBA, core, "Emerald", Ok(()), &c.card);
+            if persist::read_resume(&c.root(), GBA, core, "Emerald").unwrap().is_some() {
+                c.held.read_resume(&c.root(), GBA, core, "Emerald", Ok(()), &c.card);
+            }
             c
         }
 
@@ -278,7 +293,7 @@ mod tests {
         fn cause(self) -> &'static str {
             match self {
                 Id::Unreadable => "card error",
-                _ => "not its card",
+                _ => "wrong card",
             }
         }
     }
@@ -402,7 +417,7 @@ mod tests {
         // Another in between changes nothing to that.
         c.swap(Id::Own);
         assert!(!c.play(5, 6));
-        assert_eq!(c.cause(), "not its card");
+        assert_eq!(c.cause(), "wrong card");
         c.put_back("first");
         c.all_landed(5, 6);
     }
@@ -482,7 +497,325 @@ mod tests {
         assert_eq!(c.on_card(), (Some(5), Some(6)));
     }
 
-    /// Asked as something is written or tried again, never by what is asked at each frame.
+    /// How the card loses its identity while a game is played.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Loss {
+        Erased,
+        Damaged,
+        Unreadable,
+    }
+
+    impl Loss {
+        const ALL: [Loss; 3] = [Loss::Erased, Loss::Damaged, Loss::Unreadable];
+
+        fn hits(self, root: &Path) {
+            let id = root.join(CARD_ID);
+            std::fs::remove_file(&id).unwrap();
+            match self {
+                Loss::Erased => {}
+                Loss::Damaged => std::fs::write(id, b"\0\xffz").unwrap(),
+                Loss::Unreadable => std::fs::create_dir(id).unwrap(),
+            }
+        }
+    }
+
+    /// What the card has of the game as it is put in: a save and a resume state, that state
+    /// alone, or nothing.
+    const HAD: [(bool, bool); 3] = [(true, true), (false, true), (false, false)];
+    /// What the game then gives: a save, a resume state, or both.
+    const GIVES: [(bool, bool); 3] = [(true, false), (false, true), (true, true)];
+
+    fn grid(mut each: impl FnMut(&str, Loss, (bool, bool), (bool, bool))) {
+        for loss in Loss::ALL {
+            for had in HAD {
+                for gives in GIVES {
+                    each(&format!("{loss:?}, had {had:?}, gives {gives:?}"), loss, had, gives);
+                }
+            }
+        }
+    }
+
+    /// A game played on after its own card lost its identity: all of it is held.
+    fn lost(what: &str, loss: Loss, had: (bool, bool), gives: (bool, bool)) -> Console {
+        let c = Console::starting(
+            |root| {
+                let state = crate::root::saves_dir(root).join("GBA/Emerald.sav");
+                if !had.0 {
+                    std::fs::remove_file(state).unwrap();
+                }
+                if !had.1 {
+                    std::fs::remove_dir_all(root.join("States")).unwrap();
+                }
+            },
+            true,
+        );
+        loss.hits(&c.root());
+        let before = c.on_card();
+        for turn in [3, 5] {
+            let resume = match gives.1 {
+                true => Resume::Write(vec![turn + 1; 64]),
+                false => Resume::Keep,
+            };
+            let job = c.job(gives.0.then(|| vec![turn; 32]), resume);
+            assert!(!c.held.write(job, &c.card).ok, "{what}: setup");
+        }
+        assert!(!c.held.exposed(), "{what}: nowhere but in memory");
+        assert_eq!(c.on_card(), before, "{what}: setup");
+        c
+    }
+
+    impl Console {
+        fn restart(&mut self) {
+            (self.held, self.card) = Default::default();
+            self.held.open_shelter(&self.place(true), &self.root(), &self.card);
+        }
+
+        /// All that is said, in turn.
+        fn said(&self) -> Vec<(Option<String>, &'static str)> {
+            let next = || {
+                let missing = self.held.missing()?;
+                self.held.let_go_missing();
+                Some((missing.file, missing.cause))
+            };
+            std::iter::from_fn(next).collect()
+        }
+
+        /// The first byte of each copy in `Backups/saves`, saves then resume states.
+        fn copies(&self) -> (Vec<u8>, Vec<u8>) {
+            let mut out = (Vec::new(), Vec::new());
+            for (path, bytes) in all(&self.root()) {
+                let path = path.to_string_lossy().replace('\\', "/");
+                match path.contains("/Backups/saves/") {
+                    true if path.contains("/States/") => out.1.push(bytes[0]),
+                    true => out.0.push(bytes[0]),
+                    false => {}
+                }
+            }
+            out
+        }
+    }
+
+    fn in_backups() -> Vec<(Option<String>, &'static str)> {
+        vec![(Some("Emerald.sav".into()), "in Backups/saves")]
+    }
+
+    /// Its own card, whose identity went while the game was on: all that was held is on it at
+    /// the next start, and stays there at those after.
+    #[test]
+    fn a_card_that_lost_its_identity_gets_its_own_at_the_next_start() {
+        grid(|what, loss, had, gives| {
+            let mut c = lost(what, loss, had, gives);
+            for start in 1..=3 {
+                c.restart();
+                let (sav, state) = c.on_card();
+                if gives.0 {
+                    assert_eq!(sav, Some(5), "{what}, start {start}: the save");
+                }
+                if gives.1 {
+                    assert_eq!(state, Some(6), "{what}, start {start}: the resume state");
+                }
+                assert!(c.held.is_empty() && !c.card.failing(), "{what}, start {start}");
+                assert_eq!(c.said(), [], "{what}, start {start}");
+                assert_eq!(c.sheltered(), 0, "{what}, start {start}: still in the console");
+            }
+            // The game goes on from there, and nothing comes back over it.
+            assert!(c.play(7, 8), "{what}");
+            c.restart();
+            assert_eq!(c.on_card(), (Some(7), Some(8)), "{what}");
+            assert_eq!(c.said(), [], "{what}");
+        });
+    }
+
+    /// The card's save is another by then: that one stays, and what was held is in `Backups`,
+    /// said once.
+    #[test]
+    fn what_another_save_contests_goes_to_backups_and_is_said() {
+        grid(|what, loss, had, gives| {
+            let mut c = lost(what, loss, had, gives);
+            persist::write_sav(&c.root(), GBA, "Emerald", &[9; 32]).unwrap();
+            let state = c.on_card().1;
+            c.restart();
+            assert_eq!(c.on_card(), (Some(9), state), "{what}");
+            let of = |given: bool, byte: u8| Vec::from_iter(given.then_some(byte));
+            assert_eq!(c.copies(), (of(gives.0, 5), of(gives.1, 6)), "{what}");
+            assert_eq!(c.said(), in_backups(), "{what}");
+            c.restart();
+            assert_eq!(c.on_card(), (Some(9), state), "{what}");
+            assert_eq!(c.said(), [], "{what}: said again");
+        });
+    }
+
+    /// No room for that copy: it is said as it is, and made once there is some.
+    #[test]
+    fn a_copy_the_card_refuses_is_made_at_a_later_start() {
+        grid(|what, loss, had, gives| {
+            let mut c = lost(what, loss, had, gives);
+            persist::write_sav(&c.root(), GBA, "Emerald", &[9; 32]).unwrap();
+            let backups = c.root().join("Backups");
+            std::fs::write(&backups, b"").unwrap();
+            for start in 1..=2 {
+                c.restart();
+                let said = vec![(Some("Emerald.sav".into()), "card error")];
+                assert_eq!(c.said(), said, "{what}, start {start}");
+            }
+            std::fs::remove_file(&backups).unwrap();
+            c.restart();
+            let of = |given: bool, byte: u8| Vec::from_iter(given.then_some(byte));
+            assert_eq!(c.copies(), (of(gives.0, 5), of(gives.1, 6)), "{what}");
+            assert_eq!(c.said(), in_backups(), "{what}");
+        });
+    }
+
+    /// Refused by a full card that said which it was, then a card never seen is put in: that
+    /// one has no save of the game, and is not given the first one's.
+    #[test]
+    fn a_new_card_does_not_pass_for_one_that_lost_its_identity() {
+        let c = Console::starting(
+            |root| std::fs::remove_dir_all(root.join("Saves/GBA")).unwrap(),
+            true,
+        );
+        // No folder can be made there.
+        std::fs::write(c.root().join("Saves/GBA"), b"").unwrap();
+        assert!(!c.held.write(c.job(Some(vec![5; 32]), Resume::Keep), &c.card).ok);
+        let mut c = c;
+        c.pull_out("first");
+        c.insert_new();
+        c.restart();
+        assert_eq!(c.on_card().0, None);
+        assert_eq!(c.copies().0, [5]);
+        assert_eq!(c.said(), in_backups());
+        c.put_back("first");
+        std::fs::remove_file(c.root().join("Saves/GBA")).unwrap();
+        c.restart();
+        assert_eq!(c.on_card().0, Some(5), "its own card");
+    }
+
+    /// Two cards lost theirs in the same game's first hours: neither is given the other's.
+    #[test]
+    fn two_cards_first_saves_are_both_copied_and_none_is_picked() {
+        // The other's save, or the resume state of another save: the two do not go together.
+        let others = [(Kind::Sav, (true, true)), (Kind::Resume(Core::Mgba), (true, false))];
+        for (loss, (kind, gives)) in Loss::ALL.into_iter().flat_map(|l| others.map(|o| (l, o))) {
+            let mut c = lost("two", loss, (false, false), gives);
+            // The same, kept for a third card.
+            let third = tempfile::tempdir().unwrap();
+            crate::root::ensure(third.path());
+            std::fs::write(third.path().join(CARD_ID), [b'c'; 32]).unwrap();
+            let place = Place::sound(c.d.path().join("slot-saves"));
+            let (mut shelter, _) = Shelter::open(&place, third.path());
+            let first = Kept { was: Some(None), lost_id: true, ..kept(kind, 7) };
+            assert_eq!(shelter.keep(&[first]), [true]);
+            c.restart();
+            assert_eq!(c.on_card(), (None, None), "{loss:?}, {kind:?}");
+            let (mut saves, states) = c.copies();
+            saves.sort();
+            let both = match kind {
+                Kind::Sav => (vec![5, 7], vec![6]),
+                _ => (vec![5], vec![7]),
+            };
+            assert_eq!((saves, states), both, "{loss:?}, {kind:?}");
+            assert_eq!(c.said(), in_backups(), "{loss:?}");
+        }
+    }
+
+    fn kept(kind: Kind, byte: u8) -> Kept {
+        Kept {
+            kind,
+            platform: GBA,
+            stem: "Emerald".into(),
+            was: None,
+            ahead: Vec::new(),
+            over: None,
+            lost_id: false,
+            bytes: std::sync::Arc::new(vec![byte; 32]),
+        }
+    }
+
+    /// What had given way to the card's own still gets its copy, once.
+    #[test]
+    fn a_copy_that_was_owed_is_made_once_whatever_becomes_of_the_identity() {
+        for loss in Loss::ALL {
+            let mut c = Console::new();
+            let (mut shelter, _) = Shelter::open(&c.place(true), &c.root());
+            let was = Some(Some(crate::save_shelter::print(&[1; 32])));
+            let aside = Kept { was, ..kept(Kind::Aside, 7) };
+            assert_eq!(shelter.keep(&[aside]), [true]);
+            loss.hits(&c.root());
+            c.restart();
+            assert_eq!(c.on_card(), (Some(1), Some(2)), "{loss:?}");
+            assert_eq!(c.copies().0, [7], "{loss:?}");
+            assert_eq!(c.said(), in_backups(), "{loss:?}");
+            c.restart();
+            assert_eq!(c.copies().0, [7], "{loss:?}");
+            assert_eq!(c.said(), [], "{loss:?}: said again");
+        }
+    }
+
+    /// The copy in the console goes once the card has the save, and only from the word of that
+    /// very card.
+    #[test]
+    fn a_kept_copy_stays_when_the_card_is_no_longer_the_same() {
+        for id in Id::ALL {
+            let c = Console::new();
+            let place = c.place(true);
+            let (mut shelter, _) = Shelter::open(&place, &c.root());
+            assert_eq!(shelter.keep(&[kept(Kind::Sav, 7)]), [true]);
+            c.swap(id);
+            assert!(shelter.keep(&[]).is_empty());
+            assert_eq!(c.sheltered(), 1, "{id:?}: let go on the word of another card");
+            c.put_back("first");
+            let (mut shelter, _) = Shelter::open(&place, &c.root());
+            shelter.keep(&[]);
+            assert_eq!(c.sheltered(), 0, "{id:?}");
+        }
+    }
+
+    /// Neither the copy made as a link begins, nor the old ones that go for it.
+    #[test]
+    fn a_link_leaves_another_card_as_it_is() {
+        for id in Id::ALL {
+            for sav in [None, Some(vec![5; 32])] {
+                let c = Console::new();
+                c.swap(id);
+                for day in 1..=20 {
+                    let dir = format!("Backups/link/2020-01-{day:02}/Saves/GBA");
+                    let dir = c.root().join(dir);
+                    std::fs::create_dir_all(&dir).unwrap();
+                    std::fs::write(dir.join("Emerald.sav"), [day; 32]).unwrap();
+                }
+                let before = all(&c.root());
+                let job = c.job(sav, Resume::Keep);
+                assert_eq!(crate::link_save::begin(job, &c.held, &c.card), None, "{id:?}");
+                assert!(all(&c.root()) == before, "{id:?}: the other card was written");
+            }
+        }
+        let c = Console::new();
+        let job = c.job(Some(vec![5; 32]), Resume::Keep);
+        assert_eq!(crate::link_save::begin(job, &c.held, &c.card), Some(vec![5; 32]));
+        assert!(c.root().join("Backups/link").is_dir(), "no copy on its own card");
+    }
+
+    #[test]
+    fn a_refused_resume_state_is_moved_on_its_own_card_only() {
+        let retire = |c: &Console| {
+            let stamp = "2026-12-25 12.00.00";
+            c.held.retire_resume(&c.root(), GBA, Core::Mgba, "Emerald", stamp)
+        };
+        for id in Id::ALL {
+            let c = Console::new();
+            c.swap(id);
+            let before = all(&c.root());
+            assert!(retire(&c).is_err(), "{id:?}");
+            assert!(all(&c.root()) == before, "{id:?}: the other card was written");
+        }
+        let c = Console::new();
+        let to = retire(&c).unwrap().expect("nothing was moved");
+        assert_eq!(std::fs::read(to).unwrap(), [2; 64]);
+        assert_eq!(c.on_card(), (Some(1), None));
+    }
+
+    /// Asked as something is written or tried again, never by what is asked at each frame,
+    /// whatever is held or did not read by then.
     #[test]
     fn the_card_is_asked_which_it_is_only_to_write() {
         let c = Console::new();
@@ -491,19 +824,23 @@ mod tests {
             what();
             ASKED.get()
         };
-        let idle = asked(&|| {
+        let each_frame = || {
             c.held.failing();
             c.held.exposed();
             c.held.unread();
             c.held.missing();
-            c.held.retry(&c.card);
-        });
-        assert_eq!(idle, 0);
+            c.held.is_empty();
+        };
+        assert_eq!(asked(&each_frame), 0);
+        assert_eq!(asked(&|| assert!(c.held.retry(&c.card))), 0, "nothing to write");
         let write = asked(&|| assert!(c.play(3, 4)));
         c.swap(Id::Own);
         let refused = asked(&|| assert!(!c.play(5, 6)));
         let again = asked(&|| assert!(!c.held.retry(&c.card)));
-        println!("asked: a write {write}, one refused {refused}, tried again {again}");
-        assert!(write <= 4 && refused <= 16 && again <= 16);
+        assert_eq!((write, refused, again), (2, 6, 7));
+        let e = std::io::Error::other("no answer");
+        c.held.read_sav(&c.root(), GBA, "Ruby", Err(&e), &c.card);
+        assert!(!c.held.is_empty() && c.held.unread(), "setup");
+        assert_eq!(asked(&each_frame), 0, "with something held, and something unread");
     }
 }
