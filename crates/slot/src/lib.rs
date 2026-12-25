@@ -93,6 +93,7 @@ pub mod save_shelter;
 pub mod screen;
 pub mod server;
 pub mod session;
+mod shelf_draw;
 pub mod shot_loader;
 pub mod shot_writer;
 pub mod state_writer;
