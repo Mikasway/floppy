@@ -738,7 +738,9 @@ pub struct App {
     shelf_at: usize,
     orphaned: Vec<TexId>,
     play_held: Option<Millis>,
-    draw_held: Option<Millis>,
+    /// B is down, and since when: known at the first tick after the press. The press itself is
+    /// read with the clock of the frame before, which can be a second old.
+    draw_held: Option<Option<Millis>>,
     held_dir: Option<(Btn, Millis, usize)>,
     refusal: Option<Refusal>,
     refused_from: Option<f32>,
@@ -6965,7 +6967,7 @@ impl App {
                     self.draw_held = None;
                 }
                 Action::GbaDown(Btn::B) => {
-                    self.draw_held = (!self.b_has_an_action()).then_some(now);
+                    self.draw_held = (!self.b_has_an_action()).then_some(None);
                 }
                 Action::GbaUp(Btn::B) => self.draw_held = None,
                 Action::GbaUp(Btn::A) => {
@@ -11052,19 +11054,27 @@ impl App {
     }
 
     /// The player's own binding answers B alone. The first button of a two-button shortcut
-    /// needs no word here: the gestures keep it back until its release.
+    /// needs no word here: the gestures keep it back until its release. An action kid mode takes
+    /// away counts too: B stays what the parent made it, and does nothing.
     fn b_has_an_action(&self) -> bool {
-        self.binding_table().entries().iter().any(|e| {
+        let table = crate::input::Table::new(&self.controls, &self.shortcuts, &self.carousel);
+        table.entries().iter().any(|e| {
             e.contexts.has(slot_input::Context::Shelf)
                 && e.chord.modifier.is_none()
                 && e.chord.button == Btn::B
         })
     }
 
+    pub(crate) fn drop_draw_hold(&mut self) {
+        self.draw_held = None;
+    }
+
     fn draw_hold(&mut self) {
-        let Some(at) = self.draw_held else {
+        let now = self.now();
+        let Some(held) = &mut self.draw_held else {
             return;
         };
+        let at = *held.get_or_insert(now);
         let bare = self.idle_on_shelf()
             && self.invite.is_none()
             && self.input_context() == slot_input::Context::Shelf;
@@ -11072,7 +11082,7 @@ impl App {
             self.draw_held = None;
             return;
         }
-        if self.now().saturating_sub(at) >= PLAY_HOLD_MS {
+        if now.saturating_sub(at) >= PLAY_HOLD_MS {
             self.draw_held = None;
             self.draw_a_game();
         }

@@ -157,6 +157,35 @@ fn a_short_press_of_b_does_nothing() {
     }
 }
 
+/// The press is read once the long frame is over, and the whole frame is counted after it.
+#[test]
+fn a_long_frame_before_a_short_press_is_not_part_of_it() {
+    for dt in [0.6, 1.0] {
+        let d = tmp_root_with_carts(&["Amber", "Birch"]);
+        let mut a = boot(d.path());
+        a.apply(Action::GbaDown(Btn::B));
+        a.update(dt);
+        assert_eq!(stem(&a), "Amber", "drawn by a frame of {dt} s");
+        a.apply(Action::GbaUp(Btn::B));
+        run(&mut a, 1000);
+        assert_eq!(stem(&a), "Amber", "drawn after a frame of {dt} s");
+    }
+}
+
+#[test]
+fn b_really_held_after_a_long_frame_still_draws() {
+    for dt in [0.6, 1.0] {
+        let d = tmp_root_with_carts(&["Amber", "Birch"]);
+        let mut a = boot(d.path());
+        a.apply(Action::GbaDown(Btn::B));
+        a.update(dt);
+        run(&mut a, 490);
+        assert_eq!(stem(&a), "Amber", "drawn too soon after a frame of {dt} s");
+        run(&mut a, 20);
+        assert_eq!(stem(&a), "Birch", "nothing was drawn after a frame of {dt} s");
+    }
+}
+
 #[test]
 fn a_press_draws_once_and_the_next_one_draws_again() {
     let d = tmp_root_with_carts(&MANY);
@@ -553,5 +582,59 @@ fn in_kid_mode_the_draw_stays_on_the_shelf_the_kid_sees() {
         }
         assert!(on_shelf(&a) && a.kid_locked());
         assert!(a.quick_menu().is_none() && a.edit().is_none() && a.core_picker().is_none());
+    }
+}
+
+#[test]
+fn in_kid_mode_with_nothing_on_the_kids_shelf_a_hidden_game_is_still_never_drawn() {
+    let d = tmp_root_with_carts(&["Amber", "Birch", "Cedar"]);
+    write_gb_cart(&d, "Dune", "DUNE");
+    let mut hidden = Visibility::default();
+    hidden.set_game(&gba("Cedar"), true);
+    let dune = Recent {
+        platform: Platform::Gb,
+        stem: "Dune".into(),
+    };
+    hidden.set_game(&dune, true);
+    hidden.save(d.path()).unwrap();
+    let state = SlotState {
+        kid_mode: KidMode::OneShelf,
+        kid_shelf: "gb".into(),
+        ..SlotState::default()
+    };
+    let mut a = boot_with(d.path(), state);
+    assert!(a.kid_locked());
+    assert_eq!(stem(&a), "Amber", "every game still shown is on the shelf");
+    for want in ["Birch", "Amber", "Birch", "Amber", "Birch", "Amber"] {
+        hold(&mut a, Btn::B, 600);
+        assert_eq!(stem(&a), want);
+    }
+    assert!(a.kid_locked());
+}
+
+#[test]
+fn in_kid_mode_b_given_to_an_action_by_the_parent_draws_nothing() {
+    for mode in [KidMode::OneShelf, KidMode::Shelves] {
+        for favorite in [true, false] {
+            let d = tmp_root_with_carts(&["Amber", "Birch"]);
+            if favorite {
+                let mut keys = CarouselKeys::default();
+                keys.set(CarouselAction::Favorite, Binding::plain(Device::B));
+                write_carousel(d.path(), &keys).unwrap();
+            } else {
+                let mut keys = ShortcutKeys::default();
+                keys.set(Shortcut::BrightnessUp, Binding::plain(Device::B));
+                write_shortcuts(d.path(), &keys).unwrap();
+            }
+            let state = SlotState {
+                kid_mode: mode,
+                kid_shelf: "gba".into(),
+                ..SlotState::default()
+            };
+            let mut a = boot_with(d.path(), state);
+            assert!(a.kid_locked());
+            hold(&mut a, Btn::B, 1000);
+            assert_eq!(stem(&a), "Amber", "{mode:?}, favorite {favorite}");
+        }
     }
 }
