@@ -572,6 +572,161 @@ fn a_refused_mark_outlives_a_game_deleted_without_its_data() {
     assert_eq!(list, format!("gba/{stem}\n"), "as a mark the card took does");
 }
 
+#[test]
+fn a_mark_that_waits_is_not_for_the_next_game_of_that_name() {
+    const TAKE_ITS_NAME: &str = "POST /api/games/GBA/0/rename?name={game}&rom=Fusion.gba";
+    for when in [Room::BeforeThePage, Room::AfterThePage] {
+        // Put on the first game of that name: the second has none.
+        let (_, _, list) = refused_then_asked(false, &[PURGE, TAKE_ITS_NAME], false, when);
+        assert_eq!(list, "", "{when:?}");
+    }
+    // Taken off the first: the second keeps its own.
+    for gone in [PURGE, DELETE] {
+        let asked = [gone, TAKE_ITS_NAME];
+        let (_, stem, list) = refused_then_asked(true, &asked, false, Room::BeforeThePage);
+        assert_eq!(list, format!("gba/{stem}\n"), "{gone}");
+    }
+}
+
+#[test]
+fn a_mark_that_waits_stays_when_the_page_works_on_another_game() {
+    let cases = [
+        ("DELETE /api/games/GBA/1?purge=true&rom=Fusion.gba", ["gba/Emerald\n", ""]),
+        ("POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba", ["gba/Emerald\n", "gba/Zeta\n"]),
+        // The page of the files moves no mark.
+        ("DELETE /api/roms/GBA/{game}", ["gba/Emerald\n", "gba/Fusion\n"]),
+    ];
+    for (asked, left) in cases {
+        for (marked, left) in [false, true].into_iter().zip(left) {
+            let (_, _, list) = refused_then_asked(marked, &[asked], false, Room::BeforeThePage);
+            assert_eq!(list, left, "{asked}, marked: {marked}");
+        }
+    }
+}
+
+/// The bag only joins its lists to the card's: what the player took off by hand stays off.
+#[test]
+fn a_mark_taken_off_that_waits_stays_off_after_a_bag_that_has_it() {
+    let (d, mut a) = on_shelf_with_lists();
+    assert_eq!(a.selected_stem(), Some("Emerald"));
+    marked_while_refused(&d, &mut a, |a, room| {
+        a.set_server_net(net(&[free_port()]));
+        open(a);
+        paper(a);
+        room();
+        let list = "gba/Emerald\ngba/Late\n";
+        unpack_bag(a, &bag_of(&[("Config/finished.txt", list), ("Config/favorites.txt", list)]));
+        press(a, Btn::B);
+        until(a, |a| !a.server_open());
+    });
+    a.flush_state();
+    assert_eq!(on_card(&d, "finished.txt"), "gba/Fusion\ngba/Late\n");
+    assert_eq!(on_card(&d, "favorites.txt"), "gba/Fusion\ngba/Late\n");
+}
+
+/// The second game of the shelf, played then ejected.
+fn play(a: &mut App, stem: &str) {
+    let wait = |a: &mut App| (0..120).for_each(|_| a.update(1.0 / 60.0));
+    a.set_snapshot(common::StubSnapshot::boxed());
+    press(a, Btn::Right);
+    assert_eq!(a.selected_stem(), Some(stem));
+    a.apply(Action::Insert);
+    a.on_core_ready();
+    wait(a);
+    assert!(matches!(a.phase(), Phase::Playing { .. }));
+    a.apply(Action::Eject);
+    wait(a);
+    assert!(matches!(a.phase(), Phase::Shelf));
+    a.finish_writes();
+    // A game turns the Wi-Fi off.
+    common::connect(a);
+}
+
+/// Fusion played on a card that takes no settings, so no list after them, until the page is open,
+/// or closed (`late`): the recents once the page did `asked`.
+fn played_while_refused(asked: Option<&str>, late: bool) -> String {
+    let (d, mut a) = on_shelf_with_lists();
+    a.set_server_net(net(&[free_port()]));
+    let state = d.path().join("Config/slot.state");
+    let aside = d.path().join("Config/aside");
+    let room = || {
+        std::fs::remove_dir(&state).unwrap();
+        std::fs::rename(&aside, &state).unwrap();
+    };
+    a.flush_state();
+    std::fs::rename(&state, &aside).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    play(&mut a, "Fusion");
+    open(&mut a);
+    paper(&mut a);
+    assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES, "the card took the game played");
+    if !late {
+        room();
+    }
+    if let Some(line) = asked {
+        let answer = ask(&mut a, line, &[]);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    if late {
+        room();
+    }
+    a.set_wifi_off(true);
+    a.flush_state();
+    on_card(&d, "recents.txt")
+}
+
+#[test]
+fn a_game_played_that_the_card_refused_heads_the_recents_after_the_page() {
+    let cases = [
+        (None, "gba/Fusion\ngba/Emerald\n"),
+        (Some("DELETE /api/games/GBA/1?rom=Fusion.gba"), "gba/Fusion\ngba/Emerald\n"),
+        (Some("DELETE /api/games/GBA/1?purge=true&rom=Fusion.gba"), "gba/Emerald\n"),
+        (Some("POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba"), "gba/Zeta\ngba/Emerald\n"),
+        (Some("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba"), "gba/Fusion\n"),
+    ];
+    let got = cases.map(|(asked, _)| [false, true].map(|late| played_while_refused(asked, late)));
+    assert_eq!(got, cases.map(|(_, left)| [left; 2].map(String::from)));
+}
+
+/// A folder is in the place of the recents until the page is closed.
+#[test]
+fn a_game_played_that_the_card_still_refuses_when_the_page_closes_waits() {
+    let (d, mut a) = on_shelf_with_lists();
+    while_unreadable(&d, &["recents.txt"], || {
+        play(&mut a, "Fusion");
+        a_page(&mut a, || {});
+    });
+    assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES);
+    a.set_wifi_off(true);
+    a.flush_state();
+    assert_eq!(on_card(&d, "recents.txt"), "gba/Fusion\ngba/Emerald\n");
+}
+
+/// The lists the card took: as the page leaves them, and still so once it is closed.
+#[test]
+fn a_game_renamed_or_purged_by_the_page_is_so_in_the_three_lists() {
+    let cases = [
+        ("POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba", "gba/Zeta\ngba/Fusion\n"),
+        ("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba", "gba/Fusion\n"),
+    ];
+    for (line, left) in cases {
+        let (d, mut a) = on_shelf_with_lists();
+        a.set_server_net(net(&[free_port()]));
+        open(&mut a);
+        let answer = ask(&mut a, line, &[]);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        press(&mut a, Btn::B);
+        until(&mut a, |a| !a.server_open());
+        a.set_wifi_off(true);
+        a.flush_state();
+        for name in ["recents.txt", "favorites.txt", "finished.txt"] {
+            assert_eq!(on_card(&d, name), left, "{name}: {line}");
+        }
+    }
+}
+
 /// Both lists unreadable at the boot, then whole again, the picked game put in both: what the
 /// card has then.
 fn marked_after_a_short_boot() -> (TempDir, App, String) {
