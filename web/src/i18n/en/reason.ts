@@ -27,4 +27,7 @@ export default {
   copyNoRoom: 'there is not enough space on the card to keep a copy of the current file first',
   copyTooBig: 'the current file is too big to keep a copy of it first, nothing was replaced',
   copyFailed: 'the current file could not be copied first, nothing was replaced',
+  otherName: 'the card lists this file under another name, reload the page',
+  hiddenNotKept: 'the list of hidden games could not be read or saved, nothing was moved',
+  hiddenShows: 'a hidden game would become visible there, nothing was moved',
 }
