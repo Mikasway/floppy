@@ -435,11 +435,13 @@ mod tests {
         (0..20).for_each(|_| step(app));
     }
 
-    fn relabelled(label: &str) -> App {
-        App::new(vec![Cart {
-            label: Some(label.into()),
-            ..cart("G0000")
-        }])
+    /// `library(gba, 0)` once the first cart's label has come.
+    fn relabelled(gba: usize) -> App {
+        let named = |n: usize| Cart {
+            label: (n == 0).then(|| "new.png".into()),
+            ..cart(&format!("G{n:04}"))
+        };
+        App::new((0..gba).map(named).collect())
     }
 
     #[test]
@@ -543,7 +545,7 @@ mod tests {
         let (mut b, mut old) = (Bench::new(), library(1, 0));
         let key = missing(&old)[0];
         assert!(b.frame(&mut old));
-        let mut new = relabelled("new.png");
+        let mut new = relabelled(1);
         assert!(b.frame(&mut new), "a new label is waited for");
         b.outbox.send((key, face(), None)).unwrap();
         assert!(!b.frame(&mut new));
@@ -553,12 +555,81 @@ mod tests {
         assert!(missing(&new).is_empty());
     }
 
+    /// A late cart whose old label's face is still with a worker, on the shelf with its new label.
+    fn late_under_an_old_label(gba: usize, faces_held: bool) -> (Bench, App, Key) {
+        let (mut b, mut old, mut new) = (Bench::new(), library(gba, 0), relabelled(gba));
+        let key = missing(&old)[0];
+        if faces_held {
+            for app in [&mut old, &mut new] {
+                for n in 1..gba {
+                    app.set_cart_face(key.0, n, TexId::from_raw(1));
+                }
+            }
+        }
+        assert!(b.frame(&mut old));
+        b.faces.queue.0.lock().unwrap().jobs.pop_front();
+        assert_eq!(b.frame(&mut new), faces_held, "waited for unless its row is late too");
+        (b, new, key)
+    }
+
+    #[test]
+    fn a_late_cart_whose_old_face_lands_off_the_screen_is_waited_for_when_it_comes_back() {
+        let (mut b, mut app, key) = late_under_an_old_label(40, false);
+        jump(&mut app, right);
+        b.frame(&mut app);
+        b.outbox.send((key, face(), None)).unwrap();
+        b.frame(&mut app);
+        jump(&mut app, left);
+        let seen = missing(&app);
+        b.frame_building(&mut app, &seen);
+        assert!(missing(&app).is_empty(), "the row came in without its faces");
+    }
+
+    #[test]
+    fn a_late_cart_whose_old_face_lands_as_it_comes_back_is_waited_for() {
+        let (mut b, mut app, key) = late_under_an_old_label(40, false);
+        jump(&mut app, right);
+        b.frame(&mut app);
+        b.outbox.send((key, face(), None)).unwrap();
+        jump(&mut app, left);
+        let seen = missing(&app);
+        b.frame_building(&mut app, &seen);
+        assert!(missing(&app).is_empty(), "the row came in without its faces");
+    }
+
+    #[test]
+    fn a_late_cart_whose_old_face_lands_as_it_leaves_is_waited_for_when_it_comes_back() {
+        let (mut b, mut app, key) = late_under_an_old_label(22, true);
+        b.outbox.send((key, face(), None)).unwrap();
+        (0..11).for_each(|_| right(&mut app));
+        assert!(app.face_wants().is_empty(), "a face is asked for: {:?}", missing(&app));
+        b.frame(&mut app);
+        (0..11).for_each(|_| left(&mut app));
+        assert_eq!(missing(&app), [key]);
+        b.frame_building(&mut app, &[key]);
+        assert!(missing(&app).is_empty(), "the cart came in without its face");
+    }
+
+    #[test]
+    fn a_late_face_landing_while_another_row_is_waited_for_is_waited_for_after_a_reload() {
+        let (mut b, mut app) = (Bench::new(), library(40, 0));
+        let seen = missing(&app);
+        assert!(b.frame_building(&mut app, &seen[1..]));
+        (0..4).for_each(|_| right(&mut app));
+        let landing = [&seen[..1], &missing(&app)].concat();
+        b.frame_building(&mut app, &landing);
+        assert!(missing(&app).is_empty(), "the row came in without its faces");
+        let mut app = library(40, 0);
+        b.frame_building(&mut app, &seen);
+        assert!(missing(&app).is_empty(), "the reloaded row came in without its faces");
+    }
+
     #[test]
     fn a_frame_handed_the_face_of_the_old_label_waits_on_for_the_new_one() {
         let (mut b, mut old) = (Bench::new(), library(1, 0));
         let key = missing(&old)[0];
         assert!(b.frame(&mut old));
-        let mut new = relabelled("new.png");
+        let mut new = relabelled(1);
         b.frame_building(&mut new, &[key, key]);
         assert!(missing(&new).is_empty(), "the cart came in without its face");
     }
