@@ -522,6 +522,76 @@ fn no_room_is_asked_for_the_saves_that_are_left() {
     assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"mine");
 }
 
+/// Keeping its own saves is how a card nearly full takes a bag at all.
+#[test]
+fn a_card_with_room_for_what_it_lacks_takes_a_bag_when_it_keeps_its_saves() {
+    let (d, _) = card(&[(SAV, b"mine")]);
+    let s = start_on(d.path(), |_| Space {
+        total: 1 << 40,
+        free: RESERVE + (1 << 20),
+        largest: None,
+    });
+    let big = vec![7; 2 << 20];
+    let bag = zip_of(&[MANIFEST, (SAV, &big), ("Saves/GBA/Beta.sav", b"beta")]);
+    let (status, v) = call(&s, "POST /api/bag", &bag);
+    assert_eq!((status, &v["code"]), (507, &"no_room".into()), "{v}");
+    let (status, seen) = call(&s, "POST /api/bag?keep", &bag);
+    assert_eq!(status, 200, "{seen}");
+    // All of it is shown, and that not all of it can be taken.
+    assert_eq!(seen["saves_replaced"][0]["name"], "Alpha");
+    assert_eq!(
+        (&seen["saves_new"], &seen["room_for_all"]),
+        (&1.into(), &false.into())
+    );
+    // The other choice is refused before the first file, and this one is still open.
+    let (status, v) = apply(&s, &seen);
+    assert_eq!((status, &v["code"]), (507, &"no_room".into()), "{v}");
+    assert!(!d.path().join("Saves/GBA/Beta.sav").exists());
+    assert!(!d.path().join("Backups").exists());
+    let (status, done) = apply_keep(&s, &seen);
+    assert_eq!((status, &done["files"]), (200, &1.into()), "{done}");
+    assert_eq!(done["saves_kept"][0]["name"], "Alpha");
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"mine");
+    // Nor is it taken without room for what the card lacks.
+    let bag = zip_of(&[MANIFEST, ("Saves/GBA/Gamma.sav", &big)]);
+    let (status, v) = call(&s, "POST /api/bag?keep", &bag);
+    assert_eq!((status, &v["code"]), (507, &"no_room".into()), "{v}");
+    assert_eq!(
+        call(&s, "POST /api/bag?apply", b"").0,
+        409,
+        "it does not wait"
+    );
+}
+
+#[test]
+fn a_bag_there_is_room_for_says_so() {
+    let (_d, s) = card(&[(SAV, b"mine")]);
+    let bag = zip_of(&[MANIFEST, (SAV, b"old")]);
+    for line in ["POST /api/bag", "POST /api/bag?keep"] {
+        let (_, seen) = call(&s, line, &bag);
+        assert_eq!(seen["room_for_all"], true, "{line}");
+        assert_eq!(seen["saves_replaced"].as_array().unwrap().len(), 1);
+        assert_eq!(seen["saves_kept"], serde_json::json!([]));
+    }
+}
+
+/// From a card whose Floppy runs more consoles than this one: nothing shows them here.
+#[test]
+fn the_saves_of_a_console_unknown_here_have_no_game() {
+    let (_d, s) = card(&[]);
+    let bag = zip_of(&[
+        MANIFEST,
+        ("Saves/XYZ/Mario.sav", b"x"),
+        ("Saves/XYZ/folder/one.bin", b"x"),
+    ]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(
+        (&seen["saves_new"], &seen["saves_without_game"]),
+        (&2.into(), &1.into()),
+        "{seen}"
+    );
+}
+
 #[test]
 fn the_saves_whose_game_is_not_on_the_card_are_counted() {
     let (_d, s) = card(&[
