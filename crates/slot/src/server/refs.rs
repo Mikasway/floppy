@@ -6,6 +6,8 @@ use slot_store::{
     atomic_write, ini, read_slot_state, write_slot_state, Platform, CONFIG_DIR, GUIDE_SPOTS_FILE,
 };
 
+use super::game_settings::{self, Game};
+
 pub struct GuideMove<'a> {
     pub from: &'a str,
     pub to: &'a str,
@@ -20,6 +22,8 @@ pub fn carry(
 ) {
     lists(root, platform, stem, Some(new_stem));
     shells(root, stem, Some(new_stem));
+    let game = |stem| Game { platform, stem };
+    game_settings::carry(root, game(stem), game(new_stem));
     if let Some(g) = guide {
         guide_spot(root, platform, g.from, Some(g.to));
     }
@@ -28,6 +32,7 @@ pub fn carry(
 pub fn drop_all(root: &Path, platform: Platform, stem: &str, guide: Option<&str>) {
     lists(root, platform, stem, None);
     shells(root, stem, None);
+    game_settings::drop_all(root, Game { platform, stem });
     if let Some(g) = guide {
         guide_spot(root, platform, g, None);
     }

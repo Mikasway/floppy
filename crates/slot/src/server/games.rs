@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
-use slot_store::{listing, scan_platform, Cart, Core, Platform, StateRing};
+use slot_store::{
+    listing, scan_platform, Cart, Core, Platform, StateRing, CARD_PHOTO_SUFFIX, CHEATS_DIR,
+    SCREENSHOTS_DIR,
+};
 
 use super::files::same_inode;
 use super::paths::{card_name, resolve, Refused};
@@ -439,7 +442,21 @@ fn companions(root: &Path, index: &Index, cart: &Cart) -> Result<Vec<PathBuf>, R
     if let Some(guide) = index.guide(&cart.stem) {
         out.push(at(root, &["Guides", tag, guide])?);
     }
+    for (folder, name) in named_files(root, tag, &cart.stem) {
+        out.push(at(root, &[folder, tag, &name])?);
+    }
     Ok(out)
+}
+
+/// The game's cheats and its card photo, as the card spells them.
+fn named_files(root: &Path, tag: &str, stem: &str) -> Vec<(&'static str, String)> {
+    [(CHEATS_DIR, ".cht"), ("Labels", CARD_PHOTO_SUFFIX)]
+        .into_iter()
+        .filter_map(|(folder, ending)| {
+            let mut names = listing(&at(root, &[folder, tag]).ok()?);
+            Some((folder, names.remove(&format!("{stem}{ending}").to_lowercase())?))
+        })
+        .collect()
 }
 
 fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {
@@ -475,7 +492,7 @@ fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {
     ok()
 }
 
-fn forget_gift(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+pub(super) fn forget_gift(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
     if !root.join(crate::romm::GIFTS).is_file() {
         return;
     }
@@ -607,6 +624,16 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     let label = labels.get(&format!("{}.png", cart.stem).to_lowercase());
     if let Some(label) = label.filter(|name| !slot_store::is_card_photo(Path::new(name))) {
         plan_step(&mut plan, root, tag, &new_stem, "Labels", label)?;
+    }
+    for (folder, old) in named_files(root, tag, &cart.stem) {
+        let ending = if folder == CHEATS_DIR { ".cht" } else { CARD_PHOTO_SUFFIX };
+        let new = format!("{new_stem}{ending}");
+        card_name(&new)?;
+        plan.push((at(root, &[folder, tag, &old])?, at(root, &[folder, tag, &new])?));
+    }
+    let shots = root.join(SCREENSHOTS_DIR).join(tag).join(&cart.stem);
+    if shots.is_dir() {
+        plan.push((shots, at(root, &[SCREENSHOTS_DIR, tag, &new_stem])?));
     }
     let guide = index.guide(&cart.stem);
     let guide_to = match guide {

@@ -5,7 +5,8 @@ use std::path::Path;
 use crate::slot_state::{platform_key, recent_value, Recent};
 use crate::{atomic_write, Platform};
 
-const FILE: &str = "Config/visibility.txt";
+pub const VISIBILITY_FILE: &str = "Config/visibility.txt";
+const MAX_FILE: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Visibility {
@@ -15,8 +16,21 @@ pub struct Visibility {
 
 impl Visibility {
     pub fn load(root: &Path) -> Self {
+        Self::parse(&std::fs::read_to_string(root.join(VISIBILITY_FILE)).unwrap_or_default())
+    }
+
+    /// As [`load`](Self::load), but `None` when the file is there and does not read: what was
+    /// hidden is not shown for that.
+    pub fn reload(root: &Path) -> Option<Self> {
+        match crate::plain_file::read(&root.join(VISIBILITY_FILE), MAX_FILE) {
+            Ok(bytes) => String::from_utf8(bytes).ok().map(|text| Self::parse(&text)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Self::default()),
+            Err(_) => None,
+        }
+    }
+
+    fn parse(text: &str) -> Self {
         let mut visibility = Self::default();
-        let text = std::fs::read_to_string(root.join(FILE)).unwrap_or_default();
         for line in text.lines() {
             if let Some(game) = line.strip_prefix("game=").and_then(recent_value) {
                 visibility.set_game(&game, true);
@@ -36,7 +50,7 @@ impl Visibility {
         }
         lines.extend(self.shelves.iter().map(|name| format!("shelf={name}\n")));
         lines.sort_unstable();
-        atomic_write(&root.join(FILE), lines.concat().as_bytes())
+        atomic_write(&root.join(VISIBILITY_FILE), lines.concat().as_bytes())
     }
 
     pub fn game_hidden(&self, platform: Platform, stem: &str) -> bool {

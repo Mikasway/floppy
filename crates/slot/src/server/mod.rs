@@ -3,6 +3,7 @@ mod carts;
 mod copies;
 mod diagnostic;
 mod files;
+mod game_settings;
 mod games;
 mod gate;
 mod http;

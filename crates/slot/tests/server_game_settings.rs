@@ -276,8 +276,8 @@ fn a_rename_is_refused_over_other_screenshots() {
 }
 
 /// A file that does not read, or too long to be one of ours, is left as it is.
-fn left_alone(file: &str, damaged: &[u8]) {
-    let long = [damaged, &vec![b'\n'; 5 << 20]].concat();
+fn left_alone(file: &str, whole: &str, damaged: &[u8]) {
+    let long = [whole.as_bytes(), &vec![b'\n'; 5 << 20]].concat();
     for (ask, body) in [(RENAME, ""), (MOVE, TO_ZETA), (PURGE, "")] {
         for bytes in [damaged, &long] {
             let (d, server) = start();
@@ -291,20 +291,20 @@ fn left_alone(file: &str, damaged: &[u8]) {
 
 #[test]
 fn hidden_games_that_do_not_read_are_left_alone() {
-    left_alone(HIDDEN, b"game=gba/Alpha\ngame=gba/Pok\xe9mon\n");
+    left_alone(HIDDEN, "game=gba/Alpha\n", b"game=gba/Alpha\ngame=gba/Pok\xe9mon\n");
 }
 
 #[test]
 fn filters_that_do_not_read_are_left_alone() {
-    left_alone(SCREEN, br#"{"GBA":{"Alpha":["dot",""],"#);
+    left_alone(SCREEN, r#"{"GBA":{"Alpha":["dot",""]}}"#, br#"{"GBA":{"Alpha":["dot",""],"#);
 }
 
 #[test]
 fn cores_that_do_not_read_are_left_alone() {
-    left_alone(CORE, b"GBA/Alpha = gpsp\nGBA/Pok\xe9mon = mgba\n");
+    left_alone(CORE, "GBA/Alpha = gpsp\n", b"GBA/Alpha = gpsp\nGBA/Pok\xe9mon = mgba\n");
 }
 
 #[test]
 fn pictures_that_do_not_read_are_left_alone() {
-    left_alone(PICTURE, b"Alpha = stretch\nPok\xe9mon = stretch\n");
+    left_alone(PICTURE, "Alpha = stretch\n", b"Alpha = stretch\nPok\xe9mon = stretch\n");
 }
