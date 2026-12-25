@@ -165,6 +165,7 @@ const {
 const renamePromptOpen = ref(false)
 const deletePromptOpen = ref(false)
 const purge = ref(false)
+const deleting = ref(false)
 
 const renameTarget = computed(() => {
   if (selectedGameIds.size !== 1) return null
@@ -197,13 +198,23 @@ async function onRename(newName: string) {
   }
 }
 
+/** Stays while the games are deleted: closed, it would look called off. */
+function closeDelete() {
+  if (!deleting.value) deletePromptOpen.value = false
+}
+
 async function onDelete() {
+  if (deleting.value) return
+  deleting.value = true
+  // As they were when it was asked, for all the games.
+  const { tag } = props
+  const withSaves = purge.value
   const picked = games.value
     .filter(g => selectedGameIds.has(g.id))
     .sort((a, b) => b.id - a.id)
   try {
     for (const game of picked) {
-      await deleteGame({ tag: props.tag, id: game.id, rom: game.rom }, purge.value)
+      await deleteGame({ tag, id: game.id, rom: game.rom }, withSaves)
     }
     await reload()
   } catch (e) {
@@ -216,6 +227,7 @@ async function onDelete() {
     }
   } finally {
     refreshFree()
+    deleting.value = false
     deletePromptOpen.value = false
     purge.value = false
     endSelection()
@@ -324,15 +336,15 @@ onBeforeUnmount(() => {
   <div class="space-y-6">
     <input ref="fileInput" type="file" multiple class="hidden" @change="handleFiles" />
     <RenameDialog v-if="renamePromptOpen && renameTarget" :current-name="renameTarget.name" @close="renamePromptOpen = false" @rename="onRename" />
-    <Modal v-if="deletePromptOpen" :title="$t('platform.deleteTitle', { n: selectedCount }, selectedCount)" @close="deletePromptOpen = false">
+    <Modal v-if="deletePromptOpen" :title="$t('platform.deleteTitle', { n: selectedCount }, selectedCount)" @close="closeDelete">
       <p class="text-sm text-foreground/80">{{ $t('platform.deleteBody') }}</p>
       <label class="flex items-center gap-2.5 text-sm text-foreground/85 cursor-pointer">
-        <input v-model="purge" type="checkbox" class="h-4 w-4 accent-destructive" />
+        <input v-model="purge" type="checkbox" :disabled="deleting" class="h-4 w-4 accent-destructive" />
         {{ $t('game.deleteGamePurgeLabel') }}
       </label>
       <template #footer>
-        <Button variant="ghost" @click="deletePromptOpen = false">{{ $t('common.cancel') }}</Button>
-        <Button variant="destructive" @click="onDelete">{{ $t('common.delete') }}</Button>
+        <Button variant="ghost" :disabled="deleting" @click="closeDelete">{{ $t('common.cancel') }}</Button>
+        <Button variant="destructive" :disabled="deleting" @click="onDelete">{{ deleting ? $t('game.deleting') : $t('common.delete') }}</Button>
       </template>
     </Modal>
 
