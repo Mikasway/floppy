@@ -146,6 +146,8 @@ mod tests {
     use crate::persist;
     use crate::save_shelter::{Kept, Kind, Shelter};
 
+    mod two_faults;
+
     const GBA: Platform = Platform::Gba;
 
     thread_local! {

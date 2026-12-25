@@ -1,0 +1,201 @@
+//! The card's identity goes while a game is on, and something else goes wrong with it.
+
+use super::*;
+use crate::server::space::Space;
+
+const MGBA: Core = Core::Mgba;
+
+fn no_room(_: &Path) -> Space {
+    Space { total: 64 << 20, free: 1 << 20, largest: None }
+}
+
+/// What the shelter has against it.
+#[derive(Clone, Copy, Debug)]
+enum Shut {
+    InMemory,
+    Full,
+}
+
+impl Shut {
+    const ALL: [Shut; 2] = [Shut::InMemory, Shut::Full];
+
+    fn place(self, c: &Console) -> Place {
+        match self {
+            Shut::InMemory => c.place(false),
+            Shut::Full => Place { space: no_room, ..c.place(true) },
+        }
+    }
+}
+
+impl Console {
+    fn restart_at(&mut self, place: &Place) {
+        (self.held, self.card) = Default::default();
+        self.held.open_shelter(place, &self.root(), &self.card);
+    }
+
+    /// The game is put in, and starts from what the card has.
+    fn put_in(&self) {
+        let root = self.root();
+        assert_eq!(self.held.sav(GBA, "Emerald", &self.card), None);
+        let sav = persist::read_sav(&root, GBA, "Emerald").unwrap();
+        self.held.saw(GBA, "Emerald", sav.as_deref());
+        assert_eq!(self.held.resume(GBA, MGBA, "Emerald", &self.card), None);
+        let state = persist::read_resume(&root, GBA, MGBA, "Emerald").unwrap();
+        if state.is_some() {
+            self.held.read_resume(&root, GBA, MGBA, "Emerald", Ok(()), &self.card);
+        }
+    }
+
+    fn state(&self, byte: u8) -> bool {
+        self.held.write(self.job(None, Resume::Write(vec![byte; 64])), &self.card).ok
+    }
+
+    /// Without an identity, a save and its resume state, then another save alone; its identity
+    /// back before the next start, or not.
+    fn save_alone(&mut self, place: &Place, back: bool) {
+        self.restart_at(place);
+        self.put_in();
+        let (id, away) = (self.root().join(CARD_ID), self.d.path().join("id"));
+        std::fs::rename(&id, &away).unwrap();
+        self.play(3, 4);
+        self.held.write(self.job(Some(vec![5; 32]), Resume::Keep), &self.card);
+        assert!(!self.held.exposed(), "nowhere but in memory");
+        if back {
+            std::fs::rename(&away, &id).unwrap();
+            self.held.retry(&self.card);
+            assert_eq!(self.on_card().0, Some(5), "with slot on");
+            assert_ne!(self.on_card().1, Some(4), "with slot on");
+        }
+        self.restart_at(place);
+    }
+
+    /// No room for a resume state on the card, or some again.
+    fn states_blocked(&self, blocked: bool) {
+        let dir = self.root().join("States");
+        match blocked {
+            true => {
+                std::fs::remove_dir_all(&dir).unwrap();
+                std::fs::write(&dir, b"").unwrap();
+            }
+            false => std::fs::remove_file(&dir).unwrap(),
+        }
+    }
+}
+
+fn without(sav: bool, state: bool) -> impl FnOnce(&Path) {
+    move |root| {
+        if sav {
+            std::fs::remove_file(root.join("Saves/GBA/Emerald.sav")).unwrap();
+        }
+        if state {
+            std::fs::remove_dir_all(root.join("States")).unwrap();
+        }
+    }
+}
+
+fn give_an_identity(root: &Path) {
+    let id = root.join(CARD_ID);
+    let _ = std::fs::remove_dir(&id);
+    std::fs::write(id, [b'a'; 32]).unwrap();
+}
+
+/// Taken back but refused again, then a newer one reaches the card: the older one is over.
+#[test]
+fn an_older_state_does_not_come_back_over_the_newer_one() {
+    for no_sav in [false, true] {
+        for read_again in [false, true] {
+            let what = format!("no save {no_sav}, identity back {read_again}");
+            let mut c = Console::starting(
+                |root| {
+                    give_an_identity(root);
+                    without(no_sav, true)(root);
+                },
+                true,
+            );
+            Loss::Unreadable.hits(&c.root());
+            assert!(!c.state(6), "{what}: setup");
+            std::fs::create_dir_all(c.root().join("States")).unwrap();
+            c.states_blocked(true);
+            c.restart();
+            assert!(!c.held.is_empty(), "{what}: setup, the card took it");
+            assert!(!c.state(7), "{what}: setup");
+            c.states_blocked(false);
+            assert!(c.held.retry(&c.card), "{what}");
+            assert_eq!(c.on_card().1, Some(7), "{what}: setup");
+            assert_eq!(c.sheltered(), 0, "{what}: the older one is still in the console");
+            if read_again {
+                give_an_identity(&c.root());
+            }
+            c.restart();
+            assert_eq!(c.on_card().1, Some(7), "{what}: gone back in time");
+            assert_eq!(c.said(), [], "{what}");
+        }
+    }
+}
+
+/// The same for the save: nothing is said of one that a newer one replaced.
+#[test]
+fn an_older_save_is_not_said_missing_once_a_newer_one_landed() {
+    let mut c = Console::starting(|root| without(true, true)(root), true);
+    Loss::Unreadable.hits(&c.root());
+    let sav = |c: &Console, byte| {
+        c.held.write(c.job(Some(vec![byte; 32]), Resume::Keep), &c.card).ok
+    };
+    assert!(!sav(&c, 6), "setup");
+    let dir = c.root().join("Saves/GBA");
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, b"").unwrap();
+    c.restart();
+    assert!(!sav(&c, 7), "setup");
+    std::fs::remove_file(&dir).unwrap();
+    assert!(c.held.retry(&c.card));
+    c.restart();
+    assert_eq!(c.on_card().0, Some(7));
+    assert_eq!(c.said(), []);
+    assert_eq!(c.sheltered(), 0);
+}
+
+/// The power goes as the newer one has just landed: the console still has the older one.
+#[test]
+fn an_older_state_still_in_the_console_gives_way_to_the_newer_one() {
+    for loss in Loss::ALL {
+        for refusals in 1..=3 {
+            let mut c = Console::new();
+            assert!(c.state(4), "setup");
+            loss.hits(&c.root());
+            for turn in 0..refusals {
+                assert!(!c.state(6 + turn), "setup");
+            }
+            persist::write_resume(&c.root(), GBA, MGBA, "Emerald", &[9; 64]).unwrap();
+            c.restart();
+            let what = format!("{loss:?}, refused {refusals} times");
+            assert_eq!(c.on_card(), (Some(1), Some(9)), "{what}: gone back in time");
+        }
+    }
+}
+
+/// A save alone in between, then another resume state.
+#[test]
+fn an_older_state_gives_way_after_a_save_made_without_it() {
+    let mut c = Console::new();
+    assert!(c.state(4), "setup");
+    Loss::Erased.hits(&c.root());
+    c.state(6);
+    c.held.write(c.job(Some(vec![5; 32]), Resume::Keep), &c.card);
+    c.state(7);
+    persist::write_resume(&c.root(), GBA, MGBA, "Emerald", &[9; 64]).unwrap();
+    c.restart();
+    assert_eq!(c.on_card(), (Some(5), Some(9)), "gone back in time");
+}
+
+/// A save made without a resume state: the state from before it, held as well, would undo it.
+#[test]
+fn a_save_alone_is_not_undone_by_the_state_held_before_it() {
+    for back in [false, true] {
+        let mut c = Console::new();
+        let place = c.place(true);
+        c.save_alone(&place, back);
+        assert_eq!(c.on_card(), (Some(5), None), "back {back}");
+        assert_eq!(c.sheltered(), 0, "back {back}");
+    }
+}
