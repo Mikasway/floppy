@@ -3,10 +3,10 @@
 //! with the one that is purged. A file that does not read is left as it is: written back, it
 //! would lose what it holds. The caller holds [`crate::save_backup::exclusive`].
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
 
-use serde_json::{Map, Value};
 use slot_store::{atomic_write, ini, plain_file, sync_fs, Core, Platform, SELECTED_CORE_FILE};
 
 use crate::game_screen::FILE as SCREEN_FILE;
@@ -197,13 +197,13 @@ impl Change<'_> {
         edit(root, VIDEO_MODE_FILE, |text| Some(self.picture(root, text)));
     }
 
+    /// `None` for another shape than the console reads, which may grow a lot once indented.
     fn screen(&self, text: &str) -> Option<String> {
-        let mut all: Map<String, Value> = serde_json::from_str(text).ok()?;
+        let mut all: BTreeMap<String, BTreeMap<String, [String; 2]>> = serde_json::from_str(text).ok()?;
         let tag = self.from.platform.dir_name();
         let Some(games) = all.get_mut(tag) else {
             return Some(text.to_string());
         };
-        let games = games.as_object_mut()?;
         let before = games.clone();
         let set = games.get(self.from.stem).cloned();
         if !self.keep_from {
@@ -307,6 +307,9 @@ fn edit(root: &Path, file: &str, change: impl FnOnce(&str) -> Option<String>) {
     // Compared by line: an ending alone is no reason to write.
     if out.lines().eq(text.lines()) {
         return;
+    }
+    if out.len() as u64 > MAX_FILE {
+        return eprintln!("slot: server: {file} left as it is: too long to read once changed");
     }
     if let Err(e) = atomic_write(&root.join(file), out.as_bytes()) {
         eprintln!("slot: server: could not write {file}: {e}");

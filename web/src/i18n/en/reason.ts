@@ -30,4 +30,5 @@ export default {
   otherName: 'the card lists this file under another name, reload the page',
   hiddenNotKept: 'the list of hidden games could not be read or saved, nothing was moved',
   hiddenShows: 'a hidden game would become visible there, nothing was moved',
+  hiddenNoSave: 'a file named like a hidden game cannot become a save, nothing was moved',
 }

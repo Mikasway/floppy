@@ -60,13 +60,16 @@ pub fn before(root: &Path, src: &Path, dst: &Path) -> Result<Follow, Refused> {
     let Some(from) = place(platform, &from) else {
         return Ok(Follow::default());
     };
-    // A save is no game, and may go where the saves are.
-    if was_save && is_save && to[0].eq_ignore_ascii_case("Saves") {
+    // A save is no game: nothing follows it to the saves, or from one name to another.
+    if was_save && is_save && (to[0].eq_ignore_ascii_case("Saves") || console(&to).is_some()) {
         return Ok(Follow::default());
     }
     // A hidden game does not pass for one: it would leave, and come back under another name.
     if is_save && !was_save && Hidden::read(root).map_err(not_kept)?.has(from.game()) {
-        return Err(would_show());
+        return Err(Refused::new(
+            409,
+            "a file named like a hidden game cannot become a save, nothing was moved",
+        ));
     }
     let Some(to) = console(&to).and_then(|platform| place(platform, &to)) else {
         let hidden = Hidden::read(root).map_err(not_kept)?;
