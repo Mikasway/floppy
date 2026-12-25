@@ -10,6 +10,7 @@ use super::ports;
 use super::space::{Measure, RESERVE};
 use super::transfer::{self, Claim, Upload};
 use super::{Body, Reply, Request};
+use crate::save_backup::exclusive;
 
 const RESOURCES: [(&str, &str); 7] = [
     ("roms", "Games"),
@@ -336,6 +337,9 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     if let Err(r) = ports::refuse_write(root, &dst) {
         return refused(r);
     }
+    // From the look at the name to the end of the move: a save being written may be about to take
+    // it. Not before, the page may be slow to send what it asks.
+    let _one = exclusive();
     if !src.exists() {
         return Reply::error(404, "source not found");
     }
