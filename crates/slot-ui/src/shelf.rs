@@ -51,8 +51,9 @@ const PART: f32 = 130.0;
 
 const SLOTS: i32 = 3;
 
-/// How many games a glide scrolls past at most, however far its game is.
-const GLIDE_SHOWN: f32 = 6.0;
+/// How many games a glide scrolls past at most, however far its game is. At 2.0 a fourth cart
+/// shows on a shelf of discs or DS cards, and nothing waits for a face past `SLOTS`.
+const GLIDE_SHOWN: f32 = 1.5;
 /// In games: about two pixels off centre.
 const ARRIVED: f32 = 0.01;
 
@@ -741,12 +742,7 @@ impl Shelf {
         let target = self.placed();
         // An empty shelf has no front cart to ask about.
         let front = !self.carts.is_empty() && shift(self.index) != (0.0, 0.0, 1.0);
-        // A glide starts further from its game than the slots around it reach.
-        let lag = match self.glide {
-            Some(_) => (self.scroll - target).round() as i32,
-            None => 0,
-        };
-        let order = (lag.min(0) - SLOTS..=lag.max(0) + SLOTS)
+        let order = (-SLOTS..=SLOTS)
             .filter(|&s| !front || s != 0)
             .chain(front.then_some(0));
         for slot in order {

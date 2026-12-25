@@ -1,7 +1,7 @@
 use slot_power::{Battery, Charge};
 use slot_store::{Cart, Platform};
 use slot_ui::{
-    draw_footer, footer_ink, label_colour, rest_y, Canvas, Draw, Gauge, GbShell, Printed, Shelf,
+    cart_box, draw_footer, footer_ink, label_colour, rest_y, Canvas, Draw, Gauge, GbShell, Printed, Shelf,
     TexId, CART_H, CART_W, LABEL_W, LABEL_X, LABEL_Y, OUT_W,
 };
 
@@ -1392,7 +1392,7 @@ fn a_glide_ends_centred_on_its_game() {
 
 #[test]
 fn a_glide_takes_the_short_way_round() {
-    for (from, to, by) in [(1, 18, -3.0), (18, 1, 3.0), (5, 7, 2.0), (7, 5, -2.0)] {
+    for (from, to, by) in [(1, 18, -1.5), (18, 1, 1.5), (5, 6, 1.0), (6, 5, -1.0)] {
         let mut s = shelf_with(20);
         s.select(from);
         s.glide_to(to);
@@ -1402,7 +1402,7 @@ fn a_glide_takes_the_short_way_round() {
 }
 
 #[test]
-fn a_glide_never_shows_more_than_six_games_nor_an_empty_screen() {
+fn a_glide_never_starts_further_than_a_game_and_a_half_nor_shows_an_empty_screen() {
     for to in [2, 6, 7, 40, 60, 95] {
         let mut s = shelf_with(100);
         let foot = |s: &Shelf| {
@@ -1423,12 +1423,68 @@ fn a_glide_never_shows_more_than_six_games_nor_an_empty_screen() {
         assert_eq!(s.index, to);
         for f in 0..90 {
             let left = (s.scroll - s.scroll_target()).abs();
-            assert!(left <= 6.0, "to {to}, frame {f}: {left} games to go");
+            assert!(left <= 1.5, "to {to}, frame {f}: {left} games to go");
             assert!((foot(&s) - stood).abs() < 0.01, "to {to}, frame {f}");
             if let Err(e) = screen_is_full_of_carts(&s) {
                 panic!("to {to}, frame {f}: {e}");
             }
             s.update(1.0 / 60.0);
+        }
+    }
+}
+
+/// The shelf waits only for the faces of `on_screen`. The row has to reach both edges of the
+/// screen as well, or a cart would be missing there instead of bare.
+#[test]
+fn a_glide_shows_only_carts_whose_faces_are_waited_for() {
+    use Platform::{Gba, Port, Ps1, Psp};
+    let mixes: &[&[Platform]] = &[
+        &[Gba],
+        &[Platform::Gb],
+        &[Psp],
+        &[Ps1],
+        &[Ps1, Gba],
+        &[Port, Port, Gba, Psp],
+        #[cfg(feature = "nds")]
+        &[Platform::Nds],
+    ];
+    for mix in mixes {
+        for w in [640.0, OUT_W as f32, 800.0] {
+            for (to, held) in [(30, 0), (70, 0), (30, 1), (70, 1), (30, -1), (70, -1)] {
+                let mut s = shelf_with(100);
+                for (i, c) in s.carts.iter_mut().enumerate() {
+                    c.platform = mix[i % mix.len()];
+                }
+                // The arrow may still be walking the row, either way, when the glide starts.
+                match held {
+                    1 => s.hold_right(0),
+                    -1 => s.hold_left(0),
+                    _ => {}
+                }
+                for f in 1..60u64 {
+                    s.tick(f * 1000 / 60);
+                    s.update(1.0 / 60.0);
+                }
+                s.glide_to(to);
+                for i in s.on_screen() {
+                    s.set_face(i, TexId::from_raw(1000 + i));
+                }
+                let widest = mix.iter().map(|p| cart_box(*p).0).max().unwrap() as f32;
+                // Between two carts at the side; a wide screen also hides a cart mostly off it.
+                let gap = widest * if w > OUT_W as f32 { 0.22 + 0.78 * 0.25 } else { 0.22 };
+                for f in 0..90 {
+                    let at = format!("{mix:?} on {w}, held {held}, to {to}, frame {f}");
+                    let mut out = Vec::new();
+                    s.draw_row(Canvas { w, h: 480.0 }, None, 0.0, 0.0, 1.0, &mut out);
+                    let bare = out.iter().filter(|d| matches!(d, Draw::Rect { .. })).count();
+                    assert_eq!(bare, 0, "{at}: carts with no face");
+                    let left = out.iter().map(|d| xw(d).0).fold(w, f32::min);
+                    let right = out.iter().map(|d| xw(d).0 + xw(d).1).fold(0.0, f32::max);
+                    assert!(left < gap + 0.1, "{at}: no cart left of {left}");
+                    assert!(right > w - gap - 0.1, "{at}: no cart right of {right}");
+                    s.update(1.0 / 60.0);
+                }
+            }
         }
     }
 }
