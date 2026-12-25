@@ -30,6 +30,8 @@ const { t } = useI18n()
 const games = ref<GameRow[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
+/** Apart: no other word may take its place, nor wipe it, before the next upload. */
+const uploadError = ref<string | null>(null)
 const search = ref('')
 
 const viewMode = ref<'cards' | 'table'>(
@@ -143,7 +145,23 @@ async function load() {
 async function reload() {
   try {
     const res = await getGames(props.tag)
+    // An id is a place in the list: the same games are picked at their new ones.
+    const picked = new Set(games.value.filter(g => selectedGameIds.has(g.id)).map(g => g.rom))
+    dropPress()
+    // With no game to show, the word is that the list could not be read: it is now.
+    if (!games.value.length) error.value = null
     games.value = res.games
+    selectedGameIds.clear()
+    for (const g of res.games) if (picked.has(g.rom)) selectedGameIds.add(g.id)
+    // Nothing is left to delete or to rename: the question goes, and says why.
+    if (!selectedCount.value && !deleting.value && (renamePromptOpen.value || deletePromptOpen.value)) {
+      // One being renamed may have its new name already.
+      const renamed = renaming > 0 && renamePromptOpen.value
+      renamePromptOpen.value = false
+      deletePromptOpen.value = false
+      if (renamed) endSelection()
+      else error.value = t('platform.staleList')
+    }
   } catch (e) {
     error.value = uploadErrorText(e, t('platform.loadFailed'))
   }
@@ -158,6 +176,7 @@ const {
   selectedCount,
   toggleSelectMode,
   cancelPress,
+  dropPress,
   startPressGame,
   handleGameClick,
 } = useCardSelection({ openGame })
@@ -165,6 +184,7 @@ const {
 const renamePromptOpen = ref(false)
 const deletePromptOpen = ref(false)
 const purge = ref(false)
+const deleting = ref(false)
 
 const renameTarget = computed(() => {
   if (selectedGameIds.size !== 1) return null
@@ -177,33 +197,61 @@ function endSelection() {
   if (selectMode.value) toggleSelectMode()
 }
 
+/** Renames asked for and not answered yet. */
+let renaming = 0
+
+/** Not a question opened since, nor what was picked for it. */
+function endRename(rom: string) {
+  if (!renamePromptOpen.value || renameTarget.value?.rom !== rom) return
+  renamePromptOpen.value = false
+  // With it, or the focus would go back to a button about to leave.
+  endSelection()
+}
+
 async function onRename(newName: string) {
   const target = renameTarget.value
   if (!target) return
   error.value = null
+  renaming++
   try {
-    await renameGame({ tag: props.tag, id: target.id, rom: target.rom }, newName)
+    await renameGame({ tag: props.tag, id: target.id, rom: target.rom }, newName).finally(() => { renaming-- })
+    // Its old name is no more: the list read again would take it for gone.
+    endRename(target.rom)
     await reload()
   } catch (e) {
+    endRename(target.rom)
     if (e instanceof StaleListError) {
       await reload()
       error.value = t('platform.staleList')
     } else {
       error.value = uploadErrorText(e, t('platform.renameFailed'))
     }
-  } finally {
-    renamePromptOpen.value = false
-    endSelection()
   }
 }
 
+function askDelete() {
+  purge.value = false
+  error.value = null
+  deletePromptOpen.value = true
+}
+
+/** Stays while the games are deleted: closed, it would look called off. */
+function closeDelete() {
+  if (!deleting.value) deletePromptOpen.value = false
+}
+
 async function onDelete() {
+  if (deleting.value) return
+  deleting.value = true
+  // As they were when it was asked, for all the games.
+  const { tag } = props
+  const withSaves = purge.value
   const picked = games.value
     .filter(g => selectedGameIds.has(g.id))
     .sort((a, b) => b.id - a.id)
   try {
     for (const game of picked) {
-      await deleteGame({ tag: props.tag, id: game.id, rom: game.rom }, purge.value)
+      await deleteGame({ tag, id: game.id, rom: game.rom }, withSaves)
     }
     await reload()
   } catch (e) {
@@ -216,6 +264,7 @@ async function onDelete() {
     }
   } finally {
     refreshFree()
+    deleting.value = false
     deletePromptOpen.value = false
     purge.value = false
     endSelection()
@@ -233,7 +282,9 @@ const { refresh: refreshFree } = useFreeSpace()
 async function doUpload(files: File[]) {
   if (!files.length || uploading.value) return
   uploading.value = true
-  error.value = null
+  // A list that could not be read is not an empty one: that stays said, with its button.
+  if (games.value.length) error.value = null
+  uploadError.value = null
   uploadTotal.value = files.length
   uploadCurrent.value = 1
   uploadName.value = files[0]!.name
@@ -257,8 +308,11 @@ async function doUpload(files: File[]) {
     await reload()
   } catch (e) {
     // With the console gone, reloading would leave for the login page and hide why.
-    if (sent && !isLost(e)) await reload()
-    error.value = uploadErrorText(e, t('platform.romUploadFailed'))
+    if (isLost(e)) {
+      // A game may have arrived: an empty list is to be read again.
+      if (!games.value.length) error.value ??= t('platform.loadFailed')
+    } else if (sent) await reload()
+    uploadError.value = uploadErrorText(e, t('platform.romUploadFailed'))
   } finally {
     uploading.value = false
     refreshFree()
@@ -324,15 +378,15 @@ onBeforeUnmount(() => {
   <div class="space-y-6">
     <input ref="fileInput" type="file" multiple class="hidden" @change="handleFiles" />
     <RenameDialog v-if="renamePromptOpen && renameTarget" :current-name="renameTarget.name" @close="renamePromptOpen = false" @rename="onRename" />
-    <Modal v-if="deletePromptOpen" :title="$t('platform.deleteTitle', { n: selectedCount }, selectedCount)" @close="deletePromptOpen = false">
+    <Modal v-if="deletePromptOpen" :title="$t('platform.deleteTitle', { n: selectedCount }, selectedCount)" @close="closeDelete">
       <p class="text-sm text-foreground/80">{{ $t('platform.deleteBody') }}</p>
       <label class="flex items-center gap-2.5 text-sm text-foreground/85 cursor-pointer">
-        <input v-model="purge" type="checkbox" class="h-4 w-4 accent-destructive" />
+        <input v-model="purge" type="checkbox" :disabled="deleting" class="h-4 w-4 accent-destructive" />
         {{ $t('game.deleteGamePurgeLabel') }}
       </label>
       <template #footer>
-        <Button variant="ghost" @click="deletePromptOpen = false">{{ $t('common.cancel') }}</Button>
-        <Button variant="destructive" @click="onDelete">{{ $t('common.delete') }}</Button>
+        <Button variant="ghost" :disabled="deleting" @click="closeDelete">{{ $t('common.cancel') }}</Button>
+        <Button variant="destructive" :disabled="deleting" @click="onDelete">{{ deleting ? $t('game.deleting') : $t('common.delete') }}</Button>
       </template>
     </Modal>
 
@@ -359,7 +413,7 @@ onBeforeUnmount(() => {
         >{{ $t('common.rename') }}</button>
         <button
           class="rounded-md border border-destructive/60 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
-          @click="purge = false; deletePromptOpen = true"
+          @click="askDelete"
         >{{ $t('common.delete') }}</button>
         <button
           class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground/70 transition-colors hover:text-foreground hover:bg-muted"
@@ -407,6 +461,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <ErrorNote v-if="uploadError">{{ uploadError }}</ErrorNote>
     <ErrorNote v-if="error && !loading && games.length">{{ error }}</ErrorNote>
     <p v-if="loading" class="text-base text-foreground/75 py-8 text-center">{{ $t('platform.loadingGames') }}</p>
     <ReadError v-else-if="error && !games.length" :retry="load">{{ error }}</ReadError>
@@ -421,7 +476,7 @@ onBeforeUnmount(() => {
       >
         <button
           v-for="game in paged"
-          :key="game.id"
+          :key="game.rom"
           class="relative text-left transition-transform select-none"
           :class="!selectMode ? 'hover:-translate-y-1' : selectedGameIds.has(game.id) ? 'ring-2 ring-accent rounded-md' : ''"
           @click="handleGameClick(game.id, $event)"
