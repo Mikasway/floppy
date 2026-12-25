@@ -70,6 +70,9 @@ pub struct Checked {
     pub ignored: usize,
     /// The files the card it was made on could not put in it.
     pub skipped: u64,
+    /// Whether the card keeps its own save of a game the bag has another of. Asked by the page,
+    /// never by the bag.
+    pub keep: bool,
 }
 
 impl Checked {
@@ -96,6 +99,7 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
         items: Vec::new(),
         ignored: 0,
         skipped,
+        keep: false,
     };
     let mut names = HashSet::new();
     let mut total = 0;
