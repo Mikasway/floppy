@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use slot_store::atomic_write;
 
-use crate::save_shelter::Place;
+use crate::save_shelter::{print, Place, Print};
+use crate::sync::proto;
 
 pub(crate) const CARD_ID: &str = "Config/card-id.txt";
 
@@ -16,7 +17,7 @@ pub enum Away {
     Out,
     /// It says that it is another one.
     Another,
-    /// It says nothing that reads: another one, or the first with its identity lost.
+    /// Nothing tells it any more: another one, or the first with its identity lost.
     Nameless,
     /// Which card it is cannot be read: it may be for a moment.
     Unknown(Error),
@@ -34,19 +35,12 @@ impl Away {
     }
 }
 
-impl Away {
-    /// The first card may be in all the same, and is not known by its identity any more.
-    pub fn tells_nothing(&self) -> bool {
-        matches!(self, Away::Nameless | Away::Unknown(_))
-    }
-}
-
 impl std::fmt::Display for Away {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Away::Out => f.write_str("the card is out"),
             Away::Another => f.write_str("another card is in"),
-            Away::Nameless => f.write_str("the card has no identity"),
+            Away::Nameless => f.write_str("nothing tells which card is in"),
             Away::Unknown(e) => write!(f, "{CARD_ID}: {e}"),
         }
     }
@@ -60,23 +54,137 @@ impl From<Away> for Error {
     }
 }
 
+/// The number its maker gave a card, known by its print alone. It names one thing somebody owns:
+/// no `Debug`, so that it never ends up in a log.
+#[derive(Clone, PartialEq)]
+pub struct Serial(Print);
+
+impl Serial {
+    /// From what the system reads on the card. All zeros is a card without one.
+    pub fn of(read: &str) -> Option<Serial> {
+        let read = read.trim();
+        let good = read.len() == 32 && read.bytes().all(|b| b.is_ascii_hexdigit());
+        let good = good && read.bytes().any(|b| b != b'0');
+        good.then(|| Serial(print(read.to_ascii_lowercase().as_bytes())))
+    }
+
+    pub(crate) fn hex(&self) -> String {
+        proto::hex(&self.0)
+    }
+
+    pub(crate) fn from_hex(hex: &str) -> Option<Serial> {
+        Some(Serial(proto::unhex(hex)?.try_into().ok()?))
+    }
+}
+
+/// The serial number of the card `root` is on.
+#[cfg(target_os = "linux")]
+pub(crate) fn serial(root: &Path) -> Option<Serial> {
+    use std::os::unix::fs::MetadataExt;
+    let dev = std::fs::metadata(root).ok()?.dev();
+    let (major, minor) = (libc::major(dev), libc::minor(dev));
+    serial_at(&Path::new("/sys/dev/block").join(format!("{major}:{minor}")))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn serial(_root: &Path) -> Option<Serial> {
+    None
+}
+
+/// `node` is a partition of the card, or the whole of it. A link: the system is to follow its
+/// `..`, not the path.
+pub fn serial_at(node: &Path) -> Option<Serial> {
+    let read = |cid: &str| std::fs::read_to_string(node.join(cid)).ok();
+    ["../device/cid", "device/cid"]
+        .into_iter()
+        .find_map(|cid| Serial::of(&read(cid)?))
+}
+
+/// What tells a card from another.
+#[derive(Clone, Default, PartialEq)]
+pub struct Marks {
+    /// Its [`CARD_ID`].
+    pub(crate) name: Option<String>,
+    pub(crate) serial: Option<Serial>,
+}
+
+impl Marks {
+    pub(crate) fn is_blank(&self) -> bool {
+        self.name.is_none() && self.serial.is_none()
+    }
+
+    /// `self`, and from `other` what it lacks.
+    pub(crate) fn or(&self, other: &Marks) -> Marks {
+        Marks {
+            name: self.name.clone().or_else(|| other.name.clone()),
+            serial: self.serial.clone().or_else(|| other.serial.clone()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum When {
+    /// The console was off in between: a card copied to a bigger one is still that card.
+    Start,
+    /// Slot has been running since.
+    Running,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Same {
+    Its,
+    Another,
+    /// It was known, and nothing tells it any more.
+    Lost,
+    /// Nothing ever told it.
+    Never,
+}
+
+/// Whether the card that had the marks `then` is the one that has `now`. The one place where
+/// that is decided.
+pub(crate) fn same(then: &Marks, now: &Marks, when: When) -> Same {
+    fn agree<T: PartialEq>(then: &Option<T>, now: &Option<T>) -> Option<bool> {
+        Some(then.as_ref()? == now.as_ref()?)
+    }
+    let name = agree(&then.name, &now.name);
+    let serial = agree(&then.serial, &now.serial);
+    if when == When::Running && [name, serial].contains(&Some(false)) {
+        return Same::Another;
+    }
+    match name.or(serial) {
+        Some(true) => Same::Its,
+        Some(false) => Same::Another,
+        None if then.is_blank() => Same::Never,
+        None => Same::Lost,
+    }
+}
+
 /// The card that was in as slot started, and where it is mounted.
 #[derive(Clone)]
 pub struct Here {
     root: PathBuf,
-    /// `None` when it never got an identity: any card there passes for it.
-    id: Option<String>,
+    /// Blank when nothing told it: any card there passes for it.
+    marks: Marks,
     mounted: fn(&Path) -> bool,
+    serial: fn(&Path) -> Option<Serial>,
 }
 
 impl Here {
     /// `None` without a card there: nothing could be told of it later.
-    pub fn now(place: &Place, root: &Path, id: Option<String>) -> Option<Here> {
+    pub(crate) fn now(place: &Place, root: &Path, name: Option<String>) -> Option<Here> {
         (place.mounted)(root).then(|| Here {
             root: root.to_owned(),
-            id,
+            marks: Marks {
+                name,
+                serial: (place.serial)(root),
+            },
             mounted: place.mounted,
+            serial: place.serial,
         })
+    }
+
+    pub(crate) fn marks(&self) -> &Marks {
+        &self.marks
     }
 
     /// Looked up each time: a card changes hands without a word.
@@ -84,25 +192,31 @@ impl Here {
         if !(self.mounted)(&self.root) {
             return Err(Away::Out);
         }
-        let Some(id) = &self.id else {
-            return Ok(());
+        let (name, failed) = match read_id(&self.root) {
+            Ok(name) => (name, None),
+            Err(e) => (None, Some(e)),
         };
-        match read_id(&self.root) {
-            Ok(Some(there)) if there == *id => Ok(()),
-            Ok(Some(_)) => Err(Away::Another),
-            Ok(None) => Err(Away::Nameless),
-            Err(e) => Err(Away::Unknown(e)),
+        let now = Marks {
+            name,
+            serial: (self.serial)(&self.root),
+        };
+        match same(&self.marks, &now, When::Running) {
+            Same::Its | Same::Never => Ok(()),
+            Same::Another => Err(Away::Another),
+            Same::Lost => Err(failed.map_or(Away::Nameless, Away::Unknown)),
         }
     }
 
-    /// It has an identity, so [`Self::check`] tells it from another.
-    pub fn is_known(&self) -> bool {
-        self.id.is_some()
-    }
-
-    /// The same place, whichever card is there: for what is told by the games on it.
-    pub fn whichever(&self) -> Here {
-        Here { id: None, ..self.clone() }
+    /// Gives a card without a name `name`, unless it got one meanwhile. [`Self`] from there on.
+    pub(crate) fn named(&self, name: String) -> Result<Here> {
+        self.check()?;
+        if read_id(&self.root)?.is_some() {
+            return Err(Error::other("it has a name by now"));
+        }
+        write_id(&self.root, &name)?;
+        let mut here = self.clone();
+        here.marks.name = Some(name);
+        Ok(here)
     }
 
     pub fn gone(&self) -> bool {
@@ -122,7 +236,7 @@ pub(crate) fn known_id(root: &Path) -> Result<Option<String>> {
     read
 }
 
-pub(crate) fn write_id(root: &Path, id: &str) -> Result<()> {
+fn write_id(root: &Path, id: &str) -> Result<()> {
     let path = root.join(CARD_ID);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
@@ -130,7 +244,7 @@ pub(crate) fn write_id(root: &Path, id: &str) -> Result<()> {
     atomic_write(&path, id.as_bytes())
 }
 
-pub(crate) fn read_id(root: &Path) -> Result<Option<String>> {
+fn read_id(root: &Path) -> Result<Option<String>> {
     const LEN: usize = 32;
     let mut id = Vec::new();
     match std::fs::File::open(root.join(CARD_ID)) {
@@ -157,7 +271,7 @@ mod tests {
     use crate::persist;
     use crate::save_shelter::{Kept, Kind, Shelter};
 
-    mod two_faults;
+    mod serial;
 
     const GBA: Platform = Platform::Gba;
 
@@ -169,6 +283,11 @@ mod tests {
     fn has_a_card(root: &Path) -> bool {
         ASKED.set(ASKED.get() + 1);
         root.join("a-card").exists()
+    }
+
+    /// Made up, and none without that file.
+    fn numbered(root: &Path) -> Option<Serial> {
+        Serial::of(&std::fs::read_to_string(root.join("number")).ok()?)
     }
 
     /// A console, the card it started with in it.
@@ -197,10 +316,7 @@ mod tests {
             let there = persist::read_sav(&c.root(), GBA, "Emerald").unwrap();
             c.held.saw(GBA, "Emerald", there.as_deref());
             assert_eq!(c.held.resume(GBA, core, "Emerald", &c.card), None);
-            let state = persist::read_resume(&c.root(), GBA, core, "Emerald").unwrap();
-            let there = state.as_deref().map(crate::save_shelter::print);
-            c.held.saw_resume(GBA, core, "Emerald", there);
-            if there.is_some() {
+            if persist::read_resume(&c.root(), GBA, core, "Emerald").unwrap().is_some() {
                 c.held.read_resume(&c.root(), GBA, core, "Emerald", Ok(()), &c.card);
             }
             c
@@ -208,7 +324,7 @@ mod tests {
 
         fn place(&self, lasting: bool) -> Place {
             let dir = self.d.path().join("slot-saves");
-            Place { mounted: has_a_card, lasting, ..Place::sound(dir) }
+            Place { mounted: has_a_card, serial: numbered, lasting, ..Place::sound(dir) }
         }
 
         fn root(&self) -> PathBuf {
@@ -615,50 +731,27 @@ mod tests {
         vec![(Some("Emerald.sav".into()), "in Backups/saves")]
     }
 
-    /// Its own card, whose identity went while the game was on: all that was held is on it at
-    /// the next start, and stays there at those after.
+    /// The card has no number either: nothing tells it is the one. Whatever it has stays, and
+    /// what was held is in `Backups`, said once.
     #[test]
-    fn a_card_that_lost_its_identity_gets_its_own_at_the_next_start() {
-        grid(|what, loss, had, gives| {
-            let mut c = lost(what, loss, had, gives);
-            for start in 1..=3 {
+    fn what_a_card_no_longer_known_missed_goes_to_backups_and_is_said() {
+        for contested in [false, true] {
+            grid(|what, loss, had, gives| {
+                let mut c = lost(what, loss, had, gives);
+                if contested {
+                    persist::write_sav(&c.root(), GBA, "Emerald", &[9; 32]).unwrap();
+                }
+                let there = c.on_card();
                 c.restart();
-                let (sav, state) = c.on_card();
-                if gives.0 {
-                    assert_eq!(sav, Some(5), "{what}, start {start}: the save");
-                }
-                if gives.1 {
-                    assert_eq!(state, Some(6), "{what}, start {start}: the resume state");
-                }
-                assert!(c.held.is_empty() && !c.card.failing(), "{what}, start {start}");
-                assert_eq!(c.said(), [], "{what}, start {start}");
-                assert_eq!(c.sheltered(), 0, "{what}, start {start}: still in the console");
-            }
-            // The game goes on from there, and nothing comes back over it.
-            assert!(c.play(7, 8), "{what}");
-            c.restart();
-            assert_eq!(c.on_card(), (Some(7), Some(8)), "{what}");
-            assert_eq!(c.said(), [], "{what}");
-        });
-    }
-
-    /// The card's save is another by then: that one stays, and what was held is in `Backups`,
-    /// said once.
-    #[test]
-    fn what_another_save_contests_goes_to_backups_and_is_said() {
-        grid(|what, loss, had, gives| {
-            let mut c = lost(what, loss, had, gives);
-            persist::write_sav(&c.root(), GBA, "Emerald", &[9; 32]).unwrap();
-            let state = c.on_card().1;
-            c.restart();
-            assert_eq!(c.on_card(), (Some(9), state), "{what}");
-            let of = |given: bool, byte: u8| Vec::from_iter(given.then_some(byte));
-            assert_eq!(c.copies(), (of(gives.0, 5), of(gives.1, 6)), "{what}");
-            assert_eq!(c.said(), in_backups(), "{what}");
-            c.restart();
-            assert_eq!(c.on_card(), (Some(9), state), "{what}");
-            assert_eq!(c.said(), [], "{what}: said again");
-        });
+                assert_eq!(c.on_card(), there, "{what}");
+                let of = |given: bool, byte: u8| Vec::from_iter(given.then_some(byte));
+                assert_eq!(c.copies(), (of(gives.0, 5), of(gives.1, 6)), "{what}");
+                assert_eq!(c.said(), in_backups(), "{what}");
+                c.restart();
+                assert_eq!(c.on_card(), there, "{what}");
+                assert_eq!(c.said(), [], "{what}: said again");
+            });
+        }
     }
 
     /// No room for that copy: it is said as it is, and made once there is some.
@@ -669,6 +762,11 @@ mod tests {
             persist::write_sav(&c.root(), GBA, "Emerald", &[9; 32]).unwrap();
             let backups = c.root().join("Backups");
             std::fs::write(&backups, b"").unwrap();
+            // With a number, or that copy is made of a save alone.
+            let numbered = !gives.0;
+            if numbered {
+                std::fs::write(c.root().join("number"), "b".repeat(32)).unwrap();
+            }
             for start in 1..=2 {
                 c.restart();
                 let said = vec![(Some("Emerald.sav".into()), "card error")];
@@ -677,7 +775,9 @@ mod tests {
             std::fs::remove_file(&backups).unwrap();
             c.restart();
             let of = |given: bool, byte: u8| Vec::from_iter(given.then_some(byte));
-            assert_eq!(c.copies(), (of(gives.0, 5), of(gives.1, 6)), "{what}");
+            // Nor is it given a name over one that does not read.
+            let states = gives.1 && (numbered || loss == Loss::Unreadable);
+            assert_eq!(c.copies(), (of(gives.0, 5), of(states, 6)), "{what}");
             assert_eq!(c.said(), in_backups(), "{what}");
         });
     }
@@ -719,7 +819,7 @@ mod tests {
             std::fs::write(third.path().join(CARD_ID), [b'c'; 32]).unwrap();
             let place = Place::sound(c.d.path().join("slot-saves"));
             let (mut shelter, _) = Shelter::open(&place, third.path());
-            let first = Kept { was: Some(None), lost_id: true, ..kept(kind, 7) };
+            let first = Kept { was: Some(None), ..kept(kind, 7) };
             assert_eq!(shelter.keep(&[first]), [true]);
             c.restart();
             assert_eq!(c.on_card(), (None, None), "{loss:?}, {kind:?}");
@@ -742,7 +842,6 @@ mod tests {
             was: None,
             ahead: Vec::new(),
             over: None,
-            lost_id: false,
             bytes: std::sync::Arc::new(vec![byte; 32]),
         }
     }
@@ -853,7 +952,7 @@ mod tests {
         c.swap(Id::Own);
         let refused = asked(&|| assert!(!c.play(5, 6)));
         let again = asked(&|| assert!(!c.held.retry(&c.card)));
-        assert_eq!((write, refused, again), (2, 6, 7));
+        assert_eq!((write, refused, again), (3, 7, 7));
         let e = std::io::Error::other("no answer");
         c.held.read_sav(&c.root(), GBA, "Ruby", Err(&e), &c.card);
         assert!(!c.held.is_empty() && c.held.unread(), "setup");
