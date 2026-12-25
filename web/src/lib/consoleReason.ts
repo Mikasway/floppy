@@ -31,6 +31,10 @@ export const SAID: Record<keyof typeof en, string> = {
   copyNoRoom: 'not enough space on the card to keep a copy of the file it replaces',
   copyTooBig: 'the file on the card is too big to be copied first, nothing was replaced',
   copyFailed: 'the file on the card could not be copied first, nothing was replaced',
+  otherName: 'the card lists that file under another name',
+  hiddenNotKept: 'the hidden games could not be kept, nothing was moved',
+  hiddenShows: 'a hidden game would show there, nothing was moved',
+  hiddenNoSave: 'a file named like a hidden game cannot become a save, nothing was moved',
 }
 
 /** A game the card would not rename: the words of its system, which has a number for a card it cannot write to. */

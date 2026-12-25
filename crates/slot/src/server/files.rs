@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::follow;
 use super::overwrite;
 use super::paths::{card_name, is_hidden, resolve, Refused};
 use super::ports;
@@ -354,15 +355,17 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     if let Err(r) = fresh_names(&dst) {
         return refused(r);
     }
-    if let Some(parent) = dst.parent() {
-        if fs::create_dir_all(parent).is_err() {
-            return Reply::error(500, "move failed");
-        }
+    let follow = match follow::before(root, src, &dst) {
+        Ok(follow) => follow,
+        Err(r) => return refused(r),
+    };
+    let made = dst.parent().map_or(Ok(()), fs::create_dir_all);
+    if made.and_then(|()| move_path(src, &dst)).is_err() {
+        follow.not_moved(root);
+        return Reply::error(500, "move failed");
     }
-    match move_path(src, &dst) {
-        Ok(()) => ok(),
-        Err(_) => Reply::error(500, "move failed"),
-    }
+    follow.moved(root);
+    ok()
 }
 
 pub fn move_path(src: &Path, dst: &Path) -> io::Result<()> {
