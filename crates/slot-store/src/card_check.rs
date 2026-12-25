@@ -337,7 +337,7 @@ fn games_of(
                 Err(e) => asked.failed(&game.rom, &e),
             }
             asked.answers()?;
-            // Without another game here, one of another console will tell, below.
+            // Unless enough of them fail here, the games of the other consoles will tell, below.
             asked.judge(&here, n, &mut witnesses)?;
         }
         if !crate::archive::is_zip(&game.rom) {
@@ -508,7 +508,7 @@ fn check_with(
             Seen::Absent => {}
         }
         asked.answers()?;
-        if !asked.judge(&games, n, &mut witnesses)? {
+        if asked.judge(&games, n, &mut witnesses)? != Said::Reads {
             return Err(End::Unreadable);
         }
         // Deleted since it was listed, or the whole card taken away: it lacks nothing.
@@ -529,7 +529,9 @@ fn check_with(
     // One that does not read any more can answer so too. With no file to ask, it is believed.
     if list.iter().any(|p| p.fault == Fault::Missing) {
         asked.doubt.set(true);
-        asked.judge(&games, games.len(), &mut witnesses)?;
+        if asked.judge(&games, games.len(), &mut witnesses)? == Said::Fails {
+            return Err(End::Unreadable);
+        }
     }
     capped |= asked.served.cut.get() || asked.broken.cut.get();
     list.sort_by_cached_key(|p| (p.starts, std::cmp::Reverse(p.count), key_of(&p.blocker)));
@@ -538,7 +540,7 @@ fn check_with(
 
 #[path = "card_witness.rs"]
 mod witness;
-use witness::Witnesses;
+use witness::{Said, Witnesses};
 
 #[cfg(test)]
 #[path = "card_check_tests.rs"]

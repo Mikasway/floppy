@@ -23,6 +23,16 @@ pub(super) struct Witnesses {
     named: Vec<PathBuf>,
 }
 
+/// What the other files say of the card. [`WITNESSES`] that fail are an [`End`].
+#[derive(PartialEq, Eq)]
+pub(super) enum Said {
+    Reads,
+    /// None was left to ask.
+    Nothing,
+    /// The few there were to ask did not read.
+    Fails,
+}
+
 /// Read from one end to the other by the checks: nothing in it is left to ask.
 pub(super) fn is_sheet(path: &Path) -> bool {
     matches!(ext(path).as_str(), "cue" | "m3u" | "port")
@@ -30,10 +40,10 @@ pub(super) fn is_sheet(path: &Path) -> bool {
 
 impl Asked<'_> {
     /// After a file that did not read, whether the card still reads: another of `games` tells,
-    /// looked for from `at` on, then among all of them. False: there is none left to ask.
-    pub(super) fn judge(&self, games: &[Game], at: usize, left: &mut Witnesses) -> Result<bool, End> {
+    /// looked for from `at` on, then among all of them.
+    pub(super) fn judge(&self, games: &[Game], at: usize, left: &mut Witnesses) -> Result<Said, End> {
         if !self.doubt.get() {
-            return Ok(true);
+            return Ok(Said::Reads);
         }
         left.fresh = left.fresh.max(at);
         let failed = Cell::new(0);
@@ -47,14 +57,15 @@ impl Asked<'_> {
                 Ok(0) => {}
                 Ok(_) => {
                     self.doubt.set(false);
-                    return Ok(true);
+                    return Ok(Said::Reads);
                 }
                 Err(e) => failed.set(failed.get() + usize::from(self.damaged(&path, &e))),
             }
         }
         self.answers()?;
         match failed.get() {
-            0 => Ok(false),
+            0 => Ok(Said::Nothing),
+            n if n < WITNESSES => Ok(Said::Fails),
             _ => Err(End::Unreadable),
         }
     }

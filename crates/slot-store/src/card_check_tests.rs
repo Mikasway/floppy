@@ -599,6 +599,52 @@ fn one_damaged_file_never_condemns_the_card() {
     }
 }
 
+/// The games of one console are listed first: when none of them reads, the others are still asked.
+#[test]
+fn a_console_that_does_not_read_does_not_condemn_the_others() {
+    let disc = chd();
+    let card = card(&[
+        ("Games/PS1/A.m3u", b"Disc 1.chd\nDisc 2.chd\n"),
+        ("Games/PS1/Disc 1.chd", &disc),
+        ("Games/PS1/Disc 2.chd", &disc),
+        ("Games/GBA/Good.gba", b"rom"),
+        ("Games/SNES/Good.sfc", b"rom"),
+    ]);
+    for how in [Ask::Open, Ask::Read] {
+        let damaged = |ask, path: &Path| ask == how && path.parent().unwrap().ends_with("PS1");
+        let answer = broken(card.path(), &damaged);
+        assert!(answer.is_ok(), "{how:?}: the card reads");
+        let lines = ["a.m3u", "disc 1.chd", "disc 2.chd"];
+        let mut said = told(answer);
+        said.sort();
+        assert_eq!(said, lines.map(|file| format!("Unreadable games/ps1/{file} x1")), "{how:?}");
+        // The same card once it is dead.
+        let dead = |ask, path: &Path| ask == Ask::Middle || damaged(ask, path);
+        assert!(is_unreadable(broken(card.path(), &dead)), "{how:?}");
+    }
+}
+
+/// A .port is read whole, so the system may remember all of it: the files of its game speak.
+#[test]
+fn a_pc_game_already_read_does_not_speak_for_the_card() {
+    let card = card(&[
+        ("Games/PORTS/A.port", b"blobbyvolley2\n"),
+        ("Games/PORTS/B.port", b"blobbyvolley2\n"),
+        ("System/external/port.sh", b"#!/bin/sh"),
+    ]);
+    let opened = Cell::new(0);
+    let one = |ask, path: &Path| {
+        opened.set(opened.get() + usize::from(ask == Ask::Open && path.ends_with("port.sh")));
+        ask == Ask::Read && path.ends_with("B.port")
+    };
+    let said = told(broken(card.path(), &one));
+    assert!(said.contains(&"Unreadable games/ports/b.port x1".into()), "{said:?}");
+    assert_eq!(opened.get(), 1);
+    // Dead, but for the sheet it remembers.
+    let dead = |ask, path: &Path| ask == Ask::Read && !path.ends_with("A.port");
+    assert!(is_unreadable(broken(card.path(), &dead)));
+}
+
 /// The system may remember what it has just read: the same place proves nothing the next time.
 #[test]
 fn a_file_speaks_for_the_card_once() {
