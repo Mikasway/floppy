@@ -381,6 +381,7 @@ impl LinkLegend {
 
 const ROMM_HOST_SHOWN: usize = 28;
 const ROMM_POLL_MS: Millis = 30_000;
+const ROMM_SAVES_MS: Millis = 5 * 60_000;
 
 pub const LINKED_HOLD_MS: Millis = 1000;
 
@@ -991,6 +992,7 @@ pub struct App {
     art_jobs: Box<dyn ArtJobs>,
     romm_jobs: Box<dyn RommJobs>,
     romm_poll_at: Millis,
+    romm_saves_at: Millis,
     romm_open: bool,
     romm_carts: Option<Vec<Cart>>,
     romm_gifts: Vec<(Platform, String)>,
@@ -998,6 +1000,8 @@ pub struct App {
     unwrap_scene: Option<UnwrapScene>,
     unwrap_tex: Option<UnwrapTextures>,
     romm_note: Option<String>,
+    /// Whether saves go to the server, once it said so.
+    romm_saves: Option<bool>,
     romm_online: bool,
     /// An answer to the pairing is still wanted: neither here yet nor cancelled.
     romm_pairing: bool,
@@ -1213,6 +1217,7 @@ impl App {
             art_jobs: no_art_jobs(),
             romm_jobs: no_romm_jobs(),
             romm_poll_at: 0,
+            romm_saves_at: 0,
             romm_open: false,
             romm_carts: None,
             romm_gifts: Vec::new(),
@@ -1220,6 +1225,7 @@ impl App {
             unwrap_scene: None,
             unwrap_tex: None,
             romm_note: None,
+            romm_saves: None,
             romm_online: false,
             romm_pairing: false,
             romm_unsaved: false,
@@ -3590,7 +3596,13 @@ impl App {
         }
         .to_string();
         let port = self.romm.port.map(|p| p.to_string()).unwrap_or_default();
-        let status = self.romm_note.clone().unwrap_or("Paired".to_string());
+        let status = match (&self.romm_note, self.romm_saves) {
+            (Some(note), _) => note,
+            (None, Some(true)) => "Game saves go to the server",
+            (None, Some(false)) => "Pair again to send saves",
+            (None, None) => "Paired",
+        }
+        .to_string();
         [row, server, port, status]
     }
 
@@ -14555,10 +14567,17 @@ impl App {
         if !self.romm_open {
             self.romm_open = true;
             self.romm_poll_at = now;
+            self.romm_saves_at = now;
         }
         if now >= self.romm_poll_at {
             self.romm_poll_at = now + ROMM_POLL_MS;
             self.romm_jobs.ask(RommJob::Claim);
+        }
+        // A save still to be written is newer than the one the card would give.
+        let written = self.eject_write.is_none() && self.held_saves.is_empty();
+        if now >= self.romm_saves_at && written {
+            self.romm_saves_at = now + ROMM_SAVES_MS;
+            self.romm_jobs.ask(RommJob::Saves);
         }
     }
 
@@ -14671,6 +14690,7 @@ impl App {
     fn romm_unpaired(&mut self) {
         self.romm.unpair();
         self.romm_note = None;
+        self.romm_saves = None;
         self.romm_online = false;
         self.save_romm();
         if let Phase::QuickMenu { row } = self.phase {
@@ -14706,6 +14726,7 @@ impl App {
                     self.romm = paired;
                     self.romm_unsaved = false;
                     self.romm_online = false;
+                    self.romm_saves = None;
                     self.romm_jobs.ask(RommJob::Start(self.romm.clone()));
                     if matches!(self.phase, Phase::RommPair) {
                         let hidden = self.hidden_rows();
@@ -14726,6 +14747,7 @@ impl App {
                 RommEvent::Note(note) => self.romm_note = Some(note),
                 RommEvent::NoteCleared => self.romm_note = None,
                 RommEvent::Online(up) => self.romm_online = up,
+                RommEvent::Saves(sent) => self.romm_saves = Some(sent),
                 RommEvent::PairShow { url, code } if matches!(self.phase, Phase::RommPair) => {
                     self.pair_screen = PairScreen::Show { url, code };
                 }

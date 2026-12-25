@@ -10,6 +10,9 @@ use slot_store::{scan, Cart, Platform};
 use super::api::{version_ok, Api, ApiError, Cancel, Install, Outcome, Pending, Poll};
 use super::conf::RommConf;
 use super::install::{free_space, install, kept_len, sweep_but, Finished, Stopped};
+use super::links::{self, server_key, Link as GameLink};
+use super::save_api::{http_save_api, SaveApi};
+use super::save_send::{Pass, Sender as SaveSender};
 use super::socket::{dial, Push, Source};
 use crate::art::jobs::{fetch_one, load_art_index};
 use crate::update;
@@ -37,6 +40,8 @@ pub enum RommJob {
     CancelPair,
     Start(RommConf),
     Claim,
+    /// Send the server the saves it has not had.
+    Saves,
     Stop,
     Disconnect(RommConf),
 }
@@ -72,6 +77,8 @@ pub enum RommEvent {
     Note(String),
     NoteCleared,
     Online(bool),
+    /// Whether the pairing lets saves go to the server.
+    Saves(bool),
 }
 
 pub trait RommJobs: Send {
@@ -95,6 +102,8 @@ pub fn no_romm_jobs() -> Box<dyn RommJobs> {
 }
 
 pub type MakeApi = Box<dyn Fn(&RommConf) -> Box<dyn Api> + Send>;
+
+pub type MakeSaveApi = Box<dyn Fn(&RommConf) -> Box<dyn SaveApi> + Send>;
 
 pub type Label = fn(&Path, &Cart) -> bool;
 
@@ -126,6 +135,8 @@ pub struct Task {
     cancel: Cancel,
     root: PathBuf,
     label: Label,
+    /// [`server_key`] of the server that asks for it.
+    server: String,
 }
 
 impl Task {
@@ -144,12 +155,39 @@ impl Task {
         if let (Outcome::Done, Some(stem), Some(platform)) =
             (&done.outcome, &done.stem, done.platform)
         {
+            self.link(platform, stem);
             self.announce(platform, stem, emit);
         }
         match self.api.report(&self.req.id, &done.outcome) {
             Err(ApiError::Unauthorized) => Err(Stopped::Lost(ApiError::Unauthorized)),
             // Not heard, the outcome is said again while the server lists the request.
             _ => Ok(done),
+        }
+    }
+
+    /// Notes which game of the server it is, for its saves to go there.
+    fn link(&self, platform: Platform, stem: &str) {
+        let dir = self.root.join("Games").join(platform.dir_name());
+        let is_it = |file: &PathBuf| {
+            platform.accepts(file) && file.file_stem().is_some_and(|s| *s == *stem)
+        };
+        let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        let file = files.map(|f| f.path()).find(is_it);
+        let Some(size) = file.and_then(|f| Some(std::fs::metadata(f).ok()?.len())) else {
+            return;
+        };
+        let noted = links::note(
+            &self.root,
+            GameLink {
+                rom_id: self.req.rom_id,
+                size,
+                server: self.server.clone(),
+                platform,
+                stem: stem.to_string(),
+            },
+        );
+        if let Err(e) = noted {
+            eprintln!("slot: romm: {stem}: its saves will not be sent: {e}");
         }
     }
 
@@ -211,6 +249,10 @@ pub struct Runner {
     owed: bool,
     online: Option<bool>,
     halt: Arc<AtomicBool>,
+    make_saves: Option<MakeSaveApi>,
+    /// Whether the pairing lets saves be sent, once the server said so.
+    may_send: Option<bool>,
+    saves: SaveSender,
 }
 
 impl Runner {
@@ -228,7 +270,15 @@ impl Runner {
             owed: false,
             online: None,
             halt: Arc::default(),
+            make_saves: None,
+            may_send: None,
+            saves: SaveSender::default(),
         }
+    }
+
+    pub fn with_saves(mut self, make: MakeSaveApi) -> Runner {
+        self.make_saves = Some(make);
+        self
     }
 
     pub fn with_dial(mut self, dial: Dial) -> Runner {
@@ -281,6 +331,40 @@ impl Runner {
         link.enable();
         self.link = Some(link);
         self.online = None;
+        self.forget_saves();
+    }
+
+    fn forget_saves(&mut self) {
+        self.may_send = None;
+        self.saves = SaveSender::default();
+    }
+
+    /// Sends the server the saves it has not had. The games asked for come whatever it says.
+    pub fn send_saves(&mut self, emit: &mut dyn FnMut(RommEvent)) {
+        let (Some(link), Some(make)) = (&self.link, &self.make_saves) else {
+            return;
+        };
+        if self.may_send == Some(false) {
+            return;
+        }
+        let api = make(&link.conf);
+        let server = server_key(&link.conf.origin());
+        if self.may_send.is_none() {
+            let Ok(may) = api.allowed() else {
+                return;
+            };
+            self.may_send = Some(may);
+            emit(RommEvent::Saves(may));
+            if !may {
+                return;
+            }
+        }
+        let halt = &self.halt;
+        let halted = || halt.load(Ordering::SeqCst);
+        if self.saves.pass(&self.root, &server, api.as_ref(), &halted) == Pass::NotAllowed {
+            self.may_send = Some(false);
+            emit(RommEvent::Saves(false));
+        }
     }
 
     pub fn claim(&mut self, emit: &mut dyn FnMut(RommEvent)) -> Option<Task> {
@@ -378,7 +462,8 @@ impl Runner {
         let req = list.into_iter().find(|r| !self.settled.contains_key(&r.id));
         sweep_but(&self.root, req.as_ref().map(|r| r.id.as_str()));
         let req = req?;
-        let api = (self.make)(&self.link.as_ref()?.conf);
+        let conf = &self.link.as_ref()?.conf;
+        let (api, server) = ((self.make)(conf), server_key(&conf.origin()));
         let cancel = Cancel::new(self.halt.clone());
         self.active = Some(Active {
             id: req.id.clone(),
@@ -390,6 +475,7 @@ impl Runner {
             cancel,
             root: self.root.clone(),
             label: self.label,
+            server,
         })
     }
 
@@ -413,6 +499,7 @@ impl Runner {
         self.noted = false;
         self.owed = false;
         self.online = None;
+        self.forget_saves();
         if self.active.is_none() {
             sweep_but(&self.root, None);
         }
@@ -667,7 +754,12 @@ fn fetch_label(root: &Path, cart: &Cart) -> bool {
 }
 
 pub fn romm_jobs(root: PathBuf, api: fn(&RommConf) -> Box<dyn Api>) -> Box<dyn RommJobs> {
-    spawn(Runner::new(root, Box::new(move |conf| api(conf)), fetch_label).with_dial(Arc::new(dial)))
+    let runner = Runner::new(root, Box::new(move |conf| api(conf)), fetch_label);
+    spawn(
+        runner
+            .with_dial(Arc::new(dial))
+            .with_saves(Box::new(http_save_api)),
+    )
 }
 
 pub fn spawn(mut runner: Runner) -> Box<dyn RommJobs> {
@@ -736,7 +828,7 @@ fn work(
             stops.fetch_sub(1, Ordering::SeqCst);
         }
         match job {
-            Work::Job(RommJob::Claim) | Work::Feed(..) if stopping() => {}
+            Work::Job(RommJob::Claim | RommJob::Saves) | Work::Feed(..) if stopping() => {}
             Work::Job(RommJob::Pair(conf)) => {
                 let mut wait = |d: Duration| listen(&rx, &mut later, d);
                 runner.pair(&conf, &mut wait, &mut emit);
@@ -761,6 +853,7 @@ fn work(
                     }
                 }
             }
+            Work::Job(RommJob::Saves) => runner.send_saves(&mut emit),
             Work::Job(RommJob::Stop) => {
                 live = false;
                 line.close();
