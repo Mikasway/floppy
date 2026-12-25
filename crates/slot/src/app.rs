@@ -3284,12 +3284,6 @@ impl App {
         // A mark just put may still be on its way to the card.
         self.flush_state();
         self.reload_server_edits();
-        if let Some(root) = &self.root {
-            let disk = read_slot_state(root);
-            self.state.finished = disk.finished;
-            self.state.unread.finished = disk.unread.finished;
-            self.state.known.finished = disk.known.finished;
-        }
         self.install_auto();
     }
 
@@ -13813,6 +13807,7 @@ impl App {
                 self.restock_recents();
                 self.restock_favorites();
                 self.restock_all_games();
+                self.install_auto();
             }
         }
         if self.powering_off {
@@ -13869,9 +13864,9 @@ impl App {
         let disk = read_slot_state(root);
         self.state.recents = disk.recents;
         self.state.favorites = disk.favorites;
-        self.state.unread.recents = disk.unread.recents;
-        self.state.unread.favorites = disk.unread.favorites;
-        self.state.known.favorites = disk.known.favorites;
+        self.state.finished = disk.finished;
+        self.state.unread = disk.unread;
+        self.state.known = disk.known;
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;

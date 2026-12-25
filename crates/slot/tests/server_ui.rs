@@ -294,13 +294,54 @@ fn on_card(d: &TempDir, name: &str) -> String {
     std::fs::read_to_string(d.path().join("Config").join(name)).unwrap()
 }
 
+fn go_to(a: &mut App, shelf: &str, by: Btn) {
+    for _ in 0..8 {
+        if a.shelf_platform_name() == Some(shelf) {
+            return;
+        }
+        common::through(a, by);
+    }
+    panic!("never reached the {shelf} shelf");
+}
+
+#[test]
+fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
+    // With a new scan of the games at the end, and without one.
+    for ip in [lan, no_lan] {
+        let (d, mut a) = on_shelf_with_lists();
+        a.set_server_net(ServerNet {
+            ip,
+            ..net(&[free_port()])
+        });
+        let games = a.shelf_platform_name().unwrap().to_string();
+        assert_eq!(a.finished_on_shelf(), Some((2, 2)));
+        go_to(&mut a, "Favorites", Btn::R1);
+        go_to(&mut a, "Completed", Btn::R2);
+        open(&mut a);
+        paper(&mut a);
+        std::fs::write(d.path().join("Config/finished.txt"), "").unwrap();
+        press(&mut a, Btn::B);
+        until(&mut a, |a| !a.server_open());
+        a.flush_state();
+        assert_eq!(on_card(&d, "finished.txt"), "");
+        for _ in 0..4 {
+            if !matches!(a.phase(), Phase::Shelf) {
+                press(&mut a, Btn::B);
+            }
+        }
+        assert_ne!(a.shelf_platform_name(), Some("Completed"));
+        go_to(&mut a, &games, Btn::R1);
+        assert_eq!(a.finished_on_shelf(), None);
+    }
+}
+
 #[test]
 fn a_reload_that_fails_after_the_server_empties_no_list() {
     let (d, mut a) = on_shelf_with_lists();
     a.set_server_net(net(&[free_port()]));
     open(&mut a);
     paper(&mut a);
-    while_unreadable(&d, &["recents.txt", "favorites.txt"], || {
+    while_unreadable(&d, &["recents.txt", "favorites.txt", "finished.txt"], || {
         press(&mut a, Btn::B);
         until(&mut a, |a| !a.server_open());
     });
@@ -309,6 +350,7 @@ fn a_reload_that_fails_after_the_server_empties_no_list() {
     assert!(slot_store::read_slot_state(d.path()).wifi_off, "nothing was written");
     assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES);
     assert_eq!(on_card(&d, "favorites.txt"), TWO_GAMES);
+    assert_eq!(on_card(&d, "finished.txt"), TWO_GAMES);
 }
 
 #[test]
