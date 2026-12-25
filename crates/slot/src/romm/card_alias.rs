@@ -162,10 +162,6 @@ mod tests {
                 assert!(!told, "{name} {}", at.display());
             }
         }
-        // The same letter twice in small, once in capitals.
-        let card = tempfile::tempdir().unwrap();
-        put(card.path(), Path::new("States/GBA/mgba/δεσ/resume.state"));
-        assert!(!is_anothers(card.path(), Platform::Gba, "δεΣ").unwrap());
     }
 
     #[test]

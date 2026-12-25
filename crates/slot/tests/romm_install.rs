@@ -487,6 +487,18 @@ fn a_save_nobody_can_tell_the_owner_of_stops_the_install() {
     assert_eq!(std::fs::read(saves.join("Game.sav")).unwrap(), b"mine");
 }
 
+/// A small sigma has two forms and one capital: the states are those of this very game.
+#[test]
+fn a_game_left_with_its_states_in_other_letters_installs_again() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let states = d.path().join("States/GBA/mgba/δεσ");
+    std::fs::create_dir_all(&states).unwrap();
+    let done = run(d.path(), &Fake::new("gba", "δεΣ.gba", b"rom".to_vec())).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+    assert!(states.is_dir());
+}
+
 /// Saves and states go by the name with no extension.
 #[test]
 fn a_game_whose_saves_would_be_those_of_another_is_not_installed() {
