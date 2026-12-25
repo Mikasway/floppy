@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use zip::ZipArchive;
 
-use super::contents::{accepts, too_long, MAX_CONFIG, MAX_SAVE};
+use super::contents::{accepts, text, too_long, MAX_CONFIG, MAX_SAVE};
 use crate::server::paths::card_name;
 use crate::sync::files::sha;
 
@@ -138,7 +138,7 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
         if total > limits.total {
             return Err(Refusal::TooBig);
         }
-        if !save && std::str::from_utf8(&bytes).is_err() {
+        if !save && !text(&name, &bytes) {
             return Err(Refusal::Damaged);
         }
         if too_long(&name, &bytes) {
@@ -510,6 +510,19 @@ mod tests {
     #[test]
     fn a_setting_that_is_no_text_is_refused() {
         let zip = bag(&[("Config/controls.txt", b"\xff\xfe\x00")]);
+        assert_eq!(refusal(&zip), Some(Refusal::Damaged));
+    }
+
+    /// As a PC saves it in ANSI: what reads the lists of a card reads this one too.
+    #[test]
+    fn a_list_saved_in_ansi_passes() {
+        let zip = bag(&[("Config/favorites.txt", b"gba/Pok\xe9mon\n")]);
+        assert_eq!(refusal(&zip), None);
+    }
+
+    #[test]
+    fn a_list_saved_in_utf_16_is_refused() {
+        let zip = bag(&[("Config/favorites.txt", b"\xff\xfeg\0b\0a\0/\0A\0\n\0")]);
         assert_eq!(refusal(&zip), Some(Refusal::Damaged));
     }
 

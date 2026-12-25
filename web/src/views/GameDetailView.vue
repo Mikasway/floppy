@@ -353,7 +353,7 @@ onMounted(() => {
       />
 
       <Modal v-if="showDelete" :title="$t('game.deleteGameTitle')" @close="showDelete = false">
-        <p class="text-sm text-foreground/70 mt-1">
+        <p class="text-sm text-foreground/70">
           {{ $t('game.deleteGameBody', { name: game.displayName }) }}
         </p>
         <label class="flex items-center gap-2.5 text-sm text-foreground/85 cursor-pointer">

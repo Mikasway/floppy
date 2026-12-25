@@ -10,12 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{json, Value};
 use slot_store::{
-    atomic_copy, atomic_write, known_slot_state, plain_file, read_slot_state, scan_platform,
-    write_slot_state, Core, FsWatch, Platform, Recent, SlotState, StateRing, RECENTS_MAX,
+    atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
+    scan_platform, write_slot_state, Core, FsWatch, Platform, Recent, SlotState, StateRing,
+    RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE};
+use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, WEB};
@@ -56,6 +57,12 @@ impl Game {
             platform: platform.into(),
             restorable: known && path.split('/').count() == 3,
         })
+    }
+
+    /// The same for all the files of one game: to a card, two names that differ by case are one.
+    fn key(&self) -> (String, String, bool) {
+        let (name, platform) = (self.name.to_lowercase(), self.platform.to_lowercase());
+        (name, platform, self.restorable)
     }
 
     /// As the page is told of it: `copied` when a save of its own was, or will be.
@@ -243,10 +250,12 @@ fn carry_out(
         let at = first.game();
         // A game of several files is all of one card or all of the other.
         let most = if at.is_some() { TOGETHER } else { 1 };
-        let together = steps.iter().take(most).take_while(|s| s.game() == at);
+        let key = at.as_ref().map(Game::key);
+        let same = |s: &&Step| s.game().map(|g| g.key()) == key;
+        let together = steps.iter().take(most).take_while(same);
         let (now, rest) = steps.split_at(together.count());
         // But one of so many files that it is written in several goes.
-        let begun = at.is_some() && at == last;
+        let begun = key.is_some() && key == last;
         let told = |at: Option<Game>, copied| at.map(|g| g.told(copied, &mut Pages::of(root)));
         if closing() {
             return Err(Stopped {
@@ -272,7 +281,7 @@ fn carry_out(
                 })
             }
         }
-        last = at;
+        last = key;
         steps = rest;
     }
     if files > 0 {
@@ -301,7 +310,7 @@ fn plan<'a>(
     let (saves, config): (Vec<&Item>, Vec<&Item>) =
         bag.items.iter().partition(|i| i.path.starts_with("Saves/"));
     // What becomes of each, and whether a save of it is copied.
-    let mut games: BTreeMap<Game, (Change, bool)> = BTreeMap::new();
+    let mut games: BTreeMap<_, (Game, Change, bool)> = BTreeMap::new();
     let saves: Vec<(&Item, String)> = saves.iter().map(|i| (*i, known_as(&i.path))).collect();
     for (item, path) in &saves {
         go_on(stop)?;
@@ -327,16 +336,19 @@ fn plan<'a>(
         if let Some(game) = Game::of(&path) {
             let seen = if resumes { Change::Replaced } else { change };
             let copied = written && old.is_some();
-            let so_far = games.entry(game).or_insert((seen, copied));
-            *so_far = (seen.max(so_far.0), copied || so_far.1);
+            let (_, change, any) = games.entry(game.key()).or_insert((game, seen, copied));
+            (*change, *any) = (seen.max(*change), copied || *any);
         }
         if written {
             plan.need += item.size + size + SPARE;
             plan.steps.push(Step::Save { item, path, old });
         }
     }
+    // Stable: the files of a game stay in their order, and follow one another.
+    plan.steps
+        .sort_by_cached_key(|step| step.game().map(|game| game.key()));
     let mut pages = Pages::of(root);
-    for (game, (change, copied)) in games {
+    for (game, change, copied) in games.into_values() {
         match change {
             Change::Same => plan.changes.saves_same += 1,
             Change::New => plan.changes.saves_new += 1,
@@ -346,6 +358,7 @@ fn plan<'a>(
             }
         }
     }
+    plan.changes.saves_replaced.sort();
     let theirs = lay_out(root, zip, &config)?;
     let theirs_known = known_slot_state(&theirs);
     let theirs = read_slot_state(&theirs);
@@ -355,11 +368,11 @@ fn plan<'a>(
         if theirs.is_empty() {
             continue;
         }
-        let (text, added, left) = joined(root, path, &theirs)?;
-        plan.changes.lists_left[i] = left;
-        if added > 0 {
-            plan.changes.lists_added[i] = added;
-            plan.need += text.len() as u64 + SPARE;
+        let list = joined(root, path, &theirs)?;
+        plan.changes.lists_left[i] = list.left;
+        if list.added > 0 {
+            plan.changes.lists_added[i] = list.added;
+            plan.need += list.text.len() as u64 + list.ansi.unwrap_or(0) + SPARE;
             plan.steps.push(Step::List { path, theirs });
         }
     }
@@ -601,12 +614,22 @@ fn join(mine: &str, theirs: &[Recent], most: usize) -> (String, usize, usize) {
     (text, now - had, both.lines().count() - now)
 }
 
+struct Joined {
+    text: String,
+    added: usize,
+    left: usize,
+    /// The size of the card's own list when a PC saved it in ANSI: it is copied before it is
+    /// written in UTF-8.
+    ansi: Option<u64>,
+}
+
 /// The list as it is on the card now, joined with the bag's games. One longer than any a bag
 /// holds is refused before that: the console would be at it for minutes.
-fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<(String, usize, usize), Fault> {
+fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<Joined, Fault> {
     let unread = |e: io::Error| Fault::unread(path, &e);
     let long = || Fault::new(413, "list_too_long", "a list of the card is too long").of(path);
     let mine = match plain_file::read(&on_card(root, path).map_err(unread)?, MAX_CONFIG) {
+        Ok(bytes) if !text(path, &bytes) => return Err(unread(ErrorKind::InvalidData.into())),
         Ok(bytes) if too_long(path, &bytes) => return Err(long()),
         Ok(bytes) => bytes,
         Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
@@ -614,20 +637,37 @@ fn joined(root: &Path, path: &str, theirs: &[Recent]) -> Result<(String, usize, 
         Err(e) if e.kind() == ErrorKind::InvalidData => return Err(long()),
         Err(e) => return Err(unread(e)),
     };
-    let mine = String::from_utf8(mine).map_err(|e| unread(io::Error::other(e)))?;
+    let ansi = std::str::from_utf8(&mine)
+        .is_err()
+        .then_some(mine.len() as u64);
+    // As what reads the lists does: the mark is no part of the first game's name.
+    let games = mine.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&mine);
+    let lines: Vec<_> = games.split(|b| *b == b'\n').map(list_line).collect();
     let most = if path == LISTS[2] {
         RECENTS_MAX
     } else {
         MAX_LINES
     };
-    Ok(join(&mine, theirs, most))
+    let (text, added, left) = join(&lines.join("\n"), theirs, most);
+    Ok(Joined {
+        text,
+        added,
+        left,
+        ansi,
+    })
 }
 
 /// Joined anew: a sync may have added to the list since the plan.
 fn put_list(root: &Path, path: &str, theirs: &[Recent]) -> Result<usize, Fault> {
     let _one = exclusive();
-    let (text, ..) = joined(root, path, theirs)?;
-    atomic_write(&on_card(root, path)?, text.as_bytes())?;
+    let list = joined(root, path, theirs)?;
+    if list.ansi.is_some() {
+        keep_once(root, WEB, path).map_err(not_copied)?;
+    }
+    atomic_write(&on_card(root, path)?, list.text.as_bytes())?;
+    if list.ansi.is_some() {
+        purge(root, WEB, path);
+    }
     Ok(1)
 }
 
@@ -1065,14 +1105,86 @@ mod tests {
     }
 
     #[test]
-    fn a_list_that_does_not_read_is_not_written_over() {
-        let card = Card::new(&[("Config/favorites.txt", b"gba/Pok\xe9mon\n")]);
-        let bag = bag(&[("Config/favorites.txt", b"gba/Alpha\n")]);
-        assert_eq!(card.unpack(&bag).unwrap_err().files, 0);
+    fn a_list_of_the_bag_saved_in_ansi_keeps_its_accents() {
+        let card = Card::new(&[("Config/favorites.txt", b"gba/Alpha\n")]);
+        let bag = bag(&[("Config/favorites.txt", b"gba/Pok\xe9mon\r\ngba/Alpha\r\n")]);
+        assert_eq!(card.preview(&bag).lists_added, [1, 0, 0]);
+        card.unpack(&bag).unwrap();
         assert_eq!(
-            fs::read(card.root().join("Config/favorites.txt")).unwrap(),
-            b"gba/Pok\xe9mon\n"
+            card.has("Config/favorites.txt"),
+            "gba/Alpha\ngba/Pok\u{e9}mon\n"
         );
+    }
+
+    #[test]
+    fn a_list_that_does_not_read_is_not_written_over() {
+        let bag = bag(&[("Config/favorites.txt", b"gba/Alpha\n")]);
+        // A folder in its place.
+        let card = Card::new(&[("Config/favorites.txt/x", b"")]);
+        assert_eq!(card.unpack(&bag).unwrap_err().files, 0);
+        assert!(card.root().join("Config/favorites.txt/x").exists());
+        // In ANSI too, but longer than any that is joined.
+        let long = b"gba/Pok\xe9mon\n".repeat(MAX_LINES + 1);
+        let card = Card::new(&[("Config/favorites.txt", &long)]);
+        let stopped = card.unpack(&bag).unwrap_err();
+        assert_eq!((stopped.files, stopped.why.code), (0, "list_too_long"));
+        let there = fs::read(card.root().join("Config/favorites.txt")).unwrap();
+        assert!(there == long);
+    }
+
+    #[test]
+    fn a_list_of_the_card_saved_in_ansi_is_joined_once_copied() {
+        const LIST: &str = "Config/favorites.txt";
+        // The last is of a console this Floppy does not know.
+        let mine: &[u8] = b"gba/Pok\xe9mon\r\ngba/L\x92\x8cuf\r\nnext/Caf\xe9\r\n";
+        let bag = bag(&[(LIST, "gba/Alpha\ngba/Pok\u{e9}mon\n".as_bytes())]);
+        let card = Card::new(&[(LIST, mine)]);
+        assert_eq!(card.preview(&bag).lists_added, [1, 0, 0]);
+        assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
+        card.unpack(&bag).unwrap();
+        assert_eq!(
+            card.has(LIST),
+            "gba/Pok\u{e9}mon\ngba/L\u{2019}\u{152}uf\nnext/Caf\u{e9}\ngba/Alpha\n"
+        );
+        let day = fs::read_dir(card.root().join(WEB)).unwrap().next();
+        let copy = day.unwrap().unwrap().path().join(LIST);
+        assert_eq!(fs::read(copy).unwrap(), mine);
+        assert_eq!(card.unpack(&bag).unwrap().files, 0);
+
+        // Without its copy, it stays as it is.
+        let card = Card::new(&[(LIST, mine), ("Backups", b"")]);
+        let stopped = card.unpack(&bag).unwrap_err();
+        assert_eq!((stopped.files, stopped.why.code), (0, "card"));
+        assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
+    }
+
+    #[test]
+    fn a_list_of_the_card_saved_in_utf_16_stays_as_it_is() {
+        const LIST: &str = "Config/favorites.txt";
+        let mine: &[u8] = b"\xff\xfeg\0b\0a\0/\0A\0\n\0";
+        let bag = bag(&[(LIST, b"gba/Beta\n")]);
+        let card = Card::new(&[(LIST, mine)]);
+        let why = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap_err();
+        assert_eq!((why.code, why.path.as_deref()), ("unread", Some(LIST)));
+        // Nor one that came since the plan.
+        let card = Card::new(&[]);
+        let stopped = late(&card, &bag, || card.put(LIST, mine)).unwrap_err();
+        assert_eq!(stopped.why.code, "unread");
+        assert_eq!(fs::read(card.root().join(LIST)).unwrap(), mine);
+    }
+
+    #[test]
+    fn the_mark_before_a_list_is_no_part_of_its_first_game() {
+        const LIST: &str = "Config/favorites.txt";
+        let bag = bag(&[(LIST, "gba/Alpha\ngba/Pok\u{e9}mon\n".as_bytes())]);
+        for mine in [
+            &b"\xef\xbb\xbfgba/Pok\xe9mon\r\n"[..],
+            b"\xef\xbb\xbfgba/Pok\xc3\xa9mon\r\n",
+        ] {
+            let card = Card::new(&[(LIST, mine)]);
+            card.unpack(&bag).unwrap();
+            assert_eq!(card.has(LIST), "gba/Pok\u{e9}mon\ngba/Alpha\n");
+        }
     }
 
     #[test]
@@ -1388,6 +1500,33 @@ mod tests {
         );
         assert_eq!(card.copy(srm).as_deref(), Some("good"));
         assert_eq!(card.unpack(&bag).unwrap().files, 0);
+    }
+
+    /// `ulus1` comes after `ULUS2` in the bag, and is the folder `ULUS1` to a card.
+    #[test]
+    fn a_game_written_in_two_cases_is_unpacked_in_one_go() {
+        for there in [None, Some("Saves/PSP/SAVEDATA/ULUS1/OLD.BIN")] {
+            let card = Card::new(&[]);
+            if let Some(there) = there {
+                card.put(there, b"old");
+            }
+            let bag = bag(&[
+                ("Saves/PSP/SAVEDATA/ULUS1/A.BIN", b"a"),
+                ("Saves/PSP/SAVEDATA/ULUS2/A.BIN", b"a"),
+                ("Saves/PSP/SAVEDATA/ulus1/B.BIN", b"b"),
+            ]);
+            assert_eq!(card.preview(&bag).saves_new, 2, "{there:?}");
+            let checked = check(&bag, &GO).unwrap();
+            let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+            let mut asked = 0;
+            let stopped = carry_out(card.root(), &bag, steps, || {
+                asked += 1;
+                asked > 1
+            });
+            let stopped = stopped.unwrap_err();
+            assert_eq!((stopped.files, stopped.mixed), (2, false), "{there:?}");
+            assert_eq!(stopped.at.unwrap().name, "ULUS2");
+        }
     }
 
     #[test]
