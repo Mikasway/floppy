@@ -463,6 +463,16 @@ fn an_empty_bios_is_nothing_to_a_set_that_asks_for_none() {
     assert_eq!(said(root), [""; 0]);
 }
 
+/// The choice is one for the whole process: the tests that make one take turns.
+fn said_with(root: &Path, bios: NeoGeoBios) -> Vec<String> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    set_neo_geo_choice(bios, NeoGeoRegion::Usa);
+    let said = said(root);
+    set_neo_geo_choice(NeoGeoBios::Auto, NeoGeoRegion::Usa);
+    said
+}
+
 #[test]
 fn an_empty_aes_is_seen_when_it_is_the_one_that_starts() {
     let card = card();
@@ -470,12 +480,7 @@ fn an_empty_aes_is_seen_when_it_is_the_one_that_starts() {
     put(root, "Games/NEOGEO/mslug.neo", b"neo");
     zip_of(root, "BIOS/neogeo.zip", &["000-lo.lo", "uni-bios_4_0.rom"]);
     put(root, "BIOS/aes.zip", b"");
-    let with = |bios| {
-        set_neo_geo_choice(bios, NeoGeoRegion::Usa);
-        let said = said(root);
-        set_neo_geo_choice(NeoGeoBios::Auto, NeoGeoRegion::Usa);
-        said
-    };
+    let with = |bios| said_with(root, bios);
     assert_eq!(with(NeoGeoBios::Auto), ["Empty BIOS/aes.zip x1"]);
     assert_eq!(with(NeoGeoBios::Aes), ["Empty BIOS/aes.zip x1"]);
     assert_eq!(with(NeoGeoBios::Mvs), [""; 0]);
@@ -485,7 +490,7 @@ fn an_empty_aes_is_seen_when_it_is_the_one_that_starts() {
     assert_eq!(with(NeoGeoBios::UniBios), ["Empty BIOS/aes.zip x1"]);
     // Alone, it is the file to put back.
     fs::remove_file(root.join("BIOS/neogeo.zip")).unwrap();
-    assert_eq!(said(root), ["Empty BIOS/aes.zip x1"]);
+    assert_eq!(with(NeoGeoBios::Auto), ["Empty BIOS/aes.zip x1"]);
 }
 
 #[test]
@@ -499,6 +504,10 @@ fn one_bios_is_one_line_wherever_it_is_empty() {
     assert_eq!(said(root), ["Missing BIOS/neogeo.zip x2"]);
     put(root, "BIOS/neogeo.zip", b"");
     assert_eq!(said(root), ["Empty BIOS/neogeo.zip x2"]);
+    // Whichever core asks first.
+    let first = put(root, "Games/NEOGEO/aaa.neo", b"neo");
+    assert_eq!(said(root), ["Empty BIOS/neogeo.zip x3"]);
+    fs::remove_file(first).unwrap();
     fs::remove_dir_all(root.join("BIOS/fbneo")).unwrap();
     assert_eq!(said(root), ["Empty BIOS/neogeo.zip x2"]);
     // Beside the sets too.
@@ -619,6 +628,37 @@ mod unix {
         // A sheet that names a link to itself lacks that file: the card is not at fault.
         put(root, "Games/PS1/In.cue", &sheet(&["loop.cue"]));
         assert_eq!(said(root), ["Missing Games/PS1/loop.cue x2"]);
+    }
+
+    /// Nor is it read to know whether the card still does.
+    #[test]
+    fn a_file_out_of_the_card_does_not_speak_for_it() {
+        let card = card();
+        let root = card.path();
+        let out = tempfile::tempdir().unwrap();
+        put(out.path(), "far.bin", b"data");
+        put(root, "Games/PS1/A.cue", &sheet(&["far.bin"]));
+        symlink(out.path().join("far.bin"), root.join("Games/PS1/far.bin")).unwrap();
+        let shut = put(root, "Games/PS1/B.chd", b"disc");
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(check(root), CardCheck::Unreadable);
+        // On the card, the same file tells.
+        fs::remove_file(root.join("Games/PS1/far.bin")).unwrap();
+        put(root, "Games/PS1/far.bin", b"data");
+        assert_eq!(said(root), ["Unreadable Games/PS1/B.chd x1"]);
+    }
+
+    /// Seen, as any file a link leads to, and never read: what it holds changes nothing.
+    #[test]
+    fn a_bios_out_of_the_card_is_not_read() {
+        let card = card();
+        let root = card.path();
+        let out = tempfile::tempdir().unwrap();
+        put(root, "Games/NEOGEO/mslug.neo", b"neo");
+        put(root, "BIOS/aes.zip", b"");
+        zip_of(out.path(), "far.zip", &["uni-bios_4_0.rom"]);
+        symlink(out.path().join("far.zip"), root.join("BIOS/neogeo.zip")).unwrap();
+        assert_eq!(said_with(root, NeoGeoBios::UniBios), ["Empty BIOS/aes.zip x1"]);
     }
 
     #[test]

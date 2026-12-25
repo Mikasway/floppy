@@ -4,13 +4,13 @@
 //! their BIOS are one line. A file is only called missing when the card answers that it does not
 //! exist: a card that stops answering ends the check, and no game is blamed for it.
 //!
-//! One damaged file is not a dead card. When a file does not open or read, another game, not
-//! read yet, is read in its turn: if it reads, the first file is at fault and the check goes on;
-//! if none does, the card is.
+//! One damaged file is not a dead card. When a file does not open or read, another one is read
+//! in its turn ([`witness`]): if it reads, the first file is at fault and the check goes on; if
+//! none does, the card is.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::fs::{File, Metadata, ReadDir};
+use std::fs::{DirEntry, File, Metadata};
 use std::io::{self, ErrorKind, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,12 +27,12 @@ struct Limits {
     names: usize,
     /// Games named by all of them, past the first of each.
     all_names: usize,
+    /// Files remembered from one game to the next, of each kind.
+    files: usize,
 }
 
-const LIMITS: Limits = Limits { entries: 50_000, problems: 10_000, names: 500, all_names: 20_000 };
-
-/// How many other games are tried before the card is said not to read.
-const WITNESSES: usize = 3;
+const LIMITS: Limits =
+    Limits { entries: 50_000, problems: 10_000, names: 500, all_names: 20_000, files: 50_000 };
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Fault {
@@ -90,7 +90,7 @@ pub fn check_card(
 ) -> CardCheck {
     let reads = Reads {
         stat: &|path| std::fs::metadata(path),
-        list: &|path| std::fs::read_dir(path),
+        list: &|path| Ok(Box::new(std::fs::read_dir(path)?)),
         open: &|path| Ok(Box::new(File::open(path)?)),
         real: &|path| path.canonicalize(),
     };
@@ -100,10 +100,12 @@ pub fn check_card(
     })
 }
 
+type Entries = Box<dyn Iterator<Item = io::Result<DirEntry>>>;
+
 /// How the card is asked: a test puts a failing one in its place.
 struct Reads<'a> {
     stat: &'a dyn Fn(&Path) -> io::Result<Metadata>,
-    list: &'a dyn Fn(&Path) -> io::Result<ReadDir>,
+    list: &'a dyn Fn(&Path) -> io::Result<Entries>,
     open: &'a dyn Fn(&Path) -> io::Result<Box<dyn Source>>,
     real: &'a dyn Fn(&Path) -> io::Result<PathBuf>,
 }
@@ -112,6 +114,37 @@ struct Reads<'a> {
 enum End {
     Stopped,
     Unreadable,
+}
+
+/// Files remembered for the whole check. A sheet can write one name in a thousand ways, and the
+/// card's own file system takes them all for the same: so does this.
+struct Files {
+    max: usize,
+    names: RefCell<HashSet<String>>,
+    /// Some were not kept.
+    cut: Cell<bool>,
+}
+
+impl Files {
+    fn new(max: usize) -> Files {
+        Files { max, names: RefCell::default(), cut: Cell::default() }
+    }
+
+    fn has(&self, path: &Path) -> bool {
+        self.names.borrow().contains(&path.to_string_lossy().to_lowercase())
+    }
+
+    /// Whether it was not known yet.
+    fn add(&self, path: &Path) -> bool {
+        let name = path.to_string_lossy().to_lowercase();
+        let mut names = self.names.borrow_mut();
+        if names.len() < self.max {
+            return names.insert(name);
+        }
+        let new = !names.contains(&name);
+        self.cut.set(self.cut.get() || new);
+        new
+    }
 }
 
 /// The card under the library's checks. An answer that is none is remembered.
@@ -124,9 +157,9 @@ struct Asked<'a> {
     silent: Cell<bool>,
     /// What one game's files were found to be: none is asked for twice.
     seen: RefCell<HashMap<PathBuf, Seen>>,
-    /// The files opened so far, and those that did not read.
-    opened: RefCell<HashSet<PathBuf>>,
-    broken: RefCell<HashSet<PathBuf>>,
+    /// The files whose middle was read, and those that did not read.
+    served: Files,
+    broken: Files,
     /// A file did not read, and nothing says yet whether the card still does.
     doubt: Cell<bool>,
 }
@@ -152,25 +185,32 @@ impl Card for Asked<'_> {
     }
 
     fn open(&self, path: &Path) -> io::Result<Box<dyn Source>> {
-        if self.over() || self.broken.borrow().contains(path) {
+        if self.over() || self.broken.has(path) {
             return Err(ErrorKind::Other.into());
         }
-        self.opened.borrow_mut().insert(path.to_path_buf());
+        if witness::is_sheet(path) {
+            self.served.add(path);
+        }
         (self.reads.open)(path)
     }
 
     fn failed(&self, path: &Path, error: &io::Error) {
-        if self.over() || self.says_absent(path, error) {
-            return;
-        }
-        if self.broken.borrow_mut().insert(path.to_path_buf()) {
-            eprintln!("slot: check: {}: {error}", path.display());
+        if self.damaged(path, error) {
             self.doubt.set(true);
         }
     }
 }
 
 impl Asked<'_> {
+    /// Whether the file is there, does not read, and was not known for it yet.
+    fn damaged(&self, path: &Path, error: &io::Error) -> bool {
+        let new = !self.over() && !self.says_absent(path, error) && self.broken.add(path);
+        if new {
+            eprintln!("slot: check: {}: {error}", path.display());
+        }
+        new
+    }
+
     /// Nothing more is asked of the card.
     fn over(&self) -> bool {
         self.silent.get() || self.stop.load(Ordering::Relaxed)
@@ -226,7 +266,7 @@ impl Asked<'_> {
     }
 
     /// Whether the folder is there, and lists.
-    fn folder(&self, dir: &Path) -> Result<Option<ReadDir>, End> {
+    fn folder(&self, dir: &Path) -> Result<Option<Entries>, End> {
         match (self.reads.list)(dir) {
             Ok(entries) => Ok(Some(entries)),
             Err(e) if self.says_absent(dir, &e) => Ok(None),
@@ -235,48 +275,6 @@ impl Asked<'_> {
                 Err(End::Unreadable)
             }
         }
-    }
-
-    /// After a file that did not read, whether the card still reads: another of `games` tells,
-    /// looked for from `at` on. False: there is none left to ask.
-    fn judge(&self, games: &[Game], at: usize) -> Result<bool, End> {
-        if !self.doubt.get() {
-            return Ok(true);
-        }
-        let mut failed = Vec::new();
-        let (before, after) = games.split_at(at);
-        for game in after.iter().chain(before) {
-            self.answers()?;
-            // The shelf reads every .m3u: the system may still remember one the card has lost.
-            if crate::m3u::is_m3u(&game.rom) || !self.opened.borrow_mut().insert(game.rom.clone()) {
-                continue;
-            }
-            match self.one_byte(&game.rom) {
-                Ok(0) => {}
-                Ok(_) => {
-                    // Those that did not are damaged too: no need to ask about them again.
-                    self.broken.borrow_mut().extend(failed);
-                    self.doubt.set(false);
-                    return Ok(true);
-                }
-                Err(_) => failed.push(game.rom.clone()),
-            }
-            if failed.len() == WITNESSES {
-                break;
-            }
-        }
-        match failed.is_empty() {
-            true => Ok(false),
-            false => Err(End::Unreadable),
-        }
-    }
-
-    /// Reads a byte in the middle of a game: the system may remember its beginning.
-    fn one_byte(&self, rom: &Path) -> io::Result<usize> {
-        let mut file = (self.reads.open)(rom)?;
-        let len = file.seek(SeekFrom::End(0))?;
-        file.seek(SeekFrom::Start(len / 2))?;
-        file.read(&mut [0])
     }
 }
 
@@ -331,6 +329,7 @@ fn games_of(
     asked.answers()?;
     let mut discs = HashSet::new();
     let mut unpacked = HashSet::new();
+    let mut witnesses = Witnesses::default();
     for (n, game) in here.iter().enumerate() {
         if platform.extensions().contains(&"m3u") {
             match crate::m3u::discs_of(asked, &dir, &game.rom) {
@@ -339,7 +338,7 @@ fn games_of(
             }
             asked.answers()?;
             // Without another game here, one of another console will tell, below.
-            asked.judge(&here, n)?;
+            asked.judge(&here, n, &mut witnesses)?;
         }
         if !crate::archive::is_zip(&game.rom) {
             unpacked.insert(game.stem.to_ascii_lowercase());
@@ -467,13 +466,21 @@ fn check_with(
         real: (reads.real)(root).map_err(|_| End::Unreadable)?,
         silent: Cell::default(),
         seen: RefCell::default(),
-        opened: RefCell::default(),
-        broken: RefCell::default(),
+        served: Files::new(limits.files),
+        broken: Files::new(limits.files),
         doubt: Cell::default(),
     };
-    // Floppy makes this folder as it starts: without it, the card is gone.
-    let there = || asked.folder(&root.join("Games"))?.ok_or(End::Unreadable);
-    there()?;
+    // Floppy makes this folder as it starts: without it, the card is gone. It may open from
+    // memory: once games were `listed` in it, one of its entries has to come.
+    let there = |listed: bool| {
+        let mut entries = asked.folder(&root.join("Games"))?.ok_or(End::Unreadable)?;
+        match entries.next() {
+            Some(Ok(_)) => Ok(()),
+            None if !listed => Ok(()),
+            _ => Err(End::Unreadable),
+        }
+    };
+    there(false)?;
     let mut games = Vec::new();
     let mut capped = false;
     for platform in Platform::ALL {
@@ -481,6 +488,7 @@ fn check_with(
     }
     let mut problems =
         Problems { limits, at: HashMap::new(), list: Vec::new(), names: 0, capped };
+    let mut witnesses = Witnesses::default();
     let mut gone = 0;
     for (n, game) in games.iter().enumerate() {
         asked.seen.borrow_mut().clear();
@@ -500,13 +508,13 @@ fn check_with(
             Seen::Absent => {}
         }
         asked.answers()?;
-        if !asked.judge(&games, n)? {
+        if !asked.judge(&games, n, &mut witnesses)? {
             return Err(End::Unreadable);
         }
         // Deleted since it was listed, or the whole card taken away: it lacks nothing.
         let clean = first.is_clean() && whole.is_clean();
         if seen == Seen::Absent || (!clean && asked.look_again(&game.rom) == Seen::Absent) {
-            there()?;
+            there(true)?;
             gone += 1;
         } else {
             problems.add_all(n, game, first, false);
@@ -516,11 +524,21 @@ fn check_with(
     }
     // A card taken away meanwhile answers that nothing is there.
     asked.answers()?;
-    there()?;
-    let Problems { mut list, capped, .. } = problems;
+    there(!games.is_empty())?;
+    let Problems { mut list, mut capped, .. } = problems;
+    // One that does not read any more can answer so too. With no file to ask, it is believed.
+    if list.iter().any(|p| p.fault == Fault::Missing) {
+        asked.doubt.set(true);
+        asked.judge(&games, games.len(), &mut witnesses)?;
+    }
+    capped |= asked.served.cut.get() || asked.broken.cut.get();
     list.sort_by_cached_key(|p| (p.starts, std::cmp::Reverse(p.count), key_of(&p.blocker)));
     Ok(CardCheck::Done(CardReport { games: games.len() - gone, problems: list, capped }))
 }
+
+#[path = "card_witness.rs"]
+mod witness;
+use witness::Witnesses;
 
 #[cfg(test)]
 #[path = "card_check_tests.rs"]

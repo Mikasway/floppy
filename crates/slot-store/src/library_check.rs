@@ -193,7 +193,7 @@ fn fits_a_name(name: &str) -> bool {
     name.encode_utf16().take(MAX_NAME_UNITS + 1).count() <= MAX_NAME_UNITS
 }
 
-fn ext(path: &Path) -> String {
+pub(crate) fn ext(path: &Path) -> String {
     path.extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
@@ -230,8 +230,9 @@ fn folder_of(root: &Path, dir: &Path) -> String {
 ///
 /// Every other BIOS Floppy knows is optional (the PlayStation's, the Game Boys', the DS's).
 ///
-/// One good file is enough, wherever it is: an empty one is only told when there is none, or
-/// when it is the one the game starts on.
+/// One file that is not empty is enough, wherever it is: an empty one is only told when there is
+/// none. But for an aes.zip, which Geolith starts on: that one is told unless the player's choice
+/// passes over it.
 fn bios(
     card: &dyn Card,
     root: &Path,
@@ -305,9 +306,11 @@ fn starts_on_an_empty_aes(card: &dyn Card, root: &Path, system: &Path, found: &m
         return false;
     }
     let (choice, _) = crate::neo_geo_choice();
+    let neogeo = system.join("neogeo.zip");
     let unibios = choice == NeoGeoBios::UniBios
+        && card.holds(&neogeo)
         && found
-            .read(card, root, &system.join("neogeo.zip"), zip_names)
+            .read(card, root, &neogeo, zip_names)
             .flatten()
             .is_some_and(|names| names.iter().any(|n| n.starts_with("uni-bios")));
     crate::geolith_system(choice, NeoGeoBioses { aes: true, unibios }) == "aes"
@@ -458,7 +461,7 @@ fn cue_track(line: &str) -> Option<u32> {
 
 /// The image a core falls back to when a .cue does not lead to its data: the same name with
 /// the extension of an image (PCSX ReARMed tries these four).
-fn image_beside(card: &dyn Card, sheet_path: &Path) -> bool {
+pub(crate) fn image_beside(card: &dyn Card, sheet_path: &Path) -> bool {
     ["bin", "BIN", "img", "IMG"]
         .iter()
         .any(|ext| card.look(&sheet_path.with_extension(ext)) == Seen::There)
