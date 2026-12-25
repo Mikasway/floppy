@@ -181,7 +181,7 @@ EOF
 play() {
 	SLOT_RUN="$TMP/run" AGS_PSY="$TMP/bat" AGS_AMIXER="$TMP/bin/amixer" AGS_SYNC="$TMP/bin/sync" \
 		AGS_RMMOD="$TMP/bin/rmmod" AGS_POWEROFF="$TMP/bin/poweroff" AGS_SLEEP="$TMP/bin/sleep1" AGS_LOADER=sh \
-		AGS_NO_LAB=1 AGS_ASOUND="$TMP/asound.conf" SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
+		AGS_NO_LAB="${LAB-1}" AGS_ASOUND="$TMP/asound.conf" SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
 }
 
 mixer_is() { [ "$(cat "$TMP/mixer")" = "$1" ] || fail "$2: the mixer is at $(cat "$TMP/mixer")"; }
@@ -280,9 +280,7 @@ mixer_is 63 "after the volume keys fell"
 
 # One that fell while the game ran left its number to another program, which is not to be stopped.
 # Only root on Linux can choose the next number: elsewhere there is nothing to see.
-setup
-keys "echo \$\$ > \"$TMP/fell\"; exit 1"
-game 'n=0
+heir='n=0
 until [ -s "'"$TMP"'/fell" ] || [ "$n" -ge 50 ]; do n=$((n + 1)); sleep 0.1; done
 fell=$(cat "'"$TMP"'/fell"); next=/proc/sys/kernel/ns_last_pid
 [ -w "$next" ] || exit 0
@@ -293,11 +291,37 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 	[ "$!" != "$fell" ] || { echo "$!" > "'"$TMP"'/heir"; exit 0; }
 	kill "$!"
 done'
-rm -f "$TMP/heir"
-play || fail "a game whose volume keys fell"
-if [ -s "$TMP/heir" ]; then
-	kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the volume keys"
-fi
+# SSH is on, and the lab ends at once: what brings WiFi back leaves the number of its caller.
+lab() {
+	LAB=
+	mkdir -p "$CARD/Config/ssh"
+	echo key > "$CARD/Config/ssh/authorized_keys"
+	: > "$CARD/Config/wifi.conf"
+	cat > "$CARD/System/slotlink.sh" <<EOF
+echo "\$1 \$2" >> "$TMP/calls"
+[ "\$2" != start ] || echo \$PPID > "$TMP/fell"
+exit 1
+EOF
+}
+for who in "the volume keys" gptokeyb "the lab"; do
+	setup
+	rm -f "$TMP/fell" "$TMP/heir"
+	fall="echo \$\$ > \"$TMP/fell\"; exit 1"
+	case "$who" in
+	gptokeyb) echo "$fall" > "$GAME/gptokeyb" ;;
+	"the lab") lab ;;
+	*) keys "$fall" ;;
+	esac
+	game "$heir"
+	play || fail "a game that lost $who"
+	unset LAB
+	[ "$who" != "the lab" ] || grep -qx "wifi stop" "$TMP/calls" || fail "the lab's WiFi was left on"
+	if [ -s "$TMP/heir" ]; then
+		kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for $who"
+	else
+		echo "port: not checked here, it takes root on Linux: the number $who left to another program"
+	fi
+done
 
 # An older slot would take the option for a normal start and put the shelf over the game.
 setup
@@ -325,7 +349,18 @@ play || fail "a game with files sent to Saves"
 	|| fail "a file of the player's was removed"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not come back to Saves"
 
+# Nor does it find what the game before it left in its home.
+setup
+mkdir -p "$TMP/run/slot-port/home/.config"
+echo left > "$TMP/run/slot-port/home/.config/left"
+echo 63 > "$TMP/run/slot-port/mixer"
+game "(cd \"\$HOME\" && find . -type f) > \"$TMP/seen\""
+play || fail "a game after another"
+[ "$(cat "$TMP/seen")" = ./.asoundrc ] || fail "the game was left another's files: $(cat "$TMP/seen")"
+
 # Settings the game left empty do not take the place of the player's.
+setup
+play || fail "a game before the one that empties its settings"
 game ': > "$XDG_DATA_HOME/blobby/config.xml"'
 play || fail "a game that emptied its settings"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "empty settings took the place of the player's"

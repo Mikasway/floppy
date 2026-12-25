@@ -52,7 +52,7 @@ export HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home" XDG_DATA_HOME="$DATA"
 # No settings are this big, and /run is small: slot leaves its notes there.
 BIG=65536
 fill() {
-	rm -rf "$DATA"
+	rm -rf "$DATA" "$RUN/home"
 	mkdir -p "$RUN/lib" "$RUN/home" "$DATA" || return 1
 	[ ! -d defaults ] || cp -r defaults/. "$DATA/" || return 1
 	for f in $settings; do
@@ -152,11 +152,12 @@ stop() {
 	done
 	kill -9 "$1" 2> /dev/null
 }
+# One that ended early was waited for along with the game: its number may be another's by now.
+ours() { [ -n "$1" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2> /dev/null; }
 # The volume keys, before the mixer is put back: slot may still write the level to the card, which
 # it has three seconds for.
 deaf() {
-	# One that ended early was waited for along with the game: its number may be another's by now.
-	[ -n "$vol" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$vol/status" 2> /dev/null || return 0
+	ours "$vol" || return 0
 	kill "$vol" 2> /dev/null
 	(
 		$SLEEP 3
@@ -170,15 +171,15 @@ deaf() {
 clean() {
 	trap - EXIT
 	trap '' HUP INT TERM
-	[ -n "$guard" ] && kill "$guard" 2> /dev/null
+	ours "$guard" && kill "$guard" 2> /dev/null
 	keep
 	stop "$played"
 	keep
-	[ -n "$pad" ] && kill -9 "$pad" 2> /dev/null
+	ours "$pad" && kill -9 "$pad" 2> /dev/null
 	deaf
 	loud
 	if [ -n "$lab" ]; then
-		kill "$lab" 2> /dev/null
+		ours "$lab" && kill "$lab" 2> /dev/null
 		wait "$lab" 2> /dev/null
 		sh "$SYS/slotlink.sh" wifi stop > /dev/null 2>&1
 	fi
