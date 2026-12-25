@@ -194,8 +194,8 @@ fn a_mark_that_came_from_another_console_stays_until_the_player_takes_it_off() {
     press(&mut a, Btn::Y);
     a.apply(Action::ForgetRecentHold);
     let card = read_slot_state(d.path());
-    assert_eq!(card.favorites, [here.clone()]);
-    assert_eq!(card.finished, [here]);
+    let left = vec![here];
+    assert_eq!((&card.favorites, &card.finished), (&left, &left));
 }
 
 #[test]
