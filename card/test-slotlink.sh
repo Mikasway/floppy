@@ -6,6 +6,8 @@ SCRIPT="$HERE/System/slotlink.sh"
 TMP="$(mktemp -d)"
 trap 'thaw; rm -rf "$TMP"' EXIT HUP INT TERM
 FAILS=0
+# The one of the system: what the fakes wait is not counted as the script's.
+REAL_SLEEP=$(command -v sleep)
 
 fail() {
 	echo "FAIL: $*"
@@ -282,7 +284,7 @@ if [ "\$1" = --there ]; then
 	[ -z "\$2" ] || echo "\$\$" > "\$2"
 	[ -z "\$3" ] || : > "\$3"
 	echo "\$\$" > "$TMP/there.pid"
-	n=0; while [ "\$n" -lt 300 ]; do n=\$((n + 1)); sleep 0.1; done
+	n=0; while [ "\$n" -lt 300 ]; do n=\$((n + 1)); $REAL_SLEEP 0.1; done
 	exit 0
 fi
 pid= dev=
@@ -296,7 +298,7 @@ while [ "\$#" -gt 0 ]; do
 done
 dir=\$(sed -n 's/^ctrl_interface=//p' "\$conf")
 "\$0" --there "\$pid" "\${dir:+\$dir/\$dev}" > /dev/null 2>&1 &
-until [ -s "$TMP/there.pid" ]; do sleep 0.1; done
+until [ -s "$TMP/there.pid" ]; do $REAL_SLEEP 0.1; done
 EOF
 }
 there() { [ -s "$TMP/there.pid" ] && kill -0 "$(cat "$TMP/there.pid")" 2>/dev/null; }
@@ -426,59 +428,70 @@ for verb in "bt up" "bt down"; do
 	done
 done
 
-# Bounds are in seconds, also where sleep takes whole ones only. What is looked at is how many of those
-# the script took, not how long it was: a busy machine makes each longer, never more of them for a bound
-# read on a clock, and one counted in rounds takes four times more. A command that is not over at once
-# costs one, so each limit leaves room for those on the way.
+# Bounds are in seconds, also where sleep takes whole ones only. What is looked at is how long the script
+# asked to sleep, not how long it took: a busy machine makes each nap longer, never more of them for a
+# bound read on a clock, and one counted in rounds takes four times more. A command that is not over at
+# once costs a nap: each limit leaves room for those on the way, and none for a bound twice as long, but
+# for the one second wlan1 has.
 whole() {
 	make_fake sleep "$TMP/sleep.log" '[ "$1" != 0.25 ] || exit 1' "exec $REAL_SLEEP \"\$@\""
-	: > "$TMP/sleep.log"
+	count
 }
-naps() { grep -cx 1 "$TMP/sleep.log" || true; }
-REAL_SLEEP=$(command -v sleep)
+count() {
+	: > "$TMP/sleep.log"
+	t0=$(date +%s)
+}
+# Less than $1 seconds asked for since `count`, by $2. None at all is a wait that never sleeps, which
+# takes a whole processor: the clock is for that one too, far from what a busy machine needs.
+naps() {
+	t1=$(date +%s)
+	naps=$(awk '$1 != 0.25 { s += $1 } END { printf "%d", s }' "$TMP/sleep.log")
+	[ "$naps" -lt "$1" ] || fail "$2 slept $naps s with a sleep of whole seconds"
+	[ "$naps" -ge 1 ] || fail "$2 waited without a sleep"
+	[ $((t1 - t0)) -lt 20 ] || fail "$2 took $((t1 - t0)) s with a sleep of whole seconds"
+}
 reset yes
 run absent wifi start "$TMP/wifi.conf" >/dev/null
-make_fake ip "$TMP/ip.log" 'case "$*" in *flush*) exec sleep 25 ;; esac'
+make_fake ip "$TMP/ip.log" "case \"\$*\" in *flush*) exec $REAL_SLEEP 25 ;; esac"
 whole
 run absent wifi stop || true
-[ "$(naps)" -lt 8 ] || fail "wifi stop took $(naps) naps with a sleep of whole seconds"
+naps 6 "wifi stop"
 reset yes
 real_supplicant
 whole
 make_fake wpa_cli "$TMP/cli.log" 'exit 1'
 run absent wifi start "$TMP/wifi.conf" >/dev/null || true
-[ "$(naps)" -lt 14 ] || fail "wifi start took $(naps) naps to wait for an answer with a sleep of whole seconds"
+naps 10 "wifi start without an answer"
 make_fake wpa_cli "$TMP/cli.log"
 cp "$TMP/there.pid" "$TMP/run/slotwpa.wlan0.pid"
 sed -i "s/^trap .*/trap '' TERM/; s/^	trap .*/	trap '' TERM/" "$TMP/bin/wpa_supplicant"
 kill -9 "$(cat "$TMP/there.pid")" 2>/dev/null || true
 rm -f "$TMP/there.pid"
 run absent wifi start "$TMP/wifi.conf" >/dev/null || true
-: > "$TMP/sleep.log"
+count
 run absent wifi stop || true
-took=$(naps)
+naps 8 "wifi stop, for a supplicant that ignores TERM,"
 gone "wifi stop left a supplicant that ignores TERM running"
-[ "$took" -lt 8 ] || fail "wifi stop took $took naps for a supplicant that ignores TERM, with a sleep of whole seconds"
 reset yes
 rm -rf "$TMP/bt/hci0"
 whole
 run absent bt up || true
-[ "$(naps)" -lt 13 ] || fail "bt up took $(naps) naps to wait for the controller with a sleep of whole seconds"
+naps 9 "bt up without a controller"
 reset yes
 rm -rf "$TMP/net/wlan1"
 whole
 # The wait for wlan1 is short: counted from the last tool called before it, which always costs one.
-make_fake ip "$TMP/ip.log" "case \"\$*\" in *'wlan0 up'*) : > \"$TMP/sleep.log\"; sleep 0.5 ;; esac"
+make_fake ip "$TMP/ip.log" "case \"\$*\" in *'wlan0 up'*) : > \"$TMP/sleep.log\"; $REAL_SLEEP 0.5 ;; esac"
 run absent link host >/dev/null || true
 grep -q "wlan0 up" "$TMP/ip.log" || fail "link host did not raise wlan0"
-[ "$(naps)" -lt 4 ] || fail "link host took $(naps) naps to wait for wlan1 with a sleep of whole seconds"
+naps 4 "link host without wlan1"
 
 # Killed, or told to stop, while the supplicant is on its way: it is not left to come up later.
 half() {
 	reset yes
 	real_supplicant
 	# What it is before it goes to the background: no socket yet, and no number of its own.
-	sed -i "s|^dir=|echo \$PPID > \"$TMP/asker\"; echo \$\$ > \"$TMP/half.pid\"; sleep ${half_for:-13}\n&|" "$TMP/bin/wpa_supplicant"
+	sed -i "s|^dir=|echo \$PPID > \"$TMP/asker\"; echo \$\$ > \"$TMP/half.pid\"; $REAL_SLEEP ${half_for:-13}\n&|" "$TMP/bin/wpa_supplicant"
 	{ echo "ctrl_interface=$TMP/ctrl"; cat "$TMP/wifi.conf"; } > "$TMP/half.conf"
 	make_fake wpa_cli "$TMP/cli.log" 'exit 1'
 	# Before the script starts: a shell keeps the place of a program it already called.
@@ -504,11 +517,11 @@ kill -9 "$(cat "$TMP/asker")"
 run absent wifi stop || true
 half_gone "wifi start killed on its way left a supplicant wifi stop did not find"
 half_sleep=whole half wifi start "$TMP/half.conf"
-: > "$TMP/sleep.log"
+count
 kill "$(cat "$TMP/asker")"
 soon '! kill -0 "$(cat "$TMP/asker")" 2>/dev/null' || fail "wifi start told to stop still runs"
+naps 8 "wifi start told to stop"
 half_gone "wifi start told to stop left its supplicant"
-[ "$(naps)" -lt 10 ] || fail "wifi start took $(naps) naps to stop with a sleep of whole seconds"
 
 # It goes to the background, and has another number, while it is asked to stop.
 half_for=1 half wifi start "$TMP/half.conf"
