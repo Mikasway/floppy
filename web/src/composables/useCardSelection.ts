@@ -32,8 +32,19 @@ export function useCardSelection(opts: { openGame: (id: number) => void }) {
     }
   }
 
+  let pressDropped = false
+
+  /** The list changes under a press: its click would go to whichever game comes there. */
+  function dropPress() {
+    if (pressTimer === null) return
+    cancelPress()
+    pressDropped = true
+    pressFired.value = false
+  }
+
   function beginPress(ev: Event | undefined, onHold: () => void) {
     cancelPress()
+    pressDropped = false
     pressFired.value = false
     autoEnteredSelectMode = false
     pressStartedAt = ev?.timeStamp ?? performance.now()
@@ -63,8 +74,10 @@ export function useCardSelection(opts: { openGame: (id: number) => void }) {
     beginPress(ev, () => toggleGame(id))
   }
 
-  function handleGameClick(id: number, ev?: Event) {
+  function handleGameClick(id: number, ev?: UIEvent) {
     cancelPress()
+    // A key clicks with no press before it: `detail` is then 0.
+    if (pressDropped && ev?.detail) return
     if (pressFired.value) {
       if (wasRealHold(ev)) { pressFired.value = false; return }
       undoAccidentalHold(() => toggleGame(id))
@@ -81,6 +94,7 @@ export function useCardSelection(opts: { openGame: (id: number) => void }) {
     toggleSelectMode,
     toggleGame,
     cancelPress,
+    dropPress,
     startPressGame,
     handleGameClick,
   }

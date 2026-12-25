@@ -11,6 +11,7 @@ import ErrorNote from '@/components/ui/ErrorNote.vue'
 import Progress from '@/components/ui/Progress.vue'
 import ReadError from '@/components/ui/ReadError.vue'
 import { confirm } from '@/lib/confirm'
+import { keepingFocus } from '@/lib/focus'
 import { Check, File as FileIcon, LayoutGrid, Table as TableIcon, Trash2, Upload, Eye } from 'lucide-vue-next'
 
 const props = defineProps<{ tag: string; resource: 'overlays'; display?: 'list' | 'images'; subPath?: string[]; emptyLabel?: string }>()
@@ -283,7 +284,7 @@ onBeforeUnmount(() => {
         <button
           class="rounded-md border border-destructive/60 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
           :disabled="deleting"
-          @click="deleteSelected"
+          @click="keepingFocus(deleteSelected)"
         >{{ $t('common.delete') }}</button>
         <button
           class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground/70 transition-colors hover:text-foreground hover:bg-muted"
@@ -341,7 +342,7 @@ onBeforeUnmount(() => {
               class="inline-flex h-7 w-7 items-center justify-center rounded bg-black/60 text-white transition-colors hover:bg-destructive disabled:opacity-50"
               :disabled="deleting"
               :title="$t('common.delete')"
-              @click.stop="deleteOne(entry.name)"
+              @click.stop="keepingFocus(() => deleteOne(entry.name))"
             >
               <Trash2 class="h-3.5 w-3.5" />
             </button>
@@ -381,7 +382,7 @@ onBeforeUnmount(() => {
             class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-50"
             :disabled="deleting"
             :title="$t('common.delete')"
-            @click.stop="deleteOne(entry.name)"
+            @click.stop="keepingFocus(() => deleteOne(entry.name))"
           >
             <Trash2 class="h-3.5 w-3.5" />
           </button>
