@@ -145,9 +145,17 @@ async function reload() {
     const res = await getGames(props.tag)
     // An id is a place in the list: the same games are picked at their new ones.
     const picked = new Set(games.value.filter(g => selectedGameIds.has(g.id)).map(g => g.rom))
+    // One held down would pick whichever game comes to its place.
+    cancelPress()
     games.value = res.games
     selectedGameIds.clear()
     for (const g of res.games) if (picked.has(g.rom)) selectedGameIds.add(g.id)
+    // Nothing is left to delete or to rename: the question goes, and says why.
+    if (!selectedCount.value && !deleting.value && (renamePromptOpen.value || deletePromptOpen.value)) {
+      renamePromptOpen.value = false
+      deletePromptOpen.value = false
+      error.value = t('platform.staleList')
+    }
   } catch (e) {
     error.value = uploadErrorText(e, t('platform.loadFailed'))
   }
@@ -188,6 +196,10 @@ async function onRename(newName: string) {
   error.value = null
   try {
     await renameGame({ tag: props.tag, id: target.id, rom: target.rom }, newName)
+    // Its old name is no more: the list read again would take it for gone.
+    renamePromptOpen.value = false
+    // With it, or the focus would go back to a button about to leave.
+    endSelection()
     await reload()
   } catch (e) {
     if (e instanceof StaleListError) {
@@ -202,6 +214,13 @@ async function onRename(newName: string) {
   }
 }
 
+function askDelete() {
+  purge.value = false
+  // Not once it is confirmed: an upload may fail behind the question.
+  error.value = null
+  deletePromptOpen.value = true
+}
+
 /** Stays while the games are deleted: closed, it would look called off. */
 function closeDelete() {
   if (!deleting.value) deletePromptOpen.value = false
@@ -210,7 +229,6 @@ function closeDelete() {
 async function onDelete() {
   if (deleting.value) return
   deleting.value = true
-  error.value = null
   // As they were when it was asked, for all the games.
   const { tag } = props
   const withSaves = purge.value
@@ -376,7 +394,7 @@ onBeforeUnmount(() => {
         >{{ $t('common.rename') }}</button>
         <button
           class="rounded-md border border-destructive/60 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/10"
-          @click="purge = false; deletePromptOpen = true"
+          @click="askDelete"
         >{{ $t('common.delete') }}</button>
         <button
           class="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground/70 transition-colors hover:text-foreground hover:bg-muted"

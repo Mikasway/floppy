@@ -6,7 +6,6 @@ class Fake extends EventTarget {
   isConnected = true
   disabled = false
   tabIndex = 0
-  style = { outline: '' }
   parentElement: Fake | null
   button: boolean
   constructor(parentElement: Fake | null, button = false) {

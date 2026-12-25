@@ -15,14 +15,10 @@ function ignoreHeldEnter() {
   document.addEventListener('keyup', letGo, capture)
 }
 
-/** Something that is not pressed by the Enter still down. It has no ring, and is left as it was. */
+/** Something that is not pressed by the Enter still down, and is left as it was. */
 function focusPlace(place: HTMLElement) {
   place.tabIndex = -1
-  place.style.outline = 'none'
-  place.addEventListener('blur', () => {
-    place.removeAttribute('tabindex')
-    place.style.outline = ''
-  }, { once: true })
+  place.addEventListener('blur', () => place.removeAttribute('tabindex'), { once: true })
   place.focus({ preventScroll: true })
 }
 

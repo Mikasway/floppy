@@ -72,14 +72,15 @@ onUnmounted(giveBack)
 
 <template>
   <!-- The veil has its colour in full: some browsers give it none of the page's variables.
-       The dialog has no margin of its own: a click on it is one on the veil, or on its edge. -->
+       The dialog has no margin of its own: a click on it is one on the veil, or on its edge.
+       The room above it is always kept for a message: were it to move, so would its buttons. -->
   <dialog
     ref="dialog"
     role="dialog"
     aria-modal="true"
     :aria-labelledby="titleId"
     tabindex="-1"
-    class="m-auto flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-visible bg-transparent text-foreground outline-none backdrop:bg-[#0009]"
+    class="top-16 bottom-4 m-auto flex max-h-[calc(100%-5rem)] w-[calc(100%-2rem)] max-w-sm overflow-visible bg-transparent text-foreground outline-none backdrop:bg-[#0009]"
     @pointerdown="onPress"
     @click.self="onVeil"
     @cancel.self.prevent="emit('close')"
