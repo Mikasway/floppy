@@ -29,8 +29,13 @@ fn known(file: &Path) -> Option<&'static (&'static str, &'static [&'static str])
     KNOWN.iter().find(|(known, _)| *known == id)
 }
 
-/// What the game of `file` lacks, from the card's root. None: not a game Floppy knows.
-pub fn missing(root: &Path, file: &Path) -> Option<Vec<String>> {
+/// What the game of `file` lacks, from the card's root, by what `there` answers of each. None:
+/// not a game Floppy knows.
+pub fn missing(
+    root: &Path,
+    file: &Path,
+    mut there: impl FnMut(&Path) -> bool,
+) -> Option<Vec<String>> {
     let (id, files) = known(file)?;
     let own = files.iter().map(|f| format!("{GAMES}/{id}/{f}"));
     Some(
@@ -38,7 +43,7 @@ pub fn missing(root: &Path, file: &Path) -> Option<Vec<String>> {
             .into_iter()
             .map(String::from)
             .chain(own)
-            .filter(|f| !root.join(f).is_file())
+            .filter(|f| !there(&root.join(f)))
             .collect(),
     )
 }

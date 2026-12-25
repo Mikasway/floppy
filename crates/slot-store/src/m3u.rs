@@ -19,39 +19,42 @@ pub(crate) fn discs_listed(dir: &Path) -> HashSet<String> {
         return discs;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
-        // Opening a pipe or a device named .m3u could wait forever and freeze the shelf.
-        if !is_m3u(&path) || crate::scan::is_hidden(&path) || !path.is_file() {
-            continue;
-        }
-        let mut bytes = Vec::new();
-        let Ok(file) = std::fs::File::open(&path) else {
-            continue;
-        };
-        if file.take(MAX_M3U_BYTES).read_to_end(&mut bytes).is_err() {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&bytes);
-        let mut listed = text
-            .lines()
-            .map(|line| line.trim_start_matches('\u{feff}').trim())
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            // RetroArch's `file|label` names a disc with a label after the bar.
-            .map(|line| line.split('|').next().unwrap_or(line).trim())
-            .peekable();
-        let Some(first) = listed.peek() else {
-            continue;
-        };
-        if !is_bare_name(first) || is_m3u(Path::new(first)) || !dir.join(first).is_file() {
-            continue;
-        }
-        for name in listed {
-            if is_bare_name(name) && !is_m3u(Path::new(name)) {
-                discs.insert(name.to_lowercase());
-            }
-        }
+        discs.extend(discs_of(dir, &entry.path()));
     }
     discs
+}
+
+/// What the .m3u at `path`, in `dir`, takes off the shelf. Nothing for any other file.
+pub(crate) fn discs_of(dir: &Path, path: &Path) -> Vec<String> {
+    // Opening a pipe or a device named .m3u could wait forever and freeze the shelf.
+    if !is_m3u(path) || crate::scan::is_hidden(path) || !path.is_file() {
+        return Vec::new();
+    }
+    let mut bytes = Vec::new();
+    let Ok(file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    if file.take(MAX_M3U_BYTES).read_to_end(&mut bytes).is_err() {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut listed = text
+        .lines()
+        .map(|line| line.trim_start_matches('\u{feff}').trim())
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        // RetroArch's `file|label` names a disc with a label after the bar.
+        .map(|line| line.split('|').next().unwrap_or(line).trim())
+        .peekable();
+    let Some(first) = listed.peek() else {
+        return Vec::new();
+    };
+    if !is_bare_name(first) || is_m3u(Path::new(first)) || !dir.join(first).is_file() {
+        return Vec::new();
+    }
+    listed
+        .filter(|name| is_bare_name(name) && !is_m3u(Path::new(name)))
+        .map(str::to_lowercase)
+        .collect()
 }
 
 fn is_m3u(path: &Path) -> bool {

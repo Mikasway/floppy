@@ -60,7 +60,7 @@ pub enum Blocker {
 /// Everything `rom` lacks to play whole on `core`: its BIOS, every file its .cue names, every
 /// disc of its .m3u. For a report of the card; a launch asks [`launch_blockers`].
 pub fn check_game(root: &Path, rom: &Path, platform: Platform, core: Core) -> Vec<Blocker> {
-    check(root, rom, platform, core, Scope::Whole)
+    check_on(&Plain, root, rom, platform, core, Scope::Whole).blockers
 }
 
 /// Only what keeps `rom` from starting at all on `core`: its BIOS, the disc it starts from and
@@ -68,26 +68,81 @@ pub fn check_game(root: &Path, rom: &Path, platform: Platform, core: Core) -> Ve
 /// neither is here; nor is a .cue beside its `.bin` of the same name, which the cores fall
 /// back to.
 pub fn launch_blockers(root: &Path, rom: &Path, platform: Platform, core: Core) -> Vec<Blocker> {
-    check(root, rom, platform, core, Scope::Start)
+    check_on(&Plain, root, rom, platform, core, Scope::Start).blockers
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Scope {
+pub(crate) enum Scope {
     Whole,
     Start,
 }
 
-fn check(root: &Path, rom: &Path, platform: Platform, core: Core, scope: Scope) -> Vec<Blocker> {
-    let mut found = Vec::new();
-    bios(root, rom, platform, core, &mut found);
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Seen {
+    Absent,
+    Empty,
+    There,
+}
+
+/// How a check asks whether a file is on the card.
+pub(crate) trait Card {
+    fn look(&self, path: &Path) -> Seen;
+    /// Whether a file that is there may be opened: a link can lead out of the card.
+    fn holds(&self, path: &Path) -> bool;
+}
+
+/// For a launch: there or not, and nothing more.
+struct Plain;
+
+impl Card for Plain {
+    fn look(&self, path: &Path) -> Seen {
+        match path.is_file() {
+            true => Seen::There,
+            false => Seen::Absent,
+        }
+    }
+
+    fn holds(&self, _: &Path) -> bool {
+        true
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Found {
+    pub blockers: Vec<Blocker>,
+    /// The files that are there without a byte, when the card tells them apart.
+    pub empty: Vec<PathBuf>,
+}
+
+impl Found {
+    fn there(&mut self, card: &dyn Card, path: &Path) -> bool {
+        let seen = card.look(path);
+        if seen == Seen::Empty {
+            self.empty.push(path.to_path_buf());
+        }
+        seen != Seen::Absent
+    }
+}
+
+pub(crate) fn check_on(
+    card: &dyn Card,
+    root: &Path,
+    rom: &Path,
+    platform: Platform,
+    core: Core,
+    scope: Scope,
+) -> Found {
+    let mut found = Found::default();
+    bios(card, root, rom, platform, core, &mut found);
     match ext(rom).as_str() {
-        "cue" => cue(root, rom, scope, &mut found),
-        "m3u" => m3u(root, rom, scope, &mut found),
+        "cue" => cue(card, root, rom, scope, &mut found),
+        "m3u" => m3u(card, root, rom, scope, &mut found),
         "chd" => chd(root, rom, &mut found),
-        "port" => port(root, rom, &mut found),
+        "port" => port(card, root, rom, &mut found),
         _ => {}
     }
-    found.truncate(MAX_BLOCKERS);
+    found.blockers.truncate(MAX_BLOCKERS);
+    found.empty.truncate(MAX_BLOCKERS);
     found
 }
 
@@ -131,9 +186,16 @@ fn folder_of(root: &Path, dir: &Path) -> String {
 ///   (docs.libretro.com/library/fceumm and /nestopia).
 ///
 /// Every other BIOS Floppy knows is optional (the PlayStation's, the Game Boys', the DS's).
-fn bios(root: &Path, rom: &Path, platform: Platform, core: Core, found: &mut Vec<Blocker>) {
+fn bios(
+    card: &dyn Card,
+    root: &Path,
+    rom: &Path,
+    platform: Platform,
+    core: Core,
+    found: &mut Found,
+) {
     let system = root.join(BIOS_DIR);
-    let has = |dir: &Path, name: &str| dir.join(name).is_file();
+    let mut has = |dir: &Path, name: &str| found.there(card, &dir.join(name));
     let (any_of, missing, folder): (&'static [&'static str], bool, PathBuf) = match (platform, core) {
         (Platform::NeoGeo, Core::Geolith) => (
             &["neogeo.zip", "aes.zip"],
@@ -156,7 +218,7 @@ fn bios(root: &Path, rom: &Path, platform: Platform, core: Core, found: &mut Vec
         _ => return,
     };
     if missing {
-        found.push(Blocker::Bios {
+        found.blockers.push(Blocker::Bios {
             any_of,
             folder: folder_of(root, &folder),
         });
@@ -245,11 +307,11 @@ fn sheet(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-fn unreadable(root: &Path, file: &Path, found: &mut Vec<Blocker>) {
-    found.push(Blocker::Unreadable {
+pub(crate) fn unreadable(root: &Path, file: &Path) -> Blocker {
+    Blocker::Unreadable {
         file: name_of(file),
         folder: folder_of(root, file.parent().unwrap_or(root)),
-    });
+    }
 }
 
 /// A name written in the sheet, as a path under the sheet's folder: None when it is absolute,
@@ -299,15 +361,15 @@ fn cue_track(line: &str) -> Option<u32> {
 
 /// The image a core falls back to when a .cue does not lead to its data: the same name with
 /// the extension of an image (PCSX ReARMed tries these four).
-fn image_beside(sheet_path: &Path) -> bool {
+fn image_beside(card: &dyn Card, sheet_path: &Path) -> bool {
     ["bin", "BIN", "img", "IMG"]
         .iter()
-        .any(|ext| sheet_path.with_extension(ext).is_file())
+        .any(|ext| card.look(&sheet_path.with_extension(ext)) == Seen::There)
 }
 
-fn cue(root: &Path, sheet_path: &Path, scope: Scope, found: &mut Vec<Blocker>) {
+fn cue(card: &dyn Card, root: &Path, sheet_path: &Path, scope: Scope, found: &mut Found) {
     let Some(text) = sheet(sheet_path) else {
-        return unreadable(root, sheet_path, found);
+        return found.blockers.push(unreadable(root, sheet_path));
     };
     let dir = sheet_path.parent().unwrap_or(root);
     // Each file the sheet names, with the first track it holds.
@@ -327,16 +389,20 @@ fn cue(root: &Path, sheet_path: &Path, scope: Scope, found: &mut Vec<Blocker>) {
     // To start, a disc needs its first file, the data; and a core that does not find it
     // tries the image of the sheet's own name.
     if scope == Scope::Start {
-        if image_beside(sheet_path) {
+        if image_beside(card, sheet_path) {
             return;
         }
         files.truncate(1);
     }
     if files.is_empty() {
-        return unreadable(root, sheet_path, found);
+        // The cores play that image without a word of the sheet.
+        if image_beside(card, sheet_path) {
+            return;
+        }
+        return found.blockers.push(unreadable(root, sheet_path));
     }
     let mut seen = std::collections::HashSet::new();
-    for (written, track) in files {
+    for (at, (written, track)) in files.into_iter().enumerate() {
         let file = bare(written);
         // The name garbled by the sheet's encoding cannot be compared with the card's, and
         // one too long for the card was never a file of it.
@@ -348,11 +414,15 @@ fn cue(root: &Path, sheet_path: &Path, scope: Scope, found: &mut Vec<Blocker>) {
         }
         // As written when it stays under the sheet's folder, else beside the sheet: a sheet
         // that kept its ripper's own folder is read that way by the cores too.
-        let as_written = inside(written).is_some_and(|rel| dir.join(rel).is_file());
-        if as_written || dir.join(file).is_file() {
+        let as_written = inside(written).is_some_and(|rel| found.there(card, &dir.join(rel)));
+        if as_written || found.there(card, &dir.join(file)) {
             continue;
         }
-        found.push(Blocker::CueFile {
+        // The disc's data is read from that image then: nothing is lost.
+        if at == 0 && image_beside(card, sheet_path) {
+            continue;
+        }
+        found.blockers.push(Blocker::CueFile {
             cue: name_of(sheet_path),
             file: file.to_string(),
             track,
@@ -361,11 +431,11 @@ fn cue(root: &Path, sheet_path: &Path, scope: Scope, found: &mut Vec<Blocker>) {
     }
 }
 
-fn port(root: &Path, file: &Path, found: &mut Vec<Blocker>) {
-    let Some(missing) = crate::port::missing(root, file) else {
-        return unreadable(root, file, found);
+fn port(card: &dyn Card, root: &Path, file: &Path, found: &mut Found) {
+    let Some(missing) = crate::port::missing(root, file, |path| found.there(card, path)) else {
+        return found.blockers.push(unreadable(root, file));
     };
-    found.extend(missing.iter().map(|path| {
+    found.blockers.extend(missing.iter().map(|path| {
         let (folder, file) = path.rsplit_once('/').unwrap_or(("", path));
         Blocker::PortFile {
             file: file.to_string(),
@@ -374,9 +444,9 @@ fn port(root: &Path, file: &Path, found: &mut Vec<Blocker>) {
     }));
 }
 
-fn m3u(root: &Path, list: &Path, scope: Scope, found: &mut Vec<Blocker>) {
+fn m3u(card: &dyn Card, root: &Path, list: &Path, scope: Scope, found: &mut Found) {
     let Some(text) = sheet(list) else {
-        return unreadable(root, list, found);
+        return found.blockers.push(unreadable(root, list));
     };
     let dir = list.parent().unwrap_or(root);
     let mut discs: Vec<&str> = text
@@ -389,7 +459,7 @@ fn m3u(root: &Path, list: &Path, scope: Scope, found: &mut Vec<Blocker>) {
         .take(MAX_M3U_DISCS)
         .collect();
     if discs.is_empty() {
-        return unreadable(root, list, found);
+        return found.blockers.push(unreadable(root, list));
     }
     // The game starts from its first disc: the others are asked for when it wants them.
     if scope == Scope::Start {
@@ -406,16 +476,19 @@ fn m3u(root: &Path, list: &Path, scope: Scope, found: &mut Vec<Blocker>) {
             continue;
         }
         let disc = dir.join(&rel);
-        if !disc.is_file() {
-            found.push(Blocker::M3uDisc {
+        if !found.there(card, &disc) {
+            found.blockers.push(Blocker::M3uDisc {
                 m3u: name_of(list),
                 disc: name_of(&rel),
                 folder: folder_of(root, disc.parent().unwrap_or(dir)),
             });
             continue;
         }
+        if !card.holds(&disc) {
+            continue;
+        }
         match ext(&disc).as_str() {
-            "cue" => cue(root, &disc, scope, found),
+            "cue" => cue(card, root, &disc, scope, found),
             "chd" => chd(root, &disc, found),
             _ => {}
         }
@@ -449,8 +522,8 @@ fn chd_header_reads(path: &Path) -> bool {
     length == *expected && file.metadata().is_ok_and(|m| m.len() >= length)
 }
 
-fn chd(root: &Path, path: &Path, found: &mut Vec<Blocker>) {
+fn chd(root: &Path, path: &Path, found: &mut Found) {
     if !chd_header_reads(path) {
-        unreadable(root, path, found);
+        found.blockers.push(unreadable(root, path));
     }
 }
