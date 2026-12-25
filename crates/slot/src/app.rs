@@ -11053,15 +11053,21 @@ impl App {
         }
     }
 
-    /// The player's own binding answers B alone. The first button of a two-button shortcut
-    /// needs no word here: the gestures keep it back until its release. An action kid mode takes
-    /// away counts too: B stays what the parent made it, and does nothing.
+    /// B is taken by the player's own binding, alone or in a two-button shortcut: the same rule
+    /// as `Gestures::starts_a_chord`. After SELECT, MENU or START it is not, B alone stays free.
+    /// Read in the parent's whole table: kid mode takes actions away, and the gestures no longer
+    /// keep B back for them, but B stays what the parent made it and does nothing.
     fn b_has_an_action(&self) -> bool {
+        use slot_input::Mod;
         let table = crate::input::Table::new(&self.controls, &self.shortcuts, &self.carousel);
         table.entries().iter().any(|e| {
             e.contexts.has(slot_input::Context::Shelf)
-                && e.chord.modifier.is_none()
-                && e.chord.button == Btn::B
+                && match e.chord.modifier {
+                    None => e.chord.button == Btn::B,
+                    Some(Mod::Button(Btn::B)) => true,
+                    Some(Mod::Button(first)) => e.chord.button == Btn::B && first != Btn::Start,
+                    Some(Mod::Select | Mod::Menu) => false,
+                }
         })
     }
 
