@@ -284,6 +284,7 @@ fn menu(
     let qm = QuickMenu {
         row,
         hidden: &[],
+        off: &[],
         values: vals,
         clock: None,
         wallpaper: None,

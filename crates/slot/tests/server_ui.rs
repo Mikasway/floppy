@@ -132,6 +132,7 @@ fn server_row_is_hidden_in_game() {
     assert!(a.hidden_rows().contains(&QuickRow::Server));
     for page in [
         &QuickRow::PLAY[..],
+        &QuickRow::MORE,
         &QuickRow::SETTINGS,
         &QuickRow::PLAY_SCREEN,
     ] {
