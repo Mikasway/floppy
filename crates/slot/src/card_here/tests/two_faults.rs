@@ -188,6 +188,27 @@ fn an_older_state_gives_way_after_a_save_made_without_it() {
     assert_eq!(c.on_card(), (Some(5), Some(9)), "gone back in time");
 }
 
+/// The core writes its own save on the card, whatever slot knows of the card: that save is no
+/// sign of another one while the resume state there is still the one slot wrote last.
+#[test]
+fn a_save_the_core_wrote_does_not_part_the_state_from_its_card() {
+    for loss in Loss::ALL {
+        for last in [5, 6] {
+            let mut c = Console::new();
+            assert!(c.state(4), "setup");
+            loss.hits(&c.root());
+            for turn in 5..=last {
+                persist::write_sav(&c.root(), GBA, "Emerald", &[turn; 32]).unwrap();
+                assert!(!c.state(turn + 10), "setup");
+            }
+            c.restart();
+            assert_eq!(c.on_card(), (Some(last), Some(last + 10)), "{loss:?}");
+            assert_eq!(c.said(), [], "{loss:?}");
+            assert_eq!(c.sheltered(), 0, "{loss:?}");
+        }
+    }
+}
+
 /// A save made without a resume state: the state from before it, held as well, would undo it.
 #[test]
 fn a_save_alone_is_not_undone_by_the_state_held_before_it() {
