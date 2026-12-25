@@ -381,8 +381,8 @@ radio() {
 	rm -rf "$TMP/radio" "$TMP/game.pid"
 	mkdir -p "$TMP/radio/net" "$TMP/radio/ctrl" "$TMP/radio/run"
 	cp "$HERE/System/slotlink.sh" "$CARD/System/"
-	# It is still at work when the game ends, however slow this machine is.
-	supplicant "n=0
+	# It is at work until three seconds after the end of the game, which may start after it.
+	supplicant "n=0; until [ -s \"$TMP/game.pid\" ] || [ \"\$n\" -ge 100 ]; do n=\$((n + 1)); sleep 0.1; done; n=0
 while kill -0 \"\$(cat \"$TMP/game.pid\")\" 2> /dev/null && [ \"\$n\" -lt 100 ]; do n=\$((n + 1)); sleep 0.1; done
 sleep 3
 : > \"$TMP/radio/up\"
