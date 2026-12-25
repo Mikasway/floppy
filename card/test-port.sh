@@ -181,7 +181,7 @@ EOF
 play() {
 	SLOT_RUN="$TMP/run" AGS_PSY="$TMP/bat" AGS_AMIXER="$TMP/bin/amixer" AGS_SYNC="$TMP/bin/sync" \
 		AGS_RMMOD="$TMP/bin/rmmod" AGS_POWEROFF="$TMP/bin/poweroff" AGS_SLEEP="$TMP/bin/sleep1" AGS_LOADER=sh \
-		AGS_NO_LAB=1 AGS_ASOUND="$TMP/asound.conf" SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
+		AGS_NO_LAB="${LAB-1}" AGS_ASOUND="$TMP/asound.conf" SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
 }
 
 mixer_is() { [ "$(cat "$TMP/mixer")" = "$1" ] || fail "$2: the mixer is at $(cat "$TMP/mixer")"; }
@@ -291,15 +291,35 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 	[ "$!" != "$fell" ] || { echo "$!" > "'"$TMP"'/heir"; exit 0; }
 	kill "$!"
 done'
-for who in "the volume keys" gptokeyb; do
+# SSH is on, and the lab ends at once: what brings WiFi back leaves the number of its caller.
+lab() {
+	LAB=
+	mkdir -p "$CARD/Config/ssh"
+	echo key > "$CARD/Config/ssh/authorized_keys"
+	: > "$CARD/Config/wifi.conf"
+	cat > "$CARD/System/slotlink.sh" <<EOF
+echo "\$1 \$2" >> "$TMP/calls"
+[ "\$2" != start ] || echo \$PPID > "$TMP/fell"
+exit 1
+EOF
+}
+for who in "the volume keys" gptokeyb "the lab"; do
 	setup
 	rm -f "$TMP/fell" "$TMP/heir"
 	fall="echo \$\$ > \"$TMP/fell\"; exit 1"
-	if [ "$who" = gptokeyb ]; then echo "$fall" > "$GAME/gptokeyb"; else keys "$fall"; fi
+	case "$who" in
+	gptokeyb) echo "$fall" > "$GAME/gptokeyb" ;;
+	"the lab") lab ;;
+	*) keys "$fall" ;;
+	esac
 	game "$heir"
 	play || fail "a game that lost $who"
+	unset LAB
+	[ "$who" != "the lab" ] || grep -qx "wifi stop" "$TMP/calls" || fail "the lab's WiFi was left on"
 	if [ -s "$TMP/heir" ]; then
 		kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for $who"
+	else
+		echo "port: not checked here, it takes root on Linux: the number $who left to another program"
 	fi
 done
 

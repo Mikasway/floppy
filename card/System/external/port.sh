@@ -171,7 +171,7 @@ deaf() {
 clean() {
 	trap - EXIT
 	trap '' HUP INT TERM
-	[ -n "$guard" ] && kill "$guard" 2> /dev/null
+	ours "$guard" && kill "$guard" 2> /dev/null
 	keep
 	stop "$played"
 	keep
@@ -179,7 +179,7 @@ clean() {
 	deaf
 	loud
 	if [ -n "$lab" ]; then
-		kill "$lab" 2> /dev/null
+		ours "$lab" && kill "$lab" 2> /dev/null
 		wait "$lab" 2> /dev/null
 		sh "$SYS/slotlink.sh" wifi stop > /dev/null 2>&1
 	fi

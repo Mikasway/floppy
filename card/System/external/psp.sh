@@ -135,11 +135,12 @@ memstick() {
 	# player deletes later on the card must not come back. The marker waits until every save
 	# left on the console is also on the card, as a file: one that could not be moved (card full,
 	# a folder in its place...) or a console that could not be read whole is tried again next
-	# time. Never stops the link below.
+	# time. A name on two lines, which merge leaves there, is not waited for. Never stops the link
+	# below.
 	vmark="$STICK/SYSTEM/vendor-merged"
 	if [ ! -e "$vmark" ] && [ -d "$VENDOR/PSP" ] && [ ! -L "$VENDOR/PSP" ]; then
 		merge "$VENDOR/PSP"
-		if left="$(cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*')" \
+		if left="$(cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*' ! -path "*$NL*")" \
 			&& [ -z "$(printf '%s\n' "$left" | while IFS= read -r f; do
 				[ -f "$STICK/$f" ] || echo "$f"
 			done)" ]; then
@@ -147,6 +148,8 @@ memstick() {
 		else
 			echo "memory stick: some saves stayed in $VENDOR/PSP, tried again next time"
 		fi
+		[ -z "$(cd "$VENDOR/PSP" && find . -type f ! -path './SYSTEM/*' -path "*$NL*")" ] \
+			|| echo "memory stick: a name on two lines stays in $VENDOR/PSP"
 	fi
 	link "$XDGH/ppsspp/PSP"
 }
@@ -342,8 +345,10 @@ if [ "$code" -ne 0 ] && [ "$took" -lt 8 ]; then
 fi
 
 [ -n "$made" ] && rm -f $made
+# As in port.sh: a lab that ended was waited for along with PPSSPP, and its number may be another's.
+ours() { [ -n "$1" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2> /dev/null; }
 if [ -n "$lab" ]; then
-	kill "$lab" 2> /dev/null
+	ours "$lab" && kill "$lab" 2> /dev/null
 	wait "$lab" 2> /dev/null
 	sh "$SYS/slotlink.sh" wifi stop > /dev/null 2>&1
 fi
