@@ -117,7 +117,7 @@ pub enum ApiError {
     Offline,
     Cancelled,
     Truncated,
-    /// The answer began, and the line went silent or broke.
+    /// An answer came, and could not be read, or not to its end.
     Dropped,
     TooBig,
     Write(String),
@@ -406,7 +406,7 @@ impl HttpApi {
         if let Some(h) = self.auth(self.token.as_deref()) {
             req = req.header("Authorization", h);
         }
-        req.call().map_err(|_| ApiError::Offline)
+        req.call().map_err(unread)
     }
 
     fn bodyless(&self, method: &str, path: &str) -> Result<Reply, ApiError> {
@@ -428,7 +428,7 @@ impl HttpApi {
                 req.send_empty()
             }
         };
-        reply.map_err(|_| ApiError::Offline)
+        reply.map_err(unread)
     }
 
     fn with_json(
@@ -462,7 +462,16 @@ impl HttpApi {
                 req.send(body)
             }
         };
-        reply.map_err(|_| ApiError::Offline)
+        reply.map_err(unread)
+    }
+}
+
+/// Why no reply came of a request: nothing answered, or something did and it made no sense.
+fn unread(error: ureq::Error) -> ApiError {
+    use ureq::Error::{ConnectionFailed, HostNotFound, Io, Timeout};
+    match error {
+        Io(_) | Timeout(_) | HostNotFound | ConnectionFailed => ApiError::Offline,
+        _ => ApiError::Dropped,
     }
 }
 
@@ -477,7 +486,7 @@ fn text(mut reply: Reply) -> Result<String, ApiError> {
     reply
         .body_mut()
         .read_to_string()
-        .map_err(|_| ApiError::Offline)
+        .map_err(|_| ApiError::Dropped)
 }
 
 impl Api for HttpApi {

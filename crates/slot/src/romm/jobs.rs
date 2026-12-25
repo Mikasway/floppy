@@ -305,7 +305,7 @@ impl Runner {
             Err(ApiError::NotFound) => {
                 match link.api.device_exists() {
                     Ok(false) => self.unpair(emit),
-                    Err(ApiError::Offline) => self.reach(false, emit),
+                    Err(ApiError::Offline | ApiError::Dropped) => self.reach(false, emit),
                     _ => {
                         self.reach(true, emit);
                         self.note(INSTALLS_OFF, emit);

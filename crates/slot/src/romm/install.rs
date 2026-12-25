@@ -45,7 +45,7 @@ impl Finished {
 pub enum Stopped {
     Cancelled,
     Offline,
-    /// The line was lost while the server answered.
+    /// The server answered, and the answer could not be read to its end.
     Dropped,
     Transient,
     Lost(ApiError),
