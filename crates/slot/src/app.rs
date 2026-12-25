@@ -8477,10 +8477,7 @@ impl App {
             self.auto.close();
         }
         match self.phase {
-            Phase::QuickMenu { row: QuickRow::Search } => {}
-            Phase::Shelf | Phase::QuickMenu { .. } => {
-                self.search.close();
-            }
+            Phase::Shelf | Phase::QuickMenu { .. } => {}
             _ => self.search.rest(),
         }
         self.clock += dt as f64 * 1000.0;

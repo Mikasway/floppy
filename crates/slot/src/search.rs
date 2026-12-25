@@ -249,3 +249,32 @@ impl Search {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The thread died with a search in hand: nothing is waited for, and the next START has
+    /// another thread do it.
+    #[test]
+    fn a_search_whose_thread_died_is_made_by_another() {
+        let mut search = Search {
+            finder: Some(Finder::dead()),
+            waiting: 1,
+            wanted: true,
+            ..Search::default()
+        };
+        assert!(search.answer().is_none());
+        assert!(!search.waiting());
+        search.ask([].iter(), "kart".into());
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let answer = loop {
+            if let Some(answer) = search.answer() {
+                break answer;
+            }
+            assert!(std::time::Instant::now() < end, "nobody answers");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        assert_eq!((answer.text.as_str(), answer.games.len()), ("kart", 0));
+    }
+}

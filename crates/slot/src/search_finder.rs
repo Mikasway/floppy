@@ -120,11 +120,63 @@ impl Finder {
         eprintln!("slot: search: {count} games handed over in {ms:.1} ms");
     }
 
+    /// One whose thread died.
+    #[cfg(test)]
+    pub fn dead() -> Finder {
+        Finder {
+            jobs: channel().0,
+            answers: channel().1,
+            wall: None,
+        }
+    }
+
     pub fn ask(&self, text: String) {
         let _ = self.jobs.send(Job::Find(text));
     }
 
     pub fn answer(&self) -> Result<Answer, TryRecvError> {
         self.answers.try_recv()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    pub fn cart(stem: &str, tags: &[&str]) -> Cart {
+        Cart {
+            platform: slot_store::Platform::Gba,
+            stem: stem.into(),
+            rom: Default::default(),
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: tags.iter().map(|t| t.to_string()).collect(),
+        }
+    }
+
+    /// Two versions are told apart by their tags; one of them gone, the other's go too.
+    #[test]
+    fn a_game_told_apart_another_way_makes_another_wall() {
+        let mark_of = |tags: &[&str]| mark([cart("Golf (USA)", tags)].iter());
+        assert_eq!(mark_of(&["USA"]), mark_of(&["USA"]));
+        assert_ne!(mark_of(&["USA"]), mark_of(&[]));
+    }
+
+    /// Asked on one wall, answered once another was sent: the answer still says the first.
+    #[test]
+    fn an_answer_says_the_wall_it_was_found_on() {
+        let (before, after) = ([cart("Kart", &[])], [cart("Golf", &[])]);
+        let mut finder = Finder::spawn().unwrap();
+        for wall in [&before, &after] {
+            finder.read(wall.iter());
+            finder.ask("kart".into());
+        }
+        let wait = std::time::Duration::from_secs(20);
+        for (wall, count) in [(&before, 1), (&after, 0)] {
+            let answer = finder.answers.recv_timeout(wait).unwrap();
+            assert_eq!((answer.mark, answer.games.len()), (mark(wall.iter()), count));
+        }
     }
 }
