@@ -10,7 +10,32 @@ export MSYS
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+# A disk that is frozen, for thirty seconds: what writes to it is stuck in the kernel, as with a driver
+# that hangs, and does not even hear KILL. Only root on Linux can.
+freeze() {
+	mkdir -p "$TMP/disk"
+	{
+		truncate -s 8M "$TMP/disk.img" && mkfs.ext4 -q "$TMP/disk.img" \
+			&& mount -o loop "$TMP/disk.img" "$TMP/disk" && fsfreeze -f "$TMP/disk"
+	} > /dev/null 2>&1 || return 1
+	(sleep 30; fsfreeze -u "$TMP/disk") > /dev/null 2>&1 &
+	thawer=$!
+}
+thaw() {
+	[ -d "$TMP/disk" ] || return 0
+	[ -z "${thawer:-}" ] || kill "$thawer" 2> /dev/null || true
+	thawer=
+	fsfreeze -u "$TMP/disk" 2> /dev/null || true
+	# What was stuck may take a moment to let go of it.
+	n=0
+	while grep -q " $TMP/disk " /proc/mounts && [ "$n" -lt 100 ]; do
+		umount "$TMP/disk" 2> /dev/null || sleep 0.1
+		n=$((n + 1))
+	done
+	rm -rf "$TMP/disk" "$TMP/disk.img"
+}
+
+trap 'thaw; rm -rf "$TMP"' EXIT HUP INT TERM
 
 CARD="$TMP/card"
 VENDOR="$TMP/vendor/deep/ppsspp"
@@ -581,6 +606,21 @@ else
 	echo "psp: not checked here, it takes root on Linux: the number the lab left to another program"
 fi
 
+# A sleep that takes whole seconds only, as some have: what is counted in rounds lasts four times more.
+whole_sleep() {
+	mkdir -p "$TMP/whole"
+	printf '#!/bin/sh\n[ "$1" != 0.25 ] || exit 1\nexec %s "$@"\n' "$(command -v sleep)" > "$TMP/whole/sleep"
+	chmod +x "$TMP/whole/sleep"
+}
+
+# For what brings WiFi up: waits until the lab was told to stop. It is gone then, or what it had started
+# is, or it has more to do than wait for that.
+told="up=\$PPID; lab=\$(sed -n 's/^PPid:[[:space:]]*//p' /proc/\$up/status); n=0
+while kill -0 \"\$up\" 2> /dev/null && kill -0 \"\$lab\" 2> /dev/null \\
+	&& [ \"\$(grep -l \"^PPid:[[:space:]]*\$lab\\\$\" /proc/[0-9]*/status 2> /dev/null | wc -l)\" -lt 2 ]; do
+	n=\$((n + 1)); [ \"\$n\" -lt 300 ] || exit 1; sleep 0.1
+done"
+
 # With SSH on, a game may end while WiFi is on its way: it is not left to come up beside slot.
 radio() {
 	setup
@@ -590,10 +630,9 @@ radio() {
 	rm -rf "$TMP/radio" "$TMP/game.pid"
 	mkdir -p "$TMP/radio/net" "$TMP/radio/ctrl" "$TMP/radio/run"
 	cp "$HERE/System/slotlink.sh" "$CARD/System/"
-	# It is at work until three seconds after the end of the game, which may start after it.
-	supplicant "n=0; until [ -s \"$TMP/game.pid\" ] || [ \"\$n\" -ge 100 ]; do n=\$((n + 1)); sleep 0.1; done; n=0
-while kill -0 \"\$(cat \"$TMP/game.pid\")\" 2> /dev/null && [ \"\$n\" -lt 100 ]; do n=\$((n + 1)); sleep 0.1; done
-sleep 3
+	# It is at work until a second after the lab was told to stop, however long that took.
+	supplicant "$told
+sleep 1
 : > \"$TMP/radio/up\"
 : > \"$TMP/radio/ctrl/wlan0\"
 : > \"$TMP/radio/joined\""
@@ -653,6 +692,57 @@ game "file=\"$TMP/radio/dhcp.pid\"; $come"
 play
 [ -s "$TMP/radio/dhcp.pid" ] || fail "no address was asked for"
 ! kill -0 "$(cat "$TMP/radio/dhcp.pid")" 2> /dev/null || fail "an address is still asked for after the game"
+# The tool that empties the address may hang with the driver: the way back does not wait for it.
+radio
+mkdir "$TMP/radio/net/wlan0"
+supplicant ": > \"$TMP/radio/ctrl/wlan0\""
+printf '#!/bin/sh\ncase "$*" in *flush*) : > "%s"; exec sleep 30 ;; esac\n' "$TMP/radio/flushed" > "$TMP/radio/ip"
+chmod +x "$TMP/radio/ip"
+AGS_IP="$TMP/radio/ip"
+game "file=\"$TMP/radio/asked\"; $come"
+begun=$(date +%s)
+play
+took=$(($(date +%s) - begun))
+[ -e "$TMP/radio/flushed" ] || fail "the address was not emptied after the game"
+[ "$took" -lt 25 ] || fail "back after ${took}s: it waited for a driver that hangs"
+
+# What brings WiFi up is slower than the script is patient, and would end by itself: it is stopped.
+radio
+mkdir "$TMP/radio/net/wlan0"
+supplicant "echo \$\$ > \"$TMP/radio/slow.pid\"
+$told
+sleep 13
+: > \"$TMP/radio/up\""
+game "file=\"$TMP/radio/slow.pid\"; $come"
+play
+[ -s "$TMP/radio/slow.pid" ] || fail "the lab never asked for slow WiFi"
+if kill -0 "$(cat "$TMP/radio/slow.pid")" 2> /dev/null; then
+	file="$TMP/radio/up"
+	eval "$come"
+	[ ! -e "$file" ] || fail "WiFi came up after the game"
+	fail "WiFi is still on its way after the game"
+fi
+[ ! -e "$TMP/radio/up" ] || fail "WiFi came up after the game"
+
+# What asks for an address may be stuck in the kernel, where KILL does not reach it.
+radio
+mkdir "$TMP/radio/net/wlan0"
+supplicant ": > \"$TMP/radio/ctrl/wlan0\""
+printf '#!/bin/sh\necho $$ > "%s"\nexec touch "%s"\n' "$TMP/radio/dhcp.pid" "$TMP/disk/stuck" > "$TMP/radio/dhcp"
+chmod +x "$TMP/radio/dhcp"
+AGS_UDHCPC="$TMP/radio/dhcp"
+if freeze; then
+	game "file=\"$TMP/radio/dhcp.pid\"; $come; sleep 1"
+	whole_sleep
+	begun=$(date +%s)
+	(PATH="$TMP/whole:$PATH"; play)
+	took=$(($(date +%s) - begun))
+	[ "$took" -lt 25 ] || fail "back after ${took}s: it waited for what is stuck in the kernel"
+	kill -0 "$(cat "$TMP/radio/dhcp.pid")" 2> /dev/null || fail "nothing was stuck in the kernel"
+else
+	echo "psp: not checked here, it takes root on Linux: a driver stuck in the kernel"
+fi
+thaw
 unset LAB AGS_NET_SYS AGS_RUN AGS_CTRL_DIR AGS_UDHCPC AGS_WPA_SUPPLICANT AGS_WPA_CLI AGS_IP AGS_RFKILL
 
 echo "psp: all passed"

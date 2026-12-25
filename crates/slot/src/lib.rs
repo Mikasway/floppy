@@ -28,7 +28,12 @@ pub mod build_info;
 pub mod cable;
 pub mod card_here;
 pub mod card_log;
+mod cart_build;
 pub mod cart_faces;
+#[cfg(test)]
+mod broken_palette_tests;
+#[cfg(test)]
+mod cart_workers_tests;
 pub mod core;
 pub mod core_picker;
 pub mod cpu_boost;
@@ -92,6 +97,9 @@ pub mod rzip;
 pub mod save_backup;
 pub mod save_shelter;
 pub mod screen;
+pub mod search;
+pub mod search_faces;
+pub mod search_finder;
 pub mod server;
 pub mod session;
 mod shelf_draw;

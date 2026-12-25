@@ -548,9 +548,16 @@ pub fn hand_reveal(cart: &Cart, frames: u32) -> Option<HandReveal> {
 }
 
 pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
+    cart_face_fitted(cart, art).0
+}
+
+/// A cart's face, and whether `art` was drawn for the shape the cart has now. A picture for
+/// another shape, whose label was replaced meanwhile, is left out.
+pub fn cart_face_fitted(cart: &Cart, art: Option<Vec<u8>>) -> (CartFace, bool) {
+    // These have a single shape.
     match cart.platform {
-        Platform::Ps1 => return console::disc_face(cart, art),
-        Platform::Port => return cd_case::case_face(cart, art),
+        Platform::Ps1 => return (console::disc_face(cart, art), true),
+        Platform::Port => return (cd_case::case_face(cart, art), true),
         Platform::Psp => {
             // A UMD with a photo of itself shows that photo, cut to the UMD's silhouette.
             let s = spec(Shape::Umd);
@@ -561,9 +568,9 @@ pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
                     h: s.h,
                 };
                 clip_to_silhouette(&s, &mut face);
-                return face;
+                return (face, true);
             }
-            return console::umd_face(cart, art);
+            return (console::umd_face(cart, art), true);
         }
         _ => {}
     }
@@ -578,12 +585,16 @@ pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
                 h: s.h,
             };
             clip_to_silhouette(&s, &mut face);
-            return face;
+            return (face, true);
         }
     }
+    let (_, _, lw, lh) = s.label;
+    let given = art.is_some();
+    let art = art.filter(|a| a.len() == (lw * lh * 4) as usize);
+    let fits = art.is_some() == given;
     if art.is_none() {
         if let Some(face) = handwritten(&s, cart) {
-            return face;
+            return (face, fits);
         }
     }
     let mut face = shell_face(&s, &shell_for(cart));
@@ -603,7 +614,7 @@ pub fn cart_face_with(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
     };
     paste_label(&s, &mut face, &label);
     clip_to_silhouette(&s, &mut face);
-    face
+    (face, fits)
 }
 
 /// A decal laid over the face where it is opaque, keeping the face's own alpha.

@@ -483,6 +483,9 @@ msgstr ""
 msgid "Game Reset"
 msgstr ""
 
+msgid "Game title"
+msgstr ""
+
 msgid "Game Titles"
 msgstr ""
 
@@ -904,6 +907,9 @@ msgid "Screenshots"
 msgstr ""
 
 msgid "Scroll"
+msgstr ""
+
+msgid "Search"
 msgstr ""
 
 msgid "See-Through"

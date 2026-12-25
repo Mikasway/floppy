@@ -474,6 +474,8 @@ pub struct PairFaces {
 pub enum KeyboardFor {
     Password { ssid: String, hidden: bool },
     NetworkName,
+    /// A game looked for by its title.
+    Search,
     RommServer,
     RommPort,
     Nickname,
@@ -922,6 +924,7 @@ pub struct App {
     collection_wallpaper: Option<String>,
     collection_pngs: Vec<String>,
     auto: crate::auto_collections::AutoCollections,
+    search: crate::search::Search,
     /// A rescan came during an edit: the automatic shelves wait for its end.
     auto_stale: bool,
     battery_percent: slot_ui::Printed,
@@ -1499,6 +1502,7 @@ impl App {
             collection_wallpaper: None,
             collection_pngs: Vec::new(),
             auto: crate::auto_collections::AutoCollections::default(),
+            search: crate::search::Search::default(),
             auto_stale: false,
             battery_percent: slot_ui::Printed::default(),
             bolt: None,
@@ -3078,6 +3082,7 @@ impl App {
             | QuickRow::GbaBezel
             | QuickRow::Bezel
             | QuickRow::General
+            | QuickRow::Search
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -7043,6 +7048,7 @@ impl App {
     }
 
     fn open_quick_menu(&mut self) {
+        self.search.close();
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
         };
@@ -7053,6 +7059,10 @@ impl App {
             return self.auto_list_input(action);
         }
         self.auto.close();
+        if row == QuickRow::Search && self.search.list_open() {
+            return self.search_input(action);
+        }
+        self.search.close();
         if row.binds() {
             match action {
                 Action::GbaDown(Btn::A) => return self.start_capture(row),
@@ -7094,6 +7104,131 @@ impl App {
             _ => return,
         };
         self.phase = Phase::QuickMenu { row };
+    }
+
+    /// Whether the player can come to this shelf: what the search looks through.
+    fn on_wall(&self, at: usize) -> bool {
+        let (rack, shelf) = &self.shelves[at];
+        if self.kid_one_shelf() {
+            return at == self.kid_shelf_at();
+        }
+        let reached = match (self.state.shelf_mode, rack) {
+            (_, Rack::AllGames) => false,
+            (ShelfMode::Collections, Rack::Of(_)) => false,
+            // They stand behind Favorites there.
+            (ShelfMode::All, Rack::Auto(_)) => !self.shelf_is_hidden(Rack::Favorites),
+            _ => true,
+        };
+        reached && !shelf.carts.is_empty() && !self.shelf_is_hidden(*rack)
+    }
+
+    /// Where the search shows a game: its console's shelf first, else the first that has it.
+    fn search_seat(&self, platform: Platform, stem: &str) -> Option<(usize, usize)> {
+        let own = self.rack_at(Rack::Of(platform));
+        own.into_iter()
+            .chain((0..self.shelves.len()).filter(|&at| Some(at) != own))
+            .filter(|&at| self.on_wall(at))
+            .find_map(|at| {
+                let carts = &self.shelves[at].1.carts;
+                let i = carts.iter().position(|c| c.platform == platform && c.stem == stem)?;
+                Some((at, i))
+            })
+    }
+
+    /// The shelves the search looks through.
+    fn wall(&self) -> Vec<usize> {
+        (0..self.shelves.len()).filter(|&at| self.on_wall(at)).collect()
+    }
+
+    /// The titles are read in the background while the player types.
+    fn open_search(&mut self, text: &str) {
+        let wall = self.wall();
+        self.search.forget();
+        self.search.read(wall.iter().flat_map(|&at| &self.shelves[at].1.carts));
+        let hint = Some(crate::search::HINT);
+        let layout = slot_ui::Layout::General;
+        self.open_keyboard(crate::search::TITLE, hint, KeyboardFor::Search, layout, text);
+    }
+
+    fn search_typed(&mut self, text: String) {
+        if text.trim().is_empty() {
+            return;
+        }
+        let wall = self.wall();
+        self.search.ask(wall.iter().flat_map(|&at| &self.shelves[at].1.carts), text);
+    }
+
+    /// Takes what the search found, unless the player typed on or left since, or the wall is
+    /// no longer the one it was found on.
+    fn poll_search(&mut self) {
+        let Some(answer) = self.search.answer() else {
+            return;
+        };
+        let typed = match &self.keyboard {
+            Some((kb, KeyboardFor::Search)) => kb.text().to_string(),
+            _ => return,
+        };
+        if typed != answer.text {
+            return;
+        }
+        let wall = self.wall();
+        let now = crate::search_finder::mark(wall.iter().flat_map(|&at| &self.shelves[at].1.carts));
+        if answer.mark != now {
+            return self.search_typed(typed);
+        }
+        if let [only] = &answer.games[..] {
+            self.keyboard = None;
+            return self.show_found(only.platform, &only.stem);
+        }
+        if answer.games.is_empty() {
+            if let Some((kb, _)) = &mut self.keyboard {
+                kb.refuse_for_now(crate::search::NOTHING);
+            }
+            return;
+        }
+        self.search.open(answer.text, answer.games);
+        self.keyboard = None;
+    }
+
+    /// Opens the shelf on a found game, without starting it. One gone since is refused.
+    fn show_found(&mut self, platform: Platform, stem: &str) {
+        let Some((at, i)) = self.search_seat(platform, stem) else {
+            return self.refuse();
+        };
+        self.search.close();
+        self.held_dir = None;
+        self.phase = Phase::Shelf;
+        self.land_on(at);
+        self.shelf_mut().select(i);
+        self.note_shelf();
+    }
+
+    fn search_input(&mut self, action: Action) {
+        use crate::search::Step;
+        match action {
+            Action::GbaDown(Btn::Up) => self.search.step(Step::Up),
+            Action::GbaDown(Btn::Down) => self.search.step(Step::Down),
+            Action::GbaDown(Btn::L1) => self.search.step(Step::PageUp),
+            Action::GbaDown(Btn::R1) => self.search.step(Step::PageDown),
+            Action::GbaDown(Btn::A) => {
+                if let Some(game) = self.search.chosen() {
+                    self.show_found(game.platform, &game.stem);
+                }
+            }
+            Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                let text = self.search.close();
+                self.open_search(&text);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn search(&self) -> &crate::search::Search {
+        &self.search
+    }
+
+    pub fn set_search_faces(&mut self, faces: crate::search::Faces) {
+        self.search.set_faces(faces);
     }
 
     fn auto_list_input(&mut self, action: Action) {
@@ -7322,6 +7457,7 @@ impl App {
             }
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::AutoCollections => self.auto.open(),
+            QuickRow::Search => self.open_search(""),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -7885,6 +8021,7 @@ impl App {
             | QuickRow::Stretch
             | QuickRow::Bezel
             | QuickRow::General
+            | QuickRow::Search
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -8339,6 +8476,10 @@ impl App {
         if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::AutoCollections }) {
             self.auto.close();
         }
+        match self.phase {
+            Phase::Shelf | Phase::QuickMenu { .. } => {}
+            _ => self.search.rest(),
+        }
         self.clock += dt as f64 * 1000.0;
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
@@ -8354,6 +8495,7 @@ impl App {
         self.poll_ble();
         self.keep_ble_warm();
         self.poll_invites();
+        self.poll_search();
         self.sync_prejoin();
         self.settle_switch();
         self.sync_bottom_backlight();
@@ -9637,6 +9779,20 @@ impl App {
                     );
                 }
             }
+            Phase::QuickMenu { row: QuickRow::Search } if self.search.list_open() => {
+                let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
+                let shake = self.shake_when(true, self.now());
+                self.search.draw(self.canvas(), pointer, self.menu_ground(), shake, out);
+                if !self.two_panels {
+                    slot_ui::draw_corners(
+                        self.canvas(),
+                        self.gauge(),
+                        self.hud_bolt,
+                        self.shelf_clock,
+                        out,
+                    );
+                }
+            }
             Phase::QuickMenu { row } => {
                 QuickMenu {
                     row: *row,
@@ -10184,6 +10340,13 @@ impl App {
             if let Some([back, tick]) = self.auto.legends(self.light()) {
                 self.draw_side_legend(back, false, y, out);
                 self.draw_side_legend(tick, true, y, out);
+            }
+            return;
+        }
+        if row == QuickRow::Search && self.search.list_open() {
+            if let Some([back, show]) = self.search.legends(self.light()) {
+                self.draw_side_legend(back, false, y, out);
+                self.draw_side_legend(show, true, y, out);
             }
             return;
         }
@@ -11223,6 +11386,7 @@ impl App {
         self.close_game_menu();
         self.core_picker = None;
         self.keyboard = None;
+        self.search.rest();
         self.forget_prompt = false;
         self.shot_wanted = false;
         if matches!(self.phase, Phase::Doze { .. }) {
@@ -14665,6 +14829,7 @@ impl App {
                 slot_ui::Layout::General,
                 "",
             ),
+            KeyboardFor::Search => self.search_typed(text),
             KeyboardFor::RommServer => {
                 self.romm.server = text.trim().to_string();
                 self.keyboard = None;
@@ -17649,3 +17814,7 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
         Language::English => slot_ui::i18n::Lang::En,
     }
 }
+
+#[cfg(test)]
+#[path = "search_wall_checks.rs"]
+mod search_wall_checks;

@@ -483,6 +483,9 @@ msgstr "Plein écran"
 msgid "Game Reset"
 msgstr "Jeu redémarré"
 
+msgid "Game title"
+msgstr "Titre du jeu"
+
 msgid "Game Titles"
 msgstr "Titres des jeux"
 
@@ -905,6 +908,9 @@ msgstr "Captures"
 
 msgid "Scroll"
 msgstr "Défiler"
+
+msgid "Search"
+msgstr "Rechercher"
 
 msgid "See-Through"
 msgstr "Transparent"

@@ -7,11 +7,11 @@ use std::time::Duration;
 
 use image_webp::{ColorType, WebPEncoder};
 use slot_store::{Cart, Platform};
-use slot_ui::{cart_backing, cart_face_with, cart_interior, gb_shell_of, shows_interior, CartFace};
+use slot_ui::{cart_backing, cart_interior, gb_shell_of, shows_interior, CartFace};
 
 use super::games::{modified_ms, IMMUTABLE};
 use super::{Reply, Request};
-use crate::label_cache;
+use crate::cart_build;
 
 const MAX_RENDERS: usize = 2;
 const RENDER_VERSION: u32 = 3;
@@ -104,7 +104,7 @@ fn over(dst: &mut [u8], src: &[u8]) {
 fn draw(root: &Path, cart: &Cart) -> CartFace {
     let mut cart = cart.clone();
     cart.read_header();
-    let face = cart_face_with(&cart, label_cache::label_art(root, &cart));
+    let face = cart_build::face(root, &cart);
     if !shows_interior(&cart) {
         return face;
     }
@@ -206,5 +206,22 @@ pub fn cart(root: &Path, cart: &Cart, req: &Request) -> Reply {
         reply.with_header("Cache-Control", IMMUTABLE)
     } else {
         reply
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cart_workers_tests::{cart, replaced_once};
+
+    #[test]
+    fn a_label_replaced_while_the_web_page_draws_it_is_drawn_again() {
+        let d = tempfile::tempdir().unwrap();
+        let c = cart(d.path(), Platform::Snes, 0, Some((600, 257)));
+        replaced_once(&c, (600, 209));
+        let face = draw(d.path(), &c);
+        let there = tempfile::tempdir().unwrap();
+        let new = cart(there.path(), Platform::Snes, 0, Some((600, 209)));
+        assert!(face.rgba == draw(there.path(), &new).rgba);
     }
 }
