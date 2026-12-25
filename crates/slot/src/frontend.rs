@@ -98,6 +98,7 @@ pub struct Frontend {
     cheats: crate::cheat_faces::CheatSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
     search: crate::search_faces::SearchSync,
+    check: crate::check_games_faces::CheckSync,
     series_header: crate::series_header_faces::SeriesHeaderSync,
     achievements: crate::achievement_faces::AchievementSync,
     quick_palette: QuickPalette,
@@ -708,6 +709,7 @@ impl Frontend {
             cheats: Default::default(),
             auto_list: Default::default(),
             search: Default::default(),
+            check: Default::default(),
             series_header: Default::default(),
             achievements: Default::default(),
             quick_palette: QuickPalette::default(),
@@ -1436,6 +1438,7 @@ impl Frontend {
         self.cheats.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
         self.search.sync(self.session.app_mut(), compositor);
+        self.check.sync(self.session.app_mut(), compositor);
         // The counter first: the header is set beside it.
         self.achievements.sync(self.session.app_mut(), compositor);
         self.series_header.sync(self.session.app_mut(), compositor);
