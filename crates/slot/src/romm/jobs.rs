@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -9,7 +9,7 @@ use slot_store::{scan, Cart, Platform};
 
 use super::api::{version_ok, Api, ApiError, Cancel, Install, Outcome, Pending, Poll};
 use super::conf::RommConf;
-use super::install::{free_space, install, Finished, Stopped, TOO_BIG};
+use super::install::{free_space, install, sweep_but, Finished, Stopped};
 use super::socket::{dial, Push, Source};
 use crate::art::jobs::{fetch_one, load_art_index};
 use crate::update;
@@ -142,11 +142,9 @@ impl Task {
             self.announce(platform, stem, emit);
         }
         match self.api.report(&self.req.id, &done.outcome) {
-            Ok(()) => Ok(done),
             Err(ApiError::Unauthorized) => Err(Stopped::Lost(ApiError::Unauthorized)),
-            // Fetching it again would end the same: only the report is still owed.
-            Err(_) if done.too_big() => Ok(done),
-            Err(_) => Err(Stopped::Offline),
+            // Not heard, the outcome is said again while the server lists the request.
+            _ => Ok(done),
         }
     }
 
@@ -178,8 +176,8 @@ pub struct Runner {
     link: Option<Link>,
     active: Option<Active>,
     tries: HashMap<String, u8>,
-    /// Requests refused for their size, not fetched again while the server lists them.
-    refused: HashSet<String>,
+    /// How each request ended. While the server lists one, it is told again and nothing else.
+    settled: HashMap<String, Outcome>,
     noted: bool,
     owed: bool,
     online: Option<bool>,
@@ -196,7 +194,7 @@ impl Runner {
             link: None,
             active: None,
             tries: HashMap::new(),
-            refused: HashSet::new(),
+            settled: HashMap::new(),
             noted: false,
             owed: false,
             online: None,
@@ -331,18 +329,26 @@ impl Runner {
     fn next(&mut self, list: Vec<Install>, emit: &mut dyn FnMut(RommEvent)) -> Option<Task> {
         let held = |id: &str| list.iter().any(|r| r.id == id);
         self.tries.retain(|id, _| held(id));
-        self.refused.retain(|id| held(id));
+        self.settled.retain(|id, _| held(id));
         if let Some(active) = &self.active {
             if !held(&active.id) {
                 active.cancel.set();
             }
             return None;
         }
-        // Still listed: the server missed the refusal.
-        if let Some(again) = list.iter().find(|r| self.refused.contains(&r.id)) {
-            self.fail(&again.id, TOO_BIG, emit);
+        // Still listed: the server missed how it ended.
+        for again in &list {
+            if !self.settled.contains_key(&again.id) {
+                continue;
+            }
+            if self.halt.load(Ordering::SeqCst) || !self.tell(&again.id, emit) {
+                self.owed = self.link.is_some();
+                break;
+            }
         }
-        let req = list.into_iter().find(|r| !self.refused.contains(&r.id))?;
+        let req = list.into_iter().find(|r| !self.settled.contains_key(&r.id));
+        sweep_but(&self.root, req.as_ref().map(|r| r.id.as_str()));
+        let req = req?;
         let api = (self.make)(&self.link.as_ref()?.conf);
         let cancel = Cancel::new(self.halt.clone());
         self.active = Some(Active {
@@ -374,10 +380,13 @@ impl Runner {
         self.stop();
         self.link = None;
         self.tries.clear();
-        self.refused.clear();
+        self.settled.clear();
         self.noted = false;
         self.owed = false;
         self.online = None;
+        if self.active.is_none() {
+            sweep_but(&self.root, None);
+        }
         emit(RommEvent::Unpaired);
     }
 
@@ -388,16 +397,14 @@ impl Runner {
         emit: &mut dyn FnMut(RommEvent),
     ) -> bool {
         self.active = None;
-        let too_big = matches!(&result, Ok(done) if done.too_big());
-        if too_big {
-            self.refused.insert(id.to_string());
-        }
-        let again = !too_big && matches!(result, Ok(_) | Err(Stopped::Cancelled));
+        let failed = |done: &Finished| matches!(done.outcome, Outcome::Failed(_));
+        let again = match &result {
+            Ok(done) => !failed(done),
+            Err(stopped) => *stopped == Stopped::Cancelled,
+        };
         self.owed |= !again;
         match result {
-            Ok(_) => {
-                self.tries.remove(id);
-            }
+            Ok(done) => self.settle(id, done.outcome),
             Err(Stopped::Cancelled | Stopped::Offline) => {}
             Err(Stopped::Transient) => {
                 let tries = self.tries.entry(id.to_string()).or_insert(0);
@@ -413,20 +420,35 @@ impl Runner {
             }
             Err(Stopped::Lost(_)) => self.fail(id, ROM_GONE, emit),
         }
+        if self.link.is_none() || self.settled.contains_key(id) {
+            sweep_but(&self.root, None);
+        }
         again
     }
 
-    fn fail(&mut self, id: &str, reason: &str, emit: &mut dyn FnMut(RommEvent)) {
-        let Some(link) = &self.link else {
-            return;
-        };
-        match link.api.report(id, &Outcome::Failed(reason.to_string())) {
-            Ok(()) => {
-                self.tries.remove(id);
-            }
-            Err(ApiError::Unauthorized) => self.unpair(emit),
-            Err(_) => {}
+    fn settle(&mut self, id: &str, outcome: Outcome) {
+        self.tries.remove(id);
+        // Unpaired while it ran: no server is left to tell.
+        if self.link.is_some() {
+            self.settled.insert(id.to_string(), outcome);
         }
+    }
+
+    fn fail(&mut self, id: &str, reason: &str, emit: &mut dyn FnMut(RommEvent)) {
+        self.settle(id, Outcome::Failed(reason.to_string()));
+        self.tell(id, emit);
+    }
+
+    /// Tells the server how the request `id` ended. False when it did not hear.
+    fn tell(&mut self, id: &str, emit: &mut dyn FnMut(RommEvent)) -> bool {
+        let (Some(link), Some(outcome)) = (&self.link, self.settled.get(id)) else {
+            return false;
+        };
+        let told = link.api.report(id, outcome);
+        if told == Err(ApiError::Unauthorized) {
+            self.unpair(emit);
+        }
+        told.is_ok()
     }
 }
 

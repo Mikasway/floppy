@@ -1,11 +1,12 @@
-use std::fs::File;
-use std::io::{Read, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::conf::RommConf;
+use super::resume::{self, Kept};
 use crate::server::RESERVE;
 use crate::update::CONNECT_TIMEOUT;
 
@@ -159,6 +160,8 @@ pub fn status_error(status: u16) -> ApiError {
     match status {
         401 => ApiError::Unauthorized,
         404 => ApiError::NotFound,
+        // Too slow or too many: the same request may pass later.
+        408 | 429 => ApiError::Server(status),
         400..=499 => ApiError::Client(status),
         _ => ApiError::Server(status),
     }
@@ -384,11 +387,19 @@ impl HttpApi {
     }
 
     fn get(&self, path: &str) -> Result<Reply, ApiError> {
-        self.get_with(&self.agent, path)
+        self.get_with(&self.agent, path, &[])
     }
 
-    fn get_with(&self, agent: &ureq::Agent, path: &str) -> Result<Reply, ApiError> {
+    fn get_with(
+        &self,
+        agent: &ureq::Agent,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<Reply, ApiError> {
         let mut req = agent.get(self.url(path));
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
         if let Some(h) = self.auth(self.token.as_deref()) {
             req = req.header("Authorization", h);
         }
@@ -520,19 +531,49 @@ impl Api for HttpApi {
             return Err(ApiError::Cancelled);
         }
         let path = content_path(rom, name, file_ids);
-        let reply = ok(self.get_with(&self.downloads, &path)?)?;
-        let expected = reply
-            .headers()
-            .get("content-length")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<u64>().ok());
+        let kept = Kept::read(to, &path);
+        let range = kept.as_ref().map(|(_, from)| format!("bytes={from}-"));
+        let asked = match (&kept, &range) {
+            (Some((kept, _)), Some(range)) => {
+                vec![("Range", range.as_str()), ("If-Range", kept.validator())]
+            }
+            _ => Vec::new(),
+        };
+        let reply = self.get_with(&self.downloads, &path, &asked)?;
+        let rest = match (reply.status().as_u16(), &kept) {
+            (206, Some((kept, from))) if kept.goes_on(*from, reply.headers()) => Some(*from),
+            // Not the rest of what is here: the next try starts over.
+            (206, _) | (416, Some(_)) => {
+                resume::forget(to);
+                return Err(ApiError::Truncated);
+            }
+            _ => None,
+        };
+        let reply = ok(reply)?;
+        let expected = match (&kept, rest) {
+            (Some((kept, _)), Some(_)) => Some(kept.total()),
+            _ => resume::length(reply.headers()),
+        };
+        let from = rest.unwrap_or(0);
         if let Some(len) = expected {
-            room.check(len, len)?;
+            room.check(len, len - from)?;
         }
+        let unwritten = |e: std::io::Error| ApiError::Write(e.to_string());
+        let mut file = if rest.is_some() {
+            let mut file = OpenOptions::new().write(true).open(to).map_err(unwritten)?;
+            file.seek(SeekFrom::Start(from)).map_err(unwritten)?;
+            file
+        } else {
+            resume::forget(to);
+            let file = File::create(to).map_err(unwritten)?;
+            if let Some(kept) = Kept::of(&path, expected, reply.headers()) {
+                kept.write(to).map_err(unwritten)?;
+            }
+            file
+        };
         let mut reader = reply.into_body().into_reader();
-        let mut file = File::create(to).map_err(|e| ApiError::Write(e.to_string()))?;
         let mut buf = vec![0u8; CHUNK];
-        let mut total = 0u64;
+        let mut total = from;
         loop {
             if cancel.is_set() {
                 return Err(ApiError::Cancelled);
@@ -550,7 +591,10 @@ impl Api for HttpApi {
             total += n as u64;
             match expected {
                 // The room was checked for the announced size only.
-                Some(len) if total > len => return Err(ApiError::Truncated),
+                Some(len) if total > len => {
+                    resume::forget(to);
+                    return Err(ApiError::Truncated);
+                }
                 Some(_) => {}
                 None => room.check(total, n as u64)?,
             }

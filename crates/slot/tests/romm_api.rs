@@ -71,6 +71,8 @@ fn status_mapping() {
     assert_eq!(status_error(401), ApiError::Unauthorized);
     assert_eq!(status_error(404), ApiError::NotFound);
     assert_eq!(status_error(409), ApiError::Client(409));
+    assert_eq!(status_error(408), ApiError::Server(408));
+    assert_eq!(status_error(429), ApiError::Server(429));
     assert_eq!(status_error(503), ApiError::Server(503));
 }
 
@@ -186,7 +188,8 @@ mod loopback {
     use std::sync::mpsc;
     use std::thread;
 
-    use slot::romm::api::http_api_within;
+    use slot::romm::api::{http_api_within, Install, Outcome};
+    use slot::romm::install::{install, Stopped, TEMP_DIR};
     use slot::romm::{http_api, ApiError, Cancel, Protocol, RommConf, Room};
     use slot::server::RESERVE;
     use std::time::Duration;
@@ -466,5 +469,244 @@ mod loopback {
         let got = api.download(1, "a.gba", &[], &to, &ROOM, &Cancel::default());
         assert_eq!(got, Ok(()));
         assert_eq!(std::fs::metadata(&to).unwrap().len(), 20);
+    }
+
+    type Answer = Box<dyn FnOnce(&str, &mut std::net::TcpStream) -> std::io::Result<()> + Send>;
+
+    /// One answer per connection, each given the head of the request, which is sent back too.
+    fn talking(answers: Vec<Answer>) -> (RommConf, mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            for answer in answers {
+                let (mut sock, _) = listener.accept().unwrap();
+                let mut seen = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !seen.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match sock.read(&mut buf).unwrap() {
+                        0 => break,
+                        n => seen.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let head = String::from_utf8_lossy(&seen).to_ascii_lowercase();
+                let _ = tx.send(head.clone());
+                let _ = answer(&head, &mut sock);
+            }
+        });
+        let conf = RommConf {
+            protocol: Protocol::Http,
+            server: "127.0.0.1".into(),
+            port: Some(port),
+            device_id: Some("d".into()),
+            token: Some("t".into()),
+            ..RommConf::default()
+        };
+        (conf, rx)
+    }
+
+    fn say(text: impl Into<String>) -> Answer {
+        let text = text.into();
+        Box::new(move |_, sock| {
+            sock.write_all(format!("HTTP/1.1 {text}").as_bytes())?;
+            sock.flush()
+        })
+    }
+
+    const WHOLE: &str = "0123456789";
+    const TAG: &str = "ETag: \"v1\"\r\n";
+
+    /// `WHOLE` announced, its first four bytes sent, and the line cut.
+    fn cut(headers: &str) -> Answer {
+        say(format!(
+            "200 OK\r\nContent-Length: 10\r\n{headers}\r\n{}",
+            &WHOLE[..4]
+        ))
+    }
+
+    fn part(headers: &str, body: &str) -> Answer {
+        let len = body.len();
+        say(format!(
+            "206 Partial Content\r\nContent-Length: {len}\r\n{headers}\r\n{body}"
+        ))
+    }
+
+    fn names_in(dir: &std::path::Path) -> Vec<String> {
+        let names = std::fs::read_dir(dir).unwrap();
+        names
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_download_cut_short_goes_on_where_it_stopped() {
+        for (headers, validator) in [
+            (TAG, "\"v1\""),
+            (
+                "ETag: W/\"v1\"\r\nLast-Modified: Thu, 25 Dec 2025 03:00:00 GMT\r\n",
+                "thu, 25 dec 2025 03:00:00 gmt",
+            ),
+        ] {
+            let rest = format!("{headers}Content-Range: bytes 4-9/10\r\n");
+            let (conf, rx) = talking(vec![cut(headers), part(&rest, &WHOLE[4..])]);
+            let dir = tempfile::tempdir().unwrap();
+            let to = dir.path().join("r1.part");
+            assert_eq!(fetch(&conf, &to), Err(ApiError::Truncated));
+            assert_eq!(fetch(&conf, &to), Ok(()));
+            assert_eq!(std::fs::read_to_string(&to).unwrap(), WHOLE);
+            assert!(!rx.recv().unwrap().contains("range:"));
+            let second = rx.recv().unwrap();
+            assert!(second.contains("\r\nrange: bytes=4-\r\n"), "{second}");
+            let if_range = format!("\r\nif-range: {validator}\r\n");
+            assert!(second.contains(&if_range), "{second}");
+        }
+    }
+
+    #[test]
+    fn a_game_changed_on_the_server_is_fetched_whole() {
+        let changed = "200 OK\r\nContent-Length: 6\r\nETag: \"v2\"\r\n\r\nabcdef";
+        let (conf, _rx) = talking(vec![cut(TAG), say(changed)]);
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("r1.part");
+        assert_eq!(fetch(&conf, &to), Err(ApiError::Truncated));
+        assert_eq!(fetch(&conf, &to), Ok(()));
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "abcdef");
+    }
+
+    /// Nothing of the first try is left, and the next one starts over.
+    #[test]
+    fn an_answer_that_is_not_the_rest_of_the_game_is_dropped() {
+        let refused = "416 Range Not Satisfiable\r\nContent-Length: 0\r\n\r\n";
+        let ranged =
+            |range: &str, body: &str| part(&format!("{TAG}Content-Range: {range}\r\n"), body);
+        for (what, answer) in [
+            ("416", say(refused)),
+            ("no range", part(TAG, "456789")),
+            ("another start", ranged("bytes 5-9/10", "56789")),
+            ("another size", ranged("bytes 4-9/11", "456789")),
+            ("not to the end", ranged("bytes 4-8/10", "45678")),
+            ("another length", ranged("bytes 4-9/10", "45678")),
+            (
+                "another game",
+                part("ETag: \"v2\"\r\nContent-Range: bytes 4-9/10\r\n", "456789"),
+            ),
+        ] {
+            let whole = format!("200 OK\r\nContent-Length: 10\r\n{TAG}\r\n{WHOLE}");
+            let (conf, rx) = talking(vec![cut(TAG), answer, say(whole)]);
+            let dir = tempfile::tempdir().unwrap();
+            let to = dir.path().join("r1.part");
+            assert_eq!(fetch(&conf, &to), Err(ApiError::Truncated));
+            assert_eq!(fetch(&conf, &to), Err(ApiError::Truncated), "{what}");
+            assert!(names_in(dir.path()).is_empty(), "{what}");
+            assert_eq!(fetch(&conf, &to), Ok(()), "{what}");
+            assert_eq!(std::fs::read_to_string(&to).unwrap(), WHOLE, "{what}");
+            let heads: Vec<String> = rx.iter().take(3).collect();
+            assert!(heads[1].contains("range: bytes=4-"), "{what}");
+            assert!(!heads[2].contains("range:"), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_game_nothing_tells_apart_starts_over() {
+        for headers in ["", "ETag: W/\"v1\"\r\n"] {
+            let whole = format!("200 OK\r\nContent-Length: 10\r\n\r\n{WHOLE}");
+            let (conf, rx) = talking(vec![cut(headers), say(whole)]);
+            let dir = tempfile::tempdir().unwrap();
+            let to = dir.path().join("r1.part");
+            assert_eq!(fetch(&conf, &to), Err(ApiError::Truncated));
+            assert_eq!(fetch(&conf, &to), Ok(()));
+            assert_eq!(std::fs::read_to_string(&to).unwrap(), WHOLE);
+            assert!(rx.iter().take(2).all(|head| !head.contains("range:")));
+        }
+    }
+
+    /// The game `WHOLE`, or the rest of it that is asked for.
+    fn rest_of_it() -> Answer {
+        Box::new(|head, sock| {
+            let from = head.split("range: bytes=").nth(1).expect("no range asked");
+            let from: usize = from.split('-').next().unwrap().parse().unwrap();
+            let body = &WHOLE[from..];
+            let range = format!("Content-Range: bytes {from}-9/10\r\n");
+            part(&format!("{TAG}{range}"), body)(head, sock)
+        })
+    }
+
+    fn game() -> Answer {
+        let body = r#"{"platform_slug":"gba","fs_name":"a.gba"}"#;
+        say(format!(
+            "200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ))
+    }
+
+    fn installed(
+        root: &std::path::Path,
+        conf: &RommConf,
+        cancel: &Cancel,
+    ) -> Result<Outcome, Stopped> {
+        let req = Install {
+            id: "r1".into(),
+            rom_id: 1,
+            file_ids: Vec::new(),
+        };
+        let api = http_api(conf);
+        install(root, api.as_ref(), &req, cancel, |_| u64::MAX).map(|done| done.outcome)
+    }
+
+    #[test]
+    fn a_stopped_install_goes_on_where_it_stopped() {
+        let cancel = Cancel::default();
+        let stop = cancel.clone();
+        let stopped: Answer = Box::new(move |head, sock| {
+            cut(TAG)(head, sock)?;
+            thread::sleep(Duration::from_millis(200));
+            stop.set();
+            sock.write_all(&WHOLE.as_bytes()[4..5])?;
+            thread::sleep(Duration::from_millis(200));
+            Ok(())
+        });
+        let (conf, _rx) = talking(vec![game(), stopped, game(), rest_of_it()]);
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(installed(d.path(), &conf, &cancel), Err(Stopped::Cancelled));
+        let part = d.path().join(TEMP_DIR).join("r1.part");
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), WHOLE[..5]);
+        let done = installed(d.path(), &conf, &Cancel::default());
+        assert_eq!(done, Ok(Outcome::Done));
+        let game = d.path().join("Games/GBA/a.gba");
+        assert_eq!(std::fs::read_to_string(game).unwrap(), WHOLE);
+        assert!(names_in(&d.path().join(TEMP_DIR)).is_empty());
+    }
+
+    /// All of it came before the stop: a server refuses to send from past the end.
+    #[test]
+    fn a_whole_game_not_put_away_yet_is_not_fetched_again() {
+        let (conf, rx) = talking(vec![cut(TAG), rest_of_it()]);
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("r1.part");
+        assert_eq!(fetch(&conf, &to), Err(ApiError::Truncated));
+        std::fs::write(&to, WHOLE).unwrap();
+        assert_eq!(fetch(&conf, &to), Ok(()));
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), WHOLE);
+        assert!(rx.iter().nth(1).unwrap().contains("range: bytes=9-"));
+    }
+
+    #[test]
+    fn a_busy_server_costs_nothing_of_the_game_and_a_refusal_drops_it() {
+        for (status, kept) in [
+            ("503 Busy", 2),
+            ("429 Slow Down", 2),
+            ("403 No", 0),
+            ("404 Gone", 0),
+        ] {
+            let answer = say(format!("{status}\r\nContent-Length: 0\r\n\r\n"));
+            let (conf, _rx) = talking(vec![game(), cut(TAG), game(), answer]);
+            let d = tempfile::tempdir().unwrap();
+            let cancel = Cancel::default();
+            let first = installed(d.path(), &conf, &cancel);
+            assert_eq!(first, Err(Stopped::Transient));
+            let _ = installed(d.path(), &conf, &cancel);
+            let left = names_in(&d.path().join(TEMP_DIR));
+            assert_eq!(left.len(), kept, "{status} {left:?}");
+        }
     }
 }
