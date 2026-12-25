@@ -14,7 +14,7 @@
 use super::conf::BASES;
 use super::proto;
 use sha2::{Digest, Sha256};
-use slot_store::{Core, Platform, StateRing};
+use slot_store::{Core, Platform, SlotState, StateRing};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -134,6 +134,9 @@ impl Entry {
 
 pub type Manifest = BTreeMap<String, Entry>;
 
+/// Merged lists, path to text.
+pub type Texts = BTreeMap<String, String>;
+
 pub fn sha(bytes: &[u8]) -> String {
     proto::hex(&Sha256::digest(bytes))
 }
@@ -167,17 +170,6 @@ pub fn list_text(root: &Path, list: &str) -> std::io::Result<Option<String>> {
     String::from_utf8(bytes)
         .map(Some)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
-}
-
-fn list_entry(root: &Path, list: &str) -> Option<Entry> {
-    match list_text(root, list) {
-        Ok(text) => text.map(|text| Entry {
-            sha: sha(text.as_bytes()),
-            mtime: std::fs::metadata(root.join(list)).map_or(0, |m| mtime_of(&m)),
-            size: text.len() as u64,
-        }),
-        Err(e) => Some(Entry::not_read(list, e)),
-    }
 }
 
 /// Notes what is there and cannot be read: it is not gone.
@@ -227,14 +219,30 @@ fn walk(root: &Path, rel: &str, out: &mut Manifest) {
 /// Everything synced that is on this card, what cannot be read included ([`Entry::unread`]): a
 /// list, a save, or a whole folder of them.
 pub fn scan(root: &Path) -> Manifest {
-    let mut out = Manifest::new();
+    scan_with_lists(root).0
+}
+
+/// [`scan`], and the very text of the lists it tells of: they may change right after.
+pub fn scan_with_lists(root: &Path) -> (Manifest, Texts) {
+    let (mut out, mut texts) = (Manifest::new(), Texts::new());
     walk(root, "Saves", &mut out);
     for list in LISTS {
-        if let Some(e) = list_entry(root, list) {
-            out.insert(list.to_string(), e);
-        }
+        let entry = match list_text(root, list) {
+            Ok(None) => continue,
+            Ok(Some(text)) => {
+                let entry = Entry {
+                    sha: sha(text.as_bytes()),
+                    mtime: std::fs::metadata(root.join(list)).map_or(0, |m| mtime_of(&m)),
+                    size: text.len() as u64,
+                };
+                texts.insert(list.to_string(), text);
+                entry
+            }
+            Err(e) => Entry::not_read(list, e),
+        };
+        out.insert(list.to_string(), entry);
     }
-    out
+    (out, texts)
 }
 
 /// Whether `path` is `at`, or inside it. Without the case, as on the card.
@@ -301,25 +309,37 @@ pub fn forget_lines(root: &Path, peer: &str, list: &str) -> std::io::Result<()> 
     }
 }
 
-/// Notes the card as it is now as the last sync with `peer`, less what was `left_out` of it (a
-/// list, see [`forget_lines`], a save or a folder skipped) and what cannot be read here.
-pub fn write_base(root: &Path, peer: &str, left_out: &[&str]) -> std::io::Result<()> {
+/// Notes the last sync with `peer`: the saves as they are on the card now, and the lists as
+/// `agreed`. A list is not read again for that: the player may have changed it since, and the
+/// other console would not have it. Less what was `left_out` (a list, see [`forget_lines`], a save
+/// or a folder skipped) and what cannot be read here.
+pub fn write_base(
+    root: &Path,
+    peer: &str,
+    left_out: &[&str],
+    agreed: &Texts,
+) -> std::io::Result<()> {
     let dir = base_dir(root, peer);
     let _ = std::fs::remove_dir_all(dir.join("files"));
     std::fs::create_dir_all(&dir)?;
-    let mut now = scan(root);
-    now.retain(|path, e| !e.unread() && !left_out.iter().any(|at| within(at, path)));
-    let mut text = String::new();
-    for (path, e) in &now {
-        text.push_str(&format!("{} {path}\n", e.sha));
-        if kind(path) != Kind::Whole {
-            let to = dir.join("files").join(path);
-            if let Some(parent) = to.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            let lines = list_text(root, path)?.unwrap_or_default();
-            slot_store::atomic_write(&to, lines.as_bytes())?;
+    let noted = |path: &str| !left_out.iter().any(|at| within(at, path));
+    let mut now = Manifest::new();
+    walk(root, "Saves", &mut now);
+    now.retain(|path, e| !e.unread() && noted(path));
+    let mut text: String = now
+        .iter()
+        .map(|(path, e)| format!("{} {path}\n", e.sha))
+        .collect();
+    for (path, lines) in agreed {
+        if !noted(path) || list_text(root, path).is_err() {
+            continue;
         }
+        let to = dir.join("files").join(path);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        slot_store::atomic_write(&to, lines.as_bytes())?;
+        text.push_str(&format!("{} {path}\n", sha(lines.as_bytes())));
     }
     slot_store::atomic_write(&dir.join("base.txt"), text.as_bytes())
 }
@@ -354,13 +374,69 @@ pub fn merge_lines(base: Option<&str>, mine: Option<&str>, theirs: Option<&str>)
 
 /// Writes a synced file and gives it the time it had on the other console.
 pub fn put(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result<()> {
+    let _one = crate::save_backup::exclusive();
+    let _lists = (kind(path) == Kind::Lines).then(SlotState::hold_lists);
+    put_held(root, path, bytes, mtime)
+}
+
+/// Merges the other console's lines of a list into the one on the card, both changed since
+/// `base`. The list then, and whether it changed here. One [`too_long`] once merged is not
+/// written. The card is read and written in one hold: a mark the player puts meanwhile is before
+/// or after, never written over.
+pub fn merge_into(
+    root: &Path,
+    path: &str,
+    base: Option<&str>,
+    theirs: Option<&str>,
+    mtime: u64,
+) -> std::io::Result<(String, bool)> {
+    change_list(root, path, mtime, |mine| merge_lines(base, mine, theirs))
+}
+
+/// Takes a list the other console merged from the one it was `given`. What the player changed
+/// here since then is kept, for the next sync to tell.
+pub fn take_merged(
+    root: &Path,
+    path: &str,
+    given: Option<&str>,
+    merged: &str,
+    mtime: u64,
+) -> std::io::Result<()> {
+    let (text, _) = change_list(root, path, mtime, |mine| match mine == given {
+        true => merged.to_string(),
+        false => merge_lines(given, mine, Some(merged)),
+    })?;
+    match too_long(path, text.len() as u64) {
+        true => Err(std::io::ErrorKind::InvalidData.into()),
+        false => Ok(()),
+    }
+}
+
+fn change_list(
+    root: &Path,
+    path: &str,
+    mtime: u64,
+    change: impl FnOnce(Option<&str>) -> String,
+) -> std::io::Result<(String, bool)> {
+    let _one = crate::save_backup::exclusive();
+    let _lists = SlotState::hold_lists();
+    let mine = list_text(root, path)?;
+    let text = change(mine.as_deref());
+    let changed = mine.as_deref() != Some(text.as_str()) && !too_long(path, text.len() as u64);
+    if changed {
+        put_held(root, path, text.as_bytes(), mtime)?;
+    }
+    Ok((text, changed))
+}
+
+/// [`put`], for who holds what it holds.
+fn put_held(root: &Path, path: &str, bytes: &[u8], mtime: u64) -> std::io::Result<()> {
     if !allowed(path) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "path refused",
         ));
     }
-    let _one = crate::save_backup::exclusive();
     if kind(path) == Kind::Lines {
         // Nothing goes over a list that is there and cannot be read, and nothing that could not
         // be read back goes over one that can.

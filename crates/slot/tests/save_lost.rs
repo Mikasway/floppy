@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use common::tmp_root_with_carts;
 use slot::app::App;
+use slot::card_here::Serial;
 use slot::card_log::CardWrites;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist;
@@ -30,17 +31,24 @@ fn free(_: &Path) -> Space {
     Space { total: 64 * MIB, free: FREE.get(), largest: None }
 }
 
+/// Made up, and the same for every card here that has one.
+fn numbered(_: &Path) -> Option<Serial> {
+    Serial::of(&"a".repeat(32))
+}
+
 type Run = (HeldSaves, CardWrites);
 
 struct Console {
     card: tempfile::TempDir,
     own: tempfile::TempDir,
+    /// Its card has a serial number that reads.
+    number: bool,
 }
 
 impl Console {
     fn new() -> Self {
         FREE.set(32 * MIB);
-        Console { card: card(), own: tempfile::tempdir().unwrap() }
+        Console { card: card(), own: tempfile::tempdir().unwrap(), number: false }
     }
 
     fn root(&self) -> &Path {
@@ -48,7 +56,9 @@ impl Console {
     }
 
     fn place(&self) -> Place {
-        Place { space: free, ..Place::sound(self.own.path().join("slot-saves")) }
+        let place = Place::sound(self.own.path().join("slot-saves"));
+        let serial = if self.number { numbered } else { place.serial };
+        Place { space: free, serial, ..place }
     }
 
     fn boot(&self) -> Run {
@@ -305,7 +315,6 @@ fn a_word_stays_while_another_card_is_in() {
         was: Some(None),
         ahead: Vec::new(),
         over: None,
-        lost_id: false,
         bytes: std::sync::Arc::new(vec![2; 32]),
     };
     FREE.set(0);
@@ -339,100 +348,92 @@ fn it_waits_for_its_own_card() {
     assert_eq!(told(&c.boot().0), emerald(SAVE_LOST));
 }
 
-/// Its identity gone, the card is known by its save: so is its word.
+/// Every way the identity goes, before or after the loss. Known by its number, the card is told
+/// until it is heard. Without one it is not known: what is copied to `Backups` is still not said
+/// to be the last, and the word stays for a card that has the identity.
 #[test]
 fn a_card_that_lost_its_identity_is_told_all_the_same() {
-    let c = Console::new();
-    persist::write_sav(c.root(), GBA, "Emerald", &[5; 1024]).unwrap();
-    let (held, card) = c.boot();
-    // Read, and not written: the copy a blank one wants has no room.
-    std::fs::write(c.root().join("Backups"), b"").unwrap();
-    FREE.set(0);
-    held.write(job(c.root(), "Emerald", &[0; 1024]), &card);
-    assert!(held.exposed(), "setup");
-    drop(held);
-    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
-    assert!(c.boot().0.missing().is_some());
-    // Known by its new identity from now on.
-    let (held, _) = c.boot();
-    assert_eq!(told(&held), emerald(SAVE_LOST));
-    assert!(c.words().is_empty());
-}
-
-/// Its identity gone while the game is on, in any way: the older one is back on the card, and it
-/// is said, until heard, whatever the shelter still holds by then.
-#[test]
-fn a_card_that_loses_its_identity_in_a_game_is_told_all_the_same() {
     let ways: [fn(&Path); 3] = [
         |_| {},
         |id| std::fs::write(id, b"b").unwrap(),
         |id| std::fs::create_dir(id).unwrap(),
     ];
-    for (i, way) in ways.iter().enumerate() {
-        for had in [true, false] {
-            let what = format!("way {i}, had a save: {had}");
-            let c = Console::new();
-            if had {
-                persist::write_sav(c.root(), GBA, "Emerald", &[9; 32]).unwrap();
-            }
-            let (held, card) = c.boot();
-            held.saw(GBA, "Emerald", had.then_some(&[9; 32][..]));
-            let id = c.root().join("Config/card-id.txt");
+    for at in 0..ways.len() * 8 {
+        let (way, number, late, older) = (at / 8, at & 1 > 0, at & 2 > 0, at & 4 > 0);
+        let what = format!("way {way}, number {number}, after the loss {late}, older {older}");
+        let c = Console { number, ..Console::new() };
+        let (held, card) = c.boot();
+        held.saw(GBA, "Emerald", None);
+        let id = c.root().join("Config/card-id.txt");
+        let lose_it = || {
             std::fs::remove_file(&id).unwrap();
-            way(&id);
+            ways[way](&id);
+        };
+        block(c.root(), "Saves");
+        if !late {
+            lose_it();
+        }
+        if older {
             held.write(job(c.root(), "Emerald", &[1; 32]), &card);
             assert!(!held.exposed(), "{what}: setup");
-            FREE.set(0);
-            held.write(job(c.root(), "Emerald", &[2; 32]), &card);
-            assert!(held.exposed(), "{what}: setup");
-            drop(held);
-            FREE.set(32 * MIB);
+        }
+        FREE.set(0);
+        held.write(job(c.root(), "Emerald", &[2; 32]), &card);
+        assert!(held.exposed() && c.words().len() == 1, "{what}: setup");
+        drop(held);
+        if late {
+            lose_it();
+        }
+        FREE.set(32 * MIB);
+        unblock(c.root(), "Saves");
+        if number {
             for start in 1..=2 {
                 let (held, _) = c.boot();
-                assert_eq!(sav(c.root()), Some(vec![1; 32]), "{what}, start {start}");
+                assert_eq!(sav(c.root()), older.then(|| vec![1; 32]), "{what}, start {start}");
                 assert!(held.missing().is_some(), "{what}, start {start}: nothing is said");
             }
             assert_eq!(told(&c.boot().0), emerald(SAVE_LOST), "{what}");
             assert!(c.words().is_empty(), "{what}");
-            assert_eq!(told(&c.boot().0), [], "{what}");
+        } else {
+            let said = told(&c.boot().0);
+            assert!(said.contains(&emerald(SAVE_LOST)[0]), "{what}: {said:?}");
+            assert_eq!(sav(c.root()), None, "{what}: given back to a card not known");
+            assert_eq!(c.words().len(), 1, "{what}");
+        }
+        if number || way < 2 {
+            assert_eq!(told(&c.boot().0), [], "{what}: said again");
         }
     }
 }
 
-/// Two cards had the same save, each lost its last one, and one of them its identity too: which
-/// it is cannot be told, so it is said, and both words stay for the other.
+/// The number alone brings the name back, a word being all there is: not a new one, that would
+/// hide the word from the card.
 #[test]
-fn a_loss_two_cards_may_have_is_said_and_stays_for_the_other() {
-    for older in [false, true] {
-        let c = Console::new();
-        let other = card();
-        // Each has its identity before anything is lost.
-        for root in [c.root(), other.path()] {
-            drop(c.boot_with(root));
-        }
-        for (root, byte) in [(c.root(), 1), (other.path(), 3)] {
-            persist::write_sav(root, GBA, "Emerald", &[9; 1024]).unwrap();
-            FREE.set(32 * MIB);
-            let (held, card) = c.boot_with(root);
-            held.saw(GBA, "Emerald", Some(&[9; 1024]));
-            // Read, and not written: the copy a blank one wants has no room.
-            block(root, "Backups");
-            if older {
-                held.write(job(root, "Emerald", &[0; 512 + 1]), &card);
-                held.write(job(root, "Emerald", &[0; 512]), &card);
-            }
-            FREE.set(0);
-            held.write(job(root, "Emerald", &vec![0; 512 - byte]), &card);
-            assert!(held.exposed(), "setup, {older}");
-        }
-        FREE.set(32 * MIB);
-        assert_eq!(c.words().len(), 2, "setup, {older}");
-        std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
-        let said = told(&c.boot().0);
-        assert!(said.contains(&emerald(SAVE_LOST)[0]), "{older}: {said:?}");
-        assert_eq!(c.words().len(), 2, "{older}");
-        assert!(told(&c.boot_with(other.path()).0).contains(&emerald(SAVE_LOST)[0]), "{older}");
-    }
+fn a_word_alone_gives_the_card_its_name_back() {
+    let c = Console { number: true, ..Console::new() };
+    let (held, card) = c.boot();
+    let id = c.root().join("Config/card-id.txt");
+    let name = std::fs::read(&id).unwrap();
+    block(c.root(), "Saves");
+    FREE.set(0);
+    held.write(job(c.root(), "Emerald", &[2; 32]), &card);
+    assert!(c.words().len() == 1 && c.files("save").is_empty(), "setup");
+    drop(held);
+    std::fs::remove_file(&id).unwrap();
+    assert!(c.boot().0.missing().is_some());
+    assert_eq!(std::fs::read(&id).unwrap(), name);
+}
+
+/// Known, and another: nothing of the first one's loss is said to it, whatever its number.
+#[test]
+fn a_loss_is_not_said_to_a_card_with_another_name() {
+    let c = Console { number: true, ..Console::new() };
+    drop(c.lose(&[2; 32]));
+    let other = card();
+    std::fs::write(other.path().join("Config/card-id.txt"), [b'b'; 32]).unwrap();
+    let said = told(&c.boot_with(other.path()).0);
+    assert!(!said.contains(&emerald(SAVE_LOST)[0]), "{said:?}");
+    assert_eq!(c.words().len(), 1);
 }
 
 /// The older one was given back, not heard of, and the game went on from it: nothing to say.

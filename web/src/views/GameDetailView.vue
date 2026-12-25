@@ -352,12 +352,12 @@ onMounted(() => {
         @rename="onRenameGame"
       />
 
-      <Modal v-if="showDelete" :title="$t('game.deleteGameTitle')" @close="showDelete = false">
+      <Modal v-if="showDelete" :title="$t('game.deleteGameTitle')" @close="deleting || (showDelete = false)">
         <p class="text-sm text-foreground/70">
           {{ $t('game.deleteGameBody', { name: game.displayName }) }}
         </p>
         <label class="flex items-center gap-2.5 text-sm text-foreground/85 cursor-pointer">
-          <input type="checkbox" v-model="purge" class="h-4 w-4 accent-destructive" />
+          <input type="checkbox" v-model="purge" :disabled="deleting" class="h-4 w-4 accent-destructive" />
           {{ $t('game.deleteGamePurgeLabel') }}
         </label>
         <template #footer>

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 use slot_store::{atomic_write, Core, Platform};
 
-use crate::card_here::{known_id, read_id, write_id, CARD_ID};
+use crate::card_here::{known_id, same, serial, Here, Marks, Same, Serial, When, CARD_ID};
 use crate::save_backup;
 use crate::server::space::{space, Measure};
 use crate::sync::proto;
@@ -49,9 +49,9 @@ const MAGIC: &str = "slot-save 1 ";
 const ASIDE_STATE: &str = "aside-state";
 const UNSEEN: &str = "unseen";
 const OVER: &str = "over:";
-const LOST_ID: &str = "lost-id";
-/// Before a card that is still to get its copy, among those that have one.
-const OWED: &str = "?";
+const DISK: &str = "disk:";
+/// Where the name of a card goes, for one known by its serial number alone.
+const NO_NAME: &str = "-";
 const EXT: &str = "save";
 /// For [`Kind::Unseen`]: a slot from before it leaves that file alone.
 const EXT_UNSEEN: &str = "unseen";
@@ -93,8 +93,6 @@ pub struct Kept {
     /// For a resume state, the one the card had when it refused this one; `None` when that is
     /// not known.
     pub over: Option<Option<Print>>,
-    /// The card in as it was last refused had no identity that reads: its own, lost since.
-    pub lost_id: bool,
     pub bytes: Arc<Vec<u8>>,
 }
 
@@ -106,6 +104,7 @@ pub struct Place {
     pub lasting: bool,
     /// The card is really there, not only the folder it is mounted on.
     pub mounted: fn(&Path) -> bool,
+    pub serial: fn(&Path) -> Option<Serial>,
     pub space: Measure,
 }
 
@@ -114,16 +113,18 @@ impl Place {
         Place {
             lasting: lasting(&dir),
             mounted,
+            serial,
             ..Place::sound(dir)
         }
     }
 
-    /// A folder nothing is wrong with, and a card in.
+    /// A folder nothing is wrong with, and a card in, without a serial number.
     pub fn sound(dir: PathBuf) -> Self {
         Place {
             dir,
             lasting: true,
             mounted: |_| true,
+            serial: |_| None,
             space,
         }
     }
@@ -135,28 +136,57 @@ fn game(kept: &Kept) -> Game {
     (kept.platform.dir_name(), kept.stem.clone())
 }
 
+/// A file of this card's.
 struct OnDisk {
-    head: String,
+    /// The card it says it is for.
+    of: Marks,
+    /// What it is, whichever card it is for: [`what_of`].
+    what: String,
+    /// All it says beside the card: [`words`].
+    words: String,
+    state: bool,
+    /// Where the card has what it holds, from its root.
+    on_card: Option<String>,
     bytes: Arc<Vec<u8>>,
+    /// It was over as the card went away: it may have landed on the folder left there.
+    doubt: bool,
 }
 
 impl OnDisk {
-    /// Nothing to write for `kept`.
-    fn holds(&self, head: &str, kept: &Kept) -> bool {
-        self.head == head && (Arc::ptr_eq(&self.bytes, &kept.bytes) || self.bytes == kept.bytes)
+    fn new(of: Marks, kept: &Kept) -> OnDisk {
+        OnDisk {
+            of,
+            what: what_of(kept),
+            words: words(kept),
+            state: matches!(kept.kind, Kind::Resume(_) | Kind::AsideState(_)),
+            on_card: matches!(kept.kind, Kind::Sav | Kind::Resume(_)).then(|| place_of(kept)),
+            bytes: kept.bytes.clone(),
+            doubt: false,
+        }
     }
 
+    /// Nothing to write for `kept`, but maybe which card it is for.
+    fn says(&self, kept: &Kept) -> bool {
+        self.words == words(kept)
+            && (Arc::ptr_eq(&self.bytes, &kept.bytes) || self.bytes == kept.bytes)
+    }
+
+    fn landed(&self, root: &Path) -> bool {
+        let Some(path) = self.on_card.as_ref().map(|name| root.join(name)) else {
+            return false;
+        };
+        std::fs::metadata(&path).is_ok_and(|m| m.len() == self.bytes.len() as u64)
+            && std::fs::read(&path).is_ok_and(|there| there == *self.bytes)
+    }
+}
+
+/// A file of the shelter as it was read.
+struct Found {
+    name: String,
     /// The card it was kept for.
-    fn card(&self) -> &str {
-        let line = self.head.lines().next().unwrap_or_default();
-        line.strip_prefix("card ").unwrap_or_default()
-    }
-
-    fn is_state(&self) -> bool {
-        ["resume", ASIDE_STATE]
-            .iter()
-            .any(|kind| self.head.contains(&format!("\nkind {kind}\n")))
-    }
+    of: Marks,
+    copied: Vec<String>,
+    kept: Kept,
 }
 
 /// What waits for another card.
@@ -179,26 +209,24 @@ pub struct Shelter {
     dir: PathBuf,
     space: Measure,
     root: PathBuf,
-    /// `None` when nothing kept here would be found again: no identity for the card, or a
-    /// folder that is itself in memory.
-    card: Option<String>,
+    /// The card in as slot started, wherever it is by now.
+    here: Option<Here>,
+    /// What this card's files are kept under. `None` when none would be found again: nothing
+    /// tells the card, or the folder is itself in memory.
+    card: Option<Marks>,
+    /// The name to give the card once what is its own is back on it.
+    name: Option<String>,
     ours: BTreeMap<String, OnDisk>,
     others: Vec<Other>,
     /// Files that did not read: moved away before another takes their name.
     unread: BTreeSet<String>,
     /// The same for a [`Kind::Unseen`]: written over, or let go.
     unread_words: BTreeSet<String>,
-    /// Those that said a state is too old and stay under the name they had, each with the card
-    /// it is for: see [`Self::no_longer_ahead`].
-    said_ahead: Vec<(String, String, Kept)>,
-    /// This card's, given or not an identity the card itself never got.
-    nameless: Vec<(String, Kept)>,
-    /// Games more than one card kept a different version of, that would each pass for this
-    /// card's now that it has no identity: which one is its own cannot be told.
-    contested: BTreeSet<Game>,
+    /// Those that said a state is too old and are not known to be this card's, each with the
+    /// card it is for: see [`Self::no_longer_ahead`].
+    said_ahead: Vec<(String, Marks, Kept)>,
     /// What is not here though it should be.
     words: lost::Words,
-    mounted: fn(&Path) -> bool,
 }
 
 /// A save that does not come back, for the alarm: its file when that is known, and why.
@@ -213,8 +241,8 @@ pub struct Opened {
     /// What waits for this card, saves before resume states.
     pub kept: Vec<Kept>,
     pub missing: Vec<Missing>,
-    /// The identity the card has by now, whatever becomes of the shelter.
-    pub card: Option<String>,
+    /// The card in, `None` without one.
+    pub here: Option<Here>,
 }
 
 impl Opened {
@@ -230,42 +258,37 @@ impl Shelter {
     pub fn open(place: &Place, root: &Path) -> (Shelter, Opened) {
         let dir = place.dir.as_path();
         let mut out = Opened::default();
-        let (card, drawn) = match known_id(root) {
-            Ok(Some(id)) => (Some(id), false),
-            Ok(None) => (Some(proto::hex(&proto::random::<16>())), true),
-            Err(e) => {
-                eprintln!("slot: shelter: {CARD_ID}: {e}");
-                (None, false)
-            }
-        };
-        out.card = card.clone().filter(|_| !drawn);
-        let card = card.filter(|_| place.lasting);
+        let name = known_id(root);
+        if let Err(e) = &name {
+            eprintln!("slot: shelter: {CARD_ID}: {e}");
+        }
+        // One that does not read may well be there: none is written over it.
+        let bare = matches!(name, Ok(None));
+        let here = Here::now(place, root, name.ok().flatten());
+        out.here = here.clone();
         let mut shelter = Shelter {
             dir: dir.to_owned(),
             space: place.space,
             root: root.to_owned(),
-            card,
+            here,
+            card: None,
+            name: None,
             ours: BTreeMap::new(),
             others: Vec::new(),
             unread: BTreeSet::new(),
             unread_words: BTreeSet::new(),
             said_ahead: Vec::new(),
-            nameless: Vec::new(),
-            contested: BTreeSet::new(),
             words: lost::Words::default(),
-            mounted: place.mounted,
         };
-        if !(place.mounted)(root) {
+        let Some(marks) = shelter.here.as_ref().map(|here| here.marks().clone()) else {
             // Nothing is read, moved or let go: the card may be back at the next start.
-            shelter.card = None;
             let waits = |e: std::fs::DirEntry| e.path().extension().is_some_and(|e| e == EXT);
             if std::fs::read_dir(dir).is_ok_and(|mut d| d.any(|e| e.is_ok_and(waits))) {
                 out.miss(None, "card error");
             }
             return (shelter, out);
-        }
+        };
         slot_store::sweep_temps(dir);
-        let mut renamed = true;
         let paths = std::fs::read_dir(dir).and_then(|entries| {
             entries
                 .map(|e| e.map(|e| e.path()))
@@ -275,37 +298,74 @@ impl Shelter {
             Ok(paths) => paths,
             Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
             Err(e) => {
+                // What is there is not known: nothing may be written over it, nor the card be
+                // given a name while it may have one there.
                 eprintln!("slot: shelter: {}: {e}", dir.display());
-                // What is there is not known: nothing may be written over it.
-                shelter.card = None;
                 out.miss(None, UNREADABLE);
                 return (shelter, out);
             }
         };
-        if drawn || shelter.card.is_none() {
-            shelter.contested = shelter.find_contested(&paths);
-        }
+        let (mut found, mut whole) = (Vec::new(), true);
         for path in &paths {
             let ours = |e: &std::ffi::OsStr| e == EXT || e == EXT_UNSEEN;
             if path.extension().is_some_and(ours) {
-                renamed &= shelter.take_in(path, drawn, &mut out);
+                match shelter.read(path, &mut out) {
+                    Some(file) => found.push(file),
+                    None => whole = false,
+                }
             }
         }
-        shelter.hear_words(&paths, (drawn, renamed), &mut out);
-        if !renamed {
-            // With the new identity on the card, the next start would take them for another's.
-            shelter.card = None;
-        }
-        // Last: cut before that, the card is still known by its saves at the next start.
-        if let Some(id) = shelter.card.as_ref().filter(|_| drawn) {
-            if let Err(e) = write_id(root, id) {
-                eprintln!("slot: shelter: {CARD_ID}: {e}");
-                shelter.card = None;
+        let words = shelter.read_words(&paths, &mut out);
+        let names = match (&marks.name, &marks.serial) {
+            (None, Some(_)) if place.lasting => {
+                let of = found.iter().map(|f| &f.of);
+                names_of(of.chain(words.iter().map(|(_, w)| w.of())), &marks)
+            }
+            _ => BTreeSet::new(),
+        };
+        // Two names for one card: neither is picked.
+        let unsure = names.len() > 1;
+        let given = names.into_iter().next().filter(|_| !unsure);
+        let card = Marks {
+            name: marks.name.clone().or_else(|| given.clone()),
+            serial: marks.serial,
+        };
+        shelter.card = Some(card.clone()).filter(|c| place.lasting && !c.is_blank());
+        // Without a name this may be the card of anything here.
+        let any = card.name.is_none() || !place.lasting;
+        let drawn = bare.then(|| proto::hex(&proto::random::<16>()));
+        let waiting: BTreeSet<_> = found
+            .iter()
+            .filter(|f| f.kept.kind == Kind::Sav)
+            .map(|f| game(&f.kept))
+            .collect();
+        let mut copied = true;
+        // Of two files for the same thing, the one that has a name.
+        found.sort_by_key(|f| f.of.name.is_none());
+        for file in found {
+            let its = shelter.card.is_some()
+                && !(unsure && file.of.name.is_some())
+                && same(&file.of, &card, When::Start) == Same::Its;
+            let what = what_of(&file.kept);
+            if its && !shelter.ours.values().any(|f| f.what == what) {
+                let on_disk = OnDisk::new(file.of, &file.kept);
+                shelter.ours.insert(file.name, on_disk);
+                out.kept.push(file.kept);
+            } else if matches!(file.kept.kind, Kind::Unseen(_)) {
+                if any && !waiting.contains(&game(&file.kept)) {
+                    shelter.hear(file, &mut out);
+                }
             } else {
-                out.card = Some(id.clone());
-                shelter.nameless.clear();
+                let to = card.name.as_ref().or(drawn.as_ref());
+                copied &= shelter.leave(file, any, to, card.name.is_some(), &mut out);
             }
         }
+        shelter.hear_words(words, &card, unsure, &mut out);
+        // A new one hides what the card had before: not while that may be here unread, nor before
+        // the card has its copies. Without a number the shelter is of no use to it until then.
+        let ready = copied || card.serial.is_none();
+        let new = drawn.filter(|_| place.lasting && whole && ready);
+        shelter.name = given.or(new).filter(|_| bare);
         // The ones with a name first.
         out.missing.sort_by_key(|m| m.file.is_none());
         // A save landing says which card its resume state goes with.
@@ -313,225 +373,136 @@ impl Shelter {
         (shelter, out)
     }
 
-    /// `drawn`: the card had no identity until now. False when the file is this
-    /// card's and could not be given that new one.
-    fn take_in(&mut self, path: &Path, drawn: bool, out: &mut Opened) -> bool {
+    /// Gives the card its name, if it is to have one. Last, once what waited for it is back: cut
+    /// before that, it is still known by what it was. [`Here`] from there on.
+    pub fn name_the_card(&mut self) -> Option<Here> {
+        let name = self.name.take()?;
+        match self.here.as_ref()?.named(name) {
+            Ok(here) => {
+                self.card = Some(here.marks().clone());
+                self.here = Some(here.clone());
+                Some(here)
+            }
+            Err(e) => {
+                eprintln!("slot: shelter: {CARD_ID}: {e}");
+                None
+            }
+        }
+    }
+
+    /// `None` when it does not read: what it holds, and for which card, is not known.
+    fn read(&mut self, path: &Path, out: &mut Opened) -> Option<Found> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let name = name.into_owned();
         let only_a_word = path.extension().is_some_and(|e| e == EXT_UNSEEN);
         let file = match std::fs::read(path) {
             Ok(file) => file,
-            Err(e) if only_a_word => {
-                // Which state it was for is not known: one may be loaded that is too old.
-                eprintln!("slot: shelter: {}: {e}", path.display());
-                self.unread_words.insert(name);
-                out.miss(None, UNREADABLE);
-                return true;
-            }
             Err(e) => {
+                // For a word, which state it was for is not known: one may be loaded that is
+                // too old.
                 eprintln!("slot: shelter: {}: {e}", path.display());
-                self.unread.insert(name);
+                match only_a_word {
+                    true => self.unread_words.insert(name),
+                    false => self.unread.insert(name),
+                };
                 out.miss(None, UNREADABLE);
-                return true;
+                return None;
             }
         };
-        let Some((card, copied, kept)) = parse(&file) else {
-            if only_a_word {
-                // It has nothing to give back, and must not push out a damaged save.
-                eprintln!("slot: shelter: {}: damaged, let go", path.display());
-                self.remove(&name);
-                return true;
-            }
-            eprintln!("slot: shelter: {}: damaged, set aside", path.display());
-            out.miss(said_name(&file), UNREADABLE);
-            if let Err(e) = self.set_aside(&name) {
-                eprintln!("slot: shelter: {}: {e}", path.display());
-                self.unread.insert(name);
-            }
-            return true;
-        };
-        let here = self.card.clone();
-        // What is this card's cannot be told by its identity.
-        let nameless = drawn || here.is_none();
-        let goes = nameless && self.goes_with_the_card(&kept);
-        let contested = goes && self.contested.contains(&game(&kept));
-        let mine = |h: &String| *h == card || (goes && !contested);
-        if let Some(here) = here.filter(mine) {
-            let on_disk = OnDisk {
-                head: head(&card, &[], &kept),
-                bytes: kept.bytes.clone(),
-            };
-            self.ours.insert(name.clone(), on_disk);
-            let word = matches!(kept.kind, Kind::Unseen(_));
-            // One that keeps its old name is heard all the same, and closes nothing.
-            let named = here == card || self.rename(&name, &here, &kept) || word;
-            if here != card && !word {
-                let name = if named { name_of(&here, &kept) } else { name };
-                self.nameless.push((name, kept.clone()));
-            }
-            out.kept.push(kept);
-            return named;
+        if let Some((of, copied, kept)) = parse(&file) {
+            return Some(Found {
+                name,
+                of,
+                copied,
+                kept,
+            });
         }
+        if only_a_word {
+            // It has nothing to give back, and must not push out a damaged save.
+            eprintln!("slot: shelter: {}: damaged, let go", path.display());
+            self.remove(&name);
+            return None;
+        }
+        eprintln!("slot: shelter: {}: damaged, set aside", path.display());
+        out.miss(said_name(&file), UNREADABLE);
+        if let Err(e) = self.set_aside(&name) {
+            eprintln!("slot: shelter: {}: {e}", path.display());
+            self.unread.insert(name);
+        }
+        None
+    }
+
+    /// A word that may be of this card, heard when the save there is the one it is about: a copy
+    /// too many costs less than a state older than its save.
+    fn hear(&mut self, file: Found, out: &mut Opened) {
+        let kept = file.kept;
+        let there = crate::persist::read_sav(&self.root, kept.platform, &kept.stem);
+        let Ok(Some(there)) = there else {
+            return;
+        };
+        if kept.was != Some(Some(print(&there))) {
+            return;
+        }
+        if !kept.ahead.is_empty() {
+            self.said_ahead.push((file.name, file.of, kept.clone()));
+        }
+        out.kept.push(kept);
+    }
+
+    /// What is not known to be this card's stays for its own. A save is copied to `Backups/saves`
+    /// all the same, and that is said: its card may never come back. So is a resume state when
+    /// `any` of what is here may be this card's. `to` is the name the card has, or is to have.
+    /// False without that copy.
+    fn leave(
+        &mut self,
+        file: Found,
+        any: bool,
+        to: Option<&String>,
+        named: bool,
+        out: &mut Opened,
+    ) -> bool {
+        let Found {
+            name,
+            of,
+            mut copied,
+            kept,
+        } = file;
         let state = kept.kind.is_state();
-        // What gave way is for `Backups` whichever card this is.
-        let aside = matches!(kept.kind, Kind::Aside | Kind::AsideState(_));
-        if goes && !contested && !aside {
-            // Its identity does not read, nor can another be written: the file keeps its name,
-            // and goes once the card has what it holds.
-            let on_disk = OnDisk {
-                head: head(&card, &copied, &kept),
-                bytes: kept.bytes.clone(),
-            };
-            self.ours.insert(name.clone(), on_disk);
-            self.nameless.push((name.clone(), kept.clone()));
-            if matches!(kept.kind, Kind::Unseen(_)) && !kept.ahead.is_empty() {
-                self.said_ahead.push((name, card, kept.clone()));
-            }
-            out.kept.push(kept);
-            return true;
-        }
-        let what = match kept.kind {
-            Kind::Unseen(_) => {
-                // This very card's, as far as can be told: a copy too many costs less.
-                if goes {
-                    if !kept.ahead.is_empty() {
-                        self.said_ahead.push((name, card, kept.clone()));
-                    }
-                    out.kept.push(kept);
-                }
-                return true;
-            }
-            Kind::Resume(core) | Kind::AsideState(core) => format!(
-                "States/{}/{}/{}/resume.state",
-                kept.platform.dir_name(),
-                core.as_str(),
-                kept.stem
-            ),
-            Kind::Sav | Kind::Aside => sav_name(&kept),
-        };
+        let what = place_of(&kept);
         eprintln!("slot: shelter: {what}: waits for another card");
-        let mut other = Other {
+        let has_it = to.is_some_and(|to| copied.contains(to));
+        let mut done = true;
+        if (any || !state) && !has_it {
+            let said = Some(format!("{}.sav", kept.stem));
+            match save_backup::store(&self.root, &what, &kept.bytes) {
+                Ok(new) => {
+                    // One found there was said when it was made.
+                    if new {
+                        out.miss(said, IN_BACKUPS);
+                    }
+                    // A card that can be given no name is another one at each start.
+                    if let Some(to) = to.filter(|_| new || named || copied.is_empty()) {
+                        copied.push(to.clone());
+                        let noted = whole(&head(&of, &copied, &kept), &kept.bytes);
+                        if let Err(e) = atomic_write(&self.dir.join(&name), &noted) {
+                            eprintln!("slot: shelter: {what}: {e}");
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("slot: shelter: {what}: not copied to this card: {e}");
+                    out.miss(said, "card error");
+                    done = false;
+                }
+            }
+        }
+        self.others.push(Other {
             name,
             len: kept.bytes.len() as u64,
             state,
-            copied: copied.iter().any(|c| !c.starts_with(OWED)),
-        };
-        // A card with an identity gets a copy of what may never find its own again: a save, and
-        // a resume state when this may be its card, now or as it was given that identity.
-        let owed = |here: &String| copied.contains(&format!("{OWED}{here}"));
-        let to_copy = match &self.card {
-            None => true,
-            Some(here) => (!state || drawn || owed(here)) && !copied.contains(here),
-        };
-        if to_copy {
-            self.copy_to_the_card(path, &what, (&card, &copied, &kept), &mut other, out);
-        }
-        self.others.push(other);
-        true
-    }
-
-    /// Copies to `Backups/saves` what is not known to be this card's, and says it: that card may
-    /// never come back, or this is it, its identity lost.
-    fn copy_to_the_card(
-        &self,
-        path: &Path,
-        what: &str,
-        (card, copied, kept): (&str, &[String], &Kept),
-        other: &mut Other,
-        out: &mut Opened,
-    ) {
-        let file = Some(format!("{}.sav", kept.stem));
-        let word = match save_backup::store(&self.root, what, &kept.bytes) {
-            Ok(new) => {
-                // One found there was said when it was made.
-                if new {
-                    out.miss(file, IN_BACKUPS);
-                }
-                ""
-            }
-            Err(e) => {
-                eprintln!("slot: shelter: {what}: not copied to this card: {e}");
-                out.miss(file, "card error");
-                OWED
-            }
-        };
-        let Some(here) = &self.card else {
-            return;
-        };
-        // A save is asked about at each start: only a state needs to be told it is owed.
-        if !word.is_empty() && !other.state {
-            return;
-        }
-        other.copied |= word.is_empty();
-        let its = |c: &&String| c.trim_start_matches(OWED) != here;
-        let mut copied: Vec<_> = copied.iter().filter(its).cloned().collect();
-        copied.push(format!("{word}{here}"));
-        let noted = whole(&head(card, &copied, kept), &kept.bytes);
-        if let Err(e) = atomic_write(path, &noted) {
-            eprintln!("slot: shelter: {what}: {e}");
-        }
-    }
-
-    /// The games of which two files, not the same, would take one name under this card's new
-    /// identity: the second would be written over the first. And those two cards had no save of,
-    /// with something kept for each: nothing tells whose this one is.
-    fn find_contested(&self, paths: &[PathBuf]) -> BTreeSet<Game> {
-        let mut seen: BTreeMap<String, Print> = BTreeMap::new();
-        let mut firsts: BTreeMap<Game, String> = BTreeMap::new();
-        let mut out = BTreeSet::new();
-        for path in paths {
-            // One that does not read is said when its turn comes.
-            let Some((card, _, kept)) = std::fs::read(path).ok().and_then(|f| parse(&f)) else {
-                continue;
-            };
-            if !self.goes_with_the_card(&kept) {
-                continue;
-            }
-            let bytes = print(&kept.bytes);
-            let other = seen.insert(name_of("", &kept), bytes);
-            let first = (kept.was == Some(None)).then(|| firsts.insert(game(&kept), card.clone()));
-            if other.is_some_and(|other| other != bytes)
-                || first.flatten().is_some_and(|other| other != card)
-            {
-                eprintln!(
-                    "slot: shelter: {}: two cards' own, none picked",
-                    sav_name(&kept)
-                );
-                out.insert(game(&kept));
-            }
-        }
-        out
-    }
-
-    /// Gives what was kept under another identity of this card its new one. Nothing makes room
-    /// for that: the file is there already.
-    fn rename(&mut self, name: &str, card: &str, kept: &Kept) -> bool {
-        let (new, head) = (name_of(card, kept), head(card, &[], kept));
-        let reserve = reserve(kept.kind.is_state());
-        if let Err(e) = self.write_file(&new, &whole(&head, &kept.bytes), reserve) {
-            eprintln!("slot: shelter: {}: {e}", sav_name(kept));
-            return false;
-        }
-        let bytes = kept.bytes.clone();
-        self.ours.insert(new, OnDisk { head, bytes });
-        self.remove(name);
-        true
-    }
-
-    /// The card still has the very save it had when it refused this one, or has this one. Having
-    /// none is no sign, unless its identity was already gone as it was asked to take this one.
-    fn goes_with_the_card(&self, kept: &Kept) -> bool {
-        let there = crate::persist::read_sav(&self.root, kept.platform, &kept.stem);
-        let there = match there {
-            Ok(Some(there)) => there,
-            Ok(None) => {
-                let whole = crate::root::saves_dir(&self.root).is_dir();
-                return whole && kept.lost_id && kept.was == Some(None);
-            }
-            Err(_) => return false,
-        };
-        let landed = kept.kind == Kind::Sav && there == *kept.bytes;
-        landed || kept.was == Some(Some(print(&there)))
+            copied: !copied.is_empty(),
+        });
+        done
     }
 
     /// Renames what does not read back, the first of too many given up.
@@ -577,20 +548,29 @@ impl Shelter {
     /// Makes what is kept for this card be `all`. Whether each is safe there.
     pub fn keep(&mut self, all: &[Kept]) -> Vec<bool> {
         let Some(card) = self.card.clone() else {
-            self.let_go_landed(all);
             return vec![false; all.len()];
         };
         let nothing = self.ours.is_empty() && self.unread_words.is_empty() && self.words.is_empty();
         if all.is_empty() && nothing {
             return Vec::new();
         }
-        let names: Vec<_> = all.iter().map(|k| name_of(&card, k)).collect();
+        let names: Vec<_> = all.iter().map(|k| self.name_for(&card, k)).collect();
         let mut safe = vec![false; all.len()];
         let (mut saves, mut states) = (0, 0);
         let is_state = |k: &Kept| k.kind.is_state();
         let order = (0..all.len()).filter(|i| !is_state(&all[*i]));
         for i in order.chain((0..all.len()).filter(|i| is_state(&all[*i]))) {
             let (kept, len) = (&all[i], all[i].bytes.len() as u64);
+            if self.ours.get(&names[i]).is_some_and(|f| f.says(kept)) {
+                self.sign(&names[i], &card, kept);
+                safe[i] = true;
+                match kept.kind {
+                    Kind::Unseen(_) => {}
+                    _ if is_state(kept) => states += len,
+                    _ => saves += len,
+                }
+                continue;
+            }
             if let Kind::Unseen(core) = kept.kind {
                 let written = self.write(&names[i], &card, kept);
                 if let Err(e) = &written {
@@ -612,9 +592,7 @@ impl Shelter {
             // Nothing goes for what would not fit even then.
             let stay = self.others.iter().filter(|o| !o.gives_way(state));
             let stay: u64 = stay.map(|o| o.len).sum();
-            let there = self.ours.get(&names[i]);
-            let room = there.is_some_and(|f| f.holds(&head(&card, &[], kept), kept))
-                || self.reachable(state, len) != Some(false);
+            let room = self.reachable(state, len) != Some(false);
             if room && stay + saves + states + len <= MAX && (!state || states + len <= MAX_STATES)
             {
                 while !fits(&self.others) && self.drop_other(state) {}
@@ -642,77 +620,84 @@ impl Shelter {
                 self.unread_words.insert(name);
             }
         }
-        // One that changed its name here and found no room keeps the file it had. A word has no
-        // bytes to be known by: it is by the name it had.
-        let keeps = |kept: &Kept, name: &str, file: &OnDisk| match kept.kind {
-            Kind::Unseen(_) => name == name_of(file.card(), kept),
-            _ => Arc::ptr_eq(&kept.bytes, &file.bytes),
-        };
-        let still_wanted = |name: &str, file: &OnDisk| {
-            (0..all.len()).any(|i| !safe[i] && keeps(&all[i], name, file))
+        // One that gave way and found no room under its new name keeps the file it had.
+        let still_wanted = |file: &OnDisk| {
+            (0..all.len()).any(|i| !safe[i] && Arc::ptr_eq(&all[i].bytes, &file.bytes))
         };
         let gone: Vec<_> = self
             .ours
             .iter()
-            .filter(|(name, file)| !names.contains(*name) && !still_wanted(name, file))
+            .filter(|(name, file)| !names.contains(*name) && !still_wanted(file))
             .map(|(name, _)| name.clone())
             .collect();
         if gone.is_empty() {
             return safe;
         }
         // Gone from here only if the card really has it: a card pulled out leaves a folder that
-        // may take writes too. The next start will tell.
-        if !matches!(read_id(&self.root), Ok(Some(id)) if id == card) {
+        // may take writes too.
+        let there = self.here.as_ref().is_some_and(|here| !here.gone());
+        if !there {
             eprintln!("slot: shelter: the card is not the one it was, nothing let go");
-            for name in gone {
-                self.ours.remove(&name);
-            }
-            return safe;
         }
         for name in gone {
-            self.remove(&name);
+            let Some(file) = self.ours.get_mut(&name) else {
+                continue;
+            };
+            // One that gave way is kept under another name by now: back as it was, it would
+            // undo the save made without it.
+            let moved = (0..all.len()).any(|i| safe[i] && Arc::ptr_eq(&all[i].bytes, &file.bytes));
+            if moved || (there && (!file.doubt || file.landed(&self.root))) {
+                self.remove(&name);
+            } else {
+                file.doubt = true;
+            }
         }
         safe
     }
 
-    /// Takes away what the card was given back though it has no identity: the next start would
-    /// find it older than the card's, and say it is missing.
-    /// `all` is what is still held: a state to copy is over once it is not in there.
-    fn let_go_landed(&mut self, all: &[Kept]) {
-        if self.nameless.is_empty() || !(self.mounted)(&self.root) {
+    /// The file `kept` goes in: the one there for the same thing, whatever its card was known by
+    /// then, or a new one that is no other card's.
+    fn name_for(&self, card: &Marks, kept: &Kept) -> String {
+        let what = what_of(kept);
+        if let Some((name, _)) = self.ours.iter().find(|(_, f)| f.what == what) {
+            return name.clone();
+        }
+        let mut name = name_of(card, kept);
+        while self.others.iter().any(|o| o.name == name) {
+            let ext = name.split_once('.').map_or(EXT, |(_, ext)| ext);
+            name = format!("{}.{ext}", &proto::hex(&print(name.as_bytes()))[..32]);
+        }
+        name
+    }
+
+    /// Has a file say all that is known of its card. It is found without that: nothing makes room
+    /// for it, and it is tried once.
+    fn sign(&mut self, name: &str, card: &Marks, kept: &Kept) {
+        let Some(file) = self.ours.get(name) else {
+            return;
+        };
+        let of = card.or(&file.of);
+        if of == file.of {
             return;
         }
-        for (name, kept) in std::mem::take(&mut self.nameless) {
-            let same = |k: &Kept| k.kind == kept.kind && game(k) == game(&kept);
-            let there = match kept.kind {
-                Kind::Unseen(_) => Ok((!all.iter().any(same)).then(Vec::new)),
-                Kind::Resume(core) | Kind::AsideState(core) => {
-                    crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem)
-                }
-                Kind::Sav | Kind::Aside => {
-                    crate::persist::read_sav(&self.root, kept.platform, &kept.stem)
-                }
-            };
-            let landed = matches!(there, Ok(Some(there)) if there == *kept.bytes);
-            // Another save of the same game may have taken that name since.
-            let its_own = self.ours.get(&name).is_some_and(|f| f.bytes == kept.bytes);
-            if its_own && !(landed && self.remove(&name)) {
-                self.nameless.push((name, kept));
-            }
+        let whole = whole(&head(&of, &[], kept), &kept.bytes);
+        if let Err(e) = self.write_file(name, &whole, reserve(kept.kind.is_state())) {
+            eprintln!("slot: shelter: {name}: left as it was: {e}");
+        }
+        if let Some(file) = self.ours.get_mut(name) {
+            file.of = of;
         }
     }
 
-    fn write(&mut self, name: &str, card: &str, kept: &Kept) -> Result<()> {
-        let head = head(card, &[], kept);
-        if self.ours.get(name).is_some_and(|f| f.holds(&head, kept)) {
-            return Ok(());
-        }
+    fn write(&mut self, name: &str, card: &Marks, kept: &Kept) -> Result<()> {
+        let before = self.ours.get(name).map(|f| card.or(&f.of));
+        let of = before.unwrap_or_else(|| card.clone());
         std::fs::create_dir_all(&self.dir)?;
         if self.unread.contains(name) {
             self.set_aside(name)?;
             self.unread.remove(name);
         }
-        let file = whole(&head, &kept.bytes);
+        let file = whole(&head(&of, &[], kept), &kept.bytes);
         let state = kept.kind.is_state();
         loop {
             match self.write_file(name, &file, reserve(state)) {
@@ -726,8 +711,7 @@ impl Shelter {
                 written => break written?,
             }
         }
-        let bytes = kept.bytes.clone();
-        self.ours.insert(name.to_owned(), OnDisk { head, bytes });
+        self.ours.insert(name.to_owned(), OnDisk::new(of, kept));
         Ok(())
     }
 
@@ -736,7 +720,7 @@ impl Shelter {
     fn reachable(&self, state: bool, len: u64) -> Option<bool> {
         let space = (self.space)(&self.dir);
         let others = self.others.iter().filter(|o| o.gives_way(state));
-        let states = self.ours.values().filter(|f| !state && f.is_state());
+        let states = self.ours.values().filter(|f| !state && f.state);
         let gives: u64 =
             others.map(|o| o.len).sum::<u64>() + states.map(|f| f.bytes.len() as u64).sum::<u64>();
         (space.total > 0).then(|| space.free + gives >= reserve(state) + len)
@@ -777,7 +761,7 @@ impl Shelter {
         let states: Vec<_> = self
             .ours
             .iter()
-            .filter(|(_, f)| f.is_state())
+            .filter(|(_, f)| f.state)
             .map(|(name, _)| name.clone())
             .collect();
         states.iter().filter(|name| self.remove(name)).count() > 0
@@ -804,8 +788,42 @@ fn is_full(e: &Error) -> bool {
     matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
 }
 
+/// Where it goes on a card, from its root.
+fn place_of(kept: &Kept) -> String {
+    match kept.kind {
+        Kind::Resume(core) | Kind::AsideState(core) | Kind::Unseen(core) => format!(
+            "States/{}/{}/{}/resume.state",
+            kept.platform.dir_name(),
+            core.as_str(),
+            kept.stem
+        ),
+        Kind::Sav | Kind::Aside => sav_name(kept),
+    }
+}
+
+/// The names of the card `marks` has the serial number of.
+fn names_of<'a>(kept_for: impl Iterator<Item = &'a Marks>, marks: &Marks) -> BTreeSet<String> {
+    let its = kept_for.filter(|of| of.serial == marks.serial);
+    its.filter_map(|of| of.name.clone()).collect()
+}
+
+fn what_of(kept: &Kept) -> String {
+    hashed("", kept)
+}
+
 /// The same file for the same thing, so the newest takes the place of the one before.
-fn name_of(card: &str, kept: &Kept) -> String {
+fn name_of(card: &Marks, kept: &Kept) -> String {
+    hashed(&key_of(card), kept)
+}
+
+/// What a card's files are named after.
+fn key_of(card: &Marks) -> String {
+    let serial = || card.serial.as_ref().map(Serial::hex).unwrap_or_default();
+    let name = card.name.clone();
+    name.unwrap_or_else(|| format!("{NO_NAME}{}", serial()))
+}
+
+fn hashed(card: &str, kept: &Kept) -> String {
     let mut of = name_hash(card, kept.kind, kept.platform, &kept.stem);
     if matches!(kept.kind, Kind::Aside | Kind::AsideState(_)) {
         of.update(print(&kept.bytes));
@@ -815,12 +833,6 @@ fn name_of(card: &str, kept: &Kept) -> String {
         _ => EXT,
     };
     format!("{}.{ext}", &proto::hex(&of.finalize())[..32])
-}
-
-/// [`name_of`] without its extension, for a kind that has one file for each game.
-fn name_stem(card: &str, kind: Kind, platform: Platform, stem: &str) -> String {
-    let of = name_hash(card, kind, platform, stem);
-    proto::hex(&of.finalize())[..32].to_owned()
 }
 
 fn name_hash(card: &str, kind: Kind, platform: Platform, stem: &str) -> Sha256 {
@@ -860,19 +872,28 @@ fn parse_print(word: &str) -> Option<Option<Option<Print>>> {
     })
 }
 
-fn head(card: &str, copied: &[String], kept: &Kept) -> String {
+fn head(card: &Marks, copied: &[String], kept: &Kept) -> String {
+    let name = card.name.as_deref().unwrap_or(NO_NAME);
+    let mut words = words(kept);
+    if let Some(serial) = &card.serial {
+        // Among the cores, where a slot from before this word passes over it.
+        words = words.replacen("\nahead ", &format!("\nahead {DISK}{},", serial.hex()), 1);
+    }
+    format!("card {name}\ncopied {}\n{words}", copied.join(","))
+}
+
+/// What a file says of `kept`, whichever card it is for.
+fn words(kept: &Kept) -> String {
     let (kind, core) = kind_words(kept.kind);
     let was = print_word(kept.was);
     let mut ahead: Vec<_> = kept.ahead.iter().map(|c| c.as_str().to_owned()).collect();
-    // Among the cores, where a slot from before this word passes over it.
+    // Among the cores too.
     ahead.extend(kept.over.map(|over| match over {
         None => format!("{OVER}none"),
         Some(print) => format!("{OVER}{}", proto::hex(&print)),
     }));
-    ahead.extend(kept.lost_id.then(|| LOST_ID.to_owned()));
     format!(
-        "card {card}\ncopied {}\nkind {kind}\ncore {core}\nsystem {}\nwas {was}\nahead {}\nsize {}\nstem {}\n",
-        copied.join(","),
+        "kind {kind}\ncore {core}\nsystem {}\nwas {was}\nahead {}\nsize {}\nstem {}\n",
         kept.platform.dir_name(),
         ahead.join(","),
         kept.bytes.len(),
@@ -890,7 +911,7 @@ fn whole(head: &str, bytes: &[u8]) -> Vec<u8> {
 }
 
 /// The card it is for, the cards that got a copy, and what it is. `None` when damaged.
-fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
+fn parse(file: &[u8]) -> Option<(Marks, Vec<String>, Kept)> {
     let rest = file.strip_prefix(MAGIC.as_bytes())?;
     let (sum, rest) = (rest.get(..64)?, rest.get(65..)?);
     if proto::hex(&print(rest)).as_bytes() != sum {
@@ -909,7 +930,7 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
             .map(str::to_owned)
             .collect()
     };
-    let card = field("card")?.to_owned();
+    let name = Some(field("card")?.to_owned()).filter(|name| name != NO_NAME);
     let copied = words(field("copied")?);
     let (kind, core) = (field("kind")?, field("core")?);
     let kind = match kind {
@@ -928,7 +949,8 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         "none" => Some(None),
         hex => Some(Some(proto::unhex(hex)?.try_into().ok()?)),
     });
-    let lost_id = ahead.iter().any(|w| w == LOST_ID);
+    let serial = ahead.iter().find_map(|w| w.strip_prefix(DISK));
+    let serial = serial.and_then(Serial::from_hex);
     let ahead = ahead.iter().filter_map(|c| Core::parse(c)).collect();
     let size: usize = field("size")?.parse().ok()?;
     let (stem, bytes) = at.split_at_checked(at.len().checked_sub(size)?)?;
@@ -944,10 +966,9 @@ fn parse(file: &[u8]) -> Option<(String, Vec<String>, Kept)> {
         was,
         ahead,
         over,
-        lost_id,
         bytes: Arc::new(bytes.to_vec()),
     };
-    Some((card, copied, kept))
+    Some((Marks { name, serial }, copied, kept))
 }
 
 /// The game a damaged file still names.

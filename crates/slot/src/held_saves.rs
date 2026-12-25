@@ -112,8 +112,6 @@ struct Held {
     safe: bool,
     /// Where it is copied when it gives way.
     under: &'static str,
-    /// See [`Kept::lost_id`].
-    lost_id: bool,
 }
 
 impl Held {
@@ -259,7 +257,6 @@ impl Held {
                 .map(|(_, _, core)| *core)
                 .collect(),
             over: self.over,
-            lost_id: self.lost_id,
             bytes: self.bytes.clone(),
         }
     }
@@ -359,11 +356,10 @@ impl HeldSaves {
     /// any game is opened.
     pub fn open_shelter(&self, place: &Place, root: &Path, card: &CardWrites) {
         let (shelter, opened) = Shelter::open(place, root);
-        let here = Here::now(place, root, opened.card);
-        if here.is_none() {
+        if opened.here.is_none() {
             eprintln!("slot: no card seen at the start: one pulled out later will not be noticed");
         }
-        *self.here.lock().unwrap_or_else(|e| e.into_inner()) = here;
+        *self.here.lock().unwrap_or_else(|e| e.into_inner()) = opened.here;
         *self.shelter.lock().unwrap_or_else(|e| e.into_inner()) = Some(shelter);
         let ahead: Vec<_> = opened
             .kept
@@ -392,6 +388,27 @@ impl HeldSaves {
         }
         self.lock().missing = opened.missing;
         self.retry(card);
+        self.name_the_card();
+    }
+
+    /// Once the card has what waited for it, as far as it takes it.
+    fn name_the_card(&self) {
+        let here = {
+            let mut shelter = self.shelter.lock().unwrap_or_else(|e| e.into_inner());
+            shelter.as_mut().and_then(Shelter::name_the_card)
+        };
+        let Some(here) = here else {
+            return;
+        };
+        {
+            let mut inner = self.lock();
+            let Inner { held, to_copy, .. } = &mut *inner;
+            for h in held.iter_mut().chain(to_copy) {
+                h.here = Some(here.clone());
+            }
+        }
+        *self.here.lock().unwrap_or_else(|e| e.into_inner()) = Some(here);
+        self.shelter();
     }
 
     /// The resume states on the card that are older than what is taken back.
@@ -415,7 +432,6 @@ impl HeldSaves {
             restored: true,
             safe: true,
             under: save_backup::BACKUPS,
-            lost_id: kept.lost_id,
         };
         eprintln!(
             "slot: {}: taken back from an earlier run",
@@ -605,10 +621,6 @@ impl HeldSaves {
                 was: inner.seen(it.0, &it.1),
                 ahead: Vec::from_iter(inner.ahead.contains(it).then_some(it.2)),
                 over: None,
-                lost_id: {
-                    let its = |h: &&Held| h.platform == it.0 && h.stem == it.1;
-                    inner.held.iter().filter(its).any(|h| h.lost_id)
-                },
                 bytes: Arc::default(),
             }))
             .collect()
@@ -644,7 +656,6 @@ impl HeldSaves {
             restored: false,
             safe: true,
             under: save_backup::BACKUPS,
-            lost_id: false,
         };
         if let Some(sav) = job.sav {
             let _one = save_backup::exclusive();
@@ -653,11 +664,16 @@ impl HeldSaves {
             let before = before.filter(|h| !h.outdated() || self.give_way(h, card));
             let known = before.as_ref().is_some_and(|h| *h.bytes == sav);
             let new = held(File::Sav, sav);
-            let landed = match before.map_or(Ok(()), |h| h.keep_unknown()) {
-                Ok(()) => {
-                    self.copy_displaced(&new, card);
-                    self.put(new, card)
-                }
+            let kept = match &before {
+                Some(h) => h.keep_unknown(),
+                None => Ok(()),
+            };
+            let kept = kept.and_then(|()| {
+                self.copy_displaced(&new, card);
+                self.keep_unseen(&new, before.as_ref())
+            });
+            let landed = match kept {
+                Ok(()) => self.put(new, card),
                 Err(e) => {
                     self.hold(new, &e, card);
                     None
@@ -1023,11 +1039,6 @@ impl HeldSaves {
         eprintln!("slot: {verb}: {name}: {e}");
         card.failed_as(&name, format!("{verb}: {name}: {e}"));
         held.cause = cause(e);
-        held.lost_id = match away(e) {
-            Some(away) => away.tells_nothing(),
-            // Still the word of the last time it was asked.
-            None => held.lost_id,
-        };
         let all = &mut self.lock().held;
         // As safe as the one before, until the shelter has its say.
         if let Some(before) = all
@@ -1144,6 +1155,29 @@ impl HeldSaves {
         }
         self.saw_state(platform, core, stem);
         true
+    }
+
+    /// Copies the card's save before `new` goes over it, when no game started from it nor wrote
+    /// it: a computer or another console put it there with the game on.
+    fn keep_unseen(&self, new: &Held, before: Option<&Held>) -> std::io::Result<()> {
+        if new.bytes.is_empty() || new.gone() {
+            return Ok(());
+        }
+        // One that does not read is seen to as it is written over.
+        let there = persist::read_sav(&new.root, new.platform, &new.stem);
+        let Ok(Some(there)) = there else {
+            return Ok(());
+        };
+        let known = self.seen(new.platform, &new.stem) == Some(Some(print(&there)))
+            || there == *new.bytes
+            || before.is_some_and(|h| there == *h.bytes);
+        // That write makes its own copy of one it would lose.
+        if known || save_backup::loses(&there, &new.bytes) {
+            return Ok(());
+        }
+        let name = new.file.name(new.platform, &new.stem);
+        eprintln!("slot: {name}: not the one the game had, copied before it is written over");
+        save_backup::keep_once(&new.root, save_backup::BACKUPS, &name)
     }
 
     fn newest(
@@ -1279,7 +1313,6 @@ impl HeldSaves {
             restored: false,
             safe: true,
             under: save_backup::BACKUPS,
-            lost_id: false,
         }
     }
 
@@ -1338,7 +1371,6 @@ mod tests {
             restored: false,
             safe: true,
             under: save_backup::BACKUPS,
-            lost_id: false,
         };
         held.hold(one, &std::io::ErrorKind::StorageFull.into(), &card);
         (held, card)
@@ -1398,7 +1430,6 @@ mod tests {
             was: Some(Some(print(&[1; 32]))),
             ahead,
             over,
-            lost_id: false,
             bytes: Arc::new(bytes),
         };
         {
@@ -1707,7 +1738,6 @@ mod tests {
                 was: Some(Some(print(&[1; 32]))),
                 ahead: vec![Core::Mgba],
                 over: None,
-                lost_id: false,
                 bytes: Arc::new(vec![3; 32]),
             }]);
             drop(held);
@@ -2039,6 +2069,61 @@ mod tests {
             let there = persist::read_resume(&root, GBA, Core::Mgba, stem).unwrap();
             assert_eq!(there, None, "{stem}");
         }
+    }
+
+    /// A name says that the card has all that was its own: it is not there before that.
+    #[test]
+    fn a_cut_before_the_card_has_its_own_leaves_it_without_a_name() {
+        let d = tempfile::tempdir().unwrap();
+        let root = ahead_with_no_identity(d.path());
+        let id = root.join("Config/card-id.txt");
+        std::fs::remove_dir(&id).unwrap();
+        CUT.set(true);
+        let cut = std::panic::catch_unwind(|| started(d.path()));
+        CUT.set(false);
+        assert!(cut.is_err(), "setup");
+        assert!(!id.exists());
+        started(d.path());
+        assert!(id.exists());
+    }
+
+    /// The same as what waited goes back on it.
+    #[test]
+    fn a_cut_as_the_card_gets_its_own_leaves_it_without_a_name() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("card");
+        std::fs::create_dir_all(root.join("Config")).unwrap();
+        persist::write_sav(&root, GBA, "Emerald", &[1; 32]).unwrap();
+        persist::write_resume(&root, GBA, Core::Mgba, "Emerald", &[4; 64]).unwrap();
+        let place = Place {
+            serial: |_| crate::card_here::Serial::of(&"ab".repeat(16)),
+            ..Place::sound(d.path().join("own"))
+        };
+        let start = || {
+            let (held, card) = (HeldSaves::default(), CardWrites::default());
+            held.open_shelter(&place, &root, &card);
+        };
+        start();
+        let state = Kept {
+            kind: Kind::Resume(Core::Mgba),
+            platform: GBA,
+            stem: "Emerald".into(),
+            was: Some(Some(print(&[1; 32]))),
+            ahead: Vec::new(),
+            over: None,
+            bytes: Arc::new(vec![6; 64]),
+        };
+        assert_eq!(Shelter::open(&place, &root).0.keep(&[state]), [true]);
+        let id = root.join("Config/card-id.txt");
+        std::fs::remove_file(&id).unwrap();
+        CUT.set(true);
+        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(start));
+        CUT.set(false);
+        assert!(cut.is_err(), "setup");
+        assert!(!id.exists());
+        start();
+        assert!(id.exists());
+        assert_eq!(resume(&root), Some(vec![6; 64]));
     }
 
     /// Pulled out, the folder it was on may hold a file of the same name: the alarm stays.

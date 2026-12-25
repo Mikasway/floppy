@@ -119,7 +119,7 @@ fn a_game_of_another_card_does_not_start_and_leaves_both_as_they_are() {
         assert!(!playing(&s), "id {i}: the other card's game started");
         s.app_mut().tick_ms(1_000_000);
         assert!(s.app().card_alarm(), "id {i}: nothing is said");
-        let cause = if i == 3 { "card error" } else { "wrong card" };
+        let cause = if i == 0 { "wrong card" } else { "card error" };
         assert_eq!(s.app().failing_save(), Some(("Emerald.sav".into(), cause)), "id {i}");
         assert!(s.app().held_saves().is_empty(), "id {i}");
         s.app_mut().settle_saves();

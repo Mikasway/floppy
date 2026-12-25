@@ -527,6 +527,7 @@ fn a_held_save_that_gave_way_stays_until_it_is_copied() {
         let (held, card) = hold_a_blank(d.path());
         send(d.path(), &[5; 32]);
         assert_eq!(held.sav(GBA, "Emerald", &card), None);
+        held.saw(GBA, "Emerald", Some(&[5; 32]));
         held.write(job(d.path(), "Emerald", &[next; 32], Resume::Keep), &card);
         assert_eq!(sav(d.path()), Some(vec![next; 32]));
         assert!(!held.is_empty(), "{next}: gone without a copy");

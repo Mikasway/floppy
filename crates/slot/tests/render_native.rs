@@ -246,6 +246,9 @@ fn changing_the_tint_peeks_at_the_shelf_then_darkens_the_menu() {
     }
     c.fit((640, 480));
     tap(&mut f, &mut input, Btn::Menu);
+    for _ in 0..QuickRow::General.position(&[]) {
+        tap(&mut f, &mut input, Btn::Down);
+    }
     tap(&mut f, &mut input, Btn::A);
     while f.app().quick_menu() != Some(QuickRow::WallpaperTint) {
         tap(&mut f, &mut input, Btn::Down);

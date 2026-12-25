@@ -6,6 +6,7 @@ import {
   type CoreStates, type GameRef,
 } from '@/api/client'
 import { confirm } from '@/lib/confirm'
+import { keepingFocus } from '@/lib/focus'
 import { formatSize, stripExtension } from '@/lib/format'
 import { groupStates, stampLabel, RESUME_STAMP } from '@/lib/states'
 import Button from '@/components/ui/Button.vue'
@@ -164,7 +165,7 @@ onBeforeUnmount(() => {
             class="p-2 rounded text-foreground/70 hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
             :disabled="busy"
             :title="$t('common.delete')"
-            @click="onDelete(group.id, RESUME_STAMP)"
+            @click="keepingFocus(() => onDelete(group.id, RESUME_STAMP))"
           >
             <Trash2 class="h-4 w-4" />
           </button>
@@ -206,7 +207,7 @@ onBeforeUnmount(() => {
               class="p-2 rounded text-foreground/70 hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
               :disabled="busy"
               :title="$t('common.delete')"
-              @click="onDelete(group.id, s.stamp)"
+              @click="keepingFocus(() => onDelete(group.id, s.stamp))"
             >
               <Trash2 class="h-5 w-5" />
             </button>

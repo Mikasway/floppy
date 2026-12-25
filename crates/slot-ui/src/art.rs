@@ -93,6 +93,16 @@ pub fn decodable(width: u32, height: u32) -> bool {
     width <= MAX_SIDE && height <= MAX_SIDE && u64::from(width) * u64::from(height) <= MAX_PIXELS
 }
 
+/// Whether this picture's colour table holds 1 to 256 whole colours: the `png` crate panics on
+/// one that is cut short or longer. It reads an empty one as none at all.
+pub fn sound_palette(info: &png::Info) -> bool {
+    info.color_type != png::ColorType::Indexed
+        || info
+            .palette
+            .as_ref()
+            .is_some_and(|p| p.len().is_multiple_of(3) && p.len() <= 256 * 3)
+}
+
 pub fn decode(path: &Path) -> Option<(Vec<u8>, u32, u32)> {
     let bytes = crate::plain_file::read(path, MAX_PICTURE_BYTES).ok()?;
     decode_png_bytes(&bytes)
@@ -106,7 +116,8 @@ pub fn decode_png_bytes(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
 
     let mut reader = dec.read_info().ok()?;
     // The decoder's limits hold its own buffers, not the picture: its size is checked here.
-    if !decodable(reader.info().width, reader.info().height) {
+    let info = reader.info();
+    if !decodable(info.width, info.height) || !sound_palette(info) {
         return None;
     }
     let mut buf = vec![0u8; reader.output_buffer_size()];

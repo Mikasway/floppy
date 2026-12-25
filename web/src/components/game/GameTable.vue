@@ -16,7 +16,7 @@ defineProps<{
 defineEmits<{
   sort: [key: string]
   'press-game': [id: number, ev: Event]
-  'click-game': [id: number, ev: Event]
+  'click-game': [id: number, ev: UIEvent]
   'cancel-press': []
 }>()
 
@@ -50,7 +50,7 @@ const columns = computed<{ key: string; label: string; align: string }[]>(() => 
       <tbody>
         <tr
           v-for="(g, idx) in games"
-          :key="g.id"
+          :key="g.rom"
           class="cursor-pointer select-none max-sm:h-[44px]"
           :class="selectMode && selectedGameIds?.has(g.id) ? 'bg-accent/15' : [idx % 2 === 1 ? 'bg-muted/20' : '', 'hover:bg-muted/50']"
           @click="$emit('click-game', g.id, $event)"

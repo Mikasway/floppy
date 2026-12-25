@@ -7,6 +7,7 @@ export const onScreen = shallowRef<HTMLElement>()
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, useId } from 'vue'
+import { keepFocus } from '@/lib/focus'
 
 const props = defineProps<{
   title: string
@@ -19,37 +20,25 @@ const emit = defineEmits<{
 const titleId = useId()
 const dialog = ref<HTMLDialogElement>()
 
-/** What had the focus, then what it was in: the menu it was picked from may be gone before this is drawn. */
-const opener: Element[] = []
-for (let at = document.activeElement; at; at = at.parentElement) opener.push(at)
-
-const lost = () => !document.activeElement || document.activeElement === document.body
-
-/** Gives the focus back to what opened this, to the one button of its menu, or to the place it was in. */
-function giveBack() {
-  // Nothing had it: the page itself did.
-  if (opener[0] === document.body) return
-  const place = opener.find((el) => el.isConnected)
-  if (!(place instanceof HTMLElement)) return
-  const buttons = place.querySelectorAll<HTMLElement>('button, a[href]')
-  const near = buttons.length === 1 ? buttons[0]! : place
-  near.focus({ preventScroll: true })
-  if (!lost()) return
-  // Not another button: the Enter that closed this may still be down, and would press it.
-  place.tabIndex = -1
-  place.style.outline = 'none'
-  place.addEventListener('blur', () => {
-    place.removeAttribute('tabindex')
-    place.style.outline = ''
-  }, { once: true })
-  place.focus({ preventScroll: true })
-}
+/** The menu it was picked from may be gone before this is drawn. */
+const giveBack = keepFocus(true)
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
   // The page closes it, not the browser: it may have to stay.
   e.preventDefault()
   emit('close')
+}
+
+let pressedVeil = false
+
+function onPress(e: PointerEvent) {
+  pressedVeil = e.target === dialog.value
+}
+
+/** Text selected with the mouse may end on the veil: only a press that began there closes. */
+function onVeil() {
+  if (pressedVeil) emit('close')
 }
 
 /** The browser may close it whatever the page says, as a second Back does on a phone. */
@@ -78,23 +67,22 @@ onBeforeUnmount(() => {
   dialog.value?.close?.()
 })
 
-onUnmounted(() => {
-  // Unless the page gave it to something else.
-  if (lost()) giveBack()
-})
+onUnmounted(giveBack)
 </script>
 
 <template>
   <!-- The veil has its colour in full: some browsers give it none of the page's variables.
-       The dialog has no margin of its own: a click on it is one on the veil, or on its edge. -->
+       The dialog has no margin of its own: a click on it is one on the veil, or on its edge.
+       The room above it is always kept for a message: were it to move, so would its buttons. -->
   <dialog
     ref="dialog"
     role="dialog"
     aria-modal="true"
     :aria-labelledby="titleId"
     tabindex="-1"
-    class="m-auto flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-visible bg-transparent text-foreground outline-none backdrop:bg-[#0009]"
-    @click.self="emit('close')"
+    class="top-16 bottom-4 m-auto flex max-h-[calc(100%-5rem)] w-[calc(100%-2rem)] max-w-sm overflow-visible bg-transparent text-foreground outline-none backdrop:bg-[#0009]"
+    @pointerdown="onPress"
+    @click.self="onVeil"
     @cancel.self.prevent="emit('close')"
     @close.self="onClosed"
   >

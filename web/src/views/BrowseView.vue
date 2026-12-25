@@ -9,6 +9,7 @@ import FreeSpace from '@/components/FreeSpace.vue'
 import { useFreeSpace } from '@/composables/useFreeSpace'
 import { isLost, uploadErrorText } from '@/lib/uploadError'
 import { confirm } from '@/lib/confirm'
+import { keepingFocus } from '@/lib/focus'
 import { formatSize, isPreviewable } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
@@ -678,7 +679,7 @@ onMounted(() => load())
             class="shrink-0 p-1 rounded text-muted-foreground/50 max-sm:text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
             :title="$t('common.delete')"
             :disabled="deleting === entry.name"
-            @click.stop="handleDelete(entry)"
+            @click.stop="keepingFocus(() => handleDelete(entry))"
           >
             <Trash2 class="h-3.5 w-3.5" />
           </button>

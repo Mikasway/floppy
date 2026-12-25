@@ -75,7 +75,7 @@ fn scenes() -> Vec<Scene> {
     vec![
         Ui("shelf", &[]),
         Ui("quick-menu", &[Btn::Menu, Btn::Down]),
-        Ui("settings-long-list", &[Btn::Menu, Btn::A]),
+        Ui("settings-long-list", &[Btn::Menu, Btn::Down, Btn::A]),
         Game("gba-sp-frame", Card::Gba(Scale::SpFrame)),
         Game("gba-integer", Card::Gba(Scale::Integer)),
         Game("gba-fit", Card::Gba(Scale::Fit)),
