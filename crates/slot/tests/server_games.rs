@@ -1125,3 +1125,43 @@ fn a_rename_with_a_very_long_list_is_soon_over() {
     );
     server.stop();
 }
+
+/// The same for the files kept by name, where one game may be written in very many ways: accents in
+/// one letter or two, capitals or not. All go, one line takes their place, the others stay.
+#[test]
+fn a_rename_with_very_many_spellings_is_soon_over() {
+    let (d, server) = start();
+    let stem = format!("{}abcdefghijklmno", "\u{e9}".repeat(15));
+    put(d.path(), &format!("Games/GBA/{stem}.gba"), b"rom");
+    put(d.path(), &format!("Guides/GBA/{stem}.txt"), b"guide");
+    let (mut shells, mut spots) = (String::new(), String::new());
+    for i in 0..8_000 {
+        let two = |bit: usize| i >> bit & 1 == 1;
+        let accents: String = (0..15)
+            .map(|b| if two(b) { "e\u{301}" } else { "\u{e9}" })
+            .collect();
+        let letters: String = ('a'..='o')
+            .enumerate()
+            .map(|(b, c)| if two(b) { c.to_ascii_uppercase() } else { c })
+            .collect();
+        shells += &format!("{accents}abcdefghijklmno = auto\n");
+        spots += &format!("GBA/{}{letters}.txt = 3 4 1\n", "\u{e9}".repeat(15));
+    }
+    let shells = format!("# mine\r\nBeta = auto\r\n{shells}Gamma = auto");
+    let spots = format!("GBA/Beta.txt = 1 2 1\n{spots}\nGBA/Gamma.txt = 5 6 1\n");
+    put(d.path(), "Config/cart_shell.txt", shells.as_bytes());
+    put(d.path(), "Config/guides.txt", spots.as_bytes());
+    let rom = format!("{}abcdefghijklmno.gba", "%C3%A9".repeat(15));
+    let target = format!("/api/games/GBA/0/rename?name=Delta&rom={rom}");
+    let (status, body) = call(server.port(), "POST", &target, b"");
+    assert_eq!(status, 200, "not over in five seconds: {body}");
+    assert_eq!(
+        read(d.path(), "Config/cart_shell.txt"),
+        "# mine\nBeta = auto\nGamma = auto\nDelta = auto\n"
+    );
+    assert_eq!(
+        read(d.path(), "Config/guides.txt"),
+        "GBA/Beta.txt = 1 2 1\n\nGBA/Gamma.txt = 5 6 1\nGBA/Delta.txt = 3 4 1\n"
+    );
+    server.stop();
+}

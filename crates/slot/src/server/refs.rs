@@ -66,13 +66,12 @@ fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&st
     if found.is_empty() {
         return;
     }
-    let mut out = text;
-    for (k, _) in &found {
-        let Ok(next) = ini::set(&out, k, None) else {
-            return;
-        };
-        out = next;
-    }
+    // In one pass, however many ways the name is written: other writers may be waiting.
+    let mut out: String = text
+        .lines()
+        .filter(|line| !ini::parse(line).keys().any(|k| matches(k)))
+        .flat_map(|line| [line, "\n"])
+        .collect();
     if let (Some(new), Some((_, value))) = (to, found.first()) {
         let Ok(next) = ini::set(&out, new, Some(value)) else {
             return;
