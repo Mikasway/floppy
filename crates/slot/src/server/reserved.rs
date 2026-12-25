@@ -17,7 +17,7 @@ pub(super) const SECRETS: [&str; 6] = [
 ];
 const AUTH: &str = "auth.json";
 /// The rest of `Config` the page leaves alone. A bag may bring the first two.
-const KEPT: [&str; 3] = ["slot.state", "visibility.txt", "sync"];
+const KEPT: [&str; 4] = ["slot.state", "visibility.txt", "sync", "ssh"];
 const ACHIEVEMENTS: [&str; 2] = ["Saves", "RetroAchievements"];
 
 fn in_config() -> impl Iterator<Item = &'static str> {
@@ -124,6 +124,8 @@ mod tests {
             "Config/wifi.conf",
             "Config/sync",
             "Config/Sync/bases.txt",
+            "Config/ssh",
+            "config/SSH/AUTHOR~1",
             "Saves/RetroAchievements/auth.json",
             "saves/retroachievements/a/b/AUTH.JSON",
         ] {

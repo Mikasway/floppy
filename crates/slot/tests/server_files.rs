@@ -496,12 +496,14 @@ fn a_file_cannot_take_the_place_of_the_ports_folder() {
     server.stop();
 }
 
-const RESERVED: [&str; 9] = [
+const RESERVED: [&str; 11] = [
     "Config/visibility.txt",
     "Config/slot.state",
     "Config/wifi.conf",
     "Config/sync.conf",
     "Config/sync/bases.txt",
+    "Config/ssh/authorized_keys",
+    "Config/ssh/host_ed25519",
     "Config/romm.conf",
     "Config/retroachievements.toml",
     "Config/card-id.txt",
@@ -609,9 +611,11 @@ fn the_reserved_files_are_not_listed() {
             let name = path.rsplit('/').next().unwrap();
             assert!(!body.contains(name), "{target}: {body}");
         }
-        assert!(!body.contains("\"sync\""), "{target}: {body}");
+        assert!(!body.contains("\"sync\"") && !body.contains("\"ssh\""), "{target}: {body}");
     }
-    assert_eq!(call(p, "GET", "/api/fs/card/Config/sync", b"").0, 403);
+    for folder in ["sync", "ssh", "SSH"] {
+        assert_eq!(call(p, "GET", &format!("/api/fs/card/Config/{folder}"), b"").0, 403);
+    }
     // Only there: the name alone reserves nothing.
     assert_eq!(call(p, "GET", "/api/fs/card/Games/GBA/wifi.conf", b"").0, 200);
     assert_eq!(call(p, "DELETE", "/api/fs/card/Config/shortcuts.txt", b"").0, 200);
@@ -626,6 +630,7 @@ fn a_folder_does_not_carry_a_reserved_file() {
     put(d.path(), "Saves/RetroAchievements/abc/auth.json", b"ours");
     put(d.path(), "Games/bad/abc/auth.json", b"theirs");
     put(d.path(), "Games/conf/visibility.txt", b"theirs");
+    put(d.path(), "Config/ssh/authorized_keys", b"ours");
     for (from, to) in [
         ("fs/card/Saves/RetroAchievements", "Games/away"),
         ("fs/card/saves/retroachievements/abc", "Games/away"),
@@ -633,6 +638,9 @@ fn a_folder_does_not_carry_a_reserved_file() {
         ("fs/card/Games/bad", "Saves/RetroAchievements/new"),
         ("fs/card/Games/bad/abc", "Saves/retroachievements/new"),
         ("fs/card/Games/conf", "Config"),
+        ("fs/card/Games/conf", "Config/ssh"),
+        ("fs/card/Config/ssh", "Games/away"),
+        ("fs/card/Config/ssh", "Config/old"),
     ] {
         if from.contains("/saves/") && !d.path().join("saves").exists() {
             continue;
@@ -641,7 +649,9 @@ fn a_folder_does_not_carry_a_reserved_file() {
         assert_eq!(call(p, "PATCH", &format!("/api/{from}"), body.as_bytes()).0, 403, "{from} to {to}");
     }
     assert_eq!(std::fs::read(d.path().join("Saves/RetroAchievements/abc/auth.json")).unwrap(), b"ours");
-    assert!(!d.path().join("Config").exists() && !d.path().join("Games/away").exists());
+    assert_eq!(std::fs::read(d.path().join("Config/ssh/authorized_keys")).unwrap(), b"ours");
+    assert!(!d.path().join("Config/visibility.txt").exists() && !d.path().join("Games/away").exists());
+    assert_eq!(call(p, "DELETE", "/api/fs/card/Config/ssh", b"").0, 403);
     let body = br#"{"to":"Games/better"}"#;
     assert_eq!(call(p, "PATCH", "/api/fs/card/Games/bad", body).0, 200);
     server.stop();
