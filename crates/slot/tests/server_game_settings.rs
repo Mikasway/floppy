@@ -530,7 +530,7 @@ fn a_hidden_game_does_not_leave_the_consoles() {
     }
 }
 
-/// A save beside a hidden game is no game: it may go where the saves are, and nowhere else.
+/// A save beside a hidden game is no game: it may go where the saves are, or stay with the console.
 #[test]
 fn a_save_beside_a_hidden_game_goes_to_the_saves() {
     for save in ["Alpha.sav", "Alpha.SRM"] {
@@ -547,6 +547,10 @@ fn a_save_beside_a_hidden_game_goes_to_the_saves() {
             let body = format!(r#"{{"to":"{to}"}}"#);
             assert_eq!(call(server.port(), ("PATCH", &ask), &body), status, "{save} to {to}");
         }
+        put(d.path(), &format!("Games/GBA/{save}"), b"other");
+        let ask = format!("/api/fs/card/Games/GBA/{save}");
+        let body = format!(r#"{{"to":"Games/GBA/sub/{save}"}}"#);
+        assert_eq!(call(server.port(), ("PATCH", &ask), &body), 200, "{save} to a folder");
         server.stop();
         assert_eq!(read(d.path(), &format!("Saves/GBA/{save}")), "save");
         assert_eq!(read(d.path(), HIDDEN), "game=gba/Alpha\n");
