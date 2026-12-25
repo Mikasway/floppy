@@ -366,6 +366,25 @@ fn a_hidden_game_does_not_move_when_that_cannot_be_written() {
     }
 }
 
+/// Past what the page reads, the console would not see the new line either.
+#[test]
+fn a_hidden_game_does_not_move_when_the_list_would_be_too_long() {
+    const MOST: usize = 4 << 20;
+    let line = b"game=gba/Alpha\n";
+    for (ask, body) in [(RENAME, ""), (MOVE, TO_ZETA)] {
+        for (size, status) in [(MOST - 1, 500), (MOST - "game=gba/Zeta\n".len(), 200)] {
+            let (d, server) = start();
+            let bytes = [line.to_vec(), vec![b'\n'; size - line.len()]].concat();
+            put(d.path(), HIDDEN, &bytes);
+            assert_eq!(call(server.port(), ask, body), status, "{ask:?} {size}");
+            server.stop();
+            let stayed = d.path().join("Games/GBA/Alpha.gba").is_file();
+            assert_eq!(stayed, status == 500, "{ask:?} {size}");
+            assert_eq!(read(d.path(), HIDDEN).as_bytes() == bytes, stayed, "{ask:?} {size}");
+        }
+    }
+}
+
 #[test]
 fn at_boot_a_name_stays_when_the_hidden_games_cannot_be_kept() {
     let long = [b"game=gb/Mario \n".to_vec(), vec![b'\n'; 5 << 20]].concat();
@@ -509,6 +528,58 @@ fn a_hidden_game_does_not_leave_the_consoles() {
         assert_eq!(read(d.path(), HIDDEN), "game=gba/Alpha\n");
         assert!(!d.path().join("Games/Old/GBA").exists());
     }
+}
+
+/// A save beside a hidden game is no game: it may go where the saves are, and nowhere else.
+#[test]
+fn a_save_beside_a_hidden_game_goes_to_the_saves() {
+    for save in ["Alpha.sav", "Alpha.SRM"] {
+        let (d, server) = start();
+        put(d.path(), HIDDEN, b"game=gba/Alpha\n");
+        put(d.path(), &format!("Games/GBA/{save}"), b"save");
+        for (to, status) in [
+            (format!("Games/{save}"), 409),
+            (format!("Games/Old/{save}"), 409),
+            ("Saves/GBA/Alpha.gba".to_string(), 409),
+            (format!("Saves/GBA/{save}"), 200),
+        ] {
+            let ask = format!("/api/fs/card/Games/GBA/{save}");
+            let body = format!(r#"{{"to":"{to}"}}"#);
+            assert_eq!(call(server.port(), ("PATCH", &ask), &body), status, "{save} to {to}");
+        }
+        server.stop();
+        assert_eq!(read(d.path(), &format!("Saves/GBA/{save}")), "save");
+        assert_eq!(read(d.path(), HIDDEN), "game=gba/Alpha\n");
+    }
+}
+
+/// Else it would leave as a save, and come back under a name nobody hid.
+#[test]
+fn a_hidden_game_does_not_pass_for_a_save() {
+    let d = moves(&[
+        ("Games/GBA/Alpha.gba", "Games/GBA/Alpha.sav", 409),
+        ("Games/GBA/Alpha.gba", "Games/GBA/sub/Other.SRM", 409),
+        ("Games/GBA/Alpha.gba", "Games/GBC/Alpha.srm", 409),
+        ("Games/GBA/Alpha.gba", "Games/GBA/Alpha.old", 200),
+        ("Games/GBA/Alpha.old", "Games/GBA/Alpha.sav", 409),
+        ("Games/GBA/Alpha.old", "Saves/GBA/Alpha.sav", 409),
+        ("Games/GBA/Beta.gba", "Games/GBA/Beta.sav", 200),
+    ]);
+    assert_eq!(read(d.path(), HIDDEN), "game=gba/Alpha\n");
+}
+
+/// What it hides is not known: nothing leaves the consoles.
+#[test]
+fn nothing_leaves_the_consoles_when_the_hidden_games_do_not_read() {
+    let (d, server) = start();
+    put(d.path(), HIDDEN, b"game=gba/Alpha\ngame=gba/Pok\xe9mon\n");
+    for (from, to) in [("Games/GBA", "Games/Old"), ("Games/GBA/Alpha.gba", "Games/Alpha.gba")] {
+        let ask = format!("/api/fs/card/{from}");
+        let body = format!(r#"{{"to":"{to}"}}"#);
+        assert_eq!(call(server.port(), ("PATCH", &ask), &body), 500, "{from}");
+        assert!(d.path().join("Games/GBA/Alpha.gba").is_file(), "{from}");
+    }
+    server.stop();
 }
 
 #[test]
