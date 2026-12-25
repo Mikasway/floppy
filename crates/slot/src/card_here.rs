@@ -94,6 +94,11 @@ impl Here {
         }
     }
 
+    /// It has an identity, so [`Self::check`] tells it from another.
+    pub fn is_known(&self) -> bool {
+        self.id.is_some()
+    }
+
     /// The same place, whichever card is there: for what is told by the games on it.
     pub fn whichever(&self) -> Here {
         Here { id: None, ..self.clone() }

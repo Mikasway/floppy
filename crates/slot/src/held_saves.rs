@@ -1051,8 +1051,9 @@ impl HeldSaves {
         held.cause = cause(e);
         held.lost_id = match away(e) {
             Some(away) => away.tells_nothing(),
-            // Still the word of the last time it was asked.
-            None => held.lost_id,
+            // It said which it is, and refused all the same. One that never had an identity to
+            // say leaves what was known of it.
+            None => held.lost_id && !held.here.as_ref().is_some_and(Here::is_known),
         };
         let all = &mut self.lock().held;
         // As safe as the one before, until the shelter has its say.
