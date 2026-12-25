@@ -17,6 +17,7 @@ pub mod cart_shell;
 mod cheats;
 mod config;
 mod core;
+mod find;
 mod game_lists;
 pub mod gb;
 mod gb_palette;
@@ -66,6 +67,7 @@ pub use core::{
     core_for_platform, default_snes_core, read_selected_cores, set_default_snes_core,
     write_selected_core, Core, SELECTED_CORE_FILE,
 };
+pub use find::Index as TitleIndex;
 pub use game_lists::follow_game;
 pub use gb_palette::{GbColors, GbPalette};
 pub use thumbs::{best_match, libretro_name, same_title_match, title_key};
