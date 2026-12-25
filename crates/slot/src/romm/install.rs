@@ -201,7 +201,7 @@ fn already_installed() -> Result<Finished, Stopped> {
 }
 
 /// Why a game cannot go in `dir` under `name`, if anything stands in its way.
-fn in_the_way(
+pub(super) fn in_the_way(
     root: &Path,
     dir: &Path,
     platform: Platform,
@@ -211,6 +211,14 @@ fn in_the_way(
         Ok(false) => {}
         Ok(true) => return Some(already_installed()),
         Err(_) => return Some(failed(SAVE_FAILED)),
+    }
+    // Not listed, and found: the short name of another game, which the rename would replace.
+    match std::fs::symlink_metadata(dir.join(name)) {
+        Ok(_) => return Some(failed(BAD_NAME)),
+        Err(e) => match e.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::InvalidFilename => {}
+            _ => return Some(failed(SAVE_FAILED)),
+        },
     }
     let stem = Path::new(name).file_stem()?.to_string_lossy();
     match card_alias::is_anothers(root, platform, &stem) {
@@ -442,6 +450,11 @@ mod tests {
                 Platform::Snes,
                 "Games/SNES/Pokemon Emeraude.zip",
                 "POKEMO~1.smc",
+            ),
+            (
+                Platform::Nes,
+                "Games/NES/Pokemon Emeraude.unif",
+                "POKEMO~1.nes",
             ),
         ] {
             let card = tempfile::tempdir().unwrap();

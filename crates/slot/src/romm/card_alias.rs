@@ -19,7 +19,12 @@ pub(super) fn is_anothers(root: &Path, platform: Platform, stem: &str) -> io::Re
     // The same short name with another extension: the two would share all they keep.
     let games = root.join("Games").join(console);
     let zip = platform.takes_zip().then_some("zip");
-    for ext in platform.extensions().iter().copied().chain(zip) {
+    let exts = platform.extensions().iter().copied();
+    // A short name keeps three letters of its extension.
+    let cut = exts
+        .clone()
+        .filter_map(|ext| ext.get(..3).filter(|cut| *cut != ext));
+    for ext in exts.chain(cut).chain(zip) {
         if is_alias(&games, &format!("{stem}.{ext}"))? {
             return Ok(true);
         }
@@ -82,6 +87,8 @@ fn listed(dir: &Path, name: &str, most: usize) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use crate::romm::install::in_the_way;
     use std::fs;
     use std::path::PathBuf;
 
@@ -164,6 +171,26 @@ mod tests {
         let parent = PathBuf::from(std::env::var_os("SLOT_VFAT").expect("SLOT_VFAT is not set"));
         let answered = try_names(&parent, &["POKEMONE", "POKEMO~1"]);
         assert!(answered >= places(LONG).len(), "answered {answered} times");
+
+        // A short name in capitals, extension and all, and cut to three letters.
+        for (platform, ext, short, sent) in [
+            (Platform::Snes, "smc", "SMC", "SMC"),
+            (Platform::Nes, "unif", "UNI", "nes"),
+        ] {
+            let card = tempfile::tempdir_in(&parent).unwrap();
+            let games = Path::new("Games").join(platform.dir_name());
+            put(card.path(), &games.join(format!("{LONG}.{ext}")));
+            let games = card.path().join(games);
+            let mut answered = 0;
+            for other in ["POKEMONE", "POKEMO~1"] {
+                let there = games.join(format!("{other}.{short}")).exists();
+                answered += usize::from(there);
+                let name = format!("{other}.{sent}");
+                let why = in_the_way(card.path(), &games, platform, &name);
+                assert_eq!(why.is_some(), there, "{name}");
+            }
+            assert!(answered >= 1, "no short name for .{ext}");
+        }
 
         let card = tempfile::tempdir_in(&parent).unwrap();
         put(card.path(), Path::new("States/GBA/mgba/Zelda/resume.state"));
