@@ -16,6 +16,8 @@ use crate::save_shelter::{
     print, print_of, Kept, Kind, Missing, Place, Print, Shelter, IN_BACKUPS,
 };
 
+mod lend;
+
 /// No core's state comes near: a bigger file is somebody's own, moved but never read.
 const STATE_MAX: u64 = 256 << 20;
 /// Stands for the print of such a file.
@@ -114,6 +116,9 @@ struct Held {
     under: &'static str,
     /// See [`Kept::lost_id`].
     lost_id: bool,
+    /// The save and the resume state of this core that a card without an identity was given
+    /// meanwhile: see [`lend`].
+    lent: [Option<Print>; 2],
 }
 
 impl Held {
@@ -207,6 +212,7 @@ impl Held {
             (Err(_) | Ok(Some(TOO_BIG)), _) => There::Unknown,
             (Ok(Some(there)), Some(over)) if over == Some(there) => There::Known,
             (Ok(Some(there)), _) if there == print(&self.bytes) => There::Known,
+            (Ok(there), _) if there == self.lent[1] => There::Known,
             (Ok(Some(_)), Some(_)) => There::Sent,
             (Ok(Some(_)), None) => There::Unknown,
         }
@@ -249,6 +255,19 @@ impl Held {
         }
     }
 
+    /// Copies this one, that gave way, where it is to go.
+    fn store_aside(&self) -> std::io::Result<()> {
+        let name = self.file.name(self.platform, &self.stem);
+        self.card_in()?;
+        // A save's stay there for good, as before; states are too big for that.
+        if self.under == save_backup::BACKUPS && self.file == File::Sav {
+            return save_backup::store(&self.root, &name, &self.bytes).map(|_| ());
+        }
+        save_backup::store_newest(&self.root, self.under, &name, &self.bytes)?;
+        crate::backup_purge::purge(&self.root, self.under, &name);
+        Ok(())
+    }
+
     fn kept(&self, ahead: &[(Platform, String, Core)]) -> Kept {
         let mine = |(p, s, _): &&(Platform, String, Core)| {
             self.file == File::Sav && *p == self.platform && *s == self.stem
@@ -281,8 +300,10 @@ impl Held {
             Some(was) => was != now,
             None => self.restored && now.is_some(),
         };
-        // Its own, landed just before a cut.
-        other && !(self.file == File::Sav && now == Some(print(&self.bytes)))
+        // Its own, landed just before a cut, or written while the card had no identity.
+        other
+            && !(now.is_some() && now == self.lent[0])
+            && !(self.file == File::Sav && now == Some(print(&self.bytes)))
     }
 }
 
@@ -309,9 +330,20 @@ struct Inner {
     /// Saves of an earlier run that do not come back.
     missing: Vec<Missing>,
     unread: Vec<Unread>,
+    lent: Vec<lend::Lent>,
 }
 
 impl Inner {
+    fn with_lent(&self, held: Held) -> Held {
+        let (platform, stem) = (held.platform, &held.stem);
+        let state = match held.file {
+            File::Resume(_) => self.lent(platform, stem, held.file),
+            File::Sav => None,
+        };
+        let lent = [self.lent(platform, stem, File::Sav), state];
+        Held { lent, ..held }
+    }
+
     fn seen(&self, platform: Platform, stem: &str) -> Option<Option<Print>> {
         let its = |(p, s, _): &&(Platform, String, Option<Print>)| *p == platform && s == stem;
         self.seen.iter().find(its).map(|(_, _, sav)| *sav)
@@ -424,6 +456,7 @@ impl HeldSaves {
             safe: true,
             under: save_backup::BACKUPS,
             lost_id: kept.lost_id,
+            lent: [None; 2],
         };
         eprintln!(
             "slot: {}: taken back from an earlier run",
@@ -583,8 +616,14 @@ impl HeldSaves {
         };
         let all: Vec<_> = {
             let inner = self.lock();
-            shelter.no_longer_ahead(&inner.ahead);
-            let held = inner.held.iter().map(|h| h.kept(&inner.ahead));
+            // One lent to the card is not older than the save.
+            let still = |(p, s, core): &&(Platform, String, Core)| {
+                inner.lent(*p, s, File::Resume(*core)).is_none()
+            };
+            let ahead: Vec<_> = inner.ahead.iter().filter(still).cloned().collect();
+            shelter.no_longer_ahead(&ahead);
+            let held: Vec<_> = inner.held.iter().map(|h| h.kept(&ahead)).collect();
+            let held = held.into_iter();
             held.chain(inner.to_copy.iter().map(|h| Kept {
                 kind: match h.file {
                     File::Sav => Kind::Aside,
@@ -610,10 +649,15 @@ impl HeldSaves {
         };
         let safe = shelter.keep(&all);
         let mut inner = self.lock();
-        let Inner { held, to_copy, .. } = &mut *inner;
+        let Inner {
+            held,
+            to_copy,
+            lent,
+            ..
+        } = &mut *inner;
         for h in held.iter_mut().chain(to_copy) {
             if let Some(i) = all.iter().position(|k| Arc::ptr_eq(&k.bytes, &h.bytes)) {
-                h.safe = safe[i];
+                h.safe = safe[i] || lend::has(lent, h);
             }
         }
     }
@@ -640,6 +684,7 @@ impl HeldSaves {
             safe: true,
             under: save_backup::BACKUPS,
             lost_id: false,
+            lent: [None; 2],
         };
         if let Some(sav) = job.sav {
             let _one = save_backup::exclusive();
@@ -743,6 +788,7 @@ impl HeldSaves {
             self.set_aside(&job.root, job.platform, job.core, &job.stem);
         }
         self.shelter();
+        self.lend();
         out
     }
 
@@ -822,6 +868,7 @@ impl HeldSaves {
             }
         }
         self.shelter();
+        self.lend();
         self.is_empty()
     }
 
@@ -978,7 +1025,8 @@ impl HeldSaves {
                 && h.same_game(new)
                 && !save_backup::same_save(&h.bytes, &new.bytes)
         };
-        self.lock().to_copy.iter().any(owed)
+        let inner = self.lock();
+        inner.to_copy.iter().any(|h| owed(h) && !inner.is_lent(h))
     }
 
     fn put(&self, mut held: Held, card: &CardWrites) -> Option<SavWrite> {
@@ -996,7 +1044,9 @@ impl HeldSaves {
                 let landed = held.file == File::Sav && !held.bytes.is_empty();
                 let now = landed.then(|| print(&held.bytes));
                 {
-                    let all = &mut self.lock().held;
+                    let mut inner = self.lock();
+                    inner.no_longer_lent(platform, stem, held.file);
+                    let all = &mut inner.held;
                     all.retain(|h| !h.is(platform, stem, held.file));
                     let its = |h: &&mut Held| h.platform == platform && h.stem == *stem;
                     for h in all.iter_mut().filter(its).filter(|_| landed) {
@@ -1109,19 +1159,8 @@ impl HeldSaves {
             let name = held.file.name(held.platform, &held.stem);
             // Not the save's own name: the game's next save landing must not clear the alarm.
             let what = format!("{}/{name}", held.under);
-            // A save's stay there for good, as before; states are too big for that.
-            let for_good = held.under == save_backup::BACKUPS && held.file == File::Sav;
-            let stored = held.card_in().and_then(|()| match held.under {
-                save_backup::BACKUPS if for_good => {
-                    save_backup::store(&held.root, &name, &held.bytes)
-                }
-                under => save_backup::store_newest(&held.root, under, &name, &held.bytes),
-            });
-            match stored {
-                Ok(_) => {
-                    if !for_good {
-                        crate::backup_purge::purge(&held.root, held.under, &name);
-                    }
+            match held.store_aside() {
+                Ok(()) => {
                     card.ok(&what);
                     let mut inner = self.lock();
                     let left = &mut inner.to_copy;
@@ -1221,7 +1260,9 @@ impl HeldSaves {
 
     /// Whether there was one.
     fn forget(&self, platform: Platform, stem: &str, file: File, card: &CardWrites) -> bool {
-        let held = &mut self.lock().held;
+        let mut inner = self.lock();
+        inner.no_longer_lent(platform, stem, file);
+        let held = &mut inner.held;
         let before = held.len();
         held.retain(|h| !h.is(platform, stem, file));
         card.ok(&file.name(platform, stem));
@@ -1319,11 +1360,8 @@ impl HeldSaves {
 
     fn find(&self, platform: Platform, stem: &str, file: File) -> Option<Held> {
         let inner = self.lock();
-        inner
-            .held
-            .iter()
-            .find(|h| h.is(platform, stem, file))
-            .cloned()
+        let held = inner.held.iter().find(|h| h.is(platform, stem, file));
+        held.cloned().map(|h| inner.with_lent(h))
     }
 
     fn here(&self) -> Option<Here> {
@@ -1348,6 +1386,7 @@ impl HeldSaves {
             safe: true,
             under: save_backup::BACKUPS,
             lost_id: false,
+            lent: [None; 2],
         }
     }
 
@@ -1407,6 +1446,7 @@ mod tests {
             safe: true,
             under: save_backup::BACKUPS,
             lost_id: false,
+            lent: [None; 2],
         };
         held.hold(one, &std::io::ErrorKind::StorageFull.into(), &card);
         (held, card)
