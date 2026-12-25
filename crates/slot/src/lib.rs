@@ -27,6 +27,7 @@ pub mod box_art;
 pub mod build_info;
 pub mod cable;
 pub mod card_log;
+mod cart_build;
 pub mod cart_faces;
 #[cfg(test)]
 mod cart_workers_tests;

@@ -6,11 +6,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slot_gfx::{Compositor, TexId};
-use slot_store::{Cart, Platform};
-use slot_ui::{case_inside, cart_face_with, cart_interior, shows_interior, CartFace};
+use slot_store::Cart;
+use slot_ui::CartFace;
 
 use crate::app::{App, FaceWant};
-use crate::label_cache::{cd_print, label_art};
+use crate::cart_build::build;
 
 const WORKERS: usize = 2;
 
@@ -199,15 +199,7 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
                 q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
             }
         };
-        slot_store::header_index::verify(&cart.rom);
-        let art = label_art(root, &cart);
-        #[cfg(test)]
-        crate::cart_workers_tests::meanwhile(&cart);
-        let face = cart_face_with(&cart, art);
-        let interior = match cart.platform {
-            Platform::Port => Some(case_inside(&cart, &face, cd_print(root, &cart))),
-            _ => shows_interior(&cart).then(|| cart_interior(&cart)),
-        };
+        let (face, interior) = build(root, &cart);
         if outbox.send((key, face, interior)).is_err() {
             return;
         }
@@ -217,6 +209,7 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slot_store::Platform;
 
     fn cart(stem: &str) -> Cart {
         Cart {

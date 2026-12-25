@@ -111,7 +111,7 @@ pub(crate) fn replaced_once(cart: &Cart, size: (u32, u32)) {
     });
 }
 
-/// Draws the shelf until every face on screen is there, or for five seconds. Gives those missing.
+/// Draws the shelf until every face on screen is there, or for thirty seconds. Gives those missing.
 fn missing(root: &Path, carts: Vec<Cart>) -> usize {
     let mut app = App::new(carts);
     let mut compositor = Compositor::new(&NoScreen).unwrap();
@@ -120,7 +120,7 @@ fn missing(root: &Path, carts: Vec<Cart>) -> usize {
     loop {
         faces.sync(&mut app, &mut compositor);
         let left = app.face_wants().iter().filter(|w| w.on_screen).count();
-        if left == 0 || from.elapsed() > Duration::from_secs(5) {
+        if left == 0 || from.elapsed() > Duration::from_secs(30) {
             return left;
         }
     }

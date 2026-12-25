@@ -137,7 +137,7 @@ pub use board::{
 };
 pub use cart::{
     label_art_fits, label_art_from,
-    bare_face, board_interior, cart_backing, cart_box, cart_face, cart_face_with, cart_interior, cart_shadow,
+    bare_face, board_interior, cart_backing, cart_box, cart_face, cart_face_fitted, cart_face_with, cart_interior, cart_shadow,
     clean_label, folder_gb_shell, gb_cart_shadow, gb_shell_of, hand_reveal, is_clear, label_colour,
     label_geometry, label_panel, label_size, label_tags, label_text, neutral_shell, seated_box, shelf_shape,
     shows_interior, text_label, writes_by_hand, CartFace, HandReveal, CART_H, CART_W, GBC_LABEL_H,
