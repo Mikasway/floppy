@@ -41,7 +41,9 @@ impl Console {
         self.held.saw(GBA, "Emerald", sav.as_deref());
         assert_eq!(self.held.resume(GBA, MGBA, "Emerald", &self.card), None);
         let state = persist::read_resume(&root, GBA, MGBA, "Emerald").unwrap();
-        if state.is_some() {
+        let there = state.as_deref().map(crate::save_shelter::print);
+        self.held.saw_resume(GBA, MGBA, "Emerald", there);
+        if there.is_some() {
             self.held.read_resume(&root, GBA, MGBA, "Emerald", Ok(()), &self.card);
         }
     }

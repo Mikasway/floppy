@@ -296,6 +296,8 @@ struct Inner {
     displaced: Vec<(Platform, String, Vec<u8>)>,
     /// The save each game last had on the card, for when it can no longer be read.
     seen: Vec<(Platform, String, Option<Print>)>,
+    /// The same for the resume state of each core, once a game started from it or wrote it.
+    states_seen: Vec<(Platform, String, Core, Option<Print>)>,
     /// Saves of an earlier run that do not come back.
     missing: Vec<Missing>,
     unread: Vec<Unread>,
@@ -560,6 +562,11 @@ impl HeldSaves {
         self.set_seen(platform, stem, sav.map(print));
     }
 
+    /// The resume state the game was started from, `None` when the card has none.
+    pub fn saw_resume(&self, platform: Platform, core: Core, stem: &str, state: Option<Print>) {
+        self.set_state_seen(platform, core, stem, Some(state));
+    }
+
     /// Has the shelter hold what is held here, no more and no less.
     fn shelter(&self) {
         let mut shelter = self.shelter.lock().unwrap_or_else(|e| e.into_inner());
@@ -670,6 +677,7 @@ impl HeldSaves {
                 let _one = save_backup::exclusive();
                 let mut new = held(resume, state);
                 let mut unseen = self.unseen(job.platform, job.core, &job.stem);
+                let state_seen = self.state_seen(job.platform, job.core, &job.stem);
                 if let Some(before) = self.find(job.platform, &job.stem, resume) {
                     // The game went on from the held one: the card's was not seen by it.
                     let there = before.there(job.core);
@@ -700,6 +708,11 @@ impl HeldSaves {
                     Err(e) => {
                         // It goes with the save there now, as after a refused write.
                         let seen = || self.seen(job.platform, &job.stem);
+                        if away(e).is_some() {
+                            // Its card was not asked: what it had is still what is known of it.
+                            new.over = state_seen;
+                            self.set_state_seen(job.platform, job.core, &job.stem, state_seen);
+                        }
                         new.was = new.on_card().or_else(seen);
                         self.hold(new, e, card);
                         false
@@ -973,6 +986,9 @@ impl HeldSaves {
                 if landed {
                     self.set_seen(platform, stem, now);
                 }
+                if let File::Resume(core) = held.file {
+                    self.saw_resume(platform, core, stem, Some(print(&held.bytes)));
+                }
                 card.ok(&held.file.name(platform, stem));
                 if held.file != File::Sav || landed {
                     self.reads(platform, stem, held.file, card);
@@ -988,7 +1004,8 @@ impl HeldSaves {
                     None => self.seen(platform, stem).or(held.was),
                 };
                 if let File::Resume(core) = held.file {
-                    held.over = held.state_on_card(core).or(held.over);
+                    let there = held.state_on_card(core).or(held.over);
+                    held.over = there.or_else(|| self.state_seen(platform, core, stem));
                 }
                 self.hold(held, &e, card);
                 None
@@ -1109,6 +1126,7 @@ impl HeldSaves {
             return true;
         }
         let ahead = self.ahead(platform, core, stem);
+        let state_seen = self.state_seen(platform, core, stem);
         // Older than the save, or the card's was chosen after it.
         if let Some(before) = before.filter(|_| ahead || there == There::Sent) {
             self.make_way(&before, card);
@@ -1120,6 +1138,9 @@ impl HeldSaves {
         self.copy_aside(card);
         if let Err(e) = new.keep_card_state(core) {
             eprintln!("slot: resume: {stem}: the card's not copied, left there: {e}");
+            if away(&e).is_some() {
+                self.set_state_seen(platform, core, stem, state_seen);
+            }
             return false;
         }
         self.saw_state(platform, core, stem);
@@ -1200,6 +1221,7 @@ impl HeldSaves {
     /// The card's resume state is one no game started from: see [`Inner::unseen`].
     fn mark_unseen(&self, platform: Platform, core: Core, stem: &str) {
         let it = (platform, stem.to_owned(), core);
+        self.set_state_seen(platform, core, stem, None);
         let mut inner = self.lock();
         // What the game being opened read is not that one.
         inner.starting = inner.starting.take().filter(|starting| *starting != it);
@@ -1227,6 +1249,26 @@ impl HeldSaves {
 
     fn seen(&self, platform: Platform, stem: &str) -> Option<Option<Print>> {
         self.lock().seen(platform, stem)
+    }
+
+    /// `None` when what the card has is not known.
+    fn set_state_seen(
+        &self,
+        platform: Platform,
+        core: Core,
+        stem: &str,
+        state: Option<Option<Print>>,
+    ) {
+        let seen = &mut self.lock().states_seen;
+        seen.retain(|(p, s, c, _)| !(*p == platform && s == stem && *c == core));
+        seen.extend(state.map(|state| (platform, stem.to_owned(), core, state)));
+    }
+
+    fn state_seen(&self, platform: Platform, core: Core, stem: &str) -> Option<Option<Print>> {
+        let inner = self.lock();
+        let mut all = inner.states_seen.iter();
+        all.find(|(p, s, c, _)| *p == platform && s == stem && *c == core)
+            .map(|(_, _, _, state)| *state)
     }
 
     fn find(&self, platform: Platform, stem: &str, file: File) -> Option<Held> {

@@ -186,7 +186,10 @@ mod tests {
             let there = persist::read_sav(&c.root(), GBA, "Emerald").unwrap();
             c.held.saw(GBA, "Emerald", there.as_deref());
             assert_eq!(c.held.resume(GBA, core, "Emerald", &c.card), None);
-            if persist::read_resume(&c.root(), GBA, core, "Emerald").unwrap().is_some() {
+            let state = persist::read_resume(&c.root(), GBA, core, "Emerald").unwrap();
+            let there = state.as_deref().map(crate::save_shelter::print);
+            c.held.saw_resume(GBA, core, "Emerald", there);
+            if there.is_some() {
                 c.held.read_resume(&c.root(), GBA, core, "Emerald", Ok(()), &c.card);
             }
             c

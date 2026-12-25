@@ -671,6 +671,7 @@ impl Session {
         let outdated = self.app.resume_outdated(platform, core, &stem);
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
+        let state_from_card = !clean && held_resume.is_none() && !outdated;
         let join = std::thread::Builder::new()
             .name("slot-open".into())
             .spawn(move || {
@@ -681,6 +682,13 @@ impl Session {
                         None if outdated => Ok(None),
                         None => persist::read_resume(&root, platform, core, &stem),
                     },
+                };
+                let state_there = match &resume {
+                    Ok(state) if state_from_card => {
+                        let print = state.as_deref().map(crate::save_shelter::print);
+                        Some((stem.clone(), print))
+                    }
+                    _ => None,
                 };
                 launch("resume state read");
                 let card = rom.clone();
@@ -715,6 +723,7 @@ impl Session {
                     sav,
                     from_card,
                     resume,
+                    state_there,
                     switched,
                 }
             })
@@ -748,6 +757,10 @@ impl Session {
         let ring = self.sink.ring();
         if let (true, Ok(sav)) = (loaded.from_card, &loaded.sav) {
             self.app.saw_save(sav.as_deref());
+        }
+        if let Some((stem, state)) = &loaded.state_there {
+            let (held, core) = (self.app.held_saves(), self.app.core());
+            held.saw_resume(loaded.platform, core, stem, *state);
         }
         let sav = self.app.sav_read(loaded.sav);
         let resume = self.app.resume_read(loaded.resume);
@@ -833,6 +846,8 @@ struct Loaded {
     /// Not one the card has yet to take.
     from_card: bool,
     resume: std::io::Result<Option<Vec<u8>>>,
+    /// The game, and which resume state the card has for it, when that is what it starts from.
+    state_there: Option<(String, Option<crate::save_shelter::Print>)>,
     switched: bool,
 }
 

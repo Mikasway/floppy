@@ -647,8 +647,17 @@ impl Shelter {
         // may take writes too. The next start will tell.
         if !matches!(read_id(&self.root), Ok(Some(id)) if id == card) {
             eprintln!("slot: shelter: the card is not the one it was, nothing let go");
+            // One that gave way is kept under another name by now: back as it was, it would
+            // undo the save made without it.
+            let kept = |file: &OnDisk| {
+                (0..all.len()).any(|i| safe[i] && Arc::ptr_eq(&all[i].bytes, &file.bytes))
+            };
             for name in gone {
-                self.ours.remove(&name);
+                if self.ours.get(&name).is_some_and(kept) {
+                    self.remove(&name);
+                } else {
+                    self.ours.remove(&name);
+                }
             }
             return safe;
         }
@@ -659,16 +668,19 @@ impl Shelter {
     }
 
     /// Takes away what the card was given back though it has no identity: the next start would
-    /// find it older than the card's, and say it is missing.
-    /// `all` is what is still held: a state to copy is over once it is not in there.
+    /// find it older than the card's, and say it is missing or put it back.
+    /// `all` is what is still held: what is not in there, nor anything in its place, is over. The
+    /// card has it, a newer one, or its copy.
     fn let_go_landed(&mut self, all: &[Kept]) {
         if self.nameless.is_empty() || !(self.mounted)(&self.root) {
             return;
         }
         for (name, kept) in std::mem::take(&mut self.nameless) {
             let same = |k: &Kept| k.kind == kept.kind && game(k) == game(&kept);
+            let over = !all.iter().any(same);
             let there = match kept.kind {
-                Kind::Unseen(_) => Ok((!all.iter().any(same)).then(Vec::new)),
+                _ if over => Ok(None),
+                Kind::Unseen(_) => Ok(None),
                 Kind::Resume(core) | Kind::AsideState(core) => {
                     crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem)
                 }
@@ -679,7 +691,7 @@ impl Shelter {
             let landed = matches!(there, Ok(Some(there)) if there == *kept.bytes);
             // Another save of the same game may have taken that name since.
             let its_own = self.ours.get(&name).is_some_and(|f| f.bytes == kept.bytes);
-            if its_own && !(landed && self.remove(&name)) {
+            if its_own && !((over || landed) && self.remove(&name)) {
                 self.nameless.push((name, kept));
             }
         }
