@@ -4,7 +4,7 @@ mod common;
 
 use common::{tmp_root_with_carts, StubSnapshot};
 use slot::app::{App, Phase};
-use slot_store::{write_slot_state, Platform, SlotState};
+use slot_store::{write_slot_state, Core, Platform, SlotState};
 
 fn playing_ds() -> (tempfile::TempDir, App) {
     let d = tmp_root_with_carts(&[]);
@@ -23,6 +23,8 @@ fn playing_ds() -> (tempfile::TempDir, App) {
     let mut a = App::boot(d.path());
     a.set_panel((1024, 768));
     a.set_snapshot(StubSnapshot::boxed());
+    // What the session sets as it opens the game: a DS core has no Preemptive Frames row.
+    a.set_core(Core::Dsperate);
     a.on_core_ready();
     for _ in 0..120 {
         a.update(1.0 / 60.0);
