@@ -430,18 +430,49 @@ fn a_mark_the_card_still_refuses_when_the_page_closes_waits() {
     assert_eq!(on_card(&d, "favorites.txt"), left);
 }
 
+/// When the card takes writes again, or all of them but one list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Room {
+    BeforeThePage,
+    AfterThePage,
+    /// `finished.txt` cannot be read while the page works.
+    ButFinished,
+}
+
 /// The picked game put in both lists (or taken off, `marked`) while the card takes no write, then
-/// `request` sent to the page, `{game}` standing for its file. What both lists say after.
-fn refused_then_asked(marked: bool, request: &str, synced: bool) -> (App, String, String) {
+/// `requests` sent to the page, `{game}` standing for its file. What both lists say after.
+fn refused_then_asked(
+    marked: bool,
+    requests: &[&str],
+    synced: bool,
+    when: Room,
+) -> (App, String, String) {
     let (d, mut a) = if marked { on_shelf_with_lists() } else { on_shelf() };
     let stem = a.selected_stem().unwrap().to_string();
     marked_while_refused(&d, &mut a, |a, room| {
         a.set_server_net(net(&[free_port()]));
         open(a);
         paper(a);
-        room();
-        let answer = ask(a, &request.replace("{game}", &format!("{stem}.gba")), &[]);
-        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        let mut page = || {
+            for request in requests {
+                let answer = ask(a, &request.replace("{game}", &format!("{stem}.gba")), &[]);
+                assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+            }
+        };
+        match when {
+            Room::BeforeThePage => {
+                room();
+                page();
+            }
+            Room::AfterThePage => {
+                page();
+                room();
+            }
+            Room::ButFinished => {
+                room();
+                while_unreadable(&d, &["finished.txt"], page);
+            }
+        }
         if synced {
             a.reload_synced();
         }
@@ -460,11 +491,15 @@ fn refused_then_asked(marked: bool, request: &str, synced: bool) -> (App, String
 const PURGE: &str = "DELETE /api/games/GBA/0?purge=true&rom={game}";
 const DELETE: &str = "DELETE /api/games/GBA/0?rom={game}";
 const RENAME: &str = "POST /api/games/GBA/0/rename?name=Renamed.gba&rom={game}";
+/// A name still first of its shelf, to ask for that game again.
+const RENAME_FIRST: &str = "POST /api/games/GBA/0/rename?name=Aaa.gba&rom={game}";
+const RENAME_AGAIN: &str = "POST /api/games/GBA/0/rename?name=Aab.gba&rom=Aaa.gba";
+const PURGE_RENAMED: &str = "DELETE /api/games/GBA/0?purge=true&rom=Aaa.gba";
 
 #[test]
 fn a_refused_mark_goes_with_the_game_the_page_purges() {
     for synced in [false, true] {
-        let (a, stem, list) = refused_then_asked(false, PURGE, synced);
+        let (a, stem, list) = refused_then_asked(false, &[PURGE], synced, Room::BeforeThePage);
         assert_eq!(list, "", "synced: {synced}");
         assert!(!a.is_favorite(Platform::Gba, &stem));
     }
@@ -473,7 +508,7 @@ fn a_refused_mark_goes_with_the_game_the_page_purges() {
 #[test]
 fn a_refused_mark_follows_the_game_the_page_renames() {
     for synced in [false, true] {
-        let (a, stem, list) = refused_then_asked(false, RENAME, synced);
+        let (a, stem, list) = refused_then_asked(false, &[RENAME], synced, Room::BeforeThePage);
         assert_eq!(list, "gba/Renamed\n", "synced: {synced}");
         assert!(a.is_favorite(Platform::Gba, "Renamed") && !a.is_favorite(Platform::Gba, &stem));
     }
@@ -482,15 +517,58 @@ fn a_refused_mark_follows_the_game_the_page_renames() {
 #[test]
 fn a_mark_taken_off_stays_off_the_game_the_page_renames() {
     for synced in [false, true] {
-        let (a, stem, list) = refused_then_asked(true, RENAME, synced);
+        let (a, stem, list) = refused_then_asked(true, &[RENAME], synced, Room::BeforeThePage);
         assert_eq!(list, TWO_GAMES.replace(&format!("gba/{stem}\n"), ""), "synced: {synced}");
         assert!(!a.is_favorite(Platform::Gba, "Renamed"));
     }
 }
 
 #[test]
+fn a_mark_taken_off_stays_off_though_the_card_refuses_the_rename_too() {
+    for when in [Room::AfterThePage, Room::ButFinished] {
+        for synced in [false, true] {
+            let (a, stem, list) = refused_then_asked(true, &[RENAME], synced, when);
+            let left = TWO_GAMES.replace(&format!("gba/{stem}\n"), "");
+            assert_eq!(list, left, "{when:?}, synced: {synced}");
+            assert!(!a.is_favorite(Platform::Gba, "Renamed"));
+        }
+    }
+}
+
+#[test]
+fn a_mark_that_waits_follows_a_game_renamed_twice() {
+    for when in [Room::BeforeThePage, Room::AfterThePage] {
+        for marked in [false, true] {
+            let asked = [RENAME_FIRST, RENAME_AGAIN];
+            let (a, stem, list) = refused_then_asked(marked, &asked, false, when);
+            let left = match marked {
+                true => TWO_GAMES.replace(&format!("gba/{stem}\n"), ""),
+                false => "gba/Aab\n".into(),
+            };
+            assert_eq!(list, left, "{when:?}, marked: {marked}");
+            assert_eq!(a.is_favorite(Platform::Gba, "Aab"), !marked);
+        }
+    }
+}
+
+#[test]
+fn a_mark_that_waits_goes_with_a_game_renamed_then_purged() {
+    for when in [Room::BeforeThePage, Room::AfterThePage] {
+        for marked in [false, true] {
+            let asked = [RENAME_FIRST, PURGE_RENAMED];
+            let (_, stem, list) = refused_then_asked(marked, &asked, false, when);
+            let left = match marked {
+                true => TWO_GAMES.replace(&format!("gba/{stem}\n"), ""),
+                false => String::new(),
+            };
+            assert_eq!(list, left, "{when:?}, marked: {marked}");
+        }
+    }
+}
+
+#[test]
 fn a_refused_mark_outlives_a_game_deleted_without_its_data() {
-    let (_, stem, list) = refused_then_asked(false, DELETE, false);
+    let (_, stem, list) = refused_then_asked(false, &[DELETE], false, Room::BeforeThePage);
     assert_eq!(list, format!("gba/{stem}\n"), "as a mark the card took does");
 }
 
