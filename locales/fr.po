@@ -1620,6 +1620,9 @@ msgstr "carte retirée"
 msgid "wrong card"
 msgstr "pas sa carte"
 
+msgid "last moment lost"
+msgstr "dernier moment perdu"
+
 msgid "A file is missing"
 msgstr "Il manque un fichier"
 
