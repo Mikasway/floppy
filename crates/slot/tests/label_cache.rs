@@ -606,3 +606,28 @@ fn a_pc_games_cd_is_printed_once_and_again_when_its_picture_changes() {
     assert!(slot::label_cache::forget_sent(d.path(), &segs));
     assert!(!cd_path(d.path(), &cart).exists(), "the sent picture's old print is still served");
 }
+
+#[test]
+fn a_label_of_another_shape_sent_over_the_web_takes_its_mould_at_once() {
+    // Sent under the card's own name, then under another case of it.
+    for sent in ["Mario.png", "mario.PNG"] {
+        let d = tempfile::tempdir().unwrap();
+        let label = d.path().join("Labels").join("SNES").join("Mario.png");
+        label_png(&label, 600, 257, [200, 10, 10]);
+        let cart = Cart {
+            platform: Platform::Snes,
+            stem: "Mario".into(),
+            rom: d.path().join("Mario.sfc"),
+            label: Some(label.clone()),
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let us = label_size(&cart);
+        label_png(&label, 600, 209, [10, 10, 200]);
+        let segs = ["Labels", "SNES", sent].map(String::from);
+        assert!(slot::label_cache::forget_sent(d.path(), &segs));
+        assert_ne!(label_size(&cart), us, "{sent}: still cut for the old label");
+    }
+}
