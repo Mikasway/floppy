@@ -424,6 +424,78 @@ fn a_word_alone_gives_the_card_its_name_back() {
     assert_eq!(std::fs::read(&id).unwrap(), name);
 }
 
+/// Two names were given to one number, and this card has neither any more: it is said, and both
+/// words stay for their own.
+#[test]
+fn a_loss_two_cards_may_have_is_said_and_stays_for_both() {
+    let c = Console { number: true, ..Console::new() };
+    let other = card();
+    std::fs::write(other.path().join("Config/card-id.txt"), [b'b'; 32]).unwrap();
+    for root in [c.root(), other.path()] {
+        FREE.set(32 * MIB);
+        let (held, writes) = c.boot_with(root);
+        held.saw(GBA, "Emerald", None);
+        block(root, "Saves");
+        FREE.set(0);
+        held.write(job(root, "Emerald", &[2; 32]), &writes);
+        assert!(held.exposed(), "setup");
+    }
+    assert_eq!(c.words().len(), 2, "setup");
+    FREE.set(32 * MIB);
+    unblock(c.root(), "Saves");
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    assert_eq!(told(&c.boot().0), emerald(SAVE_LOST));
+    assert_eq!(c.words().len(), 2);
+}
+
+/// The older one was given back, then the identity went, with no number to know the card by.
+#[test]
+fn a_card_with_the_older_one_back_is_told_without_its_identity() {
+    let c = Console::new();
+    drop(c.lose(&[2; 32]));
+    unblock(c.root(), "Saves");
+    drop(c.boot());
+    assert_eq!(sav(c.root()), Some(vec![1; 32]), "setup: the older one is back");
+    std::fs::remove_file(c.root().join("Config/card-id.txt")).unwrap();
+    assert_eq!(told(&c.boot().0), emerald(SAVE_LOST));
+}
+
+/// Known by its number, then by its name too: the next loss takes the place of the first.
+#[test]
+fn a_card_whose_name_reads_again_has_one_word_for_a_game() {
+    let c = Console { number: true, ..Console::new() };
+    let id = c.root().join("Config/card-id.txt");
+    std::fs::create_dir_all(&id).unwrap();
+    drop(c.lose(&[2; 32]));
+    std::fs::remove_dir(&id).unwrap();
+    std::fs::write(&id, [b'c'; 32]).unwrap();
+    let (held, card) = c.boot();
+    held.write(job(c.root(), "Emerald", &[3; 32]), &card);
+    assert!(held.exposed(), "setup");
+    assert_eq!(c.words().len(), 1);
+}
+
+/// The number does not read for one start: the word written then still has it.
+#[test]
+fn a_word_keeps_the_number_it_had() {
+    let mut c = Console { number: true, ..Console::new() };
+    drop(c.lose(&[2; 32]));
+    let id = c.root().join("Config/card-id.txt");
+    let name = std::fs::read(&id).unwrap();
+    c.number = false;
+    let (held, card) = c.boot();
+    held.write(job(c.root(), "Emerald", &[3; 32]), &card);
+    assert!(held.exposed(), "setup");
+    drop(held);
+    // The word is all that is left of the card here.
+    std::fs::remove_file(c.files("save").remove(0)).unwrap();
+    c.number = true;
+    std::fs::remove_file(&id).unwrap();
+    FREE.set(32 * MIB);
+    drop(c.boot());
+    assert_eq!(std::fs::read(&id).unwrap(), name);
+}
+
 /// Known, and another: nothing of the first one's loss is said to it, whatever its number.
 #[test]
 fn a_loss_is_not_said_to_a_card_with_another_name() {
