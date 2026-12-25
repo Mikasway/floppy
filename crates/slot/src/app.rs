@@ -3318,12 +3318,9 @@ impl App {
 
     /// Favorites and Finished, as another console left them on the card.
     pub fn reload_synced(&mut self) {
+        // A mark just put may still be on its way to the card.
+        self.flush_state();
         self.reload_server_edits();
-        if let Some(root) = &self.root {
-            let disk = read_slot_state(root);
-            self.state.finished = disk.finished;
-            self.state.unread.finished = disk.unread.finished;
-        }
         self.install_auto();
     }
 
@@ -14052,6 +14049,7 @@ impl App {
         }
         self.persist();
         crate::server::saves_held(&root, !self.held_saves.is_empty());
+        crate::server::forget_followed(&root);
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
 
@@ -14108,6 +14106,7 @@ impl App {
                 self.restock_recents();
                 self.restock_favorites();
                 self.restock_all_games();
+                self.install_auto();
             }
         }
         if self.powering_off {
@@ -14161,11 +14160,22 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
+        crate::server::follow_marks(root, &mut self.state);
+        // Not persist: it would put back the game in the slot as it was before the page.
+        let [favorites, finished] = self.state.write_refused_marks(root);
         let disk = read_slot_state(root);
         self.state.recents = disk.recents;
-        self.state.favorites = disk.favorites;
         self.state.unread.recents = disk.unread.recents;
-        self.state.unread.favorites = disk.unread.favorites;
+        if favorites {
+            self.state.favorites = disk.favorites;
+            self.state.unread.favorites = disk.unread.favorites;
+            self.state.known.favorites = disk.known.favorites;
+        }
+        if finished {
+            self.state.finished = disk.finished;
+            self.state.unread.finished = disk.unread.finished;
+            self.state.known.finished = disk.known.finished;
+        }
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;
