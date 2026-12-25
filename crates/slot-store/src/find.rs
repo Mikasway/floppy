@@ -575,4 +575,23 @@ mod tests {
         assert!(found(&[&title], &("thea".repeat(39) + "b")).is_empty());
         assert!(start.elapsed().as_millis() < 1_000, "{:?}", start.elapsed());
     }
+
+    /// Every "and" of a title can be read or left out: 62 of them hold more ways than a
+    /// console walks in a day.
+    #[test]
+    fn small_words_said_over_and_over_are_answered() {
+        for (title, text) in [
+            ("and ".repeat(62), "and".repeat(10) + "x"),
+            ("&amp;".repeat(50), "&amp;".repeat(12) + "b"),
+            ("a &".repeat(80), "and".repeat(20) + "x"),
+            ("the and ".repeat(31), "theand".repeat(9) + "x"),
+            ("and ".repeat(62), "and ".repeat(30) + "x"),
+        ] {
+            let (say, heard) = std::sync::mpsc::channel();
+            let asked = format!("{title:.24}... : {text}");
+            std::thread::spawn(move || say.send(found(&[&title], &text).len()));
+            let answer = heard.recv_timeout(std::time::Duration::from_secs(10));
+            assert_eq!(answer, Ok(0), "{asked}");
+        }
+    }
 }
