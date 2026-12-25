@@ -126,6 +126,8 @@ pub struct Preview {
     pub lists_left: [usize; 3],
     pub settings_replaced: usize,
     pub ignored: usize,
+    /// The hidden games of the bag, left out: the kid mode of the card keeps its own.
+    pub hidden_kept: usize,
 }
 
 impl Preview {
@@ -142,6 +144,7 @@ impl Preview {
             "lists_left": lists(self.lists_left),
             "settings_replaced": self.settings_replaced,
             "ignored": self.ignored,
+            "hidden_kept": self.hidden_kept,
         })
     }
 }
@@ -541,7 +544,7 @@ fn plan<'a>(
             .and_then(|to| compare(&to, item))
             .map_err(|e| Fault::unread(&item.path, &e))?;
         if change != Change::Same && item.path == VISIBILITY && kid_mode_on(root) {
-            plan.changes.ignored += 1;
+            plan.changes.hidden_kept += 1;
             continue;
         }
         if change != Change::Same {
@@ -579,6 +582,7 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     state.nickname = card.nickname.clone();
     // Set on the console, and only there.
     state.kid_mode = card.kid_mode;
+    state.kid_shelf = card.kid_shelf.clone();
 }
 
 fn keep_lists(state: &mut SlotState, card: &SlotState) {

@@ -350,14 +350,7 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     if let Some(leaf) = to_segs.last() {
         dst.set_file_name(leaf);
     }
-    let folder = |path| match src.is_dir() {
-        true => reserved::refuse_folder(root, path),
-        false => Ok(()),
-    };
-    let allowed = ports::refuse_write(root, &dst)
-        .and_then(|()| reserved::refuse(root, &dst))
-        .and_then(|()| folder(src))
-        .and_then(|()| folder(&dst));
+    let allowed = ports::refuse_write(root, &dst).and_then(|()| reserved::refuse(root, &dst));
     if let Err(r) = allowed {
         return refused(r);
     }
@@ -366,6 +359,13 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     let _one = exclusive();
     if !src.exists() {
         return Reply::error(404, "source not found");
+    }
+    if src.is_dir() {
+        let allowed =
+            reserved::refuse_folder(root, src).and_then(|()| reserved::refuse_folder(root, &dst));
+        if let Err(r) = allowed {
+            return refused(r);
+        }
     }
     if dst.exists() && !same_file(src, &dst) {
         return Reply::error(409, "destination already exists");

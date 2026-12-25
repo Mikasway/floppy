@@ -1,6 +1,7 @@
 //! What the page of files leaves alone, to read as to write: the settings and the hidden games
-//! the console keeps, and the accounts and networks of the card.
+//! the console keeps, the accounts and networks of the card, and the copies of those in `Backups`.
 
+use std::ffi::OsStr;
 use std::path::Path;
 
 use super::files::same_inode;
@@ -19,6 +20,7 @@ const AUTH: &str = "auth.json";
 /// The rest of `Config` the page leaves alone. A bag may bring the first two.
 const KEPT: [&str; 4] = ["slot.state", "visibility.txt", "sync", "ssh"];
 const ACHIEVEMENTS: [&str; 2] = ["Saves", "RetroAchievements"];
+const BACKUPS: &str = "Backups";
 
 fn in_config() -> impl Iterator<Item = &'static str> {
     SECRETS.into_iter().chain(KEPT)
@@ -27,17 +29,56 @@ fn in_config() -> impl Iterator<Item = &'static str> {
 /// Whether `rel`, from the root of the card, names one of them. A card takes `config` for `Config`.
 pub(super) fn is_reserved(rel: &Path) -> bool {
     let names: Vec<_> = rel.iter().collect();
-    match names[..] {
-        [top, name, ..] if top.eq_ignore_ascii_case("Config") => {
-            in_config().any(|n| name.eq_ignore_ascii_case(n))
+    match *original(&names) {
+        [top, ref rest @ ..] if top.eq_ignore_ascii_case("Config") => {
+            rest.iter().any(|name| unlisted(name))
+                || rest
+                    .first()
+                    .is_some_and(|name| in_config().any(|n| is_or_copies(name, n)))
         }
-        [top, folder, ref rest @ ..] => {
-            top.eq_ignore_ascii_case(ACHIEVEMENTS[0])
-                && folder.eq_ignore_ascii_case(ACHIEVEMENTS[1])
-                && rest.iter().any(|name| name.eq_ignore_ascii_case(AUTH))
+        [top, folder, ref rest @ ..] if is_achievements(top, folder) => {
+            rest.iter().any(|name| unlisted(name) || is_auth(name))
         }
         _ => false,
     }
+}
+
+/// The path a copy was made of, `Backups/<origin>/<day>/` left out; any other as it is.
+fn original<'a, 'b>(names: &'a [&'b OsStr]) -> &'a [&'b OsStr] {
+    match names {
+        [top, _, _, rest @ ..] if top.eq_ignore_ascii_case(BACKUPS) => rest,
+        _ => names,
+    }
+}
+
+/// A name no list of the card shows: of a file being written, `.wifi.conf.<pid>.<n>.tmp`, or a
+/// short one, `VISIBI~1.TXT`.
+fn unlisted(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.starts_with('.') || name.contains('~')
+}
+
+/// Whether `name` is `file`, or a second copy of it the same day, `<file>.<secs>`.
+fn is_or_copies(name: &OsStr, file: &str) -> bool {
+    let name = name.to_string_lossy().to_ascii_lowercase();
+    name.strip_prefix(file).is_some_and(|end| {
+        end.is_empty()
+            || end
+                .strip_prefix('.')
+                .is_some_and(|secs| secs.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+/// Whatever follows, as the sweep of a sign-out takes them.
+fn is_auth(name: &OsStr) -> bool {
+    let name = name.to_string_lossy().to_ascii_lowercase();
+    name.starts_with(AUTH)
+}
+
+/// No console's folder has a `~`: one in `Saves` is a short name, `RETROA~1`.
+fn is_achievements(top: &OsStr, folder: &OsStr) -> bool {
+    top.eq_ignore_ascii_case(ACHIEVEMENTS[0])
+        && (folder.eq_ignore_ascii_case(ACHIEVEMENTS[1]) || folder.to_string_lossy().contains('~'))
 }
 
 /// Refuses `path`, as `resolve` gives it, when it is one of them or in one of them, under
@@ -62,12 +103,16 @@ pub(super) fn refuse(root: &Path, path: &Path) -> Result<(), Refused> {
 pub(super) fn refuse_folder(root: &Path, path: &Path) -> Result<(), Refused> {
     let root = canonical(root)?;
     let rel = path.strip_prefix(&root).map_err(|_| forbidden())?;
-    let whole = ["Config", ACHIEVEMENTS[0]];
-    if whole
-        .iter()
-        .any(|top| rel.as_os_str().eq_ignore_ascii_case(top))
-        || in_achievements(&root, path)
-    {
+    let names: Vec<_> = rel.iter().collect();
+    let holds = match *original(&names) {
+        // Of the copies, `Backups` to one day of them.
+        [] => true,
+        [top] => ["Config", ACHIEVEMENTS[0], BACKUPS]
+            .iter()
+            .any(|whole| top.eq_ignore_ascii_case(whole)),
+        [top, folder, ..] => is_achievements(top, folder) || top.eq_ignore_ascii_case(BACKUPS),
+    };
+    if holds || in_achievements(&root, path) {
         return Err(forbidden());
     }
     Ok(())
@@ -128,6 +173,16 @@ mod tests {
             "config/SSH/AUTHOR~1",
             "Saves/RetroAchievements/auth.json",
             "saves/retroachievements/a/b/AUTH.JSON",
+            "Config/.wifi.conf.12.0.tmp",
+            "Config/VISIBI~1.TXT",
+            "Saves/RetroAchievements/abc/.auth.json.12.0.tmp",
+            "Saves/RETROA~1/abc/auth.json",
+            "Saves/RetroAchievements/abc/AUTH~1.JSO",
+            "Backups/web/2026-01-02/Config/visibility.txt",
+            "backups/web/2026-0~1/config/slot.state.1767312000",
+            "Backups/web/2026-01-02/Config/VISIBI~1.TXT",
+            "Backups/sync/2026-01-02/Saves/RetroAchievements/abc/auth.json.1767312000",
+            "Backups/sync/2026-01-02/Saves/RETROA~1/abc/AUTH~1.176",
         ] {
             assert!(is_reserved(Path::new(rel)), "{rel}");
         }
@@ -142,6 +197,14 @@ mod tests {
             "Games/RetroAchievements/auth.json",
             "Saves/GBA/auth.json",
             "Saves/RetroAchievements/abc/cache.json",
+            "Config/visibility.txt.bak",
+            "Saves/GBA/PSX~1/.hidden",
+            "Backups",
+            "Backups/web/2026-01-02",
+            "Backups/web/2026-01-02/Config",
+            "Backups/web/2026-01-02/Config/favorites.txt.1767312000",
+            "Backups/web/2026-01-02/Saves/GBA/Alpha~1.sav.1767312000",
+            "Backups/visibility.txt",
         ] {
             assert!(!is_reserved(Path::new(rel)), "{rel}");
         }
@@ -156,6 +219,12 @@ mod tests {
             "Saves",
             "Saves/RetroAchievements",
             "saves/retroachievements/abc",
+            "Saves/RETROA~1",
+            "Backups",
+            "Backups/web",
+            "backups/web/2026-01-02",
+            "Backups/web/2026-01-02/Config",
+            "Backups/web/2026-01-02/Saves/RetroAchievements/abc",
         ] {
             assert_eq!(
                 refuse_folder(&root, &root.join(rel)),
@@ -163,7 +232,12 @@ mod tests {
                 "{rel}"
             );
         }
-        for rel in ["Config/old", "Saves/GBA", "Games/RetroAchievements"] {
+        for rel in [
+            "Config/old",
+            "Saves/GBA",
+            "Games/RetroAchievements",
+            "Backups/web/2026-01-02/Saves/GBA",
+        ] {
             assert_eq!(refuse_folder(&root, &root.join(rel)), Ok(()), "{rel}");
         }
         let out = root.parent().unwrap();

@@ -496,7 +496,7 @@ fn a_file_cannot_take_the_place_of_the_ports_folder() {
     server.stop();
 }
 
-const RESERVED: [&str; 11] = [
+const RESERVED: [&str; 20] = [
     "Config/visibility.txt",
     "Config/slot.state",
     "Config/wifi.conf",
@@ -508,6 +508,17 @@ const RESERVED: [&str; 11] = [
     "Config/retroachievements.toml",
     "Config/card-id.txt",
     "Saves/RetroAchievements/abc/auth.json",
+    // One being written, and a name the card may give to one.
+    "Config/.visibility.txt.12.0.tmp",
+    "Config/SLOT~1.STA",
+    "Saves/RetroAchievements/abc/.auth.json.12.0.tmp",
+    "Saves/RetroAchievements/abc/AUTH~1.JSO",
+    "Saves/RETROA~1/abc/auth.json",
+    // The copies of them.
+    "Backups/web/2026-01-02/Config/visibility.txt",
+    "Backups/web/2026-01-02/Config/slot.state.1767312000",
+    "Backups/sync/2026-01-02/Saves/RetroAchievements/abc/auth.json",
+    "Backups/sync/2026-01-02/Saves/RetroAchievements/abc/auth.json.1767312000",
 ];
 
 fn put(root: &Path, rel: &str, data: &[u8]) {
@@ -577,7 +588,9 @@ fn a_reserved_file_cannot_be_made() {
         assert_eq!(call(p, "PATCH", "/api/fs/card/Games/GBA/new.txt", into.as_bytes()).0, 403, "{path}");
         assert!(!d.path().join(path).exists(), "{path}");
     }
-    assert!(!d.path().join("Config").exists(), "a folder was made for nothing");
+    for made in ["Config", "Saves", "Backups"] {
+        assert!(!d.path().join(made).exists(), "a folder was made for nothing: {made}");
+    }
     server.stop();
 }
 
@@ -590,6 +603,9 @@ fn the_reserved_files_are_not_listed() {
     }
     put(d.path(), "Config/shortcuts.txt", b"seen");
     put(d.path(), "Saves/RetroAchievements/abc/seen.txt", b"seen");
+    put(d.path(), "Backups/web/2026-01-02/Config/shortcuts.txt", b"seen");
+    put(d.path(), "Backups/web/2026-01-02/Saves/GBA/Alpha.sav", b"seen");
+    put(d.path(), "Backups/sync/2026-01-02/Saves/RetroAchievements/abc/seen.txt", b"seen");
     put(d.path(), "Games/GBA/wifi.conf", b"a file of the player");
     for (target, seen) in [
         ("/api/fs/card/Config", "shortcuts.txt"),
@@ -599,6 +615,9 @@ fn the_reserved_files_are_not_listed() {
         ("/api/fs/card/Saves/RetroAchievements/abc", "seen.txt"),
         ("/api/saves/RetroAchievements/abc", "seen.txt"),
         ("/api/saves?recursive=true", "RetroAchievements/abc/seen.txt"),
+        ("/api/fs/card/Backups/web/2026-01-02/Config", "shortcuts.txt"),
+        ("/api/fs/card/Backups/web?recursive=true", "2026-01-02/Saves/GBA/Alpha.sav"),
+        ("/api/fs/card/Backups/sync?recursive=true", "2026-01-02/Saves/RetroAchievements/abc/seen.txt"),
     ] {
         if target.ends_with("/config") && !d.path().join("config").exists() {
             continue; // not a card, nor a disk that spells as one
@@ -619,6 +638,9 @@ fn the_reserved_files_are_not_listed() {
     // Only there: the name alone reserves nothing.
     assert_eq!(call(p, "GET", "/api/fs/card/Games/GBA/wifi.conf", b"").0, 200);
     assert_eq!(call(p, "DELETE", "/api/fs/card/Config/shortcuts.txt", b"").0, 200);
+    let copy = "/api/fs/card/Backups/web/2026-01-02/Saves/GBA/Alpha.sav";
+    assert_eq!(call(p, "GET", copy, b""), (200, "seen".to_string()));
+    assert_eq!(call(p, "DELETE", copy, b"").0, 200);
     server.stop();
 }
 
@@ -631,7 +653,19 @@ fn a_folder_does_not_carry_a_reserved_file() {
     put(d.path(), "Games/bad/abc/auth.json", b"theirs");
     put(d.path(), "Games/conf/visibility.txt", b"theirs");
     put(d.path(), "Config/ssh/authorized_keys", b"ours");
+    let day = "Backups/web/2026-01-02";
+    put(d.path(), &format!("{day}/Config/visibility.txt"), b"ours");
+    put(d.path(), &format!("{day}/Saves/RetroAchievements/abc/auth.json"), b"ours");
+    put(d.path(), &format!("{day}/Saves/GBA/Alpha.sav"), b"a game");
+    for from in ["", "/Config", "/Saves", "/Saves/RetroAchievements", "/Saves/RetroAchievements/abc"] {
+        let body = br#"{"to":"Games/away"}"#;
+        assert_eq!(call(p, "PATCH", &format!("/api/fs/card/{day}{from}"), body).0, 403, "{from}");
+    }
     for (from, to) in [
+        ("fs/card/Backups/web", "Games/away"),
+        ("fs/card/Games/conf", "Backups/web/2026-01-03/Config"),
+        ("fs/card/Saves/RetroAchievements/abc", "Saves/RETROA~1/new"),
+        ("fs/card/Games/bad/abc", "Saves/RETROA~1/new"),
         ("fs/card/Saves/RetroAchievements", "Games/away"),
         ("fs/card/saves/retroachievements/abc", "Games/away"),
         ("saves/RetroAchievements/abc", "RetroAchievements/away"),
@@ -652,12 +686,36 @@ fn a_folder_does_not_carry_a_reserved_file() {
     assert_eq!(std::fs::read(d.path().join("Config/ssh/authorized_keys")).unwrap(), b"ours");
     assert!(!d.path().join("Config/visibility.txt").exists() && !d.path().join("Games/away").exists());
     assert_eq!(call(p, "DELETE", "/api/fs/card/Config/ssh", b"").0, 403);
+    let body = br#"{"to":"Games/copies"}"#;
+    assert_eq!(call(p, "PATCH", &format!("/api/fs/card/{day}/Saves/GBA"), body).0, 200);
     let body = br#"{"to":"Games/better"}"#;
     assert_eq!(call(p, "PATCH", "/api/fs/card/Games/bad", body).0, 200);
     server.stop();
 }
 
-/// A card answers to a short name it does not list, `VISIBI~1.TXT`: here, another link to the file.
+/// A folder that comes while the move waits its turn is looked at like one that was there.
+#[test]
+fn a_folder_made_while_its_move_waits_does_not_go_either() {
+    let (d, server) = start();
+    let p = server.port();
+    put(d.path(), "Games/GBA/Alpha.gba", b"a game");
+    let one = slot::save_backup::exclusive();
+    let moved = std::thread::spawn(move || {
+        let body = br#"{"to":"Saves/RetroAchievements/abc"}"#;
+        call(p, "PATCH", "/api/fs/card/Games/late", body).0
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    put(d.path(), "Games/late/auth.json", b"theirs");
+    drop(one);
+    assert_eq!(moved.join().unwrap(), 403);
+    assert!(d.path().join("Games/late/auth.json").exists());
+    assert!(!d.path().join("Saves").exists());
+    server.stop();
+}
+
+/// A card answers to short names it does not list, `VISIBI~1.TXT`, for a folder too. Run with
+/// TMPDIR on a vfat image, those are the card's own; elsewhere, links stand for them. A vfat takes
+/// no link: there, a short name the card does not have fails the test.
 #[cfg(unix)]
 #[test]
 fn a_reserved_file_is_known_by_its_other_name() {
@@ -665,10 +723,16 @@ fn a_reserved_file_is_known_by_its_other_name() {
     let p = server.port();
     for (path, alias) in [
         ("Config/visibility.txt", "Config/VISIBI~1.TXT"),
+        ("Config/slot.state", "Config/SLOT~1.STA"),
+        ("Config/.wifi.conf.12.0.tmp", "Config/WIFICO~1.TMP"),
         ("Saves/RetroAchievements/abc/auth.json", "Saves/RetroAchievements/abc/AUTH~1.JSO"),
+        ("Saves/RetroAchievements/abc/auth.json", "Saves/RETROA~1/abc/auth.json"),
+        ("Saves/RetroAchievements/abc/auth.json", "Saves/RETROA~1/abc/AUTH~1.JSO"),
     ] {
         put(d.path(), path, b"ours");
-        // On a real card, the name is there already.
+        if alias.starts_with("Saves/RETROA~1") && !d.path().join("Saves/RETROA~1").exists() {
+            std::os::unix::fs::symlink("RetroAchievements", d.path().join("Saves/RETROA~1")).unwrap();
+        }
         if !d.path().join(alias).exists() {
             std::fs::hard_link(d.path().join(path), d.path().join(alias)).unwrap();
         }
@@ -680,6 +744,14 @@ fn a_reserved_file_is_known_by_its_other_name() {
         assert_eq!(call(p, "PATCH", &format!("/api/fs/card/{alias}"), away).0, 403, "{alias}");
         assert_eq!(upload(p, &format!("/api/fs/card/{dir}"), name, b"theirs").0, 403, "{alias}");
         assert_eq!(std::fs::read(d.path().join(path)).unwrap(), b"ours");
+    }
+    let (status, body) = call(p, "GET", "/api/fs/card/Saves/RETROA~1/abc", b"");
+    assert_eq!(status, 200);
+    assert!(!body.to_lowercase().contains("auth"), "{body}");
+    // Where files can have two names, one that says nothing is known by the file it leads to.
+    let plain = d.path().join("Config/plain.txt");
+    if std::fs::hard_link(d.path().join("Config/visibility.txt"), plain).is_ok() {
+        assert_eq!(call(p, "GET", "/api/fs/card/Config/plain.txt", b"").0, 403);
     }
     server.stop();
 }

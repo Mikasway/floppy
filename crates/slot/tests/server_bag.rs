@@ -161,11 +161,12 @@ fn a_bag_goes_from_one_card_to_another() {
 }
 
 /// A bag that sets `kid_mode` and hides Beta, unpacked on a card in `mine` that hides Alpha: the
-/// mode, the hidden games, the volume the bag brought and how many files it left out.
-fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, u8, serde_json::Value) {
+/// mode and its shelf, the hidden games, the volume the bag brought, then how many files it left out
+/// as unknown and as the hidden games of the bag.
+fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, String, u8, [u64; 2]) {
     let (d, s) = card(&[("Config/visibility.txt", b"game=gba/Alpha\n")]);
     match mine {
-        Some(kid_mode) => write_slot_state(d.path(), &SlotState { kid_mode, ..SlotState::default() }).unwrap(),
+        Some(kid_mode) => write_slot_state(d.path(), &SlotState { kid_mode, kid_shelf: "gba".into(), ..SlotState::default() }).unwrap(),
         None => std::fs::write(d.path().join("Config/slot.state"), b"\xff").unwrap(),
     }
     let state = {
@@ -187,26 +188,27 @@ fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, u8, 
     assert!(d.path().join("Config/series.txt").is_file(), "the rest comes");
     let hidden = std::fs::read_to_string(d.path().join("Config/visibility.txt")).unwrap();
     let state = read_slot_state(d.path());
-    (state.kid_mode, hidden, state.volume, seen["ignored"].clone())
+    let left = ["ignored", "hidden_kept"].map(|n| seen[n].as_u64().expect(n));
+    (state.kid_mode, state.kid_shelf, hidden, state.volume, left)
 }
 
 #[test]
 fn a_bag_leaves_kid_mode_and_what_it_hides() {
     for mine in [KidMode::Shelves, KidMode::OneShelf] {
-        let (mode, hidden, volume, ignored) = unpacked_on(Some(mine), KidMode::Off);
-        assert_eq!((mode, hidden.as_str(), volume), (mine, "game=gba/Alpha\n", 12));
-        assert_eq!(ignored, 1);
+        let (mode, shelf, hidden, volume, left) = unpacked_on(Some(mine), KidMode::Off);
+        assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (mine, "gba", "game=gba/Alpha\n", 12));
+        assert_eq!(left, [0, 1]);
     }
     // Off, the hidden games come with the bag, and the mode stays off.
-    let (mode, hidden, volume, ignored) = unpacked_on(Some(KidMode::Off), KidMode::Shelves);
-    assert_eq!((mode, hidden.as_str(), volume), (KidMode::Off, "game=gba/Beta\n", 12));
-    assert_eq!(ignored, 0);
+    let (mode, shelf, hidden, volume, left) = unpacked_on(Some(KidMode::Off), KidMode::Shelves);
+    assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (KidMode::Off, "gba", "game=gba/Beta\n", 12));
+    assert_eq!(left, [0, 0]);
 }
 
 /// Whether the mode is on is not known.
 #[test]
 fn a_bag_leaves_the_hidden_games_when_the_settings_do_not_read() {
-    assert_eq!(unpacked_on(None, KidMode::Off).1, "game=gba/Alpha\n");
+    assert_eq!(unpacked_on(None, KidMode::Off).2, "game=gba/Alpha\n");
 }
 
 #[test]

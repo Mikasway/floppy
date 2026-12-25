@@ -38,6 +38,7 @@ export default {
       favorites: '{n} favorite is left out: the list is full. | {n} favorites are left out: the list is full.',
       finished: '{n} finished game is left out: the list is full. | {n} finished games are left out: the list is full.',
       history: '{n} game of the history is left out: the console keeps the last 10. | {n} games of the history are left out: the console keeps the last 10.',
+      hidden: 'The hidden games of the card do not change while Kid Mode is on.',
       ignored: '{n} file in the bag is not recognized and is left out. | {n} files in the bag are not recognized and are left out.',
       skipped: '{n} file was already missing from this bag when it was packed. | {n} files were already missing from this bag when it was packed.',
     },
