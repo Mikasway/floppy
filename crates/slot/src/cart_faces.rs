@@ -136,6 +136,7 @@ impl CartFaces {
             self.requeue(app, &wants);
             self.asked = wants;
         }
+        self.late.retain(|k, _| self.building.carts.contains_key(k));
     }
 
     fn requeue(&mut self, app: &App, wants: &[FaceWant]) {
@@ -152,7 +153,6 @@ impl CartFaces {
                 }
             }
         }
-        self.late.retain(|k, _| self.building.carts.contains_key(k));
         wake.notify_all();
     }
 
@@ -175,11 +175,16 @@ impl CartFaces {
         face: CartFace,
         interior: Option<CartFace>,
     ) -> bool {
+        let asked = self.asked.len();
         self.asked.retain(|w| (w.shelf, w.index) != key);
-        if !self.building.finish(key, app.face_cart(key.0, key.1)) {
+        let wanted = self.asked.len() < asked;
+        let fresh = self.building.finish(key, app.face_cart(key.0, key.1));
+        if fresh || !wanted {
+            self.late.remove(&key);
+        }
+        if !fresh {
             return false;
         }
-        self.late.remove(&key);
         let tex = self.texture(compositor, &face);
         self.free.extend(app.set_cart_face(key.0, key.1, tex));
         if let Some(interior) = interior {
