@@ -27,4 +27,8 @@ export default {
   copyNoRoom: 'il n\'y a pas assez de place sur la carte pour garder d\'abord une copie du fichier actuel',
   copyTooBig: 'le fichier actuel est trop gros pour en garder d\'abord une copie, rien n\'a été remplacé',
   copyFailed: 'le fichier actuel n\'a pas pu être copié d\'abord, rien n\'a été remplacé',
+  otherName: 'la carte range ce fichier sous un autre nom, rechargez la page',
+  hiddenNotKept: 'la liste des jeux cachés n\'a pas pu être lue ou enregistrée, rien n\'a été déplacé',
+  hiddenShows: 'un jeu caché deviendrait visible à cet endroit, rien n\'a été déplacé',
+  hiddenNoSave: 'un fichier qui porte le nom d\'un jeu caché ne peut pas devenir une sauvegarde, rien n\'a été déplacé',
 }

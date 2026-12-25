@@ -7,7 +7,7 @@ macro_rules! eprintln {
 
 mod thumbs;
 mod visibility;
-pub use visibility::Visibility;
+pub use visibility::{Visibility, VISIBILITY_FILE};
 pub mod archive;
 mod atomic;
 mod before_load;

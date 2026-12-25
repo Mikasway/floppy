@@ -4,7 +4,9 @@ use std::path::Path;
 
 use slot_store::{Cart, Scale, Shader, Stretch};
 
-const FILE: &str = "Config/game_screen.json";
+pub(crate) const FILE: &str = "Config/game_screen.json";
+
+const MAX_FILE: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Framing {
@@ -51,17 +53,27 @@ pub(crate) struct GameScreens(BTreeMap<String, BTreeMap<String, GameScreen>>);
 
 impl GameScreens {
     pub fn load(root: &Path) -> Self {
-        let rows: BTreeMap<String, BTreeMap<String, [String; 2]>> = std::fs::read(root.join(FILE))
-            .ok()
-            .and_then(|body| serde_json::from_slice(&body).ok())
-            .unwrap_or_default();
-        Self(rows.into_iter().map(|(platform, games)| {
+        std::fs::read(root.join(FILE)).ok().and_then(|body| Self::parse(&body)).unwrap_or_default()
+    }
+
+    /// As [`load`](Self::load), but `None` when the file is there and does not read.
+    pub fn reload(root: &Path) -> Option<Self> {
+        match slot_store::plain_file::read(&root.join(FILE), MAX_FILE) {
+            Ok(body) => Self::parse(&body),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Some(Self::default()),
+            Err(_) => None,
+        }
+    }
+
+    fn parse(body: &[u8]) -> Option<Self> {
+        let rows: BTreeMap<String, BTreeMap<String, [String; 2]>> = serde_json::from_slice(body).ok()?;
+        Some(Self(rows.into_iter().map(|(platform, games)| {
             let games = games.into_iter().map(|(stem, row)| (stem, GameScreen {
                 shader: Shader::parse(&row[0]),
                 framing: Framing::parse(&row[1]),
             })).collect();
             (platform, games)
-        }).collect())
+        }).collect()))
     }
 
     pub fn get(&self, cart: &Cart) -> GameScreen {
