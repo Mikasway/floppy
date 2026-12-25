@@ -5,9 +5,14 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
-use slot_store::{listing, scan_platform, Cart, Core, Platform, StateRing};
+use slot_store::{
+    listing, scan_platform, Cart, Core, Platform, StateRing, CARD_PHOTO_SUFFIX, CHEATS_DIR,
+    SCREENSHOTS_DIR,
+};
 
 use super::files::same_inode;
+use super::follow::not_kept;
+use super::game_settings::{self, Game};
 use super::paths::{card_name, resolve, Refused};
 use super::refs::{self, GuideMove};
 use super::space::Measure;
@@ -439,7 +444,30 @@ fn companions(root: &Path, index: &Index, cart: &Cart) -> Result<Vec<PathBuf>, R
     if let Some(guide) = index.guide(&cart.stem) {
         out.push(at(root, &["Guides", tag, guide])?);
     }
+    for (folder, name) in named_files(root, cart) {
+        out.push(at(root, &[folder, tag, &name])?);
+    }
     Ok(out)
+}
+
+fn game_of(cart: &Cart) -> Game<'_> {
+    Game { platform: cart.platform, stem: &cart.stem }
+}
+
+/// The game's cheats and its card photo, as the card spells them. None when another file is a
+/// game of that name too: it still uses them.
+fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, String)> {
+    if game_of(cart).has_twin(root) {
+        return Vec::new();
+    }
+    let (tag, stem) = (cart.platform.dir_name(), &cart.stem);
+    [(CHEATS_DIR, ".cht"), ("Labels", CARD_PHOTO_SUFFIX)]
+        .into_iter()
+        .filter_map(|(folder, ending)| {
+            let mut names = listing(&at(root, &[folder, tag]).ok()?);
+            Some((folder, names.remove(&format!("{stem}{ending}").to_lowercase())?))
+        })
+        .collect()
 }
 
 fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {
@@ -469,13 +497,15 @@ fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {
         for dir in state_dirs(root, cart) {
             let _ = fs::remove_dir_all(dir);
         }
+        // The lists are read, then written: a rename may be writing them too.
+        let _one = exclusive();
         refs::drop_all(root, cart.platform, &cart.stem, index.guide(&cart.stem));
         super::carts::forget(root, cart.platform, &cart.stem);
     }
     ok()
 }
 
-fn forget_gift(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+pub(super) fn forget_gift(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
     if !root.join(crate::romm::GIFTS).is_file() {
         return;
     }
@@ -577,6 +607,10 @@ pub fn sweep_names(root: &Path) {
     }
 }
 
+fn holds_something(dir: &Path) -> bool {
+    fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some())
+}
+
 fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     let tag = cart.platform.dir_name();
     let new_rom = new_rom_name(cart, name)?;
@@ -608,6 +642,17 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     if let Some(label) = label.filter(|name| !slot_store::is_card_photo(Path::new(name))) {
         plan_step(&mut plan, root, tag, &new_stem, "Labels", label)?;
     }
+    for (folder, old) in named_files(root, cart) {
+        let ending = if folder == CHEATS_DIR { ".cht" } else { CARD_PHOTO_SUFFIX };
+        let new = format!("{new_stem}{ending}");
+        card_name(&new)?;
+        plan.push((at(root, &[folder, tag, &old])?, at(root, &[folder, tag, &new])?));
+    }
+    let shots = root.join(SCREENSHOTS_DIR).join(tag).join(&cart.stem);
+    let shots_to = at(root, &[SCREENSHOTS_DIR, tag, &new_stem]);
+    if holds_something(&shots) && !game_of(cart).has_twin(root) {
+        plan.push((shots, shots_to.clone()?));
+    }
     let guide = index.guide(&cart.stem);
     let guide_to = match guide {
         Some(g) => {
@@ -627,18 +672,26 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
         }
     }
     for (from, to) in &plan {
-        if fs::symlink_metadata(to).is_ok() && !same_inode(from, to) {
+        // The folder of the pictures stays when the last one goes.
+        let empty = shots_to.as_ref() == Ok(to) && to.is_dir() && !holds_something(to);
+        if fs::symlink_metadata(to).is_ok() && !same_inode(from, to) && !empty {
             return Err(Refused::new(
                 409,
                 format!("{} already exists", file_name(to)),
             ));
         }
     }
+    let new_game = Game { stem: &new_stem, ..game_of(cart) };
+    let hidden_first =
+        game_settings::hide_first(root, game_of(cart), new_game).map_err(not_kept)?;
     let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
     for step in &plan {
         if let Err(e) = super::move_path(&step.0, &step.1) {
             for (from, to) in done.into_iter().rev() {
                 let _ = fs::rename(to, from);
+            }
+            if hidden_first {
+                game_settings::unhide(root, new_game);
             }
             return Err(Refused::new(500, format!("rename failed: {e}")));
         }

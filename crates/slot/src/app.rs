@@ -5300,8 +5300,8 @@ impl App {
         self.take_pending_save(true);
         self.held_saves
             .forget_resume(platform, own, &stem, &self.card_writes);
-        let ring = StateRing::new(&root, platform, own, &stem);
-        match ring.retire_resume(&format_stamp(self.wall_secs())) {
+        let stamp = format_stamp(self.wall_secs());
+        match self.held_saves.retire_resume(&root, platform, own, &stem, &stamp) {
             Ok(Some(to)) => eprintln!(
                 "slot: link: gpSP keeps its own save, moved the {} resume to {}",
                 own.as_str(),
@@ -9257,8 +9257,8 @@ impl App {
         };
         self.held_saves
             .forget_resume(self.platform, self.core, stem, &self.card_writes);
-        let ring = StateRing::new(root, self.platform, self.core, stem);
-        match ring.retire_resume(&format_stamp(self.wall_secs())) {
+        let stamp = format_stamp(self.wall_secs());
+        match self.held_saves.retire_resume(root, self.platform, self.core, stem, &stamp) {
             Ok(Some(to)) => eprintln!(
                 "slot: resume: {} refused this state, moved it to {}",
                 self.core.as_str(),
@@ -14160,12 +14160,15 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
-        crate::server::follow_marks(root, &mut self.state);
+        crate::server::follow_lists(root, &mut self.state);
         // Not persist: it would put back the game in the slot as it was before the page.
-        let [favorites, finished] = self.state.write_refused_marks(root);
+        let [recents, favorites, finished] = self.state.write_refused_lists(root);
         let disk = read_slot_state(root);
-        self.state.recents = disk.recents;
-        self.state.unread.recents = disk.unread.recents;
+        if recents {
+            self.state.recents = disk.recents;
+            self.state.unread.recents = disk.unread.recents;
+            self.state.known.recents = disk.known.recents;
+        }
         if favorites {
             self.state.favorites = disk.favorites;
             self.state.unread.favorites = disk.unread.favorites;
@@ -14179,6 +14182,13 @@ impl App {
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;
+        // One that does not read leaves what memory holds.
+        if let Some(visibility) = slot_store::Visibility::reload(root) {
+            self.visibility = visibility;
+        }
+        if let Some(screens) = GameScreens::reload(root) {
+            self.game_screens = screens;
+        }
         self.mark_hearts();
     }
 

@@ -1626,6 +1626,12 @@ msgstr "lecture seule"
 msgid "card error"
 msgstr "erreur carte"
 
+msgid "card removed"
+msgstr "carte retirée"
+
+msgid "wrong card"
+msgstr "pas sa carte"
+
 msgid "A file is missing"
 msgstr "Il manque un fichier"
 
