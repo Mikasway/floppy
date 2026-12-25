@@ -41,7 +41,7 @@ EOF
 }
 
 play() {
-	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB=1 AGS_SYNC="${SYNC:-true}" sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
+	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB="${LAB-1}" AGS_SYNC="${SYNC:-true}" sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
 		> "$TMP/out.log" 2>&1 || fail "psp.sh failed: $(cat "$TMP/out.log")"
 }
 
@@ -355,6 +355,27 @@ play
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN" 2>/dev/null)" = console ] || fail "a save a folder kept off the card was not tried again"
 [ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once the folder was gone and the save on the card"
 
+# A name on two lines is no save's, and is not read as two files. It stays where it is, and the
+# saves beside it come over.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/GOOD" "$VENDOR/PSP/SAVEDATA/TWO
+AWAY" "$TMP/away"
+echo good > "$VENDOR/PSP/SAVEDATA/GOOD/DATA.BIN"
+echo two > "$VENDOR/PSP/SAVEDATA/TWO
+AWAY/FILE"
+echo away > "$TMP/away/FILE"
+ln -s "$TMP/away" "$VENDOR/PSP/AWAY"
+play
+[ "$(cat "$TMP/away/FILE" 2>/dev/null)" = away ] || fail "a file that is not a save was taken off the console"
+[ ! -e "$CARD/Saves/PSP/AWAY" ] || fail "a file that is not a save reached the card"
+[ "$(cat "$VENDOR/PSP/SAVEDATA/TWO
+AWAY/FILE" 2>/dev/null)" = two ] || fail "a file with a name on two lines was touched"
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/GOOD/DATA.BIN" 2>/dev/null)" = good ] || fail "a name on two lines kept a save off the card"
+# It would never come over: waiting for it would bring back, each time, what the player deletes.
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a name on two lines keeps the console's saves coming back"
+grep -q "a name on two lines stays in $VENDOR/PSP" "$TMP/out.log" || fail "the log does not say a name on two lines was left"
+grep -q "tried again" "$TMP/out.log" && fail "the log says a name on two lines is tried again"
+
 # A card that fills up while a console save is copied to it: the piece written is not taken for the
 # save, which comes over whole once the card has room. mv is cut short too, as it copies from one
 # storage to another.
@@ -524,5 +545,39 @@ play
 	|| fail "no memory stick when the console's storage cannot be written: $(cat "$TMP/out.log")"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/ULES01367/DATA.BIN" 2>/dev/null)" = "/games/A Game.iso" ] \
 	|| fail "the save did not land in Saves/PSP when the console's storage cannot be written"
+
+# With SSH on, what brings WiFi back ended while the game ran and left its number to another program,
+# which is not to be stopped. Only root on Linux can choose the next number.
+setup
+mkdir -p "$CARD/Config/ssh"
+echo key > "$CARD/Config/ssh/authorized_keys"
+: > "$CARD/Config/wifi.conf"
+cat > "$CARD/System/slotlink.sh" <<EOF
+echo "\$1 \$2" >> "$TMP/calls"
+[ "\$2" != start ] || echo \$PPID > "$TMP/fell"
+exit 1
+EOF
+cat >> "$CARD/System/PPSSPP/PPSSPPSDL" <<EOF
+n=0
+until [ -s "$TMP/fell" ] || [ "\$n" -ge 50 ]; do n=\$((n + 1)); sleep 0.1; done
+fell=\$(cat "$TMP/fell"); next=/proc/sys/kernel/ns_last_pid
+[ -w "\$next" ] || exit 0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	sleep 0.1
+	echo \$((fell - 1)) > "\$next"
+	sleep 30 &
+	[ "\$!" != "\$fell" ] || { echo "\$!" > "$TMP/heir"; exit 0; }
+	kill "\$!"
+done
+EOF
+LAB=
+play
+unset LAB
+grep -qx "wifi stop" "$TMP/calls" || fail "the lab's WiFi was left on"
+if [ -s "$TMP/heir" ]; then
+	kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the lab"
+else
+	echo "psp: not checked here, it takes root on Linux: the number the lab left to another program"
+fi
 
 echo "psp: all passed"
