@@ -10,6 +10,7 @@ use slot_store::Platform;
 use super::api::{Api, ApiError, Cancel, Install, Outcome, Room};
 use super::card_alias;
 use super::platforms::{target, Target};
+use super::resume;
 use super::zip_list::{self, Refused};
 use crate::server::card_name;
 
@@ -17,7 +18,7 @@ pub const TEMP_DIR: &str = "Cache/romm";
 
 const CHUNK: usize = 64 * 1024;
 const CARD_FULL: &str = "Card is full";
-pub(super) const TOO_BIG: &str = "Game is too big";
+const TOO_BIG: &str = "Game is too big";
 const SAVE_FAILED: &str = "Could not save the game";
 const TOO_MANY_FILES: &str = "Too many files in one folder";
 const UNSUPPORTED_FILE: &str = "Unsupported file type";
@@ -34,16 +35,12 @@ pub struct Finished {
     pub platform: Option<Platform>,
 }
 
-impl Finished {
-    pub fn too_big(&self) -> bool {
-        self.outcome == Outcome::Failed(TOO_BIG.to_string())
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stopped {
     Cancelled,
     Offline,
+    /// The server answered, and the answer could not be read to its end.
+    Dropped,
     Transient,
     Lost(ApiError),
 }
@@ -66,11 +63,20 @@ pub fn free_space(path: &Path) -> u64 {
 }
 
 pub fn sweep(root: &Path) {
+    sweep_but(root, None);
+}
+
+/// Clears what downloads left, but for that of the request `keep`.
+pub(super) fn sweep_but(root: &Path, keep: Option<&str>) {
+    let keep = keep.map(temp_stem);
     let Ok(entries) = std::fs::read_dir(root.join(TEMP_DIR)) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        if keep.is_some() && path.file_stem().and_then(|s| s.to_str()) == keep.as_deref() {
+            continue;
+        }
         if path.is_dir() {
             let _ = std::fs::remove_dir_all(&path);
         } else {
@@ -90,6 +96,7 @@ fn failed(reason: &str) -> Result<Finished, Stopped> {
 fn stopped(error: ApiError) -> Result<Finished, Stopped> {
     match error {
         ApiError::Offline => Err(Stopped::Offline),
+        ApiError::Dropped => Err(Stopped::Dropped),
         ApiError::Server(_) | ApiError::Truncated => Err(Stopped::Transient),
         ApiError::Cancelled => Err(Stopped::Cancelled),
         ApiError::Write(_) => failed(CARD_FULL),
@@ -114,6 +121,15 @@ fn temp_stem(id: &str) -> String {
     } else {
         clean
     }
+}
+
+fn part_of(root: &Path, id: &str) -> PathBuf {
+    root.join(TEMP_DIR).join(format!("{}.part", temp_stem(id)))
+}
+
+/// How much of the game the request `id` asks for is kept for its next try.
+pub(super) fn kept_len(root: &Path, id: &str) -> u64 {
+    std::fs::metadata(part_of(root, id)).map_or(0, |m| m.len())
 }
 
 /// A PlayStation cue or m3u only names the files the game is in.
@@ -229,13 +245,11 @@ pub(super) fn in_the_way(
     }
 }
 
-struct Temps(Vec<PathBuf>);
+struct Temp(PathBuf);
 
-impl Drop for Temps {
+impl Drop for Temp {
     fn drop(&mut self) {
-        for path in &self.0 {
-            let _ = std::fs::remove_file(path);
-        }
+        let _ = std::fs::remove_file(&self.0);
     }
 }
 
@@ -245,6 +259,26 @@ pub fn install(
     req: &Install,
     cancel: &Cancel,
     free: fn(&Path) -> u64,
+) -> Result<Finished, Stopped> {
+    let part = part_of(root, &req.id);
+    let result = bring(root, api, req, cancel, free, &part);
+    match result {
+        // It is asked for again: the next try goes on from there.
+        Err(Stopped::Cancelled | Stopped::Offline | Stopped::Dropped | Stopped::Transient) => {
+            resume::forget_if_useless(&part)
+        }
+        Ok(_) | Err(Stopped::Lost(_)) => resume::forget(&part),
+    }
+    result
+}
+
+fn bring(
+    root: &Path,
+    api: &dyn Api,
+    req: &Install,
+    cancel: &Cancel,
+    free: fn(&Path) -> u64,
+    part: &Path,
 ) -> Result<Finished, Stopped> {
     if cancel.is_set() {
         return Err(Stopped::Cancelled);
@@ -292,16 +326,14 @@ pub fn install(
     if std::fs::create_dir_all(&temp_dir).is_err() {
         return failed(CARD_FULL);
     }
-    let stem = temp_stem(&req.id);
-    let part = temp_dir.join(format!("{stem}.part"));
-    let unpacked = temp_dir.join(format!("{stem}.rom"));
-    let _temps = Temps(vec![part.clone(), unpacked.clone()]);
+    let unpacked = part.with_extension("rom");
+    let _temp = Temp(unpacked.clone());
 
     let room = Room {
         max: target.max,
         free: &|| free(root),
     };
-    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, &room, cancel) {
+    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, part, &room, cancel) {
         return stopped(e);
     }
     if cancel.is_set() {
@@ -309,13 +341,13 @@ pub fn install(
     }
 
     let (source, final_name) = if packed {
-        let inner = match unpack(&part, &unpacked, target, &rom.fs_name, &room, cancel) {
+        let inner = match unpack(part, &unpacked, target, &rom.fs_name, &room, cancel) {
             Ok(inner) => inner,
             Err(result) => return result,
         };
         (unpacked.clone(), inner)
     } else {
-        (part.clone(), name)
+        (part.to_path_buf(), name)
     };
 
     // Before the last look at the folder: on a big game this takes a while.

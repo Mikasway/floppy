@@ -25,8 +25,11 @@ pub(super) fn is_anothers(root: &Path, platform: Platform, stem: &str) -> io::Re
         .clone()
         .filter_map(|ext| ext.get(..3).filter(|cut| *cut != ext));
     for ext in exts.chain(cut).chain(zip) {
-        if is_alias(&games, &format!("{stem}.{ext}"))? {
-            return Ok(true);
+        // A card that tells capitals apart answers to a short name in capitals only.
+        for ext in [ext, &ext.to_ascii_uppercase()] {
+            if is_alias(&games, &format!("{stem}.{ext}"))? {
+                return Ok(true);
+            }
         }
     }
     let saves = root.join("Saves");
@@ -148,6 +151,36 @@ mod tests {
         assert_eq!(answered, 2 * places(LONG).len(), "no short name to try");
     }
 
+    /// A folder made to tell capitals apart, as some mounts of a card do.
+    #[cfg(windows)]
+    #[test]
+    fn a_short_name_found_in_capitals_only_is_told() {
+        for (platform, ext, short) in [
+            (Platform::Snes, "sfc", "SFC"),
+            (Platform::Nes, "unif", "UNI"),
+        ] {
+            let card = tempfile::tempdir().unwrap();
+            let games = card.path().join("Games").join(platform.dir_name());
+            fs::create_dir_all(&games).unwrap();
+            let set = std::process::Command::new("fsutil")
+                .args(["file", "setCaseSensitiveInfo"])
+                .arg(&games)
+                .arg("enable")
+                .output()
+                .unwrap();
+            assert!(set.status.success(), "{set:?}");
+            fs::write(games.join(format!("{LONG}.{ext}")), b"mine").unwrap();
+            assert!(games.join(format!("POKEMO~1.{short}")).exists());
+            let small = short.to_ascii_lowercase();
+            assert!(!games.join(format!("POKEMO~1.{small}")).exists());
+            assert!(
+                is_anothers(card.path(), platform, "POKEMO~1").unwrap(),
+                "{ext}"
+            );
+            assert!(!is_anothers(card.path(), platform, LONG).unwrap(), "{ext}");
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_folder_found_without_its_last_dot_or_space_is_told() {
@@ -175,6 +208,7 @@ mod tests {
         // A short name in capitals, extension and all, and cut to three letters.
         for (platform, ext, short, sent) in [
             (Platform::Snes, "smc", "SMC", "SMC"),
+            (Platform::Snes, "sfc", "SFC", "smc"),
             (Platform::Nes, "unif", "UNI", "nes"),
         ] {
             let card = tempfile::tempdir_in(&parent).unwrap();
