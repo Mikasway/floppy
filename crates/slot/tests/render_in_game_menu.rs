@@ -278,20 +278,15 @@ fn the_controls_page_renders() {
     run_for(&mut f, &mut input, 4.0);
     tap(&mut f, &mut input, Btn::Menu);
     run_for(&mut f, &mut input, 0.5);
-    common::reach(
-        &mut f,
-        QuickRow::Settings,
-        |f| f.app().in_game_menu(),
-        |f| tap(f, &mut input, Btn::Down),
-    );
-    tap(&mut f, &mut input, Btn::A);
-    common::reach(
-        &mut f,
-        QuickRow::PlayControls,
-        |f| f.app().in_game_menu(),
-        |f| tap(f, &mut input, Btn::Down),
-    );
-    tap(&mut f, &mut input, Btn::A);
+    for step in [QuickRow::More, QuickRow::Settings, QuickRow::PlayControls] {
+        common::reach(
+            &mut f,
+            step,
+            |f| f.app().in_game_menu(),
+            |f| tap(f, &mut input, Btn::Down),
+        );
+        tap(&mut f, &mut input, Btn::A);
+    }
     run_for(&mut f, &mut input, 0.3);
     assert_eq!(f.app().in_game_menu(), Some(QuickRow::GameUp));
     composed(&mut f, &mut c, "controls");
