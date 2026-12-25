@@ -28,6 +28,8 @@ pub mod build_info;
 pub mod cable;
 pub mod card_log;
 pub mod cart_faces;
+#[cfg(test)]
+mod cart_workers_tests;
 pub mod core;
 pub mod core_picker;
 pub mod cpu_boost;

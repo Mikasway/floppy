@@ -200,7 +200,10 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
             }
         };
         slot_store::header_index::verify(&cart.rom);
-        let face = cart_face_with(&cart, label_art(root, &cart));
+        let art = label_art(root, &cart);
+        #[cfg(test)]
+        crate::cart_workers_tests::meanwhile(&cart);
+        let face = cart_face_with(&cart, art);
         let interior = match cart.platform {
             Platform::Port => Some(case_inside(&cart, &face, cd_print(root, &cart))),
             _ => shows_interior(&cart).then(|| cart_interior(&cart)),
