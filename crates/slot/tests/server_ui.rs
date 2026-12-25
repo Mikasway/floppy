@@ -321,6 +321,210 @@ fn a_reload_that_fails_after_a_sync_empties_no_list() {
     assert_eq!(on_card(&d, "finished.txt"), TWO_GAMES);
 }
 
+// ------------------------------------- what the player set for one game, after the page
+
+const RENAME: (&str, &str) = ("POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba", "");
+const MOVE: (&str, &str) = ("PATCH /api/roms/GBA/Emerald.gba", "{\"to\":\"GBA/Zeta.gba\"}");
+const PURGE: (&str, &str) = ("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba", "");
+
+/// Whether the game wears what was set for Emerald, as the app or its next launch sees it.
+type Wears = fn(&TempDir, &mut App, &str) -> bool;
+
+/// One setting of Emerald's: its file, what is in it, and how it shows.
+type Setting = (&'static str, &'static str, Wears);
+
+const HIDDEN: Setting = ("visibility.txt", "game=gba/Emerald\n", |_, a, stem| {
+    a.carts().all(|c| c.stem != stem)
+});
+const FILTER: Setting = ("game_screen.json", r#"{"GBA":{"Emerald":["dot",""]}}"#, |_, a, stem| {
+    let own = filter_on(a, stem);
+    own != filter_on(a, "Fusion")
+});
+const CORE: Setting = ("selected_core.txt", "GBA/Emerald = gpsp\n", |d, _, stem| {
+    let mgba = slot_store::Core::Mgba;
+    slot_store::core_for_platform(d.path(), stem, Platform::Gba, mgba) == slot_store::Core::Gpsp
+});
+const STRETCHED: Setting = ("video_mode.txt", "Emerald = stretch\n", |d, _, stem| {
+    slot::video_mode::video_mode_for(d.path(), stem) == slot::video_mode::VideoMode::Stretch
+});
+
+/// The filter the menu shows for that game, picked on the shelf.
+fn filter_on(a: &mut App, stem: &str) -> Option<slot_ui::QuickValue> {
+    for _ in 0..4 {
+        if !matches!(a.phase(), Phase::Shelf) {
+            press(a, Btn::B);
+        }
+    }
+    for _ in 0..4 {
+        if a.selected_stem() == Some(stem) {
+            return a.quick_value(QuickRow::GameFilter);
+        }
+        press(a, Btn::Right);
+    }
+    panic!("{stem} is not on the shelf");
+}
+
+fn boot(d: &TempDir) -> App {
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    a
+}
+
+/// Emerald has that setting, the page does `line`: whether `stem` wears it once the page is
+/// closed, then after a new boot, and what is left in the file.
+fn worn_after(
+    (file, text, wears): Setting,
+    (line, body): (&str, &str),
+    stem: &str,
+) -> (bool, bool, String) {
+    let (d, a) = on_shelf();
+    drop(a);
+    std::fs::write(d.path().join("Config").join(file), text).unwrap();
+    let mut a = boot(&d);
+    assert!(wears(&d, &mut a, "Emerald"), "the setting is not on before the page opens");
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let answer = ask(&mut a, line, body.as_bytes());
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    let rom = d.path().join("Games/GBA").join(format!("{stem}.gba"));
+    if !rom.exists() {
+        // Another game, sent under the name of the one that was deleted.
+        std::fs::write(rom, vec![0u8; 0x100]).unwrap();
+    }
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    let closed = wears(&d, &mut a, stem);
+    drop(a);
+    let booted = wears(&d, &mut boot(&d), stem);
+    let left = on_card(&d, file);
+    std::fs::remove_file(d.path().join("Config").join(file)).unwrap();
+    assert!(!wears(&d, &mut boot(&d), stem), "{stem} wears it with no line in {file}");
+    (closed, booted, left)
+}
+
+fn follows(setting: Setting, change: (&str, &str), expected: &str) {
+    let (closed, booted, left) = worn_after(setting, change, "Zeta");
+    assert!(closed && booted, "{expected} (closed {closed}, booted {booted}, card {left:?})");
+}
+
+fn goes_away(setting: Setting, expected: &str) {
+    let (closed, booted, left) = worn_after(setting, PURGE, "Emerald");
+    let clean = !closed && !booted && !left.contains("Emerald");
+    assert!(clean, "{expected} (closed {closed}, booted {booted}, card {left:?})");
+}
+
+#[test]
+fn renamed_a_hidden_game_stays_hidden_from_a_child() {
+    let (d, a) = on_shelf();
+    drop(a);
+    let mut state = slot_store::read_slot_state(d.path());
+    state.kid_mode = slot_store::KidMode::Shelves;
+    write_slot_state(d.path(), &state).unwrap();
+    std::fs::write(d.path().join("Config/visibility.txt"), HIDDEN.1).unwrap();
+    let mut a = boot(&d);
+    assert!(a.kid_locked());
+    assert!(a.carts().all(|c| c.stem != "Emerald"));
+    a.unlock_kid_mode();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let answer = ask(&mut a, RENAME.0, &[]);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    drop(a);
+    let a = boot(&d);
+    assert!(a.kid_locked());
+    let seen: Vec<&str> = a.carts().map(|c| c.stem.as_str()).collect();
+    assert!(!seen.contains(&"Zeta"), "a hidden game renamed stays hidden in kid mode: {seen:?}");
+}
+
+#[test]
+fn renamed_a_hidden_game_stays_hidden() {
+    follows(HIDDEN, RENAME, "a hidden game renamed by the page stays hidden");
+}
+
+#[test]
+fn renamed_a_game_keeps_its_filter() {
+    follows(FILTER, RENAME, "a game renamed by the page keeps its own filter");
+}
+
+#[test]
+fn renamed_a_game_keeps_its_core() {
+    follows(CORE, RENAME, "a game renamed by the page keeps the core picked for it");
+}
+
+#[test]
+fn renamed_a_game_keeps_its_picture() {
+    follows(STRETCHED, RENAME, "a game renamed by the page keeps its stretched picture");
+}
+
+#[test]
+fn moved_a_hidden_game_stays_hidden() {
+    follows(HIDDEN, MOVE, "a hidden game renamed among the files stays hidden");
+}
+
+#[test]
+fn moved_a_game_keeps_its_filter() {
+    follows(FILTER, MOVE, "a game renamed among the files keeps its own filter");
+}
+
+#[test]
+fn moved_a_game_keeps_its_core() {
+    follows(CORE, MOVE, "a game renamed among the files keeps the core picked for it");
+}
+
+#[test]
+fn moved_a_game_keeps_its_picture() {
+    follows(STRETCHED, MOVE, "a game renamed among the files keeps its stretched picture");
+}
+
+#[test]
+fn purged_a_hidden_game_does_not_hide_the_next_of_its_name() {
+    goes_away(HIDDEN, "a new game shows, though a deleted one of that name was hidden");
+}
+
+#[test]
+fn purged_a_game_leaves_no_filter_to_the_next_of_its_name() {
+    goes_away(FILTER, "a new game does not take the filter of a deleted one of that name");
+}
+
+#[test]
+fn purged_a_game_leaves_no_core_to_the_next_of_its_name() {
+    goes_away(CORE, "a new game does not take the core of a deleted one of that name");
+}
+
+#[test]
+fn purged_a_game_leaves_no_picture_to_the_next_of_its_name() {
+    goes_away(STRETCHED, "a new game does not take the picture of a deleted one of that name");
+}
+
+/// While the page is open, the file is damaged: what memory holds of it stays.
+fn outlives_a_damaged_file((file, text, wears): Setting) {
+    let (d, a) = on_shelf();
+    drop(a);
+    let path = d.path().join("Config").join(file);
+    std::fs::write(&path, text).unwrap();
+    let mut a = boot(&d);
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    std::fs::write(&path, b"{\xff").unwrap();
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    assert!(wears(&d, &mut a, "Emerald"), "{file} does not read: what was set is forgotten");
+}
+
+#[test]
+fn hidden_games_outlive_a_damaged_file() {
+    outlives_a_damaged_file(HIDDEN);
+}
+
+#[test]
+fn filters_outlive_a_damaged_file() {
+    outlives_a_damaged_file(FILTER);
+}
+
 #[test]
 fn nothing_overwrites_the_servers_edits_during_a_session() {
     let (d, mut a) = on_shelf();
