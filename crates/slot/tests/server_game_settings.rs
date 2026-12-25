@@ -586,6 +586,28 @@ fn an_empty_folder_of_screenshots_does_not_count() {
     }
 }
 
+/// No folder may have such a name, and this game asks for none.
+#[test]
+fn a_game_without_screenshots_takes_a_name_with_a_dot_at_its_end() {
+    let (d, server) = start();
+    let ask = ("POST", "/api/games/GBA/0/rename?name=Zeta..gba&rom=Alpha.gba");
+    assert_eq!(call(server.port(), ask, ""), 200);
+    server.stop();
+    assert!(d.path().join("Games/GBA/Zeta..gba").is_file());
+}
+
+/// One accented name may be written two ways: it is one shell, and one line.
+#[test]
+fn a_shell_is_not_kept_twice_under_one_name() {
+    let (d, server) = start();
+    put(d.path(), "Games/GBA/Cafe\u{301}.gba", b"rom");
+    put(d.path(), "Config/cart_shell.txt", "Cafe\u{301} = auto\n".as_bytes());
+    let ask = ("PATCH", "/api/roms/GBA/Cafe%CC%81.gba");
+    assert_eq!(call(server.port(), ask, "{\"to\":\"GBA/Caf\u{e9}.gba\"}"), 200);
+    server.stop();
+    assert_eq!(read(d.path(), "Config/cart_shell.txt"), "Caf\u{e9} = auto\n");
+}
+
 /// What an old game left under that name on the other console is not for the one that comes.
 #[test]
 fn a_game_moved_to_another_console_does_not_take_what_an_old_one_left() {

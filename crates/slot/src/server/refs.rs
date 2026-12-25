@@ -90,7 +90,7 @@ fn rekey(
     let Some((old, value)) = found.first() else {
         return;
     };
-    let stays = to != Some(old.as_str()) && users(old) > 0;
+    let stays = !to.is_some_and(matches) && users(old) > 0;
     // In one pass, however many ways the name is written: other writers may be waiting.
     let mut out: String = text
         .lines()

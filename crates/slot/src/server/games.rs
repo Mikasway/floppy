@@ -649,9 +649,9 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
         plan.push((at(root, &[folder, tag, &old])?, at(root, &[folder, tag, &new])?));
     }
     let shots = root.join(SCREENSHOTS_DIR).join(tag).join(&cart.stem);
-    let shots_to = at(root, &[SCREENSHOTS_DIR, tag, &new_stem])?;
+    let shots_to = at(root, &[SCREENSHOTS_DIR, tag, &new_stem]);
     if holds_something(&shots) && !game_of(cart).has_twin(root) {
-        plan.push((shots, shots_to.clone()));
+        plan.push((shots, shots_to.clone()?));
     }
     let guide = index.guide(&cart.stem);
     let guide_to = match guide {
@@ -673,7 +673,7 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     }
     for (from, to) in &plan {
         // The folder of the pictures stays when the last one goes.
-        let empty = *to == shots_to && to.is_dir() && !holds_something(to);
+        let empty = shots_to.as_ref() == Ok(to) && to.is_dir() && !holds_something(to);
         if fs::symlink_metadata(to).is_ok() && !same_inode(from, to) && !empty {
             return Err(Refused::new(
                 409,
@@ -685,7 +685,7 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     let hidden_first =
         game_settings::hide_first(root, game_of(cart), new_game).map_err(not_kept)?;
     // Only goes when it is empty.
-    let _ = fs::remove_dir(&shots_to);
+    let _ = shots_to.map(fs::remove_dir);
     let mut done: Vec<&(PathBuf, PathBuf)> = Vec::new();
     for step in &plan {
         if let Err(e) = super::move_path(&step.0, &step.1) {
