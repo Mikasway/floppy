@@ -881,3 +881,28 @@ fn a_folder_of_the_card_not_made_yet_is_empty_not_refused() {
     assert_eq!(status, 200, "{body}");
     assert!(names_in(&body).is_empty());
 }
+
+/// Another writer looked, saw no save, and is about to put one: the move waits for it, then
+/// finds the name taken.
+#[test]
+fn a_move_waits_for_a_save_being_written() {
+    let (d, server) = start();
+    let dir = d.path().join("Saves/GBA");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("Old.sav"), b"moved").unwrap();
+    let port = server.port();
+    let writing = slot::save_backup::exclusive();
+    let asked = std::thread::spawn(move || {
+        let to = br#"{"to":"Saves/GBA/Alpha.sav"}"#;
+        call(port, "PATCH", "/api/fs/card/Saves/GBA/Old.sav", to).0
+    });
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let came = dir.join("Alpha.sav").exists();
+    std::fs::write(dir.join("Alpha.sav"), b"written").unwrap();
+    drop(writing);
+    assert!(!came, "moved while another was writing");
+    assert_eq!(asked.join().unwrap(), 409);
+    assert_eq!(std::fs::read(dir.join("Alpha.sav")).unwrap(), b"written");
+    assert_eq!(std::fs::read(dir.join("Old.sav")).unwrap(), b"moved");
+    server.stop();
+}

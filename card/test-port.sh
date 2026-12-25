@@ -181,7 +181,7 @@ EOF
 play() {
 	SLOT_RUN="$TMP/run" AGS_PSY="$TMP/bat" AGS_AMIXER="$TMP/bin/amixer" AGS_SYNC="$TMP/bin/sync" \
 		AGS_RMMOD="$TMP/bin/rmmod" AGS_POWEROFF="$TMP/bin/poweroff" AGS_SLEEP="$TMP/bin/sleep1" AGS_LOADER=sh \
-		AGS_NO_LAB=1 AGS_ASOUND="$TMP/asound.conf" SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
+		AGS_NO_LAB="${LAB-1}" AGS_ASOUND="$TMP/asound.conf" SLOT_GAME_FILTER="${VOLUME-55}" sh "$CARD/System/external/port.sh" "$PORT" > "$TMP/out.log" 2>&1
 }
 
 mixer_is() { [ "$(cat "$TMP/mixer")" = "$1" ] || fail "$2: the mixer is at $(cat "$TMP/mixer")"; }
@@ -280,9 +280,7 @@ mixer_is 63 "after the volume keys fell"
 
 # One that fell while the game ran left its number to another program, which is not to be stopped.
 # Only root on Linux can choose the next number: elsewhere there is nothing to see.
-setup
-keys "echo \$\$ > \"$TMP/fell\"; exit 1"
-game 'n=0
+heir='n=0
 until [ -s "'"$TMP"'/fell" ] || [ "$n" -ge 50 ]; do n=$((n + 1)); sleep 0.1; done
 fell=$(cat "'"$TMP"'/fell"); next=/proc/sys/kernel/ns_last_pid
 [ -w "$next" ] || exit 0
@@ -293,11 +291,162 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 	[ "$!" != "$fell" ] || { echo "$!" > "'"$TMP"'/heir"; exit 0; }
 	kill "$!"
 done'
-rm -f "$TMP/heir"
-play || fail "a game whose volume keys fell"
-if [ -s "$TMP/heir" ]; then
-	kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the volume keys"
+# SSH is on, and the lab ends at once: what brings WiFi back leaves the number of its caller.
+lab() {
+	LAB=
+	mkdir -p "$CARD/Config/ssh"
+	echo key > "$CARD/Config/ssh/authorized_keys"
+	: > "$CARD/Config/wifi.conf"
+	cat > "$CARD/System/slotlink.sh" <<EOF
+echo "\$1 \$2" >> "$TMP/calls"
+[ "\$2" != start ] || echo \$PPID > "$TMP/fell"
+exit 1
+EOF
+}
+for who in "the volume keys" gptokeyb "the lab"; do
+	setup
+	rm -f "$TMP/fell" "$TMP/heir"
+	fall="echo \$\$ > \"$TMP/fell\"; exit 1"
+	case "$who" in
+	gptokeyb) echo "$fall" > "$GAME/gptokeyb" ;;
+	"the lab") lab ;;
+	*) keys "$fall" ;;
+	esac
+	game "$heir"
+	play || fail "a game that lost $who"
+	unset LAB
+	[ "$who" != "the lab" ] || grep -qx "wifi stop" "$TMP/calls" || fail "the lab's WiFi was left on"
+	if [ -s "$TMP/heir" ]; then
+		kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for $who"
+	else
+		echo "port: not checked here, it takes root on Linux: the number $who left to another program"
+	fi
+done
+
+# The game ends once this script was told to stop, by itself while the settings go to the card or
+# later on being told: its number may be another program's before the script looks at it again. What
+# compares the settings, or what the script sleeps with, ends the game and has its number taken.
+mkdir -p "$TMP/slow"
+for when in "by itself" "when told"; do
+	setup
+	rm -f "$TMP/port.pid" "$TMP/game.pid" "$TMP/pad.args" "$TMP/fell" "$TMP/heir" "$TMP/slow/"*
+	case "$when" in
+	"by itself")
+		game 'exec sleep 60'
+		tool="$TMP/slow/cmp" end='kill -9 "$(cat "$TMP/fell")"' real="$(command -v cmp)"
+		;;
+	*)
+		game "trap : TERM; until [ -e \"$TMP/slow/end\" ]; do sleep 0.1; done"
+		tool="$TMP/bin/sleep1" end=': > "$TMP/slow/end"' real="sleep 1 #"
+		;;
+	esac
+	cat > "$tool" <<EOF
+#!/bin/sh
+TMP="$TMP"
+if [ "\$PPID" = "\$(cat "$TMP/port.pid")" ] && [ ! -e "$TMP/fell" ]; then
+	cp "$TMP/game.pid" "$TMP/fell"
+	$end
+	(
+$heir
+	)
 fi
+exec $real "\$@"
+EOF
+	chmod +x "$tool"
+	(
+		PATH="$TMP/slow:$PATH"
+		play
+	) &
+	shell=$!
+	n=0
+	until [ -s "$TMP/port.pid" ] && [ -s "$TMP/game.pid" ] && [ -s "$TMP/pad.args" ]; do
+		n=$((n + 1))
+		[ "$n" -lt 100 ] || fail "the game to end $when never started"
+		sleep 0.1
+	done
+	sleep 0.5
+	kill "$(cat "$TMP/port.pid")"
+	wait "$shell" && fail "an interrupted game that ended $when passed for one that ended well"
+	[ -s "$TMP/fell" ] || fail "the game did not end $when"
+	if [ -s "$TMP/heir" ]; then
+		kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the game that ended $when"
+	else
+		echo "port: not checked here, it takes root on Linux: the number a game that ended $when left to another program"
+	fi
+done
+
+# With SSH on, a game may end while WiFi is on its way: it is not left to come up beside slot.
+radio() {
+	lab
+	rm -rf "$TMP/radio" "$TMP/game.pid"
+	mkdir -p "$TMP/radio/net" "$TMP/radio/ctrl" "$TMP/radio/run"
+	cp "$HERE/System/slotlink.sh" "$CARD/System/"
+	# It is at work until three seconds after the end of the game, which may start after it.
+	supplicant "n=0; until [ -s \"$TMP/game.pid\" ] || [ \"\$n\" -ge 100 ]; do n=\$((n + 1)); sleep 0.1; done; n=0
+while kill -0 \"\$(cat \"$TMP/game.pid\")\" 2> /dev/null && [ \"\$n\" -lt 100 ]; do n=\$((n + 1)); sleep 0.1; done
+sleep 3
+: > \"$TMP/radio/up\"
+: > \"$TMP/radio/ctrl/wlan0\"
+: > \"$TMP/radio/joined\""
+	cat > "$TMP/radio/cli" <<EOF
+#!/bin/sh
+[ "\$5" != ping ] || echo PONG
+[ "\$5" = terminate ] || exit 0
+[ -e "$TMP/radio/ctrl/wlan0" ] && rm -f "$TMP/radio/ctrl/wlan0" "$TMP/radio/up"
+EOF
+	chmod +x "$TMP/radio/cli"
+	export AGS_NET_SYS="$TMP/radio/net" AGS_RUN="$TMP/radio/run" AGS_CTRL_DIR="$TMP/radio/ctrl" AGS_UDHCPC=true \
+		AGS_WPA_SUPPLICANT="$TMP/radio/supplicant" AGS_WPA_CLI="$TMP/radio/cli" AGS_IP=true AGS_RFKILL=true
+}
+supplicant() {
+	printf '#!/bin/sh\n: > "%s"\n%s\n' "$TMP/radio/asked" "$1" > "$TMP/radio/supplicant"
+	chmod +x "$TMP/radio/supplicant"
+}
+# Waits for a file, ten seconds at most.
+come='n=0; until [ -e "$file" ] || [ "$n" -ge 100 ]; do n=$((n + 1)); sleep 0.1; done'
+setup
+radio
+game 'sleep 1'
+play || fail "a game that ended before wlan0 was there"
+# The console's WiFi shows up once the game is over: nothing is left waiting for it.
+mkdir "$TMP/radio/net/wlan0"
+sleep 3
+[ ! -e "$TMP/radio/asked" ] || fail "WiFi came up after a game that ended before wlan0 was there"
+setup
+radio
+mkdir "$TMP/radio/net/wlan0"
+game "file=\"$TMP/radio/asked\"; $come"
+play || fail "a game that ended while WiFi was joining"
+file="$TMP/radio/joined"
+eval "$come"
+[ -e "$file" ] || fail "the lab never asked for WiFi"
+[ ! -e "$TMP/radio/up" ] || fail "WiFi stayed up after a game that ended while it was joining"
+
+# What brings WiFi up may never answer: the way back to slot does not wait for it.
+setup
+radio
+mkdir "$TMP/radio/net/wlan0"
+supplicant 'exec sleep 40'
+game "file=\"$TMP/radio/asked\"; $come"
+begun=$(date +%s)
+play || fail "a game that ended while WiFi did not answer"
+took=$(($(date +%s) - begun))
+[ -e "$TMP/radio/asked" ] || fail "the lab never asked for WiFi that does not answer"
+[ "$took" -lt 25 ] || fail "back after ${took}s: it waited for WiFi that does not answer"
+
+# The game ends while an address is asked for, and nothing says yet who asks: it is stopped too.
+setup
+radio
+mkdir "$TMP/radio/net/wlan0"
+supplicant ": > \"$TMP/radio/ctrl/wlan0\""
+printf '#!/bin/sh\necho $$ > "%s"\nexec sleep 60\n' "$TMP/radio/dhcp.pid" > "$TMP/radio/dhcp"
+chmod +x "$TMP/radio/dhcp"
+AGS_UDHCPC="$TMP/radio/dhcp"
+game "file=\"$TMP/radio/dhcp.pid\"; $come"
+play || fail "a game that ended while an address was asked for"
+[ -s "$TMP/radio/dhcp.pid" ] || fail "no address was asked for"
+! kill -0 "$(cat "$TMP/radio/dhcp.pid")" 2> /dev/null || fail "an address is still asked for after the game"
+unset LAB AGS_NET_SYS AGS_RUN AGS_CTRL_DIR AGS_UDHCPC AGS_WPA_SUPPLICANT AGS_WPA_CLI AGS_IP AGS_RFKILL
 
 # An older slot would take the option for a normal start and put the shelf over the game.
 setup
@@ -325,7 +474,18 @@ play || fail "a game with files sent to Saves"
 	|| fail "a file of the player's was removed"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "the settings did not come back to Saves"
 
+# Nor does it find what the game before it left in its home.
+setup
+mkdir -p "$TMP/run/slot-port/home/.config"
+echo left > "$TMP/run/slot-port/home/.config/left"
+echo 63 > "$TMP/run/slot-port/mixer"
+game "(cd \"\$HOME\" && find . -type f) > \"$TMP/seen\""
+play || fail "a game after another"
+[ "$(cat "$TMP/seen")" = ./.asoundrc ] || fail "the game was left another's files: $(cat "$TMP/seen")"
+
 # Settings the game left empty do not take the place of the player's.
+setup
+play || fail "a game before the one that empties its settings"
 game ': > "$XDG_DATA_HOME/blobby/config.xml"'
 play || fail "a game that emptied its settings"
 [ "$(cat "$SAVES/blobby/config.xml")" = mine ] || fail "empty settings took the place of the player's"

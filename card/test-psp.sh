@@ -41,13 +41,14 @@ EOF
 }
 
 play() {
-	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_NO_LAB=1 AGS_SYNC="${SYNC:-true}" sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
+	AGS_PPSSPP_STICK="$VENDOR" AGS_PPSSPP_XDG="$XDGH" AGS_UDEV_DATA="$TMP/udev" AGS_NO_LAB="${LAB-1}" AGS_SYNC="${SYNC:-true}" sh "$CARD/System/external/psp.sh" "/games/A Game.iso" \
 		> "$TMP/out.log" 2>&1 || fail "psp.sh failed: $(cat "$TMP/out.log")"
 }
 
 setup
 play
 [ -L "$XDGH/ppsspp/PSP" ] || fail "the memory stick was not pointed at the card"
+[ -e /run/udev/control ] || [ -d "$TMP/udev" ] || fail "the console's own input entries were written, not the test's"
 grep -qx shipped "$TMP/read.ini" || fail "PPSSPP did not read the settings shipped on the card"
 grep -qx "PauseMenuExitsEmulator = True" "$TMP/read.ini" || fail "PPSSPP's menu does not quit back to slot"
 grep -qx '0' "$TMP/pause-menu" || fail "the lab pause menu was enabled by default"
@@ -355,6 +356,27 @@ play
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/FOLDER/DATA.BIN" 2>/dev/null)" = console ] || fail "a save a folder kept off the card was not tried again"
 [ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "no marker once the folder was gone and the save on the card"
 
+# A name on two lines is no save's, and is not read as two files. It stays where it is, and the
+# saves beside it come over.
+setup
+mkdir -p "$VENDOR/PSP/SAVEDATA/GOOD" "$VENDOR/PSP/SAVEDATA/TWO
+AWAY" "$TMP/away"
+echo good > "$VENDOR/PSP/SAVEDATA/GOOD/DATA.BIN"
+echo two > "$VENDOR/PSP/SAVEDATA/TWO
+AWAY/FILE"
+echo away > "$TMP/away/FILE"
+ln -s "$TMP/away" "$VENDOR/PSP/AWAY"
+play
+[ "$(cat "$TMP/away/FILE" 2>/dev/null)" = away ] || fail "a file that is not a save was taken off the console"
+[ ! -e "$CARD/Saves/PSP/AWAY" ] || fail "a file that is not a save reached the card"
+[ "$(cat "$VENDOR/PSP/SAVEDATA/TWO
+AWAY/FILE" 2>/dev/null)" = two ] || fail "a file with a name on two lines was touched"
+[ "$(cat "$CARD/Saves/PSP/SAVEDATA/GOOD/DATA.BIN" 2>/dev/null)" = good ] || fail "a name on two lines kept a save off the card"
+# It would never come over: waiting for it would bring back, each time, what the player deletes.
+[ -f "$CARD/Saves/PSP/SYSTEM/vendor-merged" ] || fail "a name on two lines keeps the console's saves coming back"
+grep -q "a name on two lines stays in $VENDOR/PSP" "$TMP/out.log" || fail "the log does not say a name on two lines was left"
+grep -q "tried again" "$TMP/out.log" && fail "the log says a name on two lines is tried again"
+
 # A card that fills up while a console save is copied to it: the piece written is not taken for the
 # save, which comes over whole once the card has room. mv is cut short too, as it copies from one
 # storage to another.
@@ -524,5 +546,113 @@ play
 	|| fail "no memory stick when the console's storage cannot be written: $(cat "$TMP/out.log")"
 [ "$(cat "$CARD/Saves/PSP/SAVEDATA/ULES01367/DATA.BIN" 2>/dev/null)" = "/games/A Game.iso" ] \
 	|| fail "the save did not land in Saves/PSP when the console's storage cannot be written"
+
+# With SSH on, what brings WiFi back ended while the game ran and left its number to another program,
+# which is not to be stopped. Only root on Linux can choose the next number.
+setup
+mkdir -p "$CARD/Config/ssh"
+echo key > "$CARD/Config/ssh/authorized_keys"
+: > "$CARD/Config/wifi.conf"
+cat > "$CARD/System/slotlink.sh" <<EOF
+echo "\$1 \$2" >> "$TMP/calls"
+[ "\$2" != start ] || echo \$PPID > "$TMP/fell"
+exit 1
+EOF
+cat >> "$CARD/System/PPSSPP/PPSSPPSDL" <<EOF
+n=0
+until [ -s "$TMP/fell" ] || [ "\$n" -ge 50 ]; do n=\$((n + 1)); sleep 0.1; done
+fell=\$(cat "$TMP/fell"); next=/proc/sys/kernel/ns_last_pid
+[ -w "\$next" ] || exit 0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	sleep 0.1
+	echo \$((fell - 1)) > "\$next"
+	sleep 30 &
+	[ "\$!" != "\$fell" ] || { echo "\$!" > "$TMP/heir"; exit 0; }
+	kill "\$!"
+done
+EOF
+LAB=
+play
+unset LAB
+grep -qx "wifi stop" "$TMP/calls" || fail "the lab's WiFi was left on"
+if [ -s "$TMP/heir" ]; then
+	kill "$(cat "$TMP/heir")" 2> /dev/null || fail "another program was stopped for the lab"
+else
+	echo "psp: not checked here, it takes root on Linux: the number the lab left to another program"
+fi
+
+# With SSH on, a game may end while WiFi is on its way: it is not left to come up beside slot.
+radio() {
+	setup
+	mkdir -p "$CARD/Config/ssh"
+	echo key > "$CARD/Config/ssh/authorized_keys"
+	: > "$CARD/Config/wifi.conf"
+	rm -rf "$TMP/radio" "$TMP/game.pid"
+	mkdir -p "$TMP/radio/net" "$TMP/radio/ctrl" "$TMP/radio/run"
+	cp "$HERE/System/slotlink.sh" "$CARD/System/"
+	# It is at work until three seconds after the end of the game, which may start after it.
+	supplicant "n=0; until [ -s \"$TMP/game.pid\" ] || [ \"\$n\" -ge 100 ]; do n=\$((n + 1)); sleep 0.1; done; n=0
+while kill -0 \"\$(cat \"$TMP/game.pid\")\" 2> /dev/null && [ \"\$n\" -lt 100 ]; do n=\$((n + 1)); sleep 0.1; done
+sleep 3
+: > \"$TMP/radio/up\"
+: > \"$TMP/radio/ctrl/wlan0\"
+: > \"$TMP/radio/joined\""
+	cat > "$TMP/radio/cli" <<EOF
+#!/bin/sh
+[ "\$5" != ping ] || echo PONG
+[ "\$5" = terminate ] || exit 0
+[ -e "$TMP/radio/ctrl/wlan0" ] && rm -f "$TMP/radio/ctrl/wlan0" "$TMP/radio/up"
+EOF
+	chmod +x "$TMP/radio/cli"
+	export AGS_NET_SYS="$TMP/radio/net" AGS_RUN="$TMP/radio/run" AGS_CTRL_DIR="$TMP/radio/ctrl" AGS_UDHCPC=true \
+		AGS_WPA_SUPPLICANT="$TMP/radio/supplicant" AGS_WPA_CLI="$TMP/radio/cli" AGS_IP=true AGS_RFKILL=true
+}
+supplicant() {
+	printf '#!/bin/sh\n: > "%s"\n%s\n' "$TMP/radio/asked" "$1" > "$TMP/radio/supplicant"
+	chmod +x "$TMP/radio/supplicant"
+}
+# Waits for a file, ten seconds at most.
+come='n=0; until [ -e "$file" ] || [ "$n" -ge 100 ]; do n=$((n + 1)); sleep 0.1; done'
+game() { printf 'echo $$ > "%s"\n%s\n' "$TMP/game.pid" "$1" >> "$CARD/System/PPSSPP/PPSSPPSDL"; }
+LAB=
+radio
+game 'sleep 1'
+play
+# The console's WiFi shows up once the game is over: nothing is left waiting for it.
+mkdir "$TMP/radio/net/wlan0"
+sleep 3
+[ ! -e "$TMP/radio/asked" ] || fail "WiFi came up after a game that ended before wlan0 was there"
+radio
+mkdir "$TMP/radio/net/wlan0"
+game "file=\"$TMP/radio/asked\"; $come"
+play
+file="$TMP/radio/joined"
+eval "$come"
+[ -e "$file" ] || fail "the lab never asked for WiFi"
+[ ! -e "$TMP/radio/up" ] || fail "WiFi stayed up after a game that ended while it was joining"
+
+# What brings WiFi up may never answer: the way back to slot does not wait for it.
+radio
+mkdir "$TMP/radio/net/wlan0"
+supplicant 'exec sleep 40'
+game "file=\"$TMP/radio/asked\"; $come"
+begun=$(date +%s)
+play
+took=$(($(date +%s) - begun))
+[ -e "$TMP/radio/asked" ] || fail "the lab never asked for WiFi that does not answer"
+[ "$took" -lt 25 ] || fail "back after ${took}s: it waited for WiFi that does not answer"
+
+# The game ends while an address is asked for, and nothing says yet who asks: it is stopped too.
+radio
+mkdir "$TMP/radio/net/wlan0"
+supplicant ": > \"$TMP/radio/ctrl/wlan0\""
+printf '#!/bin/sh\necho $$ > "%s"\nexec sleep 60\n' "$TMP/radio/dhcp.pid" > "$TMP/radio/dhcp"
+chmod +x "$TMP/radio/dhcp"
+AGS_UDHCPC="$TMP/radio/dhcp"
+game "file=\"$TMP/radio/dhcp.pid\"; $come"
+play
+[ -s "$TMP/radio/dhcp.pid" ] || fail "no address was asked for"
+! kill -0 "$(cat "$TMP/radio/dhcp.pid")" 2> /dev/null || fail "an address is still asked for after the game"
+unset LAB AGS_NET_SYS AGS_RUN AGS_CTRL_DIR AGS_UDHCPC AGS_WPA_SUPPLICANT AGS_WPA_CLI AGS_IP AGS_RFKILL
 
 echo "psp: all passed"

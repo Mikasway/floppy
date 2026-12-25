@@ -260,6 +260,8 @@ link_warm() {
 
 wifi_start() {
 	[ -f "${1:-}" ] || return 3
+	# Told to stop, it lets the command it is on end: a supplicant half started could not be stopped.
+	trap 'exit 3' TERM
 	wifi_up
 	[ -d "$NET/wlan0" ] || return 3
 	/bin/mkdir -p "$CTRL_DIR"
