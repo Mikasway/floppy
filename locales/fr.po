@@ -1655,3 +1655,24 @@ msgstr "La dernière progression manque"
 
 msgid "in Backups/saves"
 msgstr "dans Backups/saves"
+
+msgid "Which save to play?"
+msgstr "Quelle sauvegarde jouer ?"
+
+msgid "This console"
+msgstr "Cette console"
+
+msgid "Other console"
+msgstr "Autre console"
+
+msgid "Date unknown"
+msgstr "Date inconnue"
+
+msgid "The other one is kept."
+msgstr "L'autre reste gardée."
+
+msgid "Play"
+msgstr "Jouer"
+
+msgid "Save not changed"
+msgstr "Sauvegarde inchangée"

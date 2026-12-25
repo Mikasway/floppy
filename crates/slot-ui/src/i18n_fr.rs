@@ -510,6 +510,13 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("A save is missing", "Sauvegarde manquante"),
     ("Your last progress did not come back", "La dernière progression manque"),
     ("in Backups/saves", "dans Backups/saves"),
+    ("Which save to play?", "Quelle sauvegarde jouer ?"),
+    ("This console", "Cette console"),
+    ("Other console", "Autre console"),
+    ("Date unknown", "Date inconnue"),
+    ("The other one is kept.", "L'autre reste gardée."),
+    ("Play", "Jouer"),
+    ("Save not changed", "Sauvegarde inchangée"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

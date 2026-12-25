@@ -4,6 +4,7 @@
 //! player says.
 
 pub mod settle;
+pub mod sfo;
 pub mod store;
 
 use std::io::ErrorKind;
@@ -38,7 +39,7 @@ pub struct Aside {
     pub copy: String,
 }
 
-const PSP: &str = "Saves/PSP/SAVEDATA/";
+pub(crate) const PSP: &str = "Saves/PSP/SAVEDATA/";
 const PORTS: &str = "Saves/PORTS/";
 
 /// The game a synced file is a save of, by what is asked about in one go: the save file itself,

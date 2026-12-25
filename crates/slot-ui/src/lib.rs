@@ -206,6 +206,8 @@ pub use quick_menu::{
     update_legends, visible_rows, MenuGround, QuickMenu, QuickMenuFaces, QuickRow, QuickScroll,
     QuickValue, StudioGlyph, LEGEND_INK_MID, QUICK_EDGE, QUICK_LABEL_X, QUICK_PITCH, QUICK_VISIBLE,
 };
+mod save_question;
+pub use save_question::{drawable, save_question_faces, SaveWords};
 pub use rebuild::{headline_face, HEADLINE_PX, rebuild_count_face, rebuild_title_face, RebuildScreen};
 pub use receipt::{receipt_blank, receipt_face, ReceiptText};
 pub use refusal::Refusal;

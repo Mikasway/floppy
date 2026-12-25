@@ -93,6 +93,8 @@ mod save_place;
 pub mod save_shelter;
 pub mod screen;
 pub mod server;
+pub mod save_question;
+pub mod save_question_face;
 pub mod session;
 pub mod shot_loader;
 pub mod shot_writer;

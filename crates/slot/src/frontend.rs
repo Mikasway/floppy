@@ -95,6 +95,7 @@ pub struct Frontend {
     networks: crate::network_faces::NetworkSync,
     alarm: crate::alarm_face::AlarmFace,
     launch_notice: crate::launch_notice_face::LaunchNoticeFace,
+    save_question: crate::save_question_face::SaveQuestionFace,
     cheats: crate::cheat_faces::CheatSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
     series_header: crate::series_header_faces::SeriesHeaderSync,
@@ -704,6 +705,7 @@ impl Frontend {
             networks: Default::default(),
             alarm: Default::default(),
             launch_notice: Default::default(),
+            save_question: Default::default(),
             cheats: Default::default(),
             auto_list: Default::default(),
             series_header: Default::default(),
@@ -1431,6 +1433,7 @@ impl Frontend {
         self.networks.sync(self.session.app_mut(), compositor);
         self.alarm.sync(self.session.app(), compositor);
         self.launch_notice.sync(self.session.app_mut(), compositor);
+        self.save_question.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
         // The counter first: the header is set beside it.

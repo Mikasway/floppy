@@ -153,8 +153,9 @@ SYNCHRO ENTRE CONSOLES (Réglages > Outils > Synchro)
   toutes les 10 minutes et juste après une partie, ou tout de suite avec Synchroniser.
   Rien ne bouge pendant qu'un jeu tourne.
   - Une sauvegarde changée sur une seule console passe sur l'autre. Changée sur les deux,
-    la plus récente gagne et l'autre est gardée dans Backups/sync/<date>/. Une sauvegarde
-    supprimée n'est jamais supprimée sur l'autre console.
+    la plus récente est mise en place ; au lancement du jeu, la console où l'autre a été
+    remplacée demande laquelle continuer. L'autre reste gardée dans Backups/. Une
+    sauvegarde supprimée n'est jamais supprimée sur l'autre console.
   - Pour la PSP, seules les sauvegardes de Saves/PSP/SAVEDATA/ sont partagées.
     Les commandes, les filtres et les états instantanés restent sur chaque console.
   - Favoris et jeux terminés : ce qui est ajouté d'un côté arrive de l'autre,

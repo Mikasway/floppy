@@ -34,6 +34,7 @@ use crate::fetch_art::{
     stage_at, FetchArt, FetchTex, Landed as ArtLanded, Run as ArtRun, Scene as ArtScene, Stage,
 };
 use crate::held_saves::{HeldSaves, Job, Resume};
+use crate::save_choice::settle::Pick;
 use crate::invite::{best_host, worth_a_look, Advert, Spot};
 use crate::invite_card::{InviteCard, InviteFaces};
 use crate::link_kind::{link_carried, link_dual, link_kind, serial_option, LinkKind};
@@ -154,6 +155,9 @@ const PLAY_HOLD_MS: Millis = 500;
 const SHUTDOWN_SHOW_MS: Millis = 250;
 
 const REPAIR_GAP: u32 = 12;
+/// 2026-01-01: a save said to be older was made by a console whose clock was not set, or comes
+/// from another device, and a date is shown without its year.
+const SAVES_DATED_FROM: i64 = 1_767_225_600;
 
 const CORE_PICKER_RECEDE: f32 = 0.26;
 
@@ -890,6 +894,8 @@ pub struct App {
     quick_boot_screen_faces: Option<[(TexId, u32, u32); 2]>,
     kid_faces: Vec<(TexId, u32, u32)>,
     kid_prompt: Option<KidMode>,
+    save_question: Option<crate::save_question::SaveQuestion>,
+    save_question_faces: Vec<(TexId, u32, u32)>,
     kid_unlocked: bool,
     kid_toast_due: bool,
     kid_lock_on_close: bool,
@@ -1466,6 +1472,8 @@ impl App {
             quick_boot_screen_faces: None,
             kid_faces: Vec::new(),
             kid_prompt: None,
+            save_question: None,
+            save_question_faces: Vec::new(),
             kid_unlocked: false,
             kid_toast_due: false,
             kid_lock_on_close: false,
@@ -3209,12 +3217,19 @@ impl App {
         }
     }
 
+    /// Whether no save may be replaced by another console's: one is played, about to be, or
+    /// asked about. One still to be written is newer than the one another console would be given.
+    pub fn sync_waits(&self) -> bool {
+        matches!(self.phase, Phase::Playing { .. } | Phase::Inserting { .. })
+            || self.save_question.is_some()
+            || !self.held_saves.is_empty()
+    }
+
     /// What the sync thread said: codes, links, syncs done. Saves need nothing (a game reads
     /// its save when it starts); Favorites and Finished are read again.
     fn take_sync_events(&mut self) {
         use crate::sync::{SyncCmd, SyncEvent};
-        // A save still to be written is newer than the one another console would be given.
-        let playing = matches!(self.phase, Phase::Playing { .. }) || !self.held_saves.is_empty();
+        let playing = self.sync_waits();
         if playing != self.sync_was_playing {
             self.sync_was_playing = playing;
             self.ask_sync(SyncCmd::Playing(playing));
@@ -3425,6 +3440,14 @@ impl App {
 
     pub fn kid_locked(&self) -> bool {
         self.state.kid_mode != KidMode::Off && !self.kid_unlocked
+    }
+
+    pub fn save_question(&self) -> Option<&crate::save_question::SaveQuestion> {
+        self.save_question.as_ref()
+    }
+
+    pub fn set_save_question_faces(&mut self, faces: Vec<(TexId, u32, u32)>) {
+        self.save_question_faces = faces;
     }
 
     pub fn kid_prompt(&self) -> Option<KidMode> {
@@ -4949,6 +4972,7 @@ impl App {
         let shelf = matches!(self.phase, Phase::Shelf)
             && self.core_picker.is_none()
             && !self.repair_prompt
+            && self.save_question.is_none()
             && self.reset_prompt.is_none()
             && self.studio.is_none()
             && self.fetch_art.is_none();
@@ -6854,6 +6878,9 @@ impl App {
             }
             return;
         }
+        if self.save_question.is_some() {
+            return self.save_question_input(action);
+        }
         if let Some(mode) = self.kid_prompt {
             match action {
                 Action::GbaDown(Btn::A) => self.confirm_kid_mode(mode),
@@ -6959,11 +6986,11 @@ impl App {
                 Action::GbaDown(Btn::A) => self.play_held = Some(now),
                 Action::GbaUp(Btn::A) => {
                     if self.play_held.take().is_some() && !self.unwrap_seated() {
-                        self.insert(!self.state.resume_insert);
+                        self.press_play(!self.state.resume_insert);
                     }
                 }
                 Action::Insert if !self.unwrap_seated() => {
-                    self.insert(!self.state.resume_insert);
+                    self.press_play(!self.state.resume_insert);
                 }
                 _ => {}
             },
@@ -8331,6 +8358,7 @@ impl App {
             self.hud.toast(Toast::KidUnlocked, self.now());
         }
         self.lock_kid_on_close();
+        self.take_save_answer();
         self.take_eject_write(false);
         if self.name_pending && self.shelf_platform.face.is_some() {
             self.name_pending = false;
@@ -9437,6 +9465,7 @@ impl App {
             || self.update.is_some()
             || self.repair_prompt
             || self.kid_prompt.is_some()
+            || self.save_question.is_some()
             || self.reset_prompt.is_some()
             || self.forget_prompt
             || self.delete_prompt
@@ -9571,6 +9600,9 @@ impl App {
         }
         if self.kid_prompt.is_some() {
             return self.draw_prompt(&self.kid_faces, out);
+        }
+        if let Some(question) = &self.save_question {
+            return self.draw_save_question(question, out);
         }
         if let Some(row) = self.reset_prompt {
             return self.draw_prompt(&self.reset_prompt_faces(row), out);
@@ -10126,6 +10158,34 @@ impl App {
         };
         self.draw_side_legend((no.0, no.1), false, self.legend_y(), out);
         self.draw_side_legend((yes.0, yes.1), true, self.legend_y(), out);
+    }
+
+    fn draw_save_question(
+        &self,
+        question: &crate::save_question::SaveQuestion,
+        out: &mut Vec<Draw>,
+    ) {
+        let [title, there, there_lit, mine, mine_lit, kept, legends @ ..] =
+            &self.save_question_faces[..]
+        else {
+            return;
+        };
+        let [no, yes, no_light, yes_light, game @ ..] = legends else {
+            return;
+        };
+        let [there, mine] = match question.picked() {
+            Pick::InPlace => [there_lit, mine],
+            Pick::Mine => [there, mine_lit],
+        };
+        let game = question.words().game.as_ref().and(game.first());
+        let lines = [Some(title), game, Some(there), Some(mine), Some(kept)];
+        let mut faces: Vec<_> = lines.into_iter().flatten().copied().collect();
+        // The answer is under way: no button does anything.
+        if question.working() {
+            return self.draw_question(&faces, out);
+        }
+        faces.extend([no, yes, no_light, yes_light]);
+        self.draw_prompt(&faces, out);
     }
 
     fn draw_about_legend(&self, out: &mut Vec<Draw>) {
@@ -10850,10 +10910,102 @@ impl App {
         shelf.carts.get(shelf.index).map(|c| c.rom.as_path())
     }
 
+    /// The player starts the game in front: asks first which save to go on with, when two
+    /// consoles played it each on its own.
+    fn press_play(&mut self, clean: bool) {
+        match self.save_to_ask(clean) {
+            Some(question) => {
+                self.play_held = None;
+                self.shelf_mut().release_hold();
+                self.save_question = Some(question);
+            }
+            None => self.insert(clean),
+        }
+    }
+
+    fn save_to_ask(&mut self, clean: bool) -> Option<crate::save_question::SaveQuestion> {
+        let root = self.root.clone()?;
+        if !self.on_shelf()
+            || self.kid_locked()
+            || crate::save_choice::store::load(&root).is_empty()
+        {
+            return None;
+        }
+        // A save the card refused is the one in place: written after the answer, it would undo
+        // it. A card that still refuses it could not put the other one back either.
+        self.settle_saves();
+        if !self.held_saves.is_empty() {
+            return None;
+        }
+        let at = self.shelf().index;
+        let cart = self.shelf_mut().carts.get_mut(at).map(|c| {
+            c.read_header();
+            c.clone()
+        })?;
+        let choice = crate::save_choice::pending(&root, &cart)?;
+        if self.launch_blocked(at).is_some() {
+            return None;
+        }
+        let date = |utc: u64| {
+            let utc = i64::try_from(utc).ok().filter(|t| *t >= SAVES_DATED_FROM)?;
+            Some(slot_ui::date_time_text(self.state.zone.local(utc), self.clock_24h()))
+        };
+        Some(crate::save_question::SaveQuestion::new(&root, &choice, cart.rom, clean, date))
+    }
+
+    fn save_question_input(&mut self, action: Action) {
+        let Some(question) = self.save_question.as_mut().filter(|q| !q.working()) else {
+            return;
+        };
+        match action {
+            Action::GbaDown(Btn::Up) => question.point(Pick::InPlace),
+            Action::GbaDown(Btn::Down) => question.point(Pick::Mine),
+            Action::GbaDown(Btn::B) => self.save_question = None,
+            Action::GbaDown(Btn::A) => {
+                if let Some(Err(e)) = self.root.as_ref().map(|root| question.answer(root)) {
+                    self.save_not_changed(&e);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The answer once it is carried out: the game goes in, or stays out if the card said no.
+    /// Another save may be waiting for it: a PSP game is asked about all those of its console.
+    fn take_save_answer(&mut self) {
+        let Some(done) = self.save_question.as_mut().and_then(|q| q.done()) else {
+            return;
+        };
+        if let Err(e) = done {
+            return self.save_not_changed(&e);
+        }
+        if let Some(question) = self.save_question.take() {
+            // The shelf may have been read again meanwhile.
+            if self.browsed_rom() == Some(question.rom.as_path()) {
+                self.press_play(question.clean);
+            }
+        }
+    }
+
+    fn save_not_changed(&mut self, e: &std::io::Error) {
+        eprintln!("slot: save choice: not done, still to ask: {e}");
+        self.save_question = None;
+        self.hud.toast(Toast::SaveNotChanged, self.now());
+    }
+
+    /// The question goes as if B was pressed; an answer already given is waited for.
+    fn leave_save_question(&mut self) {
+        if let Some(question) = self.save_question.take() {
+            question.leave();
+        }
+    }
+
     fn insert(&mut self, clean: bool) {
         if !self.on_shelf() {
             return;
         }
+        // A guest's game goes in over the question.
+        self.leave_save_question();
         self.finish_writes();
         let at = self.shelf().index;
         let Some((cart, platform)) = self.shelf_mut().carts.get_mut(at).map(|c| {
@@ -11029,7 +11181,7 @@ impl App {
             return;
         }
         if self.now().saturating_sub(at) >= PLAY_HOLD_MS && !self.unwrap_seated() {
-            self.insert(!self.kid_locked() || !self.state.resume_insert);
+            self.press_play(!self.kid_locked() || !self.state.resume_insert);
         }
     }
 
@@ -11140,6 +11292,7 @@ impl App {
         self.core_picker = None;
         self.keyboard = None;
         self.forget_prompt = false;
+        self.leave_save_question();
         self.shot_wanted = false;
         if matches!(self.phase, Phase::Doze { .. }) {
             return;
@@ -13829,6 +13982,7 @@ impl App {
     /// Nothing open over the shelf that a new start would lose.
     fn idle_on_shelf(&self) -> bool {
         self.on_shelf()
+            && self.save_question.is_none()
             && self.server.is_none()
             && self.update.is_none()
             && self.game_menu.is_none()
@@ -16068,6 +16222,7 @@ impl App {
             self.end_link();
         }
         self.radio_down();
+        self.leave_save_question();
         self.close_game_menu();
         self.save_guide_spot();
         self.remember_shelf();
