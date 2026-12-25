@@ -61,7 +61,7 @@ fn labelled_face(root: &Path, cart: &Cart) -> CartFace {
 }
 
 /// `None` when `draw` panicked: the reason is already on stderr.
-fn caught<T>(draw: impl FnOnce() -> T) -> Option<T> {
+pub(crate) fn caught<T>(draw: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(draw)).ok()
 }
 

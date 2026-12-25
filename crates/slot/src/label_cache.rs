@@ -115,6 +115,7 @@ fn invalidate(src: &Path, forget: impl FnOnce(&mut HashMap<PathBuf, Stamp>)) {
     let publication = publication_for(src);
     let _guard = publication.lock.lock().unwrap_or_else(|e| e.into_inner());
     remove_cached_label(src);
+    slot_ui::forget_label_dims(src);
     let mut stamps = stamps().lock().unwrap_or_else(|e| e.into_inner());
     forget(&mut stamps);
     FORGOTTEN.fetch_add(1, Ordering::SeqCst);
@@ -287,7 +288,9 @@ fn cached_art(
     };
     let art = match old_art(&cached.with_extension(OLD_EXT), stamp, w, h) {
         Some(art) => art,
-        None => render(cart, src, w, h),
+        // One that panics is kept as no picture, like one that does not read: the same file would
+        // panic at each visit.
+        None => crate::cart_build::caught(|| render(cart, src, w, h)).flatten(),
     };
     if let Some(dir) = cached.parent() {
         let _ = std::fs::create_dir_all(dir);

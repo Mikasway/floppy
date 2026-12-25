@@ -32,14 +32,16 @@ struct Sizes {
     generation: u64,
 }
 
-/// A studio write can change the mould before the next periodic size check.
+/// A new picture can change the mould before the next periodic size check. In any case of its
+/// name: a card does not tell them apart.
 pub fn forget_label_dims(path: &Path) {
     forget_in(kept(), path);
 }
 
 fn forget_in(sizes: &Mutex<Sizes>, path: &Path) {
     let mut sizes = sizes.lock().unwrap_or_else(|e| e.into_inner());
-    sizes.entries.remove(path);
+    let path = path.as_os_str();
+    sizes.entries.retain(|kept, _| !kept.as_os_str().eq_ignore_ascii_case(path));
     sizes.generation = sizes.generation.wrapping_add(1);
 }
 
