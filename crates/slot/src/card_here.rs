@@ -27,8 +27,9 @@ impl Away {
     pub fn cause(&self) -> &'static str {
         match self {
             Away::Out => "card removed",
-            Away::Another | Away::Nameless => "wrong card",
-            Away::Unknown(_) => "card error",
+            Away::Another => "wrong card",
+            // The only card of a console may well be the one that lost it.
+            Away::Nameless | Away::Unknown(_) => "card error",
         }
     }
 }
