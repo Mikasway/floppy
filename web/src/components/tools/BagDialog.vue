@@ -100,7 +100,7 @@ function close() {
 .more-below {
   background:
     linear-gradient(var(--color-surface-sunken), var(--color-surface-sunken)) bottom / 100% 3rem no-repeat local,
-    linear-gradient(transparent, rgb(255 255 255 / 0.18)) bottom / 100% 3rem no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--color-foreground) 18%, transparent)) bottom / 100% 3rem no-repeat scroll,
     var(--color-surface-sunken);
 }
 </style>

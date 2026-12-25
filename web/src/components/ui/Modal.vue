@@ -1,3 +1,10 @@
+<script lang="ts">
+import { shallowRef } from 'vue'
+
+/** The dialog on screen: nothing outside it is seen or read out. */
+export const onScreen = shallowRef<HTMLElement>()
+</script>
+
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, useId } from 'vue'
 
@@ -18,17 +25,24 @@ for (let at = document.activeElement; at; at = at.parentElement) opener.push(at)
 
 const lost = () => !document.activeElement || document.activeElement === document.body
 
-/** Gives the focus back to what opened this, or to the first button near where it was. */
+/** Gives the focus back to what opened this, to the one button of its menu, or to the place it was in. */
 function giveBack() {
   // Nothing had it: the page itself did.
   if (opener[0] === document.body) return
-  for (const place of opener) {
-    if (!place.isConnected) continue
-    for (const el of [place, ...place.querySelectorAll('button, a[href]')]) {
-      if (el instanceof HTMLElement) el.focus({ preventScroll: true })
-      if (!lost()) return
-    }
-  }
+  const place = opener.find((el) => el.isConnected)
+  if (!(place instanceof HTMLElement)) return
+  const buttons = place.querySelectorAll<HTMLElement>('button, a[href]')
+  const near = buttons.length === 1 ? buttons[0]! : place
+  near.focus({ preventScroll: true })
+  if (!lost()) return
+  // Not another button: the Enter that closed this may still be down, and would press it.
+  place.tabIndex = -1
+  place.style.outline = 'none'
+  place.addEventListener('blur', () => {
+    place.removeAttribute('tabindex')
+    place.style.outline = ''
+  }, { once: true })
+  place.focus({ preventScroll: true })
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -54,10 +68,12 @@ function open() {
 onMounted(() => {
   document.addEventListener('keydown', onKeydown)
   open()
+  onScreen.value = dialog.value
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
+  if (onScreen.value === dialog.value) onScreen.value = undefined
   // The page can have the focus again.
   dialog.value?.close?.()
 })
@@ -69,14 +85,15 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- The dialog has no margin of its own: a click on it is one on the veil, or on its edge. -->
+  <!-- The veil has its colour in full: some browsers give it none of the page's variables.
+       The dialog has no margin of its own: a click on it is one on the veil, or on its edge. -->
   <dialog
     ref="dialog"
     role="dialog"
     aria-modal="true"
     :aria-labelledby="titleId"
     tabindex="-1"
-    class="m-auto flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-visible bg-transparent text-foreground outline-none backdrop:bg-black/60"
+    class="m-auto flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-visible bg-transparent text-foreground outline-none backdrop:bg-[#0009]"
     @click.self="emit('close')"
     @cancel.self.prevent="emit('close')"
     @close.self="onClosed"
