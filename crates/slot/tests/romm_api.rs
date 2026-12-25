@@ -644,6 +644,65 @@ mod loopback {
         }
     }
 
+    /// What two tries over one game get, when they are answered under these headers.
+    fn went_on(first: &str, then: &str) -> bool {
+        let rest = format!("{then}Content-Range: bytes 4-9/10\r\n");
+        let (conf, rx) = talking(vec![cut(first), part(&rest, "efghij")]);
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("r1.part");
+        assert_eq!(fetch(&conf, &to), Err(ApiError::Truncated));
+        let second = fetch(&conf, &to);
+        assert!(rx.iter().nth(1).unwrap().contains("range: bytes=4-"));
+        if second == Ok(()) {
+            assert_eq!(std::fs::read_to_string(&to).unwrap(), "0123efghij");
+            return true;
+        }
+        assert_eq!(second, Err(ApiError::Truncated));
+        assert!(names_in(dir.path()).is_empty());
+        false
+    }
+
+    const WEAK: &str = "ETag: W/\"v1\"\r\n";
+    const WEAK_2: &str = "ETag: W/\"v2\"\r\n";
+    const DATE: &str = "Last-Modified: Thu, 25 Dec 2025 03:00:00 GMT\r\n";
+    const DATE_2: &str = "Last-Modified: Thu, 25 Dec 2025 04:00:00 GMT\r\n";
+
+    /// The server may not look at `If-Range`: what it names the rest by is checked here.
+    #[test]
+    fn the_rest_of_another_game_is_never_added() {
+        let refused = [
+            ("another weak tag", [WEAK, DATE], ["", WEAK_2]),
+            ("another weak tag, same date", [WEAK, DATE], [WEAK_2, DATE]),
+            ("weak tag gone, no date", [WEAK, DATE], ["", ""]),
+            ("weak tag gone, same date", [WEAK, DATE], ["", DATE]),
+            ("same weak tag, another date", [WEAK, DATE], [WEAK, DATE_2]),
+            ("same tag, another date", [TAG, DATE], [TAG, DATE_2]),
+            ("tag gone, same date", [TAG, DATE], ["", DATE]),
+            ("another date", ["", DATE], ["", DATE_2]),
+            ("a tag there was not", ["", DATE], [WEAK, DATE]),
+            (
+                "a tag no text can hold",
+                ["", DATE],
+                ["ETag: \"\u{e9}\"\r\n", DATE],
+            ),
+        ];
+        let added: Vec<&str> = refused
+            .iter()
+            .filter(|(_, first, then)| went_on(&first.concat(), &then.concat()))
+            .map(|(what, ..)| *what)
+            .collect();
+        assert!(added.is_empty(), "{added:?}");
+    }
+
+    /// A partial answer need not say the date again when the request gave it.
+    #[test]
+    fn the_rest_may_leave_the_date_out() {
+        assert!(went_on(DATE, ""));
+        assert!(went_on(&[WEAK, DATE].concat(), WEAK));
+        assert!(went_on(&[TAG, DATE].concat(), TAG));
+        assert!(went_on(TAG, &[TAG, DATE].concat()));
+    }
+
     #[test]
     fn a_game_nothing_tells_apart_starts_over() {
         for headers in ["", "ETag: W/\"v1\"\r\n"] {
