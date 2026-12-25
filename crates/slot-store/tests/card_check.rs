@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use slot_store::{
-    check_card, scan, Blocker, CardCheck, CardReport, Fault, Platform, Problem, Recent, Visibility,
+    check_card, scan, set_neo_geo_choice, Blocker, CardCheck, CardReport, Fault, NeoGeoBios,
+    NeoGeoRegion, Platform, Problem, Recent, Visibility,
 };
 
 fn card() -> tempfile::TempDir {
@@ -56,7 +57,7 @@ fn say(p: &Problem) -> String {
         | Blocker::M3uDisc { disc: file, folder, .. } => format!("{folder}{file}"),
     };
     let starts = if p.starts { " starts" } else { "" };
-    format!("{:?} {place} x{}{starts}", p.fault, p.games.len())
+    format!("{:?} {place} x{}{starts}", p.fault, p.count)
 }
 
 fn sheet(files: &[&str]) -> Vec<u8> {
@@ -416,6 +417,164 @@ fn a_folder_of_ten_thousand_games_is_soon_read() {
     println!("stopped: {:?}", began.elapsed());
 }
 
+/// A .zip that lists `files`, at `rel`.
+fn zip_of(root: &Path, rel: &str, files: &[&str]) {
+    let mut zip = zip::ZipWriter::new(fs::File::create(put(root, rel, b"")).unwrap());
+    for file in files {
+        zip.start_file(*file, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(b"rom").unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+#[test]
+fn an_empty_bios_is_only_blamed_when_no_other_does() {
+    let card = card();
+    let root = card.path();
+    put(root, "Games/NEOGEO/mslug.neo", b"neo");
+    put(root, "BIOS/neogeo.zip", b"");
+    put(root, "BIOS/aes.zip", b"bios");
+    assert_eq!(said(root), [""; 0], "the home console's BIOS is the one that starts");
+    fs::remove_file(root.join("BIOS/aes.zip")).unwrap();
+    assert_eq!(said(root), ["Empty BIOS/neogeo.zip x1"]);
+    // FinalBurn Neo looks in every place too.
+    fs::remove_file(root.join("Games/NEOGEO/mslug.neo")).unwrap();
+    romset(root, "kof98");
+    put(root, "BIOS/fbneo/neogeo.zip", b"");
+    put(root, "BIOS/neogeo.zip", b"bios");
+    assert_eq!(said(root), [""; 0]);
+    fs::remove_file(root.join("BIOS/neogeo.zip")).unwrap();
+    assert_eq!(said(root), ["Empty BIOS/fbneo/neogeo.zip x1"]);
+    let packed = put(root, "BIOS/neogeo.7z", b"bios");
+    assert_eq!(said(root), [""; 0]);
+    fs::remove_dir_all(root.join("BIOS/fbneo")).unwrap();
+    fs::write(packed, b"").unwrap();
+    assert_eq!(said(root), ["Missing BIOS/fbneo/neogeo.zip x1"], "no .zip is there to be empty");
+}
+
+#[test]
+fn an_empty_bios_is_nothing_to_a_set_that_asks_for_none() {
+    let card = card();
+    let root = card.path();
+    put(root, "BIOS/neogeo.zip", b"");
+    put(root, "BIOS/fbneo/neogeo.zip", b"");
+    zip_of(root, "Games/NEOGEO/sf2.zip", &["sf2.23", "sf2.22"]);
+    zip_of(root, "Games/NEOGEO/whole.zip", &["1-p1.p1", "1-c1.c1", "000-lo.lo"]);
+    assert_eq!(said(root), [""; 0]);
+}
+
+#[test]
+fn an_empty_aes_is_seen_when_it_is_the_one_that_starts() {
+    let card = card();
+    let root = card.path();
+    put(root, "Games/NEOGEO/mslug.neo", b"neo");
+    zip_of(root, "BIOS/neogeo.zip", &["000-lo.lo", "uni-bios_4_0.rom"]);
+    put(root, "BIOS/aes.zip", b"");
+    let with = |bios| {
+        set_neo_geo_choice(bios, NeoGeoRegion::Usa);
+        let said = said(root);
+        set_neo_geo_choice(NeoGeoBios::Auto, NeoGeoRegion::Usa);
+        said
+    };
+    assert_eq!(with(NeoGeoBios::Auto), ["Empty BIOS/aes.zip x1"]);
+    assert_eq!(with(NeoGeoBios::Aes), ["Empty BIOS/aes.zip x1"]);
+    assert_eq!(with(NeoGeoBios::Mvs), [""; 0]);
+    assert_eq!(with(NeoGeoBios::UniBios), [""; 0]);
+    // Without the Universe BIOS the choice falls back to Auto, so to that empty file.
+    zip_of(root, "BIOS/neogeo.zip", &["000-lo.lo"]);
+    assert_eq!(with(NeoGeoBios::UniBios), ["Empty BIOS/aes.zip x1"]);
+    // Alone, it is the file to put back.
+    fs::remove_file(root.join("BIOS/neogeo.zip")).unwrap();
+    assert_eq!(said(root), ["Empty BIOS/aes.zip x1"]);
+}
+
+#[test]
+fn one_bios_is_one_line_wherever_it_is_empty() {
+    let card = card();
+    let root = card.path();
+    romset(root, "kof98");
+    put(root, "Games/NEOGEO/mslug.neo", b"neo");
+    put(root, "BIOS/fbneo/neogeo.zip", b"");
+    // Geolith reads BIOS/ alone, where there is none: that is the place to put it.
+    assert_eq!(said(root), ["Missing BIOS/neogeo.zip x2"]);
+    put(root, "BIOS/neogeo.zip", b"");
+    assert_eq!(said(root), ["Empty BIOS/neogeo.zip x2"]);
+    fs::remove_dir_all(root.join("BIOS/fbneo")).unwrap();
+    assert_eq!(said(root), ["Empty BIOS/neogeo.zip x2"]);
+    // Beside the sets too.
+    fs::remove_file(root.join("BIOS/neogeo.zip")).unwrap();
+    fs::remove_file(root.join("Games/NEOGEO/mslug.neo")).unwrap();
+    put(root, "Games/NEOGEO/neogeo.zip", b"");
+    assert_eq!(said(root), ["Empty Games/NEOGEO/neogeo.zip x1"]);
+}
+
+#[test]
+fn an_empty_disk_system_bios_is_one_line() {
+    let card = card();
+    let root = card.path();
+    put(root, "Games/NES/Zelda.fds", b"disk");
+    put(root, "BIOS/disksys.rom", b"");
+    assert_eq!(said(root), ["Empty BIOS/disksys.rom x1"]);
+}
+
+#[test]
+fn a_pc_game_lacks_its_files() {
+    let card = card();
+    let root = card.path();
+    put(root, "Games/PORTS/Blobby.port", b"blobbyvolley2\n");
+    let lacks = said(root);
+    assert!(lacks.contains(&"Missing Games/PORTS/blobbyvolley2/gptokeyb x1".to_string()), "{lacks:?}");
+    put(root, "Games/PORTS/Other.port", b"unknown\n");
+    assert!(said(root).contains(&"Unreadable Games/PORTS/Other.port x1".to_string()));
+}
+
+/// Every cut says so: a hundred files a game, 99 files a .cue, 32 discs a playlist, 256 KB a sheet.
+#[test]
+fn what_is_cut_short_is_told() {
+    let names = |disc: usize, n: usize| (0..n).map(|i| format!("{disc}-{i}.bin")).collect::<Vec<_>>();
+    let sheet_of = |disc, n| sheet(&names(disc, n).iter().map(String::as_str).collect::<Vec<_>>());
+    let told = |files: &[(&str, Vec<u8>)]| {
+        let card = card();
+        for (name, bytes) in files {
+            put(card.path(), &format!("Games/PS1/{name}"), bytes);
+        }
+        let found = report(card.path());
+        (found.problems.len(), found.capped)
+    };
+    assert_eq!(told(&[("a.cue", sheet_of(0, 99))]), (99, false));
+    assert_eq!(told(&[("a.cue", sheet_of(0, 100))]), (99, true));
+    let two = |n| [("a.m3u", b"1.cue\n2.cue\n".to_vec()), ("1.cue", sheet_of(1, 50)), ("2.cue", sheet_of(2, n))];
+    assert_eq!(told(&two(50)), (100, false));
+    assert_eq!(told(&two(51)), (100, true));
+    // Files without a byte are cut as those that are not there.
+    let mut empties = two(51).to_vec();
+    let all: Vec<String> = [names(1, 50), names(2, 51)].concat();
+    empties.extend(all.iter().map(|name| (name.as_str(), Vec::new())));
+    assert_eq!(told(&empties), (100, true));
+    let discs = |n: usize| (0..n).map(|i| format!("{i}.chd\n")).collect::<String>().into_bytes();
+    assert_eq!(told(&[("a.m3u", discs(32))]), (32, false));
+    assert_eq!(told(&[("a.m3u", discs(33))]), (32, true));
+    let padded = |n: usize| {
+        let mut bytes = sheet_of(0, 1);
+        bytes.resize(n, b' ');
+        bytes
+    };
+    assert_eq!(told(&[("a.cue", padded(256 * 1024))]), (1, false));
+    assert_eq!(told(&[("a.cue", padded(256 * 1024 + 1))]), (1, true));
+}
+
+#[test]
+fn a_console_the_player_hid_is_left_out_with_its_games() {
+    let card = card();
+    let root = card.path();
+    put(root, "Games/PS1/A.cue", &sheet(&["gone.bin"]));
+    put(root, "Games/GBA/B.gba", b"rom");
+    let mut hidden = Visibility::default();
+    hidden.set_shelf("ps1", true);
+    let got = check_card(root, &hidden, &AtomicBool::new(false), &mut |_, _| {});
+    assert_eq!(got, CardCheck::Done(CardReport { games: 1, ..CardReport::default() }));
+}
+
 #[cfg(unix)]
 mod unix {
     use super::*;
@@ -473,5 +632,54 @@ mod unix {
             assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
         }
         assert_eq!(said(root), ["Missing Games/PS1/pipe.bin x1"]);
+    }
+
+    /// The file does not open, the others do: it is that file's fault, and the check goes on.
+    #[test]
+    fn a_file_that_does_not_open_is_told_when_the_others_do() {
+        let card = card();
+        let root = card.path();
+        romset(root, "kof98");
+        put(root, "Games/PS1/A.cue", &sheet(&["A.bin"]));
+        put(root, "Games/GBA/Good.gba", b"rom");
+        for (shut, line) in [
+            ("Games/NEOGEO/kof98.zip", "Unreadable Games/NEOGEO/kof98.zip x1"),
+            ("Games/PS1/A.cue", "Unreadable Games/PS1/A.cue x1"),
+        ] {
+            let mode = |bits| fs::set_permissions(root.join(shut), fs::Permissions::from_mode(bits)).unwrap();
+            mode(0o000);
+            let found = said(root);
+            assert!(found.contains(&line.to_string()), "{found:?}");
+            fs::remove_file(root.join("Games/GBA/Good.gba")).unwrap();
+            fs::set_permissions(root.join("Games/PS1/A.cue"), fs::Permissions::from_mode(0o000)).unwrap();
+            fs::set_permissions(root.join("Games/NEOGEO/kof98.zip"), fs::Permissions::from_mode(0o000)).unwrap();
+            assert_eq!(check(root), CardCheck::Unreadable, "nothing reads any more");
+            put(root, "Games/GBA/Good.gba", b"rom");
+            for file in ["Games/PS1/A.cue", "Games/NEOGEO/kof98.zip"] {
+                fs::set_permissions(root.join(file), fs::Permissions::from_mode(0o644)).unwrap();
+            }
+        }
+    }
+
+    /// A loop, or a place that does not open, met on the way to a file.
+    #[test]
+    fn a_link_that_leads_nowhere_on_the_way_is_a_missing_file() {
+        let card = card();
+        let root = card.path();
+        fs::create_dir_all(root.join("Games/PS1")).unwrap();
+        symlink("loop", root.join("Games/PS1/loop")).unwrap();
+        symlink("BIOS", root.join("BIOS")).unwrap();
+        put(root, "Games/PS1/A.cue", &sheet(&["loop/a.bin"]));
+        put(root, "Games/NES/Zelda.fds", b"disk");
+        assert_eq!(said(root), ["Missing BIOS/disksys.rom x1", "Missing Games/PS1/a.bin x1"]);
+        let out = tempfile::tempdir().unwrap();
+        put(out.path(), "shut/in/b.bin", b"data");
+        let shut = out.path().join("shut");
+        symlink(shut.join("in"), root.join("Games/PS1/far")).unwrap();
+        put(root, "Games/PS1/A.cue", &sheet(&["far/b.bin"]));
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).unwrap();
+        let found = said(root);
+        fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(found, ["Missing BIOS/disksys.rom x1", "Missing Games/PS1/b.bin x1"]);
     }
 }

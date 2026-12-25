@@ -3,8 +3,10 @@
 //! `Games/PORTS/<title>.port` is a line of text naming one of [`KNOWN`]; the game's own files are
 //! in the folder of that name beside it. The line is only ever compared with that list.
 
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::Path;
+
+use crate::library_check::Source;
 
 /// The script that runs them. Its own list of ids must hold every id here.
 pub const LAUNCHER: &str = "System/external/port.sh";
@@ -12,8 +14,11 @@ pub const LAUNCHER: &str = "System/external/port.sh";
 const SDL: &str = "System/PPSSPP/lib/libSDL2-2.0.so.0";
 const GAMES: &str = "Games/PORTS";
 
+/// A game's id, and the files of its folder.
+pub(crate) type Known = (&'static str, &'static [&'static str]);
+
 /// Each game's id, and the files of its folder it cannot start without.
-const KNOWN: &[(&str, &[&str])] = &[(
+const KNOWN: &[Known] = &[(
     "blobbyvolley2",
     &["blobby.aarch64", "gptokeyb", "blobby.gptk", "libs/libphysfs.so.1", "gl4es/libGL.so.1"],
 )];
@@ -21,29 +26,26 @@ const KNOWN: &[(&str, &[&str])] = &[(
 /// Longer than any id: the rest of the file is not read.
 const MAX_LINE: u64 = 64;
 
-fn known(file: &Path) -> Option<&'static (&'static str, &'static [&'static str])> {
+/// The game a .port names. None: not one Floppy knows.
+pub(crate) fn named(file: &mut dyn Source) -> io::Result<Option<&'static Known>> {
     let mut head = Vec::new();
-    std::fs::File::open(file).ok()?.take(MAX_LINE).read_to_end(&mut head).ok()?;
-    let line = head.split(|b| *b == b'\n').next()?;
-    let id = std::str::from_utf8(line).ok()?.trim_end_matches('\r');
-    KNOWN.iter().find(|(known, _)| *known == id)
+    file.take(MAX_LINE).read_to_end(&mut head)?;
+    let line = head.split(|b| *b == b'\n').next().unwrap_or_default();
+    let id = std::str::from_utf8(line).unwrap_or_default().trim_end_matches('\r');
+    Ok(KNOWN.iter().find(|(known, _)| *known == id))
 }
 
-/// What the game of `file` lacks, from the card's root, by what `there` answers of each. None:
-/// not a game Floppy knows.
-pub fn missing(
+/// What `game` lacks, from the card's root, by what `there` answers of each.
+pub(crate) fn missing(
     root: &Path,
-    file: &Path,
+    (id, files): &Known,
     mut there: impl FnMut(&Path) -> bool,
-) -> Option<Vec<String>> {
-    let (id, files) = known(file)?;
+) -> Vec<String> {
     let own = files.iter().map(|f| format!("{GAMES}/{id}/{f}"));
-    Some(
-        [LAUNCHER, SDL]
-            .into_iter()
-            .map(String::from)
-            .chain(own)
-            .filter(|f| !there(&root.join(f)))
-            .collect(),
-    )
+    [LAUNCHER, SDL]
+        .into_iter()
+        .map(String::from)
+        .chain(own)
+        .filter(|f| !there(&root.join(f)))
+        .collect()
 }
