@@ -558,6 +558,10 @@ impl Api for HttpApi {
             _ => resume::length(reply.headers()),
         };
         let from = rest.unwrap_or(0);
+        if rest.is_none() {
+            // Before the room is looked at: it takes some.
+            resume::forget(to);
+        }
         if let Some(len) = expected {
             room.check(len, len - from)?;
         }
@@ -567,7 +571,6 @@ impl Api for HttpApi {
             file.seek(SeekFrom::Start(from)).map_err(unwritten)?;
             file
         } else {
-            resume::forget(to);
             let file = File::create(to).map_err(unwritten)?;
             if let Some(kept) = Kept::of(&path, expected, reply.headers()) {
                 kept.write(to).map_err(unwritten)?;
