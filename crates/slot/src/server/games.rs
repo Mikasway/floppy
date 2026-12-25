@@ -13,6 +13,7 @@ use super::refs::{self, GuideMove};
 use super::space::Measure;
 use super::transfer;
 use super::{Body, Reply, Request};
+use crate::save_backup::exclusive;
 
 pub(super) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 const SAVE_EXTENSIONS: [&str; 2] = ["sav", "srm"];
@@ -287,7 +288,7 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
                 return Reply::error(405, "method not allowed");
             }
             match req.query.get("name") {
-                Some(name) => match rename(root, &index(), cart, name) {
+                Some(name) => match rename(root, cart, name) {
                     Ok(()) => ok(),
                     Err(r) => refused(r),
                 },
@@ -556,7 +557,6 @@ pub fn sweep_names(root: &Path) {
         if !needs_sweep(root, platform) {
             continue;
         }
-        let index = Index::new(root, platform);
         for cart in carts(root, platform) {
             let clean = clean_stem(&cart.stem);
             if clean.is_empty() || clean == cart.stem {
@@ -569,7 +569,7 @@ pub fn sweep_names(root: &Path) {
                 .unwrap_or_default();
             let name = format!("{clean}.{ext}");
             let old = file_name(&cart.rom);
-            match rename(root, &index, &cart, &name) {
+            match rename(root, &cart, &name) {
                 Ok(()) => eprintln!("slot: renamed {old:?} to {name:?}"),
                 Err(r) => eprintln!("slot: left {old:?}: {}", r.message),
             }
@@ -577,7 +577,7 @@ pub fn sweep_names(root: &Path) {
     }
 }
 
-fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Refused> {
+fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     let tag = cart.platform.dir_name();
     let new_rom = new_rom_name(cart, name)?;
     let new_stem = stem_of(&new_rom);
@@ -588,6 +588,10 @@ fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Ref
     if new_rom == rom_name {
         return Ok(());
     }
+    // From the look at what follows the game to the last list: a save being written may be the
+    // game's first, or take one of the names, and a bag writes the same lists.
+    let _one = exclusive();
+    let index = Index::new(root, cart.platform);
     let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new();
     plan.push((
         at(root, &["Games", tag, &rom_name])?,
@@ -596,8 +600,13 @@ fn rename(root: &Path, index: &Index, cart: &Cart, name: &str) -> Result<(), Ref
     for save in index.saves(&cart.stem) {
         plan_step(&mut plan, root, tag, &new_stem, "Saves", save)?;
     }
-    if let Some(label) = &cart.label {
-        plan_step(&mut plan, root, tag, &new_stem, "Labels", &file_name(label))?;
+    // Looked at anew, and told apart as the scan does: the one in `cart` dates from before the wait.
+    let labels = at(root, &["Labels", tag])
+        .map(|d| listing(&d))
+        .unwrap_or_default();
+    let label = labels.get(&format!("{}.png", cart.stem).to_lowercase());
+    if let Some(label) = label.filter(|name| !slot_store::is_card_photo(Path::new(name))) {
+        plan_step(&mut plan, root, tag, &new_stem, "Labels", label)?;
     }
     let guide = index.guide(&cart.stem);
     let guide_to = match guide {
