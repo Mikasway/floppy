@@ -60,7 +60,7 @@ impl Word {
 /// not "I+V".
 fn mark_initials(words: &mut [Word]) {
     for row in words.chunk_by_mut(|a, b| a.one_letter() && b.one_letter()) {
-        let named = row.iter().any(|w| w.one_letter() && !w.roman && w.text != "x");
+        let named = row.iter().any(|w| w.one_letter() && !w.roman);
         row.iter_mut().for_each(|w| w.initial = named);
     }
 }
@@ -529,6 +529,7 @@ mod tests {
             ("The C.I.V. Files", &["civ", "civfiles", "files civ"]),
             ("T.M.N.T.", &["tmnt", "t.m.n.t."]),
             ("S.T.U.N. Runner", &["stun", "runner stun", "stunrunner"]),
+            ("1942 II", &["1942ii", "1942 2"]),
             ("VIP Racer", &["v.i.p.", "racer v.i.p."]),
             ("Stalker Runner", &["runner s.t.a.l.k.e.r.", "s.t.a.l.k.e.r."]),
         ] {
