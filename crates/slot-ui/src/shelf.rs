@@ -51,6 +51,12 @@ const PART: f32 = 130.0;
 
 const SLOTS: i32 = 3;
 
+/// How many games a glide scrolls past at most, however far its game is. At 2.0 a fourth cart
+/// shows on a shelf of discs or DS cards, and nothing waits for a face past `SLOTS`.
+const GLIDE_SHOWN: f32 = 1.5;
+/// In games: about two pixels off centre.
+const ARRIVED: f32 = 0.01;
+
 pub const REPEAT_DELAY_MS: Millis = 400;
 
 pub const HEART_SCALE: u32 = 2;
@@ -87,6 +93,8 @@ pub struct Shelf {
     vel: f32,
     held: Option<(i32, Millis, usize)>,
     lead: f32,
+    /// The game a glide is on its way to, until the row is there.
+    glide: Option<usize>,
 }
 
 impl Shelf {
@@ -112,6 +120,7 @@ impl Shelf {
             vel: 0.0,
             held: None,
             lead: 0.0,
+            glide: None,
         }
     }
 
@@ -210,6 +219,7 @@ impl Shelf {
         self.scroll = i as f32;
         self.ride = i as f32;
         self.vel = 0.0;
+        self.glide = None;
     }
 
     pub fn set_heart(&mut self, face: TexId, w: u32, h: u32) {
@@ -409,6 +419,29 @@ impl Shelf {
         self.scroll = to - (to - self.scroll).clamp(-1.0, 1.0);
     }
 
+    /// Scrolls to a game anywhere on the shelf, the short way round.
+    pub fn glide_to(&mut self, to: usize) {
+        let n = self.carts.len();
+        if to >= n || to == self.index {
+            return;
+        }
+        self.held = None;
+        let ahead = (to as i32 - self.index as i32).rem_euclid(n as i32);
+        self.ride += match ahead * 2 <= n as i32 {
+            true => ahead,
+            false => ahead - n as i32,
+        } as f32;
+        self.index = to;
+        let at = self.scroll_target();
+        self.scroll = at - (at - self.scroll).clamp(-GLIDE_SHOWN, GLIDE_SHOWN);
+        self.glide = Some(to);
+    }
+
+    /// The cursor is on a game the row is still gliding to.
+    pub fn gliding(&self) -> bool {
+        self.glide == Some(self.index)
+    }
+
     pub fn hold_left(&mut self, now: Millis) {
         self.hold(-1, now);
     }
@@ -536,6 +569,9 @@ impl Shelf {
         let decay = (-OMEGA * dt).exp();
         self.scroll = target + (off + pull * dt) * decay;
         self.vel = (self.vel - OMEGA * pull * dt) * decay;
+        if (self.scroll - target).abs() < ARRIVED {
+            self.glide = None;
+        }
     }
 
     pub fn draw(

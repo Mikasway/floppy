@@ -740,6 +740,9 @@ pub struct App {
     shelf_at: usize,
     orphaned: Vec<TexId>,
     play_held: Option<Millis>,
+    /// B is down, and since when: known at the first tick after the press. The press itself is
+    /// read with the clock of the frame before, which can be a second old.
+    draw_held: Option<Option<Millis>>,
     held_dir: Option<(Btn, Millis, usize)>,
     refusal: Option<Refusal>,
     refused_from: Option<f32>,
@@ -1326,6 +1329,7 @@ impl App {
             shelf_at,
             orphaned: Vec::new(),
             play_held: None,
+            draw_held: None,
             held_dir: None,
             refusal: None,
             refused_from: None,
@@ -1777,6 +1781,7 @@ impl App {
     fn land_on(&mut self, to: usize) {
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
         self.shelf_at = to;
         self.shelf_platform = slot_ui::Printed::default();
         self.slot_letter = None;
@@ -4456,7 +4461,10 @@ impl App {
     }
 
     fn title_alpha(&self) -> f32 {
-        if !self.state.show_titles || (self.name_pending && self.slot_text().is_some()) {
+        if !self.state.show_titles
+            || (self.name_pending && self.slot_text().is_some())
+            || self.shelf().gliding()
+        {
             return 0.0;
         }
         // The pixel style changes at once: the title is there as the name goes.
@@ -6436,6 +6444,7 @@ impl App {
         let title = slot_ui::clean_label(&stem);
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
         eprintln!(
             "slot: invite: card opened for session {:04x} at {:.0} ms, {} ms after first heard, {}",
             heard.advert.session,
@@ -6958,7 +6967,14 @@ impl App {
                     self.shelf_mut().hold_right(now)
                 }
                 Action::QuickMenu => self.open_quick_menu(),
-                Action::GbaDown(Btn::A) => self.play_held = Some(now),
+                Action::GbaDown(Btn::A) => {
+                    self.play_held = Some(now);
+                    self.draw_held = None;
+                }
+                Action::GbaDown(Btn::B) => {
+                    self.draw_held = (!self.b_has_an_action()).then_some(None);
+                }
+                Action::GbaUp(Btn::B) => self.draw_held = None,
                 Action::GbaUp(Btn::A) => {
                     if self.play_held.take().is_some() && !self.unwrap_seated() {
                         self.insert(!self.state.resume_insert);
@@ -8849,6 +8865,7 @@ impl App {
         self.take_update_events();
         self.take_sync_events();
         self.play_hold();
+        self.draw_hold();
         self.repeat_held_dir();
         self.take_shot_list();
         if self.radio_bye.is_some_and(|at| self.now() >= at) {
@@ -11027,10 +11044,15 @@ impl App {
         if self.launch_notice.is_some() {
             // A held A asks once: the game is not asked for again at every frame.
             self.play_held = None;
+            self.draw_held = None;
             self.hud.notify(self.now());
             return self.refuse();
         }
         self.hud.hush_notice();
+        // The cart goes in from where it stands, and comes back there.
+        if self.shelf().gliding() {
+            self.shelf_mut().select(at);
+        }
         // A PSP game goes in as any other, then is handed to PPSSPP once it is seated; a PC
         // game to its own launcher, the same way.
         let outside = match platform {
@@ -11045,6 +11067,7 @@ impl App {
             crate::boot_time::ms()
         );
         self.play_held = None;
+        self.draw_held = None;
         self.refusal = None;
         self.refused_from = None;
         self.sunlight_manual = None;
@@ -11191,6 +11214,70 @@ impl App {
         if self.now().saturating_sub(at) >= PLAY_HOLD_MS && !self.unwrap_seated() {
             self.insert(!self.kid_locked() || !self.state.resume_insert);
         }
+    }
+
+    /// B is taken by the player's own binding, alone or in a two-button shortcut: the same rule
+    /// as `Gestures::starts_a_chord`. After SELECT, MENU or START it is not, B alone stays free.
+    /// Read in the parent's whole table: kid mode takes actions away, and the gestures no longer
+    /// keep B back for them, but B stays what the parent made it and does nothing.
+    fn b_has_an_action(&self) -> bool {
+        use slot_input::Mod;
+        let table = crate::input::Table::new(&self.controls, &self.shortcuts, &self.carousel);
+        table.entries().iter().any(|e| {
+            e.contexts.has(slot_input::Context::Shelf)
+                && match e.chord.modifier {
+                    None => e.chord.button == Btn::B,
+                    Some(Mod::Button(Btn::B)) => true,
+                    Some(Mod::Button(first)) => e.chord.button == Btn::B && first != Btn::Start,
+                    Some(Mod::Select | Mod::Menu) => false,
+                }
+        })
+    }
+
+    pub(crate) fn drop_draw_hold(&mut self) {
+        self.draw_held = None;
+    }
+
+    fn draw_hold(&mut self) {
+        let now = self.now();
+        let Some(held) = &mut self.draw_held else {
+            return;
+        };
+        let at = *held.get_or_insert(now);
+        let bare = self.idle_on_shelf()
+            && self.invite.is_none()
+            && self.input_context() == slot_input::Context::Shelf;
+        if !bare {
+            self.draw_held = None;
+            return;
+        }
+        if now.saturating_sub(at) >= PLAY_HOLD_MS {
+            self.draw_held = None;
+            self.draw_a_game();
+        }
+    }
+
+    /// Glides to a game of this shelf drawn at random. A starts it, as any other.
+    fn draw_a_game(&mut self) {
+        let shelf = self.shelf();
+        if shelf.carts.is_empty() {
+            return;
+        }
+        let drawn = crate::shelf_draw::draw(
+            (0..shelf.carts.len()).collect(),
+            shelf.index,
+            u64::from_le_bytes(crate::sync::proto::random()),
+            |i| shelf.carts[i].rom.exists(),
+        );
+        let Some(to) = drawn else {
+            return self.refuse();
+        };
+        self.held_dir = None;
+        self.shelf_mut().glide_to(to);
+        // A letter or a shelf's name still up is not about this game.
+        self.slot_letter = None;
+        self.shelf_named = None;
+        self.name_pending = false;
     }
 
     fn eject(&mut self) {
@@ -11407,6 +11494,7 @@ impl App {
         self.core_picker = Some(picker);
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
     }
 
     fn core_faces_ready(&self) -> bool {
@@ -11581,6 +11669,7 @@ impl App {
             self.studio_shuffled = f64::NEG_INFINITY;
             self.shelf_mut().release_hold();
             self.play_held = None;
+            self.draw_held = None;
             self.studio_fetched = false;
             self.studio_applied = false;
             if wifi {
@@ -14352,6 +14441,7 @@ impl App {
         self.romm_unsaved = false;
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
         self.set_update(Some(UpdateState::Notice(NetNotice::RommNotSaved)));
     }
 
@@ -14474,6 +14564,7 @@ impl App {
             return false;
         };
         self.play_held = None;
+        self.draw_held = None;
         self.unwrap_scene = self.unwrap_tex.map(|_| UnwrapScene::new(self.now()));
         self.phase = Phase::Unwrap { stem };
         true
