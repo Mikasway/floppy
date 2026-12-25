@@ -374,7 +374,7 @@ fn a_hidden_game_does_not_move_when_the_list_would_be_too_long() {
     for (ask, body) in [(RENAME, ""), (MOVE, TO_ZETA)] {
         for (size, status) in [(MOST - 1, 500), (MOST - "game=gba/Zeta\n".len(), 200)] {
             let (d, server) = start();
-            let bytes = [line.to_vec(), vec![b'\n'; size - line.len()]].concat();
+            let bytes = [line.to_vec(), vec![b'#'; size - line.len() - 1], b"\n".to_vec()].concat();
             put(d.path(), HIDDEN, &bytes);
             assert_eq!(call(server.port(), ask, body), status, "{ask:?} {size}");
             server.stop();

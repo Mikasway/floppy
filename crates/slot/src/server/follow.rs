@@ -56,9 +56,18 @@ pub fn before(root: &Path, src: &Path, dst: &Path) -> Result<Follow, Refused> {
         }
         return Ok(Follow::default());
     }
+    let (was_save, is_save) = (save(&from), save(&to));
     let Some(from) = place(platform, &from) else {
         return Ok(Follow::default());
     };
+    // A save is no game, and may go where the saves are.
+    if was_save && is_save && to[0].eq_ignore_ascii_case("Saves") {
+        return Ok(Follow::default());
+    }
+    // A hidden game does not pass for one: it would leave, and come back under another name.
+    if is_save && !was_save && Hidden::read(root).map_err(not_kept)?.has(from.game()) {
+        return Err(would_show());
+    }
     let Some(to) = console(&to).and_then(|platform| place(platform, &to)) else {
         let hidden = Hidden::read(root).map_err(not_kept)?;
         return if hidden.has(from.game()) { Err(would_show()) } else { Ok(Follow::default()) };
@@ -113,6 +122,11 @@ fn console(names: &[String]) -> Option<Platform> {
     };
     let known = || Platform::ALL.into_iter().find(|p| p.dir_name().eq_ignore_ascii_case(tag));
     games.eq_ignore_ascii_case("Games").then(known)?
+}
+
+fn save(names: &[String]) -> bool {
+    let ext = names.last().and_then(|leaf| Path::new(leaf).extension());
+    ext.is_some_and(|ext| ["sav", "srm"].iter().any(|save| ext.eq_ignore_ascii_case(save)))
 }
 
 fn place(platform: Platform, names: &[String]) -> Option<Place> {

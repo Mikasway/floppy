@@ -117,6 +117,9 @@ pub fn hide_first(root: &Path, from: Game, to: Game) -> io::Result<bool> {
     let tag = to.platform.dir_name().to_ascii_lowercase();
     let mut out: String = hidden.0.lines().flat_map(|l| [l, "\n"]).collect();
     out.push_str(&format!("game={tag}/{}\n", to.stem));
+    if out.len() as u64 > MAX_FILE {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "the list would be too long to read"));
+    }
     atomic_write(&root.join(HIDDEN_FILE), out.as_bytes())?;
     Ok(true)
 }
