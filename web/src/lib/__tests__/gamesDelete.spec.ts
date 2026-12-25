@@ -220,6 +220,23 @@ describe('games picked before the list changes places', () => {
   })
 })
 
+describe('a game held long enough to be picked, when the list changes', () => {
+  it('does not take the next key for its release', async () => {
+    let hold = () => {}
+    vi.stubGlobal('window', { setTimeout: (job: () => void) => { hold = job; return 7 }, removeEventListener: () => {} })
+    vi.stubGlobal('clearTimeout', () => {})
+    page.inside().deletePromptOpen = false
+    page.inside().selectedGameIds.clear()
+    page.inside().startPressGame(2, { timeStamp: 0 })
+    hold()
+    await page.act('reload')
+    await page.act('handleGameClick', 2, { detail: 1, timeStamp: 600 })
+    expect([...page.inside().selectedGameIds]).toEqual([2])
+    await page.act('handleGameClick', 0, { detail: 0, timeStamp: 900 })
+    expect([...page.inside().selectedGameIds]).toEqual([2, 0])
+  })
+})
+
 describe('a game renamed', () => {
   beforeEach(() => {
     page.inside().deletePromptOpen = false
@@ -266,9 +283,25 @@ describe('a game renamed', () => {
     await settled()
     await page.act('reload')
     expect(page.inside().renamePromptOpen).toBe(false)
+    expect(page.inside().selectMode).toBe(false)
     answer()
     await done
     expect(words()).toEqual([])
+  })
+
+  it('is said to be gone when it is the question to delete that closes', async () => {
+    let answer = () => {}
+    const moved = renamed
+    renamed = async () => { moved(); await new Promise<void>((r) => { answer = r }) }
+    const done = page.act('onRename', 'Dynablaster')
+    await settled()
+    page.inside().renamePromptOpen = false
+    await page.act('askDelete')
+    await page.act('reload')
+    expect(page.inside().deletePromptOpen).toBe(false)
+    expect(page.inside().error).toBe(i18n.global.t('platform.staleList'))
+    answer()
+    await done
   })
 
   it('leaves the word of an upload that failed behind the question', async () => {

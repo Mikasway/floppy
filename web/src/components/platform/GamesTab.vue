@@ -148,15 +148,19 @@ async function reload() {
     // An id is a place in the list: the same games are picked at their new ones.
     const picked = new Set(games.value.filter(g => selectedGameIds.has(g.id)).map(g => g.rom))
     dropPress()
+    // With no game to show, the word is that the list could not be read: it is now.
+    if (!games.value.length) error.value = null
     games.value = res.games
     selectedGameIds.clear()
     for (const g of res.games) if (picked.has(g.rom)) selectedGameIds.add(g.id)
     // Nothing is left to delete or to rename: the question goes, and says why.
     if (!selectedCount.value && !deleting.value && (renamePromptOpen.value || deletePromptOpen.value)) {
+      // One being renamed may have its new name already.
+      const renamed = renaming > 0 && renamePromptOpen.value
       renamePromptOpen.value = false
       deletePromptOpen.value = false
-      // One being renamed may have its new name already.
-      if (!renaming) error.value = t('platform.staleList')
+      if (renamed) endSelection()
+      else error.value = t('platform.staleList')
     }
   } catch (e) {
     error.value = uploadErrorText(e, t('platform.loadFailed'))
@@ -278,7 +282,8 @@ const { refresh: refreshFree } = useFreeSpace()
 async function doUpload(files: File[]) {
   if (!files.length || uploading.value) return
   uploading.value = true
-  error.value = null
+  // A list that could not be read is not an empty one: that stays said, with its button.
+  if (games.value.length) error.value = null
   uploadError.value = null
   uploadTotal.value = files.length
   uploadCurrent.value = 1
@@ -303,7 +308,10 @@ async function doUpload(files: File[]) {
     await reload()
   } catch (e) {
     // With the console gone, reloading would leave for the login page and hide why.
-    if (sent && !isLost(e)) await reload()
+    if (isLost(e)) {
+      // A game may have arrived: an empty list is to be read again.
+      if (!games.value.length) error.value ??= t('platform.loadFailed')
+    } else if (sent) await reload()
     uploadError.value = uploadErrorText(e, t('platform.romUploadFailed'))
   } finally {
     uploading.value = false

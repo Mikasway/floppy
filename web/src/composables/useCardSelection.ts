@@ -39,6 +39,7 @@ export function useCardSelection(opts: { openGame: (id: number) => void }) {
     if (pressTimer === null) return
     cancelPress()
     pressDropped = true
+    pressFired.value = false
   }
 
   function beginPress(ev: Event | undefined, onHold: () => void) {
