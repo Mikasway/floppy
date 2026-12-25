@@ -162,10 +162,18 @@ mod tests {
         // Read once: what the player changes next is not taken back.
         state.volume = 40;
         assert!(!again(&mut state).0);
-        // Another bag, with no settings in it.
+        // Another bag, with no settings in it: only a mark the player had taken off.
+        let finished = root.join("Config/finished.txt");
+        state.finished.clear();
+        slot_store::write_slot_state(root, &state).unwrap();
+        std::fs::write(&finished, text("Config/finished.txt")).unwrap();
         mark_applied(root, false).unwrap();
         assert!(!again(&mut state).0);
-        assert_eq!(state.volume, 40);
+        assert_eq!((state.volume, state.finished.len()), (40, 1));
+        // Taken off again, it does not come back from the card.
+        state.finished.clear();
+        slot_store::write_slot_state(root, &state).unwrap();
+        assert_eq!(std::fs::read_to_string(&finished).unwrap(), "");
 
         assert!(auto.finished_checked(), "{FINISHED_CHECK}");
         assert_eq!(controls, other_controls);
