@@ -13861,12 +13861,21 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
+        // Not persist: it would put back the game in the slot as it was before the page.
+        let [favorites, finished] = self.state.write_refused_marks(root);
         let disk = read_slot_state(root);
         self.state.recents = disk.recents;
-        self.state.favorites = disk.favorites;
-        self.state.finished = disk.finished;
-        self.state.unread = disk.unread;
-        self.state.known = disk.known;
+        self.state.unread.recents = disk.unread.recents;
+        if favorites {
+            self.state.favorites = disk.favorites;
+            self.state.unread.favorites = disk.unread.favorites;
+            self.state.known.favorites = disk.known.favorites;
+        }
+        if finished {
+            self.state.finished = disk.finished;
+            self.state.unread.finished = disk.unread.finished;
+            self.state.known.finished = disk.known.finished;
+        }
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;

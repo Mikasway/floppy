@@ -1127,6 +1127,33 @@ fn write_list(
     Ok(())
 }
 
+impl SlotState {
+    /// Favorites and Finished written again where a mark the card refused is still in memory
+    /// alone. Whether each is on the card now: one that is not must stay in memory, with what it
+    /// was `known`.
+    pub fn write_refused_marks(&self, root: &Path) -> [bool; 2] {
+        let (unread, known) = (self.unread, &self.known);
+        [
+            (FAVORITES_FILE, &self.favorites, unread.favorites, &known.favorites),
+            (FINISHED_FILE, &self.finished, unread.finished, &known.finished),
+        ]
+        .map(|(name, mine, unread, known)| {
+            let waits = match known.list().as_deref() {
+                Some(had) => had != mine.as_slice(),
+                None => unread && !mine.is_empty(),
+            };
+            if !waits {
+                return true;
+            }
+            let written = write_list(root, name, mine, unread, known);
+            if let Err(e) = &written {
+                eprintln!("slot: {name}: {e}");
+            }
+            written.is_ok()
+        })
+    }
+}
+
 pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     let mut text = format!(
         "cart={}\ncart_platform={}\nbrightness={}\nblue_light={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nzone={}\nclock_24h={}\nnetwork_time={}\nrumble={}\nff_speed={}\nff_sound={}\ncolour_correction_gba={}\ncolour_correction_gb={}\nshader_gba={}\nshader_gb={}\nrewind={}\ngb_palettes={}\ngb_palette={}\nappearance={}\nwallpaper={}\n",

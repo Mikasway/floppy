@@ -335,6 +335,101 @@ fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
     }
 }
 
+/// The page opened, `edit` done on the card, the page closed.
+fn a_page(a: &mut App, edit: impl FnOnce()) {
+    a.set_server_net(net(&[free_port()]));
+    open(a);
+    paper(a);
+    edit();
+    press(a, Btn::B);
+    until(a, |a| !a.server_open());
+    for _ in 0..4 {
+        if !matches!(a.phase(), Phase::Shelf) {
+            press(a, Btn::B);
+        }
+    }
+}
+
+#[test]
+fn a_finished_game_renamed_on_the_page_is_still_finished() {
+    let (d, mut a) = on_shelf_with_lists();
+    let games = d.path().join("Games/GBA");
+    let renamed = "gba/Emerald\ngba/Renamed\n";
+    a_page(&mut a, || {
+        std::fs::rename(games.join("Fusion.gba"), games.join("Renamed.gba")).unwrap();
+        std::fs::write(d.path().join("Config/finished.txt"), renamed).unwrap();
+    });
+    assert_eq!(a.finished_on_shelf(), Some((2, 2)));
+    assert_eq!(on_card(&d, "finished.txt"), renamed);
+}
+
+/// The game picked is marked or unmarked, in both lists, on a card that takes no write until
+/// `again` is under way: a folder is in the place of the settings.
+fn marked_while_refused(d: &TempDir, a: &mut App, again: impl FnOnce(&mut App, &dyn Fn())) {
+    let state = d.path().join("Config/slot.state");
+    let aside = d.path().join("Config/aside");
+    std::fs::rename(&state, &aside).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    a.apply(Action::Favorite);
+    a.apply(Action::ForgetRecentHold);
+    a.flush_state();
+    again(a, &|| {
+        std::fs::remove_dir(&state).unwrap();
+        std::fs::rename(&aside, &state).unwrap();
+    });
+}
+
+fn a_refused_mark_is_kept(again: fn(&mut App, &dyn Fn())) {
+    // Put on, then taken off.
+    for marked in [false, true] {
+        let (d, mut a) = if marked { on_shelf_with_lists() } else { on_shelf() };
+        let stem = a.selected_stem().unwrap().to_string();
+        assert_eq!(a.is_favorite(Platform::Gba, &stem), marked);
+        marked_while_refused(&d, &mut a, again);
+        a.set_wifi_off(true);
+        a.flush_state();
+        let line = format!("gba/{stem}\n");
+        let left = match marked {
+            true => TWO_GAMES.replace(&line, ""),
+            false => line,
+        };
+        assert_eq!(on_card(&d, "finished.txt"), left);
+        assert_eq!(on_card(&d, "favorites.txt"), left);
+        assert_eq!(a.is_favorite(Platform::Gba, &stem), !marked);
+        assert_eq!(a.finished_on_shelf(), Some((1, 2)));
+    }
+}
+
+#[test]
+fn a_mark_the_card_refused_outlives_the_page() {
+    a_refused_mark_is_kept(|a, room| a_page(a, room));
+}
+
+#[test]
+fn a_mark_the_card_refused_outlives_a_sync() {
+    a_refused_mark_is_kept(|a, room| {
+        room();
+        a.reload_synced();
+    });
+}
+
+#[test]
+fn a_mark_the_card_still_refuses_when_the_page_closes_waits() {
+    let (d, mut a) = on_shelf_with_lists();
+    let stem = a.selected_stem().unwrap().to_string();
+    while_unreadable(&d, &["favorites.txt", "finished.txt"], || {
+        a.apply(Action::Favorite);
+        a.apply(Action::ForgetRecentHold);
+        a_page(&mut a, || {});
+        assert_eq!(a.finished_on_shelf(), Some((1, 2)));
+    });
+    a.set_wifi_off(true);
+    a.flush_state();
+    let left = TWO_GAMES.replace(&format!("gba/{stem}\n"), "");
+    assert_eq!(on_card(&d, "finished.txt"), left);
+    assert_eq!(on_card(&d, "favorites.txt"), left);
+}
+
 #[test]
 fn a_reload_that_fails_after_the_server_empties_no_list() {
     let (d, mut a) = on_shelf_with_lists();
