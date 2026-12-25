@@ -800,9 +800,16 @@ impl HeldSaves {
                     continue;
                 }
                 if there == There::Unknown || self.unseen(platform, core, &stem) {
+                    // Nothing says it was the older one: whoever plays is told where it went.
+                    let other = held.restored
+                        && there == There::Unknown
+                        && matches!(held.state_on_card(core), Some(Some(_)));
                     if let Err(e) = held.keep_card_state(core) {
                         self.hold(held, &e, card);
                         continue;
+                    }
+                    if other {
+                        self.say_in_backups(&stem);
                     }
                     self.saw_state(platform, core, &stem);
                 }
@@ -1121,10 +1128,8 @@ impl HeldSaves {
                     left.retain(|h| !Arc::ptr_eq(&h.bytes, &held.bytes));
                     // The game was left with it: what it starts from now is another.
                     if held.restored && held.file == File::Sav {
-                        inner.missing.push(Missing {
-                            file: Some(format!("{}.sav", held.stem)),
-                            cause: IN_BACKUPS,
-                        });
+                        drop(inner);
+                        self.say_in_backups(&held.stem);
                     }
                 }
                 Err(e) => {
@@ -1141,6 +1146,17 @@ impl HeldSaves {
             let name = held.file.name(held.platform, &held.stem);
             let what = format!("{}/{name}", held.under);
             card.failed_as(&what, format!("{what}: {}", held.cause));
+        }
+    }
+
+    fn say_in_backups(&self, stem: &str) {
+        let missing = Missing {
+            file: Some(format!("{stem}.sav")),
+            cause: IN_BACKUPS,
+        };
+        let all = &mut self.lock().missing;
+        if !all.contains(&missing) {
+            all.push(missing);
         }
     }
 

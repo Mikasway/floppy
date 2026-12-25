@@ -520,12 +520,22 @@ impl Shelter {
             Ok(Some(there)) => there,
             Ok(None) => {
                 let whole = crate::root::saves_dir(&self.root).is_dir();
-                return whole && kept.lost_id && kept.was == Some(None);
+                let sign = whole && kept.lost_id && kept.was == Some(None);
+                return sign && !self.has_another_state(kept);
             }
             Err(_) => return false,
         };
         let landed = kept.kind == Kind::Sav && there == *kept.bytes;
         landed || kept.was == Some(Some(print(&there)))
+    }
+
+    /// The card has a resume state in place of `kept`, not the one there as it was refused.
+    fn has_another_state(&self, kept: &Kept) -> bool {
+        let (Kind::Resume(core), Some(over)) = (kept.kind, kept.over) else {
+            return false;
+        };
+        let there = crate::persist::read_resume(&self.root, kept.platform, core, &kept.stem);
+        matches!(there, Ok(Some(there)) if there != *kept.bytes && over != Some(print(&there)))
     }
 
     /// Renames what does not read back, the first of too many given up.
