@@ -48,6 +48,7 @@ pub fn guide_spot(root: &Path, platform: Platform, from: &str, to: Option<&str>)
         &file,
         &|k| k.eq_ignore_ascii_case(&old),
         new.as_deref(),
+        &|_| 0,
     );
 }
 
@@ -55,11 +56,29 @@ fn shells(root: &Path, stem: &str, to: Option<&str>) {
     let want = key(stem);
     let new = to.map(key);
     for file in [CART_SHELL_FILE, LABELS_SHELL_FILE] {
-        rekey(root, file, &|k| key(k) == want, new.as_deref());
+        rekey(root, file, &|k| key(k) == want, new.as_deref(), &|k| worn_by(root, &key(k)));
     }
 }
 
-fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&str>) {
+/// How many games of the card wear the shell kept under `name`, which knows no console.
+fn worn_by(root: &Path, name: &str) -> usize {
+    let dirs = Platform::ALL.into_iter().map(|p| (p, root.join("Games").join(p.dir_name())));
+    dirs.filter_map(|(p, dir)| Some((p, std::fs::read_dir(dir).ok()?)))
+        .flat_map(|(p, entries)| entries.filter_map(move |e| Some((p, e.ok()?.path()))))
+        .filter(|(_, rom)| rom.file_stem().and_then(|s| s.to_str()).is_some_and(|s| key(s) == name))
+        .filter(|(p, rom)| p.accepts(rom))
+        .count()
+}
+
+/// `users` says how many games go by a name, the one renamed under its new name: a line another
+/// game reads too stays as it is.
+fn rekey(
+    root: &Path,
+    file: &str,
+    matches: &dyn Fn(&str) -> bool,
+    to: Option<&str>,
+    users: &dyn Fn(&str) -> usize,
+) {
     let path = root.join(file);
     let Ok(text) = std::fs::read_to_string(&path) else {
         return;
@@ -68,16 +87,18 @@ fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&st
         .into_iter()
         .filter(|(k, _)| matches(k))
         .collect();
-    if found.is_empty() {
+    let Some((old, value)) = found.first() else {
         return;
-    }
+    };
+    let stays = to != Some(old.as_str()) && users(old) > 0;
     // In one pass, however many ways the name is written: other writers may be waiting.
     let mut out: String = text
         .lines()
-        .filter(|line| !ini::parse(line).keys().any(|k| matches(k)))
+        .filter(|line| stays || !ini::parse(line).keys().any(|k| matches(k)))
         .flat_map(|line| [line, "\n"])
         .collect();
-    if let (Some(new), Some((_, value))) = (to, found.first()) {
+    let taken = |new: &&str| ini::parse(&out).contains_key(*new) && users(new) > 1;
+    if let Some(new) = to.filter(|new| !taken(new)) {
         let Ok(next) = ini::set(&out, new, Some(value)) else {
             return;
         };

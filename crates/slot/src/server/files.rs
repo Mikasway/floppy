@@ -3,13 +3,11 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
-use slot_store::Platform;
 
-use super::game_settings::{self, Game};
+use super::follow;
 use super::overwrite;
 use super::paths::{card_name, is_hidden, resolve, Refused};
 use super::ports;
-use super::refs;
 use super::space::{Measure, RESERVE};
 use super::transfer::{self, Claim, Upload};
 use super::{Body, Reply, Request};
@@ -357,58 +355,17 @@ fn patch(root: &Path, t: &Target, src: &Path, body: Body) -> Reply {
     if let Err(r) = fresh_names(&dst) {
         return refused(r);
     }
-    if let Some(parent) = dst.parent() {
-        if fs::create_dir_all(parent).is_err() {
-            return Reply::error(500, "move failed");
-        }
-    }
-    let from = game_at(root, src);
-    if move_path(src, &dst).is_err() {
+    let follow = match follow::before(root, src, &dst) {
+        Ok(follow) => follow,
+        Err(r) => return refused(r),
+    };
+    let made = dst.parent().map_or(Ok(()), fs::create_dir_all);
+    if made.and_then(|()| move_path(src, &dst)).is_err() {
+        follow.not_moved(root);
         return Reply::error(500, "move failed");
     }
-    if let (Some(from), Some(to)) = (from, game_at(root, &dst)) {
-        follow(root, from, to);
-    }
+    follow.moved(root);
     ok()
-}
-
-/// The game that file is, its name as the card spells it: the page may ask in other capitals.
-fn game_at(root: &Path, path: &Path) -> Option<(Platform, String)> {
-    let root = root.canonicalize().ok()?;
-    let mut place = path.strip_prefix(&root).ok()?.iter().map(|s| s.to_str());
-    let (games, tag, leaf) = (place.next()??, place.next()??, place.next()??);
-    if place.next().is_some() || !games.eq_ignore_ascii_case("Games") {
-        return None;
-    }
-    let platform = Platform::ALL.into_iter().find(|p| p.dir_name().eq_ignore_ascii_case(tag))?;
-    if !platform.accepts(Path::new(leaf)) || !path.is_file() {
-        return None;
-    }
-    let names: Vec<String> = fs::read_dir(path.parent()?)
-        .ok()?
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .collect();
-    let stem = Path::new(spelled(&names, leaf)?).file_stem()?.to_str()?.to_string();
-    Some((platform, stem))
-}
-
-/// The one of `names` the card finds for `leaf`, its capitals aside.
-fn spelled<'a>(names: &'a [String], leaf: &str) -> Option<&'a String> {
-    let lower = leaf.to_lowercase();
-    let same = names.iter().find(|n| *n == leaf);
-    same.or_else(|| names.iter().find(|n| n.to_lowercase() == lower))
-}
-
-/// What is kept by the game's name goes with it. Its files among the others are moved by hand.
-fn follow(root: &Path, (platform, stem): (Platform, String), (to, new): (Platform, String)) {
-    let from = Game { platform, stem: &stem };
-    // Another file by that name is still the game the lists show.
-    if platform == to && stem != new && from.files(root) == 0 {
-        refs::carry(root, platform, &stem, &new, None);
-        super::games::forget_gift(root, platform, &stem, Some(&new));
-    } else {
-        game_settings::carry(root, from, Game { platform: to, stem: &new });
-    }
 }
 
 pub fn move_path(src: &Path, dst: &Path) -> io::Result<()> {
@@ -673,18 +630,5 @@ fn upload(
             });
         }
         written.push(name);
-    }
-}
-
-#[cfg(test)]
-mod game_settings_tests {
-    use super::spelled;
-
-    #[test]
-    fn a_name_is_taken_as_the_card_spells_it() {
-        let names = ["ALPHA.gba", "Alpha.gba", "Beta.gba"].map(String::from);
-        assert_eq!(spelled(&names, "Alpha.gba").unwrap(), "Alpha.gba");
-        assert_eq!(spelled(&names, "beta.GBA").unwrap(), "Beta.gba");
-        assert_eq!(spelled(&names, "Gamma.gba"), None);
     }
 }
