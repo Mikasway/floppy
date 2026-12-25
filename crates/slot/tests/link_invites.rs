@@ -1,4 +1,6 @@
 mod common;
+#[path = "common/patches.rs"]
+mod patches;
 
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -366,6 +368,42 @@ fn a_matching_advert_opens_the_card_on_the_shelf() {
     assert_eq!(card.title, "Emerald");
     assert_eq!(card.nickname(), "Dad");
     assert_eq!(card.heard.advert.session, 7);
+}
+
+fn playing_on_gpsp(d: &TempDir, locked: bool, stem: &str) -> App {
+    slot_store::write_slot_state(d.path(), &kid_state(locked, Some(stem))).unwrap();
+    let mut app = App::boot(d.path());
+    app.set_core(Core::Gpsp);
+    app.set_snapshot(common::StubSnapshot::boxed());
+    app.on_core_ready();
+    assert!(pump(&mut app, |a| matches!(a.phase(), Phase::Playing { .. })));
+    assert_eq!(app.seated_cart().map(|c| c.stem.as_str()), Some(stem));
+    app
+}
+
+/// The patched game has the original's file: that file's sum must not pass for its own.
+#[test]
+fn a_patched_game_neither_links_nor_answers_an_invitation_to_its_original() {
+    let d = kid_card(true, None);
+    common::write_hack_header(&d, "Emerald", "POKEMON EMER", "BPEE");
+    let patched = patches::patch_gba(d.path(), "Emerald");
+    for (stem, links) in [("Emerald", true), (&*patched, false)] {
+        let mut app = playing_on_gpsp(&d, true, stem);
+        let (ble, remote) = FakeBle::new();
+        app.set_ble(Box::new(ble));
+        idle(&mut app, 50);
+        remote.hear(common::heard_host(&d, "Emerald", 7, AP, -60));
+        match links {
+            true => assert!(card_up(&mut app), "the original was not invited"),
+            false => {
+                idle(&mut app, 300);
+                assert!(app.invite_card().is_none(), "invited to the original's link");
+            }
+        }
+        let mut app = playing_on_gpsp(&d, false, stem);
+        app.apply(Action::GameMenu);
+        assert_eq!(app.game_menu_open(), links, "{stem}");
+    }
 }
 
 #[test]

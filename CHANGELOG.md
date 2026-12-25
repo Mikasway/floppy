@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The console now has the RomM row in Settings → Tools, to pair it with your RomM server. Games you send from RomM arrive on the shelf, for every console slot plays, one file per game for now.
+- Play a translation or a hack without touching the ROM: put a `.bps` patch in `Patches/<system>/<ROM name>/` and a second cart appears next to the original, with its own saves, states and settings. For every cartridge system but Neo Geo and DS. A patch that is damaged, or made for another version of the game, starts nothing and says so.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

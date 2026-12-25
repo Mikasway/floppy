@@ -1,6 +1,8 @@
 //! B held on the shelf draws one of its games: the shelf glides there, and nothing starts.
 
 mod common;
+#[path = "common/patches.rs"]
+mod patches;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -216,6 +218,16 @@ fn a_hidden_game_is_never_drawn() {
         hold(&mut a, Btn::B, 600);
         assert_eq!(stem(&a), want);
     }
+}
+
+#[test]
+fn a_patched_game_is_drawn_as_any_other() {
+    let d = common::tmp_root_with_carts(&["Emerald"]);
+    let patched = patches::patch_gba(d.path(), "Emerald");
+    let mut a = boot(d.path());
+    assert_eq!(stem(&a), "Emerald");
+    hold(&mut a, Btn::B, 1000);
+    assert_eq!(stem(&a), patched);
 }
 
 #[test]

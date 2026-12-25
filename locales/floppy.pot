@@ -1645,6 +1645,21 @@ msgstr ""
 msgid "Install BaseOS 1.6.0 or newer"
 msgstr ""
 
+msgid "This patch is for another version"
+msgstr ""
+
+msgid "Use the version of the game it was made for"
+msgstr ""
+
+msgid "This patch is damaged"
+msgstr ""
+
+msgid "This patch is too big"
+msgstr ""
+
+msgid "The game it makes won't fit in memory"
+msgstr ""
+
 #. template
 msgid "Put it in {}"
 msgstr ""

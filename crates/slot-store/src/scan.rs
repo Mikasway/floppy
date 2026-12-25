@@ -78,11 +78,7 @@ pub fn scan_platform(root: &Path, platform: Platform) -> Result<Vec<Cart>, Store
 }
 
 fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError> {
-    let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
-    let shells = crate::cart_shell::layered(
-        &read(crate::CART_SHELL_FILE),
-        &read(crate::LABELS_SHELL_FILE),
-    );
+    let shells = crate::cart_shell::load(root);
     let mut carts = Vec::new();
     for platform in platforms.iter().copied() {
         let dir = root.join("Games").join(platform.dir_name());
@@ -150,11 +146,16 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
                 || !unpacked.contains(&cart.stem.to_ascii_lowercase())
         });
     }
+    settle(&mut carts);
+    Ok(carts)
+}
+
+/// The shelf's order, and the tags that tell games of one title apart.
+pub fn settle(carts: &mut [Cart]) {
     carts.sort_by(|a, b| {
         (a.platform as u8, sort_key(&a.stem)).cmp(&(b.platform as u8, sort_key(&b.stem)))
     });
-    tell_twins_apart(&mut carts);
-    Ok(carts)
+    tell_twins_apart(carts);
 }
 
 fn tell_twins_apart(carts: &mut [Cart]) {

@@ -140,7 +140,9 @@ impl Studio {
         } else {
             Vec::new()
         };
-        if cart.label.is_some() && writable(&cart) {
+        // Without its own label, a patched cart shows its original's: there is none to take off.
+        let own = crate::patch::shelf::borrowed_label(&cart).is_none();
+        if cart.label.is_some() && own && writable(&cart) {
             sheet.push(LabelKind::Hand);
         }
         let cart_shell = cart.shell;
