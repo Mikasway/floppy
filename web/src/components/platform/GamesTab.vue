@@ -143,7 +143,11 @@ async function load() {
 async function reload() {
   try {
     const res = await getGames(props.tag)
+    // An id is a place in the list: the same games are picked at their new ones.
+    const picked = new Set(games.value.filter(g => selectedGameIds.has(g.id)).map(g => g.rom))
     games.value = res.games
+    selectedGameIds.clear()
+    for (const g of res.games) if (picked.has(g.rom)) selectedGameIds.add(g.id)
   } catch (e) {
     error.value = uploadErrorText(e, t('platform.loadFailed'))
   }
@@ -206,6 +210,7 @@ function closeDelete() {
 async function onDelete() {
   if (deleting.value) return
   deleting.value = true
+  error.value = null
   // As they were when it was asked, for all the games.
   const { tag } = props
   const withSaves = purge.value

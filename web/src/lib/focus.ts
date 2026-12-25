@@ -4,9 +4,15 @@ const lost = () => !document.activeElement || document.activeElement === documen
 
 /** The Enter that closed a dialog may be held down: until it is let go, it presses nothing more. */
 function ignoreHeldEnter() {
+  const capture = { capture: true }
   const held = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault() }
-  document.addEventListener('keydown', held, true)
-  document.addEventListener('keyup', () => document.removeEventListener('keydown', held, true), { capture: true, once: true })
+  const letGo = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter') return
+    document.removeEventListener('keydown', held, capture)
+    document.removeEventListener('keyup', letGo, capture)
+  }
+  document.addEventListener('keydown', held, capture)
+  document.addEventListener('keyup', letGo, capture)
 }
 
 /** Something that is not pressed by the Enter still down. It has no ring, and is left as it was. */
