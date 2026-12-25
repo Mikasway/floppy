@@ -59,7 +59,7 @@ struct SeriesRule {
     keywords: Vec<Keyword>,
 }
 
-fn roman(word: &str) -> Option<&'static str> {
+pub(crate) fn roman(word: &str) -> Option<&'static str> {
     Some(match word {
         "i" => "1",
         "ii" => "2",
@@ -84,8 +84,8 @@ fn roman(word: &str) -> Option<&'static str> {
     })
 }
 
-/// The normalised words of a title (see the module comment).
-fn title_words(title: &str) -> Vec<String> {
+/// The words of a title before its numbers are read (steps 1 to 4 of the module comment).
+pub(crate) fn plain_words(title: &str) -> Vec<String> {
     let mut plain = String::with_capacity(title.len());
     let mut depth = 0u32;
     for c in title.nfd() {
@@ -105,11 +105,21 @@ fn title_words(title: &str) -> Vec<String> {
             _ => plain.push(' '),
         }
     }
-    let mut words: Vec<String> = plain
+    plain
         .split(' ')
         .filter(|w| !w.is_empty() && *w != "the")
-        .map(|w| roman(w).unwrap_or(w).to_string())
-        .collect();
+        .map(str::to_string)
+        .collect()
+}
+
+/// The normalised words of a title (see the module comment).
+pub(crate) fn title_words(title: &str) -> Vec<String> {
+    let mut words = plain_words(title);
+    for w in &mut words {
+        if let Some(number) = roman(w) {
+            *w = number.to_string();
+        }
+    }
     let n = words.len();
     if n >= 2
         && matches!(words[n - 2].as_str(), "disc" | "disk" | "cd")

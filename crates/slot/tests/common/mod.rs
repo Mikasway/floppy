@@ -94,7 +94,7 @@ fn tmp_root() -> TempDir {
     d
 }
 
-fn rom_path(d: &TempDir, stem: &str) -> PathBuf {
+pub fn rom_path(d: &TempDir, stem: &str) -> PathBuf {
     cart_path(d, CartPlatform::Gba, stem)
 }
 

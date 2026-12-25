@@ -43,6 +43,7 @@ mod label_shape;
 pub use label_shape::forget_label_dims;
 mod link_art;
 mod network_menu;
+mod result_row;
 mod list_parts;
 mod message_frame;
 mod check_list;
@@ -177,6 +178,7 @@ pub use link_art::{
     ARROW_LEFT_X, ARROW_RIGHT_X, ARROW_W, ARROW_Y, CLICKS_H, CLICKS_W, CLICKS_X, CLICKS_Y, PLUG_H,
     PLUG_TIP_X, PLUG_W, PORT_H, PORT_W, PORT_Y,
 };
+pub use result_row::{result_room, result_row_face};
 pub use network_menu::{
     bars_rect, lock_rect, net_bars_face, net_lock_face, net_row_top, net_window, pair_face,
     pair_text_width, wifi_face, NetFace, NetIcons, NetLine, NetworkList, PairScreen, PairSlot,

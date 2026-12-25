@@ -287,6 +287,8 @@ impl NetworkList<'_> {
             }
             let (tex, w, h) = line.label[lit as usize];
             let x = QUICK_LABEL_X - pad;
+            // One taller than the row's words (two lines) is centred on them.
+            let label_y = y + (MENU_H as f32 - h as f32) / 2.0;
             let room = match end < right {
                 true => end - QUICK_VALUE_GAP - QUICK_LABEL_X,
                 false => right - QUICK_LABEL_X,
@@ -294,10 +296,10 @@ impl NetworkList<'_> {
             let cuts = &line.cuts;
             match (lit, focused_ms) {
                 (true, Some(ms)) => crate::list_parts::draw_scrolling_label(
-                    out, (tex, w, h), cuts, QUICK_LABEL_X, y, room, ms,
+                    out, (tex, w, h), cuts, QUICK_LABEL_X, label_y, room, ms,
                 ),
                 _ => crate::list_parts::draw_fitted_label(
-                    out, (tex, w, h), cuts, QUICK_LABEL_X, y, room, lit,
+                    out, (tex, w, h), cuts, QUICK_LABEL_X, label_y, room, lit,
                 ),
             }
             if lit {
