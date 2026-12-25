@@ -14134,6 +14134,13 @@ impl App {
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;
+        // One that does not read leaves what memory holds.
+        if let Some(visibility) = slot_store::Visibility::reload(root) {
+            self.visibility = visibility;
+        }
+        if let Some(screens) = GameScreens::reload(root) {
+            self.game_screens = screens;
+        }
         self.mark_hearts();
     }
 
