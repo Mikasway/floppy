@@ -7,6 +7,7 @@ import { uploadGameGuide } from '@/api/gameUpload'
 import { uploadErrorText } from '@/lib/uploadError'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { confirm } from '@/lib/confirm'
+import { keepingFocus } from '@/lib/focus'
 import { formatSize, formatRelativeTime as formatWhen } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import { BookOpen, Upload, Download, Trash2, Eye } from 'lucide-vue-next'
@@ -143,7 +144,7 @@ onMounted(load)
             class="p-2 rounded text-foreground/70 hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
             :disabled="busy"
             :title="$t('common.delete')"
-            @click="onDelete(f)"
+            @click="keepingFocus(() => onDelete(f))"
           >
             <Trash2 class="h-4 w-4" />
           </button>
