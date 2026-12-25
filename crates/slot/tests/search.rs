@@ -594,7 +594,7 @@ fn a_game_hidden_before_the_answer_came_is_never_named() {
     through(&mut a, Btn::Select);
     a.apply(Action::ForgetRecent);
     through(&mut a, Btn::B);
-    assert!(!a.shelf_stems().iter().any(|s| *s == KART), "it is still there");
+    assert!(!a.shelf_stems().contains(&KART), "it is still there");
     a.apply(Action::QuickMenu);
     for _ in 0..QuickRow::Search.position(&a.hidden_rows()) {
         through(&mut a, Btn::Down);
