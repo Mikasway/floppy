@@ -988,3 +988,180 @@ fn a_big_save_for_a_game_whose_place_was_taken_still_gets_its_answer() {
     assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), "save-bytes");
     server.stop();
 }
+
+/// Another writer looked, saw no save, and is about to put one: the rename waits for it, then
+/// finds the name taken and moves nothing.
+#[test]
+fn a_rename_waits_for_a_save_being_written() {
+    let (d, server) = start();
+    library(d.path());
+    let port = server.port();
+    let writing = slot::save_backup::exclusive();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    let came = d.path().join("Saves/GBA/Delta.sav").exists();
+    put(d.path(), "Saves/GBA/Delta.sav", b"written");
+    drop(writing);
+    assert!(!came, "renamed while another was writing");
+    assert_eq!(asked.join().unwrap(), 409);
+    assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), "written");
+    assert_eq!(read(d.path(), "Saves/GBA/Alpha.sav"), "save-bytes");
+    assert_eq!(read(d.path(), "Games/GBA/Alpha.gba"), "alpha-rom");
+    server.stop();
+}
+
+/// The names were free when the rename looked: a save put at one of them before its turn came
+/// must not be replaced. The many files make the moves last.
+#[test]
+fn a_save_written_during_a_rename_is_not_replaced() {
+    let (d, server) = start();
+    library(d.path());
+    for i in 0..300 {
+        put(d.path(), &format!("Saves/GBA/Alpha.a{i:03}"), b"more");
+    }
+    let port = server.port();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    let begun = Instant::now();
+    while !d.path().join("Games/GBA/Delta.gba").exists() {
+        assert!(begun.elapsed() < Duration::from_secs(5), "never renamed");
+        std::thread::yield_now();
+    }
+    let wrote = {
+        let _one = slot::save_backup::exclusive();
+        let free = !d.path().join("Saves/GBA/Delta.sav").exists();
+        if free {
+            put(d.path(), "Saves/GBA/Delta.sav", b"written");
+        }
+        free
+    };
+    assert_eq!(asked.join().unwrap(), 200);
+    let want = if wrote { "written" } else { "save-bytes" };
+    assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), want);
+    server.stop();
+}
+
+/// The first save, state and label of a game, written while the rename waits, follow it.
+#[test]
+fn a_rename_takes_along_what_was_written_while_it_waited() {
+    let (d, server) = start();
+    put(d.path(), "Games/GBA/Alpha.gba", b"alpha-rom");
+    let port = server.port();
+    let writing = slot::save_backup::exclusive();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    std::thread::sleep(Duration::from_millis(500));
+    put(d.path(), "Saves/GBA/Alpha.sav", b"first");
+    put(d.path(), "States/GBA/mgba/Alpha/one", b"state");
+    put(d.path(), "Labels/GBA/alpha.PNG", b"label");
+    drop(writing);
+    assert_eq!(asked.join().unwrap(), 200);
+    assert_eq!(read(d.path(), "Games/GBA/Delta.gba"), "alpha-rom");
+    assert_eq!(read(d.path(), "Saves/GBA/Delta.sav"), "first");
+    assert_eq!(read(d.path(), "States/GBA/mgba/Delta/one"), "state");
+    assert_eq!(read(d.path(), "Labels/GBA/Delta.PNG"), "label");
+    assert!(!d.path().join("Saves/GBA/Alpha.sav").exists());
+    server.stop();
+}
+
+/// A bag adds favorites as soon as the rename lets it: neither the new ones nor the new name of
+/// the game are lost. The many files leave it the time to ask.
+#[test]
+fn favorites_added_during_a_rename_are_not_lost() {
+    let (d, server) = start();
+    library(d.path());
+    put(d.path(), "Config/favorites.txt", b"gba/Alpha\n");
+    for i in 0..300 {
+        put(d.path(), &format!("Saves/GBA/Alpha.a{i:03}"), b"more");
+    }
+    let port = server.port();
+    let asked = std::thread::spawn(move || {
+        let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+        call(port, "POST", target, b"").0
+    });
+    let begun = Instant::now();
+    while !d.path().join("Games/GBA/Delta.gba").exists() {
+        assert!(begun.elapsed() < Duration::from_secs(5), "never renamed");
+        std::thread::yield_now();
+    }
+    {
+        let _one = slot::save_backup::exclusive();
+        let list = read(d.path(), "Config/favorites.txt");
+        std::thread::sleep(Duration::from_millis(200));
+        let list = format!("{list}gba/Beta\n");
+        put(d.path(), "Config/favorites.txt", list.as_bytes());
+    }
+    assert_eq!(asked.join().unwrap(), 200);
+    assert_eq!(
+        read(d.path(), "Config/favorites.txt"),
+        "gba/Delta\ngba/Beta\n"
+    );
+    server.stop();
+}
+
+/// Every other writer waits for the rename: a very long list must not make it last. The answer is
+/// given up on after five seconds.
+#[test]
+fn a_rename_with_a_very_long_list_is_soon_over() {
+    let (d, server) = start();
+    library(d.path());
+    let others: String = (0..60_000).map(|i| format!("gba/Game {i:05}\n")).collect();
+    let list = format!("gba/Beta\ngba/Alpha\n{others}gba/Delta\n");
+    put(d.path(), "Config/favorites.txt", list.as_bytes());
+    let target = "/api/games/GBA/0/rename?name=Delta&rom=Alpha.gba";
+    let (status, body) = call(server.port(), "POST", target, b"");
+    assert_eq!(status, 200, "not over in five seconds: {body}");
+    let want = format!("gba/Beta\ngba/Delta\n{others}");
+    assert!(
+        read(d.path(), "Config/favorites.txt") == want,
+        "the list is not in its order"
+    );
+    server.stop();
+}
+
+/// The same for the files kept by name, where one game may be written in very many ways: accents in
+/// one letter or two, capitals or not. All go, one line takes their place, the others stay.
+#[test]
+fn a_rename_with_very_many_spellings_is_soon_over() {
+    let (d, server) = start();
+    let stem = format!("{}abcdefghijklmno", "\u{e9}".repeat(15));
+    put(d.path(), &format!("Games/GBA/{stem}.gba"), b"rom");
+    put(d.path(), &format!("Guides/GBA/{stem}.txt"), b"guide");
+    let (mut shells, mut spots) = (String::new(), String::new());
+    for i in 0..8_000 {
+        let two = |bit: usize| i >> bit & 1 == 1;
+        let accents: String = (0..15)
+            .map(|b| if two(b) { "e\u{301}" } else { "\u{e9}" })
+            .collect();
+        let letters: String = ('a'..='o')
+            .enumerate()
+            .map(|(b, c)| if two(b) { c.to_ascii_uppercase() } else { c })
+            .collect();
+        shells += &format!("{accents}abcdefghijklmno = auto\n");
+        spots += &format!("GBA/{}{letters}.txt = 3 4 1\n", "\u{e9}".repeat(15));
+    }
+    let shells = format!("# mine\r\nBeta = auto\r\n{shells}Gamma = auto");
+    let spots = format!("GBA/Beta.txt = 1 2 1\n{spots}\nGBA/Gamma.txt = 5 6 1\n");
+    put(d.path(), "Config/cart_shell.txt", shells.as_bytes());
+    put(d.path(), "Config/guides.txt", spots.as_bytes());
+    let rom = format!("{}abcdefghijklmno.gba", "%C3%A9".repeat(15));
+    let target = format!("/api/games/GBA/0/rename?name=Delta&rom={rom}");
+    let (status, body) = call(server.port(), "POST", &target, b"");
+    assert_eq!(status, 200, "not over in five seconds: {body}");
+    assert_eq!(
+        read(d.path(), "Config/cart_shell.txt"),
+        "# mine\nBeta = auto\nGamma = auto\nDelta = auto\n"
+    );
+    assert_eq!(
+        read(d.path(), "Config/guides.txt"),
+        "GBA/Beta.txt = 1 2 1\n\nGBA/Gamma.txt = 5 6 1\nGBA/Delta.txt = 3 4 1\n"
+    );
+    server.stop();
+}
