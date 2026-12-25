@@ -13,6 +13,13 @@ fn ink(f: &UndoFace) -> (Vec<u32>, u32) {
     (rows, right.unwrap_or(0) + 1)
 }
 
+/// The lightest ink of those rows, among the whole pixels.
+fn brightest(f: &UndoFace, rows: std::ops::Range<u32>) -> u8 {
+    let row = |y: u32| &f.rgba[(y * f.w * 4) as usize..((y + 1) * f.w * 4) as usize];
+    let whole = rows.flat_map(|y| row(y).chunks(4)).filter(|p| p[3] == 255);
+    whole.map(|p| p[0]).max().unwrap_or(0)
+}
+
 #[test]
 fn both_lines_stay_whole_apart_and_in_their_room() {
     for pixel in [false, true] {
@@ -39,5 +46,15 @@ fn both_lines_stay_whole_apart_and_in_their_room() {
             ink(&accented).0[0] > 0,
             "pixel {pixel}: the accents are cut"
         );
+        // Two versions of a game differ by the second line only: its letters must be read.
+        for title in ["Zelda", LONG] {
+            let face = result_row_face(title, "Super Nintendo \u{b7} Europe", 555.0, false);
+            let (rows, _) = ink(&face);
+            let gap = rows.windows(2).find(|r| r[1] > r[0] + 2).unwrap()[1];
+            let [title_ink, place_ink] = [0..gap, gap..face.h].map(|rows| brightest(&face, rows));
+            assert!(place_ink >= 0x9a, "pixel {pixel}: {place_ink:x}");
+            let apart = title != LONG || !pixel || title_ink > place_ink + 0x20;
+            assert!(apart, "the title is lost in its console: {title_ink:x} {place_ink:x}");
+        }
     }
 }

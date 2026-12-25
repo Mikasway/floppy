@@ -1,37 +1,86 @@
 //! Finding games by the words of their title, across every console.
 //!
 //! Titles and the typed text go through the words the series are told by (see `series`):
-//! accents, capitals, punctuation, tags and "the" do not count, and "VII" is "7".
+//! accents, capitals, punctuation, tags and "the" do not count, and "VII" is "7". The typed
+//! words come in any order, each the start of a word of the title or of a run of them: "yoshis"
+//! is "Yoshi's", "megaman" is "Mega Man". A run keeps the title's order, or "superman" would
+//! find every Super game with a man in it.
 
-use crate::series::{plain_words, roman, title_words};
+use crate::series::{all_words, roman};
 
-/// The least letters looked for across the words of a title's middle ("mariokart").
-const GLUED_MIN: usize = 3;
+/// A shorter text is not looked for as the start of a run in a title's middle.
+const RUN_MIN: usize = 3;
+/// How many typed words may be one of the title's ("mega man" for "Megaman").
+const JOINED_MAX: usize = 3;
+/// The Roman numbers a title's words are read by: X is left a letter.
+const ROMANS: [&str; 19] = [
+    "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "xi", "xii", "xiii", "xiv", "xv",
+    "xvi", "xvii", "xviii", "xix", "xx",
+];
+
+struct Word {
+    text: String,
+    /// A number's other writing: "7" for "vii", "vii" for "7".
+    other: Option<&'static str>,
+    roman: bool,
+}
+
+impl Word {
+    fn new(text: String) -> Word {
+        let figures = roman(&text);
+        Word {
+            other: figures.or_else(|| ROMANS.into_iter().find(|r| roman(r) == Some(&text))),
+            roman: figures.is_some(),
+            text,
+        }
+    }
+
+    /// A run may leave it out.
+    fn small(&self) -> bool {
+        matches!(self.text.as_str(), "the" | "and")
+    }
+
+    fn number(&self) -> bool {
+        self.roman || self.text.bytes().all(|b| b.is_ascii_digit())
+    }
+}
 
 pub struct Index {
-    titles: Vec<Vec<String>>,
+    titles: Vec<Vec<Word>>,
 }
 
 impl Index {
     pub fn new<'a>(titles: impl IntoIterator<Item = &'a str>) -> Index {
+        let words = |title| {
+            let mut words = all_words(title);
+            words.dedup_by(|a, b| a == b && a == "the");
+            words.into_iter().map(Word::new).collect()
+        };
         Index {
-            titles: titles.into_iter().map(title_words).collect(),
+            titles: titles.into_iter().map(words).collect(),
         }
     }
 
-    /// The places of the titles `text` finds: those that start with it, then those with a word
-    /// starting with each of its words. Within each, the order the titles were given in.
+    /// The places of the titles `text` finds: those that start with it, then those that hold
+    /// its words. Within each, the order the titles were given in.
     pub fn find(&self, text: &str) -> Vec<usize> {
-        let typed = plain_words(text);
+        let mut typed = all_words(text);
+        typed.retain(|w| w != "the");
         if typed.is_empty() {
             return Vec::new();
         }
-        let glued = typed.concat();
+        let whole = typed.concat();
+        let joined: Vec<Vec<String>> = (0..typed.len())
+            .map(|at| {
+                let most = JOINED_MAX.min(typed.len() - at);
+                (1..=most).map(|n| typed[at..at + n].concat()).collect()
+            })
+            .collect();
         let (mut starts, mut holds) = (Vec::new(), Vec::new());
         for (at, title) in self.titles.iter().enumerate() {
-            if starts_with(title, &typed, &glued) {
+            if starts_with(title, &whole) {
                 starts.push(at);
-            } else if holds_words(title, &typed, &glued) {
+            } else if holds_run(title, &whole) || holds_words(title, &joined) {
                 holds.push(at);
             }
         }
@@ -40,40 +89,99 @@ impl Index {
     }
 }
 
-/// Whether `word` answers a typed word: it starts with it, or is the number it writes.
-fn answers(word: &str, typed: &str) -> bool {
-    word.starts_with(typed) || roman(typed) == Some(word)
+fn starts_with(title: &[Word], text: &str) -> bool {
+    let first = title.iter().position(|w| w.text != "the");
+    first.is_some_and(|at| {
+        let from = |text: &str| runs(&title[at..], text, Run::default(), true);
+        from(text) || without_the(title, text).is_some_and(from)
+    })
 }
 
-fn starts_with(title: &[String], typed: &[String], glued: &str) -> bool {
-    let whole = |word: &str, typed: &str| word == typed || roman(typed) == Some(word);
-    let (last, before) = typed
-        .split_last()
-        .expect("a text of no word is not looked for");
-    let in_order = title.len() >= typed.len()
-        && title.iter().zip(before).all(|(w, t)| whole(w, t))
-        && answers(&title[before.len()], last);
-    in_order || runs_from(title, glued)
+/// Whether some words of `title` in a row, or one alone, start with `text`.
+fn holds_run(title: &[Word], text: &str) -> bool {
+    let from_any = |text: &str| {
+        (0..title.len())
+            .filter(|&at| title[at].text != "the")
+            .any(|at| runs(&title[at..], text, Run::default(), text.len() >= RUN_MIN))
+    };
+    from_any(text) || without_the(title, text).is_some_and(from_any)
 }
 
-fn holds_words(title: &[String], typed: &[String], glued: &str) -> bool {
-    typed.iter().all(|t| title.iter().any(|w| answers(w, t)))
-        || (glued.len() >= GLUED_MIN && (1..title.len()).any(|at| runs_from(&title[at..], glued)))
+/// "thelegend" for "Legend of Zelda, The".
+fn without_the<'a>(title: &[Word], text: &'a str) -> Option<&'a str> {
+    text.strip_prefix("the")
+        .filter(|rest| rest.len() > RUN_MIN && title.iter().any(|w| w.text == "the"))
 }
 
-/// Whether `words`, run together, start with `glued`.
-fn runs_from(words: &[String], glued: &str) -> bool {
-    let mut rest = glued;
-    for word in words {
-        if word.starts_with(rest) {
-            return true;
-        }
-        match rest.strip_prefix(word.as_str()) {
-            Some(more) => rest = more,
-            None => return false,
-        }
+/// Whether every typed word is in `title`, alone or joined to those after it.
+fn holds_words(title: &[Word], joined: &[Vec<String>]) -> bool {
+    let mut held = vec![false; joined.len() + 1];
+    held[joined.len()] = true;
+    for at in (0..joined.len()).rev() {
+        held[at] = (joined[at].iter().enumerate())
+            .any(|(more, text)| held[at + more + 1] && holds_run(title, text));
     }
-    false
+    held[0]
+}
+
+/// What a run has read so far.
+#[derive(Clone, Copy, Default)]
+struct Run {
+    words: usize,
+    /// The letters of its longest word, the converted numbers left out.
+    longest: usize,
+    /// A figure of the title was read from Roman letters.
+    converted: bool,
+    number: bool,
+    /// The last word was X, which with letters after it would be another number.
+    x: bool,
+}
+
+impl Run {
+    /// Letters are read as a figure in a word of their own or beside a real word: "manvii",
+    /// but not "mix" for "M 9".
+    fn sound(self) -> bool {
+        !self.converted || self.words == 1 || self.longest >= 2
+    }
+}
+
+/// Whether `words`, run together from the first one, start with `text`. `cut`: a run of
+/// several words may stop inside the last.
+fn runs(words: &[Word], text: &str, run: Run, cut: bool) -> bool {
+    let Some((word, more)) = words.split_first() else {
+        return false;
+    };
+    if run.words > 0 && word.small() && runs(more, text, run, cut) {
+        return true;
+    }
+    // Two numbers in a row are not one: "I & II" is not "12".
+    if run.number && word.number() {
+        return false;
+    }
+    let read = |form: &str, converted: bool| {
+        let now = Run {
+            words: run.words + 1,
+            longest: match converted {
+                true => run.longest,
+                false => run.longest.max(form.len().min(text.len())),
+            },
+            converted: run.converted || converted,
+            number: word.number(),
+            x: word.text == "x",
+        };
+        // A number in letters is read whole: "vi" is not the start of "vii".
+        let letters = word.roman != (Some(form) == word.other);
+        match text.strip_prefix(form) {
+            Some("") => now.sound(),
+            Some(rest) => runs(more, rest, now, cut),
+            None => {
+                let part = !(letters && word.other.is_some()) && form.starts_with(text);
+                part && now.sound() && (cut || now.words == 1)
+            }
+        }
+    };
+    read(&word.text, false)
+        || (word.other).is_some_and(|form| !(run.x && !word.roman) && read(form, !word.roman))
 }
 
 #[cfg(test)]
@@ -188,5 +296,141 @@ mod tests {
         let index = Index::new(titles.iter().map(String::as_str));
         assert_eq!(index.find("many").len(), 5_000);
         assert_eq!(index.find("game 4999"), [4_999]);
+    }
+
+    /// The seven of the first review, then the same ways of typing met elsewhere.
+    #[test]
+    fn a_title_is_found_however_its_words_are_run_together() {
+        for (title, texts) in [
+            ("Mega Man 7", &["megaman vii", "megamanvii", "vii megaman"][..]),
+            ("R-Type III - The Third Lightning", &["rtype iii", "rtype 3", "rtypeiii", "rtype3"]),
+            ("Street Fighter II", &["streetfighterii", "streetfighter2", "ii streetfighter"]),
+            ("V-Rally 3", &["vrally", "vrally3", "vrallyiii", "3 vrally"]),
+            ("Super Mario World 2 - Yoshi's Island", &["mario yoshis", "yoshisisland", "yoshi's"]),
+            ("Kirby's Dream Land", &["kirbys land", "land kirbys", "kirbysdream"]),
+            ("Mega Man Battle Network", &["megaman network", "network megaman"]),
+            ("Yoshis Island", &["yoshi's island", "island yoshi's"]),
+            ("Megaman Battle", &["mega man battle", "battle mega man"]),
+            ("Legend of Zelda, The - A Link to the Past", &["linktothepast", "thelegend", "linktopast"]),
+            ("Sonic & Knuckles", &["sonicknuckles", "sonicandknuckles", "knuckles sonic"]),
+            ("Disney's Aladdin", &["disneys", "aladdin disneys"]),
+            ("Ys I & II", &["ys 1 2", "ii ysi"]),
+            ("Mega Man X 4", &["megaman x4", "x4", "4 megamanx"]),
+        ] {
+            for text in texts {
+                assert_eq!(found(&[title], text), [title], "{text}");
+            }
+        }
+    }
+
+    const TITLES: [&str; 43] = [
+        "Mega Man 7", "Mega Man X", "Mega Man Battle Network 3 - Blue Version",
+        "R-Type III - The Third Lightning", "Street Fighter II' Turbo - Hyper Fighting",
+        "V-Rally 3", "Super Mario World 2 - Yoshi's Island", "Kirby's Dream Land 2",
+        "Legend of Zelda, The - A Link to the Past", "Legend of Zelda, The - Link's Awakening DX",
+        "Zelda II - The Adventure of Link", "Final Fantasy VI", "Final Fantasy XII",
+        "Dragon Quest III - Soshite Densetsu e...", "Castlevania III - Dracula's Curse",
+        "Donkey Kong Country 2 - Diddy's Kong Quest", "Pok\u{e9}mon - Version \u{c9}meraude",
+        "Sonic & Knuckles", "Sonic the Hedgehog 3", "Phantasy Star IV", "Ys III - Wanderers from Ys",
+        "F-Zero - GP Legend", "Dr. Mario", "Q*bert", "Pac-Man", "Mr. Do!",
+        "Tony Hawk's Pro Skater 2", "Disney's Aladdin", "Rock n' Roll Racing", "NBA Jam 99",
+        "Teenage Mutant Ninja Turtles IV - Turtles in Time", "Contra III - The Alien Wars",
+        "Ninja Gaiden Shadow", "Tom Clancy's Rainbow Six", "1942", "T.M.N.T.", "L'Entra\u{ee}neur",
+        "Shin Megami Tensei II", "Harry Potter and the Sorcerer's Stone", "Metal Slug 5",
+        "King of Fighters '98, The - The Slugfest", "Crash Bandicoot 2 - Cortex Strikes Back", "Tekken 3",
+    ];
+
+    /// A title's words as a player types them: no accent, no apostrophe, no "the", and its
+    /// numbers as `figures` or as letters.
+    fn typed(title: &str, figures: bool) -> Vec<String> {
+        const NUMBERS: [(&str, &str); 9] = [
+            ("i", "1"), ("ii", "2"), ("iii", "3"), ("iv", "4"), ("v", "5"), ("vi", "6"),
+            ("vii", "7"), ("viii", "8"), ("xii", "12"),
+        ];
+        let plain = title.replace('\'', "").replace(['\u{e9}', '\u{c9}'], "e");
+        let plain = plain.replace('\u{ee}', "i").to_lowercase();
+        plain
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty() && *w != "the")
+            .map(|w| match NUMBERS.iter().find(|n| n.0 == w || n.1 == w) {
+                Some(n) if figures => n.1.to_string(),
+                Some(n) => n.0.to_string(),
+                None => w.to_string(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn real_titles_are_found_in_any_order_in_pairs_and_by_either_number() {
+        let mut lost = Vec::new();
+        let mut asked = 0;
+        for title in TITLES {
+            let index = Index::new(TITLES);
+            for figures in [true, false] {
+                let words = typed(title, figures);
+                for first in [1, 2] {
+                    let (head, tail) = words.split_at(first.min(words.len()));
+                    let pairs: Vec<String> = std::iter::once(head.concat())
+                        .chain(tail.chunks(2).map(|p| p.concat()))
+                        .collect();
+                    for groups in [&words, &pairs] {
+                        for turn in 0..groups.len() {
+                            let mut order = groups.clone();
+                            order.rotate_left(turn);
+                            for back in [false, true] {
+                                if back {
+                                    order.reverse();
+                                }
+                                let text = order.join(" ");
+                                asked += 1;
+                                if !index.find(&text).iter().any(|&at| TITLES[at] == title) {
+                                    lost.push(format!("{title}: {text}"));
+                                }
+                            }
+                        }
+                    }
+                }
+                if index.find(&words.concat()).is_empty() {
+                    lost.push(format!("{title}: {}", words.concat()));
+                }
+            }
+        }
+        assert!(asked > 500, "{asked}");
+        assert!(lost.is_empty(), "{} lost:\n{}", lost.len(), lost.join("\n"));
+    }
+
+    #[test]
+    fn what_is_no_answer_stays_out() {
+        for (text, titles) in [
+            // X is the letter, and a number is read in a word of its own or beside real words.
+            ("x", &["Final Fantasy 10", "Tekken 3"][..]),
+            ("mix", &["Mega Man IX", "M 9", "Mega Man 9"]),
+            ("dive", &["D 4 Elements", "Mega Man IV", "D IV"]),
+            ("xiv", &["Mega Man X 4"]),
+            ("final fantasy xii", &["Final Fantasy X-2"]),
+            ("the", &["The The", "Legend of Zelda, The", "Theme Park"]),
+            ("theme", &["Legend of Zelda, The - Metroid"]),
+            // Two numbers in a row are not one.
+            ("final fantasy 12", &["Final Fantasy I+II"]),
+            ("final fantasy iii", &["Final Fantasy I+II"]),
+            // Six is not the start of 64, nor VI the start of VII.
+            ("mario vi", &["Mario 64", "Mario VII"]),
+            // Run together, words keep the title's order.
+            ("superman", &["Mega Man Super", "Super Mega Man"]),
+            ("ario", &["Mario"]),
+        ] {
+            assert!(found(titles, text).is_empty(), "{text}: {:?}", found(titles, text));
+        }
+    }
+
+    /// Words that are nothing but starts of one another try every way through.
+    #[test]
+    fn a_text_made_to_be_slow_is_not() {
+        let title = "the a ".repeat(40);
+        let text = "a ".repeat(200) + "b";
+        let start = std::time::Instant::now();
+        assert!(found(&[&title], &text).is_empty());
+        assert!(found(&[&title], &("thea".repeat(39) + "b")).is_empty());
+        assert!(start.elapsed().as_millis() < 1_000, "{:?}", start.elapsed());
     }
 }

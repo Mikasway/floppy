@@ -92,6 +92,7 @@ pub mod save_shelter;
 pub mod screen;
 pub mod search;
 pub mod search_faces;
+pub mod search_finder;
 pub mod server;
 pub mod session;
 pub mod shot_loader;

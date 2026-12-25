@@ -5,12 +5,13 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use common::through as press;
-use slot::app::App;
+use common::through;
+use slot::app::{App, Phase};
 use slot::search::{HINT, NOTHING};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, KidMode, Platform, Recent, ShelfMode, SlotState, Visibility};
-use slot_ui::{Draw, NetLine, QuickRow, TexId};
+use slot::search_faces::{Pictures, SearchSync};
+use slot_ui::{result_room, result_row_face, Draw, NetLine, QuickRow, TexId, UndoFace};
 use tempfile::TempDir;
 
 const KART: &str = "Mario Kart - Super Circuit (Europe)";
@@ -24,6 +25,12 @@ fn card() -> TempDir {
     common::write_gb_cart(&d, LAND, "MARIOLAND");
     common::write_gb_cart(&d, ZELDA, "ZELDA");
     d
+}
+
+/// A press, and what the search answers to it.
+fn press(a: &mut App, btn: Btn) {
+    through(a, btn);
+    common::wait_for_search(a);
 }
 
 fn game(platform: Platform, stem: &str) -> Recent {
@@ -416,7 +423,8 @@ fn faces(a: &mut App) {
     };
     a.set_search_faces(slot::search::Faces {
         lines: vec![line; count],
-        legends: None,
+        count,
+        ..Default::default()
     });
 }
 
@@ -493,4 +501,211 @@ fn every_game_gone_under_the_keyboard_finds_nothing() {
     a.tick_ms(a.now() + 25);
     press(&mut a, Btn::Start);
     assert_eq!(a.keyboard().unwrap().subtitle(), Some(NOTHING));
+}
+
+/// The wall is read by another thread, as the keyboard opens, and again only once it changed.
+#[test]
+fn the_titles_are_read_apart_and_only_when_the_wall_changed() {
+    let d = card();
+    let mut a = boot(d.path(), SlotState::default());
+    let times = |a: &App| {
+        let (times, by) = a.search().walls_read().expect("nothing was read");
+        assert_ne!(by, std::thread::current().id(), "read by the interface");
+        times
+    };
+    look_for(&mut a, "mario");
+    assert_eq!(times(&a), 1);
+    for _ in 0..3 {
+        press(&mut a, Btn::B);
+        press(&mut a, Btn::Start);
+        assert!(a.search().list_open());
+    }
+    press(&mut a, Btn::B);
+    press(&mut a, Btn::Y);
+    press(&mut a, Btn::A);
+    type_text(&mut a, "mario");
+    press(&mut a, Btn::Start);
+    assert_eq!((times(&a), titles(&a).len()), (1, 3), "read again for nothing");
+    std::fs::write(common::rom_path(&d, "Mario Party"), vec![0u8; 0x100]).unwrap();
+    a.queue_rescan(slot_store::scan(d.path()).unwrap());
+    a.tick_ms(a.now() + 25);
+    press(&mut a, Btn::B);
+    press(&mut a, Btn::Start);
+    assert_eq!((times(&a), titles(&a).len()), (2, 4));
+}
+
+/// The answer is for the wall of before: the search is made again on the new one.
+#[test]
+fn a_wall_that_changes_while_the_search_runs_is_searched_again() {
+    let d = card();
+    let mut a = boot(d.path(), SlotState::default());
+    open_keyboard(&mut a);
+    type_text(&mut a, "kart");
+    through(&mut a, Btn::Start);
+    assert!(a.search().waiting());
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    a.queue_rescan(Vec::new());
+    a.tick_ms(a.now() + 25);
+    common::wait_for_search(&mut a);
+    assert_eq!(a.keyboard().expect("a game gone was shown").subtitle(), Some(NOTHING));
+}
+
+#[test]
+fn an_answer_to_a_text_changed_since_is_dropped() {
+    let d = card();
+    let mut a = boot(d.path(), SlotState::default());
+    open_keyboard(&mut a);
+    type_text(&mut a, "kart");
+    through(&mut a, Btn::Start);
+    through(&mut a, Btn::X);
+    type_text(&mut a, "q");
+    assert_eq!(a.keyboard().unwrap().text(), "kart q");
+    press(&mut a, Btn::Start);
+    assert_eq!(a.keyboard().unwrap().subtitle(), Some(NOTHING));
+    // Left before the answer, the search opens nothing.
+    for _ in 0..2 {
+        press(&mut a, Btn::B);
+    }
+    through(&mut a, Btn::Start);
+    through(&mut a, Btn::Y);
+    common::wait_for_search(&mut a);
+    assert_eq!(a.quick_menu(), Some(QuickRow::Search));
+}
+
+#[test]
+fn the_lid_closes_the_list_for_good() {
+    let d = card();
+    let mut a = boot(d.path(), SlotState::default());
+    look_for(&mut a, "mario");
+    assert!(a.search().list_open());
+    a.apply(Action::LidClose);
+    assert!(a.search().resting(), "the list sleeps with the console");
+    a.update(0.1);
+    a.apply(Action::LidOpen);
+    a.update(0.1);
+    assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
+    assert!(!a.search().list_open());
+}
+
+#[test]
+fn a_game_that_starts_takes_the_titles_out_of_memory() {
+    let d = card();
+    let mut a = boot(d.path(), SlotState::default());
+    look_for(&mut a, "golf");
+    assert!(!a.search().resting());
+    a.update(0.1);
+    press(&mut a, Btn::A);
+    a.update(0.1);
+    assert!(!matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
+    assert!(a.search().resting());
+}
+
+/// The search is still the grown-up's; the shelf it opens is where the lock falls.
+#[test]
+fn kid_mode_chosen_just_before_a_search_locks_as_the_shelf_opens() {
+    for (rights, mode) in [(1, KidMode::OneShelf), (2, KidMode::Shelves)] {
+        let d = card();
+        let kids = key_of(Platform::Gba);
+        let state = SlotState {
+            kid_shelf: kids.clone(),
+            ..SlotState::default()
+        };
+        let mut a = boot(d.path(), state);
+        a.apply(Action::QuickMenu);
+        let mut path = vec![QuickRow::KidMode];
+        while let Some(parent) = path.last().and_then(|r| r.parent()) {
+            path.push(parent);
+        }
+        for (depth, step) in path.iter().rev().enumerate() {
+            if depth > 0 {
+                press(&mut a, Btn::A);
+            }
+            for _ in 0..step.position(&a.hidden_rows()) {
+                press(&mut a, Btn::Down);
+            }
+        }
+        for _ in 0..rights {
+            press(&mut a, Btn::Right);
+            if a.kid_prompt().is_some() {
+                press(&mut a, Btn::A);
+            }
+        }
+        for _ in 1..path.len() {
+            press(&mut a, Btn::B);
+        }
+        while a.quick_menu() != Some(QuickRow::Search) {
+            press(&mut a, Btn::Up);
+        }
+        assert!(!a.kid_locked());
+        press(&mut a, Btn::A);
+        type_text(&mut a, "land");
+        press(&mut a, Btn::Start);
+        a.update(0.1);
+        assert!(a.kid_locked(), "{mode:?}");
+        let there = match mode {
+            KidMode::OneShelf => kids,
+            _ => key_of(Platform::Gb),
+        };
+        assert_eq!(shown(&a).0, there, "{mode:?}");
+        a.apply(Action::QuickMenu);
+        assert_eq!(a.quick_menu(), None, "{mode:?}");
+    }
+}
+
+/// The pictures the search hands over, as they are.
+#[derive(Default)]
+struct Kept(Vec<Vec<u8>>);
+
+impl Pictures for Kept {
+    fn put(&mut self, old: Option<TexId>, face: &UndoFace) -> TexId {
+        let at = old.map_or(self.0.len(), |id| {
+            (0..self.0.len()).find(|&at| TexId::from_raw(at) == id).unwrap()
+        });
+        self.0.resize(self.0.len().max(at + 1), Vec::new());
+        self.0[at] = face.rgba.clone();
+        TexId::from_raw(at)
+    }
+}
+
+/// Every row on screen wears its own words, whatever was scrolled past, and only those exist.
+#[test]
+fn the_rows_on_screen_wear_their_own_words_and_no_others_are_made() {
+    let stems: Vec<String> = (10..50).map(|i| format!("Game {i}")).collect();
+    let d = common::tmp_root_with_carts(&stems.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut a = boot(d.path(), SlotState::default());
+    let mut sync = SearchSync::default();
+    let mut pictures = Kept::default();
+    let mut check = |a: &mut App| {
+        sync.sync(a, &mut pictures);
+        let (count, selected) = a.search().place().expect("no list");
+        let (start, len) = slot_ui::net_window(a.canvas(), count, selected);
+        let faces = a.search().faces();
+        assert_eq!((faces.first, faces.count, faces.lines.len()), (start, count, len));
+        assert!(faces.legends.is_some());
+        let mut out = Vec::new();
+        a.draw(&mut out);
+        let room = result_room(a.canvas());
+        for (row, at) in a.search().rows(start, len).iter().zip(start..) {
+            let words = result_row_face(&row.title, &row.place, room, at == selected).rgba;
+            let worn = out.iter().any(|d| match d {
+                Draw::Tex { tex, .. } | Draw::Part { tex, .. } => {
+                    (0..pictures.0.len()).any(|i| TexId::from_raw(i) == *tex && pictures.0[i] == words)
+                }
+                _ => false,
+            });
+            assert!(worn, "{selected}: {} is not drawn", row.title);
+        }
+        assert!(pictures.0.len() <= 4 * len + 4, "{} pictures", pictures.0.len());
+    };
+    look_for(&mut a, "game");
+    check(&mut a);
+    for btn in [Btn::Down, Btn::R1, Btn::R1, Btn::R1, Btn::Down, Btn::L1, Btn::Up] {
+        press(&mut a, btn);
+        check(&mut a);
+    }
+    press(&mut a, Btn::B);
+    type_text(&mut a, " 1");
+    press(&mut a, Btn::Start);
+    assert_eq!(titles(&a).len(), 10);
+    check(&mut a);
 }

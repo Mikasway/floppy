@@ -243,23 +243,28 @@ fn push(out: &mut Vec<Draw>, (tex, w, h): NetFace, x: f32, y: f32) {
 
 impl NetworkList<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
-        self.draw_rows(out, None);
+        self.draw_rows(out, None, 0, self.lines.len());
+    }
+
+    /// A long list of which `lines` holds only some rows, from `first`; it has `count` in all.
+    pub fn draw_part(&self, first: usize, count: usize, out: &mut Vec<Draw>) {
+        self.draw_rows(out, None, first, count);
     }
 
     /// Draw a list with the selected name scrolling when it is too wide.
     pub fn draw_with_scrolling_label(&self, out: &mut Vec<Draw>, focused_ms: u64) {
-        self.draw_rows(out, Some(focused_ms));
+        self.draw_rows(out, Some(focused_ms), 0, self.lines.len());
     }
 
-    fn draw_rows(&self, out: &mut Vec<Draw>, focused_ms: Option<u64>) {
+    fn draw_rows(&self, out: &mut Vec<Draw>, focused_ms: Option<u64>, first: usize, rows: usize) {
         draw_menu_ground(self.canvas, self.ground, out);
         let pad = MENU_PAD as f32;
         let right = self.canvas.w - QUICK_EDGE;
-        let count = self.lines.len() + self.message.is_some() as usize;
+        let count = rows + self.message.is_some() as usize;
         let (start, len) = net_window(self.canvas, count, self.selected);
         for at in start..start + len {
             let top = net_row_top(self.canvas, count, self.selected, at);
-            let Some(line) = self.lines.get(at) else {
+            let Some(line) = at.checked_sub(first).and_then(|at| self.lines.get(at)) else {
                 if let Some(message) = self.message {
                     let y = top + TYPE_DROP + (MENU_H as f32 - message.2 as f32) / 2.0;
                     push(out, message, self.canvas.centred(message.1 as f32), y);

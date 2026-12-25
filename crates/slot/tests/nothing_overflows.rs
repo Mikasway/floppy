@@ -750,8 +750,8 @@ fn dress(a: &mut App) -> Faces {
     });
     let show = pick(&both(&|ink| prompt_legends(ink, "Back", "Show").into()));
     a.set_search_faces(slot::search::Faces {
-        lines: Vec::new(),
         legends: Some(show),
+        ..Default::default()
     });
     for (legend, glyph, word) in legends() {
         for left in [true, false] {
@@ -948,7 +948,8 @@ fn the_lists_in_small_letters_wear_their_own_pointer() {
         };
         a.set_search_faces(slot::search::Faces {
             lines: vec![line; FOUND.len()],
-            legends: None,
+            count: FOUND.len(),
+            ..Default::default()
         });
         points(&a, "found games", NAME_POINTER);
         wrong
@@ -1148,6 +1149,7 @@ fn look_for_q(a: &mut App) {
     press(a, Btn::A);
     press(a, Btn::A);
     press(a, Btn::Start);
+    common::wait_for_search(a);
     assert_eq!(a.search().place(), Some((FOUND.len(), 0)));
 }
 
@@ -1174,7 +1176,8 @@ fn the_found_games_keep_to_their_rows() {
         });
         let faces_now = slot::search::Faces {
             lines: lines.collect(),
-            legends: None,
+            count: FOUND.len(),
+            ..Default::default()
         };
         a.set_search_faces(faces_now);
         for at in 0..FOUND.len() {

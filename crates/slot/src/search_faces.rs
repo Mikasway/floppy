@@ -1,5 +1,5 @@
 //! The faces of the found games. A search can find hundreds: only the rows on screen get their
-//! words drawn, the others stand in with the first of those until scrolled to.
+//! words drawn and a line made.
 
 use std::collections::HashMap;
 
@@ -25,19 +25,47 @@ pub struct SearchSync {
     look: Option<Look>,
 }
 
-fn reuse(compositor: &mut Compositor, spare: &mut Vec<TexId>, face: &UndoFace) -> NetFace {
-    let id = match spare.pop() {
-        Some(id) => {
-            compositor.update_texture(id, face.w, face.h, &face.rgba);
-            id
+/// Where the pictures go: the compositor, or a test's own list.
+pub trait Pictures {
+    /// Puts `face` in the picture `old`, or in a new one.
+    fn put(&mut self, old: Option<TexId>, face: &UndoFace) -> TexId;
+}
+
+impl Pictures for Compositor {
+    fn put(&mut self, old: Option<TexId>, face: &UndoFace) -> TexId {
+        match old {
+            Some(id) => {
+                self.update_texture(id, face.w, face.h, &face.rgba);
+                id
+            }
+            None => self.create_texture(face.w, face.h, &face.rgba),
         }
-        None => compositor.create_texture(face.w, face.h, &face.rgba),
-    };
-    (id, face.w, face.h)
+    }
+}
+
+fn reuse(pictures: &mut impl Pictures, spare: &mut Vec<TexId>, face: &UndoFace) -> NetFace {
+    (pictures.put(spare.pop(), face), face.w, face.h)
+}
+
+/// The rows drawn before that no longer show, and those that show and are still to draw, once
+/// each.
+fn turnover<'a, 's>(
+    drawn: impl Iterator<Item = &'a Row>,
+    shown: &'s [Row],
+) -> (Vec<Row>, Vec<&'s Row>) {
+    let drawn: Vec<&Row> = drawn.collect();
+    let gone = drawn.iter().filter(|r| !shown.contains(r)).map(|r| (*r).clone());
+    let mut fresh: Vec<&'s Row> = Vec::new();
+    for row in shown {
+        if !drawn.contains(&row) && !fresh.contains(&row) {
+            fresh.push(row);
+        }
+    }
+    (gone.collect(), fresh)
 }
 
 impl SearchSync {
-    pub fn sync(&mut self, app: &mut App, compositor: &mut Compositor) {
+    pub fn sync(&mut self, app: &mut App, pictures: &mut impl Pictures) {
         let Some((count, selected)) = app.search().place() else {
             if self.look.is_some() {
                 self.release();
@@ -56,28 +84,23 @@ impl SearchSync {
         if self.shown.as_ref() == Some(&key) || key.0.is_empty() {
             return;
         }
-        let spare = &mut self.spare;
-        self.texts.retain(|row, pair| {
-            let kept = key.0.contains(row);
-            if !kept {
-                spare.extend(pair.map(|f| f.0));
-            }
-            kept
-        });
+        let (gone, fresh) = turnover(self.texts.keys(), &key.0);
+        for row in &gone {
+            let pair = self.texts.remove(row);
+            self.spare.extend(pair.into_iter().flatten().map(|f| f.0));
+        }
         let room = result_room(canvas);
-        for row in &key.0 {
-            if !self.texts.contains_key(row) {
-                let pair = [false, true].map(|lit| {
-                    let face = result_row_face(&row.title, &row.place, room, lit);
-                    reuse(compositor, &mut self.spare, &face)
-                });
-                self.texts.insert(row.clone(), pair);
-            }
+        for row in fresh {
+            let pair = [false, true].map(|lit| {
+                let face = result_row_face(&row.title, &row.place, room, lit);
+                reuse(pictures, &mut self.spare, &face)
+            });
+            self.texts.insert(row.clone(), pair);
         }
         let legends = *self.legends.get_or_insert_with(|| {
             [false, true].map(|light| {
                 prompt_legends(footer_ink(light), "Back", "Show").map(|face| {
-                    let (id, w, _) = reuse(compositor, &mut self.spare, &face);
+                    let (id, w, _) = reuse(pictures, &mut self.spare, &face);
                     (id, w)
                 })
             })
@@ -89,16 +112,10 @@ impl SearchSync {
             lock: false,
             bars: None,
         };
-        let lines = (0..count)
-            .map(
-                |at| match at.checked_sub(start).and_then(|i| key.0.get(i)) {
-                    Some(row) => line(row),
-                    None => line(&key.0[0]),
-                },
-            )
-            .collect();
         app.set_search_faces(Faces {
-            lines,
+            lines: key.0.iter().map(line).collect(),
+            first: start,
+            count,
             legends: Some(legends),
         });
         self.shown = Some(key);
@@ -111,5 +128,28 @@ impl SearchSync {
         self.spare.extend(legends.map(|l| l.0));
         self.shown = None;
         self.look = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(title: &str) -> Row {
+        Row {
+            title: title.into(),
+            place: "Game Boy".into(),
+        }
+    }
+
+    #[test]
+    fn only_the_rows_that_come_are_drawn_and_two_alike_once() {
+        let [a, b, c] = ["a", "b", "c"].map(row);
+        let shown = [b.clone(), c.clone(), c.clone()];
+        let (gone, fresh) = turnover([&a, &b].into_iter(), &shown);
+        assert_eq!(gone, [a]);
+        assert_eq!(fresh, [&c]);
+        let (gone, fresh) = turnover(shown[..2].iter(), &shown);
+        assert!(gone.is_empty() && fresh.is_empty());
     }
 }

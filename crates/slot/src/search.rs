@@ -2,11 +2,13 @@
 //! one chosen. A game is kept by its console and name, never by its place: a sync, or games
 //! come from RomM, can change the shelves while the list is open.
 
-use std::collections::BTreeMap;
-use std::time::Instant;
+use std::sync::mpsc::TryRecvError;
+use std::thread::ThreadId;
 
-use slot_store::{clean_label, sort_key, Cart, Platform, TitleIndex};
+use slot_store::{clean_label, Cart, Platform};
 use slot_ui::{Canvas, Draw, MenuGround, NetFace, NetLine, NetworkList, TexId};
+
+use crate::search_finder::{Answer, Finder};
 
 pub const TITLE: &str = "Search";
 pub const HINT: &str = "Game title";
@@ -19,6 +21,17 @@ const PAGE: usize = 6;
 pub struct Found {
     pub platform: Platform,
     pub stem: String,
+    pub tags: Vec<String>,
+}
+
+impl Found {
+    pub fn of(cart: &Cart) -> Found {
+        Found {
+            platform: cart.platform,
+            stem: cart.stem.clone(),
+            tags: cart.tags.clone(),
+        }
+    }
 }
 
 /// A row as drawn: the title, and the console under it with what tells two versions apart.
@@ -37,13 +50,16 @@ pub enum Step {
 }
 
 struct List {
-    games: Vec<(Found, Row)>,
+    games: Vec<Found>,
     selected: usize,
 }
 
 #[derive(Default)]
 pub struct Faces {
+    /// The rows on screen, the first of them being the list's `first`, of `count` in all.
     pub lines: Vec<NetLine>,
+    pub first: usize,
+    pub count: usize,
     /// Back and Show for the footer, dark then light.
     pub legends: Option<[[(TexId, u32); 2]; 2]>,
 }
@@ -53,52 +69,95 @@ pub struct Search {
     text: String,
     list: Option<List>,
     faces: Faces,
+    finder: Option<Finder>,
+    /// How many texts were sent whose games are still to come: only the last one counts.
+    waiting: usize,
+    read: Option<(usize, ThreadId)>,
 }
 
-/// The games of `wall` that `text` finds, best first, each once.
-pub fn find<'a>(wall: impl Iterator<Item = &'a Cart>, text: &str) -> Vec<&'a Cart> {
-    let start = Instant::now();
-    let games: BTreeMap<_, &Cart> = wall
-        .map(|c| ((sort_key(&c.stem), c.platform as u8, c.stem.as_str()), c))
-        .collect();
-    let games: Vec<&Cart> = games.into_values().collect();
-    let index = TitleIndex::new(games.iter().map(|c| c.stem.as_str()));
-    let ready = start.elapsed();
-    let found: Vec<&Cart> = index.find(text).into_iter().map(|at| games[at]).collect();
-    eprintln!(
-        "slot: search: {} games read in {:.1} ms, {} found in {:.1} ms",
-        games.len(),
-        ready.as_secs_f32() * 1_000.0,
-        found.len(),
-        (start.elapsed() - ready).as_secs_f32() * 1_000.0,
-    );
-    found
-}
-
-fn row(cart: &Cart) -> Row {
-    let mut place = cart.platform.name().to_string();
-    if !cart.tags.is_empty() {
+fn row(game: &Found) -> Row {
+    let mut place = game.platform.name().to_string();
+    if !game.tags.is_empty() {
         place.push_str(" \u{b7} ");
-        place.push_str(&cart.tags.join(", "));
+        place.push_str(&game.tags.join(", "));
     }
     Row {
-        title: clean_label(&cart.stem),
+        title: clean_label(&game.stem),
         place,
     }
 }
 
 impl Search {
-    pub fn open(&mut self, text: String, found: &[&Cart]) {
-        let games = found
-            .iter()
-            .map(|c| {
-                let game = Found {
-                    platform: c.platform,
-                    stem: c.stem.clone(),
-                };
-                (game, row(c))
-            })
-            .collect();
+    /// Has the wall read in the background, unless it was already.
+    pub fn read<'a>(&mut self, wall: impl Iterator<Item = &'a Cart> + Clone) {
+        if self.finder.is_none() {
+            match Finder::spawn() {
+                Ok(finder) => self.finder = Some(finder),
+                Err(e) => eprintln!("slot: search: no thread: {e}"),
+            }
+        }
+        if let Some(finder) = &mut self.finder {
+            finder.read(wall);
+        }
+    }
+
+    /// Looks for `text`; the games come by `answer`.
+    pub fn ask<'a>(&mut self, wall: impl Iterator<Item = &'a Cart> + Clone, text: String) {
+        self.read(wall);
+        if let Some(finder) = &self.finder {
+            finder.ask(text);
+            self.waiting += 1;
+        }
+    }
+
+    pub fn waiting(&self) -> bool {
+        self.waiting > 0
+    }
+
+    /// The games found for the last text asked, once, when they are there.
+    pub fn answer(&mut self) -> Option<Answer> {
+        while self.waiting > 0 {
+            match self.finder.as_ref()?.answer() {
+                Ok(answer) => {
+                    self.waiting -= 1;
+                    self.read = Some(answer.read);
+                    if self.waiting == 0 {
+                        return Some(answer);
+                    }
+                }
+                Err(TryRecvError::Empty) => return None,
+                Err(TryRecvError::Disconnected) => {
+                    eprintln!("slot: search: the thread is gone");
+                    self.waiting = 0;
+                    self.finder = None;
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether what was last read is still the wall.
+    pub fn knows<'a>(&self, wall: impl Iterator<Item = &'a Cart>) -> bool {
+        self.finder.as_ref().is_some_and(|f| f.knows(wall))
+    }
+
+    /// How many times the wall was read, and by which thread the last time.
+    pub fn walls_read(&self) -> Option<(usize, ThreadId)> {
+        self.read
+    }
+
+    /// Lets everything go: the list, and the thread with its titles.
+    pub fn rest(&mut self) {
+        self.close();
+        self.finder = None;
+        self.waiting = 0;
+    }
+
+    pub fn resting(&self) -> bool {
+        self.finder.is_none() && self.list.is_none()
+    }
+
+    pub fn open(&mut self, text: String, games: Vec<Found>) {
         self.text = text;
         self.list = Some(List { games, selected: 0 });
     }
@@ -115,7 +174,7 @@ impl Search {
 
     pub fn chosen(&self) -> Option<Found> {
         let list = self.list.as_ref()?;
-        list.games.get(list.selected).map(|(game, _)| game.clone())
+        list.games.get(list.selected).cloned()
     }
 
     pub fn step(&mut self, step: Step) {
@@ -138,16 +197,15 @@ impl Search {
 
     pub fn rows(&self, start: usize, len: usize) -> Vec<Row> {
         let games = self.list.as_ref().map_or(&[][..], |l| &l.games);
-        games
-            .iter()
-            .skip(start)
-            .take(len)
-            .map(|(_, row)| row.clone())
-            .collect()
+        games.iter().skip(start).take(len).map(row).collect()
     }
 
     pub fn set_faces(&mut self, faces: Faces) {
         self.faces = faces;
+    }
+
+    pub fn faces(&self) -> &Faces {
+        &self.faces
     }
 
     pub fn legends(&self, light: bool) -> Option<[(TexId, u32); 2]> {
@@ -165,7 +223,7 @@ impl Search {
     ) {
         let from = out.len();
         slot_ui::draw_menu_ground(canvas, ground, out);
-        let Some((count, selected)) = self.place().filter(|p| p.0 == self.faces.lines.len()) else {
+        let Some((count, selected)) = self.place().filter(|p| p.0 == self.faces.count) else {
             return;
         };
         let rows = out.len();
@@ -180,7 +238,7 @@ impl Search {
             ground,
             canvas,
         }
-        .draw(out);
+        .draw_part(self.faces.first, count, out);
         for draw in &mut out[rows..] {
             if let Draw::Rect { x, .. } | Draw::Tex { x, .. } | Draw::Part { x, .. } = draw {
                 *x += shake.round();

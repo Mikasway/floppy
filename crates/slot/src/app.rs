@@ -7119,7 +7119,15 @@ impl App {
             })
     }
 
+    /// The shelves the search looks through.
+    fn wall(&self) -> Vec<usize> {
+        (0..self.shelves.len()).filter(|&at| self.on_wall(at)).collect()
+    }
+
+    /// The titles are read in the background while the player types.
     fn open_search(&mut self, text: &str) {
+        let wall = self.wall();
+        self.search.read(wall.iter().flat_map(|&at| &self.shelves[at].1.carts));
         let hint = Some(crate::search::HINT);
         let layout = slot_ui::Layout::General;
         self.open_keyboard(crate::search::TITLE, hint, KeyboardFor::Search, layout, text);
@@ -7129,20 +7137,37 @@ impl App {
         if text.trim().is_empty() {
             return;
         }
-        let wall = (0..self.shelves.len()).filter(|&at| self.on_wall(at));
-        let found = crate::search::find(wall.flat_map(|at| &self.shelves[at].1.carts), &text);
-        if let [only] = found[..] {
-            let (platform, stem) = (only.platform, only.stem.clone());
-            self.keyboard = None;
-            return self.show_found(platform, &stem);
+        let wall = self.wall();
+        self.search.ask(wall.iter().flat_map(|&at| &self.shelves[at].1.carts), text);
+    }
+
+    /// Takes what the search found, unless the player typed on or left since.
+    fn poll_search(&mut self) {
+        let Some(answer) = self.search.answer() else {
+            return;
+        };
+        let typed = match &self.keyboard {
+            Some((kb, KeyboardFor::Search)) => kb.text().to_string(),
+            _ => return,
+        };
+        if typed != answer.text {
+            return;
         }
-        if found.is_empty() {
+        let wall = self.wall();
+        if !self.search.knows(wall.iter().flat_map(|&at| &self.shelves[at].1.carts)) {
+            return self.search_typed(typed);
+        }
+        if let [only] = &answer.games[..] {
+            self.keyboard = None;
+            return self.show_found(only.platform, &only.stem);
+        }
+        if answer.games.is_empty() {
             if let Some((kb, _)) = &mut self.keyboard {
                 kb.refuse_for_now(crate::search::NOTHING);
             }
             return;
         }
-        self.search.open(text, &found);
+        self.search.open(answer.text, answer.games);
         self.keyboard = None;
     }
 
@@ -8432,6 +8457,13 @@ impl App {
         if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::AutoCollections }) {
             self.auto.close();
         }
+        match self.phase {
+            Phase::QuickMenu { row: QuickRow::Search } => {}
+            Phase::Shelf | Phase::QuickMenu { .. } => {
+                self.search.close();
+            }
+            _ => self.search.rest(),
+        }
         self.clock += dt as f64 * 1000.0;
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
@@ -8447,6 +8479,7 @@ impl App {
         self.poll_ble();
         self.keep_ble_warm();
         self.poll_invites();
+        self.poll_search();
         self.sync_prejoin();
         self.settle_switch();
         self.sync_bottom_backlight();
@@ -11266,6 +11299,7 @@ impl App {
         self.close_game_menu();
         self.core_picker = None;
         self.keyboard = None;
+        self.search.rest();
         self.forget_prompt = false;
         self.shot_wanted = false;
         if matches!(self.phase, Phase::Doze { .. }) {
@@ -17689,3 +17723,7 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
         Language::English => slot_ui::i18n::Lang::En,
     }
 }
+
+#[cfg(test)]
+#[path = "search_wall_checks.rs"]
+mod search_wall_checks;

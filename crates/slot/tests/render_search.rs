@@ -11,16 +11,15 @@ use common::{app_booting_at, tmp_root_with_carts, write_gb_cart, CLOCK_IS_SET};
 use raster::Raster;
 use slot::app::App;
 use slot::screen::Screen;
-use slot::search::Faces;
+use slot::search_faces::{Pictures, SearchSync};
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
-    footer_ink, hud_word, keyboard_faces, prompt_legends, quick_label_face, quick_legend_faces,
-    quick_name_pointer_face, quick_pointer_face, result_room, result_row_face, NetLine,
-    QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace,
+    footer_ink, hud_word, keyboard_faces, quick_label_face, quick_legend_faces,
+    quick_name_pointer_face, quick_pointer_face, QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace,
 };
 
 const GAMES: [&str; 9] = [
@@ -92,28 +91,10 @@ fn dress_keyboard(a: &mut App, r: &mut Raster) {
     a.set_keyboard_tex(Some(tex));
 }
 
-fn dress_list(a: &mut App, r: &mut Raster) {
-    let room = result_room(a.canvas());
-    let (count, _) = a.search().place().expect("no list");
-    let rows = a.search().rows(0, count);
-    let line = |row: &slot::search::Row, r: &mut Raster| NetLine {
-        label: [false, true].map(|lit| up(r, result_row_face(&row.title, &row.place, room, lit))),
-        cuts: Default::default(),
-        value: None,
-        lock: false,
-        bars: None,
-    };
-    let lines = rows.iter().map(|row| line(row, r)).collect();
-    let legends = [false, true].map(|light| {
-        prompt_legends(footer_ink(light), "Back", "Show").map(|f| {
-            let (tex, w, _) = up(r, f);
-            (tex, w)
-        })
-    });
-    a.set_search_faces(Faces {
-        lines,
-        legends: Some(legends),
-    });
+impl Pictures for Raster {
+    fn put(&mut self, _old: Option<TexId>, face: &UndoFace) -> TexId {
+        self.tex(face.w, face.h, face.rgba.clone())
+    }
 }
 
 /// The frame, in tiles of the size the raster draws.
@@ -222,6 +203,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         press(&mut a, Btn::A);
     }
     press(&mut a, Btn::Start);
+    common::wait_for_search(&mut a);
     dress_keyboard(&mut a, &mut r);
     let nothing = shot(&mut a, &mut r, "3-nothing");
     press(&mut a, Btn::B);
@@ -229,9 +211,12 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     dress_keyboard(&mut a, &mut r);
     let typed = shot(&mut a, &mut r, "4-typed");
     press(&mut a, Btn::Start);
-    dress_list(&mut a, &mut r);
+    common::wait_for_search(&mut a);
+    let mut faces = SearchSync::default();
+    faces.sync(&mut a, &mut r);
     let list = shot(&mut a, &mut r, "5-list");
     press(&mut a, Btn::Up);
+    faces.sync(&mut a, &mut r);
     let end = shot(&mut a, &mut r, "6-list-end");
     let all = [menu, empty, nothing, typed, list, end];
     for pair in all.windows(2) {

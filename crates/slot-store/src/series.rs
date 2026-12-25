@@ -84,8 +84,8 @@ pub(crate) fn roman(word: &str) -> Option<&'static str> {
     })
 }
 
-/// The words of a title before its numbers are read (steps 1 to 4 of the module comment).
-pub(crate) fn plain_words(title: &str) -> Vec<String> {
+/// Every word of a title, "the" too (steps 1 to 3 of the module comment).
+pub(crate) fn all_words(title: &str) -> Vec<String> {
     let mut plain = String::with_capacity(title.len());
     let mut depth = 0u32;
     for c in title.nfd() {
@@ -107,14 +107,15 @@ pub(crate) fn plain_words(title: &str) -> Vec<String> {
     }
     plain
         .split(' ')
-        .filter(|w| !w.is_empty() && *w != "the")
+        .filter(|w| !w.is_empty())
         .map(str::to_string)
         .collect()
 }
 
 /// The normalised words of a title (see the module comment).
-pub(crate) fn title_words(title: &str) -> Vec<String> {
-    let mut words = plain_words(title);
+fn title_words(title: &str) -> Vec<String> {
+    let mut words = all_words(title);
+    words.retain(|w| w != "the");
     for w in &mut words {
         if let Some(number) = roman(w) {
             *w = number.to_string();
