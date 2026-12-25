@@ -1178,7 +1178,7 @@ mod tests {
         let bag = bag(&[(LIST, "gba/Alpha\ngba/Pok\u{e9}mon\n".as_bytes())]);
         for mine in [
             &b"\xef\xbb\xbfgba/Pok\xe9mon\r\n"[..],
-            "\u{feff}gba/Pok\u{e9}mon\r\n".as_bytes(),
+            b"\xef\xbb\xbfgba/Pok\xc3\xa9mon\r\n",
         ] {
             let card = Card::new(&[(LIST, mine)]);
             card.unpack(&bag).unwrap();
