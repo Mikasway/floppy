@@ -90,7 +90,7 @@ See [The Screen](screen.md) for what Overlay, Scale, Stretch, Frame Blending, Sa
 | Setting | Does |
 | --- | --- |
 | Gamebit | See [Gamebit](gamebit.md) |
-| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play. A console paired before saves were sent must disconnect and pair again |
+| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in `Backups/sync`. A console paired before saves were sent must disconnect and pair again |
 | Fetch Missing Art | Downloads labels for carts that have none |
 
 All three need Wi-Fi.

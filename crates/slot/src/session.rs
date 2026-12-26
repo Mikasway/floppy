@@ -675,6 +675,9 @@ impl Session {
         let join = std::thread::Builder::new()
             .name("slot-open".into())
             .spawn(move || {
+                // One the server gave may be on its way to the card: it is read once it is whole,
+                // and no other starts.
+                drop(crate::save_backup::exclusive());
                 let resume = match clean {
                     true => Ok(None),
                     false => match held_resume {
