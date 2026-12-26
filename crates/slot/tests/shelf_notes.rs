@@ -240,6 +240,7 @@ fn a_session_with_a_secret() {
     press(&mut a, Btn::Down);
     press(&mut a, Btn::A);
     write(&mut a, 1);
+    // Not a leftover: the test below also looks for the secret in what these print as `Debug`.
     eprintln!("{:?} {:?} {:?}", a.keyboard(), a.keyboard_for(), a.phase());
     std::fs::rename(d.path().join("Notes"), d.path().join("Aside")).unwrap();
     std::fs::write(d.path().join("Notes"), b"x").unwrap();
