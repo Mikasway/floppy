@@ -81,6 +81,8 @@ impl Seen {
         });
         a.set_two_panels(ds);
         a.set_panel(panel);
+        #[cfg(feature = "nds")]
+        a.set_platform(slot_store::Platform::Nds);
         set_pixel(pixel);
         set_lang(lang);
         let size = (a.canvas().w as u32, a.canvas().h as u32);
