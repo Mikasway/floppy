@@ -625,6 +625,10 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     // From the look at what follows the game to the last list: a save being written may be the
     // game's first, or take one of the names, and a bag writes the same lists.
     let _one = exclusive();
+    // They are found by the game's name: the cartridges they make would go, and leave their saves.
+    if crate::patch::shelf::has_patches(root, cart.platform, &cart.stem) {
+        return Err(Refused::new(409, "this game has patches, it was not renamed"));
+    }
     let index = Index::new(root, cart.platform);
     let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new();
     plan.push((

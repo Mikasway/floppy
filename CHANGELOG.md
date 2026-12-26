@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The console now has the RomM row in Settings → Tools, to pair it with your RomM server. Games you send from RomM arrive on the shelf, for every console slot plays, one file per game for now.
-- Play a translation or a hack without touching the ROM: put a `.bps` patch in `Patches/<system>/<ROM name>/` and a second cart appears next to the original, with its own saves, states and settings. For every cartridge system but Neo Geo and DS. A patch that is damaged, or made for another version of the game, starts nothing and says so.
+- Play a translation or a hack without touching the ROM: put a `.bps`, `.ups` or `.ips` patch in `Patches/<system>/<ROM name>/` and a second cart appears next to the original, with its own saves, states and settings. For every cartridge system but Neo Geo and DS. A patch that is damaged, or made for another version of the game, starts nothing and says so. An `.ips` patch doesn't say which version it was made for: slot only refuses one it can tell is wrong. A game that has patches can't be renamed from the web page.
 - The in-game menu now opens on the same five rows in every game slot plays itself: Resume, Save, Load, More and Eject. The other rows moved to More, where an undo comes first while there is one. A row you can't use right now stays in its place, with only the outline of its letters.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)

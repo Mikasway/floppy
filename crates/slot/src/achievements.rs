@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use slot_achievements::{NoticeKind, Service, Sheet};
 use slot_gfx::TexId;
 use slot_input::Millis;
-use slot_store::Platform;
+use slot_store::{Cart, Platform};
 use slot_ui::{SheetLine, SPARKLE_FRAMES};
 
 pub type Face = (TexId, u32, u32);
@@ -87,6 +87,14 @@ pub struct Achievements {
 /// RetroAchievements console of a game on `platform`, if Floppy tracks it.
 pub fn console_of(platform: Platform) -> Option<u32> {
     slot_achievements::console_for(platform)
+}
+
+/// The ROM on the card a game is followed by (a .zip's own path), and its console: a game played
+/// alone, on a core Floppy knows by name. Never a patched one: it would earn its original's.
+pub fn followed(cart: &Cart, named: bool, player: Option<u8>) -> Option<(u32, PathBuf)> {
+    let console = console_of(cart.platform)?;
+    let rom = crate::patch::shelf::own_rom(cart)?;
+    (named && player.is_none()).then(|| (console, rom.to_path_buf()))
 }
 
 impl Achievements {
@@ -325,6 +333,27 @@ fn split_points(title: &str) -> (&str, Option<u32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A patched game has the original's file: followed by it, it would earn the original's.
+    #[test]
+    fn a_patched_game_is_never_followed_as_its_original() {
+        let cart = |platform: Platform, stem: &str| Cart {
+            platform,
+            stem: stem.into(),
+            rom: "Games/Emerald.gba".into(),
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let original = cart(Platform::Gba, "Emerald");
+        assert_eq!(followed(&original, true, None), Some((5, original.rom.clone())));
+        assert_eq!(followed(&cart(Platform::Gba, "Emerald [FR]"), true, None), None);
+        assert_eq!(followed(&original, false, None), None, "a core nobody knows");
+        assert_eq!(followed(&original, true, Some(0)), None, "a link game");
+        assert_eq!(followed(&cart(Platform::Ps1, "Emerald"), true, None), None);
+    }
 
     #[test]
     fn an_unlock_title_splits_into_name_and_points() {

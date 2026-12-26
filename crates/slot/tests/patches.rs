@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use patches::{bps, patch_gba, put};
+use patches::{bps, ips, patch_gba, put, snes_rom, ups};
 use slot::app::{App, Phase};
 use slot::patch::shelf::{hidden, is_patched, own_rom, with_patches};
 use slot::session::Session;
+use slot_gfx::TexId;
 use slot_input::{Action, Btn, Millis, RawEvent};
 use slot_store::{
     read_slot_state, scan, write_slot_state, Cart, Core, Platform, Recent, ShelfMode, SlotState,
@@ -134,6 +135,27 @@ fn a_patch_for_a_game_in_a_zip_and_none_for_a_disc_or_a_romset() {
     let patched: Vec<&Cart> = carts.iter().filter(|c| is_patched(c)).collect();
     assert_eq!(patched.len(), 1);
     assert_eq!(patched[0].stem, "Saga [FR]");
+}
+
+/// One name in several formats is one cartridge: made by the format that says the most of its
+/// original.
+#[test]
+fn a_patch_in_several_formats_is_one_cartridge() {
+    let d = common::tmp_root_with_carts(&["Jeu"]);
+    let patch = |name: &str| put(d.path(), &format!("Patches/GBA/Jeu/{name}"), b"");
+    let (ips, ups) = (patch("FR.ips"), patch("FR.ups"));
+    patch("EN.IPS");
+    let used = || {
+        let carts = shelf(d.path());
+        assert_eq!(stems(&carts), ["Jeu", "Jeu [EN]", "Jeu [FR]"]);
+        slot::patch::shelf::patch_of(d.path(), &carts[2]).unwrap()
+    };
+    assert_eq!(used(), ups);
+    let bps = patch("FR.bps");
+    assert_eq!(used(), bps);
+    std::fs::remove_file(bps).unwrap();
+    std::fs::remove_file(ups).unwrap();
+    assert_eq!(used(), ips);
 }
 
 /// Two games under one name would write to the same save.
@@ -345,6 +367,70 @@ fn a_patch_that_does_not_fit_starts_nothing_and_says_why() {
     }
 }
 
+/// The three formats, and a ROM a copier wrote 512 bytes before: only a patch that carries the
+/// sum of its original can say it was made without them.
+#[test]
+fn the_core_is_handed_the_game_of_every_kind_of_patch() {
+    let _one = alone();
+    let rom = snes_rom();
+    let copied = [vec![9; 512], rom.clone()].concat();
+    let mut game = rom.clone();
+    game[..7].copy_from_slice(b"traduit");
+    let mut copied_game = copied.clone();
+    copied_game[..7].copy_from_slice(b"traduit");
+    for (file, patch, on_card, want) in [
+        ("FR.ups", ups(&rom, &game), &rom, &game),
+        ("FR.ips", ips(0, b"traduit", None), &rom, &game),
+        ("FR.IPS", ips(0, b"traduit", None), &copied, &copied_game),
+        ("FR.bps", bps(&rom, &game), &copied, &game),
+        ("FR.ups", ups(&rom, &game), &copied, &game),
+        ("FR.bps", bps(&copied, &copied_game), &copied, &copied_game),
+    ] {
+        let d = common::tmp_root_with_carts(&[]);
+        put(d.path(), "Games/SNES/Saga.sfc", on_card);
+        put(d.path(), &format!("Patches/SNES/Saga/{file}"), &patch);
+        let before = files(d.path(), &["Games", "Patches"]);
+        let mut run = Run::seated(d.path(), Platform::Snes, "Saga [FR]");
+        run.play();
+        let made = std::fs::read(handed().join("Saga [FR].sfc")).unwrap();
+        assert!(made == *want, "{file} on {} bytes", on_card.len());
+        run.save_and_eject();
+        drop(run);
+        assert!(files(d.path(), &["Games", "Patches"]) == before, "{file}");
+    }
+}
+
+#[test]
+fn an_ips_or_a_ups_that_does_not_fit_starts_nothing_and_says_why() {
+    let _one = alone();
+    let rom = snes_rom();
+    let game = [b"traduit", &rom[7..]].concat();
+    let mut broken = ups(&rom, &game);
+    broken[8] ^= 1;
+    let other = "This patch is for another version";
+    let damaged = "This patch is damaged";
+    for (file, patch, title) in [
+        ("FR.ups", ups(b"the European version", &game), other),
+        ("FR.ups", broken, damaged),
+        ("FR.ips", b"PATCH\0\0\0\0\x07tra".to_vec(), damaged),
+        ("FR.ips", Vec::new(), damaged),
+        // It writes over the header the original has, or changes nothing.
+        ("FR.ips", ips(0x7fdc, b"text", None), other),
+        ("FR.ips", ips(0, b"traduit", Some(0x4000)), other),
+        ("FR.ips", ips(0, &rom[..7], None), other),
+    ] {
+        let d = common::tmp_root_with_carts(&[]);
+        put(d.path(), "Games/SNES/Saga.sfc", &rom);
+        put(d.path(), &format!("Patches/SNES/Saga/{file}"), &patch);
+        let before = files(d.path(), &["Games", "Patches"]);
+        let mut run = Run::seated(d.path(), Platform::Snes, "Saga [FR]");
+        run.comes_back_out();
+        let notice = run.s.app().launch_notice().expect("nothing said");
+        assert_eq!((&*notice.title, &*notice.named), (title, file));
+        assert!(files(d.path(), &["Games", "Patches"]) == before);
+    }
+}
+
 /// The patch taken off the card with its cartridge in hand: the original must not start under
 /// the patched game's name, on its saves.
 #[test]
@@ -451,6 +537,114 @@ fn the_studio_never_writes_the_originals_label() {
     apply_label(d.path(), &cart, kept.as_deref()).unwrap();
     assert_eq!(shelf(d.path())[1].label.as_ref(), Some(&label));
     assert!(files(d.path(), &kept_as_is) == before);
+}
+
+/// What the account knows of the original's file, on the card as the service leaves it.
+fn with_achievements(root: &Path, rom: &Path) {
+    let date = rom.metadata().unwrap().modified().unwrap();
+    let date = date.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos();
+    let hash = "0123456789abcdef0123456789abcdef";
+    let account = "Saves/RetroAchievements/912af0dff974604f1321254ca8ff38b6";
+    let config = b"enabled = true\nusername = 'Player'\ntoken = 'made-up'\n";
+    put(root, "Config/retroachievements.toml", config);
+    let game = r#"[{"ID":1,"ConsoleID":5,"Title":"Test","Achievements":[{"ID":7,"Title":"One",
+        "Description":"","Points":5,"Flags":3,"MemAddr":"0xH000000=1"}]},[]]"#;
+    put(root, &format!("{account}/{hash}.json"), game.as_bytes());
+    let size = rom.metadata().unwrap().len();
+    let path = rom.to_string_lossy().replace('\\', "\\\\");
+    let index = format!(r#"{{"{path}":{{"size":{size},"modified_ns":{date},"hash":"{hash}"}}}}"#);
+    put(root, &format!("{account}/library.json"), index.as_bytes());
+}
+
+/// The original's achievements are not the patched game's: no plate on the shelf, no row in the
+/// menu of the game.
+#[test]
+fn a_patched_game_shows_none_of_its_originals_achievements() {
+    for (stem, shown) in [("Emerald", true), ("Emerald [FR v1]", false)] {
+        let d = common::tmp_root_with_carts(&["Emerald"]);
+        patch_gba(d.path(), "Emerald");
+        let rom = scan(d.path()).unwrap().remove(0).rom;
+        with_achievements(d.path(), &rom);
+        let known = |a: &mut App| {
+            let end = Instant::now() + Duration::from_secs(10);
+            while !a.achievements().has(&rom) {
+                assert!(Instant::now() < end, "the original's achievements were never read");
+                run(a, 1);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            run(a, 5);
+        };
+        let mut a = common::boot(d.path());
+        at(&mut a, stem);
+        known(&mut a);
+        assert_eq!(a.achievements().plate().is_some(), shown, "{stem}: the plate");
+        let mut a = common::app_playing_in(d.path(), stem);
+        known(&mut a);
+        let hidden = a.in_game_hidden().contains(&slot_ui::QuickRow::Achievements);
+        assert_eq!(hidden, !shown, "{stem}: the row");
+    }
+}
+
+/// Leaving the studio with no label of its own, a patched cartridge wears its original's again.
+#[test]
+fn leaving_the_studio_gives_back_the_originals_label() {
+    use slot::art::jobs::{ArtEvent, ArtJob, ArtJobs, StudioArt};
+    use slot::studio::LabelKind;
+    struct Found(Option<ArtEvent>);
+    impl ArtJobs for Found {
+        fn ask(&mut self, _: ArtJob) {}
+        fn take(&mut self) -> Option<ArtEvent> {
+            self.0.take()
+        }
+    }
+    let d = common::tmp_root_with_carts(&["Emerald"]);
+    let stem = patch_gba(d.path(), "Emerald");
+    let label = put(d.path(), "Labels/GBA/Emerald.png", &png());
+    let own = d.path().join(format!("Labels/GBA/{stem}.png"));
+    let real = put(d.path(), "Cache/art/studio/real.png", &png());
+    common::clocked(d.path());
+    put(d.path(), "Config/wifi.conf", b"network={}\n");
+    let (mut a, _clock) = common::app_booting_at(d.path(), common::CLOCK_IS_SET);
+    common::connect(&mut a);
+    at(&mut a, &stem);
+    let worn = |a: &App| a.carts().find(|c| c.stem == stem).unwrap().label.clone();
+    assert_eq!(worn(&a), Some(label.clone()));
+    a.apply(Action::SelectTap);
+    let art = StudioArt { stem: stem.clone(), real: Some(real), ..StudioArt::default() };
+    a.set_art_jobs(Box::new(Found(Some(ArtEvent::StudioArt(art)))));
+    // What the screen would have made of them: a label is only taken once it is seen.
+    a.set_studio_tex(slot::app::StudioTex {
+        faces: vec![(LabelKind::Existing, TexId::from_raw(901)), (LabelKind::Real, TexId::from_raw(902))],
+        wells: Vec::new(),
+        bare: TexId::from_raw(900),
+        under: None,
+        w: 200,
+        h: 200,
+        hand: None,
+    });
+    run(&mut a, 60);
+    // Another label, then the one it had.
+    for want in [LabelKind::Real, LabelKind::Existing] {
+        for _ in 0..200 {
+            if a.studio().unwrap().wearing == want {
+                break;
+            }
+            let sheet = a.studio().unwrap().sheet.iter().position(|k| *k == want);
+            match a.studio().unwrap().screen {
+                slot::studio::Screen::Sheet { at } if Some(at) != sheet => {
+                    common::through(&mut a, Btn::Down)
+                }
+                _ => common::through(&mut a, Btn::A),
+            }
+            run(&mut a, 60);
+        }
+        assert_eq!(a.studio().unwrap().wearing, want);
+    }
+    // It has none of its own again: none to take off.
+    let offered = a.studio().unwrap().sheet.contains(&LabelKind::Hand);
+    a.close_studio();
+    assert!(!own.exists());
+    assert_eq!((worn(&a), offered), (Some(label), false));
 }
 
 // -------------------------------------------------------------- the lists kept by name
