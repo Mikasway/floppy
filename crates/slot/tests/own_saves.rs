@@ -343,6 +343,18 @@ fn every_file_of_a_neo_geo_cartridge_is_looked_at() {
     }
 }
 
+/// The file that was there fits again; the new one beside it took what was left, or did not.
+#[test]
+fn a_new_file_beside_one_written_over_may_be_cut_on_a_full_card() {
+    let card = Card::new();
+    put(card.root.path(), "Saves/NEOGEO/Slug.nv", &plain(1));
+    let a = card.played("Slug", Some(no_room), || {
+        std::fs::write(card.file("Saves/NEOGEO/Slug.nv"), plain(2)).unwrap();
+        std::fs::write(card.file("Saves/NEOGEO/Slug.srm"), [2; 100]).unwrap();
+    });
+    assert_eq!(said(&a), is("Slug", "card full"));
+}
+
 /// The core had the game already and writes as it closes, played or not.
 #[test]
 fn a_game_taken_out_before_it_was_played_says_only_a_damaged_save() {
