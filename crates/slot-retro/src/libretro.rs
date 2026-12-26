@@ -16,6 +16,11 @@ const VIDEO_BYTES: usize = (GBA_W * GBA_H * 4) as usize;
 
 static LIVE: AtomicBool = AtomicBool::new(false);
 
+/// Whether a core is loaded. Some write their saves by themselves, the last ones as they unload.
+pub fn core_loaded() -> bool {
+    LIVE.load(Ordering::SeqCst)
+}
+
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum PixelFormat {
     Xrgb8888,
