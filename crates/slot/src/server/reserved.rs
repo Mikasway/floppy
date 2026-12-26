@@ -204,6 +204,7 @@ mod tests {
             "Config",
             "Config/shortcuts.txt",
             "Config/sync.txt",
+            "Config/booklets.txt",
             "Config/old/wifi.conf",
             "wifi.conf",
             "Games/GBA/wifi.conf",

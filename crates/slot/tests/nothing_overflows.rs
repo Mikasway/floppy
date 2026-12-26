@@ -17,6 +17,7 @@ use slot::fetch_art::choice_xs;
 use slot::fetch_faces::example_faces;
 use slot::invite_card::{line_one_face, NO_NAME};
 use slot::kid_prompt::kid_prompt_faces;
+use slot::booklet::BookletSync;
 use slot::notes_faces::NotesSync;
 use slot::link_screen::{LinkSprites, Sprite};
 use slot::romm::{RommEvent, RommJob, RommJobs};
@@ -772,6 +773,16 @@ fn dress(a: &mut App) -> Faces {
             }
         }
     }
+    if a.booklet().is_some() {
+        let legends = pick(&both(&|ink| slot_ui::booklet_legends(ink == footer_ink(true)).into()));
+        let none = (id(5), 60, 40);
+        a.set_booklet_faces(slot_ui::BookletFaces {
+            legends,
+            help: none,
+            help_title: none.0,
+            help_back: (none.0, none.1),
+        });
+    }
     dress_prompts(a, &mut faces);
     faces
 }
@@ -1150,6 +1161,8 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             press(a, Btn::A);
             assert!(a.note_view().is_some());
         })),
+        ("the booklet over a game", 2, with_booklet(look, true)),
+        ("the booklet from the shelf", 2, with_booklet(look, false)),
         ("a deleted state", 2, {
             let (d, mut a) = seated(look);
             let states = StateRing::new(d.path(), Platform::Gba, Core::Gpsp, "Emerald");
@@ -1380,6 +1393,110 @@ fn with_notes(look: Look, text: &str, down: usize) -> Opened {
         a.update(1.0 / 60.0);
     }
     (d, a)
+}
+
+/// A booklet of three pages: a tall one, a damaged one and one that claims too much.
+fn put_booklet(root: &std::path::Path) {
+    let dir = root.join("Guides/GBA/Emerald");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut tall = Vec::new();
+    let mut e = png::Encoder::new(&mut tall, 600, 900);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header().unwrap().write_image_data(&[200; 600 * 900 * 4]).unwrap();
+    let mut huge = tall.clone();
+    huge[16..20].copy_from_slice(&60_000u32.to_be_bytes());
+    for (name, bytes) in [("1.png", &tall[..]), ("2.png", b"x"), ("3.png", &huge)] {
+        std::fs::write(dir.join(name), bytes).unwrap();
+    }
+}
+
+/// The booklet open over the game, or from the shelf.
+fn with_booklet(look: Look, over_game: bool) -> Opened {
+    let (d, mut a) = if over_game { seated(look) } else { booted(look) };
+    put_booklet(d.path());
+    if over_game {
+        a.apply(Action::QuickMenu);
+        for row in [QuickRow::More, QuickRow::Booklet] {
+            common::reach(&mut a, row, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+            press(&mut a, Btn::A);
+        }
+        for _ in 0..60 {
+            a.update(1.0 / 60.0);
+        }
+    } else {
+        open_at(&mut a, &[QuickRow::System, QuickRow::GameBooklet]);
+        press(&mut a, Btn::A);
+    }
+    assert!(a.booklet().is_some());
+    (d, a)
+}
+
+#[test]
+fn the_booklet_keeps_to_the_screen() {
+    in_every_look(|look| {
+        let mut wrong = Vec::new();
+        for over_game in [true, false] {
+            let (_d, mut a) = with_booklet(look, over_game);
+            let mut faces = dress(&mut a);
+            for (name, w) in [("clock", "88:88 PM"), ("battery", "100%")].map(|(n, word)| {
+                let face = slot_ui::hud_word(word, [255; 3]);
+                (n, (face.w, faces.up(n, face)))
+            }) {
+                match name {
+                    "clock" => a.set_shelf_clock_face(w.1, w.0),
+                    _ => a.set_battery_percent_face(w.1, w.0),
+                }
+            }
+            let mut sync = BookletSync::default();
+            for page in 0..3 {
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+                loop {
+                    sync.sync(&mut a, &mut faces);
+                    if a.booklet().unwrap().0.face() != slot_ui::PageFace::Coming {
+                        break;
+                    }
+                    assert!(std::time::Instant::now() < end, "page {page} never came");
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                // The widest count there is, over whatever the page shows.
+                let count = slot_ui::menu_detail_face("500/500");
+                let (w, h) = (count.w, count.h);
+                let count = faces.up("count", count);
+                a.set_booklet_count((count, w, h));
+                let inks = faces.drawn(&a);
+                let mut found = overflows(&inks, look, Some(MOUTH_W / 2.0));
+                // Two corners, the count, the page or its words, two legends.
+                if inks.len() != 6 {
+                    found.push(format!("{} faces, not 6: {inks:?}", inks.len()));
+                }
+                let [left, top, w, h] = slot_ui::booklet_room(a.canvas());
+                let middle = |i: &&Ink| ((i.left + i.right - look.w as f32) / 2.0).abs() <= 2.0;
+                if inks.iter().filter(middle).count() != 2 {
+                    found.push(format!("the count or the page is off centre: {inks:?}"));
+                }
+                for i in inks.iter().filter(middle).filter(|i| i.name != "count") {
+                    if i.left < left || i.right > left + w || i.top < top || i.bottom > top + h {
+                        found.push(format!("past its room: {i:?}"));
+                    }
+                }
+                found.extend(inks.iter().filter(|i| i.scale != 1.0).map(|i| format!("scaled: {i:?}")));
+                if !slot_is_drawn(&a) {
+                    found.push("no slot in the bar".into());
+                }
+                wrong.extend(found.into_iter().map(|e| format!("game {over_game}, page {page}: {e}")));
+                press(&mut a, Btn::R1);
+            }
+            a.apply(Action::QuickMenu);
+            let inks = faces.drawn(&a);
+            // The title, the rows and the way back, and nothing of what is under.
+            if inks.len() != 3 {
+                wrong.push(format!("help: {} faces: {inks:?}", inks.len()));
+            }
+            wrong.extend(overflows(&inks, look, None).into_iter().map(|e| format!("help: {e}")));
+        }
+        wrong
+    });
 }
 
 /// Everything drawn of `faces` as it is cut on screen: left and right.
