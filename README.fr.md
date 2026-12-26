@@ -418,7 +418,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 🔨 **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.<br>*Déjà là :* le tri par nom, dernière partie ou temps de jeu, avec une petite ligne qui dit pourquoi le jeu est là. *Reste :* le tri par ajout récent.
+- 🔨 **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.<br>*Déjà là :* le tri par nom, dernière partie, temps de jeu ou ajout récent, avec une petite ligne qui dit pourquoi le jeu est là. *Reste :* emporter tes habitudes de jeu dans le sac de déménagement.
 - 📝 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.
 - 📝 **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - 📝 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
@@ -792,7 +792,7 @@ Il faut BaseOS 1.6.0 ou plus récent. Les fichiers du jeu ne sont pas fournis av
 - **Copies gardées.** *Réglages > Système > Copies gardées* remet une ancienne sauvegarde d’un jeu, depuis la console. Pour la PSP, les jeux PC et la Neo Geo, tous les fichiers d’une sauvegarde reviennent ensemble (sauf un jeu PSP en `.chd`).
 - **Recherche.** La première ligne des Réglages trouve un jeu par son titre, sur toutes les consoles.
 - **Un jeu au hasard.** Maintiens **B** sur l’étagère : elle glisse jusqu’à un jeu, et **A** le lance.
-- **Tri.** *Réglages > Étagère > Trier par* met devant les jeux joués en dernier, ou le plus longtemps.
+- **Tri.** *Réglages > Étagère > Trier par* met devant les jeux joués en dernier, le plus longtemps, ou arrivés en dernier sur la carte.
 - **Vérifier les jeux.** *Réglages > Système > Vérifier les jeux* liste les fichiers qui manquent, vides ou abîmés, et
   dit où les remettre.
 - **Notes.** Écris des notes sur un jeu depuis le menu en jeu (*Plus > Notes*) ou depuis *Réglages > Système > Notes*.
