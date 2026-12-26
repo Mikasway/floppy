@@ -38,6 +38,7 @@ use crate::fetch_art::{
 };
 use crate::habit_line::{habit_line, Habit};
 use crate::held_saves::{HeldSaves, Job, Resume};
+use crate::held_states::{Evicted, Kept, QuickState};
 use crate::save_backup::daily::DayCopy;
 use crate::save_choice::settle::Pick;
 use crate::invite::{best_host, worth_a_look, Advert, Spot};
@@ -225,7 +226,7 @@ const CLOCK_FLOOR: i64 = 1_577_836_800;
 pub enum PendingUndo {
     Save {
         stamp: String,
-        evicted: Option<(String, Vec<u8>, Vec<u8>)>,
+        evicted: Option<Evicted>,
     },
     Load {
         prior: Vec<u8>,
@@ -1002,6 +1003,7 @@ pub struct App {
     /// Minutes in a row the game's save changed.
     save_churns: u8,
     held_saves: Arc<HeldSaves>,
+    held_states: Arc<crate::held_states::HeldStates>,
     /// Since when the alarm says that a save is missing.
     missing_since: Option<Millis>,
     retry_saves_at: Millis,
@@ -1272,7 +1274,8 @@ impl App {
             .iter()
             .position(|(_, s)| !s.carts.is_empty())
             .unwrap_or(0);
-        let state_writer = crate::state_writer::StateWriter::spawn();
+        let held_saves: Arc<HeldSaves> = Arc::default();
+        let state_writer = crate::state_writer::StateWriter::spawn_for(held_saves.clone());
         let card_writes = state_writer.card_writes();
         App {
             radio: radio_jobs(),
@@ -1628,7 +1631,8 @@ impl App {
             playing_since: None,
             pending_save: None,
             save_churns: 0,
-            held_saves: Arc::default(),
+            held_saves,
+            held_states: Arc::default(),
             missing_since: None,
             retry_saves_at: 0,
             read_again_at: 0,
@@ -5293,32 +5297,55 @@ impl App {
 
     fn reset_page(&mut self, row: QuickRow) {
         self.reset_prompt = None;
-        let (what, written) = if row.game_button().is_some() {
+        let what = if row.game_button().is_some() {
             self.controls = Controls::default();
-            let Some(root) = &self.root else {
-                return;
-            };
-            ("controls", write_controls(root, &self.controls))
+            "controls"
         } else if row.shortcut().is_some() {
             self.shortcuts = ShortcutKeys::default();
-            let Some(root) = &self.root else {
-                return;
-            };
-            ("shortcuts", write_shortcuts(root, &self.shortcuts))
+            "shortcuts"
         } else {
             let fresh = CarouselKeys::default();
             for &a in Self::carousel_page(row) {
                 self.carousel.set(a, fresh.get(a));
             }
-            let Some(root) = &self.root else {
-                return;
-            };
-            ("carousel", write_carousel(root, &self.carousel))
+            "carousel"
         };
+        self.write_setting(what);
+    }
+
+    /// Writes one of the small settings files as it is to be now. Never to another card.
+    fn write_setting(&self, what: &'static str) {
+        let Some(root) = &self.root else {
+            return;
+        };
+        let written = self.held_saves.card_in().and_then(|()| match (what, &self.phase) {
+            ("controls", _) => write_controls(root, &self.controls),
+            ("shortcuts", _) => write_shortcuts(root, &self.shortcuts),
+            ("carousel", _) => write_carousel(root, &self.carousel),
+            ("video_mode.txt", Phase::Playing { cart }) => {
+                video_mode::write_video_mode(root, cart, self.video_mode)
+            }
+            // Its game has gone, and the choice with it.
+            _ => Ok(()),
+        });
         if let Err(e) = &written {
             eprintln!("slot: {what}: {e}");
         }
         self.card_writes.wrote(what, &written);
+    }
+
+    /// The settings the card refused, as they are by now. The others wait for the first to pass:
+    /// it is written on a thread, and a bad card may take seconds over each.
+    fn retry_settings(&self) {
+        let again = ["controls", "shortcuts", "carousel", "video_mode.txt"];
+        let again: Vec<_> = again.into_iter().filter(|w| self.card_writes.refused(w)).collect();
+        let first = self.card_writes.refused("slot.state");
+        if first || !again.is_empty() || self.card_writes.refused_once() {
+            self.persist_soon();
+        }
+        if !first {
+            again.into_iter().for_each(|what| self.write_setting(what));
+        }
     }
 
     fn page_is_default(&self, row: QuickRow) -> bool {
@@ -5364,31 +5391,13 @@ impl App {
     fn set_binding(&mut self, row: QuickRow, binding: Option<Binding>) {
         if let Some(g) = row.game_button() {
             self.controls.set_game(g, binding);
-            if let Some(root) = &self.root {
-                let written = write_controls(root, &self.controls);
-                if let Err(e) = &written {
-                    eprintln!("slot: controls: {e}");
-                }
-                self.card_writes.wrote("controls", &written);
-            }
+            self.write_setting("controls");
         } else if let Some(s) = row.shortcut() {
             self.shortcuts.set(s, binding);
-            if let Some(root) = &self.root {
-                let written = write_shortcuts(root, &self.shortcuts);
-                if let Err(e) = &written {
-                    eprintln!("slot: shortcuts: {e}");
-                }
-                self.card_writes.wrote("shortcuts", &written);
-            }
+            self.write_setting("shortcuts");
         } else if let Some(a) = row.carousel_action() {
             self.carousel.set(a, binding);
-            if let Some(root) = &self.root {
-                let written = write_carousel(root, &self.carousel);
-                if let Err(e) = &written {
-                    eprintln!("slot: carousel: {e}");
-                }
-                self.card_writes.wrote("carousel", &written);
-            }
+            self.write_setting("carousel");
         }
     }
 
@@ -5474,14 +5483,9 @@ impl App {
             return;
         }
         self.video_mode = mode;
-        let (Some(root), Phase::Playing { cart }) = (self.root.clone(), &self.phase) else {
-            return;
-        };
-        let written = video_mode::write_video_mode(&root, cart, mode);
-        if let Err(e) = &written {
-            eprintln!("slot: video: could not write video_mode.txt: {e}");
+        if matches!(self.phase, Phase::Playing { .. }) {
+            self.write_setting("video_mode.txt");
         }
-        self.card_writes.wrote("video_mode.txt", &written);
     }
 
     pub fn set_link_loaded(&mut self, serial: &'static str) {
@@ -5614,7 +5618,7 @@ impl App {
             return;
         }
         let written = write_slot_state(root, &self.state);
-        self.card_writes.wrote("state", &written);
+        self.card_writes.wrote("slot.state", &written);
         match written {
             Ok(()) => eprintln!("slot: turbo off moved to unbound Turbo A and Turbo B"),
             Err(e) => eprintln!("slot: turbo off: state: {e}"),
@@ -7626,7 +7630,7 @@ impl App {
             _ => return,
         };
         let root = self.root.clone();
-        match self.auto.input(key, root.as_deref()) {
+        match self.auto.input(key, root.as_deref(), &self.held_saves) {
             ListDone::Toggled(written) => {
                 if let Err(e) = &written {
                     eprintln!("slot: series: {e}");
@@ -8556,12 +8560,12 @@ impl App {
         self.relaunch_for_faces();
     }
 
-    /// Not with a save the card still refuses: it is only in memory, and the rest of the faces
+    /// Not with a save or a state the card still refuses: it is only in memory, and the rest of the faces
     /// can wait for the next start.
     fn relaunch_for_faces(&mut self) {
         if self.root.is_some() && !matches!(self.phase, Phase::Playing { .. }) {
             self.settle_saves();
-            self.relaunching = self.held_saves.is_empty();
+            self.relaunching = self.held_saves.is_empty() && self.held_states.is_empty();
         }
     }
 
@@ -9291,7 +9295,11 @@ impl App {
         if !snapshot.resume_trusted() {
             return self.session_start.drop_it();
         }
-        let stamp = moment_stamp(ring, self.wall_secs());
+        if let Err(e) = self.held_saves.card_in() {
+            eprintln!("slot: session start: {e}");
+            return self.session_start.drop_it();
+        }
+        let stamp = self.moment_stamp(ring);
         let thumb = snapshot.thumb().unwrap_or_default();
         self.session_start.keep(thumb, stamp, &self.card_writes);
     }
@@ -9358,6 +9366,7 @@ impl App {
         if self.session_start.settle(false) {
             self.has_states = !self.album_entries().is_empty();
         }
+        self.take_landed_states();
         if self.now() >= self.autosave_at.min(self.resume_at) {
             self.autosave();
         }
@@ -9371,7 +9380,7 @@ impl App {
         self.retry_saves();
         self.start_for_bag(self.idle_on_shelf());
         self.read_unread_again();
-        let (all, now) = (self.held_saves.all_failing(), self.now());
+        let (all, now) = (self.held_states.all_failing(&self.held_saves), self.now());
         self.failing_names.tick(&all, now);
         let unwritable = self.card_writes.failing() || self.card_read_only || self.card_out;
         // Before the card's own trouble, which stays: it is said once.
@@ -9401,7 +9410,7 @@ impl App {
         self.hud.set_alarm(failing, self.now());
         self.hud.set_alarm_file(self.failing_save().is_some());
         // A repair starts the console again: not the thing to ask for with a save only in memory.
-        let repair = self.repair_possible() && !self.kid_locked() && !self.held_saves.exposed();
+        let repair = self.repair_possible() && !self.kid_locked() && !self.only_in_memory();
         self.hud.set_alarm_toast(
             match (repair, self.charged_to_repair()) {
                 _ if missing => Toast::SaveMissing,
@@ -9616,7 +9625,8 @@ impl App {
             return true;
         }
         if let Some(root) = &self.root {
-            let given = GameStatuses::give(root, platform, stem, mark.status());
+            let given = (self.held_saves.card_in())
+                .and_then(|()| GameStatuses::give(root, platform, stem, mark.status()));
             if let Err(e) = &given {
                 eprintln!("slot: status.txt: {e}");
             }
@@ -9643,7 +9653,7 @@ impl App {
             return false;
         }
         self.install_auto();
-        if let Some(written) = self.auto.tick_first(before, self.root.as_deref()) {
+        if let Some(written) = self.auto.tick_first(before, self.root.as_deref(), &self.held_saves) {
             if let Err(e) = &written {
                 eprintln!("slot: series: {e}");
             }
@@ -9751,7 +9761,8 @@ impl App {
             return false;
         };
         self.state_writer.flush();
-        let written = write_slot_state(root, &self.state);
+        let written =
+            self.held_saves.card_in().and_then(|()| write_slot_state(root, &self.state));
         if let Err(e) = &written {
             eprintln!("slot: slot.state: {e}");
         }
@@ -14999,7 +15010,7 @@ impl App {
             self.state.cart_platform = None;
         }
         self.persist();
-        crate::server::saves_held(&root, !self.held_saves.is_empty());
+        crate::server::saves_held(&root, self.still_to_write());
         crate::server::forget_followed(&root);
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
@@ -15015,11 +15026,12 @@ impl App {
 
     fn step_server(&mut self) {
         let now = self.now();
+        let still_to_write = self.still_to_write();
         let Some(server) = &mut self.server else {
             return;
         };
         if let Some(root) = &self.root {
-            crate::server::saves_held(root, !self.held_saves.is_empty());
+            crate::server::saves_held(root, still_to_write);
         }
         server.poll(now);
         self.print_cues.extend(server.cues(now));
@@ -15090,7 +15102,7 @@ impl App {
     }
 
     fn start_for_bag(&mut self, calm: bool) {
-        let calm = calm && !self.shutting_down() && !self.relaunching && self.held_saves.is_empty();
+        let calm = calm && !self.shutting_down() && !self.relaunching && !self.still_to_write();
         if self.bag_start.take(calm) {
             self.relaunch_for_faces();
             self.bag_start.ask(!self.relaunching);
@@ -17464,6 +17476,33 @@ impl App {
         if !self.held_saves.is_empty() {
             self.held_saves.retry(&self.card_writes);
         }
+        if !self.held_states.is_empty() {
+            self.held_states.retry(&self.held_saves, &self.card_writes);
+        }
+    }
+
+    /// A save or a state is nowhere but in memory: it goes with the power, or with slot.
+    fn only_in_memory(&self) -> bool {
+        self.held_saves.exposed() || !self.held_states.is_empty()
+    }
+
+    fn still_to_write(&self) -> bool {
+        !self.held_saves.is_empty() || !self.held_states.is_empty()
+    }
+
+    fn take_landed_states(&mut self) {
+        let landed = self.held_states.take_landed();
+        if landed.is_empty() {
+            return;
+        }
+        self.hud.toast(Toast::StateSaved, self.now());
+        // The undo of one of them is now to put back what it pushed out.
+        if let Some((PendingUndo::Save { stamp, evicted }, _)) = &mut self.pending {
+            let its = landed.into_iter().find(|l| l.entry.stamp == *stamp);
+            if let Some(its) = its {
+                *evicted = its.evicted;
+            }
+        }
     }
 
     /// The save thread's word once it is done, or now with `wait`. A save that changed on the
@@ -17502,13 +17541,21 @@ impl App {
         if self.pending_save.is_some() || self.eject_write.is_some() {
             return;
         }
-        if self.now() < self.retry_saves_at || self.held_saves.is_empty() {
+        if self.now() < self.retry_saves_at || !(self.card_writes.failing() || self.still_to_write()) {
             return;
         }
         self.retry_saves_at = self.now() + RETRY_SAVES_MS;
+        self.retry_settings();
+        if !self.still_to_write() {
+            return;
+        }
         let (held, card) = (self.held_saves.clone(), self.card_writes.clone());
+        let states = self.held_states.clone();
         self.save_on_a_thread(move || {
-            held.retry(&card);
+            if !held.is_empty() {
+                held.retry(&card);
+            }
+            states.retry(&held, &card);
             SaveTurn::Retry
         });
     }
@@ -17612,6 +17659,10 @@ impl App {
         &self.held_saves
     }
 
+    pub fn held_states(&self) -> &crate::held_states::HeldStates {
+        &self.held_states
+    }
+
     pub fn card_writes(&self) -> &crate::card_log::CardWrites {
         &self.card_writes
     }
@@ -17656,12 +17707,12 @@ impl App {
     /// A save of an earlier run that does not come back. It waits while another can still be
     /// lost: that one is said first.
     fn missing_save(&self) -> Option<crate::save_shelter::Missing> {
-        self.held_saves.missing().filter(|_| !self.held_saves.exposed())
+        self.held_saves.missing().filter(|_| !self.only_in_memory())
     }
 
     /// The game whose save the card did not take, which waits in the same way.
     fn unsaved_outside(&self) -> Option<&(String, &'static str)> {
-        self.outside_saves.unsaved().filter(|_| !self.held_saves.exposed())
+        self.outside_saves.unsaved().filter(|_| !self.only_in_memory())
     }
 
     /// What the card alarm names: the file that is not on the card, each in its turn, and why.
@@ -17678,7 +17729,7 @@ impl App {
         if let Some(unsaved) = self.unsaved_outside() {
             return Some(unsaved.clone());
         }
-        let named = self.failing_names.pick(&self.held_saves.all_failing());
+        let named = self.failing_names.pick(&self.held_states.all_failing(&self.held_saves));
         named.or_else(|| self.card_out.then(|| (String::new(), crate::card_here::Away::Out.cause())))
     }
 
@@ -17730,7 +17781,7 @@ impl App {
     }
 
     fn entries(&self) -> Vec<StateEntry> {
-        self.ring().and_then(|r| r.list().ok()).unwrap_or_default()
+        self.ring().map(|r| self.held_states.with(&r)).unwrap_or_default()
     }
 
     /// What the album shows: the saves, and the moments slot kept by itself among them by date.
@@ -18440,12 +18491,13 @@ impl App {
             .as_ref()
             .and_then(|p| p.selected())
             .map(|e| (e.stamp.clone(), e.moment()));
+        self.take_pending_save(true);
         let (Some((stamp, moment)), Some(ring)) = (selected, self.ring()) else {
             return;
         };
         let removed = match moment {
-            Some(moment) => ring.remove_moment(moment),
-            None => ring.remove(&stamp),
+            Some(moment) => self.held_saves.card_in().and_then(|()| ring.remove_moment(moment)),
+            None => self.remove_state(&ring, &stamp),
         };
         if let Err(e) = removed {
             eprintln!("slot: delete: {e}");
@@ -18461,6 +18513,41 @@ impl App {
         p.remove_selected();
         if p.is_empty() {
             self.close_polaroids();
+        }
+    }
+
+    /// The photos of the album, the one of a state the card has yet to take among them.
+    pub fn polaroid_photos(&self) -> Vec<slot_ui::PhotoFace> {
+        let photo = |e: &StateEntry| match self.held_states.thumb(&e.thumb) {
+            Some(png) => slot_ui::photo_face_of(&png),
+            None => slot_ui::photo_face(e),
+        };
+        self.polaroid_entries().iter().map(photo).collect()
+    }
+
+    /// The date of a moment slot keeps by itself: after the one it replaces, and after every
+    /// other polaroid of the game, those the card has yet to take among them.
+    fn moment_stamp(&self, ring: &StateRing) -> String {
+        let now = self.wall_secs();
+        let saved: Vec<_> = self.held_states.with(ring).into_iter().map(|e| e.stamp).collect();
+        let mut taken = saved.clone();
+        taken.extend(ring.moments().into_iter().map(|e| e.stamp));
+        let stamp = free_stamp(&taken, now);
+        if slot_store::is_stamp(&stamp) {
+            return stamp;
+        }
+        // One of them is dated at the end of time: nothing can be dated after it.
+        free_stamp(&saved, now)
+    }
+
+    /// Off the card, or out of memory when the card has yet to take it.
+    fn remove_state(&self, ring: &StateRing, stamp: &str) -> std::io::Result<()> {
+        let held = self.held_states.forget(&ring.entry(stamp).state, &self.card_writes);
+        let removed = self.held_saves.card_in().and_then(|()| ring.remove(stamp));
+        match held {
+            // The card may have had it all the same, had only the room for it been missing.
+            true => Ok(()),
+            false => removed,
         }
     }
 
@@ -18485,10 +18572,15 @@ impl App {
         let (Some(save), Some(ring)) = (save, self.ring()) else {
             return self.refuse();
         };
-        let done = match save.protected {
+        // Its mark would be alone on the card, or go with the next try to write the state.
+        if self.held_states.state(&save.state).is_some() {
+            self.hud.toast(Toast::StateWaits, self.now());
+            return self.refuse();
+        }
+        let done = self.held_saves.card_in().and_then(|()| match save.protected {
             true => ring.unprotect(&save.stamp).map(|()| true),
             false => ring.protect(&save.stamp),
-        };
+        });
         self.card_writes.wrote("protect state", &done);
         let said = match (done, save.protected) {
             (Ok(true), true) => Toast::StateUnprotected,
@@ -18545,7 +18637,7 @@ impl App {
         let Some(snapshot) = &self.snapshot else {
             return false;
         };
-        let bytes = match std::fs::read(state) {
+        let bytes = match self.held_states.state(state).map_or_else(|| std::fs::read(state), Ok) {
             Ok(bytes) => bytes,
             Err(e) => {
                 eprintln!("slot: load: {e}");
@@ -18554,7 +18646,7 @@ impl App {
             }
         };
         let prior = snapshot.state();
-        let mut kept = false;
+        let (mut kept, mut lost) = (false, false);
         if let (Some(prior), Some(ring)) = (&prior, self.ring()) {
             let before = ring.before_load();
             // A load made right after another one starts from a state just loaded: the moment
@@ -18570,10 +18662,13 @@ impl App {
                 self.has_states = true;
                 self.kept_before_load_at = Some(now);
                 kept = true;
+            } else {
+                lost = true;
             }
         }
         snapshot.load(bytes);
-        self.hud.toast(Toast::StateLoaded, self.now());
+        let said = if lost { Toast::StateLoadedNoWayBack } else { Toast::StateLoaded };
+        self.hud.toast(said, self.now());
         if let Some(prior) = prior {
             self.pending = Some((PendingUndo::Load { prior, kept }, self.now()));
         }
@@ -18585,7 +18680,11 @@ impl App {
     /// once it is on the card, even when the old one would not go (the card alarm says so).
     fn keep_before_load(&self, ring: &StateRing, prior: &[u8]) -> bool {
         let thumb = self.snapshot.as_ref().and_then(|s| s.thumb()).unwrap_or_default();
-        let stamp = moment_stamp(ring, self.wall_secs());
+        let stamp = self.moment_stamp(ring);
+        if let Err(e) = self.held_saves.card_in() {
+            eprintln!("slot: before load: {e}");
+            return false;
+        }
         let kept = ring.keep_before_load(prior, &thumb, &stamp);
         self.card_writes.wrote("before load", &kept);
         if let Err(e) = &kept {
@@ -18624,6 +18723,9 @@ impl App {
 
     fn save_state(&mut self) {
         self.session_start.settle(true);
+        // A held one may be landing: its date and its place in the ring are to be known.
+        self.take_pending_save(true);
+        self.take_landed_states();
         let (Some(ring), Some(snapshot)) = (self.ring(), &self.snapshot) else {
             return;
         };
@@ -18641,7 +18743,7 @@ impl App {
             return self.refuse();
         }
         let thumb = snapshot.thumb().unwrap_or_default();
-        let mut taken = stamps_of(&ring);
+        let mut taken: Vec<_> = self.entries().into_iter().map(|e| e.stamp).collect();
         let mut stamp = free_stamp(&taken, self.wall_secs());
         // Never the date of a moment slot kept by itself: two polaroids would share a title.
         let moments = ring.moments();
@@ -18649,16 +18751,18 @@ impl App {
             taken.extend(moments.into_iter().map(|e| e.stamp));
             stamp = free_stamp(&taken, self.wall_secs());
         }
-        let evicted = doomed(&ring);
-        let pushed = ring.push(&state, &thumb, &stamp);
-        self.card_writes.wrote("save state", &pushed);
-        if let Err(e) = pushed {
-            eprintln!("slot: save: {e}");
-            return self.refuse();
-        }
+        let stem = self.seated().unwrap_or_default();
+        let state = QuickState::new(ring, stem, state, thumb, &stamp);
+        let written = self.held_states.write(state, &self.held_saves, &self.card_writes);
+        let (said, evicted) = match written {
+            Ok(evicted) => (Toast::StateSaved, evicted),
+            Err(Kept::Yes) => (Toast::StateWaits, None),
+            Err(Kept::OverOldest) => (Toast::OldestStateLost, None),
+            Err(Kept::No) => return self.refuse(),
+        };
         self.has_states = true;
         self.has_saves = true;
-        self.hud.toast(Toast::StateSaved, self.now());
+        self.hud.toast(said, self.now());
         self.pending = Some((PendingUndo::Save { stamp, evicted }, self.now()));
     }
 
@@ -18804,6 +18908,9 @@ impl App {
         {
             return self.refuse();
         }
+        // A held state may be landing, with what it pushes out.
+        self.take_pending_save(true);
+        self.take_landed_states();
         if self.undoes_protected() {
             return self.say_protected();
         }
@@ -18843,11 +18950,11 @@ impl App {
     }
 
     /// True once the save is off the card and the one it pushed out is back.
-    fn undo_save(&self, stamp: &str, evicted: Option<(String, Vec<u8>, Vec<u8>)>) -> bool {
+    fn undo_save(&mut self, stamp: &str, evicted: Option<Evicted>) -> bool {
         let Some(ring) = self.ring() else {
             return false;
         };
-        if let Err(e) = ring.remove(stamp) {
+        if let Err(e) = self.remove_state(&ring, stamp) {
             eprintln!("slot: undo: {e}");
             return false;
         }
@@ -19062,32 +19169,6 @@ fn system_secs() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-}
-
-fn doomed(ring: &StateRing) -> Option<(String, Vec<u8>, Vec<u8>)> {
-    let oldest = ring.next_out().ok()??;
-    let (state, thumb) = ring.read(&oldest.stamp).ok()?;
-    Some((oldest.stamp.clone(), state, thumb))
-}
-
-fn stamps_of(ring: &StateRing) -> Vec<String> {
-    ring.list()
-        .map(|l| l.into_iter().map(|e| e.stamp).collect())
-        .unwrap_or_default()
-}
-
-/// The date of a moment slot keeps by itself: after the one it replaces, and after every other
-/// polaroid of the game.
-fn moment_stamp(ring: &StateRing, now: i64) -> String {
-    let saved = stamps_of(ring);
-    let mut taken = saved.clone();
-    taken.extend(ring.moments().into_iter().map(|e| e.stamp));
-    let stamp = free_stamp(&taken, now);
-    if slot_store::is_stamp(&stamp) {
-        return stamp;
-    }
-    // One on the card is dated at the end of time: nothing can be dated after it.
-    free_stamp(&saved, now)
 }
 
 fn free_stamp(taken: &[String], now: i64) -> String {
