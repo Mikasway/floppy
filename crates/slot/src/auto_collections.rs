@@ -14,6 +14,8 @@ use slot_ui::i18n::tr;
 use slot_store::{group_series, Cart, GameStatus, GameStatuses, Platform, Recent, SeriesChecks, FINISHED_CHECK};
 use slot_ui::{Canvas, CheckLine, CheckList, Draw, MenuGround, NetFace};
 
+use crate::held_saves::HeldSaves;
+
 /// The parts of the wall, the shelves of one part side by side.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum WallPart {
@@ -310,7 +312,12 @@ impl AutoCollections {
 
     /// Ticks the shelf of a mark that had no game `before` and has its first; the file written, or
     /// why not. One the player unticked stays so while its mark has games, on the card or not.
-    pub fn tick_first(&mut self, before: [usize; 4], root: Option<&Path>) -> Option<std::io::Result<()>> {
+    pub fn tick_first(
+        &mut self,
+        before: [usize; 4],
+        root: Option<&Path>,
+        saves: &HeldSaves,
+    ) -> Option<std::io::Result<()>> {
         let first = (0..MARKED.len()).find(|&i| before[i] == 0 && self.marked[i] > 0)?;
         let check = MARKED[first].check();
         if self.checks.is_checked(check) {
@@ -319,7 +326,7 @@ impl AutoCollections {
         // The file about to be made keeps the Finished shelf a card without one shows at start.
         self.checks.migrate(before[0] > 0);
         self.checks.toggle(check);
-        root.map(|root| self.checks.write(root))
+        root.map(|root| self.write(root, saves))
     }
 
     /// Finished ticked: its shelf comes from the marks.
@@ -364,7 +371,12 @@ impl AutoCollections {
         Some((self.rows(), self.list?))
     }
 
-    pub fn input(&mut self, key: ListKey, root: Option<&Path>) -> ListDone {
+    /// The ticks, never to another card than the one they were read from.
+    fn write(&self, root: &Path, saves: &HeldSaves) -> std::io::Result<()> {
+        saves.card_in().and_then(|()| self.checks.write(root))
+    }
+
+    pub fn input(&mut self, key: ListKey, root: Option<&Path>, saves: &HeldSaves) -> ListDone {
         let Some(at) = self.list else {
             return ListDone::Stay;
         };
@@ -385,7 +397,7 @@ impl AutoCollections {
                 };
                 self.checks.toggle(row.name);
                 let written = match root {
-                    Some(root) => self.checks.write(root),
+                    Some(root) => self.write(root, saves),
                     None => Ok(()),
                 };
                 return ListDone::Toggled(written);

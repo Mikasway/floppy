@@ -1957,3 +1957,12 @@ msgstr ""
 
 msgid "Do it again to go on anyway"
 msgstr ""
+
+msgid "Loaded but no way back kept"
+msgstr ""
+
+msgid "State not saved yet"
+msgstr ""
+
+msgid "Oldest state lost"
+msgstr ""

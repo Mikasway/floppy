@@ -29,6 +29,8 @@ The last line names the save that isn't on the card, and why. When there are sev
 
 While a save is nowhere else, slot doesn't stop right away. Turning the console off, restarting it, repairing the card, installing an update or starting a PSP or PC game first shows "A game is not saved". Do it again within 10 seconds to go on anyway: that save is then lost.
 
+A save state the card refuses says "State not saved yet". slot keeps up to 3 of them in memory and tries again every 10 seconds, until it says "State Saved". Turning the console off before that loses them.
+
 Sync Now waits until every save is on the card, and says "Sync waits for the card" meanwhile.
 
 If it keeps coming back, the card might be on its way out and you should back up your `Saves/` and `States/` while you can.

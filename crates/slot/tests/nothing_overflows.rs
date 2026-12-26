@@ -1516,8 +1516,8 @@ fn the_booklet_keeps_to_the_screen() {
     });
 }
 
-/// The band of the alarm, whatever it names, and the line of a sync that waits: whole, at their
-/// own size, on the screen and clear of the slot.
+/// The band of the alarm, whatever it names, and what is said of a sync and of a state that wait:
+/// whole, at their own size, on the screen and clear of the slot.
 #[test]
 fn what_the_card_refused_keeps_to_the_screen() {
     let long = "Pokemon Mystery Dungeon - Red Rescue Team (USA, Europe) (Rev 1).state";
@@ -1565,7 +1565,8 @@ fn what_the_card_refused_keeps_to_the_screen() {
                 }
             }
         }
-        let said = [slot_ui::Toast::SyncWaits, slot_ui::Toast::OnlyCopy];
+        use slot_ui::Toast::{OldestStateLost, OnlyCopy, StateLoadedNoWayBack, StateWaits, SyncWaits};
+        let said = [SyncWaits, StateWaits, OldestStateLost, StateLoadedNoWayBack, OnlyCopy];
         for said in said {
             measure(format!("{said:?}"), said, slot_ui::toast_face(said), None);
         }

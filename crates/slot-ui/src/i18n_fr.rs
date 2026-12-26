@@ -603,6 +603,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Sync waits for the card", "La synchro attend la carte"),
     ("A game is not saved", "Partie non sauvegardée"),
     ("Do it again to go on anyway", "Recommencez pour continuer"),
+    ("Loaded but no way back kept", "Chargé, retour non gardé"),
+    ("State not saved yet", "État pas encore sauvegardé"),
+    ("Oldest state lost", "Plus vieil état perdu"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

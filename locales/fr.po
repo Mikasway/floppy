@@ -1958,3 +1958,12 @@ msgstr "Partie non sauvegardée"
 
 msgid "Do it again to go on anyway"
 msgstr "Recommencez pour continuer"
+
+msgid "Loaded but no way back kept"
+msgstr "Chargé, retour non gardé"
+
+msgid "State not saved yet"
+msgstr "État pas encore sauvegardé"
+
+msgid "Oldest state lost"
+msgstr "Plus vieil état perdu"

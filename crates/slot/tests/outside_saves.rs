@@ -8,11 +8,12 @@ use std::sync::MutexGuard;
 use common::{boot, tmp_root_with_carts};
 use slot::app::{App, Phase};
 use slot::held_saves::{Job, Resume};
+use slot::held_states::QuickState;
 use slot::own_saves::Writer;
 use slot::save_shelter::Place;
 use slot::server::Space;
 use slot_input::{Action, Btn};
-use slot_store::Platform;
+use slot_store::{Platform, StateRing};
 use slot_ui::Toast;
 
 const MIB: u64 = 1024 * 1024;
@@ -357,6 +358,27 @@ fn what_can_still_be_lost_is_said_first() {
     std::fs::remove_file(&saves).unwrap();
     a.held_saves().retry(a.card_writes());
     assert!(!a.held_saves().exposed(), "setup");
+    run(&mut a, 2);
+    assert_eq!(alarm(&a), said("Blobby Volley 2", "card full"), "never said");
+}
+
+/// So is a quick state.
+#[test]
+fn a_state_that_can_still_be_lost_is_said_first() {
+    let card = Card::new(true);
+    let mut a = card.played_outside("Blobby Volley 2", |_, run| put(run, "slot-unsaved", b"full\n"));
+    let states = card.root.path().join("States");
+    let _ = std::fs::remove_dir_all(&states);
+    std::fs::write(&states, b"in the way").unwrap();
+    let ring = StateRing::new(card.root.path(), Platform::Gba, slot_store::Core::Mgba, "Emerald");
+    let state = QuickState::new(ring, "Emerald", vec![7; 32], Vec::new(), "2026-01-01_00-00-00");
+    assert!(a.held_states().write(state, a.held_saves(), a.card_writes()).is_err(), "setup");
+    run(&mut a, 60 * 20);
+    assert_eq!(a.failing_save(), said("Emerald.state", "don't turn off"));
+    a.finish_writes();
+    std::fs::remove_file(&states).unwrap();
+    a.held_states().retry(a.held_saves(), a.card_writes());
+    assert!(a.held_states().is_empty(), "setup");
     run(&mut a, 2);
     assert_eq!(alarm(&a), said("Blobby Volley 2", "card full"), "never said");
 }
