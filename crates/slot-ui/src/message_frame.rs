@@ -19,7 +19,7 @@ pub const FRAME_PAD: f32 = 16.0;
 pub const FRAME_MARGIN: f32 = 8.0;
 /// The widest line a question's frame holds on the narrowest screen, 640 px: its faces are drawn
 /// once, before any screen is known.
-const LINE_ROOM: f32 = 640.0 - 2.0 * (FRAME_MARGIN + FRAME_SIDE);
+pub(crate) const LINE_ROOM: f32 = 640.0 - 2.0 * (FRAME_MARGIN + FRAME_SIDE);
 /// Where the frame of a toast or a gauge starts, and how tall it is on one line.
 pub const TOP_FRAME_Y: f32 = 6.0;
 pub const TOP_FRAME_H: f32 = PLATE_H + FRAME_BORDER;

@@ -585,3 +585,48 @@ fn a_link_out_of_the_card_is_not_followed() {
     assert!(copies(&s).is_empty());
     assert_eq!(restore(&s, "web/2026-01-02/Saves/GBA/Alpha.sav").0, 404);
 }
+
+/// Notes a choice waiting for the save at `path`, with the copy it is about.
+fn waits(root: &Path, path: &str) {
+    use slot::save_choice::{store, Aside, Choice};
+    let copy = format!("Backups/sync/2026-12-25/{path}");
+    std::fs::create_dir_all(root.join(&copy).parent().unwrap()).unwrap();
+    std::fs::write(root.join(&copy), b"from here").unwrap();
+    let mut all = store::load(root);
+    all.push(Choice {
+        game: path.to_string(),
+        from: "bbbb0002".to_string(),
+        files: vec![Aside {
+            path: path.to_string(),
+            copy,
+        }],
+        ..Choice::default()
+    });
+    store::save(root, &all).unwrap();
+}
+
+fn waiting(root: &Path) -> Vec<String> {
+    let all = slot::save_choice::store::load(root);
+    all.into_iter().map(|c| c.game).collect()
+}
+
+#[test]
+fn a_save_sent_or_given_back_answers_the_choice_of_its_game_only() {
+    let (d, s) = start();
+    let (alpha, beta) = ("Saves/GBA/Alpha.sav", "Saves/GBA/Beta.sav");
+    put(d.path(), alpha, b"in place");
+    put(d.path(), beta, b"in place");
+    waits(d.path(), alpha);
+    waits(d.path(), beta);
+    assert_eq!(send(&s, "Saves/GBA", "Alpha.sav", b"sent").0, 200);
+    assert_eq!(waiting(d.path()), [beta]);
+    waits(d.path(), alpha);
+    let (status, done) = restore(&s, &id_of(&s, "sync", "save"));
+    assert_eq!(status, 200, "{done}");
+    assert_eq!(read(d.path(), alpha), b"from here");
+    assert_eq!(waiting(d.path()), [beta]);
+    // A save the card did not have, under the other name of the same one.
+    std::fs::remove_file(d.path().join(beta)).unwrap();
+    assert_eq!(send(&s, "Saves/GBA", "Beta.srm", b"sent").0, 200);
+    assert!(waiting(d.path()).is_empty());
+}
