@@ -13,6 +13,7 @@ If you use two cards, all of this is on the one in `SD2`.
 | `Saves/`                                | Battery saves, the game's own saves |
 | `States/`                               | Save states                         |
 | `Screenshots/`                          | Your screenshots                    |
+| `Notes/`                                | Your notes on each game             |
 | `BIOS/`                                 | Optional BIOS files                 |
 | `Wallpapers/`                           | Your wallpapers                     |
 | `Bezels/GBA`, `Bezels/GB`, `Bezels/GBC` | Your bezels                         |
@@ -21,7 +22,7 @@ If you use two cards, all of this is on the one in `SD2`.
 | `Logs/`                                 | Logs, for when something breaks     |
 | `System/`                               | slot itself                         |
 
-slot makes any of these that are missing when it boots, except `Screenshots/`, which appears with your first screenshot.
+slot makes any of these that are missing when it boots, except `Screenshots/` and `Notes/`, which appear with your first screenshot and your first note.
 
 ## Games
 
@@ -51,6 +52,7 @@ If you rename `Metroid Fusion.gba`, rename its save in `Saves/GBA` too, or slot 
 - Battery saves are `Saves/<system>/<game>.sav`.
 - Save states are in `States/<system>/<emulator>/<game>/`. Each one has a `.png` next to it for the switcher.
 - Screenshots are `Screenshots/<system>/<game>/<date and time>.png`.
+- Notes are `Notes/<system>/<game>.txt`.
 
 Periodically back up `Saves/` and `States/`. You never know when an SD card will go bad.
 

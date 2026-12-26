@@ -37,11 +37,23 @@ fn over_a_game(out: Vec<Draw>, (w, h): (u32, u32)) -> Vec<Draw> {
             (_, 0) => [0.45, 0.9, 0.35, 1.0],
             _ => [1.0, 0.9, 0.6, 1.0],
         };
-        Draw::Rect { x: x as f32 * tw, y: y as f32 * th, w: tw, h: th, colour }
+        Draw::Rect {
+            x: x as f32 * tw,
+            y: y as f32 * th,
+            w: tw,
+            h: th,
+            colour,
+        }
     });
     let tiles: Vec<Draw> = tiles.collect();
     out.into_iter()
-        .flat_map(|d| if matches!(d, Draw::Game) { tiles.clone() } else { vec![d] })
+        .flat_map(|d| {
+            if matches!(d, Draw::Game) {
+                tiles.clone()
+            } else {
+                vec![d]
+            }
+        })
         .collect()
 }
 
@@ -54,7 +66,11 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         cart: Some("Emerald".into()),
         clock_set: true,
         pixel_ui: pixel,
-        language: if fr { Language::French } else { Language::English },
+        language: if fr {
+            Language::French
+        } else {
+            Language::English
+        },
         language_picked: true,
         ..SlotState::default()
     };
@@ -75,7 +91,12 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, pixel);
     let carts = slot_store::scan(d.path()).unwrap();
-    a.set_faces(carts.iter().map(|c| up(&mut r, cart_face(c)).0).collect());
+    let carts = carts
+        .iter()
+        .map(cart_face)
+        .map(|f| r.tex(f.w, f.h, f.rgba))
+        .collect();
+    a.set_faces(carts);
     let clock = [false, true].map(|light| {
         clock_legend_faces(footer_ink(light)).map(|f| {
             let (tex, w, _) = up(&mut r, f);
@@ -120,12 +141,25 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let bare = shot(&mut a, "2-no-note", 0);
     press(&mut a, Btn::B);
     let back = shot(&mut a, "1-menu", 0);
-    assert!(menu == back, "{what}: B does not give the menu back as it was");
+    assert!(
+        menu == back,
+        "{what}: B does not give the menu back as it was"
+    );
 
     let long = "w".repeat(81);
     let notes = match fr {
-        true => ["Code du coffre : 4512", "Mot de passe : gT7m Qx2a", "Revenir au phare avec la lampe et parler au gardien du port", "Donjon 3 : clé sous le pont"],
-        false => ["Chest code: 4512", "Password: gT7m Qx2a", "Go back to the lighthouse with the lamp and talk to the keeper", "Dungeon 3: key under the bridge"],
+        true => [
+            "Code du coffre : 4512",
+            "Mot de passe : gT7m Qx2a",
+            "Revenir au phare avec la lampe et parler au gardien du port",
+            "Donjon 3 : clé sous le pont",
+        ],
+        false => [
+            "Chest code: 4512",
+            "Password: gT7m Qx2a",
+            "Go back to the lighthouse with the lamp and talk to the keeper",
+            "Dungeon 3: key under the bridge",
+        ],
     };
     let file = d.path().join("Notes/GBA/Emerald.txt");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -153,12 +187,18 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     press(&mut a, Btn::X);
     press(&mut a, Btn::A);
     press(&mut a, Btn::Start);
-    assert!(a.keyboard().is_some_and(|kb| kb.alert()), "{what}: the refusal is not told");
+    assert!(
+        a.keyboard().is_some_and(|kb| kb.alert()),
+        "{what}: the refusal is not told"
+    );
     let refused = shot(&mut a, "6-not-saved", 0);
 
     let all = [menu, bare, list, start, end, read_only, keys, help, refused];
     for (i, one) in all.iter().enumerate() {
-        assert!(!all[..i].contains(one), "{what}: screen {i} looks like one before");
+        assert!(
+            !all[..i].contains(one),
+            "{what}: screen {i} looks like one before"
+        );
     }
 }
 

@@ -18,9 +18,19 @@ fn press(a: &mut App, btn: Btn) {
 
 fn to_notes(a: &mut App) {
     a.apply(Action::QuickMenu);
-    common::reach(a, QuickRow::More, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    common::reach(
+        a,
+        QuickRow::More,
+        |a| a.in_game_menu(),
+        |a| press(a, Btn::Down),
+    );
     press(a, Btn::A);
-    common::reach(a, QuickRow::Notes, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    common::reach(
+        a,
+        QuickRow::Notes,
+        |a| a.in_game_menu(),
+        |a| press(a, Btn::Down),
+    );
 }
 
 fn file(d: &TempDir) -> PathBuf {
@@ -90,7 +100,10 @@ fn a_note_written_over_the_game_is_on_the_card_and_on_top() {
     let (d, mut a) = listed("");
     assert_eq!(view(&a), (vec![], 0));
     assert!(!d.path().join("Notes").exists(), "a look made a folder");
-    for (text, notes) in [("gT7m", vec!["gT7m"]), ("cle 4512", vec!["cle 4512", "gT7m"])] {
+    for (text, notes) in [
+        ("gT7m", vec!["gT7m"]),
+        ("cle 4512", vec!["cle 4512", "gT7m"]),
+    ] {
         while view(&a).1 > 0 {
             press(&mut a, Btn::Up);
         }
@@ -147,7 +160,10 @@ fn a_note_is_changed_in_its_place_and_emptied_it_goes() {
     assert_eq!(typed(&a), "deux");
     write(&mut a, "2");
     press(&mut a, Btn::Start);
-    assert_eq!(std::fs::read(file(&d)).unwrap(), b"un\r\n\r\ndeux2\r\ntrois\r\n");
+    assert_eq!(
+        std::fs::read(file(&d)).unwrap(),
+        b"un\r\n\r\ndeux2\r\ntrois\r\n"
+    );
     assert_eq!(view(&a).1, 2, "the cursor left the note");
     press(&mut a, Btn::A);
     for _ in 0.."deux2".len() {
@@ -187,7 +203,10 @@ fn a_note_stops_at_eighty_letters() {
     press(&mut a, Btn::A);
     write(&mut a, "bcd");
     press(&mut a, Btn::Start);
-    assert_eq!(read_notes(&file(&d)).unwrap(), [format!("{}b", "a".repeat(79))]);
+    assert_eq!(
+        read_notes(&file(&d)).unwrap(),
+        [format!("{}b", "a".repeat(79))]
+    );
 }
 
 /// Cut to fit the keyboard it would lose its end: it is read here, and changed on a computer.
@@ -218,7 +237,10 @@ fn a_note_the_card_refuses_stays_at_the_keyboard() {
     assert!(kb.alert());
     assert_eq!(kb.subtitle(), Some("Note not saved"));
     write(&mut a, "c");
-    assert!(!a.keyboard().unwrap().alert(), "still told off after a change");
+    assert!(
+        !a.keyboard().unwrap().alert(),
+        "still told off after a change"
+    );
     std::fs::remove_file(d.path().join("Notes")).unwrap();
     press(&mut a, Btn::Start);
     assert!(a.keyboard().is_none());
@@ -240,7 +262,11 @@ fn what_is_typed_is_kept_when_the_console_stops() {
         assert_eq!(read_notes(&file(&d)).unwrap(), ["ab", "un"], "{what}");
         // Asleep too long, the console powers off: the note is not written twice.
         a.apply(Action::PowerHold);
-        assert_eq!(read_notes(&file(&d)).unwrap(), ["ab", "un"], "{what}, then off");
+        assert_eq!(
+            read_notes(&file(&d)).unwrap(),
+            ["ab", "un"],
+            "{what}, then off"
+        );
     }
 }
 
@@ -314,7 +340,10 @@ fn a_file_too_big_does_not_open_and_is_left_alone() {
 fn the_row_is_off_in_a_linked_game() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = app_playing_in(d.path(), "Emerald");
-    assert!(!a.in_game_off().contains(&QuickRow::Notes), "off with no note yet");
+    assert!(
+        !a.in_game_off().contains(&QuickRow::Notes),
+        "off with no note yet"
+    );
     a.begin_link(0);
     assert!(a.in_game_off().contains(&QuickRow::Notes));
 }
@@ -352,7 +381,11 @@ fn every_console_has_its_notes() {
     // A port runs in slot's place: it has no menu of slot's.
     for platform in Platform::ALL.into_iter().filter(|p| *p != Platform::Port) {
         let d = tmp_root_with_carts(&[]);
-        let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
+        let ext = if platform == Platform::Ps1 {
+            "iso"
+        } else {
+            platform.extensions()[0]
+        };
         let tag = platform.dir_name();
         let game = d.path().join(format!("Games/{tag}/Jeu.{ext}"));
         std::fs::create_dir_all(game.parent().unwrap()).unwrap();
@@ -396,11 +429,19 @@ fn a_session_with_a_secret() {
 #[test]
 fn a_note_is_never_in_the_log() {
     let out = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "a_session_with_a_secret", "--ignored", "--nocapture"])
+        .args([
+            "--exact",
+            "a_session_with_a_secret",
+            "--ignored",
+            "--nocapture",
+        ])
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned();
     assert!(out.status.success(), "{said}");
-    assert!(said.contains("slot: notes:"), "the failed write is not in the log: {said}");
+    assert!(
+        said.contains("slot: notes:"),
+        "the failed write is not in the log: {said}"
+    );
     assert!(!said.contains(SECRET), "{said}");
 }

@@ -11,7 +11,11 @@ pub const NOTE_WIDEST: f32 = 2880.0;
 /// The note on one line in `room`, ended by three dots after a whole letter when it is longer.
 pub fn note_face(note: &str, lit: bool, room: f32) -> UndoFace {
     let Some(font) = text::label_font() else {
-        return UndoFace { rgba: Vec::new(), w: 0, h: 0 };
+        return UndoFace {
+            rgba: Vec::new(),
+            w: 0,
+            h: 0,
+        };
     };
     let px = text::whole_px(NOTE_PX);
     let layout = text::Layout {

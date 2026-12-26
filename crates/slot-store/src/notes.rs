@@ -24,7 +24,10 @@ pub fn note_file(root: &Path, platform: Platform, stem: &str) -> PathBuf {
 
 /// The notes, as they are shown. None when there is no file yet.
 pub fn read_notes(path: &Path) -> Result<Vec<String>> {
-    Ok(lines(&load(path)?).map(shown).filter(|n| !n.is_empty()).collect())
+    Ok(lines(&load(path)?)
+        .map(shown)
+        .filter(|n| !n.is_empty())
+        .collect())
 }
 
 /// Puts a note on top. One with nothing to show is not kept.
@@ -38,7 +41,11 @@ pub fn add_note(path: &Path, note: &str) -> Result<()> {
         Some(first) if first.ends_with("\r\n") => "\r\n",
         _ => "\n",
     };
-    let top = if text.starts_with(BOM) { BOM.len_utf8() } else { 0 };
+    let top = if text.starts_with(BOM) {
+        BOM.len_utf8()
+    } else {
+        0
+    };
     text.insert_str(top, &format!("{note}{end}"));
     save(path, &text)
 }
@@ -61,12 +68,20 @@ pub fn change_note(path: &Path, at: usize, old: &str, new: &str) -> Result<()> {
         from += line.len();
     }
     let same = |n: &&(usize, usize, String)| n.2 == old;
-    let Some(&(from, len, _)) = notes.get(at).filter(same).or_else(|| notes.iter().find(same))
+    let Some(&(from, len, _)) = notes
+        .get(at)
+        .filter(same)
+        .or_else(|| notes.iter().find(same))
     else {
         return add_note(path, &new);
     };
     let line = &text[from..from + len];
-    let start = from + if line.starts_with(BOM) { BOM.len_utf8() } else { 0 };
+    let start = from
+        + if line.starts_with(BOM) {
+            BOM.len_utf8()
+        } else {
+            0
+        };
     let body = line.trim_end_matches(['\r', '\n']).len();
     match new.is_empty() {
         true => text.replace_range(start..from + len, ""),
@@ -86,8 +101,11 @@ fn shown(line: &str) -> String {
         c.is_control()
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | BOM)
     };
-    let seen: String =
-        line.chars().map(|c| if c == '\t' { ' ' } else { c }).filter(|&c| !unseen(c)).collect();
+    let seen: String = line
+        .chars()
+        .map(|c| if c == '\t' { ' ' } else { c })
+        .filter(|&c| !unseen(c))
+        .collect();
     seen.trim().to_string()
 }
 

@@ -17,6 +17,7 @@ use slot::fetch_art::choice_xs;
 use slot::fetch_faces::example_faces;
 use slot::invite_card::{line_one_face, NO_NAME};
 use slot::kid_prompt::kid_prompt_faces;
+use slot::notes_faces::NotesSync;
 use slot::link_screen::{LinkSprites, Sprite};
 use slot::romm::{RommEvent, RommJob, RommJobs};
 use slot::studio::{Row, Screen};
@@ -1138,6 +1139,9 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             assert!(a.in_game_menu().is_some());
             (d, a)
         }),
+        ("no note yet", 2, with_notes(look, "", 0)),
+        ("a note", 2, with_notes(look, "Coffre : 4512\n", 1)),
+        ("a note too long to change", 1, with_notes(look, &"W".repeat(81), 1)),
         ("a deleted state", 2, {
             let (d, mut a) = seated(look);
             let states = StateRing::new(d.path(), Platform::Gba, Core::Gpsp, "Emerald");
@@ -1344,6 +1348,118 @@ fn the_check_of_the_games_keeps_to_the_screen() {
                 press(&mut a, Btn::B);
                 press(&mut a, Btn::Down);
             }
+        }
+        wrong
+    });
+}
+
+/// The list of notes open over the game, the cursor moved `down`.
+fn with_notes(look: Look, text: &str, down: usize) -> Opened {
+    let (d, mut a) = seated(look);
+    let file = d.path().join("Notes/GBA/Emerald.txt");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+    a.apply(Action::QuickMenu);
+    for row in [QuickRow::More, QuickRow::Notes] {
+        common::reach(&mut a, row, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+        press(&mut a, Btn::A);
+    }
+    assert!(a.note_view().is_some());
+    for _ in 0..down {
+        press(&mut a, Btn::Down);
+    }
+    for _ in 0..60 {
+        a.update(1.0 / 60.0);
+    }
+    (d, a)
+}
+
+/// Everything drawn of `faces` as it is cut on screen: left and right.
+fn spans(a: &App, faces: &Faces) -> Vec<(f32, f32)> {
+    let ours = |tex| (0..faces.0.len()).any(|i| TexId::from_raw(FIRST + i) == tex);
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    out.iter()
+        .filter_map(|d| match *d {
+            Draw::Tex { x, w, tex, .. } | Draw::Part { x, w, tex, .. } if ours(tex) => {
+                Some((x, x + w))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_notes_keep_to_the_screen() {
+    in_every_look(|look| {
+        let mut wrong = Vec::new();
+        let wide = "W".repeat(80);
+        let text = format!("{wide}\ncourt\n{wide}\n{}\n5\n6\n7\n8\n9\n", "i".repeat(5_000));
+        let (_d, mut a) = with_notes(look, &text, 0);
+        let mut faces = dress(&mut a);
+        let mut sync = NotesSync::default();
+        for at in 0..10 {
+            // At rest, on the way, and at the end of the words that scroll.
+            for ms in [0, 2_000, 30_000] {
+                a.tick_ms(a.now() + ms);
+                sync.sync(&mut a, &mut faces);
+                // The words are 18 px in from their face's edges.
+                let edge = look.w as f32 - slot_ui::QUICK_EDGE + 18.0;
+                for (l, r) in spans(&a, &faces) {
+                    if l < 0.0 || r > look.w as f32 {
+                        wrong.push(format!("note {at}, {ms} ms: from {l} to {r}"));
+                    }
+                }
+                let inks = faces.drawn(&a);
+                let rows: Vec<&Ink> = inks.iter().filter(|i| i.name == "check").collect();
+                for i in rows.iter().filter(|i| i.scale != 1.0) {
+                    wrong.push(format!("note {at}: scaled {i:?}"));
+                }
+                // The ones not picked end inside their room, dots included.
+                for i in rows.iter().filter(|i| i.right > edge) {
+                    wrong.push(format!("note {at}: past its room {i:?}"));
+                }
+                if rows.len() + 1 < slot_ui::visible_rows(a.canvas()) {
+                    wrong.push(format!("note {at}: {} rows", rows.len()));
+                }
+                wrong.extend(footer_faults(&a, &faces, look, if at == 4 { 1 } else { 2 }));
+            }
+            press(&mut a, Btn::Down);
+        }
+        // The keyboard over the game, on the widest note, and its refusal.
+        press(&mut a, Btn::Down);
+        press(&mut a, Btn::A);
+        for help in [false, true] {
+            if help {
+                a.apply(Action::QuickMenu);
+            }
+            let kb = a.keyboard().expect("no keyboard");
+            assert_eq!(kb.text(), wide);
+            let set = keyboard_faces(kb, a.canvas(), a.light());
+            let refused = {
+                let mut kb = kb.clone();
+                kb.refuse_for_now(slot::notes::NOT_SAVED);
+                keyboard_faces(&kb, a.canvas(), a.light()).subtitle.unwrap()
+            };
+            assert!(refused.w < look.w, "the refusal is {} px wide", refused.w);
+            let tex = set.upload(|f| {
+                faces.up("keyboard", UndoFace { rgba: f.rgba.clone(), w: f.w, h: f.h })
+            });
+            a.set_keyboard_tex(Some(tex));
+            for (l, r) in spans(&a, &faces) {
+                if l < 0.0 || r > look.w as f32 {
+                    wrong.push(format!("keyboard, help {help}: from {l} to {r}"));
+                }
+            }
+            if !help && !slot_is_drawn(&a) {
+                wrong.push("keyboard: no slot in the bar".into());
+            }
+            let foot: Vec<Ink> =
+                faces.drawn(&a).into_iter().filter(|i| i.top >= 480.0 - MOUTH_H).collect();
+            if foot.len() != if help { 1 } else { 2 } {
+                wrong.push(format!("keyboard, help {help}: {} legends: {foot:?}", foot.len()));
+            }
+            wrong.extend(overflows(&foot, look, Some(MOUTH_W / 2.0)));
         }
         wrong
     });

@@ -144,7 +144,8 @@ fn draw_cut_label(out: &mut Vec<Draw>, (tex, w, h): NetFace, left: f32, y: f32, 
     }
 }
 
-/// Scroll a selected pixel label, or a note in either style, inside its column, pausing at both ends. The source and
+/// Scroll a selected pixel label, or a note in either style, inside its column, pausing at both
+/// ends. The source and
 /// destination spans have the same size, so the glyphs keep their native scale.
 pub(crate) fn draw_scrolling_label(
     out: &mut Vec<Draw>,

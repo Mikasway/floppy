@@ -1753,3 +1753,18 @@ msgstr ""
 #. template
 msgid "{n} games"
 msgstr ""
+
+msgid "Notes"
+msgstr ""
+
+msgid "Add a Note"
+msgstr ""
+
+msgid "Note"
+msgstr ""
+
+msgid "START keeps the note"
+msgstr ""
+
+msgid "Note not saved"
+msgstr ""

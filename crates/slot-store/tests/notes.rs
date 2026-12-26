@@ -103,7 +103,10 @@ fn a_file_not_in_utf_8_is_read_and_written_back_in_utf_8() {
 #[test]
 fn what_cannot_be_seen_is_left_out() {
     let (_d, path) = card();
-    put(&path, "a\u{1b}[31m\u{202e}b\u{200b}\u{feff}\u{7f}c\n\u{200b}\n".as_bytes());
+    put(
+        &path,
+        "a\u{1b}[31m\u{202e}b\u{200b}\u{feff}\u{7f}c\n\u{200b}\n".as_bytes(),
+    );
     assert_eq!(read_notes(&path).unwrap(), ["a[31mbc"]);
 }
 
@@ -148,5 +151,8 @@ fn the_case_of_the_name_does_not_matter() {
     let found = note_file(d.path(), Platform::Gba, "Emerald");
     assert_eq!(found.file_name().unwrap(), "EMERALD.TXT");
     add_note(&found, "deux").unwrap();
-    assert_eq!(std::fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    assert_eq!(
+        std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+        1
+    );
 }

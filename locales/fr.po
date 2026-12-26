@@ -1754,3 +1754,18 @@ msgstr "{n} problèmes"
 #. template
 msgid "{n} games"
 msgstr "{n} jeux"
+
+msgid "Notes"
+msgstr "Notes"
+
+msgid "Add a Note"
+msgstr "Ajouter une note"
+
+msgid "Note"
+msgstr "Note"
+
+msgid "START keeps the note"
+msgstr "START garde la note"
+
+msgid "Note not saved"
+msgstr "Note non enregistrée"

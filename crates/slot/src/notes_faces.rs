@@ -26,7 +26,10 @@ impl NotesSync {
         };
         let (first, len) = net_window(canvas, notes.len() + 1, selected);
         // The row that adds one is not a note: no note is empty.
-        let words = |at: usize| at.checked_sub(1).map_or(String::new(), |at| notes[at].clone());
+        let words = |at: usize| {
+            at.checked_sub(1)
+                .map_or(String::new(), |at| notes[at].clone())
+        };
         let now = (first, (first..first + len).map(words).collect::<Vec<_>>());
         if self.shown.as_ref() == Some(&now) {
             return;
@@ -40,14 +43,24 @@ impl NotesSync {
         };
         let lines = now.1.iter().map(|note| {
             let (faces, cuts) = match note.is_empty() {
-                true => ([false, true].map(|lit| quick_list_label_face(ADD, lit)), quick_list_label_cuts(ADD)),
+                true => (
+                    [false, true].map(|lit| quick_list_label_face(ADD, lit)),
+                    quick_list_label_cuts(ADD),
+                ),
                 // The one picked scrolls to its end; the others stop at the edge.
                 false => (
-                    [(false, room), (true, NOTE_WIDEST)].map(|(lit, room)| note_face(note, lit, room)),
+                    [(false, room), (true, NOTE_WIDEST)]
+                        .map(|(lit, room)| note_face(note, lit, room)),
                     LabelCuts::typed(),
                 ),
             };
-            NetLine { label: faces.map(&mut up), cuts, value: None, lock: false, bars: None }
+            NetLine {
+                label: faces.map(&mut up),
+                cuts,
+                value: None,
+                lock: false,
+                bars: None,
+            }
         });
         let lines = lines.collect();
         self.pool.extend(spare);

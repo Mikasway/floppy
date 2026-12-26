@@ -39,10 +39,23 @@ More holds the rest. Some of its rows only show up when the game has something f
 | Finished | Marks the game as finished |
 | Settings | Screen and Gameplay for the system you're playing, and Controls |
 | Guide | Opens the [game guide](game-guides.md) |
+| Notes | Your [notes](#notes) on the game |
 | Cheats | Turns the game's cheats on and off |
 | Disc | Swaps the disc of a game that has several |
 | Screenshots | Opens the [screenshot gallery](screenshots.md) |
 | Achievements | Lists the game's achievements |
+
+## Notes
+
+Pick More → Notes in the in-game menu to write down a code or what to do next. The game stays paused.
+
+- <kbd>A</kbd> on Add a Note opens the keyboard. <kbd>START</kbd> keeps the note, <kbd>Y</kbd> drops it. A note holds up to 80 characters.
+- <kbd>A</kbd> on a note changes it. Empty it and press <kbd>START</kbd> to delete it.
+- If you close the lid or power off while typing, what you typed is kept.
+
+Notes are plain text in `Notes/<system>/<game>.txt`, one note per line, newest first. You can write them on a computer too, up to 64 KB. A line longer than 80 characters shows on the console, but you can only change it on the computer.
+
+PSP games and ports have no Notes row, and it's off during link play.
 
 ## Picking an emulator
 

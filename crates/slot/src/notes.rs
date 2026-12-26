@@ -46,7 +46,13 @@ pub enum Asked {
 impl Notes {
     pub fn open(path: PathBuf, now: Millis) -> Result<Notes> {
         let notes = read_notes(&path)?;
-        Ok(Notes { path, notes, selected: 0, focused_since: now, rows: Rows::default() })
+        Ok(Notes {
+            path,
+            notes,
+            selected: 0,
+            focused_since: now,
+            rows: Rows::default(),
+        })
     }
 
     pub fn notes(&self) -> &[String] {
@@ -70,7 +76,8 @@ impl Notes {
     /// Whether A opens the picked row. A longer line, from a computer, would not fit the keyboard:
     /// it is only read here.
     pub fn opens(&self) -> bool {
-        self.picked().is_none_or(|(_, note)| note.chars().count() <= LETTERS)
+        self.picked()
+            .is_none_or(|(_, note)| note.chars().count() <= LETTERS)
     }
 
     pub fn input(&mut self, action: Action, now: Millis) -> Asked {
@@ -107,7 +114,8 @@ impl Notes {
             None => add_note(&self.path, typed)?,
         }
         let before = self.notes.len();
-        self.notes = read_notes(&self.path)?;
+        // The note is on the card: a list that cannot be read again is no reason to say it is not.
+        self.notes = read_notes(&self.path).unwrap_or_default();
         let to = match self.selected {
             0 if self.notes.len() > before => 1,
             at => at.min(self.notes.len()),
