@@ -1472,6 +1472,8 @@ mod tests {
         assert_eq!(card.unpack(&bag).unwrap().files, 1);
         assert_eq!(card.has(PLAYED_FILE), want);
         assert_eq!(card.copy(PLAYED_FILE).unwrap().as_bytes(), mine);
+        let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
+        assert_eq!(need, 0, "nothing to write, nothing to copy");
         assert_eq!(card.unpack(&bag).unwrap().files, 0);
         assert_eq!(card.has(PLAYED_FILE), want);
     }
