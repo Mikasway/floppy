@@ -11,13 +11,19 @@ use crate::server::RESERVE;
 use crate::update::CONNECT_TIMEOUT;
 
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
-const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+pub(super) const REPLY_TIMEOUT: Duration = Duration::from_secs(30);
 const CHUNK: usize = 64 * 1024;
 const MAX_INTERVAL: u64 = 60;
 const MAX_CODE: usize = 32;
 const MAX_PATH: usize = 512;
 const MAX_ID: usize = 128;
-const SCOPES: [&str; 3] = ["devices.read", "devices.write", "roms.read"];
+const SCOPES: [&str; 5] = [
+    "devices.read",
+    "devices.write",
+    "roms.read",
+    "assets.read",
+    "assets.write",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pending {
@@ -331,7 +337,7 @@ pub fn pair_body(conf: &RommConf) -> String {
     .to_string()
 }
 
-struct HttpApi {
+pub(super) struct HttpApi {
     agent: ureq::Agent,
     downloads: ureq::Agent,
     origin: String,
@@ -345,6 +351,10 @@ pub fn http_api(conf: &RommConf) -> Box<dyn Api> {
 
 /// [`http_api`], with `reply` the longest a whole answer may take. A download has no such limit.
 pub fn http_api_within(conf: &RommConf, reply: Duration) -> Box<dyn Api> {
+    Box::new(client(conf, reply))
+}
+
+pub(super) fn client(conf: &RommConf, reply: Duration) -> HttpApi {
     let agent = |whole: Option<Duration>| -> ureq::Agent {
         let mut builder = ureq::Agent::config_builder()
             .timeout_global(whole)
@@ -365,16 +375,16 @@ pub fn http_api_within(conf: &RommConf, reply: Duration) -> Box<dyn Api> {
         }
         builder.build().into()
     };
-    Box::new(HttpApi {
+    HttpApi {
         agent: agent(Some(reply)),
         downloads: agent(None),
         origin: conf.origin(),
         device_id: conf.device_id.clone(),
         token: conf.token.clone(),
-    })
+    }
 }
 
-type Reply = ureq::http::Response<ureq::Body>;
+pub(super) type Reply = ureq::http::Response<ureq::Body>;
 
 impl HttpApi {
     fn url(&self, path: &str) -> String {
@@ -389,7 +399,7 @@ impl HttpApi {
         bearer(token)
     }
 
-    fn get(&self, path: &str) -> Result<Reply, ApiError> {
+    pub(super) fn get(&self, path: &str) -> Result<Reply, ApiError> {
         self.get_with(&self.agent, path, &[])
     }
 
@@ -407,6 +417,19 @@ impl HttpApi {
             req = req.header("Authorization", h);
         }
         req.call().map_err(unread)
+    }
+
+    pub(super) fn post_bytes(
+        &self,
+        path: &str,
+        kind: &str,
+        body: &[u8],
+    ) -> Result<Reply, ApiError> {
+        let mut req = self.agent.post(self.url(path)).header("Content-Type", kind);
+        if let Some(h) = self.auth(self.token.as_deref()) {
+            req = req.header("Authorization", h);
+        }
+        req.send(body).map_err(unread)
     }
 
     fn bodyless(&self, method: &str, path: &str) -> Result<Reply, ApiError> {
@@ -475,14 +498,14 @@ fn unread(error: ureq::Error) -> ApiError {
     }
 }
 
-fn ok(reply: Reply) -> Result<Reply, ApiError> {
+pub(super) fn ok(reply: Reply) -> Result<Reply, ApiError> {
     match reply.status().as_u16() {
         200..=299 => Ok(reply),
         other => Err(status_error(other)),
     }
 }
 
-fn text(mut reply: Reply) -> Result<String, ApiError> {
+pub(super) fn text(mut reply: Reply) -> Result<String, ApiError> {
     reply
         .body_mut()
         .read_to_string()
