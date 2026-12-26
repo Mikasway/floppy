@@ -568,6 +568,33 @@ mod tests {
         }
     }
 
+    /// The power may go at any moment of it: under its own name, half would be listed.
+    #[test]
+    fn a_copy_being_made_is_not_seen() {
+        let d = card();
+        let copy = |from: &Path, to: &Path| {
+            copy_file(from, to)?;
+            assert!(copies(d.path(), GAME)?.is_empty());
+            Ok(())
+        };
+        keep_by(d.path(), SYNC, GAME, roomy, copy).unwrap();
+        assert_eq!(copies(d.path(), GAME).unwrap().len(), 1);
+    }
+
+    /// It is the save from before the change, and what says there is one under way.
+    #[test]
+    fn a_copy_under_way_is_never_too_old() {
+        let d = card();
+        begin_in(d.path(), SYNC, "bbbb0002", GAME, roomy).unwrap();
+        for n in 0..=KEPT {
+            fs::write(d.path().join(GAME).join("a"), [n as u8]).unwrap();
+            keep(d.path(), RESTORE, GAME, roomy).unwrap();
+        }
+        purge(d.path(), GAME);
+        assert!(opened(d.path()).unwrap().iter().any(|open| open.is(GAME)));
+        assert_eq!(copies(d.path(), GAME).unwrap().len(), KEPT + 1);
+    }
+
     #[test]
     fn a_full_card_makes_none_and_lets_nothing_change() {
         let d = card();

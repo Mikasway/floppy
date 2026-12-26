@@ -279,6 +279,11 @@ fn copies_made_file_by_file_are_never_listed() {
 
 // ------------------------------------------------------------------------------ the sync
 
+/// Whether one of the copies of `game` says it is still being replaced.
+fn under_way(root: &Path, game: &str) -> bool {
+    copies(root, game).unwrap().iter().any(|copy| root.join(&copy.dir).join("open.txt").exists())
+}
+
 /// One sync of `root` with a console that has `theirs`, all newer, and goes away once it has
 /// given `gives` files.
 fn sync(root: &Path, theirs: &[(&str, &str)], gives: usize) -> Result<session::Outcome, session::Failure> {
@@ -347,6 +352,17 @@ fn a_sync_keeps_the_whole_save_first() {
     assert!(copies(d.path(), "Saves/PSP/SAVEDATA/ULES00002").unwrap().is_empty());
 }
 
+/// Two games in one sync: each has its copy.
+#[test]
+fn a_sync_keeps_the_save_of_every_game_it_changes() {
+    let d = lumines("mine");
+    put(d.path(), OTHER, b"mine");
+    sync(d.path(), &[(A, "theirs"), (B, "theirs"), (OTHER, "theirs")], 9).unwrap();
+    assert_eq!(read(d.path(), OTHER), b"theirs");
+    assert_eq!(copies(d.path(), GAME).unwrap().len(), 1);
+    assert_eq!(copies(d.path(), "Saves/PSP/SAVEDATA/ULES00002").unwrap().len(), 1);
+}
+
 /// The first file of the sync is a new one: it is in no copy of the save from before.
 #[test]
 fn a_file_that_comes_first_is_not_in_the_copy() {
@@ -384,6 +400,7 @@ fn a_sync_cut_in_the_middle_never_has_its_mix_listed() {
     give_back(d.path(), &cart_of(d.path()), &id).unwrap();
     assert_eq!(in_place(d.path()), two("mine"));
     assert!(listed(d.path()).is_empty(), "{:?}", listed(d.path()));
+    assert!(!under_way(d.path(), GAME), "it is whole again");
 
     // The console goes off, and the player goes on with what is there: that is their save now.
     let d = cut();
@@ -532,6 +549,77 @@ fn the_save_of_here_coming_back_leaves_what_no_sync_carries() {
     }
 }
 
+/// A sync asks about a Neo Geo save by its file: all of the game put back answers it.
+#[test]
+fn a_question_about_one_of_its_files_is_answered() {
+    let srm = "Saves/NEOGEO/mslug.srm";
+    let d = tmp_root_with_carts(&[]);
+    put(d.path(), "Games/NEOGEO/mslug.neo", &[0; 0x8000]);
+    put(d.path(), srm, b"before");
+    begin(d.path(), whole::SYNC, PEER, "Saves/NEOGEO/mslug").unwrap();
+    put(d.path(), srm, b"theirs");
+    end(d.path(), PEER);
+    let aside = Aside { path: srm.into(), copy: format!("Backups/sync/2026-12-24/{srm}") };
+    put(d.path(), &aside.copy, b"before");
+    let note = Choice { game: srm.into(), from: PEER.into(), files: vec![aside], ..Choice::default() };
+    store::save(d.path(), &[note]).unwrap();
+    let cart = cart_of(d.path());
+    give_back(d.path(), &cart, &list(d.path(), &cart).copies[0].id).unwrap();
+    assert_eq!(read(d.path(), srm), b"before");
+    assert!(store::load(d.path()).is_empty(), "it would still be asked");
+}
+
+/// What is in place is too big to be copied whole: nothing replaces it.
+#[test]
+fn a_save_too_big_to_come_back_is_not_replaced() {
+    let d = lumines("before");
+    replaced(d.path(), "now");
+    std::fs::File::create(d.path().join(C)).unwrap().set_len(MOST + 1).unwrap();
+    let copy = copies(d.path(), GAME).unwrap().remove(0);
+    let e = give_back(d.path(), &cart_of(d.path()), &copy.dir).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::FileTooLarge);
+    assert_eq!(in_place(d.path()), two("now"));
+    assert!(d.path().join(C).exists());
+}
+
+/// What was written does not read back the same, here for two copies that go to one file: all
+/// is as it was, the file that went too.
+#[test]
+fn a_save_that_does_not_read_back_is_undone() {
+    let d = lumines("theirs");
+    put(d.path(), C, b"theirs only");
+    let before = all(&d.path().join("Saves"));
+    let aside = |day: &str| Aside { path: A.into(), copy: format!("Backups/sync/2026-12-{day}/{A}") };
+    let files = vec![aside("23"), aside("24")];
+    put(d.path(), &files[0].copy, b"one");
+    put(d.path(), &files[1].copy, b"two");
+    let note = Choice { game: GAME.into(), from: PEER.into(), files, ..Choice::default() };
+    store::save(d.path(), std::slice::from_ref(&note)).unwrap();
+    settle(d.path(), GAME, Pick::Mine).unwrap_err();
+    assert_eq!(all(&d.path().join("Saves")), before);
+    assert_eq!(store::load(d.path()), [note]);
+}
+
+/// Neither done nor undone, a program holding a file: it stays noted, and the next start ends it.
+#[cfg(windows)]
+#[test]
+fn a_save_neither_back_nor_undone_is_ended_at_the_start() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ: u32 = 1;
+    let d = lumines("before");
+    replaced(d.path(), "now");
+    put(d.path(), C, b"new");
+    let copy = copies(d.path(), GAME).unwrap().remove(0);
+    let held = std::fs::OpenOptions::new().read(true).share_mode(SHARE_READ).open(d.path().join(C)).unwrap();
+    give_back(d.path(), &cart_of(d.path()), &copy.dir).unwrap_err();
+    assert!(store::load(d.path()).iter().any(|c| c.back), "nothing says it is to be ended");
+    drop(held);
+    slot::root::ensure(d.path());
+    assert_eq!(in_place(d.path()), two("before"));
+    assert!(!d.path().join(C).exists());
+    assert!(store::load(d.path()).is_empty());
+}
+
 /// The last file cannot be written: the ones before it are as they were, the one that went is
 /// back.
 #[test]
@@ -551,7 +639,7 @@ fn a_save_that_does_not_all_come_back_is_left_as_it_was() {
         files: vec![Aside { path: A.into(), copy: format!("Backups/sync/2026-12-24/{A}") }],
         ..Choice::default()
     };
-    store::save(d.path(), &[note.clone()]).unwrap();
+    store::save(d.path(), std::slice::from_ref(&note)).unwrap();
     let before = all(&d.path().join("Saves"));
     let resume = "States/PSP/ppsspp/Lumines/resume.state";
     let has_core = slot_store::Core::ALL.iter().any(|c| c.as_str() == "ppsspp");
@@ -565,6 +653,8 @@ fn a_save_that_does_not_all_come_back_is_left_as_it_was() {
     give_back(d.path(), &cart_of(d.path()), &copy.dir).unwrap();
     assert_eq!((in_place(d.path()), read(d.path(), SLOT2)), (two("before"), b"before".to_vec()));
     assert_eq!(d.path().join(resume).exists(), !has_core, "it would bring the old game back");
+    let kept = all(&d.path().join("Backups"));
+    assert_eq!(kept.values().any(|b| b == b"moment"), has_core, "the moment has its copy");
 }
 
 /// The console goes off in the middle: the next start ends it, whatever was written.
@@ -627,6 +717,11 @@ fn five_copies_of_a_game_stay_and_the_others_are_not_touched() {
     let words: Vec<String> = listed(d.path()).into_iter().map(|(_, w)| w[0].clone()).collect();
     assert_eq!(words, ["7", "6", "5", "4", "3"]);
     assert_eq!(words.len(), KEPT);
+    // The one replaced is one more.
+    let oldest = copies(d.path(), GAME).unwrap().pop().unwrap().dir;
+    give_back(d.path(), &cart_of(d.path()), &oldest).unwrap();
+    assert_eq!(in_place(d.path()), two("3"));
+    assert_eq!(copies(d.path(), GAME).unwrap().len(), KEPT);
     assert_eq!(copies(d.path(), "Saves/PSP/SAVEDATA/ULES00002").unwrap().len(), 1);
 }
 
@@ -681,20 +776,20 @@ fn a_game_that_starts_makes_what_is_there_its_save() {
         // PPSSPP is left a note there.
         let run = tempfile::tempdir().unwrap();
         std::env::set_var("SLOT_RUN", run.path());
-        let under_way = || {
-            let copy = copies(d.path(), &game).unwrap().remove(0);
-            d.path().join(copy.dir).join("open.txt").exists()
-        };
         let mut a = boot(d.path());
-        assert!(under_way(), "{rom}: not played yet");
+        assert!(under_way(d.path(), &game), "{rom}: not played yet");
         press(&mut a, Btn::A);
-        a.set_snapshot(common::StubSnapshot::boxed());
-        a.on_core_ready();
+        if rom != ROM {
+            // No core for the one PPSSPP takes.
+            a.set_snapshot(common::StubSnapshot::boxed());
+            a.on_core_ready();
+        }
         for _ in 0..240 {
             a.update(1.0 / 60.0);
         }
         std::env::remove_var("SLOT_RUN");
-        assert!(!under_way(), "{rom}: {:?}", a.phase());
+        assert_eq!(run.path().join("slot-external").exists(), rom == ROM);
+        assert!(!under_way(d.path(), &game), "{rom}: {:?}", a.phase());
     }
 }
 
