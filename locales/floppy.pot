@@ -1903,3 +1903,6 @@ msgstr ""
 
 msgid "Already on the card"
 msgstr ""
+
+msgid "Sync is waiting for the card"
+msgstr ""

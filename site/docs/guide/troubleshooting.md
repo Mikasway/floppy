@@ -25,6 +25,10 @@ Your progress isn't being saved while it's up.
 | Press SELECT + START to repair | slot can try to fix it. It checks the card and restarts. If this fails try plugging it into your computer and use the repair function. |
 | Charge the battery to repair | The repair needs 20% battery, or the charger plugged in. |
 
+The last line names the save that isn't on the card, and why. When there are several, each shows for 4 seconds. If it says "don't turn off", leave the console on until the alarm goes: that save is nowhere else yet. If it says "card removed", put the card back.
+
+Sync Now waits until every save is on the card, and says "Sync is waiting for the card" meanwhile.
+
 If it keeps coming back, the card might be on its way out and you should back up your `Saves/` and `States/` while you can.
 
 ## A label didn't change

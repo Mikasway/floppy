@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use common::{app_playing_with, boot, tmp_root_with_carts, StubSnapshot, CLOCK_IS_SET};
 use slot::app::{App, Phase};
+use slot::save_shelter::Place;
 use slot::session::Session;
 use slot_input::{Action, Btn, RawEvent};
 use slot_power::{Battery, Charge, LedState, Power, RepairResult};
@@ -84,6 +85,20 @@ fn read_only_now(a: &mut App, read_only: &AtomicBool) {
     read_only.store(true, Ordering::Relaxed);
     a.tick_ms(3_000);
     assert!(a.card_alarm());
+}
+
+/// Without a card, what is under it is the console's own system, which takes no writes.
+#[test]
+fn a_card_that_is_out_is_not_offered_a_repair() {
+    let (d, own) = (tmp_root_with_carts(&["Emerald"]), tempfile::tempdir().unwrap());
+    let (mut a, read_only) = shelf(d.path());
+    let mounted = |root: &Path| !root.join("out").exists();
+    a.open_shelter(&Place { mounted, ..Place::sound(own.path().join("slot-saves")) });
+    std::fs::write(d.path().join("out"), b"").unwrap();
+    read_only_now(&mut a, &read_only);
+    assert!(a.card_alarm());
+    assert!(!a.repair_offered());
+    assert_eq!(a.alarm_toast(), Some(Toast::CardUnwritable));
 }
 
 #[test]
