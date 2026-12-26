@@ -151,13 +151,13 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         true => [
             "Code du coffre : 4512",
             "Mot de passe : gT7m Qx2a",
-            "Revenir au phare avec la lampe et parler au gardien du port",
+            "Revenir au phare avec la lampe et parler au gardien avant la nuit",
             "Donjon 3 : clé sous le pont",
         ],
         false => [
             "Chest code: 4512",
             "Password: gT7m Qx2a",
-            "Go back to the lighthouse with the lamp and talk to the keeper",
+            "Go back to the lighthouse with the lamp and talk to the keeper at night",
             "Dungeon 3: key under the bridge",
         ],
     };

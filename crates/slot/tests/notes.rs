@@ -249,7 +249,8 @@ fn a_note_the_card_refuses_stays_at_the_keyboard() {
 
 #[test]
 fn what_is_typed_is_kept_when_the_console_stops() {
-    let stops: [(&str, fn(&mut App)); 3] = [
+    type Stop = fn(&mut App);
+    let stops: [(&str, Stop); 3] = [
         ("the lid", |a| a.apply(Action::LidClose)),
         ("a tap of power", |a| a.apply(Action::PowerTap)),
         ("power held", |a| a.apply(Action::PowerHold)),
