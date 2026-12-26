@@ -209,6 +209,23 @@ fn a_save_kept_already_is_not_kept_again() {
     assert_eq!(of_days(d.path()), ["changed since"], "the one of a sync is not the one of the day");
 }
 
+/// The last copy is the last by its date, wherever it is: a save that came back to an older one is
+/// not kept already.
+#[test]
+fn an_older_copy_of_the_same_save_is_not_the_last() {
+    for (old, new) in [("web", "sync"), ("sync", "web")] {
+        let (d, cart) = gba();
+        for (origin, date, bytes) in [(old, "2026-01-01", "day one"), (new, "2026-01-02", "another")] {
+            let copy = format!("Backups/{origin}/{date}/{SAV}");
+            put(d.path(), &copy, bytes.as_bytes());
+            let file = std::fs::File::options().write(true).open(d.path().join(copy)).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_secs(day_start(date).unwrap())).unwrap();
+        }
+        play(d.path(), &cart);
+        assert_eq!(of_days(d.path()), ["day one"], "{old} then {new}");
+    }
+}
+
 /// Nor is a state a copy of the save.
 #[test]
 fn a_newer_copy_of_a_state_changes_nothing() {
