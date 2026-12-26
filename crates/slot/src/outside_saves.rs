@@ -114,8 +114,6 @@ impl OutsideSaves {
 
     /// Another program plays it, slot stops: the slot started after it looks.
     pub fn leave(&mut self, run: &Path) {
-        // What a game before this one left is not about it.
-        let _ = std::fs::remove_file(run.join(WORD));
         let Some(game) = self.watched.take() else {
             return;
         };
@@ -136,6 +134,7 @@ impl OutsideSaves {
 
     /// slot is back from another program, or was just turned on.
     pub fn back(&mut self, run: &Path, root: &Path) {
+        // Even with no game to name: it would be taken for the next one's.
         let word = take(&run.join(WORD));
         let Some(game) = take(&run.join(NOTE)).as_deref().and_then(read_note) else {
             return;

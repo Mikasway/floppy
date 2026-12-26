@@ -184,6 +184,12 @@ fn the_warning_is_for_one_game_and_one_start() {
     a.apply(Action::Eject);
     run(&mut a, 400);
     assert!(asked(&mut a).is_some(), "the next start is not warned about");
+    at(&mut a, "Emerald");
+    assert_eq!(asked(&mut a), None);
+    a.apply(Action::Eject);
+    run(&mut a, 400);
+    at(&mut a, "Lumines");
+    assert!(asked(&mut a).is_some(), "another game was played since the warning");
 }
 
 #[test]
