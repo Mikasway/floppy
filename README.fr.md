@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 26 décembre 2026**
 
-✅ **12 faits**, dans la prochaine version · 🔨 **10 en cours** · 📝 **52 à venir**
+✅ **13 faits**, dans la prochaine version · 🔨 **9 en cours** · 📝 **52 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
@@ -413,12 +413,12 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 2 · 🔨 2 · 📝 5</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 3 · 🔨 1 · 📝 5</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
+- ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 🔨 **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.<br>*Déjà là :* le tri par nom, dernière partie, temps de jeu ou ajout récent, avec une petite ligne qui dit pourquoi le jeu est là ; le sac de déménagement emporte ton temps de jeu et tes dernières parties. *Reste :* rentrer un sac qui n’apporte que tes habitudes de jeu.
 - 📝 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.
 - 📝 **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - 📝 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
