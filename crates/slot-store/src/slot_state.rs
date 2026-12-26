@@ -68,16 +68,19 @@ pub enum ShelfSort {
     Name,
     LastPlayed,
     PlayTime,
+    Added,
 }
 
 impl ShelfSort {
-    pub const ALL: [ShelfSort; 3] = [ShelfSort::Name, ShelfSort::LastPlayed, ShelfSort::PlayTime];
+    pub const ALL: [ShelfSort; 4] =
+        [ShelfSort::Name, ShelfSort::LastPlayed, ShelfSort::PlayTime, ShelfSort::Added];
 
     pub fn key(self) -> &'static str {
         match self {
             ShelfSort::Name => "name",
             ShelfSort::LastPlayed => "last",
             ShelfSort::PlayTime => "time",
+            ShelfSort::Added => "added",
         }
     }
 
