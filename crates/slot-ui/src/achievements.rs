@@ -514,27 +514,33 @@ const PADLOCK: [&str; 8] = [
 /// In the pixel style the check has the finished check's rim, and the padlock the same room
 /// around it, so both stand on one column.
 pub fn sheet_mark_face(unlocked: bool) -> UndoFace {
-    let rows: &[&str] = if unlocked { &CHECK } else { &PADLOCK };
+    if !unlocked {
+        return padlock_face(LOCK_INK);
+    }
     if text::pixel() {
-        let mut art = Art::new(10, rows.len() as u32 + 2);
-        match unlocked {
-            true => gild(&mut art, 1, 1, rows, |c| c != b'.'),
-            false => stencil(&mut art, 1, 1, rows, LOCK_INK),
-        }
+        let mut art = Art::new(10, CHECK.len() as u32 + 2);
+        gild(&mut art, 1, 1, &CHECK, |c| c != b'.');
         return art.face();
     }
-    let mut art = Art::new(8, rows.len() as u32);
-    for (y, line) in rows.iter().enumerate() {
+    let mut art = Art::new(8, CHECK.len() as u32);
+    for (y, line) in CHECK.iter().enumerate() {
         for (x, c) in line.bytes().enumerate() {
             let ink = match c {
                 b'O' => GOLD_DARK,
                 b'G' => GOLD,
-                b'X' => LOCK_INK,
                 _ => continue,
             };
             art.set(x as i32, y as i32, ink);
         }
     }
+    art.face()
+}
+
+/// A padlock in one ink, with the room of the pixel check's rim around it in that style.
+pub(crate) fn padlock_face(ink: [u8; 3]) -> UndoFace {
+    let rim = u32::from(text::pixel());
+    let mut art = Art::new(8 + 2 * rim, PADLOCK.len() as u32 + 2 * rim);
+    stencil(&mut art, rim as i32, rim as i32, &PADLOCK, ink);
     art.face()
 }
 
