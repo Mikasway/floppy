@@ -7,15 +7,16 @@ use crate::{sort_key, Cart, PlayLog, Platform, ShelfSort};
 /// Where each of `carts` goes, by its place now. The games nothing is known of come last, by name;
 /// how many come before them is given too, none by name.
 pub fn order(carts: &[Cart], sort: ShelfSort, log: &PlayLog) -> (Vec<usize>, usize) {
-    let played = log.games().iter().enumerate();
+    let played = log.games().iter();
     // The smallest first, `u64::MAX` for nothing known: no time played is that too.
     let ranks: HashMap<(Platform, &str), u64> = match sort {
         ShelfSort::Name => HashMap::new(),
         ShelfSort::LastPlayed => played
+            .enumerate()
             .map(|(i, p)| ((p.game.platform, p.game.stem.as_str()), i as u64))
             .collect(),
         ShelfSort::PlayTime => played
-            .map(|(_, p)| ((p.game.platform, p.game.stem.as_str()), !p.secs))
+            .map(|p| ((p.game.platform, p.game.stem.as_str()), !p.secs))
             .collect(),
     };
     let rank = |c: &Cart| ranks.get(&(c.platform, c.stem.as_str())).copied().unwrap_or(u64::MAX);
