@@ -399,7 +399,7 @@ it will come with the next one. There are no dates here, and the list can change
 
 - ✅ **Choose between two saves.** When a game moved forward on two consoles, Floppy asks which one to play and keeps the other.
 - ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
-- ✅ **The moving bag.** Saves, favorites, finished games, history and settings in one file, packed and unpacked from the web page.
+- ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
 - 🔨 **Go back to an older save.** Floppy keeps copies of your progress, and you put back the one you want.<br>*Already there:* putting a copy back from the console, or from the web page for Game Boy, Game Boy Color and GBA. *Still to do:* one copy for each day you play.
 - 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm names the game and the cause, and an older copy no longer passes for the latest one. *Still to do:* PSP, PC games, save states and the emulators that write their own saves.
 - 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the moment before a load is kept. *Still to do:* the dated pictures, and protecting a state.
@@ -413,7 +413,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Sort the shelf by your habits.** Put the games you really play at the front.<br>*Already there:* sorting by name, last played, play time or recently added, with a small line that says why a game is there. *Still to do:* taking your play habits along in the moving bag.
+- 🔨 **Sort the shelf by your habits.** Put the games you really play at the front.<br>*Already there:* sorting by name, last played, play time or recently added, with a small line that says why a game is there; the moving bag takes your play time and last games along. *Still to do:* unpacking a bag that only brings your play habits.
 - 📝 **Make your own collections.** Mix games from several consoles, choose their order and a cover.
 - 📝 **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - 📝 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
