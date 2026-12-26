@@ -556,15 +556,50 @@ fn with_achievements(root: &Path, rom: &Path) {
     put(root, &format!("{account}/library.json"), index.as_bytes());
 }
 
-/// The original's achievements are not the patched game's: no plate on the shelf, no row in the
-/// menu of the game.
+/// What the account knows of the patched game `stem`, beside its original: one of its two
+/// achievements is unlocked.
+fn with_its_own_achievements(root: &Path, rom: &Path, stem: &str) {
+    let account = root.join("Saves/RetroAchievements/912af0dff974604f1321254ca8ff38b6");
+    let hash = "fedcba9876543210fedcba9876543210";
+    let one = |id: u32| {
+        format!(
+            r#"{{"ID":{id},"Title":"Own {id}","Description":"","Points":5,"Flags":3,"MemAddr":"0xH000000=1"}}"#
+        )
+    };
+    let game = format!(
+        r#"[{{"ID":2,"ConsoleID":5,"Title":"Own","Achievements":[{},{}]}},[8]]"#,
+        one(8),
+        one(9)
+    );
+    std::fs::write(account.join(format!("{hash}.json")), game).unwrap();
+    let index = account.join("library.json");
+    let mut known: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&index).unwrap()).unwrap();
+    let key = rom.with_file_name(stem).to_string_lossy().into_owned();
+    known[key] = serde_json::json!({"size":0,"modified_ns":0,"hash":hash,"console":5});
+    std::fs::write(&index, known.to_string()).unwrap();
+}
+
+/// The original's achievements are not the patched game's: on the shelf's plate, in the menu of
+/// the game and on its sheet, each has its own, or none.
 #[test]
-fn a_patched_game_shows_none_of_its_originals_achievements() {
-    for (stem, shown) in [("Emerald", true), ("Emerald [FR v1]", false)] {
+fn a_patched_game_shows_its_own_achievements_never_its_originals() {
+    const FR: &str = "Emerald [FR v1]";
+    let (one, two) = (Some((0, 1, "Test")), Some((1, 2, "Own")));
+    for (stem, its_own, want) in [
+        ("Emerald", false, one),
+        (FR, false, None),
+        ("Emerald", true, one),
+        (FR, true, two),
+    ] {
+        let shown = want.is_some();
         let d = common::tmp_root_with_carts(&["Emerald"]);
         patch_gba(d.path(), "Emerald");
         let rom = scan(d.path()).unwrap().remove(0).rom;
         with_achievements(d.path(), &rom);
+        if its_own {
+            with_its_own_achievements(d.path(), &rom, FR);
+        }
         let known = |a: &mut App| {
             let end = Instant::now() + Duration::from_secs(10);
             while !a.achievements().has(&rom) {
@@ -577,11 +612,88 @@ fn a_patched_game_shows_none_of_its_originals_achievements() {
         let mut a = common::boot(d.path());
         at(&mut a, stem);
         known(&mut a);
-        assert_eq!(a.achievements().plate().is_some(), shown, "{stem}: the plate");
+        let plate = a.achievements().plate().map(|p| (p.unlocked, p.total));
+        assert_eq!(plate, want.map(|(got, all, _)| (got, all)), "{stem}: the plate");
         let mut a = common::app_playing_in(d.path(), stem);
         known(&mut a);
         let hidden = a.in_game_hidden().contains(&slot_ui::QuickRow::Achievements);
         assert_eq!(hidden, !shown, "{stem}: the row");
+        // The menu, down to the row, and what it opens.
+        a.apply(Action::QuickMenu);
+        for step in [slot_ui::QuickRow::More, slot_ui::QuickRow::Achievements] {
+            for _ in 0..40 {
+                if a.in_game_menu() == Some(step) {
+                    break;
+                }
+                common::through(&mut a, Btn::Down);
+            }
+            if a.in_game_menu() == Some(step) {
+                common::through(&mut a, Btn::A);
+            }
+        }
+        let sheet = a.achievements().sheet().map(|s| s.sheet.title.as_str());
+        assert_eq!(sheet, want.map(|(_, _, title)| title), "{stem}: the sheet");
+    }
+}
+
+/// Whatever the patch and the file of the original, the patched game is identified as the same
+/// game bought whole would be, and never as its original.
+#[test]
+fn a_patched_game_is_identified_by_what_the_core_plays() {
+    let snes = snes_rom();
+    let copied = [vec![9; 512], snes.clone()].concat();
+    let nes = [b"NES\x1a".to_vec(), vec![1; 12], (0..40_000u32).map(|i| i as u8).collect()].concat();
+    let told = |rom: &[u8], at: usize| {
+        let mut game = rom.to_vec();
+        game[at..at + 7].copy_from_slice(b"traduit");
+        game
+    };
+    let (to_snes, to_copied, to_nes) = (told(&snes, 0), told(&copied, 600), told(&nes, 100));
+    let cases = [
+        ("SNES", "Saga.sfc", snes.clone(), "FR.bps", bps(&snes, &to_snes), "sfc", &to_snes),
+        ("SNES", "Saga.sfc", snes.clone(), "FR.ups", ups(&snes, &to_snes), "sfc", &to_snes),
+        ("SNES", "Saga.sfc", snes.clone(), "FR.ips", ips(0, b"traduit", None), "sfc", &to_snes),
+        ("SNES", "Saga.smc", copied, "FR.ips", ips(600, b"traduit", None), "smc", &to_copied),
+        ("SNES", "Saga.zip", zipped("in/s.sfc", &snes), "FR.bps", bps(&snes, &to_snes), "sfc", &to_snes),
+        ("NES", "Saga.nes", nes.clone(), "FR.bps", bps(&nes, &to_nes), "nes", &to_nes),
+        ("NES", "Saga.zip", zipped("s.nes", &nes), "FR.ups", ups(&nes, &to_nes), "nes", &to_nes),
+    ];
+    for (console, file, on_card, patch, bytes, ext, game) in cases {
+        let said = format!("{console} {file} {patch}");
+        let d = common::tmp_root_with_carts(&[]);
+        let rom = put(d.path(), &format!("Games/{console}/{file}"), &on_card);
+        put(d.path(), &format!("Games/{console}/Whole.{ext}"), game);
+        put(d.path(), &format!("Patches/{console}/Saga/{patch}"), &bytes);
+        with_achievements(d.path(), &rom);
+        let account = d.path().join("Saves/RetroAchievements/912af0dff974604f1321254ca8ff38b6");
+        std::fs::remove_file(account.join("library.json")).unwrap();
+        std::fs::write(account.join("auth.json"), r#"{"username":"Player","token":"made-up"}"#).unwrap();
+        let mut ach = slot::achievements::Achievements::default();
+        ach.start(d.path());
+        let away = tempfile::tempdir().unwrap();
+        let mut hashes = Vec::new();
+        for stem in ["Saga", "Saga [FR]", "Whole"] {
+            let cart = shelf(d.path()).into_iter().find(|c| c.stem == stem).unwrap();
+            let playable = match is_patched(&cart) {
+                true => slot::patch::launch::playable(d.path(), &cart, away.path()).unwrap(),
+                false => cart.rom.clone(),
+            };
+            let mut core = ach.wrap(Box::new(slot_retro::MockCore::new()), &cart, true, None);
+            core.load(&playable).unwrap();
+            let key = slot::patch::shelf::game_key(&cart).to_string_lossy().into_owned();
+            let end = Instant::now() + Duration::from_secs(10);
+            hashes.push(loop {
+                let index = std::fs::read(account.join("library.json")).unwrap_or_default();
+                let index: serde_json::Value = serde_json::from_slice(&index).unwrap_or_default();
+                if let Some(hash) = index[&key]["hash"].as_str() {
+                    break hash.to_owned();
+                }
+                assert!(Instant::now() < end, "{said}: {stem} was never identified");
+                std::thread::sleep(Duration::from_millis(5));
+            });
+        }
+        assert_eq!(hashes[1], hashes[2], "{said}: not what the core plays");
+        assert_ne!(hashes[1], hashes[0], "{said}: its original's");
     }
 }
 
