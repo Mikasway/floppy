@@ -427,7 +427,7 @@ it will come with the next one. There are no dates here, and the list can change
 
 - ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
 - 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites and finished games. *Still to do:* notes, statuses and collections.
-- 🔨 **Your progress on your RomM server.** Games come from your server, and your saves are kept there.<br>*Already there:* the save leaves after you play and comes back on your other consoles, even for a game already on the card. *Still to do:* PSP, Neo Geo cartridges in `.neo` and save states.
+- 🔨 **Your progress on your RomM server.** Games come from your server, and your saves are kept there.<br>*Already there:* the save leaves after you play and comes back on your other consoles, even for a game already on the card, with the point where you left the game. *Still to do:* PSP and Neo Geo cartridges in `.neo`.
 - 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
 - 📝 **Manage your games from your phone.** Rate, sort and move several games at once from the web page.
 - 📝 **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
@@ -788,7 +788,7 @@ It takes BaseOS 1.6.0 or newer. The game’s files do not come with Floppy: they
   original, which is never changed. It works on cartridge consoles, except Neo Geo. The translated version has its own RetroAchievements, when the service knows it.
 - **In-game menu.** The same five lines on every console, except PSP and PC games: Resume, Save, Load, More and Eject.
 - **RomM.** A game’s save goes to your server after you play and comes back on your other consoles. A download that
-  was cut short picks up where it stopped. It also works for Famicom Disk System games and Neo Geo games in `.zip`.
+  was cut short picks up where it stopped. It also works for Famicom Disk System games and Neo Geo games in `.zip`. The point where you left a game travels with its save, between consoles that have the same emulator.
 
 ## Thank you
 
