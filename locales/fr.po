@@ -1764,6 +1764,9 @@ msgstr "Avant remise"
 msgid "By the console"
 msgstr "Par la console"
 
+msgid "Before playing"
+msgstr "Avant de jouer"
+
 msgid "Put back"
 msgstr "Remettre"
 

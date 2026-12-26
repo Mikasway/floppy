@@ -24,6 +24,7 @@ fn origin_name(origin: Origin) -> &'static str {
         Origin::Restore => "restore",
         Origin::Console => "console",
         Origin::Sync => "sync",
+        Origin::Play => "play",
     }
 }
 

@@ -1763,6 +1763,9 @@ msgstr ""
 msgid "By the console"
 msgstr ""
 
+msgid "Before playing"
+msgstr ""
+
 msgid "Put back"
 msgstr ""
 
