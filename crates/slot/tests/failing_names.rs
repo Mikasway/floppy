@@ -363,7 +363,7 @@ fn a_sync_that_waits_for_the_card_says_so() {
     let mut s = Shelf::new();
     s.refuse("Emerald", Resume::Keep);
     let said = s.sync_now().expect("nothing said");
-    assert_eq!(said.text(), "Sync is waiting for the card");
+    assert_eq!(said.text(), "Sync waits for the card");
     assert_eq!(said.icon(), None, "it did not fail");
 }
 

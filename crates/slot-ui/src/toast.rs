@@ -304,7 +304,7 @@ impl Toast {
             Toast::SyncDone => "Synced",
             Toast::SyncNothing => "Already in sync",
             Toast::SyncFailed => "Sync failed",
-            Toast::SyncWaits => "Sync is waiting for the card",
+            Toast::SyncWaits => "Sync waits for the card",
             Toast::SyncUnlinked => "Console unlinked",
             Toast::RaSignInFailed => "Sign-in failed",
             Toast::RaSignOutFailed => "Could not sign out",

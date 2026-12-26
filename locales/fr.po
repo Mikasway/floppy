@@ -1905,5 +1905,5 @@ msgstr "Ajouté, date inconnue"
 msgid "Already on the card"
 msgstr "Déjà sur la carte"
 
-msgid "Sync is waiting for the card"
+msgid "Sync waits for the card"
 msgstr "La synchro attend la carte"
