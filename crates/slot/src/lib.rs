@@ -72,6 +72,7 @@ pub mod kid;
 pub mod kid_prompt;
 pub mod prompt_faces;
 pub mod label_cache;
+pub mod last_copy;
 pub mod latency;
 pub mod launch_notice_face;
 pub mod link_art_builder;
