@@ -20,8 +20,20 @@ msgstr ""
 msgid "Achievements"
 msgstr ""
 
+msgid "Last Played"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
 #. wrap
 msgid "No achievements for this game yet"
+msgstr ""
+
+msgid "Play Time"
+msgstr ""
+
+msgid "Sort By"
 msgstr ""
 
 msgid "Up"

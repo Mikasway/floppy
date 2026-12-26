@@ -145,3 +145,47 @@ fn a_row_of_one_letter_stays_put() {
     s.jump_prev_letter();
     assert_eq!(s.carts[s.index].stem, "Metroid");
 }
+
+/// `ROW` after three games were played: they come first, whatever their letter.
+fn played_first() -> Shelf {
+    let mut s = shelf_of(&ROW);
+    s.reorder(&[5, 3, 0, 1, 2, 4, 6]);
+    s.group_played(3);
+    s
+}
+
+#[test]
+fn a_new_order_keeps_the_game_at_the_centre_and_its_marks() {
+    let mut s = shelf_of(&ROW);
+    s.select(4);
+    s.mark_finished(|c| c.stem == "Zelda");
+    s.set_face(5, slot_gfx::TexId::from_raw(7));
+    s.reorder(&[5, 3, 0, 1, 2, 4, 6]);
+    assert_eq!((s.index, s.scroll), (5, 5.0));
+    assert_eq!(s.carts[s.index].stem, "Mario Kart");
+    assert_eq!(s.carts[0].stem, "Zelda");
+    assert_eq!(s.face(0), Some(slot_gfx::TexId::from_raw(7)));
+    assert_eq!((s.face(5), s.finished_count()), (None, 1));
+}
+
+#[test]
+fn down_leaves_the_played_games_in_one_go_then_goes_by_letter() {
+    let mut s = played_first();
+    s.select(0);
+    let seen = [(); 4].map(|()| {
+        s.jump_next_letter();
+        s.carts[s.index].stem.clone()
+    });
+    assert_eq!(seen, ["Apotris", "Mario Kart", "Zzz", "Zelda"]);
+}
+
+#[test]
+fn up_comes_back_to_the_first_played_game() {
+    let mut s = played_first();
+    s.select(4);
+    let seen = [(); 3].map(|()| {
+        s.jump_prev_letter();
+        s.carts[s.index].stem.clone()
+    });
+    assert_eq!(seen, ["Apotris", "Zelda", "Zzz"]);
+}

@@ -3,10 +3,14 @@
 
 pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Achievements", "Succès"),
+    ("Last Played", "Dernière partie"),
+    ("Name", "Nom"),
     (
         "No achievements for this game yet",
         "Pas encore de succès pour ce jeu",
     ),
+    ("Play Time", "Temps de jeu"),
+    ("Sort By", "Trier par"),
     ("Up", "Haut"),
     ("Down", "Bas"),
     ("Left", "Gauche"),

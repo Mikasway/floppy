@@ -10,7 +10,7 @@ use slot_store::{
     format_stamp, parse_stamp, read_slot_state, scan, write_slot_state, BatteryDisplay, BezelPick,
     Language,
     Blending, Cart, Core, GbColors, KidMode, Platform, Recent, Scale, Shader,
-    ShelfMode, ShotDir, ShotEntry, SlotState, StateEntry, StateRing, Stretch, WallpaperPick,
+    ShelfMode, ShelfSort, ShotDir, ShotEntry, SlotState, StateEntry, StateRing, Stretch, WallpaperPick,
     WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS, RING_MAX,
     SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
 };
@@ -967,6 +967,8 @@ pub struct App {
     dozed_at: Millis,
     woke_on_press: bool,
     autosave_at: Millis,
+    habits: crate::habits::Habits,
+    habits_at: Millis,
     resume_at: Millis,
     loading: Option<LoadingMark>,
     marked: bool,
@@ -1562,6 +1564,8 @@ impl App {
             dozed_at: 0,
             woke_on_press: false,
             autosave_at: AUTOSAVE_MS,
+            habits: crate::habits::Habits::default(),
+            habits_at: AUTOSAVE_MS,
             resume_at: RESUME_MS,
             loading: None,
             marked: false,
@@ -1643,6 +1647,7 @@ impl App {
         app.restock_recents();
         app.restock_favorites();
         app.restock_all_games();
+        app.read_habits(root);
         app.auto = crate::auto_collections::AutoCollections::load(Some(root), &app.state.finished);
         app.rescan_auto();
         app.install_auto();
@@ -2413,6 +2418,7 @@ impl App {
         if visibility && self.visibility.has_hidden_games() {
             self.reload_visibility_shelves();
         }
+        self.arrange_shelves();
         if std::mem::take(&mut self.auto_stale) {
             self.rescan_auto();
             self.install_auto();
@@ -3009,6 +3015,11 @@ impl App {
                 ShelfMode::All => QuickValue::All,
                 ShelfMode::Collections => QuickValue::Collections,
             }),
+            QuickRow::SortBy => Some(match self.state.shelf_sort {
+                ShelfSort::Name => QuickValue::Name,
+                ShelfSort::LastPlayed => QuickValue::LastPlayed,
+                ShelfSort::PlayTime => QuickValue::PlayTime,
+            }),
             QuickRow::KidMode => Some(match self.state.kid_mode {
                 KidMode::Off => QuickValue::Off,
                 KidMode::OneShelf => QuickValue::OneShelf,
@@ -3566,12 +3577,91 @@ impl App {
         let Some(at) = self.rack_at(Rack::AllGames) else {
             return;
         };
-        let mut carts: Vec<Cart> = self.carts().cloned().collect();
-        carts.sort_by(|a, b| {
-            (slot_store::sort_key(&a.stem), a.platform as u8)
-                .cmp(&(slot_store::sort_key(&b.stem), b.platform as u8))
-        });
-        self.restock(at, carts);
+        let carts = self.carts().cloned().collect();
+        self.restock_in_order(at, carts);
+    }
+
+    /// The order the player chose, for a shelf that follows it.
+    fn restock_in_order(&mut self, at: usize, carts: Vec<Cart>) {
+        let (order, played) = slot_store::order(&carts, self.state.shelf_sort, &self.habits.log());
+        self.restock(at, order.into_iter().map(|i| carts[i].clone()).collect());
+        self.shelves[at].1.group_played(played);
+    }
+
+    /// The shelves of the consoles, All Games and Favorites put in the order the player chose. Each
+    /// keeps its game at the centre. Never while games are being checked on the shelf.
+    fn arrange_shelves(&mut self) {
+        if self.edit.is_some() {
+            return;
+        }
+        let (sort, log) = (self.state.shelf_sort, self.habits.log());
+        let mut back = self.invite_return;
+        for (at, (rack, shelf)) in self.shelves.iter_mut().enumerate() {
+            if !matches!(rack, Rack::Of(_) | Rack::AllGames | Rack::Favorites) {
+                continue;
+            }
+            let (order, played) = slot_store::order(&shelf.carts, sort, &log);
+            if let Some(seat) = back.as_mut().filter(|seat| seat.shelf == at) {
+                seat.index = order.iter().position(|&from| from == seat.index).unwrap_or(0);
+            }
+            shelf.reorder(&order);
+            shelf.group_played(played);
+        }
+        self.invite_return = back;
+    }
+
+    /// At the start: what the card knows of what was played, and the game slot comes back from.
+    fn read_habits(&mut self, root: &Path) {
+        self.habits.read(root, &self.state.recents);
+        if let Some((game, time)) = crate::outside_time::take(&run_dir(), crate::outside_time::clock()) {
+            self.habits.came_back(&game, time);
+            self.habits.settle(root, &self.state.recents);
+        }
+        self.arrange_shelves();
+    }
+
+    /// One frame of play, or of something else.
+    pub fn count_play(&mut self, now: std::time::Instant) {
+        let on_screen = matches!(self.phase, Phase::Playing { .. }) && !self.held();
+        let mut clock = std::mem::take(&mut self.habits.clock);
+        let game = self.seated_cart().filter(|_| on_screen);
+        clock.tick(now, game.map(|c| (c.platform, c.stem.as_str())));
+        self.habits.clock = clock;
+    }
+
+    /// The game on the screen is not to go on: a menu, a question, or the console going off.
+    pub fn held(&self) -> bool {
+        self.game_menu_open()
+            || self.in_game_menu.is_some()
+            || self.repair_prompt
+            || self.shutting_down()
+            || self.invite.is_some()
+    }
+
+    fn step_habits(&mut self) {
+        self.count_play(std::time::Instant::now());
+        let now = self.now();
+        let (Some(root), None) = (&self.root, &self.server) else {
+            return;
+        };
+        if now >= self.habits_at {
+            self.habits_at = now + AUTOSAVE_MS;
+            self.habits.write(root, &self.state.recents);
+        }
+        self.habits.poll(root, &self.state.recents);
+    }
+
+    /// Waits for the time played to be on the card.
+    pub fn settle_habits(&mut self) {
+        if let (Some(root), None) = (&self.root, &self.server) {
+            self.habits.settle(root, &self.state.recents);
+        }
+    }
+
+    /// A game starts: it goes first in what was played.
+    fn game_started(&mut self, platform: Platform, stem: &str) {
+        let game = Recent { platform, stem: stem.to_string() };
+        self.habits.clock.started(game, slot_store::play_date(system_secs()));
     }
 
     pub fn kid_shelf_choices(&self) -> Vec<String> {
@@ -7734,6 +7824,7 @@ impl App {
             | QuickRow::Theme
             | QuickRow::Recents
             | QuickRow::ShelfMode
+            | QuickRow::SortBy
             | QuickRow::ShowTitles
             | QuickRow::BatteryDisplay
             | QuickRow::Language
@@ -7993,6 +8084,12 @@ impl App {
             });
             return;
         }
+        if row == QuickRow::SortBy {
+            self.state.shelf_sort = self.state.shelf_sort.step(right);
+            self.arrange_shelves();
+            self.persist();
+            return;
+        }
         if row == QuickRow::KidMode {
             return self.step_kid_mode(right);
         }
@@ -8116,6 +8213,7 @@ impl App {
             | QuickRow::BootScreen
             | QuickRow::Recents
             | QuickRow::ShelfMode
+            | QuickRow::SortBy
             | QuickRow::ShowTitles
             | QuickRow::KidMode
             | QuickRow::KidShelf
@@ -9002,6 +9100,7 @@ impl App {
     }
 
     fn timers(&mut self) {
+        self.step_habits();
         self.step_server();
         self.achievements_tick();
         self.notes_tick();
@@ -9193,17 +9292,13 @@ impl App {
 
     fn restock_favorites(&mut self) {
         let favorites = game_set(&self.state.favorites);
-        let mut carts: Vec<Cart> = self
+        let carts: Vec<Cart> = self
             .carts()
             .filter(|c| favorites.contains(&(c.platform, c.stem.as_str())))
             .cloned()
             .collect();
-        carts.sort_by(|a, b| {
-            (slot_store::sort_key(&a.stem), a.platform as u8)
-                .cmp(&(slot_store::sort_key(&b.stem), b.platform as u8))
-        });
         let index = self.shelves[FAVORITES_AT].1.index;
-        self.restock(FAVORITES_AT, carts);
+        self.restock_in_order(FAVORITES_AT, carts);
         let shelf = &mut self.shelves[FAVORITES_AT].1;
         if self.shelf_at == FAVORITES_AT && !shelf.carts.is_empty() {
             shelf.select(index.min(shelf.carts.len() - 1));
@@ -9310,6 +9405,11 @@ impl App {
                 self.restock_recents();
                 self.persist();
             }
+            self.game_started(platform, stem);
+            if let Some(root) = &self.root {
+                self.habits.write(root, &self.state.recents);
+            }
+            self.arrange_shelves();
         }
         if self.state.cart == cart && self.state.cart_platform == platform {
             return;
@@ -11533,8 +11633,14 @@ impl App {
         self.state.cart = None;
         self.state.cart_platform = None;
         self.state.played(platform, &stem);
+        self.game_started(platform, &stem);
         self.remember_shelf();
         self.settle_saves();
+        crate::outside_time::leave(
+            &run,
+            &Recent { platform, stem: stem.clone() },
+            crate::outside_time::clock(),
+        );
         if kind == "port" {
             crate::port_handoff::leave_back(&run, &stem);
         }
@@ -11643,6 +11749,11 @@ impl App {
         self.end_link();
         self.close_game_menu();
         self.flush_eject(&cart);
+        // Before the shelf shows: no game moves while the player looks.
+        self.arrange_shelves();
+        if let Some(root) = &self.root {
+            self.habits.write(root, &self.state.recents);
+        }
         self.pending = None;
         self.kept_before_load_at = None;
         self.refusal = None;
@@ -11742,6 +11853,7 @@ impl App {
         }
         self.state_writer.flush();
         self.flush_resume();
+        self.settle_habits();
         let cart = match &mut self.phase {
             Phase::Playing { cart } | Phase::Polaroids { cart } => Some(std::mem::take(cart)),
             _ => None,
@@ -14351,6 +14463,7 @@ impl App {
         };
         // A game still being written would land over what the page puts there.
         self.finish_writes();
+        self.settle_habits();
         if self.held_saves.is_empty() {
             // An eject the card refused left the game seated there; all of it landed since.
             self.state.cart = None;
@@ -14403,6 +14516,8 @@ impl App {
         });
         if let Some(root) = &self.root {
             self.gifts = crate::romm::Gifts::load(root);
+            // The page may have renamed or removed games in it.
+            self.habits.read(root, &self.state.recents);
         }
         match rescan {
             Some(rescan) => {
@@ -14418,6 +14533,8 @@ impl App {
                 self.install_auto();
             }
         }
+        // A bag may bring another order.
+        self.arrange_shelves();
         if self.powering_off {
             self.remember_shelf();
         }
@@ -14535,11 +14652,15 @@ impl App {
                 (shelf.index, cart.map(|c| (c.platform, c.stem.clone())))
             })
             .collect();
+        let log = self.habits.log();
         for (rack, fresh) in shelves_of(carts) {
             let Some(at) = self.rack_at(rack) else {
                 continue;
             };
-            let old = self.shelves[at].1.restock(fresh.carts);
+            let (order, played) = slot_store::order(&fresh.carts, self.state.shelf_sort, &log);
+            let shelf = &mut self.shelves[at].1;
+            let old = shelf.restock(order.into_iter().map(|i| fresh.carts[i].clone()).collect());
+            shelf.group_played(played);
             self.orphaned.extend(old);
         }
         self.restock_recents();
@@ -16757,6 +16878,7 @@ impl App {
     /// [`Self::finish_writes`], then a last try at what the card refused: slot is about to stop.
     pub fn settle_saves(&mut self) {
         self.finish_writes();
+        self.settle_habits();
         if !self.held_saves.is_empty() {
             self.held_saves.retry(&self.card_writes);
         }
