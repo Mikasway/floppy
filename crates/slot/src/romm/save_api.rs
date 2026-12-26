@@ -4,12 +4,12 @@ use std::io::Read;
 
 use super::api::{client, ok, percent_encode, text, ApiError, HttpApi};
 use super::conf::RommConf;
+use super::save_place::Kind;
 use crate::sync::files::{day_start, MAX_FILE};
 
 /// The slot of the game's saves on the server that holds those of Floppy, and nothing else: other
 /// programs share theirs, and do not all write a save the same way.
 const SLOT: &str = "floppy";
-const EMULATOR: &str = "floppy";
 
 /// A version of a save on the server, with what it takes to check it once here.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,29 +32,29 @@ pub struct Listed {
 pub trait SaveApi: Send {
     /// Whether the pairing lets saves be read.
     fn allowed(&self) -> Result<bool, ApiError>;
-    fn newest(&self, rom_id: u64) -> Result<Listed, ApiError>;
+    fn newest(&self, rom_id: u64, kind: Kind) -> Result<Listed, ApiError>;
     /// What a version holds: all of it, or [`ApiError::Truncated`].
     fn content(&self, version: &Version) -> Result<Vec<u8>, ApiError>;
     /// Adds a version of the save, and says its id there. No other is replaced.
-    fn send(&self, rom_id: u64, name: &str, sav: &[u8]) -> Result<u64, ApiError>;
+    fn send(&self, rom_id: u64, kind: Kind, name: &str, sav: &[u8]) -> Result<u64, ApiError>;
 }
 
 pub fn http_save_api(conf: &RommConf) -> Box<dyn SaveApi> {
     Box::new(client(conf, super::api::REPLY_TIMEOUT))
 }
 
-pub fn send_path(rom_id: u64) -> String {
+pub fn send_path(rom_id: u64, kind: Kind) -> String {
     format!(
         "/api/saves?rom_id={rom_id}&slot={}&emulator={}",
         percent_encode(SLOT),
-        percent_encode(EMULATOR)
+        percent_encode(kind.label())
     )
 }
 
-fn version(v: &serde_json::Value, rom_id: u64) -> Option<Version> {
+fn version(v: &serde_json::Value, rom_id: u64, kind: Kind) -> Option<Version> {
     let ours = v["rom_id"].as_u64() == Some(rom_id)
         && v["slot"].as_str() == Some(SLOT)
-        && v["emulator"].as_str() == Some(EMULATOR)
+        && v["emulator"].as_str() == Some(kind.label())
         && v["missing_from_fs"].as_bool() != Some(true);
     let version = Version {
         id: v["id"].as_u64()?,
@@ -121,14 +121,14 @@ impl SaveApi for HttpApi {
         }
     }
 
-    fn newest(&self, rom_id: u64) -> Result<Listed, ApiError> {
+    fn newest(&self, rom_id: u64, kind: Kind) -> Result<Listed, ApiError> {
         let path = format!("/api/saves?rom_id={rom_id}&slot={}", percent_encode(SLOT));
         let reply = ok(self.get(&path)?)?;
         let date = reply.headers().get("date").and_then(|d| d.to_str().ok());
         let now = date.and_then(http_date);
         let v: serde_json::Value = serde_json::from_str(&text(reply)?).unwrap_or_default();
         let all = v.as_array().ok_or(ApiError::Server(200))?;
-        let known = all.iter().filter_map(|v| version(v, rom_id));
+        let known = all.iter().filter_map(|v| version(v, rom_id, kind));
         let version = known.max_by_key(|v| (v.at, v.id));
         Ok(Listed { version, now })
     }
@@ -152,9 +152,9 @@ impl SaveApi for HttpApi {
         whole.then_some(sav).ok_or(ApiError::Truncated)
     }
 
-    fn send(&self, rom_id: u64, name: &str, sav: &[u8]) -> Result<u64, ApiError> {
-        let (kind, body) = form(name, sav);
-        let reply = text(ok(self.post_bytes(&send_path(rom_id), &kind, &body)?)?)?;
+    fn send(&self, rom_id: u64, kind: Kind, name: &str, sav: &[u8]) -> Result<u64, ApiError> {
+        let (form_type, body) = form(name, sav);
+        let reply = text(ok(self.post_bytes(&send_path(rom_id, kind), &form_type, &body)?)?)?;
         let v: serde_json::Value = serde_json::from_str(&reply).unwrap_or_default();
         v["id"].as_u64().ok_or(ApiError::Server(200))
     }

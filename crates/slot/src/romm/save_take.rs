@@ -21,7 +21,7 @@ pub struct Mine {
     /// When it was written, in unix seconds.
     pub at: u64,
     /// From the root of the card: `.sav`, or the `.srm` of RetroArch read when there is none.
-    file: String,
+    pub(super) file: String,
 }
 
 pub fn mine(root: &Path, platform: Platform, stem: &str) -> io::Result<Option<Mine>> {
@@ -90,16 +90,20 @@ fn is_asked_about(root: &Path, platform: Platform, stem: &str) -> io::Result<boo
 
 /// Copies on the card the server's save that lost to the one here, and reads it back.
 pub fn keep_theirs(root: &Path, platform: Platform, stem: &str, theirs: &[u8]) -> io::Result<()> {
+    keep_theirs_of(root, &sav_name(platform, stem), theirs)
+}
+
+/// [`keep_theirs`] of the save at `path`.
+pub(super) fn keep_theirs_of(root: &Path, path: &str, theirs: &[u8]) -> io::Result<()> {
     let _one = exclusive();
-    let path = sav_name(platform, stem);
-    store_newest(root, BACKUPS, &path, theirs)?;
-    let (all, _) = copies(root, BACKUPS, &path);
+    store_newest(root, BACKUPS, path, theirs)?;
+    let (all, _) = copies(root, BACKUPS, path);
     if !all
         .iter()
         .any(|c| std::fs::read(&c.path).is_ok_and(|sav| sav == theirs))
     {
         return Err(io::Error::other("no copy holds the same"));
     }
-    purge(root, BACKUPS, &path);
+    purge(root, BACKUPS, path);
     Ok(())
 }
