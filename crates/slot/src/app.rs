@@ -10593,6 +10593,7 @@ impl App {
                 if let Some(v) = &self.shot_viewer {
                     v.draw(
                         self.canvas(),
+                        self.message_plate(),
                         self.gauge(),
                         self.hud_bolt,
                         self.shelf_clock,
@@ -10605,11 +10606,9 @@ impl App {
                 if let Some(p) = &self.polaroids {
                     p.draw_photo(self.canvas(), out);
                     self.draw_sp_strip(out);
-                    let now = self.now();
-                    let message = self.hud.toast_visible(now).then(|| self.hud.plate_under(now));
                     p.draw_chrome_under(
                         self.canvas(),
-                        message,
+                        self.message_plate(),
                         self.gauge(),
                         self.hud_bolt,
                         self.shelf_clock,
@@ -18307,6 +18306,12 @@ impl App {
         self.phase = Phase::Polaroids { cart };
         self.list_shots_later();
         self.push_hint_faces();
+    }
+
+    /// The plate under the message on screen, for the albums, whose title leaves it the place.
+    fn message_plate(&self) -> Option<[f32; 4]> {
+        let now = self.now();
+        self.hud.toast_visible(now).then(|| self.hud.plate_under(now))
     }
 
     fn delete_shot(&mut self) {

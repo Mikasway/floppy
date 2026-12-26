@@ -166,12 +166,12 @@ describe('states', () => {
       core: 'mGBA',
       resume: true,
       states: [
-        { stamp: '2026-10-29_10-00-00', size: 10 },
-        { stamp: '2026-10-30_09-15-30', size: 12 },
+        { stamp: '2026-10-29_10-00-00', size: 10, protected: false },
+        { stamp: '2026-10-30_09-15-30', size: 12, protected: false },
       ],
     },
     { id: 'gpsp', core: 'gpSP', resume: false, states: [] },
-    { id: 'sameboy', core: 'SameBoy', resume: false, states: [{ stamp: '2026-10-28_08-00-00', size: 5 }] },
+    { id: 'sameboy', core: 'SameBoy', resume: false, states: [{ stamp: '2026-10-28_08-00-00', size: 5, protected: false }] },
   ]
 
   it('group by core, newest first, dropping empty cores', () => {

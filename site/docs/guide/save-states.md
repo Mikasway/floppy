@@ -41,7 +41,9 @@ Press <kbd>START</kbd> on a state in the switcher to protect it. A gold padlock 
 - Each game can have 10 protected states.
 - Session Start and Before Load can't be protected: slot replaces them itself.
 
-The mark is an empty `.keep` file next to the state in `States/`. The web page can still delete a protected state. An older version of slot doesn't know about the mark, and may throw the state out.
+The mark is an empty `.keep` file next to the state in `States/`. The web page shows the padlock too, and won't delete the state until you take the protection off on the console. An older version of slot doesn't know about the mark, and may throw the state out.
+
+PSP games in PPSSPP have nothing to protect: they keep their states in numbered slots, and none is thrown out to make room.
 
 ## Undo
 

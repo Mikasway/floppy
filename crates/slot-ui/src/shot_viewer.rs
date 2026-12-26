@@ -465,9 +465,11 @@ impl ShotViewer {
         self.scroll();
     }
 
+    /// `message` as in [`AlbumChrome`]: it takes the place of the title.
     pub fn draw(
         &self,
         canvas: Canvas,
+        message: Option<[f32; 4]>,
         gauge: Gauge,
         bolt: Option<TexId>,
         clock: Printed,
@@ -493,7 +495,7 @@ impl ShotViewer {
             canvas,
             AlbumChrome {
                 title: self.title,
-                message: None,
+                message,
                 left: &faces,
                 right: &[],
                 dots: None,
