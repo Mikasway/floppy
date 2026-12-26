@@ -90,7 +90,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 73] = [
+    const FIXED: [Toast; 76] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
