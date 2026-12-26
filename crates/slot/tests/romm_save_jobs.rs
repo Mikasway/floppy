@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use slot::romm::api::{Api, ApiError, Cancel, Install, Outcome, Pending, Poll, RomInfo, Room};
 use slot::romm::jobs::Runner;
 use slot::romm::links;
-use slot::romm::save_api::SaveApi;
+use slot::romm::save_api::{Listed, SaveApi, Version};
 use slot::romm::{RommConf, RommEvent};
 use slot_store::Platform;
 use tempfile::{tempdir, TempDir};
@@ -17,6 +17,7 @@ struct State {
     send: Option<ApiError>,
     asked: usize,
     sent: Vec<(u64, Vec<u8>)>,
+    there: Option<Vec<u8>>,
     installs: Vec<Install>,
 }
 
@@ -28,6 +29,21 @@ impl SaveApi for Fake {
         let mut s = self.0.lock().unwrap();
         s.asked += 1;
         s.may.clone().unwrap_or(Ok(true))
+    }
+
+    fn newest(&self, _: u64) -> Result<Listed, ApiError> {
+        let s = self.0.lock().unwrap();
+        let version = s.there.as_ref().map(|sav| Version {
+            id: 90,
+            size: sav.len() as u64,
+            md5: slot_achievements::md5_hex(sav),
+            at: 1_767_225_600,
+        });
+        Ok(Listed { version, now: None })
+    }
+
+    fn content(&self, _: &Version) -> Result<Vec<u8>, ApiError> {
+        Ok(self.0.lock().unwrap().there.clone().unwrap())
     }
 
     fn send(&self, rom_id: u64, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
@@ -203,6 +219,21 @@ fn nothing_is_sent_once_disconnected() {
     install(&mut r, &api, 4);
     play(&d, "Game4", b"played");
     r.disconnect(&conf(), &mut |_| {});
+    assert_eq!(send(&mut r), []);
+    assert_eq!(api.0.lock().unwrap().sent, []);
+}
+
+/// Said each time one came, and only then.
+#[test]
+fn a_save_that_came_is_said() {
+    let (d, api) = (card(), Fake::default());
+    let mut r = runner(&d, &api);
+    install(&mut r, &api, 4);
+    assert_eq!(send(&mut r), [RommEvent::Saves(true)]);
+    api.0.lock().unwrap().there = Some(b"theirs".to_vec());
+    assert_eq!(send(&mut r), [RommEvent::SavesCame]);
+    let sav = std::fs::read(d.path().join("Saves/GB/Game4.sav")).unwrap();
+    assert_eq!(sav, b"theirs");
     assert_eq!(send(&mut r), []);
     assert_eq!(api.0.lock().unwrap().sent, []);
 }

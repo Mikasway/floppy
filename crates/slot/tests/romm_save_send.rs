@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use slot::romm::links::{follow, note, Link};
-use slot::romm::save_api::SaveApi;
+use slot::romm::save_api::{Listed, SaveApi, Version};
 use slot::romm::save_book::SAVES;
 use slot::romm::save_send::{Pass, Sender};
 use slot::romm::ApiError;
@@ -20,6 +20,14 @@ struct Server {
 impl SaveApi for Server {
     fn allowed(&self) -> Result<bool, ApiError> {
         Ok(true)
+    }
+
+    fn newest(&self, _: u64) -> Result<Listed, ApiError> {
+        Ok(Listed::default())
+    }
+
+    fn content(&self, _: &Version) -> Result<Vec<u8>, ApiError> {
+        Err(ApiError::NotFound)
     }
 
     fn send(&self, rom_id: u64, name: &str, sav: &[u8]) -> Result<u64, ApiError> {
