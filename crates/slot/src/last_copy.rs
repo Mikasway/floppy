@@ -1,5 +1,5 @@
-//! A save that is only in memory goes with slot. What stops slot is put off once and says so; the
-//! same thing asked again within [`AGAIN_MS`] goes on: the player has the last word.
+//! A save or a state that is only in memory goes with slot. What stops slot is put off once and
+//! says so; the same thing asked again within [`AGAIN_MS`] goes on: the player has the last word.
 
 use slot_ui::Millis;
 
@@ -24,7 +24,8 @@ pub struct LastCopy {
 }
 
 impl LastCopy {
-    /// Whether `stop`, asked by the player, may go on. `exposed`: a save is only in memory.
+    /// Whether `stop`, asked by the player, may go on. `exposed`: a save or a state is only in
+    /// memory.
     pub fn ask(&mut self, stop: Stop, exposed: bool, now: Millis) -> bool {
         self.accepted = None;
         let before = self.put_off.take();
