@@ -64,8 +64,8 @@ pub fn note(root: &Path, link: Link) -> io::Result<()> {
     let _one = alone();
     let mut all = load(root)?;
     all.retain(|l| {
-        !(l.platform == link.platform && l.stem == link.stem)
-            && !(l.server == link.server && l.rom_id == link.rom_id)
+        !(l.platform == link.platform && l.stem == link.stem
+            || l.server == link.server && l.rom_id == link.rom_id)
     });
     all.push(link);
     save(root, &all)
