@@ -128,7 +128,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[70 + palettes..],
+        all[73 + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
