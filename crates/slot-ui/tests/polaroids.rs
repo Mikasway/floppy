@@ -11,6 +11,7 @@ fn entry(dir: &Path, stamp: &str) -> StateEntry {
         stamp: stamp.to_string(),
         state: dir.join(format!("{stamp}.state")),
         thumb: dir.join(format!("{stamp}.png")),
+        protected: false,
     }
 }
 
@@ -209,6 +210,7 @@ fn before_load(dir: &Path, stamp: &str) -> StateEntry {
         stamp: stamp.to_string(),
         state: dir.join(format!("before-load_{stamp}.state")),
         thumb: dir.join(format!("before-load_{stamp}.png")),
+        protected: false,
     }
 }
 
@@ -233,6 +235,7 @@ fn the_moments_slot_keeps_have_their_date_under_their_name() {
         stamp: stamp.to_string(),
         state: d.join(format!("session-start_{stamp}.state")),
         thumb: d.join(format!("session-start_{stamp}.png")),
+        protected: false,
     };
     for (kept, name) in [(start, "Session Start"), (before_load(d, stamp), "Before Load")] {
         let p = Polaroids::new(vec![kept]);

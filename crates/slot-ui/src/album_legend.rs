@@ -21,6 +21,7 @@ pub fn album_legend_face(key: &str, label: &str, right: bool) -> UndoFace {
         "Y" => button_face(ButtonLegend::Y),
         "SELECT" => button_face(ButtonLegend::Select),
         "MENU" => button_face(ButtonLegend::Menu),
+        "START" => button_face(ButtonLegend::Start),
         // It goes all four ways.
         PAN_KEY => join_faces(
             &button_pair(ButtonLegend::Left, ButtonLegend::Right),

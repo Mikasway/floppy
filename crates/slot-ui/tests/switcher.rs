@@ -12,6 +12,7 @@ fn entry(stamp: &str) -> StateEntry {
         stamp: stamp.to_string(),
         state: Path::new("/nonexistent").join(format!("{stamp}.state")),
         thumb: Path::new("/nonexistent").join(format!("{stamp}.png")),
+        protected: false,
     }
 }
 

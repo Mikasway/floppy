@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::SystemTime;
 
-use slot_store::{read_slot_state, Core, FsWatch, StateRing, RING_MAX};
+use slot_store::{read_slot_state, Core, FsWatch, StateRing};
 
 use super::api::ApiError;
 use super::core_print::Cores;
@@ -315,8 +315,8 @@ impl States {
         book: &mut Book,
         entry: Entry,
     ) -> Result<(), Pass> {
-        // Nothing of the player's goes to make room.
-        if !game.ring.list().is_ok_and(|all| all.len() < RING_MAX) {
+        // Nothing of the player's goes to make room, and the protected ones take none.
+        if !game.ring.is_full().is_ok_and(|full| !full) {
             return Ok(());
         }
         let mut all = match game.api.list(game.link.rom_id, &of.label()) {
@@ -418,10 +418,10 @@ impl Game<'_> {
         if (self.halted)() || loaded() || self.of()?.0 != *of {
             return Ok(false);
         }
-        let mut taken: Vec<String> = self.ring.list()?.into_iter().map(|e| e.stamp).collect();
-        if taken.len() >= RING_MAX {
+        if self.ring.is_full()? {
             return Ok(false);
         }
+        let mut taken: Vec<String> = self.ring.list()?.into_iter().map(|e| e.stamp).collect();
         taken.extend(self.ring.moments().into_iter().map(|e| e.stamp));
         let stamp = free_stamp(&taken, read_slot_state(self.root).zone.local(sane(at)));
         self.ring.push(state, &[], &stamp)?;
