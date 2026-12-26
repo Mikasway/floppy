@@ -183,7 +183,7 @@ fn a_mark_that_came_from_another_console_stays_until_the_player_takes_it_off() {
     }
     // Before the shelf reads it.
     press(&mut a, Btn::Y);
-    a.apply(Action::ForgetRecentHold);
+    common::turn_finished(&mut a);
     let card = read_slot_state(d.path());
     assert_eq!(card.favorites, [here.clone(), came.clone()]);
     assert_eq!(card.finished, [here.clone(), came.clone()]);
@@ -192,7 +192,7 @@ fn a_mark_that_came_from_another_console_stays_until_the_player_takes_it_off() {
     // And after: it can be taken off like any other.
     go_to(&mut a, "Game Boy");
     press(&mut a, Btn::Y);
-    a.apply(Action::ForgetRecentHold);
+    common::turn_finished(&mut a);
     let card = read_slot_state(d.path());
     let left = vec![here];
     assert_eq!((&card.favorites, &card.finished), (&left, &left));
@@ -208,7 +208,7 @@ fn a_mark_that_came_can_be_taken_off_as_soon_as_it_shows() {
     }
     a.reload_synced();
     press(&mut a, Btn::Y);
-    a.apply(Action::ForgetRecentHold);
+    common::turn_finished(&mut a);
     let card = read_slot_state(d.path());
     assert_eq!((card.favorites, card.finished), (vec![], vec![]));
 }

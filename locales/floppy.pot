@@ -408,7 +408,22 @@ msgstr ""
 msgid "Finished"
 msgstr ""
 
-msgid "Finished (Hold X)"
+msgid "Status (Hold X)"
+msgstr ""
+
+msgid "Game Status"
+msgstr ""
+
+msgid "To Try"
+msgstr ""
+
+msgid "Playing"
+msgstr ""
+
+msgid "On Hold"
+msgstr ""
+
+msgid "No status"
 msgstr ""
 
 msgid "Cheats"
@@ -787,9 +802,6 @@ msgid "Picture: Fill"
 msgstr ""
 
 msgid "Finished!"
-msgstr ""
-
-msgid "Not finished"
 msgstr ""
 
 msgid "Player 1"

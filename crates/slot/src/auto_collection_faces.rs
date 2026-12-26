@@ -121,7 +121,7 @@ impl AutoListSync {
         let line = |r: &ListRow| CheckLine {
             label: self.texts[r.label],
             cuts: quick_name_cuts(r.label),
-            count: self.texts[&r.count.to_string()],
+            count: Some(self.texts[&r.count.to_string()]),
             on: r.on,
         };
         let lines: Vec<CheckLine> = match key.0.first() {
