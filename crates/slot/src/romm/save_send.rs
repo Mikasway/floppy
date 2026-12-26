@@ -210,10 +210,7 @@ impl Sender {
 
 impl Game<'_> {
     fn mine(&self) -> std::io::Result<Option<Mine>> {
-        match self.kind.written_by() {
-            None => save_take::mine(self.root, self.link.platform, &self.link.stem),
-            Some(_) => save_beside::mine(self.root, &self.path),
-        }
+        read(self.root, self.link, self.kind)
     }
 
     /// Puts the server's save here, if this one is still `seen`.
@@ -240,14 +237,7 @@ impl Game<'_> {
 
     /// Whether an error of the server ends the pass, or only says no to this game.
     fn refused(&self, e: ApiError) -> Result<(), Pass> {
-        match e {
-            ApiError::Client(403) => Err(Pass::NotAllowed),
-            ApiError::Client(_) | ApiError::NotFound | ApiError::Truncated => {
-                eprintln!("slot: romm: {}: refused by the server: {e:?}", self.name);
-                Ok(())
-            }
-            _ => Err(Pass::Cut),
-        }
+        refused(&self.name, e)
     }
 
     /// Notes that both sides have the save of this print.
@@ -259,6 +249,26 @@ impl Game<'_> {
                 eprintln!("slot: romm: {}: settled, and not noted: {e}", self.name);
                 Pass::Cut
             })
+    }
+}
+
+/// The save of `kind` a game has here.
+pub(super) fn read(root: &Path, link: &Link, kind: Kind) -> std::io::Result<Option<Mine>> {
+    match kind.written_by() {
+        None => save_take::mine(root, link.platform, &link.stem),
+        Some(_) => save_beside::mine(root, &kind.path(link.platform, &link.stem)),
+    }
+}
+
+/// Whether an error of the server ends the pass, or only says no to `name`.
+pub(super) fn refused(name: &str, e: ApiError) -> Result<(), Pass> {
+    match e {
+        ApiError::Client(403) => Err(Pass::NotAllowed),
+        ApiError::Client(_) | ApiError::NotFound | ApiError::Truncated => {
+            eprintln!("slot: romm: {name}: refused by the server: {e:?}");
+            Ok(())
+        }
+        _ => Err(Pass::Cut),
     }
 }
 
@@ -287,7 +297,7 @@ impl<'a> Games<'a> {
     }
 
     /// The file of that game.
-    fn file(&mut self, link: &Link) -> Option<&Path> {
+    pub(super) fn file(&mut self, link: &Link) -> Option<&Path> {
         let platform = link.platform;
         if !self.read.iter().any(|(p, _)| *p == platform) {
             let dir = self.root.join("Games").join(platform.dir_name());

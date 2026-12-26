@@ -2,7 +2,7 @@
 
 use std::io::Read;
 
-use super::api::{client, ok, percent_encode, text, ApiError, HttpApi};
+use super::api::{client, ok, percent_encode, text, ApiError, HttpApi, Reply};
 use super::conf::RommConf;
 use super::save_place::Kind;
 use crate::sync::files::{day_start, MAX_FILE};
@@ -67,7 +67,7 @@ fn version(v: &serde_json::Value, rom_id: u64, kind: Kind) -> Option<Version> {
 }
 
 /// Unix seconds of `2026-01-31T12:34:56.789Z`, which RomM gives in UTC only.
-fn iso_date(text: &str) -> Option<u64> {
+pub(super) fn iso_date(text: &str) -> Option<u64> {
     let (day, time) = text.split_once('T')?;
     let zone = time.trim_start_matches(|c: char| c.is_ascii_digit() || ":.".contains(c));
     let utc = matches!(zone, "" | "Z" | "+00:00");
@@ -95,6 +95,11 @@ fn clock(time: &str) -> Option<u64> {
 
 /// The form with the file `saveFile` in it, and its content type.
 pub fn form(name: &str, sav: &[u8]) -> (String, Vec<u8>) {
+    form_of("saveFile", name, sav)
+}
+
+/// [`form`], for the file called `field`.
+pub(super) fn form_of(field: &str, name: &str, sav: &[u8]) -> (String, Vec<u8>) {
     // Drawn from what it goes around, so not in it.
     let print = crate::save_shelter::print(sav);
     let boundary = format!("floppy-{}", crate::sync::proto::hex(&print[..16]));
@@ -103,13 +108,25 @@ pub fn form(name: &str, sav: &[u8]) -> (String, Vec<u8>) {
         .replace('\r', "%0D")
         .replace('\n', "%0A");
     let mut body = format!(
-        "--{boundary}\r\nContent-Disposition: form-data; name=\"saveFile\"; filename=\"{name}\"\r\n\
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\n\
          Content-Type: application/octet-stream\r\n\r\n"
     )
     .into_bytes();
     body.extend_from_slice(sav);
     body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     (format!("multipart/form-data; boundary={boundary}"), body)
+}
+
+/// The body of `reply`, told to be of `size` bytes.
+pub(super) fn read_whole(reply: Reply, size: u64) -> Result<Vec<u8>, ApiError> {
+    let body = reply.into_body().into_reader();
+    let mut all = Vec::new();
+    // One byte more tells a longer one, and no more of it is waited for.
+    match body.take(size + 1).read_to_end(&mut all) {
+        Ok(_) => Ok(all),
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Err(ApiError::Truncated),
+        Err(_) => Err(ApiError::Dropped),
+    }
 }
 
 impl SaveApi for HttpApi {
@@ -135,16 +152,7 @@ impl SaveApi for HttpApi {
 
     fn content(&self, version: &Version) -> Result<Vec<u8>, ApiError> {
         let reply = ok(self.get(&format!("/api/saves/{}/content", version.id))?)?;
-        let body = reply.into_body().into_reader();
-        let mut sav = Vec::new();
-        // One byte more tells a longer one, and no more of it is waited for.
-        match body.take(version.size + 1).read_to_end(&mut sav) {
-            Ok(_) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
-                return Err(ApiError::Truncated)
-            }
-            Err(_) => return Err(ApiError::Dropped),
-        }
+        let sav = read_whole(reply, version.size)?;
         let whole = sav.len() as u64 == version.size
             && slot_achievements::md5_hex(&sav) == version.md5
             // Floppy sends none packed: the game would read something else than these bytes.

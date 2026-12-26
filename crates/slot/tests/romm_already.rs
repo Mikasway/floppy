@@ -451,3 +451,22 @@ fn links_that_do_not_read_are_left_alone() {
     c.runner.ran("r7", result, &mut |_| {});
     assert!(c.d.path().join(links::GAMES).is_dir());
 }
+
+/// What was noted of the state of the game that had this id says nothing of this one's.
+#[test]
+fn a_game_linked_starts_over_for_its_state() {
+    use slot::romm::state_book::{Book, Entry};
+    let mut c = Console::new();
+    c.put("Games/GBA/Game.gba", b"rom");
+    c.there(7, "gba", "Game.gba", Some(3));
+    let key = server_key(&conf().origin());
+    let entry = Entry {
+        core_print: [7; 32],
+        rom_size: 3,
+        state: None,
+        got: 9,
+    };
+    Book::default().note(c.d.path(), &key, 7, entry).unwrap();
+    c.ask(7);
+    assert_eq!(Book::load(c.d.path()).of(&key, 7), None);
+}
