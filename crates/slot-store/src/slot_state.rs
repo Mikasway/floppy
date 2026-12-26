@@ -61,6 +61,36 @@ impl ShelfMode {
     }
 }
 
+/// The order of the games on the shelves of the consoles, All Games and Favorites.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum ShelfSort {
+    #[default]
+    Name,
+    LastPlayed,
+    PlayTime,
+}
+
+impl ShelfSort {
+    pub const ALL: [ShelfSort; 3] = [ShelfSort::Name, ShelfSort::LastPlayed, ShelfSort::PlayTime];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ShelfSort::Name => "name",
+            ShelfSort::LastPlayed => "last",
+            ShelfSort::PlayTime => "time",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<ShelfSort> {
+        ShelfSort::ALL.into_iter().find(|s| s.key() == value)
+    }
+
+    pub fn step(self, right: bool) -> ShelfSort {
+        let n = ShelfSort::ALL.len();
+        ShelfSort::ALL[(self as usize + if right { 1 } else { n - 1 }) % n]
+    }
+}
+
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub enum KidMode {
     #[default]
@@ -603,6 +633,7 @@ pub struct SlotState {
     pub shelf: Option<String>,
     pub shelf_cart: Option<Recent>,
     pub shelf_mode: ShelfMode,
+    pub shelf_sort: ShelfSort,
     pub collection: Option<String>,
     pub gba_video: bool,
     pub kid_mode: KidMode,
@@ -905,6 +936,7 @@ impl Default for SlotState {
             shelf: None,
             shelf_cart: None,
             shelf_mode: ShelfMode::All,
+            shelf_sort: ShelfSort::Name,
             collection: None,
             gba_video: false,
             kid_mode: KidMode::Off,
@@ -1283,6 +1315,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
         ))
     ));
     text.push_str(&format!("shelf_mode={}\n", s.shelf_mode.key()));
+    if s.shelf_sort != ShelfSort::Name {
+        text.push_str(&format!("shelf_sort={}\n", s.shelf_sort.key()));
+    }
     text.push_str(&format!("kid_mode={}\n", s.kid_mode.key()));
     text.push_str(&format!("kid_shelf={}\n", s.kid_shelf));
     text.push_str(&format!(
@@ -1406,6 +1441,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut shelf = None;
     let mut shelf_cart = None;
     let mut shelf_mode = None;
+    let mut shelf_sort = None;
     let mut kid_mode = None;
     let mut kid_shelf = None;
     let mut collection = None;
@@ -1487,6 +1523,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "shelf" => shelf = Some(value.to_string()).filter(|v| !v.is_empty()),
             "shelf_cart" => shelf_cart = recent_value(value),
             "shelf_mode" => shelf_mode = ShelfMode::parse(value),
+            "shelf_sort" => shelf_sort = ShelfSort::parse(value),
             "kid_mode" => kid_mode = KidMode::parse(value),
             "kid_shelf" => kid_shelf = Some(value.to_string()).filter(|v| !v.is_empty()),
             "collection" => collection = Some(value.to_string()).filter(|v| !v.is_empty()),
@@ -1602,6 +1639,7 @@ fn parse(text: &str) -> Option<SlotState> {
         shelf,
         shelf_cart,
         shelf_mode: shelf_mode.unwrap_or(fallback.shelf_mode),
+        shelf_sort: shelf_sort.unwrap_or(fallback.shelf_sort),
         kid_mode: kid_mode.unwrap_or(KidMode::Off),
         kid_shelf: kid_shelf.unwrap_or_else(|| KID_SHELF_ALL.to_string()),
         collection,
