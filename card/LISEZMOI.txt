@@ -104,9 +104,10 @@ JEUX
   Mega Drive japonaise, EA, Accolade, Codemasters, Virtua Racing, Sonic & Knuckles, Master
   System Mark III, Game Gear Codemasters ; Zelda en or, etc.
 
-TRADUCTIONS ET MODIFICATIONS (PATCHES .bps)
-  Patches/<SYSTÈME>/<nom du jeu>/<nom du patch>.bps, le dossier du jeu portant le nom exact
-  de sa ROM sans l'extension. Exemple, pour Games/SNES/Mon Jeu (Japan).sfc (ou .zip) :
+TRADUCTIONS ET MODIFICATIONS (PATCHES .bps, .ups, .ips)
+  Patches/<SYSTÈME>/<nom du jeu>/<nom du patch>.bps (ou .ups, .ips), le dossier du jeu portant
+  le nom exact de sa ROM sans l'extension. Exemple, pour Games/SNES/Mon Jeu (Japan).sfc (ou
+  .zip) :
     Patches/SNES/Mon Jeu (Japan)/FR v1.0.bps
   Au démarrage suivant, une deuxième cartouche est à côté de l'original. Le jeu d'origine
   n'est jamais modifié, et chaque version a ses propres sauvegardes, états et réglages : une
@@ -115,9 +116,19 @@ TRADUCTIONS ET MODIFICATIONS (PATCHES .bps)
   sa cartouche, pas ses sauvegardes : elles reviennent avec lui, sous le même nom.
   Si le patch est abîmé ou fait pour une autre version du jeu, l'écran le dit et rien ne
   démarre. Masquer l'original masque aussi ses versions patchées.
+  Un .ips ne dit pas pour quelle version du jeu il est fait. Floppy refuse ceux qu'il voit
+  abîmés, sans effet, ou qui effacent l'en-tête du jeu ; les autres démarrent, et peuvent mal
+  marcher sur la mauvaise version. Si le même patch existe en .bps ou en .ups, préfère-le : posé
+  sous le même nom, c'est lui qui sert.
+  Super Nintendo : une ROM avec un en-tête de copieur (512 octets de trop) convient aussi à un
+  .bps ou un .ups fait pour la ROM sans cet en-tête. Un .ips doit être fait pour ta ROM telle
+  qu'elle est.
+  Un jeu qui a des patches ne se renomme pas depuis la page web : retire d'abord son dossier de
+  Patches/, renomme le jeu, puis remets le dossier sous le nouveau nom. Les sauvegardes des
+  versions patchées gardent l'ancien nom.
   Pas de succès RetroAchievements ni de câble link sur une version patchée.
   Consoles : GBA, GBA Video, Game Boy, Game Boy Color, NES, Super Nintendo, Mega Drive, Master
-  System, Game Gear. Pas encore : .ips et .ups, Neo Geo en .neo.
+  System, Game Gear. Pas encore : Neo Geo en .neo.
   Non pris en charge :
     PS1, PSP            un patch vise l'image brute du disque, pas un .chd, .cso ou .pbp, et il
                         faudrait une copie entière du disque
