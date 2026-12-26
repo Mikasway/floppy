@@ -601,6 +601,7 @@ impl Session {
             Phase::Shelf => {
                 self.opening = None;
                 self.emu = None;
+                self.app.core_closed();
                 return;
             }
             Phase::Inserting { cart, .. } => cart.clone(),
