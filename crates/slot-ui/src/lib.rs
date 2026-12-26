@@ -83,6 +83,8 @@ mod shot_viewer;
 mod silhouette;
 mod slot_chrome;
 mod album_legend;
+mod album_title;
+pub use album_title::{album_title_face, ALBUM_TITLE_H};
 pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
 pub use legend_row::{draw_legends, LEGEND_MARGIN};

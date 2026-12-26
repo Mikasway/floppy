@@ -124,6 +124,7 @@ pub mod save_question;
 pub mod save_question_face;
 pub mod save_restore;
 pub mod session;
+pub mod session_start;
 mod shelf_draw;
 pub mod shot_loader;
 pub mod shot_writer;

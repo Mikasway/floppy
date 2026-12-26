@@ -422,7 +422,7 @@ impl Game<'_> {
         if taken.len() >= RING_MAX {
             return Ok(false);
         }
-        taken.extend(self.ring.before_load().map(|e| e.stamp));
+        taken.extend(self.ring.moments().into_iter().map(|e| e.stamp));
         let stamp = free_stamp(&taken, read_slot_state(self.root).zone.local(sane(at)));
         self.ring.push(state, &[], &stamp)?;
         if let Err(e) = card.written() {
