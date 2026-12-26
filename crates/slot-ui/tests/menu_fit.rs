@@ -174,6 +174,29 @@ fn leaving_visibility_cancels_nothing_in_either_language() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// « Début de session » keeps its accent in the normal letters, and leaves it in the pixel ones,
+/// where the date under it takes its rows. English has none to lose.
+#[test]
+fn only_the_pixel_letters_leave_the_accent_of_a_dated_title() {
+    if ran_alone("only_the_pixel_letters_leave_the_accent_of_a_dated_title") {
+        return;
+    }
+    let drawn = |title: &str| slot_ui::album_title_face(title, Some("2026-12-22 22:48")).rgba;
+    for pixel in [false, true] {
+        set_pixel(pixel);
+        set_lang(Lang::Fr);
+        assert_eq!(drawn("Session Start") == drawn("DEBUT DE SESSION"), pixel, "pixel={pixel}");
+        assert!(drawn("Session Start") == drawn("DÉBUT DE SESSION"), "pixel={pixel}");
+        assert!(drawn("Before Load") == drawn("AVANT CHARGEMENT"), "pixel={pixel}");
+        // Alone on the plate, it has the room.
+        let alone = |title: &str| slot_ui::album_title_face(title, None).rgba;
+        assert!(alone("Session Start") != alone("DEBUT DE SESSION"), "pixel={pixel}");
+        set_lang(Lang::En);
+        assert!(drawn("Session Start") == drawn("SESSION START"), "pixel={pixel}");
+    }
+    set_pixel(false);
+}
+
 /// « Avant chargement » and « Début de session » are lettered whole on the album's title plate,
 /// at the size of the other titles: the first was once followed by its age, and shrank to the
 /// size of the legends. Their date stands under them, on the plate and off their letters.
@@ -211,7 +234,8 @@ fn the_moments_slot_keeps_are_titled_at_the_size_of_the_other_polaroids() {
                         layout.lines
                     ));
                 }
-                // The rows the two lines ink: whole as each is alone, a free row between them.
+                // The rows the two lines ink: as many as each alone, so neither is cut nor over
+                // the other.
                 let rows = |title: &str, date: Option<&str>| -> Vec<bool> {
                     let face = slot_ui::album_title_face(title, date);
                     assert_eq!((face.w, face.h), (slot_ui::TITLE_W, slot_ui::ALBUM_TITLE_H));
@@ -221,14 +245,16 @@ fn the_moments_slot_keeps_are_titled_at_the_size_of_the_other_polaroids() {
                 let inked = |r: &[bool]| r.iter().filter(|on| **on).count();
                 for clock_24h in [true, false] {
                     let date = kept.date(clock_24h).expect("a date");
-                    let (name, day) = (rows(&title, None), rows("", Some(&date)));
+                    // Under the pixel letters' accent there is no room for a date.
+                    let bare = pixel && lang == Lang::Fr && kind == "session-start";
+                    let shown = if bare { "DEBUT DE SESSION" } else { title.as_str() };
+                    let (name, day) = (rows(shown, None), rows("", Some(&date)));
                     let both = rows(&title, Some(&date));
                     let first = both.iter().position(|on| *on).unwrap_or(0);
                     let last = both.iter().rposition(|on| *on).unwrap_or(0);
-                    let free = both[first..last].iter().any(|on| !on);
-                    if inked(&both) != inked(&name) + inked(&day) || !free || first == 0 {
+                    if inked(&both) != inked(&name) + inked(&day) || first == 0 {
                         wrong.push(format!(
-                            "{lang:?} pixel={pixel} {title:?} over {date:?}: rows {first} to {last}, {} of {} + {}, free {free}",
+                            "{lang:?} pixel={pixel} {title:?} over {date:?}: rows {first} to {last}, {} of {} + {}",
                             inked(&both), inked(&name), inked(&day)
                         ));
                     }
