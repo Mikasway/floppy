@@ -26,6 +26,8 @@ pub const WHOLE: &str = "Backups/whole";
 pub const SYNC: &str = "sync";
 pub const WEB: &str = "web";
 pub const RESTORE: &str = "restore";
+/// Who a bag being unpacked is, for [`begin`]. Its copies are of the page.
+pub const BAG: &str = "bag";
 /// What a sync that stopped in the middle left, copied before a save is put back over it.
 const CUT: &str = "cut";
 /// How many copies of a game stay, and what they may weigh together. The newest always stays.
@@ -344,7 +346,7 @@ fn discard(root: &Path, dir: &str) {
 }
 
 fn drop_empty(root: &Path, dir: &str) {
-    crate::backup_purge::drop_empty_dirs(&root.join(dir), &root.join("Backups"));
+    crate::backup_purge::drop_empty_dirs(&root.join(dir), root);
 }
 
 /// Keeps the copies of `game` from filling the card. Those a change under way goes on the word
@@ -384,6 +386,8 @@ pub fn sweep(root: &Path) {
             }
         }
     }
+    // No page is open yet.
+    close_all(root, |open| open.who == WEB);
 }
 
 // ------------------------------------------------------------------ a change under way
@@ -419,8 +423,8 @@ fn opened(root: &Path) -> Result<Vec<Open>> {
 
 /// To call before the first file of `game` changes, new or replaced, and before the next ones:
 /// copies the whole save as it was, once. Not one too big: the files replaced have their own
-/// copies all the same. Failed otherwise, nothing may change. `who` is [`WEB`], or the console a sync is with, and
-/// ends it with [`end`]. For who holds [`super::exclusive`].
+/// copies all the same. Failed otherwise, nothing may change. `who` is [`WEB`], [`BAG`], that ends
+/// it with [`unpacked`], or the console a sync is with, that does with [`end`]. For who holds [`super::exclusive`].
 pub fn begin(root: &Path, origin: &str, who: &str, game: &str) -> Result<()> {
     begin_in(root, origin, who, game, space)
 }
@@ -459,6 +463,11 @@ fn begin_in(root: &Path, origin: &str, who: &str, game: &str, measure: Measure) 
 /// The sync with `who` went to its end: what is in place is whole.
 pub fn end(root: &Path, who: &str) {
     close_all(root, |open| open.who == who);
+}
+
+/// All of `game` came out of a bag, or none of it.
+pub(crate) fn unpacked(root: &Path, game: &str) {
+    close_all(root, |open| open.who == BAG && open.is(game));
 }
 
 /// A game is about to be played: what is in place is its save from now on, however it came.
@@ -594,6 +603,18 @@ mod tests {
         fs::File::options().write(true).open(marker).unwrap().set_modified(long_ago).unwrap();
         send(b"next");
         assert_eq!(copies(d.path(), GAME).unwrap().len(), 2);
+    }
+
+    /// The page closes with the console: what it sent is the save from then on.
+    #[test]
+    fn a_start_ends_what_the_page_was_at_and_no_sync() {
+        for (who, left) in [(WEB, false), ("bbbb0002", true)] {
+            let d = card();
+            begin(d.path(), WEB, who, GAME).unwrap();
+            sweep(d.path());
+            let copy = copies(d.path(), GAME).unwrap().remove(0);
+            assert_eq!(d.path().join(copy.dir).join(OPEN).exists(), left, "{who}");
+        }
     }
 
     /// A clock that went back does not make the newest the oldest.

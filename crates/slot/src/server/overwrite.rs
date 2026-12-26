@@ -99,7 +99,7 @@ pub(super) fn with_copy(
 
 /// Copies the whole save the file `path` is about to change, when it is made of several. The caller
 /// holds [`exclusive`].
-pub(super) fn keep_folder(root: &Path, path: &str) -> io::Result<()> {
+fn keep_folder(root: &Path, path: &str) -> io::Result<()> {
     match whole::game_in(path) {
         Some(game) => whole::begin(root, whole::WEB, whole::WEB, &game).map_err(not_copied),
         None => Ok(()),

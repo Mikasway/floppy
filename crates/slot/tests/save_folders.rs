@@ -17,6 +17,7 @@ use slot::save_choice::{store, Aside, Choice};
 use slot::save_restore::folders::Why;
 use slot::save_restore::list::{give_back, list};
 use slot::save_restore::Origin;
+use slot::server::Server;
 use slot::sync::conf::SyncConf;
 use slot::sync::files::sha;
 use slot::sync::{proto, session};
@@ -415,6 +416,43 @@ fn without_its_copy_the_folder_is_not_replaced() {
     assert_eq!(in_place(d.path()), two("mine"));
 }
 
+/// A file the page sends, to the end.
+fn upload(server: &Server, path: &str, bytes: &[u8]) {
+    let (dir, name) = path.rsplit_once('/').unwrap();
+    let body = [
+        format!("--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n").as_bytes(),
+        bytes,
+        b"\r\n--x--\r\n",
+    ]
+    .concat();
+    let mut s = TcpStream::connect(("127.0.0.1", server.port())).unwrap();
+    write!(
+        s,
+        "POST /api/fs/card/{dir} HTTP/1.1\r\nHost: x\r\nAuthorization: Basic c2xvdDoxMjM0\r\n\
+         Content-Type: multipart/form-data; boundary=x\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    )
+    .unwrap();
+    s.write_all(&body).unwrap();
+    let mut said = String::new();
+    s.read_to_string(&mut said).unwrap();
+    assert!(said.starts_with("HTTP/1.1 200"), "{path}: {said}");
+}
+
+/// The page sends the folder file by file, a new one first or not.
+#[test]
+fn the_page_keeps_the_whole_save_first() {
+    let first = "Saves/PSP/SAVEDATA/ULES00001DATA/0.BIN";
+    for sent in [[first, A, B], [A, first, B]] {
+        let d = lumines("mine");
+        let server = Server::start(d.path().to_path_buf(), 0, "1234".into()).unwrap();
+        sent.iter().for_each(|path| upload(&server, path, b"sent"));
+        server.stop();
+        assert_eq!(in_place(d.path()), two("sent"));
+        assert_eq!(listed(d.path()), [(Origin::Web, two("mine"))], "{sent:?}");
+    }
+}
+
 /// Over the bound: as before there were whole copies, and nothing of it is listed.
 #[test]
 fn a_save_too_big_is_replaced_with_copies_of_its_files_only() {
@@ -602,6 +640,43 @@ fn back_and_forth_makes_no_new_copy() {
     }
     assert_eq!(in_place(d.path()), two("b"));
     assert_eq!(copies(d.path(), GAME).unwrap().len(), 3);
+}
+
+/// Played, by PPSSPP or by slot itself, half a sync is the player's save: the next one keeps it.
+#[test]
+fn a_game_that_starts_makes_what_is_there_its_save() {
+    let psp = pbp("ULES00001");
+    for (rom, body, save) in [(ROM, &psp, A), ("Games/NEOGEO/mslug.neo", &vec![0; 0x8000], "Saves/NEOGEO/mslug.nv")] {
+        let d = tmp_root_with_carts(&[]);
+        for (path, bytes) in [
+            (rom, &body[..]),
+            (save, b"mine"),
+            ("BIOS/neogeo.zip", b"zip"),
+            ("System/PPSSPP/PPSSPPSDL", b"elf"),
+            ("System/external/psp.sh", b"#"),
+        ] {
+            put(d.path(), path, bytes);
+        }
+        let game = whole::game_in(save).unwrap();
+        begin(d.path(), whole::SYNC, PEER, &game).unwrap();
+        // PPSSPP is left a note there.
+        let run = tempfile::tempdir().unwrap();
+        std::env::set_var("SLOT_RUN", run.path());
+        let under_way = || {
+            let copy = copies(d.path(), &game).unwrap().remove(0);
+            d.path().join(copy.dir).join("open.txt").exists()
+        };
+        let mut a = boot(d.path());
+        assert!(under_way(), "{rom}: not played yet");
+        press(&mut a, Btn::A);
+        a.set_snapshot(common::StubSnapshot::boxed());
+        a.on_core_ready();
+        for _ in 0..240 {
+            a.update(1.0 / 60.0);
+        }
+        std::env::remove_var("SLOT_RUN");
+        assert!(!under_way(), "{rom}: {:?}", a.phase());
+    }
 }
 
 /// A game that does not say which it is may be any: its save is copied again at the next sync.

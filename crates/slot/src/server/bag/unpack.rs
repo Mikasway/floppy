@@ -2,7 +2,7 @@
 //! and then for [`apply`] to do: saves, then lists, then settings, each game whole or not at all.
 //! The old file is copied to `Backups/web` first, and unpacking the same bag again does the rest.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use super::check::{open, read, Archive, Checked, Item};
 use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE, VISIBILITY};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
-use crate::save_backup::{copies, exclusive, keep_once, same_file, WEB};
+use crate::save_backup::{copies, exclusive, keep_once, same_file, whole, WEB};
 use crate::server::overwrite::{as_stored, not_copied, MAX};
 use crate::server::paths::resolve;
 use crate::sync::files::{merge_lines, retire_resumes, sha};
@@ -890,6 +890,8 @@ enum Was {
 struct Begun {
     written: Vec<(PathBuf, String, Was)>,
     retired: Vec<StateRing>,
+    /// Those copied whole first, for their save is several files.
+    folders: Vec<String>,
 }
 
 impl Begun {
@@ -985,10 +987,15 @@ fn put_alone(
 ) -> Result<usize, Failed> {
     let (mut kept, mut begun) = (Vec::new(), Begun::default());
     if let Err(why) = write_game(root, archive, saves, closing, &mut kept, &mut begun) {
+        let folders = std::mem::take(&mut begun.folders);
         let left = begun.undo(root);
+        if !left.mixed {
+            folders.iter().for_each(|game| whole::unpacked(root, game));
+        }
         let copied = !kept.is_empty();
         return Err(Failed { why, left, copied });
     }
+    begun.folders.iter().for_each(|game| whole::unpacked(root, game));
     for old in kept {
         purge(root, WEB, &old);
     }
@@ -1038,6 +1045,11 @@ fn write_game(
         }
         all.push((item, path, there, was));
     }
+    let games: BTreeSet<String> = all.iter().filter_map(|(_, _, there, _)| whole::game_in(there)).collect();
+    for game in games {
+        whole::begin(root, whole::WEB, whole::BAG, &game).map_err(not_copied)?;
+        begun.folders.push(game);
+    }
     for (item, path, there, was) in all {
         if closing() {
             return Err(Fault::closing());
@@ -1047,7 +1059,6 @@ fn write_game(
             resumes(root, path).map_err(|e| Fault::unread(path, &e))?;
             retire_resumes(root, path, &mut begun.retired)?;
         }
-        super::super::overwrite::keep_folder(root, &there)?;
         let to = on_card(root, &there)?;
         if let Some(dir) = to.parent() {
             fs::create_dir_all(dir)?;
