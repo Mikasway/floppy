@@ -5,6 +5,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use common::{app_booting_at, tmp_root_with_carts, Clock, CLOCK_IS_SET};
 use slot::app::{App, Phase, UNDO_GRACE_MS};
@@ -78,6 +79,15 @@ fn has_a_card(root: &Path) -> bool {
     root.join("a-card").exists()
 }
 
+/// Another thread may be reading a file in it: Windows does not move the folder until it is done.
+fn moved(from: &Path, to: &Path) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while let Err(e) = std::fs::rename(from, to) {
+        assert!(Instant::now() < end, "{}: {e}", from.display());
+        std::thread::yield_now();
+    }
+}
+
 struct Table {
     d: tempfile::TempDir,
     _own: tempfile::TempDir,
@@ -141,26 +151,26 @@ impl Table {
     fn refuse(&mut self) {
         self.a.finish_writes();
         std::fs::create_dir_all(self.states()).unwrap();
-        std::fs::rename(self.states(), self.root().join("States/aside")).unwrap();
+        moved(&self.states(), &self.root().join("States/aside"));
         std::fs::write(self.states(), b"").unwrap();
     }
 
     fn take(&mut self) {
         self.a.finish_writes();
         std::fs::remove_file(self.states()).unwrap();
-        std::fs::rename(self.root().join("States/aside"), self.states()).unwrap();
+        moved(&self.root().join("States/aside"), &self.states());
     }
 
     fn refuse_settings(&mut self) {
         self.a.finish_writes();
-        std::fs::rename(self.root().join("Config"), self.root().join("Config-aside")).unwrap();
+        moved(&self.root().join("Config"), &self.root().join("Config-aside"));
         std::fs::write(self.root().join("Config"), b"").unwrap();
     }
 
     fn take_settings(&mut self) {
         self.a.finish_writes();
         std::fs::remove_file(self.root().join("Config")).unwrap();
-        std::fs::rename(self.root().join("Config-aside"), self.root().join("Config")).unwrap();
+        moved(&self.root().join("Config-aside"), &self.root().join("Config"));
     }
 
     /// The menu, down to the line of the game's A, waiting for its button.
@@ -173,6 +183,14 @@ impl Table {
         for step in path.into_iter().rev() {
             common::reach(self, step, |t| t.a.in_game_menu(), |t| t.press(Btn::Down));
             self.press(Btn::A);
+        }
+    }
+
+    fn choose_pixel(&mut self) {
+        self.a.apply(Action::QuickMenu);
+        for row in [QuickRow::General, QuickRow::PixelMode] {
+            common::reach(self, row, |t| t.a.quick_menu(), |t| t.press(Btn::Down));
+            self.press(if row == QuickRow::PixelMode { Btn::Right } else { Btn::A });
         }
     }
 
@@ -617,14 +635,45 @@ fn a_new_style_waits_for_the_state_to_land() {
         if !waits {
             t.take();
         }
-        t.a.apply(Action::QuickMenu);
-        for row in [QuickRow::General, QuickRow::PixelMode] {
-            common::reach(&mut t, row, |t| t.a.quick_menu(), |t| t.press(Btn::Down));
-            t.press(if row == QuickRow::PixelMode { Btn::Right } else { Btn::A });
-        }
+        t.choose_pixel();
         assert_eq!(t.a.relaunching(), !waits);
         slot_ui::text::set_pixel(false);
     }
+}
+
+/// The state alone waits, the game's own files are on the card.
+#[test]
+fn a_new_style_waits_for_a_state_when_nothing_else_does() {
+    let mut t = Table::new();
+    for n in 1..RING_MAX {
+        t.ring().push(&[1], b"old", &format!("2020-01-01_00-00-{n:02}")).unwrap();
+    }
+    // A folder: no file to remove to make room.
+    std::fs::create_dir(t.ring().entry("2020-01-01_00-00-00").state).unwrap();
+    t.save(vec![5; 64]);
+    assert_eq!(t.said().as_deref(), Some(WAITS), "setup");
+    t.a.apply(Action::Eject);
+    t.settle(|a| matches!(a.phase(), Phase::Shelf));
+    t.a.finish_writes();
+    assert!(t.a.held_saves().is_empty(), "setup");
+    t.choose_pixel();
+    let relaunching = t.a.relaunching();
+    slot_ui::text::set_pixel(false);
+    assert!(!relaunching);
+}
+
+#[test]
+fn a_new_style_is_not_written_to_another_card() {
+    let mut t = Table::new();
+    t.a.apply(Action::Eject);
+    t.settle(|a| matches!(a.phase(), Phase::Shelf));
+    t.a.finish_writes();
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    let theirs = std::fs::read(t.root().join("Config/slot.state")).unwrap();
+    t.choose_pixel();
+    slot_ui::text::set_pixel(false);
+    t.a.finish_writes();
+    assert_eq!(std::fs::read(t.root().join("Config/slot.state")).unwrap(), theirs);
 }
 
 /// The change was not made, or its moment has gone: there is nothing to write again.
@@ -687,14 +736,16 @@ fn a_state_the_card_has_all_the_same_is_shown_once() {
 fn the_alarm_names_a_game_once_and_every_save_that_can_be_lost() {
     let d = tempfile::tempdir().unwrap();
     let (states, saves, card) = (HeldStates::default(), HeldSaves::default(), CardWrites::default());
-    let ring = closed_ring(d.path(), "Emerald");
-    drop(ring);
+    closed_ring(d.path(), "Emerald");
     for n in 0..2 {
         let ring = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
         assert!(states.write(state_of(ring, "Emerald", n), &saves, &card).is_err(), "setup");
     }
     assert_eq!(states.all_failing(&saves), [(NAMED.0.to_string(), NAMED.1)]);
-    // No shelter: this save is only in memory too.
+    // What the console keeps goes with the power: this save is only in memory too.
+    let own = tempfile::tempdir().unwrap();
+    let place = Place { lasting: false, ..Place::sound(own.path().join("slot-saves")) };
+    saves.open_shelter(&place, d.path(), &card);
     std::fs::write(d.path().join("Saves"), b"").unwrap();
     let job = Job {
         root: d.path().to_owned(),
