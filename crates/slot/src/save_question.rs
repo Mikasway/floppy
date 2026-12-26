@@ -2,9 +2,10 @@
 //! in place, or the one of this console. Nothing changes on the card before the answer.
 
 use std::io::{Error, Result};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::thread::JoinHandle;
 
+use slot_store::Cart;
 use slot_ui::SaveWords;
 
 use crate::save_choice::settle::{settle, Pick};
@@ -14,7 +15,7 @@ use crate::sync::files::mtime_of;
 pub struct SaveQuestion {
     game: String,
     /// The game being started, and whether it is from its save rather than its resume state.
-    pub(crate) rom: PathBuf,
+    cart: Cart,
     pub(crate) clean: bool,
     picked: Pick,
     words: SaveWords,
@@ -26,7 +27,7 @@ impl SaveQuestion {
     pub fn new(
         root: &Path,
         choice: &Choice,
-        rom: PathBuf,
+        cart: Cart,
         clean: bool,
         date: impl Fn(u64) -> Option<String>,
     ) -> Self {
@@ -41,7 +42,7 @@ impl SaveQuestion {
         };
         SaveQuestion {
             game: choice.game.clone(),
-            rom,
+            cart,
             clean,
             picked: Pick::InPlace,
             words,
@@ -60,6 +61,11 @@ impl SaveQuestion {
     /// The answer is being carried out: nothing can be pressed.
     pub fn working(&self) -> bool {
         self.work.is_some()
+    }
+
+    /// Whether `cart` is the game being started: a patched one has the file of its original.
+    pub(crate) fn is_for(&self, cart: &Cart) -> bool {
+        self.cart.rom == cart.rom && self.cart.stem == cart.stem
     }
 
     pub(crate) fn point(&mut self, pick: Pick) {

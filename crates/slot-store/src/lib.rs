@@ -85,8 +85,8 @@ pub use platform::Platform;
 pub use port::id_of as port_id;
 pub use ring::{is_stamp, StateEntry, StateRing, RING_MAX};
 pub use scan::{
-    clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, sort_key, Cart,
-    StoreError,
+    clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, settle, sort_key,
+    Cart, StoreError,
 };
 pub use series::{game_key, group_series, release_year, series_of, Series, SeriesGame};
 pub use series_checks::{SeriesChecks, FINISHED_CHECK};

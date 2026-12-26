@@ -92,6 +92,12 @@ pub fn layered(system: &str, labels: &str) -> HashMap<String, ShellChoice> {
     out
 }
 
+/// Every choice the card holds, by [`key`].
+pub fn load(root: &std::path::Path) -> HashMap<String, ShellChoice> {
+    let read = |file: &str| std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    layered(&read(CART_SHELL_FILE), &read(LABELS_SHELL_FILE))
+}
+
 pub fn write_choice(
     root: &std::path::Path,
     stem: &str,

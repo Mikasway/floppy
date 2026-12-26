@@ -2,6 +2,8 @@
 //! with. Every console and every core the same way, and nothing changes before the answer.
 
 mod common;
+#[path = "common/patches.rs"]
+mod patches;
 
 use std::path::Path;
 use std::sync::RwLock;
@@ -426,6 +428,33 @@ fn a_card_that_still_refuses_is_not_asked_about() {
     assert!(a.save_question().is_none());
     assert!(goes_in(&a), "as today: from the save still in memory");
     assert_eq!(store::load(d.path()).len(), 1, "asked once the card writes");
+}
+
+/// A patched game has the file of its original, and saves of its own.
+#[test]
+fn a_patched_game_is_asked_about_its_own_save() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let stem = patches::patch_gba(d.path(), "Emerald");
+    let own = format!("Saves/GBA/{stem}.sav");
+    replaced(d.path(), &own, &[&own]);
+    put(d.path(), SAV, b"original");
+    let (mut a, _) = boot(d.path(), SlotState::default());
+    common::through(&mut a, Btn::Right);
+    press(&mut a, Btn::A);
+    assert_eq!(picked(&a), Pick::InPlace);
+    press(&mut a, Btn::Down);
+    press(&mut a, Btn::A);
+    settled(&mut a);
+    assert!(goes_in(&a));
+    assert_eq!(read(d.path(), &own), b"here");
+    assert_eq!(read(d.path(), SAV), b"original");
+    // The original has nothing to ask.
+    replaced(d.path(), &own, &[&own]);
+    let (mut a, _) = boot(d.path(), SlotState::default());
+    press(&mut a, Btn::A);
+    assert!(a.save_question().is_none());
+    assert!(goes_in(&a));
+    assert_eq!(store::load(d.path()).len(), 1);
 }
 
 /// The other card has the same game, and a choice of its own waiting.
