@@ -7,6 +7,7 @@ export default {
     restore: 'Replaced by a restored copy',
     console: 'Kept by the console',
     sync: 'Kept before a sync',
+    play: 'Kept before the first game of the day',
     other: 'Automatic copy',
   },
   giveBack: 'Restore this copy',

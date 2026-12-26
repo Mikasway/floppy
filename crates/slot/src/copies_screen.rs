@@ -137,5 +137,6 @@ fn before(origin: Origin) -> &'static str {
         Origin::Link => "Before a link",
         Origin::Restore => "Before put back",
         Origin::Console => "By the console",
+        Origin::Play => "Before playing",
     }
 }

@@ -12,12 +12,13 @@
 use std::fs;
 use std::io::{Error, ErrorKind, Result};
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use slot_store::{sync_dir, Cart, FsWatch, Platform};
 
-use super::same_file;
-use crate::save_choice::{game_of, NEO_GEO, PORTS, PSP};
+use super::daily::of_today;
+use super::{now, pace, same_file};
+use crate::save_choice::{game_of, store, Choice, NEO_GEO, PORTS, PSP};
 use crate::server::space::{space, Measure, RESERVE};
 use crate::sync::files::{allowed, day, day_start, mtime_of, MAX_FILE};
 use crate::sync::whole::whole as folder_of;
@@ -26,6 +27,8 @@ pub const WHOLE: &str = "Backups/whole";
 pub const SYNC: &str = "sync";
 pub const WEB: &str = "web";
 pub const RESTORE: &str = "restore";
+/// The copy of the day ([`super::daily`]).
+pub const PLAY: &str = "play";
 /// Who a bag being unpacked is, for [`begin`]. Its copies are of the page.
 pub const BAG: &str = "bag";
 /// What a sync that stopped in the middle left, copied before a save is put back over it.
@@ -121,6 +124,7 @@ fn walk(root: &Path, path: String, is_dir: bool, out: &mut Vec<Entry>) -> Result
         return Ok(());
     }
     for (name, is_dir) in names_in(&at)? {
+        pace::check()?;
         walk(root, format!("{path}/{name}"), is_dir, out)?;
     }
     Ok(())
@@ -217,7 +221,38 @@ pub fn copies(root: &Path, game: &str) -> Result<Vec<Whole>> {
 /// big is [`ErrorKind::FileTooLarge`]. For who holds [`super::exclusive`].
 pub fn keep(root: &Path, origin: &str, game: &str, measure: Measure) -> Result<Option<String>> {
     let cut = opened(root)?.iter().any(|open| open.is(game) && open.who != WEB);
-    keep_by(root, if cut { CUT } else { origin }, game, measure, copy_file)
+    keep_by(root, if cut { CUT } else { origin }, game, measure, pace::copy)
+}
+
+/// [`keep`] before the first game of the day, and whether a copy was made. Not when what is in
+/// place is no save of anybody: the one from before is kept already.
+pub(super) fn keep_of_day(root: &Path, game: &str, measure: Measure) -> Result<bool> {
+    let mut there = dirs(root)?;
+    there.sort_by_key(|(_, at, _)| std::cmp::Reverse(*at));
+    for (dir, at, _) in there.iter().filter(|(.., origin)| origin == PLAY) {
+        // The newest that has this game says it.
+        if let Some(file) = files_of(&root.join(dir), game)?.first() {
+            match of_today(*at, file.mtime) {
+                true => return Ok(false),
+                false => break,
+            }
+        }
+    }
+    let half_back = |c: &Choice| c.back && c.game.eq_ignore_ascii_case(game);
+    if opened(root)?.iter().any(|open| open.is(game) && open.who != WEB)
+        || store::load(root).iter().any(half_back)
+    {
+        return Ok(false);
+    }
+    if files_of(root, game)?.iter().all(|file| file.size == 0) {
+        return Ok(false);
+    }
+    let kept = keep(root, PLAY, game, measure)?;
+    let made = kept.is_some_and(|dir| !there.iter().any(|(old, ..)| *old == dir));
+    if made {
+        purge(root, game);
+    }
+    Ok(made)
 }
 
 fn keep_by(
@@ -348,11 +383,6 @@ fn fill(root: &Path, to: &Path, files: &[Entry], copy: impl Fn(&Path, &Path) -> 
     Ok(())
 }
 
-fn copy_file(from: &Path, to: &Path) -> Result<()> {
-    let mut from = fs::File::open(from)?;
-    std::io::copy(&mut from, &mut fs::File::create(to)?).map(|_| ())
-}
-
 /// A free name, dated after the `last` copy: a console whose clock went back would call the
 /// newest the oldest.
 fn place(root: &Path, origin: &str, last: Option<u64>) -> Result<String> {
@@ -370,10 +400,6 @@ fn place(root: &Path, origin: &str, last: Option<u64>) -> Result<String> {
         }
         at += 1;
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 fn hidden(dir: &str) -> String {
@@ -420,7 +446,7 @@ pub fn purge(root: &Path, game: &str) {
         Ok(all) => all,
         Err(e) => return eprintln!("slot: copies: {game}: none removed: {e}"),
     };
-    let named = match crate::save_choice::store::Named::read(root) {
+    let named = match store::Named::read(root) {
         Ok(named) => named,
         Err(e) => return eprintln!("slot: copies: {game}: none removed, one may be needed: {e}"),
     };
@@ -549,6 +575,9 @@ pub fn played(root: &Path, cart: &Cart) {
         Platform::NeoGeo => open.game.starts_with(NEO_GEO),
         _ => false,
     };
+    if !matches!(cart.platform, Platform::Psp | Platform::Port | Platform::NeoGeo) {
+        return;
+    }
     let _one = super::exclusive();
     // The disc is only read when it matters.
     if !opened(root).is_ok_and(|all| all.iter().any(of_console)) {
@@ -620,16 +649,16 @@ mod tests {
         let ways: [(&str, Copies); 4] = [
             ("cut", |from, to| match from.ends_with("c") {
                 true => Err(ErrorKind::StorageFull.into()),
-                false => copy_file(from, to),
+                false => pace::copy(from, to),
             }),
             ("garbled", |_, to| fs::write(to, b"54321")),
             ("the save changes behind it", |from, to| {
-                copy_file(from, to)?;
+                pace::copy(from, to)?;
                 fs::write(from, b"later")
             }),
             ("a file comes", |from, to| {
                 fs::write(from.with_file_name("new"), b"")?;
-                copy_file(from, to)
+                pace::copy(from, to)
             }),
         ];
         for (why, copy) in ways {
@@ -644,11 +673,32 @@ mod tests {
     fn a_copy_being_made_is_not_seen() {
         let d = card();
         let copy = |from: &Path, to: &Path| {
-            copy_file(from, to)?;
+            pace::copy(from, to)?;
             assert!(copies(d.path(), GAME)?.is_empty());
             Ok(())
         };
         keep_by(d.path(), SYNC, GAME, roomy, copy).unwrap();
+        assert_eq!(copies(d.path(), GAME).unwrap().len(), 1);
+    }
+
+    /// Somebody waits for it: past the time, there is no copy, nor anything left of it.
+    #[test]
+    fn a_copy_out_of_time_is_none() {
+        let end = SystemTime::now() + Duration::from_millis(60);
+        let slow = |from: &Path, to: &Path| {
+            pace::copy(from, to)?;
+            while SystemTime::now() < end {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(())
+        };
+        let d = card();
+        let until = std::time::Instant::now() + Duration::from_millis(50);
+        let made = pace::within(until, || keep_by(d.path(), PLAY, GAME, roomy, slow));
+        assert_eq!(made.unwrap_err().kind(), ErrorKind::TimedOut);
+        assert!(!d.path().join(WHOLE).exists());
+        // The time was for that one only.
+        keep(d.path(), PLAY, GAME, roomy).unwrap();
         assert_eq!(copies(d.path(), GAME).unwrap().len(), 1);
     }
 
