@@ -691,6 +691,8 @@ impl Session {
                     },
                 };
                 launch("resume state read");
+                // Copied here, off the screen's thread: a big one takes a while.
+                let start = resume.as_ref().ok().cloned().flatten();
                 // A .zip is unpacked to the temporary folder, so every core gets the ROM itself.
                 // A patched game is made there too, or does not start.
                 let dir = std::env::temp_dir().join("slot-rom");
@@ -729,6 +731,7 @@ impl Session {
                     sav,
                     from_card,
                     resume,
+                    start,
                     switched,
                 })
             })
@@ -795,6 +798,8 @@ impl Session {
         emu.set_driven(self.driven);
         emu.set_fixed_present(self.fixed_present);
         self.app.set_snapshot(Box::new(emu.snapshot()));
+        // The same game loaded again for a link is still the same session.
+        self.app.begin_session(loaded.start.filter(|_| !self.reloading));
         self.emu = Some(emu);
         self.launches += 1;
         self.sunlight_sent = None;
@@ -845,6 +850,8 @@ struct Loaded {
     /// Not one the card has yet to take.
     from_card: bool,
     resume: std::io::Result<Option<Vec<u8>>>,
+    /// The same state again, for the album ([`crate::session_start`]).
+    start: Option<Vec<u8>>,
     switched: bool,
 }
 

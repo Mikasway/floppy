@@ -319,6 +319,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("SELECT", "SELECT"),
     ("START", "START"),
     ("Server", "Serveur"),
+    ("Session Start", "Début de session"),
     ("Set", "Lier"),
     ("Set Automatically", "Réglage automatique"),
     ("Set Server before pairing.", "Réglez le serveur avant d'associer."),

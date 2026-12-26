@@ -1993,7 +1993,8 @@ fn sync_switcher(app: &mut App, compositor: &mut Compositor, texes: Faces, state
     }
     if state.titled.as_deref() != app.polaroid_stamp() {
         state.titled = app.polaroid_stamp().map(str::to_string);
-        let face = title_face(&app.polaroid_title(&format_stamp(app.wall_secs())));
+        let title = app.polaroid_title(&format_stamp(app.wall_secs()));
+        let face = slot_ui::album_title_face(&title, app.polaroid_date().as_deref());
         let id = upload(compositor, texes.title, face);
         app.set_polaroid_title_face(id);
     }
