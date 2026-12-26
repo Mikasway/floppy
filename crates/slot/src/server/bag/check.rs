@@ -536,7 +536,7 @@ mod tests {
         let line = b"60 9 gba/Pok\xe9mon\n";
         // In ANSI, as a PC saves it.
         assert_eq!(check(bag(&[(PLAYED, line)]).path(), &GO).unwrap().items.len(), 1);
-        for damaged in [&b"\xff\xfe6\00\0"[..], b"60 9 gba/Pok\xe9\0\0\n"] {
+        for damaged in [&b"\xff\xfe6\x000\0"[..], b"60 9 gba/Pok\xe9\0\0\n"] {
             assert_eq!(refusal(&bag(&[(PLAYED, damaged)])), Some(Refusal::Damaged));
         }
         let of = |n: usize| check(bag(&[(PLAYED, &vec![b'a'; n])]).path(), &GO).err();
