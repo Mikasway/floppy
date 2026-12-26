@@ -213,10 +213,10 @@ fn check(case: &Case, look: Look) {
         };
         let wide = look.w as f32;
         let mut below = 0.0;
-        for i in 0..4 {
+        for (i, face) in faces.iter().enumerate().take(4) {
             let (x, y, w, h) = place(i).unwrap_or_else(|| panic!("{what}: face {i} is missing"));
-            assert_eq!((w, h), (faces[i].w as f32, faces[i].h as f32), "{what}: face {i} is scaled");
-            let (left, right) = ink(&faces[i]);
+            assert_eq!((w, h), (face.w as f32, face.h as f32), "{what}: face {i} is scaled");
+            let (left, right) = ink(face);
             let (left, right) = (x + left, x + right);
             assert!(left >= 24.0 && right <= wide - 24.0, "{what}: face {i} from {left} to {right}");
             let off = (left + right - wide) / 2.0;
