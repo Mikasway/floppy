@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 26 December 2026**
 
-✅ **10 done**, in the next version · 🔨 **12 in progress** · 📝 **52 to come**
+✅ **11 done**, in the next version · 🔨 **11 in progress** · 📝 **52 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
@@ -435,13 +435,13 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>While you play</b> · ✅ 2 · 🔨 3 · 📝 6</summary>
+<summary><b>While you play</b> · ✅ 3 · 🔨 2 · 📝 6</summary>
 
 - ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP, Floppy’s menu is an option you turn on.
 - ✅ **Notes and manuals.** Write a note about a game and read its manual as pictures, page by page, without leaving it.
+- ✅ **No old picture at launch.** A game that is loading never shows the picture of the previous one.
 - 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* Neo Geo and two-screen games.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
-- 🔨 **No old picture at launch.** A game that is loading never shows the picture of the previous one.<br>*Already there:* fixed for two-screen games. *Still to do:* checking the other consoles.
 - 📝 **See the controls on demand.** The buttons that matter on each screen and the game’s shortcuts, when you ask for them.
 - 📝 **Achievements in disc games.** PlayStation first, then PSP if it can be done.
 - 📝 **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default.
