@@ -9,7 +9,7 @@ use slot_retro::LinkChannel;
 use slot_store::{
     format_stamp, parse_stamp, read_slot_state, scan, write_slot_state, BatteryDisplay, BezelPick,
     Language,
-    Arrivals, Blending, Cart, Core, GbColors, KidMode, Platform, Recent, Scale, Shader,
+    Arrivals, Blending, Cart, Core, GameStatuses, GbColors, KidMode, Platform, Recent, Scale, Shader,
     ShelfMode, ShelfSort, ShotDir, ShotEntry, SlotState, StateEntry, StateRing, Stretch, WallpaperPick,
     WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS,
     SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
@@ -30,6 +30,7 @@ use crate::audio::Sfx;
 use crate::ble::{Ble, BleWant, Heard};
 use crate::copies_screen::CopiesScreen;
 use crate::core_picker::{Chip, CorePicker, Outcome, Press};
+use crate::status_list::{Mark, StatusList};
 use crate::empty_shelf::EmptyShelf;
 use crate::fetch_art::{
     stage_at, FetchArt, FetchTex, Landed as ArtLanded, Run as ArtRun, Scene as ArtScene, Stage,
@@ -848,6 +849,11 @@ pub struct App {
     has_cheats: bool,
     /// The list of notes open over the in-game menu, or from the shelf's.
     notes: Option<crate::notes::Notes>,
+    /// The list of statuses open over the in-game menu, or over the shelf.
+    status_list: Option<StatusList>,
+    /// `Config/status.txt` as last read.
+    statuses: GameStatuses,
+    tick_boxes: Option<[[slot_ui::NetFace; 2]; 2]>,
     /// RetroAchievements: the service, the shelf's trophy plate, popups and the open sheet.
     ach: crate::achievements::Achievements,
     /// The RetroAchievements account and the sign-in typed on the console.
@@ -1480,6 +1486,9 @@ impl App {
             cheat_faces: Vec::new(),
             has_cheats: false,
             notes: None,
+            status_list: None,
+            statuses: GameStatuses::default(),
+            tick_boxes: None,
             ach: Default::default(),
             ra: Default::default(),
             palette_pending: None,
@@ -1662,6 +1671,7 @@ impl App {
         carts.retain(|cart| !crate::patch::shelf::hidden(&visibility, cart));
         let mut app = App::new(carts);
         app.arrivals = arrivals;
+        app.statuses = GameStatuses::read(root);
         app.card_has_games = card_has_games;
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
@@ -3130,7 +3140,7 @@ impl App {
                 .into_iter()
                 .find(|v| v.minutes() == Some(self.lid_off_min())),
             QuickRow::PixelMode => Some(QuickValue::flag(self.state.pixel_ui)),
-            QuickRow::Finished => Some(QuickValue::flag(self.seated_finished())),
+            QuickRow::Finished => self.seated_cart().map(|c| self.mark_of(c.platform, &c.stem).value()),
             QuickRow::Theme => Some(if self.light() {
                 QuickValue::Light
             } else {
@@ -3281,6 +3291,10 @@ impl App {
 
     pub fn set_quick_menu_faces(&mut self, faces: QuickMenuFaces) {
         self.quick_menu_faces = Some(faces);
+    }
+
+    pub fn set_tick_boxes(&mut self, faces: [[slot_ui::NetFace; 2]; 2]) {
+        self.tick_boxes = Some(faces);
     }
 
     /// The word of each row of [`QuickRow::CAN_BE_OFF`] while it is off.
@@ -7203,6 +7217,9 @@ impl App {
             if action != Action::Eject && self.notes.is_some() {
                 return self.notes_input(action);
             }
+            if action != Action::Eject && self.status_list.is_some() {
+                return self.status_input(action);
+            }
             if action != Action::Eject && self.booklet.is_some() {
                 return self.booklet_input(action);
             }
@@ -7227,15 +7244,14 @@ impl App {
                         self.edit = Some(edit);
                     }
                 }
-                // Holding X marks a game finished, where X alone does nothing else.
+                // Holding X gives a game its status, where X alone does nothing else.
                 Action::ForgetRecentHold
                     if self.edit.is_none()
                         && self.core_picker.is_none()
                         && self.studio.is_none()
-                        && self.shelf_at != RECENTS_AT
-                        && !self.kid_locked() =>
+                        && self.shelf_at != RECENTS_AT =>
                 {
-                    self.toggle_finished(now)
+                    self.open_shelf_status()
                 }
                 _ if self.edit.is_some() && self.core_picker.is_none() => {
                     self.edit_input(action, now)
@@ -7359,6 +7375,9 @@ impl App {
         }
         if row == QuickRow::GameNotes && self.notes.is_some() {
             return self.notes_input(action);
+        }
+        if row == QuickRow::Finished {
+            return self.status_input(action);
         }
         if row == QuickRow::GameBooklet && self.booklet.is_some() {
             return self.booklet_input(action);
@@ -7722,7 +7741,7 @@ impl App {
             QuickRow::Notes => self.open_notes(self.seated_cart().cloned()),
             QuickRow::Booklet => self.open_booklet(self.seated_cart().cloned()),
             QuickRow::Achievements => self.open_achievements(),
-            QuickRow::Finished => self.toggle_seated_finished(),
+            QuickRow::Finished => self.open_status(self.seated_cart().cloned()),
             QuickRow::ExitGame => self.eject(),
             _ => {
                 if let Some(child) = row.child() {
@@ -7736,6 +7755,7 @@ impl App {
         if to.is_none() {
             self.cheats = None;
             self.notes = None;
+            self.status_list = None;
             self.ach.close_sheet();
         }
         if to.is_some() && self.in_game_menu.is_none() {
@@ -8063,7 +8083,7 @@ impl App {
             }
         }
         if row == QuickRow::Finished {
-            return self.toggle_seated_finished();
+            return self.open_status(self.seated_cart().cloned());
         }
         if row == QuickRow::Disc {
             self.step_disc(right);
@@ -9268,6 +9288,7 @@ impl App {
         self.step_server();
         self.achievements_tick();
         self.notes_tick();
+        self.status_tick();
         self.booklet_tick();
         self.take_art_events();
         self.take_romm_events();
@@ -9501,37 +9522,117 @@ impl App {
         }
     }
 
-    fn seated_finished(&self) -> bool {
-        self.seated_cart()
-            .is_some_and(|c| self.state.is_finished(c.platform, &c.stem))
+    /// What the game is marked as. Finished, which a sync may bring, wins over the rest.
+    pub fn mark_of(&self, platform: Platform, stem: &str) -> Mark {
+        match self.state.is_finished(platform, stem) {
+            true => Mark::Finished,
+            false => self.statuses.of(platform, stem).map_or(Mark::None, Mark::Status),
+        }
     }
 
-    /// The in-game menu's Finished row: marks the game being played, or takes the mark off.
-    fn toggle_seated_finished(&mut self) {
-        let Some(cart) = self.seated_cart() else {
-            return;
-        };
-        let (platform, stem) = (cart.platform, cart.stem.clone());
-        self.state.toggle_finished(platform, &stem);
-        self.mark_hearts();
-        self.persist();
-        self.install_auto();
+    /// The open list of statuses: what the game has, and the row picked.
+    pub fn status_view(&self) -> Option<(Mark, Mark)> {
+        self.status_list.as_ref().map(|list| (list.has(), list.picked()))
     }
 
-    fn toggle_finished(&mut self, now: Millis) {
-        let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
+    fn open_shelf_status(&mut self) {
+        self.open_status(self.shelf().carts.get(self.shelf().index).cloned());
+        if self.status_list.is_some() {
+            self.phase = Phase::QuickMenu { row: QuickRow::Finished };
+        }
+    }
+
+    fn open_status(&mut self, cart: Option<Cart>) {
+        if let Some(cart) = cart {
+            let has = self.mark_of(cart.platform, &cart.stem);
+            self.status_list = Some(StatusList::open(cart.platform, cart.stem, has));
+        }
+    }
+
+    fn status_input(&mut self, action: Action) {
+        use crate::status_list::Asked;
+        let on_shelf = matches!(self.phase, Phase::QuickMenu { .. });
+        if action == Action::QuickMenu && !on_shelf {
+            return self.tap_in_game_menu(None);
+        }
+        let asked = match (&mut self.status_list, action) {
+            (_, Action::QuickMenu) | (None, _) => Asked::Close,
+            (Some(list), _) => list.input(action),
+        };
+        if asked == Asked::Nothing {
             return;
-        };
-        let (platform, stem) = (cart.platform, cart.stem.clone());
-        let finished = self.state.toggle_finished(platform, &stem);
+        }
+        let list = self.status_list.take();
+        if on_shelf {
+            self.phase = Phase::Shelf;
+        }
+        if let (Asked::Give(mark), Some(list)) = (asked, list) {
+            let given = self.give_mark(list.platform, &list.stem, mark);
+            let said = if given { mark.toast() } else { Toast::CardUnwritable };
+            if on_shelf || !given {
+                self.hud.toast(said, self.now());
+            }
+        }
+    }
+
+    /// Marks a game, one mark each; false when the card refused, and it keeps the one it had.
+    /// Of the two files, the one that leaves the game Finished is written first: were the power
+    /// cut between them, it is still marked.
+    fn give_mark(&mut self, platform: Platform, stem: &str, mark: Mark) -> bool {
+        let had = self.mark_of(platform, stem);
+        if mark == had {
+            return true;
+        }
+        let finished = mark == Mark::Finished;
+        // The line stays under a Finished the card has not taken yet.
+        if finished && !self.turn_finished(platform, stem) {
+            return true;
+        }
+        if let Some(root) = &self.root {
+            let given = GameStatuses::give(root, platform, stem, mark.status());
+            if let Err(e) = &given {
+                eprintln!("slot: status.txt: {e}");
+            }
+            self.card_writes.wrote("status.txt", &given);
+            match given {
+                Ok(statuses) => self.statuses = statuses,
+                Err(_) if finished => {}
+                // A file that does not read gives this game nothing to lose.
+                Err(_) if mark == Mark::None && self.statuses.of(platform, stem).is_none() => {}
+                Err(_) => return false,
+            }
+        }
+        if had == Mark::Finished {
+            self.turn_finished(platform, stem);
+        }
+        true
+    }
+
+    /// Marks a game finished, or takes the mark off; whether the card took it.
+    fn turn_finished(&mut self, platform: Platform, stem: &str) -> bool {
+        self.state.toggle_finished(platform, stem);
         self.mark_hearts();
-        let toast = match finished {
-            true => Toast::Finished,
-            false => Toast::Unfinished,
-        };
-        self.hud.toast(toast, now);
-        self.persist();
+        let written = self.persist();
         self.install_auto();
+        written
+    }
+
+    /// The list goes with the game or its menu, whatever took them away.
+    fn status_tick(&mut self) {
+        let over = match self.phase {
+            Phase::Playing { .. } => self.in_game_menu.is_some(),
+            Phase::QuickMenu { row } => row == QuickRow::Finished,
+            _ => false,
+        };
+        if !over {
+            self.status_list = None;
+        }
+    }
+
+    fn draw_status_list(&self, ground: Option<slot_ui::MenuGround>, out: &mut Vec<Draw>) {
+        if let Some(list) = &self.status_list {
+            list.draw(self.canvas(), self.quick_menu_faces.as_ref(), self.tick_boxes, ground, out);
+        }
     }
 
     fn toggle_favorite(&mut self) {
@@ -9599,9 +9700,10 @@ impl App {
         self.persist();
     }
 
-    fn persist(&self) {
+    /// Whether the card has it now.
+    fn persist(&self) -> bool {
         let Some(root) = self.root.as_ref().filter(|_| self.server.is_none()) else {
-            return;
+            return false;
         };
         self.state_writer.flush();
         let written = write_slot_state(root, &self.state);
@@ -9609,6 +9711,7 @@ impl App {
             eprintln!("slot: slot.state: {e}");
         }
         self.card_writes.wrote("slot.state", &written);
+        written.is_ok()
     }
 
     fn persist_soon(&self) {
@@ -10262,6 +10365,18 @@ impl App {
                     );
                 }
             }
+            Phase::QuickMenu { row: QuickRow::Finished } => {
+                self.draw_status_list(self.menu_ground(), out);
+                if !self.two_panels {
+                    slot_ui::draw_corners(
+                        self.canvas(),
+                        self.gauge(),
+                        self.hud_bolt,
+                        self.shelf_clock,
+                        out,
+                    );
+                }
+            }
             Phase::QuickMenu { row: QuickRow::GameBooklet } if self.booklet.is_some() => {
                 self.draw_booklet(self.menu_ground(), out);
             }
@@ -10506,6 +10621,8 @@ impl App {
                     notes.draw(self.canvas(), pointer, None, self.now(), out);
                 }
             }
+        } else if self.status_list.is_some() && over_menu {
+            self.draw_status_list(None, out);
         } else if self.booklet.is_some() && over_menu {
             self.draw_booklet(None, out);
         } else if let (Some(list), true) = (&self.cheats, cheat_list) {
@@ -10916,6 +11033,13 @@ impl App {
             };
             if notes.opens() {
                 self.draw_side_legend(write, true, y, out);
+            }
+            return;
+        }
+        if row == QuickRow::Finished && self.status_list.is_some() {
+            self.draw_side_legend(back, false, y, out);
+            if let Some(clock) = self.clock_legends {
+                self.draw_side_legend(clock[self.light() as usize][0], true, y, out);
             }
             return;
         }
@@ -14980,7 +15104,9 @@ impl App {
         self.card_has_games = !carts.is_empty();
         if let Some(root) = self.root() {
             carts = crate::patch::shelf::with_patches(root, carts);
+            let statuses = GameStatuses::read(root);
             self.arrivals = Arrivals::note(root, &carts, slot_store::play_date(self.utc_secs()));
+            self.statuses = statuses;
         }
         if !self.editing_visibility {
             carts.retain(|cart| !crate::patch::shelf::hidden(&self.visibility, cart));

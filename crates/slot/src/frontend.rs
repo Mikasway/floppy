@@ -1116,6 +1116,7 @@ impl Frontend {
             .into_iter()
             .map(|v| v.map(&mut up))
             .collect();
+        let tick_boxes = faces.tick_boxes.map(|b| b.map(&mut up));
         let descriptions = faces.descriptions.map(&mut up);
         let language_heading = up(faces.language_heading);
         let mut pack_legend = |faces: [UndoFace; 8]| {
@@ -1170,6 +1171,7 @@ impl Frontend {
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
         app.set_hollow_faces(hollow);
+        app.set_tick_boxes(tick_boxes);
         app.set_quick_menu_faces(QuickMenuFaces {
             labels,
             label_cuts: faces.quick_label_cuts,
@@ -1798,6 +1800,7 @@ struct UiFaces {
     quick_pointer: UndoFace,
     name_pointer: UndoFace,
     quick_values: Vec<[UndoFace; 2]>,
+    tick_boxes: [[UndoFace; 2]; 2],
     quick_legend: [UndoFace; 8],
     quick_legend_light: [UndoFace; 8],
     descriptions: [UndoFace; 2],
@@ -1863,6 +1866,7 @@ impl UiFaces {
                 .iter()
                 .map(|v| [false, true].map(|lit| quick_value_face(v.text(), lit)))
                 .collect(),
+            tick_boxes: [false, true].map(|on| [false, true].map(|lit| slot_ui::check_box_face(on, lit))),
             quick_legend: quick_legend_faces(footer_ink(false)),
             quick_legend_light: quick_legend_faces(footer_ink(true)),
             language_heading: slot_ui::heading_face("Language"),

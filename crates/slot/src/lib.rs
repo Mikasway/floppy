@@ -128,6 +128,7 @@ mod shelf_draw;
 pub mod shot_loader;
 pub mod shot_writer;
 pub mod state_writer;
+pub mod status_list;
 pub mod studio;
 pub mod studio_faces;
 pub mod studio_view;
