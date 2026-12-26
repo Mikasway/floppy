@@ -1656,6 +1656,18 @@ msgstr ""
 msgid "last moment lost"
 msgstr ""
 
+msgid "This game can't be saved"
+msgstr ""
+
+msgid "Free some space, or try again to play"
+msgstr ""
+
+msgid "The card is read only. Try again to play"
+msgstr ""
+
+msgid "empty save"
+msgstr ""
+
 msgid "A file is missing"
 msgstr ""
 
