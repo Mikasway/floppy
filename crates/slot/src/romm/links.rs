@@ -61,8 +61,20 @@ fn parse(line: &[u8]) -> Option<Link> {
 /// Notes `link`. The one its game had goes, and so does the one its id had: two games sending
 /// their saves as one would each hide the other's.
 pub fn note(root: &Path, link: Link) -> io::Result<()> {
+    note_if(root, link, &mut |_| Ok(true))
+}
+
+/// [`note`], once `allows` has seen the links there are.
+pub(super) fn note_if(
+    root: &Path,
+    link: Link,
+    allows: &mut dyn FnMut(&[Link]) -> io::Result<bool>,
+) -> io::Result<()> {
     let _one = alone();
     let mut all = load(root)?;
+    if !allows(&all)? {
+        return Ok(());
+    }
     all.retain(|l| {
         !(l.platform == link.platform && l.stem == link.stem
             || l.server == link.server && l.rom_id == link.rom_id)
