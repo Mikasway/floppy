@@ -37,6 +37,7 @@ use crate::fetch_art::{
 };
 use crate::habit_line::{habit_line, Habit};
 use crate::held_saves::{HeldSaves, Job, Resume};
+use crate::last_copy::{LastCopy, Stop};
 use crate::held_states::{Evicted, Kept, QuickState};
 use crate::save_backup::daily::DayCopy;
 use crate::save_choice::settle::Pick;
@@ -821,6 +822,7 @@ pub struct App {
     outside_saves: crate::outside_saves::OutsideSaves,
     /// The copy made while a game played outside goes in.
     day_copy: Option<DayCopy>,
+    last_copy: LastCopy,
     repairing: bool,
     repair_prompt: bool,
     reset_prompt: Option<QuickRow>,
@@ -1463,6 +1465,7 @@ impl App {
             outside_at: None,
             outside_saves: Default::default(),
             day_copy: None,
+            last_copy: LastCopy::default(),
             repairing: false,
             repair_prompt: false,
             reset_prompt: None,
@@ -7215,7 +7218,10 @@ impl App {
             return;
         }
         if action == Action::RepairCard {
-            self.repair_prompt = self.repair_offered();
+            if self.repair_offered() {
+                self.flush_resume();
+                self.repair_prompt = self.may_stop(Stop::Repair);
+            }
             return;
         }
         if self.adjust(action) {
@@ -7361,7 +7367,9 @@ impl App {
                 }
             }
             Phase::About if action == Action::Restart || action == Action::GbaDown(Btn::X) => {
-                self.begin_restart()
+                if self.may_stop(Stop::Restart) {
+                    self.begin_restart()
+                }
             }
             Phase::QuickMenu { row } => self.quick_menu_input(row, action),
             Phase::Networks { .. } => self.networks_input(action),
@@ -9003,7 +9011,10 @@ impl App {
         if let Some(at) = handing {
             // Seated: another program takes it from here. If it cannot, the core loads a PSP game
             // as usual; no core plays a PC game, which goes back to the shelf.
-            if !self.hand_over(at) {
+            let stop = self.shelf().carts.get(at).map(|c| Stop::Game(c.rom.clone()));
+            if stop.is_some_and(|stop| !self.may_still_stop(stop)) {
+                self.eject();
+            } else if !self.hand_over(at) {
                 self.outside_at = None;
                 match self.seated_platform {
                     Some(Platform::Port) => self.eject(),
@@ -10263,6 +10274,16 @@ impl App {
     }
 
     fn draw_app(&self, below: bool, out: &mut Vec<Draw>) {
+        let from = out.len();
+        self.draw_app_screen(below, out);
+        // Some screens say nothing over themselves, but why slot does not stop is said on all.
+        let now = self.now();
+        if self.hud.said(now) == Some(Toast::OnlyCopy) && !self.hud.drew_toast(&out[from..]) {
+            self.hud.draw_message(self.canvas(), now, out);
+        }
+    }
+
+    fn draw_app_screen(&self, below: bool, out: &mut Vec<Draw>) {
         if self.shutting_down() {
             out.push(Draw::Rect {
                 x: 0.0,
@@ -11954,9 +11975,9 @@ impl App {
         self.leave_save_question();
         self.finish_writes();
         let at = self.shelf().index;
-        let Some((cart, platform)) = self.shelf_mut().carts.get_mut(at).map(|c| {
+        let Some((cart, platform, rom)) = self.shelf_mut().carts.get_mut(at).map(|c| {
             c.read_header();
-            (c.stem.clone(), c.platform)
+            (c.stem.clone(), c.platform, c.rom.clone())
         }) else {
             return;
         };
@@ -11964,11 +11985,28 @@ impl App {
         let writer = self.root.as_ref().zip(self.shelf().carts.get(at));
         let writer = writer.and_then(|(root, cart)| Writer::of(root, cart, gb_core));
         // A game that cannot start says why and stays on the shelf.
-        self.launch_notice = self.launch_blocked(at).or_else(|| {
+        self.launch_notice = self.launch_blocked(at);
+        // A PSP game goes in as any other, then is handed to PPSSPP once it is seated; a PC
+        // game to its own launcher, the same way.
+        let outside = match platform {
+            Platform::Psp => self.ppsspp_ready(),
+            Platform::Port => true,
+            _ => false,
+        };
+        // slot stops for those. A held A asks once here too.
+        let stop = Stop::Game(rom);
+        if self.launch_notice.is_none() && outside && !self.may_stop(stop.clone()) {
+            self.play_held = None;
+            self.draw_held = None;
+            return self.refuse();
+        }
+        // Who asked twice has answered for the card too.
+        if self.launch_notice.is_none() && !(outside && self.last_copy.accepted(&stop)) {
             let read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
-            let root = self.root.as_ref()?;
-            self.outside_saves.against(root, writer, &cart, read_only)
-        });
+            self.launch_notice = self.root.as_ref().and_then(|root| {
+                self.outside_saves.against(root, writer, &cart, read_only)
+            });
+        }
         if self.launch_notice.is_some() {
             // A held A asks once: the game is not asked for again at every frame.
             self.play_held = None;
@@ -11981,13 +12019,6 @@ impl App {
         if self.shelf().gliding() {
             self.shelf_mut().select(at);
         }
-        // A PSP game goes in as any other, then is handed to PPSSPP once it is seated; a PC
-        // game to its own launcher, the same way.
-        let outside = match platform {
-            Platform::Psp => self.ppsspp_ready(),
-            Platform::Port => true,
-            _ => false,
-        };
         self.outside_at = outside.then_some(at);
         if let Some(root) = &self.root {
             self.outside_saves.begin(root, writer, &cart);
@@ -12412,10 +12443,15 @@ impl App {
     }
 
     pub fn on_doze_timeout(&mut self) {
-        if !matches!(self.phase, Phase::Doze { .. }) {
+        // Nobody is there to be told: it sleeps on, till the card takes the save or the battery
+        // runs out.
+        if !matches!(self.phase, Phase::Doze { .. }) || self.only_copy() {
             return;
         }
-        self.begin_power_off();
+        self.finish_writes();
+        if !self.only_copy() {
+            self.begin_power_off();
+        }
     }
 
     fn power_press(&mut self) {
@@ -12430,12 +12466,45 @@ impl App {
 
     fn hold_power(&mut self) {
         self.flush_resume();
-        self.begin_power_off();
+        if self.shutting_down() || self.may_stop(Stop::PowerOff) {
+            self.begin_power_off();
+        }
+    }
+
+    /// Something of the player's is nowhere but in memory: it goes if slot stops.
+    fn only_copy(&self) -> bool {
+        self.held_saves.exposed()
+    }
+
+    /// Whether what the player asks for, and stops slot, may go on. The card gets a last try.
+    fn may_stop(&mut self, stop: Stop) -> bool {
+        self.settle_saves();
+        let (exposed, now) = (self.only_copy(), self.now());
+        let goes = self.last_copy.ask(stop, exposed, now);
+        self.say_only_copy(goes)
+    }
+
+    /// [`Self::may_stop`] for what was let through and stops slot only now.
+    fn may_still_stop(&mut self, stop: Stop) -> bool {
+        self.settle_saves();
+        let (exposed, now) = (self.only_copy(), self.now());
+        let goes = self.last_copy.still(stop, exposed, now);
+        self.say_only_copy(goes)
+    }
+
+    fn say_only_copy(&mut self, goes: bool) -> bool {
+        if !goes {
+            eprintln!("slot: not stopped: a save is only in memory");
+            self.hud.toast(Toast::OnlyCopy, self.now());
+        } else if self.hud.said(self.now()) == Some(Toast::OnlyCopy) {
+            self.hud.hush();
+        }
+        goes
     }
 
     fn begin_repair(&mut self) {
         self.repair_prompt = false;
-        if self.shutting_down() {
+        if self.shutting_down() || !self.may_still_stop(Stop::Repair) {
             return;
         }
         self.repairing = true;
@@ -16486,6 +16555,10 @@ impl App {
     }
 
     fn install_update(&mut self, r: Release) {
+        // Before the download: slot starts again at the end of it.
+        if !self.may_stop(Stop::Update) {
+            return;
+        }
         self.hold_wifi();
         self.update_jobs.ask(UpdateJob::Install(r.clone()));
         self.update_busy = true;
@@ -16638,12 +16711,16 @@ impl App {
                     self.sfx = Some(Sfx::Insert);
                 }
                 if inserting >= INSERT_S + POWER_ON_S + UPDATE_HOLD_MS as f32 / 1000.0 {
-                    match self.update_chosen() {
+                    let kind = self.update_chosen();
+                    if !self.may_still_stop(Stop::Update) {
+                        // It is ready, and goes in at the next start.
+                        self.update_picker = None;
+                        self.update_seat_at = None;
+                        return self.set_update(None);
+                    }
+                    match kind {
                         Some(Kind::BaseOs) => self.begin_restart(),
-                        _ => {
-                            self.settle_saves();
-                            self.relaunching = true;
-                        }
+                        _ => self.relaunching = true,
                     }
                 }
             }
@@ -17434,7 +17511,10 @@ impl App {
         if landed.is_empty() {
             return;
         }
-        self.hud.toast(Toast::StateSaved, self.now());
+        // Why slot did not stop comes first: asked again, it goes with the save.
+        if self.hud.said(self.now()) != Some(Toast::OnlyCopy) {
+            self.hud.toast(Toast::StateSaved, self.now());
+        }
         // The undo of one of them is now to put back what it pushed out.
         if let Some((PendingUndo::Save { stamp, evicted }, _)) = &mut self.pending {
             let its = landed.into_iter().find(|l| l.entry.stamp == *stamp);
