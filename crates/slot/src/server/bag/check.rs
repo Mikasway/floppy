@@ -531,6 +531,21 @@ mod tests {
     }
 
     #[test]
+    fn a_play_list_is_bounded_and_is_text() {
+        const PLAYED: &str = "Config/played.txt";
+        let line = b"60 9 gba/Pok\xe9mon\n";
+        // In ANSI, as a PC saves it.
+        assert_eq!(check(bag(&[(PLAYED, line)]).path(), &GO).unwrap().items.len(), 1);
+        for damaged in [&b"\xff\xfe6\x000\0"[..], b"60 9 gba/Pok\xe9\0\0\n"] {
+            assert_eq!(refusal(&bag(&[(PLAYED, damaged)])), Some(Refusal::Damaged));
+        }
+        let of = |n: usize| check(bag(&[(PLAYED, &vec![b'a'; n])]).path(), &GO).err();
+        let max = super::super::contents::MAX_CONFIG as usize;
+        assert_eq!(of(max), None);
+        assert_eq!(of(max + 1), Some(Refusal::TooBig));
+    }
+
+    #[test]
     fn a_file_that_does_not_read_back_is_refused() {
         let out = tempfile::NamedTempFile::new().unwrap();
         let mut zip = zip::ZipWriter::new(out.reopen().unwrap());
