@@ -444,7 +444,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 - ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP, le menu de Floppy est une option à activer.
 - 🔨 **Notes et livrets.** Écrire une note sur un jeu et lire son livret sans quitter la partie.<br>*Déjà là :* les notes, depuis le menu en jeu ou depuis l’étagère. *Reste :* les livrets en images, avec zoom et marque-page.
-- 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, avec les formats `.bps`, `.ups` et `.ips`. *Reste :* la Neo Geo, les jeux à deux écrans et les succès des jeux traduits.
+- 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* la Neo Geo et les jeux à deux écrans.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
 - 🔨 **Plus d’ancienne image au lancement.** Un jeu qui charge ne montre jamais l’image du jeu précédent.<br>*Déjà là :* corrigé pour les jeux à deux écrans. *Reste :* vérifier les autres consoles.
 - 📝 **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.
