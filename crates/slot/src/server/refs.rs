@@ -2,8 +2,8 @@ use std::path::Path;
 
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
 use slot_store::{
-    atomic_write, follow_game, ini, read_slot_state, write_slot_state, Platform, CONFIG_DIR,
-    GUIDE_SPOTS_FILE,
+    atomic_write, follow_game, ini, read_slot_state, write_slot_state, Platform, PlayLog,
+    CONFIG_DIR, GUIDE_SPOTS_FILE,
 };
 
 use super::game_settings::{self, Game};
@@ -21,6 +21,7 @@ pub fn carry(
     guide: Option<GuideMove>,
 ) {
     lists(root, platform, stem, Some(new_stem));
+    played(root, platform, stem, Some(new_stem));
     shells(root, stem, Some(new_stem));
     let game = |stem| Game { platform, stem };
     game_settings::carry(root, game(stem), game(new_stem));
@@ -31,6 +32,7 @@ pub fn carry(
 
 pub fn drop_all(root: &Path, platform: Platform, stem: &str, guide: Option<&str>) {
     lists(root, platform, stem, None);
+    played(root, platform, stem, None);
     shells(root, stem, None);
     game_settings::drop_all(root, Game { platform, stem });
     if let Some(g) = guide {
@@ -105,6 +107,12 @@ fn rekey(
         out = next;
     }
     let _ = atomic_write(&path, out.as_bytes());
+}
+
+fn played(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+    if let Err(e) = PlayLog::follow(root, platform, stem, to) {
+        eprintln!("slot: server: played.txt: {e}");
+    }
 }
 
 fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {

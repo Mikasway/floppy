@@ -1,0 +1,180 @@
+//! What was played on this card: `Config/played.txt`, one game a line, the last played first.
+//! `seconds date console/name`, the numbers first because a name may hold spaces. A name alone is a
+//! game played for no known time. The card is right: every write reads the file again first.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+use crate::slot_state::{platform_key, recent_value};
+use crate::{atomic_write, list_bytes, list_line, Platform, Recent, LIST_MAX};
+
+const PLAYED_FILE: &str = "played.txt";
+
+/// 2024 to 2100: a clock outside of it was never set.
+const DATES: std::ops::Range<i64> = 1_704_067_200..4_102_444_800;
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Played {
+    pub game: Recent,
+    pub secs: u64,
+    /// When it was last started, in seconds since 1970; 0 when the clock was wrong or not known.
+    pub at: u64,
+}
+
+/// What is to be added to the file: the game goes first, `secs` longer.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Turn {
+    pub game: Recent,
+    pub secs: u64,
+    /// The date of a start; none when only time is added.
+    pub at: Option<u64>,
+}
+
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct PlayLog {
+    games: Vec<Played>,
+    unread: bool,
+}
+
+/// The date to keep for `now`, 0 when it cannot be right.
+pub fn play_date(now: i64) -> u64 {
+    match DATES.contains(&now) {
+        true => now as u64,
+        false => 0,
+    }
+}
+
+/// Held from the read to the end of the write: the page and the console each have their thread.
+fn hold() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn path(root: &Path) -> PathBuf {
+    root.join(crate::CONFIG_DIR).join(PLAYED_FILE)
+}
+
+impl PlayLog {
+    /// The card's, or what `recents` tells of a card that has none yet.
+    pub fn read(root: &Path, recents: &[Recent]) -> PlayLog {
+        read(root, recents).unwrap_or_else(|e| {
+            eprintln!("slot: {PLAYED_FILE}: {e}");
+            PlayLog { games: Vec::new(), unread: true }
+        })
+    }
+
+    /// The last played first.
+    pub fn games(&self) -> &[Played] {
+        &self.games
+    }
+
+    /// The file is there and does not read: nothing is known of what was played.
+    pub fn unread(&self) -> bool {
+        self.unread
+    }
+
+    pub fn add(&mut self, turn: &Turn) {
+        let old = self.games.iter().position(|p| p.game == turn.game).map(|i| self.games.remove(i));
+        let (secs, at) = old.map_or((0, 0), |p| (p.secs, p.at));
+        let game = Played {
+            game: turn.game.clone(),
+            secs: secs.saturating_add(turn.secs),
+            at: turn.at.unwrap_or(at),
+        };
+        self.games.insert(0, game);
+    }
+
+    /// Adds `turns` to the file, and gives what it holds then. One that does not read is left as
+    /// it is.
+    pub fn write(root: &Path, recents: &[Recent], turns: &[Turn]) -> std::io::Result<PlayLog> {
+        let _one = hold();
+        let mut log = read(root, recents)?;
+        for turn in turns {
+            log.add(turn);
+        }
+        if !turns.is_empty() {
+            log.put(root)?;
+        }
+        Ok(log)
+    }
+
+    /// The game named `stem` goes by `to`, or leaves the file. Onto a name already there, one line
+    /// stays, with the longest time.
+    pub fn follow(root: &Path, platform: Platform, stem: &str, to: Option<&str>) -> std::io::Result<()> {
+        let _one = hold();
+        let mut log = read(root, &[])?;
+        let is_it = |p: &Played| p.game.platform == platform && p.game.stem == stem;
+        if !log.games.iter().any(is_it) {
+            return Ok(());
+        }
+        match to {
+            None => log.games.retain(|p| !is_it(p)),
+            Some(new) => {
+                for p in log.games.iter_mut().filter(|p| is_it(p)) {
+                    p.game.stem = new.to_string();
+                }
+                log.games = one_each(log.games);
+            }
+        }
+        log.put(root)
+    }
+
+    fn put(&self, root: &Path) -> std::io::Result<()> {
+        let line = |p: &Played| {
+            format!("{} {} {}/{}\n", p.secs, p.at, platform_key(p.game.platform), p.game.stem)
+        };
+        let text: String = self.games.iter().map(line).collect();
+        // It would not be read back: the file that is there still can be.
+        if text.len() as u64 > LIST_MAX {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "list past its bound"));
+        }
+        atomic_write(&path(root), text.as_bytes())
+    }
+}
+
+fn read(root: &Path, recents: &[Recent]) -> std::io::Result<PlayLog> {
+    let games = match list_bytes(&path(root))? {
+        Some(bytes) => {
+            // Notepad's byte order mark is not part of the first line.
+            let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+            let lines = bytes.split(|b| *b == b'\n');
+            let lines = lines.map(|line| list_line(line.strip_suffix(b"\r").unwrap_or(line)));
+            one_each(lines.filter_map(|line| played_value(&line)).collect())
+        }
+        None => {
+            let known = |r: &Recent| Played { game: r.clone(), secs: 0, at: 0 };
+            recents.iter().map(known).collect()
+        }
+    };
+    Ok(PlayLog { games, unread: false })
+}
+
+fn played_value(line: &str) -> Option<Played> {
+    let mut words = line.splitn(3, ' ');
+    let mut number = || words.next()?.parse::<u64>().ok();
+    let (name, secs, at) = match (number(), number()) {
+        (Some(secs), Some(at)) => (words.next()?, secs, at),
+        _ => (line, 0, 0),
+    };
+    recent_value(name).map(|game| Played { game, secs, at })
+}
+
+/// A game named twice keeps its first place, its longest time and its last date.
+fn one_each(games: Vec<Played>) -> Vec<Played> {
+    let mut at: HashMap<Recent, usize> = HashMap::new();
+    let mut out: Vec<Played> = Vec::with_capacity(games.len());
+    for p in games {
+        match at.get(&p.game) {
+            Some(&i) => {
+                out[i].secs = out[i].secs.max(p.secs);
+                out[i].at = out[i].at.max(p.at);
+            }
+            None => {
+                at.insert(p.game.clone(), out.len());
+                out.push(p);
+            }
+        }
+    }
+    out
+}
