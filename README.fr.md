@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 26 décembre 2026**
 
-✅ **14 faits**, dans la prochaine version · 🔨 **9 en cours** · 📝 **51 à venir**
+✅ **14 faits**, dans la prochaine version · 🔨 **9 en cours** · 📝 **52 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 4 · 🔨 2 · 📝 1</summary>
@@ -406,7 +406,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Revenir à une ancienne sauvegarde.** Floppy garde des copies de tes parties, et tu remets celle que tu veux.
 - ✅ **Des mises à jour avec retour arrière.** Si une nouvelle version ne démarre pas, la précédente revient toute seule.
 - ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, à sortir et à rentrer par la page web.
-- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; les jeux Neo Geo, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière. *Reste :* les états rapides, et empêcher la perte quand un émulateur écrit lui-même ses sauvegardes.
+- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; un jeu PSP ou un jeu PC prévient avant de partir si la carte est pleine ou bloquée, et dit au retour si une sauvegarde manque ; les jeux Neo Geo, les disquettes Famicom et les jeux DS disent aussi une sauvegarde laissée vide ou coupée ; une copie ancienne ne passe plus pour la dernière ; un état rapide que la carte refuse est gardé en mémoire et réessayé. *Reste :* ne pas s’éteindre sur la seule copie d’une sauvegarde, et empêcher la perte quand un émulateur écrit lui-même ses sauvegardes.
 - 🔨 **Retrouver un moment de la partie.** Revenir au début de ta session ou juste avant un chargement, avec une petite image datée.<br>*Déjà là :* le début de ta session et l’instant d’avant un chargement sont gardés, chacun avec sa petite image datée ; tu peux protéger un état pour qu’il ne soit jamais remplacé, et la page web le montre avec un cadenas et refuse de le supprimer. *Reste :* la même chose pour la PSP.
 - 📝 **Reprendre une ancienne carte.** Récupérer favoris, historique et sauvegardes d’une autre carte, sans rien y écrire.
 
@@ -481,7 +481,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details>
-<summary><b>Image, son et confort</b> · 📝 8</summary>
+<summary><b>Image, son et confort</b> · 📝 9</summary>
 
 - 📝 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.
 - 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
@@ -491,6 +491,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
 - 📝 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
+- 📝 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.
 
 </details>
 
