@@ -1,5 +1,6 @@
 use slot::romm::links::{follow, load, note, server_key, Link, GAMES};
 use slot::romm::save_book::{Agreed, Book, SAVES};
+use slot::romm::save_place::Kind;
 use slot_store::Platform;
 use tempfile::tempdir;
 
@@ -72,9 +73,9 @@ fn the_address_of_the_server_is_in_neither_file() {
         save_id: 9,
     };
     let mut book = Book::default();
-    book.note(d.path(), &key, 1, agreed.clone()).unwrap();
-    assert_eq!(Book::load(d.path()).of(&key, 1), Some(&agreed));
-    assert_eq!(Book::load(d.path()).of("another", 1), None);
+    book.note(d.path(), &key, 1, Kind::Plain, agreed.clone()).unwrap();
+    assert_eq!(Book::load(d.path()).of(&key, 1, Kind::Plain), Some(&agreed));
+    assert_eq!(Book::load(d.path()).of("another", 1, Kind::Plain), None);
     for file in [GAMES, SAVES] {
         let text = std::fs::read_to_string(d.path().join(file)).unwrap();
         assert!(!text.contains("example"), "{file}");

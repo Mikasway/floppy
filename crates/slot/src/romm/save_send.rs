@@ -11,7 +11,9 @@ use super::links::{self, Link};
 use super::save_api::SaveApi;
 use super::save_book::{Agreed, Book};
 use super::save_choice::{choose, look, Choice, Here, Look};
-use super::save_take::{keep_theirs, mine, take};
+use super::save_beside::{self, core_gone};
+use super::save_place::{kinds, Kind};
+use super::save_take::{self, keep_theirs_of, Mine};
 use crate::save_backup::blank;
 use crate::save_shelter::{print, Print};
 
@@ -25,27 +27,47 @@ pub enum Pass {
     NotAllowed,
 }
 
-#[derive(Default)]
 pub struct Sender {
     /// The saves the server refused, by game there: not sent again until they change.
-    refused: HashMap<u64, Print>,
+    refused: HashMap<(u64, Kind), Print>,
     /// The versions there that hold nothing, by game: not fetched again.
-    empty: HashMap<u64, u64>,
+    empty: HashMap<(u64, Kind), u64>,
+    /// Whether a core is loaded: some write their saves as they go.
+    core_loaded: fn() -> bool,
     /// How many saves came in the last pass.
     took: usize,
 }
 
-/// One game of a pass.
+impl Default for Sender {
+    fn default() -> Sender {
+        Sender::with_core(slot_retro::core_loaded)
+    }
+}
+
+/// One save of a pass.
 struct Game<'a> {
     root: &'a Path,
     api: &'a dyn SaveApi,
     halted: &'a dyn Fn() -> bool,
     link: &'a Link,
+    kind: Kind,
+    core_loaded: fn() -> bool,
+    /// From the root of the card.
+    path: String,
     /// Its save, as the server and the log call it.
     name: String,
 }
 
 impl Sender {
+    pub fn with_core(core_loaded: fn() -> bool) -> Sender {
+        Sender {
+            refused: HashMap::new(),
+            empty: HashMap::new(),
+            core_loaded,
+            took: 0,
+        }
+    }
+
     pub fn took(&self) -> usize {
         self.took
     }
@@ -68,18 +90,24 @@ impl Sender {
             if halted() {
                 return Pass::Cut;
             }
-            if !in_one_file(link.platform) || !games.holds(link) {
+            let Some(file) = games.file(link) else {
                 continue;
-            }
-            let game = Game {
-                root,
-                api,
-                halted,
-                link,
-                name: format!("{}.sav", link.stem),
             };
-            if let Err(end) = self.settle(&game, &mut book) {
-                return end;
+            for &kind in kinds(link.platform, file) {
+                let path = kind.path(link.platform, &link.stem);
+                let game = Game {
+                    root,
+                    api,
+                    halted,
+                    link,
+                    kind,
+                    core_loaded: self.core_loaded,
+                    name: path.rsplit('/').next().unwrap_or_default().to_string(),
+                    path,
+                };
+                if let Err(end) = self.settle(&game, &mut book) {
+                    return end;
+                }
             }
         }
         Pass::Done
@@ -87,25 +115,29 @@ impl Sender {
 
     /// Sends or takes the save of one game. An error is what ends the pass.
     fn settle(&mut self, game: &Game, book: &mut Book) -> Result<(), Pass> {
-        let (link, name) = (game.link, &game.name);
-        let mine = match mine(game.root, link.platform, &link.stem) {
+        let (link, name, kind) = (game.link, &game.name, game.kind);
+        if kind.written_by().is_some() && !core_gone(game.core_loaded, game.halted) {
+            return game.going();
+        }
+        let mine = match game.mine() {
             Ok(mine) => mine,
             Err(e) => {
                 eprintln!("slot: romm: {name}: not read, left alone: {e}");
                 return Ok(());
             }
         };
-        let here = mine.as_ref().filter(|m| !blank(&m.sav)).map(|m| Here {
+        let here = mine.as_ref().filter(|m| !blank(&m.sav) && kind.is_sound(&m.sav));
+        let here = here.map(|m| Here {
             sav: &m.sav,
             print: m.print,
             md5: slot_achievements::md5_hex(&m.sav),
             at: m.at,
         });
-        let listed = match game.api.newest(link.rom_id) {
+        let listed = match game.api.newest(link.rom_id, kind) {
             Ok(listed) => listed,
             Err(e) => return game.refused(e),
         };
-        let agreed = book.of(&link.server, link.rom_id).cloned();
+        let agreed = book.of(&link.server, link.rom_id, kind).cloned();
         let there = listed.version.as_ref();
         let (here, agreed) = (here.as_ref(), agreed.as_ref());
         let there = match (look(agreed, here, there), there, here) {
@@ -116,7 +148,7 @@ impl Sender {
             (Look::Fetch, Some(there), _) => there,
             _ => return Ok(()),
         };
-        if here.is_none() && self.empty.get(&link.rom_id) == Some(&there.id) {
+        if here.is_none() && self.empty.get(&(link.rom_id, kind)) == Some(&there.id) {
             return Ok(());
         }
         let theirs = match game.api.content(there) {
@@ -124,19 +156,15 @@ impl Sender {
             Err(e) => return game.refused(e),
         };
         let now = listed.now.unwrap_or_else(now);
-        match (choose(agreed, here, there, &theirs, now), here) {
+        let choice = match (kind.is_sound(&theirs), here) {
+            (true, _) => choose(agreed, here, there, &theirs, now),
+            // Nothing a core could read: as if there were none.
+            (false, Some(_)) => Choice::Send,
+            (false, None) => Choice::Nothing,
+        };
+        match (choice, here) {
             (Choice::Take, _) => {
-                let seen = mine.as_ref();
-                let put = take(
-                    game.root,
-                    link.platform,
-                    &link.stem,
-                    seen,
-                    &theirs,
-                    there.at,
-                    game.halted,
-                );
-                match put {
+                match game.take(mine.as_ref(), &theirs, there.at) {
                     Ok(true) => {
                         self.took += 1;
                         game.note(book, print(&theirs), there.id)
@@ -150,7 +178,7 @@ impl Sender {
             }
             (Choice::Keep, Some(here)) => {
                 game.going()?;
-                if let Err(e) = keep_theirs(game.root, link.platform, &link.stem, &theirs) {
+                if let Err(e) = keep_theirs_of(game.root, &game.path, &theirs) {
                     eprintln!("slot: romm: {name}: the server's not copied, none sent: {e}");
                     return Ok(());
                 }
@@ -158,22 +186,22 @@ impl Sender {
             }
             (Choice::Send, Some(here)) => self.send(game, book, here),
             _ => {
-                self.empty.insert(link.rom_id, there.id);
+                self.empty.insert((link.rom_id, kind), there.id);
                 Ok(())
             }
         }
     }
 
     fn send(&mut self, game: &Game, book: &mut Book, here: &Here) -> Result<(), Pass> {
-        let rom_id = game.link.rom_id;
-        if self.refused.get(&rom_id) == Some(&here.print) {
+        let (rom_id, kind) = (game.link.rom_id, game.kind);
+        if self.refused.get(&(rom_id, kind)) == Some(&here.print) {
             return Ok(());
         }
-        match game.api.send(rom_id, &game.name, here.sav) {
+        match game.api.send(rom_id, kind, &game.name, here.sav) {
             Ok(save_id) => game.note(book, here.print, save_id),
             Err(e) => {
                 game.refused(e)?;
-                self.refused.insert(rom_id, here.print);
+                self.refused.insert((rom_id, kind), here.print);
                 Ok(())
             }
         }
@@ -181,6 +209,27 @@ impl Sender {
 }
 
 impl Game<'_> {
+    fn mine(&self) -> std::io::Result<Option<Mine>> {
+        match self.kind.written_by() {
+            None => save_take::mine(self.root, self.link.platform, &self.link.stem),
+            Some(_) => save_beside::mine(self.root, &self.path),
+        }
+    }
+
+    /// Puts the server's save here, if this one is still `seen`.
+    fn take(&self, seen: Option<&Mine>, theirs: &[u8], at: u64) -> std::io::Result<bool> {
+        let (root, halted) = (self.root, self.halted);
+        let (platform, stem) = (self.link.platform, self.link.stem.as_str());
+        match self.kind.written_by() {
+            None => save_take::take(root, platform, stem, seen, theirs, at, halted),
+            Some(core) => {
+                let halted = || halted() || (self.core_loaded)();
+                let of = (platform, core, stem);
+                save_beside::take(root, &self.path, of, seen, theirs, at, &halted)
+            }
+        }
+    }
+
     /// Ends the pass when a game was put in.
     fn going(&self) -> Result<(), Pass> {
         match (self.halted)() {
@@ -204,7 +253,7 @@ impl Game<'_> {
     /// Notes that both sides have the save of this print.
     fn note(&self, book: &mut Book, print: Print, save_id: u64) -> Result<(), Pass> {
         let (server, rom_id) = (&self.link.server, self.link.rom_id);
-        book.note(self.root, server, rom_id, Agreed { print, save_id })
+        book.note(self.root, server, rom_id, self.kind, Agreed { print, save_id })
             .map_err(|e| {
                 // Were it to go on, every pass would send them all again.
                 eprintln!("slot: romm: {}: settled, and not noted: {e}", self.name);
@@ -216,11 +265,6 @@ impl Game<'_> {
 fn now() -> u64 {
     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     since.map_or(0, |d| d.as_secs())
-}
-
-/// Whether a game's save there is the one file `Saves/<CONSOLE>/<name>.sav`, all of it.
-fn in_one_file(platform: Platform) -> bool {
-    !matches!(platform, Platform::NeoGeo | Platform::Psp | Platform::Port)
 }
 
 /// The files of the consoles' folders, each read once.
@@ -239,6 +283,11 @@ impl<'a> Games<'a> {
 
     /// Whether the game of `link` is still the one the server gave.
     pub(super) fn holds(&mut self, link: &Link) -> bool {
+        self.file(link).is_some()
+    }
+
+    /// The file of that game.
+    fn file(&mut self, link: &Link) -> Option<&Path> {
         let platform = link.platform;
         if !self.read.iter().any(|(p, _)| *p == platform) {
             let dir = self.root.join("Games").join(platform.dir_name());
@@ -247,9 +296,11 @@ impl<'a> Games<'a> {
             self.read.push((platform, files.collect()));
         }
         let files = self.read.iter().find(|(p, _)| *p == platform);
-        files.into_iter().flat_map(|(_, files)| files).any(|file| {
+        let mut files = files.into_iter().flat_map(|(_, files)| files);
+        let file = files.find(|file| {
             file.file_stem().is_some_and(|s| *s == *link.stem)
                 && std::fs::metadata(file).is_ok_and(|m| m.len() == link.size)
-        })
+        });
+        file.map(PathBuf::as_path)
     }
 }
