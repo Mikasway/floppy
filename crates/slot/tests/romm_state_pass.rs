@@ -7,6 +7,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use slot::romm::links::{note, Link};
 use slot::romm::save_book;
+use slot::romm::save_pack::{print_of, Part};
 use slot::romm::save_place::Kind;
 use slot::romm::save_send::Pass;
 use slot::romm::state_api::{StateApi, There};
@@ -14,7 +15,7 @@ use slot::romm::state_book::{Book, STATES};
 use slot::romm::state_pack::{head, pack, unpack, Of};
 use slot::romm::state_pass::{name_of, States};
 use slot::romm::ApiError;
-use slot::save_shelter::print;
+use slot::save_shelter::{print, Print};
 use slot::sync::files::MAX_FILE;
 use slot_store::{Core, Platform, StateRing, RING_MAX};
 use tempfile::{tempdir, TempDir};
@@ -161,7 +162,22 @@ impl Console {
     }
 
     fn sav(&self) -> String {
-        self.kind.path(self.platform, &self.stem)
+        let path = self.kind.path(self.platform, &self.stem);
+        match self.kind {
+            Kind::NeoGeo => path + ".nv",
+            _ => path,
+        }
+    }
+
+    /// The print of its save, holding `sav`.
+    fn print(&self, sav: &[u8]) -> Print {
+        match self.kind {
+            Kind::NeoGeo => print_of(&[Part {
+                name: "save.nv".into(),
+                bytes: sav.to_vec(),
+            }]),
+            _ => print(sav),
+        }
     }
 
     fn ring(&self) -> StateRing {
@@ -172,7 +188,7 @@ impl Console {
     fn saved(&self, sav: &[u8]) {
         put(self.root(), &self.sav(), sav);
         let agreed = save_book::Agreed {
-            print: print(sav),
+            print: self.print(sav),
             save_id: 1,
         };
         let mut book = save_book::Book::load(self.root());
@@ -197,7 +213,7 @@ impl Console {
             rom_size: 3,
             save: std::fs::read(self.root().join(self.sav()))
                 .ok()
-                .map(|s| print(&s)),
+                .map(|s| self.print(&s)),
         }
     }
 
@@ -540,6 +556,7 @@ fn it_is_so_for_every_console_whose_save_goes() {
         (Nes, "G.fds", Core::Nestopia, Kind::Disk),
         (Nes, "G.fds", Core::Fceumm, Kind::Plain),
         (NeoGeo, "G.zip", Core::Fbneo, Kind::Romset),
+        (NeoGeo, "G.neo", Core::Geolith, Kind::NeoGeo),
         (Md, "G.md", Core::GenesisPlusGx, Kind::Plain),
         (Sms, "G.sms", Core::GenesisPlusGx, Kind::Plain),
         (Gg, "G.gg", Core::GenesisPlusGx, Kind::Plain),
@@ -565,17 +582,13 @@ fn it_is_so_for_every_console_whose_save_goes() {
             "{file}"
         );
     }
-    for (platform, file, core) in [
-        (NeoGeo, "G.neo", Core::Geolith),
-        (Psp, "G.iso", Core::Ppsspp),
-    ] {
-        let server = Server::default();
-        let mut a = Console::with("a", platform, file, core, Kind::Plain);
-        a.pass(&server);
-        a.left_at(b"left");
-        assert_eq!(a.pass(&server), (Pass::Done, 0));
-        assert_eq!((server.lists.get(), server.sends.get()), (0, 0), "{file}");
-    }
+    // PPSSPP keeps its own.
+    let server = Server::default();
+    let mut a = Console::with("a", Psp, "G.iso", Core::Ppsspp, Kind::Psp);
+    a.pass(&server);
+    a.left_at(b"left");
+    assert_eq!(a.pass(&server), (Pass::Done, 0));
+    assert_eq!((server.lists.get(), server.sends.get()), (0, 0));
 }
 
 #[test]

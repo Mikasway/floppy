@@ -138,7 +138,7 @@ fn in_place(root: &Path, there: &[Entry], copy: &Copy) -> Result<bool> {
 
 /// Puts all the files of the copy `id` in place, or none. The console off in the middle, the next
 /// start ends it ([`crate::save_choice::settle::finish`]).
-pub(super) fn give_back(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<()> {
+pub(crate) fn give_back(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<()> {
     let game = game_for(root, cart)?.ok_or(ErrorKind::Unsupported)?;
     let copy = found(root, &game)?.into_iter().find(|copy| copy.kept.id == id);
     let copy = copy.ok_or(ErrorKind::NotFound)?;

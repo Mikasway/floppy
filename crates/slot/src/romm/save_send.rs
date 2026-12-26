@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use slot_store::Platform;
+use slot_store::{Cart, Platform};
 
 use super::api::ApiError;
 use super::links::{self, Link};
@@ -12,10 +12,11 @@ use super::save_api::SaveApi;
 use super::save_book::{Agreed, Book};
 use super::save_choice::{choose, look, Choice, Here, Look};
 use super::save_beside::{self, core_gone};
+use super::save_many::{self, Numbers};
 use super::save_place::{kinds, Kind};
 use super::save_take::{self, keep_theirs_of, Mine};
-use crate::save_backup::blank;
-use crate::save_shelter::{print, Print};
+use crate::save_backup::{blank, exclusive};
+use crate::save_shelter::Print;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
@@ -36,6 +37,7 @@ pub struct Sender {
     core_loaded: fn() -> bool,
     /// How many saves came in the last pass.
     took: usize,
+    numbers: Numbers,
 }
 
 impl Default for Sender {
@@ -54,6 +56,7 @@ struct Game<'a> {
     core_loaded: fn() -> bool,
     /// From the root of the card.
     path: String,
+    cart: Cart,
     /// Its save, as the server and the log call it.
     name: String,
 }
@@ -65,6 +68,7 @@ impl Sender {
             empty: HashMap::new(),
             core_loaded,
             took: 0,
+            numbers: Numbers::default(),
         }
     }
 
@@ -86,6 +90,7 @@ impl Sender {
         });
         let mut book = Book::load(root);
         let mut games = Games::new(root);
+        let psp = self.psp_numbers(links.iter().filter(|l| l.server == server), &mut games);
         for link in links.iter().filter(|l| l.server == server) {
             if halted() {
                 return Pass::Cut;
@@ -94,7 +99,18 @@ impl Sender {
                 continue;
             };
             for &kind in kinds(link.platform, file) {
-                let path = kind.path(link.platform, &link.stem);
+                let stem = match kind {
+                    Kind::Psp => match psp.get(&link.stem) {
+                        Some(number) => number,
+                        None => continue,
+                    },
+                    _ => &link.stem,
+                };
+                let path = kind.path(link.platform, stem);
+                let name = match kind.is_many() {
+                    true => format!("{}.zip", link.stem),
+                    false => path.rsplit('/').next().unwrap_or_default().to_string(),
+                };
                 let game = Game {
                     root,
                     api,
@@ -102,7 +118,8 @@ impl Sender {
                     link,
                     kind,
                     core_loaded: self.core_loaded,
-                    name: path.rsplit('/').next().unwrap_or_default().to_string(),
+                    cart: cart_of(link, file),
+                    name,
                     path,
                 };
                 if let Err(end) = self.settle(&game, &mut book) {
@@ -113,6 +130,31 @@ impl Sender {
         Pass::Done
     }
 
+    /// The number of each PSP game linked, by its name. Not one that two of them have: which of the
+    /// two a save there is of would not be known.
+    fn psp_numbers<'l>(
+        &mut self,
+        links: impl Iterator<Item = &'l Link>,
+        games: &mut Games,
+    ) -> HashMap<String, String> {
+        let mut out = HashMap::new();
+        for link in links.filter(|l| l.platform == Platform::Psp) {
+            let Some(file) = games.file(link) else {
+                continue;
+            };
+            match self.numbers.of(file) {
+                Ok(Some(number)) => {
+                    out.insert(link.stem.clone(), number);
+                }
+                Ok(None) => {}
+                Err(e) => eprintln!("slot: romm: {}: its disc is not read: {e}", link.stem),
+            }
+        }
+        let all: Vec<String> = out.values().cloned().collect();
+        out.retain(|_, number| all.iter().filter(|n| *n == number).count() == 1);
+        out
+    }
+
     /// Sends or takes the save of one game. An error is what ends the pass.
     fn settle(&mut self, game: &Game, book: &mut Book) -> Result<(), Pass> {
         let (link, name, kind) = (game.link, &game.name, game.kind);
@@ -120,7 +162,8 @@ impl Sender {
             return game.going();
         }
         let mine = match game.mine() {
-            Ok(mine) => mine,
+            Ok(Some(mine)) => mine,
+            Ok(None) => return Ok(()),
             Err(e) => {
                 eprintln!("slot: romm: {name}: not read, left alone: {e}");
                 return Ok(());
@@ -130,7 +173,7 @@ impl Sender {
         let here = here.map(|m| Here {
             sav: &m.sav,
             print: m.print,
-            md5: slot_achievements::md5_hex(&m.sav),
+            md5: m.md5.clone(),
             at: m.at,
         });
         let listed = match game.api.newest(link.rom_id, kind) {
@@ -156,7 +199,7 @@ impl Sender {
             Err(e) => return game.refused(e),
         };
         let now = listed.now.unwrap_or_else(now);
-        let choice = match (kind.is_sound(&theirs), here) {
+        let choice = match (game.is_sound(&theirs), here) {
             (true, _) => choose(agreed, here, there, &theirs, now),
             // Nothing a core could read: as if there were none.
             (false, Some(_)) => Choice::Send,
@@ -167,7 +210,7 @@ impl Sender {
                 match game.take(mine.as_ref(), &theirs, there.at) {
                     Ok(true) => {
                         self.took += 1;
-                        game.note(book, print(&theirs), there.id)
+                        game.note(book, kind.print(&theirs), there.id)
                     }
                     Ok(false) => game.going(),
                     Err(e) => {
@@ -178,7 +221,7 @@ impl Sender {
             }
             (Choice::Keep, Some(here)) => {
                 game.going()?;
-                if let Err(e) = keep_theirs_of(game.root, &game.path, &theirs) {
+                if let Err(e) = game.keep_theirs(&theirs) {
                     eprintln!("slot: romm: {name}: the server's not copied, none sent: {e}");
                     return Ok(());
                 }
@@ -209,14 +252,48 @@ impl Sender {
 }
 
 impl Game<'_> {
-    fn mine(&self) -> std::io::Result<Option<Mine>> {
-        read(self.root, self.link, self.kind)
+    /// The save here, if there is one. `None` when it is not to be touched: something is halfway
+    /// through changing it, or the player is to say which it is.
+    #[allow(clippy::option_option)]
+    fn mine(&self) -> std::io::Result<Option<Option<Mine>>> {
+        if !self.kind.is_many() {
+            return read(self.root, self.link, self.kind).map(Some);
+        }
+        let _one = exclusive();
+        match save_many::is_settled(self.root, &self.path)? {
+            true => save_many::mine(self.root, &self.path).map(Some),
+            false => Ok(None),
+        }
+    }
+
+    /// Whether `theirs` is a save this game could read.
+    fn is_sound(&self, theirs: &[u8]) -> bool {
+        match self.kind.is_many() {
+            true => save_many::open(&self.path, theirs).is_some(),
+            false => self.kind.is_sound(theirs),
+        }
+    }
+
+    /// Copies on the card the server's save that lost to the one here.
+    fn keep_theirs(&self, theirs: &[u8]) -> std::io::Result<()> {
+        if !self.kind.is_many() {
+            return keep_theirs_of(self.root, &self.path, theirs);
+        }
+        let files = save_many::open(&self.path, theirs).ok_or(std::io::ErrorKind::InvalidData)?;
+        save_many::keep_theirs(self.root, &self.path, &files)
     }
 
     /// Puts the server's save here, if this one is still `seen`.
     fn take(&self, seen: Option<&Mine>, theirs: &[u8], at: u64) -> std::io::Result<bool> {
         let (root, halted) = (self.root, self.halted);
         let (platform, stem) = (self.link.platform, self.link.stem.as_str());
+        if self.kind.is_many() {
+            let halted =
+                || halted() || (self.kind.written_by().is_some() && (self.core_loaded)());
+            let files =
+                save_many::open(&self.path, theirs).ok_or(std::io::ErrorKind::InvalidData)?;
+            return save_many::take(root, &self.cart, &self.path, seen, &files, &halted);
+        }
         match self.kind.written_by() {
             None => save_take::take(root, platform, stem, seen, theirs, at, halted),
             Some(core) => {
@@ -252,9 +329,24 @@ impl Game<'_> {
     }
 }
 
-/// The save of `kind` a game has here.
+/// The game of `link`, as the shelf knows it.
+pub(super) fn cart_of(link: &Link, file: &Path) -> Cart {
+    Cart {
+        platform: link.platform,
+        stem: link.stem.clone(),
+        rom: file.to_path_buf(),
+        label: None,
+        title: String::new(),
+        code: String::new(),
+        shell: None,
+        tags: Vec::new(),
+    }
+}
+
+/// The save of `kind` a game has here. Not for a PSP game, that its link does not tell.
 pub(super) fn read(root: &Path, link: &Link, kind: Kind) -> std::io::Result<Option<Mine>> {
     match kind.written_by() {
+        _ if kind.is_many() => save_many::mine(root, &kind.path(link.platform, &link.stem)),
         None => save_take::mine(root, link.platform, &link.stem),
         Some(_) => save_beside::mine(root, &kind.path(link.platform, &link.stem)),
     }
