@@ -162,7 +162,7 @@ fn said(row: QuickRow) -> &'static [&'static str] {
         Q::Romm => &["OFFLINE", "SETUP", "ONLINE"],
         Q::RommServer | Q::RommPairedServer => &["romm.exemple-tres-lo...", "Not Set"],
         Q::RommPort => &["65535"],
-        Q::RommStatus => &["Paired"],
+        Q::RommStatus => &["Pair again to send saves", "Game saves go to the server", "Paired"],
         Q::SyncLink => &["1234 5678"],
         Q::SyncPeers => &["Salon, Chambre des enfan", "12 Consoles", "None"],
         Q::SyncNow => &["59 min ago", "Just Now", "Never", "Failed", "Syncing"],
