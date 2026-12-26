@@ -27,3 +27,27 @@ You can also set a Guide shortcut under Controls. This is unbound by default.
 | <kbd>Y</kbd>                    | Close        |
 
 A guide opens at the largest size that shows 80 columns. Each guide remembers your place, size and wrap setting.
+
+## Booklets
+
+A booklet is the pages of a manual as pictures. Put them in a folder named the same as the game, in the `Guides/` folder for the system:
+
+| Game                    | Booklet                    |
+|-------------------------|----------------------------|
+| `Games/GBA/Pokemon Emerald.gba` | `Guides/GBA/Pokemon Emerald/1.jpg`, `2.jpg`, `3.jpg`… |
+
+- Pages are `.jpg`, `.png` or `.webp`, in the order of their names: `2` comes before `10`.
+- A page can weigh up to 32 MB and measure up to 8192 pixels a side, 16 megapixels in all. One that is too big or damaged says so, and the others still open.
+- slot reads up to 500 pages. PDF files aren't read.
+
+Open the in-game menu and pick More → Booklet. To read it without starting the game, pick Booklet in Settings → System on the shelf: it opens the booklet of the game in front. For PSP games and ports, that is the way in. The row only shows when the game has a booklet, and Kid Mode hides the one on the shelf.
+
+| Button                          | Does               |
+|---------------------------------|--------------------|
+| <kbd>L1</kbd> and <kbd>R1</kbd> | Page               |
+| <kbd>A</kbd> and <kbd>B</kbd>   | Zoom in, out       |
+| D-pad                           | Pan an enlarged page |
+| <kbd>MENU</kbd>                 | Help               |
+| <kbd>Y</kbd>                    | Close              |
+
+Each booklet opens on the page you left.
