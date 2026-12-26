@@ -13,6 +13,7 @@ use std::time::Duration;
 use common::{panel_with_battery, tmp_root_with_carts, StubSnapshot};
 use raster::Raster;
 use slot::app::App;
+use slot::persist::Snapshot;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, ShotDir, SlotState};
@@ -195,6 +196,22 @@ fn choose(a: &mut App, row: QuickRow) {
     press(a, Btn::A);
 }
 
+/// A core that gives up no state.
+struct Mute;
+
+impl Snapshot for Mute {
+    fn state(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn save_ram(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn thumb(&self) -> Option<Vec<u8>> {
+        None
+    }
+    fn load(&self, _state: Vec<u8>) {}
+}
+
 fn check(lang: Lang, pixel: bool, width: u32) {
     let d = tmp_root_with_carts(&[]);
     let put = |rel: &str, bytes: &[u8]| {
@@ -289,9 +306,8 @@ fn check(lang: Lang, pixel: bool, width: u32) {
     set.shoot(&a, "more-after-reset");
     a.apply(Action::QuickMenu);
 
-    // The card keeps nothing: refused with the shake, whatever the page.
-    std::fs::remove_dir_all(d.path().join("States")).unwrap();
-    put("States", b"");
+    // The core gives up no state: refused with the shake, whatever the page.
+    a.set_snapshot(Box::new(Mute));
     a.tick_ms(a.now() + 10_000);
     settle(&mut a, 2);
     open(&mut a);

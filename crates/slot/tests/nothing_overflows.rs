@@ -1516,8 +1516,8 @@ fn the_booklet_keeps_to_the_screen() {
     });
 }
 
-/// The band of the alarm, whatever it names, and the line of a sync that waits: whole, at their
-/// own size, on the screen and clear of the slot.
+/// The band of the alarm, whatever it names, and what is said of a sync and of a state that wait:
+/// whole, at their own size, on the screen and clear of the slot.
 #[test]
 fn what_the_card_refused_keeps_to_the_screen() {
     let long = "Pokemon Mystery Dungeon - Red Rescue Team (USA, Europe) (Rev 1).state";
@@ -1565,10 +1565,15 @@ fn what_the_card_refused_keeps_to_the_screen() {
                 }
             }
         }
-        let waits = slot_ui::Toast::SyncWaits;
-        measure("sync".into(), waits, slot_ui::toast_face(waits), None);
-        if look.lang == Lang::Fr && tr(&waits.text()) == waits.text() {
-            wrong.push("still in English".into());
+        use slot_ui::Toast::{OldestStateLost, StateLoadedNoWayBack, StateWaits, SyncWaits};
+        let said = [SyncWaits, StateWaits, OldestStateLost, StateLoadedNoWayBack];
+        for said in said {
+            measure(format!("{said:?}"), said, slot_ui::toast_face(said), None);
+        }
+        for said in said {
+            if look.lang == Lang::Fr && tr(&said.text()) == said.text() {
+                wrong.push(format!("{said:?}: still in English"));
+            }
         }
         a.finish_writes();
         wrong
