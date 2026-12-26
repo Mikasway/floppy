@@ -43,13 +43,13 @@ impl Pictures for Compositor {
     }
 }
 
-fn reuse(pictures: &mut impl Pictures, spare: &mut Vec<TexId>, face: &UndoFace) -> NetFace {
+pub(crate) fn reuse(pictures: &mut impl Pictures, spare: &mut Vec<TexId>, face: &UndoFace) -> NetFace {
     (pictures.put(spare.pop(), face), face.w, face.h)
 }
 
 /// The rows drawn before that no longer show, and those that show and are still to draw, once
 /// each.
-fn turnover<'a, 's>(
+pub(crate) fn turnover<'a, 's>(
     drawn: impl Iterator<Item = &'a Row>,
     shown: &'s [Row],
 ) -> (Vec<Row>, Vec<&'s Row>) {
