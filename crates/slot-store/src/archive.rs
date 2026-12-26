@@ -115,12 +115,22 @@ pub fn playable_rom(path: &Path, stem: &str, dir: &Path) -> io::Result<PathBuf> 
         .and_then(|e| e.to_str())
         .unwrap_or("rom")
         .to_owned();
+    write_playable(&mut entry, stem, &ext, dir)
+}
+
+/// `rom` written into `dir` as `<stem>.<ext>`, the only file left there.
+pub fn write_playable(
+    rom: &mut dyn Read,
+    stem: &str,
+    ext: &str,
+    dir: &Path,
+) -> io::Result<PathBuf> {
     let _ = std::fs::remove_dir_all(dir);
     std::fs::create_dir_all(dir)?;
     let out = dir.join(format!("{stem}.{ext}"));
     let part = dir.join(format!("{stem}.{ext}.part"));
     let mut file = File::create(&part)?;
-    io::copy(&mut entry, &mut file)?;
+    io::copy(rom, &mut file)?;
     drop(file);
     std::fs::rename(&part, &out)?;
     Ok(out)
