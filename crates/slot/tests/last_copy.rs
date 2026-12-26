@@ -478,6 +478,24 @@ fn a_save_refused_while_a_game_goes_in_brings_it_back() {
     }
 }
 
+/// A full card has two reasons to put the game off: one second time answers both.
+#[test]
+fn a_full_card_does_not_put_a_game_off_twice() {
+    let _alone = alone();
+    for what in [What::Psp, What::Pc] {
+        let mut r = Rig::new(what, false);
+        r.a.outside_saves_mut().set_free(|_| Some(0));
+        r.refuse_a_save();
+        r.ask(what);
+        assert!(r.put_off() && !r.a.launch_notice_shown(), "{what:?}: {:?}", r.a.toast());
+        r.ask(what);
+        assert!(!r.a.launch_notice_shown(), "{what:?}: put off for the other reason");
+        assert_eq!(r.a.toast(), None, "{what:?}: still said once it goes");
+        r.finish(what);
+        assert!(r.stops(), "{what:?}: {:?}", r.a.phase());
+    }
+}
+
 /// It is on the card already, and goes in at the next start.
 #[test]
 fn a_save_refused_during_an_update_keeps_slot_running() {

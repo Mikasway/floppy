@@ -11783,18 +11783,7 @@ impl App {
             return;
         };
         // A game that cannot start says why and stays on the shelf.
-        self.launch_notice = self.launch_blocked(at).or_else(|| {
-            let read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
-            let root = self.root.as_ref()?;
-            self.outside_saves.against(root, platform, &cart, read_only)
-        });
-        if self.launch_notice.is_some() {
-            // A held A asks once: the game is not asked for again at every frame.
-            self.play_held = None;
-            self.draw_held = None;
-            self.hud.notify(self.now());
-            return self.refuse();
-        }
+        self.launch_notice = self.launch_blocked(at);
         // A PSP game goes in as any other, then is handed to PPSSPP once it is seated; a PC
         // game to its own launcher, the same way.
         let outside = match platform {
@@ -11803,9 +11792,24 @@ impl App {
             _ => false,
         };
         // slot stops for those. A held A asks once here too.
-        if outside && !self.may_stop(Stop::Game(rom)) {
+        let stop = Stop::Game(rom);
+        if self.launch_notice.is_none() && outside && !self.may_stop(stop.clone()) {
             self.play_held = None;
             self.draw_held = None;
+            return self.refuse();
+        }
+        // Who asked twice has answered for the card too.
+        if self.launch_notice.is_none() && !(outside && self.last_copy.accepted(&stop)) {
+            let read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
+            self.launch_notice = self.root.as_ref().and_then(|root| {
+                self.outside_saves.against(root, platform, &cart, read_only)
+            });
+        }
+        if self.launch_notice.is_some() {
+            // A held A asks once: the game is not asked for again at every frame.
+            self.play_held = None;
+            self.draw_held = None;
+            self.hud.notify(self.now());
             return self.refuse();
         }
         self.hud.hush_notice();

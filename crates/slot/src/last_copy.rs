@@ -40,10 +40,15 @@ impl LastCopy {
         false
     }
 
+    /// Whether the player asked twice for `stop`, and it goes.
+    pub fn accepted(&self, stop: &Stop) -> bool {
+        self.accepted.as_ref() == Some(stop)
+    }
+
     /// Whether `stop`, let through some time ago, may still go on: a save may have been refused
     /// since. Not asked again of who asked twice.
     pub fn still(&mut self, stop: Stop, exposed: bool, now: Millis) -> bool {
-        if !exposed || self.accepted.as_ref() == Some(&stop) {
+        if !exposed || self.accepted(&stop) {
             return true;
         }
         self.put_off = Some((stop, now));
