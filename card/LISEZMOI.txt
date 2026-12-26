@@ -201,7 +201,11 @@ COPIES GARDÉES (Réglages > Système > Copies gardées)
   Floppy en garde une copie dans Backups/. Cette ligne montre celles du jeu devant toi sur
   l'étagère, avec leur date. A remet celle que tu choisis ; la sauvegarde qu'elle remplace
   est gardée à son tour, tu peux donc revenir en arrière. Le jeu ne se lance pas tout seul.
-  Pas encore pour la PSP, les portages et la Neo Geo. Absent en Mode Enfant.
+  PSP, portages et Neo Geo : la sauvegarde est faite de plusieurs fichiers. Ils sont gardés
+  et remis tous ensemble, ou pas du tout, dans Backups/whole/ : les 5 dernières copies par
+  jeu, 64 Mo en tout. Une sauvegarde de plus de 64 Mo n'est pas gardée entière.
+  Jeu PSP en .chd : Floppy ne peut pas savoir quelle sauvegarde est la sienne. En .iso, .cso
+  ou .pbp, oui. Absent en Mode Enfant.
 
 IMAGES AUTOMATIQUES (Réglages > Réseau > Récupérer les images, Wi-Fi requis)
   Pour les jeux sans image dans Labels/ :

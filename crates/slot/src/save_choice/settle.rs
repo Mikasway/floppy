@@ -2,7 +2,8 @@
 //!
 //! Coming back, what is in place is copied to `Backups/restore` first, and the choice is marked
 //! as under way until all of it is there. A console turned off in the middle ends it at the next
-//! start ([`finish`]): a folder is never left with files of both.
+//! start ([`finish`]): a folder is never left with files of both. Nor with one the save that comes
+//! back did not have: it goes, copied too.
 
 use std::io::{Error, ErrorKind, Result};
 use std::path::Path;
@@ -11,7 +12,7 @@ use slot_store::{atomic_copy, Core, Platform, StateRing};
 
 use super::{resume_path, save_stem, store, Aside, Choice};
 use crate::backup_purge::purge;
-use crate::save_backup::{copies, exclusive, keep_once, same_file, RESTORE};
+use crate::save_backup::{copies, exclusive, keep_once, same_file, whole, RESTORE};
 use crate::save_place::goes_back_to;
 use crate::server::space::{space, Measure, RESERVE};
 use crate::sync::files::retire_resumes;
@@ -64,7 +65,7 @@ struct Step {
     to: String,
 }
 
-fn put_mine(root: &Path, choice: &Choice, measure: Measure) -> Result<()> {
+pub(crate) fn put_mine(root: &Path, choice: &Choice, measure: Measure) -> Result<()> {
     let saves: Vec<Step> = choice.files.iter().map(|a| step(root, a)).collect();
     let mut need = 0;
     for step in &saves {
@@ -82,8 +83,13 @@ fn put_mine(root: &Path, choice: &Choice, measure: Measure) -> Result<()> {
             });
         }
     }
+    let game = choice.files.first().and_then(|a| whole::game_in(&a.path));
+    let over = match &game {
+        Some(game) => left_over(root, game, &saves)?,
+        None => Vec::new(),
+    };
     let there = resumes_there(root, &saves);
-    for path in &there {
+    for path in there.iter().chain(&over) {
         need += size(root, path)?.unwrap_or(0);
     }
     if measure(root)
@@ -94,28 +100,43 @@ fn put_mine(root: &Path, choice: &Choice, measure: Measure) -> Result<()> {
     }
 
     let mut undo = Undo::default();
-    for step in &saves {
-        if size(root, &step.to)?.is_some() {
-            keep_once(root, RESTORE, &step.to)?;
+    if let Some(game) = game.as_ref().filter(|_| !choice.back) {
+        undo.whole = match whole::keep(root, whole::RESTORE, game, measure) {
+            Err(e) if e.kind() == ErrorKind::FileTooLarge => None,
+            kept => kept?,
+        };
+    }
+    let one_by_one = saves.iter().map(|step| &step.to).chain(&over);
+    for path in one_by_one.filter(|_| undo.whole.is_none()) {
+        if size(root, path)?.is_some() {
+            keep_once(root, RESTORE, path)?;
         }
     }
     for path in &there {
         keep_once(root, RESTORE, path)?;
         purge(root, RESTORE, path);
     }
-    mark(root, &choice.game, true)?;
-    if let Err(e) = write_all(root, choice, &saves, &resumes, &mut undo) {
+    let before = mark(root, choice)?;
+    if let Err(e) = write_all(root, choice, &saves, &resumes, &over, &mut undo) {
         let undone = undo.run(root);
         // Under way before this: what was undone is still not one save.
         if undone && !choice.back {
-            if let Err(e) = mark(root, &choice.game, false) {
+            if let Err(e) = store::save(root, &before) {
                 eprintln!("slot: save choice: {}: still marked: {e}", choice.game);
             }
         }
         return Err(e);
     }
-    for step in &saves {
-        purge(root, RESTORE, &step.to);
+    for path in saves.iter().map(|step| &step.to).chain(&over) {
+        purge(root, RESTORE, path);
+    }
+    if let Some(game) = &game {
+        // What it knows nothing of may still be half of a sync that was cut.
+        let known = |file: &whole::Entry| saves.iter().any(|s| whole::knows(&s.to, &s.from, file));
+        if whole::files_of(root, game).is_ok_and(|all| all.iter().all(known)) {
+            whole::put_whole(root, game);
+        }
+        whole::purge(root, game);
     }
     Ok(())
 }
@@ -125,6 +146,7 @@ fn write_all(
     choice: &Choice,
     saves: &[Step],
     resumes: &[Step],
+    over: &[String],
     undo: &mut Undo,
 ) -> Result<()> {
     let card = slot_store::FsWatch::open(root)?;
@@ -141,15 +163,26 @@ fn write_all(
         undo.written.push((step.to.clone(), was_there));
         atomic_copy(&root.join(&step.from), &to)?;
     }
+    for path in over {
+        undo.written.push((path.clone(), true));
+        std::fs::remove_file(root.join(path))?;
+    }
     card.written()?;
+    for step in saves.iter().chain(resumes) {
+        if !same_file(&root.join(&step.from), &root.join(&step.to))? {
+            return Err(Error::other("not what was written"));
+        }
+    }
     // Last: marked and played on, the next start would put it back over what was played.
     store::forget(root, &choice.game)
 }
 
 #[derive(Default)]
 struct Undo {
-    /// Each with whether there was one, copied to `Backups/restore`.
+    /// Each with whether there was one, copied to `whole` or to `Backups/restore`.
     written: Vec<(String, bool)>,
+    /// The copy of all the files of the game.
+    whole: Option<String>,
     retired: Vec<StateRing>,
 }
 
@@ -158,9 +191,10 @@ impl Undo {
     fn run(self, root: &Path) -> bool {
         let mut whole = true;
         for (path, was_there) in self.written.iter().rev() {
-            let back = match was_there {
-                true => give_back(root, path),
-                false => match std::fs::remove_file(root.join(path)) {
+            let back = match (was_there, &self.whole) {
+                (true, Some(whole)) => atomic_copy(&root.join(whole).join(path), &root.join(path)),
+                (true, None) => give_back(root, path),
+                (false, _) => match std::fs::remove_file(root.join(path)) {
                     Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
                     _ => Ok(()),
                 },
@@ -192,12 +226,24 @@ pub(crate) fn give_back(root: &Path, path: &str) -> Result<()> {
     }
 }
 
-fn mark(root: &Path, game: &str, back: bool) -> Result<()> {
-    let mut all = store::load(root);
-    for choice in all.iter_mut().filter(|c| c.game == game) {
-        choice.back = back;
-    }
-    store::save(root, &all)
+/// Notes `choice` as under way, in the place of what waited for its game. The notes as they were.
+fn mark(root: &Path, choice: &Choice) -> Result<Vec<Choice>> {
+    let before = store::load(root);
+    let mut all = before.clone();
+    all.retain(|c| c.game != choice.game);
+    all.push(Choice { back: true, ..choice.clone() });
+    store::save(root, &all)?;
+    Ok(before)
+}
+
+/// The files in place that the save coming back would have if they were of it ([`whole::knows`]).
+/// A folder of a PSP game it has nothing of is another save, and stays.
+fn left_over(root: &Path, game: &str, saves: &[Step]) -> Result<Vec<String>> {
+    let over = whole::files_of(root, game)?.into_iter().filter(|file| {
+        saves.iter().any(|s| whole::knows(&s.to, &s.from, file))
+            && !saves.iter().any(|s| s.to.eq_ignore_ascii_case(&file.path))
+    });
+    Ok(over.map(|file| file.path).collect())
 }
 
 fn step(root: &Path, file: &Aside) -> Step {

@@ -18,7 +18,7 @@ use slot_store::{write_slot_state, Appearance, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
-    footer_ink, quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces,
+    footer_ink, quick_label_cuts, quick_label_face, quick_legend_faces,
     quick_name_pointer_face, quick_pointer_face, quick_value_face, save_list_faces, toast_face,
     QuickMenuFaces, QuickRow, QuickValue, TexId, Toast, UndoFace, SAVE_ROWS,
 };
@@ -237,18 +237,25 @@ fn check(case: &Case, look: Look) {
     }
 }
 
-/// The three short messages, each where it is said.
+/// The short messages, each where it is said.
 fn check_said(look: Look) {
     for (toast, rom, copies) in [
         (Toast::SavePutBack, "Games/GBA/Emerald.gba", 1),
         (Toast::NoCopies, "Games/GBA/Emerald.gba", 0),
-        (Toast::CopiesNotYet, "Games/PSP/Game.iso", 0),
+        (Toast::SaveOfChd, "Games/PSP/Game.chd", 0),
+        (Toast::SaveNotKnown, "Games/PSP/Game.iso", 0),
+        (Toast::SaveTooBig, "Games/NEOGEO/mslug.neo", 0),
     ] {
         let what = look.said(&format!("said-{toast:?}"));
         let d = tmp_root_with_carts(&[]);
         put(d.path(), rom, &[0; 0x8000]);
         if copies > 0 {
             card(d.path(), &CASES[0]);
+        }
+        if toast == Toast::SaveTooBig {
+            let big = d.path().join("Saves/NEOGEO/mslug.nv");
+            std::fs::create_dir_all(big.parent().unwrap()).unwrap();
+            std::fs::File::create(big).unwrap().set_len(slot::save_backup::whole::MOST + 1).unwrap();
         }
         let mut raster = Raster::new();
         let mut a = boot(d.path(), look, &mut raster);
@@ -280,11 +287,10 @@ fn check_said(look: Look) {
     }
 }
 
-/// The System page as the frontend dresses it: on a game whose save is several files the row has
-/// only the outline of its letters, on another it is a row like the others.
+/// The System page as the frontend dresses it: the row is one like the others for every console.
 fn check_row(look: Look) {
-    for (rom, off) in [("Games/GBA/Emerald.gba", false), ("Games/PSP/Game.iso", true)] {
-        let what = look.said(if off { "row-off" } else { "row-on" });
+    for (rom, name) in [("Games/GBA/Emerald.gba", "row-gba"), ("Games/PSP/Game.iso", "row-psp")] {
+        let what = look.said(name);
         let d = tmp_root_with_carts(&[]);
         put(d.path(), rom, &[0; 0x8000]);
         let mut r = Raster::new();
@@ -292,8 +298,6 @@ fn check_row(look: Look) {
         let mut up = |f: UndoFace| (r.tex(f.w, f.h, f.rgba), f.w, f.h);
         let labels: Vec<_> =
             QuickRow::ALL.iter().map(|row| [false, true].map(|lit| up(quick_label_face(*row, lit)))).collect();
-        let hollow = up(quick_hollow_face(QuickRow::KeptCopies));
-        a.set_hollow_faces(vec![(QuickRow::KeptCopies, hollow)]);
         let mut legend = |light| {
             quick_legend_faces(footer_ink(light)).map(|f| {
                 let (tex, w, _) = up(f);
@@ -330,12 +334,11 @@ fn check_row(look: Look) {
         let mut out = Vec::new();
         a.draw(&mut out);
         let drawn = |of: TexId| out.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if *tex == of));
-        assert_eq!(drawn(hollow.0), off, "{what}");
         let word = labels[QuickRow::KeptCopies.index()];
-        assert_eq!(word.iter().any(|(tex, ..)| drawn(*tex)), !off, "{what}");
+        assert!(word.iter().any(|(tex, ..)| drawn(*tex)), "{what}");
         for d in &out {
             let Draw::Tex { x, tex, .. } = *d else { continue };
-            let Some(w) = labels.iter().flatten().chain([&hollow]).find(|l| l.0 == tex).map(|l| l.1) else {
+            let Some(w) = labels.iter().flatten().find(|l| l.0 == tex).map(|l| l.1) else {
                 continue;
             };
             assert!(x >= 0.0 && x + w as f32 <= look.w as f32, "{what}: a row off the screen");

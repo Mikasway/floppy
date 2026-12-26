@@ -9482,6 +9482,9 @@ impl App {
             }
             self.game_started(platform, stem);
             if let Some(root) = &self.root {
+                if let Some(cart) = self.seated_cart() {
+                    crate::save_backup::whole::played(root, cart);
+                }
                 self.habits.write(root, &self.state.recents);
             }
             self.arrange_shelves();
@@ -10158,13 +10161,10 @@ impl App {
                 }
             }
             Phase::QuickMenu { row } => {
-                let mut hollow = self.hollow_faces.clone();
-                let off = self.shelf_menu_off();
-                hollow.retain(|(r, _)| off.contains(r));
                 QuickMenu {
                     row: *row,
                     hidden: &self.hidden_rows(),
-                    off: &hollow,
+                    off: &[],
                     bound: Some(&self.bound_faces()),
                     description: self.description(*row),
                     values: QuickRow::ALL.map(|r| self.quick_value(r)),
@@ -11529,9 +11529,6 @@ impl App {
         let (Some(root), Some(cart)) = (self.root.clone(), self.selected_cart().cloned()) else {
             return self.refuse();
         };
-        if !crate::save_restore::list::in_one_file(cart.platform) {
-            return self.hud.toast(Toast::CopiesNotYet, self.now());
-        }
         // What the card still refuses is newer than all it has, and would be written over it.
         self.settle_saves();
         match self.copies_may_go_back().and_then(|()| CopiesScreen::open(&root, cart)) {
@@ -11573,13 +11570,21 @@ impl App {
     /// The list once it is read, and the shelf once a copy is back in place.
     fn take_copies(&mut self) {
         use crate::copies_screen::Done;
+        use crate::save_restore::folders::Why;
         let (zone, clock_24h) = (self.state.zone, self.clock_24h());
         let date = |utc| save_date(utc, zone, clock_24h);
         match self.copies.as_mut().and_then(|c| c.done(date)) {
             None | Some(Done::Listed) => {}
-            Some(Done::Empty) => {
+            Some(Done::Empty(why)) => {
+                let is_chd = |c: &Cart| c.rom.extension().is_some_and(|e| e.eq_ignore_ascii_case("chd"));
+                let said = match why {
+                    None => Toast::NoCopies,
+                    Some(Why::TooBig) => Toast::SaveTooBig,
+                    Some(Why::NotKnown) if self.selected_cart().is_some_and(is_chd) => Toast::SaveOfChd,
+                    Some(Why::NotKnown) => Toast::SaveNotKnown,
+                };
                 self.copies = None;
-                self.hud.toast(Toast::NoCopies, self.now());
+                self.hud.toast(said, self.now());
             }
             Some(Done::Given(Err(e))) => self.copy_not_given(&e),
             Some(Done::Given(Ok(()))) => {
@@ -11593,7 +11598,11 @@ impl App {
     fn copy_not_given(&mut self, e: &std::io::Error) {
         eprintln!("slot: copies: not given back: {e}");
         self.copies = None;
-        self.hud.toast(Toast::SaveNotChanged, self.now());
+        let said = match e.kind() {
+            std::io::ErrorKind::FileTooLarge => Toast::SaveTooBig,
+            _ => Toast::SaveNotChanged,
+        };
+        self.hud.toast(said, self.now());
     }
 
     /// The list goes as if B was pressed; a copy on its way back is waited for.
@@ -11601,14 +11610,6 @@ impl App {
         if let Some(copies) = self.copies.take() {
             copies.leave();
         }
-    }
-
-    /// The rows of the shelf's menu that are of no use for the game in front.
-    pub fn shelf_menu_off(&self) -> Vec<QuickRow> {
-        let of_no_use = self
-            .selected_cart()
-            .is_some_and(|c| !crate::save_restore::list::in_one_file(c.platform));
-        of_no_use.then_some(QuickRow::KeptCopies).into_iter().collect()
     }
 
     fn save_question_input(&mut self, action: Action) {
@@ -11808,10 +11809,10 @@ impl App {
         let Some(root) = self.root.clone() else {
             return false;
         };
-        let Some(cart) = self.shelf().carts.get(at) else {
+        let Some(cart) = self.shelf().carts.get(at).cloned() else {
             return false;
         };
-        let shader = self.game_screens.get(cart).shader
+        let shader = self.game_screens.get(&cart).shader
             .filter(|shader| matches!(shader, Shader::Off | Shader::Lcd | Shader::LcdPsp))
             .map_or("", Shader::name);
         let (platform, stem) = (cart.platform, cart.stem.clone());
@@ -11835,6 +11836,7 @@ impl App {
         self.state.cart = None;
         self.state.cart_platform = None;
         self.state.played(platform, &stem);
+        crate::save_backup::whole::played(&root, &cart);
         self.game_started(platform, &stem);
         self.remember_shelf();
         self.settle_saves();

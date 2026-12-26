@@ -1,5 +1,5 @@
 //! The copies of a game's save, as the console lists them, and the one the player picks given
-//! back. For the games whose save is one file: see [`in_one_file`].
+//! back. Those of a save of several files are in [`folders`].
 
 use std::fs;
 use std::io::{ErrorKind, Result};
@@ -7,6 +7,7 @@ use std::path::Path;
 
 use slot_store::{Cart, Platform};
 
+use super::folders::{self, Why};
 use super::{found, goes_to, newest_first, put_back, room, Kept};
 use crate::persist::read_save_file;
 use crate::save_backup::{blank, exclusive, same_file};
@@ -26,13 +27,15 @@ pub struct Listed {
     pub here: Option<u64>,
     /// The newest first. Neither one that is in place already, nor a blank, nor one twice.
     pub copies: Vec<Kept>,
+    /// Why there is no copy to list and never will be.
+    pub why: Option<Why>,
 }
 
 pub fn list(root: &Path, cart: &Cart) -> Listed {
-    if !in_one_file(cart.platform) {
-        return Listed::default();
-    }
     let _one = exclusive();
+    if !in_one_file(cart.platform) {
+        return folders::list(root, cart);
+    }
     let (mut all, whole) = found(root, cart);
     if !whole {
         eprintln!("slot: copies: not all of Backups reads, some may be missing from the list");
@@ -50,7 +53,7 @@ pub fn list(root: &Path, cart: &Cart) -> Listed {
     let sav = format!("Saves/{}/{}.sav", cart.platform.dir_name(), cart.stem);
     let sav = crate::save_place::goes_back_to(root, cart.platform, &cart.stem, &sav);
     let here = fs::metadata(root.join(sav)).ok().filter(|m| m.len() > 0);
-    Listed { here: here.map(|m| mtime_of(&m)), copies }
+    Listed { here: here.map(|m| mtime_of(&m)), copies, why: None }
 }
 
 /// One that does not read is listed: only giving it back says so.
@@ -68,10 +71,10 @@ pub fn give_back(root: &Path, cart: &Cart, id: &str) -> Result<()> {
 }
 
 fn give_back_in(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<()> {
-    if !in_one_file(cart.platform) {
-        return Err(ErrorKind::Unsupported.into());
-    }
     let _one = exclusive();
+    if !in_one_file(cart.platform) {
+        return folders::give_back(root, cart, id, measure);
+    }
     let (all, _) = found(root, cart);
     let copy = all.iter().find(|c| c.id == id && c.state.is_none());
     let copy = copy.ok_or(ErrorKind::NotFound)?;
