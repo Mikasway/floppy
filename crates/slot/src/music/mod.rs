@@ -5,6 +5,7 @@ pub mod deck;
 pub mod faces;
 pub mod library;
 pub mod playlist;
+mod on_wall;
 mod scene;
 mod screen;
 pub mod stream;
@@ -60,7 +61,7 @@ pub struct Music {
     turn: u64,
     bad: Option<Bad>,
     /// Said once the folder is read: there was more on it than the shelf takes.
-    pub(crate) cut: bool,
+    pub(super) cut: bool,
 }
 
 impl Music {

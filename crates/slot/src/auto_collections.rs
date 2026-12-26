@@ -26,16 +26,19 @@ pub enum WallPart {
     /// The ticked series, by name.
     Series,
     Consoles,
+    /// The music player.
+    Music,
 }
 
 /// The wall, first shelf to last: the one place its order is set. Recents and Favorites stay
 /// the first two (the shelf code finds them by place).
-pub const WALL_ORDER: [WallPart; 5] = [
+pub const WALL_ORDER: [WallPart; 6] = [
     WallPart::Recents,
     WallPart::Favorites,
     WallPart::Finished,
     WallPart::Series,
     WallPart::Consoles,
+    WallPart::Music,
 ];
 
 pub fn wall_rank(part: WallPart) -> usize {

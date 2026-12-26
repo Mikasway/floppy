@@ -16,6 +16,8 @@ impl Music {
 
     pub fn input(&mut self, action: Action, now: Millis) {
         let btn = match action {
+            // Said twice, as the button and as what it is set to do: the second counts.
+            Action::GbaDown(Btn::L1 | Btn::R1) => return,
             Action::GbaDown(btn) => btn,
             Action::ShelfLeft => Btn::Left,
             Action::ShelfRight => Btn::Right,

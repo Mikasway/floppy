@@ -1,0 +1,68 @@
+//! The player on the app's wall: when its shelf is in sight, and when it may be heard.
+
+use slot_gfx::{Draw, TexId};
+
+use super::deck::{Heard, Order};
+use super::Music;
+use crate::app::{App, Phase};
+
+impl App {
+    pub fn music(&self) -> &Music {
+        &self.music
+    }
+
+    /// The player's own screen is the one drawn.
+    pub fn shows_music(&self) -> bool {
+        matches!(self.phase(), Phase::Shelf) && self.on_music()
+    }
+
+    /// Never beside a game or in its place, nor once slot goes: those have the sound, and the card.
+    fn music_may_play(&self) -> bool {
+        let calm = matches!(
+            self.phase(),
+            Phase::Shelf
+                | Phase::QuickMenu { .. }
+                | Phase::About
+                | Phase::SetClock { .. }
+                | Phase::Networks { .. }
+                | Phase::NetworkScan { .. }
+                | Phase::NetworkPage { .. }
+                | Phase::RommPair
+        );
+        calm && !self.shutting_down() && !self.relaunching() && !self.server_open() && !self.kid_one_shelf()
+    }
+
+    /// The track that must be in the ring now.
+    pub fn music_order(&self) -> Option<Order> {
+        self.music.order().filter(|_| self.music_may_play())
+    }
+
+    pub fn music_heard(&mut self, heard: Heard) {
+        let now = self.now();
+        let card_in = self.card_is_in();
+        self.music.heard(heard, now, card_in);
+    }
+
+    pub(crate) fn tick_music(&mut self, dt: f32) {
+        if !self.music_may_play() {
+            self.music.rest();
+        }
+        let (now, seen) = (self.now(), self.shows_music());
+        self.music.tick(now, dt, seen);
+        if std::mem::take(&mut self.music.cut) {
+            self.say_collection(slot_ui::i18n::tr("Too many tracks, some left out").into_owned());
+        }
+    }
+
+    pub fn set_music_face(&mut self, face: Option<TexId>) {
+        self.music_face = face;
+    }
+
+    pub(crate) fn draw_music(&self, out: &mut Vec<Draw>) {
+        let Some(tex) = self.music_face else {
+            return;
+        };
+        let canvas = self.canvas();
+        out.push(Draw::Tex { tex, x: 0.0, y: 0.0, w: canvas.w, h: canvas.h, alpha: 1.0 });
+    }
+}

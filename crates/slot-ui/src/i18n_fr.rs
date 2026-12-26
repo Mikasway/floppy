@@ -604,6 +604,19 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Loaded but no way back kept", "Chargé, retour non gardé"),
     ("State not saved yet", "État pas encore sauvegardé"),
     ("Oldest state lost", "Plus vieil état perdu"),
+    ("Player", "Lecteur"),
+    ("Play Track", "Lire"),
+    ("Pause", "Pause"),
+    ("Music", "Musique"),
+    ("No music on the card", "Aucune musique sur la carte"),
+    ("Copy your albums to the folder", "Copiez vos albums dans le dossier"),
+    ("Rescan", "Relire"),
+    ("Reading the card", "Lecture de la carte"),
+    ("Loose Tracks", "En vrac"),
+    ("Can't read this file", "Fichier illisible"),
+    ("Unknown format or damaged file", "Format inconnu ou fichier abîmé"),
+    ("Too many tracks, some left out", "Trop de pistes, liste coupée"),
+    ("1 track", "1 piste"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
@@ -654,4 +667,6 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("{n} min played", "{n} min de jeu"),
     ("{n} h played", "{n} h de jeu"),
     ("{n} h {n} played", "{n} h {n} de jeu"),
+    ("{n} tracks", "{n} pistes"),
+    ("{n} tracks found", "{n} pistes trouvées"),
 ];

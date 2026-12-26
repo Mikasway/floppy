@@ -1961,3 +1961,50 @@ msgstr "État pas encore sauvegardé"
 
 msgid "Oldest state lost"
 msgstr "Plus vieil état perdu"
+
+msgid "Player"
+msgstr "Lecteur"
+
+msgid "Play Track"
+msgstr "Lire"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Music"
+msgstr "Musique"
+
+msgid "No music on the card"
+msgstr "Aucune musique sur la carte"
+
+msgid "Copy your albums to the folder"
+msgstr "Copiez vos albums dans le dossier"
+
+msgid "Rescan"
+msgstr "Relire"
+
+msgid "Reading the card"
+msgstr "Lecture de la carte"
+
+msgid "Loose Tracks"
+msgstr "En vrac"
+
+msgid "Can't read this file"
+msgstr "Fichier illisible"
+
+msgid "Unknown format or damaged file"
+msgstr "Format inconnu ou fichier abîmé"
+
+msgid "Too many tracks, some left out"
+msgstr "Trop de pistes, liste coupée"
+
+msgid "1 track"
+msgstr "1 piste"
+
+#. template
+msgid "{n} tracks"
+msgstr "{n} pistes"
+
+#. template
+msgid "{n} tracks found"
+msgstr "{n} pistes trouvées"
