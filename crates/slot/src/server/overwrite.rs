@@ -13,7 +13,7 @@ use crate::save_choice::forget_path;
 
 /// The biggest file copied: no save nor state comes near, and a copy cannot be stopped half way
 /// when the console is turned off.
-pub(super) const MAX: u64 = 256 << 20;
+pub(crate) const MAX: u64 = 256 << 20;
 
 /// The copy could not be made: the write it was for did not happen.
 #[derive(Debug)]
@@ -27,7 +27,7 @@ impl fmt::Display for NotCopied {
 
 impl std::error::Error for NotCopied {}
 
-pub(super) fn not_copied(e: io::Error) -> io::Error {
+pub(crate) fn not_copied(e: io::Error) -> io::Error {
     io::Error::new(e.kind(), NotCopied(e))
 }
 
@@ -86,7 +86,7 @@ pub(super) fn with_copy(
         return write();
     }
     let path = names.join("/");
-    let kept = keep_first(root, WEB, new, &path)?;
+    let kept = keep_first(root, WEB, new, &path, keep_once)?;
     write()?;
     if kept {
         purge(root, WEB, &path);
@@ -95,9 +95,15 @@ pub(super) fn with_copy(
     Ok(())
 }
 
-/// Copies `path` to `under` before `new` takes its place. False when that costs nothing: the
+/// Copies `path` to `under` with `keep` before `new` takes its place. False when that costs nothing: the
 /// same content, or an empty file. The caller holds [`exclusive`].
-pub(super) fn keep_first(root: &Path, under: &str, new: &Path, path: &str) -> io::Result<bool> {
+pub(crate) fn keep_first(
+    root: &Path,
+    under: &str,
+    new: &Path,
+    path: &str,
+    keep: impl Fn(&Path, &str, &str) -> io::Result<()>,
+) -> io::Result<bool> {
     let old = root.join(path);
     let meta = fs::metadata(&old).map_err(not_copied)?;
     if meta.len() > MAX {
@@ -107,7 +113,7 @@ pub(super) fn keep_first(root: &Path, under: &str, new: &Path, path: &str) -> io
     if empty || same_file(&old, new).unwrap_or(false) {
         return Ok(false);
     }
-    keep_once(root, under, path).map_err(not_copied)?;
+    keep(root, under, path).map_err(not_copied)?;
     Ok(true)
 }
 

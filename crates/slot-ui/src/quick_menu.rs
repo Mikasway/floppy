@@ -198,10 +198,11 @@ pub enum QuickRow {
     CheckGames,
     Notes,
     SortBy,
+    KeptCopies,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 183 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 184 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -387,6 +388,7 @@ impl QuickRow {
         QuickRow::CheckGames,
         QuickRow::Notes,
         QuickRow::SortBy,
+        QuickRow::KeptCopies,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -414,7 +416,7 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 10] = [
+    pub const SYSTEM: [QuickRow; 11] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -422,6 +424,7 @@ impl QuickRow {
         QuickRow::BootScreen,
         QuickRow::LidOff,
         QuickRow::BatteryDisplay,
+        QuickRow::KeptCopies,
         QuickRow::CheckGames,
         QuickRow::CheckUpdates,
         QuickRow::About,
@@ -653,13 +656,14 @@ impl QuickRow {
     ];
 
     /// The rows that stay in their place when they cannot be used, drawn hollow.
-    pub const CAN_BE_OFF: [QuickRow; 6] = [
+    pub const CAN_BE_OFF: [QuickRow; 7] = [
         QuickRow::Save,
         QuickRow::Load,
         QuickRow::States,
         QuickRow::Guide,
         QuickRow::Notes,
         QuickRow::Cheats,
+        QuickRow::KeptCopies,
     ];
 
     pub const SETTINGS: [QuickRow; 3] = [
@@ -763,6 +767,7 @@ impl QuickRow {
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::BootScreen
+            | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::CheckUpdates
             | QuickRow::About
@@ -982,6 +987,7 @@ impl QuickRow {
             QuickRow::More => "More",
             QuickRow::ExitGame => "Eject",
             QuickRow::Search => "Search",
+            QuickRow::KeptCopies => "Kept Copies",
             QuickRow::CheckGames => "Check Games",
             QuickRow::General => "Shelf",
             QuickRow::System => "System",
@@ -1160,6 +1166,7 @@ impl QuickRow {
                 | QuickRow::RestoreGameScreen
                 | QuickRow::PlayGameplay
                 | QuickRow::Search
+                | QuickRow::KeptCopies
                 | QuickRow::CheckGames
                 | QuickRow::General
                 | QuickRow::System

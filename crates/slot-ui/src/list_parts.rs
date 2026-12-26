@@ -191,7 +191,7 @@ pub(crate) fn draw_scrolling_label(
 }
 
 /// The shortest the scroll bar's thumb gets: the guide's `BAR_MIN`.
-const SCROLL_THUMB_MIN: f32 = 16.0;
+pub(crate) const SCROLL_THUMB_MIN: f32 = 16.0;
 
 /// The scroll bar of a list of `count` rows, when they do not all fit.
 pub(crate) fn draw_list_scroll(canvas: Canvas, count: usize, selected: usize, out: &mut Vec<Draw>) {

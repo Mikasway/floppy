@@ -185,6 +185,13 @@ SYNCHRO ENTRE CONSOLES (Réglages > Outils > Synchro)
   Délier cette console la sort du groupe (rien n'est effacé). Les états de sauvegarde
   rapides (States/) ne sont pas synchronisés.
 
+COPIES GARDÉES (Réglages > Système > Copies gardées)
+  Avant de remplacer une sauvegarde (synchro, envoi depuis la page web, partie liée...),
+  Floppy en garde une copie dans Backups/. Cette ligne montre celles du jeu devant toi sur
+  l'étagère, avec leur date. A remet celle que tu choisis ; la sauvegarde qu'elle remplace
+  est gardée à son tour, tu peux donc revenir en arrière. Le jeu ne se lance pas tout seul.
+  Pas encore pour la PSP, les portages et la Neo Geo. Absent en Mode Enfant.
+
 IMAGES AUTOMATIQUES (Réglages > Réseau > Récupérer les images, Wi-Fi requis)
   Pour les jeux sans image dans Labels/ :
     NES, Famicom, SNES, Mega Drive, Master System, Game Gear : la vraie étiquette, découpée
