@@ -97,6 +97,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let legends = legends.collect();
     a.set_legend_faces(legends);
 
+    // On two panels the menus stand on the bottom one.
+    let screen = if a.two_panels() { Screen::Bottom } else { Screen::Top };
     let mut seen: Vec<Vec<u8>> = Vec::new();
     for name in ["1-save", "2-before-load", "3-session-start"] {
         let date = a.polaroid_date();
@@ -109,7 +111,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         let (tex, ..) = up(&mut r, face);
         a.set_polaroid_title_face(tex);
         let mut out = Vec::new();
-        a.draw_screen(Screen::Top, &mut out);
+        a.draw_screen(screen, &mut out);
         // The photo fills the screen, which the raster only knows how to do with a texture.
         for d in &mut out {
             if let Draw::Shot { tex } = *d {
