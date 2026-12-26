@@ -128,6 +128,8 @@ struct Status {
     /// Each library ROM's unlocked and total achievement counts, for the shelf.
     table: Mutex<Arc<BTreeMap<PathBuf, Progress>>>,
     table_dirty: AtomicBool,
+    /// A made game was identified: the library is looked at again once back on the shelf.
+    made: AtomicBool,
 }
 
 /// A game's achievements: how many are unlocked out of how many.
@@ -515,7 +517,20 @@ impl Service {
         card_rom: Option<PathBuf>,
     ) -> Box<dyn RetroCore> {
         assert!(supported_console(console));
-        Box::new(core::Tracked::new(core, self, console, card_rom))
+        Box::new(core::Tracked::new(core, self, console, card_rom, false))
+    }
+
+    /// The same for a game made away from the card, which no file of the library is: it is
+    /// identified by the file the core opens, each time it starts, and known by `key` from
+    /// then on.
+    pub fn wrap_made(
+        &self,
+        core: Box<dyn RetroCore>,
+        console: u32,
+        key: PathBuf,
+    ) -> Box<dyn RetroCore> {
+        assert!(supported_console(console));
+        Box::new(core::Tracked::new(core, self, console, Some(key), true))
     }
 
     pub fn take_indicators(&self) -> Option<IndicatorSnapshot> {
@@ -679,7 +694,7 @@ fn run(
                         return;
                     }
                 }
-                Ok(Control::Load(load)) => {
+                Ok(Control::Load(mut load)) => {
                     generation = load.generation;
                     playing = None;
                     *status.presence.lock().unwrap() = None;
@@ -687,14 +702,25 @@ fn run(
                     // waiting on a timeout or preparing another ROM in the library.
                     let dir = store.lock().unwrap().dir.clone();
                     status.table_dirty.store(true, Ordering::Release);
-                    if storage::read::<storage::Auth>(&dir.join("auth.json")).is_ok() {
+                    let signed_in = storage::read::<storage::Auth>(&dir.join("auth.json")).is_ok();
+                    let made = load.made.is_some();
+                    if signed_in || made {
                         let started = Instant::now();
-                        let hash = library::hash(&dir, &load.path, load.console);
+                        let hash = match &load.made {
+                            Some(file) => library::made_hash(&dir, &load.path, file, load.console),
+                            None => library::hash(&dir, &load.path, load.console),
+                        };
                         log(&format!(
                             "cart identified in {} ms",
                             started.elapsed().as_millis()
                         ));
-                        if let Ok(hash) = hash {
+                        if made {
+                            load.hash = hash.clone().ok();
+                            status.made.store(true, Ordering::Release);
+                            // Its patch may have changed: the counts of the last one go.
+                            status.table_dirty.store(true, Ordering::Release);
+                        }
+                        if let (true, Ok(hash)) = (signed_in, hash) {
                             if let Ok((game, unlocked)) =
                                 storage::read::<(storage::Game, std::collections::BTreeSet<u32>)>(
                                     &dir.join(format!("{hash}.json")),
@@ -711,7 +737,9 @@ fn run(
                             }
                         }
                     }
-                    let _ = loads.send(Some(load));
+                    // A made game nothing identifies is not followed, online either.
+                    let known = !made || load.hash.is_some();
+                    let _ = loads.send(known.then_some(load));
                 }
                 Ok(Control::Unload(id)) if id == generation => {
                     // Unlocks earned in the game show on the shelf.

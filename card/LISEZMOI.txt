@@ -126,7 +126,11 @@ TRADUCTIONS ET MODIFICATIONS (PATCHES .bps, .ups, .ips)
   Un jeu qui a des patches ne se renomme pas depuis la page web : retire d'abord son dossier de
   Patches/, renomme le jeu, puis remets le dossier sous le nouveau nom. Les sauvegardes des
   versions patchées gardent l'ancien nom.
-  Pas de succès RetroAchievements ni de câble link sur une version patchée.
+  Succès RetroAchievements : une version patchée a les siens, si RetroAchievements la connaît.
+  La console ne la reconnaît qu'une fois lancée : la première partie ne gagne rien, puis les
+  succès arrivent au retour à l'étagère, en Wi-Fi, et comptent dès la partie suivante. De même
+  après un changement de patch.
+  Pas de câble link sur une version patchée.
   Consoles : GBA, GBA Video, Game Boy, Game Boy Color, NES, Super Nintendo, Mega Drive, Master
   System, Game Gear. Pas encore : Neo Geo en .neo.
   Non pris en charge :

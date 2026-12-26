@@ -769,13 +769,9 @@ impl Session {
             sav.flatten(),
             resume.flatten(),
         );
-        let service = self.app.achievements().service();
         let named = loaded.opened.named;
-        let followed = crate::achievements::followed(&loaded.cart, named, loaded.player);
-        let core = match (service, followed) {
-            (Some(service), Some((console, rom))) => service.wrap(core, console, Some(rom)),
-            _ => core,
-        };
+        let ach = self.app.achievements();
+        let core = ach.wrap(core, &loaded.cart, named, loaded.player);
         let emu = match loaded.player.filter(|_| loaded.platform == Platform::Gba) {
             Some(p) => EmuHandle::spawn_linked(core, rom, ring, sav, resume, p),
             None => EmuHandle::spawn(core, rom, ring, sav, resume),

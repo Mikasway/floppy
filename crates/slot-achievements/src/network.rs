@@ -16,6 +16,10 @@ const VERSION: &str = "12.5.0";
 pub(crate) struct Load {
     pub generation: u64,
     pub path: PathBuf,
+    /// The file of a game made away from the card, which `path` only names.
+    pub made: Option<PathBuf>,
+    /// The hash of that file, from the evaluator: nothing else is ever hashed for it.
+    pub hash: Option<String>,
     pub console: u32,
 }
 
@@ -542,7 +546,10 @@ pub(crate) fn run(
                 active = load.and_then(|load| {
                     // GBA identification is the MD5 of the complete uncompressed ROM.
                     // File I/O and hashing happen here, never on the emulator/UI threads.
-                    let hash = crate::library::hash(&dir, &load.path, load.console).ok()?;
+                    let hash = match load.hash {
+                        Some(hash) => hash,
+                        None => crate::library::hash(&dir, &load.path, load.console).ok()?,
+                    };
                     let mut game = Active {
                         generation: load.generation,
                         hash,
@@ -633,7 +640,8 @@ pub(crate) fn run(
             }
             crate::log("new unlock: sending it now");
         }
-        if rescanned.elapsed() >= Duration::from_secs(300) {
+        let made = active.is_none() && status.made.swap(false, std::sync::atomic::Ordering::AcqRel);
+        if made || rescanned.elapsed() >= Duration::from_secs(300) {
             library = crate::library::pending(&root, &dir, now());
             library_total = library.len();
             library_failed = false;

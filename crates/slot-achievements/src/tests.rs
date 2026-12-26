@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use storage::{Achievement, Auth, Game};
 
+mod made;
+
 fn achievement(definition: &str) -> Achievement {
     Achievement {
         badge: "12345".into(),
