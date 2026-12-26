@@ -196,7 +196,8 @@ fn a_palette_picked_behind_the_menu_outlasts_the_menu() {
     });
 
     tap(&mut s, &mut now, Btn::Menu);
-    for btn in [Btn::Down, Btn::A, Btn::A] {
+    // Up to More, whose first lit row is Finished, then Settings and its Screen page.
+    for btn in [Btn::Up, Btn::Up, Btn::A, Btn::Down, Btn::A, Btn::A] {
         tap(&mut s, &mut now, btn);
     }
     for _ in 0..QuickRow::Palette.position(&s.app().in_game_hidden()) {

@@ -10,7 +10,7 @@ Put a `.txt` file in the `Guides/` folder for the system, named the same as the 
 
 ## Opening a guide
 
-Open the in-game menu and pick Guide. The row only shows up if the game has a guide.
+Open the in-game menu and pick More → Guide. The row is only an outline if the game has no guide.
 
 You can also set a Guide shortcut under Controls. This is unbound by default.
 

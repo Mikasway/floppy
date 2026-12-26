@@ -210,6 +210,25 @@ fn the_plate_is_drawn_only_over_the_switcher_and_only_while_the_offer_stands() {
     );
 }
 
+/// Through More, where the undos live, to `row`, and A on it.
+fn undo_from_the_menu(a: &mut slot::app::App, row: slot_ui::QuickRow, mut at: u64) {
+    for step in [slot_ui::QuickRow::More, row] {
+        common::reach(
+            a,
+            step,
+            |a| a.in_game_menu(),
+            |a| {
+                a.apply_at(Action::GbaDown(Btn::Down), at);
+                a.apply_at(Action::GbaUp(Btn::Down), at + 50);
+                at += 100;
+            },
+        );
+        a.apply_at(Action::GbaDown(Btn::A), at);
+        a.apply_at(Action::GbaUp(Btn::A), at + 50);
+        at += 100;
+    }
+}
+
 #[test]
 fn undo_load_in_the_menu_returns_the_emulator_to_the_prior_state() {
     let d = tmp_root_with_carts(&["Emerald"]);
@@ -223,18 +242,7 @@ fn undo_load_in_the_menu_returns_the_emulator_to_the_prior_state() {
     let before = core.bytes();
     a.apply_at(Action::LoadState, 1_000);
     a.apply_at(Action::QuickMenu, 1_100);
-    let mut at = 1_200;
-    common::reach(
-        &mut a,
-        slot_ui::QuickRow::UndoLoad,
-        |a| a.in_game_menu(),
-        |a| {
-            a.apply_at(Action::GbaDown(Btn::Down), at);
-            a.apply_at(Action::GbaUp(Btn::Down), at + 50);
-            at += 100;
-        },
-    );
-    a.apply_at(Action::GbaDown(Btn::A), at);
+    undo_from_the_menu(&mut a, slot_ui::QuickRow::UndoLoad, 1_200);
     assert_eq!(core.bytes(), before);
 }
 
@@ -255,23 +263,12 @@ fn every_undo_says_what_was_undone() {
             core.run_frame();
             a.apply_at(Action::SaveState, 500);
             a.apply_at(action, 1_000);
-            let mut at = 1_200;
             if from_the_menu {
                 a.apply_at(Action::QuickMenu, 1_100);
-                common::reach(
-                    &mut a,
-                    row,
-                    |a| a.in_game_menu(),
-                    |a| {
-                        a.apply_at(Action::GbaDown(Btn::Down), at);
-                        a.apply_at(Action::GbaUp(Btn::Down), at + 50);
-                        at += 100;
-                    },
-                );
-                a.apply_at(Action::GbaDown(Btn::A), at);
+                undo_from_the_menu(&mut a, row, 1_200);
             } else {
                 a.apply_at(Action::Polaroids, 1_100);
-                a.apply_at(Action::GbaDown(Btn::X), at);
+                a.apply_at(Action::GbaDown(Btn::X), 1_200);
             }
             assert_eq!(a.toast(), Some(said), "{row:?}, from the menu: {from_the_menu}");
         }

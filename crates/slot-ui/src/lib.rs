@@ -38,6 +38,8 @@ mod guide;
 mod hud;
 mod icon;
 mod keyboard;
+mod hollow;
+pub use hollow::quick_hollow_face;
 mod label_anchor;
 mod label_shape;
 pub use label_shape::forget_label_dims;
