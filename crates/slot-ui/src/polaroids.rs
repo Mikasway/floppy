@@ -34,7 +34,16 @@ pub struct PhotoFace {
 }
 
 pub fn photo_face(entry: &StateEntry) -> PhotoFace {
-    let rgba = art::cover(&entry.thumb, PHOTO_W, PHOTO_H).unwrap_or_else(|| {
+    face_of(art::cover(&entry.thumb, PHOTO_W, PHOTO_H))
+}
+
+/// The photo of a state that is not on the card yet.
+pub fn photo_face_of(png: &[u8]) -> PhotoFace {
+    face_of(art::cover_bytes(png, PHOTO_W, PHOTO_H))
+}
+
+fn face_of(cover: Option<Vec<u8>>) -> PhotoFace {
+    let rgba = cover.unwrap_or_else(|| {
         std::iter::repeat_n(
             [BLANK[0], BLANK[1], BLANK[2], 255],
             (PHOTO_W * PHOTO_H) as usize,

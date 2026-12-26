@@ -12,7 +12,7 @@ use slot_ui::{
     badge_face, bare_board_face, bezel_face, cart_shadow, chip_face, chip_face_text,
     chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
     footer_ink, game_bezel_face, gb_cart_shadow, icon_face, link_button_legends,
-    menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
+    menu_detail_face, menu_face, padded, prompt_legends, quick_description_face,
     quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_name_pointer_face, quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
@@ -1962,7 +1962,7 @@ fn sync_switcher(app: &mut App, compositor: &mut Compositor, texes: Faces, state
     if !state.open {
         state.open = true;
         state.titled = None;
-        let faces: Vec<_> = app.polaroid_entries().iter().map(photo_face).collect();
+        let faces = app.polaroid_photos();
         let ids = faces
             .iter()
             .enumerate()

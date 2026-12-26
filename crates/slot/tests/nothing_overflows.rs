@@ -1499,7 +1499,7 @@ fn the_booklet_keeps_to_the_screen() {
     });
 }
 
-/// The band of the alarm, whatever it names, and the line of a sync that waits: whole, at their
+/// The band of the alarm, whatever it names, and the lines of a sync and of a state that wait: whole, at their
 /// own size, on the screen and clear of the slot.
 #[test]
 fn what_the_card_refused_keeps_to_the_screen() {
@@ -1548,10 +1548,12 @@ fn what_the_card_refused_keeps_to_the_screen() {
                 }
             }
         }
-        let waits = slot_ui::Toast::SyncWaits;
-        measure("sync".into(), waits, slot_ui::toast_face(waits), None);
-        if look.lang == Lang::Fr && tr(&waits.text()) == waits.text() {
-            wrong.push("still in English".into());
+        use slot_ui::Toast::{OldestStateLost, StateLoadedNoWayBack, StateWaits, SyncWaits};
+        for said in [SyncWaits, StateWaits, OldestStateLost, StateLoadedNoWayBack] {
+            measure(format!("{said:?}"), said, slot_ui::toast_face(said), None);
+            if look.lang == Lang::Fr && tr(&said.text()) == said.text() {
+                wrong.push(format!("{said:?}: still in English"));
+            }
         }
         a.finish_writes();
         wrong

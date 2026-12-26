@@ -60,14 +60,19 @@ impl StateRing {
             if !is_stamp(stamp) {
                 continue;
             }
-            entries.push(StateEntry {
-                thumb: self.path(stamp, THUMB_EXT),
-                state: self.path(stamp, STATE_EXT),
-                stamp: stamp.to_string(),
-            });
+            entries.push(self.entry(stamp));
         }
         entries.sort_by(|a, b| b.stamp.cmp(&a.stamp));
         Ok(entries)
+    }
+
+    /// Where the state of that date is, or would be.
+    pub fn entry(&self, stamp: &str) -> StateEntry {
+        StateEntry {
+            thumb: self.path(stamp, THUMB_EXT),
+            state: self.path(stamp, STATE_EXT),
+            stamp: stamp.to_string(),
+        }
     }
 
     pub fn read(&self, stamp: &str) -> std::io::Result<(Vec<u8>, Vec<u8>)> {

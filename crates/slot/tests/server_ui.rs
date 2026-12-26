@@ -1537,6 +1537,46 @@ fn a_bag_is_made_once_the_card_took_the_save_it_refused() {
     assert_eq!(slot_store::read_slot_state(d.path()).cart, None);
 }
 
+/// A bag would leave without it, and it would land over what one brings.
+#[test]
+fn a_quick_state_the_card_refuses_holds_the_bag_back() {
+    let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
+    let mut a = common::app_playing_in(d.path(), "Emerald");
+    let states = d.path().join("States/GBA/mgba/Emerald");
+    let _ = std::fs::remove_dir_all(&states);
+    std::fs::create_dir_all(states.parent().unwrap()).unwrap();
+    std::fs::write(&states, b"").unwrap();
+    a.apply(Action::SaveState);
+    assert!(!a.held_states().is_empty(), "setup");
+    a.apply(Action::Eject);
+    until(&mut a, |a| {
+        a.update(1.0 / 60.0);
+        matches!(a.phase(), Phase::Shelf)
+    });
+    // Its resume state was refused too, for the same reason: it has a shelter, and may go.
+    a.settle_saves();
+    std::fs::remove_file(&states).unwrap();
+    a.held_saves().retry(a.card_writes());
+    assert!(a.held_saves().is_empty() && !a.held_states().is_empty(), "setup");
+    std::fs::rename(&states, d.path().join("aside")).unwrap();
+    std::fs::write(&states, b"").unwrap();
+    common::connect(&mut a);
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let answer = ask(&mut a, "GET /api/bag", b"");
+    assert!(answer.contains("\"save_waiting\""), "{answer}");
+    std::fs::remove_file(&states).unwrap();
+    std::fs::rename(d.path().join("aside"), &states).unwrap();
+    until(&mut a, |a| {
+        a.update(1.0 / 60.0);
+        a.held_states().is_empty()
+    });
+    let t = a.now();
+    a.tick_ms(t + 16);
+    let answer = ask(&mut a, "GET /api/bag", b"");
+    assert!(!answer.contains("\"save_waiting\""), "{answer}");
+}
+
 fn solid_png(path: &std::path::Path, w: u32, h: u32, rgb: [u8; 3]) {
     let file = std::fs::File::create(path).unwrap();
     let mut e = png::Encoder::new(std::io::BufWriter::new(file), w, h);

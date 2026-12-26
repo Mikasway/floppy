@@ -42,10 +42,13 @@ fn the_link_ending_says_who_ended_it() {
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
     assert_eq!(
-        all[..70],
+        all[..73],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
+            Toast::StateLoadedNoWayBack,
+            Toast::StateWaits,
+            Toast::OldestStateLost,
             Toast::GameReset,
             Toast::ShotCaptured,
             Toast::ShotFailed,

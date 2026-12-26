@@ -20,6 +20,7 @@
 - Read a game's booklet: put its pages as pictures in a folder named after the game, `Guides/<system>/<game>/`, then MENU → More → Booklet. Pages turn, zoom and pan, and each booklet reopens where you left it. Booklet in Settings → System opens it from the shelf, for every game, PSP and ports included.
 - Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. For PSP, ports and Neo Geo, all the files of a save are kept and put back together. Not for PSP games in `.chd`.
 - When the card refuses the saves of more than one game, the red alarm now names each of them in turn. It also says when the card has been taken out, even on the shelf, and Sync Now says that it is waiting for the card instead of that the sync failed.
+- A save state the card refuses is no longer lost: slot keeps up to three in memory, tries again every 10 seconds and says when it's saved. You can already load it, undo it or see it in the album, and the red alarm names it until then. Small settings the card refused are written again too, and a load says so when the moment before it couldn't be kept.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

@@ -11,6 +11,12 @@ use crate::{CartFace, QuickRow};
 pub enum Toast {
     StateSaved,
     StateLoaded,
+    /// The moment before that load could not be kept.
+    StateLoadedNoWayBack,
+    /// The card would not take it: it is tried again.
+    StateWaits,
+    /// One more waits for the card, and the oldest of them was let go.
+    OldestStateLost,
     GameReset,
     ShotCaptured,
     ShotFailed,
@@ -84,9 +90,12 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 70] = [
+    const FIXED: [Toast; 73] = [
         Toast::StateSaved,
         Toast::StateLoaded,
+        Toast::StateLoadedNoWayBack,
+        Toast::StateWaits,
+        Toast::OldestStateLost,
         Toast::GameReset,
         Toast::ShotCaptured,
         Toast::ShotFailed,
@@ -255,6 +264,9 @@ impl Toast {
         match self {
             Toast::StateSaved => "State Saved",
             Toast::StateLoaded => "State Loaded",
+            Toast::StateLoadedNoWayBack => "Loaded, no way back kept",
+            Toast::StateWaits => "State not saved yet",
+            Toast::OldestStateLost => "Oldest state lost",
             Toast::GameReset => "Game Reset",
             Toast::ShotCaptured => "Screenshot Captured",
             Toast::ShotFailed => "Screenshot Failed",
