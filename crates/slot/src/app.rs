@@ -876,6 +876,7 @@ pub struct App {
     clock_legends: Option<[[(TexId, u32); 5]; 2]>,
     clock_title: Option<(TexId, u32, u32)>,
     quick_menu_faces: Option<QuickMenuFaces>,
+    hollow_faces: Vec<(QuickRow, (TexId, u32, u32))>,
     quick_clock_faces: Option<[(TexId, u32, u32); 2]>,
     quick_wallpaper_faces: Option<[(TexId, u32, u32); 2]>,
     quick_network_faces: Option<[(TexId, u32, u32); 2]>,
@@ -1098,6 +1099,8 @@ pub struct App {
     last_shot: Option<i64>,
     shot_listing: Option<std::sync::mpsc::Receiver<Vec<ShotEntry>>>,
     has_states: bool,
+    /// The ring holds a state: [`App::has_states`] without the moment kept before a load.
+    has_saves: bool,
     has_shots: bool,
     shot_viewer: Option<ShotViewer>,
     delete_shot_faces: Vec<(TexId, u32, u32)>,
@@ -1319,6 +1322,7 @@ impl App {
             last_shot: None,
             shot_listing: None,
             has_states: false,
+            has_saves: false,
             has_shots: false,
             shot_viewer: None,
             delete_shot_faces: Vec::new(),
@@ -1461,6 +1465,7 @@ impl App {
             clock_legends: None,
             clock_title: None,
             quick_menu_faces: None,
+            hollow_faces: Vec::new(),
             quick_clock_faces: None,
             quick_wallpaper_faces: None,
             quick_network_faces: None,
@@ -2739,17 +2744,8 @@ impl App {
         if !self.left_stick {
             hidden.push(QuickRow::LeftStick);
         }
-        if !self.has_states || self.link_active() {
-            hidden.push(QuickRow::States);
-        }
         if !self.has_shots || self.link_active() {
             hidden.push(QuickRow::Screenshots);
-        }
-        if !self.has_guide || self.link_active() {
-            hidden.push(QuickRow::Guide);
-        }
-        if !self.has_cheats || self.link_active() {
-            hidden.push(QuickRow::Cheats);
         }
         if self.link_active() || !self.seated_cart().is_some_and(|c| self.ach.has(&c.rom)) {
             hidden.push(QuickRow::Achievements);
@@ -2770,7 +2766,33 @@ impl App {
         hidden
     }
 
+    /// The rows in their place that cannot be used right now ([`crate::in_game_rows`]).
+    pub fn in_game_off(&self) -> Vec<QuickRow> {
+        crate::in_game_rows::off(&crate::in_game_rows::Can {
+            save: self.snapshot.as_ref().is_some_and(|s| s.resume_trusted()),
+            load: self.has_saves,
+            states: self.has_states,
+            guide: self.has_guide,
+            cheats: self.has_cheats,
+            linked: self.link_active(),
+        })
+    }
+
+    /// The rows the cursor never stops on: the hidden ones and those that are off.
+    pub fn in_game_skipped(&self) -> Vec<QuickRow> {
+        [self.in_game_hidden(), self.in_game_off()].concat()
+    }
+
+    /// The first row of `row`'s page the cursor may stop on by itself. Never the undo of a save:
+    /// it deletes the state just made, for good, and a second press on A would do it.
+    fn first_lit(&self, row: QuickRow) -> QuickRow {
+        let mut skipped = self.in_game_skipped();
+        skipped.push(QuickRow::UndoSave);
+        row.shown(&skipped).first().copied().unwrap_or(row)
+    }
+
     fn refresh_albums(&mut self) {
+        self.has_saves = !self.entries().is_empty();
         self.has_states = !self.album_entries().is_empty();
         let removing = self.shot_writer.removing();
         self.has_shots = self.shot_dir().is_some_and(|s| s.any(&removing));
@@ -3071,6 +3093,9 @@ impl App {
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Settings
+            | QuickRow::Save
+            | QuickRow::Load
+            | QuickRow::More
             | QuickRow::ExitGame
             | QuickRow::PlayScreen
             | QuickRow::PlayGameplay
@@ -3158,6 +3183,11 @@ impl App {
 
     pub fn set_quick_menu_faces(&mut self, faces: QuickMenuFaces) {
         self.quick_menu_faces = Some(faces);
+    }
+
+    /// The word of each row of [`QuickRow::CAN_BE_OFF`] while it is off.
+    pub fn set_hollow_faces(&mut self, faces: Vec<(QuickRow, (TexId, u32, u32))>) {
+        self.hollow_faces = faces;
     }
 
     pub fn set_quick_clock_faces(&mut self, dim: (TexId, u32, u32), lit: (TexId, u32, u32)) {
@@ -7341,8 +7371,8 @@ impl App {
     }
 
     fn in_game_menu_input(&mut self, row: QuickRow, action: Action) {
-        let hidden = self.in_game_hidden();
-        let hidden = &hidden[..];
+        let skipped = self.in_game_skipped();
+        let skipped = &skipped[..];
         if row.binds() {
             match action {
                 Action::GbaDown(Btn::A) => return self.start_capture(row),
@@ -7356,8 +7386,8 @@ impl App {
             }
         }
         self.in_game_menu = match action {
-            Action::GbaDown(Btn::Up) => Some(row.up(hidden)),
-            Action::GbaDown(Btn::Down) => Some(row.down(hidden)),
+            Action::GbaDown(Btn::Up) => Some(row.up(skipped)),
+            Action::GbaDown(Btn::Down) => Some(row.down(skipped)),
             Action::GbaDown(Btn::Left) => return self.change_setting(row, false),
             Action::GbaDown(Btn::Right) => return self.change_setting(row, true),
             Action::GbaDown(Btn::A) => return self.open_in_game_row(row),
@@ -7377,6 +7407,14 @@ impl App {
                 }
             }
             QuickRow::Resume => self.in_game_menu = None,
+            QuickRow::Save => {
+                self.in_game_menu = None;
+                self.save_state();
+            }
+            QuickRow::Load => {
+                self.in_game_menu = None;
+                self.load_newest();
+            }
             QuickRow::UndoSave | QuickRow::UndoLoad | QuickRow::UndoReset => {
                 self.in_game_menu = None;
                 self.undo(self.now());
@@ -7390,8 +7428,7 @@ impl App {
             QuickRow::ExitGame => self.eject(),
             _ => {
                 if let Some(child) = row.child() {
-                    let first = child.shown(&self.in_game_hidden()).first().copied();
-                    self.in_game_menu = Some(first.unwrap_or(child));
+                    self.in_game_menu = Some(self.first_lit(child));
                 }
             }
         }
@@ -7631,6 +7668,9 @@ impl App {
             | QuickRow::Screenshots
             | QuickRow::Guide
             | QuickRow::Settings
+            | QuickRow::Save
+            | QuickRow::Load
+            | QuickRow::More
             | QuickRow::ExitGame
             | QuickRow::PlayScreen
             | QuickRow::PlayGameplay
@@ -8003,6 +8043,9 @@ impl App {
             | QuickRow::Screenshots
             | QuickRow::Guide
             | QuickRow::Settings
+            | QuickRow::Save
+            | QuickRow::Load
+            | QuickRow::More
             | QuickRow::ExitGame
             | QuickRow::PlayScreen
             | QuickRow::PlayGameplay
@@ -8891,11 +8934,11 @@ impl App {
         if let Some(p) = &mut self.polaroids {
             p.set_undo(offer);
         }
-        if let Some(row @ (QuickRow::UndoSave | QuickRow::UndoLoad | QuickRow::UndoReset)) =
-            self.in_game_menu
-        {
-            if self.in_game_hidden().contains(&row) {
-                self.in_game_menu = Some(QuickRow::Resume);
+        // A row can leave, or go off, under the cursor: an undo that expires, a link that starts.
+        if let Some(row) = self.in_game_menu {
+            let pages = [&QuickRow::PLAY[..], &QuickRow::MORE];
+            if pages.contains(&row.page()) && self.in_game_skipped().contains(&row) {
+                self.in_game_menu = Some(self.first_lit(row));
             }
         }
         if self.doze_expired() {
@@ -9806,6 +9849,7 @@ impl App {
                 QuickMenu {
                     row: *row,
                     hidden: &self.hidden_rows(),
+                    off: &[],
                     bound: Some(&self.bound_faces()),
                     description: self.description(*row),
                     values: QuickRow::ALL.map(|r| self.quick_value(r)),
@@ -10060,12 +10104,16 @@ impl App {
             (self.in_game_menu_shown(), &self.phase, self.screen >= 1.0)
         {
             let hidden = self.in_game_hidden();
+            let mut hollow = self.hollow_faces.clone();
+            let off = self.in_game_off();
+            hollow.retain(|(r, _)| off.contains(r));
             let bound = self.bound_faces();
             QuickMenu {
                 row,
                 bound: Some(&bound),
                 description: self.description(row),
                 hidden: &hidden,
+                off: &hollow,
                 values: QuickRow::ALL.map(|r| self.quick_value(r)),
                 clock: None,
                 wallpaper: None,
@@ -10373,7 +10421,11 @@ impl App {
             false => back,
         };
         self.draw_side_legend(left, false, y, out);
-        let right = if row.opens() { open } else { change };
+        let right = match (row.acts(), self.clock_legends) {
+            (true, Some(clock)) => clock[self.light() as usize][0],
+            _ if row.opens() => open,
+            _ => change,
+        };
         self.draw_side_legend(right, true, y, out);
     }
 
@@ -16692,9 +16744,8 @@ impl App {
         self.delete_prompt = false;
         self.phase = Phase::Playing { cart };
         if std::mem::take(&mut self.states_from_menu) {
-            let hidden = self.in_game_hidden();
-            self.in_game_menu = Some(match hidden.contains(&row) {
-                true => row.shown(&hidden)[0],
+            self.in_game_menu = Some(match self.in_game_skipped().contains(&row) {
+                true => self.first_lit(row),
                 false => row,
             });
         }
@@ -17067,9 +17118,9 @@ impl App {
         let removing = self.shot_writer.removing();
         if !self.shot_dir().is_some_and(|s| s.any(&removing)) {
             self.has_shots = false;
-            let hidden = self.in_game_hidden();
-            if let Some(row) = self.in_game_menu.filter(|r| hidden.contains(r)) {
-                self.in_game_menu = Some(row.shown(&hidden)[0]);
+            let skipped = self.in_game_skipped();
+            if let Some(row) = self.in_game_menu.filter(|r| skipped.contains(r)) {
+                self.in_game_menu = Some(self.first_lit(row));
             }
             return self.refuse();
         }
@@ -17205,6 +17256,7 @@ impl App {
             Ok(bytes) => bytes,
             Err(e) => {
                 eprintln!("slot: load: {e}");
+                self.refuse();
                 return false;
             }
         };
@@ -17294,7 +17346,7 @@ impl App {
         }
         let Some(state) = snapshot.state() else {
             eprintln!("slot: save: the core gave up no state");
-            return;
+            return self.refuse();
         };
         // Asked again: the host's game may have come in while the state was taken.
         if !snapshot.resume_trusted() {
@@ -17314,9 +17366,10 @@ impl App {
         self.card_writes.wrote("save state", &pushed);
         if let Err(e) = pushed {
             eprintln!("slot: save: {e}");
-            return;
+            return self.refuse();
         }
         self.has_states = true;
+        self.has_saves = true;
         self.hud.toast(Toast::StateSaved, self.now());
         self.pending = Some((PendingUndo::Save { stamp, evicted }, self.now()));
     }

@@ -6,7 +6,7 @@ You can take a screenshot by pressing <kbd>SELECT</kbd> + <kbd>X</kbd> while you
 
 ## The gallery
 
-Tap <kbd>MENU</kbd> in game and pick Screenshots. It shows the screenshots for the game you're playing, three across,
+Tap <kbd>MENU</kbd> in game and pick More → Screenshots. It shows the screenshots for the game you're playing, three across,
 newest first.
 
 The row only shows up once you've taken one.

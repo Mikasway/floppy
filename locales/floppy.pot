@@ -414,7 +414,7 @@ msgstr ""
 msgid "Finished Games"
 msgstr ""
 
-msgid "Exit Game"
+msgid "Eject"
 msgstr ""
 
 msgid "Expired"
@@ -643,6 +643,9 @@ msgid "Lost the connection"
 msgstr ""
 
 msgid "Mix"
+msgstr ""
+
+msgid "More"
 msgstr ""
 
 msgid "Multi-file ROMs are not supported"
@@ -877,6 +880,9 @@ msgid "SP Screen"
 msgstr ""
 
 msgid "SETUP"
+msgstr ""
+
+msgid "Save"
 msgstr ""
 
 msgid "Scale"

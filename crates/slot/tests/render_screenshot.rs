@@ -182,11 +182,16 @@ fn a_shot_is_the_screen_without_the_toast_or_the_tint(window: (u32, u32), name: 
 
     tap(&mut f, &mut input, Btn::Menu);
     run_for(&mut f, &mut c, &mut input, window, 0.5);
-    for _ in 0..6 {
-        if f.app().in_game_menu() == Some(QuickRow::Screenshots) {
-            break;
+    for step in [QuickRow::More, QuickRow::Screenshots] {
+        for _ in 0..10 {
+            if f.app().in_game_menu() == Some(step) {
+                break;
+            }
+            tap(&mut f, &mut input, Btn::Down);
         }
-        tap(&mut f, &mut input, Btn::Down);
+        if step == QuickRow::More {
+            tap(&mut f, &mut input, Btn::A);
+        }
     }
     assert_eq!(f.app().in_game_menu(), Some(QuickRow::Screenshots));
     tap(&mut f, &mut input, Btn::A);

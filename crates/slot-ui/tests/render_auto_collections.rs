@@ -249,6 +249,7 @@ fn render_shelf_menu() {
         QuickMenu {
             row,
             hidden: &[],
+            off: &[],
             values,
             clock: None,
             wallpaper: Some(wallpaper),

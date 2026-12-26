@@ -414,8 +414,8 @@ msgstr "Cheats ajoutés"
 msgid "Finished Games"
 msgstr "Jeux terminés"
 
-msgid "Exit Game"
-msgstr "Quitter le jeu"
+msgid "Eject"
+msgstr "Éjecter"
 
 msgid "Expired"
 msgstr "Expiré"
@@ -644,6 +644,9 @@ msgstr "Connexion perdue"
 
 msgid "Mix"
 msgstr "Mélange"
+
+msgid "More"
+msgstr "Plus"
 
 msgid "Multi-file ROMs are not supported"
 msgstr "ROM multi-fichiers non prises en charge"
@@ -878,6 +881,9 @@ msgstr "Écran SP"
 
 msgid "SETUP"
 msgstr "À RÉGLER"
+
+msgid "Save"
+msgstr "Sauvegarder"
 
 msgid "Scale"
 msgstr "Échelle"

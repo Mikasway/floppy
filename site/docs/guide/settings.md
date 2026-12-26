@@ -109,6 +109,6 @@ All three need Wi-Fi.
 
 ## The in-game menu
 
-Tap <kbd>MENU</kbd> while playing for Resume, States, Screenshots, Settings and Exit Game.
+Tap <kbd>MENU</kbd> while playing for Resume, Save, Load, More and Eject. Settings is in More. See [Playing Games](playing.md#the-in-game-menu).
 
 Settings while in-game has the Screen and Gameplay pages for the system you're playing, and the In-Game controls. Shortcuts and shelf keys can only be customized from settings accessed from the shelf.

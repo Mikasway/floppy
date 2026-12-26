@@ -236,6 +236,7 @@ impl Book {
         QuickMenu {
             row,
             hidden,
+            off: &[],
             values: QuickRow::ALL.map(|r| Some(turn(r)).filter(|_| !bare && r.child().is_none())),
             clock: word(QuickRow::DateTime),
             wallpaper: word(QuickRow::Wallpaper),

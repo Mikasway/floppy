@@ -263,7 +263,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 - **Nintendo DS** : uniquement dans le build RG DS+ (option de compilation `nds`), pas dans le paquet
   H700. DSperate est le cœur par défaut ; un jeu qui a déjà des états melonDS reste sur melonDS. Si le
   `.so` d'un des deux cœurs manque sur la carte, Floppy ouvre le jeu sur l'autre.
-- **PlayStation** : changement de disque (`.m3u`, menu en jeu > Disque), sticks analogiques
+- **PlayStation** : changement de disque (`.m3u`, menu en jeu > Plus > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
@@ -300,7 +300,7 @@ serveur de libretro ne répond pas.
 *Récupérer les images* télécharge aussi les cheats de chaque jeu qui n'en a pas encore, depuis la
 base de libretro (les fichiers `.cht` de RetroArch), dans `Cheats/<CONSOLE>/<nom du jeu>.cht`.
 L'écran de fin dit combien de jeux ont reçu leurs cheats.
-En jeu, **Menu > Cheats** liste les codes du jeu : A (ou Gauche / Droite) active ou coupe le code
+En jeu, **Menu > Plus > Cheats** liste les codes du jeu : A (ou Gauche / Droite) active ou coupe le code
 sélectionné, L1 / R1 sautent d'une page, B revient au menu. Le choix est gardé dans le fichier et
 les cheats actifs reviennent au prochain lancement du jeu.
 
