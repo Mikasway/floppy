@@ -1,5 +1,5 @@
-//! The screenshots under a message, « Screenshot Captured » when they are opened right after one:
-//! it takes the place of the title, in the grid and full screen, in both styles, both languages and
+//! The screenshots under a message, « Screenshot Failed » when the card refused one just before they
+//! were opened: it takes the place of the title, in the grid and full screen, in both styles, both languages and
 //! at each width. `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
@@ -50,6 +50,9 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, pixel);
+    // Cut short, so that it is never written: it is told at the next tick, in the screenshots. The
+    // next ones are, so the alarm of the card is off.
+    a.shot_taken(640, 480, Vec::new());
     for x in [120, 260, 400, 540] {
         a.shot_taken(640, 480, scene(x));
     }
@@ -59,6 +62,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         reach(&mut a, row, |a| a.in_game_menu(), |a| press(a, Btn::Down));
         press(&mut a, Btn::A);
     }
+    assert_eq!(a.toast(), None, "{what}: said before they were opened");
+    a.tick_ms(a.now());
     // They are listed on a thread of their own.
     for _ in 0..2000 {
         if a.shot_viewer().is_some_and(|v| !v.is_empty()) {
@@ -86,7 +91,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let (count, w, _) = up(&mut r, word_face("1/4"));
     a.set_shot_count_face(Some((count, w)));
     let faces = Toast::all().into_iter().map(|t| match t {
-        Toast::ShotCaptured => {
+        Toast::ShotFailed => {
             let f = toast_face(t);
             r.tex(f.w, f.h, f.rgba)
         }
@@ -108,11 +113,11 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     // Past its fade in: the message as it stands. The pixel one is a frame clear of the clock, the
     // normal one goes across the plate.
     a.tick_ms(a.now() + 600);
-    assert_eq!((a.toast(), mode(&a)), (Some(Toast::ShotCaptured), Some(ShotMode::Grid)), "{what}");
+    assert_eq!((a.toast(), mode(&a)), (Some(Toast::ShotFailed), Some(ShotMode::Grid)), "{what}");
     assert_eq!(look(&a, "1-grid-said"), (false, pixel), "{what}: read through the message");
     press(&mut a, Btn::A);
     a.set_shot_face(Some((photo, 640, 480)));
-    assert_eq!((a.toast(), mode(&a)), (Some(Toast::ShotCaptured), Some(ShotMode::Full)), "{what}");
+    assert_eq!((a.toast(), mode(&a)), (Some(Toast::ShotFailed), Some(ShotMode::Full)), "{what}");
     assert_eq!(look(&a, "2-full-said"), (false, pixel), "{what}: read through the message");
     a.tick_ms(a.now() + 10_000);
     assert_eq!(a.toast(), None, "{what}");
