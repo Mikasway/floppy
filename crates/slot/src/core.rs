@@ -174,12 +174,12 @@ fn open_named(
     } else {
         root::saves_dir(root)
     };
-    // melonDS writes its own `<save dir>/<game>.sav` (its retro_init copies the save directory
-    // into a buffer its retro_load_game builds the `.sav` path from): Saves/NDS, where Floppy
-    // keeps every NDS .sav.
+    // melonDS keeps its own `<save dir>/<game>.sav` (its retro_init copies the save directory
+    // into a buffer its retro_load_game builds the `.sav` path from): off the card, slot puts the
+    // save there and takes it back.
     #[cfg(feature = "nds")]
     let saves = match core {
-        Core::MelonDs => root::saves_dir(root).join(Platform::Nds.dir_name()),
+        Core::MelonDs => crate::file_save::dir(),
         _ => saves,
     };
     let neo_options = neo_geo_options(core, &bios);

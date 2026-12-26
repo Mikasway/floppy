@@ -1161,6 +1161,7 @@ impl Worker {
                 Err(e) => eprintln!("slot: {e}"),
             },
             Cmd::Load(state) => {
+                core.refresh_save();
                 let before = core.save_ram();
                 if let Err(e) = core.unserialize(&self.for_core(state)) {
                     eprintln!("slot: {e}");
@@ -1184,6 +1185,7 @@ impl Worker {
                 Err(e) => eprintln!("slot: refresh: {e}"),
             },
             Cmd::Sav(reply) => {
+                core.refresh_save();
                 let _ = reply.send(core.save_ram());
             }
             Cmd::Thumb(reply) => {

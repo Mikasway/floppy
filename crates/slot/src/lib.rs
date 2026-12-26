@@ -56,6 +56,8 @@ pub mod emu;
 pub mod face_builder;
 pub mod fetch_art;
 pub mod fetch_faces;
+#[cfg(feature = "nds")]
+pub mod file_save;
 pub mod frames;
 pub mod frontend;
 pub mod held_saves;
@@ -79,6 +81,8 @@ pub mod link_radio;
 pub mod link_save;
 pub mod link_screen;
 pub mod link_start;
+#[cfg(feature = "nds")]
+pub mod melonds_state;
 pub mod link_state;
 pub mod loading_mark;
 pub mod cheat_faces;

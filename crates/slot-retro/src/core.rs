@@ -123,6 +123,8 @@ pub trait RetroCore: Send {
     fn serialize(&mut self) -> Result<Vec<u8>, CoreError>;
     fn unserialize(&mut self, data: &[u8]) -> Result<(), CoreError>;
     fn save_ram(&self) -> Option<Vec<u8>>;
+    /// Before `save_ram`, for a core whose save has to be looked for.
+    fn refresh_save(&mut self) {}
     fn load_save_ram(&mut self, data: &[u8]) -> Result<(), CoreError>;
     fn av_info(&self) -> AvInfo;
     fn rumble(&self) -> Rumble {

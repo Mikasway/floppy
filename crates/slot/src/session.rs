@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -26,6 +28,8 @@ pub struct Session {
     root: PathBuf,
     app: App,
     emu: Option<EmuHandle>,
+    /// Raised by a core that keeps its save in a file, once the game saved.
+    saved: Arc<AtomicBool>,
     launches: u64,
     opening: Option<Opening>,
     sink: Box<dyn AudioSink>,
@@ -65,6 +69,7 @@ impl Session {
             app,
             root,
             emu: None,
+            saved: Arc::default(),
             launches: 0,
             opening: None,
             sink,
@@ -392,6 +397,9 @@ impl Session {
                 },
                 None => eprintln!("slot: link: a transport arrived with no core to run it"),
             }
+        }
+        if self.saved.load(Ordering::Acquire) && self.app.save_soon() {
+            self.saved.store(false, Ordering::Release);
         }
         let mut recoloured = false;
         if let Some(p) = self.app.take_gb_colors() {
@@ -782,6 +790,17 @@ impl Session {
             resume.flatten(),
         );
         let named = loaded.opened.named;
+        self.saved.store(false, Ordering::Release);
+        #[cfg(feature = "nds")]
+        let core = match self.app.core() == slot_store::Core::MelonDs && named {
+            true => Box::new(crate::file_save::FileSave::new(
+                core,
+                crate::file_save::dir(),
+                sav.clone(),
+                self.saved.clone(),
+            )),
+            false => core,
+        };
         let ach = self.app.achievements();
         let core = ach.wrap(core, &loaded.cart, named, loaded.player);
         let emu = match loaded.player.filter(|_| loaded.platform == Platform::Gba) {

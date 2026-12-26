@@ -17576,6 +17576,16 @@ impl App {
         named.or_else(|| self.card_out.then(|| (String::new(), crate::card_here::Away::Out.cause())))
     }
 
+    /// The game just saved: written at the next update rather than within the minute. False while
+    /// another write is under way, to be asked again.
+    pub fn save_soon(&mut self) -> bool {
+        if self.pending_save.as_ref().is_some_and(|h| !h.is_finished()) || self.seated().is_none() {
+            return false;
+        }
+        self.autosave_at = self.now();
+        true
+    }
+
     fn autosave(&mut self) {
         self.autosave_at = self.now() + self.autosave_ms();
         self.state_writer.flush();
@@ -18739,7 +18749,7 @@ impl App {
 }
 
 /// Where slot and `launch_frontend.sh` leave each other notes, until the console goes off.
-fn run_dir() -> PathBuf {
+pub(crate) fn run_dir() -> PathBuf {
     std::env::var_os("SLOT_RUN").map_or_else(|| PathBuf::from("/run"), PathBuf::from)
 }
 

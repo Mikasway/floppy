@@ -183,6 +183,9 @@ impl RetroCore for Tracked {
     fn save_ram(&self) -> Option<Vec<u8>> {
         self.core.save_ram()
     }
+    fn refresh_save(&mut self) {
+        self.core.refresh_save();
+    }
     fn load_save_ram(&mut self, data: &[u8]) -> Result<(), CoreError> {
         self.core.load_save_ram(data)
     }

@@ -21,9 +21,6 @@ pub enum Writer {
     Fbneo,
     /// A Famicom disk: what changed on it, as it closes. slot writes its cartridges' saves.
     Nestopia,
-    /// While the game runs, some seconds after it saved.
-    #[cfg(feature = "nds")]
-    MelonDs,
 }
 
 impl Writer {
@@ -40,8 +37,6 @@ impl Writer {
                 _ => None,
             },
             Platform::Nes if is("fds") => (core() == Core::Nestopia).then_some(Writer::Nestopia),
-            #[cfg(feature = "nds")]
-            Platform::Nds => (core() == Core::MelonDs).then_some(Writer::MelonDs),
             _ => None,
         }
     }
@@ -60,8 +55,6 @@ impl Writer {
             Writer::Port | Writer::Nestopia => saves,
             Writer::Geolith => saves.join(Platform::NeoGeo.dir_name()),
             Writer::Fbneo => saves.join("fbneo"),
-            #[cfg(feature = "nds")]
-            Writer::MelonDs => saves.join(Platform::Nds.dir_name()),
         }
     }
 
@@ -71,8 +64,6 @@ impl Writer {
             Writer::Geolith => &["nv", "srm", "mcr", "brm"],
             Writer::Fbneo => &["fs"],
             Writer::Nestopia => &["sav"],
-            #[cfg(feature = "nds")]
-            Writer::MelonDs => &["sav"],
         }
     }
 }
