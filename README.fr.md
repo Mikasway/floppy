@@ -432,7 +432,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 - ✅ **Reprendre un envoi coupé.** Un envoi depuis la page web repart là où il s’était arrêté, et la place libre est affichée.
 - 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris et les jeux terminés. *Reste :* les notes, les statuts et les collections.
-- 🔨 **Tes parties sur ton serveur RomM.** Les jeux arrivent de ton serveur, et tes sauvegardes y sont gardées.<br>*Déjà là :* la sauvegarde part après la partie et revient sur tes autres consoles, même pour un jeu déjà sur la carte. *Reste :* la PSP, les cartouches Neo Geo en `.neo` et les états.
+- 🔨 **Tes parties sur ton serveur RomM.** Les jeux arrivent de ton serveur, et tes sauvegardes y sont gardées.<br>*Déjà là :* la sauvegarde part après la partie et revient sur tes autres consoles, même pour un jeu déjà sur la carte, avec l’endroit où tu as quitté le jeu. *Reste :* la PSP et les cartouches Neo Geo en `.neo`.
 - 📝 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.
 - 📝 **Gérer tes jeux depuis le téléphone.** Noter, ranger et déplacer plusieurs jeux à la fois depuis la page web.
 - 📝 **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
@@ -801,7 +801,7 @@ Il faut BaseOS 1.6.0 ou plus récent. Les fichiers du jeu ne sont pas fournis av
 - **Menu en jeu.** Les cinq mêmes lignes sur toutes les consoles, sauf la PSP et les jeux PC : Reprendre, Sauvegarder,
   Charger, Plus et Éjecter.
 - **RomM.** La sauvegarde d’un jeu part sur ton serveur après la partie et revient sur tes autres consoles. Un
-  téléchargement coupé reprend là où il s’était arrêté. Ça marche aussi pour les disquettes Famicom et les jeux Neo Geo en `.zip`.
+  téléchargement coupé reprend là où il s’était arrêté. Ça marche aussi pour les disquettes Famicom et les jeux Neo Geo en `.zip`. L’endroit où tu as quitté un jeu voyage avec sa sauvegarde, entre consoles qui ont le même émulateur.
 
 ## Merci
 
