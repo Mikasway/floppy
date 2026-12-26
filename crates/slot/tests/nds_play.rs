@@ -69,9 +69,9 @@ fn a_ds_game_hides_fast_forward_and_rewind_and_gameplay_opens_on_turbo() {
         );
     }
     a.apply(slot_input::Action::QuickMenu);
-    for _ in 0..QuickRow::Settings.position(&a.in_game_hidden()) {
-        press(&mut a, Btn::Down);
-    }
+    common::reach(&mut a, QuickRow::More, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    press(&mut a, Btn::A);
+    common::reach(&mut a, QuickRow::Settings, |a| a.in_game_menu(), |a| press(a, Btn::Down));
     assert_eq!(a.in_game_menu(), Some(QuickRow::Settings));
     press(&mut a, Btn::A);
     common::reach(
@@ -120,9 +120,9 @@ fn the_in_game_overlay_row_picks_the_ds_overlay_and_leaves_the_gba_one() {
         "no Overlay row in a DS game"
     );
     a.apply(slot_input::Action::QuickMenu);
-    for _ in 0..QuickRow::Settings.position(&a.in_game_hidden()) {
-        press(&mut a, Btn::Down);
-    }
+    common::reach(&mut a, QuickRow::More, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    press(&mut a, Btn::A);
+    common::reach(&mut a, QuickRow::Settings, |a| a.in_game_menu(), |a| press(a, Btn::Down));
     press(&mut a, Btn::A);
     press(&mut a, Btn::A);
     for _ in 0..QuickRow::Overlay.position(&a.in_game_hidden()) {

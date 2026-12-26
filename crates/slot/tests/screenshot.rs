@@ -84,12 +84,10 @@ fn two_shots_in_one_second_are_two_files() {
 fn a_gallery_whose_shots_vanished_closes_and_hides_the_row() {
     let (d, mut a) = shots(2);
     a.apply(Action::QuickMenu);
-    for _ in 0..6 {
-        if a.in_game_menu() == Some(slot_ui::QuickRow::Screenshots) {
-            break;
-        }
-        press(&mut a, slot_input::Btn::Down);
-    }
+    let down = |a: &mut App| press(a, slot_input::Btn::Down);
+    common::reach(&mut a, slot_ui::QuickRow::More, |a| a.in_game_menu(), down);
+    press(&mut a, slot_input::Btn::A);
+    common::reach(&mut a, slot_ui::QuickRow::Screenshots, |a| a.in_game_menu(), down);
     assert_eq!(a.in_game_menu(), Some(slot_ui::QuickRow::Screenshots));
     for e in ShotDir::new(d.path(), Platform::Gba, "Emerald")
         .list()
@@ -108,8 +106,8 @@ fn a_gallery_whose_shots_vanished_closes_and_hides_the_row() {
         a.tick_ms(a.now() + 1);
     }
     assert!(matches!(a.phase(), slot::app::Phase::Playing { .. }));
-    let hidden = a.in_game_hidden();
-    assert!(hidden.contains(&slot_ui::QuickRow::Screenshots));
+    assert!(a.in_game_hidden().contains(&slot_ui::QuickRow::Screenshots));
+    let hidden = a.in_game_skipped();
     let row = a.in_game_menu().expect("the menu closed");
     assert!(!hidden.contains(&row), "the cursor sits on hidden {row:?}");
 }
@@ -130,12 +128,10 @@ fn two_shots() -> (tempfile::TempDir, App) {
 
 fn open_viewer(a: &mut App) {
     a.apply(Action::QuickMenu);
-    for _ in 0..6 {
-        if a.in_game_menu() == Some(slot_ui::QuickRow::Screenshots) {
-            break;
-        }
-        press(a, slot_input::Btn::Down);
-    }
+    let down = |a: &mut App| press(a, slot_input::Btn::Down);
+    common::reach(a, slot_ui::QuickRow::More, |a| a.in_game_menu(), down);
+    press(a, slot_input::Btn::A);
+    common::reach(a, slot_ui::QuickRow::Screenshots, |a| a.in_game_menu(), down);
     assert_eq!(a.in_game_menu(), Some(slot_ui::QuickRow::Screenshots));
     press(a, slot_input::Btn::A);
     assert!(a.shot_viewer().is_some(), "the viewer did not open");
@@ -313,8 +309,8 @@ fn deleting_the_last_shot_closes_and_hides_the_row() {
         .unwrap()
         .is_empty());
     assert!(matches!(a.phase(), slot::app::Phase::Playing { .. }));
-    let hidden = a.in_game_hidden();
-    assert!(hidden.contains(&slot_ui::QuickRow::Screenshots));
+    assert!(a.in_game_hidden().contains(&slot_ui::QuickRow::Screenshots));
+    let hidden = a.in_game_skipped();
     let row = a.in_game_menu().expect("the menu closed");
     assert!(!hidden.contains(&row), "the cursor sits on hidden {row:?}");
 }

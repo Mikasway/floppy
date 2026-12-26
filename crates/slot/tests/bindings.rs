@@ -34,10 +34,7 @@ fn in_game_at(a: &mut App, row: QuickRow) {
         if depth > 0 {
             press(a, Btn::A);
         }
-        let hidden = a.in_game_hidden();
-        for _ in 0..step.position(&hidden) {
-            press(a, Btn::Down);
-        }
+        common::reach(a, *step, |a| a.in_game_menu(), |a| press(a, Btn::Down));
     }
     assert_eq!(a.in_game_menu(), Some(row));
 }

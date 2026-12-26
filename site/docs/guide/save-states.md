@@ -14,7 +14,7 @@ Each game keeps up to 10 states. Saving an 11th throws out the oldest.
 
 ## The switcher
 
-Double tap <kbd>MENU</kbd> in game, or pick States from the in-game menu. Your states are laid out like a stack of polaroids from newest to oldest.
+Double tap <kbd>MENU</kbd> in game, or pick More → States from the in-game menu. Your states are laid out like a stack of polaroids from newest to oldest.
 
 | Button | Does |
 | --- | --- |
@@ -28,7 +28,7 @@ Deleting a state requires confirmation. If you are sure press <kbd>X</kbd> to de
 
 ## Undo
 
-Saved over a good moment? Loaded the wrong one? Open the menu and select `Undo Load` or `Undo Save` within 30 seconds.
+Saved over a good moment? Loaded the wrong one? Open the menu, pick More and select `Undo Load` or `Undo Save` within 30 seconds.
 
 - Undoing a save removes the state you just made, and brings back the one it pushed out if you were already at 10.
 - Undoing a load puts the game back the way it was before you loaded.

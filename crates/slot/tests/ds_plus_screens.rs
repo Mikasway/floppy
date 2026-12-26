@@ -624,9 +624,11 @@ mod rendered {
         let mut r = Rig::gba();
         r.play();
         r.open_menu();
-        let hidden = r.f.app().in_game_hidden();
-        for _ in 0..QuickRow::Settings.position(&hidden) {
-            r.tap(Btn::Down);
+        for step in [QuickRow::More, QuickRow::Settings] {
+            common::reach(&mut r, step, |r| r.f.app().in_game_menu(), |r| r.tap(Btn::Down));
+            if step == QuickRow::More {
+                r.tap(Btn::A);
+            }
         }
         r.tap(Btn::A);
         assert_eq!(r.f.app().in_game_menu(), Some(QuickRow::PlayScreen));

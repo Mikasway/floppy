@@ -23,13 +23,9 @@ fn with_guide(lines: usize) -> (tempfile::TempDir, App) {
 
 fn to_row(a: &mut App, row: QuickRow) {
     a.apply(Action::QuickMenu);
-    for _ in 0..10 {
-        if a.in_game_menu() == Some(row) {
-            return;
-        }
-        press(a, Btn::Down);
-    }
-    panic!("{row:?} never came up, at {:?}", a.in_game_menu());
+    common::reach(a, QuickRow::More, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+    press(a, Btn::A);
+    common::reach(a, row, |a| a.in_game_menu(), |a| press(a, Btn::Down));
 }
 
 fn top(a: &App) -> u32 {
@@ -37,11 +33,11 @@ fn top(a: &App) -> u32 {
 }
 
 #[test]
-fn a_game_with_no_guide_hides_the_row() {
+fn a_game_with_no_guide_has_the_row_off() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = app_playing_in(d.path(), "Emerald");
     a.apply(Action::QuickMenu);
-    assert!(a.in_game_hidden().contains(&QuickRow::Guide));
+    assert!(a.in_game_off().contains(&QuickRow::Guide));
 }
 
 #[test]
