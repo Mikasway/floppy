@@ -30,6 +30,7 @@ mod duplicates;
 mod library_check;
 mod m3u;
 mod neo_geo;
+mod notes;
 #[cfg(feature = "nds")]
 mod nds_header;
 pub mod overlay;
@@ -57,6 +58,7 @@ pub use cheats::{
 };
 pub use card_check::{check_card, CardCheck, CardReport, Fault, Problem};
 pub use duplicates::duplicates;
+pub use notes::{add_note, change_note, note_file, read_notes, NOTES_DIR, NOTES_MAX};
 pub use library_check::{check_game, launch_blockers, Blocker, BIOS_DIR};
 pub use neo_geo::{
     fbneo_cheat_ini, fbneo_neogeo_mode, geolith_region, geolith_system, neo_geo_bioses,

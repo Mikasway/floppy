@@ -6,7 +6,7 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
 use slot_store::{
-    listing, scan_platform, Cart, Core, Platform, StateRing, CARD_PHOTO_SUFFIX, CHEATS_DIR,
+    listing, scan_platform, Cart, Core, Platform, StateRing, CARD_PHOTO_SUFFIX, CHEATS_DIR, NOTES_DIR,
     SCREENSHOTS_DIR,
 };
 
@@ -444,7 +444,7 @@ fn companions(root: &Path, index: &Index, cart: &Cart) -> Result<Vec<PathBuf>, R
     if let Some(guide) = index.guide(&cart.stem) {
         out.push(at(root, &["Guides", tag, guide])?);
     }
-    for (folder, name) in named_files(root, cart) {
+    for (folder, _, name) in named_files(root, cart) {
         out.push(at(root, &[folder, tag, &name])?);
     }
     Ok(out)
@@ -454,18 +454,18 @@ fn game_of(cart: &Cart) -> Game<'_> {
     Game { platform: cart.platform, stem: &cart.stem }
 }
 
-/// The game's cheats and its card photo, as the card spells them. None when another file is a
+/// The game's cheats, its notes and its card photo, as the card spells them. None when another file is a
 /// game of that name too: it still uses them.
-fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, String)> {
+fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, &'static str, String)> {
     if game_of(cart).has_twin(root) {
         return Vec::new();
     }
     let (tag, stem) = (cart.platform.dir_name(), &cart.stem);
-    [(CHEATS_DIR, ".cht"), ("Labels", CARD_PHOTO_SUFFIX)]
+    [(CHEATS_DIR, ".cht"), (NOTES_DIR, ".txt"), ("Labels", CARD_PHOTO_SUFFIX)]
         .into_iter()
         .filter_map(|(folder, ending)| {
             let mut names = listing(&at(root, &[folder, tag]).ok()?);
-            Some((folder, names.remove(&format!("{stem}{ending}").to_lowercase())?))
+            Some((folder, ending, names.remove(&format!("{stem}{ending}").to_lowercase())?))
         })
         .collect()
 }
@@ -642,8 +642,7 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     if let Some(label) = label.filter(|name| !slot_store::is_card_photo(Path::new(name))) {
         plan_step(&mut plan, root, tag, &new_stem, "Labels", label)?;
     }
-    for (folder, old) in named_files(root, cart) {
-        let ending = if folder == CHEATS_DIR { ".cht" } else { CARD_PHOTO_SUFFIX };
+    for (folder, ending, old) in named_files(root, cart) {
         let new = format!("{new_stem}{ending}");
         card_name(&new)?;
         plan.push((at(root, &[folder, tag, &old])?, at(root, &[folder, tag, &new])?));

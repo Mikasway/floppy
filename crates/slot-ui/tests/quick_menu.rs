@@ -280,7 +280,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Save,
             QuickRow::Load,
             QuickRow::More,
-            QuickRow::CheckGames
+            QuickRow::CheckGames,
+            QuickRow::Notes
         ]
     );
     for page in [
@@ -497,6 +498,7 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::Finished,
             QuickRow::Settings,
             QuickRow::Guide,
+            QuickRow::Notes,
             QuickRow::Cheats,
             QuickRow::Disc,
             QuickRow::Screenshots,

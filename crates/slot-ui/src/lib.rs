@@ -39,6 +39,8 @@ mod hud;
 mod icon;
 mod keyboard;
 mod hollow;
+mod note_face;
+pub use note_face::{note_face, NOTE_WIDEST};
 pub use hollow::quick_hollow_face;
 mod label_anchor;
 mod label_shape;

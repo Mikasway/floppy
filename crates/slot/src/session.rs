@@ -220,6 +220,11 @@ impl Session {
         self.emu.as_ref().map_or(0, EmuHandle::published_count)
     }
 
+    /// The keys last handed to the core.
+    pub fn pad_sent(&self) -> u16 {
+        self.sent
+    }
+
     pub fn observed_speed(&self) -> Option<Speed> {
         self.emu.as_ref().map(EmuHandle::observed_speed)
     }

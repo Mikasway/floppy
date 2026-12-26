@@ -81,6 +81,8 @@ pub mod check_games;
 pub mod check_games_faces;
 pub mod network_faces;
 pub mod networks;
+pub mod notes;
+pub mod notes_faces;
 pub mod overlay;
 pub mod pacer;
 pub mod panel_turn;

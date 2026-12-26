@@ -470,3 +470,26 @@ fn a_masked_keyboard_counts_its_room_in_bytes() {
     );
     assert!(text(&kb).ends_with("qq"));
 }
+
+#[test]
+fn a_limited_keyboard_stops_at_its_limit_and_takes_a_letter_back_after_a_delete() {
+    let mut kb = general("abc").limited(4);
+    kb.press(Btn::A);
+    assert_eq!(kb.text().chars().count(), 4);
+    assert_eq!(kb.press(Btn::A), Typed::Nothing);
+    assert_eq!(kb.press(Btn::X), Typed::Nothing);
+    assert_eq!(kb.text().chars().count(), 4);
+    kb.press(Btn::B);
+    assert_eq!(kb.press(Btn::X), Typed::Changed);
+    assert_eq!(kb.text(), "abc ");
+    // No limit unless asked for.
+    let mut free = general(&"a".repeat(300));
+    assert_eq!(free.press(Btn::X), Typed::Changed);
+}
+
+/// A note may be a password: what is printed of a keyboard never holds what was typed.
+#[test]
+fn what_is_typed_is_never_printed() {
+    let kb = general("gT7m");
+    assert!(!format!("{kb:?}").contains("gT7m"));
+}

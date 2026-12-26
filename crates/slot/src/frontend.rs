@@ -96,6 +96,7 @@ pub struct Frontend {
     alarm: crate::alarm_face::AlarmFace,
     launch_notice: crate::launch_notice_face::LaunchNoticeFace,
     cheats: crate::cheat_faces::CheatSync,
+    notes: crate::notes_faces::NotesSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
     search: crate::search_faces::SearchSync,
     check: crate::check_games_faces::CheckSync,
@@ -707,6 +708,7 @@ impl Frontend {
             alarm: Default::default(),
             launch_notice: Default::default(),
             cheats: Default::default(),
+            notes: Default::default(),
             auto_list: Default::default(),
             search: Default::default(),
             check: Default::default(),
@@ -1438,6 +1440,7 @@ impl Frontend {
         self.alarm.sync(self.session.app(), compositor);
         self.launch_notice.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
+        self.notes.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
         self.search.sync(self.session.app_mut(), compositor);
         self.check.sync(self.session.app_mut(), compositor);
