@@ -814,6 +814,7 @@ pub struct App {
     bag_start: crate::bag_reload::NewStart,
     /// The shelf place of a PSP game going in to be handed to PPSSPP once it is seated.
     outside_at: Option<usize>,
+    outside_saves: crate::outside_saves::OutsideSaves,
     repairing: bool,
     repair_prompt: bool,
     reset_prompt: Option<QuickRow>,
@@ -1442,6 +1443,7 @@ impl App {
             relaunching: false,
             bag_start: Default::default(),
             outside_at: None,
+            outside_saves: Default::default(),
             repairing: false,
             repair_prompt: false,
             reset_prompt: None,
@@ -1722,6 +1724,9 @@ impl App {
 
     fn start(&mut self) {
         let back = crate::port_handoff::take_back(&run_dir());
+        if let Some(root) = &self.root {
+            self.outside_saves.back(&run_dir(), root);
+        }
         if let Some(stem) = self.loading.as_ref().and_then(LoadingMark::left) {
             return self.start_after_a_crash(&stem);
         }
@@ -8964,6 +8969,9 @@ impl App {
             self.phase = phase;
             self.refused_from = None;
             if matches!(self.phase, Phase::Shelf) {
+                if let Some(root) = &self.root {
+                    self.outside_saves.ended(root, || self.held_saves.card_in());
+                }
                 if let Some(seat) = self.invite_return.take() {
                     self.sit(seat);
                 }
@@ -9274,11 +9282,14 @@ impl App {
         self.read_unread_again();
         let unwritable = self.card_writes.failing() || self.card_read_only;
         // First: it is said once, and the card's own trouble stays.
-        let missing = self.held_saves.missing().is_some();
+        let missing = self.held_saves.missing().is_some() || self.outside_saves.unsaved().is_some();
         if missing {
             let since = *self.missing_since.get_or_insert(self.now());
             if self.now().saturating_sub(since) >= MISSING_MS {
-                self.held_saves.let_go_missing();
+                match self.held_saves.missing() {
+                    Some(_) => self.held_saves.let_go_missing(),
+                    None => self.outside_saves.let_go(),
+                }
                 self.missing_since = None;
             }
         } else {
@@ -11737,7 +11748,11 @@ impl App {
             return;
         };
         // A game that cannot start says why and stays on the shelf.
-        self.launch_notice = self.launch_blocked(at);
+        self.launch_notice = self.launch_blocked(at).or_else(|| {
+            let read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
+            let root = self.root.as_ref()?;
+            self.outside_saves.against(root, platform, &cart, read_only)
+        });
         if self.launch_notice.is_some() {
             // A held A asks once: the game is not asked for again at every frame.
             self.play_held = None;
@@ -11758,6 +11773,9 @@ impl App {
             _ => false,
         };
         self.outside_at = outside.then_some(at);
+        if let Some(root) = &self.root {
+            self.outside_saves.begin(root, platform, &cart);
+        }
         self.seated_platform = Some(platform);
         eprintln!(
             "slot: launch: insert {cart} at {:.1} ms",
@@ -11827,6 +11845,10 @@ impl App {
     pub fn say_launch_notice(&mut self, notice: slot_ui::LaunchNotice) {
         self.launch_notice = Some(notice);
         self.hud.notify(self.now());
+    }
+
+    pub fn outside_saves_mut(&mut self) -> &mut crate::outside_saves::OutsideSaves {
+        &mut self.outside_saves
     }
 
     pub fn launch_notice_shown(&self) -> bool {
@@ -11902,6 +11924,7 @@ impl App {
             &Recent { platform, stem: stem.clone() },
             crate::outside_time::clock(),
         );
+        self.outside_saves.leave(&run);
         if kind == "port" {
             crate::port_handoff::leave_back(&run, &stem);
         }
@@ -11992,6 +12015,9 @@ impl App {
 
     fn eject(&mut self) {
         self.outside_at = None;
+        if !matches!(self.phase, Phase::Playing { .. }) {
+            self.outside_saves.forget();
+        }
         self.shot_wanted = false;
         self.eject_overlay = match self.shows_game() {
             true => self.overlay_slide(),
@@ -17340,6 +17366,9 @@ impl App {
             let file = missing.file?;
             let stem = file.strip_suffix(".sav").unwrap_or(&file);
             return Some((format!("{}.sav", slot_store::clean_label(stem)), missing.cause));
+        }
+        if let Some(unsaved) = self.outside_saves.unsaved() {
+            return Some(unsaved.clone());
         }
         self.held_saves.failing()
     }

@@ -18,6 +18,7 @@
 - Notes in Settings → System opens the notes of the game in front, without starting it. It works for every game, PSP and ports included.
 - Read a game's booklet: put its pages as pictures in a folder named after the game, `Guides/<system>/<game>/`, then MENU → More → Booklet. Pages turn, zoom and pan, and each booklet reopens where you left it. Booklet in Settings → System opens it from the shelf, for every game, PSP and ports included.
 - Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. For PSP, ports and Neo Geo, all the files of a save are kept and put back together. Not for PSP games in `.chd`.
+- PSP games and ports write their saves themselves, and a full card lost them without a word. slot now says so before the game when the card has less than 1 MB left or is read only: press A again to play anyway. Back on the shelf, it says when the card refused a save. The settings a port couldn't save are put back at its next start, as long as the console stays on.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
