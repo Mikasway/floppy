@@ -5,12 +5,14 @@
 use std::path::Path;
 
 use crate::persist::read_save_file;
-use crate::save_backup::{blank, copies, Copy};
+use crate::save_backup::{blank, copies, from_root, Copy};
+use crate::save_choice::store::Named;
 
 pub const KEPT: usize = 10;
 
 /// Takes away the other copies of `path` (from the root of the card) under `under`. None goes
-/// while the card's own save cannot be read, nor the last that is known to hold one.
+/// while the card's own save cannot be read, nor the last that is known to hold one, nor one the
+/// player is still to choose or not ([`crate::save_choice`]).
 pub fn purge(root: &Path, under: &str, path: &str) {
     let own = root.join(path);
     // A state has no shape to know a blank one by, and may be too big to read for nothing.
@@ -31,7 +33,18 @@ pub fn purge(root: &Path, under: &str, path: &str) {
         return;
     }
     all.sort_by_key(|c| std::cmp::Reverse(c.at));
-    let (kept, old) = sort_out(all);
+    let (kept, mut old) = sort_out(all);
+    if old.is_empty() {
+        return;
+    }
+    let named = match Named::read(root) {
+        Ok(named) => named,
+        Err(e) => {
+            eprintln!("slot: {under}: no copy of {path} removed, one may be waited for: {e}");
+            return;
+        }
+    };
+    old.retain(|c| from_root(root, &c.path).is_some_and(|copy| !named.has(&copy)));
     let is_blank = |c: &Copy| match is_state {
         true => any(&c.path).map(|any| !any),
         false => read_save_file(&c.path).ok().map(|sav| blank(&sav)),

@@ -72,12 +72,13 @@ pub enum Toast {
     SaveUndone,
     LoadUndone,
     ResetUndone,
+    SaveNotChanged,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 63] = [
+    const FIXED: [Toast; 64] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -141,6 +142,7 @@ impl Toast {
         Toast::SaveUndone,
         Toast::LoadUndone,
         Toast::ResetUndone,
+        Toast::SaveNotChanged,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -169,6 +171,7 @@ impl Toast {
             | Toast::ShotFailed
             | Toast::SyncBadCode
             | Toast::SyncFailed
+            | Toast::SaveNotChanged
             | Toast::RaSignInFailed
             | Toast::RaSignOutFailed => Some(Icon::Alert),
             Toast::ShotCaptured => Some(Icon::Camera),
@@ -297,6 +300,7 @@ impl Toast {
             Toast::SaveUndone => "Save Undone",
             Toast::LoadUndone => "Load Undone",
             Toast::ResetUndone => "Reset Undone",
+            Toast::SaveNotChanged => "Save not changed",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }
