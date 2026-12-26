@@ -159,7 +159,7 @@ fn measure(at: &str, canvas: Canvas) {
         let mut look = |v: &mut ShotViewer, screen: &str| {
             v.set_count_face(Some(faces.bake("count", word_face(&v.count_text()))));
             let mut out = Vec::new();
-            v.draw(canvas, gauge, None, clock, &mut out);
+            v.draw(canvas, None, gauge, None, clock, &mut out);
             // The zoomed view's little map is a rectangle in another: they overlap on purpose.
             let mut spans = faces.plate(canvas, &out);
             spans.dedup_by(|b, a| b.0 >= a.0 && b.1 <= a.1);

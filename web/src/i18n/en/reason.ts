@@ -32,4 +32,5 @@ export default {
   hiddenShows: 'a hidden game would become visible there, nothing was moved',
   hiddenNoSave: 'a file named like a hidden game cannot become a save, nothing was moved',
   hasPatches: 'this game has patches, so its name has to stay the same',
+  stateProtected: 'this state is protected, remove the protection on the console first',
 }
