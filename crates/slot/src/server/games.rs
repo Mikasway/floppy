@@ -505,7 +505,9 @@ fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {
     ok()
 }
 
+/// What is known of a game that came from RomM goes with it.
 pub(super) fn forget_gift(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+    crate::romm::links::follow(root, platform, stem, to);
     if !root.join(crate::romm::GIFTS).is_file() {
         return;
     }
