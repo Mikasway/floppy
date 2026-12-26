@@ -1714,3 +1714,60 @@ msgstr ""
 
 msgid "Save not changed"
 msgstr ""
+
+msgid "Check Games"
+msgstr ""
+
+msgid "Checking Games"
+msgstr ""
+
+msgid "Nothing is missing"
+msgstr ""
+
+msgid "1 game checked"
+msgstr ""
+
+msgid "1 problem"
+msgstr ""
+
+msgid "Missing"
+msgstr ""
+
+msgid "Unreadable"
+msgstr ""
+
+msgid "Empty"
+msgstr ""
+
+msgid "Incomplete"
+msgstr ""
+
+msgid "Can't read the card"
+msgstr ""
+
+msgid "The check has stopped"
+msgstr ""
+
+msgid "Power off and reseat the card"
+msgstr ""
+
+msgid "No games on the card"
+msgstr ""
+
+msgid "Too many files to check them all"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+#. template
+msgid "{n} games checked"
+msgstr ""
+
+#. template
+msgid "{n} problems"
+msgstr ""
+
+#. template
+msgid "{n} games"
+msgstr ""

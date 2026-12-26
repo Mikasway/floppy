@@ -930,6 +930,7 @@ pub struct App {
     collection_pngs: Vec<String>,
     auto: crate::auto_collections::AutoCollections,
     search: crate::search::Search,
+    check: crate::check_games::CheckGames,
     /// A rescan came during an edit: the automatic shelves wait for its end.
     auto_stale: bool,
     battery_percent: slot_ui::Printed,
@@ -1521,6 +1522,7 @@ impl App {
             collection_pngs: Vec::new(),
             auto: crate::auto_collections::AutoCollections::default(),
             search: crate::search::Search::default(),
+            check: crate::check_games::CheckGames::default(),
             auto_stale: false,
             battery_percent: slot_ui::Printed::default(),
             bolt: None,
@@ -3123,6 +3125,7 @@ impl App {
             | QuickRow::Bezel
             | QuickRow::General
             | QuickRow::Search
+            | QuickRow::CheckGames
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -7125,6 +7128,9 @@ impl App {
             return self.search_input(action);
         }
         self.search.close();
+        if row == QuickRow::CheckGames && self.check.page().is_some() {
+            return self.check_input(action);
+        }
         if row.binds() {
             match action {
                 Action::GbaDown(Btn::A) => return self.start_capture(row),
@@ -7283,6 +7289,41 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Reads the card apart, without a question: nothing is written.
+    fn open_check(&mut self) {
+        let Some(root) = self.root.clone() else {
+            return self.refuse();
+        };
+        let hidden = self.visibility.clone();
+        self.check
+            .start(move |stop, progress| slot_store::check_card(&root, &hidden, stop, progress));
+    }
+
+    fn check_input(&mut self, action: Action) {
+        use crate::search::Step;
+        match action {
+            Action::GbaDown(Btn::Up) => self.check.step(Step::Up),
+            Action::GbaDown(Btn::Down) => self.check.step(Step::Down),
+            Action::GbaDown(Btn::L1) => self.check.step(Step::PageUp),
+            Action::GbaDown(Btn::R1) => self.check.step(Step::PageDown),
+            Action::GbaDown(Btn::A) => self.check.open(),
+            Action::GbaDown(Btn::B) | Action::QuickMenu => self.check.back(),
+            _ => {}
+        }
+    }
+
+    pub fn check_games(&self) -> &crate::check_games::CheckGames {
+        &self.check
+    }
+
+    pub fn check_games_mut(&mut self) -> &mut crate::check_games::CheckGames {
+        &mut self.check
+    }
+
+    pub fn set_check_faces(&mut self, faces: crate::check_games::Faces) {
+        self.check.set_faces(faces);
     }
 
     pub fn search(&self) -> &crate::search::Search {
@@ -7527,6 +7568,7 @@ impl App {
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::AutoCollections => self.auto.open(),
             QuickRow::Search => self.open_search(""),
+            QuickRow::CheckGames => self.open_check(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -8097,6 +8139,7 @@ impl App {
             | QuickRow::Bezel
             | QuickRow::General
             | QuickRow::Search
+            | QuickRow::CheckGames
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -8555,6 +8598,9 @@ impl App {
             Phase::Shelf | Phase::QuickMenu { .. } => {}
             _ => self.search.rest(),
         }
+        if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::CheckGames }) || self.shutting_down() {
+            self.check.close();
+        }
         self.clock += dt as f64 * 1000.0;
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
@@ -8572,6 +8618,7 @@ impl App {
         self.keep_ble_warm();
         self.poll_invites();
         self.poll_search();
+        self.check.poll(self.now());
         self.sync_prejoin();
         self.settle_switch();
         self.sync_bottom_backlight();
@@ -9873,6 +9920,19 @@ impl App {
                     );
                 }
             }
+            Phase::QuickMenu { row: QuickRow::CheckGames } if self.check.page().is_some() => {
+                let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
+                self.check.draw(self.canvas(), pointer, self.menu_ground(), out);
+                if !self.two_panels && self.check.page() == Some(crate::check_games::Page::List) {
+                    slot_ui::draw_corners(
+                        self.canvas(),
+                        self.gauge(),
+                        self.hud_bolt,
+                        self.shelf_clock,
+                        out,
+                    );
+                }
+            }
             Phase::QuickMenu { row } => {
                 QuickMenu {
                     row: *row,
@@ -10457,6 +10517,15 @@ impl App {
             if let Some([back, show]) = self.search.legends(self.light()) {
                 self.draw_side_legend(back, false, y, out);
                 self.draw_side_legend(show, true, y, out);
+            }
+            return;
+        }
+        if row == QuickRow::CheckGames && self.check.page().is_some() {
+            if let Some([back, details]) = self.check.legends(self.light()) {
+                self.draw_side_legend(back, false, y, out);
+                if self.check.page() == Some(crate::check_games::Page::List) {
+                    self.draw_side_legend(details, true, y, out);
+                }
             }
             return;
         }
@@ -11609,6 +11678,7 @@ impl App {
         self.core_picker = None;
         self.keyboard = None;
         self.search.rest();
+        self.check.close();
         self.forget_prompt = false;
         self.leave_save_question();
         self.shot_wanted = false;

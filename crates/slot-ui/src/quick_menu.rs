@@ -195,10 +195,11 @@ pub enum QuickRow {
     Save,
     Load,
     More,
+    CheckGames,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 180 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 181 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -381,6 +382,7 @@ impl QuickRow {
         QuickRow::Save,
         QuickRow::Load,
         QuickRow::More,
+        QuickRow::CheckGames,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -407,7 +409,7 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 9] = [
+    pub const SYSTEM: [QuickRow; 10] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -415,6 +417,7 @@ impl QuickRow {
         QuickRow::BootScreen,
         QuickRow::LidOff,
         QuickRow::BatteryDisplay,
+        QuickRow::CheckGames,
         QuickRow::CheckUpdates,
         QuickRow::About,
     ];
@@ -752,6 +755,7 @@ impl QuickRow {
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::BootScreen
+            | QuickRow::CheckGames
             | QuickRow::CheckUpdates
             | QuickRow::About
             | QuickRow::Nickname => &QuickRow::SYSTEM,
@@ -967,6 +971,7 @@ impl QuickRow {
             QuickRow::More => "More",
             QuickRow::ExitGame => "Eject",
             QuickRow::Search => "Search",
+            QuickRow::CheckGames => "Check Games",
             QuickRow::General => "Shelf",
             QuickRow::System => "System",
             QuickRow::BatteryDisplay => "Battery Display",
@@ -1143,6 +1148,7 @@ impl QuickRow {
                 | QuickRow::RestoreGameScreen
                 | QuickRow::PlayGameplay
                 | QuickRow::Search
+                | QuickRow::CheckGames
                 | QuickRow::General
                 | QuickRow::System
                 | QuickRow::Controls
