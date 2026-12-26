@@ -1172,8 +1172,10 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
                 common::reach(&mut a, row, |a| a.in_game_menu(), |a| press(a, Btn::Down));
                 press(&mut a, Btn::A);
             }
+            for _ in 0..60 {
+                a.update(1.0 / 60.0);
+            }
             assert!(a.status_view().is_some());
-            wait(&mut a, 1_000);
             (d, a)
         }),
         ("the booklet over a game", 2, with_booklet(look, true)),

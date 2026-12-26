@@ -123,12 +123,12 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let palettes = GbColors::all().count();
     assert_eq!(palettes, 49);
     assert_eq!(
-        all[70..70 + palettes],
+        all[73..73 + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[70 + palettes..],
+        all[73 + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
