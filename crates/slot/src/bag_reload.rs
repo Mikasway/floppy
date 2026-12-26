@@ -88,6 +88,8 @@ mod tests {
             "Config/game_screen.json" => r#"{"GBA":{"Alpha":["grid","fill"]}}"#,
             // Read from the card each time.
             "Config/selected_core.txt" | "Config/video_mode.txt" | "Config/guides.txt" => "",
+            // Read when the page closes, bag or not.
+            "Config/played.txt" => "",
             // Read by the scan that ends the server.
             "Config/cart_shell.txt" | "Labels/cart_shell.txt" => "",
             other => panic!("{other} is in the bag: is it read again?"),

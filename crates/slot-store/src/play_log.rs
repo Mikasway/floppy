@@ -1,7 +1,9 @@
 //! What was played on this card: `Config/played.txt`, one game a line, the last played first.
 //! `seconds date console/name`, the numbers first because a name may hold spaces. A name alone is a
-//! game played for no known time. The card is right: every write reads the file again first.
+//! game played for no known time. The card is right: every write reads the file again first. A moving
+//! bag joins in what was played on another card.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -105,6 +107,28 @@ impl PlayLog {
         Ok(log)
     }
 
+    /// With the games of another card: of one on both, the longest time and the last date, never
+    /// the two times together. None when they bring nothing, as the second time.
+    pub fn joined(&self, theirs: &PlayLog) -> Option<PlayLog> {
+        let mine: HashMap<&Recent, &Played> = self.games.iter().map(|p| (&p.game, p)).collect();
+        let more = |p: &Played| mine.get(&p.game).is_none_or(|m| p.secs > m.secs || p.at > m.at);
+        if !theirs.games.iter().any(more) {
+            return None;
+        }
+        // Of a game on both, the place of its last date is the one `one_each` keeps.
+        let mut all: Vec<(u64, &Played)> = since(&self.games).chain(since(&theirs.games)).collect();
+        all.sort_by_key(|(at, _)| Reverse(*at));
+        let games = one_each(all.into_iter().map(|(_, p)| p.clone()).collect());
+        Some(PlayLog { games, unread: false })
+    }
+
+    /// Puts [`joined`](Self::joined) in the file, and says whether that changed it.
+    pub fn join(root: &Path, recents: &[Recent], theirs: &PlayLog) -> std::io::Result<bool> {
+        let _one = hold();
+        let joined = read(root, recents)?.joined(theirs);
+        joined.map_or(Ok(false), |log| log.put(root).map(|()| true))
+    }
+
     /// The game named `stem` goes by `to`, or leaves the file. Onto a name already there, one line
     /// stays, with the longest time.
     pub fn follow(root: &Path, platform: Platform, stem: &str, to: Option<&str>) -> std::io::Result<()> {
@@ -164,6 +188,15 @@ fn played_value(line: &str) -> Option<Played> {
         _ => (line, 0, 0),
     };
     recent_value(name).map(|game| Played { game, secs, at })
+}
+
+/// Each game with the last date from it to the end: one played by a wrong clock still was after
+/// those under it.
+fn since(games: &[Played]) -> impl Iterator<Item = (u64, &Played)> {
+    let mut last = 0;
+    let mut dates: Vec<u64> = games.iter().rev().map(|p| { last = p.at.max(last); last }).collect();
+    dates.reverse();
+    dates.into_iter().zip(games)
 }
 
 /// A game named twice keeps its first place, its longest time and its last date.

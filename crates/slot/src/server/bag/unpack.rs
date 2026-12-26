@@ -11,12 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use slot_store::{
     atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
-    scan_platform, write_slot_state, Core, FsWatch, KidMode, Platform, Recent, SlotState,
+    scan_platform, write_slot_state, Core, FsWatch, KidMode, Platform, PlayLog, Recent, SlotState,
     StateRing, RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE, VISIBILITY};
+use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, PLAYED, STATE, VISIBILITY};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, whole, WEB};
@@ -199,6 +199,7 @@ enum Step<'a> {
         path: &'static str,
         theirs: Vec<Recent>,
     },
+    Played(PlayLog),
     Setting {
         item: &'a Item,
     },
@@ -337,6 +338,7 @@ fn carry_out(
             }
             (Step::Save { .. }, None) => put_game(root, &mut archive, now),
             (Step::List { path, theirs }, _) => put_list(root, path, theirs).map_err(Failed::from),
+            (Step::Played(theirs), _) => put_played(root, theirs).map_err(Failed::from),
             (Step::Setting { item }, _) => read(&mut archive, item)
                 .and_then(|bytes| put_setting(root, &item.path, &bytes))
                 .map_err(Failed::from),
@@ -503,6 +505,12 @@ fn plan<'a>(
     plan.saves = saves;
     plan.keep = bag.keep.then_some(whole);
     let theirs = lay_out(root, zip, &config)?;
+    // Before the lists: a card without this file starts it from its own history.
+    let played = PlayLog::read(&theirs, &[]);
+    if let Some(room) = joins_played(root, &played)? {
+        plan.need += room + SPARE;
+        plan.steps.push(Step::Played(played));
+    }
     let theirs_known = known_slot_state(&theirs);
     let theirs = read_slot_state(&theirs);
     for (i, path) in LISTS.into_iter().enumerate() {
@@ -521,7 +529,7 @@ fn plan<'a>(
     }
     for item in config
         .into_iter()
-        .filter(|i| !LISTS.contains(&i.path.as_str()))
+        .filter(|i| !LISTS.contains(&i.path.as_str()) && i.path != PLAYED)
     {
         go_on(stop)?;
         if item.path == STATE {
@@ -739,7 +747,8 @@ fn on_card(root: &Path, path: &str) -> io::Result<PathBuf> {
     Ok(at)
 }
 
-/// The bag's lists and `slot.state` as a card has them, to be read by what reads a card's.
+/// The bag's lists, `played.txt` and `slot.state` as a card has them, to be read by what reads a
+/// card's.
 fn lay_out(root: &Path, zip: &Path, config: &[&Item]) -> io::Result<PathBuf> {
     let at = root.join(DIR).join(READ);
     match fs::remove_dir_all(&at) {
@@ -748,7 +757,7 @@ fn lay_out(root: &Path, zip: &Path, config: &[&Item]) -> io::Result<PathBuf> {
     }
     let mut archive = open(zip)?;
     for item in config {
-        if item.path == STATE || LISTS.contains(&item.path.as_str()) {
+        if [STATE, PLAYED].contains(&item.path.as_str()) || LISTS.contains(&item.path.as_str()) {
             fs::write(at.join(&item.path), read(&mut archive, item)?)?;
         }
     }
@@ -827,6 +836,36 @@ fn put_list(root: &Path, path: &str, theirs: &[Recent]) -> Result<usize, Fault> 
         purge(root, WEB, path);
     }
     Ok(1)
+}
+
+/// The room to join what was played in the bag with what was here, none when that changes nothing.
+fn joins_played(root: &Path, theirs: &PlayLog) -> Result<Option<u64>, Fault> {
+    let unread = |e: io::Error| Fault::unread(PLAYED, &e);
+    if theirs.unread() {
+        return Err(unread(ErrorKind::InvalidData.into()));
+    }
+    if theirs.games().is_empty() {
+        return Ok(None);
+    }
+    let old = size_there(&on_card(root, PLAYED).map_err(unread)?).map_err(unread)?;
+    let mine = PlayLog::read(root, &read_slot_state(root).recents);
+    if mine.unread() {
+        return Err(unread(ErrorKind::InvalidData.into()));
+    }
+    // The copy, then the file: a line has two numbers of 20 digits at most before the name.
+    let line = |p: &slot_store::Played| p.game.stem.len() as u64 + 64;
+    let new = |log: PlayLog| log.games().iter().map(line).sum::<u64>();
+    Ok(mine.joined(theirs).map(|log| new(log) + old.unwrap_or(0)))
+}
+
+/// Joined anew: the console may have added to it since the plan.
+fn put_played(root: &Path, theirs: &PlayLog) -> io::Result<usize> {
+    let _one = exclusive();
+    on_card(root, PLAYED)?;
+    keep_once(root, WEB, PLAYED).map_err(not_copied)?;
+    let changed = PlayLog::join(root, &read_slot_state(root).recents, theirs)?;
+    purge(root, WEB, PLAYED);
+    Ok(usize::from(changed))
 }
 
 fn put_setting(root: &Path, path: &str, bytes: &[u8]) -> io::Result<usize> {
@@ -1419,11 +1458,81 @@ mod tests {
         }
     }
 
+    const PLAYED_FILE: &str = "Config/played.txt";
+
+    #[test]
+    fn what_was_played_is_joined_and_the_same_bag_adds_nothing_more() {
+        let mine: &[u8] = b"100 9 gba/Beta\n50 5 gba/Alpha\n";
+        let card = Card::new(&[(PLAYED_FILE, mine)]);
+        let bag = bag(&[(PLAYED_FILE, b"70 7 gba/Alpha\n30 6 snes/Gamma\n20 2 gba/Beta\n")]);
+        // Not one of the settings a bag puts in place of the card's, and nothing left out.
+        assert_eq!(card.preview(&bag), Preview::default());
+        assert_eq!(card.has(PLAYED_FILE).as_bytes(), mine, "only looked at");
+        let want = "100 9 gba/Beta\n70 7 gba/Alpha\n30 6 snes/Gamma\n";
+        assert_eq!(card.unpack(&bag).unwrap().files, 1);
+        assert_eq!(card.has(PLAYED_FILE), want);
+        assert_eq!(card.copy(PLAYED_FILE).unwrap().as_bytes(), mine);
+        assert_eq!(card.unpack(&bag).unwrap().files, 0);
+        assert_eq!(card.has(PLAYED_FILE), want);
+    }
+
+    #[test]
+    fn a_game_played_since_the_plan_stays() {
+        let card = Card::new(&[(PLAYED_FILE, b"50 5 gba/Alpha\n")]);
+        let bag = bag(&[(PLAYED_FILE, b"30 6 snes/Gamma\n")]);
+        let late = late(&card, &bag, || card.put(PLAYED_FILE, b"80 8 gba/Late\n50 5 gba/Alpha\n"));
+        assert_eq!(late.unwrap().files, 1);
+        assert_eq!(card.has(PLAYED_FILE), "80 8 gba/Late\n30 6 snes/Gamma\n50 5 gba/Alpha\n");
+    }
+
+    /// The bag's history joins the card's: its games are not ones the card played itself.
+    #[test]
+    fn a_card_without_a_play_list_starts_it_from_its_own_history() {
+        let card = Card::new(&[("Config/recents.txt", b"gba/Mine\n")]);
+        let bag = bag(&[(PLAYED_FILE, b"30 6 gba/Alpha\n"), ("Config/recents.txt", b"gba/Other\n")]);
+        assert_eq!(card.unpack(&bag).unwrap().files, 2);
+        assert_eq!(card.has(PLAYED_FILE), "30 6 gba/Alpha\n0 0 gba/Mine\n");
+        assert_eq!(card.has("Config/recents.txt"), "gba/Mine\ngba/Other\n");
+    }
+
+    #[test]
+    fn a_play_list_of_the_card_that_does_not_read_is_left_as_it_is() {
+        let bag = bag(&[(SAV, b"new"), (PLAYED_FILE, b"30 6 gba/Alpha\n")]);
+        let saves = self::bag(&[(SAV, b"new")]);
+        let long = b"7 8 gba/Zelda\n".repeat(slot_store::LIST_MAX as usize / 14 + 1);
+        let card = Card::new(&[(PLAYED_FILE, &long)]);
+        let why = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap_err();
+        assert_eq!((why.code, why.path.as_deref()), ("unread", Some(PLAYED_FILE)));
+        assert_eq!(card.unpack(&bag).unwrap_err().files, 0);
+        assert!(card.has(PLAYED_FILE).as_bytes() == long, "written over");
+        // A bag without that list has nothing to do with it.
+        assert_eq!(card.unpack(&saves).unwrap().files, 1);
+    }
+
+    /// Without its copy, it stays as it is.
+    #[test]
+    fn what_was_played_is_copied_before_it_is_joined() {
+        let mine: &[u8] = b"50 5 gba/Alpha\n";
+        let card = Card::new(&[(PLAYED_FILE, mine), ("Backups", b"")]);
+        let stopped = card.unpack(&bag(&[(PLAYED_FILE, b"70 7 gba/Alpha\n")])).unwrap_err();
+        assert_eq!((stopped.files, stopped.why.code), (0, "card"));
+        assert_eq!(card.has(PLAYED_FILE).as_bytes(), mine);
+    }
+
+    #[test]
+    fn the_room_asked_counts_what_was_played() {
+        let card = Card::new(&[(PLAYED_FILE, &b"5 5 gba/Alpha\n".repeat(20))]);
+        let bag = bag(&[(PLAYED_FILE, b"70 7 gba/Beta\n")]);
+        let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
+        // The copy of the 280 bytes there, and the new file.
+        assert!(need >= 280 + 14 + SPARE, "{need}");
+    }
+
     #[test]
     fn settings_give_way_once_copied() {
         let plain = CONFIG_FILES
             .into_iter()
-            .filter(|n| *n != STATE && !LISTS.contains(n));
+            .filter(|n| ![STATE, PLAYED_FILE].contains(n) && !LISTS.contains(n));
         let plain: Vec<&str> = plain.collect();
         let of = |body: &'static [u8]| plain.iter().map(|n| (*n, body)).collect::<Vec<_>>();
         let card = Card::new(&of(b"old"));
