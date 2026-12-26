@@ -201,10 +201,14 @@ pub enum QuickRow {
     KeptCopies,
     /// [`QuickRow::Notes`] of the game in front, on the shelf.
     GameNotes,
+    /// The game's pages as pictures, only there when it has some.
+    Booklet,
+    /// [`QuickRow::Booklet`] of the game in front, on the shelf.
+    GameBooklet,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 185 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 187 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -392,6 +396,8 @@ impl QuickRow {
         QuickRow::SortBy,
         QuickRow::KeptCopies,
         QuickRow::GameNotes,
+        QuickRow::Booklet,
+        QuickRow::GameBooklet,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -419,7 +425,7 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 12] = [
+    pub const SYSTEM: [QuickRow; 13] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -428,6 +434,7 @@ impl QuickRow {
         QuickRow::LidOff,
         QuickRow::BatteryDisplay,
         QuickRow::GameNotes,
+        QuickRow::GameBooklet,
         QuickRow::KeptCopies,
         QuickRow::CheckGames,
         QuickRow::CheckUpdates,
@@ -644,7 +651,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 12] = [
+    pub const MORE: [QuickRow; 13] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -652,6 +659,7 @@ impl QuickRow {
         QuickRow::Finished,
         QuickRow::Settings,
         QuickRow::Guide,
+        QuickRow::Booklet,
         QuickRow::Notes,
         QuickRow::Cheats,
         QuickRow::Disc,
@@ -771,6 +779,7 @@ impl QuickRow {
             | QuickRow::Language
             | QuickRow::BootScreen
             | QuickRow::GameNotes
+            | QuickRow::GameBooklet
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::CheckUpdates
@@ -815,6 +824,7 @@ impl QuickRow {
             | QuickRow::States
             | QuickRow::Screenshots
             | QuickRow::Guide
+            | QuickRow::Booklet
             | QuickRow::Notes
             | QuickRow::Cheats
             | QuickRow::Achievements
@@ -982,6 +992,7 @@ impl QuickRow {
             QuickRow::Screenshots => "Screenshots",
             QuickRow::Guide => "Guide",
             QuickRow::Notes | QuickRow::GameNotes => "Notes",
+            QuickRow::Booklet | QuickRow::GameBooklet => "Booklet",
             QuickRow::Finished => "Finished",
             QuickRow::Cheats => "Cheats",
             QuickRow::Achievements => "Achievements",
@@ -1161,6 +1172,8 @@ impl QuickRow {
                 | QuickRow::Guide
                 | QuickRow::Notes
                 | QuickRow::GameNotes
+                | QuickRow::Booklet
+                | QuickRow::GameBooklet
                 | QuickRow::Cheats
                 | QuickRow::Achievements
                 | QuickRow::Settings
