@@ -501,6 +501,9 @@ msgstr ""
 msgid "Game Titles"
 msgstr ""
 
+msgid "Game saves go to the server"
+msgstr ""
+
 msgid "Game is gone from the server"
 msgstr ""
 
@@ -763,6 +766,9 @@ msgid "Paired"
 msgstr ""
 
 msgid "Pairing"
+msgstr ""
+
+msgid "Pair again to send saves"
 msgstr ""
 
 msgid "Pairing lacks permissions"

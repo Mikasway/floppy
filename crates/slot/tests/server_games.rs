@@ -1168,3 +1168,36 @@ fn a_rename_with_very_many_spellings_is_soon_over() {
     );
     server.stop();
 }
+
+#[test]
+fn a_game_from_romm_is_still_that_one_once_renamed_and_not_once_deleted() {
+    use slot::romm::links::{load, note, Link};
+    let (d, server) = start();
+    library(d.path());
+    let link = Link {
+        rom_id: 7,
+        size: 3,
+        server: "s".into(),
+        platform: Platform::Gba,
+        stem: "Alpha".into(),
+    };
+    note(d.path(), link.clone()).unwrap();
+    let p = server.port();
+    let rename = "/api/games/GBA/0/rename?name=Gamma.gba&rom=Alpha.gba";
+    let (status, body) = call(p, "POST", rename, b"");
+    assert_eq!(status, 200, "{body}");
+    let renamed = Link {
+        stem: "Gamma".into(),
+        ..link
+    };
+    assert_eq!(load(d.path()).unwrap(), [renamed]);
+    // Its place in the list may have changed with its name.
+    for at in 0..4 {
+        let path = format!("/api/games/GBA/{at}?rom=Gamma.gba");
+        if call(p, "DELETE", &path, b"").0 == 200 {
+            break;
+        }
+    }
+    assert!(!d.path().join("Games/GBA/Gamma.gba").exists());
+    assert_eq!(load(d.path()).unwrap(), []);
+}
