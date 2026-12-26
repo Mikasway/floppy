@@ -1499,6 +1499,65 @@ fn the_booklet_keeps_to_the_screen() {
     });
 }
 
+/// The band of the alarm, whatever it names, and the line of a sync that waits: whole, at their
+/// own size, on the screen and clear of the slot.
+#[test]
+fn what_the_card_refused_keeps_to_the_screen() {
+    let long = "Pokemon Mystery Dungeon - Red Rescue Team (USA, Europe) (Rev 1).state";
+    let causes = ["card full", "card removed", "wrong card", "card error", "read only", "don't turn off"];
+    in_every_look(|look| {
+        let (_d, mut a) = booted(look);
+        let mut wrong = Vec::new();
+        let mut hud = slot_ui::Hud::new();
+        let mut measure = |name: String, toast: slot_ui::Toast, face: CartFace, named: Option<bool>| {
+            let mut faces = Faces::default();
+            let (w, h) = (face.w as f32, face.h as f32);
+            let tex = faces.up(name.clone(), UndoFace { rgba: face.rgba, w: face.w, h: face.h });
+            hud.set_toasts(vec![tex; slot_ui::Toast::all().len()]);
+            hud.set_alarm(named.is_some(), 0);
+            hud.set_alarm_toast(toast);
+            hud.set_alarm_file(named == Some(true));
+            if named.is_none() {
+                hud.toast(toast, 0);
+            }
+            let mut out = Vec::new();
+            hud.draw(a.canvas(), 300, &mut out);
+            let at = out.iter().find_map(|d| match *d {
+                Draw::Tex { x, y, w, h, tex: t, .. } if t == tex => Some((x, y, w, h)),
+                _ => None,
+            });
+            let (x, y, dw, dh) = at.unwrap_or_else(|| panic!("{name}: not drawn"));
+            if (dw, dh) != (w, h) {
+                wrong.push(format!("{name}: {w}x{h} drawn {dw}x{dh}"));
+            }
+            let [l, t, r, b] = ink(&faces.0[0].1).unwrap();
+            // Centred, a line too long for its face is cut on both sides.
+            if l == 0 && r as f32 == w {
+                wrong.push(format!("{name}: cut, {l} to {r} of {w}"));
+            }
+            let (l, t, r, b) = (x + l as f32, y + t as f32, x + r as f32, y + b as f32);
+            if l < 8.0 || r > look.w as f32 - 8.0 || t < 0.0 || b > 480.0 - MOUTH_H {
+                wrong.push(format!("{name}: {l} {t} {r} {b}"));
+            }
+        };
+        for toast in slot_ui::Toast::all().into_iter().filter(|t| t.alarm()) {
+            for file in ["Emerald.sav", long, ""] {
+                for cause in causes {
+                    let face = slot_ui::alarm_face(toast, Some((file, cause)));
+                    measure(format!("{toast:?}, {file}: {cause}"), toast, face, Some(true));
+                }
+            }
+        }
+        let waits = slot_ui::Toast::SyncWaits;
+        measure("sync".into(), waits, slot_ui::toast_face(waits), None);
+        if look.lang == Lang::Fr && tr(&waits.text()) == waits.text() {
+            wrong.push("still in English".into());
+        }
+        a.finish_writes();
+        wrong
+    });
+}
+
 /// Everything drawn of `faces` as it is cut on screen: left and right.
 fn spans(a: &App, faces: &Faces) -> Vec<(f32, f32)> {
     let ours = |tex| (0..faces.0.len()).any(|i| TexId::from_raw(FIRST + i) == tex);

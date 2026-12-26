@@ -6,7 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{app_playing_with, boot, tmp_root_with_carts, StubSnapshot, CLOCK_IS_SET};
+use slot::alarm_face::AlarmFace;
 use slot::app::{App, Phase};
+use slot::held_saves::{Job, Resume};
+use slot::save_shelter::Place;
 use slot::session::Session;
 use slot_input::{Action, Btn, RawEvent};
 use slot_power::{Battery, Charge, LedState, Power, RepairResult};
@@ -84,6 +87,20 @@ fn read_only_now(a: &mut App, read_only: &AtomicBool) {
     read_only.store(true, Ordering::Relaxed);
     a.tick_ms(3_000);
     assert!(a.card_alarm());
+}
+
+/// Without a card, what is under it is the console's own system, which takes no writes.
+#[test]
+fn a_card_that_is_out_is_not_offered_a_repair() {
+    let (d, own) = (tmp_root_with_carts(&["Emerald"]), tempfile::tempdir().unwrap());
+    let (mut a, read_only) = shelf(d.path());
+    let mounted = |root: &Path| !root.join("out").exists();
+    a.open_shelter(&Place { mounted, ..Place::sound(own.path().join("slot-saves")) });
+    std::fs::write(d.path().join("out"), b"").unwrap();
+    read_only_now(&mut a, &read_only);
+    assert!(a.card_alarm());
+    assert!(!a.repair_offered());
+    assert_eq!(a.alarm_toast(), Some(Toast::CardUnwritable));
 }
 
 #[test]
@@ -319,4 +336,42 @@ fn a_locked_kid_mode_card_shows_the_plain_toast_and_no_repair() {
     assert!(!a.repair_offered());
     a.apply(Action::RepairCard);
     assert!(!a.repair_prompt());
+}
+
+/// Each face is drawn on the thread that draws the game: once, and only the one shown.
+#[test]
+fn the_alarm_is_drawn_again_for_another_name_or_another_line_only() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, read_only) = shelf(d.path());
+    let ids: Vec<_> = (0..Toast::all().len()).map(slot_gfx::TexId::from_raw).collect();
+    a.set_toast_faces(ids.clone());
+    let mut face = AlarmFace::default();
+    assert!(face.due(&a).is_none(), "no alarm");
+    let saves = d.path().join("Saves");
+    let _ = std::fs::remove_dir_all(&saves);
+    std::fs::write(&saves, b"").unwrap();
+    for stem in ["Emerald", "Ruby"] {
+        let job = Job {
+            root: d.path().to_owned(),
+            platform: slot_store::Platform::Gba,
+            core: slot_store::Core::Mgba,
+            stem: stem.into(),
+            sav: Some(vec![7; 32]),
+            resume: Resume::Keep,
+            verb: "test",
+        };
+        a.held_saves().write(job, a.card_writes());
+    }
+    read_only_now(&mut a, &read_only);
+    let mut on = |a: &App| face.due(a).map(|(tex, _)| tex);
+    assert_eq!(on(&a), Some(ids[Toast::CardRepair.index()]));
+    assert_eq!(on(&a), None, "nothing changed");
+    // The same name still, under another line.
+    read_only.store(false, Ordering::Relaxed);
+    a.tick_ms(5_500);
+    assert_eq!(a.failing_save().unwrap().0, "Ruby.sav");
+    assert_eq!(on(&a), Some(ids[Toast::CardUnwritable.index()]));
+    a.tick_ms(8_000);
+    assert_eq!(a.failing_save().unwrap().0, "Emerald.sav");
+    assert_eq!(on(&a), Some(ids[Toast::CardUnwritable.index()]));
 }
