@@ -74,7 +74,10 @@ impl SaveFile {
         self.path = dir.join(format!("{stem}.fs"));
         match self.known.is_empty() {
             true => Ok(()),
-            false => std::fs::write(&self.path, &self.known),
+            // Half of it left there would pass for one the core wrote.
+            false => std::fs::write(&self.path, &self.known).inspect_err(|_| {
+                let _ = self.clear();
+            }),
         }
     }
 

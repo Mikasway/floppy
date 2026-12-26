@@ -118,13 +118,13 @@ impl Console {
     }
 
     fn block(&self, dir: &str) {
-        let _ = std::fs::remove_dir_all(self.root().join(dir));
+        std::fs::rename(self.root().join(dir), self.root().join("away")).unwrap();
         std::fs::write(self.root().join(dir), b"").unwrap();
     }
 
     fn unblock(&self, dir: &str) {
         std::fs::remove_file(self.root().join(dir)).unwrap();
-        std::fs::create_dir(self.root().join(dir)).unwrap();
+        std::fs::rename(self.root().join("away"), self.root().join(dir)).unwrap();
     }
 
     fn held(&self) -> (HeldSaves, CardWrites) {
@@ -180,6 +180,8 @@ fn out(s: &mut Session) {
     s.app_mut().apply(Action::Eject);
     until(s, "back", |s| matches!(s.app().phase(), Phase::Shelf) && !s.has_core());
     s.app_mut().finish_writes();
+    // Taken out too soon for it to be: the next start would think the game took slot down.
+    s.app_mut().clear_loading_mark();
 }
 
 fn reset(s: &Session) {
@@ -295,8 +297,8 @@ fn the_last_write_leaves_the_state_of_the_eject() {
     assert_eq!(c.state(), Some(save(5)), "set aside");
     assert!(!s.app().resume_outdated(Platform::NeoGeo, Core::Fbneo, "kof98"));
     // The same with a state the card refuses.
-    c.block("States");
     c.play(&mut s);
+    c.block("States");
     out(&mut s);
     let held = s.app().held_resume(Platform::NeoGeo, Core::Fbneo, "kof98");
     assert!(held.is_some(), "let go");
