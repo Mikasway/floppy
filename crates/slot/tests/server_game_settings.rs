@@ -78,6 +78,14 @@ fn a_renamed_game_keeps_its_screenshots() {
     assert_eq!(after(&from, RENAME, &to), "kept");
 }
 
+/// The folder beside the guide's text, whatever its case.
+#[test]
+fn a_renamed_game_keeps_its_booklet() {
+    let to = "Guides/GBA/Zeta/1.png";
+    assert_eq!(after("Guides/GBA/Alpha/1.png", RENAME, to), "kept");
+    assert_eq!(after("Guides/GBA/ALPHA/1.png", RENAME, to), "kept");
+}
+
 #[test]
 fn a_renamed_game_keeps_its_card_photo() {
     assert_eq!(after("Labels/GBA/Alpha.card.png", RENAME, "Labels/GBA/Zeta.card.png"), "kept");
@@ -293,6 +301,25 @@ fn a_rename_is_refused_over_another_card_photo() {
 #[test]
 fn a_rename_is_refused_over_other_screenshots() {
     refused_over(&format!("Screenshots/GBA/Alpha/{SHOT}"), &format!("Screenshots/GBA/Zeta/{SHOT}"));
+}
+
+#[test]
+fn a_rename_is_refused_over_another_booklet() {
+    refused_over("Guides/GBA/Alpha/1.png", "Guides/GBA/Zeta/1.png");
+}
+
+/// An empty folder is no booklet: it neither moves nor stops a rename.
+#[test]
+fn an_empty_folder_of_a_booklet_does_not_count() {
+    let (from, to) = ("Guides/GBA/Alpha/1.png", "Guides/GBA/Zeta/1.png");
+    for (full, empty) in [(from, "Guides/GBA/Zeta"), (to, "Guides/GBA/Alpha")] {
+        let (d, server) = start();
+        put(d.path(), full, b"page");
+        std::fs::create_dir_all(d.path().join(empty)).unwrap();
+        assert_eq!(call(server.port(), RENAME, ""), 200, "{empty} is empty");
+        server.stop();
+        assert_eq!(read(d.path(), to), "page");
+    }
 }
 
 /// Its patches are found by its name: renamed, it would lose the cartridges they make.

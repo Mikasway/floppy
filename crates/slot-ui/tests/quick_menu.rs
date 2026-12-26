@@ -111,6 +111,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Lid Power Off",
             "Battery Display",
             "Notes",
+            "Booklet",
             "Kept Copies",
             "Check Games",
             "Check for Updates",
@@ -286,7 +287,9 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::CheckGames,
             QuickRow::Notes,
             QuickRow::KeptCopies,
-            QuickRow::GameNotes
+            QuickRow::GameNotes,
+            QuickRow::Booklet,
+            QuickRow::GameBooklet
         ]
     );
     for page in [
@@ -506,6 +509,7 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::Finished,
             QuickRow::Settings,
             QuickRow::Guide,
+            QuickRow::Booklet,
             QuickRow::Notes,
             QuickRow::Cheats,
             QuickRow::Disc,
@@ -793,11 +797,18 @@ fn show_titles_sits_under_recents_on_the_general_page() {
 }
 
 #[test]
-fn the_battery_display_sits_above_the_notes_the_copies_and_the_two_checks_on_the_system_page() {
+fn the_battery_display_sits_above_the_rows_of_the_game_and_the_two_checks_on_the_system_page() {
     let at = |r: QuickRow| QuickRow::SYSTEM.iter().position(|g| *g == r);
     assert_eq!(
-        [QuickRow::GameNotes, QuickRow::KeptCopies, QuickRow::CheckGames, QuickRow::CheckUpdates].map(at),
-        [1, 2, 3, 4].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
+        [
+            QuickRow::GameNotes,
+            QuickRow::GameBooklet,
+            QuickRow::KeptCopies,
+            QuickRow::CheckGames,
+            QuickRow::CheckUpdates
+        ]
+        .map(at),
+        [1, 2, 3, 4, 5].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
     );
     assert_eq!(QuickRow::BatteryDisplay.label(), "Battery Display");
     assert_eq!(QuickRow::BatteryDisplay.parent(), Some(QuickRow::System));

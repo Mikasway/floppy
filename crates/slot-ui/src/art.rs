@@ -162,6 +162,11 @@ fn exif_chunk(png: &[u8]) -> Option<&[u8]> {
     }
 }
 
+/// A picture turned the way its Exif says the camera was held.
+pub fn upright(rgba: Vec<u8>, w: u32, h: u32, exif: &[u8]) -> (Vec<u8>, u32, u32) {
+    orient(rgba, w, h, exif_orientation(exif).unwrap_or(1))
+}
+
 fn exif_orientation(exif: &[u8]) -> Option<u16> {
     let big = match exif.get(..2)? {
         b"MM" => true,

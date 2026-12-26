@@ -574,6 +574,10 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Note", "Note"),
     ("START keeps the note", "START garde la note"),
     ("Note not saved", "Note non enregistrée"),
+    ("Booklet", "Livret"),
+    ("Booklet Help", "Aide du livret"),
+    ("This page is too big", "Page trop lourde"),
+    ("This page can't be read", "Page illisible"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

@@ -23,6 +23,7 @@ mod game_lists;
 pub mod gb;
 mod gb_palette;
 mod gba;
+mod booklet;
 mod guides;
 pub mod header_index;
 pub mod ini;
@@ -78,6 +79,10 @@ pub use game_lists::follow_game;
 pub use gb_palette::{GbColors, GbPalette};
 pub use thumbs::{best_match, libretro_name, same_title_match, title_key};
 pub use gba::{header_clean, header_code, header_title, header_title_code};
+pub use booklet::{
+    booklet_pages, find_booklet, read_booklet_spot, write_booklet_spot, BOOKLET_PAGES_MAX,
+    BOOKLET_SPOTS_FILE,
+};
 pub use guides::{
     decode_guide, find_guide, read_guide, read_guide_spot, write_guide_spot, GuideSpot, GUIDES_DIR,
     GUIDE_SPOTS_FILE,
