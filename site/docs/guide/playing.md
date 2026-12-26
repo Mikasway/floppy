@@ -39,6 +39,7 @@ More holds the rest. Some of its rows only show up when the game has something f
 | Finished | Marks the game as finished |
 | Settings | Screen and Gameplay for the system you're playing, and Controls |
 | Guide | Opens the [game guide](game-guides.md) |
+| Booklet | Opens the game's [booklet](game-guides.md#booklets), its pages as pictures |
 | Notes | Your [notes](#notes) on the game |
 | Cheats | Turns the game's cheats on and off |
 | Disc | Swaps the disc of a game that has several |

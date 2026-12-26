@@ -106,6 +106,7 @@ All three need Wi-Fi.
 | Lid Power Off | 1, 3, 5, 10, 15, 30 min | 3 min | How long slot sleeps before powering off |
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
 | Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
+| Booklet | | | The [booklet](game-guides.md#booklets) of the game in front, when it has one |
 | Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. Not yet for PSP, ports and Neo Geo |
 | Check for Updates | | | Downloads and installs a new version of slot |
 | About | | | Your device's sticker, with the version of slot and more. Press <kbd>X</kbd> to restart |
