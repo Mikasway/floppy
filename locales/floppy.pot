@@ -1829,6 +1829,33 @@ msgstr ""
 msgid "{n} games"
 msgstr ""
 
+msgid "Already played"
+msgstr ""
+
+msgid "Played today"
+msgstr ""
+
+msgid "Played yesterday"
+msgstr ""
+
+msgid "No play recorded"
+msgstr ""
+
+msgid "Less than a minute played"
+msgstr ""
+
+#. template
+msgid "{n} min played"
+msgstr ""
+
+#. template
+msgid "{n} h played"
+msgstr ""
+
+#. template
+msgid "{n} h {n} played"
+msgstr ""
+
 msgid "Notes"
 msgstr ""
 

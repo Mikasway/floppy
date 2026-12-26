@@ -5,7 +5,7 @@ use std::path::Path;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use slot_store::{PlayLog, Recent, Turn};
+use slot_store::{PlayLog, Platform, Recent, Turn};
 
 use crate::play_clock::PlayClock;
 
@@ -30,6 +30,14 @@ impl Habits {
     pub fn log(&self) -> PlayLog {
         let mut log = self.card.clone();
         self.clock.owed().iter().for_each(|turn| log.add(turn));
+        log
+    }
+
+    /// [`Habits::log`] for one game: asked at every frame of the shelf.
+    pub fn of(&self, platform: Platform, stem: &str) -> PlayLog {
+        let mut log = self.card.of(platform, stem);
+        let owed = self.clock.owed();
+        owed.iter().filter(|t| t.game.platform == platform && t.game.stem == stem).for_each(|t| log.add(t));
         log
     }
 

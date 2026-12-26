@@ -189,7 +189,7 @@ pub use network_menu::{
     PAIR_QR,
 };
 pub use plate::{
-    hint_row, title_face, title_line_face, word_face, word_ink, word_width, hud_word, HUD_SCALE,
+    hint_row, reason_face, title_face, title_line_face, title_over_reason_face, word_face, word_ink, word_width, hud_word, HUD_SCALE,
     Hint, UndoFace, CAP_GAP, HINT_EDGE, HINT_H, TITLE_H, TITLE_LINE_H, TITLE_W,
 };
 pub use polaroids::{
@@ -239,6 +239,7 @@ pub use message_frame::{
 };
 pub use slot_chrome::{
     band_y, draw_empty_slot, draw_slot_back, draw_slot_front, draw_slot_title,
+    draw_title_over_reason,
     ease, edge, housing, opening, recess, seated_rect, slot_name_y, SlotChrome, ALERT_PX, LIP_H,
     MOUTH_H, MOUTH_W,
 };

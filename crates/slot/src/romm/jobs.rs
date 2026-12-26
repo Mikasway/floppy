@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use slot_store::{scan, Cart, Platform};
 
+use super::already;
 use super::api::{version_ok, Api, ApiError, Cancel, Install, Outcome, Pending, Poll};
 use super::conf::RommConf;
 use super::install::{free_space, install, kept_len, sweep_but, Finished, Stopped};
@@ -114,6 +115,9 @@ pub type Dial = Arc<dyn Fn(&RommConf) -> Result<Box<dyn Source>, ApiError> + Sen
 struct Active {
     id: String,
     cancel: Cancel,
+    rom_id: u64,
+    /// [`server_key`] of the server that asks for it.
+    server: String,
 }
 
 struct Link {
@@ -189,7 +193,7 @@ impl Task {
             },
         );
         if let Err(e) = noted {
-            eprintln!("slot: romm: {stem}: its saves will not be sent: {e}");
+            already::not_noted(stem, &e);
         }
     }
 
@@ -475,6 +479,8 @@ impl Runner {
         self.active = Some(Active {
             id: req.id.clone(),
             cancel: cancel.clone(),
+            rom_id: req.rom_id,
+            server: server.clone(),
         });
         Some(Task {
             req,
@@ -519,7 +525,11 @@ impl Runner {
         result: Result<Finished, Stopped>,
         emit: &mut dyn FnMut(RommEvent),
     ) -> bool {
-        self.active = None;
+        let active = self.active.take();
+        // Here and not in the task: a pass over the saves writes what was agreed on, too.
+        if let (Some(active), Ok(Some(same))) = (active, result.as_ref().map(|d| d.same.clone())) {
+            already::link(&self.root, same, &active.server, active.rom_id);
+        }
         let failed = |done: &Finished| matches!(done.outcome, Outcome::Failed(_));
         let again = match &result {
             Ok(done) => !failed(done),

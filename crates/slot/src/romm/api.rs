@@ -54,12 +54,16 @@ pub struct Install {
 pub struct RomFile {
     pub id: u64,
     pub file_name: String,
+    /// In bytes, when the server says.
+    pub size: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RomInfo {
     pub platform_slug: String,
     pub fs_name: String,
+    /// In bytes, when the server says.
+    pub size: Option<u64>,
     pub files: Vec<RomFile>,
 }
 
@@ -262,6 +266,7 @@ pub fn parse_rom(json: &str) -> Result<RomInfo, ApiError> {
             .as_str()
             .ok_or(ApiError::Server(200))?
             .to_string(),
+        size: v["fs_size_bytes"].as_u64(),
         files: v["files"]
             .as_array()
             .map(|files| {
@@ -271,6 +276,7 @@ pub fn parse_rom(json: &str) -> Result<RomInfo, ApiError> {
                         Some(RomFile {
                             id: file["id"].as_u64()?,
                             file_name: file["file_name"].as_str()?.to_string(),
+                            size: file["file_size_bytes"].as_u64(),
                         })
                     })
                     .collect()

@@ -224,13 +224,13 @@ fn in_one_file(platform: Platform) -> bool {
 }
 
 /// The files of the consoles' folders, each read once.
-struct Games<'a> {
+pub(super) struct Games<'a> {
     root: &'a Path,
     read: Vec<(Platform, Vec<PathBuf>)>,
 }
 
 impl<'a> Games<'a> {
-    fn new(root: &'a Path) -> Games<'a> {
+    pub(super) fn new(root: &'a Path) -> Games<'a> {
         Games {
             root,
             read: Vec::new(),
@@ -238,7 +238,7 @@ impl<'a> Games<'a> {
     }
 
     /// Whether the game of `link` is still the one the server gave.
-    fn holds(&mut self, link: &Link) -> bool {
+    pub(super) fn holds(&mut self, link: &Link) -> bool {
         let platform = link.platform;
         if !self.read.iter().any(|(p, _)| *p == platform) {
             let dir = self.root.join("Games").join(platform.dir_name());

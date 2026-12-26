@@ -29,14 +29,17 @@ fn pairing_names_the_device_by_model() {
 #[test]
 fn rom_files_are_parsed() {
     let rom = parse_rom(
-        r#"{"platform_slug":"gba","fs_name":"Folder","files":[{"id":7,"file_name":"Game.gba"}]}"#,
+        r#"{"platform_slug":"gba","fs_name":"Folder","fs_size_bytes":9,
+            "files":[{"id":7,"file_name":"Game.gba","file_size_bytes":5}]}"#,
     )
     .unwrap();
+    assert_eq!(rom.size, Some(9));
     assert_eq!(
         rom.files,
         vec![RomFile {
             id: 7,
-            file_name: "Game.gba".into()
+            file_name: "Game.gba".into(),
+            size: Some(5),
         }]
     );
 }
@@ -109,6 +112,7 @@ fn parses_the_response_fixtures() {
     assert_eq!(installs[0].file_ids, vec![3, 4]);
     let rom = parse_rom(r#"{"platform_slug":"gba","fs_name":"Game (USA).zip"}"#).unwrap();
     assert_eq!(rom.platform_slug, "gba");
+    assert_eq!(rom.size, None);
 }
 
 #[test]

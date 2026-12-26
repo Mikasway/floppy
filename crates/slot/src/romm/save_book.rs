@@ -40,6 +40,18 @@ impl Book {
         agreed: Agreed,
     ) -> io::Result<()> {
         self.0.insert((server.to_string(), rom_id), agreed);
+        self.save(root)
+    }
+
+    /// Drops what was agreed on for a game, if anything was.
+    pub fn forget(&mut self, root: &Path, server: &str, rom_id: u64) -> io::Result<()> {
+        match self.0.remove(&(server.to_string(), rom_id)) {
+            Some(_) => self.save(root),
+            None => Ok(()),
+        }
+    }
+
+    fn save(&self, root: &Path) -> io::Result<()> {
         let line = |((server, rom_id), a): (&(String, u64), &Agreed)| {
             format!("{}\t{}\t{rom_id}\t{server}\n", hex(&a.print), a.save_id)
         };

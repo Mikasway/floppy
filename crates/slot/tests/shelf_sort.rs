@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use common::{tmp_root_with_carts, write_gb_cart, StubSnapshot};
 use slot::app::{App, Phase};
+use slot_gfx::{Draw, TexId};
 use slot_input::{Action, Btn};
 use slot_store::{
     read_slot_state, write_slot_state, KidMode, Platform, Recent, ShelfMode, ShelfSort, SlotState,
@@ -342,4 +343,137 @@ fn down_leaves_the_played_games_for_the_first_letter() {
     press(&mut a, Btn::Up);
     press(&mut a, Btn::Up);
     assert_eq!(a.selected_stem(), Some("Zelda"));
+}
+
+/// 21 h in Paris on August 12: the day before is 22 h of the 10th to 22 h of the 11th in UTC.
+fn at_the_clock(root: &Path, state: SlotState, secs: i64) -> App {
+    let state = SlotState { clock_set: true, language_picked: true, ..state };
+    write_slot_state(root, &state).unwrap();
+    let mut a = common::app_booting_at(root, secs).0;
+    a.set_snapshot(StubSnapshot::boxed());
+    a
+}
+
+#[test]
+fn the_reason_goes_with_the_game_and_the_order() {
+    std::env::set_var("SLOT_LANG", "en");
+    let now = common::CLOCK_IS_SET;
+    let d = card();
+    put_played(d.path(), &format!("4000 {} gba/Zelda\n9000 0 gba/Fusion\n", now - 60));
+    let mut a = at_the_clock(d.path(), sorted(ShelfSort::LastPlayed), now);
+    for (stem, says) in [
+        ("Zelda", "Played today"),
+        ("Fusion", "Already played"),
+        ("Emerald", "No play recorded"),
+    ] {
+        pick(&mut a, stem);
+        assert_eq!(a.reason_text().as_deref(), Some(says), "{stem}");
+    }
+    drop(a);
+    let mut a = at_the_clock(d.path(), sorted(ShelfSort::PlayTime), now);
+    pick(&mut a, "Zelda");
+    assert_eq!(a.reason_text().as_deref(), Some("1 h 06 played"));
+    drop(a);
+    let mut a = at_the_clock(d.path(), sorted(ShelfSort::Name), now);
+    pick(&mut a, "Zelda");
+    assert_eq!(a.reason_text(), None);
+}
+
+#[test]
+fn the_day_is_the_one_of_the_players_city() {
+    std::env::set_var("SLOT_LANG", "en");
+    let now = common::CLOCK_IS_SET;
+    let midnight = |zone: slot_store::Zone| {
+        let local = zone.local(now);
+        now - local.rem_euclid(86_400)
+    };
+    for city in ["Europe/Paris", "America/Los_Angeles", "Asia/Tokyo"] {
+        let zone = slot_store::Zone::parse(city).unwrap();
+        for (at, says) in [(midnight(zone), "Played today"), (midnight(zone) - 1, "Played yesterday")] {
+            let d = card();
+            put_played(d.path(), &format!("9 {at} gba/Zelda\n"));
+            let state = SlotState { zone, ..sorted(ShelfSort::LastPlayed) };
+            let mut a = at_the_clock(d.path(), state, now);
+            pick(&mut a, "Zelda");
+            assert_eq!(a.reason_text().as_deref(), Some(says), "{city}");
+        }
+    }
+}
+
+#[test]
+fn a_game_just_played_says_it_before_the_card_has_it() {
+    std::env::set_var("SLOT_LANG", "en");
+    let d = card();
+    put_played(d.path(), "60 1 gba/Zelda\n");
+    let mut a = boot_with(d.path(), sorted(ShelfSort::PlayTime));
+    let file = d.path().join("Config/played.txt");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir_all(file.join("in the way")).unwrap();
+    play(&mut a, "Zelda", 60);
+    assert_eq!(a.reason_text().as_deref(), Some("2 min played"));
+}
+
+#[test]
+fn a_shelf_that_keeps_its_order_gives_no_reason() {
+    let d = card();
+    put_played(d.path(), "9 1 gba/Fusion\n");
+    let fusion = vec![game(Platform::Gba, "Fusion")];
+    let state = SlotState {
+        show_recents: true,
+        recents: fusion.clone(),
+        favorites: fusion,
+        ..sorted(ShelfSort::LastPlayed)
+    };
+    let mut a = boot_with(d.path(), state);
+    go_to(&mut a, "Recents");
+    assert_eq!(a.reason_text(), None);
+    for shelf in ["Favorites", "Game Boy", "Game Boy Advance"] {
+        go_to(&mut a, shelf);
+        assert!(a.reason_text().is_some(), "{shelf}");
+    }
+}
+
+#[test]
+fn a_file_that_does_not_read_gives_no_reason() {
+    let d = card();
+    std::fs::create_dir_all(d.path().join("Config/played.txt/kept")).unwrap();
+    let a = boot_with(d.path(), sorted(ShelfSort::LastPlayed));
+    assert_eq!(a.reason_text(), None);
+}
+
+/// The faces of the title and of the reason as drawn: their `y` and opacity.
+fn words(a: &App) -> [Option<(f32, f32)>; 2] {
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    [900, 902].map(|face| {
+        out.iter().find_map(|d| match *d {
+            Draw::Tex { tex, y, alpha, .. } if tex == TexId::from_raw(face) => Some((y, alpha)),
+            _ => None,
+        })
+    })
+}
+
+#[test]
+fn the_reason_is_drawn_with_the_title_or_without_and_by_name_the_title_has_not_moved() {
+    let rest = slot_ui::slot_name_y(slot_ui::Canvas::FRAMED) + slot_ui::HINT_H as f32;
+    let title_rest = rest - slot_ui::TITLE_LINE_H as f32;
+    let settled = |show_titles, reason| {
+        let d = card();
+        let mut a = boot_with(d.path(), SlotState { show_titles, ..SlotState::default() });
+        a.set_shelf_title_face(TexId::from_raw(900), 120, slot_ui::TITLE_LINE_H);
+        a.set_shelf_platform_face(TexId::from_raw(901), 80, slot_ui::TITLE_LINE_H);
+        a.set_shelf_reason_face(reason);
+        // While the shelf says its name, neither is there.
+        a.update(0.1);
+        assert_eq!(words(&a).map(|w| w.map_or(0.0, |w| w.1)), [0.0; 2]);
+        (0..4).for_each(|_| settle(&mut a));
+        words(&a)
+    };
+    let reason = Some((TexId::from_raw(902), 90, 28));
+    assert_eq!(settled(true, None), [Some((title_rest, 1.0)), None]);
+    let [title, under] = settled(true, reason);
+    let (title, under) = (title.expect("no title"), under.expect("no reason"));
+    assert!(title.0 < title_rest && title.0 < under.0, "{title:?} {under:?}");
+    assert_eq!((title.1, under.1), (1.0, 1.0));
+    assert_eq!(settled(false, reason), [None, Some(under)]);
 }

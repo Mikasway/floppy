@@ -56,6 +56,7 @@ impl Api for Fake {
         Ok(RomInfo {
             platform_slug: self.slug.into(),
             fs_name: self.name.clone(),
+            size: None,
             files: self.files.clone(),
         })
     }
@@ -568,6 +569,7 @@ fn games_all_named_eboot_take_the_name_they_have_in_romm() {
             api.files = vec![RomFile {
                 id: 1,
                 file_name: "EBOOT.PBP".into(),
+                size: None,
             }];
             let done = run(d.path(), &api).unwrap();
             assert_eq!(done.outcome, Outcome::Done, "{slug} {game}");
@@ -646,6 +648,7 @@ fn a_name_the_card_may_take_for_another_is_refused() {
     api.files = vec![RomFile {
         id: 1,
         file_name: "EBOOT.PBP".into(),
+        size: None,
     }];
     assert_eq!(failed_with(run(d.path(), &api)), BAD_NAME);
     assert!(api.asked.lock().unwrap().is_empty());
@@ -777,10 +780,12 @@ fn a_folder_rom_with_one_file_installs_under_that_file_name() {
         RomFile {
             id: 1,
             file_name: "Game.gba".into(),
+            size: None,
         },
         RomFile {
             id: 2,
             file_name: "Notes.txt".into(),
+            size: None,
         },
     ];
     let out = run(d.path(), &api).unwrap();
