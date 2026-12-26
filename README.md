@@ -439,7 +439,7 @@ it will come with the next one. There are no dates here, and the list can change
 
 - ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP, Floppy’s menu is an option you turn on.
 - 🔨 **Notes and manuals.** Write a note about a game and read its manual without leaving it.<br>*Already there:* notes, from the in-game menu or from the shelf. *Still to do:* picture manuals, with zoom and a bookmark.
-- 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, with the `.bps`, `.ups` and `.ips` formats. *Still to do:* Neo Geo, two-screen games and achievements in translated games.
+- 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* Neo Geo and two-screen games.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
 - 🔨 **No old picture at launch.** A game that is loading never shows the picture of the previous one.<br>*Already there:* fixed for two-screen games. *Still to do:* checking the other consoles.
 - 📝 **See the controls on demand.** The buttons that matter on each screen and the game’s shortcuts, when you ask for them.
