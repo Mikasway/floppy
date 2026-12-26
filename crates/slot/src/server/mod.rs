@@ -11,7 +11,7 @@ mod gate;
 mod http;
 mod net;
 mod overwrite;
-mod paths;
+pub(crate) mod paths;
 mod ports;
 mod refs;
 mod reserved;

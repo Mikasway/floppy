@@ -30,8 +30,12 @@ impl From<io::Error> for Refused {
     }
 }
 
-pub fn open(zip: &Path) -> Result<ZipArchive<Source>, Refused> {
-    let mut file = File::open(zip)?;
+pub fn open(zip: &Path) -> Result<ZipArchive<Source<File>>, Refused> {
+    open_in(File::open(zip)?)
+}
+
+/// [`open`], of a zip that may not be in a file.
+pub fn open_in<R: Read + Seek>(mut file: R) -> Result<ZipArchive<Source<R>>, Refused> {
     let list = list_start(&mut file)?;
     let hidden = Rc::new(Cell::new(true));
     let archive = ZipArchive::new(Source {
@@ -46,8 +50,8 @@ pub fn open(zip: &Path) -> Result<ZipArchive<Source>, Refused> {
 }
 
 /// Where the list of files starts, as told by the end record, when it is one the library may read.
-fn list_start(file: &mut File) -> Result<u64, Refused> {
-    let len = file.metadata()?.len();
+fn list_start(file: &mut (impl Read + Seek)) -> Result<u64, Refused> {
+    let len = file.seek(SeekFrom::End(0))?;
     let tail_at = len.saturating_sub((END_LEN + MAX_COMMENT) as u64);
     let tail = read_from(file, tail_at)?;
     // The last one is the one the library takes.
@@ -81,7 +85,7 @@ fn list_start(file: &mut File) -> Result<u64, Refused> {
     Ok(list)
 }
 
-fn read_from(file: &mut File, at: u64) -> io::Result<Vec<u8>> {
+fn read_from(file: &mut (impl Read + Seek), at: u64) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     file.seek(SeekFrom::Start(at))?;
     file.read_to_end(&mut bytes)?;
@@ -89,14 +93,14 @@ fn read_from(file: &mut File, at: u64) -> io::Result<Vec<u8>> {
 }
 
 /// The file, with zeros before its list as long as `hidden`: no older end record is found there.
-pub struct Source {
-    file: BufReader<File>,
+pub struct Source<R> {
+    file: BufReader<R>,
     at: u64,
     list: u64,
     hidden: Rc<Cell<bool>>,
 }
 
-impl Read for Source {
+impl<R: Read + Seek> Read for Source<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let before = self.list.saturating_sub(self.at);
         let read = if self.hidden.get() && before > 0 {
@@ -112,7 +116,7 @@ impl Read for Source {
     }
 }
 
-impl Seek for Source {
+impl<R: Read + Seek> Seek for Source<R> {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
         self.at = self.file.seek(to)?;
         Ok(self.at)
