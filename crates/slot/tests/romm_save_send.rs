@@ -156,10 +156,11 @@ fn a_save_that_holds_nothing_or_does_not_read_is_not_sent() {
 }
 
 #[test]
-fn a_console_whose_saves_are_not_one_file_waits() {
+fn a_port_whose_saves_are_its_own_waits() {
     let (d, server) = (tempdir().unwrap(), Server::default());
-    linked(d.path(), 1, Platform::NeoGeo, "Slug.neo");
-    put(d.path(), "Saves/NEOGEO/Slug.srm", b"part of it");
+    linked(d.path(), 1, Platform::Port, "Slug.sh");
+    let kept = slot::persist::sav_name(Platform::Port, "Slug");
+    put(d.path(), &kept, b"part of it");
     linked(d.path(), 2, Platform::Ps1, "Disc.chd");
     put(d.path(), "Saves/PS1/Disc.sav", b"card one");
     pass(&mut Sender::default(), &d, &server);
