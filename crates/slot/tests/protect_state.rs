@@ -145,7 +145,7 @@ fn undoing_a_save_does_not_take_it_once_protected() {
     at(&mut a, &new, 1_100);
     press(&mut a, Btn::Start, 1_200);
     press(&mut a, Btn::X, 1_300);
-    assert_eq!(protected(&r), [new.clone()], "the undo took it");
+    assert_eq!(protected(&r), std::slice::from_ref(&new), "the undo took it");
     assert_eq!(a.toast(), Some(Toast::StateProtected));
     assert!(matches!(a.phase(), Phase::Polaroids { .. }), "the album closed");
     // Given back in time, the undo is still there, with the one the save pushed out.
