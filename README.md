@@ -597,8 +597,8 @@ write.
 
 - **A copy first.** Before an upload from the web page, a sync or loading an old state replaces a save,
   the previous one is kept in `Backups/`. For a Game Boy, Game Boy Color or GBA game, its entry
-  on the web page shows those copies, and *Restore this copy* puts back the one you pick. For the other consoles,
-  you put them back by hand; then hold **A** when you start the game.
+  on the web page shows those copies, and *Restore this copy* puts back the one you pick. On the console,
+  *Settings > System > Kept Copies* puts a copy back for every console, including PSP, PC games and Neo Geo.
 - **A card that refuses to write.** The save waits in a safe place outside the games volume, and comes
   back as soon as the card accepts it, even after a power off. The alarm names the file and the cause
   (*card full*, for example), or says *don’t turn off* if the save could not be put there.
@@ -778,17 +778,17 @@ It takes BaseOS 1.6.0 or newer. The game’s files do not come with Floppy: they
 - **PSP in your language.** PPSSPP and Floppy’s PSP panel follow the language you chose in Floppy, French or
   English.
 - **Two saves for one game.** When it was played on two consoles, Floppy asks which save to play and keeps the other.
-- **Kept copies.** *Settings > System > Kept Copies* puts an older save of a game back, right from the console.
+- **Kept copies.** *Settings > System > Kept Copies* puts an older save of a game back, right from the console. For PSP, PC games and Neo Geo, all the files of a save come back together (except a PSP game in `.chd`).
 - **Search.** The first line of Settings finds a game by its title, on every console.
 - **A random game.** Hold **B** on the shelf: it glides to a game, and **A** starts it.
 - **Sorting.** *Settings > Shelf > Sort By* puts the games you played last, or the longest, at the front.
 - **Check Games.** *Settings > System > Check Games* lists missing, empty or damaged files, and where to put them back.
 - **Notes.** Write notes about a game from the in-game menu (*More > Notes*) or from *Settings > System > Notes*.
 - **Translations and modified versions.** A `.bps`, `.ups` or `.ips` file adds a second cartridge next to the
-  original, which is never changed. It works on cartridge consoles, except Neo Geo.
+  original, which is never changed. It works on cartridge consoles, except Neo Geo. The translated version has its own RetroAchievements, when the service knows it.
 - **In-game menu.** The same five lines on every console, except PSP and PC games: Resume, Save, Load, More and Eject.
 - **RomM.** A game’s save goes to your server after you play and comes back on your other consoles. A download that
-  was cut short picks up where it stopped.
+  was cut short picks up where it stopped. It also works for Famicom Disk System games and Neo Geo games in `.zip`.
 
 ## Thank you
 

@@ -604,8 +604,8 @@ d’écrire.
 - **Une copie d’abord.** Avant qu’un envoi depuis la page web, une synchro ou le chargement d’un vieil
   état ne remplace une sauvegarde, l’ancienne est gardée dans `Backups/`. Pour un jeu Game
   Boy, Game Boy Color ou GBA, sa fiche sur la page web montre ces copies, et *Rendre cette copie*
-  remet celle que tu choisis. Pour les autres consoles, elles se remettent à la main ;
-  lance ensuite le jeu en maintenant **A**.
+  remet celle que tu choisis. Sur la console, *Réglages > Système > Copies gardées*
+  remet une copie pour toutes les consoles, PSP, jeux PC et Neo Geo compris.
 - **Une carte qui refuse d’écrire.** La sauvegarde attend dans un abri, hors du volume des jeux, et
   revient dès que la carte l’accepte, même après une extinction. L’alarme nomme le fichier et la
   cause (*carte pleine*, par exemple), ou dit *ne pas éteindre* si l’abri n’a pas pu la prendre.
@@ -789,7 +789,7 @@ Il faut BaseOS 1.6.0 ou plus récent. Les fichiers du jeu ne sont pas fournis av
 - **PSP dans ta langue.** PPSSPP et le panneau PSP de Floppy suivent la langue choisie dans Floppy, français
   ou anglais.
 - **Deux sauvegardes pour un jeu.** S’il a été joué sur deux consoles, Floppy demande laquelle jouer et garde l’autre.
-- **Copies gardées.** *Réglages > Système > Copies gardées* remet une ancienne sauvegarde d’un jeu, depuis la console.
+- **Copies gardées.** *Réglages > Système > Copies gardées* remet une ancienne sauvegarde d’un jeu, depuis la console. Pour la PSP, les jeux PC et la Neo Geo, tous les fichiers d’une sauvegarde reviennent ensemble (sauf un jeu PSP en `.chd`).
 - **Recherche.** La première ligne des Réglages trouve un jeu par son titre, sur toutes les consoles.
 - **Un jeu au hasard.** Maintiens **B** sur l’étagère : elle glisse jusqu’à un jeu, et **A** le lance.
 - **Tri.** *Réglages > Étagère > Trier par* met devant les jeux joués en dernier, ou le plus longtemps.
@@ -797,11 +797,11 @@ Il faut BaseOS 1.6.0 ou plus récent. Les fichiers du jeu ne sont pas fournis av
   dit où les remettre.
 - **Notes.** Écris des notes sur un jeu depuis le menu en jeu (*Plus > Notes*) ou depuis *Réglages > Système > Notes*.
 - **Traductions et versions modifiées.** Un fichier `.bps`, `.ups` ou `.ips` ajoute une deuxième cartouche à côté de
-  l’original, qui n’est jamais modifié. Ça marche sur les consoles à cartouche, sauf la Neo Geo.
+  l’original, qui n’est jamais modifié. Ça marche sur les consoles à cartouche, sauf la Neo Geo. La version traduite a ses propres succès RetroAchievements, quand le service la connaît.
 - **Menu en jeu.** Les cinq mêmes lignes sur toutes les consoles, sauf la PSP et les jeux PC : Reprendre, Sauvegarder,
   Charger, Plus et Éjecter.
 - **RomM.** La sauvegarde d’un jeu part sur ton serveur après la partie et revient sur tes autres consoles. Un
-  téléchargement coupé reprend là où il s’était arrêté.
+  téléchargement coupé reprend là où il s’était arrêté. Ça marche aussi pour les disquettes Famicom et les jeux Neo Geo en `.zip`.
 
 ## Merci
 
