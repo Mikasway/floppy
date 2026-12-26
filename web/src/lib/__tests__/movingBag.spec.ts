@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyBag, BagError, downloadBag, MAX_BAG, sendBag, type BagChanges } from '@/api/bag'
 import { setUnauthorizedHandler } from '@/api/client'
+import BagDialog from '@/components/tools/BagDialog.vue'
 import MovingBag from '@/components/tools/MovingBag.vue'
 import { i18n } from '@/i18n'
 import en from '@/i18n/en'
@@ -294,6 +295,18 @@ describe('the moving bag on the page', () => {
     expect(page.inside().step).toBe('done')
     page.close()
     expect(calls).toEqual(['POST /api/bag', 'POST /api/bag?apply=a%20b'])
+  })
+
+  it('has something to unpack when only play time changes', async () => {
+    const shown = async (step: string, changes: BagChanges) => {
+      const { title, nothing: none } = (await mountPage(BagDialog, routes, '/dashboard/tools', { step, changes })).inside()
+      return [title, none]
+    }
+    expect(await shown('preview', { ...nothing, played: true })).toEqual([en.tools.bag.previewTitle, false])
+    expect(await shown('preview', { ...nothing, played: false })).toEqual([en.tools.bag.nothingTitle, true])
+    // A console from before says nothing of it.
+    expect(await shown('preview', nothing)).toEqual([en.tools.bag.nothingTitle, true])
+    expect(await shown('preview', { ...nothing, saves_new: 1 })).toEqual([en.tools.bag.previewTitle, false])
   })
 
   it('throws the bag away when the user gives up, or leaves', async () => {

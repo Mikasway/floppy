@@ -25,6 +25,8 @@ export interface BagChanges {
   lists_added: Record<BagList, number>
   /** Games of the bag that a full list has no room for. */
   lists_left: Record<BagList, number>
+  /** Whether the play time or the last date of a game changes. A console from before does not say. */
+  played?: boolean
   settings_replaced: number
   /** Files of the bag this console does not know. */
   ignored: number

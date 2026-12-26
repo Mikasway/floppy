@@ -264,6 +264,70 @@ fn keep_by(
     made.map(Some)
 }
 
+/// A copy [`store`] made, or found.
+pub struct Stored {
+    /// From the root of the card.
+    pub dir: String,
+    pub is_new: bool,
+}
+
+/// Keeps `files`, a whole save of `game` that came from elsewhere, as a copy of it. The one there
+/// is that already holds the same is enough. For who holds [`super::exclusive`].
+pub fn store(
+    root: &Path,
+    origin: &str,
+    game: &str,
+    files: &[(String, Vec<u8>)],
+    measure: Measure,
+) -> Result<Stored> {
+    let there = copies(root, game)?;
+    let same = |copy: &&Whole| {
+        let has = |(path, bytes): &(String, Vec<u8>)| {
+            copy.files.iter().any(|f| f.path == *path && f.size == bytes.len() as u64)
+                && fs::read(root.join(&copy.dir).join(path)).is_ok_and(|b| b == *bytes)
+        };
+        copy.is_sound() && copy.files.len() == files.len() && files.iter().all(has)
+    };
+    if let Some(copy) = there.iter().find(same) {
+        return Ok(Stored { dir: copy.dir.clone(), is_new: false });
+    }
+    let size: u64 = files.iter().map(|(_, bytes)| bytes.len() as u64).sum();
+    if measure(root).without(RESERVE).is_some_and(|free| free < size) {
+        return Err(ErrorKind::StorageFull.into());
+    }
+    let to = place(root, origin, there.first().map(|copy| copy.at))?;
+    let hidden = hidden(&to);
+    let made = lay(root, &root.join(&hidden), files).and_then(|()| rename(root, &hidden, &to));
+    if made.is_err() {
+        discard(root, &hidden);
+    }
+    made.map(|dir| Stored { dir, is_new: true })
+}
+
+/// Writes `files` in the folder `to`, then reads them back.
+fn lay(root: &Path, to: &Path, files: &[(String, Vec<u8>)]) -> Result<()> {
+    let card = FsWatch::open(root)?;
+    for (path, bytes) in files {
+        let to = to.join(path);
+        if let Some(dir) = to.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::write(to, bytes)?;
+    }
+    card.written()?;
+    for (path, bytes) in files {
+        if fs::read(to.join(path))? != *bytes {
+            return Err(Error::other("a copy does not hold the same"));
+        }
+    }
+    Ok(())
+}
+
+/// Takes away a copy that is of no use any more.
+pub(crate) fn drop_copy(root: &Path, dir: &str) {
+    discard(root, dir);
+}
+
 /// Copies `files` into the folder `to`, then reads them back.
 fn fill(root: &Path, to: &Path, files: &[Entry], copy: impl Fn(&Path, &Path) -> Result<()>) -> Result<()> {
     let card = FsWatch::open(root)?;
@@ -404,6 +468,13 @@ impl Open {
     fn is(&self, game: &str) -> bool {
         self.game.eq_ignore_ascii_case(game)
     }
+}
+
+/// Whether something is halfway through changing `game`: what is in place is no save of anybody.
+pub fn under_way(root: &Path, game: &str) -> Result<bool> {
+    let lately = |at: SystemTime| at.elapsed().map_or(true, |past| past < PAGE_DONE);
+    let on = |open: &Open| open.who != WEB || open.seen.is_none_or(lately);
+    Ok(opened(root)?.iter().any(|open| open.is(game) && on(open)))
 }
 
 fn opened(root: &Path) -> Result<Vec<Open>> {
@@ -609,6 +680,23 @@ mod tests {
         assert!(!d.path().join(WHOLE).exists());
         begin_in(d.path(), SYNC, "bbbb0002", GAME, enough).unwrap();
         assert_eq!(copies(d.path(), GAME).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_save_that_comes_is_kept_whole_once_or_not_at_all() {
+        let d = tempfile::tempdir().unwrap();
+        let files = [(format!("{GAME}/a"), vec![1; 10])];
+        let store = |measure| store(d.path(), SYNC, GAME, &files, measure);
+        let e = store(|_| Space { total: 1 << 30, free: RESERVE + 9, largest: None }).err().unwrap();
+        assert_eq!(e.kind(), ErrorKind::StorageFull);
+        assert!(!d.path().join(WHOLE).exists());
+        let first = store(|_| Space { total: 1 << 30, free: RESERVE + 10, largest: None }).unwrap();
+        let again = store(|_| Space { total: 1 << 30, free: 0, largest: None }).unwrap();
+        assert!(first.is_new && !again.is_new && first.dir == again.dir);
+        // One that holds something else is not enough.
+        fs::write(d.path().join(&first.dir).join(GAME).join("a"), [2; 10]).unwrap();
+        assert!(store(roomy).unwrap().is_new);
+        assert_eq!(copies(d.path(), GAME).unwrap().len(), 2);
     }
 
     /// The page sends a folder file by file: one copy, till it has been quiet for a while.

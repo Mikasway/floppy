@@ -146,6 +146,92 @@ fn a_date_no_set_clock_gives_is_not_kept() {
     assert_eq!(play_date(DAY as i64), DAY);
 }
 
+/// The file of another card, as it is read there.
+fn theirs(text: &str) -> PlayLog {
+    let d = tmp_root();
+    put(d.path(), text);
+    PlayLog::read(d.path(), &[])
+}
+
+#[test]
+fn two_cards_joined_lose_nothing_and_add_up_nothing() {
+    let d = tmp_root();
+    put(d.path(), "100 9 gba/Zelda\n50 5 gba/Wario\n7 3 gba/Mine\n");
+    let other = theirs("40 8 gba/Wario\n300 6 gba/Theirs\n200 2 gba/Zelda\n");
+    assert!(PlayLog::join(d.path(), &[], &other).unwrap());
+    // The last date and the longest time of each, and the last played first.
+    let want = "200 9 gba/Zelda\n50 8 gba/Wario\n300 6 gba/Theirs\n7 3 gba/Mine\n";
+    assert_eq!(text(d.path()), want);
+    assert!(!PlayLog::join(d.path(), &[], &other).unwrap());
+    assert_eq!(text(d.path()), want);
+}
+
+#[test]
+fn what_brings_nothing_does_not_write_the_file() {
+    let d = tmp_root();
+    let by_hand = "\u{feff}100 9 gba/Zelda\r\n\r\ngba/Wario";
+    put(d.path(), by_hand);
+    for nothing in ["", "100 9 gba/Zelda\n", "99 8 gba/Zelda\ngba/Wario\n"] {
+        assert!(!PlayLog::join(d.path(), &[], &theirs(nothing)).unwrap(), "{nothing}");
+        assert_eq!(text(d.path()), by_hand);
+    }
+}
+
+#[test]
+fn a_longer_time_alone_or_a_later_date_alone_is_taken() {
+    for (other, want) in [("101 1 gba/Zelda\n", "101 9 gba/Zelda\n"), ("1 10 gba/Zelda\n", "100 10 gba/Zelda\n")] {
+        let d = tmp_root();
+        put(d.path(), "100 9 gba/Zelda\n");
+        assert!(PlayLog::join(d.path(), &[], &theirs(other)).unwrap());
+        assert_eq!(text(d.path()), want);
+    }
+}
+
+/// A game played by a wrong clock was still played after those under it.
+#[test]
+fn a_game_without_a_date_stays_above_those_it_was_above() {
+    let d = tmp_root();
+    put(d.path(), "5 0 gba/Mine\n5 9 gba/Zelda\n5 0 gba/Old\n");
+    let other = theirs("5 0 gba/Theirs\n5 7 gba/Wario\n5 0 gba/Older\n");
+    assert!(PlayLog::join(d.path(), &[], &other).unwrap());
+    let order: Vec<String> = read(d.path()).into_iter().map(|(stem, ..)| stem).collect();
+    assert_eq!(order, ["Mine", "Zelda", "Theirs", "Wario", "Old", "Older"]);
+}
+
+#[test]
+fn a_game_of_another_console_is_joined_apart() {
+    let d = tmp_root();
+    put(d.path(), "10 9 gba/Aladdin\n");
+    assert!(PlayLog::join(d.path(), &[], &theirs("20 8 snes/Aladdin\n")).unwrap());
+    assert_eq!(text(d.path()), "10 9 gba/Aladdin\n20 8 snes/Aladdin\n");
+}
+
+/// The first file of a card says what its recents did.
+#[test]
+fn a_card_without_a_file_keeps_its_recents_when_joined() {
+    let d = tmp_root();
+    let recents = [gba("Mine"), gba("Zelda")];
+    assert!(PlayLog::join(d.path(), &recents, &theirs("20 8 gba/Zelda\n")).unwrap());
+    assert_eq!(text(d.path()), "20 8 gba/Zelda\n0 0 gba/Mine\n");
+}
+
+#[test]
+fn a_join_that_cannot_be_leaves_the_file() {
+    let d = tmp_root();
+    let other = theirs("20 8 gba/Theirs\n");
+    // Past the bound: not read. Just under it: what is joined would not be read back.
+    let line = "7 8 gba/Zelda\n";
+    for lines in [slot_store::LIST_MAX as usize / line.len() + 1, 0] {
+        let long = match lines {
+            0 => format!("7 8 gba/{}\n", "z".repeat(slot_store::LIST_MAX as usize - 10)),
+            n => line.repeat(n),
+        };
+        put(d.path(), &long);
+        assert!(PlayLog::join(d.path(), &[], &other).is_err());
+        assert!(text(d.path()) == long, "written over");
+    }
+}
+
 /// How long a write takes with 3 000 games: `cargo test -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measure, not a check"]

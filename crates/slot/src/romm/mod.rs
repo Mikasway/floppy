@@ -14,6 +14,8 @@ pub mod save_api;
 pub mod save_beside;
 pub mod save_book;
 pub mod save_choice;
+pub mod save_many;
+pub mod save_pack;
 pub mod save_place;
 pub mod save_send;
 pub mod save_take;
