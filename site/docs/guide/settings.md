@@ -107,9 +107,17 @@ All three need Wi-Fi.
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
 | Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
 | Booklet | | | The [booklet](game-guides.md#booklets) of the game in front, when it has one |
-| Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. Not yet for PSP, ports and Neo Geo |
+| Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. See [Kept copies](#kept-copies) |
 | Check for Updates | | | Downloads and installs a new version of slot |
 | About | | | Your device's sticker, with the version of slot and more. Press <kbd>X</kbd> to restart |
+
+### Kept copies
+
+Before slot replaces a save (a sync, an upload from the web page, a linked game…), it keeps a copy in `Backups/`. **Kept Copies** lists those of the game in front of you.
+
+The save of a PSP game, a port or a Neo Geo game is several files. They are kept and put back all together, or not at all: the last 5 copies of each game, up to 64 MB in all, in `Backups/whole/`. Only copies made since this version are listed. If the save itself is over 64 MB, only the files that get replaced are kept, one by one, and they are not listed.
+
+For a PSP game in `.chd`, slot can't tell which saves are its own, so nothing is listed. `.iso`, `.cso` and `.pbp` work.
 
 ## The in-game menu
 

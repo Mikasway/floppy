@@ -347,6 +347,25 @@ fn a_save_moved_into_a_game_being_unpacked_is_not_lost() {
     assert_eq!(std::fs::read(at(last)).unwrap(), b"bag");
 }
 
+/// Its files take their places one by one: the save they replace is kept whole before the first.
+#[test]
+fn a_bag_keeps_the_whole_save_it_replaces() {
+    const DIR: &str = "Saves/PSP/SAVEDATA/ULES00001DATA";
+    let [new, one, two] = ["0.BIN", "A.BIN", "B.BIN"].map(|name| format!("{DIR}/{name}"));
+    let (to, s) = card(&[(&one, b"mine"), (&two, b"mine")]);
+    let bag = zip_of(&[MANIFEST, (&new, b"bag"), (&one, b"bag"), (&two, b"bag")]);
+    let (status, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(apply(&s, &seen).0, 200);
+    assert_eq!(std::fs::read(to.path().join(&two)).unwrap(), b"bag");
+    let kept = slot::save_backup::whole::copies(to.path(), "Saves/PSP/SAVEDATA/ULES00001").unwrap();
+    assert_eq!(kept.len(), 1);
+    assert!(!to.path().join(&kept[0].dir).join("open.txt").exists(), "still under way");
+    let files: Vec<&str> = kept[0].files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(files, [&one, &two]);
+    assert!(files.iter().all(|f| std::fs::read(to.path().join(&kept[0].dir).join(f)).unwrap() == b"mine"));
+}
+
 #[test]
 fn a_bag_waits_until_it_is_thrown_away_or_the_page_closes() {
     let (d, s) = card(&[]);
