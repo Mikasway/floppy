@@ -7240,8 +7240,7 @@ impl App {
                     if self.edit.is_none()
                         && self.core_picker.is_none()
                         && self.studio.is_none()
-                        && self.shelf_at != RECENTS_AT
-                        && !self.kid_locked() =>
+                        && self.shelf_at != RECENTS_AT =>
                 {
                     self.open_shelf_status()
                 }

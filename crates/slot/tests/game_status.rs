@@ -229,7 +229,11 @@ fn recents_and_a_child_have_no_list() {
     assert_eq!(a.shelf_platform_name(), Some("Recents"));
     hold_x(&mut a);
     assert!(closed(&a));
+    // Off Recents, which has no list of its own.
+    let state = SlotState { show_recents: false, ..state };
     let mut a = boot_with(d.path(), SlotState { kid_mode: KidMode::Shelves, ..state });
+    assert_ne!(a.shelf_platform_name(), Some("Recents"));
+    assert!(a.selected_stem().is_some());
     hold_x(&mut a);
     assert!(closed(&a));
     assert_eq!(file(d.path(), "finished.txt"), "");

@@ -64,13 +64,13 @@ fn what_this_slot_does_not_know_stays_as_it_is() {
 #[test]
 fn a_file_changed_by_hand_reads() {
     let d = tmp_root();
-    put(d.path(), b"\xEF\xBB\xBFtry gba/Zelda\r\n\r\nhold gba/Pok\xE9mon\r\nplaying GBA/Zelda");
+    put(d.path(), b"\xEF\xBB\xBFplaying gba/Mario\r\ntry gba/Zelda\r\n\r\nhold gba/Pok\xE9mon\r\nplaying GBA/Zelda");
     let now = GameStatuses::read(d.path());
     // Of two lines of a game, the last.
     assert_eq!((now.of(GBA, "Zelda"), now.of(GBA, "Pokémon")), (Some(Playing), Some(OnHold)));
-    assert_eq!(now.games().len(), 2);
+    assert_eq!((now.of(GBA, "Mario"), now.games().len()), (Some(Playing), 3));
     give(d.path(), "Zelda", Some(ToTry));
-    assert_eq!(text(d.path()), "hold gba/Pokémon\ntry gba/Zelda\n");
+    assert_eq!(text(d.path()), "playing gba/Mario\nhold gba/Pokémon\ntry gba/Zelda\n");
 }
 
 #[test]
