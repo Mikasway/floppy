@@ -1,10 +1,11 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use slot_input::{Action, Btn, Chord, Contexts, Entry, Gestures, Millis, Mod, RawEvent};
 use slot_retro::Rumble;
-use slot_store::Platform;
+use slot_store::{Core, Platform};
 use slot_ui::FfState;
 
 pub const RUMBLE_MIN_MS: Millis = 100;
@@ -18,6 +19,7 @@ use crate::frames::FrameRef;
 use crate::input::Pad;
 use crate::persist;
 use crate::prefetch::Prefetch;
+use crate::romset_save::{RomsetSave, Saved};
 use crate::print_scene::Cue;
 use crate::save_backup::daily::DayCopy;
 use crate::save_shelter::Place;
@@ -26,6 +28,8 @@ pub struct Session {
     root: PathBuf,
     app: App,
     emu: Option<EmuHandle>,
+    /// The romset that core has, and what it saves by itself.
+    romset: Option<(String, Arc<Saved>)>,
     launches: u64,
     opening: Option<Opening>,
     sink: Box<dyn AudioSink>,
@@ -65,6 +69,7 @@ impl Session {
             app,
             root,
             emu: None,
+            romset: None,
             launches: 0,
             opening: None,
             sink,
@@ -393,6 +398,11 @@ impl Session {
                 None => eprintln!("slot: link: a transport arrived with no core to run it"),
             }
         }
+        if let Some((_, saved)) = self.romset.as_ref().filter(|(_, saved)| saved.is_fresh()) {
+            if self.app.save_soon() {
+                saved.seen();
+            }
+        }
         let mut recoloured = false;
         if let Some(p) = self.app.take_gb_colors() {
             if let Some(emu) = &self.emu {
@@ -593,6 +603,27 @@ impl Session {
         std::env::var_os("SLOT_NO_CORE").is_some_and(|v| v != "0")
     }
 
+    /// Closes the core. What it saved as it did goes to the card like any other save.
+    fn drop_core(&mut self) {
+        self.emu = None;
+        let left = self.romset.take().and_then(|(stem, saved)| Some((stem, saved.left()?)));
+        if let Some((stem, sav)) = left {
+            self.app.romset_left(stem, sav);
+        }
+    }
+
+    /// Before slot stops or the console goes off, for a core that saves as it closes. One that
+    /// hangs must not keep the console on: it is left where it is.
+    pub fn close_romset(&mut self) {
+        if self.romset.is_none() {
+            return;
+        }
+        match self.emu.as_mut().is_none_or(EmuHandle::close) {
+            true => self.drop_core(),
+            false => eprintln!("slot: the core does not close: what it saves then is lost"),
+        }
+    }
+
     fn sync_core(&mut self) {
         if Self::no_core() {
             return;
@@ -600,7 +631,7 @@ impl Session {
         let stem = match self.app.phase() {
             Phase::Shelf => {
                 self.opening = None;
-                self.emu = None;
+                self.drop_core();
                 self.app.core_closed();
                 return;
             }
@@ -631,7 +662,7 @@ impl Session {
                 self.app.on_core_ready()
             }
             Some(CoreState::Failed) | None => {
-                self.emu = None;
+                self.drop_core();
                 self.app.on_core_failed();
             }
         }
@@ -669,7 +700,10 @@ impl Session {
         // A save the card refused earlier is still newer than the one on it. Not read while a
         // retry is writing it.
         self.app.finish_writes();
-        let held_sav = self.app.held_sav(platform, &stem);
+        let held_sav = match core {
+            Core::Fbneo => self.app.held_romset(&stem),
+            _ => self.app.held_sav(platform, &stem),
+        };
         let from_card = held_sav.is_none();
         let held_resume = self.app.held_resume(platform, core, &stem);
         let outdated = self.app.resume_outdated(platform, core, &stem);
@@ -714,6 +748,7 @@ impl Session {
                 launch("core opened");
                 let sav = match held_sav {
                     Some(sav) => Ok(Some(sav)),
+                    None if core == Core::Fbneo => persist::read_romset(&root, &stem),
                     None => persist::read_sav(&root, platform, &stem),
                 };
                 launch("save read");
@@ -762,7 +797,7 @@ impl Session {
             self.app.sav_read(Err(e));
             return true;
         }
-        if self.app.core() == slot_store::Core::Fbneo && !loaded.opened.named {
+        if self.app.core() == Core::Fbneo && !loaded.opened.named {
             self.app.on_core_failed();
             return false;
         }
@@ -782,6 +817,15 @@ impl Session {
             resume.flatten(),
         );
         let named = loaded.opened.named;
+        let core: Box<dyn slot_retro::RetroCore> = match self.app.core() {
+            Core::Fbneo => {
+                let saved = Arc::new(Saved::default());
+                // Started without a save that is there but does not read: none is written over it.
+                self.romset = (!sav_unread).then(|| (loaded.cart.stem.clone(), saved.clone()));
+                Box::new(RomsetSave::new(core, crate::romset_save::dir(), sav.clone(), saved))
+            }
+            _ => core,
+        };
         let ach = self.app.achievements();
         let core = ach.wrap(core, &loaded.cart, named, loaded.player);
         let emu = match loaded.player.filter(|_| loaded.platform == Platform::Gba) {

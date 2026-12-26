@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use slot_store::{Cart, Core, Platform};
 
-/// More than any file read whole here: a disk's changes, a Neo Geo romset's settings.
+/// More than any file read whole here: a disk's changes.
 const READ_MAX: u64 = 4 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,8 +17,6 @@ pub enum Writer {
     Port,
     /// Neo Geo cartridges. Only as it closes, played or not.
     Geolith,
-    /// Neo Geo romsets. As it closes too.
-    Fbneo,
     /// A Famicom disk: what changed on it, as it closes. slot writes its cartridges' saves.
     Nestopia,
     /// While the game runs, some seconds after it saved.
@@ -36,7 +34,6 @@ impl Writer {
             Platform::Port => Some(Writer::Port),
             Platform::NeoGeo => match core() {
                 Core::Geolith => Some(Writer::Geolith),
-                Core::Fbneo => Some(Writer::Fbneo),
                 _ => None,
             },
             Platform::Nes if is("fds") => (core() == Core::Nestopia).then_some(Writer::Nestopia),
@@ -59,7 +56,6 @@ impl Writer {
             Writer::Psp => saves.join("PSP/SYSTEM"),
             Writer::Port | Writer::Nestopia => saves,
             Writer::Geolith => saves.join(Platform::NeoGeo.dir_name()),
-            Writer::Fbneo => saves.join("fbneo"),
             #[cfg(feature = "nds")]
             Writer::MelonDs => saves.join(Platform::Nds.dir_name()),
         }
@@ -69,7 +65,6 @@ impl Writer {
         match self {
             Writer::Psp | Writer::Port => &[],
             Writer::Geolith => &["nv", "srm", "mcr", "brm"],
-            Writer::Fbneo => &["fs"],
             Writer::Nestopia => &["sav"],
             #[cfg(feature = "nds")]
             Writer::MelonDs => &["sav"],
@@ -101,27 +96,13 @@ pub fn kept(root: &Path, writer: Writer, stem: &str) -> Vec<Kept> {
 
 /// What its own shape says. What cannot be read, or is of another shape, is not called cut.
 fn whole(writer: Writer, path: &Path) -> bool {
-    if !matches!(writer, Writer::Fbneo | Writer::Nestopia) {
+    if writer != Writer::Nestopia {
         return true;
     }
-    let Ok(bytes) = slot_ui::plain_file::read(path, READ_MAX) else {
-        return true;
-    };
-    match writer {
-        Writer::Nestopia => crate::patch::ups::is_whole(&bytes),
-        _ => romset_whole(&bytes),
+    match slot_ui::plain_file::read(path, READ_MAX) {
+        Ok(bytes) => crate::patch::ups::is_whole(&bytes),
+        Err(_) => true,
     }
-}
-
-/// `FB1 `, `FS1 `, how much follows, then that much. The length is written last: a write that
-/// stopped leaves it at zero.
-fn romset_whole(bytes: &[u8]) -> bool {
-    let head = &bytes[..bytes.len().min(8)];
-    if !b"FB1 FS1 ".starts_with(head) {
-        return true;
-    }
-    let size = bytes.get(8..12).map(|n| u32::from_le_bytes([n[0], n[1], n[2], n[3]]));
-    size.is_some_and(|size| size > 0 && (bytes.len() - 12) as u64 >= u64::from(size))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,9 +118,8 @@ pub fn damage(writer: Writer, before: &[Kept], now: &[Kept]) -> Option<Damage> {
         if old.is_some_and(|old| old.broken) {
             return None;
         }
-        // The two others write packed data, whose length changes.
-        let shorter = !matches!(writer, Writer::Fbneo | Writer::Nestopia)
-            && old.is_some_and(|old| file.size < old.size);
+        // This one writes packed data, whose length changes.
+        let shorter = writer != Writer::Nestopia && old.is_some_and(|old| file.size < old.size);
         match file.size {
             0 => Some(Damage::Empty),
             _ => (file.broken || shorter).then_some(Damage::Cut),

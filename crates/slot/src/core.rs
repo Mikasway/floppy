@@ -182,6 +182,11 @@ fn open_named(
         Core::MelonDs => root::saves_dir(root).join(Platform::Nds.dir_name()),
         _ => saves,
     };
+    // FinalBurn Neo has its own file there, off the card: see [`crate::romset_save`].
+    let saves = match core {
+        Core::Fbneo => crate::romset_save::dir(),
+        _ => saves,
+    };
     let neo_options = neo_geo_options(core, &bios);
     let options = match neo_options.is_empty() {
         false => &neo_options[..],
