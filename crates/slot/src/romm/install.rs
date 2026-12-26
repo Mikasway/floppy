@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use slot_store::archive::{is_left_behind, is_zip};
 use slot_store::Platform;
 
+use super::already::{same_game, Same};
 use super::api::{Api, ApiError, Cancel, Install, Outcome, Room};
 use super::card_alias;
 use super::platforms::{target, Target};
@@ -33,6 +34,8 @@ pub struct Finished {
     pub outcome: Outcome,
     pub stem: Option<String>,
     pub platform: Option<Platform>,
+    /// The game that was already there, when it is known to be the one asked for.
+    pub same: Option<Same>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -90,6 +93,7 @@ fn failed(reason: &str) -> Result<Finished, Stopped> {
         outcome: Outcome::Failed(reason.to_string()),
         stem: None,
         platform: None,
+        same: None,
     })
 }
 
@@ -213,6 +217,7 @@ fn already_installed() -> Result<Finished, Stopped> {
         outcome: Outcome::AlreadyInstalled,
         stem: None,
         platform: None,
+        same: None,
     })
 }
 
@@ -294,11 +299,13 @@ fn bring(
     if req.file_ids.len() > 1 {
         return failed(MULTI_FILE);
     }
-    let fs_name = match req.file_ids.as_slice() {
+    let (fs_name, size) = match req.file_ids.as_slice() {
         [id] => rom.files.iter().find(|file| file.id == *id),
         _ => None,
     }
-    .map_or(rom.fs_name.as_str(), |file| file.file_name.as_str());
+    .map_or((rom.fs_name.as_str(), rom.size), |file| {
+        (file.file_name.as_str(), file.size)
+    });
     let name = own_name(base_name(fs_name), &rom.fs_name);
     if name.is_empty() {
         return failed(UNSUPPORTED_FILE);
@@ -318,7 +325,15 @@ fn bring(
             return failed(BAD_NAME);
         }
         if let Some(why) = in_the_way(root, &games, platform, &name) {
-            return why;
+            return why.map(|done| Finished {
+                same: match (&done.outcome, size) {
+                    (Outcome::AlreadyInstalled, Some(size)) => {
+                        same_game(&games, platform, &name, size)
+                    }
+                    _ => None,
+                },
+                ..done
+            });
         }
     }
 
@@ -387,6 +402,7 @@ fn bring(
         outcome: Outcome::Done,
         stem: rom_stem,
         platform: Some(platform),
+        same: None,
     })
 }
 
