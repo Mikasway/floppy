@@ -18,7 +18,7 @@ pub(super) const SECRETS: [&str; 6] = [
 ];
 const AUTH: &str = "auth.json";
 /// The rest of `Config` the page leaves alone. A bag may bring the first two.
-const KEPT: [&str; 6] = [
+const KEPT: [&str; 7] = [
     "slot.state",
     "visibility.txt",
     "sync",
@@ -26,6 +26,7 @@ const KEPT: [&str; 6] = [
     // Which game of the server each one is: changed, it would be given the save of another.
     "romm_games.txt",
     "romm_saves.txt",
+    "romm_states.txt",
 ];
 const ACHIEVEMENTS: [&str; 2] = ["Saves", "RetroAchievements"];
 const BACKUPS: &str = "Backups";
@@ -180,6 +181,7 @@ mod tests {
             "Config/ssh",
             "Config/romm_games.txt",
             "config/ROMM_SAVES.TXT",
+            "Config/romm_states.txt",
             "Backups/web/2026-01-02/Config/romm_games.txt.1767312000",
             "config/SSH/AUTHOR~1",
             "Saves/RetroAchievements/auth.json",

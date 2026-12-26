@@ -2,6 +2,7 @@ pub mod already;
 pub mod api;
 mod card_alias;
 pub mod conf;
+pub mod core_print;
 pub mod gifts;
 pub mod install;
 pub mod jobs;
@@ -17,6 +18,10 @@ pub mod save_place;
 pub mod save_send;
 pub mod save_take;
 pub mod socket;
+pub mod state_api;
+pub mod state_book;
+pub mod state_pack;
+pub mod state_pass;
 mod zip_list;
 
 pub use api::{
