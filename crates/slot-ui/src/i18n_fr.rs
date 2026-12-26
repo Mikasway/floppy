@@ -526,6 +526,21 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("A save is missing", "Sauvegarde manquante"),
     ("Your last progress did not come back", "La dernière progression manque"),
     ("in Backups/saves", "dans Backups/saves"),
+    ("Check Games", "Vérifier les jeux"),
+    ("Checking Games", "Vérification"),
+    ("Nothing is missing", "Rien ne manque"),
+    ("1 game checked", "1 jeu vérifié"),
+    ("1 problem", "1 problème"),
+    ("Missing", "Manque"),
+    ("Unreadable", "Illisible"),
+    ("Empty", "Vide"),
+    ("Incomplete", "Incomplet"),
+    ("Can't read the card", "Carte illisible"),
+    ("The check has stopped", "La vérification s'est arrêtée"),
+    ("Power off and reseat the card", "Éteignez et remettez la carte"),
+    ("No games on the card", "Aucun jeu sur la carte"),
+    ("Too many files to check them all", "Trop de fichiers pour tout vérifier"),
+    ("Details", "Détail"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
@@ -570,4 +585,7 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("{n} files are missing", "Il manque {n} fichiers"),
     ("Put it in {}", "À mettre dans {}"),
     ("Put them in {}", "À mettre dans {}"),
+    ("{n} games checked", "{n} jeux vérifiés"),
+    ("{n} problems", "{n} problèmes"),
+    ("{n} games", "{n} jeux"),
 ];

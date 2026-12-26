@@ -78,6 +78,8 @@ pub mod link_start;
 pub mod link_state;
 pub mod loading_mark;
 pub mod cheat_faces;
+pub mod check_games;
+pub mod check_games_faces;
 pub mod network_faces;
 pub mod networks;
 pub mod outside_time;

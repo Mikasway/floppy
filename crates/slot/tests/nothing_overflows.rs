@@ -11,6 +11,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use common::{app_booting_at, connect, tmp_root_with_carts, write_hack_header, CLOCK_IS_SET};
 use slot::app::{App, LinkRow, NetLegends};
 use slot::auto_collections::AutoListFaces;
+use slot::check_games::Page;
+use slot::check_games_faces::CheckSync;
 use slot::fetch_art::choice_xs;
 use slot::fetch_faces::example_faces;
 use slot::invite_card::{line_one_face, NO_NAME};
@@ -22,7 +24,10 @@ use slot::prompt_faces::prompt_faces;
 use slot::studio_faces::legends;
 use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Appearance, Core, Language, Platform, SlotState, StateRing};
+use slot_store::{
+    write_slot_state, Appearance, Blocker, CardCheck, CardReport, Core, Fault, Language, Platform,
+    Problem, SlotState, StateRing,
+};
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::{
     fetch_choice_legends, footer_ink, keyboard_faces, link_art, link_button_legends,
@@ -753,6 +758,11 @@ fn dress(a: &mut App) -> Faces {
         legends: Some(show),
         ..Default::default()
     });
+    let details = pick(&both(&|ink| prompt_legends(ink, "Back", "Details").into()));
+    a.set_check_faces(slot::check_games::Faces {
+        legends: Some(details),
+        ..Default::default()
+    });
     for (legend, glyph, word) in legends() {
         for left in [true, false] {
             let set = pick::<1>(&both(&|ink| vec![studio_legend(glyph, word, ink, left)]));
@@ -1065,6 +1075,16 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             look_for_q(&mut a);
             (d, a)
         }),
+        ("the check's end", 1, {
+            let (d, mut a) = on_check(look);
+            check_ended(&mut a, CardCheck::Unreadable);
+            (d, a)
+        }),
+        ("the check's list", 2, {
+            let (d, mut a) = on_check(look);
+            check_ended(&mut a, check_ends().swap_remove(0).1);
+            (d, a)
+        }),
         ("the update's offer", 2, on_shelf(look, |a| updating(a, offer()))),
         ("about", 2, on_shelf(look, |a| {
             open_at(a, &[Q::System, Q::About]);
@@ -1198,6 +1218,135 @@ fn the_found_games_keep_to_their_rows() {
             }
             wrong.extend(found.into_iter().map(|e| format!("row {at}: {e}")));
             press(&mut a, Btn::Down);
+        }
+        wrong
+    });
+}
+
+impl slot::search_faces::Pictures for Faces {
+    fn put(&mut self, old: Option<TexId>, face: &UndoFace) -> TexId {
+        let face = UndoFace { rgba: face.rgba.clone(), w: face.w, h: face.h };
+        let Some(at) = (0..self.0.len()).find(|i| Some(TexId::from_raw(FIRST + i)) == old) else {
+            return self.up("check", face);
+        };
+        self.0[at].1 = face;
+        TexId::from_raw(FIRST + at)
+    }
+}
+
+/// Every way the check of the games can end, with the longest words it can say.
+fn check_ends() -> Vec<(&'static str, CardCheck)> {
+    let long = "W".repeat(200);
+    let file = |name: String| Blocker::CueFile {
+        cue: "x.cue".into(),
+        file: name,
+        track: Some(2),
+        folder: "Games/PS1/".into(),
+    };
+    let problem = |blocker, count, starts| Problem {
+        fault: Fault::Missing,
+        blocker,
+        platform: Platform::Ps1,
+        games: vec![long.clone()],
+        count,
+        starts,
+    };
+    let bios = Blocker::Bios { any_of: &["neogeo.zip", "aes.zip"], folder: "BIOS/".into() };
+    let mut problems = vec![
+        problem(bios, 50_000, false),
+        problem(file(format!("{long}.bin")), 1, false),
+        problem(file("Final Fantasy VII (France) (Disc 1) (Track 02).bin".into()), 1, true),
+        problem(Blocker::Unreadable { file: format!("{long}.chd"), folder: "Games/PS1/".into() }, 1, false),
+    ];
+    problems.extend((0..9_996).map(|n| problem(file(format!("Track {n}.bin")), 50_000, true)));
+    let done = |games, problems, capped| CardCheck::Done(CardReport { games, problems, capped });
+    vec![
+        ("the list", done(50_000, problems, false)),
+        ("all is well", done(50_000, Vec::new(), false)),
+        ("one game", done(1, Vec::new(), false)),
+        ("no game", done(0, Vec::new(), false)),
+        ("too many", done(50_000, Vec::new(), true)),
+        ("a lost card", CardCheck::Unreadable),
+    ]
+}
+
+fn on_check(look: Look) -> Opened {
+    on_shelf(look, |a| {
+        open_at(a, &[QuickRow::System, QuickRow::CheckGames]);
+        press(a, Btn::A);
+    })
+}
+
+fn check_ended(a: &mut App, end: CardCheck) {
+    a.check_games_mut().start(|_, _| end);
+    common::wait_for_check(a);
+}
+
+/// Each page of the check with the faces the console draws: whole, centred, apart from one
+/// another and off the slot.
+#[test]
+fn the_check_of_the_games_keeps_to_the_screen() {
+    in_every_look(|look| {
+        let mut wrong = Vec::new();
+        let (_d, mut a) = on_check(look);
+        let mut faces = Faces::default();
+        let hud = |faces: &mut Faces, word: &str| {
+            let face = slot_ui::hud_word(word, [255; 3]);
+            let w = face.w;
+            (faces.up(word, face), w)
+        };
+        menu_faces(&mut a, &mut faces);
+        let (clock, w) = hud(&mut faces, "88:88 PM");
+        a.set_shelf_clock_face(clock, w);
+        let (percent, w) = hud(&mut faces, "100%");
+        a.set_battery_percent_face(percent, w);
+        let mut sync = CheckSync::default();
+        let mut look_at = |a: &mut App, faces: &mut Faces, what: &str, want: usize, middle: usize| {
+            sync.sync(a, faces);
+            let inks = faces.drawn(a);
+            let mut found = overflows(&inks, look, Some(MOUTH_W / 2.0));
+            if inks.len() != want {
+                found.push(format!("{} faces, not {want}: {inks:?}", inks.len()));
+            }
+            found.extend(inks.iter().filter(|i| i.scale != 1.0).map(|i| format!("scaled: {i:?}")));
+            // The words in the middle, and as many as there should be.
+            let centred = |i: &&Ink| ((i.left + i.right - look.w as f32) / 2.0).abs() <= 2.0;
+            let set = inks.iter().filter(|i| i.bottom <= 480.0 - MOUTH_H).filter(centred).count();
+            if set != middle {
+                found.push(format!("{set} lines centred, not {middle}: {inks:?}"));
+            }
+            wrong.extend(found.into_iter().map(|e| format!("{what}: {e}")));
+        };
+        // Its first legend is the only one: B.
+        a.check_games_mut().start(|stop, progress| {
+            progress(49_999, 50_000);
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            CardCheck::Stopped
+        });
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while a.check_games().words().len() < 2 {
+            assert!(std::time::Instant::now() < end, "nothing is counted");
+            a.update(0.025);
+        }
+        look_at(&mut a, &mut faces, "running", 3, 2);
+        for (what, end) in check_ends() {
+            check_ended(&mut a, end);
+            let lines = a.check_games().words().len();
+            if a.check_games().page() != Some(Page::List) {
+                look_at(&mut a, &mut faces, what, lines + 1, lines);
+                continue;
+            }
+            let shown = slot_ui::visible_rows(a.canvas());
+            for at in 0..6 {
+                // Two corners, two legends and the count over the rows.
+                look_at(&mut a, &mut faces, &format!("row {at}"), shown + 5, 1);
+                press(&mut a, Btn::A);
+                look_at(&mut a, &mut faces, &format!("detail {at}"), 2, 1);
+                press(&mut a, Btn::B);
+                press(&mut a, Btn::Down);
+            }
         }
         wrong
     });

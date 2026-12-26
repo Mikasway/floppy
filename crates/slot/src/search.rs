@@ -49,6 +49,19 @@ pub enum Step {
     PageDown,
 }
 
+impl Step {
+    /// The row it goes to from `selected`, of `count`.
+    pub(crate) fn from(self, selected: usize, count: usize) -> usize {
+        let count = count.max(1);
+        match self {
+            Step::Up => (selected + count - 1) % count,
+            Step::Down => (selected + 1) % count,
+            Step::PageUp => selected.saturating_sub(PAGE),
+            Step::PageDown => (selected + PAGE).min(count - 1),
+        }
+    }
+}
+
 struct List {
     games: Vec<Found>,
     selected: usize,
@@ -181,16 +194,9 @@ impl Search {
     }
 
     pub fn step(&mut self, step: Step) {
-        let Some(list) = &mut self.list else {
-            return;
-        };
-        let count = list.games.len().max(1);
-        list.selected = match step {
-            Step::Up => (list.selected + count - 1) % count,
-            Step::Down => (list.selected + 1) % count,
-            Step::PageUp => list.selected.saturating_sub(PAGE),
-            Step::PageDown => (list.selected + PAGE).min(count - 1),
-        };
+        if let Some(list) = &mut self.list {
+            list.selected = step.from(list.selected, list.games.len());
+        }
     }
 
     /// How many rows the open list has, and the one chosen.
