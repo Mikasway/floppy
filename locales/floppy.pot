@@ -1769,7 +1769,7 @@ msgstr ""
 msgid "No copy of this game"
 msgstr ""
 
-msgid "CHD game: save not recognized"
+msgid "CHD: save not recognized"
 msgstr ""
 
 msgid "Save not recognized"

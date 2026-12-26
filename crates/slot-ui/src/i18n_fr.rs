@@ -548,7 +548,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Put back", "Remettre"),
     ("Save put back", "Sauvegarde remise"),
     ("No copy of this game", "Aucune copie de ce jeu"),
-    ("CHD game: save not recognized", "Jeu CHD : sauvegarde non reconnue"),
+    ("CHD: save not recognized", "Jeu CHD : sauvegarde non reconnue"),
     ("Save not recognized", "Sauvegarde non reconnue"),
     ("Save too big to keep", "Sauvegarde trop grosse"),
     ("Check Games", "Vérifier les jeux"),

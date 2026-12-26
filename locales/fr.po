@@ -1770,7 +1770,7 @@ msgstr "Sauvegarde remise"
 msgid "No copy of this game"
 msgstr "Aucune copie de ce jeu"
 
-msgid "CHD game: save not recognized"
+msgid "CHD: save not recognized"
 msgstr "Jeu CHD : sauvegarde non reconnue"
 
 msgid "Save not recognized"

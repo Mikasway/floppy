@@ -313,7 +313,7 @@ impl Toast {
             Toast::SaveNotChanged => "Save not changed",
             Toast::SavePutBack => "Save put back",
             Toast::NoCopies => "No copy of this game",
-            Toast::SaveOfChd => "CHD game: save not recognized",
+            Toast::SaveOfChd => "CHD: save not recognized",
             Toast::SaveNotKnown => "Save not recognized",
             Toast::SaveTooBig => "Save too big to keep",
             Toast::Palette(p) => p.label(),
