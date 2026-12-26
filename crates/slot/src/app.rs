@@ -36,6 +36,7 @@ use crate::fetch_art::{
 };
 use crate::habit_line::{habit_line, Habit};
 use crate::held_saves::{HeldSaves, Job, Resume};
+use crate::save_backup::daily::DayCopy;
 use crate::save_choice::settle::Pick;
 use crate::invite::{best_host, worth_a_look, Advert, Spot};
 use crate::invite_card::{InviteCard, InviteFaces};
@@ -815,6 +816,8 @@ pub struct App {
     /// The shelf place of a PSP game going in to be handed to PPSSPP once it is seated.
     outside_at: Option<usize>,
     outside_saves: crate::outside_saves::OutsideSaves,
+    /// The copy made while a game played outside goes in.
+    day_copy: Option<DayCopy>,
     repairing: bool,
     repair_prompt: bool,
     reset_prompt: Option<QuickRow>,
@@ -1446,6 +1449,7 @@ impl App {
             bag_start: Default::default(),
             outside_at: None,
             outside_saves: Default::default(),
+            day_copy: None,
             repairing: false,
             repair_prompt: false,
             reset_prompt: None,
@@ -11786,6 +11790,11 @@ impl App {
         if let Some(root) = &self.root {
             self.outside_saves.begin(root, platform, &cart);
         }
+        let going = self.shelf().carts.get(at).filter(|_| outside);
+        self.day_copy = match (&self.root, going) {
+            (Some(root), Some(cart)) => DayCopy::start(root, cart, self.held_saves.card_in()),
+            _ => None,
+        };
         self.seated_platform = Some(platform);
         eprintln!(
             "slot: launch: insert {cart} at {:.1} ms",
@@ -11920,6 +11929,9 @@ impl App {
             return false;
         }
         eprintln!("slot: {kind}: handing {} to {to}", rom.display());
+        if let Some(copy) = self.day_copy.take() {
+            copy.wait();
+        }
         // Nothing is left seated: started again, slot opens on the shelf, never on this game,
         // or every return would hand it straight back.
         self.state.cart = None;

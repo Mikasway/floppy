@@ -1,11 +1,13 @@
 //! Copies of a save put aside in `Backups/` before something else takes its place.
 
+pub mod daily;
+mod pace;
 pub mod whole;
 
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Where a save goes before a blank, cut or unreadable one is replaced on this console.
@@ -20,8 +22,22 @@ pub const RESTORE: &str = "Backups/restore";
 /// Held from the look at what is on the card to the end of the write that takes its place: two
 /// writers at once would each copy the same old save, and one would lose the other's.
 pub fn exclusive() -> MutexGuard<'static, ()> {
-    static ONE: Mutex<()> = Mutex::new(());
     ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+static ONE: Mutex<()> = Mutex::new(());
+
+/// [`exclusive`], for who only has the time [`pace`] gives.
+fn exclusive_paced() -> std::io::Result<MutexGuard<'static, ()>> {
+    pace::wait_for(|| match ONE.try_lock() {
+        Ok(one) => Some(one),
+        Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    })
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// `file` from the root of the card, as saves are named.
@@ -150,6 +166,7 @@ pub fn same_file(a: &Path, b: &Path) -> std::io::Result<bool> {
     const CHUNK: u64 = 64 * 1024;
     let (mut x, mut y) = (Vec::new(), Vec::new());
     loop {
+        pace::check()?;
         x.clear();
         y.clear();
         (&a).take(CHUNK).read_to_end(&mut x)?;
@@ -311,9 +328,7 @@ fn number(copy: &str, name: &str, day: &str, start: u64) -> Option<u64> {
 /// A free name for `path` in `<under>/<date>/`, its folder made. Always after every copy there
 /// is: a console whose clock went back would call the newest the oldest.
 fn place(root: &Path, under: &str, path: &str) -> std::io::Result<PathBuf> {
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
+    let secs = now();
     let (there, _) = copies(root, under, path);
     let last = there.iter().map(|copy| copy.at).max();
     let mut n = secs.max(last.map_or(0, |last| last + 1));
