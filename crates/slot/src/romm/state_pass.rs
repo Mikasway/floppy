@@ -188,7 +188,6 @@ impl States {
             // Which build made the one there is not known: the next one will be of this core.
             old => {
                 let entry = Entry {
-                    core: game.core,
                     core_print: game.core_print,
                     rom_size: game.link.size,
                     state: now,

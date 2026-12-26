@@ -221,6 +221,14 @@ fn no_state_goes_while_the_saves_are_not_settled() {
     api.0.lock().unwrap().no_save = Some(ApiError::Offline);
     pass(&mut r);
     assert_eq!(said(&api), [] as [&str; 0]);
+    api.0.lock().unwrap().no_save = None;
+    pass(&mut r);
+    assert_eq!(said(&api).len(), 2);
+    // Nor when the save here was settled before: the server may have a newer one.
+    ring(&d).write_resume(b"left again").unwrap();
+    api.0.lock().unwrap().no_save = Some(ApiError::Offline);
+    pass(&mut r);
+    assert_eq!(said(&api), [] as [&str; 0]);
 }
 
 /// Two consoles with no id would each take the other's for its own.

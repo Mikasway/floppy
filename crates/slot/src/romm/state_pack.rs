@@ -97,7 +97,7 @@ pub fn head(packed: &[u8]) -> Option<(Head, &[u8])> {
 }
 
 /// The state itself, if it is the one `head` tells. No more of it is unpacked than `head` says.
-pub fn unpack(head: &Head, body: &[u8]) -> Option<Vec<u8>> {
+pub fn unpack(head: &Head, body: impl Read) -> Option<Vec<u8>> {
     let mut state = Vec::new();
     // One byte more tells a longer one.
     let packed = ZlibDecoder::new(body);

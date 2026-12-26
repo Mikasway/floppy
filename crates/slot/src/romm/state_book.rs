@@ -1,12 +1,10 @@
 //! What became of each game's resume state, kept in `Config/romm_states.txt`: one line a game,
-//! `<sha256 of the core> <core> <size of the game> <sha256 of the state> <date> <rom id> <server>`,
+//! `<sha256 of the core> <size of the game> <sha256 of the state> <date> <rom id> <server>`,
 //! tabs between. Lost, no state goes until its game is played again, and one may come twice.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
-
-use slot_store::Core;
 
 use super::state_pack::Of;
 use crate::save_shelter::Print;
@@ -17,7 +15,6 @@ pub const STATES: &str = "Config/romm_states.txt";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     /// The core the game was on when it was last looked at.
-    pub core: Core,
     pub core_print: Print,
     pub rom_size: u64,
     /// The resume state there was then: sent, or of a build nobody knows.
@@ -30,7 +27,7 @@ pub struct Entry {
 impl Entry {
     /// Whether a state written since was made by the core of `of`.
     pub fn is_of(&self, of: &Of) -> bool {
-        (self.core, self.core_print, self.rom_size) == (of.core, of.core_print, of.rom_size)
+        (self.core_print, self.rom_size) == (of.core_print, of.rom_size)
     }
 }
 
@@ -64,9 +61,9 @@ impl Book {
     fn save(&self, root: &Path) -> io::Result<()> {
         let line = |((server, rom_id), e): (&(String, u64), &Entry)| {
             let state = e.state.map_or("-".to_string(), |state| hex(&state));
-            let (print, core) = (hex(&e.core_print), e.core.as_str());
+            let print = hex(&e.core_print);
             let (size, got) = (e.rom_size, e.got);
-            format!("{print}\t{core}\t{size}\t{state}\t{got}\t{rom_id}\t{server}\n")
+            format!("{print}\t{size}\t{state}\t{got}\t{rom_id}\t{server}\n")
         };
         let text: String = self.0.iter().map(line).collect();
         std::fs::create_dir_all(root.join("Config"))?;
@@ -76,14 +73,12 @@ impl Book {
 
 fn parse(line: &[u8]) -> Option<((String, u64), Entry)> {
     let line = std::str::from_utf8(line).ok()?;
-    let [print, core, size, state, got, rom_id, server] =
-        line.splitn(7, '\t').collect::<Vec<_>>()[..]
+    let [print, size, state, got, rom_id, server] = line.splitn(6, '\t').collect::<Vec<_>>()[..]
     else {
         return None;
     };
     let sum = |text: &str| -> Option<Print> { unhex(text)?.try_into().ok() };
     let entry = Entry {
-        core: Core::ALL.into_iter().find(|c| c.as_str() == core)?,
         core_print: sum(print)?,
         rom_size: size.parse().ok()?,
         state: match state {

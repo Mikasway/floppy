@@ -630,15 +630,32 @@ fn a_state_that_is_not_whole_is_not_added() {
     }
 }
 
+/// Counts what is read of it.
+struct Counted<'a>(&'a [u8], usize);
+
+impl std::io::Read for Counted<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.0.read(buf)?;
+        self.1 += n;
+        Ok(n)
+    }
+}
+
 /// What it says of itself bounds what is unpacked, and is bounded.
 #[test]
 fn no_more_is_unpacked_than_told() {
     let of = Console::gba("a").of();
-    let big = pack(&of, JAN, &vec![0; 8 << 20]).unwrap();
+    // Nothing in it packs any smaller.
+    let noise: Vec<u8> = (0..32_768u32)
+        .flat_map(|n| print(&n.to_le_bytes()))
+        .collect();
+    let big = pack(&of, JAN, &noise).unwrap();
     let (_, body) = head(&big).unwrap();
     let small = pack(&of, JAN, &[0; 9]).unwrap();
     let (told, _) = head(&small).unwrap();
-    assert_eq!(unpack(&told, body), None);
+    let mut body = Counted(body, 0);
+    assert_eq!(unpack(&told, &mut body), None);
+    assert!(body.1 < 100 << 10 && noise.len() == 1 << 20, "{}", body.1);
     // The line itself ends early or is not looked for.
     let line = |size: usize| [&vec![b'a'; size][..], b"\n"].concat();
     assert!(head(&line(100 << 10)).is_none());
@@ -766,13 +783,13 @@ fn a_line_of_the_book_that_is_damaged_costs_only_itself() {
     put(
         a.root(),
         STATES,
-        format!("nope\n{}\n{text}", text.trim().replace("mgba", "?")).as_bytes(),
+        format!("nope\n{}\n{text}", text.trim().replace('\t', "?")).as_bytes(),
     );
     let book = Book::load(a.root());
     let entry = book.of(HERE, 7).unwrap();
     assert_eq!(
-        (entry.core, entry.state),
-        (Core::Mgba, Some(print(b"left")))
+        (entry.core_print, entry.state),
+        (a.of().core_print, Some(print(b"left")))
     );
     a.pass(&server);
     assert_eq!(server.sends.get(), 1);
