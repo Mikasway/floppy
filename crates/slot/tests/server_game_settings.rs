@@ -295,6 +295,30 @@ fn a_rename_is_refused_over_other_screenshots() {
     refused_over(&format!("Screenshots/GBA/Alpha/{SHOT}"), &format!("Screenshots/GBA/Zeta/{SHOT}"));
 }
 
+/// Its patches are found by its name: renamed, it would lose the cartridges they make.
+#[test]
+fn a_game_that_has_patches_is_not_renamed() {
+    for (file, status) in [
+        ("Patches/GBA/Alpha/FR.bps", 409),
+        ("Patches/GBA/ALPHA/FR.ips", 409),
+        ("Patches/GBA/Alpha/readme.txt", 200),
+        ("Patches/GBA/Beta/FR.bps", 200),
+        ("Patches/GBC/Alpha/FR.bps", 200),
+    ] {
+        let (d, server) = start();
+        put(d.path(), file, b"patch");
+        put(d.path(), "Saves/GBA/Alpha.sav", b"save");
+        let said = answer(server.port(), RENAME, "");
+        server.stop();
+        assert!(said.starts_with(&format!("HTTP/1.1 {status}")), "{file}: {said}");
+        assert_eq!(said.contains("this game has patches, it was not renamed"), status == 409);
+        let name = if status == 409 { "Alpha" } else { "Zeta" };
+        assert_eq!(read(d.path(), &format!("Games/GBA/{name}.gba")), "alpha-rom", "{file}");
+        assert_eq!(read(d.path(), &format!("Saves/GBA/{name}.sav")), "save", "{file}");
+        assert_eq!(read(d.path(), file), "patch");
+    }
+}
+
 /// A file that does not read, or too long to be one of ours, is left as it is. A game keeps its
 /// name when it is the hidden ones that do not read: it might be one of them.
 fn left_alone(file: &str, whole: &str, damaged: &[u8]) {

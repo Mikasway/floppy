@@ -5,11 +5,11 @@
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use slot_store::{archive, plain_file, Blocker, Cart};
+use slot_store::{archive, plain_file, Blocker, Cart, Platform};
 use slot_ui::LaunchNotice;
 
 use super::bps::{self, Refusal, MAX_GAME};
-use super::shelf;
+use super::{header, ips, shelf, ups};
 
 /// The heaviest patch that is read.
 const MAX_PATCH: u64 = 32 * 1024 * 1024;
@@ -45,6 +45,27 @@ fn original(rom: &Path) -> io::Result<Option<(Vec<u8>, String)>> {
     })
 }
 
+/// The game `patch` makes of `rom`, whatever its format: its first bytes tell.
+fn made(platform: Platform, rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
+    if patch.starts_with(b"PATCH") {
+        let game = ips::apply(rom, patch)?;
+        return match header::kept(platform, rom, &game) {
+            true => Ok(game),
+            false => Err(Refusal::OtherVersion),
+        };
+    }
+    let apply = match patch.starts_with(b"UPS1") {
+        true => ups::apply,
+        false => bps::apply,
+    };
+    // Its sum says whether the patch was made for the ROM without a copier's header: an IPS
+    // patch has none, and would be a guess.
+    match (apply(rom, patch), header::without_copier(platform, rom)) {
+        (Err(Refusal::OtherVersion), Some(bare)) => apply(bare, patch),
+        (made, _) => made,
+    }
+}
+
 /// The file to hand the core for `cart`, a patched cartridge, or what to say instead.
 pub fn playable(root: &Path, cart: &Cart, dir: &Path) -> Result<PathBuf, LaunchNotice> {
     let Some(path) = shelf::patch_of(root, cart) else {
@@ -73,7 +94,7 @@ pub fn playable(root: &Path, cart: &Cart, dir: &Path) -> Result<PathBuf, LaunchN
             unreadable(file_name(&cart.rom))
         })?
         .ok_or_else(|| refused(Refusal::TooBig))?;
-    let game = bps::apply(&rom, &patch).map_err(refused)?;
+    let game = made(cart.platform, &rom, &patch).map_err(refused)?;
     drop((rom, patch));
     archive::write_playable(&mut &game[..], &cart.stem, &ext, dir).map_err(|e| {
         // The temporary folder is in memory on the console: no room there is a game too big.

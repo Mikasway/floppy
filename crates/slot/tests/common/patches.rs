@@ -56,3 +56,52 @@ pub fn patch_gba(root: &Path, stem: &str) -> String {
     put(root, &format!("Patches/GBA/{stem}/FR v1.bps"), &bps(&rom, &game));
     format!("{stem} [FR v1]")
 }
+
+/// A UPS patch that makes `game` of `rom`: the shorter one is read as ending in zeros.
+pub fn ups(rom: &[u8], game: &[u8]) -> Vec<u8> {
+    let end = rom.len().max(game.len());
+    let byte = |of: &[u8], at: usize| of.get(at).copied().unwrap_or(0);
+    let mut out = [&b"UPS1"[..], &number(rom.len()), &number(game.len())].concat();
+    let (mut at, mut last) = (0, 0);
+    while at < end {
+        if byte(rom, at) == byte(game, at) {
+            at += 1;
+            continue;
+        }
+        out.extend(number(at - last));
+        while at < end && byte(rom, at) != byte(game, at) {
+            out.push(byte(rom, at) ^ byte(game, at));
+            at += 1;
+        }
+        out.push(0);
+        at += 1;
+        last = at;
+    }
+    for sum in [crc32fast::hash(rom), crc32fast::hash(game)] {
+        out.extend(sum.to_le_bytes());
+    }
+    let own = crc32fast::hash(&out);
+    out.extend(own.to_le_bytes());
+    out
+}
+
+/// An IPS patch that writes `bytes` at `offset`, and leaves a game of `size`, if it says one.
+pub fn ips(offset: u32, bytes: &[u8], size: Option<u32>) -> Vec<u8> {
+    let short = |n: u32| n.to_be_bytes()[1..].to_vec();
+    let mut out = b"PATCH".to_vec();
+    for (i, part) in bytes.chunks(0x8000).enumerate() {
+        out.extend(short(offset + 0x8000 * i as u32));
+        out.extend((part.len() as u16).to_be_bytes());
+        out.extend(part);
+    }
+    out.extend(b"EOF");
+    out.extend(size.map(short).unwrap_or_default());
+    out
+}
+
+/// A Super Nintendo ROM whose header sums right.
+pub fn snes_rom() -> Vec<u8> {
+    let mut rom: Vec<u8> = (0..0x8000u32).map(|i| (i * 7) as u8).collect();
+    rom[0x7fdc..0x7fe0].copy_from_slice(&[0xcb, 0xed, 0x34, 0x12]);
+    rom
+}
