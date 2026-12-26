@@ -706,9 +706,9 @@ fn a_status_is_not_written_to_another_card() {
         t.press(Btn::A);
     }
     assert!(t.a.status_view().is_some(), "setup: the list is not open");
-    t.press(Btn::Down);
+    t.press(Btn::Up);
     t.press(Btn::A);
-    assert!(t.a.status_view().is_none(), "setup: nothing was chosen");
+    assert_eq!(t.a.toast(), Some(slot_ui::Toast::CardUnwritable));
     assert!(!t.root().join("Config/status.txt").exists());
 }
 

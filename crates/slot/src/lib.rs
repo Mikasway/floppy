@@ -93,6 +93,7 @@ pub mod notes_faces;
 pub mod outside_saves;
 pub mod outside_time;
 pub mod overlay;
+pub mod own_saves;
 pub mod pacer;
 pub mod panel_turn;
 pub mod patch;

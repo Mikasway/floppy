@@ -9,6 +9,7 @@ use common::{boot, tmp_root_with_carts};
 use slot::app::{App, Phase};
 use slot::held_saves::{Job, Resume};
 use slot::held_states::QuickState;
+use slot::own_saves::Writer;
 use slot::save_shelter::Place;
 use slot::server::Space;
 use slot_input::{Action, Btn};
@@ -95,9 +96,11 @@ impl Card {
         assert!(matches!(a.phase(), Phase::Playing { .. }), "{:?}", a.phase());
         game(self.root.path());
         a.apply(Action::Eject);
-        assert_eq!(a.failing_save(), None, "said before the core was done");
         run(&mut a, 400);
         assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
+        assert_eq!(a.failing_save(), None, "said before the core was closed");
+        a.core_closed();
+        run(&mut a, 2);
         a
     }
 }
@@ -222,7 +225,7 @@ fn a_read_only_card_is_said_as_such() {
     let mut door = slot::outside_saves::OutsideSaves::default();
     door.set_free(full);
     let root = Path::new("nowhere");
-    let mut ask = |read_only| door.against(root, Platform::Psp, "Lumines", read_only).map(|n| n.advice);
+    let mut ask = |read_only| door.against(root, Some(Writer::Psp), "Lumines", read_only).map(|n| n.advice);
     assert_eq!(ask(true).as_deref(), Some("The card is read only. Try again to play"));
     assert_eq!(ask(false).as_deref(), Some(NO_ROOM), "another reason is said too");
     assert_eq!(ask(false), None);
@@ -414,7 +417,7 @@ fn another_card_at_the_end_of_a_game_is_not_written_on() {
     let card = Card::new(false);
     let root = card.root.path();
     let mut door = slot::outside_saves::OutsideSaves::default();
-    door.begin(root, Platform::Psp, "Lumines");
+    door.begin(root, Some(Writer::Psp), "Lumines");
     door.ended(root, || Err(std::io::Error::other("another one")));
     assert_eq!(door.unsaved().map(|(_, cause)| *cause), Some("card error"));
     assert!(!root.join("Saves/PSP/SYSTEM").exists(), "it was tried");
@@ -426,11 +429,11 @@ fn another_card_at_the_end_of_a_game_is_not_written_on() {
 fn a_card_really_full_is_said_full() {
     let small = PathBuf::from(std::env::var_os("SLOT_SMALL_CARD").expect("SLOT_SMALL_CARD"));
     let mut door = slot::outside_saves::OutsideSaves::default();
-    assert!(door.against(&small, Platform::Psp, "Lumines", false).is_some(), "it has over 1 MiB");
-    door.begin(&small, Platform::Psp, "Lumines");
+    assert!(door.against(&small, Some(Writer::Psp), "Lumines", false).is_some(), "it has over 1 MiB");
+    door.begin(&small, Some(Writer::Psp), "Lumines");
     door.ended(&small, || Ok(()));
     assert_eq!(door.unsaved(), None, "the card still has room");
-    door.begin(&small, Platform::Psp, "Lumines");
+    door.begin(&small, Some(Writer::Psp), "Lumines");
     let filled = std::fs::write(small.join("filler"), vec![0; 4 * MIB as usize]);
     assert!(filled.is_err(), "not a small one");
     door.ended(&small, || Ok(()));
