@@ -84,6 +84,7 @@ pub mod outside_time;
 pub mod overlay;
 pub mod pacer;
 pub mod panel_turn;
+pub mod patch;
 pub mod persist;
 pub mod play_clock;
 pub mod port_handoff;

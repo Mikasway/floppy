@@ -1,6 +1,8 @@
 //! Finding a game from the menu: what is found, where it opens, and what never shows.
 
 mod common;
+#[path = "common/patches.rs"]
+mod patches;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -205,6 +207,19 @@ fn two_versions_of_a_game_name_their_region() {
             "Game Boy Advance \u{b7} USA"
         ]
     );
+}
+
+#[test]
+fn a_patched_game_is_found_beside_its_original() {
+    let d = common::tmp_root_with_carts(&["Wario (Europe)"]);
+    let stem = patches::patch_gba(d.path(), "Wario (Europe)");
+    let mut a = boot(d.path(), SlotState::default());
+    look_for(&mut a, "wario");
+    let places: Vec<String> = rows(&a).into_iter().map(|r| r.1).collect();
+    assert_eq!(places, ["Game Boy Advance", "Game Boy Advance \u{b7} FR v1"]);
+    press(&mut a, Btn::Down);
+    press(&mut a, Btn::A);
+    assert_eq!(shown(&a).1, stem);
 }
 
 #[test]

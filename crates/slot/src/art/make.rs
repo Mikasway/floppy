@@ -149,6 +149,8 @@ pub fn kept_label(root: &Path, cart: &Cart) -> std::io::Result<Option<PathBuf>> 
         return Ok(Some(kept));
     }
     match cart.label {
+        // A patched cartridge that wore its original's: that label was never its own to keep.
+        Some(_) if crate::patch::shelf::borrowed_label(cart).is_some() => Ok(None),
         Some(_) => Err(std::io::ErrorKind::NotFound.into()),
         None => Ok(None),
     }
