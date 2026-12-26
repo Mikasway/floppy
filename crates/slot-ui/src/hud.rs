@@ -350,6 +350,22 @@ impl Hud {
         faded(PLATE, (1.0 - shown) / (1.0 - PLATE[3] * shown))
     }
 
+    /// Whether `draws` has the message being said.
+    pub fn drew_toast(&self, draws: &[Draw]) -> bool {
+        let said = self.said.and_then(|(t, _)| self.toasts.get(t.index()));
+        draws.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if Some(tex) == said))
+    }
+
+    /// The message being said, alone.
+    pub fn draw_message(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
+        let alpha = self.toast_alpha(now);
+        if alpha > 0.0 && !pixel() {
+            let h = toast_band(self.said_lines);
+            out.push(Draw::Rect { x: 0.0, y: 0.0, w: canvas.w, h, colour: faded(PLATE, alpha) });
+        }
+        self.draw_toast(canvas, now, out);
+    }
+
     pub fn draw(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
         let alpha = self.alpha(now);
         let toast = self.toast_alpha(now);
