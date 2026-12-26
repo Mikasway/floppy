@@ -31,3 +31,6 @@
 /.task/
 /target-check
 /target-release
+
+/.handoff/
+/.claude/plans/
