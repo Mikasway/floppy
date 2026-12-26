@@ -88,7 +88,8 @@ impl Snapshot for Game {
 #[test]
 fn the_first_page_is_the_same_five_rows_on_every_console_and_never_scrolls() {
     let files = [QuickRow::Guide, QuickRow::Cheats];
-    let stopping = [&[QuickRow::Load, QuickRow::States][..], &files].concat();
+    let empty = [&[QuickRow::Load, QuickRow::States][..], &files].concat();
+    let stopping = [QuickRow::Load, QuickRow::States, QuickRow::Guide, QuickRow::Notes, QuickRow::Cheats];
     // A port runs in slot's place: it has no menu of slot's.
     for platform in Platform::ALL.into_iter().filter(|p| *p != Platform::Port) {
         let d = tmp_root_with_carts(&[]);
@@ -104,14 +105,14 @@ fn the_first_page_is_the_same_five_rows_on_every_console_and_never_scrolls() {
         assert!(matches!(a.phase(), Phase::Playing { .. }), "{platform:?} does not play");
         let rows = |a: &App| QuickRow::Resume.shown(&a.in_game_hidden());
         a.apply(Action::QuickMenu);
-        assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), stopping.clone()), "{platform:?}");
+        assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), empty.clone()), "{platform:?}");
         go_to(&mut a, QuickRow::Save);
         press(&mut a, Btn::A);
         assert_eq!(a.toast(), Some(Toast::StateSaved), "{platform:?}");
         a.apply(Action::QuickMenu);
         assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), files.into()), "{platform:?}, a state");
         a.begin_link(0);
-        assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), stopping.clone()), "{platform:?}, linked");
+        assert_eq!((rows(&a), a.in_game_off()), (QuickRow::PLAY.into(), stopping.into()), "{platform:?}, linked");
     }
     let hidden = playing().1.in_game_hidden();
     for canvas in [Canvas::FRAMED, Canvas::of((640, 480))] {
@@ -216,7 +217,7 @@ fn a_linked_game_cannot_load_nor_open_what_stops_it() {
     a.apply(Action::SaveState);
     a.begin_link(0);
     a.apply(Action::QuickMenu);
-    let off = [QuickRow::Load, QuickRow::States, QuickRow::Guide, QuickRow::Cheats];
+    let off = [QuickRow::Load, QuickRow::States, QuickRow::Guide, QuickRow::Notes, QuickRow::Cheats];
     assert_eq!(a.in_game_off(), off);
     assert_eq!(QuickRow::Resume.shown(&a.in_game_hidden()), QuickRow::PLAY);
 }
@@ -225,12 +226,13 @@ fn a_linked_game_cannot_load_nor_open_what_stops_it() {
 fn more_opens_on_its_first_lit_row_and_b_comes_back_to_it() {
     let (_d, mut a) = playing();
     open_more(&mut a);
-    assert_eq!(walk(&mut a, Btn::Down), [QuickRow::Finished, QuickRow::Settings]);
+    assert_eq!(walk(&mut a, Btn::Down), [QuickRow::Finished, QuickRow::Settings, QuickRow::Notes]);
     let shown = [
         QuickRow::States,
         QuickRow::Finished,
         QuickRow::Settings,
         QuickRow::Guide,
+        QuickRow::Notes,
         QuickRow::Cheats,
     ];
     assert_eq!(QuickRow::States.shown(&a.in_game_hidden()), shown, "the rows that are off left");
