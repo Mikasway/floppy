@@ -79,12 +79,13 @@ pub enum Toast {
     SaveOfChd,
     SaveNotKnown,
     SaveTooBig,
+    OnlyCopy,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 70] = [
+    const FIXED: [Toast; 71] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -155,6 +156,7 @@ impl Toast {
         Toast::SaveOfChd,
         Toast::SaveNotKnown,
         Toast::SaveTooBig,
+        Toast::OnlyCopy,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -204,7 +206,7 @@ impl Toast {
     pub fn hold_ms(self) -> crate::hud::Millis {
         match self {
             Toast::CardRepaired | Toast::CardRepairFailed => REPAIR_HOLD_MS,
-            Toast::Duplicate(_) | Toast::KidUnlocked => WARNING_HOLD_MS,
+            Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy => WARNING_HOLD_MS,
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
@@ -220,12 +222,14 @@ impl Toast {
         }
     }
 
-    /// A line of its own under the text: the save was checked on the card as the link ended.
+    /// A line of its own under the text: the save was checked on the card as the link ended, or
+    /// what to do.
     pub fn second(self) -> Option<&'static str> {
         match self {
             Toast::CableLooseSafe | Toast::ConnectionLostSafe | Toast::PeerEndedSafe => {
                 Some("Your save is safe")
             }
+            Toast::OnlyCopy => Some("Do it again to go on anyway"),
             _ => None,
         }
     }
@@ -319,6 +323,7 @@ impl Toast {
             Toast::SaveOfChd => "CHD: save not recognized",
             Toast::SaveNotKnown => "Save not recognized",
             Toast::SaveTooBig => "Save too big to keep",
+            Toast::OnlyCopy => "A game is not saved",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

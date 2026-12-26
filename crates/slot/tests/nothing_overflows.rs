@@ -1548,10 +1548,11 @@ fn what_the_card_refused_keeps_to_the_screen() {
                 }
             }
         }
-        let waits = slot_ui::Toast::SyncWaits;
-        measure("sync".into(), waits, slot_ui::toast_face(waits), None);
-        if look.lang == Lang::Fr && tr(&waits.text()) == waits.text() {
-            wrong.push("still in English".into());
+        for said in [slot_ui::Toast::SyncWaits, slot_ui::Toast::OnlyCopy] {
+            measure(format!("{said:?}"), said, slot_ui::toast_face(said), None);
+            if look.lang == Lang::Fr && tr(&said.text()) == said.text() {
+                wrong.push(format!("{said:?}: still in English"));
+            }
         }
         a.finish_writes();
         wrong

@@ -21,6 +21,7 @@
 - Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. For PSP, ports and Neo Geo, all the files of a save are kept and put back together. Not for PSP games in `.chd`.
 - The first time you play a game each day, slot keeps its save as it was before. Kept Copies lists it as "Before playing". Nothing is written when the save hasn't changed since its last copy. It works for every system, PSP and ports included, except PSP games in `.chd`.
 - When the card refuses the saves of more than one game, the red alarm now names each of them in turn. It also says when the card has been taken out, even on the shelf, and Sync Now says that it is waiting for the card instead of that the sync failed.
+- slot no longer stops when a save exists only in its memory. Turning the console off, restarting it, repairing the card, installing an update or starting a PSP or PC game first says "A game is not saved"; do it again within 10 seconds to go on anyway. Asleep, the console stays asleep until the card takes the save, unless the battery runs out.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

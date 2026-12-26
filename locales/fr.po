@@ -1910,3 +1910,9 @@ msgstr "Déjà sur la carte"
 
 msgid "Sync waits for the card"
 msgstr "La synchro attend la carte"
+
+msgid "A game is not saved"
+msgstr "Partie non sauvegardée"
+
+msgid "Do it again to go on anyway"
+msgstr "Recommencez pour continuer"

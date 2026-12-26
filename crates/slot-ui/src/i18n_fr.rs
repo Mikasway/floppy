@@ -587,6 +587,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Added, date unknown", "Ajouté, date inconnue"),
     ("Already on the card", "Déjà sur la carte"),
     ("Sync waits for the card", "La synchro attend la carte"),
+    ("A game is not saved", "Partie non sauvegardée"),
+    ("Do it again to go on anyway", "Recommencez pour continuer"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
