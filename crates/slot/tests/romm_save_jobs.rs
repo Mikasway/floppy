@@ -7,6 +7,7 @@ use slot::romm::api::{Api, ApiError, Cancel, Install, Outcome, Pending, Poll, Ro
 use slot::romm::jobs::Runner;
 use slot::romm::links;
 use slot::romm::save_api::{Listed, SaveApi, Version};
+use slot::romm::save_place::Kind;
 use slot::romm::{RommConf, RommEvent};
 use slot_store::Platform;
 use tempfile::{tempdir, TempDir};
@@ -31,7 +32,7 @@ impl SaveApi for Fake {
         s.may.clone().unwrap_or(Ok(true))
     }
 
-    fn newest(&self, _: u64) -> Result<Listed, ApiError> {
+    fn newest(&self, _: u64, _: Kind) -> Result<Listed, ApiError> {
         let s = self.0.lock().unwrap();
         let version = s.there.as_ref().map(|sav| Version {
             id: 90,
@@ -46,7 +47,7 @@ impl SaveApi for Fake {
         Ok(self.0.lock().unwrap().there.clone().unwrap())
     }
 
-    fn send(&self, rom_id: u64, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
+    fn send(&self, rom_id: u64, _: Kind, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
         let mut s = self.0.lock().unwrap();
         s.sent.push((rom_id, sav.to_vec()));
         s.send.clone().map_or(Ok(1), Err)
