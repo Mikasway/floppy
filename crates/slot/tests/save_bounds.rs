@@ -408,6 +408,19 @@ fn one_unread_file_never_hides_another() {
     assert!(!held.unread() && !card.failing());
 }
 
+#[test]
+fn a_resume_state_that_cannot_be_read_is_named_after_the_saves() {
+    let d = tempfile::tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    let named = || -> Vec<String> { held.all_failing().into_iter().map(|n| n.0).collect() };
+    held.read_resume(d.path(), GBA, Core::Mgba, "Emerald", Err(&cut()), &card);
+    assert!(card.failing());
+    assert_eq!(named(), ["Emerald.state"]);
+    held.read_sav(d.path(), GBA, "Ruby", Err(&cut()), &card);
+    assert_eq!(named(), ["Ruby.sav", "Emerald.state"]);
+}
+
 /// The game that runs has nothing to do with it.
 #[test]
 fn a_save_mended_during_another_game_leaves_the_alarm() {

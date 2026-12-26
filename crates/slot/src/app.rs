@@ -1004,6 +1004,8 @@ pub struct App {
     card_writes: Arc<crate::card_log::CardWrites>,
     resume_unread: bool,
     card_read_only: bool,
+    card_out: bool,
+    failing_names: crate::failing_names::FailingNames,
     card_check_at: Millis,
     battery_at: Millis,
     charge_at: Millis,
@@ -1619,6 +1621,8 @@ impl App {
             card_writes,
             resume_unread: false,
             card_read_only: false,
+            card_out: false,
+            failing_names: Default::default(),
             card_check_at: 0,
             battery_at: BATTERY_POLL_MS,
             charge_at: CHARGE_POLL_MS,
@@ -7876,7 +7880,7 @@ impl App {
             ),
             // The sync waits for the card to take what is held: say so rather than run forever.
             QuickRow::SyncNow if !self.held_saves.is_empty() => {
-                self.hud.toast(Toast::SyncFailed, self.now());
+                self.hud.toast(Toast::SyncWaits, self.now());
             }
             QuickRow::SyncNow => {
                 self.start_sync();
@@ -9275,14 +9279,19 @@ impl App {
         }
         if self.now() >= self.card_check_at {
             self.card_check_at = self.now() + CARD_CHECK_MS;
-            self.card_read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
+            self.card_out = self.held_saves.card_out();
+            // Without a card, that would be said of the console's own system.
+            self.card_read_only =
+                !self.card_out && self.power.as_ref().is_some_and(|p| p.card_read_only());
         }
         self.retry_saves();
         self.start_for_bag(self.idle_on_shelf());
         self.read_unread_again();
-        let unwritable = self.card_writes.failing() || self.card_read_only;
-        // First: it is said once, and the card's own trouble stays.
-        let missing = self.held_saves.missing().is_some() || self.outside_saves.unsaved().is_some();
+        let (all, now) = (self.held_saves.all_failing(), self.now());
+        self.failing_names.tick(&all, now);
+        let unwritable = self.card_writes.failing() || self.card_read_only || self.card_out;
+        // Before the card's own trouble, which stays: it is said once.
+        let missing = self.missing_save().is_some() || self.unsaved_outside().is_some();
         if missing {
             let since = *self.missing_since.get_or_insert(self.now());
             if self.now().saturating_sub(since) >= MISSING_MS {
@@ -9298,9 +9307,10 @@ impl App {
         let failing = unwritable || missing;
         if failing != self.hud.alarmed() {
             eprintln!(
-                "slot: card: alarm {} (read-only {})",
+                "slot: card: alarm {} (read-only {}, out {})",
                 if failing { "on" } else { "off" },
-                self.card_read_only
+                self.card_read_only,
+                self.card_out
             );
             self.log_card(failing);
         }
@@ -17360,17 +17370,30 @@ impl App {
         self.held_saves.ahead(platform, core, stem)
     }
 
-    /// What the card alarm names: the file that is not on the card, and why.
+    /// A save of an earlier run that does not come back. It waits while another can still be
+    /// lost: that one is said first.
+    fn missing_save(&self) -> Option<crate::save_shelter::Missing> {
+        self.held_saves.missing().filter(|_| !self.held_saves.exposed())
+    }
+
+    /// The game whose save the card did not take, which waits in the same way.
+    fn unsaved_outside(&self) -> Option<&(String, &'static str)> {
+        self.outside_saves.unsaved().filter(|_| !self.held_saves.exposed())
+    }
+
+    /// What the card alarm names: the file that is not on the card, each in its turn, and why.
+    /// No file, only why, for a card that is out with nothing to write.
     pub fn failing_save(&self) -> Option<(String, &'static str)> {
-        if let Some(missing) = self.held_saves.missing() {
+        if let Some(missing) = self.missing_save() {
             let file = missing.file?;
             let stem = file.strip_suffix(".sav").unwrap_or(&file);
             return Some((format!("{}.sav", slot_store::clean_label(stem)), missing.cause));
         }
-        if let Some(unsaved) = self.outside_saves.unsaved() {
+        if let Some(unsaved) = self.unsaved_outside() {
             return Some(unsaved.clone());
         }
-        self.held_saves.failing()
+        let named = self.failing_names.pick(&self.held_saves.all_failing());
+        named.or_else(|| self.card_out.then(|| (String::new(), crate::card_here::Away::Out.cause())))
     }
 
     fn autosave(&mut self) {

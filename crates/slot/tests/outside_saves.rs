@@ -7,6 +7,9 @@ use std::sync::MutexGuard;
 
 use common::{boot, tmp_root_with_carts};
 use slot::app::{App, Phase};
+use slot::held_saves::{Job, Resume};
+use slot::save_shelter::Place;
+use slot::server::Space;
 use slot_input::{Action, Btn};
 use slot_store::Platform;
 use slot_ui::Toast;
@@ -321,6 +324,38 @@ fn a_pc_game_without_a_word_says_nothing_whatever_the_one_before_left() {
     put(card.run.path(), "slot-unsaved", b"full\n");
     let a = card.played_outside("Blobby Volley 2", |root, _| blocked(root));
     assert_eq!(alarm(&a), None);
+}
+
+/// A save that is nowhere but in memory is said before one that is lost already.
+#[test]
+fn what_can_still_be_lost_is_said_first() {
+    let card = Card::new(true);
+    let mut a = card.played_outside("Blobby Volley 2", |_, run| put(run, "slot-unsaved", b"full\n"));
+    // The console has no room to keep it either.
+    let no_room = |_: &Path| Space { total: 64 << 20, free: 0, largest: None };
+    let own = card.run.path().join("slot-saves");
+    a.open_shelter(&Place { space: no_room, ..Place::sound(own) });
+    let saves = card.root.path().join("Saves/GBA");
+    let _ = std::fs::remove_dir_all(&saves);
+    std::fs::write(&saves, b"in the way").unwrap();
+    let job = Job {
+        root: card.root.path().to_owned(),
+        platform: Platform::Gba,
+        core: slot_store::Core::Mgba,
+        stem: "Emerald".into(),
+        sav: Some(vec![7; 32]),
+        resume: Resume::Keep,
+        verb: "test",
+    };
+    a.held_saves().write(job, a.card_writes());
+    assert!(a.held_saves().exposed(), "setup");
+    run(&mut a, 60 * 20);
+    assert_eq!(a.failing_save(), said("Emerald.sav", "don't turn off"));
+    std::fs::remove_file(&saves).unwrap();
+    a.held_saves().retry(a.card_writes());
+    assert!(!a.held_saves().exposed(), "setup");
+    run(&mut a, 2);
+    assert_eq!(alarm(&a), said("Blobby Volley 2", "card full"), "never said");
 }
 
 /// More empty saves than the note holds: none is taken for a new one, and the card is still tried.

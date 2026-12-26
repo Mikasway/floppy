@@ -61,6 +61,7 @@ pub enum Toast {
     SyncDone,
     SyncNothing,
     SyncFailed,
+    SyncWaits,
     SyncUnlinked,
     RaSignInFailed,
     RaSignOutFailed,
@@ -83,7 +84,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 69] = [
+    const FIXED: [Toast; 70] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -136,6 +137,7 @@ impl Toast {
         Toast::SyncDone,
         Toast::SyncNothing,
         Toast::SyncFailed,
+        Toast::SyncWaits,
         Toast::SyncUnlinked,
         Toast::RaSignInFailed,
         Toast::RaSignOutFailed,
@@ -302,6 +304,7 @@ impl Toast {
             Toast::SyncDone => "Synced",
             Toast::SyncNothing => "Already in sync",
             Toast::SyncFailed => "Sync failed",
+            Toast::SyncWaits => "Sync waits for the card",
             Toast::SyncUnlinked => "Console unlinked",
             Toast::RaSignInFailed => "Sign-in failed",
             Toast::RaSignOutFailed => "Could not sign out",
@@ -514,7 +517,8 @@ pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
     haloed(&cov, s.w, s.h + detail_h(toast) + DETAIL_H, HUD_INK)
 }
 
-/// "game.sav: card full" on one line. Too long, the game's name is cut, never the cause.
+/// "game.sav: card full" on one line. Too long, the game's name is cut, never the cause, which is
+/// alone when there is no file.
 fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
     // A PSP game or a PC game is named without a file.
     let dot = file.rfind('.').unwrap_or(file.len());
@@ -528,7 +532,10 @@ fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
     let mut cut = "";
     loop {
         let name: String = kept.iter().collect();
-        let said = format!("{}{cut}{ext}{colon} {cause}", name.trim_end());
+        let said = match file.is_empty() {
+            true => cause.to_string(),
+            false => format!("{}{cut}{ext}{colon} {cause}", name.trim_end()),
+        };
         // Laid out with room to spare, then measured: fitting would cut the end of it.
         let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, DETAIL_PX, DETAIL_PX);
         let w = layout
