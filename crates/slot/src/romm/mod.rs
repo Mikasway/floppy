@@ -4,9 +4,13 @@ pub mod conf;
 pub mod gifts;
 pub mod install;
 pub mod jobs;
+pub mod links;
 pub mod platforms;
 pub mod qr;
 mod resume;
+pub mod save_api;
+pub mod save_book;
+pub mod save_send;
 pub mod socket;
 mod zip_list;
 

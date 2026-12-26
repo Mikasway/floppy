@@ -489,6 +489,9 @@ msgstr "Titre du jeu"
 msgid "Game Titles"
 msgstr "Titres des jeux"
 
+msgid "Game saves go to the server"
+msgstr "Les parties vont sur le serveur"
+
 msgid "Game is gone from the server"
 msgstr "Le jeu n'est plus sur le serveur"
 
@@ -752,6 +755,9 @@ msgstr "Associé"
 
 msgid "Pairing"
 msgstr "Association"
+
+msgid "Pair again to send saves"
+msgstr "Réassocier pour envoyer les parties"
 
 msgid "Pairing lacks permissions"
 msgstr "Association non autorisée"
