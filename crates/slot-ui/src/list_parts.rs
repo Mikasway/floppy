@@ -17,6 +17,8 @@ use crate::text;
 pub struct LabelCuts {
     size: Option<lettering::Size>,
     ends: Arc<[u16]>,
+    /// The player's own words, cut with the face: never scaled, and scrolled in both styles.
+    typed: bool,
 }
 
 impl LabelCuts {
@@ -31,7 +33,13 @@ impl LabelCuts {
         LabelCuts {
             size: Some(size),
             ends,
+            typed: false,
         }
+    }
+
+    /// The cuts of a [`crate::note_face`].
+    pub fn typed() -> LabelCuts {
+        LabelCuts { typed: true, ..LabelCuts::default() }
     }
 
     /// The widest whole letters that leave room for a gap and the three dots in `room`: their
@@ -136,7 +144,8 @@ fn draw_cut_label(out: &mut Vec<Draw>, (tex, w, h): NetFace, left: f32, y: f32, 
     }
 }
 
-/// Scroll a selected pixel label inside its column, pausing at both ends. The source and
+/// Scroll a selected pixel label, or a note in either style, inside its column, pausing at both
+/// ends. The source and
 /// destination spans have the same size, so the glyphs keep their native scale.
 pub(crate) fn draw_scrolling_label(
     out: &mut Vec<Draw>,
@@ -149,7 +158,7 @@ pub(crate) fn draw_scrolling_label(
 ) {
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
-    if !crate::text::pixel() || room < 2.0 || ink_w <= room {
+    if !(crate::text::pixel() || cuts.typed) || room < 2.0 || ink_w <= room {
         draw_fitted_label(out, face, cuts, left, y, room, true);
         return;
     }
