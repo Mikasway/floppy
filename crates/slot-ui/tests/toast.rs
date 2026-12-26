@@ -42,10 +42,13 @@ fn the_link_ending_says_who_ended_it() {
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
     assert_eq!(
-        all[..76],
+        all[..79],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
+            Toast::StateLoadedNoWayBack,
+            Toast::StateWaits,
+            Toast::OldestStateLost,
             Toast::GameReset,
             Toast::ShotCaptured,
             Toast::ShotFailed,
@@ -126,12 +129,12 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let palettes = GbColors::all().count();
     assert_eq!(palettes, 49);
     assert_eq!(
-        all[76..76 + palettes],
+        all[79..79 + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[76 + palettes..],
+        all[79 + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
