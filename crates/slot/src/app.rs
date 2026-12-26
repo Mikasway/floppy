@@ -28,6 +28,7 @@ use crate::art::jobs::{no_art_jobs, ArtEvent, ArtJob, ArtJobs};
 use crate::art::make::Kind as ArtKind;
 use crate::audio::Sfx;
 use crate::ble::{Ble, BleWant, Heard};
+use crate::copies_screen::CopiesScreen;
 use crate::core_picker::{Chip, CorePicker, Outcome, Press};
 use crate::empty_shelf::EmptyShelf;
 use crate::fetch_art::{
@@ -907,6 +908,8 @@ pub struct App {
     kid_prompt: Option<KidMode>,
     save_question: Option<crate::save_question::SaveQuestion>,
     save_question_faces: Vec<(TexId, u32, u32)>,
+    copies: Option<CopiesScreen>,
+    copies_faces: Vec<(TexId, u32, u32)>,
     kid_unlocked: bool,
     kid_toast_due: bool,
     kid_lock_on_close: bool,
@@ -1226,6 +1229,13 @@ pub(crate) fn shift_down(draws: &mut [Draw], dy: f32) {
     }
 }
 
+/// When a save was made, as the console says a time. `None` from a clock that was never set.
+fn save_date(utc: u64, zone: slot_store::Zone, clock_24h: bool) -> Option<String> {
+    let utc = i64::try_from(utc).ok().filter(|t| *t >= CLOCK_FLOOR)?;
+    let local = zone.local(utc);
+    Some(format!("{} {}", &format_stamp(local)[..10], slot_ui::time_text(local, clock_24h)))
+}
+
 impl App {
     pub fn new(carts: Vec<Cart>) -> Self {
         let card_has_games = !carts.is_empty();
@@ -1508,6 +1518,8 @@ impl App {
             kid_prompt: None,
             save_question: None,
             save_question_faces: Vec::new(),
+            copies: None,
+            copies_faces: Vec::new(),
             kid_unlocked: false,
             kid_toast_due: false,
             kid_lock_on_close: false,
@@ -3151,6 +3163,7 @@ impl App {
             | QuickRow::Bezel
             | QuickRow::General
             | QuickRow::Search
+            | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::System
             | QuickRow::ShelfPrev
@@ -3298,6 +3311,7 @@ impl App {
     pub fn sync_waits(&self) -> bool {
         matches!(self.phase, Phase::Playing { .. } | Phase::Inserting { .. })
             || self.save_question.is_some()
+            || self.copies.is_some()
             || !self.held_saves.is_empty()
     }
 
@@ -3514,6 +3528,14 @@ impl App {
 
     pub fn save_question(&self) -> Option<&crate::save_question::SaveQuestion> {
         self.save_question.as_ref()
+    }
+
+    pub fn copies_screen(&self) -> Option<&CopiesScreen> {
+        self.copies.as_ref()
+    }
+
+    pub fn set_copies_faces(&mut self, faces: Vec<(TexId, u32, u32)>) {
+        self.copies_faces = faces;
     }
 
     pub fn set_save_question_faces(&mut self, faces: Vec<(TexId, u32, u32)>) {
@@ -4338,6 +4360,10 @@ impl App {
         );
         let mut hidden = Vec::new();
         self.hide_game_screen_rows(&mut hidden);
+        // It is about the game in front, and not for a child to change.
+        if self.kid_locked() || self.selected_cart().is_none() {
+            hidden.push(QuickRow::KeptCopies);
+        }
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
         }
@@ -7066,6 +7092,9 @@ impl App {
         if self.save_question.is_some() {
             return self.save_question_input(action);
         }
+        if self.copies.is_some() {
+            return self.copies_input(action);
+        }
         if let Some(mode) = self.kid_prompt {
             match action {
                 Action::GbaDown(Btn::A) => self.confirm_kid_mode(mode),
@@ -7704,6 +7733,7 @@ impl App {
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::AutoCollections => self.auto.open(),
             QuickRow::Search => self.open_search(""),
+            QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
@@ -8283,6 +8313,7 @@ impl App {
             | QuickRow::Bezel
             | QuickRow::General
             | QuickRow::Search
+            | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::System
             | QuickRow::ShelfPrev
@@ -8751,6 +8782,10 @@ impl App {
         }
         self.lock_kid_on_close();
         self.take_save_answer();
+        if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::KeptCopies }) {
+            self.leave_copies();
+        }
+        self.take_copies();
         self.take_eject_write(false);
         if self.name_pending && self.shelf_platform.face.is_some() {
             self.name_pending = false;
@@ -10006,6 +10041,9 @@ impl App {
         if let Some(question) = &self.save_question {
             return self.draw_save_question(question, out);
         }
+        if let Some(copies) = self.copies.as_ref().filter(|c| c.shown().is_some()) {
+            return self.draw_copies(copies, out);
+        }
         if let Some(row) = self.reset_prompt {
             return self.draw_prompt(&self.reset_prompt_faces(row), out);
         }
@@ -10085,10 +10123,13 @@ impl App {
                 }
             }
             Phase::QuickMenu { row } => {
+                let mut hollow = self.hollow_faces.clone();
+                let off = self.shelf_menu_off();
+                hollow.retain(|(r, _)| off.contains(r));
                 QuickMenu {
                     row: *row,
                     hidden: &self.hidden_rows(),
-                    off: &[],
+                    off: &hollow,
                     bound: Some(&self.bound_faces()),
                     description: self.description(*row),
                     values: QuickRow::ALL.map(|r| self.quick_value(r)),
@@ -10617,6 +10658,24 @@ impl App {
         }
         faces.extend([no, yes, no_light, yes_light]);
         self.draw_prompt(&faces, out);
+    }
+
+    fn draw_copies(&self, copies: &CopiesScreen, out: &mut Vec<Draw>) {
+        let [lines @ .., back, give, back_light, give_light] = &self.copies_faces[..] else {
+            return;
+        };
+        self.draw_question(lines, out);
+        if copies.working() {
+            return;
+        }
+        let (back, give) = match self.light() {
+            true => (back_light, give_light),
+            false => (back, give),
+        };
+        self.draw_side_legend((back.0, back.1), false, self.legend_y(), out);
+        if copies.on_copy() {
+            self.draw_side_legend((give.0, give.1), true, self.legend_y(), out);
+        }
     }
 
     fn draw_about_legend(&self, out: &mut Vec<Draw>) {
@@ -11399,13 +11458,96 @@ impl App {
         if self.launch_blocked(at).is_some() {
             return None;
         }
-        let date = |utc: u64| {
-            let utc = i64::try_from(utc).ok().filter(|t| *t >= CLOCK_FLOOR)?;
-            let local = self.state.zone.local(utc);
-            let time = slot_ui::time_text(local, self.clock_24h());
-            Some(format!("{} {time}", &format_stamp(local)[..10]))
-        };
+        let (zone, clock_24h) = (self.state.zone, self.clock_24h());
+        let date = |utc| save_date(utc, zone, clock_24h);
         Some(crate::save_question::SaveQuestion::new(&root, &choice, cart, clean, date))
+    }
+
+    /// The kept copies of the game in front, or why there is nothing to show.
+    fn open_copies(&mut self) {
+        let (Some(root), Some(cart)) = (self.root.clone(), self.selected_cart().cloned()) else {
+            return self.refuse();
+        };
+        if !crate::save_restore::list::in_one_file(cart.platform) {
+            return self.hud.toast(Toast::CopiesNotYet, self.now());
+        }
+        // What the card still refuses is newer than all it has, and would be written over it.
+        self.settle_saves();
+        match self.copies_may_go_back().and_then(|()| CopiesScreen::open(&root, cart)) {
+            Ok(screen) => self.copies = Some(screen),
+            Err(e) => self.copy_not_given(&e),
+        }
+    }
+
+    /// Only on the card slot started with, once every save of its games is there.
+    fn copies_may_go_back(&self) -> std::io::Result<()> {
+        self.held_saves.card_in()?;
+        match self.held_saves.is_empty() {
+            true => Ok(()),
+            false => Err(std::io::Error::other("a save is still to be written")),
+        }
+    }
+
+    fn copies_input(&mut self, action: Action) {
+        let Some(copies) = self.copies.as_mut().filter(|c| !c.working()) else {
+            return;
+        };
+        match action {
+            Action::GbaDown(Btn::Up) => copies.step(false),
+            Action::GbaDown(Btn::Down) => copies.step(true),
+            Action::GbaDown(Btn::B) | Action::QuickMenu => self.copies = None,
+            Action::GbaDown(Btn::A) if copies.on_copy() => {
+                let allowed = self.copies_may_go_back();
+                let (Some(root), Some(copies)) = (&self.root, &mut self.copies) else {
+                    return;
+                };
+                if let Err(e) = allowed.and_then(|()| copies.put_back(root)) {
+                    self.copy_not_given(&e);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The list once it is read, and the shelf once a copy is back in place.
+    fn take_copies(&mut self) {
+        use crate::copies_screen::Done;
+        let (zone, clock_24h) = (self.state.zone, self.clock_24h());
+        let date = |utc| save_date(utc, zone, clock_24h);
+        match self.copies.as_mut().and_then(|c| c.done(date)) {
+            None | Some(Done::Listed) => {}
+            Some(Done::Empty) => {
+                self.copies = None;
+                self.hud.toast(Toast::NoCopies, self.now());
+            }
+            Some(Done::Given(Err(e))) => self.copy_not_given(&e),
+            Some(Done::Given(Ok(()))) => {
+                self.copies = None;
+                self.phase = Phase::Shelf;
+                self.hud.toast(Toast::SavePutBack, self.now());
+            }
+        }
+    }
+
+    fn copy_not_given(&mut self, e: &std::io::Error) {
+        eprintln!("slot: copies: not given back: {e}");
+        self.copies = None;
+        self.hud.toast(Toast::SaveNotChanged, self.now());
+    }
+
+    /// The list goes as if B was pressed; a copy on its way back is waited for.
+    fn leave_copies(&mut self) {
+        if let Some(copies) = self.copies.take() {
+            copies.leave();
+        }
+    }
+
+    /// The rows of the shelf's menu that are of no use for the game in front.
+    pub fn shelf_menu_off(&self) -> Vec<QuickRow> {
+        let of_no_use = self
+            .selected_cart()
+            .is_some_and(|c| !crate::save_restore::list::in_one_file(c.platform));
+        of_no_use.then_some(QuickRow::KeptCopies).into_iter().collect()
     }
 
     fn save_question_input(&mut self, action: Action) {
@@ -11843,6 +11985,7 @@ impl App {
         self.check.close();
         self.forget_prompt = false;
         self.leave_save_question();
+        self.leave_copies();
         self.shot_wanted = false;
         if matches!(self.phase, Phase::Doze { .. }) {
             return;
@@ -16827,6 +16970,7 @@ impl App {
         }
         self.radio_down();
         self.leave_save_question();
+        self.leave_copies();
         self.close_game_menu();
         self.save_guide_spot();
         self.remember_shelf();

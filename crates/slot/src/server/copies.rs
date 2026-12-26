@@ -2,58 +2,38 @@
 //! back. What it takes the place of is copied first, so that this too can be undone. No copy is
 //! ever deleted from here.
 
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::path::Path;
 
 use serde_json::{json, Value};
-use slot_store::{atomic_copy, is_stamp, read_slot_state, Cart, Core, StateRing};
+use slot_store::{read_slot_state, Cart, Core};
 
 use super::games::{at, refused};
-use super::overwrite::{keep_first, not_copied, MAX};
 use super::paths::Refused;
 use super::space::Measure;
 use super::transfer::{write_failed, Claim};
 use super::{Reply, Request};
-use crate::backup_purge::purge;
-use crate::link_save::BACKUPS as LINK;
-use crate::save_backup::{copies_in, exclusive, keep_once, same_file, BACKUPS, LOAD, RESTORE, WEB};
-use crate::save_choice::forget_path;
-use crate::save_place::goes_back_to;
-use crate::sync::files::{day, retire_resumes, BACKUPS as SYNC};
+use crate::save_backup::{exclusive, same_file};
+use crate::save_restore::{found, goes_to, newest_first, put_back, room, Kept, Origin};
 
-/// The folders copies are in, and the name the page knows each by.
-const ORIGINS: [(&str, &str); 6] = [
-    (WEB, "web"),
-    (LOAD, "load"),
-    (LINK, "link"),
-    (RESTORE, "restore"),
-    (BACKUPS, "console"),
-    (SYNC, "sync"),
-];
-const RESUME: &str = "resume";
-
-struct Found {
-    /// Its path in `Backups`. Only ever compared with what the page sends.
-    id: String,
-    file: PathBuf,
-    origin: &'static str,
-    /// Where it goes back, from the root of the card.
-    path: String,
-    /// For a state, its core and its date or `resume`.
-    state: Option<(Core, String)>,
-    time: u64,
-    size: u64,
+/// The name the page knows each origin by.
+fn origin_name(origin: Origin) -> &'static str {
+    match origin {
+        Origin::Web => "web",
+        Origin::Load => "load",
+        Origin::Link => "link",
+        Origin::Restore => "restore",
+        Origin::Console => "console",
+        Origin::Sync => "sync",
+    }
 }
 
-impl Found {
+impl Kept {
     fn json(&self) -> Value {
         let name = self.path.rsplit('/').next().unwrap_or_default();
         let mut out = json!({
             "id": self.id,
             "kind": if self.state.is_some() { "state" } else { "save" },
-            "origin": self.origin,
+            "origin": origin_name(self.origin),
             "file": name,
             "time": self.time,
             "size": self.size,
@@ -71,8 +51,8 @@ pub fn copies(root: &Path, cart: &Cart, req: &Request, measure: Measure) -> Repl
     match req.method.as_str() {
         "GET" | "HEAD" => {
             let (mut all, whole) = found(root, cart);
-            all.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| b.id.cmp(&a.id)));
-            let all: Vec<Value> = all.iter().map(Found::json).collect();
+            newest_first(&mut all);
+            let all: Vec<Value> = all.iter().map(Kept::json).collect();
             Reply::json(json!({ "copies": all, "complete": whole }))
         }
         "POST" => match req.query.get("id") {
@@ -81,75 +61,6 @@ pub fn copies(root: &Path, cart: &Cart, req: &Request, measure: Measure) -> Repl
         },
         _ => Reply::error(405, "method not allowed"),
     }
-}
-
-/// Every copy of the game's saves and states, and whether all of `Backups` was read.
-fn found(root: &Path, cart: &Cart) -> (Vec<Found>, bool) {
-    let tag = cart.platform.dir_name();
-    let mut out = Vec::new();
-    let mut whole = true;
-    for (under, origin) in ORIGINS {
-        let mut add = |dir: String, state: Option<Core>| {
-            let (all, read) = copies_in(root, under, Path::new(&dir));
-            whole &= read;
-            for (name, copy) in all {
-                let state = match state {
-                    None if is_save_of(&name, &cart.stem) => None,
-                    Some(core) => match stamp_of(&name) {
-                        Some(stamp) => Some((core, stamp)),
-                        None => continue,
-                    },
-                    None => continue,
-                };
-                let Some((id, file)) = inside(root, &copy.path) else {
-                    continue;
-                };
-                let Ok(meta) = fs::metadata(&file) else {
-                    whole = false;
-                    continue;
-                };
-                // The first of a day has no time in its name; its file does.
-                let made = meta.modified().ok();
-                let made = made.and_then(|t| t.duration_since(UNIX_EPOCH).ok());
-                let made = made.map(|d| d.as_secs()).filter(|s| day(*s) == copy.day);
-                out.push(Found {
-                    id,
-                    file,
-                    origin,
-                    path: format!("{dir}/{name}"),
-                    state,
-                    time: made.unwrap_or(copy.at),
-                    size: meta.len(),
-                });
-            }
-        };
-        add(format!("Saves/{tag}"), None);
-        for core in Core::ALL.into_iter().filter(|c| c.runs(cart.platform)) {
-            let dir = format!("States/{tag}/{}/{}", core.as_str(), cart.stem);
-            add(dir, Some(core));
-        }
-    }
-    (out, whole)
-}
-
-fn is_save_of(name: &str, stem: &str) -> bool {
-    let its = Path::new(name).file_stem();
-    !name.starts_with('.')
-        && its.is_some_and(|s| s.to_string_lossy().to_lowercase() == stem.to_lowercase())
-}
-
-fn stamp_of(name: &str) -> Option<String> {
-    let stamp = name.strip_suffix(".state")?;
-    (stamp == RESUME || is_stamp(stamp)).then(|| stamp.to_owned())
-}
-
-/// Its path in `Backups` and its file, none when a link leads it out of the card.
-fn inside(root: &Path, file: &Path) -> Option<(String, PathBuf)> {
-    let path = file.strip_prefix(root).ok()?;
-    let names: Option<Vec<&str>> = path.iter().map(|n| n.to_str()).collect();
-    let names = names?;
-    let file = at(root, &names).ok()?;
-    Some((names[1..].join("/"), file))
 }
 
 fn restore(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<Reply, Refused> {
@@ -162,31 +73,14 @@ fn restore(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<Reply
     if same_platform && slot.cart.as_deref() == Some(&cart.stem) {
         return Err(Refused::new(409, "the game is running"));
     }
-    let path = match copy.state {
-        Some(_) => copy.path.clone(),
-        None => goes_back_to(root, cart.platform, &cart.stem, &copy.path),
-    };
+    let path = goes_to(root, cart, copy);
     let names: Vec<&str> = path.split('/').collect();
     let dest = at(root, &names)?;
-    // A save sets the game's resume states aside, a state takes the place of one file.
-    let resumes = Core::ALL.into_iter().filter(|_| copy.state.is_none());
-    let resumes = resumes.map(|core| resume_path(cart, core));
-    let sizes: Vec<u64> = std::iter::once(path.clone())
-        .chain(resumes)
-        .filter_map(|p| fs::metadata(root.join(p)).ok())
-        .map(|m| m.len())
-        .chain([copy.size])
-        .collect();
-    if sizes.iter().any(|size| *size > MAX) {
-        return Err(write_failed(&not_copied(
-            io::ErrorKind::FileTooLarge.into(),
-        )));
-    }
+    // Room for the file and for the copies of all it replaces, beside the uploads under way.
+    let need = room(root, cart, copy, &path).map_err(|e| write_failed(&e))?;
     if same_file(&copy.file, &dest).unwrap_or(false) {
         return Ok(done(false, &[]));
     }
-    // Room for the file and for the copies of all it replaces, beside the uploads under way.
-    let need = sizes.iter().sum::<u64>();
     let claim = Claim::fresh(root).map_err(|e| write_failed(&e))?;
     claim.reserve(root, need, measure, 0)?;
     let cores = put_back(root, cart, copy, &path, &dest).map_err(|e| write_failed(&e))?;
@@ -194,87 +88,18 @@ fn restore(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<Reply
     Ok(done(true, &cores))
 }
 
-fn done(changed: bool, cores: &[&str]) -> Reply {
+fn done(changed: bool, cores: &[Core]) -> Reply {
+    let cores: Vec<&str> = cores.iter().map(|core| core.text()).collect();
     Reply::json(json!({ "ok": true, "changed": changed, "resumeCores": cores }))
-}
-
-/// The cores whose resume state was set aside with the save it went with.
-fn put_back(
-    root: &Path,
-    cart: &Cart,
-    copy: &Found,
-    path: &str,
-    dest: &Path,
-) -> io::Result<Vec<&'static str>> {
-    let there = match fs::symlink_metadata(dest) {
-        Ok(_) => true,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
-        Err(e) => return Err(not_copied(e)),
-    };
-    let kept = there && keep_first(root, RESTORE, &copy.file, path)?;
-    let mut cores = Vec::new();
-    let mut retired: Vec<StateRing> = Vec::new();
-    if copy.state.is_none() {
-        cores = keep_resumes(root, cart).map_err(not_copied)?;
-    }
-    let written = match copy.state {
-        // Some cores keep the save in their states: one from before would undo this.
-        None => retire_resumes(root, path, &mut retired),
-        Some(_) => Ok(()),
-    };
-    let written = written.and_then(|()| {
-        if let Some(dir) = dest.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        atomic_copy(&copy.file, dest)
-    });
-    if let Err(e) = written {
-        for ring in retired {
-            if let Err(e) = ring.bring_resume_back() {
-                eprintln!("slot: copies: {path}: its resume state stays aside: {e}");
-            }
-        }
-        return Err(e);
-    }
-    if kept {
-        purge(root, RESTORE, path);
-    }
-    if copy.state.is_none() {
-        forget_path(root, path);
-    }
-    cores.retain(|core| !ring(root, cart, *core).has_resume());
-    Ok(cores.into_iter().map(Core::text).collect())
-}
-
-/// Copies the game's resume states. The cores that have one.
-fn keep_resumes(root: &Path, cart: &Cart) -> io::Result<Vec<Core>> {
-    let has = |c: &Core| c.runs(cart.platform) && ring(root, cart, *c).has_resume();
-    let cores: Vec<Core> = Core::ALL.into_iter().filter(has).collect();
-    for core in &cores {
-        let path = resume_path(cart, *core);
-        keep_once(root, RESTORE, &path)?;
-        purge(root, RESTORE, &path);
-    }
-    Ok(cores)
-}
-
-fn resume_path(cart: &Cart, core: Core) -> String {
-    let tag = cart.platform.dir_name();
-    format!(
-        "States/{tag}/{}/{}/{RESUME}.state",
-        core.as_str(),
-        cart.stem
-    )
-}
-
-fn ring(root: &Path, cart: &Cart, core: Core) -> StateRing {
-    StateRing::new(root, cart.platform, core, &cart.stem)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::save_backup::WEB;
+    use crate::server::overwrite::MAX;
     use crate::server::space::Space;
+    use std::fs;
 
     const RESUMED: &str = "States/GBA/mgba/Alpha/resume.state";
 
