@@ -160,6 +160,29 @@ fn a_bag_goes_from_one_card_to_another() {
     assert_eq!(again["lists_added"]["favorites"], 0);
 }
 
+/// Its format stays the one an older Floppy takes: to that one, the play list is a file it does not
+/// know, which `check` counts and leaves.
+#[test]
+fn a_bag_carries_what_was_played_in_the_same_format() {
+    const PLAYED: &str = "Config/played.txt";
+    let (_from, s) = card(&[(PLAYED, b"3600 9 gba/Alpha\n"), ("Config/added.txt", b"9 gba/Alpha\n")]);
+    let (status, _, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bag)).unwrap();
+    let mut names: Vec<_> = zip.file_names().map(String::from).collect();
+    names.sort();
+    assert_eq!(names, [PLAYED, MANIFEST.0]);
+    let manifest: serde_json::Value = serde_json::from_reader(zip.by_name(MANIFEST.0).unwrap()).unwrap();
+    assert_eq!(manifest["format"], 1);
+
+    let (to, s) = card(&[(PLAYED, b"60 5 gba/Beta\n")]);
+    let (status, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!((status, &seen["ignored"]), (200, &0.into()), "{seen}");
+    assert_eq!(apply(&s, &seen).1["files"], 1);
+    let there = std::fs::read_to_string(to.path().join(PLAYED)).unwrap();
+    assert_eq!(there, "3600 9 gba/Alpha\n60 5 gba/Beta\n");
+}
+
 /// A bag that sets `kid_mode` and hides Beta, unpacked on a card in `mine` that hides Alpha: the
 /// mode and its shelf, the hidden games, the volume the bag brought, then how many files it left out
 /// as unknown and as the hidden games of the bag.
