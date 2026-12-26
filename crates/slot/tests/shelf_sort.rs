@@ -224,19 +224,15 @@ fn the_time_is_on_the_card_every_minute() {
     start(&mut a, "Zelda");
     frames(&mut a, 45);
     a.tick_ms(a.now() + 60_000);
-    let from = Instant::now();
-    let by = from + Duration::from_secs(10);
+    let by = Instant::now() + Duration::from_secs(10);
     while played(d.path()) != ["45 gba/Zelda"] {
         assert!(Instant::now() < by, "{:?}", played(d.path()));
         std::thread::sleep(Duration::from_millis(5));
         a.update(1.0 / 60.0);
     }
     frames(&mut a, 5);
-    let waited = from.elapsed().as_secs() + 1;
     eject(&mut a);
-    // The game was on the screen while the card was slow: those seconds count too.
-    let could: Vec<_> = (0..=waited).map(|s| vec![format!("{} gba/Zelda", 50 + s)]).collect();
-    assert!(could.contains(&played(d.path())), "{:?} after {waited} s", played(d.path()));
+    assert_eq!(played(d.path()), ["50 gba/Zelda"]);
 }
 
 #[test]

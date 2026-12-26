@@ -90,7 +90,8 @@ fn the_title_and_the_reason_hold_between_the_cart_and_the_bar() {
                     };
                     assert!(r[3] <= band_y(canvas), "{what}: on the bar, {r:?}");
                     let bare = stood(canvas, Some(title), reason, letters);
-                    assert!(bare[0][3] <= bare[1][2], "{what}: the title is on the reason, {bare:?}");
+                    // One pixel of the font is 2: a cedilla may come down to the height of an accent.
+                    assert!(bare[0][3] <= bare[1][2] + 2.0, "{what}: the title is on the reason, {bare:?}");
                     let two = pixel && title == LONG;
                     let over = if two { 9.0 } else { 0.0 };
                     assert!(t[2] >= foot - over - 1.0, "{what}: on the cart, {t:?}, foot {foot}");
