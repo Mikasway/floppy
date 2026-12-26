@@ -1,5 +1,5 @@
-//! The list of a game's notes, open over its in-game menu: a row to add one, then the notes, the
-//! latest first. The keyboard over the game writes them. What a note says never goes in the log:
+//! The list of a game's notes, open over its in-game menu or from the shelf's: a row to add one,
+//! then the notes, the latest first. The keyboard writes them. What a note says never goes in the log:
 //! it may be a password.
 
 use std::io::Result;
@@ -142,6 +142,7 @@ impl Notes {
         &self,
         canvas: slot_ui::Canvas,
         pointer: Option<NetFace>,
+        ground: Option<slot_ui::MenuGround>,
         now: Millis,
         out: &mut Vec<slot_ui::Draw>,
     ) {
@@ -151,7 +152,7 @@ impl Notes {
             selected: self.selected,
             message: None,
             pointer,
-            ground: None,
+            ground,
             canvas,
         };
         let focused = now.saturating_sub(self.focused_since);
