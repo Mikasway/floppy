@@ -15,12 +15,15 @@ pub type Progress = (String, usize);
 /// How long a track is. `Some(None)`: its file does not say.
 pub type Length = Option<Option<u64>>;
 
+/// What the thread brings back, and how far it is.
+type Scan = (Receiver<Option<Music>>, Arc<Mutex<Progress>>);
+
 #[derive(Default)]
 pub struct Library {
     root: Option<PathBuf>,
     pub albums: Vec<Arc<Album>>,
     read: bool,
-    scan: Option<(Receiver<Option<Music>>, Arc<Mutex<Progress>>)>,
+    scan: Option<Scan>,
     lengths: Option<Lengths>,
 }
 

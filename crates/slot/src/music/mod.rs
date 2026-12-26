@@ -183,7 +183,7 @@ impl Music {
             return;
         };
         self.bad = None;
-        let more = loaded.list.next();
+        let more = loaded.list.go_on();
         self.restart(more);
     }
 

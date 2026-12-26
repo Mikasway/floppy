@@ -31,7 +31,7 @@ impl Playlist {
     }
 
     /// To the track after this one. After the last, back on the first and `false`: it stops.
-    pub fn next(&mut self) -> bool {
+    pub fn go_on(&mut self) -> bool {
         self.step(1);
         self.at != 0
     }
