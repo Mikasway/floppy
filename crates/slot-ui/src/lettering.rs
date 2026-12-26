@@ -1174,11 +1174,37 @@ pub fn draw(
     ink: [u8; 3],
     left: Option<f32>,
 ) {
+    let pixels = placed(layout, size, w, h, left, light(ink));
+    stamp(dst, w, h, &pixels, size, ink);
+}
+
+/// One line with its capitals' top left at `at`, wherever that is in `dst`, and nothing of it out
+/// of the columns `clip`. The letters are `line`'s own: no translation, no fitting.
+pub(crate) fn draw_at(
+    dst: &mut [u8],
+    (w, h): (u32, u32),
+    line: &str,
+    size: Size,
+    ink: [u8; 3],
+    at: (i32, i32),
+    clip: std::ops::Range<i32>,
+) {
+    let up = cap_top(size, h, 1);
+    let layout = pixel_layout(vec![line.to_string()], size);
+    let mut pixels = placed(&layout, size, w, h, Some(at.0 as f32), light(ink));
+    pixels.retain(|(x, ..)| clip.contains(x));
+    for pixel in &mut pixels {
+        pixel.1 += at.1 - up;
+    }
+    stamp(dst, w, h, &pixels, size, ink);
+}
+
+/// The letters' pixels in `ink`, over their shadow when it is a light one.
+fn stamp(dst: &mut [u8], w: u32, h: u32, pixels: &[(i32, i32, i32)], size: Size, ink: [u8; 3]) {
     let k = size.scale as i32;
     let lit = light(ink);
-    let pixels = placed(layout, size, w, h, left, lit);
     if lit {
-        for &(x, y, _) in &pixels {
+        for &(x, y, _) in pixels {
             fill(dst, w, h, x + k, y + k, k, SHADOW);
         }
     }
@@ -1188,7 +1214,7 @@ pub fn draw(
     };
     // T3's ten rows take T2's eight shades, spread from the top row to the bottom one.
     let rows = font(size.face).cap as i32;
-    for &(x, y, row) in &pixels {
+    for &(x, y, row) in pixels {
         let shade = (row.clamp(0, rows - 1) * 7 + (rows - 1) / 2) / (rows - 1);
         let c = shades.map_or(ink, |r| r[shade as usize]);
         fill(dst, w, h, x, y, k, c);
