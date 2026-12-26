@@ -397,15 +397,15 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 26 décembre 2026**
 
-✅ **13 faits**, dans la prochaine version · 🔨 **9 en cours** · 📝 **52 à venir**
+✅ **14 faits**, dans la prochaine version · 🔨 **8 en cours** · 📝 **52 à venir**
 
 <details open>
-<summary><b>Tes sauvegardes</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
+<summary><b>Tes sauvegardes</b> · ✅ 4 · 🔨 2 · 📝 1</summary>
 
 - ✅ **Choisir entre deux sauvegardes.** Quand un jeu a avancé sur deux consoles, Floppy demande laquelle jouer et garde l’autre.
+- ✅ **Revenir à une ancienne sauvegarde.** Floppy garde des copies de tes parties, et tu remets celle que tu veux.
 - ✅ **Des mises à jour avec retour arrière.** Si une nouvelle version ne démarre pas, la précédente revient toute seule.
 - ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, à sortir et à rentrer par la page web.
-- 🔨 **Revenir à une ancienne sauvegarde.** Floppy garde des copies de tes parties, et tu remets celle que tu veux.<br>*Déjà là :* remettre une copie depuis la console, ou depuis la page web pour Game Boy, Game Boy Color et GBA. *Reste :* une copie pour chaque jour où tu joues.
 - 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme dit quel jeu et pourquoi, nomme chaque sauvegarde refusée l’une après l’autre et te dit quand la carte est retirée ; une copie ancienne ne passe plus pour la dernière. *Reste :* la PSP, les jeux PC, les états et les émulateurs qui écrivent eux-mêmes leurs sauvegardes.
 - 🔨 **Retrouver un moment de la partie.** Revenir au début de ta session ou juste avant un chargement, avec une petite image datée.<br>*Déjà là :* l’instant d’avant un chargement est gardé. *Reste :* les images datées, et protéger un état.
 - 📝 **Reprendre une ancienne carte.** Récupérer favoris, historique et sauvegardes d’une autre carte, sans rien y écrire.
