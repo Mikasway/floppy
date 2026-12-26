@@ -80,6 +80,19 @@ fn play(root: &Path, cart: &Cart) {
     before_play(root, cart, Instant::now() + Duration::from_secs(60));
 }
 
+/// A busy machine may take all of [`LIMIT`], and the game goes in without its copy, as it must. Only
+/// such a launch is made again, three in all: `launch` says whether it has its copy, and its time.
+fn has_its_copy(what: &str, launch: impl Fn() -> (bool, Duration)) {
+    for _ in 0..3 {
+        let (copied, took) = launch();
+        if copied {
+            return;
+        }
+        assert!(took >= LIMIT, "{what}: no copy after {took:?}");
+    }
+    panic!("{what}: no copy, three times");
+}
+
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
 }
@@ -439,7 +452,7 @@ fn a_game_played_outside_has_its_copy_before_it_goes() {
     let _alone = LAUNCHES.lock().unwrap_or_else(|e| e.into_inner());
     let psp = ("Games/PSP/Game.pbp", "Saves/PSP/SAVEDATA/ULES00001DATA/A.BIN");
     let blobby = ("Games/PORTS/Blobby.port", PORT);
-    for ((rom, sav), ours) in [(psp, true), (blobby, true), (psp, false), (blobby, false)] {
+    let launch = |(rom, sav): (&str, &str), ours: bool| {
         let (d, _) = card(rom, sav);
         for path in [
             "System/PPSSPP/PPSSPPSDL",
@@ -466,6 +479,7 @@ fn a_game_played_outside_has_its_copy_before_it_goes() {
         if !ours {
             put(d.path(), "Config/card-id.txt", &[b'b'; 32]);
         }
+        let began = Instant::now();
         a.apply(Action::GbaDown(Btn::A));
         a.apply(Action::GbaUp(Btn::A));
         for _ in 0..240 {
@@ -475,9 +489,16 @@ fn a_game_played_outside_has_its_copy_before_it_goes() {
             }
         }
         assert!(a.relaunching(), "{rom}: {:?}", a.phase());
-        let copied: &[&str] = if ours { &["day one"] } else { &[] };
-        assert_eq!(of_days(d.path()), copied, "{rom}");
+        let took = began.elapsed();
         std::env::remove_var("SLOT_RUN");
+        (of_days(d.path()), took)
+    };
+    for game in [psp, blobby] {
+        has_its_copy(game.0, || {
+            let (copies, took) = launch(game, true);
+            (copies == ["day one"], took)
+        });
+        assert!(launch(game, false).0.is_empty(), "{}: on another card", game.0);
     }
 }
 
@@ -485,20 +506,24 @@ fn a_game_played_outside_has_its_copy_before_it_goes() {
 #[test]
 fn a_game_played_here_has_its_copy_before_the_core_has_it() {
     let _alone = LAUNCHES.lock().unwrap_or_else(|e| e.into_inner());
-    let (d, _) = gba();
-    // Long to copy: only a core that waits has it kept.
-    let big = vec![7; 4 << 20];
-    put(d.path(), SAV, &big);
-    write_slot_state(d.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
-    let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
-    s.app_mut().apply(Action::GbaDown(Btn::A));
-    s.app_mut().apply(Action::GbaUp(Btn::A));
-    let end = Instant::now() + Duration::from_secs(20);
-    while s.emu().is_none() {
-        assert!(Instant::now() < end, "no core: {:?}", s.app().phase());
-        std::thread::sleep(Duration::from_millis(2));
-        s.update(1.0 / 60.0);
-    }
-    assert!(kept(d.path()).iter().any(|(name, bytes)| name.starts_with(PLAY) && *bytes == big));
-    assert!(matches!(s.app().phase(), Phase::Inserting { .. } | Phase::Playing { .. }));
+    has_its_copy(SAV, || {
+        let (d, _) = gba();
+        // Long to copy: only a core that waits has it kept.
+        let big = vec![7; 4 << 20];
+        put(d.path(), SAV, &big);
+        write_slot_state(d.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
+        let mut s = Session::boot_with(d.path().to_owned(), Box::new(StubSink::new()));
+        let began = Instant::now();
+        s.app_mut().apply(Action::GbaDown(Btn::A));
+        s.app_mut().apply(Action::GbaUp(Btn::A));
+        let end = Instant::now() + Duration::from_secs(20);
+        while s.emu().is_none() {
+            assert!(Instant::now() < end, "no core: {:?}", s.app().phase());
+            std::thread::sleep(Duration::from_millis(2));
+            s.update(1.0 / 60.0);
+        }
+        let took = began.elapsed();
+        assert!(matches!(s.app().phase(), Phase::Inserting { .. } | Phase::Playing { .. }));
+        (kept(d.path()).iter().any(|(name, bytes)| name.starts_with(PLAY) && *bytes == big), took)
+    });
 }
