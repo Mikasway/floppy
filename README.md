@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 26 December 2026**
 
-✅ **9 done**, in the next version · 🔨 **13 in progress** · 📝 **52 to come**
+✅ **10 done**, in the next version · 🔨 **12 in progress** · 📝 **52 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
@@ -435,10 +435,10 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>While you play</b> · ✅ 1 · 🔨 4 · 📝 6</summary>
+<summary><b>While you play</b> · ✅ 2 · 🔨 3 · 📝 6</summary>
 
 - ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP, Floppy’s menu is an option you turn on.
-- 🔨 **Notes and manuals.** Write a note about a game and read its manual without leaving it.<br>*Already there:* notes, from the in-game menu or from the shelf. *Still to do:* picture manuals, with zoom and a bookmark.
+- ✅ **Notes and manuals.** Write a note about a game and read its manual as pictures, page by page, without leaving it.
 - 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* Neo Geo and two-screen games.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
 - 🔨 **No old picture at launch.** A game that is loading never shows the picture of the previous one.<br>*Already there:* fixed for two-screen games. *Still to do:* checking the other consoles.
@@ -784,6 +784,7 @@ It takes BaseOS 1.6.0 or newer. The game’s files do not come with Floppy: they
 - **Sorting.** *Settings > Shelf > Sort By* puts the games you played last, the longest, or added last to the card, at the front.
 - **Check Games.** *Settings > System > Check Games* lists missing, empty or damaged files, and where to put them back.
 - **Notes.** Write notes about a game from the in-game menu (*More > Notes*) or from *Settings > System > Notes*.
+- **Booklet.** Put the pages of a game’s booklet as pictures in `Guides/<console>/<game>/`: you read it page by page, with a zoom, in game (*More > Booklet*) or from *Settings > System > Booklet*, and it opens again at the page you left.
 - **Translations and modified versions.** A `.bps`, `.ups` or `.ips` file adds a second cartridge next to the
   original, which is never changed. It works on cartridge consoles, except Neo Geo. The translated version has its own RetroAchievements, when the service knows it.
 - **In-game menu.** The same five lines on every console, except PSP and PC games: Resume, Save, Load, More and Eject.
