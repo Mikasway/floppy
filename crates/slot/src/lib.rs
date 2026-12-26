@@ -82,6 +82,7 @@ pub mod networks;
 pub mod overlay;
 pub mod pacer;
 pub mod panel_turn;
+pub mod patch;
 pub mod persist;
 pub mod port_handoff;
 pub mod port_volume;

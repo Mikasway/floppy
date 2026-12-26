@@ -644,6 +644,7 @@ impl Session {
         };
         let platform = cart.platform;
         let rom = cart.rom.clone();
+        let patched = crate::patch::shelf::is_patched(cart).then(|| cart.clone());
         // The core that really opens: app.core, the resume read and every StateRing follow it.
         let own = crate::core::installed(&self.root, cart.core(&self.root, self.app.gb_core()));
         let core = self
@@ -683,17 +684,19 @@ impl Session {
                     },
                 };
                 launch("resume state read");
-                let card = rom.clone();
+                let card = patched.is_none().then(|| rom.clone());
                 // A .zip is unpacked to the temporary folder, so every core gets the ROM itself.
-                let rom = match platform.takes_zip() {
-                    true => {
-                        let dir = std::env::temp_dir().join("slot-rom");
+                // A patched game is made there too, or does not start.
+                let dir = std::env::temp_dir().join("slot-rom");
+                let rom = match (patched, platform.takes_zip()) {
+                    (Some(cart), _) => crate::patch::launch::playable(&root, &cart, &dir)?,
+                    (None, true) => {
                         slot_store::archive::playable_rom(&rom, &stem, &dir).unwrap_or_else(|e| {
                             eprintln!("slot: could not unpack {}: {e}", rom.display());
                             rom
                         })
                     }
-                    false => rom,
+                    (None, false) => rom,
                 };
                 launch("rom ready");
                 let palette = crate::core::palette_for(chosen, platform, &rom, player);
@@ -705,7 +708,7 @@ impl Session {
                     None => persist::read_sav(&root, platform, &stem),
                 };
                 launch("save read");
-                Loaded {
+                Ok(Loaded {
                     opened,
                     rom,
                     card,
@@ -716,7 +719,7 @@ impl Session {
                     from_card,
                     resume,
                     switched,
-                }
+                })
             })
             .ok();
         self.opening = join.map(|join| Opening { join: Some(join) });
@@ -731,8 +734,13 @@ impl Session {
         }
         let loaded = opening.join.take().and_then(|j| j.join().ok());
         self.opening = None;
-        let Some(loaded) = loaded else {
-            return true;
+        let loaded = match loaded {
+            Some(Ok(loaded)) => loaded,
+            Some(Err(notice)) => {
+                self.app.say_launch_notice(notice);
+                return true;
+            }
+            None => return true,
         };
         // Dropped before the core has the game: some write their saves by themselves.
         if let Err(e) = self.app.held_saves().card_in() {
@@ -758,12 +766,13 @@ impl Session {
             sav.flatten(),
             resume.flatten(),
         );
-        // RetroAchievements follow a game played alone on a core Floppy knows by name.
+        // RetroAchievements follow a game played alone on a core Floppy knows by name, never a
+        // patched one: they would be those of the original.
         let service = self.app.achievements().service();
         let console = crate::achievements::console_of(loaded.platform);
-        let core = match (service, console, loaded.player) {
-            (Some(service), Some(console), None) if loaded.opened.named => {
-                service.wrap(core, console, Some(loaded.card))
+        let core = match (service, console, loaded.player, loaded.card) {
+            (Some(service), Some(console), None, Some(card)) if loaded.opened.named => {
+                service.wrap(core, console, Some(card))
             }
             _ => core,
         };
@@ -825,7 +834,8 @@ struct Loaded {
     opened: Opened,
     rom: PathBuf,
     /// The ROM on the card, before a .zip was unpacked: RetroAchievements hashes this one.
-    card: PathBuf,
+    /// None for a patched game, which that ROM is not.
+    card: Option<PathBuf>,
     platform: Platform,
     player: Option<u8>,
     palette_live: bool,
@@ -837,7 +847,8 @@ struct Loaded {
 }
 
 struct Opening {
-    join: Option<JoinHandle<Loaded>>,
+    /// The words of a patched game that could not be made, in place of it.
+    join: Option<JoinHandle<Result<Loaded, slot_ui::LaunchNotice>>>,
 }
 
 impl Drop for Opening {

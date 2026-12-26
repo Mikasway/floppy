@@ -1130,6 +1130,13 @@ fn game_set(list: &[Recent]) -> HashSet<(Platform, &str)> {
     list.iter().map(|r| (r.platform, r.stem.as_str())).collect()
 }
 
+/// The label a cart leaves the studio with: its own, else the one a patched cart takes from
+/// its original.
+fn worn_label(root: &Path, cart: &Cart) -> Option<PathBuf> {
+    let own = Some(crate::art::make::label_path(root, cart)).filter(|p| p.is_file());
+    own.or_else(|| crate::patch::shelf::borrowed_label(cart).map(Path::to_path_buf))
+}
+
 fn retain_headers(carts: &[Cart]) {
     let roms: Vec<std::path::PathBuf> = carts.iter().map(|c| c.rom.clone()).collect();
     slot_store::header_index::retain(&roms);
@@ -1582,12 +1589,13 @@ impl App {
         crate::server::sweep_names(root);
         slot_store::header_index::load(root);
         crate::boot_time::mark("root");
-        let mut carts = scan(root).unwrap_or_default();
+        let carts = scan(root).unwrap_or_default();
         retain_headers(&carts);
+        let mut carts = crate::patch::shelf::with_patches(root, carts);
         crate::boot_time::mark("scan");
         let visibility = slot_store::Visibility::load(root);
         let card_has_games = !carts.is_empty();
-        carts.retain(|cart| !visibility.game_hidden(cart.platform, &cart.stem));
+        carts.retain(|cart| !crate::patch::shelf::hidden(&visibility, cart));
         let mut app = App::new(carts);
         app.card_has_games = card_has_games;
         app.visibility = visibility;
@@ -2340,7 +2348,7 @@ impl App {
                 Rack::Auto(i) => self.auto.shelf(*i).map_or(1, |s| s.least()),
                 _ => 1,
             };
-            let shown = |c: &&Cart| !visibility.game_hidden(c.platform, &c.stem);
+            let shown = |c: &&Cart| !crate::patch::shelf::hidden(visibility, c);
             !visibility.shelf_hidden(&self.rack_key(*rack))
                 && shelf.carts.iter().filter(shown).take(enough).count() == enough
         })
@@ -2747,7 +2755,8 @@ impl App {
         if !self.has_shots || self.link_active() {
             hidden.push(QuickRow::Screenshots);
         }
-        if self.link_active() || !self.seated_cart().is_some_and(|c| self.ach.has(&c.rom)) {
+        let own_rom = self.seated_cart().and_then(crate::patch::shelf::own_rom);
+        if self.link_active() || !own_rom.is_some_and(|rom| self.ach.has(rom)) {
             hidden.push(QuickRow::Achievements);
         }
         let offer = match self.undo_available(self.now()) {
@@ -6232,7 +6241,7 @@ impl App {
         };
         // Facts are for link play, which a home console has none of; hashing a disc would also
         // read hundreds of megabytes off the card while the game streams from it.
-        if cart.platform.is_console() {
+        if cart.platform.is_console() || crate::patch::shelf::is_patched(cart) {
             return;
         }
         if self.facts.as_ref().is_some_and(|f| f.rom == cart.rom) {
@@ -6265,10 +6274,11 @@ impl App {
     }
 
     fn game_known(&self) -> Option<&GameKnown> {
-        let cart = self.seated_cart()?;
+        // A patched game has the original's file, and must not pass for it on the other side.
+        let rom = crate::patch::shelf::own_rom(self.seated_cart()?)?;
         self.facts
             .as_ref()
-            .filter(|f| f.rom == cart.rom)?
+            .filter(|f| f.rom == rom)?
             .known
             .as_ref()
     }
@@ -10480,7 +10490,7 @@ impl App {
         };
         let shift = |i: usize| {
             let cart = &shelf.carts[i];
-            let scale = if self.editing_visibility && self.visibility.game_hidden(cart.platform, &cart.stem) {
+            let scale = if self.editing_visibility && crate::patch::shelf::hidden(&self.visibility, cart) {
                 0.86
             } else {
                 1.0
@@ -11187,6 +11197,12 @@ impl App {
         self.launch_notice.as_ref()
     }
 
+    /// Says why a game that was going in comes back out.
+    pub fn say_launch_notice(&mut self, notice: slot_ui::LaunchNotice) {
+        self.launch_notice = Some(notice);
+        self.hud.notify(self.now());
+    }
+
     pub fn launch_notice_shown(&self) -> bool {
         self.hud.notice_visible(self.now())
     }
@@ -11590,6 +11606,11 @@ impl App {
         }
         if self.link_active() {
             return self.refuse();
+        }
+        // Two versions of a game would take each other for the same one.
+        if self.seated_cart().is_some_and(crate::patch::shelf::is_patched) {
+            self.hud.toast(Toast::NoLink, self.now());
+            return;
         }
         if !self.has_wifi_hardware() {
             self.hud.toast(Toast::NoWifi, self.now());
@@ -13132,8 +13153,7 @@ impl App {
                 let _ = slot_store::cart_shell::write_choice(&root, &stem, studio.shell.as_ref());
             }
             if self.studio_applied {
-                let path = crate::art::make::label_path(&root, &studio.cart);
-                self.set_cart_label(platform, &stem, path.is_file().then_some(path));
+                self.set_cart_label(platform, &stem, worn_label(&root, &studio.cart));
             }
             if studio.recolored() && studio.wearing_text() {
                 let mut edited = studio.cart.clone();
@@ -13141,12 +13161,11 @@ impl App {
                 let png = studio
                     .ground
                     .map(|c| crate::art::make::text_label(&edited, c));
-                let path = crate::art::make::label_path(&root, &studio.cart);
                 let _ = match &png {
                     Some(png) => crate::art::make::relabel(&root, &studio.cart, png),
                     None => crate::art::make::apply_label(&root, &studio.cart, None),
                 };
-                self.set_cart_label(platform, &stem, path.is_file().then_some(path));
+                self.set_cart_label(platform, &stem, worn_label(&root, &studio.cart));
                 let _ = std::fs::remove_dir_all(root.join(crate::art::make::STUDIO_CACHE));
             } else if studio.recolored() {
                 self.art_pending += 1;
@@ -14222,8 +14241,11 @@ impl App {
 
     fn rebuild_shelves(&mut self, mut carts: Vec<Cart>) {
         self.card_has_games = !carts.is_empty();
+        if let Some(root) = self.root() {
+            carts = crate::patch::shelf::with_patches(root, carts);
+        }
         if !self.editing_visibility {
-            carts.retain(|cart| !self.visibility.game_hidden(cart.platform, &cart.stem));
+            carts.retain(|cart| !crate::patch::shelf::hidden(&self.visibility, cart));
         }
         // Shelves come and go only outside an edit, which holds shelves by place: put off,
         // they are put up when the edit ends (end_edit).
@@ -16929,7 +16951,11 @@ impl App {
     /// Once a frame: Wi-Fi up lets the service reach the server; the shelf's plate follows the
     /// cart browsed; the sheet closes with the in-game menu.
     fn achievements_tick(&mut self) {
-        let shelf_rom = self.browsed_rom().map(Path::to_path_buf);
+        let browsed = self.shelf().carts.get(self.shelf().index);
+        let shelf_rom = browsed
+            .filter(|_| self.on_shelf())
+            .and_then(crate::patch::shelf::own_rom)
+            .map(Path::to_path_buf);
         let (now, online) = (self.now(), self.wifi_up());
         self.ach.tick(now, online, shelf_rom.as_deref());
         let playing = matches!(self.phase, Phase::Playing { .. });
@@ -16940,7 +16966,8 @@ impl App {
 
     fn open_achievements(&mut self) {
         let now = self.now();
-        let rom = self.seated_cart().map(|c| c.rom.clone());
+        let own_rom = self.seated_cart().and_then(crate::patch::shelf::own_rom);
+        let rom = own_rom.map(Path::to_path_buf);
         if self.link_active() || !rom.is_some_and(|rom| self.ach.open_sheet(&rom, now)) {
             self.refuse();
         }

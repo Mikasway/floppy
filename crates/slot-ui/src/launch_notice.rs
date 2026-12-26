@@ -40,6 +40,30 @@ impl LaunchNotice {
         }
     }
 
+    fn patch(title: &str, file: &str, advice: &str) -> LaunchNotice {
+        LaunchNotice {
+            title: title.into(),
+            named: file.into(),
+            advice: advice.into(),
+        }
+    }
+
+    /// The notice for a patch made for other bytes than this original's.
+    pub fn patch_other_version(file: &str) -> LaunchNotice {
+        let advice = "Use the version of the game it was made for";
+        LaunchNotice::patch("This patch is for another version", file, advice)
+    }
+
+    /// The notice for a patch that is not the one its author made.
+    pub fn patch_damaged(file: &str) -> LaunchNotice {
+        LaunchNotice::patch("This patch is damaged", file, "Copy it to the card again")
+    }
+
+    /// The notice for a patch whose game the console's memory cannot hold.
+    pub fn patch_too_big(file: &str) -> LaunchNotice {
+        LaunchNotice::patch("This patch is too big", file, "The game it makes won't fit in memory")
+    }
+
     /// The notice for what [`slot_store::check_game`] found: the first of them by name, the
     /// others counted. None when nothing keeps the game from starting.
     pub fn of(blockers: &[Blocker]) -> Option<LaunchNotice> {
