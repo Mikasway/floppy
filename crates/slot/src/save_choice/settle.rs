@@ -232,15 +232,14 @@ fn mark(root: &Path, choice: &Choice) -> Result<Vec<Choice>> {
     Ok(before)
 }
 
-/// The files in place that the save coming back does not have, in the folders it has. A folder of
-/// a PSP game it knows nothing of is another save, and stays.
+/// The files in place that the save coming back would have if they were of it ([`whole::knows`]).
+/// A folder of a PSP game it has nothing of is another save, and stays.
 fn left_over(root: &Path, game: &str, saves: &[Step]) -> Result<Vec<String>> {
-    let parts: Vec<String> = saves.iter().map(|step| whole::part_of(&step.to)).collect();
-    let there = whole::files_of(root, game)?.into_iter().map(|file| file.path);
-    let over = there.filter(|path| {
-        parts.contains(&whole::part_of(path)) && !saves.iter().any(|s| s.to.eq_ignore_ascii_case(path))
+    let over = whole::files_of(root, game)?.into_iter().filter(|file| {
+        saves.iter().any(|s| whole::knows(&s.to, &s.from, file))
+            && !saves.iter().any(|s| s.to.eq_ignore_ascii_case(&file.path))
     });
-    Ok(over.collect())
+    Ok(over.map(|file| file.path).collect())
 }
 
 fn step(root: &Path, file: &Aside) -> Step {

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::{App, Phase};
 use slot::save_backup::whole::{self, begin, copies, end, played, KEPT, MOST};
+use slot::save_choice::settle::{settle, Pick};
 use slot::save_choice::{store, Aside, Choice};
 use slot::save_restore::folders::Why;
 use slot::save_restore::list::{give_back, list};
@@ -118,7 +119,7 @@ fn listed(root: &Path) -> Vec<(Origin, Vec<String>)> {
 }
 
 fn words(root: &Path, id: &str) -> Vec<String> {
-    all(&root.join(id)).into_values().map(|b| String::from_utf8(b).unwrap()).collect()
+    all(&root.join(id).join("Saves")).into_values().map(|b| String::from_utf8(b).unwrap()).collect()
 }
 
 fn two(word: &str) -> Vec<String> {
@@ -446,6 +447,32 @@ fn what_the_copy_did_not_have_goes_from_its_folders_only() {
     let back = list(d.path(), &cart_of(d.path())).copies[0].id.clone();
     give_back(d.path(), &cart_of(d.path()), &back).unwrap();
     assert_eq!((in_place(d.path()), read(d.path(), C)), (two("now"), b"new".to_vec()));
+}
+
+/// A note of a sync knows nothing of what no sync carries, nor of the other files of a Neo Geo
+/// game: they stay when the save of this console comes back.
+#[test]
+fn the_save_of_here_coming_back_leaves_what_no_sync_carries() {
+    let hidden = "Saves/PSP/SAVEDATA/ULES00001DATA/.local";
+    let nv = "Saves/NEOGEO/mslug.nv";
+    let srm = "Saves/NEOGEO/mslug.srm";
+    for (game, noted, stays) in [(GAME, vec![A, B], hidden), (srm, vec![srm], nv)] {
+        let d = tmp_root_with_carts(&[]);
+        let aside = |path: &&str| Aside { path: path.to_string(), copy: format!("Backups/sync/2026-12-24/{path}") };
+        let files: Vec<Aside> = noted.iter().map(aside).collect();
+        for file in &files {
+            put(d.path(), &file.path, b"theirs");
+            put(d.path(), &file.copy, b"mine");
+        }
+        put(d.path(), stays, b"of here");
+        put(d.path(), C, b"theirs only");
+        let note = Choice { game: game.into(), from: PEER.into(), files, ..Choice::default() };
+        store::save(d.path(), &[note]).unwrap();
+        settle(d.path(), game, Pick::Mine).unwrap();
+        assert!(noted.iter().all(|path| read(d.path(), path) == b"mine"), "{game}");
+        assert_eq!(read(d.path(), stays), b"of here", "{game}");
+        assert_eq!(d.path().join(C).exists(), game != GAME, "{game}: a file of the other save");
+    }
 }
 
 /// The last file cannot be written: the ones before it are as they were, the one that went is

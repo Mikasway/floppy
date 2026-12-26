@@ -123,9 +123,8 @@ fn same_copy(root: &Path, a: &Copy, b: &Copy) -> Result<bool> {
 
 /// Whether giving `copy` back would change nothing.
 fn in_place(root: &Path, there: &[Entry], copy: &Copy) -> Result<bool> {
-    let parts: Vec<String> = copy.files.iter().map(|a| whole::part_of(&a.path)).collect();
-    let count = there.iter().filter(|f| parts.contains(&whole::part_of(&f.path))).count();
-    if count != copy.files.len() {
+    let known = |f: &&Entry| copy.files.iter().any(|a| whole::knows(&a.path, &a.copy, f));
+    if there.iter().filter(known).count() != copy.files.len() {
         return Ok(false);
     }
     for file in &copy.files {

@@ -19,7 +19,8 @@ use slot_store::{sync_dir, Cart, FsWatch, Platform};
 use super::same_file;
 use crate::save_choice::{game_of, NEO_GEO, PORTS, PSP};
 use crate::server::space::{space, Measure, RESERVE};
-use crate::sync::files::{day, day_start, mtime_of};
+use crate::sync::files::{allowed, day, day_start, mtime_of, MAX_FILE};
+use crate::sync::whole::whole as folder_of;
 
 pub const WHOLE: &str = "Backups/whole";
 pub const SYNC: &str = "sync";
@@ -48,12 +49,26 @@ pub fn game_in(path: &str) -> Option<String> {
 
 /// The part of a game's save that holds together: a folder of a PSP game, all of a port's or of a
 /// Neo Geo game's.
-pub(crate) fn part_of(path: &str) -> String {
+fn part_of(path: &str) -> String {
     match path.starts_with(NEO_GEO) {
         true => game_in(path).unwrap_or_else(|| path.to_owned()),
-        false => crate::sync::whole::whole(path).to_owned(),
+        false => folder_of(path).to_owned(),
     }
     .to_lowercase()
+}
+
+/// Whether the save that has the file `to`, copied at `copy`, says what becomes of `there`: with
+/// no such file in it, `there` goes when that save comes back. A copy of this module knows all of
+/// its part. One a sync noted never had what no sync carries, nor the files beside a Neo Geo one.
+pub(crate) fn knows(to: &str, copy: &str, there: &Entry) -> bool {
+    match goes_to(copy) {
+        Some(_) => part_of(to) == part_of(&there.path),
+        None => {
+            allowed(&there.path)
+                && there.size <= MAX_FILE
+                && folder_of(to).eq_ignore_ascii_case(folder_of(&there.path))
+        }
+    }
 }
 
 /// The game of `cart`, named as [`game_in`] does. `None` when its disc does not say which it is.
@@ -329,7 +344,7 @@ fn discard(root: &Path, dir: &str) {
 }
 
 fn drop_empty(root: &Path, dir: &str) {
-    crate::backup_purge::drop_empty_dirs(&root.join(dir), &root.join(WHOLE));
+    crate::backup_purge::drop_empty_dirs(&root.join(dir), &root.join("Backups"));
 }
 
 /// Keeps the copies of `game` from filling the card. Those a change under way goes on the word

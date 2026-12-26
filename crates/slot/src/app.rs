@@ -11712,7 +11712,7 @@ impl App {
         let Some(cart) = self.shelf().carts.get(at).cloned() else {
             return false;
         };
-        let shader = self.game_screens.get(cart).shader
+        let shader = self.game_screens.get(&cart).shader
             .filter(|shader| matches!(shader, Shader::Off | Shader::Lcd | Shader::LcdPsp))
             .map_or("", Shader::name);
         let (platform, stem) = (cart.platform, cart.stem.clone());
