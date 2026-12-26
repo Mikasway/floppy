@@ -56,6 +56,7 @@ pub mod fetch_faces;
 pub mod frames;
 pub mod frontend;
 pub mod held_saves;
+pub mod in_game_rows;
 pub mod input;
 pub mod invite;
 pub mod invite_card;

@@ -90,6 +90,7 @@ fn menu<'a>(
     QuickMenu {
         row,
         hidden: &[],
+        off: &[],
         values,
         clock: None,
         wallpaper: None,

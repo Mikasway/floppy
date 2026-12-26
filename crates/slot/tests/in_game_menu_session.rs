@@ -82,7 +82,7 @@ fn open_menu(s: &mut Session, now: &mut Millis) {
 /// Walks the open in-game menu down to a row of its Screen page. Each row is looked for by name,
 /// since the rows a page shows, and so the presses it takes, change with the game and the build.
 fn go_to(s: &mut Session, now: &mut Millis, row: QuickRow) {
-    for step in [QuickRow::Settings, QuickRow::PlayScreen, row] {
+    for step in [QuickRow::More, QuickRow::Settings, QuickRow::PlayScreen, row] {
         for _ in 0..16 {
             if s.app().in_game_menu() == Some(step) {
                 break;
