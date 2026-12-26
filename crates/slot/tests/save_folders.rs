@@ -395,6 +395,25 @@ fn a_sync_cut_in_the_middle_never_has_its_mix_listed() {
     assert_eq!(listed(d.path()), [(Origin::Sync, two("played on")), (Origin::Sync, two("mine"))]);
 }
 
+/// The cut left half of a folder that the save put back has nothing of: it stays half.
+#[test]
+fn a_save_put_back_beside_half_a_folder_does_not_make_it_whole() {
+    let slot2 = SLOT2.replace("A.BIN", "B.BIN");
+    let theirs = [(A, "theirs"), (B, "theirs"), (SLOT2, "theirs"), (slot2.as_str(), "theirs")];
+    let d = lumines("mine");
+    sync(d.path(), &theirs, 3).unwrap_err();
+    assert_ne!(d.path().join(SLOT2).exists(), d.path().join(&slot2).exists());
+    let id = list(d.path(), &cart_of(d.path())).copies[0].id.clone();
+    give_back(d.path(), &cart_of(d.path()), &id).unwrap();
+    assert_eq!(in_place(d.path()), two("mine"));
+    sync(d.path(), &theirs, 9).unwrap();
+    // The note of the sync has the same two files: one of the two is listed.
+    assert_eq!(listed(d.path()).len(), 1);
+    let kept = copies(d.path(), GAME).unwrap();
+    let sound: Vec<_> = kept.iter().filter(|copy| copy.is_sound()).map(|copy| words(d.path(), &copy.dir)).collect();
+    assert_eq!(sound, [two("mine")]);
+}
+
 /// The same cut where there was no save before.
 #[test]
 fn half_a_save_that_came_first_is_not_listed_either() {

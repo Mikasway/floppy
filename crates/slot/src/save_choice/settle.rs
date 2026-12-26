@@ -131,7 +131,11 @@ pub(crate) fn put_mine(root: &Path, choice: &Choice, measure: Measure) -> Result
         purge(root, RESTORE, path);
     }
     if let Some(game) = &game {
-        whole::put_whole(root, game);
+        // What it knows nothing of may still be half of a sync that was cut.
+        let known = |file: &whole::Entry| saves.iter().any(|s| whole::knows(&s.to, &s.from, file));
+        if whole::files_of(root, game).is_ok_and(|all| all.iter().all(known)) {
+            whole::put_whole(root, game);
+        }
         whole::purge(root, game);
     }
     Ok(())
