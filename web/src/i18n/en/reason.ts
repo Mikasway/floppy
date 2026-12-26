@@ -31,4 +31,5 @@ export default {
   hiddenNotKept: 'the list of hidden games could not be read or saved, nothing was moved',
   hiddenShows: 'a hidden game would become visible there, nothing was moved',
   hiddenNoSave: 'a file named like a hidden game cannot become a save, nothing was moved',
+  hasPatches: 'this game has patches, so its name has to stay the same',
 }

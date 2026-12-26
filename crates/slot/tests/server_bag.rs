@@ -177,10 +177,13 @@ fn a_bag_carries_what_was_played_in_the_same_format() {
 
     let (to, s) = card(&[(PLAYED, b"60 5 gba/Beta\n")]);
     let (status, seen) = call(&s, "POST /api/bag", &bag);
-    assert_eq!((status, &seen["ignored"]), (200, &0.into()), "{seen}");
-    assert_eq!(apply(&s, &seen).1["files"], 1);
+    assert_eq!((status, &seen["ignored"], &seen["played"]), (200, &0.into(), &true.into()), "{seen}");
+    let done = apply(&s, &seen).1;
+    assert_eq!((&done["files"], &done["played"]), (&1.into(), &true.into()));
     let there = std::fs::read_to_string(to.path().join(PLAYED)).unwrap();
     assert_eq!(there, "3600 9 gba/Alpha\n60 5 gba/Beta\n");
+    let (_, again) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(again["played"], false, "{again}");
 }
 
 /// A bag that sets `kid_mode` and hides Beta, unpacked on a card in `mine` that hides Alpha: the
