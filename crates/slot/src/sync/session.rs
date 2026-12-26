@@ -20,7 +20,10 @@
 //!
 //! The caller decides everything from both lists and what both held at the last sync: a file
 //! changed on one side only goes to the other; changed on both, the newer wins and the older
-//! is kept in Backups/sync. A list one side cannot read is left out: nothing is written, pushed
+//! is kept in Backups/sync. A save made of several files, PSP or port, is decided as one: all its
+//! files that differ come from the same console. One only the other console has stays, and passes:
+//! a sync never deletes a save. The console that lost its save notes it for the player to choose
+//! ([`super::clash`]). A list one side cannot read is left out: nothing is written, pushed
 //! or taken away, and both forget what was agreed for it, so that the next sync keeps every line
 //! of both, however the list was mended. A game taken off it meanwhile may come back. FORGET says
 //! so as soon as the list is left out, before any GET or PUT when the lists already tell: the sync
@@ -53,9 +56,11 @@
 //! - it is called and cannot read an achievement image: it answers NO to the PUT, which stops the
 //!   sync, each time until the image can be read.
 
+use super::clash::Clashes;
 use super::conf::SyncConf;
 use super::files::{self, Kind, Manifest, Texts};
 use super::proto::{self, Key, MAGIC};
+use super::whole::{self, whole};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
@@ -220,6 +225,7 @@ pub(super) fn call_into(
     }
     let mine = files::scan(root);
     let base = files::read_base(root, &peer);
+    let mut clashes = Clashes::new(conf, &peer, &mine, &base);
     let mut paths: Vec<&String> = mine.keys().chain(theirs.keys()).collect();
     paths.sort();
     paths.dedup();
@@ -253,14 +259,23 @@ pub(super) fn call_into(
     {
         return Err(Failure::Unread);
     }
+    // Less what is in a folder of images that cannot be read.
+    let mut paths: Vec<&String> = paths.into_iter().filter(|path| !skipped(path)).collect();
+    // An image may have been skipped by one console and noted as agreed by the other: the newer
+    // wins, whatever was agreed.
+    let agreed_sha = |path: &str| base.get(path).filter(|_| !files::cache(path));
+    let saves_only = paths
+        .iter()
+        .map(|path| path.as_str())
+        .filter(|path| files::kind(path) == Kind::Whole);
+    let verdicts = whole::decide(saves_only, &mine, &theirs, agreed_sha);
+    paths.sort_by_cached_key(|path| {
+        let at = whole(path);
+        let last = verdicts.get(at).is_some_and(|v| v.last == path.as_str());
+        (at, last, path.as_str())
+    });
     for path in paths {
-        // In a folder of images that cannot be read.
-        if skipped(path) {
-            continue;
-        }
-        // An image may have been skipped by one console and noted as agreed by the other: the
-        // newer wins, whatever was agreed.
-        let b = base.get(path).filter(|_| !files::cache(path));
+        let b = agreed_sha(path);
         let (m, t) = (mine.get(path), theirs.get(path));
         let kind = files::kind(path);
         if let (Some(m), Some(t)) = (m, t) {
@@ -271,19 +286,16 @@ pub(super) fn call_into(
         }
         match kind {
             Kind::Whole => {
-                let changed_m = m.map(|e| &e.sha) != b;
-                let changed_t = t.map(|e| &e.sha) != b;
+                let Some(verdict) = verdicts.get(whole(path)) else {
+                    continue;
+                };
                 let take = match (m, t) {
                     (Some(_), None) => false,
                     (None, Some(_)) => true,
-                    (Some(m), Some(t)) => match (changed_m, changed_t) {
-                        (true, false) => false,
-                        (false, true) => true,
-                        _ => {
-                            out.conflicts += 1;
-                            t.mtime > m.mtime
-                        }
-                    },
+                    (Some(_), Some(_)) => {
+                        out.conflicts += usize::from(verdict.both);
+                        verdict.theirs
+                    }
                     (None, None) => continue,
                 };
                 if take {
@@ -292,7 +304,7 @@ pub(super) fn call_into(
                     if files::sha(&bytes) != t.sha {
                         return Err(Failure::Garbled);
                     }
-                    files::put(root, path, &bytes, t.mtime)?;
+                    files::put_synced(root, path, &bytes, t.mtime, &mut clashes)?;
                     out.pulled += 1;
                     out.lists |= !path.starts_with("Saves/");
                 } else if let Some(m) = m {
@@ -484,6 +496,7 @@ pub(super) fn answer_into(
     // The lists as the caller last had them from here, or sent them. It says no word of one that
     // is the same there.
     let mut agreed = Texts::new();
+    let mut clashes = Clashes::new(conf, peer, &Manifest::new(), &Default::default());
     loop {
         // The link ending is no BYE: the caller gave up, and does not say so.
         let line = wire.line()?;
@@ -492,6 +505,7 @@ pub(super) fn answer_into(
             "LIST" => {
                 let (mine, texts) = files::scan_with_lists(root);
                 agreed = texts;
+                clashes = Clashes::new(conf, peer, &mine, &files::read_base(root, peer));
                 // Now, not at BASE: an older caller stops before it.
                 unread = mine
                     .iter()
@@ -548,7 +562,7 @@ pub(super) fn answer_into(
                             agreed.insert(path.to_string(), text);
                             Ok(())
                         }),
-                    _ => files::put(root, path, &bytes, mtime),
+                    _ => files::put_synced(root, path, &bytes, mtime, &mut clashes),
                 };
                 match put {
                     Ok(()) => {

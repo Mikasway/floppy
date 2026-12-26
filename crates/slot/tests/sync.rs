@@ -378,6 +378,75 @@ fn a_save_changed_on_both_keeps_the_newer_and_the_older_goes_to_backups() {
     assert_eq!(std::fs::read(kept).unwrap(), b"played on A");
 }
 
+/// Two consoles that agree on one PSP save of two files, as at `t`.
+fn a_psp_save_on_both(t: u64) -> ((tempfile::TempDir, SyncConf), (tempfile::TempDir, SyncConf)) {
+    let group = proto::random::<32>();
+    let (a, ca) = card(group, "aaaa0001");
+    let (b, cb) = card(group, "bbbb0002");
+    write(a.path(), PSP_DATA, b"data, start", t);
+    write(a.path(), PSP_PARAM, b"param, start", t);
+    sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+    ((a, ca), (b, cb))
+}
+
+const PSP_DATA: &str = "Saves/PSP/SAVEDATA/ULES00001SAVE/DATA.BIN";
+const PSP_PARAM: &str = "Saves/PSP/SAVEDATA/ULES00001SAVE/PARAM.SFO";
+
+#[test]
+fn a_psp_save_changed_on_both_comes_whole_from_one_console() {
+    // Whichever of the two calls.
+    for a_calls in [true, false] {
+        let t = now() - AGO;
+        let ((a, ca), (b, cb)) = a_psp_save_on_both(t);
+        write(a.path(), PSP_DATA, b"data, A", t + 10);
+        write(a.path(), PSP_PARAM, b"param, A", t + 10);
+        write(b.path(), PSP_PARAM, b"param, B", t + 20);
+        if a_calls {
+            sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+        } else {
+            sync(b.path(), &cb, a.path(), &ca, false).unwrap();
+        }
+        for root in [a.path(), b.path()] {
+            assert_eq!(read(root, PSP_PARAM).unwrap(), b"param, B");
+            assert_eq!(read(root, PSP_DATA).unwrap(), b"data, start");
+        }
+        let kept = a.path().join(files::BACKUPS).join(files::day(now()));
+        assert_eq!(read(&kept, PSP_DATA).unwrap(), b"data, A");
+        assert_eq!(read(&kept, PSP_PARAM).unwrap(), b"param, A");
+    }
+}
+
+#[test]
+fn a_psp_save_changed_on_one_console_goes_to_the_other() {
+    let t = now() - AGO;
+    let ((a, ca), (b, cb)) = a_psp_save_on_both(t);
+    write(b.path(), PSP_DATA, b"data, B", t + 10);
+    write(b.path(), PSP_PARAM, b"param, B", t + 10);
+    let out = sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+    assert_eq!((out.pulled, out.pushed, out.conflicts), (2, 0, 0));
+    for root in [a.path(), b.path()] {
+        assert_eq!(read(root, PSP_DATA).unwrap(), b"data, B");
+        assert_eq!(read(root, PSP_PARAM).unwrap(), b"param, B");
+    }
+}
+
+#[test]
+fn two_psp_saves_changed_each_on_its_console_both_arrive() {
+    let other = "Saves/PSP/SAVEDATA/ULES00001SAVE2/DATA.BIN";
+    let t = now() - AGO;
+    let ((a, ca), (b, cb)) = a_psp_save_on_both(t);
+    write(a.path(), other, b"second, start", t);
+    sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+    write(a.path(), PSP_DATA, b"data, A", t + 10);
+    write(b.path(), other, b"second, B", t + 20);
+    let out = sync(a.path(), &ca, b.path(), &cb, false).unwrap();
+    assert_eq!(out.conflicts, 0);
+    for root in [a.path(), b.path()] {
+        assert_eq!(read(root, PSP_DATA).unwrap(), b"data, A");
+        assert_eq!(read(root, other).unwrap(), b"second, B");
+    }
+}
+
 #[test]
 fn a_console_of_another_group_gets_nothing() {
     let (a, ca) = card(proto::random::<32>(), "aaaa0001");

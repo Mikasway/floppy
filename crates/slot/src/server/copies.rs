@@ -19,6 +19,8 @@ use super::{Reply, Request};
 use crate::backup_purge::purge;
 use crate::link_save::BACKUPS as LINK;
 use crate::save_backup::{copies_in, exclusive, keep_once, same_file, BACKUPS, LOAD, RESTORE, WEB};
+use crate::save_choice::forget_path;
+use crate::save_place::goes_back_to;
 use crate::sync::files::{day, retire_resumes, BACKUPS as SYNC};
 
 /// The folders copies are in, and the name the page knows each by.
@@ -160,7 +162,10 @@ fn restore(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<Reply
     if same_platform && slot.cart.as_deref() == Some(&cart.stem) {
         return Err(Refused::new(409, "the game is running"));
     }
-    let path = goes_back_to(root, cart, copy);
+    let path = match copy.state {
+        Some(_) => copy.path.clone(),
+        None => goes_back_to(root, cart.platform, &cart.stem, &copy.path),
+    };
     let names: Vec<&str> = path.split('/').collect();
     let dest = at(root, &names)?;
     // A save sets the game's resume states aside, a state takes the place of one file.
@@ -191,21 +196,6 @@ fn restore(root: &Path, cart: &Cart, id: &str, measure: Measure) -> Result<Reply
 
 fn done(changed: bool, cores: &[&str]) -> Reply {
     Reply::json(json!({ "ok": true, "changed": changed, "resumeCores": cores }))
-}
-
-/// The file a copy takes the place of. A `.sav` and a `.srm` are one save to the game, which
-/// reads the first and looks at the other only without it: the one it reads is replaced.
-fn goes_back_to(root: &Path, cart: &Cart, copy: &Found) -> String {
-    let ends = |ext: &str| copy.path.to_lowercase().ends_with(ext);
-    if copy.state.is_none() && (ends(".sav") || ends(".srm")) {
-        let both = [".sav", ".srm"]
-            .map(|ext| format!("Saves/{}/{}{ext}", cart.platform.dir_name(), cart.stem));
-        let read = |p: &String| fs::metadata(root.join(p)).is_ok_and(|m| m.len() > 0);
-        if let Some(path) = both.into_iter().find(read) {
-            return path;
-        }
-    }
-    copy.path.clone()
 }
 
 /// The cores whose resume state was set aside with the save it went with.
@@ -248,6 +238,9 @@ fn put_back(
     }
     if kept {
         purge(root, RESTORE, path);
+    }
+    if copy.state.is_none() {
+        forget_path(root, path);
     }
     cores.retain(|core| !ring(root, cart, *core).has_resume());
     Ok(cores.into_iter().map(Core::text).collect())
