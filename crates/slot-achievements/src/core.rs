@@ -24,6 +24,9 @@ pub(crate) struct Tracked {
     /// The ROM as it is on the card (a .zip's own path), identified instead of the unpacked copy
     /// the core opens, so its hash comes from the library's index.
     card_rom: Option<PathBuf>,
+    /// The game was made away from the card, and `card_rom` is only what it is known by: it is
+    /// identified by the file the core opens.
+    made: bool,
     generation: u64,
     sequence: u64,
     console: u32,
@@ -37,6 +40,7 @@ impl Tracked {
         service: &Service,
         console: u32,
         card_rom: Option<PathBuf>,
+        made: bool,
     ) -> Self {
         let (recycle, recycled) = mpsc::sync_channel(QUEUE_SIZE + 1);
         Self {
@@ -49,6 +53,7 @@ impl Tracked {
             enabled: service.enabled.clone(),
             current: service.current.clone(),
             card_rom,
+            made,
             generation: 0,
             sequence: 0,
             console,
@@ -108,6 +113,8 @@ impl RetroCore for Tracked {
             .send(Control::Load(network::Load {
                 generation: self.generation,
                 path,
+                made: self.made.then(|| rom.to_path_buf()),
+                hash: None,
                 console: self.console,
             }))
             .is_ok()

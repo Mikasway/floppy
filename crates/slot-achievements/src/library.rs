@@ -2,6 +2,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
@@ -19,9 +20,20 @@ struct Entry {
     checked_at: u64,
     #[serde(default)]
     badge_version: u8,
+    /// Set for a game made away from the card: its path only names it, no file is there, and
+    /// its hash is the one of its last start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    console: Option<u32>,
 }
 
 type Index = BTreeMap<PathBuf, Entry>;
+
+/// Held from the read of the index to its write: both workers write it, and a made game lost
+/// from it could not be hashed again before its next start.
+fn writing() -> MutexGuard<'static, ()> {
+    static INDEX: Mutex<()> = Mutex::new(());
+    INDEX.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// The RetroAchievements console a Floppy platform's ROM is identified as. Every Game Boy ROM
 /// is taken as a Game Boy Color one: its memory is the Color's at the same addresses, and a
@@ -53,6 +65,9 @@ fn fingerprint(path: &Path) -> Result<(u64, u128), String> {
 /// The hash a cached fingerprint still vouches for, without reading the ROM.
 pub(crate) fn cached_hash(dir: &Path, path: &Path) -> Option<String> {
     let index: Index = storage::read(&dir.join("library.json")).ok()?;
+    if let Some(made) = index.get(path).filter(|e| e.console.is_some()) {
+        return Some(made.hash.clone());
+    }
     let (size, modified_ns) = fingerprint(path).ok()?;
     index
         .get(path)
@@ -69,17 +84,45 @@ pub(crate) fn hashes(dir: &Path) -> BTreeMap<PathBuf, String> {
         .collect()
 }
 
-pub(crate) fn hash(dir: &Path, path: &Path, console: u32) -> Result<String, String> {
-    let (size, modified_ns) = fingerprint(path)?;
+/// The hash of the game `key` names, from `file`, where it was just made. The one kept from its
+/// last start is never taken for it: its patch or its original may have changed.
+pub(crate) fn made_hash(
+    dir: &Path,
+    key: &Path,
+    file: &Path,
+    console: u32,
+) -> Result<String, String> {
+    let hash = content_hash(file, console)?;
+    let _writing = writing();
     let index_path = dir.join("library.json");
     let mut index: Index = storage::read(&index_path).unwrap_or_default();
-    if let Some(entry) = index
-        .get(path)
-        .filter(|e| e.size == size && e.modified_ns == modified_ns && modified_ns != 0)
-    {
-        return Ok(entry.hash.clone());
+    let kept = index.get(key);
+    if !kept.is_some_and(|e| e.hash == hash && e.console == Some(console)) {
+        index.insert(
+            key.into(),
+            Entry {
+                size: 0,
+                modified_ns: 0,
+                hash: hash.clone(),
+                checked_at: 0,
+                badge_version: 0,
+                console: Some(console),
+            },
+        );
+        let _ = storage::write(&index_path, &index);
     }
+    Ok(hash)
+}
+
+pub(crate) fn hash(dir: &Path, path: &Path, console: u32) -> Result<String, String> {
+    if let Some(hash) = cached_hash(dir, path) {
+        return Ok(hash);
+    }
+    let (size, modified_ns) = fingerprint(path)?;
     let hash = content_hash(path, console)?;
+    let _writing = writing();
+    let index_path = dir.join("library.json");
+    let mut index: Index = storage::read(&index_path).unwrap_or_default();
     // Fingerprinting is a convenience cache; a failure here must not stop identification.
     index.insert(
         path.into(),
@@ -89,6 +132,7 @@ pub(crate) fn hash(dir: &Path, path: &Path, console: u32) -> Result<String, Stri
             hash: hash.clone(),
             checked_at: 0,
             badge_version: 0,
+            console: None,
         },
     );
     let _ = storage::write(&index_path, &index);
@@ -96,9 +140,16 @@ pub(crate) fn hash(dir: &Path, path: &Path, console: u32) -> Result<String, Stri
 }
 
 /// The library's ROMs still to prepare, with their console, from Floppy's own scan of every
-/// platform with achievements.
+/// platform with achievements, and the made games already played.
 pub(crate) fn pending(root: &Path, dir: &Path, now: u64) -> VecDeque<(PathBuf, u32)> {
     let index: Index = storage::read(&dir.join("library.json")).unwrap_or_default();
+    // Refresh definitions and server unlocks weekly, and reconsider unknown ROMs.
+    let due = |entry: &Entry| {
+        entry.checked_at == 0
+            || entry.badge_version < 2
+            || now.saturating_sub(entry.checked_at) >= 7 * 86400
+            || !dir.join(format!("{}.json", entry.hash)).exists()
+    };
     let mut roms: Vec<(PathBuf, u32)> = slot_store::scan(root)
         .unwrap_or_default()
         .into_iter()
@@ -107,20 +158,18 @@ pub(crate) fn pending(root: &Path, dir: &Path, now: u64) -> VecDeque<(PathBuf, u
             let Some(entry) = index.get(path) else {
                 return true;
             };
-            // Refresh definitions and server unlocks weekly, and reconsider unknown ROMs.
-            fingerprint(path).ok() != Some((entry.size, entry.modified_ns))
-                || entry.checked_at == 0
-                || entry.badge_version < 2
-                || now.saturating_sub(entry.checked_at) >= 7 * 86400
-                || !dir.join(format!("{}.json", entry.hash)).exists()
+            fingerprint(path).ok() != Some((entry.size, entry.modified_ns)) || due(entry)
         })
         .collect();
+    let made = index.iter().filter(|(_, entry)| due(entry));
+    roms.extend(made.filter_map(|(key, entry)| Some((key.clone(), entry.console?))));
     roms.sort();
     roms.dedup();
     roms.into()
 }
 
 pub(crate) fn checked(dir: &Path, path: &Path, now: u64) {
+    let _writing = writing();
     let index_path = dir.join("library.json");
     let mut index: Index = storage::read(&index_path).unwrap_or_default();
     if let Some(entry) = index.get_mut(path) {
@@ -274,6 +323,53 @@ mod tests {
         let set = root.path().join("mslug.zip");
         zip_with(&set, "201-p1.p1", b"program");
         assert_eq!(content_hash(&set, 27).unwrap(), md5_hex(b"mslug"));
+    }
+
+    /// An index from before made games is read whole, and stays so once one is in it.
+    #[test]
+    fn an_index_from_before_made_games_loses_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let rom = d.path().join("Games/GBA/Game.gba");
+        std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
+        std::fs::write(&rom, b"a game").unwrap();
+        let (size, date) = fingerprint(&rom).unwrap();
+        let entry = |path: &Path, checked: u64| {
+            let path = serde_json::to_string(path).unwrap();
+            format!(
+                r#"{path}:{{"size":{size},"modified_ns":{date},"hash":"0a","checked_at":{checked},"badge_version":2}}"#
+            )
+        };
+        let gone = d.path().join("Games/GBA/Gone.gba");
+        let old = format!("{{{},{}}}", entry(&rom, 1000), entry(&gone, 5));
+        std::fs::write(d.path().join("library.json"), &old).unwrap();
+        std::fs::write(d.path().join("0a.json"), b"").unwrap();
+        assert_eq!(cached_hash(d.path(), &rom).as_deref(), Some("0a"));
+        assert!(pending(d.path(), d.path(), 1001).is_empty());
+
+        let made = d.path().join("made.gba");
+        std::fs::write(&made, b"a game, translated").unwrap();
+        let key = rom.with_file_name("Game [FR]");
+        let hash = made_hash(d.path(), &key, &made, 5).unwrap();
+        assert_eq!(hash, md5_hex(b"a game, translated"));
+        // The ROMs' entries are written back as they were.
+        let kept = std::fs::read_to_string(d.path().join("library.json")).unwrap();
+        for one in [entry(&rom, 1000), entry(&gone, 5)] {
+            assert!(kept.contains(&one), "{kept}");
+        }
+        assert_eq!(cached_hash(d.path(), &key), Some(hash.clone()));
+        assert_eq!(pending(d.path(), d.path(), 1001), [(key.clone(), 5)]);
+        // Prepared, it waits a week; its file away from the card is not looked for.
+        std::fs::remove_file(&made).unwrap();
+        std::fs::write(d.path().join(format!("{hash}.json")), b"").unwrap();
+        checked(d.path(), &key, 1001);
+        assert!(pending(d.path(), d.path(), 1002).is_empty());
+        let week = 1001 + 7 * 86400;
+        assert!(pending(d.path(), d.path(), week).contains(&(key.clone(), 5)));
+        assert_eq!(super::hash(d.path(), &key, 5), Ok(hash));
+        assert!(
+            made_hash(d.path(), &key, &made, 5).is_err(),
+            "the last one was taken for it"
+        );
     }
 
     #[test]

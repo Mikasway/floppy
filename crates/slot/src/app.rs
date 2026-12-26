@@ -2786,8 +2786,8 @@ impl App {
         if !self.has_shots || self.link_active() {
             hidden.push(QuickRow::Screenshots);
         }
-        let own_rom = self.seated_cart().and_then(crate::patch::shelf::own_rom);
-        if self.link_active() || !own_rom.is_some_and(|rom| self.ach.has(rom)) {
+        let game = self.seated_cart().map(crate::patch::shelf::game_key);
+        if self.link_active() || !game.is_some_and(|game| self.ach.has(&game)) {
             hidden.push(QuickRow::Achievements);
         }
         let offer = match self.undo_available(self.now()) {
@@ -17594,12 +17594,11 @@ impl App {
     /// cart browsed; the sheet closes with the in-game menu.
     fn achievements_tick(&mut self) {
         let browsed = self.shelf().carts.get(self.shelf().index);
-        let shelf_rom = browsed
+        let game = browsed
             .filter(|_| self.on_shelf())
-            .and_then(crate::patch::shelf::own_rom)
-            .map(Path::to_path_buf);
+            .map(crate::patch::shelf::game_key);
         let (now, online) = (self.now(), self.wifi_up());
-        self.ach.tick(now, online, shelf_rom.as_deref());
+        self.ach.tick(now, online, game.as_deref());
         let playing = matches!(self.phase, Phase::Playing { .. });
         if self.ach.sheet().is_some() && (!playing || self.in_game_menu.is_none()) {
             self.ach.close_sheet();
@@ -17608,9 +17607,8 @@ impl App {
 
     fn open_achievements(&mut self) {
         let now = self.now();
-        let own_rom = self.seated_cart().and_then(crate::patch::shelf::own_rom);
-        let rom = own_rom.map(Path::to_path_buf);
-        if self.link_active() || !rom.is_some_and(|rom| self.ach.open_sheet(&rom, now)) {
+        let game = self.seated_cart().map(crate::patch::shelf::game_key);
+        if self.link_active() || !game.is_some_and(|game| self.ach.open_sheet(&game, now)) {
             self.refuse();
         }
     }
