@@ -77,6 +77,7 @@ impl StateRing {
             state: self.path(&name, STATE_EXT),
             thumb: self.path(&name, THUMB_EXT),
             stamp,
+            protected: false,
         })
     }
 

@@ -7,10 +7,10 @@
 mod legend_ink;
 
 use legend_ink::legend_ink;
-use slot_store::{Moment, ShotEntry, StateEntry, RING_MAX};
+use slot_store::{Moment, ShotEntry, StateEntry, PROTECTED_MAX, RING_MAX};
 use slot_ui::{
-    album_legend_face, check_face, keyboard_faces, undo_legend_face, word_face, Canvas, Draw, Gauge,
-    Guide, Keyboard, Layout, Polaroids, Printed, ShotViewer, TexId, UndoFace, DOT, GUIDE_HELP_HINT,
+    album_legend_face, check_face, keyboard_faces, protect_tag_face, undo_legend_face, word_face, Canvas, Draw, Gauge,
+    Guide, Keyboard, Layout, Polaroids, Printed, ShotViewer, TexId, UndoFace, DOT, DOTS_MAX, GUIDE_HELP_HINT,
     GUIDE_HINTS, LEGEND, LEGEND_MARGIN, PLATE_H, SHOT_HINTS, TICK_SCALE,
 };
 
@@ -86,7 +86,12 @@ fn measure(at: &str, canvas: Canvas) {
 
     let mut faces = Faces::default();
     for undo in [None, Some("undo save"), Some("undo load"), Some("undo reset")] {
-        let entry = |_| StateEntry { stamp: String::new(), state: "".into(), thumb: "".into() };
+        let entry = |_| StateEntry {
+            stamp: String::new(),
+            state: "".into(),
+            thumb: "".into(),
+            protected: false,
+        };
         // A full ring and the moments slot keeps by itself.
         let full = RING_MAX + Moment::ALL.len();
         let mut p = Polaroids::new((0..full).map(entry).collect());
@@ -101,6 +106,47 @@ fn measure(at: &str, canvas: Canvas) {
         let spans = faces.plate(canvas, &out);
         assert_eq!(spans.len(), legends + full, "{at} states");
         check(&format!("{at} states {undo:?}"), canvas, &spans, 6.0);
+    }
+
+    // Ten more protected: the row shows as many dots, and the one on screen is always among them.
+    let mut faces = Faces::default();
+    let entry = |i: usize| StateEntry {
+        stamp: String::new(),
+        state: "".into(),
+        thumb: "".into(),
+        protected: i.is_multiple_of(2),
+    };
+    let most = DOTS_MAX + PROTECTED_MAX;
+    let mut p = Polaroids::new((0..most).map(entry).collect());
+    p.set_undo(Some("undo save"));
+    let mut row: Vec<_> =
+        LEGEND.iter().map(|(k, l)| faces.bake(l, album_legend_face(k, l, *k == "A"))).collect();
+    row.push(faces.bake("undo", undo_legend_face("undo save")));
+    p.set_hint_faces(row);
+    let tags = [false, true].map(|on| {
+        let face = protect_tag_face(on);
+        assert!(!white_key(face.w, face.h, &face.rgba), "the tag has an old white key");
+        (TexId::from_raw(8000 + usize::from(on)), face.w, face.h)
+    });
+    p.set_protect_faces(Some(tags));
+    for i in 0..most {
+        assert_eq!(p.index, i);
+        let mut out = Vec::new();
+        p.draw_chrome(canvas, gauge, None, clock, &mut out);
+        let spans = faces.plate(canvas, &out);
+        assert_eq!(spans.len(), LEGEND.len() + 1 + DOTS_MAX, "{at} state {i}");
+        check(&format!("{at} state {i}"), canvas, &spans, 6.0);
+        let lit = out.iter().filter(|d| matches!(d, Draw::Rect { w, colour, .. } if *w == DOT && colour[3] == 1.0));
+        assert_eq!(lit.count(), 1, "{at} state {i}: which one is on screen");
+        // The tag stands whole on the photo, and says what the state is.
+        let tag = out.iter().find_map(|d| match *d {
+            Draw::Tex { x, y, w, h, tex, .. } if tags.iter().any(|t| t.0 == tex) => Some((x, y, w, h, tex)),
+            _ => None,
+        });
+        let (x, y, w, h, tex) = tag.expect("no tag");
+        assert_eq!(tex, tags[usize::from(i % 2 == 0)].0, "{at} state {i}");
+        assert!(x >= canvas.w / 2.0 && x + w <= canvas.w && y > PLATE_H && y + h < canvas.h - PLATE_H);
+        p.right();
     }
 
     // A thousand shots squeeze the count against its neighbour, but never onto it.

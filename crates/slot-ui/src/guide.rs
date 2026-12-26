@@ -392,6 +392,7 @@ impl Guide {
             canvas,
             AlbumChrome {
                 title: None,
+                message: None,
                 left,
                 right,
                 dots: None,

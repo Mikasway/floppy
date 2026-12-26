@@ -1,6 +1,6 @@
 use crate::battery::Gauge;
 use slot_gfx::{Canvas, Draw, TexId};
-use slot_store::{parse_stamp, Moment, StateEntry};
+use slot_store::{parse_stamp, Moment, StateEntry, RING_MAX};
 
 use crate::album_legend::draw_album_legends;
 use crate::album_title::ALBUM_TITLE_H;
@@ -9,6 +9,7 @@ use crate::footer::{draw_corners, Printed};
 use crate::hud::{PLATE, PLATE_H};
 use crate::icon::gold_ink;
 use crate::plate::{hint_row, Hint, TITLE_W};
+use crate::protect_tag::draw_protect_tag;
 
 pub const PHOTO_W: u32 = 240;
 pub const PHOTO_H: u32 = 160;
@@ -18,6 +19,7 @@ const BLANK: [u8; 3] = [0x3a, 0x3a, 0x3e];
 pub const DOT: f32 = 6.0;
 /// A full ring and the two moments slot keeps by itself, twelve dots, stand between the French
 /// legends of a 640 screen. The normal style's words are wider, and leave less.
+pub const DOTS_MAX: usize = RING_MAX + Moment::ALL.len();
 const PIXEL_DOT_GAP: f32 = 4.0;
 const NORMAL_DOT_GAP: f32 = 3.0;
 /// Three to one against the plate, even over a white photo.
@@ -58,6 +60,7 @@ pub struct Polaroids {
     title: Option<TexId>,
     hint_faces: Vec<(TexId, u32)>,
     undo: Option<String>,
+    protect_faces: Option<[(TexId, u32, u32); 2]>,
 }
 
 impl Polaroids {
@@ -69,6 +72,7 @@ impl Polaroids {
             title: None,
             hint_faces: Vec::new(),
             undo: None,
+            protect_faces: None,
         }
     }
 
@@ -82,6 +86,17 @@ impl Polaroids {
 
     pub fn set_hint_faces(&mut self, faces: Vec<(TexId, u32)>) {
         self.hint_faces = faces;
+    }
+
+    /// The tag of a save, not protected then protected.
+    pub fn set_protect_faces(&mut self, faces: Option<[(TexId, u32, u32); 2]>) {
+        self.protect_faces = faces;
+    }
+
+    pub fn set_protected(&mut self, on: bool) {
+        if let Some(e) = self.entries.get_mut(self.index) {
+            e.protected = on;
+        }
     }
 
     pub fn set_undo(&mut self, label: Option<&str>) {
@@ -164,6 +179,19 @@ impl Polaroids {
         clock: Printed,
         out: &mut Vec<Draw>,
     ) {
+        self.draw_chrome_under(canvas, None, gauge, bolt, clock, out);
+    }
+
+    /// [`Self::draw_chrome`], with a message in the place of the title: see [`AlbumChrome`].
+    pub fn draw_chrome_under(
+        &self,
+        canvas: Canvas,
+        message: Option<[f32; 4]>,
+        gauge: Gauge,
+        bolt: Option<TexId>,
+        clock: Printed,
+        out: &mut Vec<Draw>,
+    ) {
         let (left, right) = self.hint_faces.split_at(WAYS_OUT.min(self.hint_faces.len()));
         // A stands at the edge, as in the menus, and stays there when X comes or goes.
         let mut right: Vec<_> = right.iter().take(self.hints().len() - WAYS_OUT).copied().collect();
@@ -172,6 +200,7 @@ impl Polaroids {
             canvas,
             AlbumChrome {
                 title: self.title,
+                message,
                 left,
                 right: &right,
                 dots: Some(self.dots()),
@@ -181,6 +210,10 @@ impl Polaroids {
             clock,
             out,
         );
+        let save = self.selected().filter(|e| e.moment().is_none());
+        if let (Some(e), Some(faces)) = (save, self.protect_faces) {
+            draw_protect_tag(canvas, faces[usize::from(e.protected)], out);
+        }
     }
 
     pub fn draw_photo(&self, canvas: Canvas, out: &mut Vec<Draw>) {
@@ -238,6 +271,8 @@ pub(crate) fn plate(canvas: Canvas, y: f32) -> Draw {
 
 pub struct AlbumChrome<'a> {
     pub title: Option<TexId>,
+    /// A message has the top plate, over a plate of this colour: the title is not under it.
+    pub message: Option<[f32; 4]>,
     /// The legends of each end of the bottom plate, left to right, with their widths.
     pub left: &'a [(TexId, u32)],
     pub right: &'a [(TexId, u32)],
@@ -252,8 +287,12 @@ pub fn draw_album_chrome(
     clock: Printed,
     out: &mut Vec<Draw>,
 ) {
-    out.push(plate(canvas, 0.0));
-    if let Some(tex) = chrome.title {
+    let mut top = plate(canvas, 0.0);
+    if let (Draw::Rect { colour, .. }, Some(under)) = (&mut top, chrome.message) {
+        *colour = under;
+    }
+    out.push(top);
+    if let Some(tex) = chrome.title.filter(|_| chrome.message.is_none()) {
         out.push(Draw::Tex {
             x: canvas.centred(TITLE_W as f32),
             y: 0.0,
@@ -263,7 +302,10 @@ pub fn draw_album_chrome(
             alpha: 1.0,
         });
     }
-    draw_corners(canvas, gauge, bolt, clock, out);
+    // The normal style's message goes across the screen, the pixel one keeps to its frame.
+    if chrome.message.is_none() || crate::text::pixel() {
+        draw_corners(canvas, gauge, bolt, clock, out);
+    }
 
     let top = canvas.h - PLATE_H;
     out.push(plate(canvas, top));
@@ -277,10 +319,13 @@ pub fn draw_album_chrome(
         true => PIXEL_DOT_GAP,
         false => NORMAL_DOT_GAP,
     };
-    let row = n as f32 * DOT + (n as f32 - 1.0).max(0.0) * gap;
+    // Past what fits, the row slides under the one on screen.
+    let shown = n.min(DOTS_MAX);
+    let first = index.saturating_sub(shown / 2).min(n - shown);
+    let row = shown as f32 * DOT + (shown as f32 - 1.0).max(0.0) * gap;
     let mut x = canvas.centred(row);
     let [r, g, b] = gold_ink([0xff; 3]).map(|c| c as f32 / 255.0);
-    for i in 0..n {
+    for i in first..first + shown {
         out.push(Draw::Rect {
             x,
             y: top + (PLATE_H - DOT) / 2.0,

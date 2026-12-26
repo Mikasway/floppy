@@ -20,7 +20,10 @@ use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Core, Language, Moment, Platform, SlotState, StateRing};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
-use slot_ui::{album_legend_face, album_title_face, photo_face, Draw, LEGEND, PLATE_H, TITLE_W};
+use slot_ui::{
+    album_legend_face, album_title_face, hud_word, photo_face, protect_tag_face, toast_face, Draw, TexId, Toast, LEGEND,
+    PLATE_H, TITLE_W,
+};
 
 const NOW: &str = "2026-12-26_16-20-00";
 
@@ -125,7 +128,56 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         assert!(!seen.contains(&plate), "{what}: {name} has the title of one before");
         seen.push(plate);
         a.apply(Action::GbaDown(Btn::Right));
+        // Held, it would go on.
+        a.apply(Action::GbaUp(Btn::Right));
     }
+
+    // The tag of a save, and what START and Y say of it.
+    let title = up(&mut r, album_title_face("2026-12-18 20:00", None)).0;
+    a.set_polaroid_title_face(title);
+    let (clock, w, _) = up(&mut r, hud_word("21:48", [255; 3]));
+    a.set_shelf_clock_face(clock, w);
+    let tags = [false, true].map(|on| up(&mut r, protect_tag_face(on)));
+    a.set_protect_faces(tags);
+    let toasts = Toast::all().into_iter().map(|t| match t {
+        Toast::StateProtected | Toast::StateUnprotected | Toast::ProtectedFull => {
+            let f = toast_face(t);
+            r.tex(f.w, f.h, f.rgba)
+        }
+        _ => TexId::from_raw(1),
+    });
+    let toasts = toasts.collect();
+    a.set_toast_faces(toasts);
+    let mut look = |a: &App, name: &str| {
+        let mut out = Vec::new();
+        a.draw_screen(screen, &mut out);
+        for d in &mut out {
+            if let Draw::Shot { tex } = *d {
+                let (w, h) = (size.0 as f32, size.1 as f32);
+                *d = Draw::Tex { x: 0.0, y: 0.0, w, h, tex, alpha: 1.0 };
+            }
+        }
+        let px = shoot(&mut r, &out, size);
+        save_png(&px, size, &format!("{name}-{what}"));
+        let drawn = |face| out.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if *tex == face));
+        (px, drawn(title), drawn(clock))
+    };
+    let (free, title, clock) = look(&a, "4-not-protected");
+    assert!(title && clock, "{what}");
+    let at = a.now();
+    a.apply(Action::GbaDown(Btn::Start));
+    // Past its fade in: the message as it stands.
+    a.tick_ms(at + 600);
+    let (said, title, clock) = look(&a, "5-protected-said");
+    assert_eq!(a.toast(), Some(Toast::StateProtected), "{what}");
+    // The pixel message is a frame clear of the clock, the normal one goes across the plate.
+    assert_eq!((title, clock), (false, pixel), "{what}: read through the message");
+    a.tick_ms(10_000);
+    let (kept, title, clock) = look(&a, "6-protected");
+    assert!(title && clock, "{what}: they did not come back");
+    let shown = a.polaroid_stamp().map(str::to_string);
+    assert!(a.polaroid_entries().iter().any(|e| Some(&e.stamp) == shown.as_ref() && e.protected), "{what}");
+    assert!(free != kept && said != kept, "{what}: nothing shows it");
 }
 
 #[test]
