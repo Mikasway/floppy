@@ -205,6 +205,10 @@ COPIES GARDÉES (Réglages > Système > Copies gardées)
   Floppy en garde une copie dans Backups/. Cette ligne montre celles du jeu devant toi sur
   l'étagère, avec leur date. A remet celle que tu choisis ; la sauvegarde qu'elle remplace
   est gardée à son tour, tu peux donc revenir en arrière. Le jeu ne se lance pas tout seul.
+  Au premier lancement d'un jeu chaque jour, sa sauvegarde est aussi gardée telle qu'elle
+  était : « Avant de jouer ». Rien n'est écrit si elle n'a pas changé depuis sa dernière
+  copie. Les 10 dernières restent, dans Backups/play/. Le jeu n'attend jamais plus de
+  2 secondes : trop grosse pour ce délai, ou carte pleine, elle n'est pas copiée.
   PSP, portages et Neo Geo : la sauvegarde est faite de plusieurs fichiers. Ils sont gardés
   et remis tous ensemble, ou pas du tout, dans Backups/whole/ : les 5 dernières copies par
   jeu, 64 Mo en tout. Une sauvegarde de plus de 64 Mo n'est pas gardée entière.

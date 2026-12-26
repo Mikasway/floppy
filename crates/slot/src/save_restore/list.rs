@@ -57,7 +57,7 @@ pub fn list(root: &Path, cart: &Cart) -> Listed {
 }
 
 /// One that does not read is listed: only giving it back says so.
-fn is_blank(file: &Path) -> bool {
+pub(crate) fn is_blank(file: &Path) -> bool {
     match fs::metadata(file) {
         Ok(m) if m.len() == 0 => true,
         Ok(m) if m.len() <= MAX_FILE => read_save_file(file).is_ok_and(|sav| blank(&sav)),
