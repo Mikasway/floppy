@@ -11,7 +11,7 @@ use slot_store::{
     Language,
     Arrivals, Blending, Cart, Core, GameStatuses, GbColors, KidMode, Platform, Recent, Scale, Shader,
     ShelfMode, ShelfSort, ShotDir, ShotEntry, SlotState, StateEntry, StateRing, Stretch, WallpaperPick,
-    WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS, RING_MAX,
+    WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS,
     SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
 };
 use slot_ui::{
@@ -895,6 +895,7 @@ pub struct App {
     /// When the moment before a load was last written to the card.
     kept_before_load_at: Option<Millis>,
     legend_faces: Vec<(TexId, u32)>,
+    protect_faces: Option<[(TexId, u32, u32); 2]>,
     undo_face: Option<(TexId, u32)>,
     clock_faces: Option<ClockFaces>,
     clock_legends: Option<[[(TexId, u32); 5]; 2]>,
@@ -1526,6 +1527,7 @@ impl App {
             pending: None,
             kept_before_load_at: None,
             legend_faces: Vec::new(),
+            protect_faces: None,
             undo_face: None,
             clock_faces: None,
             clock_legends: None,
@@ -7345,10 +7347,8 @@ impl App {
                 Action::GbaDown(Btn::A) => self.load_selected(),
                 Action::GbaDown(Btn::B) | Action::Polaroids => self.close_polaroids(),
                 Action::GbaDown(Btn::X) => self.undo(self.now()),
-                Action::GbaDown(Btn::Y) => {
-                    self.delete_prompt =
-                        self.polaroids.as_ref().and_then(|p| p.selected()).is_some()
-                }
+                Action::GbaDown(Btn::Y) => self.ask_to_delete(),
+                Action::GbaDown(Btn::Start) => self.toggle_protected(),
                 _ => {}
             },
             Phase::About if action == Action::GbaDown(Btn::B) || action == Action::QuickMenu => {
@@ -10605,8 +10605,11 @@ impl App {
                 if let Some(p) = &self.polaroids {
                     p.draw_photo(self.canvas(), out);
                     self.draw_sp_strip(out);
-                    p.draw_chrome(
+                    let now = self.now();
+                    let message = self.hud.toast_visible(now).then(|| self.hud.plate_under(now));
+                    p.draw_chrome_under(
                         self.canvas(),
+                        message,
                         self.gauge(),
                         self.hud_bolt,
                         self.shelf_clock,
@@ -18384,6 +18387,50 @@ impl App {
         }
     }
 
+    /// A protected state is first given back by the button that protected it.
+    fn ask_to_delete(&mut self) {
+        match self.polaroids.as_ref().and_then(|p| p.selected()) {
+            Some(e) if e.protected => self.say_protected(),
+            selected => self.delete_prompt = selected.is_some(),
+        }
+    }
+
+    fn say_protected(&mut self) {
+        self.hud.toast(Toast::StateProtected, self.now());
+        self.refuse();
+    }
+
+    /// Protects the save on screen, or gives it back. The moments slot keeps by itself are
+    /// replaced by the next one, and cannot be.
+    fn toggle_protected(&mut self) {
+        let selected = self.polaroids.as_ref().and_then(|p| p.selected());
+        let save = selected.filter(|e| e.moment().is_none()).cloned();
+        let (Some(save), Some(ring)) = (save, self.ring()) else {
+            return self.refuse();
+        };
+        let done = match save.protected {
+            true => ring.unprotect(&save.stamp).map(|()| true),
+            false => ring.protect(&save.stamp),
+        };
+        self.card_writes.wrote("protect state", &done);
+        let said = match (done, save.protected) {
+            (Ok(true), true) => Toast::StateUnprotected,
+            (Ok(true), false) => Toast::StateProtected,
+            (Ok(false), _) => {
+                self.hud.toast(Toast::ProtectedFull, self.now());
+                return self.refuse();
+            }
+            (Err(e), _) => {
+                eprintln!("slot: protect: {e}");
+                return self.refuse();
+            }
+        };
+        if let Some(p) = &mut self.polaroids {
+            p.set_protected(!save.protected);
+        }
+        self.hud.toast(said, self.now());
+    }
+
     fn undo_targets(&self, stamp: &str) -> bool {
         match self.pending.as_ref() {
             Some((PendingUndo::Save { stamp: pending, .. }, _)) => pending == stamp,
@@ -18560,6 +18607,12 @@ impl App {
         self.push_hint_faces();
     }
 
+    /// What the tag on a save says, not protected then protected.
+    pub fn set_protect_faces(&mut self, faces: [(TexId, u32, u32); 2]) {
+        self.protect_faces = Some(faces);
+        self.push_hint_faces();
+    }
+
     pub fn set_undo_face(&mut self, face: Option<(TexId, u32)>) {
         self.undo_face = face;
         self.push_hint_faces();
@@ -18574,6 +18627,7 @@ impl App {
         }
         if let Some(p) = &mut self.polaroids {
             p.set_hint_faces(faces);
+            p.set_protect_faces(self.protect_faces);
         }
     }
 
@@ -18673,6 +18727,9 @@ impl App {
         {
             return self.refuse();
         }
+        if self.undoes_protected() {
+            return self.say_protected();
+        }
         let Some((what, _)) = self.pending.take() else {
             return;
         };
@@ -18703,6 +18760,11 @@ impl App {
         self.close_polaroids();
     }
 
+    /// The save to take back has been protected since.
+    fn undoes_protected(&self) -> bool {
+        self.entries().iter().any(|e| e.protected && self.undo_targets(&e.stamp))
+    }
+
     /// True once the save is off the card and the one it pushed out is back.
     fn undo_save(&self, stamp: &str, evicted: Option<(String, Vec<u8>, Vec<u8>)>) -> bool {
         let Some(ring) = self.ring() else {
@@ -18715,7 +18777,7 @@ impl App {
         let Some((stamp, state, thumb)) = evicted else {
             return true;
         };
-        if let Err(e) = ring.push(&state, &thumb, &stamp) {
+        if let Err(e) = ring.put_back(&state, &thumb, &stamp) {
             eprintln!("slot: undo: {e}");
             return false;
         }
@@ -18926,8 +18988,7 @@ fn system_secs() -> i64 {
 }
 
 fn doomed(ring: &StateRing) -> Option<(String, Vec<u8>, Vec<u8>)> {
-    let entries = ring.list().ok()?;
-    let oldest = entries.get(RING_MAX - 1)?;
+    let oldest = ring.next_out().ok()??;
     let (state, thumb) = ring.read(&oldest.stamp).ok()?;
     Some((oldest.stamp.clone(), state, thumb))
 }

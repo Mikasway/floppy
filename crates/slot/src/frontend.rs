@@ -797,6 +797,11 @@ impl Frontend {
             .map(|&(key, label)| album(key, label, key == "MENU"))
             .collect();
         self.session.app_mut().set_legend_faces(states);
+        let tags = [false, true].map(|protected| {
+            let f = slot_ui::protect_tag_face(protected);
+            (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
+        });
+        self.session.app_mut().set_protect_faces(tags);
         self.session.app_mut().set_shot_hint_faces(shots);
         self.session.app_mut().set_guide_hint_faces(guide);
         let help = slot_ui::guide_help_face();
