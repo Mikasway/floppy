@@ -305,6 +305,8 @@ export async function deleteGameGuide(game: GameRef, name: string): Promise<void
 export interface StateEntry {
   stamp: string
   size: number
+  /** The player protected it on the console, which refuses to delete it. */
+  protected: boolean
 }
 
 export interface CoreStates {

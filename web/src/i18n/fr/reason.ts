@@ -32,4 +32,5 @@ export default {
   hiddenShows: 'un jeu caché deviendrait visible à cet endroit, rien n\'a été déplacé',
   hiddenNoSave: 'un fichier qui porte le nom d\'un jeu caché ne peut pas devenir une sauvegarde, rien n\'a été déplacé',
   hasPatches: 'ce jeu a des patchs, son nom doit rester le même',
+  stateProtected: 'cet état est protégé, retirez d\'abord la protection sur la console',
 }

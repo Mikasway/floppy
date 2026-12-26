@@ -87,9 +87,10 @@ fn states_group_by_core() {
     server.stop();
 }
 
-/// The page shows a protected state as the others, and deletes it with its mark.
+/// The page is told which are protected, and deletes none of them: not the state, not its picture,
+/// not its mark. Given back on the console, it goes as the others.
 #[test]
-fn a_protected_state_leaves_no_mark_behind() {
+fn a_protected_state_is_told_and_not_deleted() {
     let (d, server) = start();
     library(d.path());
     let r = ring(d.path(), Core::Mgba);
@@ -97,14 +98,35 @@ fn a_protected_state_leaves_no_mark_behind() {
     r.push(b"two", b"png2", B).unwrap();
     assert!(r.protect(A).unwrap());
     let p = server.port();
-    let v = json(&call(p, "GET", "/api/games/GBA/0/states").1);
-    assert_eq!(v["cores"][0]["states"].as_array().unwrap().len(), 2);
-    assert_eq!(call(p, "DELETE", &format!("/api/games/GBA/0/states/mgba/{A}?rom=Alpha.gba")).0, 200);
+    let told = || {
+        let v = json(&call(p, "GET", "/api/games/GBA/0/states").1);
+        let states = v["cores"][0]["states"].as_array().unwrap().clone();
+        let one = |s: &serde_json::Value| (s["stamp"].as_str().unwrap().to_string(), s["protected"].as_bool().unwrap());
+        states.iter().map(one).collect::<Vec<_>>()
+    };
+    let files = || {
+        let dir = std::fs::read_dir(d.path().join("States/GBA/mgba/Alpha")).unwrap();
+        let mut all: Vec<_> =
+            dir.flatten().map(|f| (f.file_name().into_string().unwrap(), std::fs::read(f.path()).unwrap())).collect();
+        all.sort();
+        all
+    };
+    let delete = |stamp: &str| call(p, "DELETE", &format!("/api/games/GBA/0/states/mgba/{stamp}?rom=Alpha.gba"));
+    assert_eq!(told(), [(B.to_string(), false), (A.to_string(), true)]);
+    let before = files();
+    assert_eq!(before.len(), 5, "two states, two pictures, one mark");
+    let (status, body) = delete(A);
+    assert_eq!((status, &json(&body)["error"]), (409, &"the state is protected".into()));
+    assert_eq!(files(), before);
+
+    // The one beside it is not held back.
+    assert_eq!(delete(B).0, 200);
+    assert_eq!(told(), [(A.to_string(), true)]);
+    r.unprotect(A).unwrap();
+    assert_eq!(told(), [(A.to_string(), false)]);
+    assert_eq!(delete(A).0, 200);
+    assert_eq!(files(), []);
     server.stop();
-    let left = std::fs::read_dir(d.path().join("States/GBA/mgba/Alpha")).unwrap();
-    let mut left: Vec<_> = left.flatten().map(|f| f.file_name().into_string().unwrap()).collect();
-    left.sort();
-    assert_eq!(left, [format!("{B}.png"), format!("{B}.state")]);
 }
 
 #[test]
@@ -176,7 +198,11 @@ fn delete_removes_state_and_thumb() {
 fn delete_resume_removes_it() {
     let (d, server) = start();
     library(d.path());
-    ring(d.path(), Core::Mgba).write_resume(b"r").unwrap();
+    let r = ring(d.path(), Core::Mgba);
+    r.write_resume(b"r").unwrap();
+    // A protected state beside it holds nothing back.
+    r.push(b"one", b"png1", A).unwrap();
+    assert!(r.protect(A).unwrap());
     let p = server.port();
     assert_eq!(
         call(
