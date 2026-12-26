@@ -1053,6 +1053,9 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             press(a, Btn::A);
             assert!(a.forget_prompt().is_some());
         })),
+        ("the shelves' order", 2, on_shelf(look, |a| {
+            open_at(a, &[Q::General, Q::SortBy]);
+        })),
         ("the collections' list", 2, on_shelf(look, |a| {
             open_at(a, &[Q::General, Q::AutoCollections]);
             press(a, Btn::A);

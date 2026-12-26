@@ -2254,3 +2254,29 @@ mod screen {
         assert!(r.f.app().carts().any(|c| c.stem == "Added"));
     }
 }
+
+/// The time a game was played goes by its new name, on the card and once it is played again.
+#[test]
+fn the_time_played_follows_a_game_the_page_renames() {
+    let (d, mut a) = on_shelf();
+    let played = d.path().join("Config/played.txt");
+    std::fs::write(&played, "600 7 gba/Fusion\n60 7 gba/Emerald\n").unwrap();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let line = "POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba";
+    let answer = ask(&mut a, line, &[]);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    assert_eq!(std::fs::read_to_string(&played).unwrap(), "600 7 gba/Zeta\n60 7 gba/Emerald\n");
+    until(&mut a, |a| {
+        press(a, Btn::B);
+        matches!(a.phase(), Phase::Shelf)
+    });
+    play(&mut a, "Zeta");
+    a.settle_habits();
+    let text = std::fs::read_to_string(&played).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!((lines.len(), lines[1]), (2, "60 7 gba/Emerald"), "{text}");
+    assert!(lines[0].starts_with("600 ") && lines[0].ends_with(" gba/Zeta"), "{text}");
+}

@@ -195,10 +195,11 @@ pub enum QuickRow {
     Save,
     Load,
     More,
+    SortBy,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 180 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 181 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -381,6 +382,7 @@ impl QuickRow {
         QuickRow::Save,
         QuickRow::Load,
         QuickRow::More,
+        QuickRow::SortBy,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -394,13 +396,14 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 10] = [
+    pub const GENERAL: [QuickRow; 11] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
         QuickRow::ShelfMode,
         QuickRow::AutoCollections,
+        QuickRow::SortBy,
         QuickRow::Recents,
         QuickRow::ShowTitles,
         QuickRow::KidMode,
@@ -743,6 +746,7 @@ impl QuickRow {
             | QuickRow::Recents
             | QuickRow::ShelfMode
             | QuickRow::AutoCollections
+            | QuickRow::SortBy
             | QuickRow::ShowTitles
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
@@ -948,6 +952,7 @@ impl QuickRow {
             QuickRow::Recents => "Recents",
             QuickRow::ShelfMode => "Shelf Mode",
             QuickRow::AutoCollections => "Auto Collections",
+            QuickRow::SortBy => "Sort By",
             QuickRow::ShowTitles => "Game Titles",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
@@ -1337,10 +1342,13 @@ pub enum QuickValue {
     Europe,
     Usa,
     Japan,
+    Name,
+    LastPlayed,
+    PlayTime,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 75] = [
+    pub const ALL: [QuickValue; 78] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1416,6 +1424,9 @@ impl QuickValue {
         QuickValue::Europe,
         QuickValue::Usa,
         QuickValue::Japan,
+        QuickValue::Name,
+        QuickValue::LastPlayed,
+        QuickValue::PlayTime,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1482,6 +1493,9 @@ impl QuickValue {
             QuickValue::Europe => "Europe",
             QuickValue::Usa => "USA",
             QuickValue::Japan => "Japan",
+            QuickValue::Name => "Name",
+            QuickValue::LastPlayed => "Last Played",
+            QuickValue::PlayTime => "Play Time",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",

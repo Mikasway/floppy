@@ -35,11 +35,13 @@ mod nds_header;
 pub mod overlay;
 pub mod plain_file;
 mod platform;
+mod play_log;
 mod port;
 mod ring;
 mod scan;
 mod series;
 mod series_checks;
+mod shelf_order;
 mod shots;
 mod slot_state;
 mod stamp;
@@ -82,6 +84,7 @@ pub use guides::{
 pub use nds_header::{read_banner, NdsBanner};
 pub use overlay::{overlay_entries, OverlayEntry, OverlayPart};
 pub use platform::Platform;
+pub use play_log::{play_date, PlayLog, Played, Turn};
 pub use ring::{is_stamp, StateEntry, StateRing, RING_MAX};
 pub use scan::{
     clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, sort_key, Cart,
@@ -89,12 +92,13 @@ pub use scan::{
 };
 pub use series::{game_key, group_series, release_year, series_of, Series, SeriesGame};
 pub use series_checks::{SeriesChecks, FINISHED_CHECK};
+pub use shelf_order::order;
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
     bezel_for_scale, bezel_scale, known_slot_state, legacy_turbo_off, list_bytes, list_line,
     read_slot_state,
     write_slot_state, Appearance, BatteryDisplay, BezelPick, Blending, KidMode, Language, Recent,
-    Scale, Shader, ShelfMode, SlotState, UnreadLists,
+    Scale, Shader, ShelfMode, ShelfSort, SlotState, UnreadLists,
     Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX,
     FF_SPEEDS, FF_SPEED_DEFAULT, KID_SHELF_ALL, LID_OFF_MIN, LIST_MAX, RECENTS_MAX, SATURATION_MAX,
     SUNLIGHT_MAX, VOLUME_MAX,

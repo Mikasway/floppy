@@ -1,0 +1,26 @@
+//! The order of the games on a shelf: by name, or by what was played.
+
+use std::collections::HashMap;
+
+use crate::{sort_key, Cart, PlayLog, Platform, ShelfSort};
+
+/// Where each of `carts` goes, by its place now. The games nothing is known of come last, by name;
+/// how many come before them is given too, none by name.
+pub fn order(carts: &[Cart], sort: ShelfSort, log: &PlayLog) -> (Vec<usize>, usize) {
+    let played = log.games().iter().enumerate();
+    // The smallest first, `u64::MAX` for nothing known: no time played is that too.
+    let ranks: HashMap<(Platform, &str), u64> = match sort {
+        ShelfSort::Name => HashMap::new(),
+        ShelfSort::LastPlayed => played
+            .map(|(i, p)| ((p.game.platform, p.game.stem.as_str()), i as u64))
+            .collect(),
+        ShelfSort::PlayTime => played
+            .map(|(_, p)| ((p.game.platform, p.game.stem.as_str()), !p.secs))
+            .collect(),
+    };
+    let rank = |c: &Cart| ranks.get(&(c.platform, c.stem.as_str())).copied().unwrap_or(u64::MAX);
+    let mut order: Vec<usize> = (0..carts.len()).collect();
+    order.sort_by_cached_key(|&i| (rank(&carts[i]), sort_key(&carts[i].stem), carts[i].platform as u8));
+    let known = carts.iter().filter(|c| rank(c) != u64::MAX).count();
+    (order, known)
+}

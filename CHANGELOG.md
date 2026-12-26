@@ -4,6 +4,7 @@
 
 - The console now has the RomM row in Settings → Tools, to pair it with your RomM server. Games you send from RomM arrive on the shelf, for every console slot plays, one file per game for now.
 - The in-game menu now opens on the same five rows in every game slot plays itself: Resume, Save, Load, More and Eject. The other rows moved to More, where an undo comes first while there is one. A row you can't use right now stays in its place, with only the outline of its letters.
+- Sort By in Settings → Shelf puts the games you played last, or the longest, at the front of each shelf. Play time is counted from this version on, with the menu and sleep left out.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

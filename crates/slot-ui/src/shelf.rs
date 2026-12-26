@@ -95,6 +95,8 @@ pub struct Shelf {
     lead: f32,
     /// The game a glide is on its way to, until the row is there.
     glide: Option<usize>,
+    /// How many games at the start are there for what was played, whatever their letter.
+    played: usize,
 }
 
 impl Shelf {
@@ -121,6 +123,7 @@ impl Shelf {
             held: None,
             lead: 0.0,
             glide: None,
+            played: 0,
         }
     }
 
@@ -161,9 +164,35 @@ impl Shelf {
         self.hearted = vec![false; carts.len()];
         self.finished = vec![false; carts.len()];
         self.carts = carts;
+        self.played = 0;
         self.held = None;
         self.select(0);
         old
+    }
+
+    /// The same games in another order. The one at the centre stays there: only those around it
+    /// change.
+    pub fn reorder(&mut self, order: &[usize]) {
+        if order.iter().enumerate().all(|(to, from)| to == *from) {
+            return;
+        }
+        fn put<T: Clone>(list: &mut Vec<T>, order: &[usize]) {
+            *list = order.iter().map(|&from| list[from].clone()).collect();
+        }
+        put(&mut self.carts, order);
+        put(&mut self.faces, order);
+        put(&mut self.wrapped, order);
+        put(&mut self.interiors, order);
+        put(&mut self.hearted, order);
+        put(&mut self.finished, order);
+        self.held = None;
+        let here = order.iter().position(|&from| from == self.index);
+        self.select(here.unwrap_or(0));
+    }
+
+    /// The first `played` games are one group for the jumps, whatever their letters.
+    pub fn group_played(&mut self, played: usize) {
+        self.played = played;
     }
 
     pub fn empty_like(&self) -> Shelf {
@@ -361,13 +390,18 @@ impl Shelf {
         self.jump(-1);
     }
 
+    /// What the jumps go by: the letter, none for the games that were played.
+    fn letter(&self, i: usize) -> Option<char> {
+        (i >= self.played).then(|| slot_store::initial(&self.carts[i].stem))
+    }
+
     fn start_of_letter(&self, from: usize) -> usize {
         let n = self.carts.len();
-        let letter = slot_store::initial(&self.carts[from].stem);
+        let letter = self.letter(from);
         let mut at = from;
         for _ in 0..n {
             let before = (at as i32 - 1).rem_euclid(n as i32) as usize;
-            if slot_store::initial(&self.carts[before].stem) != letter {
+            if self.letter(before) != letter {
                 break;
             }
             at = before;
@@ -381,12 +415,8 @@ impl Shelf {
             return;
         }
         let wrap = |i: i32| i.rem_euclid(n as i32) as usize;
-        let here = slot_store::initial(&self.carts[self.index].stem);
-        if self
-            .carts
-            .iter()
-            .all(|c| slot_store::initial(&c.stem) == here)
-        {
+        let here = self.letter(self.index);
+        if (0..n).all(|i| self.letter(i) == here) {
             return;
         }
         let target = match dir > 0 {
@@ -394,7 +424,7 @@ impl Shelf {
                 let mut at = self.index;
                 for _ in 0..n {
                     at = wrap(at as i32 + 1);
-                    if slot_store::initial(&self.carts[at].stem) != here {
+                    if self.letter(at) != here {
                         break;
                     }
                 }

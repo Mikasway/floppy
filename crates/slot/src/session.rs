@@ -549,11 +549,7 @@ impl Session {
     }
 
     fn held(&self) -> bool {
-        self.app.game_menu_open()
-            || self.app.in_game_menu().is_some()
-            || self.app.repair_prompt()
-            || self.app.shutting_down()
-            || self.app.invite_card().is_some()
+        self.app.held()
     }
 
     fn dozing(&self) -> bool {

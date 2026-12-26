@@ -372,6 +372,7 @@ fn read(root: &Path, rel: &str) -> String {
 fn references(root: &Path) {
     put(root, "Config/favorites.txt", b"gba/Alpha\ngba/Beta\n");
     put(root, "Config/recents.txt", b"gba/Alpha\ngbc/Alpha\n");
+    put(root, "Config/played.txt", b"90 5 gba/Alpha\n7 3 gbc/Alpha\n");
     put(
         root,
         "Config/cart_shell.txt",
@@ -399,6 +400,7 @@ fn rename_carries_favorites_recents_shell_and_guide_spot() {
     let r = d.path();
     assert_eq!(read(r, "Config/favorites.txt"), "gba/Gamma\ngba/Beta\n");
     assert_eq!(read(r, "Config/recents.txt"), "gba/Gamma\ngbc/Alpha\n");
+    assert_eq!(read(r, "Config/played.txt"), "90 5 gba/Gamma\n7 3 gbc/Alpha\n");
     let shell = read(r, "Config/cart_shell.txt");
     assert!(
         shell.contains("Gamma = auto") && shell.contains("Beta = auto") && !shell.contains("Alpha"),
@@ -429,6 +431,7 @@ fn purge_removes_favorites_recents_shell_and_guide_spot() {
     let r = d.path();
     assert_eq!(read(r, "Config/favorites.txt"), "gba/Beta\n");
     assert_eq!(read(r, "Config/recents.txt"), "gbc/Alpha\n");
+    assert_eq!(read(r, "Config/played.txt"), "7 3 gbc/Alpha\n");
     let shell = read(r, "Config/cart_shell.txt");
     assert!(
         shell.contains("Beta") && !shell.contains("Alpha"),
