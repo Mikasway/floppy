@@ -27,6 +27,8 @@ export interface BagChanges {
   lists_left: Record<BagList, number>
   /** Whether the play time or the last date of a game changes. A console from before does not say. */
   played?: boolean
+  /** Games that get their status from the bag. A console from before does not say. */
+  statuses_added?: number
   settings_replaced: number
   /** Files of the bag this console does not know. */
   ignored: number
