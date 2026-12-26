@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use slot_achievements::{NoticeKind, Service, Sheet};
 use slot_gfx::TexId;
 use slot_input::Millis;
+use slot_retro::RetroCore;
 use slot_store::{Cart, Platform};
 use slot_ui::{SheetLine, SPARKLE_FRAMES};
 
@@ -89,15 +90,33 @@ pub fn console_of(platform: Platform) -> Option<u32> {
     slot_achievements::console_for(platform)
 }
 
-/// The ROM on the card a game is followed by (a .zip's own path), and its console: a game played
-/// alone, on a core Floppy knows by name. Never a patched one: it would earn its original's.
+/// What a game is followed by (its ROM on the card, a .zip's own path, or a patched game's own
+/// name), and its console: a game played alone, on a core Floppy knows by name.
 pub fn followed(cart: &Cart, named: bool, player: Option<u8>) -> Option<(u32, PathBuf)> {
     let console = console_of(cart.platform)?;
-    let rom = crate::patch::shelf::own_rom(cart)?;
-    (named && player.is_none()).then(|| (console, rom.to_path_buf()))
+    (named && player.is_none()).then(|| (console, crate::patch::shelf::game_key(cart)))
 }
 
 impl Achievements {
+    /// `core`, followed for the achievements of `cart` when it can be.
+    pub fn wrap(
+        &self,
+        core: Box<dyn RetroCore>,
+        cart: &Cart,
+        named: bool,
+        player: Option<u8>,
+    ) -> Box<dyn RetroCore> {
+        let followed = followed(cart, named, player);
+        let (Some(service), Some((console, key))) = (&self.service, followed) else {
+            return core;
+        };
+        // By the file the core is given: its original's would earn the original's.
+        if crate::patch::shelf::is_patched(cart) {
+            return service.wrap_made(core, console, key);
+        }
+        service.wrap(core, console, Some(key))
+    }
+
     pub fn start(&mut self, root: &Path) {
         self.root = Some(root.to_path_buf());
         let version = crate::build_info::Build::current().version;
@@ -336,7 +355,7 @@ mod tests {
 
     /// A patched game has the original's file: followed by it, it would earn the original's.
     #[test]
-    fn a_patched_game_is_never_followed_as_its_original() {
+    fn a_patched_game_is_followed_by_its_own_name_never_as_its_original() {
         let cart = |platform: Platform, stem: &str| Cart {
             platform,
             stem: stem.into(),
@@ -349,10 +368,15 @@ mod tests {
         };
         let original = cart(Platform::Gba, "Emerald");
         assert_eq!(followed(&original, true, None), Some((5, original.rom.clone())));
-        assert_eq!(followed(&cart(Platform::Gba, "Emerald [FR]"), true, None), None);
-        assert_eq!(followed(&original, false, None), None, "a core nobody knows");
-        assert_eq!(followed(&original, true, Some(0)), None, "a link game");
+        let patched = cart(Platform::Gba, "Emerald [FR v1.2]");
+        let key = PathBuf::from("Games/Emerald [FR v1.2]");
+        assert_eq!(followed(&patched, true, None), Some((5, key)));
+        for cart in [&original, &patched] {
+            assert_eq!(followed(cart, false, None), None, "a core nobody knows");
+            assert_eq!(followed(cart, true, Some(0)), None, "a link game");
+        }
         assert_eq!(followed(&cart(Platform::Ps1, "Emerald"), true, None), None);
+        assert_eq!(followed(&cart(Platform::Gbav, "Emerald [FR]"), true, None), None);
     }
 
     #[test]
