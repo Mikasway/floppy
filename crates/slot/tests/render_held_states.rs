@@ -104,6 +104,9 @@ impl Seen {
         a.set_toast_faces(toasts.clone());
         a.set_snapshot(StubSnapshot::boxed());
         a.on_core_ready();
+        if two && !ds {
+            a.set_game_ready(true);
+        }
         for _ in 0..120 {
             a.update(1.0 / 60.0);
         }
