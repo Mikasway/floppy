@@ -172,7 +172,11 @@ pub struct Here {
 impl Here {
     /// `None` without a card there: nothing could be told of it later.
     pub(crate) fn now(place: &Place, root: &Path, name: Option<String>) -> Option<Here> {
-        (place.mounted)(root).then(|| Here {
+        if !(place.mounted)(root) {
+            eprintln!("slot: shelter: {}: no card mounted there", root.display());
+            return None;
+        }
+        Some(Here {
             root: root.to_owned(),
             marks: Marks {
                 name,
@@ -187,9 +191,13 @@ impl Here {
         &self.marks
     }
 
+    pub(crate) fn out(&self) -> bool {
+        !(self.mounted)(&self.root)
+    }
+
     /// Looked up each time: a card changes hands without a word.
     pub fn check(&self) -> std::result::Result<(), Away> {
-        if !(self.mounted)(&self.root) {
+        if self.out() {
             return Err(Away::Out);
         }
         let (name, failed) = match read_id(&self.root) {

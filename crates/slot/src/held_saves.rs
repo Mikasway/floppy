@@ -10,6 +10,7 @@ use slot_store::{clean_label, write_slot_state, Core, Platform, SlotState, State
 
 use crate::card_here::{Away, Here};
 use crate::card_log::CardWrites;
+use crate::failing_names::Named;
 use crate::persist::{self, SavWrite};
 use crate::save_backup;
 use crate::save_shelter::{
@@ -902,15 +903,27 @@ impl HeldSaves {
         StateRing::new(root, platform, core, stem).retire_resume(stamp)
     }
 
+    /// No card where the one slot started with was. Which one is in is not looked at: that reads
+    /// the card, and a bad one takes its time.
+    pub fn card_out(&self) -> bool {
+        self.here().is_some_and(|here| here.out())
+    }
+
     /// An error when the card is not the one slot started with. For what is written beside the
     /// saves, and before a game starts from what is there: it would be taken for that card's.
     pub fn card_in(&self) -> std::io::Result<()> {
         card_in(self.here().as_ref())
     }
 
-    /// The file to name on the alarm and why it failed: one that is nowhere but in memory
-    /// first, then a save the game was opened without, then a save before a resume state.
-    pub fn failing(&self) -> Option<(String, &'static str)> {
+    /// The first of [`Self::all_failing`].
+    pub fn failing(&self) -> Option<Named> {
+        self.all_failing().into_iter().next()
+    }
+
+    /// The files to name on the alarm and why each failed: only those that are nowhere but in
+    /// memory while there are any. Then the saves games were opened without, the other saves,
+    /// and the resume states.
+    pub fn all_failing(&self) -> Vec<Named> {
         let inner = self.lock();
         let held = &inner.held;
         let saves = held.iter().rev().filter(|h| h.file == File::Sav);
@@ -918,17 +931,22 @@ impl HeldSaves {
             .chain(inner.to_copy.iter().rev())
             .chain(held.iter().rev().filter(|h| h.file != File::Sav))
             .collect();
-        if let Some(h) = all.iter().find(|h| !h.safe) {
-            return Some((h.file.label(&h.stem), "don't turn off"));
+        let exposed = all.iter().filter(|h| !h.safe);
+        let mut named: Vec<Named> = exposed
+            .map(|h| (h.file.label(&h.stem), "don't turn off"))
+            .collect();
+        if named.is_empty() {
+            let unread = |sav: bool| {
+                let its = inner.unread.iter().rev().filter(move |u| (u.file == File::Sav) == sav);
+                its.map(|u| (u.file.label(&u.stem), u.cause))
+            };
+            let held = all.iter().map(|h| (h.file.label(&h.stem), h.cause));
+            named = unread(true).chain(held).chain(unread(false)).collect();
         }
-        let unread = |sav: bool| {
-            let mut last = inner.unread.iter().rev();
-            last.find(|u| (u.file == File::Sav) == sav)
-                .map(|u| (u.file.label(&u.stem), u.cause))
-        };
-        unread(true)
-            .or_else(|| all.first().map(|h| (h.file.label(&h.stem), h.cause)))
-            .or_else(|| unread(false))
+        // One name for the same game on two consoles, or for its states on two cores.
+        let mut said = std::collections::HashSet::new();
+        named.retain(|(file, _)| said.insert(file.clone()));
+        named
     }
 
     /// Saves of the game that a loaded state replaced by its own since the last write.

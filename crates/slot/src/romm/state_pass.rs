@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::SystemTime;
 
-use slot_store::{read_slot_state, Cart, Core, FsWatch, StateRing, RING_MAX};
+use slot_store::{read_slot_state, Core, FsWatch, StateRing, RING_MAX};
 
 use super::api::ApiError;
 use super::core_print::Cores;
@@ -123,16 +123,7 @@ impl States {
             let Some(file) = games.file(link) else {
                 continue;
             };
-            let cart = Cart {
-                platform: link.platform,
-                stem: link.stem.clone(),
-                rom: file.to_path_buf(),
-                label: None,
-                title: String::new(),
-                code: String::new(),
-                shell: None,
-                tags: Vec::new(),
-            };
+            let cart = save_send::cart_of(link, file);
             let core = crate::core::installed(root, cart.core(root, gb_core));
             let Some(kind) = kind_of(kinds(link.platform, file), core) else {
                 continue;
@@ -394,8 +385,8 @@ impl States {
 /// The save a state of `core` goes with, among those the server has of the game.
 fn kind_of(kinds: &[Kind], core: Core) -> Option<Kind> {
     let its = kinds.iter().find(|k| k.written_by() == Some(core));
-    its.or(kinds.iter().find(|k| k.written_by().is_none()))
-        .copied()
+    // PPSSPP keeps its states to itself.
+    its.or(kinds.iter().find(|k| **k == Kind::Plain)).copied()
 }
 
 impl Game<'_> {

@@ -31,4 +31,5 @@ export default {
   hiddenNotKept: 'la liste des jeux cachés n\'a pas pu être lue ou enregistrée, rien n\'a été déplacé',
   hiddenShows: 'un jeu caché deviendrait visible à cet endroit, rien n\'a été déplacé',
   hiddenNoSave: 'un fichier qui porte le nom d\'un jeu caché ne peut pas devenir une sauvegarde, rien n\'a été déplacé',
+  hasPatches: 'ce jeu a des patchs, son nom doit rester le même',
 }

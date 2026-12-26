@@ -19,7 +19,7 @@ const emit = defineEmits<{ apply: []; close: [] }>()
 const { t } = useI18n()
 const counts = computed(() => bagCounts(props.changes))
 const leftOut = computed(() => bagLeftOut(props.changes))
-const nothing = computed(() => props.step === 'preview' && !counts.value.length)
+const nothing = computed(() => props.step === 'preview' && !counts.value.length && !props.changes.played)
 const replaced = computed(() =>
   [...props.changes.saves_replaced].sort((a, b) => a.name.localeCompare(b.name) || a.platform.localeCompare(b.platform)),
 )
@@ -49,12 +49,15 @@ function close() {
     </template>
 
     <template v-if="props.step === 'preview' || props.step === 'done'">
-      <dl v-if="counts.length" class="grid shrink-0 gap-2 text-sm">
-        <div v-for="{ key, n } in counts" :key="key" class="flex justify-between gap-4">
-          <dt class="text-muted-foreground">{{ $t(`tools.bag.count.${key}`) }}</dt>
-          <dd class="font-medium tabular-nums">{{ n }}</dd>
-        </div>
-      </dl>
+      <div v-if="counts.length || props.changes.played" class="grid shrink-0 gap-2 text-sm">
+        <dl v-if="counts.length" class="grid gap-2">
+          <div v-for="{ key, n } in counts" :key="key" class="flex justify-between gap-4">
+            <dt class="text-muted-foreground">{{ $t(`tools.bag.count.${key}`) }}</dt>
+            <dd class="font-medium tabular-nums">{{ n }}</dd>
+          </div>
+        </dl>
+        <p v-if="props.changes.played" class="text-muted-foreground">{{ $t('tools.bag.played') }}</p>
+      </div>
       <p v-if="props.step === 'preview' && props.changes.settings_replaced" class="shrink-0 text-sm text-foreground/80">
         {{ $t('tools.bag.restartSoon') }}
       </p>

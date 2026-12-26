@@ -1018,11 +1018,7 @@ fn mounted(root: &Path) -> bool {
 /// [`mounted_in`], from the file the system lists its mounts in.
 pub fn mounted_from(mounts: &Path, root: &Path) -> bool {
     let real = root.canonicalize().unwrap_or_else(|_| root.to_owned());
-    let there = std::fs::read_to_string(mounts).is_ok_and(|m| mounted_in(&m, &real));
-    if !there {
-        eprintln!("slot: shelter: {}: no card mounted there", root.display());
-    }
-    there
+    std::fs::read_to_string(mounts).is_ok_and(|m| mounted_in(&m, &real))
 }
 
 #[cfg(not(target_os = "linux"))]

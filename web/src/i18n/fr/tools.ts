@@ -9,7 +9,7 @@ export default {
   diagnosticNote: 'Un fichier sur l\'état de la console, à relire puis à joindre si vous demandez de l\'aide. Il cite des noms de jeux, jamais un mot de passe ni un nom de compte. Rien n\'est envoyé.',
   bag: {
     title: 'Sac de déménagement',
-    note: 'Vos sauvegardes, favoris, jeux terminés, historique et réglages dans un seul fichier, pour changer de carte ou de console. Les jeux se copient à part. Le Wi‑Fi, les comptes et les succès RetroAchievements n\'y sont pas.',
+    note: 'Vos sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, pour changer de carte ou de console. Les jeux se copient à part. Le Wi‑Fi, les comptes et les succès RetroAchievements n\'y sont pas.',
     pack: 'Sortir le sac',
     unpack: 'Rentrer un sac',
     confirm: 'Rentrer le sac',
@@ -29,6 +29,7 @@ export default {
       history: 'Jeux ajoutés à l\'historique',
       settings: 'Fichiers de réglages remplacés',
     },
+    played: 'Temps de jeu et dernières parties',
     replacedTitle: '{n} sauvegarde sera remplacée | {n} sauvegardes seront remplacées',
     replacedList: 'Jeux dont la sauvegarde sera remplacée',
     oldHere: 'L\'ancienne est copiée d\'abord : vous pouvez la reprendre dans l\'onglet Sauvegardes du jeu, sous Copies gardées. | Les anciennes sont copiées d\'abord : vous pouvez les reprendre dans l\'onglet Sauvegardes de chaque jeu, sous Copies gardées.',

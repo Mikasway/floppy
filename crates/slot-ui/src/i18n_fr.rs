@@ -586,6 +586,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Added yesterday", "Ajouté hier"),
     ("Added, date unknown", "Ajouté, date inconnue"),
     ("Already on the card", "Déjà sur la carte"),
+    ("Sync waits for the card", "La synchro attend la carte"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

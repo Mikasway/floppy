@@ -1,30 +1,35 @@
-//! The card alarm's faces, drawn again when the file they name changes.
+//! The card alarm's face, drawn again when it or the file it names changes.
 
-use slot_gfx::Compositor;
-use slot_ui::{alarm_face, Toast};
+use slot_gfx::{Compositor, TexId};
+use slot_ui::{alarm_face, CartFace, Toast};
 
 use crate::app::App;
+use crate::failing_names::Named;
 
 #[derive(Default)]
 pub struct AlarmFace {
-    named: Option<(String, &'static str)>,
+    drawn: Option<(Toast, Option<Named>)>,
 }
 
 impl AlarmFace {
     pub fn sync(&mut self, app: &App, compositor: &mut Compositor) {
+        if let Some((tex, face)) = self.due(app) {
+            compositor.update_texture(tex, face.w, face.h, &face.rgba);
+        }
+    }
+
+    /// The face to draw again, if any: the one on the screen only, as the name may change every
+    /// few seconds with a game running.
+    pub fn due(&mut self, app: &App) -> Option<(TexId, CartFace)> {
+        let toast = app.alarm_toast()?;
+        let tex = app.toast_tex(toast)?;
         let failing = app.failing_save();
-        if failing == self.named {
-            return;
+        let now = Some((toast, failing.clone()));
+        if self.drawn == now {
+            return None;
         }
-        let said = failing
-            .as_ref()
-            .map(|(file, cause)| (file.as_str(), *cause));
-        for toast in Toast::all().into_iter().filter(|t| t.alarm()) {
-            if let Some(tex) = app.toast_tex(toast) {
-                let face = alarm_face(toast, said);
-                compositor.update_texture(tex, face.w, face.h, &face.rgba);
-            }
-        }
-        self.named = failing;
+        self.drawn = now;
+        let said = failing.as_ref().map(|(file, cause)| (file.as_str(), *cause));
+        Some((tex, alarm_face(toast, said)))
     }
 }
