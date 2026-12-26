@@ -17,7 +17,7 @@ use slot::romm::state_pass::{name_of, States};
 use slot::romm::ApiError;
 use slot::save_shelter::{print, Print};
 use slot::sync::files::MAX_FILE;
-use slot_store::{Core, Platform, StateRing, RING_MAX};
+use slot_store::{Core, Moment, Platform, StateRing, RING_MAX};
 use tempfile::{tempdir, TempDir};
 
 const HERE: &str = "here";
@@ -453,8 +453,11 @@ fn a_state_has_its_date_or_the_next_free_one() {
     a.ring()
         .keep_before_load(b"before", b"", &date(JAN + 1))
         .unwrap();
+    a.ring()
+        .keep_moment(Moment::SessionStart, b"began", b"", &date(JAN + 2))
+        .unwrap();
     assert_eq!(a.pass(&server), (Pass::Done, 1));
-    assert_eq!(stamps(&a), [date(JAN + 2), date(JAN)]);
+    assert_eq!(stamps(&a), [date(JAN + 3), date(JAN)]);
     assert_eq!(a.states(), [b"theirs".to_vec(), b"mine".to_vec()]);
     // A console set far ahead: no later than now.
     let (server, mut a) = (Server::default(), Console::gba("a"));
@@ -465,6 +468,30 @@ fn a_state_has_its_date_or_the_next_free_one() {
         .duration_since(UNIX_EPOCH)
         .unwrap();
     assert!(stamps(&a)[0] <= date(now.as_secs()));
+}
+
+/// The moments slot keeps by itself stay on their console, and take no room from the states.
+#[test]
+fn the_start_of_a_session_never_leaves_and_costs_no_room() {
+    let (server, mut a) = (Server::default(), Console::gba("a"));
+    for moment in Moment::ALL {
+        a.ring().keep_moment(moment, b"kept here", b"", "2020-02-01_00-00-00").unwrap();
+    }
+    assert_eq!(a.pass(&server), (Pass::Done, 0));
+    assert_eq!(server.sends.get(), 0);
+    for day in 1..RING_MAX {
+        a.ring().push(b"mine", b"", &format!("2020-01-{day:02}_00-00-00")).unwrap();
+    }
+    server.left_at(&a.of(), b"theirs");
+    a.left_at(b"left by a");
+    assert_eq!(a.pass(&server), (Pass::Done, 1));
+    assert_eq!(a.states().len(), RING_MAX);
+    // What went is the resume state, and it alone.
+    assert_eq!(server.sends.get(), 1);
+    let sent = server.all.borrow();
+    let mine = sent.iter().find(|(_, t, _)| t.name == a.me).unwrap();
+    let (h, body) = head(&mine.2).unwrap();
+    assert_eq!(unpack(&h, body).unwrap(), b"left by a");
 }
 
 #[test]

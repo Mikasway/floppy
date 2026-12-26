@@ -24,11 +24,11 @@ const WORD_MAX_W: f32 = 320.0;
 pub const TITLE_W: u32 = 360;
 pub const TITLE_H: u32 = 24;
 
-const INK: [u8; 3] = [0xf6, 0xf4, 0xef];
-const LABEL_PX: f32 = 16.0;
-const LABEL_MIN_PX: f32 = 10.0;
-const TITLE_PX: f32 = 20.0;
-const TITLE_MIN_PX: f32 = 12.0;
+pub(crate) const INK: [u8; 3] = [0xf6, 0xf4, 0xef];
+pub(crate) const LABEL_PX: f32 = 16.0;
+pub(crate) const LABEL_MIN_PX: f32 = 10.0;
+pub(crate) const TITLE_PX: f32 = 20.0;
+pub(crate) const TITLE_MIN_PX: f32 = 12.0;
 
 pub const TITLE_LINE_H: u32 = 32;
 const TITLE_LINE_PX: f32 = 24.0;

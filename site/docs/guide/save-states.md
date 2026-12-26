@@ -24,6 +24,11 @@ Double tap <kbd>MENU</kbd> in game, or pick More → States from the in-game men
 | <kbd>X</kbd> | Undo the last save or load |
 | <kbd>B</kbd> | Back to the game |
 
+Two of them are kept by slot itself, with their date under their name. There is one of each per game, and they don't count among your 10:
+
+- **Session Start** is where the game was when you last resumed it, which is also where you had left it. Starting a game fresh leaves it alone, so you can still go back.
+- **Before Load** is where you were just before you last loaded a state.
+
 Deleting a state requires confirmation. If you are sure press <kbd>X</kbd> to delete it. Note: once it's gone, it's gone.
 
 ## Undo
