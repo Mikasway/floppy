@@ -105,6 +105,7 @@ All three need Wi-Fi.
 | Nickname | Up to 29 letters | The device's name | The name other players see when you host a link |
 | Lid Power Off | 1, 3, 5, 10, 15, 30 min | 3 min | How long slot sleeps before powering off |
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
+| Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
 | Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. See [Kept copies](#kept-copies) |
 | Check for Updates | | | Downloads and installs a new version of slot |
 | About | | | Your device's sticker, with the version of slot and more. Press <kbd>X</kbd> to restart |
