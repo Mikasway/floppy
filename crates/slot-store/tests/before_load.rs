@@ -121,9 +121,9 @@ fn a_whole_write_leaves_only_what_it_wrote_whatever_the_dates() {
 fn removing_it_takes_the_picture_too_and_is_quiet_when_there_is_none() {
     let d = tempdir().unwrap();
     let (r, dir) = ring(d.path());
-    r.remove_before_load().unwrap();
+    r.remove_moment(slot_store::Moment::BeforeLoad).unwrap();
     r.keep_before_load(&[1u8; 64], b"one", FIRST).unwrap();
-    r.remove_before_load().unwrap();
+    r.remove_moment(slot_store::Moment::BeforeLoad).unwrap();
     assert!(r.before_load().is_none());
     assert_eq!(std::fs::read_dir(dir).unwrap().count(), 0);
 }
@@ -160,6 +160,6 @@ fn a_folder_by_its_name_neither_fails_a_write_nor_blocks_a_removal() {
     std::fs::create_dir_all(dir.join("before-load_2020-01-01_00-00-00.state")).unwrap();
     r.keep_before_load(&[1u8; 64], b"one", FIRST).unwrap();
     assert_eq!(r.before_load().map(|e| e.stamp), Some(FIRST.to_string()));
-    r.remove_before_load().unwrap();
+    r.remove_moment(slot_store::Moment::BeforeLoad).unwrap();
     assert!(r.before_load().is_none());
 }

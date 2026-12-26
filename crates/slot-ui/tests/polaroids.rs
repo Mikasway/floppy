@@ -222,4 +222,22 @@ fn the_moment_before_a_load_is_named_and_dated() {
     assert_eq!(p.title("2026-08-09_14-36-05", true), "Before Load");
     p.right();
     assert_eq!(p.title("2026-08-09_14-36-05", true), "2 hr ago");
+    assert_eq!(p.date(true), None, "a save says its age, and no date under it");
+}
+
+#[test]
+fn the_moments_slot_keeps_have_their_date_under_their_name() {
+    let d = Path::new("/nonexistent");
+    let stamp = "2026-08-09_14-30-05";
+    let start = StateEntry {
+        stamp: stamp.to_string(),
+        state: d.join(format!("session-start_{stamp}.state")),
+        thumb: d.join(format!("session-start_{stamp}.png")),
+    };
+    for (kept, name) in [(start, "Session Start"), (before_load(d, stamp), "Before Load")] {
+        let p = Polaroids::new(vec![kept]);
+        assert_eq!(p.title("2026-08-09_14-36-05", true), name);
+        assert_eq!(p.date(true).as_deref(), Some("2026-08-09 14:30"));
+        assert_eq!(p.date(false).as_deref(), Some("2026-08-09 2:30 PM"));
+    }
 }

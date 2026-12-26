@@ -14,7 +14,7 @@ use slot::link_net::{Cancel, TcpLink};
 use slot::link_radio::{HostAp, RadioRole};
 use slot::link_start::{LinkFail, LinkStarter, LinkStep};
 use slot_input::{Action, Btn};
-use slot_store::{Core, Platform};
+use slot_store::{Core, Moment, Platform, StateRing};
 use tempfile::TempDir;
 
 const BAIL: Duration = Duration::from_secs(5);
@@ -1602,8 +1602,15 @@ fn the_joiner_shows_the_friend_unplugged(own: Core, host: Core) {
             frame_now(k).is_some_and(|f| f >= 5_000_000)
         });
     }
+    // The game is loaded again on the way back, and the session did not begin there.
+    let ring = StateRing::new(kid.d.path(), Platform::Gba, own, "Emerald");
+    kid.s.app_mut().finish_writes();
+    ring.keep_moment(Moment::SessionStart, b"began", b"", "2020-01-01_00-00-00").unwrap();
+    let began = ring.moment(Moment::SessionStart);
     far.send_end();
     let seen = end_of_link(&mut kid, own);
+    kid.s.app_mut().finish_writes();
+    assert_eq!(ring.moment(Moment::SessionStart), began, "{own:?} joining {host:?}");
     let hold = slot::app::UNPLUG_HOLD_MS;
     let frame = 17;
     assert!(

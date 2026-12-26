@@ -948,6 +948,9 @@ msgstr "START"
 msgid "Server"
 msgstr "Serveur"
 
+msgid "Session Start"
+msgstr "Début de session"
+
 msgid "Set"
 msgstr "Lier"
 
