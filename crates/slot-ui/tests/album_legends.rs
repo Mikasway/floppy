@@ -114,7 +114,7 @@ fn measure(at: &str, canvas: Canvas) {
         stamp: String::new(),
         state: "".into(),
         thumb: "".into(),
-        protected: i % 2 == 0,
+        protected: i.is_multiple_of(2),
     };
     let most = DOTS_MAX + PROTECTED_MAX;
     let mut p = Polaroids::new((0..most).map(entry).collect());
