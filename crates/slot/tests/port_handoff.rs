@@ -73,11 +73,16 @@ fn a_port_goes_to_its_launcher_and_no_core_ever_plays_it() {
     assert!(a.relaunching() && a.hands_over());
     assert_eq!(read_slot_state(d.path()).cart, None, "it would be started again at every return");
     std::fs::remove_file(&note).unwrap();
+    let since = run_dir.path().join("slot-outside-since");
+    assert!(std::fs::read_to_string(&since).unwrap().ends_with("\nPORTS\nBlobby Volley 2\n"));
 
     // Back: the CD leaves the slot for its case, then the shelf, and nothing starts again.
     let mut a = App::boot(d.path());
     assert!(matches!(a.phase(), Phase::Ejecting { .. }), "{:?}", a.phase());
     assert_eq!(a.seat(), 1.0);
+    assert!(!since.exists(), "its time would be counted again");
+    let played = std::fs::read_to_string(d.path().join("Config/played.txt")).unwrap();
+    assert!(played.ends_with(" ports/Blobby Volley 2\n"), "{played}");
     let mut heard = Vec::new();
     let frames = (1..200).find(|_| {
         a.update(1.0 / 60.0);

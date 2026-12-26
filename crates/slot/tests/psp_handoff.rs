@@ -189,3 +189,32 @@ fn a_pipe_in_place_of_the_note_does_not_freeze_slot() {
     assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(30)), Ok(true));
     assert!(std::fs::symlink_metadata(&note).unwrap().is_file());
 }
+
+/// The note of a start, as if the game had begun `secs` earlier.
+fn begun_earlier(run: &Path, secs: u64) {
+    let path = run.join("slot-outside-since");
+    let note = std::fs::read_to_string(&path).expect("no time of the start left");
+    let (since, game) = note.split_once('\n').unwrap();
+    let since = since.parse::<u64>().unwrap() - secs;
+    std::fs::write(&path, format!("{since}\n{game}")).unwrap();
+}
+
+#[test]
+fn a_game_played_in_ppsspp_heads_the_file_and_its_time_is_added_at_the_return() {
+    let _alone = run_dir_lock();
+    let d = psp_card(true);
+    let run = RunDir::set();
+    let played = || std::fs::read_to_string(d.path().join("Config/played.txt")).unwrap();
+    std::fs::write(d.path().join("Config/played.txt"), "50 7 gba/Zzz\n100 7 psp/Game\n").unwrap();
+    assert!(handed_over(d.path()));
+    let text = played();
+    assert!(text.starts_with("100 ") && text.ends_with(" psp/Game\n50 7 gba/Zzz\n"), "{text}");
+    begun_earlier(run.0.path(), 30);
+    drop(App::boot(d.path()));
+    let secs = |text: String| text.split(' ').next().unwrap().parse::<u64>().unwrap();
+    let first = secs(played());
+    assert!((130..=135).contains(&first), "{}", played());
+    // Once.
+    drop(App::boot(d.path()));
+    assert_eq!(secs(played()), first);
+}

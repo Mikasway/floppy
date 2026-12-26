@@ -93,6 +93,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Wallpaper Tint",
             "Shelf Mode",
             "Auto Collections",
+            "Sort By",
             "Recents",
             "Game Titles",
             "Kid Mode",
@@ -404,6 +405,9 @@ fn the_values_read_as_the_menu_prints_them() {
             "Europe",
             "USA",
             "Japan",
+            "Name",
+            "Last Played",
+            "Play Time",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

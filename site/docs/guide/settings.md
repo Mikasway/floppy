@@ -12,6 +12,7 @@ All settings save as soon as you change an option.
 | Wallpaper | None, Random, Per Shelf, any file in `Wallpapers/` | Slot | What's behind the shelf |
 | Wallpaper Tint | Off, 25%, 45%, 65% | Off | Darkens the wallpaper so carts stand out. Hidden for None |
 | Shelf Mode | All, Collections | All | Collections hides the system shelves and puts your [collections](collections.md) in the row |
+| Sort By | Name, Last Played, Play Time | Name | The order of the games on each shelf. The ones you never played follow by name |
 | Recents | Show, Hide | Hide | A shelf of your last 10 games |
 | Game Titles | Show, Hide | Hide | Shows the name of the cart you're on |
 | Kid Mode | Off, One Shelf, Shelves | Off | Locks slot so a kid can only pick a game and play it, see [Kid Mode](#kid-mode) |
@@ -27,7 +28,7 @@ Kid Mode lets them have fun retro gaming without the fear of messing up any sett
 
 When kid mode is enabled a teddy bear will appear in the status bar.
 
-- **One Shelf** shows a single shelf. Pick it with Kid Shelf: All Games puts every game on one shelf from A to Z, or
+- **One Shelf** shows a single shelf. Pick it with Kid Shelf: All Games puts every game on one shelf, in the order Sort By gives, or
   choose one of your shelves or collections.
 - **Shelves** keeps the shelves you have now, and L1, R1, L2 and R2 still move between them.
 
