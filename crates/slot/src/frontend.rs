@@ -557,6 +557,8 @@ struct Clocks {
     platform_tex: Option<TexId>,
     title: String,
     title_tex: Option<TexId>,
+    reason: Option<String>,
+    reason_tex: Option<TexId>,
     empty: Option<&'static [&'static str]>,
     empty_tex: Option<TexId>,
     ink: [u8; 3],
@@ -2233,13 +2235,33 @@ fn sync_clock(app: &mut App, compositor: &mut Compositor, clocks: &mut Clocks) {
         });
         app.set_empty_shelf_face(face);
     }
+    // Not under a game: its minutes would redraw the line for nobody.
+    if !matches!(app.phase(), Phase::Playing { .. }) {
+        let reason = app.reason_text();
+        if reason != clocks.reason {
+            let face = reason.as_deref().map(|text| {
+                let face = slot_ui::reason_face(text);
+                let (w, h) = (face.w, face.h);
+                (upload(compositor, &mut clocks.reason_tex, face), w, h)
+            });
+            app.set_shelf_reason_face(face);
+            if reason.is_some() != clocks.reason.is_some() {
+                // A long title is not set the same over a reason.
+                clocks.title.clear();
+            }
+            clocks.reason = reason;
+        }
+    }
     let title_shown = app.title_text().unwrap_or_default();
     if title_shown != clocks.title {
         clocks.title = title_shown.clone();
         if title_shown.is_empty() {
             app.clear_shelf_title();
         } else {
-            let face = slot_ui::title_line_face(&title_shown);
+            let face = match clocks.reason {
+                Some(_) => slot_ui::title_over_reason_face(&title_shown),
+                None => slot_ui::title_line_face(&title_shown),
+            };
             let (w, h) = (face.w, face.h);
             let id = upload(compositor, &mut clocks.title_tex, face);
             app.set_shelf_title_face(id, w, h);

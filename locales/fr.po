@@ -1790,3 +1790,30 @@ msgstr "{n} problèmes"
 #. template
 msgid "{n} games"
 msgstr "{n} jeux"
+
+msgid "Already played"
+msgstr "Déjà joué"
+
+msgid "Played today"
+msgstr "Joué aujourd'hui"
+
+msgid "Played yesterday"
+msgstr "Joué hier"
+
+msgid "No play recorded"
+msgstr "Aucune partie notée"
+
+msgid "Less than a minute played"
+msgstr "Moins d'une minute de jeu"
+
+#. template
+msgid "{n} min played"
+msgstr "{n} min de jeu"
+
+#. template
+msgid "{n} h played"
+msgstr "{n} h de jeu"
+
+#. template
+msgid "{n} h {n} played"
+msgstr "{n} h {n} de jeu"

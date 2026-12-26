@@ -551,6 +551,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("No games on the card", "Aucun jeu sur la carte"),
     ("Too many files to check them all", "Trop de fichiers pour tout vérifier"),
     ("Details", "Détail"),
+    ("Already played", "Déjà joué"),
+    ("Played today", "Joué aujourd'hui"),
+    ("Played yesterday", "Joué hier"),
+    ("No play recorded", "Aucune partie notée"),
+    ("Less than a minute played", "Moins d'une minute de jeu"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
@@ -598,4 +603,7 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("{n} games checked", "{n} jeux vérifiés"),
     ("{n} problems", "{n} problèmes"),
     ("{n} games", "{n} jeux"),
+    ("{n} min played", "{n} min de jeu"),
+    ("{n} h played", "{n} h de jeu"),
+    ("{n} h {n} played", "{n} h {n} de jeu"),
 ];
