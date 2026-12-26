@@ -252,6 +252,11 @@ fn a_game_played_outside_slot_leaves_it_nothing_to_draw() {
         let mut p = Play::card(&[(Platform::Gba, "Aaa"), (platform, "Bbb")]);
         put(p.root.path(), "System/PPSSPP/PPSSPPSDL");
         put(p.root.path(), "System/external/psp.sh");
+        // The pads as BaseOS lists them: a port is not started without.
+        put(p.run.path(), "udev/baseos-udevd.lock");
+        let pad = p.run.path().join("udev/data/c13:65");
+        std::fs::create_dir_all(pad.parent().unwrap()).unwrap();
+        std::fs::write(pad, "I:1\nE:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n").unwrap();
         p.play(Platform::Gba, "Aaa");
         p.eject();
         p.select(platform, "Bbb");
