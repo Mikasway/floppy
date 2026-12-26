@@ -155,14 +155,16 @@ dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
 
 ### Collections automatiques
 
-Les collections se font toutes seules. Dans le menu **Étagère → Collections automatiques**, coche
-ce que tu veux voir sur le mur : **Terminés** (tes jeux marqués Terminé, dans l'ordre où tu les as
-finis) et chaque série dont tu as au moins deux jeux sur la carte (*Zelda*, *Final Fantasy*,
-*Castlevania*…), retrouvée d'après le nom des fichiers et rangée par date de sortie. Les étagères
-cochées se rangent après les Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode
-étagère → Collections* les met dans la rangée de L1 / R1. Les coches sont dans
-`Config/series.txt`. Une image `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du
-même nom.
+Les collections se font toutes seules. Dans le menu **Étagère → Collections automatiques**, coche ce
+que tu veux voir sur le mur : **Terminés** (tes jeux marqués Terminé, dans l'ordre où tu les as
+finis), **À essayer**, **En cours**, **En pause** (selon le *Statut* de tes jeux) et chaque série
+dont tu as au moins deux jeux sur la carte (*Zelda*, *Final Fantasy*, *Castlevania*…), retrouvée
+d'après le nom des fichiers et rangée par date de sortie. Les étagères cochées se rangent après les
+Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode étagère → Collections* les met
+dans la rangée de L1 / R1. Les coches sont dans `Config/series.txt`. La case d'un statut se coche
+toute seule quand son premier jeu arrive ; si tu la décoches, elle le reste tant que l'étagère a des
+jeux. Le mode enfant *Étagères* ne montre pas À essayer, En cours et En pause. Une image
+`Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
 
 Les collections faites à la main par les versions précédentes ne sont plus lues : leurs fichiers
 `Collections/*.txt` restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
