@@ -17,6 +17,8 @@ use slot_store::{write_selected_core, write_slot_state, Core, Platform, SlotStat
 
 const MIB: u64 = 1024 * 1024;
 
+type Probe = fn(&Path) -> Result<()>;
+
 /// A game a core saves by itself, and the file it keeps.
 struct Own {
     stem: &'static str,
@@ -105,14 +107,14 @@ impl Card {
     }
 
     /// The game from its start to the shelf. `core` is what the core does as it closes.
-    fn played(&self, stem: &str, probe: Option<fn(&Path) -> Result<()>>, core: impl FnOnce()) -> App {
+    fn played(&self, stem: &str, probe: Option<Probe>, core: impl FnOnce()) -> App {
         let mut a = self.seated(stem, probe);
         a.on_core_ready();
         until(&mut a, |a| matches!(a.phase(), Phase::Playing { .. }));
         self.out(a, core)
     }
 
-    fn seated(&self, stem: &str, probe: Option<fn(&Path) -> Result<()>>) -> App {
+    fn seated(&self, stem: &str, probe: Option<Probe>) -> App {
         let mut a = self.boot(MIB);
         if let Some(probe) = probe {
             a.outside_saves_mut().set_probe(probe);
@@ -299,7 +301,7 @@ fn a_romset_save_of_another_shape_is_not_called_cut() {
 #[test]
 fn a_card_that_takes_nothing_once_the_core_is_closed_is_said() {
     let card = Card::new();
-    let causes: [(fn(&Path) -> Result<()>, &str); 3] =
+    let causes: [(Probe, &str); 3] =
         [(no_room, "card full"), (locked, "read only"), (broken, "card error")];
     for own in OWN {
         for (probe, cause) in causes {
