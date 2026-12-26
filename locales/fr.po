@@ -1680,6 +1680,21 @@ msgstr "Carte bloquée. Recommencez pour jouer"
 msgid "empty save"
 msgstr "sauvegarde vide"
 
+msgid "Protect"
+msgstr "Protéger"
+
+msgid "Protected"
+msgstr "Protégé"
+
+msgid "State protected"
+msgstr "État protégé"
+
+msgid "Protection removed"
+msgstr "Protection retirée"
+
+msgid "10 protected states at most"
+msgstr "10 états protégés au plus"
+
 msgid "A file is missing"
 msgstr "Il manque un fichier"
 

@@ -493,6 +493,7 @@ impl ShotViewer {
             canvas,
             AlbumChrome {
                 title: self.title,
+                message: None,
                 left: &faces,
                 right: &[],
                 dots: None,

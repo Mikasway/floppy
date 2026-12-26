@@ -126,18 +126,24 @@ impl HeldStates {
         was
     }
 
-    /// What `ring` has, with those that wait to join it: no more than it will keep.
+    /// What `ring` has, with those that wait to join it: no more than it will keep. One goes
+    /// for one that comes, and none that is protected.
     pub fn with(&self, ring: &StateRing) -> Vec<StateEntry> {
         let mut all = ring.list().unwrap_or_default();
+        let mut room = all.iter().filter(|e| !e.protected).count().max(RING_MAX);
         for held in &self.lock().held {
             let its = ring.entry(&held.entry.stamp) == held.entry;
             // Already there when only making room for it went wrong.
-            if its && !all.contains(&held.entry) {
+            if its && !all.iter().any(|e| e.stamp == held.entry.stamp) {
                 all.push(held.entry.clone());
             }
         }
         all.sort_by(|a, b| b.stamp.cmp(&a.stamp));
-        all.truncate(RING_MAX);
+        all.retain(|e| {
+            let stays = e.protected || room > 0;
+            room -= usize::from(stays && !e.protected);
+            stays
+        });
         all
     }
 
@@ -203,8 +209,7 @@ impl QuickState {
 
 /// The state the next one pushes out.
 fn oldest_of_full(ring: &StateRing) -> Option<Evicted> {
-    let entries = ring.list().ok()?;
-    let oldest = entries.get(RING_MAX - 1)?;
+    let oldest = ring.next_out().ok()??;
     let (state, thumb) = ring.read(&oldest.stamp).ok()?;
     Some((oldest.stamp.clone(), state, thumb))
 }

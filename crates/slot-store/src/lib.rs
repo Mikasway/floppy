@@ -42,6 +42,7 @@ pub mod plain_file;
 mod platform;
 mod play_log;
 mod port;
+mod protect;
 mod ring;
 mod scan;
 mod series;
@@ -99,6 +100,7 @@ pub use game_status::{GameStatus, GameStatuses};
 pub use play_log::{play_date, PlayLog, Played, Turn};
 pub use port::id_of as port_id;
 pub use moment::Moment;
+pub use protect::PROTECTED_MAX;
 pub use ring::{is_stamp, StateEntry, StateRing, RING_MAX};
 pub use scan::{
     clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, settle, sort_key,

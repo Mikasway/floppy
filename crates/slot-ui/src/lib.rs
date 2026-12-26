@@ -84,7 +84,9 @@ mod silhouette;
 mod slot_chrome;
 mod album_legend;
 mod album_title;
+mod protect_tag;
 pub use album_title::{album_title_face, ALBUM_TITLE_H};
+pub use protect_tag::{draw_protect_tag, protect_tag_face};
 pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
 pub use legend_row::{draw_legends, LEGEND_MARGIN};
@@ -202,7 +204,8 @@ pub use plate::{
     Hint, UndoFace, CAP_GAP, HINT_EDGE, HINT_H, TITLE_H, TITLE_LINE_H, TITLE_W,
 };
 pub use polaroids::{
-    draw_album_chrome, photo_face, photo_face_of, AlbumChrome, PhotoFace, Polaroids, DOT, LEGEND, PHOTO_H, PHOTO_W,
+    draw_album_chrome, photo_face, photo_face_of, AlbumChrome, PhotoFace, Polaroids, DOT, DOTS_MAX, LEGEND,
+    PHOTO_H, PHOTO_W,
 };
 pub use power_menu::{
     chosen_detail_face, chosen_heading_face, heading_face, menu_detail_face, menu_face,

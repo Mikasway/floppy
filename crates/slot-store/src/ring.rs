@@ -1,8 +1,10 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::atomic::{atomic_write, sync_dir};
 use crate::core::Core;
 use crate::platform::Platform;
+use crate::protect::KEEP_EXT;
 
 pub const RING_MAX: usize = 10;
 
@@ -17,6 +19,8 @@ pub struct StateEntry {
     pub stamp: String,
     pub state: PathBuf,
     pub thumb: PathBuf,
+    /// By the player: no save pushes it out.
+    pub protected: bool,
 }
 
 pub struct StateRing {
@@ -35,10 +39,17 @@ impl StateRing {
     }
 
     pub fn push(&self, state: &[u8], thumb_png: &[u8], stamp: &str) -> std::io::Result<()> {
-        std::fs::create_dir_all(&self.dir)?;
-        atomic_write(&self.path(stamp, THUMB_EXT), thumb_png)?;
-        atomic_write(&self.path(stamp, STATE_EXT), state)?;
+        self.put_back(state, thumb_png, stamp)?;
         self.evict()
+    }
+
+    /// [`Self::push`], and none goes to make room.
+    pub fn put_back(&self, state: &[u8], thumb_png: &[u8], stamp: &str) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.dir)?;
+        // The mark of a state gone from the card by hand is not this one's.
+        let _ = std::fs::remove_file(self.path(stamp, KEEP_EXT));
+        atomic_write(&self.path(stamp, THUMB_EXT), thumb_png)?;
+        atomic_write(&self.path(stamp, STATE_EXT), state)
     }
 
     pub fn list(&self) -> std::io::Result<Vec<StateEntry>> {
@@ -49,9 +60,14 @@ impl StateRing {
         };
 
         let mut entries = Vec::new();
+        let mut kept = HashSet::new();
         for entry in dir {
             let path = entry?.path();
-            if path.extension().and_then(|e| e.to_str()) != Some(STATE_EXT) {
+            let ext = path.extension().and_then(|e| e.to_str());
+            if ext == Some(KEEP_EXT) {
+                kept.extend(path.file_stem().and_then(|s| s.to_str()).map(str::to_string));
+            }
+            if ext != Some(STATE_EXT) {
                 continue;
             }
             let Some(stamp) = path.file_stem().and_then(|s| s.to_str()) else {
@@ -61,6 +77,9 @@ impl StateRing {
                 continue;
             }
             entries.push(self.entry(stamp));
+        }
+        for e in &mut entries {
+            e.protected = kept.contains(&e.stamp);
         }
         entries.sort_by(|a, b| b.stamp.cmp(&a.stamp));
         Ok(entries)
@@ -72,6 +91,7 @@ impl StateRing {
             thumb: self.path(stamp, THUMB_EXT),
             state: self.path(stamp, STATE_EXT),
             stamp: stamp.to_string(),
+            protected: false,
         }
     }
 
@@ -84,6 +104,7 @@ impl StateRing {
     pub fn remove(&self, stamp: &str) -> std::io::Result<()> {
         std::fs::remove_file(self.stamped(stamp, STATE_EXT)?)?;
         let _ = std::fs::remove_file(self.path(stamp, THUMB_EXT));
+        let _ = std::fs::remove_file(self.path(stamp, KEEP_EXT));
         Ok(())
     }
 
@@ -155,19 +176,21 @@ impl StateRing {
             .unwrap_or(first)
     }
 
+    /// One goes for one that came. Protected ones given back to the ring may make it longer than
+    /// ten: they do not all go at the next save.
     fn evict(&self) -> std::io::Result<()> {
-        for old in self.list()?.into_iter().skip(RING_MAX) {
-            std::fs::remove_file(&old.state)?;
-            let _ = std::fs::remove_file(&old.thumb);
+        let loose = self.loose()?;
+        match loose.last().filter(|_| loose.len() > RING_MAX) {
+            Some(old) => self.remove(&old.stamp),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     pub(crate) fn path(&self, stem: &str, ext: &str) -> PathBuf {
         self.dir.join(format!("{stem}.{ext}"))
     }
 
-    fn stamped(&self, stamp: &str, ext: &str) -> std::io::Result<PathBuf> {
+    pub(crate) fn stamped(&self, stamp: &str, ext: &str) -> std::io::Result<PathBuf> {
         if !is_stamp(stamp) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,

@@ -688,6 +688,7 @@ fn what_is_not_tried_again_leaves_the_alarm_with_the_next_write() {
         "screenshot",
         "delete screenshot",
         "status.txt",
+        "protect state",
     ];
     for what in once {
         t.a.card_writes().failed(what, &std::io::Error::other("no"));
@@ -710,6 +711,76 @@ fn a_status_is_not_written_to_another_card() {
     t.press(Btn::A);
     assert_eq!(t.a.toast(), Some(slot_ui::Toast::CardUnwritable));
     assert!(!t.root().join("Config/status.txt").exists());
+}
+
+/// `n` states on the card, the oldest `kept` protected, then one it refuses.
+fn full_and_one_that_waits(n: usize, kept: usize) -> Table {
+    let mut t = Table::new();
+    for i in 0..n {
+        let stamp = format!("2020-01-01_00-00-{i:02}");
+        t.ring().put_back(&[i as u8; 64], b"old", &stamp).unwrap();
+        if i < kept {
+            assert!(t.ring().protect(&stamp).unwrap());
+        }
+    }
+    t.refuse();
+    t.save(vec![99; 64]);
+    t.take();
+    t.a.apply(Action::Polaroids);
+    t
+}
+
+fn shown(t: &Table) -> Vec<String> {
+    t.a.polaroid_entries().iter().map(|e| e.stamp.clone()).collect()
+}
+
+#[test]
+fn the_album_shows_what_will_be_left_when_some_are_protected() {
+    for (n, kept) in [(RING_MAX + 2, 2), (RING_MAX + 2, 0), (RING_MAX, 2)] {
+        let mut t = full_and_one_that_waits(n, kept);
+        let before = shown(&t);
+        t.a.apply(Action::Polaroids);
+        t.pass(11);
+        assert_eq!(before, t.stamps(), "{n} on the card, {kept} protected");
+    }
+}
+
+#[test]
+fn a_state_that_lands_pushes_out_none_that_is_protected_and_its_undo_brings_the_other_back() {
+    let mut t = full_and_one_that_waits(RING_MAX + 1, 1);
+    t.a.apply(Action::Polaroids);
+    t.pass(11);
+    assert_eq!(t.stamps().len(), RING_MAX + 1);
+    assert!(t.stamps().contains(&"2020-01-01_00-00-00".into()), "the protected one went");
+    assert!(!t.stamps().contains(&"2020-01-01_00-00-01".into()), "setup: none was pushed out");
+    t.a.apply(Action::Polaroids);
+    t.press(Btn::X);
+    let all: Vec<_> = (0..=RING_MAX).rev().map(|i| format!("2020-01-01_00-00-{i:02}")).collect();
+    assert_eq!(t.stamps(), all);
+}
+
+#[test]
+fn a_state_that_waits_is_not_protected_and_leaves_no_mark() {
+    let mut t = full_and_one_that_waits(0, 0);
+    t.press(Btn::Start);
+    assert_eq!(t.said().as_deref(), Some(WAITS));
+    assert!(!t.a.polaroid_entries()[0].protected);
+    assert!(!t.a.card_writes().refused("protect state"), "the alarm has one more");
+    t.pass(11);
+    let landed = t.ring().list().unwrap();
+    assert!(landed.len() == 1 && !landed[0].protected, "{landed:?}");
+    t.press(Btn::Start);
+    assert!(t.ring().list().unwrap()[0].protected, "it can be once it is on the card");
+}
+
+#[test]
+fn a_state_is_not_protected_on_another_card() {
+    let mut t = Table::new();
+    t.save(vec![5; 64]);
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    t.a.apply(Action::Polaroids);
+    t.press(Btn::Start);
+    assert!(!t.ring().list().unwrap()[0].protected);
 }
 
 fn session_begins(t: &mut Table) {
