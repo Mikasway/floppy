@@ -3,7 +3,7 @@ use std::net::TcpListener;
 use std::sync::mpsc::{channel, Receiver};
 
 use slot::romm::api::pair_body;
-use slot::romm::save_api::{form, http_save_api};
+use slot::romm::save_api::{form, http_save_api, Version};
 use slot::romm::{ApiError, Protocol, RommConf};
 
 const TOKEN: &str = "secret-token";
@@ -140,4 +140,135 @@ fn no_error_says_the_token_or_the_address() {
         said,
         ["Client(400)", "Server(200)", "Server(200)", "Offline"]
     );
+}
+
+/// One version, as RomM lists it.
+fn listed(change: &str) -> String {
+    let mut v = serde_json::json!({
+        "id": 31, "rom_id": 7, "slot": "floppy", "emulator": "floppy", "file_size_bytes": 3,
+        "content_hash": "900150983cd24fb0d6963f7d28e17f72", "missing_from_fs": false,
+        "updated_at": "2026-01-01T00:00:10.250000Z", "file_name": "../../Config/romm.conf",
+    });
+    if let serde_json::Value::Object(change) = serde_json::from_str(change).unwrap() {
+        v.as_object_mut().unwrap().extend(change);
+    }
+    v.to_string()
+}
+
+fn newest(versions: &[String]) -> Result<Option<Version>, ApiError> {
+    let body: &'static str = Box::leak(format!("[{}]", versions.join(",")).into());
+    let (conf, rx) = serve(Box::leak(Box::new([(200, body)])));
+    let listed = http_save_api(&conf).newest(7);
+    let asked = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    assert!(asked.starts_with(b"GET /api/saves?rom_id=7&slot=floppy HTTP/1.1\r\n"));
+    listed.map(|l| l.version)
+}
+
+fn abc() -> Version {
+    let md5 = "900150983cd24fb0d6963f7d28e17f72".into();
+    Version { id: 31, size: 3, md5, at: 1_767_225_610 }
+}
+
+#[test]
+fn the_newest_version_is_told_by_its_date() {
+    assert_eq!(newest(&[]), Ok(None));
+    assert_eq!(newest(&[listed("{}")]), Ok(Some(abc())));
+    let at = |id: u64, at: &str| listed(&format!(r#"{{"id":{id},"updated_at":"{at}"}}"#));
+    let all = [
+        at(1, "2026-01-01T00:00:09Z"),
+        at(2, "2026-01-02T00:00:00+00:00"),
+        at(3, "2026-01-01T23:59:59"),
+    ];
+    assert_eq!(newest(&all).unwrap().unwrap().id, 2);
+}
+
+/// What cannot be checked, or is not Floppy's, is as if it were not there.
+#[test]
+fn only_a_whole_version_of_floppy_counts() {
+    for change in [
+        r#"{"emulator":"mgba"}"#,
+        r#"{"emulator":null}"#,
+        r#"{"slot":"autosave"}"#,
+        r#"{"rom_id":8}"#,
+        r#"{"missing_from_fs":true}"#,
+        r#"{"content_hash":null}"#,
+        r#"{"content_hash":"900150983cd24fb0d6963f7d28e17f7"}"#,
+        r#"{"content_hash":"../../../../../../../../../../../"}"#,
+        r#"{"file_size_bytes":null}"#,
+        r#"{"file_size_bytes":-1}"#,
+        r#"{"file_size_bytes":67108865}"#,
+        r#"{"updated_at":null}"#,
+        r#"{"updated_at":"yesterday"}"#,
+        r#"{"updated_at":"2026-02-30T00:00:00Z"}"#,
+        r#"{"updated_at":"2026-01-01T00:00:00+05:00"}"#,
+        r#"{"updated_at":"2026-01-01T99:00:00Z"}"#,
+        r#"{"id":"31/../7"}"#,
+    ] {
+        assert_eq!(newest(&[listed(change)]), Ok(None), "{change}");
+    }
+    let (conf, _rx) = serve(&[(200, r#"{"detail":"no list"}"#), (403, "[]")]);
+    let api = http_save_api(&conf);
+    assert_eq!(api.newest(7).unwrap_err(), ApiError::Server(200));
+    assert_eq!(api.newest(7).unwrap_err(), ApiError::Client(403));
+}
+
+#[test]
+fn a_content_is_taken_whole_or_not_at_all() {
+    let (conf, rx) = serve(&[(200, "abc"), (200, "abd"), (200, "ab"), (200, "abcabc"), (404, "")]);
+    let api = http_save_api(&conf);
+    assert_eq!(api.content(&abc()), Ok(b"abc".to_vec()));
+    let asked = String::from_utf8(rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap()).unwrap();
+    assert!(asked.starts_with("GET /api/saves/31/content HTTP/1.1\r\n"), "{asked}");
+    for wrong in ["another", "cut", "longer"] {
+        assert_eq!(api.content(&abc()), Err(ApiError::Truncated), "{wrong}");
+    }
+    assert_eq!(api.content(&abc()), Err(ApiError::NotFound));
+}
+
+/// The sum is right, the size told is not.
+#[test]
+fn a_content_of_another_size_is_not_taken() {
+    let (conf, _rx) = serve(&[(200, "abc")]);
+    let version = Version { size: 4, ..abc() };
+    assert_eq!(http_save_api(&conf).content(&version), Err(ApiError::Truncated));
+}
+
+/// Its bytes would not be the save the game reads.
+#[test]
+fn a_packed_save_is_not_taken() {
+    let packed = "#RZIPv\u{1}#rest";
+    let (conf, _rx) = serve(Box::leak(Box::new([(200, packed)])));
+    let (size, md5) = (packed.len() as u64, slot_achievements::md5_hex(packed.as_bytes()));
+    let version = Version { size, md5, ..abc() };
+    assert_eq!(http_save_api(&conf).content(&version), Err(ApiError::Truncated));
+}
+
+/// A body with no end must not fill the memory: what is read stops at the size announced.
+#[test]
+fn a_content_with_no_end_is_cut_short() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let endless = std::thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let _ = sock.read(&mut [0u8; 4096]);
+        let _ = sock.write_all(b"HTTP/1.1 200 X\r\nConnection: close\r\n\r\n");
+        let mut sent = 0usize;
+        while sent < 256 << 20 && sock.write_all(&[7; 1 << 16]).is_ok() {
+            sent += 1 << 16;
+        }
+        sent
+    });
+    let (conf, _rx) = serve(&[]);
+    let conf = RommConf { port: Some(port), ..conf };
+    assert_eq!(http_save_api(&conf).content(&abc()), Err(ApiError::Truncated));
+    assert!(endless.join().unwrap() < 64 << 20);
+}
+
+#[test]
+fn the_date_of_the_server_is_told() {
+    use slot::romm::save_api::http_date;
+    assert_eq!(http_date("Thu, 01 Jan 2026 00:01:02 GMT"), Some(1_767_225_662));
+    for bad in ["", "Thu, 01 Foo 2026 00:00:00 GMT", "Thu, 31 Feb 2026 00:00:00 GMT", "2026-01-01"] {
+        assert_eq!(http_date(bad), None, "{bad}");
+    }
 }

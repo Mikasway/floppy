@@ -40,7 +40,7 @@ pub enum RommJob {
     CancelPair,
     Start(RommConf),
     Claim,
-    /// Send the server the saves it has not had.
+    /// Send the server the saves it has not had, and take the ones it got from elsewhere.
     Saves,
     Stop,
     Disconnect(RommConf),
@@ -79,6 +79,8 @@ pub enum RommEvent {
     Online(bool),
     /// Whether the pairing lets saves go to the server.
     Saves(bool),
+    /// Saves came from the server.
+    SavesCame,
 }
 
 pub trait RommJobs: Send {
@@ -339,7 +341,8 @@ impl Runner {
         self.saves = SaveSender::default();
     }
 
-    /// Sends the server the saves it has not had. The games asked for come whatever it says.
+    /// Sends the server the saves it has not had, and takes the ones it got from elsewhere. The
+    /// games asked for come whatever it says.
     pub fn send_saves(&mut self, emit: &mut dyn FnMut(RommEvent)) {
         let (Some(link), Some(make)) = (&self.link, &self.make_saves) else {
             return;
@@ -361,7 +364,11 @@ impl Runner {
         }
         let halt = &self.halt;
         let halted = || halt.load(Ordering::SeqCst);
-        if self.saves.pass(&self.root, &server, api.as_ref(), &halted) == Pass::NotAllowed {
+        let pass = self.saves.pass(&self.root, &server, api.as_ref(), &halted);
+        if self.saves.took() > 0 {
+            emit(RommEvent::SavesCame);
+        }
+        if pass == Pass::NotAllowed {
             self.may_send = Some(false);
             emit(RommEvent::Saves(false));
         }

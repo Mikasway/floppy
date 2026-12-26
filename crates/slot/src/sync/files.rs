@@ -393,6 +393,24 @@ pub(super) fn put_synced(
     put_held(root, path, bytes, mtime, Some(clashes))
 }
 
+/// [`put`] of a save, for who chose it from what was on the card a while ago: `still` is asked in
+/// the hold of the write whether that is still so. False, and nothing written, when it is not.
+/// The copy of the save it replaces is read back first.
+pub fn put_if(
+    root: &Path,
+    path: &str,
+    bytes: &[u8],
+    mtime: u64,
+    still: impl FnOnce() -> std::io::Result<bool>,
+) -> std::io::Result<bool> {
+    let _one = crate::save_backup::exclusive();
+    if !still()? {
+        return Ok(false);
+    }
+    let aside = |root: &Path, path: &str| crate::save_backup::keep_and_check(root, BACKUPS, path);
+    put_over(root, path, bytes, mtime, aside).map(|()| true)
+}
+
 /// Merges the other console's lines of a list into the one on the card, both changed since
 /// `base`. The list then, and whether it changed here. One [`too_long`] once merged is not
 /// written. The card is read and written in one hold: a mark the player puts meanwhile is before
@@ -451,6 +469,20 @@ fn put_held(
     mtime: u64,
     clashes: Option<&mut Clashes>,
 ) -> std::io::Result<()> {
+    put_over(root, path, bytes, mtime, |root, path| match clashes {
+        Some(clashes) => clashes.before_put(root, path),
+        None => keep_aside(root, path).map(|_| ()),
+    })
+}
+
+/// [`put_held`], with `aside` to copy the save it replaces.
+fn put_over(
+    root: &Path,
+    path: &str,
+    bytes: &[u8],
+    mtime: u64,
+    aside: impl FnOnce(&Path, &str) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     if !allowed(path) {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -477,10 +509,7 @@ fn put_held(
     };
     let replaces = path.starts_with("Saves/") && there;
     if replaces {
-        match clashes {
-            Some(clashes) => clashes.before_put(root, path)?,
-            None => keep_aside(root, path).map(|_| ())?,
-        }
+        aside(root, path)?;
     }
     let mut retired = Vec::new();
     let written = retire_resumes(root, path, &mut retired).and_then(|()| {
