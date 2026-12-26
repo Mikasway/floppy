@@ -1370,10 +1370,11 @@ pub enum QuickValue {
     Name,
     LastPlayed,
     PlayTime,
+    RecentlyAdded,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 78] = [
+    pub const ALL: [QuickValue; 79] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1452,6 +1453,7 @@ impl QuickValue {
         QuickValue::Name,
         QuickValue::LastPlayed,
         QuickValue::PlayTime,
+        QuickValue::RecentlyAdded,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1521,6 +1523,7 @@ impl QuickValue {
             QuickValue::Name => "Name",
             QuickValue::LastPlayed => "Last Played",
             QuickValue::PlayTime => "Play Time",
+            QuickValue::RecentlyAdded => "Recently Added",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",

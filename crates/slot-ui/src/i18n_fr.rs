@@ -577,6 +577,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Note", "Note"),
     ("START keeps the note", "START garde la note"),
     ("Note not saved", "Note non enregistrée"),
+    ("Recently Added", "Ajout récent"),
+    ("Added today", "Ajouté aujourd'hui"),
+    ("Added yesterday", "Ajouté hier"),
+    ("Added, date unknown", "Ajouté, date inconnue"),
+    ("Already on the card", "Déjà sur la carte"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
