@@ -100,6 +100,7 @@ fn screen_shows_the_palette_only_when_palettes_are_live() {
     let (_d, mut a) = playing();
     let empty = [
         QuickRow::Screenshots,
+        QuickRow::Booklet,
         QuickRow::Achievements,
         QuickRow::UndoSave,
         QuickRow::UndoLoad,

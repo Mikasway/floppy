@@ -86,19 +86,26 @@ fn read(bytes: &[u8]) -> Result<Page, Trouble> {
     read_page(&file(d.path(), "1.jpg", bytes))
 }
 
-fn trouble(bytes: &[u8]) -> Trouble {
-    read(bytes).err().expect("the page was read")
+fn page(bytes: &[u8]) -> Page {
+    read(bytes).unwrap_or_else(|t| panic!("not read: {t:?}"))
 }
+
+fn trouble(bytes: &[u8]) -> Trouble {
+    let Err(trouble) = read(bytes) else { panic!("the page was read") };
+    trouble
+}
+
+type Claiming<'a> = &'a dyn Fn(u32, u32) -> Vec<u8>;
 
 #[test]
 fn the_three_kinds_are_read_whatever_the_name_says() {
     let px = RED.repeat(6 * 4);
     for bytes in [png(6, 4, &px), webp(6, 4, &px)] {
-        let page = read(&bytes).ok().expect("not read");
+        let page = page(&bytes);
         assert_eq!((page.w, page.h), (6, 4));
         assert_eq!(page.rgba, px);
     }
-    let page = read(&jpeg(20, 12, None)).ok().expect("no jpeg");
+    let page = page(&jpeg(20, 12, None));
     assert_eq!((page.w, page.h), (20, 12));
     assert!(page.rgba.chunks(4).all(|p| p == [128, 128, 128, 255]), "{:?}", &page.rgba[..4]);
 }
@@ -121,7 +128,7 @@ fn a_page_with_no_see_through_keeps_its_colours() {
     let e = image_webp::WebPEncoder::new(&mut plain);
     e.encode(&[220, 30, 40, 1, 2, 3], 2, 1, image_webp::ColorType::Rgb8).unwrap();
     assert_eq!(read(&plain).ok().unwrap().rgba, [220, 30, 40, 255, 1, 2, 3, 255]);
-    let page = read(&jpeg_of(3, 20, 12, None)).ok().expect("no colour jpeg");
+    let page = page(&jpeg_of(3, 20, 12, None));
     assert_eq!((page.w, page.h), (20, 12));
     assert!(page.rgba.chunks(4).all(|p| p == [128, 128, 128, 255]), "{:?}", &page.rgba[..4]);
 }
@@ -173,7 +180,7 @@ fn a_picture_that_claims_too_much_is_refused_on_its_header() {
         bytes[at..at + 4].copy_from_slice(&(bits | (w - 1) | ((h - 1) << 14)).to_le_bytes());
         bytes
     };
-    let kinds: [(&str, &dyn Fn(u32, u32) -> Vec<u8>); 3] =
+    let kinds: [(&str, Claiming); 3] =
         [("png", &of_png), ("jpeg", &of_jpeg), ("webp", &of_webp)];
     for (kind, claiming) in kinds {
         // One side, the other, then the two together: 4097 x 4096 is one row past the most.
