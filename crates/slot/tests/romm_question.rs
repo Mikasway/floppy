@@ -6,6 +6,7 @@ use std::path::Path;
 
 use slot::romm::links::{note, Link};
 use slot::romm::save_api::{Listed, SaveApi, Version};
+use slot::romm::save_place::Kind;
 use slot::romm::save_send::{Pass, Sender};
 use slot::romm::ApiError;
 use slot::save_choice::settle::{settle, Pick};
@@ -27,7 +28,7 @@ impl SaveApi for Server {
         Ok(true)
     }
 
-    fn newest(&self, _: u64) -> Result<Listed, ApiError> {
+    fn newest(&self, _: u64, _: Kind) -> Result<Listed, ApiError> {
         let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
         let got = self.0.borrow();
         let version = got.last().map(|sav| Version {
@@ -43,7 +44,7 @@ impl SaveApi for Server {
         Ok(self.0.borrow()[version.id as usize - 1].clone())
     }
 
-    fn send(&self, _rom: u64, _name: &str, sav: &[u8]) -> Result<u64, ApiError> {
+    fn send(&self, _rom: u64, _: Kind, _name: &str, sav: &[u8]) -> Result<u64, ApiError> {
         let mut got = self.0.borrow_mut();
         got.push(sav.to_vec());
         Ok(got.len() as u64)

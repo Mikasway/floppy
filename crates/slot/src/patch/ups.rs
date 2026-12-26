@@ -10,6 +10,22 @@ use super::bps::{
 
 const MAGIC: &[u8] = b"UPS1";
 
+/// Whether `patch` is whole and changes something, whatever game it is for.
+pub fn changes(patch: &[u8]) -> bool {
+    let blocks = || {
+        let (all, own_sum) = summed(patch)?;
+        if crc32fast::hash(all) != own_sum {
+            return Err(Damaged);
+        }
+        let (body, _) = summed(summed(all)?.0)?;
+        let mut patch = Reader(body.strip_prefix(MAGIC).ok_or(Damaged)?);
+        patch.number()?;
+        patch.number()?;
+        Ok(!patch.0.is_empty())
+    };
+    blocks().unwrap_or(false)
+}
+
 /// The game `patch` makes of `rom`, checked against the sums the patch carries.
 pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
     if rom.len() > MAX_GAME {

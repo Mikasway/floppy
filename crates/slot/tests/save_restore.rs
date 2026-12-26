@@ -400,7 +400,6 @@ fn every_console_with_one_file_a_game_has_the_same_list() {
         put(d.path(), &format!("Backups/sync/2026-12-24/{sav}"), b"before");
         let mut a = boot(d.path(), SlotState::default());
         seen.push(cart_of(d.path()).platform);
-        assert!(a.shelf_menu_off().is_empty(), "{dir}");
         open(&mut a);
         assert_eq!(names(&a), ["In place", "Before a sync"], "{dir}");
         put_first_back(&mut a);
@@ -412,32 +411,6 @@ fn every_console_with_one_file_a_game_has_the_same_list() {
     let left: Vec<Platform> = Platform::ALL.into_iter().filter(|p| !seen.contains(p)).collect();
     assert_eq!(left, [Platform::Psp, Platform::NeoGeo, Platform::Port]);
     assert!(!left.into_iter().any(in_one_file));
-}
-
-/// Their saves are several files: the row says why it is of no use yet, and nothing opens.
-#[test]
-fn psp_ports_and_neo_geo_say_not_yet() {
-    for (rom, save) in [
-        ("Games/PSP/Game.iso", "Saves/PSP/SAVEDATA/ULES00001/DATA.BIN"),
-        ("Games/PORTS/Blobby Volley 2.port", "Saves/PORTS/blobbyvolley2/config.xml"),
-        ("Games/NEOGEO/mslug.neo", "Saves/NEOGEO/mslug.srm"),
-    ] {
-        let d = tmp_root_with_carts(&[]);
-        let body = if rom.ends_with(".port") { b"blobbyvolley2\n".to_vec() } else { vec![0; 0x8000] };
-        put(d.path(), rom, &body);
-        put(d.path(), save, b"now");
-        put(d.path(), &format!("Backups/sync/2026-12-24/{save}"), b"before");
-        let mut a = boot(d.path(), SlotState::default());
-        assert_eq!(a.shelf_menu_off(), [QuickRow::KeptCopies], "{rom}");
-        to_row(&mut a);
-        press(&mut a, Btn::A);
-        assert!(a.copies_screen().is_none(), "{rom}");
-        assert_eq!(a.toast(), Some(Toast::CopiesNotYet), "{rom}");
-        let cart = cart_of(d.path());
-        assert!(list(d.path(), &cart).copies.is_empty());
-        give_back(d.path(), &cart, &format!("sync/2026-12-24/{save}")).unwrap_err();
-        assert_eq!(read(d.path(), save), b"now", "{rom}");
-    }
 }
 
 #[test]

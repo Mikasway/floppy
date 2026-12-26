@@ -1,5 +1,7 @@
 //! Copies of a save put aside in `Backups/` before something else takes its place.
 
+pub mod whole;
+
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};

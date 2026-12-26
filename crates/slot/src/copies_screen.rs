@@ -8,6 +8,7 @@ use std::thread::JoinHandle;
 use slot_store::Cart;
 use slot_ui::{SaveList, SaveRow};
 
+use crate::save_restore::folders::Why;
 use crate::save_restore::list::{give_back, list, Listed};
 use crate::save_restore::Origin;
 
@@ -21,7 +22,7 @@ enum Work {
 pub enum Done {
     /// There is a list to show.
     Listed,
-    Empty,
+    Empty(Option<Why>),
     Given(Result<()>),
 }
 
@@ -86,7 +87,7 @@ impl CopiesScreen {
         };
         Some(match self.work.take_if(over)? {
             Work::Reads(work) => match work.join() {
-                Ok(listed) if listed.copies.is_empty() => Done::Empty,
+                Ok(listed) if listed.copies.is_empty() => Done::Empty(listed.why),
                 Ok(listed) => {
                     self.show(listed, date);
                     Done::Listed

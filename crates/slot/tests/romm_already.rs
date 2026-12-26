@@ -8,6 +8,7 @@ use slot::romm::api::{Api, ApiError, Cancel, Install, Outcome, Pending, Poll, Ro
 use slot::romm::jobs::Runner;
 use slot::romm::links::{self, server_key, Link};
 use slot::romm::save_api::{Listed, SaveApi, Version};
+use slot::romm::save_place::Kind;
 use slot::romm::save_book::{Agreed, Book};
 use slot::romm::{RomFile, RommConf};
 use slot_store::Platform;
@@ -36,7 +37,7 @@ impl SaveApi for Server {
     fn allowed(&self) -> Result<bool, ApiError> {
         Ok(true)
     }
-    fn newest(&self, rom_id: u64) -> Result<Listed, ApiError> {
+    fn newest(&self, rom_id: u64, _: Kind) -> Result<Listed, ApiError> {
         let s = self.0.lock().unwrap();
         let version = s.saves.get(&rom_id).map(|sav| Version {
             id: rom_id,
@@ -50,7 +51,7 @@ impl SaveApi for Server {
     fn content(&self, version: &Version) -> Result<Vec<u8>, ApiError> {
         Ok(self.0.lock().unwrap().saves[&version.id].clone())
     }
-    fn send(&self, rom_id: u64, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
+    fn send(&self, rom_id: u64, _: Kind, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
         self.0.lock().unwrap().sent.push((rom_id, sav.to_vec()));
         Ok(900)
     }
@@ -395,7 +396,7 @@ fn the_first_time_the_later_save_wins_and_the_other_is_copied() {
                 };
                 let key = server_key(&conf().origin());
                 let mut book = Book::default();
-                book.note(c.d.path(), &key, 7, agreed).unwrap();
+                book.note(c.d.path(), &key, 7, Kind::Plain, agreed).unwrap();
             }
             c.ask(7);
             let sent = c.pass();

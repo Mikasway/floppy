@@ -12,7 +12,7 @@ use super::conf::SyncConf;
 use super::files::{keep_aside, Manifest, BACKUPS};
 use super::whole::whole;
 use crate::backup_purge::purge;
-use crate::save_backup::same_file;
+use crate::save_backup::{same_file, whole as folders};
 use crate::save_choice::{game_of, resume_path, save_stem, store, Aside, Choice};
 
 struct Held {
@@ -30,6 +30,8 @@ pub struct Clashes {
     /// The first copy made of each file by this sync: what was here before it.
     copied: BTreeMap<String, String>,
     noted: BTreeSet<String>,
+    /// The games of several files this sync copied whole.
+    whole: BTreeSet<String>,
 }
 
 impl Clashes {
@@ -57,6 +59,17 @@ impl Clashes {
             held,
             ..Clashes::default()
         }
+    }
+
+    /// Copies the whole save the file `path` is of before its first file comes, when it is made of
+    /// several. Failed, nothing may be replaced. For who holds [`crate::save_backup::exclusive`].
+    pub(super) fn before_folder(&mut self, root: &Path, path: &str) -> std::io::Result<()> {
+        let Some(game) = folders::game_in(path).filter(|game| !self.whole.contains(game)) else {
+            return Ok(());
+        };
+        folders::begin(root, folders::SYNC, &self.from, &game)?;
+        self.whole.insert(game);
+        Ok(())
     }
 
     /// Copies the save at `path`, that is about to be replaced, and notes it if it is lost here.

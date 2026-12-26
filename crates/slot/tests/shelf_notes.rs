@@ -149,7 +149,6 @@ fn every_game_has_its_notes_on_the_shelf() {
         press(&mut a, Btn::Start);
         assert_eq!(read_notes(&path).unwrap(), ["q"], "{platform:?}");
         assert!(path.starts_with(d.path().join("Notes")), "{path:?}");
-        assert!(!a.shelf_menu_off().contains(&QuickRow::GameNotes), "{platform:?}");
     }
 }
 

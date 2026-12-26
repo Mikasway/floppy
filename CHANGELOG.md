@@ -5,6 +5,7 @@
 - The console now has the RomM row in Settings → Tools, to pair it with your RomM server. Games you send from RomM arrive on the shelf, for every console slot plays, one file per game for now.
 - The save of a game from RomM goes to your server after you play, and comes back on your other consoles. When it was played on two of them, the later one is kept and the other stays on the card, in the copies of the game. A console paired before this must disconnect and pair again.
 - A game you copied to the card yourself can share its save through RomM too: send it from RomM once. If its file has the same name and size there, nothing is downloaded and its save goes to the server from then on. A game that is zipped on the server is not recognized.
+- The save of a Famicom Disk System game, and of a Neo Geo game in a `.zip`, now goes through RomM too. Neo Geo games in `.neo` and PSP games do not share theirs yet.
 - Play a translation or a hack without touching the ROM: put a `.bps`, `.ups` or `.ips` patch in `Patches/<system>/<ROM name>/` and a second cart appears next to the original, with its own saves, states and settings. For every cartridge system but Neo Geo and DS. A patch that is damaged, or made for another version of the game, starts nothing and says so. An `.ips` patch doesn't say which version it was made for: slot only refuses one it can tell is wrong. A game that has patches can't be renamed from the web page.
 - A patched game now has its own RetroAchievements, when RetroAchievements knows that version. slot identifies it when you first play it, so the first game earns nothing: its achievements arrive back on the shelf, over Wi-Fi, and count from the next one.
 - The in-game menu now opens on the same five rows in every game slot plays itself: Resume, Save, Load, More and Eject. The other rows moved to More, where an undo comes first while there is one. A row you can't use right now stays in its place, with only the outline of its letters.
@@ -12,7 +13,7 @@
 - Check Games in Settings → System reads the card and lists the files that are missing, empty or damaged, before a game refuses to start. Press A on one to see where to put it back. Nothing on the card is changed.
 - Write notes on the game you're playing: MENU → More → Notes, on every system slot plays itself. The game stays paused while you type. They are plain text in `Notes/<system>/<game>.txt`, one note per line, so you can also write them on a computer.
 - Notes in Settings → System opens the notes of the game in front, without starting it. It works for every game, PSP and ports included.
-- Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. Not yet for PSP, ports and Neo Geo.
+- Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. For PSP, ports and Neo Geo, all the files of a save are kept and put back together. Not for PSP games in `.chd`.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

@@ -99,6 +99,7 @@ pub mod port_volume;
 pub mod preempt;
 pub mod prefetch;
 pub mod print_scene;
+pub mod psp_disc;
 pub mod ra_signin;
 pub mod resample;
 pub mod rewind;

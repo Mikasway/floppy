@@ -3,6 +3,7 @@ use std::path::Path;
 
 use slot::romm::links::{follow, note, Link};
 use slot::romm::save_api::{Listed, SaveApi, Version};
+use slot::romm::save_place::Kind;
 use slot::romm::save_book::SAVES;
 use slot::romm::save_send::{Pass, Sender};
 use slot::romm::ApiError;
@@ -22,7 +23,7 @@ impl SaveApi for Server {
         Ok(true)
     }
 
-    fn newest(&self, _: u64) -> Result<Listed, ApiError> {
+    fn newest(&self, _: u64, _: Kind) -> Result<Listed, ApiError> {
         Ok(Listed::default())
     }
 
@@ -30,7 +31,7 @@ impl SaveApi for Server {
         Err(ApiError::NotFound)
     }
 
-    fn send(&self, rom_id: u64, name: &str, sav: &[u8]) -> Result<u64, ApiError> {
+    fn send(&self, rom_id: u64, _: Kind, name: &str, sav: &[u8]) -> Result<u64, ApiError> {
         let mut got = self.got.borrow_mut();
         got.push((rom_id, name.into(), sav.to_vec()));
         match &*self.fails.borrow() {

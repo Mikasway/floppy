@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use slot::romm::links::{note, Link};
 use slot::romm::save_api::{Listed, SaveApi, Version};
+use slot::romm::save_place::Kind;
 use slot::romm::save_send::{Pass, Sender};
 use slot::romm::ApiError;
 use slot_store::Platform;
@@ -36,7 +37,7 @@ impl SaveApi for Server {
         Ok(true)
     }
 
-    fn newest(&self, _: u64) -> Result<Listed, ApiError> {
+    fn newest(&self, _: u64, _: Kind) -> Result<Listed, ApiError> {
         if let Some(e) = &*self.fails.borrow() {
             return Err(e.clone());
         }
@@ -65,7 +66,7 @@ impl SaveApi for Server {
             .clone())
     }
 
-    fn send(&self, _: u64, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
+    fn send(&self, _: u64, _: Kind, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
         self.sends.set(self.sends.get() + 1);
         if let Some(e) = &*self.no_send.borrow() {
             return Err(e.clone());

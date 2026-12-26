@@ -91,7 +91,7 @@ See [The Screen](screen.md) for what Overlay, Scale, Stretch, Frame Blending, Sa
 | Setting | Does |
 | --- | --- |
 | Gamebit | See [Gamebit](gamebit.md) |
-| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in `Backups/sync`. For a game already on the card, send it from RomM once: when the file there has the same name and size, nothing is downloaded and its save is shared too. This does not work for a game that is zipped on the server. A console paired before saves were sent must disconnect and pair again |
+| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in `Backups/sync`. For a game already on the card, send it from RomM once: when the file there has the same name and size, nothing is downloaded and its save is shared too. This does not work for a game that is zipped on the server. Famicom disks and Neo Geo `.zip` games share their saves too; Neo Geo `.neo`, PSP and ports do not. A console paired before saves were sent must disconnect and pair again |
 | Fetch Missing Art | Downloads labels for carts that have none |
 
 All three need Wi-Fi.
@@ -106,9 +106,17 @@ All three need Wi-Fi.
 | Lid Power Off | 1, 3, 5, 10, 15, 30 min | 3 min | How long slot sleeps before powering off |
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
 | Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
-| Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. Not yet for PSP, ports and Neo Geo |
+| Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. See [Kept copies](#kept-copies) |
 | Check for Updates | | | Downloads and installs a new version of slot |
 | About | | | Your device's sticker, with the version of slot and more. Press <kbd>X</kbd> to restart |
+
+### Kept copies
+
+Before slot replaces a save (a sync, an upload from the web page, a linked game…), it keeps a copy in `Backups/`. **Kept Copies** lists those of the game in front of you.
+
+The save of a PSP game, a port or a Neo Geo game is several files. They are kept and put back all together, or not at all: the last 5 copies of each game, up to 64 MB in all, in `Backups/whole/`. Only copies made since this version are listed. If the save itself is over 64 MB, only the files that get replaced are kept, one by one, and they are not listed.
+
+For a PSP game in `.chd`, slot can't tell which saves are its own, so nothing is listed. `.iso`, `.cso` and `.pbp` work.
 
 ## The in-game menu
 

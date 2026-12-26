@@ -80,6 +80,7 @@ pub fn ensure(root: &Path) {
         let _ = std::fs::create_dir_all(root.join(sub));
     }
     crate::save_choice::settle::finish(root);
+    crate::save_backup::whole::sweep(root);
     move_label_cache(root);
     crate::romm::install::sweep(root);
     crate::server::sweep_uploads(root);
