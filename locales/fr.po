@@ -1877,3 +1877,18 @@ msgstr "START garde la note"
 
 msgid "Note not saved"
 msgstr "Note non enregistrée"
+
+msgid "Recently Added"
+msgstr "Ajout récent"
+
+msgid "Added today"
+msgstr "Ajouté aujourd'hui"
+
+msgid "Added yesterday"
+msgstr "Ajouté hier"
+
+msgid "Added, date unknown"
+msgstr "Ajouté, date inconnue"
+
+msgid "Already on the card"
+msgstr "Déjà sur la carte"

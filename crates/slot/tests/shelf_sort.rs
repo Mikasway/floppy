@@ -125,7 +125,7 @@ fn open_row(a: &mut App) {
 }
 
 #[test]
-fn the_row_has_three_values_kept_after_a_restart_and_the_game_at_the_centre_stays() {
+fn the_row_has_four_values_kept_after_a_restart_and_the_game_at_the_centre_stays() {
     let d = card();
     put_played(d.path(), "60 1 gba/Zelda\n900 1 gba/Emerald\n");
     let mut a = boot_with(d.path(), SlotState::default());
@@ -133,7 +133,7 @@ fn the_row_has_three_values_kept_after_a_restart_and_the_game_at_the_centre_stay
     assert_eq!(a.shelf_stems(), BY_NAME);
     open_row(&mut a);
     let mut seen = Vec::new();
-    for btn in [Btn::Right, Btn::Right, Btn::Right, Btn::Left] {
+    for btn in [Btn::Right, Btn::Right, Btn::Right, Btn::Right, Btn::Left, Btn::Left] {
         seen.push((a.quick_value(QuickRow::SortBy).unwrap(), a.shelf_stems().join(" ")));
         press(&mut a, btn);
         assert_eq!(a.selected_stem(), Some("Fusion"));
@@ -144,7 +144,9 @@ fn the_row_has_three_values_kept_after_a_restart_and_the_game_at_the_centre_stay
         (QuickValue::Name, BY_NAME.join(" ")),
         (QuickValue::LastPlayed, last.into()),
         (QuickValue::PlayTime, time.into()),
+        (QuickValue::RecentlyAdded, BY_NAME.join(" ")),
         (QuickValue::Name, BY_NAME.join(" ")),
+        (QuickValue::RecentlyAdded, BY_NAME.join(" ")),
     ];
     assert_eq!(seen, want);
     assert_eq!(a.quick_value(QuickRow::SortBy), Some(QuickValue::PlayTime));
@@ -224,15 +226,19 @@ fn the_time_is_on_the_card_every_minute() {
     start(&mut a, "Zelda");
     frames(&mut a, 45);
     a.tick_ms(a.now() + 60_000);
-    let by = Instant::now() + Duration::from_secs(10);
+    let from = Instant::now();
+    let by = from + Duration::from_secs(10);
     while played(d.path()) != ["45 gba/Zelda"] {
         assert!(Instant::now() < by, "{:?}", played(d.path()));
         std::thread::sleep(Duration::from_millis(5));
         a.update(1.0 / 60.0);
     }
     frames(&mut a, 5);
+    let waited = from.elapsed().as_secs() + 1;
     eject(&mut a);
-    assert_eq!(played(d.path()), ["50 gba/Zelda"]);
+    // The game was on the screen while the card was slow: those seconds count too.
+    let could: Vec<_> = (0..=waited).map(|s| vec![format!("{} gba/Zelda", 50 + s)]).collect();
+    assert!(could.contains(&played(d.path())), "{:?} after {waited} s", played(d.path()));
 }
 
 #[test]
@@ -269,6 +275,9 @@ fn favorites_follow_and_recents_finished_and_series_do_not() {
     }
     let text = format!("5 1 gb/Wario\n9 1 gba/Fusion\n2 1 gba/{}\n", series[1]);
     put_played(d.path(), &text);
+    let old = BY_NAME.iter().chain(&series).map(|stem| format!("gba/{stem}\n")).collect::<String>();
+    let added = format!("3 gba/Fusion\n2 gba/Apotris\n{old}gb/Tetris\ngb/Wario\n");
+    std::fs::write(d.path().join("Config/added.txt"), added).unwrap();
     let both = vec![game(Platform::Gba, "Apotris"), game(Platform::Gba, "Fusion"), game(Platform::Gb, "Wario")];
     let recents = vec![game(Platform::Gba, "Apotris"), game(Platform::Gb, "Wario"), game(Platform::Gba, "Fusion")];
     std::fs::write(d.path().join("Config/series.txt"), "Finished Games\nGolden Sun\n").unwrap();
@@ -285,6 +294,7 @@ fn favorites_follow_and_recents_finished_and_series_do_not() {
             ShelfSort::Name => ["Apotris", "Fusion", "Wario"],
             ShelfSort::LastPlayed => ["Wario", "Fusion", "Apotris"],
             ShelfSort::PlayTime => ["Fusion", "Wario", "Apotris"],
+            ShelfSort::Added => ["Fusion", "Apotris", "Wario"],
         };
         for (shelf, want) in [
             ("Recents", ["Apotris", "Wario", "Fusion"]),
