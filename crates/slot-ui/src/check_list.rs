@@ -27,7 +27,7 @@ pub struct CheckLine {
     pub label: [NetFace; 2],
     /// Where the label may be cut short.
     pub cuts: crate::LabelCuts,
-    pub count: [NetFace; 2],
+    pub count: Option<[NetFace; 2]>,
     pub on: bool,
 }
 
@@ -98,9 +98,15 @@ impl CheckList<'_> {
             let top = net_row_top(self.canvas, count, self.selected, at);
             let lit = at == self.selected;
             let y = top + TYPE_DROP;
-            let (tex, w, h) = line.count[lit as usize];
-            let count_x = right - (w as f32 - pad);
-            push(out, (tex, w, h), count_x, y);
+            let count_x = match line.count {
+                Some(count) => {
+                    let count = count[lit as usize];
+                    let x = right - (count.1 as f32 - pad);
+                    push(out, count, x, y);
+                    x
+                }
+                None => right,
+            };
             let check = self.boxes[line.on as usize][lit as usize];
             let box_y = y + (MENU_H as f32 - check.2 as f32) / 2.0;
             push(out, check, CHECK_BOX_X, box_y);

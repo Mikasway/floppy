@@ -372,7 +372,7 @@ fn marked_while_refused(d: &TempDir, a: &mut App, again: impl FnOnce(&mut App, &
     std::fs::rename(&state, &aside).unwrap();
     std::fs::create_dir(&state).unwrap();
     a.apply(Action::Favorite);
-    a.apply(Action::ForgetRecentHold);
+    common::turn_finished(a);
     a.flush_state();
     again(a, &|| {
         std::fs::remove_dir(&state).unwrap();
@@ -420,7 +420,7 @@ fn a_mark_the_card_still_refuses_when_the_page_closes_waits() {
     let stem = a.selected_stem().unwrap().to_string();
     while_unreadable(&d, &["favorites.txt", "finished.txt"], || {
         a.apply(Action::Favorite);
-        a.apply(Action::ForgetRecentHold);
+        common::turn_finished(&mut a);
         a_page(&mut a, || {});
         assert_eq!(a.finished_on_shelf(), Some((1, 2)));
     });
@@ -743,7 +743,7 @@ fn marked_after_a_short_boot() -> (TempDir, App, String) {
     }
     let stem = a.selected_stem().unwrap().to_string();
     a.apply(Action::Favorite);
-    a.apply(Action::ForgetRecentHold);
+    common::turn_finished(&mut a);
     a.flush_state();
     for list in ["favorites.txt", "finished.txt"] {
         assert!(on_card(&d, list).contains(&stem), "{list} was not written");

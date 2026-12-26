@@ -372,10 +372,10 @@ fn render_auto_list() {
                         slot_ui::CheckLine {
                             label: [faces.add(label(false)), faces.add(label(true))],
                             cuts: slot_ui::quick_name_cuts(name),
-                            count: [
+                            count: Some([
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), false)),
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), true)),
-                            ],
+                            ]),
                             on: screen.ticked.contains(&name.as_str())
                                 || (*first && screen.ticked.contains(&"Finished Games")),
                         }
