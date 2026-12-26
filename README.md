@@ -392,15 +392,15 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 26 December 2026**
 
-✅ **13 done**, in the next version · 🔨 **9 in progress** · 📝 **52 to come**
+✅ **14 done**, in the next version · 🔨 **8 in progress** · 📝 **52 to come**
 
 <details open>
-<summary><b>Your saves</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
+<summary><b>Your saves</b> · ✅ 4 · 🔨 2 · 📝 1</summary>
 
 - ✅ **Choose between two saves.** When a game moved forward on two consoles, Floppy asks which one to play and keeps the other.
+- ✅ **Go back to an older save.** Floppy keeps copies of your progress, and you put back the one you want.
 - ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
 - ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
-- 🔨 **Go back to an older save.** Floppy keeps copies of your progress, and you put back the one you want.<br>*Already there:* putting a copy back from the console, or from the web page for Game Boy, Game Boy Color and GBA. *Still to do:* one copy for each day you play.
 - 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; an old copy no longer passes for the latest. *Still to do:* PSP, PC games, save states and the emulators that write their own saves.
 - 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the moment before a load is kept. *Still to do:* the dated pictures, and protecting a state.
 - 📝 **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
