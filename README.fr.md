@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 26 décembre 2026**
 
-✅ **9 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **52 à venir**
+✅ **10 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **52 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
@@ -440,10 +440,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Pendant la partie</b> · ✅ 1 · 🔨 4 · 📝 6</summary>
+<summary><b>Pendant la partie</b> · ✅ 2 · 🔨 3 · 📝 6</summary>
 
 - ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP, le menu de Floppy est une option à activer.
-- 🔨 **Notes et livrets.** Écrire une note sur un jeu et lire son livret sans quitter la partie.<br>*Déjà là :* les notes, depuis le menu en jeu ou depuis l’étagère. *Reste :* les livrets en images, avec zoom et marque-page.
+- ✅ **Notes et livrets.** Écrire une note sur un jeu et lire son livret en images, page par page, sans quitter la partie.
 - 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* la Neo Geo et les jeux à deux écrans.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
 - 🔨 **Plus d’ancienne image au lancement.** Un jeu qui charge ne montre jamais l’image du jeu précédent.<br>*Déjà là :* corrigé pour les jeux à deux écrans. *Reste :* vérifier les autres consoles.
@@ -796,6 +796,7 @@ Il faut BaseOS 1.6.0 ou plus récent. Les fichiers du jeu ne sont pas fournis av
 - **Vérifier les jeux.** *Réglages > Système > Vérifier les jeux* liste les fichiers qui manquent, vides ou abîmés, et
   dit où les remettre.
 - **Notes.** Écris des notes sur un jeu depuis le menu en jeu (*Plus > Notes*) ou depuis *Réglages > Système > Notes*.
+- **Livret.** Mets les pages du livret d’un jeu en images dans `Guides/<console>/<jeu>/` : tu le lis page par page, avec un zoom, en jeu (*Plus > Livret*) ou depuis *Réglages > Système > Livret*, et il se rouvre à la page laissée.
 - **Traductions et versions modifiées.** Un fichier `.bps`, `.ups` ou `.ips` ajoute une deuxième cartouche à côté de
   l’original, qui n’est jamais modifié. Ça marche sur les consoles à cartouche, sauf la Neo Geo. La version traduite a ses propres succès RetroAchievements, quand le service la connaît.
 - **Menu en jeu.** Les cinq mêmes lignes sur toutes les consoles, sauf la PSP et les jeux PC : Reprendre, Sauvegarder,
