@@ -12,6 +12,7 @@ use slot::app::{App, Phase};
 use slot::save_choice::settle::Pick;
 use slot::save_choice::{store, Aside, Choice};
 use slot::persist::Snapshot;
+use slot::save_shelter::Place;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, KidMode, SlotState};
 use slot_ui::Toast;
@@ -425,6 +426,35 @@ fn a_card_that_still_refuses_is_not_asked_about() {
     assert!(a.save_question().is_none());
     assert!(goes_in(&a), "as today: from the save still in memory");
     assert_eq!(store::load(d.path()).len(), 1, "asked once the card writes");
+}
+
+/// The other card has the same game, and a choice of its own waiting.
+#[test]
+fn an_answer_is_not_for_the_card_put_in_meanwhile() {
+    const ID: &str = "Config/card-id.txt";
+    let (d, mut a) = emerald();
+    let own = tempfile::tempdir().unwrap();
+    put(d.path(), ID, &[b'a'; 32]);
+    a.open_shelter(&Place::sound(own.path().to_owned()));
+    for down in [false, true] {
+        put(d.path(), ID, &[b'a'; 32]);
+        press(&mut a, Btn::A);
+        assert_eq!(picked(&a), Pick::InPlace);
+        if down {
+            press(&mut a, Btn::Down);
+        }
+        put(d.path(), ID, &[b'b'; 32]);
+        press(&mut a, Btn::A);
+        settled(&mut a);
+        assert!(a.save_question().is_none());
+        assert!(!goes_in(&a));
+        assert_eq!(read(d.path(), SAV), b"salon");
+        assert_eq!(store::load(d.path()).len(), 1, "its choice is taken away");
+    }
+    // Nor is anything asked from what that card says.
+    press(&mut a, Btn::A);
+    assert!(a.save_question().is_none());
+    assert_eq!(store::load(d.path()).len(), 1);
 }
 
 /// The resume state of here comes back with its save, and is the one the game starts from.

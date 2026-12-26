@@ -7,6 +7,7 @@ import { uploadFiles } from '@/api/upload'
 import { uploadErrorText } from '@/lib/uploadError'
 import { biosFile, platformName } from '@/api/platforms'
 import { confirm } from '@/lib/confirm'
+import { keepingFocus } from '@/lib/focus'
 import { formatSize } from '@/lib/format'
 import Button from '@/components/ui/Button.vue'
 import { Cpu, Download, Trash2 } from 'lucide-vue-next'
@@ -67,7 +68,7 @@ function dropped(event: DragEvent) {
 async function remove() {
   const title = t('browse.deleteFileConfirm', { name: name.value })
   if (!await confirm({ title, confirmLabel: t('common.delete'), destructive: true })) return
-  run(() => deleteFile('bios', name.value), t('fileSlot.deleteFailed'))
+  await run(() => deleteFile('bios', name.value), t('fileSlot.deleteFailed'))
 }
 
 function download() {
@@ -100,7 +101,7 @@ onMounted(() => run(async () => {}, t('fileSlot.loadFailed')))
       </div>
       <div class="ml-auto flex items-center gap-2">
         <Button variant="ghost" size="icon" :disabled="busy" :title="$t('fileSlot.download')" @click="download"><Download class="h-4 w-4" /></Button>
-        <Button variant="ghost" size="icon" :disabled="busy" :title="$t('common.delete')" @click="remove"><Trash2 class="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" :disabled="busy" :title="$t('common.delete')" @click="keepingFocus(remove)"><Trash2 class="h-4 w-4" /></Button>
         <Button variant="outline" size="sm" :disabled="busy" @click="input?.click()">{{ $t('platform.biosReplace') }}</Button>
       </div>
     </div>

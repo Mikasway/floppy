@@ -476,6 +476,8 @@ pub struct PairFaces {
 pub enum KeyboardFor {
     Password { ssid: String, hidden: bool },
     NetworkName,
+    /// A game looked for by its title.
+    Search,
     RommServer,
     RommPort,
     Nickname,
@@ -740,6 +742,9 @@ pub struct App {
     shelf_at: usize,
     orphaned: Vec<TexId>,
     play_held: Option<Millis>,
+    /// B is down, and since when: known at the first tick after the press. The press itself is
+    /// read with the clock of the frame before, which can be a second old.
+    draw_held: Option<Option<Millis>>,
     held_dir: Option<(Btn, Millis, usize)>,
     refusal: Option<Refusal>,
     refused_from: Option<f32>,
@@ -923,6 +928,7 @@ pub struct App {
     collection_wallpaper: Option<String>,
     collection_pngs: Vec<String>,
     auto: crate::auto_collections::AutoCollections,
+    search: crate::search::Search,
     /// A rescan came during an edit: the automatic shelves wait for its end.
     auto_stale: bool,
     battery_percent: slot_ui::Printed,
@@ -1327,6 +1333,7 @@ impl App {
             shelf_at,
             orphaned: Vec::new(),
             play_held: None,
+            draw_held: None,
             held_dir: None,
             refusal: None,
             refused_from: None,
@@ -1501,6 +1508,7 @@ impl App {
             collection_wallpaper: None,
             collection_pngs: Vec::new(),
             auto: crate::auto_collections::AutoCollections::default(),
+            search: crate::search::Search::default(),
             auto_stale: false,
             battery_percent: slot_ui::Printed::default(),
             bolt: None,
@@ -1779,6 +1787,7 @@ impl App {
     fn land_on(&mut self, to: usize) {
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
         self.shelf_at = to;
         self.shelf_platform = slot_ui::Printed::default();
         self.slot_letter = None;
@@ -3079,6 +3088,7 @@ impl App {
             | QuickRow::GbaBezel
             | QuickRow::Bezel
             | QuickRow::General
+            | QuickRow::Search
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -3297,12 +3307,6 @@ impl App {
         // A mark just put may still be on its way to the card.
         self.flush_state();
         self.reload_server_edits();
-        if let Some(root) = &self.root {
-            let disk = read_slot_state(root);
-            self.state.finished = disk.finished;
-            self.state.unread.finished = disk.unread.finished;
-            self.state.known.finished = disk.known.finished;
-        }
         self.install_auto();
     }
 
@@ -4475,7 +4479,10 @@ impl App {
     }
 
     fn title_alpha(&self) -> f32 {
-        if !self.state.show_titles || (self.name_pending && self.slot_text().is_some()) {
+        if !self.state.show_titles
+            || (self.name_pending && self.slot_text().is_some())
+            || self.shelf().gliding()
+        {
             return 0.0;
         }
         // The pixel style changes at once: the title is there as the name goes.
@@ -5288,8 +5295,8 @@ impl App {
         self.take_pending_save(true);
         self.held_saves
             .forget_resume(platform, own, &stem, &self.card_writes);
-        let ring = StateRing::new(&root, platform, own, &stem);
-        match ring.retire_resume(&format_stamp(self.wall_secs())) {
+        let stamp = format_stamp(self.wall_secs());
+        match self.held_saves.retire_resume(&root, platform, own, &stem, &stamp) {
             Ok(Some(to)) => eprintln!(
                 "slot: link: gpSP keeps its own save, moved the {} resume to {}",
                 own.as_str(),
@@ -6456,6 +6463,7 @@ impl App {
         let title = slot_ui::clean_label(&stem);
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
         eprintln!(
             "slot: invite: card opened for session {:04x} at {:.0} ms, {} ms after first heard, {}",
             heard.advert.session,
@@ -6981,7 +6989,14 @@ impl App {
                     self.shelf_mut().hold_right(now)
                 }
                 Action::QuickMenu => self.open_quick_menu(),
-                Action::GbaDown(Btn::A) => self.play_held = Some(now),
+                Action::GbaDown(Btn::A) => {
+                    self.play_held = Some(now);
+                    self.draw_held = None;
+                }
+                Action::GbaDown(Btn::B) => {
+                    self.draw_held = (!self.b_has_an_action()).then_some(None);
+                }
+                Action::GbaUp(Btn::B) => self.draw_held = None,
                 Action::GbaUp(Btn::A) => {
                     if self.play_held.take().is_some() && !self.unwrap_seated() {
                         self.press_play(!self.state.resume_insert);
@@ -7055,6 +7070,7 @@ impl App {
     }
 
     fn open_quick_menu(&mut self) {
+        self.search.close();
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
         };
@@ -7065,6 +7081,10 @@ impl App {
             return self.auto_list_input(action);
         }
         self.auto.close();
+        if row == QuickRow::Search && self.search.list_open() {
+            return self.search_input(action);
+        }
+        self.search.close();
         if row.binds() {
             match action {
                 Action::GbaDown(Btn::A) => return self.start_capture(row),
@@ -7106,6 +7126,131 @@ impl App {
             _ => return,
         };
         self.phase = Phase::QuickMenu { row };
+    }
+
+    /// Whether the player can come to this shelf: what the search looks through.
+    fn on_wall(&self, at: usize) -> bool {
+        let (rack, shelf) = &self.shelves[at];
+        if self.kid_one_shelf() {
+            return at == self.kid_shelf_at();
+        }
+        let reached = match (self.state.shelf_mode, rack) {
+            (_, Rack::AllGames) => false,
+            (ShelfMode::Collections, Rack::Of(_)) => false,
+            // They stand behind Favorites there.
+            (ShelfMode::All, Rack::Auto(_)) => !self.shelf_is_hidden(Rack::Favorites),
+            _ => true,
+        };
+        reached && !shelf.carts.is_empty() && !self.shelf_is_hidden(*rack)
+    }
+
+    /// Where the search shows a game: its console's shelf first, else the first that has it.
+    fn search_seat(&self, platform: Platform, stem: &str) -> Option<(usize, usize)> {
+        let own = self.rack_at(Rack::Of(platform));
+        own.into_iter()
+            .chain((0..self.shelves.len()).filter(|&at| Some(at) != own))
+            .filter(|&at| self.on_wall(at))
+            .find_map(|at| {
+                let carts = &self.shelves[at].1.carts;
+                let i = carts.iter().position(|c| c.platform == platform && c.stem == stem)?;
+                Some((at, i))
+            })
+    }
+
+    /// The shelves the search looks through.
+    fn wall(&self) -> Vec<usize> {
+        (0..self.shelves.len()).filter(|&at| self.on_wall(at)).collect()
+    }
+
+    /// The titles are read in the background while the player types.
+    fn open_search(&mut self, text: &str) {
+        let wall = self.wall();
+        self.search.forget();
+        self.search.read(wall.iter().flat_map(|&at| &self.shelves[at].1.carts));
+        let hint = Some(crate::search::HINT);
+        let layout = slot_ui::Layout::General;
+        self.open_keyboard(crate::search::TITLE, hint, KeyboardFor::Search, layout, text);
+    }
+
+    fn search_typed(&mut self, text: String) {
+        if text.trim().is_empty() {
+            return;
+        }
+        let wall = self.wall();
+        self.search.ask(wall.iter().flat_map(|&at| &self.shelves[at].1.carts), text);
+    }
+
+    /// Takes what the search found, unless the player typed on or left since, or the wall is
+    /// no longer the one it was found on.
+    fn poll_search(&mut self) {
+        let Some(answer) = self.search.answer() else {
+            return;
+        };
+        let typed = match &self.keyboard {
+            Some((kb, KeyboardFor::Search)) => kb.text().to_string(),
+            _ => return,
+        };
+        if typed != answer.text {
+            return;
+        }
+        let wall = self.wall();
+        let now = crate::search_finder::mark(wall.iter().flat_map(|&at| &self.shelves[at].1.carts));
+        if answer.mark != now {
+            return self.search_typed(typed);
+        }
+        if let [only] = &answer.games[..] {
+            self.keyboard = None;
+            return self.show_found(only.platform, &only.stem);
+        }
+        if answer.games.is_empty() {
+            if let Some((kb, _)) = &mut self.keyboard {
+                kb.refuse_for_now(crate::search::NOTHING);
+            }
+            return;
+        }
+        self.search.open(answer.text, answer.games);
+        self.keyboard = None;
+    }
+
+    /// Opens the shelf on a found game, without starting it. One gone since is refused.
+    fn show_found(&mut self, platform: Platform, stem: &str) {
+        let Some((at, i)) = self.search_seat(platform, stem) else {
+            return self.refuse();
+        };
+        self.search.close();
+        self.held_dir = None;
+        self.phase = Phase::Shelf;
+        self.land_on(at);
+        self.shelf_mut().select(i);
+        self.note_shelf();
+    }
+
+    fn search_input(&mut self, action: Action) {
+        use crate::search::Step;
+        match action {
+            Action::GbaDown(Btn::Up) => self.search.step(Step::Up),
+            Action::GbaDown(Btn::Down) => self.search.step(Step::Down),
+            Action::GbaDown(Btn::L1) => self.search.step(Step::PageUp),
+            Action::GbaDown(Btn::R1) => self.search.step(Step::PageDown),
+            Action::GbaDown(Btn::A) => {
+                if let Some(game) = self.search.chosen() {
+                    self.show_found(game.platform, &game.stem);
+                }
+            }
+            Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                let text = self.search.close();
+                self.open_search(&text);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn search(&self) -> &crate::search::Search {
+        &self.search
+    }
+
+    pub fn set_search_faces(&mut self, faces: crate::search::Faces) {
+        self.search.set_faces(faces);
     }
 
     fn auto_list_input(&mut self, action: Action) {
@@ -7334,6 +7479,7 @@ impl App {
             }
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::AutoCollections => self.auto.open(),
+            QuickRow::Search => self.open_search(""),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -7897,6 +8043,7 @@ impl App {
             | QuickRow::Stretch
             | QuickRow::Bezel
             | QuickRow::General
+            | QuickRow::Search
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -8351,6 +8498,10 @@ impl App {
         if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::AutoCollections }) {
             self.auto.close();
         }
+        match self.phase {
+            Phase::Shelf | Phase::QuickMenu { .. } => {}
+            _ => self.search.rest(),
+        }
         self.clock += dt as f64 * 1000.0;
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
@@ -8367,6 +8518,7 @@ impl App {
         self.poll_ble();
         self.keep_ble_warm();
         self.poll_invites();
+        self.poll_search();
         self.sync_prejoin();
         self.settle_switch();
         self.sync_bottom_backlight();
@@ -8736,6 +8888,7 @@ impl App {
         self.take_update_events();
         self.take_sync_events();
         self.play_hold();
+        self.draw_hold();
         self.repeat_held_dir();
         self.take_shot_list();
         if self.radio_bye.is_some_and(|at| self.now() >= at) {
@@ -9090,8 +9243,8 @@ impl App {
         };
         self.held_saves
             .forget_resume(self.platform, self.core, stem, &self.card_writes);
-        let ring = StateRing::new(root, self.platform, self.core, stem);
-        match ring.retire_resume(&format_stamp(self.wall_secs())) {
+        let stamp = format_stamp(self.wall_secs());
+        match self.held_saves.retire_resume(root, self.platform, self.core, stem, &stamp) {
             Ok(Some(to)) => eprintln!(
                 "slot: resume: {} refused this state, moved it to {}",
                 self.core.as_str(),
@@ -9643,6 +9796,20 @@ impl App {
             Phase::QuickMenu { row: QuickRow::AutoCollections } if self.auto.list_open() => {
                 let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
                 self.auto.draw(self.canvas(), pointer, self.menu_ground(), out);
+                if !self.two_panels {
+                    slot_ui::draw_corners(
+                        self.canvas(),
+                        self.gauge(),
+                        self.hud_bolt,
+                        self.shelf_clock,
+                        out,
+                    );
+                }
+            }
+            Phase::QuickMenu { row: QuickRow::Search } if self.search.list_open() => {
+                let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
+                let shake = self.shake_when(true, self.now());
+                self.search.draw(self.canvas(), pointer, self.menu_ground(), shake, out);
                 if !self.two_panels {
                     slot_ui::draw_corners(
                         self.canvas(),
@@ -10225,6 +10392,13 @@ impl App {
             if let Some([back, tick]) = self.auto.legends(self.light()) {
                 self.draw_side_legend(back, false, y, out);
                 self.draw_side_legend(tick, true, y, out);
+            }
+            return;
+        }
+        if row == QuickRow::Search && self.search.list_open() {
+            if let Some([back, show]) = self.search.legends(self.light()) {
+                self.draw_side_legend(back, false, y, out);
+                self.draw_side_legend(show, true, y, out);
             }
             return;
         }
@@ -10923,6 +11097,8 @@ impl App {
         if !self.on_shelf()
             || self.kid_locked()
             || crate::save_choice::store::load(&root).is_empty()
+            // The notes of another card are not for the games of this one.
+            || self.held_saves.card_in().is_err()
         {
             return None;
         }
@@ -10959,7 +11135,12 @@ impl App {
             Action::GbaDown(Btn::Down) => question.point(Pick::Mine),
             Action::GbaDown(Btn::B) => self.save_question = None,
             Action::GbaDown(Btn::A) => {
-                if let Some(Err(e)) = self.root.as_ref().map(|root| question.answer(root)) {
+                let Some(root) = &self.root else {
+                    return;
+                };
+                // Asked about one card, answered on another: that one is left alone.
+                let answered = self.held_saves.card_in().and_then(|()| question.answer(root));
+                if let Err(e) = answered {
                     self.save_not_changed(&e);
                 }
             }
@@ -11016,10 +11197,15 @@ impl App {
         if self.launch_notice.is_some() {
             // A held A asks once: the game is not asked for again at every frame.
             self.play_held = None;
+            self.draw_held = None;
             self.hud.notify(self.now());
             return self.refuse();
         }
         self.hud.hush_notice();
+        // The cart goes in from where it stands, and comes back there.
+        if self.shelf().gliding() {
+            self.shelf_mut().select(at);
+        }
         // A PSP game goes in as any other, then is handed to PPSSPP once it is seated; a PC
         // game to its own launcher, the same way.
         let outside = match platform {
@@ -11034,6 +11220,7 @@ impl App {
             crate::boot_time::ms()
         );
         self.play_held = None;
+        self.draw_held = None;
         self.refusal = None;
         self.refused_from = None;
         self.sunlight_manual = None;
@@ -11182,6 +11369,70 @@ impl App {
         }
     }
 
+    /// B is taken by the player's own binding, alone or in a two-button shortcut: the same rule
+    /// as `Gestures::starts_a_chord`. After SELECT, MENU or START it is not, B alone stays free.
+    /// Read in the parent's whole table: kid mode takes actions away, and the gestures no longer
+    /// keep B back for them, but B stays what the parent made it and does nothing.
+    fn b_has_an_action(&self) -> bool {
+        use slot_input::Mod;
+        let table = crate::input::Table::new(&self.controls, &self.shortcuts, &self.carousel);
+        table.entries().iter().any(|e| {
+            e.contexts.has(slot_input::Context::Shelf)
+                && match e.chord.modifier {
+                    None => e.chord.button == Btn::B,
+                    Some(Mod::Button(Btn::B)) => true,
+                    Some(Mod::Button(first)) => e.chord.button == Btn::B && first != Btn::Start,
+                    Some(Mod::Select | Mod::Menu) => false,
+                }
+        })
+    }
+
+    pub(crate) fn drop_draw_hold(&mut self) {
+        self.draw_held = None;
+    }
+
+    fn draw_hold(&mut self) {
+        let now = self.now();
+        let Some(held) = &mut self.draw_held else {
+            return;
+        };
+        let at = *held.get_or_insert(now);
+        let bare = self.idle_on_shelf()
+            && self.invite.is_none()
+            && self.input_context() == slot_input::Context::Shelf;
+        if !bare {
+            self.draw_held = None;
+            return;
+        }
+        if now.saturating_sub(at) >= PLAY_HOLD_MS {
+            self.draw_held = None;
+            self.draw_a_game();
+        }
+    }
+
+    /// Glides to a game of this shelf drawn at random. A starts it, as any other.
+    fn draw_a_game(&mut self) {
+        let shelf = self.shelf();
+        if shelf.carts.is_empty() {
+            return;
+        }
+        let drawn = crate::shelf_draw::draw(
+            (0..shelf.carts.len()).collect(),
+            shelf.index,
+            u64::from_le_bytes(crate::sync::proto::random()),
+            |i| shelf.carts[i].rom.exists(),
+        );
+        let Some(to) = drawn else {
+            return self.refuse();
+        };
+        self.held_dir = None;
+        self.shelf_mut().glide_to(to);
+        // A letter or a shelf's name still up is not about this game.
+        self.slot_letter = None;
+        self.shelf_named = None;
+        self.name_pending = false;
+    }
+
     fn eject(&mut self) {
         self.outside_at = None;
         self.shot_wanted = false;
@@ -11288,6 +11539,7 @@ impl App {
         self.close_game_menu();
         self.core_picker = None;
         self.keyboard = None;
+        self.search.rest();
         self.forget_prompt = false;
         self.leave_save_question();
         self.shot_wanted = false;
@@ -11396,6 +11648,7 @@ impl App {
         self.core_picker = Some(picker);
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
     }
 
     fn core_faces_ready(&self) -> bool {
@@ -11570,6 +11823,7 @@ impl App {
             self.studio_shuffled = f64::NEG_INFINITY;
             self.shelf_mut().release_hold();
             self.play_held = None;
+            self.draw_held = None;
             self.studio_fetched = false;
             self.studio_applied = false;
             if wifi {
@@ -13907,6 +14161,7 @@ impl App {
         }
         self.persist();
         crate::server::saves_held(&root, !self.held_saves.is_empty());
+        crate::server::forget_followed(&root);
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
 
@@ -13963,6 +14218,7 @@ impl App {
                 self.restock_recents();
                 self.restock_favorites();
                 self.restock_all_games();
+                self.install_auto();
             }
         }
         if self.powering_off {
@@ -14017,15 +14273,35 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
+        crate::server::follow_lists(root, &mut self.state);
+        // Not persist: it would put back the game in the slot as it was before the page.
+        let [recents, favorites, finished] = self.state.write_refused_lists(root);
         let disk = read_slot_state(root);
-        self.state.recents = disk.recents;
-        self.state.favorites = disk.favorites;
-        self.state.unread.recents = disk.unread.recents;
-        self.state.unread.favorites = disk.unread.favorites;
-        self.state.known.favorites = disk.known.favorites;
+        if recents {
+            self.state.recents = disk.recents;
+            self.state.unread.recents = disk.unread.recents;
+            self.state.known.recents = disk.known.recents;
+        }
+        if favorites {
+            self.state.favorites = disk.favorites;
+            self.state.unread.favorites = disk.unread.favorites;
+            self.state.known.favorites = disk.known.favorites;
+        }
+        if finished {
+            self.state.finished = disk.finished;
+            self.state.unread.finished = disk.unread.finished;
+            self.state.known.finished = disk.known.finished;
+        }
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;
+        // One that does not read leaves what memory holds.
+        if let Some(visibility) = slot_store::Visibility::reload(root) {
+            self.visibility = visibility;
+        }
+        if let Some(screens) = GameScreens::reload(root) {
+            self.game_screens = screens;
+        }
         self.mark_hearts();
     }
 
@@ -14343,6 +14619,7 @@ impl App {
         self.romm_unsaved = false;
         self.shelf_mut().release_hold();
         self.play_held = None;
+        self.draw_held = None;
         self.set_update(Some(UpdateState::Notice(NetNotice::RommNotSaved)));
     }
 
@@ -14465,6 +14742,7 @@ impl App {
             return false;
         };
         self.play_held = None;
+        self.draw_held = None;
         self.unwrap_scene = self.unwrap_tex.map(|_| UnwrapScene::new(self.now()));
         self.phase = Phase::Unwrap { stem };
         true
@@ -14729,6 +15007,7 @@ impl App {
                 slot_ui::Layout::General,
                 "",
             ),
+            KeyboardFor::Search => self.search_typed(text),
             KeyboardFor::RommServer => {
                 self.romm.server = text.trim().to_string();
                 self.keyboard = None;
@@ -17714,3 +17993,7 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
         Language::English => slot_ui::i18n::Lang::En,
     }
 }
+
+#[cfg(test)]
+#[path = "search_wall_checks.rs"]
+mod search_wall_checks;

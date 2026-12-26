@@ -3,6 +3,9 @@ mod carts;
 mod copies;
 mod diagnostic;
 mod files;
+mod follow;
+mod followed;
+mod game_settings;
 mod games;
 mod gate;
 mod http;
@@ -11,6 +14,7 @@ mod overwrite;
 mod paths;
 mod ports;
 mod refs;
+mod reserved;
 mod session;
 pub(crate) mod space;
 mod states;
@@ -31,6 +35,7 @@ pub use transfer::TEMP_DIR as UPLOADS_DIR;
 #[cfg(test)]
 pub(crate) use bag::{mark_applied, CONFIG_FILES as BAG_CONFIG_FILES};
 pub(crate) use bag::{applied, clear_applied, keep_card_keys, saves_held};
+pub(crate) use followed::{follow as follow_lists, forget as forget_followed};
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};

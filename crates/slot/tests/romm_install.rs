@@ -459,12 +459,79 @@ fn a_folder_that_does_not_read_is_not_taken_for_an_empty_one() {
     assert!(api.asked.lock().unwrap().is_empty());
 }
 
+/// The save opens, and is not among the first 4096 names of its folder, which Windows lists in
+/// order: nobody can tell whose it is.
+#[cfg(windows)]
+#[test]
+fn a_save_nobody_can_tell_the_owner_of_stops_the_install() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let saves = d.path().join("Saves/GBA");
+    for i in 0..4096 {
+        std::fs::File::create(saves.join(format!("a{i}"))).unwrap();
+    }
+    std::fs::write(saves.join("Game.sav"), b"mine").unwrap();
+    let plain = Fake::new("gba", "Game.gba", b"rom".to_vec());
+    let zipped = Fake::new("gba", "Pack.zip", zip_of(&[("Game.gba", b"rom")]));
+    for api in [&plain, &zipped] {
+        let reason = failed_with(run(d.path(), api));
+        assert_eq!(reason, "Too many files in one folder");
+        assert!(!d.path().join("Games/GBA/Game.gba").exists());
+    }
+    assert!(plain.asked.lock().unwrap().is_empty());
+    assert!(temps_empty(d.path()));
+
+    // Listed under its name, it is what this very game left.
+    std::fs::remove_file(saves.join("a0")).unwrap();
+    let done = run(d.path(), &zipped).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+    assert_eq!(std::fs::read(saves.join("Game.sav")).unwrap(), b"mine");
+}
+
+/// A small sigma has two forms and one capital: the states are those of this very game.
+#[test]
+fn a_game_left_with_its_states_in_other_letters_installs_again() {
+    let d = tempdir().unwrap();
+    slot::root::ensure(d.path());
+    let states = d.path().join("States/GBA/mgba/δεσ");
+    std::fs::create_dir_all(&states).unwrap();
+    let done = run(d.path(), &Fake::new("gba", "δεΣ.gba", b"rom".to_vec())).unwrap();
+    assert_eq!(done.outcome, Outcome::Done);
+    assert!(states.is_dir());
+}
+
+/// Capitals would make one name of each pair; the card keeps two.
+#[test]
+fn a_game_told_apart_by_one_letter_is_installed() {
+    for (mine, theirs) in [
+        ("Die Straße", "Die Strasse"),
+        ("Die Strasse", "Die Straße"),
+        ("Kapı", "Kapi"),
+        ("Kapi", "Kapı"),
+    ] {
+        let d = tempdir().unwrap();
+        slot::root::ensure(d.path());
+        let games = d.path().join("Games/GBA");
+        std::fs::write(games.join(format!("{mine}.gba")), b"mine").unwrap();
+        std::fs::write(d.path().join(format!("Saves/GBA/{mine}.sav")), b"mine").unwrap();
+        let api = Fake::new("gba", &format!("{theirs}.gba"), b"theirs".to_vec());
+        let done = run(d.path(), &api).unwrap();
+        assert_eq!(done.outcome, Outcome::Done, "{theirs}");
+        let read = |name: &str| std::fs::read(games.join(format!("{name}.gba"))).unwrap();
+        assert_eq!(
+            (read(mine), read(theirs)),
+            (b"mine".to_vec(), b"theirs".to_vec())
+        );
+    }
+}
+
 /// Saves and states go by the name with no extension.
 #[test]
 fn a_game_whose_saves_would_be_those_of_another_is_not_installed() {
     for (slug, mine, theirs) in [
         ("snes", "Games/SNES/Zelda.sfc", "zelda.smc"),
         ("psx", "Games/PS1/Game.chd", "Game.pbp"),
+        ("psx", "Games/PS1/δεσ.chd", "δεΣ.pbp"),
         ("nes", "Games/NES/Game Bros..nes", "Game Bros.nes"),
     ] {
         let d = tempdir().unwrap();
@@ -681,6 +748,7 @@ fn write_error_fails_at_once_with_no_retry() {
 fn errors_map_to_stops() {
     for (err, want) in [
         (ApiError::Offline, Stopped::Offline),
+        (ApiError::Dropped, Stopped::Dropped),
         (ApiError::Server(502), Stopped::Transient),
         (ApiError::Truncated, Stopped::Transient),
         (ApiError::NotFound, Stopped::Lost(ApiError::NotFound)),
@@ -809,8 +877,11 @@ fn each_platform_has_its_own_biggest_game() {
             let mut api = Fake::new(slug, name, b"rom".to_vec());
             api.announced = Some(len);
             let out = run(d.path(), &api).unwrap();
-            assert_eq!(out.outcome == Outcome::Done, fits, "{slug} {len}");
-            assert_eq!(out.too_big(), !fits, "{slug} {len}");
+            let want = match fits {
+                true => Outcome::Done,
+                false => Outcome::Failed("Game is too big".into()),
+            };
+            assert_eq!(out.outcome, want, "{slug} {len}");
         }
     }
 }

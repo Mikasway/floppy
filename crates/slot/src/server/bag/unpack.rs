@@ -11,12 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use slot_store::{
     atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
-    scan_platform, write_slot_state, Core, FsWatch, Platform, Recent, SlotState, StateRing,
-    RECENTS_MAX,
+    scan_platform, write_slot_state, Core, FsWatch, KidMode, Platform, Recent, SlotState,
+    StateRing, RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE};
+use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, STATE, VISIBILITY};
 use super::{drop_file, go_on, Fault, DIR};
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, WEB};
@@ -31,7 +31,10 @@ pub const READ: &str = "read";
 /// What the card may spend on a file beside its bytes: its last cluster, and its copy's folders.
 const SPARE: u64 = 128 * 1024;
 /// Written in one go of a game, whose files belong together. More would keep the power waiting.
+/// One new to a card that keeps its own saves is written in one go however many it has.
 const TOGETHER: usize = 256;
+
+type GameKey = (String, String, bool);
 
 /// A game as the page names it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,9 +63,16 @@ impl Game {
     }
 
     /// The same for all the files of one game: to a card, two names that differ by case are one.
-    fn key(&self) -> (String, String, bool) {
+    fn key(&self) -> GameKey {
         let (name, platform) = (self.name.to_lowercase(), self.platform.to_lowercase());
         (name, platform, self.restorable)
+    }
+
+    /// Whether its save, at `path`, has the name of a game this card lacks. A folder of saves does
+    /// not say which game it is of. A console this Floppy does not know shows no game.
+    fn orphan(&self, path: &str, pages: &mut Pages) -> bool {
+        let named = path.split('/').count() == 3 && self.platform != Platform::Port.dir_name();
+        named && !pages.has(self)
     }
 
     /// As the page is told of it: `copied` when a save of its own was, or will be.
@@ -106,25 +116,35 @@ pub struct Preview {
     pub saves_new: usize,
     pub saves_same: usize,
     pub saves_replaced: Vec<Game>,
+    /// Those the card keeps its own save of, when asked to: the bag has another.
+    pub saves_kept: Vec<Game>,
+    /// Those of the new and the replaced whose game is not on the card.
+    pub saves_without_game: usize,
     /// Lines added to each of [`LISTS`].
     pub lists_added: [usize; 3],
     /// Those of the bag that a full list has no room for.
     pub lists_left: [usize; 3],
     pub settings_replaced: usize,
     pub ignored: usize,
+    /// The hidden games of the bag, left out: the kid mode of the card keeps its own.
+    pub hidden_kept: usize,
 }
 
 impl Preview {
     pub fn json(&self) -> Value {
         let lists = |[favorites, finished, recents]: [usize; 3]| json!({ "favorites": favorites, "finished": finished, "recents": recents });
+        let games = |games: &[Game]| games.iter().map(Game::json).collect::<Vec<_>>();
         json!({
             "saves_new": self.saves_new,
             "saves_same": self.saves_same,
-            "saves_replaced": self.saves_replaced.iter().map(Game::json).collect::<Vec<_>>(),
+            "saves_replaced": games(&self.saves_replaced),
+            "saves_kept": games(&self.saves_kept),
+            "saves_without_game": self.saves_without_game,
             "lists_added": lists(self.lists_added),
             "lists_left": lists(self.lists_left),
             "settings_replaced": self.settings_replaced,
             "ignored": self.ignored,
+            "hidden_kept": self.hidden_kept,
         })
     }
 }
@@ -195,11 +215,27 @@ impl Step<'_> {
     }
 }
 
+/// The saves of a bag, each with its path as [`known_as`] has it.
+type Saves<'a> = Vec<(&'a Item, String)>;
+
 struct Plan<'a> {
     steps: Vec<Step<'a>>,
     changes: Preview,
     /// Bytes the card needs for the new files and the copies of the old.
     need: u64,
+    /// How many of them are for the games it has another save of.
+    replacing: u64,
+    saves: Saves<'a>,
+    /// The games that are new to a card that keeps its own saves: each is looked at again when it
+    /// is written. `None` when the bag's take their place.
+    keep: Option<BTreeMap<GameKey, Newcomer<'a>>>,
+}
+
+#[derive(Default)]
+struct Newcomer<'a> {
+    /// All its files in the bag, those the card has already too.
+    items: Vec<&'a Item>,
+    orphan: bool,
 }
 
 /// What the bag would change, and the room that takes.
@@ -210,6 +246,16 @@ pub fn preview(
     stop: &AtomicBool,
 ) -> Result<(Preview, u64), Fault> {
     plan(root, zip, bag, stop).map(|plan| (plan.changes, plan.need))
+}
+
+/// The same, and how much of that room is for the saves that take the place of the card's.
+pub fn preview_both(
+    root: &Path,
+    zip: &Path,
+    bag: &Checked,
+    stop: &AtomicBool,
+) -> Result<(Preview, u64, u64), Fault> {
+    plan(root, zip, bag, stop).map(|plan| (plan.changes, plan.need, plan.replacing))
 }
 
 pub fn apply(root: &Path, zip: &Path, bag: &Checked, stop: &AtomicBool) -> Result<Done, Stopped> {
@@ -226,7 +272,7 @@ pub fn apply(root: &Path, zip: &Path, bag: &Checked, stop: &AtomicBool) -> Resul
 fn carry_out(
     root: &Path,
     zip: &Path,
-    plan: Plan,
+    mut plan: Plan,
     mut closing: impl FnMut() -> bool,
 ) -> Result<Done, Stopped> {
     let stopped = |files, at, why: Fault| Stopped {
@@ -249,7 +295,11 @@ fn carry_out(
     while let Some(first) = steps.first() {
         let at = first.game();
         // A game of several files is all of one card or all of the other.
-        let most = if at.is_some() { TOGETHER } else { 1 };
+        let most = match at.is_some() {
+            true if plan.keep.is_some() => usize::MAX,
+            true => TOGETHER,
+            false => 1,
+        };
         let key = at.as_ref().map(Game::key);
         let same = |s: &&Step| s.game().map(|g| g.key()) == key;
         let together = steps.iter().take(most).take_while(same);
@@ -263,13 +313,34 @@ fn carry_out(
                 ..stopped(files, told(at, false), Fault::closing())
             });
         }
-        let written = match first {
-            Step::Save { .. } => put_game(root, &mut archive, now),
-            Step::List { path, theirs } => put_list(root, path, theirs).map_err(Failed::from),
-            Step::Setting { item } => read(&mut archive, item)
+        let newcomer = plan
+            .keep
+            .as_ref()
+            .and_then(|games| games.get(key.as_ref()?));
+        let written = match (first, newcomer) {
+            (Step::Save { .. }, Some(game)) => {
+                match put_new_game(root, &mut archive, &plan.saves, &game.items, &mut closing) {
+                    Ok(Put::Written(n)) => Ok(n),
+                    Ok(put) => {
+                        let changes = &mut plan.changes;
+                        changes.saves_new -= 1;
+                        changes.saves_without_game -= usize::from(game.orphan);
+                        match put {
+                            Put::Kept => changes.saves_kept.extend(told(at, false)),
+                            _ => changes.saves_same += 1,
+                        }
+                        steps = rest;
+                        continue;
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            (Step::Save { .. }, None) => put_game(root, &mut archive, now),
+            (Step::List { path, theirs }, _) => put_list(root, path, theirs).map_err(Failed::from),
+            (Step::Setting { item }, _) => read(&mut archive, item)
                 .and_then(|bytes| put_setting(root, &item.path, &bytes))
                 .map_err(Failed::from),
-            Step::State(state) => put_state(root, state).map_err(Failed::from),
+            (Step::State(state), _) => put_state(root, state).map_err(Failed::from),
         };
         match written {
             Ok(n) => files += n,
@@ -287,9 +358,63 @@ fn carry_out(
     if files > 0 {
         card.written().map_err(|e| stopped(files, None, e.into()))?;
     }
+    plan.changes.saves_kept.sort();
     Ok(Done {
         changes: plan.changes,
         files,
+    })
+}
+
+/// What an item does to the card as it is now.
+struct Look {
+    /// Where it goes.
+    path: String,
+    change: Change,
+    /// The bytes to copy first.
+    size: u64,
+    /// The file it takes the place of.
+    old: Option<String>,
+    /// Whether a state the game resumes from goes aside.
+    resumes: bool,
+}
+
+impl Look {
+    /// What it does to the save of the game: setting its state aside is replacing something.
+    fn of_game(&self) -> Change {
+        if self.resumes {
+            Change::Replaced
+        } else {
+            self.change
+        }
+    }
+}
+
+fn look(root: &Path, item: &Item, path: &str, saves: &Saves) -> Result<Look, Fault> {
+    let unread = |e: io::Error| Fault::unread(path, &e);
+    let path = goes_to(root, path, saves);
+    // As the card has it: its other files are looked for by name.
+    let path = known_as(&stored(root, &path).map_err(unread)?);
+    let to = on_card(root, &path).map_err(unread)?;
+    let (mut change, mut size) = compare(&to, item).map_err(unread)?;
+    let mut old = (change == Change::Replaced).then(|| path.clone());
+    if let Some(srm) = hides(root, &path, change, item) {
+        let srm = known_as(&stored(root, &srm).map_err(unread)?);
+        let there = on_card(root, &srm).map_err(unread)?;
+        (change, size) = compare(&there, item).map_err(unread)?;
+        // Another `.srm` comes too: without its `.sav`, the game would read that one.
+        if change == Change::Same && brings(saves, &srm) {
+            change = Change::New;
+        }
+        old = Some(srm);
+    }
+    let resumes =
+        change != Change::Same && item.size > 0 && resumes(root, &path).map_err(unread)?;
+    Ok(Look {
+        path,
+        change,
+        size,
+        old,
+        resumes,
     })
 }
 
@@ -306,49 +431,65 @@ fn plan<'a>(
             ..Preview::default()
         },
         need: 0,
+        replacing: 0,
+        saves: Vec::new(),
+        keep: None,
     };
     let (saves, config): (Vec<&Item>, Vec<&Item>) =
         bag.items.iter().partition(|i| i.path.starts_with("Saves/"));
     // What becomes of each, and whether a save of it is copied.
-    let mut games: BTreeMap<_, (Game, Change, bool)> = BTreeMap::new();
-    let saves: Vec<(&Item, String)> = saves.iter().map(|i| (*i, known_as(&i.path))).collect();
+    let mut games: BTreeMap<GameKey, (Game, Change, bool)> = BTreeMap::new();
+    let mut whole: BTreeMap<GameKey, Newcomer> = BTreeMap::new();
+    let mut pages = Pages::of(root);
+    let mut steps = Vec::new();
+    let saves: Saves = saves.iter().map(|i| (*i, known_as(&i.path))).collect();
     for (item, path) in &saves {
         go_on(stop)?;
-        let unread = |e: io::Error| Fault::unread(path, &e);
-        let path = goes_to(root, path, &saves);
-        // As the card has it: its other files are looked for by name.
-        let path = known_as(&stored(root, &path).map_err(unread)?);
-        let to = on_card(root, &path).map_err(unread)?;
-        let (mut change, mut size) = compare(&to, item).map_err(unread)?;
-        let mut old = (change == Change::Replaced).then(|| path.clone());
-        if let Some(srm) = hides(root, &path, change, item) {
-            let srm = known_as(&stored(root, &srm).map_err(unread)?);
-            let there = on_card(root, &srm).map_err(unread)?;
-            (change, size) = compare(&there, item).map_err(unread)?;
-            // Another `.srm` comes too: without its `.sav`, the game would read that one.
-            if change == Change::Same && brings(&saves, &srm) {
-                change = Change::New;
-            }
-            old = Some(srm);
-        }
-        let written = change != Change::Same;
-        let resumes = written && item.size > 0 && resumes(root, &path).map_err(unread)?;
+        let seen = look(root, item, path, &saves)?;
+        let written = seen.change != Change::Same;
+        let (
+            seen,
+            Look {
+                path, size, old, ..
+            },
+        ) = (seen.of_game(), seen);
         if let Some(game) = Game::of(&path) {
-            let seen = if resumes { Change::Replaced } else { change };
             let copied = written && old.is_some();
+            let newcomer = whole.entry(game.key()).or_default();
+            newcomer.items.push(item);
+            newcomer.orphan |= game.orphan(&path, &mut pages);
             let (_, change, any) = games.entry(game.key()).or_insert((game, seen, copied));
             (*change, *any) = (seen.max(*change), copied || *any);
         }
         if written {
-            plan.need += item.size + size + SPARE;
-            plan.steps.push(Step::Save { item, path, old });
+            let need = item.size + size + SPARE;
+            steps.push((Step::Save { item, path, old }, need));
+        }
+    }
+    for (step, need) in steps {
+        let replaces = step
+            .game()
+            .is_some_and(|game| games[&game.key()].1 == Change::Replaced);
+        if replaces {
+            plan.replacing += need;
+        }
+        if !(replaces && bag.keep) {
+            plan.need += need;
+            plan.steps.push(step);
         }
     }
     // Stable: the files of a game stay in their order, and follow one another.
     plan.steps
         .sort_by_cached_key(|step| step.game().map(|game| game.key()));
-    let mut pages = Pages::of(root);
-    for (game, change, copied) in games.into_values() {
+    for (key, (game, change, copied)) in games {
+        if bag.keep && change == Change::Replaced {
+            let game = game.told(false, &mut pages);
+            plan.changes.saves_kept.push(game);
+            continue;
+        }
+        if change != Change::Same && whole[&key].orphan {
+            plan.changes.saves_without_game += 1;
+        }
         match change {
             Change::Same => plan.changes.saves_same += 1,
             Change::New => plan.changes.saves_new += 1,
@@ -359,6 +500,8 @@ fn plan<'a>(
         }
     }
     plan.changes.saves_replaced.sort();
+    plan.saves = saves;
+    plan.keep = bag.keep.then_some(whole);
     let theirs = lay_out(root, zip, &config)?;
     let theirs_known = known_slot_state(&theirs);
     let theirs = read_slot_state(&theirs);
@@ -400,6 +543,10 @@ fn plan<'a>(
         let (change, old) = on_card(root, &item.path)
             .and_then(|to| compare(&to, item))
             .map_err(|e| Fault::unread(&item.path, &e))?;
+        if change != Change::Same && item.path == VISIBILITY && kid_mode_on(root) {
+            plan.changes.hidden_kept += 1;
+            continue;
+        }
         if change != Change::Same {
             plan.steps.push(Step::Setting { item });
             plan.need += item.size + old + SPARE;
@@ -407,6 +554,14 @@ fn plan<'a>(
         }
     }
     Ok(plan)
+}
+
+/// Settings that do not read may have had it on.
+fn kid_mode_on(root: &Path) -> bool {
+    match known_slot_state(root) {
+        Some(state) => state.kid_mode != KidMode::Off,
+        None => root.join(STATE).exists(),
+    }
 }
 
 /// The settings that speak of one card or one console, not of the player: a bag leaves them.
@@ -425,6 +580,9 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     state.language_picked = card.language_picked;
     state.wifi_off = card.wifi_off;
     state.nickname = card.nickname.clone();
+    // Set on the console, and only there.
+    state.kid_mode = card.kid_mode;
+    state.kid_shelf = card.kid_shelf.clone();
 }
 
 fn keep_lists(state: &mut SlotState, card: &SlotState) {
@@ -432,6 +590,7 @@ fn keep_lists(state: &mut SlotState, card: &SlotState) {
     state.favorites = card.favorites.clone();
     state.finished = card.finished.clone();
     state.unread = card.unread;
+    state.known = card.known.clone();
 }
 
 /// The path with its folders and its ending as this Floppy spells them: a card takes `saves` for
@@ -477,7 +636,7 @@ fn stored(root: &Path, path: &str) -> io::Result<String> {
 }
 
 /// Whether the bag has something to put at `path`.
-fn brings(saves: &[(&Item, String)], path: &str) -> bool {
+fn brings(saves: &Saves, path: &str) -> bool {
     let path = path.to_lowercase();
     saves
         .iter()
@@ -527,7 +686,7 @@ fn hides(root: &Path, path: &str, change: Change, item: &Item) -> Option<String>
 
 /// Where the item goes. A `.sav` and a `.srm` are one save to the game, which looks at the second
 /// only without the first: a bag with the second alone would change nothing it reads.
-fn goes_to(root: &Path, path: &str, saves: &[(&Item, String)]) -> String {
+fn goes_to(root: &Path, path: &str, saves: &Saves) -> String {
     let sav = match path.strip_suffix(".srm") {
         Some(stem) if path.split('/').count() == 3 => format!("{stem}.sav"),
         _ => return path.to_owned(),
@@ -772,8 +931,60 @@ fn give_back(root: &Path, path: &str, to: &Path) -> io::Result<()> {
 /// Writes the files of one game, all of them or none. How many were.
 fn put_game(root: &Path, archive: &mut Archive, saves: &[Step]) -> Result<usize, Failed> {
     let _one = exclusive();
+    put_alone(root, archive, saves, &mut || false)
+}
+
+/// What became of a game new to the card, once there.
+enum Put {
+    Written(usize),
+    /// The very same save came meanwhile.
+    Same,
+    /// Another one did, or a state to resume.
+    Kept,
+}
+
+/// Writes a game to a card that keeps its own saves, from all it has in the bag: looked at and
+/// written under one lock, so that a save that came since the plan leaves all of it out, and one
+/// that comes meanwhile waits. Nothing is ever copied, as nothing is written over.
+fn put_new_game(
+    root: &Path,
+    archive: &mut Archive,
+    saves: &Saves,
+    items: &[&Item],
+    closing: &mut impl FnMut() -> bool,
+) -> Result<Put, Failed> {
+    let _one = exclusive();
+    let mut steps = Vec::new();
+    for item in items {
+        if closing() {
+            return Err(Fault::closing().into());
+        }
+        let seen = look(root, item, &known_as(&item.path), saves)?;
+        match seen.of_game() {
+            Change::Same => {}
+            Change::New => steps.push(Step::Save {
+                item,
+                path: seen.path,
+                old: None,
+            }),
+            Change::Replaced => return Ok(Put::Kept),
+        }
+    }
+    if steps.is_empty() {
+        return Ok(Put::Same);
+    }
+    put_alone(root, archive, &steps, closing).map(Put::Written)
+}
+
+/// The caller holds [`exclusive`].
+fn put_alone(
+    root: &Path,
+    archive: &mut Archive,
+    saves: &[Step],
+    closing: &mut impl FnMut() -> bool,
+) -> Result<usize, Failed> {
     let (mut kept, mut begun) = (Vec::new(), Begun::default());
-    if let Err(why) = write_game(root, archive, saves, &mut kept, &mut begun) {
+    if let Err(why) = write_game(root, archive, saves, closing, &mut kept, &mut begun) {
         let left = begun.undo(root);
         let copied = !kept.is_empty();
         return Err(Failed { why, left, copied });
@@ -791,6 +1002,7 @@ fn write_game(
     root: &Path,
     archive: &mut Archive,
     saves: &[Step],
+    closing: &mut impl FnMut() -> bool,
     kept: &mut Vec<String>,
     begun: &mut Begun,
 ) -> Result<(), Fault> {
@@ -812,6 +1024,9 @@ fn write_game(
         let Step::Save { item, path, old } = save else {
             continue;
         };
+        if closing() {
+            return Err(Fault::closing());
+        }
         let unread = |e: io::Error| Fault::unread(path, &e);
         let there = stored(root, path).map_err(unread)?;
         if item.size == 0 && size_there(&on_card(root, &there)?)?.is_some_and(|size| size > 0) {
@@ -824,6 +1039,9 @@ fn write_game(
         all.push((item, path, there, was));
     }
     for (item, path, there, was) in all {
+        if closing() {
+            return Err(Fault::closing());
+        }
         // Some cores keep the save in their states: resuming one would bring the old save back.
         if item.size > 0 {
             resumes(root, path).map_err(|e| Fault::unread(path, &e))?;
@@ -1241,6 +1459,21 @@ mod tests {
     }
 
     #[test]
+    fn a_list_changed_while_the_settings_are_put_stays_as_changed() {
+        const LIST: &str = "Config/finished.txt";
+        for (before, after) in [("gba/Alpha\n", ""), ("", "gba/Alpha\n")] {
+            let card = Card::new(&[(LIST, before.as_bytes())]);
+            // The bag's own lists are the other way round.
+            let theirs = Card::new(&[(LIST, after.as_bytes())]);
+            let mut state = read_slot_state(theirs.root());
+            keep_lists(&mut state, &read_slot_state(card.root()));
+            card.put(LIST, after.as_bytes());
+            write_slot_state(card.root(), &state).unwrap();
+            assert_eq!(card.has(LIST), after);
+        }
+    }
+
+    #[test]
     fn slot_state_brings_the_players_settings_and_leaves_the_cards() {
         let (mine, theirs) = mine_and_theirs();
         let card = Card::new(&[]);
@@ -1539,6 +1772,234 @@ mod tests {
         let steps = plan(card.root(), bag, &checked, &GO).unwrap();
         meanwhile();
         carry_out(card.root(), bag, steps, || false)
+    }
+
+    /// The same when the card keeps its own saves.
+    fn late_kept(card: &Card, bag: &Path, meanwhile: impl FnOnce()) -> Result<Done, Stopped> {
+        let mut checked = check(bag, &GO).unwrap();
+        checked.keep = true;
+        let steps = plan(card.root(), bag, &checked, &GO).unwrap();
+        assert_eq!(steps.changes.saves_new, 1);
+        meanwhile();
+        carry_out(card.root(), bag, steps, || false)
+    }
+
+    /// Nothing of the game was brought, and the answer says so.
+    fn left_as_it_was(card: &Card, done: Done, name: &str) {
+        let told = done.changes.json();
+        assert_eq!(done.files, 0, "{told}");
+        assert!(!card.root().join("Backups").exists(), "nothing to copy");
+        assert_eq!(
+            (&told["saves_new"], &told["saves_same"]),
+            (&json!(0), &json!(0))
+        );
+        assert_eq!(told["saves_without_game"], 0);
+        assert_eq!(told["saves_replaced"], json!([]));
+        assert_eq!(told["saves_kept"][0]["name"], name, "{told}");
+        assert_eq!(told["saves_kept"][0]["restorable"], false);
+    }
+
+    #[test]
+    fn a_save_that_came_since_the_plan_is_kept_when_asked() {
+        const SRM: &str = "Saves/GBA/Alpha.srm";
+        // Written over, hidden by a `.sav`, or hiding the `.srm` that comes.
+        for (theirs, came) in [(SAV, SAV), (SAV, SRM), (SRM, SAV), (SRM, SRM)] {
+            let card = Card::new(&[]);
+            let bag = bag(&[(theirs, b"old")]);
+            let done = late_kept(&card, &bag, || card.put(came, b"late")).unwrap();
+            assert_eq!(card.has(came), "late", "{theirs} {came}");
+            assert!(came == theirs || !card.root().join(theirs).exists());
+            left_as_it_was(&card, done, "Alpha");
+        }
+    }
+
+    #[test]
+    fn a_resume_state_that_came_since_the_plan_is_kept_when_asked() {
+        let card = Card::new(&[]);
+        let bag = bag(&[(SAV, b"old")]);
+        let done = late_kept(&card, &bag, || card.put(RESUME, b"late")).unwrap();
+        assert_eq!(card.has(RESUME), "late");
+        assert!(!card.root().join(SAV).exists());
+        left_as_it_was(&card, done, "Alpha");
+    }
+
+    #[test]
+    fn a_folder_of_saves_that_came_since_the_plan_is_kept_whole_when_asked() {
+        const PSP: &str = "Saves/PSP/SAVEDATA/ULUS1";
+        let (data, icon) = (format!("{PSP}/DATA.BIN"), format!("{PSP}/ICON0.PNG"));
+        let bag = bag(&[(&data, b"old"), (&icon, b"icon")]);
+        let card = Card::new(&[]);
+        let done = late_kept(&card, &bag, || card.put(&icon, b"late")).unwrap();
+        assert_eq!(
+            (card.has(&data), card.has(&icon)),
+            ("".into(), "late".into())
+        );
+        left_as_it_was(&card, done, "ULUS1");
+        // The file that was the same is no more: the folder is another save now.
+        let card = Card::new(&[(&data, b"old")]);
+        let done = late_kept(&card, &bag, || card.put(&data, b"late")).unwrap();
+        assert_eq!(
+            (card.has(&data), card.has(&icon)),
+            ("late".into(), "".into())
+        );
+        left_as_it_was(&card, done, "ULUS1");
+    }
+
+    #[test]
+    fn a_game_left_as_it_was_does_not_stop_the_next() {
+        let card = Card::new(&[("Config/favorites.txt", b"gba/Alpha\n")]);
+        let bag = bag(&[
+            (SAV, b"old"),
+            ("Saves/GBA/Beta.sav", b"beta"),
+            ("Config/favorites.txt", b"gba/Beta\n"),
+        ]);
+        let mut checked = check(&bag, &GO).unwrap();
+        checked.keep = true;
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        card.put(SAV, b"late");
+        let done = carry_out(card.root(), &bag, steps, || false).unwrap();
+        assert_eq!((card.has(SAV), done.files), ("late".into(), 2));
+        assert_eq!(card.has("Saves/GBA/Beta.sav"), "beta");
+        let told = done.changes.json();
+        assert_eq!(
+            (&told["saves_new"], &told["saves_without_game"]),
+            (&json!(1), &json!(1))
+        );
+    }
+
+    #[test]
+    fn the_same_save_that_came_since_the_plan_is_neither_copied_nor_kept_apart() {
+        let card = Card::new(&[]);
+        let bag = bag(&[(SAV, b"same")]);
+        let done = late_kept(&card, &bag, || card.put(SAV, b"same")).unwrap();
+        assert_eq!((card.has(SAV), done.files), ("same".into(), 0));
+        assert!(!card.root().join("Backups").exists());
+        assert_eq!((done.changes.saves_new, done.changes.saves_same), (0, 1));
+        assert_eq!(done.changes.saves_without_game, 0);
+    }
+
+    #[test]
+    fn a_game_of_very_many_files_is_brought_or_left_whole_when_asked() {
+        let names: Vec<String> = (0..300).map(|i| format!("Saves/PORTS/x/{i:03}")).collect();
+        let files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
+        let bag = bag(&files);
+        let card = Card::new(&[]);
+        let done = late_kept(&card, &bag, || ()).unwrap();
+        assert_eq!((done.files, done.changes.saves_new), (300, 1));
+        // The last of its files alone keeps out all the others.
+        let card = Card::new(&[]);
+        let done = late_kept(&card, &bag, || card.put(&names[299], b"late")).unwrap();
+        assert_eq!(card.has(&names[299]), "late");
+        assert!(!card.root().join(&names[0]).exists());
+        left_as_it_was(&card, done, "x");
+    }
+
+    /// The names of a game of so many files that a card without `keep` takes it in several goes.
+    fn very_many() -> Vec<String> {
+        (0..300).map(|i| format!("Saves/PORTS/x/{i:03}")).collect()
+    }
+
+    /// Brings [`very_many`] while another page puts `at`, once the first file is written. How many
+    /// files of the bag that page found there when its turn came.
+    fn one_comes_during(card: &Card, at: &str) -> (Result<Done, Stopped>, usize) {
+        let names = very_many();
+        let files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
+        let bag = bag(&files);
+        let mut checked = check(&bag, &GO).unwrap();
+        checked.keep = true;
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        let mut other = None;
+        let done = carry_out(card.root(), &bag, steps, || {
+            if other.is_none() && card.has(&names[0]) == "x" {
+                let (root, names, at) = (card.root().to_owned(), names.clone(), at.to_owned());
+                let (tell, told) = std::sync::mpsc::channel();
+                other = Some(std::thread::spawn(move || {
+                    let _one = exclusive();
+                    let there = names.iter().filter(|n| root.join(n).exists()).count();
+                    fs::write(root.join(at), b"late").unwrap();
+                    let _ = tell.send(());
+                    there
+                }));
+                // Time enough to come in, if it is let in.
+                let _ = told.recv_timeout(std::time::Duration::from_millis(500));
+            }
+            false
+        });
+        (done, other.unwrap().join().unwrap())
+    }
+
+    /// A file still to be written: the game was stopped at, and never finished.
+    #[test]
+    fn a_save_that_comes_during_its_game_waits_for_all_of_it_when_kept() {
+        let (card, late) = (Card::new(&[]), &very_many()[299]);
+        let (done, there) = one_comes_during(&card, late);
+        let done = done.unwrap();
+        assert_eq!((done.files, done.changes.saves_new, there), (300, 1, 300));
+        assert_eq!(card.has(late), "late");
+    }
+
+    /// A file already written: the rest went beside it, and nothing said so.
+    #[test]
+    fn a_save_put_over_one_just_brought_waits_for_the_whole_game_when_kept() {
+        let (card, late) = (Card::new(&[]), &very_many()[0]);
+        let (done, there) = one_comes_during(&card, late);
+        let done = done.unwrap();
+        assert_eq!((done.files, done.changes.saves_new, there), (300, 1, 300));
+        assert_eq!(card.has(late), "late");
+    }
+
+    /// The `.srm` the bag brings is no save of the card to the `.sav` that follows it.
+    #[test]
+    fn a_game_of_very_many_files_does_not_take_its_own_srm_for_the_cards() {
+        let more: Vec<String> = (0..298)
+            .map(|i| format!("Saves/GBA/Alpha.a{i:03}"))
+            .collect();
+        let mut files: Vec<(&str, &[u8])> = vec![("Saves/GBA/Alpha.SRM", b"srm")];
+        files.extend(more.iter().map(|n| (n.as_str(), &b"x"[..])));
+        files.push((SAV, b"sav"));
+        let card = Card::new(&[]);
+        let done = late_kept(&card, &bag(&files), || ()).unwrap();
+        assert_eq!((done.files, done.changes.saves_new), (300, 1));
+        assert_eq!(card.has(SAV), "sav");
+        assert!(!card.root().join("Backups").exists());
+    }
+
+    /// The power waits for one file, not for the game: what was written of it goes away.
+    #[test]
+    fn a_page_being_closed_takes_back_a_game_begun_when_kept() {
+        let names = very_many();
+        let files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"x"[..])).collect();
+        let bag = bag(&files);
+        let card = Card::new(&[]);
+        let mut checked = check(&bag, &GO).unwrap();
+        checked.keep = true;
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        let stopped = carry_out(card.root(), &bag, steps, || card.has(&names[9]) == "x");
+        let stopped = stopped.unwrap_err();
+        assert_eq!((stopped.files, stopped.mixed), (0, false));
+        assert_eq!(stopped.why.code, "closing");
+        assert!(names.iter().all(|n| !card.root().join(n).exists()));
+        // The same bag brings it whole.
+        assert_eq!(late_kept(&card, &bag, || ()).unwrap().files, 300);
+    }
+
+    /// The whole of it is looked at first: the power does not wait for that either.
+    #[test]
+    fn a_page_being_closed_stops_a_game_being_looked_at() {
+        let card = Card::new(&[]);
+        let bag = bag(&[("Saves/PORTS/x/a", b"a"), ("Saves/PORTS/x/b", b"b")]);
+        let mut checked = check(&bag, &GO).unwrap();
+        checked.keep = true;
+        let steps = plan(card.root(), &bag, &checked, &GO).unwrap();
+        let mut asked = 0;
+        let stopped = carry_out(card.root(), &bag, steps, || {
+            asked += 1;
+            asked > 2
+        });
+        let stopped = stopped.unwrap_err();
+        assert_eq!((stopped.files, stopped.mixed), (0, false));
+        assert_eq!(stopped.why.code, "closing");
+        assert!(!card.root().join("Saves/PORTS").exists());
     }
 
     /// A card gives long names a short one too, that it answers to and does not list.

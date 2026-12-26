@@ -191,10 +191,11 @@ pub enum QuickRow {
     RaSignIn,
     RaSignOut,
     AutoCollections,
+    Search,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 176 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 177 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -373,9 +374,11 @@ impl QuickRow {
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
         QuickRow::AutoCollections,
+        QuickRow::Search,
     ];
 
-    pub const MAIN: [QuickRow; 6] = [
+    pub const MAIN: [QuickRow; 7] = [
+        QuickRow::Search,
         QuickRow::General,
         QuickRow::Game,
         QuickRow::Controls,
@@ -931,6 +934,7 @@ impl QuickRow {
             QuickRow::Achievements => "Achievements",
             QuickRow::Settings => "Settings",
             QuickRow::ExitGame => "Exit Game",
+            QuickRow::Search => "Search",
             QuickRow::General => "Shelf",
             QuickRow::System => "System",
             QuickRow::BatteryDisplay => "Battery Display",
@@ -1089,6 +1093,7 @@ impl QuickRow {
                 | QuickRow::PlayScreenThisGame
                 | QuickRow::RestoreGameScreen
                 | QuickRow::PlayGameplay
+                | QuickRow::Search
                 | QuickRow::General
                 | QuickRow::System
                 | QuickRow::Controls
@@ -2446,9 +2451,11 @@ pub fn legend_y(canvas: Canvas) -> f32 {
 }
 
 fn visible(canvas: Canvas, page: &[QuickRow]) -> usize {
-    match page == QuickRow::PLAY_SCREEN {
-        true => PANEL_VISIBLE,
-        false => visible_rows(canvas),
+    match page {
+        _ if page == QuickRow::PLAY_SCREEN => PANEL_VISIBLE,
+        // The first page shows whole: its rows have no value, so the status leaves them room.
+        _ if page == QuickRow::MAIN => visible_rows(canvas).max(page.len()),
+        _ => visible_rows(canvas),
     }
 }
 

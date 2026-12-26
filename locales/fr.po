@@ -483,6 +483,9 @@ msgstr "Plein écran"
 msgid "Game Reset"
 msgstr "Jeu redémarré"
 
+msgid "Game title"
+msgstr "Titre du jeu"
+
 msgid "Game Titles"
 msgstr "Titres des jeux"
 
@@ -905,6 +908,9 @@ msgstr "Captures"
 
 msgid "Scroll"
 msgstr "Défiler"
+
+msgid "Search"
+msgstr "Rechercher"
 
 msgid "See-Through"
 msgstr "Transparent"
@@ -1613,6 +1619,15 @@ msgstr "lecture seule"
 
 msgid "card error"
 msgstr "erreur carte"
+
+msgid "card removed"
+msgstr "carte retirée"
+
+msgid "wrong card"
+msgstr "pas sa carte"
+
+msgid "last moment lost"
+msgstr "dernier moment perdu"
 
 msgid "A file is missing"
 msgstr "Il manque un fichier"

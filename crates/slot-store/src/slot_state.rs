@@ -492,7 +492,7 @@ impl Known {
         Known(Arc::new(Mutex::new(Some(list.to_vec()))))
     }
 
-    fn list(&self) -> MutexGuard<'_, Option<Vec<Recent>>> {
+    pub(crate) fn list(&self) -> MutexGuard<'_, Option<Vec<Recent>>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -506,10 +506,11 @@ impl PartialEq for Known {
 
 impl Eq for Known {}
 
-/// What tells the player's changes from those of a sync, that writes these two lists on the card
-/// under a running shelf. Goes with the lists it speaks of, as [`UnreadLists`] does.
+/// What tells the player's changes from those of a sync or of the page, that write these lists on
+/// the card under a running shelf. Goes with the lists it speaks of, as [`UnreadLists`] does.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct KnownLists {
+    pub recents: Known,
     pub favorites: Known,
     pub finished: Known,
 }
@@ -962,6 +963,7 @@ fn with_lists(root: &Path, mut s: SlotState) -> SlotState {
         false => Known::of(list),
     };
     s.known = KnownLists {
+        recents: known(&s.recents, s.unread.recents),
         favorites: known(&s.favorites, s.unread.favorites),
         finished: known(&s.finished, s.unread.finished),
     };
@@ -1055,6 +1057,12 @@ fn joined(had: &[Recent], mine: &[Recent], card: &[Recent]) -> Vec<Recent> {
     stays.chain(came).cloned().collect()
 }
 
+fn list_text(list: &[Recent]) -> String {
+    list.iter()
+        .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
+        .collect()
+}
+
 /// The list, with what a sync changed on the card since it was `known`.
 fn write_list(
     root: &Path,
@@ -1066,13 +1074,26 @@ fn write_list(
     let _one = SlotState::hold_lists();
     let path = list_path(root, name);
     let mut list = mine.to_vec();
+    if name == RECENTS_FILE {
+        keep_recents(&mut list);
+    }
     let old = list_bytes(&path);
+    let mut had = known.list();
+    // A list never read is known all the same once it was written.
+    let joins = !unread || had.is_some();
     let on_card = match &old {
-        Ok(Some(bytes)) if !unread => Some(bytes.as_slice()),
+        Ok(Some(bytes)) if joins => Some(bytes.as_slice()),
         // Gone from the card is not emptied by a sync: the one in memory is all that is left.
         _ => None,
     };
-    let mut had = known.list();
+    // What memory has, not what is written: a line a sync brought is still to be read here, and
+    // must not look taken off by the player at the next write.
+    let now_known = (unread || had.is_some()).then(|| mine.to_vec());
+    // The card has it already: nothing to join, however long it is.
+    if matches!(&old, Ok(Some(bytes)) if *bytes == list_text(&list).as_bytes()) {
+        *had = now_known;
+        return Ok(());
+    }
     if let (Some(bytes), Some(had)) = (on_card, had.as_deref()) {
         let mut card = Vec::new();
         add_lines(&mut card, bytes);
@@ -1082,24 +1103,20 @@ fn write_list(
     let old = match old {
         Ok(old) => Some(old.unwrap_or_default()),
         // Nothing to say, and what is there is not known.
-        Err(_) if unread && list.is_empty() => return Ok(()),
+        Err(_) if unread && list.is_empty() && had.as_ref().is_none_or(Vec::is_empty) => {
+            return Ok(());
+        }
         Err(e) if unread => return Err(e),
         // It was read whole before: the list in memory is the right one.
         Err(_) => None,
     };
-    if unread {
+    if !joins {
         add_lines(&mut list, old.as_deref().unwrap_or_default());
     }
     if name == RECENTS_FILE {
         keep_recents(&mut list);
     }
-    let text: String = list
-        .iter()
-        .map(|r| format!("{}/{}\n", platform_key(r.platform), r.stem))
-        .collect();
-    // What memory has, not what is written: a line a sync brought is still to be read here, and
-    // must not look taken off by the player at the next write.
-    let now_known = had.is_some().then(|| mine.to_vec());
+    let text = list_text(&list);
     if old.is_some_and(|old| old == text.as_bytes()) {
         *had = now_known;
         return Ok(());
@@ -1114,6 +1131,34 @@ fn write_list(
     atomic_write(&path, text.as_bytes())?;
     *had = now_known;
     Ok(())
+}
+
+impl SlotState {
+    /// Recents, Favorites and Finished written again where a change the card refused is still in
+    /// memory alone. Whether each is on the card now: one that is not must stay in memory, with
+    /// what it was `known`.
+    pub fn write_refused_lists(&self, root: &Path) -> [bool; 3] {
+        let (unread, known) = (self.unread, &self.known);
+        [
+            (RECENTS_FILE, &self.recents, unread.recents, &known.recents),
+            (FAVORITES_FILE, &self.favorites, unread.favorites, &known.favorites),
+            (FINISHED_FILE, &self.finished, unread.finished, &known.finished),
+        ]
+        .map(|(name, mine, unread, known)| {
+            let waits = match known.list().as_deref() {
+                Some(had) => had != mine.as_slice(),
+                None => unread && !mine.is_empty(),
+            };
+            if !waits {
+                return true;
+            }
+            let written = write_list(root, name, mine, unread, known);
+            if let Err(e) = &written {
+                eprintln!("slot: {name}: {e}");
+            }
+            written.is_ok()
+        })
+    }
 }
 
 pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
@@ -1253,7 +1298,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
             RECENTS_FILE,
             &s.recents,
             s.unread.recents,
-            &Known::default(),
+            &s.known.recents,
         ),
         write_list(
             root,

@@ -1,7 +1,7 @@
 //! The moving bag, as the page asks for it: out of one card, into another.
 
 use slot::server::{route_with, Measure, Server, Space, RESERVE};
-use slot_store::{read_slot_state, write_slot_state, Platform, SlotState};
+use slot_store::{read_slot_state, write_slot_state, KidMode, Platform, SlotState};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
@@ -160,6 +160,57 @@ fn a_bag_goes_from_one_card_to_another() {
     assert_eq!(again["lists_added"]["favorites"], 0);
 }
 
+/// A bag that sets `kid_mode` and hides Beta, unpacked on a card in `mine` that hides Alpha: the
+/// mode and its shelf, the hidden games, the volume the bag brought, then how many files it left out
+/// as unknown and as the hidden games of the bag.
+fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, String, u8, [u64; 2]) {
+    let (d, s) = card(&[("Config/visibility.txt", b"game=gba/Alpha\n")]);
+    match mine {
+        Some(kid_mode) => write_slot_state(d.path(), &SlotState { kid_mode, kid_shelf: "gba".into(), ..SlotState::default() }).unwrap(),
+        None => std::fs::write(d.path().join("Config/slot.state"), b"\xff").unwrap(),
+    }
+    let state = {
+        let from = tempfile::tempdir().unwrap();
+        std::fs::create_dir(from.path().join("Config")).unwrap();
+        let state = SlotState { kid_mode: theirs, volume: 12, ..SlotState::default() };
+        write_slot_state(from.path(), &state).unwrap();
+        std::fs::read(from.path().join("Config/slot.state")).unwrap()
+    };
+    let bag = zip_of(&[
+        MANIFEST,
+        ("Config/slot.state", &state),
+        ("Config/visibility.txt", b"game=gba/Beta\n"),
+        ("Config/series.txt", b"Finished Games\n"),
+    ]);
+    let (status, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(apply(&s, &seen).0, 200);
+    assert!(d.path().join("Config/series.txt").is_file(), "the rest comes");
+    let hidden = std::fs::read_to_string(d.path().join("Config/visibility.txt")).unwrap();
+    let state = read_slot_state(d.path());
+    let left = ["ignored", "hidden_kept"].map(|n| seen[n].as_u64().expect(n));
+    (state.kid_mode, state.kid_shelf, hidden, state.volume, left)
+}
+
+#[test]
+fn a_bag_leaves_kid_mode_and_what_it_hides() {
+    for mine in [KidMode::Shelves, KidMode::OneShelf] {
+        let (mode, shelf, hidden, volume, left) = unpacked_on(Some(mine), KidMode::Off);
+        assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (mine, "gba", "game=gba/Alpha\n", 12));
+        assert_eq!(left, [0, 1]);
+    }
+    // Off, the hidden games come with the bag, and the mode stays off.
+    let (mode, shelf, hidden, volume, left) = unpacked_on(Some(KidMode::Off), KidMode::Shelves);
+    assert_eq!((mode, shelf.as_str(), hidden.as_str(), volume), (KidMode::Off, "gba", "game=gba/Beta\n", 12));
+    assert_eq!(left, [0, 0]);
+}
+
+/// Whether the mode is on is not known.
+#[test]
+fn a_bag_leaves_the_hidden_games_when_the_settings_do_not_read() {
+    assert_eq!(unpacked_on(None, KidMode::Off).2, "game=gba/Alpha\n");
+}
+
 #[test]
 fn a_bag_with_secrets_put_in_by_hand_leaves_them_out() {
     let (d, s) = card(&[("Config/wifi.conf", b"mine")]);
@@ -266,6 +317,34 @@ fn a_bag_stopped_half_way_says_where() {
     );
     assert_eq!(v["mixed"], false);
     assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"old");
+}
+
+/// A bag looks at a whole game, then writes it: a save moved meanwhile to a name still to be
+/// written would be replaced without a copy. The move waits, and finds the name taken.
+#[test]
+fn a_save_moved_into_a_game_being_unpacked_is_not_lost() {
+    const MINE: &str = "Saves/PORTS/other/mine";
+    let (to, s) = card(&[(MINE, b"mine")]);
+    let names: Vec<String> = (0..250).map(|i| format!("Saves/PORTS/x/{i:03}")).collect();
+    let mut files: Vec<(&str, &[u8])> = vec![MANIFEST];
+    files.extend(names.iter().map(|name| (name.as_str(), &b"bag"[..])));
+    let (status, seen) = call(&s, "POST /api/bag", &zip_of(&files));
+    assert_eq!(status, 200, "{seen}");
+    let at = |path: &str| to.path().join(path);
+    let last = names.last().unwrap();
+    let ((status, done), moved) = std::thread::scope(|scope| {
+        let unpacked = scope.spawn(|| apply(&s, &seen));
+        while !at(&names[0]).exists() && !unpacked.is_finished() {
+            std::thread::yield_now();
+        }
+        let body = serde_json::json!({ "to": last }).to_string();
+        let moved = call(&s, &format!("PATCH /api/fs/card/{MINE}"), body.as_bytes());
+        (unpacked.join().unwrap(), moved)
+    });
+    assert_eq!(status, 200, "{done}");
+    assert_eq!(moved.0, 409, "{}", moved.1);
+    assert_eq!(std::fs::read(at(MINE)).unwrap(), b"mine");
+    assert_eq!(std::fs::read(at(last)).unwrap(), b"bag");
 }
 
 #[test]
@@ -486,4 +565,178 @@ fn a_bag_answers_the_choice_of_the_games_it_brings_and_no_other() {
     assert_eq!(status, 200, "{done}");
     assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"from the bag");
     assert_eq!(waiting(d.path()), [beta]);
+}
+
+/// Unpacks the bag that `seen` told of, but for the games with another save on the card.
+fn apply_keep(s: &Server, seen: &serde_json::Value) -> (u16, serde_json::Value) {
+    let id = seen["id"].as_str().unwrap();
+    call(s, &format!("POST /api/bag?apply={id}&keep"), b"")
+}
+
+#[test]
+fn a_bag_can_leave_the_saves_of_the_card_as_they_are() {
+    const RESUME: &str = "States/GBA/mgba/Alpha/resume.state";
+    const PSP: &str = "Saves/PSP/SAVEDATA/ULUS1";
+    // Only its state would go aside.
+    const ASIDE: &str = "States/GBA/mgba/Gamma/resume.state";
+    let (d, s) = card(&[
+        (SAV, b"mine"),
+        (RESUME, b"state"),
+        (ASIDE, b"gamma"),
+        ("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN", b"mine"),
+        ("Saves/SNES/Delta.srm", b"mine"),
+        ("Config/favorites.txt", b"gba/Alpha\n"),
+    ]);
+    let bag = zip_of(&[
+        MANIFEST,
+        (SAV, b"old"),
+        ("Saves/GBA/Beta.sav", b"beta"),
+        ("Saves/GBA/Gamma.sav", b"old"),
+        ("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN", b"old"),
+        ("Saves/PSP/SAVEDATA/ULUS1/ICON0.PNG", b"old"),
+        ("Saves/PSP/SAVEDATA/ULUS2/DATA.BIN", b"two"),
+        ("Saves/SNES/Delta.sav", b"old"),
+        ("Config/favorites.txt", b"gba/Beta\n"),
+    ]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(seen["saves_replaced"].as_array().unwrap().len(), 4);
+    assert_eq!(seen["saves_new"], 2);
+    let (status, done) = apply_keep(&s, &seen);
+    // Beta, the other folder and the list.
+    assert_eq!((status, &done["files"]), (200, &3.into()), "{done}");
+    assert_eq!(done["saves_replaced"], serde_json::json!([]));
+    assert_eq!(done["saves_new"], 2);
+    let has = |path: &str| std::fs::read(d.path().join(path)).unwrap_or_default();
+    assert_eq!((has(SAV), has(RESUME)), (b"mine".into(), b"state".into()));
+    assert_eq!(has(ASIDE), b"gamma");
+    assert!(!d.path().join("Saves/GBA/Gamma.sav").exists());
+    assert_eq!(has(&format!("{PSP}/DATA.BIN")), b"mine");
+    assert!(!d.path().join(PSP).join("ICON0.PNG").exists());
+    assert_eq!(has("Saves/SNES/Delta.srm"), b"mine");
+    assert!(!d.path().join("Saves/SNES/Delta.sav").exists());
+    assert_eq!(has("Saves/GBA/Beta.sav"), b"beta");
+    assert_eq!(has("Saves/PSP/SAVEDATA/ULUS2/DATA.BIN"), b"two");
+    assert_eq!(has("Config/favorites.txt"), b"gba/Alpha\ngba/Beta\n");
+    assert!(!d.path().join("Backups").exists(), "nothing to copy");
+}
+
+#[test]
+fn no_room_is_asked_for_the_saves_that_are_left() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static FREE: AtomicU64 = AtomicU64::new(1 << 39);
+    let (d, _) = card(&[(SAV, b"mine")]);
+    let s = start_on(d.path(), |_| Space {
+        total: 1 << 40,
+        free: FREE.load(Ordering::SeqCst),
+        largest: None,
+    });
+    let big = vec![7; 2 << 20];
+    let bag = zip_of(&[MANIFEST, (SAV, &big), ("Saves/GBA/Beta.sav", b"beta")]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    FREE.store(RESERVE + (1 << 20), Ordering::SeqCst);
+    assert_eq!(apply(&s, &seen).0, 507);
+    let (status, done) = apply_keep(&s, &seen);
+    assert_eq!((status, &done["files"]), (200, &1.into()), "{done}");
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"mine");
+}
+
+/// Keeping its own saves is how a card nearly full takes a bag at all.
+#[test]
+fn a_card_with_room_for_what_it_lacks_takes_a_bag_when_it_keeps_its_saves() {
+    let (d, _) = card(&[(SAV, b"mine")]);
+    let s = start_on(d.path(), |_| Space {
+        total: 1 << 40,
+        free: RESERVE + (1 << 20),
+        largest: None,
+    });
+    let big = vec![7; 2 << 20];
+    let bag = zip_of(&[MANIFEST, (SAV, &big), ("Saves/GBA/Beta.sav", b"beta")]);
+    let (status, v) = call(&s, "POST /api/bag", &bag);
+    assert_eq!((status, &v["code"]), (507, &"no_room".into()), "{v}");
+    let (status, seen) = call(&s, "POST /api/bag?keep", &bag);
+    assert_eq!(status, 200, "{seen}");
+    // All of it is shown, and that not all of it can be taken.
+    assert_eq!(seen["saves_replaced"][0]["name"], "Alpha");
+    assert_eq!(
+        (&seen["saves_new"], &seen["room_for_all"]),
+        (&1.into(), &false.into())
+    );
+    // The other choice is refused before the first file, and this one is still open.
+    let (status, v) = apply(&s, &seen);
+    assert_eq!((status, &v["code"]), (507, &"no_room".into()), "{v}");
+    assert!(!d.path().join("Saves/GBA/Beta.sav").exists());
+    assert!(!d.path().join("Backups").exists());
+    let (status, done) = apply_keep(&s, &seen);
+    assert_eq!((status, &done["files"]), (200, &1.into()), "{done}");
+    assert_eq!(done["saves_kept"][0]["name"], "Alpha");
+    assert_eq!(std::fs::read(d.path().join(SAV)).unwrap(), b"mine");
+    // Nor is it taken without room for what the card lacks.
+    let bag = zip_of(&[MANIFEST, ("Saves/GBA/Gamma.sav", &big)]);
+    let (status, v) = call(&s, "POST /api/bag?keep", &bag);
+    assert_eq!((status, &v["code"]), (507, &"no_room".into()), "{v}");
+    assert_eq!(
+        call(&s, "POST /api/bag?apply", b"").0,
+        409,
+        "it does not wait"
+    );
+}
+
+#[test]
+fn a_bag_there_is_room_for_says_so() {
+    let (_d, s) = card(&[(SAV, b"mine")]);
+    let bag = zip_of(&[MANIFEST, (SAV, b"old")]);
+    for line in ["POST /api/bag", "POST /api/bag?keep"] {
+        let (_, seen) = call(&s, line, &bag);
+        assert_eq!(seen["room_for_all"], true, "{line}");
+        assert_eq!(seen["saves_replaced"].as_array().unwrap().len(), 1);
+        assert_eq!(seen["saves_kept"], serde_json::json!([]));
+    }
+}
+
+/// From a card whose Floppy runs more consoles than this one: nothing shows them here.
+#[test]
+fn the_saves_of_a_console_unknown_here_have_no_game() {
+    let (_d, s) = card(&[]);
+    let bag = zip_of(&[
+        MANIFEST,
+        ("Saves/XYZ/Mario.sav", b"x"),
+        ("Saves/XYZ/folder/one.bin", b"x"),
+    ]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(
+        (&seen["saves_new"], &seen["saves_without_game"]),
+        (&2.into(), &1.into()),
+        "{seen}"
+    );
+}
+
+#[test]
+fn the_saves_whose_game_is_not_on_the_card_are_counted() {
+    let (_d, s) = card(&[
+        ("Games/GBA/Alpha.gba", b"rom"),
+        ("Games/SNES/Delta.sfc", b"rom"),
+        (SAV, b"mine"),
+        ("Saves/GBA/Same.sav", b"same"),
+        ("Saves/GBA/Gone.sav", b"mine"),
+    ]);
+    let bag = zip_of(&[
+        MANIFEST,
+        // Their games are there.
+        (SAV, b"old"),
+        ("Saves/SNES/Delta.srm", b"x"),
+        // Nothing is brought of this one.
+        ("Saves/GBA/Same.sav", b"same"),
+        // These two have none, whether the save is new or not. The first is two files.
+        ("Saves/GBA/Beta.sav", b"x"),
+        ("Saves/GBA/Beta.srm", b"x"),
+        ("Saves/GBA/Gone.sav", b"old"),
+        // A folder does not say which game it is of.
+        ("Saves/PSP/SAVEDATA/ULUS1/DATA.BIN", b"x"),
+        ("Saves/PORTS/doom/doom.cfg", b"x"),
+        ("Saves/PORTS/loose.sav", b"x"),
+    ]);
+    let (_, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(seen["saves_without_game"], 2, "{seen}");
+    // Of what was done: Gone stays as it is.
+    assert_eq!(apply_keep(&s, &seen).1["saves_without_game"], 1);
 }

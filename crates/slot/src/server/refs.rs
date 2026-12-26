@@ -2,8 +2,11 @@ use std::path::Path;
 
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
 use slot_store::{
-    atomic_write, ini, read_slot_state, write_slot_state, Platform, CONFIG_DIR, GUIDE_SPOTS_FILE,
+    atomic_write, follow_game, ini, read_slot_state, write_slot_state, Platform, CONFIG_DIR,
+    GUIDE_SPOTS_FILE,
 };
+
+use super::game_settings::{self, Game};
 
 pub struct GuideMove<'a> {
     pub from: &'a str,
@@ -19,6 +22,8 @@ pub fn carry(
 ) {
     lists(root, platform, stem, Some(new_stem));
     shells(root, stem, Some(new_stem));
+    let game = |stem| Game { platform, stem };
+    game_settings::carry(root, game(stem), game(new_stem));
     if let Some(g) = guide {
         guide_spot(root, platform, g.from, Some(g.to));
     }
@@ -27,6 +32,7 @@ pub fn carry(
 pub fn drop_all(root: &Path, platform: Platform, stem: &str, guide: Option<&str>) {
     lists(root, platform, stem, None);
     shells(root, stem, None);
+    game_settings::drop_all(root, Game { platform, stem });
     if let Some(g) = guide {
         guide_spot(root, platform, g, None);
     }
@@ -42,6 +48,7 @@ pub fn guide_spot(root: &Path, platform: Platform, from: &str, to: Option<&str>)
         &file,
         &|k| k.eq_ignore_ascii_case(&old),
         new.as_deref(),
+        &|_| 0,
     );
 }
 
@@ -49,11 +56,29 @@ fn shells(root: &Path, stem: &str, to: Option<&str>) {
     let want = key(stem);
     let new = to.map(key);
     for file in [CART_SHELL_FILE, LABELS_SHELL_FILE] {
-        rekey(root, file, &|k| key(k) == want, new.as_deref());
+        rekey(root, file, &|k| key(k) == want, new.as_deref(), &|k| worn_by(root, &key(k)));
     }
 }
 
-fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&str>) {
+/// How many games of the card wear the shell kept under `name`, which knows no console.
+fn worn_by(root: &Path, name: &str) -> usize {
+    let dirs = Platform::ALL.into_iter().map(|p| (p, root.join("Games").join(p.dir_name())));
+    dirs.filter_map(|(p, dir)| Some((p, std::fs::read_dir(dir).ok()?)))
+        .flat_map(|(p, entries)| entries.filter_map(move |e| Some((p, e.ok()?.path()))))
+        .filter(|(_, rom)| rom.file_stem().and_then(|s| s.to_str()).is_some_and(|s| key(s) == name))
+        .filter(|(p, rom)| p.accepts(rom))
+        .count()
+}
+
+/// `users` says how many games go by a name, the one renamed under its new name: a line another
+/// game reads too stays as it is.
+fn rekey(
+    root: &Path,
+    file: &str,
+    matches: &dyn Fn(&str) -> bool,
+    to: Option<&str>,
+    users: &dyn Fn(&str) -> usize,
+) {
     let path = root.join(file);
     let Ok(text) = std::fs::read_to_string(&path) else {
         return;
@@ -62,17 +87,18 @@ fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&st
         .into_iter()
         .filter(|(k, _)| matches(k))
         .collect();
-    if found.is_empty() {
+    let Some((old, value)) = found.first() else {
         return;
-    }
-    let mut out = text;
-    for (k, _) in &found {
-        let Ok(next) = ini::set(&out, k, None) else {
-            return;
-        };
-        out = next;
-    }
-    if let (Some(new), Some((_, value))) = (to, found.first()) {
+    };
+    let stays = !to.is_some_and(matches) && users(old) > 0;
+    // In one pass, however many ways the name is written: other writers may be waiting.
+    let mut out: String = text
+        .lines()
+        .filter(|line| stays || !ini::parse(line).keys().any(|k| matches(k)))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    let taken = |new: &&str| ini::parse(&out).contains_key(*new) && users(new) > 1;
+    if let Some(new) = to.filter(|new| !taken(new)) {
         let Ok(next) = ini::set(&out, new, Some(value)) else {
             return;
         };
@@ -82,6 +108,7 @@ fn rekey(root: &Path, file: &str, matches: &dyn Fn(&str) -> bool, to: Option<&st
 }
 
 fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+    let stays = super::followed::tell(root, platform, stem, to);
     let mut state = read_slot_state(root);
     let before = (
         state.recents.clone(),
@@ -91,24 +118,7 @@ fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
         state.shelf_cart.clone(),
     );
     for list in [&mut state.recents, &mut state.favorites, &mut state.finished] {
-        match to {
-            Some(new) => {
-                for r in list
-                    .iter_mut()
-                    .filter(|r| r.platform == platform && r.stem == stem)
-                {
-                    r.stem = new.to_string();
-                }
-                let mut seen: Vec<(Platform, String)> = Vec::new();
-                list.retain(|r| {
-                    let id = (r.platform, r.stem.clone());
-                    let fresh = !seen.contains(&id);
-                    seen.push(id);
-                    fresh
-                });
-            }
-            None => list.retain(|r| !(r.platform == platform && r.stem == stem)),
-        }
+        follow_game(list, platform, stem, to);
     }
     if state.cart_platform == Some(platform) && state.cart.as_deref() == Some(stem) {
         state.cart = to.map(str::to_string);
@@ -130,7 +140,9 @@ fn lists(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
         state.cart.clone(),
         state.shelf_cart.clone(),
     );
-    if before != after {
-        let _ = write_slot_state(root, &state);
+    if before != after && write_slot_state(root, &state).is_err() {
+        // Each list is a file of its own: some may have been written.
+        state = read_slot_state(root);
     }
+    stays.set(state.lists_name(platform, stem));
 }

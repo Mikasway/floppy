@@ -1,10 +1,12 @@
 pub mod api;
+mod card_alias;
 pub mod conf;
 pub mod gifts;
 pub mod install;
 pub mod jobs;
 pub mod platforms;
 pub mod qr;
+mod resume;
 pub mod socket;
 mod zip_list;
 

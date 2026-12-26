@@ -4,11 +4,13 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use common::tmp_root_with_carts;
 use slot::app::Phase;
 use slot::audio::StubSink;
+use slot::card_here::Serial;
 use slot::card_log::CardWrites;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
@@ -42,7 +44,15 @@ impl Console {
     }
 
     fn place(&self) -> Place {
-        Place::sound(self.own.path().join("slot-saves"))
+        Place {
+            serial: numbered,
+            ..Place::sound(self.own.path().join("slot-saves"))
+        }
+    }
+
+    /// Made up: a card has none until then.
+    fn number(&self, digit: char) {
+        std::fs::write(self.root().join("number"), String::from(digit).repeat(32)).unwrap();
     }
 
     fn boot(&self) -> Run {
@@ -65,6 +75,10 @@ impl Console {
                 .collect()
         })
     }
+}
+
+fn numbered(root: &Path) -> Option<Serial> {
+    Serial::of(&std::fs::read_to_string(root.join("number")).ok()?)
 }
 
 fn boot(place: &Place, root: &Path) -> Run {
@@ -564,8 +578,9 @@ fn a_resume_state_waiting_for_a_copy_is_the_newest_after_a_power_off() {
 
 /// What broke the card's file system took its identity too.
 #[test]
-fn a_card_that_lost_its_identity_is_known_by_its_save() {
+fn a_card_that_lost_its_identity_is_known_by_its_number() {
     let c = Console::new();
+    c.number('a');
     let (held, card) = c.boot();
     refuse(c.root());
     held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
@@ -657,11 +672,10 @@ fn a_save_written_where_the_card_was_stays_sheltered() {
     unblock(c.root(), "Saves");
     let (id, away) = (c.root().join("Config/card-id.txt"), c.own.path().join("id"));
     std::fs::rename(&id, &away).unwrap();
-    held.retry(&card);
-    std::fs::rename(&away, &id).unwrap();
-    held.retry(&card);
+    assert!(!held.retry(&card));
+    assert_eq!(sav(c.root()), None, "written where the card was");
     assert_eq!(c.files().len(), 1);
-    std::fs::remove_file(c.root().join("Saves/GBA/Emerald.sav")).unwrap();
+    std::fs::rename(&away, &id).unwrap();
     drop(held);
     c.boot();
     assert_eq!(sav(c.root()), Some(vec![7; 32]));
@@ -761,8 +775,9 @@ fn another_cards_saves_are_not_given_up_for_one_that_cannot_fit() {
 
 /// Cut after the card was given its new identity, before anything else.
 #[test]
-fn a_card_known_by_its_save_is_known_again_after_a_cut() {
+fn a_card_known_by_its_number_is_known_again_after_a_cut() {
     let c = Console::new();
+    c.number('a');
     let (held, card) = c.boot();
     refuse(c.root());
     held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
@@ -817,11 +832,12 @@ fn full(_: &Path) -> Space {
     }
 }
 
-/// Its identity is gone and the shelter cannot give the file the new one: the next start must
-/// still know the card by its save, not take it for another.
+/// Its identity is gone and nothing more can be written in the console: the card is still known
+/// by its number.
 #[test]
-fn a_card_is_not_renamed_while_its_files_cannot_be() {
+fn a_card_gets_its_own_with_no_room_left_in_the_console() {
     let c = Console::new();
+    c.number('a');
     let (held, card) = c.boot();
     refuse(c.root());
     held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
@@ -845,6 +861,7 @@ fn a_card_is_not_renamed_while_its_files_cannot_be() {
 #[test]
 fn a_save_that_landed_under_no_identity_is_not_said_missing() {
     let c = Console::new();
+    c.number('a');
     let (held, card) = c.boot();
     refuse(c.root());
     held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
@@ -963,7 +980,7 @@ fn a_full_partition_gives_nothing_up_for_what_will_not_fit() {
     assert_eq!(c.files(), files);
 }
 
-/// A partition 1 MiB of which is left to slot, less what its folder holds.
+/// A partition 1 MiB of which is left to resume states and 4 to saves, less what its folder holds.
 fn tight(dir: &Path) -> Space {
     let used: u64 =
         std::fs::read_dir(dir).map_or(0, |d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum());
@@ -991,7 +1008,7 @@ fn a_full_partition_makes_room_for_a_save_that_will_fit() {
     let (held, card) = boot(&place, new.root());
     block(new.root(), "Saves");
     held.write(
-        job(new.root(), "Ruby", &[8; 700 << 10], Resume::Keep),
+        job(new.root(), "Ruby", &[8; 3500 << 10], Resume::Keep),
         &card,
     );
     assert_ne!(held.failing().unwrap().1, "don't turn off");
@@ -1002,7 +1019,7 @@ fn used(dir: &Path) -> u64 {
     std::fs::read_dir(dir).map_or(0, |d| d.map(|e| e.unwrap().metadata().unwrap().len()).sum())
 }
 
-/// 1 MiB free with a resume state of 3 MiB there: less than what is left to the system.
+/// 1 MiB free with a resume state of 3 MiB there: both are less than a save of 5 MiB needs.
 fn under_the_reserve(dir: &Path) -> Space {
     Space {
         total: 64 << 20,
@@ -1028,7 +1045,7 @@ fn a_partition_under_its_reserve_gives_nothing_up_for_nothing() {
     };
     let (held, card) = boot(&place, new.root());
     block(new.root(), "Saves");
-    held.write(job(new.root(), "Ruby", &[8; 2 << 20], Resume::Keep), &card);
+    held.write(job(new.root(), "Ruby", &[8; 5 << 20], Resume::Keep), &card);
     assert_eq!(held.failing().unwrap().1, "don't turn off");
     assert_eq!(c.files(), files);
 }
@@ -1055,9 +1072,10 @@ fn a_state_to_copy_takes_no_room_from_another_cards() {
     assert_eq!(c.files(), files);
 }
 
-/// Its new name cannot be given: what comes later still has its shelter once there is room.
+/// The card lost its identity with no room in the console: what comes later still has its
+/// shelter once there is some.
 #[test]
-fn a_state_to_copy_that_keeps_its_old_name_closes_nothing() {
+fn a_state_to_copy_closes_nothing_for_want_of_room() {
     use std::sync::atomic::{AtomicBool, Ordering};
     static ROOM: AtomicBool = AtomicBool::new(true);
     fn some_time(_: &Path) -> Space {
@@ -1068,6 +1086,7 @@ fn a_state_to_copy_that_keeps_its_old_name_closes_nothing() {
         }
     }
     let c = Console::new();
+    c.number('a');
     let place = Place {
         space: some_time,
         ..c.place()
@@ -1087,7 +1106,7 @@ fn a_state_to_copy_that_keeps_its_old_name_closes_nothing() {
     held.write(job(c.root(), "Ruby", &[8; 32], Resume::Keep), &card);
     assert_ne!(held.failing().unwrap().1, "don't turn off");
     assert_eq!(c.files().len(), 1);
-    assert_eq!(c.words().len(), 1, "both names kept");
+    assert_eq!(c.words().len(), 1, "one more for the same state");
 }
 
 /// Makes the file one that is there and does not read, while what this gives is held.
@@ -1144,7 +1163,7 @@ fn a_state_to_copy_that_does_not_read_is_said_once() {
 fn beside_another_card(dir: &Path) -> Space {
     Space {
         total: 64 << 20,
-        free: ((18 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
+        free: ((15 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
         largest: None,
     }
 }
@@ -1177,6 +1196,7 @@ fn the_shelters_own_size_gives_nothing_up_for_nothing() {
 #[test]
 fn a_save_that_landed_under_no_identity_does_not_come_back_later() {
     let c = Console::new();
+    c.number('a');
     let (held, card) = c.boot();
     refuse(c.root());
     held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
@@ -1246,16 +1266,17 @@ fn the_card_is_looked_for_where_the_system_lists_its_mounts() {
 fn room_for_a_small_one(_: &Path) -> Space {
     Space {
         total: 64 << 20,
-        free: (4 << 20) + 4096,
+        free: (1 << 20) + 4096,
         largest: None,
     }
 }
 
-/// One file got the new identity, another could not: neither the card nor the next start know
-/// that identity.
+/// Two of them, with room in the console for a small one: newer saves reach the card, and those
+/// are over.
 #[test]
-fn a_file_renamed_before_another_could_not_be_does_not_come_back_later() {
+fn files_of_a_card_that_lost_its_identity_do_not_come_back_later() {
     let c = Console::new();
+    c.number('a');
     let (held, card) = c.boot();
     refuse(c.root());
     let big: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
@@ -1272,7 +1293,6 @@ fn a_file_renamed_before_another_could_not_be_does_not_come_back_later() {
     };
     let (held, card) = boot(&place, c.root());
     assert_eq!(sav(c.root()), Some(vec![0; 1024]));
-    assert!(!c.root().join("Config/card-id.txt").exists());
     held.write(job(c.root(), "Emerald", &[6; 1024], Resume::Keep), &card);
     held.write(job(c.root(), "Ruby", &[6; 100_000], Resume::Keep), &card);
     drop(held);
@@ -1286,7 +1306,7 @@ fn a_file_renamed_before_another_could_not_be_does_not_come_back_later() {
 fn a_little_more_beside(dir: &Path) -> Space {
     Space {
         total: 64 << 20,
-        free: ((19 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
+        free: ((16 << 20) + (100 << 10) as u64).saturating_sub(used(dir)),
         largest: None,
     }
 }
@@ -1320,7 +1340,7 @@ fn a_save_that_grows_gives_nothing_up_for_nothing() {
 
 /// The card gets no identity to note the copy under: it is still said once.
 #[test]
-fn another_cards_save_is_said_once_while_nothing_can_be_renamed() {
+fn another_cards_save_is_said_once_while_the_card_can_have_no_name() {
     let dead = Console::new();
     let (held, card) = dead.boot();
     block(dead.root(), "Saves");
@@ -1337,36 +1357,49 @@ fn another_cards_save_is_said_once_while_nothing_can_be_renamed() {
     std::fs::remove_dir_all(c.root().join("Backups")).unwrap();
     let id = c.root().join("Config/card-id.txt");
     std::fs::remove_file(&id).unwrap();
+    // Whatever is there does not read, and stays.
+    std::fs::create_dir(&id).unwrap();
     let no_room = Place {
         space: full,
         ..dead.place()
     };
-    let mut said = 0;
+    let mut said = Vec::new();
+    let mut written = Vec::new();
     for _ in 0..3 {
         let (held, _) = boot(&no_room, c.root());
-        assert!(!id.exists(), "it was given an identity after all");
-        while held.missing().is_some() {
+        while let Some(missing) = held.missing() {
+            said.extend(missing.file);
             held.let_go_missing();
-            said += 1;
         }
+        let mut all: Vec<_> = dead
+            .files()
+            .iter()
+            .map(|f| std::fs::read(f).unwrap())
+            .collect();
+        all.sort();
+        written.push(all);
     }
-    assert_eq!(said, 1);
+    assert!(written[1] == written[2], "written again at each start");
+    said.sort();
+    // Its own too: nothing tells that card any more.
+    assert_eq!(said, ["Emerald.sav", "Ruby.sav"]);
 }
 
-/// Two cards that began with one save each refused another: both files are this card's, and
-/// have the same new name.
+/// Two cards that began with the same save each refused another: only its own goes back on the
+/// one that lost its identity.
 #[test]
-fn a_file_is_not_let_go_for_another_save_that_landed() {
+fn a_card_that_lost_its_identity_is_not_given_anothers_save() {
     let c = Console::new();
+    c.number('a');
     let (held, card) = c.boot();
     refuse(c.root());
     let big: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
     std::fs::write(c.root().join("Saves/GBA/Ruby.sav"), &big).unwrap();
     held.write(job(c.root(), "Emerald", &[0; 1024], Resume::Keep), &card);
-    // What keeps the card from its new identity.
     held.write(job(c.root(), "Ruby", &[0; 100_000], Resume::Keep), &card);
     drop(held);
     let twin = Console::new();
+    twin.number('b');
     twin.boot();
     refuse(twin.root());
     let (held, card) = boot(&c.place(), twin.root());
@@ -1383,17 +1416,18 @@ fn a_file_is_not_let_go_for_another_save_that_landed() {
         ..c.place()
     };
     boot(&place, c.root());
-    let landed = sav(c.root()).unwrap();
-    let other = [!landed[0]; 1024];
+    assert_eq!(sav(c.root()), Some(vec![0; 1024]));
+    let other = [0xff; 1024];
     let sheltered = |f: &PathBuf| std::fs::read(f).unwrap().ends_with(&other);
     assert!(c.files().iter().any(sheltered), "the other one is nowhere");
 }
 
-/// Two cards from the same save, each with its own that it refused. One loses its identity: both
-/// look like its own, and one would take the name of the other.
+/// Two cards from the same save, each with its own that it refused, then one loses its identity.
 #[test]
-fn two_cards_from_the_same_save_lose_neither_when_one_is_no_longer_known() {
+fn two_cards_from_the_same_save_each_get_their_own_when_one_loses_its_identity() {
     let (a, b) = (Console::new(), Console::new());
+    a.number('a');
+    b.number('b');
     // Both known to the console before.
     boot(&a.place(), a.root());
     boot(&a.place(), b.root());
@@ -1413,20 +1447,85 @@ fn two_cards_from_the_same_save_lose_neither_when_one_is_no_longer_known() {
     assert_eq!(a.files().len(), 4);
     unblock(a.root(), "Backups");
     unblock(a.root(), "States");
-    let (held, _) = boot(&a.place(), a.root());
-    assert_eq!(held.missing().unwrap().cause, "in Backups/saves");
-    let copies = kept(a.root());
-    assert!(copies.contains(&of_a.to_vec()) && copies.contains(&of_b.to_vec()));
-    assert_eq!(
-        sav(a.root()),
-        Some(good.clone()),
-        "one of the two was picked"
-    );
-    drop(held);
+    boot(&a.place(), a.root());
+    assert_eq!(sav(a.root()), Some(of_a.to_vec()));
+    assert_eq!(resume(a.root()), Some(of_a.to_vec()));
     // The other card still gets its own.
     unblock(b.root(), "Backups");
     unblock(b.root(), "States");
     boot(&a.place(), b.root());
     assert_eq!(sav(b.root()), Some(of_b.to_vec()));
     assert_eq!(resume(b.root()), Some(of_b.to_vec()));
+}
+
+static OUT: AtomicBool = AtomicBool::new(false);
+
+fn in_place(_: &Path) -> bool {
+    !OUT.load(Ordering::Relaxed)
+}
+
+/// The player expects a card that is out to be said out, not said to have an error.
+#[test]
+fn a_card_that_is_out_is_not_said_to_have_an_error() {
+    let cause = |out: bool| {
+        let (d, own) = (
+            tmp_root_with_carts(&["Emerald"]),
+            tempfile::tempdir().unwrap(),
+        );
+        OUT.store(false, Ordering::Relaxed);
+        let place = Place {
+            mounted: in_place,
+            ..Place::sound(own.path().join("slot-saves"))
+        };
+        let (held, card) = (HeldSaves::default(), CardWrites::default());
+        held.open_shelter(&place, d.path(), &card);
+        match out {
+            true => OUT.store(true, Ordering::Relaxed),
+            false => block(d.path(), "Saves"),
+        }
+        held.write(job(d.path(), "Emerald", &[7; 32], Resume::Keep), &card);
+        let said = held.failing().expect("setup: the card took it").1;
+        OUT.store(false, Ordering::Relaxed);
+        said
+    };
+    assert_ne!(
+        cause(true),
+        cause(false),
+        "a card out and a bad card are said the same"
+    );
+}
+
+/// The player expects a save to wait for its own card, not to go on the one put in instead.
+#[test]
+fn a_held_save_does_not_go_on_another_card() {
+    let (d, own) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (root, away) = (d.path().join("card"), d.path().join("away"));
+    slot::root::ensure(&root);
+    let place = Place::sound(own.path().join("slot-saves"));
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    held.open_shelter(&place, &root, &card);
+    block(&root, "Saves");
+    held.write(job(&root, "Emerald", &[7; 32], Resume::Keep), &card);
+    assert!(
+        !held.is_empty() && !held.exposed(),
+        "setup: not held, or not sheltered"
+    );
+    // Another card in its place, slot still running.
+    std::fs::rename(&root, &away).unwrap();
+    slot::root::ensure(&root);
+    held.retry(&card);
+    let on_other = sav(&root);
+    drop(held);
+    // The first one again, at the next start.
+    std::fs::remove_dir_all(&root).unwrap();
+    std::fs::rename(&away, &root).unwrap();
+    unblock(&root, "Saves");
+    let (held, card) = (HeldSaves::default(), CardWrites::default());
+    held.open_shelter(&place, &root, &card);
+    let (own, other) = (sav(&root).is_some(), on_other.is_some());
+    assert_eq!(
+        (own, other),
+        (true, false),
+        "(on its own card, on the other one)"
+    );
 }

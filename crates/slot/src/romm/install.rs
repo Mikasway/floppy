@@ -8,7 +8,9 @@ use slot_store::archive::{is_left_behind, is_zip};
 use slot_store::Platform;
 
 use super::api::{Api, ApiError, Cancel, Install, Outcome, Room};
+use super::card_alias;
 use super::platforms::{target, Target};
+use super::resume;
 use super::zip_list::{self, Refused};
 use crate::server::card_name;
 
@@ -16,8 +18,9 @@ pub const TEMP_DIR: &str = "Cache/romm";
 
 const CHUNK: usize = 64 * 1024;
 const CARD_FULL: &str = "Card is full";
-pub(super) const TOO_BIG: &str = "Game is too big";
+const TOO_BIG: &str = "Game is too big";
 const SAVE_FAILED: &str = "Could not save the game";
+const TOO_MANY_FILES: &str = "Too many files in one folder";
 const UNSUPPORTED_FILE: &str = "Unsupported file type";
 const MULTI_FILE: &str = "Multi-file ROMs are not supported";
 const BAD_ZIP: &str = "Zip could not be read";
@@ -32,16 +35,12 @@ pub struct Finished {
     pub platform: Option<Platform>,
 }
 
-impl Finished {
-    pub fn too_big(&self) -> bool {
-        self.outcome == Outcome::Failed(TOO_BIG.to_string())
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stopped {
     Cancelled,
     Offline,
+    /// The server answered, and the answer could not be read to its end.
+    Dropped,
     Transient,
     Lost(ApiError),
 }
@@ -64,11 +63,20 @@ pub fn free_space(path: &Path) -> u64 {
 }
 
 pub fn sweep(root: &Path) {
+    sweep_but(root, None);
+}
+
+/// Clears what downloads left, but for that of the request `keep`.
+pub(super) fn sweep_but(root: &Path, keep: Option<&str>) {
+    let keep = keep.map(temp_stem);
     let Ok(entries) = std::fs::read_dir(root.join(TEMP_DIR)) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        if keep.is_some() && path.file_stem().and_then(|s| s.to_str()) == keep.as_deref() {
+            continue;
+        }
         if path.is_dir() {
             let _ = std::fs::remove_dir_all(&path);
         } else {
@@ -88,6 +96,7 @@ fn failed(reason: &str) -> Result<Finished, Stopped> {
 fn stopped(error: ApiError) -> Result<Finished, Stopped> {
     match error {
         ApiError::Offline => Err(Stopped::Offline),
+        ApiError::Dropped => Err(Stopped::Dropped),
         ApiError::Server(_) | ApiError::Truncated => Err(Stopped::Transient),
         ApiError::Cancelled => Err(Stopped::Cancelled),
         ApiError::Write(_) => failed(CARD_FULL),
@@ -112,6 +121,15 @@ fn temp_stem(id: &str) -> String {
     } else {
         clean
     }
+}
+
+fn part_of(root: &Path, id: &str) -> PathBuf {
+    root.join(TEMP_DIR).join(format!("{}.part", temp_stem(id)))
+}
+
+/// How much of the game the request `id` asks for is kept for its next try.
+pub(super) fn kept_len(root: &Path, id: &str) -> u64 {
+    std::fs::metadata(part_of(root, id)).map_or(0, |m| m.len())
 }
 
 /// A PlayStation cue or m3u only names the files the game is in.
@@ -173,7 +191,7 @@ fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
     // A card drops the last dots of a folder's name.
     let stem = |path: &Path| {
         path.file_stem()
-            .map(|s| s.to_string_lossy().trim_end_matches('.').to_lowercase())
+            .map(|s| card_alias::fold(s.to_string_lossy().trim_end_matches('.')))
     };
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -182,17 +200,12 @@ fn is_taken(dir: &Path, platform: Platform, name: &str) -> io::Result<bool> {
     };
     for entry in entries {
         let there = PathBuf::from(entry?.file_name());
-        let same = there.to_string_lossy().to_lowercase() == name.to_lowercase();
+        let same = card_alias::fold(&there.to_string_lossy()) == card_alias::fold(name);
         if same || platform.accepts(&there) && stem(&there) == stem(Path::new(name)) {
             return Ok(true);
         }
     }
-    // The card also finds a file by a short name it does not list.
-    match std::fs::symlink_metadata(dir.join(name)) {
-        Ok(_) => Ok(true),
-        Err(e) if missing(&e) => Ok(false),
-        Err(e) => Err(e),
-    }
+    Ok(false)
 }
 
 fn already_installed() -> Result<Finished, Stopped> {
@@ -203,13 +216,40 @@ fn already_installed() -> Result<Finished, Stopped> {
     })
 }
 
-struct Temps(Vec<PathBuf>);
+/// Why a game cannot go in `dir` under `name`, if anything stands in its way.
+pub(super) fn in_the_way(
+    root: &Path,
+    dir: &Path,
+    platform: Platform,
+    name: &str,
+) -> Option<Result<Finished, Stopped>> {
+    match is_taken(dir, platform, name) {
+        Ok(false) => {}
+        Ok(true) => return Some(already_installed()),
+        Err(_) => return Some(failed(SAVE_FAILED)),
+    }
+    // Not listed, and found: the short name of another game, which the rename would replace.
+    match std::fs::symlink_metadata(dir.join(name)) {
+        Ok(_) => return Some(failed(BAD_NAME)),
+        Err(e) => match e.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::InvalidFilename => {}
+            _ => return Some(failed(SAVE_FAILED)),
+        },
+    }
+    let stem = Path::new(name).file_stem()?.to_string_lossy();
+    match card_alias::is_anothers(root, platform, &stem) {
+        Ok(false) => None,
+        Ok(true) => Some(failed(BAD_NAME)),
+        Err(e) if e.kind() == io::ErrorKind::Other => Some(failed(TOO_MANY_FILES)),
+        Err(_) => Some(failed(SAVE_FAILED)),
+    }
+}
 
-impl Drop for Temps {
+struct Temp(PathBuf);
+
+impl Drop for Temp {
     fn drop(&mut self) {
-        for path in &self.0 {
-            let _ = std::fs::remove_file(path);
-        }
+        let _ = std::fs::remove_file(&self.0);
     }
 }
 
@@ -219,6 +259,26 @@ pub fn install(
     req: &Install,
     cancel: &Cancel,
     free: fn(&Path) -> u64,
+) -> Result<Finished, Stopped> {
+    let part = part_of(root, &req.id);
+    let result = bring(root, api, req, cancel, free, &part);
+    match result {
+        // It is asked for again: the next try goes on from there.
+        Err(Stopped::Cancelled | Stopped::Offline | Stopped::Dropped | Stopped::Transient) => {
+            resume::forget_if_useless(&part)
+        }
+        Ok(_) | Err(Stopped::Lost(_)) => resume::forget(&part),
+    }
+    result
+}
+
+fn bring(
+    root: &Path,
+    api: &dyn Api,
+    req: &Install,
+    cancel: &Cancel,
+    free: fn(&Path) -> u64,
+    part: &Path,
 ) -> Result<Finished, Stopped> {
     if cancel.is_set() {
         return Err(Stopped::Cancelled);
@@ -257,10 +317,8 @@ pub fn install(
         if !storable(&name) {
             return failed(BAD_NAME);
         }
-        match is_taken(&games, platform, &name) {
-            Ok(false) => {}
-            Ok(true) => return already_installed(),
-            Err(_) => return failed(SAVE_FAILED),
+        if let Some(why) = in_the_way(root, &games, platform, &name) {
+            return why;
         }
     }
 
@@ -268,16 +326,14 @@ pub fn install(
     if std::fs::create_dir_all(&temp_dir).is_err() {
         return failed(CARD_FULL);
     }
-    let stem = temp_stem(&req.id);
-    let part = temp_dir.join(format!("{stem}.part"));
-    let unpacked = temp_dir.join(format!("{stem}.rom"));
-    let _temps = Temps(vec![part.clone(), unpacked.clone()]);
+    let unpacked = part.with_extension("rom");
+    let _temp = Temp(unpacked.clone());
 
     let room = Room {
         max: target.max,
         free: &|| free(root),
     };
-    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, &part, &room, cancel) {
+    if let Err(e) = api.download(req.rom_id, fs_name, &req.file_ids, part, &room, cancel) {
         return stopped(e);
     }
     if cancel.is_set() {
@@ -285,13 +341,13 @@ pub fn install(
     }
 
     let (source, final_name) = if packed {
-        let inner = match unpack(&part, &unpacked, target, &rom.fs_name, &room, cancel) {
+        let inner = match unpack(part, &unpacked, target, &rom.fs_name, &room, cancel) {
             Ok(inner) => inner,
             Err(result) => return result,
         };
         (unpacked.clone(), inner)
     } else {
-        (part.clone(), name)
+        (part.to_path_buf(), name)
     };
 
     // Before the last look at the folder: on a big game this takes a while.
@@ -316,10 +372,8 @@ pub fn install(
         return failed(CARD_FULL);
     }
     // Last thing before the rename, which would replace what is there.
-    match is_taken(&games, platform, &final_name) {
-        Ok(false) => {}
-        Ok(true) => return already_installed(),
-        Err(_) => return failed(SAVE_FAILED),
+    if let Some(why) = in_the_way(root, &games, platform, &final_name) {
+        return why;
     }
     let landed = games.join(&final_name);
     if std::fs::rename(&source, &landed).is_err() {
@@ -393,4 +447,56 @@ fn unpack(
     }
     out.flush().map_err(|_| failed(CARD_FULL))?;
     Ok(name)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// `storable` stops these names sooner; on a card that puts no number in its short names,
+    /// nothing but the card tells.
+    #[test]
+    fn a_name_the_card_takes_for_another_games_is_refused() {
+        for (platform, mine, theirs) in [
+            (
+                Platform::Gba,
+                "Saves/GBA/Pokemon Emeraude.sav",
+                "POKEMO~1.gba",
+            ),
+            (
+                Platform::Gba,
+                "States/GBA/mgba/Pokemon Emeraude",
+                "POKEMO~1.gba",
+            ),
+            (
+                Platform::Snes,
+                "Games/SNES/Pokemon Emeraude.sfc",
+                "POKEMO~1.smc",
+            ),
+            (
+                Platform::Snes,
+                "Games/SNES/Pokemon Emeraude.sfc",
+                "POKEMO~1.sfc",
+            ),
+            (
+                Platform::Snes,
+                "Games/SNES/Pokemon Emeraude.zip",
+                "POKEMO~1.smc",
+            ),
+            (
+                Platform::Nes,
+                "Games/NES/Pokemon Emeraude.unif",
+                "POKEMO~1.nes",
+            ),
+        ] {
+            let card = tempfile::tempdir().unwrap();
+            let games = card.path().join("Games").join(platform.dir_name());
+            std::fs::create_dir_all(&games).unwrap();
+            let mine = card.path().join(mine);
+            std::fs::create_dir_all(mine.parent().unwrap()).unwrap();
+            std::fs::write(&mine, b"mine").unwrap();
+            let why = in_the_way(card.path(), &games, platform, theirs);
+            assert_eq!(why, Some(failed(BAD_NAME)), "{} {theirs}", mine.display());
+        }
+    }
 }

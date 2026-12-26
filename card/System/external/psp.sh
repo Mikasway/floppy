@@ -296,12 +296,29 @@ fi
 # The lab (tools/LAB.md): with SSH on, WiFi is brought back while PPSSPP runs, so it can be
 # followed live. slot lets WiFi go as soon as a game goes in, and nothing else needs it here.
 # In the background: joining and the DHCP lease take up to half a minute, PPSSPP need not wait.
+# Told to stop, it stops what brings WiFi up, and gives it eight seconds at most: see port.sh.
 lab=""
 if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] \
 	&& [ -z "${AGS_NO_LAB:-}" ]; then
 	(
-		if sh "$SYS/slotlink.sh" wifi start "$SD/Config/wifi.conf" > /dev/null 2>&1; then
-			/sbin/udhcpc -i wlan0 -S -t 5 -T 7 -b -p /run/udhcpc.wlan0.pid > /dev/null 2>&1
+		read -r me _ < /proc/self/stat
+		mine() { grep -q "^PPid:[[:space:]]*$me\$" "/proc/$1/status" 2> /dev/null; }
+		since() { cut -d. -f1 /proc/uptime; }
+		trap 'p=$!
+			mine "$p" && kill "$p" 2> /dev/null
+			end=$(($(since) + 8))
+			while mine "$p"; do
+				[ "$(since)" -lt "$end" ] || {
+					kill -9 "$p" 2> /dev/null
+					break
+				}
+				sleep 0.25 2> /dev/null || sleep 1
+			done
+			exit 1' TERM
+		sh "$SYS/slotlink.sh" wifi start "$SD/Config/wifi.conf" > /dev/null 2>&1 &
+		if wait "$!"; then
+			"${AGS_UDHCPC:-/sbin/udhcpc}" -i wlan0 -S -t 5 -T 7 -b -p /run/udhcpc.wlan0.pid > /dev/null 2>&1 &
+			wait "$!"
 			echo "lab: WiFi up for SSH while PPSSPP runs"
 		else
 			echo "lab: could not bring WiFi up"

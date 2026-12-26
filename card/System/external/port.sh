@@ -129,12 +129,31 @@ free_mixer() {
 	say "$ASOUND holds the volume: the game plays at its own"
 }
 
-# The lab, as in psp.sh: with SSH on, WiFi is brought back while the game runs.
+# The lab, as in psp.sh: with SSH on, WiFi is brought back while the game runs. Told to stop, it
+# stops what brings WiFi up and looks whether it is over, for eight seconds at most: WiFi is not left to
+# come up after the game, and what is stuck in the driver, where KILL is not heard, is not waited for.
 lab=
 if [ -s "$SD/Config/ssh/authorized_keys" ] && [ -f "$SD/Config/wifi.conf" ] && [ -z "${AGS_NO_LAB:-}" ]; then
 	(
-		sh "$SYS/slotlink.sh" wifi start "$SD/Config/wifi.conf" > /dev/null 2>&1 \
-			&& /sbin/udhcpc -i wlan0 -S -t 5 -T 7 -b -p /run/udhcpc.wlan0.pid > /dev/null 2>&1
+		read -r me _ < /proc/self/stat
+		mine() { grep -q "^PPid:[[:space:]]*$me\$" "/proc/$1/status" 2> /dev/null; }
+		since() { cut -d. -f1 /proc/uptime; }
+		trap 'p=$!
+			mine "$p" && kill "$p" 2> /dev/null
+			end=$(($(since) + 8))
+			while mine "$p"; do
+				[ "$(since)" -lt "$end" ] || {
+					kill -9 "$p" 2> /dev/null
+					break
+				}
+				sleep 0.25 2> /dev/null || sleep 1
+			done
+			exit 1' TERM
+		sh "$SYS/slotlink.sh" wifi start "$SD/Config/wifi.conf" > /dev/null 2>&1 &
+		if wait "$!"; then
+			"${AGS_UDHCPC:-/sbin/udhcpc}" -i wlan0 -S -t 5 -T 7 -b -p /run/udhcpc.wlan0.pid > /dev/null 2>&1 &
+			wait "$!"
+		fi
 	) &
 	lab=$!
 fi
@@ -143,17 +162,17 @@ pad=
 vol=
 played=
 guard=
+# One that ended was waited for along with the rest: its number may be another's by now.
+ours() { [ -n "$1" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2> /dev/null; }
 # Asks, then insists: a frozen game does not hold the console.
 stop() {
-	[ -n "$1" ] && kill "$1" 2> /dev/null || return 0
+	ours "$1" && kill "$1" 2> /dev/null || return 0
 	for _ in 1 2 3; do
-		kill -0 "$1" 2> /dev/null || return 0
+		ours "$1" || return 0
 		$SLEEP 1
 	done
-	kill -9 "$1" 2> /dev/null
+	ours "$1" && kill -9 "$1" 2> /dev/null
 }
-# One that ended early was waited for along with the game: its number may be another's by now.
-ours() { [ -n "$1" ] && grep -q "^PPid:[[:space:]]*$$\$" "/proc/$1/status" 2> /dev/null; }
 # The volume keys, before the mixer is put back: slot may still write the level to the card, which
 # it has three seconds for.
 deaf() {
@@ -161,11 +180,11 @@ deaf() {
 	kill "$vol" 2> /dev/null
 	(
 		$SLEEP 3
-		kill -9 "$vol" 2> /dev/null
+		ours "$vol" && kill -9 "$vol" 2> /dev/null
 	) &
 	late=$!
 	wait "$vol" 2> /dev/null
-	kill -9 "$late" 2> /dev/null
+	ours "$late" && kill -9 "$late" 2> /dev/null
 	vol=
 }
 clean() {

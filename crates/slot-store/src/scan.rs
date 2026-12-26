@@ -99,7 +99,7 @@ fn scan_of(root: &Path, platforms: &[Platform]) -> Result<Vec<Cart>, StoreError>
         let first = carts.len();
         // A multi-disc game is shown once, by its .m3u: the discs it lists stay off the shelf.
         let discs = if platform.extensions().contains(&"m3u") {
-            crate::m3u::discs_listed(&dir)
+            crate::m3u::discs_listed(platform, &dir)
         } else {
             Default::default()
         };

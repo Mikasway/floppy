@@ -294,13 +294,496 @@ fn on_card(d: &TempDir, name: &str) -> String {
     std::fs::read_to_string(d.path().join("Config").join(name)).unwrap()
 }
 
+fn go_to(a: &mut App, shelf: &str, by: Btn) {
+    for _ in 0..8 {
+        if a.shelf_platform_name() == Some(shelf) {
+            return;
+        }
+        common::through(a, by);
+    }
+    panic!("never reached the {shelf} shelf");
+}
+
+#[test]
+fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
+    // With a new scan of the games at the end, and without one.
+    for ip in [lan, no_lan] {
+        let (d, mut a) = on_shelf_with_lists();
+        a.set_server_net(ServerNet {
+            ip,
+            ..net(&[free_port()])
+        });
+        let games = a.shelf_platform_name().unwrap().to_string();
+        assert_eq!(a.finished_on_shelf(), Some((2, 2)));
+        go_to(&mut a, "Favorites", Btn::R1);
+        go_to(&mut a, "Completed", Btn::R2);
+        open(&mut a);
+        paper(&mut a);
+        std::fs::write(d.path().join("Config/finished.txt"), "").unwrap();
+        press(&mut a, Btn::B);
+        until(&mut a, |a| !a.server_open());
+        a.flush_state();
+        assert_eq!(on_card(&d, "finished.txt"), "");
+        for _ in 0..4 {
+            if !matches!(a.phase(), Phase::Shelf) {
+                press(&mut a, Btn::B);
+            }
+        }
+        assert_ne!(a.shelf_platform_name(), Some("Completed"));
+        go_to(&mut a, &games, Btn::R1);
+        assert_eq!(a.finished_on_shelf(), None);
+    }
+}
+
+/// The page opened, `edit` done on the card, the page closed.
+fn a_page(a: &mut App, edit: impl FnOnce()) {
+    a.set_server_net(net(&[free_port()]));
+    open(a);
+    paper(a);
+    edit();
+    press(a, Btn::B);
+    until(a, |a| !a.server_open());
+    for _ in 0..4 {
+        if !matches!(a.phase(), Phase::Shelf) {
+            press(a, Btn::B);
+        }
+    }
+}
+
+#[test]
+fn a_finished_game_renamed_on_the_page_is_still_finished() {
+    let (d, mut a) = on_shelf_with_lists();
+    let games = d.path().join("Games/GBA");
+    let renamed = "gba/Emerald\ngba/Renamed\n";
+    a_page(&mut a, || {
+        std::fs::rename(games.join("Fusion.gba"), games.join("Renamed.gba")).unwrap();
+        std::fs::write(d.path().join("Config/finished.txt"), renamed).unwrap();
+    });
+    assert_eq!(a.finished_on_shelf(), Some((2, 2)));
+    assert_eq!(on_card(&d, "finished.txt"), renamed);
+}
+
+/// The game picked is marked or unmarked, in both lists, on a card that takes no write until
+/// `again` is under way: a folder is in the place of the settings.
+fn marked_while_refused(d: &TempDir, a: &mut App, again: impl FnOnce(&mut App, &dyn Fn())) {
+    let state = d.path().join("Config/slot.state");
+    let aside = d.path().join("Config/aside");
+    std::fs::rename(&state, &aside).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    a.apply(Action::Favorite);
+    a.apply(Action::ForgetRecentHold);
+    a.flush_state();
+    again(a, &|| {
+        std::fs::remove_dir(&state).unwrap();
+        std::fs::rename(&aside, &state).unwrap();
+    });
+}
+
+fn a_refused_mark_is_kept(again: fn(&mut App, &dyn Fn())) {
+    // Put on, then taken off.
+    for marked in [false, true] {
+        let (d, mut a) = if marked { on_shelf_with_lists() } else { on_shelf() };
+        let stem = a.selected_stem().unwrap().to_string();
+        assert_eq!(a.is_favorite(Platform::Gba, &stem), marked);
+        marked_while_refused(&d, &mut a, again);
+        a.set_wifi_off(true);
+        a.flush_state();
+        let line = format!("gba/{stem}\n");
+        let left = match marked {
+            true => TWO_GAMES.replace(&line, ""),
+            false => line,
+        };
+        assert_eq!(on_card(&d, "finished.txt"), left);
+        assert_eq!(on_card(&d, "favorites.txt"), left);
+        assert_eq!(a.is_favorite(Platform::Gba, &stem), !marked);
+        assert_eq!(a.finished_on_shelf(), Some((1, 2)));
+    }
+}
+
+#[test]
+fn a_mark_the_card_refused_outlives_the_page() {
+    a_refused_mark_is_kept(|a, room| a_page(a, room));
+}
+
+#[test]
+fn a_mark_the_card_refused_outlives_a_sync() {
+    a_refused_mark_is_kept(|a, room| {
+        room();
+        a.reload_synced();
+    });
+}
+
+#[test]
+fn a_mark_the_card_still_refuses_when_the_page_closes_waits() {
+    let (d, mut a) = on_shelf_with_lists();
+    let stem = a.selected_stem().unwrap().to_string();
+    while_unreadable(&d, &["favorites.txt", "finished.txt"], || {
+        a.apply(Action::Favorite);
+        a.apply(Action::ForgetRecentHold);
+        a_page(&mut a, || {});
+        assert_eq!(a.finished_on_shelf(), Some((1, 2)));
+    });
+    a.set_wifi_off(true);
+    a.flush_state();
+    let left = TWO_GAMES.replace(&format!("gba/{stem}\n"), "");
+    assert_eq!(on_card(&d, "finished.txt"), left);
+    assert_eq!(on_card(&d, "favorites.txt"), left);
+}
+
+/// When the card takes writes again, or all of them but one list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Room {
+    BeforeThePage,
+    AfterThePage,
+    /// `finished.txt` cannot be read while the page works.
+    ButFinished,
+}
+
+/// The picked game put in both lists (or taken off, `marked`) while the card takes no write, then
+/// `requests` sent to the page, `{game}` standing for its file. What both lists say after.
+fn refused_then_asked(
+    marked: bool,
+    requests: &[&str],
+    synced: bool,
+    when: Room,
+) -> (App, String, String) {
+    let (d, mut a) = if marked { on_shelf_with_lists() } else { on_shelf() };
+    let stem = a.selected_stem().unwrap().to_string();
+    marked_while_refused(&d, &mut a, |a, room| {
+        a.set_server_net(net(&[free_port()]));
+        open(a);
+        paper(a);
+        let mut page = || {
+            for request in requests {
+                let answer = ask(a, &request.replace("{game}", &format!("{stem}.gba")), &[]);
+                assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+            }
+        };
+        match when {
+            Room::BeforeThePage => {
+                room();
+                page();
+            }
+            Room::AfterThePage => {
+                page();
+                room();
+            }
+            Room::ButFinished => {
+                room();
+                while_unreadable(&d, &["finished.txt"], page);
+            }
+        }
+        if synced {
+            a.reload_synced();
+        }
+        press(a, Btn::B);
+        until(a, |a| !a.server_open());
+    });
+    a.set_wifi_off(true);
+    a.flush_state();
+    // A list nothing was ever put in has no file.
+    let [list, finished] = ["favorites.txt", "finished.txt"]
+        .map(|n| std::fs::read_to_string(d.path().join("Config").join(n)).unwrap_or_default());
+    assert_eq!(finished, list);
+    (a, stem, list)
+}
+
+const PURGE: &str = "DELETE /api/games/GBA/0?purge=true&rom={game}";
+const DELETE: &str = "DELETE /api/games/GBA/0?rom={game}";
+const RENAME: &str = "POST /api/games/GBA/0/rename?name=Renamed.gba&rom={game}";
+/// A name still first of its shelf, to ask for that game again.
+const RENAME_FIRST: &str = "POST /api/games/GBA/0/rename?name=Aaa.gba&rom={game}";
+const RENAME_AGAIN: &str = "POST /api/games/GBA/0/rename?name=Aab.gba&rom=Aaa.gba";
+const PURGE_RENAMED: &str = "DELETE /api/games/GBA/0?purge=true&rom=Aaa.gba";
+
+#[test]
+fn a_refused_mark_goes_with_the_game_the_page_purges() {
+    for synced in [false, true] {
+        let (a, stem, list) = refused_then_asked(false, &[PURGE], synced, Room::BeforeThePage);
+        assert_eq!(list, "", "synced: {synced}");
+        assert!(!a.is_favorite(Platform::Gba, &stem));
+    }
+}
+
+#[test]
+fn a_refused_mark_follows_the_game_the_page_renames() {
+    for synced in [false, true] {
+        let (a, stem, list) = refused_then_asked(false, &[RENAME], synced, Room::BeforeThePage);
+        assert_eq!(list, "gba/Renamed\n", "synced: {synced}");
+        assert!(a.is_favorite(Platform::Gba, "Renamed") && !a.is_favorite(Platform::Gba, &stem));
+    }
+}
+
+#[test]
+fn a_mark_taken_off_stays_off_the_game_the_page_renames() {
+    for synced in [false, true] {
+        let (a, stem, list) = refused_then_asked(true, &[RENAME], synced, Room::BeforeThePage);
+        assert_eq!(list, TWO_GAMES.replace(&format!("gba/{stem}\n"), ""), "synced: {synced}");
+        assert!(!a.is_favorite(Platform::Gba, "Renamed"));
+    }
+}
+
+#[test]
+fn a_mark_taken_off_stays_off_though_the_card_refuses_the_rename_too() {
+    for when in [Room::AfterThePage, Room::ButFinished] {
+        for synced in [false, true] {
+            let (a, stem, list) = refused_then_asked(true, &[RENAME], synced, when);
+            let left = TWO_GAMES.replace(&format!("gba/{stem}\n"), "");
+            assert_eq!(list, left, "{when:?}, synced: {synced}");
+            assert!(!a.is_favorite(Platform::Gba, "Renamed"));
+        }
+    }
+}
+
+#[test]
+fn a_mark_that_waits_follows_a_game_renamed_twice() {
+    for when in [Room::BeforeThePage, Room::AfterThePage] {
+        for marked in [false, true] {
+            let asked = [RENAME_FIRST, RENAME_AGAIN];
+            let (a, stem, list) = refused_then_asked(marked, &asked, false, when);
+            let left = match marked {
+                true => TWO_GAMES.replace(&format!("gba/{stem}\n"), ""),
+                false => "gba/Aab\n".into(),
+            };
+            assert_eq!(list, left, "{when:?}, marked: {marked}");
+            assert_eq!(a.is_favorite(Platform::Gba, "Aab"), !marked);
+        }
+    }
+}
+
+#[test]
+fn a_mark_that_waits_goes_with_a_game_renamed_then_purged() {
+    for when in [Room::BeforeThePage, Room::AfterThePage] {
+        for marked in [false, true] {
+            let asked = [RENAME_FIRST, PURGE_RENAMED];
+            let (_, stem, list) = refused_then_asked(marked, &asked, false, when);
+            let left = match marked {
+                true => TWO_GAMES.replace(&format!("gba/{stem}\n"), ""),
+                false => String::new(),
+            };
+            assert_eq!(list, left, "{when:?}, marked: {marked}");
+        }
+    }
+}
+
+#[test]
+fn a_refused_mark_outlives_a_game_deleted_without_its_data() {
+    let (_, stem, list) = refused_then_asked(false, &[DELETE], false, Room::BeforeThePage);
+    assert_eq!(list, format!("gba/{stem}\n"), "as a mark the card took does");
+}
+
+#[test]
+fn a_mark_that_waits_is_not_for_the_next_game_of_that_name() {
+    const TAKE_ITS_NAME: &str = "POST /api/games/GBA/0/rename?name={game}&rom=Fusion.gba";
+    for when in [Room::BeforeThePage, Room::AfterThePage] {
+        // Put on the first game of that name: the second has none.
+        let (_, _, list) = refused_then_asked(false, &[PURGE, TAKE_ITS_NAME], false, when);
+        assert_eq!(list, "", "{when:?}");
+    }
+    // Taken off the first: the second keeps its own.
+    for gone in [PURGE, DELETE] {
+        let asked = [gone, TAKE_ITS_NAME];
+        let (_, stem, list) = refused_then_asked(true, &asked, false, Room::BeforeThePage);
+        assert_eq!(list, format!("gba/{stem}\n"), "{gone}");
+    }
+}
+
+#[test]
+fn a_mark_that_waits_stays_when_the_page_works_on_another_game() {
+    let cases = [
+        ("DELETE /api/games/GBA/1?purge=true&rom=Fusion.gba", ["gba/Emerald\n", ""]),
+        ("POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba", ["gba/Emerald\n", "gba/Zeta\n"]),
+        // The page of the files moves no mark.
+        ("DELETE /api/roms/GBA/{game}", ["gba/Emerald\n", "gba/Fusion\n"]),
+    ];
+    for (asked, left) in cases {
+        for (marked, left) in [false, true].into_iter().zip(left) {
+            let (_, _, list) = refused_then_asked(marked, &[asked], false, Room::BeforeThePage);
+            assert_eq!(list, left, "{asked}, marked: {marked}");
+        }
+    }
+}
+
+/// The bag only joins its lists to the card's: what the player took off by hand stays off.
+#[test]
+fn a_mark_taken_off_that_waits_stays_off_after_a_bag_that_has_it() {
+    let (d, mut a) = on_shelf_with_lists();
+    assert_eq!(a.selected_stem(), Some("Emerald"));
+    marked_while_refused(&d, &mut a, |a, room| {
+        a.set_server_net(net(&[free_port()]));
+        open(a);
+        paper(a);
+        room();
+        let list = "gba/Emerald\ngba/Late\n";
+        unpack_bag(a, &bag_of(&[("Config/finished.txt", list), ("Config/favorites.txt", list)]));
+        press(a, Btn::B);
+        until(a, |a| !a.server_open());
+    });
+    a.flush_state();
+    assert_eq!(on_card(&d, "finished.txt"), "gba/Fusion\ngba/Late\n");
+    assert_eq!(on_card(&d, "favorites.txt"), "gba/Fusion\ngba/Late\n");
+}
+
+/// The second game of the shelf, played then ejected.
+fn play(a: &mut App, stem: &str) {
+    let wait = |a: &mut App| (0..120).for_each(|_| a.update(1.0 / 60.0));
+    a.set_snapshot(common::StubSnapshot::boxed());
+    press(a, Btn::Right);
+    assert_eq!(a.selected_stem(), Some(stem));
+    a.apply(Action::Insert);
+    a.on_core_ready();
+    wait(a);
+    assert!(matches!(a.phase(), Phase::Playing { .. }));
+    a.apply(Action::Eject);
+    wait(a);
+    assert!(matches!(a.phase(), Phase::Shelf));
+    a.finish_writes();
+    // A game turns the Wi-Fi off.
+    common::connect(a);
+}
+
+/// Fusion played on a card that takes no settings, so no list after them, until the page is open,
+/// or closed (`late`): the recents once the page did `asked`.
+fn played_while_refused(asked: Option<&str>, late: bool) -> String {
+    let (d, mut a) = on_shelf_with_lists();
+    a.set_server_net(net(&[free_port()]));
+    let state = d.path().join("Config/slot.state");
+    let aside = d.path().join("Config/aside");
+    let room = || {
+        std::fs::remove_dir(&state).unwrap();
+        std::fs::rename(&aside, &state).unwrap();
+    };
+    a.flush_state();
+    std::fs::rename(&state, &aside).unwrap();
+    std::fs::create_dir(&state).unwrap();
+    play(&mut a, "Fusion");
+    open(&mut a);
+    paper(&mut a);
+    assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES, "the card took the game played");
+    if !late {
+        room();
+    }
+    if let Some(line) = asked {
+        let answer = ask(&mut a, line, &[]);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    if late {
+        room();
+    }
+    a.set_wifi_off(true);
+    a.flush_state();
+    on_card(&d, "recents.txt")
+}
+
+#[test]
+fn a_game_played_that_the_card_refused_heads_the_recents_after_the_page() {
+    let cases = [
+        (None, "gba/Fusion\ngba/Emerald\n"),
+        (Some("DELETE /api/games/GBA/1?rom=Fusion.gba"), "gba/Fusion\ngba/Emerald\n"),
+        (Some("DELETE /api/games/GBA/1?purge=true&rom=Fusion.gba"), "gba/Emerald\n"),
+        (Some("POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba"), "gba/Zeta\ngba/Emerald\n"),
+        (Some("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba"), "gba/Fusion\n"),
+    ];
+    let got = cases.map(|(asked, _)| [false, true].map(|late| played_while_refused(asked, late)));
+    assert_eq!(got, cases.map(|(_, left)| [left; 2].map(String::from)));
+}
+
+/// A folder is in the place of the recents until the page is closed.
+#[test]
+fn a_game_played_that_the_card_still_refuses_when_the_page_closes_waits() {
+    let (d, mut a) = on_shelf_with_lists();
+    while_unreadable(&d, &["recents.txt"], || {
+        play(&mut a, "Fusion");
+        a_page(&mut a, || {});
+    });
+    assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES);
+    a.set_wifi_off(true);
+    a.flush_state();
+    assert_eq!(on_card(&d, "recents.txt"), "gba/Fusion\ngba/Emerald\n");
+}
+
+/// The lists the card took: as the page leaves them, and still so once it is closed.
+#[test]
+fn a_game_renamed_or_purged_by_the_page_is_so_in_the_three_lists() {
+    let cases = [
+        ("POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba", "gba/Zeta\ngba/Fusion\n"),
+        ("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba", "gba/Fusion\n"),
+    ];
+    for (line, left) in cases {
+        let (d, mut a) = on_shelf_with_lists();
+        a.set_server_net(net(&[free_port()]));
+        open(&mut a);
+        let answer = ask(&mut a, line, &[]);
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        press(&mut a, Btn::B);
+        until(&mut a, |a| !a.server_open());
+        a.set_wifi_off(true);
+        a.flush_state();
+        for name in ["recents.txt", "favorites.txt", "finished.txt"] {
+            assert_eq!(on_card(&d, name), left, "{name}: {line}");
+        }
+    }
+}
+
+/// Both lists unreadable at the boot, then whole again, the picked game put in both: what the
+/// card has then.
+fn marked_after_a_short_boot() -> (TempDir, App, String) {
+    let (d, a) = on_shelf();
+    drop(a);
+    let names = ["favorites.txt", "finished.txt"].map(|n| d.path().join("Config").join(n));
+    names.iter().for_each(|list| std::fs::create_dir(list).unwrap());
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    for list in &names {
+        std::fs::remove_dir(list).unwrap();
+        std::fs::write(list, "gb/Tetris\n").unwrap();
+    }
+    let stem = a.selected_stem().unwrap().to_string();
+    a.apply(Action::Favorite);
+    a.apply(Action::ForgetRecentHold);
+    a.flush_state();
+    for list in ["favorites.txt", "finished.txt"] {
+        assert!(on_card(&d, list).contains(&stem), "{list} was not written");
+    }
+    (d, a, stem)
+}
+
+type Way = fn(&mut App, &dyn Fn());
+
+#[test]
+fn a_mark_taken_off_elsewhere_stays_off_though_the_boot_read_nothing() {
+    let sync = |d: &TempDir| {
+        for list in ["favorites.txt", "finished.txt"] {
+            std::fs::write(d.path().join("Config").join(list), "gb/Tetris\n").unwrap();
+        }
+    };
+    let ways: [Way; 2] = [
+        |a, edit| {
+            edit();
+            a.reload_synced();
+        },
+        |a, edit| a_page(a, edit),
+    ];
+    for way in ways {
+        let (d, mut a, stem) = marked_after_a_short_boot();
+        way(&mut a, &|| sync(&d));
+        a.set_wifi_off(true);
+        a.flush_state();
+        assert_eq!(on_card(&d, "favorites.txt"), "gb/Tetris\n");
+        assert_eq!(on_card(&d, "finished.txt"), "gb/Tetris\n");
+        assert!(!a.is_favorite(Platform::Gba, &stem));
+    }
+}
+
 #[test]
 fn a_reload_that_fails_after_the_server_empties_no_list() {
     let (d, mut a) = on_shelf_with_lists();
     a.set_server_net(net(&[free_port()]));
     open(&mut a);
     paper(&mut a);
-    while_unreadable(&d, &["recents.txt", "favorites.txt"], || {
+    while_unreadable(&d, &["recents.txt", "favorites.txt", "finished.txt"], || {
         press(&mut a, Btn::B);
         until(&mut a, |a| !a.server_open());
     });
@@ -309,6 +792,7 @@ fn a_reload_that_fails_after_the_server_empties_no_list() {
     assert!(slot_store::read_slot_state(d.path()).wifi_off, "nothing was written");
     assert_eq!(on_card(&d, "recents.txt"), TWO_GAMES);
     assert_eq!(on_card(&d, "favorites.txt"), TWO_GAMES);
+    assert_eq!(on_card(&d, "finished.txt"), TWO_GAMES);
 }
 
 #[test]
@@ -319,6 +803,210 @@ fn a_reload_that_fails_after_a_sync_empties_no_list() {
     a.flush_state();
     assert!(slot_store::read_slot_state(d.path()).wifi_off, "nothing was written");
     assert_eq!(on_card(&d, "finished.txt"), TWO_GAMES);
+}
+
+// ------------------------------------- what the player set for one game, after the page
+
+const RENAME_EMERALD: (&str, &str) = ("POST /api/games/GBA/0/rename?name=Zeta.gba&rom=Emerald.gba", "");
+const MOVE: (&str, &str) = ("PATCH /api/roms/GBA/Emerald.gba", "{\"to\":\"GBA/Zeta.gba\"}");
+const PURGE_EMERALD: (&str, &str) = ("DELETE /api/games/GBA/0?purge=true&rom=Emerald.gba", "");
+
+/// Whether the game wears what was set for Emerald, as the app or its next launch sees it.
+type Wears = fn(&TempDir, &mut App, &str) -> bool;
+
+/// One setting of Emerald's: its file, what is in it, and how it shows.
+type Setting = (&'static str, &'static str, Wears);
+
+const HIDDEN: Setting = ("visibility.txt", "game=gba/Emerald\n", |_, a, stem| {
+    a.carts().all(|c| c.stem != stem)
+});
+const FILTER: Setting = ("game_screen.json", r#"{"GBA":{"Emerald":["dot",""]}}"#, |_, a, stem| {
+    let own = filter_on(a, stem);
+    own != filter_on(a, "Fusion")
+});
+const CORE: Setting = ("selected_core.txt", "GBA/Emerald = gpsp\n", |d, _, stem| {
+    let mgba = slot_store::Core::Mgba;
+    slot_store::core_for_platform(d.path(), stem, Platform::Gba, mgba) == slot_store::Core::Gpsp
+});
+const STRETCHED: Setting = ("video_mode.txt", "Emerald = stretch\n", |d, _, stem| {
+    slot::video_mode::video_mode_for(d.path(), stem) == slot::video_mode::VideoMode::Stretch
+});
+
+/// The filter the menu shows for that game, picked on the shelf.
+fn filter_on(a: &mut App, stem: &str) -> Option<slot_ui::QuickValue> {
+    for _ in 0..4 {
+        if !matches!(a.phase(), Phase::Shelf) {
+            press(a, Btn::B);
+        }
+    }
+    for _ in 0..4 {
+        if a.selected_stem() == Some(stem) {
+            return a.quick_value(QuickRow::GameFilter);
+        }
+        press(a, Btn::Right);
+    }
+    panic!("{stem} is not on the shelf");
+}
+
+fn boot(d: &TempDir) -> App {
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    common::connect(&mut a);
+    a
+}
+
+/// Emerald has that setting, the page does `line`: whether `stem` wears it once the page is
+/// closed, then after a new boot, and what is left in the file.
+fn worn_after(
+    (file, text, wears): Setting,
+    (line, body): (&str, &str),
+    stem: &str,
+) -> (bool, bool, String) {
+    let (d, a) = on_shelf();
+    drop(a);
+    std::fs::write(d.path().join("Config").join(file), text).unwrap();
+    let mut a = boot(&d);
+    assert!(wears(&d, &mut a, "Emerald"), "the setting is not on before the page opens");
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let answer = ask(&mut a, line, body.as_bytes());
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    let rom = d.path().join("Games/GBA").join(format!("{stem}.gba"));
+    if !rom.exists() {
+        // Another game, sent under the name of the one that was deleted.
+        std::fs::write(rom, vec![0u8; 0x100]).unwrap();
+    }
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    let closed = wears(&d, &mut a, stem);
+    drop(a);
+    let booted = wears(&d, &mut boot(&d), stem);
+    let left = on_card(&d, file);
+    std::fs::remove_file(d.path().join("Config").join(file)).unwrap();
+    assert!(!wears(&d, &mut boot(&d), stem), "{stem} wears it with no line in {file}");
+    (closed, booted, left)
+}
+
+fn follows(setting: Setting, change: (&str, &str), expected: &str) {
+    let (closed, booted, left) = worn_after(setting, change, "Zeta");
+    assert!(closed && booted, "{expected} (closed {closed}, booted {booted}, card {left:?})");
+}
+
+fn goes_away(setting: Setting, expected: &str) {
+    let (closed, booted, left) = worn_after(setting, PURGE_EMERALD, "Emerald");
+    let clean = !closed && !booted && !left.contains("Emerald");
+    assert!(clean, "{expected} (closed {closed}, booted {booted}, card {left:?})");
+}
+
+#[test]
+fn renamed_a_hidden_game_stays_hidden_from_a_child() {
+    let (d, a) = on_shelf();
+    drop(a);
+    let mut state = slot_store::read_slot_state(d.path());
+    state.kid_mode = slot_store::KidMode::Shelves;
+    write_slot_state(d.path(), &state).unwrap();
+    std::fs::write(d.path().join("Config/visibility.txt"), HIDDEN.1).unwrap();
+    let mut a = boot(&d);
+    assert!(a.kid_locked());
+    assert!(a.carts().all(|c| c.stem != "Emerald"));
+    a.unlock_kid_mode();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let answer = ask(&mut a, RENAME_EMERALD.0, &[]);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    drop(a);
+    let a = boot(&d);
+    assert!(a.kid_locked());
+    let seen: Vec<&str> = a.carts().map(|c| c.stem.as_str()).collect();
+    assert!(!seen.contains(&"Zeta"), "a hidden game renamed stays hidden in kid mode: {seen:?}");
+}
+
+#[test]
+fn renamed_a_hidden_game_stays_hidden() {
+    follows(HIDDEN, RENAME_EMERALD, "a hidden game renamed by the page stays hidden");
+}
+
+#[test]
+fn renamed_a_game_keeps_its_filter() {
+    follows(FILTER, RENAME_EMERALD, "a game renamed by the page keeps its own filter");
+}
+
+#[test]
+fn renamed_a_game_keeps_its_core() {
+    follows(CORE, RENAME_EMERALD, "a game renamed by the page keeps the core picked for it");
+}
+
+#[test]
+fn renamed_a_game_keeps_its_picture() {
+    follows(STRETCHED, RENAME_EMERALD, "a game renamed by the page keeps its stretched picture");
+}
+
+#[test]
+fn moved_a_hidden_game_stays_hidden() {
+    follows(HIDDEN, MOVE, "a hidden game renamed among the files stays hidden");
+}
+
+#[test]
+fn moved_a_game_keeps_its_filter() {
+    follows(FILTER, MOVE, "a game renamed among the files keeps its own filter");
+}
+
+#[test]
+fn moved_a_game_keeps_its_core() {
+    follows(CORE, MOVE, "a game renamed among the files keeps the core picked for it");
+}
+
+#[test]
+fn moved_a_game_keeps_its_picture() {
+    follows(STRETCHED, MOVE, "a game renamed among the files keeps its stretched picture");
+}
+
+#[test]
+fn purged_a_hidden_game_does_not_hide_the_next_of_its_name() {
+    goes_away(HIDDEN, "a new game shows, though a deleted one of that name was hidden");
+}
+
+#[test]
+fn purged_a_game_leaves_no_filter_to_the_next_of_its_name() {
+    goes_away(FILTER, "a new game does not take the filter of a deleted one of that name");
+}
+
+#[test]
+fn purged_a_game_leaves_no_core_to_the_next_of_its_name() {
+    goes_away(CORE, "a new game does not take the core of a deleted one of that name");
+}
+
+#[test]
+fn purged_a_game_leaves_no_picture_to_the_next_of_its_name() {
+    goes_away(STRETCHED, "a new game does not take the picture of a deleted one of that name");
+}
+
+/// While the page is open, the file is damaged: what memory holds of it stays.
+fn outlives_a_damaged_file((file, text, wears): Setting) {
+    let (d, a) = on_shelf();
+    drop(a);
+    let path = d.path().join("Config").join(file);
+    std::fs::write(&path, text).unwrap();
+    let mut a = boot(&d);
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    std::fs::write(&path, b"{\xff").unwrap();
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    assert!(wears(&d, &mut a, "Emerald"), "{file} does not read: what was set is forgotten");
+}
+
+#[test]
+fn hidden_games_outlive_a_damaged_file() {
+    outlives_a_damaged_file(HIDDEN);
+}
+
+#[test]
+fn filters_outlive_a_damaged_file() {
+    outlives_a_damaged_file(FILTER);
 }
 
 #[test]

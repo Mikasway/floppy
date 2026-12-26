@@ -98,6 +98,7 @@ pub struct Frontend {
     save_question: crate::save_question_face::SaveQuestionFace,
     cheats: crate::cheat_faces::CheatSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
+    search: crate::search_faces::SearchSync,
     series_header: crate::series_header_faces::SeriesHeaderSync,
     achievements: crate::achievement_faces::AchievementSync,
     quick_palette: QuickPalette,
@@ -708,6 +709,7 @@ impl Frontend {
             save_question: Default::default(),
             cheats: Default::default(),
             auto_list: Default::default(),
+            search: Default::default(),
             series_header: Default::default(),
             achievements: Default::default(),
             quick_palette: QuickPalette::default(),
@@ -1436,6 +1438,7 @@ impl Frontend {
         self.save_question.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
+        self.search.sync(self.session.app_mut(), compositor);
         // The counter first: the header is set beside it.
         self.achievements.sync(self.session.app_mut(), compositor);
         self.series_header.sync(self.session.app_mut(), compositor);
@@ -1618,6 +1621,8 @@ impl Frontend {
         let now = self.now();
         let events = input.poll(now);
         if self.rebuild.as_ref().is_some_and(Rebuild::on_screen) {
+            // The release of B may be among the events thrown away here.
+            self.session.app_mut().drop_draw_hold();
             return;
         }
         self.session.feed(events, now);
@@ -3110,6 +3115,63 @@ fn upload_rgba(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slot_input::{Btn, RawEvent};
+
+    struct Once(Vec<RawEvent>);
+
+    impl InputSource for Once {
+        fn poll(&mut self, _now: Millis) -> Vec<RawEvent> {
+            std::mem::take(&mut self.0)
+        }
+    }
+
+    /// The screen that caches new labels throws the buttons away, B's release among them.
+    #[test]
+    fn b_held_as_the_label_screen_comes_up_draws_nothing_once_it_goes() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in ["Games/GBA", "System", "Config"] {
+            std::fs::create_dir_all(d.path().join(dir)).unwrap();
+        }
+        for stem in ["Amber", "Birch"] {
+            let rom = d.path().join(format!("Games/GBA/{stem}.gba"));
+            std::fs::write(rom, [0u8; 0x100]).unwrap();
+        }
+        let state = slot_store::SlotState {
+            clock_set: true,
+            ..Default::default()
+        };
+        slot_store::write_slot_state(d.path(), &state).unwrap();
+        let root = d.path().to_path_buf();
+        let mut f = Frontend::boot(Box::new(slot_power::SimPlatform::at(root.clone())));
+        let mut none = Once(Vec::new());
+        let step = |f: &mut Frontend, input: &mut Once, ms: u64| {
+            for _ in 0..ms / 10 {
+                let now = f.app().now();
+                f.advance_at(input, now, 0.01);
+            }
+        };
+        step(&mut f, &mut none, 3000);
+        assert!(matches!(f.app().phase(), Phase::Shelf));
+        assert_eq!(f.app().selected_stem(), Some("Amber"));
+
+        step(&mut f, &mut Once(vec![RawEvent::Down(Btn::B)]), 100);
+        let cart = |n: usize| slot_store::Cart {
+            platform: Console::Gba,
+            stem: format!("New {n}"),
+            rom: root.join(format!("Games/GBA/New {n}.gba")),
+            label: None,
+            title: String::new(),
+            code: String::new(),
+            shell: None,
+            tags: Vec::new(),
+        };
+        let new = (0..label_cache::SCREEN_FROM).map(cart).collect();
+        f.rebuild = Some(Rebuild::start(&root, new));
+        f.advance(&mut Once(vec![RawEvent::Up(Btn::B)]));
+        f.rebuild = None;
+        step(&mut f, &mut none, 1000);
+        assert_eq!(f.app().selected_stem(), Some("Amber"), "the lost release drew a game");
+    }
 
     #[test]
     fn toggling_stretch_does_not_change_the_bezel_key() {

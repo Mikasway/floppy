@@ -483,6 +483,9 @@ msgstr ""
 msgid "Game Reset"
 msgstr ""
 
+msgid "Game title"
+msgstr ""
+
 msgid "Game Titles"
 msgstr ""
 
@@ -904,6 +907,9 @@ msgid "Screenshots"
 msgstr ""
 
 msgid "Scroll"
+msgstr ""
+
+msgid "Search"
 msgstr ""
 
 msgid "See-Through"
@@ -1612,6 +1618,15 @@ msgid "read only"
 msgstr ""
 
 msgid "card error"
+msgstr ""
+
+msgid "card removed"
+msgstr ""
+
+msgid "wrong card"
+msgstr ""
+
+msgid "last moment lost"
 msgstr ""
 
 msgid "A file is missing"

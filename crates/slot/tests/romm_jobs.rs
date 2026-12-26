@@ -19,6 +19,8 @@ struct State {
     exists: Result<bool, ApiError>,
     delete: Result<(), ApiError>,
     downloads: VecDeque<ApiError>,
+    /// How long the game is on the card after each download, when it can be gone on with.
+    lens: VecDeque<u64>,
     rom: Option<ApiError>,
     report: Option<ApiError>,
     enable: VecDeque<Result<(), ApiError>>,
@@ -42,6 +44,7 @@ fn fake() -> Fake {
         exists: Ok(true),
         delete: Ok(()),
         downloads: VecDeque::new(),
+        lens: VecDeque::new(),
         rom: None,
         report: None,
         enable: VecDeque::new(),
@@ -132,6 +135,11 @@ impl Api for Fake {
         let hold = {
             let mut s = self.0.lock().unwrap();
             s.fetched.push(rom);
+            if let Some(len) = s.lens.pop_front() {
+                let part = std::fs::File::create(to).unwrap();
+                part.set_len(len).unwrap();
+                std::fs::write(to.with_extension("resume"), b"x").unwrap();
+            }
             if let Some(e) = s.downloads.pop_front() {
                 return Err(e);
             }
@@ -407,7 +415,7 @@ fn a_failed_report_leaves_the_installed_event_sent() {
     assert!(poll(&mut r).is_empty());
     assert_eq!(
         api.reports().last(),
-        Some(&("r1".to_string(), Outcome::AlreadyInstalled))
+        Some(&("r1".to_string(), Outcome::Done))
     );
 }
 
@@ -982,13 +990,19 @@ fn a_server_that_answers_with_a_note_is_online() {
 
 #[test]
 fn a_device_check_that_cannot_reach_the_server_is_offline() {
-    let d = card();
-    let api = fake();
-    api.claims(vec![Ok(Vec::new()), Err(ApiError::NotFound)]);
-    api.0.lock().unwrap().exists = Err(ApiError::Offline);
-    let mut r = runner(d.path(), &api);
-    assert_eq!(reach(&mut r), vec![true]);
-    assert_eq!(reach(&mut r), vec![false]);
+    for error in [ApiError::Offline, ApiError::Dropped] {
+        let d = card();
+        let api = fake();
+        api.claims(vec![Ok(Vec::new()), Err(ApiError::NotFound)]);
+        api.0.lock().unwrap().exists = Err(error.clone());
+        let mut r = runner(d.path(), &api);
+        assert_eq!(poll_all(&mut r), vec![RommEvent::Online(true)], "{error:?}");
+        assert_eq!(
+            poll_all(&mut r),
+            vec![RommEvent::Online(false)],
+            "{error:?}"
+        );
+    }
 }
 
 fn too_big() -> Outcome {
@@ -1178,4 +1192,243 @@ fn pushes_wait_at_the_socket_while_a_claim_is_out() {
     let last = *read.lock().unwrap();
     settle();
     assert_eq!(*read.lock().unwrap(), last);
+}
+
+/// The game is on the card: only what the server did not hear is said again.
+#[test]
+fn an_outcome_the_server_did_not_take_is_said_again_and_the_game_not_fetched_again() {
+    let failed = |why: &str| Outcome::Failed(why.into());
+    for (download, rom, tries, outcome) in [
+        (None, None, 1, Outcome::Done),
+        (
+            Some(ApiError::Write("full".into())),
+            None,
+            1,
+            failed("Card is full"),
+        ),
+        (
+            Some(ApiError::Client(400)),
+            None,
+            1,
+            failed("RomM refused the request (400)"),
+        ),
+        (
+            Some(ApiError::Server(500)),
+            None,
+            3,
+            failed("Download kept failing"),
+        ),
+        (
+            None,
+            Some(ApiError::NotFound),
+            1,
+            failed("Game is gone from the server"),
+        ),
+    ] {
+        let d = card();
+        let api = fake();
+        api.claims(vec![Ok(vec![req("r1", 1)]); tries + 2]);
+        {
+            let mut s = api.0.lock().unwrap();
+            s.downloads = download.iter().cycle().take(tries).cloned().collect();
+            s.rom = rom.clone();
+            s.report = Some(ApiError::Server(500));
+        }
+        let mut r = runner(d.path(), &api);
+        for _ in 0..tries {
+            poll(&mut r);
+        }
+        let fetched = api.fetched();
+        api.0.lock().unwrap().rom = None;
+        assert!(poll(&mut r).is_empty());
+        api.0.lock().unwrap().report = None;
+        assert!(poll(&mut r).is_empty());
+        assert_eq!(api.fetched(), fetched, "{outcome:?}");
+        assert_eq!(api.reports(), vec![("r1".to_string(), outcome); 3]);
+    }
+}
+
+#[test]
+fn an_outcome_is_forgotten_once_the_server_drops_the_request() {
+    let d = card();
+    let api = fake();
+    let r1 = || Ok(vec![req("r1", 1)]);
+    api.claims(vec![r1(), Ok(Vec::new()), r1()]);
+    let mut r = runner(d.path(), &api);
+    for _ in 0..3 {
+        poll(&mut r);
+    }
+    let said: Vec<Outcome> = api.reports().into_iter().map(|(_, o)| o).collect();
+    assert_eq!(said, vec![Outcome::Done, Outcome::AlreadyInstalled]);
+}
+
+#[test]
+fn a_failure_waits_for_the_next_tick_to_claim() {
+    let d = card();
+    let (api, line) = (fake(), Line::default());
+    api.claims(vec![Ok(vec![req("r1", 1)]), Ok(vec![req("r2", 2)])]);
+    api.0.lock().unwrap().downloads = vec![ApiError::Write("full".into())].into();
+    let mut jobs = linked(d.path(), &api, &line);
+    until("no failure", || api.reports().len() == 1);
+    settle();
+    assert_eq!(claimed(&api), 1);
+    jobs.ask(RommJob::Claim);
+    until("the next game never came", || api.reports().len() == 2);
+    assert_eq!(api.fetched(), vec![1, 2]);
+}
+
+/// With the socket up, a tick claims only when something is owed.
+#[test]
+fn an_outcome_not_taken_twice_is_said_at_the_next_tick() {
+    let d = card();
+    let (api, line) = (fake(), Line::default());
+    api.claims(vec![Ok(vec![req("r1", 1)]); 3]);
+    api.0.lock().unwrap().report = Some(ApiError::Server(500));
+    let mut jobs = linked(d.path(), &api, &line);
+    until("not said twice", || api.reports().len() == 2);
+    settle();
+    assert_eq!(claimed(&api), 2);
+    api.0.lock().unwrap().report = None;
+    jobs.ask(RommJob::Claim);
+    until("not said again", || api.reports().len() == 3);
+    assert_eq!(api.fetched(), vec![1]);
+}
+
+/// One download cut short is kept, for the request that asked for it.
+#[test]
+fn what_no_request_goes_on_with_leaves_the_card() {
+    let d = card();
+    let dir = d.path().join(TEMP_DIR);
+    let left = |names: &[&str]| {
+        for name in names {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+    };
+    let there = |name: &str| dir.join(name).exists();
+    let api = fake();
+    api.claims(vec![Ok(vec![req("r1", 1), req("r2", 2)]), Ok(Vec::new())]);
+    let mut r = runner(d.path(), &api);
+    left(&["r1.part", "r1.resume", "r2.part", "r2.resume"]);
+    let mut emit = |_: RommEvent| {};
+    let task = r.claim(&mut emit).expect("a task");
+    assert!(there("r1.part") && there("r1.resume"));
+    assert!(!there("r2.part") && !there("r2.resume"));
+    let result = task.run(&mut emit);
+    r.ran("r1", result, &mut emit);
+    left(&["r2.part", "r2.resume"]);
+    assert!(r.claim(&mut emit).is_none());
+    assert_eq!(temps(d.path()), 0);
+    left(&["r2.part", "r2.resume"]);
+    r.disconnect(&conf(), &mut emit);
+    assert_eq!(temps(d.path()), 0);
+}
+
+/// A busy server costs nothing of the game, until the third failed try gives it up.
+#[test]
+fn what_came_of_a_game_is_kept_for_two_failed_tries_and_dropped_at_the_third() {
+    let d = card();
+    let api = fake();
+    api.claims(vec![Ok(vec![req("r1", 1)]); 3]);
+    let errors = [500, 429, 408].map(ApiError::Server);
+    api.0.lock().unwrap().downloads = errors.into();
+    let mut r = runner(d.path(), &api);
+    let dir = d.path().join(TEMP_DIR);
+    std::fs::write(dir.join("r1.part"), b"x").unwrap();
+    std::fs::write(dir.join("r1.resume"), b"x").unwrap();
+    for left in [2, 2, 0] {
+        assert!(api.reports().is_empty());
+        poll(&mut r);
+        assert_eq!(temps(d.path()), left);
+    }
+    let spent = Outcome::Failed("Download kept failing".into());
+    assert_eq!(api.reports(), vec![("r1".to_string(), spent)]);
+}
+
+/// Runs one try for each of `tries`: how it ends, and how long the game is on the card then.
+/// Returns how many were made before the server was told it failed, if it was.
+fn tries_before_the_end(tries: &[(ApiError, u64)]) -> Option<usize> {
+    let d = card();
+    let api = fake();
+    api.claims(vec![Ok(vec![req("r1", 1)]); tries.len()]);
+    {
+        let mut s = api.0.lock().unwrap();
+        s.downloads = tries.iter().map(|t| t.0.clone()).collect();
+        s.lens = tries.iter().map(|t| t.1).collect();
+    }
+    let mut r = runner(d.path(), &api);
+    for made in 1..=tries.len() {
+        poll(&mut r);
+        if api.reports().is_empty() {
+            assert_eq!(temps(d.path()), 2, "dropped at try {made}");
+            continue;
+        }
+        let spent = Outcome::Failed("Download kept failing".into());
+        assert_eq!(api.reports(), vec![("r1".to_string(), spent)]);
+        assert_eq!(temps(d.path()), 0);
+        assert_eq!(api.fetched().len(), made);
+        return Some(made);
+    }
+    None
+}
+
+const MB: u64 = 1_000_000;
+
+#[test]
+fn a_try_that_brought_a_megabyte_more_counts_the_tries_from_zero() {
+    let cut = |len: u64| (ApiError::Truncated, len);
+    let on: Vec<_> = (1..=10).map(|n| cut(n * MB)).collect();
+    assert_eq!(tries_before_the_end(&on), None);
+    let short = [MB - 1; 3].map(cut);
+    assert_eq!(tries_before_the_end(&short), Some(3));
+    // Two failures, a megabyte, then three more failures.
+    let busy = |len: u64| (ApiError::Server(503), len);
+    let mixed = [
+        cut(MB),
+        busy(MB),
+        busy(MB),
+        cut(2 * MB),
+        busy(2 * MB),
+        busy(2 * MB),
+        busy(2 * MB),
+    ];
+    assert_eq!(tries_before_the_end(&mixed), Some(7));
+}
+
+/// Starting over is no progress: only what goes past the furthest byte reached is.
+#[test]
+fn a_game_that_keeps_starting_over_is_given_up() {
+    let lens = [30, 10, 20, 30].map(|n| (ApiError::Truncated, n * MB));
+    assert_eq!(tries_before_the_end(&lens), Some(4));
+}
+
+/// A game that always moves on ends too, and only tries the server answered are counted.
+#[test]
+fn a_game_is_given_up_at_the_fiftieth_try_the_server_answered() {
+    let on = |error: ApiError, n: u64| (error, n * MB);
+    let cut: Vec<_> = (1..=60).map(|n| on(ApiError::Truncated, n)).collect();
+    assert_eq!(tries_before_the_end(&cut), Some(50));
+    let lost: Vec<_> = (1..=60).map(|n| on(ApiError::Dropped, n)).collect();
+    assert_eq!(tries_before_the_end(&lost), Some(50));
+    // With nothing new, a line lost is not one of the three failures.
+    let still: Vec<_> = (1..=60).map(|_| on(ApiError::Dropped, 1)).collect();
+    assert_eq!(tries_before_the_end(&still), Some(50));
+    let silent: Vec<_> = (1..=60).map(|_| on(ApiError::Offline, 1)).collect();
+    assert_eq!(tries_before_the_end(&silent), None);
+}
+
+/// A game asked for again starts with all its tries.
+#[test]
+fn the_tries_are_forgotten_once_the_server_drops_the_request() {
+    let d = card();
+    let api = fake();
+    let r1 = || Ok(vec![req("r1", 1)]);
+    api.claims(vec![r1(), r1(), Ok(Vec::new()), r1(), r1(), r1()]);
+    api.0.lock().unwrap().downloads = vec![ApiError::Server(500); 5].into();
+    let mut r = runner(d.path(), &api);
+    for _ in 0..5 {
+        poll(&mut r);
+    }
+    assert!(api.reports().is_empty());
+    poll(&mut r);
+    assert_eq!(api.reports().len(), 1);
 }
