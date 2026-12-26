@@ -413,7 +413,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Sort the shelf by your habits.** Put the games you really play at the front.<br>*Already there:* sorting by name, last played or play time, with a small line that says why a game is there. *Still to do:* sorting by recently added.
+- 🔨 **Sort the shelf by your habits.** Put the games you really play at the front.<br>*Already there:* sorting by name, last played, play time or recently added, with a small line that says why a game is there. *Still to do:* taking your play habits along in the moving bag.
 - 📝 **Make your own collections.** Mix games from several consoles, choose their order and a cover.
 - 📝 **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - 📝 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
@@ -781,7 +781,7 @@ It takes BaseOS 1.6.0 or newer. The game’s files do not come with Floppy: they
 - **Kept copies.** *Settings > System > Kept Copies* puts an older save of a game back, right from the console. For PSP, PC games and Neo Geo, all the files of a save come back together (except a PSP game in `.chd`).
 - **Search.** The first line of Settings finds a game by its title, on every console.
 - **A random game.** Hold **B** on the shelf: it glides to a game, and **A** starts it.
-- **Sorting.** *Settings > Shelf > Sort By* puts the games you played last, or the longest, at the front.
+- **Sorting.** *Settings > Shelf > Sort By* puts the games you played last, the longest, or added last to the card, at the front.
 - **Check Games.** *Settings > System > Check Games* lists missing, empty or damaged files, and where to put them back.
 - **Notes.** Write notes about a game from the in-game menu (*More > Notes*) or from *Settings > System > Notes*.
 - **Translations and modified versions.** A `.bps`, `.ups` or `.ips` file adds a second cartridge next to the
