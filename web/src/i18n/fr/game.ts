@@ -43,6 +43,8 @@ export default {
   deleteResumeTitle: 'Supprimer l\'état de reprise ?',
   deleteResumeBody: 'Le jeu repartira du début la prochaine fois.',
   stateDeleteFailed: 'Échec de la suppression',
+  stateProtected: 'Protégé',
+  stateProtectedHint: 'Pour le supprimer, retirez d\'abord la protection sur la console.',
   loadGuidesFailed: 'Chargement des guides impossible',
   noGuides: 'Aucun guide. Envoyez un fichier .txt.',
   guidesTxtOnly: 'Les guides sont des fichiers .txt.',
