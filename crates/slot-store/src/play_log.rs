@@ -69,6 +69,12 @@ impl PlayLog {
         &self.games
     }
 
+    /// What it knows of one game alone.
+    pub fn of(&self, platform: Platform, stem: &str) -> PlayLog {
+        let is_it = |p: &&Played| p.game.platform == platform && p.game.stem == stem;
+        PlayLog { games: self.games.iter().find(is_it).cloned().into_iter().collect(), unread: self.unread }
+    }
+
     /// The file is there and does not read: nothing is known of what was played.
     pub fn unread(&self) -> bool {
         self.unread

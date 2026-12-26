@@ -1,4 +1,5 @@
-//! Sort By as it is drawn: its row on each value and the shelf behind it, in both styles, both
+//! Sort By as it is drawn: its row on each value, the shelf behind it and the line that says why
+//! the game is there, under the lowest carts and without a title too, in both styles, both
 //! languages and at each width. On its own: the style and the language are the process's.
 //! `SCRATCH_PNG_DIR` keeps the pictures.
 
@@ -13,19 +14,28 @@ use slot::app::App;
 use slot::screen::Screen;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Language, SlotState};
+use slot_store::{write_slot_state, Language, ShelfSort, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
     cart_face, footer_ink, hud_word, quick_label_cuts, quick_label_face, quick_legend_faces,
-    quick_name_pointer_face, quick_pointer_face, quick_value_face, title_line_face, QuickMenuFaces,
+    quick_name_pointer_face, quick_pointer_face, quick_value_face, reason_face, title_line_face,
+    title_over_reason_face, QuickMenuFaces,
     QuickRow, QuickValue, TexId, UndoFace,
 };
 
 const LONG: &str = "Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two";
 const GAMES: [&str; 7] =
     ["Advance Wars", "Apotris", "Emerald", "Fusion", "Golden Sun", LONG, "Zelda"];
-const PLAYED: &str = "600 1 gba/Zelda\n9000 1 gba/Emerald\n60 1 gba/Golden Sun\n";
+/// The seconds, the days since, the game.
+const PLAYED: [(u64, i64, &str); 6] = [
+    (600, 0, "gba/Zelda"),
+    (9000, 1, "gba/Emerald"),
+    (60, 1, "gba/Golden Sun"),
+    (45_600, 200, "gba/Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two"),
+    (45_600, 2, "gb/Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two"),
+    (45_600, 0, "gg/Quest"),
+];
 
 fn up(raster: &mut Raster, f: UndoFace) -> (TexId, u32, u32) {
     (raster.tex(f.w, f.h, f.rgba), f.w, f.h)
@@ -135,12 +145,40 @@ fn press(a: &mut App, btn: Btn) {
     a.apply(Action::GbaUp(btn));
 }
 
+/// The faces of the shelf's words, as the frontend makes them.
+fn dress_words(a: &mut App, r: &mut Raster) {
+    let reason = a.reason_text().map(|text| up(r, reason_face(&text)));
+    a.set_shelf_reason_face(reason);
+    a.clear_shelf_title();
+    if let Some(text) = a.title_text() {
+        let face = if reason.is_some() { title_over_reason_face(&text) } else { title_line_face(&text) };
+        let (tex, w, h) = up(r, face);
+        a.set_shelf_title_face(tex, w, h);
+    }
+    if let Some(text) = a.slot_text() {
+        let (tex, w, h) = up(r, title_line_face(&text));
+        a.set_shelf_platform_face(tex, w, h);
+    }
+}
+
+/// The shelf says its name before the game's words.
+fn let_the_name_go(a: &mut App, r: &mut Raster) {
+    for _ in 0..5 {
+        dress_words(a, r);
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+    }
+}
+
 fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let style = if pixel { "pixel" } else { "normal" };
     let tongue = if lang == Lang::Fr { "fr" } else { "en" };
     let what = format!("{style}-{tongue}-{}", panel.0);
     let d = tmp_root_with_carts(&GAMES);
-    std::fs::write(d.path().join("Config/played.txt"), PLAYED).unwrap();
+    common::write_gb_cart(&d, LONG, "QUEST");
+    std::fs::create_dir_all(d.path().join("Games/GG")).unwrap();
+    std::fs::write(d.path().join("Games/GG/Quest.gg"), [0u8; 0x8000]).unwrap();
+    let line = |(secs, days, game): (u64, i64, &str)| format!("{secs} {} {game}\n", CLOCK_IS_SET - days * 86_400);
+    std::fs::write(d.path().join("Config/played.txt"), PLAYED.map(line).concat()).unwrap();
     let state = SlotState {
         clock_set: true,
         show_titles: true,
@@ -162,14 +200,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         for _ in 0..60 {
             a.update(1.0 / 60.0);
         }
-        if let Some(text) = a.title_text() {
-            let (tex, w, h) = up(r, title_line_face(&text));
-            a.set_shelf_title_face(tex, w, h);
-        }
-        if let Some(text) = a.slot_text() {
-            let (tex, w, h) = up(r, title_line_face(&text));
-            a.set_shelf_platform_face(tex, w, h);
-        }
+        dress_words(a, r);
         let mut top = Vec::new();
         for (screen, tag) in [(Screen::Top, ""), (Screen::Bottom, "-below")] {
             let mut out = Vec::new();
@@ -187,6 +218,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     while a.selected_stem() != Some("Golden Sun") {
         common::through(&mut a, Btn::Right);
     }
+    let_the_name_go(&mut a, &mut r);
     let mut seen = vec![shot(&mut a, &mut r, "1-shelf-by-name")];
     a.apply(Action::QuickMenu);
     for row in [QuickRow::General, QuickRow::SortBy] {
@@ -210,6 +242,33 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         common::through(&mut a, Btn::Right);
     }
     seen.push(shot(&mut a, &mut r, "6-long-title"));
+    while a.selected_stem() != Some("Fusion") {
+        common::through(&mut a, Btn::Right);
+    }
+    seen.push(shot(&mut a, &mut r, "7-never-played"));
+    for (shelf, name) in [("Game Boy", "8-long-title-game-boy"), ("Game Gear", "9-game-gear")] {
+        for _ in 0..12 {
+            if a.shelf_platform_name() != Some(shelf) {
+                common::through(&mut a, Btn::R1);
+            }
+        }
+        assert_eq!(a.shelf_platform_name(), Some(shelf));
+        let_the_name_go(&mut a, &mut r);
+        seen.push(shot(&mut a, &mut r, name));
+    }
+    drop(a);
+    write_slot_state(d.path(), &SlotState { show_titles: false, shelf_sort: ShelfSort::PlayTime, ..state }).unwrap();
+    let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
+    a.set_two_panels(panel.0 == 1024);
+    a.set_panel(panel);
+    set_pixel(pixel);
+    set_lang(lang);
+    dress(&mut a, &mut r, size, pixel);
+    while a.selected_stem() != Some("Emerald") {
+        common::through(&mut a, Btn::Right);
+    }
+    let_the_name_go(&mut a, &mut r);
+    seen.push(shot(&mut a, &mut r, "10-titles-hidden-play-time"));
     for (i, one) in seen.iter().enumerate() {
         assert!(!seen[..i].contains(one), "{what}: screen {i} looks like one before it");
     }

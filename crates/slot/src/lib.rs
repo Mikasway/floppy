@@ -58,6 +58,7 @@ pub mod fetch_faces;
 pub mod frames;
 pub mod frontend;
 pub mod held_saves;
+pub mod habit_line;
 mod habits;
 pub mod in_game_rows;
 pub mod input;

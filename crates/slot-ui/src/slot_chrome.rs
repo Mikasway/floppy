@@ -370,6 +370,10 @@ fn for_each_scoop_span(canvas: Canvas, mut span: impl FnMut(f32, f32, f32)) {
 }
 
 const SLOT_NAME_GAP: f32 = 6.0;
+/// How far the title goes up for the reason under it, an accent on its capitals included.
+const TITLE_RISE: f32 = 12.0;
+/// The reason's capitals stop two pixels short of the bar, the free rows of its face past it.
+const REASON_DROP: f32 = 10.0;
 
 pub fn slot_name_y(canvas: Canvas) -> f32 {
     canvas.h - MOUTH_H - HINT_H as f32 - SLOT_NAME_GAP
@@ -377,18 +381,37 @@ pub fn slot_name_y(canvas: Canvas) -> f32 {
 
 /// `h` is the title face's own height: a face drawn before pixel mode changed keeps its own.
 pub fn draw_slot_title(canvas: Canvas, title: Printed, h: u32, alpha: f32, out: &mut Vec<Draw>) {
+    draw_words(canvas, title, h, 0.0, alpha, out);
+}
+
+/// `drop` below the title's place, or above it.
+fn draw_words(canvas: Canvas, title: Printed, h: u32, drop: f32, alpha: f32, out: &mut Vec<Draw>) {
     let (Some(tex), true) = (title.face, alpha > 0.0) else {
         return;
     };
     let (w, h) = (title.w as f32, h as f32);
     out.push(Draw::Tex {
         x: canvas.centred(w),
-        y: slot_name_y(canvas) + HINT_H as f32 - h,
+        y: slot_name_y(canvas) + HINT_H as f32 + drop - h,
         w,
         h,
         tex,
         alpha,
     });
+}
+
+/// The game's title with the reason's line under it, or that line alone where it always stands.
+pub fn draw_title_over_reason(
+    canvas: Canvas,
+    title: Option<(Printed, u32)>,
+    reason: (Printed, u32),
+    alpha: f32,
+    out: &mut Vec<Draw>,
+) {
+    if let Some((title, h)) = title {
+        draw_words(canvas, title, h, -TITLE_RISE, alpha, out);
+    }
+    draw_words(canvas, reason.0, reason.1, REASON_DROP, alpha, out);
 }
 
 pub fn draw_empty_slot(canvas: Canvas, slot: Option<(TexId, TexId)>, out: &mut Vec<Draw>) {
