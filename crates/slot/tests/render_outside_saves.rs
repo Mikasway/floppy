@@ -12,6 +12,7 @@ use std::path::Path;
 use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use raster::Raster;
 use slot::app::App;
+use slot::own_saves::Writer;
 use slot_gfx::{Draw, TexId, OUT_H, OUT_W};
 use slot_store::{write_slot_state, Appearance, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
@@ -57,6 +58,16 @@ fn ink(f: &CartFace) -> (f32, f32) {
 
 const LONG: &str = "Final Fantasy VII - Crisis Core (Europe) (Collector's Edition)";
 
+/// A Neo Geo save the core cut as it closed.
+fn after_cut(a: &mut App, root: &Path) {
+    let save = root.join("Saves/NEOGEO/Metal Slug 3.nv");
+    std::fs::create_dir_all(save.parent().unwrap()).unwrap();
+    std::fs::write(&save, [1; 64]).unwrap();
+    a.outside_saves_mut().begin(root, Some(Writer::Geolith), "Metal Slug 3");
+    std::fs::write(&save, [1; 16]).unwrap();
+    a.core_closed();
+}
+
 /// What a run before this one left: the PC game's settings refused, as `port.sh` says it.
 fn after(run: &Path, stem: &str, word: &str) {
     std::fs::write(run.join("slot-outside-saves"), format!("PORTS\n{stem}\n?\n")).unwrap();
@@ -95,6 +106,7 @@ fn check(case: &str, lang: Lang, pixel: bool, light: bool, w: u32) {
     set_lang(lang);
     match case {
         "before-full" => a.say_launch_notice(LaunchNotice::card_full("Lumines")),
+        "after-cut" => after_cut(&mut a, d.path()),
         "before-locked-long" => a.say_launch_notice(LaunchNotice::card_locked(LONG)),
         _ => {}
     }
@@ -142,7 +154,7 @@ fn check(case: &str, lang: Lang, pixel: bool, light: bool, w: u32) {
 #[test]
 fn what_is_said_of_a_card_that_refuses_fits_the_screen() {
     let _alone = common::core_lock();
-    for case in ["before-full", "before-locked-long", "after-full", "after-locked-long", "after-empty"] {
+    for case in ["before-full", "before-locked-long", "after-full", "after-locked-long", "after-empty", "after-cut"] {
         for lang in [Lang::Fr, Lang::En] {
             for pixel in [false, true] {
                 for (light, w) in [(false, 640), (true, 640), (false, 720), (true, 720)] {

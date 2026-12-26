@@ -47,6 +47,7 @@ use crate::link_save::{self, LINK_AUTOSAVE_MS};
 use crate::link_screen::LinkSprites;
 use crate::link_start::{link_port, LinkFail, LinkProgress, LinkStarter, LinkStep};
 use crate::loading_mark::LoadingMark;
+use crate::own_saves::Writer;
 use crate::persist::Snapshot;
 use crate::print_scene::{print_draws, Cue, PrintArtState, PrintFrame, PrintTextures};
 use crate::romm::{no_romm_jobs, PairFail, RommEvent, RommJob, RommJobs};
@@ -8999,9 +9000,6 @@ impl App {
             self.phase = phase;
             self.refused_from = None;
             if matches!(self.phase, Phase::Shelf) {
-                if let Some(root) = &self.root {
-                    self.outside_saves.ended(root, || self.held_saves.card_in());
-                }
                 if let Some(seat) = self.invite_return.take() {
                     self.sit(seat);
                 }
@@ -11920,11 +11918,14 @@ impl App {
         }) else {
             return;
         };
+        let gb_core = self.gb_core();
+        let writer = self.root.as_ref().zip(self.shelf().carts.get(at));
+        let writer = writer.and_then(|(root, cart)| Writer::of(root, cart, gb_core));
         // A game that cannot start says why and stays on the shelf.
         self.launch_notice = self.launch_blocked(at).or_else(|| {
             let read_only = self.power.as_ref().is_some_and(|p| p.card_read_only());
             let root = self.root.as_ref()?;
-            self.outside_saves.against(root, platform, &cart, read_only)
+            self.outside_saves.against(root, writer, &cart, read_only)
         });
         if self.launch_notice.is_some() {
             // A held A asks once: the game is not asked for again at every frame.
@@ -11947,7 +11948,7 @@ impl App {
         };
         self.outside_at = outside.then_some(at);
         if let Some(root) = &self.root {
-            self.outside_saves.begin(root, platform, &cart);
+            self.outside_saves.begin(root, writer, &cart);
         }
         let going = self.shelf().carts.get(at).filter(|_| outside);
         self.day_copy = match (&self.root, going) {
@@ -12024,6 +12025,13 @@ impl App {
     pub fn say_launch_notice(&mut self, notice: slot_ui::LaunchNotice) {
         self.launch_notice = Some(notice);
         self.hud.notify(self.now());
+    }
+
+    /// Back on the shelf with no core left: what it wrote as it closed is on the card, or is not.
+    pub fn core_closed(&mut self) {
+        if let Some(root) = &self.root {
+            self.outside_saves.ended(root, || self.held_saves.card_in());
+        }
     }
 
     pub fn outside_saves_mut(&mut self) -> &mut crate::outside_saves::OutsideSaves {
