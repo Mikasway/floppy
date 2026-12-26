@@ -279,13 +279,8 @@ fn finished_games_just_received_keep_the_shelf_the_next_start_would_give() {
     assert!(has(&mut a, "Completed") && has(&mut a, "Playing"));
 }
 
-#[test]
-fn a_parent_who_locks_from_one_of_them_leaves_the_child_elsewhere() {
-    let d = card();
-    put(d.path(), "status.txt", "playing gba/Bravo\n");
-    put(d.path(), "series.txt", "Playing Games\n");
-    let mut a = boot_with(d.path(), collections());
-    go_to(&mut a, "Playing");
+/// The parent turns Kid Mode on from the menu and closes it.
+fn lock(a: &mut App, step: Btn, mode: KidMode) {
     a.apply(Action::QuickMenu);
     let mut path = vec![QuickRow::KidMode];
     while let Some(parent) = path.last().and_then(|r| r.parent()) {
@@ -293,16 +288,26 @@ fn a_parent_who_locks_from_one_of_them_leaves_the_child_elsewhere() {
     }
     for (depth, row) in path.into_iter().rev().enumerate() {
         if depth > 0 {
-            press(&mut a, Btn::A);
+            press(a, Btn::A);
         }
-        common::reach(&mut a, row, |a| a.quick_menu(), |a| press(a, Btn::Down));
+        common::reach(a, row, |a| a.quick_menu(), |a| press(a, Btn::Down));
     }
-    press(&mut a, Btn::Left);
-    assert_eq!(a.kid_prompt(), Some(KidMode::Shelves));
-    press(&mut a, Btn::A);
+    press(a, step);
+    assert_eq!(a.kid_prompt(), Some(mode));
+    press(a, Btn::A);
     while a.quick_menu().is_some() {
-        press(&mut a, Btn::B);
+        press(a, Btn::B);
     }
+}
+
+#[test]
+fn a_parent_who_locks_from_one_of_them_leaves_the_child_elsewhere() {
+    let d = card();
+    put(d.path(), "status.txt", "playing gba/Bravo\n");
+    put(d.path(), "series.txt", "Playing Games\n");
+    let mut a = boot_with(d.path(), collections());
+    go_to(&mut a, "Playing");
+    lock(&mut a, Btn::Left, KidMode::Shelves);
     settle(&mut a);
     assert!(a.kid_locked());
     assert_eq!(wall(&mut a), ["favorites"]);
@@ -435,6 +440,30 @@ fn the_one_shelf_of_a_child_can_be_one_of_them() {
     let mut a = boot_with(d.path(), state);
     assert_eq!(wall(&mut a), ["Playing"]);
     assert_eq!(a.shelf_stems(), ["Bravo"]);
+}
+
+#[test]
+fn a_parent_who_locks_on_one_of_them_leaves_the_child_there() {
+    let d = card();
+    put(d.path(), "status.txt", "playing gba/Bravo\n");
+    put(d.path(), "series.txt", "Playing Games\n");
+    let mut a = boot_with(d.path(), SlotState { kid_shelf: "auto/playing".into(), shelf_mode: ShelfMode::All, ..collections() });
+    lock(&mut a, Btn::Right, KidMode::OneShelf);
+    settle(&mut a);
+    assert!(a.kid_locked());
+    assert_eq!((a.shelf_key().as_str(), a.shelf_stems()), ("auto/playing", vec!["Bravo"]));
+}
+
+/// Its game may be on the other card of the player.
+#[test]
+fn unticked_it_stays_so_while_its_game_is_off_the_card() {
+    let d = card();
+    put(d.path(), "status.txt", "playing gba/Gone\n");
+    put(d.path(), "series.txt", "Castlevania\n");
+    let mut a = boot_with(d.path(), collections());
+    give(&mut a, NOW);
+    assert_eq!(file(d.path(), "series.txt"), "Castlevania\n");
+    assert_eq!(boxes(&mut a)[2], row("Playing", 1, false));
 }
 
 #[test]
