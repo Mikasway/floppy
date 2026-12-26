@@ -7,6 +7,7 @@ export default {
     restore: 'Remplacée par une copie rendue',
     console: 'Gardée par la console',
     sync: 'Gardée avant une synchronisation',
+    play: 'Gardée avant la première partie du jour',
     other: 'Copie automatique',
   },
   giveBack: 'Rendre cette copie',

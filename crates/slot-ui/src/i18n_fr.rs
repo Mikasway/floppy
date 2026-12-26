@@ -549,6 +549,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Before a link", "Avant partie liée"),
     ("Before put back", "Avant remise"),
     ("By the console", "Par la console"),
+    ("Before playing", "Avant de jouer"),
     ("Put back", "Remettre"),
     ("Save put back", "Sauvegarde remise"),
     ("No copy of this game", "Aucune copie de ce jeu"),
