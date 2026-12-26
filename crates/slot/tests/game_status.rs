@@ -224,9 +224,8 @@ fn a_finished_mark_the_card_refused_keeps_the_line_of_the_status() {
 fn recents_and_a_child_have_no_list() {
     let d = tmp_root_with_carts(&["Emerald", "Fusion"]);
     let game = Recent { platform: Platform::Gba, stem: "Emerald".into() };
-    let state = SlotState { recents: vec![game], ..SlotState::default() };
+    let state = SlotState { show_recents: true, recents: vec![game], ..SlotState::default() };
     let mut a = boot_with(d.path(), state.clone());
-    common::through(&mut a, Btn::L1);
     assert_eq!(a.shelf_platform_name(), Some("Recents"));
     hold_x(&mut a);
     assert!(closed(&a));

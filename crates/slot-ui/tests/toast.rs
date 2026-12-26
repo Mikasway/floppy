@@ -42,7 +42,7 @@ fn the_link_ending_says_who_ended_it() {
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
     assert_eq!(
-        all[..69],
+        all[..73],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
@@ -99,6 +99,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::SyncDone,
             Toast::SyncNothing,
             Toast::SyncFailed,
+            Toast::SyncWaits,
             Toast::SyncUnlinked,
             Toast::RaSignInFailed,
             Toast::RaSignOutFailed,
@@ -122,12 +123,12 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let palettes = GbColors::all().count();
     assert_eq!(palettes, 49);
     assert_eq!(
-        all[69..69 + palettes],
+        all[70..70 + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[69 + palettes..],
+        all[70 + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())
@@ -652,4 +653,21 @@ fn the_card_alarm_names_the_file_and_the_cause_inside_its_band() {
         let same = slot_ui::alarm_face(toast, Some((long, "read only")));
         assert_ne!(face.rgba, same.rgba, "a long name hid the cause");
     }
+}
+
+/// With no file to name, the cause has the line for itself: no dot, no colon before it.
+#[test]
+fn the_card_alarm_says_the_cause_alone_when_no_file_is_named() {
+    let font = slot_ui::text::label_font().unwrap();
+    let cause = "card removed";
+    let plain = toast_face(Toast::CardUnwritable);
+    let face = slot_ui::alarm_face(Toast::CardUnwritable, Some(("", cause)));
+    let on = |x: &u32| {
+        (plain.h..face.h).any(|y| face.rgba[((y * face.w + x) * 4 + 3) as usize] > 0x80)
+    };
+    let inked: Vec<u32> = (0..face.w).filter(on).collect();
+    let line = slot_ui::lettering::fit_verbatim(font, cause, f32::MAX, 1, 20.0, 20.0);
+    let whole = slot_ui::lettering::width(font, &line, &line.lines[0]);
+    let drawn = (inked[inked.len() - 1] - inked[0]) as f32;
+    assert!((drawn - whole).abs() <= 6.0, "{drawn} px of ink for {whole}");
 }

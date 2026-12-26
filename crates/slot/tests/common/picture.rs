@@ -30,7 +30,14 @@ pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
     let [back, front] = [back, front].map(|p| r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
     a.set_slot_faces(back, front);
     let labels = QuickRow::ALL.iter().map(|row| {
-        let pages = [&QuickRow::MAIN[..], &QuickRow::SYSTEM, &QuickRow::PLAY, &QuickRow::MORE];
+        let pages = [
+            &QuickRow::MAIN[..],
+            &QuickRow::SYSTEM,
+            &QuickRow::NETWORK,
+            &QuickRow::SYNC,
+            &QuickRow::PLAY,
+            &QuickRow::MORE,
+        ];
         match pages.iter().any(|page| page.contains(row)) {
             true => [false, true].map(|lit| up(r, quick_label_face(*row, lit))),
             false => [(TexId::from_raw(1), 1, 1); 2],
