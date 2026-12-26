@@ -2951,4 +2951,110 @@ mod tests {
             "the picture was blanked or moved where a duplicate should have kept it"
         );
     }
+
+    /// A home console's core with nothing behind it: every frame it runs is a 256x224 picture.
+    fn console_core() -> LibretroCore {
+        unsafe extern "C" fn nothing() {}
+        unsafe extern "C" fn version() -> c_uint {
+            API_VERSION
+        }
+        unsafe extern "C" fn av(_: *mut SystemAvInfo) {}
+        unsafe extern "C" fn environment(_: EnvironmentFn) {}
+        unsafe extern "C" fn video(_: VideoRefreshFn) {}
+        unsafe extern "C" fn sample(_: AudioSampleFn) {}
+        unsafe extern "C" fn batch(_: AudioBatchFn) {}
+        unsafe extern "C" fn poll(_: InputPollFn) {}
+        unsafe extern "C" fn state(_: InputStateFn) {}
+        unsafe extern "C" fn port(_: c_uint, _: c_uint) {}
+        unsafe extern "C" fn load(_: *const GameInfo) -> bool {
+            true
+        }
+        unsafe extern "C" fn draw() {
+            let frame = [0x55u8; 256 * 224 * 4];
+            video_refresh(frame.as_ptr().cast(), 256, 224, 256 * 4);
+        }
+        unsafe extern "C" fn size() -> usize {
+            0
+        }
+        unsafe extern "C" fn save(_: *mut c_void, _: usize) -> bool {
+            false
+        }
+        unsafe extern "C" fn restore(_: *const c_void, _: usize) -> bool {
+            false
+        }
+        unsafe extern "C" fn memory(_: c_uint) -> *mut c_void {
+            ptr::null_mut()
+        }
+        unsafe extern "C" fn memory_size(_: c_uint) -> usize {
+            0
+        }
+        #[cfg(windows)]
+        let lib = libloading::os::windows::Library::this().unwrap();
+        #[cfg(unix)]
+        let lib = libloading::os::unix::Library::this();
+        LibretroCore {
+            api: Api {
+                init: nothing,
+                deinit: nothing,
+                api_version: version,
+                get_system_av_info: av,
+                set_environment: environment,
+                set_video_refresh: video,
+                set_audio_sample: sample,
+                set_audio_sample_batch: batch,
+                set_input_poll: poll,
+                set_input_state: state,
+                set_controller_port_device: port,
+                load_game: load,
+                unload_game: nothing,
+                reset: nothing,
+                run: draw,
+                serialize_size: size,
+                serialize: save,
+                unserialize: restore,
+                get_memory_data: memory,
+                get_memory_size: memory_size,
+                cheat_reset: None,
+                cheat_set: None,
+            },
+            host: host_with(HashMap::new(), false),
+            rom: Vec::new(),
+            rom_path: None,
+            av: AvInfo {
+                fps: 0.0,
+                sample_rate: 0.0,
+            },
+            loaded: false,
+            state_size: None,
+            takes_xy: false,
+            port_device: DEVICE_JOYPAD,
+            lib: std::mem::ManuallyDrop::new(lib.into()),
+            keep_mapped: true,
+        }
+    }
+
+    // The only test of this crate's unit tests that reads the shared console picture.
+    #[test]
+    fn a_console_picture_never_outlives_its_game() {
+        use crate::core::{hires_active, hires_publish, hires_swap};
+        // As a renderer that has seen nothing yet: any picture left would be handed to it.
+        let shown = || hires_swap(&mut 0, &mut Vec::new());
+        let mut core = console_core();
+        core.load(Path::new("First.iso")).unwrap();
+        core.run_frame(ButtonMask::default());
+        assert!(hires_active());
+        assert_eq!(shown(), Some((256, 224)));
+
+        core.unload();
+        assert!(!hires_active(), "the picture stayed once its game was gone");
+        assert_eq!(shown(), None);
+
+        // One left by anything else goes as the next game loads, before its first frame.
+        hires_publish(320, 240, |out| out.fill(0x33));
+        core.load(Path::new("Second.iso")).unwrap();
+        assert!(!hires_active(), "the next game starts on a picture that is not its own");
+        assert_eq!(shown(), None);
+        core.run_frame(ButtonMask::default());
+        assert_eq!(shown(), Some((256, 224)));
+    }
 }
