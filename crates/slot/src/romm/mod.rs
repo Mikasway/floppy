@@ -10,7 +10,9 @@ pub mod qr;
 mod resume;
 pub mod save_api;
 pub mod save_book;
+pub mod save_choice;
 pub mod save_send;
+pub mod save_take;
 pub mod socket;
 mod zip_list;
 
