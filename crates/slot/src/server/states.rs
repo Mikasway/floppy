@@ -35,7 +35,7 @@ fn core_entry(root: &Path, cart: &Cart, core: Core) -> Option<Value> {
         .iter()
         .map(|e| {
             let size = fs::metadata(&e.state).map(|m| m.len()).unwrap_or(0);
-            json!({ "stamp": e.stamp, "size": size })
+            json!({ "stamp": e.stamp, "size": size, "protected": e.protected })
         })
         .collect();
     let resume = ring.has_resume();
@@ -61,6 +61,16 @@ fn known(ring: &StateRing, stamp: &str) -> bool {
     ring.list()
         .map(|l| l.iter().any(|e| e.stamp == stamp))
         .unwrap_or(false)
+}
+
+/// A protected state stays until the player takes the protection off, on the console.
+fn remove(ring: &StateRing, stamp: &str) -> Result<(), Reply> {
+    let failed = |_| Reply::error(500, "delete failed");
+    let states = ring.list().map_err(failed)?;
+    if states.iter().any(|e| e.stamp == stamp && e.protected) {
+        return Err(Reply::error(409, "the state is protected"));
+    }
+    ring.remove(stamp).map_err(failed)
 }
 
 fn file_in(root: &Path, cart: &Cart, core: Core, name: &str) -> Result<std::path::PathBuf, Reply> {
@@ -117,8 +127,7 @@ pub fn states(root: &Path, cart: &Cart, req: &Request) -> Reply {
             file_in(root, cart, core, "resume.state")
                 .and_then(|p| fs::remove_file(p).map_err(|_| Reply::error(500, "delete failed")))
         } else {
-            ring.remove(stamp)
-                .map_err(|_| Reply::error(500, "delete failed"))
+            remove(&ring, stamp)
         };
         return match removed {
             Ok(()) => ok(),

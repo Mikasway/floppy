@@ -5,14 +5,16 @@ import {
   listGameStates, deleteGameState, downloadGameState, gameStateThumbBlob,
   type CoreStates, type GameRef,
 } from '@/api/client'
+import { ConsoleRefusal } from '@/api/refusal'
 import { confirm } from '@/lib/confirm'
 import { keepingFocus } from '@/lib/focus'
 import { formatSize, stripExtension } from '@/lib/format'
 import { groupStates, stampLabel, RESUME_STAMP } from '@/lib/states'
+import { uploadErrorText } from '@/lib/uploadError'
 import Button from '@/components/ui/Button.vue'
 import ErrorNote from '@/components/ui/ErrorNote.vue'
 import GameCopies from '@/components/game/GameCopies.vue'
-import { Download, Trash2, History } from 'lucide-vue-next'
+import { Download, Lock, Trash2, History } from 'lucide-vue-next'
 
 const props = defineProps<{
   game: GameRef
@@ -111,8 +113,10 @@ async function onDelete(core: string, stamp: string) {
       return resume ? { ...c, resume: false } : { ...c, states: c.states.filter((s) => s.stamp !== stamp) }
     })
     emit('changed')
-  } catch {
-    rowError.value.set(key(core, stamp), t('game.stateDeleteFailed'))
+  } catch (e) {
+    // The list on screen was out of date: a state protected since, for one.
+    if (e instanceof ConsoleRefusal) await load(true)
+    rowError.value.set(key(core, stamp), uploadErrorText(e, t('game.stateDeleteFailed')))
   } finally {
     busy.value = false
   }
@@ -179,7 +183,7 @@ onBeforeUnmount(() => {
           class="bg-card border border-border rounded-lg p-2.5"
         >
           <div
-            class="bg-surface-sunken rounded-md overflow-hidden flex items-center justify-center"
+            class="relative bg-surface-sunken rounded-md overflow-hidden flex items-center justify-center"
             style="aspect-ratio: 10 / 9"
           >
             <img
@@ -189,6 +193,12 @@ onBeforeUnmount(() => {
               class="h-full w-full object-cover"
             />
             <span v-else class="text-sm text-muted-foreground">{{ $t('game.noPreview') }}</span>
+            <span
+              v-if="s.protected"
+              class="absolute top-1.5 right-1.5 flex items-center gap-1 rounded bg-background/85 px-1.5 py-0.5 text-sm font-semibold text-gold"
+            >
+              <Lock class="h-3.5 w-3.5" />{{ $t('game.stateProtected') }}
+            </span>
           </div>
           <div class="text-center pt-2.5">
             <div class="text-sm font-bold text-foreground">{{ stampLabel(s.stamp) }}</div>
@@ -205,14 +215,15 @@ onBeforeUnmount(() => {
             </button>
             <button
               class="p-2 rounded text-foreground/70 hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
-              :disabled="busy"
-              :title="$t('common.delete')"
+              :disabled="busy || s.protected"
+              :title="s.protected ? $t('game.stateProtectedHint') : $t('common.delete')"
               @click="keepingFocus(() => onDelete(group.id, s.stamp))"
             >
               <Trash2 class="h-5 w-5" />
             </button>
           </div>
           <p v-if="rowError.get(key(group.id, s.stamp))" class="text-sm text-destructive text-center pt-1">{{ rowError.get(key(group.id, s.stamp)) }}</p>
+          <p v-else-if="s.protected" class="text-sm text-muted-foreground text-center pt-1">{{ $t('game.stateProtectedHint') }}</p>
         </div>
       </div>
     </section>
