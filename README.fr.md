@@ -404,7 +404,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 - ✅ **Choisir entre deux sauvegardes.** Quand un jeu a avancé sur deux consoles, Floppy demande laquelle jouer et garde l’autre.
 - ✅ **Des mises à jour avec retour arrière.** Si une nouvelle version ne démarre pas, la précédente revient toute seule.
-- ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique et réglages dans un seul fichier, à sortir et à rentrer par la page web.
+- ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique, temps de jeu et réglages dans un seul fichier, à sortir et à rentrer par la page web.
 - 🔨 **Revenir à une ancienne sauvegarde.** Floppy garde des copies de tes parties, et tu remets celle que tu veux.<br>*Déjà là :* remettre une copie depuis la console, ou depuis la page web pour Game Boy, Game Boy Color et GBA. *Reste :* une copie pour chaque jour où tu joues.
 - 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme nomme le jeu et la cause, et une copie ancienne ne passe plus pour la dernière. *Reste :* la PSP, les jeux PC, les états et les émulateurs qui écrivent eux-mêmes leurs sauvegardes.
 - 🔨 **Retrouver un moment de la partie.** Revenir au début de ta session ou juste avant un chargement, avec une petite image datée.<br>*Déjà là :* l’instant d’avant un chargement est gardé. *Reste :* les images datées, et protéger un état.
@@ -418,7 +418,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 🔨 **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.<br>*Déjà là :* le tri par nom, dernière partie, temps de jeu ou ajout récent, avec une petite ligne qui dit pourquoi le jeu est là. *Reste :* emporter tes habitudes de jeu dans le sac de déménagement.
+- 🔨 **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.<br>*Déjà là :* le tri par nom, dernière partie, temps de jeu ou ajout récent, avec une petite ligne qui dit pourquoi le jeu est là ; le sac de déménagement emporte ton temps de jeu et tes dernières parties. *Reste :* rentrer un sac qui n’apporte que tes habitudes de jeu.
 - 📝 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.
 - 📝 **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - 📝 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
