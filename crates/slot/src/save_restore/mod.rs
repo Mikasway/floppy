@@ -2,6 +2,7 @@
 //! and of the console's own list. What it takes the place of is copied, and that copy read back,
 //! first: this too can be undone. No copy is ever deleted from here but by [`purge`]'s rule.
 
+pub mod folders;
 pub mod list;
 
 use std::fs;
@@ -239,7 +240,7 @@ fn put_back_by(
 }
 
 /// Copies the game's resume states. The cores that have one.
-fn keep_resumes(root: &Path, cart: &Cart) -> io::Result<Vec<Core>> {
+pub(crate) fn keep_resumes(root: &Path, cart: &Cart) -> io::Result<Vec<Core>> {
     let has = |c: &Core| c.runs(cart.platform) && ring(root, cart, *c).has_resume();
     let cores: Vec<Core> = Core::ALL.into_iter().filter(has).collect();
     for core in &cores {
@@ -259,7 +260,7 @@ fn resume_path(cart: &Cart, core: Core) -> String {
     )
 }
 
-fn ring(root: &Path, cart: &Cart, core: Core) -> StateRing {
+pub(crate) fn ring(root: &Path, cart: &Cart, core: Core) -> StateRing {
     StateRing::new(root, cart.platform, core, &cart.stem)
 }
 

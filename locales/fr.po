@@ -1770,8 +1770,14 @@ msgstr "Sauvegarde remise"
 msgid "No copy of this game"
 msgstr "Aucune copie de ce jeu"
 
-msgid "Not yet for this system"
-msgstr "Pas encore sur ce système"
+msgid "CHD game: save not recognized"
+msgstr "Jeu CHD : sauvegarde non reconnue"
+
+msgid "Save not recognized"
+msgstr "Sauvegarde non reconnue"
+
+msgid "Save too big to keep"
+msgstr "Sauvegarde trop grosse"
 
 msgid "Check Games"
 msgstr "Vérifier les jeux"

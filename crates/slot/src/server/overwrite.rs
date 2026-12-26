@@ -8,7 +8,7 @@ use std::path::{Component, Path};
 
 use super::paths::Refused;
 use crate::backup_purge::purge;
-use crate::save_backup::{exclusive, keep_once, same_file, WEB};
+use crate::save_backup::{exclusive, keep_once, same_file, whole, WEB};
 use crate::save_choice::forget_path;
 
 /// The biggest file copied: no save nor state comes near, and a copy cannot be stopped half way
@@ -75,6 +75,7 @@ pub(super) fn with_copy(
     let names = match fs::metadata(dest) {
         Ok(_) => as_stored(&base, &names).map_err(not_copied)?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            keep_folder(root, &names.join("/"))?;
             write()?;
             forget_path(root, &names.join("/"));
             return Ok(());
@@ -86,6 +87,7 @@ pub(super) fn with_copy(
         return write();
     }
     let path = names.join("/");
+    keep_folder(root, &path)?;
     let kept = keep_first(root, WEB, new, &path, keep_once)?;
     write()?;
     if kept {
@@ -93,6 +95,15 @@ pub(super) fn with_copy(
     }
     forget_path(root, &path);
     Ok(())
+}
+
+/// Copies the whole save the file `path` is about to change, when it is made of several. The caller
+/// holds [`exclusive`].
+pub(super) fn keep_folder(root: &Path, path: &str) -> io::Result<()> {
+    match whole::game_in(path) {
+        Some(game) => whole::begin(root, whole::WEB, whole::WEB, &game).map_err(not_copied),
+        None => Ok(()),
+    }
 }
 
 /// Copies `path` to `under` with `keep` before `new` takes its place. False when that costs nothing: the

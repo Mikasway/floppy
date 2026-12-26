@@ -40,7 +40,8 @@ pub struct Aside {
 }
 
 pub(crate) const PSP: &str = "Saves/PSP/SAVEDATA/";
-const PORTS: &str = "Saves/PORTS/";
+pub(crate) const PORTS: &str = "Saves/PORTS/";
+pub(crate) const NEO_GEO: &str = "Saves/NEOGEO/";
 
 /// The game a synced file is a save of, by what is asked about in one go: the save file itself,
 /// the folder of a port, or the disc id a PSP save folder starts with, for a game may have
@@ -81,6 +82,8 @@ pub(crate) fn resume_path(system: &str, core: Core, stem: &str) -> String {
 /// is asked at the first one played.
 fn is_for(root: &Path, game: &str, cart: &Cart) -> bool {
     match cart.platform {
+        // One that was being put back, all its files at once.
+        Platform::NeoGeo if game == format!("{NEO_GEO}{}", cart.stem) => true,
         Platform::Psp => game.starts_with(PSP),
         Platform::Port => slot_store::port_id(&root.join(&cart.rom)).is_some_and(|id| {
             game.strip_prefix(PORTS)

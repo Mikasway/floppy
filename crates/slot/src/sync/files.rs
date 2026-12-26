@@ -342,7 +342,9 @@ pub fn write_base(
         slot_store::atomic_write(&to, lines.as_bytes())?;
         text.push_str(&format!("{} {path}\n", sha(lines.as_bytes())));
     }
-    slot_store::atomic_write(&dir.join("base.txt"), text.as_bytes())
+    slot_store::atomic_write(&dir.join("base.txt"), text.as_bytes())?;
+    crate::save_backup::whole::end(root, peer);
+    Ok(())
 }
 
 // ------------------------------------------------------------------------------ merging
@@ -390,6 +392,7 @@ pub(super) fn put_synced(
 ) -> std::io::Result<()> {
     let _one = crate::save_backup::exclusive();
     let _lists = (kind(path) == Kind::Lines).then(SlotState::hold_lists);
+    clashes.before_folder(root, path)?;
     put_held(root, path, bytes, mtime, Some(clashes))
 }
 

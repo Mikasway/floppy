@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use slot_store::{Core, Platform};
 
 use super::{game_of, resume_path, Aside, Choice};
+use crate::save_backup::whole;
 use crate::sync::files::{allowed, day_start, BACKUPS};
 use crate::sync::proto;
 
@@ -135,17 +136,19 @@ fn parse(v: &Value) -> Option<Choice> {
         resumes: list("resumes")?,
         back: v["back"].as_bool()?,
     };
-    let saves = choice
-        .files
-        .iter()
-        .all(|a| allowed(&a.path) && game_of(&a.path).as_ref() == Some(&choice.game));
-    let resumes = choice.resumes.iter().all(|a| is_resume(&a.path));
-    let copies = choice
-        .files
-        .iter()
-        .chain(&choice.resumes)
-        .all(is_copy_of_it);
-    (!choice.files.is_empty() && saves && resumes && copies).then_some(choice)
+    let of_it = |a: &Aside| {
+        allowed(&a.path) && game_of(&a.path).as_ref() == Some(&choice.game) && is_copy_of_it(a)
+    };
+    let saves = choice.files.iter().all(|a| of_it(a) || is_in_whole(a, &choice.game));
+    let resumes = choice.resumes.iter().all(|a| is_resume(&a.path) && is_copy_of_it(a));
+    (!choice.files.is_empty() && saves && resumes).then_some(choice)
+}
+
+/// A file of a copy the player puts back ([`whole`]). A port may keep some whose names no sync
+/// takes.
+fn is_in_whole(a: &Aside, game: &str) -> bool {
+    whole::goes_to(&a.copy) == Some(a.path.as_str())
+        && whole::game_in(&a.path).is_some_and(|g| g.eq_ignore_ascii_case(game))
 }
 
 /// `States/<console>/<core>/<game>/resume.state`, and nothing else.

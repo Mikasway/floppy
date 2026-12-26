@@ -1047,6 +1047,7 @@ fn write_game(
             resumes(root, path).map_err(|e| Fault::unread(path, &e))?;
             retire_resumes(root, path, &mut begun.retired)?;
         }
+        super::super::overwrite::keep_folder(root, &there)?;
         let to = on_card(root, &there)?;
         if let Some(dir) = to.parent() {
             fs::create_dir_all(dir)?;
