@@ -488,7 +488,7 @@ pub enum KeyboardFor {
     /// The RetroAchievements sign-in: the username, then the password (masked).
     RaUsername,
     RaPassword { username: String },
-    /// A note of the game being played: the one picked in the list, or a new one.
+    /// A note of the game played or in front: the one picked in the list, or a new one.
     Note,
 }
 
@@ -842,7 +842,7 @@ pub struct App {
     cheats: Option<CheatList>,
     cheat_faces: Vec<slot_ui::NetLine>,
     has_cheats: bool,
-    /// The list of notes open over the in-game menu.
+    /// The list of notes open over the in-game menu, or from the shelf's.
     notes: Option<crate::notes::Notes>,
     /// RetroAchievements: the service, the shelf's trophy plate, popups and the open sheet.
     ach: crate::achievements::Achievements,
@@ -3145,6 +3145,7 @@ impl App {
             | QuickRow::Screenshots
             | QuickRow::Guide
             | QuickRow::Notes
+            | QuickRow::GameNotes
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Settings
@@ -4366,9 +4367,9 @@ impl App {
         );
         let mut hidden = Vec::new();
         self.hide_game_screen_rows(&mut hidden);
-        // It is about the game in front, and not for a child to change.
+        // They are about the game in front, and not for a child to change.
         if self.kid_locked() || self.selected_cart().is_none() {
-            hidden.push(QuickRow::KeptCopies);
+            hidden.extend([QuickRow::GameNotes, QuickRow::KeptCopies]);
         }
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
@@ -7305,6 +7306,9 @@ impl App {
         if row == QuickRow::CheckGames && self.check.page().is_some() {
             return self.check_input(action);
         }
+        if row == QuickRow::GameNotes && self.notes.is_some() {
+            return self.notes_input(action);
+        }
         if row.binds() {
             match action {
                 Action::GbaDown(Btn::A) => return self.start_capture(row),
@@ -7661,7 +7665,7 @@ impl App {
             QuickRow::Screenshots => self.open_shots(),
             QuickRow::Guide => self.open_guide(),
             QuickRow::Cheats => self.open_cheats(),
-            QuickRow::Notes => self.open_notes(),
+            QuickRow::Notes => self.open_notes(self.seated_cart().cloned()),
             QuickRow::Achievements => self.open_achievements(),
             QuickRow::Finished => self.toggle_seated_finished(),
             QuickRow::ExitGame => self.eject(),
@@ -7744,6 +7748,7 @@ impl App {
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
             QuickRow::AutoCollections => self.auto.open(),
             QuickRow::Search => self.open_search(""),
+            QuickRow::GameNotes => self.open_notes(self.selected_cart().cloned()),
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
@@ -8415,6 +8420,7 @@ impl App {
             | QuickRow::Disc
             | QuickRow::Finished
             | QuickRow::Notes
+            | QuickRow::GameNotes
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::ScreenThisGame
@@ -10136,6 +10142,21 @@ impl App {
                     );
                 }
             }
+            Phase::QuickMenu { row: QuickRow::GameNotes } if self.notes.is_some() => {
+                if let Some(notes) = &self.notes {
+                    let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
+                    notes.draw(self.canvas(), pointer, self.menu_ground(), self.now(), out);
+                }
+                if !self.two_panels {
+                    slot_ui::draw_corners(
+                        self.canvas(),
+                        self.gauge(),
+                        self.hud_bolt,
+                        self.shelf_clock,
+                        out,
+                    );
+                }
+            }
             Phase::QuickMenu { row } => {
                 let mut hollow = self.hollow_faces.clone();
                 let off = self.shelf_menu_off();
@@ -10377,7 +10398,7 @@ impl App {
                 (Some((kb, _)), Some(tex)) => slot_ui::draw_keyboard(self.canvas(), None, tex, kb, out),
                 _ => {
                     let pointer = self.quick_menu_faces.as_ref().map(|f| f.pointer);
-                    notes.draw(self.canvas(), pointer, self.now(), out);
+                    notes.draw(self.canvas(), pointer, None, self.now(), out);
                 }
             }
         } else if let (Some(list), true) = (&self.cheats, cheat_list) {
@@ -10773,7 +10794,7 @@ impl App {
             self.draw_side_legend(change, true, y, out);
             return;
         }
-        if let (QuickRow::Notes, Some(notes)) = (row, &self.notes) {
+        if let (QuickRow::Notes | QuickRow::GameNotes, Some(notes)) = (row, &self.notes) {
             self.draw_side_legend(back, false, y, out);
             let write = match (notes.selected(), self.clock_legends) {
                 (1.., Some(clock)) => clock[self.light() as usize][3],
@@ -12061,6 +12082,10 @@ impl App {
         };
         self.phase = match cart.take() {
             Some(cart) => Phase::Playing { cart },
+            // A note the card refused is still at its keyboard.
+            None if self.notes.is_some() => Phase::QuickMenu {
+                row: QuickRow::GameNotes,
+            },
             None => Phase::Shelf,
         };
         if let Some(power) = &mut self.power {
@@ -17516,11 +17541,11 @@ impl App {
     }
 
     /// Reads the game's notes and lists them. No note yet is a list with one row, to add one.
-    fn open_notes(&mut self) {
+    fn open_notes(&mut self, cart: Option<Cart>) {
         if self.link_active() {
             return self.refuse();
         }
-        let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) else {
+        let (Some(root), Some(cart)) = (&self.root, cart) else {
             return self.refuse();
         };
         let path = slot_store::note_file(root, cart.platform, &cart.stem);
@@ -17536,7 +17561,10 @@ impl App {
     fn notes_input(&mut self, action: Action) {
         use crate::notes::Asked;
         if action == Action::QuickMenu {
-            return self.tap_in_game_menu(None);
+            return match self.phase {
+                Phase::QuickMenu { .. } => self.notes = None,
+                _ => self.tap_in_game_menu(None),
+            };
         }
         let now = self.now();
         let Some(notes) = &mut self.notes else {
@@ -17590,6 +17618,7 @@ impl App {
     fn notes_tick(&mut self) {
         let over = match self.phase {
             Phase::Playing { .. } => self.in_game_menu.is_some(),
+            Phase::QuickMenu { row } => row == QuickRow::GameNotes,
             Phase::Doze { .. } => true,
             _ => false,
         };

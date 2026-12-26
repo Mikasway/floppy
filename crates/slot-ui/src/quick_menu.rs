@@ -199,10 +199,12 @@ pub enum QuickRow {
     Notes,
     SortBy,
     KeptCopies,
+    /// [`QuickRow::Notes`] of the game in front, on the shelf.
+    GameNotes,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 184 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 185 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -389,6 +391,7 @@ impl QuickRow {
         QuickRow::Notes,
         QuickRow::SortBy,
         QuickRow::KeptCopies,
+        QuickRow::GameNotes,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -416,7 +419,7 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 11] = [
+    pub const SYSTEM: [QuickRow; 12] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -424,6 +427,7 @@ impl QuickRow {
         QuickRow::BootScreen,
         QuickRow::LidOff,
         QuickRow::BatteryDisplay,
+        QuickRow::GameNotes,
         QuickRow::KeptCopies,
         QuickRow::CheckGames,
         QuickRow::CheckUpdates,
@@ -767,6 +771,7 @@ impl QuickRow {
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::BootScreen
+            | QuickRow::GameNotes
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::CheckUpdates
@@ -977,7 +982,7 @@ impl QuickRow {
             QuickRow::States => "States",
             QuickRow::Screenshots => "Screenshots",
             QuickRow::Guide => "Guide",
-            QuickRow::Notes => "Notes",
+            QuickRow::Notes | QuickRow::GameNotes => "Notes",
             QuickRow::Finished => "Finished",
             QuickRow::Cheats => "Cheats",
             QuickRow::Achievements => "Achievements",
@@ -1156,6 +1161,7 @@ impl QuickRow {
                 | QuickRow::Screenshots
                 | QuickRow::Guide
                 | QuickRow::Notes
+                | QuickRow::GameNotes
                 | QuickRow::Cheats
                 | QuickRow::Achievements
                 | QuickRow::Settings
