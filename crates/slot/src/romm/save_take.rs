@@ -18,9 +18,12 @@ use crate::sync::files::{mtime_of, put_if, BACKUPS};
 pub struct Mine {
     pub sav: Vec<u8>,
     pub print: Print,
+    /// What the server says of the same save.
+    pub md5: String,
     /// When it was written, in unix seconds.
     pub at: u64,
-    /// From the root of the card: `.sav`, or the `.srm` of RetroArch read when there is none.
+    /// From the root of the card: `.sav`, or the `.srm` of RetroArch read when there is none. The
+    /// game, for a save of several files.
     pub(super) file: String,
 }
 
@@ -35,6 +38,7 @@ pub fn mine(root: &Path, platform: Platform, stem: &str) -> io::Result<Option<Mi
     }
     Ok(Some(Mine {
         print: print(&sav),
+        md5: slot_achievements::md5_hex(&sav),
         sav,
         at: meta(&file).map_or(0, |m| mtime_of(&m)),
         file,
