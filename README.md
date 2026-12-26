@@ -14,11 +14,14 @@ A retro gaming frontend for the Anbernic RG34XX SP, running on BaseOS.<br>
 
 <p align="center">Version 3.0.4 for the RG34XX SP · <a href="https://github.com/Mikasway/floppy/releases/tag/v3.0.4">Release notes</a> (in French) · Free, under the <a href="LICENSE">GPL-3.0</a> license</p>
 
+<p align="center">Made for the <b>Anbernic RG34XX SP</b> (H700 chip), the only console supported today. Other H700 consoles are planned, not available yet.</p>
+
 <p align="center">
 <a href="#installation"><b>Install</b></a> ·
 <a href="#-new-sync-between-consoles"><b>Sync</b></a> ·
 <a href="#-new-pixel-mode"><b>Pixel Mode</b></a> ·
 <a href="#consoles"><b>Consoles</b></a> ·
+<a href="#roadmap"><b>Roadmap</b></a> ·
 <a href="#in-the-works"><b>In the works</b></a> ·
 <a href="#sources-and-credits"><b>Credits</b></a>
 </p>
@@ -61,7 +64,7 @@ In Floppy, every game is a **cartridge on a shelf**: pick it, slide it in, play.
 </details>
 
 **What you download today**: everything on this page is in version 3.0.4, except what is under
-[In the works](#in-the-works) and the bar at the bottom of the two shelf pictures.
+[Roadmap](#roadmap) and [In the works](#in-the-works), and the bar at the bottom of the two shelf pictures.
 
 Thank you to [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) and
 [@TechDweeb](https://www.youtube.com/@TechDweeb), who got me into retro gaming.
@@ -381,6 +384,145 @@ other consoles, *Tools > File Manager* gives you access to the card.
 
 </details>
 
+## Roadmap
+
+Everything planned for Floppy, idea by idea, and how far along each one is. What is done is not in version 3.0.4:
+it will come with the next one. There are no dates here, and the list can change along the way.
+
+<!-- roadmap:start -->
+**Updated: 26 December 2026**
+
+✅ **9 done**, in the next version · 🔨 **13 in progress** · 📝 **52 to come**
+
+<details open>
+<summary><b>Your saves</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
+
+- ✅ **Choose between two saves.** When a game moved forward on two consoles, Floppy asks which one to play and keeps the other.
+- ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
+- ✅ **The moving bag.** Saves, favorites, finished games, history and settings in one file, packed and unpacked from the web page.
+- 🔨 **Go back to an older save.** Floppy keeps copies of your progress, and you put back the one you want.<br>*Already there:* putting a copy back from the console, or from the web page for Game Boy, Game Boy Color and GBA. *Still to do:* one copy for each day you play.
+- 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm names the game and the cause, and an older copy no longer passes for the latest one. *Still to do:* PSP, PC games, save states and the emulators that write their own saves.
+- 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the moment before a load is kept. *Still to do:* the dated pictures, and protecting a state.
+- 📝 **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
+
+</details>
+
+<details open>
+<summary><b>The shelf and your games</b> · ✅ 2 · 🔨 2 · 📝 5</summary>
+
+- ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
+- ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
+- 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
+- 🔨 **Sort the shelf by your habits.** Put the games you really play at the front.<br>*Already there:* sorting by name, last played or play time, with a small line that says why a game is there. *Still to do:* sorting by recently added.
+- 📝 **Make your own collections.** Mix games from several consoles, choose their order and a cover.
+- 📝 **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
+- 📝 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
+- 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
+- 📝 **Your year in games.** The games you played, the series you finished and your time per console. You can turn it off.
+
+</details>
+
+<details open>
+<summary><b>Between consoles, computer and phone</b> · ✅ 1 · 🔨 2 · 📝 3</summary>
+
+- ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
+- 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites and finished games. *Still to do:* notes, statuses and collections.
+- 🔨 **Your progress on your RomM server.** Games come from your server, and your saves are kept there.<br>*Already there:* the save leaves after you play and comes back on your other consoles, even for a game already on the card. *Still to do:* PSP, Neo Geo cartridges in `.neo` and save states.
+- 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
+- 📝 **Manage your games from your phone.** Rate, sort and move several games at once from the web page.
+- 📝 **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
+
+</details>
+
+<details open>
+<summary><b>While you play</b> · ✅ 1 · 🔨 4 · 📝 6</summary>
+
+- ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP, Floppy’s menu is an option you turn on.
+- 🔨 **Notes and manuals.** Write a note about a game and read its manual without leaving it.<br>*Already there:* notes, from the in-game menu or from the shelf. *Still to do:* picture manuals, with zoom and a bookmark.
+- 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, with the `.bps`, `.ups` and `.ips` formats. *Still to do:* Neo Geo, two-screen games and achievements in translated games.
+- 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
+- 🔨 **No old picture at launch.** A game that is loading never shows the picture of the previous one.<br>*Already there:* fixed for two-screen games. *Still to do:* checking the other consoles.
+- 📝 **See the controls on demand.** The buttons that matter on each screen and the game’s shortcuts, when you ask for them.
+- 📝 **Achievements in disc games.** PlayStation first, then PSP if it can be done.
+- 📝 **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default.
+- 📝 **Snappy buttons without slowdowns.** Floppy eases off the responsiveness setting by itself if a game can no longer keep up.
+- 📝 **Lighter rewind.** Go back in time without slowing the game down. If it is too heavy, Floppy says so.
+- 📝 **Help when you are stuck.** A guide kept on the card first. Nothing is sent without your OK.
+
+</details>
+
+<details open>
+<summary><b>Boxes, discs and labels</b> · 🔨 1 · 📝 5</summary>
+
+- 🔨 **Discs at their real size.** The PlayStation disc and the UMD keep their size as they go into the slot.<br>*Already there:* both sizes are in place. *Still to do:* to be tried on the console.
+- 📝 **Turn the box around.** See a game’s spine, back and manual.
+- 📝 **A living box back.** Your team, your progress and your play time, read from your save. A few games to start with.
+- 📝 **A clear PlayStation case.** A crystal case with its hinge and a larger cover.
+- 📝 **Customize the cartridge.** Tint, clear plastic, glitter and shine, with a way back to the original.
+- 📝 **More choice for pictures.** Choose where a game’s picture comes from, with its region. What you picked by hand is kept.
+
+</details>
+
+<details open>
+<summary><b>New consoles and new games</b> · 🔨 1 · 📝 5</summary>
+
+- 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
+- 📝 **Know what your console can play.** Accepted formats and the files to add, console by console.
+- 📝 **More lightweight consoles.** Handhelds and home consoles from the 80s and 90s, and arcade, each with its own cartridge or disc.
+- 📝 **Everything that runs well on the H700 chip.** A console joins the shelf if picture, sound and battery hold up on the RG34XX SP.
+- 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
+- 📝 **An arcade cabinet.** Arcade games live on a small cabinet.
+
+</details>
+
+<details>
+<summary><b>Picture, sound and comfort</b> · 📝 8</summary>
+
+- 📝 **Easier to read.** Large text, stronger contrast and fewer animations.
+- 📝 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
+- 📝 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.
+- 📝 **Your themes and frames.** Drop in your own colors and frames from the web page.
+- 📝 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.
+- 📝 **A preview before you play.** A short video or a few pictures on the game’s page.
+- 📝 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.
+- 📝 **Floppy in more languages.** On top of French and English, depending on what people ask for.
+
+</details>
+
+<details>
+<summary><b>Playing together</b> · ✅ 1 · 📝 7</summary>
+
+- ✅ **Protected linked games.** Each player’s save is copied and checked. If the link drops, Floppy tells you.
+- 📝 **Several controllers.** Connect controllers and choose who is player 1. NES first.
+- 📝 **Your phone as a controller.** Player 2 plays from their browser, with nothing to install.
+- 📝 **Two players, a console each.** On NES, Super Nintendo and Neo Geo.
+- 📝 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.
+- 📝 **Link two consoles with a cable.** Over USB-C, if the model allows it. Wi-Fi stays available.
+- 📝 **Invite friends online.** Private rooms and friend codes. Showing up online stays optional.
+- 📝 **Play GBA with an Android phone.** The phone joins the game or hosts it, with two players, then three.
+
+</details>
+
+<details>
+<summary><b>The console and its accessories</b> · ✅ 1 · 📝 12</summary>
+
+- ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
+- 📝 **An easier first start.** Language, time, Wi-Fi and adding games, step by step.
+- 📝 **Reliable sleep and resume.** Close the lid, open it and carry on, checked model by model.
+- 📝 **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.
+- 📝 **Startup and battery.** Measure both, then start faster and last longer.
+- 📝 **Bluetooth headphones.** Connect them, find them again, and go back to the speaker when they turn off.
+- 📝 **Buttons and rumble for each game.** Choose the buttons and the rumble strength for the game and the controller.
+- 📝 **Play on the TV.** Check picture, sound and controllers, model by model.
+- 📝 **TV mode when you plug in.** Plug in and the text grows and the sound moves to the TV. Unplug and it all comes back.
+- 📝 **Guide and map on the second screen.** On a console with two screens: the guide, the game’s map and a bookmark.
+- 📝 **A finer kids mode.** Choose the games each child can play, and protect the settings.
+- 📝 **Try test versions.** For the curious, with a way back to the stable version.
+- 📝 **Floppy on Android.** First, an app for your saves and your games.
+
+</details>
+<!-- roadmap:end -->
+
 <a id="whats-new"></a>
 
 ## In the works
@@ -635,6 +777,18 @@ It takes BaseOS 1.6.0 or newer. The game’s files do not come with Floppy: they
   shell and keeps its full size when you insert it, just like PS1 discs.
 - **PSP in your language.** PPSSPP and Floppy’s PSP panel follow the language you chose in Floppy, French or
   English.
+- **Two saves for one game.** When it was played on two consoles, Floppy asks which save to play and keeps the other.
+- **Kept copies.** *Settings > System > Kept Copies* puts an older save of a game back, right from the console.
+- **Search.** The first line of Settings finds a game by its title, on every console.
+- **A random game.** Hold **B** on the shelf: it glides to a game, and **A** starts it.
+- **Sorting.** *Settings > Shelf > Sort By* puts the games you played last, or the longest, at the front.
+- **Check Games.** *Settings > System > Check Games* lists missing, empty or damaged files, and where to put them back.
+- **Notes.** Write notes about a game from the in-game menu (*More > Notes*) or from *Settings > System > Notes*.
+- **Translations and modified versions.** A `.bps`, `.ups` or `.ips` file adds a second cartridge next to the
+  original, which is never changed. It works on cartridge consoles, except Neo Geo.
+- **In-game menu.** The same five lines on every console, except PSP and PC games: Resume, Save, Load, More and Eject.
+- **RomM.** A game’s save goes to your server after you play and comes back on your other consoles. A download that
+  was cut short picks up where it stopped.
 
 ## Thank you
 
