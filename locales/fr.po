@@ -1697,3 +1697,60 @@ msgstr "La dernière progression manque"
 
 msgid "in Backups/saves"
 msgstr "dans Backups/saves"
+
+msgid "Check Games"
+msgstr "Vérifier les jeux"
+
+msgid "Checking Games"
+msgstr "Vérification"
+
+msgid "Nothing is missing"
+msgstr "Rien ne manque"
+
+msgid "1 game checked"
+msgstr "1 jeu vérifié"
+
+msgid "1 problem"
+msgstr "1 problème"
+
+msgid "Missing"
+msgstr "Manque"
+
+msgid "Unreadable"
+msgstr "Illisible"
+
+msgid "Empty"
+msgstr "Vide"
+
+msgid "Incomplete"
+msgstr "Incomplet"
+
+msgid "Can't read the card"
+msgstr "Carte illisible"
+
+msgid "The check has stopped"
+msgstr "La vérification s'est arrêtée"
+
+msgid "Power off and reseat the card"
+msgstr "Éteignez et remettez la carte"
+
+msgid "No games on the card"
+msgstr "Aucun jeu sur la carte"
+
+msgid "Too many files to check them all"
+msgstr "Trop de fichiers pour tout vérifier"
+
+msgid "Details"
+msgstr "Détail"
+
+#. template
+msgid "{n} games checked"
+msgstr "{n} jeux vérifiés"
+
+#. template
+msgid "{n} problems"
+msgstr "{n} problèmes"
+
+#. template
+msgid "{n} games"
+msgstr "{n} jeux"

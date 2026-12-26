@@ -779,3 +779,13 @@ pub fn plain_wallpaper(root: &Path) {
     s.wallpaper = slot_store::WallpaperPick::None;
     write_slot_state(root, &s).unwrap();
 }
+
+/// Lets the check of the games come to its end.
+pub fn wait_for_check(a: &mut App) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while a.check_games().page() == Some(slot::check_games::Page::Running) {
+        assert!(std::time::Instant::now() < end, "the check never ended");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        a.update(0.001);
+    }
+}
