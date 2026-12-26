@@ -7,7 +7,7 @@
 mod legend_ink;
 
 use legend_ink::legend_ink;
-use slot_store::{ShotEntry, StateEntry, RING_MAX};
+use slot_store::{Moment, ShotEntry, StateEntry, RING_MAX};
 use slot_ui::{
     album_legend_face, check_face, keyboard_faces, undo_legend_face, word_face, Canvas, Draw, Gauge,
     Guide, Keyboard, Layout, Polaroids, Printed, ShotViewer, TexId, UndoFace, DOT, GUIDE_HELP_HINT,
@@ -87,8 +87,9 @@ fn measure(at: &str, canvas: Canvas) {
     let mut faces = Faces::default();
     for undo in [None, Some("undo save"), Some("undo load"), Some("undo reset")] {
         let entry = |_| StateEntry { stamp: String::new(), state: "".into(), thumb: "".into() };
-        // A full ring and the moment before the last load.
-        let mut p = Polaroids::new((0..RING_MAX + 1).map(entry).collect());
+        // A full ring and the moments slot keeps by itself.
+        let full = RING_MAX + Moment::ALL.len();
+        let mut p = Polaroids::new((0..full).map(entry).collect());
         let mut row: Vec<_> =
             LEGEND.iter().map(|(k, l)| faces.bake(l, album_legend_face(k, l, *k == "A"))).collect();
         row.extend(undo.map(|l| faces.bake(l, undo_legend_face(l))));
@@ -98,7 +99,7 @@ fn measure(at: &str, canvas: Canvas) {
         let mut out = Vec::new();
         p.draw_chrome(canvas, gauge, None, clock, &mut out);
         let spans = faces.plate(canvas, &out);
-        assert_eq!(spans.len(), legends + RING_MAX + 1, "{at} states");
+        assert_eq!(spans.len(), legends + full, "{at} states");
         check(&format!("{at} states {undo:?}"), canvas, &spans, 6.0);
     }
 
