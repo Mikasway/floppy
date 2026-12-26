@@ -1,4 +1,4 @@
-import type { CoreStates } from '@/api/client'
+import type { CoreStates, StateEntry } from '@/api/client'
 
 export const RESUME_STAMP = 'resume'
 
@@ -6,7 +6,7 @@ export interface StateGroup {
   id: string
   core: string
   resume: boolean
-  states: { stamp: string; size: number }[]
+  states: StateEntry[]
 }
 
 export function groupStates(cores: CoreStates[]): StateGroup[] {

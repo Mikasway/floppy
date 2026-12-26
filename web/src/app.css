@@ -25,6 +25,8 @@
   --color-accent-foreground: #1b1b21;
   --color-accent-light: #ffffff;
   --color-warn: #e8b83a;
+  /* The gold of the console's Finished check. */
+  --color-gold: #ffd23f;
   --radius-sm: 0.1875rem;
   --radius-md: 0.25rem;
   --radius-lg: 0.375rem;

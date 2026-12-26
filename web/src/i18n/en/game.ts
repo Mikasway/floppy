@@ -50,6 +50,8 @@ export default {
   deleteResumeTitle: 'Delete the resume state?',
   deleteResumeBody: 'The game will start fresh next time.',
   stateDeleteFailed: 'Delete failed',
+  stateProtected: 'Protected',
+  stateProtectedHint: 'To delete it, remove the protection on the console first.',
 
   loadGuidesFailed: 'Failed to load guides',
   noGuides: 'No guide yet. Upload a .txt file.',
