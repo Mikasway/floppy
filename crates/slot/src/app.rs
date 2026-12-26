@@ -487,6 +487,8 @@ pub enum KeyboardFor {
     /// The RetroAchievements sign-in: the username, then the password (masked).
     RaUsername,
     RaPassword { username: String },
+    /// A note of the game being played: the one picked in the list, or a new one.
+    Note,
 }
 
 pub struct NetLegends {
@@ -834,6 +836,8 @@ pub struct App {
     cheats: Option<CheatList>,
     cheat_faces: Vec<slot_ui::NetLine>,
     has_cheats: bool,
+    /// The list of notes open over the in-game menu.
+    notes: Option<crate::notes::Notes>,
     /// RetroAchievements: the service, the shelf's trophy plate, popups and the open sheet.
     ach: crate::achievements::Achievements,
     /// The RetroAchievements account and the sign-in typed on the console.
@@ -1447,6 +1451,7 @@ impl App {
             cheats: None,
             cheat_faces: Vec::new(),
             has_cheats: false,
+            notes: None,
             ach: Default::default(),
             ra: Default::default(),
             palette_pending: None,
@@ -3130,6 +3135,7 @@ impl App {
             | QuickRow::States
             | QuickRow::Screenshots
             | QuickRow::Guide
+            | QuickRow::Notes
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Settings
@@ -7110,6 +7116,9 @@ impl App {
             if action != Action::Eject && self.cheats.is_some() {
                 return self.cheats_input(action);
             }
+            if action != Action::Eject && self.notes.is_some() {
+                return self.notes_input(action);
+            }
             if action != Action::Eject && self.ach.sheet().is_some() {
                 return self.achievements_input(action);
             }
@@ -7618,6 +7627,7 @@ impl App {
             QuickRow::Screenshots => self.open_shots(),
             QuickRow::Guide => self.open_guide(),
             QuickRow::Cheats => self.open_cheats(),
+            QuickRow::Notes => self.open_notes(),
             QuickRow::Achievements => self.open_achievements(),
             QuickRow::Finished => self.toggle_seated_finished(),
             QuickRow::ExitGame => self.eject(),
@@ -7632,6 +7642,7 @@ impl App {
     fn tap_in_game_menu(&mut self, to: Option<QuickRow>) {
         if to.is_none() {
             self.cheats = None;
+            self.notes = None;
             self.ach.close_sheet();
         }
         if to.is_some() && self.in_game_menu.is_none() {
@@ -7934,6 +7945,7 @@ impl App {
             | QuickRow::ScReset
             | QuickRow::ScGuide
             | QuickRow::Finished
+            | QuickRow::Notes
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::LidOff => {}
@@ -8368,6 +8380,7 @@ impl App {
             | QuickRow::Nickname
             | QuickRow::Disc
             | QuickRow::Finished
+            | QuickRow::Notes
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::ScreenThisGame
@@ -9125,6 +9138,7 @@ impl App {
         self.step_habits();
         self.step_server();
         self.achievements_tick();
+        self.notes_tick();
         self.take_art_events();
         self.take_romm_events();
         self.tell_romm_unsaved();
@@ -10316,7 +10330,18 @@ impl App {
             && self.screen >= 1.0
             && self.in_game_menu_shown().is_some()
             && !self.ach.sheet_faces.lines.is_empty();
-        if let (Some(list), true) = (&self.cheats, cheat_list) {
+        let over_menu = matches!(self.phase, Phase::Playing { .. })
+            && self.screen >= 1.0
+            && self.in_game_menu_shown().is_some();
+        if let (Some(notes), true) = (&self.notes, over_menu) {
+            match (&self.keyboard, &self.keyboard_tex) {
+                (Some((kb, _)), Some(tex)) => slot_ui::draw_keyboard(self.canvas(), None, tex, kb, out),
+                _ => {
+                    let pointer = self.quick_menu_faces.as_ref().map(|f| f.pointer);
+                    notes.draw(self.canvas(), pointer, self.now(), out);
+                }
+            }
+        } else if let (Some(list), true) = (&self.cheats, cheat_list) {
             slot_ui::NetworkList {
                 lines: &self.cheat_faces,
                 icons: None,
@@ -10453,7 +10478,11 @@ impl App {
 
     fn draw_menu_footer(&self, out: &mut Vec<Draw>) {
         // An open keyboard has the strip, with its own legends.
-        if self.keyboard.is_some() {
+        if let Some((kb, _)) = &self.keyboard {
+            if let (Phase::Playing { cart }, Some(tex), false) = (&self.phase, &self.keyboard_tex, kb.help()) {
+                self.draw_seated_mouth(cart, out);
+                slot_ui::draw_keyboard_legends(self.canvas(), tex, out);
+            }
             return;
         }
         let carousel = matches!(self.phase, Phase::QuickMenu { .. } | Phase::About);
@@ -10703,6 +10732,17 @@ impl App {
         if row == QuickRow::Cheats && self.cheats.is_some() {
             self.draw_side_legend(back, false, y, out);
             self.draw_side_legend(change, true, y, out);
+            return;
+        }
+        if let (QuickRow::Notes, Some(notes)) = (row, &self.notes) {
+            self.draw_side_legend(back, false, y, out);
+            let write = match (notes.selected(), self.clock_legends) {
+                (1.., Some(clock)) => clock[self.light() as usize][3],
+                _ => open,
+            };
+            if notes.opens() {
+                self.draw_side_legend(write, true, y, out);
+            }
             return;
         }
         if row == QuickRow::Achievements && self.ach.sheet().is_some() {
@@ -11943,7 +11983,10 @@ impl App {
         }
         self.close_game_menu();
         self.core_picker = None;
-        self.keyboard = None;
+        if self.rest_note() {
+            self.keyboard = None;
+            self.notes = None;
+        }
         self.search.rest();
         self.check.close();
         self.forget_prompt = false;
@@ -15485,6 +15528,7 @@ impl App {
             }
             KeyboardFor::RaUsername => self.ra_username_typed(text),
             KeyboardFor::RaPassword { username } => self.ra_password_typed(username, text),
+            KeyboardFor::Note => self.note_typed(&text),
         }
     }
 
@@ -16936,6 +16980,9 @@ impl App {
         self.leave_copies();
         self.close_game_menu();
         self.save_guide_spot();
+        if self.rest_note() && self.notes.take().is_some() {
+            self.keyboard = None;
+        }
         self.remember_shelf();
         self.powering_off = true;
         self.act_at = self.now() + SHUTDOWN_SHOW_MS;
@@ -17429,6 +17476,104 @@ impl App {
             false => Toast::CheatOff,
         };
         self.hud.toast(said, self.now());
+    }
+
+    /// Reads the game's notes and lists them. No note yet is a list with one row, to add one.
+    fn open_notes(&mut self) {
+        if self.link_active() {
+            return self.refuse();
+        }
+        let (Some(root), Some(cart)) = (&self.root, self.seated_cart()) else {
+            return self.refuse();
+        };
+        let path = slot_store::note_file(root, cart.platform, &cart.stem);
+        match crate::notes::Notes::open(path.clone(), self.now()) {
+            Ok(notes) => self.notes = Some(notes),
+            Err(e) => {
+                eprintln!("slot: notes: {}: {e}", path.display());
+                self.refuse();
+            }
+        }
+    }
+
+    fn notes_input(&mut self, action: Action) {
+        use crate::notes::Asked;
+        if action == Action::QuickMenu {
+            return self.tap_in_game_menu(None);
+        }
+        let now = self.now();
+        let Some(notes) = &mut self.notes else {
+            return;
+        };
+        match notes.input(action, now) {
+            Asked::Nothing => {}
+            Asked::Type(kb) => self.keyboard = Some((kb, KeyboardFor::Note)),
+            Asked::Refuse => self.refuse(),
+            Asked::Close => self.notes = None,
+        }
+    }
+
+    /// START on a note. One the card refuses stays at the keyboard, to try again.
+    fn note_typed(&mut self, text: &str) {
+        let now = self.now();
+        let Some(notes) = &mut self.notes else {
+            self.keyboard = None;
+            return;
+        };
+        let kept = notes.keep(text, now);
+        self.note_kept(kept);
+    }
+
+    fn note_kept(&mut self, kept: std::io::Result<()>) -> bool {
+        let Err(e) = kept else {
+            self.keyboard = None;
+            return true;
+        };
+        if let Some(notes) = &self.notes {
+            notes.failed(&e);
+        }
+        if let Some((kb, _)) = &mut self.keyboard {
+            kb.refuse_for_now(crate::notes::NOT_SAVED);
+        }
+        false
+    }
+
+    /// Keeps the note being typed as the console stops, like the guide's place. False when the
+    /// card refused it: it then stays at the keyboard, for the console woken again.
+    fn rest_note(&mut self) -> bool {
+        let now = self.now();
+        let (Some(notes), Some((kb, KeyboardFor::Note))) = (&mut self.notes, &self.keyboard) else {
+            return true;
+        };
+        let kept = notes.rest(&kb.text(), now);
+        self.note_kept(kept)
+    }
+
+    /// The notes go with the game or its menu, whatever took them away.
+    fn notes_tick(&mut self) {
+        let over = match self.phase {
+            Phase::Playing { .. } => self.in_game_menu.is_some(),
+            Phase::Doze { .. } => true,
+            _ => false,
+        };
+        if self.notes.is_some() && !over {
+            self.rest_note();
+            if matches!(self.keyboard, Some((_, KeyboardFor::Note))) {
+                self.keyboard = None;
+            }
+            self.notes = None;
+        }
+    }
+
+    /// The open list of notes, the latest first, and the row selected: 0 is the one that adds one.
+    pub fn note_view(&self) -> Option<(&[String], usize)> {
+        self.notes.as_ref().map(|n| (n.notes(), n.selected()))
+    }
+
+    pub fn set_note_rows(&mut self, rows: crate::notes::Rows) {
+        if let Some(notes) = &mut self.notes {
+            notes.rows = rows;
+        }
     }
 
     /// The open cheat list as the frontend draws it: each cheat's name and whether it is on,

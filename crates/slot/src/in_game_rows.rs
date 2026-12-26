@@ -22,6 +22,7 @@ pub fn off(can: &Can) -> Vec<QuickRow> {
         QuickRow::Load => can.load && !can.linked,
         QuickRow::States => can.states && !can.linked,
         QuickRow::Guide => can.guide && !can.linked,
+        QuickRow::Notes => !can.linked,
         QuickRow::Cheats => can.cheats && !can.linked,
         _ => true,
     };
