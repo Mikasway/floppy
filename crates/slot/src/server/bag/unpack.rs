@@ -1684,8 +1684,8 @@ mod tests {
         let card = Card::new(&[(STATUS_FILE, &b"try gba/Alpha\n".repeat(20))]);
         let bag = bag(&[(STATUS_FILE, b"hold gba/Beta\n")]);
         let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
-        // The copy of the 280 bytes there, and the new file.
-        assert!(need >= 2 * 280 + 14 + SPARE, "{need}");
+        // The copy of the 280 bytes there, the new file, which has them too, and the boxes.
+        assert!(need >= 2 * 280 + 14 + 2 * SPARE, "{need}");
     }
 
     #[test]
