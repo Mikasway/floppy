@@ -1,5 +1,5 @@
 //! The cartridges patches add to the shelf: `Patches/<console>/<ROM name>/<patch name>.bps`
-//! puts "<ROM name> [<patch name>]" beside the original. Everything Floppy keeps of a game goes
+//! (or `.ups`, `.ips`) puts "<ROM name> [<patch name>]" beside the original. Everything Floppy keeps of a game goes
 //! by its name, so the two never share a save, a state or a setting.
 //!
 //! A patched cartridge carries the original's file and a name that is not that file's: that is
@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 
 use slot_store::{is_hidden, Cart, Platform, Visibility};
 
+/// The formats read. A patch found in several is taken in the first of them: the last carries
+/// no sum of the original it is for.
+const FORMATS: [&str; 3] = ["bps", "ups", "ips"];
 /// Patches read for one game, and folders for one console: the rest is left out, and said.
 const PER_GAME: usize = 16;
 const PER_CONSOLE: usize = 500;
@@ -53,8 +56,14 @@ pub fn hidden(visibility: &Visibility, cart: &Cart) -> bool {
         || original_stem(cart).is_some_and(|stem| visibility.game_hidden(cart.platform, stem))
 }
 
-/// The entries of `dir` that `keep` takes, by name, `most` of them at most. Links and hidden
-/// files are not followed.
+/// The place of `path` in [`FORMATS`], `None` when it is no patch.
+fn format(path: &Path) -> Option<usize> {
+    let ext = path.extension()?;
+    FORMATS.iter().position(|f| ext.eq_ignore_ascii_case(f))
+}
+
+/// The entries of `dir` that `keep` takes, by format then name, `most` of them at most. Links
+/// and hidden files are not followed.
 fn listed(dir: &Path, most: usize, keep: impl Fn(&Path, std::fs::FileType) -> bool) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -66,7 +75,7 @@ fn listed(dir: &Path, most: usize, keep: impl Fn(&Path, std::fs::FileType) -> bo
         .map(|e| e.path())
         .filter(|p| !is_hidden(p))
         .collect();
-    found.sort();
+    found.sort_by_cached_key(|p| (format(p), p.clone()));
     if found.len() > most {
         eprintln!("slot: patch: {}: {} left out", dir.display(), found.len() - most);
         found.truncate(most);
@@ -94,11 +103,9 @@ fn folders(root: &Path, platform: Platform) -> HashMap<String, PathBuf> {
 
 /// The cartridges a folder makes of `original`: their name, and their patch.
 fn patched(folder: &Path, original: &str) -> Vec<(String, PathBuf)> {
-    let bps = |p: &Path, t: std::fs::FileType| {
-        t.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bps"))
-    };
+    let patch = |p: &Path, t: std::fs::FileType| t.is_file() && format(p).is_some();
     let mut out = Vec::new();
-    for path in listed(folder, PER_GAME, bps) {
+    for path in listed(folder, PER_GAME, patch) {
         let name = path.file_stem().and_then(|n| n.to_str());
         let stem = name.map(|name| format!("{original} [{name}]"));
         // Lists keep one name a line.
@@ -108,6 +115,14 @@ fn patched(folder: &Path, original: &str) -> Vec<(String, PathBuf)> {
         }
     }
     out
+}
+
+/// Whether the game `stem` has patches, found by that name.
+pub fn has_patches(root: &Path, platform: Platform, stem: &str) -> bool {
+    platform.takes_zip()
+        && folders(root, platform)
+            .get(&folded(stem))
+            .is_some_and(|folder| !patched(folder, stem).is_empty())
 }
 
 /// The patch of a patched cartridge, looked for again on the card.
@@ -137,7 +152,7 @@ pub fn with_patches(root: &Path, mut carts: Vec<Cart>) -> Vec<Cart> {
             };
             for (stem, path) in patched(folder, &cart.stem) {
                 if !taken.insert(folded(&stem)) {
-                    eprintln!("slot: patch: {}: a game has that name", path.display());
+                    eprintln!("slot: patch: {}: that name is taken", path.display());
                     continue;
                 }
                 added.push(Cart {
