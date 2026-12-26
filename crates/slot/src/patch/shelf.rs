@@ -36,8 +36,17 @@ pub fn is_patched(cart: &Cart) -> bool {
     original_stem(cart).is_some()
 }
 
+/// What the achievements of `cart` are kept under, without a look at the card: its file, or
+/// for a patched cartridge its own name beside it, where no file is.
+pub fn game_key(cart: &Cart) -> PathBuf {
+    match is_patched(cart) {
+        true => cart.rom.with_file_name(&cart.stem),
+        false => cart.rom.clone(),
+    }
+}
+
 /// The file that is this very game, `None` for a patched cartridge: what is known of the
-/// original's file (its achievements, its sum) is not true of the patched game.
+/// original's file (its sum) is not true of the patched game.
 pub fn own_rom(cart: &Cart) -> Option<&Path> {
     (!is_patched(cart)).then_some(cart.rom.as_path())
 }
