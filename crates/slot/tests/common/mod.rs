@@ -759,6 +759,17 @@ pub fn heard_host(
     }
 }
 
+/// X held, then the row that marks the game finished, or takes the mark off.
+pub fn turn_finished(a: &mut App) {
+    use slot::status_list::Mark;
+    a.apply(slot_input::Action::ForgetRecentHold);
+    // The list opens on Finished; the row that takes any mark off comes round after it.
+    if a.status_view().expect("the list is open").0 == Mark::Finished {
+        a.apply(slot_input::Action::GbaDown(slot_input::Btn::Down));
+    }
+    a.apply(slot_input::Action::GbaDown(slot_input::Btn::A));
+}
+
 pub fn reach<T>(
     t: &mut T,
     row: slot_ui::QuickRow,

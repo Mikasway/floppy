@@ -2,8 +2,8 @@ use std::path::Path;
 
 use slot_store::cart_shell::{key, CART_SHELL_FILE, LABELS_SHELL_FILE};
 use slot_store::{
-    atomic_write, follow_game, ini, read_slot_state, write_slot_state, Arrivals, Platform, PlayLog,
-    CONFIG_DIR, GUIDE_SPOTS_FILE,
+    atomic_write, follow_game, ini, read_slot_state, write_slot_state, Arrivals, GameStatuses,
+    Platform, PlayLog, CONFIG_DIR, GUIDE_SPOTS_FILE,
 };
 
 use super::game_settings::{self, Game};
@@ -23,6 +23,7 @@ pub fn carry(
     lists(root, platform, stem, Some(new_stem));
     played(root, platform, stem, Some(new_stem));
     added(root, platform, stem, Some(new_stem));
+    status(root, platform, stem, Some(new_stem));
     shells(root, stem, Some(new_stem));
     let game = |stem| Game { platform, stem };
     game_settings::carry(root, game(stem), game(new_stem));
@@ -35,6 +36,7 @@ pub fn drop_all(root: &Path, platform: Platform, stem: &str, guide: Option<&str>
     lists(root, platform, stem, None);
     played(root, platform, stem, None);
     added(root, platform, stem, None);
+    status(root, platform, stem, None);
     shells(root, stem, None);
     game_settings::drop_all(root, Game { platform, stem });
     if let Some(g) = guide {
@@ -120,6 +122,12 @@ fn played(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
 fn added(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
     if let Err(e) = Arrivals::follow(root, platform, stem, to) {
         eprintln!("slot: server: added.txt: {e}");
+    }
+}
+
+fn status(root: &Path, platform: Platform, stem: &str, to: Option<&str>) {
+    if let Err(e) = GameStatuses::follow(root, platform, stem, to) {
+        eprintln!("slot: server: status.txt: {e}");
     }
 }
 
