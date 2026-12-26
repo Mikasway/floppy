@@ -660,14 +660,13 @@ impl QuickRow {
     ];
 
     /// The rows that stay in their place when they cannot be used, drawn hollow.
-    pub const CAN_BE_OFF: [QuickRow; 7] = [
+    pub const CAN_BE_OFF: [QuickRow; 6] = [
         QuickRow::Save,
         QuickRow::Load,
         QuickRow::States,
         QuickRow::Guide,
         QuickRow::Notes,
         QuickRow::Cheats,
-        QuickRow::KeptCopies,
     ];
 
     pub const SETTINGS: [QuickRow; 3] = [
