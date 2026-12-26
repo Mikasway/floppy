@@ -154,6 +154,10 @@ PSP : PPSSPP (INCLUS)
   rapide. Le filtre choisi dans Floppy (LCD 1x, LCD PSP) s'applique aussi dans PPSSPP.
   Sauvegardes et réglages : Saves/PSP (SAVEDATA, SYSTEM/ppsspp.ini, SYSTEM/controls.ini),
   les mêmes que ceux du cœur de secours ; une mise à jour n'y touche pas.
+  Carte pleine (moins de 1 Mo libre) ou bloquée : Floppy le dit avant un jeu PSP ou un
+  portage. Appuie encore sur A pour jouer quand même. Si la carte a refusé une sauvegarde
+  pendant le jeu, Floppy le dit au retour. Les réglages refusés d'un portage reviennent à
+  son lancement suivant, sauf si la console a été éteinte entre-temps.
   Pilote GPU : celui de BaseOS (essayé sur RG34XX-SP avec BaseOS 1.6.0). PPSSPP essaie
   d'abord celui d'Anbernic s'il est dans System/PPSSPP/lib/gl/ (fichier propriétaire, non
   publié : voir le LISEZMOI de ce dossier ; non essayé avec ce PPSSPP).

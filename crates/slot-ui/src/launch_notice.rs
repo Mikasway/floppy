@@ -40,6 +40,23 @@ impl LaunchNotice {
         }
     }
 
+    /// The notice for a game that saves by itself, on a card with no room for its save.
+    pub fn card_full(game: &str) -> LaunchNotice {
+        LaunchNotice {
+            title: "This game can't be saved".into(),
+            named: game.into(),
+            advice: "Free some space, or try again to play".into(),
+        }
+    }
+
+    /// The same on a card that takes no write.
+    pub fn card_locked(game: &str) -> LaunchNotice {
+        LaunchNotice {
+            advice: "The card is read only. Try again to play".into(),
+            ..LaunchNotice::card_full(game)
+        }
+    }
+
     fn patch(title: &str, file: &str, advice: &str) -> LaunchNotice {
         LaunchNotice {
             title: title.into(),
