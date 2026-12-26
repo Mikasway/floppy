@@ -12,7 +12,7 @@
 - Check Games in Settings → System reads the card and lists the files that are missing, empty or damaged, before a game refuses to start. Press A on one to see where to put it back. Nothing on the card is changed.
 - Write notes on the game you're playing: MENU → More → Notes, on every system slot plays itself. The game stays paused while you type. They are plain text in `Notes/<system>/<game>.txt`, one note per line, so you can also write them on a computer.
 - Notes in Settings → System opens the notes of the game in front, without starting it. It works for every game, PSP and ports included.
-- Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. Not yet for PSP, ports and Neo Geo.
+- Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. For PSP, ports and Neo Geo, all the files of a save are kept and put back together. Not for PSP games in `.chd`.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

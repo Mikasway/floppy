@@ -4,7 +4,7 @@
 use std::io::Read;
 use std::path::Path;
 
-const MAX: u64 = 64 * 1024;
+pub(crate) const MAX: u64 = 64 * 1024;
 const HEADER: usize = 20;
 const ENTRY: usize = 16;
 
@@ -17,6 +17,11 @@ pub fn title_in(path: &Path) -> Option<String> {
 }
 
 fn title(sfo: &[u8]) -> Option<String> {
+    text(sfo, "TITLE")
+}
+
+/// What `sfo` says of `name`.
+pub(crate) fn text(sfo: &[u8], name: &str) -> Option<String> {
     if sfo.get(..4)? != b"\0PSF" {
         return None;
     }
@@ -24,7 +29,7 @@ fn title(sfo: &[u8]) -> Option<String> {
     let entries = sfo.get(HEADER..)?.chunks_exact(ENTRY).take(count);
     for entry in entries {
         let key = sfo.get(keys.checked_add(short(entry, 0)?)?..)?;
-        if !key.starts_with(b"TITLE\0") {
+        if key.strip_prefix(name.as_bytes()).is_none_or(|end| !end.starts_with(b"\0")) {
             continue;
         }
         let from = data.checked_add(long(entry, 12)?)?;
@@ -47,10 +52,10 @@ fn long(bytes: &[u8], at: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn sfo(pairs: &[(&str, &[u8])]) -> Vec<u8> {
+    pub(crate) fn sfo(pairs: &[(&str, &[u8])]) -> Vec<u8> {
         let (mut entries, mut keys, mut data) = (Vec::new(), Vec::new(), Vec::new());
         for (key, value) in pairs {
             entries.extend((keys.len() as u16).to_le_bytes());
