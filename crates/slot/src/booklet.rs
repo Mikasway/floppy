@@ -72,7 +72,6 @@ type Raw = Result<(Vec<u8>, u32, u32), Trouble>;
 /// Before any pixel: a file of a few bytes can claim gigabytes.
 fn fits(w: u32, h: u32) -> Result<(), Trouble> {
     match decodable(w, h) {
-        _ if w == 0 || h == 0 => Err(Trouble::Damaged),
         true => Ok(()),
         false => Err(Trouble::TooBig),
     }

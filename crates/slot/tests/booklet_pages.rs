@@ -180,6 +180,11 @@ fn a_picture_that_claims_too_much_is_refused_on_its_header() {
         for (w, h) in [(8193, 1), (1, 8193), (4096, 4097)] {
             assert_eq!(trouble(&claiming(w, h)), Trouble::TooBig, "{kind} {w}x{h}");
         }
+        for (w, h) in [(0, 5), (5, 0)] {
+            if kind != "webp" {
+                assert_eq!(trouble(&claiming(w, h)), Trouble::Damaged, "{kind} {w}x{h}");
+            }
+        }
         // At the most, it is the pixels that are missing.
         if let Err(why) = read(&claiming(8192, 2)) {
             assert_eq!(why, Trouble::Damaged, "{kind}");

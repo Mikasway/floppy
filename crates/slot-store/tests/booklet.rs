@@ -59,10 +59,10 @@ fn pages_are_pictures_in_the_order_of_their_names() {
 #[test]
 fn numbers_too_long_for_a_machine_are_still_in_order() {
     let d = tempfile::tempdir().unwrap();
-    for name in ["99999999999999999999999.png", "100000000000000000000000.png", "0007.png", "é1.png"] {
+    for name in ["99999999999999999999999.png", "100000000000000000000000.png", "0007.png", "8.png", "é1.png"] {
         put(d.path(), name);
     }
-    let order = ["0007.png", "99999999999999999999999.png", "100000000000000000000000.png", "é1.png"];
+    let order = ["0007.png", "8.png", "99999999999999999999999.png", "100000000000000000000000.png", "é1.png"];
     assert_eq!(names(d.path()), order);
 }
 

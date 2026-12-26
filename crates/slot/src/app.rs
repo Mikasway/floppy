@@ -17687,8 +17687,7 @@ impl App {
 
     /// Opens the booklet at the page it was left at.
     fn open_booklet(&mut self, cart: Option<Cart>) {
-        let dir = self.booklet_of(cart.as_ref()).filter(|_| !self.link_active());
-        let (Some(root), Some(dir)) = (&self.root, dir) else {
+        let (Some(root), Some(dir)) = (&self.root, self.booklet_of(cart.as_ref())) else {
             return self.refuse();
         };
         let pages = slot_store::booklet_pages(&dir);

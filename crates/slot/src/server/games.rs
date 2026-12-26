@@ -660,7 +660,7 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     }
     // A folder of its name is its booklet, beside the text of its guide.
     let booklet = at(root, &["Guides", tag]).ok().and_then(|dir| {
-        Some(dir.join(listing(&dir).remove(&cart.stem.to_lowercase())?)).filter(|b| b.is_dir())
+        Some(dir.join(listing(&dir).remove(&cart.stem.to_lowercase())?))
     });
     let booklet_to = at(root, &["Guides", tag, &new_stem]);
     if let Some(from) = booklet.filter(|b| holds_something(b) && !game_of(cart).has_twin(root)) {

@@ -113,6 +113,18 @@ fn the_picture_asked_for_grows_with_the_page_up_to_the_most_kept() {
     assert!(h < BOOKLET_SIDE);
 }
 
+/// A hair smaller than its room, a page is drawn point for point: stretched, its letters blur.
+#[test]
+fn a_page_that_nearly_fills_its_room_is_not_stretched() {
+    let room = booklet_room(CANVAS)[3];
+    for (less, exact) in [(2.0, true), (20.0, false)] {
+        let mut b = Booklet::new(1, 0);
+        with_page(&mut b, 200, (room - less) as u32);
+        let [_, _, w, _] = b.shown(CANVAS).unwrap().0;
+        assert_eq!(w == 200.0, exact, "{less} less than the room: {w} wide");
+    }
+}
+
 #[test]
 fn the_bar_goes_from_one_end_of_its_track_to_the_other() {
     let mut b = tall(3);

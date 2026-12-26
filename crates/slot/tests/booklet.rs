@@ -7,9 +7,11 @@ use std::path::Path;
 
 use common::{app_playing_in, tmp_root_with_carts};
 use slot::app::{App, Phase};
+use slot::booklet::BookletSync;
+use slot::search_faces::Pictures;
 use slot_input::{Action, Btn};
 use slot_store::{read_booklet_spot, write_slot_state, KidMode, Platform, SlotState};
-use slot_ui::{PageFace, QuickRow, TexId, BOOKLET_ZOOM_MAX};
+use slot_ui::{menu_detail_face, Draw, PageFace, QuickRow, TexId, UndoFace, BOOKLET_ZOOM_MAX};
 
 const EMERALD: &str = "Guides/GBA/Emerald";
 
@@ -160,6 +162,12 @@ fn the_cross_moves_an_enlarged_page_and_repeats_when_held() {
     a.apply(Action::GbaUp(Btn::Down));
     press(&mut a, Btn::Right);
     assert!(part(&a)[0] > before[0]);
+    a.apply(Action::GbaDown(Btn::Left));
+    let once = part(&a);
+    for _ in 0..60 {
+        tick(&mut a);
+    }
+    assert!(part(&a)[0] < once[0], "held sideways, it moved once");
 }
 
 #[test]
@@ -223,6 +231,10 @@ fn the_page_is_kept_when_the_console_stops_or_the_game_goes() {
             press(&mut a, Btn::R1);
             press(&mut a, Btn::R1);
             stop(&mut a);
+            // Asleep at once, there may be no other turn before the power goes.
+            if what != "eject" {
+                assert!(a.booklet().is_none(), "{what}, shelf {shelf}: open until the next turn");
+            }
             tick(&mut a);
             assert!(a.booklet().is_none(), "{what}, shelf {shelf}: still open");
             assert_eq!(read_booklet_spot(d.path(), &d.path().join(EMERALD)), 2, "{what}, shelf {shelf}");
@@ -308,4 +320,86 @@ fn every_game_has_its_booklet_on_the_shelf_and_every_menu_of_slot_has_it_in_game
         a.apply(Action::QuickMenu);
         assert!(!a.in_game_hidden().contains(&QuickRow::Booklet), "{platform:?}");
     }
+}
+
+/// The pictures handed over, as they are.
+#[derive(Default)]
+struct Kept(Vec<UndoFace>);
+
+impl Pictures for Kept {
+    fn put(&mut self, old: Option<TexId>, face: &UndoFace) -> TexId {
+        let new = self.0.len();
+        let at = old.map_or(new, |id| (0..new).find(|&i| TexId::from_raw(i) == id).unwrap());
+        let face = UndoFace { rgba: face.rgba.clone(), w: face.w, h: face.h };
+        match at == new {
+            true => self.0.push(face),
+            false => self.0[at] = face,
+        }
+        TexId::from_raw(at)
+    }
+}
+
+/// How many pictures the booklet draws, its page there: the number, the page and the two legends.
+fn drawn(sync: &mut BookletSync, a: &mut App, kept: &mut Kept) -> usize {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        sync.sync(a, kept);
+        let b = a.booklet().unwrap().0;
+        if b.face() != PageFace::Coming {
+            let mut out = Vec::new();
+            b.draw(a.canvas(), None, &mut out);
+            b.draw_legends(a.canvas(), false, 440.0, &mut out);
+            return out.iter().filter(|d| matches!(d, Draw::Tex { .. } | Draw::Part { .. })).count();
+        }
+        assert!(std::time::Instant::now() < end, "the page never came");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+fn three_real_pages() -> (tempfile::TempDir, App) {
+    let (d, mut a) = playing(3);
+    for n in 1..=3 {
+        let file = std::fs::File::create(d.path().join(format!("{EMERALD}/{n}.png"))).unwrap();
+        let e = png::Encoder::new(file, 61, 97);
+        e.write_header().unwrap().write_image_data(&[90; 61 * 97]).unwrap();
+    }
+    open_in_game(&mut a);
+    (d, a)
+}
+
+#[test]
+fn the_number_over_the_page_is_the_one_shown() {
+    let (_d, mut a) = three_real_pages();
+    let (mut sync, mut kept) = (BookletSync::default(), Kept::default());
+    let whole = drawn(&mut sync, &mut a, &mut kept);
+    for text in ["1/3", "2/3", "3/3"] {
+        assert_eq!(drawn(&mut sync, &mut a, &mut kept), whole);
+        let face = menu_detail_face(text).rgba;
+        assert!(kept.0.iter().any(|f| f.rgba == face), "{text} is not on screen");
+        press(&mut a, Btn::R1);
+    }
+}
+
+#[test]
+fn closed_and_opened_between_two_frames_it_is_whole_again() {
+    let (_d, mut a) = three_real_pages();
+    let (mut sync, mut kept) = (BookletSync::default(), Kept::default());
+    let whole = drawn(&mut sync, &mut a, &mut kept);
+    press(&mut a, Btn::Y);
+    press(&mut a, Btn::A);
+    assert_eq!(drawn(&mut sync, &mut a, &mut kept), whole);
+}
+
+#[test]
+fn closed_it_gives_its_large_picture_back() {
+    let (_d, mut a) = three_real_pages();
+    let (mut sync, mut kept) = (BookletSync::default(), Kept::default());
+    let whole = drawn(&mut sync, &mut a, &mut kept);
+    let pages = |kept: &Kept| kept.0.iter().filter(|f| (f.w, f.h) == (61, 97)).count();
+    assert_eq!(pages(&kept), 1);
+    press(&mut a, Btn::Y);
+    sync.sync(&mut a, &mut kept);
+    assert_eq!(pages(&kept), 0);
+    press(&mut a, Btn::A);
+    assert_eq!(drawn(&mut sync, &mut a, &mut kept), whole);
 }
