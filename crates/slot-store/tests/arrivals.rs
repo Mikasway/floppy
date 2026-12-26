@@ -88,6 +88,11 @@ fn a_card_read_by_half_does_not_start_the_list() {
     let whole = [cart(Platform::Gba, "Zelda"), cart(Platform::Gb, "Tetris")];
     assert_eq!(known(&Arrivals::note(d.path(), &whole, DAY)), [("Tetris", None), ("Zelda", None)]);
     assert_eq!(text(d.path()), "gb/Tetris\ngba/Zelda\n");
+    // Once started, a folder that does not read keeps no new game out.
+    std::fs::remove_dir_all(d.path().join("Games/GB")).ok();
+    std::fs::write(d.path().join("Games/GB"), "not a folder").unwrap();
+    Arrivals::note(d.path(), &gba(&["Zelda", "Emerald"]), DAY);
+    assert_eq!(text(d.path()), format!("{DAY} gba/Emerald\ngb/Tetris\ngba/Zelda\n"));
 }
 
 #[test]

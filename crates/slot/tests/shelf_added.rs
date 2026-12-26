@@ -159,6 +159,7 @@ fn a_file_that_does_not_read_leaves_the_shelf_by_name_and_says_nothing() {
     // The played games are read all the same.
     std::fs::write(d.path().join("Config/played.txt"), "60 1 gba/Zelda\n").unwrap();
     write_slot_state(d.path(), &SlotState { shelf_sort: ShelfSort::PlayTime, ..state() }).unwrap();
-    let a = common::app_booting_at(d.path(), CLOCK_IS_SET).0;
+    let mut a = common::app_booting_at(d.path(), CLOCK_IS_SET).0;
+    pick(&mut a, "Zelda");
     assert_eq!(a.reason_text().as_deref(), Some("1 min played"));
 }
