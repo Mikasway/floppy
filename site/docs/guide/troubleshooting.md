@@ -27,7 +27,9 @@ Your progress isn't being saved while it's up.
 
 The last line names the save that isn't on the card, and why. When there are several, each shows for 4 seconds. If it says "don't turn off", leave the console on until the alarm goes: that save is nowhere else yet. If it says "card removed", put the card back.
 
-A save state the card refuses says "State not saved yet". slot keeps up to 3 of them in memory and tries again every 10 seconds, until it says "State Saved". Turning the console off before that loses them.
+While a save or a save state is nowhere else, slot doesn't stop right away. Turning the console off, restarting it, repairing the card, installing an update or starting a PSP or PC game first shows "A game is not saved". Do it again within 10 seconds to go on anyway: it is then lost.
+
+A save state the card refuses says "State not saved yet". slot keeps up to 3 of them in memory and tries again every 10 seconds, until it says "State Saved".
 
 Sync Now waits until every save is on the card, and says "Sync waits for the card" meanwhile.
 
