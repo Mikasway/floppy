@@ -38,21 +38,21 @@ fn played(what: u8) -> Vec<u8> {
     patch(&[0x82, what, 0])
 }
 
+/// A version there: its label, its name and what it holds.
+type Held = (Kind, String, Version, Vec<u8>);
+
 /// Keeps every version, each under its label.
 #[derive(Default)]
 struct Server {
-    all: RefCell<Vec<(Kind, String, Version, Vec<u8>)>>,
+    all: RefCell<Vec<Held>>,
     asked: RefCell<Vec<Kind>>,
     fetched: Cell<usize>,
     /// Refuses the saves, each counted.
     refuses: Cell<bool>,
     refused: Cell<usize>,
     /// Run while the content is on its way.
-    meanwhile: RefCell<Option<Box<dyn FnOnce()>>>,
+    meanwhile: RefCell<Option<Box<dyn FnOnce() + Send>>>,
 }
-
-// Never sent to another thread here.
-unsafe impl Send for Server {}
 
 impl SaveApi for Server {
     fn allowed(&self) -> Result<bool, ApiError> {
@@ -107,7 +107,7 @@ impl Server {
     /// What it has: label, name and bytes, in the order they came.
     fn holds(&self) -> Vec<(Kind, String, Vec<u8>)> {
         let all = self.all.borrow();
-        let one = |(k, n, _, s): &(Kind, String, Version, Vec<u8>)| (*k, n.clone(), s.clone());
+        let one = |(k, n, _, s): &Held| (*k, n.clone(), s.clone());
         all.iter().map(one).collect()
     }
 }
