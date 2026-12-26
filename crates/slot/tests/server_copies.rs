@@ -474,6 +474,21 @@ fn with_no_copy_of_the_current_save_nothing_is_given_back() {
 }
 
 /// The write itself fails once the copy is made: the save and its resume state are both there.
+/// The copy lands under a name the card has for another file: written, and never found again.
+#[test]
+fn with_a_copy_that_would_not_be_found_again_nothing_is_given_back() {
+    let (d, s) = start();
+    let sav = "Saves/GBA/Alpha.sav";
+    put(d.path(), sav, b"now");
+    put(d.path(), &format!("Backups/web/2026-01-02/{sav}"), b"before");
+    // The clock went back since: the next copy is one second after this one.
+    put(d.path(), &format!("Backups/restore/2030-01-01/{sav}.1893456100"), b"other");
+    put(d.path(), &format!("{sav}.1893456101"), b"its own");
+    let (status, _) = restore(&s, &id_of(&s, "web", "save"));
+    assert_ne!(status, 200);
+    assert_eq!(read(d.path(), sav), b"now");
+}
+
 #[test]
 fn a_write_cut_short_leaves_the_save_its_resume_state_and_the_copy() {
     let (d, s) = start();
