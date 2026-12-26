@@ -19,18 +19,18 @@ You can copy them on a computer, or with [the web page](storage.md). Files left 
 
 ## The Music shelf
 
-As soon as the folder exists, a Music shelf appears after the consoles, with a cassette for each album. <kbd>L1</KBD> and <kbd>R1</KBD> change shelf there as everywhere else.
+As soon as the folder exists, a Music shelf appears after the consoles, with a cassette for each album. <kbd>L1</kbd> and <kbd>R1</kbd> change shelf there as everywhere else.
 
 - Left and Right pick a cassette.
-- <kbd>A</KBD> opens it.
+- <kbd>A</kbd> opens it.
 
 ## The tracks
 
 - Up and Down pick a track, Left and Right move six at a time.
-- <kbd>A</KBD> plays the track, and pauses it when it is the one playing.
-- <kbd>L1</KBD> and <kbd>R1</KBD> go to the previous and the next track.
-- <kbd>B</KBD> goes back to the shelf.
+- <kbd>A</kbd> plays the track, and pauses it when it is the one playing.
+- <kbd>L1</kbd> and <kbd>R1</kbd> go to the previous and the next track.
+- <kbd>B</kbd> goes back to the shelf.
 
-The next track follows by itself, up to the end of the album. The music goes on in Settings and on the other shelves. It stops when you start a game, when the console sleeps and when the web page is open. Come back to the album and press <kbd>A</KBD> to go on from where it was.
+The next track follows by itself, up to the end of the album. The music goes on in Settings and on the other shelves. It stops when you start a game, when the console sleeps and when the web page is open. Come back to the album and press <kbd>A</kbd> to go on from where it was.
 
 Kid Mode set to one shelf doesn't show the Music shelf.
