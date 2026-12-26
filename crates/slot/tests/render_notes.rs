@@ -170,7 +170,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     press(&mut a, Btn::Down);
     press(&mut a, Btn::Down);
     let start = shot(&mut a, "5-long", 0);
-    let end = shot(&mut a, "5-long-scrolled", 4_000);
+    // On its way: the name goes to its end and back, a longer wait can land on the start again.
+    let end = shot(&mut a, "5-long-scrolled", 1_000);
     press(&mut a, Btn::Down);
     press(&mut a, Btn::Down);
     let read_only = shot(&mut a, "7-from-a-computer", 0);
