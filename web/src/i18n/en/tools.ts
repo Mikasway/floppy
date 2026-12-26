@@ -9,7 +9,7 @@ export default {
   diagnosticNote: 'A file about the state of the console, to read over, then attach when you ask for help. It names games, never a password or an account. Nothing is sent.',
   bag: {
     title: 'Moving bag',
-    note: 'Your saves, favorites, finished games, history and settings in one file, for a new card or console. Games are copied separately. Wi‑Fi, accounts and RetroAchievements unlocks are not in it.',
+    note: 'Your saves, favorites, finished games, history, play time and settings in one file, for a new card or console. Games are copied separately. Wi‑Fi, accounts and RetroAchievements unlocks are not in it.',
     pack: 'Pack the bag',
     unpack: 'Unpack a bag',
     confirm: 'Unpack the bag',
@@ -29,6 +29,7 @@ export default {
       history: 'Games added to history',
       settings: 'Settings files replaced',
     },
+    played: 'Play time and last played',
     replacedTitle: '{n} save will be replaced | {n} saves will be replaced',
     replacedList: 'Games whose save will be replaced',
     oldHere: 'The old one is copied first: you can take it back in the game\'s Saves tab, under Kept copies. | The old ones are copied first: you can take them back in each game\'s Saves tab, under Kept copies.',

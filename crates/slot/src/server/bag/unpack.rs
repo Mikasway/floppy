@@ -124,6 +124,8 @@ pub struct Preview {
     pub lists_added: [usize; 3],
     /// Those of the bag that a full list has no room for.
     pub lists_left: [usize; 3],
+    /// Whether the time or the date of a game changes: no number would say it well.
+    pub played: bool,
     pub settings_replaced: usize,
     pub ignored: usize,
     /// The hidden games of the bag, left out: the kid mode of the card keeps its own.
@@ -142,6 +144,7 @@ impl Preview {
             "saves_without_game": self.saves_without_game,
             "lists_added": lists(self.lists_added),
             "lists_left": lists(self.lists_left),
+            "played": self.played,
             "settings_replaced": self.settings_replaced,
             "ignored": self.ignored,
             "hidden_kept": self.hidden_kept,
@@ -510,6 +513,7 @@ fn plan<'a>(
     if let Some(room) = joins_played(root, &played)? {
         plan.need += room + SPARE;
         plan.steps.push(Step::Played(played));
+        plan.changes.played = true;
     }
     let theirs_known = known_slot_state(&theirs);
     let theirs = read_slot_state(&theirs);
@@ -1466,7 +1470,8 @@ mod tests {
         let card = Card::new(&[(PLAYED_FILE, mine)]);
         let bag = bag(&[(PLAYED_FILE, b"70 7 gba/Alpha\n30 6 snes/Gamma\n20 2 gba/Beta\n")]);
         // Not one of the settings a bag puts in place of the card's, and nothing left out.
-        assert_eq!(card.preview(&bag), Preview::default());
+        let told = Preview { played: true, ..Preview::default() };
+        assert_eq!(card.preview(&bag), told);
         assert_eq!(card.has(PLAYED_FILE).as_bytes(), mine, "only looked at");
         let want = "100 9 gba/Beta\n70 7 gba/Alpha\n30 6 snes/Gamma\n";
         assert_eq!(card.unpack(&bag).unwrap().files, 1);
@@ -1474,6 +1479,7 @@ mod tests {
         assert_eq!(card.copy(PLAYED_FILE).unwrap().as_bytes(), mine);
         let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
         assert_eq!(need, 0, "nothing to write, nothing to copy");
+        assert_eq!(card.preview(&bag), Preview::default(), "nothing more to tell");
         assert_eq!(card.unpack(&bag).unwrap().files, 0);
         assert_eq!(card.has(PLAYED_FILE), want);
     }
