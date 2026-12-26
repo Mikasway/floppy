@@ -15,6 +15,7 @@ use slot::save_backup::whole::{self, begin, KEPT, MOST};
 use slot::save_choice::{store, Aside, Choice};
 use slot::save_restore::list::{give_back, list};
 use slot::save_restore::Origin;
+use slot::save_shelter::Place;
 use slot::session::Session;
 use slot::sync::files::{day, day_start};
 use slot_input::{Action, Btn};
@@ -399,7 +400,7 @@ fn a_launch_never_waits_longer_than_said() {
     let (d, cart) = gba();
     let busy = exclusive();
     let began = Instant::now();
-    DayCopy::start(d.path(), &cart).unwrap().wait();
+    DayCopy::start(d.path(), &cart, Ok(())).unwrap().wait();
     let waited = began.elapsed();
     assert!(waited >= LIMIT && waited < LIMIT + Duration::from_secs(1), "{waited:?}");
     drop(busy);
@@ -431,14 +432,14 @@ fn half_a_copy_goes_at_the_start() {
     assert!(!d.path().join(half).exists());
 }
 
-/// PPSSPP and the ports write over their saves as soon as slot is gone.
+/// PPSSPP and the ports write over their saves as soon as slot is gone. Another card, put in since
+/// slot started, is left as it is.
 #[test]
 fn a_game_played_outside_has_its_copy_before_it_goes() {
     let _alone = LAUNCHES.lock().unwrap_or_else(|e| e.into_inner());
-    for (rom, sav) in [
-        ("Games/PSP/Game.pbp", "Saves/PSP/SAVEDATA/ULES00001DATA/A.BIN"),
-        ("Games/PORTS/Blobby.port", PORT),
-    ] {
+    let psp = ("Games/PSP/Game.pbp", "Saves/PSP/SAVEDATA/ULES00001DATA/A.BIN");
+    let blobby = ("Games/PORTS/Blobby.port", PORT);
+    for ((rom, sav), ours) in [(psp, true), (blobby, true), (psp, false), (blobby, false)] {
         let (d, _) = card(rom, sav);
         for path in [
             "System/PPSSPP/PPSSPPSDL",
@@ -459,7 +460,12 @@ fn a_game_played_outside_has_its_copy_before_it_goes() {
         put(run.path(), "udev/data/c13:65", b"I:1\nE:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n");
         std::env::set_var("SLOT_RUN", run.path());
         write_slot_state(d.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
+        put(d.path(), "Config/card-id.txt", &[b'a'; 32]);
         let mut a = app_booting_at(d.path(), CLOCK_IS_SET).0;
+        a.open_shelter(&Place::sound(run.path().join("slot-saves")));
+        if !ours {
+            put(d.path(), "Config/card-id.txt", &[b'b'; 32]);
+        }
         a.apply(Action::GbaDown(Btn::A));
         a.apply(Action::GbaUp(Btn::A));
         for _ in 0..240 {
@@ -469,7 +475,8 @@ fn a_game_played_outside_has_its_copy_before_it_goes() {
             }
         }
         assert!(a.relaunching(), "{rom}: {:?}", a.phase());
-        assert_eq!(of_days(d.path()), ["day one"], "{rom}");
+        let copied: &[&str] = if ours { &["day one"] } else { &[] };
+        assert_eq!(of_days(d.path()), copied, "{rom}");
         std::env::remove_var("SLOT_RUN");
     }
 }

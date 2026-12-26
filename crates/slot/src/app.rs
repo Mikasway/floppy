@@ -11719,7 +11719,7 @@ impl App {
         self.outside_at = outside.then_some(at);
         let going = self.shelf().carts.get(at).filter(|_| outside);
         self.day_copy = match (&self.root, going) {
-            (Some(root), Some(cart)) => DayCopy::start(root, cart),
+            (Some(root), Some(cart)) => DayCopy::start(root, cart, self.held_saves.card_in()),
             _ => None,
         };
         self.seated_platform = Some(platform);

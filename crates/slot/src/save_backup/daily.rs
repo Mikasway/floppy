@@ -39,8 +39,13 @@ pub struct DayCopy {
 }
 
 impl DayCopy {
-    pub fn start(root: &Path, cart: &Cart) -> Option<DayCopy> {
+    /// `here` says whether the card is still the one slot started with: nothing goes on another.
+    pub fn start(root: &Path, cart: &Cart, here: Result<()>) -> Option<DayCopy> {
         let end = Instant::now() + LIMIT;
+        if let Err(e) = here {
+            eprintln!("slot: copies: {} not kept before playing: {e}", cart.stem);
+            return None;
+        }
         let (open, over) = channel();
         let (root, cart) = (root.to_path_buf(), cart.clone());
         let work = move || {

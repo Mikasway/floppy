@@ -674,13 +674,14 @@ impl Session {
         let outdated = self.app.resume_outdated(platform, core, &stem);
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
+        let here = self.app.held_saves().card_in();
         let join = std::thread::Builder::new()
             .name("slot-open".into())
             .spawn(move || {
                 // One the server gave may be on its way to the card: it is read once it is whole,
                 // and no other starts.
                 drop(crate::save_backup::exclusive());
-                let day_copy = DayCopy::start(&root, &cart);
+                let day_copy = DayCopy::start(&root, &cart, here);
                 let resume = match clean {
                     true => Ok(None),
                     false => match held_resume {
