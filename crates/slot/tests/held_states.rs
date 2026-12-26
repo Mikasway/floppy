@@ -24,7 +24,7 @@ use slot_ui::QuickRow;
 const ID: &str = "Config/card-id.txt";
 const WAITS: &str = "State not saved yet";
 const LOST: &str = "Oldest state lost";
-const NO_WAY_BACK: &str = "Loaded, no way back kept";
+const NO_WAY_BACK: &str = "Loaded but no way back kept";
 const NAMED: (&str, &str) = ("Emerald.state", "don't turn off");
 
 #[derive(Default)]

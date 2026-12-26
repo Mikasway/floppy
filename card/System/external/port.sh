@@ -42,6 +42,16 @@ esac
 DIR="$SD/Games/PORTS/$id"
 SAVES="$SD/Saves/PORTS/$id"
 DATA="$RUN/data"
+# What slot reads once it is back: why the card refused what the game had to keep.
+WORD="${SLOT_RUN:-/run}/slot-unsaved"
+rm -f "$WORD"
+# Settings the card refused wait here for the next start, under the card's own name: they never go
+# on another card. In /run: a console turned off loses them.
+card="$(head -c 64 "$SD/Config/card-id.txt" 2> /dev/null | tr -d '\r\n')"
+case "$card" in
+"" | *[!0-9a-f]*) card=none ;;
+esac
+OWED="$RUN/owed/$card/$id"
 cd "$DIR" || exit 1
 
 # Saves/ is written to from afar (the web page, another console), and a game looks in its data
@@ -51,17 +61,32 @@ cd "$DIR" || exit 1
 export HOME="$RUN/home" XDG_CONFIG_HOME="$RUN/home" XDG_DATA_HOME="$DATA"
 # No settings are this big, and /run is small: slot leaves its notes there.
 BIG=65536
+# owed F: F waits for this card, which still has what F was to replace. Settings put on the card since
+# then, by another console or from a kept copy, are the player's last word.
+owed() {
+	[ -s "$OWED/$1" ] || return 1
+	[ -e "$SAVES/$1" ] || [ -e "$OWED/$1.was" ] || return 0
+	cmp -s "$SAVES/$1" "$OWED/$1.was" && return 0
+	say "$1 changed on the card since it was refused: the card's stays"
+	rm -f "$OWED/$1" "$OWED/$1.was"
+	return 1
+}
 fill() {
 	rm -rf "$DATA" "$RUN/home"
 	mkdir -p "$RUN/lib" "$RUN/home" "$DATA" || return 1
 	[ ! -d defaults ] || cp -r defaults/. "$DATA/" || return 1
 	for f in $settings; do
-		[ -d "$SAVES/$f" ] || [ -s "$SAVES/$f" ] || continue
-		if [ ! -f "$SAVES/$f" ]; then
+		from="$SAVES/$f"
+		if owed "$f"; then
+			from="$OWED/$f"
+			say "$f: the one the card refused last time"
+		fi
+		[ -d "$from" ] || [ -s "$from" ] || continue
+		if [ ! -f "$from" ]; then
 			say "$f is not a file: left out"
 			continue
 		fi
-		dd if="$SAVES/$f" of="$DATA/new" bs=$((BIG + 1)) count=1 2> /dev/null || return 1
+		dd if="$from" of="$DATA/new" bs=$((BIG + 1)) count=1 2> /dev/null || return 1
 		if [ "$(wc -c < "$DATA/new")" -gt "$BIG" ]; then
 			say "$f is too big: left out"
 			rm -f "$DATA/new"
@@ -76,18 +101,52 @@ if ! fill; then
 	exit 1
 fi
 # The settings the game changed, back on the card. One caught half-written waits for the next time.
+# `refused` says why the card did not take them all, and `unkept` which.
 keep() {
+	refused=
+	unkept=
 	for f in $settings; do
 		[ -s "$DATA/$f" ] || continue
-		cmp -s "$DATA/$f" "$SAVES/$f" && continue
-		if [ -d "$SAVES/$f" ] || [ -d "$SAVES/$f.new" ]; then
-			say "could not keep $f: a folder is in its place"
-			continue
+		if ! cmp -s "$DATA/$f" "$SAVES/$f"; then
+			if [ -d "$SAVES/$f" ] || [ -d "$SAVES/$f.new" ]; then
+				why="a folder is in its place"
+			elif why="$({
+				export LC_ALL=C
+				mkdir -p "$SAVES/$(dirname "$f")" && cp "$DATA/$f" "$SAVES/$f.new" \
+					&& cmp "$DATA/$f" "$SAVES/$f.new" && mv -f "$SAVES/$f.new" "$SAVES/$f"
+			} 2>&1)"; then
+				why=
+			else
+				why="${why:-the card did not say why}"
+				# A piece of it would take the room it lacked.
+				rm -f "$SAVES/$f.new"
+			fi
+			if [ -n "$why" ]; then
+				say "could not keep $f: $why"
+				# Those Floppy ships are no loss.
+				[ -e "$SAVES/$f" ] || ! cmp -s "$DATA/$f" "defaults/$f" || continue
+				unkept="$unkept $f"
+				case "$why" in
+				*"No space left"*) refused=full ;;
+				*"Read-only file system"*) refused=read-only ;;
+				*) refused=error ;;
+				esac
+				continue
+			fi
 		fi
-		mkdir -p "$SAVES/$(dirname "$f")" && cp "$DATA/$f" "$SAVES/$f.new" \
-			&& cmp -s "$DATA/$f" "$SAVES/$f.new" && mv -f "$SAVES/$f.new" "$SAVES/$f" \
-			|| say "could not keep $f"
+		rm -f "$OWED/$f" "$OWED/$f.was"
 	done
+}
+# Once the game is over: what the card refused waits for the next start, and slot says it.
+owe() {
+	[ -n "$refused" ] || return 0
+	for f in $unkept; do
+		mkdir -p "$OWED/$(dirname "$f")" && rm -f "$OWED/$f.was" \
+			&& { [ ! -f "$SAVES/$f" ] || cp "$SAVES/$f" "$OWED/$f.was"; } \
+			&& mv -f "$DATA/$f" "$OWED/$f" || say "$f is lost"
+	done
+	rm -f "$WORD"
+	echo "$refused" > "$WORD" || say "slot is not told"
 }
 # PPSSPP's SDL alone, through a link: the glibc beside it is not the console's.
 ln -sf "$SYS/PPSSPP/lib/libSDL2-2.0.so.0" "$RUN/lib/libSDL2-2.0.so.0" || exit 1
@@ -194,6 +253,7 @@ clean() {
 	keep
 	stop "$played"
 	keep
+	owe
 	ours "$pad" && kill -9 "$pad" 2> /dev/null
 	deaf
 	loud
@@ -251,9 +311,13 @@ if [ -s "$RUN/mixer" ] && grep -qF 'slot: port volume keys' "$SYS/slot" 2> /dev/
 	vol=$!
 fi
 (
+	told=
 	while $SLEEP 10; do
 		# The lid and a held power button turn the console off without a word to this script.
-		keep > /dev/null 2>&1
+		# What the card refuses is said when it starts, not every ten seconds.
+		keep > "$RUN/kept" 2>&1
+		[ "$refused" = "$told" ] || cat "$RUN/kept"
+		told="$refused"
 		empty || continue
 		say "battery at $left%: stopping the game"
 		: > "$RUN/empty"

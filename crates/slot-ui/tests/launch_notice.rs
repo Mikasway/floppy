@@ -152,6 +152,8 @@ fn every_line_stays_inside_the_band_in_both_styles_and_both_languages() {
             LaunchNotice::patch_other_version(patch),
             LaunchNotice::patch_damaged(patch),
             LaunchNotice::patch_too_big(patch),
+            LaunchNotice::card_full(patch),
+            LaunchNotice::card_locked(patch),
         ]) {
             let what = format!("{lang:?} pixel {pixel} {:?}", launch_notice_lines(&notice));
             let width = launch_notice_ink_width(&notice);
@@ -169,6 +171,19 @@ fn every_line_stays_inside_the_band_in_both_styles_and_both_languages() {
             }
         }
     }
+}
+
+#[test]
+fn a_game_the_card_cannot_save_says_what_to_do() {
+    let _mode = mode(Lang::Fr, false);
+    assert_eq!(
+        launch_notice_lines(&LaunchNotice::card_full("Lumines")),
+        ["SAUVEGARDE IMPOSSIBLE", "LUMINES", "LIBÉREZ DE LA PLACE OU RECOMMENCEZ"]
+    );
+    assert_eq!(
+        launch_notice_lines(&LaunchNotice::card_locked("Lumines")),
+        ["SAUVEGARDE IMPOSSIBLE", "LUMINES", "CARTE BLOQUÉE. RECOMMENCEZ POUR JOUER"]
+    );
 }
 
 #[test]

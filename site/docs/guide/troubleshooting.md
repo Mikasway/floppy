@@ -33,6 +33,12 @@ Sync Now waits until every save is on the card, and says "Sync waits for the car
 
 If it keeps coming back, the card might be on its way out and you should back up your `Saves/` and `States/` while you can.
 
+## "This game can't be saved"
+
+PSP games and ports write their saves on the card themselves. When it has less than 1 MB left, or is read only, slot tells you before the game starts. Free some space, or press <kbd>A</kbd> again to play anyway.
+
+If the card stopped taking writes during the game, "A save is missing" shows when you're back on the shelf, with the game and the reason. The settings a port couldn't save wait in the console and are used at its next start. They're gone if you turn the console off first.
+
 ## A label didn't change
 
 slot spots a new label with the same name and redraws it. If it still looks wrong, check the name matches the game exactly and restart.
