@@ -179,6 +179,19 @@ impl Polaroids {
         clock: Printed,
         out: &mut Vec<Draw>,
     ) {
+        self.draw_chrome_under(canvas, None, gauge, bolt, clock, out);
+    }
+
+    /// [`Self::draw_chrome`], with a message in the place of the title: see [`AlbumChrome`].
+    pub fn draw_chrome_under(
+        &self,
+        canvas: Canvas,
+        message: Option<[f32; 4]>,
+        gauge: Gauge,
+        bolt: Option<TexId>,
+        clock: Printed,
+        out: &mut Vec<Draw>,
+    ) {
         let (left, right) = self.hint_faces.split_at(WAYS_OUT.min(self.hint_faces.len()));
         // A stands at the edge, as in the menus, and stays there when X comes or goes.
         let mut right: Vec<_> = right.iter().take(self.hints().len() - WAYS_OUT).copied().collect();
@@ -187,6 +200,7 @@ impl Polaroids {
             canvas,
             AlbumChrome {
                 title: self.title,
+                message,
                 left,
                 right: &right,
                 dots: Some(self.dots()),
@@ -257,6 +271,8 @@ pub(crate) fn plate(canvas: Canvas, y: f32) -> Draw {
 
 pub struct AlbumChrome<'a> {
     pub title: Option<TexId>,
+    /// A message has the top plate, over a plate of this colour: the title is not under it.
+    pub message: Option<[f32; 4]>,
     /// The legends of each end of the bottom plate, left to right, with their widths.
     pub left: &'a [(TexId, u32)],
     pub right: &'a [(TexId, u32)],
@@ -271,8 +287,12 @@ pub fn draw_album_chrome(
     clock: Printed,
     out: &mut Vec<Draw>,
 ) {
-    out.push(plate(canvas, 0.0));
-    if let Some(tex) = chrome.title {
+    let mut top = plate(canvas, 0.0);
+    if let (Draw::Rect { colour, .. }, Some(under)) = (&mut top, chrome.message) {
+        *colour = under;
+    }
+    out.push(top);
+    if let Some(tex) = chrome.title.filter(|_| chrome.message.is_none()) {
         out.push(Draw::Tex {
             x: canvas.centred(TITLE_W as f32),
             y: 0.0,
@@ -282,7 +302,10 @@ pub fn draw_album_chrome(
             alpha: 1.0,
         });
     }
-    draw_corners(canvas, gauge, bolt, clock, out);
+    // The normal style's message goes across the screen, the pixel one keeps to its frame.
+    if chrome.message.is_none() || crate::text::pixel() {
+        draw_corners(canvas, gauge, bolt, clock, out);
+    }
 
     let top = canvas.h - PLATE_H;
     out.push(plate(canvas, top));

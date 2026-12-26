@@ -10575,8 +10575,11 @@ impl App {
                 if let Some(p) = &self.polaroids {
                     p.draw_photo(self.canvas(), out);
                     self.draw_sp_strip(out);
-                    p.draw_chrome(
+                    let now = self.now();
+                    let message = self.hud.toast_visible(now).then(|| self.hud.plate_under(now));
+                    p.draw_chrome_under(
                         self.canvas(),
+                        message,
                         self.gauge(),
                         self.hud_bolt,
                         self.shelf_clock,

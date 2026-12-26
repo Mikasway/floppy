@@ -530,6 +530,31 @@ fn protected_states_cost_no_room_and_ten_others_still_take_none() {
     assert_eq!(server.sends.get(), 0);
 }
 
+/// Three given back beside ten others make thirteen that are not protected. A save costs one at
+/// most, so there may be more than ten: none comes as long as ten are left.
+#[test]
+fn past_ten_not_protected_none_comes_until_there_is_room() {
+    let (server, mut a) = (Server::default(), Console::gba("a"));
+    let day = |n: usize| format!("2020-01-{n:02}_00-00-00");
+    for n in 1..=RING_MAX + 3 {
+        a.ring().push(b"mine", b"", &day(n)).unwrap();
+        if n <= 3 {
+            a.ring().protect(&day(n)).unwrap();
+        }
+    }
+    for n in 1..=3 {
+        a.ring().unprotect(&day(n)).unwrap();
+    }
+    server.left_at(&a.of(), b"theirs");
+    for left in (RING_MAX..=RING_MAX + 3).rev() {
+        assert_eq!(a.states().len(), left);
+        assert_eq!(a.pass(&server), (Pass::Done, 0), "{left} not protected");
+        assert_eq!((a.states().len(), server.lists.get()), (left, 0));
+        a.ring().remove(&day(left)).unwrap();
+    }
+    assert_eq!(a.pass(&server), (Pass::Done, 1));
+}
+
 #[test]
 fn a_state_deleted_here_does_not_come_back() {
     let (server, mut a) = (Server::default(), Console::gba("a"));
