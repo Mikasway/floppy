@@ -105,7 +105,7 @@ pub fn move_label_cache(root: &Path) {
 }
 
 pub fn sweep_temps(root: &Path) {
-    for sub in ["Config", "Saves", "States"] {
+    for sub in ["Config", "Saves", "States", crate::save_backup::daily::PLAY] {
         slot_store::sweep_temps(&root.join(sub));
     }
 }

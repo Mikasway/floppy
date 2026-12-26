@@ -114,6 +114,8 @@ All three need Wi-Fi.
 
 Before slot replaces a save (a sync, an upload from the web page, a linked game…), it keeps a copy in `Backups/`. **Kept Copies** lists those of the game in front of you.
 
+It also keeps one before the first time you play a game each day, listed as **Before playing**, unless the save hasn't changed since its last copy. The last 10 of these are kept for each game, in `Backups/play/`. The game never waits more than 2 seconds for it: a save too big to be copied in that time, or one on a full card, is not copied.
+
 The save of a PSP game, a port or a Neo Geo game is several files. They are kept and put back all together, or not at all: the last 5 copies of each game, up to 64 MB in all, in `Backups/whole/`. Only copies made since this version are listed. If the save itself is over 64 MB, only the files that get replaced are kept, one by one, and they are not listed.
 
 For a PSP game in `.chd`, slot can't tell which saves are its own, so nothing is listed. `.iso`, `.cso` and `.pbp` work.

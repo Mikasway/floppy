@@ -123,7 +123,7 @@ fn card(root: &std::path::Path, case: &Case) {
         file.set_modified(UNIX_EPOCH + Duration::from_secs(at)).unwrap();
     };
     dated(&sav, b"now", 1_798_150_500);
-    let origins = ["sync", "web", "before-load", "link", "restore", "saves"];
+    let origins = ["sync", "web", "before-load", "link", "restore", "saves", "play"];
     for i in 0..case.copies {
         let origin = origins[i % origins.len()];
         if i == case.copies - 1 && i > 0 {

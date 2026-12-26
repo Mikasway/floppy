@@ -14,6 +14,7 @@ use slot_store::{atomic_copy, is_stamp, Cart, Core, FsWatch, StateRing};
 
 use crate::backup_purge::purge;
 use crate::link_save::BACKUPS as LINK;
+use crate::save_backup::daily::PLAY;
 use crate::save_backup::{
     copies_in, keep_and_check, same_file, BACKUPS, LOAD, RESTORE, WEB,
 };
@@ -32,15 +33,17 @@ pub enum Origin {
     Restore,
     Console,
     Sync,
+    Play,
 }
 
-const ORIGINS: [(&str, Origin); 6] = [
+const ORIGINS: [(&str, Origin); 7] = [
     (WEB, Origin::Web),
     (LOAD, Origin::Load),
     (LINK, Origin::Link),
     (RESTORE, Origin::Restore),
     (BACKUPS, Origin::Console),
     (SYNC, Origin::Sync),
+    (PLAY, Origin::Play),
 ];
 const RESUME: &str = "resume";
 

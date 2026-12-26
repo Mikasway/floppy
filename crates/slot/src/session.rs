@@ -19,6 +19,7 @@ use crate::input::Pad;
 use crate::persist;
 use crate::prefetch::Prefetch;
 use crate::print_scene::Cue;
+use crate::save_backup::daily::DayCopy;
 use crate::save_shelter::Place;
 
 pub struct Session {
@@ -679,6 +680,7 @@ impl Session {
                 // One the server gave may be on its way to the card: it is read once it is whole,
                 // and no other starts.
                 drop(crate::save_backup::exclusive());
+                let day_copy = DayCopy::start(&root, &cart);
                 let resume = match clean {
                     true => Ok(None),
                     false => match held_resume {
@@ -711,6 +713,11 @@ impl Session {
                     None => persist::read_sav(&root, platform, &stem),
                 };
                 launch("save read");
+                // Some cores write their saves by themselves, from the moment they have the game.
+                if let Some(copy) = day_copy {
+                    copy.wait();
+                }
+                launch("save of the day kept");
                 Ok(Loaded {
                     opened,
                     rom,

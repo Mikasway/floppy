@@ -67,6 +67,7 @@ fn found(root: &Path, game: &str) -> Result<Vec<Copy>> {
             whole::SYNC => Origin::Sync,
             whole::WEB => Origin::Web,
             whole::RESTORE => Origin::Restore,
+            whole::PLAY => Origin::Play,
             _ => continue,
         };
         let aside = |f: &Entry| Aside { path: f.path.clone(), copy: format!("{}/{}", copy.dir, f.path) };
