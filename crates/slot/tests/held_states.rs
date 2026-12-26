@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use common::{app_booting_at, tmp_root_with_carts, Clock, CLOCK_IS_SET};
 use slot::app::{App, Phase, UNDO_GRACE_MS};
-use slot::held_saves::{Job, Resume};
+use slot::card_log::CardWrites;
+use slot::held_saves::{HeldSaves, Job, Resume};
+use slot::held_states::{HeldStates, Kept, QuickState};
 use slot::persist::Snapshot;
 use slot::save_shelter::Place;
 use slot_input::{Action, Btn, RawEvent};
@@ -24,23 +26,29 @@ const LOST: &str = "Oldest state lost";
 const NO_WAY_BACK: &str = "Loaded, no way back kept";
 const NAMED: (&str, &str) = ("Emerald.state", "don't turn off");
 
+#[derive(Default)]
+struct Bytes {
+    gives: Vec<u8>,
+    given: Option<Vec<u8>>,
+}
+
 /// The core: the state it gives, and the last one it was given.
 #[derive(Clone, Default)]
-struct Game(Arc<Mutex<(Vec<u8>, Option<Vec<u8>>)>>);
+struct Game(Arc<Mutex<Bytes>>);
 
 impl Game {
     fn at(&self, state: Vec<u8>) {
-        self.0.lock().unwrap().0 = state;
+        self.0.lock().unwrap().gives = state;
     }
 
     fn loaded(&self) -> Option<Vec<u8>> {
-        self.0.lock().unwrap().1.clone()
+        self.0.lock().unwrap().given.clone()
     }
 }
 
 impl Snapshot for Game {
     fn state(&self) -> Option<Vec<u8>> {
-        Some(self.0.lock().unwrap().0.clone())
+        Some(self.0.lock().unwrap().gives.clone())
     }
 
     fn save_ram(&self) -> Option<Vec<u8>> {
@@ -52,7 +60,7 @@ impl Snapshot for Game {
     }
 
     fn load(&self, state: Vec<u8>) {
-        self.0.lock().unwrap().1 = Some(state);
+        self.0.lock().unwrap().given = Some(state);
     }
 }
 
@@ -130,15 +138,42 @@ impl Table {
     }
 
     /// Its folder becomes a file: nothing is written in it, nor read.
-    fn refuse(&self) {
+    fn refuse(&mut self) {
+        self.a.finish_writes();
         std::fs::create_dir_all(self.states()).unwrap();
         std::fs::rename(self.states(), self.root().join("States/aside")).unwrap();
         std::fs::write(self.states(), b"").unwrap();
     }
 
-    fn take(&self) {
+    fn take(&mut self) {
+        self.a.finish_writes();
         std::fs::remove_file(self.states()).unwrap();
         std::fs::rename(self.root().join("States/aside"), self.states()).unwrap();
+    }
+
+    fn refuse_settings(&mut self) {
+        self.a.finish_writes();
+        std::fs::rename(self.root().join("Config"), self.root().join("Config-aside")).unwrap();
+        std::fs::write(self.root().join("Config"), b"").unwrap();
+    }
+
+    fn take_settings(&mut self) {
+        self.a.finish_writes();
+        std::fs::remove_file(self.root().join("Config")).unwrap();
+        std::fs::rename(self.root().join("Config-aside"), self.root().join("Config")).unwrap();
+    }
+
+    /// The menu, down to the line of the game's A, waiting for its button.
+    fn ask_for_a(&mut self) {
+        self.a.apply(Action::QuickMenu);
+        let mut path = vec![QuickRow::GameA];
+        while let Some(parent) = path.last().and_then(|r| r.parent_in_game()) {
+            path.push(parent);
+        }
+        for step in path.into_iter().rev() {
+            common::reach(self, step, |t| t.a.in_game_menu(), |t| t.press(Btn::Down));
+            self.press(Btn::A);
+        }
     }
 
     fn pass(&mut self, secs: u64) {
@@ -545,16 +580,12 @@ fn a_load_whose_moment_before_was_not_kept_says_so() {
 #[test]
 fn a_setting_the_card_refused_is_written_once_it_can_be() {
     let mut t = Table::new();
-    let config = t.root().join("Config");
-    let aside = t.root().join("Config-aside");
     let volume = read_slot_state(t.root()).volume;
-    std::fs::rename(&config, &aside).unwrap();
-    std::fs::write(&config, b"").unwrap();
+    t.refuse_settings();
     t.a.apply(Action::VolumeUp);
     t.pass(2);
     assert!(t.a.card_alarm(), "setup");
-    std::fs::remove_file(&config).unwrap();
-    std::fs::rename(&aside, &config).unwrap();
+    t.take_settings();
     t.pass(21);
     assert!(!t.a.card_alarm(), "the alarm stays for a setting");
     assert_eq!(read_slot_state(t.root()).volume, volume + 5);
@@ -563,27 +594,12 @@ fn a_setting_the_card_refused_is_written_once_it_can_be() {
 #[test]
 fn buttons_the_card_refused_are_written_once_they_can_be() {
     let mut t = Table::new();
-    let config = t.root().join("Config");
-    let aside = t.root().join("Config-aside");
-    t.a.apply(Action::QuickMenu);
-    let mut path = vec![QuickRow::GameA];
-    while let Some(parent) = path.last().and_then(|r| r.parent_in_game()) {
-        path.push(parent);
-    }
-    for (depth, step) in path.iter().rev().enumerate() {
-        if depth > 0 {
-            t.press(Btn::A);
-        }
-        common::reach(&mut t, *step, |t| t.a.in_game_menu(), |t| t.press(Btn::Down));
-    }
-    std::fs::rename(&config, &aside).unwrap();
-    std::fs::write(&config, b"").unwrap();
-    t.press(Btn::A);
+    t.ask_for_a();
+    t.refuse_settings();
     t.a.capture_input(RawEvent::Down(Btn::X));
     t.pass(2);
     assert!(t.a.card_alarm(), "setup");
-    std::fs::remove_file(&config).unwrap();
-    std::fs::rename(&aside, &config).unwrap();
+    t.take_settings();
     t.pass(21);
     assert!(!t.a.card_alarm(), "the alarm stays for the buttons");
     assert_eq!(read_controls(t.root()).game(GameButton::A), Binding::plain(Device::X));
@@ -620,4 +636,141 @@ fn what_is_not_tried_again_leaves_the_alarm_with_the_next_write() {
         t.pass(21);
         assert!(!t.a.card_alarm(), "{what}");
     }
+}
+
+/// A folder of states that takes nothing: a file is in its place.
+fn closed_ring(root: &Path, stem: &str) -> StateRing {
+    let dir = root.join("States/GBA/mgba").join(stem);
+    std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+    std::fs::write(dir, b"").unwrap();
+    StateRing::new(root, Platform::Gba, Core::Mgba, stem)
+}
+
+fn state_of(ring: StateRing, stem: &str, secs: i64) -> QuickState {
+    QuickState::new(ring, stem, vec![1; 8], photo(), &format_stamp(CLOCK_IS_SET + secs))
+}
+
+#[test]
+fn the_album_leaves_out_the_states_of_another_game() {
+    let d = tempfile::tempdir().unwrap();
+    let (states, saves, card) = (HeldStates::default(), HeldSaves::default(), CardWrites::default());
+    for (n, stem) in ["Emerald", "Ruby"].into_iter().enumerate() {
+        let state = state_of(closed_ring(d.path(), stem), stem, n as i64);
+        assert_eq!(states.write(state, &saves, &card).err(), Some(Kept::Yes), "setup");
+    }
+    let shown = states.with(&StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald"));
+    let shown: Vec<_> = shown.into_iter().map(|e| e.stamp).collect();
+    assert_eq!(shown, [format_stamp(CLOCK_IS_SET)]);
+}
+
+/// On the card, but the one it pushes out would not go: it is tried again, and shown once.
+#[test]
+fn a_state_the_card_has_all_the_same_is_shown_once() {
+    let d = tempfile::tempdir().unwrap();
+    let ring = || StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
+    for n in 1..RING_MAX {
+        ring().push(&[1], b"old", &format!("2020-01-01_00-00-{n:02}")).unwrap();
+    }
+    // A folder: it is listed, and no file to remove.
+    std::fs::create_dir(ring().entry("2020-01-01_00-00-00").state).unwrap();
+    let (states, saves, card) = (HeldStates::default(), HeldSaves::default(), CardWrites::default());
+    let written = states.write(state_of(ring(), "Emerald", 0), &saves, &card);
+    assert_eq!(written.err(), Some(Kept::Yes), "setup");
+    assert_eq!(ring().list().unwrap().len(), RING_MAX + 1, "setup: the card does not have it");
+    let shown: Vec<_> = states.with(&ring()).into_iter().map(|e| e.stamp).collect();
+    let mut once = shown.clone();
+    once.dedup();
+    assert_eq!(shown, once);
+}
+
+#[test]
+fn the_alarm_names_a_game_once_and_every_save_that_can_be_lost() {
+    let d = tempfile::tempdir().unwrap();
+    let (states, saves, card) = (HeldStates::default(), HeldSaves::default(), CardWrites::default());
+    let ring = closed_ring(d.path(), "Emerald");
+    drop(ring);
+    for n in 0..2 {
+        let ring = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
+        assert!(states.write(state_of(ring, "Emerald", n), &saves, &card).is_err(), "setup");
+    }
+    assert_eq!(states.all_failing(&saves), [(NAMED.0.to_string(), NAMED.1)]);
+    // No shelter: this save is only in memory too.
+    std::fs::write(d.path().join("Saves"), b"").unwrap();
+    let job = Job {
+        root: d.path().to_owned(),
+        platform: Platform::Gba,
+        core: Core::Mgba,
+        stem: "Ruby".into(),
+        sav: Some(vec![7; 32]),
+        resume: Resume::Keep,
+        verb: "test",
+    };
+    assert!(!saves.write(job, &card).ok, "setup");
+    assert!(saves.exposed(), "setup");
+    let named = states.all_failing(&saves);
+    assert_eq!(named, [("Ruby.sav".to_string(), NAMED.1), (NAMED.0.to_string(), NAMED.1)]);
+}
+
+/// A bad card takes seconds over each try: ten seconds apart, not every frame.
+#[test]
+fn the_card_is_left_alone_between_two_tries() {
+    let mut t = Table::new();
+    t.refuse();
+    t.save(vec![5; 64]);
+    t.pass(1);
+    t.take();
+    t.pass(6);
+    assert_eq!(t.stamps(), Vec::<String>::new(), "tried again at once");
+    t.pass(5);
+    assert_eq!(t.stamps().len(), 1);
+}
+
+#[test]
+fn an_undo_takes_nothing_off_another_card() {
+    let mut t = Table::new();
+    t.save(vec![5; 64]);
+    t.pass(1);
+    let before = t.stamps();
+    assert_eq!(before.len(), 1, "setup");
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    t.a.undo(t.a.now());
+    assert_eq!(t.stamps(), before);
+}
+
+#[test]
+fn buttons_are_not_written_to_another_card() {
+    let mut t = Table::new();
+    let id = std::fs::read(t.root().join(ID)).unwrap();
+    let theirs = read_controls(t.root()).game(GameButton::A);
+    t.ask_for_a();
+    t.a.finish_writes();
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    t.a.capture_input(RawEvent::Down(Btn::X));
+    assert_eq!(read_controls(t.root()).game(GameButton::A), theirs);
+    assert!(t.a.card_writes().refused("controls"));
+    std::fs::write(t.root().join(ID), id).unwrap();
+    t.pass(21);
+    assert_eq!(read_controls(t.root()).game(GameButton::A), Binding::plain(Device::X));
+}
+
+/// They are written on the frame's own thread: not to a card that just refused the settings.
+#[test]
+fn buttons_wait_for_the_settings_to_pass() {
+    let mut t = Table::new();
+    let state = t.root().join("Config/slot.state");
+    let controls = t.root().join("Config/controls.txt");
+    t.a.finish_writes();
+    let _ = std::fs::remove_file(&controls);
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir_all(state.join("in-the-way")).unwrap();
+    t.a.apply(Action::VolumeUp);
+    t.pass(2);
+    assert!(t.a.card_writes().refused("slot.state"), "setup");
+    t.a.card_writes().failed("controls", &std::io::Error::other("no"));
+    t.pass(25);
+    assert!(!controls.exists(), "written while the settings were refused");
+    std::fs::remove_dir_all(&state).unwrap();
+    t.pass(21);
+    assert!(controls.exists());
+    assert!(!t.a.card_alarm());
 }
