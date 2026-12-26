@@ -80,7 +80,10 @@ pub fn keep_theirs(root: &Path, platform: Platform, stem: &str, theirs: &[u8]) -
     let path = sav_name(platform, stem);
     store_newest(root, BACKUPS, &path, theirs)?;
     let (all, _) = copies(root, BACKUPS, &path);
-    if !all.iter().any(|c| std::fs::read(&c.path).is_ok_and(|sav| sav == theirs)) {
+    if !all
+        .iter()
+        .any(|c| std::fs::read(&c.path).is_ok_and(|sav| sav == theirs))
+    {
         return Err(io::Error::other("no copy holds the same"));
     }
     purge(root, BACKUPS, &path);

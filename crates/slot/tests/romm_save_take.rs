@@ -44,7 +44,15 @@ fn copies(d: &TempDir) -> Vec<Vec<u8>> {
 
 fn took(d: &TempDir, halted: &dyn Fn() -> bool) -> std::io::Result<bool> {
     let seen = mine(d.path(), GBA, "Emerald").unwrap();
-    take(d.path(), GBA, "Emerald", seen.as_ref(), b"theirs", AT, halted)
+    take(
+        d.path(),
+        GBA,
+        "Emerald",
+        seen.as_ref(),
+        b"theirs",
+        AT,
+        halted,
+    )
 }
 
 #[test]

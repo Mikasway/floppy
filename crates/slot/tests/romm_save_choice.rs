@@ -16,7 +16,12 @@ fn full(v: u8) -> Vec<u8> {
 
 fn here(sav: &[u8], at: u64) -> Here<'_> {
     let md5 = slot_achievements::md5_hex(sav);
-    Here { sav, print: print(sav), md5, at }
+    Here {
+        sav,
+        print: print(sav),
+        md5,
+        at,
+    }
 }
 
 fn there(id: u64, sav: &[u8], at: u64) -> Version {
@@ -25,7 +30,10 @@ fn there(id: u64, sav: &[u8], at: u64) -> Version {
 }
 
 fn agreed(sav: &[u8], save_id: u64) -> Agreed {
-    Agreed { print: print(sav), save_id }
+    Agreed {
+        print: print(sav),
+        save_id,
+    }
 }
 
 #[test]
@@ -77,8 +85,14 @@ fn the_same_on_both_sides_is_agreed_on() {
     let new = full(2);
     let (h, t) = (here(&new, JAN), there(6, &new, NOW));
     assert_eq!(look(None, Some(&h), Some(&t)), Look::Agreed);
-    assert_eq!(look(Some(&agreed(&full(1), 5)), Some(&h), Some(&t)), Look::Agreed);
-    assert_eq!(look(Some(&agreed(&new, 5)), Some(&h), Some(&t)), Look::Agreed);
+    assert_eq!(
+        look(Some(&agreed(&full(1), 5)), Some(&h), Some(&t)),
+        Look::Agreed
+    );
+    assert_eq!(
+        look(Some(&agreed(&new, 5)), Some(&h), Some(&t)),
+        Look::Agreed
+    );
 }
 
 #[test]
@@ -128,6 +142,8 @@ fn a_false_date_never_wins() {
         // Neither is known: what is here stays.
         assert_eq!(choice(lie, lie), Choice::Keep, "both {lie}");
     }
+    // Two false dates are not compared.
+    assert_eq!(choice(0, early), Choice::Keep);
     assert_eq!(choice(JAN, early + 1), Choice::Keep);
     assert_eq!(choice(early + 1, JAN), Choice::Take);
 }

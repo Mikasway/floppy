@@ -67,7 +67,11 @@ pub fn choose(
     now: u64,
 ) -> Choice {
     let Some(here) = here else {
-        return if blank(theirs) { Choice::Nothing } else { Choice::Take };
+        return if blank(theirs) {
+            Choice::Nothing
+        } else {
+            Choice::Take
+        };
     };
     if loses(here.sav, theirs) {
         return Choice::Send;

@@ -44,7 +44,11 @@ impl Console {
 fn a_game_waits_for_the_save_being_written() {
     let d = common::tmp_root_with_real_carts(&["Emerald"]);
     let mut c = Console::boot(d.path());
-    assert!(matches!(c.0.app().phase(), Phase::Shelf), "{:?}", c.0.app().phase());
+    assert!(
+        matches!(c.0.app().phase(), Phase::Shelf),
+        "{:?}",
+        c.0.app().phase()
+    );
 
     let (held, is_held) = channel();
     let (let_go, may_go) = channel::<()>();
@@ -57,7 +61,10 @@ fn a_game_waits_for_the_save_being_written() {
     is_held.recv().unwrap();
     c.step(Some(RawEvent::Down(Btn::A)));
     c.step(Some(RawEvent::Up(Btn::A)));
-    assert!(!c.starts(Duration::from_secs(4)), "it read its save meanwhile");
+    assert!(
+        !c.starts(Duration::from_secs(4)),
+        "it read its save meanwhile"
+    );
     assert!(matches!(c.0.app().phase(), Phase::Inserting { .. }));
     let_go.send(()).unwrap();
     writer.join().unwrap();

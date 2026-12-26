@@ -42,7 +42,10 @@ impl SaveApi for Server {
         }
         let all = self.all.borrow();
         let version = all.iter().map(|(v, _)| v).max_by_key(|v| (v.at, v.id));
-        Ok(Listed { version: version.cloned(), now: Some(JAN + self.clock.get()) })
+        Ok(Listed {
+            version: version.cloned(),
+            now: Some(JAN + self.clock.get()),
+        })
     }
 
     fn content(&self, version: &Version) -> Result<Vec<u8>, ApiError> {
@@ -54,7 +57,12 @@ impl SaveApi for Server {
             return Err(e.clone());
         }
         let all = self.all.borrow();
-        Ok(all.iter().find(|(v, _)| v.id == version.id).unwrap().1.clone())
+        Ok(all
+            .iter()
+            .find(|(v, _)| v.id == version.id)
+            .unwrap()
+            .1
+            .clone())
     }
 
     fn send(&self, _: u64, _: &str, sav: &[u8]) -> Result<u64, ApiError> {
@@ -112,7 +120,9 @@ impl Console {
 
     fn plays(&self, sav: &[u8], at: u64) {
         put(self.0.path(), SAV, sav);
-        let file = std::fs::File::options().write(true).open(self.0.path().join(SAV));
+        let file = std::fs::File::options()
+            .write(true)
+            .open(self.0.path().join(SAV));
         let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(JAN + at);
         file.unwrap().set_modified(at).unwrap();
     }
@@ -149,7 +159,10 @@ fn a_save_goes_round_two_consoles() {
     b.plays(b"two", 20);
     b.pass(&server);
     assert_eq!(a.pass(&server), (Pass::Done, 1));
-    assert_eq!((a.sav().unwrap(), a.copies()), (b"two".to_vec(), vec![b"one".to_vec()]));
+    assert_eq!(
+        (a.sav().unwrap(), a.copies()),
+        (b"two".to_vec(), vec![b"one".to_vec()])
+    );
     assert_eq!(a.pass(&server), (Pass::Done, 0));
     assert_eq!((server.sends.get(), server.fetched.get()), (2, 2));
 }
@@ -257,12 +270,16 @@ fn a_save_played_while_the_other_comes_stays_and_is_looked_at_again() {
     server.add(b"theirs");
     a.plays(b"mine", 10);
     let path = a.0.path().join(SAV);
-    *server.meanwhile.borrow_mut() = Some(Box::new(move || std::fs::write(path, b"since").unwrap()));
+    *server.meanwhile.borrow_mut() =
+        Some(Box::new(move || std::fs::write(path, b"since").unwrap()));
     assert_eq!(a.pass(&server), (Pass::Done, 0));
     assert_eq!((a.sav().unwrap(), a.copies().len()), (b"since".to_vec(), 0));
     a.plays(b"since", 20);
     assert_eq!(a.pass(&server), (Pass::Done, 1));
-    assert_eq!((a.sav().unwrap(), a.copies()), (b"theirs".to_vec(), vec![b"since".to_vec()]));
+    assert_eq!(
+        (a.sav().unwrap(), a.copies()),
+        (b"theirs".to_vec(), vec![b"since".to_vec()])
+    );
 }
 
 #[test]
@@ -270,7 +287,10 @@ fn a_console_with_a_false_date_loses_and_keeps_its_copy() {
     let (server, mut a) = (Server::default(), Console::new());
     server.add(b"theirs");
     put(a.0.path(), SAV, b"mine");
-    let file = std::fs::File::options().write(true).open(a.0.path().join(SAV)).unwrap();
+    let file = std::fs::File::options()
+        .write(true)
+        .open(a.0.path().join(SAV))
+        .unwrap();
     let y2k = std::time::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800);
     file.set_modified(y2k).unwrap();
     drop(file);
@@ -325,5 +345,8 @@ fn a_version_changed_there_comes_and_one_gone_changes_nothing() {
     v.md5 = slot_achievements::md5_hex(b"edited");
     server.all.borrow_mut().push((v, b"edited".to_vec()));
     assert_eq!(a.pass(&server), (Pass::Done, 1));
-    assert_eq!((a.sav().unwrap(), a.copies()), (b"edited".to_vec(), vec![b"one".to_vec()]));
+    assert_eq!(
+        (a.sav().unwrap(), a.copies()),
+        (b"edited".to_vec(), vec![b"one".to_vec()])
+    );
 }

@@ -225,6 +225,14 @@ fn a_content_is_taken_whole_or_not_at_all() {
     assert_eq!(api.content(&abc()), Err(ApiError::NotFound));
 }
 
+/// The sum is right, the size told is not.
+#[test]
+fn a_content_of_another_size_is_not_taken() {
+    let (conf, _rx) = serve(&[(200, "abc")]);
+    let version = Version { size: 4, ..abc() };
+    assert_eq!(http_save_api(&conf).content(&version), Err(ApiError::Truncated));
+}
+
 /// Its bytes would not be the save the game reads.
 #[test]
 fn a_packed_save_is_not_taken() {
