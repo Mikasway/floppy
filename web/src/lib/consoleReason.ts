@@ -35,6 +35,7 @@ export const SAID: Record<keyof typeof en, string> = {
   hiddenNotKept: 'the hidden games could not be kept, nothing was moved',
   hiddenShows: 'a hidden game would show there, nothing was moved',
   hiddenNoSave: 'a file named like a hidden game cannot become a save, nothing was moved',
+  hasPatches: 'this game has patches, it was not renamed',
 }
 
 /** A game the card would not rename: the words of its system, which has a number for a card it cannot write to. */
