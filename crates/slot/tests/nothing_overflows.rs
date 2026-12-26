@@ -948,7 +948,7 @@ fn the_lists_in_small_letters_wear_their_own_pointer() {
         let line = slot_ui::CheckLine {
             label: pair,
             cuts: Default::default(),
-            count: pair,
+            count: Some(pair),
             on: false,
         };
         a.set_auto_list_faces(AutoListFaces {
@@ -1161,6 +1161,23 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             press(a, Btn::A);
             assert!(a.note_view().is_some());
         })),
+        ("the statuses from the shelf", 2, on_shelf(look, |a| {
+            a.apply(Action::ForgetRecentHold);
+            assert!(a.status_view().is_some());
+        })),
+        ("the statuses over a game", 2, {
+            let (d, mut a) = seated(look);
+            a.apply(Action::QuickMenu);
+            for row in [Q::More, Q::Finished] {
+                common::reach(&mut a, row, |a| a.in_game_menu(), |a| press(a, Btn::Down));
+                press(&mut a, Btn::A);
+            }
+            for _ in 0..60 {
+                a.update(1.0 / 60.0);
+            }
+            assert!(a.status_view().is_some());
+            (d, a)
+        }),
         ("the booklet over a game", 2, with_booklet(look, true)),
         ("the booklet from the shelf", 2, with_booklet(look, false)),
         ("a deleted state", 2, {

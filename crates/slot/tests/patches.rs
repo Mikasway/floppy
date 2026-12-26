@@ -492,6 +492,7 @@ fn nothing_done_from_a_patched_cartridge_touches_the_original_or_the_patch() {
     at(&mut a, &stem);
     a.apply(Action::Favorite);
     common::hold(&mut a, Btn::X, 1200);
+    common::through(&mut a, Btn::A);
     // Another core, kept.
     common::through(&mut a, Btn::Start);
     run(&mut a, 120);

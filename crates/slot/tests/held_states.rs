@@ -680,13 +680,36 @@ fn a_new_style_is_not_written_to_another_card() {
 #[test]
 fn what_is_not_tried_again_leaves_the_alarm_with_the_next_write() {
     let mut t = Table::new();
-    let once =
-        ["visibility", "game screen", "series", "session start", "screenshot", "delete screenshot"];
+    let once = [
+        "visibility",
+        "game screen",
+        "series",
+        "session start",
+        "screenshot",
+        "delete screenshot",
+        "status.txt",
+    ];
     for what in once {
         t.a.card_writes().failed(what, &std::io::Error::other("no"));
         t.pass(21);
         assert!(!t.a.card_alarm(), "{what}");
     }
+}
+
+#[test]
+fn a_status_is_not_written_to_another_card() {
+    let mut t = Table::new();
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    t.a.apply(Action::QuickMenu);
+    for row in [QuickRow::More, QuickRow::Finished] {
+        common::reach(&mut t, row, |t| t.a.in_game_menu(), |t| t.press(Btn::Down));
+        t.press(Btn::A);
+    }
+    assert!(t.a.status_view().is_some(), "setup: the list is not open");
+    t.press(Btn::Down);
+    t.press(Btn::A);
+    assert!(t.a.status_view().is_none(), "setup: nothing was chosen");
+    assert!(!t.root().join("Config/status.txt").exists());
 }
 
 fn session_begins(t: &mut Table) {

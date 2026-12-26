@@ -993,7 +993,7 @@ impl QuickRow {
             QuickRow::Guide => "Guide",
             QuickRow::Notes | QuickRow::GameNotes => "Notes",
             QuickRow::Booklet | QuickRow::GameBooklet => "Booklet",
-            QuickRow::Finished => "Finished",
+            QuickRow::Finished => "Game Status",
             QuickRow::Cheats => "Cheats",
             QuickRow::Achievements => "Achievements",
             QuickRow::Settings => "Settings",
@@ -1089,7 +1089,7 @@ impl QuickRow {
             | QuickRow::ShelfForget
             | QuickRow::CollPrev
             | QuickRow::CollNext => self.carousel_action().map_or("", CarouselAction::label),
-            QuickRow::ShelfFinish => "Finished (Hold X)",
+            QuickRow::ShelfFinish => "Status (Hold X)",
             QuickRow::ChooseFrench => "Français",
             QuickRow::ChooseEnglish => "English",
             QuickRow::ScreenNes => "NES",
@@ -1176,6 +1176,7 @@ impl QuickRow {
                 | QuickRow::GameBooklet
                 | QuickRow::Cheats
                 | QuickRow::Achievements
+                | QuickRow::Finished
                 | QuickRow::Settings
                 | QuickRow::ExitGame
                 | QuickRow::PlayScreen
@@ -1384,10 +1385,15 @@ pub enum QuickValue {
     LastPlayed,
     PlayTime,
     RecentlyAdded,
+    NoStatus,
+    ToTry,
+    Playing,
+    OnHold,
+    Finished,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 79] = [
+    pub const ALL: [QuickValue; 84] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1467,6 +1473,11 @@ impl QuickValue {
         QuickValue::LastPlayed,
         QuickValue::PlayTime,
         QuickValue::RecentlyAdded,
+        QuickValue::NoStatus,
+        QuickValue::ToTry,
+        QuickValue::Playing,
+        QuickValue::OnHold,
+        QuickValue::Finished,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1537,6 +1548,11 @@ impl QuickValue {
             QuickValue::LastPlayed => "Last Played",
             QuickValue::PlayTime => "Play Time",
             QuickValue::RecentlyAdded => "Recently Added",
+            QuickValue::NoStatus => "None",
+            QuickValue::ToTry => "To Try",
+            QuickValue::Playing => "Playing",
+            QuickValue::OnHold => "On Hold",
+            QuickValue::Finished => "Finished",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",

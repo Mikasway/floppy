@@ -139,7 +139,7 @@ Un `Config/bootlogo.bmp` reste prioritaire sur ce réglage.
 |---|---|
 | **START** | choisir l'émulateur du jeu : la cartouche s'ouvre sur sa carte, Gauche / Droite déplace la puce, A garde le choix pour ce jeu |
 | **SELECT** | le Studio : changer l'étiquette du jeu (vraie étiquette découpée dans une photo, jaquette, ou titre écrit à la main) |
-| **X maintenu** | marquer le jeu **Terminé** : un ✔ jaune en pixel art s'affiche sur le jeu ; recommencer l'enlève |
+| **X maintenu** | donner un statut au jeu : **À essayer**, **En cours**, **En pause** ou **Terminé**. **A** valide, **B** referme. Un ✔ jaune s'affiche sur les jeux terminés ; *Aucun* enlève le statut |
 | **Y** | favori |
 
 Sur Super Nintendo, START propose Snes9x 2005 Plus (rapide) ou Snes9x (précis), comme mGBA / gpSP
@@ -149,7 +149,8 @@ contacts de son port), la carte mère de la PlayStation ou de la PSP pour un dis
 Comme sur GBA, la carte reste posée dans son support : le dos de la coque de la cartouche, à sa
 couleur, ou le boîtier ouvert de la console (la PS1 grise et ses ports, la PSP et sa forme ovale).
 
-*Terminé* est aussi dans le menu en jeu. Le nom de chaque console, en arrivant sur son étagère,
+Le *Statut* est aussi dans le menu en jeu (**Plus**). Seul *Terminé* passe d'une console à l'autre
+avec la synchro. Le nom de chaque console, en arrivant sur son étagère,
 dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
 
 ### Collections automatiques
@@ -193,7 +194,7 @@ appuie sur **SELECT** pour passer en **Visibilité**.
 - 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu pose un ✔ jaune sur les jeux finis, les range sur l'étagère
+- ✔️ **Jeux terminés** : X maintenu puis A pose un ✔ jaune sur les jeux finis, les range sur l'étagère
   *Terminés* (si elle est cochée) et compte, console par console, combien tu en as fini.
 - 📚 **Collections automatiques** : une étagère par série (*Zelda*, *Final Fantasy*…), dans
   l'ordre de sortie, à cocher dans *Étagère → Collections automatiques* ; L2 / R2 les feuillettent.
@@ -317,7 +318,7 @@ partie en link.
 | **SELECT + Y** | plein écran ⇄ format d'origine |
 | **SELECT + R1 / L1** | sauvegarder / charger un état (PSP comprise) |
 | **SELECT + R2** | avance rapide (PS1) ; sur PSP, **R2** maintenu |
-| **Menu en jeu** | écran, filtres, disque (PS1), retour arrière, Cheats, Terminé… |
+| **Menu en jeu** | écran, filtres, disque (PS1), retour arrière, Cheats, Statut… |
 | **MENU** (PSP) | menu de PPSSPP ; *Quitter* ramène à Floppy |
 
 **Choisir l'émulateur d'un jeu** : sur l'étagère, **START** sur une cartouche ouvre le sélecteur de

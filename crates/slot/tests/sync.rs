@@ -84,6 +84,7 @@ fn only_saves_and_lists_may_be_named() {
         "Saves/../Config/slot.state",
         "Saves/GBA",
         "Config/slot.state",
+        "Config/status.txt",
         "Config/wifi.conf",
         "System/slot",
         "/Saves/GBA/a.sav",
