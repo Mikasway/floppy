@@ -196,12 +196,13 @@ pub enum QuickRow {
     Load,
     More,
     CheckGames,
+    Notes,
     SortBy,
     KeptCopies,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 183 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 184 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -385,6 +386,7 @@ impl QuickRow {
         QuickRow::Load,
         QuickRow::More,
         QuickRow::CheckGames,
+        QuickRow::Notes,
         QuickRow::SortBy,
         QuickRow::KeptCopies,
     ];
@@ -638,7 +640,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 11] = [
+    pub const MORE: [QuickRow; 12] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -646,6 +648,7 @@ impl QuickRow {
         QuickRow::Finished,
         QuickRow::Settings,
         QuickRow::Guide,
+        QuickRow::Notes,
         QuickRow::Cheats,
         QuickRow::Disc,
         QuickRow::Screenshots,
@@ -653,11 +656,12 @@ impl QuickRow {
     ];
 
     /// The rows that stay in their place when they cannot be used, drawn hollow.
-    pub const CAN_BE_OFF: [QuickRow; 6] = [
+    pub const CAN_BE_OFF: [QuickRow; 7] = [
         QuickRow::Save,
         QuickRow::Load,
         QuickRow::States,
         QuickRow::Guide,
+        QuickRow::Notes,
         QuickRow::Cheats,
         QuickRow::KeptCopies,
     ];
@@ -807,6 +811,7 @@ impl QuickRow {
             | QuickRow::States
             | QuickRow::Screenshots
             | QuickRow::Guide
+            | QuickRow::Notes
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Finished
@@ -972,6 +977,7 @@ impl QuickRow {
             QuickRow::States => "States",
             QuickRow::Screenshots => "Screenshots",
             QuickRow::Guide => "Guide",
+            QuickRow::Notes => "Notes",
             QuickRow::Finished => "Finished",
             QuickRow::Cheats => "Cheats",
             QuickRow::Achievements => "Achievements",
@@ -1149,6 +1155,7 @@ impl QuickRow {
                 | QuickRow::States
                 | QuickRow::Screenshots
                 | QuickRow::Guide
+                | QuickRow::Notes
                 | QuickRow::Cheats
                 | QuickRow::Achievements
                 | QuickRow::Settings
@@ -1867,7 +1874,7 @@ fn quick_value_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {
     quick_layout_face(font, &layout, colour)
 }
 
-fn quick_layout_face(font: &fontdue::Font, layout: &text::Layout, colour: [u8; 3]) -> UndoFace {
+pub(crate) fn quick_layout_face(font: &fontdue::Font, layout: &text::Layout, colour: [u8; 3]) -> UndoFace {
     let set = layout
         .lines
         .iter()

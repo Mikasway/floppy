@@ -256,6 +256,17 @@ impl NetworkList<'_> {
         self.draw_rows(out, Some(focused_ms), 0, self.lines.len());
     }
 
+    /// [`Self::draw_part`], with the selected name scrolling when it is too wide.
+    pub fn draw_part_with_scrolling_label(
+        &self,
+        first: usize,
+        count: usize,
+        focused_ms: u64,
+        out: &mut Vec<Draw>,
+    ) {
+        self.draw_rows(out, Some(focused_ms), first, count);
+    }
+
     fn draw_rows(&self, out: &mut Vec<Draw>, focused_ms: Option<u64>, first: usize, rows: usize) {
         draw_menu_ground(self.canvas, self.ground, out);
         let pad = MENU_PAD as f32;

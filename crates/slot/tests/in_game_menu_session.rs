@@ -256,3 +256,42 @@ fn select_and_start_bound_to_reset_offers_undo_reset_in_the_menu() {
     open_menu(&mut s, &mut now);
     assert!(!s.app().in_game_hidden().contains(&QuickRow::UndoReset));
 }
+
+/// Through the real buttons: none of what is pressed at the keyboard reaches the game, which
+/// stays paused, its sound with it.
+#[test]
+fn the_game_hears_nothing_of_a_note_being_typed() {
+    let (mut s, d, mut now) = session_playing();
+    assert!(runs_at(&mut s, &mut now, Speed::Normal), "the game never ran");
+    open_menu(&mut s, &mut now);
+    for row in [QuickRow::More, QuickRow::Notes] {
+        for _ in 0..16 {
+            if s.app().in_game_menu() == Some(row) {
+                break;
+            }
+            tap(&mut s, &mut now, Btn::Down);
+        }
+        assert_eq!(s.app().in_game_menu(), Some(row));
+        tap(&mut s, &mut now, Btn::A);
+    }
+    tap(&mut s, &mut now, Btn::A);
+    assert!(s.app().keyboard().is_some(), "no keyboard");
+    assert!(runs_at(&mut s, &mut now, Speed::Paused));
+    let shown = s.frames_published();
+    let every = [Btn::A, Btn::B, Btn::X, Btn::A, Btn::Select, Btn::L1, Btn::R1, Btn::Up, Btn::Down];
+    for btn in every {
+        step(&mut s, &mut now, &[RawEvent::Down(btn)]);
+        assert_eq!(s.pad_sent(), 0, "{btn:?} reached the game");
+        step(&mut s, &mut now, &[RawEvent::Up(btn)]);
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    step(&mut s, &mut now, &[]);
+    assert_eq!(s.observed_speed(), Some(Speed::Paused));
+    assert_eq!(s.frames_published(), shown, "the game ran behind the keyboard");
+    step(&mut s, &mut now, &[RawEvent::Down(Btn::Start)]);
+    assert!(s.app().keyboard().is_none());
+    assert_eq!(s.pad_sent(), 0, "START reached the game");
+    step(&mut s, &mut now, &[RawEvent::Up(Btn::Start)]);
+    assert_eq!(s.observed_speed(), Some(Speed::Paused), "the game ran behind the list");
+    assert!(d.path().join("Notes/GBA/Emerald.txt").is_file());
+}

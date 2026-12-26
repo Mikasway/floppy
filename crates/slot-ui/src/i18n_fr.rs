@@ -564,6 +564,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("No games on the card", "Aucun jeu sur la carte"),
     ("Too many files to check them all", "Trop de fichiers pour tout vérifier"),
     ("Details", "Détail"),
+    ("Notes", "Notes"),
+    ("Add a Note", "Ajouter une note"),
+    ("Note", "Note"),
+    ("START keeps the note", "START garde la note"),
+    ("Note not saved", "Note non enregistrée"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
