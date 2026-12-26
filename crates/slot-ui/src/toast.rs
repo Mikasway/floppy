@@ -73,12 +73,15 @@ pub enum Toast {
     LoadUndone,
     ResetUndone,
     SaveNotChanged,
+    SavePutBack,
+    NoCopies,
+    CopiesNotYet,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 64] = [
+    const FIXED: [Toast; 67] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -143,6 +146,9 @@ impl Toast {
         Toast::LoadUndone,
         Toast::ResetUndone,
         Toast::SaveNotChanged,
+        Toast::SavePutBack,
+        Toast::NoCopies,
+        Toast::CopiesNotYet,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -301,6 +307,9 @@ impl Toast {
             Toast::LoadUndone => "Load Undone",
             Toast::ResetUndone => "Reset Undone",
             Toast::SaveNotChanged => "Save not changed",
+            Toast::SavePutBack => "Save put back",
+            Toast::NoCopies => "No copy of this game",
+            Toast::CopiesNotYet => "Not yet for this system",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

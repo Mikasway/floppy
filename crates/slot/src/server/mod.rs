@@ -36,6 +36,7 @@ pub use transfer::TEMP_DIR as UPLOADS_DIR;
 pub(crate) use bag::{mark_applied, CONFIG_FILES as BAG_CONFIG_FILES};
 pub(crate) use bag::{applied, clear_applied, keep_card_keys, saves_held};
 pub(crate) use followed::{follow as follow_lists, forget as forget_followed};
+pub(crate) use overwrite::{keep_first, not_copied, MAX as COPY_MAX};
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -43,6 +44,11 @@ use std::path::{Path, PathBuf};
 use qrcode::{EcLevel, QrCode, Version};
 
 pub const PORTS: [u16; 2] = [80, 2003];
+
+/// The file `names` leads to from the root of the card, an error when it is out of it.
+pub(crate) fn on_card(root: &Path, names: &[&str]) -> std::io::Result<PathBuf> {
+    games::at(root, names).map_err(|r| std::io::Error::other(r.message))
+}
 
 pub fn route(root: &Path, req: Request) -> Reply {
     route_with(root, req, space::space)
