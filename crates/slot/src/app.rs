@@ -1130,8 +1130,9 @@ pub struct App {
     last_shot: Option<i64>,
     shot_listing: Option<std::sync::mpsc::Receiver<Vec<ShotEntry>>>,
     has_states: bool,
-    /// The ring holds a state: [`App::has_states`] without the moment kept before a load.
+    /// The ring holds a state: [`App::has_states`] without the moments slot keeps by itself.
     has_saves: bool,
+    session_start: crate::session_start::SessionStart,
     has_shots: bool,
     shot_viewer: Option<ShotViewer>,
     delete_shot_faces: Vec<(TexId, u32, u32)>,
@@ -1373,6 +1374,7 @@ impl App {
             last_shot: None,
             shot_listing: None,
             has_states: false,
+            session_start: Default::default(),
             has_saves: false,
             has_shots: false,
             shot_viewer: None,
@@ -9223,6 +9225,37 @@ impl App {
 
     pub fn set_game_ready(&mut self, ready: bool) {
         self.game_ready = ready;
+        if ready {
+            self.keep_session_start();
+        }
+    }
+
+    /// The state the game being opened resumes from, `None` for one that starts afresh.
+    pub fn begin_session(&mut self, resume: Option<Vec<u8>>) {
+        let ring = match (&self.root, self.seated_cart()) {
+            (Some(root), Some(cart)) => {
+                Some(StateRing::new(root, cart.platform, self.core, &cart.stem))
+            }
+            _ => None,
+        };
+        self.session_start.begin(ring.zip(resume), &self.card_writes);
+    }
+
+    /// Once the game has its first picture, which is the one of the moment it resumed at.
+    fn keep_session_start(&mut self) {
+        let (Some(ring), Some(snapshot)) = (self.session_start.ring(), &self.snapshot) else {
+            return;
+        };
+        if !snapshot.resume_trusted() {
+            return self.session_start.drop_it();
+        }
+        if let Err(e) = self.held_saves.card_in() {
+            eprintln!("slot: session start: {e}");
+            return self.session_start.drop_it();
+        }
+        let stamp = self.moment_stamp(ring);
+        let thumb = snapshot.thumb().unwrap_or_default();
+        self.session_start.keep(thumb, stamp, &self.card_writes);
     }
 
     pub fn game_ready(&self) -> bool {
@@ -9282,6 +9315,9 @@ impl App {
         }
         self.settle_loading_mark();
         self.take_pending_save(false);
+        if self.session_start.settle(false) {
+            self.has_states = !self.album_entries().is_empty();
+        }
         self.take_landed_states();
         if self.now() >= self.autosave_at.min(self.resume_at) {
             self.autosave();
@@ -11811,6 +11847,7 @@ impl App {
         self.refusal = None;
         self.refused_from = None;
         self.sunlight_manual = None;
+        self.session_start.drop_it();
         self.stop_romm();
         if let Some(mark) = self.loading.as_ref().filter(|_| self.outside_at.is_none()) {
             mark.set(&cart);
@@ -17196,6 +17233,7 @@ impl App {
     /// Waits for the writes under way.
     pub fn finish_writes(&mut self) {
         self.take_eject_write(true);
+        self.session_start.settle(true);
         self.state_writer.flush();
         self.shot_writer.flush();
         self.take_pending_save(true);
@@ -17505,10 +17543,10 @@ impl App {
         self.ring().map(|r| self.held_states.with(&r)).unwrap_or_default()
     }
 
-    /// What the album shows: the saves, and the moment before the last load among them by date.
+    /// What the album shows: the saves, and the moments slot kept by itself among them by date.
     fn album_entries(&self) -> Vec<StateEntry> {
         let mut entries = self.entries();
-        if let Some(kept) = self.ring().and_then(|r| r.before_load()) {
+        for kept in self.ring().map(|r| r.moments()).unwrap_or_default() {
             let at = entries.partition_point(|e| e.stamp > kept.stamp);
             entries.insert(at, kept);
         }
@@ -17519,6 +17557,7 @@ impl App {
         if self.link_active() {
             return self.refuse();
         }
+        self.session_start.settle(true);
         let entries = self.album_entries();
         if entries.is_empty() {
             return self.refuse();
@@ -18204,20 +18243,20 @@ impl App {
             .polaroids
             .as_ref()
             .and_then(|p| p.selected())
-            .map(|e| (e.stamp.clone(), e.is_before_load()));
+            .map(|e| (e.stamp.clone(), e.moment()));
         self.take_pending_save(true);
-        let (Some((stamp, before_load)), Some(ring)) = (selected, self.ring()) else {
+        let (Some((stamp, moment)), Some(ring)) = (selected, self.ring()) else {
             return;
         };
-        let removed = match before_load {
-            true => ring.remove_before_load(),
-            false => self.remove_state(&ring, &stamp),
+        let removed = match moment {
+            Some(moment) => self.held_saves.card_in().and_then(|()| ring.remove_moment(moment)),
+            None => self.remove_state(&ring, &stamp),
         };
         if let Err(e) = removed {
             eprintln!("slot: delete: {e}");
             return;
         }
-        if !before_load && self.undo_targets(&stamp) {
+        if moment.is_none() && self.undo_targets(&stamp) {
             self.pending = None;
         }
         self.refresh_albums();
@@ -18237,6 +18276,21 @@ impl App {
             None => slot_ui::photo_face(e),
         };
         self.polaroid_entries().iter().map(photo).collect()
+    }
+
+    /// The date of a moment slot keeps by itself: after the one it replaces, and after every
+    /// other polaroid of the game, those the card has yet to take among them.
+    fn moment_stamp(&self, ring: &StateRing) -> String {
+        let now = self.wall_secs();
+        let saved: Vec<_> = self.held_states.with(ring).into_iter().map(|e| e.stamp).collect();
+        let mut taken = saved.clone();
+        taken.extend(ring.moments().into_iter().map(|e| e.stamp));
+        let stamp = free_stamp(&taken, now);
+        if slot_store::is_stamp(&stamp) {
+            return stamp;
+        }
+        // One of them is dated at the end of time: nothing can be dated after it.
+        free_stamp(&saved, now)
     }
 
     /// Off the card, or out of memory when the card has yet to take it.
@@ -18308,7 +18362,7 @@ impl App {
                 .is_some_and(|at| now.saturating_sub(at) <= UNDO_GRACE_MS);
             if just_loaded && before.is_some() {
                 self.kept_before_load_at = Some(now);
-            } else if self.keep_before_load(&ring, before.map(|e| e.stamp), prior) {
+            } else if self.keep_before_load(&ring, prior) {
                 self.has_states = true;
                 self.kept_before_load_at = Some(now);
                 kept = true;
@@ -18328,16 +18382,9 @@ impl App {
     /// Writes the moment before a load beside the ring, dated after the one it replaces: were
     /// power lost before the old one goes, the latest of the two is still the right one. True
     /// once it is on the card, even when the old one would not go (the card alarm says so).
-    fn keep_before_load(&self, ring: &StateRing, before: Option<String>, prior: &[u8]) -> bool {
+    fn keep_before_load(&self, ring: &StateRing, prior: &[u8]) -> bool {
         let thumb = self.snapshot.as_ref().and_then(|s| s.thumb()).unwrap_or_default();
-        let saved = stamps_of(ring);
-        let mut taken = saved.clone();
-        taken.extend(before);
-        let mut stamp = free_stamp(&taken, self.wall_secs());
-        if !slot_store::is_stamp(&stamp) {
-            // The one on the card is dated at the end of time: it cannot be dated after.
-            stamp = free_stamp(&saved, self.wall_secs());
-        }
+        let stamp = self.moment_stamp(ring);
         if let Err(e) = self.held_saves.card_in() {
             eprintln!("slot: before load: {e}");
             return false;
@@ -18379,6 +18426,7 @@ impl App {
     }
 
     fn save_state(&mut self) {
+        self.session_start.settle(true);
         // A held one may be landing: its date and its place in the ring are to be known.
         self.take_pending_save(true);
         self.take_landed_states();
@@ -18401,9 +18449,10 @@ impl App {
         let thumb = snapshot.thumb().unwrap_or_default();
         let mut taken: Vec<_> = self.entries().into_iter().map(|e| e.stamp).collect();
         let mut stamp = free_stamp(&taken, self.wall_secs());
-        // Never the date of the moment kept before a load: two polaroids would share a title.
-        if ring.before_load().is_some_and(|e| e.stamp == stamp) {
-            taken.push(stamp);
+        // Never the date of a moment slot kept by itself: two polaroids would share a title.
+        let moments = ring.moments();
+        if moments.iter().any(|e| e.stamp == stamp) {
+            taken.extend(moments.into_iter().map(|e| e.stamp));
             stamp = free_stamp(&taken, self.wall_secs());
         }
         let stem = self.seated().unwrap_or_default();
@@ -18640,6 +18689,12 @@ impl App {
             .map_or_else(String::new, |p| p.title(now, self.state.clock_24h))
     }
 
+    /// The date under the title of a moment slot kept by itself, `None` for a save.
+    pub fn polaroid_date(&self) -> Option<String> {
+        let states = self.polaroids.as_ref().filter(|_| self.shot_viewer.is_none())?;
+        states.date(self.state.clock_24h)
+    }
+
     pub fn set_polaroid_title_face(&mut self, face: TexId) {
         if let Some(v) = &mut self.shot_viewer {
             v.set_title_face(Some(face));
@@ -18803,12 +18858,6 @@ fn system_secs() -> i64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
-}
-
-fn stamps_of(ring: &StateRing) -> Vec<String> {
-    ring.list()
-        .map(|l| l.into_iter().map(|e| e.stamp).collect())
-        .unwrap_or_default()
 }
 
 fn free_stamp(taken: &[String], now: i64) -> String {

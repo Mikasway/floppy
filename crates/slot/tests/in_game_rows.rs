@@ -301,13 +301,20 @@ fn a_save_from_the_menu_that_keeps_nothing_is_refused() {
     save_from_the_menu(&mut a);
     assert_refused(&a);
     assert!(a.in_game_off().contains(&QuickRow::Load), "no state was made");
+}
 
+/// The state is there to be loaded: it is said to wait, and the save is not refused.
+#[test]
+fn a_save_from_the_menu_the_card_refuses_waits_and_can_be_loaded() {
     let (d, mut a) = playing();
     std::fs::remove_dir_all(d.path().join("States")).unwrap();
     std::fs::write(d.path().join("States"), b"").unwrap();
     save_from_the_menu(&mut a);
-    assert_refused(&a);
-    assert!(a.in_game_off().contains(&QuickRow::Load), "no state was made");
+    assert_eq!(a.in_game_menu(), None);
+    assert!(matches!(a.phase(), Phase::Playing { .. }));
+    assert!(!a.refusal_active(a.now()), "it is kept and looks refused");
+    assert_eq!(a.toast(), Some(Toast::StateWaits));
+    assert!(!a.in_game_off().contains(&QuickRow::Load), "the state cannot be loaded");
 }
 
 #[test]

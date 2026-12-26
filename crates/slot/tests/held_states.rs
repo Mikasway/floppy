@@ -17,7 +17,7 @@ use slot::save_shelter::Place;
 use slot_input::{Action, Btn, RawEvent};
 use slot_store::{
     format_stamp, read_controls, read_slot_state, write_slot_state, Binding, Core, Device,
-    GameButton, Platform, SlotState, StateRing, RING_MAX,
+    GameButton, Moment, Platform, SlotState, StateRing, RING_MAX,
 };
 use slot_ui::QuickRow;
 
@@ -680,11 +680,53 @@ fn a_new_style_is_not_written_to_another_card() {
 #[test]
 fn what_is_not_tried_again_leaves_the_alarm_with_the_next_write() {
     let mut t = Table::new();
-    for what in ["visibility", "game screen", "series", "screenshot", "delete screenshot"] {
+    let once =
+        ["visibility", "game screen", "series", "session start", "screenshot", "delete screenshot"];
+    for what in once {
         t.a.card_writes().failed(what, &std::io::Error::other("no"));
         t.pass(21);
         assert!(!t.a.card_alarm(), "{what}");
     }
+}
+
+fn session_begins(t: &mut Table) {
+    t.a.begin_session(Some(vec![9; 64]));
+    t.a.set_game_ready(true);
+    t.a.finish_writes();
+}
+
+#[test]
+fn the_start_of_a_session_never_has_the_date_of_a_state_that_waits() {
+    let mut t = Table::new();
+    t.refuse();
+    t.save(vec![5; 64]);
+    t.take();
+    session_begins(&mut t);
+    let start = t.ring().moment(Moment::SessionStart).expect("setup: not kept").stamp;
+    t.a.apply(Action::Polaroids);
+    let dates: Vec<_> = t.a.polaroid_entries().iter().map(|e| e.stamp.clone()).collect();
+    assert_eq!(dates.len(), 2);
+    assert!(dates[0] == start && dates[0] > dates[1], "{dates:?}");
+}
+
+#[test]
+fn the_start_of_a_session_is_not_written_to_another_card() {
+    let mut t = Table::new();
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    session_begins(&mut t);
+    assert!(t.ring().moment(Moment::SessionStart).is_none());
+}
+
+#[test]
+fn a_moment_is_not_deleted_from_another_card() {
+    let mut t = Table::new();
+    session_begins(&mut t);
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    t.a.apply(Action::Polaroids);
+    assert_eq!(t.a.polaroid_entries().len(), 1, "setup");
+    t.press(Btn::Y);
+    t.press(Btn::X);
+    assert!(t.ring().moment(Moment::SessionStart).is_some());
 }
 
 /// A folder of states that takes nothing: a file is in its place.

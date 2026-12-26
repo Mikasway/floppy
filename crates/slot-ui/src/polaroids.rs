@@ -1,13 +1,14 @@
 use crate::battery::Gauge;
 use slot_gfx::{Canvas, Draw, TexId};
-use slot_store::{parse_stamp, StateEntry};
+use slot_store::{parse_stamp, Moment, StateEntry};
 
 use crate::album_legend::draw_album_legends;
+use crate::album_title::ALBUM_TITLE_H;
 use crate::art;
 use crate::footer::{draw_corners, Printed};
 use crate::hud::{PLATE, PLATE_H};
 use crate::icon::gold_ink;
-use crate::plate::{hint_row, Hint, TITLE_H, TITLE_W};
+use crate::plate::{hint_row, Hint, TITLE_W};
 
 pub const PHOTO_W: u32 = 240;
 pub const PHOTO_H: u32 = 160;
@@ -15,7 +16,7 @@ pub const PHOTO_H: u32 = 160;
 const BLANK: [u8; 3] = [0x3a, 0x3a, 0x3e];
 
 pub const DOT: f32 = 6.0;
-/// A full ring and the moment before the last load, eleven dots, stand between the French
+/// A full ring and the two moments slot keeps by itself, twelve dots, stand between the French
 /// legends of a 640 screen. The normal style's words are wider, and leave less.
 const PIXEL_DOT_GAP: f32 = 4.0;
 const NORMAL_DOT_GAP: f32 = 3.0;
@@ -26,6 +27,7 @@ pub const LEGEND: [(&str, &str); 3] = [("B", "Leave"), ("Y", "Delete"), ("A", "L
 const WAYS_OUT: usize = 2;
 const UNDO_KEY: &str = "X";
 const BEFORE_LOAD: &str = "Before Load";
+const SESSION_START: &str = "Session Start";
 
 pub struct PhotoFace {
     pub rgba: Vec<u8>,
@@ -122,12 +124,21 @@ impl Polaroids {
         let Some(e) = self.selected() else {
             return String::new();
         };
-        match e.is_before_load() {
-            // Named, not dated: there is only ever one, and the name with an age no longer
-            // fits the plate at the size of the other titles.
-            true => BEFORE_LOAD.to_string(),
-            false => Self::relative_time(&e.stamp, now, clock_24h),
+        // Named: there is only ever one of each, and [`Self::date`] goes under the name.
+        match e.moment() {
+            Some(Moment::BeforeLoad) => BEFORE_LOAD.to_string(),
+            Some(Moment::SessionStart) => SESSION_START.to_string(),
+            None => Self::relative_time(&e.stamp, now, clock_24h),
         }
+    }
+
+    /// The date and time of the polaroid on screen when its title is a name.
+    pub fn date(&self, clock_24h: bool) -> Option<String> {
+        let e = self.selected().filter(|e| e.moment().is_some())?;
+        Some(match parse_stamp(&e.stamp) {
+            Some(at) => Self::day_and_time(&e.stamp, at, clock_24h),
+            None => e.stamp.clone(),
+        })
     }
 
     pub fn remove_selected(&mut self) {
@@ -216,11 +227,11 @@ impl Polaroids {
         if delta < RELATIVE_WINDOW {
             return format!("{} hr ago", delta / 3600);
         }
-        format!(
-            "{} {}",
-            &stamp[..10],
-            crate::clock::time_text(then, clock_24h)
-        )
+        Self::day_and_time(stamp, then, clock_24h)
+    }
+
+    fn day_and_time(stamp: &str, at: i64, clock_24h: bool) -> String {
+        format!("{} {}", &stamp[..10], crate::clock::time_text(at, clock_24h))
     }
 }
 
@@ -254,9 +265,9 @@ pub fn draw_album_chrome(
     if let Some(tex) = chrome.title {
         out.push(Draw::Tex {
             x: canvas.centred(TITLE_W as f32),
-            y: (PLATE_H - TITLE_H as f32) / 2.0,
+            y: 0.0,
             w: TITLE_W as f32,
-            h: TITLE_H as f32,
+            h: ALBUM_TITLE_H as f32,
             tex,
             alpha: 1.0,
         });

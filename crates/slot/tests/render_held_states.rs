@@ -56,7 +56,14 @@ impl Seen {
         let fr = lang == Lang::Fr;
         let style = if pixel { "pixel" } else { "normal" };
         let what = format!("{style}-{}-{}", if fr { "fr" } else { "en" }, panel.0);
-        let (d, own) = (tmp_root_with_carts(&["Emerald"]), tempfile::tempdir().unwrap());
+        // Of two panels, only a DS game has its words drawn over it.
+        let ds = panel.0 == 1024;
+        let carts: &[&str] = if ds { &[] } else { &["Emerald"] };
+        let (d, own) = (tmp_root_with_carts(carts), tempfile::tempdir().unwrap());
+        if ds {
+            std::fs::create_dir_all(d.path().join("Games/NDS")).unwrap();
+            std::fs::write(d.path().join("Games/NDS/Emerald.nds"), [0; 0x200]).unwrap();
+        }
         std::fs::write(d.path().join("a-card"), b"").unwrap();
         let state = SlotState {
             clock_set: true,
@@ -72,7 +79,7 @@ impl Seen {
             mounted: has_a_card,
             ..Place::sound(own.path().join("slot-saves"))
         });
-        a.set_two_panels(panel.0 == 1024);
+        a.set_two_panels(ds);
         a.set_panel(panel);
         set_pixel(pixel);
         set_lang(lang);
@@ -97,7 +104,7 @@ impl Seen {
             a.update(1.0 / 60.0);
         }
         // Refused from here on: a file is where the folder of its console should be.
-        let states = d.path().join("States/GBA");
+        let states = d.path().join(if ds { "States/NDS" } else { "States/GBA" });
         let _ = std::fs::remove_dir_all(&states);
         std::fs::create_dir_all(d.path().join("States")).unwrap();
         std::fs::write(&states, b"").unwrap();

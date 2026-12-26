@@ -27,7 +27,7 @@ use slot::studio_faces::legends;
 use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
 use slot_store::{
-    write_slot_state, Appearance, Blocker, CardCheck, CardReport, Core, Fault, Language, Platform,
+    write_slot_state, Appearance, Blocker, CardCheck, CardReport, Core, Fault, Language, Moment, Platform,
     Problem, SlotState, StateRing,
 };
 use slot_ui::i18n::{set_lang, tr, Lang};
@@ -1697,6 +1697,57 @@ fn the_menu_shows_its_seven_rows_at_once() {
             press(&mut a, Btn::Down);
         }
         assert_eq!(clock, QuickRow::MAIN.len());
+        wrong
+    });
+}
+
+/// The states' album: « Before Load » and « Session Start » with their date, under the battery's
+/// charge and the longest clock. The two lines stand in the middle of the plate, as far from its
+/// top as from its foot.
+#[test]
+fn the_album_titles_keep_to_their_plate() {
+    in_every_look(|look| {
+        let (d, mut a) = seated(look);
+        let states = StateRing::new(d.path(), Platform::Gba, Core::Gpsp, "Emerald");
+        states.keep_moment(Moment::BeforeLoad, b"s", b"png", "2026-12-26_16-02-00").unwrap();
+        states.keep_moment(Moment::SessionStart, b"s", b"png", "2026-12-26_15-40-00").unwrap();
+        a.apply(Action::Polaroids);
+        let mut faces = Faces::default();
+        for (name, word) in [("clock", "88:88 PM"), ("percent", "100%")] {
+            let face = slot_ui::hud_word(word, [255; 3]);
+            let w = face.w;
+            let tex = faces.up(name, face);
+            match name {
+                "clock" => a.set_shelf_clock_face(tex, w),
+                _ => a.set_battery_percent_face(tex, w),
+            }
+        }
+        let mut wrong = Vec::new();
+        for _ in Moment::ALL {
+            let title = a.polaroid_title("2026-12-26_16-20-00");
+            let date = a.polaroid_date().expect("a date");
+            let tex = faces.up("title", slot_ui::album_title_face(&title, Some(&date)));
+            a.set_polaroid_title_face(tex);
+            let inks = faces.drawn(&a);
+            let mut found = overflows(&inks, look, None);
+            match inks.iter().find(|i| i.name == "title") {
+                Some(i) => {
+                    let (over, under) = (i.top, slot_ui::PLATE_H - i.bottom);
+                    if over < 3.0 || under < 3.0 || (over - under).abs() > 1.0 {
+                        found.push(format!("{over} rows over the lines, {under} under"));
+                    }
+                    if i.scale != 1.0 {
+                        found.push(format!("scaled: {i:?}"));
+                    }
+                }
+                None => found.push("no title".into()),
+            }
+            if !inks.iter().any(|i| i.name == "clock") {
+                found.push("no clock".into());
+            }
+            wrong.extend(found.into_iter().map(|e| format!("{title}: {e}")));
+            press(&mut a, Btn::Right);
+        }
         wrong
     });
 }

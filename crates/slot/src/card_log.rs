@@ -10,8 +10,15 @@ pub const CARD_LOG_NAME: &str = "slot-card.log";
 const CARD_LOG_MAX: u64 = 256 * 1024;
 
 /// What is not written again once refused: the change was not made, or its moment has gone.
-const ONCE: [&str; 6] =
-    ["visibility", "game screen", "series", "before load", "screenshot", "delete screenshot"];
+const ONCE: [&str; 7] = [
+    "visibility",
+    "game screen",
+    "series",
+    "before load",
+    "session start",
+    "screenshot",
+    "delete screenshot",
+];
 
 #[derive(Default)]
 pub struct CardWrites {
