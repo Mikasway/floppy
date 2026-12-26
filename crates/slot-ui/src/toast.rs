@@ -525,7 +525,9 @@ pub fn alarm_face(toast: Toast, failing: Option<(&str, &str)>) -> CartFace {
 /// "game.sav: card full" on one line. Too long, the game's name is cut, never the cause, which is
 /// alone when there is no file.
 fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
-    let (name, ext) = file.rsplit_once('.').unwrap_or((file, ""));
+    // A PSP game or a PC game is named without a file.
+    let dot = file.rfind('.').unwrap_or(file.len());
+    let (name, ext) = file.split_at(dot);
     let cause = crate::i18n::tr(cause);
     let colon = match crate::i18n::lang() {
         crate::i18n::Lang::Fr => " :",
@@ -537,7 +539,7 @@ fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
         let name: String = kept.iter().collect();
         let said = match file.is_empty() {
             true => cause.to_string(),
-            false => format!("{}{cut}.{ext}{colon} {cause}", name.trim_end()),
+            false => format!("{}{cut}{ext}{colon} {cause}", name.trim_end()),
         };
         // Laid out with room to spare, then measured: fitting would cut the end of it.
         let layout = lettering::fit_verbatim(font, &said, f32::MAX, 1, DETAIL_PX, DETAIL_PX);
@@ -550,7 +552,7 @@ fn failing_line(font: &fontdue::Font, file: &str, cause: &str) -> text::Layout {
             return layout;
         }
         // With the dot of the extension, an ellipsis.
-        cut = "..";
+        cut = if ext.is_empty() { "..." } else { ".." };
     }
 }
 
@@ -719,5 +721,15 @@ mod tests {
                 "{t:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_game_named_without_a_file_has_no_dot_after_it() {
+        let font = text::label_font().expect("label font");
+        let line = |file: &str| failing_line(font, file, "card full").lines.join(" ").to_uppercase();
+        assert_eq!(line("Lumines"), "LUMINES: CARD FULL");
+        assert_eq!(line("Emerald.sav"), "EMERALD.SAV: CARD FULL");
+        let long = "Lumines and every puzzle that came after it on the same console";
+        assert!(line(long).contains("...: CARD FULL") && !line(long).contains("...."), "{}", line(long));
     }
 }

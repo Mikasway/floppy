@@ -1653,6 +1653,18 @@ msgstr "pas sa carte"
 msgid "last moment lost"
 msgstr "dernier moment perdu"
 
+msgid "This game can't be saved"
+msgstr "Sauvegarde impossible"
+
+msgid "Free some space, or try again to play"
+msgstr "Libérez de la place ou recommencez"
+
+msgid "The card is read only. Try again to play"
+msgstr "Carte bloquée. Recommencez pour jouer"
+
+msgid "empty save"
+msgstr "sauvegarde vide"
+
 msgid "A file is missing"
 msgstr "Il manque un fichier"
 
