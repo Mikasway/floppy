@@ -103,6 +103,24 @@ fn a_card_that_is_out_is_not_offered_a_repair() {
     assert_eq!(a.alarm_toast(), Some(Toast::CardUnwritable));
 }
 
+/// The console starts again for a repair: a state only in memory would go with it.
+#[test]
+fn a_repair_is_not_offered_over_a_state_the_card_refused() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let mut a = app_playing_with(d.path(), "Emerald", StubSnapshot::boxed());
+    let (p, read_only) = power(d.path(), None);
+    a.set_power(p);
+    read_only_now(&mut a, &read_only);
+    assert_eq!(a.alarm_toast(), Some(Toast::CardRepair), "setup");
+    let states = d.path().join("States");
+    let _ = std::fs::remove_dir_all(&states);
+    std::fs::write(&states, b"").unwrap();
+    a.apply(Action::SaveState);
+    let now = a.now();
+    a.tick_ms(now + 100);
+    assert_eq!(a.alarm_toast(), Some(Toast::CardUnwritable));
+}
+
 #[test]
 fn a_read_only_card_on_the_shelf_offers_a_repair() {
     let d = tmp_root_with_carts(&["Emerald", "Ruby"]);

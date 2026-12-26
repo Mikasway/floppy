@@ -27,6 +27,8 @@ Your progress isn't being saved while it's up.
 
 The last line names the save that isn't on the card, and why. When there are several, each shows for 4 seconds. If it says "don't turn off", leave the console on until the alarm goes: that save is nowhere else yet. If it says "card removed", put the card back.
 
+A save state the card refuses says "State not saved yet". slot keeps up to 3 of them in memory and tries again every 10 seconds, until it says "State Saved". Turning the console off before that loses them.
+
 Sync Now waits until every save is on the card, and says "Sync waits for the card" meanwhile.
 
 If it keeps coming back, the card might be on its way out and you should back up your `Saves/` and `States/` while you can.

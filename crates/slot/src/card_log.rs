@@ -9,6 +9,19 @@ pub const CARD_LOG_NAME: &str = "slot-card.log";
 
 const CARD_LOG_MAX: u64 = 256 * 1024;
 
+/// What is not written again once refused: the change was not made, or its moment has gone.
+const ONCE: [&str; 9] = [
+    "visibility",
+    "game screen",
+    "series",
+    "before load",
+    "session start",
+    "screenshot",
+    "delete screenshot",
+    "status.txt",
+    "protect state",
+];
+
 #[derive(Default)]
 pub struct CardWrites {
     failures: Mutex<Vec<(String, String)>>,
@@ -35,6 +48,20 @@ impl CardWrites {
         let mut failures = self.failures();
         failures.retain(|(w, _)| w != what);
         failures.push((what.to_owned(), said));
+    }
+
+    pub fn refused(&self, what: &str) -> bool {
+        self.failures().iter().any(|(w, _)| w == what)
+    }
+
+    /// Whether something was refused that nothing else tries again.
+    pub fn refused_once(&self) -> bool {
+        ONCE.iter().any(|what| self.refused(what))
+    }
+
+    /// The card takes writes again: those are no longer its trouble.
+    pub fn let_go_once(&self) {
+        self.failures().retain(|(w, _)| !ONCE.contains(&w.as_str()));
     }
 
     pub fn failing(&self) -> bool {

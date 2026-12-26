@@ -205,7 +205,8 @@ pub use plate::{
     Hint, UndoFace, CAP_GAP, HINT_EDGE, HINT_H, TITLE_H, TITLE_LINE_H, TITLE_W,
 };
 pub use polaroids::{
-    draw_album_chrome, photo_face, AlbumChrome, PhotoFace, Polaroids, DOT, DOTS_MAX, LEGEND, PHOTO_H, PHOTO_W,
+    draw_album_chrome, photo_face, photo_face_of, AlbumChrome, PhotoFace, Polaroids, DOT, DOTS_MAX, LEGEND,
+    PHOTO_H, PHOTO_W,
 };
 pub use power_menu::{
     chosen_detail_face, chosen_heading_face, heading_face, menu_detail_face, menu_face,
