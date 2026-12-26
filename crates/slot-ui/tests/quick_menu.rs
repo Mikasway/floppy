@@ -109,6 +109,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Boot Screen",
             "Lid Power Off",
             "Battery Display",
+            "Kept Copies",
             "Check Games",
             "Check for Updates",
             "About"
@@ -280,7 +281,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::Save,
             QuickRow::Load,
             QuickRow::More,
-            QuickRow::CheckGames
+            QuickRow::CheckGames,
+            QuickRow::KeptCopies
         ]
     );
     for page in [
@@ -783,11 +785,11 @@ fn show_titles_sits_under_recents_on_the_general_page() {
 }
 
 #[test]
-fn the_battery_display_sits_above_the_two_checks_on_the_system_page() {
+fn the_battery_display_sits_above_the_copies_and_the_two_checks_on_the_system_page() {
     let at = |r: QuickRow| QuickRow::SYSTEM.iter().position(|g| *g == r);
     assert_eq!(
-        [at(QuickRow::CheckGames), at(QuickRow::CheckUpdates)],
-        [1, 2].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
+        [at(QuickRow::KeptCopies), at(QuickRow::CheckGames), at(QuickRow::CheckUpdates)],
+        [1, 2, 3].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
     );
     assert_eq!(QuickRow::BatteryDisplay.label(), "Battery Display");
     assert_eq!(QuickRow::BatteryDisplay.parent(), Some(QuickRow::System));

@@ -1722,6 +1722,45 @@ msgstr "Jouer"
 msgid "Save not changed"
 msgstr "Sauvegarde inchangée"
 
+msgid "Kept Copies"
+msgstr "Copies gardées"
+
+msgid "In place"
+msgstr "En place"
+
+msgid "No save"
+msgstr "Aucune"
+
+msgid "Before a sync"
+msgstr "Avant synchro"
+
+msgid "Before an upload"
+msgstr "Avant envoi web"
+
+msgid "Before a state"
+msgstr "Avant un état"
+
+msgid "Before a link"
+msgstr "Avant partie liée"
+
+msgid "Before put back"
+msgstr "Avant remise"
+
+msgid "By the console"
+msgstr "Par la console"
+
+msgid "Put back"
+msgstr "Remettre"
+
+msgid "Save put back"
+msgstr "Sauvegarde remise"
+
+msgid "No copy of this game"
+msgstr "Aucune copie de ce jeu"
+
+msgid "Not yet for this system"
+msgstr "Pas encore sur ce système"
+
 msgid "Check Games"
 msgstr "Vérifier les jeux"
 

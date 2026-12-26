@@ -181,7 +181,7 @@ impl Undo {
 }
 
 /// Puts the copy just made of `path` back.
-fn give_back(root: &Path, path: &str) -> Result<()> {
+pub(crate) fn give_back(root: &Path, path: &str) -> Result<()> {
     let (all, _) = copies(root, RESTORE, path);
     let copy = all.into_iter().max_by_key(|c| c.at);
     let copy = copy.ok_or(ErrorKind::NotFound)?.path;

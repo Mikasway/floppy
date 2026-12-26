@@ -6,6 +6,7 @@
 - Play a translation or a hack without touching the ROM: put a `.bps` patch in `Patches/<system>/<ROM name>/` and a second cart appears next to the original, with its own saves, states and settings. For every cartridge system but Neo Geo and DS. A patch that is damaged, or made for another version of the game, starts nothing and says so.
 - The in-game menu now opens on the same five rows in every game slot plays itself: Resume, Save, Load, More and Eject. The other rows moved to More, where an undo comes first while there is one. A row you can't use right now stays in its place, with only the outline of its letters.
 - Check Games in Settings → System reads the card and lists the files that are missing, empty or damaged, before a game refuses to start. Press A on one to see where to put it back. Nothing on the card is changed.
+- Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. Not yet for PSP, ports and Neo Geo.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
