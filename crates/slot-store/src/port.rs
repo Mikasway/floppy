@@ -35,6 +35,12 @@ pub(crate) fn named(file: &mut dyn Source) -> io::Result<Option<&'static Known>>
     Ok(KNOWN.iter().find(|(known, _)| *known == id))
 }
 
+/// The id of the game `file` names, that its folders have too.
+pub fn id_of(file: &Path) -> Option<&'static str> {
+    let mut file = std::fs::File::open(file).ok()?;
+    named(&mut file).ok()?.map(|(id, _)| *id)
+}
+
 /// What `game` lacks, from the card's root, by what `there` answers of each.
 pub(crate) fn missing(
     root: &Path,

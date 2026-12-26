@@ -156,7 +156,7 @@ impl Held {
             return Ok(());
         }
         let name = self.file.name(self.platform, &self.stem);
-        save_backup::keep(&self.root, save_backup::BACKUPS, &name)
+        save_backup::keep(&self.root, save_backup::BACKUPS, &name).map(|_| ())
     }
 
     /// The card's resume state of `core`, `None` when nothing can be said of it, as for

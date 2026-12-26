@@ -9,6 +9,7 @@ use std::path::{Component, Path};
 use super::paths::Refused;
 use crate::backup_purge::purge;
 use crate::save_backup::{exclusive, keep_once, same_file, WEB};
+use crate::save_choice::forget_path;
 
 /// The biggest file copied: no save nor state comes near, and a copy cannot be stopped half way
 /// when the console is turned off.
@@ -73,7 +74,11 @@ pub(super) fn with_copy(
     let _one = exclusive();
     let names = match fs::metadata(dest) {
         Ok(_) => as_stored(&base, &names).map_err(not_copied)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return write(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            write()?;
+            forget_path(root, &names.join("/"));
+            return Ok(());
+        }
         Err(e) => return Err(not_copied(e)),
     };
     // By its own names: a card gives long ones a short alias too, `RESUME~1.STA` for a state.
@@ -86,6 +91,7 @@ pub(super) fn with_copy(
     if kept {
         purge(root, WEB, &path);
     }
+    forget_path(root, &path);
     Ok(())
 }
 
