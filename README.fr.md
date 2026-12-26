@@ -14,11 +14,14 @@ Une interface de rétrogaming pour l’Anbernic RG34XX SP, sous BaseOS.<br>
 
 <p align="center">Version 3.0.4 pour RG34XX SP · <a href="https://github.com/Mikasway/floppy/releases/tag/v3.0.4">Notes de version</a> · Gratuit, sous licence <a href="LICENSE">GPL-3.0</a></p>
 
+<p align="center">Fait pour la <b>RG34XX SP d’Anbernic</b> (puce H700), la seule console prise en charge aujourd’hui. Les autres consoles H700 sont prévues, pas encore disponibles.</p>
+
 <p align="center">
 <a href="#installation"><b>Installer</b></a> ·
 <a href="#-nouveau--la-synchro-entre-consoles"><b>Synchro</b></a> ·
 <a href="#-nouveau--le-mode-pixel"><b>Mode pixel</b></a> ·
 <a href="#consoles"><b>Consoles</b></a> ·
+<a href="#feuille-de-route"><b>Feuille de route</b></a> ·
 <a href="#en-préparation"><b>En préparation</b></a> ·
 <a href="#sources-et-crédits"><b>Crédits</b></a>
 </p>
@@ -60,8 +63,8 @@ Dans Floppy, chaque jeu est une **cartouche sur une étagère** : tu la choisis,
 
 </details>
 
-**Ce que tu télécharges aujourd’hui** : tout ce que décrit cette page est dans la version 3.0.4, sauf la
-partie [En préparation](#en-préparation) et la barre du bas sur les deux images d’étagère.
+**Ce que tu télécharges aujourd’hui** : tout ce que décrit cette page est dans la version 3.0.4, sauf les
+parties [Feuille de route](#feuille-de-route) et [En préparation](#en-préparation), et la barre du bas sur les deux images d’étagère.
 
 Merci à [@RetroGameCorps](https://www.youtube.com/@RetroGameCorps) et à
 [@TechDweeb](https://www.youtube.com/@TechDweeb), qui m’ont donné envie de me lancer.
@@ -386,6 +389,145 @@ du même Wi-Fi pour gérer tes jeux Game Boy, Game Boy Color et GBA, leurs sauve
 
 </details>
 
+## Feuille de route
+
+Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce qui est fait n’est pas dans la version
+3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
+
+<!-- roadmap:start -->
+**Mise à jour : 26 décembre 2026**
+
+✅ **9 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **52 à venir**
+
+<details open>
+<summary><b>Tes sauvegardes</b> · ✅ 3 · 🔨 3 · 📝 1</summary>
+
+- ✅ **Choisir entre deux sauvegardes.** Quand un jeu a avancé sur deux consoles, Floppy demande laquelle jouer et garde l’autre.
+- ✅ **Des mises à jour avec retour arrière.** Si une nouvelle version ne démarre pas, la précédente revient toute seule.
+- ✅ **Le sac de déménagement.** Sauvegardes, favoris, jeux terminés, historique et réglages dans un seul fichier, à sortir et à rentrer par la page web.
+- 🔨 **Revenir à une ancienne sauvegarde.** Floppy garde des copies de tes parties, et tu remets celle que tu veux.<br>*Déjà là :* remettre une copie depuis la console, ou depuis la page web pour Game Boy, Game Boy Color et GBA. *Reste :* une copie pour chaque jour où tu joues.
+- 🔨 **Savoir quelle sauvegarde a échoué.** Si la carte refuse une sauvegarde, l’alarme dit de quel jeu il s’agit et pourquoi.<br>*Déjà là :* l’alarme nomme le jeu et la cause, et une copie ancienne ne passe plus pour la dernière. *Reste :* la PSP, les jeux PC, les états et les émulateurs qui écrivent eux-mêmes leurs sauvegardes.
+- 🔨 **Retrouver un moment de la partie.** Revenir au début de ta session ou juste avant un chargement, avec une petite image datée.<br>*Déjà là :* l’instant d’avant un chargement est gardé. *Reste :* les images datées, et protéger un état.
+- 📝 **Reprendre une ancienne carte.** Récupérer favoris, historique et sauvegardes d’une autre carte, sans rien y écrire.
+
+</details>
+
+<details open>
+<summary><b>L’étagère et tes jeux</b> · ✅ 2 · 🔨 2 · 📝 5</summary>
+
+- ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
+- ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
+- 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
+- 🔨 **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.<br>*Déjà là :* le tri par nom, dernière partie ou temps de jeu, avec une petite ligne qui dit pourquoi le jeu est là. *Reste :* le tri par ajout récent.
+- 📝 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.
+- 📝 **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
+- 📝 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
+- 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
+- 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
+
+</details>
+
+<details open>
+<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 1 · 🔨 2 · 📝 3</summary>
+
+- ✅ **Reprendre un envoi coupé.** Un envoi depuis la page web repart là où il s’était arrêté, et la place libre est affichée.
+- 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris et les jeux terminés. *Reste :* les notes, les statuts et les collections.
+- 🔨 **Tes parties sur ton serveur RomM.** Les jeux arrivent de ton serveur, et tes sauvegardes y sont gardées.<br>*Déjà là :* la sauvegarde part après la partie et revient sur tes autres consoles, même pour un jeu déjà sur la carte. *Reste :* la PSP, les cartouches Neo Geo en `.neo` et les états.
+- 📝 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.
+- 📝 **Gérer tes jeux depuis le téléphone.** Noter, ranger et déplacer plusieurs jeux à la fois depuis la page web.
+- 📝 **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
+
+</details>
+
+<details open>
+<summary><b>Pendant la partie</b> · ✅ 1 · 🔨 4 · 📝 6</summary>
+
+- ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP, le menu de Floppy est une option à activer.
+- 🔨 **Notes et livrets.** Écrire une note sur un jeu et lire son livret sans quitter la partie.<br>*Déjà là :* les notes, depuis le menu en jeu ou depuis l’étagère. *Reste :* les livrets en images, avec zoom et marque-page.
+- 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, avec les formats `.bps`, `.ups` et `.ips`. *Reste :* la Neo Geo, les jeux à deux écrans et les succès des jeux traduits.
+- 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
+- 🔨 **Plus d’ancienne image au lancement.** Un jeu qui charge ne montre jamais l’image du jeu précédent.<br>*Déjà là :* corrigé pour les jeux à deux écrans. *Reste :* vérifier les autres consoles.
+- 📝 **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.
+- 📝 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP si c’est possible.
+- 📝 **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ.
+- 📝 **Des boutons réactifs sans ralentir.** Floppy réduit de lui-même le réglage de réactivité si un jeu n’arrive plus à suivre.
+- 📝 **Un rembobinage plus léger.** Revenir en arrière sans ralentir le jeu. S’il est trop lourd, Floppy le dit.
+- 📝 **De l’aide quand tu es bloqué.** Un guide gardé sur la carte d’abord. Rien n’est envoyé sans ton accord.
+
+</details>
+
+<details open>
+<summary><b>Boîtes, disques et étiquettes</b> · 🔨 1 · 📝 5</summary>
+
+- 🔨 **Des disques à leur vraie taille.** Le disque PlayStation et l’UMD gardent leur taille en entrant dans la fente.<br>*Déjà là :* les deux tailles sont en place. *Reste :* à essayer sur la console.
+- 📝 **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.
+- 📝 **Un dos de boîte vivant.** Ton équipe, ta progression et ton temps de jeu, lus dans ta sauvegarde. Quelques jeux pour commencer.
+- 📝 **Un boîtier PlayStation transparent.** Un boîtier cristal avec sa charnière et une jaquette plus grande.
+- 📝 **Personnaliser la cartouche.** Teinte, plastique transparent, paillettes et reflets, avec retour à l’original.
+- 📝 **Plus de choix pour les images.** Choisir d’où vient l’image d’un jeu, avec sa région. Tes choix à la main sont gardés.
+
+</details>
+
+<details open>
+<summary><b>Nouvelles consoles et nouveaux jeux</b> · 🔨 1 · 📝 5</summary>
+
+- 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
+- 📝 **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
+- 📝 **D’autres consoles légères.** Des portables et des consoles de salon des années 80 et 90, et l’arcade, chacune avec son propre support.
+- 📝 **Tout ce qui tourne bien sur la puce H700.** Une console entre sur l’étagère si l’image, le son et la batterie suivent sur la RG34XX SP.
+- 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
+- 📝 **Une borne d’arcade.** Les jeux d’arcade se rangent sur une petite borne.
+
+</details>
+
+<details>
+<summary><b>Image, son et confort</b> · 📝 8</summary>
+
+- 📝 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.
+- 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
+- 📝 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
+- 📝 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
+- 📝 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.
+- 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
+- 📝 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.
+- 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
+
+</details>
+
+<details>
+<summary><b>Jouer à plusieurs</b> · ✅ 1 · 📝 7</summary>
+
+- ✅ **Des parties liées protégées.** La sauvegarde de chaque joueur est copiée et vérifiée. Si le lien se coupe, Floppy le dit.
+- 📝 **Plusieurs manettes.** Brancher des manettes et choisir qui est le joueur 1. La NES d’abord.
+- 📝 **Ton téléphone comme manette.** Le joueur 2 joue depuis son navigateur, sans rien installer.
+- 📝 **Jouer à deux, chacun sa console.** Sur NES, Super Nintendo et Neo Geo.
+- 📝 **Jouer avec un ordinateur.** Une partie GBA entre Floppy et RetroArch, sur le même Wi-Fi.
+- 📝 **Relier deux consoles par câble.** En USB-C, si le modèle le permet. Le Wi-Fi reste possible.
+- 📝 **Inviter des amis en ligne.** Des salons privés et des codes amis. Se montrer en ligne reste facultatif.
+- 📝 **Jouer en GBA avec un téléphone Android.** Le téléphone rejoint la partie ou l’accueille, à deux puis à trois.
+
+</details>
+
+<details>
+<summary><b>La console et ses accessoires</b> · ✅ 1 · 📝 12</summary>
+
+- ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
+- 📝 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.
+- 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
+- 📝 **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.
+- 📝 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.
+- 📝 **Un casque Bluetooth.** Le connecter, le retrouver, et revenir au haut-parleur quand il s’éteint.
+- 📝 **Boutons et vibrations par jeu.** Choisir les boutons et la force des vibrations selon le jeu et la manette.
+- 📝 **Jouer sur la télé.** Vérifier l’image, le son et les manettes, modèle par modèle.
+- 📝 **Le mode télé à la prise.** Au branchement, le texte grossit et le son passe sur la télé. Au débranchement, tout revient.
+- 📝 **Guide et carte sur le second écran.** Sur une console à deux écrans : le guide, la carte du jeu et un marque-page.
+- 📝 **Un mode enfant plus précis.** Choisir les jeux autorisés pour chaque enfant, et protéger les réglages.
+- 📝 **Essayer les versions de test.** Pour les curieux, avec un retour possible à la version stable.
+- 📝 **Floppy sur Android.** D’abord une application pour tes sauvegardes et tes jeux.
+
+</details>
+<!-- roadmap:end -->
+
 <a id="nouveautés"></a>
 
 ## En préparation
@@ -646,6 +788,20 @@ Il faut BaseOS 1.6.0 ou plus récent. Les fichiers du jeu ne sont pas fournis av
   coque UMD et garde sa taille entière quand tu l’insères, comme les disques PS1.
 - **PSP dans ta langue.** PPSSPP et le panneau PSP de Floppy suivent la langue choisie dans Floppy, français
   ou anglais.
+- **Deux sauvegardes pour un jeu.** S’il a été joué sur deux consoles, Floppy demande laquelle jouer et garde l’autre.
+- **Copies gardées.** *Réglages > Système > Copies gardées* remet une ancienne sauvegarde d’un jeu, depuis la console.
+- **Recherche.** La première ligne des Réglages trouve un jeu par son titre, sur toutes les consoles.
+- **Un jeu au hasard.** Maintiens **B** sur l’étagère : elle glisse jusqu’à un jeu, et **A** le lance.
+- **Tri.** *Réglages > Étagère > Trier par* met devant les jeux joués en dernier, ou le plus longtemps.
+- **Vérifier les jeux.** *Réglages > Système > Vérifier les jeux* liste les fichiers qui manquent, vides ou abîmés, et
+  dit où les remettre.
+- **Notes.** Écris des notes sur un jeu depuis le menu en jeu (*Plus > Notes*) ou depuis *Réglages > Système > Notes*.
+- **Traductions et versions modifiées.** Un fichier `.bps`, `.ups` ou `.ips` ajoute une deuxième cartouche à côté de
+  l’original, qui n’est jamais modifié. Ça marche sur les consoles à cartouche, sauf la Neo Geo.
+- **Menu en jeu.** Les cinq mêmes lignes sur toutes les consoles, sauf la PSP et les jeux PC : Reprendre, Sauvegarder,
+  Charger, Plus et Éjecter.
+- **RomM.** La sauvegarde d’un jeu part sur ton serveur après la partie et revient sur tes autres consoles. Un
+  téléchargement coupé reprend là où il s’était arrêté.
 
 ## Merci
 
