@@ -670,6 +670,91 @@ for odd in config.xml config.xml.new; do
 	[ -z "$(ls "$SAVES/blobby/$odd")" ] || fail "the settings went inside the folder $odd"
 done
 
+# A card that refuses what the game kept, as cp says it: a full one takes a piece first. slot is left a
+# word, and the settings wait in /run for the next start, on that card alone.
+refusing() { # WHAT CP SAYS
+	real="$(command -v cp)"
+	mkdir -p "$TMP/refuse"
+	cat > "$TMP/refuse/cp" <<EOF
+#!/bin/sh
+for to; do :; done
+case "\$to" in "$CARD/Saves/"*) printf m > "\$to"; echo "cp: error writing '\$to': $1" >&2; exit 1 ;; esac
+exec "$real" "\$@"
+EOF
+	chmod +x "$TMP/refuse/cp"
+}
+refused_play() { (PATH="$TMP/refuse:$PATH"; play); }
+word() { cat "$TMP/run/slot-unsaved" 2> /dev/null; }
+last() { game "echo \"$1\" > \"\$XDG_DATA_HOME/blobby/config.xml\""; }
+on_card() { cat "$SAVES/blobby/config.xml" 2> /dev/null; }
+for said in "No space left on device=full" "Read-only file system=read-only" "Input/output error=error"; do
+	setup
+	last first
+	play || fail "a game before the card refused"
+	[ -z "$(word)" ] || fail "slot was left '$(word)' by a card that takes everything"
+	refusing "${said%=*}"
+	last second
+	refused_play || fail "a card that refuses kept the game from ending"
+	[ "$(word)" = "${said#*=}" ] || fail "'${said%=*}' was told to slot as '$(word)'"
+	[ "$(on_card)" = first ] || fail "the settings before were lost: $(on_card)"
+	[ ! -e "$SAVES/blobby/config.xml.new" ] || fail "a piece of the settings takes room on the card"
+	# It leaves them as it found them.
+	game "cp \"$TMP/read\" \"\$XDG_DATA_HOME/blobby/config.xml\""
+	refused_play || fail "a card that refuses twice"
+	[ "$(cat "$TMP/read")" = second ] || fail "refused twice, the game was given $(cat "$TMP/read")"
+	play || fail "a card that takes them again"
+	[ "$(cat "$TMP/read")" = second ] || fail "the settings refused were lost: $(cat "$TMP/read")"
+	[ "$(on_card)" = second ] || fail "the settings refused never reached the card: $(on_card)"
+	[ -z "$(word)" ] || fail "slot is still told '$(word)'"
+	[ -z "$(find "$TMP/run/slot-port/owed" -type f)" ] || fail "settings on the card still wait for it"
+done
+
+# Another card, or settings that changed on the card since: what waits is not for them.
+refusing "No space left on device"
+setup
+mkdir -p "$CARD/Config"
+echo 0123abcd > "$CARD/Config/card-id.txt"
+last first
+play
+last second
+refused_play
+echo 4567abcd > "$CARD/Config/card-id.txt"
+game "exit 0"
+play
+[ "$(cat "$TMP/read")" = first ] || fail "a card was given the settings of another: $(cat "$TMP/read")"
+echo first > "$SAVES/blobby/config.xml"
+echo 0123abcd > "$CARD/Config/card-id.txt"
+last third
+play
+[ "$(cat "$TMP/read")" = second ] || fail "the first card lost its settings to another"
+last fourth
+refused_play
+echo restored > "$SAVES/blobby/config.xml"
+play
+[ "$(cat "$TMP/read")" = restored ] || fail "settings put back by the player were passed over"
+grep -q "changed on the card" "$TMP/out.log" || fail "settings that gave way did so in silence"
+# A name that is a path goes nowhere.
+echo ../../x > "$CARD/Config/card-id.txt"
+last fifth
+refused_play
+[ -s "$TMP/run/slot-port/owed/none/blobbyvolley2/blobby/config.xml" ] || fail "a card with a bad name lost its settings"
+
+# The settings Floppy ships are nobody's: a card that refuses them lost nothing.
+setup
+last shipped
+refused_play
+[ -z "$(word)" ] || fail "slot was told the settings Floppy ships are lost"
+
+# The console turned off during the game: the log says it, once.
+setup
+game 'exec sleep 5'
+refused_play &
+shell=$!
+sleep 4
+[ "$(grep -c "could not keep" "$TMP/out.log")" = 1 ] || fail "said $(grep -c "could not keep" "$TMP/out.log") times during the game"
+wait "$shell" || fail "a game on a card that refuses"
+rm -rf "$TMP/refuse"
+
 # Settings left empty on the card, a copy cut short: the game has the ones Floppy ships.
 setup
 mkdir -p "$SAVES/blobby"

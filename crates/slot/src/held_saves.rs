@@ -1347,7 +1347,7 @@ fn away(e: &std::io::Error) -> Option<&Away> {
     e.get_ref()?.downcast_ref()
 }
 
-fn cause(e: &std::io::Error) -> &'static str {
+pub(crate) fn cause(e: &std::io::Error) -> &'static str {
     use std::io::ErrorKind::{QuotaExceeded, ReadOnlyFilesystem, StorageFull};
     if let Some(away) = away(e) {
         return away.cause();
