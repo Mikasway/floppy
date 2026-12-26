@@ -11,6 +11,7 @@ use slot::held_saves::{Job, Resume};
 use slot::romm::{RommEvent, RommJob, RommJobs};
 use slot_input::{Action, Millis};
 use slot_store::{write_slot_state, Core, Platform, SlotState};
+use slot_ui::Toast;
 use tempfile::TempDir;
 
 #[derive(Clone, Default)]
@@ -120,4 +121,20 @@ fn status_says_where_the_saves_go() {
     assert_eq!(a.romm_texts()[3], "Pair again to send saves");
     script.say(&mut a, RommEvent::Unpaired);
     assert_eq!(a.romm_texts()[3], "Paired");
+}
+
+#[test]
+fn a_save_that_came_is_announced() {
+    let (_d, mut a, script) = paired();
+    script.say(&mut a, RommEvent::SavesCame);
+    assert_eq!(a.toast(), Some(Toast::SyncDone));
+}
+
+/// Before the game reads its save, not at the next look around.
+#[test]
+fn a_game_put_in_stops_the_saves_at_once() {
+    let (_d, mut a, script) = paired();
+    advance(&mut a, 1);
+    a.apply(Action::Insert);
+    assert_eq!(script.asked.lock().unwrap().last(), Some(&RommJob::Stop));
 }

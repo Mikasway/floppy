@@ -15211,6 +15211,7 @@ impl App {
                 RommEvent::NoteCleared => self.romm_note = None,
                 RommEvent::Online(up) => self.romm_online = up,
                 RommEvent::Saves(sent) => self.romm_saves = Some(sent),
+                RommEvent::SavesCame => self.hud.toast(Toast::SyncDone, self.now()),
                 RommEvent::PairShow { url, code } if matches!(self.phase, Phase::RommPair) => {
                     self.pair_screen = PairScreen::Show { url, code };
                 }

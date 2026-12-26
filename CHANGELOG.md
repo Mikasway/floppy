@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The console now has the RomM row in Settings → Tools, to pair it with your RomM server. Games you send from RomM arrive on the shelf, for every console slot plays, one file per game for now.
+- The save of a game from RomM goes to your server after you play, and comes back on your other consoles. When it was played on two of them, the later one is kept and the other stays on the card, in the copies of the game. A console paired before this must disconnect and pair again.
 - Play a translation or a hack without touching the ROM: put a `.bps` patch in `Patches/<system>/<ROM name>/` and a second cart appears next to the original, with its own saves, states and settings. For every cartridge system but Neo Geo and DS. A patch that is damaged, or made for another version of the game, starts nothing and says so.
 - The in-game menu now opens on the same five rows in every game slot plays itself: Resume, Save, Load, More and Eject. The other rows moved to More, where an undo comes first while there is one. A row you can't use right now stays in its place, with only the outline of its letters.
 - Sort By in Settings → Shelf puts the games you played last, or the longest, at the front of each shelf. Play time is counted from this version on, with the menu and sleep left out. PSP games and ports count from start to exit. A small line above the slot says why a game is there: "Played yesterday", "12 h 40 played".
