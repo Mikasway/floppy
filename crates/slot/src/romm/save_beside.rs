@@ -1,5 +1,5 @@
 //! The saves a core writes by itself, as it unloads: read, and replaced by the server's. A sync
-//! carries no file right under `Saves/` and is not to, so none of this goes through it.
+//! carries no file right under `Saves/` and is not to, so its way of writing one is not used.
 
 use std::io;
 use std::path::Path;

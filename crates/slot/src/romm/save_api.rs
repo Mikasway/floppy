@@ -153,8 +153,8 @@ impl SaveApi for HttpApi {
     }
 
     fn send(&self, rom_id: u64, kind: Kind, name: &str, sav: &[u8]) -> Result<u64, ApiError> {
-        let (kind, body) = form(name, sav);
-        let reply = text(ok(self.post_bytes(&send_path(rom_id, kind), &kind, &body)?)?)?;
+        let (form_type, body) = form(name, sav);
+        let reply = text(ok(self.post_bytes(&send_path(rom_id, kind), &form_type, &body)?)?)?;
         let v: serde_json::Value = serde_json::from_str(&reply).unwrap_or_default();
         v["id"].as_u64().ok_or(ApiError::Server(200))
     }

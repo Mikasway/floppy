@@ -4,6 +4,7 @@ use std::sync::mpsc::{channel, Receiver};
 
 use slot::romm::api::pair_body;
 use slot::romm::save_api::{form, http_save_api, Version};
+use slot::romm::save_place::Kind;
 use slot::romm::{ApiError, Protocol, RommConf};
 
 const TOKEN: &str = "secret-token";
@@ -73,7 +74,7 @@ fn pairing_asks_for_the_right_to_send_saves() {
 fn a_save_goes_whole_in_a_slot_of_its_own() {
     let (conf, rx) = serve(&[(200, r#"{"id":31}"#)]);
     let sav: Vec<u8> = (0..=255).chain(*b"\r\n--\r\n").collect();
-    assert_eq!(http_save_api(&conf).send(7, "Pokémon.sav", &sav), Ok(31));
+    assert_eq!(http_save_api(&conf).send(7, Kind::Plain, "Pokémon.sav", &sav), Ok(31));
     let request = rx.recv().unwrap();
     let text = String::from_utf8_lossy(&request);
     let first = text.lines().next().unwrap();
@@ -130,10 +131,10 @@ fn no_error_says_the_token_or_the_address() {
         ..conf.clone()
     };
     let errors = [
-        api.send(1, "a.sav", b"x"),
-        api.send(1, "a.sav", b"x"),
-        api.send(1, "a.sav", b"x"),
-        http_save_api(&gone).send(1, "a.sav", b"x"),
+        api.send(1, Kind::Plain, "a.sav", b"x"),
+        api.send(1, Kind::Plain, "a.sav", b"x"),
+        api.send(1, Kind::Plain, "a.sav", b"x"),
+        http_save_api(&gone).send(1, Kind::Plain, "a.sav", b"x"),
     ];
     let said = errors.map(|e| format!("{:?}", e.unwrap_err()));
     assert_eq!(
@@ -158,7 +159,7 @@ fn listed(change: &str) -> String {
 fn newest(versions: &[String]) -> Result<Option<Version>, ApiError> {
     let body: &'static str = Box::leak(format!("[{}]", versions.join(",")).into());
     let (conf, rx) = serve(Box::leak(Box::new([(200, body)])));
-    let listed = http_save_api(&conf).newest(7);
+    let listed = http_save_api(&conf).newest(7, Kind::Plain);
     let asked = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
     assert!(asked.starts_with(b"GET /api/saves?rom_id=7&slot=floppy HTTP/1.1\r\n"));
     listed.map(|l| l.version)
@@ -208,8 +209,23 @@ fn only_a_whole_version_of_floppy_counts() {
     }
     let (conf, _rx) = serve(&[(200, r#"{"detail":"no list"}"#), (403, "[]")]);
     let api = http_save_api(&conf);
-    assert_eq!(api.newest(7).unwrap_err(), ApiError::Server(200));
-    assert_eq!(api.newest(7).unwrap_err(), ApiError::Client(403));
+    assert_eq!(api.newest(7, Kind::Plain).unwrap_err(), ApiError::Server(200));
+    assert_eq!(api.newest(7, Kind::Plain).unwrap_err(), ApiError::Client(403));
+}
+
+/// A console that knows only the first label never takes one of the others for a save it reads.
+#[test]
+fn no_save_is_taken_for_one_of_another_label() {
+    for kind in Kind::ALL {
+        let all = Kind::ALL.map(|k| {
+            let label = k.label();
+            listed(&format!(r#"{{"id":{},"emulator":"{label}"}}"#, k as u64 + 1))
+        });
+        let body: &'static str = Box::leak(format!("[{}]", all.join(",")).into());
+        let (conf, _rx) = serve(Box::leak(Box::new([(200, body)])));
+        let version = http_save_api(&conf).newest(7, kind).unwrap().version;
+        assert_eq!(version.unwrap().id, kind as u64 + 1, "{kind:?}");
+    }
 }
 
 #[test]

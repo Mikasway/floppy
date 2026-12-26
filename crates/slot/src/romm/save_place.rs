@@ -58,7 +58,10 @@ impl Kind {
 
 /// The saves of the game in `file` that go to the server.
 pub(super) fn kinds(platform: Platform, file: &Path) -> &'static [Kind] {
-    let is = |ext: &str| file.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext));
+    let is = |ext: &str| {
+        file.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+    };
     match platform {
         Platform::NeoGeo if is("zip") => &[Kind::Romset],
         Platform::NeoGeo | Platform::Psp | Platform::Port => &[],
