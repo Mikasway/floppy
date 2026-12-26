@@ -158,7 +158,7 @@ fn a_save_that_holds_nothing_or_does_not_read_is_not_sent() {
 #[test]
 fn a_port_whose_saves_are_its_own_waits() {
     let (d, server) = (tempdir().unwrap(), Server::default());
-    linked(d.path(), 1, Platform::Port, "Slug.sh");
+    linked(d.path(), 1, Platform::Port, "Slug.port");
     let kept = slot::persist::sav_name(Platform::Port, "Slug");
     put(d.path(), &kept, b"part of it");
     linked(d.path(), 2, Platform::Ps1, "Disc.chd");
