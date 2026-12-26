@@ -117,6 +117,12 @@ fn listed(a: &App) -> Vec<(String, usize, bool)> {
         .collect()
 }
 
+fn down_to(a: &mut App, name: &str) {
+    for _ in 0..listed(a).iter().position(|(n, ..)| n == name).unwrap() {
+        press(a, Btn::Down);
+    }
+}
+
 fn back_to_shelf(a: &mut App) {
     for _ in 0..4 {
         press(a, Btn::B);
@@ -132,7 +138,7 @@ fn the_row_sits_right_after_shelf_mode_and_opens() {
 }
 
 #[test]
-fn the_screen_lists_finished_then_each_series_of_two_games_or_more() {
+fn the_screen_lists_the_marks_then_each_series_of_two_games_or_more() {
     let d = card();
     let mut a = boot_with(d.path(), SlotState::default());
     open_screen(&mut a);
@@ -140,6 +146,9 @@ fn the_screen_lists_finished_then_each_series_of_two_games_or_more() {
         listed(&a),
         [
             ("Finished Games".to_string(), 0, false),
+            ("To Try Games".to_string(), 0, false),
+            ("Playing Games".to_string(), 0, false),
+            ("On Hold Games".to_string(), 0, false),
             ("Castlevania".to_string(), 3, false),
             ("Golden Sun".to_string(), 2, false),
         ],
@@ -152,11 +161,11 @@ fn a_ticks_and_writes_the_file_b_goes_back() {
     let d = card();
     let mut a = boot_with(d.path(), SlotState::default());
     open_screen(&mut a);
-    press(&mut a, Btn::Down);
+    down_to(&mut a, "Castlevania");
     press(&mut a, Btn::A);
     assert_eq!(ticked(d.path()), "Castlevania\n");
-    assert!(listed(&a)[1].2);
-    press(&mut a, Btn::Up);
+    assert!(listed(&a)[4].2);
+    press(&mut a, Btn::L1);
     press(&mut a, Btn::A);
     assert_eq!(ticked(d.path()), "Castlevania\nFinished Games\n");
     press(&mut a, Btn::A);
@@ -173,16 +182,17 @@ fn up_and_down_move_and_wrap() {
     open_screen(&mut a);
     assert_eq!(a.auto_list_selected(), Some(0));
     press(&mut a, Btn::Up);
-    assert_eq!(a.auto_list_selected(), Some(2));
+    assert_eq!(a.auto_list_selected(), Some(5));
     press(&mut a, Btn::Down);
     assert_eq!(a.auto_list_selected(), Some(0));
-    press(&mut a, Btn::Down);
-    press(&mut a, Btn::Down);
-    assert_eq!(a.auto_list_selected(), Some(2));
+    for _ in 0..5 {
+        press(&mut a, Btn::Down);
+    }
+    assert_eq!(a.auto_list_selected(), Some(5));
     press(&mut a, Btn::L1);
     assert_eq!(a.auto_list_selected(), Some(0));
     press(&mut a, Btn::R1);
-    assert_eq!(a.auto_list_selected(), Some(2));
+    assert_eq!(a.auto_list_selected(), Some(5));
 }
 
 #[test]
@@ -247,8 +257,7 @@ fn a_ticked_series_with_no_game_left_has_no_shelf_but_keeps_its_tick() {
     assert!(!seen.iter().any(|n| n == "Zelda"), "{seen:?}");
     assert!(seen.iter().any(|n| n == "Castlevania"), "{seen:?}");
     open_screen(&mut a);
-    press(&mut a, Btn::Down);
-    press(&mut a, Btn::Down);
+    down_to(&mut a, "Golden Sun");
     press(&mut a, Btn::A);
     assert_eq!(ticked(d.path()), "Zelda\nCastlevania\nGolden Sun\n");
 }
