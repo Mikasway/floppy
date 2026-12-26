@@ -316,7 +316,11 @@ fn a_card_that_refuses_it_says_so_and_the_game_goes_on() {
     assert!(matches!(a.phase(), Phase::Playing { .. }), "{:?}", a.phase());
     a.apply_at(Action::Polaroids, 1_100);
     assert!(matches!(a.phase(), Phase::Playing { .. }), "an empty album opened");
-    // Written at the next session, the alarm is over.
+    // The next session starts afresh, and writes nothing: the trouble is of the one before.
+    a.begin_session(None);
+    a.tick_ms(1_500);
+    assert!(!a.card_alarm(), "the alarm of the last session stayed");
+    // One that is resumed is written.
     std::fs::remove_file(&folder).unwrap();
     resumed(&mut a, b"again");
     a.tick_ms(2_000);
