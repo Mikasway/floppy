@@ -1,11 +1,11 @@
 //! The question between two saves, and a copy put back, beside the sending of saves to RomM:
 //! the server gets the save in place once, and never what is only kept.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use slot::romm::links::{note, Link};
-use slot::romm::save_api::SaveApi;
+use slot::romm::save_api::{Listed, SaveApi, Version};
 use slot::romm::save_send::{Pass, Sender};
 use slot::romm::ApiError;
 use slot::save_choice::settle::{settle, Pick};
@@ -18,12 +18,29 @@ const HERE: &str = "here";
 const SAV: &str = "Saves/GBA/Emerald.sav";
 const COPY: &str = "Backups/sync/2026-12-24/Saves/GBA/Emerald.sav";
 
+/// What it holds, the last the newest, and how many seconds from now that one is dated.
 #[derive(Default)]
-struct Server(RefCell<Vec<Vec<u8>>>);
+struct Server(RefCell<Vec<Vec<u8>>>, Cell<i64>);
 
 impl SaveApi for Server {
     fn allowed(&self) -> Result<bool, ApiError> {
         Ok(true)
+    }
+
+    fn newest(&self, _: u64) -> Result<Listed, ApiError> {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+        let got = self.0.borrow();
+        let version = got.last().map(|sav| Version {
+            id: got.len() as u64,
+            size: sav.len() as u64,
+            md5: slot_achievements::md5_hex(sav),
+            at: now.saturating_add_signed(self.1.get()),
+        });
+        Ok(Listed { version, now: Some(now) })
+    }
+
+    fn content(&self, version: &Version) -> Result<Vec<u8>, ApiError> {
+        Ok(self.0.borrow()[version.id as usize - 1].clone())
     }
 
     fn send(&self, _rom: u64, _name: &str, sav: &[u8]) -> Result<u64, ApiError> {
@@ -73,6 +90,12 @@ fn sent<'a>(d: &TempDir, server: &'a Server) -> std::cell::Ref<'a, Vec<Vec<u8>>>
     server.0.borrow()
 }
 
+fn put_first_back(d: &TempDir) {
+    let cart = slot_store::scan(d.path()).unwrap().remove(0);
+    let id = list(d.path(), &cart).copies[0].id.clone();
+    give_back(d.path(), &cart, &id).unwrap();
+}
+
 #[test]
 fn a_question_not_answered_sends_the_save_in_place_and_stays() {
     let (d, server) = (asked(), Server::default());
@@ -101,9 +124,38 @@ fn the_save_in_place_chosen_is_not_sent_again() {
 fn a_copy_put_back_is_sent_once_and_answers_the_question() {
     let (d, server) = (asked(), Server::default());
     assert_eq!(sent(&d, &server).len(), 1);
-    let cart = slot_store::scan(d.path()).unwrap().remove(0);
-    let id = list(d.path(), &cart).copies[0].id.clone();
-    give_back(d.path(), &cart, &id).unwrap();
+    put_first_back(&d);
     assert!(store::load(d.path()).is_empty());
     assert_eq!(*sent(&d, &server), [&b"salon"[..], b"here"]);
+}
+
+/// The server's save came in the place of the one here, which the player puts back: it goes to
+/// the server, and what is there does not come again. Nor does one another console sent
+/// meanwhile, but it is kept.
+#[test]
+fn a_save_the_server_replaced_stays_once_put_back() {
+    for sent_meanwhile in [false, true] {
+        let (d, server) = (asked(), Server::default());
+        store::forget(d.path(), SAV).unwrap();
+        std::fs::remove_dir_all(d.path().join("Backups")).unwrap();
+        let sav = || std::fs::read(d.path().join(SAV)).unwrap();
+        server.0.borrow_mut().push(b"theirs".to_vec());
+        server.1.set(1_000);
+        sent(&d, &server);
+        assert_eq!(sav(), b"theirs");
+        put_first_back(&d);
+        assert_eq!(sav(), b"salon");
+        let mut holds = vec![b"theirs".to_vec()];
+        if sent_meanwhile {
+            holds.push(b"later".to_vec());
+            server.0.borrow_mut().push(b"later".to_vec());
+            server.1.set(-1_000);
+        }
+        holds.push(b"salon".to_vec());
+        assert_eq!(*sent(&d, &server), holds);
+        assert_eq!(sav(), b"salon");
+        let cart = slot_store::scan(d.path()).unwrap().remove(0);
+        let copies = list(d.path(), &cart).copies.len();
+        assert_eq!(copies, holds.len() - 1, "every save replaced can be put back");
+    }
 }

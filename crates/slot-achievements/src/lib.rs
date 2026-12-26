@@ -12,6 +12,11 @@ mod tests;
 mod token_sweep;
 pub mod wipe;
 
+/// The MD5 of `data`, as 32 lowercase hex digits.
+pub fn md5_hex(data: &[u8]) -> String {
+    format!("{:x}", md5::compute(data))
+}
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};

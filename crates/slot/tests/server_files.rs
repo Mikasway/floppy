@@ -496,7 +496,7 @@ fn a_file_cannot_take_the_place_of_the_ports_folder() {
     server.stop();
 }
 
-const RESERVED: [&str; 20] = [
+const RESERVED: [&str; 23] = [
     "Config/visibility.txt",
     "Config/slot.state",
     "Config/wifi.conf",
@@ -505,6 +505,9 @@ const RESERVED: [&str; 20] = [
     "Config/ssh/authorized_keys",
     "Config/ssh/host_ed25519",
     "Config/romm.conf",
+    "Config/romm_games.txt",
+    "Config/romm_saves.txt",
+    "Backups/web/2026-01-02/Config/romm_games.txt",
     "Config/retroachievements.toml",
     "Config/card-id.txt",
     "Saves/RetroAchievements/abc/auth.json",
