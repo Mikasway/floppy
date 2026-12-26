@@ -15024,8 +15024,9 @@ impl App {
         self.card_has_games = !carts.is_empty();
         if let Some(root) = self.root() {
             carts = crate::patch::shelf::with_patches(root, carts);
+            let statuses = GameStatuses::read(root);
             self.arrivals = Arrivals::note(root, &carts, slot_store::play_date(self.utc_secs()));
-            self.statuses = GameStatuses::read(root);
+            self.statuses = statuses;
         }
         if !self.editing_visibility {
             carts.retain(|cart| !crate::patch::shelf::hidden(&self.visibility, cart));

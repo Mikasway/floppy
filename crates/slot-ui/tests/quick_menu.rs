@@ -415,6 +415,11 @@ fn the_values_read_as_the_menu_prints_them() {
             "Last Played",
             "Play Time",
             "Recently Added",
+            "None",
+            "To Try",
+            "Playing",
+            "On Hold",
+            "Finished",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

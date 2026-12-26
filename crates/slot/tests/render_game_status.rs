@@ -43,7 +43,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         a.set_panel(panel);
         set_pixel(pixel);
         set_lang(lang);
-        dress(&mut a, r, (a.canvas().w as u32, a.canvas().h as u32), pixel);
+        let size = (a.canvas().w as u32, a.canvas().h as u32);
+        dress(&mut a, r, size, pixel);
         let carts = slot_store::scan(d.path()).unwrap();
         a.set_faces(carts.iter().map(cart_face).map(|f| r.tex(f.w, f.h, f.rgba)).collect());
         a.set_tick_boxes([false, true].map(|on| [false, true].map(|lit| up(r, check_box_face(on, lit)))));
