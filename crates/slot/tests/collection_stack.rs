@@ -244,7 +244,7 @@ fn hand_made_collections_are_neither_shown_nor_touched() {
     go_to(&mut a, "Game Boy");
     common::hold(&mut a, Btn::X, 1200);
     press(&mut a, Btn::A);
-    assert!(a.is_finished(Platform::Gb, "Catrap"));
+    assert_eq!(a.mark_of(Platform::Gb, "Catrap"), slot::status_list::Mark::Finished);
     press(&mut a, Btn::Y);
     assert!(a.is_favorite(Platform::Gb, "Catrap"));
     common::hold(&mut a, Btn::Y, slot_input::FAVORITE_HOLD_MS + 200);
