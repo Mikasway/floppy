@@ -14,6 +14,8 @@ use super::install::{free_space, install, kept_len, sweep_but, Finished, Stopped
 use super::links::{self, server_key, Link as GameLink};
 use super::save_api::{http_save_api, SaveApi};
 use super::save_send::{Pass, Sender as SaveSender};
+use super::state_api::{http_state_api, StateApi};
+use super::state_pass::{name_of, States};
 use super::socket::{dial, Push, Source};
 use crate::art::jobs::{fetch_one, load_art_index};
 use crate::update;
@@ -80,7 +82,7 @@ pub enum RommEvent {
     Online(bool),
     /// Whether the pairing lets saves go to the server.
     Saves(bool),
-    /// Saves came from the server.
+    /// Saves, or states, came from the server.
     SavesCame,
 }
 
@@ -107,6 +109,8 @@ pub fn no_romm_jobs() -> Box<dyn RommJobs> {
 pub type MakeApi = Box<dyn Fn(&RommConf) -> Box<dyn Api> + Send>;
 
 pub type MakeSaveApi = Box<dyn Fn(&RommConf) -> Box<dyn SaveApi> + Send>;
+
+pub type MakeStateApi = Box<dyn Fn(&RommConf) -> Box<dyn StateApi> + Send>;
 
 pub type Label = fn(&Path, &Cart) -> bool;
 
@@ -259,6 +263,8 @@ pub struct Runner {
     /// Whether the pairing lets saves be sent, once the server said so.
     may_send: Option<bool>,
     saves: SaveSender,
+    make_states: Option<MakeStateApi>,
+    states: States,
 }
 
 impl Runner {
@@ -279,11 +285,18 @@ impl Runner {
             make_saves: None,
             may_send: None,
             saves: SaveSender::default(),
+            make_states: None,
+            states: States::default(),
         }
     }
 
     pub fn with_saves(mut self, make: MakeSaveApi) -> Runner {
         self.make_saves = Some(make);
+        self
+    }
+
+    pub fn with_states(mut self, make: MakeStateApi) -> Runner {
+        self.make_states = Some(make);
         self
     }
 
@@ -343,9 +356,11 @@ impl Runner {
     fn forget_saves(&mut self) {
         self.may_send = None;
         self.saves = SaveSender::default();
+        self.states = States::default();
     }
 
-    /// Sends the server the saves it has not had, and takes the ones it got from elsewhere. The
+    /// Sends the server the saves it has not had, and takes the ones it got from elsewhere, then the
+    /// same of the states the games were left at. The
     /// games asked for come whatever it says.
     pub fn send_saves(&mut self, emit: &mut dyn FnMut(RommEvent)) {
         let (Some(link), Some(make)) = (&self.link, &self.make_saves) else {
@@ -368,8 +383,16 @@ impl Runner {
         }
         let halt = &self.halt;
         let halted = || halt.load(Ordering::SeqCst);
-        let pass = self.saves.pass(&self.root, &server, api.as_ref(), &halted);
-        if self.saves.took() > 0 {
+        let mut pass = self.saves.pass(&self.root, &server, api.as_ref(), &halted);
+        let mut took = self.saves.took();
+        let console = &link.conf.client_id;
+        // A state goes with a save that is settled.
+        if let (Pass::Done, Some(make), false) = (pass, &self.make_states, console.is_empty()) {
+            let (api, name) = (make(&link.conf), name_of(console));
+            pass = self.states.pass(&self.root, &server, &name, api.as_ref(), &halted);
+            took += self.states.took();
+        }
+        if took > 0 {
             emit(RommEvent::SavesCame);
         }
         if pass == Pass::NotAllowed {
@@ -775,7 +798,8 @@ pub fn romm_jobs(root: PathBuf, api: fn(&RommConf) -> Box<dyn Api>) -> Box<dyn R
     spawn(
         runner
             .with_dial(Arc::new(dial))
-            .with_saves(Box::new(http_save_api)),
+            .with_saves(Box::new(http_save_api))
+            .with_states(Box::new(http_state_api)),
     )
 }
 

@@ -12,7 +12,7 @@ All settings save as soon as you change an option.
 | Wallpaper | None, Random, Per Shelf, any file in `Wallpapers/` | Slot | What's behind the shelf |
 | Wallpaper Tint | Off, 25%, 45%, 65% | Off | Darkens the wallpaper so carts stand out. Hidden for None |
 | Shelf Mode | All, Collections | All | Collections hides the system shelves and puts your [collections](collections.md) in the row |
-| Sort By | Name, Last Played, Play Time | Name | The order of the games on each shelf. The ones you never played follow by name |
+| Sort By | Name, Last Played, Play Time, Recently Added | Name | The order of the games on each shelf. The ones you never played, or that were on the card before slot kept the list, follow by name |
 | Recents | Show, Hide | Hide | A shelf of your last 10 games |
 | Game Titles | Show, Hide | Hide | Shows the name of the cart you're on |
 | Kid Mode | Off, One Shelf, Shelves | Off | Locks slot so a kid can only pick a game and play it, see [Kid Mode](#kid-mode) |
@@ -91,7 +91,7 @@ See [The Screen](screen.md) for what Overlay, Scale, Stretch, Frame Blending, Sa
 | Setting | Does |
 | --- | --- |
 | Gamebit | See [Gamebit](gamebit.md) |
-| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in `Backups/sync`. For a game already on the card, send it from RomM once: when the file there has the same name and size, nothing is downloaded and its save is shared too. This does not work for a game that is zipped on the server. Famicom disks and Neo Geo `.zip` games share their saves too; Neo Geo `.neo`, PSP and ports do not. A console paired before saves were sent must disconnect and pair again |
+| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in `Backups/sync`. For a game already on the card, send it from RomM once: when the file there has the same name and size, nothing is downloaded and its save is shared too. This does not work for a game that is zipped on the server. Famicom disks and Neo Geo `.zip` games share their saves too; Neo Geo `.neo`, PSP and ports do not. The point where you left a game goes with its save: another console adds it to the states of the game, unless its save is a different one, its core is another version, or the game already has ten states. A console paired before saves were sent must disconnect and pair again |
 | Fetch Missing Art | Downloads labels for carts that have none |
 
 All three need Wi-Fi.

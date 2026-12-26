@@ -87,6 +87,38 @@ fn a_game_nothing_is_known_of_says_so() {
     }
 }
 
+/// Come at `at`, seen at `now`: in English, then in French.
+fn added(at: Option<i64>, now: Option<i64>) -> [String; 2] {
+    let habit = Some(Habit { secs: 0, at });
+    [Lang::En, Lang::Fr].map(|l| said(l, ShelfSort::Added, habit, now).unwrap_or_default())
+}
+
+#[test]
+fn the_day_a_game_came_is_said_like_the_day_it_was_played() {
+    let now = Some(time(2026, 8, 12, 1));
+    assert_eq!(added(now, now), ["Added today", "Ajouté aujourd'hui"]);
+    assert_eq!(added(Some(time(2026, 8, 11, 23)), now), ["Added yesterday", "Ajouté hier"]);
+    assert_eq!(added(Some(time(2026, 8, 10, 9)), now), ["Added August 10", "Ajouté le 10 août"]);
+    let year = ["Added December 1, 2025", "Ajouté le 1er décembre 2025"];
+    assert_eq!(added(Some(time(2025, 12, 1, 9)), now), year);
+}
+
+#[test]
+fn without_a_right_clock_the_day_a_game_came_is_not_known() {
+    let now = time(2026, 8, 12, 9);
+    let unknown = ["Added, date unknown", "Ajouté, date inconnue"];
+    for (at, now) in [(None, Some(now)), (Some(now), None), (Some(now + 24 * HOUR), Some(now))] {
+        assert_eq!(added(at, now), unknown);
+    }
+}
+
+#[test]
+fn a_game_that_was_there_before_the_list_says_so() {
+    let now = Some(time(2026, 8, 12, 9));
+    assert_eq!(said(Lang::En, ShelfSort::Added, None, now).as_deref(), Some("Already on the card"));
+    assert_eq!(said(Lang::Fr, ShelfSort::Added, None, now).as_deref(), Some("Déjà sur la carte"));
+}
+
 #[test]
 fn the_time_played_is_in_minutes_then_in_hours() {
     // Played before slot counted: it cannot say how long.

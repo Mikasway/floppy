@@ -36,6 +36,14 @@ const PLAYED: [(u64, i64, &str); 6] = [
     (45_600, 2, "gb/Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two"),
     (45_600, 0, "gg/Quest"),
 ];
+/// The days since each came, none when the clock was wrong. The others were there before.
+const ADDED: [(Option<i64>, &str); 4] = [
+    (Some(0), "gba/Golden Sun"),
+    (None, "gba/Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two"),
+    (Some(300), "gba/Emerald"),
+    (Some(1), "gg/Quest"),
+];
+const BEFORE: &str = "gba/Advance Wars\ngba/Apotris\ngba/Fusion\ngba/Zelda\ngb/Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two\n";
 
 fn up(raster: &mut Raster, f: UndoFace) -> (TexId, u32, u32) {
     (raster.tex(f.w, f.h, f.rgba), f.w, f.h)
@@ -179,6 +187,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     std::fs::write(d.path().join("Games/GG/Quest.gg"), [0u8; 0x8000]).unwrap();
     let line = |(secs, days, game): (u64, i64, &str)| format!("{secs} {} {game}\n", CLOCK_IS_SET - days * 86_400);
     std::fs::write(d.path().join("Config/played.txt"), PLAYED.map(line).concat()).unwrap();
+    let line = |(days, game): (Option<i64>, &str)| format!("{} {game}\n", days.map_or(0, |n| CLOCK_IS_SET - n * 86_400));
+    std::fs::write(d.path().join("Config/added.txt"), ADDED.map(line).concat() + BEFORE).unwrap();
     let state = SlotState {
         clock_set: true,
         show_titles: true,
@@ -227,7 +237,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
             press(&mut a, Btn::A);
         }
     }
-    for name in ["2-row-name", "3-row-last-played", "4-row-play-time"] {
+    for name in ["2-row-name", "3-row-last-played", "4-row-play-time", "4b-row-recently-added"] {
         seen.push(shot(&mut a, &mut r, name));
         press(&mut a, Btn::Right);
     }
@@ -257,18 +267,34 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         seen.push(shot(&mut a, &mut r, name));
     }
     drop(a);
-    write_slot_state(d.path(), &SlotState { show_titles: false, shelf_sort: ShelfSort::PlayTime, ..state }).unwrap();
-    let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
-    a.set_two_panels(panel.0 == 1024);
-    a.set_panel(panel);
-    set_pixel(pixel);
-    set_lang(lang);
-    dress(&mut a, &mut r, size, pixel);
-    while a.selected_stem() != Some("Emerald") {
-        common::through(&mut a, Btn::Right);
+    for (show_titles, shelf_sort, games) in [
+        (false, ShelfSort::PlayTime, &[("Emerald", "10-titles-hidden-play-time")][..]),
+        (
+            true,
+            ShelfSort::Added,
+            &[
+                ("Golden Sun", "11-added-today"),
+                (LONG, "12-added-date-unknown"),
+                ("Emerald", "13-added-long-ago"),
+                ("Fusion", "14-already-on-the-card"),
+            ],
+        ),
+    ] {
+        write_slot_state(d.path(), &SlotState { show_titles, shelf_sort, ..state.clone() }).unwrap();
+        let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
+        a.set_two_panels(panel.0 == 1024);
+        a.set_panel(panel);
+        set_pixel(pixel);
+        set_lang(lang);
+        dress(&mut a, &mut r, size, pixel);
+        for (stem, name) in games {
+            while a.selected_stem() != Some(stem) {
+                common::through(&mut a, Btn::Right);
+            }
+            let_the_name_go(&mut a, &mut r);
+            seen.push(shot(&mut a, &mut r, name));
+        }
     }
-    let_the_name_go(&mut a, &mut r);
-    seen.push(shot(&mut a, &mut r, "10-titles-hidden-play-time"));
     for (i, one) in seen.iter().enumerate() {
         assert!(!seen[..i].contains(one), "{what}: screen {i} looks like one before it");
     }

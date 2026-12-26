@@ -9,6 +9,7 @@ mod thumbs;
 mod visibility;
 pub use visibility::{Visibility, VISIBILITY_FILE};
 pub mod archive;
+mod arrivals;
 mod atomic;
 mod before_load;
 mod bindings;
@@ -91,6 +92,7 @@ pub use guides::{
 pub use nds_header::{read_banner, NdsBanner};
 pub use overlay::{overlay_entries, OverlayEntry, OverlayPart};
 pub use platform::Platform;
+pub use arrivals::{Arrival, Arrivals};
 pub use play_log::{play_date, PlayLog, Played, Turn};
 pub use port::id_of as port_id;
 pub use ring::{is_stamp, StateEntry, StateRing, RING_MAX};

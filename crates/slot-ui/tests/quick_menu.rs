@@ -414,6 +414,7 @@ fn the_values_read_as_the_menu_prints_them() {
             "Name",
             "Last Played",
             "Play Time",
+            "Recently Added",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

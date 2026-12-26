@@ -2280,3 +2280,22 @@ fn the_time_played_follows_a_game_the_page_renames() {
     assert_eq!((lines.len(), lines[1]), (2, "60 7 gba/Emerald"), "{text}");
     assert!(lines[0].starts_with("600 ") && lines[0].ends_with(" gba/Zeta"), "{text}");
 }
+
+/// A game the page puts on the card is new; one it renames is not.
+#[test]
+fn a_game_the_page_adds_is_new_and_one_it_renames_is_not() {
+    let (d, mut a) = on_shelf();
+    let added = || std::fs::read_to_string(d.path().join("Config/added.txt")).unwrap();
+    assert_eq!(added(), "gba/Emerald\ngba/Fusion\n");
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    let answer = ask(&mut a, "POST /api/games/GBA/1/rename?name=Zeta.gba&rom=Fusion.gba", &[]);
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    std::fs::write(d.path().join("Games/GBA/Alpha.gba"), vec![0u8; 512]).unwrap();
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    let text = added();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines[1..], ["gba/Emerald", "gba/Zeta"], "{text}");
+    assert!(lines[0].ends_with(" gba/Alpha"), "{text}");
+}

@@ -580,6 +580,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Booklet Help", "Aide du livret"),
     ("This page is too big", "Page trop lourde"),
     ("This page can't be read", "Page illisible"),
+    ("Recently Added", "Ajout récent"),
+    ("Added today", "Ajouté aujourd'hui"),
+    ("Added yesterday", "Ajouté hier"),
+    ("Added, date unknown", "Ajouté, date inconnue"),
+    ("Already on the card", "Déjà sur la carte"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

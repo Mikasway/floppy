@@ -1888,3 +1888,18 @@ msgstr ""
 
 msgid "This page can't be read"
 msgstr ""
+
+msgid "Recently Added"
+msgstr ""
+
+msgid "Added today"
+msgstr ""
+
+msgid "Added yesterday"
+msgstr ""
+
+msgid "Added, date unknown"
+msgstr ""
+
+msgid "Already on the card"
+msgstr ""

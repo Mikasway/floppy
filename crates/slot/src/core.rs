@@ -44,6 +44,11 @@ fn candidates(root: &Path, core: Core) -> Vec<PathBuf> {
     paths
 }
 
+/// The file `core` is opened from, if there is one.
+pub fn file(root: &Path, core: Core) -> Option<PathBuf> {
+    candidates(root, core).into_iter().find(|p| p.exists())
+}
+
 /// The core a game really opens on. A core whose .so the card lacks gives way to the other core
 /// of its system when that one is there, rather than to the mock test tone: Nestopia and FCEUmm,
 /// DSperate and melonDS, each to the other. The caller then reads and writes the states of the core
