@@ -55,6 +55,8 @@ pub struct Keyboard {
     hint: Option<Option<String>>,
     /// A password: the field shows one mask per character and the text is wiped on drop.
     masked: bool,
+    /// The most letters it takes, when there is a limit.
+    max: Option<usize>,
     text: Vec<char>,
     cursor: usize,
     row: usize,
@@ -73,13 +75,14 @@ pub const MASK: char = '*';
 /// no copy of it behind.
 pub const MAX_MASKED: usize = 256;
 
+/// Never the text: a password, or a note that holds one, stays out of the log.
 impl std::fmt::Debug for Keyboard {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Keyboard")
             .field("layout", &self.layout)
             .field("title", &self.title)
             .field("masked", &self.masked)
-            .field("text", &self.shown_text())
+            .field("letters", &self.text.len())
             .finish_non_exhaustive()
     }
 }
@@ -183,6 +186,7 @@ impl Keyboard {
             alert: false,
             hint: None,
             masked: false,
+            max: None,
             cursor: text.len(),
             text,
             row,
@@ -223,6 +227,13 @@ impl Keyboard {
     /// as it is, never translated. A refusal's words replace it.
     pub fn named(mut self) -> Keyboard {
         self.named = true;
+        self
+    }
+
+    /// The same keyboard, which takes no more letters once it holds `max`. A longer text it was
+    /// opened with stays whole.
+    pub fn limited(mut self, max: usize) -> Keyboard {
+        self.max = Some(max);
         self
     }
 
@@ -328,6 +339,9 @@ impl Keyboard {
         // Counted in bytes, as the password it becomes: that string never outgrows its room.
         let bytes: usize = self.text.iter().map(|t| t.len_utf8()).sum();
         if self.masked && bytes + c.len_utf8() > MAX_MASKED {
+            return Typed::Nothing;
+        }
+        if self.max.is_some_and(|max| self.text.len() >= max) {
             return Typed::Nothing;
         }
         self.text.insert(self.cursor, c);

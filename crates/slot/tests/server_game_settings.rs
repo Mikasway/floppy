@@ -67,6 +67,12 @@ fn a_renamed_game_keeps_its_cheats() {
 }
 
 #[test]
+fn a_renamed_game_keeps_its_notes() {
+    assert_eq!(after("Notes/GBA/Alpha.txt", RENAME, "Notes/GBA/Zeta.txt"), "kept");
+    assert_eq!(after("Notes/GBA/ALPHA.TXT", RENAME, "Notes/GBA/Zeta.txt"), "kept");
+}
+
+#[test]
 fn a_renamed_game_keeps_its_screenshots() {
     let (from, to) = (format!("Screenshots/GBA/Alpha/{SHOT}"), format!("Screenshots/GBA/Zeta/{SHOT}"));
     assert_eq!(after(&from, RENAME, &to), "kept");
@@ -80,6 +86,11 @@ fn a_renamed_game_keeps_its_card_photo() {
 #[test]
 fn a_purged_game_leaves_no_cheats() {
     assert_eq!(after("Cheats/GBA/Alpha.cht", PURGE, "Cheats/GBA/Alpha.cht"), "");
+}
+
+#[test]
+fn a_purged_game_leaves_no_notes() {
+    assert_eq!(after("Notes/GBA/Alpha.txt", PURGE, "Notes/GBA/Alpha.txt"), "");
 }
 
 #[test]
@@ -267,6 +278,11 @@ fn refused_over(from: &str, there: &str) {
 #[test]
 fn a_rename_is_refused_over_other_cheats() {
     refused_over("Cheats/GBA/Alpha.cht", "Cheats/GBA/Zeta.cht");
+}
+
+#[test]
+fn a_rename_is_refused_over_other_notes() {
+    refused_over("Notes/GBA/Alpha.txt", "Notes/GBA/Zeta.txt");
 }
 
 #[test]
@@ -656,6 +672,7 @@ fn beside_its_twin(ask: &str) {
     let kept = [
         ("Games/GB/Alpha.gbc", "twin"),
         ("Cheats/GB/Alpha.cht", "cheats"),
+        ("Notes/GB/Alpha.txt", "notes"),
         ("Labels/GB/Alpha.card.png", "photo"),
         (HIDDEN, "game=gb/Alpha\n"),
         (SCREEN, r#"{"GB":{"Alpha":["dot",""]}}"#),

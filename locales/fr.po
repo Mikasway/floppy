@@ -1856,3 +1856,18 @@ msgstr "{n} h de jeu"
 #. template
 msgid "{n} h {n} played"
 msgstr "{n} h {n} de jeu"
+
+msgid "Notes"
+msgstr "Notes"
+
+msgid "Add a Note"
+msgstr "Ajouter une note"
+
+msgid "Note"
+msgstr "Note"
+
+msgid "START keeps the note"
+msgstr "START garde la note"
+
+msgid "Note not saved"
+msgstr "Note non enregistrée"

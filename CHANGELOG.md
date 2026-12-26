@@ -8,6 +8,7 @@
 - The in-game menu now opens on the same five rows in every game slot plays itself: Resume, Save, Load, More and Eject. The other rows moved to More, where an undo comes first while there is one. A row you can't use right now stays in its place, with only the outline of its letters.
 - Sort By in Settings → Shelf puts the games you played last, or the longest, at the front of each shelf. Play time is counted from this version on, with the menu and sleep left out. PSP games and ports count from start to exit. A small line above the slot says why a game is there: "Played yesterday", "12 h 40 played".
 - Check Games in Settings → System reads the card and lists the files that are missing, empty or damaged, before a game refuses to start. Press A on one to see where to put it back. Nothing on the card is changed.
+- Write notes on the game you're playing: MENU → More → Notes, on every system slot plays itself. The game stays paused while you type. They are plain text in `Notes/<system>/<game>.txt`, one note per line, so you can also write them on a computer.
 - Kept Copies in Settings → System lists the older saves of the game in front that slot kept in `Backups/`, with what each was kept before and its date. Press A on one to put it back: the save it replaces is kept first, so you can go back. Not yet for PSP, ports and Neo Geo.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)

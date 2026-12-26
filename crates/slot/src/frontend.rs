@@ -98,6 +98,7 @@ pub struct Frontend {
     save_question: crate::save_question_face::SaveQuestionFace,
     copies_screen: crate::copies_screen_face::CopiesScreenFace,
     cheats: crate::cheat_faces::CheatSync,
+    notes: crate::notes_faces::NotesSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
     search: crate::search_faces::SearchSync,
     check: crate::check_games_faces::CheckSync,
@@ -713,6 +714,7 @@ impl Frontend {
             save_question: Default::default(),
             copies_screen: Default::default(),
             cheats: Default::default(),
+            notes: Default::default(),
             auto_list: Default::default(),
             search: Default::default(),
             check: Default::default(),
@@ -1446,6 +1448,7 @@ impl Frontend {
         self.save_question.sync(self.session.app_mut(), compositor);
         self.copies_screen.sync(self.session.app_mut(), compositor);
         self.cheats.sync(self.session.app_mut(), compositor);
+        self.notes.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
         self.search.sync(self.session.app_mut(), compositor);
         self.check.sync(self.session.app_mut(), compositor);

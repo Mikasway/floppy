@@ -569,6 +569,11 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Played yesterday", "Joué hier"),
     ("No play recorded", "Aucune partie notée"),
     ("Less than a minute played", "Moins d'une minute de jeu"),
+    ("Notes", "Notes"),
+    ("Add a Note", "Ajouter une note"),
+    ("Note", "Note"),
+    ("START keeps the note", "START garde la note"),
+    ("Note not saved", "Note non enregistrée"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
