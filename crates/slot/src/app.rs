@@ -980,7 +980,8 @@ pub struct App {
     /// Why the game is where it is, under the title: none by name.
     shelf_reason: Option<(slot_ui::Printed, u32)>,
     series_header: Option<(TexId, u32, u32)>,
-    pub(crate) music: crate::music::Music,
+    /// Boxed: the app is moved whole, on a stack it nearly fills.
+    pub(crate) music: Box<crate::music::Music>,
     pub(crate) music_face: Option<TexId>,
     name_pending: bool,
     slot_letter: Option<char>,
@@ -1612,7 +1613,7 @@ impl App {
             shelf_title_h: slot_ui::TITLE_LINE_H,
             shelf_reason: None,
             series_header: None,
-            music: crate::music::Music::new(None),
+            music: Box::new(crate::music::Music::new(None)),
             music_face: None,
             name_pending: false,
             slot_letter: None,
@@ -1693,7 +1694,7 @@ impl App {
         app.card_has_games = card_has_games;
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
-        app.music = crate::music::Music::new(Some(root));
+        *app.music = crate::music::Music::new(Some(root));
         app.ach.start(root);
         app.ra.load(root);
         app.loading = loading;
