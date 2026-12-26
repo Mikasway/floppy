@@ -9,7 +9,7 @@ const MAGIC: &[u8] = b"BPS1";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Refusal {
-    /// Not a BPS patch, or not the one its author made.
+    /// Not a patch, or not the one its author made.
     Damaged,
     /// Sound, but made for other bytes than this original's.
     OtherVersion,
@@ -20,17 +20,17 @@ pub enum Refusal {
 use Refusal::{Damaged, OtherVersion, TooBig};
 
 /// The commands of a patch, read in order and never past their end.
-struct Reader<'a>(&'a [u8]);
+pub(super) struct Reader<'a>(pub(super) &'a [u8]);
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, len: usize) -> Result<&'a [u8], Refusal> {
+    pub(super) fn take(&mut self, len: usize) -> Result<&'a [u8], Refusal> {
         let (taken, rest) = self.0.split_at_checked(len).ok_or(Damaged)?;
         self.0 = rest;
         Ok(taken)
     }
 
     /// A number of any length, seven bits a byte, the last one marked.
-    fn number(&mut self) -> Result<u64, Refusal> {
+    pub(super) fn number(&mut self) -> Result<u64, Refusal> {
         let (mut value, mut unit) = (0u64, 1u64);
         loop {
             let byte = self.take(1)?[0];
@@ -44,7 +44,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn length(&mut self) -> Result<usize, Refusal> {
+    pub(super) fn length(&mut self) -> Result<usize, Refusal> {
         usize::try_from(self.number()?).map_err(|_| Damaged)
     }
 
@@ -65,7 +65,7 @@ fn slice(bytes: &[u8], at: usize, len: usize) -> Result<&[u8], Refusal> {
 }
 
 /// `bytes` before a CRC-32 kept at their end, and that sum.
-fn summed(bytes: &[u8]) -> Result<(&[u8], u32), Refusal> {
+pub(super) fn summed(bytes: &[u8]) -> Result<(&[u8], u32), Refusal> {
     let (before, sum) = bytes.split_last_chunk().ok_or(Damaged)?;
     Ok((before, u32::from_le_bytes(*sum)))
 }

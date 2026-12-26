@@ -47,24 +47,28 @@ fn a_patched_game_takes_two_copies_and_a_lie_takes_none() {
     let rom = vec![7u8; GAME];
     let mut game = rom.clone();
     game[..4].copy_from_slice(b"abcd");
-    let small = patches::bps_keeping(&rom, &game, 4);
-    assert!(small.len() < 100);
-
-    let d = tempfile::tempdir().unwrap();
-    patches::put(d.path(), "Games/GBA/Big.gba", &rom);
-    patches::put(d.path(), "Patches/GBA/Big/FR.bps", &small);
-    let cart = scan(d.path()).unwrap().remove(0);
-    let cart = Cart {
-        stem: "Big [FR]".into(),
-        ..cart
-    };
-    let out = d.path().join("out");
-    let peak = peak_of(|| {
-        playable(d.path(), &cart, &out).unwrap();
-    });
-    println!("peak for a 32 MiB game: {} KiB", peak / 1024);
-    assert!(std::fs::read(out.join("Big [FR].gba")).unwrap() == game);
-    assert!(peak < 2 * GAME + MIB, "{peak}");
+    for (file, small) in [
+        ("FR.bps", patches::bps_keeping(&rom, &game, 4)),
+        ("FR.ups", patches::ups(&rom, &game)),
+        ("FR.ips", patches::ips(0, b"abcd", None)),
+    ] {
+        assert!(small.len() < 100);
+        let d = tempfile::tempdir().unwrap();
+        patches::put(d.path(), "Games/GBA/Big.gba", &rom);
+        patches::put(d.path(), &format!("Patches/GBA/Big/{file}"), &small);
+        let cart = scan(d.path()).unwrap().remove(0);
+        let cart = Cart {
+            stem: "Big [FR]".into(),
+            ..cart
+        };
+        let out = d.path().join("out");
+        let peak = peak_of(|| {
+            playable(d.path(), &cart, &out).unwrap();
+        });
+        println!("{file}: peak for a 32 MiB game: {} KiB", peak / 1024);
+        assert!(std::fs::read(out.join("Big [FR].gba")).unwrap() == game, "{file}");
+        assert!(peak < 2 * GAME + MIB, "{file}: {peak}");
+    }
 
     // A game said to be huge, by a patch whose own sum is right.
     for size in [64 * MIB + 1, usize::MAX >> 8] {
