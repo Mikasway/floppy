@@ -4,6 +4,7 @@ use std::io::Read;
 
 use super::api::{client, ok, percent_encode, text, ApiError, HttpApi, Reply};
 use super::conf::RommConf;
+use super::save_pack;
 use super::save_place::Kind;
 use crate::sync::files::{day_start, MAX_FILE};
 
@@ -154,7 +155,9 @@ impl SaveApi for HttpApi {
         let reply = ok(self.get(&format!("/api/saves/{}/content", version.id))?)?;
         let sav = read_whole(reply, version.size)?;
         let whole = sav.len() as u64 == version.size
-            && slot_achievements::md5_hex(&sav) == version.md5
+            && (slot_achievements::md5_hex(&sav) == version.md5
+                // The server hashes what a zip holds, and not the zip.
+                || save_pack::unpack(&sav).is_some_and(|all| save_pack::md5(&all) == version.md5))
             // Floppy sends none packed: the game would read something else than these bytes.
             && !sav.starts_with(crate::rzip::MAGIC);
         whole.then_some(sav).ok_or(ApiError::Truncated)

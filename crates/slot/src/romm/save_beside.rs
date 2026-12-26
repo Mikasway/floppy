@@ -28,6 +28,7 @@ pub fn mine(root: &Path, path: &str) -> io::Result<Option<Mine>> {
     };
     Ok(Some(Mine {
         print: print(&sav),
+        md5: slot_achievements::md5_hex(&sav),
         sav,
         at: std::fs::metadata(&file).map_or(0, |m| mtime_of(&m)),
         file: path.to_string(),

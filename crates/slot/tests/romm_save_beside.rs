@@ -304,13 +304,10 @@ fn two_saves_played_apart_are_both_found_again() {
     }
 }
 
-/// Their saves are in several files, or folders.
 #[test]
-fn what_is_not_in_one_file_does_not_go() {
+fn what_is_not_the_save_of_the_game_does_not_go() {
     for (platform, file, path) in [
-        (Platform::NeoGeo, "mslug.neo", "Saves/NEOGEO/mslug.nv"),
         (Platform::NeoGeo, "mslug.neo", ROMSET),
-        (Platform::NeoGeo, "mslug.neo", "Saves/NEOGEO/mslug.sav"),
         (Platform::NeoGeo, "mslug.zip", "Saves/NEOGEO/mslug.sav"),
         (Platform::Psp, "mslug.iso", "Saves/PSP/mslug.sav"),
         // A cartridge has no disk to patch.
@@ -323,6 +320,7 @@ fn what_is_not_in_one_file_does_not_go() {
         let asks = match file {
             "mslug.zip" => vec![Kind::Romset],
             "mslug.nes" => vec![Kind::Plain],
+            "mslug.neo" => vec![Kind::NeoGeo],
             _ => vec![],
         };
         assert_eq!(*server.asked.borrow(), asks, "{file} {path}");
@@ -351,6 +349,8 @@ fn each_save_has_a_label_of_its_own_on_the_server() {
             "/api/saves?rom_id=7&slot=floppy&emulator=floppy",
             "/api/saves?rom_id=7&slot=floppy&emulator=floppy-fds",
             "/api/saves?rom_id=7&slot=floppy&emulator=floppy-fbneo",
+            "/api/saves?rom_id=7&slot=floppy&emulator=floppy-neogeo",
+            "/api/saves?rom_id=7&slot=floppy&emulator=floppy-psp",
         ]
     );
 }
