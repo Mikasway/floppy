@@ -658,6 +658,14 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     if holds_something(&shots) && !game_of(cart).has_twin(root) {
         plan.push((shots, shots_to.clone()?));
     }
+    // A folder of its name is its booklet, beside the text of its guide.
+    let booklet = at(root, &["Guides", tag]).ok().and_then(|dir| {
+        Some(dir.join(listing(&dir).remove(&cart.stem.to_lowercase())?))
+    });
+    let booklet_to = at(root, &["Guides", tag, &new_stem]);
+    if let Some(from) = booklet.filter(|b| holds_something(b) && !game_of(cart).has_twin(root)) {
+        plan.push((from, booklet_to.clone()?));
+    }
     let guide = index.guide(&cart.stem);
     let guide_to = match guide {
         Some(g) => {
@@ -678,7 +686,8 @@ fn rename(root: &Path, cart: &Cart, name: &str) -> Result<(), Refused> {
     }
     for (from, to) in &plan {
         // The folder of the pictures stays when the last one goes.
-        let empty = shots_to.as_ref() == Ok(to) && to.is_dir() && !holds_something(to);
+        let pictures = [&shots_to, &booklet_to].iter().any(|folder| folder.as_ref() == Ok(to));
+        let empty = pictures && to.is_dir() && !holds_something(to);
         if fs::symlink_metadata(to).is_ok() && !same_inode(from, to) && !empty {
             return Err(Refused::new(
                 409,

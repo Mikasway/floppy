@@ -1880,6 +1880,18 @@ msgstr ""
 msgid "Note not saved"
 msgstr ""
 
+msgid "Booklet"
+msgstr ""
+
+msgid "Booklet Help"
+msgstr ""
+
+msgid "This page is too big"
+msgstr ""
+
+msgid "This page can't be read"
+msgstr ""
+
 msgid "Recently Added"
 msgstr ""
 

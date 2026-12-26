@@ -91,7 +91,7 @@ See [The Screen](screen.md) for what Overlay, Scale, Stretch, Frame Blending, Sa
 | Setting | Does |
 | --- | --- |
 | Gamebit | See [Gamebit](gamebit.md) |
-| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in `Backups/sync`. For a game already on the card, send it from RomM once: when the file there has the same name and size, nothing is downloaded and its save is shared too. This does not work for a game that is zipped on the server. Famicom disks and Neo Geo `.zip` games share their saves too; Neo Geo `.neo`, PSP and ports do not. A console paired before saves were sent must disconnect and pair again |
+| RomM | Pairs slot with your RomM server. Games you send from RomM install by themselves, and their saves go to the server after you play, then to your other consoles. When two consoles played the same game, the later save is kept and the other stays on the card, in `Backups/sync`. For a game already on the card, send it from RomM once: when the file there has the same name and size, nothing is downloaded and its save is shared too. This does not work for a game that is zipped on the server. Famicom disks and Neo Geo `.zip` games share their saves too; Neo Geo `.neo`, PSP and ports do not. The point where you left a game goes with its save: another console adds it to the states of the game, unless its save is a different one, its core is another version, or the game already has ten states. A console paired before saves were sent must disconnect and pair again |
 | Fetch Missing Art | Downloads labels for carts that have none |
 
 All three need Wi-Fi.
@@ -106,6 +106,7 @@ All three need Wi-Fi.
 | Lid Power Off | 1, 3, 5, 10, 15, 30 min | 3 min | How long slot sleeps before powering off |
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
 | Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
+| Booklet | | | The [booklet](game-guides.md#booklets) of the game in front, when it has one |
 | Kept Copies | | | Lists the older saves of the game in front, and puts one back. The save it replaces is kept. See [Kept copies](#kept-copies) |
 | Check for Updates | | | Downloads and installs a new version of slot |
 | About | | | Your device's sticker, with the version of slot and more. Press <kbd>X</kbd> to restart |

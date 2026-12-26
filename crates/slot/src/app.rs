@@ -1135,6 +1135,11 @@ pub struct App {
     shot_tick_face: Option<(TexId, u32, u32)>,
     delete_shot_text: Option<[(TexId, u32, u32); 2]>,
     has_guide: bool,
+    has_booklet: bool,
+    /// Whether the game in front had one as the shelf's menu opened.
+    shelf_has_booklet: bool,
+    /// The booklet open over the in-game menu, or from the shelf's, with its pages and their folder.
+    booklet: Option<(slot_ui::Booklet, Vec<PathBuf>, PathBuf)>,
     guide: Option<(Guide, PathBuf)>,
     guide_hint_faces: Vec<(TexId, u32)>,
     guide_help_face: Option<((TexId, u32, u32), TexId)>,
@@ -1368,6 +1373,9 @@ impl App {
             delete_shot_faces: Vec::new(),
             shot_hint_faces: Vec::new(),
             has_guide: false,
+            has_booklet: false,
+            shelf_has_booklet: false,
+            booklet: None,
             guide: None,
             guide_hint_faces: Vec::new(),
             guide_help_face: None,
@@ -1913,6 +1921,9 @@ impl App {
         }
         if !direction {
             return false;
+        }
+        if self.booklet.is_some() {
+            return true;
         }
         if self.game_menu.is_some() {
             return false;
@@ -2804,6 +2815,9 @@ impl App {
         if !self.has_shots || self.link_active() {
             hidden.push(QuickRow::Screenshots);
         }
+        if !self.has_booklet || self.link_active() {
+            hidden.push(QuickRow::Booklet);
+        }
         let game = self.seated_cart().map(crate::patch::shelf::game_key);
         if self.link_active() || !game.is_some_and(|game| self.ach.has(&game)) {
             hidden.push(QuickRow::Achievements);
@@ -2855,6 +2869,7 @@ impl App {
         let removing = self.shot_writer.removing();
         self.has_shots = self.shot_dir().is_some_and(|s| s.any(&removing));
         self.has_guide = self.guide_file().is_some();
+        self.has_booklet = self.booklet_of(self.seated_cart()).is_some();
         self.has_cheats = self.cheats_file().is_some();
     }
 
@@ -3156,6 +3171,8 @@ impl App {
             | QuickRow::Guide
             | QuickRow::Notes
             | QuickRow::GameNotes
+            | QuickRow::Booklet
+            | QuickRow::GameBooklet
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Settings
@@ -4380,6 +4397,9 @@ impl App {
         // They are about the game in front, and not for a child to change.
         if self.kid_locked() || self.selected_cart().is_none() {
             hidden.extend([QuickRow::GameNotes, QuickRow::KeptCopies]);
+        }
+        if self.kid_locked() || !self.shelf_has_booklet {
+            hidden.push(QuickRow::GameBooklet);
         }
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
@@ -7170,6 +7190,9 @@ impl App {
             if action != Action::Eject && self.notes.is_some() {
                 return self.notes_input(action);
             }
+            if action != Action::Eject && self.booklet.is_some() {
+                return self.booklet_input(action);
+            }
             if action != Action::Eject && self.ach.sheet().is_some() {
                 return self.achievements_input(action);
             }
@@ -7305,6 +7328,7 @@ impl App {
 
     fn open_quick_menu(&mut self) {
         self.search.close();
+        self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
         };
@@ -7324,6 +7348,9 @@ impl App {
         }
         if row == QuickRow::GameNotes && self.notes.is_some() {
             return self.notes_input(action);
+        }
+        if row == QuickRow::GameBooklet && self.booklet.is_some() {
+            return self.booklet_input(action);
         }
         if row.binds() {
             match action {
@@ -7682,6 +7709,7 @@ impl App {
             QuickRow::Guide => self.open_guide(),
             QuickRow::Cheats => self.open_cheats(),
             QuickRow::Notes => self.open_notes(self.seated_cart().cloned()),
+            QuickRow::Booklet => self.open_booklet(self.seated_cart().cloned()),
             QuickRow::Achievements => self.open_achievements(),
             QuickRow::Finished => self.toggle_seated_finished(),
             QuickRow::ExitGame => self.eject(),
@@ -7765,6 +7793,7 @@ impl App {
             QuickRow::AutoCollections => self.auto.open(),
             QuickRow::Search => self.open_search(""),
             QuickRow::GameNotes => self.open_notes(self.selected_cart().cloned()),
+            QuickRow::GameBooklet => self.open_booklet(self.selected_cart().cloned()),
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
@@ -8001,6 +8030,7 @@ impl App {
             | QuickRow::ScGuide
             | QuickRow::Finished
             | QuickRow::Notes
+            | QuickRow::Booklet
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::LidOff => {}
@@ -8436,6 +8466,8 @@ impl App {
             | QuickRow::Disc
             | QuickRow::Finished
             | QuickRow::Notes
+            | QuickRow::Booklet
+            | QuickRow::GameBooklet
             | QuickRow::GameNotes
             | QuickRow::Cheats
             | QuickRow::Achievements
@@ -9195,6 +9227,7 @@ impl App {
         self.step_server();
         self.achievements_tick();
         self.notes_tick();
+        self.booklet_tick();
         self.take_art_events();
         self.take_romm_events();
         self.tell_romm_unsaved();
@@ -10176,6 +10209,9 @@ impl App {
                     );
                 }
             }
+            Phase::QuickMenu { row: QuickRow::GameBooklet } if self.booklet.is_some() => {
+                self.draw_booklet(self.menu_ground(), out);
+            }
             Phase::QuickMenu { row } => {
                 QuickMenu {
                     row: *row,
@@ -10417,6 +10453,8 @@ impl App {
                     notes.draw(self.canvas(), pointer, None, self.now(), out);
                 }
             }
+        } else if self.booklet.is_some() && over_menu {
+            self.draw_booklet(None, out);
         } else if let (Some(list), true) = (&self.cheats, cheat_list) {
             slot_ui::NetworkList {
                 lines: &self.cheat_faces,
@@ -10559,6 +10597,10 @@ impl App {
                 self.draw_seated_mouth(cart, out);
                 slot_ui::draw_keyboard_legends(self.canvas(), tex, out);
             }
+            return;
+        }
+        // The help of a booklet has the whole screen, as the keyboard's.
+        if self.booklet.as_ref().is_some_and(|(b, ..)| b.help()) {
             return;
         }
         let carousel = matches!(self.phase, Phase::QuickMenu { .. } | Phase::About);
@@ -10809,6 +10851,9 @@ impl App {
             self.draw_side_legend(back, false, y, out);
             self.draw_side_legend(change, true, y, out);
             return;
+        }
+        if let (QuickRow::Booklet | QuickRow::GameBooklet, Some((b, ..))) = (row, &self.booklet) {
+            return b.draw_legends(self.canvas(), self.light(), y, out);
         }
         if let (QuickRow::Notes | QuickRow::GameNotes, Some(notes)) = (row, &self.notes) {
             self.draw_side_legend(back, false, y, out);
@@ -12071,6 +12116,7 @@ impl App {
             self.keyboard = None;
             self.notes = None;
         }
+        self.shut_booklet();
         self.search.rest();
         self.check.close();
         self.forget_prompt = false;
@@ -17069,6 +17115,7 @@ impl App {
         self.leave_copies();
         self.close_game_menu();
         self.save_guide_spot();
+        self.shut_booklet();
         if self.rest_note() && self.notes.take().is_some() {
             self.keyboard = None;
         }
@@ -17655,6 +17702,113 @@ impl App {
                 self.keyboard = None;
             }
             self.notes = None;
+        }
+    }
+
+    fn booklet_of(&self, cart: Option<&Cart>) -> Option<PathBuf> {
+        let (root, cart) = (self.root.as_ref()?, cart?);
+        slot_store::find_booklet(root, cart.platform, &cart.stem)
+    }
+
+    /// Opens the booklet at the page it was left at.
+    fn open_booklet(&mut self, cart: Option<Cart>) {
+        let (Some(root), Some(dir)) = (&self.root, self.booklet_of(cart.as_ref())) else {
+            return self.refuse();
+        };
+        let pages = slot_store::booklet_pages(&dir);
+        let at = slot_store::read_booklet_spot(root, &dir);
+        self.booklet = Some((slot_ui::Booklet::new(pages.len(), at), pages, dir));
+    }
+
+    /// The keys of the guide: MENU is the help, Y the way out.
+    fn booklet_input(&mut self, action: Action) {
+        let canvas = self.canvas();
+        let Some((b, ..)) = &mut self.booklet else {
+            return;
+        };
+        let pressed = match action {
+            Action::QuickMenu => return b.toggle_help(),
+            Action::GbaDown(btn) => btn,
+            _ => return,
+        };
+        if b.help() {
+            if pressed == Btn::B {
+                b.toggle_help();
+            }
+            return;
+        }
+        match pressed {
+            Btn::L1 => b.turn(-1),
+            Btn::R1 => b.turn(1),
+            Btn::A => b.zoom_by(1, canvas),
+            Btn::B => b.zoom_by(-1, canvas),
+            Btn::Left => b.pan(-1, 0, canvas),
+            Btn::Right => b.pan(1, 0, canvas),
+            Btn::Up => b.pan(0, -1, canvas),
+            Btn::Down => b.pan(0, 1, canvas),
+            Btn::Y => self.shut_booklet(),
+            _ => {}
+        }
+    }
+
+    /// Closes the booklet, its page kept for the next time.
+    fn shut_booklet(&mut self) {
+        let (Some((b, _, dir)), Some(root)) = (self.booklet.take(), &self.root) else {
+            return;
+        };
+        if let Err(e) = slot_store::write_booklet_spot(root, &dir, b.page()) {
+            eprintln!("slot: booklet: {}: {e}", dir.display());
+        }
+    }
+
+    /// The booklet goes with the game or its menu, whatever took them away, and when a link starts.
+    fn booklet_tick(&mut self) {
+        let over = match self.phase {
+            Phase::Playing { .. } => self.in_game_menu == Some(QuickRow::Booklet),
+            Phase::QuickMenu { row } => row == QuickRow::GameBooklet,
+            _ => false,
+        };
+        if self.booklet.is_some() && (!over || self.link_active()) {
+            self.shut_booklet();
+        }
+    }
+
+    fn draw_booklet(&self, ground: Option<slot_ui::MenuGround>, out: &mut Vec<Draw>) {
+        let Some((b, ..)) = &self.booklet else {
+            return;
+        };
+        b.draw(self.canvas(), ground, out);
+        if !self.two_panels && !b.help() {
+            slot_ui::draw_corners(
+                self.canvas(),
+                self.gauge(),
+                self.hud_bolt,
+                self.shelf_clock,
+                out,
+            );
+        }
+    }
+
+    /// The booklet open, and the files of its pages.
+    pub fn booklet(&self) -> Option<(&slot_ui::Booklet, &[PathBuf])> {
+        self.booklet.as_ref().map(|(b, pages, _)| (b, &pages[..]))
+    }
+
+    pub fn set_booklet_page(&mut self, face: slot_ui::PageFace) {
+        if let Some((b, ..)) = &mut self.booklet {
+            b.set_face(face);
+        }
+    }
+
+    pub fn set_booklet_count(&mut self, face: slot_ui::NetFace) {
+        if let Some((b, ..)) = &mut self.booklet {
+            b.set_count_face(face);
+        }
+    }
+
+    pub fn set_booklet_faces(&mut self, faces: slot_ui::BookletFaces) {
+        if let Some((b, ..)) = &mut self.booklet {
+            b.set_faces(faces);
         }
     }
 

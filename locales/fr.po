@@ -1881,6 +1881,18 @@ msgstr "START garde la note"
 msgid "Note not saved"
 msgstr "Note non enregistrée"
 
+msgid "Booklet"
+msgstr "Livret"
+
+msgid "Booklet Help"
+msgstr "Aide du livret"
+
+msgid "This page is too big"
+msgstr "Page trop lourde"
+
+msgid "This page can't be read"
+msgstr "Page illisible"
+
 msgid "Recently Added"
 msgstr "Ajout récent"
 
