@@ -1733,6 +1733,45 @@ msgstr ""
 msgid "Save not changed"
 msgstr ""
 
+msgid "Kept Copies"
+msgstr ""
+
+msgid "In place"
+msgstr ""
+
+msgid "No save"
+msgstr ""
+
+msgid "Before a sync"
+msgstr ""
+
+msgid "Before an upload"
+msgstr ""
+
+msgid "Before a state"
+msgstr ""
+
+msgid "Before a link"
+msgstr ""
+
+msgid "Before put back"
+msgstr ""
+
+msgid "By the console"
+msgstr ""
+
+msgid "Put back"
+msgstr ""
+
+msgid "Save put back"
+msgstr ""
+
+msgid "No copy of this game"
+msgstr ""
+
+msgid "Not yet for this system"
+msgstr ""
+
 msgid "Check Games"
 msgstr ""
 

@@ -34,6 +34,8 @@ pub mod cart_faces;
 mod broken_palette_tests;
 #[cfg(test)]
 mod cart_workers_tests;
+pub mod copies_screen;
+pub mod copies_screen_face;
 pub mod core;
 pub mod core_picker;
 pub mod cpu_boost;
@@ -112,6 +114,7 @@ pub mod search_finder;
 pub mod server;
 pub mod save_question;
 pub mod save_question_face;
+pub mod save_restore;
 pub mod session;
 mod shelf_draw;
 pub mod shot_loader;
