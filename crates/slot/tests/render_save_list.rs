@@ -17,7 +17,11 @@ use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Appearance, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
-use slot_ui::{save_list_faces, toast_face, QuickRow, Toast, UndoFace, SAVE_ROWS};
+use slot_ui::{
+    footer_ink, quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces,
+    quick_name_pointer_face, quick_pointer_face, quick_value_face, save_list_faces, toast_face,
+    QuickMenuFaces, QuickRow, QuickValue, TexId, Toast, UndoFace, SAVE_ROWS,
+};
 
 struct Case {
     name: &'static str,
@@ -276,6 +280,73 @@ fn check_said(look: Look) {
     }
 }
 
+/// The System page as the frontend dresses it: on a game whose save is several files the row has
+/// only the outline of its letters, on another it is a row like the others.
+fn check_row(look: Look) {
+    for (rom, off) in [("Games/GBA/Emerald.gba", false), ("Games/PSP/Game.iso", true)] {
+        let what = look.said(if off { "row-off" } else { "row-on" });
+        let d = tmp_root_with_carts(&[]);
+        put(d.path(), rom, &[0; 0x8000]);
+        let mut r = Raster::new();
+        let mut a = boot(d.path(), look, &mut r);
+        let mut up = |f: UndoFace| (r.tex(f.w, f.h, f.rgba), f.w, f.h);
+        let labels: Vec<_> =
+            QuickRow::ALL.iter().map(|row| [false, true].map(|lit| up(quick_label_face(*row, lit)))).collect();
+        let hollow = up(quick_hollow_face(QuickRow::KeptCopies));
+        a.set_hollow_faces(vec![(QuickRow::KeptCopies, hollow)]);
+        let mut legend = |light| {
+            quick_legend_faces(footer_ink(light)).map(|f| {
+                let (tex, w, _) = up(f);
+                (tex, w)
+            })
+        };
+        let (dark, light) = (legend(false), legend(true));
+        let none = up(quick_name_pointer_face());
+        a.set_quick_menu_faces(QuickMenuFaces {
+            labels: labels.clone(),
+            label_cuts: QuickRow::ALL.iter().map(|row| quick_label_cuts(*row)).collect(),
+            pointer: up(quick_pointer_face()),
+            values: QuickValue::ALL
+                .iter()
+                .map(|v| [false, true].map(|lit| up(quick_value_face(v.text(), lit))))
+                .collect(),
+            legend: dark,
+            legend_light: light,
+            descriptions: [none; 2],
+            language_heading: none,
+            name_pointer: none,
+        });
+        a.apply(Action::QuickMenu);
+        while a.quick_menu() != Some(QuickRow::System) {
+            press(&mut a, Btn::Down);
+        }
+        press(&mut a, Btn::A);
+        while a.quick_menu() != Some(QuickRow::KeptCopies) {
+            press(&mut a, Btn::Down);
+        }
+        for _ in 0..40 {
+            a.update(1.0 / 60.0);
+        }
+        let mut out = Vec::new();
+        a.draw(&mut out);
+        let drawn = |of: TexId| out.iter().any(|d| matches!(d, Draw::Tex { tex, .. } if *tex == of));
+        assert_eq!(drawn(hollow.0), off, "{what}");
+        let word = labels[QuickRow::KeptCopies.index()];
+        assert_eq!(word.iter().any(|(tex, ..)| drawn(*tex)), !off, "{what}");
+        for d in &out {
+            let Draw::Tex { x, tex, .. } = *d else { continue };
+            let Some(w) = labels.iter().flatten().chain([&hollow]).find(|l| l.0 == tex).map(|l| l.1) else {
+                continue;
+            };
+            assert!(x >= 0.0 && x + w as f32 <= look.w as f32, "{what}: a row off the screen");
+        }
+        if std::env::var_os("SCRATCH_PNG_DIR").is_some() {
+            r.draw(&out);
+            save_png(&r, look.w, &what);
+        }
+    }
+}
+
 fn check_all(lang: Lang, pixel: bool) {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -286,6 +357,7 @@ fn check_all(lang: Lang, pixel: bool) {
                 check(case, look);
             }
             check_said(look);
+            check_row(look);
         }
     }
 }

@@ -314,6 +314,20 @@ fn whatever_fails_leaves_the_card_as_it_was() {
     }
 }
 
+/// The copy lands under a name the card has for another file: written, and never found again.
+#[test]
+fn a_copy_that_would_not_be_found_again_is_no_copy() {
+    let d = emerald();
+    // The clock went back since: the next copy is one second after this one.
+    put(d.path(), &format!("Backups/restore/2030-01-01/{SAV}.1893456100"), b"other");
+    put(d.path(), &format!("{SAV}.1893456101"), b"its own");
+    let cart = cart_of(d.path());
+    let listed = list(d.path(), &cart);
+    let sync = listed.copies.iter().find(|c| c.origin == Origin::Sync).unwrap();
+    give_back(d.path(), &cart, &sync.id).unwrap_err();
+    assert_eq!(read(d.path(), SAV), b"now");
+}
+
 /// The write itself fails: a folder has the name of the save.
 #[test]
 fn a_write_cut_short_brings_the_resume_state_back() {
