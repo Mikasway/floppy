@@ -3,10 +3,17 @@ mod art;
 pub mod i18n;
 mod i18n_fr;
 pub use empty_shelf::{draw_empty_shelf, empty_shelf_face, empty_shelf_line};
-pub use art::{cover, cover_bytes, decodable, decode_png_bytes, sound_palette, MAX_PICTURE_BYTES};
+pub use art::{
+    cover, cover_bytes, decodable, decode_png_bytes, sound_palette, upright, MAX_PICTURE_BYTES,
+};
 mod lanczos;
 pub use lanczos::cover_lanczos;
 mod bitmaps;
+mod booklet;
+pub use booklet::{
+    booklet_help_face, booklet_legends, booklet_room, Booklet, BookletFaces, PageFace, PageWanted,
+    BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX,
+};
 pub use bitmaps::{
     link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,
     slot_back_light_pixel, slot_back_pixel, slot_front_light_pixel, slot_front_pixel,
