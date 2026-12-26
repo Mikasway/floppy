@@ -270,7 +270,9 @@ impl Studio {
             }
         }
         self.wearing = kind;
-        if !self.wearing_hand() && writable(&self.cart) {
+        let own = kind != LabelKind::Existing
+            || crate::patch::shelf::borrowed_label(&self.cart).is_none();
+        if !self.wearing_hand() && own && writable(&self.cart) {
             sheet.push(LabelKind::Hand);
         }
         self.sheet = sheet;
