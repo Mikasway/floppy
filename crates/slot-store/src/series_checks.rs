@@ -1,5 +1,6 @@
 //! The automatic collections the player ticked (`Config/series.txt`): one name a line, a
-//! series as `data/series.txt` names it, Finished as the reserved line `Finished Games`.
+//! series as `data/series.txt` names it, Finished as the reserved line `Finished Games` (and the
+//! statuses as `To Try Games`, `Playing Games` and `On Hold Games`).
 //! A line slot does not know is kept as it is, so a series a later table drops comes back
 //! ticked when it returns; no file means nothing ticked, unless `migrate` ticks Finished for a
 //! card that already has Finished marks (the hand-made Finished collection it replaces).

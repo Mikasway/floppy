@@ -713,6 +713,39 @@ fn a_status_is_not_written_to_another_card() {
     assert!(!t.root().join("Config/status.txt").exists());
 }
 
+#[test]
+fn a_finished_game_ticks_no_box_on_another_card() {
+    let mut t = Table::new();
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    t.a.apply(Action::QuickMenu);
+    for row in [QuickRow::More, QuickRow::Finished] {
+        common::reach(&mut t, row, |t| t.a.in_game_menu(), |t| t.press(Btn::Down));
+        t.press(Btn::A);
+    }
+    let finished = slot::status_list::Mark::Finished;
+    while t.a.status_view().expect("setup: the list is not open").1 != finished {
+        t.press(Btn::Down);
+    }
+    t.press(Btn::A);
+    assert!(!t.root().join("Config/series.txt").exists());
+}
+
+#[test]
+fn a_box_is_not_ticked_on_another_card() {
+    let mut t = Table::new();
+    t.a.apply(Action::Eject);
+    t.settle(|a| matches!(a.phase(), Phase::Shelf));
+    std::fs::write(t.root().join(ID), [b'b'; 32]).unwrap();
+    t.a.apply(Action::QuickMenu);
+    for row in [QuickRow::General, QuickRow::AutoCollections] {
+        common::reach(&mut t, row, |t| t.a.quick_menu(), |t| t.press(Btn::Down));
+        t.press(Btn::A);
+    }
+    t.press(Btn::A);
+    assert!(!t.root().join("Config/series.txt").exists());
+    assert!(t.a.card_writes().refused("series"), "setup: nothing was ticked");
+}
+
 /// `n` states on the card from the oldest, those of `kept` protected, then one it refuses.
 fn full_and_one_that_waits(n: usize, kept: std::ops::Range<usize>) -> Table {
     let mut t = Table::new();
