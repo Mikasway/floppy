@@ -80,11 +80,16 @@ fn guide_frame(panel: (u32, u32), name: &str) -> (Vec<u8>, Canvas) {
     run_for(&mut f, &mut input, 4.0);
     tap(&mut f, &mut input, Btn::Menu);
     run_for(&mut f, &mut input, 0.4);
-    for _ in 0..10 {
-        if f.app().in_game_menu() == Some(QuickRow::Guide) {
-            break;
+    for step in [QuickRow::More, QuickRow::Guide] {
+        for _ in 0..10 {
+            if f.app().in_game_menu() == Some(step) {
+                break;
+            }
+            tap(&mut f, &mut input, Btn::Down);
         }
-        tap(&mut f, &mut input, Btn::Down);
+        if step == QuickRow::More {
+            tap(&mut f, &mut input, Btn::A);
+        }
     }
     assert_eq!(f.app().in_game_menu(), Some(QuickRow::Guide));
     tap(&mut f, &mut input, Btn::A);

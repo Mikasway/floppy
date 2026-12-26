@@ -13,7 +13,7 @@ use slot_ui::{
     chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
     footer_ink, game_bezel_face, gb_cart_shadow, icon_face, link_button_legends,
     menu_detail_face, menu_face, padded, photo_face, prompt_legends, quick_description_face,
-    quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
+    quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_name_pointer_face, quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
     repair_legends, slot_back, slot_back_light, slot_back_light_pixel, slot_back_pixel,
@@ -1093,6 +1093,7 @@ impl Frontend {
             .into_iter()
             .map(|l| l.map(&mut up))
             .collect();
+        let hollow = faces.quick_hollow.into_iter().map(|(r, f)| (r, up(f))).collect();
         let pointer = up(faces.quick_pointer);
         let name_pointer = up(faces.name_pointer);
         let values = faces
@@ -1153,6 +1154,7 @@ impl Frontend {
         app.set_kid_faces(kid);
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
+        app.set_hollow_faces(hollow);
         app.set_quick_menu_faces(QuickMenuFaces {
             labels,
             label_cuts: faces.quick_label_cuts,
@@ -1772,6 +1774,7 @@ struct UiFaces {
     link_badges: Vec<CartFace>,
     shutdown: Vec<UndoFace>,
     quick_labels: Vec<[UndoFace; 2]>,
+    quick_hollow: Vec<(QuickRow, UndoFace)>,
     quick_label_cuts: Vec<LabelCuts>,
     quick_pointer: UndoFace,
     name_pointer: UndoFace,
@@ -1833,6 +1836,7 @@ impl UiFaces {
                 .iter()
                 .map(|r| [false, true].map(|lit| quick_label_face(*r, lit)))
                 .collect(),
+            quick_hollow: QuickRow::CAN_BE_OFF.map(|r| (r, quick_hollow_face(r))).into(),
             quick_label_cuts: QuickRow::ALL.iter().map(|r| quick_label_cuts(*r)).collect(),
             quick_pointer: quick_pointer_face(),
             name_pointer: quick_name_pointer_face(),

@@ -160,11 +160,16 @@ fn rig() -> Option<Rig> {
 fn open_gallery(r: &mut Rig) {
     r.tap(Btn::Menu);
     r.run_for(0.3);
-    for _ in 0..6 {
-        if r.f.app().in_game_menu() == Some(QuickRow::Screenshots) {
-            break;
+    for step in [QuickRow::More, QuickRow::Screenshots] {
+        for _ in 0..10 {
+            if r.f.app().in_game_menu() == Some(step) {
+                break;
+            }
+            r.tap(Btn::Down);
         }
-        r.tap(Btn::Down);
+        if step == QuickRow::More {
+            r.tap(Btn::A);
+        }
     }
     assert_eq!(r.f.app().in_game_menu(), Some(QuickRow::Screenshots));
     r.tap(Btn::A);

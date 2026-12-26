@@ -30,9 +30,12 @@ fn go_to(a: &mut App, row: QuickRow) {
     a.apply(Action::QuickMenu);
     let path: &[QuickRow] = match row.page() {
         p if p == QuickRow::PLAY => &[],
-        p if p == QuickRow::SETTINGS => &[QuickRow::Settings],
-        p if p == QuickRow::PLAY_SCREEN => &[QuickRow::Settings, QuickRow::PlayScreen],
-        _ => &[QuickRow::Settings, QuickRow::PlayGameplay],
+        p if p == QuickRow::MORE => &[QuickRow::More],
+        p if p == QuickRow::SETTINGS => &[QuickRow::More, QuickRow::Settings],
+        p if p == QuickRow::PLAY_SCREEN => {
+            &[QuickRow::More, QuickRow::Settings, QuickRow::PlayScreen]
+        }
+        _ => &[QuickRow::More, QuickRow::Settings, QuickRow::PlayGameplay],
     };
     for step in path.iter().copied().chain([row]) {
         for _ in 0..12 {
@@ -86,6 +89,8 @@ fn b_climbs_the_in_game_pages_and_never_the_shelf_ones() {
     press(&mut a, Btn::B);
     assert_eq!(a.in_game_menu(), Some(QuickRow::Settings));
     press(&mut a, Btn::B);
+    assert_eq!(a.in_game_menu(), Some(QuickRow::More));
+    press(&mut a, Btn::B);
     assert_eq!(a.in_game_menu(), None);
     assert!(matches!(a.phase(), Phase::Playing { .. }));
 }
@@ -94,10 +99,7 @@ fn b_climbs_the_in_game_pages_and_never_the_shelf_ones() {
 fn screen_shows_the_palette_only_when_palettes_are_live() {
     let (_d, mut a) = playing();
     let empty = [
-        QuickRow::States,
         QuickRow::Screenshots,
-        QuickRow::Guide,
-        QuickRow::Cheats,
         QuickRow::Achievements,
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
@@ -275,23 +277,23 @@ fn the_palette_row_shows_with_auto_in_a_game_boy_only_game() {
 }
 
 #[test]
-fn states_is_hidden_until_a_state_is_saved() {
+fn states_is_off_until_a_state_is_saved() {
     let (_d, mut a) = playing();
     a.apply(Action::QuickMenu);
-    assert!(a.in_game_hidden().contains(&QuickRow::States));
+    assert!(a.in_game_off().contains(&QuickRow::States));
     a.apply(Action::QuickMenu);
     a.apply(Action::SaveState);
     a.apply(Action::QuickMenu);
-    assert!(!a.in_game_hidden().contains(&QuickRow::States));
+    assert!(!a.in_game_off().contains(&QuickRow::States));
 }
 
 #[test]
-fn states_is_hidden_while_linked() {
+fn states_is_off_while_linked() {
     let (_d, mut a) = playing();
     a.apply(Action::SaveState);
     a.begin_link(0);
     a.apply(Action::QuickMenu);
-    assert!(a.in_game_hidden().contains(&QuickRow::States));
+    assert!(a.in_game_off().contains(&QuickRow::States));
     assert!(a.in_game_hidden().contains(&QuickRow::Screenshots));
 }
 
@@ -305,12 +307,6 @@ fn screenshots_is_hidden_until_a_shot_is_taken() {
     a.flush_shots();
     a.apply(Action::QuickMenu);
     assert!(!a.in_game_hidden().contains(&QuickRow::Screenshots));
-    let at = QuickRow::PLAY.iter().position(|r| *r == QuickRow::States);
-    assert_eq!(
-        at.map(|i| QuickRow::PLAY[i + 1]),
-        Some(QuickRow::Screenshots),
-        "Screenshots does not follow States"
-    );
 }
 
 #[test]
@@ -320,7 +316,7 @@ fn a_state_under_another_core_does_not_show_states() {
         .push(&[1; 8], b"png", "2026-10-22_17-30-05")
         .expect("push");
     a.apply(Action::QuickMenu);
-    assert!(a.in_game_hidden().contains(&QuickRow::States));
+    assert!(a.in_game_off().contains(&QuickRow::States));
 }
 
 #[test]
@@ -362,7 +358,7 @@ fn undoing_a_load_from_states_lands_in_the_game_with_no_menu() {
 }
 
 #[test]
-fn undo_save_sits_under_resume_only_after_a_save() {
+fn undo_save_heads_the_more_page_only_after_a_save_right_above_the_cursor() {
     let (_d, mut a) = playing();
     a.apply(Action::QuickMenu);
     assert!(a.in_game_hidden().contains(&QuickRow::UndoSave));
@@ -372,7 +368,10 @@ fn undo_save_sits_under_resume_only_after_a_save() {
     a.apply(Action::QuickMenu);
     assert!(!a.in_game_hidden().contains(&QuickRow::UndoSave));
     assert!(a.in_game_hidden().contains(&QuickRow::UndoLoad));
-    press(&mut a, Btn::Down);
+    a.apply(Action::QuickMenu);
+    go_to(&mut a, QuickRow::More);
+    press(&mut a, Btn::A);
+    press(&mut a, Btn::Up);
     assert_eq!(a.in_game_menu(), Some(QuickRow::UndoSave));
 }
 
@@ -406,13 +405,15 @@ fn undo_load_from_the_menu_replaces_undo_save_and_resumes() {
 }
 
 #[test]
-fn a_reset_puts_undo_reset_under_resume() {
+fn a_reset_puts_undo_reset_at_the_head_of_more() {
     let (_d, mut a) = playing();
     a.apply(Action::Reset);
     assert!(matches!(a.phase(), Phase::Playing { .. }));
     a.apply(Action::QuickMenu);
     assert!(!a.in_game_hidden().contains(&QuickRow::UndoReset));
-    press(&mut a, Btn::Down);
+    a.apply(Action::QuickMenu);
+    go_to(&mut a, QuickRow::More);
+    press(&mut a, Btn::A);
     assert_eq!(a.in_game_menu(), Some(QuickRow::UndoReset));
     press(&mut a, Btn::A);
     assert_eq!(a.in_game_menu(), None);
@@ -420,16 +421,14 @@ fn a_reset_puts_undo_reset_under_resume() {
 }
 
 #[test]
-fn an_undo_row_that_expires_under_the_cursor_hands_it_to_resume() {
+fn an_undo_row_that_expires_under_the_cursor_hands_it_to_the_next_row() {
     let (_d, mut a) = playing();
     a.apply_at(Action::SaveState, 1_000);
-    a.apply_at(Action::QuickMenu, 1_100);
-    a.apply_at(Action::GbaDown(Btn::Down), 1_200);
-    a.apply_at(Action::GbaUp(Btn::Down), 1_250);
+    go_to(&mut a, QuickRow::UndoSave);
     assert_eq!(a.in_game_menu(), Some(QuickRow::UndoSave));
     a.tick_ms(40_000);
     assert!(a.in_game_hidden().contains(&QuickRow::UndoSave));
-    assert_eq!(a.in_game_menu(), Some(QuickRow::Resume));
+    assert_eq!(a.in_game_menu(), Some(QuickRow::States));
 }
 
 #[test]
@@ -487,6 +486,9 @@ fn dozing_in_states_wakes_back_to_the_menu_and_forgets_it_after() {
     assert!(matches!(a.phase(), Phase::Playing { .. }));
     assert_eq!(a.in_game_menu(), Some(QuickRow::States));
     press(&mut a, Btn::B);
+    assert_eq!(a.in_game_menu(), Some(QuickRow::More));
+    press(&mut a, Btn::B);
+    assert_eq!(a.in_game_menu(), None);
     for _ in 0..30 {
         a.update(1.0 / 60.0);
     }
@@ -583,7 +585,7 @@ fn exit_game_is_offered_with_only_one_cart() {
     a.apply(Action::SaveState);
     a.apply(Action::QuickMenu);
     let mut seen = Vec::new();
-    for _ in 0..7 {
+    for _ in 0..6 {
         seen.push(a.in_game_menu().expect("the menu closed"));
         press(&mut a, Btn::Down);
     }
@@ -591,10 +593,9 @@ fn exit_game_is_offered_with_only_one_cart() {
         seen,
         [
             QuickRow::Resume,
-            QuickRow::UndoSave,
-            QuickRow::States,
-            QuickRow::Finished,
-            QuickRow::Settings,
+            QuickRow::Save,
+            QuickRow::Load,
+            QuickRow::More,
             QuickRow::ExitGame,
             QuickRow::Resume
         ]
@@ -655,7 +656,7 @@ fn menu_faces(a: &mut App) {
     let id = TexId::from_raw;
     a.set_quick_menu_faces(QuickMenuFaces {
         labels: (0..QuickRow::ALL.len())
-            .map(|i| [(id(100 + i), 80, 40), (id(130 + i), 80, 40)])
+            .map(|i| [(id(800 + i), 80, 40), (id(1000 + i), 80, 40)])
             .collect(),
         label_cuts: Vec::new(),
         pointer: (id(700), 16, 40),
@@ -842,13 +843,13 @@ fn a_hotkey_eject_slides_the_footer_up_while_the_picture_closes() {
 fn cursor_on_a_shown_row(a: &App) {
     let row = a.in_game_menu().expect("the menu closed");
     assert!(
-        !a.in_game_hidden().contains(&row),
+        !a.in_game_skipped().contains(&row),
         "the cursor sits on hidden {row:?}"
     );
 }
 
 #[test]
-fn deleting_the_last_state_closes_and_hides_the_row() {
+fn deleting_the_last_state_closes_and_switches_the_row_off() {
     let (_d, mut a) = playing();
     a.apply(Action::SaveState);
     go_to(&mut a, QuickRow::States);
@@ -857,12 +858,12 @@ fn deleting_the_last_state_closes_and_hides_the_row() {
     press(&mut a, Btn::Y);
     press(&mut a, Btn::X);
     assert!(matches!(a.phase(), Phase::Playing { .. }));
-    assert!(a.in_game_hidden().contains(&QuickRow::States));
+    assert!(a.in_game_off().contains(&QuickRow::States));
     cursor_on_a_shown_row(&a);
 }
 
 #[test]
-fn undoing_the_only_save_from_states_hides_the_row() {
+fn undoing_the_only_save_from_states_switches_the_row_off() {
     let (_d, mut a) = playing();
     a.apply(Action::SaveState);
     go_to(&mut a, QuickRow::States);
@@ -870,7 +871,7 @@ fn undoing_the_only_save_from_states_hides_the_row() {
     assert!(matches!(a.phase(), Phase::Polaroids { .. }));
     press(&mut a, Btn::X);
     assert!(matches!(a.phase(), Phase::Playing { .. }));
-    assert!(a.in_game_hidden().contains(&QuickRow::States));
+    assert!(a.in_game_off().contains(&QuickRow::States));
     cursor_on_a_shown_row(&a);
 }
 
@@ -934,7 +935,7 @@ fn cheats_opens_a_list_where_a_turns_one_on_for_the_core_and_b_comes_back() {
     assert_eq!(a.cheat_view(), None);
     assert_eq!(a.in_game_menu(), Some(QuickRow::Cheats));
     press(&mut a, Btn::B);
-    assert_eq!(a.in_game_menu(), None);
+    assert_eq!(a.in_game_menu(), Some(QuickRow::More));
 }
 
 #[test]

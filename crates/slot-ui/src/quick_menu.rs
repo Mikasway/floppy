@@ -192,11 +192,14 @@ pub enum QuickRow {
     RaSignOut,
     AutoCollections,
     Search,
+    Save,
+    Load,
+    More,
     CheckGames,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 178 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 181 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -376,6 +379,9 @@ impl QuickRow {
         QuickRow::RaSignOut,
         QuickRow::AutoCollections,
         QuickRow::Search,
+        QuickRow::Save,
+        QuickRow::Load,
+        QuickRow::More,
         QuickRow::CheckGames,
     ];
 
@@ -616,20 +622,37 @@ impl QuickRow {
         QuickRow::ResumePowerOn,
     ];
 
-    pub const PLAY: [QuickRow; 13] = [
+    /// The in-game menu's first page: the same five rows for every game, none ever hidden.
+    pub const PLAY: [QuickRow; 5] = [
         QuickRow::Resume,
-        QuickRow::Disc,
+        QuickRow::Save,
+        QuickRow::Load,
+        QuickRow::More,
+        QuickRow::ExitGame,
+    ];
+
+    /// Behind More: the undo while there is one, the rows every game has, then those only some have.
+    pub const MORE: [QuickRow; 11] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
         QuickRow::States,
-        QuickRow::Screenshots,
-        QuickRow::Guide,
-        QuickRow::Cheats,
-        QuickRow::Achievements,
         QuickRow::Finished,
         QuickRow::Settings,
-        QuickRow::ExitGame,
+        QuickRow::Guide,
+        QuickRow::Cheats,
+        QuickRow::Disc,
+        QuickRow::Screenshots,
+        QuickRow::Achievements,
+    ];
+
+    /// The rows that stay in their place when they cannot be used, drawn hollow.
+    pub const CAN_BE_OFF: [QuickRow; 5] = [
+        QuickRow::Save,
+        QuickRow::Load,
+        QuickRow::States,
+        QuickRow::Guide,
+        QuickRow::Cheats,
     ];
 
     pub const SETTINGS: [QuickRow; 3] = [
@@ -764,7 +787,11 @@ impl QuickRow {
             | QuickRow::Shortcuts
             | QuickRow::ControlsInGame => &QuickRow::CONTROL_PAGES,
             QuickRow::Resume
-            | QuickRow::Disc
+            | QuickRow::Save
+            | QuickRow::Load
+            | QuickRow::More
+            | QuickRow::ExitGame => &QuickRow::PLAY,
+            QuickRow::Disc
             | QuickRow::UndoSave
             | QuickRow::UndoLoad
             | QuickRow::UndoReset
@@ -774,8 +801,7 @@ impl QuickRow {
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Finished
-            | QuickRow::Settings
-            | QuickRow::ExitGame => &QuickRow::PLAY,
+            | QuickRow::Settings => &QuickRow::MORE,
             QuickRow::PlayScreen | QuickRow::PlayGameplay | QuickRow::PlayControls => {
                 &QuickRow::SETTINGS
             }
@@ -805,6 +831,7 @@ impl QuickRow {
             QuickRow::GbcShader => Some(QuickRow::ScreenGbc),
             QuickRow::GbShader => Some(QuickRow::ScreenGb),
             QuickRow::FastForward => Some(QuickRow::Game),
+            QuickRow::UndoSave => Some(QuickRow::More),
             QuickRow::PlayScreen => Some(QuickRow::Settings),
             QuickRow::Shader => Some(QuickRow::PlayScreen),
             QuickRow::GameUp => Some(QuickRow::ControlsInGame),
@@ -837,6 +864,7 @@ impl QuickRow {
         [
             &QuickRow::MAIN[..],
             &QuickRow::PLAY,
+            &QuickRow::MORE,
             &QuickRow::SETTINGS,
             &QuickRow::SCREEN,
             &QuickRow::NETWORK,
@@ -853,6 +881,7 @@ impl QuickRow {
             r if r.screen_console().is_some() => Some(QuickRow::ConsoleShader),
             QuickRow::Screen => Some(QuickRow::SCREEN[0]),
             QuickRow::Game => Some(QuickRow::GAME[0]),
+            QuickRow::More => Some(QuickRow::MORE[0]),
             QuickRow::Settings => Some(QuickRow::SETTINGS[0]),
             QuickRow::PlayScreen => Some(QuickRow::PLAY_SCREEN[0]),
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => Some(QuickRow::GameFilter),
@@ -937,7 +966,10 @@ impl QuickRow {
             QuickRow::Cheats => "Cheats",
             QuickRow::Achievements => "Achievements",
             QuickRow::Settings => "Settings",
-            QuickRow::ExitGame => "Exit Game",
+            QuickRow::Save => "Save",
+            QuickRow::Load => "Load",
+            QuickRow::More => "More",
+            QuickRow::ExitGame => "Eject",
             QuickRow::Search => "Search",
             QuickRow::CheckGames => "Check Games",
             QuickRow::General => "Shelf",
@@ -1069,6 +1101,20 @@ impl QuickRow {
         }
     }
 
+    /// The in-game rows that do their thing at once and open nothing.
+    pub fn acts(self) -> bool {
+        matches!(
+            self,
+            QuickRow::Resume
+                | QuickRow::Save
+                | QuickRow::Load
+                | QuickRow::ExitGame
+                | QuickRow::UndoSave
+                | QuickRow::UndoLoad
+                | QuickRow::UndoReset
+        )
+    }
+
     pub fn opens(self) -> bool {
         #[cfg(feature = "nds")]
         if self == QuickRow::FetchBoxArt {
@@ -1083,6 +1129,9 @@ impl QuickRow {
                 | QuickRow::Screen
                 | QuickRow::Game
                 | QuickRow::Resume
+                | QuickRow::Save
+                | QuickRow::Load
+                | QuickRow::More
                 | QuickRow::UndoSave
                 | QuickRow::UndoLoad
                 | QuickRow::UndoReset
@@ -1590,7 +1639,7 @@ pub fn quick_label_face(row: QuickRow, lit: bool) -> UndoFace {
 
 /// A page label on its one line. One too long for the narrowest screen's margins is lettered
 /// smaller rather than cut.
-fn label_layout(font: &fontdue::Font, row: QuickRow) -> text::Layout {
+pub(crate) fn label_layout(font: &fontdue::Font, row: QuickRow) -> text::Layout {
     const LABEL_MAX_WIDTH: f32 = 640.0 - QUICK_LABEL_X - QUICK_EDGE;
     lettering::fit(font, row.label(), LABEL_MAX_WIDTH, 1, MENU_PX, MENU_MIN_PX)
 }
@@ -2156,6 +2205,8 @@ pub struct QuickMenuFaces {
 pub struct QuickMenu<'a> {
     pub row: QuickRow,
     pub hidden: &'a [QuickRow],
+    /// The rows that are off, each with its hollow word ([`crate::quick_hollow_face`]).
+    pub off: &'a [(QuickRow, (TexId, u32, u32))],
     pub values: [Option<QuickValue>; QuickRow::ALL.len()],
     pub clock: Option<[(TexId, u32, u32); 2]>,
     pub wallpaper: Option<[(TexId, u32, u32); 2]>,
@@ -2222,7 +2273,8 @@ impl QuickMenu<'_> {
         for row in shown.into_iter().skip(start).take(len) {
             let y = quick_row_top_at(self.canvas, row, self.row, self.hidden) + TYPE_DROP;
             let lit = row == self.row;
-            let label = faces.labels.get(row.index()).map(|l| l[lit as usize]);
+            let hollow = self.off.iter().find(|(r, _)| *r == row).map(|&(_, face)| face);
+            let label = hollow.or(faces.labels.get(row.index()).map(|l| l[lit as usize]));
             let label_w = label.map_or(0.0, |(_, w, _)| w as f32 - 2.0 * pad);
             let mut label_room = f32::INFINITY;
             if let Some((tex, w, h)) = self.value(faces, row, lit) {
@@ -2313,7 +2365,11 @@ impl QuickMenu<'_> {
         let label_w = |row: &QuickRow| ink(faces.labels.get(row.index()).map(|l| l[1]));
         let value_w = |row: &QuickRow| ink(self.value(faces, *row, true));
         let sync = self.row.page() == QuickRow::SYNC;
-        let named = if sync { shown } else { self.row.page() };
+        // An undo is the longest name of More and rarely there: it takes no room while it is not.
+        let named = match sync || self.row.page() == QuickRow::MORE {
+            true => shown,
+            false => self.row.page(),
+        };
         let names = named.iter().filter_map(label_w).fold(0.0, f32::max);
         // The Sync page is centred with its values beside its names.
         let values = match sync {

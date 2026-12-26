@@ -277,6 +277,9 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::RaSignOut,
             QuickRow::AutoCollections,
             QuickRow::Search,
+            QuickRow::Save,
+            QuickRow::Load,
+            QuickRow::More,
             QuickRow::CheckGames
         ]
     );
@@ -290,6 +293,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
         &QuickRow::NETWORK[..],
         &QuickRow::ROMM[..],
         &QuickRow::PLAY[..],
+        &QuickRow::MORE[..],
         &QuickRow::SETTINGS[..],
         &QuickRow::PLAY_SCREEN[..],
         &QuickRow::SCREEN_GBA[..],
@@ -477,18 +481,26 @@ fn the_in_game_pages_hold_their_rows_in_order() {
         QuickRow::PLAY,
         [
             QuickRow::Resume,
-            QuickRow::Disc,
+            QuickRow::Save,
+            QuickRow::Load,
+            QuickRow::More,
+            QuickRow::ExitGame
+        ]
+    );
+    assert_eq!(
+        QuickRow::MORE,
+        [
             QuickRow::UndoSave,
             QuickRow::UndoLoad,
             QuickRow::UndoReset,
             QuickRow::States,
-            QuickRow::Screenshots,
-            QuickRow::Guide,
-            QuickRow::Cheats,
-            QuickRow::Achievements,
             QuickRow::Finished,
             QuickRow::Settings,
-            QuickRow::ExitGame
+            QuickRow::Guide,
+            QuickRow::Cheats,
+            QuickRow::Disc,
+            QuickRow::Screenshots,
+            QuickRow::Achievements
         ]
     );
     assert_eq!(
@@ -523,6 +535,9 @@ fn the_in_game_pages_hold_their_rows_in_order() {
     for row in QuickRow::PLAY {
         assert_eq!(row.parent_in_game(), None, "{row:?}");
     }
+    for row in QuickRow::MORE {
+        assert_eq!(row.parent_in_game(), Some(QuickRow::More), "{row:?}");
+    }
 }
 
 #[test]
@@ -555,7 +570,10 @@ fn in_game_rows_read_as_the_menu_shows_them() {
         (QuickRow::Resume, "Resume"),
         (QuickRow::States, "States"),
         (QuickRow::Settings, "Settings"),
-        (QuickRow::ExitGame, "Exit Game"),
+        (QuickRow::Save, "Save"),
+        (QuickRow::Load, "Load"),
+        (QuickRow::More, "More"),
+        (QuickRow::ExitGame, "Eject"),
         (QuickRow::PlayScreen, "Screen"),
         (QuickRow::PlayGameplay, "Gameplay"),
         (QuickRow::Shader, "Shader"),
@@ -567,7 +585,7 @@ fn in_game_rows_read_as_the_menu_shows_them() {
     for (row, label) in labels {
         assert_eq!(row.label(), label);
     }
-    for row in QuickRow::PLAY.into_iter().chain(QuickRow::SETTINGS) {
+    for row in QuickRow::PLAY.into_iter().chain(QuickRow::MORE).chain(QuickRow::SETTINGS) {
         assert!(row.centred(), "{row:?}");
     }
     for row in QuickRow::PLAY_SCREEN {
