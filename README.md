@@ -414,7 +414,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Sort games by status.** To Try, Playing and On Hold, on top of Finished.<br>*Already there:* every game can get a status, from the shelf or while playing. *Still to do:* a shelf for each status.
+- 🔨 **Sort games by status.** To Try, Playing and On Hold, on top of Finished.<br>*Already there:* every game can get a status, from the shelf or while playing, and each status has its own shelf. *Still to do:* taking the statuses along in the moving bag.
 - 📝 **Make your own collections.** Mix games from several consoles, choose their order and a cover.
 - 📝 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
