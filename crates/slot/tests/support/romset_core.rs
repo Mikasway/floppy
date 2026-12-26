@@ -1,7 +1,7 @@
 //! A libretro core that keeps its save as FinalBurn Neo does: read from `fbneo/<set>.fs` once the
 //! game is in, written there as it is reset and as it closes. Built by `romset_saves.rs`.
 //! The first byte of a save counts the times it was written. The first byte of the ROM says how
-//! that goes: 2 for the older format, cut; 3 for a folder with no room left.
+//! that goes: 2 for the older format, cut; 3 for a folder with no room left; 4 for nothing written.
 #![allow(clippy::missing_safety_doc)]
 
 use std::ffi::{c_char, c_void, CStr};
@@ -42,6 +42,7 @@ fn write() {
         2 => std::fs::write(&path, b"FB1 FS1 \0\0\0\0half"),
         3 => std::fs::create_dir(path.parent().unwrap().with_file_name("room"))
             .and_then(|()| std::fs::write(&path, &nvram[..32])),
+        4 => Ok(()),
         _ => std::fs::write(&path, *nvram),
     };
 }

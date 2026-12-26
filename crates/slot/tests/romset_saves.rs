@@ -322,6 +322,20 @@ fn a_save_the_core_could_not_write_whole_never_reaches_the_card() {
     }
 }
 
+/// Its file still holds what the card gave: that is no save of this game.
+#[test]
+fn a_core_that_wrote_nothing_has_nothing_written() {
+    let c = Console::new();
+    c.put("Games/NEOGEO/kof98.zip", &[4; 0x200]);
+    c.put(NAME, &save(5));
+    let mut s = c.playing();
+    c.put(NAME, &save(8));
+    reset(&s);
+    out(&mut s);
+    assert_eq!(c.on_card(), Some(save(8)));
+    assert!(c.copies().is_empty());
+}
+
 /// The game started without it: what it makes instead is not the player's save.
 #[test]
 fn a_save_that_does_not_read_is_not_written_over() {
@@ -428,6 +442,26 @@ fn a_save_that_came_meanwhile_wins_and_the_held_one_is_kept_aside() {
     assert_eq!(held.romset("kof98", &card), None);
     assert_eq!(c.on_card(), Some(save(8)));
     assert_eq!(c.copies(), [vec![0; 64]]);
+}
+
+/// The same at the next start: the player is told which game was left with another save.
+#[test]
+fn a_kept_save_that_gives_way_at_the_next_start_is_said_by_its_name() {
+    let c = Console::new();
+    slot::root::ensure(c.root());
+    c.put(NAME, &save(1));
+    let (held, card) = c.held();
+    held.saw_romset("kof98", Some(&save(1)));
+    c.block("Saves");
+    held.write_closed(c.job(Some(save(7)), Resume::Keep), &card);
+    drop(held);
+    c.unblock("Saves");
+    c.put(NAME, &save(8));
+    let (held, card) = c.held();
+    held.retry(&card);
+    assert_eq!(c.on_card(), Some(save(8)));
+    assert_eq!(c.copies(), [save(7)]);
+    assert_eq!(held.missing().unwrap().file.as_deref(), Some("kof98.fs"));
 }
 
 /// Another console put one there during the game: the game's goes on, that one is kept.
