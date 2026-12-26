@@ -1,5 +1,4 @@
-//! The cores that write their saves on the card by themselves (Neo Geo, Famicom disks, DS on
-//! melonDS), and a card that refuses: said once before the game, and again once the core is closed.
+//! The cores that write their saves on the card by themselves (Neo Geo, DS on melonDS), and a card that refuses: said once before the game, and again once the core is closed.
 mod common;
 
 use std::io::{Error, ErrorKind, Result};
@@ -26,21 +25,12 @@ struct Own {
     whole: fn(u8) -> Vec<u8>,
 }
 
-/// As Nestopia writes it: a UPS patch that sums itself up. A later one may be shorter.
-fn disk(n: u8) -> Vec<u8> {
-    let mut out = b"UPS1".to_vec();
-    out.extend(vec![n; 60 - usize::from(n)]);
-    out.extend(crc32fast::hash(&out).to_le_bytes());
-    out
-}
-
 fn plain(n: u8) -> Vec<u8> {
     vec![n; 512]
 }
 
 const OWN: &[Own] = &[
     Own { stem: "Slug", save: "Saves/NEOGEO/Slug.nv", whole: plain },
-    Own { stem: "Zelda", save: "Saves/Zelda.sav", whole: disk },
     #[cfg(feature = "nds")]
     Own { stem: "Mario", save: "Saves/NDS/Mario.sav", whole: plain },
 ];
@@ -209,7 +199,6 @@ fn a_full_card_keeps_them_out_once() {
 #[test]
 fn a_game_whose_save_slot_writes_goes_in_on_a_full_card() {
     let card = Card::new();
-    write_selected_core(card.root.path(), Platform::Nes, "Zelda", Core::Fceumm).unwrap();
     #[cfg(feature = "nds")]
     write_selected_core(card.root.path(), Platform::Nds, "Mario", Core::Dsperate).unwrap();
     for stem in ["Metroid", "kof98", "Zelda", #[cfg(feature = "nds")] "Mario"] {
@@ -217,6 +206,10 @@ fn a_game_whose_save_slot_writes_goes_in_on_a_full_card() {
         at(&mut a, stem);
         assert_eq!(asked(&mut a), None, "{stem}");
     }
+    write_selected_core(card.root.path(), Platform::Nes, "Zelda", Core::Fceumm).unwrap();
+    let mut a = card.boot(0);
+    at(&mut a, "Zelda");
+    assert_eq!(asked(&mut a), None, "a disk on the other core");
 }
 
 #[test]
@@ -235,8 +228,8 @@ fn a_save_left_empty_or_cut_is_said() {
                         put(card.root.path(), own.save, &(own.whole)(2)[..left]);
                     });
                 });
-                // Nothing tells how long the first save of the others should be.
-                let unknown = !had && left > 0 && own.stem != "Zelda";
+                // Nothing tells how long a first save should be.
+                let unknown = !had && left > 0;
                 let want = if unknown { None } else { is(own.stem, cause) };
                 assert_eq!(said(&a), want, "{} had {had}, left {left}", own.stem);
             }
@@ -274,9 +267,6 @@ fn a_save_damaged_before_is_not_said_again() {
         let a = card.played(own.stem, None, || {});
         assert_eq!(said(&a), None, "{}", own.stem);
     }
-    let bytes = disk(1);
-    put(card.root.path(), "Saves/Zelda.sav", &bytes[..bytes.len() / 2]);
-    assert_eq!(said(&card.played("Zelda", None, || {})), None);
 }
 
 #[test]

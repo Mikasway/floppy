@@ -183,7 +183,7 @@ impl OutsideSaves {
     /// taken all the room there was: a full card takes nothing more now.
     fn refused(&self, root: &Path, game: &Watched) -> Option<&'static str> {
         let now = kept(root, game.writer, &game.stem);
-        let damage = damage(game.writer, &game.before, &now).or_else(|| left_empty(root, game));
+        let damage = damage(&game.before, &now).or_else(|| left_empty(root, game));
         if let Some(damage) = damage {
             eprintln!("slot: {}: a save was left damaged: {damage:?}", game.stem);
         }

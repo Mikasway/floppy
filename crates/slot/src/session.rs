@@ -15,11 +15,12 @@ use crate::app::{App, Phase};
 use crate::audio::{opened_sink, AudioSink, Ring, Sfx};
 use crate::core::{open_core, Opened};
 use crate::emu::{CoreState, EmuHandle, Speed};
+use crate::core_file::CoreFile;
+use crate::core_save::{CoreSave, Saved};
 use crate::frames::FrameRef;
 use crate::input::Pad;
 use crate::persist;
 use crate::prefetch::Prefetch;
-use crate::romset_save::{RomsetSave, Saved};
 use crate::print_scene::Cue;
 use crate::save_backup::daily::DayCopy;
 use crate::save_shelter::Place;
@@ -28,8 +29,8 @@ pub struct Session {
     root: PathBuf,
     app: App,
     emu: Option<EmuHandle>,
-    /// The romset that core has, and what it saves by itself.
-    romset: Option<(String, Arc<Saved>)>,
+    /// The game of that core when it saves by itself, and what it did.
+    own_save: Option<(CoreFile, String, Arc<Saved>)>,
     launches: u64,
     opening: Option<Opening>,
     sink: Box<dyn AudioSink>,
@@ -69,7 +70,7 @@ impl Session {
             app,
             root,
             emu: None,
-            romset: None,
+            own_save: None,
             launches: 0,
             opening: None,
             sink,
@@ -398,7 +399,7 @@ impl Session {
                 None => eprintln!("slot: link: a transport arrived with no core to run it"),
             }
         }
-        if let Some((_, saved)) = self.romset.as_ref().filter(|(_, saved)| saved.is_fresh()) {
+        if let Some((_, _, saved)) = self.own_save.as_ref().filter(|own| own.2.is_fresh()) {
             if self.app.save_soon() {
                 saved.seen();
             }
@@ -606,16 +607,17 @@ impl Session {
     /// Closes the core. What it saved as it did goes to the card like any other save.
     fn drop_core(&mut self) {
         self.emu = None;
-        let left = self.romset.take().and_then(|(stem, saved)| Some((stem, saved.left()?)));
-        if let Some((stem, sav)) = left {
-            self.app.romset_left(stem, sav);
+        let left = self.own_save.take();
+        let left = left.and_then(|(file, stem, saved)| Some((file, stem, saved.left()?)));
+        if let Some((file, stem, sav)) = left {
+            self.app.core_save_left(file, stem, sav);
         }
     }
 
     /// Before slot stops or the console goes off, for a core that saves as it closes. One that
     /// hangs must not keep the console on: it is left where it is.
-    pub fn close_romset(&mut self) {
-        if self.romset.is_none() {
+    pub fn close_core_save(&mut self) {
+        if self.own_save.is_none() {
             return;
         }
         match self.emu.as_mut().is_none_or(EmuHandle::close) {
@@ -700,11 +702,8 @@ impl Session {
         // A save the card refused earlier is still newer than the one on it. Not read while a
         // retry is writing it.
         self.app.finish_writes();
-        let held_sav = match core {
-            Core::Fbneo => self.app.held_romset(&stem),
-            _ => self.app.held_sav(platform, &stem),
-        };
-        let from_card = held_sav.is_none();
+        let held_sav = self.app.held_sav(platform, &stem);
+        let held_own = CoreFile::on(core).and_then(|file| self.app.held_core_file(file, &stem));
         let held_resume = self.app.held_resume(platform, core, &stem);
         let outdated = self.app.resume_outdated(platform, core, &stem);
         let chosen = self.app.gb_colors();
@@ -746,10 +745,13 @@ impl Session {
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);
                 launch("core opened");
-                let sav = match held_sav {
-                    Some(sav) => Ok(Some(sav)),
-                    None if core == Core::Fbneo => persist::read_romset(&root, &stem),
-                    None => persist::read_sav(&root, platform, &stem),
+                let file = CoreFile::of(core, &rom);
+                let held = if file.is_some() { held_own } else { held_sav };
+                let from_card = held.is_none();
+                let sav = match (held, file) {
+                    (Some(sav), _) => Ok(Some(sav)),
+                    (None, Some(file)) => persist::read_core_file(&root, file, &stem),
+                    (None, None) => persist::read_sav(&root, platform, &stem),
                 };
                 launch("save read");
                 // Some cores write their saves by themselves, from the moment they have the game.
@@ -764,6 +766,7 @@ impl Session {
                     platform,
                     player,
                     palette_live: palette.is_some(),
+                    file,
                     sav,
                     from_card,
                     resume,
@@ -794,7 +797,7 @@ impl Session {
         };
         // Dropped before the core has the game: some write their saves by themselves.
         if let Err(e) = self.app.held_saves().card_in() {
-            self.app.sav_read(Err(e));
+            self.app.sav_read(loaded.file, Err(e));
             return true;
         }
         if self.app.core() == Core::Fbneo && !loaded.opened.named {
@@ -805,9 +808,9 @@ impl Session {
         self.app.set_named_core(loaded.opened.named);
         let ring = self.sink.ring();
         if let (true, Ok(sav)) = (loaded.from_card, &loaded.sav) {
-            self.app.saw_save(sav.as_deref());
+            self.app.saw_save(loaded.file, sav.as_deref());
         }
-        let sav = self.app.sav_read(loaded.sav);
+        let sav = self.app.sav_read(loaded.file, loaded.sav);
         let resume = self.app.resume_read(loaded.resume);
         let (sav_unread, resume_unread) = (sav.is_none(), resume.is_none());
         let (core, rom, sav, resume) = (
@@ -817,14 +820,15 @@ impl Session {
             resume.flatten(),
         );
         let named = loaded.opened.named;
-        let core: Box<dyn slot_retro::RetroCore> = match self.app.core() {
-            Core::Fbneo => {
+        let core: Box<dyn slot_retro::RetroCore> = match loaded.file {
+            Some(file) => {
                 let saved = Arc::new(Saved::default());
                 // Started without a save that is there but does not read: none is written over it.
-                self.romset = (!sav_unread).then(|| (loaded.cart.stem.clone(), saved.clone()));
-                Box::new(RomsetSave::new(core, crate::romset_save::dir(), sav.clone(), saved))
+                let own = || (file, loaded.cart.stem.clone(), saved.clone());
+                self.own_save = (!sav_unread).then(own);
+                Box::new(CoreSave::new(core, file, crate::core_save::dir(), sav.clone(), saved))
             }
-            _ => core,
+            None => core,
         };
         let ach = self.app.achievements();
         let core = ach.wrap(core, &loaded.cart, named, loaded.player);
@@ -891,6 +895,8 @@ struct Loaded {
     platform: Platform,
     player: Option<u8>,
     palette_live: bool,
+    /// The one its core keeps by itself, if it does.
+    file: Option<CoreFile>,
     sav: std::io::Result<Option<Vec<u8>>>,
     /// Not one the card has yet to take.
     from_card: bool,

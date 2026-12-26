@@ -11,6 +11,7 @@ use common::tmp_root_with_carts;
 use slot::app::Phase;
 use slot::audio::StubSink;
 use slot::card_log::CardWrites;
+use slot::core_file::CoreFile::Romset;
 use slot::held_saves::{HeldSaves, Job, Resume};
 use slot::persist::{self, Snapshot};
 use slot::save_shelter::Place;
@@ -433,13 +434,13 @@ fn a_save_that_came_meanwhile_wins_and_the_held_one_is_kept_aside() {
     slot::root::ensure(c.root());
     c.put(NAME, &save(1));
     let (held, card) = c.held();
-    held.saw_romset("kof98", Some(&save(1)));
+    held.saw_core_file(Romset, "kof98", Some(&save(1)));
     // It can be read, and not written: the copy a blank one wants has no room.
     std::fs::write(c.root().join("Backups"), b"").unwrap();
-    assert!(!held.write_closed(c.job(Some(vec![0; 64]), Resume::Keep), &card).ok);
+    assert!(!held.write_closed(Romset, c.job(Some(vec![0; 64]), Resume::Keep), &card).ok);
     std::fs::remove_file(c.root().join("Backups")).unwrap();
     c.put(NAME, &save(8));
-    assert_eq!(held.romset("kof98", &card), None);
+    assert_eq!(held.core_file(Romset, "kof98", &card), None);
     assert_eq!(c.on_card(), Some(save(8)));
     assert_eq!(c.copies(), [vec![0; 64]]);
 }
@@ -451,9 +452,9 @@ fn a_kept_save_that_gives_way_at_the_next_start_is_said_by_its_name() {
     slot::root::ensure(c.root());
     c.put(NAME, &save(1));
     let (held, card) = c.held();
-    held.saw_romset("kof98", Some(&save(1)));
+    held.saw_core_file(Romset, "kof98", Some(&save(1)));
     c.block("Saves");
-    held.write_closed(c.job(Some(save(7)), Resume::Keep), &card);
+    held.write_closed(Romset, c.job(Some(save(7)), Resume::Keep), &card);
     drop(held);
     c.unblock("Saves");
     c.put(NAME, &save(8));
@@ -501,9 +502,9 @@ fn a_save_lost_with_the_power_is_said() {
     slot::root::ensure(c.root());
     c.put(NAME, &save(1));
     let (held, card) = c.held();
-    held.saw_romset("kof98", Some(&save(1)));
+    held.saw_core_file(Romset, "kof98", Some(&save(1)));
     std::fs::write(c.root().join("Backups"), b"").unwrap();
-    held.write_closed(c.job(Some(vec![0; 17 << 20]), Resume::Keep), &card);
+    held.write_closed(Romset, c.job(Some(vec![0; 17 << 20]), Resume::Keep), &card);
     assert_eq!(held.failing().unwrap(), ("kof98.fs".to_owned(), "don't turn off"));
     assert_eq!(c.sheltered(), ["lost-romset"]);
     drop(held);
@@ -521,14 +522,14 @@ fn a_save_kept_for_another_card_is_copied_under_its_own_name() {
     slot::root::ensure(c.root());
     let (held, card) = c.held();
     c.block("Saves");
-    held.write_closed(c.job(Some(save(7)), Resume::Keep), &card);
+    held.write_closed(Romset, c.job(Some(save(7)), Resume::Keep), &card);
     drop(held);
     let other = tempfile::tempdir().unwrap();
     slot::root::ensure(other.path());
     let (held, card) = <(HeldSaves, CardWrites)>::default();
     held.open_shelter(&c.place(), other.path(), &card);
     assert_eq!(held.missing().unwrap().file.as_deref(), Some("kof98.fs"));
-    assert_eq!(persist::read_romset(other.path(), "kof98").unwrap(), None);
+    assert_eq!(persist::read_core_file(other.path(), Romset, "kof98").unwrap(), None);
     drop(held);
     c.unblock("Saves");
     drop(c.held());

@@ -6,9 +6,6 @@ use std::time::SystemTime;
 
 use slot_store::{Cart, Core, Platform};
 
-/// More than any file read whole here: a disk's changes.
-const READ_MAX: u64 = 4 << 20;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Writer {
     /// PPSSPP, or slot's own core.
@@ -17,8 +14,6 @@ pub enum Writer {
     Port,
     /// Neo Geo cartridges. Only as it closes, played or not.
     Geolith,
-    /// A Famicom disk: what changed on it, as it closes. slot writes its cartridges' saves.
-    Nestopia,
     /// While the game runs, some seconds after it saved.
     #[cfg(feature = "nds")]
     MelonDs,
@@ -27,7 +22,6 @@ pub enum Writer {
 impl Writer {
     /// `None` for a game whose save slot writes. `gb_core` is the one chosen for the Game Boy.
     pub fn of(root: &Path, cart: &Cart, gb_core: Core) -> Option<Writer> {
-        let is = |ext: &str| cart.rom.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext));
         let core = || crate::core::installed(root, cart.core(root, gb_core));
         match cart.platform {
             Platform::Psp => Some(Writer::Psp),
@@ -36,7 +30,6 @@ impl Writer {
                 Core::Geolith => Some(Writer::Geolith),
                 _ => None,
             },
-            Platform::Nes if is("fds") => (core() == Core::Nestopia).then_some(Writer::Nestopia),
             #[cfg(feature = "nds")]
             Platform::Nds => (core() == Core::MelonDs).then_some(Writer::MelonDs),
             _ => None,
@@ -54,7 +47,7 @@ impl Writer {
         match self {
             // No save goes there.
             Writer::Psp => saves.join("PSP/SYSTEM"),
-            Writer::Port | Writer::Nestopia => saves,
+            Writer::Port => saves,
             Writer::Geolith => saves.join(Platform::NeoGeo.dir_name()),
             #[cfg(feature = "nds")]
             Writer::MelonDs => saves.join(Platform::Nds.dir_name()),
@@ -65,7 +58,6 @@ impl Writer {
         match self {
             Writer::Psp | Writer::Port => &[],
             Writer::Geolith => &["nv", "srm", "mcr", "brm"],
-            Writer::Nestopia => &["sav"],
             #[cfg(feature = "nds")]
             Writer::MelonDs => &["sav"],
         }
@@ -78,8 +70,6 @@ pub struct Kept {
     end: &'static str,
     size: u64,
     modified: Option<SystemTime>,
-    /// Not even whole by itself.
-    broken: bool,
 }
 
 /// The files a core has for `stem` now. None for what is not a core.
@@ -88,21 +78,9 @@ pub fn kept(root: &Path, writer: Writer, stem: &str) -> Vec<Kept> {
     let one = |end: &&'static str| {
         let path = dir.join(format!("{stem}.{end}"));
         let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file())?;
-        let broken = meta.len() == 0 || !whole(writer, &path);
-        Some(Kept { end, size: meta.len(), modified: meta.modified().ok(), broken })
+        Some(Kept { end, size: meta.len(), modified: meta.modified().ok() })
     };
     writer.ends().iter().filter_map(one).collect()
-}
-
-/// What its own shape says. What cannot be read, or is of another shape, is not called cut.
-fn whole(writer: Writer, path: &Path) -> bool {
-    if writer != Writer::Nestopia {
-        return true;
-    }
-    match slot_ui::plain_file::read(path, READ_MAX) {
-        Ok(bytes) => crate::patch::ups::is_whole(&bytes),
-        Err(_) => true,
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,18 +89,17 @@ pub enum Damage {
     Cut,
 }
 
-/// What became of the files since `before`. One that was already damaged is not said again.
-pub fn damage(writer: Writer, before: &[Kept], now: &[Kept]) -> Option<Damage> {
+/// What became of the files since `before`. One that was already empty is not said again.
+pub fn damage(before: &[Kept], now: &[Kept]) -> Option<Damage> {
     now.iter().find_map(|file| {
         let old = before.iter().find(|old| old.end == file.end);
-        if old.is_some_and(|old| old.broken) {
+        if old.is_some_and(|old| old.size == 0) {
             return None;
         }
-        // This one writes packed data, whose length changes.
-        let shorter = writer != Writer::Nestopia && old.is_some_and(|old| file.size < old.size);
+        let shorter = old.is_some_and(|old| file.size < old.size);
         match file.size {
             0 => Some(Damage::Empty),
-            _ => (file.broken || shorter).then_some(Damage::Cut),
+            _ => shorter.then_some(Damage::Cut),
         }
     })
 }

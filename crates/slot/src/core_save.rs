@@ -1,7 +1,8 @@
-//! FinalBurn Neo keeps a romset's save in a file of its own, `fbneo/<set>.fs`, that it writes as
-//! the game is reset and as it closes, and only then. The file is in the console's memory, never
-//! on the card: slot puts the card's there before the core has the game, and writes on the card
-//! what the core made of it, as it does any other save.
+//! Two cores keep a game's save in a file of their own ([`CoreFile`]) and write it by themselves:
+//! FinalBurn Neo as the game is reset and as it closes, Nestopia for a disk as it closes, and only
+//! then. The file is in the console's memory, never on the card: slot puts the card's there before
+//! the core has the game, and writes on the card what the core made of it, as it does any other
+//! save.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use slot_retro::{AvInfo, ButtonMask, CoreError, Link, RetroCore, Rumble};
+
+use crate::core_file::CoreFile;
 
 /// The folder of saves the core is opened with.
 pub fn dir() -> PathBuf {
@@ -40,13 +43,14 @@ impl Saved {
     }
 }
 
-pub struct RomsetSave {
+pub struct CoreSave {
     // Dropped in this order: the core writes as it closes, then its file is read.
     core: Box<dyn RetroCore>,
     file: SaveFile,
 }
 
 struct SaveFile {
+    file: CoreFile,
     dir: PathBuf,
     path: PathBuf,
     /// What the file held when it was last looked at.
@@ -56,22 +60,27 @@ struct SaveFile {
     saved: Arc<Saved>,
 }
 
-impl RomsetSave {
+impl CoreSave {
     /// `core` was opened with `dir` as the folder of its saves. `given` is the save to start from.
-    pub fn new(core: Box<dyn RetroCore>, dir: PathBuf, given: Option<Vec<u8>>, saved: Arc<Saved>) -> Self {
+    pub fn new(
+        core: Box<dyn RetroCore>,
+        file: CoreFile,
+        dir: PathBuf,
+        given: Option<Vec<u8>>,
+        saved: Arc<Saved>,
+    ) -> Self {
         let known = given.unwrap_or_default();
-        let file = SaveFile { dir, path: PathBuf::new(), known, live: None, saved };
-        RomsetSave { core, file }
+        let file = SaveFile { file, dir, path: PathBuf::new(), known, live: None, saved };
+        CoreSave { core, file }
     }
 }
 
 impl SaveFile {
     fn put(&mut self, rom: &Path) -> std::io::Result<()> {
         self.clear()?;
-        let dir = self.dir.join("fbneo");
-        std::fs::create_dir_all(&dir)?;
         let stem = rom.file_stem().unwrap_or_default().to_string_lossy();
-        self.path = dir.join(format!("{stem}.fs"));
+        self.path = self.dir.join(self.file.in_saves(&stem));
+        std::fs::create_dir_all(self.path.parent().unwrap_or(&self.dir))?;
         match self.known.is_empty() {
             true => Ok(()),
             // Half of it left there would pass for one the core wrote.
@@ -95,22 +104,23 @@ impl SaveFile {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == ErrorKind::NotFound => return None,
             Err(e) => {
-                eprintln!("slot: the romset's save does not read: {e}");
+                eprintln!("slot: the core's save does not read: {e}");
                 return None;
             }
         };
         if bytes == self.known {
             return None;
         }
-        if bytes.is_empty() || !is_whole(&bytes) || !self.has_room() {
-            eprintln!("slot: the romset's save is cut at {} bytes, not taken", bytes.len());
+        let room = || self.file.sums_itself() || self.has_room();
+        if bytes.is_empty() || !self.file.is_whole(&bytes) || !room() {
+            eprintln!("slot: the core's save is cut at {} bytes, not taken", bytes.len());
             return None;
         }
         self.known = bytes.clone();
         Some(bytes)
     }
 
-    /// The core's newer format says nothing of its length. A write cut for want of room has taken
+    /// FinalBurn Neo's newer format says nothing of its length. A write cut for want of room has taken
     /// all there was.
     fn has_room(&self) -> bool {
         let room = self.dir.join("room");
@@ -131,18 +141,7 @@ impl Drop for SaveFile {
     }
 }
 
-/// The core's older format: `FB1 `, `FS1 `, how much follows, then that much. The length is
-/// written last: a write that stopped leaves it at zero. The newer one has no such words.
-fn is_whole(bytes: &[u8]) -> bool {
-    let head = &bytes[..bytes.len().min(8)];
-    if !b"FB1 FS1 ".starts_with(head) {
-        return true;
-    }
-    let size = bytes.get(8..12).map(|n| u32::from_le_bytes([n[0], n[1], n[2], n[3]]));
-    size.is_some_and(|size| size > 0 && (bytes.len() - 12) as u64 >= u64::from(size))
-}
-
-impl RetroCore for RomsetSave {
+impl RetroCore for CoreSave {
     /// Fails without its save in place: the game would start a new one over it.
     fn load(&mut self, rom: &Path) -> Result<(), CoreError> {
         self.file.put(rom)?;

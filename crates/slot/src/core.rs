@@ -182,10 +182,11 @@ fn open_named(
         Core::MelonDs => root::saves_dir(root).join(Platform::Nds.dir_name()),
         _ => saves,
     };
-    // FinalBurn Neo has its own file there, off the card: see [`crate::romset_save`].
-    let saves = match core {
-        Core::Fbneo => crate::romset_save::dir(),
-        _ => saves,
+    // The one file these two write goes there, off the card: see [`crate::core_save`]. Nestopia
+    // has none for a cartridge.
+    let saves = match crate::core_file::CoreFile::on(core) {
+        Some(_) => crate::core_save::dir(),
+        None => saves,
     };
     let neo_options = neo_geo_options(core, &bios);
     let options = match neo_options.is_empty() {
