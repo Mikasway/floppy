@@ -118,6 +118,7 @@ impl Api for Fake {
         Ok(RomInfo {
             platform_slug: "gb".into(),
             fs_name: format!("Game{id}.gb"),
+            size: None,
             files: Vec::new(),
         })
     }
