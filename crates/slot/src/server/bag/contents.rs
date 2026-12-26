@@ -24,11 +24,14 @@ pub const LISTS: [&str; 3] = [
     "Config/finished.txt",
     "Config/recents.txt",
 ];
+/// What was played, joined too: by the time and the date of each game.
+pub const PLAYED: &str = "Config/played.txt";
 /// Every file a bag holds beside the saves.
-pub const CONFIG_FILES: [&str; 15] = [
+pub const CONFIG_FILES: [&str; 16] = [
     LISTS[0],
     LISTS[1],
     LISTS[2],
+    PLAYED,
     STATE,
     VISIBILITY,
     "Config/series.txt",
@@ -87,7 +90,7 @@ fn short_name(saves: &str) -> bool {
 /// Whether a file of `Config` is the text it should be. A list may be in ANSI, as a PC saves it:
 /// what reads the lists of a card takes both.
 pub fn text(path: &str, bytes: &[u8]) -> bool {
-    std::str::from_utf8(bytes).is_ok() || (LISTS.contains(&path) && ansi(bytes))
+    std::str::from_utf8(bytes).is_ok() || ((LISTS.contains(&path) || path == PLAYED) && ansi(bytes))
 }
 
 /// Whether what is not UTF-8 is a list in ANSI, and not one in UTF-16 or a damaged one: no game
