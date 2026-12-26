@@ -9,7 +9,7 @@ use slot_retro::LinkChannel;
 use slot_store::{
     format_stamp, parse_stamp, read_slot_state, scan, write_slot_state, BatteryDisplay, BezelPick,
     Language,
-    Blending, Cart, Core, GbColors, KidMode, Platform, Recent, Scale, Shader,
+    Arrivals, Blending, Cart, Core, GbColors, KidMode, Platform, Recent, Scale, Shader,
     ShelfMode, ShelfSort, ShotDir, ShotEntry, SlotState, StateEntry, StateRing, Stretch, WallpaperPick,
     WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS, RING_MAX,
     SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
@@ -979,6 +979,7 @@ pub struct App {
     woke_on_press: bool,
     autosave_at: Millis,
     habits: crate::habits::Habits,
+    arrivals: Arrivals,
     habits_at: Millis,
     resume_at: Millis,
     loading: Option<LoadingMark>,
@@ -1586,6 +1587,7 @@ impl App {
             woke_on_press: false,
             autosave_at: AUTOSAVE_MS,
             habits: crate::habits::Habits::default(),
+            arrivals: Arrivals::default(),
             habits_at: AUTOSAVE_MS,
             resume_at: RESUME_MS,
             loading: None,
@@ -1630,11 +1632,14 @@ impl App {
         let carts = scan(root).unwrap_or_default();
         retain_headers(&carts);
         let mut carts = crate::patch::shelf::with_patches(root, carts);
+        // A hidden game is on the card all the same: shown again, it is not new.
+        let arrivals = Arrivals::note(root, &carts, slot_store::play_date(system_secs()));
         crate::boot_time::mark("scan");
         let visibility = slot_store::Visibility::load(root);
         let card_has_games = !carts.is_empty();
         carts.retain(|cart| !crate::patch::shelf::hidden(&visibility, cart));
         let mut app = App::new(carts);
+        app.arrivals = arrivals;
         app.card_has_games = card_has_games;
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
@@ -3040,6 +3045,7 @@ impl App {
                 ShelfSort::Name => QuickValue::Name,
                 ShelfSort::LastPlayed => QuickValue::LastPlayed,
                 ShelfSort::PlayTime => QuickValue::PlayTime,
+                ShelfSort::Added => QuickValue::RecentlyAdded,
             }),
             QuickRow::KidMode => Some(match self.state.kid_mode {
                 KidMode::Off => QuickValue::Off,
@@ -3614,7 +3620,7 @@ impl App {
 
     /// The order the player chose, for a shelf that follows it.
     fn restock_in_order(&mut self, at: usize, carts: Vec<Cart>) {
-        let (order, played) = slot_store::order(&carts, self.state.shelf_sort, &self.habits.log());
+        let (order, played) = slot_store::order(&carts, self.state.shelf_sort, &self.habits.log(), &self.arrivals);
         self.restock(at, order.into_iter().map(|i| carts[i].clone()).collect());
         self.shelves[at].1.group_played(played);
     }
@@ -3631,7 +3637,7 @@ impl App {
             if !rack.follows_habits() {
                 continue;
             }
-            let (order, played) = slot_store::order(&shelf.carts, sort, &log);
+            let (order, played) = slot_store::order(&shelf.carts, sort, &log, &self.arrivals);
             if let Some(seat) = back.as_mut().filter(|seat| seat.shelf == at) {
                 seat.index = order.iter().position(|&from| from == seat.index).unwrap_or(0);
             }
@@ -4635,19 +4641,25 @@ impl App {
         shelf.carts.get(shelf.index).map(slot_ui::label_text)
     }
 
-    /// Why the selected game is where it is, on a shelf that follows what was played.
+    /// Why the selected game is where it is, on a shelf Sort By puts in order.
     pub fn reason_text(&self) -> Option<String> {
         let (rack, shelf) = &self.shelves[self.shelf_at];
         if self.state.shelf_sort == ShelfSort::Name || !rack.follows_habits() {
             return None;
         }
         let cart = shelf.carts.get(shelf.index)?;
-        let log = self.habits.of(cart.platform, &cart.stem);
-        if log.unread() {
+        let local = |utc: u64| (utc > 0).then(|| self.state.zone.local(utc as i64));
+        let (unread, habit) = if self.state.shelf_sort == ShelfSort::Added {
+            let came = self.arrivals.of(cart.platform, &cart.stem).and_then(|a| a.at);
+            (self.arrivals.unread(), came.map(|at| Habit { secs: 0, at: local(at) }))
+        } else {
+            let log = self.habits.of(cart.platform, &cart.stem);
+            let played = log.games().first().map(|p| Habit { secs: p.secs, at: local(p.at) });
+            (log.unread(), played)
+        };
+        if unread {
             return None;
         }
-        let local = |utc: u64| (utc > 0).then(|| self.state.zone.local(utc as i64));
-        let habit = log.games().first().map(|p| Habit { secs: p.secs, at: local(p.at) });
         habit_line(self.state.shelf_sort, habit, local(slot_store::play_date(self.utc_secs())))
     }
 
@@ -14814,6 +14826,7 @@ impl App {
         self.card_has_games = !carts.is_empty();
         if let Some(root) = self.root() {
             carts = crate::patch::shelf::with_patches(root, carts);
+            self.arrivals = Arrivals::note(root, &carts, slot_store::play_date(self.utc_secs()));
         }
         if !self.editing_visibility {
             carts.retain(|cart| !crate::patch::shelf::hidden(&self.visibility, cart));
@@ -14839,7 +14852,7 @@ impl App {
             let Some(at) = self.rack_at(rack) else {
                 continue;
             };
-            let (order, played) = slot_store::order(&fresh.carts, self.state.shelf_sort, &log);
+            let (order, played) = slot_store::order(&fresh.carts, self.state.shelf_sort, &log, &self.arrivals);
             let shelf = &mut self.shelves[at].1;
             let old = shelf.restock(order.into_iter().map(|i| fresh.carts[i].clone()).collect());
             shelf.group_played(played);

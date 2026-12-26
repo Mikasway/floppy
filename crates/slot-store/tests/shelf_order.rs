@@ -2,7 +2,7 @@ mod common;
 
 use common::tmp_root;
 use slot_store::{
-    order, read_slot_state, write_slot_state, Cart, PlayLog, Platform, Recent, ShelfSort, SlotState, Turn,
+    order, read_slot_state, write_slot_state, Arrivals, Cart, PlayLog, Platform, Recent, ShelfSort, SlotState, Turn,
 };
 
 fn cart(platform: Platform, stem: &str) -> Cart {
@@ -29,7 +29,7 @@ fn log(turns: &[(&str, u64, u64)]) -> PlayLog {
 
 fn sorted(stems: &[&str], sort: ShelfSort, log: &PlayLog) -> (Vec<String>, usize) {
     let carts: Vec<Cart> = stems.iter().map(|s| cart(Platform::Gba, s)).collect();
-    let (order, played) = order(&carts, sort, log);
+    let (order, played) = order(&carts, sort, log, &Arrivals::default());
     (order.into_iter().map(|i| carts[i].stem.clone()).collect(), played)
 }
 
@@ -69,8 +69,20 @@ fn the_longest_played_comes_first_and_a_tie_goes_by_name() {
 #[test]
 fn a_game_of_another_console_takes_nothing_from_its_namesake() {
     let carts = [cart(Platform::Snes, "Aladdin"), cart(Platform::Gba, "Aladdin")];
-    let (order, played) = order(&carts, ShelfSort::LastPlayed, &log(&[("Aladdin", 5, 1)]));
+    let (order, played) = order(&carts, ShelfSort::LastPlayed, &log(&[("Aladdin", 5, 1)]), &Arrivals::default());
     assert_eq!((order, played), (vec![1, 0], 1));
+}
+
+#[test]
+fn the_last_to_come_goes_first_and_those_already_there_by_name() {
+    let d = tmp_root();
+    let lines = "0 gba/Fusion\n1766700000 gba/metroid\ngba/Zelda\ngba/Advance Wars\ngba/1943\n";
+    std::fs::write(d.path().join("Config/added.txt"), lines).unwrap();
+    let carts: Vec<Cart> = GAMES.iter().map(|s| cart(Platform::Gba, s)).collect();
+    let added = Arrivals::note(d.path(), &carts, 5);
+    let (order, new) = order(&carts, ShelfSort::Added, &log(&[("Zelda", 5, 1)]), &added);
+    let got: Vec<&str> = order.into_iter().map(|i| carts[i].stem.as_str()).collect();
+    assert_eq!((got, new), (vec!["Fusion", "metroid", "1943", "Advance Wars", "Zelda"], 2));
 }
 
 #[test]
@@ -84,13 +96,13 @@ fn the_choice_survives_a_restart_and_by_name_is_not_written() {
         assert_eq!(read_slot_state(d.path()).shelf_sort, sort);
         assert_eq!(text().contains("shelf_sort"), sort != ShelfSort::Name);
     }
-    std::fs::write(d.path().join("Config/slot.state"), text().replace("=time", "=sideways")).unwrap();
+    std::fs::write(d.path().join("Config/slot.state"), text().replace("=added", "=sideways")).unwrap();
     assert_eq!(read_slot_state(d.path()).shelf_sort, ShelfSort::Name);
 }
 
 #[test]
-fn left_and_right_go_round_the_three() {
-    for (from, to) in [(0, 1), (1, 2), (2, 0)].map(|(a, b)| (ShelfSort::ALL[a], ShelfSort::ALL[b])) {
+fn left_and_right_go_round_the_four() {
+    for (from, to) in [(0, 1), (1, 2), (2, 3), (3, 0)].map(|(a, b)| (ShelfSort::ALL[a], ShelfSort::ALL[b])) {
         assert_eq!((from.step(true), to.step(false)), (to, from));
     }
 }
