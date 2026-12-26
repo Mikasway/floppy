@@ -22,8 +22,20 @@ pub fn exclusive() -> MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Copies `path` (from the root of the card) to `<under>/<date>/<path>`. Nothing to copy is fine.
-pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
+/// `file` from the root of the card, as saves are named.
+pub(crate) fn from_root(root: &Path, file: &Path) -> Option<String> {
+    let names: Option<Vec<&str>> = file
+        .strip_prefix(root)
+        .ok()?
+        .iter()
+        .map(|n| n.to_str())
+        .collect();
+    Some(names?.join("/"))
+}
+
+/// Copies `path` (from the root of the card) to `<under>/<date>/<path>`, and says where that is.
+/// Nothing to copy is fine.
+pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<Option<PathBuf>> {
     let from = root.join(path);
     match std::fs::metadata(&from) {
         Ok(_) => {
@@ -31,9 +43,10 @@ pub fn keep(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
             let card = slot_store::FsWatch::open(root)?;
             let to = place(root, under, path)?;
             slot_store::atomic_copy(&from, &to)?;
-            or_undone(card.written(), || std::fs::remove_file(&to))
+            or_undone(card.written(), || std::fs::remove_file(&to))?;
+            Ok(Some(to))
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -48,7 +61,7 @@ pub fn keep_once(root: &Path, under: &str, path: &str) -> std::io::Result<()> {
     match already(&there, same) {
         Already::Newest => Ok(()),
         Already::Movable(copy) => make_newest(root, under, path, copy),
-        Already::No => keep(root, under, path),
+        Already::No => keep(root, under, path).map(|_| ()),
     }
 }
 

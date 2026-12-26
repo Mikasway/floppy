@@ -1697,6 +1697,30 @@ msgstr ""
 msgid "in Backups/saves"
 msgstr ""
 
+msgid "Which save to play?"
+msgstr ""
+
+msgid "This console"
+msgstr ""
+
+msgid "Other console"
+msgstr ""
+
+msgid "Date unknown"
+msgstr ""
+
+msgid "Unknown PSP game"
+msgstr ""
+
+msgid "The other one is kept."
+msgstr ""
+
+msgid "Play"
+msgstr ""
+
+msgid "Save not changed"
+msgstr ""
+
 msgid "Check Games"
 msgstr ""
 

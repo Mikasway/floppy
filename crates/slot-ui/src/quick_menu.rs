@@ -1764,11 +1764,19 @@ pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
 
 /// A value the player typed (an account's name): drawn as it is, never translated.
 pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
+    quick_name_face_at(name, MENU_PX, row_ink(lit))
+}
+
+/// [`quick_name_face`] in another size and ink. The pixel style has the one size.
+pub(crate) fn quick_name_face_at(name: &str, px: f32, colour: [u8; 3]) -> UndoFace {
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
-    let layout = value_layout(font, name, true);
-    quick_layout_face(font, &layout, row_ink(lit))
+    let layout = match text::pixel() {
+        true => value_layout(font, name, true),
+        false => text::fit_verbatim(font, name, OUT_W as f32, 1, px, px),
+    };
+    quick_layout_face(font, &layout, colour)
 }
 
 pub(crate) const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
