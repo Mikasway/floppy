@@ -1145,6 +1145,11 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
         ("no note yet", 2, with_notes(look, "", 0)),
         ("a note", 2, with_notes(look, "Coffre : 4512\n", 1)),
         ("a note too long to change", 1, with_notes(look, &"W".repeat(81), 1)),
+        ("the notes from the shelf", 2, on_shelf(look, |a| {
+            open_at(a, &[Q::System, Q::GameNotes]);
+            press(a, Btn::A);
+            assert!(a.note_view().is_some());
+        })),
         ("a deleted state", 2, {
             let (d, mut a) = seated(look);
             let states = StateRing::new(d.path(), Platform::Gba, Core::Gpsp, "Emerald");

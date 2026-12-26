@@ -55,7 +55,7 @@ Pick More → Notes in the in-game menu to write down a code or what to do next.
 
 Notes are plain text in `Notes/<system>/<game>.txt`, one note per line, newest first. You can write them on a computer too, up to 64 KB. A line longer than 80 characters shows on the console, but you can only change it on the computer.
 
-PSP games and ports have no Notes row, and it's off during link play.
+On the shelf, Settings → System → Notes opens the same notes for the game in front. That's the way in for PSP games and ports, which have no Notes row while you play. In a game, the row is off during link play.
 
 ## Picking an emulator
 
