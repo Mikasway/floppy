@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use slot::romm::save_take::{keep_theirs, mine, take};
+use slot::save_choice::{Aside, Choice};
 use slot_store::{Core, Platform, StateRing};
 use tempfile::{tempdir, TempDir};
 
@@ -175,4 +176,39 @@ fn the_save_that_lost_is_kept_once() {
     let d = card(SAV);
     put(d.path(), "Backups/sync", b"in the way");
     assert!(keep_theirs(d.path(), GBA, "Emerald", b"theirs").is_err());
+}
+
+/// A sync replaced the save of this console, and the player has yet to say which one to go on
+/// with: what is in place is one of the two.
+#[test]
+fn a_save_the_player_is_asked_about_stays() {
+    use slot::save_choice::store;
+    for asked in [SAV, SRM] {
+        let d = card(SAV);
+        let copy = format!("Backups/sync/2026-01-02/{asked}");
+        put(d.path(), &copy, b"before");
+        let waiting = Choice {
+            game: asked.to_string(),
+            from: "bbbb0002".to_string(),
+            files: vec![Aside {
+                path: asked.to_string(),
+                copy,
+            }],
+            ..Choice::default()
+        };
+        store::save(d.path(), &[waiting]).unwrap();
+        assert_eq!(store::load(d.path()).len(), 1);
+        assert!(!took(&d, RUN).unwrap(), "{asked}");
+        assert_eq!(read(&d, SAV).unwrap(), b"mine");
+        assert_eq!(copies(&d), [b"before"]);
+        // Answered.
+        store::forget(d.path(), asked).unwrap();
+        assert!(took(&d, RUN).unwrap());
+        assert_eq!(read(&d, SAV).unwrap(), b"theirs");
+    }
+    // Whether one waits cannot be told.
+    let d = card(SAV);
+    std::fs::create_dir_all(d.path().join(store::FILE)).unwrap();
+    assert!(took(&d, RUN).is_err());
+    assert_eq!(read(&d, SAV).unwrap(), b"mine");
 }

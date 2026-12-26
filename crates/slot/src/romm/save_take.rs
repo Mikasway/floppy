@@ -10,6 +10,7 @@ use slot_store::Platform;
 use crate::backup_purge::purge;
 use crate::persist::{read_sav, sav_name};
 use crate::save_backup::{copies, exclusive, keep_and_check, store_newest};
+use crate::save_choice::store::Named;
 use crate::save_shelter::{print, Print};
 use crate::sync::files::{mtime_of, put_if, BACKUPS};
 
@@ -40,8 +41,8 @@ pub fn mine(root: &Path, platform: Platform, stem: &str) -> io::Result<Option<Mi
     }))
 }
 
-/// Puts `theirs`, of the date `at`, in the place of `seen`. False when a game was put in or the
-/// save changed since: nothing is written then.
+/// Puts `theirs`, of the date `at`, in the place of `seen`. False when a game was put in, the
+/// save changed since or the player is asked about it: nothing is written then.
 pub fn take(
     root: &Path,
     platform: Platform,
@@ -54,6 +55,9 @@ pub fn take(
     let path = sav_name(platform, stem);
     let still = || {
         if halted() {
+            return Ok(false);
+        }
+        if is_asked_about(root, platform, stem)? {
             return Ok(false);
         }
         let now = mine(root, platform, stem)?;
@@ -72,6 +76,16 @@ pub fn take(
         card.written()?;
     }
     Ok(put)
+}
+
+/// Whether the player is still to say which save of the game to go on with
+/// ([`crate::save_choice`]): what is in place is one of the two.
+fn is_asked_about(root: &Path, platform: Platform, stem: &str) -> io::Result<bool> {
+    let asked = Named::read(root)?;
+    let saves = format!("Saves/{}/{stem}", platform.dir_name());
+    Ok([".sav", ".srm"]
+        .iter()
+        .any(|end| asked.has(&format!("{saves}{end}"))))
 }
 
 /// Copies on the card the server's save that lost to the one here, and reads it back.
