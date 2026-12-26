@@ -34,6 +34,7 @@ use crate::empty_shelf::EmptyShelf;
 use crate::fetch_art::{
     stage_at, FetchArt, FetchTex, Landed as ArtLanded, Run as ArtRun, Scene as ArtScene, Stage,
 };
+use crate::habit_line::{habit_line, Habit};
 use crate::held_saves::{HeldSaves, Job, Resume};
 use crate::save_choice::settle::Pick;
 use crate::invite::{best_host, worth_a_look, Advert, Spot};
@@ -512,6 +513,11 @@ enum Rack {
 }
 
 impl Rack {
+    /// The shelves Sort By puts in order.
+    fn follows_habits(self) -> bool {
+        matches!(self, Rack::Of(_) | Rack::AllGames | Rack::Favorites)
+    }
+
     fn platform(self) -> Option<Platform> {
         match self {
             Rack::Of(p) => Some(p),
@@ -950,6 +956,8 @@ pub struct App {
     /// The heights of the two faces above: a title in pixel mode can take two lines.
     shelf_platform_h: u32,
     shelf_title_h: u32,
+    /// Why the game is where it is, under the title: none by name.
+    shelf_reason: Option<(slot_ui::Printed, u32)>,
     series_header: Option<(TexId, u32, u32)>,
     name_pending: bool,
     slot_letter: Option<char>,
@@ -1557,6 +1565,7 @@ impl App {
             shelf_title: slot_ui::Printed::default(),
             shelf_platform_h: slot_ui::TITLE_LINE_H,
             shelf_title_h: slot_ui::TITLE_LINE_H,
+            shelf_reason: None,
             series_header: None,
             name_pending: false,
             slot_letter: None,
@@ -3619,7 +3628,7 @@ impl App {
         let (sort, log) = (self.state.shelf_sort, self.habits.log());
         let mut back = self.invite_return;
         for (at, (rack, shelf)) in self.shelves.iter_mut().enumerate() {
-            if !matches!(rack, Rack::Of(_) | Rack::AllGames | Rack::Favorites) {
+            if !rack.follows_habits() {
                 continue;
             }
             let (order, played) = slot_store::order(&shelf.carts, sort, &log);
@@ -4626,6 +4635,26 @@ impl App {
         shelf.carts.get(shelf.index).map(slot_ui::label_text)
     }
 
+    /// Why the selected game is where it is, on a shelf that follows what was played.
+    pub fn reason_text(&self) -> Option<String> {
+        let (rack, shelf) = &self.shelves[self.shelf_at];
+        if self.state.shelf_sort == ShelfSort::Name || !rack.follows_habits() {
+            return None;
+        }
+        let cart = shelf.carts.get(shelf.index)?;
+        let log = self.habits.of(cart.platform, &cart.stem);
+        if log.unread() {
+            return None;
+        }
+        let local = |utc: u64| (utc > 0).then(|| self.state.zone.local(utc as i64));
+        let habit = log.games().first().map(|p| Habit { secs: p.secs, at: local(p.at) });
+        habit_line(self.state.shelf_sort, habit, local(slot_store::play_date(self.utc_secs())))
+    }
+
+    pub fn set_shelf_reason_face(&mut self, face: Option<(TexId, u32, u32)>) {
+        self.shelf_reason = face.map(|(tex, w, h)| (slot_ui::Printed::new(tex, w), h));
+    }
+
     pub fn set_shelf_title_face(&mut self, face: TexId, w: u32, h: u32) {
         self.shelf_title = slot_ui::Printed::new(face, w);
         self.shelf_title_h = h;
@@ -4655,10 +4684,15 @@ impl App {
     }
 
     fn title_alpha(&self) -> f32 {
-        if !self.state.show_titles
-            || (self.name_pending && self.slot_text().is_some())
-            || self.shelf().gliding()
-        {
+        match self.state.show_titles {
+            true => self.game_words_alpha(),
+            false => 0.0,
+        }
+    }
+
+    /// The title's and the reason's: they come once the shelf's name is gone.
+    fn game_words_alpha(&self) -> f32 {
+        if (self.name_pending && self.slot_text().is_some()) || self.shelf().gliding() {
             return 0.0;
         }
         // The pixel style changes at once: the title is there as the name goes.
@@ -9950,7 +9984,7 @@ impl App {
         self.draw_slot_words(out);
     }
 
-    /// The shelf's name, then the game's title.
+    /// The shelf's name, then the game's title and why it is there.
     fn draw_slot_words(&self, out: &mut Vec<Draw>) {
         slot_ui::draw_slot_title(
             self.canvas(),
@@ -9959,6 +9993,11 @@ impl App {
             self.slot_name_alpha(),
             out,
         );
+        if let Some(reason) = self.shelf_reason {
+            let title = self.state.show_titles.then_some((self.shelf_title, self.shelf_title_h));
+            let alpha = self.game_words_alpha();
+            return slot_ui::draw_title_over_reason(self.canvas(), title, reason, alpha, out);
+        }
         slot_ui::draw_slot_title(
             self.canvas(),
             self.shelf_title,

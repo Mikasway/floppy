@@ -888,6 +888,11 @@ fn whole_letters(size: Size, line: &str, room: f32) -> Option<(usize, u32)> {
 /// A title: T3 x2 when it fits on one line, else T2 x2, else two lines of T2 x2 cut in the
 /// middle. In the label mode it is [`text::fit`] on one line.
 pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> Layout {
+    fit_title_two(font, s, max_w, max_px, min_px, Size::T2X2)
+}
+
+/// [`fit_title`] with its two lines at `two`.
+pub(crate) fn fit_title_two(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32, two: Size) -> Layout {
     if !text::pixel() {
         return text::fit(font, s, max_w, 1, max_px, min_px);
     }
@@ -895,7 +900,7 @@ pub fn fit_title(font: &Font, s: &str, max_w: f32, max_px: f32, min_px: f32) -> 
         &crate::i18n::tr(s).to_uppercase(),
         max_w,
         &[Size::T3X2, Size::T2X2],
-        &[Size::T2X2],
+        &[two],
     )
 }
 

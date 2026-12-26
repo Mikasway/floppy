@@ -31,7 +31,7 @@ Game Boy Advance Video carts can be optionally placed in `Games/GBAV`. Here they
 
 Within a shelf, games are sorted by name. Names starting with a number come first.
 
-Settings → Shelf → Sort By changes that to **Last Played** or **Play Time**: the games you played come first, the others follow by name. Recents, Finished Games and your own collections keep their order.
+Settings → Shelf → Sort By changes that to **Last Played** or **Play Time**: the games you played come first, the others follow by name. Recents, Finished Games and your own collections keep their order. A small line above the slot, under the title if you show it, says when you last played the game or for how long.
 
 slot remembers which shelf and cart you were on when it gets powered off and will return there on the next boot. If you powered down while still in game it will resume that game on the next boot.
 
