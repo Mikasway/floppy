@@ -1668,6 +1668,21 @@ msgstr ""
 msgid "empty save"
 msgstr ""
 
+msgid "Protect"
+msgstr ""
+
+msgid "Protected"
+msgstr ""
+
+msgid "State protected"
+msgstr ""
+
+msgid "Protection removed"
+msgstr ""
+
+msgid "10 protected states at most"
+msgstr ""
+
 msgid "A file is missing"
 msgstr ""
 

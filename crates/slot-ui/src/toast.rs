@@ -79,12 +79,15 @@ pub enum Toast {
     SaveOfChd,
     SaveNotKnown,
     SaveTooBig,
+    StateProtected,
+    StateUnprotected,
+    ProtectedFull,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 70] = [
+    const FIXED: [Toast; 73] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -155,6 +158,9 @@ impl Toast {
         Toast::SaveOfChd,
         Toast::SaveNotKnown,
         Toast::SaveTooBig,
+        Toast::StateProtected,
+        Toast::StateUnprotected,
+        Toast::ProtectedFull,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -319,6 +325,9 @@ impl Toast {
             Toast::SaveOfChd => "CHD: save not recognized",
             Toast::SaveNotKnown => "Save not recognized",
             Toast::SaveTooBig => "Save too big to keep",
+            Toast::StateProtected => "State protected",
+            Toast::StateUnprotected => "Protection removed",
+            Toast::ProtectedFull => "10 protected states at most",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }

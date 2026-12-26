@@ -87,6 +87,26 @@ fn states_group_by_core() {
     server.stop();
 }
 
+/// The page shows a protected state as the others, and deletes it with its mark.
+#[test]
+fn a_protected_state_leaves_no_mark_behind() {
+    let (d, server) = start();
+    library(d.path());
+    let r = ring(d.path(), Core::Mgba);
+    r.push(b"one", b"png1", A).unwrap();
+    r.push(b"two", b"png2", B).unwrap();
+    assert!(r.protect(A).unwrap());
+    let p = server.port();
+    let v = json(&call(p, "GET", "/api/games/GBA/0/states").1);
+    assert_eq!(v["cores"][0]["states"].as_array().unwrap().len(), 2);
+    assert_eq!(call(p, "DELETE", &format!("/api/games/GBA/0/states/mgba/{A}?rom=Alpha.gba")).0, 200);
+    server.stop();
+    let left = std::fs::read_dir(d.path().join("States/GBA/mgba/Alpha")).unwrap();
+    let mut left: Vec<_> = left.flatten().map(|f| f.file_name().into_string().unwrap()).collect();
+    left.sort();
+    assert_eq!(left, [format!("{B}.png"), format!("{B}.state")]);
+}
+
 #[test]
 fn resume_is_listed() {
     let (d, server) = start();

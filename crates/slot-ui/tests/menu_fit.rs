@@ -210,6 +210,7 @@ fn the_moments_slot_keeps_are_titled_at_the_size_of_the_other_polaroids() {
         stamp: "2026-12-22_22-48-50".to_string(),
         state: dir.join(format!("{name}.state")),
         thumb: dir.join(format!("{name}.png")),
+        protected: false,
     };
     let now = "2026-12-22_22-50-58";
     let mut wrong = Vec::new();

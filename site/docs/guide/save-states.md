@@ -10,7 +10,7 @@ A save state is a snapshot of the whole game at one moment. They're separate fro
 | <kbd>SELECT</kbd> + <kbd>L1</kbd> | Load the most recent state |
 | Double tap <kbd>MENU</kbd> | Open the switcher |
 
-Each game keeps up to 10 states. Saving an 11th throws out the oldest.
+Each game keeps up to 10 states. Saving an 11th throws out the oldest, unless you [protected it](#protecting-a-state).
 
 ## The switcher
 
@@ -21,6 +21,7 @@ Double tap <kbd>MENU</kbd> in game, or pick More → States from the in-game men
 | <kbd>Left</kbd> / <kbd>Right</kbd> | Flick through the states |
 | <kbd>A</kbd> | Load the one on screen |
 | <kbd>Y</kbd> | Delete the one on screen |
+| <kbd>START</kbd> | Protect the one on screen, or stop protecting it |
 | <kbd>X</kbd> | Undo the last save or load |
 | <kbd>B</kbd> | Back to the game |
 
@@ -30,6 +31,17 @@ Two of them are kept by slot itself, with their date under their name. There is 
 - **Before Load** is where you were just before you last loaded a state.
 
 Deleting a state requires confirmation. If you are sure press <kbd>X</kbd> to delete it. Note: once it's gone, it's gone.
+
+## Protecting a state
+
+Press <kbd>START</kbd> on a state in the switcher to protect it. A gold padlock shows on its picture.
+
+- No save throws it out, and it doesn't count among your 10.
+- <kbd>Y</kbd> won't delete it, and undoing a save won't take it either. Press <kbd>START</kbd> again first.
+- Each game can have 10 protected states.
+- Session Start and Before Load can't be protected: slot replaces them itself.
+
+The mark is an empty `.keep` file next to the state in `States/`. The web page can still delete a protected state. An older version of slot doesn't know about the mark, and may throw the state out.
 
 ## Undo
 

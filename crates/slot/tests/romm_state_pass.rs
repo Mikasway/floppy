@@ -17,7 +17,7 @@ use slot::romm::state_pass::{name_of, States};
 use slot::romm::ApiError;
 use slot::save_shelter::{print, Print};
 use slot::sync::files::MAX_FILE;
-use slot_store::{Core, Moment, Platform, StateRing, RING_MAX};
+use slot_store::{Core, Moment, Platform, StateRing, PROTECTED_MAX, RING_MAX};
 use tempfile::{tempdir, TempDir};
 
 const HERE: &str = "here";
@@ -492,6 +492,42 @@ fn the_start_of_a_session_never_leaves_and_costs_no_room() {
     let mine = sent.iter().find(|(_, t, _)| t.name == a.me).unwrap();
     let (h, body) = head(&mine.2).unwrap();
     assert_eq!(unpack(&h, body).unwrap(), b"left by a");
+}
+
+/// The states the player protects take no room from those that come, however many: only ten
+/// that are not protected keep one out. The marks stay on their console.
+#[test]
+fn protected_states_cost_no_room_and_ten_others_still_take_none() {
+    let (server, mut a) = (Server::default(), Console::gba("a"));
+    let day = |n: usize| format!("2020-01-{n:02}_00-00-00");
+    for n in 1..=PROTECTED_MAX {
+        a.ring().push(b"kept", b"", &day(n)).unwrap();
+        assert!(a.ring().protect(&day(n)).unwrap());
+    }
+    for n in 1..=RING_MAX {
+        a.ring().push(b"mine", b"", &day(n + PROTECTED_MAX)).unwrap();
+    }
+    server.left_at(&a.of(), b"theirs");
+    let before = a.ring().list().unwrap();
+    assert_eq!(a.pass(&server), (Pass::Done, 0));
+    assert_eq!((a.ring().list().unwrap(), server.lists.get()), (before, 0));
+    // One goes: there is room for one.
+    a.ring().remove(&day(1 + PROTECTED_MAX)).unwrap();
+    // It fills up while the state comes.
+    let (root, last) = (a.root().to_path_buf(), day(25));
+    *server.meanwhile.borrow_mut() = Some(Box::new(move || {
+        let ring = StateRing::new(&root, Platform::Gba, Core::Mgba, "Emerald");
+        ring.push(b"just now", b"", &last).unwrap();
+    }));
+    assert_eq!(a.pass(&server), (Pass::Done, 0));
+    a.ring().remove(&day(25)).unwrap();
+    assert_eq!(a.pass(&server), (Pass::Done, 1));
+    let all = a.ring().list().unwrap();
+    assert_eq!(all.len(), PROTECTED_MAX + RING_MAX);
+    assert_eq!(all.iter().filter(|e| e.protected).count(), PROTECTED_MAX);
+    let came = all.iter().find(|e| std::fs::read(&e.state).unwrap() == b"theirs").unwrap();
+    assert!(!came.protected);
+    assert_eq!(server.sends.get(), 0);
 }
 
 #[test]
