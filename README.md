@@ -402,7 +402,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
 - ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
 - 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; an old copy no longer passes for the latest. *Still to do:* save states and the emulators that write their own saves.
-- 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the moment before a load is kept. *Still to do:* the dated pictures, and protecting a state.
+- 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the start of your session and the moment before a load are kept, each with its small dated picture. *Still to do:* protecting a state, and the same for PSP.
 - 📝 **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
 
 </details>
