@@ -713,13 +713,13 @@ fn a_status_is_not_written_to_another_card() {
     assert!(!t.root().join("Config/status.txt").exists());
 }
 
-/// `n` states on the card, the oldest `kept` protected, then one it refuses.
-fn full_and_one_that_waits(n: usize, kept: usize) -> Table {
+/// `n` states on the card from the oldest, those of `kept` protected, then one it refuses.
+fn full_and_one_that_waits(n: usize, kept: std::ops::Range<usize>) -> Table {
     let mut t = Table::new();
     for i in 0..n {
         let stamp = format!("2020-01-01_00-00-{i:02}");
         t.ring().put_back(&[i as u8; 64], b"old", &stamp).unwrap();
-        if i < kept {
+        if kept.contains(&i) {
             assert!(t.ring().protect(&stamp).unwrap());
         }
     }
@@ -736,18 +736,19 @@ fn shown(t: &Table) -> Vec<String> {
 
 #[test]
 fn the_album_shows_what_will_be_left_when_some_are_protected() {
-    for (n, kept) in [(RING_MAX + 2, 2), (RING_MAX + 2, 0), (RING_MAX, 2)] {
-        let mut t = full_and_one_that_waits(n, kept);
+    let all = RING_MAX + 2;
+    for (n, kept) in [(all, 0..2), (all, RING_MAX..all), (all, 0..0), (RING_MAX, 0..2)] {
+        let mut t = full_and_one_that_waits(n, kept.clone());
         let before = shown(&t);
         t.a.apply(Action::Polaroids);
         t.pass(11);
-        assert_eq!(before, t.stamps(), "{n} on the card, {kept} protected");
+        assert_eq!(before, t.stamps(), "{n} on the card, {kept:?} protected");
     }
 }
 
 #[test]
 fn a_state_that_lands_pushes_out_none_that_is_protected_and_its_undo_brings_the_other_back() {
-    let mut t = full_and_one_that_waits(RING_MAX + 1, 1);
+    let mut t = full_and_one_that_waits(RING_MAX + 1, 0..1);
     t.a.apply(Action::Polaroids);
     t.pass(11);
     assert_eq!(t.stamps().len(), RING_MAX + 1);
@@ -761,7 +762,7 @@ fn a_state_that_lands_pushes_out_none_that_is_protected_and_its_undo_brings_the_
 
 #[test]
 fn a_state_that_waits_is_not_protected_and_leaves_no_mark() {
-    let mut t = full_and_one_that_waits(0, 0);
+    let mut t = full_and_one_that_waits(0, 0..0);
     t.press(Btn::Start);
     assert_eq!(t.said().as_deref(), Some(WAITS));
     assert!(!t.a.polaroid_entries()[0].protected);
