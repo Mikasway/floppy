@@ -12443,8 +12443,8 @@ impl App {
     }
 
     pub fn on_doze_timeout(&mut self) {
-        // Nobody is there to be told: it sleeps on, till the card takes the save or the battery
-        // runs out.
+        // Nobody is there to be told: it sleeps on, till the card takes the save or the state, or
+        // the battery runs out.
         if !matches!(self.phase, Phase::Doze { .. }) || self.only_copy() {
             return;
         }
@@ -12473,7 +12473,7 @@ impl App {
 
     /// Something of the player's is nowhere but in memory: it goes if slot stops.
     fn only_copy(&self) -> bool {
-        self.held_saves.exposed()
+        self.only_in_memory()
     }
 
     /// Whether what the player asks for, and stops slot, may go on. The card gets a last try.
@@ -12494,7 +12494,7 @@ impl App {
 
     fn say_only_copy(&mut self, goes: bool) -> bool {
         if !goes {
-            eprintln!("slot: not stopped: a save is only in memory");
+            eprintln!("slot: not stopped: a save or a state is only in memory");
             self.hud.toast(Toast::OnlyCopy, self.now());
         } else if self.hud.said(self.now()) == Some(Toast::OnlyCopy) {
             self.hud.hush();
@@ -17511,8 +17511,8 @@ impl App {
         if landed.is_empty() {
             return;
         }
-        // Why slot did not stop comes first: asked again, it goes with the save.
-        if self.hud.said(self.now()) != Some(Toast::OnlyCopy) {
+        // Why slot did not stop comes first while it holds: asked again, it goes with the save.
+        if !self.only_copy() || self.hud.said(self.now()) != Some(Toast::OnlyCopy) {
             self.hud.toast(Toast::StateSaved, self.now());
         }
         // The undo of one of them is now to put back what it pushed out.

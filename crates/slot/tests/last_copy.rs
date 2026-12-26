@@ -1,5 +1,5 @@
-//! slot does not stop on the only copy of a save: whatever asks for it is put off once and says
-//! why, and goes on when asked again. With every save safe somewhere, nothing changes.
+//! slot does not stop on the only copy of a save or of a quick state: whatever asks for it is put
+//! off once and says why, and goes on when asked again. With all of them safe, nothing changes.
 
 mod common;
 
@@ -108,6 +108,15 @@ const ALL: [What; 7] = [
     What::Update(Kind::Slot),
     What::Update(Kind::BaseOs),
 ];
+
+/// What the card does not take.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Held {
+    Save,
+    State,
+}
+
+const BOTH: [Held; 2] = [Held::Save, Held::State];
 
 fn full(_: &Path) -> Space {
     Space { total: 64 << 20, free: 0, largest: None }
@@ -218,12 +227,53 @@ impl Rig {
         assert!(!self.a.held_saves().write(job, self.a.card_writes()).ok, "setup: it landed");
     }
 
-    fn mend(&self) {
-        std::fs::remove_file(self.d.path().join("Saves/GBA")).unwrap();
+    /// A quick state made before, that the card does not take.
+    fn refuse_a_state(&mut self) {
+        let _ = std::fs::remove_dir_all(self.d.path().join("States"));
+        put(self.d.path(), "States", b"");
+        let at = format_stamp(CLOCK_IS_SET);
+        let state = QuickState::new(self.ring(), "Ruby", vec![5; 32], vec![6; 8], &at);
+        let kept = self.a.held_states().write(state, self.a.held_saves(), self.a.card_writes());
+        assert!(kept.is_err() && !self.a.held_states().is_empty(), "setup: it landed");
     }
 
-    fn landed(&self) -> bool {
-        std::fs::read(self.d.path().join("Saves/GBA/Ruby.sav")).is_ok_and(|b| b == [7; 32])
+    fn ring(&self) -> StateRing {
+        StateRing::new(self.d.path(), Platform::Gba, Core::Mgba, "Ruby")
+    }
+
+    fn refuse(&mut self, held: Held) {
+        match held {
+            Held::Save => self.refuse_a_save(),
+            Held::State => self.refuse_a_state(),
+        }
+        let (saves, states) = (self.a.held_saves(), self.a.held_states());
+        assert_eq!(saves.exposed(), held == Held::Save, "setup");
+        assert_eq!(states.is_empty(), held == Held::Save, "setup");
+    }
+
+    fn mend(&self, held: Held) {
+        let closed = match held {
+            Held::Save => "Saves/GBA",
+            Held::State => "States",
+        };
+        std::fs::remove_file(self.d.path().join(closed)).unwrap();
+    }
+
+    fn landed(&self, held: Held) -> bool {
+        match held {
+            Held::Save => {
+                std::fs::read(self.d.path().join("Saves/GBA/Ruby.sav")).is_ok_and(|b| b == [7; 32])
+            }
+            Held::State => {
+                let read = self.ring().read(&format_stamp(CLOCK_IS_SET));
+                read.is_ok_and(|(state, _)| state == [5; 32])
+            }
+        }
+    }
+
+    /// Still nowhere but in memory.
+    fn exposed(&self) -> bool {
+        self.a.held_saves().exposed() || !self.a.held_states().is_empty()
     }
 
     fn open_system_row(&mut self, row: QuickRow) {
@@ -332,25 +382,24 @@ impl Rig {
 #[test]
 fn what_stops_slot_is_put_off_once_and_goes_on_the_second_time() {
     let _alone = alone();
-    for what in ALL {
+    for (what, held) in ALL.into_iter().flat_map(|w| BOTH.map(|h| (w, h))) {
         let mut r = Rig::new(what, false);
         r.ready(what);
-        r.refuse_a_save();
-        assert!(r.a.held_saves().exposed(), "setup");
+        r.refuse(held);
         r.ask(what);
-        assert!(r.put_off(), "{what:?}: {:?}", r.a.toast());
+        assert!(r.put_off(), "{what:?}, {held:?}: {:?}", r.a.toast());
         r.pass(200);
-        assert_eq!(r.drawn(), 1, "{what:?}: not said on its screen, or twice");
+        assert_eq!(r.drawn(), 1, "{what:?}, {held:?}: not said on its screen, or twice");
         // Too late to be the second time.
         r.pass(AGAIN_MS);
         r.ask(what);
-        assert!(r.put_off(), "{what:?}, late: {:?}", r.a.toast());
+        assert!(r.put_off(), "{what:?}, {held:?}, late: {:?}", r.a.toast());
         r.pass(AGAIN_MS - 100);
         r.ask(what);
-        assert_eq!(r.a.toast(), None, "{what:?}");
+        assert_eq!(r.a.toast(), None, "{what:?}, {held:?}");
         r.finish(what);
-        assert!(r.stops(), "{what:?}: the player cannot go on: {:?}", r.a.phase());
-        assert!(r.a.held_saves().exposed(), "setup: it was safe");
+        assert!(r.stops(), "{what:?}, {held:?}: the player cannot go on: {:?}", r.a.phase());
+        assert!(r.exposed(), "setup: it was safe");
     }
 }
 
@@ -368,18 +417,33 @@ fn a_save_kept_by_the_console_changes_nothing() {
     }
 }
 
-/// The card gets a last try before anything is said.
 #[test]
-fn a_card_that_works_again_lets_everything_through() {
+fn with_nothing_in_memory_nothing_waits() {
     let _alone = alone();
     for what in ALL {
         let mut r = Rig::new(what, false);
         r.ready(what);
-        r.refuse_a_save();
-        r.mend();
+        assert!(!r.exposed(), "setup");
+        r.ask(what);
+        assert_ne!(r.a.toast(), Some(Toast::OnlyCopy), "{what:?}");
+        r.finish(what);
+        assert!(r.stops() && r.a.toast() != Some(Toast::OnlyCopy), "{what:?}");
+    }
+}
+
+/// The card gets a last try before anything is said.
+#[test]
+fn a_card_that_works_again_lets_everything_through() {
+    let _alone = alone();
+    for (what, held) in ALL.into_iter().flat_map(|w| BOTH.map(|h| (w, h))) {
+        let mut r = Rig::new(what, false);
+        r.ready(what);
+        r.refuse(held);
+        r.mend(held);
         r.ask(what);
         r.finish(what);
-        assert!(r.stops() && r.a.toast() != Some(Toast::OnlyCopy) && r.landed(), "{what:?}");
+        assert!(r.stops() && r.landed(held), "{what:?}, {held:?}");
+        assert_ne!(r.a.toast(), Some(Toast::OnlyCopy), "{what:?}, {held:?}");
     }
 }
 
@@ -389,18 +453,28 @@ fn a_state_that_lands_does_not_hide_why_slot_did_not_stop() {
     let _alone = alone();
     let mut r = Rig::new(What::PowerOff, false);
     r.refuse_a_save();
-    let _ = std::fs::remove_dir_all(r.d.path().join("States"));
-    put(r.d.path(), "States", b"");
-    let ring = StateRing::new(r.d.path(), Platform::Gba, Core::Mgba, "Ruby");
-    let state = QuickState::new(ring, "Ruby", vec![5; 32], vec![6; 8], &format_stamp(CLOCK_IS_SET));
-    let kept = r.a.held_states().write(state, r.a.held_saves(), r.a.card_writes());
-    assert!(kept.is_err() && !r.a.held_states().is_empty(), "setup");
-    std::fs::remove_file(r.d.path().join("States")).unwrap();
+    r.refuse_a_state();
+    r.mend(Held::State);
     r.ask(What::PowerOff);
     assert!(r.a.held_states().is_empty() && r.a.held_saves().exposed(), "setup");
     assert!(r.put_off(), "{:?}", r.a.toast());
     r.pass(200);
     assert_eq!(r.a.toast(), Some(Toast::OnlyCopy), "nothing says that the save is lost next time");
+}
+
+/// Nothing is left to lose: that is what is said, not that slot would lose it.
+#[test]
+fn once_the_state_has_landed_it_is_said_over_why_slot_did_not_stop() {
+    let _alone = alone();
+    let mut r = Rig::new(What::PowerOff, false);
+    r.refuse_a_state();
+    r.ask(What::PowerOff);
+    assert!(r.put_off(), "{:?}", r.a.toast());
+    r.mend(Held::State);
+    r.a.held_states().retry(r.a.held_saves(), r.a.card_writes());
+    r.pass(200);
+    assert!(r.landed(Held::State) && !r.exposed(), "setup");
+    assert_eq!(r.a.toast(), Some(Toast::StateSaved));
 }
 
 /// The save of the game being played counts, from its last moment.
@@ -429,73 +503,77 @@ fn the_game_being_played_is_not_lost_to_the_power_button_nor_to_a_repair() {
 #[test]
 fn asleep_it_sleeps_on_and_goes_off_once_the_card_has_the_save() {
     let _alone = alone();
-    let mut r = Rig::new(What::PowerOff, false);
-    r.refuse_a_save();
-    r.a.apply(Action::LidClose);
-    let timeout = TIMEOUT.as_millis() as u64;
-    for _ in 0..3 {
-        r.pass(timeout + 1_000);
-        r.a.finish_writes();
-        assert!(matches!(r.a.phase(), Phase::Doze { .. }) && !r.stops(), "{:?}", r.a.phase());
-        assert_eq!(r.a.toast(), None, "said to nobody");
+    for held in BOTH {
+        let mut r = Rig::new(What::PowerOff, false);
+        r.refuse(held);
+        r.a.apply(Action::LidClose);
+        let timeout = TIMEOUT.as_millis() as u64;
+        for _ in 0..3 {
+            r.pass(timeout + 1_000);
+            r.a.finish_writes();
+            assert!(matches!(r.a.phase(), Phase::Doze { .. }) && !r.stops(), "{:?}", r.a.phase());
+            assert_eq!(r.a.toast(), None, "said to nobody");
+        }
+        r.mend(held);
+        for _ in 0..3 {
+            r.pass(11_000);
+            r.a.finish_writes();
+        }
+        assert!(r.landed(held) && r.stops());
     }
-    r.mend();
-    for _ in 0..3 {
-        r.pass(11_000);
-        r.a.finish_writes();
-    }
-    assert!(r.landed() && r.stops());
 }
 
 #[test]
 fn an_empty_battery_does_not_wait() {
     let _alone = alone();
-    for asleep in [false, true] {
+    for (asleep, held) in [false, true].into_iter().flat_map(|a| BOTH.map(|h| (a, h))) {
         let mut r = Rig::new(What::PowerOff, false);
-        r.refuse_a_save();
+        r.refuse(held);
         if asleep {
             r.a.apply(Action::LidClose);
         }
         r.percent.store(5, Ordering::Relaxed);
         r.pass(60_000);
-        assert!(r.a.powering_off(), "asleep {asleep}");
+        assert!(r.a.powering_off(), "asleep {asleep}, {held:?}");
     }
 }
 
 #[test]
 fn a_child_is_told_too() {
     let _alone = alone();
-    let state = SlotState { kid_mode: KidMode::OneShelf, ..SlotState::default() };
-    let mut r = Rig::with(What::PowerOff, false, state);
-    r.refuse_a_save();
-    r.ask(What::PowerOff);
-    assert!(r.put_off(), "{:?}", r.a.toast());
-    r.ask(What::PowerOff);
-    assert!(r.stops());
+    for held in BOTH {
+        let state = SlotState { kid_mode: KidMode::OneShelf, ..SlotState::default() };
+        let mut r = Rig::with(What::PowerOff, false, state);
+        r.refuse(held);
+        r.ask(What::PowerOff);
+        assert!(r.put_off(), "{:?}", r.a.toast());
+        r.ask(What::PowerOff);
+        assert!(r.stops());
+    }
 }
 
 /// Refused on the way in: the game comes back out, and no other core plays it.
 #[test]
 fn a_save_refused_while_a_game_goes_in_brings_it_back() {
     let _alone = alone();
-    for what in [What::Psp, What::Pc] {
+    for (what, held) in [What::Psp, What::Pc].into_iter().flat_map(|w| BOTH.map(|h| (w, h))) {
         let mut r = Rig::new(what, false);
         r.ask(what);
-        assert!(matches!(r.a.phase(), Phase::Inserting { .. }), "setup: {what:?}");
-        r.refuse_a_save();
+        assert!(matches!(r.a.phase(), Phase::Inserting { .. }), "setup: {what:?}, {held:?}");
+        r.refuse(held);
         for _ in 0..400 {
             r.a.update(0.025);
-            assert!(!r.stops() && !matches!(r.a.phase(), Phase::Playing { .. }), "{what:?}");
+            assert!(!r.stops() && !matches!(r.a.phase(), Phase::Playing { .. }), "{what:?}, {held:?}");
             if matches!(r.a.phase(), Phase::Shelf) {
                 break;
             }
         }
-        assert!(r.put_off(), "{what:?}: {:?}", r.a.toast());
-        assert!(!r.run.path().join("slot-external").exists(), "{what:?}: handed over");
+        assert!(r.put_off(), "{what:?}, {held:?}: {:?}", r.a.toast());
+        assert!(!r.run.path().join("slot-external").exists(), "{what:?}, {held:?}: handed over");
         // It was said: asked again, it goes.
         r.ask(what);
         r.finish(what);
-        assert!(r.stops(), "{what:?}: {:?}", r.a.phase());
+        assert!(r.stops(), "{what:?}, {held:?}: {:?}", r.a.phase());
     }
 }
 
@@ -503,17 +581,17 @@ fn a_save_refused_while_a_game_goes_in_brings_it_back() {
 #[test]
 fn a_full_card_does_not_put_a_game_off_twice() {
     let _alone = alone();
-    for what in [What::Psp, What::Pc] {
+    for (what, held) in [What::Psp, What::Pc].into_iter().flat_map(|w| BOTH.map(|h| (w, h))) {
         let mut r = Rig::new(what, false);
         r.a.outside_saves_mut().set_free(|_| Some(0));
-        r.refuse_a_save();
+        r.refuse(held);
         r.ask(what);
-        assert!(r.put_off() && !r.a.launch_notice_shown(), "{what:?}: {:?}", r.a.toast());
+        assert!(r.put_off() && !r.a.launch_notice_shown(), "{what:?}, {held:?}: {:?}", r.a.toast());
         r.ask(what);
-        assert!(!r.a.launch_notice_shown(), "{what:?}: put off for the other reason");
-        assert_eq!(r.a.toast(), None, "{what:?}: still said once it goes");
+        assert!(!r.a.launch_notice_shown(), "{what:?}, {held:?}: put off for the other reason");
+        assert_eq!(r.a.toast(), None, "{what:?}, {held:?}: still said once it goes");
         r.finish(what);
-        assert!(r.stops(), "{what:?}: {:?}", r.a.phase());
+        assert!(r.stops(), "{what:?}, {held:?}: {:?}", r.a.phase());
     }
 }
 
@@ -521,13 +599,13 @@ fn a_full_card_does_not_put_a_game_off_twice() {
 #[test]
 fn a_save_refused_during_an_update_keeps_slot_running() {
     let _alone = alone();
-    for kind in [Kind::Slot, Kind::BaseOs] {
+    for (kind, held) in [Kind::Slot, Kind::BaseOs].into_iter().flat_map(|k| BOTH.map(|h| (k, h))) {
         let what = What::Update(kind);
         let mut r = Rig::new(what, false);
         r.ready(what);
         r.ask(what);
         assert_eq!(r.updates.installs(), 1, "setup");
-        r.refuse_a_save();
+        r.refuse(held);
         r.event(UpdateEvent::Staged);
         for _ in 0..400 {
             r.a.update(0.025);
@@ -535,22 +613,24 @@ fn a_save_refused_during_an_update_keeps_slot_running() {
                 break;
             }
         }
-        assert_eq!(r.a.toast(), Some(Toast::OnlyCopy), "{kind:?}");
-        assert!(!r.stops() && !r.a.update_shown(), "{kind:?}: stuck on the update");
+        assert_eq!(r.a.toast(), Some(Toast::OnlyCopy), "{kind:?}, {held:?}");
+        assert!(!r.stops() && !r.a.update_shown(), "{kind:?}, {held:?}: stuck on the update");
     }
 }
 
 #[test]
 fn a_save_refused_behind_the_question_stops_the_repair() {
     let _alone = alone();
-    let mut r = Rig::new(What::Repair, false);
-    r.ready(What::Repair);
-    r.ask(What::Repair);
-    assert!(r.a.repair_prompt(), "setup");
-    r.refuse_a_save();
-    r.press(Btn::A);
-    assert!(r.put_off(), "{:?}", r.a.toast());
-    r.ask(What::Repair);
-    r.finish(What::Repair);
-    assert!(r.stops());
+    for held in BOTH {
+        let mut r = Rig::new(What::Repair, false);
+        r.ready(What::Repair);
+        r.ask(What::Repair);
+        assert!(r.a.repair_prompt(), "setup");
+        r.refuse(held);
+        r.press(Btn::A);
+        assert!(r.put_off(), "{:?}", r.a.toast());
+        r.ask(What::Repair);
+        r.finish(What::Repair);
+        assert!(r.stops());
+    }
 }
