@@ -146,7 +146,13 @@ fn every_line_stays_inside_the_band_in_both_styles_and_both_languages() {
     ] {
         let _mode = mode(lang, pixel);
         let found = samples().into_iter().map(|b| LaunchNotice::of(&b).unwrap());
-        for notice in found.chain([LaunchNotice::old_baseos("Blobby Volley 2")]) {
+        let patch = "Une traduction au nom bien trop long pour tenir sur la ligne v1.02b (Rev A).bps";
+        for notice in found.chain([
+            LaunchNotice::old_baseos("Blobby Volley 2"),
+            LaunchNotice::patch_other_version(patch),
+            LaunchNotice::patch_damaged(patch),
+            LaunchNotice::patch_too_big(patch),
+        ]) {
             let what = format!("{lang:?} pixel {pixel} {:?}", launch_notice_lines(&notice));
             let width = launch_notice_ink_width(&notice);
             assert!(width <= NOTICE_W as f32 - 16.0, "{width} px: {what}");
