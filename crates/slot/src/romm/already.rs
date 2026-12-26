@@ -10,6 +10,7 @@ use slot_store::Platform;
 use super::card_alias::fold;
 use super::links::{self, Link};
 use super::save_book::Book;
+use super::state_book;
 use super::save_send::Games;
 
 /// The game on the card that is the server's.
@@ -67,6 +68,7 @@ pub(super) fn link(root: &Path, same: Same, server: &str, rom_id: u64) {
             return Ok(false);
         }
         Book::load(root).forget(root, server, rom_id)?;
+        state_book::Book::load(root).forget(root, server, rom_id)?;
         Ok(true)
     });
     if let Err(e) = noted {
