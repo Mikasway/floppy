@@ -28,6 +28,7 @@
 - The save of a Neo Geo game in `.zip` is no longer lost when the card is full, or was swapped during the game. slot now keeps it and writes it once the card takes it, as it does for its other systems. The saves already on the card are used as they are.
 - The first time you play a game each day, slot keeps its save as it was before. Kept Copies lists it as "Before playing". Nothing is written when the save hasn't changed since its last copy. It works for every system, PSP and ports included, except PSP games in `.chd`.
 - When the card refuses the saves of more than one game, the red alarm now names each of them in turn. It also says when the card has been taken out, even on the shelf, and Sync Now says that it is waiting for the card instead of that the sync failed.
+- slot no longer stops when a save exists only in its memory. Turning the console off, restarting it, repairing the card, installing an update or starting a PSP or PC game first says "A game is not saved"; do it again within 10 seconds to go on anyway. Asleep, the console stays asleep until the card takes the save, unless the battery runs out.
 - A save state the card refuses is no longer lost: slot keeps up to three in memory, tries again every 10 seconds and says when it's saved. You can already load it, undo it or see it in the album, and the red alarm names it until then. Small settings the card refused are written again too, and a load says so when the moment before it couldn't be kept.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
