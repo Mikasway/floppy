@@ -17511,7 +17511,10 @@ impl App {
         if landed.is_empty() {
             return;
         }
-        self.hud.toast(Toast::StateSaved, self.now());
+        // Why slot did not stop comes first: asked again, it goes with the save.
+        if self.hud.said(self.now()) != Some(Toast::OnlyCopy) {
+            self.hud.toast(Toast::StateSaved, self.now());
+        }
         // The undo of one of them is now to put back what it pushed out.
         if let Some((PendingUndo::Save { stamp, evicted }, _)) = &mut self.pending {
             let its = landed.into_iter().find(|l| l.entry.stamp == *stamp);

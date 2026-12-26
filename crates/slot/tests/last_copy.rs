@@ -11,6 +11,7 @@ use std::time::Duration;
 use common::{app_booting_at, app_playing_in, connect, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::{App, Phase};
 use slot::held_saves::{Job, Resume};
+use slot::held_states::QuickState;
 use slot::last_copy::AGAIN_MS;
 use slot::save_shelter::Place;
 use slot::server::Space;
@@ -18,7 +19,7 @@ use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_gfx::{Draw, TexId};
 use slot_input::{Action, Btn};
 use slot_power::{Battery, Charge, LedState, Power};
-use slot_store::{write_slot_state, Core, KidMode, Platform, SlotState};
+use slot_store::{format_stamp, write_slot_state, Core, KidMode, Platform, SlotState, StateRing};
 use slot_ui::{QuickRow, Toast};
 use tempfile::TempDir;
 
@@ -380,6 +381,26 @@ fn a_card_that_works_again_lets_everything_through() {
         r.finish(what);
         assert!(r.stops() && r.a.toast() != Some(Toast::OnlyCopy) && r.landed(), "{what:?}");
     }
+}
+
+/// The last try may get a quick state through and not the save: what is said stays the save.
+#[test]
+fn a_state_that_lands_does_not_hide_why_slot_did_not_stop() {
+    let _alone = alone();
+    let mut r = Rig::new(What::PowerOff, false);
+    r.refuse_a_save();
+    let _ = std::fs::remove_dir_all(r.d.path().join("States"));
+    put(r.d.path(), "States", b"");
+    let ring = StateRing::new(r.d.path(), Platform::Gba, Core::Mgba, "Ruby");
+    let state = QuickState::new(ring, "Ruby", vec![5; 32], vec![6; 8], &format_stamp(CLOCK_IS_SET));
+    let kept = r.a.held_states().write(state, r.a.held_saves(), r.a.card_writes());
+    assert!(kept.is_err() && !r.a.held_states().is_empty(), "setup");
+    std::fs::remove_file(r.d.path().join("States")).unwrap();
+    r.ask(What::PowerOff);
+    assert!(r.a.held_states().is_empty() && r.a.held_saves().exposed(), "setup");
+    assert!(r.put_off(), "{:?}", r.a.toast());
+    r.pass(200);
+    assert_eq!(r.a.toast(), Some(Toast::OnlyCopy), "nothing says that the save is lost next time");
 }
 
 /// The save of the game being played counts, from its last moment.
