@@ -307,6 +307,8 @@ fn a_finished_mark_reaches_the_ticked_finished_shelf() {
     go_to(&mut a, "Castlevania");
     let first = a.shelf_stems()[0].to_string();
     common::hold(&mut a, Btn::X, 1200);
+    // The list opens on Finished.
+    press(&mut a, Btn::A);
     assert!(a.edit().is_none());
     go_to(&mut a, "Completed");
     assert_eq!(a.shelf_stems(), [GS, first.as_str()]);

@@ -133,7 +133,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Next Shelf",
             "Favorite",
             "Remove Recent",
-            "Finished (Hold X)"
+            "Status (Hold X)"
         ]
     );
     assert_eq!(
@@ -260,6 +260,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::SyncLink,
             QuickRow::SyncJoin,
             QuickRow::SyncUnlink,
+            QuickRow::Finished,
             QuickRow::Cheats,
             QuickRow::System,
             QuickRow::ChooseFrench,
@@ -415,6 +416,11 @@ fn the_values_read_as_the_menu_prints_them() {
             "Last Played",
             "Play Time",
             "Recently Added",
+            "None",
+            "To Try",
+            "Playing",
+            "On Hold",
+            "Finished",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

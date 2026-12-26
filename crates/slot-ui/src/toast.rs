@@ -52,7 +52,10 @@ pub enum Toast {
     PictureFit,
     PictureFill,
     Finished,
-    Unfinished,
+    ToTry,
+    Playing,
+    OnHold,
+    NoStatus,
     CheatOn,
     CheatOff,
     SyncLinked,
@@ -84,7 +87,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 70] = [
+    const FIXED: [Toast; 73] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::GameReset,
@@ -128,7 +131,10 @@ impl Toast {
         Toast::PictureFit,
         Toast::PictureFill,
         Toast::Finished,
-        Toast::Unfinished,
+        Toast::ToTry,
+        Toast::Playing,
+        Toast::OnHold,
+        Toast::NoStatus,
         Toast::CheatOn,
         Toast::CheatOff,
         Toast::SyncLinked,
@@ -295,7 +301,10 @@ impl Toast {
             Toast::PictureFit => "Picture: 4:3",
             Toast::PictureFill => "Picture: Fill",
             Toast::Finished => "Finished!",
-            Toast::Unfinished => "Not finished",
+            Toast::ToTry => "To Try",
+            Toast::Playing => "Playing",
+            Toast::OnHold => "On Hold",
+            Toast::NoStatus => "No status",
             Toast::CheatOn => "Cheat on",
             Toast::CheatOff => "Cheat off",
             Toast::SyncLinked => "Console linked",

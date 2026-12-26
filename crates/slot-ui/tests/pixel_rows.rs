@@ -560,7 +560,7 @@ fn a_long_name_in_a_list_ends_after_a_whole_letter_with_three_dots() {
     let check_lines = [CheckLine {
         label: name_face,
         cuts: quick_name_cuts(name),
-        count,
+        count: Some(count),
         on: true,
     }];
     let mut cases: Vec<Case> = Vec::new();
