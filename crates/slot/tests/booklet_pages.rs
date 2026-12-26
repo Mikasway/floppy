@@ -26,31 +26,46 @@ fn webp(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     out
 }
 
+/// An Exif that says only how the camera was held.
+fn exif(turned: u16) -> Vec<u8> {
+    let mut body = b"MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01".to_vec();
+    body.extend(turned.to_be_bytes());
+    body.extend([0; 6]);
+    body
+}
+
 /// A grey baseline JPEG of `w` by `h`, all of one mid grey: every block is the same few bits.
-fn jpeg(w: u16, h: u16, exif: Option<u16>) -> Vec<u8> {
+fn jpeg(w: u16, h: u16, turned: Option<u16>) -> Vec<u8> {
+    jpeg_of(1, w, h, turned)
+}
+
+/// The same of 1 or 3 `parts`: a grey, or a light and two colours.
+fn jpeg_of(parts: u8, w: u16, h: u16, turned: Option<u16>) -> Vec<u8> {
     let mut out = vec![0xFF, 0xD8];
-    if let Some(turned) = exif {
-        let mut body = b"Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01".to_vec();
-        body.extend(turned.to_be_bytes());
-        body.extend([0; 6]);
+    if let Some(turned) = turned {
+        let mut body = b"Exif\0\0".to_vec();
+        body.extend(exif(turned));
         out.extend([0xFF, 0xE1]);
         out.extend((body.len() as u16 + 2).to_be_bytes());
         out.extend(body);
     }
     out.extend([0xFF, 0xDB, 0, 67, 0]);
     out.extend([1; 64]);
-    out.extend([0xFF, 0xC0, 0, 11, 8]);
+    out.extend([0xFF, 0xC0, 0, 8 + 3 * parts, 8]);
     out.extend(h.to_be_bytes());
     out.extend(w.to_be_bytes());
-    out.extend([1, 1, 0x11, 0]);
+    out.push(parts);
+    out.extend((1..=parts).flat_map(|n| [n, 0x11, 0]));
     // One code each: no change of level, then the end of the block.
     for class in [0x00, 0x10] {
         out.extend([0xFF, 0xC4, 0, 20, class, 1]);
         out.extend([0; 15]);
         out.push(0);
     }
-    out.extend([0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 63, 0]);
-    let blocks = usize::from(w.div_ceil(8)) * usize::from(h.div_ceil(8));
+    out.extend([0xFF, 0xDA, 0, 6 + 2 * parts, parts]);
+    out.extend((1..=parts).flat_map(|n| [n, 0]));
+    out.extend([0, 63, 0]);
+    let blocks = usize::from(w.div_ceil(8)) * usize::from(h.div_ceil(8)) * usize::from(parts);
     // Two bits a block, both 0; the last byte is filled with 1s.
     out.extend(vec![0; blocks / 4]);
     if blocks % 4 > 0 {
@@ -90,14 +105,33 @@ fn the_three_kinds_are_read_whatever_the_name_says() {
 
 #[test]
 fn a_photo_is_turned_the_way_the_camera_was_held() {
-    let page = read(&jpeg(20, 12, Some(6))).ok().unwrap();
-    assert_eq!((page.w, page.h), (12, 20));
+    let mut held = Vec::new();
+    let mut e = image_webp::WebPEncoder::new(&mut held);
+    e.set_exif_metadata(exif(6));
+    e.encode(&RED.repeat(20 * 12), 20, 12, image_webp::ColorType::Rgba8).unwrap();
+    for bytes in [jpeg(20, 12, Some(6)), held] {
+        let page = read(&bytes).ok().unwrap();
+        assert_eq!((page.w, page.h), (12, 20));
+    }
+}
+
+#[test]
+fn a_page_with_no_see_through_keeps_its_colours() {
+    let mut plain = Vec::new();
+    let e = image_webp::WebPEncoder::new(&mut plain);
+    e.encode(&[220, 30, 40, 1, 2, 3], 2, 1, image_webp::ColorType::Rgb8).unwrap();
+    assert_eq!(read(&plain).ok().unwrap().rgba, [220, 30, 40, 255, 1, 2, 3, 255]);
+    let page = read(&jpeg_of(3, 20, 12, None)).ok().expect("no colour jpeg");
+    assert_eq!((page.w, page.h), (20, 12));
+    assert!(page.rgba.chunks(4).all(|p| p == [128, 128, 128, 255]), "{:?}", &page.rgba[..4]);
 }
 
 #[test]
 fn what_is_see_through_shows_white_paper() {
-    let page = read(&png(2, 1, &[0, 0, 0, 0, 0, 0, 0, 255])).ok().unwrap();
-    assert_eq!(page.rgba, [255, 255, 255, 255, 0, 0, 0, 255]);
+    let px = [0, 0, 0, 0, 0, 0, 0, 255];
+    for bytes in [png(2, 1, &px), webp(2, 1, &px)] {
+        assert_eq!(read(&bytes).ok().unwrap().rgba, [255, 255, 255, 255, 0, 0, 0, 255]);
+    }
 }
 
 #[test]
@@ -170,6 +204,7 @@ fn a_damaged_file_is_said_so_and_never_panics() {
     assert_eq!(trouble(b"RIFF"), Trouble::Damaged);
     assert_eq!(trouble(b"\x89PNG\r\n\x1a\n"), Trouble::Damaged);
     assert_eq!(trouble(b"GIF89a and the rest"), Trouble::Damaged);
+    assert_eq!(trouble(&[b'x'; 64]), Trouble::Damaged, "its text is no size");
     for bytes in whole {
         // Cut anywhere, or one byte changed anywhere: read or refused, nothing else.
         for at in 0..bytes.len() {
@@ -230,4 +265,41 @@ fn one_page_is_read_ahead() {
     std::fs::remove_file(&pages[1]).unwrap();
     reader.ask(pages[1].clone(), None, (4, 4));
     assert!(wait(&reader, &pages[1], (4, 4)).is_ok(), "the next page was not read ahead");
+}
+
+/// Leafed through fast, a page answers for itself only: what was read for the ones before is dropped.
+#[test]
+fn a_page_or_a_size_no_longer_wanted_is_not_shown() {
+    let d = tempfile::tempdir().unwrap();
+    let one = file(d.path(), "1.png", &png(8, 8, &RED.repeat(64)));
+    let two = file(d.path(), "2.png", &png(6, 6, &RED.repeat(36)));
+    let reader = Reader::spawn();
+    let asks = [(&one, (8, 8)), (&one, (4, 4)), (&two, (4, 4)), (&two, (2, 2))];
+    for (page, room) in asks {
+        reader.ask(page.clone(), None, room);
+        // Long enough for its answer to be there, unread.
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    let page = wait(&reader, &two, (2, 2)).ok().unwrap();
+    assert_eq!((page.w, page.h), (2, 2));
+    reader.ask(one.clone(), None, (8, 8));
+    std::thread::sleep(Duration::from_millis(300));
+    reader.ask(two.clone(), None, (8, 8));
+    let page = wait(&reader, &two, (8, 8)).ok().unwrap();
+    assert_eq!((page.w, page.h), (6, 6), "the page before");
+}
+
+/// Two pages are held at most, 16 MB each: one left behind is read again.
+#[test]
+fn a_page_left_behind_is_let_go() {
+    let d = tempfile::tempdir().unwrap();
+    let pages = ["1.png", "2.png"].map(|n| file(d.path(), n, &png(4, 4, &RED.repeat(16))));
+    let reader = Reader::spawn();
+    for page in &pages {
+        reader.ask(page.clone(), None, (4, 4));
+        assert!(wait(&reader, page, (4, 4)).is_ok());
+    }
+    std::fs::remove_file(&pages[0]).unwrap();
+    reader.ask(pages[0].clone(), None, (4, 4));
+    assert!(wait(&reader, &pages[0], (4, 4)).is_err(), "still held");
 }

@@ -138,7 +138,6 @@ impl Booklet {
         self.settle(canvas);
         self.centre.0 += dx as f32 * STEP / w;
         self.centre.1 += dy as f32 * STEP / h;
-        self.settle(canvas);
     }
 
     pub fn wants(&self, canvas: Canvas) -> PageWanted {

@@ -724,6 +724,7 @@ fn beside_its_twin(ask: &str) {
         ("Games/GB/Alpha.gbc", "twin"),
         ("Cheats/GB/Alpha.cht", "cheats"),
         ("Notes/GB/Alpha.txt", "notes"),
+        ("Guides/GB/Alpha/1.png", "page"),
         ("Labels/GB/Alpha.card.png", "photo"),
         (HIDDEN, "game=gb/Alpha\n"),
         (SCREEN, r#"{"GB":{"Alpha":["dot",""]}}"#),
