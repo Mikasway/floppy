@@ -200,17 +200,48 @@ fn capped_width(label: &str, max_w: f32) -> u32 {
 /// A title on its line. The normal letters wear the messages' dark edge, one pixel all round, so
 /// they read on a light wallpaper; the pixel ones have their shadow.
 pub fn title_line_face(text: &str) -> UndoFace {
+    title_line(text, false)
+}
+
+fn title_line(text: &str, over_reason: bool) -> UndoFace {
+    let edge = if text::pixel() { 0 } else { HALO_PX };
+    edged(title_letters(text, edge, over_reason), [0xff, 0xff, 0xff])
+}
+
+/// [`title_line_face`] with the reason's line under it.
+pub fn title_over_reason_face(text: &str) -> UndoFace {
+    title_line(text, true)
+}
+
+/// Why the game is where it is on its shelf: the small line under its title.
+pub fn reason_face(text: &str) -> UndoFace {
+    let Some(font) = text::label_font() else {
+        return UndoFace { rgba: Vec::new(), w: 0, h: 0 };
+    };
+    let (text, pixel) = (text.to_uppercase(), text::pixel());
+    let edge = if pixel { 0 } else { HALO_PX };
+    let max_w = TITLE_LINE_MAX_W - 2.0 * edge as f32;
+    let layout = lettering::fit_verbatim(font, &text, max_w, 1, REASON_PX, REASON_MIN_PX);
+    let line = layout.lines.first().map_or("", String::as_str);
+    let w = (lettering::width(font, &layout, line).ceil() as u32).clamp(1, max_w as u32);
+    let h = REASON_H - 2 * edge;
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    text::draw_centred(&mut rgba, w, h, &layout, REASON_INK);
+    edged(UndoFace { rgba, w, h }, REASON_INK)
+}
+
+/// The messages' dark edge round the normal letters; the pixel ones have their shadow.
+fn edged(letters: UndoFace, ink: [u8; 3]) -> UndoFace {
     if text::pixel() {
-        return title_letters(text, 0);
+        return letters;
     }
-    let letters = title_letters(text, HALO_PX);
     let cover: Vec<u8> = letters.rgba.chunks_exact(4).map(|px| px[3]).collect();
-    let face = haloed(&cover, letters.w, letters.h, [0xff, 0xff, 0xff]);
+    let face = haloed(&cover, letters.w, letters.h, ink);
     UndoFace { rgba: face.rgba, w: face.w, h: face.h }
 }
 
 /// The letters of [`title_line_face`] alone, `edge` pixels short of its box on each side.
-pub(crate) fn title_letters(text: &str, edge: u32) -> UndoFace {
+pub(crate) fn title_letters(text: &str, edge: u32, over_reason: bool) -> UndoFace {
     let Some(font) = text::label_font() else {
         return UndoFace {
             rgba: Vec::new(),
@@ -218,13 +249,10 @@ pub(crate) fn title_letters(text: &str, edge: u32) -> UndoFace {
             h: 0,
         };
     };
-    let layout = lettering::fit_title(
-        font,
-        text,
-        TITLE_LINE_MAX_W - 2.0 * edge as f32,
-        TITLE_LINE_PX,
-        TITLE_LINE_MIN_PX,
-    );
+    let max_w = TITLE_LINE_MAX_W - 2.0 * edge as f32;
+    let two = if over_reason { lettering::Size::S2X2 } else { lettering::Size::T2X2 };
+    let layout =
+        lettering::fit_title_two(font, text, max_w, TITLE_LINE_PX, TITLE_LINE_MIN_PX, two);
     let ink = layout
         .lines
         .iter()
@@ -236,6 +264,7 @@ pub(crate) fn title_letters(text: &str, edge: u32) -> UndoFace {
     let h = match layout.lines.len() {
         _ if !text::pixel() => TITLE_LINE_H - 2 * edge,
         1 => PIXEL_TITLE_LINE_H,
+        _ if over_reason => PIXEL_SMALL_LINES_H,
         _ => PIXEL_TITLE_LINES_H,
     };
     let mut rgba = vec![0u8; (w * h * 4) as usize];
@@ -248,6 +277,14 @@ pub(crate) fn title_letters(text: &str, edge: u32) -> UndoFace {
 const PIXEL_TITLE_LINE_H: u32 = 8 + 20 + 8;
 /// Two lines of T2 x2, a line's pitch apart, with the same four font pixels above and under.
 const PIXEL_TITLE_LINES_H: u32 = 8 + 16 + 20 + 8;
+/// Two lines of S2 x2 over a reason, for the first to stay off the cart.
+const PIXEL_SMALL_LINES_H: u32 = 8 + 12 + 16 + 8;
+
+/// Holds an accent over the capitals; as much under them.
+const REASON_H: u32 = 28;
+const REASON_PX: f32 = 14.0;
+const REASON_MIN_PX: f32 = 10.0;
+const REASON_INK: [u8; 3] = [0xc2, 0xc0, 0xc8];
 
 pub fn title_face(text: &str) -> UndoFace {
     let mut rgba = vec![0u8; (TITLE_W * TITLE_H * 4) as usize];

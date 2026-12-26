@@ -17,7 +17,7 @@ pub fn empty_shelf_line(i: usize, line: &str) -> UndoFace {
     let line = crate::i18n::tr(line);
     match i {
         0 => quick_text_face(&line, MENU_INK),
-        _ => title_letters(&line, 0),
+        _ => title_letters(&line, 0, false),
     }
 }
 
