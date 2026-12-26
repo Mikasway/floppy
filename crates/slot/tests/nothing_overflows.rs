@@ -1548,8 +1548,11 @@ fn what_the_card_refused_keeps_to_the_screen() {
                 }
             }
         }
-        for said in [slot_ui::Toast::SyncWaits, slot_ui::Toast::OnlyCopy] {
+        let said = [slot_ui::Toast::SyncWaits, slot_ui::Toast::OnlyCopy];
+        for said in said {
             measure(format!("{said:?}"), said, slot_ui::toast_face(said), None);
+        }
+        for said in said {
             if look.lang == Lang::Fr && tr(&said.text()) == said.text() {
                 wrong.push(format!("{said:?}: still in English"));
             }

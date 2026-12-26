@@ -715,7 +715,7 @@ mod tests {
             let layout = layout_for(font, t, &t.text());
             assert_eq!(
                 layout.lines,
-                [t.text().to_uppercase(), "YOUR SAVE IS SAFE".to_string()],
+                [t.text().to_uppercase(), t.second().unwrap().to_uppercase()],
                 "{t:?}"
             );
         }
