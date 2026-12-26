@@ -1,9 +1,9 @@
 //! Automatic collections: a shelf for each series the player ticked (Zelda, Final Fantasy...,
-//! worked out from the games' file names, in release order) and, ticked too, a Finished shelf
-//! read straight from the Finished marks. The ticks live in `Config/series.txt`; the series
+//! worked out from the games' file names, in release order) and, ticked too, one for each mark
+//! of a game: Finished, To Try, Playing and On Hold, read straight from the marks. The ticks live in `Config/series.txt`; the series
 //! are worked out again at start and after every rescan, nothing else is stored.
 //!
-//! The ticks are set on the Auto Collections screen (Shelf menu): a list with Finished first,
+//! The ticks are set on the Auto Collections screen (Shelf menu): a list with the marks first,
 //! then every series with two games or more on the card, each with its count of games.
 
 use std::collections::HashSet;
@@ -11,7 +11,7 @@ use std::path::Path;
 
 use slot_gfx::TexId;
 use slot_ui::i18n::tr;
-use slot_store::{group_series, Cart, Platform, Recent, SeriesChecks, FINISHED_CHECK};
+use slot_store::{group_series, Cart, GameStatus, GameStatuses, Platform, Recent, SeriesChecks, FINISHED_CHECK};
 use slot_ui::{Canvas, CheckLine, CheckList, Draw, MenuGround, NetFace};
 
 /// The parts of the wall, the shelves of one part side by side.
@@ -19,7 +19,7 @@ use slot_ui::{Canvas, CheckLine, CheckList, Draw, MenuGround, NetFace};
 pub enum WallPart {
     Recents,
     Favorites,
-    /// The Finished shelf built from the Finished marks, once ticked.
+    /// The Finished shelf built from the Finished marks, then those of the statuses, once ticked.
     Finished,
     /// The ticked series, by name.
     Series,
@@ -46,10 +46,58 @@ pub fn wall_rank(part: WallPart) -> usize {
 const FINISHED_KEY: &str = "auto/finished";
 const SERIES_KEY: &str = "series/";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum AutoKind {
     Finished,
+    Status(GameStatus),
     Series(&'static str),
+}
+
+/// The shelves of the marks, in the order the list and the wall have them.
+const MARKED: [AutoKind; 4] = [
+    AutoKind::Finished,
+    AutoKind::Status(GameStatus::ToTry),
+    AutoKind::Status(GameStatus::Playing),
+    AutoKind::Status(GameStatus::OnHold),
+];
+
+impl AutoKind {
+    /// The line it ticks in `Config/series.txt`.
+    fn check(self) -> &'static str {
+        match self {
+            AutoKind::Finished => FINISHED_CHECK,
+            AutoKind::Status(GameStatus::ToTry) => "To Try Games",
+            AutoKind::Status(GameStatus::Playing) => "Playing Games",
+            AutoKind::Status(GameStatus::OnHold) => "On Hold Games",
+            AutoKind::Series(name) => name,
+        }
+    }
+
+    /// The shelf's name: a mark in the player's language, a series as its table names it.
+    fn name(self) -> &'static str {
+        match self {
+            AutoKind::Finished => finished_label(),
+            AutoKind::Status(GameStatus::ToTry) => label("To Try"),
+            AutoKind::Status(GameStatus::Playing) => label("Playing"),
+            AutoKind::Status(GameStatus::OnHold) => label("On Hold"),
+            AutoKind::Series(name) => name,
+        }
+    }
+
+    /// The games of a mark, the last marked at the end. GBA Video carts are films: on no automatic
+    /// shelf, counted nowhere. A game finished on another console may still have its status.
+    fn marked(self, finished: &[Recent], statuses: &GameStatuses) -> Vec<Recent> {
+        let games = match self {
+            AutoKind::Finished => finished.to_vec(),
+            AutoKind::Status(status) => {
+                let done: HashSet<&Recent> = finished.iter().collect();
+                let has = |(g, s): &&(Recent, GameStatus)| *s == status && !done.contains(g);
+                statuses.games().iter().filter(has).map(|(g, _)| g.clone()).collect()
+            }
+            AutoKind::Series(_) => Vec::new(),
+        };
+        games.into_iter().filter(|g| g.platform != Platform::Gbav).collect()
+    }
 }
 
 /// A shelf of the automatic collections: read-only, its games in the order they show.
@@ -64,21 +112,20 @@ impl AutoShelf {
     pub fn key(&self) -> String {
         match self.kind {
             AutoKind::Finished => FINISHED_KEY.into(),
+            AutoKind::Status(GameStatus::ToTry) => "auto/to-try".into(),
+            AutoKind::Status(GameStatus::Playing) => "auto/playing".into(),
+            AutoKind::Status(GameStatus::OnHold) => "auto/on-hold".into(),
             AutoKind::Series(name) => format!("{SERIES_KEY}{name}"),
         }
     }
 
-    /// The shelf's name: Finished in the player's language, a series as its table names it.
     pub fn name(&self) -> &'static str {
-        match self.kind {
-            AutoKind::Finished => finished_label(),
-            AutoKind::Series(name) => name,
-        }
+        self.kind.name()
     }
 
     pub fn part(&self) -> WallPart {
         match self.kind {
-            AutoKind::Finished => WallPart::Finished,
+            AutoKind::Finished | AutoKind::Status(_) => WallPart::Finished,
             AutoKind::Series(_) => WallPart::Series,
         }
     }
@@ -86,7 +133,7 @@ impl AutoShelf {
     /// The games it takes to have this shelf.
     pub fn least(&self) -> usize {
         match self.kind {
-            AutoKind::Finished => 1,
+            AutoKind::Finished | AutoKind::Status(_) => 1,
             AutoKind::Series(_) => 2,
         }
     }
@@ -95,6 +142,7 @@ impl AutoShelf {
     pub fn emblem(&self) -> Option<slot_ui::Emblem> {
         match self.kind {
             AutoKind::Finished => Some(slot_ui::Emblem::Finished),
+            AutoKind::Status(_) => None,
             AutoKind::Series(name) => slot_ui::series_emblem(name),
         }
     }
@@ -103,9 +151,13 @@ impl AutoShelf {
 /// Finished as the list and its shelf say it, in the player's language ("Completed": the
 /// English "Finished" is already the in-game row's "Terminé", one game).
 pub fn finished_label() -> &'static str {
-    match tr("Completed") {
+    label("Completed")
+}
+
+fn label(word: &'static str) -> &'static str {
+    match tr(word) {
         std::borrow::Cow::Borrowed(s) => s,
-        std::borrow::Cow::Owned(_) => "Completed",
+        std::borrow::Cow::Owned(_) => word,
     }
 }
 
@@ -157,8 +209,10 @@ pub struct AutoCollections {
     /// Every series with two games or more on the card, by name, games in release order.
     series: Vec<(&'static str, Vec<Recent>)>,
     present: HashSet<(Platform, String)>,
-    /// The Finished marks found on the card, counted when the shelves are built.
-    finished_on_card: usize,
+    /// For each of `MARKED`, its games found on the card, and all those marked, on the card or
+    /// not; counted when the shelves are built.
+    on_card: [usize; 4],
+    marked: [usize; 4],
     shelves: Vec<AutoShelf>,
     list: Option<usize>,
     faces: AutoListFaces,
@@ -214,25 +268,19 @@ impl AutoCollections {
         self.series = series;
     }
 
-    /// The shelves to show: Finished when ticked (the marks in their file's order), then the
+    /// The shelves to show: those of the marks that are ticked (in their file's order), then the
     /// ticked series that have games on the card. A ticked series with none has no shelf but
     /// keeps its tick.
-    pub fn build(&mut self, finished: &[Recent]) -> &[AutoShelf] {
-        self.finished_on_card = finished
-            .iter()
-            .filter(|g| self.present.contains(&(g.platform, g.stem.clone())))
-            .count();
+    pub fn build(&mut self, finished: &[Recent], statuses: &GameStatuses) -> &[AutoShelf] {
         let mut shelves = Vec::new();
-        if self.finished_checked() {
-            shelves.push(AutoShelf {
-                kind: AutoKind::Finished,
-                // GBA Video carts are films: on no automatic shelf, counted nowhere.
-                games: finished
-                    .iter()
-                    .filter(|g| g.platform != Platform::Gbav)
-                    .cloned()
-                    .collect(),
-            });
+        for (i, kind) in MARKED.into_iter().enumerate() {
+            let games = kind.marked(finished, statuses);
+            let here = |g: &&Recent| self.present.contains(&(g.platform, g.stem.clone()));
+            self.on_card[i] = games.iter().filter(here).count();
+            self.marked[i] = games.len();
+            if self.checks.is_checked(kind.check()) {
+                shelves.push(AutoShelf { kind, games });
+            }
         }
         shelves.extend(
             self.series
@@ -255,17 +303,36 @@ impl AutoCollections {
         self.shelves.get(i)
     }
 
+    /// How many games each mark has, for `tick_first`.
+    pub fn marked(&self) -> [usize; 4] {
+        self.marked
+    }
+
+    /// Ticks the shelf of a mark that had no game `before` and has its first; the file written, or
+    /// why not. One the player unticked stays so while its mark has games, on the card or not.
+    pub fn tick_first(&mut self, before: [usize; 4], root: Option<&Path>) -> Option<std::io::Result<()>> {
+        let first = (0..MARKED.len()).find(|&i| before[i] == 0 && self.marked[i] > 0)?;
+        let check = MARKED[first].check();
+        if self.checks.is_checked(check) {
+            return None;
+        }
+        // The file about to be made keeps the Finished shelf a card without one shows at start.
+        self.checks.migrate(before[0] > 0);
+        self.checks.toggle(check);
+        root.map(|root| self.checks.write(root))
+    }
+
     /// Finished ticked: its shelf comes from the marks.
     pub fn finished_checked(&self) -> bool {
         self.checks.is_checked(FINISHED_CHECK)
     }
 
     pub fn rows(&self) -> Vec<ListRow> {
-        std::iter::once(ListRow {
-            name: FINISHED_CHECK,
-            label: finished_label(),
-            count: self.finished_on_card,
-            on: self.finished_checked(),
+        MARKED.into_iter().zip(self.on_card).map(|(kind, count)| ListRow {
+            name: kind.check(),
+            label: kind.name(),
+            count,
+            on: self.checks.is_checked(kind.check()),
         })
         .chain(self.series.iter().map(|(name, games)| ListRow {
             name,

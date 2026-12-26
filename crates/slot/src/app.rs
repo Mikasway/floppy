@@ -2112,8 +2112,20 @@ impl App {
     }
 
     fn shelf_is_hidden(&self, rack: Rack) -> bool {
-        !self.editing_visibility && self.visibility.has_hidden_shelves()
-            && self.visibility.shelf_hidden(&self.rack_key(rack))
+        self.kept_from_child(rack)
+            || !self.editing_visibility && self.visibility.has_hidden_shelves()
+                && self.visibility.shelf_hidden(&self.rack_key(rack))
+    }
+
+    /// The shelves of the statuses are the parent's. One of them can still be the child's one shelf.
+    fn kept_from_child(&self, rack: Rack) -> bool {
+        use crate::auto_collections::AutoKind;
+        let Rack::Auto(i) = rack else {
+            return false;
+        };
+        self.kid_locked()
+            && self.state.kid_mode == KidMode::Shelves
+            && self.auto.shelf(i).is_some_and(|s| matches!(s.kind, AutoKind::Status(_)))
     }
 
     fn rack_name(&self, rack: Rack) -> &str {
@@ -2208,8 +2220,7 @@ impl App {
         self.auto.rescan(carts);
     }
 
-    /// The automatic collections' shelves put up again: after a tick, a rescan or a Finished
-    /// mark. A shelf that stays keeps its place in the row of games.
+    /// The automatic collections' shelves put up again: after a tick, a rescan or a mark. A shelf that stays keeps its place in the row of games.
     fn install_auto(&mut self) {
         let keep = self.rack_key(self.shelves[self.shelf_at].0);
         let was_auto = matches!(self.shelves[self.shelf_at].0, Rack::Auto(_));
@@ -2224,7 +2235,7 @@ impl App {
         }
         let fresh: Vec<String> = self
             .auto
-            .build(&self.state.finished)
+            .build(&self.state.finished, &self.statuses)
             .iter()
             .map(|s| s.key())
             .collect();
@@ -3821,6 +3832,9 @@ impl App {
         self.kid_lock_on_close = false;
         self.kid_unlocked = false;
         self.land_for_kid();
+        if self.kept_from_child(self.shelves[self.shelf_at].0) {
+            self.land_on(self.fallback_shelf());
+        }
     }
 
     pub fn romm_texts(&self) -> [String; 4] {
@@ -9576,7 +9590,7 @@ impl App {
     /// Marks a game, one mark each; false when the card refused, and it keeps the one it had.
     /// Of the two files, the one that leaves the game Finished is written first: were the power
     /// cut between them, it is still marked.
-    fn give_mark(&mut self, platform: Platform, stem: &str, mark: Mark) -> bool {
+    fn write_mark(&mut self, platform: Platform, stem: &str, mark: Mark) -> bool {
         let had = self.mark_of(platform, stem);
         if mark == had {
             return true;
@@ -9602,6 +9616,24 @@ impl App {
         }
         if had == Mark::Finished {
             self.turn_finished(platform, stem);
+        }
+        true
+    }
+
+    /// Gives a game its mark, and its shelf the game; the first of a shelf ticks its box. False
+    /// when the card refused it.
+    fn give_mark(&mut self, platform: Platform, stem: &str, mark: Mark) -> bool {
+        let before = self.auto.marked();
+        if !self.write_mark(platform, stem, mark) {
+            return false;
+        }
+        self.install_auto();
+        if let Some(written) = self.auto.tick_first(before, self.root.as_deref()) {
+            if let Err(e) = &written {
+                eprintln!("slot: series: {e}");
+            }
+            self.card_writes.wrote("series", &written);
+            self.install_auto();
         }
         true
     }
