@@ -26,6 +26,12 @@ pub fn changes(patch: &[u8]) -> bool {
     blocks().unwrap_or(false)
 }
 
+/// Whether `patch` is all there, even one that changes nothing.
+pub fn is_whole(patch: &[u8]) -> bool {
+    patch.starts_with(MAGIC)
+        && summed(patch).is_ok_and(|(body, own_sum)| crc32fast::hash(body) == own_sum)
+}
+
 /// The game `patch` makes of `rom`, checked against the sums the patch carries.
 pub fn apply(rom: &[u8], patch: &[u8]) -> Result<Vec<u8>, Refusal> {
     if rom.len() > MAX_GAME {
