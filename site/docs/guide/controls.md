@@ -81,17 +81,53 @@ Hold <kbd>A</kbd>
 <kbd>X</kbd>
 :   Remove selected game from Recents
 
+Hold <kbd>X</kbd>
+:   Give the game a status: To Try, Playing, On Hold or Finished. On every shelf but Recents.
+
+Hold <kbd>B</kbd>
+:   Draw a game at random
+
 <kbd>MENU</kbd>
 :   Open the settings menu
 
 <kbd>START</kbd>
-:   Choose which emulator runs the cart (GBA only)
+:   Choose which emulator runs the game. Not for PC games.
 
-Hold <kbd>Y</kbd>
-:   Add the game to a collection
+<kbd>SELECT</kbd>
+:   Open Cart Studio. Not for PC games.
 
 Hold <kbd>SELECT</kbd>
-:   Check several games to add to a collection
+:   Check several games, to hide them or show them again
+
+</div>
+
+### Checking Several Games
+
+<div class="keys" markdown>
+
+<kbd>A</kbd>
+:   Check / uncheck the game in front
+
+<kbd>SELECT</kbd>
+:   Open Visibility, to hide or show the checked games. Press again to finish.
+
+<kbd>B</kbd>
+:   Finish
+
+</div>
+
+In Visibility:
+
+<div class="keys" markdown>
+
+<kbd>X</kbd>
+:   Hide the checked games
+
+<kbd>Y</kbd>
+:   Show the checked games again
+
+<kbd>START</kbd>
+:   Hide / show the whole shelf
 
 </div>
 
@@ -101,15 +137,6 @@ Hold <kbd>SELECT</kbd>
 
 <kbd>L2</kbd> / <kbd>R2</kbd>
 :   Previous / next collection, on Favorites
-
-Hold <kbd>Y</kbd>
-:   Take the game out of the collection you're on
-
-<kbd>X</kbd>
-:   Pick up the game to move it
-
-Hold <kbd>X</kbd>
-:   Pick up the whole collection to move it
 
 </div>
 
