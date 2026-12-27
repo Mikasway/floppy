@@ -483,4 +483,10 @@ fn no_list_while_games_are_checked_nor_without_a_game() {
     let mut a = boot_with(empty.path(), SlotState::default());
     a.apply(Action::FavoriteHold);
     assert!(closed(&a));
+    // The shelf of the music has no game either.
+    put(d.path(), "Music/Album/One.wav", b"");
+    let mut a = boot_with(d.path(), SlotState::default());
+    go_to(&mut a, "music");
+    a.apply(Action::FavoriteHold);
+    assert!(closed(&a));
 }
