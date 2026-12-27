@@ -1,8 +1,11 @@
 //! The sheet of the buttons and its legend as the whole app draws them: in both styles, both
-//! languages and both widths, over a dark game and a bright one. On its own: the style and the
+//! languages and both widths, over a dark game and a bright one, and over the shelf's menu in both
+//! appearances. On its own: the style and the
 //! language are the process's. `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
+#[path = "common/wav.rs"]
+mod made;
 #[path = "common/picture.rs"]
 mod picture;
 #[allow(dead_code)]
@@ -11,23 +14,24 @@ mod raster;
 
 use std::time::Duration;
 
-use common::{app_playing_in, panel_with_battery, tmp_root_with_carts};
+use common::{app_booting_at, app_playing_in, panel_with_battery, tmp_root_with_carts, CLOCK_IS_SET};
 use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
 use slot::buttons_sheet::{SheetSync, TITLE};
 use slot::screen::Screen;
-use slot_gfx::{Draw, OUT_H};
+use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{
-    write_shortcuts, write_slot_state, Binding, Device, Language, Platform, Shortcut, ShortcutKeys,
-    SlotState,
+    write_shortcuts, write_slot_state, Appearance, Binding, Device, Language, Platform, Shortcut,
+    ShortcutKeys, SlotState,
 };
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
-    album_legend_face, cart_face, clock_legend_faces, footer_ink, quick_row_top, sheet_rows, Canvas,
-    QuickRow, TexId, UndoFace, LEGEND_MARGIN, MENU_PAD, MOUTH_H, SHEET_TOP,
+    album_legend_face, cart_face, clock_legend_faces, footer_ink, quick_legend_faces,
+    quick_row_top, sheet_rows, Canvas, QuickRow, TexId, UndoFace, LEGEND_MARGIN, MENU_PAD,
+    MOUTH_H, SHEET_TOP,
 };
 
 #[derive(Copy, Clone, Debug)]
@@ -74,12 +78,114 @@ struct Console {
 }
 
 fn playing(look: Look, platform: Platform, keys: ShortcutKeys) -> Console {
-    let Look { lang, pixel, w, h, two } = look;
+    let (d, state) = card(look, platform, keys);
+    write_slot_state(d.path(), &SlotState { cart: Some("Jeu".into()), ..state }).unwrap();
+    let mut a = app_playing_in(d.path(), "Jeu");
+    a.set_platform(platform);
+    a.set_palette_live(platform == Platform::Gb);
+    a.set_game_ready(true);
+    let mut c = dressed(look, d, a);
+    c.a.apply(Action::SaveState);
+    for _ in 0..10 {
+        c.a.update(0.5);
+    }
+    c
+}
+
+/// The shelf with two games of `platform`, which PPSSPP or `port.sh` plays when they are theirs,
+/// beside the shelf of another console.
+fn on_shelf(look: Look, platform: Platform, light: bool) -> Console {
+    let (d, state) = card(look, platform, ShortcutKeys::default());
+    let appearance = if light { Appearance::Light } else { Appearance::Dark };
+    write_slot_state(d.path(), &SlotState { appearance, ..state }).unwrap();
+    for file in ["System/PPSSPP/PPSSPPSDL", "System/external/psp.sh"] {
+        let file = d.path().join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, b"x").unwrap();
+    }
+    let games = d.path().join("Games").join(platform.dir_name());
+    let one = std::fs::read_dir(&games).unwrap().next().unwrap().unwrap().path();
+    std::fs::copy(&one, one.with_file_name("Jumeau").with_extension(one.extension().unwrap())).unwrap();
+    let other = d.path().join("Games/NES/Autre.nes");
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    std::fs::write(other, vec![0u8; 0x200]).unwrap();
+    let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
+    for _ in 0..40 {
+        a.update(0.05);
+    }
+    assert!(matches!(a.phase(), slot::app::Phase::Shelf), "{:?}", a.phase());
+    for _ in 0..3 {
+        if a.selected_cart().is_some_and(|c| c.platform == platform) {
+            break;
+        }
+        a.apply(Action::NextShelf);
+        for _ in 0..40 {
+            a.update(0.05);
+        }
+    }
+    assert_eq!(a.selected_cart().map(|c| c.platform), Some(platform), "setup");
+    let mut c = dressed(look, d, a);
+    if light {
+        let [back, front] = match look.pixel {
+            true => [slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()],
+            false => [slot_ui::slot_back_light(), slot_ui::slot_front_light()],
+        }
+        .map(|p| c.r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
+        c.a.set_slot_faces(back, front);
+        // The hard case for the words: a bright picture of the player's.
+        let (w, h) = (look.w, look.h);
+        let sky = (0..h).flat_map(|y| (0..w).flat_map(move |x| match (x / 40 + y / 40) % 2 {
+            0 => [250, 240, 200, 255],
+            _ => [215, 235, 255, 255],
+        }));
+        let sky = c.r.tex(w, h, sky.collect());
+        c.a.set_blur(sky);
+        c.a.set_wallpaper(sky);
+    }
+    // The rows of that menu open: A has that word there.
+    c.ok.1 = ink(&quick_legend_faces(footer_ink(light))[2]);
+    c
+}
+
+/// The music's shelf, a track in the player: the sheet with the most words of its own.
+fn on_music(look: Look) -> Console {
+    let (d, state) = card(look, Platform::Gba, ShortcutKeys::default());
+    write_slot_state(d.path(), &state).unwrap();
+    let tape = d.path().join("Music/Album");
+    std::fs::create_dir_all(&tape).unwrap();
+    std::fs::write(tape.join("01 One.wav"), made::wav(1, 8, 1, 4_000, 4_000 * 60)).unwrap();
+    let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
+    for _ in 0..40 {
+        a.update(0.05);
+    }
+    for _ in 0..10 {
+        if a.shelf_key() != "music" {
+            common::through(&mut a, Btn::R1);
+        }
+    }
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while a.music().albums().is_empty() {
+        assert!(std::time::Instant::now() < end, "the tape is never read");
+        a.update(0.001);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    common::through(&mut a, Btn::A);
+    common::through(&mut a, Btn::A);
+    assert_eq!(a.music().view(), slot::music::View::Player, "setup");
+    let mut c = dressed(look, d, a);
+    c.ok.1 = ink(&quick_legend_faces(footer_ink(false))[2]);
+    c
+}
+
+/// A card with one game, and what slot keeps on it.
+fn card(look: Look, platform: Platform, keys: ShortcutKeys) -> (tempfile::TempDir, SlotState) {
+    let Look { lang, pixel, .. } = look;
     let d = tmp_root_with_carts(&[]);
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let rom = d.path().join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
     std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
-    std::fs::write(rom, vec![0u8; 0x200]).unwrap();
+    let file = if platform == Platform::Port { b"blobbyvolley2\n".to_vec() } else { vec![0u8; 0x200] };
+    std::fs::write(rom, file).unwrap();
     std::fs::create_dir_all(d.path().join("BIOS")).unwrap();
     std::fs::write(d.path().join("BIOS/neogeo.zip"), b"zip").unwrap();
     write_shortcuts(d.path(), &keys).unwrap();
@@ -88,14 +194,13 @@ fn playing(look: Look, platform: Platform, keys: ShortcutKeys) -> Console {
         pixel_ui: pixel,
         language: if lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
-        cart: Some("Jeu".into()),
         ..SlotState::default()
     };
-    write_slot_state(d.path(), &state).unwrap();
-    let mut a = app_playing_in(d.path(), "Jeu");
-    a.set_platform(platform);
-    a.set_palette_live(platform == Platform::Gb);
-    a.set_game_ready(true);
+    (d, state)
+}
+
+fn dressed(look: Look, d: tempfile::TempDir, mut a: App) -> Console {
+    let Look { lang, pixel, w, h, two } = look;
     a.set_power(panel_with_battery(d.path(), Duration::from_secs(300), 1, 76).0);
     a.set_two_panels(two);
     a.set_panel((w, h));
@@ -123,10 +228,6 @@ fn playing(look: Look, platform: Platform, keys: ShortcutKeys) -> Console {
     let legend_ink = ink(&face);
     let (tex, w, _) = up(&mut r, face);
     a.set_buttons_legend((tex, w));
-    a.apply(Action::SaveState);
-    for _ in 0..10 {
-        a.update(0.5);
-    }
     let (legend, ok) = ((tex, legend_ink), (clock[0][0].0, ok_ink));
     Console { a, r, sync: SheetSync::default(), legend, ok, look, _d: d }
 }
@@ -150,8 +251,9 @@ impl Console {
     }
 
     fn save(&mut self, out: &[Draw], name: &str, bright: bool) {
-        // Slow, and nothing here reads the pixels. With two panels the game is on the other one.
-        if std::env::var_os("SCRATCH_PNG_DIR").is_none() || (bright && self.look.two) {
+        // Slow, and nothing here reads the pixels. With two panels the game is on the other one, and the shelf has none.
+        let no_game = self.look.two || self.a.quick_menu().is_some();
+        if std::env::var_os("SCRATCH_PNG_DIR").is_none() || (bright && no_game) {
             return;
         }
         let Look { lang, pixel, w, h, two } = self.look;
@@ -201,26 +303,40 @@ fn page_of(c: &Console, out: &[Draw]) -> [f32; 4] {
         .expect("no page is drawn")
 }
 
-/// `margin`: the clear columns the sheet has at both ends.
-fn every_page(c: &mut Console, name: &str, margin: f32) {
+/// Opens the menu: its picture, once its legend is known to be in its place, under `last`.
+fn menu_with_legend(c: &mut Console, name: &str, last: QuickRow) -> Vec<Draw> {
     let what = format!("{:?} {name}", c.look);
     let canvas: Canvas = c.a.canvas();
     c.a.apply(Action::QuickMenu);
     let menu = c.drawn();
     let (legend, ok) = (c.legend, c.ok);
     let [x, y, ..] = place(&menu, legend.0).unwrap_or_else(|| panic!("{what}: no legend"));
-    let [ok_x, ..] = place(&menu, ok.0).unwrap_or_else(|| panic!("{what}: no OK"));
+    let ok_x = match last.page() == QuickRow::PLAY {
+        true => place(&menu, ok.0).unwrap_or_else(|| panic!("{what}: no OK"))[0],
+        false => menu.iter().fold(0.0, |right: f32, d| match *d {
+            Draw::Tex { x, y, w, .. } if y >= canvas.h - MOUTH_H - 1.0 && w < 300.0 => right.max(x),
+            _ => right,
+        }),
+    };
     assert_eq!(x + legend.1 .1, ok_x + ok.1 .1, "{what}: START and A end on one line");
     assert!((canvas.w - LEGEND_MARGIN - x - legend.1 .1).abs() <= 1.0, "{what}: the margin");
     // Under the last row, and off the bar.
-    let last = QuickRow::PLAY[QuickRow::PLAY.len() - 1];
-    let row = quick_row_top(canvas, last, &c.a.in_game_hidden());
+    let hidden = match last.page() == QuickRow::PLAY {
+        true => c.a.in_game_hidden(),
+        false => c.a.hidden_rows(),
+    };
+    let row = quick_row_top(canvas, last, &hidden);
     let middle = y + slot_ui::LEGEND_INK_MID;
     assert!(row + 40.0 < middle - 15.0, "{what}: the legend is on {last:?}");
     assert!(middle + 15.0 <= canvas.h - MOUTH_H, "{what}: the legend is on the bar");
-    c.save(&menu, &format!("{name}-menu"), false);
-    c.save(&menu, &format!("{name}-menu-clair"), true);
+    menu
+}
 
+/// Turns the pages from the open menu, each in its place, and leaves the last one open.
+fn turn_pages(c: &mut Console, name: &str, margin: f32) {
+    let what = format!("{:?} {name}", c.look);
+    let canvas: Canvas = c.a.canvas();
+    let legend = c.legend;
     c.press(Btn::Start);
     let rows = c.a.button_rows().len();
     let pages = rows.div_ceil(sheet_rows(canvas));
@@ -240,6 +356,17 @@ fn every_page(c: &mut Console, name: &str, margin: f32) {
         c.press(Btn::Right);
     }
     assert_eq!(c.a.button_sheet(), Some(pages - 1), "{what}: Right stops at the last page");
+}
+
+/// `margin`: the clear columns the sheet has at both ends.
+fn every_page(c: &mut Console, name: &str, margin: f32) {
+    let what = format!("{:?} {name}", c.look);
+    let menu = menu_with_legend(c, name, QuickRow::PLAY[QuickRow::PLAY.len() - 1]);
+    let legend = c.legend;
+    c.save(&menu, &format!("{name}-menu"), false);
+    c.save(&menu, &format!("{name}-menu-clair"), true);
+
+    turn_pages(c, name, margin);
     c.press(Btn::Start);
     assert!(place(&c.drawn(), legend.0).is_some(), "{what}: the menu came back without it");
     // The first page of the menu alone has it.
@@ -249,6 +376,41 @@ fn every_page(c: &mut Console, name: &str, margin: f32) {
     });
     c.press(Btn::A);
     assert!(place(&c.drawn(), legend.0).is_none(), "{what}: it is on More too");
+}
+
+/// The same over the menu of the shelf.
+fn every_page_of_the_shelf(c: &mut Console, name: &str) {
+    let what = format!("{:?} {name}", c.look);
+    let menu = menu_with_legend(c, name, QuickRow::MAIN[QuickRow::MAIN.len() - 1]);
+    let legend = c.legend;
+    c.save(&menu, &format!("{name}-menu"), false);
+    turn_pages(c, name, LEGEND_MARGIN);
+    c.press(Btn::Start);
+    assert!(place(&c.drawn(), legend.0).is_some(), "{what}: the menu came back without it");
+    // Neither the search nor another page has it.
+    c.press(Btn::A);
+    assert!(place(&c.drawn(), legend.0).is_none(), "{what}: it is in the search too");
+    // Both games start with a J: what is found is a list.
+    let under = |a: &App| {
+        let kb = a.keyboard().expect("the keyboard is open");
+        kb.label(kb.rows()[kb.row()][kb.col()]).to_string()
+    };
+    for i in 0..60 {
+        if under(&c.a).to_lowercase() == "j" {
+            break;
+        }
+        c.press(if i % 12 == 11 { Btn::Down } else { Btn::Right });
+    }
+    c.press(Btn::A);
+    c.press(Btn::Start);
+    common::wait_for_search(&mut c.a);
+    assert!(c.a.search().list_open(), "{what}: setup");
+    assert!(place(&c.drawn(), legend.0).is_none(), "{what}: it is on what was found too");
+    c.press(Btn::B);
+    c.press(Btn::B);
+    c.press(Btn::Down);
+    c.press(Btn::A);
+    assert!(place(&c.drawn(), legend.0).is_none(), "{what}: it is on another page too");
 }
 
 /// Everything set, and the longest of each: the pairs that share nothing are two rows.
@@ -292,6 +454,30 @@ fn in_look(lang: Lang, pixel: bool) {
             keys
         });
         every_page(&mut playing(look, Platform::Gba, few), "une-page", LEGEND_MARGIN);
+    }
+    let looks = [640, 720].map(|w| Look { lang, pixel, w, h: OUT_H, two: false });
+    let two = Look { lang, pixel, w: 1024, h: 768, two: true };
+    for look in looks.into_iter().chain(cfg!(feature = "nds").then_some(two)) {
+        for light in [false, true] {
+            // The two whose way out is said, and one that has none.
+            for platform in [Platform::Psp, Platform::Port, Platform::Gb] {
+                if shot && platform == Platform::Gb {
+                    continue;
+                }
+                let end = match (light, look.two) {
+                    (false, false) => "",
+                    (true, false) => "-clair",
+                    (false, true) => "-deux-ecrans",
+                    (true, true) => "-deux-ecrans-clair",
+                };
+                let mut c = on_shelf(look, platform, light);
+                every_page_of_the_shelf(&mut c, &format!("etagere-{platform:?}{end}"));
+            }
+        }
+        let name = if look.two { "etagere-musique-deux-ecrans" } else { "etagere-musique" };
+        let mut c = on_music(look);
+        menu_with_legend(&mut c, name, QuickRow::MAIN[QuickRow::MAIN.len() - 1]);
+        turn_pages(&mut c, name, LEGEND_MARGIN);
     }
     #[cfg(feature = "nds")]
     for platform in [Platform::Nds, Platform::Gb] {
