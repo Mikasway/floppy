@@ -10,6 +10,14 @@ let sends = 0
 /** The blocks with something under way: the console holds one bag, another would take its place. */
 const working = shallowReactive(new Set<object>())
 
+/** Takes the turn of a block for as long as `mine` is true, and tells when it is another's. */
+export function useTurn(mine: () => boolean) {
+  const me = {}
+  watchEffect(() => { if (mine()) working.add(me); else working.delete(me) }, { flush: 'sync' })
+  onBeforeUnmount(() => working.delete(me))
+  return computed(() => [...working].some((block) => block !== me))
+}
+
 /** The way of a bag to the console: sent, looked at, then unpacked or thrown away. `words` are those of the block. */
 export function useBagTrip(words: BagWords) {
   const step = ref<'idle' | 'packing' | 'packed' | 'reading' | 'sending' | 'checking' | 'preview' | 'applying' | 'done' | 'stopped'>('idle')
@@ -18,7 +26,6 @@ export function useBagTrip(words: BagWords) {
   const preview = ref<BagPreview>()
   const done = ref<BagChanges>()
   const stop = ref<BagError | null>(null)
-  const me = {}
   let sending: AbortController | undefined
   let away = false
 
@@ -30,8 +37,8 @@ export function useBagTrip(words: BagWords) {
   })
   // The bag of an open dialog is not over: another one would take its place.
   const mine = computed(() => !!dialog.value || ['packing', 'reading', 'sending', 'checking'].includes(step.value))
-  const busy = computed(() => mine.value || [...working].some((block) => block !== me))
-  watchEffect(() => { if (mine.value) working.add(me); else working.delete(me) }, { flush: 'sync' })
+  const others = useTurn(() => mine.value)
+  const busy = computed(() => mine.value || others.value)
 
   function failed(e: unknown, what: BagStep) {
     step.value = 'idle'
@@ -95,7 +102,6 @@ export function useBagTrip(words: BagWords) {
 
   onBeforeUnmount(() => {
     away = true
-    working.delete(me)
     // Sent whole, it already waits on the console: its answer says which bag to throw away.
     if (step.value === 'sending') sending?.abort()
     if (step.value === 'preview' && preview.value) dropBag(preview.value.id)
