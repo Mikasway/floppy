@@ -6,8 +6,8 @@ use std::path::Path;
 
 use common::tmp_root;
 use slot_store::{
-    collection_name_ok, follow_collections, make_collection, put_in_collection, read_collections,
-    NotMade, Platform, COLLECTIONS_MAX, COLLECTION_BYTES_MAX, COLLECTION_LETTERS,
+    collection_name_ok, delete_collection, follow_collections, make_collection, move_in_collection,
+    put_in_collection, read_collections, rename_collection, Beside, NotMade, Platform, Recent, COLLECTIONS_MAX, COLLECTION_BYTES_MAX, COLLECTION_LETTERS,
     COLLECTION_LINES_MAX,
 };
 
@@ -205,4 +205,84 @@ fn a_card_that_refuses_the_folder_makes_nothing() {
     std::fs::write(d.path().join("Collections"), "a file").unwrap();
     assert!(matches!(make_collection(d.path(), "Mix", GBA, "Zelda"), Err(NotMade::Card(_))));
     assert_eq!(std::fs::read_to_string(d.path().join("Collections")).unwrap(), "a file");
+}
+
+fn gba(stem: &str) -> Recent {
+    Recent { platform: GBA, stem: stem.into() }
+}
+
+#[test]
+fn a_game_moves_beside_another_and_every_other_line_stays() {
+    let d = tmp_root();
+    put(d.path(), "Mine.txt", "gba/A\n# mine\ngba/Hidden\ngba/B\ngba/C");
+    let go = |stem: &str, side: Beside, by: &str| {
+        move_in_collection(d.path(), "Mine", &gba(stem), side, &gba(by)).unwrap();
+        text(d.path(), "Mine.txt")
+    };
+    // The last line had no end: no two games share a line.
+    assert_eq!(go("C", Beside::Before, "A"), "gba/C\ngba/A\n# mine\ngba/Hidden\ngba/B\n");
+    assert_eq!(go("A", Beside::After, "B"), "gba/C\n# mine\ngba/Hidden\ngba/B\ngba/A\n");
+    // One that is not there moves nothing, and none moves beside itself.
+    let still = "gba/C\n# mine\ngba/Hidden\ngba/B\ngba/A\n";
+    assert_eq!(go("Gone", Beside::After, "B"), still);
+    assert_eq!(go("A", Beside::Before, "Gone"), still);
+    assert_eq!(go("A", Beside::Before, "A"), still);
+    assert!(move_in_collection(d.path(), "None", &gba("A"), Beside::After, &gba("B")).is_err());
+}
+
+#[test]
+fn a_game_listed_twice_moves_once_and_the_mark_of_notepad_stays_first() {
+    let d = tmp_root();
+    put(d.path(), "Mine.txt", "\u{feff}gba/A\r\ngba/B\r\ngba/A\r\ngba/C\r\n");
+    let now = move_in_collection(d.path(), "Mine", &gba("A"), Beside::After, &gba("B")).unwrap();
+    assert_eq!(now.games, [gba("B"), gba("A"), gba("C")]);
+    assert_eq!(text(d.path(), "Mine.txt"), "\u{feff}gba/B\r\ngba/A\r\ngba/C\r\n");
+}
+
+#[test]
+fn a_collection_takes_a_new_name_with_its_file_as_it_is() {
+    let d = tmp_root();
+    let body = "gba/A\n# mine\n";
+    put(d.path(), "Mine.txt", body);
+    put(d.path(), "Other.txt", "gba/B\n");
+    assert!(matches!(rename_collection(d.path(), "Mine", "a/b"), Err(NotMade::Name)));
+    assert!(matches!(rename_collection(d.path(), "Mine", "order"), Err(NotMade::Name)));
+    assert!(matches!(rename_collection(d.path(), "Mine", "OTHER"), Err(NotMade::Taken)));
+    assert!(matches!(rename_collection(d.path(), "Gone", "New"), Err(NotMade::Card(_))));
+    assert_eq!((text(d.path(), "Mine.txt"), text(d.path(), "Other.txt")), (body.into(), "gba/B\n".into()));
+    // Its own name in other letters is not taken.
+    rename_collection(d.path(), "Mine", "MINE").unwrap();
+    assert_eq!(names(d.path()), ["MINE", "Other"]);
+    rename_collection(d.path(), "MINE", "Yours").unwrap();
+    assert_eq!(names(d.path()), ["Other", "Yours"]);
+    assert_eq!((text(d.path(), "Yours.txt").as_str(), files(d.path())), (body, 2));
+}
+
+#[test]
+fn a_collection_goes_only_once_its_copy_is_kept() {
+    let d = tmp_root();
+    put(d.path(), "Mine.txt", "gba/A\n");
+    let refused = delete_collection(d.path(), "Mine", |_| Err(std::io::Error::other("full")));
+    assert!(refused.is_err());
+    assert_eq!(text(d.path(), "Mine.txt"), "gba/A\n", "gone without its copy");
+    let mut kept = String::new();
+    delete_collection(d.path(), "Mine", |path| {
+        kept = std::fs::read_to_string(d.path().join(path))?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!((kept.as_str(), files(d.path())), ("gba/A\n", 0));
+    assert!(delete_collection(d.path(), "Mine", |_| Ok(())).is_err());
+}
+
+/// Known by its size alone: nothing of it is read.
+#[test]
+fn a_file_past_its_bound_is_turned_down_whatever_it_holds() {
+    let d = tmp_root();
+    put(d.path(), "Big.txt", "gba/A\n");
+    let big = std::fs::File::options().write(true).open(d.path().join("Collections/Big.txt")).unwrap();
+    big.set_len(COLLECTION_BYTES_MAX as u64 + 1).unwrap();
+    assert!(read_collections(d.path()).is_empty());
+    let e = put_in_collection(d.path(), "Big", GBA, "B", true).unwrap_err();
+    assert_eq!((e.kind(), e.to_string().as_str()), (std::io::ErrorKind::InvalidData, "file past its bound"));
 }

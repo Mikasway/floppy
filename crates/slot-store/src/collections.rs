@@ -7,8 +7,8 @@ use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::slot_state::{platform_key, recent_value};
-use crate::{atomic_write, list_bytes, list_line, listing, Platform, Recent};
+use crate::slot_state::{list_bytes_within, platform_key, recent_value};
+use crate::{atomic_write, list_line, listing, sync_dir, Platform, Recent};
 
 pub const COLLECTIONS_DIR: &str = "Collections";
 pub const COLLECTIONS_MAX: usize = 64;
@@ -22,6 +22,8 @@ pub const COLLECTION_BYTES_MAX: usize = 1024 * 1024;
 pub const OLD_FINISHED: [&str; 2] = ["Finished Games", "Jeux terminés"];
 /// The order of the shelves, in the same folder then.
 const OLD_ORDER: &str = "order";
+/// The mark Notepad puts before the first line.
+const BOM: &[u8] = b"\xEF\xBB\xBF";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Collection {
@@ -123,8 +125,7 @@ pub fn make_collection(root: &Path, name: &str, platform: Platform, stem: &str) 
 /// Puts a game at the end of a collection, or takes it out, and says what it holds then.
 pub fn put_in_collection(root: &Path, name: &str, platform: Platform, stem: &str, inside: bool) -> Result<Collection> {
     let _one = hold();
-    let found = files(root).into_iter().find(|(n, _)| n == name);
-    let (name, path) = found.ok_or_else(|| Error::new(ErrorKind::NotFound, "no such collection"))?;
+    let (name, path) = found(root, name)?;
     let lines = change(&path, |lines| match inside {
         true if lines.iter().any(|l| is(l, platform, stem)) => {}
         true => {
@@ -136,6 +137,89 @@ pub fn put_in_collection(root: &Path, name: &str, platform: Platform, stem: &str
         false => lines.retain(|l| !is(l, platform, stem)),
     })?;
     Ok(Collection { games: games(&lines), name })
+}
+
+/// Which side of another game one is put on.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Beside {
+    Before,
+    After,
+}
+
+/// Puts a game of a collection right beside another of its games. The other lines keep their
+/// order, those of the games not shown too.
+pub fn move_in_collection(root: &Path, name: &str, game: &Recent, side: Beside, by: &Recent) -> Result<Collection> {
+    let _one = hold();
+    let (name, path) = found(root, name)?;
+    let lines = change(&path, |lines| {
+        let at = |lines: &[Vec<u8>], g: &Recent| lines.iter().position(|l| is(l, g.platform, &g.stem));
+        let (Some(from), Some(_)) = (at(lines, game), at(lines, by)) else {
+            return;
+        };
+        if game == by {
+            return;
+        }
+        // The mark Notepad puts first stays first, whatever line that is.
+        let marked = lines[0].starts_with(BOM);
+        if marked {
+            lines[0].drain(..BOM.len());
+        }
+        if let Some(last) = lines.last_mut().filter(|l| !l.ends_with(b"\n")) {
+            last.push(b'\n');
+        }
+        let moved = lines[from].clone();
+        // Listed twice, the first line counts: the others would take its new place.
+        lines.retain(|l| !is(l, game.platform, &game.stem));
+        let to = at(lines, by).map_or(lines.len(), |i| i + usize::from(side == Beside::After));
+        lines.insert(to, moved);
+        if marked {
+            lines[0].splice(..0, BOM.iter().copied());
+        }
+    })?;
+    Ok(Collection { games: games(&lines), name })
+}
+
+/// Gives a collection another name, its file as it is.
+pub fn rename_collection(root: &Path, name: &str, to: &str) -> std::result::Result<(), NotMade> {
+    if !collection_name_ok(to) {
+        return Err(NotMade::Name);
+    }
+    let _one = hold();
+    let (name, path) = found(root, name).map_err(NotMade::Card)?;
+    if name == to {
+        return Ok(());
+    }
+    let same = |n: &str| n.to_lowercase() == to.to_lowercase();
+    if files(root).iter().any(|(n, _)| *n != name && same(n)) {
+        return Err(NotMade::Taken);
+    }
+    let new = path.with_file_name(format!("{to}.txt"));
+    // The card does not tell capitals apart: there, the file found may be this very one.
+    if !same(&name) {
+        match std::fs::symlink_metadata(&new) {
+            Ok(_) => return Err(NotMade::Taken),
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => return Err(NotMade::Card(e)),
+        }
+    }
+    std::fs::rename(&path, &new).map_err(NotMade::Card)?;
+    sync_dir(&new);
+    Ok(())
+}
+
+/// Takes a collection's file away once `keep` has a copy of it, given its path from the card's root.
+pub fn delete_collection(root: &Path, name: &str, keep: impl FnOnce(&str) -> Result<()>) -> Result<()> {
+    let _one = hold();
+    let (name, path) = found(root, name)?;
+    keep(&format!("{COLLECTIONS_DIR}/{name}.txt"))?;
+    std::fs::remove_file(&path)?;
+    sync_dir(&path);
+    Ok(())
+}
+
+fn found(root: &Path, name: &str) -> Result<(String, PathBuf)> {
+    let found = files(root).into_iter().find(|(n, _)| n == name);
+    found.ok_or_else(|| Error::new(ErrorKind::NotFound, "no such collection"))
 }
 
 /// The game named `stem` goes by `to`, in its place in every collection, or leaves them. A line
@@ -170,8 +254,7 @@ fn line(platform: Platform, stem: &str, end: &[u8]) -> Vec<u8> {
 }
 
 fn game(line: &[u8]) -> Option<Recent> {
-    // Notepad's byte order mark is not part of the first line.
-    let line = line.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(line);
+    let line = line.strip_prefix(BOM).unwrap_or(line);
     let line = line.strip_suffix(b"\n").unwrap_or(line);
     recent_value(&list_line(line.strip_suffix(b"\r").unwrap_or(line)))
 }
@@ -201,7 +284,7 @@ fn change(path: &Path, edit: impl FnOnce(&mut Vec<Vec<u8>>)) -> Result<Vec<Vec<u
 
 /// The lines as they are, their ends with them.
 fn lines(path: &Path) -> Result<Vec<Vec<u8>>> {
-    let bytes = list_bytes(path)?.unwrap_or_default();
+    let bytes = list_bytes_within(path, COLLECTION_BYTES_MAX as u64)?.unwrap_or_default();
     let lines: Vec<Vec<u8>> = bytes.split_inclusive(|b| *b == b'\n').map(<[u8]>::to_vec).collect();
     bounded(lines.len(), bytes.len())?;
     Ok(lines)
