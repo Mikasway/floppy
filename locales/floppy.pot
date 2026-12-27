@@ -1967,6 +1967,24 @@ msgstr ""
 msgid "Oldest state lost"
 msgstr ""
 
+msgid "Buttons"
+msgstr ""
+
+msgid "Held"
+msgstr ""
+
+msgid "Twice"
+msgstr ""
+
+msgid "Fast Forward Lock"
+msgstr ""
+
+msgid "Actual Size"
+msgstr ""
+
+msgid "Sunlight"
+msgstr ""
+
 msgid "Player"
 msgstr ""
 
