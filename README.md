@@ -390,9 +390,9 @@ Everything planned for Floppy, idea by idea, and how far along each one is. What
 it will come with the next one. There are no dates here, and the list can change along the way.
 
 <!-- roadmap:start -->
-**Updated: 27 December 2026**
+**Updated: 28 December 2026**
 
-✅ **17 done**, in the next version · 🔨 **11 in progress** · 📝 **47 to come**
+✅ **17 done**, in the next version · 🔨 **13 in progress** · 📝 **45 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -408,15 +408,15 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The shelf and your games</b> · ✅ 4 · 🔨 2 · 📝 3</summary>
+<summary><b>The shelf and your games</b> · ✅ 4 · 🔨 3 · 📝 2</summary>
 
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
 - ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Make your own collections.** Mix games from several consoles, choose their order and a cover.<br>*Already there:* holding Y on a game opens the list of your collections: tick, untick, or make a new one with the keyboard; each collection has its own shelf after Favorites, with games from every console. *Still to do:* choosing the order of the games, renaming or deleting a collection, giving it a cover.
-- 📝 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
+- 🔨 **Make your own collections.** Mix games from several consoles, choose their order and a cover.<br>*Already there:* you can create a collection, add games from several systems, change their order, and rename or delete the collection. *Still to do:* choose a cover and manage collections in the moving bag and on the web page.
+- 🔨 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.<br>*Already there:* the Shelf View setting lets you choose cartridges or a list for each game shelf. *Still to do:* add the grid view.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
 - 📝 **Your year in games.** The games you played, the series you finished and your time per console. You can turn it off.
 
@@ -452,10 +452,10 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Boxes, discs and labels</b> · 🔨 1 · 📝 5</summary>
+<summary><b>Boxes, discs and labels</b> · 🔨 2 · 📝 4</summary>
 
 - 🔨 **Discs at their real size.** The PlayStation disc and the UMD keep their size as they go into the slot.<br>*Already there:* both sizes are in place. *Still to do:* to be tried on the console.
-- 📝 **Turn the box around.** See a game’s spine, back and manual.
+- 🔨 **Turn the box around.** See a game’s spine, back and manual.<br>*Already there:* the Box row opens the front, back and spine when their pictures are available. The booklet also opens from the menu. *Still to do:* offer a way forward when no box pictures are available.
 - 📝 **A living box back.** Your team, your progress and your play time, read from your save. A few games to start with.
 - 📝 **A clear PlayStation case.** A crystal case with its hinge and a larger cover.
 - 📝 **Customize the cartridge.** Tint, clear plastic, glitter and shine, with a way back to the original.

@@ -395,9 +395,9 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
 
 <!-- roadmap:start -->
-**Mise à jour : 27 décembre 2026**
+**Mise à jour : 28 décembre 2026**
 
-✅ **17 faits**, dans la prochaine version · 🔨 **11 en cours** · 📝 **47 à venir**
+✅ **17 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **45 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -413,15 +413,15 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 4 · 🔨 2 · 📝 3</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 4 · 🔨 3 · 📝 2</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 🔨 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.<br>*Déjà là :* Y maintenu sur un jeu ouvre la liste de tes collections : coche, décoche, ou crée-en une au clavier ; chaque collection a son étagère après les Favoris, avec des jeux de toutes les consoles. *Reste :* choisir l’ordre des jeux, renommer ou supprimer une collection, lui donner une couverture.
-- 📝 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
+- 🔨 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.<br>*Déjà là :* tu peux créer une collection, y ajouter des jeux de plusieurs consoles, les réordonner, puis renommer ou supprimer la collection. *Reste :* choisir une couverture et gérer les collections dans le sac de déménagement et sur la page web.
+- 🔨 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.<br>*Déjà là :* le réglage « Vue » te laisse choisir entre les cartouches et la liste pour chaque étagère de jeux. *Reste :* ajouter la grille.
 - 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 - 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
 
@@ -457,10 +457,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Boîtes, disques et étiquettes</b> · 🔨 1 · 📝 5</summary>
+<summary><b>Boîtes, disques et étiquettes</b> · 🔨 2 · 📝 4</summary>
 
 - 🔨 **Des disques à leur vraie taille.** Le disque PlayStation et l’UMD gardent leur taille en entrant dans la fente.<br>*Déjà là :* les deux tailles sont en place. *Reste :* à essayer sur la console.
-- 📝 **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.
+- 🔨 **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.<br>*Déjà là :* la ligne « Boîte » ouvre la face avant, le dos et la tranche quand leurs images sont présentes. Le livret s’ouvre aussi depuis le menu. *Reste :* afficher une proposition quand aucune boîte n’est disponible.
 - 📝 **Un dos de boîte vivant.** Ton équipe, ta progression et ton temps de jeu, lus dans ta sauvegarde. Quelques jeux pour commencer.
 - 📝 **Un boîtier PlayStation transparent.** Un boîtier cristal avec sa charnière et une jaquette plus grande.
 - 📝 **Personnaliser la cartouche.** Teinte, plastique transparent, paillettes et reflets, avec retour à l’original.
