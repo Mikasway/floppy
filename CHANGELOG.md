@@ -36,7 +36,7 @@
 - On a console with two screens, a game that isn't a DS game now shows its messages over the picture, as on one screen: a state saved, an achievement, an invitation to link and the red alarm of the card. Its screenshots are taken too: slot never took them there.
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
 - Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
-- Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
+- Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, with the game statuses and play time of another Floppy, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
