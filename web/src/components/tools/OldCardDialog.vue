@@ -26,7 +26,9 @@ const differ = computed(() =>
 )
 // In the preview, the choice says how many saves differ.
 const counts = computed(() => bagCounts(props.changes).filter(({ key }) => props.step !== 'preview' || key !== 'savesReplaced'))
-const nothing = computed(() => props.step === 'preview' && !counts.value.length && !differ.value.length)
+/** Whether anything changes with the saves of the console kept. */
+const brings = computed(() => counts.value.length > 0 || !!props.changes.played)
+const nothing = computed(() => props.step === 'preview' && !brings.value && !differ.value.length)
 const noRoom = computed(() => props.changes.room_for_all === false)
 /** To the user, what the page and the console left out are the same files. */
 const leftOut = computed(() => {
@@ -60,12 +62,15 @@ function close() {
     </template>
 
     <template v-if="props.step === 'preview' || props.step === 'done'">
-      <dl v-if="counts.length" class="grid shrink-0 gap-2 text-sm">
-        <div v-for="{ key, n } in counts" :key="key" class="flex justify-between gap-4">
-          <dt class="text-muted-foreground">{{ $t(`tools.bag.count.${key}`) }}</dt>
-          <dd class="font-medium tabular-nums">{{ n }}</dd>
-        </div>
-      </dl>
+      <div v-if="brings" class="grid shrink-0 gap-2 text-sm">
+        <dl v-if="counts.length" class="grid gap-2">
+          <div v-for="{ key, n } in counts" :key="key" class="flex justify-between gap-4">
+            <dt class="text-muted-foreground">{{ $t(`tools.bag.count.${key}`) }}</dt>
+            <dd class="font-medium tabular-nums">{{ n }}</dd>
+          </div>
+        </dl>
+        <p v-if="props.changes.played" class="text-muted-foreground">{{ $t('tools.bag.played') }}</p>
+      </div>
       <fieldset v-if="props.step === 'preview' && differ.length" class="grid shrink-0 gap-2 text-sm">
         <legend class="mb-2 font-semibold">{{ $t('tools.oldCard.choice', differ.length) }}</legend>
         <label
@@ -109,7 +114,7 @@ function close() {
       <template v-if="(props.step === 'preview' && !nothing) || props.step === 'applying'">
         <Button variant="ghost" :disabled="props.step === 'applying'" @click="close">{{ $t('common.cancel') }}</Button>
         <!-- With nothing to add and the saves of the console kept, there is nothing to do. -->
-        <Button :disabled="props.step === 'applying' || (keep && !counts.length)" @click="emit('apply', keep)">
+        <Button :disabled="props.step === 'applying' || (keep && !brings)" @click="emit('apply', keep)">
           {{ $t('tools.oldCard.confirm') }}
         </Button>
       </template>

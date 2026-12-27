@@ -115,7 +115,7 @@ export default {
   },
   oldCard: {
     title: 'Reprendre une ancienne carte',
-    note: 'Vos sauvegardes, favoris, jeux terminés et historique, repris de la carte d\'un autre Floppy ou d\'une autre console. Branchez la carte sur cet ordinateur, puis choisissez‑la en entier, ou un dossier dessus. Elle est seulement lue.',
+    note: 'Vos sauvegardes, favoris, jeux terminés et historique, repris de la carte d\'un autre Floppy ou d\'une autre console. Un autre Floppy apporte aussi les statuts et le temps de jeu. Branchez la carte sur cet ordinateur, puis choisissez‑la en entier, ou un dossier dessus. Elle est seulement lue.',
     browserNote: 'Le navigateur peut parler d\'envoyer tous les fichiers : seules les sauvegardes et les listes partent, vers votre console.',
     noFolders: 'Ce navigateur ne sait pas ouvrir une carte. Ouvrez cette page sur un ordinateur.',
     choose: 'Choisir l\'ancienne carte',
