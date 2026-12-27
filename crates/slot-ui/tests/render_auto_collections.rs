@@ -376,8 +376,10 @@ fn render_auto_list() {
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), false)),
                                 faces.add(slot_ui::quick_name_face(&count.to_string(), true)),
                             ]),
-                            on: screen.ticked.contains(&name.as_str())
-                                || (*first && screen.ticked.contains(&"Finished Games")),
+                            on: Some(
+                                screen.ticked.contains(&name.as_str())
+                                    || (*first && screen.ticked.contains(&"Finished Games")),
+                            ),
                         }
                     })
                     .collect();

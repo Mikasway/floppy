@@ -449,6 +449,7 @@ fn the_shelf_says_what_its_buttons_do() {
         act(Action::BrightnessUp),
         act(Action::BlueLightDown),
         act(Action::BlueLightUp),
+        act(Action::FavoriteHold),
         act(Action::ForgetRecentHold),
         act(Action::SelectTap),
         act(Action::SelectHold),
@@ -551,6 +552,27 @@ fn a_plays_and_held_plays_from_the_start() {
     // With Resume on Insert off, both are the same: one line is enough.
     let (_d, a) = shelf_with(SlotState { resume_insert: false, ..Default::default() });
     assert!(says(&a, Does::Play) && !says(&a, Does::PlayFromStart));
+}
+
+#[test]
+fn y_held_opens_the_collections_and_follows_the_button_it_is_set_to() {
+    let (d, mut a) = shelf();
+    let press = line(&a, act(Action::FavoriteHold));
+    assert_eq!((press.chord.button, press.how), (Btn::Y, How::Hold));
+    play(&mut a, press);
+    assert!(a.tick_list_view().is_some());
+    let mut keys = CarouselKeys::default();
+    keys.set(CarouselAction::Favorite, Binding::plain(Device::L2));
+    keys.set(CarouselAction::PreviousCollection, None);
+    write_carousel(d.path(), &keys).unwrap();
+    let mut a = shelf_in(d.path(), SlotState::default());
+    let press = line(&a, act(Action::FavoriteHold));
+    assert_eq!(press.chord.button, Btn::L2);
+    play(&mut a, press);
+    assert!(a.tick_list_view().is_some());
+    // Recents has it too, where X held gives no status.
+    let (_d, a) = on_recents();
+    assert!(says(&a, act(Action::FavoriteHold)));
 }
 
 #[test]

@@ -1,6 +1,5 @@
 //! The stack of Favorites and the automatic collections: L2 / R2 leaf through it, Show Only
-//! Collections flattens it into the row. Hand-made collections (`Collections/*.txt`) are no
-//! longer read: their files stay on the card as they are.
+//! Collections flattens it into the row. Those the player fills have `my_collections.rs`.
 
 mod common;
 
@@ -220,7 +219,7 @@ fn a_card_without_collections_behaves_as_before() {
 }
 
 #[test]
-fn hand_made_collections_are_neither_shown_nor_touched() {
+fn the_collections_of_before_are_back_and_their_files_are_not_touched() {
     let d = card();
     let dir = d.path().join("Collections");
     std::fs::create_dir_all(&dir).unwrap();
@@ -235,12 +234,12 @@ fn hand_made_collections_are_neither_shown_nor_touched() {
     let mut a = boot_with(d.path(), one_favorite());
     go_to(&mut a, "Favorites");
     let mut stack = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         press(&mut a, Btn::R2);
         stack.extend(name(&a));
     }
-    assert_eq!(stack, ["Castlevania", "Golden Sun", "Favorites"]);
-    // Marks, favorites and holds that once wrote collections.
+    assert_eq!(stack, ["Puzzlers", "Castlevania", "Golden Sun", "Favorites"]);
+    // Marks and favorites that once wrote collections, and the list only looked at.
     go_to(&mut a, "Game Boy");
     common::hold(&mut a, Btn::X, 1200);
     press(&mut a, Btn::A);
@@ -248,8 +247,9 @@ fn hand_made_collections_are_neither_shown_nor_touched() {
     press(&mut a, Btn::Y);
     assert!(a.is_favorite(Platform::Gb, "Catrap"));
     common::hold(&mut a, Btn::Y, slot_input::FAVORITE_HOLD_MS + 200);
-    assert!(a.edit().is_none(), "holding Y opens no screen");
-    assert!(!a.is_favorite(Platform::Gb, "Catrap"), "a long Y is a favorite too");
+    assert!(a.tick_list_view().is_some());
+    assert!(a.is_favorite(Platform::Gb, "Catrap"), "a long Y is no favorite");
+    press(&mut a, Btn::B);
     a.flush_state();
     drop(a);
 

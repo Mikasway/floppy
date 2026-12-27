@@ -500,6 +500,8 @@ pub enum KeyboardFor {
     RaPassword { username: String },
     /// A note of the game played or in front: the one picked in the list, or a new one.
     Note,
+    /// The name of a new collection, for the game in front.
+    Collection,
 }
 
 pub struct NetLegends {
@@ -579,9 +581,9 @@ impl Rack {
 const RECENTS_AT: usize = 0;
 const FAVORITES_AT: usize = 1;
 
-/// The names the hand-made Finished collection had (English, French): a Finished shelf picture
-/// under either still dresses the automatic Finished shelf, and old saved keys are carried over.
-const FINISHED_COLLECTION: [&str; 2] = ["Finished Games", "Jeux terminés"];
+/// A Finished shelf picture under one of its old names still dresses the automatic Finished shelf,
+/// and old saved keys are carried over.
+use slot_store::OLD_FINISHED as FINISHED_COLLECTION;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum UpdateState {
@@ -866,6 +868,9 @@ pub struct App {
     notes: Option<crate::notes::Notes>,
     /// The list of statuses open over the in-game menu, or over the shelf.
     status_list: Option<StatusList>,
+    collections: Vec<slot_store::Collection>,
+    collection_list: Option<crate::collection_list::CollectionList>,
+    collection_faces: crate::auto_collections::AutoListFaces,
     /// `Config/status.txt` as last read.
     statuses: GameStatuses,
     tick_boxes: Option<[[slot_ui::NetFace; 2]; 2]>,
@@ -1519,6 +1524,9 @@ impl App {
             has_cheats: false,
             notes: None,
             status_list: None,
+            collections: Vec::new(),
+            collection_list: None,
+            collection_faces: Default::default(),
             statuses: GameStatuses::default(),
             tick_boxes: None,
             ach: Default::default(),
@@ -1707,6 +1715,7 @@ impl App {
         let mut app = App::new(carts);
         app.arrivals = arrivals;
         app.statuses = GameStatuses::read(root);
+        app.collections = slot_store::read_collections(root);
         app.card_has_games = card_has_games;
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
@@ -2165,7 +2174,8 @@ impl App {
                 && self.visibility.shelf_hidden(&self.rack_key(rack))
     }
 
-    /// The shelves of the statuses are the parent's. One of them can still be the child's one shelf.
+    /// The shelves of the statuses and the collections are the parent's. One of them can still be the
+    /// child's one shelf.
     fn kept_from_child(&self, rack: Rack) -> bool {
         use crate::auto_collections::AutoKind;
         let Rack::Auto(i) = rack else {
@@ -2173,7 +2183,7 @@ impl App {
         };
         self.kid_locked()
             && self.state.kid_mode == KidMode::Shelves
-            && self.auto.shelf(i).is_some_and(|s| matches!(s.kind, AutoKind::Status(_)))
+            && self.auto.shelf(i).is_some_and(|s| matches!(s.kind, AutoKind::Status(_) | AutoKind::Collection(_)))
     }
 
     fn rack_name(&self, rack: Rack) -> &str {
@@ -2293,7 +2303,7 @@ impl App {
         }
         let fresh: Vec<String> = self
             .auto
-            .build(&self.state.finished, &self.statuses)
+            .build(&self.state.finished, &self.statuses, &self.collections)
             .iter()
             .map(|s| s.key())
             .collect();
@@ -4325,7 +4335,8 @@ impl App {
         let names: Vec<&str> = match self.shown_rack() {
             Some(Rack::Auto(i)) => {
                 let shelf = self.auto.shelf(i)?;
-                match shelf.kind {
+                match &shelf.kind {
+                    crate::auto_collections::AutoKind::Collection(name) if self.auto.has_the_picture(name) => return None,
                     // The Finished picture under any of the Finished collection's names.
                     crate::auto_collections::AutoKind::Finished => std::iter::once(shelf.name())
                         .chain(FINISHED_COLLECTION)
@@ -4806,7 +4817,7 @@ impl App {
     }
 
     /// The automatic collection on the wall, for its header: its name and its emblem.
-    pub fn series_header_view(&self) -> Option<(&'static str, Option<slot_ui::Emblem>)> {
+    pub fn series_header_view(&self) -> Option<(&str, Option<slot_ui::Emblem>)> {
         let (Rack::Auto(i), _) = self.shelves[self.shelf_at] else {
             return None;
         };
@@ -7421,6 +7432,12 @@ impl App {
                         self.edit = Some(edit);
                     }
                 }
+                // Holding Y puts a game in the player's collections.
+                Action::FavoriteHold
+                    if self.edit.is_none() && self.core_picker.is_none() && self.studio.is_none() =>
+                {
+                    self.open_collections()
+                }
                 // Holding X gives a game its status, where X alone does nothing else.
                 Action::ForgetRecentHold
                     if self.edit.is_none()
@@ -7442,8 +7459,7 @@ impl App {
                 Action::NextShelf => self.switch_shelf(1),
                 Action::PreviousCollection => self.flip_stack(-1),
                 Action::NextCollection => self.flip_stack(1),
-                // A long Y press is a favorite too: nothing else answers it any more.
-                Action::Favorite | Action::FavoriteHold => self.toggle_favorite(),
+                Action::Favorite => self.toggle_favorite(),
                 Action::ForgetRecent if self.shelf_at == RECENTS_AT => self.forget_recent(),
                 Action::GbaDown(Btn::Up) => self.jump_letter(-1),
                 Action::GbaDown(Btn::Down) => self.jump_letter(1),
@@ -7562,6 +7578,9 @@ impl App {
         }
         if row == QuickRow::GameNotes && self.notes.is_some() {
             return self.notes_input(action);
+        }
+        if row == QuickRow::Finished && self.collection_list.is_some() {
+            return self.collections_input(action);
         }
         if row == QuickRow::Finished {
             return self.status_input(action);
@@ -9584,6 +9603,7 @@ impl App {
         self.achievements_tick();
         self.notes_tick();
         self.status_tick();
+        self.collections_tick();
         self.booklet_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
@@ -10703,7 +10723,10 @@ impl App {
                 }
             }
             Phase::QuickMenu { row: QuickRow::Finished } => {
-                self.draw_status_list(self.menu_ground(), out);
+                match self.collection_list {
+                    Some(_) => self.draw_collections(self.menu_ground(), out),
+                    None => self.draw_status_list(self.menu_ground(), out),
+                }
                 if !self.two_panels {
                     slot_ui::draw_corners(
                         self.canvas(),
@@ -11413,6 +11436,9 @@ impl App {
                 self.draw_side_legend(write, true, y, out);
             }
             return;
+        }
+        if row == QuickRow::Finished && self.collection_list.is_some() {
+            return self.draw_collection_legends(back, y, out);
         }
         if row == QuickRow::Finished && self.status_list.is_some() {
             self.draw_side_legend(back, false, y, out);
@@ -15539,8 +15565,10 @@ impl App {
         if let Some(root) = self.root() {
             carts = crate::patch::shelf::with_patches(root, carts);
             let statuses = GameStatuses::read(root);
+            let collections = slot_store::read_collections(root);
             self.arrivals = Arrivals::note(root, &carts, slot_store::play_date(self.utc_secs()));
             self.statuses = statuses;
+            self.collections = collections;
         }
         if !self.editing_visibility {
             carts.retain(|cart| !crate::patch::shelf::hidden(&self.visibility, cart));
@@ -16293,6 +16321,7 @@ impl App {
             KeyboardFor::RaUsername => self.ra_username_typed(text),
             KeyboardFor::RaPassword { username } => self.ra_password_typed(username, text),
             KeyboardFor::Note => self.note_typed(&text),
+            KeyboardFor::Collection => self.collection_typed(&text),
         }
     }
 
@@ -19631,6 +19660,9 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
         Language::English => slot_ui::i18n::Lang::En,
     }
 }
+
+#[path = "shelf_collections.rs"]
+mod shelf_collections;
 
 #[cfg(test)]
 #[path = "search_wall_checks.rs"]

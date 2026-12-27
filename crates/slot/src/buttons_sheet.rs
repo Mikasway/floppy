@@ -102,6 +102,7 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
             Action::PreviousCollection => "Previous Collection",
             Action::NextCollection => "Next Collection",
             Action::Favorite => "Favorite",
+            Action::FavoriteHold => "Collections",
             Action::ForgetRecent => "Remove Recent",
             Action::ForgetRecentHold => "Game Status",
             Action::SelectTap => "Cart Studio",
