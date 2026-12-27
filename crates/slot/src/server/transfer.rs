@@ -215,7 +215,7 @@ fn make_room(
 }
 
 /// Answered as "ask again": the page may only have lost the link for a moment.
-fn interrupted() -> Refused {
+pub(super) fn interrupted() -> Refused {
     Refused::new(409, "upload interrupted")
 }
 

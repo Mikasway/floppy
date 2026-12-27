@@ -96,7 +96,7 @@ fn lines(text: &str) -> impl Iterator<Item = &str> {
 
 /// A line without what cannot be seen: the control characters and the marks that only turn or
 /// join the letters around them.
-fn shown(line: &str) -> String {
+pub(crate) fn shown(line: &str) -> String {
     let unseen = |c: char| {
         c.is_control()
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | BOM)
