@@ -48,4 +48,10 @@ export default {
   loadGuidesFailed: 'Chargement des guides impossible',
   noGuides: 'Aucun guide. Envoyez un fichier .txt.',
   guidesTxtOnly: 'Les guides sont des fichiers .txt.',
+  about: 'Description',
+  aboutLoadFailed: 'Chargement de la description impossible',
+  aboutDelete: 'Supprimer la description',
+  aboutDeleteTitle: 'Supprimer la description ?',
+  aboutDeleteBody: 'La description de {name} sera effacée de la console. L\'image reste.',
+  aboutDeleteFailed: 'Échec de la suppression de la description',
 }

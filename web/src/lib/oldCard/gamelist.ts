@@ -18,7 +18,8 @@ function decoded(text: string): string {
   })
 }
 
-function value(game: string, tag: string): string {
+/** What a game of a list says under `tag`, or nothing. */
+export function value(game: string, tag: string): string {
   return decoded(new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(game)?.[1] ?? '').trim()
 }
 

@@ -35,7 +35,7 @@ fn file(root: &Path, cart: &Cart) -> Result<std::path::PathBuf, Refused> {
 
 fn read(root: &Path, cart: &Cart) -> Result<Reply, Refused> {
     let text = read_about(&file(root, cart)?).map_err(|e| {
-        eprintln!("slot: description of {}: {e}", cart.stem);
+        eprintln!("slot: a description could not be read: {e}");
         Refused::new(500, "card unavailable")
     })?;
     Ok(Reply::json(json!({ "text": text })))
