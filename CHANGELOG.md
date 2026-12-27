@@ -33,6 +33,7 @@
 - A save state that exists only in memory now holds slot back like a save does: turning the console off, or anything else that stops slot, first says "A game is not saved".
 - Groundwork for bringing over a library from another frontend: the console can keep a short description of a game, in `Descriptions/<system>/<game>.txt`, and take a picture only for a game that has none. The web page does not use it yet.
 - The same groundwork now covers the games of every system slot plays, not only Game Boy, Color and Advance: their list, a first picture and a description. The web page still shows the same systems as before.
+- For the same groundwork, a picture of any shape can be laid whole on a cart's label, on a plain ground of its own colour, and never cut. The list of games also says which ones have a description.
 - On a console with two screens, a game that isn't a DS game now shows its messages over the picture, as on one screen: a state saved, an achievement, an invitation to link and the red alarm of the card. Its screenshots are taken too: slot never took them there.
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
 - Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
