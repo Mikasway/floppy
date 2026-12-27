@@ -993,6 +993,7 @@ pub struct App {
     /// Why the game is where it is, under the title: none by name.
     shelf_reason: Option<(slot_ui::Printed, u32)>,
     series_header: Option<(TexId, u32, u32)>,
+    shelf_list: Box<slot_ui::ShelfListFaces>,
     /// Boxed: the app is moved whole, on a stack it nearly fills.
     pub(crate) music: Box<crate::music::Music>,
     pub(crate) music_face: Option<TexId>,
@@ -1643,6 +1644,7 @@ impl App {
             shelf_title_h: slot_ui::TITLE_LINE_H,
             shelf_reason: None,
             series_header: None,
+            shelf_list: Default::default(),
             music: Box::new(crate::music::Music::new(None)),
             music_face: None,
             name_pending: false,
@@ -1979,7 +1981,11 @@ impl App {
     }
 
     fn jumps_letters(&self, btn: Btn) -> bool {
-        matches!(btn, Btn::Up | Btn::Down)
+        let letters = match self.in_list() {
+            true => [Btn::Left, Btn::Right],
+            false => [Btn::Up, Btn::Down],
+        };
+        letters.contains(&btn)
             && matches!(self.phase, Phase::Shelf)
             && !self.on_music()
             && self.core_picker.is_none()
@@ -2009,7 +2015,9 @@ impl App {
         match self.phase {
             Phase::SetClock { .. } => true,
             Phase::QuickMenu { .. } => vertical,
-            Phase::Shelf => (vertical || self.on_music() || self.moving()) && self.core_picker.is_none(),
+            Phase::Shelf => {
+                (vertical || self.on_music() || self.moving() || self.in_list()) && self.core_picker.is_none()
+            }
             Phase::Polaroids { .. } if self.guide.is_some() => true,
             Phase::Polaroids { .. } => match self.shot_viewer.as_ref().map(ShotViewer::mode) {
                 Some(ShotMode::Grid) => true,
@@ -2027,7 +2035,8 @@ impl App {
             true => self.shelf_mut().jump_next_letter(),
             false => self.shelf_mut().jump_prev_letter(),
         }
-        if self.shelf().index == before {
+        // The list shows where it went: the slot has nothing to say.
+        if self.shelf().index == before || self.in_list() {
             return;
         }
         let Some(letter) = self.selected_stem().map(slot_store::initial) else {
@@ -2332,6 +2341,7 @@ impl App {
         if was_auto && gone {
             self.shelf_at = self.fallback_shelf();
         }
+        self.forget_gone_views();
     }
 
     fn restock_auto(&mut self) {
@@ -3179,6 +3189,10 @@ impl App {
                 ShelfSort::LastPlayed => QuickValue::LastPlayed,
                 ShelfSort::PlayTime => QuickValue::PlayTime,
                 ShelfSort::Added => QuickValue::RecentlyAdded,
+            }),
+            QuickRow::ShelfView => Some(match self.shelf_view() {
+                slot_store::ShelfView::Carts => QuickValue::Cartridges,
+                slot_store::ShelfView::List => QuickValue::List,
             }),
             QuickRow::KidMode => Some(match self.state.kid_mode {
                 KidMode::Off => QuickValue::Off,
@@ -4526,6 +4540,10 @@ impl App {
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
         }
+        // The music player has a screen of its own.
+        if self.on_music() {
+            hidden.push(QuickRow::ShelfView);
+        }
         if self.kid_locked() {
             hidden.push(QuickRow::Nickname);
         }
@@ -4790,11 +4808,15 @@ impl App {
 
     /// Why the selected game is where it is, on a shelf Sort By puts in order.
     pub fn reason_text(&self) -> Option<String> {
-        let (rack, shelf) = &self.shelves[self.shelf_at];
+        self.reason_of(self.selected_cart()?)
+    }
+
+    /// The same for `cart`, a game of the shelf in front.
+    fn reason_of(&self, cart: &Cart) -> Option<String> {
+        let rack = self.shelves[self.shelf_at].0;
         if self.state.shelf_sort == ShelfSort::Name || !rack.follows_habits() {
             return None;
         }
-        let cart = shelf.carts.get(shelf.index)?;
         let local = |utc: u64| (utc > 0).then(|| self.state.zone.local(utc as i64));
         let (unread, habit) = if self.state.shelf_sort == ShelfSort::Added {
             let came = self.arrivals.of(cart.platform, &cart.stem).and_then(|a| a.at);
@@ -4823,16 +4845,16 @@ impl App {
         self.shelf_title = slot_ui::Printed::default();
     }
 
-    /// The automatic collection on the wall, for its header: its name and its emblem.
-    /// The one whose page is open in the list has it there.
-    pub fn series_header_view(&self) -> Option<(&str, Option<slot_ui::Emblem>)> {
+    /// The automatic collection on the wall, for its header: its name and its emblem. A list has
+    /// one whatever its shelf.
+    pub fn series_header_view(&self) -> Option<(String, Option<slot_ui::Emblem>)> {
         if let Some(name) = self.collection_list.as_ref().and_then(|l| l.about()) {
-            return Some((name, None));
+            return Some((name.to_owned(), None));
         }
-        let (Rack::Auto(i), _) = self.shelves[self.shelf_at] else {
-            return None;
-        };
-        self.auto.shelf(i).map(|s| (s.name(), s.emblem()))
+        match self.shelves[self.shelf_at].0 {
+            Rack::Auto(i) => self.auto.shelf(i).map(|s| (s.name().to_string(), s.emblem())),
+            rack => self.list_shown().then(|| (slot_ui::i18n::tr(rack.name()).into_owned(), None)),
+        }
     }
 
     /// The trophy counter's face when the wall shows it: not while picking or editing, when
@@ -5422,6 +5444,7 @@ impl App {
         OnShelf {
             game: self.selected_cart().map(|c| c.platform),
             several: self.shelf().carts.len() > 1,
+            list: self.in_list(),
             // In the list of a tape and in the player L1 and R1 change track.
             other_shelf: !(self.on_music() && self.music.keeps_shoulders())
                 && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
@@ -7478,6 +7501,10 @@ impl App {
                 Action::NextCollection => self.flip_stack(1),
                 Action::Favorite => self.toggle_favorite(),
                 Action::ForgetRecent if self.shelf_at == RECENTS_AT => self.forget_recent(),
+                Action::GbaDown(Btn::Up) if self.in_list() => self.shelf_mut().left(),
+                Action::GbaDown(Btn::Down) if self.in_list() => self.shelf_mut().right(),
+                Action::ShelfLeft | Action::GbaDown(Btn::Left) if self.in_list() => self.jump_letter(-1),
+                Action::ShelfRight | Action::GbaDown(Btn::Right) if self.in_list() => self.jump_letter(1),
                 Action::GbaDown(Btn::Up) => self.jump_letter(-1),
                 Action::GbaDown(Btn::Down) => self.jump_letter(1),
                 Action::ShelfLeft | Action::GbaDown(Btn::Left) => self.shelf_mut().hold_left(now),
@@ -8295,6 +8322,7 @@ impl App {
             | QuickRow::Recents
             | QuickRow::ShelfMode
             | QuickRow::SortBy
+            | QuickRow::ShelfView
             | QuickRow::ShowTitles
             | QuickRow::BatteryDisplay
             | QuickRow::Language
@@ -8561,6 +8589,9 @@ impl App {
             self.persist();
             return;
         }
+        if row == QuickRow::ShelfView {
+            return self.step_shelf_view(right);
+        }
         if row == QuickRow::KidMode {
             return self.step_kid_mode(right);
         }
@@ -8685,6 +8716,7 @@ impl App {
             | QuickRow::Recents
             | QuickRow::ShelfMode
             | QuickRow::SortBy
+            | QuickRow::ShelfView
             | QuickRow::ShowTitles
             | QuickRow::KidMode
             | QuickRow::KidShelf
@@ -9254,11 +9286,16 @@ impl App {
             false => dt,
         };
         let clicks = self.cart_clicks();
+        let list = self.list_shown();
         let next = match &mut self.phase {
             Phase::Shelf => {
                 let shelf = &mut self.shelves[at].1;
                 shelf.tick(now);
                 shelf.update(dt);
+                if list {
+                    // The row behind is there at once, for when it shows again.
+                    shelf.select(shelf.index);
+                }
                 None
             }
             Phase::Unwrap { .. } => {
@@ -10830,7 +10867,10 @@ impl App {
                         draw_empty_slot(self.canvas(), self.slot_faces, out);
                     }
                     _ => {
-                        if self.edit.is_some() {
+                        let list = self.list_shown();
+                        if list {
+                            self.draw_shelf_list(out);
+                        } else if self.edit.is_some() {
                             self.draw_picking(out);
                         } else if let Some(part) = self.ds_parted() {
                             self.shelf().draw_row_parted(self.canvas(), None, part, out);
@@ -10846,10 +10886,12 @@ impl App {
                         if let (Some(_), Some(face)) = (self.empty_shelf(), self.empty_shelf_face) {
                             slot_ui::draw_empty_shelf(self.canvas(), face, out);
                         }
-                        self.draw_slot_words(out);
+                        if !list {
+                            self.draw_slot_words(out);
+                        }
                     }
                 }
-                if self.on_auto() {
+                if self.on_auto() || self.list_shown() {
                     // Dimmed with the row, on the row's own terms: the core picker open over a
                     // selected game.
                     let dim = match (self.core_picker_shown(), self.selected_stem()) {
@@ -10877,7 +10919,7 @@ impl App {
                     }
                     self.draw_kid_icon(out);
                     // Never over the series header: hidden rather.
-                    let header = self.series_header.filter(|_| self.on_auto());
+                    let header = self.series_header.filter(|_| self.on_auto() || self.list_shown());
                     let plate = self.shown_trophy_plate().filter(|plate| {
                         slot_ui::trophy_plate_clear_of(self.canvas(), *plate, header)
                     });
@@ -19700,6 +19742,9 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 mod shelf_collections;
 #[path = "shelf_order.rs"]
 mod shelf_order;
+
+#[path = "shelf_view.rs"]
+mod shelf_view;
 
 #[cfg(test)]
 #[path = "search_wall_checks.rs"]

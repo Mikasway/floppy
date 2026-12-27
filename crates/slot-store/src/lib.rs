@@ -51,6 +51,7 @@ mod scan;
 mod series;
 mod series_checks;
 mod shelf_order;
+mod shelf_view;
 mod shots;
 mod slot_state;
 mod stamp;
@@ -118,6 +119,7 @@ pub use scan::{
 pub use series::{game_key, group_series, release_year, series_of, Series, SeriesGame};
 pub use series_checks::{SeriesChecks, FINISHED_CHECK};
 pub use shelf_order::order;
+pub use shelf_view::{ShelfView, ShelfViews};
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};
 pub use slot_state::{
     bezel_for_scale, bezel_scale, known_slot_state, legacy_turbo_off, list_bytes, list_line,

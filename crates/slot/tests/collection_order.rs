@@ -270,7 +270,7 @@ fn start_opens_only_on_a_collection_and_b_goes_back_to_it() {
     put(d.path(), "Collections/Solo.txt", "gba/Alpha\n");
     let mut a = boot_with(d.path(), collections());
     options(&mut a, 1);
-    assert_eq!(a.series_header_view(), Some(("Solo", None)), "the page says whose it is");
+    assert_eq!(a.series_header_view().map(|(name, _)| name).as_deref(), Some("Solo"), "the page says whose it is");
     press(&mut a, Btn::B);
     assert_eq!((labels(&a), a.tick_list_view().unwrap().1), (vec!["Mix".into(), "Solo".into(), "New Collection".into()], 1));
     press(&mut a, Btn::Down);

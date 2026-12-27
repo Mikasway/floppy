@@ -17,7 +17,7 @@ use slot::video_mode::{video_mode_for, VideoMode};
 use slot_input::{Action, Btn, Chord, Context, Entry, Gestures, Mod, RawEvent};
 use slot_store::{
     write_carousel, write_shortcuts, write_slot_state, Binding, CarouselAction, CarouselKeys,
-    Controls, Core, Device, KidMode, Modifier, Platform, Recent, Shortcut, ShortcutKeys, SlotState,
+    Controls, Core, Device, KidMode, Modifier, Platform, Recent, ShelfView, Shortcut, ShortcutKeys, SlotState,
 };
 use slot_ui::music::{Page, Repeat};
 use tempfile::TempDir;
@@ -120,10 +120,11 @@ fn everything(platform: Platform) -> Here {
     })
 }
 
-fn any_shelf(recents: bool) -> Here {
+fn any_shelf(recents: bool, list: bool) -> Here {
     Here::Shelf(OnShelf {
         game: Some(Platform::Gba),
         several: true,
+        list,
         other_shelf: true,
         other_collection: true,
         recents,
@@ -136,8 +137,8 @@ fn any_shelf(recents: bool) -> Here {
 }
 
 /// A collection of the player's.
-fn a_collection() -> Here {
-    let Here::Shelf(shelf) = any_shelf(false) else { unreachable!() };
+fn a_collection(list: bool) -> Here {
+    let Here::Shelf(shelf) = any_shelf(false, list) else { unreachable!() };
     Here::Shelf(OnShelf { auto: true, moves: true, ..shelf })
 }
 
@@ -191,9 +192,9 @@ fn every_line_is_true_and_none_is_missing(part: usize) {
         let entries = Table::new(&Controls::default(), &shortcuts, &carousel).entries();
         for (here, context) in [
             (everything(Platform::Gba), Context::Game),
-            (any_shelf(false), Context::Shelf),
-            (any_shelf(true), Context::Shelf),
-            (a_collection(), Context::Shelf),
+            (any_shelf(false, round % 8 < 4), Context::Shelf),
+            (any_shelf(true, round % 8 >= 4), Context::Shelf),
+            (a_collection(round % 8 < 4), Context::Shelf),
         ] {
             let sheet = buttons_here(&entries, &here, None);
             for line in &sheet {
@@ -478,6 +479,27 @@ fn the_shelf_says_what_its_buttons_do() {
     assert!(a.quick_menu().is_some(), "setup");
     assert_eq!(a.buttons_here(), before, "the sheet is about the shelf under the menu");
     none_is_refused("shelf", shelf);
+}
+
+/// The letters are where the shelf's view puts them, and each goes to its own.
+#[test]
+fn the_letters_of_the_sheet_follow_the_view() {
+    for (view, keys) in [(ShelfView::Carts, [Btn::Up, Btn::Down]), (ShelfView::List, [Btn::Left, Btn::Right])] {
+        let there = || {
+            let mut state = SlotState::default();
+            state.shelf_views.set("gba", view);
+            shelf_with(state)
+        };
+        none_is_refused(&format!("{view:?}"), there);
+        for (does, key, to) in [(Does::PreviousLetter, keys[0], "Dune"), (Does::NextLetter, keys[1], "Birch")] {
+            let (_d, mut a) = there();
+            assert_eq!(a.selected_stem(), Some("Amber"), "setup");
+            let press = line(&a, does);
+            assert_eq!(press.chord.button, key, "{view:?}");
+            play(&mut a, press);
+            assert_eq!(a.selected_stem(), Some(to), "{view:?}: {does:?}");
+        }
+    }
 }
 
 #[test]

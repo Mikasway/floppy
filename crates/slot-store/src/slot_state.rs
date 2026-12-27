@@ -637,6 +637,7 @@ pub struct SlotState {
     pub shelf_cart: Option<Recent>,
     pub shelf_mode: ShelfMode,
     pub shelf_sort: ShelfSort,
+    pub shelf_views: crate::ShelfViews,
     pub collection: Option<String>,
     pub gba_video: bool,
     pub kid_mode: KidMode,
@@ -940,6 +941,7 @@ impl Default for SlotState {
             shelf_cart: None,
             shelf_mode: ShelfMode::All,
             shelf_sort: ShelfSort::Name,
+            shelf_views: crate::ShelfViews::default(),
             collection: None,
             gba_video: false,
             kid_mode: KidMode::Off,
@@ -1326,6 +1328,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     if s.shelf_sort != ShelfSort::Name {
         text.push_str(&format!("shelf_sort={}\n", s.shelf_sort.key()));
     }
+    text.push_str(&s.shelf_views.lines());
     text.push_str(&format!("kid_mode={}\n", s.kid_mode.key()));
     text.push_str(&format!("kid_shelf={}\n", s.kid_shelf));
     text.push_str(&format!(
@@ -1450,6 +1453,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut shelf_cart = None;
     let mut shelf_mode = None;
     let mut shelf_sort = None;
+    let mut shelf_views = crate::ShelfViews::default();
     let mut kid_mode = None;
     let mut kid_shelf = None;
     let mut collection = None;
@@ -1532,6 +1536,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "shelf_cart" => shelf_cart = recent_value(value),
             "shelf_mode" => shelf_mode = ShelfMode::parse(value),
             "shelf_sort" => shelf_sort = ShelfSort::parse(value),
+            "shelf_view" => shelf_views.read(value),
             "kid_mode" => kid_mode = KidMode::parse(value),
             "kid_shelf" => kid_shelf = Some(value.to_string()).filter(|v| !v.is_empty()),
             "collection" => collection = Some(value.to_string()).filter(|v| !v.is_empty()),
@@ -1648,6 +1653,7 @@ fn parse(text: &str) -> Option<SlotState> {
         shelf_cart,
         shelf_mode: shelf_mode.unwrap_or(fallback.shelf_mode),
         shelf_sort: shelf_sort.unwrap_or(fallback.shelf_sort),
+        shelf_views,
         kid_mode: kid_mode.unwrap_or(KidMode::Off),
         kid_shelf: kid_shelf.unwrap_or_else(|| KID_SHELF_ALL.to_string()),
         collection,

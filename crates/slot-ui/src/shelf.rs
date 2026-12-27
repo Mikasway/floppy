@@ -267,6 +267,11 @@ impl Shelf {
         self.finished = self.carts.iter().map(finished).collect();
     }
 
+    /// Whether the game has the heart, and the check.
+    pub fn marks(&self, i: usize) -> [bool; 2] {
+        [&self.hearted, &self.finished].map(|list| list.get(i).copied().unwrap_or(false))
+    }
+
     pub fn finished_count(&self) -> usize {
         self.finished.iter().filter(|f| **f).count()
     }

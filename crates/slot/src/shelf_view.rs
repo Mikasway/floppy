@@ -1,0 +1,80 @@
+//! The shelf shown as a list: when it is, what its buttons do there and what its rows say.
+
+use slot_store::{label_tags, ShelfView};
+
+use super::*;
+use crate::search::{place, Row};
+
+impl App {
+    /// How the shelf in front is to be shown, a menu over it or not.
+    pub fn shelf_view(&self) -> ShelfView {
+        self.state.shelf_views.get(&self.shelf_key())
+    }
+
+    pub(super) fn step_shelf_view(&mut self, right: bool) {
+        let (key, to) = (self.shelf_key(), self.shelf_view().step(right));
+        self.state.shelf_views.set(&key, to);
+        self.persist();
+    }
+
+    /// The views of the shelves that are gone leave with the next write of the settings.
+    pub(super) fn forget_gone_views(&mut self) {
+        let there: HashSet<String> = self.shelves.iter().map(|(rack, _)| self.rack_key(*rack)).collect();
+        self.state.shelf_views.keep(|key| there.contains(key));
+    }
+
+    /// The buttons are the list's: up and down for a game, left and right for a letter.
+    /// Games are checked on the cartridges, whatever the view.
+    pub(super) fn in_list(&self) -> bool {
+        self.edit.is_none()
+            && !self.moving()
+            && !self.on_music()
+            && !self.shelf().carts.is_empty()
+            && self.shelf_view() == ShelfView::List
+    }
+
+    /// The list is on the screen: not while a cartridge moves, nor under the core picker.
+    pub fn list_shown(&self) -> bool {
+        matches!(self.phase, Phase::Shelf)
+            && self.core_picker_shown().is_none()
+            && self.ds_parted().is_none()
+            && self.in_list()
+    }
+
+    /// How many games the list has, and the one chosen, when it is on the screen.
+    pub fn list_place(&self) -> Option<(usize, usize)> {
+        self.list_shown().then(|| (self.shelf().carts.len(), self.shelf().index))
+    }
+
+    /// The rows from `start`. Under the name, why the game is there when Sort By says it, else its
+    /// console on a shelf of several; then the region and what else its file says.
+    pub fn list_rows(&self, start: usize, len: usize) -> Vec<Row> {
+        let mixed = !matches!(self.shelves[self.shelf_at].0, Rack::Of(_));
+        let row = |cart: &Cart| Row {
+            title: slot_ui::label_text(cart),
+            place: {
+                let console = if mixed { cart.platform.name() } else { "" };
+                let why = self.reason_of(cart);
+                place(why.as_deref().unwrap_or(console), &label_tags(&cart.stem))
+            },
+        };
+        self.shelf().carts.iter().skip(start).take(len).map(row).collect()
+    }
+
+    pub fn set_shelf_list_faces(&mut self, faces: slot_ui::ShelfListFaces) {
+        *self.shelf_list = faces;
+    }
+
+    pub(super) fn draw_shelf_list(&self, out: &mut Vec<Draw>) {
+        slot_ui::draw_shelf_list(
+            self.canvas(),
+            &self.shelf_list,
+            self.shelf(),
+            self.quick_menu_faces.as_ref().map(|q| q.name_pointer),
+            self.shelf_shake(),
+            self.now(),
+            out,
+        );
+        draw_empty_slot(self.canvas(), self.slot_faces, out);
+    }
+}

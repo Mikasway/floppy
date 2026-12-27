@@ -613,6 +613,8 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     // The game last looked at, and its shelf.
     state.shelf_cart = card.shelf_cart.clone();
     state.shelf = card.shelf.clone();
+    // Named by its shelves, which can be collections this card alone has.
+    state.shelf_views = card.shelf_views.clone();
     // Pictures already given to this card.
     state.wallpapers_given = card.wallpapers_given;
     state.pixel_wallpapers_given = card.pixel_wallpapers_given;
@@ -1767,7 +1769,13 @@ mod tests {
             platform: Platform::Gba,
             stem: stem.into(),
         };
+        let listed = |shelf: &str| {
+            let mut views = slot_store::ShelfViews::default();
+            views.set(shelf, slot_store::ShelfView::List);
+            views
+        };
         let mine = SlotState {
+            shelf_views: listed("gba"),
             shelf: Some("gba".into()),
             shelf_cart: Some(game("Mine")),
             wallpapers_given: true,
@@ -1779,6 +1787,7 @@ mod tests {
             ..SlotState::default()
         };
         let theirs = SlotState {
+            shelf_views: listed("collection/Theirs"),
             cart: Some("Theirs".into()),
             cart_platform: Some(Platform::Snes),
             shelf: Some("snes".into()),
@@ -1829,6 +1838,7 @@ mod tests {
         );
         assert_eq!(now.cart_platform, None);
         assert_eq!((now.shelf, now.shelf_cart), (mine.shelf, mine.shelf_cart));
+        assert_eq!(now.shelf_views, mine.shelf_views);
         assert!(now.wallpapers_given && now.pixel_wallpapers_given);
         assert!(now.collection_wallpapers_given && now.clock_set && now.language_picked);
         assert!(!now.wifi_off);

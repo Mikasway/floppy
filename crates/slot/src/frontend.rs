@@ -103,6 +103,7 @@ pub struct Frontend {
     sheet: crate::buttons_sheet::SheetSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
     search: crate::search_faces::SearchSync,
+    shelf_list: crate::shelf_list_faces::ShelfListSync,
     check: crate::check_games_faces::CheckSync,
     series_header: crate::series_header_faces::SeriesHeaderSync,
     music: crate::music::faces::MusicSync,
@@ -722,6 +723,7 @@ impl Frontend {
             sheet: Default::default(),
             auto_list: Default::default(),
             search: Default::default(),
+            shelf_list: Default::default(),
             check: Default::default(),
             series_header: Default::default(),
             music: Default::default(),
@@ -1475,6 +1477,7 @@ impl Frontend {
         self.sheet.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
         self.search.sync(self.session.app_mut(), compositor);
+        self.shelf_list.sync(self.session.app_mut(), compositor);
         self.check.sync(self.session.app_mut(), compositor);
         // The counter first: the header is set beside it.
         self.achievements.sync(self.session.app_mut(), compositor);

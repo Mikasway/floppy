@@ -83,6 +83,8 @@ pub struct OnShelf {
     pub game: Option<Platform>,
     /// More than one game on this shelf.
     pub several: bool,
+    /// Shown as a list: up and down go through the games, left and right through the letters.
+    pub list: bool,
     pub other_shelf: bool,
     pub other_collection: bool,
     pub recents: bool,
@@ -271,14 +273,15 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
         .filter(|e| e.action == Action::Favorite && e.chord.modifier.is_none())
         .map(|e| press(e.chord.button, How::Hold))
         .map(|p| (game, (p, Action::FavoriteHold, Does::Action(Action::FavoriteHold))));
+    let [before, after] = if s.list { [Btn::Left, Btn::Right] } else { [Btn::Up, Btn::Down] };
     let select = |how, action| (press(Btn::Select, how), action, Does::Action(action));
     let last = [
         (ours, select(How::Tap, Action::SelectTap)),
         (game && !s.auto, select(How::Hold, Action::SelectHold)),
         (game && s.moves, (press(Btn::Select, How::Hold), Action::SelectHold, Does::MoveGame)),
         (ours, down(Btn::Start, How::Tap, Does::ChooseCore)),
-        (s.several, down(Btn::Up, How::Tap, Does::PreviousLetter)),
-        (s.several, down(Btn::Down, How::Tap, Does::NextLetter)),
+        (s.several, down(before, How::Tap, Does::PreviousLetter)),
+        (s.several, down(after, How::Tap, Does::NextLetter)),
         (s.several && s.draws, down(Btn::B, How::Hold, Does::DrawGame)),
     ];
     let kept = |all: Vec<(bool, Said)>| all.into_iter().filter(|(on, _)| *on).map(|(_, l)| l).collect::<Vec<_>>();
