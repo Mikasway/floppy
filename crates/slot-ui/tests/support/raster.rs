@@ -32,6 +32,11 @@ impl Raster {
         id
     }
 
+    pub fn sample(&self, tex: TexId, u: f32, v: f32) -> [f32; 4] {
+        let texture = self.texes.iter().find(|t| t.0 == tex).expect("a known texture");
+        texel(texture, u, v)
+    }
+
     pub fn fill(&mut self, [x, y, w, h]: [f32; 4], mut colour: impl FnMut(f32, f32) -> [f32; 4]) {
         let (x0, y0) = (x.round().max(0.0) as i64, y.round().max(0.0) as i64);
         let x1 = ((x + w).round() as i64).min(OUT_W as i64);

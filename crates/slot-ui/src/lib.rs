@@ -14,7 +14,7 @@ mod button_sheet;
 pub use button_sheet::{button_sheet_faces, sheet_rows, SheetRow, SHEET_PITCH, SHEET_TOP};
 pub use booklet::{
     booklet_help_face, booklet_legends, booklet_room, Booklet, BookletFaces, PageFace, PageWanted,
-    BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX,
+    BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX, BOX_HELP_TITLE,
 };
 pub use bitmaps::{
     link_port, link_port_light, slot_back, slot_back_light, slot_front, slot_front_light,

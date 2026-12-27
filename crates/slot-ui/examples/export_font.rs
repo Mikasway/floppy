@@ -12,7 +12,7 @@ const SIZE: Size = Size {
     face: Face::Tall,
     scale: 1,
 };
-// The accents on narrow letters such as Î can extend to the left of the pen.
+// The sheet keeps a free column to the left of the pen.
 const LEFT: i32 = -1;
 const TOP: i32 = -4;
 const BASELINE: i32 = 14;
