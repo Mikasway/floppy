@@ -103,7 +103,7 @@ fn on_shelf(look: Look, platform: Platform, light: bool) -> Console {
     }
     let games = d.path().join("Games").join(platform.dir_name());
     let one = std::fs::read_dir(&games).unwrap().next().unwrap().unwrap().path();
-    std::fs::copy(&one, one.with_file_name("Zut").with_extension(one.extension().unwrap())).unwrap();
+    std::fs::copy(&one, one.with_file_name("Jumeau").with_extension(one.extension().unwrap())).unwrap();
     let other = d.path().join("Games/NES/Autre.nes");
     std::fs::create_dir_all(other.parent().unwrap()).unwrap();
     std::fs::write(other, vec![0u8; 0x200]).unwrap();
@@ -358,13 +358,13 @@ fn every_page_of_the_shelf(c: &mut Console, name: &str) {
     // Neither the search nor another page has it.
     c.press(Btn::A);
     assert!(place(&c.drawn(), legend.0).is_none(), "{what}: it is in the search too");
-    // All the games have a U: what is found is a list.
+    // Both games start with a J: what is found is a list.
     let under = |a: &App| {
         let kb = a.keyboard().expect("the keyboard is open");
         kb.label(kb.rows()[kb.row()][kb.col()]).to_string()
     };
     for i in 0..60 {
-        if under(&c.a).to_lowercase() == "u" {
+        if under(&c.a).to_lowercase() == "j" {
             break;
         }
         c.press(if i % 12 == 11 { Btn::Down } else { Btn::Right });
