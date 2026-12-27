@@ -1771,6 +1771,12 @@ fn the_album_titles_keep_to_their_plate() {
 
 #[test]
 fn every_footer_leaves_the_same_mark() {
+    // A whole App for each screen, all in one frame: more than the 2 MB a test has.
+    let run = std::thread::Builder::new().stack_size(8 << 20).spawn(footers_are_the_same);
+    run.unwrap().join().expect("the footers differ");
+}
+
+fn footers_are_the_same() {
     in_every_look(|look| {
         let mut wrong = Vec::new();
         // The theme changes the ink, not the places: one width tells.

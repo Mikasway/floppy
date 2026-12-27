@@ -164,6 +164,8 @@ const PLAY_HOLD_MS: Millis = 500;
 
 const SHUTDOWN_SHOW_MS: Millis = 250;
 
+/// From the bar to the middle of the legend over it.
+const BUTTONS_LEGEND_UP: f32 = 20.0;
 const REPAIR_GAP: u32 = 12;
 
 const CORE_PICKER_RECEDE: f32 = 0.26;
@@ -1168,6 +1170,11 @@ pub struct App {
     shelf_has_booklet: bool,
     /// The booklet open over the in-game menu, or from the shelf's, with its pages and their folder.
     booklet: Option<(slot_ui::Booklet, Vec<PathBuf>, PathBuf)>,
+    /// The page of the buttons' sheet, over the game's menu.
+    button_sheet: Option<usize>,
+    button_sheet_faces: Option<crate::buttons_sheet::SheetFaces>,
+    /// START and its word, over the bar.
+    buttons_legend: Option<(TexId, u32)>,
     guide: Option<(Guide, PathBuf)>,
     guide_hint_faces: Vec<(TexId, u32)>,
     guide_help_face: Option<((TexId, u32, u32), TexId)>,
@@ -1406,6 +1413,9 @@ impl App {
             has_booklet: false,
             shelf_has_booklet: false,
             booklet: None,
+            button_sheet: None,
+            button_sheet_faces: None,
+            buttons_legend: None,
             guide: None,
             guide_hint_faces: Vec::new(),
             guide_help_face: None,
@@ -7852,6 +7862,13 @@ impl App {
     }
 
     fn in_game_menu_input(&mut self, row: QuickRow, action: Action) {
+        if let Some(page) = self.button_sheet {
+            return self.button_sheet_input(page, action);
+        }
+        if action == Action::GbaDown(Btn::Start) && row.page() == QuickRow::PLAY {
+            self.button_sheet = Some(0);
+            return;
+        }
         let skipped = self.in_game_skipped();
         let skipped = &skipped[..];
         if row.binds() {
@@ -7877,6 +7894,72 @@ impl App {
             Action::Polaroids => return self.double_tap_states(),
             _ => return,
         };
+    }
+
+    /// START, MENU or B gives the menu back.
+    fn button_sheet_input(&mut self, page: usize, action: Action) {
+        let last = self.button_pages() - 1;
+        self.button_sheet = match action {
+            Action::QuickMenu | Action::GbaDown(Btn::Start | Btn::B) => None,
+            Action::GbaDown(Btn::Left) => Some(page.saturating_sub(1)),
+            Action::GbaDown(Btn::Right) => Some((page + 1).min(last)),
+            _ => return,
+        };
+    }
+
+    pub fn button_rows(&self) -> Vec<crate::buttons_sheet::Row> {
+        crate::buttons_sheet::rows(&self.buttons_here(), self.playing_platform().is_console())
+    }
+
+    fn button_pages(&self) -> usize {
+        self.button_rows().len().div_ceil(slot_ui::sheet_rows(self.canvas())).max(1)
+    }
+
+    /// The page of the sheet on screen: a row less may take the last one away.
+    pub fn button_sheet(&self) -> Option<usize> {
+        self.button_sheet.map(|page| page.min(self.button_pages() - 1))
+    }
+
+    pub fn set_button_sheet_faces(&mut self, faces: crate::buttons_sheet::SheetFaces) {
+        self.button_sheet_faces = Some(faces);
+    }
+
+    pub fn set_buttons_legend(&mut self, face: (TexId, u32)) {
+        self.buttons_legend = Some(face);
+    }
+
+    fn draw_button_sheet(&self, out: &mut Vec<Draw>) {
+        let canvas = self.canvas();
+        slot_ui::draw_menu_ground(canvas, None, out);
+        if !self.two_panels {
+            let (gauge, clock) = (self.gauge(), self.shelf_clock);
+            slot_ui::draw_corners(canvas, gauge, self.hud_bolt, clock, out);
+        }
+        let Some(crate::buttons_sheet::SheetFaces { title, page: (tex, w, h) }) =
+            self.button_sheet_faces
+        else {
+            return;
+        };
+        out.push(Draw::Tex {
+            x: canvas.centred(slot_ui::TITLE_W as f32),
+            y: (slot_ui::PLATE_H - slot_ui::TITLE_H as f32) / 2.0,
+            w: slot_ui::TITLE_W as f32,
+            h: slot_ui::TITLE_H as f32,
+            tex: title,
+            alpha: 1.0,
+        });
+        // A short last page starts where the others do.
+        let rows = self.button_rows().len().min(slot_ui::sheet_rows(canvas));
+        let full = rows as f32 * slot_ui::SHEET_PITCH as f32;
+        let room = canvas.h - MOUTH_H - slot_ui::SHEET_TOP;
+        out.push(Draw::Tex {
+            x: canvas.centred((w - slot_ui::MENU_PAD) as f32).floor(),
+            y: (slot_ui::SHEET_TOP + (room - full) / 2.0).floor(),
+            w: w as f32,
+            h: h as f32,
+            tex,
+            alpha: 1.0,
+        });
     }
 
     fn open_in_game_row(&mut self, row: QuickRow) {
@@ -9461,6 +9544,10 @@ impl App {
         self.notes_tick();
         self.status_tick();
         self.booklet_tick();
+        // It goes with the menu, whatever took it away.
+        if self.in_game_menu.is_none() {
+            self.button_sheet = None;
+        }
         self.take_art_events();
         self.take_romm_events();
         self.tell_romm_unsaved();
@@ -10836,6 +10923,8 @@ impl App {
             }
         } else if self.status_list.is_some() && over_menu {
             self.draw_status_list(None, out);
+        } else if self.button_sheet.is_some() && over_menu {
+            self.draw_button_sheet(out);
         } else if self.booklet.is_some() && over_menu {
             self.draw_booklet(None, out);
         } else if let (Some(list), true) = (&self.cheats, cheat_list) {
@@ -11008,7 +11097,14 @@ impl App {
         let row = match &self.phase {
             Phase::Playing { cart } if self.footer > 0.0 => {
                 self.draw_seated_mouth(cart, out);
-                self.in_game_menu_shown().or(self.footer_row)
+                let shown = self.in_game_menu_shown();
+                let first = shown.is_some_and(|row| row.page() == QuickRow::PLAY);
+                if let (Some(legend), true, None) = (self.buttons_legend, first, self.button_sheet) {
+                    // Too wide for the bar beside another: over it, above the button on its right.
+                    let y = self.canvas().h - MOUTH_H - BUTTONS_LEGEND_UP - slot_ui::LEGEND_INK_MID;
+                    self.draw_side_legend(legend, true, y, out);
+                }
+                shown.or(self.footer_row)
             }
             Phase::QuickMenu { row } => {
                 draw_empty_slot(self.canvas(), self.slot_faces, out);
@@ -11201,6 +11297,13 @@ impl App {
             true => faces.legend_light,
             false => faces.legend,
         };
+        if self.button_sheet.is_some() {
+            self.draw_side_legend(back, false, y, out);
+            if let (Some(clock), 2..) = (self.clock_legends, self.button_pages()) {
+                self.draw_side_legend(clock[self.light() as usize][2], true, y, out);
+            }
+            return;
+        }
         if QuickRow::LANGUAGE_SETUP.contains(&row) {
             self.draw_side_legend(open, true, y, out);
             return;
