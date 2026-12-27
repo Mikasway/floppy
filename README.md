@@ -478,7 +478,7 @@ it will come with the next one. There are no dates here, and the list can change
 <details open>
 <summary><b>Picture, sound and comfort</b> · 🔨 1 · 📝 8</summary>
 
-- 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, play and pause; for now only .wav files play. *Still to do:* the playback screen, formats other than .wav, and music with the lid closed.
+- 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); for now only .wav files play. *Still to do:* formats other than .wav, and music with the lid closed.
 - 📝 **Easier to read.** Large text, stronger contrast and fewer animations.
 - 📝 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - 📝 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.

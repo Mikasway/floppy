@@ -483,7 +483,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <details open>
 <summary><b>Image, son et confort</b> · 🔨 1 · 📝 8</summary>
 
-- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, lecture et pause ; pour l’instant seuls les fichiers .wav jouent. *Reste :* l’écran de lecture, d’autres formats que le .wav, et la musique capot fermé.
+- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; pour l’instant seuls les fichiers .wav jouent. *Reste :* d’autres formats que le .wav, et la musique capot fermé.
 - 📝 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.
 - 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - 📝 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
