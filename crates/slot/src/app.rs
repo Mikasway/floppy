@@ -9994,10 +9994,17 @@ impl App {
             (Screen::Bottom, false) if self.ds_flying() => self.draw_ds_fling_bottom(out),
             (Screen::Bottom, false) if self.ds_powering_on() => self.draw_ds_power_bottom(out),
             (Screen::Top, false) if ds => single(out),
-            (Screen::Top, false) if gaming && self.screen > 0.0 && self.panel_lit() => {
-                out.push(Draw::Game)
+            (Screen::Top, false) => {
+                match gaming && self.game_visible() {
+                    true => out.push(Draw::Game),
+                    false => self.draw_top_idle(out),
+                }
+                // The bottom panel is off while it plays: what is said is said here.
+                if matches!(self.phase, Phase::Playing { .. }) {
+                    self.draw_capture(out);
+                    self.draw_said(out);
+                }
             }
-            (Screen::Top, false) => self.draw_top_idle(out),
             (Screen::Bottom, false) if ds => {}
             (Screen::Bottom, false) if matches!(self.phase, Phase::Playing { .. }) => {}
             (Screen::Bottom, false) => {
@@ -10759,9 +10766,7 @@ impl App {
         if !matches!(self.phase, Phase::Polaroids { .. }) {
             self.draw_sp_strip(out);
         }
-        if self.shot_wanted && matches!(self.phase, Phase::Playing { .. }) && self.game_visible() {
-            out.push(Draw::Capture);
-        }
+        self.draw_capture(out);
         let cheat_list = matches!(self.phase, Phase::Playing { .. })
             && self.screen >= 1.0
             && self.in_game_menu_shown().is_some()
@@ -10868,6 +10873,18 @@ impl App {
         if let Some(menu) = self.game_menu {
             self.draw_game_menu(menu, out);
         }
+        self.draw_said(out);
+    }
+
+    /// The screenshot asked for: of what is drawn so far, so before anything is said over it.
+    fn draw_capture(&self, out: &mut Vec<Draw>) {
+        if self.shot_wanted && matches!(self.phase, Phase::Playing { .. }) && self.game_visible() {
+            out.push(Draw::Capture);
+        }
+    }
+
+    /// What is said over everything else: an invitation, an achievement, a message, the alarm.
+    fn draw_said(&self, out: &mut Vec<Draw>) {
         if let (Some(card), Some(faces)) = (&self.invite, self.invite_faces) {
             let kind = card.heard.advert.kind;
             let faces = InviteFaces {
