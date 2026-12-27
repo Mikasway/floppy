@@ -44,6 +44,7 @@
 - Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
 - Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, with the game statuses and play time of another Floppy, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
 - In the normal style, a name too long for its row in a list now ends after a whole letter with three dots, as it does in the pixel style. It was cut through a letter, or lost its last words without a sign.
+- Show a shelf as a list: Settings → Shelf → Shelf View, on the shelf you are on. Each shelf keeps its own view. In the list, Up and Down change game, Left and Right jump to the next letter, and every game shows its name. The Music shelf stays as it is.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

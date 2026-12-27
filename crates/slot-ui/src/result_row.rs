@@ -1,6 +1,7 @@
 //! A found game's row: its title, and under it, smaller, the console it is for.
 
 use crate::draw::Canvas;
+use crate::note_face::NOTE_WIDEST;
 use crate::lettering::{self, Size};
 use crate::plate::{blit, UndoFace};
 use crate::power_menu::MENU_PAD;
@@ -24,14 +25,24 @@ pub fn result_room(canvas: Canvas) -> f32 {
 
 /// Both are names, never translated.
 pub fn result_row_face(title: &str, place: &str, room: f32, lit: bool) -> UndoFace {
-    let place_ink = if lit { PLACE_LIT } else { DIM_INK };
-    let (title_y, place_y) = match text::pixel() {
+    row_face(title, place, (room, room), lit)
+}
+
+/// Where a row's two lines start, from its top.
+pub(crate) fn line_tops() -> (u32, u32) {
+    match text::pixel() {
         true => (1, 25),
         false => (1, 27),
-    };
+    }
+}
+
+/// The same, the second line in a room of its own: the row has marks beside it.
+pub(crate) fn row_face(title: &str, place: &str, (room, place_room): (f32, f32), lit: bool) -> UndoFace {
+    let place_ink = if lit { PLACE_LIT } else { DIM_INK };
+    let (title_y, place_y) = line_tops();
     let (title, small) = title_line(title, room);
     let title_ink = if small && !lit { PLACE_LIT } else { row_ink(lit) };
-    let place = line(place, room, PLACE_PX, PLACE_PX, Size::S2X2);
+    let place = line(place, place_room, PLACE_PX, PLACE_PX, Size::S2X2);
     let set = width(&title).max(width(&place));
     let w = set.ceil() as u32 + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * ROW_H * 4) as usize];
@@ -39,11 +50,30 @@ pub fn result_row_face(title: &str, place: &str, room: f32, lit: bool) -> UndoFa
         (&title, TITLE_H, title_y, title_ink),
         (&place, PLACE_H, place_y, place_ink),
     ] {
-        let mut words = vec![0u8; (w * h * 4) as usize];
-        text::draw_left(&mut words, w, h, layout, MENU_PAD as f32, ink);
-        blit(&mut rgba, w, &words, w, h, 0, y);
+        blit(&mut rgba, w, &words(layout, w, h, ink), w, h, 0, y);
     }
     UndoFace { rgba, w, h: ROW_H }
+}
+
+fn words(layout: &text::Layout, w: u32, h: u32, ink: [u8; 3]) -> Vec<u8> {
+    let mut words = vec![0u8; (w * h * 4) as usize];
+    text::draw_left(&mut words, w, h, layout, MENU_PAD as f32, ink);
+    words
+}
+
+/// The two lines of the chosen row apart, for its title to scroll: too long for `room` even in
+/// smaller letters, it is whole, and wider.
+pub(crate) fn chosen_faces(title: &str, place: &str, (room, place_room): (f32, f32)) -> [UndoFace; 2] {
+    let whole = line(title, NOTE_WIDEST, TITLE_MIN_PX, TITLE_MIN_PX, Size::S2X2);
+    let title = match width(&whole) <= room {
+        true => title_line(title, room).0,
+        false => whole,
+    };
+    let place = line(place, place_room, PLACE_PX, PLACE_PX, Size::S2X2);
+    [(title, TITLE_H, row_ink(true)), (place, PLACE_H, PLACE_LIT)].map(|(layout, h, ink)| {
+        let w = width(&layout).ceil() as u32 + 2 * MENU_PAD;
+        UndoFace { rgba: words(&layout, w, h, ink), w, h }
+    })
 }
 
 fn width(layout: &text::Layout) -> f32 {

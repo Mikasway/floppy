@@ -36,6 +36,15 @@ msgstr ""
 msgid "Sort By"
 msgstr ""
 
+msgid "Shelf View"
+msgstr ""
+
+msgid "Cartridges"
+msgstr ""
+
+msgid "List"
+msgstr ""
+
 msgid "Up"
 msgstr ""
 

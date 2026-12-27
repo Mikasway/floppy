@@ -424,11 +424,12 @@ fn the_rows_of_the_music_say_every_line_once() {
     }
 }
 
-fn full_shelf(keys: &CarouselKeys) -> (Vec<Line>, Vec<Row>) {
+fn full_shelf(keys: &CarouselKeys, list: bool) -> (Vec<Line>, Vec<Row>) {
     let table = Table::new(&Controls::default(), &ShortcutKeys::default(), keys);
     let shelf = Here::Shelf(OnShelf {
         game: Some(Platform::Gba),
         several: true,
+        list,
         other_shelf: true,
         other_collection: true,
         recents: false,
@@ -444,15 +445,19 @@ fn full_shelf(keys: &CarouselKeys) -> (Vec<Line>, Vec<Row>) {
 
 #[test]
 fn the_shelves_the_collections_and_the_letters_are_one_row_each_while_they_go_together() {
-    let (lines, rows) = full_shelf(&CarouselKeys::default());
-    assert_eq!(said(&rows), lines);
-    for word in ["Shelf", "Collection", "Letter"] {
-        assert_eq!(rows.iter().filter(|r| r.does == word && r.lines.len() == 2).count(), 1, "{word}");
+    for (list, letters) in [(false, [Btn::Up, Btn::Down]), (true, [Btn::Left, Btn::Right])] {
+        let (lines, rows) = full_shelf(&CarouselKeys::default(), list);
+        assert_eq!(said(&rows), lines);
+        for word in ["Shelf", "Collection", "Letter"] {
+            assert_eq!(rows.iter().filter(|r| r.does == word && r.lines.len() == 2).count(), 1, "{word}");
+        }
+        let row = rows.iter().find(|r| r.does == "Letter").unwrap();
+        assert_eq!([0, 1].map(|i| row.lines[i].press.chord.button), letters, "list: {list}");
     }
     let mut keys = CarouselKeys::default();
     keys.set(CarouselAction::NextShelf, Binding::pair(Device::Y, Device::X));
     keys.set(CarouselAction::NextCollection, Binding::pair(Device::Y, Device::A));
-    let (lines, rows) = full_shelf(&keys);
+    let (lines, rows) = full_shelf(&keys, false);
     assert_eq!(said(&rows), lines);
     for word in ["Previous Shelf", "Next Shelf", "Previous Collection", "Next Collection"] {
         assert_eq!(rows.iter().filter(|r| r.does == word).count(), 1, "{word}");

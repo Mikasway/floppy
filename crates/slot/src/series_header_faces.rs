@@ -34,7 +34,7 @@ impl HeaderKey {
             .shown_trophy_plate()
             .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0]);
         Some(HeaderKey {
-            name: name.to_string(),
+            name,
             emblem,
             pixel: slot_ui::text::pixel(),
             lang: lang(),
