@@ -616,7 +616,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Reading the card", "Lecture de la carte"),
     ("Loose Tracks", "En vrac"),
     ("Can't read this file", "Fichier illisible"),
-    ("Unknown format or damaged file", "Format inconnu ou fichier abîmé"),
+    ("Unknown format or damaged file", "Format inconnu ou fichier endommagé"),
     ("Too many tracks, some left out", "Trop de pistes, liste coupée"),
     ("1 track", "1 piste"),
 ];

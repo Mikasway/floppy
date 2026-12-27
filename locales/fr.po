@@ -1999,7 +1999,7 @@ msgid "Can't read this file"
 msgstr "Fichier illisible"
 
 msgid "Unknown format or damaged file"
-msgstr "Format inconnu ou fichier abîmé"
+msgstr "Format inconnu ou fichier endommagé"
 
 msgid "Too many tracks, some left out"
 msgstr "Trop de pistes, liste coupée"
