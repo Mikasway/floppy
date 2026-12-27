@@ -10629,13 +10629,15 @@ impl App {
 
     /// The shelf's name, then the game's title and why it is there.
     fn draw_slot_words(&self, out: &mut Vec<Draw>) {
-        slot_ui::draw_slot_title(
-            self.canvas(),
-            self.shelf_platform,
-            self.shelf_platform_h,
-            self.slot_name_alpha(),
-            out,
-        );
+        if !self.grid_shown() {
+            slot_ui::draw_slot_title(
+                self.canvas(),
+                self.shelf_platform,
+                self.shelf_platform_h,
+                self.slot_name_alpha(),
+                out,
+            );
+        }
         if let Some(reason) = self.shelf_reason {
             let title = self.state.show_titles.then_some((self.shelf_title, self.shelf_title_h));
             let alpha = self.game_words_alpha();

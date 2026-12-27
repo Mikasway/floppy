@@ -26,11 +26,7 @@ pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, out: &mut Vec<Draw>) {
         let x = EDGE + (offset % GRID_COLUMNS) as f32 * cell_w;
         let y = TOP + canvas.inset_y() + (offset / GRID_COLUMNS) as f32 * cell_h;
         if i == shelf.index {
-            let ink = if crate::text::pixel() {
-                crate::hud::HUD_INK.map(|c| f32::from(c) / 255.0)
-            } else {
-                [0.92; 3]
-            };
+            let ink = crate::quick_menu::row_ink(true).map(|c| f32::from(c) / 255.0);
             let [r, g, b] = ink;
             let colour = [r, g, b, 0.85];
             let (w, h) = (cell_w - 6.0, cell_h - 6.0);

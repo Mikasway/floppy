@@ -278,7 +278,7 @@ fn the_view_of_a_collection_that_is_gone_leaves_with_the_next_write() {
     go_to(&mut a, "gba");
     let kept = |d: &TempDir| read_slot_state(d.path()).shelf_views;
     open_row(&mut a);
-    through(&mut a, Btn::Right);
+    through(&mut a, Btn::Left);
     assert_eq!(kept(&d), lists(&[&keys[0], &keys[1], "favorites", "recents"]).shelf_views);
     drop(a);
     let gone = slot_store::read_collections(d.path()).into_iter().position(|c| c.name == "Gone one").unwrap();

@@ -381,7 +381,12 @@ fn the_rows_of_the_shelf_say_every_line_once() {
     let d = tmp_root_with_carts(&["Birch", "Emerald"]);
     std::fs::create_dir_all(d.path().join("Collections")).unwrap();
     std::fs::write(d.path().join("Collections/Mix.txt"), "gba/Birch\ngba/Emerald\n").unwrap();
-    let mut a = shelf_in(d.path(), SlotState { shelf: Some("collection/Mix".into()), ..Default::default() });
+    let mut a = shelf_in(d.path(), SlotState {
+        shelf_mode: slot_store::ShelfMode::Collections,
+        shelf: Some("collection/Mix".into()),
+        ..Default::default()
+    });
+    assert_eq!(a.shelf_key(), "collection/Mix");
     check("a collection of the player's", &mut a);
     assert!(words(&a).contains(&"Move Game"), "{:?}", words(&a));
     // Its list has START for itself.

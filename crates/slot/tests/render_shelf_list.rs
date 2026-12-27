@@ -120,8 +120,8 @@ impl Shown {
     /// The screen after `ms`, and its picture on the disk when one is asked for.
     fn after(&mut self, ms: u64, name: &str) -> Vec<Draw> {
         self.sync.sync(&mut self.a, &mut self.r);
-        // The cartridge in front, as the frontend makes it.
-        for want in self.a.face_wants().into_iter().take(1).filter(|w| w.on_screen) {
+        let visible = if self.a.shelf_view() == ShelfView::Grid { 12 } else { 1 };
+        for want in self.a.face_wants().into_iter().filter(|w| w.on_screen).take(visible) {
             let cart = self.a.face_cart(want.shelf, want.index).unwrap();
             let (face, stem) = (cart_face(cart), cart.stem.clone());
             let tex = self.r.tex(face.w, face.h, face.rgba);
@@ -138,6 +138,12 @@ impl Shown {
             up(&mut self.r, slot_ui::series_header_face(&key.name, key.emblem, key.canvas_w as f32))
         });
         self.a.set_series_header_face(header);
+        if self.a.shelf_view() == ShelfView::Grid {
+            if let Some(title) = self.a.title_text() {
+                let (tex, w, h) = up(&mut self.r, slot_ui::title_line_face(&title));
+                self.a.set_shelf_title_face(tex, w, h);
+            }
+        }
         let empty = self.a.empty_shelf_words().map(|words| up(&mut self.r, empty_shelf_face(words)));
         self.a.set_empty_shelf_face(empty);
         let mut out = Vec::new();
@@ -303,6 +309,30 @@ fn every_shelf(look: Look) {
     s.after(100, "7-etagere-vide");
 }
 
+fn grid(look: Look) {
+    let names = (0..13).map(|i| format!("Voyage des Îles oubliées {i:02}")).collect::<Vec<_>>();
+    let names = names.iter().map(String::as_str).collect::<Vec<_>>();
+    let mut scene = shown(look, gba_card(&names), SlotState { show_titles: true, ..SlotState::default() });
+    scene.go_to("gba");
+    scene.a.apply(Action::QuickMenu);
+    for row in [QuickRow::General, QuickRow::ShelfView] {
+        common::reach(&mut scene.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
+        if row == QuickRow::General {
+            through(&mut scene.a, Btn::A);
+        }
+    }
+    through(&mut scene.a, Btn::Right);
+    through(&mut scene.a, Btn::B);
+    through(&mut scene.a, Btn::B);
+    assert_eq!(scene.a.shelf_view(), ShelfView::Grid);
+    assert_eq!(scene.a.face_wants().iter().filter(|w| w.on_screen).count(), 12);
+    let draws = scene.after(180, "13-grille");
+    let faces = draws.iter().filter(|d| {
+        matches!(d, Draw::Tex { tex, .. } if scene.carts.iter().any(|(t, _)| t == tex))
+    }).count();
+    assert_eq!(faces, 12);
+}
+
 /// `SCRATCH_LOOK` keeps to the looks it names, as `pixel-fr`: they can then go side by side.
 #[test]
 fn the_list_is_drawn_whole_on_each_shelf() {
@@ -314,6 +344,7 @@ fn the_list_is_drawn_whole_on_each_shelf() {
                 let name = format!("{}-{lang:?}-{w}", if pixel { "pixel" } else { "normal" }).to_lowercase();
                 if name.contains(&only) {
                     every_shelf(Look { lang, pixel, w });
+                    grid(Look { lang, pixel, w });
                 }
             }
         }
