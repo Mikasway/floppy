@@ -11,6 +11,7 @@ use common::tmp_root_with_carts;
 use made::wav;
 use slot::app::{App, Phase};
 use slot::audio::{AudioSink, StubSink};
+use slot::buttons_here::Does;
 use slot::music::deck::Heard;
 use slot::music::stream::End;
 use slot::music::{Music, View, BAD_HOLD_MS};
@@ -82,6 +83,11 @@ fn rescan(a: &mut App, d: &TempDir) {
     a.update(0.0);
 }
 
+/// Whether the sheet of buttons says L1 changes shelf.
+fn says_shelf(a: &App) -> bool {
+    a.buttons_here().iter().any(|l| l.does == Does::Action(Action::PreviousShelf))
+}
+
 fn to_music(a: &mut App) {
     for _ in 0..40 {
         if a.shelf_key() == "music" {
@@ -118,11 +124,13 @@ fn the_shoulders_change_shelf_there_and_tracks_in_the_list() {
         a.update(0.0);
         !a.music().albums().is_empty()
     });
+    assert!(says_shelf(&a));
     common::through(&mut a, Btn::L1);
     assert_ne!(a.shelf_key(), "music");
     common::through(&mut a, Btn::R1);
     common::through(&mut a, Btn::A);
     assert_eq!(a.music().view(), View::List);
+    assert!(!says_shelf(&a), "they change track");
     common::through(&mut a, Btn::A);
     common::through(&mut a, Btn::R1);
     assert_eq!((a.shelf_key().as_str(), title(a.music()).as_deref()), ("music", Some("Two")));

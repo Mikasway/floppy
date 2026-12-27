@@ -94,6 +94,8 @@ impl Bench {
         let corner = face.rgba[face.rgba.len() - 4..].to_vec();
         let (tex, ..) = up(&mut self.r, face);
         self.a.set_music_face(Some(tex));
+        // With two panels the shelf is on the bottom one.
+        let mut put_up = false;
         for (screen, tag) in [(Screen::Top, ""), (Screen::Bottom, "-below")] {
             let mut out = Vec::new();
             self.a.draw_screen(screen, &mut out);
@@ -102,8 +104,9 @@ impl Bench {
             }
             let px = shoot(&mut self.r, &out, self.size);
             save_png(&px, self.size, &format!("{name}{tag}-{}", self.what));
-            assert!(!tag.is_empty() || px.ends_with(&corner), "{name} {}: not put up", self.what);
+            put_up |= px.ends_with(&corner);
         }
+        assert!(put_up, "{name} {}: not put up", self.what);
     }
 }
 

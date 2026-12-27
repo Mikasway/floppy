@@ -5387,7 +5387,9 @@ impl App {
         OnShelf {
             game: self.selected_cart().map(|c| c.platform),
             several: self.shelf().carts.len() > 1,
-            other_shelf: self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
+            // In the list of a tape L1 and R1 change track.
+            other_shelf: !(self.on_music() && self.music.keeps_shoulders())
+                && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
             other_collection: self.next_in_stack(1).is_some(),
             recents: self.shelf_at == RECENTS_AT,
             auto: self.on_auto(),
