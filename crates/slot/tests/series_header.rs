@@ -86,7 +86,9 @@ fn a_series_and_completed_have_a_header_the_other_shelves_none() {
         ("Game Boy Advance", None),
     ] {
         go_to(&mut a, shelf);
-        assert_eq!(a.series_header_view(), want, "on {shelf}");
+        let header = a.series_header_view();
+        let actual = header.as_ref().map(|(name, emblem)| (name.as_str(), *emblem));
+        assert_eq!(actual, want, "on {shelf}");
     }
 }
 

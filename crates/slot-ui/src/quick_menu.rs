@@ -198,6 +198,8 @@ pub enum QuickRow {
     CheckGames,
     Notes,
     SortBy,
+    /// How the shelf behind the menu is shown.
+    ShelfView,
     KeptCopies,
     /// [`QuickRow::Notes`] of the game in front, on the shelf.
     GameNotes,
@@ -396,6 +398,7 @@ impl QuickRow {
         QuickRow::CheckGames,
         QuickRow::Notes,
         QuickRow::SortBy,
+        QuickRow::ShelfView,
         QuickRow::KeptCopies,
         QuickRow::GameNotes,
         QuickRow::Booklet,
@@ -414,7 +417,7 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 11] = [
+    pub const GENERAL: [QuickRow; 12] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
@@ -422,6 +425,7 @@ impl QuickRow {
         QuickRow::ShelfMode,
         QuickRow::AutoCollections,
         QuickRow::SortBy,
+        QuickRow::ShelfView,
         QuickRow::Recents,
         QuickRow::ShowTitles,
         QuickRow::KidMode,
@@ -773,6 +777,7 @@ impl QuickRow {
             | QuickRow::ShelfMode
             | QuickRow::AutoCollections
             | QuickRow::SortBy
+            | QuickRow::ShelfView
             | QuickRow::ShowTitles
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
@@ -986,6 +991,7 @@ impl QuickRow {
             QuickRow::ShelfMode => "Shelf Mode",
             QuickRow::AutoCollections => "Auto Collections",
             QuickRow::SortBy => "Sort By",
+            QuickRow::ShelfView => "Shelf View",
             QuickRow::ShowTitles => "Game Titles",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
@@ -1392,6 +1398,8 @@ pub enum QuickValue {
     LastPlayed,
     PlayTime,
     RecentlyAdded,
+    Cartridges,
+    List,
     NoStatus,
     ToTry,
     Playing,
@@ -1400,7 +1408,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 84] = [
+    pub const ALL: [QuickValue; 86] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1480,6 +1488,8 @@ impl QuickValue {
         QuickValue::LastPlayed,
         QuickValue::PlayTime,
         QuickValue::RecentlyAdded,
+        QuickValue::Cartridges,
+        QuickValue::List,
         QuickValue::NoStatus,
         QuickValue::ToTry,
         QuickValue::Playing,
@@ -1555,6 +1565,8 @@ impl QuickValue {
             QuickValue::LastPlayed => "Last Played",
             QuickValue::PlayTime => "Play Time",
             QuickValue::RecentlyAdded => "Recently Added",
+            QuickValue::Cartridges => "Cartridges",
+            QuickValue::List => "List",
             QuickValue::NoStatus => "None",
             QuickValue::ToTry => "To Try",
             QuickValue::Playing => "Playing",

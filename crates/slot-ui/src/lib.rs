@@ -82,6 +82,7 @@ pub use series_header::{
     Emblem, HEADER_H,
 };
 mod shelf;
+mod shelf_list;
 mod shell;
 mod shot_viewer;
 mod silhouette;
@@ -235,6 +236,10 @@ pub use save_question::{drawable, save_question_faces, SaveWords};
 pub use rebuild::{headline_face, HEADLINE_PX, rebuild_count_face, rebuild_title_face, RebuildScreen};
 pub use receipt::{receipt_blank, receipt_face, ReceiptText};
 pub use refusal::Refusal;
+pub use shelf_list::{
+    chosen_row_faces, draw_shelf_list, list_cart_rect, list_mark_faces, shelf_list_rooms, shelf_list_window,
+    shelf_row_face, ChosenRow, ShelfListFaces, LIST_ROWS,
+};
 pub use shelf::{
     box_size, foot_y, repeat_gap, rest_y, turn_about, Shelf, CHECK_SCALE, HEART_INK, HEART_SCALE,
     REPEAT_DELAY_MS,

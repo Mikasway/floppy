@@ -91,15 +91,17 @@ pub struct Search {
 }
 
 fn row(game: &Found) -> Row {
-    let mut place = game.platform.name().to_string();
-    if !game.tags.is_empty() {
-        place.push_str(" \u{b7} ");
-        place.push_str(&game.tags.join(", "));
-    }
     Row {
         title: clean_label(&game.stem),
-        place,
+        place: place(game.platform.name(), &game.tags),
     }
+}
+
+/// `what`, then the tags of the game's file: either can be missing.
+pub(crate) fn place(what: &str, tags: &[String]) -> String {
+    let tags = tags.join(", ");
+    let said: Vec<&str> = [what, &tags].into_iter().filter(|s| !s.is_empty()).collect();
+    said.join(" \u{b7} ")
 }
 
 impl Search {
