@@ -20,6 +20,7 @@ import type { DropdownItem } from '@/components/ui/Dropdown.vue'
 import RenameDialog from '@/components/file/RenameDialog.vue'
 import Breadcrumbs, { type Crumb } from '@/components/layout/Breadcrumbs.vue'
 import { ImagePlus, ImageOff, Trash2, Pencil, CloudDownload } from 'lucide-vue-next'
+import GameAbout from '@/components/game/GameAbout.vue'
 import RomTab from '@/components/game/RomTab.vue'
 import SavesTab from '@/components/game/SavesTab.vue'
 import StatesTab from '@/components/game/StatesTab.vue'
@@ -312,6 +313,8 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <GameAbout v-if="game.hasAbout" :key="`${tag}/${game.rom}`" :game="shown" @changed="onChanged" />
 
       <div class="flex items-center gap-1 border-b border-border mt-6">
         <button

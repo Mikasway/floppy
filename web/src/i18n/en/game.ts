@@ -56,4 +56,9 @@ export default {
   loadGuidesFailed: 'Failed to load guides',
   noGuides: 'No guide yet. Upload a .txt file.',
   guidesTxtOnly: 'Guides are .txt files.',
+  about: 'Description',
+  aboutLoadFailed: 'Failed to load the description',
+  aboutDelete: 'Delete the description',
+  aboutDeleteTitle: 'Delete the description?',
+  aboutDeleteFailed: 'Failed to delete the description',
 }

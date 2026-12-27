@@ -129,6 +129,7 @@ export interface GameRow {
   sortKey: string
   path: string
   hasArt: boolean
+  hasAbout: boolean
   cartUrl: string
   savesCount: number
   statesCount: number
@@ -180,7 +181,7 @@ export function cartPath(game: Pick<GameRow, 'cartUrl' | 'rom'>): string {
   return `${game.cartUrl}&rom=${encodeURIComponent(game.rom)}`
 }
 
-function askGame(game: GameRef, what = '', query: Record<string, string> = {}, init?: RequestInit): Promise<Response> {
+export function askGame(game: GameRef, what = '', query: Record<string, string> = {}, init?: RequestInit): Promise<Response> {
   return keepGame(game, request(gamePath(game, what, query), init).then(accepted))
 }
 
