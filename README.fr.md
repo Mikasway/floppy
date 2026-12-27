@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 27 décembre 2026**
 
-✅ **16 faits**, dans la prochaine version · 🔨 **10 en cours** · 📝 **49 à venir**
+✅ **16 faits**, dans la prochaine version · 🔨 **11 en cours** · 📝 **48 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -480,9 +480,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 
 </details>
 
-<details>
-<summary><b>Image, son et confort</b> · 📝 9</summary>
+<details open>
+<summary><b>Image, son et confort</b> · 🔨 1 · 📝 8</summary>
 
+- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, lecture et pause ; pour l’instant seuls les fichiers .wav jouent. *Reste :* l’écran de lecture, d’autres formats que le .wav, et la musique capot fermé.
 - 📝 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.
 - 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - 📝 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
@@ -491,7 +492,6 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
 - 📝 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
-- 📝 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.
 
 </details>
 
