@@ -100,6 +100,7 @@ pub struct Frontend {
     cheats: crate::cheat_faces::CheatSync,
     notes: crate::notes_faces::NotesSync,
     booklet: crate::booklet::BookletSync,
+    sheet: crate::buttons_sheet::SheetSync,
     auto_list: crate::auto_collection_faces::AutoListSync,
     search: crate::search_faces::SearchSync,
     check: crate::check_games_faces::CheckSync,
@@ -717,6 +718,7 @@ impl Frontend {
             cheats: Default::default(),
             notes: Default::default(),
             booklet: Default::default(),
+            sheet: Default::default(),
             auto_list: Default::default(),
             search: Default::default(),
             check: Default::default(),
@@ -796,7 +798,9 @@ impl Frontend {
             .chain([&slot_ui::GUIDE_HELP_HINT])
             .map(|&(key, label)| album(key, label, key == "MENU"))
             .collect();
+        let buttons = album("START", crate::buttons_sheet::TITLE, true);
         self.session.app_mut().set_legend_faces(states);
+        self.session.app_mut().set_buttons_legend(buttons);
         let tags = [false, true].map(|protected| {
             let f = slot_ui::protect_tag_face(protected);
             (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
@@ -1459,6 +1463,7 @@ impl Frontend {
         self.cheats.sync(self.session.app_mut(), compositor);
         self.notes.sync(self.session.app_mut(), compositor);
         self.booklet.sync(self.session.app_mut(), compositor);
+        self.sheet.sync(self.session.app_mut(), compositor);
         self.auto_list.sync(self.session.app_mut(), compositor);
         self.search.sync(self.session.app_mut(), compositor);
         self.check.sync(self.session.app_mut(), compositor);

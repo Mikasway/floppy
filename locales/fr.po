@@ -1967,3 +1967,21 @@ msgstr "État pas encore sauvegardé"
 
 msgid "Oldest state lost"
 msgstr "Plus vieil état perdu"
+
+msgid "Buttons"
+msgstr "Boutons"
+
+msgid "Held"
+msgstr "Maintenu"
+
+msgid "Twice"
+msgstr "2 fois"
+
+msgid "Fast Forward Lock"
+msgstr "Avance bloquée"
+
+msgid "Actual Size"
+msgstr "Taille réelle"
+
+msgid "Sunlight"
+msgstr "Plein soleil"

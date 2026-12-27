@@ -26,6 +26,7 @@ pub mod bootlogo;
 pub mod box_art;
 pub mod build_info;
 pub mod buttons_here;
+pub mod buttons_sheet;
 pub mod cable;
 pub mod card_here;
 pub mod card_log;

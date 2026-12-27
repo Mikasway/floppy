@@ -606,6 +606,12 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Loaded but no way back kept", "Chargé, retour non gardé"),
     ("State not saved yet", "État pas encore sauvegardé"),
     ("Oldest state lost", "Plus vieil état perdu"),
+    ("Buttons", "Boutons"),
+    ("Held", "Maintenu"),
+    ("Twice", "2 fois"),
+    ("Fast Forward Lock", "Avance bloquée"),
+    ("Actual Size", "Taille réelle"),
+    ("Sunlight", "Plein soleil"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
