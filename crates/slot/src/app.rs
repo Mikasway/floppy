@@ -7935,7 +7935,6 @@ impl App {
             Phase::QuickMenu { row } => {
                 row.page() == QuickRow::MAIN
                     && !self.search.list_open()
-                    && self.keyboard.is_none()
                     && !self.buttons_here().is_empty()
             }
             _ => false,

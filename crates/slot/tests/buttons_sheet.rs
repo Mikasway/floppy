@@ -7,7 +7,7 @@ use std::path::Path;
 
 use common::{app_booting_at, app_playing_in, reach, tmp_root_with_carts, StubSnapshot, CLOCK_IS_SET};
 use slot::app::{App, Phase};
-use slot::buttons_here::{buttons_here, way_out, Does, Here, InGame, Line, OnShelf};
+use slot::buttons_here::{buttons_here, way_out, Does, Here, How, InGame, Line, OnShelf};
 use slot::buttons_sheet::{rows, Row};
 use slot::in_game_rows::Can;
 use slot::input::Table;
@@ -441,6 +441,41 @@ fn the_way_out_of_a_psp_or_pc_game_is_the_last_row() {
     assert!(words(&a).iter().all(|w| !w.starts_with("In Game")), "{:?}", words(&a));
 }
 
+/// Read for the PC game in front, it stays off the sheet of the game played next.
+#[test]
+fn the_way_out_of_a_pc_game_is_not_on_the_sheet_of_the_next_game() {
+    let d = tmp_root_with_carts(&["Birch"]);
+    let port = d.path().join(format!("Games/{}/Jeu.sh", Platform::Port.dir_name()));
+    let port = port.with_extension(Platform::Port.extensions()[0]);
+    std::fs::create_dir_all(port.parent().unwrap()).unwrap();
+    std::fs::write(port, b"blobbyvolley2\n").unwrap();
+    let mut a = shelf_in(d.path(), SlotState::default());
+    let to = |a: &mut App, platform| {
+        for _ in 0..4 {
+            if a.selected_cart().is_some_and(|c| c.platform == platform) {
+                return;
+            }
+            a.apply(Action::NextShelf);
+            wait(a, 2_000);
+        }
+        panic!("no shelf of {platform:?}");
+    };
+    to(&mut a, Platform::Port);
+    open(&mut a);
+    assert_eq!(words(&a).last(), Some(&"In Game: Eject"), "setup");
+    press(&mut a, Btn::B);
+    press(&mut a, Btn::B);
+    to(&mut a, Platform::Gba);
+    a.set_snapshot(StubSnapshot::boxed());
+    press(&mut a, Btn::A);
+    wait(&mut a, 3_000);
+    a.on_core_ready();
+    wait(&mut a, 3_000);
+    assert!(matches!(a.phase(), Phase::Playing { .. }), "setup: {:?}", a.phase());
+    open(&mut a);
+    assert!(words(&a).iter().all(|w| !w.starts_with("In Game")), "{:?}", words(&a));
+}
+
 /// Those buttons are not slot's: they are what the scripts of the card hand over.
 #[test]
 fn the_scripts_still_leave_a_game_by_the_buttons_the_sheet_says() {
@@ -450,6 +485,12 @@ fn the_scripts_still_leave_a_game_by_the_buttons_the_sheet_says() {
     // gptokeyb ends the game on SELECT + START, unless HOTKEY names another button.
     assert!(port.contains("./gptokeyb -1 \"$game\"") && !port.contains("HOTKEY"));
     assert!(port.contains("back:b6") && port.contains("start:b7"));
+    let said = |platform| {
+        let press = way_out(platform).unwrap().press;
+        (press.chord.modifier, press.chord.button, press.how)
+    };
+    assert_eq!(said(Platform::Port), (Some(Mod::Select), Btn::Start, How::Tap));
+    assert_eq!(said(Platform::Psp), (None, Btn::Menu, How::Tap));
     let psp = read("psp.sh");
     assert!(psp.contains("guide:b8") && psp.contains("PauseMenuExitsEmulator = True"));
 }

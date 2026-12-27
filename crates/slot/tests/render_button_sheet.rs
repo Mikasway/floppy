@@ -358,6 +358,23 @@ fn every_page_of_the_shelf(c: &mut Console, name: &str) {
     // Neither the search nor another page has it.
     c.press(Btn::A);
     assert!(place(&c.drawn(), legend.0).is_none(), "{what}: it is in the search too");
+    // All the games have a U: what is found is a list.
+    let under = |a: &App| {
+        let kb = a.keyboard().expect("the keyboard is open");
+        kb.label(kb.rows()[kb.row()][kb.col()]).to_string()
+    };
+    for i in 0..60 {
+        if under(&c.a).to_lowercase() == "u" {
+            break;
+        }
+        c.press(if i % 12 == 11 { Btn::Down } else { Btn::Right });
+    }
+    c.press(Btn::A);
+    c.press(Btn::Start);
+    common::wait_for_search(&mut c.a);
+    assert!(c.a.search().list_open(), "{what}: setup");
+    assert!(place(&c.drawn(), legend.0).is_none(), "{what}: it is on what was found too");
+    c.press(Btn::B);
     c.press(Btn::B);
     c.press(Btn::Down);
     c.press(Btn::A);
