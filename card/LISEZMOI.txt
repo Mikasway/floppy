@@ -245,8 +245,10 @@ CHEATS
 MUSIQUE
   Pose tes albums dans le dossier Music/ de la carte : Music/<album>/ ou
   Music/<artiste>/<album>/. Une étagère Musique apparaît après les consoles, une cassette
-  par album. A ouvre l'album, puis lit ou met en pause la piste ; L1/R1 changent de piste
-  dans la liste. La musique continue dans les réglages et s'arrête quand un jeu démarre.
+  par album. A ouvre l'album, puis lit la piste dans le lecteur : A pause, Gauche/Droite
+  reculent ou avancent de 10 secondes, L1/R1 changent de piste, Haut/Bas règlent le volume,
+  X lecture aléatoire, Y répétition (tout, 1 piste, non). START rouvre le lecteur.
+  La musique continue dans les réglages et s'arrête quand un jeu démarre.
   Seuls les fichiers .wav sont lus pour l'instant ; les autres sont listés et répondent
   "Fichier illisible".
 
