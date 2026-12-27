@@ -167,7 +167,8 @@ jeux. Le mode enfant *Étagères* ne montre pas À essayer, En cours et En pause
 `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
 
 Les collections faites à la main (`Collections/*.txt`), celles des versions précédentes comprises,
-ont chacune leur étagère après les Favoris. Seule l'ancienne collection des jeux terminés reste de
+ont chacune leur étagère après les Favoris. Dessus, **SELECT** maintenu prend le jeu de devant :
+gauche et droite le déplacent, A le pose. Dans la liste (**Y** maintenu), START renomme ou supprime. Seule l'ancienne collection des jeux terminés reste de
 côté, son fichier intact : l'étagère **Terminés** la remplace. Une carte qui avait déjà des jeux
 terminés garde cette étagère, cochée d'office tant que tu n'as rien coché ni décoché.
 
