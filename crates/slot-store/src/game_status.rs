@@ -94,6 +94,29 @@ impl GameStatuses {
         Ok(GameStatuses::read(root))
     }
 
+    /// Those of another card for the games that have none here. One finished here has one, and so has
+    /// one whose word this slot does not know.
+    pub fn coming(root: &Path, theirs: &GameStatuses, finished: &[Recent]) -> Result<GameStatuses> {
+        Ok(theirs.without(&lines(root)?, finished))
+    }
+
+    /// Puts [`coming`](Self::coming) at the end of the file, and says how many that was.
+    pub fn join(root: &Path, theirs: &GameStatuses, finished: &[Recent]) -> Result<usize> {
+        let mut added = 0;
+        change(root, |lines| {
+            let coming = theirs.without(lines, finished).games;
+            added = coming.len();
+            lines.extend(coming.iter().map(|(g, s)| line(s.word(), g.platform, &g.stem)));
+        })?;
+        Ok(added)
+    }
+
+    fn without(&self, lines: &[String], finished: &[Recent]) -> GameStatuses {
+        let mut here: HashSet<Recent> = lines.iter().filter_map(|l| Some(parts(l)?.1)).collect();
+        here.extend(finished.iter().cloned());
+        GameStatuses { games: self.games.iter().filter(|(g, _)| !here.contains(g)).cloned().collect() }
+    }
+
     /// The game named `stem` goes by `to`, in its place, or leaves the file. A line already there
     /// under that name was of a game that is gone.
     pub fn follow(root: &Path, platform: Platform, stem: &str, to: Option<&str>) -> Result<()> {

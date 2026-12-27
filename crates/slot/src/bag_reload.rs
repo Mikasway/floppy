@@ -5,7 +5,7 @@ use std::path::Path;
 
 use slot_store::{
     known_slot_state, read_carousel, read_controls, read_shortcuts, read_slot_state, CarouselKeys,
-    Controls, ShortcutKeys, SlotState, Visibility,
+    Controls, GameStatuses, ShortcutKeys, SlotState, Visibility,
 };
 
 use crate::auto_collections::AutoCollections;
@@ -16,6 +16,7 @@ use crate::server::{applied, clear_applied, keep_card_keys};
 /// each time they are asked for.
 pub(crate) struct Memory<'a> {
     pub state: &'a mut SlotState,
+    pub statuses: &'a mut GameStatuses,
     pub visibility: &'a mut Visibility,
     pub auto: &'a mut AutoCollections,
     pub controls: &'a mut Controls,
@@ -46,6 +47,7 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     memory.state.finished = lists.finished;
     memory.state.unread = lists.unread;
     memory.state.known = lists.known;
+    *memory.statuses = GameStatuses::read(root);
     *memory.visibility = Visibility::load(root);
     memory.auto.read_ticks(root, &memory.state.finished);
     *memory.controls = read_controls(root);
@@ -82,6 +84,7 @@ mod tests {
         match name {
             "Config/favorites.txt" | "Config/finished.txt" | "Config/recents.txt" => "gba/Alpha\n",
             "Config/slot.state" => "",
+            "Config/status.txt" => "hold gba/Alpha\n",
             "Config/visibility.txt" => "game=gba/Alpha\n",
             "Config/series.txt" => "Finished Games\n",
             "Config/controls.txt" | "Config/shortcuts.txt" | "Config/carousel.txt" => "",
@@ -106,6 +109,7 @@ mod tests {
         std::fs::write(root.join("Games/GBA/Alpha.gba"), b"rom").unwrap();
         let cart: Cart = slot_store::scan(root).unwrap().remove(0);
         let mut state = SlotState::default();
+        let mut statuses = GameStatuses::default();
         let mut visibility = Visibility::default();
         let mut auto = AutoCollections::load(Some(root), &[]);
         let mut controls = Controls::default();
@@ -142,6 +146,7 @@ mod tests {
                 root,
                 Memory {
                     state,
+                    statuses: &mut statuses,
                     visibility: &mut visibility,
                     auto: &mut auto,
                     controls: &mut controls,
@@ -177,6 +182,7 @@ mod tests {
         slot_store::write_slot_state(root, &state).unwrap();
         assert_eq!(std::fs::read_to_string(&finished).unwrap(), "");
 
+        assert_eq!(statuses.of(Platform::Gba, "Alpha"), Some(slot_store::GameStatus::OnHold));
         assert!(auto.finished_checked(), "{FINISHED_CHECK}");
         assert_eq!(controls, other_controls);
         assert_eq!(shortcuts, other_shortcuts);
