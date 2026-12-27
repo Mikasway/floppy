@@ -19,7 +19,7 @@ use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, Recent, ShelfSort, ShelfView, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
-use slot_ui::{cart_face, empty_shelf_face, list_cart_rect, shelf_list_rooms, QuickRow, LIST_ROWS, MENU_PAD, MOUTH_H};
+use slot_ui::{cart_face, empty_shelf_face, list_cart_rect, quick_label_face, quick_value_face, shelf_list_rooms, QuickRow, QuickValue, TexId, LIST_ROWS, MENU_PAD, MOUTH_H};
 use tempfile::TempDir;
 
 const LONG: &str = "Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two (Europe) (En,Fr,De)";
@@ -47,6 +47,8 @@ struct Shown {
     a: App,
     r: Raster,
     sync: ShelfListSync,
+    /// The picture of each cartridge handed over, and the game it is of.
+    carts: Vec<(TexId, String)>,
     look: Look,
     _d: TempDir,
 }
@@ -82,9 +84,7 @@ fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
     set_lang(look.lang);
     let mut r = Raster::new();
     dress(&mut a, &mut r, (look.w, 480), look.pixel);
-    let carts = a.carts().map(cart_face).map(|f| r.tex(f.w, f.h, f.rgba)).collect();
-    a.set_faces(carts);
-    Shown { a, r, sync: ShelfListSync::default(), look, _d: d }
+    Shown { a, r, sync: ShelfListSync::default(), carts: Vec::new(), look, _d: d }
 }
 
 impl Shown {
@@ -95,13 +95,6 @@ impl Shown {
             }
         }
         assert_eq!(self.a.shelf_key(), key);
-        // Each shelf has pictures of its own, as the frontend gives them.
-        let wants = self.a.face_wants();
-        for want in wants {
-            let face = cart_face(self.a.face_cart(want.shelf, want.index).unwrap());
-            let tex = self.r.tex(face.w, face.h, face.rgba);
-            self.a.set_cart_face(want.shelf, want.index, tex);
-        }
     }
 
     fn pick(&mut self, stem: &str) {
@@ -116,6 +109,14 @@ impl Shown {
     /// The screen after `ms`, and its picture on the disk when one is asked for.
     fn after(&mut self, ms: u64, name: &str) -> Vec<Draw> {
         self.sync.sync(&mut self.a, &mut self.r);
+        // The cartridge in front, as the frontend makes it.
+        for want in self.a.face_wants().into_iter().take(1).filter(|w| w.on_screen) {
+            let cart = self.a.face_cart(want.shelf, want.index).unwrap();
+            let (face, stem) = (cart_face(cart), cart.stem.clone());
+            let tex = self.r.tex(face.w, face.h, face.rgba);
+            self.carts.push((tex, stem));
+            self.a.set_cart_face(want.shelf, want.index, tex);
+        }
         let end = self.a.now() + ms;
         while self.a.now() < end {
             self.a.update(1.0 / 60.0);
@@ -187,8 +188,12 @@ impl Shown {
                 assert!(!over, "{what}: {k:?} over {other:?}");
             }
         }
-        let drawn = list.iter().filter(|d| matches!(d, Draw::Tex { x, y, w, h, .. } if [*x, *y, *w, *h] == cart)).count();
-        assert_eq!(drawn, 1, "{what}: the cartridge, whole and once");
+        let drawn = list.iter().filter_map(|d| match d {
+            Draw::Tex { x, y, w, h, tex, .. } if [*x, *y, *w, *h] == cart => self.carts.iter().find(|(t, _)| t == tex),
+            _ => None,
+        });
+        let drawn: Vec<&str> = drawn.map(|(_, stem)| stem.as_str()).collect();
+        assert_eq!(drawn, [self.a.selected_stem().unwrap()], "{what}: the cartridge, whole and once");
         assert!(cart[0] > right + 16.0 && cart[0] + cart[2] <= canvas.w - 8.0, "{what}: {cart:?}");
         assert!(cart[1] > 46.0 && cart[1] + cart[3] < 480.0 - MOUTH_H, "{what}: {cart:?}");
     }
@@ -227,6 +232,15 @@ fn every_shelf(look: Look) {
         }
     }
     s.after(500, "8-ligne-du-menu");
+    through(&mut s.a, Btn::Right);
+    s.after(500, "8b-ligne-du-menu-cartouches");
+    // The name keeps its size beside the longest value.
+    let ink = |f: slot_ui::UndoFace| (f.w - 2 * MENU_PAD) as f32;
+    let row = ink(quick_label_face(QuickRow::ShelfView, true));
+    let value = ink(quick_value_face(QuickValue::Cartridges.text(), true));
+    let room = look.w as f32 - slot_ui::QUICK_LABEL_X - slot_ui::QUICK_EDGE;
+    println!("{look:?}: {row} + {value} of {room}");
+    assert!(row + value + 17.0 <= room, "{look:?}: {row} + {value} of {room}");
 
     let d = gba_card(&GAMES);
     let gb = ["Final Fantasy Legend, The (USA)", "Mystic Quest (Germany)", "Pokemon - Version Rouge (France) (SGB Enhanced)"];

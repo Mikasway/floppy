@@ -36,8 +36,8 @@ msgstr "Temps de jeu"
 msgid "Sort By"
 msgstr "Trier par"
 
-msgid "This Shelf's View"
-msgstr "Vue de cette étagère"
+msgid "Shelf View"
+msgstr "Vue"
 
 msgid "Cartridges"
 msgstr "Cartouches"

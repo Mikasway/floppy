@@ -396,11 +396,11 @@ impl QuickRow {
         QuickRow::CheckGames,
         QuickRow::Notes,
         QuickRow::SortBy,
+        QuickRow::ShelfView,
         QuickRow::KeptCopies,
         QuickRow::GameNotes,
         QuickRow::Booklet,
         QuickRow::GameBooklet,
-        QuickRow::ShelfView,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -986,7 +986,7 @@ impl QuickRow {
             QuickRow::ShelfMode => "Shelf Mode",
             QuickRow::AutoCollections => "Auto Collections",
             QuickRow::SortBy => "Sort By",
-            QuickRow::ShelfView => "This Shelf's View",
+            QuickRow::ShelfView => "Shelf View",
             QuickRow::ShowTitles => "Game Titles",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",

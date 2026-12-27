@@ -11,7 +11,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ),
     ("Play Time", "Temps de jeu"),
     ("Sort By", "Trier par"),
-    ("This Shelf's View", "Vue de cette étagère"),
+    ("Shelf View", "Vue"),
     ("Cartridges", "Cartouches"),
     ("List", "Liste"),
     ("Up", "Haut"),

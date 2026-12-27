@@ -36,7 +36,7 @@ msgstr ""
 msgid "Sort By"
 msgstr ""
 
-msgid "This Shelf's View"
+msgid "Shelf View"
 msgstr ""
 
 msgid "Cartridges"

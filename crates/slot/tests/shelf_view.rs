@@ -146,6 +146,17 @@ fn up_and_down_go_through_the_games_left_and_right_through_the_letters() {
     assert_eq!(name(&a), GAMES[2]);
 }
 
+/// The menu finds a row's words by its place.
+#[test]
+fn the_rows_and_the_values_are_in_the_order_of_their_places() {
+    for (at, row) in QuickRow::ALL.into_iter().enumerate() {
+        assert_eq!(row as usize, at, "{row:?}");
+    }
+    for (at, value) in QuickValue::ALL.into_iter().enumerate() {
+        assert_eq!(value as usize, at, "{value:?}");
+    }
+}
+
 /// Held, each goes on by itself, and stops when it is let go.
 #[test]
 fn a_held_direction_goes_on() {
