@@ -2159,3 +2159,24 @@ msgstr "{n} pistes"
 #. template
 msgid "{n} tracks found"
 msgstr "{n} pistes trouvées"
+
+msgid "Rename"
+msgstr "Renommer"
+
+msgid "START renames the collection"
+msgstr "START renomme la collection"
+
+msgid "Options"
+msgstr "Options"
+
+msgid "Put Down"
+msgstr "Poser"
+
+msgid "Delete this collection?"
+msgstr "Supprimer cette collection ?"
+
+msgid "Its games stay on the card."
+msgstr "Ses jeux restent sur la carte."
+
+msgid "Move Game"
+msgstr "Déplacer le jeu"

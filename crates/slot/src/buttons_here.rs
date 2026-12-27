@@ -28,6 +28,8 @@ pub enum Does {
     /// A on the shelf, as Resume on Insert has it.
     Play,
     PlayFromStart,
+    /// A game of a collection taken in hand, to change its place.
+    MoveGame,
     /// A game at random.
     DrawGame,
     PreviousLetter,
@@ -87,6 +89,8 @@ pub struct OnShelf {
     pub other_collection: bool,
     pub recents: bool,
     pub auto: bool,
+    /// The game in front has a place to change in a collection of the player's.
+    pub moves: bool,
     pub resume_insert: bool,
     /// B is free to draw a game.
     pub draws: bool,
@@ -274,6 +278,7 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
     let last = [
         (ours, select(How::Tap, Action::SelectTap)),
         (game && !s.auto, select(How::Hold, Action::SelectHold)),
+        (game && s.moves, (press(Btn::Select, How::Hold), Action::SelectHold, Does::MoveGame)),
         (ours, down(Btn::Start, How::Tap, Does::ChooseCore)),
         (s.several, down(before, How::Tap, Does::PreviousLetter)),
         (s.several, down(after, How::Tap, Does::NextLetter)),
