@@ -59,11 +59,7 @@ fn player(d: &TempDir) -> Music {
 }
 
 fn key(m: &mut Music, btn: Btn) {
-    let action = match btn {
-        Btn::R1 => Action::NextShelf,
-        btn => Action::GbaDown(btn),
-    };
-    m.input(action, 0);
+    m.input(Action::GbaDown(btn), 0);
 }
 
 fn title(m: &Music) -> Option<String> {
@@ -72,7 +68,7 @@ fn title(m: &Music) -> Option<String> {
 
 fn says(m: &mut Music, ms: u64, end: Option<End>, card_in: bool) {
     let turn = m.order().expect("a track in the ring").turn;
-    m.heard(Heard { turn, ms, end }, 0, card_in);
+    m.heard(Heard { turn, ms, end, ..Heard::default() }, 0, card_in);
 }
 
 fn boot(d: &TempDir, state: SlotState) -> App {
@@ -137,6 +133,10 @@ fn the_shoulders_change_shelf_there_and_tracks_in_the_list() {
     common::through(&mut a, Btn::R1);
     assert_eq!((a.shelf_key().as_str(), title(a.music()).as_deref()), ("music", Some("Two")));
     common::through(&mut a, Btn::B);
+    assert_eq!((a.music().view(), says_shelf(&a)), (View::List, false));
+    common::through(&mut a, Btn::L1);
+    assert_eq!((a.shelf_key().as_str(), title(a.music()).as_deref()), ("music", Some("One")));
+    common::through(&mut a, Btn::B);
     common::through(&mut a, Btn::R1);
     assert_ne!(a.shelf_key(), "music");
 }
@@ -192,6 +192,14 @@ fn one_track_follows_another_and_the_tape_stops_at_its_end() {
     assert!(second.turn != first.turn && second.from_ms == 0 && second.path.ends_with("02 Two.wav"));
     says(&mut m, 5_000, Some(End::Done), true);
     assert_eq!((m.playing(), m.order(), title(&m).as_deref()), (false, None, Some("One")));
+    // The whole tape again, then the same track again, as Y says; then to the end once more.
+    for (times, after) in [(1, "One"), (2, "Two"), (3, "One")] {
+        let mut m = player(&d);
+        [Btn::A, Btn::A, Btn::R1].into_iter().for_each(|b| key(&mut m, b));
+        (0..times).for_each(|_| key(&mut m, Btn::Y));
+        says(&mut m, 5_000, Some(End::Done), true);
+        assert_eq!((title(&m).as_deref(), m.playing()), (Some(after), times < 3), "{times}");
+    }
 }
 
 #[test]
@@ -202,7 +210,7 @@ fn what_the_ring_says_of_the_track_before_is_not_heard() {
     key(&mut m, Btn::A);
     let old = m.order().unwrap().turn;
     key(&mut m, Btn::R1);
-    m.heard(Heard { turn: old, ms: 5_000, end: Some(End::Done) }, 0, true);
+    m.heard(Heard { turn: old, ms: 5_000, end: Some(End::Done), ..Heard::default() }, 0, true);
     assert_eq!((title(&m).as_deref(), m.track().unwrap().1), (Some("Two"), 0));
 }
 
@@ -282,6 +290,11 @@ fn a_card_taken_out_is_not_the_files_fault() {
 /// A session on a ring the test empties, a track of `tracks` playing in it.
 fn playing(tracks: &[(&str, &str)]) -> (TempDir, Session, StubSink) {
     let d = card(tracks);
+    let (s, sink) = session(&d);
+    (d, s, sink)
+}
+
+fn session(d: &TempDir) -> (Session, StubSink) {
     write_slot_state(d.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
     let mut sink = StubSink::new();
     sink.open(32_768).unwrap();
@@ -293,7 +306,7 @@ fn playing(tracks: &[(&str, &str)]) -> (TempDir, Session, StubSink) {
     });
     common::through(s.app_mut(), Btn::A);
     common::through(s.app_mut(), Btn::A);
-    (d, s, sink)
+    (s, sink)
 }
 
 fn heard(sink: &StubSink) -> bool {
@@ -308,7 +321,8 @@ fn a_wav_is_heard_and_a_game_silences_it() {
         heard(&sink)
     });
     assert!(sink.ring().awake(), "the output stays open");
-    // The list keeps L1: back to the shelf first.
+    // The player and the list keep L1: back to the shelf first.
+    common::through(s.app_mut(), Btn::B);
     common::through(s.app_mut(), Btn::B);
     common::through(s.app_mut(), Btn::L1);
     assert!(s.app().music().playing(), "it goes on beside the games");
@@ -394,4 +408,185 @@ fn it_goes_on_in_the_settings() {
         heard(&sink)
     });
     assert!(s.app().music().playing());
+}
+
+#[test]
+fn left_and_right_go_back_and_forward_ten_seconds() {
+    let d = card(&[("Album", "02 Next.wav")]);
+    put(d.path(), "Album", "01 Long.wav", 40_000);
+    let mut m = player(&d);
+    key(&mut m, Btn::A);
+    key(&mut m, Btn::A);
+    assert_eq!(m.view(), View::Player);
+    until("its length", || {
+        m.tick(0, 0.0, true);
+        m.track_length().is_some()
+    });
+    let place = |m: &Music| m.track().unwrap().1;
+    says(&mut m, 3_000, None, true);
+    let before = m.order().unwrap().turn;
+    key(&mut m, Btn::Right);
+    let order = m.order().unwrap();
+    assert!(place(&m) == 13_000 && order.from_ms == 13_000 && order.turn != before && !order.paused);
+    key(&mut m, Btn::Left);
+    key(&mut m, Btn::Left);
+    assert_eq!(place(&m), 0);
+    // Never past the end, so never on the next track.
+    (0..9).for_each(|_| key(&mut m, Btn::Right));
+    assert_eq!((place(&m), title(&m).as_deref()), (39_000, Some("Long")));
+    // Paused, it moves and stays paused, then starts from there.
+    key(&mut m, Btn::A);
+    key(&mut m, Btn::Left);
+    assert_eq!((m.playing(), m.order(), place(&m)), (false, None, 29_000));
+    key(&mut m, Btn::A);
+    assert_eq!(m.order().unwrap().from_ms, 29_000);
+}
+
+#[test]
+fn start_opens_the_player_and_b_goes_back_to_the_track() {
+    let d = card(&[("Album", "01 One.wav"), ("Album", "02 Two.wav"), ("Other", "01 Three.wav")]);
+    let mut m = player(&d);
+    key(&mut m, Btn::Start);
+    assert_eq!(m.view(), View::Shelf, "nothing in it yet");
+    key(&mut m, Btn::A);
+    key(&mut m, Btn::Start);
+    assert_eq!(m.view(), View::List);
+    key(&mut m, Btn::A);
+    key(&mut m, Btn::R1);
+    key(&mut m, Btn::B);
+    // Pausing from the list leaves the player there.
+    key(&mut m, Btn::A);
+    assert_eq!((m.view(), m.playing()), (View::List, false), "the row of the track that plays");
+    key(&mut m, Btn::B);
+    key(&mut m, Btn::Right);
+    key(&mut m, Btn::Start);
+    assert_eq!(m.view(), View::Player);
+    key(&mut m, Btn::B);
+    key(&mut m, Btn::A);
+    assert_eq!((title(&m).as_deref(), m.playing()), (Some("Two"), true), "its own tape, its own row");
+}
+
+#[test]
+fn shuffle_holds_for_the_next_tape_too() {
+    let names: Vec<String> = (10..40).map(|i| format!("{i} T{i}.wav")).collect();
+    let d = card(&names.iter().map(|n| ("Album", n.as_str())).collect::<Vec<_>>());
+    let mut m = player(&d);
+    key(&mut m, Btn::A);
+    key(&mut m, Btn::A);
+    let heard = |m: &mut Music| -> Vec<String> {
+        (0..30)
+            .map(|_| {
+                let t = title(m).unwrap();
+                key(m, Btn::R1);
+                t
+            })
+            .collect()
+    };
+    let tape = heard(&mut m);
+    key(&mut m, Btn::X);
+    let drawn = heard(&mut m);
+    assert!(drawn[0] == tape[0] && drawn != tape);
+    key(&mut m, Btn::B);
+    key(&mut m, Btn::Down);
+    key(&mut m, Btn::A);
+    let again = heard(&mut m);
+    assert!(again[0] == tape[1] && again[1..4] != tape[2..5], "{again:?}");
+}
+
+#[test]
+fn the_volume_turns_with_up_and_down_in_the_player_alone() {
+    let (_d, mut s, _) = playing(&[("Album", "01 One.wav")]);
+    let a = s.app_mut();
+    let was = a.volume();
+    common::through(a, Btn::Down);
+    assert!(a.volume() < was);
+    common::through(a, Btn::Up);
+    assert_eq!(a.volume(), was);
+    common::through(a, Btn::B);
+    common::through(a, Btn::Down);
+    assert_eq!(a.volume(), was, "the list's rows");
+}
+
+/// A child gets the same player: its buttons, but still no menu.
+#[test]
+fn a_child_has_every_button_of_the_player() {
+    let d = card(&[("Album", "01 One.wav"), ("Album", "02 Two.wav")]);
+    let mut a = boot(&d, SlotState { kid_mode: KidMode::Shelves, ..SlotState::default() });
+    to_music(&mut a);
+    until("the albums", || {
+        a.update(0.0);
+        !a.music().albums().is_empty()
+    });
+    [Btn::A, Btn::A, Btn::R1].into_iter().for_each(|b| common::through(&mut a, b));
+    assert_eq!(title(a.music()).as_deref(), Some("Two"));
+    common::through(&mut a, Btn::B);
+    common::through(&mut a, Btn::Start);
+    assert_eq!(a.music().view(), View::Player);
+    a.apply(Action::QuickMenu);
+    assert!(matches!(a.phase(), Phase::Shelf));
+    assert!(!slot::music::faces::of(&a).unwrap().menu, "nor does the bar say so");
+}
+
+fn player_page(a: &App) -> slot_ui::music::PlayerView {
+    match slot::music::faces::of(a).expect("the music's screen").page {
+        slot_ui::music::Page::Player(view) => view,
+        page => panic!("{page:?}"),
+    }
+}
+
+/// Where the tape starts, and whether anything stands on the last row.
+fn drawn(a: &App) -> (usize, bool) {
+    let face = slot::music::faces::of(a).unwrap().picture();
+    let (w, h) = (face.w as usize, face.h as usize);
+    let solid = |x: usize, y: usize| face.rgba[(y * w + x) * 4 + 3] == 255;
+    ((0..h).find(|y| solid(40, *y)).unwrap(), (0..w).any(|x| solid(x, h - 1)))
+}
+
+/// Playing, nothing of the slot bar is left; paused, it is back with what the buttons do.
+#[test]
+fn the_slot_bar_leaves_while_it_plays() {
+    let (_d, mut s, _) = playing(&[("Album", "01 One.wav")]);
+    let a = s.app_mut();
+    assert_eq!(player_page(a).out, 0);
+    a.update(0.05);
+    let on_its_way = player_page(a).out;
+    assert!((1..slot_ui::music::BAR).contains(&on_its_way), "{on_its_way}");
+    (0..60).for_each(|_| a.update(1.0 / 60.0));
+    assert_eq!(player_page(a).out, slot_ui::music::BAR);
+    let (top, bar) = drawn(a);
+    assert!(!bar);
+    common::through(a, Btn::A);
+    (0..60).for_each(|_| a.update(1.0 / 60.0));
+    assert_eq!((player_page(a).out, player_page(a).playing), (0, false));
+    assert_eq!(drawn(a), (top - 8, true), "its room is given back while it plays");
+}
+
+/// The bars are those of the file, and fall when it stops.
+#[test]
+fn the_bars_follow_the_sound() {
+    let d = card(&[]);
+    std::fs::create_dir_all(d.path().join("Music/Album")).unwrap();
+    // A square wave of 500 Hz in the middle of the file, silence around it.
+    let mut file = wav(1, 16, 1, RATE, RATE as usize * 6);
+    for (i, s) in file[made::DATA..].chunks_exact_mut(2).enumerate() {
+        let loud = (RATE as usize..RATE as usize * 6).contains(&i);
+        let v: i16 = if !loud { 0 } else if i / 8 % 2 == 0 { 20_000 } else { -20_000 };
+        s.copy_from_slice(&v.to_le_bytes());
+    }
+    std::fs::write(d.path().join("Music/Album/01 One.wav"), file).unwrap();
+    let (mut s, sink) = session(&d);
+    let mut quiet = false;
+    until("the bars", || {
+        s.update(0.02);
+        sink.device_read(640);
+        let bars = player_page(s.app()).levels;
+        quiet |= s.app().music().track().unwrap().1 > 300 && bars.iter().all(|b| *b == 0);
+        bars.iter().any(|b| *b >= 6)
+    });
+    assert!(quiet, "none on the silence before");
+    let bars = player_page(s.app()).levels;
+    let top = (0..bars.len()).max_by_key(|i| bars[*i]).unwrap();
+    assert!((5..=9).contains(&top), "{bars:?}");
+    common::through(s.app_mut(), Btn::A);
+    assert!(player_page(s.app()).levels.is_empty());
 }

@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use super::levels::Bars;
 use super::stream::{End, Stream};
 use crate::audio::Ring;
 
@@ -17,11 +18,13 @@ pub struct Order {
     pub paused: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Heard {
     pub turn: u64,
     pub ms: u64,
     pub end: Option<End>,
+    /// How loud it is at this moment, from the lows to the highs.
+    pub levels: Bars,
 }
 
 #[derive(Default)]
@@ -44,14 +47,15 @@ impl Deck {
                 Ok(stream) => self.stream = Some((order.turn, stream)),
                 Err(e) => {
                     eprintln!("slot: music: {e}");
-                    return Some(Heard { turn: order.turn, ms: order.from_ms, end: Some(End::Bad) });
+                    let (turn, ms) = (order.turn, order.from_ms);
+                    return Some(Heard { turn, ms, end: Some(End::Bad), ..Heard::default() });
                 }
             }
         }
         let (turn, stream) = self.stream.as_ref()?;
         stream.set_paused(order.paused);
         stream.set_volume(volume);
-        Some(Heard { turn: *turn, ms: stream.ms(), end: stream.end() })
+        Some(Heard { turn: *turn, ms: stream.ms(), end: stream.end(), levels: stream.levels() })
     }
 
     /// Keeps the output open through a silence in the music.

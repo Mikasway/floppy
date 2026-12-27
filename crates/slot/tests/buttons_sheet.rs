@@ -2,6 +2,8 @@
 //! all that [`slot::buttons_here`] says, once.
 
 mod common;
+#[path = "common/wav.rs"]
+mod made;
 
 use std::path::Path;
 
@@ -378,6 +380,50 @@ fn the_rows_of_the_shelf_say_every_line_once() {
     assert!(words(&a).contains(&"Remove Recent"), "{:?}", words(&a));
 }
 
+/// The shelf of the music, a track of one tape in the player, then after `keys`.
+fn music(keys: &[Btn]) -> (TempDir, App) {
+    let d = tmp_root_with_carts(&["Birch"]);
+    let tape = d.path().join("Music/Album");
+    std::fs::create_dir_all(&tape).unwrap();
+    for file in ["01 One.wav", "02 Two.wav"] {
+        std::fs::write(tape.join(file), made::wav(1, 8, 1, 4_000, 4_000 * 60)).unwrap();
+    }
+    let mut a = shelf_in(d.path(), SlotState::default());
+    for _ in 0..10 {
+        if a.shelf_key() != "music" {
+            press(&mut a, Btn::R1);
+        }
+    }
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while a.music().albums().is_empty() {
+        assert!(std::time::Instant::now() < end, "the tape is never read");
+        a.update(0.001);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    for key in keys {
+        press(&mut a, *key);
+    }
+    (d, a)
+}
+
+/// The player's own buttons have their words too, in each of its screens.
+#[test]
+fn the_rows_of_the_music_say_every_line_once() {
+    let player = ["Play/Pause", "Track", "10 Seconds", "Volume", "Shuffle", "Repeat"];
+    let there: [(&[Btn], &[&str]); 4] = [
+        (&[], &["Open"]),
+        (&[Btn::A, Btn::A, Btn::B, Btn::B], &["Open", "Player"]),
+        (&[Btn::A, Btn::A, Btn::B], &["Play/Pause", "Track", "Player"]),
+        (&[Btn::A, Btn::A], &player),
+    ];
+    for (keys, want) in there {
+        let (_d, mut a) = music(keys);
+        open(&mut a);
+        assert_eq!(said(&a.button_rows()), a.buttons_here(), "{keys:?}");
+        assert_eq!(words(&a)[..want.len()], *want, "{keys:?}");
+    }
+}
+
 fn full_shelf(keys: &CarouselKeys) -> (Vec<Line>, Vec<Row>) {
     let table = Table::new(&Controls::default(), &ShortcutKeys::default(), keys);
     let shelf = Here::Shelf(OnShelf {
@@ -389,6 +435,7 @@ fn full_shelf(keys: &CarouselKeys) -> (Vec<Line>, Vec<Row>) {
         auto: false,
         resume_insert: true,
         draws: true,
+        music: None,
     });
     let lines = buttons_here(&table.entries(), &shelf, None);
     let rows = rows(&lines, false);

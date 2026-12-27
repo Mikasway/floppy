@@ -2085,6 +2085,46 @@ msgstr "Trop de pistes, liste coupée"
 msgid "1 track"
 msgstr "1 piste"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Shuffle"
+msgstr "Aléatoire"
+
+msgid "Repeat"
+msgstr "Répétition"
+
+msgid "Play/Pause"
+msgstr "Lecture/Pause"
+
+msgid "Track"
+msgstr "Piste"
+
+msgid "Previous Track"
+msgstr "Piste précédente"
+
+msgid "Next Track"
+msgstr "Piste suivante"
+
+msgid "10 Seconds"
+msgstr "10 secondes"
+
+msgid "Back 10 Seconds"
+msgstr "Reculer de 10 s"
+
+msgid "Forward 10 Seconds"
+msgstr "Avancer de 10 s"
+
+msgid "Volume Down"
+msgstr "Baisser le volume"
+
+msgid "Volume Up"
+msgstr "Monter le volume"
+
+#. template
+msgid "Track {n}/{n}"
+msgstr "Piste {n}/{n}"
+
 #. template
 msgid "{n} tracks"
 msgstr "{n} pistes"

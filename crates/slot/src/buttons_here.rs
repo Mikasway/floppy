@@ -40,6 +40,20 @@ pub enum Does {
     /// What another program answers in the game in front, while slot is off.
     LeavePcGame,
     LeavePspGame,
+    // The music player's.
+    OpenTape,
+    /// The music folder again.
+    ReadMusic,
+    OpenPlayer,
+    PlayOrPause,
+    PreviousTrack,
+    NextTrack,
+    BackTenSeconds,
+    ForwardTenSeconds,
+    Quieter,
+    Louder,
+    Shuffle,
+    Repeat,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -74,6 +88,8 @@ pub struct OnShelf {
     pub resume_insert: bool,
     /// B is free to draw a game.
     pub draws: bool,
+    /// The music player's own buttons, on its shelf.
+    pub music: Option<Vec<(Btn, Does)>>,
 }
 
 pub enum Here {
@@ -115,6 +131,7 @@ const ORDER: [Action; 27] = [
 pub fn buttons_here(entries: &[Entry], here: &Here, kid: Option<KidMode>) -> Vec<Line> {
     let (context, at) = match here {
         Here::Game(_) => (Context::Game, KidWhere::Playing),
+        Here::Shelf(s) if s.music.is_some() => (Context::Shelf, KidWhere::Music),
         Here::Shelf(_) => (Context::Shelf, KidWhere::Shelf),
     };
     let set = set_lines(entries, context, here);
@@ -259,8 +276,9 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
         (s.several, down(Btn::Down, How::Tap, Does::NextLetter)),
         (s.several && s.draws, down(Btn::B, How::Hold, Does::DrawGame)),
     ];
-    let kept = |all: Vec<(bool, Said)>| all.into_iter().filter(|(on, _)| *on).map(|(_, l)| l).collect();
-    (kept(first.into()), kept(collections.chain(status).chain(last).collect()))
+    let kept = |all: Vec<(bool, Said)>| all.into_iter().filter(|(on, _)| *on).map(|(_, l)| l).collect::<Vec<_>>();
+    let music = s.music.iter().flatten().map(|(b, does)| down(*b, How::Tap, *does));
+    (kept(first.into()).into_iter().chain(music).collect(), kept(collections.chain(status).chain(last).collect()))
 }
 
 /// How to come back from a game that runs without slot. Those buttons are not slot's: gptokeyb has

@@ -4,6 +4,8 @@
 //! language are the process's. `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
+#[path = "common/wav.rs"]
+mod made;
 #[path = "common/picture.rs"]
 mod picture;
 #[allow(dead_code)]
@@ -142,6 +144,36 @@ fn on_shelf(look: Look, platform: Platform, light: bool) -> Console {
     }
     // The rows of that menu open: A has that word there.
     c.ok.1 = ink(&quick_legend_faces(footer_ink(light))[2]);
+    c
+}
+
+/// The music's shelf, a track in the player: the sheet with the most words of its own.
+fn on_music(look: Look) -> Console {
+    let (d, state) = card(look, Platform::Gba, ShortcutKeys::default());
+    write_slot_state(d.path(), &state).unwrap();
+    let tape = d.path().join("Music/Album");
+    std::fs::create_dir_all(&tape).unwrap();
+    std::fs::write(tape.join("01 One.wav"), made::wav(1, 8, 1, 4_000, 4_000 * 60)).unwrap();
+    let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
+    for _ in 0..40 {
+        a.update(0.05);
+    }
+    for _ in 0..10 {
+        if a.shelf_key() != "music" {
+            common::through(&mut a, Btn::R1);
+        }
+    }
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while a.music().albums().is_empty() {
+        assert!(std::time::Instant::now() < end, "the tape is never read");
+        a.update(0.001);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    common::through(&mut a, Btn::A);
+    common::through(&mut a, Btn::A);
+    assert_eq!(a.music().view(), slot::music::View::Player, "setup");
+    let mut c = dressed(look, d, a);
+    c.ok.1 = ink(&quick_legend_faces(footer_ink(false))[2]);
     c
 }
 
@@ -442,6 +474,10 @@ fn in_look(lang: Lang, pixel: bool) {
                 every_page_of_the_shelf(&mut c, &format!("etagere-{platform:?}{end}"));
             }
         }
+        let name = if look.two { "etagere-musique-deux-ecrans" } else { "etagere-musique" };
+        let mut c = on_music(look);
+        menu_with_legend(&mut c, name, QuickRow::MAIN[QuickRow::MAIN.len() - 1]);
+        turn_pages(&mut c, name, LEGEND_MARGIN);
     }
     #[cfg(feature = "nds")]
     for platform in [Platform::Nds, Platform::Gb] {

@@ -2084,6 +2084,46 @@ msgstr ""
 msgid "1 track"
 msgstr ""
 
+msgid "Volume"
+msgstr ""
+
+msgid "Shuffle"
+msgstr ""
+
+msgid "Repeat"
+msgstr ""
+
+msgid "Play/Pause"
+msgstr ""
+
+msgid "Track"
+msgstr ""
+
+msgid "Previous Track"
+msgstr ""
+
+msgid "Next Track"
+msgstr ""
+
+msgid "10 Seconds"
+msgstr ""
+
+msgid "Back 10 Seconds"
+msgstr ""
+
+msgid "Forward 10 Seconds"
+msgstr ""
+
+msgid "Volume Down"
+msgstr ""
+
+msgid "Volume Up"
+msgstr ""
+
+#. template
+msgid "Track {n}/{n}"
+msgstr ""
+
 #. template
 msgid "{n} tracks"
 msgstr ""

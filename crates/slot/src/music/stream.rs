@@ -2,15 +2,17 @@
 //! not heard; the other gives the ring what it has room for, never more: nothing is dropped, and
 //! the track waits when nothing drains the ring.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use super::levels::{Bars, Levels};
 use super::wav::Wav;
 use crate::audio::{volume, Ring, OUTPUT_HZ};
 use crate::resample::Resampler;
@@ -42,8 +44,13 @@ struct Shared {
     volume: AtomicU8,
     /// Milliseconds given to the ring, from the start of the track.
     at: AtomicU64,
+    /// The bars of the last steps given to the ring, and the frames given once each was.
+    levels: Mutex<VecDeque<(u64, Bars)>>,
     end: OnceLock<End>,
 }
+
+/// More steps than the ring holds.
+const LEVELS_KEPT: usize = 16;
 
 pub struct Stream {
     shared: Arc<Shared>,
@@ -81,6 +88,14 @@ impl Stream {
 
     pub fn ms(&self) -> u64 {
         self.shared.at.load(Ordering::Relaxed)
+    }
+
+    /// The bars of what comes out now: the ring still holds what was given last.
+    pub fn levels(&self) -> Bars {
+        let levels = self.shared.levels.lock().unwrap_or_else(PoisonError::into_inner);
+        let given = levels.back().map_or(0, |(end, _)| *end);
+        let out = given.saturating_sub(self.ring.queued_frames() as u64);
+        levels.iter().find(|(end, _)| *end > out).or(levels.back()).map(|(_, bars)| *bars).unwrap_or_default()
     }
 
     pub fn end(&self) -> Option<End> {
@@ -142,7 +157,8 @@ pub fn length_ms(path: &Path) -> Option<u64> {
 
 fn feed(rx: &Receiver<Step>, shared: &Shared, ring: &Ring, from_ms: u64) {
     let stopped = || shared.stop.load(Ordering::Relaxed);
-    let (mut rate, mut frames) = (OUTPUT_HZ, 0u64);
+    let (mut rate, mut frames, mut given) = (OUTPUT_HZ, 0u64, 0u64);
+    let mut levels = Levels::new(ring.sample_rate());
     let mut resampler = Resampler::new(1.0, 1.0);
     let mut out = Vec::new();
     while !stopped() {
@@ -174,6 +190,15 @@ fn feed(rx: &Receiver<Step>, shared: &Shared, ring: &Ring, from_ms: u64) {
         }
         if stopped() {
             return;
+        }
+        let bars = levels.hear(&out);
+        given += (out.len() / 2) as u64;
+        {
+            let mut kept = shared.levels.lock().unwrap_or_else(PoisonError::into_inner);
+            kept.push_back((given, bars));
+            if kept.len() > LEVELS_KEPT {
+                kept.pop_front();
+            }
         }
         volume::apply(&mut out, shared.volume.load(Ordering::Relaxed));
         ring.push(&out);

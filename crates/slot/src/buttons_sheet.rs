@@ -19,7 +19,7 @@ pub struct Row {
 }
 
 /// Two that go together, and what they change.
-const PAIRS: [(Does, Does, &str); 8] = [
+const PAIRS: [(Does, Does, &str); 11] = [
     (Does::Action(Action::BrightnessDown), Does::Action(Action::BrightnessUp), "Brightness"),
     (Does::Action(Action::BlueLightDown), Does::Action(Action::BlueLightUp), "Blue Light"),
     (Does::Action(Action::PalettePrev), Does::Action(Action::PaletteNext), "Palette"),
@@ -28,6 +28,9 @@ const PAIRS: [(Does, Does, &str); 8] = [
     (Does::Action(Action::PreviousShelf), Does::Action(Action::NextShelf), "Shelf"),
     (Does::Action(Action::PreviousCollection), Does::Action(Action::NextCollection), "Collection"),
     (Does::PreviousLetter, Does::NextLetter, "Letter"),
+    (Does::PreviousTrack, Does::NextTrack, "Track"),
+    (Does::BackTenSeconds, Does::ForwardTenSeconds, "10 Seconds"),
+    (Does::Quieter, Does::Louder, "Volume"),
 ];
 
 pub fn rows(lines: &[Line], home_console: bool) -> Vec<Row> {
@@ -69,6 +72,19 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
         Does::PreviousLetter => "Previous Letter",
         Does::NextLetter => "Next Letter",
         Does::ChooseCore => "Emulator",
+        // The words of the player's own bar, where it has them.
+        Does::OpenTape => "Open",
+        Does::ReadMusic => "Rescan",
+        Does::OpenPlayer => "Player",
+        Does::PlayOrPause => "Play/Pause",
+        Does::PreviousTrack => "Previous Track",
+        Does::NextTrack => "Next Track",
+        Does::BackTenSeconds => "Back 10 Seconds",
+        Does::ForwardTenSeconds => "Forward 10 Seconds",
+        Does::Quieter => "Volume Down",
+        Does::Louder => "Volume Up",
+        Does::Shuffle => "Shuffle",
+        Does::Repeat => "Repeat",
         Does::LeavePcGame => "In Game: Eject",
         Does::LeavePspGame => "In Game: Menu",
         Does::Action(action) => match action {
