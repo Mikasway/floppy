@@ -1769,7 +1769,13 @@ mod tests {
             platform: Platform::Gba,
             stem: stem.into(),
         };
+        let listed = |shelf: &str| {
+            let mut views = slot_store::ShelfViews::default();
+            views.set(shelf, slot_store::ShelfView::List);
+            views
+        };
         let mine = SlotState {
+            shelf_views: listed("gba"),
             shelf: Some("gba".into()),
             shelf_cart: Some(game("Mine")),
             wallpapers_given: true,
@@ -1781,6 +1787,7 @@ mod tests {
             ..SlotState::default()
         };
         let theirs = SlotState {
+            shelf_views: listed("collection/Theirs"),
             cart: Some("Theirs".into()),
             cart_platform: Some(Platform::Snes),
             shelf: Some("snes".into()),
@@ -1831,6 +1838,7 @@ mod tests {
         );
         assert_eq!(now.cart_platform, None);
         assert_eq!((now.shelf, now.shelf_cart), (mine.shelf, mine.shelf_cart));
+        assert_eq!(now.shelf_views, mine.shelf_views);
         assert!(now.wallpapers_given && now.pixel_wallpapers_given);
         assert!(now.collection_wallpapers_given && now.clock_set && now.language_picked);
         assert!(!now.wifi_off);
