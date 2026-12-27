@@ -408,6 +408,11 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
                 drain(req);
                 return Reply::error(400, "bad request");
             }
+            if req.body.len() > MAX_ART as u64 {
+                // All of it: the page reads this answer, and only this one.
+                drain(req);
+                return Reply::error(413, "image too large");
+            }
             let bytes = match take_body(req).read_all(MAX_ART) {
                 Ok(b) => b,
                 Err(_) => return Reply::error(413, "image too large"),

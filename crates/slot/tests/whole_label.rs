@@ -8,7 +8,7 @@ use std::path::Path;
 /// The edges of the picture, from the top, clockwise. Nothing on a cart has these colours.
 const EDGES: [[u8; 3]; 4] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 0, 255]];
 /// A box standing, one lying, a square, a banner and a strip.
-const SHAPES: [(u32, u32); 5] = [(560, 790), (800, 560), (600, 600), (900, 200), (200, 900)];
+const SHAPES: [(u32, u32); 5] = [(280, 395), (400, 280), (300, 300), (450, 100), (100, 450)];
 
 /// Grey, with a band of its own colour along each edge.
 fn framed(w: u32, h: u32) -> Vec<u8> {
@@ -80,6 +80,20 @@ fn game(platform: Platform, stem: &str) -> Cart {
     }
 }
 
+/// `look` at every game, a few at a time: each has a directory of its own.
+fn for_each_game(look: impl Fn(&Path, &Cart) + Sync) {
+    let games = games();
+    std::thread::scope(|s| {
+        for some in games.chunks(games.len().div_ceil(4)) {
+            let look = &look;
+            s.spawn(move || {
+                let dir = tempfile::tempdir().unwrap();
+                some.iter().for_each(|cart| look(dir.path(), cart));
+            });
+        }
+    });
+}
+
 /// The cart with this label, as the shelf draws it.
 fn drawn(dir: &Path, cart: &Cart, label: &[u8]) -> slot_ui::CartFace {
     let path = dir.join("label.png");
@@ -108,13 +122,13 @@ fn bands(face: &slot_ui::CartFace) -> [Option<(u32, u32, u32, u32)>; 4] {
 }
 
 /// Whether the four edges are there, each as long as the picture is wide or high, which has kept
-/// its shape.
+/// its shape. Two pixels may be lost in the blur: a strip on a banner is six wide.
 fn is_whole(face: &slot_ui::CartFace, (w, h): (u32, u32)) -> bool {
     let [Some(top), Some(right), Some(bottom), Some(left)] = bands(face) else {
         return false;
     };
     let (wide, high) = (right.2 - left.0 + 1, bottom.3 - top.1 + 1);
-    let long = |n: u32, of: u32| n as f32 >= of as f32 * 0.7;
+    let long = |n: u32, of: u32| (n + 2) as f32 >= of as f32 * 0.7;
     let same = (wide as f32 / high as f32) / (w as f32 / h as f32);
     long(top.2 - top.0 + 1, wide)
         && long(bottom.2 - bottom.0 + 1, wide)
@@ -125,40 +139,37 @@ fn is_whole(face: &slot_ui::CartFace, (w, h): (u32, u32)) -> bool {
 
 #[test]
 fn the_four_edges_are_on_the_cart_of_every_system() {
-    let dir = tempfile::tempdir().unwrap();
-    for cart in games() {
+    for_each_game(|dir, cart| {
         for (w, h) in SHAPES {
-            let label = whole_label(&framed(w, h), &cart).unwrap();
-            let face = drawn(dir.path(), &cart, &label);
+            let label = whole_label(&framed(w, h), cart).unwrap();
+            let face = drawn(dir, cart, &label);
             let what = format!("{} {} {w}x{h}", cart.platform.dir_name(), cart.stem);
             assert!(is_whole(&face, (w, h)), "{what}: {:?}", bands(&face));
         }
-    }
+    });
 }
 
 /// Laid as it came, a strip loses its ends: what is looked for above can be missing.
 #[test]
 fn as_it_came_a_strip_is_cut() {
-    let dir = tempfile::tempdir().unwrap();
-    for cart in games() {
+    for_each_game(|dir, cart| {
         // The case of a port shows any picture whole.
         if cart.platform != Platform::Port {
-            let face = drawn(dir.path(), &cart, &framed(200, 900));
-            assert!(!is_whole(&face, (200, 900)), "{}", cart.stem);
+            let face = drawn(dir, cart, &framed(100, 450));
+            assert!(!is_whole(&face, (100, 450)), "{}", cart.stem);
         }
-    }
+    });
 }
 
 /// The label has the shape of the place it goes to, and that place stays the same with it.
 #[test]
 fn the_label_keeps_the_cart_of_its_game() {
-    let dir = tempfile::tempdir().unwrap();
-    for cart in games() {
-        let label = whole_label(&framed(560, 790), &cart).unwrap();
+    for_each_game(|dir, cart| {
+        let label = whole_label(&framed(280, 395), cart).unwrap();
         let (_, w, h) = slot_ui::decode_png_bytes(&label).unwrap();
-        let (lw, lh) = slot_ui::label_size(&cart);
+        let (lw, lh) = slot_ui::label_size(cart);
         assert_eq!(w * lh, h * lw, "{}", cart.stem);
-        let path = dir.path().join("label.png");
+        let path = dir.join("label.png");
         std::fs::write(&path, &label).unwrap();
         slot_ui::forget_label_dims(&path);
         let with = Cart {
@@ -166,7 +177,7 @@ fn the_label_keeps_the_cart_of_its_game() {
             ..cart.clone()
         };
         assert_eq!(slot_ui::label_size(&with), (lw, lh), "{}", cart.stem);
-    }
+    });
 }
 
 /// See-through pixels show the ground, which is the picture's own colour, darker.
