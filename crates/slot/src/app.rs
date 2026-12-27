@@ -1177,8 +1177,10 @@ pub struct App {
     /// The booklet open over the in-game menu, or from the shelf's, with its pages and their
     /// folder. The box of a game has none: it always opens on its front.
     booklet: Option<(slot_ui::Booklet, Vec<PathBuf>, Option<PathBuf>)>,
-    /// The page of the buttons' sheet, over the game's menu.
+    /// The page of the buttons' sheet, over the menu of the game or of the shelf.
     button_sheet: Option<usize>,
+    /// How to come back from the game in front, when slot is off while it runs.
+    way_out: Option<Line>,
     button_sheet_faces: Option<crate::buttons_sheet::SheetFaces>,
     /// START and its word, over the bar.
     buttons_legend: Option<(TexId, u32)>,
@@ -1422,6 +1424,7 @@ impl App {
             shelf_has_box: false,
             booklet: None,
             button_sheet: None,
+            way_out: None,
             button_sheet_faces: None,
             buttons_legend: None,
             guide: None,
@@ -1913,7 +1916,7 @@ impl App {
         &mut self.shelves[self.shelf_at].1
     }
 
-    fn switch_shelf(&mut self, by: i32) {
+    pub(crate) fn switch_shelf(&mut self, by: i32) {
         let Some(to) = self.next_shelf(by) else {
             return;
         };
@@ -5415,7 +5418,7 @@ impl App {
         OnShelf {
             game: self.selected_cart().map(|c| c.platform),
             several: self.shelf().carts.len() > 1,
-            // In the list of a tape L1 and R1 change track.
+            // In the list of a tape and in the player L1 and R1 change track.
             other_shelf: !(self.on_music() && self.music.keeps_shoulders())
                 && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
             other_collection: self.next_in_stack(1).is_some(),
@@ -5423,6 +5426,7 @@ impl App {
             auto: self.on_auto(),
             resume_insert: self.state.resume_insert,
             draws: !self.b_has_an_action(),
+            music: self.on_music().then(|| self.music.buttons()),
         }
     }
 
@@ -7288,6 +7292,7 @@ impl App {
             true => {
                 let at = match self.phase {
                     _ if self.invite.is_some() => crate::kid::KidWhere::Invite,
+                    Phase::Shelf if self.on_music() => crate::kid::KidWhere::Music,
                     Phase::Shelf => crate::kid::KidWhere::Shelf,
                     Phase::Playing { .. } => crate::kid::KidWhere::Playing,
                     _ => crate::kid::KidWhere::Other,
@@ -7418,12 +7423,7 @@ impl App {
         }
         let now = self.now();
         match self.phase {
-            Phase::Shelf if self.on_music() && self.edit.is_none() => match action {
-                Action::PreviousShelf if !self.music.keeps_shoulders() => self.switch_shelf(-1),
-                Action::NextShelf if !self.music.keeps_shoulders() => self.switch_shelf(1),
-                Action::QuickMenu => self.open_quick_menu(),
-                _ => self.music.input(action, now),
-            },
+            Phase::Shelf if self.on_music() && self.edit.is_none() => self.music_input(action),
             Phase::Shelf => match action {
                 Action::SelectHold
                     if self.core_picker.is_none() && self.studio.is_none() && !self.on_auto() =>
@@ -7552,7 +7552,7 @@ impl App {
         }
     }
 
-    fn open_quick_menu(&mut self) {
+    pub(crate) fn open_quick_menu(&mut self) {
         self.search.close();
         self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
         self.shelf_has_box = !self.box_of(self.selected_cart()).is_empty();
@@ -7562,6 +7562,9 @@ impl App {
     }
 
     fn quick_menu_input(&mut self, row: QuickRow, action: Action) {
+        if let Some(page) = self.button_sheet {
+            return self.button_sheet_input(page, action);
+        }
         if row == QuickRow::AutoCollections && self.auto.list_open() {
             return self.auto_list_input(action);
         }
@@ -7570,6 +7573,11 @@ impl App {
             return self.search_input(action);
         }
         self.search.close();
+        if action == Action::GbaDown(Btn::Start) && self.offers_button_sheet() {
+            self.way_out = self.way_out_of_the_game();
+            self.button_sheet = Some(0);
+            return;
+        }
         if row == QuickRow::CheckGames && self.check.page().is_some() {
             return self.check_input(action);
         }
@@ -7892,7 +7900,7 @@ impl App {
         if let Some(page) = self.button_sheet {
             return self.button_sheet_input(page, action);
         }
-        if action == Action::GbaDown(Btn::Start) && row.page() == QuickRow::PLAY {
+        if action == Action::GbaDown(Btn::Start) && self.offers_button_sheet() {
             self.button_sheet = Some(0);
             return;
         }
@@ -7923,6 +7931,31 @@ impl App {
         };
     }
 
+    /// START opens the sheet from the first page of both menus, where its legend is.
+    fn offers_button_sheet(&self) -> bool {
+        match self.phase {
+            Phase::Playing { .. } => {
+                self.in_game_menu_shown().is_some_and(|row| row.page() == QuickRow::PLAY)
+            }
+            Phase::QuickMenu { row } => {
+                row.page() == QuickRow::MAIN
+                    && !self.search.list_open()
+                    && !self.buttons_here().is_empty()
+            }
+            _ => false,
+        }
+    }
+
+    /// Reads the card: once, as the sheet opens.
+    fn way_out_of_the_game(&self) -> Option<Line> {
+        let platform = self.selected_cart()?.platform;
+        // On slot's own core a PSP game has its sheet, as the others.
+        if platform == Platform::Psp && !self.ppsspp_ready() {
+            return None;
+        }
+        crate::buttons_here::way_out(platform)
+    }
+
     /// START, MENU or B gives the menu back.
     fn button_sheet_input(&mut self, page: usize, action: Action) {
         let last = self.button_pages() - 1;
@@ -7935,7 +7968,11 @@ impl App {
     }
 
     pub fn button_rows(&self) -> Vec<crate::buttons_sheet::Row> {
-        crate::buttons_sheet::rows(&self.buttons_here(), self.playing_platform().is_console())
+        let mut lines = self.buttons_here();
+        if matches!(self.phase, Phase::QuickMenu { .. }) {
+            lines.extend(self.way_out);
+        }
+        crate::buttons_sheet::rows(&lines, self.playing_platform().is_console())
     }
 
     fn button_pages(&self) -> usize {
@@ -7955,9 +7992,9 @@ impl App {
         self.buttons_legend = Some(face);
     }
 
-    fn draw_button_sheet(&self, out: &mut Vec<Draw>) {
+    fn draw_button_sheet(&self, ground: Option<slot_ui::MenuGround>, out: &mut Vec<Draw>) {
         let canvas = self.canvas();
-        slot_ui::draw_menu_ground(canvas, None, out);
+        slot_ui::draw_menu_ground(canvas, ground, out);
         if !self.two_panels {
             let (gauge, clock) = (self.gauge(), self.shelf_clock);
             slot_ui::draw_corners(canvas, gauge, self.hud_bolt, clock, out);
@@ -8860,7 +8897,7 @@ impl App {
         self.hud.toast(said, self.now());
     }
 
-    fn adjust(&mut self, action: Action) -> bool {
+    pub(crate) fn adjust(&mut self, action: Action) -> bool {
         if action == Action::MuteToggle {
             self.mute_toggle();
             return true;
@@ -8959,7 +8996,9 @@ impl App {
         let unmuted = kind == HudKind::Volume && std::mem::take(self.muted_mut());
         let moved = self.set_level(kind, value);
         let (shown, now) = (self.hud_value(kind, value), self.now());
-        self.hud.show(kind, shown, self.muted(), now);
+        if kind != HudKind::Volume || !self.plays_in_sight() {
+            self.hud.show(kind, shown, self.muted(), now);
+        }
         if unmuted && !moved {
             self.persist_soon();
         }
@@ -9575,7 +9614,7 @@ impl App {
         self.collections_tick();
         self.booklet_tick();
         // It goes with the menu, whatever took it away.
-        if self.in_game_menu.is_none() {
+        if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
             self.button_sheet = None;
         }
         self.take_art_events();
@@ -10711,6 +10750,9 @@ impl App {
             {
                 self.draw_booklet(self.menu_ground(), out);
             }
+            Phase::QuickMenu { .. } if self.button_sheet.is_some() => {
+                self.draw_button_sheet(self.menu_ground(), out);
+            }
             Phase::QuickMenu { row } => {
                 QuickMenu {
                     row: *row,
@@ -10959,7 +11001,7 @@ impl App {
         } else if self.status_list.is_some() && over_menu {
             self.draw_status_list(None, out);
         } else if self.button_sheet.is_some() && over_menu {
-            self.draw_button_sheet(out);
+            self.draw_button_sheet(None, out);
         } else if self.booklet.is_some() && over_menu {
             self.draw_booklet(None, out);
         } else if let (Some(list), true) = (&self.cheats, cheat_list) {
@@ -11132,17 +11174,12 @@ impl App {
         let row = match &self.phase {
             Phase::Playing { cart } if self.footer > 0.0 => {
                 self.draw_seated_mouth(cart, out);
-                let shown = self.in_game_menu_shown();
-                let first = shown.is_some_and(|row| row.page() == QuickRow::PLAY);
-                if let (Some(legend), true, None) = (self.buttons_legend, first, self.button_sheet) {
-                    // Too wide for the bar beside another: over it, above the button on its right.
-                    let y = self.canvas().h - MOUTH_H - BUTTONS_LEGEND_UP - slot_ui::LEGEND_INK_MID;
-                    self.draw_side_legend(legend, true, y, out);
-                }
-                shown.or(self.footer_row)
+                self.draw_buttons_legend(out);
+                self.in_game_menu_shown().or(self.footer_row)
             }
             Phase::QuickMenu { row } => {
                 draw_empty_slot(self.canvas(), self.slot_faces, out);
+                self.draw_buttons_legend(out);
                 Some(*row)
             }
             Phase::About => {
@@ -11155,6 +11192,17 @@ impl App {
         shift_down(&mut out[start..], dy);
         if let Some(row) = row {
             self.draw_menu_legends(row, self.legend_y() + dy, out);
+        }
+    }
+
+    /// Too wide for the bar beside another: over it, above the button on its right.
+    fn draw_buttons_legend(&self, out: &mut Vec<Draw>) {
+        let Some(legend) = self.buttons_legend else {
+            return;
+        };
+        if self.button_sheet.is_none() && self.offers_button_sheet() {
+            let y = self.canvas().h - MOUTH_H - BUTTONS_LEGEND_UP - slot_ui::LEGEND_INK_MID;
+            self.draw_side_legend(legend, true, y, out);
         }
     }
 

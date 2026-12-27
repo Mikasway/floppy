@@ -45,15 +45,20 @@ impl ListView {
 
     /// The part of the chosen title that has gone by, on a screen `w` wide.
     pub fn scrolled(&self, w: i32) -> i32 {
-        const PAUSE_MS: u64 = 850;
-        const STEP_MS: u64 = 50;
-        let title = self.rows.get(self.chosen).map_or(0, |r| width(TITLE, &r.title));
-        let over = (title - self.column(w).1).max(0) as u64;
-        let half = PAUSE_MS + over * STEP_MS;
-        let at = self.chosen_ms % (2 * half);
-        let gone = (at % half).saturating_sub(PAUSE_MS) / STEP_MS;
-        (if at < half { gone } else { over - gone }) as i32
+        self.rows.get(self.chosen).map_or(0, |r| gone_by(&r.title, self.column(w).1, self.chosen_ms))
     }
+}
+
+/// The part of a title too long for `room` that has gone by after `ms`: there and back, with a
+/// rest at each end.
+pub fn gone_by(title: &str, room: i32, ms: u64) -> i32 {
+    const PAUSE_MS: u64 = 850;
+    const STEP_MS: u64 = 50;
+    let over = (width(TITLE, title) - room).max(0) as u64;
+    let half = PAUSE_MS + over * STEP_MS;
+    let at = ms % (2 * half);
+    let gone = (at % half).saturating_sub(PAUSE_MS) / STEP_MS;
+    (if at < half { gone } else { over - gone }) as i32
 }
 
 pub fn draw(sheet: &mut Sheet, room: &Room, view: &ListView) {

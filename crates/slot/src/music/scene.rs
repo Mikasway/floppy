@@ -2,9 +2,10 @@
 
 use slot_input::Millis;
 use slot_ui::i18n::tr;
-use slot_ui::music::{ListView, Notice, Page, Reels, Row, Scene, ShelfView, Strip, Tape};
+use slot_ui::music::{ListView, Notice, Page, PlayerView, Reels, Row, Scene, ShelfView, Strip, Tape, VOLUMES};
 
 use super::screen::ROWS;
+use super::levels::{BANDS, FULL};
 use super::{Music, View};
 use crate::app::App;
 
@@ -41,12 +42,13 @@ pub fn of(app: &App) -> Option<Scene> {
         return None;
     }
     let (music, canvas) = (app.music(), app.canvas());
-    let (page, ok, back) = music.page(app.now());
-    let shelf = matches!(page, Page::Shelf(_));
-    let strip = music.track().filter(|_| shelf).map(|(track, _)| Strip {
+    let (page, ok, back) = music.page(app.now(), app.output_volume());
+    let strip = music.track().filter(|_| matches!(page, Page::Shelf(_) | Page::List(_))).map(|(track, _)| Strip {
         title: track.title.clone(),
         playing: music.playing(),
     });
+    // A child has no menu.
+    let menu = matches!(page, Page::Player(_)) && !app.kid_locked();
     let scene = Scene {
         canvas: (canvas.w as u32, canvas.h as u32),
         light: app.light(),
@@ -55,16 +57,23 @@ pub fn of(app: &App) -> Option<Scene> {
         strip,
         ok,
         back,
+        menu,
     };
     Some(scene.settled())
 }
 
 impl Music {
     /// The page, what A does on it, and whether B goes back.
-    fn page(&self, now: Millis) -> (Page, Option<&'static str>, bool) {
+    fn page(&self, now: Millis, volume: u8) -> (Page, Option<&'static str>, bool) {
         if let Some(file) = self.bad() {
             let name = self.loaded.as_ref().map(|l| name_of(&l.list.album)).unwrap_or_default();
             return (Page::Notice(Notice::Unreadable { name, file: file.into() }), Some("Skip"), true);
+        }
+        if self.view == View::Player {
+            if let Some(player) = self.player(now, volume) {
+                let a = if self.playing() { "Pause" } else { "Play Track" };
+                return (Page::Player(player), Some(a), true);
+            }
         }
         let Some(album) = self.here() else {
             return match self.library.scanning() {
@@ -109,6 +118,30 @@ impl Music {
         (Page::List(view), Some(if pauses { "Pause" } else { "Play Track" }), true)
     }
 
+    fn player(&self, now: Millis, volume: u8) -> Option<PlayerView> {
+        let loaded = self.loaded.as_ref()?;
+        let (album, at) = (&loaded.list.album, loaded.list.at());
+        let ms = self.track_length();
+        let steps = u32::from(volume) * u32::from(VOLUMES);
+        Some(PlayerView {
+            of: (at + 1, album.tracks.len()),
+            title: album.tracks[at].title.clone(),
+            title_ms: now.saturating_sub(self.titled_at),
+            artist: album.artist.clone(),
+            name: name_of(album),
+            reels: self.reels(album),
+            playing: loaded.playing,
+            levels: if loaded.playing { self.levels.to_vec() } else { Vec::new() },
+            volume: steps.div_ceil(100) as u8,
+            at: length(Some(loaded.ms)),
+            length: length(ms),
+            done: ms.filter(|ms| *ms > 0).map_or(0, |ms| (loaded.ms * 1000 / ms).min(1000) as u16),
+            shuffle: self.shuffle,
+            repeat: self.repeat,
+            out: self.out.round() as i32,
+        })
+    }
+
     /// The ones the screen holds, the one in front last.
     fn tapes(&self) -> Vec<Tape> {
         let away = |i: usize| i as f32 - self.glide;
@@ -127,18 +160,21 @@ impl Music {
     fn reels(&self, album: &slot_store::music::Album) -> Reels {
         match &self.loaded {
             Some(l) if l.list.album.dir == album.dir => {
-                Reels::at(l.ms, self.library.length(album, l.list.at).flatten())
+                Reels::at(l.ms, self.library.length(album, l.list.at()).flatten())
             }
             _ => Reels::default(),
         }
     }
 
-    /// ponytail: a fixed dance, not the sound's own levels; those come with the player's screen.
+    /// The lows, the middle and the highs, never quite flat.
     fn bars(&self) -> [u8; 3] {
-        const DANCE: [[u8; 3]; 6] = [[3, 7, 5], [6, 4, 8], [8, 6, 3], [5, 8, 6], [3, 5, 8], [7, 3, 4]];
-        match &self.loaded {
-            Some(l) if l.playing => DANCE[(l.ms / 120) as usize % DANCE.len()],
-            _ => [2; 3],
+        let part = |i: usize| {
+            let up = self.levels[i * BANDS / 3..(i + 1) * BANDS / 3].iter().max().copied();
+            2 + up.unwrap_or(0) * (FULL - 2) / FULL
+        };
+        match self.playing() {
+            true => std::array::from_fn(part),
+            false => [2; 3],
         }
     }
 }

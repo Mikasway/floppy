@@ -11,11 +11,16 @@ All four apply globally. The In-Game page is also in the in-game menu, for on-th
 
 ## Which buttons work here?
 
-In a game, press <kbd>MENU</kbd> then <kbd>START</kbd>. The sheet lists what your buttons do in that game, as you've set them. What the game can't do isn't on it.
+In a game or on the shelf, press <kbd>MENU</kbd> then <kbd>START</kbd>. The sheet lists what your buttons do there, as you've set them. What the game or the shelf can't do isn't on it.
 
 <kbd>Left</kbd> / <kbd>Right</kbd> turns the page. <kbd>B</kbd>, <kbd>START</kbd> or <kbd>MENU</kbd> goes back to the menu.
 
-PSP and PC games don't have it: slot is off while they run.
+PSP and PC games don't have it while they run: slot is off. The sheet of the shelf tells you how to leave the one in front:
+
+- **PSP games**: <kbd>MENU</kbd> opens a menu, then pick Exit or Eject.
+- **PC games**: <kbd>SELECT</kbd> + <kbd>START</kbd>.
+
+With [Kid Mode](settings.md#kid-mode) on, <kbd>MENU</kbd> doesn't open the settings, so there's no sheet.
 
 ## Changing a button
 
@@ -100,6 +105,9 @@ Hold <kbd>B</kbd>
 
 <kbd>MENU</kbd>
 :   Open the settings menu
+
+<kbd>MENU</kbd>, then <kbd>START</kbd>
+:   See what the buttons do on this shelf
 
 <kbd>START</kbd>
 :   Choose which emulator runs the game. Not for PC games.

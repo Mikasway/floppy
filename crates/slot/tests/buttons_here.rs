@@ -2,6 +2,8 @@
 //! the player set is left out.
 
 mod common;
+#[path = "common/wav.rs"]
+mod made;
 
 use std::path::Path;
 
@@ -10,12 +12,14 @@ use slot::app::{App, Phase};
 use slot::buttons_here::{buttons_here, Does, Here, How, InGame, Line, OnShelf, Press};
 use slot::in_game_rows::Can;
 use slot::input::Table;
+use slot::music::View;
 use slot::video_mode::{video_mode_for, VideoMode};
 use slot_input::{Action, Btn, Chord, Context, Entry, Gestures, Mod, RawEvent};
 use slot_store::{
     write_carousel, write_shortcuts, write_slot_state, Binding, CarouselAction, CarouselKeys,
     Controls, Core, Device, KidMode, Modifier, Platform, Recent, Shortcut, ShortcutKeys, SlotState,
 };
+use slot_ui::music::{Page, Repeat};
 use tempfile::TempDir;
 
 // Pressing what a line says.
@@ -125,6 +129,7 @@ fn any_shelf(recents: bool) -> Here {
         auto: false,
         resume_insert: true,
         draws: true,
+        music: None,
     })
 }
 
@@ -494,6 +499,163 @@ fn an_empty_shelf_says_nothing_of_games() {
     let a = shelf_in(d.path(), SlotState::default());
     let screen = [Action::BrightnessDown, Action::BrightnessUp, Action::BlueLightDown, Action::BlueLightUp];
     assert_eq!(does(&a), screen.map(act));
+}
+
+// On the shelf of the music.
+
+/// A tape of two tracks in front, its length read when the player is up.
+fn on_music(kid_mode: KidMode, keys: &[Btn]) -> (TempDir, App) {
+    let d = tmp_root_with_carts(&MANY);
+    let tape = d.path().join("Music/Album");
+    std::fs::create_dir_all(&tape).unwrap();
+    for file in ["01 One.wav", "02 Two.wav"] {
+        std::fs::write(tape.join(file), made::wav(1, 8, 1, 4_000, 4_000 * 60)).unwrap();
+    }
+    let mut a = shelf_in(d.path(), SlotState { kid_mode, ..Default::default() });
+    let wait = |a: &mut App, what: &str, done: &dyn Fn(&App) -> bool| {
+        for _ in 0..5_000 {
+            a.update(0.001);
+            if done(a) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("never: {what}");
+    };
+    for _ in 0..10 {
+        if a.shelf_key() != "music" {
+            common::through(&mut a, Btn::R1);
+        }
+    }
+    wait(&mut a, "the tape", &|a| !a.music().albums().is_empty());
+    for key in keys {
+        common::through(&mut a, *key);
+    }
+    if a.music().view() == View::Player {
+        wait(&mut a, "its length", &|a| a.music().track_length().is_some());
+    }
+    (d, a)
+}
+
+const THERE: [(&str, &[Btn]); 5] = [
+    ("shelf", &[]),
+    ("shelf, a track in the player", &[Btn::A, Btn::A, Btn::B, Btn::B]),
+    ("list", &[Btn::A]),
+    ("list, a track in the player", &[Btn::A, Btn::A, Btn::B]),
+    ("player", &[Btn::A, Btn::A]),
+];
+
+/// The sheet says all that the player's own buttons do, in each of its screens.
+#[test]
+fn the_music_says_what_its_buttons_do() {
+    let turns = [Does::PreviousTrack, Does::NextTrack];
+    let want: [Vec<Does>; 5] = [
+        vec![Does::OpenTape],
+        vec![Does::OpenTape, Does::OpenPlayer],
+        vec![Does::PlayOrPause],
+        vec![Does::PlayOrPause, turns[0], turns[1], Does::OpenPlayer],
+        vec![
+            Does::PlayOrPause,
+            turns[0],
+            turns[1],
+            Does::BackTenSeconds,
+            Does::ForwardTenSeconds,
+            Does::Quieter,
+            Does::Louder,
+            Does::Shuffle,
+            Does::Repeat,
+        ],
+    ];
+    for ((what, keys), mut want) in THERE.into_iter().zip(want) {
+        let (_d, mut a) = on_music(KidMode::Off, keys);
+        let shelves = [Action::PreviousShelf, Action::NextShelf].map(act);
+        assert_eq!(shelves.iter().all(|d| says(&a, *d)), what.starts_with("shelf"), "{what}");
+        assert_eq!(shelves.iter().any(|d| says(&a, *d)), what.starts_with("shelf"), "{what}");
+        let own = |a: &App| does(a).into_iter().filter(|d| !matches!(d, Does::Action(_))).collect::<Vec<_>>();
+        assert_eq!(own(&a), want, "{what}");
+        a.apply(Action::QuickMenu);
+        assert_eq!(own(&a), want, "{what}, under the menu");
+        // A child's shoulders and START are the player's there too.
+        let (_d, a) = on_music(KidMode::Shelves, keys);
+        assert_eq!(own(&a), std::mem::take(&mut want), "{what}, a child's");
+    }
+}
+
+/// What the player shows of itself: each line of the sheet changes the part it is about.
+#[derive(Debug, PartialEq)]
+struct Shown {
+    view: View,
+    playing: bool,
+    track: Option<String>,
+    ms: Option<u64>,
+    volume: u8,
+    set: Option<(bool, Repeat)>,
+}
+
+fn shown(a: &App) -> Shown {
+    let track = a.music().track();
+    let set = match slot::music::faces::of(a).map(|scene| scene.page) {
+        Some(Page::Player(p)) => Some((p.shuffle, p.repeat)),
+        _ => None,
+    };
+    Shown {
+        view: a.music().view(),
+        playing: a.music().playing(),
+        track: track.map(|(t, _)| t.title.clone()),
+        ms: track.map(|(_, ms)| ms),
+        volume: a.volume(),
+        set,
+    }
+}
+
+#[test]
+fn each_line_of_the_music_does_what_it_says() {
+    for kid in [KidMode::Off, KidMode::Shelves] {
+        for (what, keys) in THERE {
+            let sheet = on_music(kid, keys).1.buttons_here();
+            for line in sheet.into_iter().filter(|l| !matches!(l.does, Does::Action(_))) {
+                let (_d, mut a) = on_music(kid, keys);
+                if line.does == Does::BackTenSeconds {
+                    common::through(&mut a, Btn::Right);
+                }
+                let was = shown(&a);
+                play(&mut a, line.press);
+                let now = shown(&a);
+                let done = match line.does {
+                    Does::OpenTape => now.view == View::List,
+                    Does::OpenPlayer => now.view == View::Player,
+                    Does::PlayOrPause => now.playing != was.playing,
+                    Does::PreviousTrack | Does::NextTrack => now.track != was.track,
+                    Does::BackTenSeconds => (was.ms, now.ms) == (Some(10_000), Some(0)),
+                    Does::ForwardTenSeconds => (was.ms, now.ms) == (Some(0), Some(10_000)),
+                    Does::Quieter => now.volume < was.volume,
+                    Does::Louder => now.volume > was.volume,
+                    Does::Shuffle => now.set.unwrap().0 != was.set.unwrap().0,
+                    Does::Repeat => now.set.unwrap().1 != was.set.unwrap().1,
+                    other => panic!("{what}: {other:?} is not the music's"),
+                };
+                assert!(done, "{what}, {kid:?}: {line:?}\n{was:?}\n{now:?}");
+            }
+        }
+    }
+}
+
+/// With nothing on the card A reads it again, and the sheet says so.
+#[test]
+fn with_no_tape_a_reads_the_card_again() {
+    let d = tmp_root_with_carts(&MANY);
+    std::fs::create_dir_all(d.path().join("Music")).unwrap();
+    let mut a = shelf_in(d.path(), SlotState::default());
+    for _ in 0..10 {
+        if a.shelf_key() != "music" {
+            common::through(&mut a, Btn::R1);
+        }
+    }
+    for _ in 0..200 {
+        a.update(0.001);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(says(&a, Does::ReadMusic) && !says(&a, Does::OpenTape), "{:?}", a.buttons_here());
 }
 
 // A child's console.

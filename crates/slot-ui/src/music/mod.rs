@@ -5,24 +5,27 @@
 mod cassette;
 mod list_view;
 mod notice;
+mod player_view;
 mod sheet;
 mod shelf_view;
 
 pub use cassette::Reels;
 pub use list_view::{ListView, Row};
 pub use notice::Notice;
+pub use player_view::{PlayerView, Repeat, VOLUMES};
 pub use shelf_view::{ShelfView, Tape};
 
 use crate::bitmaps::{self, ButtonLegend, SLOT_H, SLOT_W};
 use crate::hud::footer_ink;
-use crate::i18n::tr;
+use crate::i18n::{lang, tr, Lang};
 use crate::plate::UndoFace;
-use sheet::{best, cut, width, Sheet, At, BLACK, DIM, GOLD, GOLD_SHADE, INK, RECESS, SMALL, TALL, TITLE};
+use sheet::{best, cut, width, Sheet, At, BLACK, DIM, GOLD, GOLD_SHADE, INK, RECESS, SMALL, TALL, TITLE, WHITE};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
     Shelf(ShelfView),
     List(ListView),
+    Player(PlayerView),
     Notice(Notice),
 }
 
@@ -44,6 +47,8 @@ pub struct Scene {
     /// What A does here, in English, if anything; and whether B goes back.
     pub ok: Option<&'static str>,
     pub back: bool,
+    /// Whether MENU opens the menu, on the player's bar.
+    pub menu: bool,
 }
 
 /// Where things stand on this screen.
@@ -54,15 +59,19 @@ pub(crate) struct Room {
     inset: i32,
 }
 
-const BAR: i32 = SLOT_H as i32 / 2;
+/// The slot bar's height.
+pub const BAR: i32 = SLOT_H as i32 / 2;
 
 impl Scene {
     /// The scene as it is drawn: two that look the same are the same.
     pub fn settled(mut self) -> Scene {
-        if let Page::List(list) = &mut self.page {
-            // Each step of a title that goes by, not each millisecond.
-            let gone = list.scrolled(self.canvas.0 as i32 / 2);
-            list.chosen_ms = if gone == 0 { 0 } else { 850 + gone as u64 * 50 };
+        // Each step of a title that goes by, not each millisecond.
+        let w = self.canvas.0 as i32 / 2;
+        let step = |gone: i32| if gone == 0 { 0 } else { 850 + gone as u64 * 50 };
+        match &mut self.page {
+            Page::List(list) => list.chosen_ms = step(list.scrolled(w)),
+            Page::Player(player) => player.title_ms = step(player.scrolled(w)),
+            Page::Shelf(_) | Page::Notice(_) => {}
         }
         self
     }
@@ -82,6 +91,12 @@ impl Scene {
                 list_view::draw(&mut sheet, &room, view);
                 view.name.clone()
             }
+            Page::Player(view) => {
+                sheet.veil(0, 0, w, h, [0, 0, 0, 89]);
+                player_view::draw(&mut sheet, &room, view);
+                let (at, n) = view.of;
+                tr(&format!("Track {at}/{n}")).into_owned()
+            }
             Page::Notice(notice) => {
                 notice::draw(&mut sheet, &room, notice);
                 let player = matches!(notice, Notice::Unreadable { .. });
@@ -94,18 +109,35 @@ impl Scene {
         if let Some(strip) = &self.strip {
             draw_strip(&mut sheet, room.floor - 27, strip);
         }
-        slot_bar(&mut sheet, room.floor, self.light);
+        let floor = match &self.page {
+            Page::Player(view) => room.floor + view.out,
+            _ => room.floor,
+        };
+        slot_bar(&mut sheet, floor, self.light);
         let ink = footer_ink(self.light);
         if self.back {
-            let end = button(&mut sheet, ButtonLegend::B, 7, room.floor);
-            sheet.text(SMALL, &tr("Back"), end + 3, room.floor + 12, ink, At::Left);
+            let end = button(&mut sheet, ButtonLegend::B, 7, floor);
+            sheet.text(SMALL, &tr("Back"), end + 3, floor + 12, ink, At::Left);
         }
         if let Some(word) = self.ok {
-            let x = w - 7 - 13;
-            button(&mut sheet, ButtonLegend::A, x, room.floor);
-            sheet.text(SMALL, &tr(word), x - 4, room.floor + 12, ink, At::Right);
+            let (x, word) = (w - 7 - 13, on_a(word));
+            button(&mut sheet, ButtonLegend::A, x, floor);
+            sheet.text(SMALL, &word, x - 4, floor + 12, ink, At::Right);
+            if self.menu {
+                let x = x - 4 - width(SMALL, &word) - 8 - 13;
+                button(&mut sheet, ButtonLegend::Menu, x, floor);
+                sheet.text(SMALL, &tr("Menu"), x - 4, floor + 12, ink, At::Right);
+            }
         }
         UndoFace { rgba: sheet.rgba, w: w as u32, h: h as u32 }
+    }
+}
+
+/// A game's "Play" is another word in some languages: ours has a name of its own there.
+fn on_a(word: &str) -> String {
+    match (word, lang()) {
+        ("Play Track", Lang::En) => "Play".into(),
+        _ => tr(word).into_owned(),
     }
 }
 
@@ -141,7 +173,11 @@ fn draw_strip(sheet: &mut Sheet, y: i32, strip: &Strip) {
         sheet.rect(x + 7, y + 7, 2, 7, DIM);
         sheet.rect(x + 11, y + 7, 2, 7, DIM);
     }
-    sheet.text(TITLE, &cut(TITLE, &strip.title, w - 30), x + 20, y + 7, INK, At::Left);
+    let word = tr("Player");
+    let end = x + w - 52 - width(SMALL, &word);
+    button(sheet, ButtonLegend::Start, x + w - 48, y + 4 - 8);
+    sheet.text(SMALL, &word, end, y + 8, WHITE, At::Left);
+    sheet.text(TITLE, &cut(TITLE, &strip.title, end - 10 - (x + 20)), x + 20, y + 7, INK, At::Left);
 }
 
 /// The pixel slot, taken from the bar every other shelf has: one square in four of its pixels.
@@ -170,10 +206,11 @@ fn stamp(sheet: &mut Sheet, from: &[u8], stride: u32, (sx, sy): (i32, i32), (x, 
 /// The button's own columns, from `x`; its end comes back.
 fn button(sheet: &mut Sheet, which: ButtonLegend, x: i32, y: i32) -> i32 {
     let (rgba, stride, _) = bitmaps::button_legend(which);
-    // One clear column on each side.
-    let wide = stride as i32 / 2 - 2;
+    // One clear column on each side, but for the shoulders.
+    let clear = i32::from(!matches!(which, ButtonLegend::L1 | ButtonLegend::R1));
+    let wide = stride as i32 / 2 - 2 * clear;
     for (i, j) in (0..wide).flat_map(|i| (0..BAR).map(move |j| (i, j))) {
-        stamp(sheet, rgba, stride, (i + 1, j), (x + i, y + j));
+        stamp(sheet, rgba, stride, (i + clear, j), (x + i, y + j));
     }
     x + wide
 }
