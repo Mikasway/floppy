@@ -392,18 +392,18 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 27 December 2026**
 
-✅ **15 done**, in the next version · 🔨 **10 in progress** · 📝 **50 to come**
+✅ **16 done**, in the next version · 🔨 **10 in progress** · 📝 **49 to come**
 
 <details open>
-<summary><b>Your saves</b> · ✅ 4 · 🔨 2 · 📝 1</summary>
+<summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
 
 - ✅ **Choose between two saves.** When a game moved forward on two consoles, Floppy asks which one to play and keeps the other.
 - ✅ **Go back to an older save.** Floppy keeps copies of your progress, and you put back the one you want.
 - ✅ **Updates with a way back.** If a new version does not start, the previous one comes back by itself.
 - ✅ **The moving bag.** Saves, favorites, finished games, history, play time and settings in one file, packed and unpacked from the web page.
+- ✅ **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
 - 🔨 **Know which save failed.** If the card refuses a save, the alarm says which game it is and why.<br>*Already there:* the alarm says which game and why, names every refused save one after the other and tells you when the card is out; a PSP game or a PC game warns before it starts if the card is full or locked, and says on the way back if a save is missing; Neo Geo games, Famicom disks and DS games also tell you when a save was left empty or cut short; an old copy no longer passes for the latest; a quick state the card refuses is kept in memory and tried again; Floppy does not shut down on the only copy of a save or of a save state. *Still to do:* preventing the loss when an emulator writes its saves itself.
 - 🔨 **Find a moment of your game again.** Go back to the start of your session or to just before a load, with a small dated picture.<br>*Already there:* the start of your session and the moment before a load are kept, each with its small dated picture; you can protect a state so that it is never replaced, and the web page shows it with a padlock and refuses to delete it. *Still to do:* the same for PSP.
-- 📝 **Bring over an old card.** Get favorites, history and saves from another card, without writing anything to it.
 
 </details>
 
