@@ -9,6 +9,9 @@ mod picture;
 #[path = "../../slot-ui/tests/support/raster.rs"]
 mod raster;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use common::{tmp_root_with_carts, write_gb_cart};
 use picture::{dress, save_png, shoot, up};
 use raster::Raster;
@@ -23,7 +26,7 @@ use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
     cart_face, check_box_face, clock_legend_faces, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
-    quick_name_face, series_header_face, title_line_face, CheckLine,
+    quick_name_face, series_header_face, title_line_face, CheckLine, TexId,
 };
 
 fn press(a: &mut App, btn: Btn) {
@@ -32,10 +35,14 @@ fn press(a: &mut App, btn: Btn) {
 }
 
 /// The shelf, the list and the keyboard, as the frontend makes them.
-fn faces(a: &mut App, r: &mut Raster) {
+fn faces(a: &mut App, r: &mut Raster, carts: &mut HashMap<String, TexId>) {
     for want in a.face_wants() {
-        let face = cart_face(a.face_cart(want.shelf, want.index).expect("a cart"));
-        let tex = r.tex(face.w, face.h, face.rgba);
+        let cart = a.face_cart(want.shelf, want.index).expect("a cart");
+        // Drawn once: they are long to draw, and the same on every screen.
+        let tex = *carts.entry(cart.stem.clone()).or_insert_with(|| {
+            let face = cart_face(cart);
+            r.tex(face.w, face.h, face.rgba)
+        });
         a.set_cart_face(want.shelf, want.index, tex);
     }
     let mut legend = |face| {
@@ -133,10 +140,11 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         dress(&mut a, r, size, pixel);
         a
     };
+    let carts = RefCell::new(HashMap::new());
     let shot = |a: &mut App, r: &mut Raster, name: &str| {
         let size = (a.canvas().w as u32, a.canvas().h as u32);
-        for _ in 0..4 {
-            faces(a, r);
+        for _ in 0..2 {
+            faces(a, r, &mut carts.borrow_mut());
             (0..60).for_each(|_| a.update(1.0 / 60.0));
         }
         let mut frames = Vec::new();
