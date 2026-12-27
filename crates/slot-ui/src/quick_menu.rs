@@ -212,7 +212,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 188 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 189 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
