@@ -18,6 +18,7 @@ mod card_check;
 mod card_photo;
 pub mod cart_shell;
 mod cheats;
+mod collections;
 mod config;
 mod core;
 mod find;
@@ -66,6 +67,11 @@ pub use about::{clean_about, find_about, read_about, ABOUT_DIR, ABOUT_MAX};
 pub use cheats::{
     cheat_path, enabled_codes, find_cheats, format_cheats, merge_cheats, option_cheat_list,
     option_key, parse_cheats, read_cheats, write_cheats, Cheat, CHEATS_DIR, OPTION_CHEAT,
+};
+pub use collections::{
+    collection_name_ok, follow_collections, make_collection, put_in_collection, read_collections,
+    Collection, NotMade, COLLECTIONS_DIR, COLLECTIONS_MAX, COLLECTION_BYTES_MAX,
+    COLLECTION_LETTERS, COLLECTION_LINES_MAX, OLD_FINISHED,
 };
 pub use card_check::{check_card, CardCheck, CardReport, Fault, Problem};
 pub use duplicates::duplicates;

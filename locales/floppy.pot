@@ -1922,6 +1922,27 @@ msgstr ""
 msgid "Note not saved"
 msgstr ""
 
+msgid "New Collection"
+msgstr ""
+
+msgid "Create"
+msgstr ""
+
+msgid "START creates the collection"
+msgstr ""
+
+msgid "Name already taken"
+msgstr ""
+
+msgid "Name not allowed"
+msgstr ""
+
+msgid "64 collections at most"
+msgstr ""
+
+msgid "Collection not saved"
+msgstr ""
+
 msgid "Booklet"
 msgstr ""
 

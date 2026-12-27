@@ -561,7 +561,7 @@ fn a_long_name_in_a_list_ends_after_a_whole_letter_with_three_dots() {
         label: name_face,
         cuts: quick_name_cuts(name),
         count: Some(count),
-        on: true,
+        on: Some(true),
     }];
     let mut cases: Vec<Case> = Vec::new();
     for (when, ms) in [

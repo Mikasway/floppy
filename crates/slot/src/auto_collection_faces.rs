@@ -1,4 +1,4 @@
-//! The faces of the Auto Collections screen. Only the rows on screen get their words drawn,
+//! The faces of the Auto Collections screen and of the player's collections, one list at a time. Only the rows on screen get their words drawn,
 //! the others stand in with the first row's until scrolled to; everything is drawn again when
 //! the type (pixel mode) or the language changes.
 
@@ -12,11 +12,12 @@ use slot_ui::{
 };
 
 use crate::app::App;
-use crate::auto_collections::{AutoListFaces, ListRow};
+use crate::auto_collections::AutoListFaces;
+use crate::collection_list::TickRow;
 
 /// The words on the screen: a name or a count, drawn as they are.
 type Text = String;
-type Shown = (Vec<ListRow>, usize, usize, (bool, Lang));
+type Shown = (Vec<TickRow>, usize, usize, (bool, Lang));
 
 #[derive(Default)]
 pub struct AutoListSync {
@@ -24,6 +25,7 @@ pub struct AutoListSync {
     fixed: Vec<TexId>,
     boxes: Option<[[NetFace; 2]; 2]>,
     legends: Option<[[(TexId, u32); 2]; 2]>,
+    create: Option<[(TexId, u32); 2]>,
     style: Option<(bool, Lang)>,
     spare: Vec<TexId>,
     shown: Option<Shown>,
@@ -52,6 +54,7 @@ impl AutoListSync {
         self.spare.append(&mut self.fixed);
         self.boxes = None;
         self.legends = None;
+        self.create = None;
         self.style = None;
         self.shown = None;
     }
@@ -72,15 +75,21 @@ impl AutoListSync {
                 (id, w)
             })
         });
+        let create = [false, true].map(|light| {
+            let [_, face] = prompt_legends(footer_ink(light), "Back", "Create");
+            let (id, w, _) = make(face, &mut self.fixed, &mut self.spare);
+            (id, w)
+        });
         self.boxes = Some(boxes);
         self.legends = Some(legends);
+        self.create = Some(create);
     }
 
     pub fn sync(&mut self, app: &mut App, compositor: &mut Compositor) {
-        let Some((rows, selected)) = app.auto_list_view() else {
+        let Some((rows, selected)) = app.tick_list_view() else {
             if self.style.is_some() {
                 self.release();
-                app.set_auto_list_faces(AutoListFaces::default());
+                app.set_tick_list_faces(AutoListFaces::default());
             }
             return;
         };
@@ -98,7 +107,7 @@ impl AutoListSync {
         let wanted: Vec<Text> = key
             .0
             .iter()
-            .flat_map(|r| [r.label.to_string(), r.count.to_string()])
+            .flat_map(|r| std::iter::once(r.label.clone()).chain(r.count.map(|c| c.to_string())))
             .collect();
         let stale: Vec<Text> = self
             .texts
@@ -118,10 +127,10 @@ impl AutoListSync {
                 self.texts.insert(t.clone(), pair);
             }
         }
-        let line = |r: &ListRow| CheckLine {
-            label: self.texts[r.label],
-            cuts: quick_name_cuts(r.label),
-            count: Some(self.texts[&r.count.to_string()]),
+        let line = |r: &TickRow| CheckLine {
+            label: self.texts[&r.label],
+            cuts: quick_name_cuts(&r.label),
+            count: r.count.map(|c| self.texts[&c.to_string()]),
             on: r.on,
         };
         let lines: Vec<CheckLine> = match key.0.first() {
@@ -136,10 +145,11 @@ impl AutoListSync {
             }
             None => Vec::new(),
         };
-        app.set_auto_list_faces(AutoListFaces {
+        app.set_tick_list_faces(AutoListFaces {
             lines,
             boxes: self.boxes,
             legends: self.legends,
+            create: self.create,
         });
         self.shown = Some(key);
     }
