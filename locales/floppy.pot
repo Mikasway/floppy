@@ -2052,3 +2052,21 @@ msgstr ""
 #. template
 msgid "{n} tracks found"
 msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "START renames the collection"
+msgstr ""
+
+msgid "Options"
+msgstr ""
+
+msgid "Put Down"
+msgstr ""
+
+msgid "Delete this collection?"
+msgstr ""
+
+msgid "Its games stay on the card."
+msgstr ""

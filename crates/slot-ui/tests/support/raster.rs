@@ -1,6 +1,6 @@
 //! A CPU stand-in for the compositor, for tests that look at a frame on any host: rects, whole
-//! textures and texture parts, nearest-sampled and alpha-blended. Turned, quads and the game
-//! layer are not drawn.
+//! textures, texture parts and the quads of a game turned on the shelf, nearest-sampled and
+//! alpha-blended. Turned and the game layer are not drawn.
 
 use slot_ui::{Draw, TexId, OUT_H, OUT_W};
 
@@ -27,6 +27,8 @@ impl Raster {
         let (_, w, h, rgba) = self
             .texes
             .iter()
+            // The last ones made are the ones on screen.
+            .rev()
             .find(|t| t.0 == tex)
             .expect("a known texture");
         let x = ((u * *w as f32) as i64).clamp(0, *w as i64 - 1) as usize;
@@ -96,6 +98,34 @@ impl Raster {
                         .map(|&(u, v)| {
                             let s = self.sample(tex, uv[0] + u * uv[2], uv[1] + v * uv[3]);
                             [s[0], s[1], s[2], s[3] * alpha]
+                        })
+                        .collect();
+                    let mut it = cols.into_iter();
+                    self.fill([x, y, w, h], |_, _| it.next().unwrap());
+                }
+                Draw::Quad { corners: [o, right, _, down], tex, uv, alpha } => {
+                    let xs = [o[0], right[0], down[0], right[0] + down[0] - o[0]];
+                    let ys = [o[1], right[1], down[1], right[1] + down[1] - o[1]];
+                    let min = |v: [f32; 4]| v.into_iter().fold(f32::MAX, f32::min).floor();
+                    let max = |v: [f32; 4]| v.into_iter().fold(f32::MIN, f32::max).ceil();
+                    let [x, y, w, h] = [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)];
+                    let (a, b) = ([right[0] - o[0], right[1] - o[1]], [down[0] - o[0], down[1] - o[1]]);
+                    let area = a[0] * b[1] - a[1] * b[0];
+                    let mut at = Vec::new();
+                    self.fill([x, y, w, h], |u, v| {
+                        let p = [x + u * w - o[0], y + v * h - o[1]];
+                        at.push(((p[0] * b[1] - p[1] * b[0]) / area, (a[0] * p[1] - a[1] * p[0]) / area));
+                        [0.0; 4]
+                    });
+                    let inside = 0.0..1.0;
+                    let cols: Vec<_> = at
+                        .iter()
+                        .map(|(u, v)| match inside.contains(u) && inside.contains(v) {
+                            true => {
+                                let s = self.sample(tex, uv[0] + u * uv[2], uv[1] + v * uv[3]);
+                                [s[0], s[1], s[2], s[3] * alpha]
+                            }
+                            false => [0.0; 4],
                         })
                         .collect();
                     let mut it = cols.into_iter();

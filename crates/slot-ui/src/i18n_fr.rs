@@ -632,6 +632,12 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Unknown format or damaged file", "Format inconnu ou fichier endommagé"),
     ("Too many tracks, some left out", "Trop de pistes, liste coupée"),
     ("1 track", "1 piste"),
+    ("Rename", "Renommer"),
+    ("START renames the collection", "START renomme la collection"),
+    ("Options", "Options"),
+    ("Put Down", "Poser"),
+    ("Delete this collection?", "Supprimer cette collection ?"),
+    ("Its games stay on the card.", "Ses jeux restent sur la carte."),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

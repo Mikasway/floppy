@@ -834,6 +834,11 @@ impl Frontend {
         let picking =
             [false, true].map(|light| slot_ui::picking_legend_faces(footer_ink(light)).map(&mut legend_tex));
         self.session.app_mut().set_picking_faces(picking);
+        let moving = [false, true]
+            .map(|light| prompt_legends(footer_ink(light), "Cancel", "Put Down").map(&mut legend_tex));
+        self.session.app_mut().set_moving_faces(moving);
+        let options = legend_tex(crate::collection_list::options_legend());
+        self.session.app_mut().set_collection_options(options);
         let title = menu_face("Set the clock");
         let tex = compositor.create_texture(title.w, title.h, &title.rgba);
         self.session
@@ -1109,6 +1114,7 @@ impl Frontend {
         let delete = faces.delete.into_iter().map(&mut up).collect();
         let kid = faces.kid.into_iter().map(&mut up).collect();
         let delete_shot = faces.delete_shot.into_iter().map(&mut up).collect();
+        let delete_collection = faces.delete_collection.into_iter().map(&mut up).collect();
         let labels = faces
             .quick_labels
             .into_iter()
@@ -1176,6 +1182,7 @@ impl Frontend {
         app.set_kid_faces(kid);
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
+        app.set_delete_collection_faces(delete_collection);
         app.set_hollow_faces(hollow);
         app.set_tick_boxes(tick_boxes);
         app.set_quick_menu_faces(QuickMenuFaces {
@@ -1836,6 +1843,7 @@ struct UiFaces {
     kid: Vec<UndoFace>,
     delete: Vec<UndoFace>,
     delete_shot: Vec<UndoFace>,
+    delete_collection: Vec<UndoFace>,
     update_legends: [[UndoFace; 3]; 2],
 }
 
@@ -1947,6 +1955,7 @@ impl UiFaces {
                 ],
                 delete_legends,
             ),
+            delete_collection: crate::collection_list::delete_faces(),
             reset: prompt_faces(
                 vec![
                     slot_ui::message_title_face("Reset all controls?"),

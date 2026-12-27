@@ -14,6 +14,7 @@ use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
 use slot::auto_collections::AutoListFaces;
+use slot::collection_list::{delete_faces, options_legend};
 use slot::screen::Screen;
 use slot::series_header_faces::HeaderKey;
 use slot_input::{Action, Btn};
@@ -21,7 +22,7 @@ use slot_store::{write_slot_state, Language, SlotState, COLLECTION_LETTERS};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
-    cart_face, check_box_face, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
+    cart_face, check_box_face, clock_legend_faces, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
     quick_name_face, series_header_face, title_line_face, CheckLine,
 };
 
@@ -37,6 +38,16 @@ fn faces(a: &mut App, r: &mut Raster) {
         let tex = r.tex(face.w, face.h, face.rgba);
         a.set_cart_face(want.shelf, want.index, tex);
     }
+    let mut legend = |face| {
+        let (tex, w, _) = up(r, face);
+        (tex, w)
+    };
+    let inks = [false, true].map(footer_ink);
+    a.set_moving_faces(inks.map(|ink| prompt_legends(ink, "Cancel", "Put Down").map(&mut legend)));
+    a.set_collection_options(legend(options_legend()));
+    a.set_clock_legend_faces(inks.map(|ink| clock_legend_faces(ink).map(&mut legend)));
+    let question = delete_faces().into_iter().map(|f| up(r, f)).collect();
+    a.set_delete_collection_faces(question);
     let header = HeaderKey::of(a).map(|k| up(r, series_header_face(&k.name, k.emblem, k.canvas_w as f32)));
     a.set_series_header_face(header);
     if let Some(text) = a.slot_text() {
@@ -191,6 +202,23 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         assert_eq!(a.shelf_key(), format!("collection/{key}"), "{what}");
         press(&mut a, Btn::Right);
         all.push(shot(&mut a, &mut r, shot_name));
+        if key == one {
+            a.apply(Action::SelectHold);
+            all.push(shot(&mut a, &mut r, "7-shelf-taken"));
+            press(&mut a, Btn::Right);
+            all.push(shot(&mut a, &mut r, "7-shelf-moved"));
+            press(&mut a, Btn::B);
+        }
+        a.apply(Action::FavoriteHold);
+        while a.tick_list_view().is_some_and(|(rows, at)| rows[at].label != key) {
+            press(&mut a, Btn::Down);
+        }
+        press(&mut a, Btn::Start);
+        all.push(shot(&mut a, &mut r, &format!("{shot_name}-options")));
+        press(&mut a, Btn::Down);
+        press(&mut a, Btn::A);
+        all.push(shot(&mut a, &mut r, &format!("{shot_name}-delete")));
+        a.apply(Action::QuickMenu);
     }
     for (i, one) in all.iter().enumerate() {
         assert!(!all[..i].contains(one), "{what}: screen {i} looks like one before");

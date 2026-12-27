@@ -2151,6 +2151,7 @@ pub enum StudioGlyph {
     B,
     X,
     Y,
+    Start,
     LeftRight,
 }
 
@@ -2165,6 +2166,7 @@ pub fn studio_legend(
         StudioGlyph::B => button_face(ButtonLegend::B),
         StudioGlyph::X => button_face(ButtonLegend::X),
         StudioGlyph::Y => button_face(ButtonLegend::Y),
+        StudioGlyph::Start => button_face(ButtonLegend::Start),
         StudioGlyph::LeftRight => button_pair(ButtonLegend::Left, ButtonLegend::Right),
     };
     with_hint(button, word, Some(ink), hint_on_right)

@@ -99,6 +99,12 @@ pub fn draw_kid_icon(
     });
 }
 
+/// What the gauge and the clock of the corners take from each side of the screen, for what stands
+/// between them.
+pub fn corners_room(clock: Printed) -> f32 {
+    CORNER_MARGIN + crate::battery::LOW_BADGE_W.max(clock.w as f32)
+}
+
 pub fn draw_corners(
     canvas: Canvas,
     gauge: Gauge,

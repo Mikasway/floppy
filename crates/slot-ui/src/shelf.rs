@@ -537,6 +537,11 @@ impl Shelf {
         self.scroll_target() + self.lead
     }
 
+    /// How far the row still is from its place, in games.
+    pub fn drift(&self) -> f32 {
+        self.scroll - self.placed()
+    }
+
     pub fn set_lead(&mut self, lead: f32) {
         self.lead = lead;
     }
