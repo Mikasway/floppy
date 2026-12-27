@@ -112,7 +112,7 @@ impl StatusList {
                 label: *faces.values.get(mark.value().index())?,
                 cuts: Default::default(),
                 count: None,
-                on: mark == self.has,
+                on: Some(mark == self.has),
             })
         };
         let lines: Vec<CheckLine> = Mark::ALL.into_iter().filter_map(line).collect();
