@@ -113,6 +113,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Lid Power Off",
             "Battery Display",
             "Notes",
+            "Box",
             "Booklet",
             "Kept Copies",
             "Check Games",
@@ -293,7 +294,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::KeptCopies,
             QuickRow::GameNotes,
             QuickRow::Booklet,
-            QuickRow::GameBooklet
+            QuickRow::GameBooklet,
+            QuickRow::GameBox
         ]
     );
     for page in [
@@ -815,13 +817,14 @@ fn the_battery_display_sits_above_the_rows_of_the_game_and_the_two_checks_on_the
     assert_eq!(
         [
             QuickRow::GameNotes,
+            QuickRow::GameBox,
             QuickRow::GameBooklet,
             QuickRow::KeptCopies,
             QuickRow::CheckGames,
             QuickRow::CheckUpdates
         ]
         .map(at),
-        [1, 2, 3, 4, 5].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
+        [1, 2, 3, 4, 5, 6].map(|down| at(QuickRow::BatteryDisplay).map(|i| i + down))
     );
     assert_eq!(QuickRow::BatteryDisplay.label(), "Battery Display");
     assert_eq!(QuickRow::BatteryDisplay.parent(), Some(QuickRow::System));

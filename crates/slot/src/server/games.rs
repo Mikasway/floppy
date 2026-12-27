@@ -5,8 +5,8 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
 use slot_store::{
-    listing, scan_platform, Cart, Core, Platform, StateRing, ABOUT_DIR, CARD_PHOTO_SUFFIX,
-    CHEATS_DIR, NOTES_DIR, SCREENSHOTS_DIR,
+    listing, scan_platform, Cart, Core, Platform, StateRing, ABOUT_DIR, BOXES_DIR,
+    BOX_ENDINGS, CARD_PHOTO_SUFFIX, CHEATS_DIR, NOTES_DIR, SCREENSHOTS_DIR,
 };
 
 use super::files::same_inode;
@@ -502,25 +502,29 @@ fn game_of(cart: &Cart) -> Game<'_> {
     Game { platform: cart.platform, stem: &cart.stem }
 }
 
-/// The game's cheats, its notes, its description and its card photo, as the card spells them:
-/// folder, ending and name. None when another file is a game of that name too: it still uses them.
+/// The game's cheats, its notes, its description, its card photo and its box, as the card spells
+/// them: folder, ending and name. None when another file is a game of that name too: it still uses them.
 fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, &'static str, String)> {
     if game_of(cart).has_twin(root) {
         return Vec::new();
     }
     let (tag, stem) = (cart.platform.dir_name(), &cart.stem);
-    [
-        (CHEATS_DIR, ".cht"),
-        (NOTES_DIR, ".txt"),
-        (ABOUT_DIR, ".txt"),
-        ("Labels", CARD_PHOTO_SUFFIX),
-    ]
-        .into_iter()
-        .filter_map(|(folder, ending)| {
-            let mut names = listing(&at(root, &[folder, tag]).ok()?);
-            Some((folder, ending, names.remove(&format!("{stem}{ending}").to_lowercase())?))
-        })
-        .collect()
+    let mut found = Vec::new();
+    for (folder, endings) in [
+        (CHEATS_DIR, &[".cht"][..]),
+        (NOTES_DIR, &[".txt"]),
+        (ABOUT_DIR, &[".txt"]),
+        ("Labels", &[CARD_PHOTO_SUFFIX]),
+        (BOXES_DIR, &BOX_ENDINGS),
+    ] {
+        let mut names = at(root, &[folder, tag]).map(|d| listing(&d)).unwrap_or_default();
+        for ending in endings {
+            if let Some(name) = names.remove(&format!("{stem}{ending}").to_lowercase()) {
+                found.push((folder, *ending, name));
+            }
+        }
+    }
+    found
 }
 
 fn delete(root: &Path, index: &Index, cart: &Cart, req: &Request) -> Reply {

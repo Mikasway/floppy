@@ -14,6 +14,7 @@ use crate::slot_chrome::MOUTH_H;
 use crate::{MenuGround, NetFace};
 
 pub const BOOKLET_HELP_TITLE: &str = "Booklet Help";
+pub const BOX_HELP_TITLE: &str = "Box Help";
 pub const BOOKLET_ZOOM_MAX: u32 = 4;
 /// The most points kept on a side of a page, whatever its file holds.
 pub const BOOKLET_SIDE: u32 = 2048;
@@ -57,6 +58,8 @@ pub struct BookletFaces {
 }
 
 pub struct Booklet {
+    /// Its pages are the sides of the game's box.
+    of_box: bool,
     pages: usize,
     page: usize,
     zoom: u32,
@@ -78,6 +81,7 @@ impl Booklet {
     /// `page` may be past the end: pages may have gone since it was kept.
     pub fn new(pages: usize, page: usize) -> Self {
         Booklet {
+            of_box: false,
             pages,
             page: page.min(pages.saturating_sub(1)),
             zoom: 1,
@@ -87,6 +91,15 @@ impl Booklet {
             help: false,
             faces: None,
         }
+    }
+
+    /// The box of a game, from its front.
+    pub fn of_box(sides: usize) -> Self {
+        Booklet { of_box: true, ..Booklet::new(sides, 0) }
+    }
+
+    pub fn is_box(&self) -> bool {
+        self.of_box
     }
 
     pub fn page(&self) -> usize {
@@ -113,13 +126,16 @@ impl Booklet {
         format!("{}/{}", self.page + 1, self.pages)
     }
 
-    /// The next page is read from its top, as large as this one.
+    /// The next page is read from its top, as large as this one. A side of a box comes whole.
     pub fn turn(&mut self, by: isize) {
         let to = self.page.saturating_add_signed(by).min(self.pages.saturating_sub(1));
         if to != self.page {
             self.page = to;
             self.face = PageFace::Coming;
             self.centre = (0.0, 0.0);
+            if self.of_box {
+                self.zoom = 1;
+            }
         }
     }
 
@@ -273,13 +289,14 @@ pub fn booklet_legends(light: bool) -> [UndoFace; 2] {
     ]
 }
 
-pub fn booklet_help_face() -> UndoFace {
+pub fn booklet_help_face(of_box: bool) -> UndoFace {
+    let turned = if of_box { "Side" } else { "Page" };
     let cross = join_faces(
         &button_pair(ButtonLegend::Left, ButtonLegend::Right),
         &up_down_pair(),
     );
     help_rows_face(vec![
-        (button_pair(ButtonLegend::L1, ButtonLegend::R1), "Page"),
+        (button_pair(ButtonLegend::L1, ButtonLegend::R1), turned),
         (button_pair(ButtonLegend::A, ButtonLegend::B), "Zoom"),
         (cross, "Pan"),
     ])
