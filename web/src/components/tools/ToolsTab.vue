@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import DiagnosticReport from '@/components/tools/DiagnosticReport.vue'
+import ImportLibrary from '@/components/tools/ImportLibrary.vue'
 import MovingBag from '@/components/tools/MovingBag.vue'
 import OldCard from '@/components/tools/OldCard.vue'
 import { FolderOpen } from 'lucide-vue-next'
@@ -26,6 +27,7 @@ const router = useRouter()
     </div>
     <MovingBag />
     <OldCard />
+    <ImportLibrary />
     <DiagnosticReport />
   </div>
 </template>
