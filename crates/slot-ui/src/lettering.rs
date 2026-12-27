@@ -183,9 +183,12 @@ fn build(
             // One free row over the capital (T2's and S2's diaeresis are one row: two up).
             _ => -mark_h - 1,
         };
-        let mut px = b.px.clone();
-        px.extend(src.px.iter().map(|(x, y)| (x + ox, y + oy)));
-        let w = b.w;
+        // An accent wider than its letter (Î, Ï) widens the glyph: it never leans on the letter
+        // before.
+        let shift = (-ox).max(0);
+        let mut px: Vec<_> = b.px.iter().map(|(x, y)| (x + shift, *y)).collect();
+        px.extend(src.px.iter().map(|(x, y)| (x + ox + shift, y + oy)));
+        let w = b.w.max(src.w);
         glyphs.insert(*ch, Glyph { w, px });
     }
     BitFont { cap, gap, glyphs }
