@@ -34,6 +34,7 @@
 - Groundwork for bringing over a library from another frontend: the console can keep a short description of a game, in `Descriptions/<system>/<game>.txt`, and take a picture only for a game that has none. The web page does not use it yet.
 - On a console with two screens, a game that isn't a DS game now shows its messages over the picture, as on one screen: a state saved, an achievement, an invitation to link and the red alarm of the card. Its screenshots are taken too: slot never took them there.
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
+- Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

@@ -1097,6 +1097,28 @@ fn the_nickname_row_opens_the_keyboard_and_saves() {
     assert_eq!(read_slot_state(d.path()).nickname, "dad");
 }
 
+/// The nickname is the name a console gives when it syncs: two screens have the row too.
+#[cfg(feature = "nds")]
+#[test]
+fn a_console_with_two_screens_is_named_from_its_menu() {
+    let _g = serial();
+    let (d, mut a, _log) = booted(Fake::demo());
+    a.set_two_panels(true);
+    a.set_panel((1024, 768));
+    assert_ne!(a.nickname(), "dad");
+    open_nickname(&mut a);
+    type_text(&mut a, "dad");
+    press(&mut a, Btn::Start);
+    assert!(a.keyboard().is_none());
+    assert_eq!(a.nickname(), "dad");
+    assert_eq!(read_slot_state(d.path()).nickname, "dad");
+    // Switched on again, it still goes by that name, and says it to the others.
+    drop(a);
+    let (a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    let line = slot::sync::proto::hello(&[7; 32], "0123abcd", 1, "1", &a.nickname());
+    assert_eq!(slot::sync::proto::parse_hello(&line).unwrap().name, "dad");
+}
+
 #[test]
 fn a_long_nickname_is_cut_to_29_bytes() {
     let _g = serial();
