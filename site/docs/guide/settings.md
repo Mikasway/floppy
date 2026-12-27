@@ -102,7 +102,7 @@ All three need Wi-Fi.
 | --- | --- | --- | --- |
 | Wi-Fi | | | Turns Wi-Fi on or off and picks a network |
 | Date & Time | | | Sets the clock, your city and 12 or 24-hour time |
-| Nickname | Up to 29 letters | The device's name | The name other players see when you host a link |
+| Nickname | Up to 29 letters | The device's name | The name other players see when you host a link, and the one your other consoles see when they sync |
 | Lid Power Off | 1, 3, 5, 10, 15, 30 min | 3 min | How long slot sleeps before powering off |
 | Battery Display | Both, Icon, Percentage | Both | Whether the battery shows as an icon, a percentage or both |
 | Notes | | | Your [notes](playing.md#notes) on the game in front, for every game |
