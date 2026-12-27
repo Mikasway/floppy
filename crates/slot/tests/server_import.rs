@@ -204,6 +204,49 @@ fn a_logo_that_cannot_be_drawn_is_refused() {
 }
 
 #[test]
+fn a_picture_is_taken_whole_only_when_new_and_not_as_a_logo() {
+    let (d, server) = start();
+    let p = server.port();
+    let before = everything(d.path());
+    for how in ["&whole", "&new&whole&logo", "&whole&logo"] {
+        let (status, said) = call(p, "POST", &format!("{ART}{how}"), &png(8, 8));
+        assert_eq!(status, 400, "{how}: {said}");
+        assert_eq!(said, r#"{"error":"bad request"}"#, "{how}");
+        assert_eq!(everything(d.path()), before, "{how}");
+    }
+    let sent = png(30, 80);
+    let (status, said) = call(p, "POST", &(new(ART) + "&whole"), &sent);
+    assert_eq!(status, 200, "{said}");
+    let cart = slot_store::scan_platform(d.path(), slot_store::Platform::Gba)
+        .unwrap()
+        .remove(0);
+    let want = slot::art::whole::whole_label(&sent, &cart);
+    assert!(read(d.path(), "Labels/GBA/Alpha.png") == want.unwrap());
+    server.stop();
+}
+
+/// Past the weight of a label, or claiming more pixels than the console decodes.
+#[test]
+fn a_whole_picture_has_the_bounds_of_a_label() {
+    let (d, server) = start();
+    let p = server.port();
+    let before = everything(d.path());
+    let target = new(ART) + "&whole";
+    let mut heavy = png(8, 8);
+    heavy.resize(8 * 1024 * 1024 + 1, 0);
+    assert_eq!(call(p, "POST", &target, &heavy).0, 413);
+    let mut huge = png(8, 8);
+    huge[16..24].copy_from_slice(&[0, 0, 0xff, 0xff, 0, 0, 0xff, 0xff]);
+    for sent in [huge, png(200, 80)[..60].to_vec(), b"\xff\xd8\xff".to_vec()] {
+        let (status, said) = call(p, "POST", &target, &sent);
+        assert_eq!(status, 400, "{said}");
+        assert_eq!(said, r#"{"error":"label must be a png"}"#);
+    }
+    assert_eq!(everything(d.path()), before);
+    server.stop();
+}
+
+#[test]
 fn a_description_is_sent_read_and_deleted() {
     let (d, server) = start();
     let p = server.port();

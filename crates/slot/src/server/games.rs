@@ -20,6 +20,7 @@ use super::systems;
 use super::transfer;
 use super::{Body, Reply, Request};
 use crate::art::make::logo_label;
+use crate::art::whole::whole_label;
 use crate::save_backup::exclusive;
 
 pub(super) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -87,6 +88,8 @@ pub(super) fn modified_ms(path: &Path) -> u64 {
 struct Index {
     saves: HashMap<String, Vec<String>>,
     guides: HashMap<String, String>,
+    /// The files of the descriptions, in lower case.
+    abouts: HashMap<String, String>,
     states: Vec<(Core, HashSet<String>)>,
 }
 
@@ -120,6 +123,9 @@ impl Index {
             .into_iter()
             .filter_map(|(lower, name)| lower.strip_suffix(".txt").map(|s| (s.to_string(), name)))
             .collect();
+        let abouts = at(root, &[ABOUT_DIR, tag])
+            .map(|d| listing(&d))
+            .unwrap_or_default();
         let states = Core::ALL
             .iter()
             .filter(|c| c.runs(platform))
@@ -138,6 +144,7 @@ impl Index {
         Index {
             saves,
             guides,
+            abouts,
             states,
         }
     }
@@ -151,6 +158,11 @@ impl Index {
 
     fn guide(&self, stem: &str) -> Option<&str> {
         self.guides.get(&stem.to_lowercase()).map(String::as_str)
+    }
+
+    fn has_about(&self, stem: &str) -> bool {
+        self.abouts
+            .contains_key(&format!("{stem}.txt").to_lowercase())
     }
 
     fn state_count(&self, root: &Path, cart: &Cart) -> usize {
@@ -191,6 +203,7 @@ fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
         "path": format!("{tag}/{rom}"),
         "folder": "",
         "hasArt": cart.label.is_some(),
+        "hasAbout": index.has_about(&cart.stem),
         "savesCount": index.saves(&cart.stem).len(),
         "statesCount": index.state_count(root, cart),
         "guidesCount": usize::from(index.guide(&cart.stem).is_some()),
@@ -390,6 +403,17 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
                 drain(req);
                 return refused(r);
             }
+            let [new, logo, whole] =
+                ["new", "logo", "whole"].map(|how| req.query.contains_key(how));
+            if whole && (logo || !new) {
+                drain(req);
+                return Reply::error(400, "bad request");
+            }
+            if req.body.len() > MAX_ART as u64 {
+                // All of it: the page reads this answer, and only this one.
+                drain(req);
+                return Reply::error(413, "image too large");
+            }
             let bytes = match take_body(req).read_all(MAX_ART) {
                 Ok(b) => b,
                 Err(_) => return Reply::error(413, "image too large"),
@@ -397,16 +421,17 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             if !bytes.starts_with(PNG_MAGIC) {
                 return Reply::error(400, "label must be a png");
             }
-            let bytes = match req.query.contains_key("logo") {
-                true => match logo_label(&bytes, None, &cart.stem, cart.platform) {
-                    Some(label) => label,
-                    None => return Reply::error(400, "label must be a png"),
-                },
-                false => bytes,
+            let laid = match (logo, whole) {
+                (true, _) => logo_label(&bytes, None, &cart.stem, cart.platform),
+                (_, true) => whole_label(&bytes, cart),
+                _ => Some(bytes),
+            };
+            let Some(bytes) = laid else {
+                return Reply::error(400, "label must be a png");
             };
             let mut body = Body::from_bytes(bytes);
             let segs = card_path("Labels", tag, &name);
-            let sent = if req.query.contains_key("new") {
+            let sent = if new {
                 // From this look to the end of the write.
                 let _one = exclusive();
                 still_there(cart)

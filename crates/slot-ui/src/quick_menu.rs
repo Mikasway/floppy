@@ -1689,8 +1689,21 @@ fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
     match (text::pixel(), verbatim) {
         (true, false) => pixel_value_layout(&crate::i18n::tr(s)),
         (true, true) => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
-        (false, false) => text::fit(font, s, max_w, 1, MENU_PX, MENU_PX),
-        (false, true) => text::fit_verbatim(font, s, max_w, 1, MENU_PX, MENU_PX),
+        (false, false) => label_line(font, &crate::i18n::tr(s), MENU_PX),
+        (false, true) => label_line(font, s, MENU_PX),
+    }
+}
+
+/// One line in the label font, ended by an ellipsis when it is wider than any screen.
+fn label_line(font: &fontdue::Font, s: &str, px: f32) -> text::Layout {
+    let whole = s.to_uppercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    let tracking = text::tracking_for(px);
+    let width = |line: &str| text::line_width(font, line, px, tracking);
+    text::Layout {
+        lines: vec![crate::series_header::cut_to(&whole, OUT_W as f32, width)],
+        px,
+        tracking,
+        lettering: None,
     }
 }
 
@@ -1731,7 +1744,7 @@ pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
 pub fn quick_list_label_cuts(label: &str) -> LabelCuts {
     match text::pixel() {
         true => LabelCuts::of(&list_label_layout(label)),
-        false => LabelCuts::default(),
+        false => quick_value_cuts(label),
     }
 }
 
@@ -1839,7 +1852,7 @@ pub(crate) fn quick_name_face_at(name: &str, px: f32, colour: [u8; 3]) -> UndoFa
     };
     let layout = match text::pixel() {
         true => value_layout(font, name, true),
-        false => text::fit_verbatim(font, name, OUT_W as f32, 1, px, px),
+        false => label_line(font, name, px),
     };
     quick_layout_face(font, &layout, colour)
 }
