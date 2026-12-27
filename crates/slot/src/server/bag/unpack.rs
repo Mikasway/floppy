@@ -613,6 +613,8 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     // The game last looked at, and its shelf.
     state.shelf_cart = card.shelf_cart.clone();
     state.shelf = card.shelf.clone();
+    // Named by its shelves, which can be collections this card alone has.
+    state.shelf_views = card.shelf_views.clone();
     // Pictures already given to this card.
     state.wallpapers_given = card.wallpapers_given;
     state.pixel_wallpapers_given = card.pixel_wallpapers_given;

@@ -5,7 +5,7 @@ use slot::app::App;
 use slot::search_faces::Pictures;
 use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_ui::{
-    footer_ink, hud_word, quick_label_face, quick_legend_faces, quick_name_pointer_face,
+    footer_ink, hud_word, quick_label_cuts, quick_label_face, quick_legend_faces, quick_name_pointer_face,
     quick_pointer_face, quick_value_face, QuickMenuFaces, QuickRow, QuickValue, TexId, UndoFace,
 };
 
@@ -32,6 +32,7 @@ pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
     let labels = QuickRow::ALL.iter().map(|row| {
         let pages = [
             &QuickRow::MAIN[..],
+            &QuickRow::GENERAL,
             &QuickRow::SYSTEM,
             &QuickRow::NETWORK,
             &QuickRow::SYNC,
@@ -57,7 +58,7 @@ pub fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
         .to_vec();
     a.set_quick_menu_faces(QuickMenuFaces {
         labels,
-        label_cuts: Vec::new(),
+        label_cuts: QuickRow::ALL.iter().map(|row| quick_label_cuts(*row)).collect(),
         pointer: up(r, quick_pointer_face()),
         values,
         legend,

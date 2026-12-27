@@ -16,6 +16,7 @@ pub mod audio;
 pub mod auto_collection_faces;
 pub mod auto_collections;
 pub mod series_header_faces;
+pub mod shelf_list_faces;
 pub mod backup_purge;
 mod bag_reload;
 pub mod baseos;
