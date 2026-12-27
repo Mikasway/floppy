@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use slot_input::{Action, Btn, Chord, Contexts, Entry, Gestures, Millis, Mod, RawEvent};
+use slot_input::{Action, Btn, Entry, Gestures, Millis, RawEvent};
 use slot_retro::Rumble;
 use slot_store::Platform;
 use slot_ui::FfState;
@@ -242,48 +242,7 @@ impl Session {
         let mut actions = Vec::new();
         let latched = self.gestures.ff_latched();
         self.gestures.set_context(self.app.input_context());
-        let mut entries = self.app.binding_table().entries();
-        if self.app.restart_chord() {
-            entries.insert(
-                0,
-                Entry {
-                    chord: Chord {
-                        modifier: Some(Mod::Select),
-                        button: Btn::Start,
-                    },
-                    action: Action::Restart,
-                    contexts: Contexts::ALL,
-                },
-            );
-        }
-        if self.app.repair_offered() {
-            let chord = Chord {
-                modifier: Some(Mod::Select),
-                button: Btn::Start,
-            };
-            entries.insert(
-                0,
-                Entry {
-                    chord,
-                    action: Action::RepairCard,
-                    contexts: Contexts::ALL,
-                },
-            );
-        }
-        if self.app.console_triggers() {
-            // The PlayStation has L2 and R2 of its own: plain presses go to the game instead of
-            // rewinding or fast-forwarding. Chords with SELECT or MENU still reach slot.
-            entries.retain(|e| {
-                e.chord.modifier.is_some() || !matches!(e.chord.button, Btn::L2 | Btn::R2)
-            });
-            // The palette has nothing to do on a PlayStation: its SELECT + R2 latches fast forward
-            // instead, as R2 alone is the game's.
-            for e in entries.iter_mut() {
-                if e.action == Action::PaletteNext {
-                    e.action = Action::FfToggle;
-                }
-            }
-        }
+        let entries = self.app.button_entries();
         if self.entries != entries {
             self.gestures.set_entries(entries.clone());
             self.entries = entries;
