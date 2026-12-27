@@ -32,6 +32,7 @@ impl Raster {
         id
     }
 
+    #[allow(dead_code, reason = "The shelf-list render test samples an uploaded texture directly")]
     pub fn sample(&self, tex: TexId, u: f32, v: f32) -> [f32; 4] {
         let texture = self.texes.iter().find(|t| t.0 == tex).expect("a known texture");
         texel(texture, u, v)
