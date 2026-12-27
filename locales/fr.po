@@ -2046,6 +2046,19 @@ msgstr "Trop de pistes, liste coupée"
 msgid "1 track"
 msgstr "1 piste"
 
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Shuffle"
+msgstr "Aléatoire"
+
+msgid "Repeat"
+msgstr "Répétition"
+
+#. template
+msgid "Track {n}/{n}"
+msgstr "Piste {n}/{n}"
+
 #. template
 msgid "{n} tracks"
 msgstr "{n} pistes"
