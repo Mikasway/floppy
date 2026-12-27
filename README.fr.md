@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 27 décembre 2026**
 
-✅ **16 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **47 à venir**
+✅ **17 faits**, dans la prochaine version · 🔨 **11 en cours** · 📝 **47 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -440,14 +440,14 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Pendant la partie</b> · ✅ 3 · 🔨 3 · 📝 5</summary>
+<summary><b>Pendant la partie</b> · ✅ 4 · 🔨 2 · 📝 5</summary>
 
 - ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP, le menu de Floppy est une option à activer.
 - ✅ **Notes et livrets.** Écrire une note sur un jeu et lire son livret en images, page par page, sans quitter la partie.
 - ✅ **Plus d’ancienne image au lancement.** Un jeu qui charge ne montre jamais l’image du jeu précédent.
+- ✅ **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.
 - 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* la Neo Geo et les jeux à deux écrans.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
-- 🔨 **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.<br>*Déjà là :* en jeu, MENU puis START montre ce que font les boutons dans ce jeu, avec les touches que tu as choisies. *Reste :* la même feuille sur l’étagère.
 - 📝 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP si c’est possible.
 - 📝 **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ.
 - 📝 **Des boutons réactifs sans ralentir.** Floppy réduit de lui-même le réglage de réactivité si un jeu n’arrive plus à suivre.
