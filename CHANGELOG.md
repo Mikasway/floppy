@@ -33,6 +33,7 @@
 - Play your music from the shelf: put your albums in `Music/<album>/` or `Music/<artist>/<album>/` and a Music shelf appears after the consoles, one cassette per album. A opens an album and plays a track, L1 and R1 change track in the list, and the next one follows by itself. The music goes on in Settings and stops when you start a game. Only `.wav` files play for now: the others are listed and say they can't be read.
 - A save state that exists only in memory now holds slot back like a save does: turning the console off, or anything else that stops slot, first says "A game is not saved".
 - On a console with two screens, a game that isn't a DS game now shows its messages over the picture, as on one screen: a state saved, an achievement, an invitation to link and the red alarm of the card. Its screenshots are taken too: slot never took them there.
+- Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
