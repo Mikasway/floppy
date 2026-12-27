@@ -26,15 +26,15 @@ describe('the folders of an old card', () => {
 })
 
 describe('the card of another Floppy', () => {
-  it('gives its saves and its three lists, and nothing else', () => {
+  it('gives its saves and its lists, and nothing else', () => {
     const found = find(card(
       'Games/GBA/Emerald.gba', 'Saves/GBA/Emerald.sav', 'Saves/SNES/Zelda.srm', 'Saves/NEOGEO/mslug/card.bin',
       'Saves/PSP/SAVEDATA/ULUS1/DATA.BIN', 'Config/favorites.txt', 'Config/finished.txt', 'Config/recents.txt',
-      'Config/slot.state', 'Config/wifi.conf', 'States/GBA/Emerald.state', 'BIOS/gba_bios.bin',
+      'Config/played.txt', 'Config/status.txt', 'Config/slot.state', 'Config/wifi.conf', 'States/GBA/Emerald.state', 'BIOS/gba_bios.bin',
     ))
     expect(found.kind).toBe('floppy')
     expect(found.saves.map((s) => s.to)).toEqual(['Saves/GBA/Emerald.sav', 'Saves/SNES/Zelda.srm', 'Saves/NEOGEO/mslug/card.bin', 'Saves/PSP/SAVEDATA/ULUS1/DATA.BIN'])
-    expect(found.lists.map((l) => l.to)).toEqual(['Config/favorites.txt', 'Config/finished.txt', 'Config/recents.txt'])
+    expect(found.lists.map((l) => l.to)).toEqual(['Config/favorites.txt', 'Config/finished.txt', 'Config/recents.txt', 'Config/played.txt', 'Config/status.txt'])
     expect([found.gamelists, found.left]).toEqual([[], 0])
   })
 
