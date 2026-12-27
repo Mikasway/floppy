@@ -758,6 +758,7 @@ fn rename_and_purge_leave_collections_alone() {
     server.stop();
 }
 
+#[cfg(not(feature = "nds"))]
 #[test]
 fn gamebit_does_not_serve_ds_games() {
     let (d, server) = start();
