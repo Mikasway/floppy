@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 27 December 2026**
 
-✅ **16 done**, in the next version · 🔨 **11 in progress** · 📝 **48 to come**
+✅ **16 done**, in the next version · 🔨 **12 in progress** · 📝 **47 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -408,14 +408,14 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The shelf and your games</b> · ✅ 4 · 🔨 1 · 📝 4</summary>
+<summary><b>The shelf and your games</b> · ✅ 4 · 🔨 2 · 📝 3</summary>
 
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
 - ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 📝 **Make your own collections.** Mix games from several consoles, choose their order and a cover.
+- 🔨 **Make your own collections.** Mix games from several consoles, choose their order and a cover.<br>*Already there:* holding Y on a game opens the list of your collections: tick, untick, or make a new one with the keyboard; each collection has its own shelf after Favorites, with games from every console. *Still to do:* choosing the order of the games, renaming or deleting a collection, giving it a cover.
 - 📝 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
 - 📝 **Your year in games.** The games you played, the series you finished and your time per console. You can turn it off.
@@ -561,9 +561,10 @@ an emblem for the best known ones.
 Ticked shelves come right after Favorites: from there, **L2 / R2** move from one to the next. A
 `Wallpapers/Collections/<name>.png` picture is used as the wallpaper of the shelf with that name.
 
-The hand-made collections of version 3.0.4 are going away. Their `Collections/*.txt` files stay on the
-card, but Floppy no longer reads them. If you already had finished games, the **Completed** shelf is
-ticked for you.
+The collections you make by hand are coming back: one text file each in `Collections/`, with its own
+shelf right after Favorites. Those left by version 3.0.4 show up again as they were. Only the old
+collection of finished games is left aside: the **Completed** shelf has taken its place, ticked for
+you if you already had finished games.
 
 </details>
 
