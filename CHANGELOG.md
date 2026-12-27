@@ -34,12 +34,14 @@
 - A save state that exists only in memory now holds slot back like a save does: turning the console off, or anything else that stops slot, first says "A game is not saved".
 - Groundwork for bringing over a library from another frontend: the console can keep a short description of a game, in `Descriptions/<system>/<game>.txt`, and take a picture only for a game that has none. The web page does not use it yet.
 - The same groundwork now covers the games of every system slot plays, not only Game Boy, Color and Advance: their list, a first picture and a description. The web page still shows the same systems as before.
+- For the same groundwork, a picture of any shape can be laid whole on a cart's label, on a plain ground of its own colour, and never cut. The list of games also says which ones have a description.
 - On a console with two screens, a game that isn't a DS game now shows its messages over the picture, as on one screen: a state saved, an achievement, an invitation to link and the red alarm of the card. Its screenshots are taken too: slot never took them there.
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
 - Make your own collections: hold Y on a game and tick the ones it goes in, or name a new one. Each has its shelf after Favorites, with games of any system, PSP and ports included, in the order you added them. A quick Y is still the favorite. They are plain text in `Collections/`, one per file; those left on your card by an older version come back by themselves. When you rename or delete a game on the web page, its collections follow. Kid Mode set to Shelves doesn't show them, but one can be the child's one shelf.
 - See which buttons work in the game you're playing: MENU, then START. The sheet shows the buttons as you've set them, and leaves out what this game can't do. PSP and PC games don't have it.
 - Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
 - Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, with the game statuses and play time of another Floppy, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
+- In the normal style, a name too long for its row in a list now ends after a whole letter with three dots, as it does in the pixel style. It was cut through a letter, or lost its last words without a sign.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

@@ -138,6 +138,56 @@ fn a_new_picture_goes_to_a_game_of_every_system_that_has_none() {
     server.stop();
 }
 
+/// Laid whole on its ground, once: the label there is stays to the byte.
+#[test]
+fn a_new_picture_is_taken_whole_for_every_system() {
+    let (d, server) = start();
+    let p = server.port();
+    for (platform, tag, rom) in others() {
+        let target = format!("/api/games/{tag}/0/art?rom={rom}&new&whole");
+        let (status, said) = call(p, "POST", &target, &png(8, 20));
+        assert_eq!(status, 200, "{tag}: {said}");
+        let cart = slot_store::scan_platform(d.path(), platform)
+            .unwrap()
+            .remove(0);
+        let label = read(d.path(), &format!("Labels/{tag}/Alpha.png"));
+        let (_, w, h) = slot_ui::decode_png_bytes(&label).unwrap();
+        let (lw, lh) = slot_ui::label_size(&cart);
+        assert_eq!(w * lh, h * lw, "{tag}: {w}x{h} for {lw}x{lh}");
+        let before = everything(d.path());
+        let (status, said) = call(p, "POST", &target, &png(20, 8));
+        assert_eq!((status, said.as_str()), (409, TAKEN), "{tag}");
+        assert_eq!(everything(d.path()), before, "{tag}");
+    }
+    server.stop();
+}
+
+/// Whatever the case of its name, and not for a file that is no description.
+#[test]
+fn the_list_says_which_games_have_a_description() {
+    let (d, server) = start();
+    let p = server.port();
+    let has = |tag: &str| {
+        let list = json(&call(p, "GET", &format!("/api/games/{tag}"), b"").1);
+        list["games"][0]["hasAbout"].clone()
+    };
+    put(d.path(), "Games/GBA/Alpha.gba", b"rom");
+    let tags = others().into_iter().map(|(_, tag, _)| tag).chain(["GBA"]);
+    for tag in tags {
+        assert_eq!(has(tag), false, "{tag}");
+        put(d.path(), &format!("Descriptions/{tag}/Alpha.png"), b"x");
+        put(d.path(), &format!("Descriptions/{tag}/Beta.txt"), b"x");
+        assert_eq!(has(tag), false, "{tag}");
+        put(
+            d.path(),
+            &format!("Descriptions/{tag}/ALPHA.TXT"),
+            b"A hero.",
+        );
+        assert_eq!(has(tag), true, "{tag}");
+    }
+    server.stop();
+}
+
 #[test]
 fn a_description_goes_to_a_game_of_every_system() {
     let (d, server) = start();
@@ -201,6 +251,11 @@ fn the_rest_stays_with_the_systems_the_page_manages() {
         ("DELETE", "/0/art?new", b""),
         ("POST", "/0/art?name=a.png", &picture),
         ("POST", "/0/art?logo", &picture),
+        ("POST", "/0/art?whole", &picture),
+        ("POST", "/0/art?name=a.png&whole", &picture),
+        // Nor a new one asked for in a way that is not named.
+        ("POST", "/0/art?new&whole&other", &picture),
+        ("POST", "/0/art?new&replace", &picture),
         ("POST", "/0/fetch-label?", b""),
         ("POST", "/0/fetch-label?new", b""),
         // Something under what is open.

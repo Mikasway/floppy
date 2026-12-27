@@ -182,7 +182,7 @@ fn name_layout(font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
 }
 
 /// `line` as it is when it fits `room`, else as many of its letters as fit with an ellipsis.
-fn cut_to(line: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
+pub(crate) fn cut_to(line: &str, room: f32, width: impl Fn(&str) -> f32) -> String {
     if width(line) <= room {
         return line.to_string();
     }

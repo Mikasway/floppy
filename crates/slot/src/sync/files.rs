@@ -8,7 +8,7 @@
 //! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line. One
 //!   that is there and cannot be read is listed as such ([`Entry::unread`]) and left out of the
 //!   sync: it is not a list the player emptied.
-//! - `Collections/`: no longer synced. Hand-made collections are not read any more: their
+//! - `Collections/`: not synced. The player's collections are read on their own card only: their
 //!   files stay on each card as they are, and a linked console naming them is not listened to.
 
 use super::clash::Clashes;
