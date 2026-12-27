@@ -65,7 +65,7 @@ fn dress_list(a: &mut App, r: &mut Raster) {
             (tex, w)
         })
     });
-    a.set_auto_list_faces(AutoListFaces { lines, boxes: Some(boxes), legends: Some(legends) });
+    a.set_auto_list_faces(AutoListFaces { lines, boxes: Some(boxes), legends: Some(legends), create: None });
 }
 
 fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
