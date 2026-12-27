@@ -26,13 +26,15 @@ pub struct SeriesHeaderSync {
 
 impl HeaderKey {
     /// What the header must show now (none off an automatic shelf): set beside the trophy
-    /// counter when the wall shows it, so a long name is said short.
+    /// counter when the wall shows it, or between the corners of a collection's page, so a long
+    /// name is said short.
     pub fn of(app: &App) -> Option<HeaderKey> {
         let (name, emblem) = app.series_header_view()?;
         let canvas = app.canvas();
         let counter = app
             .shown_trophy_plate()
-            .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0]);
+            .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0])
+            .or(app.collection_page_corners());
         Some(HeaderKey {
             name,
             emblem,

@@ -27,6 +27,7 @@ impl App {
     /// Games are checked on the cartridges, whatever the view.
     pub(super) fn in_list(&self) -> bool {
         self.edit.is_none()
+            && !self.moving()
             && !self.on_music()
             && !self.shelf().carts.is_empty()
             && self.shelf_view() == ShelfView::List

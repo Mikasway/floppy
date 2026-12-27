@@ -1,12 +1,21 @@
 //! A CPU stand-in for the compositor, for tests that look at a frame on any host: rects, whole
-//! textures and texture parts, nearest-sampled and alpha-blended. Turned, quads and the game
-//! layer are not drawn.
+//! textures, texture parts and the quads of a game turned on the shelf, nearest-sampled and
+//! alpha-blended. Turned and the game layer are not drawn.
 
 use slot_ui::{Draw, TexId, OUT_H, OUT_W};
 
 pub struct Raster {
     px: Vec<[f32; 3]>,
-    texes: Vec<(TexId, u32, u32, Vec<u8>)>,
+    texes: Vec<Tex>,
+}
+
+type Tex = (TexId, u32, u32, Vec<u8>);
+
+fn texel((_, w, h, rgba): &Tex, u: f32, v: f32) -> [f32; 4] {
+    let x = ((u * *w as f32) as i64).clamp(0, *w as i64 - 1) as usize;
+    let y = ((v * *h as f32) as i64).clamp(0, *h as i64 - 1) as usize;
+    let i = (y * *w as usize + x) * 4;
+    [0, 1, 2, 3].map(|c| rgba[i + c] as f32 / 255.0)
 }
 
 impl Raster {
@@ -23,16 +32,10 @@ impl Raster {
         id
     }
 
+    #[allow(dead_code, reason = "The shelf-list render test samples an uploaded texture directly")]
     pub fn sample(&self, tex: TexId, u: f32, v: f32) -> [f32; 4] {
-        let (_, w, h, rgba) = self
-            .texes
-            .iter()
-            .find(|t| t.0 == tex)
-            .expect("a known texture");
-        let x = ((u * *w as f32) as i64).clamp(0, *w as i64 - 1) as usize;
-        let y = ((v * *h as f32) as i64).clamp(0, *h as i64 - 1) as usize;
-        let i = (y * *w as usize + x) * 4;
-        [0, 1, 2, 3].map(|c| rgba[i + c] as f32 / 255.0)
+        let texture = self.texes.iter().find(|t| t.0 == tex).expect("a known texture");
+        texel(texture, u, v)
     }
 
     pub fn fill(&mut self, [x, y, w, h]: [f32; 4], mut colour: impl FnMut(f32, f32) -> [f32; 4]) {
@@ -54,56 +57,44 @@ impl Raster {
         for d in out {
             match *d {
                 Draw::Rect { x, y, w, h, colour } => self.fill([x, y, w, h], |_, _| colour),
-                Draw::Tex {
-                    x,
-                    y,
-                    w,
-                    h,
-                    tex,
-                    alpha,
-                } => {
-                    let mut buf = Vec::new();
-                    self.fill([x, y, w, h], |u, v| {
-                        buf.push((u, v));
-                        [0.0; 4]
-                    });
-                    let cols: Vec<_> = buf
-                        .iter()
-                        .map(|&(u, v)| {
-                            let s = self.sample(tex, u, v);
-                            [s[0], s[1], s[2], s[3] * alpha]
-                        })
-                        .collect();
-                    let mut it = cols.into_iter();
-                    self.fill([x, y, w, h], |_, _| it.next().unwrap());
+                Draw::Tex { x, y, w, h, tex, alpha } => {
+                    self.part([x, y, w, h], tex, alpha, |u, v| Some((u, v)));
                 }
-                Draw::Part {
-                    x,
-                    y,
-                    w,
-                    h,
-                    tex,
-                    alpha,
-                    uv,
-                } => {
-                    let mut buf = Vec::new();
-                    self.fill([x, y, w, h], |u, v| {
-                        buf.push((u, v));
-                        [0.0; 4]
+                Draw::Part { x, y, w, h, tex, alpha, uv } => {
+                    self.part([x, y, w, h], tex, alpha, |u, v| Some((uv[0] + u * uv[2], uv[1] + v * uv[3])));
+                }
+                Draw::Quad { corners, tex, uv, alpha } => {
+                    let [o, right, _, down] = corners;
+                    let [xs, ys] = [0, 1].map(|i| corners.map(|c| c[i]));
+                    let min = |v: [f32; 4]| v.into_iter().fold(f32::MAX, f32::min).floor();
+                    let max = |v: [f32; 4]| v.into_iter().fold(f32::MIN, f32::max).ceil();
+                    let [x, y, w, h] = [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)];
+                    let (a, b) = ([right[0] - o[0], right[1] - o[1]], [down[0] - o[0], down[1] - o[1]]);
+                    let area = a[0] * b[1] - a[1] * b[0];
+                    self.part([x, y, w, h], tex, alpha, |u, v| {
+                        let p = [x + u * w - o[0], y + v * h - o[1]];
+                        let (u, v) = ((p[0] * b[1] - p[1] * b[0]) / area, (a[0] * p[1] - a[1] * p[0]) / area);
+                        let inside = (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v);
+                        inside.then_some((uv[0] + u * uv[2], uv[1] + v * uv[3]))
                     });
-                    let cols: Vec<_> = buf
-                        .iter()
-                        .map(|&(u, v)| {
-                            let s = self.sample(tex, uv[0] + u * uv[2], uv[1] + v * uv[3]);
-                            [s[0], s[1], s[2], s[3] * alpha]
-                        })
-                        .collect();
-                    let mut it = cols.into_iter();
-                    self.fill([x, y, w, h], |_, _| it.next().unwrap());
                 }
                 _ => {}
             }
         }
+    }
+
+    /// `at` says where in the texture each place of the rect is, or that it has nothing there. The
+    /// texture is looked for once: per pixel, it took seconds a frame.
+    fn part(&mut self, rect: [f32; 4], tex: TexId, alpha: f32, at: impl Fn(f32, f32) -> Option<(f32, f32)>) {
+        let from = self.texes.iter().position(|t| t.0 == tex).expect("a known texture");
+        let texes = std::mem::take(&mut self.texes);
+        self.fill(rect, |u, v| {
+            at(u, v).map_or([0.0; 4], |(u, v)| {
+                let s = texel(&texes[from], u, v);
+                [s[0], s[1], s[2], s[3] * alpha]
+            })
+        });
+        self.texes = texes;
     }
 
     pub fn rgba8(&self) -> Vec<u8> {

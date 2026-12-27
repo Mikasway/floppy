@@ -665,6 +665,13 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Forward 10 Seconds", "Avancer de 10 s"),
     ("Volume Down", "Baisser le volume"),
     ("Volume Up", "Monter le volume"),
+    ("Rename", "Renommer"),
+    ("START renames the collection", "START renomme la collection"),
+    ("Options", "Options"),
+    ("Put Down", "Poser"),
+    ("Delete this collection?", "Supprimer cette collection ?"),
+    ("Its games stay on the card.", "Ses jeux restent sur la carte."),
+    ("Move Game", "Déplacer le jeu"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

@@ -66,8 +66,9 @@ COLLECTIONS AUTOMATIQUES (menu Étagère > Collections automatiques)
   Floppy fournit les fonds Castlevania, Mario et The Legend of Zelda pour leurs
   étagères et dans le choix de fonds. Les écrans assortis sont dans Système >
   Écran de démarrage.
-  Les collections faites à la main (Collections/*.txt) ne sont plus lues ; leurs
-  fichiers restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
+  Y maintenu sur un jeu : tes propres collections (Collections/*.txt) ; START y
+  renomme ou supprime. Sur leur étagère, SELECT maintenu prend le jeu : gauche et
+  droite le déplacent, A le pose. Une carte qui avait déjà des jeux terminés
   garde son étagère Terminés, cochée d'office tant que rien n'est coché ni décoché.
 
 ÉCRAN

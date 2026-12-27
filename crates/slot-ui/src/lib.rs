@@ -175,7 +175,7 @@ pub use clock::{
 pub use draw::{Canvas, Draw, TexId, OUT_H, OUT_W};
 pub use edit_text::heading_text_face;
 pub use footer::{
-    draw_corners, draw_footer, draw_kid_icon, draw_wifi_icon, footer_y, kid_icon_by_clock, Printed,
+    corners_room, draw_corners, draw_footer, draw_kid_icon, draw_wifi_icon, footer_y, kid_icon_by_clock, Printed,
     FOOTER_Y, KID_ICON_PX,
 };
 pub use guide::{
