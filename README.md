@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 27 December 2026**
 
-✅ **16 done**, in the next version · 🔨 **10 in progress** · 📝 **49 to come**
+✅ **16 done**, in the next version · 🔨 **11 in progress** · 📝 **48 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -475,9 +475,10 @@ it will come with the next one. There are no dates here, and the list can change
 
 </details>
 
-<details>
-<summary><b>Picture, sound and comfort</b> · 📝 9</summary>
+<details open>
+<summary><b>Picture, sound and comfort</b> · 🔨 1 · 📝 8</summary>
 
+- 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, play and pause; for now only .wav files play. *Still to do:* the playback screen, formats other than .wav, and music with the lid closed.
 - 📝 **Easier to read.** Large text, stronger contrast and fewer animations.
 - 📝 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - 📝 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.
@@ -486,7 +487,6 @@ it will come with the next one. There are no dates here, and the list can change
 - 📝 **A preview before you play.** A short video or a few pictures on the game’s page.
 - 📝 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.
 - 📝 **Floppy in more languages.** On top of French and English, depending on what people ask for.
-- 📝 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.
 
 </details>
 
