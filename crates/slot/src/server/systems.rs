@@ -29,13 +29,19 @@ pub(super) fn asked(req: &Request) -> Option<Platform> {
         .filter(|p| is_managed(*p) || open_to_all(req))
 }
 
+/// How a first picture is sent: the game it is for, and how it is laid on the label.
+const NEW_ART: [&str; 5] = ["new", "rom", "name", "logo", "whole"];
+
 /// Named one by one: what is added to the games of the page stays closed to the other systems.
 fn open_to_all(req: &Request) -> bool {
     let what: Vec<&str> = req.path.iter().skip(3).map(String::as_str).collect();
     match (req.method.as_str(), &what[..]) {
         ("GET" | "HEAD", []) => true,
         ("GET" | "HEAD" | "POST" | "DELETE", [_, "about"]) => true,
-        ("POST", [_, "art"]) => req.query.contains_key("new"),
+        ("POST", [_, "art"]) => {
+            let named = |asked: &String| NEW_ART.contains(&asked.as_str());
+            req.query.contains_key("new") && req.query.keys().all(named)
+        }
         _ => false,
     }
 }
