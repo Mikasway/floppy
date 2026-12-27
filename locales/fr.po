@@ -1986,6 +1986,45 @@ msgstr "Taille réelle"
 msgid "Sunlight"
 msgstr "Plein soleil"
 
+msgid "Collection"
+msgstr "Collection"
+
+msgid "Letter"
+msgstr "Lettre"
+
+msgid "Previous Collection"
+msgstr "Collection précédente"
+
+msgid "Next Collection"
+msgstr "Collection suivante"
+
+msgid "Previous Letter"
+msgstr "Lettre précédente"
+
+msgid "Next Letter"
+msgstr "Lettre suivante"
+
+msgid "Play from Start"
+msgstr "Jouer du début"
+
+msgid "Random Game"
+msgstr "Jeu au hasard"
+
+msgid "Emulator"
+msgstr "Émulateur"
+
+msgid "Cart Studio"
+msgstr "Studio"
+
+msgid "Select Games"
+msgstr "Cocher des jeux"
+
+msgid "In Game: Eject"
+msgstr "En jeu : éjecter"
+
+msgid "In Game: Eject Menu"
+msgstr "En jeu : menu Éjecter"
+
 msgid "Player"
 msgstr "Lecteur"
 

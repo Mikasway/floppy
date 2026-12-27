@@ -1,4 +1,4 @@
-//! The sheet of the buttons over the game's menu: the lines of [`crate::buttons_here`] in words,
+//! The sheet of the buttons over the menu of the game or of the shelf: the lines of [`crate::buttons_here`] in words,
 //! a pair that turns one thing up and down on one row, and the pages they take.
 
 use slot_gfx::TexId;
@@ -19,12 +19,15 @@ pub struct Row {
 }
 
 /// Two that go together, and what they change.
-const PAIRS: [(Action, Action, &str); 5] = [
-    (Action::BrightnessDown, Action::BrightnessUp, "Brightness"),
-    (Action::BlueLightDown, Action::BlueLightUp, "Blue Light"),
-    (Action::PalettePrev, Action::PaletteNext, "Palette"),
-    (Action::ShaderPrev, Action::ShaderNext, "Shader"),
-    (Action::SunlightDown, Action::SunlightUp, "Sunlight"),
+const PAIRS: [(Does, Does, &str); 8] = [
+    (Does::Action(Action::BrightnessDown), Does::Action(Action::BrightnessUp), "Brightness"),
+    (Does::Action(Action::BlueLightDown), Does::Action(Action::BlueLightUp), "Blue Light"),
+    (Does::Action(Action::PalettePrev), Does::Action(Action::PaletteNext), "Palette"),
+    (Does::Action(Action::ShaderPrev), Does::Action(Action::ShaderNext), "Shader"),
+    (Does::Action(Action::SunlightDown), Does::Action(Action::SunlightUp), "Sunlight"),
+    (Does::Action(Action::PreviousShelf), Does::Action(Action::NextShelf), "Shelf"),
+    (Does::Action(Action::PreviousCollection), Does::Action(Action::NextCollection), "Collection"),
+    (Does::PreviousLetter, Does::NextLetter, "Letter"),
 ];
 
 pub fn rows(lines: &[Line], home_console: bool) -> Vec<Row> {
@@ -50,16 +53,24 @@ fn together(a: &Line, b: &Line) -> Option<&'static str> {
     let same = a.press.how == b.press.how && a.press.chord.modifier == b.press.chord.modifier;
     PAIRS
         .iter()
-        .find(|(down, up, _)| same && a.does == Does::Action(*down) && b.does == Does::Action(*up))
+        .find(|(down, up, _)| same && a.does == *down && b.does == *up)
         .map(|(_, _, does)| *does)
 }
 
-/// None for what the shelf alone has.
+/// None for what is on no sheet.
 fn words(does: Does, home_console: bool) -> Option<&'static str> {
     Some(match does {
         Does::LockFastForward | Does::Action(Action::FfToggle) => "Fast Forward Lock",
         Does::Stretch => "Stretch",
         Does::ActualSize => "Actual Size",
+        Does::Play => "Play",
+        Does::PlayFromStart => "Play from Start",
+        Does::DrawGame => "Random Game",
+        Does::PreviousLetter => "Previous Letter",
+        Does::NextLetter => "Next Letter",
+        Does::ChooseCore => "Emulator",
+        Does::LeavePcGame => "In Game: Eject",
+        Does::LeavePspGame => "In Game: Eject Menu",
         Does::Action(action) => match action {
             Action::SaveState => "Save",
             Action::LoadState => "Load",
@@ -86,9 +97,17 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
             Action::Polaroids => "States",
             Action::Eject => "Eject",
             Action::GameMenu => "Link",
+            Action::PreviousShelf => "Previous Shelf",
+            Action::NextShelf => "Next Shelf",
+            Action::PreviousCollection => "Previous Collection",
+            Action::NextCollection => "Next Collection",
+            Action::Favorite => "Favorite",
+            Action::ForgetRecent => "Remove Recent",
+            Action::ForgetRecentHold => "Game Status",
+            Action::SelectTap => "Cart Studio",
+            Action::SelectHold => "Select Games",
             _ => return None,
         },
-        _ => return None,
     })
 }
 

@@ -1985,6 +1985,45 @@ msgstr ""
 msgid "Sunlight"
 msgstr ""
 
+msgid "Collection"
+msgstr ""
+
+msgid "Letter"
+msgstr ""
+
+msgid "Previous Collection"
+msgstr ""
+
+msgid "Next Collection"
+msgstr ""
+
+msgid "Previous Letter"
+msgstr ""
+
+msgid "Next Letter"
+msgstr ""
+
+msgid "Play from Start"
+msgstr ""
+
+msgid "Random Game"
+msgstr ""
+
+msgid "Emulator"
+msgstr ""
+
+msgid "Cart Studio"
+msgstr ""
+
+msgid "Select Games"
+msgstr ""
+
+msgid "In Game: Eject"
+msgstr ""
+
+msgid "In Game: Eject Menu"
+msgstr ""
+
 msgid "Player"
 msgstr ""
 
