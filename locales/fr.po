@@ -1935,6 +1935,18 @@ msgstr "Page trop lourde"
 msgid "This page can't be read"
 msgstr "Page illisible"
 
+msgid "Box"
+msgstr "Boîte"
+
+msgid "Box Help"
+msgstr "Aide de la boîte"
+
+msgid "This picture is too big"
+msgstr "Image trop lourde"
+
+msgid "This picture can't be read"
+msgstr "Image illisible"
+
 msgid "Recently Added"
 msgstr "Ajout récent"
 

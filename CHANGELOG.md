@@ -37,6 +37,7 @@
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
 - Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
 - Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, with the game statuses and play time of another Floppy, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
+- See the box of a game: put pictures of its front, back and spine in `Boxes/<system>/`, named `<game>.front.jpg`, `<game>.back.jpg` and `<game>.spine.jpg`, then pick Box in Settings → System. Each side shows whole, and you can zoom in to read it. It works for every game, PSP and ports included, and the row is only there when the game has a picture. Rename a game from the web page and its box follows; delete it with its saves and its box goes too.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

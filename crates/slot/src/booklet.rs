@@ -12,7 +12,7 @@ use slot_gfx::TexId;
 use slot_ui::{
     booklet_help_face, booklet_legends, decodable, menu_detail_face, plain_file, thumbnail,
     title_face, BookletFaces, NetFace, PageFace, PageWanted, UndoFace, BOOKLET_HELP_TITLE,
-    BOOKLET_SIDE,
+    BOOKLET_SIDE, BOX_HELP_TITLE,
 };
 
 use crate::app::App;
@@ -36,10 +36,13 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    pub fn words(self) -> &'static str {
-        match self {
-            Trouble::TooBig => "This page is too big",
-            Trouble::Damaged => "This page can't be read",
+    /// Said of a page, or of a side of a box.
+    pub fn words(self, of_box: bool) -> &'static str {
+        match (self, of_box) {
+            (Trouble::TooBig, false) => "This page is too big",
+            (Trouble::Damaged, false) => "This page can't be read",
+            (Trouble::TooBig, true) => "This picture is too big",
+            (Trouble::Damaged, true) => "This picture can't be read",
         }
     }
 }
@@ -293,13 +296,13 @@ impl BookletSync {
             }
             return;
         };
-        let (wants, count) = (booklet.wants(canvas), booklet.count_text());
+        let (wants, count, of_box) = (booklet.wants(canvas), booklet.count_text(), booklet.is_box());
         // Opened again since the last frame, it has none of what the one before was given.
         let anew = booklet.face() == PageFace::Coming && !self.waiting;
         let page = pages[wants.page].clone();
         let next = pages.get(wants.page + 1).cloned();
         if self.reader.is_none() || anew {
-            app.set_booklet_faces(self.faces(pictures));
+            app.set_booklet_faces(self.faces(of_box, pictures));
             self.count.clear();
         }
         let reader = self.reader.get_or_insert_with(Reader::spawn);
@@ -324,13 +327,13 @@ impl BookletSync {
                 PageFace::Picture((id, w, h))
             }
             Err(trouble) => {
-                PageFace::Said(self.put(pictures, 1, &menu_detail_face(trouble.words())))
+                PageFace::Said(self.put(pictures, 1, &menu_detail_face(trouble.words(of_box))))
             }
         });
     }
 
     /// Made anew for each booklet: the style and the language may have changed since.
-    fn faces(&mut self, pictures: &mut impl Pictures) -> BookletFaces {
+    fn faces(&mut self, of_box: bool, pictures: &mut impl Pictures) -> BookletFaces {
         let mut legend = |at: usize, face: &UndoFace| {
             let (id, w, _) = self.put(pictures, at, face);
             (id, w)
@@ -342,7 +345,8 @@ impl BookletSync {
         ];
         let (key, word) = slot_ui::GUIDE_HELP_HINT;
         let help_back = legend(6, &slot_ui::album_legend_face(key, word, false));
-        let (help_title, _) = legend(7, &title_face(BOOKLET_HELP_TITLE));
+        let title = if of_box { BOX_HELP_TITLE } else { BOOKLET_HELP_TITLE };
+        let (help_title, _) = legend(7, &title_face(title));
         BookletFaces {
             legends,
             help: self.put(pictures, 8, &booklet_help_face()),
