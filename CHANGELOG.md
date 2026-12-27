@@ -46,6 +46,8 @@
 - In the normal style, a name too long for its row in a list now ends after a whole letter with three dots, as it does in the pixel style. It was cut through a letter, or lost its last words without a sign.
 - Show a shelf as a list: Settings → Shelf → Shelf View, on the shelf you are on. Each shelf keeps its own view. In the list, Up and Down change game, Left and Right jump to the next letter, and every game shows its name. The Music shelf stays as it is.
 
+- Settings → Shelf → Accessibility offers Larger Text for the settings menu. Rows stay readable when the available width limits the enlargement.
+
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
 - Carts with no label art now get their title handwritten on the plastic in black or white marker.

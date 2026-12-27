@@ -97,6 +97,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Shelf View",
             "Recents",
             "Game Titles",
+            "Accessibility",
             "Kid Mode",
             "Kid Shelf"
         ]
@@ -288,6 +289,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::More,
             QuickRow::CheckGames,
             QuickRow::Notes,
+            QuickRow::Accessibility,
             QuickRow::KeptCopies,
             QuickRow::GameNotes,
             QuickRow::Booklet,
@@ -300,6 +302,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
         &QuickRow::SCREEN_GENERAL[..],
         &QuickRow::GAME[..],
         &QuickRow::GENERAL[..],
+        &QuickRow::ACCESSIBILITY[..],
         &QuickRow::SYSTEM[..],
         &QuickRow::NETWORK[..],
         &QuickRow::ROMM[..],

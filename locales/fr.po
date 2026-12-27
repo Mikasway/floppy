@@ -39,6 +39,12 @@ msgstr "Trier par"
 msgid "Shelf View"
 msgstr "Vue"
 
+msgid "Accessibility"
+msgstr "Accessibilité"
+
+msgid "Larger Text"
+msgstr "Texte agrandi"
+
 msgid "Cartridges"
 msgstr "Cartouches"
 

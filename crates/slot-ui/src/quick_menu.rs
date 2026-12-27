@@ -200,6 +200,8 @@ pub enum QuickRow {
     SortBy,
     /// How the shelf behind the menu is shown.
     ShelfView,
+    Accessibility,
+    LargeText,
     KeptCopies,
     /// [`QuickRow::Notes`] of the game in front, on the shelf.
     GameNotes,
@@ -210,7 +212,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 188 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 190 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -397,6 +399,8 @@ impl QuickRow {
         QuickRow::Notes,
         QuickRow::SortBy,
         QuickRow::ShelfView,
+        QuickRow::Accessibility,
+        QuickRow::LargeText,
         QuickRow::KeptCopies,
         QuickRow::GameNotes,
         QuickRow::Booklet,
@@ -414,7 +418,7 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 12] = [
+    pub const GENERAL: [QuickRow; 13] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
@@ -425,9 +429,12 @@ impl QuickRow {
         QuickRow::ShelfView,
         QuickRow::Recents,
         QuickRow::ShowTitles,
+        QuickRow::Accessibility,
         QuickRow::KidMode,
         QuickRow::KidShelf,
     ];
+
+    pub const ACCESSIBILITY: [QuickRow; 1] = [QuickRow::LargeText];
 
     pub const SYSTEM: [QuickRow; 13] = [
         QuickRow::Wifi,
@@ -775,8 +782,10 @@ impl QuickRow {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
+            QuickRow::LargeText => &QuickRow::ACCESSIBILITY,
             QuickRow::Wifi
             | QuickRow::DateTime
             | QuickRow::LidOff
@@ -870,6 +879,7 @@ impl QuickRow {
             QuickRow::GameUp => Some(QuickRow::ControlsInGame),
             QuickRow::ScSave => Some(QuickRow::Shortcuts),
             QuickRow::Theme => Some(QuickRow::General),
+            QuickRow::LargeText => Some(QuickRow::Accessibility),
             QuickRow::Wifi => Some(QuickRow::System),
             QuickRow::Server => Some(QuickRow::Network),
             QuickRow::RommProtocol => Some(QuickRow::Romm),
@@ -922,6 +932,7 @@ impl QuickRow {
             QuickRow::PlayControls => Some(QuickRow::CONTROLS[0]),
             QuickRow::Shortcuts => Some(QuickRow::SHORTCUTS[0]),
             QuickRow::General => Some(QuickRow::GENERAL[0]),
+            QuickRow::Accessibility => Some(QuickRow::LargeText),
             QuickRow::System => Some(QuickRow::SYSTEM[0]),
             QuickRow::Network => Some(QuickRow::NETWORK[0]),
             QuickRow::Romm => Some(QuickRow::ROMM[0]),
@@ -988,6 +999,8 @@ impl QuickRow {
             QuickRow::SortBy => "Sort By",
             QuickRow::ShelfView => "Shelf View",
             QuickRow::ShowTitles => "Game Titles",
+            QuickRow::Accessibility => "Accessibility",
+            QuickRow::LargeText => "Larger Text",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
             QuickRow::Disc => "Disc",
@@ -1194,6 +1207,7 @@ impl QuickRow {
                 | QuickRow::KeptCopies
                 | QuickRow::CheckGames
                 | QuickRow::General
+                | QuickRow::Accessibility
                 | QuickRow::System
                 | QuickRow::Controls
                 | QuickRow::ControlsShelf
@@ -2338,10 +2352,20 @@ pub struct QuickMenu<'a> {
 
 impl QuickMenu<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        self.draw_with_large_text(false, out);
+    }
+
+    pub fn draw_with_large_text(&self, large_text: bool, out: &mut Vec<Draw>) {
+        let pitch = if large_text { 64.0 } else { QUICK_PITCH };
+        let row_top = |row| quick_row_top_with_pitch(self.canvas, row, self.row, self.hidden, pitch);
         match (self.over_game, self.row.page() == QuickRow::PLAY_SCREEN) {
             (false, _) => draw_menu_ground(self.canvas, self.ground, out),
             (true, panel) => {
                 let y = match panel {
+                    true if large_text => {
+                        let (start, _) = quick_window_with_pitch(self.canvas, self.row, self.hidden, pitch);
+                        row_top(self.row.shown(self.hidden)[start]) - PANEL_GAP
+                    }
                     true => quick_row_top(self.canvas, self.row.page()[0], self.hidden) - PANEL_GAP,
                     false => 0.0,
                 };
@@ -2360,33 +2384,48 @@ impl QuickMenu<'_> {
         };
         if self.row.page() == QuickRow::LANGUAGE_SETUP {
             let (tex, w, h) = faces.language_heading;
-            let top = quick_row_top(self.canvas, self.row.page()[0], self.hidden) - QUICK_PITCH;
+            let top = row_top(self.row.page()[0]) - pitch;
             push(out, tex, self.canvas.centred(w as f32), top, w, h);
         }
         let pad = MENU_PAD as f32;
         let shown = self.row.shown(self.hidden);
         let (left, right) = self.columns(faces, &shown);
         let room = right - left - QUICK_VALUE_GAP;
-        let (start, len) = quick_window(self.canvas, self.row, self.hidden);
+        let (start, len) = quick_window_with_pitch(self.canvas, self.row, self.hidden, pitch);
         for row in shown.into_iter().skip(start).take(len) {
-            let y = quick_row_top_at(self.canvas, row, self.row, self.hidden) + TYPE_DROP;
+            let y = row_top(row) + TYPE_DROP;
             let lit = row == self.row;
             let hollow = self.off.iter().find(|(r, _)| *r == row).map(|&(_, face)| face);
             let label = hollow.or(faces.labels.get(row.index()).map(|l| l[lit as usize]));
-            let label_w = label.map_or(0.0, |(_, w, _)| w as f32 - 2.0 * pad);
+            let value = self.value(faces, row, lit);
+            let ink = |face: Option<(TexId, u32, u32)>| {
+                face.map_or(0.0, |(_, w, _)| (w as f32 - 2.0 * pad).max(0.0))
+            };
+            let available = if value.is_some() { room } else { right - left };
+            let scale = if text::pixel() { 1.5 } else { 1.25 };
+            let max_h = label.into_iter().chain(value).map(|(_, _, h)| h).max().unwrap_or(0);
+            let scale = if large_text
+                && (ink(label) + ink(value)) * scale <= available
+                && max_h as f32 * scale <= pitch - TYPE_DROP
+            {
+                scale
+            } else {
+                1.0
+            };
+            let label_w = ink(label) * scale;
             let mut label_room = f32::INFINITY;
-            if let Some((tex, w, h)) = self.value(faces, row, lit) {
+            if let Some((tex, w, h)) = value {
                 let ink = w as f32 - 2.0 * pad;
-                let s = match text::pixel() {
-                    true => 1.0,
-                    false => ((room - label_w) / ink).clamp(VALUE_MIN_SCALE, 1.0),
+                let s = match (scale > 1.0, text::pixel()) {
+                    (true, _) | (_, true) => scale,
+                    (false, false) => ((room - label_w) / ink).clamp(VALUE_MIN_SCALE, 1.0),
                 };
                 // A value longer than its smallest size allows ends where the label's least
                 // room starts.
                 let shown = (ink * s).min(room - LABEL_MIN_W);
                 label_room = room - shown;
                 let (sw, sh) = (w as f32 * s, h as f32 * s);
-                let y = (y + (h as f32 - sh) / 2.0).round();
+                let y = if scale > 1.0 { y } else { (y + (h as f32 - sh) / 2.0).round() };
                 match shown < ink * s {
                     true => out.push(Draw::Part {
                         x: (right - shown - pad * s).round(),
@@ -2416,6 +2455,15 @@ impl QuickMenu<'_> {
                 crate::list_parts::draw_fitted_label(
                     out, (tex, w, h), cuts, left, y, label_room, lit,
                 );
+            } else if scale > 1.0 {
+                out.push(Draw::Tex {
+                    x: (left - pad * scale).round(),
+                    y,
+                    w: w as f32 * scale,
+                    h: h as f32 * scale,
+                    tex,
+                    alpha: 1.0,
+                });
             } else {
                 push(out, tex, left - pad, y, w, h);
             }
@@ -2425,7 +2473,7 @@ impl QuickMenu<'_> {
                 push(out, tex, px, y - POINTER_BLEED as f32, pw, ph);
             }
         }
-        if let Some(bar) = quick_scroll(self.canvas, self.row, self.hidden) {
+        if let Some(bar) = quick_scroll_with_pitch(self.canvas, self.row, self.hidden, pitch) {
             let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
             let ink = DIM_INK.map(|c| f32::from(c) / 255.0);
             out.push(Draw::Rect {
@@ -2612,8 +2660,13 @@ fn visible(canvas: Canvas, page: &[QuickRow]) -> usize {
 }
 
 pub fn quick_window(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow]) -> (usize, usize) {
+    quick_window_with_pitch(canvas, selected, hidden, QUICK_PITCH)
+}
+
+fn quick_window_with_pitch(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> (usize, usize) {
     let count = selected.shown(hidden).len();
-    let fits = visible(canvas, selected.page());
+    let standard = visible(canvas, selected.page());
+    let fits = if pitch == QUICK_PITCH { standard } else { (standard as f32 * QUICK_PITCH / pitch) as usize }.max(1);
     if count <= fits {
         return (0, count);
     }
@@ -2627,13 +2680,17 @@ pub fn quick_scroll(
     selected: QuickRow,
     hidden: &[QuickRow],
 ) -> Option<QuickScroll> {
+    quick_scroll_with_pitch(canvas, selected, hidden, QUICK_PITCH)
+}
+
+fn quick_scroll_with_pitch(canvas: Canvas, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> Option<QuickScroll> {
     let shown = selected.shown(hidden);
-    let (start, len) = quick_window(canvas, selected, hidden);
+    let (start, len) = quick_window_with_pitch(canvas, selected, hidden, pitch);
     if len >= shown.len() {
         return None;
     }
-    let y = quick_row_top_at(canvas, shown[start], selected, hidden);
-    let h = QUICK_PITCH * len as f32;
+    let y = quick_row_top_with_pitch(canvas, shown[start], selected, hidden, pitch);
+    let h = pitch * len as f32;
     let thumb_h = h / shown.len() as f32;
     let along = selected.position(hidden) as f32 / (shown.len() - 1) as f32;
     Some(QuickScroll {
@@ -2650,17 +2707,21 @@ pub fn quick_row_top_at(
     selected: QuickRow,
     hidden: &[QuickRow],
 ) -> f32 {
-    let (start, len) = quick_window(canvas, selected, hidden);
+    quick_row_top_with_pitch(canvas, row, selected, hidden, QUICK_PITCH)
+}
+
+fn quick_row_top_with_pitch(canvas: Canvas, row: QuickRow, selected: QuickRow, hidden: &[QuickRow], pitch: f32) -> f32 {
+    let (start, len) = quick_window_with_pitch(canvas, selected, hidden, pitch);
     let held = match row.page() == QuickRow::WIFI {
         true => QuickRow::WIFI.len(),
         false => len,
     };
-    let rows = QUICK_PITCH * held as f32;
+    let rows = pitch * held as f32;
     let top = match row.page() == QuickRow::PLAY_SCREEN {
         true => canvas.h - MOUTH_H - PANEL_GAP - rows,
         false => (legend_y(canvas) - rows) / 2.0,
     };
-    top + QUICK_PITCH * (row.position(hidden) as f32 - start as f32)
+    top + pitch * (row.position(hidden) as f32 - start as f32)
 }
 
 pub fn quick_row_top(canvas: Canvas, row: QuickRow, hidden: &[QuickRow]) -> f32 {
