@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 27 December 2026**
 
-✅ **14 done**, in the next version · 🔨 **9 in progress** · 📝 **52 to come**
+✅ **15 done**, in the next version · 🔨 **8 in progress** · 📝 **52 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 4 · 🔨 2 · 📝 1</summary>
@@ -408,13 +408,13 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The shelf and your games</b> · ✅ 3 · 🔨 2 · 📝 4</summary>
+<summary><b>The shelf and your games</b> · ✅ 4 · 🔨 1 · 📝 4</summary>
 
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
+- ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Sort games by status.** To Try, Playing and On Hold, on top of Finished.<br>*Already there:* every game can get a status, from the shelf or while playing, and each status has its own shelf. *Still to do:* taking the statuses along in the moving bag.
 - 📝 **Make your own collections.** Mix games from several consoles, choose their order and a cover.
 - 📝 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
