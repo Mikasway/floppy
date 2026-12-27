@@ -49,9 +49,10 @@ pub fn button_sheet_faces(rows: &[SheetRow], canvas: Canvas) -> Vec<UndoFace> {
             let mut rgba = vec![0u8; (w * h * 4) as usize];
             for (i, (art, label)) in page.iter().enumerate() {
                 let top = i as u32 * SHEET_PITCH;
-                blit(&mut rgba, w, &art.rgba, art.w, art.h, art.w.max(column) - art.w, top);
                 let label_y = top + (SHEET_PITCH - label.h) / 2;
                 blit(&mut rgba, w, &label.rgba, label.w, label.h, label_x(art), label_y);
+                // Last: the clear margin of the words is over the end of the buttons.
+                blit(&mut rgba, w, &art.rgba, art.w, art.h, art.w.max(column) - art.w, top);
             }
             UndoFace { rgba, w, h }
         })
@@ -104,4 +105,32 @@ fn named(name: &str) -> UndoFace {
         "MENU" => ButtonLegend::Menu,
         other => unreachable!("no button is named {other}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The clear margin of the words is wider than the gap: it must not wipe the last button.
+    #[test]
+    fn the_buttons_are_whole_beside_their_words() {
+        let row = |first, key, how| SheetRow { first, keys: vec![key], how, does: "Save" };
+        let rows = [
+            row(Some("SELECT"), "R1", None),
+            row(None, "R2", Some("Held")),
+            row(None, "MENU", Some("Twice")),
+        ];
+        let pages = button_sheet_faces(&rows, Canvas::of((640, 480)));
+        let arts = rows.each_ref().map(buttons);
+        let column = arts.iter().map(|a| a.w).max().unwrap();
+        for (i, art) in arts.iter().enumerate() {
+            for y in 0..SHEET_PITCH {
+                let at = ((i as u32 * SHEET_PITCH + y) * pages[0].w + column - art.w) as usize * 4;
+                let len = art.w as usize * 4;
+                let from = y as usize * len;
+                let same = pages[0].rgba[at..at + len] == art.rgba[from..from + len];
+                assert!(same, "row {i}, line {y}: the buttons are cut");
+            }
+        }
+    }
 }

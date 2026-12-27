@@ -148,6 +148,24 @@ fn a_child_has_no_menu_to_open_it_from() {
     }
 }
 
+/// Linked, the menu opens the sheet too, with nothing on it that slot would refuse.
+#[test]
+fn a_linked_game_has_a_sheet_without_what_is_refused() {
+    let (_d, mut a) = playing(Platform::Gba);
+    a.apply(Action::SaveState);
+    wait(&mut a, 500);
+    let words = |a: &App| a.button_rows().iter().map(|r| r.does).collect::<Vec<_>>();
+    let refused = ["Load", "States", "Rewind", "Fast Forward", "Fast Forward Lock"];
+    assert!(refused.iter().all(|w| words(&a).contains(w)), "setup: {:?}", words(&a));
+    a.begin_link(0);
+    press(&mut a, Btn::Menu);
+    press(&mut a, Btn::Start);
+    assert_eq!(a.button_sheet(), Some(0));
+    let linked = words(&a);
+    assert!(refused.iter().all(|w| !linked.contains(w)), "{linked:?}");
+    assert!(linked.contains(&"Save") && linked.contains(&"Link"), "{linked:?}");
+}
+
 fn said(rows: &[Row]) -> Vec<Line> {
     rows.iter().flat_map(|r| r.lines.clone()).collect()
 }

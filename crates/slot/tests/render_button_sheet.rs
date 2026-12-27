@@ -12,10 +12,11 @@ mod raster;
 use std::time::Duration;
 
 use common::{app_playing_in, panel_with_battery, tmp_root_with_carts};
-use picture::{dress, save_png, up};
+use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
 use slot::buttons_sheet::{SheetSync, TITLE};
+use slot::screen::Screen;
 use slot_gfx::{Draw, OUT_H};
 use slot_input::{Action, Btn};
 use slot_store::{
@@ -34,6 +35,9 @@ struct Look {
     lang: Lang,
     pixel: bool,
     w: u32,
+    h: u32,
+    /// The game above, the menu below.
+    two: bool,
 }
 
 /// Left and right of what a face shows.
@@ -70,7 +74,7 @@ struct Console {
 }
 
 fn playing(look: Look, platform: Platform, keys: ShortcutKeys) -> Console {
-    let Look { lang, pixel, w } = look;
+    let Look { lang, pixel, w, h, two } = look;
     let d = tmp_root_with_carts(&[]);
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let rom = d.path().join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
@@ -93,11 +97,12 @@ fn playing(look: Look, platform: Platform, keys: ShortcutKeys) -> Console {
     a.set_palette_live(platform == Platform::Gb);
     a.set_game_ready(true);
     a.set_power(panel_with_battery(d.path(), Duration::from_secs(300), 1, 76).0);
-    a.set_panel((w, OUT_H));
+    a.set_two_panels(two);
+    a.set_panel((w, h));
     set_lang(lang);
     set_pixel(pixel);
     let mut r = Raster::new();
-    dress(&mut a, &mut r, (w, OUT_H), pixel);
+    dress(&mut a, &mut r, (w, h), pixel);
     let carts = slot_store::scan(d.path()).unwrap();
     let carts = carts.iter().map(|c| {
         let f = cart_face(c);
@@ -139,7 +144,8 @@ impl Console {
         }
         self.sync.sync(&mut self.a, &mut self.r);
         let mut out = Vec::new();
-        self.a.draw(&mut out);
+        let screen = if self.look.two { Screen::Bottom } else { Screen::Top };
+        self.a.draw_screen(screen, &mut out);
         out
     }
 
@@ -148,7 +154,12 @@ impl Console {
         if std::env::var_os("SCRATCH_PNG_DIR").is_none() {
             return;
         }
-        let Look { lang, pixel, w } = self.look;
+        let Look { lang, pixel, w, h, two } = self.look;
+        let style = if pixel { "pixel" } else { "normal" };
+        let name = format!("{style}-{lang:?}-{w}-{name}").to_lowercase();
+        if two {
+            return save_png(&shoot(&mut self.r, out, (w, h)), (w, h), &name);
+        }
         let whole = [0.0, 0.0, w as f32, OUT_H as f32];
         self.r.fill([0.0, 0.0, 720.0, OUT_H as f32], |_, _| [0.0, 0.0, 0.0, 1.0]);
         for d in out {
@@ -160,8 +171,7 @@ impl Console {
         let px = self.r.rgba8();
         let px: Vec<u8> =
             px.chunks(720 * 4).flat_map(|row| row[..w as usize * 4].to_vec()).collect();
-        let style = if pixel { "pixel" } else { "normal" };
-        save_png(&px, (w, OUT_H), &format!("{style}-{lang:?}-{w}-{name}").to_lowercase());
+        save_png(&px, (w, h), &name);
     }
 }
 
@@ -257,7 +267,7 @@ fn in_look(lang: Lang, pixel: bool) {
     std::env::remove_var("SLOT_LANG");
     let shot = std::env::var_os("SCRATCH_PNG_DIR").is_some();
     for w in [640, 720] {
-        let look = Look { lang, pixel, w };
+        let look = Look { lang, pixel, w, h: OUT_H, two: false };
         for platform in Platform::ALL.into_iter().filter(|p| *p != Platform::Port) {
             // The pictures: a Game Boy, whose sheet is the longest, and the PlayStation.
             if shot && !matches!(platform, Platform::Gb | Platform::Ps1) {
@@ -280,6 +290,12 @@ fn in_look(lang: Lang, pixel: bool) {
             keys
         });
         every_page(&mut playing(look, Platform::Gba, few), "une-page", LEGEND_MARGIN);
+    }
+    #[cfg(feature = "nds")]
+    for platform in [Platform::Nds, Platform::Gb] {
+        let look = Look { lang, pixel, w: 1024, h: 768, two: true };
+        let mut c = playing(look, platform, ShortcutKeys::default());
+        every_page(&mut c, &format!("{platform:?}-deux-ecrans"), LEGEND_MARGIN);
     }
 }
 
