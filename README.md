@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 27 December 2026**
 
-✅ **15 done**, in the next version · 🔨 **9 in progress** · 📝 **51 to come**
+✅ **15 done**, in the next version · 🔨 **10 in progress** · 📝 **50 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 4 · 🔨 2 · 📝 1</summary>
@@ -423,14 +423,14 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Between consoles, computer and phone</b> · ✅ 2 · 🔨 1 · 📝 3</summary>
+<summary><b>Between consoles, computer and phone</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Your progress on your RomM server.** Games come from your server, and your saves are kept there: they leave after you play and come back on your other consoles.
 - ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
 - 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites and finished games. *Still to do:* notes, statuses and collections.
+- 🔨 **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.<br>*Already there:* the console can already keep a short description of a game and take a picture only for a game that has none; the web page does not use it yet. *Still to do:* every system, then the import page.
 - 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
 - 📝 **Manage your games from your phone.** Rate, sort and move several games at once from the web page.
-- 📝 **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
 
 </details>
 

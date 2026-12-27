@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 27 décembre 2026**
 
-✅ **15 faits**, dans la prochaine version · 🔨 **9 en cours** · 📝 **51 à venir**
+✅ **15 faits**, dans la prochaine version · 🔨 **10 en cours** · 📝 **50 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 4 · 🔨 2 · 📝 1</summary>
@@ -428,14 +428,14 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 2 · 🔨 1 · 📝 3</summary>
+<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Tes parties sur ton serveur RomM.** Les jeux arrivent de ton serveur, et tes sauvegardes y sont gardées : elles partent après la partie et reviennent sur tes autres consoles.
 - ✅ **Reprendre un envoi coupé.** Un envoi depuis la page web repart là où il s’était arrêté, et la place libre est affichée.
 - 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris et les jeux terminés. *Reste :* les notes, les statuts et les collections.
+- 🔨 **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.<br>*Déjà là :* la console sait déjà garder une courte description d’un jeu et ne prendre une image que pour un jeu qui n’en a pas ; la page web ne s’en sert pas encore. *Reste :* toutes les consoles, puis la page d’import.
 - 📝 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.
 - 📝 **Gérer tes jeux depuis le téléphone.** Noter, ranger et déplacer plusieurs jeux à la fois depuis la page web.
-- 📝 **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
 
 </details>
 
