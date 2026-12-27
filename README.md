@@ -428,7 +428,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Your progress on your RomM server.** Games come from your server, and your saves are kept there: they leave after you play and come back on your other consoles.
 - ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
 - 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites and finished games. *Still to do:* notes, statuses and collections.
-- 🔨 **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.<br>*Already there:* the console can already keep a short description of a game and take a picture only for a game that has none, on every system; the web page does not use it yet. *Still to do:* the import page.
+- 🔨 **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.<br>*Already there:* on the web page, choose the folder you prepared for another frontend, see what each game would get, and the games with no picture or no description receive theirs; nothing already on the console changes; a game’s page shows its description. *Still to do:* read the description on the console.
 - 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
 - 📝 **Manage your games from your phone.** Rate, sort and move several games at once from the web page.
 
