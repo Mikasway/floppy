@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slot_gfx::{Canvas, GameLayout, Sizing, OUT_H, OUT_W, WHOLE_TEXTURE};
-use slot_input::{Action, Btn, RawEvent, MENU_DOUBLE_TAP_MS, MUTE_CHORD_MS};
+use slot_input::{
+    Action, Btn, Chord, Contexts, Entry, Mod, RawEvent, MENU_DOUBLE_TAP_MS, MUTE_CHORD_MS,
+};
 use slot_power::{Battery, Charge, LedState, LidPolicy, Power, RepairResult};
 use slot_retro::LinkChannel;
 use slot_store::{
@@ -38,6 +40,7 @@ use crate::fetch_art::{
 use crate::habit_line::{habit_line, Habit};
 use crate::held_saves::{HeldSaves, Job, Resume};
 use crate::last_copy::{LastCopy, Stop};
+use crate::buttons_here::{buttons_here, Here, InGame, Line, OnShelf};
 use crate::held_states::{Evicted, Kept, QuickState};
 use crate::save_backup::daily::DayCopy;
 use crate::save_choice::settle::Pick;
@@ -2169,20 +2172,20 @@ impl App {
     }
 
     fn flip_stack(&mut self, by: i32) {
+        if let Some(to) = self.next_in_stack(by) {
+            self.land_on(to);
+            self.note_shelf();
+        }
+    }
+
+    fn next_in_stack(&self, by: i32) -> Option<usize> {
         let stack = match self.shelves[self.shelf_at].0 {
             Rack::Of(Platform::Gba | Platform::Gbav) => self.video_stack(),
-            _ if self.state.shelf_mode != ShelfMode::All => return,
+            _ if self.state.shelf_mode != ShelfMode::All => return None,
             _ => self.stack(),
         };
-        let Some(pos) = stack.iter().position(|&at| at == self.shelf_at) else {
-            return;
-        };
-        if stack.len() < 2 {
-            return;
-        }
-        let to = stack[(pos as i32 + by).rem_euclid(stack.len() as i32) as usize];
-        self.land_on(to);
-        self.note_shelf();
+        let pos = stack.iter().position(|&at| at == self.shelf_at)?;
+        (stack.len() > 1).then(|| stack[(pos as i32 + by).rem_euclid(stack.len() as i32) as usize])
     }
 
     fn fallback_shelf(&self) -> usize {
@@ -2882,14 +2885,18 @@ impl App {
 
     /// The rows in their place that cannot be used right now ([`crate::in_game_rows`]).
     pub fn in_game_off(&self) -> Vec<QuickRow> {
-        crate::in_game_rows::off(&crate::in_game_rows::Can {
+        crate::in_game_rows::off(&self.can())
+    }
+
+    fn can(&self) -> crate::in_game_rows::Can {
+        crate::in_game_rows::Can {
             save: self.snapshot.as_ref().is_some_and(|s| s.resume_trusted()),
             load: self.has_saves,
             states: self.has_states,
             guide: self.has_guide,
             cheats: self.has_cheats,
             linked: self.link_active(),
-        })
+        }
     }
 
     /// The rows the cursor never stops on: the hidden ones and those that are off.
@@ -5263,6 +5270,95 @@ impl App {
             );
         }
         crate::input::Table::new(&self.controls, &self.shortcuts, &self.carousel)
+    }
+
+    /// The buttons as they are set and in use now: what the gestures go by, and what
+    /// [`Self::buttons_here`] tells.
+    pub fn button_entries(&self) -> Vec<Entry> {
+        let mut entries = self.binding_table().entries();
+        if self.restart_chord() {
+            entries.insert(
+                0,
+                Entry {
+                    chord: Chord {
+                        modifier: Some(Mod::Select),
+                        button: Btn::Start,
+                    },
+                    action: Action::Restart,
+                    contexts: Contexts::ALL,
+                },
+            );
+        }
+        if self.repair_offered() {
+            let chord = Chord {
+                modifier: Some(Mod::Select),
+                button: Btn::Start,
+            };
+            entries.insert(
+                0,
+                Entry {
+                    chord,
+                    action: Action::RepairCard,
+                    contexts: Contexts::ALL,
+                },
+            );
+        }
+        if self.console_triggers() {
+            // The PlayStation has L2 and R2 of its own: plain presses go to the game instead of
+            // rewinding or fast-forwarding. Chords with SELECT or MENU still reach slot.
+            entries.retain(|e| {
+                e.chord.modifier.is_some() || !matches!(e.chord.button, Btn::L2 | Btn::R2)
+            });
+            // The palette has nothing to do on a PlayStation: its SELECT + R2 latches fast forward
+            // instead, as R2 alone is the game's.
+            for e in entries.iter_mut() {
+                if e.action == Action::PaletteNext {
+                    e.action = Action::FfToggle;
+                }
+            }
+        }
+        entries
+    }
+
+    /// What the buttons do in the game, or on the shelf, that is under the menu.
+    pub fn buttons_here(&self) -> Vec<Line> {
+        let here = match self.phase {
+            Phase::Playing { .. } => Here::Game(self.in_game_buttons()),
+            Phase::Shelf | Phase::QuickMenu { .. } => Here::Shelf(self.on_shelf_buttons()),
+            _ => return Vec::new(),
+        };
+        let kid = self.kid_locked().then_some(self.state.kid_mode);
+        buttons_here(&self.button_entries(), &here, kid)
+    }
+
+    fn in_game_buttons(&self) -> InGame {
+        let platform = self.playing_platform();
+        InGame {
+            platform,
+            can: self.can(),
+            rewind: self.may_rewind() && self.records_rewind(),
+            fast_forward: self.may_fast_forward(),
+            palette: self.palette_live,
+            // On a home console it changes the shape of the picture.
+            colour: platform.is_console()
+                || crate::core::colour_option(self.core, platform, true).is_some(),
+            sunlight: self.sunlight().is_some(),
+            link_menu: self.link_active() || self.no_link().is_none(),
+            shoulders: self.taken_buttons(),
+        }
+    }
+
+    fn on_shelf_buttons(&self) -> OnShelf {
+        OnShelf {
+            game: self.selected_cart().map(|c| c.platform),
+            several: self.shelf().carts.len() > 1,
+            other_shelf: self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
+            other_collection: self.next_in_stack(1).is_some(),
+            recents: self.shelf_at == RECENTS_AT,
+            auto: self.on_auto(),
+            resume_insert: self.state.resume_insert,
+            draws: !self.b_has_an_action(),
+        }
     }
 
     pub fn input_context(&self) -> slot_input::Context {
@@ -12601,58 +12697,49 @@ impl App {
         if self.link_active() {
             return self.refuse();
         }
+        if let Some(why) = self.no_link() {
+            self.hud.toast(why, self.now());
+            return;
+        }
+        self.link_hardware = match self.seated() {
+            Some(stem) if self.core != Core::Mgba => self.link_mode(stem).0,
+            _ => LinkKind::Cable,
+        };
+        self.radio_down();
+        self.radio.ask(RadioJob::Warm);
+        self.learn_game();
+        self.game_menu = Some(GameMenu::Pick(self.last_role));
+    }
+
+    /// Why the game in the slot cannot be linked, if it cannot.
+    fn no_link(&self) -> Option<Toast> {
         // Two versions of a game would take each other for the same one.
         if self.seated_cart().is_some_and(crate::patch::shelf::is_patched) {
-            self.hud.toast(Toast::NoLink, self.now());
-            return;
+            return Some(Toast::NoLink);
         }
         if !self.has_wifi_hardware() {
-            self.hud.toast(Toast::NoWifi, self.now());
-            return;
+            return Some(Toast::NoWifi);
         }
         if self.core == Core::Gambatte {
-            self.hud.toast(Toast::NeedsMgba, self.now());
-            return;
+            return Some(Toast::NeedsMgba);
         }
         if self.core == Core::Mgba {
             let wireless = self
                 .seated()
                 .is_some_and(|stem| self.link_mode(stem).0 == LinkKind::Wireless);
-            if wireless {
-                self.hud.toast(Toast::NeedsGpsp, self.now());
-                return;
-            }
-            self.link_hardware = LinkKind::Cable;
-            self.radio_down();
-            self.radio.ask(RadioJob::Warm);
-            self.learn_game();
-            self.game_menu = Some(GameMenu::Pick(self.last_role));
-            return;
+            return wireless.then_some(Toast::NeedsGpsp);
         }
         if self.platform != Platform::Gba {
-            self.hud.toast(Toast::NoLink, self.now());
-            return;
+            return Some(Toast::NoLink);
         }
         let carried = self
             .seated()
             .and_then(|stem| self.auto_link(stem))
             .is_some_and(|(cart, _)| link_carried(&cart.code, &cart.title));
         if !carried {
-            self.hud.toast(Toast::NoLink, self.now());
-            return;
+            return Some(Toast::NoLink);
         }
-        if self.core != Core::Gpsp {
-            self.hud.toast(Toast::NeedsGpsp, self.now());
-            return;
-        }
-        let hardware = self
-            .seated()
-            .map_or(LinkKind::Cable, |stem| self.link_mode(stem).0);
-        self.link_hardware = hardware;
-        self.radio_down();
-        self.radio.ask(RadioJob::Warm);
-        self.learn_game();
-        self.game_menu = Some(GameMenu::Pick(self.last_role));
+        (self.core != Core::Gpsp).then_some(Toast::NeedsGpsp)
     }
 
     fn game_menu_shortcut(&mut self) {
@@ -12901,11 +12988,8 @@ impl App {
         self.wifi_probe = Some((wlan0, 0));
     }
 
-    fn has_wifi_hardware(&mut self) -> bool {
-        if self.wifi_probe.as_ref().is_some_and(|(p, _)| p.exists()) {
-            self.wifi_probe = None;
-        }
-        self.wifi_probe.is_none()
+    fn has_wifi_hardware(&self) -> bool {
+        self.wifi_probe.as_ref().is_none_or(|(p, _)| p.exists())
     }
 
     fn probe_wifi(&mut self) {
