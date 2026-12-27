@@ -8,15 +8,17 @@ pub enum ShelfView {
     #[default]
     Carts,
     List,
+    Grid,
 }
 
 impl ShelfView {
-    pub const ALL: [ShelfView; 2] = [ShelfView::Carts, ShelfView::List];
+    pub const ALL: [ShelfView; 3] = [ShelfView::Carts, ShelfView::List, ShelfView::Grid];
 
     pub fn key(self) -> &'static str {
         match self {
             ShelfView::Carts => "carts",
             ShelfView::List => "list",
+            ShelfView::Grid => "grid",
         }
     }
 

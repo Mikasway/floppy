@@ -123,7 +123,7 @@ fn any_shelf(recents: bool, list: bool) -> Here {
     Here::Shelf(OnShelf {
         game: Some(Platform::Gba),
         several: true,
-        list,
+        view: if list { slot_store::ShelfView::List } else { slot_store::ShelfView::Carts },
         other_shelf: true,
         other_collection: true,
         recents,
@@ -491,6 +491,15 @@ fn the_letters_of_the_sheet_follow_the_view() {
             assert_eq!(a.selected_stem(), Some(to), "{view:?}: {does:?}");
         }
     }
+    let there = || {
+        let mut state = SlotState::default();
+        state.shelf_views.set("gba", ShelfView::Grid);
+        shelf_with(state)
+    };
+    none_is_refused("Grid", there);
+    let (_d, a) = there();
+    assert!(!says(&a, Does::PreviousLetter));
+    assert!(!says(&a, Does::NextLetter));
 }
 
 #[test]
