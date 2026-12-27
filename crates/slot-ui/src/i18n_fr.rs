@@ -632,6 +632,9 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Unknown format or damaged file", "Format inconnu ou fichier endommagé"),
     ("Too many tracks, some left out", "Trop de pistes, liste coupée"),
     ("1 track", "1 piste"),
+    ("Volume", "Volume"),
+    ("Shuffle", "Aléatoire"),
+    ("Repeat", "Répétition"),
     ("Rename", "Renommer"),
     ("START renames the collection", "START renomme la collection"),
     ("Options", "Options"),
@@ -688,6 +691,7 @@ pub(crate) const TEMPLATES: &[(&str, &str)] = &[
     ("{n} min played", "{n} min de jeu"),
     ("{n} h played", "{n} h de jeu"),
     ("{n} h {n} played", "{n} h {n} de jeu"),
+    ("Track {n}/{n}", "Piste {n}/{n}"),
     ("{n} tracks", "{n} pistes"),
     ("{n} tracks found", "{n} pistes trouvées"),
 ];

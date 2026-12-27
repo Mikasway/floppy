@@ -4,12 +4,20 @@ use slot_store::KidMode;
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum KidWhere {
     Shelf,
+    /// The music player, on its own shelf: nothing there to spoil.
+    Music,
     Playing,
     Invite,
     Other,
 }
 
 pub fn allowed(at: KidWhere, mode: KidMode, action: Action) -> Option<Action> {
+    if at == KidWhere::Music {
+        return match action {
+            Action::GbaDown(_) | Action::GbaUp(_) => Some(action),
+            _ => allowed(KidWhere::Shelf, mode, action),
+        };
+    }
     let kept = match (at, action) {
         (_, Action::VolumeUp | Action::VolumeDown | Action::MuteToggle) => true,
         (KidWhere::Playing, Action::QuickMenu) => return Some(Action::Eject),
