@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -378,7 +377,7 @@ fn take_body(req: &mut Request) -> Body {
 }
 
 pub(super) fn drain(req: &mut Request) {
-    let _ = io::copy(&mut req.body, &mut io::sink());
+    transfer::drain_whole(&mut req.body);
 }
 
 fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
