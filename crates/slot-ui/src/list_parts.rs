@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use crate::draw::{Canvas, Draw};
+use crate::label_dots::LabelDots;
 use crate::hud::HUD_INK;
 use crate::lettering;
 use crate::network_menu::{net_row_top, net_window, NetFace};
@@ -11,21 +12,23 @@ use crate::power_menu::MENU_PAD;
 use crate::quick_menu::{row_ink, DIM_INK, QUICK_PITCH, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
 use crate::text;
 
-/// Where a row's pixel name may be cut: the pen's width after each of its whole letters, at
-/// the size its face was drawn. Worked out once with the face, read on every frame.
+/// Where a row's name may be cut: the pen's width after each of its whole letters, at the size
+/// its face was drawn. Worked out once with the face, read on every frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LabelCuts {
     size: Option<lettering::Size>,
     ends: Arc<[u16]>,
+    /// The same outside the pixel mode, with the dots that follow.
+    label: Option<LabelDots>,
     /// The player's own words, cut with the face: never scaled, and scrolled in both styles.
     typed: bool,
 }
 
 impl LabelCuts {
-    /// The cuts of the one line `layout` holds; none outside the pixel mode.
+    /// The cuts of the one line `layout` holds.
     pub(crate) fn of(layout: &text::Layout) -> LabelCuts {
         let (Some(size), Some(line)) = (layout.lettering, layout.lines.first()) else {
-            return LabelCuts::default();
+            return LabelCuts { label: LabelDots::of(layout), ..LabelCuts::default() };
         };
         let ends = lettering::letter_ends(size, line)
             .map(|(_, pen)| pen.min(u32::from(u16::MAX)) as u16)
@@ -33,6 +36,7 @@ impl LabelCuts {
         LabelCuts {
             size: Some(size),
             ends,
+            label: None,
             typed: false,
         }
     }
@@ -58,9 +62,8 @@ impl LabelCuts {
     }
 }
 
-/// A row's name from `left` in `room`. In the label mode it is scaled down to fit, then cut at
-/// its end; in pixel mode it keeps its scale and, when too long, ends after a whole letter
-/// with three dots.
+/// A row's name from `left` in `room`. In the label mode it is scaled down to fit; in pixel mode
+/// it keeps its scale. Still too long, it ends after a whole letter with three dots.
 pub(crate) fn draw_fitted_label(
     out: &mut Vec<Draw>,
     face @ (tex, w, h): NetFace,
@@ -77,6 +80,9 @@ pub(crate) fn draw_fitted_label(
         (true, None) => return draw_cut_label(out, face, left, y, (room / 2.0).floor() * 2.0, 1.0),
         (false, _) => {
             let s = (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0);
+            if let Some(dots) = cuts.label.as_ref().filter(|_| ink_w * s > room + 0.5) {
+                return dots.draw(out, face, left, y, room, s, row_ink(lit));
+            }
             return draw_cut_label(out, face, left, y, room, s);
         }
     };
