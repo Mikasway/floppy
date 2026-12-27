@@ -59,7 +59,11 @@ fn games() -> Vec<Cart> {
         (Platform::Gbc, "Game"),
     ];
     let mut out: Vec<Cart> = named.into_iter().map(|(p, stem)| game(p, stem)).collect();
-    out.extend(Platform::ALL.into_iter().map(|p| game(p, "Game")));
+    for p in Platform::ALL {
+        if !out.iter().any(|c| c.platform == p) {
+            out.push(game(p, "Game"));
+        }
+    }
     let seen: Vec<HomeMould> = out.iter().filter_map(slot_ui::home_mould_of).collect();
     for mould in HomeMould::ALL {
         assert!(seen.contains(&mould), "no game for {mould:?}");
