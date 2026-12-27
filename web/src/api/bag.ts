@@ -22,6 +22,10 @@ export interface BagChanges {
   saves_new: number
   saves_same: number
   saves_replaced: BagGame[]
+  /** Games with another save here, that stays as the user asked. A console from before does not say. */
+  saves_kept?: BagGame[]
+  /** Saves that come without their game being on the card. A console from before does not say. */
+  saves_without_game?: number
   lists_added: Record<BagList, number>
   /** Games of the bag that a full list has no room for. */
   lists_left: Record<BagList, number>
@@ -41,6 +45,8 @@ export interface BagPreview extends BagChanges {
   id: string
   /** Files the card it was made on could not put in it. */
   skipped: number
+  /** Whether there is room for the saves that take the place of the card's too. A console from before does not say. */
+  room_for_all?: boolean
 }
 
 /** Where a bag stopped, what came before being on the card. */
@@ -115,13 +121,16 @@ async function ensureWelcome(file: File, signal?: AbortSignal) {
   }
 }
 
-/** Sends a bag, and brings back what it would change. Nothing is written on the card yet. */
-export async function sendBag(file: File, onProgress?: (pct: number) => void, signal?: AbortSignal): Promise<BagPreview> {
+/**
+ * Sends a bag, and brings back what it would change. Nothing is written on the card yet. With `keep`,
+ * room is only asked for what the card lacks.
+ */
+export async function sendBag(file: File, onProgress?: (pct: number) => void, signal?: AbortSignal, keep = false): Promise<BagPreview> {
   if (file.size > MAX_BAG) throw new BagError('too_big')
   if (file.size > READ_ON) await ensureWelcome(file, signal)
   let answer: { status: number; body: string }
   try {
-    answer = await post('/api/bag', file, file.size, signal, (sent) => {
+    answer = await post(keep ? '/api/bag?keep' : '/api/bag', file, file.size, signal, (sent) => {
       if (file.size) onProgress?.(Math.floor((sent / file.size) * 100))
     }, CHECK_MS)
   } catch (e) {
@@ -133,9 +142,9 @@ export async function sendBag(file: File, onProgress?: (pct: number) => void, si
   return JSON.parse(answer.body)
 }
 
-/** Unpacks the bag that waits on the console, when it is still that one. */
-export async function applyBag(id: string): Promise<BagChanges> {
-  const res = await ask(`/api/bag?apply=${encodeURIComponent(id)}`, { method: 'POST' })
+/** Unpacks the bag that waits on the console, when it is still that one. With `keep`, the card keeps its own saves. */
+export async function applyBag(id: string, keep = false): Promise<BagChanges> {
+  const res = await ask(`/api/bag?apply=${encodeURIComponent(id)}${keep ? '&keep' : ''}`, { method: 'POST' })
   return res.json().catch(lost)
 }
 

@@ -36,6 +36,7 @@
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
 - Make your own collections: hold Y on a game and tick the ones it goes in, or name a new one. Each has its shelf after Favorites, with games of any system, PSP and ports included, in the order you added them. A quick Y is still the favorite. They are plain text in `Collections/`, one per file; those left on your card by an older version come back by themselves. When you rename or delete a game on the web page, its collections follow. Kid Mode set to Shelves doesn't show them, but one can be the child's one shelf.
 - Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
+- Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
