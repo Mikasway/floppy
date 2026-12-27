@@ -289,13 +289,14 @@ pub fn booklet_legends(light: bool) -> [UndoFace; 2] {
     ]
 }
 
-pub fn booklet_help_face() -> UndoFace {
+pub fn booklet_help_face(of_box: bool) -> UndoFace {
+    let turned = if of_box { "Side" } else { "Page" };
     let cross = join_faces(
         &button_pair(ButtonLegend::Left, ButtonLegend::Right),
         &up_down_pair(),
     );
     help_rows_face(vec![
-        (button_pair(ButtonLegend::L1, ButtonLegend::R1), "Page"),
+        (button_pair(ButtonLegend::L1, ButtonLegend::R1), turned),
         (button_pair(ButtonLegend::A, ButtonLegend::B), "Zoom"),
         (cross, "Pan"),
     ])

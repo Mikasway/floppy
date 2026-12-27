@@ -597,6 +597,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("This page can't be read", "Page illisible"),
     ("Box", "Boîte"),
     ("Box Help", "Aide de la boîte"),
+    ("Side", "Côté"),
     ("This picture is too big", "Image trop lourde"),
     ("This picture can't be read", "Image illisible"),
     ("Recently Added", "Ajout récent"),

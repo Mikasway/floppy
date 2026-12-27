@@ -1940,6 +1940,9 @@ msgstr ""
 msgid "Box Help"
 msgstr ""
 
+msgid "Side"
+msgstr ""
+
 msgid "This picture is too big"
 msgstr ""
 

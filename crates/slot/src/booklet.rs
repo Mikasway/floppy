@@ -349,7 +349,7 @@ impl BookletSync {
         let (help_title, _) = legend(7, &title_face(title));
         BookletFaces {
             legends,
-            help: self.put(pictures, 8, &booklet_help_face()),
+            help: self.put(pictures, 8, &booklet_help_face(of_box)),
             help_title,
             help_back,
         }

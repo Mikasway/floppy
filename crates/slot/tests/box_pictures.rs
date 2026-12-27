@@ -11,7 +11,7 @@ use slot::booklet::BookletSync;
 use slot::search_faces::Pictures;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, KidMode, Platform, SlotState};
-use slot_ui::{menu_detail_face, title_face, PageFace, QuickRow, TexId, UndoFace, BOX_HELP_TITLE};
+use slot_ui::{booklet_help_face, menu_detail_face, title_face, PageFace, QuickRow, TexId, UndoFace, BOX_HELP_TITLE};
 
 fn press(a: &mut App, btn: Btn) {
     a.apply(Action::GbaDown(btn));
@@ -202,13 +202,12 @@ fn a_box_never_speaks_of_a_page_nor_of_a_booklet() {
     };
     let [page, picture] = ["This page can't be read", "This picture can't be read"].map(|t| menu_detail_face(t).rgba);
     let [book, boxed] = [slot_ui::BOOKLET_HELP_TITLE, BOX_HELP_TITLE].map(|t| title_face(t).rgba);
+    let [turn, go_round] = [false, true].map(|of_box| booklet_help_face(of_box).rgba);
     let words = said(&mut a);
-    assert!(words.contains(&picture) && words.contains(&boxed));
-    assert!(!words.contains(&page) && !words.contains(&book));
-    press(&mut a, Btn::Y);
+    assert!(words.contains(&picture) && words.contains(&boxed) && words.contains(&go_round));
+    assert!(!words.contains(&page) && !words.contains(&book) && !words.contains(&turn));
     // The booklet right after, with no frame between the two.
     put(d.path(), "Guides/GBA/Emerald/1.png", b"x");
-    a.apply(Action::QuickMenu);
     let mut a = boot(d.path(), SlotState::default());
     a.apply(Action::QuickMenu);
     for row in [QuickRow::System, QuickRow::GameBooklet] {

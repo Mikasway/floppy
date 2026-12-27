@@ -120,6 +120,9 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32), (state, sides): State) {
     let (style, tongue) = (if pixel { "pixel" } else { "normal" }, if fr { "fr" } else { "en" });
     let what = format!("{state}-{style}-{tongue}-{}", panel.0);
     let d = tmp_root_with_carts(&["Emerald"]);
+    // The same pictures in every look: only the screens around them differ.
+    set_pixel(false);
+    set_lang(Lang::En);
     put_box(d.path(), sides);
     let kept = SlotState {
         clock_set: true,

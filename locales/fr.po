@@ -1941,6 +1941,9 @@ msgstr "Boîte"
 msgid "Box Help"
 msgstr "Aide de la boîte"
 
+msgid "Side"
+msgstr "Côté"
+
 msgid "This picture is too big"
 msgstr "Image trop lourde"
 
