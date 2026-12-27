@@ -871,6 +871,9 @@ pub struct App {
     collections: Vec<slot_store::Collection>,
     collection_list: Option<crate::collection_list::CollectionList>,
     collection_faces: crate::auto_collections::AutoListFaces,
+    collection_options: Option<(TexId, u32)>,
+    delete_collection_faces: Vec<(TexId, u32, u32)>,
+    moving_faces: Option<[[(TexId, u32); 2]; 2]>,
     /// `Config/status.txt` as last read.
     statuses: GameStatuses,
     tick_boxes: Option<[[slot_ui::NetFace; 2]; 2]>,
@@ -1531,6 +1534,9 @@ impl App {
             collections: Vec::new(),
             collection_list: None,
             collection_faces: Default::default(),
+            collection_options: None,
+            delete_collection_faces: Vec::new(),
+            moving_faces: None,
             statuses: GameStatuses::default(),
             tick_boxes: None,
             ach: Default::default(),
@@ -2012,7 +2018,9 @@ impl App {
         match self.phase {
             Phase::SetClock { .. } => true,
             Phase::QuickMenu { .. } => vertical,
-            Phase::Shelf => (vertical || self.on_music() || self.in_list()) && self.core_picker.is_none(),
+            Phase::Shelf => {
+                (vertical || self.on_music() || self.moving() || self.in_list()) && self.core_picker.is_none()
+            }
             Phase::Polaroids { .. } if self.guide.is_some() => true,
             Phase::Polaroids { .. } => match self.shot_viewer.as_ref().map(ShotViewer::mode) {
                 Some(ShotMode::Grid) => true,
@@ -2420,8 +2428,9 @@ impl App {
     }
 
     fn edit_input(&mut self, action: Action, now: Millis) {
-        if self.edit.is_some() {
-            self.selecting_input(action, now);
+        match self.moving() {
+            true => self.moving_input(action),
+            false => self.selecting_input(action, now),
         }
     }
 
@@ -4848,6 +4857,9 @@ impl App {
     /// The automatic collection on the wall, for its header: its name and its emblem. A list has
     /// one whatever its shelf.
     pub fn series_header_view(&self) -> Option<(String, Option<slot_ui::Emblem>)> {
+        if let Some(name) = self.collection_list.as_ref().and_then(|l| l.about()) {
+            return Some((name.to_owned(), None));
+        }
         match self.shelves[self.shelf_at].0 {
             Rack::Auto(i) => self.auto.shelf(i).map(|s| (s.name().to_string(), s.emblem())),
             rack => self.list_shown().then(|| (slot_ui::i18n::tr(rack.name()).into_owned(), None)),
@@ -4858,7 +4870,7 @@ impl App {
     /// the legends take the footer. The series header leaves it room.
     pub fn shown_trophy_plate(&self) -> Option<(TexId, u32, u32)> {
         let editing = self.edit.is_some() && self.core_picker_shown().is_none();
-        self.ach.plate_face().filter(|_| !editing)
+        self.ach.plate_face().filter(|_| !editing && self.collection_list.is_none())
     }
 
     pub fn set_series_header_face(&mut self, face: Option<(TexId, u32, u32)>) {
@@ -5448,6 +5460,7 @@ impl App {
             other_collection: self.next_in_stack(1).is_some(),
             recents: self.shelf_at == RECENTS_AT,
             auto: self.on_auto(),
+            moves: self.ordered_collection().is_some(),
             resume_insert: self.state.resume_insert,
             draws: !self.b_has_an_action(),
             music: self.on_music().then(|| self.music.buttons()),
@@ -7449,6 +7462,14 @@ impl App {
         match self.phase {
             Phase::Shelf if self.on_music() && self.edit.is_none() => self.music_input(action),
             Phase::Shelf => match action {
+                Action::SelectHold
+                    if self.edit.is_none()
+                        && self.core_picker.is_none()
+                        && self.studio.is_none()
+                        && self.ordered_collection().is_some() =>
+                {
+                    self.take_game()
+                }
                 Action::SelectHold
                     if self.core_picker.is_none() && self.studio.is_none() && !self.on_auto() =>
                 {
@@ -10687,6 +10708,9 @@ impl App {
         if let Some(row) = self.reset_prompt {
             return self.draw_prompt(&self.reset_prompt_faces(row), out);
         }
+        if self.asks_to_delete_collection() {
+            return self.draw_delete_collection(out);
+        }
         if self.forget_prompt {
             return self.draw_prompt(&self.forget_faces, out);
         }
@@ -11253,9 +11277,13 @@ impl App {
             return;
         };
         if self.button_sheet.is_none() && self.offers_button_sheet() {
-            let y = self.canvas().h - MOUTH_H - BUTTONS_LEGEND_UP - slot_ui::LEGEND_INK_MID;
-            self.draw_side_legend(legend, true, y, out);
+            self.draw_legend_over_the_bar(legend, out);
         }
+    }
+
+    pub(crate) fn draw_legend_over_the_bar(&self, legend: (TexId, u32), out: &mut Vec<Draw>) {
+        let y = self.canvas().h - MOUTH_H - BUTTONS_LEGEND_UP - slot_ui::LEGEND_INK_MID;
+        self.draw_side_legend(legend, true, y, out);
     }
 
     fn draw_close_footer(&self, out: &mut Vec<Draw>) {
@@ -11579,6 +11607,9 @@ impl App {
         };
         let shift = |i: usize| {
             let cart = &shelf.carts[i];
+            if self.moving() && i == shelf.index {
+                return self.in_hand();
+            }
             let scale = if self.editing_visibility && crate::patch::shelf::hidden(&self.visibility, cart) {
                 0.86
             } else {
@@ -11591,12 +11622,17 @@ impl App {
 
     fn draw_picking_legends(&self, out: &mut Vec<Draw>) {
         use crate::editing::Edit;
+        if self.moving() {
+            return self.draw_moving_legends(out);
+        }
         let (Some(edit), Some(faces)) = (&self.edit, self.picking_faces) else {
             return;
         };
         let ink = self.light() as usize;
         let [leave, tick, untick, visibility, hide, show, _] = faces[ink];
-        let Edit::Selecting { checked, .. } = edit;
+        let Edit::Selecting { checked, .. } = edit else {
+            return;
+        };
         let shelf = self.shelf();
         let front_checked =
             shelf.carts.get(shelf.index).is_some_and(|c| edit.is_checked(c.platform, &c.stem));
@@ -11650,7 +11686,9 @@ impl App {
     }
 
     pub fn picked_count(&self) -> Option<usize> {
-        let crate::editing::Edit::Selecting { checked, .. } = self.edit.as_ref()?;
+        let crate::editing::Edit::Selecting { checked, .. } = self.edit.as_ref()? else {
+            return None;
+        };
         Some(checked.len())
     }
 
@@ -19742,6 +19780,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 
 #[path = "shelf_collections.rs"]
 mod shelf_collections;
+#[path = "shelf_order.rs"]
+mod shelf_order;
 
 #[path = "shelf_view.rs"]
 mod shelf_view;

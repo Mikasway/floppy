@@ -9,11 +9,15 @@ mod picture;
 #[path = "../../slot-ui/tests/support/raster.rs"]
 mod raster;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use common::{tmp_root_with_carts, write_gb_cart};
 use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
 use slot::auto_collections::AutoListFaces;
+use slot::collection_list::{delete_faces, OPTIONS};
 use slot::screen::Screen;
 use slot::series_header_faces::HeaderKey;
 use slot_input::{Action, Btn};
@@ -21,9 +25,13 @@ use slot_store::{write_slot_state, Language, SlotState, COLLECTION_LETTERS};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
-    cart_face, check_box_face, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
-    quick_name_face, series_header_face, title_line_face, CheckLine,
+    album_legend_face, cart_face, check_box_face, clock_legend_faces, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
+    net_row_top, net_window, quick_name_face, series_header_face, title_line_face, CheckLine, TexId, MOUTH_H,
+    QUICK_PITCH,
 };
+
+/// The bar's distance to the top of START's legend over it: the middle of its ink is 20 px up.
+const LEGEND_OVER_BAR: f32 = 20.0 + 14.0;
 
 fn press(a: &mut App, btn: Btn) {
     a.apply(Action::GbaDown(btn));
@@ -31,12 +39,26 @@ fn press(a: &mut App, btn: Btn) {
 }
 
 /// The shelf, the list and the keyboard, as the frontend makes them.
-fn faces(a: &mut App, r: &mut Raster) {
+fn faces(a: &mut App, r: &mut Raster, carts: &mut HashMap<String, TexId>) {
     for want in a.face_wants() {
-        let face = cart_face(a.face_cart(want.shelf, want.index).expect("a cart"));
-        let tex = r.tex(face.w, face.h, face.rgba);
+        let cart = a.face_cart(want.shelf, want.index).expect("a cart");
+        // Drawn once: they are long to draw, and the same on every screen.
+        let tex = *carts.entry(cart.stem.clone()).or_insert_with(|| {
+            let face = cart_face(cart);
+            r.tex(face.w, face.h, face.rgba)
+        });
         a.set_cart_face(want.shelf, want.index, tex);
     }
+    let mut legend = |face| {
+        let (tex, w, _) = up(r, face);
+        (tex, w)
+    };
+    let inks = [false, true].map(footer_ink);
+    a.set_moving_faces(inks.map(|ink| prompt_legends(ink, "Cancel", "Put Down").map(&mut legend)));
+    a.set_collection_options(legend(album_legend_face("START", OPTIONS, true)));
+    a.set_clock_legend_faces(inks.map(|ink| clock_legend_faces(ink).map(&mut legend)));
+    let question = delete_faces().into_iter().map(|f| up(r, f)).collect();
+    a.set_delete_collection_faces(question);
     let header = HeaderKey::of(a).map(|k| up(r, series_header_face(&k.name, k.emblem, k.canvas_w as f32)));
     a.set_series_header_face(header);
     if let Some(text) = a.slot_text() {
@@ -122,10 +144,11 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         dress(&mut a, r, size, pixel);
         a
     };
+    let carts = RefCell::new(HashMap::new());
     let shot = |a: &mut App, r: &mut Raster, name: &str| {
         let size = (a.canvas().w as u32, a.canvas().h as u32);
-        for _ in 0..4 {
-            faces(a, r);
+        for _ in 0..2 {
+            faces(a, r, &mut carts.borrow_mut());
             (0..60).for_each(|_| a.update(1.0 / 60.0));
         }
         let mut frames = Vec::new();
@@ -179,6 +202,28 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     all.push(shot(&mut a, &mut r, "6-keyboard-taken"));
     drop(a);
 
+    // More than fit: START's legend stands under the last row, whichever it is.
+    for i in 0..9 {
+        put(&format!("Zelda {i}"), "gb/Catrap\n");
+    }
+    let mut a = ready(&mut r);
+    a.apply(Action::FavoriteHold);
+    for (rows, name) in [(0, "9-list-full"), (6, "9-list-full-middle"), (6, "9-list-full-end")] {
+        (0..rows).for_each(|_| press(&mut a, Btn::Down));
+        all.push(shot(&mut a, &mut r, name));
+        let (count, at) = a.tick_list_view().map(|(rows, at)| (rows.len(), at)).unwrap();
+        let (start, len) = net_window(a.canvas(), count, at);
+        assert!(len < count, "{what}: the list does not scroll");
+        let bottom = net_row_top(a.canvas(), count, at, start + len - 1) + QUICK_PITCH;
+        let legend = a.canvas().h - MOUTH_H - LEGEND_OVER_BAR;
+        assert!(bottom <= legend, "{what}: the last row ends at {bottom}, the legend starts at {legend}");
+    }
+    for i in 0..9 {
+        std::fs::remove_file(d.path().join(format!("Collections/Zelda {i}.txt"))).unwrap();
+    }
+    a.flush_state();
+    drop(a);
+
     let mut a = ready(&mut r);
     for (key, shot_name) in [(one, "7-shelf"), (long.as_str(), "8-shelf-long-name")] {
         for _ in 0..12 {
@@ -191,6 +236,23 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         assert_eq!(a.shelf_key(), format!("collection/{key}"), "{what}");
         press(&mut a, Btn::Right);
         all.push(shot(&mut a, &mut r, shot_name));
+        if key == one {
+            a.apply(Action::SelectHold);
+            all.push(shot(&mut a, &mut r, "7-shelf-taken"));
+            press(&mut a, Btn::Right);
+            all.push(shot(&mut a, &mut r, "7-shelf-moved"));
+            press(&mut a, Btn::B);
+        }
+        a.apply(Action::FavoriteHold);
+        while a.tick_list_view().is_some_and(|(rows, at)| rows[at].label != key) {
+            press(&mut a, Btn::Down);
+        }
+        press(&mut a, Btn::Start);
+        all.push(shot(&mut a, &mut r, &format!("{shot_name}-options")));
+        press(&mut a, Btn::Down);
+        press(&mut a, Btn::A);
+        all.push(shot(&mut a, &mut r, &format!("{shot_name}-delete")));
+        a.apply(Action::QuickMenu);
     }
     for (i, one) in all.iter().enumerate() {
         assert!(!all[..i].contains(one), "{what}: screen {i} looks like one before");

@@ -111,6 +111,9 @@ fn shifted(d: &Draw, left: f32, top: f32) -> Draw {
         *x -= left;
         *y -= top;
     }
+    if let Draw::Quad { corners, .. } = &mut d {
+        *corners = corners.map(|[x, y]| [x - left, y - top]);
+    }
     d
 }
 

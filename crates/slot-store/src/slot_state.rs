@@ -1018,9 +1018,14 @@ fn keep_recents(list: &mut Vec<Recent>) {
 /// The file's bytes, or none when there is no file. A link, a pipe, a folder or a file past
 /// `LIST_MAX` is an error: something is there, and it is not read.
 pub fn list_bytes(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    list_bytes_within(path, LIST_MAX)
+}
+
+/// [`list_bytes`] for a file of `max` bytes at most, none of a bigger one read.
+pub(crate) fn list_bytes_within(path: &Path, max: u64) -> std::io::Result<Option<Vec<u8>>> {
     // `plain_file` follows links, and opens a pipe before it turns it down.
     let read = std::fs::symlink_metadata(path).and_then(|there| match there.is_file() {
-        true => plain_file::read(path, LIST_MAX),
+        true => plain_file::read(path, max),
         false => Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "not a plain file",

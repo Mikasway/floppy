@@ -10,7 +10,15 @@ A quick tap of <kbd>Y</kbd> still favorites the game.
 
 The last row, New Collection, opens the keyboard. Type a name and press <kbd>START</kbd>: the collection is made with the game already in it.
 
-Games stay in the order you added them.
+Games stay in the order you added them, until you change it.
+
+## Changing the order
+
+On the collection's shelf, hold <kbd>SELECT</kbd>: the game in front is in your hand. Left and right move it, <kbd>A</kbd> puts it down and <kbd>B</kbd> puts it back where it was. It takes two games or more.
+
+## Renaming and deleting
+
+In the list, press <kbd>START</kbd> on a collection. Rename opens the keyboard with its name. Delete asks first, and only takes the shelf away: the games stay on the card, and a copy of the collection's file goes to `Backups/collections/`.
 
 ## Browsing
 
@@ -41,10 +49,10 @@ Wallpapers/
     Puzzlers.png
 ```
 
-Each line in a collection file is the system and the file name without its extension, like `gba/Apotris` or `gb/Catrap (USA)`. The shelf shows games in the order they're listed, so you can reorder them on a computer. Renaming or deleting a collection is done there too.
+Each line in a collection file is the system and the file name without its extension, like `gba/Apotris` or `gb/Catrap (USA)`. The shelf shows games in the order they're listed, so you can reorder them on a computer too.
 
 A name has 40 letters at most, and a file 5,000 lines and 1 MB. slot leaves a file it can't read as it is and doesn't show it. The old `Finished Games.txt` is left alone too: the Completed shelf took its place.
 
 When you rename a game on the web page, or delete it for good, your collections follow. They stay on their card: Sync doesn't copy them.
 
-A collection with a picture in `Wallpapers/Collections/` named after it shows that picture behind its shelf, whatever your Wallpaper setting is. If a series or a status shelf has the same name, the picture is for that one.
+A collection with a picture in `Wallpapers/Collections/` named after it shows that picture behind its shelf, whatever your Wallpaper setting is. If a series or a status shelf has the same name, the picture is for that one. When you rename the collection, rename its picture too.

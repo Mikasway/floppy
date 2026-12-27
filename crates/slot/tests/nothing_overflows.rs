@@ -27,7 +27,7 @@ use slot::studio_faces::legends;
 use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
 use slot_store::{
-    write_slot_state, Appearance, Blocker, CardCheck, CardReport, Core, Fault, Language, Moment, Platform,
+    write_slot_state, Appearance, Blocker, CardCheck, CardReport, Core, Fault, Language, Moment, Platform, Recent,
     Problem, SlotState, StateRing,
 };
 use slot_ui::i18n::{set_lang, tr, Lang};
@@ -711,6 +711,9 @@ fn dress(a: &mut App) -> Faces {
     });
     a.set_clock_legend_faces(pick(&both(&|ink| slot_ui::clock_legend_faces(ink).into())));
     a.set_picking_faces(pick(&both(&|ink| slot_ui::picking_legend_faces(ink).into())));
+    a.set_moving_faces(pick(&both(&|ink| prompt_legends(ink, "Cancel", "Put Down").into())));
+    let options = pick::<1>(&both(&|_| vec![slot_ui::album_legend_face("START", slot::collection_list::OPTIONS, true)]));
+    a.set_collection_options(options[0][0]);
     let [dark, light] = both(&slot_ui::core_button_legends);
     a.set_core_legend_faces(dark, light);
     let fetch: [[(TexId, u32); 6]; 2] = pick(&both(&|ink| {
@@ -751,8 +754,10 @@ fn dress(a: &mut App) -> Faces {
         forget,
     });
     let tick = pick(&both(&|ink| prompt_legends(ink, "Back", "Tick").into()));
-    a.set_auto_list_faces(AutoListFaces {
+    let create = pick::<2>(&both(&|ink| prompt_legends(ink, "Back", "Create").into()));
+    a.set_tick_list_faces(AutoListFaces {
         legends: Some(tick),
+        create: Some(create.map(|[_, create]| create)),
         ..AutoListFaces::default()
     });
     let show = pick(&both(&|ink| prompt_legends(ink, "Back", "Show").into()));
@@ -802,6 +807,7 @@ fn dress_prompts(a: &mut App, faces: &mut Faces) {
     a.set_forget_faces(ask(1, &|ink| prompt_legends(ink, "Cancel", "Forget")));
     a.set_reset_faces(ask(6, &|ink| prompt_legends(ink, "Cancel", "Reset")));
     a.set_delete_faces(ask(2, &slot_ui::delete_legends));
+    a.set_delete_collection_faces(ask(2, &slot_ui::delete_legends));
     a.set_update_legends([(DARK, false), (LIGHT, true)].map(|(name, light)| {
         let set = faces.all(name, slot_ui::update_legends(footer_ink(light)).into());
         std::array::from_fn(|i| (set[i].0, set[i].1))
@@ -869,6 +875,27 @@ type Opened = (TempDir, App);
 
 fn on_shelf(look: Look, more: impl FnOnce(&mut App)) -> Opened {
     let (d, mut a) = booted(look);
+    more(&mut a);
+    (d, a)
+}
+
+/// On the shelf of a collection of two games.
+fn on_collection(look: Look, more: impl FnOnce(&mut App)) -> Opened {
+    let (d, a) = booted(look);
+    a.flush_state();
+    drop(a);
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    std::fs::write(d.path().join("Collections/Mix.txt"), "gba/Emerald\ngba/Zzz\n").unwrap();
+    let front = Recent { platform: Platform::Gba, stem: "Emerald".into() };
+    let state = SlotState {
+        shelf: Some("collection/Mix".into()),
+        shelf_cart: Some(front),
+        ..slot_store::read_slot_state(d.path())
+    };
+    write_slot_state(d.path(), &state).unwrap();
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    a.set_panel((look.w, 480));
+    assert_eq!(a.shelf_key(), "collection/Mix");
     more(&mut a);
     (d, a)
 }
@@ -1115,6 +1142,39 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
         ("one picked", 3, on_shelf(look, |a| {
             common::hold(a, Btn::Select, 800);
             common::through(a, Btn::A);
+        })),
+        ("a game of a collection in hand", 2, on_collection(look, |a| {
+            common::hold(a, Btn::Select, 800);
+            assert!(matches!(a.edit(), Some(slot::editing::Edit::Moving { .. })));
+        })),
+        ("the player's collections", 2, on_collection(look, |a| a.apply(Action::FavoriteHold))),
+        ("the player's collections, more than fit", 2, {
+            let (d, a) = on_collection(look, |_| {});
+            a.flush_state();
+            drop(a);
+            for i in 0..12 {
+                std::fs::write(d.path().join(format!("Collections/More {i:02}.txt")), "gba/Emerald\n").unwrap();
+            }
+            let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+            a.set_panel((look.w, 480));
+            a.apply(Action::FavoriteHold);
+            (0..6).for_each(|_| press(&mut a, Btn::Down));
+            (d, a)
+        }),
+        ("a new collection", 2, on_collection(look, |a| {
+            a.apply(Action::FavoriteHold);
+            press(a, Btn::Up);
+        })),
+        ("a collection's page", 2, on_collection(look, |a| {
+            a.apply(Action::FavoriteHold);
+            press(a, Btn::Start);
+        })),
+        ("a deleted collection", 2, on_collection(look, |a| {
+            a.apply(Action::FavoriteHold);
+            for btn in [Btn::Start, Btn::Down, Btn::A] {
+                press(a, btn);
+            }
+            assert!(a.asks_to_delete_collection());
         })),
         ("visibility", 3, on_shelf(look, in_visibility)),
         ("visibility, one checked", 3, on_shelf(look, |a| {
