@@ -74,6 +74,17 @@ describe('the bag made of an old card', () => {
     expect(files['Config/favorites.txt']!.split('\n').length - 1).toBe(5000)
   })
 
+  it('has every status and play time of a Floppy, and leaves those the console would refuse', async () => {
+    const long = Array.from({ length: 5200 }, (_, i) => `60 1750000000 gb/${i}\n`).join('')
+    const card = { 'E:/Saves/GB/A.sav': 's', 'E:/Config/played.txt': long, 'E:/Config/status.txt': 'try gb/A\n' }
+    const files = await said(await bagOf(card))
+    expect([files['Config/played.txt'], files['Config/status.txt']]).toEqual([long, 'try gb/A\n'])
+    const bad = Uint8Array.of(0xff, 0xfe, 0x67, 0x67)
+    expect(await said(await bagOf({ ...card, 'E:/Config/played.txt': bad, 'E:/Config/status.txt': bad }))).toEqual({
+      'floppy-bag.json': '{"format":1,"skipped":2}', 'Saves/GB/A.sav': 's',
+    })
+  })
+
   it('stops when the card is taken out', async () => {
     const found = find([{ path: 'E:/gba/A.sav', size: 1 }])
     await expect(pack(found, () => Promise.reject(new DOMException('gone', 'NotFoundError')))).rejects.toThrow('gone')

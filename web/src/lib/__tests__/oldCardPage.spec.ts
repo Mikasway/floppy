@@ -134,6 +134,14 @@ describe('the choice between two saves', () => {
     expect((await dialog({ saves_replaced: [zelda] })).inside().title).toBe(text.previewTitle)
   })
 
+  it('has something to bring when only the play time or a status changes', async () => {
+    for (const changes of [{ played: true }, { statuses_added: 1 }]) {
+      const page = await dialog(changes)
+      expect([page.inside().title, page.inside().brings]).toEqual([text.previewTitle, true])
+    }
+    expect((await dialog({ saves_replaced: [zelda] })).inside().brings).toBe(false)
+  })
+
   it('is not offered without the room for it', async () => {
     expect((await dialog({ ...seen, room_for_all: false })).inside().noRoom).toBe(true)
     expect((await dialog(seen)).inside().noRoom).toBe(false)
