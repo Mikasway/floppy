@@ -2007,6 +2007,45 @@ msgstr "Taille réelle"
 msgid "Sunlight"
 msgstr "Plein soleil"
 
+msgid "Collection"
+msgstr "Collection"
+
+msgid "Letter"
+msgstr "Lettre"
+
+msgid "Previous Collection"
+msgstr "Collection précédente"
+
+msgid "Next Collection"
+msgstr "Collection suivante"
+
+msgid "Previous Letter"
+msgstr "Lettre précédente"
+
+msgid "Next Letter"
+msgstr "Lettre suivante"
+
+msgid "Play from Start"
+msgstr "Jouer du début"
+
+msgid "Random Game"
+msgstr "Jeu au hasard"
+
+msgid "Emulator"
+msgstr "Émulateur"
+
+msgid "Cart Studio"
+msgstr "Studio"
+
+msgid "Select Games"
+msgstr "Cocher des jeux"
+
+msgid "In Game: Eject"
+msgstr "En jeu : éjecter"
+
+msgid "In Game: Menu"
+msgstr "En jeu : menu"
+
 msgid "Player"
 msgstr "Lecteur"
 
@@ -2054,6 +2093,33 @@ msgstr "Aléatoire"
 
 msgid "Repeat"
 msgstr "Répétition"
+
+msgid "Play/Pause"
+msgstr "Lecture/Pause"
+
+msgid "Track"
+msgstr "Piste"
+
+msgid "Previous Track"
+msgstr "Piste précédente"
+
+msgid "Next Track"
+msgstr "Piste suivante"
+
+msgid "10 Seconds"
+msgstr "10 secondes"
+
+msgid "Back 10 Seconds"
+msgstr "Reculer de 10 s"
+
+msgid "Forward 10 Seconds"
+msgstr "Avancer de 10 s"
+
+msgid "Volume Down"
+msgstr "Baisser le volume"
+
+msgid "Volume Up"
+msgstr "Monter le volume"
 
 #. template
 msgid "Track {n}/{n}"

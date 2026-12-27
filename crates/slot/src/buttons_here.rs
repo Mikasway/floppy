@@ -37,6 +37,9 @@ pub enum Does {
     /// The two shoulders of a Game Boy game.
     Stretch,
     ActualSize,
+    /// What another program answers in the game in front, while slot is off.
+    LeavePcGame,
+    LeavePspGame,
     // The music player's.
     OpenTape,
     /// The music folder again.
@@ -276,6 +279,23 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
     let kept = |all: Vec<(bool, Said)>| all.into_iter().filter(|(on, _)| *on).map(|(_, l)| l).collect::<Vec<_>>();
     let music = s.music.iter().flatten().map(|(b, does)| down(*b, How::Tap, *does));
     (kept(first.into()).into_iter().chain(music).collect(), kept(collections.chain(status).chain(last).collect()))
+}
+
+/// How to come back from a game that runs without slot. Those buttons are not slot's: gptokeyb has
+/// them in `port.sh`, and PPSSPP in `psp.sh`, whose menu has the way out.
+pub fn way_out(platform: Platform) -> Option<Line> {
+    let (press, does) = match platform {
+        Platform::Port => (
+            Press {
+                chord: Chord { modifier: Some(Mod::Select), button: Btn::Start },
+                how: How::Tap,
+            },
+            Does::LeavePcGame,
+        ),
+        Platform::Psp => (press(Btn::Menu, How::Tap), Does::LeavePspGame),
+        _ => return None,
+    };
+    Some(Line { press, does })
 }
 
 fn press(button: Btn, how: How) -> Press {
