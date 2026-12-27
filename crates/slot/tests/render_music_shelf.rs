@@ -33,7 +33,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) -> Vec<u8> {
     b.a.draw_screen(if panel.0 == 1024 { Screen::Bottom } else { Screen::Top }, &mut out);
     let games = shoot(&mut b.r, &out, b.size);
     save_png(&games, b.size, &format!("0-jeux-{}", b.what));
-    b.to_music();
+    b.open_music();
     b.shot("4-vide");
     let mut reading = faces::of(&b.a).unwrap();
     let folder = "Studio Ensemble/Night Drive".to_string();

@@ -1,7 +1,15 @@
 //! The player's bars come from the sound itself: where it is from the lows to the highs, and how
 //! loud.
 
+#[path = "common/wav.rs"]
+mod made;
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use slot::audio::Ring;
 use slot::music::levels::{Bars, Levels, BANDS, FULL};
+use slot::music::stream::Stream;
 
 const HZ: u32 = 48_000;
 
@@ -64,4 +72,40 @@ fn any_rate_will_do() {
     }
     assert_eq!(Levels::new(0).hear(&[0; 64]), [0; BANDS]);
     assert_eq!(after(8_000, 440.0, 0.5)[BANDS - 1], 0);
+}
+
+/// The ring holds more than a tenth of a second not heard yet: the bars wait for it to come out.
+#[test]
+fn the_bars_rise_when_the_sound_comes_out() {
+    let (rate, step) = (8_000, 960);
+    let mut file = made::wav(1, 16, 1, rate, rate as usize * 2);
+    for (i, s) in file[made::DATA..].chunks_exact_mut(2).enumerate() {
+        let v: i16 = if i < rate as usize { 0 } else if i / 8 % 2 == 0 { 20_000 } else { -20_000 };
+        s.copy_from_slice(&v.to_le_bytes());
+    }
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("One.wav");
+    std::fs::write(&path, file).unwrap();
+    let ring = Arc::new(Ring::new(0));
+    ring.reopen(HZ);
+    let track = Stream::start(&path, 0, 100, ring.clone()).unwrap();
+    let (mut bars_at, mut sound_at) = (None, None);
+    let end = Instant::now() + Duration::from_secs(20);
+    for i in 0..70 {
+        // As full as it gets: nothing more comes in before the next read.
+        while ring.queued_frames() + step <= ring.capacity_frames() {
+            assert!(Instant::now() < end, "never full");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if track.levels().iter().any(|b| *b >= 4) {
+            bars_at = bars_at.or(Some(i));
+        }
+        let mut out = vec![0i16; step * 2];
+        ring.fill(&mut out);
+        if out.iter().any(|s| s.unsigned_abs() > 1_000) {
+            sound_at = sound_at.or(Some(i));
+        }
+    }
+    let (bars, sound): (i32, i32) = (bars_at.expect("no bars"), sound_at.expect("no sound"));
+    assert!((bars - sound).abs() <= 1, "bars at {bars}, sound at {sound}");
 }

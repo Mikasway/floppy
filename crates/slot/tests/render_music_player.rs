@@ -58,7 +58,7 @@ fn check(lang: Lang, panel: (u32, u32)) {
         put(d.path(), &format!("Atelier Goémon/Marées basses/{name}.wav"), seconds);
     }
     put(d.path(), "Seule.wav", 65);
-    b.to_music();
+    b.open_music();
     let at = b.a.music().albums().iter().position(|x| x.name == "Marées basses").expect("the album");
     (0..at).for_each(|_| b.press(Btn::Right));
     b.press(Btn::A);

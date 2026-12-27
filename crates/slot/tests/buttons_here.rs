@@ -512,7 +512,7 @@ fn on_music(kid_mode: KidMode, keys: &[Btn]) -> (TempDir, App) {
         std::fs::write(tape.join(file), made::wav(1, 8, 1, 4_000, 4_000 * 60)).unwrap();
     }
     let mut a = shelf_in(d.path(), SlotState { kid_mode, ..Default::default() });
-    let mut wait = |a: &mut App, what: &str, done: &dyn Fn(&App) -> bool| {
+    let wait = |a: &mut App, what: &str, done: &dyn Fn(&App) -> bool| {
         for _ in 0..5_000 {
             a.update(0.001);
             if done(a) {

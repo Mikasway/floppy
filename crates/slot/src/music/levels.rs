@@ -57,7 +57,7 @@ impl Levels {
         let step = self.hz / WINDOW as f32;
         let edge = |i: usize| {
             let hz = LOW_HZ * (HIGH_HZ / LOW_HZ).powf(i as f32 / BANDS as f32);
-            ((hz / step) as usize).min(powers.len())
+            (hz / step) as usize
         };
         for (i, up) in self.up.iter_mut().enumerate() {
             let from = edge(i);

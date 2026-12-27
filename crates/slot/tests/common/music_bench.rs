@@ -133,7 +133,7 @@ impl Bench {
     }
 
     /// To the music, its folder read.
-    pub fn to_music(&mut self) {
+    pub fn open_music(&mut self) {
         for _ in 0..10 {
             if self.a.shelf_key() == "music" {
                 break;
