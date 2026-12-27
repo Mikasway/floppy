@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 27 décembre 2026**
 
-✅ **16 faits**, dans la prochaine version · 🔨 **11 en cours** · 📝 **48 à venir**
+✅ **16 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **47 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -413,14 +413,14 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 4 · 🔨 1 · 📝 4</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 4 · 🔨 2 · 📝 3</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 📝 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.
+- 🔨 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.<br>*Déjà là :* Y maintenu sur un jeu ouvre la liste de tes collections : coche, décoche, ou crée-en une au clavier ; chaque collection a son étagère après les Favoris, avec des jeux de toutes les consoles. *Reste :* choisir l’ordre des jeux, renommer ou supprimer une collection, lui donner une couverture.
 - 📝 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
 - 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 - 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
@@ -567,9 +567,10 @@ la série, avec un emblème pour les plus connues.
 Les étagères cochées suivent les Favoris : depuis ceux-ci, **L2 / R2** passent de l’une à l’autre. Une image
 `Wallpapers/Collections/<nom>.png` sert de fond à l’étagère du même nom.
 
-Les collections faites à la main de la version 3.0.4 disparaissent. Leurs fichiers `Collections/*.txt`
-restent sur la carte, mais Floppy ne les lit plus. Si tu avais déjà des jeux terminés, l’étagère
-**Terminés** est cochée d’office.
+Les collections faites à la main reviennent : un fichier texte par collection dans `Collections/`,
+avec son étagère juste après les Favoris. Celles de la version 3.0.4 reparaissent telles quelles.
+Seule l’ancienne collection des jeux terminés reste de côté : l’étagère **Terminés** la remplace,
+cochée d’office si tu avais déjà des jeux terminés.
 
 </details>
 
