@@ -51,3 +51,16 @@ Open the in-game menu and pick More → Booklet. To read it without starting the
 | <kbd>Y</kbd>                    | Close              |
 
 Each booklet opens on the page you left.
+
+## Boxes
+
+slot can also show the box a game came in: its front, its back and its spine. Put the pictures in a `Boxes/` folder on the card, in a folder for the system, named the same as the game:
+
+| Game                    | Box                        |
+|-------------------------|----------------------------|
+| `Games/GBA/Pokemon Emerald.gba` | `Boxes/GBA/Pokemon Emerald.front.jpg`, `Pokemon Emerald.back.jpg`, `Pokemon Emerald.spine.jpg` |
+
+- Pictures are `.jpg`, `.png` or `.webp`, with the same limits as the pages of a booklet.
+- One side is enough. The ones that are missing are left out.
+
+On the shelf, pick Box in Settings → System: it opens on the front of the box of the game in front. The buttons are those of a booklet. Each side shows whole first, then you can zoom in to read it. The row only shows when the game has a picture, and Kid Mode hides it.
