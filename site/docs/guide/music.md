@@ -27,10 +27,25 @@ As soon as the folder exists, a Music shelf appears after the consoles, with a c
 ## The tracks
 
 - Up and Down pick a track, Left and Right move six at a time.
-- <kbd>A</kbd> plays the track, and pauses it when it is the one playing.
+- <kbd>A</kbd> plays the track and opens the player, or pauses it when it is the one playing.
 - <kbd>L1</kbd> and <kbd>R1</kbd> go to the previous and the next track.
+- <kbd>START</kbd> opens the player.
 - <kbd>B</kbd> goes back to the shelf.
 
-The next track follows by itself, up to the end of the album. The music goes on in Settings and on the other shelves. It stops when you start a game, when the console sleeps and when the web page is open. Come back to the album and press <kbd>A</kbd> to go on from where it was.
+## The player
+
+The cassette turns, and the bars follow the sound, from the lows on the left to the highs on the right. While the music plays the slot bar goes away; it comes back when you pause.
+
+- <kbd>A</kbd> pauses and plays.
+- Left and Right go back and forward 10 seconds. Hold them to go further.
+- <kbd>L1</kbd> and <kbd>R1</kbd> go to the previous and the next track.
+- Up and Down change the volume.
+- <kbd>X</kbd> turns Shuffle on: each track of the album plays once, in a drawn order.
+- <kbd>Y</kbd> changes Repeat: Off stops at the end of the album, All plays it again, 1 track plays the same one again.
+- <kbd>B</kbd> goes back to the tracks.
+
+Shuffle and Repeat are Off again when the console restarts.
+
+The next track follows by itself. The music goes on in Settings and on the other shelves. It stops when you start a game, when the console sleeps and when the web page is open. Press <kbd>START</kbd> on the Music shelf, then <kbd>A</kbd>, to go on from where it was.
 
 Kid Mode set to one shelf doesn't show the Music shelf.

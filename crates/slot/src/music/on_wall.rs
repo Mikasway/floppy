@@ -1,9 +1,10 @@
 //! The player on the app's wall: when its shelf is in sight, and when it may be heard.
 
 use slot_gfx::{Draw, TexId};
+use slot_input::{Action, Btn};
 
 use super::deck::{Heard, Order};
-use super::Music;
+use super::{Music, View};
 use crate::app::{App, Phase};
 
 impl App {
@@ -14,6 +15,29 @@ impl App {
     /// The player's own screen is the one drawn.
     pub fn shows_music(&self) -> bool {
         matches!(self.phase(), Phase::Shelf) && self.on_music()
+    }
+
+    /// The player's keys, on its shelf. The wall keeps what is its own: the shelves, the menu, and
+    /// the volume, which Up and Down turn in the player.
+    pub(crate) fn music_input(&mut self, action: Action) {
+        let kept = self.music.keeps_shoulders();
+        let volume = self.plays_in_sight();
+        match action {
+            Action::PreviousShelf if !kept => self.switch_shelf(-1),
+            Action::NextShelf if !kept => self.switch_shelf(1),
+            Action::QuickMenu => self.open_quick_menu(),
+            Action::GbaDown(Btn::Up) if volume => _ = self.adjust(Action::VolumeUp),
+            Action::GbaDown(Btn::Down) if volume => _ = self.adjust(Action::VolumeDown),
+            _ => {
+                let now = self.now();
+                self.music.input(action, now);
+            }
+        }
+    }
+
+    /// The player itself is up, which has a gauge for the volume.
+    pub(crate) fn plays_in_sight(&self) -> bool {
+        self.shows_music() && self.music.view() == View::Player && self.music.bad().is_none()
     }
 
     /// Never beside a game or in its place, nor once slot goes: those have the sound, and the card.
