@@ -86,6 +86,9 @@ Hold <kbd>A</kbd>
 <kbd>Y</kbd>
 :   Favorite / Unfavorite selected game
 
+Hold <kbd>Y</kbd>
+:   Put the game in your [collections](collections.md), or make a new one
+
 <kbd>X</kbd>
 :   Remove selected game from Recents
 
