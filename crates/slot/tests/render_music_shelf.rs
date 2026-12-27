@@ -110,7 +110,9 @@ impl Bench {
     }
 }
 
-fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
+/// The left half of the games' shelf comes back, as drawn by the same app: it follows the style,
+/// the player doesn't. The clock is on the right.
+fn check(lang: Lang, pixel: bool, panel: (u32, u32)) -> Vec<u8> {
     let fr = lang == Lang::Fr;
     let style = if pixel { "pixel" } else { "normal" };
     let what = format!("{style}-{}-{}", if fr { "fr" } else { "en" }, panel.0);
@@ -133,6 +135,11 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, pixel);
     let mut b = Bench { a, r, size, what, faces: Vec::new() };
+    assert_ne!(b.a.shelf_key(), "music", "slot never opens on it");
+    let mut out = Vec::new();
+    b.a.draw_screen(if panel.0 == 1024 { Screen::Bottom } else { Screen::Top }, &mut out);
+    let games = shoot(&mut b.r, &out, b.size);
+    save_png(&games, b.size, &format!("0-jeux-{}", b.what));
     for _ in 0..10 {
         if b.a.shelf_key() == "music" {
             break;
@@ -189,6 +196,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let turn = b.a.music_order().expect("it tries").turn;
     b.a.music_heard(Heard { turn, ms: 0, end: Some(End::Bad) });
     b.shot("3-illisible");
+    let row = size.0 as usize * 4;
+    games.chunks(row).flat_map(|line| &line[..row / 2]).copied().collect()
 }
 
 #[test]
@@ -200,9 +209,8 @@ fn the_players_screens_are_drawn() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel);
-            }
+            let [normal, pixel] = [false, true].map(|pixel| check(lang, pixel, panel));
+            assert!(normal != pixel, "{panel:?}: the style is not on");
         }
     }
 }
