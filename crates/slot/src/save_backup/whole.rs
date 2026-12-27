@@ -684,16 +684,15 @@ mod tests {
     /// Somebody waits for it: past the time, there is no copy, nor anything left of it.
     #[test]
     fn a_copy_out_of_time_is_none() {
-        let end = SystemTime::now() + Duration::from_millis(60);
+        let d = card();
+        let until = std::time::Instant::now() + Duration::from_millis(200);
         let slow = |from: &Path, to: &Path| {
             pace::copy(from, to)?;
-            while SystemTime::now() < end {
+            while std::time::Instant::now() < until {
                 std::thread::sleep(Duration::from_millis(5));
             }
             Ok(())
         };
-        let d = card();
-        let until = std::time::Instant::now() + Duration::from_millis(50);
         let made = pace::within(until, || keep_by(d.path(), PLAY, GAME, roomy, slow));
         assert_eq!(made.unwrap_err().kind(), ErrorKind::TimedOut);
         assert!(!d.path().join(WHOLE).exists());
