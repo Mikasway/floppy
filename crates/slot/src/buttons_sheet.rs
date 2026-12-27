@@ -70,7 +70,7 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
         Does::NextLetter => "Next Letter",
         Does::ChooseCore => "Emulator",
         Does::LeavePcGame => "In Game: Eject",
-        Does::LeavePspGame => "In Game: Eject Menu",
+        Does::LeavePspGame => "In Game: Menu",
         Does::Action(action) => match action {
             Action::SaveState => "Save",
             Action::LoadState => "Load",

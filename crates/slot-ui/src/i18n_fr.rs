@@ -624,7 +624,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Cart Studio", "Studio"),
     ("Select Games", "Cocher des jeux"),
     ("In Game: Eject", "En jeu : éjecter"),
-    ("In Game: Eject Menu", "En jeu : menu Éjecter"),
+    ("In Game: Menu", "En jeu : menu"),
     ("Player", "Lecteur"),
     ("Play Track", "Lire"),
     ("Pause", "Pause"),

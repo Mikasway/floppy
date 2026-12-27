@@ -429,7 +429,7 @@ fn the_way_out_of_a_psp_or_pc_game_is_the_last_row() {
         std::fs::write(file, b"x").unwrap();
     }
     press(&mut a, Btn::Start);
-    assert_eq!(words(&a).last(), Some(&"In Game: Eject Menu"));
+    assert_eq!(words(&a).last(), Some(&"In Game: Menu"));
     press(&mut a, Btn::Start);
     std::fs::write(d.path().join("System/PPSSPP/broken"), b"").unwrap();
     press(&mut a, Btn::Start);

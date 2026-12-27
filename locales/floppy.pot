@@ -2021,7 +2021,7 @@ msgstr ""
 msgid "In Game: Eject"
 msgstr ""
 
-msgid "In Game: Eject Menu"
+msgid "In Game: Menu"
 msgstr ""
 
 msgid "Player"

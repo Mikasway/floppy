@@ -2022,8 +2022,8 @@ msgstr "Cocher des jeux"
 msgid "In Game: Eject"
 msgstr "En jeu : éjecter"
 
-msgid "In Game: Eject Menu"
-msgstr "En jeu : menu Éjecter"
+msgid "In Game: Menu"
+msgstr "En jeu : menu"
 
 msgid "Player"
 msgstr "Lecteur"
