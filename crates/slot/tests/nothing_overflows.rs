@@ -955,6 +955,7 @@ fn the_lists_in_small_letters_wear_their_own_pointer() {
             lines: vec![line; 6],
             boxes: Some([pair; 2]),
             legends: None,
+            create: None,
         });
         points(&a, "collections", NAME_POINTER);
 
