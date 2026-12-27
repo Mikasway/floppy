@@ -53,7 +53,8 @@ fn opened(sides: &[&str]) -> (tempfile::TempDir, App) {
     let mut a = boot(d.path(), SlotState::default());
     to_the_row(&mut a);
     press(&mut a, Btn::A);
-    assert!(a.booklet().is_some(), "the box did not open");
+    a.update(1.0 / 60.0);
+    assert!(a.booklet().is_some(), "the box did not open, or not for long");
     (d, a)
 }
 
@@ -71,6 +72,7 @@ fn the_row_is_there_with_one_picture_and_not_for_a_child() {
     let hidden = |state| {
         let mut a = boot(d.path(), state);
         a.apply(Action::QuickMenu);
+        assert!(a.quick_menu().is_some() && a.selected_cart().is_some_and(|c| c.stem == "Emerald"));
         a.hidden_rows().contains(&QuickRow::GameBox)
     };
     assert!(hidden(SlotState::default()), "a row that opens nothing");
@@ -80,7 +82,9 @@ fn the_row_is_there_with_one_picture_and_not_for_a_child() {
     assert!(hidden(SlotState::default()), "another's box, or a booklet");
     put_box(d.path(), "GBA", "Emerald", &["spine"]);
     assert!(!hidden(SlotState::default()));
-    assert!(hidden(SlotState { kid_mode: KidMode::OneShelf, ..SlotState::default() }));
+    let mut a = boot(d.path(), SlotState { kid_mode: KidMode::Shelves, ..SlotState::default() });
+    a.apply(Action::QuickMenu);
+    assert!(a.selected_cart().is_some() && a.quick_menu().is_none(), "a child has no menu, so no box");
 }
 
 #[test]
