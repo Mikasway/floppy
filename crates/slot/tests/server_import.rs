@@ -27,8 +27,15 @@ fn call(port: u16, method: &str, target: &str, body: &[u8]) -> (u16, String) {
     .into_bytes();
     raw.extend_from_slice(body);
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-    s.write_all(&raw).unwrap();
+    // A label takes seconds to draw in a debug build, more on a busy machine.
+    s.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+    // A long one comes in two goes, as over Wi-Fi: an answer given before the end cuts the second.
+    let (first, rest) = raw.split_at(raw.len().min(1 << 20));
+    s.write_all(first).unwrap();
+    if !rest.is_empty() {
+        std::thread::sleep(Duration::from_millis(500));
+        s.write_all(rest).unwrap();
+    }
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);
     let text = String::from_utf8_lossy(&out).into_owned();
