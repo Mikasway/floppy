@@ -150,15 +150,17 @@ impl Console {
     }
 
     fn save(&mut self, out: &[Draw], name: &str, bright: bool) {
-        // Slow, and nothing here reads the pixels.
-        if std::env::var_os("SCRATCH_PNG_DIR").is_none() {
+        // Slow, and nothing here reads the pixels. With two panels the game is on the other one.
+        if std::env::var_os("SCRATCH_PNG_DIR").is_none() || (bright && self.look.two) {
             return;
         }
         let Look { lang, pixel, w, h, two } = self.look;
         let style = if pixel { "pixel" } else { "normal" };
         let name = format!("{style}-{lang:?}-{w}-{name}").to_lowercase();
         if two {
-            return save_png(&shoot(&mut self.r, out, (w, h)), (w, h), &name);
+            let canvas = self.a.canvas();
+            let size = (canvas.w as u32, canvas.h as u32);
+            return save_png(&shoot(&mut self.r, out, size), size, &name);
         }
         let whole = [0.0, 0.0, w as f32, OUT_H as f32];
         self.r.fill([0.0, 0.0, 720.0, OUT_H as f32], |_, _| [0.0, 0.0, 0.0, 1.0]);
