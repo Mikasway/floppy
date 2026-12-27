@@ -30,6 +30,7 @@
 - slot no longer stops when a save exists only in its memory. Turning the console off, restarting it, repairing the card, installing an update or starting a PSP or PC game first says "A game is not saved"; do it again within 10 seconds to go on anyway. Asleep, the console stays asleep until the card takes the save, unless the battery runs out.
 - A save state the card refuses is no longer lost: slot keeps up to three in memory, tries again every 10 seconds and says when it's saved. You can already load it, undo it or see it in the album, and the red alarm names it until then. Small settings the card refused are written again too, and a load says so when the moment before it couldn't be kept.
 - A save state that exists only in memory now holds slot back like a save does: turning the console off, or anything else that stops slot, first says "A game is not saved".
+- Groundwork for bringing over a library from another frontend: the console can keep a short description of a game, in `Descriptions/<system>/<game>.txt`, and take a picture only for a game that has none. The web page does not use it yet.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
