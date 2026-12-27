@@ -16,6 +16,7 @@ use super::game_settings::{self, Game};
 use super::paths::{card_name, resolve, Refused};
 use super::refs::{self, GuideMove};
 use super::space::Measure;
+use super::systems;
 use super::transfer;
 use super::{Body, Reply, Request};
 use crate::art::make::logo_label;
@@ -35,20 +36,6 @@ pub(super) fn ok() -> Reply {
     Reply::json(json!({ "ok": true }))
 }
 
-fn served() -> impl Iterator<Item = Platform> {
-    // The web manager knows the handhelds' carts; the home consoles are managed on the card.
-    #[cfg(feature = "nds")]
-    return Platform::ALL
-        .into_iter()
-        .filter(|p| *p != Platform::Nds && !p.is_console());
-    #[cfg(not(feature = "nds"))]
-    Platform::ALL.into_iter().filter(|p| !p.is_console())
-}
-
-fn platform_for(tag: &str) -> Option<Platform> {
-    served().find(|p| p.dir_name().eq_ignore_ascii_case(tag))
-}
-
 fn parse_id(text: &str) -> Option<usize> {
     let plain = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     if plain && (text == "0" || !text.starts_with('0')) {
@@ -62,7 +49,7 @@ pub fn tags(req: Request) -> Reply {
     if req.method != "GET" && req.method != "HEAD" {
         return Reply::error(405, "method not allowed");
     }
-    let tags: Vec<&str> = served().map(|p| p.dir_name()).collect();
+    let tags: Vec<&str> = systems::managed().map(|p| p.dir_name()).collect();
     Reply::json(json!({ "tags": tags, "groups": {} }))
 }
 
@@ -196,7 +183,7 @@ fn carts(root: &Path, platform: Platform) -> Vec<Cart> {
 fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
     let tag = cart.platform.dir_name();
     let rom = file_name(&cart.rom);
-    json!({
+    let mut row = json!({
         "id": id,
         "rom": rom,
         "displayName": cart.stem,
@@ -204,7 +191,6 @@ fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
         "path": format!("{tag}/{rom}"),
         "folder": "",
         "hasArt": cart.label.is_some(),
-        "cartUrl": format!("/api/games/{tag}/{id}/cart?v={}", super::carts::key(cart)),
         "savesCount": index.saves(&cart.stem).len(),
         "statesCount": index.state_count(root, cart),
         "guidesCount": usize::from(index.guide(&cart.stem).is_some()),
@@ -212,7 +198,13 @@ fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
             slot_store::find_cheats(root, cart.platform, &cart.stem).is_some(),
         ),
         "multiDisc": false,
-    })
+    });
+    // The picture of the others is not served.
+    if systems::is_managed(cart.platform) {
+        let key = super::carts::key(cart);
+        row["cartUrl"] = json!(format!("/api/games/{tag}/{id}/cart?v={key}"));
+    }
+    row
 }
 
 fn detail(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
@@ -226,7 +218,7 @@ fn detail(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
 }
 
 pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
-    let Some(platform) = req.path.get(2).and_then(|t| platform_for(t)) else {
+    let Some(platform) = systems::asked(&req) else {
         return Reply::error(404, "platform not found");
     };
     // Before the name of the game is checked: `v` already says which picture, whatever the place.
