@@ -15117,6 +15117,7 @@ impl App {
         let settings_came = self.root.as_ref().is_some_and(|root| {
             let memory = crate::bag_reload::Memory {
                 state: &mut self.state,
+                statuses: &mut self.statuses,
                 visibility: &mut self.visibility,
                 auto: &mut self.auto,
                 controls: &mut self.controls,
