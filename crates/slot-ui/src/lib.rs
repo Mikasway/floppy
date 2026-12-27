@@ -57,6 +57,7 @@ mod network_menu;
 mod result_row;
 mod list_parts;
 mod message_frame;
+pub mod music;
 mod check_list;
 pub use check_list::{check_box_face, CheckLine, CheckList, CHECK_BOX_X, CHECK_COUNT_EDGE, CHECK_LABEL_X};
 mod opening;

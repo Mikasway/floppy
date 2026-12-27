@@ -29,6 +29,7 @@ pub struct Session {
     launches: u64,
     opening: Option<Opening>,
     sink: Box<dyn AudioSink>,
+    deck: crate::music::deck::Deck,
     gestures: Gestures,
     entries: Vec<Entry>,
     captured: Vec<Btn>,
@@ -68,6 +69,7 @@ impl Session {
             launches: 0,
             opening: None,
             sink,
+            deck: Default::default(),
             gestures: Gestures::new(),
             entries: Vec::new(),
             captured: Vec::new(),
@@ -410,7 +412,12 @@ impl Session {
                 self.app.peer_lost();
             }
         }
-        self.sink.ring().set_awake(self.app.expects_sound());
+        // Before the core: a game that starts finds the ring free of the music.
+        let (order, volume) = (self.app.music_order(), self.app.output_volume());
+        if let Some(heard) = self.deck.sync(order, &self.sink.ring(), volume) {
+            self.app.music_heard(heard);
+        }
+        self.sink.ring().set_awake(self.app.expects_sound() || self.deck.sounding());
         if let Some(sfx) = self.app.take_sfx() {
             self.play_sfx(sfx);
         }

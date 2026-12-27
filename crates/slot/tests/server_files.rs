@@ -334,6 +334,20 @@ fn interrupted_upload_keeps_the_old_file() {
 }
 
 #[test]
+fn an_album_goes_to_the_card_from_the_page() {
+    let (d, server) = start();
+    let p = server.port();
+    for dir in ["Music", "Music/Album"] {
+        assert_eq!(call(p, "PUT", &format!("/api/fs/card/{dir}"), b"").0, 201, "{dir}");
+    }
+    let (status, body) = upload(p, "/api/fs/card/Music/Album", "01 Song.wav", b"sound");
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(std::fs::read(d.path().join("Music/Album/01 Song.wav")).unwrap(), b"sound");
+    assert!(slot_store::music::has_music(d.path()));
+    server.stop();
+}
+
+#[test]
 fn upload_replaces_a_file() {
     let (d, server) = start();
     let p = server.port();

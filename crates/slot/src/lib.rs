@@ -59,6 +59,7 @@ pub mod fetch_art;
 pub mod fetch_faces;
 pub mod frames;
 pub mod frontend;
+pub mod music;
 pub mod held_saves;
 pub mod held_states;
 pub mod habit_line;

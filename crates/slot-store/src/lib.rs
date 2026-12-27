@@ -35,6 +35,7 @@ mod duplicates;
 mod library_check;
 mod m3u;
 mod moment;
+pub mod music;
 mod neo_geo;
 mod notes;
 #[cfg(feature = "nds")]
