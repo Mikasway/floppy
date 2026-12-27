@@ -1,26 +1,35 @@
 //! The player's collections on the shelf: their list, the keyboard that names one, and what the
 //! card keeps of them (`slot_store::collections`).
 
-use slot_store::{make_collection, put_in_collection, read_collections, NotMade, COLLECTIONS_MAX, COLLECTION_LETTERS};
+use slot_store::{
+    make_collection, put_in_collection, read_collections, rename_collection, Collection, NotMade, COLLECTIONS_MAX,
+    COLLECTION_LETTERS, KID_SHELF_ALL,
+};
 
 use super::*;
-use crate::auto_collections::AutoListFaces;
-use crate::collection_list::{Asked, CollectionList, TickRow, HINT, NEW};
+use crate::auto_collections::{collection_key, AutoListFaces};
+use crate::collection_list::{Asked, CollectionList, TickRow, ACTS, HINT, NEW, RENAME, RENAME_HINT};
 
 const FULL: &str = "64 collections at most";
+/// Where the file of a collection goes before it is deleted.
+const BACKUPS: &str = "Backups/collections";
 
 impl App {
     /// The open list to tick: the player's collections, or Auto Collections.
     pub fn tick_list_view(&self) -> Option<(Vec<TickRow>, usize)> {
         if let Some(list) = &self.collection_list {
+            let named = |label| TickRow { label: slot_ui::i18n::tr(label).into_owned(), count: None, on: None };
+            let at = list.at(self.collections.len());
+            if list.about().is_some() {
+                return Some((ACTS.map(named).into(), at));
+            }
             let game = Recent { platform: list.platform, stem: list.stem.clone() };
             let made = self.collections.iter().map(|c| TickRow {
                 label: c.name.clone(),
                 count: Some(self.auto.on_card(&c.games)),
                 on: Some(c.games.contains(&game)),
             });
-            let new = TickRow { label: slot_ui::i18n::tr(NEW).into_owned(), count: None, on: None };
-            return Some((made.chain([new]).collect(), list.at(self.collections.len())));
+            return Some((made.chain([named(NEW)]).collect(), at));
         }
         let (rows, at) = self.auto_list_view()?;
         let row = |r: crate::auto_collections::ListRow| TickRow {
@@ -56,6 +65,16 @@ impl App {
         match list.input(action, made) {
             Asked::Nothing => {}
             Asked::Turn(at) => self.turn_collection(at),
+            Asked::About(at) => {
+                if let Some(c) = self.collections.get(at) {
+                    list.open_about(c.name.clone());
+                }
+            }
+            Asked::Rename(name) => {
+                let kb = slot_ui::Keyboard::new(slot_ui::Layout::General, RENAME, Some(RENAME_HINT), &name);
+                self.keyboard = Some((kb.limited(COLLECTION_LETTERS), KeyboardFor::Collection));
+            }
+            Asked::Delete(name) => self.delete_collection(&name),
             Asked::Make if made >= COLLECTIONS_MAX => self.refuse(),
             Asked::Make => {
                 let kb = slot_ui::Keyboard::new(slot_ui::Layout::General, NEW, Some(HINT), "");
@@ -76,19 +95,75 @@ impl App {
         let inside = had.games.iter().any(|g| g.platform == list.platform && g.stem == list.stem);
         let put = (self.held_saves.card_in())
             .and_then(|()| put_in_collection(root, &had.name, list.platform, &list.stem, !inside));
+        if self.collection_written(put) {
+            self.install_auto();
+        }
+    }
+
+    /// A collection as the card has it now, or why it was refused: whether it was taken.
+    pub(super) fn collection_written(&mut self, put: std::io::Result<Collection>) -> bool {
         // Past its bound, the file is at fault and not the card.
         if !matches!(&put, Err(e) if e.kind() == std::io::ErrorKind::InvalidData) {
             self.card_writes.wrote("collections", &put);
         }
         match put {
             Ok(now) => {
-                self.collections[at] = now;
-                self.install_auto();
+                if let Some(had) = self.collections.iter_mut().find(|c| c.name == now.name) {
+                    *had = now;
+                }
+                true
             }
             Err(e) => {
                 eprintln!("slot: collections: {e}");
                 self.hud.toast(Toast::CardUnwritable, self.now());
+                false
             }
+        }
+    }
+
+    /// Its file goes to the backups; its games stay. The card refusing, nothing changes.
+    fn delete_collection(&mut self, name: &str) {
+        let Some(root) = &self.root else {
+            return;
+        };
+        let keep = |path: &str| crate::save_backup::keep_and_check(root, BACKUPS, path);
+        let gone = (self.held_saves.card_in()).and_then(|()| slot_store::delete_collection(root, name, keep));
+        self.card_writes.wrote("collections", &gone);
+        if let Some(list) = &mut self.collection_list {
+            list.pick(0);
+        }
+        if let Err(e) = gone {
+            eprintln!("slot: collections: {e}");
+            return self.hud.toast(Toast::CardUnwritable, self.now());
+        }
+        self.collections = read_collections(root);
+        self.collection_named(name, None);
+        self.install_auto();
+        self.note_shelf();
+    }
+
+    /// What was kept under the name of a collection goes to its new one, or away with it.
+    fn collection_named(&mut self, name: &str, to: Option<&str>) {
+        let (old, new) = (collection_key(name), to.map(collection_key));
+        for key in [&mut self.state.shelf, &mut self.state.collection] {
+            if key.as_ref() == Some(&old) {
+                *key = new.clone();
+            }
+        }
+        if self.state.kid_shelf == old {
+            self.state.kid_shelf = new.clone().unwrap_or_else(|| KID_SHELF_ALL.into());
+        }
+        self.persist();
+        if self.visibility.shelf_hidden(&old) {
+            let mut updated = self.visibility.clone();
+            updated.set_shelf(&old, false);
+            if let Some(new) = &new {
+                updated.set_shelf(new, true);
+            }
+            self.save_visibility(updated);
+        }
+        if let Some(to) = to {
+            self.auto.rename(name, to);
         }
     }
 
@@ -99,8 +174,11 @@ impl App {
             return;
         };
         let name = text.trim();
-        let made = (self.held_saves.card_in().map_err(NotMade::Card))
-            .and_then(|()| make_collection(root, name, list.platform, &list.stem));
+        let renamed = list.about().map(str::to_string);
+        let made = (self.held_saves.card_in().map_err(NotMade::Card)).and_then(|()| match &renamed {
+            Some(old) => rename_collection(root, old, name),
+            None => make_collection(root, name, list.platform, &list.stem),
+        });
         let why = match made {
             Ok(()) => {
                 self.card_writes.wrote("collections", &std::io::Result::Ok(()));
@@ -110,6 +188,9 @@ impl App {
                     list.pick(at);
                 }
                 self.keyboard = None;
+                if let Some(old) = renamed {
+                    self.collection_named(&old, Some(name));
+                }
                 return self.install_auto();
             }
             Err(NotMade::Name) => "Name not allowed",
@@ -155,15 +236,48 @@ impl App {
             canvas: self.canvas(),
         }
         .draw(out);
+        if list.about().is_some() {
+            return slot_ui::draw_series_header(self.canvas(), self.series_header, 1.0, out);
+        }
+        if let Some(legend) = self.collection_options.filter(|_| selected < self.collections.len()) {
+            self.draw_legend_over_the_bar(legend, out);
+        }
+    }
+
+    /// What the corners take from each side of a collection's page.
+    pub(crate) fn collection_page_corners(&self) -> Option<f32> {
+        let open = self.collection_list.as_ref().is_some_and(|l| l.about().is_some());
+        open.then(|| slot_ui::corners_room(self.shelf_clock))
+    }
+
+    pub fn asks_to_delete_collection(&self) -> bool {
+        self.collection_list.as_ref().is_some_and(|l| l.asks())
+    }
+
+    pub fn set_collection_options(&mut self, faces: (TexId, u32)) {
+        self.collection_options = Some(faces);
+    }
+
+    pub fn set_delete_collection_faces(&mut self, faces: Vec<(TexId, u32, u32)>) {
+        self.delete_collection_faces = faces;
+    }
+
+    pub(super) fn draw_delete_collection(&self, out: &mut Vec<Draw>) {
+        self.draw_prompt(&self.delete_collection_faces, out);
+        slot_ui::draw_series_header(self.canvas(), self.series_header, 1.0, out);
     }
 
     pub(super) fn draw_collection_legends(&self, back: (TexId, u32), y: f32, out: &mut Vec<Draw>) {
-        self.draw_side_legend(back, false, y, out);
+        let Some(list) = &self.collection_list else {
+            return;
+        };
         let light = self.light() as usize;
-        let on_new = self.collection_list.as_ref().is_some_and(|l| l.at(self.collections.len()) == self.collections.len());
-        let act = match on_new {
-            true => self.collection_faces.create.map(|c| c[light]),
-            false => self.collection_faces.legends.map(|l| l[light][1]),
+        let (about, on_new) = (list.about().is_some(), list.at(self.collections.len()) == self.collections.len());
+        self.draw_side_legend(back, false, y, out);
+        let act = match (about, on_new) {
+            (true, _) => self.clock_legends.map(|c| c[light][0]),
+            (_, true) => self.collection_faces.create.map(|c| c[light]),
+            _ => self.collection_faces.legends.map(|l| l[light][1]),
         };
         if let Some(act) = act {
             self.draw_side_legend(act, true, y, out);

@@ -70,6 +70,7 @@ fn announced(line: &Line) -> Action {
     match line.does {
         Does::Action(Action::FfToggle) | Does::LockFastForward => Action::FfStart,
         Does::Action(action) => action,
+        Does::MoveGame => Action::SelectHold,
         _ => Action::GbaDown(line.press.chord.button),
     }
 }
@@ -128,10 +129,17 @@ fn any_shelf(recents: bool, list: bool) -> Here {
         other_collection: true,
         recents,
         auto: false,
+        moves: false,
         resume_insert: true,
         draws: true,
         music: None,
     })
+}
+
+/// A collection of the player's.
+fn a_collection(list: bool) -> Here {
+    let Here::Shelf(shelf) = any_shelf(false, list) else { unreachable!() };
+    Here::Shelf(OnShelf { auto: true, moves: true, ..shelf })
 }
 
 /// The same numbers at every run.
@@ -186,6 +194,7 @@ fn every_line_is_true_and_none_is_missing(part: usize) {
             (everything(Platform::Gba), Context::Game),
             (any_shelf(false, round % 8 < 4), Context::Shelf),
             (any_shelf(true, round % 8 >= 4), Context::Shelf),
+            (a_collection(round % 8 < 4), Context::Shelf),
         ] {
             let sheet = buttons_here(&entries, &here, None);
             for line in &sheet {
@@ -801,6 +810,58 @@ fn select_opens_the_studio_and_held_checks_games() {
     let press = line(&a, act(Action::SelectHold));
     play(&mut a, press);
     assert!(a.edit().is_some() && a.studio().is_none());
+}
+
+/// In the list of collections START opens the page of one, and there X deletes it: A only asks.
+#[test]
+fn start_on_a_collection_and_only_x_deletes_it() {
+    let (d, _) = shelf();
+    let file = d.path().join("Collections/Mix.txt");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "gba/Birch\n").unwrap();
+    let mut a = shelf_in(d.path(), SlotState::default());
+    let press = line(&a, act(Action::FavoriteHold));
+    play(&mut a, press);
+    let mut tap = |button| {
+        play(&mut a, Press { chord: Chord { modifier: None, button }, how: How::Tap });
+        a.asks_to_delete_collection()
+    };
+    assert!(!tap(Btn::Start) && !tap(Btn::Down) && tap(Btn::A), "setup");
+    assert!(tap(Btn::A) && file.is_file());
+    assert!(!tap(Btn::X) && !file.exists());
+}
+
+/// On the shelf of a collection, Select held takes the game instead: right moves it, A puts it down.
+#[test]
+fn select_held_on_a_collection_takes_the_game() {
+    let (d, _) = shelf();
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    std::fs::write(d.path().join("Collections/Mix.txt"), "gba/Birch\ngb/Tetris\n").unwrap();
+    std::fs::write(d.path().join("Collections/One.txt"), "gba/Birch\n").unwrap();
+    let on = |name: &str| {
+        let shelf = Some(format!("collection/{name}"));
+        let birch = Recent { platform: Platform::Gba, stem: "Birch".into() };
+        let a = shelf_in(d.path(), SlotState { shelf: shelf.clone(), shelf_cart: Some(birch), ..Default::default() });
+        assert_eq!(Some(a.shelf_key()), shelf, "setup");
+        a
+    };
+    let mut a = on("Mix");
+    assert!(!says(&a, act(Action::SelectHold)));
+    let press = line(&a, Does::MoveGame);
+    assert_eq!((press.chord.button, press.how), (Btn::Select, How::Hold));
+    play(&mut a, press);
+    assert!(matches!(a.edit(), Some(slot::editing::Edit::Moving { .. })));
+    for button in [Btn::Right, Btn::A] {
+        play(&mut a, Press { chord: Chord { modifier: None, button }, how: How::Tap });
+    }
+    assert!(a.edit().is_none());
+    assert_eq!(a.shelf_stems(), ["Tetris", "Birch"]);
+    // Nothing of it is left to write over the next start.
+    a.flush_state();
+    drop(a);
+    // Alone, a game has nowhere to go.
+    let a = on("One");
+    assert!(!says(&a, Does::MoveGame) && !says(&a, act(Action::SelectHold)));
 }
 
 #[test]

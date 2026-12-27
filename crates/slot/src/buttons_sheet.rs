@@ -72,6 +72,7 @@ fn words(does: Does, home_console: bool) -> Option<&'static str> {
         Does::PreviousLetter => "Previous Letter",
         Does::NextLetter => "Next Letter",
         Does::ChooseCore => "Emulator",
+        Does::MoveGame => "Move Game",
         // The words of the player's own bar, where it has them.
         Does::OpenTape => "Open",
         Does::ReadMusic => "Rescan",

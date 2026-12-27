@@ -378,6 +378,19 @@ fn the_rows_of_the_shelf_say_every_line_once() {
     }
     check("Recents", &mut a);
     assert!(words(&a).contains(&"Remove Recent"), "{:?}", words(&a));
+    let d = tmp_root_with_carts(&["Birch", "Emerald"]);
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    std::fs::write(d.path().join("Collections/Mix.txt"), "gba/Birch\ngba/Emerald\n").unwrap();
+    let mut a = shelf_in(d.path(), SlotState { shelf: Some("collection/Mix".into()), ..Default::default() });
+    check("a collection of the player's", &mut a);
+    assert!(words(&a).contains(&"Move Game"), "{:?}", words(&a));
+    // Its list has START for itself.
+    let mut a = shelf_in(d.path(), SlotState { shelf: Some("collection/Mix".into()), ..Default::default() });
+    a.apply(Action::FavoriteHold);
+    press(&mut a, Btn::Start);
+    assert_eq!(a.button_sheet(), None);
+    let (rows, _) = a.tick_list_view().expect("the page of the collection");
+    assert_eq!(rows[0].label, "Rename");
 }
 
 /// The shelf of the music, a track of one tape in the player, then after `keys`.
@@ -436,6 +449,7 @@ fn full_shelf(keys: &CarouselKeys, list: bool) -> (Vec<Line>, Vec<Row>) {
         auto: false,
         resume_insert: true,
         draws: true,
+        moves: false,
         music: None,
     });
     let lines = buttons_here(&table.entries(), &shelf, None);

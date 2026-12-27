@@ -56,6 +56,11 @@ const FINISHED_KEY: &str = "auto/finished";
 const SERIES_KEY: &str = "series/";
 const COLLECTION_KEY: &str = "collection/";
 
+/// The key of the shelf of a collection of the player's.
+pub fn collection_key(name: &str) -> String {
+    format!("{COLLECTION_KEY}{name}")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AutoKind {
     Finished,
@@ -159,7 +164,7 @@ impl AutoShelf {
             AutoKind::Status(GameStatus::Playing) => "auto/playing".into(),
             AutoKind::Status(GameStatus::OnHold) => "auto/on-hold".into(),
             AutoKind::Series(name) => format!("{SERIES_KEY}{name}"),
-            AutoKind::Collection(name) => format!("{COLLECTION_KEY}{name}"),
+            AutoKind::Collection(name) => collection_key(name),
         }
     }
 
@@ -354,6 +359,15 @@ impl AutoCollections {
         let name = name.to_lowercase();
         let marks = MARKED.iter().map(|kind| kind.label()).chain(OLD_FINISHED);
         marks.chain(self.series.iter().map(|(series, _)| *series)).any(|n| n.to_lowercase() == name)
+    }
+
+    /// A collection goes by another name: its shelf stays the same one.
+    pub fn rename(&mut self, name: &str, to: &str) {
+        for shelf in &mut self.shelves {
+            if matches!(&shelf.kind, AutoKind::Collection(n) if n == name) {
+                shelf.kind = AutoKind::Collection(to.into());
+            }
+        }
     }
 
     pub fn shelves(&self) -> &[AutoShelf] {
