@@ -12,6 +12,7 @@ use common::{app_booting_at, through, tmp_root_with_carts, write_gb_cart, CLOCK_
 use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
+use slot::buttons_sheet::{SheetSync, TITLE};
 use slot::series_header_faces::HeaderKey;
 use slot::shelf_list_faces::ShelfListSync;
 use slot_gfx::Draw;
@@ -19,7 +20,7 @@ use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, Recent, ShelfSort, ShelfView, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
-use slot_ui::{cart_face, empty_shelf_face, list_cart_rect, quick_label_face, quick_value_face, shelf_list_rooms, QuickRow, QuickValue, TexId, LIST_ROWS, MENU_PAD, MOUTH_H};
+use slot_ui::{album_legend_face, cart_face, clock_legend_faces, footer_ink, empty_shelf_face, list_cart_rect, quick_label_face, quick_value_face, shelf_list_rooms, QuickRow, QuickValue, TexId, LIST_ROWS, MENU_PAD, MOUTH_H};
 use tempfile::TempDir;
 
 const LONG: &str = "Quest for the Longest Title Ever Put on a Cartridge Sold in Europe Volume Two (Europe) (En,Fr,De)";
@@ -47,6 +48,7 @@ struct Shown {
     a: App,
     r: Raster,
     sync: ShelfListSync,
+    sheet: SheetSync,
     /// The picture of each cartridge handed over, and the game it is of.
     carts: Vec<(TexId, String)>,
     look: Look,
@@ -84,7 +86,16 @@ fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
     set_lang(look.lang);
     let mut r = Raster::new();
     dress(&mut a, &mut r, (look.w, 480), look.pixel);
-    Shown { a, r, sync: ShelfListSync::default(), carts: Vec::new(), look, _d: d }
+    let clock = [false, true].map(|light| {
+        clock_legend_faces(footer_ink(light)).map(|f| {
+            let (tex, w, _) = up(&mut r, f);
+            (tex, w)
+        })
+    });
+    a.set_clock_legend_faces(clock);
+    let (tex, w, _) = up(&mut r, album_legend_face("START", TITLE, true));
+    a.set_buttons_legend((tex, w));
+    Shown { a, r, sync: ShelfListSync::default(), sheet: SheetSync::default(), carts: Vec::new(), look, _d: d }
 }
 
 impl Shown {
@@ -122,6 +133,7 @@ impl Shown {
             self.a.update(1.0 / 60.0);
         }
         self.sync.sync(&mut self.a, &mut self.r);
+        self.sheet.sync(&mut self.a, &mut self.r);
         let header = HeaderKey::of(&self.a).map(|key| {
             up(&mut self.r, slot_ui::series_header_face(&key.name, key.emblem, key.canvas_w as f32))
         });
@@ -225,6 +237,18 @@ fn every_shelf(look: Look) {
     assert!(from.1 < to.1, "{look:?}: it does not scroll: {from:?} {to:?}");
 
     s.a.apply(Action::QuickMenu);
+    s.after(500, "11-menu");
+    through(&mut s.a, Btn::Start);
+    for page in 0.. {
+        assert_eq!(s.a.button_sheet(), Some(page), "{look:?}");
+        s.after(100, &format!("12-boutons-page{}", page + 1));
+        through(&mut s.a, Btn::Right);
+        if s.a.button_sheet() == Some(page) {
+            break;
+        }
+    }
+    through(&mut s.a, Btn::Start);
+    assert_eq!(s.a.button_sheet(), None);
     for row in [QuickRow::General, QuickRow::ShelfView] {
         common::reach(&mut s.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
         if row == QuickRow::General {
