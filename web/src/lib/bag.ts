@@ -102,6 +102,7 @@ export function bagCounts(c: BagChanges): { key: string; n: number }[] {
     { key: 'savesReplaced', n: c.saves_replaced.length },
     { key: 'favorites', n: c.lists_added.favorites },
     { key: 'finished', n: c.lists_added.finished },
+    { key: 'statuses', n: c.statuses_added ?? 0 },
     { key: 'history', n: c.lists_added.recents },
     { key: 'settings', n: c.settings_replaced },
   ].filter(({ n }) => n > 0)

@@ -11,13 +11,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use slot_store::{
     atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
-    scan_platform, write_slot_state, Core, FsWatch, KidMode, Platform, PlayLog, Recent, SlotState,
+    scan_platform, write_slot_state, Core, FsWatch, GameStatuses, KidMode, Platform, PlayLog, Recent, SlotState,
     StateRing, RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
-use super::contents::{text, too_long, LISTS, MAX_CONFIG, MAX_LINES, PLAYED, STATE, VISIBILITY};
+use super::contents::{
+    text, too_long, LISTS, MAX_CONFIG, MAX_LINES, PLAYED, SERIES, STATE, STATUS, VISIBILITY,
+};
 use super::{drop_file, go_on, Fault, DIR};
+use crate::auto_collections::tick_firsts;
 use crate::backup_purge::purge;
 use crate::save_backup::{copies, exclusive, keep_once, same_file, whole, WEB};
 use crate::server::overwrite::{as_stored, not_copied, MAX};
@@ -126,6 +129,8 @@ pub struct Preview {
     pub lists_left: [usize; 3],
     /// Whether the time or the date of a game changes: no number would say it well.
     pub played: bool,
+    /// The games that have a status in the bag and none here.
+    pub statuses_added: usize,
     pub settings_replaced: usize,
     pub ignored: usize,
     /// The hidden games of the bag, left out: the kid mode of the card keeps its own.
@@ -145,6 +150,7 @@ impl Preview {
             "lists_added": lists(self.lists_added),
             "lists_left": lists(self.lists_left),
             "played": self.played,
+            "statuses_added": self.statuses_added,
             "settings_replaced": self.settings_replaced,
             "ignored": self.ignored,
             "hidden_kept": self.hidden_kept,
@@ -203,6 +209,11 @@ enum Step<'a> {
         theirs: Vec<Recent>,
     },
     Played(PlayLog),
+    Statuses {
+        theirs: GameStatuses,
+        /// Whether the bag has the ticks of its shelves: they are the player's, and stay so.
+        ticked: bool,
+    },
     Setting {
         item: &'a Item,
     },
@@ -342,6 +353,9 @@ fn carry_out(
             (Step::Save { .. }, None) => put_game(root, &mut archive, now),
             (Step::List { path, theirs }, _) => put_list(root, path, theirs).map_err(Failed::from),
             (Step::Played(theirs), _) => put_played(root, theirs).map_err(Failed::from),
+            (Step::Statuses { theirs, ticked }, _) => {
+                put_statuses(root, theirs, *ticked).map_err(Failed::from)
+            }
             (Step::Setting { item }, _) => read(&mut archive, item)
                 .and_then(|bytes| put_setting(root, &item.path, &bytes))
                 .map_err(Failed::from),
@@ -516,10 +530,17 @@ fn plan<'a>(
         plan.changes.played = true;
     }
     let theirs_known = known_slot_state(&theirs);
+    let statuses = GameStatuses::read(&theirs);
     let theirs = read_slot_state(&theirs);
+    let here = GameStatuses::read(root);
+    let here: HashSet<&Recent> = here.games().iter().map(|(game, _)| game).collect();
     for (i, path) in LISTS.into_iter().enumerate() {
         go_on(stop)?;
-        let theirs = [&theirs.favorites, &theirs.finished, &theirs.recents][i].clone();
+        let mut theirs = [&theirs.favorites, &theirs.finished, &theirs.recents][i].clone();
+        if i == 1 {
+            // Finished is a status too: the one the card has stays.
+            theirs.retain(|game| !here.contains(game));
+        }
         if theirs.is_empty() {
             continue;
         }
@@ -531,9 +552,18 @@ fn plan<'a>(
             plan.steps.push(Step::List { path, theirs });
         }
     }
+    // After the lists: a game the bag has finished comes finished alone.
+    let mut finished = read_slot_state(root).finished;
+    finished.extend(theirs.finished);
+    if let Some((added, room)) = joins_statuses(root, &statuses, &finished)? {
+        plan.need += room + 2 * SPARE;
+        plan.changes.statuses_added = added;
+        let ticked = config.iter().any(|i| i.path == SERIES);
+        plan.steps.push(Step::Statuses { theirs: statuses, ticked });
+    }
     for item in config
         .into_iter()
-        .filter(|i| !LISTS.contains(&i.path.as_str()) && i.path != PLAYED)
+        .filter(|i| !LISTS.contains(&i.path.as_str()) && ![PLAYED, STATUS].contains(&i.path.as_str()))
     {
         go_on(stop)?;
         if item.path == STATE {
@@ -751,7 +781,7 @@ fn on_card(root: &Path, path: &str) -> io::Result<PathBuf> {
     Ok(at)
 }
 
-/// The bag's lists, `played.txt` and `slot.state` as a card has them, to be read by what reads a
+/// The bag's lists, `played.txt`, `status.txt` and `slot.state` as a card has them, to be read by what reads a
 /// card's.
 fn lay_out(root: &Path, zip: &Path, config: &[&Item]) -> io::Result<PathBuf> {
     let at = root.join(DIR).join(READ);
@@ -761,7 +791,7 @@ fn lay_out(root: &Path, zip: &Path, config: &[&Item]) -> io::Result<PathBuf> {
     }
     let mut archive = open(zip)?;
     for item in config {
-        if [STATE, PLAYED].contains(&item.path.as_str()) || LISTS.contains(&item.path.as_str()) {
+        if [STATE, PLAYED, STATUS].contains(&item.path.as_str()) || LISTS.contains(&item.path.as_str()) {
             fs::write(at.join(&item.path), read(&mut archive, item)?)?;
         }
     }
@@ -870,6 +900,44 @@ fn put_played(root: &Path, theirs: &PlayLog) -> io::Result<usize> {
     let changed = PlayLog::join(root, &read_slot_state(root).recents, theirs)?;
     purge(root, WEB, PLAYED);
     Ok(usize::from(changed))
+}
+
+/// How many games get their status from the bag, and the room that takes; none without one.
+fn joins_statuses(root: &Path, theirs: &GameStatuses, finished: &[Recent]) -> Result<Option<(usize, u64)>, Fault> {
+    let unread = |e: io::Error| Fault::unread(STATUS, &e);
+    if theirs.games().is_empty() {
+        return Ok(None);
+    }
+    let old = size_there(&on_card(root, STATUS).map_err(unread)?).map_err(unread)?;
+    let come = GameStatuses::coming(root, theirs, finished).map_err(unread)?;
+    if come.games().is_empty() {
+        return Ok(None);
+    }
+    // The copy, then the file: a line has two short words before the name.
+    let new: u64 = come.games().iter().map(|(game, _)| game.stem.len() as u64 + 32).sum();
+    Ok(Some((come.games().len(), 2 * old.unwrap_or(0) + new)))
+}
+
+/// Joined anew: a status may have been given since the plan. The boxes first: without its games a
+/// ticked one shows nothing, and the same bag would not tick it once they are there.
+fn put_statuses(root: &Path, theirs: &GameStatuses, ticked: bool) -> io::Result<usize> {
+    let _one = exclusive();
+    on_card(root, STATUS)?;
+    let finished = read_slot_state(root).finished;
+    let come = GameStatuses::coming(root, theirs, &finished)?;
+    if come.games().is_empty() {
+        return Ok(0);
+    }
+    keep_once(root, WEB, STATUS).map_err(not_copied)?;
+    if !ticked {
+        on_card(root, SERIES)?;
+        if let Err(e) = tick_firsts(root, &finished, &GameStatuses::read(root), &come) {
+            eprintln!("slot: bag: {SERIES}: {e}");
+        }
+    }
+    GameStatuses::join(root, theirs, &finished)?;
+    purge(root, WEB, STATUS);
+    Ok(1)
 }
 
 fn put_setting(root: &Path, path: &str, bytes: &[u8]) -> io::Result<usize> {
@@ -1144,6 +1212,8 @@ mod tests {
     const SAV: &str = "Saves/GBA/Alpha.sav";
     const ROM: &str = "Games/GBA/Alpha.gba";
     const RESUME: &str = "States/GBA/mgba/Alpha/resume.state";
+    const STATUS_FILE: &str = "Config/status.txt";
+    const FINISHED: &str = "Config/finished.txt";
 
     struct Card(tempfile::TempDir);
 
@@ -1537,10 +1607,147 @@ mod tests {
     }
 
     #[test]
+    fn a_status_comes_for_a_game_that_has_none_here() {
+        let mine: &[u8] = b"hold gba/Alpha\n";
+        let card = Card::new(&[(STATUS_FILE, mine), (FINISHED, b"gba/Done\n"), (SERIES, b"Zelda\n")]);
+        let bag = bag(&[(STATUS_FILE, b"try gba/Alpha\nplaying gba/Beta\nplaying gba/Done\nlater gba/Newer\n")]);
+        let told = Preview { statuses_added: 1, ..Preview::default() };
+        assert_eq!(card.preview(&bag), told);
+        assert_eq!((card.has(STATUS_FILE).as_bytes(), card.has(SERIES)), (mine, "Zelda\n".into()), "only looked at");
+        let done = card.unpack(&bag).unwrap();
+        assert_eq!((done.files, done.changes), (1, told));
+        let want = "hold gba/Alpha\nplaying gba/Beta\n";
+        assert_eq!(card.has(STATUS_FILE), want);
+        assert_eq!(card.copy(STATUS_FILE).unwrap().as_bytes(), mine);
+        let (again, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
+        assert_eq!((again, need), (Preview::default(), 0), "nothing more to tell");
+        assert_eq!(card.unpack(&bag).unwrap().files, 0);
+        assert_eq!(card.has(STATUS_FILE), want);
+    }
+
+    /// Finished is a status too: that of the bag does not take the place of the one here.
+    #[test]
+    fn a_game_with_a_status_here_is_not_finished_by_a_bag() {
+        let card = Card::new(&[(STATUS_FILE, b"playing gba/Alpha\n")]);
+        let bag = bag(&[(FINISHED, b"gba/Alpha\ngba/Beta\n")]);
+        assert_eq!(card.preview(&bag).lists_added, [0, 1, 0]);
+        card.unpack(&bag).unwrap();
+        assert_eq!(card.has(FINISHED), "gba/Beta\n");
+        assert_eq!(card.has(STATUS_FILE), "playing gba/Alpha\n");
+        assert_eq!(card.preview(&bag), Preview::default());
+    }
+
+    /// As its own card shows it, a game in both files of the bag is finished.
+    #[test]
+    fn a_game_finished_in_the_bag_comes_finished_alone() {
+        let card = Card::new(&[(SERIES, b"")]);
+        let bag = bag(&[(FINISHED, b"gba/Alpha\n"), (STATUS_FILE, b"playing gba/Alpha\n")]);
+        assert_eq!(card.preview(&bag), Preview { lists_added: [0, 1, 0], ..Preview::default() });
+        card.unpack(&bag).unwrap();
+        assert_eq!((card.has(FINISHED), card.has(STATUS_FILE)), ("gba/Alpha\n".into(), String::new()));
+    }
+
+    #[test]
+    fn a_status_given_since_the_plan_stays() {
+        let card = Card::new(&[]);
+        let bag = bag(&[(STATUS_FILE, b"try gba/Alpha\ntry gba/Beta\n")]);
+        let late = late(&card, &bag, || card.put(STATUS_FILE, b"hold gba/Alpha\n"));
+        assert_eq!(late.unwrap().files, 1);
+        assert_eq!(card.has(STATUS_FILE), "hold gba/Alpha\ntry gba/Beta\n");
+    }
+
+    #[test]
+    fn statuses_of_the_card_that_do_not_read_are_left_as_they_are() {
+        let long = b"try gba/Zelda\n".repeat(slot_store::LIST_MAX as usize / 14 + 1);
+        let card = Card::new(&[(STATUS_FILE, &long)]);
+        let with = bag(&[(SAV, b"new"), (STATUS_FILE, b"hold gba/Alpha\n")]);
+        let why = preview(card.root(), &with, &check(&with, &GO).unwrap(), &GO).unwrap_err();
+        assert_eq!((why.code, why.path.as_deref()), ("unread", Some(STATUS_FILE)));
+        assert_eq!(card.unpack(&with).unwrap_err().files, 0);
+        assert!(card.has(STATUS_FILE).as_bytes() == long, "written over");
+        // A bag without them has nothing to do with them.
+        assert_eq!(card.unpack(&bag(&[(SAV, b"new")])).unwrap().files, 1);
+    }
+
+    /// Without its copy, it stays as it is.
+    #[test]
+    fn the_statuses_are_copied_before_they_are_joined() {
+        let mine: &[u8] = b"hold gba/Alpha\n";
+        let card = Card::new(&[(STATUS_FILE, mine), ("Backups", b"")]);
+        let stopped = card.unpack(&bag(&[(STATUS_FILE, b"try gba/Beta\n")])).unwrap_err();
+        assert_eq!((stopped.files, stopped.why.code), (0, "card"));
+        assert_eq!(card.has(STATUS_FILE).as_bytes(), mine);
+    }
+
+    #[test]
+    fn the_room_asked_counts_the_statuses() {
+        let card = Card::new(&[(STATUS_FILE, &b"try gba/Alpha\n".repeat(20))]);
+        let bag = bag(&[(STATUS_FILE, b"hold gba/Beta\n")]);
+        let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
+        // The copy of the 280 bytes there, the new file, which has them too, and the boxes.
+        assert!(need >= 2 * 280 + 14 + 2 * SPARE, "{need}");
+    }
+
+    #[test]
+    fn statuses_no_card_would_read_leave_the_rest_of_the_bag() {
+        let long = b"try gba/Zelda\n".repeat(MAX_CONFIG as usize / 14 + 1);
+        for bad in [&b"\xff\xfet\0r\0y\0"[..], b"try gba/\xe9\x81\n", &long] {
+            let card = Card::new(&[(STATUS_FILE, b"hold gba/Alpha\n")]);
+            let bag = bag(&[(STATUS_FILE, bad), (SAV, b"new"), (FINISHED, b"gba/Beta\n")]);
+            let told = card.preview(&bag);
+            assert_eq!((told.ignored, told.saves_new, told.statuses_added), (1, 1, 0));
+            assert_eq!(card.unpack(&bag).unwrap().files, 2);
+            assert_eq!(card.has(STATUS_FILE), "hold gba/Alpha\n");
+            assert_eq!((card.has(SAV), card.has(FINISHED)), ("new".into(), "gba/Beta\n".into()));
+        }
+    }
+
+    #[test]
+    fn statuses_saved_in_ansi_keep_their_accents() {
+        let card = Card::new(&[(STATUS_FILE, b"hold gba/Pok\xe9mon\n")]);
+        let bag = bag(&[(STATUS_FILE, b"try gba/Pok\xe9mon\r\nplaying gba/\xc9meraude\r\n")]);
+        assert_eq!(card.preview(&bag).statuses_added, 1);
+        card.unpack(&bag).unwrap();
+        assert_eq!(card.has(STATUS_FILE), "hold gba/Pok\u{e9}mon\nplaying gba/\u{c9}meraude\n");
+    }
+
+    /// As on the console: the first game of a status ticks its box, one the player unticked stays so
+    /// while its status has games. The boxes the bag brings are the player's own, taken as they are.
+    #[test]
+    fn the_first_game_of_a_status_ticks_its_box() {
+        let come: (&str, &[u8]) = (STATUS_FILE, b"try gba/A\nplaying gba/B\nhold gbav/Film\n");
+        let boxes = |card: &[(&str, &[u8])], with: &[(&str, &[u8])]| {
+            let card = Card::new(card);
+            fs::create_dir_all(card.root().join("Config")).unwrap();
+            card.unpack(&bag(&[&[come], with].concat())).unwrap();
+            card.has(SERIES)
+        };
+        assert_eq!(boxes(&[(SERIES, b"Zelda\n")], &[]), "Zelda\nTo Try Games\nPlaying Games\n");
+        assert_eq!(boxes(&[(SERIES, b""), (STATUS_FILE, b"playing gba/C\n")], &[]), "To Try Games\n");
+        assert_eq!(boxes(&[(SERIES, b"To Try Games\n")], &[]), "To Try Games\nPlaying Games\n");
+        // The file it makes keeps the Finished shelf a card without one shows.
+        let all = "Finished Games\nTo Try Games\nPlaying Games\n";
+        assert_eq!(boxes(&[(FINISHED, b"gba/C\n")], &[]), all);
+        assert_eq!(boxes(&[], &[(FINISHED, b"gba/C\n")]), all);
+        // The bag's own, the same as the card's or not.
+        assert_eq!(boxes(&[], &[(SERIES, b"To Try Games\n")]), "To Try Games\n");
+        assert_eq!(boxes(&[(SERIES, b"Zelda\n")], &[(SERIES, b"Zelda\n")]), "Zelda\n");
+    }
+
+    /// Boxes that do not read are left, and stop nothing.
+    #[test]
+    fn a_status_comes_even_when_its_box_cannot_be_ticked() {
+        let card = Card::new(&[(SERIES, b"\xff\n")]);
+        assert_eq!(card.unpack(&bag(&[(STATUS_FILE, b"try gba/A\n")])).unwrap().files, 1);
+        assert_eq!(card.has(STATUS_FILE), "try gba/A\n");
+        assert_eq!(fs::read(card.root().join(SERIES)).unwrap(), b"\xff\n");
+    }
+
+    #[test]
     fn settings_give_way_once_copied() {
         let plain = CONFIG_FILES
             .into_iter()
-            .filter(|n| ![STATE, PLAYED_FILE].contains(n) && !LISTS.contains(n));
+            .filter(|n| ![STATE, PLAYED_FILE, STATUS_FILE].contains(n) && !LISTS.contains(n));
         let plain: Vec<&str> = plain.collect();
         let of = |body: &'static [u8]| plain.iter().map(|n| (*n, body)).collect::<Vec<_>>();
         let card = Card::new(&of(b"old"));

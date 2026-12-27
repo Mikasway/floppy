@@ -102,6 +102,26 @@ impl AutoKind {
     }
 }
 
+/// Ticks on the card the box of each status that has no game in `had` and gets its first in `come`,
+/// for a card whose console has its ticks to read again.
+pub(crate) fn tick_firsts(root: &Path, finished: &[Recent], had: &GameStatuses, come: &GameStatuses) -> std::io::Result<()> {
+    let mut checks = SeriesChecks::read(root);
+    // As in `tick_first`: the file about to be made keeps the Finished shelf.
+    checks.migrate(!finished.is_empty());
+    let games = |kind: AutoKind, of| kind.marked(finished, of).len();
+    let statuses = MARKED.into_iter().filter(|kind| *kind != AutoKind::Finished);
+    let first = |kind: &AutoKind| games(*kind, had) == 0 && games(*kind, come) > 0;
+    let boxes = statuses.filter(first).map(AutoKind::check);
+    let boxes: Vec<_> = boxes.filter(|check| !checks.is_checked(check)).collect();
+    for check in &boxes {
+        checks.toggle(check);
+    }
+    match boxes.is_empty() {
+        true => Ok(()),
+        false => checks.write(root),
+    }
+}
+
 /// A shelf of the automatic collections: read-only, its games in the order they show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AutoShelf {

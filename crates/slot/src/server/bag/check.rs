@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use zip::ZipArchive;
 
-use super::contents::{accepts, text, too_long, MAX_CONFIG, MAX_SAVE};
+use super::contents::{accepts, text, too_long, MAX_CONFIG, MAX_SAVE, STATUS};
 use crate::server::paths::card_name;
 use crate::sync::files::sha;
 
@@ -134,10 +134,19 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
         }
         let save = name.starts_with("Saves/");
         let max = if save { limits.save } else { limits.config };
-        let bytes = bounded(&mut archive, index, max).map_err(|e| match e.kind() {
+        let read = bounded(&mut archive, index, max).map_err(|e| match e.kind() {
             io::ErrorKind::FileTooLarge => Refusal::TooBig,
             _ => Refusal::Damaged,
-        })?;
+        });
+        let unusable = match &read {
+            Ok(bytes) => !text(&name, bytes),
+            Err(why) => *why == Refusal::TooBig,
+        };
+        if name == STATUS && unusable {
+            checked.ignored += 1;
+            continue;
+        }
+        let bytes = read?;
         total += bytes.len() as u64;
         if total > limits.total {
             return Err(Refusal::TooBig);
