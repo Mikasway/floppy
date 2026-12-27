@@ -207,10 +207,12 @@ pub enum QuickRow {
     Booklet,
     /// [`QuickRow::Booklet`] of the game in front, on the shelf.
     GameBooklet,
+    GameDescription,
+    ShelfDescription,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 188 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 190 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -401,6 +403,8 @@ impl QuickRow {
         QuickRow::GameNotes,
         QuickRow::Booklet,
         QuickRow::GameBooklet,
+        QuickRow::GameDescription,
+        QuickRow::ShelfDescription,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -429,7 +433,7 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const SYSTEM: [QuickRow; 13] = [
+    pub const SYSTEM: [QuickRow; 14] = [
         QuickRow::Wifi,
         QuickRow::DateTime,
         QuickRow::Nickname,
@@ -438,6 +442,7 @@ impl QuickRow {
         QuickRow::LidOff,
         QuickRow::BatteryDisplay,
         QuickRow::GameNotes,
+        QuickRow::ShelfDescription,
         QuickRow::GameBooklet,
         QuickRow::KeptCopies,
         QuickRow::CheckGames,
@@ -655,7 +660,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 13] = [
+    pub const MORE: [QuickRow; 14] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -665,6 +670,7 @@ impl QuickRow {
         QuickRow::Guide,
         QuickRow::Booklet,
         QuickRow::Notes,
+        QuickRow::GameDescription,
         QuickRow::Cheats,
         QuickRow::Disc,
         QuickRow::Screenshots,
@@ -784,6 +790,7 @@ impl QuickRow {
             | QuickRow::Language
             | QuickRow::BootScreen
             | QuickRow::GameNotes
+            | QuickRow::ShelfDescription
             | QuickRow::GameBooklet
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
@@ -831,6 +838,7 @@ impl QuickRow {
             | QuickRow::Guide
             | QuickRow::Booklet
             | QuickRow::Notes
+            | QuickRow::GameDescription
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::Finished
@@ -998,6 +1006,7 @@ impl QuickRow {
             QuickRow::Screenshots => "Screenshots",
             QuickRow::Guide => "Guide",
             QuickRow::Notes | QuickRow::GameNotes => "Notes",
+            QuickRow::GameDescription | QuickRow::ShelfDescription => "Description",
             QuickRow::Booklet | QuickRow::GameBooklet => "Booklet",
             QuickRow::Finished => "Game Status",
             QuickRow::Cheats => "Cheats",
@@ -1178,6 +1187,8 @@ impl QuickRow {
                 | QuickRow::Guide
                 | QuickRow::Notes
                 | QuickRow::GameNotes
+                | QuickRow::GameDescription
+                | QuickRow::ShelfDescription
                 | QuickRow::Booklet
                 | QuickRow::GameBooklet
                 | QuickRow::Cheats
