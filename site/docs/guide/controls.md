@@ -9,6 +9,14 @@ Four submenus for adjusting controls can be found in Settings → Controls.
 
 All four apply globally. The In-Game page is also in the in-game menu, for on-the-fly remapping.
 
+## Which buttons work here?
+
+In a game, press <kbd>MENU</kbd> then <kbd>START</kbd>. The sheet lists what your buttons do in that game, as you've set them. What the game can't do isn't on it.
+
+<kbd>Left</kbd> / <kbd>Right</kbd> turns the page. <kbd>B</kbd>, <kbd>START</kbd> or <kbd>MENU</kbd> goes back to the menu.
+
+PSP and PC games don't have it: slot is off while they run.
+
 ## Changing a button
 
 Pick a row and press <kbd>A</kbd>. 
@@ -149,6 +157,9 @@ Hold <kbd>MENU</kbd>
 
 Tap <kbd>MENU</kbd>
 :   Open the in-game menu
+
+<kbd>MENU</kbd>, then <kbd>START</kbd>
+:   See what the buttons do in this game
 
 Double tap <kbd>MENU</kbd>
 :   Open the save state switcher
