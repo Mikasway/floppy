@@ -403,7 +403,8 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
                 drain(req);
                 return refused(r);
             }
-            let [new, logo, whole] = ["new", "logo", "whole"].map(|how| req.query.contains_key(how));
+            let [new, logo, whole] =
+                ["new", "logo", "whole"].map(|how| req.query.contains_key(how));
             if whole && (logo || !new) {
                 drain(req);
                 return Reply::error(400, "bad request");
