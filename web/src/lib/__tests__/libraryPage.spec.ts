@@ -232,6 +232,9 @@ describe('a library on the page', () => {
     const [page, bag] = [await open(), await mountPage(MovingBag, routes, '/dashboard/tools')]
     await page.act('take', folder())
     expect([page.inside().busy, bag.inside().busy]).toEqual([true, true])
+    // Another folder does not take the place of the one on screen.
+    await page.act('take', [])
+    expect(page.inside().step).toBe('preview')
     await page.act('close')
     expect([page.inside().busy, bag.inside().busy]).toEqual([false, false])
     page.close()
