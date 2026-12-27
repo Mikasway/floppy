@@ -15,9 +15,11 @@ use slot::buttons_here::Does;
 use slot::music::deck::Heard;
 use slot::music::stream::End;
 use slot::music::{Music, View, BAD_HOLD_MS};
+use slot::server::ServerNet;
 use slot::session::Session;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, KidMode, ShelfMode, SlotState};
+use slot_ui::QuickRow;
 use tempfile::TempDir;
 
 const RATE: u32 = 8_000;
@@ -149,6 +151,22 @@ fn a_rescan_keeps_the_player_there_until_the_folder_goes() {
     std::fs::remove_dir_all(d.path().join("Music")).unwrap();
     rescan(&mut a, &d);
     assert_eq!(a.shelf_stems().len(), 2, "back among the games: {}", a.shelf_key());
+}
+
+/// The last console's only game goes: its neighbour is the music, but the player was among games.
+#[test]
+fn a_console_left_empty_does_not_lead_to_the_music() {
+    let d = card(&[("Album", "01 One.wav")]);
+    common::write_gb_cart(&d, "Tetris", "TETRIS");
+    let mut a = boot(&d, SlotState::default());
+    to_music(&mut a);
+    common::through(&mut a, Btn::L1);
+    let last = a.selected_cart().expect("a game").rom.clone();
+    assert_eq!(a.shelf_stems().len(), 1, "setup: it is alone on {}", a.shelf_key());
+    std::fs::remove_file(last).unwrap();
+    rescan(&mut a, &d);
+    assert_ne!(a.shelf_key(), "music");
+    assert!(a.selected_cart().is_some());
 }
 
 #[test]
@@ -324,7 +342,7 @@ fn an_mp3_is_listed_and_says_it_cant_be_read() {
 }
 
 #[test]
-fn the_lid_and_the_web_page_stop_it_and_it_waits_for_the_player() {
+fn the_lid_stops_it_and_it_waits_for_the_player() {
     let (_d, mut s, sink) = playing(&[("Album", "01 One.wav")]);
     until("the music", || {
         s.update(0.001);
@@ -340,6 +358,30 @@ fn the_lid_and_the_web_page_stop_it_and_it_waits_for_the_player() {
     assert!(!s.app().music().playing(), "not by itself");
     common::through(s.app_mut(), Btn::A);
     assert!(s.app().music_order().is_some());
+}
+
+/// The page has the card to itself, and it opens from the settings, where the music goes on.
+#[test]
+fn the_web_page_stops_it() {
+    let (_d, mut s, sink) = playing(&[("Album", "01 One.wav")]);
+    until("the music", || {
+        s.update(0.001);
+        heard(&sink)
+    });
+    let a = s.app_mut();
+    common::connect(a);
+    a.set_server_net(ServerNet { ip: || None, ports: Vec::new(), responder: |_| None });
+    a.apply(Action::QuickMenu);
+    for row in [QuickRow::Network, QuickRow::Server] {
+        assert!(a.music_order().is_some(), "setup: it plays in the settings");
+        for _ in 0..row.position(&a.hidden_rows()) {
+            common::through(a, Btn::Down);
+        }
+        common::through(a, Btn::A);
+    }
+    assert!(a.server_open(), "setup");
+    s.update(0.001);
+    assert_eq!((s.app().music_order(), s.app().music().playing()), (None, false));
 }
 
 #[test]
