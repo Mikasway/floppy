@@ -184,6 +184,22 @@ fn the_label_keeps_the_cart_of_its_game() {
     });
 }
 
+/// A label may have picked another cart by its shape: the new one is made for the game's own.
+#[test]
+fn the_label_it_had_does_not_shape_the_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("label.png");
+    let bare = game(Platform::Snes, "Game (USA)");
+    std::fs::write(&path, framed(600, 209)).unwrap();
+    let had = Cart {
+        label: Some(path),
+        ..bare.clone()
+    };
+    assert_ne!(slot_ui::label_size(&had), slot_ui::label_size(&bare));
+    let picture = framed(280, 395);
+    assert!(whole_label(&picture, &had) == whole_label(&picture, &bare));
+}
+
 /// See-through pixels show the ground, which is the picture's own colour, darker.
 #[test]
 fn a_picture_with_holes_lies_on_its_ground() {
