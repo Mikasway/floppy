@@ -11,7 +11,7 @@ use crate::app::App;
 /// What the texture shows, and what it was drawn with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeaderKey {
-    pub name: &'static str,
+    pub name: String,
     pub emblem: Option<Emblem>,
     pub pixel: bool,
     pub lang: Lang,
@@ -34,7 +34,7 @@ impl HeaderKey {
             .shown_trophy_plate()
             .map(|face| canvas.w - slot_ui::trophy_plate_rect(canvas, face)[0]);
         Some(HeaderKey {
-            name,
+            name: name.to_string(),
             emblem,
             pixel: slot_ui::text::pixel(),
             lang: lang(),
@@ -59,7 +59,7 @@ impl SeriesHeaderSync {
         if !self.stale(&key) {
             return;
         }
-        let face = slot_ui::series_header_face(key.name, key.emblem, key.canvas_w as f32);
+        let face = slot_ui::series_header_face(&key.name, key.emblem, key.canvas_w as f32);
         let id = match self.tex {
             Some(id) => {
                 compositor.update_texture(id, face.w, face.h, &face.rgba);
@@ -79,7 +79,7 @@ mod tests {
 
     fn key(pixel: bool, lang: Lang) -> HeaderKey {
         HeaderKey {
-            name: "Final Fantasy",
+            name: "Final Fantasy".into(),
             emblem: Some(Emblem::FinalFantasy),
             pixel,
             lang,
@@ -97,7 +97,7 @@ mod tests {
         assert!(sync.stale(&key(true, Lang::En)), "pixel mode kept the old letters");
         assert!(sync.stale(&key(false, Lang::Fr)), "the language kept the old name");
         let other = HeaderKey {
-            name: "Mario",
+            name: "Mario".into(),
             emblem: Some(Emblem::Mario),
             ..key(false, Lang::En)
         };

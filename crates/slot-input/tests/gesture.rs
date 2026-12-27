@@ -1162,8 +1162,8 @@ fn a_y_tap_favorites_on_release_and_never_holds() {
 }
 
 #[test]
-fn a_y_hold_fires_once_at_485_and_never_favorites() {
-    assert_eq!(slot_input::FAVORITE_HOLD_MS, 485);
+fn a_y_hold_fires_once_as_soon_as_an_x_hold_and_never_favorites() {
+    assert_eq!(slot_input::FAVORITE_HOLD_MS, slot_input::LIFT_HOLD_MS);
     let mut g = carousel();
     g.feed(Down(Y), 0);
     assert!(!g

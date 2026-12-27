@@ -33,6 +33,7 @@
 - A save state that exists only in memory now holds slot back like a save does: turning the console off, or anything else that stops slot, first says "A game is not saved".
 - On a console with two screens, a game that isn't a DS game now shows its messages over the picture, as on one screen: a state saved, an achievement, an invitation to link and the red alarm of the card. Its screenshots are taken too: slot never took them there.
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
+- Make your own collections: hold Y on a game and tick the ones it goes in, or name a new one. Each has its shelf after Favorites, with games of any system, PSP and ports included, in the order you added them. A quick Y is still the favorite. They are plain text in `Collections/`, one per file; those left on your card by an older version come back by themselves. When you rename or delete a game on the web page, its collections follow. Kid Mode set to Shelves doesn't show them, but one can be the child's one shelf.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

@@ -212,7 +212,7 @@ fn a_ticked_series_is_a_shelf_in_release_order() {
 }
 
 #[test]
-fn the_wall_puts_finished_then_series_by_name_and_no_hand_made_collection() {
+fn the_wall_puts_the_player_s_collections_then_finished_then_series_by_name() {
     let d = card();
     ticks(d.path(), "Golden Sun\nCastlevania\nFinished Games\n");
     put_collection(d.path(), "Puzzlers", "gba/Apotris\n");
@@ -224,7 +224,7 @@ fn the_wall_puts_finished_then_series_by_name_and_no_hand_made_collection() {
     let mut a = boot_with(d.path(), state);
     assert_eq!(
         row(&mut a),
-        ["Favorites", "Completed", "Castlevania", "Golden Sun"]
+        ["Favorites", "Puzzlers", "Completed", "Castlevania", "Golden Sun"]
     );
 }
 
@@ -245,7 +245,7 @@ fn in_all_mode_the_auto_shelves_join_the_stack_after_favorites() {
         press(&mut a, Btn::R2);
         stack.push(a.shelf_platform_name().unwrap_or_default().to_string());
     }
-    assert_eq!(stack, ["Completed", "Castlevania", "Favorites", "Completed"]);
+    assert_eq!(stack, ["Puzzlers", "Completed", "Castlevania", "Favorites"]);
 }
 
 #[test]
@@ -331,7 +331,9 @@ fn collection_edits_are_not_offered_on_an_auto_shelf() {
     let mut a = boot_with(d.path(), collections_mode());
     go_to(&mut a, "Castlevania");
     common::hold(&mut a, Btn::Y, FAVORITE_HOLD_MS + 200);
-    assert!(a.edit().is_none(), "no add / remove on a series shelf");
+    assert!(a.edit().is_none());
+    assert!(a.tick_list_view().is_some(), "a game of a series goes in a collection too");
+    press(&mut a, Btn::B);
     press(&mut a, Btn::X);
     assert!(a.edit().is_none(), "no move on a series shelf");
     common::hold(&mut a, Btn::Select, slot_input::SELECT_HOLD_MS + 200);

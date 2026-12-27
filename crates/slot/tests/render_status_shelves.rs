@@ -37,7 +37,7 @@ fn dress_shelf(a: &mut App, r: &mut Raster) {
         let tex = r.tex(face.w, face.h, face.rgba);
         a.set_cart_face(want.shelf, want.index, tex);
     }
-    let header = HeaderKey::of(a).map(|k| up(r, series_header_face(k.name, k.emblem, k.canvas_w as f32)));
+    let header = HeaderKey::of(a).map(|k| up(r, series_header_face(&k.name, k.emblem, k.canvas_w as f32)));
     a.set_series_header_face(header);
     if let Some(text) = a.slot_text() {
         let (tex, w, h) = up(r, title_line_face(&text));
@@ -55,7 +55,7 @@ fn dress_list(a: &mut App, r: &mut Raster) {
             label: word(row.label),
             cuts: quick_name_cuts(row.label),
             count: Some(word(&row.count.to_string())),
-            on: row.on,
+            on: Some(row.on),
         })
         .collect();
     let boxes = [false, true].map(|on| [false, true].map(|lit| up(r, check_box_face(on, lit))));

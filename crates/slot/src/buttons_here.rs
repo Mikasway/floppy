@@ -241,6 +241,12 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
         .filter(|e| e.action == Action::ForgetRecent && e.chord.modifier.is_none())
         .map(|e| press(e.chord.button, How::Hold))
         .map(|p| (game && !s.recents, (p, Action::ForgetRecentHold, Does::Action(Action::ForgetRecentHold))));
+    // Held, the button of the favorites opens the collections.
+    let collections = entries
+        .iter()
+        .filter(|e| e.action == Action::Favorite && e.chord.modifier.is_none())
+        .map(|e| press(e.chord.button, How::Hold))
+        .map(|p| (game, (p, Action::FavoriteHold, Does::Action(Action::FavoriteHold))));
     let select = |how, action| (press(Btn::Select, how), action, Does::Action(action));
     let last = [
         (ours, select(How::Tap, Action::SelectTap)),
@@ -251,7 +257,7 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
         (s.several && s.draws, down(Btn::B, How::Hold, Does::DrawGame)),
     ];
     let kept = |all: Vec<(bool, Said)>| all.into_iter().filter(|(on, _)| *on).map(|(_, l)| l).collect();
-    (kept(first.into()), kept(status.chain(last).collect()))
+    (kept(first.into()), kept(collections.chain(status).chain(last).collect()))
 }
 
 fn press(button: Btn, how: How) -> Press {

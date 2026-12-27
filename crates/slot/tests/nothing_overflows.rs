@@ -949,7 +949,7 @@ fn the_lists_in_small_letters_wear_their_own_pointer() {
             label: pair,
             cuts: Default::default(),
             count: Some(pair),
-            on: false,
+            on: Some(false),
         };
         a.set_auto_list_faces(AutoListFaces {
             lines: vec![line; 6],

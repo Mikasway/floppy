@@ -721,9 +721,9 @@ fn collections(root: &Path) {
     put(root, "Collections/order.txt", b"Puzzlers\nOther\n");
 }
 
-/// Hand-made collections are no longer read: a rename or a purge leaves their files as they are.
+/// The other files of the folder are left as they are.
 #[test]
-fn rename_and_purge_leave_collections_alone() {
+fn collections_follow_a_rename_and_a_purge() {
     let (d, server) = start();
     library(d.path());
     collections(d.path());
@@ -747,11 +747,11 @@ fn rename_and_purge_leave_collections_alone() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(
         read(d2.path(), "Collections/Puzzlers.txt"),
-        "gba/Alpha\ngb/Beta\n"
+        "gb/Beta\n"
     );
     assert_eq!(
         read(d.path(), "Collections/Puzzlers.txt"),
-        "gba/Alpha\ngb/Beta\n"
+        "gba/Gamma\ngb/Beta\n"
     );
     assert_eq!(read(d.path(), "Collections/Other.txt"), "gb/Beta\n");
     assert_eq!(read(d.path(), "Collections/order.txt"), "Puzzlers\nOther\n");
