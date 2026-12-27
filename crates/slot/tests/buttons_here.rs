@@ -781,6 +781,25 @@ fn select_opens_the_studio_and_held_checks_games() {
     assert!(a.edit().is_some() && a.studio().is_none());
 }
 
+/// In the list of collections START opens the page of one, and there X deletes it: A only asks.
+#[test]
+fn start_on_a_collection_and_only_x_deletes_it() {
+    let (d, _) = shelf();
+    let file = d.path().join("Collections/Mix.txt");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "gba/Birch\n").unwrap();
+    let mut a = shelf_in(d.path(), SlotState::default());
+    let press = line(&a, act(Action::FavoriteHold));
+    play(&mut a, press);
+    let mut tap = |button| {
+        play(&mut a, Press { chord: Chord { modifier: None, button }, how: How::Tap });
+        a.asks_to_delete_collection()
+    };
+    assert!(!tap(Btn::Start) && !tap(Btn::Down) && tap(Btn::A), "setup");
+    assert!(tap(Btn::A) && file.is_file());
+    assert!(!tap(Btn::X) && !file.exists());
+}
+
 /// On the shelf of a collection, Select held takes the game instead: right moves it, A puts it down.
 #[test]
 fn select_held_on_a_collection_takes_the_game() {

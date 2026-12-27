@@ -239,15 +239,8 @@ impl App {
         if list.about().is_some() {
             return slot_ui::draw_series_header(self.canvas(), self.series_header, 1.0, out);
         }
-        if let Some((tex, w)) = self.collection_options.filter(|_| selected < self.collections.len()) {
-            out.push(Draw::Tex {
-                x: self.canvas().centred(w as f32).round(),
-                y: slot_ui::PLATE_H / 2.0 - slot_ui::LEGEND_INK_MID,
-                w: w as f32,
-                h: slot_ui::MOUTH_H,
-                tex,
-                alpha: 1.0,
-            });
+        if let Some(legend) = self.collection_options.filter(|_| selected < self.collections.len()) {
+            self.draw_legend_over_the_bar(legend, out);
         }
     }
 

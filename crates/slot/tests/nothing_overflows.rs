@@ -712,7 +712,7 @@ fn dress(a: &mut App) -> Faces {
     a.set_clock_legend_faces(pick(&both(&|ink| slot_ui::clock_legend_faces(ink).into())));
     a.set_picking_faces(pick(&both(&|ink| slot_ui::picking_legend_faces(ink).into())));
     a.set_moving_faces(pick(&both(&|ink| prompt_legends(ink, "Cancel", "Put Down").into())));
-    let options = pick::<1>(&both(&|_| vec![slot::collection_list::options_legend()]));
+    let options = pick::<1>(&both(&|_| vec![slot_ui::album_legend_face("START", slot::collection_list::OPTIONS, true)]));
     a.set_collection_options(options[0][0]);
     let [dark, light] = both(&slot_ui::core_button_legends);
     a.set_core_legend_faces(dark, light);
@@ -1145,6 +1145,19 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             assert!(matches!(a.edit(), Some(slot::editing::Edit::Moving { .. })));
         })),
         ("the player's collections", 2, on_collection(look, |a| a.apply(Action::FavoriteHold))),
+        ("the player's collections, more than fit", 2, {
+            let (d, a) = on_collection(look, |_| {});
+            a.flush_state();
+            drop(a);
+            for i in 0..12 {
+                std::fs::write(d.path().join(format!("Collections/More {i:02}.txt")), "gba/Emerald\n").unwrap();
+            }
+            let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+            a.set_panel((look.w, 480));
+            a.apply(Action::FavoriteHold);
+            (0..6).for_each(|_| press(&mut a, Btn::Down));
+            (d, a)
+        }),
         ("a new collection", 2, on_collection(look, |a| {
             a.apply(Action::FavoriteHold);
             press(a, Btn::Up);

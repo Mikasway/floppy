@@ -3,14 +3,14 @@
 
 use slot_input::{Action, Btn};
 use slot_store::Platform;
-use slot_ui::{
-    delete_legends, footer_ink, message_detail_face, message_title_face, studio_legend, StudioGlyph, UndoFace,
-};
+use slot_ui::{delete_legends, message_detail_face, message_title_face, UndoFace};
 
 use crate::prompt_faces::prompt_faces;
 
 pub const NEW: &str = "New Collection";
 pub const HINT: &str = "START creates the collection";
+/// What START opens on a collection, said over the bar as in the in-game menu.
+pub const OPTIONS: &str = "Options";
 pub const RENAME: &str = "Rename";
 pub const RENAME_HINT: &str = "START renames the collection";
 /// The rows of a collection's page.
@@ -127,11 +127,6 @@ impl CollectionList {
         }
         Asked::Nothing
     }
-}
-
-/// START, too wide for the footer beside Back: it stands at the top of the list, always dark.
-pub fn options_legend() -> UndoFace {
-    studio_legend(StudioGlyph::Start, "Options", footer_ink(false), true)
 }
 
 /// Whether to delete the collection.

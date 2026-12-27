@@ -801,8 +801,10 @@ impl Frontend {
             .map(|&(key, label)| album(key, label, key == "MENU"))
             .collect();
         let buttons = album("START", crate::buttons_sheet::TITLE, true);
+        let options = album("START", crate::collection_list::OPTIONS, true);
         self.session.app_mut().set_legend_faces(states);
         self.session.app_mut().set_buttons_legend(buttons);
+        self.session.app_mut().set_collection_options(options);
         let tags = [false, true].map(|protected| {
             let f = slot_ui::protect_tag_face(protected);
             (compositor.create_texture(f.w, f.h, &f.rgba), f.w, f.h)
@@ -837,8 +839,6 @@ impl Frontend {
         let moving = [false, true]
             .map(|light| prompt_legends(footer_ink(light), "Cancel", "Put Down").map(&mut legend_tex));
         self.session.app_mut().set_moving_faces(moving);
-        let options = legend_tex(crate::collection_list::options_legend());
-        self.session.app_mut().set_collection_options(options);
         let title = menu_face("Set the clock");
         let tex = compositor.create_texture(title.w, title.h, &title.rgba);
         self.session
