@@ -166,9 +166,10 @@ toute seule quand son premier jeu arrive ; si tu la décoches, elle le reste tan
 jeux. Le mode enfant *Étagères* ne montre pas À essayer, En cours et En pause. Une image
 `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
 
-Les collections faites à la main par les versions précédentes ne sont plus lues : leurs fichiers
-`Collections/*.txt` restent sur la carte, intacts. Une carte qui avait déjà des jeux terminés
-garde son étagère **Terminés**, cochée d'office tant que tu n'as rien coché ni décoché.
+Les collections faites à la main (`Collections/*.txt`), celles des versions précédentes comprises,
+ont chacune leur étagère après les Favoris. Seule l'ancienne collection des jeux terminés reste de
+côté, son fichier intact : l'étagère **Terminés** la remplace. Une carte qui avait déjà des jeux
+terminés garde cette étagère, cochée d'office tant que tu n'as rien coché ni décoché.
 
 
 ### Masquer des jeux et des étagères
