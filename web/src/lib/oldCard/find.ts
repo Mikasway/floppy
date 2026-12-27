@@ -24,7 +24,7 @@ const MAX_LIST = 16 * 1024 ** 2
 const MAX_FILES = 19_990
 const MAX_PATH = 400
 
-const LISTS = ['favorites.txt', 'finished.txt', 'recents.txt']
+const LISTS = ['favorites.txt', 'finished.txt', 'recents.txt', 'played.txt', 'status.txt']
 /** Never looked into, nor counted: copies, states, and what a computer leaves. */
 const SKIPPED = /^(_.*|(sync-)?backup.*|states|savestates|system volume information|lost\.dir)$/i
 const HIDDEN = /^[.$]/

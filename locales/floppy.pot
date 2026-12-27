@@ -1984,3 +1984,50 @@ msgstr ""
 
 msgid "Sunlight"
 msgstr ""
+
+msgid "Player"
+msgstr ""
+
+msgid "Play Track"
+msgstr ""
+
+msgid "Pause"
+msgstr ""
+
+msgid "Music"
+msgstr ""
+
+msgid "No music on the card"
+msgstr ""
+
+msgid "Copy your albums to the folder"
+msgstr ""
+
+msgid "Rescan"
+msgstr ""
+
+msgid "Reading the card"
+msgstr ""
+
+msgid "Loose Tracks"
+msgstr ""
+
+msgid "Can't read this file"
+msgstr ""
+
+msgid "Unknown format or damaged file"
+msgstr ""
+
+msgid "Too many tracks, some left out"
+msgstr ""
+
+msgid "1 track"
+msgstr ""
+
+#. template
+msgid "{n} tracks"
+msgstr ""
+
+#. template
+msgid "{n} tracks found"
+msgstr ""

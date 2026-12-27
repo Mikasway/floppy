@@ -115,7 +115,7 @@ export default {
   },
   oldCard: {
     title: 'Bring over an old card',
-    note: 'Your saves, favorites, finished games and history, brought over from the card of another Floppy or another console. Plug the card into this computer, then choose all of it, or a folder on it. It is only read.',
+    note: 'Your saves, favorites, finished games and history, brought over from the card of another Floppy or another console. Another Floppy also brings game statuses and play time. Plug the card into this computer, then choose all of it, or a folder on it. It is only read.',
     browserNote: 'The browser may talk about uploading every file: only the saves and the lists are sent, to your console.',
     noFolders: 'This browser cannot open a card. Open this page on a computer.',
     choose: 'Choose the old card',

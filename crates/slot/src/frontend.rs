@@ -105,6 +105,7 @@ pub struct Frontend {
     search: crate::search_faces::SearchSync,
     check: crate::check_games_faces::CheckSync,
     series_header: crate::series_header_faces::SeriesHeaderSync,
+    music: crate::music::faces::MusicSync,
     achievements: crate::achievement_faces::AchievementSync,
     quick_palette: QuickPalette,
     wallpaper: WallpaperSync,
@@ -723,6 +724,7 @@ impl Frontend {
             search: Default::default(),
             check: Default::default(),
             series_header: Default::default(),
+            music: Default::default(),
             achievements: Default::default(),
             quick_palette: QuickPalette::default(),
             wallpaper: WallpaperSync::default(),
@@ -1470,6 +1472,7 @@ impl Frontend {
         // The counter first: the header is set beside it.
         self.achievements.sync(self.session.app_mut(), compositor);
         self.series_header.sync(self.session.app_mut(), compositor);
+        self.music.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);
         sync_game_bezel(self.session.app_mut(), compositor, &mut self.game_bezel);

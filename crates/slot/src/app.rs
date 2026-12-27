@@ -520,6 +520,8 @@ enum Rack {
     Auto(usize),
     Of(Platform),
     AllGames,
+    /// The music player, which has no game.
+    Music,
 }
 
 impl Rack {
@@ -534,7 +536,8 @@ impl Rack {
             Rack::Recents
             | Rack::Favorites
             | Rack::Auto(_)
-            | Rack::AllGames => None,
+            | Rack::AllGames
+            | Rack::Music => None,
         }
     }
 
@@ -546,6 +549,7 @@ impl Rack {
             // Placed by the app, which knows whether it is Finished or a series.
             Rack::Auto(_) => WallPart::Series,
             Rack::Of(_) | Rack::AllGames => WallPart::Consoles,
+            Rack::Music => WallPart::Music,
         }
     }
 
@@ -556,6 +560,7 @@ impl Rack {
             Rack::Auto(i) => format!("auto/{i}"),
             Rack::Of(p) => p.dir_name().to_ascii_lowercase(),
             Rack::AllGames => slot_store::KID_SHELF_ALL.into(),
+            Rack::Music => "music".into(),
         }
     }
 
@@ -566,6 +571,7 @@ impl Rack {
             Rack::Auto(_) => "",
             Rack::Of(p) => p.name(),
             Rack::AllGames => "All Games",
+            Rack::Music => "Music",
         }
     }
 }
@@ -979,6 +985,9 @@ pub struct App {
     /// Why the game is where it is, under the title: none by name.
     shelf_reason: Option<(slot_ui::Printed, u32)>,
     series_header: Option<(TexId, u32, u32)>,
+    /// Boxed: the app is moved whole, on a stack it nearly fills.
+    pub(crate) music: Box<crate::music::Music>,
+    pub(crate) music_face: Option<TexId>,
     name_pending: bool,
     slot_letter: Option<char>,
     shelf_named: Option<Millis>,
@@ -1203,7 +1212,7 @@ fn shelves_of(carts: Vec<Cart>) -> Vec<(Rack, Shelf)> {
     let mut rows: Vec<(Rack, Vec<Cart>)> = [Rack::Recents, Rack::Favorites]
         .into_iter()
         .chain(Platform::ALL.iter().map(|p| Rack::Of(*p)))
-        .chain(std::iter::once(Rack::AllGames))
+        .chain([Rack::AllGames, Rack::Music])
         .map(|r| (r, Vec::new()))
         .collect();
     for cart in carts {
@@ -1617,6 +1626,8 @@ impl App {
             shelf_title_h: slot_ui::TITLE_LINE_H,
             shelf_reason: None,
             series_header: None,
+            music: Box::new(crate::music::Music::new(None)),
+            music_face: None,
             name_pending: false,
             slot_letter: None,
             shelf_named: None,
@@ -1696,6 +1707,7 @@ impl App {
         app.card_has_games = card_has_games;
         app.visibility = visibility;
         app.root = Some(root.to_path_buf());
+        *app.music = crate::music::Music::new(Some(root));
         app.ach.start(root);
         app.ra.load(root);
         app.loading = loading;
@@ -1741,7 +1753,7 @@ impl App {
             (ShelfMode::Collections, Rack::Of(_))
         );
         if hidden || app.shelf_is_hidden(app.shelves[app.shelf_at].0) {
-            if let Some(to) = (0..app.shelves.len()).find_map(|at| app.row_target(at)) {
+            if let Some(to) = app.first_shelf() {
                 app.shelf_at = to;
             } else {
                 app.shelf_at = RECENTS_AT;
@@ -1951,6 +1963,7 @@ impl App {
     fn jumps_letters(&self, btn: Btn) -> bool {
         matches!(btn, Btn::Up | Btn::Down)
             && matches!(self.phase, Phase::Shelf)
+            && !self.on_music()
             && self.core_picker.is_none()
             && self.studio.is_none()
             && self.keyboard.is_none()
@@ -1978,7 +1991,7 @@ impl App {
         match self.phase {
             Phase::SetClock { .. } => true,
             Phase::QuickMenu { .. } => vertical,
-            Phase::Shelf => vertical && self.core_picker.is_none(),
+            Phase::Shelf => (vertical || self.on_music()) && self.core_picker.is_none(),
             Phase::Polaroids { .. } if self.guide.is_some() => true,
             Phase::Polaroids { .. } => match self.shot_viewer.as_ref().map(ShotViewer::mode) {
                 Some(ShotMode::Grid) => true,
@@ -2034,11 +2047,16 @@ impl App {
     }
 
     fn next_shelf(&self, by: i32) -> Option<usize> {
+        self.shelves_past(by).next()
+    }
+
+    /// The shelves the row goes to from here, the nearest first.
+    fn shelves_past(&self, by: i32) -> impl Iterator<Item = usize> + '_ {
         let n = self.shelves.len() as i32;
         let from = self.row_seat(self.shelf_at) as i32;
         (1..n)
-            .map(|step| (from + by * step).rem_euclid(n) as usize)
-            .find_map(|at| self.row_target(at))
+            .map(move |step| (from + by * step).rem_euclid(n) as usize)
+            .filter_map(|at| self.row_target(at))
     }
 
     fn row_seat(&self, at: usize) -> usize {
@@ -2060,6 +2078,8 @@ impl App {
         }
         match (self.state.shelf_mode, rack) {
             (_, Rack::AllGames) => None,
+            // Nothing to pick there: an edit passes it by.
+            (_, Rack::Music) => (self.music.there() && self.edit.is_none()).then_some(at),
             (ShelfMode::All, Rack::Auto(_)) => None,
             (ShelfMode::All, Rack::Favorites) => self.stack_landing(),
             (ShelfMode::Collections, Rack::Of(_)) if !self.shows_systems() => None,
@@ -2125,6 +2145,11 @@ impl App {
         if self.state.collection.as_deref().is_some_and(was_finished) {
             self.state.collection = Some(AUTO_FINISHED.into());
         }
+    }
+
+    /// On the music player's shelf, which stands as long as its folder does.
+    pub(crate) fn on_music(&self) -> bool {
+        self.shelves[self.shelf_at].0 == Rack::Music && self.music.there()
     }
 
     fn on_auto(&self) -> bool {
@@ -2198,6 +2223,13 @@ impl App {
         (stack.len() > 1).then(|| stack[(pos as i32 + by).rem_euclid(stack.len() as i32) as usize])
     }
 
+    /// The first with a game to show. Never the music: only the player goes there.
+    fn first_shelf(&self) -> Option<usize> {
+        (0..self.shelves.len())
+            .filter_map(|at| self.row_target(at))
+            .find(|at| self.shelves[*at].0 != Rack::Music)
+    }
+
     fn fallback_shelf(&self) -> usize {
         let on_stack = matches!(
             self.shelves[self.shelf_at].0,
@@ -2209,7 +2241,9 @@ impl App {
             }
         }
         // GBA and GBA Video share a seat in the row: the one left is not past it, but on it.
-        self.next_shelf(1)
+        // Not the music either: the player was among the games.
+        self.shelves_past(1)
+            .find(|at| self.shelves[*at].0 != Rack::Music)
             .or_else(|| self.row_target(self.row_seat(self.shelf_at)))
             .unwrap_or(0)
     }
@@ -2219,10 +2253,11 @@ impl App {
         let here = self.shelf_at;
         let stays = match (mode, self.shelves[here].0) {
             (ShelfMode::Collections, Rack::Of(_)) => false,
+            (_, Rack::Music) => self.music.there(),
             _ => !self.shelves[here].1.carts.is_empty(),
         };
         if !stays {
-            if let Some(to) = (0..self.shelves.len()).find_map(|at| self.row_target(at)) {
+            if let Some(to) = self.first_shelf() {
                 self.land_on(to);
             }
         }
@@ -2319,7 +2354,7 @@ impl App {
         self.mark_hearts();
     }
 
-    fn say_collection(&mut self, text: String) {
+    pub(crate) fn say_collection(&mut self, text: String) {
         let generation = self.collection_said.as_ref().map_or(0, |(g, _)| *g) + 1;
         let now = self.now();
         self.hud.toast_saying(Toast::Collection, &text, now);
@@ -2470,7 +2505,7 @@ impl App {
 
     /// Why the wall has no game on it, when it has none and there is something to do about it.
     pub fn empty_shelf(&self) -> Option<EmptyShelf> {
-        if !self.shelf().carts.is_empty() {
+        if !self.shelf().carts.is_empty() || self.on_music() {
             return None;
         }
         if !self.card_has_games {
@@ -2527,7 +2562,7 @@ impl App {
             (ShelfMode::Collections, Rack::Of(_))
         );
         if hidden {
-            let to = (0..self.shelves.len()).find_map(|at| self.row_target(at));
+            let to = self.first_shelf();
             if let Some(to) = to {
                 self.land_on(to);
             }
@@ -3664,13 +3699,13 @@ impl App {
             }
         }
         if self.shelves[self.shelf_at].0 == Rack::AllGames {
-            if let Some(to) = (0..self.shelves.len()).find_map(|at| self.row_target(at)) {
+            if let Some(to) = self.first_shelf() {
                 self.land_on(to);
             }
         }
     }
 
-    fn kid_one_shelf(&self) -> bool {
+    pub(crate) fn kid_one_shelf(&self) -> bool {
         self.kid_locked() && self.state.kid_mode == KidMode::OneShelf
     }
 
@@ -4697,7 +4732,7 @@ impl App {
     pub fn slot_text(&self) -> Option<String> {
         // An automatic collection's name is in its header, at the top of the wall; a jump to a
         // letter there shows the game's title at once, as a step does.
-        if self.on_auto() {
+        if self.on_auto() || self.on_music() {
             return None;
         }
         if let Some(letter) = self.slot_letter {
@@ -5362,7 +5397,9 @@ impl App {
         OnShelf {
             game: self.selected_cart().map(|c| c.platform),
             several: self.shelf().carts.len() > 1,
-            other_shelf: self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
+            // In the list of a tape L1 and R1 change track.
+            other_shelf: !(self.on_music() && self.music.keeps_shoulders())
+                && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
             other_collection: self.next_in_stack(1).is_some(),
             recents: self.shelf_at == RECENTS_AT,
             auto: self.on_auto(),
@@ -7363,6 +7400,12 @@ impl App {
         }
         let now = self.now();
         match self.phase {
+            Phase::Shelf if self.on_music() && self.edit.is_none() => match action {
+                Action::PreviousShelf if !self.music.keeps_shoulders() => self.switch_shelf(-1),
+                Action::NextShelf if !self.music.keeps_shoulders() => self.switch_shelf(1),
+                Action::QuickMenu => self.open_quick_menu(),
+                _ => self.music.input(action, now),
+            },
             Phase::Shelf => match action {
                 Action::SelectHold
                     if self.core_picker.is_none() && self.studio.is_none() && !self.on_auto() =>
@@ -9232,6 +9275,7 @@ impl App {
         }
         self.step_screen(dt);
         self.step_footer(dt);
+        self.tick_music(dt);
     }
 
     fn step_screen(&mut self, dt: f32) {
@@ -10677,6 +10721,10 @@ impl App {
                 self.draw_tint_peek(out);
             }
             Phase::Shelf if self.keyboard.is_some() => self.draw_networks(out),
+            Phase::Shelf if self.shows_music() => {
+                self.draw_background(out);
+                self.draw_music(out);
+            }
             Phase::Shelf | Phase::Unwrap { .. } => {
                 self.draw_background(out);
                 match (self.core_picker_shown(), self.selected_stem()) {
@@ -11985,6 +12033,11 @@ impl App {
             .find(|c| c.stem == stem && self.seated_platform.is_none_or(|p| c.platform == p))?;
         let auto = link_kind(&cart.code, &cart.title, slot_store::header_clean(&cart.rom));
         Some((cart, auto))
+    }
+
+    /// Whether slot's card is in its slot.
+    pub(crate) fn card_is_in(&self) -> bool {
+        self.held_saves.card_in().is_ok()
     }
 
     fn on_shelf(&self) -> bool {
@@ -15430,6 +15483,9 @@ impl App {
 
     fn rebuild_shelves(&mut self, mut carts: Vec<Cart>) {
         self.card_has_games = !carts.is_empty();
+        if let Some(root) = self.root.clone() {
+            self.music.rescan(&root);
+        }
         if let Some(root) = self.root() {
             carts = crate::patch::shelf::with_patches(root, carts);
             let statuses = GameStatuses::read(root);
@@ -15479,7 +15535,7 @@ impl App {
                 shelf.select(found.unwrap_or(index.min(shelf.carts.len() - 1)));
             }
         }
-        if self.shelf().carts.is_empty() {
+        if self.shelf().carts.is_empty() && !self.on_music() {
             self.shelf_at = self.fallback_shelf();
         }
         self.shelf_platform = slot_ui::Printed::default();

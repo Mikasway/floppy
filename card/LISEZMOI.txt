@@ -242,6 +242,14 @@ CHEATS
   remplacés. Consoles : GB, GBC, GBA, NES, SNES, Mega Drive, Master System, Game Gear,
   PS1 (pas la PSP, qui passe par PPSSPP). Pas de cheats pendant une partie en link.
 
+MUSIQUE
+  Pose tes albums dans le dossier Music/ de la carte : Music/<album>/ ou
+  Music/<artiste>/<album>/. Une étagère Musique apparaît après les consoles, une cassette
+  par album. A ouvre l'album, puis lit ou met en pause la piste ; L1/R1 changent de piste
+  dans la liste. La musique continue dans les réglages et s'arrête quand un jeu démarre.
+  Seuls les fichiers .wav sont lus pour l'instant ; les autres sont listés et répondent
+  "Fichier illisible".
+
 LANGUE
   L'interface est en français par défaut. Réglages > Système > Langue : Français / English
   (Floppy redémarre tout seul pour redessiner les textes ; en jeu, le changement s'applique

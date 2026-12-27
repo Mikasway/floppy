@@ -3,6 +3,7 @@ import { floppyLists, readGamelist } from '@/lib/oldCard/gamelist'
 import { zip, type ZipEntry } from '@/lib/zip'
 
 /** What the console takes of a list. One line more would have it refuse the whole bag. */
+const CUT = /(favorites|finished|recents)\.txt$/
 const MAX_LINES = 5000
 const MAX_BYTES = 1024 ** 2
 
@@ -35,7 +36,7 @@ export async function pack(found: Found, read: (path: string) => Promise<ArrayBu
   let left = found.left
   const entries: ZipEntry[] = []
   const list = (name: string, data: Uint8Array<ArrayBuffer>) => {
-    const lines = firstLines(data)
+    const lines = CUT.test(name) ? firstLines(data) : data
     if (!readable(lines)) left++
     else if (lines.length) entries.push({ name, data: lines })
   }

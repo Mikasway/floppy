@@ -30,6 +30,7 @@
 - When the card refuses the saves of more than one game, the red alarm now names each of them in turn. It also says when the card has been taken out, even on the shelf, and Sync Now says that it is waiting for the card instead of that the sync failed.
 - slot no longer stops when a save exists only in its memory. Turning the console off, restarting it, repairing the card, installing an update or starting a PSP or PC game first says "A game is not saved"; do it again within 10 seconds to go on anyway. Asleep, the console stays asleep until the card takes the save, unless the battery runs out.
 - A save state the card refuses is no longer lost: slot keeps up to three in memory, tries again every 10 seconds and says when it's saved. You can already load it, undo it or see it in the album, and the red alarm names it until then. Small settings the card refused are written again too, and a load says so when the moment before it couldn't be kept.
+- Play your music from the shelf: put your albums in `Music/<album>/` or `Music/<artist>/<album>/` and a Music shelf appears after the consoles, one cassette per album. A opens an album and plays a track, L1 and R1 change track in the list, and the next one follows by itself. The music goes on in Settings and stops when you start a game. Only `.wav` files play for now: the others are listed and say they can't be read.
 - A save state that exists only in memory now holds slot back like a save does: turning the console off, or anything else that stops slot, first says "A game is not saved".
 - Groundwork for bringing over a library from another frontend: the console can keep a short description of a game, in `Descriptions/<system>/<game>.txt`, and take a picture only for a game that has none. The web page does not use it yet.
 - The same groundwork now covers the games of every system slot plays, not only Game Boy, Color and Advance: their list, a first picture and a description. The web page still shows the same systems as before.
@@ -37,7 +38,7 @@
 - Nothing to see yet: slot can now work out what each button does in the game or on the shelf you're on, with the buttons you set. A sheet that shows it comes next.
 - See which buttons work in the game you're playing: MENU, then START. The sheet shows the buttons as you've set them, and leaves out what this game can't do. PSP and PC games don't have it.
 - Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
-- Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
+- Bring over an old card: put the card of another Floppy or another console in your computer, then choose it in Gamebit → Tools. Its saves, favorites, finished games and history come over, with the game statuses and play time of another Floppy, and you see what will change first. When a game has another save on the console, that one stays unless you say otherwise. The old card is only read.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
