@@ -247,7 +247,7 @@ MUSIQUE
   Music/<artiste>/<album>/. Une étagère Musique apparaît après les consoles, une cassette
   par album. A ouvre l'album, puis lit la piste dans le lecteur : A pause, Gauche/Droite
   reculent ou avancent de 10 secondes, L1/R1 changent de piste, Haut/Bas règlent le volume,
-  X lecture aléatoire, Y répétition (tout, 1 piste, non). START rouvre le lecteur.
+  X lecture aléatoire, Y répétition (non, tout, 1 piste). START rouvre le lecteur.
   La musique continue dans les réglages et s'arrête quand un jeu démarre.
   Seuls les fichiers .wav sont lus pour l'instant ; les autres sont listés et répondent
   "Fichier illisible".

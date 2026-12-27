@@ -99,7 +99,7 @@ impl Music {
             turn: 0,
             bad: None,
             shuffle: false,
-            repeat: Repeat::All,
+            repeat: Repeat::Off,
             levels: Bars::default(),
             levels_at: 0,
             titled: None,

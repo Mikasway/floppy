@@ -185,9 +185,6 @@ fn one_track_follows_another_and_the_tape_stops_at_its_end() {
     let mut m = player(&d);
     key(&mut m, Btn::A);
     key(&mut m, Btn::A);
-    // Round and round, one alone, then to its end.
-    key(&mut m, Btn::Y);
-    key(&mut m, Btn::Y);
     assert!(m.playing());
     let first = m.order().unwrap();
     says(&mut m, 5_000, Some(End::Done), true);
@@ -195,6 +192,14 @@ fn one_track_follows_another_and_the_tape_stops_at_its_end() {
     assert!(second.turn != first.turn && second.from_ms == 0 && second.path.ends_with("02 Two.wav"));
     says(&mut m, 5_000, Some(End::Done), true);
     assert_eq!((m.playing(), m.order(), title(&m).as_deref()), (false, None, Some("One")));
+    // The whole tape again, then the same track again, as Y says; then to the end once more.
+    for (times, after) in [(1, "One"), (2, "Two"), (3, "One")] {
+        let mut m = player(&d);
+        [Btn::A, Btn::A, Btn::R1].into_iter().for_each(|b| key(&mut m, b));
+        (0..times).for_each(|_| key(&mut m, Btn::Y));
+        says(&mut m, 5_000, Some(End::Done), true);
+        assert_eq!((title(&m).as_deref(), m.playing()), (Some(after), times < 3), "{times}");
+    }
 }
 
 #[test]
@@ -529,6 +534,14 @@ fn player_page(a: &App) -> slot_ui::music::PlayerView {
     }
 }
 
+/// Where the tape starts, and whether anything stands on the last row.
+fn drawn(a: &App) -> (usize, bool) {
+    let face = slot::music::faces::of(a).unwrap().picture();
+    let (w, h) = (face.w as usize, face.h as usize);
+    let solid = |x: usize, y: usize| face.rgba[(y * w + x) * 4 + 3] == 255;
+    ((0..h).find(|y| solid(40, *y)).unwrap(), (0..w).any(|x| solid(x, h - 1)))
+}
+
 /// Playing, nothing of the slot bar is left; paused, it is back with what the buttons do.
 #[test]
 fn the_slot_bar_leaves_while_it_plays() {
@@ -540,9 +553,12 @@ fn the_slot_bar_leaves_while_it_plays() {
     assert!((1..slot_ui::music::BAR).contains(&on_its_way), "{on_its_way}");
     (0..60).for_each(|_| a.update(1.0 / 60.0));
     assert_eq!(player_page(a).out, slot_ui::music::BAR);
+    let (top, bar) = drawn(a);
+    assert!(!bar);
     common::through(a, Btn::A);
     (0..60).for_each(|_| a.update(1.0 / 60.0));
     assert_eq!((player_page(a).out, player_page(a).playing), (0, false));
+    assert_eq!(drawn(a), (top - 8, true), "its room is given back while it plays");
 }
 
 /// The bars are those of the file, and fall when it stops.

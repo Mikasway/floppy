@@ -41,10 +41,10 @@ The cassette turns, and the bars follow the sound, from the lows on the left to 
 - <kbd>L1</kbd> and <kbd>R1</kbd> go to the previous and the next track.
 - Up and Down change the volume.
 - <kbd>X</kbd> turns Shuffle on: each track of the album plays once, in a drawn order.
-- <kbd>Y</kbd> changes Repeat: the whole album (All), one track, or Off, which stops at the end of the album.
+- <kbd>Y</kbd> changes Repeat: Off stops at the end of the album, All plays it again, 1 track plays the same one again.
 - <kbd>B</kbd> goes back to the tracks.
 
-Shuffle and Repeat go back to Off and All when the console restarts.
+Shuffle and Repeat are Off again when the console restarts.
 
 The next track follows by itself. The music goes on in Settings and on the other shelves. It stops when you start a game, when the console sleeps and when the web page is open. Press <kbd>START</kbd> on the Music shelf, then <kbd>A</kbd>, to go on from where it was.
 

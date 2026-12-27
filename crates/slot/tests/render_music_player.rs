@@ -69,7 +69,7 @@ fn check(lang: Lang, panel: (u32, u32)) {
     b.a.apply(slot_input::Action::GbaDown(Btn::A));
     b.turn(5);
     assert!((1..BAR).contains(&b.bar_rows()), "{}", b.bar_rows());
-    b.shot("3-barre-en-route");
+    b.shot("3-pause-pendant-le-glissement");
     b.turn(60);
     assert_eq!(b.bar_rows(), BAR);
     b.shot("2-pause");
