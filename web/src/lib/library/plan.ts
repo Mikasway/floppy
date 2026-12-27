@@ -62,7 +62,7 @@ export async function makePlan(offers: Offer[], mine: Mine[], names: Map<string,
     if (brings) twins.push(one)
   }
   return {
-    shelves: [...names].filter(([tag]) => shelves.get(tag)!.length).map(([tag, name]) => ({ tag, name, gifts: shelves.get(tag)!.sort(byName) })),
+    shelves: [...names].filter(([tag]) => shelves.get(tag)!.length).sort(([, a], [, b]) => a.localeCompare(b)).map(([tag, name]) => ({ tag, name, gifts: shelves.get(tag)!.sort(byName) })),
     twins: twins.sort(byName),
     kept: kept.sort(byName),
     absent: matched.absent, leftPictures, leftLists,
