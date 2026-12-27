@@ -6,8 +6,8 @@ use std::time::UNIX_EPOCH;
 
 use serde_json::{json, Value};
 use slot_store::{
-    listing, scan_platform, Cart, Core, Platform, StateRing, CARD_PHOTO_SUFFIX, CHEATS_DIR,
-    NOTES_DIR, SCREENSHOTS_DIR,
+    listing, scan_platform, Cart, Core, Platform, StateRing, ABOUT_DIR, CARD_PHOTO_SUFFIX,
+    CHEATS_DIR, NOTES_DIR, SCREENSHOTS_DIR,
 };
 
 use super::files::same_inode;
@@ -18,6 +18,7 @@ use super::refs::{self, GuideMove};
 use super::space::Measure;
 use super::transfer;
 use super::{Body, Reply, Request};
+use crate::art::make::logo_label;
 use crate::save_backup::exclusive;
 
 pub(super) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -301,6 +302,7 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
             }
         }
         Some("saves") => saves(root, &index(), cart, &mut req, measure),
+        Some("about") => super::about::about(root, cart, &mut req, measure),
         Some("copies") => super::copies::copies(root, cart, &req, measure),
         Some("guides") => guides(root, &index(), cart, &mut req, measure),
         Some("states") => super::states::states(root, cart, &req),
@@ -348,11 +350,29 @@ fn asked_for<'a>(
     }
 }
 
+/// Refuses to put a file beside a game that has another name since it was found: for who holds
+/// [`exclusive`], as a rename does.
+pub(super) fn still_there(cart: &Cart) -> Result<(), Refused> {
+    match cart.rom.is_file() {
+        true => Ok(()),
+        false => Err(Refused::new(409, "the game at that id has changed")),
+    }
+}
+
+/// Refuses a label sent as new when the game has one, whatever its case.
+fn no_label_yet(root: &Path, cart: &Cart) -> Result<(), Refused> {
+    let labels = listing(&at(root, &["Labels", cart.platform.dir_name()])?);
+    match labels.contains_key(&format!("{}.png", cart.stem).to_lowercase()) {
+        true => Err(Refused::new(409, "a file with that name exists")),
+        false => Ok(()),
+    }
+}
+
 fn take_body(req: &mut Request) -> Body {
     std::mem::replace(&mut req.body, Body::from_bytes(Vec::new()))
 }
 
-fn drain(req: &mut Request) {
+pub(super) fn drain(req: &mut Request) {
     let _ = io::copy(&mut req.body, &mut io::sink());
 }
 
@@ -385,13 +405,25 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             if !bytes.starts_with(PNG_MAGIC) {
                 return Reply::error(400, "label must be a png");
             }
+            let bytes = match req.query.contains_key("logo") {
+                true => match logo_label(&bytes, None, &cart.stem, cart.platform) {
+                    Some(label) => label,
+                    None => return Reply::error(400, "label must be a png"),
+                },
+                false => bytes,
+            };
             let mut body = Body::from_bytes(bytes);
-            match transfer::receive_whole(
-                root,
-                &card_path("Labels", tag, &name),
-                &mut body,
-                measure,
-            ) {
+            let segs = card_path("Labels", tag, &name);
+            let sent = if req.query.contains_key("new") {
+                // From this look to the end of the write.
+                let _one = exclusive();
+                still_there(cart)
+                    .and_then(|()| no_label_yet(root, cart))
+                    .and_then(|()| transfer::receive_whole(root, &segs, &mut body, measure))
+            } else {
+                transfer::receive_whole(root, &segs, &mut body, measure)
+            };
+            match sent {
                 Ok(dest) => {
                     let mut labeled = cart.clone();
                     labeled.label = Some(dest);
@@ -454,14 +486,19 @@ fn game_of(cart: &Cart) -> Game<'_> {
     Game { platform: cart.platform, stem: &cart.stem }
 }
 
-/// The game's cheats, its notes and its card photo, as the card spells them: folder, ending and
-/// name. None when another file is a game of that name too: it still uses them.
+/// The game's cheats, its notes, its description and its card photo, as the card spells them:
+/// folder, ending and name. None when another file is a game of that name too: it still uses them.
 fn named_files(root: &Path, cart: &Cart) -> Vec<(&'static str, &'static str, String)> {
     if game_of(cart).has_twin(root) {
         return Vec::new();
     }
     let (tag, stem) = (cart.platform.dir_name(), &cart.stem);
-    [(CHEATS_DIR, ".cht"), (NOTES_DIR, ".txt"), ("Labels", CARD_PHOTO_SUFFIX)]
+    [
+        (CHEATS_DIR, ".cht"),
+        (NOTES_DIR, ".txt"),
+        (ABOUT_DIR, ".txt"),
+        ("Labels", CARD_PHOTO_SUFFIX),
+    ]
         .into_iter()
         .filter_map(|(folder, ending)| {
             let mut names = listing(&at(root, &[folder, tag]).ok()?);
