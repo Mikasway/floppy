@@ -4,8 +4,9 @@ pub const SELECT_CHORD_MS: Millis = 600;
 
 pub const SELECT_TAP_MS: Millis = 50;
 pub const SELECT_HOLD_MS: Millis = 600;
-pub const FAVORITE_HOLD_MS: Millis = 485;
 pub const LIFT_HOLD_MS: Millis = 450;
+/// Y and X each open a list when held: the same wait for both.
+pub const FAVORITE_HOLD_MS: Millis = LIFT_HOLD_MS;
 pub const MENU_TAP_MS: Millis = 250;
 pub const MENU_DOUBLE_TAP_MS: Millis = 350;
 pub const MENU_HOLD_MS: Millis = 1000;

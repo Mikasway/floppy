@@ -28,7 +28,8 @@ pub struct CheckLine {
     /// Where the label may be cut short.
     pub cuts: crate::LabelCuts,
     pub count: Option<[NetFace; 2]>,
-    pub on: bool,
+    /// None for a row with nothing to tick: its name takes the place of the box.
+    pub on: Option<bool>,
 }
 
 pub struct CheckList<'a> {
@@ -107,13 +108,19 @@ impl CheckList<'_> {
                 }
                 None => right,
             };
-            let check = self.boxes[line.on as usize][lit as usize];
-            let box_y = y + (MENU_H as f32 - check.2 as f32) / 2.0;
-            push(out, check, CHECK_BOX_X, box_y);
+            let label_x = match line.on {
+                Some(on) => {
+                    let check = self.boxes[on as usize][lit as usize];
+                    let box_y = y + (MENU_H as f32 - check.2 as f32) / 2.0;
+                    push(out, check, CHECK_BOX_X, box_y);
+                    CHECK_LABEL_X
+                }
+                None => CHECK_BOX_X,
+            };
             let (tex, w, h) = line.label[lit as usize];
-            let room = count_x + pad - QUICK_VALUE_GAP - CHECK_LABEL_X;
+            let room = count_x + pad - QUICK_VALUE_GAP - label_x;
             crate::list_parts::draw_fitted_label(
-                out, (tex, w, h), &line.cuts, CHECK_LABEL_X, y, room, lit,
+                out, (tex, w, h), &line.cuts, label_x, y, room, lit,
             );
             if let (true, Some(pointer)) = (lit, self.pointer) {
                 let px = CHECK_BOX_X - POINTER_GAP - pointer.1 as f32;
