@@ -1,15 +1,7 @@
-<script lang="ts">
-/** Counts the bags sent since the page was loaded, whichever block sent them. */
-let sends = 0
-</script>
-
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { applyBag, BagError, downloadBag, dropBag, sendBag, type BagChanges, type BagPreview } from '@/api/bag'
-import { refusalOf } from '@/api/client'
-import { bagErrorText, bagStopTitle, type BagStep } from '@/lib/bag'
-import { toast } from '@/lib/toast'
+import { ref, useId } from 'vue'
+import { downloadBag } from '@/api/bag'
+import { useBagTrip } from '@/composables/useBagTrip'
 import BagDialog from '@/components/tools/BagDialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -18,39 +10,13 @@ import Progress from '@/components/ui/Progress.vue'
 import { Check, Download, Loader2, Upload } from 'lucide-vue-next'
 
 /** The moving bag: the player's saves, lists and settings, out of this card or into it. */
-const { t } = useI18n()
 const titleId = useId()
 
-const step = ref<'idle' | 'packing' | 'packed' | 'sending' | 'checking' | 'preview' | 'applying' | 'done' | 'stopped'>('idle')
-const error = ref('')
+const trip = useBagTrip('bag')
+const { step, error, progress, dialog, busy, failed, apply, close } = trip
 const packed = ref({ name: '', skipped: 0 })
 const sentName = ref('')
-const progress = ref(0)
-const preview = ref<BagPreview>()
-const done = ref<BagChanges>()
-const stop = ref<BagError | null>(null)
 const fileInput = ref<HTMLInputElement>()
-
-const dialog = computed(() => {
-  const at = step.value
-  const changes = done.value ?? preview.value
-  if (!changes) return null
-  return at === 'preview' || at === 'applying' || at === 'done' || at === 'stopped' ? { step: at, changes, stop: stop.value } : null
-})
-// The bag of an open dialog is not over: another one would take its place.
-const busy = computed(() => !!dialog.value || ['packing', 'sending', 'checking'].includes(step.value))
-
-let sending: AbortController | undefined
-let away = false
-
-function failed(e: unknown, what: BagStep) {
-  step.value = 'idle'
-  // The PIN was refused: the login page says so.
-  if (refusalOf(e)) return
-  error.value = bagErrorText(e, what)
-  // Another page is on screen: a note here would not be seen. A send was stopped by leaving.
-  if (away && what !== 'send') toast(error.value)
-}
 
 async function pack() {
   if (busy.value) return
@@ -78,62 +44,9 @@ async function onPicked(event: Event) {
 
 async function send(file: File) {
   if (busy.value) return
-  step.value = 'sending'
-  error.value = ''
   sentName.value = file.name
-  progress.value = 0
-  preview.value = undefined
-  done.value = undefined
-  stop.value = null
-  sending = new AbortController()
-  const mine = ++sends
-  try {
-    const seen = await sendBag(file, (pct) => {
-      progress.value = pct
-      if (pct >= 100) step.value = 'checking'
-    }, sending.signal)
-    if (away) {
-      // Back on the page, the user may have sent the same bag again: the console knows both by one id.
-      if (mine === sends) dropBag(seen.id)
-      return
-    }
-    preview.value = seen
-    step.value = 'preview'
-  } catch (e) {
-    failed(e, 'send')
-  }
+  await trip.send(file)
 }
-
-async function apply() {
-  if (step.value !== 'preview' || !preview.value) return
-  step.value = 'applying'
-  try {
-    done.value = await applyBag(preview.value.id)
-    step.value = 'done'
-    if (away) toast(t('tools.bag.doneTitle'))
-  } catch (e) {
-    if (!(e instanceof BagError) || !e.stopped) {
-      // Refused before the first file: the bag would keep its room on the card.
-      if (e instanceof BagError && e.code !== 'lost') dropBag(preview.value.id)
-      return failed(e, 'apply')
-    }
-    stop.value = e
-    step.value = 'stopped'
-    if (away) toast(bagStopTitle(e))
-  }
-}
-
-function close() {
-  if (step.value === 'preview' && preview.value) dropBag(preview.value.id)
-  step.value = 'idle'
-}
-
-onBeforeUnmount(() => {
-  away = true
-  // Sent whole, it already waits on the console: its answer says which bag to throw away.
-  if (step.value === 'sending') sending?.abort()
-  if (step.value === 'preview' && preview.value) dropBag(preview.value.id)
-})
 </script>
 
 <template>
@@ -185,6 +98,6 @@ onBeforeUnmount(() => {
     </div>
     <ErrorNote v-if="error">{{ error }}</ErrorNote>
 
-    <BagDialog v-if="dialog" v-bind="dialog" @apply="apply" @close="close" />
+    <BagDialog v-if="dialog" v-bind="dialog" @apply="apply()" @close="close" />
   </Card>
 </template>
