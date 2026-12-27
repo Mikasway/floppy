@@ -2006,6 +2006,45 @@ msgstr ""
 msgid "Sunlight"
 msgstr ""
 
+msgid "Collection"
+msgstr ""
+
+msgid "Letter"
+msgstr ""
+
+msgid "Previous Collection"
+msgstr ""
+
+msgid "Next Collection"
+msgstr ""
+
+msgid "Previous Letter"
+msgstr ""
+
+msgid "Next Letter"
+msgstr ""
+
+msgid "Play from Start"
+msgstr ""
+
+msgid "Random Game"
+msgstr ""
+
+msgid "Emulator"
+msgstr ""
+
+msgid "Cart Studio"
+msgstr ""
+
+msgid "Select Games"
+msgstr ""
+
+msgid "In Game: Eject"
+msgstr ""
+
+msgid "In Game: Menu"
+msgstr ""
+
 msgid "Player"
 msgstr ""
 
@@ -2054,6 +2093,33 @@ msgstr ""
 msgid "Repeat"
 msgstr ""
 
+msgid "Play/Pause"
+msgstr ""
+
+msgid "Track"
+msgstr ""
+
+msgid "Previous Track"
+msgstr ""
+
+msgid "Next Track"
+msgstr ""
+
+msgid "10 Seconds"
+msgstr ""
+
+msgid "Back 10 Seconds"
+msgstr ""
+
+msgid "Forward 10 Seconds"
+msgstr ""
+
+msgid "Volume Down"
+msgstr ""
+
+msgid "Volume Up"
+msgstr ""
+
 #. template
 msgid "Track {n}/{n}"
 msgstr ""
@@ -2082,4 +2148,7 @@ msgid "Delete this collection?"
 msgstr ""
 
 msgid "Its games stay on the card."
+msgstr ""
+
+msgid "Move Game"
 msgstr ""

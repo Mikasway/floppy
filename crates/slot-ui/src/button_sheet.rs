@@ -33,8 +33,8 @@ pub fn sheet_rows(canvas: Canvas) -> usize {
 
 /// One face for each page, all as wide: the columns stay where they are from one to the next.
 /// Each ends on MENU_PAD clear columns. Where the longest chord and the longest word don't fit
-/// `canvas` together, the words of a page start past its longest chord that leaves them the room;
-/// those of a longer one stand further, alone.
+/// `canvas` together, the words of all pages start past the longest chord that leaves them the
+/// room, further on a page whose own words are shorter; those of a longer one stand further, alone.
 pub fn button_sheet_faces(rows: &[SheetRow], canvas: Canvas) -> Vec<UndoFace> {
     let rows: Vec<(UndoFace, UndoFace)> =
         rows.iter().map(|r| (buttons(r), quick_text_face(r.does, MENU_INK))).collect();
@@ -44,11 +44,15 @@ pub fn button_sheet_faces(rows: &[SheetRow], canvas: Canvas) -> Vec<UndoFace> {
     let column = widest(|(a, _)| a.w).min(room.saturating_sub(words));
     let label_x = |art: u32, column: u32| art.max(column) + LABEL_GAP - MENU_PAD;
     let w = rows.iter().map(|(a, l)| label_x(a.w, column) + l.w).max().unwrap_or(0);
+    let past = |rows: &[(UndoFace, UndoFace)], column: u32| {
+        let longest = rows.iter().map(|(_, l)| l.w).max().unwrap_or(0);
+        let fits = |art: &u32| label_x(*art, column) + longest <= w;
+        rows.iter().map(|(a, _)| a.w).filter(fits).fold(column, u32::max)
+    };
+    let column = past(&rows, column);
     rows.chunks(sheet_rows(canvas).max(1))
         .map(|page| {
-            let longest = page.iter().map(|(_, l)| l.w).max().unwrap_or(0);
-            let fits = |art: &u32| label_x(*art, column) + longest <= w;
-            let column = page.iter().map(|(a, _)| a.w).filter(fits).fold(column, u32::max);
+            let column = past(page, column);
             let h = page.len() as u32 * SHEET_PITCH;
             let mut rgba = vec![0u8; (w * h * 4) as usize];
             for (i, (art, label)) in page.iter().enumerate() {
@@ -187,5 +191,19 @@ mod tests {
         let at = &starts(&rows, canvas)[0];
         assert!(at[..3].iter().all(|x| x == &at[0]), "{at:?}");
         assert!(at[3] > at[1], "{at:?}: it stands alone");
+    }
+
+    /// The longest chord on one page only: the words of the others start where its own do.
+    #[test]
+    fn the_words_of_every_page_start_on_one_line() {
+        let row = |first, key, does| SheetRow { first, keys: vec![key], how: None, does };
+        let canvas = Canvas::of((640, 480));
+        let longest = "Correction couleur";
+        let mut rows: Vec<_> =
+            (0..sheet_rows(canvas)).map(|_| row(Some("SELECT"), "START", longest)).collect();
+        rows.push(row(Some("SELECT"), "R1", longest));
+        let at = starts(&rows, canvas);
+        assert_eq!(at.len(), 2, "setup");
+        assert!(at.iter().flatten().all(|x| *x == at[0][0]), "{at:?}");
     }
 }
