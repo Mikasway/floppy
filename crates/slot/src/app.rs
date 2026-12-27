@@ -4453,7 +4453,7 @@ impl App {
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
         }
-        if cfg!(feature = "nds") || self.kid_locked() {
+        if self.kid_locked() {
             hidden.push(QuickRow::Nickname);
         }
         if !own {

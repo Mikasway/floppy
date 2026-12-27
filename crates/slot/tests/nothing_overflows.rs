@@ -293,7 +293,7 @@ fn a_keyboard_has_the_footer_to_itself() {
             for help in [false, true] {
                 let (_d, mut a) = booted(look);
                 connect(&mut a);
-                // RomM is a feature of its own, and the nickname has no row on the RG DS+.
+                // RomM is a feature of its own.
                 if path.iter().any(|r| a.hidden_rows().contains(r)) {
                     continue;
                 }
@@ -351,7 +351,7 @@ fn a_keyboard_has_the_footer_to_itself() {
                 }
             }
         }
-        let rows = 3 + usize::from(cfg!(feature = "romm")) + usize::from(!cfg!(feature = "nds"));
+        let rows = 4 + usize::from(cfg!(feature = "romm"));
         assert_eq!(measured, 2 * rows, "a keyboard was not measured");
         wrong
     });

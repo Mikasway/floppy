@@ -31,6 +31,7 @@
 - A save state the card refuses is no longer lost: slot keeps up to three in memory, tries again every 10 seconds and says when it's saved. You can already load it, undo it or see it in the album, and the red alarm names it until then. Small settings the card refused are written again too, and a load says so when the moment before it couldn't be kept.
 - A save state that exists only in memory now holds slot back like a save does: turning the console off, or anything else that stops slot, first says "A game is not saved".
 - On a console with two screens, a game that isn't a DS game now shows its messages over the picture, as on one screen: a state saved, an achievement, an invitation to link and the red alarm of the card. Its screenshots are taken too: slot never took them there.
+- Nickname in Settings → System is now on the consoles with two screens too: it is the name your other consoles see when they sync.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
