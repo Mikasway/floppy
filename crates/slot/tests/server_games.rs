@@ -888,6 +888,8 @@ fn writes() -> Vec<(&'static str, String, &'static [u8])> {
         ("DELETE", "/saves?file=Alpha.sav", b""),
         ("POST", "/guides?name=a.txt", b"new"),
         ("DELETE", "/guides?file=Alpha.txt", b""),
+        ("POST", "/about?new", b"new"),
+        ("DELETE", "/about?", b""),
         ("DELETE", "/states/mgba/resume?", b""),
         ("DELETE", "?", b""),
         ("DELETE", "?purge=true", b""),
