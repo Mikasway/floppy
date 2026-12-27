@@ -88,7 +88,12 @@ fn new(target: &str) -> String {
 }
 
 /// Asks while another writer holds the card, and lets it go once `meanwhile` is done.
-fn asked_during(port: u16, target: String, body: Vec<u8>, meanwhile: impl FnOnce()) -> (u16, String) {
+fn asked_during(
+    port: u16,
+    target: String,
+    body: Vec<u8>,
+    meanwhile: impl FnOnce(),
+) -> (u16, String) {
     let writing = slot::save_backup::exclusive();
     let asked = std::thread::spawn(move || call(port, "POST", &target, &body));
     std::thread::sleep(Duration::from_millis(500));
@@ -201,7 +206,10 @@ fn a_description_is_sent_read_and_deleted() {
     let (status, said) = call(p, "POST", &new(ABOUT), sent.as_bytes());
     assert_eq!((status, said.as_str()), (200, r#"{"ok":true}"#));
     let want = "Un héros.\n\nDeux mondes.";
-    assert_eq!(read(d.path(), "Descriptions/GBA/Alpha.txt"), want.as_bytes());
+    assert_eq!(
+        read(d.path(), "Descriptions/GBA/Alpha.txt"),
+        want.as_bytes()
+    );
     let (status, said) = call(p, "GET", ABOUT, b"");
     assert_eq!((status, text_of(&said).as_str()), (200, want));
     assert_eq!(call(p, "DELETE", ABOUT, b"").0, 200);
@@ -240,14 +248,20 @@ fn a_description_is_bounded_and_is_text() {
     // Far past it, the page still reads the answer.
     assert_eq!(call(p, "POST", &new(ABOUT), &vec![b'a'; 3 << 20]).0, 413);
     assert_eq!(call(p, "POST", &new(ABOUT), b"caf\xe9").0, 400);
-    assert_eq!(call(p, "POST", &new(ABOUT), " \r\n\u{200b}".as_bytes()).0, 400);
+    assert_eq!(
+        call(p, "POST", &new(ABOUT), " \r\n\u{200b}".as_bytes()).0,
+        400
+    );
     assert_eq!(everything(d.path()), before);
     assert_eq!(call(p, "POST", &new(ABOUT), &long[1..]).0, 200);
     assert_eq!(text_of(&call(p, "GET", ABOUT, b"").1).len(), 8 * 1024);
     // One a computer made too long is not read into the memory of the console.
     put(d.path(), "Descriptions/GBA/Alpha.txt", &long);
     let (status, said) = call(p, "GET", ABOUT, b"");
-    assert_eq!((status, said.as_str()), (500, r#"{"error":"card unavailable"}"#));
+    assert_eq!(
+        (status, said.as_str()),
+        (500, r#"{"error":"card unavailable"}"#)
+    );
     server.stop();
 }
 
@@ -271,7 +285,11 @@ fn a_description_is_asked_for_by_the_name_of_its_game() {
     put(d.path(), "Descriptions/GBA/Alpha.txt", b"A hero.");
     let before = everything(d.path());
     let other = "/api/games/GBA/0/about?rom=Aaa.gba";
-    for (method, target) in [("GET", other.into()), ("POST", new(other)), ("DELETE", other.into())] {
+    for (method, target) in [
+        ("GET", other.into()),
+        ("POST", new(other)),
+        ("DELETE", other.into()),
+    ] {
         let (status, said) = call(p, method, &target, b"");
         assert_eq!((status, said.as_str()), (409, CHANGED), "{method}");
     }
@@ -314,9 +332,15 @@ fn a_description_follows_its_game() {
     assert_eq!(read(d.path(), "Descriptions/GBA/Aaa.txt"), b"A hero.");
     assert!(!d.path().join("Descriptions/GBA/Alpha.txt").exists());
     // Kept with the saves, unless all of the game is to go.
-    assert_eq!(call(p, "DELETE", "/api/games/GBA/1?rom=Beta.gba", b"").0, 200);
+    assert_eq!(
+        call(p, "DELETE", "/api/games/GBA/1?rom=Beta.gba", b"").0,
+        200
+    );
     assert!(d.path().join("Descriptions/GBA/Beta.txt").exists());
-    assert_eq!(call(p, "DELETE", "/api/games/GBA/0?rom=Aaa.gba&purge=true", b"").0, 200);
+    assert_eq!(
+        call(p, "DELETE", "/api/games/GBA/0?rom=Aaa.gba&purge=true", b"").0,
+        200
+    );
     assert!(!d.path().join("Descriptions/GBA/Aaa.txt").exists());
     server.stop();
 }
