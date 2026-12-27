@@ -1891,7 +1891,7 @@ impl App {
         &mut self.shelves[self.shelf_at].1
     }
 
-    fn switch_shelf(&mut self, by: i32) {
+    pub(crate) fn switch_shelf(&mut self, by: i32) {
         let Some(to) = self.next_shelf(by) else {
             return;
         };
@@ -5387,7 +5387,7 @@ impl App {
         OnShelf {
             game: self.selected_cart().map(|c| c.platform),
             several: self.shelf().carts.len() > 1,
-            // In the list of a tape L1 and R1 change track.
+            // In the list of a tape and in the player L1 and R1 change track.
             other_shelf: !(self.on_music() && self.music.keeps_shoulders())
                 && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
             other_collection: self.next_in_stack(1).is_some(),
@@ -5395,6 +5395,7 @@ impl App {
             auto: self.on_auto(),
             resume_insert: self.state.resume_insert,
             draws: !self.b_has_an_action(),
+            music: self.on_music().then(|| self.music.buttons()),
         }
     }
 
@@ -7260,6 +7261,7 @@ impl App {
             true => {
                 let at = match self.phase {
                     _ if self.invite.is_some() => crate::kid::KidWhere::Invite,
+                    Phase::Shelf if self.on_music() => crate::kid::KidWhere::Music,
                     Phase::Shelf => crate::kid::KidWhere::Shelf,
                     Phase::Playing { .. } => crate::kid::KidWhere::Playing,
                     _ => crate::kid::KidWhere::Other,
@@ -7390,12 +7392,7 @@ impl App {
         }
         let now = self.now();
         match self.phase {
-            Phase::Shelf if self.on_music() && self.edit.is_none() => match action {
-                Action::PreviousShelf if !self.music.keeps_shoulders() => self.switch_shelf(-1),
-                Action::NextShelf if !self.music.keeps_shoulders() => self.switch_shelf(1),
-                Action::QuickMenu => self.open_quick_menu(),
-                _ => self.music.input(action, now),
-            },
+            Phase::Shelf if self.on_music() && self.edit.is_none() => self.music_input(action),
             Phase::Shelf => match action {
                 Action::SelectHold
                     if self.core_picker.is_none() && self.studio.is_none() && !self.on_auto() =>
@@ -7519,7 +7516,7 @@ impl App {
         }
     }
 
-    fn open_quick_menu(&mut self) {
+    pub(crate) fn open_quick_menu(&mut self) {
         self.search.close();
         self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
         self.phase = Phase::QuickMenu {
@@ -8748,7 +8745,7 @@ impl App {
         self.hud.toast(said, self.now());
     }
 
-    fn adjust(&mut self, action: Action) -> bool {
+    pub(crate) fn adjust(&mut self, action: Action) -> bool {
         if action == Action::MuteToggle {
             self.mute_toggle();
             return true;
@@ -8847,7 +8844,9 @@ impl App {
         let unmuted = kind == HudKind::Volume && std::mem::take(self.muted_mut());
         let moved = self.set_level(kind, value);
         let (shown, now) = (self.hud_value(kind, value), self.now());
-        self.hud.show(kind, shown, self.muted(), now);
+        if kind != HudKind::Volume || !self.plays_in_sight() {
+            self.hud.show(kind, shown, self.muted(), now);
+        }
         if unmuted && !moved {
             self.persist_soon();
         }

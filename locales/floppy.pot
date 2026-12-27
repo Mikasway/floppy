@@ -2006,6 +2006,19 @@ msgstr ""
 msgid "1 track"
 msgstr ""
 
+msgid "Volume"
+msgstr ""
+
+msgid "Shuffle"
+msgstr ""
+
+msgid "Repeat"
+msgstr ""
+
+#. template
+msgid "Track {n}/{n}"
+msgstr ""
+
 #. template
 msgid "{n} tracks"
 msgstr ""

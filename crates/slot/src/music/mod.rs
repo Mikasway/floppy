@@ -3,6 +3,7 @@
 
 pub mod deck;
 pub mod faces;
+pub mod levels;
 pub mod library;
 pub mod playlist;
 mod on_wall;
@@ -11,24 +12,31 @@ mod screen;
 pub mod stream;
 pub mod wav;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use slot_input::Millis;
 use slot_store::music::{has_music, Album};
 
 use deck::{Heard, Order};
+use levels::Bars;
 use library::Library;
-use playlist::Playlist;
+use playlist::{Playlist, Repeat};
 use stream::End;
 
 /// A file that can't be read is passed over by itself after this, when its message is in sight.
 pub const BAD_HOLD_MS: Millis = 5_000;
+/// The bars change twenty times a second: more is not seen, and the screen is drawn again for it.
+const LEVELS_MS: Millis = 50;
+/// The slot bar, in squares, and how many of them it slides by in a second.
+const BAR: f32 = slot_ui::music::BAR as f32;
+const SLIDE: f32 = 140.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
     Shelf,
     List,
+    Player,
 }
 
 /// The track in the player.
@@ -60,8 +68,21 @@ pub struct Music {
     loaded: Option<Loaded>,
     turn: u64,
     bad: Option<Bad>,
+    shuffle: bool,
+    repeat: Repeat,
+    levels: Bars,
+    levels_at: Millis,
+    /// The track whose title is up in the player, and since when: a long one goes by.
+    titled: Option<PathBuf>,
+    titled_at: Millis,
+    /// How far the slot bar has gone down off the screen, in squares.
+    out: f32,
     /// Said once the folder is read: there was more on it than the shelf takes.
     pub(super) cut: bool,
+}
+
+fn seed() -> u64 {
+    u64::from_le_bytes(crate::sync::proto::random())
 }
 
 impl Music {
@@ -77,6 +98,13 @@ impl Music {
             loaded: None,
             turn: 0,
             bad: None,
+            shuffle: false,
+            repeat: Repeat::All,
+            levels: Bars::default(),
+            levels_at: 0,
+            titled: None,
+            titled_at: 0,
+            out: 0.0,
             cut: false,
         }
     }
@@ -116,6 +144,12 @@ impl Music {
     /// The track in the player: its file, and how far it is.
     pub fn track(&self) -> Option<(&slot_store::music::Track, u64)> {
         self.loaded.as_ref().map(|l| (l.list.track(), l.ms))
+    }
+
+    /// How long it is, once its file has said so.
+    pub fn track_length(&self) -> Option<u64> {
+        let list = &self.loaded.as_ref()?.list;
+        self.library.length(&list.album, list.at()).flatten()
     }
 
     /// What must be in the ring.
@@ -163,7 +197,9 @@ impl Music {
     }
 
     fn load(&mut self, album: Arc<Album>, at: usize) {
-        self.loaded = Some(Loaded { list: Playlist::new(album, at), ms: 0, playing: false, live: false });
+        let mut list = Playlist::new(album, at);
+        list.shuffle(self.shuffle.then(seed));
+        self.loaded = Some(Loaded { list, ms: 0, playing: false, live: false });
         self.play();
     }
 
@@ -177,13 +213,33 @@ impl Music {
         self.restart(playing);
     }
 
-    /// On to the next track by itself; at the end of the tape it stops.
+    /// Back or forward in the track, playing if it was. Its last second is as far as it goes.
+    fn seek(&mut self, by_ms: i64) {
+        let end = self.track_length().map_or(u64::MAX, |ms| ms.saturating_sub(1_000));
+        let Some(loaded) = &mut self.loaded else {
+            return;
+        };
+        loaded.ms = loaded.ms.saturating_add_signed(by_ms).min(end);
+        loaded.live = false;
+        if loaded.playing {
+            self.play();
+        }
+    }
+
+    fn toggle_shuffle(&mut self) {
+        self.shuffle = !self.shuffle;
+        if let Some(loaded) = &mut self.loaded {
+            loaded.list.shuffle(self.shuffle.then(seed));
+        }
+    }
+
+    /// On to what follows by itself, or past a file that can't be read.
     fn go_on(&mut self) {
         let Some(loaded) = &mut self.loaded else {
             return;
         };
-        self.bad = None;
-        let more = loaded.list.go_on();
+        let passed = self.bad.take().is_some();
+        let more = loaded.list.go_on(self.repeat, passed);
         self.restart(more);
     }
 
@@ -200,6 +256,9 @@ impl Music {
             loaded.list.read();
         }
         loaded.ms = heard.ms;
+        if now.saturating_sub(self.levels_at) >= LEVELS_MS {
+            (self.levels, self.levels_at) = (heard.levels, now);
+        }
         match heard.end {
             None => {}
             Some(End::Done) => self.go_on(),
@@ -240,6 +299,17 @@ impl Music {
         if let (true, View::List, Some(album)) = (seen, self.view, self.here().cloned()) {
             self.library.want_lengths(&album);
         }
+        if let (true, View::Player, Some(loaded)) = (seen, self.view, &self.loaded) {
+            self.library.want_lengths(&loaded.list.album);
+        }
+        let title = self.loaded.as_ref().map(|l| &l.list.track().path);
+        if title != self.titled.as_ref() {
+            (self.titled, self.titled_at) = (title.cloned(), now);
+        }
+        // Nothing but the music while it plays: the bar and its words come back with the pause.
+        let bare = self.view == View::Player && self.playing();
+        let slid = SLIDE * dt;
+        self.out = if bare { (self.out + slid).min(BAR) } else { (self.out - slid).max(0.0) };
         let away = self.album as f32 - self.glide;
         // Most of the way in a tenth of a second, whatever the frames.
         self.glide = match away.abs() < 0.02 {
