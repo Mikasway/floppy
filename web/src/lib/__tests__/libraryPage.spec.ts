@@ -11,7 +11,8 @@ import { emptyTally } from '@/lib/library/send'
 import { toastState } from '@/lib/toast'
 import { mountPage, settled } from './mountPage'
 
-vi.mock('@/lib/confirm', () => ({ confirm: async () => true }))
+const questions = vi.hoisted((): { title: string; body?: string }[] => [])
+vi.mock('@/lib/confirm', () => ({ confirm: async (question: { title: string; body?: string }) => !!questions.push(question) }))
 const text = en.tools.library
 const routes = [{ path: '/dashboard/tools', name: 'tools', component: { template: '<i />' } }]
 const PNG = '\x89PNG\r\n\x1a\n....'
@@ -293,11 +294,16 @@ describe('the description on the page of a game', () => {
       asked.push(`${init?.method ?? 'GET'} ${url}`)
       return Response.json(status === 200 ? { text: '<b>A hero.</b>' } : { error: 'card unavailable' }, { status })
     }))
-    const page = await mountPage(GameAbout, routes, '/dashboard/tools', { game: { tag: 'GBA', id: 3, rom: 'A.gba' } })
+    const page = await mountPage(GameAbout, routes, '/dashboard/tools', { game: { tag: 'GBA', id: 3, rom: 'A.gba' }, name: 'A & <b>B</b>' })
     expect(page.inside().text).toBe('<b>A hero.</b>')
     await page.act('onDelete')
     expect(asked).toEqual(['GET /api/games/GBA/3/about?rom=A.gba', 'DELETE /api/games/GBA/3/about?rom=A.gba'])
+    expect(questions.pop()?.body).toBe('The description of A & <b>B</b> will be deleted from the console. The picture stays.')
     status = 500
+    i18n.global.locale.value = 'fr'
+    await page.act('onDelete')
+    expect(questions.pop()?.body).toBe('La description de A & <b>B</b> sera effacée de la console. L\'image reste.')
+    i18n.global.locale.value = 'en'
     await page.act('onDelete')
     expect(page.inside().error).toMatch(/^Failed to delete the description/)
     page.close()

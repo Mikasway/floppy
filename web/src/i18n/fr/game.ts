@@ -52,5 +52,6 @@ export default {
   aboutLoadFailed: 'Chargement de la description impossible',
   aboutDelete: 'Supprimer la description',
   aboutDeleteTitle: 'Supprimer la description ?',
+  aboutDeleteBody: 'La description de {name} sera effacée de la console. L\'image reste.',
   aboutDeleteFailed: 'Échec de la suppression de la description',
 }

@@ -111,10 +111,11 @@ function keptGame({ picture, about }: Kept): string {
             <label class="flex cursor-pointer items-center gap-3 px-3 py-2">
               <input type="checkbox" :checked="same.has(gift)" class="h-4 w-4 shrink-0 accent-primary" @change="toggle(same, gift)" />
               <LibraryPicture :file="gift.picture" />
-              <span class="min-w-0 break-words">
-                <span class="block font-medium">{{ gift.game.name }} <span class="font-normal text-muted-foreground">{{ gift.game.tag }}</span></span>
+              <span class="min-w-0 grow break-words">
+                <span class="block font-medium">{{ gift.game.name }}</span>
                 <span class="text-muted-foreground">{{ $t('tools.library.inFolder', { name: gift.from }) }}</span>
               </span>
+              <span class="shrink-0 self-start text-muted-foreground">{{ gift.game.tag }}</span>
             </label>
           </li>
         </ul>

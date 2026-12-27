@@ -314,7 +314,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <GameAbout v-if="game.hasAbout" :key="`${tag}/${game.rom}`" :game="shown" @changed="onChanged" />
+      <GameAbout v-if="game.hasAbout" :key="`${tag}/${game.rom}`" :game="shown" :name="game.displayName" @changed="onChanged" />
 
       <div class="flex items-center gap-1 border-b border-border mt-6">
         <button

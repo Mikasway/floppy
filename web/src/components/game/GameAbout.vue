@@ -10,7 +10,7 @@ import ErrorNote from '@/components/ui/ErrorNote.vue'
 import { Trash2 } from 'lucide-vue-next'
 
 /** What the game is about, brought over from a library. Plain text, whatever is written in it. */
-const props = defineProps<{ game: GameRef }>()
+const props = defineProps<{ game: GameRef; name: string }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 const titleId = useId()
@@ -29,7 +29,13 @@ onMounted(async () => {
 })
 
 async function onDelete() {
-  if (!await confirm({ title: t('game.aboutDeleteTitle'), confirmLabel: t('common.delete'), destructive: true })) return
+  const ok = await confirm({
+    title: t('game.aboutDeleteTitle'),
+    body: t('game.aboutDeleteBody', { name: props.name }),
+    confirmLabel: t('common.delete'),
+    destructive: true,
+  })
+  if (!ok) return
   error.value = ''
   try {
     await deleteAbout(props.game)
