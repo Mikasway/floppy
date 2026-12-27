@@ -80,13 +80,20 @@ pub fn pixel_font() -> Option<&'static Font> {
 }
 
 pub fn label_font() -> Option<&'static Font> {
-    static LABEL: OnceLock<Option<Font>> = OnceLock::new();
     static PIXEL_FONT: OnceLock<Option<Font>> = OnceLock::new();
-    let (cell, ttf) = match pixel() {
-        true => (&PIXEL_FONT, PIXEL_TTF),
-        false => (&LABEL, LABEL_TTF),
-    };
-    cell.get_or_init(|| Font::from_bytes(ttf, FontSettings::default()).ok())
+    match pixel() {
+        true => PIXEL_FONT
+            .get_or_init(|| Font::from_bytes(PIXEL_TTF, FontSettings::default()).ok())
+            .as_ref(),
+        false => plain_font(),
+    }
+}
+
+/// The normal style's font whatever the style: it has letters the bitmap fonts lack.
+pub(crate) fn plain_font() -> Option<&'static Font> {
+    static LABEL: OnceLock<Option<Font>> = OnceLock::new();
+    LABEL
+        .get_or_init(|| Font::from_bytes(LABEL_TTF, FontSettings::default()).ok())
         .as_ref()
 }
 
