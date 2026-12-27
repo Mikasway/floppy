@@ -186,6 +186,38 @@ fn a_bag_carries_what_was_played_in_the_same_format() {
     assert_eq!(again["played"], false, "{again}");
 }
 
+/// The same of the statuses: one file more, in the same format. An older bag has none.
+#[test]
+fn a_bag_carries_the_statuses_in_the_same_format() {
+    const STATUS: &str = "Config/status.txt";
+    let (_from, s) = card(&[(STATUS, b"playing gba/Alpha\nhold gba/Beta\n")]);
+    let (status, _, bag) = raw(&s, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bag)).unwrap();
+    let mut names: Vec<_> = zip.file_names().map(String::from).collect();
+    names.sort();
+    assert_eq!(names, [STATUS, MANIFEST.0]);
+    let manifest: serde_json::Value = serde_json::from_reader(zip.by_name(MANIFEST.0).unwrap()).unwrap();
+    assert_eq!(manifest["format"], 1);
+
+    let (to, s) = card(&[(STATUS, b"try gba/Beta\n")]);
+    let (status, seen) = call(&s, "POST /api/bag", &bag);
+    assert_eq!((status, &seen["ignored"], &seen["statuses_added"]), (200, &0.into(), &1.into()), "{seen}");
+    let done = apply(&s, &seen).1;
+    assert_eq!((&done["files"], &done["statuses_added"]), (&1.into(), &1.into()));
+    let there = || std::fs::read_to_string(to.path().join(STATUS)).unwrap();
+    assert_eq!(there(), "try gba/Beta\nplaying gba/Alpha\n");
+    let (_, again) = call(&s, "POST /api/bag", &bag);
+    assert_eq!(again["statuses_added"], 0, "{again}");
+
+    let (_older, s2) = card(&[("Config/favorites.txt", b"gba/Alpha\n")]);
+    let (_, _, old) = raw(&s2, PIN, "GET /api/bag", 0, b"");
+    let (_, seen) = call(&s, "POST /api/bag", &old);
+    assert_eq!((&seen["statuses_added"], &seen["lists_added"]["favorites"]), (&0.into(), &1.into()));
+    apply(&s, &seen);
+    assert_eq!(there(), "try gba/Beta\nplaying gba/Alpha\n");
+}
+
 /// A bag that sets `kid_mode` and hides Beta, unpacked on a card in `mine` that hides Alpha: the
 /// mode and its shelf, the hidden games, the volume the bag brought, then how many files it left out
 /// as unknown and as the hidden games of the bag.
