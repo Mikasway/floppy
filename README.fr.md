@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 28 décembre 2026**
 
-✅ **19 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **44 à venir**
+✅ **20 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **44 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -413,15 +413,15 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 5 · 🔨 2 · 📝 2</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 6 · 🔨 1 · 📝 2</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
+- ✅ **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture. Les collections voyagent dans le sac et se gèrent dans Gamebit.
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - ✅ **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 🔨 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.<br>*Déjà là :* tu peux créer, renommer et supprimer tes collections, réordonner leurs jeux et afficher une couverture entière sur leur étagère. Le sac de déménagement emporte les collections. *Reste :* gérer les collections sur la page web.
 - 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 - 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
 
