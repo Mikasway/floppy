@@ -17,7 +17,7 @@ const router = useRouter()
 const current = computed(() => {
   if (route.name === 'dashboard') return (route.params.tab as string) || 'games'
   if (route.name === 'boot-logo' || route.params.resource === 'wallpapers') return 'customization'
-  if (route.name === 'readable-formats' || route.name === 'tools-files' || route.params.resource === 'fs') return 'tools'
+  if (route.name === 'readable-formats' || route.name === 'year-review' || route.name === 'tools-files' || route.params.resource === 'fs') return 'tools'
   return 'games'
 })
 
