@@ -1,7 +1,7 @@
 //! PNG renders of the screens pixel mode letters, drawn on the CPU from the same faces and draw
 //! calls the console uses: the shelf (a short, a long and a very long title), the main menu, a
 //! settings page with values (720 and 640 wide), the in-game menu, the power-down screen, a
-//! message, the keyboard an automatic collection's header and the Custom shell's colour digits.
+//! message, the keyboard, a collection's header and the Custom shell's colour digits.
 //!
 //! `cargo run -p slot-ui --example render_lettering -- <folder> [prefix]` writes
 //! `<prefix>-<screen>-<lang>.png` (prefix `shot` by default), the language `SLOT_LANG`'s. With

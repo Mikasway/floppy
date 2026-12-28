@@ -570,7 +570,7 @@ fn plan<'a>(
     let mut finished = read_slot_state(root).finished;
     finished.extend(theirs.finished);
     if let Some((added, room)) = joins_statuses(root, &statuses, &finished)? {
-        plan.need += room + 2 * SPARE;
+        plan.need += room + SPARE;
         plan.changes.statuses_added = added;
         plan.steps.push(Step::Statuses { theirs: statuses });
     }
@@ -1744,7 +1744,7 @@ mod tests {
         let bag = bag(&[(STATUS_FILE, b"hold gba/Beta\n")]);
         let (_, need) = preview(card.root(), &bag, &check(&bag, &GO).unwrap(), &GO).unwrap();
         // The copy of the 280 bytes there, and the new file, which has them too.
-        assert!(need >= 2 * 280 + 14 + SPARE, "{need}");
+        assert!((2 * 280 + 14 + SPARE..2 * 280 + 14 + 2 * SPARE).contains(&need), "{need}");
     }
 
     #[test]

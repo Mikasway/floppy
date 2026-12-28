@@ -10,6 +10,7 @@ use std::path::Path;
 use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::{App, Phase};
 use slot::empty_shelf::EmptyShelf;
+use slot_gfx::{Draw, TexId};
 use slot_input::{Action, Btn};
 use slot_store::{read_slot_state, write_slot_state, KidMode, Platform, Recent, ShelfMode, SlotState};
 use slot_ui::QuickRow;
@@ -27,13 +28,12 @@ const RETIRED: [&str; 8] = [
     "Jeux terminés",
 ];
 
-const FILES: [(&str, &str); 7] = [
+const FILES: [(&str, &str); 6] = [
     ("Config/series.txt", "Finished Games\r\nMario\n-To Try\nnot a series\n"),
     ("Config/status.txt", "playing gba/Alpha\ntry gba/Super Mario Advance\n"),
     ("Collections/Finished Games.txt", "gba/Alpha\r\n\ngba/Gone\n"),
     ("Collections/Jeux terminés.txt", "gba/Mario Kart\n"),
-    ("Collections/Mario.txt", "gba/Mario Kart\ngba/Alpha\n"),
-    ("Collections/Mario.cover.txt", "kept as it is\n"),
+    ("Collections/Mario.txt", "cover=Mario.png\ngba/Mario Kart\ngba/Alpha\n"),
     ("Collections/order.txt", "Mario\n"),
 ];
 
@@ -79,13 +79,23 @@ fn press(a: &mut App, btn: Btn) {
     a.apply(Action::GbaUp(btn));
 }
 
+/// Every shelf the row goes through, then those behind Favorites.
 fn walls(a: &mut App) -> Vec<String> {
     let mut seen = Vec::new();
-    for turn in [Btn::R1, Btn::R2, Btn::R1] {
-        for _ in 0..8 {
-            seen.push(a.shelf_key());
-            common::through(a, turn);
+    for _ in 0..8 {
+        seen.push(a.shelf_key());
+        common::through(a, Btn::R1);
+    }
+    for _ in 0..8 {
+        if a.shelf_key() == "favorites" {
+            break;
         }
+        common::through(a, Btn::R1);
+    }
+    assert_eq!(a.shelf_key(), "favorites");
+    for _ in 0..8 {
+        common::through(a, Btn::R2);
+        seen.push(a.shelf_key());
     }
     seen.sort();
     seen.dedup();
@@ -188,11 +198,16 @@ fn a_game_resumed_ends_on_the_empty_shelf() {
     for (stem, there) in [("Alpha", true), ("Gone", false)] {
         let d = old_card();
         let mut a = boot_with(d.path(), SlotState { cart: Some(stem.into()), ..child("series/Mario") });
+        if there {
+            a.set_snapshot(common::StubSnapshot::boxed());
+            a.on_core_ready();
+        }
         for _ in 0..200 {
             a.update(0.05);
-            std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        if there && !matches!(a.phase(), Phase::Shelf) {
+        assert_eq!(matches!(a.phase(), Phase::Playing { .. }), there, "{stem}: {:?}", a.phase());
+        if there {
+            // MENU, for a child, takes the game out.
             a.apply(Action::QuickMenu);
             for _ in 0..200 {
                 a.update(0.05);
@@ -218,7 +233,8 @@ fn a_parent_unlocks_from_the_empty_shelf_and_picks_another() {
         a.unlock_kid_mode();
         a.update(1.0);
         assert!(!a.kid_locked());
-        assert_eq!(a.shelf_stems().len(), 3, "on {}", a.shelf_key());
+        // The first shelf of the wall, as ever: here the one collection behind Favorites.
+        assert_eq!((a.shelf_key().as_str(), a.shelf_stems().len()), ("collection/Mario", 2));
 
         a.apply(Action::QuickMenu);
         let mut path = vec![QuickRow::KidShelf];
@@ -234,7 +250,7 @@ fn a_parent_unlocks_from_the_empty_shelf_and_picks_another() {
             }
         }
         assert_eq!(a.quick_menu(), Some(QuickRow::KidShelf));
-        assert_eq!(a.kid_shelf_text(), "None");
+        assert_eq!(a.kid_shelf_text(), "Gone");
         press(&mut a, Btn::Right);
         assert_eq!(a.kid_shelf_text(), "All Games");
         while a.kid_shelf_text() != "Mario" {
@@ -248,6 +264,38 @@ fn a_parent_unlocks_from_the_empty_shelf_and_picks_another() {
         assert_eq!((a.shelf_key().as_str(), a.empty_shelf()), ("collection/Mario", None));
         assert_eq!(a.shelf_stems(), ["Mario Kart", "Alpha"]);
     }
+}
+
+/// The choice of before kept with Kid Mode off, then a child given All Games: they wear their marks.
+#[test]
+fn all_games_picked_after_a_shelf_that_is_gone_keeps_its_checks() {
+    let d = old_card();
+    let mut a = boot_with(d.path(), SlotState { kid_shelf: "auto/finished".into(), ..SlotState::default() });
+    let check = TexId::from_raw(987_654);
+    a.set_check_face(check, 16, 16);
+    a.apply(Action::QuickMenu);
+    for row in [QuickRow::KidMode.parent().unwrap(), QuickRow::KidMode] {
+        common::reach(&mut a, row, |a| a.quick_menu(), |a| press(a, Btn::Down));
+        if row != QuickRow::KidMode {
+            press(&mut a, Btn::A);
+        }
+    }
+    press(&mut a, Btn::Right);
+    assert_eq!(a.kid_prompt(), Some(KidMode::OneShelf));
+    press(&mut a, Btn::A);
+    common::reach(&mut a, QuickRow::KidShelf, |a| a.quick_menu(), |a| press(a, Btn::Down));
+    press(&mut a, Btn::Right);
+    assert_eq!(a.kid_shelf_text(), "All Games");
+    while a.quick_menu().is_some() {
+        press(&mut a, Btn::B);
+    }
+    a.update(1.0);
+    assert!(a.kid_locked());
+    assert_eq!((a.shelf_key().as_str(), a.shelf_stems().len()), ("all", 3));
+    let mut out = Vec::new();
+    a.draw(&mut out);
+    let checks = out.iter().filter(|d| matches!(d, Draw::Tex { tex, .. } if *tex == check)).count();
+    assert_eq!(checks, 1, "Mario Kart is finished");
 }
 
 /// Shelf Mode on Collections once showed the shelves slot made: with none left, the screen says so.

@@ -3870,7 +3870,7 @@ impl App {
 
     pub fn kid_shelf_text(&self) -> String {
         if self.kid_shelf_gone() {
-            return "None".into();
+            return "Gone".into();
         }
         self.shelves
             .iter()
@@ -3914,6 +3914,7 @@ impl App {
         .clone();
         if gone {
             self.restock_all_games();
+            self.mark_hearts();
         }
         self.persist();
     }

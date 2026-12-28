@@ -25,7 +25,7 @@ pub struct ShelfHeaderSync {
 impl HeaderKey {
     /// What the header must show now (none off a collection's shelf): set beside the trophy
     /// counter when the wall shows it, or between the corners of a collection's page, so a long
-    /// name is said short.
+    /// name is cut.
     pub fn of(app: &App) -> Option<HeaderKey> {
         let name = app.shelf_header_view()?;
         let canvas = app.canvas();

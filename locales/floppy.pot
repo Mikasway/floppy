@@ -1859,6 +1859,9 @@ msgstr ""
 msgid "1 problem"
 msgstr ""
 
+msgid "Gone"
+msgstr ""
+
 msgid "Missing"
 msgstr ""
 

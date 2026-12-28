@@ -578,6 +578,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Nothing is missing", "Rien ne manque"),
     ("1 game checked", "1 jeu vérifié"),
     ("1 problem", "1 problème"),
+    ("Gone", "Disparue"),
     ("Missing", "Manque"),
     ("Unreadable", "Illisible"),
     ("Empty", "Vide"),

@@ -11,7 +11,7 @@ use slot_store::{
     write_slot_state, KidMode, Platform, Recent, ShelfMode, SlotState, WallpaperPick,
     COLLECTIONS_MAX, COLLECTION_BYTES_MAX, COLLECTION_LETTERS,
 };
-use slot_ui::Toast;
+use slot_ui::{QuickRow, Toast};
 use tempfile::TempDir;
 
 fn put(root: &Path, file: &str, text: impl AsRef<[u8]>) {
@@ -437,6 +437,57 @@ fn a_child_sees_the_same_wall_and_has_no_list() {
         a.unlock_kid_mode();
         assert!(walls(&mut a).contains(&"collection/Mix".to_string()));
     }
+}
+
+#[test]
+fn a_parent_who_locks_from_a_collection_leaves_the_child_elsewhere() {
+    let d = card();
+    put(d.path(), "Collections/Mix.txt", "gba/Bravo\n");
+    let mut a = boot_with(d.path(), row_of_collections());
+    go_to(&mut a, "collection/Mix");
+    a.apply(Action::QuickMenu);
+    let mut path = vec![QuickRow::KidMode];
+    while let Some(parent) = path.last().and_then(|r| r.parent()) {
+        path.push(parent);
+    }
+    for (depth, row) in path.into_iter().rev().enumerate() {
+        if depth > 0 {
+            press(&mut a, Btn::A);
+        }
+        common::reach(&mut a, row, |a| a.quick_menu(), |a| press(a, Btn::Down));
+    }
+    press(&mut a, Btn::Left);
+    assert_eq!(a.kid_prompt(), Some(KidMode::Shelves));
+    press(&mut a, Btn::A);
+    while a.quick_menu().is_some() {
+        press(&mut a, Btn::B);
+    }
+    settle(&mut a);
+    assert!(a.kid_locked());
+    assert_eq!(keys(&mut a, Btn::R1), ["favorites"]);
+}
+
+/// The shelves are held by place while games are picked: what a rescan brings waits for the end.
+#[test]
+fn a_rescan_during_an_edit_waits_and_b_comes_back_to_the_same_shelf() {
+    let d = card();
+    put(d.path(), "Collections/Mix.txt", "gba/Bravo\ngba/Delta\n");
+    let mut a = boot_with(d.path(), SlotState { favorites: vec![game("Alpha")], ..SlotState::default() });
+    go_to(&mut a, "gba");
+    common::hold(&mut a, Btn::Select, slot_input::SELECT_HOLD_MS + 200);
+    assert!(a.edit().is_some(), "selecting is open");
+    let rom = d.path().join("Games").join(Platform::Gba.dir_name()).join("Delta.gba");
+    std::fs::write(rom, vec![0u8; 0x100]).unwrap();
+    a.queue_rescan(slot_store::scan(d.path()).unwrap());
+    settle(&mut a);
+    press(&mut a, Btn::B);
+    settle(&mut a);
+    assert!(a.edit().is_none());
+    assert_eq!(a.shelf_key(), "gba");
+    settle(&mut a);
+    go_to(&mut a, "favorites");
+    common::through(&mut a, Btn::R2);
+    assert_eq!((a.shelf_key().as_str(), a.shelf_stems()), ("collection/Mix", vec!["Bravo", "Delta"]));
 }
 
 #[test]

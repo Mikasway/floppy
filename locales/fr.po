@@ -1860,6 +1860,9 @@ msgstr "1 jeu vérifié"
 msgid "1 problem"
 msgstr "1 problème"
 
+msgid "Gone"
+msgstr "Disparue"
+
 msgid "Missing"
 msgstr "Manque"
 
