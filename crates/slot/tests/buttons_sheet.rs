@@ -447,7 +447,7 @@ fn full_shelf(keys: &CarouselKeys, list: bool) -> (Vec<Line>, Vec<Row>) {
     let shelf = Here::Shelf(OnShelf {
         game: Some(Platform::Gba),
         several: true,
-        list,
+        view: if list { slot_store::ShelfView::List } else { slot_store::ShelfView::Carts },
         other_shelf: true,
         other_collection: true,
         recents: false,

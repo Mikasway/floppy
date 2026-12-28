@@ -33,6 +33,27 @@ impl App {
             && self.shelf_view() == ShelfView::List
     }
 
+    pub(super) fn in_grid(&self) -> bool {
+        self.edit.is_none()
+            && !self.moving()
+            && !self.on_music()
+            && !self.shelf().carts.is_empty()
+            && self.shelf_view() == ShelfView::Grid
+    }
+
+    pub(super) fn grid_shown(&self) -> bool {
+        matches!(self.phase, Phase::Shelf)
+            && self.core_picker_shown().is_none()
+            && self.ds_parted().is_none()
+            && self.in_grid()
+    }
+
+    pub(super) fn step_grid(&mut self, step: isize) {
+        let shelf = self.shelf_mut();
+        let next = (shelf.index as isize + step).rem_euclid(shelf.carts.len() as isize);
+        shelf.select(next as usize);
+    }
+
     /// The list is on the screen: not while a cartridge moves, nor under the core picker.
     pub fn list_shown(&self) -> bool {
         matches!(self.phase, Phase::Shelf)

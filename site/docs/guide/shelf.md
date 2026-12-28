@@ -49,9 +49,9 @@ Press <kbd>X</kbd> on the Recents shelf to remove the selected game.
 
 Turn on Game Titles in Settings → Shelf and they will appear above the slot.
 
-## List view
+## List and grid views
 
-Settings → Shelf → Shelf View shows the shelf you're on as a **List** instead of cartridges. Each shelf keeps its own view, so a long shelf can be a list while the others stay as they are.
+Settings → Shelf → Shelf View shows the shelf you're on as a **List** or a **Grid**. Each shelf keeps its own view.
 
 | Button | Does |
 | --- | --- |
@@ -60,7 +60,9 @@ Settings → Shelf → Shelf View shows the shelf you're on as a **List** instea
 
 The other buttons do the same as on the cartridges. The names always show, even with Game Titles on Hide. Under each name you see its region, and its console on a shelf with several; when Sort By isn't Name, what the order goes by takes the console's place.
 
-The Music shelf has no list view.
+In the grid, Left and Right move by one game, and Up and Down move by one row. The selected cartridge has a frame. The grid respects the Game Titles setting.
+
+The Music shelf keeps its player view.
 
 ## Adding games
 

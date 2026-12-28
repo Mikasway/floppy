@@ -1993,6 +1993,7 @@ impl App {
             false => [Btn::Up, Btn::Down],
         };
         letters.contains(&btn)
+            && !self.grid_shown()
             && matches!(self.phase, Phase::Shelf)
             && !self.on_music()
             && self.core_picker.is_none()
@@ -2023,7 +2024,8 @@ impl App {
             Phase::SetClock { .. } => true,
             Phase::QuickMenu { .. } => vertical,
             Phase::Shelf => {
-                (vertical || self.on_music() || self.moving() || self.in_list()) && self.core_picker.is_none()
+                (vertical || self.on_music() || self.moving() || self.in_list() || self.grid_shown())
+                    && self.core_picker.is_none()
             }
             Phase::Polaroids { .. } if self.guide.is_some() => true,
             Phase::Polaroids { .. } => match self.shot_viewer.as_ref().map(ShotViewer::mode) {
@@ -3204,6 +3206,7 @@ impl App {
             QuickRow::ShelfView => Some(match self.shelf_view() {
                 slot_store::ShelfView::Carts => QuickValue::Cartridges,
                 slot_store::ShelfView::List => QuickValue::List,
+                slot_store::ShelfView::Grid => QuickValue::Grid,
             }),
             QuickRow::KidMode => Some(match self.state.kid_mode {
                 KidMode::Off => QuickValue::Off,
@@ -4875,7 +4878,7 @@ impl App {
         }
         match self.shelves[self.shelf_at].0 {
             Rack::Auto(i) => self.auto.shelf(i).map(|s| (s.name().to_string(), s.emblem())),
-            rack => self.list_shown().then(|| (slot_ui::i18n::tr(rack.name()).into_owned(), None)),
+            rack => (self.list_shown() || self.grid_shown()).then(|| (slot_ui::i18n::tr(rack.name()).into_owned(), None)),
         }
     }
 
@@ -4971,7 +4974,11 @@ impl App {
 
     pub fn face_wants(&self) -> Vec<FaceWant> {
         let here = self.shelf();
-        let screen = here.on_screen();
+        let screen = if self.grid_shown() {
+            slot_ui::shelf_grid_window(here.carts.len(), here.index).collect()
+        } else {
+            here.on_screen()
+        };
         let mut wants: Vec<(usize, usize)> = screen.iter().map(|i| (self.shelf_at, *i)).collect();
         for at in self.neighbour_shelves() {
             wants.extend(self.shelves[at].1.on_screen().into_iter().map(|i| (at, i)));
@@ -5466,7 +5473,13 @@ impl App {
         OnShelf {
             game: self.selected_cart().map(|c| c.platform),
             several: self.shelf().carts.len() > 1,
-            list: self.in_list(),
+            view: if self.in_grid() {
+                slot_store::ShelfView::Grid
+            } else if self.in_list() {
+                slot_store::ShelfView::List
+            } else {
+                slot_store::ShelfView::Carts
+            },
             // In the list of a tape and in the player L1 and R1 change track.
             other_shelf: !(self.on_music() && self.music.keeps_shoulders())
                 && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
@@ -7523,6 +7536,10 @@ impl App {
                 Action::NextCollection => self.flip_stack(1),
                 Action::Favorite => self.toggle_favorite(),
                 Action::ForgetRecent if self.shelf_at == RECENTS_AT => self.forget_recent(),
+                Action::GbaDown(Btn::Up) if self.grid_shown() => self.step_grid(-(slot_ui::GRID_COLUMNS as isize)),
+                Action::GbaDown(Btn::Down) if self.grid_shown() => self.step_grid(slot_ui::GRID_COLUMNS as isize),
+                Action::ShelfLeft | Action::GbaDown(Btn::Left) if self.grid_shown() => self.step_grid(-1),
+                Action::ShelfRight | Action::GbaDown(Btn::Right) if self.grid_shown() => self.step_grid(1),
                 Action::GbaDown(Btn::Up) if self.in_list() => self.shelf_mut().left(),
                 Action::GbaDown(Btn::Down) if self.in_list() => self.shelf_mut().right(),
                 Action::ShelfLeft | Action::GbaDown(Btn::Left) if self.in_list() => self.jump_letter(-1),
@@ -10645,13 +10662,15 @@ impl App {
 
     /// The shelf's name, then the game's title and why it is there.
     fn draw_slot_words(&self, out: &mut Vec<Draw>) {
-        slot_ui::draw_slot_title(
-            self.canvas(),
-            self.shelf_platform,
-            self.shelf_platform_h,
-            self.slot_name_alpha(),
-            out,
-        );
+        if !self.grid_shown() {
+            slot_ui::draw_slot_title(
+                self.canvas(),
+                self.shelf_platform,
+                self.shelf_platform_h,
+                self.slot_name_alpha(),
+                out,
+            );
+        }
         if let Some(reason) = self.shelf_reason {
             let title = self.state.show_titles.then_some((self.shelf_title, self.shelf_title_h));
             let alpha = self.game_words_alpha();
@@ -10922,6 +10941,9 @@ impl App {
                         let list = self.list_shown();
                         if list {
                             self.draw_shelf_list(out);
+                        } else if self.grid_shown() {
+                            slot_ui::draw_shelf_grid(self.canvas(), self.shelf(), out);
+                            draw_empty_slot(self.canvas(), self.slot_faces, out);
                         } else if self.edit.is_some() {
                             self.draw_picking(out);
                         } else if let Some(part) = self.ds_parted() {
@@ -10943,7 +10965,7 @@ impl App {
                         }
                     }
                 }
-                if self.on_auto() || self.list_shown() {
+                if self.on_auto() || self.list_shown() || self.grid_shown() {
                     // Dimmed with the row, on the row's own terms: the core picker open over a
                     // selected game.
                     let dim = match (self.core_picker_shown(), self.selected_stem()) {
@@ -10971,7 +10993,7 @@ impl App {
                     }
                     self.draw_kid_icon(out);
                     // Never over the series header: hidden rather.
-                    let header = self.series_header.filter(|_| self.on_auto() || self.list_shown());
+                    let header = self.series_header.filter(|_| self.on_auto() || self.list_shown() || self.grid_shown());
                     let plate = self.shown_trophy_plate().filter(|plate| {
                         slot_ui::trophy_plate_clear_of(self.canvas(), *plate, header)
                     });

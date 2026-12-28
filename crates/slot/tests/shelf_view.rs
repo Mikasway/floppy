@@ -97,7 +97,7 @@ fn the_row_sets_the_shelf_behind_the_menu_and_no_other() {
         seen.push(a.quick_value(QuickRow::ShelfView).unwrap());
         through(&mut a, btn);
     }
-    assert_eq!(seen, [QuickValue::Cartridges, QuickValue::List, QuickValue::Cartridges]);
+    assert_eq!(seen, [QuickValue::Cartridges, QuickValue::List, QuickValue::Grid]);
     assert_eq!(a.quick_value(QuickRow::ShelfView), Some(QuickValue::List));
     assert!(!a.list_shown(), "the menu is over it");
     close_menu(&mut a);
@@ -109,6 +109,27 @@ fn the_row_sets_the_shelf_behind_the_menu_and_no_other() {
     let mut a = boot(d.path());
     go_to(&mut a, "gba");
     assert!(a.list_shown(), "lost by a restart");
+}
+
+#[test]
+fn the_grid_moves_by_column_or_row_and_keeps_its_view_on_the_card() {
+    let d = card();
+    let mut state = SlotState::default();
+    state.shelf_views.set("gba", ShelfView::Grid);
+    let mut a = boot_with(d.path(), state);
+    go_to(&mut a, "gba");
+    assert_eq!(a.shelf_view(), ShelfView::Grid);
+    assert_eq!(name(&a), GAMES[0]);
+    through(&mut a, Btn::Down);
+    assert_eq!(name(&a), GAMES[4]);
+    through(&mut a, Btn::Right);
+    assert_eq!(name(&a), GAMES[0]);
+    through(&mut a, Btn::Left);
+    assert_eq!(name(&a), GAMES[4]);
+    through(&mut a, Btn::Up);
+    assert_eq!(name(&a), GAMES[0]);
+    assert_eq!(read_slot_state(d.path()).shelf_views.get("gba"), ShelfView::Grid);
+    assert_eq!(read_slot_state(d.path()).shelf_views.get("gb"), ShelfView::Carts);
 }
 
 #[test]
@@ -257,7 +278,7 @@ fn the_view_of_a_collection_that_is_gone_leaves_with_the_next_write() {
     go_to(&mut a, "gba");
     let kept = |d: &TempDir| read_slot_state(d.path()).shelf_views;
     open_row(&mut a);
-    through(&mut a, Btn::Right);
+    through(&mut a, Btn::Left);
     assert_eq!(kept(&d), lists(&[&keys[0], &keys[1], "favorites", "recents"]).shelf_views);
     drop(a);
     let gone = slot_store::read_collections(d.path()).into_iter().position(|c| c.name == "Gone one").unwrap();
