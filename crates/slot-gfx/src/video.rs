@@ -15,6 +15,12 @@ pub enum VideoFilter {
     Crt,
     Lcd,
     LcdPsp,
+    OldTvLow,
+    OldTvMedium,
+    OldTvHigh,
+    ClearPixelsLow,
+    ClearPixelsMedium,
+    ClearPixelsHigh,
 }
 
 impl VideoFilter {
