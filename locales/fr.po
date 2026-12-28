@@ -39,6 +39,12 @@ msgstr "Trier par"
 msgid "Shelf View"
 msgstr "Vue"
 
+msgid "Accessibility"
+msgstr "Accessibilité"
+
+msgid "Larger Text"
+msgstr "Texte agrandi"
+
 msgid "Cartridges"
 msgstr "Cartouches"
 
@@ -1955,6 +1961,9 @@ msgstr "Collection non enregistrée"
 
 msgid "Booklet"
 msgstr "Livret"
+
+msgid "Description"
+msgstr "Description"
 
 msgid "Booklet Help"
 msgstr "Aide du livret"

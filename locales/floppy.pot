@@ -39,6 +39,12 @@ msgstr ""
 msgid "Shelf View"
 msgstr ""
 
+msgid "Accessibility"
+msgstr ""
+
+msgid "Larger Text"
+msgstr ""
+
 msgid "Cartridges"
 msgstr ""
 
@@ -1953,6 +1959,9 @@ msgid "Collection not saved"
 msgstr ""
 
 msgid "Booklet"
+msgstr ""
+
+msgid "Description"
 msgstr ""
 
 msgid "Booklet Help"

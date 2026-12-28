@@ -123,6 +123,34 @@ fn menu<'a>(
 /// The space a value keeps from its label (`QUICK_VALUE_GAP`).
 const VALUE_GAP: f32 = 24.0;
 
+#[test]
+fn larger_text_enlarges_the_label_and_value_without_colliding() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    for pixel in [false, true] {
+        set_pixel(pixel);
+        for lang in [Lang::En, Lang::Fr] {
+            set_lang(lang);
+            let faces = faces();
+            let m = menu(&faces, QuickRow::LargeText, Some(QuickValue::On), None, 640.0);
+            let [label, value] = [faces.labels[QuickRow::LargeText.index()][1], faces.values[QuickValue::On.index()][1]];
+            let mut draw = Vec::new();
+            m.draw_with_large_text(true, &mut draw);
+            let bounds = |face: (TexId, u32, u32)| {
+                draw.iter().find_map(|d| match *d {
+                    Draw::Tex { x, w, h, tex, .. } if tex == face.0 => Some((x, w, h)),
+                    _ => None,
+                }).unwrap()
+            };
+            let (x, w, h) = bounds(label);
+            let (value_x, _, value_h) = bounds(value);
+            assert!(h > label.2 as f32 && value_h > value.2 as f32);
+            assert!(x + w <= value_x);
+        }
+    }
+    set_lang(Lang::En);
+    set_pixel(false);
+}
+
 /// Where the row in hand's label ends on screen (its ink, its cut or its last dot, shadows
 /// included) and where its value's ink starts, and whether the value is drawn at its face's
 /// own size.
