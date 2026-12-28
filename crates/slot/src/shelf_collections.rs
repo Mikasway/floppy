@@ -3,7 +3,7 @@
 
 use slot_store::{
     make_collection, put_in_collection, read_collections, rename_collection, Collection, NotMade, COLLECTIONS_MAX,
-    COLLECTION_LETTERS, KID_SHELF_ALL,
+    set_collection_cover, COLLECTION_LETTERS, KID_SHELF_ALL,
 };
 
 use super::*;
@@ -20,6 +20,19 @@ impl App {
         if let Some(list) = &self.collection_list {
             let named = |label| TickRow { label: slot_ui::i18n::tr(label).into_owned(), count: None, on: None };
             let at = list.at(self.collections.len());
+            if list.picking_cover() {
+                let files = self.wallpaper_files();
+                let selected = list.cover_at(files.len()).unwrap_or_default();
+                let cover = self.collections.iter().find(|c| Some(c.name.as_str()) == list.about())
+                    .and_then(|c| c.cover.as_deref());
+                let mut automatic = named("Automatic");
+                automatic.on = Some(cover.is_none());
+                let rows = files.into_iter().map(|label| {
+                    let on = cover.is_some_and(|cover| cover.eq_ignore_ascii_case(&label));
+                    TickRow { label, count: None, on: Some(on) }
+                });
+                return Some((std::iter::once(automatic).chain(rows).collect(), selected));
+            }
             if list.about().is_some() {
                 return Some((ACTS.map(named).into(), at));
             }
@@ -59,10 +72,15 @@ impl App {
 
     pub(super) fn collections_input(&mut self, action: Action) {
         let made = self.collections.len();
+        let files = if self.collection_list.as_ref().is_some_and(CollectionList::picking_cover) {
+            self.wallpaper_files()
+        } else {
+            Vec::new()
+        };
         let Some(list) = &mut self.collection_list else {
             return;
         };
-        match list.input(action, made) {
+        match list.input(action, made, files.len()) {
             Asked::Nothing => {}
             Asked::Turn(at) => self.turn_collection(at),
             Asked::About(at) => {
@@ -75,6 +93,24 @@ impl App {
                 self.keyboard = Some((kb.limited(COLLECTION_LETTERS), KeyboardFor::Collection));
             }
             Asked::Delete(name) => self.delete_collection(&name),
+            Asked::OpenCover(name) => {
+                let at = self.collections.iter().find(|c| c.name == name).and_then(|c| c.cover.as_deref())
+                    .and_then(|cover| self.wallpaper_files().iter().position(|file| file.eq_ignore_ascii_case(cover)))
+                    .map_or(0, |i| i + 1);
+                if let Some(list) = &mut self.collection_list {
+                    list.set_cover_picker(Some(at));
+                }
+            }
+            Asked::SetCover(name, at) => {
+                let Some(root) = &self.root else { return; };
+                let cover = at.checked_sub(1).and_then(|i| files.get(i)).map(String::as_str);
+                let written = self.held_saves.card_in().and_then(|()| set_collection_cover(root, &name, cover));
+                if self.collection_written(written) {
+                    if let Some(list) = &mut self.collection_list {
+                        list.set_cover_picker(None);
+                    }
+                }
+            }
             Asked::Make if made >= COLLECTIONS_MAX => self.refuse(),
             Asked::Make => {
                 let kb = slot_ui::Keyboard::new(slot_ui::Layout::General, NEW, Some(HINT), "");
@@ -223,7 +259,8 @@ impl App {
         let (Some(list), Some(boxes)) = (&self.collection_list, faces.boxes) else {
             return slot_ui::draw_menu_ground(self.canvas(), ground, out);
         };
-        let selected = list.at(self.collections.len());
+        let selected = list.cover_at(faces.lines.len().saturating_sub(1))
+            .unwrap_or_else(|| list.at(self.collections.len()));
         if selected >= faces.lines.len() {
             return slot_ui::draw_menu_ground(self.canvas(), ground, out);
         }

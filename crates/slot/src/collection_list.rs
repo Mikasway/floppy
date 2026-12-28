@@ -13,8 +13,9 @@ pub const HINT: &str = "START creates the collection";
 pub const OPTIONS: &str = "Options";
 pub const RENAME: &str = "Rename";
 pub const RENAME_HINT: &str = "START renames the collection";
+pub const COVER: &str = "Collection Cover";
 /// The rows of a collection's page.
-pub const ACTS: [&str; 2] = [RENAME, "Delete"];
+pub const ACTS: [&str; 3] = [RENAME, "Delete", COVER];
 /// How far L1 and R1 jump in a long list.
 const PAGE: usize = 6;
 
@@ -34,6 +35,7 @@ struct About {
     at: usize,
     /// Whether to delete it is being asked.
     asks: bool,
+    cover: Option<usize>,
 }
 
 pub struct CollectionList {
@@ -54,6 +56,8 @@ pub enum Asked {
     Make,
     Rename(String),
     Delete(String),
+    OpenCover(String),
+    SetCover(String, usize),
     Close,
 }
 
@@ -77,7 +81,7 @@ impl CollectionList {
     }
 
     pub fn open_about(&mut self, name: String) {
-        self.about = Some(About { name, at: 0, asks: false });
+        self.about = Some(About { name, at: 0, asks: false, cover: None });
     }
 
     /// The collection whose page is open.
@@ -89,12 +93,26 @@ impl CollectionList {
         self.about.as_ref().is_some_and(|a| a.asks)
     }
 
-    pub fn input(&mut self, action: Action, made: usize) -> Asked {
+    pub fn cover_at(&self, files: usize) -> Option<usize> {
+        self.about.as_ref()?.cover.map(|at| at.min(files))
+    }
+
+    pub fn picking_cover(&self) -> bool {
+        self.about.as_ref().is_some_and(|about| about.cover.is_some())
+    }
+
+    pub fn set_cover_picker(&mut self, at: Option<usize>) {
+        if let Some(about) = &mut self.about {
+            about.cover = at;
+        }
+    }
+
+    pub fn input(&mut self, action: Action, made: usize, files: usize) -> Asked {
         if action == Action::QuickMenu {
             return Asked::Close;
         }
         if self.about.is_some() {
-            return self.about_input(action);
+            return self.about_input(action, files);
         }
         let (at, count) = (self.at(made), made + 1);
         self.at = match action {
@@ -111,17 +129,34 @@ impl CollectionList {
         Asked::Nothing
     }
 
-    fn about_input(&mut self, action: Action) -> Asked {
+    fn about_input(&mut self, action: Action, files: usize) -> Asked {
         let Some(about) = &mut self.about else {
             return Asked::Nothing;
         };
+        if let Some(at) = about.cover {
+            let at = at.min(files);
+            about.cover = match action {
+                Action::GbaDown(Btn::Up) => Some(if at == 0 { files } else { at - 1 }),
+                Action::GbaDown(Btn::Down) => Some(if at == files { 0 } else { at + 1 }),
+                Action::GbaDown(Btn::L1) => Some(at.saturating_sub(PAGE)),
+                Action::GbaDown(Btn::R1) => Some((at + PAGE).min(files)),
+                Action::GbaDown(Btn::A) => return Asked::SetCover(about.name.clone(), at),
+                Action::GbaDown(Btn::B) => None,
+                _ => Some(at),
+            };
+            return Asked::Nothing;
+        }
         match action {
             Action::GbaDown(Btn::X) if about.asks => return Asked::Delete(about.name.clone()),
             Action::GbaDown(Btn::B) if about.asks => about.asks = false,
             _ if about.asks => {}
-            Action::GbaDown(Btn::Up | Btn::Down) => about.at = (about.at + 1) % ACTS.len(),
-            Action::GbaDown(Btn::A) if ACTS[about.at] == RENAME => return Asked::Rename(about.name.clone()),
-            Action::GbaDown(Btn::A) => about.asks = true,
+            Action::GbaDown(Btn::Up) => about.at = (about.at + ACTS.len() - 1) % ACTS.len(),
+            Action::GbaDown(Btn::Down) => about.at = (about.at + 1) % ACTS.len(),
+            Action::GbaDown(Btn::A) => match about.at {
+                0 => return Asked::Rename(about.name.clone()),
+                1 => about.asks = true,
+                _ => return Asked::OpenCover(about.name.clone()),
+            },
             Action::GbaDown(Btn::B) => self.about = None,
             _ => {}
         }

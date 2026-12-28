@@ -1946,6 +1946,9 @@ msgstr ""
 msgid "New Collection"
 msgstr ""
 
+msgid "Collection Cover"
+msgstr ""
+
 msgid "Create"
 msgstr ""
 

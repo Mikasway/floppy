@@ -117,7 +117,7 @@ fn options(a: &mut App, row: usize) {
     common::hold(a, Btn::Y, FAVORITE_HOLD_MS);
     (0..row).for_each(|_| press(a, Btn::Down));
     press(a, Btn::Start);
-    assert_eq!(labels(a), ["Rename", "Delete"]);
+    assert_eq!(labels(a), ["Rename", "Delete", "Collection Cover"]);
 }
 
 fn rename(a: &mut App, row: usize, more: &str) {
@@ -364,7 +364,8 @@ fn delete_asks_and_b_keeps_it() {
     }
     press(&mut a, Btn::B);
     assert!(!a.asks_to_delete_collection());
-    assert_eq!((labels(&a).len(), text(d.path(), "Mix"), copies(d.path())), (2, MIX.into(), vec![]));
+    assert_eq!(labels(&a), ["Rename", "Delete", "Collection Cover"]);
+    assert_eq!((text(d.path(), "Mix"), copies(d.path())), (MIX.into(), vec![]));
 }
 
 fn delete(a: &mut App, row: usize) {

@@ -599,6 +599,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("START keeps the note", "START garde la note"),
     ("Note not saved", "Note non enregistrée"),
     ("New Collection", "Nouvelle collection"),
+    ("Collection Cover", "Couverture"),
     ("Create", "Créer"),
     ("START creates the collection", "START crée la collection"),
     ("Name already taken", "Nom déjà pris"),

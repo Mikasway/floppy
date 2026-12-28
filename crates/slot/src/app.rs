@@ -4407,8 +4407,16 @@ impl App {
         })
     }
 
+    pub fn collection_cover_here(&self) -> Option<String> {
+        let Some(Rack::Auto(i)) = self.shown_rack() else { return None; };
+        let crate::auto_collections::AutoKind::Collection(name) = &self.auto.shelf(i)?.kind else { return None; };
+        let cover = self.collections.iter().find(|c| &c.name == name)?.cover.as_deref()?;
+        self.wallpaper_files().into_iter().find(|file| file.eq_ignore_ascii_case(cover))
+    }
+
     pub fn wallpapers_preload(&self) -> bool {
         self.state.wallpaper == WallpaperPick::Shelf || !self.collection_pngs.is_empty()
+            || self.collection_cover_here().is_some()
     }
 
     pub fn shelf_wallpapers(&self) -> Vec<String> {
@@ -4743,6 +4751,16 @@ impl App {
         self.wallpaper = Some(face);
     }
 
+    pub fn show_collection_cover(&mut self, name: String, face: TexId) {
+        self.collection_wallpaper = Some(name);
+        self.set_wallpaper(face);
+    }
+
+    pub(crate) fn clear_wallpaper(&mut self) {
+        self.wallpaper = None;
+        self.collection_wallpaper = None;
+    }
+
     pub fn set_wifi_faces(&mut self, faces: [[slot_ui::NetFace; 4]; 2]) {
         self.wifi_faces = Some(faces);
     }
@@ -4883,6 +4901,9 @@ impl App {
     /// The automatic collection on the wall, for its header: its name and its emblem. A list has
     /// one whatever its shelf.
     pub fn series_header_view(&self) -> Option<(String, Option<slot_ui::Emblem>)> {
+        if self.collection_list.as_ref().is_some_and(crate::collection_list::CollectionList::picking_cover) {
+            return Some((slot_ui::i18n::tr(crate::collection_list::COVER).into_owned(), None));
+        }
         if let Some(name) = self.collection_list.as_ref().and_then(|l| l.about()) {
             return Some((name.to_owned(), None));
         }

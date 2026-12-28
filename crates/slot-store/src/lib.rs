@@ -71,7 +71,7 @@ pub use cheats::{
 };
 pub use collections::{
     collection_name_ok, delete_collection, follow_collections, make_collection, move_in_collection,
-    put_in_collection, read_collections, rename_collection, Beside, Collection, NotMade, COLLECTIONS_DIR, COLLECTIONS_MAX, COLLECTION_BYTES_MAX,
+    put_in_collection, read_collections, rename_collection, set_collection_cover, Beside, Collection, NotMade, COLLECTIONS_DIR, COLLECTIONS_MAX, COLLECTION_BYTES_MAX,
     COLLECTION_LETTERS, COLLECTION_LINES_MAX, OLD_FINISHED,
 };
 pub use card_check::{check_card, CardCheck, CardReport, Fault, Problem};

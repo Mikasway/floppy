@@ -10,6 +10,48 @@ pub fn cover_bytes(bytes: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
     cover_rgba(&src, sw, sh, w, h)
 }
 
+/// A whole picture centred on a soft, full-screen version of itself.
+pub fn collection_cover(path: &Path, w: u32, h: u32) -> Option<Vec<u8>> {
+    if w == 0 || h == 0 || !decodable(w, h) {
+        return None;
+    }
+    let (src, sw, sh) = decode(path)?;
+    let (bw, bh) = (w.div_ceil(28), h.div_ceil(28));
+    let blur = cover_rgba(&src, sw, sh, bw, bh)?;
+    let scale = (w as f32 / sw as f32).min(h as f32 / sh as f32);
+    let (fw, fh) = ((sw as f32 * scale).round() as u32, (sh as f32 * scale).round() as u32);
+    let (fw, fh) = (fw.clamp(1, w), fh.clamp(1, h));
+    let (left, top) = ((w - fw) / 2, (h - fh) / 2);
+    let (sx, sy) = (sw as f32 / fw as f32, sh as f32 / fh as f32);
+    let mut out = vec![0; (w * h * 4) as usize];
+    let at = |x: u32, y: u32, c: usize| f32::from(blur[((y * bw + x) * 4) as usize + c]);
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    for y in 0..h {
+        let by = (((y as f32 + 0.5) * bh as f32 / h as f32) - 0.5).clamp(0.0, bh as f32 - 1.0);
+        let (y0, y1) = (by.floor() as u32, by.ceil() as u32);
+        for x in 0..w {
+            let bx = (((x as f32 + 0.5) * bw as f32 / w as f32) - 0.5).clamp(0.0, bw as f32 - 1.0);
+            let (x0, x1) = (bx.floor() as u32, bx.ceil() as u32);
+            let front = if (left..left + fw).contains(&x) && (top..top + fh).contains(&y) {
+                let (u, v) = ((x - left) as f32 * sx, (y - top) as f32 * sy);
+                box_average(&src, sw, sh, u, v, u + sx, v + sy)
+            } else {
+                [0; 4]
+            };
+            let pixel = &mut out[((y * w + x) * 4) as usize..][..4];
+            let alpha = f32::from(front[3]) / 255.0;
+            for c in 0..3 {
+                let upper = mix(at(x0, y0, c), at(x1, y0, c), bx.fract());
+                let lower = mix(at(x0, y1, c), at(x1, y1, c), bx.fract());
+                let back = mix(upper, lower, by.fract());
+                pixel[c] = mix(back * 0.72, f32::from(front[c]), alpha).round() as u8;
+            }
+            pixel[3] = 255;
+        }
+    }
+    Some(out)
+}
+
 pub(crate) fn cover_rgba(src: &[u8], sw: u32, sh: u32, w: u32, h: u32) -> Option<Vec<u8>> {
     cover_rgba_at(src, sw, sh, w, h, 0.5)
 }
