@@ -33,6 +33,48 @@ fn top(a: &App) -> u32 {
 }
 
 #[test]
+fn descriptions_wrap_and_return_to_the_game_menu() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let folder = d.path().join("Descriptions/GBA");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("Emerald.txt");
+    std::fs::write(&path, "À travers les îles. ".repeat(24)).unwrap();
+    let mut a = app_playing_in(d.path(), "Emerald");
+    to_row(&mut a, QuickRow::GameDescription);
+    press(&mut a, Btn::A);
+    assert!(a.guide().unwrap().wrap());
+    press(&mut a, Btn::Y);
+    assert!(a.guide().is_none());
+    assert_eq!(a.in_game_menu(), Some(QuickRow::GameDescription));
+    assert!(read_guide_spot(d.path(), &path).is_none());
+}
+
+#[test]
+fn the_shelf_description_closes_back_to_its_row() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let folder = d.path().join("Descriptions/GBA");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Emerald.txt"), "Des îles oubliées.").unwrap();
+    slot_store::write_slot_state(d.path(), &slot_store::SlotState {
+        clock_set: true,
+        ..Default::default()
+    }).unwrap();
+    let mut a = App::boot(d.path());
+    for _ in 0..30 {
+        a.update(1.0 / 60.0);
+    }
+    a.apply(Action::QuickMenu);
+    for row in [QuickRow::System, QuickRow::ShelfDescription] {
+        common::reach(&mut a, row, |a| a.quick_menu(), |a| press(a, Btn::Down));
+        press(&mut a, Btn::A);
+    }
+    assert!(a.guide().unwrap().wrap());
+    press(&mut a, Btn::Y);
+    assert!(a.guide().is_none());
+    assert_eq!(a.quick_menu(), Some(QuickRow::ShelfDescription));
+}
+
+#[test]
 fn a_game_with_no_guide_has_the_row_off() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let mut a = app_playing_in(d.path(), "Emerald");

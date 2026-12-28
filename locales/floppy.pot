@@ -1955,6 +1955,9 @@ msgstr ""
 msgid "Booklet"
 msgstr ""
 
+msgid "Description"
+msgstr ""
+
 msgid "Booklet Help"
 msgstr ""
 

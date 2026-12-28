@@ -602,6 +602,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("64 collections at most", "64 collections au plus"),
     ("Collection not saved", "Collection non enregistrée"),
     ("Booklet", "Livret"),
+    ("Description", "Description"),
     ("Booklet Help", "Aide du livret"),
     ("This page is too big", "Page trop lourde"),
     ("This page can't be read", "Page illisible"),

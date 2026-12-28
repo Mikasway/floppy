@@ -48,6 +48,8 @@
 - See the box of a game: put pictures of its front, back and spine in `Boxes/<system>/`, named `<game>.front.jpg`, `<game>.back.jpg` and `<game>.spine.jpg`, then pick Box in Settings → System. Each side shows whole, and you can zoom in to read it. It works for every game, PSP and ports included, and the row is only there when the game has a picture. Rename a game from the web page and its box follows; delete it with its saves and its box goes too.
 - Show a shelf as a list: Settings → Shelf → Shelf View, on the shelf you are on. Each shelf keeps its own view. In the list, Up and Down change game, Left and Right jump to the next letter, and every game shows its name. The Music shelf stays as it is.
 
+- Read a game's imported description from the console menu, on the shelf or in game. It uses the guide reader and starts with wrapped lines.
+
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
 - Carts with no label art now get their title handwritten on the plastic in black or white marker.

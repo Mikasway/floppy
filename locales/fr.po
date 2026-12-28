@@ -1956,6 +1956,9 @@ msgstr "Collection non enregistrée"
 msgid "Booklet"
 msgstr "Livret"
 
+msgid "Description"
+msgstr "Description"
+
 msgid "Booklet Help"
 msgstr "Aide du livret"
 
