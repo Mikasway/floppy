@@ -12,7 +12,6 @@ use crate::collection_list::{Asked, CollectionList, TickRow, ACTS, HINT, NEW, RE
 
 const FULL: &str = "64 collections at most";
 /// Where the file of a collection goes before it is deleted.
-const BACKUPS: &str = "Backups/collections";
 
 impl App {
     /// The open list to tick: the player's collections, or Auto Collections.
@@ -162,7 +161,7 @@ impl App {
         let Some(root) = &self.root else {
             return;
         };
-        let keep = |path: &str| crate::save_backup::keep_and_check(root, BACKUPS, path);
+        let keep = |path: &str| crate::save_backup::keep_and_check(root, crate::save_backup::COLLECTIONS, path);
         let gone = (self.held_saves.card_in()).and_then(|()| slot_store::delete_collection(root, name, keep));
         self.card_writes.wrote("collections", &gone);
         if let Some(list) = &mut self.collection_list {

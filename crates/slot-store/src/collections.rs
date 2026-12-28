@@ -193,6 +193,11 @@ pub fn read_collections(root: &Path) -> Vec<Collection> {
     files.into_iter().filter_map(read).collect()
 }
 
+pub fn read_collection(root: &Path, name: &str) -> Result<Collection> {
+    let (name, path) = found(root, name)?;
+    Ok(collection(name, &lines(&path)?))
+}
+
 /// Makes a collection with its first game.
 pub fn make_collection(root: &Path, name: &str, platform: Platform, stem: &str) -> std::result::Result<(), NotMade> {
     if !collection_name_ok(name) {
@@ -336,8 +341,9 @@ pub fn rename_collection(root: &Path, name: &str, to: &str) -> std::result::Resu
 /// Takes a collection's file away once `keep` has a copy of it, given its path from the card's root.
 pub fn delete_collection(root: &Path, name: &str, keep: impl FnOnce(&str) -> Result<()>) -> Result<()> {
     let _one = hold();
-    let (name, path) = found(root, name)?;
-    keep(&format!("{COLLECTIONS_DIR}/{name}.txt"))?;
+    let (_, path) = found(root, name)?;
+    let file = path.file_name().and_then(|n| n.to_str()).ok_or(ErrorKind::InvalidData)?;
+    keep(&format!("{COLLECTIONS_DIR}/{file}"))?;
     std::fs::remove_file(&path)?;
     sync_dir(&path);
     Ok(())
@@ -345,7 +351,11 @@ pub fn delete_collection(root: &Path, name: &str, keep: impl FnOnce(&str) -> Res
 
 fn found(root: &Path, name: &str) -> Result<(String, PathBuf)> {
     let found = files(root).into_iter().find(|(n, _)| n == name);
-    found.ok_or_else(|| Error::new(ErrorKind::NotFound, "no such collection"))
+    let (name, path) = found.ok_or_else(|| Error::new(ErrorKind::NotFound, "no such collection"))?;
+    if !std::fs::symlink_metadata(&path)?.is_file() {
+        return Err(Error::new(ErrorKind::InvalidInput, "not a plain collection file"));
+    }
+    Ok((name, path))
 }
 
 /// The game named `stem` goes by `to`, in its place in every collection, or leaves them. A line
