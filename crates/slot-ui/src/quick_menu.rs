@@ -190,7 +190,6 @@ pub enum QuickRow {
     RaAccount,
     RaSignIn,
     RaSignOut,
-    AutoCollections,
     Search,
     Save,
     Load,
@@ -218,7 +217,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 195 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 194 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -396,7 +395,6 @@ impl QuickRow {
         QuickRow::RaAccount,
         QuickRow::RaSignIn,
         QuickRow::RaSignOut,
-        QuickRow::AutoCollections,
         QuickRow::Search,
         QuickRow::Save,
         QuickRow::Load,
@@ -429,13 +427,12 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 13] = [
+    pub const GENERAL: [QuickRow; 12] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
         QuickRow::ShelfMode,
-        QuickRow::AutoCollections,
         QuickRow::SortBy,
         QuickRow::ShelfView,
         QuickRow::Recents,
@@ -796,7 +793,6 @@ impl QuickRow {
             | QuickRow::PixelMode
             | QuickRow::Recents
             | QuickRow::ShelfMode
-            | QuickRow::AutoCollections
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
@@ -1016,7 +1012,6 @@ impl QuickRow {
             QuickRow::Wallpaper => "Wallpaper",
             QuickRow::Recents => "Recents",
             QuickRow::ShelfMode => "Shelf Mode",
-            QuickRow::AutoCollections => "Auto Collections",
             QuickRow::SortBy => "Sort By",
             QuickRow::ShelfView => "Shelf View",
             QuickRow::ShowTitles => "Game Titles",
@@ -1276,7 +1271,6 @@ impl QuickRow {
                 | QuickRow::ScreenPs1
                 | QuickRow::ScreenPsp
                 | QuickRow::ScreenNeoGeo
-                | QuickRow::AutoCollections
         )
     }
 
@@ -1747,7 +1741,7 @@ fn label_line(font: &fontdue::Font, s: &str, px: f32) -> text::Layout {
     let tracking = text::tracking_for(px);
     let width = |line: &str| text::line_width(font, line, px, tracking);
     text::Layout {
-        lines: vec![crate::series_header::cut_to(&whole, OUT_W as f32, width)],
+        lines: vec![crate::shelf_header::cut_to(&whole, OUT_W as f32, width)],
         px,
         tracking,
         lettering: None,

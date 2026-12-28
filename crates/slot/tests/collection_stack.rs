@@ -1,5 +1,5 @@
-//! The stack of Favorites and the automatic collections: L2 / R2 leaf through it, Show Only
-//! Collections flattens it into the row. Those the player fills have `my_collections.rs`.
+//! The stack of Favorites and the collections: L2 / R2 leaf through it, Show Only Collections
+//! flattens it into the row. What fills them is in `my_collections.rs`.
 
 mod common;
 
@@ -30,11 +30,13 @@ fn bare_card() -> TempDir {
     d
 }
 
-/// Castlevania and Golden Sun ticked.
+/// Two collections, Castlevania and Golden Sun.
 fn card() -> TempDir {
     let d = bare_card();
-    std::fs::create_dir_all(d.path().join("Config")).unwrap();
-    std::fs::write(d.path().join("Config/series.txt"), "Castlevania\nGolden Sun\n").unwrap();
+    let dir = d.path().join("Collections");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("Castlevania.txt"), format!("gba/{AOS}\ngba/{HOD}\n")).unwrap();
+    std::fs::write(dir.join("Golden Sun.txt"), format!("gba/{GS}\ngba/{GS2}\n")).unwrap();
     d
 }
 
@@ -238,7 +240,7 @@ fn the_collections_of_before_are_back_and_their_files_are_not_touched() {
         press(&mut a, Btn::R2);
         stack.extend(name(&a));
     }
-    assert_eq!(stack, ["Puzzlers", "Castlevania", "Golden Sun", "Favorites"]);
+    assert_eq!(stack, ["Castlevania", "Golden Sun", "Puzzlers", "Favorites"]);
     // Marks and favorites that once wrote collections, and the list only looked at.
     go_to(&mut a, "Game Boy");
     common::hold(&mut a, Btn::X, 1200);
@@ -261,7 +263,7 @@ fn the_collections_of_before_are_back_and_their_files_are_not_touched() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     left.sort();
-    assert_eq!(left, ["Finished Games.txt", "Puzzlers.txt", "order.txt"]);
+    assert_eq!(left, ["Castlevania.txt", "Finished Games.txt", "Golden Sun.txt", "Puzzlers.txt", "order.txt"]);
 }
 
 #[test]
@@ -322,7 +324,7 @@ fn leaving_collections_mode_on_favorites_keeps_the_stack_on_favorites() {
     let mut a = boot_with(
         d.path(),
         collections_mode(SlotState {
-            collection: Some("series/Castlevania".into()),
+            collection: Some("collection/Castlevania".into()),
             ..one_favorite()
         }),
     );
@@ -362,74 +364,6 @@ fn collections_mode_never_boots_onto_a_hidden_system_shelf() {
         },
     );
     assert_eq!(a.shelf_platform_name(), Some("Favorites"));
-}
-
-/// Castlevania, Golden Sun and Finished ticked, Golden Sun finished.
-fn finished_state(state: SlotState) -> SlotState {
-    SlotState {
-        finished: vec![gba(GS)],
-        ..state
-    }
-}
-
-fn finished_card() -> TempDir {
-    let d = bare_card();
-    std::fs::create_dir_all(d.path().join("Config")).unwrap();
-    std::fs::write(
-        d.path().join("Config/series.txt"),
-        "Castlevania\nGolden Sun\nFinished Games\n",
-    )
-    .unwrap();
-    d
-}
-
-#[test]
-fn the_old_finished_collection_as_last_shelf_comes_back_as_completed() {
-    let d = finished_card();
-    let a = boot_with(
-        d.path(),
-        finished_state(SlotState {
-            shelf: Some("collection/Finished Games".into()),
-            shelf_cart: Some(gba(GS)),
-            ..one_favorite()
-        }),
-    );
-    assert_eq!(a.shelf_key(), "auto/finished");
-    assert_eq!(a.shelf_platform_name(), Some("Completed"));
-}
-
-#[test]
-fn the_old_finished_collection_as_kid_shelf_comes_back_as_completed() {
-    let d = finished_card();
-    let a = boot_with(
-        d.path(),
-        finished_state(SlotState {
-            kid_shelf: "Finished Games".into(),
-            ..one_favorite()
-        }),
-    );
-    assert_eq!(a.kid_shelf_text(), "Completed");
-}
-
-#[test]
-fn the_old_finished_collection_on_the_stack_comes_back_as_completed() {
-    let d = finished_card();
-    let mut a = boot_with(
-        d.path(),
-        finished_state(SlotState {
-            shelf: Some("gb".into()),
-            collection: Some("collection/Finished Games".into()),
-            ..one_favorite()
-        }),
-    );
-    let stack = ["Favorites", "Castlevania", "Golden Sun", "Completed"];
-    for _ in 0..12 {
-        if a.shelf_platform_name().is_some_and(|n| stack.contains(&n)) {
-            break;
-        }
-        press(&mut a, Btn::R1);
-    }
-    assert_eq!(a.shelf_platform_name(), Some("Completed"));
 }
 
 #[test]

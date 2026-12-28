@@ -8,9 +8,9 @@ use slot_ui::lettering::{self, Size};
 use slot_ui::text::{label_font, set_pixel, Layout};
 use slot_ui::{
     check_box_face, check_face, chosen_detail_face, chosen_heading_face, footer_ink, heading_face,
-    headline_face, hud_word, menu_detail_face, quick_warning_value_face, series_header_face,
-    series_emblem, series_header_name, series_header_room, sheet_header_face, sheet_mark_face,
-    toast_face, trophy_badge_face, trophy_plate_face, trophy_plate_rect, Canvas, Emblem, TexId,
+    headline_face, hud_word, menu_detail_face, quick_warning_value_face, shelf_header_face,
+    sheet_header_face, sheet_mark_face,
+    toast_face, trophy_badge_face, trophy_plate_face,
     Toast, TrophyLook, UndoFace,
 };
 
@@ -64,7 +64,7 @@ fn golden() -> Vec<(String, UndoFace)> {
     let mut out: Vec<(String, UndoFace)> = Vec::new();
     for (name, word) in [("Terminés", "SUCCÈS"), ("Completed", "ACHIEVEMENTS")] {
         for cw in [640.0, 720.0] {
-            let header = series_header_face(name, Some(Emblem::Finished), cw);
+            let header = shelf_header_face(name, cw);
             out.push((format!("header {name} {cw}"), header));
         }
         for unlocked in [0, 3, 7] {
@@ -72,7 +72,7 @@ fn golden() -> Vec<(String, UndoFace)> {
             out.push((format!("sheet {word} {unlocked}"), sheet));
         }
     }
-    out.push(("header without an emblem".into(), series_header_face("Kirby", None, 640.0)));
+    out.push(("header Kirby".into(), shelf_header_face("Kirby", 640.0)));
     for (unlocked, sparkle) in [(0, None), (3, None), (38, None), (38, Some(4)), (38, Some(8))] {
         let plate = trophy_plate_face(unlocked, 38, sparkle);
         out.push((format!("counter {unlocked} {sparkle:?}"), plate));
@@ -182,7 +182,7 @@ fn headings_the_clock_and_the_counts_are_in_the_titles_letters() {
         let whites = [WHITE, [0xf6, 0xf4, 0xef], [0xf5, 0xf2, 0xef]];
         for (name, upper) in [("Terminés", "TERMINÉS"), ("Completed", "COMPLETED"), ("Kirby", "KIRBY")] {
             for cw in [640.0, 720.0] {
-                check(name, &series_header_face(name, None, cw), upper, &whites);
+                check(name, &shelf_header_face(name, cw), upper, &whites);
             }
         }
         for text in ["12", "/", "38"] {
@@ -363,23 +363,6 @@ fn the_counter_sits_in_the_middle_of_its_frame() {
     });
 }
 
-/// A series' emblem and its name are on one middle.
-#[test]
-fn an_emblem_is_on_its_names_middle() {
-    styled(true, || {
-        for name in ["Terminés", "Completed"] {
-            let f = series_header_face(name, Some(Emblem::Finished), 640.0);
-            let without = series_header_face("Completed", None, 640.0);
-            let inside = |x: u32, y: u32| (8..f.w - 8).contains(&x) && y < 34;
-            let ground = |p: [u8; 4]| p[..3] == [0x1a, 0x1a, 0x1d];
-            let [_, top, _, bottom] = bounds(&f, |x, y, p| inside(x, y) && x < 33 + 28 && !ground(p));
-            let light = |p: [u8; 4]| p[..3].iter().all(|c| *c > 0xa0);
-            let [_, cap, _, base] = bounds(&without, |x, y, p| x > 8 && y < 34 && light(p));
-            assert_eq!(top + bottom, cap + base, "{name}");
-        }
-    });
-}
-
 /// SUCCÈS and its count are two groups: more room between them than around the slash.
 #[test]
 fn the_sheets_count_stands_apart_from_its_word() {
@@ -409,40 +392,5 @@ fn the_sheets_trophy_keeps_its_rim() {
             assert_eq!((rim[1] + 2, rim[3]), (gold[1], gold[3] + 2), "{unlocked}");
             assert_eq!((rim[0] + 2, rim[2]), (gold[0], gold[2] + 2), "{unlocked}");
         }
-    });
-}
-
-/// Beside the trophy counter, on the narrowest canvas, the header cuts no series' name.
-#[test]
-fn the_counter_cuts_no_series_name() {
-    let table = include_str!("../../slot-store/data/series.txt");
-    let mut names: Vec<&str> = table
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .filter_map(|l| l.split_once('=').map(|(name, _)| name.trim()))
-        .filter(|name| !name.is_empty())
-        .collect();
-    names.extend(["Completed", "Terminés"]);
-    assert!(names.len() >= 98);
-    styled(true, || {
-        let mut cut = Vec::new();
-        for (unlocked, total) in [(0, 40), (12, 112), (100, 112), (200, 200), (200, 250)] {
-            let plate = trophy_plate_face(unlocked, total, None);
-            for cw in [640.0, 720.0] {
-                let canvas = Canvas { w: cw, h: 480.0 };
-                let at = trophy_plate_rect(canvas, (TexId::from_raw(1), plate.w, plate.h))[0];
-                let room = series_header_room(cw, Some(cw - at));
-                for name in &names {
-                    let emblem = match *name {
-                        "Completed" | "Terminés" => Some(Emblem::Finished),
-                        n => series_emblem(n),
-                    };
-                    if series_header_name(name, emblem, room).ends_with('\u{2026}') {
-                        cut.push(format!("{name}, {unlocked}/{total} on {cw}"));
-                    }
-                }
-            }
-        }
-        assert!(cut.is_empty(), "cut: {cut:#?}");
     });
 }

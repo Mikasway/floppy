@@ -320,16 +320,20 @@ fn only_pngs_are_picked() {
     );
 }
 
-/// Two automatic collections ticked: Golden Sun and Castlevania (shelves named by series).
+/// Two collections: Golden Sun and Castlevania.
 fn collection_card(names: &[&str], collection_pngs: &[&str]) -> tempfile::TempDir {
     let (d, _) = papers(names);
     let games = d.path().join("Games").join(Platform::Gba.dir_name());
-    for (_, stem) in SERIES_GAMES {
+    for (_, stem) in COLLECTED {
         std::fs::write(games.join(format!("{stem}.gba")), vec![0u8; 0x100]).unwrap();
     }
-    let config = d.path().join("Config");
-    std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(config.join("series.txt"), "Castlevania\nGolden Sun\n").unwrap();
+    let lists = d.path().join("Collections");
+    std::fs::create_dir_all(&lists).unwrap();
+    for name in ["Castlevania", "Golden Sun"] {
+        let of = COLLECTED.iter().filter(|(c, _)| *c == name);
+        let body: String = of.map(|(_, stem)| format!("gba/{stem}\n")).collect();
+        std::fs::write(lists.join(format!("{name}.txt")), body).unwrap();
+    }
     let art = d.path().join("Wallpapers/Collections");
     std::fs::create_dir_all(&art).unwrap();
     for n in collection_pngs {
@@ -338,7 +342,7 @@ fn collection_card(names: &[&str], collection_pngs: &[&str]) -> tempfile::TempDi
     d
 }
 
-const SERIES_GAMES: [(&str, &str); 4] = [
+const COLLECTED: [(&str, &str); 4] = [
     ("Golden Sun", "Golden Sun (France)"),
     ("Golden Sun", "Golden Sun - L'Age Perdu (France)"),
     ("Castlevania", "Castlevania - Aria of Sorrow (Europe)"),
@@ -346,18 +350,18 @@ const SERIES_GAMES: [(&str, &str); 4] = [
 ];
 
 fn on_collection(d: &tempfile::TempDir, name: &str, wallpaper: WallpaperPick) -> App {
-    let stem = SERIES_GAMES.iter().find(|(s, _)| *s == name).unwrap().1;
+    let stem = COLLECTED.iter().find(|(s, _)| *s == name).unwrap().1;
     write_slot_state(
         d.path(),
         &SlotState {
             clock_set: true,
             wallpaper,
-            shelf: Some(format!("series/{name}")),
+            shelf: Some(format!("collection/{name}")),
             shelf_cart: Some(Recent {
                 platform: Platform::Gba,
                 stem: stem.into(),
             }),
-            collection: Some(format!("series/{name}")),
+            collection: Some(format!("collection/{name}")),
             ..SlotState::default()
         },
     )

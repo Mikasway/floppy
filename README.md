@@ -153,25 +153,19 @@ Le *Statut* est aussi dans le menu en jeu (**Plus**). Seul *Terminé* passe d'un
 avec la synchro. Le nom de chaque console, en arrivant sur son étagère,
 dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
 
-### Collections automatiques
+### Tes collections
 
-Les collections se font toutes seules. Dans le menu **Étagère → Collections automatiques**, coche ce
-que tu veux voir sur le mur : **Terminés** (tes jeux marqués Terminé, dans l'ordre où tu les as
-finis), **À essayer**, **En cours**, **En pause** (selon le *Statut* de tes jeux) et chaque série
-dont tu as au moins deux jeux sur la carte (*Zelda*, *Final Fantasy*, *Castlevania*…), retrouvée
-d'après le nom des fichiers et rangée par date de sortie. Les étagères cochées se rangent après les
-Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode étagère → Collections* les met
-dans la rangée de L1 / R1. Les coches sont dans `Config/series.txt`. La case d'un statut se coche
-toute seule quand son premier jeu arrive ; si tu la décoches, elle le reste tant que l'étagère a des
-jeux. Le mode enfant *Étagères* ne montre pas À essayer, En cours et En pause. Une image
-`Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
+Maintiens **Y** sur un jeu pour le ranger dans une collection, ou en créer une. Chacune a son étagère
+après les Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode étagère → Collections*
+les met dans la rangée de L1 / R1. Dessus, **SELECT** maintenu prend le jeu de devant : gauche et
+droite le déplacent, A le pose. Dans la liste (**Y** maintenu), START renomme, supprime ou choisit la
+couverture. Une image `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
 
-Les collections faites à la main (`Collections/*.txt`), celles des versions précédentes comprises,
-ont chacune leur étagère après les Favoris. Dessus, **SELECT** maintenu prend le jeu de devant :
-gauche et droite le déplacent, A le pose. Dans la liste (**Y** maintenu), START renomme ou supprime. Seule l'ancienne collection des jeux terminés reste de
-côté, son fichier intact : l'étagère **Terminés** la remplace. Une carte qui avait déjà des jeux
-terminés garde cette étagère, cochée d'office tant que tu n'as rien coché ni décoché.
-
+Les collections automatiques (une étagère par série ou par statut) n'existent plus : le statut d'un
+jeu se donne et se lit avec **X maintenu**. Rien n'est effacé sur ta carte : tes statuts restent,
+`Config/series.txt` et l'ancienne collection des jeux terminés aussi, simplement plus affichés. Si
+l'étagère unique du mode enfant en était une, elle est vide et le mode enfant reste verrouillé : un
+parent le déverrouille (START + SELECT + L2 + R2 à l'ouverture) et choisit une autre étagère.
 
 ### Masquer des jeux et des étagères
 
@@ -198,10 +192,10 @@ appuie sur **SELECT** pour passer en **Visibilité**.
 - 🏷️ **De vraies étiquettes.** *Récupérer les images* découpe l'étiquette dans une photo de la vraie
   cartouche, la sérigraphie dans une photo du vrai disque PS1, et pose la photo du vrai UMD sur les
   jeux PSP. SELECT sur un jeu permet d'en choisir une autre.
-- ✔️ **Jeux terminés** : X maintenu puis A pose un ✔ jaune sur les jeux finis, les range sur l'étagère
-  *Terminés* (si elle est cochée) et compte, console par console, combien tu en as fini.
-- 📚 **Collections automatiques** : une étagère par série (*Zelda*, *Final Fantasy*…), dans
-  l'ordre de sortie, à cocher dans *Étagère → Collections automatiques* ; L2 / R2 les feuillettent.
+- ✔️ **Jeux terminés** : X maintenu puis A pose un ✔ jaune sur les jeux finis et compte, console par
+  console, combien tu en as fini.
+- 📚 **Tes collections** : Y maintenu range un jeu dans une étagère à toi, toutes consoles mêlées ;
+  L2 / R2 les feuillettent.
 - 🪄 **Cheats** : les codes de la base libretro (Game Genie, Action Replay, GameShark…)
   arrivent avec les images, et se cochent dans le menu en jeu.
 - 🔌 **Une carte par console** : START ouvre la cartouche (ou le disque) sur le circuit de sa

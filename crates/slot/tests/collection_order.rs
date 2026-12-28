@@ -239,14 +239,10 @@ fn a_card_that_refuses_puts_the_game_back_and_says_so() {
 fn only_a_collection_with_two_games_has_an_order() {
     let d = card();
     put(d.path(), "Collections/One.txt", "gba/Alpha\n");
-    put(d.path(), "Config/series.txt", "Finished Games\n");
-    let finished = vec![game("Alpha"), game("Bravo")];
-    let mut a = boot_with(d.path(), SlotState { finished, ..collections() });
-    for key in ["collection/One", "auto/finished"] {
-        go_to(&mut a, key);
-        common::hold(&mut a, Btn::Select, SELECT_HOLD_MS);
-        assert!(a.edit().is_none(), "{key}");
-    }
+    let mut a = boot_with(d.path(), collections());
+    go_to(&mut a, "collection/One");
+    common::hold(&mut a, Btn::Select, SELECT_HOLD_MS);
+    assert!(a.edit().is_none());
     go_to(&mut a, "favorites");
     common::hold(&mut a, Btn::Select, SELECT_HOLD_MS);
     assert!(matches!(a.edit(), Some(Edit::Selecting { .. })));
@@ -270,7 +266,7 @@ fn start_opens_only_on_a_collection_and_b_goes_back_to_it() {
     put(d.path(), "Collections/Solo.txt", "gba/Alpha\n");
     let mut a = boot_with(d.path(), collections());
     options(&mut a, 1);
-    assert_eq!(a.series_header_view().map(|(name, _)| name).as_deref(), Some("Solo"), "the page says whose it is");
+    assert_eq!(a.shelf_header_view().as_deref(), Some("Solo"), "the page says whose it is");
     press(&mut a, Btn::B);
     assert_eq!((labels(&a), a.tick_list_view().unwrap().1), (vec!["Mix".into(), "Solo".into(), "New Collection".into()], 1));
     press(&mut a, Btn::Down);

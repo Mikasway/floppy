@@ -362,26 +362,23 @@ fn a_hidden_game_keeps_its_place() {
     assert_eq!(a.shelf_stems(), ["Bravo", "Alpha", "Charlie"]);
 }
 
+/// Named as a shelf slot once made, or as one of its own, a collection is a collection like another.
 #[test]
 fn a_collection_comes_after_favorites_by_name_and_mixes_with_no_shelf_of_the_same_name() {
-    let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)", "Alpha"]);
-    put(d.path(), "Config/series.txt", "Golden Sun\nFinished Games\n");
-    for (name, body) in [("Golden Sun", "gba/Alpha\n"), ("Completed", "gba/Alpha\n"), ("Favorites", "gba/Golden Sun (France)\n")] {
+    let d = tmp_root_with_carts(&["Super Mario Advance", "Mario Kart", "Alpha"]);
+    for (name, body) in [("Mario", "gba/Alpha\n"), ("Completed", "gba/Alpha\n"), ("Favorites", "gba/Mario Kart\n")] {
         put(d.path(), &format!("Collections/{name}.txt"), body);
     }
-    for name in ["Golden Sun", "Finished Games", "Favorites"] {
+    for name in ["Mario", "Finished Games", "Favorites"] {
         put(d.path(), &format!("Wallpapers/Collections/{name}.png"), "png");
     }
     let state = SlotState { finished: vec![game("Alpha")], wallpaper: WallpaperPick::None, ..row_of_collections() };
     let mut a = boot_with(d.path(), state);
     go_to(&mut a, "favorites");
-    let wall = ["favorites", "collection/Completed", "collection/Favorites", "collection/Golden Sun", "auto/finished", "series/Golden Sun"];
-    assert_eq!(keys(&mut a, Btn::R1), wall);
+    assert_eq!(keys(&mut a, Btn::R1), ["favorites", "collection/Completed", "collection/Favorites", "collection/Mario"]);
     let behind = [
-        ("collection/Golden Sun", None),
-        ("series/Golden Sun", Some("Collections/Golden Sun.png")),
+        ("collection/Mario", Some("Collections/Mario.png")),
         ("collection/Completed", None),
-        ("auto/finished", Some("Collections/Finished Games.png")),
         ("collection/Favorites", Some("Collections/Favorites.png")),
         ("favorites", None),
     ];
@@ -389,9 +386,10 @@ fn a_collection_comes_after_favorites_by_name_and_mixes_with_no_shelf_of_the_sam
         go_to(&mut a, shelf);
         assert_eq!(a.shown_wallpaper().as_deref(), picture, "{shelf}");
     }
-    go_to(&mut a, "collection/Golden Sun");
+    go_to(&mut a, "collection/Mario");
     assert_eq!(a.shelf_stems(), ["Alpha"]);
-    assert!(a.series_header_view().unwrap().1.is_none(), "the emblem is the series'");
+    a.flush_state();
+    assert_eq!(text(d.path(), "Mario"), "gba/Alpha\n");
 }
 
 #[test]

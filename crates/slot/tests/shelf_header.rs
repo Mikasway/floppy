@@ -6,7 +6,7 @@ use common::tmp_root_with_carts;
 use slot::app::App;
 use slot_input::Btn;
 use slot_store::{write_slot_state, Platform, Recent, SlotState};
-use slot_ui::{Draw, Emblem, TexId};
+use slot_ui::{Draw, TexId};
 use tempfile::TempDir;
 
 const AOS: &str = "Castlevania - Aria of Sorrow (Europe) (En,Fr,De)";
@@ -25,12 +25,17 @@ fn game(stem: &str) -> Recent {
     }
 }
 
-/// Show All: Recents, Favorites, Completed, Castlevania, Golden Sun, then the console.
+fn collection(root: &Path, name: &str, stems: &[&str]) {
+    let body: String = stems.iter().map(|stem| format!("gba/{stem}\n")).collect();
+    std::fs::create_dir_all(root.join("Collections")).unwrap();
+    std::fs::write(root.join(format!("Collections/{name}.txt")), body).unwrap();
+}
+
+/// Show All: Recents, Favorites, Castlevania, Golden Sun, then the console.
 fn wall() -> (TempDir, App) {
     let d = tmp_root_with_carts(&[AOS, HOD, GS, GS2, "Apotris"]);
-    let config = d.path().join("Config");
-    std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(config.join("series.txt"), "Finished Games\nCastlevania\nGolden Sun\n").unwrap();
+    collection(d.path(), "Castlevania", &[AOS, HOD]);
+    collection(d.path(), "Golden Sun", &[GS, GS2]);
     let a = boot(
         d.path(),
         SlotState {
@@ -51,7 +56,7 @@ fn boot(root: &Path, state: SlotState) -> App {
     App::boot(root)
 }
 
-/// R1 goes along the row, R2 down a stack (Favorites and the auto shelves share one).
+/// R1 goes along the row, R2 down a stack (Favorites and the collections share one).
 fn go_to(a: &mut App, shelf: &str) {
     for _ in 0..8 {
         for _ in 0..8 {
@@ -75,29 +80,26 @@ fn drawn(a: &App, tex: TexId) -> Option<(f32, f32)> {
 }
 
 #[test]
-fn a_series_and_completed_have_a_header_the_other_shelves_none() {
+fn a_collection_has_a_header_the_other_shelves_none() {
     let (_d, mut a) = wall();
     for (shelf, want) in [
-        ("Castlevania", Some(("Castlevania", Some(Emblem::Castlevania)))),
-        ("Completed", Some(("Completed", Some(Emblem::Finished)))),
-        ("Golden Sun", Some(("Golden Sun", None))),
+        ("Castlevania", Some("Castlevania")),
+        ("Golden Sun", Some("Golden Sun")),
         ("Favorites", None),
         ("Recents", None),
         ("Game Boy Advance", None),
     ] {
         go_to(&mut a, shelf);
-        let header = a.series_header_view();
-        let actual = header.as_ref().map(|(name, emblem)| (name.as_str(), *emblem));
-        assert_eq!(actual, want, "on {shelf}");
+        assert_eq!(a.shelf_header_view().as_deref(), want, "on {shelf}");
     }
 }
 
 #[test]
-fn the_header_is_drawn_at_the_top_of_an_auto_shelf_only() {
+fn the_header_is_drawn_at_the_top_of_a_collection_only() {
     let (_d, mut a) = wall();
-    a.set_series_header_face(Some((HEADER, 300, slot_ui::HEADER_H)));
+    a.set_shelf_header_face(Some((HEADER, 300, slot_ui::HEADER_H)));
     go_to(&mut a, "Castlevania");
-    assert_eq!(drawn(&a, HEADER), Some((0.0, 1.0)), "no header on a series");
+    assert_eq!(drawn(&a, HEADER), Some((0.0, 1.0)), "no header on a collection");
     for shelf in ["Favorites", "Recents", "Game Boy Advance"] {
         go_to(&mut a, shelf);
         assert_eq!(drawn(&a, HEADER), None, "a header on {shelf}");
@@ -105,7 +107,7 @@ fn the_header_is_drawn_at_the_top_of_an_auto_shelf_only() {
 }
 
 #[test]
-fn on_an_auto_shelf_the_game_s_title_shows_at_once_and_no_shelf_name() {
+fn on_a_collection_the_game_s_title_shows_at_once_and_no_shelf_name() {
     let (_d, mut a) = wall();
     go_to(&mut a, "Castlevania");
     assert_eq!(a.slot_text(), None, "the shelf's name is in the header now");
@@ -116,11 +118,9 @@ fn on_an_auto_shelf_the_game_s_title_shows_at_once_and_no_shelf_name() {
 }
 
 #[test]
-fn on_an_auto_shelf_with_titles_off_nothing_shows_below() {
+fn on_a_collection_with_titles_off_nothing_shows_below() {
     let d = tmp_root_with_carts(&[AOS, HOD, "Apotris"]);
-    let config = d.path().join("Config");
-    std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(config.join("series.txt"), "Castlevania\n").unwrap();
+    collection(d.path(), "Castlevania", &[AOS, HOD]);
     let mut a = boot(
         d.path(),
         SlotState {
@@ -149,15 +149,14 @@ fn elsewhere_the_shelf_name_shows_first_and_the_title_waits() {
 }
 
 #[test]
-fn a_jump_to_a_letter_on_an_auto_shelf_shows_the_title_at_once_as_a_step_does() {
+fn a_jump_to_a_letter_on_a_collection_shows_the_title_at_once_as_a_step_does() {
     let d = tmp_root_with_carts(&[
         "Legend of Zelda, The - The Minish Cap (Europe)",
         "Zelda - Classic NES Series (Europe)",
         "Apotris",
     ]);
-    let config = d.path().join("Config");
-    std::fs::create_dir_all(&config).unwrap();
-    std::fs::write(config.join("series.txt"), "The Legend of Zelda\n").unwrap();
+    let games = ["Legend of Zelda, The - The Minish Cap (Europe)", "Zelda - Classic NES Series (Europe)"];
+    collection(d.path(), "The Legend of Zelda", &games);
     let mut a = boot(
         d.path(),
         SlotState {
@@ -171,7 +170,7 @@ fn a_jump_to_a_letter_on_an_auto_shelf_shows_the_title_at_once_as_a_step_does() 
     a.apply(slot_input::Action::GbaDown(Btn::Down));
     a.apply(slot_input::Action::GbaUp(Btn::Down));
     assert_ne!(a.selected_stem().map(str::to_string), before, "the jump went nowhere");
-    assert_eq!(a.slot_text(), None, "a letter in the slot on an auto shelf");
+    assert_eq!(a.slot_text(), None, "a letter in the slot on a collection");
     a.set_shelf_title_face(TITLE, 200, slot_ui::TITLE_LINE_H);
     a.update(1.0 / 60.0);
     assert_eq!(drawn(&a, TITLE).map(|(_, alpha)| alpha), Some(1.0), "the title waited");
@@ -203,9 +202,9 @@ fn sync_frame(a: &mut App, (unlocked, total): (u32, u32)) {
 }
 
 fn sync_header(a: &mut App) {
-    let key = slot::series_header_faces::HeaderKey::of(a).expect("an auto shelf");
-    let face = slot_ui::series_header_face(LONG, key.emblem, key.canvas_w as f32);
-    a.set_series_header_face(Some((HEADER, face.w, face.h)));
+    let key = slot::shelf_header_faces::HeaderKey::of(a).expect("a collection");
+    let face = slot_ui::shelf_header_face(LONG, key.canvas_w as f32);
+    a.set_shelf_header_face(Some((HEADER, face.w, face.h)));
 }
 
 #[test]
@@ -235,30 +234,30 @@ fn after_one_sync_the_counter_shows_beside_a_long_header_never_over_it() {
 }
 
 #[test]
-fn while_selecting_on_an_auto_shelf_the_header_keeps_no_room_for_the_hidden_counter() {
+fn while_selecting_on_a_collection_the_header_keeps_no_room_for_the_hidden_counter() {
     let (_d, mut a) = wall();
     go_to(&mut a, "Game Boy Advance");
     common::hold(&mut a, Btn::Select, slot_input::SELECT_HOLD_MS + 200);
     assert!(a.edit().is_some(), "no selection on the console's shelf");
-    // A selection goes on along the row, onto the auto shelves.
+    // A selection goes on along the row, onto the collections.
     let mut steps = 0;
-    while a.series_header_view().is_none() {
+    while a.shelf_header_view().is_none() {
         common::through(&mut a, if steps % 8 == 7 { Btn::R1 } else { Btn::R2 });
         steps += 1;
-        assert!(steps < 64, "never reached an auto shelf while selecting");
+        assert!(steps < 64, "never reached a collection while selecting");
     }
     assert!(a.edit().is_some());
     sync_frame(&mut a, (12, 38));
     assert_eq!(rect(&a, PLATE), None, "the counter shows while selecting");
     assert_eq!(a.shown_trophy_plate(), None);
-    let key = slot::series_header_faces::HeaderKey::of(&a).unwrap();
+    let key = slot::shelf_header_faces::HeaderKey::of(&a).unwrap();
     assert_eq!(key.canvas_w, a.canvas().w as u32, "room kept for a counter not shown");
 }
 
-/// In Visibility, a series keeps the top of the screen for its name: with a hidden game and a
-/// shown one both checked, Favorites says Show up there, a series does not.
+/// In Visibility, a collection keeps the top of the screen for its name: with a hidden game and a
+/// shown one both checked, Favorites says Show up there, a collection does not.
 #[test]
-fn visibility_leaves_the_name_of_a_series_alone() {
+fn visibility_leaves_the_name_of_a_collection_alone() {
     let (_d, mut a) = wall();
     let show = TexId::from_raw(95);
     let mut legends = [(TexId::from_raw(94), 80); 7];
@@ -277,7 +276,7 @@ fn visibility_leaves_the_name_of_a_series_alone() {
         quiet(&mut a);
     }
     assert_eq!(a.picked_count(), Some(2), "one hidden, one shown");
-    assert_eq!(drawn(&a, show), None, "Show stands on the name of the series");
+    assert_eq!(drawn(&a, show), None, "Show stands on the name of the collection");
     go_to(&mut a, "Favorites");
     quiet(&mut a);
     assert!(drawn(&a, show).is_some(), "Favorites has room for Show");

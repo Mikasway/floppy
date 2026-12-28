@@ -49,13 +49,12 @@ mod port;
 mod protect;
 mod ring;
 mod scan;
-mod series;
-mod series_checks;
 mod shelf_order;
 mod shelf_view;
 mod shots;
 mod slot_state;
 mod stamp;
+mod title_words;
 mod zone;
 
 pub use atomic::{atomic_copy, atomic_write, sweep_temps, sync_dir, sync_fs, FsWatch};
@@ -118,8 +117,6 @@ pub use scan::{
     clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, settle, sort_key,
     Cart, StoreError,
 };
-pub use series::{game_key, group_series, release_year, series_of, Series, SeriesGame};
-pub use series_checks::{SeriesChecks, FINISHED_CHECK};
 pub use shelf_order::order;
 pub use shelf_view::{ShelfView, ShelfViews};
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};

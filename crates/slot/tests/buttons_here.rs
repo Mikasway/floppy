@@ -128,7 +128,7 @@ fn any_shelf(recents: bool, list: bool) -> Here {
         other_shelf: true,
         other_collection: true,
         recents,
-        auto: false,
+        collection: false,
         moves: false,
         resume_insert: true,
         draws: true,
@@ -139,7 +139,7 @@ fn any_shelf(recents: bool, list: bool) -> Here {
 /// A collection of the player's.
 fn a_collection(list: bool) -> Here {
     let Here::Shelf(shelf) = any_shelf(false, list) else { unreachable!() };
-    Here::Shelf(OnShelf { auto: true, moves: true, ..shelf })
+    Here::Shelf(OnShelf { collection: true, moves: true, ..shelf })
 }
 
 /// The same numbers at every run.

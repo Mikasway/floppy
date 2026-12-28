@@ -1,6 +1,6 @@
 //! Finding games by the words of their title, across every console.
 //!
-//! Titles and the typed text go through the words the series are told by (see `series`):
+//! Titles and the typed text go through the same words (see `title_words`):
 //! accents, capitals, punctuation, tags and "the" do not count, and "VII" is "7". The typed
 //! words come in any order, each the start of a word of the title or of a run of them: "yoshis"
 //! is "Yoshi's", "megaman" is "Mega Man". A run keeps the title's order, or "superman" would
@@ -8,7 +8,7 @@
 
 use std::collections::HashSet;
 
-use crate::series::{all_words, roman};
+use crate::title_words::{all_words, roman};
 
 /// A shorter text is not looked for as the start of a run in a title's middle.
 const RUN_MIN: usize = 3;

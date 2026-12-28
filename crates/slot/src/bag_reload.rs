@@ -8,7 +8,6 @@ use slot_store::{
     Collection, Controls, GameStatuses, ShortcutKeys, SlotState, Visibility,
 };
 
-use crate::auto_collections::AutoCollections;
 use crate::game_screen::GameScreens;
 use crate::server::{applied, clear_applied, keep_card_keys};
 
@@ -19,7 +18,6 @@ pub(crate) struct Memory<'a> {
     pub statuses: &'a mut GameStatuses,
     pub collections: &'a mut Vec<Collection>,
     pub visibility: &'a mut Visibility,
-    pub auto: &'a mut AutoCollections,
     pub controls: &'a mut Controls,
     pub shortcuts: &'a mut ShortcutKeys,
     pub carousel: &'a mut CarouselKeys,
@@ -51,7 +49,6 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     *memory.statuses = GameStatuses::read(root);
     *memory.collections = read_collections(root);
     *memory.visibility = Visibility::load(root);
-    memory.auto.read_ticks(root, &memory.state.finished);
     *memory.controls = read_controls(root);
     *memory.shortcuts = read_shortcuts(root);
     *memory.carousel = read_carousel(root);
@@ -79,7 +76,7 @@ impl NewStart {
 mod tests {
     use super::*;
     use crate::server::{mark_applied, BAG_CONFIG_FILES};
-    use slot_store::{Appearance, Cart, Platform, FINISHED_CHECK};
+    use slot_store::{Appearance, Cart, Platform};
 
     /// Every file of a bag, with a value the application does not have at its start.
     fn text(name: &str) -> &'static str {
@@ -88,7 +85,6 @@ mod tests {
             "Config/slot.state" => "",
             "Config/status.txt" => "hold gba/Alpha\n",
             "Config/visibility.txt" => "game=gba/Alpha\n",
-            "Config/series.txt" => "Finished Games\n",
             "Config/controls.txt" | "Config/shortcuts.txt" | "Config/carousel.txt" => "",
             "Config/game_screen.json" => r#"{"GBA":{"Alpha":["grid","fill"]}}"#,
             // Read from the card each time.
@@ -113,7 +109,6 @@ mod tests {
         let mut state = SlotState::default();
         let mut statuses = GameStatuses::default();
         let mut visibility = Visibility::default();
-        let mut auto = AutoCollections::load(Some(root), &[]);
         let mut controls = Controls::default();
         let mut shortcuts = ShortcutKeys::default();
         let mut carousel = CarouselKeys::default();
@@ -154,7 +149,6 @@ mod tests {
                     statuses: &mut statuses,
                     collections: &mut collections,
                     visibility: &mut visibility,
-                    auto: &mut auto,
                     controls: &mut controls,
                     shortcuts: &mut shortcuts,
                     carousel: &mut carousel,
@@ -189,7 +183,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&finished).unwrap(), "");
 
         assert_eq!(statuses.of(Platform::Gba, "Alpha"), Some(slot_store::GameStatus::OnHold));
-        assert!(auto.finished_checked(), "{FINISHED_CHECK}");
         assert_eq!(controls, other_controls);
         assert_eq!(shortcuts, other_shortcuts);
         assert_eq!(carousel, other_carousel);

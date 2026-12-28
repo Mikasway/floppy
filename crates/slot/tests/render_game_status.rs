@@ -1,5 +1,5 @@
 //! The list of statuses as it is drawn over the shelf and over a game, and Game Status in the
-//! menu, in both styles, both languages and at each width. On its own: the style and the
+//! menu, the Shelf menu, and the empty shelf of a child whose shelf is gone, in both styles, both languages and at each width. On its own: the style and the
 //! language are the process's. `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
@@ -15,7 +15,7 @@ use raster::Raster;
 use slot::app::App;
 use slot::screen::Screen;
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, GameStatus, GameStatuses, Language, Platform, SlotState};
+use slot_store::{write_slot_state, GameStatus, GameStatuses, KidMode, Language, Platform, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{cart_face, check_box_face, clock_legend_faces, footer_ink, QuickRow};
@@ -86,7 +86,24 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     all.push(shot(&mut a, &mut r, "2-shelf-playing"));
     press(&mut a, Btn::Up);
     all.push(shot(&mut a, &mut r, "3-shelf-another-row"));
+    press(&mut a, Btn::B);
+    a.apply(Action::QuickMenu);
+    for _ in 0..QuickRow::General.position(&a.hidden_rows()) {
+        press(&mut a, Btn::Down);
+    }
+    press(&mut a, Btn::A);
+    all.push(shot(&mut a, &mut r, "6-shelf-menu"));
     drop(a);
+
+    let kid = SlotState { kid_mode: KidMode::OneShelf, kid_shelf: "series/Mario".into(), ..state.clone() };
+    write_slot_state(d.path(), &kid).unwrap();
+    let mut a = ready(App::boot(d.path()), &mut r);
+    let words = a.empty_shelf_words().expect("the shelf is gone");
+    let face = up(&mut r, slot_ui::empty_shelf_face(words));
+    a.set_empty_shelf_face(Some(face));
+    all.push(shot(&mut a, &mut r, "7-kid-shelf-gone"));
+    drop(a);
+    write_slot_state(d.path(), &state).unwrap();
 
     let mut a = ready(app_playing_in(d.path(), "Emerald"), &mut r);
     a.apply(Action::QuickMenu);
