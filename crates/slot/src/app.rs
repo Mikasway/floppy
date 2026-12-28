@@ -1180,7 +1180,7 @@ pub struct App {
     has_description: bool,
     shelf_has_description: bool,
     /// The booklet open over the in-game menu, or from the shelf's, with its pages and their
-    /// folder. The box of a game has none: it always opens on its front.
+    /// folder. A box has no booklet folder and opens with its first picture or instructions.
     booklet: Option<(slot_ui::Booklet, Vec<PathBuf>, Option<PathBuf>)>,
     /// The page of the buttons' sheet, over the menu of the game or of the shelf.
     button_sheet: Option<usize>,

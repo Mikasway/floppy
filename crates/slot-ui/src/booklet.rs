@@ -93,7 +93,7 @@ impl Booklet {
         }
     }
 
-    /// The box of a game, from its front.
+    /// The box of a game, with its pictures or instructions when it has none.
     pub fn of_box(sides: usize) -> Self {
         Booklet { of_box: true, ..Booklet::new(sides, 0) }
     }
