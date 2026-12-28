@@ -390,9 +390,9 @@ Everything planned for Floppy, idea by idea, and how far along each one is. What
 it will come with the next one. There are no dates here, and the list can change along the way.
 
 <!-- roadmap:start -->
-**Updated: 28 December 2026**
+**Updated: 29 December 2026**
 
-✅ **21 done**, in the next version · 🔨 **12 in progress** · 📝 **45 to come**
+✅ **22 done**, in the next version · 🔨 **13 in progress** · 📝 **43 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -408,7 +408,7 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The shelf and your games</b> · ✅ 7 · 🔨 1 · 📝 3</summary>
+<summary><b>The shelf and your games</b> · ✅ 7 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
@@ -418,8 +418,8 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - ✅ **Smooth out fast scrolling on the PS1 shelf.** Hold Left or Right to scroll the shelf. Floppy loads cover art without holding up the next frame. Tested on PS1, GBA, and PSP.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
+- 🔨 **Your year in games.** The games you played this year, the ones you finished and your time per console. You can turn it off.<br>*Already there:* the web page shows the games you launched, year by year. *Still to do:* time per console and games finished in the year, and the option to turn it off.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
-- 📝 **Your year in games.** The games you played, the series you finished and your time per console. You can turn it off.
 - 📝 **Give each built-in collection a themed wallpaper.** For Final Fantasy, for example, use an 8-bit pixel-art fantasy landscape.
 
 </details>
@@ -466,11 +466,11 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>New consoles and new games</b> · 🔨 2 · 📝 5</summary>
+<summary><b>New consoles and new games</b> · ✅ 1 · 🔨 2 · 📝 4</summary>
 
+- ✅ **Know what your console can play.** Accepted formats and the files to add, console by console.
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
 - 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* Nodosumi v1.4.0 booted a purpose-built test disc and Floppy captured its 640 × 480 pattern on RG34XX SP. *Still to do:* launch from the shelf and test games, controls, VMU saves, and performance.
-- 📝 **Know what your console can play.** Accepted formats and the files to add, console by console.
 - 📝 **More lightweight consoles.** Handhelds and home consoles from the 80s and 90s, and arcade, each with its own cartridge or disc.
 - 📝 **Everything that runs well on the H700 chip.** A console joins the shelf if picture, sound and battery hold up on the RG34XX SP.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
