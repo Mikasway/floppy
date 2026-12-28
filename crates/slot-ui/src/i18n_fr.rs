@@ -604,6 +604,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Booklet", "Livret"),
     ("Accessibility", "Accessibilité"),
     ("Larger Text", "Texte agrandi"),
+    ("Description", "Description"),
     ("Booklet Help", "Aide du livret"),
     ("This page is too big", "Page trop lourde"),
     ("This page can't be read", "Page illisible"),
