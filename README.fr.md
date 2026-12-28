@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 28 décembre 2026**
 
-✅ **17 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **46 à venir**
+✅ **19 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **45 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -413,27 +413,27 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 4 · 🔨 3 · 📝 2</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 5 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
 - ✅ **Tirer un jeu au sort.** Maintiens B sur l’étagère : elle glisse jusqu’à un jeu au hasard.
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
+- ✅ **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
 - 🔨 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.<br>*Déjà là :* tu peux créer une collection, y ajouter des jeux de plusieurs consoles, les réordonner, puis renommer ou supprimer la collection. *Reste :* choisir une couverture et gérer les collections dans le sac de déménagement et sur la page web.
-- 🔨 **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.<br>*Déjà là :* le réglage « Vue » te laisse choisir entre les cartouches et la liste pour chaque étagère de jeux. *Reste :* ajouter la grille.
 - 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 - 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
 
 </details>
 
 <details open>
-<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
+<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 3 · 🔨 1 · 📝 2</summary>
 
 - ✅ **Tes parties sur ton serveur RomM.** Les jeux arrivent de ton serveur, et tes sauvegardes y sont gardées : elles partent après la partie et reviennent sur tes autres consoles.
 - ✅ **Reprendre un envoi coupé.** Un envoi depuis la page web repart là où il s’était arrêté, et la place libre est affichée.
+- ✅ **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
 - 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris et les jeux terminés. *Reste :* les notes, les statuts et les collections.
-- 🔨 **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.<br>*Déjà là :* sur la page web, tu choisis le dossier préparé pour une autre interface, tu vois ce que chaque jeu recevra, et ceux qui n’ont pas d’image ou de description les reçoivent ; rien de ce qui est déjà sur la console ne change ; la page d’un jeu montre sa description. *Reste :* lire la description sur la console.
 - 📝 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.
 - 📝 **Gérer tes jeux depuis le téléphone.** Noter, ranger et déplacer plusieurs jeux à la fois depuis la page web.
 
@@ -482,10 +482,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · 🔨 1 · 📝 8</summary>
+<summary><b>Image, son et confort</b> · 🔨 2 · 📝 7</summary>
 
+- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* le texte des réglages peut être agrandi en normal et en pixel. *Reste :* étendre les gros caractères aux autres écrans, renforcer le contraste et réduire les animations.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; pour l’instant seuls les fichiers .wav jouent. *Reste :* d’autres formats que le .wav, et la musique capot fermé.
-- 📝 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.
 - 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - 📝 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
 - 📝 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
