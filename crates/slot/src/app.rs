@@ -3210,6 +3210,7 @@ impl App {
                 KidMode::OneShelf => QuickValue::OneShelf,
                 KidMode::Shelves => QuickValue::Shelves,
             }),
+            QuickRow::LargeText => Some(QuickValue::flag(self.state.large_text)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
                 QuickValue::Show
             } else {
@@ -3297,6 +3298,7 @@ impl App {
             | QuickRow::CheckUpdates
             | QuickRow::Server
             | QuickRow::About
+            | QuickRow::Accessibility
             | QuickRow::Screen
             | QuickRow::Game
             | QuickRow::Wallpaper
@@ -8309,6 +8311,7 @@ impl App {
             | QuickRow::ScreenGb
             | QuickRow::Shortcuts
             | QuickRow::General
+            | QuickRow::Accessibility
             | QuickRow::System
             | QuickRow::Network
             | QuickRow::Romm
@@ -8352,6 +8355,7 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::LargeText
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::Disc
@@ -8632,6 +8636,11 @@ impl App {
             self.persist();
             return;
         }
+        if row == QuickRow::LargeText {
+            self.state.large_text = !self.state.large_text;
+            self.persist();
+            return;
+        }
         if row == QuickRow::LidOff {
             let n = LID_OFF_MIN.len();
             let at = LID_OFF_MIN
@@ -8747,6 +8756,8 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::LargeText
+            | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf
             | QuickRow::AutoCollections
@@ -10874,7 +10885,7 @@ impl App {
                     footer_top: self.canvas().h,
                     canvas: self.canvas(),
                 }
-                .draw(out);
+                .draw_with_large_text(self.state.large_text, out);
                 if !self.two_panels {
                     slot_ui::draw_corners(
                         self.canvas(),
@@ -11151,7 +11162,7 @@ impl App {
                 footer_top: self.canvas().h - MOUTH_H + self.menu_footer_offset(),
                 canvas: self.canvas(),
             }
-            .draw(out);
+            .draw_with_large_text(self.state.large_text, out);
             if row.page() != QuickRow::PLAY_SCREEN && !self.two_panels {
                 slot_ui::draw_corners(
                     self.canvas(),

@@ -39,6 +39,12 @@ msgstr ""
 msgid "Shelf View"
 msgstr ""
 
+msgid "Accessibility"
+msgstr ""
+
+msgid "Larger Text"
+msgstr ""
+
 msgid "Cartridges"
 msgstr ""
 
