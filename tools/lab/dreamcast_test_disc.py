@@ -1,4 +1,4 @@
-"""Create a tiny, silent GDI for an emulator startup test, with no external assets."""
+"""Create a tiny, silent GDI that draws an original test pattern during HLE boot."""
 
 import argparse
 import struct
@@ -12,6 +12,65 @@ BOOT_SECTOR = 21
 BOOT_NAME = b'FLOPPY.BIN'
 # SH-4: branch to self, followed by a NOP in the delay slot.
 IDLE = struct.pack('<HH', 0xAFFE, 0x0009)
+WIDTH, HEIGHT = 48, 32
+BOOT_OFFSET = 0x300
+PATTERN_OFFSET = 0x400
+
+
+def bootstrap():
+    # SH-4 position-dependent code at 0xac008300. Loads use the aligned PC plus four.
+    instructions = []
+    literals = []
+
+    def load(register, value):
+        literals.append((len(instructions), register, value))
+        instructions.append(0)
+
+    load(0, 0xAC008000 + PATTERN_OFFSET)
+    load(1, 0xA5000000)  # 32-bit sequential access to VRAM.
+    load(2, WIDTH * HEIGHT)
+    instructions.extend([
+        0x6306,  # mov.l @r0+,r3
+        0x2132,  # mov.l r3,@r1
+        0x7104,  # add #4,r1
+        0x4210,  # dt r2
+        0x8BFA,  # bf to mov.l @r0+,r3
+    ])
+    settings = [
+        (0xA05F805C, (1 << 20) | ((HEIGHT - 1) << 10) | (WIDTH - 1)),  # FB_R_SIZE
+        (0xA05F80E8, 0x100),  # VO_CONTROL, clear video blanking.
+        (0xA05F8044, 13),  # FB_R_CTRL, enable 32-bit RGB readout.
+    ]
+    for address, value in settings:
+        load(1, address)
+        load(3, value)
+        instructions.append(0x2132)  # mov.l r3,@r1
+    instructions.extend([0xAFFE, 0x0009])
+    if len(instructions) % 2:
+        instructions.append(0x0009)
+
+    data = bytearray()
+    for index, register, value in literals:
+        position = len(instructions) * 2 + len(data)
+        displacement = (position - ((index * 2 + 4) & ~3)) // 4
+        assert 0 <= displacement <= 255
+        instructions[index] = 0xD000 | (register << 8) | displacement
+        data.extend(struct.pack('<I', value))
+    return struct.pack(f'<{len(instructions)}H', *instructions) + data
+
+
+def pattern():
+    pixels = bytearray()
+    for y in range(HEIGHT):
+        for x in range(WIDTH):
+            rgb = 0x122139
+            if 4 <= x < 44 and 4 <= y < 28:
+                colors = ((0xF1674D, 0x63C7D6), (0xF0C45C, 0x75AD85))
+                rgb = colors[y >= 16][x >= 24]
+            if 10 <= x < 13 and 7 <= y < 10:
+                rgb = 0xFFFFFF
+            pixels.extend(struct.pack('<I', rgb))
+    return pixels
 
 
 def both16(value):
@@ -39,8 +98,12 @@ def data_track():
     ]
     metadata = b''.join(value.ljust(width, b' ') for width, value in fields)
     track[:len(metadata)] = metadata
-    # Nodosumi's HLE boot starts at this address within the first 16 sectors.
-    track[0x300:0x304] = IDLE
+    # Nodosumi's HLE boot starts here, before the ISO data track's volume descriptor.
+    code = bootstrap()
+    pixels = pattern()
+    assert BOOT_OFFSET + len(code) <= PATTERN_OFFSET
+    track[BOOT_OFFSET:BOOT_OFFSET + len(code)] = code
+    track[PATTERN_OFFSET:PATTERN_OFFSET + len(pixels)] = pixels
 
     root = directory_entry(ROOT_SECTOR, SECTOR, b'\0', 2)
     parent = directory_entry(ROOT_SECTOR, SECTOR, b'\1', 2)
