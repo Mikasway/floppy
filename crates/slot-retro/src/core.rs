@@ -1,6 +1,7 @@
 use std::fmt;
 use std::path::Path;
 
+use crate::gpu_frames::{GpuFrame, GpuFrames};
 use crate::link::Link;
 use crate::rumble::Rumble;
 
@@ -159,6 +160,8 @@ pub struct HiresFrame {
     pub h: u32,
     pub seq: u64,
     pub bgra: Vec<u8>,
+    /// A hardware core's picture instead, left in a texture: `bgra` is then empty.
+    gpu: GpuFrames,
 }
 
 static HIRES: std::sync::Mutex<HiresFrame> = std::sync::Mutex::new(HiresFrame {
@@ -166,12 +169,14 @@ static HIRES: std::sync::Mutex<HiresFrame> = std::sync::Mutex::new(HiresFrame {
     h: 0,
     seq: 0,
     bgra: Vec::new(),
+    gpu: GpuFrames::new(),
 });
 
 pub fn hires_publish(w: u32, h: u32, fill: impl FnOnce(&mut [u8])) {
     let Ok(mut f) = HIRES.lock() else {
         return;
     };
+    f.gpu.drop_waiting();
     f.bgra.resize((w * h * 4) as usize, 0);
     fill(&mut f.bgra);
     f.w = w;
@@ -185,7 +190,49 @@ pub fn hires_clear() {
         f.h = 0;
         f.seq += 1;
         f.bgra = Vec::new();
+        f.gpu.renew();
     }
+}
+
+/// Starts a set of textures for a hardware core's pictures, and names it.
+pub fn gpu_pool() -> u32 {
+    HIRES.lock().map_or(0, |mut f| f.gpu.renew())
+}
+
+/// Offers the screen a picture kept in a texture, in place of the last one.
+pub fn gpu_publish(w: u32, h: u32, frame: GpuFrame) {
+    let Ok(mut f) = HIRES.lock() else {
+        return;
+    };
+    f.gpu.publish(frame);
+    f.bgra = Vec::new();
+    f.w = w;
+    f.h = h;
+    f.seq += 1;
+}
+
+/// The newest picture kept in a texture. The screen owns it until `gpu_give_back`.
+pub fn gpu_take(seen: &mut u64) -> Option<(u32, u32, GpuFrame)> {
+    let mut f = HIRES.lock().ok()?;
+    let frame = f.gpu.take()?;
+    *seen = f.seq;
+    Some((f.w, f.h, frame))
+}
+
+pub fn gpu_give_back(frame: GpuFrame) {
+    if let Ok(mut f) = HIRES.lock() {
+        f.gpu.give_back(frame);
+    }
+}
+
+/// A texture the core may draw into again.
+pub fn gpu_reclaim() -> Option<GpuFrame> {
+    HIRES.lock().ok()?.gpu.reclaim()
+}
+
+/// The textures neither side uses any more, for the screen's context to delete.
+pub fn gpu_trash() -> Vec<GpuFrame> {
+    HIRES.lock().map(|mut f| f.gpu.take_trash()).unwrap_or_default()
 }
 
 pub fn hires_active() -> bool {
@@ -195,7 +242,7 @@ pub fn hires_active() -> bool {
 /// Hands the newest frame to `take` when it is newer than the one `seen` names.
 pub fn hires_latest<R>(seen: &mut u64, take: impl FnOnce(u32, u32, &[u8]) -> R) -> Option<R> {
     let f = HIRES.lock().ok()?;
-    if f.w == 0 || f.seq == *seen {
+    if f.w == 0 || f.seq == *seen || f.bgra.is_empty() {
         return None;
     }
     *seen = f.seq;
@@ -207,7 +254,7 @@ pub fn hires_latest<R>(seen: &mut u64, take: impl FnOnce(u32, u32, &[u8]) -> R) 
 /// slow upload to the GPU never holds up the emulator.
 pub fn hires_swap(seen: &mut u64, buf: &mut Vec<u8>) -> Option<(u32, u32)> {
     let mut f = HIRES.lock().ok()?;
-    if f.w == 0 || f.seq == *seen {
+    if f.w == 0 || f.seq == *seen || f.bgra.is_empty() {
         return None;
     }
     *seen = f.seq;
