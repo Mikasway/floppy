@@ -1739,6 +1739,7 @@ impl App {
         app.ra.load(root);
         app.loading = loading;
         app.state = read_slot_state(root);
+        app.hud.set_reduced_motion(app.state.reduced_motion);
         app.game_screens = GameScreens::load(root);
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
         slot_ui::text::set_pixel(app.state.pixel_ui);
@@ -8676,6 +8677,7 @@ impl App {
         }
         if row == QuickRow::ReducedMotion {
             self.state.reduced_motion = !self.state.reduced_motion;
+            self.hud.set_reduced_motion(self.state.reduced_motion);
             self.persist();
             return;
         }

@@ -234,4 +234,41 @@ fn the_alarm_says_whole_that_the_card_is_not_the_one() {
         }
     }
     set_pixel(false);
+    alarm_motion();
+}
+
+fn alarm_motion() {
+    std::env::set_var("SLOT_LANG", "fr");
+    for reduced_motion in [false, true] {
+        let (card, own) = (tmp_root_with_carts(&[]), tempfile::tempdir().unwrap());
+        let state = SlotState { reduced_motion, ..SlotState::default() };
+        let mut app = alarmed(own.path(), card.path(), NAMES[0], state, Why::Out);
+        let (file, cause) = app.failing_save().unwrap();
+        let face = alarm_face(Toast::CardUnwritable, Some((&file, cause)));
+        let mut raster = Raster::new();
+        app.set_panel((640, OUT_H));
+        let directory = std::env::var_os("SCRATCH_PNG_DIR");
+        if directory.is_some() {
+            dress(&mut app, &mut raster, 640, false, false);
+        }
+        let tex = raster.tex(face.w, face.h, face.rgba);
+        app.set_toast_faces(vec![tex; Toast::all().len()]);
+        let mut colours = Vec::new();
+        for (frame, elapsed) in [0, 250].into_iter().enumerate() {
+            app.tick_ms(app.now() + elapsed);
+            let mut out = Vec::new();
+            app.draw(&mut out);
+            let colour = out.iter().find_map(|draw| match *draw {
+                Draw::Rect { h, colour, .. } if h == slot_ui::ALARM_BAND_H && colour[0] > 0.3 => Some(colour),
+                _ => None,
+            }).expect("the red alarm band is visible");
+            colours.push(colour);
+            if let Some(dir) = &directory {
+                raster.draw(&out);
+                let name = format!("motion-{reduced_motion}-{frame}.png");
+                save_png(&raster, 640, &Path::new(dir).join(name));
+            }
+        }
+        assert_eq!(colours[0] == colours[1], reduced_motion);
+    }
 }

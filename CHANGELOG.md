@@ -55,6 +55,7 @@
 - Accessibility offers High Contrast for the settings menu. It puts a solid black background behind the words, including when settings are open over a game.
 - Accessibility offers Reduced Motion. Cartridges move directly to the chosen game, shelf titles change without fading, and the in-game menu footer appears without sliding.
 - With Reduced Motion on, long titles in the shelf list stay still and end in an ellipsis when space runs out.
+- With Reduced Motion on, messages stay visible until their usual deadline, and the card alarm stays red without pulsing.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
