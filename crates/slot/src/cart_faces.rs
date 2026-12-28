@@ -14,9 +14,10 @@ use crate::cart_build::build;
 
 const WORKERS: usize = 2;
 
-/// The longest one frame waits for the on-screen faces before it is drawn without the rest. No
-/// later frame waits while one of those is on screen: they show when they land.
-const ON_SCREEN_WAIT: Duration = Duration::from_secs(1);
+/// Reserve the blocking warm-up for boot, before the first frame and input.
+const BOOT_WAIT: Duration = Duration::from_secs(1);
+/// Preparing cart textures can also be expensive on the render thread.
+const BUILT_PER_FRAME: usize = 2;
 
 type Key = (usize, usize);
 
@@ -70,8 +71,6 @@ pub struct CartFaces {
     built: Receiver<Built>,
     building: Building,
     asked: Vec<FaceWant>,
-    /// The carts still being built that a frame was drawn without: no later frame waits for them.
-    late: HashMap<Key, Cart>,
     free: Vec<TexId>,
 }
 
@@ -93,40 +92,32 @@ impl CartFaces {
             built,
             building: Building::default(),
             asked: Vec::new(),
-            late: HashMap::new(),
             free: Vec::new(),
+        }
+    }
+
+    pub fn prime(&mut self, app: &mut App, compositor: &mut Compositor) {
+        self.ask(app);
+        let deadline = Instant::now() + BOOT_WAIT;
+        while self.asked.iter().any(|want| want.on_screen) {
+            let Some(built) = next_on_screen(&self.built, deadline) else {
+                break;
+            };
+            self.place(app, compositor, built);
+            self.ask(app);
         }
     }
 
     pub fn sync(&mut self, app: &mut App, compositor: &mut Compositor) {
         self.free.extend(app.shed_faces());
-        while let Ok((key, face, interior)) = self.built.try_recv() {
-            self.place(app, compositor, key, face, interior);
-        }
         self.ask(app);
-        let mut waiting: Vec<Key> = self
-            .asked
-            .iter()
-            .filter(|w| w.on_screen)
-            .map(|w| (w.shelf, w.index))
-            .collect();
-        let late = |k: &Key| self.late.get(k).is_some_and(|c| app.face_cart(k.0, k.1) == Some(c));
-        let wait = match waiting.iter().any(late) {
-            true => Duration::ZERO,
-            false => ON_SCREEN_WAIT,
-        };
-        let by = Instant::now() + wait;
-        while !waiting.is_empty() {
-            let Some((key, face, interior)) = next_on_screen(&self.built, by) else {
-                let cart = |k: Key| Some((k, app.face_cart(k.0, k.1)?.clone()));
-                self.late.extend(waiting.into_iter().filter_map(cart));
-                return;
+        // Keep the shelf moving with its existing placeholder faces. Neither decoding nor a
+        // burst of completed textures should hold up input or the next frame.
+        for _ in 0..BUILT_PER_FRAME {
+            let Ok(built) = self.built.try_recv() else {
+                break;
             };
-            if self.place(app, compositor, key, face, interior) {
-                waiting.retain(|k| *k != key);
-            } else {
-                self.ask(app);
-            }
+            self.place(app, compositor, built);
         }
     }
 
@@ -136,7 +127,6 @@ impl CartFaces {
             self.requeue(app, &wants);
             self.asked = wants;
         }
-        self.late.retain(|k, _| self.building.carts.contains_key(k));
     }
 
     fn requeue(&mut self, app: &App, wants: &[FaceWant]) {
@@ -166,24 +156,12 @@ impl CartFaces {
         }
     }
 
-    /// Whether the face was still the one its cart needs.
-    fn place(
-        &mut self,
-        app: &mut App,
-        compositor: &mut Compositor,
-        key: Key,
-        face: CartFace,
-        interior: Option<CartFace>,
-    ) -> bool {
+    fn place(&mut self, app: &mut App, compositor: &mut Compositor, (key, face, interior): Built) {
         let asked = self.asked.len();
         self.asked.retain(|w| (w.shelf, w.index) != key);
-        let wanted = self.asked.len() < asked;
         let fresh = self.building.finish(key, app.face_cart(key.0, key.1));
-        if fresh || !wanted {
-            self.late.remove(&key);
-        }
-        if !fresh {
-            return false;
+        if !fresh || self.asked.len() == asked {
+            return;
         }
         let tex = self.texture(compositor, &face);
         self.free.extend(app.set_cart_face(key.0, key.1, tex));
@@ -191,7 +169,6 @@ impl CartFaces {
             let tex = self.texture(compositor, &interior);
             self.free.extend(app.set_cart_interior(key.0, key.1, tex));
         }
-        true
     }
 }
 
@@ -203,8 +180,7 @@ impl Drop for CartFaces {
     }
 }
 
-/// The next built face, or `None` once `by` has passed or the workers are gone. A face that
-/// lands later is taken by a later frame.
+/// Waits only during startup. The first regular frame takes any late faces as they arrive.
 fn next_on_screen(built: &Receiver<Built>, by: Instant) -> Option<Built> {
     built
         .recv_timeout(by.saturating_duration_since(Instant::now()))
@@ -376,7 +352,6 @@ mod tests {
                     built,
                     building: Building::default(),
                     asked: Vec::new(),
-                    late: HashMap::new(),
                     free: Vec::new(),
                 },
                 outbox,
@@ -384,297 +359,115 @@ mod tests {
             }
         }
 
-        /// Draws one frame, and says whether it was held up.
-        fn frame(&mut self, app: &mut App) -> bool {
-            let start = Instant::now();
+        fn frame(&mut self, app: &mut App) {
             self.faces.sync(app, &mut self.compositor);
-            start.elapsed() > ON_SCREEN_WAIT / 2
         }
 
-        /// Draws one frame while a worker builds these faces.
-        fn frame_building(&mut self, app: &mut App, keys: &[Key]) -> bool {
-            let (keys, outbox) = (keys.to_vec(), self.outbox.clone());
-            let worker = thread::spawn(move || {
-                thread::sleep(Duration::from_millis(50));
-                for key in keys {
-                    outbox.send((key, face(), None)).unwrap();
-                }
-            });
-            let held = self.frame(app);
-            worker.join().unwrap();
-            held
+        fn land(&self, key: Key) {
+            self.outbox.send((key, face(), None)).unwrap();
         }
     }
 
-    fn library(gba: usize, gb: usize) -> App {
-        let named = |platform, n: usize| Cart {
-            platform,
-            ..cart(&format!("G{n:04}"))
-        };
-        let gba = (0..gba).map(|n| named(Platform::Gba, n));
-        App::new(gba.chain((0..gb).map(|n| named(Platform::Gb, n))).collect())
+    fn library(platform: Platform, count: usize) -> App {
+        App::new(
+            (0..count)
+                .map(|n| Cart {
+                    platform,
+                    ..cart(&format!("G{n:04}"))
+                })
+                .collect(),
+        )
     }
 
     fn missing(app: &App) -> Vec<Key> {
-        let wants = app.face_wants();
-        let seen = wants.iter().filter(|w| w.on_screen);
-        seen.map(|w| (w.shelf, w.index)).collect()
-    }
-
-    fn right(app: &mut App) {
-        app.apply(slot_input::Action::ShelfRight);
-        app.apply(slot_input::Action::GbaUp(slot_input::Btn::Right));
-    }
-
-    fn left(app: &mut App) {
-        app.apply(slot_input::Action::ShelfLeft);
-        app.apply(slot_input::Action::GbaUp(slot_input::Btn::Left));
-    }
-
-    /// Twenty carts along, too far for the row left behind to be still asked for.
-    fn jump(app: &mut App, step: fn(&mut App)) {
-        (0..20).for_each(|_| step(app));
-    }
-
-    /// `library(gba, 0)` once the first cart's label has come.
-    fn relabelled(gba: usize) -> App {
-        let named = |n: usize| Cart {
-            label: (n == 0).then(|| "new.png".into()),
-            ..cart(&format!("G{n:04}"))
-        };
-        App::new((0..gba).map(named).collect())
+        app.face_wants()
+            .iter()
+            .filter(|w| w.on_screen)
+            .map(|w| (w.shelf, w.index))
+            .collect()
     }
 
     #[test]
-    fn a_face_that_never_lands_holds_up_one_frame_and_not_each_one() {
-        let (mut b, mut app) = (Bench::new(), library(1, 0));
-        let held: Vec<bool> = (0..4).map(|_| b.frame(&mut app)).collect();
-        assert_eq!(held, [true, false, false, false]);
-    }
-
-    #[test]
-    fn a_late_face_shows_as_soon_as_it_lands() {
-        let (mut b, mut app) = (Bench::new(), library(20, 0));
-        let seen = missing(&app);
-        assert!(b.frame_building(&mut app, &seen[1..]));
-        assert_eq!(missing(&app), seen[..1], "the others show without it");
-        b.outbox.send((seen[0], face(), None)).unwrap();
-        assert!(!b.frame(&mut app));
-        assert!(missing(&app).is_empty());
-    }
-
-    #[test]
-    fn faces_built_in_time_show_in_the_very_frame_that_asks_for_them() {
-        let (mut b, mut app) = (Bench::new(), library(20, 0));
-        let seen = missing(&app);
-        assert!(!b.frame_building(&mut app, &seen), "held up with every face there");
-        assert!(missing(&app).is_empty());
-    }
-
-    #[test]
-    fn a_row_scrolled_past_faces_that_never_land_is_held_up_once() {
-        for step in [right as fn(&mut App), left] {
-            for carts in [40, 5] {
-                let (mut b, mut app) = (Bench::new(), library(carts, 0));
-                let mut held = vec![b.frame(&mut app)];
-                for _ in 0..16 {
-                    step(&mut app);
-                    held.push(b.frame(&mut app));
-                }
-                let held: Vec<usize> = (0..held.len()).filter(|n| held[*n]).collect();
-                assert_eq!(held, [0], "a shelf of {carts}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_row_left_unbuilt_is_waited_for_when_it_comes_back() {
-        let (mut b, mut app) = (Bench::new(), library(40, 0));
-        assert!(b.frame(&mut app));
-        jump(&mut app, right);
-        b.frame(&mut app);
-        jump(&mut app, left);
-        let seen = missing(&app);
-        assert_eq!(seen.len(), 7);
-        b.frame_building(&mut app, &seen);
-        assert!(missing(&app).is_empty(), "the row came in without its faces");
-    }
-
-    #[test]
-    fn a_cart_whose_worker_died_holds_nothing_up_when_it_comes_back() {
-        let (mut b, mut app) = (Bench::new(), library(40, 0));
-        assert!(b.frame(&mut app));
-        let taken = b.faces.queue.0.lock().unwrap().jobs.pop_front();
-        assert_eq!(taken.map(|(key, _)| key), Some(missing(&app)[0]));
-        jump(&mut app, right);
-        b.frame(&mut app);
-        jump(&mut app, left);
-        assert!(!b.frame(&mut app));
-    }
-
-    #[test]
-    fn a_late_face_that_landed_and_was_shed_is_waited_for_again() {
-        let (mut b, mut app) = (Bench::new(), library(40, 0));
-        let seen = missing(&app);
-        assert!(b.frame(&mut app));
-        b.frame_building(&mut app, &seen);
-        b.frame(&mut app);
-        assert!(missing(&app).is_empty());
-        jump(&mut app, right);
-        b.frame(&mut app);
-        jump(&mut app, left);
-        assert_eq!(missing(&app), seen, "the faces were not shed");
-        b.frame_building(&mut app, &seen);
-        assert!(missing(&app).is_empty(), "the row came in without its faces");
-    }
-
-    #[test]
-    fn a_late_face_that_landed_is_waited_for_again_once_the_shelf_is_reloaded() {
-        let (mut b, mut app) = (Bench::new(), library(1, 0));
-        let seen = missing(&app);
-        assert!(b.frame(&mut app));
-        b.outbox.send((seen[0], face(), None)).unwrap();
-        b.frame(&mut app);
-        assert!(missing(&app).is_empty());
-        let mut app = library(1, 0);
-        b.frame_building(&mut app, &seen);
-        assert!(missing(&app).is_empty(), "the cart came in without its face");
-    }
-
-    #[test]
-    fn the_face_of_the_old_label_does_not_make_a_late_cart_wait_twice() {
-        let (mut b, mut old) = (Bench::new(), library(1, 0));
-        let key = missing(&old)[0];
-        assert!(b.frame(&mut old));
-        let mut new = relabelled(1);
-        assert!(b.frame(&mut new), "a new label is waited for");
-        b.outbox.send((key, face(), None)).unwrap();
-        assert!(!b.frame(&mut new));
-        assert_eq!(missing(&new), [key], "the old label's face was shown");
-        b.outbox.send((key, face(), None)).unwrap();
-        b.frame(&mut new);
-        assert!(missing(&new).is_empty());
-    }
-
-    /// A late cart whose old label's face is still with a worker, on the shelf with its new label.
-    fn late_under_an_old_label(gba: usize, faces_held: bool) -> (Bench, App, Key) {
-        let (mut b, mut old, mut new) = (Bench::new(), library(gba, 0), relabelled(gba));
-        let key = missing(&old)[0];
-        if faces_held {
-            for app in [&mut old, &mut new] {
-                for n in 1..gba {
-                    app.set_cart_face(key.0, n, TexId::from_raw(1));
+    fn pending_faces_do_not_hold_live_frames_on_cartridge_or_disc_shelves() {
+        use slot_input::{Action, Btn};
+        let start = Instant::now();
+        for platform in [Platform::Gba, Platform::Ps1, Platform::Psp] {
+            let (mut bench, mut app) = (Bench::new(), library(platform, 60));
+            for (step, key) in [
+                (Action::ShelfLeft, Btn::Left),
+                (Action::ShelfRight, Btn::Right),
+            ] {
+                for _ in 0..20 {
+                    app.apply(step);
+                    app.apply(Action::GbaUp(key));
+                    bench.frame(&mut app);
                 }
             }
+            assert!(
+                !missing(&app).is_empty(),
+                "the test never lets a worker finish"
+            );
         }
-        assert!(b.frame(&mut old));
-        b.faces.queue.0.lock().unwrap().jobs.pop_front();
-        assert_eq!(b.frame(&mut new), faces_held, "waited for unless its row is late too");
-        (b, new, key)
+        assert!(
+            start.elapsed() < BOOT_WAIT / 2,
+            "live frames waited for a worker"
+        );
     }
 
     #[test]
-    fn a_late_cart_whose_old_face_lands_off_the_screen_is_waited_for_when_it_comes_back() {
-        let (mut b, mut app, key) = late_under_an_old_label(40, false);
-        jump(&mut app, right);
-        b.frame(&mut app);
-        b.outbox.send((key, face(), None)).unwrap();
-        b.frame(&mut app);
-        jump(&mut app, left);
-        let seen = missing(&app);
-        b.frame_building(&mut app, &seen);
-        assert!(missing(&app).is_empty(), "the row came in without its faces");
+    fn uploads_are_bounded_and_the_remaining_faces_land_in_the_following_frames() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Ps1, 25));
+        bench.frame(&mut app);
+        let visible = missing(&app);
+        assert!(visible.len() > BUILT_PER_FRAME);
+        for &key in &visible {
+            bench.land(key);
+        }
+        bench.frame(&mut app);
+        assert_eq!(missing(&app), visible[BUILT_PER_FRAME..]);
+        for _ in 0..visible.len().div_ceil(BUILT_PER_FRAME) {
+            bench.frame(&mut app);
+        }
+        assert!(missing(&app).is_empty());
     }
 
     #[test]
-    fn a_late_cart_whose_old_face_lands_as_it_comes_back_is_waited_for() {
-        let (mut b, mut app, key) = late_under_an_old_label(40, false);
-        jump(&mut app, right);
-        b.frame(&mut app);
-        b.outbox.send((key, face(), None)).unwrap();
-        jump(&mut app, left);
-        let seen = missing(&app);
-        b.frame_building(&mut app, &seen);
-        assert!(missing(&app).is_empty(), "the row came in without its faces");
-    }
-
-    #[test]
-    fn a_late_cart_whose_old_face_lands_as_it_leaves_is_waited_for_when_it_comes_back() {
-        let (mut b, mut app, key) = late_under_an_old_label(22, true);
-        b.outbox.send((key, face(), None)).unwrap();
-        (0..11).for_each(|_| right(&mut app));
-        assert!(app.face_wants().is_empty(), "a face is asked for: {:?}", missing(&app));
-        b.frame(&mut app);
-        (0..11).for_each(|_| left(&mut app));
+    fn a_worker_finishing_after_a_label_change_cannot_show_the_old_face() {
+        let (mut bench, mut old) = (Bench::new(), library(Platform::Gba, 1));
+        let key = missing(&old)[0];
+        bench.frame(&mut old);
+        // The worker has the old request. Leave the new one unbuilt.
+        assert_eq!(
+            bench
+                .faces
+                .queue
+                .0
+                .lock()
+                .unwrap()
+                .jobs
+                .pop_front()
+                .unwrap()
+                .0,
+            key
+        );
+        let mut replacement = cart("G0000");
+        replacement.label = Some("new.png".into());
+        let mut app = App::new(vec![replacement]);
+        bench.land(key);
+        bench.frame(&mut app);
         assert_eq!(missing(&app), [key]);
-        b.frame_building(&mut app, &[key]);
-        assert!(missing(&app).is_empty(), "the cart came in without its face");
+        bench.frame(&mut app);
+        bench.land(key);
+        bench.frame(&mut app);
+        assert!(missing(&app).is_empty());
     }
 
     #[test]
-    fn a_late_face_landing_while_another_row_is_waited_for_is_waited_for_after_a_reload() {
-        let (mut b, mut app) = (Bench::new(), library(40, 0));
-        let seen = missing(&app);
-        assert!(b.frame_building(&mut app, &seen[1..]));
-        (0..4).for_each(|_| right(&mut app));
-        let landing = [&seen[..1], &missing(&app)].concat();
-        b.frame_building(&mut app, &landing);
-        assert!(missing(&app).is_empty(), "the row came in without its faces");
-        let mut app = library(40, 0);
-        b.frame_building(&mut app, &seen);
-        assert!(missing(&app).is_empty(), "the reloaded row came in without its faces");
-    }
-
-    #[test]
-    fn a_frame_handed_the_face_of_the_old_label_waits_on_for_the_new_one() {
-        let (mut b, mut old) = (Bench::new(), library(1, 0));
-        let key = missing(&old)[0];
-        assert!(b.frame(&mut old));
-        let mut new = relabelled(1);
-        b.frame_building(&mut new, &[key, key]);
-        assert!(missing(&new).is_empty(), "the cart came in without its face");
-    }
-
-    #[test]
-    fn coming_back_to_a_late_cart_holds_nothing_up() {
-        let (mut b, mut app) = (Bench::new(), library(40, 0));
-        let late = missing(&app)[0];
-        let ahead: Vec<Key> = app.face_wants().iter().map(|w| (w.shelf, w.index)).collect();
-        assert!(b.frame_building(&mut app, &ahead[1..]));
-        for _ in 0..4 {
-            right(&mut app);
-        }
-        b.frame(&mut app);
-        assert!(missing(&app).is_empty(), "the late cart is off the screen");
-        for _ in 0..4 {
-            left(&mut app);
-        }
-        assert_eq!(missing(&app), [late]);
-        assert!(!b.frame(&mut app));
-    }
-
-    #[test]
-    fn a_late_cart_does_not_cost_another_console_its_faces() {
-        let (mut b, mut app) = (Bench::new(), library(1, 1));
-        let late = missing(&app);
-        assert!(b.frame(&mut app));
-        app.apply(slot_input::Action::NextShelf);
-        let seen = missing(&app);
-        assert_ne!(seen, late);
-        b.frame_building(&mut app, &seen);
-        assert!(missing(&app).is_empty(), "the other console's cart came in without its face");
-        app.apply(slot_input::Action::PreviousShelf);
-        assert_eq!(missing(&app), late);
-        assert!(!b.frame(&mut app), "back on the console of the late cart");
-    }
-
-    #[test]
-    fn a_new_cart_in_a_late_carts_place_is_waited_for() {
-        let (mut b, mut old) = (Bench::new(), library(1, 0));
-        assert!(b.frame(&mut old));
-        assert!(!b.frame(&mut old));
-        let mut new = App::new(vec![cart("Another")]);
-        assert_eq!(missing(&new), missing(&old));
-        assert!(b.frame(&mut new));
+    fn a_boot_face_can_land_before_the_first_frame() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Gba, 1));
+        let key = missing(&app)[0];
+        bench.land(key);
+        bench.faces.prime(&mut app, &mut bench.compositor);
+        assert!(missing(&app).is_empty());
     }
 }
