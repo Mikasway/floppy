@@ -352,6 +352,46 @@ fn grid(look: Look) {
     assert_eq!(faces, 12);
 }
 
+/// A grid with its marks, its short last row, and gifts: one in its box, one whose box is not there.
+fn grid_marks(look: Look) {
+    let d = gba_card(&GAMES);
+    put(&d, slot::romm::GIFTS, format!("GBA/{}\nGBA/{}\n", GAMES[7], GAMES[8]).as_bytes());
+    let games = |at: &[usize]| at.iter().map(|i| game(Platform::Gba, GAMES[*i])).collect::<Vec<_>>();
+    let state = SlotState { show_titles: true, favorites: games(&[1, 4, 9]), finished: games(&[2, 4, 9]), ..SlotState::default() };
+    let mut scene = shown(look, d, state);
+    let marks = [slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK), slot_ui::check_face(slot_ui::CHECK_SCALE)];
+    let [heart, check] = marks.map(|f| (scene.r.tex(f.w, f.h, f.rgba), f.w, f.h));
+    scene.a.set_heart_face(heart.0, heart.1, heart.2);
+    scene.a.set_check_face(check.0, check.1, check.2);
+    scene.go_to("gba");
+    common::connect(&mut scene.a);
+    scene.a.apply(Action::QuickMenu);
+    for row in [QuickRow::General, QuickRow::ShelfView] {
+        common::reach(&mut scene.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
+        if row == QuickRow::General {
+            through(&mut scene.a, Btn::A);
+        }
+    }
+    through(&mut scene.a, Btn::Right);
+    through(&mut scene.a, Btn::B);
+    through(&mut scene.a, Btn::B);
+    assert_eq!(scene.a.shelf_view(), ShelfView::Grid);
+    let art = slot::unwrap_scene::unwrap_art().unwrap();
+    let (w, h) = slot_ui::box_size(Platform::Gba);
+    let boxed = scene.r.tex(w, h, slot::unwrap_scene::box_face(&art, Platform::Gba, GAMES[7]));
+    scene.a.set_gift_box(7, boxed);
+    // From the last column, the last row is short: its last game.
+    for btn in [Btn::Right, Btn::Right, Btn::Right, Btn::Up] {
+        through(&mut scene.a, btn);
+    }
+    assert_eq!(scene.a.selected_stem(), Some(GAMES[9]));
+    let draws = scene.after(180, "23-grille-marques");
+    let times = |tex: TexId| draws.iter().filter(|d| matches!(d, Draw::Tex { tex: t, .. } if *t == tex)).count();
+    assert_eq!([heart.0, check.0, boxed].map(times), [3, 3, 1]);
+    let hidden = [7, 8].map(|i| scene.carts.iter().filter(|(t, s)| s == GAMES[i] && times(*t) > 0).count());
+    assert_eq!(hidden, [0, 0], "a gift is seen");
+}
+
 /// `SCRATCH_LOOK` keeps to the looks it names, as `pixel-fr`: they can then go side by side.
 #[test]
 fn the_list_is_drawn_whole_on_each_shelf() {
@@ -365,6 +405,7 @@ fn the_list_is_drawn_whole_on_each_shelf() {
                     every_shelf(Look { lang, pixel, w });
                     fixed_title(Look { lang, pixel, w });
                     grid(Look { lang, pixel, w });
+                    grid_marks(Look { lang, pixel, w });
                 }
             }
         }

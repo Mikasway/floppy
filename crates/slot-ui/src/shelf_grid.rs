@@ -9,13 +9,35 @@ const TOP: f32 = 54.0;
 const HEIGHT: f32 = 318.0;
 const EDGE: f32 = 20.0;
 const GAP: f32 = 12.0;
+/// The marks' size beside the row's: half, their pixels stay whole.
+const MARKS: f32 = 0.5;
+/// A gift whose box is not drawn yet.
+const VEIL: [f32; 4] = [0.22, 0.22, 0.24, 1.0];
 
 pub fn shelf_grid_window(count: usize, selected: usize) -> std::ops::Range<usize> {
     let first = selected.min(count.saturating_sub(1)) / CELLS * CELLS;
     first..count.min(first + CELLS)
 }
 
-pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, out: &mut Vec<Draw>) {
+/// The pages next to the one of `selected`, past the ends too: the next first.
+pub fn shelf_grid_beside(count: usize, selected: usize) -> [std::ops::Range<usize>; 2] {
+    let here = shelf_grid_window(count, selected);
+    let next = if here.end < count { here.end } else { 0 };
+    let before = here.start.checked_sub(1).unwrap_or(count.saturating_sub(1));
+    [next, before].map(|at| shelf_grid_window(count, at))
+}
+
+/// The game a row further down, or up, in the same column: round past the ends, and the last game
+/// where the last row stops short of the column.
+pub fn shelf_grid_step(count: usize, selected: usize, down: bool) -> usize {
+    let rows = count.div_ceil(GRID_COLUMNS).max(1);
+    let row = (selected / GRID_COLUMNS + if down { 1 } else { rows - 1 }) % rows;
+    (row * GRID_COLUMNS + selected % GRID_COLUMNS).min(count.saturating_sub(1))
+}
+
+/// `shake` px aside while the shelf refuses something. `gift` says which games are still to be
+/// unwrapped: nothing of them shows before their box is there.
+pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, shake: f32, gift: &dyn Fn(usize) -> bool, out: &mut Vec<Draw>) {
     out.push(Draw::Rect {
         x: 0.0, y: 0.0, w: canvas.w, h: canvas.h, colour: [0.0, 0.0, 0.0, 0.72],
     });
@@ -23,7 +45,7 @@ pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, out: &mut Vec<Draw>) {
     let cell_h = HEIGHT / GRID_ROWS as f32;
     for (offset, i) in shelf_grid_window(shelf.carts.len(), shelf.index).enumerate() {
         let cart = &shelf.carts[i];
-        let x = EDGE + (offset % GRID_COLUMNS) as f32 * cell_w;
+        let x = EDGE + shake.round() + (offset % GRID_COLUMNS) as f32 * cell_w;
         let y = TOP + canvas.inset_y() + (offset / GRID_COLUMNS) as f32 * cell_h;
         if i == shelf.index {
             let ink = crate::quick_menu::row_ink(true).map(|c| f32::from(c) / 255.0);
@@ -38,17 +60,21 @@ pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, out: &mut Vec<Draw>) {
             }
         }
         let boxed = shelf.wrapped(i);
-        let (w, h) = if boxed.is_some() { box_size(cart.platform) } else { cart_box(cart.platform) };
+        let gift = boxed.is_some() || gift(i);
+        let (w, h) = if gift { box_size(cart.platform) } else { cart_box(cart.platform) };
         let (w, h) = (w as f32, h as f32);
-        let above = if boxed.is_some() { 0.0 } else { crate::home::home_mould_of(cart).map_or(0.0, |m| m.top_share()) };
+        let above = if gift { 0.0 } else { crate::home::home_mould_of(cart).map_or(0.0, |m| m.top_share()) };
         let scale = ((cell_w - 2.0 * GAP) / w).min((cell_h - 2.0 * GAP) / (h * (1.0 - above)));
         let (w, h) = ((w * scale).round(), (h * scale).round());
         let x = (x + (cell_w - w) / 2.0).round();
         let y = (y + (cell_h - h * (1.0 + above)) / 2.0).round();
         if let Some(tex) = boxed {
             out.push(Draw::Tex { x, y, w, h, tex, alpha: 1.0 });
+        } else if gift {
+            out.push(Draw::Rect { x, y, w, h, colour: VEIL });
         } else {
             shelf.draw_cart_at(i, [x, y, w, h], out);
+            shelf.draw_marks(i, [x, y, w, h], MARKS, 1.0, out);
         }
     }
 }
@@ -63,5 +89,25 @@ mod tests {
         assert_eq!(shelf_grid_window(13, 11), 0..12);
         assert_eq!(shelf_grid_window(13, 12), 12..13);
         assert_eq!(shelf_grid_window(24, 23), 12..24);
+    }
+
+    #[test]
+    fn the_pages_beside_go_round_the_shelf() {
+        assert_eq!(shelf_grid_beside(0, 0), [0..0, 0..0]);
+        assert_eq!(shelf_grid_beside(5, 3), [0..5, 0..5]);
+        assert_eq!(shelf_grid_beside(30, 11), [12..24, 24..30]);
+        assert_eq!(shelf_grid_beside(30, 29), [0..12, 12..24]);
+    }
+
+    #[test]
+    fn a_step_never_leaves_the_shelf_and_only_a_short_last_row_moves_the_column() {
+        assert_eq!(shelf_grid_step(0, 0, true), 0);
+        for count in 1..30 {
+            for (from, down) in (0..count).flat_map(|i| [(i, true), (i, false)]) {
+                let to = shelf_grid_step(count, from, down);
+                assert!(to < count);
+                assert!(to % 4 == from % 4 || to == count - 1, "{from} of {count} to {to}");
+            }
+        }
     }
 }

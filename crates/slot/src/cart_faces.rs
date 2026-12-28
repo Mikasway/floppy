@@ -165,9 +165,11 @@ impl CartFaces {
         }
         let tex = self.texture(compositor, &face);
         self.free.extend(app.set_cart_face(key.0, key.1, tex));
+        // The inside goes with its face: that of the last shell does not outlive it.
+        self.free.extend(app.take_cart_interior(key.0, key.1));
         if let Some(interior) = interior {
             let tex = self.texture(compositor, &interior);
-            self.free.extend(app.set_cart_interior(key.0, key.1, tex));
+            app.set_cart_interior(key.0, key.1, tex);
         }
     }
 }
@@ -182,6 +184,8 @@ impl Drop for CartFaces {
 
 /// Waits only during startup. The first regular frame takes any late faces as they arrive.
 fn next_on_screen(built: &Receiver<Built>, by: Instant) -> Option<Built> {
+    #[cfg(test)]
+    tests::WAITS.set(tests::WAITS.get() + 1);
     built
         .recv_timeout(by.saturating_duration_since(Instant::now()))
         .ok()
@@ -213,6 +217,11 @@ fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
 mod tests {
     use super::*;
     use slot_store::Platform;
+
+    thread_local! {
+        /// How many times this thread waited for a worker: a frame never does.
+        pub(super) static WAITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
 
     fn cart(stem: &str) -> Cart {
         Cart {
@@ -360,7 +369,28 @@ mod tests {
         }
 
         fn frame(&mut self, app: &mut App) {
+            let before = WAITS.get();
             self.faces.sync(app, &mut self.compositor);
+            assert_eq!(WAITS.get(), before, "a frame waited for a worker");
+        }
+
+        /// Frames until nothing more lands.
+        fn frames(&mut self, app: &mut App) {
+            (0..40).for_each(|_| self.frame(app));
+        }
+
+        /// A worker takes the next cart asked for, and has not drawn it yet.
+        fn take_job(&self) -> Option<Key> {
+            self.faces.queue.0.lock().unwrap().jobs.pop_front().map(|(key, _)| key)
+        }
+
+        /// The workers draw all that is asked for.
+        fn build_all(&mut self, app: &mut App) {
+            self.frame(app);
+            while let Some(key) = self.take_job() {
+                self.land(key);
+            }
+            self.frames(app);
         }
 
         fn land(&self, key: Key) {
@@ -390,7 +420,6 @@ mod tests {
     #[test]
     fn pending_faces_do_not_hold_live_frames_on_cartridge_or_disc_shelves() {
         use slot_input::{Action, Btn};
-        let start = Instant::now();
         for platform in [Platform::Gba, Platform::Ps1, Platform::Psp] {
             let (mut bench, mut app) = (Bench::new(), library(platform, 60));
             for (step, key) in [
@@ -408,10 +437,6 @@ mod tests {
                 "the test never lets a worker finish"
             );
         }
-        assert!(
-            start.elapsed() < BOOT_WAIT / 2,
-            "live frames waited for a worker"
-        );
     }
 
     #[test]
@@ -460,6 +485,109 @@ mod tests {
         bench.land(key);
         bench.frame(&mut app);
         assert!(missing(&app).is_empty());
+    }
+
+    fn walk(app: &mut App, bench: &mut Bench, by: i32) {
+        use slot_input::{Action, Btn};
+        for _ in 0..by.abs() {
+            let (step, key) = match by > 0 {
+                true => (Action::ShelfRight, Btn::Right),
+                false => (Action::ShelfLeft, Btn::Left),
+            };
+            app.apply(step);
+            app.apply(Action::GbaUp(key));
+            bench.frame(app);
+        }
+    }
+
+    #[test]
+    fn one_face_that_never_lands_keeps_none_of_the_others_back() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Gba, 40));
+        bench.frame(&mut app);
+        let stuck = bench.take_job().unwrap();
+        bench.build_all(&mut app);
+        assert_eq!(missing(&app), [stuck]);
+        walk(&mut app, &mut bench, 20);
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty(), "the row further on");
+        walk(&mut app, &mut bench, -20);
+        bench.build_all(&mut app);
+        assert_eq!(missing(&app), [stuck]);
+        bench.land(stuck);
+        bench.frame(&mut app);
+        assert!(missing(&app).is_empty(), "it shows once it lands");
+    }
+
+    #[test]
+    fn a_row_left_far_behind_gives_its_faces_back_and_gets_them_again() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Gba, 60));
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty());
+        walk(&mut app, &mut bench, 30);
+        assert!(!bench.faces.free.is_empty(), "the faces left behind are kept for ever");
+        walk(&mut app, &mut bench, -30);
+        assert!(!missing(&app).is_empty(), "the faces were not given back");
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty());
+    }
+
+    #[test]
+    fn the_old_labels_face_landing_off_the_screen_is_not_shown_when_the_cart_comes_back() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Gba, 40));
+        bench.frame(&mut app);
+        let key = bench.take_job().unwrap();
+        let mut carts: Vec<Cart> = app.carts().cloned().collect();
+        carts[key.1].label = Some("new.png".into());
+        let mut app = App::new(carts);
+        walk(&mut app, &mut bench, 20);
+        bench.land(key);
+        bench.frames(&mut app);
+        walk(&mut app, &mut bench, -20);
+        assert!(missing(&app).contains(&key), "the old label's face is shown");
+        bench.build_all(&mut app);
+        assert!(missing(&app).is_empty());
+    }
+
+    #[test]
+    fn a_reloaded_shelf_gets_its_faces_again() {
+        let mut bench = Bench::new();
+        for _ in 0..2 {
+            let mut app = library(Platform::Gba, 10);
+            bench.build_all(&mut app);
+            assert!(missing(&app).is_empty());
+        }
+    }
+
+    fn shell(finish: slot_store::ShellFinish) -> Option<slot_store::ShellChoice> {
+        Some(slot_store::ShellChoice { outline: slot_store::Outline::Auto, colour: [200, 40, 40], finish })
+    }
+
+    /// A clear cart made solid: its face stays up with its inside, then both are given back.
+    #[test]
+    fn a_new_shell_gives_back_the_old_face_and_its_inside_once_it_lands() {
+        use slot_store::ShellFinish::{Clear, Solid};
+        let mut start = cart("G");
+        start.shell = shell(Clear);
+        let (mut bench, mut app) = (Bench::new(), App::new(vec![start]));
+        bench.frame(&mut app);
+        let key = bench.take_job().unwrap();
+        bench.outbox.send((key, face(), Some(face()))).unwrap();
+        bench.frame(&mut app);
+        assert!(missing(&app).is_empty());
+        let inside = |app: &App| app.shelf().behind("G")[0].is_some();
+        assert!(inside(&app));
+
+        app.set_cart_shell(Platform::Gba, "G", shell(Solid));
+        bench.frame(&mut app);
+        assert!(app.shelf().face(key.1).is_some() && inside(&app), "nothing until the new one is there");
+        assert!(bench.faces.free.is_empty());
+        assert_eq!(bench.take_job(), Some(key));
+        bench.land(key);
+        bench.frame(&mut app);
+        assert!(missing(&app).is_empty() && !inside(&app));
+        assert_eq!(bench.faces.free.len(), 2, "the old face and its inside");
+        bench.frames(&mut app);
+        assert_eq!(bench.take_job(), None, "drawn again for nothing");
     }
 
     #[test]

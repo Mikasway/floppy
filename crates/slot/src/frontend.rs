@@ -1408,6 +1408,8 @@ impl Frontend {
         compositor.begin_frame();
         self.sync_grounds(compositor);
         if self.draw_rebuild(compositor) {
+            // The faces that land meanwhile go up behind this screen, not one by one after it.
+            self.cart_faces.sync(self.session.app_mut(), compositor);
             return false;
         }
         if let Some([r, g, b]) = self.session.app().blank_panel() {

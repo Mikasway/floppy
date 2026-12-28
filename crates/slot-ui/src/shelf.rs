@@ -72,11 +72,19 @@ pub fn repeat_gap(fired: usize) -> Millis {
     REPEAT_MS[fired.min(REPEAT_MS.len() - 1)]
 }
 
+/// A cart's picture. One that is no longer the cart's stays up until the next one lands, and keeps
+/// the shape it was drawn for: what shows behind it goes with it, not with the cart.
+#[derive(Copy, Clone)]
+struct Face {
+    tex: TexId,
+    outdated: Option<(Option<GbShell>, bool)>,
+}
+
 pub struct Shelf {
     pub carts: Vec<Cart>,
     pub index: usize,
     pub scroll: f32,
-    faces: Vec<Option<TexId>>,
+    faces: Vec<Option<Face>>,
     wrapped: Vec<Option<TexId>>,
     interiors: Vec<Option<TexId>>,
     shadow: Option<TexId>,
@@ -128,11 +136,16 @@ impl Shelf {
     }
 
     fn shell(&self, i: usize) -> Option<GbShell> {
-        self.carts.get(i).and_then(|c| shelf_shape(c).0)
+        self.shape(i).0
     }
 
     fn clear(&self, i: usize) -> bool {
-        self.carts.get(i).is_some_and(|c| shelf_shape(c).1)
+        self.shape(i).1
+    }
+
+    fn shape(&self, i: usize) -> (Option<GbShell>, bool) {
+        let drawn_for = self.faces.get(i).copied().flatten().and_then(|f| f.outdated);
+        drawn_for.unwrap_or_else(|| self.carts.get(i).map_or((None, false), shelf_shape))
     }
 
     pub fn restock(&mut self, carts: Vec<Cart>) -> Vec<TexId> {
@@ -155,6 +168,7 @@ impl Shelf {
         let old: Vec<TexId> = self
             .faces
             .drain(..)
+            .map(|f| f.map(|f| f.tex))
             .chain(self.interiors.drain(..))
             .flatten()
             .collect();
@@ -301,12 +315,26 @@ impl Shelf {
     pub fn set_faces(&mut self, faces: Vec<TexId>) {
         let mut faces = faces.into_iter();
         for face in &mut self.faces {
-            *face = faces.next();
+            *face = faces.next().map(|tex| Face { tex, outdated: None });
         }
     }
 
     pub fn face(&self, i: usize) -> Option<TexId> {
-        self.faces.get(i).copied().flatten()
+        self.faces.get(i).copied().flatten().map(|f| f.tex)
+    }
+
+    /// The cart's picture is to be drawn again: before the cart changes. The one there stays up
+    /// until then.
+    pub fn outdate_face(&mut self, i: usize) {
+        let shape = self.shape(i);
+        if let Some(Some(face)) = self.faces.get_mut(i) {
+            face.outdated = Some(shape);
+        }
+    }
+
+    /// No picture, or one that is no longer the cart's.
+    pub fn wants_face(&self, i: usize) -> bool {
+        self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated.is_some())
     }
 
     pub fn set_wrapped(&mut self, i: usize, tex: Option<TexId>) {
@@ -320,7 +348,7 @@ impl Shelf {
     }
 
     pub fn set_face(&mut self, i: usize, tex: TexId) -> Option<TexId> {
-        self.faces.get_mut(i).and_then(|f| f.replace(tex))
+        self.faces.get_mut(i).and_then(|f| f.replace(Face { tex, outdated: None })).map(|f| f.tex)
     }
 
     pub fn set_interior(&mut self, i: usize, tex: TexId) -> Option<TexId> {
@@ -332,7 +360,7 @@ impl Shelf {
     }
 
     pub fn take_face(&mut self, i: usize) -> Option<TexId> {
-        self.faces.get_mut(i).and_then(Option::take)
+        self.faces.get_mut(i).and_then(Option::take).map(|f| f.tex)
     }
 
     pub fn on_screen(&self) -> Vec<usize> {
@@ -700,6 +728,43 @@ impl Shelf {
         });
     }
 
+    /// The heart and the check of a cart drawn in `rect`, `size` times as big as on the row.
+    pub(crate) fn draw_marks(&self, i: usize, rect: [f32; 4], size: f32, alpha: f32, out: &mut Vec<Draw>) {
+        let [x, y, w, h] = rect;
+        let cart = &self.carts[i];
+        // A home console's cart stands at the foot of its face, under the transparent
+        // rows a taller mould of the same console would fill.
+        let mould = crate::home::home_mould_of(cart);
+        let sized = |(tex, w, h): (TexId, f32, f32)| (tex, w * size, h * size);
+        if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart.map(sized)) {
+            let (lx, ly, lw, _) = match (mould, cart.platform) {
+                (Some(m), _) => m.label_share(),
+                (None, Platform::Port) => crate::cd_case::label_share(),
+                (None, _) => label_rect(self.shell(i)),
+            };
+            out.push(Draw::Tex {
+                x: (x + (lx + lw) * w - sw - HEART_INSET * size).round(),
+                y: (y + ly * h + HEART_INSET * size).round(),
+                w: sw,
+                h: sh,
+                tex,
+                alpha,
+            });
+        }
+        // A finished game wears a check stamped on its top-right corner, whatever its
+        // shape, above the favorite heart.
+        if let (Some(true), Some((tex, sw, sh))) = (self.finished.get(i), self.check.map(sized)) {
+            out.push(Draw::Tex {
+                x: (x + w - sw * (1.0 - CHECK_OVERHANG.0)).round(),
+                y: (y + mould.map_or(0.0, |m| m.top_share()) * h - sh * CHECK_OVERHANG.1).round(),
+                w: sw,
+                h: sh,
+                tex,
+                alpha,
+            });
+        }
+    }
+
     pub fn draw_cart_at(&self, i: usize, rect: [f32; 4], out: &mut Vec<Draw>) {
         self.layers(i, rect, 1.0, out);
     }
@@ -850,37 +915,7 @@ impl Shelf {
                 }
             }
             self.layers(i, [x, y, w, h], alpha * dim, out);
-            // A home console's cart stands at the foot of its face, under the transparent
-            // rows a taller mould of the same console would fill.
-            let mould = crate::home::home_mould_of(cart);
-            if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
-                let (lx, ly, lw, _) = match (mould, cart.platform) {
-                    (Some(m), _) => m.label_share(),
-                    (None, Platform::Port) => crate::cd_case::label_share(),
-                    (None, _) => label_rect(self.shell(i)),
-                };
-                out.push(Draw::Tex {
-                    x: (x + (lx + lw) * w - sw - HEART_INSET).round(),
-                    y: (y + ly * h + HEART_INSET).round(),
-                    w: sw,
-                    h: sh,
-                    tex,
-                    alpha: alpha * dim,
-                });
-            }
-            // A finished game wears a check stamped on its top-right corner, whatever its
-            // shape, above the favorite heart.
-            if let (Some(true), Some((tex, sw, sh))) = (self.finished.get(i), self.check) {
-                out.push(Draw::Tex {
-                    x: (x + w - sw * (1.0 - CHECK_OVERHANG.0)).round(),
-                    y: (y + mould.map_or(0.0, |m| m.top_share()) * h - sh * CHECK_OVERHANG.1)
-                        .round(),
-                    w: sw,
-                    h: sh,
-                    tex,
-                    alpha: alpha * dim,
-                });
-            }
+            self.draw_marks(i, [x, y, w, h], 1.0, alpha * dim, out);
             turn_about(&mut out[start..], centre, deg);
         }
     }
