@@ -11,8 +11,6 @@ use crate::auto_collections::{collection_key, AutoListFaces};
 use crate::collection_list::{Asked, CollectionList, TickRow, ACTS, HINT, NEW, RENAME, RENAME_HINT};
 
 const FULL: &str = "64 collections at most";
-/// Where the file of a collection goes before it is deleted.
-
 impl App {
     /// The open list to tick: the player's collections, or Auto Collections.
     pub fn tick_list_view(&self) -> Option<(Vec<TickRow>, usize)> {
