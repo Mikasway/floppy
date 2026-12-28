@@ -29,6 +29,7 @@ const BOM: &[u8] = b"\xEF\xBB\xBF";
 pub struct Collection {
     pub name: String,
     pub games: Vec<Recent>,
+    pub cover: Option<String>,
 }
 
 /// Why a collection was not made.
@@ -88,7 +89,7 @@ pub fn read_collections(root: &Path) -> Vec<Collection> {
         files.truncate(COLLECTIONS_MAX);
     }
     let read = |(name, path): (String, PathBuf)| match lines(&path) {
-        Ok(lines) => Some(Collection { games: games(&lines), name }),
+        Ok(lines) => Some(collection(name, &lines)),
         Err(e) => {
             eprintln!("slot: {}: {e}", path.display());
             None
@@ -136,7 +137,7 @@ pub fn put_in_collection(root: &Path, name: &str, platform: Platform, stem: &str
         }
         false => lines.retain(|l| !is(l, platform, stem)),
     })?;
-    Ok(Collection { games: games(&lines), name })
+    Ok(collection(name, &lines))
 }
 
 /// Which side of another game one is put on.
@@ -176,7 +177,37 @@ pub fn move_in_collection(root: &Path, name: &str, game: &Recent, side: Beside, 
             lines[0].splice(..0, BOM.iter().copied());
         }
     })?;
-    Ok(Collection { games: games(&lines), name })
+    Ok(collection(name, &lines))
+}
+
+/// A cover is a single PNG file name in Wallpapers. Other lines keep their order and bytes.
+pub fn set_collection_cover(root: &Path, name: &str, cover: Option<&str>) -> Result<Collection> {
+    if cover.is_some_and(|s| !cover_name_ok(s)) {
+        return Err(Error::new(ErrorKind::InvalidInput, "invalid collection cover"));
+    }
+    let _one = hold();
+    let (name, path) = found(root, name)?;
+    let lines = change(&path, |lines| {
+        let marked = lines.first().is_some_and(|line| line.starts_with(BOM));
+        if marked {
+            lines[0].drain(..BOM.len());
+        }
+        lines.retain(|line| !line.starts_with(b"cover="));
+        if let Some(cover) = cover {
+            if let Some(last) = lines.last_mut().filter(|l| !l.ends_with(b"\n")) {
+                last.push(b'\n');
+            }
+            lines.push(format!("cover={cover}\n").into_bytes());
+        }
+        if marked {
+            if let Some(first) = lines.first_mut() {
+                first.splice(..0, BOM.iter().copied());
+            } else {
+                lines.push(BOM.to_vec());
+            }
+        }
+    })?;
+    Ok(collection(name, &lines))
 }
 
 /// Gives a collection another name, its file as it is.
@@ -266,6 +297,22 @@ fn is(line: &[u8], platform: Platform, stem: &str) -> bool {
 fn games(lines: &[Vec<u8>]) -> Vec<Recent> {
     let mut seen = HashSet::new();
     lines.iter().filter_map(|l| game(l)).filter(|g| seen.insert(g.clone())).collect()
+}
+
+fn cover_name_ok(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(stem, ext)| {
+        !stem.is_empty() && ext.eq_ignore_ascii_case("png")
+    }) && !name.starts_with('.') && name.trim() == name
+        && !name.chars().any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+}
+
+fn collection(name: String, lines: &[Vec<u8>]) -> Collection {
+    let cover = lines.iter().rev().find_map(|line| {
+        let line = line.strip_prefix(BOM).unwrap_or(line);
+        let file = std::str::from_utf8(line.strip_prefix(b"cover=")?).ok()?.trim_end_matches(['\r', '\n']);
+        cover_name_ok(file).then(|| file.to_owned())
+    });
+    Collection { name, games: games(lines), cover }
 }
 
 /// The file with `edit` made to its lines, left alone when that changes none or it does not read.

@@ -11,12 +11,14 @@ pub struct LoadedWallpaper {
     pub name: String,
     pub size: (u32, u32),
     pub rgba: Vec<u8>,
+    pub cover: bool,
 }
 
 struct LoadRequest {
     root: PathBuf,
     name: String,
     size: (u32, u32),
+    cover: bool,
 }
 
 pub(crate) fn load(root: &Path, name: &str, size: (u32, u32)) -> Option<Vec<u8>> {
@@ -43,13 +45,20 @@ impl WallpaperLoader {
             .name("slot-wallpaper".into())
             .spawn(move || {
                 while let Ok(req) = inbox.recv() {
-                    let Some(rgba) = load(&req.root, &req.name, req.size) else {
+                    let rgba = if req.cover {
+                        let file = req.root.join("Wallpapers").join(&req.name);
+                        slot_ui::collection_cover(&file, req.size.0, req.size.1)
+                    } else {
+                        load(&req.root, &req.name, req.size)
+                    };
+                    let Some(rgba) = rgba else {
                         continue;
                     };
                     let done = LoadedWallpaper {
                         name: req.name,
                         size: req.size,
                         rgba,
+                        cover: req.cover,
                     };
                     if outbox.send(done).is_err() {
                         return;
@@ -63,10 +72,21 @@ impl WallpaperLoader {
     }
 
     pub fn request(&self, root: &Path, name: &str, size: (u32, u32)) {
+        self.request_image(root, name, size, false);
+    }
+
+    pub fn request_cover(&self, root: &Path, name: &str, size: (u32, u32)) {
+        if !name.contains(['/', '\\']) && Path::new(name).file_name().is_some_and(|file| file == name) {
+            self.request_image(root, name, size, true);
+        }
+    }
+
+    fn request_image(&self, root: &Path, name: &str, size: (u32, u32), cover: bool) {
         let _ = self.requests.send(LoadRequest {
             root: root.to_path_buf(),
             name: name.to_owned(),
             size,
+            cover,
         });
     }
 

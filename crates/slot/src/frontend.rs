@@ -190,6 +190,10 @@ struct WallpaperSync {
     shelf_faces: std::collections::HashMap<(String, (u32, u32)), TexId>,
     shelf_asked: std::collections::HashSet<(String, (u32, u32))>,
     shelf_primed: Option<(u32, u32)>,
+    cover_tex: Option<TexId>,
+    cover_face: Option<(String, (u32, u32))>,
+    cover_wanted: Option<(String, (u32, u32))>,
+    cover_shown: bool,
 }
 
 struct StudioSync {
@@ -1444,6 +1448,8 @@ impl Frontend {
             self.wallpaper.image = None;
             self.wallpaper.label.clear();
             self.wallpaper.shelf_asked.clear();
+            self.wallpaper.cover_face = None;
+            self.wallpaper.cover_wanted = None;
             self.game_bezel.image = None;
             self.game_bezel.labels = Default::default();
             self.overlay.want = None;
@@ -2510,6 +2516,39 @@ fn sync_shelf_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut 
     let loader = state
         .loader
         .get_or_insert_with(crate::wallpaper::WallpaperLoader::spawn);
+    let cover = app.collection_cover_here().map(|name| (name, size));
+    if cover != state.cover_wanted {
+        if let Some((name, size)) = cover.as_ref().filter(|_| cover != state.cover_face) {
+            loader.request_cover(&root, name, *size);
+        }
+        state.cover_wanted = cover.clone();
+    }
+    if let Some(done) = loader.take() {
+        let key = (done.name, done.size);
+        let (w, h) = done.size;
+        if done.cover {
+            if cover.as_ref() == Some(&key) {
+                if let Some(id) = state.cover_tex {
+                    compositor.update_texture(id, w, h, &done.rgba);
+                } else {
+                    state.cover_tex = Some(compositor.create_texture(w, h, &done.rgba));
+                }
+                state.cover_face = Some(key);
+            }
+        } else if let Some(id) = state.shelf_faces.get(&key) {
+            compositor.update_texture(*id, w, h, &done.rgba);
+        } else {
+            let id = compositor.create_texture(w, h, &done.rgba);
+            state.shelf_faces.insert(key, id);
+        }
+    }
+    if cover == state.cover_face {
+        if let (Some((name, _)), Some(id)) = (cover, state.cover_tex) {
+            app.show_collection_cover(name, id);
+            state.cover_shown = true;
+            return;
+        }
+    }
     let priming = state.shelf_primed != Some(size);
     if priming {
         state.shelf_primed = Some(size);
@@ -2532,26 +2571,21 @@ fn sync_shelf_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut 
             loader.request(&root, name, size);
         }
     }
-    if let Some(done) = loader.take() {
-        let key = (done.name, done.size);
-        match state.shelf_faces.get(&key) {
-            Some(id) => compositor.update_texture(*id, key.1 .0, key.1 .1, &done.rgba),
-            None => {
-                let id = compositor.create_texture(key.1 .0, key.1 .1, &done.rgba);
-                state.shelf_faces.insert(key, id);
-            }
-        }
-    }
     if let Some(id) = shown.and_then(|name| state.shelf_faces.get(&(name, size))) {
         app.set_wallpaper(*id);
     }
 }
 
 fn sync_wallpaper(app: &mut App, compositor: &mut Compositor, state: &mut WallpaperSync) {
+    if std::mem::take(&mut state.cover_shown) {
+        app.clear_wallpaper();
+    }
     let (w, h) = app.wallpaper_size();
     let on_shelf = app.wallpapers_preload();
     if on_shelf {
         sync_shelf_wallpaper(app, compositor, state);
+    } else {
+        state.cover_wanted = None;
     }
     let shown = match on_shelf {
         true => None,

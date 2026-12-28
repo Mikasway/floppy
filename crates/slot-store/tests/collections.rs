@@ -8,10 +8,31 @@ use common::tmp_root;
 use slot_store::{
     collection_name_ok, delete_collection, follow_collections, make_collection, move_in_collection,
     put_in_collection, read_collections, rename_collection, Beside, NotMade, Platform, Recent, COLLECTIONS_MAX, COLLECTION_BYTES_MAX, COLLECTION_LETTERS,
-    COLLECTION_LINES_MAX,
+    set_collection_cover, COLLECTION_LINES_MAX,
 };
 
 const GBA: Platform = Platform::Gba;
+
+#[test]
+fn the_cover_survives_edits_and_rejects_paths() {
+    let d = tmp_root();
+    let root = d.path();
+    put(root, "Mix.txt", "\u{feff}cover=old.png\r\ngba/Alpha\r\n# keep this\r\n");
+    let chosen = set_collection_cover(root, "Mix", Some("Soirée.PNG")).unwrap();
+    assert_eq!(chosen.cover.as_deref(), Some("Soirée.PNG"));
+    let original = bytes(root, "Mix.txt");
+    assert!(set_collection_cover(root, "Mix", Some("../Soirée.PNG")).is_err());
+    assert_eq!(bytes(root, "Mix.txt"), original);
+    let edited = put_in_collection(root, "Mix", GBA, "Bravo", true).unwrap();
+    let moved = move_in_collection(root, "Mix", &edited.games[1], Beside::Before, &edited.games[0]).unwrap();
+    assert_eq!(moved.cover, chosen.cover);
+    rename_collection(root, "Mix", "Evening").unwrap();
+    assert_eq!(read_collections(root)[0].cover, chosen.cover);
+    assert!(set_collection_cover(root, "Evening", None).unwrap().cover.is_none());
+    assert!(text(root, "Evening.txt").contains("# keep this\r\n"));
+    assert!(!text(root, "Evening.txt").contains("cover="));
+    assert_eq!(stems(root, "Evening"), ["Bravo", "Alpha"]);
+}
 
 fn put(root: &Path, file: &str, text: impl AsRef<[u8]>) {
     std::fs::create_dir_all(root.join("Collections")).unwrap();

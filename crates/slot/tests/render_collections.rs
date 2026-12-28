@@ -20,6 +20,7 @@ use slot::auto_collections::AutoListFaces;
 use slot::collection_list::{delete_faces, OPTIONS};
 use slot::screen::Screen;
 use slot::series_header_faces::HeaderKey;
+use slot::wallpaper::WallpaperLoader;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, SlotState, COLLECTION_LETTERS};
 use slot_ui::i18n::{set_lang, Lang};
@@ -259,6 +260,105 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     }
 }
 
+fn cover_demo(lang: Lang, pixel: bool, panel: (u32, u32)) {
+    let fr = lang == Lang::Fr;
+    let style = if pixel { "pixel" } else { "normal" };
+    let tag = format!("{style}-{}-{}", if fr { "fr" } else { "en" }, panel.0);
+    let name = if fr { "RPG du soir" } else { "Evening RPGs" };
+    let d = tmp_root_with_carts(&["Golden Sun", "Metroid Fusion", "Pokemon Emerald"]);
+    let root = d.path();
+    std::fs::create_dir_all(root.join("Collections")).unwrap();
+    std::fs::write(root.join(format!("Collections/{name}.txt")), "gba/Golden Sun\ngba/Metroid Fusion\ngba/Pokemon Emerald\n").unwrap();
+    std::fs::create_dir_all(root.join("Wallpapers")).unwrap();
+    let file = "Vallée au crépuscule.png";
+    let path = root.join("Wallpapers").join(file);
+    let (w, h) = (128, 256);
+    let mut art = Vec::new();
+    for y in 0i32..h {
+        for x in 0i32..w {
+            let ridge = 184 - (x - 37).abs() * 4 / 5;
+            let near = 220 - (x - 96).abs() / 2;
+            let colour = if y < 5 { [245, 194, 110] }
+                else if y >= h - 5 { [114, 232, 198] }
+                else if y > near { [18, 30, 55] }
+                else if y > ridge { [49, 55, 102] }
+                else if (x - 65).pow(2) + (y - 47).pow(2) < 23i32.pow(2) { [253, 175, 109] }
+                else if (x * 29 + y * 83) % 797 == 0 { [255, 227, 188] }
+                else { [34 + (y / 5) as u8, 24 + (y / 19) as u8, 64 + (y / 4) as u8] };
+            art.extend_from_slice(&[colour[0], colour[1], colour[2], 255]);
+        }
+    }
+    let mut encoder = png::Encoder::new(std::fs::File::create(&path).unwrap(), w as u32, h as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().unwrap().write_image_data(&art).unwrap();
+
+    write_slot_state(root, &SlotState { clock_set: true, pixel_ui: pixel, language_picked: true,
+        language: if fr { Language::French } else { Language::English }, ..SlotState::default() }).unwrap();
+    let mut app = App::boot(root);
+    app.set_two_panels(panel.0 == 1024);
+    app.set_panel(panel);
+    set_pixel(pixel);
+    set_lang(lang);
+    let size = (app.canvas().w as u32, app.canvas().h as u32);
+    let mut raster = Raster::new();
+    let mut carts = HashMap::new();
+    dress(&mut app, &mut raster, size, pixel);
+    for _ in 0..120 { app.update(1.0 / 60.0); }
+    app.apply(Action::FavoriteHold);
+    press(&mut app, Btn::Start);
+    press(&mut app, Btn::Up);
+    press(&mut app, Btn::A);
+    let (rows, selected) = app.tick_list_view().unwrap();
+    assert_eq!(selected, 0);
+    let target = rows.iter().position(|row| row.label == file).unwrap();
+    for _ in 0..target { press(&mut app, Btn::Down); }
+    let mut capture = |app: &mut App, raster: &mut Raster, name: &str| {
+        faces(app, raster, &mut carts);
+        if std::env::var_os("SCRATCH_PNG_DIR").is_some() {
+            let mut draw = Vec::new();
+            app.draw_screen(Screen::Top, &mut draw);
+            save_png(&shoot(raster, &draw, size), size, &format!("{name}-{tag}"));
+        }
+    };
+    press(&mut app, Btn::A);
+    press(&mut app, Btn::A);
+    assert_eq!(app.tick_list_view().unwrap().1, target, "the choice is kept when reopened");
+    capture(&mut app, &mut raster, "21-choisir-couverture");
+    app.apply(Action::QuickMenu);
+    for _ in 0..24 {
+        if app.shelf_key() == format!("collection/{name}") { break; }
+        common::through(&mut app, Btn::R1);
+    }
+    assert_eq!(app.collection_cover_here().as_deref(), Some(file));
+    let loader = WallpaperLoader::spawn();
+    loader.request_cover(root, file, size);
+    let start = std::time::Instant::now();
+    let cover = loop {
+        if let Some(cover) = loader.take() { break cover; }
+        assert!(start.elapsed().as_secs() < 5, "cover decode timed out");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert!(cover.cover);
+    for (row, colour) in [(0, [245, 194, 110, 255]), (size.1 - 1, [114, 232, 198, 255])] {
+        let at = ((row * size.0 + size.0 / 2) * 4) as usize;
+        assert_eq!(&cover.rgba[at..at + 4], &colour, "both ends of the portrait stay visible");
+    }
+    save_png(&cover.rgba, size, &format!("23-fond-entier-{tag}"));
+    let tex = raster.tex(size.0, size.1, cover.rgba);
+    app.show_collection_cover(cover.name, tex);
+    (0..120).for_each(|_| app.update(1.0 / 60.0));
+    capture(&mut app, &mut raster, "22-couverture-entiere");
+    assert_eq!(slot_store::read_collections(root)[0].cover.as_deref(), Some(file));
+    app.apply(Action::FavoriteHold);
+    press(&mut app, Btn::Start);
+    press(&mut app, Btn::Up);
+    press(&mut app, Btn::A);
+    for _ in 0..target { press(&mut app, Btn::Up); }
+    press(&mut app, Btn::A);
+    assert!(app.collection_cover_here().is_none(), "Automatic restores the usual backdrop");
+}
+
 #[test]
 fn the_list_the_keyboard_and_the_shelf_are_drawn() {
     std::env::remove_var("SLOT_LANG");
@@ -269,6 +369,14 @@ fn the_list_the_keyboard_and_the_shelf_are_drawn() {
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
             for pixel in [false, true] {
+                let focus = std::env::var_os("FLOPPY_COVER_DEMO").is_some();
+                if focus && (lang != Lang::Fr || panel.0 != 640) {
+                    continue;
+                }
+                cover_demo(lang, pixel, panel);
+                if focus {
+                    continue;
+                }
                 check(lang, pixel, panel);
             }
         }
