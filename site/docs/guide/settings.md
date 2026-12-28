@@ -13,7 +13,7 @@ All settings save as soon as you change an option.
 | Wallpaper Tint | Off, 25%, 45%, 65% | Off | Darkens the wallpaper so carts stand out. Hidden for None |
 | Shelf Mode | All, Collections | All | Collections hides the system shelves and puts your [collections](collections.md) in the row |
 | Sort By | Name, Last Played, Play Time, Recently Added | Name | The order of the games on each shelf. The ones you never played, or that were on the card before slot kept the list, follow by name |
-| Shelf View | Cartridges, List | Cartridges | How the shelf you're on is shown, see [List view](shelf.md#list-view). Each shelf keeps its own. Hidden on the Music shelf |
+| Shelf View | Cartridges, List, Grid | Cartridges | How the shelf you're on is shown, see [List and grid views](shelf.md#list-and-grid-views). Each shelf keeps its own. Hidden on the Music shelf |
 | Recents | Show, Hide | Hide | A shelf of your last 10 games |
 | Game Titles | Show, Hide | Hide | Shows the name of the cart you're on |
 | Kid Mode | Off, One Shelf, Shelves | Off | Locks slot so a kid can only pick a game and play it, see [Kid Mode](#kid-mode) |
