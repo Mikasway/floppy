@@ -8,6 +8,7 @@ macro_rules! eprintln {
 mod core;
 mod dsperate;
 mod ffi;
+mod hardware;
 mod libretro;
 mod link;
 mod mock;
@@ -25,6 +26,7 @@ pub use ffi::{
     NETPACKET_UNSEQUENCED,
 };
 pub use libretro::{core_loaded, LibretroCore};
+pub use hardware::HardwareTarget;
 pub use link::{Link, LinkChannel, LoopbackLink};
 pub use mock::MockCore;
 pub use rumble::Rumble;
