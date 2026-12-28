@@ -1179,7 +1179,6 @@ pub struct App {
     shelf_has_booklet: bool,
     has_description: bool,
     shelf_has_description: bool,
-    shelf_has_box: bool,
     /// The booklet open over the in-game menu, or from the shelf's, with its pages and their
     /// folder. The box of a game has none: it always opens on its front.
     booklet: Option<(slot_ui::Booklet, Vec<PathBuf>, Option<PathBuf>)>,
@@ -1429,7 +1428,6 @@ impl App {
             shelf_has_booklet: false,
             has_description: false,
             shelf_has_description: false,
-            shelf_has_box: false,
             booklet: None,
             button_sheet: None,
             way_out: None,
@@ -4588,7 +4586,7 @@ impl App {
         if self.kid_locked() || !self.shelf_has_description {
             hidden.push(QuickRow::ShelfDescription);
         }
-        if self.kid_locked() || !self.shelf_has_box {
+        if self.kid_locked() || self.selected_cart().is_none() {
             hidden.push(QuickRow::GameBox);
         }
         if self.state.kid_mode != KidMode::OneShelf {
@@ -7677,7 +7675,6 @@ impl App {
         self.search.close();
         self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
         self.shelf_has_description = self.description_of(self.selected_cart()).is_some();
-        self.shelf_has_box = !self.box_of(self.selected_cart()).is_empty();
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
         };
@@ -18645,10 +18642,10 @@ impl App {
     }
 
     fn open_box(&mut self) {
-        let sides = self.box_of(self.selected_cart());
-        if sides.is_empty() {
+        let Some(cart) = self.selected_cart() else {
             return self.refuse();
-        }
+        };
+        let sides = self.box_of(Some(cart));
         self.booklet = Some((slot_ui::Booklet::of_box(sides.len()), sides, None));
     }
 
