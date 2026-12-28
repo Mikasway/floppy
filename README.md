@@ -479,7 +479,7 @@ it will come with the next one. There are no dates here, and the list can change
 <details open>
 <summary><b>Picture, sound and comfort</b> · 🔨 2 · 📝 7</summary>
 
-- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text and an opaque background in settings. Reduced Motion snaps cartridges into place, turns off title fades, and stops the in-game menu footer from sliding. *Still to do:* extend the options to more screens and transitions, then verify them on device.
+- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text and an opaque background in settings. Reduced Motion keeps shelf cartridges, list titles, the in-game menu footer, messages, and the save alarm steady. *Still to do:* extend the options to more screens and transitions, then verify them on device.
 - 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); for now only .wav files play. *Still to do:* formats other than .wav, and music with the lid closed.
 - 📝 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - 📝 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.
