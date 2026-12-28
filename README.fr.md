@@ -472,7 +472,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <summary><b>Nouvelles consoles et nouveaux jeux</b> · 🔨 2 · 📝 5</summary>
 
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
-- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* la console de test crée un contexte hors écran OpenGL ES 3.2 sur le GPU Mali-G31. *Reste :* intégrer le rendu matériel et le cœur Nodosumi, puis vérifier le lancement, les commandes, les VMU et les performances en jeu.
+- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* Nodosumi v1.4.0 a démarré un disque de test original et Floppy a récupéré sa mire en 640 × 480 sur RG34XX SP. *Reste :* lancer depuis l’étagère et vérifier les jeux, les commandes, les sauvegardes VMU et la fluidité.
 - 📝 **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - 📝 **D’autres consoles légères.** Des portables et des consoles de salon des années 80 et 90, et l’arcade, chacune avec son propre support.
 - 📝 **Tout ce qui tourne bien sur la puce H700.** Une console entre sur l’étagère si l’image, le son et la batterie suivent sur la RG34XX SP.
