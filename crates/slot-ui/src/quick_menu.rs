@@ -202,6 +202,7 @@ pub enum QuickRow {
     ShelfView,
     Accessibility,
     LargeText,
+    HighContrast,
     KeptCopies,
     /// [`QuickRow::Notes`] of the game in front, on the shelf.
     GameNotes,
@@ -216,7 +217,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 193 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 194 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -405,6 +406,7 @@ impl QuickRow {
         QuickRow::ShelfView,
         QuickRow::Accessibility,
         QuickRow::LargeText,
+        QuickRow::HighContrast,
         QuickRow::KeptCopies,
         QuickRow::GameNotes,
         QuickRow::Booklet,
@@ -441,7 +443,7 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const ACCESSIBILITY: [QuickRow; 1] = [QuickRow::LargeText];
+    pub const ACCESSIBILITY: [QuickRow; 2] = [QuickRow::LargeText, QuickRow::HighContrast];
 
     pub const SYSTEM: [QuickRow; 15] = [
         QuickRow::Wifi,
@@ -795,7 +797,7 @@ impl QuickRow {
             | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
-            QuickRow::LargeText => &QuickRow::ACCESSIBILITY,
+            QuickRow::LargeText | QuickRow::HighContrast => &QuickRow::ACCESSIBILITY,
             QuickRow::Wifi
             | QuickRow::DateTime
             | QuickRow::LidOff
@@ -1014,6 +1016,7 @@ impl QuickRow {
             QuickRow::ShowTitles => "Game Titles",
             QuickRow::Accessibility => "Accessibility",
             QuickRow::LargeText => "Larger Text",
+            QuickRow::HighContrast => "High Contrast",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
             QuickRow::Disc => "Disc",
@@ -2374,9 +2377,17 @@ impl QuickMenu<'_> {
     }
 
     pub fn draw_with_large_text(&self, large_text: bool, out: &mut Vec<Draw>) {
+        self.draw_with_accessibility(large_text, false, out);
+    }
+
+    pub fn draw_with_accessibility(&self, large_text: bool, high_contrast: bool, out: &mut Vec<Draw>) {
         let pitch = if large_text { 64.0 } else { QUICK_PITCH };
         let row_top = |row| quick_row_top_with_pitch(self.canvas, row, self.row, self.hidden, pitch);
         match (self.over_game, self.row.page() == QuickRow::PLAY_SCREEN) {
+            (false, _) if high_contrast => out.push(Draw::Rect {
+                x: 0.0, y: 0.0, w: self.canvas.w, h: self.footer_top.clamp(0.0, self.canvas.h),
+                colour: [0.0, 0.0, 0.0, 1.0],
+            }),
             (false, _) => draw_menu_ground(self.canvas, self.ground, out),
             (true, panel) => {
                 let y = match panel {
@@ -2393,7 +2404,7 @@ impl QuickMenu<'_> {
                     y,
                     w: self.canvas.w,
                     h: bottom - y,
-                    colour: [0.0, 0.0, 0.0, GAME_SCRIM],
+                    colour: [0.0, 0.0, 0.0, if high_contrast { 1.0 } else { GAME_SCRIM }],
                 });
             }
         }

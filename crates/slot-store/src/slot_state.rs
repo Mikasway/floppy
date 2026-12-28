@@ -594,6 +594,7 @@ pub struct SlotState {
     pub show_recents: bool,
     pub show_titles: bool,
     pub large_text: bool,
+    pub high_contrast: bool,
     pub pixel_ui: bool,
     pub boot_screen: String,
     pub pixel_wallpapers_given: bool,
@@ -902,6 +903,7 @@ impl Default for SlotState {
             show_recents: false,
             show_titles: false,
             large_text: false,
+            high_contrast: false,
             pixel_ui: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
@@ -1255,6 +1257,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("show_recents={}\n", s.show_recents as u8));
     text.push_str(&format!("show_titles={}\n", s.show_titles as u8));
     text.push_str(&format!("large_text={}\n", s.large_text as u8));
+    text.push_str(&format!("high_contrast={}\n", s.high_contrast as u8));
     if s.pixel_ui {
         text.push_str("pixel_ui=1\n");
     }
@@ -1421,6 +1424,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut show_recents = None;
     let mut show_titles = None;
     let mut large_text = None;
+    let mut high_contrast = None;
     let mut pixel_ui = None;
     let mut boot_screen = None;
     let mut pixel_wallpapers_given = None;
@@ -1505,6 +1509,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "show_recents" => show_recents = flag(value),
             "show_titles" => show_titles = flag(value),
             "large_text" => large_text = flag(value),
+            "high_contrast" => high_contrast = flag(value),
             "pixel_ui" => pixel_ui = flag(value),
             "boot_screen" => boot_screen = Some(value.to_string()),
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
@@ -1618,6 +1623,7 @@ fn parse(text: &str) -> Option<SlotState> {
         show_recents: show_recents.unwrap_or(fallback.show_recents),
         show_titles: show_titles.unwrap_or(fallback.show_titles),
         large_text: large_text.unwrap_or(fallback.large_text),
+        high_contrast: high_contrast.unwrap_or(fallback.high_contrast),
         pixel_ui: pixel_ui.unwrap_or(fallback.pixel_ui),
         boot_screen: boot_screen.unwrap_or_default(),
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),

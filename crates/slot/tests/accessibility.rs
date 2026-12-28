@@ -10,6 +10,7 @@ use slot_ui::QuickRow;
 fn larger_text_defaults_off_and_stays_with_its_card() {
     let d = tmp_root_with_carts(&["Emerald"]);
     assert!(!read_slot_state(d.path()).large_text);
+    assert!(!read_slot_state(d.path()).high_contrast);
     write_slot_state(d.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
     let mut app = App::boot(d.path());
     for _ in 0..30 {
@@ -24,6 +25,11 @@ fn larger_text_defaults_off_and_stays_with_its_card() {
     assert_eq!(app.quick_menu(), Some(QuickRow::LargeText));
     through(&mut app, Btn::Right);
     assert!(read_slot_state(d.path()).large_text);
+    through(&mut app, Btn::Down);
+    assert_eq!(app.quick_menu(), Some(QuickRow::HighContrast));
+    through(&mut app, Btn::Right);
+    let saved = read_slot_state(d.path());
+    assert!(saved.large_text && saved.high_contrast);
     through(&mut app, Btn::B);
     assert_eq!(app.quick_menu(), Some(QuickRow::Accessibility));
 }

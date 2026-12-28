@@ -3214,6 +3214,7 @@ impl App {
                 KidMode::Shelves => QuickValue::Shelves,
             }),
             QuickRow::LargeText => Some(QuickValue::flag(self.state.large_text)),
+            QuickRow::HighContrast => Some(QuickValue::flag(self.state.high_contrast)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
                 QuickValue::Show
             } else {
@@ -8373,6 +8374,7 @@ impl App {
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
             | QuickRow::LargeText
+            | QuickRow::HighContrast
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::Disc
@@ -8658,6 +8660,11 @@ impl App {
             self.persist();
             return;
         }
+        if row == QuickRow::HighContrast {
+            self.state.high_contrast = !self.state.high_contrast;
+            self.persist();
+            return;
+        }
         if row == QuickRow::LidOff {
             let n = LID_OFF_MIN.len();
             let at = LID_OFF_MIN
@@ -8774,6 +8781,7 @@ impl App {
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
             | QuickRow::LargeText
+            | QuickRow::HighContrast
             | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf
@@ -10904,7 +10912,7 @@ impl App {
                     footer_top: self.canvas().h,
                     canvas: self.canvas(),
                 }
-                .draw_with_large_text(self.state.large_text, out);
+                .draw_with_accessibility(self.state.large_text, self.state.high_contrast, out);
                 if !self.two_panels {
                     slot_ui::draw_corners(
                         self.canvas(),
@@ -11184,7 +11192,7 @@ impl App {
                 footer_top: self.canvas().h - MOUTH_H + self.menu_footer_offset(),
                 canvas: self.canvas(),
             }
-            .draw_with_large_text(self.state.large_text, out);
+            .draw_with_accessibility(self.state.large_text, self.state.high_contrast, out);
             if row.page() != QuickRow::PLAY_SCREEN && !self.two_panels {
                 slot_ui::draw_corners(
                     self.canvas(),

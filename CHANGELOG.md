@@ -52,6 +52,8 @@
 - Settings → Shelf → Accessibility offers Larger Text for the settings menu. Rows stay readable when the available width limits the enlargement.
 - Read a game's imported description from the console menu, on the shelf or in game. It uses the guide reader and starts with wrapped lines.
 
+- Accessibility offers High Contrast for the settings menu. It puts a solid black background behind the words, including when settings are open over a game.
+
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 
 - Carts with no label art now get their title handwritten on the plastic in black or white marker.
