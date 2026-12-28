@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 28 December 2026**
 
-✅ **19 done**, in the next version · 🔨 **12 in progress** · 📝 **45 to come**
+✅ **19 done**, in the next version · 🔨 **13 in progress** · 📝 **44 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -464,22 +464,22 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>New consoles and new games</b> · 🔨 1 · 📝 6</summary>
+<summary><b>New consoles and new games</b> · 🔨 2 · 📝 5</summary>
 
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
+- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the test console creates an off-screen OpenGL ES 3.2 context on the Mali-G31 GPU. *Still to do:* add hardware rendering and the Nodosumi core, then verify game launch, controls, VMU saves, and in-game performance.
 - 📝 **Know what your console can play.** Accepted formats and the files to add, console by console.
 - 📝 **More lightweight consoles.** Handhelds and home consoles from the 80s and 90s, and arcade, each with its own cartridge or disc.
 - 📝 **Everything that runs well on the H700 chip.** A console joins the shelf if picture, sound and battery hold up on the RG34XX SP.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
 - 📝 **An arcade cabinet.** Arcade games live on a small cabinet.
-- 📝 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.
 
 </details>
 
 <details open>
 <summary><b>Picture, sound and comfort</b> · 🔨 2 · 📝 7</summary>
 
-- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* settings text can be enlarged in normal and pixel styles. *Still to do:* extend large text to other screens, increase contrast, and reduce animations.
+- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text and an opaque background in settings. Reduced Motion snaps cartridges into place, turns off title fades, and stops the in-game menu footer from sliding. *Still to do:* extend the options to more screens and transitions, then verify them on device.
 - 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); for now only .wav files play. *Still to do:* formats other than .wav, and music with the lid closed.
 - 📝 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - 📝 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.

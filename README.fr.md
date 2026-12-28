@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 28 décembre 2026**
 
-✅ **19 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **45 à venir**
+✅ **19 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **44 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -469,22 +469,22 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Nouvelles consoles et nouveaux jeux</b> · 🔨 1 · 📝 6</summary>
+<summary><b>Nouvelles consoles et nouveaux jeux</b> · 🔨 2 · 📝 5</summary>
 
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
+- 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* la console de test crée un contexte hors écran OpenGL ES 3.2 sur le GPU Mali-G31. *Reste :* intégrer le rendu matériel et le cœur Nodosumi, puis vérifier le lancement, les commandes, les VMU et les performances en jeu.
 - 📝 **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - 📝 **D’autres consoles légères.** Des portables et des consoles de salon des années 80 et 90, et l’arcade, chacune avec son propre support.
 - 📝 **Tout ce qui tourne bien sur la puce H700.** Une console entre sur l’étagère si l’image, le son et la batterie suivent sur la RG34XX SP.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
 - 📝 **Une borne d’arcade.** Les jeux d’arcade se rangent sur une petite borne.
-- 📝 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.
 
 </details>
 
 <details open>
 <summary><b>Image, son et confort</b> · 🔨 2 · 📝 7</summary>
 
-- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* le texte des réglages peut être agrandi en normal et en pixel. *Reste :* étendre les gros caractères aux autres écrans, renforcer le contraste et réduire les animations.
+- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi et fond opaque dans les réglages. L’option Animations réduites place les cartouches directement, coupe le fondu des titres et le glissement du pied du menu en jeu. *Reste :* étendre ces options aux autres écrans et transitions, puis les essayer sur console.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; pour l’instant seuls les fichiers .wav jouent. *Reste :* d’autres formats que le .wav, et la musique capot fermé.
 - 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - 📝 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
