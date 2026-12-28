@@ -117,6 +117,21 @@ impl Shown {
         assert_eq!(self.a.selected_stem(), Some(stem));
     }
 
+    /// The menu's row turns the list into a grid.
+    fn as_grid(&mut self) {
+        self.a.apply(Action::QuickMenu);
+        for row in [QuickRow::General, QuickRow::ShelfView] {
+            common::reach(&mut self.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
+            if row == QuickRow::General {
+                through(&mut self.a, Btn::A);
+            }
+        }
+        through(&mut self.a, Btn::Right);
+        through(&mut self.a, Btn::B);
+        through(&mut self.a, Btn::B);
+        assert_eq!(self.a.shelf_view(), ShelfView::Grid);
+    }
+
     /// The screen after `ms`, and its picture on the disk when one is asked for.
     fn after(&mut self, ms: u64, name: &str) -> Vec<Draw> {
         self.sync.sync(&mut self.a, &mut self.r);
@@ -333,17 +348,7 @@ fn grid(look: Look) {
     let names = names.iter().map(String::as_str).collect::<Vec<_>>();
     let mut scene = shown(look, gba_card(&names), SlotState { show_titles: true, ..SlotState::default() });
     scene.go_to("gba");
-    scene.a.apply(Action::QuickMenu);
-    for row in [QuickRow::General, QuickRow::ShelfView] {
-        common::reach(&mut scene.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
-        if row == QuickRow::General {
-            through(&mut scene.a, Btn::A);
-        }
-    }
-    through(&mut scene.a, Btn::Right);
-    through(&mut scene.a, Btn::B);
-    through(&mut scene.a, Btn::B);
-    assert_eq!(scene.a.shelf_view(), ShelfView::Grid);
+    scene.as_grid();
     assert_eq!(scene.a.face_wants().iter().filter(|w| w.on_screen).count(), 12);
     let draws = scene.after(180, "13-grille");
     let faces = draws.iter().filter(|d| {
@@ -365,17 +370,7 @@ fn grid_marks(look: Look) {
     scene.a.set_check_face(check.0, check.1, check.2);
     scene.go_to("gba");
     common::connect(&mut scene.a);
-    scene.a.apply(Action::QuickMenu);
-    for row in [QuickRow::General, QuickRow::ShelfView] {
-        common::reach(&mut scene.a, row, |a| a.quick_menu(), |a| through(a, Btn::Down));
-        if row == QuickRow::General {
-            through(&mut scene.a, Btn::A);
-        }
-    }
-    through(&mut scene.a, Btn::Right);
-    through(&mut scene.a, Btn::B);
-    through(&mut scene.a, Btn::B);
-    assert_eq!(scene.a.shelf_view(), ShelfView::Grid);
+    scene.as_grid();
     let art = slot::unwrap_scene::unwrap_art().unwrap();
     let (w, h) = slot_ui::box_size(Platform::Gba);
     let boxed = scene.r.tex(w, h, slot::unwrap_scene::box_face(&art, Platform::Gba, GAMES[7]));
@@ -392,6 +387,28 @@ fn grid_marks(look: Look) {
     assert_eq!(hidden, [0, 0], "a gift is seen");
 }
 
+/// The marks on the cartridge of each console, all favorites and finished.
+fn grid_consoles(look: Look) {
+    let d = tmp_root_with_carts(&[]);
+    let consoles = [Platform::Gba, Platform::Gb, Platform::Gbc, Platform::Snes, Platform::Nes, Platform::Md, Platform::Sms, Platform::Gg, Platform::NeoGeo, Platform::Ps1, Platform::Psp];
+    let mut favorites = Vec::new();
+    for console in consoles {
+        let ext = if console == Platform::Ps1 { "chd" } else { *console.extensions().last().unwrap() };
+        put(&d, &format!("Games/{}/Echo {}.{ext}", console.dir_name(), console.name()), &[0u8; 0x200]);
+        favorites.push(game(console, &format!("Echo {}", console.name())));
+    }
+    put(&d, "Games/PORTS/Blobby.port", b"blobbyvolley2\n");
+    favorites.push(game(Platform::Port, "Blobby"));
+    let mut scene = shown(look, d, SlotState { finished: favorites.clone(), favorites, ..SlotState::default() });
+    let marks = [slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK), slot_ui::check_face(slot_ui::CHECK_SCALE)];
+    let [heart, check] = marks.map(|f| (scene.r.tex(f.w, f.h, f.rgba), f.w, f.h));
+    scene.a.set_heart_face(heart.0, heart.1, heart.2);
+    scene.a.set_check_face(check.0, check.1, check.2);
+    scene.go_to("favorites");
+    scene.as_grid();
+    scene.after(180, "24-grille-consoles");
+}
+
 /// `SCRATCH_LOOK` keeps to the looks it names, as `pixel-fr`: they can then go side by side.
 #[test]
 fn the_list_is_drawn_whole_on_each_shelf() {
@@ -406,6 +423,7 @@ fn the_list_is_drawn_whole_on_each_shelf() {
                     fixed_title(Look { lang, pixel, w });
                     grid(Look { lang, pixel, w });
                     grid_marks(Look { lang, pixel, w });
+                    grid_consoles(Look { lang, pixel, w });
                 }
             }
         }

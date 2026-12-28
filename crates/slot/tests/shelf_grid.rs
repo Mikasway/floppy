@@ -135,7 +135,8 @@ fn a_cell_wears_the_heart_and_the_check_of_its_game() {
         let [x, y, w, h] = marks[0];
         let centre = [x + w / 2.0, y + h / 2.0];
         let [cx, cy, cw, ch] = cart;
-        assert!(centre[0] > cx + cw / 2.0 && centre[0] < cx + cw + 8.0, "{mark}: {centre:?} beside {cart:?}");
+        let corner = if mark == HEART { cx } else { cx + cw };
+        assert!((centre[0] - corner).abs() < 12.0, "{mark}: {centre:?} beside {cart:?}");
         assert!(centre[1] > cy - 8.0 && centre[1] < cy + ch / 2.0, "{mark}: {centre:?} beside {cart:?}");
         assert!(w < cw / 3.0 && h < ch / 2.0, "{mark}: {w} x {h} covers {cart:?}");
     }
@@ -228,6 +229,14 @@ fn the_pages_beside_and_the_page_of_the_next_shelf_are_made_ready() {
     for i in (12..24).chain(48..60) {
         assert!(wants.contains(&i), "{i} is one press away and not asked for");
     }
+    // All that is asked for is kept, or it would be drawn again at each frame.
+    for from in [0, 11, 12, 59] {
+        select(&mut a, from);
+        a.shed_faces();
+        face_all(&mut a);
+        assert!(a.shed_faces().is_empty() && a.face_wants().is_empty(), "from {from}");
+    }
+    select(&mut a, 11);
     // What was made ready is kept, and shown by the press that turns the page.
     face_all(&mut a);
     a.shed_faces();
@@ -263,4 +272,18 @@ fn the_title_is_there_at_once() {
         _ => None,
     });
     assert_eq!(alpha, Some(1.0));
+}
+
+#[test]
+fn the_studio_does_not_keep_a_picture_about_to_be_replaced() {
+    let (_d, mut a) = grid(3);
+    let cart = a.face_wants()[0];
+    let old = TexId::from_raw(50);
+    a.set_cart_face(cart.shelf, cart.index, old);
+    a.set_cart_shell(Platform::Gba, "Game 00", Some(plain_shell()));
+    a.apply(slot_input::Action::SelectTap);
+    assert!(a.studio().is_some());
+    assert_eq!(a.set_cart_face(cart.shelf, cart.index, TexId::from_raw(51)), Some(old));
+    a.update(1.0 / 60.0);
+    assert!(places(&drawn(&a), 50).is_empty(), "a picture given back is still drawn");
 }

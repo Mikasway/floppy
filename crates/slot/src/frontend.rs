@@ -3277,6 +3277,30 @@ mod tests {
         assert_eq!(f.app().selected_stem(), Some("Amber"), "the lost release drew a game");
     }
 
+    /// Once the screen that caches new labels goes, the shelf is dressed.
+    #[test]
+    fn faces_land_behind_the_label_screen() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in ["Games/GBA", "System", "Config"] {
+            std::fs::create_dir_all(d.path().join(dir)).unwrap();
+        }
+        for n in 0..9 {
+            std::fs::write(d.path().join(format!("Games/GBA/Game {n}.gba")), [0u8; 0x100]).unwrap();
+        }
+        let state = slot_store::SlotState { clock_set: true, ..Default::default() };
+        slot_store::write_slot_state(d.path(), &state).unwrap();
+        let mut f = Frontend::boot(Box::new(slot_power::SimPlatform::at(d.path().to_path_buf())));
+        let mut compositor = Compositor::new(&crate::cart_workers_tests::NoScreen).unwrap();
+        let bare = |f: &Frontend| f.app().face_wants().iter().filter(|w| w.on_screen).count();
+        assert_eq!(bare(&f), 7);
+        f.rebuild = Some(Rebuild::stuck(label_cache::SCREEN_FROM));
+        let from = Instant::now();
+        while bare(&f) > 0 && from.elapsed() < Duration::from_secs(5) {
+            assert!(!f.prepare(&mut compositor), "the label screen is gone");
+        }
+        assert_eq!(bare(&f), 0);
+    }
+
     #[test]
     fn toggling_stretch_does_not_change_the_bezel_key() {
         let card = BezelPick::File("Pocket.png".into());

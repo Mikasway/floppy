@@ -1,6 +1,6 @@
 use crate::cart::cart_box;
 use crate::draw::{Canvas, Draw};
-use crate::shelf::{box_size, Shelf};
+use crate::shelf::{box_size, Shelf, CHECK_OVERHANG};
 
 pub const GRID_COLUMNS: usize = 4;
 const GRID_ROWS: usize = 3;
@@ -9,10 +9,11 @@ const TOP: f32 = 54.0;
 const HEIGHT: f32 = 318.0;
 const EDGE: f32 = 20.0;
 const GAP: f32 = 12.0;
-/// The marks' size beside the row's: half, their pixels stay whole.
-const MARKS: f32 = 0.5;
-/// A gift whose box is not drawn yet.
+/// The sizes of the heart and of the check beside the row's: the list's, their pixels stay whole.
+const MARKS: [f32; 2] = [1.0, 0.5];
+/// A gift whose box is not drawn yet, and how much of a box's picture is empty at its top.
 const VEIL: [f32; 4] = [0.22, 0.22, 0.24, 1.0];
+const OVER_BOX: f32 = 0.146;
 
 pub fn shelf_grid_window(count: usize, selected: usize) -> std::ops::Range<usize> {
     let first = selected.min(count.saturating_sub(1)) / CELLS * CELLS;
@@ -63,7 +64,7 @@ pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, shake: f32, gift: &dyn Fn(
         let gift = boxed.is_some() || gift(i);
         let (w, h) = if gift { box_size(cart.platform) } else { cart_box(cart.platform) };
         let (w, h) = (w as f32, h as f32);
-        let above = if gift { 0.0 } else { crate::home::home_mould_of(cart).map_or(0.0, |m| m.top_share()) };
+        let above = if gift { 0.0 } else { shelf.mould(i).map_or(0.0, |m| m.top_share()) };
         let scale = ((cell_w - 2.0 * GAP) / w).min((cell_h - 2.0 * GAP) / (h * (1.0 - above)));
         let (w, h) = ((w * scale).round(), (h * scale).round());
         let x = (x + (cell_w - w) / 2.0).round();
@@ -71,11 +72,27 @@ pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, shake: f32, gift: &dyn Fn(
         if let Some(tex) = boxed {
             out.push(Draw::Tex { x, y, w, h, tex, alpha: 1.0 });
         } else if gift {
-            out.push(Draw::Rect { x, y, w, h, colour: VEIL });
+            let over = (h * OVER_BOX).round();
+            out.push(Draw::Rect { x, y: y + over, w, h: h - over, colour: VEIL });
         } else {
             shelf.draw_cart_at(i, [x, y, w, h], out);
-            shelf.draw_marks(i, [x, y, w, h], MARKS, 1.0, out);
+            draw_marks(shelf, i, [x, y + h * above, w], out);
         }
+    }
+}
+
+/// The heart astride the cart's top-left corner and the check astride the other: so small, the
+/// label has no room for them.
+fn draw_marks(shelf: &Shelf, i: usize, [x, y, w]: [f32; 3], out: &mut Vec<Draw>) {
+    let marks = shelf.marks(i).into_iter().zip(shelf.mark_faces()).zip(MARKS);
+    for (n, ((has, face), size)) in marks.enumerate() {
+        let (true, Some((tex, mw, mh))) = (has, face) else {
+            continue;
+        };
+        let (mw, mh) = (mw * size, mh * size);
+        let (aside, over) = (mw * CHECK_OVERHANG.0, mh * CHECK_OVERHANG.1);
+        let x = if n == 0 { x - aside } else { x + w - mw + aside };
+        out.push(Draw::Tex { x: x.round(), y: (y - over).round(), w: mw, h: mh, tex, alpha: 1.0 });
     }
 }
 

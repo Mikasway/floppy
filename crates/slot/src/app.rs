@@ -13236,10 +13236,10 @@ impl App {
         {
             return;
         }
-        let face = shelf.face(shelf.index);
-        let under = picked
-            .as_ref()
-            .map_or([None; 2], |cart| shelf.behind(&cart.stem));
+        // A picture about to be replaced is not the studio's to keep.
+        let kept = picked.as_ref().filter(|_| !shelf.wants_face(shelf.index));
+        let face = kept.and_then(|_| shelf.face(shelf.index));
+        let under = kept.map_or([None; 2], |cart| shelf.behind(&cart.stem));
         if let Some(cart) = picked {
             self.studio_from = crate::studio_view::shelf_rect(self.canvas(), &cart);
             self.studio_shelf_face = face;
@@ -14594,12 +14594,12 @@ impl App {
     fn set_cart_label(&mut self, platform: Platform, stem: &str, label: Option<PathBuf>) {
         for (_, shelf) in self.shelves.iter_mut() {
             for i in 0..shelf.carts.len() {
-                let cart = &mut shelf.carts[i];
+                let cart = &shelf.carts[i];
                 if cart.platform != platform || cart.stem != stem {
                     continue;
                 }
-                cart.label = label.clone();
                 shelf.outdate_face(i);
+                shelf.carts[i].label = label.clone();
             }
         }
         self.core_stale = true;
@@ -15446,12 +15446,12 @@ impl App {
             self.fetch_relabeled += 1;
             for (_, shelf) in self.shelves.iter_mut() {
                 for i in 0..shelf.carts.len() {
-                    let cart = &mut shelf.carts[i];
+                    let cart = &shelf.carts[i];
                     if cart.platform != landed.platform || cart.stem != landed.stem {
                         continue;
                     }
-                    cart.label = Some(landed.path.clone());
                     shelf.outdate_face(i);
+                    shelf.carts[i].label = Some(landed.path.clone());
                 }
             }
             self.core_stale = true;

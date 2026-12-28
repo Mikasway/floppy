@@ -219,7 +219,8 @@ mod tests {
     use slot_store::Platform;
 
     thread_local! {
-        /// How many times this thread waited for a worker: a frame never does.
+        /// How many times this thread waited for a worker, in `next_on_screen`, the one place that
+        /// may: a frame never does. Any other wait would hang the frames of these tests.
         pub(super) static WAITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
