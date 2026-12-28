@@ -25,6 +25,10 @@ const router = useRouter()
         </div>
       </button>
       <RouterLink
+        :to="{ name: 'readable-formats' }"
+        class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
+      >{{ $t('tools.readableFormats.title') }}</RouterLink>
+      <RouterLink
         :to="{ name: 'year-review' }"
         class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
       >{{ $t('tools.yearReview.title') }}</RouterLink>

@@ -1,4 +1,17 @@
 export default {
+  readableFormats: {
+    title: "Ce que ta console peut lire",
+    dsNote: "La Nintendo DS est disponible sur les versions qui la prennent en charge.",
+    failed: "Impossible de lire les formats acceptés.",
+    extensions: "Extensions acceptées",
+    zip: "Un fichier de cartouche peut aussi être placé dans une archive .zip.",
+    noBios: "Aucun BIOS obligatoire.",
+    fds: "BIOS pour Famicom Disk System (.fds)",
+    geolith: "BIOS pour Geolith",
+    fbneo: "BIOS pour FinalBurn Neo quand un jeu Neo Geo exige un BIOS externe",
+    present: "Présent sur la carte",
+    missing: "Manquant sur la carte. Place un de ces fichiers dans {folder} : {files}.",
+  },
   yearReview: {
     title: "Le bilan de l’année",
     unread: "Impossible de lire le journal de jeu.",
