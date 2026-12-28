@@ -24,6 +24,10 @@ const router = useRouter()
           <span class="font-semibold">{{ $t('tools.fileManager') }}</span>
         </div>
       </button>
+      <RouterLink
+        :to="{ name: 'readable-formats' }"
+        class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
+      >{{ $t('tools.readableFormats.title') }}</RouterLink>
     </div>
     <MovingBag />
     <OldCard />

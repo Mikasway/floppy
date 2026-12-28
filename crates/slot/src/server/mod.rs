@@ -15,6 +15,7 @@ mod net;
 mod overwrite;
 pub(crate) mod paths;
 mod ports;
+mod readable_formats;
 mod refs;
 mod reserved;
 mod session;
@@ -68,6 +69,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("collections") => collections::serve(root, req, measure),
         Some("games") => games::games(root, req, measure),
         Some("bag") => bag::bag(root, req, measure),
+        Some("readable-formats") => readable_formats::serve(root, &req),
         Some("diagnostic") => diagnostic::download(root, &req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),
