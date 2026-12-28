@@ -12,6 +12,8 @@ mod fbdev;
 mod fbo;
 mod ghost;
 mod gl;
+#[cfg(target_os = "linux")]
+mod gles_target;
 mod grade;
 #[cfg(target_os = "macos")]
 mod headless;
@@ -43,6 +45,8 @@ pub use ds::{
 pub use fbdev::{egl_error, panel_mode, panel_size, FbdevSurface};
 pub use fbo::{canvas_size, Compositor, BACKDROP};
 pub use ghost::{FrameBlend, Lcd};
+#[cfg(target_os = "linux")]
+pub use gles_target::OffscreenGles;
 pub use grade::{
     blue_light_gain, contrast_boost, dim_gain, saturation_boost, ColorGrade, BLUE_LIGHT_MAX,
     CONTRAST_MAX, SATURATION_MAX,
