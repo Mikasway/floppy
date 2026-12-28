@@ -18,8 +18,8 @@ pub struct ShelfListSync {
     marks: Option<[NetFace; 2]>,
     spare: Vec<TexId>,
     shown: Option<(Vec<Row>, usize, usize, usize)>,
-    /// The style, the language and the width the words are drawn for.
-    look: Option<(bool, Lang, u32)>,
+    /// The style, the language, the width and whether long titles scroll.
+    look: Option<(bool, Lang, u32, bool)>,
 }
 
 impl ShelfListSync {
@@ -32,7 +32,8 @@ impl ShelfListSync {
             return;
         };
         let canvas = app.canvas();
-        let look = (slot_ui::text::pixel(), lang(), canvas.w as u32);
+        let scroll = app.scroll_shelf_titles();
+        let look = (slot_ui::text::pixel(), lang(), canvas.w as u32, scroll);
         if self.look != Some(look) {
             self.release();
             self.look = Some(look);
@@ -53,7 +54,7 @@ impl ShelfListSync {
         let row = &key.0[selected - first];
         if self.chosen.as_ref().is_none_or(|(at, was, _)| (*at, was) != (selected, row)) {
             self.drop_chosen();
-            let faces = chosen_row_faces(&row.title, &row.place, canvas);
+            let faces = chosen_row_faces(&row.title, &row.place, canvas, scroll);
             let lines = faces.map(|face| reuse(pictures, &mut self.spare, &face));
             self.chosen = Some((selected, row.clone(), ChosenRow { lines, since: app.now() }));
         }

@@ -221,6 +221,25 @@ fn game(platform: Platform, stem: &str) -> Recent {
     Recent { platform, stem: stem.into() }
 }
 
+fn fixed_title(look: Look) {
+    let mut scene = shown(look, gba_card(&GAMES), SlotState { reduced_motion: true, ..SlotState::default() });
+    scene.go_to("gba");
+    scene.pick(LONG);
+    let first = scene.after(100, "21-titre-fixe");
+    let later = scene.after(2_000, "22-titre-fixe-apres-2s");
+    scene.check(&later, "fixed title");
+    let title = |out: &[Draw]| {
+        out.iter().copied().find(|draw| match *draw {
+            Draw::Tex { x, y, h, .. } | Draw::Part { x, y, h, .. } =>
+                (x - (40.0 - MENU_PAD as f32)).abs() < 0.1 && y >= 54.0 && h == 28.0,
+            _ => false,
+        }).expect("the chosen title is visible")
+    };
+    let first = title(&first);
+    assert!(matches!(first, Draw::Tex { .. }), "the fitted title is drawn whole: {first:?}");
+    assert_eq!(first, title(&later), "the title must stay in the same position");
+}
+
 fn every_shelf(look: Look) {
     let marked = vec![game(Platform::Gba, GAMES[4]), game(Platform::Gba, GAMES[1]), game(Platform::Gba, LONG)];
     let mut s = shown(look, gba_card(&GAMES), SlotState { favorites: marked.clone(), finished: marked, ..SlotState::default() });
@@ -344,6 +363,7 @@ fn the_list_is_drawn_whole_on_each_shelf() {
                 let name = format!("{}-{lang:?}-{w}", if pixel { "pixel" } else { "normal" }).to_lowercase();
                 if name.contains(&only) {
                     every_shelf(Look { lang, pixel, w });
+                    fixed_title(Look { lang, pixel, w });
                     grid(Look { lang, pixel, w });
                 }
             }

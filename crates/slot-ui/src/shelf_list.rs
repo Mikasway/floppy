@@ -73,8 +73,8 @@ pub fn shelf_row_face(title: &str, place: &str, canvas: Canvas) -> UndoFace {
     row_face(title, place, shelf_list_rooms(canvas), false)
 }
 
-pub fn chosen_row_faces(title: &str, place: &str, canvas: Canvas) -> [UndoFace; 2] {
-    chosen_faces(title, place, shelf_list_rooms(canvas))
+pub fn chosen_row_faces(title: &str, place: &str, canvas: Canvas, scroll: bool) -> [UndoFace; 2] {
+    chosen_faces(title, place, shelf_list_rooms(canvas), scroll)
 }
 
 /// The heart and the check of a row, smaller than on a cartridge.
@@ -104,13 +104,14 @@ fn put(out: &mut Vec<Draw>, (tex, w, h): NetFace, x: f32, y: f32) {
 }
 
 /// Over the wall and under the slot, `shake` px aside while the shelf refuses something.
+/// Without a clock, the chosen title has already been fitted and stays still.
 pub fn draw_shelf_list(
     canvas: Canvas,
     faces: &ShelfListFaces,
     shelf: &Shelf,
     pointer: Option<NetFace>,
     shake: f32,
-    now: Millis,
+    scroll_at: Option<Millis>,
     out: &mut Vec<Draw>,
 ) {
     out.push(Draw::Rect { x: 0.0, y: 0.0, w: canvas.w, h: canvas.h, colour: [0.0, 0.0, 0.0, SCRIM] });
@@ -126,8 +127,13 @@ pub fn draw_shelf_list(
                 if let Some(face) = pointer {
                     put(out, face, POINTER_X + shake.round(), y + (title_y * 2 + title.2) as f32 / 2.0 - face.2 as f32 / 2.0);
                 }
-                let since = now.saturating_sub(chosen.since);
-                draw_scrolling_label(out, title, &LabelCuts::typed(), left, y + title_y as f32, room, since);
+                let ty = y + title_y as f32;
+                if let Some(now) = scroll_at {
+                    let since = now.saturating_sub(chosen.since);
+                    draw_scrolling_label(out, title, &LabelCuts::typed(), left, ty, room, since);
+                } else {
+                    put(out, title, left - MENU_PAD as f32, ty);
+                }
                 put(out, place, left - MENU_PAD as f32, y + place_y as f32);
             }
             None => put(out, *face, left - MENU_PAD as f32, y + FACE_DY),
