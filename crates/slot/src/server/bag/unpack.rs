@@ -11,13 +11,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use slot_store::{
     atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
-    scan_platform, write_slot_state, Core, FsWatch, GameStatuses, KidMode, Platform, PlayLog, Recent, SlotState,
+    import_collection, preview_collection_import, scan_platform, write_slot_state, CollectionImport, Core, FsWatch, GameStatuses, KidMode, Platform, PlayLog, Recent, SlotState,
     StateRing, RECENTS_MAX,
 };
 
 use super::check::{open, read, Archive, Checked, Item};
 use super::contents::{
-    text, too_long, LISTS, MAX_CONFIG, MAX_LINES, PLAYED, SERIES, STATE, STATUS, VISIBILITY,
+    collection_name, text, too_long, LISTS, MAX_CONFIG, MAX_LINES, PLAYED, SERIES, STATE, STATUS, VISIBILITY,
 };
 use super::{drop_file, go_on, Fault, DIR};
 use crate::auto_collections::tick_firsts;
@@ -131,6 +131,10 @@ pub struct Preview {
     pub played: bool,
     /// The games that have a status in the bag and none here.
     pub statuses_added: usize,
+    pub collections_new: usize,
+    pub collections_merged: usize,
+    pub collection_games_added: usize,
+    pub collections_left: usize,
     pub settings_replaced: usize,
     pub ignored: usize,
     /// The hidden games of the bag, left out: the kid mode of the card keeps its own.
@@ -151,6 +155,10 @@ impl Preview {
             "lists_left": lists(self.lists_left),
             "played": self.played,
             "statuses_added": self.statuses_added,
+            "collections_new": self.collections_new,
+            "collections_merged": self.collections_merged,
+            "collection_games_added": self.collection_games_added,
+            "collections_left": self.collections_left,
             "settings_replaced": self.settings_replaced,
             "ignored": self.ignored,
             "hidden_kept": self.hidden_kept,
@@ -214,6 +222,7 @@ enum Step<'a> {
         /// Whether the bag has the ticks of its shelves: they are the player's, and stay so.
         ticked: bool,
     },
+    Collection { name: &'a str, item: &'a Item },
     Setting {
         item: &'a Item,
     },
@@ -305,6 +314,9 @@ fn carry_out(
     // The card reports what it did not write only to one that watched from before.
     let card = FsWatch::open(root).map_err(|e| stopped(0, None, e.into()))?;
     let mut files = 0;
+    plan.changes.collections_new = 0;
+    plan.changes.collections_merged = 0;
+    plan.changes.collection_games_added = 0;
     let mut last = None;
     let mut steps = &plan.steps[..];
     while let Some(first) = steps.first() {
@@ -356,6 +368,10 @@ fn carry_out(
             (Step::Statuses { theirs, ticked }, _) => {
                 put_statuses(root, theirs, *ticked).map_err(Failed::from)
             }
+            (Step::Collection { name, item }, _) => read(&mut archive, item)
+                .and_then(|bytes| put_collection(root, name, &bytes))
+                .map(|change| usize::from(count_collection(&mut plan.changes, change).is_some()))
+                .map_err(Failed::from),
             (Step::Setting { item }, _) => read(&mut archive, item)
                 .and_then(|bytes| put_setting(root, &item.path, &bytes))
                 .map_err(Failed::from),
@@ -522,6 +538,7 @@ fn plan<'a>(
     plan.saves = saves;
     plan.keep = bag.keep.then_some(whole);
     let theirs = lay_out(root, zip, &config)?;
+    let mut archive = None;
     // Before the lists: a card without this file starts it from its own history.
     let played = PlayLog::read(&theirs, &[]);
     if let Some(room) = joins_played(root, &played)? {
@@ -566,6 +583,19 @@ fn plan<'a>(
         .filter(|i| !LISTS.contains(&i.path.as_str()) && ![PLAYED, STATUS].contains(&i.path.as_str()))
     {
         go_on(stop)?;
+        if let Some(name) = collection_name(&item.path) {
+            if archive.is_none() {
+                archive = Some(open(zip)?);
+            }
+            let bytes = read(archive.as_mut().expect("collection archive is open"), item)?;
+            let change = preview_collection_import(root, name, &bytes, plan.changes.collections_new)
+                .map_err(|e| Fault::unread(&item.path, &e))?;
+            if let Some(room) = count_collection(&mut plan.changes, change) {
+                plan.need += room + 2 * SPARE;
+                plan.steps.push(Step::Collection { name, item });
+            }
+            continue;
+        }
         if item.path == STATE {
             // One that does not read would give the card the settings of a first start.
             let Some(mut state) = theirs_known.clone() else {
@@ -952,6 +982,41 @@ fn put_setting(root: &Path, path: &str, bytes: &[u8]) -> io::Result<usize> {
     atomic_write(&to, bytes)?;
     purge(root, WEB, path);
     Ok(1)
+}
+
+fn count_collection(told: &mut Preview, change: CollectionImport) -> Option<u64> {
+    match change {
+        CollectionImport::New { bytes } => {
+            told.collections_new += 1;
+            Some(bytes)
+        }
+        CollectionImport::Merged { games, bytes } => {
+            told.collections_merged += 1;
+            told.collection_games_added += games;
+            Some(bytes)
+        }
+        CollectionImport::Left => {
+            told.collections_left += 1;
+            None
+        }
+        CollectionImport::Same => None,
+    }
+}
+
+fn put_collection(root: &Path, name: &str, bytes: &[u8]) -> io::Result<CollectionImport> {
+    let _one = exclusive();
+    let mut copied = None;
+    let change = import_collection(root, name, bytes, |path| {
+        let relative = crate::save_backup::from_root(root, path)
+            .ok_or_else(|| io::Error::other("collection is outside the card"))?;
+        keep_once(root, WEB, &relative).map_err(not_copied)?;
+        copied = Some(relative);
+        Ok(())
+    })?;
+    if let Some(path) = copied {
+        purge(root, WEB, &path);
+    }
+    Ok(change)
 }
 
 fn put_state(root: &Path, theirs: &SlotState) -> io::Result<usize> {

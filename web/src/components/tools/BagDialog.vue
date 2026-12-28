@@ -61,6 +61,9 @@ function close() {
       <p v-if="props.step === 'preview' && props.changes.settings_replaced" class="shrink-0 text-sm text-foreground/80">
         {{ $t('tools.bag.restartSoon') }}
       </p>
+      <p v-if="props.step === 'preview' && props.changes.collections_merged" class="shrink-0 text-sm text-foreground/80">
+        {{ $t('tools.bag.keepCollectionOrder') }}
+      </p>
       <template v-if="props.step === 'preview' && replaced.length">
         <div class="shrink-0 space-y-1">
           <h3 class="text-sm font-semibold">{{ $t('tools.bag.replacedTitle', replaced.length) }}</h3>

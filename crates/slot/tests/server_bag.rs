@@ -74,6 +74,75 @@ fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
 const MANIFEST: (&str, &[u8]) = ("floppy-bag.json", b"{\"format\":1}");
 
 #[test]
+fn a_bag_brings_collections_without_replacing_the_order_or_cover() {
+    let local = b"cover=Crepuscule.png\ngba/Aube\ngba/Rivage\n";
+    let incoming = b"cover=Autre.png\ngba/RIVAGE\ngb/Les Pins\ngba/Aube\n";
+    let new = b"cover=Montagnes.png\ngba/Etoile\n";
+    let (_source, from) = card(&[
+        ("Collections/RPG du soir.txt", incoming),
+        ("Collections/Vacances.txt", new),
+        ("Wallpapers/Montagnes.png", b"image"),
+        ("Collections/Sous-dossier/Autre.txt", b"gba/Ignore\n"),
+    ]);
+    let (status, _, bag) = raw(&from, PIN, "GET /api/bag", 0, b"");
+    assert_eq!(status, 200);
+    let zip = zip::ZipArchive::new(std::io::Cursor::new(&bag)).unwrap();
+    let mut names: Vec<_> = zip.file_names().collect();
+    names.sort();
+    assert_eq!(names, ["Collections/RPG du soir.txt", "Collections/Vacances.txt", MANIFEST.0]);
+    let (to, server) = card(&[("Collections/RPG DU SOIR.TXT", local)]);
+    let (status, seen) = call(&server, "POST /api/bag", &bag);
+    assert_eq!(status, 200);
+    let counts = |reply: &serde_json::Value| {
+        ["collections_new", "collections_merged", "collection_games_added", "collections_left"]
+            .map(|key| reply[key].as_u64().unwrap())
+    };
+    assert_eq!(counts(&seen), [1, 1, 1, 0]);
+    let existing = to.path().join("Collections/RPG DU SOIR.TXT");
+    assert_eq!(std::fs::read(&existing).unwrap(), local);
+    assert!(!to.path().join("Collections/Vacances.txt").exists());
+
+    let (status, done) = apply(&server, &seen);
+    assert_eq!(status, 200);
+    assert_eq!(done["files"], 2);
+    assert_eq!(counts(&done), counts(&seen));
+    let after = std::fs::read_to_string(&existing).unwrap();
+    assert_eq!(after, "cover=Crepuscule.png\ngba/Aube\ngba/Rivage\ngb/Les Pins\n");
+    assert_eq!(std::fs::read(to.path().join("Collections/Vacances.txt")).unwrap(), new);
+    assert!(!to.path().join("Wallpapers/Montagnes.png").exists());
+    let copies: Vec<_> = std::fs::read_dir(to.path().join("Backups/web")).unwrap()
+        .flatten().filter_map(|day| std::fs::read(day.path().join("Collections/RPG DU SOIR.TXT")).ok()).collect();
+    assert_eq!(copies, [local.to_vec()]);
+    let (_, again) = call(&server, "POST /api/bag", &bag);
+    assert_eq!(counts(&again), [0; 4]);
+    if let Some(dir) = std::env::var_os("FLOPPY_BAG_DEMO_DIR") {
+        let data = serde_json::json!({ "preview": seen, "done": done, "again": again,
+            "before": std::str::from_utf8(local).unwrap(), "after": after,
+            "newCollection": std::str::from_utf8(new).unwrap() });
+        std::fs::write(Path::new(&dir).join("collections.json"), data.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn the_bag_reports_collections_that_do_not_fit() {
+    let (to, server) = card(&[]);
+    let dir = to.path().join("Collections");
+    std::fs::create_dir(&dir).unwrap();
+    for i in 0..slot_store::COLLECTIONS_MAX - 1 {
+        std::fs::write(dir.join(format!("Local {i:02}.txt")), b"gba/Alpha\n").unwrap();
+    }
+    let (_, seen) = call(&server, "POST /api/bag", &zip_of(&[
+        MANIFEST, ("Collections/Arrive.txt", b"gba/Bravo\n"),
+        ("Collections/Ne rentre pas.txt", b"gba/Charlie\n"),
+    ]));
+    assert_eq!((&seen["collections_new"], &seen["collections_left"]), (&1.into(), &1.into()));
+    let (_, done) = apply(&server, &seen);
+    assert_eq!((&done["collections_new"], &done["collections_left"]), (&1.into(), &1.into()));
+    assert!(dir.join("Arrive.txt").is_file());
+    assert!(!dir.join("Ne rentre pas.txt").exists());
+}
+
+#[test]
 fn a_bag_goes_from_one_card_to_another() {
     let (from, s) = card(&[
         (SAV, b"alpha"),

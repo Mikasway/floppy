@@ -110,6 +110,9 @@ export function bagCounts(c: BagChanges): { key: string; n: number }[] {
     { key: 'favorites', n: c.lists_added.favorites },
     { key: 'finished', n: c.lists_added.finished },
     { key: 'statuses', n: c.statuses_added ?? 0 },
+    { key: 'collectionsNew', n: c.collections_new ?? 0 },
+    { key: 'collectionsMerged', n: c.collections_merged ?? 0 },
+    { key: 'collectionGames', n: c.collection_games_added ?? 0 },
     { key: 'history', n: c.lists_added.recents },
     { key: 'settings', n: c.settings_replaced },
   ].filter(({ n }) => n > 0)
@@ -123,6 +126,7 @@ export function bagLeftOut(c: BagChanges & { skipped?: number }, words: BagWords
     { key: 'leftOut.finished', n: c.lists_left.finished },
     { key: 'leftOut.history', n: c.lists_left.recents },
     { key: 'leftOut.hidden', n: c.hidden_kept },
+    { key: 'leftOut.collections', n: c.collections_left ?? 0 },
     { key: 'leftOut.ignored', n: c.ignored },
     { key: 'leftOut.skipped', n: c.skipped ?? 0 },
   ]
