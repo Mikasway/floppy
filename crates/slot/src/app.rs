@@ -4411,7 +4411,18 @@ impl App {
         let Some(Rack::Auto(i)) = self.shown_rack() else { return None; };
         let crate::auto_collections::AutoKind::Collection(name) = &self.auto.shelf(i)?.kind else { return None; };
         let cover = self.collections.iter().find(|c| &c.name == name)?.cover.as_deref()?;
-        self.wallpaper_files().into_iter().find(|file| file.eq_ignore_ascii_case(cover))
+        let same = |file: &String| file.eq_ignore_ascii_case(cover);
+        self.wallpaper_files().into_iter().find(same).or_else(|| {
+            self.collection_pngs.iter().find(|file| same(file))
+                .map(|file| format!("Collections/{file}"))
+        })
+    }
+
+    pub(super) fn collection_cover_files(&self) -> Vec<String> {
+        let mut files = self.wallpaper_files();
+        let mut seen: std::collections::HashSet<_> = files.iter().map(|name| name.to_ascii_lowercase()).collect();
+        files.extend(self.collection_pngs.iter().filter(|name| seen.insert(name.to_ascii_lowercase())).cloned());
+        files
     }
 
     pub fn wallpapers_preload(&self) -> bool {

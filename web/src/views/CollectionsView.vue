@@ -83,7 +83,10 @@ watch(() => detail.value?.cover, async (cover, _old, onCleanup) => {
   })
   if (!cover) return
   try {
-    objectUrl = await imageBlob(buildPath('wallpapers', 'Collections', cover), controller.signal)
+    objectUrl = await imageBlob(buildPath('wallpapers', cover), controller.signal)
+    if (!objectUrl && !controller.signal.aborted) {
+      objectUrl = await imageBlob(buildPath('wallpapers', 'Collections', cover), controller.signal)
+    }
     if (controller.signal.aborted) {
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     } else {
