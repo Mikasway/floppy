@@ -1183,3 +1183,66 @@ fn a_move_waits_for_a_save_being_written() {
     assert_eq!(std::fs::read(dir.join("Old.sav")).unwrap(), b"moved");
     server.stop();
 }
+
+
+#[test]
+fn gamebit_manages_collections_and_keeps_their_games() {
+    let (d, server) = start();
+    let root = d.path();
+    let port = server.port();
+    let write = |path: &str, body: &[u8]| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    };
+    write("Collections/Soirée.TXT", b"gba/Aube\ngb/Rivage\n");
+    write("Collections/Vacances.txt", b"gba/Aube\n");
+    write("Games/GBA/Aube.gba", b"game");
+    let (status, _) = send(port, b"GET /api/collections HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n", true);
+    assert_eq!(status, 401);
+    let (status, list) = call(port, "GET", "/api/collections", b"");
+    assert_eq!(status, 200);
+    let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+    assert_eq!(list["collections"][0]["name"], "Soirée");
+    assert_eq!(list["collections"][0]["count"], 2);
+
+    let old = "/api/collections/Soir%C3%A9e";
+    let (status, detail) = call(port, "GET", old, b"");
+    assert_eq!(status, 200);
+    let detail: serde_json::Value = serde_json::from_str(&detail).unwrap();
+    assert_eq!(detail["games"][0]["name"], "Aube");
+    assert_eq!(detail["games"][1]["system"], "GB");
+    assert_eq!(call(port, "PATCH", old, br#"{"name":"vacances"}"#).0, 409);
+    assert_eq!(call(port, "PATCH", old, br#"{"name":"../out"}"#).0, 400);
+
+    let cover = format!("{old}/cover");
+    assert_eq!(call(port, "POST", &cover, b"not a PNG").0, 422);
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, 1, 1);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.write_header().unwrap().write_image_data(&[47, 126, 91]).unwrap();
+    }
+    let (status, result) = call(port, "POST", &cover, &png);
+    assert_eq!(status, 200, "{result}");
+    let result: serde_json::Value = serde_json::from_str(&result).unwrap();
+    let file = result["cover"].as_str().unwrap();
+    assert_eq!(std::fs::read(root.join("Wallpapers/Collections").join(file)).unwrap(), png);
+    assert_eq!(call(port, "DELETE", &cover, b"").0, 200);
+    assert_eq!(std::fs::read(root.join("Collections/Soirée.TXT")).unwrap(), b"gba/Aube\ngb/Rivage\n");
+    let (status, _) = call(port, "POST", &cover, &png);
+    assert_eq!(status, 200);
+    let (status, renamed) = call(port, "PATCH", old, br#"{"name":"RPG du soir"}"#);
+    assert_eq!(status, 200, "{renamed}");
+    assert_eq!(call(port, "GET", old, b"").0, 404);
+    let kept = std::fs::read(root.join("Collections/RPG du soir.txt")).unwrap();
+    assert!(kept.starts_with(b"gba/Aube\ngb/Rivage\ncover="));
+    assert_eq!(call(port, "DELETE", "/api/collections/RPG%20du%20soir", b"").0, 200);
+    assert!(!root.join("Collections/RPG du soir.txt").exists());
+    assert_eq!(std::fs::read(root.join("Games/GBA/Aube.gba")).unwrap(), b"game");
+    let backup = root.join("Backups/collections");
+    assert!(std::fs::read_dir(backup).unwrap().any(|day| {
+        std::fs::read(day.unwrap().path().join("Collections/RPG du soir.txt")).is_ok_and(|copy| copy == kept)
+    }));
+    server.stop();
+}

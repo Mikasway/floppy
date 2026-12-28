@@ -1,6 +1,7 @@
 mod about;
 mod bag;
 mod carts;
+mod collections;
 mod copies;
 mod diagnostic;
 mod files;
@@ -64,6 +65,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
     match req.path.get(1).map(String::as_str) {
         Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
+        Some("collections") => collections::serve(root, req, measure),
         Some("games") => games::games(root, req, measure),
         Some("bag") => bag::bag(root, req, measure),
         Some("diagnostic") => diagnostic::download(root, &req, measure),

@@ -1,5 +1,7 @@
 export default {
   noGame: 'game not found',
+  invalidCollectionName: 'this collection name is invalid',
+  invalidCollectionCover: 'choose a readable PNG up to 2048 × 2048 pixels',
   notPng: 'label must be a png',
   readOnly: 'the card is read-only',
   notStored: 'the card could not store the file',
