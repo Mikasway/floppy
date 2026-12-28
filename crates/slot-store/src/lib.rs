@@ -70,7 +70,7 @@ pub use cheats::{
     option_key, parse_cheats, read_cheats, write_cheats, Cheat, CHEATS_DIR, OPTION_CHEAT,
 };
 pub use collections::{
-    collection_name_ok, delete_collection, follow_collections, make_collection, move_in_collection,
+    collection_name_ok, delete_collection, follow_collections, import_collection, make_collection, move_in_collection, preview_collection_import, CollectionImport,
     put_in_collection, read_collections, rename_collection, set_collection_cover, Beside, Collection, NotMade, COLLECTIONS_DIR, COLLECTIONS_MAX, COLLECTION_BYTES_MAX,
     COLLECTION_LETTERS, COLLECTION_LINES_MAX, OLD_FINISHED,
 };

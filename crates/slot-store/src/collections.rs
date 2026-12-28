@@ -32,6 +32,101 @@ pub struct Collection {
     pub cover: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub enum CollectionImport {
+    #[default]
+    Same,
+    New { bytes: u64 },
+    Merged { games: usize, bytes: u64 },
+    Left,
+}
+
+struct Import {
+    change: CollectionImport,
+    write: Option<(PathBuf, Vec<u8>)>,
+}
+
+/// What the incoming file would add, allowing for the new collections already in the plan.
+pub fn preview_collection_import(root: &Path, name: &str, incoming: &[u8], pending: usize) -> Result<CollectionImport> {
+    Ok(plan_import(root, name, incoming, pending)?.change)
+}
+
+/// Rechecks the destination under the same lock as collection edits. `keep` copies a file that
+/// will grow, using its actual name on the card.
+pub fn import_collection(root: &Path, name: &str, incoming: &[u8], keep: impl FnOnce(&Path) -> Result<()>) -> Result<CollectionImport> {
+    let _one = hold();
+    let import = plan_import(root, name, incoming, 0)?;
+    if let Some((path, bytes)) = import.write {
+        if matches!(import.change, CollectionImport::Merged { .. }) {
+            keep(&path)?;
+        }
+        std::fs::create_dir_all(root.join(COLLECTIONS_DIR))?;
+        atomic_write(&path, &bytes)?;
+    }
+    Ok(import.change)
+}
+
+fn plan_import(root: &Path, name: &str, incoming: &[u8], pending: usize) -> Result<Import> {
+    let no_write = |change| Import { change, write: None };
+    let split = |b: &[u8]| b.split_inclusive(|c| *c == b'\n').map(<[u8]>::to_vec).collect::<Vec<_>>();
+    if !collection_name_ok(name) || incoming.len() > COLLECTION_BYTES_MAX {
+        return Ok(no_write(CollectionImport::Left));
+    }
+    let new_lines = split(incoming);
+    if new_lines.len() > COLLECTION_LINES_MAX {
+        return Ok(no_write(CollectionImport::Left));
+    }
+    let dir = root.join(COLLECTIONS_DIR);
+    match std::fs::symlink_metadata(&dir) {
+        Ok(meta) if !meta.is_dir() => return Ok(no_write(CollectionImport::Left)),
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let have = files(root);
+    let key = name.to_lowercase();
+    let Some((_, path)) = have.iter().find(|(there, _)| there.to_lowercase() == key) else {
+        let path = dir.join(format!("{name}.txt"));
+        // An existing short-name alias or special file may have no entry under this name.
+        match std::fs::symlink_metadata(&path) {
+            Ok(_) => return Ok(no_write(CollectionImport::Left)),
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        return Ok(if have.len().saturating_add(pending) >= COLLECTIONS_MAX {
+            no_write(CollectionImport::Left)
+        } else {
+            Import { change: CollectionImport::New { bytes: incoming.len() as u64 }, write: Some((path, incoming.to_vec())) }
+        });
+    };
+    let mut bytes = match list_bytes_within(path, COLLECTION_BYTES_MAX as u64) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return Ok(no_write(CollectionImport::Left)),
+        Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::InvalidData) => return Ok(no_write(CollectionImport::Left)),
+        Err(e) => return Err(e),
+    };
+    let old_len = bytes.len();
+    let old = split(&bytes);
+    let game_key = |game: &Recent| (game.platform, game.stem.to_lowercase());
+    let mut seen: HashSet<_> = games(&old).iter().map(game_key).collect();
+    let added: Vec<_> = games(&new_lines).into_iter().filter(|game| seen.insert(game_key(game))).collect();
+    if added.is_empty() {
+        return Ok(no_write(CollectionImport::Same));
+    }
+    if !bytes.is_empty() && !bytes.ends_with(b"\n") && bytes != BOM {
+        bytes.push(b'\n');
+    }
+    for game in &added {
+        bytes.extend(line(game.platform, &game.stem, b"\n"));
+    }
+    if bounded(old.len() + added.len(), bytes.len()).is_err() {
+        return Ok(no_write(CollectionImport::Left));
+    }
+    Ok(Import {
+        change: CollectionImport::Merged { games: added.len(), bytes: (old_len + bytes.len()) as u64 },
+        write: Some((path.clone(), bytes)),
+    })
+}
+
 /// Why a collection was not made.
 #[derive(Debug)]
 pub enum NotMade {

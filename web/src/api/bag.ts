@@ -33,6 +33,10 @@ export interface BagChanges {
   played?: boolean
   /** Games that get their status from the bag. A console from before does not say. */
   statuses_added?: number
+  collections_new?: number
+  collections_merged?: number
+  collection_games_added?: number
+  collections_left?: number
   settings_replaced: number
   /** Files of the bag this console does not know. */
   ignored: number

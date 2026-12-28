@@ -12,7 +12,7 @@ use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 use super::check::{check, Checked, FORMAT, MANIFEST, MAX_ARCHIVE};
-use super::contents::{entries, BagFile, STATE};
+use super::contents::{collection_bytes, collection_name, entries, BagFile, STATE};
 use super::unpack::{keep_card_keys, READ};
 use super::{go_on, room_for, Fault, DIR};
 use crate::server::Measure;
@@ -127,6 +127,10 @@ fn write(
             continue;
         }
         let unread = |e: io::Error| Fault::unread(&file.name, &e);
+        if collection_name(&file.name).is_some() {
+            zip.write_all(&collection_bytes(root, &file.name).map_err(unread)?)?;
+            continue;
+        }
         // Its size when it was listed: more would be another file.
         let mut from = File::open(root.join(&file.name))
             .map_err(unread)?

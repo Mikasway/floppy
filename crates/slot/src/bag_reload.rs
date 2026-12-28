@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use slot_store::{
-    known_slot_state, read_carousel, read_controls, read_shortcuts, read_slot_state, CarouselKeys,
-    Controls, GameStatuses, ShortcutKeys, SlotState, Visibility,
+    known_slot_state, read_carousel, read_collections, read_controls, read_shortcuts, read_slot_state, CarouselKeys,
+    Collection, Controls, GameStatuses, ShortcutKeys, SlotState, Visibility,
 };
 
 use crate::auto_collections::AutoCollections;
@@ -17,6 +17,7 @@ use crate::server::{applied, clear_applied, keep_card_keys};
 pub(crate) struct Memory<'a> {
     pub state: &'a mut SlotState,
     pub statuses: &'a mut GameStatuses,
+    pub collections: &'a mut Vec<Collection>,
     pub visibility: &'a mut Visibility,
     pub auto: &'a mut AutoCollections,
     pub controls: &'a mut Controls,
@@ -48,6 +49,7 @@ pub(crate) fn read_again(root: &Path, memory: Memory) -> bool {
     memory.state.unread = lists.unread;
     memory.state.known = lists.known;
     *memory.statuses = GameStatuses::read(root);
+    *memory.collections = read_collections(root);
     *memory.visibility = Visibility::load(root);
     memory.auto.read_ticks(root, &memory.state.finished);
     *memory.controls = read_controls(root);
@@ -141,12 +143,16 @@ mod tests {
         other_carousel.set(slot_store::CarouselAction::Favorite, None);
         slot_store::write_carousel(root, &other_carousel).unwrap();
 
+        std::fs::create_dir_all(root.join("Collections")).unwrap();
+        std::fs::write(root.join("Collections/Mix.txt"), b"gba/Alpha\n").unwrap();
+        let mut collections = Vec::new();
         let mut again = |state: &mut SlotState| {
             let changed = read_again(
                 root,
                 Memory {
                     state,
                     statuses: &mut statuses,
+                    collections: &mut collections,
                     visibility: &mut visibility,
                     auto: &mut auto,
                     controls: &mut controls,
@@ -188,5 +194,6 @@ mod tests {
         assert_eq!(shortcuts, other_shortcuts);
         assert_eq!(carousel, other_carousel);
         assert!(screens.get(&cart).shader.is_some());
+        assert_eq!(collections.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Mix"]);
     }
 }

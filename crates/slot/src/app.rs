@@ -15623,6 +15623,7 @@ impl App {
             let memory = crate::bag_reload::Memory {
                 state: &mut self.state,
                 statuses: &mut self.statuses,
+                collections: &mut self.collections,
                 visibility: &mut self.visibility,
                 auto: &mut self.auto,
                 controls: &mut self.controls,
