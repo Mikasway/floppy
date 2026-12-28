@@ -48,6 +48,9 @@ msgstr "Texte agrandi"
 msgid "High Contrast"
 msgstr "Contraste renforcé"
 
+msgid "Reduced Motion"
+msgstr "Animations réduites"
+
 msgid "Cartridges"
 msgstr "Cartouches"
 

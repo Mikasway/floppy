@@ -53,6 +53,7 @@
 - Read a game's imported description from the console menu, on the shelf or in game. It uses the guide reader and starts with wrapped lines.
 
 - Accessibility offers High Contrast for the settings menu. It puts a solid black background behind the words, including when settings are open over a game.
+- Accessibility offers Reduced Motion. Cartridges move directly to the chosen game, shelf titles change without fading, and the in-game menu footer appears without sliding.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

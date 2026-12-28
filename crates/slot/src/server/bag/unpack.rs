@@ -617,6 +617,7 @@ pub(crate) fn keep_card_keys(state: &mut SlotState, card: &SlotState) {
     state.shelf_views = card.shelf_views.clone();
     state.large_text = card.large_text;
     state.high_contrast = card.high_contrast;
+    state.reduced_motion = card.reduced_motion;
     // Pictures already given to this card.
     state.wallpapers_given = card.wallpapers_given;
     state.pixel_wallpapers_given = card.pixel_wallpapers_given;

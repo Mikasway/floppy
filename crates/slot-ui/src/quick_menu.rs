@@ -203,6 +203,7 @@ pub enum QuickRow {
     Accessibility,
     LargeText,
     HighContrast,
+    ReducedMotion,
     KeptCopies,
     /// [`QuickRow::Notes`] of the game in front, on the shelf.
     GameNotes,
@@ -217,7 +218,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 194 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 195 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -407,6 +408,7 @@ impl QuickRow {
         QuickRow::Accessibility,
         QuickRow::LargeText,
         QuickRow::HighContrast,
+        QuickRow::ReducedMotion,
         QuickRow::KeptCopies,
         QuickRow::GameNotes,
         QuickRow::Booklet,
@@ -443,7 +445,11 @@ impl QuickRow {
         QuickRow::KidShelf,
     ];
 
-    pub const ACCESSIBILITY: [QuickRow; 2] = [QuickRow::LargeText, QuickRow::HighContrast];
+    pub const ACCESSIBILITY: [QuickRow; 3] = [
+        QuickRow::LargeText,
+        QuickRow::HighContrast,
+        QuickRow::ReducedMotion,
+    ];
 
     pub const SYSTEM: [QuickRow; 15] = [
         QuickRow::Wifi,
@@ -797,7 +803,7 @@ impl QuickRow {
             | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
-            QuickRow::LargeText | QuickRow::HighContrast => &QuickRow::ACCESSIBILITY,
+            QuickRow::LargeText | QuickRow::HighContrast | QuickRow::ReducedMotion => &QuickRow::ACCESSIBILITY,
             QuickRow::Wifi
             | QuickRow::DateTime
             | QuickRow::LidOff
@@ -1017,6 +1023,7 @@ impl QuickRow {
             QuickRow::Accessibility => "Accessibility",
             QuickRow::LargeText => "Larger Text",
             QuickRow::HighContrast => "High Contrast",
+            QuickRow::ReducedMotion => "Reduced Motion",
             QuickRow::WallpaperTint => "Wallpaper Tint",
             QuickRow::Resume => "Resume",
             QuickRow::Disc => "Disc",
