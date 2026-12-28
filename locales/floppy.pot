@@ -45,6 +45,9 @@ msgstr ""
 msgid "Larger Text"
 msgstr ""
 
+msgid "High Contrast"
+msgstr ""
+
 msgid "Cartridges"
 msgstr ""
 

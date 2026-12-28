@@ -124,6 +124,27 @@ fn menu<'a>(
 const VALUE_GAP: f32 = 24.0;
 
 #[test]
+fn contrast_makes_the_settings_panel_opaque() {
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    for pixel in [false, true] {
+        set_pixel(pixel);
+        let faces = faces();
+        let mut m = menu(&faces, QuickRow::HighContrast, Some(QuickValue::On), None, 640.0);
+        let mut draw = Vec::new();
+        for over_game in [false, true] {
+            m.over_game = over_game;
+            m.footer_top = 428.0;
+            draw.clear();
+            m.draw_with_accessibility(true, true, &mut draw);
+            assert!(matches!(draw.first(), Some(Draw::Rect {
+                x: 0.0, y: 0.0, w: 640.0, h: 428.0, colour: [0.0, 0.0, 0.0, 1.0]
+            })));
+        }
+    }
+    set_pixel(false);
+}
+
+#[test]
 fn larger_text_enlarges_the_label_and_value_without_colliding() {
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     for pixel in [false, true] {

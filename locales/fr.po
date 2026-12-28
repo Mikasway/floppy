@@ -45,6 +45,9 @@ msgstr "Accessibilité"
 msgid "Larger Text"
 msgstr "Texte agrandi"
 
+msgid "High Contrast"
+msgstr "Contraste renforcé"
+
 msgid "Cartridges"
 msgstr "Cartouches"
 
