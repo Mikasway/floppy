@@ -416,7 +416,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - ✅ **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Make your own collections.** Mix games from several consoles, choose their order and a cover.<br>*Already there:* you can create a collection, add games from several systems, change their order, and rename or delete the collection. *Still to do:* choose a cover and manage collections in the moving bag and on the web page.
+- 🔨 **Make your own collections.** Mix games from several consoles, choose their order and a cover.<br>*Already there:* you can create, rename, and delete collections, reorder their games, and display a full cover image on their shelves. *Still to do:* manage collections in the moving bag and on the web page.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
 - 📝 **Your year in games.** The games you played, the series you finished and your time per console. You can turn it off.
 
