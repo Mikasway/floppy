@@ -2,6 +2,7 @@
 //! the one that plays. The app asks and draws, [`deck::Deck`] makes the sound.
 
 pub mod deck;
+pub mod decode;
 pub mod faces;
 pub mod levels;
 pub mod library;
@@ -9,7 +10,9 @@ pub mod playlist;
 mod on_wall;
 mod scene;
 mod screen;
+pub mod source;
 pub mod stream;
+pub mod tags;
 pub mod wav;
 
 use std::path::{Path, PathBuf};
@@ -144,6 +147,12 @@ impl Music {
     /// The track in the player: its file, and how far it is.
     pub fn track(&self) -> Option<(&slot_store::music::Track, u64)> {
         self.loaded.as_ref().map(|l| (l.list.track(), l.ms))
+    }
+
+    /// Its title, that in its file once it is read.
+    pub fn track_title(&self) -> Option<String> {
+        let list = &self.loaded.as_ref()?.list;
+        Some(self.library.title(&list.album, list.at()))
     }
 
     /// How long it is, once its file has said so.
@@ -297,10 +306,10 @@ impl Music {
             }
         }
         if let (true, View::List, Some(album)) = (seen, self.view, self.here().cloned()) {
-            self.library.want_lengths(&album);
+            self.library.want_lengths(&album, self.loaded.as_ref().map(|l| &*l.list.album));
         }
         if let (true, View::Player, Some(loaded)) = (seen, self.view, &self.loaded) {
-            self.library.want_lengths(&loaded.list.album);
+            self.library.want_lengths(&loaded.list.album, None);
         }
         let title = self.loaded.as_ref().map(|l| &l.list.track().path);
         if title != self.titled.as_ref() {

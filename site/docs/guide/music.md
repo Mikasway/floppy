@@ -5,17 +5,19 @@ slot plays the music on your card. Put your albums in a `Music` folder at the ro
 ```text
 Music/
 ├── Album/
-│   ├── 01 First Track.wav
-│   └── 02 Second Track.wav
+│   ├── 01 First Track.mp3
+│   └── 02 Second Track.mp3
 └── Artist/
     └── Another Album/
-        └── 01 Track.wav
+        └── 01 Track.mp3
 ```
 
 You can copy them on a computer, or with [the web page](storage.md). Files left directly in `Music/` are gathered under Loose Tracks.
 
+slot plays `.mp3`, `.flac`, `.ogg` (Vorbis), `.m4a` (AAC-LC) and `.wav` files. The title written in the file is shown when there is one, the name of the file otherwise, and so is the artist when the album has no artist folder. Covers are not shown.
+
 !!! note
-    Only `.wav` files play for now. `.mp3`, `.flac`, `.ogg` and `.m4a` files are listed, and say they can't be read.
+    Opus, WMA, lossless `.m4a` (ALAC) and files protected against copying are not played. A listed file that can't be read says so, and the next one follows.
 
 ## The Music shelf
 
