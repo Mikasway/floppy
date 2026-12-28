@@ -18,7 +18,7 @@ impl App {
             let named = |label| TickRow { label: slot_ui::i18n::tr(label).into_owned(), count: None, on: None };
             let at = list.at(self.collections.len());
             if list.picking_cover() {
-                let files = self.wallpaper_files();
+                let files = self.collection_cover_files();
                 let selected = list.cover_at(files.len()).unwrap_or_default();
                 let cover = self.collections.iter().find(|c| Some(c.name.as_str()) == list.about())
                     .and_then(|c| c.cover.as_deref());
@@ -70,7 +70,7 @@ impl App {
     pub(super) fn collections_input(&mut self, action: Action) {
         let made = self.collections.len();
         let files = if self.collection_list.as_ref().is_some_and(CollectionList::picking_cover) {
-            self.wallpaper_files()
+            self.collection_cover_files()
         } else {
             Vec::new()
         };
@@ -92,7 +92,7 @@ impl App {
             Asked::Delete(name) => self.delete_collection(&name),
             Asked::OpenCover(name) => {
                 let at = self.collections.iter().find(|c| c.name == name).and_then(|c| c.cover.as_deref())
-                    .and_then(|cover| self.wallpaper_files().iter().position(|file| file.eq_ignore_ascii_case(cover)))
+                    .and_then(|cover| self.collection_cover_files().iter().position(|file| file.eq_ignore_ascii_case(cover)))
                     .map_or(0, |i| i + 1);
                 if let Some(list) = &mut self.collection_list {
                     list.set_cover_picker(Some(at));

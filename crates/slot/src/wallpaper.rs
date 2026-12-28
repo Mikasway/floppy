@@ -76,7 +76,10 @@ impl WallpaperLoader {
     }
 
     pub fn request_cover(&self, root: &Path, name: &str, size: (u32, u32)) {
-        if !name.contains(['/', '\\']) && Path::new(name).file_name().is_some_and(|file| file == name) {
+        let file_name = name.strip_prefix("Collections/").unwrap_or(name);
+        if !file_name.contains(['/', '\\'])
+            && Path::new(file_name).file_name().is_some_and(|file| file == file_name)
+        {
             self.request_image(root, name, size, true);
         }
     }

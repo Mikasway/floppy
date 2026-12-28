@@ -271,7 +271,10 @@ fn cover_demo(lang: Lang, pixel: bool, panel: (u32, u32)) {
     std::fs::write(root.join(format!("Collections/{name}.txt")), "gba/Golden Sun\ngba/Metroid Fusion\ngba/Pokemon Emerald\n").unwrap();
     std::fs::create_dir_all(root.join("Wallpapers")).unwrap();
     let file = "Vallée au crépuscule.png";
-    let path = root.join("Wallpapers").join(file);
+    // Gamebit puts uploaded covers in Wallpapers/Collections. Keep the top-level case too.
+    let folder = if pixel { "Wallpapers/Collections" } else { "Wallpapers" };
+    std::fs::create_dir_all(root.join(folder)).unwrap();
+    let path = root.join(folder).join(file);
     let (w, h) = (128, 256);
     let mut art = Vec::new();
     for y in 0i32..h {
@@ -330,9 +333,10 @@ fn cover_demo(lang: Lang, pixel: bool, panel: (u32, u32)) {
         if app.shelf_key() == format!("collection/{name}") { break; }
         common::through(&mut app, Btn::R1);
     }
-    assert_eq!(app.collection_cover_here().as_deref(), Some(file));
+    let relative = if pixel { format!("Collections/{file}") } else { file.into() };
+    assert_eq!(app.collection_cover_here().as_deref(), Some(relative.as_str()));
     let loader = WallpaperLoader::spawn();
-    loader.request_cover(root, file, size);
+    loader.request_cover(root, &relative, size);
     let start = std::time::Instant::now();
     let cover = loop {
         if let Some(cover) = loader.take() { break cover; }
