@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 28 décembre 2026**
 
-✅ **20 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **46 à venir**
+✅ **21 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **45 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -413,7 +413,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 6 · 🔨 1 · 📝 4</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 7 · 🔨 1 · 📝 3</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
@@ -421,10 +421,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture. Les collections voyagent dans le sac et se gèrent dans Gamebit.
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - ✅ **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
+- ✅ **Fluidifier le défilement rapide sur PS1.** Maintiens Gauche ou Droite pour parcourir l’étagère. Floppy charge les jaquettes sans attendre pour afficher la prochaine image. Vérifié sur PS1, GBA et PSP.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
 - 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 - 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
-- 📝 **Fluidifier le défilement rapide sur PS1.** Réduire les saccades sur l’étagère PlayStation quand tu maintiens Gauche ou Droite. Mesurer notamment le coût des images.
 - 📝 **Donner un fond thématique à chaque collection prédéfinie.** Pour Final Fantasy, par exemple, partir sur un paysage de fantasy en pixel art 8 bits.
 
 </details>
