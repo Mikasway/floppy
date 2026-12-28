@@ -22,6 +22,7 @@ pub(crate) mod space;
 mod states;
 mod systems;
 mod transfer;
+mod year_review;
 
 pub use carts::render_once;
 pub use files::{move_path, rename_via_temp};
@@ -68,6 +69,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("collections") => collections::serve(root, req, measure),
         Some("games") => games::games(root, req, measure),
         Some("bag") => bag::bag(root, req, measure),
+        Some("year-review") => year_review::serve(root, &req),
         Some("diagnostic") => diagnostic::download(root, &req, measure),
         Some(name) if files::folder(name).is_some() => files::resource(root, req, measure),
         _ => Reply::error(404, "not found"),

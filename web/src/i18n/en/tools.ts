@@ -1,4 +1,17 @@
 export default {
+  yearReview: {
+    title: "Year in review",
+    unread: "The play log could not be read.",
+    year: "Year",
+    launches: "Games launched",
+    lastOnly: "Each game appears in the year of its last recorded launch.",
+    empty: "No launches with a usable date for this year.",
+    omitted: "Some launches have missing or invalid dates and were left out.",
+    playTime: "Time by console and most-played games",
+    playTimeNote: "The journal stores lifetime play time. It cannot show how much of that time belongs to this year.",
+    finished: "Finished games",
+    finishedNote: "The console keeps finished marks without a completion date.",
+  },
   sdCard: 'SD Card',
   fileManager: 'File Manager',
   loadingVolumes: 'Loading volumes...',

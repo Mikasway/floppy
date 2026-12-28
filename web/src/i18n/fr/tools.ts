@@ -1,4 +1,17 @@
 export default {
+  yearReview: {
+    title: "Le bilan de l’année",
+    unread: "Impossible de lire le journal de jeu.",
+    year: "Année",
+    launches: "Jeux lancés",
+    lastOnly: "Chaque jeu apparaît dans l’année de son dernier lancement enregistré.",
+    empty: "Aucun lancement avec une date exploitable pour cette année.",
+    omitted: "Certains lancements ont été écartés car leur date est manquante ou invalide.",
+    playTime: "Temps par console et jeux les plus joués",
+    playTimeNote: "Le journal cumule le temps de jeu. Il ne permet pas de savoir combien de temps a été joué cette année.",
+    finished: "Jeux terminés",
+    finishedNote: "La console enregistre les marques de fin sans date.",
+  },
   sdCard: 'Carte SD',
   fileManager: 'Fichiers',
   loadingVolumes: 'Chargement des cartes...',
