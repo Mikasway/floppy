@@ -14,6 +14,10 @@ use crate::{Core, NeoGeoBios, NeoGeoBioses, Platform};
 /// The card's BIOS folder, the cores' system directory.
 pub const BIOS_DIR: &str = "BIOS";
 
+#[path = "bios_requirements.rs"]
+mod bios_requirements;
+pub use bios_requirements::{bios_inventory, BiosRequirement};
+
 /// A .cue or an .m3u is a few lines: anything past this is not read.
 const MAX_SHEET_BYTES: u64 = 256 * 1024;
 /// A disc has at most 99 tracks; a playlist, a handful of discs.
@@ -242,27 +246,10 @@ fn bios(
     found: &mut Found,
 ) {
     let system = root.join(BIOS_DIR);
-    let (any_of, places, folder): (&'static [&'static str], Vec<PathBuf>, PathBuf) =
-        match (platform, core) {
-            (Platform::NeoGeo, Core::Geolith) => (
-                &["neogeo.zip", "aes.zip"],
-                vec![system.join("neogeo.zip"), system.join("aes.zip")],
-                system.clone(),
-            ),
-            (Platform::NeoGeo, Core::Fbneo) => {
-                let fbneo = system.join("fbneo");
-                let places = [rom.parent(), Some(&fbneo), Some(&system)]
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|dir| [dir.join("neogeo.zip"), dir.join("neogeo.7z")])
-                    .collect();
-                (&["neogeo.zip"], places, fbneo)
-            }
-            (Platform::Nes, Core::Fceumm | Core::Nestopia) if ext(rom) == "fds" => {
-                (&["disksys.rom"], vec![system.join("disksys.rom")], system.clone())
-            }
-            _ => return,
-        };
+    let Some(rule) = bios_requirements::rule(root, rom.parent(), &ext(rom), platform, core) else {
+        return;
+    };
+    let bios_requirements::Rule { any_of, places, folder, .. } = rule;
     let mut empty = None;
     for place in &places {
         match card.look(place) {

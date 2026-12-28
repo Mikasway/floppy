@@ -1,4 +1,17 @@
 export default {
+  readableFormats: {
+    title: "What your console can read",
+    dsNote: "Nintendo DS is available on builds that include it.",
+    failed: "Could not read the supported formats.",
+    extensions: "Accepted file extensions",
+    zip: "A cartridge file can also be stored in a .zip archive.",
+    noBios: "No required BIOS.",
+    fds: "BIOS for Famicom Disk System (.fds)",
+    geolith: "BIOS for Geolith",
+    fbneo: "BIOS for FinalBurn Neo when a Neo Geo set needs an external BIOS",
+    present: "Present on the card",
+    missing: "Missing on the card. Place one of these files in {folder}: {files}.",
+  },
   sdCard: 'SD Card',
   fileManager: 'File Manager',
   loadingVolumes: 'Loading volumes...',
