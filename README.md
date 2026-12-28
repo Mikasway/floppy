@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 28 December 2026**
 
-✅ **17 done**, in the next version · 🔨 **13 in progress** · 📝 **46 to come**
+✅ **19 done**, in the next version · 🔨 **12 in progress** · 📝 **45 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -408,27 +408,27 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The shelf and your games</b> · ✅ 4 · 🔨 3 · 📝 2</summary>
+<summary><b>The shelf and your games</b> · ✅ 5 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
 - ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
+- ✅ **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
 - 🔨 **Make your own collections.** Mix games from several consoles, choose their order and a cover.<br>*Already there:* you can create a collection, add games from several systems, change their order, and rename or delete the collection. *Still to do:* choose a cover and manage collections in the moving bag and on the web page.
-- 🔨 **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.<br>*Already there:* the Shelf View setting lets you choose cartridges or a list for each game shelf. *Still to do:* add the grid view.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
 - 📝 **Your year in games.** The games you played, the series you finished and your time per console. You can turn it off.
 
 </details>
 
 <details open>
-<summary><b>Between consoles, computer and phone</b> · ✅ 2 · 🔨 2 · 📝 2</summary>
+<summary><b>Between consoles, computer and phone</b> · ✅ 3 · 🔨 1 · 📝 2</summary>
 
 - ✅ **Your progress on your RomM server.** Games come from your server, and your saves are kept there: they leave after you play and come back on your other consoles.
 - ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
+- ✅ **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
 - 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites and finished games. *Still to do:* notes, statuses and collections.
-- 🔨 **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.<br>*Already there:* on the web page, choose the folder you prepared for another frontend, see what each game would get, and the games with no picture or no description receive theirs; nothing already on the console changes; a game’s page shows its description. *Still to do:* read the description on the console.
 - 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
 - 📝 **Manage your games from your phone.** Rate, sort and move several games at once from the web page.
 
@@ -477,10 +477,10 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Picture, sound and comfort</b> · 🔨 1 · 📝 8</summary>
+<summary><b>Picture, sound and comfort</b> · 🔨 2 · 📝 7</summary>
 
+- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* settings text can be enlarged in normal and pixel styles. *Still to do:* extend large text to other screens, increase contrast, and reduce animations.
 - 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); for now only .wav files play. *Still to do:* formats other than .wav, and music with the lid closed.
-- 📝 **Easier to read.** Large text, stronger contrast and fewer animations.
 - 📝 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - 📝 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.
 - 📝 **Your themes and frames.** Drop in your own colors and frames from the web page.
