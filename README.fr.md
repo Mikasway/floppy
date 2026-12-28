@@ -395,9 +395,9 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 3.0.4 : ça arrivera avec la prochaine. Il n’y a pas de dates ici, et la liste peut changer en route.
 
 <!-- roadmap:start -->
-**Mise à jour : 28 décembre 2026**
+**Mise à jour : 29 décembre 2026**
 
-✅ **21 faits**, dans la prochaine version · 🔨 **12 en cours** · 📝 **45 à venir**
+✅ **22 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **43 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -413,7 +413,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 7 · 🔨 1 · 📝 3</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 7 · 🔨 2 · 📝 2</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
@@ -423,8 +423,8 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
 - ✅ **Fluidifier le défilement rapide sur PS1.** Maintiens Gauche ou Droite pour parcourir l’étagère. Floppy charge les jaquettes sans attendre pour afficher la prochaine image. Vérifié sur PS1, GBA et PSP.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
+- 🔨 **Le bilan de l’année.** Les jeux lancés dans l’année, ceux que tu as terminés et ton temps par console. Tu peux le désactiver.<br>*Déjà là :* la page web montre les jeux lancés, année par année. *Reste :* le temps par console et les jeux terminés dans l’année, et l’option pour le désactiver.
 - 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
-- 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
 - 📝 **Donner un fond thématique à chaque collection prédéfinie.** Pour Final Fantasy, par exemple, partir sur un paysage de fantasy en pixel art 8 bits.
 
 </details>
@@ -471,11 +471,11 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Nouvelles consoles et nouveaux jeux</b> · 🔨 2 · 📝 5</summary>
+<summary><b>Nouvelles consoles et nouveaux jeux</b> · ✅ 1 · 🔨 2 · 📝 4</summary>
 
+- ✅ **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
 - 🔨 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.<br>*Déjà là :* Nodosumi v1.4.0 a démarré un disque de test original et Floppy a récupéré sa mire en 640 × 480 sur RG34XX SP. *Reste :* lancer depuis l’étagère et vérifier les jeux, les commandes, les sauvegardes VMU et la fluidité.
-- 📝 **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
 - 📝 **D’autres consoles légères.** Des portables et des consoles de salon des années 80 et 90, et l’arcade, chacune avec son propre support.
 - 📝 **Tout ce qui tourne bien sur la puce H700.** Une console entre sur l’étagère si l’image, le son et la batterie suivent sur la RG34XX SP.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
