@@ -484,7 +484,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <details open>
 <summary><b>Image, son et confort</b> · 🔨 2 · 📝 7</summary>
 
-- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi et fond opaque dans les réglages. L’option Animations réduites place les cartouches directement, coupe le fondu des titres et le glissement du pied du menu en jeu. *Reste :* étendre ces options aux autres écrans et transitions, puis les essayer sur console.
+- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi et fond opaque dans les réglages. L’option Animations réduites stabilise les cartouches, les titres de la liste, le pied du menu en jeu, les messages et l’alarme de sauvegarde. *Reste :* étendre ces options aux autres écrans et transitions, puis les essayer sur console.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; pour l’instant seuls les fichiers .wav jouent. *Reste :* d’autres formats que le .wav, et la musique capot fermé.
 - 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - 📝 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.
