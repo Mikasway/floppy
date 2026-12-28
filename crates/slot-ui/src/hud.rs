@@ -175,6 +175,7 @@ pub struct Hud {
     pub value: u8,
     pub shown_at: Option<Millis>,
     held: bool,
+    reduced_motion: bool,
     muted: bool,
     headphones: bool,
     ff: FfState,
@@ -196,6 +197,10 @@ pub struct Hud {
 impl Hud {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_reduced_motion(&mut self, enabled: bool) {
+        self.reduced_motion = enabled;
     }
 
     pub fn set_icons(&mut self, icons: Vec<TexId>) {
@@ -261,7 +266,7 @@ impl Hud {
 
     fn notice_alpha(&self, now: Millis) -> f32 {
         self.notice
-            .map_or(0.0, |shown| fade_over(shown, now, crate::NOTICE_HOLD_MS))
+            .map_or(0.0, |shown| self.fade_over(shown, now, crate::NOTICE_HOLD_MS))
     }
 
     pub fn alarm_toast(&self) -> Option<Toast> {
@@ -521,14 +526,15 @@ impl Hud {
     fn draw_alarm(&self, canvas: Canvas, age: Millis, out: &mut Vec<Draw>) {
         let alarm = self.alarm_toast.unwrap_or(Toast::CardUnwritable);
         let (x, y, w, h) = alarm_rect(canvas, alarm, self.alarm_file);
+        let colour = if self.reduced_motion { ALARM_BRIGHT } else { pulse(age) };
         match pixel() {
-            true => draw_message_frame(band_frame(canvas, w), Some(solid(pulse(age))), 1.0, out),
+            true => draw_message_frame(band_frame(canvas, w), Some(solid(colour)), 1.0, out),
             false => out.push(Draw::Rect {
                 x: 0.0,
                 y: (canvas.h - ALARM_BAND_H) / 2.0,
                 w: canvas.w,
                 h: ALARM_BAND_H,
-                colour: pulse(age),
+                colour,
             }),
         }
         let Some(tex) = self.toasts.get(alarm.index()).copied() else {
@@ -596,14 +602,25 @@ impl Hud {
         if self.held {
             return 1.0;
         }
-        fade(shown, now)
+        self.fade_over(shown, now, HUD_MS)
     }
 
     fn toast_alpha(&self, now: Millis) -> f32 {
         match self.said {
-            Some((toast, shown)) => fade_over(shown, now, toast.hold_ms()),
+            Some((toast, shown)) => self.fade_over(shown, now, toast.hold_ms()),
             None => 0.0,
         }
+    }
+
+    fn fade_over(&self, shown: Millis, now: Millis, hold: Millis) -> f32 {
+        let age = now.saturating_sub(shown);
+        if age >= hold {
+            return 0.0;
+        }
+        if self.reduced_motion {
+            return 1.0;
+        }
+        ((hold - age) as f32 / FADE_MS as f32).min(1.0)
     }
 }
 
@@ -611,18 +628,6 @@ impl Hud {
 fn band_frame(canvas: Canvas, w: f32) -> (f32, f32, f32, f32) {
     let w = w + 2.0 * (FRAME_SIDE - FRAME_BORDER);
     (canvas.centred(w), (canvas.h - ALARM_BAND_H) / 2.0, w, ALARM_BAND_H)
-}
-
-fn fade(shown: Millis, now: Millis) -> f32 {
-    fade_over(shown, now, HUD_MS)
-}
-
-fn fade_over(shown: Millis, now: Millis, hold: Millis) -> f32 {
-    let age = now.saturating_sub(shown);
-    if age >= hold {
-        return 0.0;
-    }
-    ((hold - age) as f32 / FADE_MS as f32).min(1.0)
 }
 
 fn pulse(age: Millis) -> [f32; 4] {

@@ -247,6 +247,27 @@ fn hushing_drops_the_toast_but_keeps_the_alarm() {
 }
 
 #[test]
+fn reduced_motion_keeps_a_message_opaque_until_its_usual_deadline() {
+    let toast = slot_ui::Toast::StateSaved;
+    let first = 100;
+    let end = first + toast.hold_ms();
+    let mut hud = Hud::new();
+    hud.set_toasts(vec![TexId::from_raw(300); slot_ui::Toast::all().len()]);
+    hud.toast(toast, first);
+    let draw = |hud: &Hud, now| {
+        let mut out = Vec::new();
+        hud.draw_message(Canvas::FRAMED, now, &mut out);
+        out
+    };
+    assert_ne!(draw(&hud, first), draw(&hud, end - 1));
+    hud.set_reduced_motion(true);
+    let shown = draw(&hud, first);
+    assert!(!shown.is_empty());
+    assert_eq!(shown, draw(&hud, end - 1));
+    assert!(draw(&hud, end).is_empty());
+}
+
+#[test]
 fn the_sunlight_bar_has_its_own_icon_and_fills_to_ten() {
     assert_eq!(HudKind::Sunlight.icon(0, false, false), Icon::Sunlight);
     assert_ne!(Icon::Sunlight.glyph(), Icon::Brightness.glyph());
