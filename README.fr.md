@@ -421,7 +421,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - ✅ **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 🔨 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.<br>*Déjà là :* tu peux créer, renommer et supprimer tes collections, réordonner leurs jeux et afficher une couverture entière sur leur étagère. *Reste :* gérer les collections dans le sac de déménagement et sur la page web.
+- 🔨 **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture.<br>*Déjà là :* tu peux créer, renommer et supprimer tes collections, réordonner leurs jeux et afficher une couverture entière sur leur étagère. Le sac de déménagement emporte les collections. *Reste :* gérer les collections sur la page web.
 - 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 - 📝 **Le bilan de l’année.** Tes jeux lancés, tes séries terminées et ton temps par console. Tu peux le désactiver.
 
