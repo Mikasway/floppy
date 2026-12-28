@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 28 December 2026**
 
-✅ **17 done**, in the next version · 🔨 **13 in progress** · 📝 **45 to come**
+✅ **17 done**, in the next version · 🔨 **13 in progress** · 📝 **46 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -464,7 +464,7 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>New consoles and new games</b> · 🔨 1 · 📝 5</summary>
+<summary><b>New consoles and new games</b> · 🔨 1 · 📝 6</summary>
 
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
 - 📝 **Know what your console can play.** Accepted formats and the files to add, console by console.
@@ -472,6 +472,7 @@ it will come with the next one. There are no dates here, and the list can change
 - 📝 **Everything that runs well on the H700 chip.** A console joins the shelf if picture, sound and battery hold up on the RG34XX SP.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
 - 📝 **An arcade cabinet.** Arcade games live on a small cabinet.
+- 📝 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.
 
 </details>
 
@@ -834,6 +835,7 @@ Floppy brings together the work of a lot of people:
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
   [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (built for the H700, with the patch in
   `cores/ppsspp`).
+- **[Nodosumi](https://github.com/cloudwithax/nodosumi)** (cloudwithax): libretro core selected for planned Dreamcast support on H700.
 - Pictures: the [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos of cartridges, discs
   and UMDs) and [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails) (box art
   and title screens). The console downloads the photos, and they remain the property of their authors.

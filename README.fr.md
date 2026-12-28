@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 28 décembre 2026**
 
-✅ **17 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **45 à venir**
+✅ **17 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **46 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -469,7 +469,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Nouvelles consoles et nouveaux jeux</b> · 🔨 1 · 📝 5</summary>
+<summary><b>Nouvelles consoles et nouveaux jeux</b> · 🔨 1 · 📝 6</summary>
 
 - 🔨 **Jeux PC et jeux indépendants.** Des jeux portés sur la console, avec retour à l’étagère quand tu les quittes.<br>*Déjà là :* l’étagère PortMaster et un premier jeu. *Reste :* d’autres jeux, les jeux d’aventure et les petites consoles imaginaires.
 - 📝 **Savoir ce que ta console peut lire.** Les formats acceptés et les fichiers à ajouter, console par console.
@@ -477,6 +477,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 📝 **Tout ce qui tourne bien sur la puce H700.** Une console entre sur l’étagère si l’image, le son et la batterie suivent sur la RG34XX SP.
 - 📝 **Mesurer les consoles 3D.** Essayer les consoles 3D de la fin des années 90, et ne garder que les jeux qui tournent bien.
 - 📝 **Une borne d’arcade.** Les jeux d’arcade se rangent sur une petite borne.
+- 📝 **Ajouter la Dreamcast sur H700.** Intégrer le cœur libretro Nodosumi, lancer les jeux depuis l’étagère et valider sur RG34XX SP les commandes, les sauvegardes et les performances.
 
 </details>
 
@@ -850,6 +851,7 @@ Floppy réunit le travail de beaucoup de monde :
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
   [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec le correctif de
   `cores/ppsspp`).
+- **[Nodosumi](https://github.com/cloudwithax/nodosumi)** (cloudwithax) : cœur libretro retenu pour le futur support Dreamcast sur H700.
 - Images : la [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos de cartouches,
   de disques et d’UMD) et [libretro-thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)
   (jaquettes et écrans titres). Les photos sont téléchargées par la console et restent la propriété
