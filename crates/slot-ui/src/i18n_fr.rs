@@ -166,6 +166,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Filter: Crisp", "Filtre : Brut"),
     ("Filter: LCD 1x", "Filtre : LCD 1x"),
     ("Filter: LCD PSP", "Filtre : LCD PSP"),
+    ("Crystal", "Cristal"),
     ("Filter: Scanlines", "Filtre : Lignes"),
     ("Filter: Sharp", "Filtre : Net"),
     ("Filter: Smooth", "Filtre : Lisse"),
