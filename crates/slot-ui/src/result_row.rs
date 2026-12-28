@@ -63,11 +63,12 @@ fn words(layout: &text::Layout, w: u32, h: u32, ink: [u8; 3]) -> Vec<u8> {
 
 /// The two lines of the chosen row apart, for its title to scroll: too long for `room` even in
 /// smaller letters, it is whole, and wider.
-pub(crate) fn chosen_faces(title: &str, place: &str, (room, place_room): (f32, f32)) -> [UndoFace; 2] {
-    let whole = line(title, NOTE_WIDEST, TITLE_MIN_PX, TITLE_MIN_PX, Size::S2X2);
-    let title = match width(&whole) <= room {
-        true => title_line(title, room).0,
-        false => whole,
+pub(crate) fn chosen_faces(title: &str, place: &str, (room, place_room): (f32, f32), scroll: bool) -> [UndoFace; 2] {
+    let title = if scroll {
+        let whole = line(title, NOTE_WIDEST, TITLE_MIN_PX, TITLE_MIN_PX, Size::S2X2);
+        if width(&whole) > room { whole } else { title_line(title, room).0 }
+    } else {
+        title_line(title, room).0
     };
     let place = line(place, place_room, PLACE_PX, PLACE_PX, Size::S2X2);
     [(title, TITLE_H, row_ink(true)), (place, PLACE_H, PLACE_LIT)].map(|(layout, h, ink)| {

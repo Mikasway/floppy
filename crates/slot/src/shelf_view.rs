@@ -86,6 +86,10 @@ impl App {
         *self.shelf_list = faces;
     }
 
+    pub(crate) fn scroll_shelf_titles(&self) -> bool {
+        !self.state.reduced_motion
+    }
+
     pub(super) fn draw_shelf_list(&self, out: &mut Vec<Draw>) {
         slot_ui::draw_shelf_list(
             self.canvas(),
@@ -93,7 +97,7 @@ impl App {
             self.shelf(),
             self.quick_menu_faces.as_ref().map(|q| q.name_pointer),
             self.shelf_shake(),
-            self.now(),
+            self.scroll_shelf_titles().then(|| self.now()),
             out,
         );
         draw_empty_slot(self.canvas(), self.slot_faces, out);
