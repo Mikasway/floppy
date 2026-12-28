@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 28 December 2026**
 
-✅ **19 done**, in the next version · 🔨 **13 in progress** · 📝 **44 to come**
+✅ **20 done**, in the next version · 🔨 **12 in progress** · 📝 **44 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -408,15 +408,15 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The shelf and your games</b> · ✅ 5 · 🔨 2 · 📝 2</summary>
+<summary><b>The shelf and your games</b> · ✅ 6 · 🔨 1 · 📝 2</summary>
 
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
+- ✅ **Make your own collections.** Mix games from several consoles, choose their order and a cover. Collections travel in the moving bag and can be managed in Gamebit.
 - ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - ✅ **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Make your own collections.** Mix games from several consoles, choose their order and a cover.<br>*Already there:* you can create, rename, and delete collections, reorder their games, and display a full cover image on their shelves. The moving bag carries collections. *Still to do:* manage collections on the web page.
 - 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
 - 📝 **Your year in games.** The games you played, the series you finished and your time per console. You can turn it off.
 
