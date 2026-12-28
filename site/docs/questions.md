@@ -55,7 +55,7 @@ No you don't. Also, no.
 
 ### The carousel sucks with a large collection. Will a list view be added?
 
-No, and that is the whole point of the carousel! Curate your games or use a different frontend.
+It's there, and so is a grid. Pick one with `Shelf View` in the settings, shelf by shelf, see [List and grid views](guide/shelf.md#list-and-grid-views). The carousel stays the default.
 
 ### Does slot allow you to pair Bluetooth headphones?
 
