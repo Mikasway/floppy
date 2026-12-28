@@ -467,7 +467,7 @@ it will come with the next one. There are no dates here, and the list can change
 <summary><b>New consoles and new games</b> · 🔨 2 · 📝 5</summary>
 
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
-- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the test console creates an off-screen OpenGL ES 3.2 context on the Mali-G31 GPU. *Still to do:* add hardware rendering and the Nodosumi core, then verify game launch, controls, VMU saves, and in-game performance.
+- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* Nodosumi v1.4.0 booted a purpose-built test disc and Floppy captured its 640 × 480 pattern on RG34XX SP. *Still to do:* launch from the shelf and test games, controls, VMU saves, and performance.
 - 📝 **Know what your console can play.** Accepted formats and the files to add, console by console.
 - 📝 **More lightweight consoles.** Handhelds and home consoles from the 80s and 90s, and arcade, each with its own cartridge or disc.
 - 📝 **Everything that runs well on the H700 chip.** A console joins the shelf if picture, sound and battery hold up on the RG34XX SP.
