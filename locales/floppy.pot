@@ -48,6 +48,9 @@ msgstr ""
 msgid "High Contrast"
 msgstr ""
 
+msgid "Reduced Motion"
+msgstr ""
+
 msgid "Cartridges"
 msgstr ""
 

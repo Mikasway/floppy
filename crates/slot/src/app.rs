@@ -2071,6 +2071,13 @@ impl App {
                 false => 0.0,
             };
         }
+        if self.state.reduced_motion {
+            return if t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS + SLOT_NAME_OUT_MS {
+                SLOT_NAME_ALPHA
+            } else {
+                0.0
+            };
+        }
         let level = if t < SLOT_NAME_IN_MS {
             t as f32 / SLOT_NAME_IN_MS as f32
         } else if t < SLOT_NAME_IN_MS + SLOT_NAME_HOLD_MS {
@@ -3215,6 +3222,7 @@ impl App {
             }),
             QuickRow::LargeText => Some(QuickValue::flag(self.state.large_text)),
             QuickRow::HighContrast => Some(QuickValue::flag(self.state.high_contrast)),
+            QuickRow::ReducedMotion => Some(QuickValue::flag(self.state.reduced_motion)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
                 QuickValue::Show
             } else {
@@ -4906,8 +4914,8 @@ impl App {
         if (self.name_pending && self.slot_text().is_some()) || self.shelf().gliding() {
             return 0.0;
         }
-        // The pixel style changes at once: the title is there as the name goes.
-        if slot_ui::text::pixel() {
+        // The title replaces the shelf name without fading.
+        if self.state.reduced_motion || slot_ui::text::pixel() {
             return 1.0 - self.slot_name_alpha() / SLOT_NAME_ALPHA;
         }
         let Some(at) = self.shelf_named else {
@@ -8375,6 +8383,7 @@ impl App {
             | QuickRow::ShowTitles
             | QuickRow::LargeText
             | QuickRow::HighContrast
+            | QuickRow::ReducedMotion
             | QuickRow::BatteryDisplay
             | QuickRow::Language
             | QuickRow::Disc
@@ -8665,6 +8674,11 @@ impl App {
             self.persist();
             return;
         }
+        if row == QuickRow::ReducedMotion {
+            self.state.reduced_motion = !self.state.reduced_motion;
+            self.persist();
+            return;
+        }
         if row == QuickRow::LidOff {
             let n = LID_OFF_MIN.len();
             let at = LID_OFF_MIN
@@ -8782,6 +8796,7 @@ impl App {
             | QuickRow::ShowTitles
             | QuickRow::LargeText
             | QuickRow::HighContrast
+            | QuickRow::ReducedMotion
             | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf
@@ -9359,10 +9374,11 @@ impl App {
             Phase::Shelf => {
                 let shelf = &mut self.shelves[at].1;
                 shelf.tick(now);
-                shelf.update(dt);
-                if list {
-                    // The row behind is there at once, for when it shows again.
+                if list || self.state.reduced_motion {
+                    // Settle the cartridges immediately, including behind the list.
                     shelf.select(shelf.index);
+                } else {
+                    shelf.update(dt);
                 }
                 None
             }
@@ -9518,7 +9534,7 @@ impl App {
             self.footer_row = Some(row);
         }
         let target = if shown.is_some() { 1.0 } else { 0.0 };
-        let step = dt / FOOTER_SLIDE_S;
+        let step = if self.state.reduced_motion { 1.0 } else { dt / FOOTER_SLIDE_S };
         self.footer = if target > self.footer {
             (self.footer + step).min(target)
         } else {
