@@ -808,7 +808,8 @@ Thanks to [slot.](https://github.com/slot-cfw/slot) for the original idea: Flopp
 
 ## Sources and credits
 
-Floppy brings together the work of a lot of people:
+Floppy is made by **[Mikasway](https://github.com/Mikasway)**, with AI assistance: the pixel art, the added
+consoles, the menus and the sync. It also builds on the work of a lot of people:
 
 - **[slot.](https://github.com/slot-cfw/slot)** (Brandon Kowalski, slot-cfw): thank you for the starting
   point, the art by [Markus](https://github.com/MarkusMaribu) and **BaseOS**, the system Floppy runs on.
