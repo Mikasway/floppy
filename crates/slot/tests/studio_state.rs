@@ -941,3 +941,20 @@ fn down_from_the_bottom_label_reaches_a_marker_lying_below() {
     s.press(Btn::Right);
     assert_eq!(s.screen, Screen::Sheet { at: 1 });
 }
+
+#[test]
+fn the_reflective_finish_cycles_and_reset_restores_the_original_shell() {
+    let mut studio = gba();
+    let original = studio.current_shell();
+    to_row(&mut studio, Row::Finish);
+    studio.press(Btn::Left);
+    assert_eq!(studio.current_shell().finish, ShellFinish::Gloss);
+    assert_eq!(studio.current_shell().colour, original.colour);
+    assert!(studio.legends().contains(&Legend::Reset));
+    studio.press(Btn::Right);
+    assert_eq!(studio.current_shell().finish, ShellFinish::Solid);
+    studio.press(Btn::Left);
+    studio.press(Btn::X);
+    assert_eq!(studio.shell, None);
+    assert_eq!(studio.current_shell(), original);
+}
