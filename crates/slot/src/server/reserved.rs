@@ -18,7 +18,8 @@ pub(super) const SECRETS: [&str; 6] = [
 ];
 const AUTH: &str = "auth.json";
 /// The rest of `Config` the page leaves alone. A bag may bring the first two.
-const KEPT: [&str; 7] = [
+const KEPT: [&str; 8] = [
+    crate::custom_theme::FOLDER,
     "slot.state",
     "visibility.txt",
     "sync",

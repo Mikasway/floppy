@@ -1310,3 +1310,13 @@ fn a_collection_renamed_loses_the_spaces_around_its_name() {
     assert!(d.path().join("Collections/Soir.txt").exists());
     server.stop();
 }
+
+#[test]
+fn the_themes_page_requires_the_gamebit_pin() {
+    let (dir, server) = start();
+    std::fs::create_dir(dir.path().join("Config")).unwrap();
+    slot_store::write_slot_state(dir.path(), &slot_store::SlotState::default()).unwrap();
+    let no_pin = b"GET /api/themes HTTP/1.1\r\nHost: x\r\n\r\n";
+    assert_eq!(send(server.port(), no_pin, false).0, 401);
+    assert_eq!(call(server.port(), "GET", "/api/themes", &[]).0, 200);
+}

@@ -55,6 +55,12 @@ const NOT_SHOWN = [
   'no label found',
   'art server unavailable',
   'cart not rendered',
+  // Themes translate the HTTP status into the action the player can take.
+  'themes unavailable',
+  'frame too large',
+  'expected PNG',
+  'invalid PNG',
+  'invalid frame dimensions',
   // The page checks the file before sending it.
   'image too large',
   'file too large',

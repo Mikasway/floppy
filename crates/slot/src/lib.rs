@@ -100,6 +100,7 @@ pub mod booklet;
 pub mod notes_faces;
 pub mod outside_saves;
 pub mod outside_time;
+mod custom_theme;
 pub mod overlay;
 pub mod own_saves;
 pub mod pacer;

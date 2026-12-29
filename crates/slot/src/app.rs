@@ -963,6 +963,7 @@ pub struct App {
     quick_bezel_faces: [Option<[(TexId, u32, u32); 2]>; 3],
     quick_overlay_faces: [Option<[(TexId, u32, u32); 2]>; 4],
     overlay_cache: std::sync::Mutex<Vec<OverlayScan>>,
+    pub(crate) gamebit_theme_revision: u64,
     wallpaper_listing: std::sync::Mutex<crate::wallpaper::Listing>,
     game_bezel: Option<TexId>,
     bezel_column: Vec<u8>,
@@ -1635,6 +1636,7 @@ impl App {
             quick_bezel_faces: [None, None, None],
             quick_overlay_faces: [None; 4],
             overlay_cache: std::sync::Mutex::new(Vec::new()),
+            gamebit_theme_revision: 0,
             wallpaper_listing: std::sync::Mutex::default(),
             game_bezel: None,
             bezel_column: Vec::new(),
@@ -16095,6 +16097,8 @@ impl App {
             self.state.unread.finished = disk.unread.finished;
             self.state.known.finished = disk.known.finished;
         }
+        self.gamebit_theme_revision = self.gamebit_theme_revision.wrapping_add(1);
+        self.state.menu_colors = disk.menu_colors;
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;
