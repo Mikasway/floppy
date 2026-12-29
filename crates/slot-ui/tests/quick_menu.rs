@@ -309,7 +309,9 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::GameDescription,
             QuickRow::ShelfDescription,
             QuickRow::MysteryBox,
-            QuickRow::Ambience
+            QuickRow::Ambience,
+            QuickRow::GameControls,
+            QuickRow::RestoreLocalControls,
         ]
     );
     for page in [
@@ -458,7 +460,9 @@ fn the_values_read_as_the_menu_prints_them() {
             "Ocean",
             "Forest",
             "Ember",
-            "Plum"
+            "Plum",
+            "This game",
+            "This console",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);
@@ -561,7 +565,8 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::Disc,
             QuickRow::Screenshots,
             QuickRow::Achievements,
-            QuickRow::GameHardcore
+            QuickRow::GameHardcore,
+            QuickRow::GameControls,
         ]
     );
     assert_eq!(

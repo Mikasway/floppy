@@ -2411,3 +2411,16 @@ msgstr "Retour arrière coupé"
 
 msgid "Too heavy for this game"
 msgstr "Trop lourd pour ce jeu"
+
+
+msgid "Game controls"
+msgstr "Commandes du jeu"
+
+msgid "Apply to"
+msgstr "Pour"
+
+msgid "Restore controls"
+msgstr "Rétablir les commandes"
+
+msgid "This game"
+msgstr "Ce jeu"

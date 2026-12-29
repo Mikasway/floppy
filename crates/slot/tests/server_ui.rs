@@ -1334,6 +1334,7 @@ fn a_bag_unpacked_by_the_page_outlives_its_closing() {
         ("Config/video_mode.txt", "Emerald = stretch\n"),
         ("Config/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),
         ("Config/game_screen.json", "{\"GBA\":{\"Emerald\":[\"grid\",\"fill\"]}}"),
+        ("Config/game_controls.json", r#"{"GBA":{"Emerald":{"a":"x","rumble":"off"}}}"#),
         ("Config/picture_profiles.json", "{\"GBA\":{\"Emerald\":\"evening\"}}"),
         ("Config/guides.txt", "GBA/Emerald.txt = 1 2 3 1\n"),
         ("Labels/cart_shell.txt", "Not On This Card = rounded 3366aa clear\n"),

@@ -168,7 +168,7 @@ impl Binding {
         }
     }
 
-    fn key(binding: Option<Binding>) -> String {
+    pub fn key(binding: Option<Binding>) -> String {
         match binding {
             None => "none".to_string(),
             Some(Binding {
@@ -182,7 +182,7 @@ impl Binding {
         }
     }
 
-    fn parse(value: &str) -> Option<Option<Binding>> {
+    pub fn parse(value: &str) -> Option<Option<Binding>> {
         let value = value.trim();
         if value.eq_ignore_ascii_case("none") {
             return Some(None);
@@ -274,7 +274,7 @@ impl GameButton {
         }
     }
 
-    fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             GameButton::Up => "up",
             GameButton::Down => "down",

@@ -104,6 +104,7 @@ fn a_model_that_already_names_its_maker_does_not_say_it_twice() {
 fn every_credit_is_kept() {
     let all = sticker_lines(&fields()).join(" ");
     for owed in [
+        "FLOPPY BY MIKASWAY & CLAUDE",
         "BUILT ON SLOT BY BRANDON T. KOWALSKI",
         "SLOT \u{a9} 2026 BRANDON T. KOWALSKI",
         "MARKUS",
@@ -148,7 +149,7 @@ fn every_line_of_the_left_column_is_drawn() {
         let rows: std::collections::BTreeSet<u32> =
             inked(pixel, &fields()).iter().filter(|p| p.0 < 192).map(|p| p.1).collect();
         let drawn = rows.iter().filter(|y| !rows.contains(&(*y + 1))).count();
-        let owed = slot_ui::head_rows(&fields()).len() + slot_ui::CREDITS.len() + 2;
+        let owed = slot_ui::head_rows(&fields()).len() + slot_ui::MAKERS.len() + slot_ui::CREDITS.len();
         assert_eq!(drawn, owed, "pixel {pixel}");
     }
 }

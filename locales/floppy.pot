@@ -2410,3 +2410,16 @@ msgstr ""
 
 msgid "Too heavy for this game"
 msgstr ""
+
+
+msgid "Game controls"
+msgstr ""
+
+msgid "Apply to"
+msgstr ""
+
+msgid "Restore controls"
+msgstr ""
+
+msgid "This game"
+msgstr ""
