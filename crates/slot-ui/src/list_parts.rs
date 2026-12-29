@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use crate::draw::{Canvas, Draw};
-use crate::label_dots::LabelDots;
 use crate::hud::HUD_INK;
 use crate::lettering;
 use crate::network_menu::{net_row_top, net_window, NetFace};
@@ -18,9 +17,7 @@ use crate::{readable, text};
 pub struct LabelCuts {
     size: Option<lettering::Size>,
     ends: Arc<[u16]>,
-    /// The same outside the pixel mode, with the dots that follow.
-    label: Option<LabelDots>,
-    /// The player's own words, cut with the face: never scaled, and scrolled in both styles.
+    /// The player's own words, cut with the face: never scaled, and scrolled.
     typed: bool,
 }
 
@@ -28,7 +25,7 @@ impl LabelCuts {
     /// The cuts of the one line `layout` holds.
     pub(crate) fn of(layout: &text::Layout) -> LabelCuts {
         let (Some(size), Some(line)) = (layout.lettering, layout.lines.first()) else {
-            return LabelCuts { label: LabelDots::of(layout), ..LabelCuts::default() };
+            return LabelCuts::default();
         };
         let ends = lettering::letter_ends(size, line)
             .map(|(_, pen)| pen.min(u32::from(u16::MAX)) as u16)
@@ -36,7 +33,6 @@ impl LabelCuts {
         LabelCuts {
             size: Some(size),
             ends,
-            label: None,
             typed: false,
         }
     }
@@ -62,8 +58,7 @@ impl LabelCuts {
     }
 }
 
-/// A row's name from `left` in `room`. In the label mode it is scaled down to fit; in pixel mode
-/// it keeps its scale. Still too long, it ends after a whole letter with three dots.
+/// A row's name keeps its scale and ends at a whole letter with three dots if too long.
 pub(crate) fn draw_fitted_label(
     out: &mut Vec<Draw>,
     face @ (tex, w, h): NetFace,

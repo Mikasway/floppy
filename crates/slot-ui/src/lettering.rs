@@ -1,13 +1,10 @@
-//! Pixel mode's own lettering: bitmap fonts drawn only at whole scales, so every one of
+//! Pixel lettering: bitmap fonts drawn only at whole scales, so every one of
 //! their pixels is a square of screen pixels and no edge ever lands between two.
 //!
 //! T2 (titles) is eight rows tall, shaded top to bottom, with a black drop shadow one font
 //! pixel down and right. T3 (menu labels and titles) is ten rows tall with the same shading.
 //! S2 (small words) is six rows tall and flat. All are capitals only. Text that doesn't fit
 //! can step down to a smaller whole size or wrap.
-//!
-//! In the label mode (pixel mode off) every function here hands over to [`crate::text`]
-//! untouched, so nothing it draws changes.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;

@@ -56,7 +56,6 @@ mod note_face;
 pub use note_face::{note_face, NOTE_WIDEST};
 pub use hollow::quick_hollow_face;
 mod label_anchor;
-mod label_dots;
 mod label_shape;
 pub use label_shape::forget_label_dims;
 mod link_art;
