@@ -5,15 +5,16 @@ use std::path::Path;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use slot_store::{PlayLog, Platform, Recent, Turn};
+use slot_store::{AnnualReview, AnnualTime, PlayLog, Platform, Recent, Turn};
 
 use crate::play_clock::PlayClock;
 
-type Written = (Vec<Turn>, std::io::Result<PlayLog>);
+type Written = (Vec<Turn>, std::io::Result<PlayLog>, Vec<AnnualTime>, std::io::Result<()>);
 
 #[derive(Default)]
 pub struct Habits {
     pub clock: PlayClock,
+    pub(crate) review: crate::review_clock::ReviewClock,
     /// As the card had it when it was last read or written.
     card: PlayLog,
     writing: Option<JoinHandle<Written>>,
@@ -24,6 +25,7 @@ pub struct Habits {
 impl Habits {
     pub fn read(&mut self, root: &Path, recents: &[Recent]) {
         self.card = PlayLog::read(root, recents);
+        self.review.read(root);
     }
 
     /// With what the card does not have yet.
@@ -45,7 +47,8 @@ impl Habits {
     pub fn write(&mut self, root: &Path, recents: &[Recent]) {
         self.land(false);
         let turns = self.clock.owed();
-        if turns.is_empty() {
+        let annual = self.review.owed();
+        if turns.is_empty() && annual.is_empty() {
             return;
         }
         if self.writing.is_some() {
@@ -55,7 +58,8 @@ impl Habits {
         let (root, recents) = (root.to_path_buf(), recents.to_vec());
         let write = move || {
             let written = PlayLog::write(&root, &recents, &turns);
-            (turns, written)
+            let reviewed = if annual.is_empty() { Ok(()) } else { AnnualReview::write_time(&root, &annual) };
+            (turns, written, annual, reviewed)
         };
         match std::thread::Builder::new().name("slot-played".into()).spawn(write) {
             Ok(writing) => self.writing = Some(writing),
@@ -80,6 +84,15 @@ impl Habits {
             let written = PlayLog::write(root, recents, &turns);
             self.take(turns, written);
         }
+        let annual = self.review.owed();
+        if !annual.is_empty() {
+            self.take_review(&annual, AnnualReview::write_time(root, &annual));
+        }
+    }
+
+    pub(crate) fn toggle_review(&mut self, root: &Path) -> std::io::Result<()> {
+        self.land(true);
+        self.review.change(root)
     }
 
     pub fn came_back(&mut self, game: &Recent, time: Duration) {
@@ -91,8 +104,18 @@ impl Habits {
             return;
         };
         match writing.join() {
-            Ok((turns, written)) => self.take(turns, written),
+            Ok((turns, written, annual, reviewed)) => {
+                self.take(turns, written);
+                self.take_review(&annual, reviewed);
+            }
             Err(_) => eprintln!("slot: played.txt: the write went wrong"),
+        }
+    }
+
+    fn take_review(&mut self, times: &[AnnualTime], result: std::io::Result<()>) {
+        match result {
+            Ok(()) => self.review.paid(times),
+            Err(error) => eprintln!("slot: year review: {error}"),
         }
     }
 

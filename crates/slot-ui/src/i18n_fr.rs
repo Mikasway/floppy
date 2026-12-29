@@ -176,6 +176,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Full Screen", "Plein écran"),
     ("Game Reset", "Jeu redémarré"),
     ("Game title", "Titre du jeu"),
+    ("Year Review", "Bilan annuel"),
     ("Game Titles", "Titres des jeux"),
     ("Game saves go to the server", "Les parties vont sur le serveur"),
     ("Game is gone from the server", "Le jeu n'est plus sur le serveur"),

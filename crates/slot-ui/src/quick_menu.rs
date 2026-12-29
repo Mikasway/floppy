@@ -32,6 +32,7 @@ pub enum QuickRow {
     Recents,
     ShelfMode,
     ShowTitles,
+    YearReview,
     KidMode,
     KidShelf,
     WallpaperTint,
@@ -219,7 +220,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 196 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 197 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -239,6 +240,7 @@ impl QuickRow {
         QuickRow::Recents,
         QuickRow::ShelfMode,
         QuickRow::ShowTitles,
+        QuickRow::YearReview,
         QuickRow::KidMode,
         QuickRow::KidShelf,
         QuickRow::WallpaperTint,
@@ -431,7 +433,7 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 13] = [
+    pub const GENERAL: [QuickRow; 14] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
@@ -442,6 +444,7 @@ impl QuickRow {
         QuickRow::MysteryBox,
         QuickRow::Recents,
         QuickRow::ShowTitles,
+        QuickRow::YearReview,
         QuickRow::Accessibility,
         QuickRow::KidMode,
         QuickRow::KidShelf,
@@ -804,6 +807,7 @@ impl QuickRow {
             | QuickRow::ShelfView
             | QuickRow::MysteryBox
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
             | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf => &QuickRow::GENERAL,
@@ -1024,6 +1028,7 @@ impl QuickRow {
             QuickRow::SortBy => "Sort By",
             QuickRow::ShelfView => "Shelf View",
             QuickRow::ShowTitles => "Game Titles",
+            QuickRow::YearReview => "Year Review",
             QuickRow::Accessibility => "Accessibility",
             QuickRow::LargeText => "Larger Text",
             QuickRow::HighContrast => "High Contrast",

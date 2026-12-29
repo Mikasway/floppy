@@ -531,6 +531,9 @@ msgstr ""
 msgid "Game title"
 msgstr ""
 
+msgid "Year Review"
+msgstr ""
+
 msgid "Game Titles"
 msgstr ""
 
