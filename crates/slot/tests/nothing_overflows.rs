@@ -88,6 +88,8 @@ fn booted_with(look: Look, stems: &[&str]) -> (TempDir, App) {
         d.path(),
         &SlotState {
             clock_set: true,
+            // The rows of the date and of the time show.
+            network_time: false,
             language: match look.lang {
                 Lang::Fr => Language::French,
                 Lang::En => Language::English,
