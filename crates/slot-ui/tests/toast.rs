@@ -18,7 +18,7 @@ fn the_link_shortcut_on_the_wrong_core_says_to_switch() {
 }
 
 #[test]
-fn sunlight_on_gpsp_says_to_switch_to_mgba() {
+fn a_link_that_needs_mgba_says_to_switch_to_it() {
     assert_eq!(Toast::NeedsMgba.text(), "Please switch to mGBA");
     let f = toast_face(Toast::NeedsMgba);
     assert!(f.rgba.chunks(4).any(|p| p[3] > 0), "the banner is blank");

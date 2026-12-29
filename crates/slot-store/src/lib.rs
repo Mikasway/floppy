@@ -134,7 +134,7 @@ pub use slot_state::{
     Scale, Shader, ShelfMode, ShelfSort, SlotState, UnreadLists,
     Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX,
     FF_SPEEDS, FF_SPEED_DEFAULT, KID_GAMES, KID_SHELF_ALL, KID_SHELF_PICKED, LID_OFF_MIN, LIST_MAX, RECENTS_MAX, SATURATION_MAX,
-    SUNLIGHT_MAX, VOLUME_MAX,
+    VOLUME_MAX,
 };
 pub use stamp::{
     civil_from_days, days_from_civil, days_in_month, format_stamp, parse_stamp, stamp_now,

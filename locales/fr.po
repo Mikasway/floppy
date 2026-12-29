@@ -156,12 +156,6 @@ msgstr "Filtre précédent"
 msgid "FF Toggle"
 msgstr "Avance rapide (bascule)"
 
-msgid "Sunlight Up"
-msgstr "Plein soleil +"
-
-msgid "Sunlight Down"
-msgstr "Plein soleil −"
-
 msgid "Reset Game"
 msgstr "Redémarrer le jeu"
 
@@ -2141,9 +2135,6 @@ msgstr "Avance bloquée"
 
 msgid "Actual Size"
 msgstr "Taille réelle"
-
-msgid "Sunlight"
-msgstr "Plein soleil"
 
 msgid "Collection"
 msgstr "Collection"

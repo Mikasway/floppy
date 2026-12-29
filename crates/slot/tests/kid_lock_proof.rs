@@ -21,8 +21,8 @@ fn actions() -> Vec<Action> {
     use Action::*;
     let mut all = vec![
         SelectTap, ShelfLeft, ShelfRight, Insert, Eject, Polaroids, SaveState, LoadState, Screenshot, RewindStart,
-        RewindStop, FfStart, FfStop, FfToggle, BrightnessUp, BrightnessDown, BlueLightUp, BlueLightDown, SunlightUp,
-        SunlightDown, Reset, Guide, VolumeUp, VolumeDown, QuickMenu, GameMenu, MuteToggle, ColourCorrectionToggle,
+        RewindStop, FfStart, FfStop, FfToggle, BrightnessUp, BrightnessDown, BlueLightUp, BlueLightDown,
+        Reset, Guide, VolumeUp, VolumeDown, QuickMenu, GameMenu, MuteToggle, ColourCorrectionToggle,
         PaletteNext, PalettePrev, ShaderNext, ShaderPrev, LidClose, LidOpen, RepairCard, Restart, PreviousShelf,
         NextShelf, Favorite, ForgetRecent, SelectHold, FavoriteHold, ForgetRecentHold, PreviousCollection,
         NextCollection,

@@ -185,7 +185,8 @@ fn card(look: Look, platform: Platform, keys: ShortcutKeys) -> (tempfile::TempDi
     let rom = d.path().join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
     std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
     let file = if platform == Platform::Port { b"blobbyvolley2\n".to_vec() } else { vec![0u8; 0x200] };
-    std::fs::write(rom, file).unwrap();
+    std::fs::write(&rom, file).unwrap();
+    common::ready_dreamcast(d.path(), &rom);
     std::fs::create_dir_all(d.path().join("BIOS")).unwrap();
     std::fs::write(d.path().join("BIOS/neogeo.zip"), b"zip").unwrap();
     write_shortcuts(d.path(), &keys).unwrap();

@@ -34,6 +34,28 @@ SOCKET = (196, 82, 274, 142)
 SOCKETS = (142, 82, 328, 142)
 
 
+# FLOPPY in the mark's letters, square for square (web/src/components/ui/Wordmark.vue).
+MARK = (
+    "######.##......####..#####..#####..##..##",
+    "######.##.....######.######.######.##..##",
+    "##.....##.....##..##.##..##.##..##.######",
+    "#####..##.....##..##.######.######..####.",
+    "##.....##.....##..##.#####..#####....##..",
+    "##.....######.######.##.....##.......##..",
+    "##.....######..####..##.....##.......##..",
+)
+
+
+def mark(d, x, y, square, fill):
+    """The mark from x, standing on y, each of its squares `square` wide."""
+    for r, line in enumerate(MARK):
+        for c, cell in enumerate(line):
+            if cell == "#":
+                x0, y0 = (x + c * square) * S, (y + (r - len(MARK)) * square) * S
+                d.rectangle((round(x0), round(y0), round(x0 + square * S) - 1, round(y0 + square * S) - 1),
+                            fill=fill)
+
+
 def sc(box):
     return tuple(int(round(v * S)) for v in box)
 
@@ -221,10 +243,15 @@ class Board:
         print(path)
 
 
+def dated(b, x, y):
+    """The year and the mark, on one line."""
+    b.text(x, y, "2026", 11, anchor="ls")
+    mark(b.d, x + 32, y, 1.5, b.silk + (255,))
+
+
 def silk_logo(b):
     # As the GBA board has it, bottom right of the title chip.
-    b.text(184, 160, "2026", 11, anchor="ls")
-    b.text(216, 161, "Floppy.", 17, anchor="ls")
+    dated(b, 184, 160)
 
 
 # What the board sits in, drawn under it as gba_interior.png is under the GBA's: a cart's back
@@ -576,8 +603,7 @@ def psp():
     b.sprinkle((24, 90, 56, 140), 12)
     b.sprinkle((140, 56, 200, 80), 6)
     b.sprinkle((186, 128, 284, 148), 8)
-    b.text(40, 177, "2026", 11, anchor="ls")
-    b.text(72, 178, "Floppy.", 17, anchor="ls")
+    dated(b, 40, 177)
     b.finish(ROOT / "assets/psp_board.png")
 
     def body(md, inset=0):
@@ -683,8 +709,7 @@ def cart_board(name, seed, colours, shape, edge, parts, holes, outer, ridges=(),
     parts(b)
     fingers(b, *edge)
     if logo:
-        b.text(logo[0], logo[1], "2026", 11, anchor="ls")
-        b.text(logo[0] + 32, logo[1] + 1, "Floppy.", 17, anchor="ls")
+        dated(b, *logo)
     b.finish(ROOT / f"assets/{name}_board.png")
     housing(ROOT / f"assets/{name}_interior.png", outer, NEUTRAL, shape,
             bosses=holes if bosses is None else bosses, ridges=ridges, extra=extra, out=size)
@@ -742,8 +767,10 @@ def wide_dip(b, box, body=(24, 24, 28)):
 def moulded(d, base, x, y, size=11):
     """The maker's mark moulded in a shell's floor: raised letters, lit from the top left."""
     f = ImageFont.truetype(str(FONT), int(size * S))
-    d.text(sc((x + 0.6, y + 0.6)), "2026 Floppy.", font=f, fill=shade(base, -34), anchor="mm")
-    d.text(sc((x, y)), "2026 Floppy.", font=f, fill=shade(base, 14), anchor="mm")
+    foot = y + 3.5
+    for off, light in ((0.5, -34), (0, 14)):
+        d.text(sc((x - 9 + off, foot + off)), "2026", font=f, fill=shade(base, light), anchor="rs")
+        mark(d, x - 5 + off, foot + off, 1, shade(base, light))
 
 
 def slot_groove(d, base, box):
@@ -940,7 +967,7 @@ def sms():
     cart_board("sms", 1986, ((34, 96, 60), (18, 60, 36), (48, 120, 74), (226, 230, 214)),
                edge_shape(16, 22, 56, 168, 6, 312, 196), (172, 194, 22, 60, 252), parts,
                ((36, 28), (276, 28)), art_outer("sms"),
-               step + side_ridges(4, 10, 60, 150, 8, 312), logo=(160, 162),
+               step + side_ridges(4, 10, 60, 150, 8, 312), logo=(160, 158),
                keep=(ROM, (196, 82, 274, 146)), size=SMS_SIZE)
 
 
@@ -1033,7 +1060,8 @@ def neogeo():
     b.sprinkle((52, 110, 80, 116), 3)
     b.sprinkle((126, 176, 170, 186), 3)
     b.sprinkle((276, 128, 290, 176), 3)
-    b.text(288, 117, "2026 Floppy.", 6, anchor="rs")
+    b.text(243, 117, "2026", 9, anchor="rs")
+    mark(b.d, 247, 117, 1, b.silk + (255,))
 
     for x0, x1 in ((26, 116), (122, 146), (152, 286)):
         fingers(b, 203, 219, int((x1 - x0) / 7.5), x0, x1)

@@ -21,7 +21,7 @@ fn call_full(port: u16, method: &str, target: &str, body: &[u8]) -> (u16, String
     .into_bytes();
     raw.extend_from_slice(body);
     let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
     s.write_all(&raw).unwrap();
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);

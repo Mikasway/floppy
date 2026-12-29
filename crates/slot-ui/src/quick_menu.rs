@@ -96,8 +96,6 @@ pub enum QuickRow {
     ScFastForward,
     ScFastForwardToggle,
     ScRewind,
-    ScSunlightUp,
-    ScSunlightDown,
     ScReset,
     LidOff,
     FetchArt,
@@ -233,7 +231,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 209 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 207 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -316,8 +314,6 @@ impl QuickRow {
         QuickRow::ScFastForward,
         QuickRow::ScFastForwardToggle,
         QuickRow::ScRewind,
-        QuickRow::ScSunlightUp,
-        QuickRow::ScSunlightDown,
         QuickRow::ScReset,
         QuickRow::LidOff,
         QuickRow::FetchArt,
@@ -603,7 +599,7 @@ impl QuickRow {
         QuickRow::GameTurboB,
     ];
 
-    pub const SHORTCUTS: [QuickRow; 19] = [
+    pub const SHORTCUTS: [QuickRow; 17] = [
         QuickRow::ScSave,
         QuickRow::ScLoad,
         QuickRow::ScReset,
@@ -621,8 +617,6 @@ impl QuickRow {
         QuickRow::ScPaletteNext,
         QuickRow::ScShaderBack,
         QuickRow::ScShaderNext,
-        QuickRow::ScSunlightDown,
-        QuickRow::ScSunlightUp,
     ];
 
     pub const SCREEN: [QuickRow; 14] = [
@@ -1196,8 +1190,6 @@ impl QuickRow {
             | QuickRow::ScFastForward
             | QuickRow::ScFastForwardToggle
             | QuickRow::ScRewind
-            | QuickRow::ScSunlightUp
-            | QuickRow::ScSunlightDown
             | QuickRow::ScReset
             | QuickRow::ScGuide => self.shortcut().map_or("", Shortcut::label),
             QuickRow::ShelfPrev
@@ -1397,8 +1389,6 @@ impl QuickRow {
             QuickRow::ScFastForward => Shortcut::FastForward,
             QuickRow::ScFastForwardToggle => Shortcut::FastForwardToggle,
             QuickRow::ScRewind => Shortcut::Rewind,
-            QuickRow::ScSunlightUp => Shortcut::SunlightUp,
-            QuickRow::ScSunlightDown => Shortcut::SunlightDown,
             QuickRow::ScReset => Shortcut::Reset,
             QuickRow::ScGuide => Shortcut::Guide,
             _ => return None,

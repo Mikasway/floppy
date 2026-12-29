@@ -45,7 +45,6 @@ pub struct Session {
     reloading: bool,
     driven: bool,
     fixed_present: bool,
-    sunlight_sent: Option<u8>,
     buzz_ends: Option<Instant>,
 }
 
@@ -85,7 +84,6 @@ impl Session {
             reloading: false,
             driven: false,
             fixed_present: false,
-            sunlight_sent: None,
             buzz_ends: None,
         };
         // A game left running comes straight back. Its core loads on its own thread, so start it
@@ -394,12 +392,6 @@ impl Session {
                     emu.set_option(key, value);
                     recoloured = true;
                 }
-            }
-        }
-        if let (Some(level), Some(emu)) = (self.app.sunlight(), &self.emu) {
-            if self.sunlight_sent != Some(level) {
-                emu.set_option(crate::core::SUNLIGHT_OPTION, &level.to_string());
-                self.sunlight_sent = Some(level);
             }
         }
         if recoloured && self.held() && !self.app.link_active() {
@@ -810,7 +802,6 @@ impl Session {
         self.app.begin_session(loaded.start.filter(|_| !self.reloading));
         self.emu = Some(emu);
         self.launches += 1;
-        self.sunlight_sent = None;
         true
     }
 

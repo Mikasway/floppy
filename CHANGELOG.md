@@ -69,6 +69,8 @@
 - Mystery Box in Settings → Shelf starts a game you never played, drawn from the shelves you can reach. After five minutes of play, slot asks: keep it, or go on to the next one. The game waits behind the question and is saved as usual either way. When no new game is left, it says so. PSP games and ports are left out, because slot is off while they run.
 - A new card is guided a little further: after the language and the clock, slot offers to connect to Wi-Fi, then to show the code that opens Gamebit on your phone, to add your games. B passes each question, and they never come back. Without a router, your phone's hotspot will do. A card already in use sees nothing new.
 - Ambience in Settings → Shelf: four colors for the menus besides the original ones, a volume for the cartridge and printer sounds, a volume for button clicks on the shelf and in the menus (off until you turn it up), and Silent Start, which keeps the console silent when it is turned on until you press a volume key or unmute. PSP games played in PPSSPP keep their own sound. slot starts again once you leave Menu Colors. High Contrast keeps its black background. Nothing changes until you set it.
+- The sun of the Boktai games is gone, with its Sunlight Up and Sunlight Down shortcuts: a cheat does it. Your other shortcuts stay as they are.
+- The paper behind the labels, the Retro Game Corps boot screen, the circuit boards and Gamebit's Boot Logo page now show the FLOPPY mark instead of the old name.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

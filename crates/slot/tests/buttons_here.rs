@@ -114,7 +114,6 @@ fn everything(platform: Platform) -> Here {
         fast_forward: true,
         palette: true,
         colour: true,
-        sunlight: true,
         link_menu: true,
         shoulders: vec![Btn::L1, Btn::R1],
     })
