@@ -430,7 +430,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
 - ✅ **Manage your games from your phone.** Set a status, add to favorites or put in a collection several games at once from the web page.
 - ✅ **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
-- 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites, finished games, notes and statuses. *Still to do:* hidden games, history and a test between two consoles.
+- 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites, finished games, notes, statuses, hidden games and play time. *Still to do:* a test between two consoles.
 - 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
 
 </details>
@@ -444,7 +444,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **See the controls on demand.** The buttons that matter on each screen and the game’s shortcuts, when you ask for them.
 - 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* a test with real DS and Neo Geo translations.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
-- 🔨 **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default, and points count as casual.
+- 🔨 **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default, and points count as casual.<br>*Already there:* hardcore mode, off by default: no save states, rewind or cheats. *Still to do:* a test on the console.
 - 🔨 **Snappy buttons without slowdowns.** Floppy eases off the responsiveness setting by itself if a game can no longer keep up.<br>*Already there:* the setting is lowered for the current game only, with a message, and your choice stays. *Still to do:* measuring it on the console.
 - 🔨 **Lighter rewind.** Go back in time without slowing the game down. If it is too heavy, Floppy says so.<br>*Already there:* lighter recording, stopped for the current game if it slows it down. *Still to do:* measuring it on the console.
 - 📝 **Achievements in disc games.** PlayStation first, then PSP if it can be done.
@@ -483,7 +483,7 @@ it will come with the next one. There are no dates here, and the list can change
 - 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text, stronger contrast and reduced motion, on every screen we found. *Still to do:* testing on device and on square screens.
 - 🔨 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.<br>*Already there:* four profiles to pick from: Handheld, Living room, Vivid and Evening. *Still to do:* testing on device: look and smoothness.
 - 🔨 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.<br>*Already there:* Old TV and Clear pixels can be picked while paused on home consoles, in three strengths each. *Still to do:* check the picture and the frame rate on the console.
-- 🔨 **Your themes and frames.** Drop in your own colors and frames from the web page.
+- 🔨 **Your themes and frames.** Drop in your own colors and frames from the web page.<br>*Already there:* one theme and one frame per console, sent from the page with a preview. *Still to do:* a test on the console.
 - 🔨 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.<br>*Already there:* four color moods, volume for the sounds, and a silent start. *Still to do:* shelf music.
 - 🔨 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.<br>*Already there:* the small TV, off by default in settings. *Still to do:* measuring battery use on device.
 - 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); .wav, .mp3, .flac, .ogg and .m4a files play. *Still to do:* music with the lid closed, and trying the formats on the console.

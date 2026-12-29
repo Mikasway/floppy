@@ -435,7 +435,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Reprendre un envoi coupé.** Un envoi depuis la page web repart là où il s’était arrêté, et la place libre est affichée.
 - ✅ **Gérer tes jeux depuis le téléphone.** Donner un statut, mettre en favori ou ranger dans une collection plusieurs jeux à la fois depuis la page web.
 - ✅ **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
-- 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris, les jeux terminés, les notes et les statuts. *Reste :* les jeux masqués, l’historique et un essai entre deux consoles.
+- 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris, les jeux terminés, les notes, les statuts, les jeux masqués et le temps de jeu. *Reste :* un essai entre deux consoles.
 - 📝 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.
 
 </details>
@@ -449,7 +449,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.
 - 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
-- 🔨 **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ, et les points comptent en mode normal.
+- 🔨 **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ, et les points comptent en mode normal.<br>*Déjà là :* le mode hardcore, éteint au départ : ni états, ni rembobinage, ni codes. *Reste :* un essai sur la console.
 - 🔨 **Des boutons réactifs sans ralentir.** Floppy réduit de lui-même le réglage de réactivité si un jeu n’arrive plus à suivre.<br>*Déjà là :* réglage baissé pour la partie en cours, dit à l’écran, ton choix n’est pas modifié. *Reste :* la mesure sur console.
 - 🔨 **Un rembobinage plus léger.** Revenir en arrière sans ralentir le jeu. S’il est trop lourd, Floppy le dit.<br>*Déjà là :* un enregistrement moins lourd, coupé pour la partie s’il ralentit le jeu. *Reste :* la mesure sur console.
 - 📝 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP si c’est possible.
@@ -488,7 +488,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* les essais sur console et sur écran carré.
 - 🔨 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.<br>*Déjà là :* quatre profils au choix : Portable, Salon, Vif et Soir. *Reste :* l’essai sur console : rendu et fluidité.
 - 🔨 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.<br>*Déjà là :* « Vieille télé » et « Pixels clairs » se choisissent en pause sur les consoles de salon, en trois forces chacun. *Reste :* vérifier l’image et la fluidité sur la console.
-- 🔨 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
+- 🔨 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.<br>*Déjà là :* un thème et un cadre par console, envoyés depuis la page avec un aperçu. *Reste :* un essai sur la console.
 - 🔨 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.<br>*Déjà là :* quatre ambiances de couleurs, le volume des bruits et le démarrage silencieux. *Reste :* la musique d’étagère.
 - 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé, et l’essai des formats sur la console.
