@@ -1066,6 +1066,7 @@ pub struct App {
     mystery: mystery::Mystery,
     mystery_faces: [Vec<(TexId, u32, u32)>; 2],
     first_step: Option<first_steps::FirstStep>,
+    first_step_deaf: Millis,
     first_step_faces: [Vec<(TexId, u32, u32)>; 2],
     unwrap_scene: Option<UnwrapScene>,
     unwrap_tex: Option<UnwrapTextures>,
@@ -1323,6 +1324,7 @@ impl App {
             mystery: mystery::Mystery::default(),
             mystery_faces: Default::default(),
             first_step: None,
+            first_step_deaf: 0,
             first_step_faces: Default::default(),
             unwrap_scene: None,
             unwrap_tex: None,
@@ -7664,7 +7666,7 @@ impl App {
             }
             return;
         }
-        if let Some(step) = self.first_step() {
+        if let Some(step) = self.first_step().filter(|_| action != Action::RepairCard) {
             return self.first_step_input(step, action);
         }
         if self.mystery_shown() {
@@ -17399,6 +17401,7 @@ impl App {
             && self.fetch_art.is_none()
             && self.studio.is_none()
             && self.server.is_none()
+            && self.first_step.is_none()
             && !self.kid_locked();
         if self.auto_checking || now < due || !quiet || !self.wifi_up() {
             return;

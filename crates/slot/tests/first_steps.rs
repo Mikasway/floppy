@@ -10,6 +10,8 @@ mod picture;
 mod raster;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use picture::{dress, save_png, shoot, up};
@@ -17,7 +19,8 @@ use raster::Raster;
 use slot::app::first_steps::{first_step_faces, FirstStep};
 use slot::app::{App, Phase};
 use slot::empty_shelf::EmptyShelf;
-use slot::wifi::{Backend, Cmd, Fake, Wifi};
+use slot::update::{UpdateEvent, UpdateJob, UpdateJobs};
+use slot::wifi::{Cmd, Fake, Wifi};
 use slot_input::{Action, Btn};
 use slot_store::{read_slot_state, write_slot_state, KidMode, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
@@ -129,24 +132,116 @@ fn b_in_the_networks_goes_back_to_the_question() {
     assert_eq!(a.first_step(), Some(FirstStep::Wifi));
 }
 
-/// The network is known but not up yet: that is said, and the question waits.
+/// The network is known but out of reach: A leads to the networks, where there is something to do.
 #[test]
-fn the_code_waits_for_the_network() {
+fn without_a_connection_the_code_leads_to_the_networks() {
     let d = tmp_root_with_carts(&[]);
-    let mut fake = Fake::demo();
-    fake.add("Home", "password", false);
-    let mut a = past_the_clock(d.path(), fake);
+    let mut a = past_the_clock(d.path(), Fake::joined());
     assert_eq!(a.first_step(), Some(FirstStep::Games));
-    if a.wifi_up() {
-        a.wifi_send(Cmd::Disconnect);
-        settle(&mut a);
-    }
+    settle(&mut a);
+    a.wifi_send(Cmd::Disconnect);
+    settle(&mut a);
+    assert!(!a.wifi_up());
     press(&mut a, Btn::A);
-    assert!(!a.server_open());
+    assert!(!a.server_open() && !a.update_shown());
+    assert!(matches!(a.phase(), Phase::Networks { .. }));
+    press(&mut a, Btn::B);
+    assert_eq!(a.first_step(), Some(FirstStep::Wifi));
+    press(&mut a, Btn::A);
+    a.wifi_send(Cmd::Join { ssid: "Home".into(), password: "password".into(), hidden: false });
+    settle(&mut a);
     assert_eq!(a.first_step(), Some(FirstStep::Games));
-    assert_eq!(a.update_text().unwrap().0, "Not connected");
+}
+
+/// On a network's page, the connection just made and not acted on yet.
+fn just_connected(root: &Path) -> App {
+    let mut a = past_the_clock(root, Fake::demo());
+    press(&mut a, Btn::A);
+    settle(&mut a);
+    press(&mut a, Btn::Down);
+    a.wifi_send(Cmd::Join { ssid: "Home".into(), password: "password".into(), hidden: false });
+    for _ in 0..200 {
+        let t = a.now();
+        a.tick_ms(t + 50);
+        if a.wifi_up() {
+            return a;
+        }
+    }
+    panic!("never connected");
+}
+
+#[test]
+fn a_connection_made_as_the_lid_closes_does_not_wake_the_console() {
+    let d = tmp_root_with_carts(&[]);
+    let mut a = just_connected(d.path());
+    assert_eq!(a.first_step(), None, "still on the networks");
+    a.apply(Action::LidClose);
+    let t = a.now();
+    a.tick_ms(t + 16);
+    assert!(matches!(a.phase(), Phase::Doze { .. }), "{:?}", a.phase());
+    a.apply(Action::LidOpen);
+    settle(&mut a);
+    assert!(a.first_step().is_some(), "the question is still there");
+}
+
+/// B pressed to leave the networks as they connect does not pass a question nobody has read.
+#[test]
+fn the_games_question_can_be_read_before_it_is_answered() {
+    let d = tmp_root_with_carts(&[]);
+    let mut a = just_connected(d.path());
+    let t = a.now();
+    a.tick_ms(t + 16);
+    assert_eq!(a.first_step(), Some(FirstStep::Games));
     press(&mut a, Btn::B);
     assert_eq!(a.first_step(), Some(FirstStep::Games));
+    a.tick_ms(t + 2_000);
+    press(&mut a, Btn::B);
+    assert_eq!(a.first_step(), None);
+}
+
+/// Counts what is asked for.
+struct Asked(Arc<AtomicUsize>);
+
+impl UpdateJobs for Asked {
+    fn ask(&mut self, _job: UpdateJob) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn take(&mut self) -> Option<UpdateEvent> {
+        None
+    }
+}
+
+/// An update offered over a question would take the A meant for it.
+#[test]
+fn no_update_is_looked_for_during_a_question() {
+    let d = tmp_root_with_carts(&[]);
+    let mut a = past_the_clock(d.path(), Fake::joined());
+    let asked = Arc::new(AtomicUsize::new(0));
+    a.set_update_jobs(Box::new(Asked(asked.clone())));
+    let later = |a: &mut App| {
+        for _ in 0..30 {
+            let t = a.now();
+            a.tick_ms(t + 1_000);
+        }
+    };
+    later(&mut a);
+    assert!(a.wifi_up());
+    assert_eq!(asked.load(Ordering::Relaxed), 0);
+    press(&mut a, Btn::B);
+    later(&mut a);
+    assert_eq!(asked.load(Ordering::Relaxed), 1, "once it is answered");
+}
+
+#[test]
+fn a_console_without_wifi_is_not_asked() {
+    let d = tmp_root_with_carts(&[]);
+    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
+    a.set_wifi(Wifi::inline(Box::new(Fake::demo())));
+    a.set_wifi_probe(d.path().join("net/wlan0"));
+    a.confirm_clock();
+    assert!(matches!(a.phase(), Phase::Shelf));
+    assert_eq!(a.first_step(), None);
 }
 
 #[test]
