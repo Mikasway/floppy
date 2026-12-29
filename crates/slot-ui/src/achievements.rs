@@ -826,8 +826,16 @@ impl AchievementSheet<'_> {
             });
         }
         if let Some((tex, w, h)) = self.description {
-            let y = self.canvas.h - MOUTH_H - h as f32 - DESCRIPTION_GAP;
-            push(out, (tex, w, h), self.canvas.centred(w as f32), y);
+            let (w, h) = (w as f32, h as f32);
+            let s = readable::scale(w, h, self.canvas.w - 2.0 * DESCRIPTION_GAP, f32::INFINITY);
+            out.push(Draw::Tex {
+                x: self.canvas.centred(w * s).round(),
+                y: (self.canvas.h - MOUTH_H - h * s - DESCRIPTION_GAP).round(),
+                w: w * s,
+                h: h * s,
+                tex,
+                alpha: 1.0,
+            });
         }
     }
 }

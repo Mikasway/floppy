@@ -197,8 +197,8 @@ pub(crate) fn ink_w(face: NetFace) -> f32 {
 }
 
 /// Scroll a selected pixel label, or a note in either style, inside its column, pausing at both
-/// ends. Without movement a name is cut short, and a note, which is read whole nowhere else,
-/// turns its pages. The source and
+/// ends. Without movement it turns its pages: a cheat or a note is read whole nowhere
+/// else. The source and
 /// destination spans have the same size, so the glyphs keep their native scale.
 pub(crate) fn draw_scrolling_label(
     out: &mut Vec<Draw>,
@@ -212,7 +212,7 @@ pub(crate) fn draw_scrolling_label(
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
     let still = readable::still();
-    if !(crate::text::pixel() && !still || cuts.typed) || room < 2.0 || ink_w <= room {
+    if !(crate::text::pixel() || cuts.typed) || room < 2.0 || ink_w <= room {
         draw_fitted_label(out, face, cuts, left, y, room, true);
         return;
     }

@@ -105,6 +105,22 @@ fn without_movement_a_note_turns_its_pages_and_never_glides() {
     assert!((ends - last).abs() < 0.002, "the end is never shown: {ends}");
 }
 
+/// Two cheats that begin alike are told apart by their ends.
+#[test]
+fn without_movement_a_long_pixel_name_is_still_read_to_its_end() {
+    slot_ui::text::set_pixel(true);
+    set(STILL);
+    let lines = [line(0, 800, LabelCuts::default(), true)];
+    let ends = |ms| {
+        let out = drawn(&lines, 0, ms);
+        out.iter().find_map(|d| match d { Draw::Part { uv, .. } => Some(uv[0] + uv[2]), _ => None })
+    };
+    let seen: Vec<_> = (0..3).map(|page| ends(page * 3000)).collect();
+    slot_ui::text::set_pixel(false);
+    let last = (800 + MENU_PAD) as f32 / (800 + 2 * MENU_PAD) as f32;
+    assert!(seen.iter().flatten().any(|end| (end - last).abs() < 0.003), "{seen:?}");
+}
+
 #[test]
 fn more_contrast_leaves_nothing_of_the_wallpaper_under_the_words() {
     let ground = Some(MenuGround { tex: id(7), w: 640, tint: 0.0 });

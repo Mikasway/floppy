@@ -17364,6 +17364,8 @@ impl App {
         let rest = slot_ui::shelf_cart(canvas);
         match &self.update {
             Some(UpdateState::Available(offers, chosen)) => {
+                let still = slot_ui::readable::still();
+                let t = if still { UPDATE_DROP_MS as f32 + UPDATE_BACK_MS } else { t };
                 let u = (t / UPDATE_DROP_MS as f32).min(1.0) - 1.0;
                 let k = UPDATE_OVERSHOOT;
                 let drop = 1.0 + (k + 1.0) * u * u * u + k * u * u;
@@ -17436,7 +17438,7 @@ impl App {
                         true => 1.0,
                         false => back * 0.48,
                     };
-                    let (bob, sway) = match i == *chosen {
+                    let (bob, sway) = match i == *chosen && !still {
                         true => (
                             (1.0 - phase.cos()) / 2.0 * UPDATE_BOB_PX,
                             phase.sin() * UPDATE_SWAY,

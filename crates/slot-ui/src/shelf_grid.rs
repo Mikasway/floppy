@@ -17,7 +17,7 @@ pub fn shelf_grid_window(count: usize, selected: usize) -> std::ops::Range<usize
 
 pub fn draw_shelf_grid(canvas: Canvas, shelf: &Shelf, out: &mut Vec<Draw>) {
     out.push(Draw::Rect {
-        x: 0.0, y: 0.0, w: canvas.w, h: canvas.h, colour: [0.0, 0.0, 0.0, 0.72],
+        x: 0.0, y: 0.0, w: canvas.w, h: canvas.h, colour: [0.0, 0.0, 0.0, crate::readable::veil(0.72)],
     });
     let cell_w = (canvas.w - 2.0 * EDGE) / GRID_COLUMNS as f32;
     let cell_h = HEIGHT / GRID_ROWS as f32;

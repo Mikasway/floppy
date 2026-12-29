@@ -411,6 +411,7 @@ fn draw_words(canvas: Canvas, title: Printed, h: u32, drop: f32, alpha: f32, out
 }
 
 /// The game's title with the reason's line under it, or that line alone where it always stands.
+/// Never larger: under the tallest cartridges, two lines have no more room.
 pub fn draw_title_over_reason(
     canvas: Canvas,
     title: Option<(Printed, u32)>,
