@@ -266,7 +266,8 @@ fn larger(look: Look) {
     let out = s.after(100, "31-liste-agrandie");
     let ground = Draw::Rect { x: 0.0, y: 0.0, w: look.w as f32, h: 480.0, colour: [0.0, 0.0, 0.0, 1.0] };
     let list = &out[out.iter().position(|d| *d == ground).expect("an opaque ground")..];
-    let cart = list_cart_rect(s.a.canvas(), s.a.selected_cart().unwrap(), false);
+    let cart = s.a.selected_cart().unwrap();
+    let cart = list_cart_rect(s.a.canvas(), cart, slot_ui::home_mould_of(cart), false);
     let inks = s.inks(list);
     let rows: Vec<_> = inks.iter().map(|(k, _)| k).filter(|k| k[1] >= 50.0 && k[3] < 480.0 - MOUTH_H && k[2] < cart[0]).collect();
     assert!((4..LIST_ROWS * 2).contains(&rows.len()), "{look:?}: {}", rows.len());
