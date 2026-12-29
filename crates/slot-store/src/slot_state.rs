@@ -602,6 +602,12 @@ pub struct SlotState {
     pub large_text: bool,
     pub high_contrast: bool,
     pub reduced_motion: bool,
+    pub menu_colors: crate::MenuColors,
+    /// The cartridges' and the printer's sounds, up to `SOUND_MAX`.
+    pub cart_sounds: u8,
+    /// The clicks of the buttons on the shelf and in the menus, up to `SOUND_MAX`.
+    pub button_sounds: u8,
+    pub silent_start: bool,
     pub pixel_ui: bool,
     pub boot_screen: String,
     pub pixel_wallpapers_given: bool,
@@ -937,6 +943,10 @@ impl Default for SlotState {
             large_text: false,
             high_contrast: false,
             reduced_motion: false,
+            menu_colors: crate::MenuColors::Original,
+            cart_sounds: crate::SOUND_MAX,
+            button_sounds: 0,
+            silent_start: false,
             pixel_ui: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
@@ -1293,6 +1303,18 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("large_text={}\n", s.large_text as u8));
     text.push_str(&format!("high_contrast={}\n", s.high_contrast as u8));
     text.push_str(&format!("reduced_motion={}\n", s.reduced_motion as u8));
+    if s.menu_colors != crate::MenuColors::Original {
+        text.push_str(&format!("menu_colors={}\n", s.menu_colors.key()));
+    }
+    if s.cart_sounds != crate::SOUND_MAX {
+        text.push_str(&format!("cart_sounds={}\n", s.cart_sounds));
+    }
+    if s.button_sounds != 0 {
+        text.push_str(&format!("button_sounds={}\n", s.button_sounds));
+    }
+    if s.silent_start {
+        text.push_str("silent_start=1\n");
+    }
     if s.pixel_ui {
         text.push_str("pixel_ui=1\n");
     }
@@ -1462,6 +1484,10 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut large_text = None;
     let mut high_contrast = None;
     let mut reduced_motion = None;
+    let mut menu_colors = None;
+    let mut cart_sounds = None;
+    let mut button_sounds = None;
+    let mut silent_start = None;
     let mut pixel_ui = None;
     let mut boot_screen = None;
     let mut pixel_wallpapers_given = None;
@@ -1549,6 +1575,10 @@ fn parse(text: &str) -> Option<SlotState> {
             "large_text" => large_text = flag(value),
             "high_contrast" => high_contrast = flag(value),
             "reduced_motion" => reduced_motion = flag(value),
+            "menu_colors" => menu_colors = crate::MenuColors::parse(value),
+            "cart_sounds" => cart_sounds = level(value, crate::SOUND_MAX),
+            "button_sounds" => button_sounds = level(value, crate::SOUND_MAX),
+            "silent_start" => silent_start = flag(value),
             "pixel_ui" => pixel_ui = flag(value),
             "boot_screen" => boot_screen = Some(value.to_string()),
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
@@ -1665,6 +1695,10 @@ fn parse(text: &str) -> Option<SlotState> {
         large_text: large_text.unwrap_or(fallback.large_text),
         high_contrast: high_contrast.unwrap_or(fallback.high_contrast),
         reduced_motion: reduced_motion.unwrap_or(fallback.reduced_motion),
+        menu_colors: menu_colors.unwrap_or(fallback.menu_colors),
+        cart_sounds: cart_sounds.unwrap_or(fallback.cart_sounds),
+        button_sounds: button_sounds.unwrap_or(fallback.button_sounds),
+        silent_start: silent_start.unwrap_or(fallback.silent_start),
         pixel_ui: pixel_ui.unwrap_or(fallback.pixel_ui),
         boot_screen: boot_screen.unwrap_or_default(),
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),

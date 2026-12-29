@@ -51,6 +51,33 @@ msgstr "Contraste renforcé"
 msgid "Reduced Motion"
 msgstr "Animations réduites"
 
+msgid "Ambience"
+msgstr "Ambiance"
+
+msgid "Menu Colors"
+msgstr "Couleurs"
+
+msgid "Cartridge Sounds"
+msgstr "Bruits de cartouche"
+
+msgid "Button Sounds"
+msgstr "Clics des boutons"
+
+msgid "Silent Start"
+msgstr "Démarrage silencieux"
+
+msgid "Ocean"
+msgstr "Océan"
+
+msgid "Forest"
+msgstr "Forêt"
+
+msgid "Ember"
+msgstr "Braise"
+
+msgid "Plum"
+msgstr "Prune"
+
 msgid "Cartridges"
 msgstr "Cartouches"
 

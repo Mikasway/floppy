@@ -1232,7 +1232,7 @@ pub(crate) fn pointer(size: Size, h: u32, bleed: u32) -> UndoFace {
     let rows = font(size.face).cap as i32;
     let top = cap_top(size, h, 1) + bleed as i32;
     let (w, h) = (((rows + 1) / 2 * k) as u32, h + 2 * bleed);
-    let shades = ramp(CHECK_INK);
+    let shades = ramp(crate::tone::pointer_ink());
     let mut rgba = vec![0u8; ((w + size.scale) * h * 4) as usize];
     let cells = || (0..rows).flat_map(|y| (0..=y.min(rows - 1 - y)).map(move |x| (x, y)));
     for (x, y) in cells() {
