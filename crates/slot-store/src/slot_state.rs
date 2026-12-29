@@ -771,6 +771,12 @@ pub enum Shader {
     Crt,
     Lcd,
     LcdPsp,
+    OldTvLow,
+    OldTvMedium,
+    OldTvHigh,
+    ClearPixelsLow,
+    ClearPixelsMedium,
+    ClearPixelsHigh,
 }
 
 impl Shader {
@@ -803,7 +809,7 @@ impl Shader {
     ];
 
     /// The scaling filters for a home console, whose picture is drawn at the core's own size.
-    pub const CONSOLE: [Shader; 7] = [
+    pub const CONSOLE: [Shader; 13] = [
         Shader::Sharp,
         Shader::Crisp,
         Shader::Smooth,
@@ -811,6 +817,12 @@ impl Shader {
         Shader::Crt,
         Shader::Lcd,
         Shader::LcdPsp,
+        Shader::OldTvLow,
+        Shader::OldTvMedium,
+        Shader::OldTvHigh,
+        Shader::ClearPixelsLow,
+        Shader::ClearPixelsMedium,
+        Shader::ClearPixelsHigh,
     ];
 
     pub fn name(self) -> &'static str {
@@ -828,6 +840,12 @@ impl Shader {
             Shader::Crt => "crt",
             Shader::Lcd => "lcd1x",
             Shader::LcdPsp => "lcd1x_psp",
+            Shader::OldTvLow => "old_tv_low",
+            Shader::OldTvMedium => "old_tv_medium",
+            Shader::OldTvHigh => "old_tv_high",
+            Shader::ClearPixelsLow => "clear_pixels_low",
+            Shader::ClearPixelsMedium => "clear_pixels_medium",
+            Shader::ClearPixelsHigh => "clear_pixels_high",
         }
     }
 
@@ -846,6 +864,12 @@ impl Shader {
             Shader::Crt,
             Shader::Lcd,
             Shader::LcdPsp,
+            Shader::OldTvLow,
+            Shader::OldTvMedium,
+            Shader::OldTvHigh,
+            Shader::ClearPixelsLow,
+            Shader::ClearPixelsMedium,
+            Shader::ClearPixelsHigh,
         ]
         .into_iter()
         .find(|s| s.name() == name)
