@@ -36,6 +36,8 @@ pub enum QuickRow {
     ShelfTv,
     KidMode,
     KidShelf,
+    /// The list of the games the parent picks for the child.
+    KidGames,
     WallpaperTint,
     GbcShader,
     GbcColourCorrection,
@@ -185,6 +187,11 @@ pub enum QuickRow {
     GameFilter,
     GameFraming,
     RestoreGameScreen,
+    GbaProfile,
+    GbcProfile,
+    GbProfile,
+    ConsoleProfile,
+    GameProfile,
     Achievements,
     NeoGeoBios,
     NeoGeoRegion,
@@ -226,7 +233,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 203 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 209 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -250,6 +257,7 @@ impl QuickRow {
         QuickRow::ShelfTv,
         QuickRow::KidMode,
         QuickRow::KidShelf,
+        QuickRow::KidGames,
         QuickRow::WallpaperTint,
         QuickRow::GbcShader,
         QuickRow::GbcColourCorrection,
@@ -399,6 +407,11 @@ impl QuickRow {
         QuickRow::GameFilter,
         QuickRow::GameFraming,
         QuickRow::RestoreGameScreen,
+        QuickRow::GbaProfile,
+        QuickRow::GbcProfile,
+        QuickRow::GbProfile,
+        QuickRow::ConsoleProfile,
+        QuickRow::GameProfile,
         QuickRow::Achievements,
         QuickRow::NeoGeoBios,
         QuickRow::NeoGeoRegion,
@@ -445,7 +458,7 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 16] = [
+    pub const GENERAL: [QuickRow; 17] = [
         QuickRow::Theme,
         QuickRow::PixelMode,
         QuickRow::Wallpaper,
@@ -462,6 +475,7 @@ impl QuickRow {
         QuickRow::Accessibility,
         QuickRow::KidMode,
         QuickRow::KidShelf,
+        QuickRow::KidGames,
     ];
 
     pub const AMBIENCE: [QuickRow; 4] = [
@@ -628,7 +642,8 @@ impl QuickRow {
         QuickRow::ScreenThisGame,
     ];
 
-    pub const SCREEN_CONSOLE: [QuickRow; 2] = [QuickRow::ConsoleShader, QuickRow::ConsoleScale];
+    pub const SCREEN_CONSOLE: [QuickRow; 3] =
+        [QuickRow::ConsoleProfile, QuickRow::ConsoleShader, QuickRow::ConsoleScale];
     pub const LANGUAGE_SETUP: [QuickRow; 2] = [QuickRow::ChooseFrench, QuickRow::ChooseEnglish];
 
     pub fn screen_console(self) -> Option<Platform> {
@@ -653,7 +668,8 @@ impl QuickRow {
         QuickRow::Contrast,
     ];
 
-    pub const SCREEN_GBA: [QuickRow; 6] = [
+    pub const SCREEN_GBA: [QuickRow; 7] = [
+        QuickRow::GbaProfile,
         QuickRow::GbaShader,
         QuickRow::GbaOverlay,
         QuickRow::GbaColourCorrection,
@@ -662,7 +678,8 @@ impl QuickRow {
         QuickRow::GbaScale,
     ];
 
-    pub const SCREEN_GBC: [QuickRow; 7] = [
+    pub const SCREEN_GBC: [QuickRow; 8] = [
+        QuickRow::GbcProfile,
         QuickRow::GbcShader,
         QuickRow::GbcOverlay,
         QuickRow::GbcColourCorrection,
@@ -672,7 +689,8 @@ impl QuickRow {
         QuickRow::GbcStretch,
     ];
 
-    pub const SCREEN_GB: [QuickRow; 8] = [
+    pub const SCREEN_GB: [QuickRow; 9] = [
+        QuickRow::GbProfile,
         QuickRow::GbShader,
         QuickRow::GbOverlay,
         QuickRow::GbColourCorrection,
@@ -756,9 +774,10 @@ impl QuickRow {
         QuickRow::PlayScreenThisGame,
     ];
 
-    pub const THIS_GAME_SCREEN: [QuickRow; 3] = [
+    pub const THIS_GAME_SCREEN: [QuickRow; 4] = [
         QuickRow::GameFilter,
         QuickRow::GameFraming,
+        QuickRow::GameProfile,
         QuickRow::RestoreGameScreen,
     ];
 
@@ -768,10 +787,15 @@ impl QuickRow {
 
     pub fn page(self) -> &'static [QuickRow] {
         match self {
-            QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::RestoreGameScreen => &QuickRow::THIS_GAME_SCREEN,
+            QuickRow::GameFilter
+            | QuickRow::GameFraming
+            | QuickRow::GameProfile
+            | QuickRow::RestoreGameScreen => &QuickRow::THIS_GAME_SCREEN,
             QuickRow::ScreenThisGame => &QuickRow::SCREEN,
             QuickRow::ChooseFrench | QuickRow::ChooseEnglish => &QuickRow::LANGUAGE_SETUP,
-            QuickRow::ConsoleShader | QuickRow::ConsoleScale => &QuickRow::SCREEN_CONSOLE,
+            QuickRow::ConsoleProfile | QuickRow::ConsoleShader | QuickRow::ConsoleScale => {
+                &QuickRow::SCREEN_CONSOLE
+            },
             QuickRow::ShelfFinish => &QuickRow::SHELF_KEYS,
             r if r.screen_console().is_some() => &QuickRow::SCREEN,
             QuickRow::ScreenGeneral
@@ -786,20 +810,23 @@ impl QuickRow {
             | QuickRow::PlayBlueLight
             | QuickRow::PlaySaturation
             | QuickRow::PlayContrast => &QuickRow::PLAY_SCREEN,
-            QuickRow::GbaShader
+            QuickRow::GbaProfile
+            | QuickRow::GbaShader
             | QuickRow::GbaOverlay
             | QuickRow::GbaColourCorrection
             | QuickRow::GbaBlending
             | QuickRow::GbaBezel
             | QuickRow::GbaScale => &QuickRow::SCREEN_GBA,
-            QuickRow::GbcShader
+            QuickRow::GbcProfile
+            | QuickRow::GbcShader
             | QuickRow::GbcOverlay
             | QuickRow::GbcColourCorrection
             | QuickRow::GbcBlending
             | QuickRow::GbcBezel
             | QuickRow::GbcScale
             | QuickRow::GbcStretch => &QuickRow::SCREEN_GBC,
-            QuickRow::GbShader
+            QuickRow::GbProfile
+            | QuickRow::GbShader
             | QuickRow::GbOverlay
             | QuickRow::GbColourCorrection
             | QuickRow::GbBlending
@@ -833,7 +860,8 @@ impl QuickRow {
             | QuickRow::Ambience
             | QuickRow::Accessibility
             | QuickRow::KidMode
-            | QuickRow::KidShelf => &QuickRow::GENERAL,
+            | QuickRow::KidShelf
+            | QuickRow::KidGames => &QuickRow::GENERAL,
             QuickRow::LargeText | QuickRow::HighContrast | QuickRow::ReducedMotion => &QuickRow::ACCESSIBILITY,
             QuickRow::MenuColors
             | QuickRow::CartSounds
@@ -925,9 +953,9 @@ impl QuickRow {
             QuickRow::GameFilter => Some(QuickRow::ScreenThisGame),
             QuickRow::ScreenGeneral => Some(QuickRow::Screen),
             QuickRow::Brightness => Some(QuickRow::ScreenGeneral),
-            QuickRow::GbaShader => Some(QuickRow::ScreenGba),
-            QuickRow::GbcShader => Some(QuickRow::ScreenGbc),
-            QuickRow::GbShader => Some(QuickRow::ScreenGb),
+            QuickRow::GbaProfile => Some(QuickRow::ScreenGba),
+            QuickRow::GbcProfile => Some(QuickRow::ScreenGbc),
+            QuickRow::GbProfile => Some(QuickRow::ScreenGb),
             QuickRow::FastForward => Some(QuickRow::Game),
             QuickRow::UndoSave => Some(QuickRow::More),
             QuickRow::PlayScreen => Some(QuickRow::Settings),
@@ -978,7 +1006,7 @@ impl QuickRow {
 
     pub fn child(self) -> Option<QuickRow> {
         match self {
-            r if r.screen_console().is_some() => Some(QuickRow::ConsoleShader),
+            r if r.screen_console().is_some() => Some(QuickRow::SCREEN_CONSOLE[0]),
             QuickRow::Screen => Some(QuickRow::SCREEN[0]),
             QuickRow::Game => Some(QuickRow::GAME[0]),
             QuickRow::More => Some(QuickRow::MORE[0]),
@@ -1109,6 +1137,7 @@ impl QuickRow {
             QuickRow::LidOff => "Lid Power Off",
             QuickRow::KidMode => "Kid Mode",
             QuickRow::KidShelf => "Kid Shelf",
+            QuickRow::KidGames => "Choose Games",
             QuickRow::FetchArt => "Fetch Missing Art",
             QuickRow::ReplaceArt => "Replace All Art",
             #[cfg(feature = "nds")]
@@ -1192,6 +1221,11 @@ impl QuickRow {
             QuickRow::ConsoleShader => "Shader",
             QuickRow::ConsoleScale => "Scale",
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => "This game's screen",
+            QuickRow::GbaProfile
+            | QuickRow::GbcProfile
+            | QuickRow::GbProfile
+            | QuickRow::ConsoleProfile => "Picture profile",
+            QuickRow::GameProfile => "Game profile",
             QuickRow::GameFilter => "Game filter",
             QuickRow::GameFraming => "Game framing",
             QuickRow::RestoreGameScreen => "Restore console settings",
@@ -1280,6 +1314,7 @@ impl QuickRow {
                 | QuickRow::KeptCopies
                 | QuickRow::CheckGames
                 | QuickRow::MysteryBox
+                | QuickRow::KidGames
                 | QuickRow::General
                 | QuickRow::Accessibility
                 | QuickRow::Ambience
@@ -1471,6 +1506,10 @@ pub enum QuickValue {
     ClearPixelsLow,
     ClearPixelsMedium,
     ClearPixelsHigh,
+    ProfileHandheld,
+    ProfileLivingRoom,
+    ProfileVivid,
+    ProfileEvening,
     French,
     English,
     Snes9x2005,
@@ -1501,7 +1540,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 97] = [
+    pub const ALL: [QuickValue; 101] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1572,6 +1611,10 @@ impl QuickValue {
         QuickValue::ClearPixelsLow,
         QuickValue::ClearPixelsMedium,
         QuickValue::ClearPixelsHigh,
+        QuickValue::ProfileHandheld,
+        QuickValue::ProfileLivingRoom,
+        QuickValue::ProfileVivid,
+        QuickValue::ProfileEvening,
         QuickValue::French,
         QuickValue::English,
         QuickValue::Snes9x2005,
@@ -1660,6 +1703,10 @@ impl QuickValue {
             QuickValue::ClearPixelsLow => "Clear pixels 1",
             QuickValue::ClearPixelsMedium => "Clear pixels 2",
             QuickValue::ClearPixelsHigh => "Clear pixels 3",
+            QuickValue::ProfileHandheld => "Handheld",
+            QuickValue::ProfileLivingRoom => "Living room",
+            QuickValue::ProfileVivid => "Vivid",
+            QuickValue::ProfileEvening => "Evening",
             QuickValue::French => "Français",
             QuickValue::English => "English",
             QuickValue::Snes9x2005 => "Snes9x 2005",

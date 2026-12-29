@@ -370,6 +370,35 @@ fn a_matching_advert_opens_the_card_on_the_shelf() {
     assert_eq!(card.heard.advert.session, 7);
 }
 
+/// Picked one by one, the child's games are the only ones an invite can start. Another shelf of
+/// one collection keeps what it did.
+#[test]
+fn an_invite_starts_no_game_that_was_not_picked() {
+    for (shelf, asked, shows) in [("picked", "Emerald", false), ("picked", "Zzz", true), ("collection/Kid Games", "Emerald", true)] {
+        let d = kid_card(true, None);
+        std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+        std::fs::write(d.path().join("Collections/Kid Games.txt"), "gba/Zzz\n").unwrap();
+        let state = slot_store::SlotState {
+            kid_mode: slot_store::KidMode::OneShelf,
+            kid_shelf: shelf.into(),
+            ..kid_state(true, None)
+        };
+        slot_store::write_slot_state(d.path(), &state).unwrap();
+        let mut app = App::boot(d.path());
+        let (ble, remote) = FakeBle::new();
+        app.set_ble(Box::new(ble));
+        idle(&mut app, 50);
+        remote.hear(common::heard_host(&d, asked, 7, AP, -60));
+        match shows {
+            true => assert!(card_up(&mut app), "{asked} on {shelf}: no card"),
+            false => {
+                idle(&mut app, 1500);
+                assert!(app.invite_card().is_none(), "{asked} on {shelf}: the card opened");
+            }
+        }
+    }
+}
+
 fn playing_on_gpsp(d: &TempDir, locked: bool, stem: &str) -> App {
     slot_store::write_slot_state(d.path(), &kid_state(locked, Some(stem))).unwrap();
     let mut app = App::boot(d.path());

@@ -1,7 +1,7 @@
-//! What the player set for one game, kept under its name in four files of the card: hidden or
-//! not, its screen, its core, its picture. It follows the game that takes another name, and goes
-//! with the one that is purged. A file that does not read is left as it is: written back, it
-//! would lose what it holds. The caller holds [`crate::save_backup::exclusive`].
+//! What the player set for one game, kept under its name in five files of the card: hidden or
+//! not, its screen, its picture profile, its core, its picture. It follows the game that takes
+//! another name, and goes with the one that is purged. A file that does not read is left as it
+//! is: written back, it would lose what it holds. The caller holds [`crate::save_backup::exclusive`].
 
 use std::collections::BTreeMap;
 use std::io;
@@ -10,6 +10,7 @@ use std::path::Path;
 use slot_store::{atomic_write, ini, plain_file, sync_fs, Core, Platform, SELECTED_CORE_FILE};
 
 use crate::game_screen::FILE as SCREEN_FILE;
+use crate::picture_profile::FILE as PROFILE_FILE;
 use crate::video_mode::VIDEO_MODE_FILE;
 
 const HIDDEN_FILE: &str = slot_store::VISIBILITY_FILE;
@@ -193,13 +194,24 @@ struct Change<'a> {
 impl Change<'_> {
     fn write(&self, root: &Path) {
         edit(root, SCREEN_FILE, |text| self.screen(text));
+        edit(root, PROFILE_FILE, |text| self.profile(text));
         edit(root, SELECTED_CORE_FILE, |text| Some(self.core(root, text)));
         edit(root, VIDEO_MODE_FILE, |text| Some(self.picture(root, text)));
     }
 
     /// `None` for another shape than the console reads, which may grow a lot once indented.
     fn screen(&self, text: &str) -> Option<String> {
-        let mut all: BTreeMap<String, BTreeMap<String, [String; 2]>> = serde_json::from_str(text).ok()?;
+        serde_json::from_str::<BTreeMap<String, BTreeMap<String, [String; 2]>>>(text).ok()?;
+        self.by_console(text)
+    }
+
+    fn profile(&self, text: &str) -> Option<String> {
+        serde_json::from_str::<BTreeMap<String, BTreeMap<String, String>>>(text).ok()?;
+        self.by_console(text)
+    }
+
+    fn by_console(&self, text: &str) -> Option<String> {
+        let mut all: BTreeMap<String, BTreeMap<String, serde_json::Value>> = serde_json::from_str(text).ok()?;
         let tag = self.from.platform.dir_name();
         let Some(games) = all.get_mut(tag) else {
             return Some(text.to_string());
@@ -368,11 +380,21 @@ mod tests {
         for (file, text) in [
             (HIDDEN_FILE, "game=gba/Beta\r\n"),
             (SCREEN_FILE, r#"{"GBA":{"Beta":["dot",""]}}"#),
+            (PROFILE_FILE, r#"{"GBA":{"":"evening","Beta":"vivid"}}"#),
             (SELECTED_CORE_FILE, "GBA/Beta = gpsp\r\n"),
             (VIDEO_MODE_FILE, "Beta = stretch\r\n"),
         ] {
             assert_eq!(both(file, text, ZETA), (text.into(), text.into()), "{file}");
         }
+    }
+
+    #[test]
+    fn a_profile_follows_its_game_and_the_console_keeps_its_own() {
+        let text = r#"{"GBA":{"":"evening","Alpha":"vivid"},"GBC":{"Alpha":"off"}}"#;
+        let (carried, dropped) = both(PROFILE_FILE, text, ZETA);
+        let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(json(&carried), json(r#"{"GBA":{"":"evening","Zeta":"vivid"},"GBC":{"Alpha":"off"}}"#));
+        assert_eq!(json(&dropped), json(r#"{"GBA":{"":"evening"},"GBC":{"Alpha":"off"}}"#));
     }
 
     #[test]

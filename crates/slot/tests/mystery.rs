@@ -127,10 +127,18 @@ fn no_game_left_is_said_and_a_button_goes_back_to_the_menu() {
 /// Kid Mode locks as the menu closes, and the box is a way out of the menu.
 #[test]
 fn the_shelf_of_a_child_is_the_only_one_drawn_from() {
+    for shelf in ["gba", slot_store::KID_SHELF_PICKED] {
+        drawn_from_the_shelf_of_a_child(shelf);
+    }
+}
+
+fn drawn_from_the_shelf_of_a_child(shelf: &str) {
     let d = tmp_root_with_carts(&["Amber"]);
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    std::fs::write(d.path().join("Collections/Kid Games.txt"), "gba/Amber\n").unwrap();
     write_gb_cart(&d, "Birch", "BIRCH");
     played(d.path(), &["Amber"]);
-    let state = SlotState { clock_set: true, kid_shelf: "gba".into(), ..Default::default() };
+    let state = SlotState { clock_set: true, kid_shelf: shelf.into(), ..Default::default() };
     write_slot_state(d.path(), &state).unwrap();
     let mut a = App::boot(d.path());
     a.set_snapshot(StubSnapshot::boxed());

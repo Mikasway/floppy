@@ -24,7 +24,7 @@ Closing the lid, powering off or ejecting also ends a link session.
 
 A device in Kid Mode can't open the link menu.
 
-When you host a game that's on the kid's card, an invite pops up on their screen with your nickname and the game. <kbd>A</kbd> joins and <kbd>B</kbd> is Not now.
+When you host a game that's on the kid's card, an invite pops up on their screen with your nickname and the game. If you picked their games one by one with [Kid Games](settings.md#kid-games), it only does for one of these. <kbd>A</kbd> joins and <kbd>B</kbd> is Not now.
 
 A few gotchas to be aware of:
 

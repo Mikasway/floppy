@@ -122,6 +122,10 @@ impl KidMode {
 }
 
 pub const KID_SHELF_ALL: &str = "all";
+/// The games the parent picked one by one, kept as the collection [`KID_GAMES`]. A version of slot
+/// that does not know it finds no such shelf, and opens none.
+pub const KID_SHELF_PICKED: &str = "picked";
+pub const KID_GAMES: &str = "Kid Games";
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub enum Appearance {

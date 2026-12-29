@@ -492,15 +492,16 @@ fn screen_opens_a_page_of_its_own_and_b_comes_back_to_it() {
         );
     }
     press(&mut a, Btn::A);
-    assert_eq!(a.quick_menu(), Some(QuickRow::GbShader));
+    assert_eq!(a.quick_menu(), Some(QuickRow::GbProfile));
     for want in [
+        QuickRow::GbShader,
         QuickRow::GbColourCorrection,
         QuickRow::GbBlending,
         QuickRow::GbPalette,
         QuickRow::GbBezel,
         QuickRow::GbScale,
         QuickRow::GbStretch,
-        QuickRow::GbShader,
+        QuickRow::GbProfile,
     ] {
         press(&mut a, Btn::Down);
         assert_eq!(
@@ -522,6 +523,8 @@ fn screen_categories_save_each_console_separately_and_return_to_it() {
     let (d, mut app, _) = on_carousel();
     open_at(&mut app, QuickRow::ScreenSnes);
     press(&mut app, Btn::A);
+    assert_eq!(app.quick_menu(), Some(QuickRow::ConsoleProfile));
+    press(&mut app, Btn::Down);
     assert_eq!(app.quick_menu(), Some(QuickRow::ConsoleShader));
     press(&mut app, Btn::Right);
     press(&mut app, Btn::Down);
@@ -713,7 +716,7 @@ fn tools_sits_between_screen_and_system() {
     assert_eq!(QuickRow::Network.label(), "Tools");
     assert_eq!(QuickRow::General.label(), "Shelf");
     assert_eq!(QuickRow::WIFI, [QuickRow::WifiPower, QuickRow::Networks]);
-    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::KidShelf));
+    assert_eq!(QuickRow::GENERAL.last(), Some(&QuickRow::KidGames));
     let (_d, mut a, _) = on_carousel();
     common::connect(&mut a);
     open_at(&mut a, QuickRow::Network);
@@ -1414,6 +1417,7 @@ fn the_game_boy_page_steps_the_palette_from_auto() {
     assert_eq!(
         QuickRow::SCREEN_GB,
         [
+            QuickRow::GbProfile,
             QuickRow::GbShader,
             QuickRow::GbOverlay,
             QuickRow::GbColourCorrection,
@@ -2258,6 +2262,7 @@ fn the_console_filter_menu_steps_through_all_six_new_choices_and_wraps() {
     let (d, mut app, _) = on_carousel();
     open_at(&mut app, QuickRow::ScreenSnes);
     press(&mut app, Btn::A);
+    press(&mut app, Btn::Down);
     let menu = QuickRow::ConsoleShader;
     assert_eq!(app.quick_menu(), Some(menu));
     assert_eq!(app.quick_value(menu), Some(QuickValue::Sharp));
