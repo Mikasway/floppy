@@ -6184,7 +6184,13 @@ impl App {
             | Shader::Scanlines
             | Shader::Crt
             | Shader::Lcd
-            | Shader::LcdPsp => ScreenEffect::None,
+            | Shader::LcdPsp
+            | Shader::OldTvLow
+            | Shader::OldTvMedium
+            | Shader::OldTvHigh
+            | Shader::ClearPixelsLow
+            | Shader::ClearPixelsMedium
+            | Shader::ClearPixelsHigh => ScreenEffect::None,
         }
     }
 
@@ -6230,6 +6236,12 @@ impl App {
             Shader::Crt => VideoFilter::Crt,
             Shader::Lcd => VideoFilter::Lcd,
             Shader::LcdPsp => VideoFilter::LcdPsp,
+            Shader::OldTvLow => VideoFilter::OldTvLow,
+            Shader::OldTvMedium => VideoFilter::OldTvMedium,
+            Shader::OldTvHigh => VideoFilter::OldTvHigh,
+            Shader::ClearPixelsLow => VideoFilter::ClearPixelsLow,
+            Shader::ClearPixelsMedium => VideoFilter::ClearPixelsMedium,
+            Shader::ClearPixelsHigh => VideoFilter::ClearPixelsHigh,
             _ => VideoFilter::Sharp,
         }
     }
@@ -19754,6 +19766,12 @@ fn shader_toast(shader: Shader) -> Toast {
         Shader::Crt => Toast::FilterCrt,
         Shader::Lcd => Toast::FilterLcd,
         Shader::LcdPsp => Toast::FilterLcdPsp,
+        Shader::OldTvLow => Toast::FilterOldTvLow,
+        Shader::OldTvMedium => Toast::FilterOldTvMedium,
+        Shader::OldTvHigh => Toast::FilterOldTvHigh,
+        Shader::ClearPixelsLow => Toast::FilterClearPixelsLow,
+        Shader::ClearPixelsMedium => Toast::FilterClearPixelsMedium,
+        Shader::ClearPixelsHigh => Toast::FilterClearPixelsHigh,
     }
 }
 
@@ -19772,6 +19790,12 @@ fn shader_value(shader: Shader) -> QuickValue {
         Shader::Crt => QuickValue::Crt,
         Shader::Lcd => QuickValue::Lcd1x,
         Shader::LcdPsp => QuickValue::Lcd1xPsp,
+        Shader::OldTvLow => QuickValue::OldTvLow,
+        Shader::OldTvMedium => QuickValue::OldTvMedium,
+        Shader::OldTvHigh => QuickValue::OldTvHigh,
+        Shader::ClearPixelsLow => QuickValue::ClearPixelsLow,
+        Shader::ClearPixelsMedium => QuickValue::ClearPixelsMedium,
+        Shader::ClearPixelsHigh => QuickValue::ClearPixelsHigh,
     }
 }
 

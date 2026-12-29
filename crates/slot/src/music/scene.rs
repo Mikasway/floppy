@@ -43,8 +43,8 @@ pub fn of(app: &App) -> Option<Scene> {
     }
     let (music, canvas) = (app.music(), app.canvas());
     let (page, ok, back) = music.page(app.now(), app.output_volume());
-    let strip = music.track().filter(|_| matches!(page, Page::Shelf(_) | Page::List(_))).map(|(track, _)| Strip {
-        title: track.title.clone(),
+    let strip = music.track_title().filter(|_| matches!(page, Page::Shelf(_) | Page::List(_))).map(|title| Strip {
+        title,
         playing: music.playing(),
     });
     // A child has no menu.
@@ -100,7 +100,7 @@ impl Music {
         let top = self.row.saturating_sub(2).min(n.saturating_sub(ROWS));
         let rows = (top..n.min(top + ROWS)).map(|i| Row {
             number: i + 1,
-            title: album.tracks[i].title.clone(),
+            title: self.library.title(album, i),
             length: length(self.library.length(album, i).flatten()),
             bars: (loaded == Some(i)).then(|| self.bars()),
         });
@@ -125,9 +125,9 @@ impl Music {
         let steps = u32::from(volume) * u32::from(VOLUMES);
         Some(PlayerView {
             of: (at + 1, album.tracks.len()),
-            title: album.tracks[at].title.clone(),
+            title: self.library.title(album, at),
             title_ms: now.saturating_sub(self.titled_at),
-            artist: album.artist.clone(),
+            artist: self.library.artist(album, at),
             name: name_of(album),
             reels: self.reels(album),
             playing: loaded.playing,

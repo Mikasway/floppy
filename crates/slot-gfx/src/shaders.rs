@@ -224,6 +224,28 @@ void main() {
         } else if (u_mode < 3.5) {
             vec2 at = vec2(sharp(texel, u_scale).x, floor(texel.y) + 0.5);
             c = fetch(at) * scan_weight(fract(texel.y)) * 1.18;
+        } else if (u_mode > 9.5) {
+            // One filtered sample through a translucent pixel grid. Fade each axis when
+            // there is not enough screen space to resolve its gaps.
+            float strength = (u_mode - 9.0) * 0.12;
+            vec2 rim = abs(fract(texel) - 0.5);
+            vec2 gap = smoothstep(vec2(0.23), vec2(0.5), rim);
+            gap *= smoothstep(vec2(1.0), vec2(3.0), u_scale);
+            c = fetch(sharp(texel, u_scale));
+            float opacity = strength * max(gap.x, gap.y);
+            c = mix(c, c * 0.25 + vec3(0.027, 0.036, 0.049), opacity);
+        } else if (u_mode > 6.5) {
+            // A rounded tube with a soft beam and darker corners. One bilinear read.
+            float strength = (u_mode - 6.0) * 0.17;
+            vec2 glass = q * 2.0 - 1.0;
+            vec2 curved = glass * (1.0 + strength * 0.065 * glass.yx * glass.yx);
+            float edge = max(abs(curved.x), abs(curved.y));
+            vec2 at = (curved * 0.5 + 0.5) * u_frame;
+            float beam = 1.0 - abs(fract(at.y) * 2.0 - 1.0);
+            beam = mix(1.0, mix(1.0 - strength, 1.0, beam),
+                       smoothstep(1.0, 3.0, u_scale.y));
+            float glassLight = 1.0 - strength * 0.23 * dot(glass, glass);
+            c = fetch(at) * beam * glassLight * (1.0 - smoothstep(0.99, 1.0, edge));
         } else if (u_mode > 4.5) {
             // lcd1x and lcd1x_psp (jdgleaver, after Gigaherz's lcd3x and, for the PSP's colour,
             // hunterk and Pokefan531's psp_color): a grid between the pixels, scanlines on the

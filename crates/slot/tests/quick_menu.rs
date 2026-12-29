@@ -2252,3 +2252,35 @@ fn a_linked_console_names_the_others_and_when_it_last_synced() {
     assert_eq!(a.quick_menu(), Some(QuickRow::SyncLink));
     assert!(a.hidden_rows().contains(&QuickRow::SyncUnlink));
 }
+
+#[test]
+fn the_console_filter_menu_steps_through_all_six_new_choices_and_wraps() {
+    let (d, mut app, _) = on_carousel();
+    open_at(&mut app, QuickRow::ScreenSnes);
+    press(&mut app, Btn::A);
+    let menu = QuickRow::ConsoleShader;
+    assert_eq!(app.quick_menu(), Some(menu));
+    assert_eq!(app.quick_value(menu), Some(QuickValue::Sharp));
+
+    for _ in 0..6 {
+        press(&mut app, Btn::Right);
+    }
+    assert_eq!(app.quick_value(menu), Some(QuickValue::Lcd1xPsp));
+    for (value, shader) in [
+        (QuickValue::OldTvLow, Shader::OldTvLow),
+        (QuickValue::OldTvMedium, Shader::OldTvMedium),
+        (QuickValue::OldTvHigh, Shader::OldTvHigh),
+        (QuickValue::ClearPixelsLow, Shader::ClearPixelsLow),
+        (QuickValue::ClearPixelsMedium, Shader::ClearPixelsMedium),
+        (QuickValue::ClearPixelsHigh, Shader::ClearPixelsHigh),
+    ] {
+        press(&mut app, Btn::Right);
+        assert_eq!(app.quick_value(menu), Some(value));
+        app.flush_state();
+        assert_eq!(read_slot_state(d.path()).console_picture(Platform::Snes).0, shader);
+    }
+    press(&mut app, Btn::Right);
+    assert_eq!(app.quick_value(menu), Some(QuickValue::Sharp));
+    press(&mut app, Btn::Left);
+    assert_eq!(app.quick_value(menu), Some(QuickValue::ClearPixelsHigh));
+}

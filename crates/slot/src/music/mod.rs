@@ -1,15 +1,23 @@
 //! The music player: the tapes of the card on a shelf of their own, their tracks in a list, and
 //! the one that plays. The app asks and draws, [`deck::Deck`] makes the sound.
 
+mod bounded;
 pub mod deck;
+pub mod decode;
 pub mod faces;
+mod flac_head;
+mod id3;
 pub mod levels;
 pub mod library;
+mod mp4_moov;
+mod ogg_head;
 pub mod playlist;
 mod on_wall;
 mod scene;
 mod screen;
+pub mod source;
 pub mod stream;
+pub mod tags;
 pub mod wav;
 
 use std::path::{Path, PathBuf};
@@ -146,6 +154,12 @@ impl Music {
         self.loaded.as_ref().map(|l| (l.list.track(), l.ms))
     }
 
+    /// Its title, that in its file once it is read.
+    pub fn track_title(&self) -> Option<String> {
+        let list = &self.loaded.as_ref()?.list;
+        Some(self.library.title(&list.album, list.at()))
+    }
+
     /// How long it is, once its file has said so.
     pub fn track_length(&self) -> Option<u64> {
         let list = &self.loaded.as_ref()?.list;
@@ -213,13 +227,14 @@ impl Music {
         self.restart(playing);
     }
 
-    /// Back or forward in the track, playing if it was. Its last second is as far as it goes.
+    /// Back or forward in the track, playing if it was. Its last second is as far as it goes,
+    /// or where it is: the length of an `.mp3` can be guessed too short.
     fn seek(&mut self, by_ms: i64) {
         let end = self.track_length().map_or(u64::MAX, |ms| ms.saturating_sub(1_000));
         let Some(loaded) = &mut self.loaded else {
             return;
         };
-        loaded.ms = loaded.ms.saturating_add_signed(by_ms).min(end);
+        loaded.ms = loaded.ms.saturating_add_signed(by_ms).min(end.max(loaded.ms));
         loaded.live = false;
         if loaded.playing {
             self.play();
@@ -297,10 +312,10 @@ impl Music {
             }
         }
         if let (true, View::List, Some(album)) = (seen, self.view, self.here().cloned()) {
-            self.library.want_lengths(&album);
+            self.library.want_lengths(&album, self.loaded.as_ref().map(|l| &*l.list.album));
         }
         if let (true, View::Player, Some(loaded)) = (seen, self.view, &self.loaded) {
-            self.library.want_lengths(&loaded.list.album);
+            self.library.want_lengths(&loaded.list.album, None);
         }
         let title = self.loaded.as_ref().map(|l| &l.list.track().path);
         if title != self.titled.as_ref() {

@@ -1,10 +1,19 @@
 //! The Accessibility page's three settings, on the lists and the panels they reach.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use slot_gfx::{Canvas, Draw, TexId};
 use slot_ui::readable::{set, Readable};
 use slot_ui::{
     draw_menu_ground, net_row_top, net_window, visible_rows, LabelCuts, MenuGround, NetLine, NetworkList, MENU_PAD,
 };
+
+/// The style is the whole process's: one test at a time.
+static TURN: Mutex<()> = Mutex::new(());
+
+fn turn() -> MutexGuard<'static, ()> {
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 const CANVAS: Canvas = Canvas { w: 640.0, h: 480.0 };
 const LARGE: Readable = Readable { large: true, opaque: false, still: false };
@@ -45,6 +54,7 @@ fn of(out: &[Draw], n: u32) -> (f32, f32, f32, f32) {
 
 #[test]
 fn larger_words_grow_in_the_lists_without_touching_each_other() {
+    let _turn = turn();
     let lines: Vec<_> = (0..12).map(|at| line(at, 200, LabelCuts::default(), true)).collect();
     let (small, few) = (drawn(&lines, 6, 0), visible_rows(CANVAS));
     assert_eq!(net_window(CANVAS, 12, 6).1, few);
@@ -63,6 +73,7 @@ fn larger_words_grow_in_the_lists_without_touching_each_other() {
 
 #[test]
 fn a_name_too_long_to_grow_whole_grows_as_far_as_it_can() {
+    let _turn = turn();
     set(LARGE);
     let out = drawn(&[line(0, 500, LabelCuts::default(), false)], 0, 0);
     let name = of(&out, 2);
@@ -71,6 +82,7 @@ fn a_name_too_long_to_grow_whole_grows_as_far_as_it_can() {
 
 #[test]
 fn the_pointer_is_in_the_middle_of_its_row_whatever_the_words_size() {
+    let _turn = turn();
     for large in [false, true] {
         set(Readable { large, ..Readable::default() });
         for ink in [200, 555] {
@@ -85,6 +97,7 @@ fn the_pointer_is_in_the_middle_of_its_row_whatever_the_words_size() {
 
 #[test]
 fn without_movement_a_note_turns_its_pages_and_never_glides() {
+    let _turn = turn();
     let lines = [line(0, 1400, LabelCuts::typed(), false)];
     let from = |ms| {
         let out = drawn(&lines, 0, ms);
@@ -108,6 +121,7 @@ fn without_movement_a_note_turns_its_pages_and_never_glides() {
 /// Two cheats that begin alike are told apart by their ends.
 #[test]
 fn without_movement_a_long_pixel_name_is_still_read_to_its_end() {
+    let _turn = turn();
     slot_ui::text::set_pixel(true);
     set(STILL);
     let lines = [line(0, 800, LabelCuts::default(), true)];
@@ -123,6 +137,7 @@ fn without_movement_a_long_pixel_name_is_still_read_to_its_end() {
 
 #[test]
 fn more_contrast_leaves_nothing_of_the_wallpaper_under_the_words() {
+    let _turn = turn();
     let ground = Some(MenuGround { tex: id(7), w: 640, tint: 0.0 });
     let mut out = Vec::new();
     draw_menu_ground(CANVAS, ground, &mut out);

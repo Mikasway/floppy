@@ -41,8 +41,12 @@ fn the_link_ending_says_who_ended_it() {
 #[test]
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
+    const FIXED: usize = 87;
+    for (index, toast) in all.iter().enumerate() {
+        assert_eq!(toast.index(), index, "wrong face for {toast:?}");
+    }
     assert_eq!(
-        all[..81],
+        all[..FIXED],
         [
             Toast::StateSaved,
             Toast::StateLoaded,
@@ -125,18 +129,24 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::StateProtected,
             Toast::StateUnprotected,
             Toast::ProtectedFull,
+            Toast::FilterOldTvLow,
+            Toast::FilterOldTvMedium,
+            Toast::FilterOldTvHigh,
+            Toast::FilterClearPixelsLow,
+            Toast::FilterClearPixelsMedium,
+            Toast::FilterClearPixelsHigh,
         ],
         "a banner was added or dropped: every face is uploaded by its place in this list"
     );
     let palettes = GbColors::all().count();
     assert_eq!(palettes, 49);
     assert_eq!(
-        all[81..81 + palettes],
+        all[FIXED..FIXED + palettes],
         GbColors::all().map(Toast::Palette).collect::<Vec<_>>()[..],
         "the palette banners do not follow the fixed ones in palette order"
     );
     assert_eq!(
-        all[81 + palettes..],
+        all[FIXED + palettes..],
         QuickRow::ALL
             .into_iter()
             .filter(|r| r.binds())

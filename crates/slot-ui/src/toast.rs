@@ -55,6 +55,12 @@ pub enum Toast {
     FilterCrt,
     FilterLcd,
     FilterLcdPsp,
+    FilterOldTvLow,
+    FilterOldTvMedium,
+    FilterOldTvHigh,
+    FilterClearPixelsLow,
+    FilterClearPixelsMedium,
+    FilterClearPixelsHigh,
     PictureFit,
     PictureFill,
     Finished,
@@ -98,7 +104,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 81] = [
+    const FIXED: [Toast; 87] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
@@ -180,6 +186,12 @@ impl Toast {
         Toast::StateProtected,
         Toast::StateUnprotected,
         Toast::ProtectedFull,
+        Toast::FilterOldTvLow,
+        Toast::FilterOldTvMedium,
+        Toast::FilterOldTvHigh,
+        Toast::FilterClearPixelsLow,
+        Toast::FilterClearPixelsMedium,
+        Toast::FilterClearPixelsHigh,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -326,6 +338,12 @@ impl Toast {
             Toast::FilterCrt => "Filter: CRT",
             Toast::FilterLcd => "Filter: LCD 1x",
             Toast::FilterLcdPsp => "Filter: LCD PSP",
+            Toast::FilterOldTvLow => "Filter: Old TV 1",
+            Toast::FilterOldTvMedium => "Filter: Old TV 2",
+            Toast::FilterOldTvHigh => "Filter: Old TV 3",
+            Toast::FilterClearPixelsLow => "Filter: Clear pixels 1",
+            Toast::FilterClearPixelsMedium => "Filter: Clear pixels 2",
+            Toast::FilterClearPixelsHigh => "Filter: Clear pixels 3",
             Toast::PictureFit => "Picture: 4:3",
             Toast::PictureFill => "Picture: Fill",
             Toast::Finished => "Finished!",
