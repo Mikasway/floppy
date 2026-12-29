@@ -978,6 +978,7 @@ fn returns_to_favorites(mode: slot_store::KidMode) {
         matches!(k.s.app().phase(), Phase::Shelf)
     });
     assert_eq!(kid.s.app().selected_stem(), Some("Bbb"));
+    assert_eq!(kid.s.app().shelf_key(), "favorites");
     kid.s.app_mut().apply(Action::GbaDown(Btn::Left));
     kid.s.app_mut().apply(Action::GbaUp(Btn::Left));
     kid.until("the shelf never moved back", |k| {
