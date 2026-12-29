@@ -413,7 +413,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
 - ✅ **Draw a game at random.** Hold B on the shelf: it glides to a random game.
-- ✅ **Make your own collections.** Mix games from several consoles, choose their order and a cover. Collections travel in the moving bag and can be managed in Gamebit.
+- ✅ **Make your own collections.** Mix games from several consoles, choose their order and a cover. A wall shows your favorites large and all your collections.
 - ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - ✅ **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
 - ✅ **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
@@ -469,7 +469,7 @@ it will come with the next one. There are no dates here, and the list can change
 
 - ✅ **Know what your console can play.** Accepted formats and the files to add, console by console.
 - 🔨 **PC games and indie games.** Games brought to the console, with a return to the shelf when you quit them.<br>*Already there:* the PortMaster shelf and a first game. *Still to do:* more games, adventure games and small fantasy consoles.
-- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf and its discs, and a memory card kept for each game. *Still to do:* test real games, controls, saves and performance on RG34XX SP.
+- 🔨 **Add Dreamcast on H700.** Integrate the Nodosumi libretro core, launch games from the shelf, and validate controls, saves, and performance on RG34XX SP.<br>*Already there:* the Nodosumi core, the shelf, games in their case, and a memory card kept for each game. *Still to do:* test real games, controls, saves and performance on RG34XX SP.
 - 📝 **More lightweight consoles.** Handhelds and home consoles from the 80s and 90s, and arcade, each with its own cartridge or disc.
 - 📝 **Everything that runs well on the H700 chip.** A console joins the shelf if picture, sound and battery hold up on the RG34XX SP.
 - 📝 **Measure the 3D consoles.** Try the 3D consoles of the late 90s, and keep only the games that run well.
