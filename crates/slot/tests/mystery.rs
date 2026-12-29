@@ -6,11 +6,13 @@ mod common;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use common::{boot, reach, tmp_root_with_carts, StubSnapshot};
+use common::{boot, reach, tmp_root_with_carts, write_gb_cart, StubSnapshot};
 use slot::app::mystery::{DEAF_MS, TRY_SECS};
 use slot::app::{App, Phase};
 use slot_input::{Action, Btn, Context};
-use slot_store::{GameStatus, GameStatuses, Platform, PlayLog, Recent, Turn};
+use slot_store::{
+    write_slot_state, GameStatus, GameStatuses, Platform, PlayLog, Recent, SlotState, Turn,
+};
 use slot_ui::QuickRow;
 
 fn game(stem: &str) -> Recent {
@@ -93,11 +95,12 @@ fn it_starts_the_one_game_never_played() {
 
 #[test]
 fn a_save_a_state_or_a_status_says_the_game_is_known() {
-    let stems = ["Amber", "Birch", "Cedar", "Dune", "Ember"];
+    let stems = ["Amber", "Birch", "Cedar", "Dune", "Ember", "Fjord"];
     let d = tmp_root_with_carts(&stems);
     let root = d.path();
     std::fs::create_dir_all(root.join("Saves/GBA")).unwrap();
     std::fs::write(root.join("Saves/GBA/Amber.sav"), b"x").unwrap();
+    std::fs::write(root.join("Saves/GBA/Fjord.srm"), b"x").unwrap();
     std::fs::create_dir_all(root.join("States/GBA/gpsp/Birch")).unwrap();
     GameStatuses::give(root, Platform::Gba, "Cedar", Some(GameStatus::OnHold)).unwrap();
     GameStatuses::give(root, Platform::Gba, "Dune", Some(GameStatus::ToTry)).unwrap();
@@ -119,6 +122,32 @@ fn no_game_left_is_said_and_a_button_goes_back_to_the_menu() {
     press(&mut a, Btn::B);
     assert!(!a.mystery_empty());
     assert_eq!(a.quick_menu(), Some(QuickRow::MysteryBox));
+}
+
+/// Kid Mode locks as the menu closes, and the box is a way out of the menu.
+#[test]
+fn the_shelf_of_a_child_is_the_only_one_drawn_from() {
+    let d = tmp_root_with_carts(&["Amber"]);
+    write_gb_cart(&d, "Birch", "BIRCH");
+    played(d.path(), &["Amber"]);
+    let state = SlotState { clock_set: true, kid_shelf: "gba".into(), ..Default::default() };
+    write_slot_state(d.path(), &state).unwrap();
+    let mut a = App::boot(d.path());
+    a.set_snapshot(StubSnapshot::boxed());
+    run(&mut a, 3000);
+    a.apply(Action::QuickMenu);
+    reach(&mut a, QuickRow::General, |a| a.quick_menu(), |a| press(a, Btn::Down));
+    press(&mut a, Btn::A);
+    reach(&mut a, QuickRow::KidMode, |a| a.quick_menu(), |a| press(a, Btn::Down));
+    press(&mut a, Btn::Right);
+    press(&mut a, Btn::A);
+    reach(&mut a, QuickRow::MysteryBox, |a| a.quick_menu(), |a| press(a, Btn::Down));
+    press(&mut a, Btn::A);
+    assert!(a.mystery_empty(), "{:?}", a.phase());
+    assert!(a.kid_locked());
+    press(&mut a, Btn::B);
+    assert!(matches!(a.phase(), Phase::Shelf));
+    assert_eq!(a.selected_stem(), Some("Amber"));
 }
 
 #[test]

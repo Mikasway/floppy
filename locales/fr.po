@@ -2262,11 +2262,11 @@ msgstr "Vous jouez depuis 5 minutes."
 msgid "Your progress is saved either way."
 msgstr "La partie est sauvée dans tous les cas."
 
-msgid "Every game has been started"
-msgstr "Tous les jeux ont été lancés"
+msgid "No new game to start"
+msgstr "Aucun nouveau jeu à lancer"
 
-msgid "The mystery box has no new game."
-msgstr "La boîte mystère n'a plus de jeu."
+msgid "The mystery box takes games never started."
+msgstr "La boîte mystère prend les jeux jamais lancés."
 
 msgid "PSP games and ports are left out."
 msgstr "Les jeux PSP et PC n'y sont pas."

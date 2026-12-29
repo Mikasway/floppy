@@ -700,8 +700,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Keep this game?", "Garder ce jeu ?"),
     ("You have played for 5 minutes.", "Vous jouez depuis 5 minutes."),
     ("Your progress is saved either way.", "La partie est sauvée dans tous les cas."),
-    ("Every game has been started", "Tous les jeux ont été lancés"),
-    ("The mystery box has no new game.", "La boîte mystère n'a plus de jeu."),
+    ("No new game to start", "Aucun nouveau jeu à lancer"),
+    ("The mystery box takes games never started.", "La boîte mystère prend les jeux jamais lancés."),
     ("PSP games and ports are left out.", "Les jeux PSP et PC n'y sont pas."),
 ];
 

@@ -7,10 +7,11 @@ use std::path::Path;
 
 use slot_gfx::{Draw, TexId};
 use slot_input::{Action, Btn, Millis};
-use slot_store::{Cart, Platform, Recent};
+use slot_store::{Cart, Core, Platform, Recent};
 use slot_ui::{message_detail_face, message_title_face, prompt_legends, UndoFace};
 
 use super::{App, Mark, Phase};
+use crate::own_saves::{kept, Writer};
 use crate::prompt_faces::prompt_faces;
 
 /// How long a game is tried, as the play log counts it: menus and sleep left out.
@@ -43,8 +44,8 @@ pub fn mystery_faces() -> [Vec<UndoFace>; 2] {
         message_detail_face("Your progress is saved either way."),
     ];
     let empty = vec![
-        message_title_face("Every game has been started"),
-        message_detail_face("The mystery box has no new game."),
+        message_title_face("No new game to start"),
+        message_detail_face("The mystery box takes games never started."),
         message_detail_face("PSP games and ports are left out."),
     ];
     [
@@ -54,16 +55,24 @@ pub fn mystery_faces() -> [Vec<UndoFace>; 2] {
 }
 
 /// A save or a state on the card: started before the play log, or on another console.
-fn left_a_trace(root: &Path, cart: &Cart) -> bool {
+fn left_a_trace(root: &Path, cart: &Cart, gb_core: Core) -> bool {
     let dir = cart.platform.dir_name();
-    let save = root.join("Saves").join(dir).join(format!("{}.sav", cart.stem));
+    let saves = crate::root::saves_dir(root).join(dir);
+    let save = ["sav", "srm"].iter().any(|end| saves.join(format!("{}.{end}", cart.stem)).exists());
+    let own = Writer::of(root, cart, gb_core).is_some_and(|w| !kept(root, w, &cart.stem).is_empty());
     let cores = std::fs::read_dir(root.join("States").join(dir));
-    save.exists() || cores.is_ok_and(|c| c.flatten().any(|core| core.path().join(&cart.stem).exists()))
+    save || own || cores.is_ok_and(|c| c.flatten().any(|core| core.path().join(&cart.stem).exists()))
 }
 
 impl App {
     /// Draws a game and starts it, or says that there is none.
     pub(super) fn open_mystery(&mut self) {
+        // Kid Mode just turned on locks as the menu closes: before the draw, or it would take a
+        // game the child cannot reach.
+        if self.kid_lock_on_close {
+            self.phase = Phase::Shelf;
+            self.lock_kid_on_close();
+        }
         match self.draw_mystery() {
             None => self.mystery = Mystery::Empty,
             Some(game) => {
@@ -99,13 +108,15 @@ impl App {
                 carts.push(cart);
             }
         }
+        // ponytail: every game turned down costs a few lookups on the card, on the picture's thread;
+        // move it to a thread if a big card is slow to answer.
         let drawn = crate::shelf_draw::draw(
             (0..carts.len()).collect(),
             usize::MAX,
             u64::from_le_bytes(crate::sync::proto::random()),
             |i| {
                 let cart = carts[i];
-                cart.rom.exists() && !left_a_trace(root, cart) && self.cart_blocked(cart).is_none()
+                cart.rom.exists() && !left_a_trace(root, cart, self.gb_core()) && self.cart_blocked(cart).is_none()
             },
         )?;
         Some(Recent { platform: carts[drawn].platform, stem: carts[drawn].stem.clone() })

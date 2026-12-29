@@ -2261,10 +2261,10 @@ msgstr ""
 msgid "Your progress is saved either way."
 msgstr ""
 
-msgid "Every game has been started"
+msgid "No new game to start"
 msgstr ""
 
-msgid "The mystery box has no new game."
+msgid "The mystery box takes games never started."
 msgstr ""
 
 msgid "PSP games and ports are left out."
