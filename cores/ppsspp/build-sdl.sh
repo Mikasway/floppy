@@ -77,12 +77,14 @@ fi
 	touch ppsspp-src.ready
 }
 pin ppsspp-src fa50bb1976065c4f8b1b47af227d367fe9771555
-# Floppy's pause menu, applied once (a tree that already has it is left as it is). A tree patched
-# by an older version of it is not patched over: it says so and stops.
-if ! git -C ppsspp-src apply --ignore-space-change --reverse --check "$HERE/floppy-pause-menu.patch" 2>/dev/null; then
-	git -C ppsspp-src apply --ignore-space-change "$HERE/floppy-pause-menu.patch" \
-		|| { echo "floppy-pause-menu.patch does not apply: delete $W/ppsspp-src and run again" >&2; exit 1; }
+# Floppy's menus (floppy/, laid out as PPSSPP's tree) and the patch that calls them, applied once: a
+# tree that already has it is left as it is, one patched by another version says so and stops.
+if ! git -C ppsspp-src apply --ignore-space-change --reverse --check "$HERE/floppy-menu.patch" 2>/dev/null; then
+	git -C ppsspp-src apply --ignore-space-change "$HERE/floppy-menu.patch" \
+		|| { echo "floppy-menu.patch does not apply: delete $W/ppsspp-src and run again" >&2; exit 1; }
 fi
+rm -f ppsspp-src/assets/themes/*.ini
+cp -R "$HERE/floppy/Common" "$HERE/floppy/UI" "$HERE/floppy/assets" ppsspp-src/
 mkdir -p dl
 [ -d dl/SDL2 ] || git -c advice.detachedHead=false clone --depth 1 --branch release-2.28.5 https://github.com/libsdl-org/SDL dl/SDL2
 pin dl/SDL2 15ead9a40d09a1eb9972215cceac2bf29c9b77f6

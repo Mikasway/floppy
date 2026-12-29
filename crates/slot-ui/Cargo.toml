@@ -31,3 +31,8 @@ libc.workspace = true
 [[example]]
 name = "export_font"
 test = true
+
+[[example]]
+name = "export_ppsspp"
+path = "../../cores/ppsspp/floppy/export.rs"
+test = true
