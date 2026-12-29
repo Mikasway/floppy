@@ -438,7 +438,7 @@ it will come with the next one. There are no dates here, and the list can change
 <details open>
 <summary><b>While you play</b> · ✅ 4 · 🔨 6 · 📝 1</summary>
 
-- ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP, Floppy’s menu is an option you turn on.
+- ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP too, with the date and picture of each save.
 - ✅ **Notes and manuals.** Write a note about a game and read its manual as pictures, page by page, without leaving it.
 - ✅ **No old picture at launch.** A game that is loading never shows the picture of the previous one.
 - ✅ **See the controls on demand.** The buttons that matter on each screen and the game’s shortcuts, when you ask for them.
