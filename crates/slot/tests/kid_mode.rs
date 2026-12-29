@@ -798,10 +798,10 @@ fn a_game_off_the_kid_shelf_does_not_resume() {
         let (mut a, _clock) = boot_on(&d, state);
         assert_eq!(!matches!(a.phase(), Phase::Shelf), plays, "{stem} on {shelf}: {:?}", a.phase());
         if !plays {
-            a.update(0.1);
-            a.flush_state();
+            // The buttons a parent holds at start are read after the boot: their game goes on.
             a.unlock_kid_mode();
-            assert!(matches!(a.phase(), Phase::Shelf));
+            assert!(matches!(a.phase(), Phase::Inserting { cart, resumed: true, .. } if cart == stem), "{:?}", a.phase());
+            assert_eq!((a.shelf_key().as_str(), a.playing_platform()), ("gba", slot_store::Platform::Gba));
         }
     }
 }

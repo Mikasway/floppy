@@ -3,7 +3,7 @@
 
 use slot_store::{
     make_collection, put_in_collection, read_collections, rename_collection, Collection, NotMade, COLLECTIONS_MAX,
-    set_collection_cover, COLLECTION_LETTERS,
+    set_collection_cover, COLLECTION_LETTERS, KID_SHELF_ALL,
 };
 
 use super::*;
@@ -196,10 +196,11 @@ impl App {
         self.state.shelf_views.set(&old, slot_store::ShelfView::default());
         if let Some(new) = &new {
             self.state.shelf_views.set(new, view);
+        }
+        if self.state.kid_shelf == old {
             // Deleted, it stays the child's: nothing else opens until a parent picks another.
-            if self.state.kid_shelf == old {
-                self.state.kid_shelf = new.clone();
-            }
+            let gone = if self.state.kid_mode == slot_store::KidMode::Off { KID_SHELF_ALL } else { &old };
+            self.state.kid_shelf = new.clone().unwrap_or_else(|| gone.into());
         }
         if self.visibility.shelf_hidden(&old) {
             let mut updated = self.visibility.clone();

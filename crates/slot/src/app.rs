@@ -946,6 +946,8 @@ pub struct App {
     copies_faces: Vec<(TexId, u32, u32)>,
     kid_unlocked: bool,
     kid_toast_due: bool,
+    /// The game in the slot at start, off the child's one shelf.
+    parents_game: Option<(Platform, String)>,
     kid_lock_on_close: bool,
     seated_platform: Option<Platform>,
     kid_icon_faces: Option<[(TexId, u32, u32); 2]>,
@@ -1599,6 +1601,7 @@ impl App {
             copies_faces: Vec::new(),
             kid_unlocked: false,
             kid_toast_due: false,
+            parents_game: None,
             kid_lock_on_close: false,
             seated_platform: None,
             kid_icon_faces: None,
@@ -1808,26 +1811,21 @@ impl App {
                 .position(|c| c.stem == stem && platform.is_none_or(|p| c.platform == p));
             here.map(|i| (self.shelf_at, i))
                 // Off the child's one shelf, it is not theirs to go on with.
-                .or_else(|| self.seat_of(&stem, platform).filter(|_| !self.kid_one_shelf()))
+                .or_else(|| self.seat_of(&stem, platform))
+        });
+        // Off the child's one shelf, it is not theirs to go on with: it waits for the parent.
+        let theirs = |(at, _): &(usize, usize)| !self.kid_one_shelf() || *at == self.kid_shelf_at();
+        let (seated, waits) = match seated {
+            Some(seat) if !theirs(&seat) => (None, Some(seat)),
+            seat => (seat, None),
+        };
+        self.parents_game = waits.map(|(at, i)| {
+            let cart = &self.shelves[at].1.carts[i];
+            (cart.platform, cart.stem.clone())
         });
         self.phase = Phase::Shelf;
         match seated {
-            Some((at, i)) => {
-                self.shelf_at = at;
-                self.shelf_mut().select(i);
-                self.insert(!self.state.resume_power_on);
-                if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
-                    *resumed = true;
-                    *t = INSERT_S;
-                } else {
-                    // The game can no longer start: it said why, and the shelf is shown as
-                    // with no game seated.
-                    self.state.cart = None;
-                    self.state.cart_platform = None;
-                    self.name_pending = true;
-                    self.land_for_kid();
-                }
-            }
+            Some((at, i)) => self.go_on_with(at, i),
             None => {
                 self.state.cart = None;
                 self.state.cart_platform = None;
@@ -1836,6 +1834,24 @@ impl App {
                     self.come_back(stem);
                 }
             }
+        }
+    }
+
+    /// The game that was in the slot when the console went off, seated there again.
+    fn go_on_with(&mut self, at: usize, i: usize) {
+        self.shelf_at = at;
+        self.shelf_mut().select(i);
+        self.insert(!self.state.resume_power_on);
+        if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
+            *resumed = true;
+            *t = INSERT_S;
+        } else {
+            // The game can no longer start: it said why, and the shelf is shown as
+            // with no game seated.
+            self.state.cart = None;
+            self.state.cart_platform = None;
+            self.name_pending = true;
+            self.land_for_kid();
         }
     }
 
@@ -3710,6 +3726,14 @@ impl App {
         self.kid_unlocked = true;
         self.kid_lock_on_close = false;
         self.kid_toast_due = true;
+        // The buttons held at start are read once the shelf is up: the game goes on all the same.
+        if let Some((platform, stem)) = self.parents_game.take().filter(|_| matches!(self.phase, Phase::Shelf)) {
+            if let Some((at, i)) = self.seat_of(&stem, Some(platform)) {
+                self.state.cart = Some(stem);
+                self.state.cart_platform = Some(platform);
+                return self.go_on_with(at, i);
+            }
+        }
         let seated = match &self.phase {
             Phase::Inserting { cart, .. }
             | Phase::Playing { cart }

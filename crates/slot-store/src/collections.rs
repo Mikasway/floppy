@@ -466,9 +466,10 @@ fn lines(path: &Path) -> Result<Vec<Vec<u8>>> {
     Ok(lines)
 }
 
-/// UTF-16, Notepad's "Unicode": no line of it reads, and one put there would spoil it.
+/// UTF-16, Notepad's "Unicode": no line of it reads, and one put there would spoil it. Zeros
+/// further on are what a cut write left behind lines that do read.
 fn wide(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF") || bytes.contains(&0)
+    bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF") || bytes.iter().take(2).any(|b| *b == 0)
 }
 
 fn bounded(lines: usize, bytes: usize) -> Result<()> {

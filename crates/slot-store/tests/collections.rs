@@ -327,6 +327,13 @@ fn a_file_in_utf16_is_left_as_it_is() {
 }
 
 #[test]
+fn zeros_at_the_end_do_not_hide_the_games_before_them() {
+    let d = tmp_root();
+    put(d.path(), "Mix.txt", b"gba/Alpha\n\0\0\0\0");
+    assert_eq!(stems(d.path(), "Mix"), ["Alpha"]);
+}
+
+#[test]
 fn a_cover_named_in_ansi_is_read() {
     let d = tmp_root();
     put(d.path(), "Mix.txt", b"cover=\xC9t\xE9.png\r\ngba/Alpha\r\n");
