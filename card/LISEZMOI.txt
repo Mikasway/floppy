@@ -252,8 +252,10 @@ MUSIQUE
   La musique continue dans les réglages et s'arrête quand un jeu démarre.
   Capot fermé, elle continue écran éteint ; quand elle finit, la console s'éteint après le
   délai habituel. En pause ou sans musique, rien ne change.
-  Seuls les fichiers .wav sont lus pour l'instant ; les autres sont listés et répondent
-  "Fichier illisible".
+  Formats lus : .mp3, .flac, .ogg (Vorbis), .m4a (AAC-LC) et .wav. Le titre écrit dans le
+  fichier s'affiche s'il existe, sinon le nom du fichier. Opus, WMA et .m4a sans perte (ALAC)
+  ou en fragments (audio de YouTube brut) ne sont pas lus : un fichier
+  listé mais illisible répond "Fichier illisible".
 
 LANGUE
   L'interface est en français par défaut. Réglages > Système > Langue : Français / English

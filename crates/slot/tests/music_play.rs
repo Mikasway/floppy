@@ -345,7 +345,7 @@ fn a_wav_is_heard_and_a_game_silences_it() {
 }
 
 #[test]
-fn an_mp3_is_listed_and_says_it_cant_be_read() {
+fn a_damaged_mp3_is_listed_and_says_it_cant_be_read() {
     let (_d, mut s, sink) = playing(&[("Album", "01 One.mp3"), ("Album", "02 Two.flac")]);
     until("its message", || {
         s.update(0.001);
@@ -353,6 +353,35 @@ fn an_mp3_is_listed_and_says_it_cant_be_read() {
     });
     assert_eq!(s.app().music().bad(), Some("01 One.mp3"));
     assert!(!heard(&sink));
+}
+
+/// Each format by its name alone, under the title it says itself.
+#[test]
+fn an_mp3_a_flac_an_ogg_and_an_m4a_are_heard() {
+    let d = card(&[]);
+    let album = d.path().join("Music/Album");
+    std::fs::create_dir_all(&album).unwrap();
+    let kinds = ["flac", "m4a", "mp3", "ogg"];
+    for (i, kind) in kinds.iter().enumerate() {
+        let from = format!("{}/tests/fixtures/music/tone.{kind}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::copy(from, album.join(format!("0{i} Name.{kind}"))).unwrap();
+    }
+    let (mut s, sink) = session(&d);
+    for kind in kinds {
+        until(kind, || {
+            s.update(0.001);
+            assert_eq!(s.app().music().bad(), None);
+            let (track, _) = s.app().music().track().unwrap();
+            track.file.ends_with(kind) && heard(&sink)
+        });
+        until("its title", || {
+            s.update(0.001);
+            player_page(s.app()).title == "Été à la mer"
+        });
+        assert_eq!(player_page(s.app()).artist, "Floppy");
+        assert!(s.app().music().track_length().is_some());
+        common::through(s.app_mut(), Btn::R1);
+    }
 }
 
 #[test]

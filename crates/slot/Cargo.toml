@@ -35,6 +35,7 @@ ureq = { workspace = true }
 tungstenite = { workspace = true }
 rustls = { workspace = true }
 webpki-roots = { workspace = true }
+symphonia = { workspace = true }
 crc32fast = { workspace = true }
 flate2 = { workspace = true }
 jpeg-decoder = { workspace = true }
