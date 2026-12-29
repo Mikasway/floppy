@@ -6920,10 +6920,10 @@ impl App {
     }
 
     fn invite_seat(&self, stem: &str, platform: Platform) -> Option<crate::editing::Seat> {
-        // With games picked for them, the child joins with one of these or not at all.
-        let theirs = self.kid_only_picked();
+        // With one shelf open to them, the child joins with a game of it or not at all.
+        let theirs = self.kid_held_to_shelf().then(|| self.kid_shelf_found());
         let holds = |at: usize| {
-            if theirs && at != self.kid_shelf_at() {
+            if theirs.is_some_and(|found| found != Some(at)) {
                 return None;
             }
             self.shelves[at]
@@ -7175,6 +7175,11 @@ impl App {
                 Some(_) => {}
             }
         }
+        // The child's shelf can lose the game while its card is up.
+        let off = |c: &InviteCard| self.kid_kept_from(&c.stem, c.heard.advert.platform);
+        if matches!(self.phase, Phase::Shelf) && self.invite.as_ref().is_some_and(off) {
+            self.invite = None;
+        }
         if !listen {
             return;
         }
@@ -7382,7 +7387,7 @@ impl App {
         let (mut ask, mut found) = (None, None);
         for heard in fresh {
             match self.looked.get(&heard.advert.session) {
-                Some(Some(stem)) if self.kid_only_picked() && self.invite_seat(stem, heard.advert.platform).is_none() => {}
+                Some(Some(stem)) if self.kid_kept_from(stem, heard.advert.platform) => {}
                 Some(Some(stem)) => {
                     found = Some((heard.clone(), stem.clone()));
                     break;
@@ -7469,6 +7474,7 @@ impl App {
             self.flush_resume();
         } else if self.on_shelf() {
             let Some(seat) = self.invite_seat(&card.stem, card.heard.advert.platform) else {
+                self.drop_prejoin();
                 return;
             };
             self.invite_return = Some(self.here());

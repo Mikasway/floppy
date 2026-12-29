@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Kid Mode on one shelf can show only the games you pick one by one: set Kid Shelf to Kid Games, then tick them in Choose Games. An invite to link can't start a game you didn't pick. With no game picked, nothing opens. A card already in Kid Mode changes nothing.
+- Kid Mode on one shelf can show only the games you pick one by one: set Kid Shelf to Kid Games, then tick them in Choose Games. With no game picked, nothing opens. A card already in Kid Mode changes nothing.
+- In Kid Mode on one shelf, a console or a collection, an invite to link shows only for a game on that shelf. It could start a game from another one.
 - A collection renamed in Gamebit stays the child's one shelf, stays hidden and keeps its view, as when it is renamed on the console. A name that only changes its capitals is now changed on the card too.
 - Kid Mode on one shelf no longer opens All Games when that shelf is emptied or deleted: it stays locked, with nothing on it, until a parent picks another. A game that isn't on the child's shelf no longer resumes when the console starts.
 - A cover replaced in Gamebit is taken off the card once no collection uses it. The cover of a deleted collection stays, with its copy in `Backups/collections`.

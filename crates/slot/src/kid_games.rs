@@ -1,6 +1,6 @@
 //! The games a parent picks one by one for the child: a list to tick, opened from Settings, kept
 //! as the collection [`KID_GAMES`]. With Kid Shelf on it, a locked child has these games and no
-//! other, an invite's included.
+//! other. An invite keeps to the child's one shelf, this one or another.
 
 use std::collections::HashMap;
 
@@ -8,7 +8,7 @@ use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{
     clean_label, make_collection, put_in_collection, read_collections, Collection, NotMade, Platform, KID_GAMES,
-    KID_SHELF_PICKED,
+    KID_SHELF_ALL, KID_SHELF_PICKED,
 };
 use slot_ui::QuickRow;
 
@@ -57,9 +57,14 @@ impl App {
         self.state.kid_shelf == KID_SHELF_PICKED
     }
 
-    /// A locked child has the picked games and no other.
-    pub(super) fn kid_only_picked(&self) -> bool {
-        self.kid_one_shelf() && self.kid_picked()
+    /// A locked child has the games of one shelf and no other. All Games is every shelf.
+    pub(super) fn kid_held_to_shelf(&self) -> bool {
+        self.kid_one_shelf() && self.state.kid_shelf != KID_SHELF_ALL
+    }
+
+    /// An invite to this game is not for the child: it is off the one shelf they have.
+    pub(super) fn kid_kept_from(&self, stem: &str, platform: Platform) -> bool {
+        self.kid_held_to_shelf() && self.invite_seat(stem, platform).is_none()
     }
 
     /// The key of the child's one shelf on the wall. No shelf has the empty one.
