@@ -1177,6 +1177,7 @@ pub struct App {
     has_booklet: bool,
     /// Whether the game in front had one as the shelf's menu opened.
     shelf_has_booklet: bool,
+    idle_tv: crate::idle_tv::IdleTv,
     has_description: bool,
     shelf_has_description: bool,
     /// The booklet open over the in-game menu, or from the shelf's, with its pages and their
@@ -1422,6 +1423,7 @@ impl App {
             has_guide: false,
             has_booklet: false,
             shelf_has_booklet: false,
+            idle_tv: crate::idle_tv::IdleTv::default(),
             has_description: false,
             shelf_has_description: false,
             booklet: None,
@@ -3206,6 +3208,7 @@ impl App {
             QuickRow::LargeText => Some(QuickValue::flag(self.state.large_text)),
             QuickRow::HighContrast => Some(QuickValue::flag(self.state.high_contrast)),
             QuickRow::ReducedMotion => Some(QuickValue::flag(self.state.reduced_motion)),
+            QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
                 QuickValue::Show
             } else {
@@ -7372,6 +7375,24 @@ impl App {
     }
 
     pub fn apply(&mut self, action: Action) {
+        let now = self.now();
+        let eligible = self.idle_tv_eligible();
+        if self.idle_tv.wake(now)
+            && eligible
+            && !matches!(
+                action,
+                Action::LidClose
+                    | Action::LidOpen
+                    | Action::PowerPress
+                    | Action::PowerTap
+                    | Action::PowerHold
+                    | Action::PowerOff
+                    | Action::BrightnessUp
+                    | Action::BrightnessDown
+            )
+        {
+            return;
+        }
         self.track_held_dir(action);
         // Any press puts the notice of a game that cannot start away; a release does not, and
         // so not the release of the press that asked for the game.
@@ -8404,6 +8425,7 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
             | QuickRow::ReducedMotion
@@ -8682,6 +8704,11 @@ impl App {
         if row == QuickRow::KidShelf {
             return self.step_kid_shelf(right);
         }
+        if row == QuickRow::ShelfTv {
+            self.state.shelf_tv = !self.state.shelf_tv;
+            self.persist();
+            return;
+        }
         if row == QuickRow::ShowTitles {
             self.state.show_titles = !self.state.show_titles;
             self.persist();
@@ -8821,6 +8848,7 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
             | QuickRow::ReducedMotion
@@ -9828,6 +9856,9 @@ impl App {
         }
         self.retry_saves();
         self.start_for_bag(self.idle_on_shelf());
+        let now = self.now();
+        let tv_eligible = self.idle_tv_eligible();
+        self.idle_tv.update(now, tv_eligible);
         self.read_unread_again();
         let (all, now) = (self.held_states.all_failing(&self.held_saves), self.now());
         self.failing_names.tick(&all, now);
@@ -10738,6 +10769,15 @@ impl App {
     }
 
     fn draw_app_screen(&self, below: bool, out: &mut Vec<Draw>) {
+        if let Some(frame) = self
+            .idle_tv
+            .frame(self.now())
+            .filter(|_| !below && self.idle_tv_eligible())
+        {
+            let frame = if self.state.reduced_motion { 0 } else { frame };
+            crate::idle_tv::draw(self.canvas(), frame, slot_ui::text::pixel(), out);
+            return;
+        }
         if self.shutting_down() {
             out.push(Draw::Rect {
                 x: 0.0,
@@ -15645,6 +15685,14 @@ impl App {
         if failed {
             self.set_update(Some(UpdateState::Notice(NetNotice::ServerFailed)));
         }
+    }
+
+    fn idle_tv_eligible(&self) -> bool {
+        self.state.shelf_tv
+            && self.idle_on_shelf()
+            && self.invite.is_none()
+            && self.input_context() == slot_input::Context::Shelf
+            && !self.shutting_down()
     }
 
     /// Nothing open over the shelf that a new start would lose.

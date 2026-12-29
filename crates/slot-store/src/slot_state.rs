@@ -594,6 +594,7 @@ pub struct SlotState {
     pub wallpapers_given: bool,
     pub show_recents: bool,
     pub show_titles: bool,
+    pub shelf_tv: bool,
     pub large_text: bool,
     pub high_contrast: bool,
     pub reduced_motion: bool,
@@ -928,6 +929,7 @@ impl Default for SlotState {
             wallpapers_given: false,
             show_recents: false,
             show_titles: false,
+            shelf_tv: false,
             large_text: false,
             high_contrast: false,
             reduced_motion: false,
@@ -1283,6 +1285,7 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     text.push_str(&format!("wallpapers_given={}\n", s.wallpapers_given as u8));
     text.push_str(&format!("show_recents={}\n", s.show_recents as u8));
     text.push_str(&format!("show_titles={}\n", s.show_titles as u8));
+    text.push_str(&format!("shelf_tv={}\n", s.shelf_tv as u8));
     text.push_str(&format!("large_text={}\n", s.large_text as u8));
     text.push_str(&format!("high_contrast={}\n", s.high_contrast as u8));
     text.push_str(&format!("reduced_motion={}\n", s.reduced_motion as u8));
@@ -1451,6 +1454,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut wallpaper_tint = None;
     let mut show_recents = None;
     let mut show_titles = None;
+    let mut shelf_tv = None;
     let mut large_text = None;
     let mut high_contrast = None;
     let mut reduced_motion = None;
@@ -1537,6 +1541,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "wallpaper_tint" => wallpaper_tint = WallpaperTint::parse(value),
             "show_recents" => show_recents = flag(value),
             "show_titles" => show_titles = flag(value),
+            "shelf_tv" => shelf_tv = flag(value),
             "large_text" => large_text = flag(value),
             "high_contrast" => high_contrast = flag(value),
             "reduced_motion" => reduced_motion = flag(value),
@@ -1652,6 +1657,7 @@ fn parse(text: &str) -> Option<SlotState> {
         wallpapers_given: wallpapers_given.unwrap_or(fallback.wallpapers_given),
         show_recents: show_recents.unwrap_or(fallback.show_recents),
         show_titles: show_titles.unwrap_or(fallback.show_titles),
+        shelf_tv: shelf_tv.unwrap_or_default(),
         large_text: large_text.unwrap_or(fallback.large_text),
         high_contrast: high_contrast.unwrap_or(fallback.high_contrast),
         reduced_motion: reduced_motion.unwrap_or(fallback.reduced_motion),

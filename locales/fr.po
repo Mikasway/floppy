@@ -477,6 +477,9 @@ msgstr "Récupérer les images"
 msgid "Fetching Art"
 msgstr "Récupération des images"
 
+msgid "Crystal"
+msgstr "Cristal"
+
 msgid "Fetching Box Art"
 msgstr "Récupération des jaquettes"
 
@@ -524,6 +527,9 @@ msgstr "Jeu redémarré"
 
 msgid "Game title"
 msgstr "Titre du jeu"
+
+msgid "Idle TV"
+msgstr "Télé au repos"
 
 msgid "Game Titles"
 msgstr "Titres des jeux"
@@ -2018,6 +2024,12 @@ msgstr "Déjà sur la carte"
 
 msgid "Sync waits for the card"
 msgstr "La synchro attend la carte"
+
+msgid "Description not opened"
+msgstr "Description non ouverte"
+
+msgid "Too long or unreadable"
+msgstr "Trop longue ou illisible"
 
 msgid "A game is not saved"
 msgstr "Partie non sauvegardée"
