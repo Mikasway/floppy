@@ -36,12 +36,6 @@ pub struct GameStatuses {
     games: Vec<(Recent, GameStatus)>,
 }
 
-/// Held from the read to the end of the write: the page and the console each have their thread.
-fn hold() -> MutexGuard<'static, ()> {
-    static ONE: Mutex<()> = Mutex::new(());
-    ONE.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 fn path(root: &Path) -> PathBuf {
     root.join(crate::CONFIG_DIR).join(STATUS_FILE)
 }
@@ -57,6 +51,13 @@ fn is(line: &str, platform: Platform, stem: &str) -> bool {
 }
 
 impl GameStatuses {
+    /// Held from the read to the end of the write: the page, a sync and the console each have
+    /// their thread.
+    pub fn hold() -> MutexGuard<'static, ()> {
+        static ONE: Mutex<()> = Mutex::new(());
+        ONE.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Nothing is known when the file does not read.
     pub fn read(root: &Path) -> GameStatuses {
         let lines = lines(root).unwrap_or_else(|e| {
@@ -144,7 +145,7 @@ fn line(word: &str, platform: Platform, stem: &str) -> String {
 
 /// The file with `edit` made to its lines, left alone when that changes none or it does not read.
 fn change(root: &Path, edit: impl FnOnce(&mut Vec<String>)) -> Result<()> {
-    let _one = hold();
+    let _one = GameStatuses::hold();
     let had = lines(root)?;
     let mut now = had.clone();
     edit(&mut now);

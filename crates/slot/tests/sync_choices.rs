@@ -1,0 +1,450 @@
+//! The notes and the statuses of the games in a sync: nothing written is lost, an older console
+//! goes on syncing the rest, and what another console names or sends is checked first.
+
+use slot::sync::conf::{SyncConf, BASES};
+use slot::sync::proto;
+use slot::sync::session::{self, Failure, Outcome};
+use slot_store::NOTES_MAX;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+const NOTE: &str = "Notes/GBA/Pokemon Emerald.txt";
+const STATUS: &str = "Config/status.txt";
+const FAVORITES: &str = "Config/favorites.txt";
+const SAVE: &str = "Saves/GB/Tetris.sav";
+
+struct Console {
+    card: tempfile::TempDir,
+    conf: SyncConf,
+}
+
+impl Console {
+    fn root(&self) -> &Path {
+        self.card.path()
+    }
+
+    fn write(&self, path: &str, bytes: impl AsRef<[u8]>) {
+        let to = self.root().join(path);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, bytes).unwrap();
+    }
+
+    /// Written `ago` seconds ago.
+    fn write_ago(&self, path: &str, text: &str, ago: u64) {
+        self.write(path, text);
+        let file = std::fs::File::options().write(true).open(self.root().join(path)).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(ago)).unwrap();
+    }
+
+    fn read(&self, path: &str) -> Option<String> {
+        let bytes = std::fs::read(self.root().join(path)).ok()?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    /// Every copy the syncs kept of `path`.
+    fn copies(&self, path: &str) -> Vec<String> {
+        let days = std::fs::read_dir(self.root().join("Backups/sync")).into_iter().flatten();
+        let dir = Path::new(path).parent().unwrap();
+        days.flatten()
+            .filter_map(|day| std::fs::read_dir(day.path().join(dir)).ok())
+            .flatten()
+            .map(|copy| std::fs::read_to_string(copy.unwrap().path()).unwrap())
+            .collect()
+    }
+}
+
+fn pair() -> (Console, Console) {
+    let group = Some(proto::random::<32>());
+    let console = |id: &str| Console {
+        card: tempfile::tempdir().unwrap(),
+        conf: SyncConf { id: id.to_string(), group, peers: Vec::new() },
+    };
+    (console("aaaa0001"), console("bbbb0002"))
+}
+
+fn connected() -> (TcpStream, TcpStream) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    (to, listener.accept().unwrap().0)
+}
+
+fn sync(caller: &Console, called: &Console) -> Outcome {
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, called.root(), &called.conf, false));
+        let out = session::call(to, caller.root(), &caller.conf, &called.conf.id);
+        answered.join().unwrap().unwrap();
+        out.unwrap()
+    })
+}
+
+// -------------------------------------------------------------------------- what is merged
+
+#[test]
+fn two_notes_for_a_game_are_on_both_consoles() {
+    for a_calls in [true, false] {
+        let (a, b) = pair();
+        a.write(NOTE, "from A\n");
+        b.write(NOTE, "from B\n");
+        a.write("Notes/GB/Tetris.txt", "only here\n");
+        let (caller, called) = if a_calls { (&a, &b) } else { (&b, &a) };
+        sync(caller, called);
+        let text = a.read(NOTE).unwrap();
+        assert_eq!(b.read(NOTE).unwrap(), text);
+        assert!(text.contains("from A\n") && text.contains("from B\n"), "{text:?}");
+        assert_eq!(b.read("Notes/GB/Tetris.txt").unwrap(), "only here\n");
+        // Nothing more to say.
+        let out = sync(called, caller);
+        assert_eq!((out.pulled, out.pushed), (0, 0));
+    }
+}
+
+#[test]
+fn a_note_changed_or_taken_away_follows_and_leaves_a_copy() {
+    for a_calls in [true, false] {
+        let (a, b) = pair();
+        a.write(NOTE, "one\ntwo\n");
+        sync(&a, &b);
+        a.write(NOTE, "one, changed\n");
+        let (caller, called) = if a_calls { (&a, &b) } else { (&b, &a) };
+        sync(caller, called);
+        for c in [&a, &b] {
+            assert_eq!(c.read(NOTE).unwrap(), "one, changed\n");
+        }
+        assert_eq!(b.copies(NOTE), ["one\ntwo\n"]);
+        assert!(a.copies(NOTE).is_empty());
+    }
+}
+
+/// A folder of notes lost on a computer, or a game deleted: its notes come back, none go.
+#[test]
+fn a_file_missing_takes_nothing_from_the_other_console() {
+    for a_calls in [true, false] {
+        let (a, b) = pair();
+        a.write(NOTE, "one\n");
+        a.write(STATUS, "playing gba/Pokemon Emerald\n");
+        sync(&a, &b);
+        std::fs::remove_dir_all(a.root().join("Notes")).unwrap();
+        std::fs::remove_file(a.root().join(STATUS)).unwrap();
+        let (caller, called) = if a_calls { (&a, &b) } else { (&b, &a) };
+        sync(caller, called);
+        for c in [&a, &b] {
+            assert_eq!(c.read(NOTE).unwrap(), "one\n");
+            assert_eq!(c.read(STATUS).unwrap(), "playing gba/Pokemon Emerald\n");
+        }
+    }
+}
+
+#[test]
+fn a_status_follows_and_of_two_the_last_written_stays() {
+    for a_calls in [true, false] {
+        let (a, b) = pair();
+        a.write(STATUS, "try gba/Alpha\ntry gba/Beta\n");
+        assert!(sync(&b, &a).lists, "the shelf is not told");
+        // Beta is off on B. Alpha is changed on both, on A last.
+        a.write_ago(STATUS, "try gba/Beta\nplaying gba/Alpha\n", 10);
+        b.write_ago(STATUS, "hold gba/Alpha\n", 500);
+        let (caller, called) = if a_calls { (&a, &b) } else { (&b, &a) };
+        sync(caller, called);
+        for c in [&a, &b] {
+            assert_eq!(c.read(STATUS).unwrap(), "playing gba/Alpha\n");
+        }
+        assert_eq!(b.copies(STATUS), ["hold gba/Alpha\n"]);
+    }
+}
+
+// ------------------------------------------------------------------------ what is left out
+
+/// Not UTF-8, too big, a folder: left as they are on both, and all the rest passes.
+#[test]
+fn a_note_that_cannot_be_read_is_left_and_stops_nothing() {
+    for a_calls in [true, false] {
+        let (a, b) = pair();
+        a.write("Notes/GBA/Old.txt", b"Pok\xe9mon\n");
+        a.write("Notes/GBA/Long.txt", vec![b'x'; NOTES_MAX + 1]);
+        std::fs::create_dir_all(a.root().join("Notes/GBA/Dir.txt")).unwrap();
+        for name in ["Old", "Long", "Dir"] {
+            b.write(&format!("Notes/GBA/{name}.txt"), "theirs\n");
+        }
+        // Each fits, not both.
+        a.write("Notes/GB/Full.txt", vec![b'a'; NOTES_MAX - 10]);
+        b.write("Notes/GB/Full.txt", vec![b'b'; NOTES_MAX - 10]);
+        a.write(NOTE, "passes\n");
+        let (caller, called) = if a_calls { (&a, &b) } else { (&b, &a) };
+        sync(caller, called);
+        assert_eq!(std::fs::read(a.root().join("Notes/GBA/Old.txt")).unwrap(), b"Pok\xe9mon\n");
+        assert_eq!(a.read("Notes/GBA/Long.txt").unwrap().len(), NOTES_MAX + 1);
+        assert!(a.root().join("Notes/GBA/Dir.txt").is_dir());
+        for name in ["Old", "Long", "Dir"] {
+            assert_eq!(b.read(&format!("Notes/GBA/{name}.txt")).unwrap(), "theirs\n");
+        }
+        assert!(a.read("Notes/GB/Full.txt").unwrap().starts_with('a'));
+        assert!(b.read("Notes/GB/Full.txt").unwrap().starts_with('b'));
+        assert_eq!(b.read(NOTE).unwrap(), "passes\n");
+    }
+}
+
+/// Mended with a line less: that line was not taken away, the file could not be read.
+#[test]
+fn a_note_mended_loses_no_line_there() {
+    let (a, b) = pair();
+    a.write(NOTE, "one\ntwo\n");
+    sync(&a, &b);
+    a.write(NOTE, b"on\xe9\n");
+    sync(&a, &b);
+    a.write(NOTE, "one\n");
+    sync(&b, &a);
+    for c in [&a, &b] {
+        let text = c.read(NOTE).unwrap();
+        assert!(text.contains("one\n") && text.contains("two\n"), "{text:?}");
+    }
+}
+
+// ----------------------------------------------------------------------- an older console
+
+struct Hand {
+    r: BufReader<TcpStream>,
+    w: TcpStream,
+}
+
+impl Hand {
+    fn new(stream: TcpStream) -> Hand {
+        Hand { w: stream.try_clone().unwrap(), r: BufReader::new(stream) }
+    }
+
+    fn line(&mut self) -> String {
+        let mut l = String::new();
+        let _ = self.r.read_line(&mut l);
+        l.trim_end().to_string()
+    }
+
+    fn say(&mut self, line: &str) {
+        let _ = writeln!(self.w, "{line}");
+    }
+
+    fn ask(&mut self, line: &str) -> String {
+        self.say(line);
+        self.line()
+    }
+
+    /// Calls as `caller`, up to the first request.
+    fn calling(stream: TcpStream, caller: &Console) -> Hand {
+        let mut hand = Hand::new(stream);
+        let mine = proto::random::<16>();
+        let id = &caller.conf.id;
+        let hello = hand.ask(&format!("{} SYNC {id} {}", proto::MAGIC, proto::hex(&mine)));
+        let theirs = proto::unhex(hello.split(' ').nth(2).unwrap()).unwrap();
+        let key = caller.conf.group.unwrap();
+        let proof = proto::proof(&key, "c", &mine, &theirs.try_into().unwrap());
+        assert_eq!(hand.ask(&proto::hex(&proof)), "GO");
+        hand
+    }
+
+    /// Answers as `called`, up to the first request.
+    fn called(stream: TcpStream, called: &Console) -> Hand {
+        let mut hand = Hand::new(stream);
+        let hello = hand.line();
+        let theirs = proto::unhex(hello.split(' ').nth(3).unwrap()).unwrap();
+        let mine = proto::random::<16>();
+        let key = called.conf.group.unwrap();
+        let proof = proto::hex(&proto::proof(&key, "s", &theirs.try_into().unwrap(), &mine));
+        hand.ask(&format!("OK {} {} {proof}", called.conf.id, proto::hex(&mine)));
+        hand.say("GO");
+        hand
+    }
+}
+
+/// The called side of the console-build before this one, word for word in what it answers: NO to
+/// a word or a path it does not know.
+#[test]
+fn an_older_console_called_still_syncs_and_hears_of_no_note() {
+    let (a, b) = pair();
+    a.write(NOTE, "mine\n");
+    a.write(STATUS, "try gba/Alpha\n");
+    a.write(FAVORITES, "gb/Tetris\n");
+    a.write(SAVE, "save");
+    let (to, from) = connected();
+    let heard = std::thread::scope(|s| {
+        let older = s.spawn(|| {
+            let mut hand = Hand::called(from, &b);
+            let mut heard = Vec::new();
+            loop {
+                let line = hand.line();
+                let words: Vec<&str> = line.split(' ').collect();
+                match words[0] {
+                    "LIST" => hand.say("END"),
+                    "PUT" => {
+                        let mut body = vec![0; words[2].parse().unwrap()];
+                        hand.r.read_exact(&mut body).unwrap();
+                        let known = [FAVORITES, SAVE].contains(&words[3]);
+                        hand.say(if known { "OK" } else { "NO" });
+                    }
+                    "BASE" => hand.say("OK"),
+                    "BYE" => break,
+                    "" => panic!("cut after {heard:?}"),
+                    _ => hand.say("NO"),
+                }
+                heard.push(line);
+            }
+            heard
+        });
+        let out = session::call(to, a.root(), &a.conf, &b.conf.id).unwrap();
+        assert_eq!((out.pulled, out.pushed), (0, 2));
+        older.join().unwrap()
+    });
+    let words: Vec<&str> = heard.iter().map(|l| l.split(' ').next().unwrap()).collect();
+    assert_eq!(words, ["LIST", "PUT", "PUT", "BASE", "CHOICES"]);
+    assert!(!heard.iter().any(|l| l.contains("Notes") || l.contains("status")), "{heard:?}");
+    assert_eq!(a.read(NOTE).unwrap(), "mine\n");
+}
+
+#[test]
+fn an_older_console_that_calls_is_told_of_no_note() {
+    let (a, b) = pair();
+    b.write(NOTE, "theirs\n");
+    b.write(STATUS, "try gba/Alpha\n");
+    b.write(FAVORITES, "gb/Tetris\n");
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+        let mut older = Hand::calling(to, &a);
+        assert!(older.ask("LIST").ends_with(FAVORITES));
+        assert_eq!(older.line(), "END");
+        assert_eq!(older.ask("BASE"), "OK");
+        older.say("BYE");
+        answered.join().unwrap().unwrap();
+    });
+}
+
+// --------------------------------------------------------------- what comes from the network
+
+/// Paths out of what is synced here, asked for or sent: nothing is read, written or taken away.
+#[test]
+fn a_path_that_is_no_note_is_refused() {
+    let long = format!("Notes/GBA/{}.txt", "x".repeat(400));
+    let paths = [
+        "../secret.txt",
+        "Notes/../secret.txt",
+        "Notes/GBA/../../secret.txt",
+        "Notes/../Config/wifi.txt",
+        "Notes/GBA/..\\..\\secret.txt",
+        "Notes/GBA/.hidden.txt",
+        "Notes//x.txt",
+        "Notes/GBA/x.gba",
+        "Notes/GBA/deep/x.txt",
+        "Notes/GBA/a\u{7}.txt",
+        "/Notes/GBA/x.txt",
+        "Config/wifi.txt",
+        "Config/sync.conf",
+        SAVE,
+        "",
+        &long,
+    ];
+    let (a, b) = pair();
+    for path in ["secret.txt", "Config/wifi.txt", "Config/sync.conf", SAVE] {
+        b.write(path, "secret");
+    }
+    let base = format!("{BASES}/{}/base.txt", a.conf.id);
+    b.write(&base, "agreed\n");
+    let served = |ask: &dyn Fn(&mut Hand)| {
+        let (to, from) = connected();
+        std::thread::scope(|s| {
+            let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+            ask(&mut Hand::calling(to, &a));
+            let _ = answered.join().unwrap();
+        });
+    };
+    served(&|hand| {
+        for path in paths.iter().chain(&["../../base.txt", "../base.txt"]) {
+            assert_eq!(hand.ask(&format!("CHOICE GET {path}")), "NONE", "{path:?}");
+            assert_eq!(hand.ask(&format!("CHOICE DROP {path}")), "NO", "{path:?}");
+        }
+    });
+    for path in paths {
+        served(&|hand| assert_eq!(hand.ask(&format!("CHOICE PUT 3 {path}\nbad")), "NO", "{path:?}"));
+    }
+    // Too big, said before it is sent; no text.
+    let huge = format!("CHOICE PUT {} {NOTE}", NOTES_MAX + 1);
+    served(&|hand| assert_eq!(hand.ask(&huge), "NO"));
+    served(&|hand| {
+        hand.w.write_all(format!("CHOICE PUT 2 {NOTE}\n\u{{ff}}").as_bytes()).unwrap();
+        assert_eq!(hand.line(), "OK", "two bytes of UTF-8");
+        hand.w.write_all(format!("CHOICE PUT 2 {NOTE}\n").as_bytes()).unwrap();
+        hand.w.write_all(b"\xe9\n").unwrap();
+        assert_eq!(hand.line(), "NO");
+    });
+    assert_eq!(b.read(NOTE).unwrap(), "\u{ff}");
+    for path in ["secret.txt", "Config/wifi.txt", "Config/sync.conf", SAVE] {
+        assert_eq!(b.read(path).unwrap(), "secret");
+    }
+    assert_eq!(b.read(&base).unwrap(), "agreed\n");
+    assert_eq!(std::fs::read_dir(b.root().join("Notes")).unwrap().count(), 1);
+}
+
+/// What the console called lists and sends is checked the same.
+#[test]
+fn a_caller_takes_nothing_but_notes() {
+    let sha = "1".repeat(64);
+    let answers = |lines: String, data: &'static str| {
+        let (a, b) = pair();
+        let (to, from) = connected();
+        let out = std::thread::scope(|s| {
+            s.spawn(|| {
+                let mut hand = Hand::called(from, &b);
+                loop {
+                    let line = hand.line();
+                    match line.split(' ').next().unwrap() {
+                        "LIST" => hand.say("END"),
+                        "BASE" => hand.say("OK"),
+                        "CHOICES" => hand.say(&format!("{lines}END")),
+                        "CHOICE" if line.starts_with("CHOICE GET") => hand.say(data),
+                        "CHOICE" => hand.say("OK"),
+                        _ => return,
+                    }
+                }
+            });
+            session::call(to, a.root(), &a.conf, &b.conf.id)
+        });
+        (a, out)
+    };
+    let listed = |path: &str| format!("{sha} 1 3 {path}\n");
+    let bad: String = ["../x.txt", "Notes/../x.txt", "Config/wifi.txt", SAVE].map(listed).concat();
+    let (a, out) = answers(bad, "DATA 3\nbad");
+    assert_eq!(out.unwrap().pulled, 0);
+    assert!(!a.root().join("Notes").exists() && !a.root().join("Saves").exists());
+    assert!(!a.root().join("Config/wifi.txt").exists());
+
+    // More than it may hold, whatever the list said.
+    let (a, out) = answers(listed(NOTE), "DATA 60000000");
+    assert!(matches!(out, Err(Failure::Garbled)), "{out:?}");
+    assert_eq!(a.read(NOTE), None);
+    let (_, out) = answers("no list\n".into(), "");
+    assert!(matches!(out, Err(Failure::Garbled)), "{out:?}");
+}
+
+/// The player writes between what the caller was given and what it sends back.
+#[test]
+fn a_note_written_meanwhile_is_kept() {
+    let (a, b) = pair();
+    b.write(NOTE, "old\n");
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+        let mut hand = Hand::calling(to, &a);
+        assert!(hand.ask("CHOICES").ends_with(NOTE));
+        assert_eq!(hand.line(), "END");
+        slot_store::add_note(&b.root().join(NOTE), "meanwhile").unwrap();
+        assert_eq!(hand.ask(&format!("CHOICE PUT 4 {NOTE}\nnew\n")), "OK");
+        assert_eq!(hand.ask("CHOICE BASE"), "OK");
+        hand.say("BYE");
+        answered.join().unwrap().unwrap();
+    });
+    let text = b.read(NOTE).unwrap();
+    for line in ["old\n", "meanwhile\n", "new\n"] {
+        assert!(text.contains(line), "{text:?}");
+    }
+    // Not what both have: not noted as agreed.
+    assert!(!b.root().join(format!("{BASES}/{}/choices/{NOTE}", a.conf.id)).exists());
+}

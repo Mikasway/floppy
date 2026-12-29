@@ -331,6 +331,7 @@ fn sync(root: &Path, theirs: &[(&str, &str)], gives: usize) -> Result<session::O
                         w.write_all(bytes).unwrap();
                     }
                     "PUT" | "BASE" | "DEL" | "FORGET" => writeln!(w, "OK").unwrap(),
+                    "CHOICES" => writeln!(w, "NO").unwrap(),
                     _ => return,
                 }
             }
