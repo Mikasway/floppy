@@ -327,7 +327,7 @@ index 1cc1923..db9043c 100644
  	dc.DrawRectDropShadow(bounds, 12.0f, 0.7f * alpha);
  	dc.FillRect(background, bounds);
 diff --git a/UI/PauseScreen.cpp b/UI/PauseScreen.cpp
-index 12b9d00..af19869 100644
+index 12b9d00..69fd2a6 100644
 --- a/UI/PauseScreen.cpp
 +++ b/UI/PauseScreen.cpp
 @@ -31,6 +31,7 @@
@@ -552,7 +552,28 @@ index 12b9d00..af19869 100644
  	bool portrait = GetDeviceOrientation() == DeviceOrientation::Portrait;
  
  	Margins scrollMargins(0, 10, 0, 0);
-@@ -866,7 +944,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+@@ -711,19 +789,7 @@ void GamePauseScreen::CreateViews() {
+ 
+ 	if (middleColumn) {
+ 		middleColumn->SetSpacing(portrait ? 8.0f : 0.0f);
+-		playButton_ = middleColumn->Add(new Choice(g_Config.bRunBehindPauseMenu ? ImageID("I_PAUSE_LINE") : ImageID("I_PLAY_LINE"), new LinearLayoutParams(64, 64)));
+-		playButton_->OnClick.Add([this](UI::EventParams &e) {
+-			g_Config.bRunBehindPauseMenu = !g_Config.bRunBehindPauseMenu;
+-			playButton_->SetIconLeft(g_Config.bRunBehindPauseMenu ? ImageID("I_PAUSE_LINE") : ImageID("I_PLAY_LINE"));
+-		});
+-
+-		bool mustRunBehind = MustRunBehind();
+-		playButton_->SetEnabled(!mustRunBehind);
+-
+-		if (!portrait) {
+-			middleColumn->Add(new Spacer(20.0f));
+-		}
+-
++		// Nothing runs behind Floppy's menu: no button to let the game run (playButton_ stays null).
+ 		Choice *infoButton = middleColumn->Add(new Choice(ImageID("I_INFO"), new LinearLayoutParams(64, 64)));
+ 		infoButton->OnClick.Add([this](UI::EventParams &e) {
+ 			screenManager()->push(new GameScreen(gamePath_, true));
+@@ -866,7 +932,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
  		std::string_view title = di->T("Are you sure you want to exit?");
  		screenManager()->push(new UI::MessagePopupScreen(title, confirmExitMessage, di->T("Exit"), di->T("Cancel"), [this](bool result) {
  			if (result) {
@@ -563,7 +584,7 @@ index 12b9d00..af19869 100644
  					System_ExitApp();
  				} else {
  					finishNextFrameResult_ = DR_OK;  // exit game
-@@ -875,7 +955,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
+@@ -875,7 +943,9 @@ void GamePauseScreen::OnExit(UI::EventParams &e) {
  			}
  		}));
  	} else {

@@ -139,7 +139,9 @@ fn sheet() -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(png)
 }
 
-fn files() -> Result<[(&'static str, Vec<u8>); 2], Box<dyn Error>> {
+type Output = (&'static str, Vec<u8>);
+
+fn files() -> Result<[Output; 2], Box<dyn Error>> {
     slot_ui::text::set_pixel(true);
     Ok([("Common/Render/Text/FloppyFont.inc", font()?.into_bytes()), ("assets/floppy-menu.png", sheet()?)])
 }
