@@ -7,7 +7,6 @@ use crate::root;
 
 const CORE_ENV: &str = "SLOT_CORE";
 
-
 pub fn dylib_name(core: Core) -> String {
     #[cfg(feature = "nds")]
     if core == Core::Dsperate {
