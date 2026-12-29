@@ -240,7 +240,7 @@ pub use shelf_list::{
     chosen_row_faces, draw_shelf_list, list_cart_rect, list_mark_faces, shelf_list_rooms, shelf_list_window,
     shelf_row_face, ChosenRow, ShelfListFaces, LIST_ROWS,
 };
-pub use shelf_grid::{draw_shelf_grid, shelf_grid_window, GRID_COLUMNS};
+pub use shelf_grid::{draw_shelf_grid, shelf_grid_beside, shelf_grid_step, shelf_grid_window};
 pub use shelf::{
     box_size, foot_y, repeat_gap, rest_y, turn_about, Shelf, CHECK_SCALE, HEART_INK, HEART_SCALE,
     REPEAT_DELAY_MS,

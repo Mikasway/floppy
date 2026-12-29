@@ -1,6 +1,7 @@
 use slot_gfx::{Canvas, Draw, TexId, OUT_H, OUT_W};
 use slot_store::{Cart, Platform};
 
+use crate::home::{home_mould_of, HomeMould};
 use crate::board::{board_in, Placed};
 use crate::cart::{cart_box, label_colour, label_rect, label_text, shelf_shape, CART_H, CART_W};
 use crate::hud::Millis;
@@ -63,7 +64,7 @@ pub const HEART_SCALE: u32 = 2;
 /// The finished check is drawn bigger than the heart: it is the one to see from afar.
 pub const CHECK_SCALE: u32 = 4;
 /// How much of the check hangs past the cart's top-right corner, as a share of its size.
-const CHECK_OVERHANG: (f32, f32) = (0.2, 0.35);
+pub(crate) const CHECK_OVERHANG: (f32, f32) = (0.2, 0.35);
 pub const HEART_INK: [u8; 3] = [0xe8, 0x3a, 0x3f];
 const HEART_INSET: f32 = 5.0;
 const REPEAT_MS: [Millis; 4] = [110, 85, 65, 50];
@@ -72,11 +73,33 @@ pub fn repeat_gap(fired: usize) -> Millis {
     REPEAT_MS[fired.min(REPEAT_MS.len() - 1)]
 }
 
+/// A cart's picture, and the mould it was drawn with: its label's file may be written again before
+/// anyone hears of it. One that is no longer the cart's stays up until the next one lands, and
+/// keeps the shell of its time: what shows behind it goes with it, not with the cart.
+#[derive(Copy, Clone)]
+struct Face {
+    tex: TexId,
+    mould: Option<HomeMould>,
+    outdated: Option<OldShell>,
+}
+
+#[derive(Copy, Clone)]
+struct OldShell {
+    shell: Option<GbShell>,
+    clear: bool,
+}
+
+impl Face {
+    fn new(tex: TexId, cart: &Cart) -> Self {
+        Face { tex, mould: home_mould_of(cart), outdated: None }
+    }
+}
+
 pub struct Shelf {
     pub carts: Vec<Cart>,
     pub index: usize,
     pub scroll: f32,
-    faces: Vec<Option<TexId>>,
+    faces: Vec<Option<Face>>,
     wrapped: Vec<Option<TexId>>,
     interiors: Vec<Option<TexId>>,
     shadow: Option<TexId>,
@@ -128,11 +151,20 @@ impl Shelf {
     }
 
     fn shell(&self, i: usize) -> Option<GbShell> {
-        self.carts.get(i).and_then(|c| shelf_shape(c).0)
+        self.old_shell(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
     }
 
     fn clear(&self, i: usize) -> bool {
-        self.carts.get(i).is_some_and(|c| shelf_shape(c).1)
+        self.old_shell(i).map_or_else(|| self.carts.get(i).is_some_and(|c| shelf_shape(c).1), |s| s.clear)
+    }
+
+    /// The mould a home console's cart is drawn with.
+    pub(crate) fn mould(&self, i: usize) -> Option<HomeMould> {
+        self.faces.get(i).copied().flatten().map_or_else(|| self.carts.get(i).and_then(home_mould_of), |f| f.mould)
+    }
+
+    fn old_shell(&self, i: usize) -> Option<OldShell> {
+        self.faces.get(i).copied().flatten().and_then(|f| f.outdated)
     }
 
     pub fn restock(&mut self, carts: Vec<Cart>) -> Vec<TexId> {
@@ -155,6 +187,7 @@ impl Shelf {
         let old: Vec<TexId> = self
             .faces
             .drain(..)
+            .map(|f| f.map(|f| f.tex))
             .chain(self.interiors.drain(..))
             .flatten()
             .collect();
@@ -272,6 +305,11 @@ impl Shelf {
         [&self.hearted, &self.finished].map(|list| list.get(i).copied().unwrap_or(false))
     }
 
+    /// The pictures of the heart and of the check, and their sizes.
+    pub(crate) fn mark_faces(&self) -> [Option<(TexId, f32, f32)>; 2] {
+        [self.heart, self.check]
+    }
+
     pub fn finished_count(&self) -> usize {
         self.finished.iter().filter(|f| **f).count()
     }
@@ -300,13 +338,27 @@ impl Shelf {
 
     pub fn set_faces(&mut self, faces: Vec<TexId>) {
         let mut faces = faces.into_iter();
-        for face in &mut self.faces {
-            *face = faces.next();
+        for (face, cart) in self.faces.iter_mut().zip(&self.carts) {
+            *face = faces.next().map(|tex| Face::new(tex, cart));
         }
     }
 
     pub fn face(&self, i: usize) -> Option<TexId> {
-        self.faces.get(i).copied().flatten()
+        self.faces.get(i).copied().flatten().map(|f| f.tex)
+    }
+
+    /// The cart's picture is to be drawn again: before the cart changes. The one there stays up
+    /// until then.
+    pub fn outdate_face(&mut self, i: usize) {
+        let old = OldShell { shell: self.shell(i), clear: self.clear(i) };
+        if let Some(Some(face)) = self.faces.get_mut(i) {
+            face.outdated = Some(old);
+        }
+    }
+
+    /// No picture, or one that is no longer the cart's.
+    pub fn wants_face(&self, i: usize) -> bool {
+        self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated.is_some())
     }
 
     pub fn set_wrapped(&mut self, i: usize, tex: Option<TexId>) {
@@ -320,7 +372,8 @@ impl Shelf {
     }
 
     pub fn set_face(&mut self, i: usize, tex: TexId) -> Option<TexId> {
-        self.faces.get_mut(i).and_then(|f| f.replace(tex))
+        let face = Face::new(tex, self.carts.get(i)?);
+        self.faces.get_mut(i)?.replace(face).map(|f| f.tex)
     }
 
     pub fn set_interior(&mut self, i: usize, tex: TexId) -> Option<TexId> {
@@ -332,7 +385,7 @@ impl Shelf {
     }
 
     pub fn take_face(&mut self, i: usize) -> Option<TexId> {
-        self.faces.get_mut(i).and_then(Option::take)
+        self.faces.get_mut(i).and_then(Option::take).map(|f| f.tex)
     }
 
     pub fn on_screen(&self) -> Vec<usize> {
@@ -377,6 +430,11 @@ impl Shelf {
     pub fn find(&self, stem: &str) -> Option<(&Cart, Option<TexId>)> {
         let i = self.carts.iter().position(|c| c.stem == stem)?;
         Some((&self.carts[i], self.face(i)))
+    }
+
+    /// The mould of the picture this game shows.
+    pub fn mould_of(&self, stem: &str) -> Option<HomeMould> {
+        self.mould(self.carts.iter().position(|c| c.stem == stem)?)
     }
 
     pub fn left(&mut self) {
@@ -852,7 +910,7 @@ impl Shelf {
             self.layers(i, [x, y, w, h], alpha * dim, out);
             // A home console's cart stands at the foot of its face, under the transparent
             // rows a taller mould of the same console would fill.
-            let mould = crate::home::home_mould_of(cart);
+            let mould = self.mould(i);
             if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
                 let (lx, ly, lw, _) = match (mould, cart.platform) {
                     (Some(m), _) => m.label_share(),

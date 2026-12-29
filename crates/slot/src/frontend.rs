@@ -1413,6 +1413,8 @@ impl Frontend {
         compositor.begin_frame();
         self.sync_grounds(compositor);
         if self.draw_rebuild(compositor) {
+            // The faces that land meanwhile go up behind this screen, not one by one after it.
+            self.cart_faces.sync(self.session.app_mut(), compositor);
             return false;
         }
         if let Some([r, g, b]) = self.session.app().blank_panel() {
@@ -3278,6 +3280,37 @@ mod tests {
         f.rebuild = None;
         step(&mut f, &mut none, 1000);
         assert_eq!(f.app().selected_stem(), Some("Amber"), "the lost release drew a game");
+    }
+
+    /// Once the screen that caches new labels goes, the shelf is dressed.
+    #[test]
+    fn faces_land_behind_the_label_screen() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in ["Games/GBA", "System", "Config"] {
+            std::fs::create_dir_all(d.path().join(dir)).unwrap();
+        }
+        for n in 0..9 {
+            std::fs::write(d.path().join(format!("Games/GBA/Game {n}.gba")), [0u8; 0x100]).unwrap();
+        }
+        let state = slot_store::SlotState { clock_set: true, ..Default::default() };
+        slot_store::write_slot_state(d.path(), &state).unwrap();
+        let mut f = Frontend::boot(Box::new(slot_power::SimPlatform::at(d.path().to_path_buf())));
+        let mut compositor = Compositor::new(&crate::cart_workers_tests::NoScreen).unwrap();
+        let bare = |f: &Frontend| -> Vec<_> {
+            f.app().face_wants().iter().filter(|w| w.on_screen).map(|w| (w.shelf, w.index)).collect()
+        };
+        assert_eq!(bare(&f).len(), 7);
+        let (faces, outbox) = CartFaces::by_hand();
+        f.cart_faces = faces;
+        f.rebuild = Some(Rebuild::stuck(label_cache::SCREEN_FROM));
+        assert!(!f.prepare(&mut compositor), "the label screen is gone");
+        for key in bare(&f) {
+            outbox.send((key, slot_ui::CartFace { w: 1, h: 1, rgba: vec![0; 4] }, None)).unwrap();
+        }
+        for _ in 0..7 {
+            assert!(!f.prepare(&mut compositor), "the label screen is gone");
+        }
+        assert_eq!(bare(&f), []);
     }
 
     #[test]

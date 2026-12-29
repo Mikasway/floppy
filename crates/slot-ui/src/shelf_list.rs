@@ -4,6 +4,7 @@ use slot_store::Cart;
 
 use crate::cart::cart_box;
 use crate::draw::{Canvas, Draw};
+use crate::home::HomeMould;
 use crate::hud::{Millis, HUD_INK};
 use crate::icon::{check_face, heart_face};
 use crate::list_parts::{draw_scrolling_label, LabelCuts, SCROLL_THUMB_MIN};
@@ -83,14 +84,14 @@ pub fn list_mark_faces() -> [UndoFace; 2] {
 }
 
 /// Where the cartridge goes: whole, as large as its column lets it, what shows of it in the middle.
-/// `boxed` is a game still in its box.
-pub fn list_cart_rect(canvas: Canvas, cart: &Cart, boxed: bool) -> [f32; 4] {
+/// `mould` is the one its picture was drawn with, `boxed` a game still in its box.
+pub fn list_cart_rect(canvas: Canvas, cart: &Cart, mould: Option<HomeMould>, boxed: bool) -> [f32; 4] {
     let (w, h) = if boxed { box_size(cart.platform) } else { cart_box(cart.platform) };
     let (w, h) = (w as f32, h as f32);
     // Above a home console's shorter cartridge, its picture is empty.
     let above = match boxed {
         true => 0.0,
-        false => crate::home::home_mould_of(cart).map_or(0.0, |m| m.top_share()),
+        false => mould.map_or(0.0, |m| m.top_share()),
     };
     let scale = (CART.0 / w).min(CART.1 / (h * (1.0 - above)));
     let (w, h) = ((w * scale).round(), (h * scale).round());
@@ -151,7 +152,7 @@ pub fn draw_shelf_list(
         return;
     };
     let boxed = shelf.wrapped(shelf.index);
-    let mut rect = list_cart_rect(canvas, cart, boxed.is_some());
+    let mut rect = list_cart_rect(canvas, cart, shelf.mould(shelf.index), boxed.is_some());
     rect[0] += shake.round();
     match boxed {
         Some(tex) => out.push(Draw::Tex { x: rect[0], y: rect[1], w: rect[2], h: rect[3], tex, alpha: 1.0 }),
