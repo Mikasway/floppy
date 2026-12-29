@@ -150,9 +150,9 @@ pub fn write_choice(
     };
     let mut out: String = crate::ini::set(&text, &want, value.as_deref())?
         .lines()
-        .filter(|line| !line.trim_start().strip_prefix(GLOSS_MARK)
+        .filter(|line| line.trim_start().strip_prefix(GLOSS_MARK)
             .and_then(|line| line.split_once('='))
-            .is_some_and(|(stem, _)| key(stem.trim()) == want))
+            .is_none_or(|(stem, _)| key(stem.trim()) != want))
         .flat_map(|line| [line, "\n"])
         .collect();
     if let Some(value) = value.filter(|_| choice.is_some_and(|c| c.finish == ShellFinish::Gloss)) {
