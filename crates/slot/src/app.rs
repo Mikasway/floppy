@@ -1842,7 +1842,7 @@ impl App {
     }
 
     fn start(&mut self) {
-        let back = crate::port_handoff::take_back(&run_dir());
+        let back = crate::outside_back::take(&run_dir(), self.root.as_deref());
         if let Some(root) = &self.root {
             self.outside_saves.back(&run_dir(), root);
         }
@@ -1876,8 +1876,8 @@ impl App {
                 self.state.cart = None;
                 self.state.cart_platform = None;
                 self.name_pending = true;
-                if let Some(stem) = back {
-                    self.come_back(stem);
+                if let Some(game) = back {
+                    self.come_back(game);
                 }
             }
         }
@@ -1909,15 +1909,17 @@ impl App {
         }
     }
 
-    /// Back from a PC game: its CD leaves the slot for its case, on the shelf slot opens on.
-    fn come_back(&mut self, stem: String) {
-        let here = |c: &Cart| c.platform == Platform::Port && c.stem == stem;
+    /// Back from a game played outside slot: it leaves the slot, on the shelf slot opens on.
+    fn come_back(&mut self, game: Recent) {
+        let here = |c: &Cart| c.platform == game.platform && c.stem == game.stem;
         let Some(i) = self.shelf().carts.iter().position(here) else {
             return;
         };
         self.shelf_mut().select(i);
-        self.seated_platform = Some(Platform::Port);
-        self.phase = Phase::Ejecting { cart: stem, t: 0.0 };
+        self.seated_platform = Some(game.platform);
+        // A cart clicks as it starts to move: from 0 its click would be past already.
+        let t = if self.case_in_hand() { 0.0 } else { -f32::MIN_POSITIVE };
+        self.phase = Phase::Ejecting { cart: game.stem, t };
     }
 
     fn start_after_a_crash(&mut self, stem: &str) {
@@ -13216,15 +13218,10 @@ impl App {
         self.game_started(platform, &stem);
         self.remember_shelf();
         self.settle_saves();
-        crate::outside_time::leave(
-            &run,
-            &Recent { platform, stem: stem.clone() },
-            crate::outside_time::clock(),
-        );
+        let game = Recent { platform, stem };
+        crate::outside_time::leave(&run, &game, crate::outside_time::clock());
+        crate::outside_back::leave(&run, &game);
         self.outside_saves.leave(&run);
-        if kind == "port" {
-            crate::port_handoff::leave_back(&run, &stem);
-        }
         self.relaunching = true;
         true
     }

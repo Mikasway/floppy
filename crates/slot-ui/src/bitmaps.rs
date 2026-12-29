@@ -349,8 +349,8 @@ pub(crate) fn slot_bar_colour(light: bool) -> [u8; 3] {
     if light { [0xa8, 0xaa, 0xaa] } else { [0x24, 0x24, 0x29] }
 }
 
-/// The plain V3 slot, of no console: the closed bar the printer stands on, and PPSSPP's menu
-/// (`cores/ppsspp/floppy/export.rs`). Every other bar has its console's (`console_slot`).
+/// The plain V3 slot, of no console: the closed bar the printer stands on. Every other bar has
+/// its console's (`console_slot`).
 fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
     let (left, right) = PIXEL_MOUTH;
     const SCOOP_INSETS: [i32; 7] = [0, 1, 2, 4, 7, 11, 16];
