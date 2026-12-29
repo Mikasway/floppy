@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 29 December 2026**
 
-✅ **23 done**, in the next version · 🔨 **13 in progress** · 📝 **41 to come**
+✅ **30 done**, in the next version · 🔨 **14 in progress** · 📝 **33 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -408,7 +408,7 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The shelf and your games</b> · ✅ 7 · 🔨 2 · 📝 1</summary>
+<summary><b>The shelf and your games</b> · ✅ 9 · 🔨 1</summary>
 
 - ✅ **Search for a game.** Type a title: Floppy looks on every console and takes you to the game.
 - ✅ **Sort the shelf by your habits.** Put the games you really play at the front.
@@ -416,22 +416,22 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Make your own collections.** Mix games from several consoles, choose their order and a cover. Collections travel in the moving bag and can be managed in Gamebit.
 - ✅ **Sort games by status.** To Try, Playing and On Hold, on top of Finished.
 - ✅ **A list or grid view.** Your choice for each shelf. Cartridges stay the default view.
+- ✅ **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
+- ✅ **Your year in games.** The games you played this year, the ones you finished and your time per console. You can turn it off.
 - ✅ **Smooth out fast scrolling on the PS1 shelf.** Hold Left or Right to scroll the shelf. Floppy loads cover art without holding up the next frame. Tested on PS1, GBA, and PSP.
 - 🔨 **Check your games.** The console spots incomplete games before you start them.<br>*Already there:* the list of missing, empty or damaged files, and where to put them back. *Still to do:* repairing from the console, showing what will change first.
-- 🔨 **Your year in games.** The games you played this year, the ones you finished and your time per console. You can turn it off.<br>*Already there:* the web page shows the games you launched, year by year. *Still to do:* time per console and games finished in the year, and the option to turn it off.
-- 📝 **The mystery box.** Five minutes on a game you never started, then keep it or move on to the next.
 
 </details>
 
 <details open>
-<summary><b>Between consoles, computer and phone</b> · ✅ 3 · 🔨 1 · 📝 2</summary>
+<summary><b>Between consoles, computer and phone</b> · ✅ 4 · 🔨 1 · 📝 1</summary>
 
 - ✅ **Your progress on your RomM server.** Games come from your server, and your saves are kept there: they leave after you play and come back on your other consoles.
 - ✅ **Resume an interrupted upload.** An upload from the web page picks up where it stopped, and free space is shown.
+- ✅ **Manage your games from your phone.** Set a status, add to favorites or put in a collection several games at once from the web page.
 - ✅ **Import an existing library.** Bring over the pictures and descriptions you prepared for another frontend.
-- 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites and finished games. *Still to do:* notes, statuses and collections.
+- 🔨 **Sync your choices.** Your lists and notes follow you from one console to another.<br>*Already there:* favorites, finished games, notes and statuses. *Still to do:* hidden games, history and a test between two consoles.
 - 📝 **Back up to a computer.** Your progress copied automatically to a computer or a drive at home.
-- 📝 **Manage your games from your phone.** Rate, sort and move several games at once from the web page.
 
 </details>
 
@@ -442,7 +442,7 @@ it will come with the next one. There are no dates here, and the list can change
 - ✅ **Notes and manuals.** Write a note about a game and read its manual as pictures, page by page, without leaving it.
 - ✅ **No old picture at launch.** A game that is loading never shows the picture of the previous one.
 - ✅ **See the controls on demand.** The buttons that matter on each screen and the game’s shortcuts, when you ask for them.
-- 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* Neo Geo and two-screen games.
+- 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* a test with real DS and Neo Geo translations.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
 - 📝 **Achievements in disc games.** PlayStation first, then PSP if it can be done.
 - 📝 **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default.
@@ -453,13 +453,13 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Boxes, discs and labels</b> · ✅ 1 · 🔨 1 · 📝 4</summary>
+<summary><b>Boxes, discs and labels</b> · ✅ 4 · 🔨 1 · 📝 1</summary>
 
 - ✅ **Turn the box around.** See a game’s spine, back and manual.
+- ✅ **A living box back.** Your team, your badges and your play time, read from your save. To start with: Pokémon Red, Blue, Yellow, Gold and Silver, in English.
+- ✅ **A clear PlayStation case.** A crystal case with its hinge and a larger cover.
+- ✅ **Customize the cartridge.** Tint, clear plastic, glitter and shine, with a way back to the original.
 - 🔨 **Discs at their real size.** The PlayStation disc and the UMD keep their size as they go into the slot.<br>*Already there:* both sizes are in place. *Still to do:* to be tried on the console.
-- 📝 **A living box back.** Your team, your progress and your play time, read from your save. A few games to start with.
-- 📝 **A clear PlayStation case.** A crystal case with its hinge and a larger cover.
-- 📝 **Customize the cartridge.** Tint, clear plastic, glitter and shine, with a way back to the original.
 - 📝 **More choice for pictures.** Choose where a game’s picture comes from, with its region. What you picked by hand is kept.
 
 </details>
@@ -478,16 +478,16 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Picture, sound and comfort</b> · 🔨 3 · 📝 6</summary>
+<summary><b>Picture, sound and comfort</b> · 🔨 5 · 📝 4</summary>
 
-- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text and an opaque background in settings. Reduced Motion keeps shelf cartridges, list titles, the in-game menu footer, messages, and the save alarm steady. *Still to do:* extend the options to more screens and transitions, then verify them on device.
+- 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text, stronger contrast and reduced motion, on every screen we found. *Still to do:* testing on device and on square screens.
+- 🔨 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.<br>*Already there:* four profiles to pick from: Handheld, Living room, Vivid and Evening. *Still to do:* testing on device: look and smoothness.
 - 🔨 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.<br>*Already there:* Old TV and Clear pixels can be picked while paused on home consoles, in three strengths each. *Still to do:* check the picture and the frame rate on the console.
+- 🔨 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.<br>*Already there:* the small TV, off by default in settings. *Still to do:* measuring battery use on device.
 - 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); .wav, .mp3, .flac, .ogg and .m4a files play. *Still to do:* music with the lid closed, and trying the formats on the console.
-- 📝 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.
 - 📝 **Your themes and frames.** Drop in your own colors and frames from the web page.
 - 📝 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.
 - 📝 **A preview before you play.** A short video or a few pictures on the game’s page.
-- 📝 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.
 - 📝 **Floppy in more languages.** On top of French and English, depending on what people ask for.
 
 </details>
@@ -507,9 +507,10 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details>
-<summary><b>The console and its accessories</b> · ✅ 1 · 📝 12</summary>
+<summary><b>The console and its accessories</b> · ✅ 2 · 📝 11</summary>
 
 - ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
+- ✅ **A finer kids mode.** A parent ticks the allowed games one by one, and the settings are protected.
 - 📝 **An easier first start.** Language, time, Wi-Fi and adding games, step by step.
 - 📝 **Reliable sleep and resume.** Close the lid, open it and carry on, checked model by model.
 - 📝 **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.
@@ -519,7 +520,6 @@ it will come with the next one. There are no dates here, and the list can change
 - 📝 **Play on the TV.** Check picture, sound and controllers, model by model.
 - 📝 **TV mode when you plug in.** Plug in and the text grows and the sound moves to the TV. Unplug and it all comes back.
 - 📝 **Guide and map on the second screen.** On a console with two screens: the guide, the game’s map and a bookmark.
-- 📝 **A finer kids mode.** Choose the games each child can play, and protect the settings.
 - 📝 **Try test versions.** For the curious, with a way back to the stable version.
 - 📝 **Floppy on Android.** First, an app for your saves and your games.
 

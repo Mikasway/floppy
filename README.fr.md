@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 29 décembre 2026**
 
-✅ **23 faits**, dans la prochaine version · 🔨 **13 en cours** · 📝 **41 à venir**
+✅ **30 faits**, dans la prochaine version · 🔨 **14 en cours** · 📝 **33 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -413,7 +413,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>L’étagère et tes jeux</b> · ✅ 7 · 🔨 2 · 📝 1</summary>
+<summary><b>L’étagère et tes jeux</b> · ✅ 9 · 🔨 1</summary>
 
 - ✅ **Rechercher un jeu.** Tape un titre : Floppy cherche sur toutes les consoles et t’amène au jeu.
 - ✅ **Trier l’étagère selon tes habitudes.** Mettre devant les jeux auxquels tu joues vraiment.
@@ -421,22 +421,22 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Créer tes collections.** Mélanger des jeux de plusieurs consoles, choisir leur ordre et une couverture. Les collections voyagent dans le sac et se gèrent dans Gamebit.
 - ✅ **Ranger les jeux par statut.** À essayer, En cours et En pause, en plus de Terminé.
 - ✅ **Une vue en liste ou en grille.** Au choix pour chaque étagère. Les cartouches restent la vue de départ.
+- ✅ **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
+- ✅ **Le bilan de l’année.** Les jeux lancés dans l’année, ceux que tu as terminés et ton temps par console. Tu peux le désactiver.
 - ✅ **Fluidifier le défilement rapide sur PS1.** Maintiens Gauche ou Droite pour parcourir l’étagère. Floppy charge les jaquettes sans attendre pour afficher la prochaine image. Vérifié sur PS1, GBA et PSP.
 - 🔨 **Vérifier les jeux.** La console repère les jeux incomplets avant que tu les lances.<br>*Déjà là :* la liste des fichiers qui manquent, vides ou abîmés, et l’endroit où les remettre. *Reste :* réparer depuis la console, en montrant d’abord ce qui va changer.
-- 🔨 **Le bilan de l’année.** Les jeux lancés dans l’année, ceux que tu as terminés et ton temps par console. Tu peux le désactiver.<br>*Déjà là :* la page web montre les jeux lancés, année par année. *Reste :* le temps par console et les jeux terminés dans l’année, et l’option pour le désactiver.
-- 📝 **La boîte mystère.** Cinq minutes sur un jeu jamais lancé, puis tu le gardes ou tu passes au suivant.
 
 </details>
 
 <details open>
-<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 3 · 🔨 1 · 📝 2</summary>
+<summary><b>Entre consoles, ordinateur et téléphone</b> · ✅ 4 · 🔨 1 · 📝 1</summary>
 
 - ✅ **Tes parties sur ton serveur RomM.** Les jeux arrivent de ton serveur, et tes sauvegardes y sont gardées : elles partent après la partie et reviennent sur tes autres consoles.
 - ✅ **Reprendre un envoi coupé.** Un envoi depuis la page web repart là où il s’était arrêté, et la place libre est affichée.
+- ✅ **Gérer tes jeux depuis le téléphone.** Donner un statut, mettre en favori ou ranger dans une collection plusieurs jeux à la fois depuis la page web.
 - ✅ **Importer une bibliothèque existante.** Reprendre les images et les descriptions préparées pour une autre interface.
-- 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris et les jeux terminés. *Reste :* les notes, les statuts et les collections.
+- 🔨 **Synchroniser tes choix.** Tes listes et tes notes te suivent d’une console à l’autre.<br>*Déjà là :* les favoris, les jeux terminés, les notes et les statuts. *Reste :* les jeux masqués, l’historique et un essai entre deux consoles.
 - 📝 **Sauvegarder sur un ordinateur.** Tes parties copiées automatiquement vers un ordinateur ou un disque de la maison.
-- 📝 **Gérer tes jeux depuis le téléphone.** Noter, ranger et déplacer plusieurs jeux à la fois depuis la page web.
 
 </details>
 
@@ -447,7 +447,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - ✅ **Notes et livrets.** Écrire une note sur un jeu et lire son livret en images, page par page, sans quitter la partie.
 - ✅ **Plus d’ancienne image au lancement.** Un jeu qui charge ne montre jamais l’image du jeu précédent.
 - ✅ **Voir les commandes à la demande.** Les boutons utiles de chaque écran et les raccourcis du jeu, quand tu les demandes.
-- 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* la Neo Geo et les jeux à deux écrans.
+- 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
 - 📝 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP si c’est possible.
 - 📝 **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ.
@@ -458,13 +458,13 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Boîtes, disques et étiquettes</b> · ✅ 1 · 🔨 1 · 📝 4</summary>
+<summary><b>Boîtes, disques et étiquettes</b> · ✅ 4 · 🔨 1 · 📝 1</summary>
 
 - ✅ **Retourner la boîte.** Voir la tranche, le dos et le livret d’un jeu.
+- ✅ **Un dos de boîte vivant.** Ton équipe, tes badges et ton temps de jeu, lus dans ta sauvegarde. Pour commencer : Pokémon Rouge, Bleu, Jaune, Or et Argent, en version anglaise.
+- ✅ **Un boîtier PlayStation transparent.** Un boîtier cristal avec sa charnière et une jaquette plus grande.
+- ✅ **Personnaliser la cartouche.** Teinte, plastique transparent, paillettes et reflets, avec retour à l’original.
 - 🔨 **Des disques à leur vraie taille.** Le disque PlayStation et l’UMD gardent leur taille en entrant dans la fente.<br>*Déjà là :* les deux tailles sont en place. *Reste :* à essayer sur la console.
-- 📝 **Un dos de boîte vivant.** Ton équipe, ta progression et ton temps de jeu, lus dans ta sauvegarde. Quelques jeux pour commencer.
-- 📝 **Un boîtier PlayStation transparent.** Un boîtier cristal avec sa charnière et une jaquette plus grande.
-- 📝 **Personnaliser la cartouche.** Teinte, plastique transparent, paillettes et reflets, avec retour à l’original.
 - 📝 **Plus de choix pour les images.** Choisir d’où vient l’image d’un jeu, avec sa région. Tes choix à la main sont gardés.
 
 </details>
@@ -483,16 +483,16 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Image, son et confort</b> · 🔨 3 · 📝 6</summary>
+<summary><b>Image, son et confort</b> · 🔨 5 · 📝 4</summary>
 
-- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi et fond opaque dans les réglages. L’option Animations réduites stabilise les cartouches, les titres de la liste, le pied du menu en jeu, les messages et l’alarme de sauvegarde. *Reste :* étendre ces options aux autres écrans et transitions, puis les essayer sur console.
+- 🔨 **Plus facile à lire.** Gros caractères, contraste renforcé et animations réduites.<br>*Déjà là :* texte agrandi, contraste renforcé et animations réduites, sur tous les écrans repérés. *Reste :* les essais sur console et sur écran carré.
+- 🔨 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.<br>*Déjà là :* quatre profils au choix : Portable, Salon, Vif et Soir. *Reste :* l’essai sur console : rendu et fluidité.
 - 🔨 **Vieux téléviseur et pixels transparents.** Deux nouveaux rendus d’image, à choisir en pause, avec trois forces.<br>*Déjà là :* « Vieille télé » et « Pixels clairs » se choisissent en pause sur les consoles de salon, en trois forces chacun. *Reste :* vérifier l’image et la fluidité sur la console.
+- 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
 - 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé, et l’essai des formats sur la console.
-- 📝 **Des profils d’image.** Grille d’écran, couleurs, lumière du soir et cadre, pour une console ou pour un seul jeu.
 - 📝 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.
 - 📝 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.
 - 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
-- 📝 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
 
 </details>
@@ -512,9 +512,10 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details>
-<summary><b>La console et ses accessoires</b> · ✅ 1 · 📝 12</summary>
+<summary><b>La console et ses accessoires</b> · ✅ 2 · 📝 11</summary>
 
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
+- ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
 - 📝 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.
 - 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
 - 📝 **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.
@@ -524,7 +525,6 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 📝 **Jouer sur la télé.** Vérifier l’image, le son et les manettes, modèle par modèle.
 - 📝 **Le mode télé à la prise.** Au branchement, le texte grossit et le son passe sur la télé. Au débranchement, tout revient.
 - 📝 **Guide et carte sur le second écran.** Sur une console à deux écrans : le guide, la carte du jeu et un marque-page.
-- 📝 **Un mode enfant plus précis.** Choisir les jeux autorisés pour chaque enfant, et protéger les réglages.
 - 📝 **Essayer les versions de test.** Pour les curieux, avec un retour possible à la version stable.
 - 📝 **Floppy sur Android.** D’abord une application pour tes sauvegardes et tes jeux.
 
