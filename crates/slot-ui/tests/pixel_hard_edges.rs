@@ -1,7 +1,6 @@
 //! In the pixel style nothing slot-ui draws is softened: every icon, badge, arrow and mark is made
 //! of whole squares. Its own process, for the style is one switch for all of it.
 
-use slot_ui::text::set_pixel;
 use slot_ui::{badge_face, icon_face, link_art, net_bars_face, net_lock_face, Badge, Icon};
 
 /// The share of a face's drawn pixels that soften an edge: seen through, and unlike the pixels
@@ -43,7 +42,7 @@ fn inked(rgba: &[u8], w: u32, ink: [u8; 3]) -> (Vec<bool>, [u32; 4]) {
 #[test]
 fn the_keys_icons_are_as_bold_as_their_letters_and_centred() {
     use slot_ui::{keyboard_cap_faces, Cap, Keyboard, Layout, Special};
-    set_pixel(true);
+
     let kb = Keyboard::new(Layout::General, "", None, "");
     for w in [640.0, 720.0] {
         let faces = keyboard_cap_faces(&kb, slot_ui::Canvas { w, h: 480.0 });
@@ -76,7 +75,7 @@ fn the_keys_icons_are_as_bold_as_their_letters_and_centred() {
 /// BASE OS stands on FLOPPY's line and as tall (`assets/update_cart.png`: rows 95 to 115).
 #[test]
 fn the_baseos_word_stands_beside_floppys() {
-    set_pixel(true);
+
     let word = |f: slot_ui::CartFace, ink: fn(&[u8]) -> bool| {
         let [from, to] = [160, f.w];
         let rows = (0..f.h).filter(|y| {
@@ -93,7 +92,7 @@ fn the_baseos_word_stands_beside_floppys() {
 
 #[test]
 fn no_icon_or_mark_of_the_pixel_style_is_softened() {
-    set_pixel(true);
+
     let ink = [0xff; 3];
     let mut faces: Vec<(String, Vec<u8>, u32)> = Vec::new();
     for icon in Icon::ALL {

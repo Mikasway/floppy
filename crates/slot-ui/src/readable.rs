@@ -4,7 +4,6 @@
 use std::cell::Cell;
 
 use crate::quick_menu::{QUICK_PITCH, TYPE_DROP};
-use crate::text;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Readable {
@@ -40,7 +39,7 @@ pub fn still() -> bool {
 
 /// How much larger the larger words are. In pixel mode a font pixel of two dots takes three.
 pub(crate) fn zoom() -> f32 {
-    if text::pixel() { 1.5 } else { 1.25 }
+    1.5
 }
 
 /// The scale of a face of `w` by `h` with `room_w` by `room_h` to grow in, never under 1. The
@@ -48,10 +47,9 @@ pub(crate) fn zoom() -> f32 {
 pub(crate) fn grown(w: f32, h: f32, room_w: f32, room_h: f32) -> f32 {
     // A hair under what fits, for the rounding never to say it does not.
     let fits = (room_w * 0.999 / w.max(1.0)).min(room_h / h.max(1.0));
-    match (fits >= zoom(), text::pixel()) {
-        (true, _) => zoom(),
-        (false, true) => 1.0,
-        (false, false) => fits.max(1.0),
+    match fits >= zoom() {
+        true => zoom(),
+        false => 1.0,
     }
 }
 

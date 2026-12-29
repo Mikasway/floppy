@@ -13,7 +13,7 @@ use slot_gfx::{Draw, TexId};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Core, Platform, SlotState, StateRing};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{QuickRow, UndoFace};
 
 const GROUND: TexId = TexId::from_raw(4000);
@@ -89,7 +89,7 @@ fn asked(a: &App, what: &str, faces: &[UndoFace], lines: usize) {
 }
 
 fn pixel_state(root: &std::path::Path) {
-    let state = SlotState { clock_set: true, pixel_ui: true, ..SlotState::default() };
+    let state = SlotState { clock_set: true, ..SlotState::default() };
     write_slot_state(root, &state).expect("write slot.state");
 }
 
@@ -131,7 +131,7 @@ fn every_question_is_in_the_frame_and_none_on_black() {
             let d = tmp_root_with_carts(&["Emerald"]);
             pixel_state(d.path());
             let mut a = App::boot(d.path());
-            set_pixel(true);
+
             std::env::remove_var("SLOT_LANG");
             set_lang(lang);
             dress(&mut a, panel);
@@ -164,7 +164,7 @@ fn every_question_is_in_the_frame_and_none_on_black() {
             let r = StateRing::new(d.path(), Platform::Gba, Core::Mgba, "Emerald");
             r.push(&[0u8; 64], b"png", "2026-08-09_00-00-00").unwrap();
             let mut a = app_in_switcher(d.path(), "Emerald");
-            set_pixel(true);
+
             dress(&mut a, panel);
             let faces = kid_prompt_faces();
             a.set_delete_faces(upload(&faces));
@@ -185,7 +185,7 @@ fn every_question_is_in_the_frame_and_none_on_black() {
             let mut out = Vec::new();
             draw_invite_card(&mut out, &faces, panel);
             assert_eq!(frames(&out).len(), 1, "the invitation has a frame of its own");
-            set_pixel(false);
+
         }
     }
 }

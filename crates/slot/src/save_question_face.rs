@@ -8,7 +8,7 @@ use crate::app::App;
 
 #[derive(Default)]
 pub struct SaveQuestionFace {
-    said: Option<(SaveWords, Lang, bool)>,
+    said: Option<(SaveWords, Lang)>,
     texes: Vec<TexId>,
 }
 
@@ -17,7 +17,7 @@ impl SaveQuestionFace {
         let Some(question) = app.save_question() else {
             return;
         };
-        let say = (question.words().clone(), lang(), slot_ui::text::pixel());
+        let say = (question.words().clone(), lang());
         if self.said.as_ref() == Some(&say) {
             return;
         }

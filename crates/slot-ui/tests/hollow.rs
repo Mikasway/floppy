@@ -1,6 +1,5 @@
 //! The word of a row that is off: the outline of the grey one, in the same place.
 
-use slot_ui::text::set_pixel;
 use slot_ui::{quick_hollow_face, quick_label_face, QuickRow, UndoFace};
 
 const DIM: [u8; 3] = [0x9a, 0x9a, 0xa4];
@@ -37,7 +36,7 @@ fn upright(full: &UndoFace, hollow: &UndoFace) -> (f32, f32) {
 #[test]
 fn a_hollow_word_is_the_outline_of_the_grey_one_in_the_same_place() {
     for row in QuickRow::CAN_BE_OFF {
-        set_pixel(false);
+
         let (full, hollow) = (quick_label_face(row, false), quick_hollow_face(row));
         assert_eq!((full.w, full.h), (hollow.w, hollow.h), "{row:?}");
         let inked = |f: &UndoFace| ink_box(f, |x, y| alpha(f, x, y) > 127);
@@ -54,7 +53,7 @@ fn a_hollow_word_is_the_outline_of_the_grey_one_in_the_same_place() {
             assert!(inner < 0.4, "{inner} of the ink is left inside");
         }
 
-        set_pixel(true);
+
         let (full, hollow) = (quick_label_face(row, false), quick_hollow_face(row));
         assert_eq!((full.w, full.h), (hollow.w, hollow.h), "{row:?} pixel");
         // The letters without their shadow, which is the only near-black ink.
@@ -81,5 +80,5 @@ fn a_hollow_word_is_the_outline_of_the_grey_one_in_the_same_place() {
             "{row:?} pixel is not hollow"
         );
     }
-    set_pixel(false);
+
 }

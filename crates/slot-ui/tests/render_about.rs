@@ -1,5 +1,5 @@
 use slot_gfx::{Canvas, Draw, TexId, OUT_H, OUT_W};
-use slot_ui::{draw_backdrop, draw_sticker, sticker_face, wallpaper_face, StickerFields};
+use slot_ui::{draw_backdrop, draw_sticker, wallpaper_face, StickerFields};
 
 #[test]
 fn render_about() {
@@ -15,14 +15,11 @@ fn render_about() {
         serial: "04738857",
         version: "0.1.0",
         baseos: Some("1.5.2"),
-        os: "BASEOS",
+        os: if std::env::var_os("SCRATCH_DS").is_some() { "DSOS" } else { "BASEOS" },
         model: &model,
         screen: Some((720, 480)),
     };
-    let label = match std::env::var("SCRATCH_DS").is_ok() {
-        true => slot_ui::ds_sticker_face(&fields),
-        false => sticker_face(&fields),
-    };
+    let label = slot_ui::pixel_sticker_face(&fields, 720);
 
     let mut list = Vec::new();
     draw_backdrop(

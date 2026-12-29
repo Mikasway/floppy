@@ -1,4 +1,3 @@
-use crate::icon::{haloed, HALO_PX};
 use crate::lettering;
 use crate::text;
 
@@ -81,9 +80,6 @@ pub const HUD_SCALE: u32 = 2;
 /// The footer's clock and battery percent, in a HINT_H-tall face: in the pixel style in the
 /// titles' letters, which leave it no room for an accent; else [`old_word`].
 pub fn hud_word(text: &str, ink: [u8; 3]) -> UndoFace {
-    if !text::pixel() {
-        return old_word(text, ink);
-    }
     title_word(text, ink, HINT_H)
 }
 
@@ -204,7 +200,7 @@ pub fn title_line_face(text: &str) -> UndoFace {
 }
 
 fn title_line(text: &str, over_reason: bool) -> UndoFace {
-    let edge = if text::pixel() { 0 } else { HALO_PX };
+    let edge = 0;
     edged(title_letters(text, edge, over_reason), [0xff, 0xff, 0xff])
 }
 
@@ -218,8 +214,8 @@ pub fn reason_face(text: &str) -> UndoFace {
     let Some(font) = text::label_font() else {
         return UndoFace { rgba: Vec::new(), w: 0, h: 0 };
     };
-    let (text, pixel) = (text.to_uppercase(), text::pixel());
-    let edge = if pixel { 0 } else { HALO_PX };
+    let text = text.to_uppercase();
+    let edge = 0;
     let max_w = TITLE_LINE_MAX_W - 2.0 * edge as f32;
     let layout = lettering::fit_verbatim(font, &text, max_w, 1, REASON_PX, REASON_MIN_PX);
     let line = layout.lines.first().map_or("", String::as_str);
@@ -232,12 +228,7 @@ pub fn reason_face(text: &str) -> UndoFace {
 
 /// The messages' dark edge round the normal letters; the pixel ones have their shadow.
 fn edged(letters: UndoFace, ink: [u8; 3]) -> UndoFace {
-    if text::pixel() {
-        return letters;
-    }
-    let cover: Vec<u8> = letters.rgba.chunks_exact(4).map(|px| px[3]).collect();
-    let face = haloed(&cover, letters.w, letters.h, ink);
-    UndoFace { rgba: face.rgba, w: face.w, h: face.h }
+    letters
 }
 
 /// The letters of [`title_line_face`] alone, `edge` pixels short of its box on each side.
@@ -262,7 +253,6 @@ pub(crate) fn title_letters(text: &str, edge: u32, over_reason: bool) -> UndoFac
     // In pixel mode the face holds the accents over the first line and the tails (Q, comma,
     // cedilla) under the last with their shadow: nothing of the letters or shadow is cut.
     let h = match layout.lines.len() {
-        _ if !text::pixel() => TITLE_LINE_H - 2 * edge,
         1 => PIXEL_TITLE_LINE_H,
         _ if over_reason => PIXEL_SMALL_LINES_H,
         _ => PIXEL_TITLE_LINES_H,

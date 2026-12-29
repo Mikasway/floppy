@@ -14,7 +14,7 @@ use crate::app::App;
 use crate::search::{Faces, Row};
 
 /// What the words are drawn for: the style, the language and the width.
-type Look = (bool, Lang, u32);
+type Look = (Lang, u32);
 
 #[derive(Default)]
 pub struct SearchSync {
@@ -74,7 +74,7 @@ impl SearchSync {
             return;
         };
         let canvas = app.canvas();
-        let look = (slot_ui::text::pixel(), lang(), canvas.w as u32);
+        let look = (lang(), canvas.w as u32);
         if self.look != Some(look) {
             self.release();
             self.look = Some(look);

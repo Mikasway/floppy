@@ -181,31 +181,12 @@ fn draw_star(art: &mut Art, x: i32, y: i32, ink: [u8; 3]) {
 /// In the pixel style the trophy is the shelf counter's, rim and all: hollow before the first
 /// unlock, a star on the cup once every one is.
 fn draw_trophy(art: &mut Art, x: i32, y: i32, look: TrophyLook) {
-    if text::pixel() {
-        let hollow = look == TrophyLook::Outline;
-        gild(art, x, y, &TROPHY, |c| c == b'O' || c != b'.' && !hollow);
-        if look == TrophyLook::Full {
-            draw_star(art, x + 6, y + 3, SPARK);
-        }
-        return;
-    }
-    for (row, line) in TROPHY.iter().enumerate() {
-        for (col, c) in line.bytes().enumerate() {
-            let ink = match (c, look) {
-                (b'O', TrophyLook::Outline) => GOLD,
-                (b'O', _) => GOLD_DARK,
-                (b'G', TrophyLook::Outline) | (b'L', TrophyLook::Outline) => continue,
-                (b'G', _) => GOLD,
-                (b'L', TrophyLook::Full) => GOLD_SHINE,
-                (b'L', _) => GOLD,
-                _ => continue,
-            };
-            art.set(x + col as i32, y + row as i32, ink);
-        }
-    }
+    let hollow = look == TrophyLook::Outline;
+    gild(art, x, y, &TROPHY, |c| c == b'O' || c != b'.' && !hollow);
     if look == TrophyLook::Full {
         draw_star(art, x + 6, y + 3, SPARK);
     }
+    return;
 }
 
 /// One sparkle at art unit (x, y), `phase` 0..4: a dot, a cross, a big cross, a cross, a dot.
@@ -216,23 +197,13 @@ fn draw_sparkle(art: &mut Art, x: i32, y: i32, phase: u32) {
         2 => 2,
         _ => return,
     };
-    let shine = if text::pixel() { CHECK_LIGHT } else { GOLD_SHINE };
+    let shine = CHECK_LIGHT;
     art.set(x, y, SPARK);
     for d in 1..=arm {
         for (dx, dy) in [(d, 0), (-d, 0), (0, d), (0, -d)] {
             art.set(x + dx, y + dy, if d == 2 { shine } else { SPARK });
         }
     }
-}
-
-/// A plate in the menus' grey with a light top-left edge, a shadow bottom-right edge and
-/// clipped corners, `w` by `h` art units at (x, y).
-fn draw_plate(art: &mut Art, x: i32, y: i32, w: i32, h: i32) {
-    art.fill(x + 1, y + 1, w - 2, h - 2, PLATE_GREY);
-    art.fill(x + 1, y, w - 2, 1, PLATE_LIGHT);
-    art.fill(x, y + 1, 1, h - 2, PLATE_LIGHT);
-    art.fill(x + 1, y + h - 1, w - 2, 1, PLATE_SHADOW);
-    art.fill(x + w - 1, y + 1, 1, h - 2, PLATE_SHADOW);
 }
 
 /// Around the trophy, in art units, where its sparkle can reach.
@@ -352,14 +323,10 @@ enum Count {
 
 impl Count {
     fn of(unlocked: u32, total: u32) -> Count {
-        if text::pixel() {
-            let size = Size::T3X2;
-            let parts = [unlocked.to_string(), "/".into(), total.to_string()];
-            let laid = |s: String| lettering::fit_verbatim_at(&s, f32::INFINITY, size);
-            return Count::Lettered(parts.map(laid), size);
-        }
-        let count = format!("{unlocked} / {total}");
-        Count::Plain(old_word(&count, COUNT_INK), old_word(&count, [0, 0, 0]))
+        let size = Size::T3X2;
+        let parts = [unlocked.to_string(), "/".into(), total.to_string()];
+        let laid = |s: String| lettering::fit_verbatim_at(&s, f32::INFINITY, size);
+        return Count::Lettered(parts.map(laid), size);
     }
 
     /// The pieces' starts, from the first one's, and where the last one's shadow ends.
@@ -519,28 +486,14 @@ pub fn sheet_mark_face(unlocked: bool) -> UndoFace {
     if !unlocked {
         return padlock_face(LOCK_INK);
     }
-    if text::pixel() {
-        let mut art = Art::new(10, CHECK.len() as u32 + 2);
-        gild(&mut art, 1, 1, &CHECK, |c| c != b'.');
-        return art.face();
-    }
-    let mut art = Art::new(8, CHECK.len() as u32);
-    for (y, line) in CHECK.iter().enumerate() {
-        for (x, c) in line.bytes().enumerate() {
-            let ink = match c {
-                b'O' => GOLD_DARK,
-                b'G' => GOLD,
-                _ => continue,
-            };
-            art.set(x as i32, y as i32, ink);
-        }
-    }
-    art.face()
+    let mut art = Art::new(10, CHECK.len() as u32 + 2);
+    gild(&mut art, 1, 1, &CHECK, |c| c != b'.');
+    return art.face();
 }
 
 /// A padlock in one ink, with the room of the pixel check's rim around it in that style.
 pub(crate) fn padlock_face(ink: [u8; 3]) -> UndoFace {
-    let rim = u32::from(text::pixel());
+    let rim = 1;
     let mut art = Art::new(8 + 2 * rim, PADLOCK.len() as u32 + 2 * rim);
     stencil(&mut art, rim as i32, rim as i32, &PADLOCK, ink);
     art.face()
@@ -566,24 +519,7 @@ const PIXEL_COUNT_GAP: i32 = 10;
 /// The sheet's heading: the trophy, the word and the count, in the menus' white.
 pub fn sheet_header_face(word: &str, unlocked: u32, total: u32) -> UndoFace {
     let count = format!("{unlocked} / {total}");
-    if text::pixel() {
-        return pixel_heading(word, &count, TrophyLook::of(unlocked, total));
-    }
-    let text = old_word(&format!("{word}  {count}"), crate::power_menu::MENU_INK);
-    let text_w = (text.w / HUD_SCALE) as i32;
-    let rows = (text.h / HUD_SCALE) as i32;
-    let mut art = Art::new(
-        (TROPHY_W as i32 + 4 + text_w) as u32,
-        rows.max(TROPHY_H as i32) as u32,
-    );
-    draw_trophy(
-        &mut art,
-        0,
-        (rows - TROPHY_H as i32).max(0) / 2,
-        TrophyLook::of(unlocked, total),
-    );
-    art.stamp(&text, TROPHY_W as i32 + 4, 0);
-    art.face()
+    pixel_heading(word, &count, TrophyLook::of(unlocked, total))
 }
 
 /// The heading in the pixel style: the titles' letters, the trophy in the middle of their
@@ -612,11 +548,7 @@ pub fn unlock_popup_face(badge: &UndoFace, title: &str, detail: &str, max_w: u32
     let fixed = 1 + 3 + (BADGE_PX as i32 / unit) + 4 + 3 + 1;
     let room = (max_w as i32 / unit - fixed).max(8) as u32 * HUD_SCALE;
     // In the pixel style the words are read on the messages' dark frame, drawn under the face.
-    let framed = crate::text::pixel();
-    let (ink, faint) = match framed {
-        true => (crate::hud::HUD_INK, LOCK_INK),
-        false => (PLATE_INK, PLATE_SHADOW),
-    };
+    let (ink, faint) = (crate::hud::HUD_INK, LOCK_INK);
     let title = fitted(title, ink, room, old_word);
     let detail = fitted(detail, faint, room, small_word);
     let text_w = (title.w.max(detail.w) / HUD_SCALE) as i32;
@@ -625,9 +557,6 @@ pub fn unlock_popup_face(badge: &UndoFace, title: &str, detail: &str, max_w: u32
     let w = fixed + text_w;
     let h = 1 + 2 + inner + 2 + 1;
     let mut art = Art::new(w as u32, h as u32);
-    if !framed {
-        draw_plate(&mut art, 0, 0, w, h);
-    }
     let badge_y = 3 + (inner - BADGE_PX as i32 / unit) / 2;
     art.stamp(badge, 4, badge_y);
     let tx = 4 + BADGE_PX as i32 / unit + 4;
@@ -688,14 +617,11 @@ pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &m
     if shown <= 0.0 {
         return;
     }
-    let framed = crate::text::pixel();
-    let hidden = h as f32 + if framed { FRAME_BORDER } else { 0.0 };
+    let hidden = h as f32 + FRAME_BORDER;
     let y = -hidden + (hidden + TROPHY_EDGE) * shown;
-    if framed {
-        let (w, h) = (w as f32 + 2.0 * FRAME_BORDER, h as f32 + 2.0 * FRAME_BORDER);
-        let rect = (canvas.centred(w), y.round() - FRAME_BORDER, w, h);
-        draw_message_frame(rect, None, 1.0, out);
-    }
+    let (w, h) = (w as f32 + 2.0 * FRAME_BORDER, h as f32 + 2.0 * FRAME_BORDER);
+    let rect = (canvas.centred(w), y.round() - FRAME_BORDER, w, h);
+    draw_message_frame(rect, None, 1.0, out);
     out.push(Draw::Tex {
         x: canvas.centred(w as f32).round(),
         y: y.round(),

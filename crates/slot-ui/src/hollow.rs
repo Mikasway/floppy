@@ -16,10 +16,7 @@ pub fn quick_hollow_face(row: QuickRow) -> UndoFace {
     let set = layout.lines.iter().map(|l| lettering::width(font, &layout, l)).fold(0.0, f32::max);
     let (w, h) = (set.ceil() as u32 + 2 * MENU_PAD, MENU_H);
     let ink = text::coverage(w, h, &layout);
-    let outline = match text::pixel() {
-        true => one_dot(&ink, w, h),
-        false => smooth(&ink, w, h),
-    };
+    let outline = one_dot(&ink, w, h);
     let rgba = outline.iter().flat_map(|&a| [DIM_INK[0], DIM_INK[1], DIM_INK[2], a]).collect();
     UndoFace { rgba, w, h }
 }

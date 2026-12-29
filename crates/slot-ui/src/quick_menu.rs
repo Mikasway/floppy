@@ -160,7 +160,6 @@ pub enum QuickRow {
     Overlay,
     BatteryDisplay,
     Language,
-    PixelMode,
     BootScreen,
     Finished,
     SnesCore,
@@ -250,7 +249,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 226 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 225 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -397,7 +396,6 @@ impl QuickRow {
         QuickRow::Overlay,
         QuickRow::BatteryDisplay,
         QuickRow::Language,
-        QuickRow::PixelMode,
         QuickRow::BootScreen,
         QuickRow::Finished,
         QuickRow::SnesCore,
@@ -492,9 +490,8 @@ impl QuickRow {
     ];
 
     /// The Shelf page, in the order its rows show.
-    pub const GENERAL: [QuickRow; 17] = [
+    pub const GENERAL: [QuickRow; 16] = [
         QuickRow::Theme,
-        QuickRow::PixelMode,
         QuickRow::Wallpaper,
         QuickRow::WallpaperTint,
         QuickRow::ShelfMode,
@@ -899,7 +896,6 @@ impl QuickRow {
             QuickRow::Wallpaper
             | QuickRow::WallpaperTint
             | QuickRow::Theme
-            | QuickRow::PixelMode
             | QuickRow::Recents
             | QuickRow::ShelfMode
             | QuickRow::SortBy
@@ -1196,7 +1192,6 @@ impl QuickRow {
             QuickRow::System => "System",
             QuickRow::BatteryDisplay => "Battery Display",
             QuickRow::Language => "Language",
-            QuickRow::PixelMode => "Pixel Mode",
             QuickRow::BootScreen => "Boot Screen",
             QuickRow::SnesCore => "SNES Core",
             QuickRow::NeoGeoBios => "Neo Geo BIOS",
@@ -1942,13 +1937,11 @@ pub(crate) fn row_ink(lit: bool) -> [u8; 3] {
     }
 }
 
-/// Grey, and for the chosen row the finished check's gold in the pixel style, white in the
-/// normal one.
+/// Grey, and for the chosen row the finished check's gold.
 pub(crate) fn plain_row_ink(lit: bool) -> [u8; 3] {
-    match (lit, text::pixel()) {
-        (true, true) => CHECK_INK,
-        (true, false) => MENU_INK,
-        (false, _) => DIM_INK,
+    match lit {
+        true => CHECK_INK,
+        false => DIM_INK,
     }
 }
 const DESCRIPTION_PX: f32 = 16.0;
@@ -1960,27 +1953,12 @@ const WARNING_GAP: u32 = 10;
 /// A value in pixel mode: T2 x2, 16 px capitals, against the labels' T3 x2 (20 px).
 pub(crate) const PIXEL_VALUE: lettering::Size = lettering::Size::T2X2;
 
-/// A value's one line: T2 x2 in pixel mode, the menu's size in the label mode.
-fn value_layout(font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
+/// A value's one line, in T2 x2.
+fn value_layout(_font: &fontdue::Font, s: &str, verbatim: bool) -> text::Layout {
     let max_w = OUT_W as f32;
-    match (text::pixel(), verbatim) {
-        (true, false) => pixel_value_layout(&crate::i18n::tr(s)),
-        (true, true) => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
-        (false, false) => label_line(font, &crate::i18n::tr(s), MENU_PX),
-        (false, true) => label_line(font, s, MENU_PX),
-    }
-}
-
-/// One line in the label font, ended by an ellipsis when it is wider than any screen.
-fn label_line(font: &fontdue::Font, s: &str, px: f32) -> text::Layout {
-    let whole = s.to_uppercase().split_whitespace().collect::<Vec<_>>().join(" ");
-    let tracking = text::tracking_for(px);
-    let width = |line: &str| text::line_width(font, line, px, tracking);
-    text::Layout {
-        lines: vec![crate::shelf_header::cut_to(&whole, OUT_W as f32, width)],
-        px,
-        tracking,
-        lettering: None,
+    match verbatim {
+        false => pixel_value_layout(&crate::i18n::tr(s)),
+        true => lettering::fit_verbatim_at(s, max_w, PIXEL_VALUE),
     }
 }
 
@@ -2008,9 +1986,6 @@ pub(crate) fn label_layout(font: &fontdue::Font, row: QuickRow) -> text::Layout 
 
 /// The name column of a list whose other column uses `quick_value_face`.
 pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
-    if !text::pixel() {
-        return quick_value_face(label, lit);
-    }
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
@@ -2019,10 +1994,7 @@ pub fn quick_list_label_face(label: &str, lit: bool) -> UndoFace {
 
 /// Where [`quick_list_label_face`]'s name may be cut short.
 pub fn quick_list_label_cuts(label: &str) -> LabelCuts {
-    match text::pixel() {
-        true => LabelCuts::of(&list_label_layout(label)),
-        false => quick_value_cuts(label),
-    }
+    LabelCuts::of(&list_label_layout(label))
 }
 
 fn list_label_layout(label: &str) -> text::Layout {
@@ -2054,59 +2026,19 @@ pub fn quick_name_cuts(name: &str) -> LabelCuts {
     })
 }
 
-fn cap_centre(label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
-    if text::pixel() {
-        return lettering::cap_centre(size, h);
-    }
-    match label.horizontal_line_metrics(MENU_PX) {
-        Some(v) => {
-            (h as f32 - v.new_line_size) / 2.0 + v.ascent
-                - label.metrics('H', MENU_PX).height as f32 / 2.0
-        }
-        None => h as f32 / 2.0,
-    }
+fn cap_centre(_label: &fontdue::Font, h: u32, size: lettering::Size) -> f32 {
+    lettering::cap_centre(size, h)
 }
 
 /// The pointer beside a row of the menus.
 pub fn quick_pointer_face() -> UndoFace {
-    if text::pixel() {
-        return lettering::pointer(lettering::size_for(MENU_PX), MENU_H, POINTER_BLEED);
-    }
-    let s = POINTER_SCALE;
-    let w = POINTER[0].len() * s;
-    let h = (MENU_H + 2 * POINTER_BLEED) as usize;
-    let centre = match text::label_font() {
-        Some(label) => cap_centre(label, MENU_H, lettering::size_for(MENU_PX)),
-        None => MENU_H as f32 / 2.0,
-    } + POINTER_BLEED as f32;
-    let tip = POINTER.len() / 2 * s + s / 2;
-    let top = (centre - tip as f32).round() as usize;
-    let [r, g, b] = row_ink(true);
-    let mut rgba = vec![0u8; w * h * 4];
-    for (y, row) in POINTER.iter().enumerate() {
-        for (x, _) in row.chars().enumerate().filter(|(_, ch)| *ch != '.') {
-            for py in top + y * s..top + (y + 1) * s {
-                for px in x * s..(x + 1) * s {
-                    let at = (py * w + px) * 4;
-                    rgba[at..at + 4].copy_from_slice(&[r, g, b, 0xff]);
-                }
-            }
-        }
-    }
-    UndoFace {
-        rgba,
-        w: w as u32,
-        h: h as u32,
-    }
+    lettering::pointer(lettering::size_for(MENU_PX), MENU_H, POINTER_BLEED)
 }
 
 /// The pointer beside a list whose names are drawn at a value's size: the networks and the
 /// collections.
 pub fn quick_name_pointer_face() -> UndoFace {
-    match text::pixel() {
-        true => lettering::pointer(PIXEL_VALUE, MENU_H, POINTER_BLEED),
-        false => quick_pointer_face(),
-    }
+    lettering::pointer(PIXEL_VALUE, MENU_H, POINTER_BLEED)
 }
 
 pub fn quick_value_face(text: &str, lit: bool) -> UndoFace {
@@ -2128,14 +2060,11 @@ pub fn quick_name_face(name: &str, lit: bool) -> UndoFace {
 }
 
 /// [`quick_name_face`] in another size and ink. The pixel style has the one size.
-pub(crate) fn quick_name_face_at(name: &str, px: f32, colour: [u8; 3]) -> UndoFace {
+pub(crate) fn quick_name_face_at(name: &str, _px: f32, colour: [u8; 3]) -> UndoFace {
     let Some(font) = text::label_font() else {
         return quick_text_face("", MENU_INK);
     };
-    let layout = match text::pixel() {
-        true => value_layout(font, name, true),
-        false => label_line(font, name, px),
-    };
+    let layout = value_layout(font, name, true);
     quick_layout_face(font, &layout, colour)
 }
 
@@ -2144,10 +2073,7 @@ pub(crate) const FAINT_INK: [u8; 3] = [0x6c, 0x6c, 0x76];
 /// A value still to be set. The pixel style draws it like any other: the fainter grey is lost on
 /// the ground, and the chosen row is gold from end to end.
 pub fn quick_placeholder_face(text: &str, lit: bool) -> UndoFace {
-    if text::pixel() {
-        return quick_value_face(text, lit);
-    }
-    quick_value_face_ink(text, if lit { DIM_INK } else { FAINT_INK })
+    quick_value_face(text, lit)
 }
 
 pub fn quick_warning_value_face(text: &str, lit: bool) -> UndoFace {
@@ -2474,12 +2400,10 @@ pub(crate) fn with_hint(
     ink: Option<[u8; 3]>,
     hint_on_right: bool,
 ) -> UndoFace {
-    let word = match (text::pixel(), button.h, ink) {
-        (true, SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
-        (true, _, Some(ink)) => old_word(&crate::i18n::tr(label).to_uppercase(), ink),
-        (_, _, Some(ink)) => word_ink(label, ink),
-        // No caller passes no ink: such a word keeps the plain face, pixel mode or not.
-        (_, _, None) => word_face(label),
+    let word = match (button.h, ink) {
+        (SLOT_H, Some(ink)) => pixel_footer_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (_, Some(ink)) => old_word(&crate::i18n::tr(label).to_uppercase(), ink),
+        (_, None) => word_face(label),
     };
     let gap = crate::plate::footer_gap(button.h);
     let w = button.w + gap + word.w + HINT_EDGE;
@@ -2490,24 +2414,9 @@ pub(crate) fn with_hint(
         false => (word.w + gap, 0),
     };
     blit(&mut rgba, w, &button.rgba, button.w, button.h, button_x, 0);
-    let text_y = match (text::pixel(), button.h, ink) {
-        // The normal word's box keeps its line height: centre its capitals on the button instead.
-        (false, SLOT_H, Some(ink)) => capitals_on_button(&button, word.h, ink),
-        _ => None,
-    }
-    .unwrap_or(h.saturating_sub(word.h) / 2);
+    let text_y = h.saturating_sub(word.h) / 2;
     blit(&mut rgba, w, &word.rgba, word.w, word.h, text_x, text_y);
     UndoFace { rgba, w, h }
-}
-
-/// Where a normal-style word `word_h` tall goes so its capitals stand centred on the button's
-/// ink: the capitals of an H in the same face, so accents and descenders keep the baseline.
-fn capitals_on_button(button: &UndoFace, word_h: u32, ink: [u8; 3]) -> Option<u32> {
-    let cap = word_ink("H", ink);
-    let (button, cap) = (alpha_rows(&button.rgba, button.w)?, alpha_rows(&cap.rgba, cap.w)?);
-    let y = (button.start + button.end) as i32 - (cap.start + cap.end) as i32;
-    let y = (y + y.signum()) / 2;
-    (y >= 0 && y as u32 + word_h <= SLOT_H).then_some(y as u32)
 }
 
 pub(crate) fn button_face(which: ButtonLegend) -> UndoFace {
@@ -2681,14 +2590,10 @@ impl QuickMenu<'_> {
             let scale = grown(ink(label) + ink(value), available);
             // Too long together, the name still grows alone.
             let label_scale = grown(ink(label), available - ink(value) * scale);
-            let label_w = ink(label) * label_scale;
             let mut label_room = f32::INFINITY;
             if let Some((tex, w, h)) = value {
                 let ink = w as f32 - 2.0 * pad;
-                let s = match (scale > 1.0, text::pixel()) {
-                    (true, _) | (_, true) => scale,
-                    (false, false) => ((room - label_w) / ink).clamp(VALUE_MIN_SCALE, 1.0),
-                };
+                let s = scale;
                 // A value longer than its smallest size allows ends where the label's least
                 // room starts.
                 let shown = (ink * s).min(room - LABEL_MIN_W);
@@ -2863,7 +2768,7 @@ pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Ve
     }
     // As dark as over a game in the pixel style, whose grey rows shade down to a fainter grey:
     // on a white wallpaper they keep 3.4 to 1 over the letter, 4.5 on its top row.
-    let scrim = if text::pixel() { GAME_SCRIM } else { GROUND_SCRIM };
+    let scrim = GAME_SCRIM;
     match ground {
         Some(ground) => {
             out.push(Draw::Part {

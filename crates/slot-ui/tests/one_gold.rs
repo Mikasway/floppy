@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 
 use slot_ui::lettering::{self, Size};
-use slot_ui::text::{label_font, set_pixel, Layout};
+use slot_ui::text::{label_font, Layout};
 use slot_ui::{
     check_box_face, check_face, chosen_detail_face, chosen_heading_face, footer_ink, heading_face,
     headline_face, hud_word, menu_detail_face, quick_warning_value_face, shelf_header_face,
@@ -19,9 +19,9 @@ static STYLE: Mutex<()> = Mutex::new(());
 
 fn styled<R>(pixel: bool, f: impl FnOnce() -> R) -> R {
     let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
-    set_pixel(pixel);
+
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
-    set_pixel(false);
+
     out.unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
 
@@ -259,38 +259,7 @@ fn a_long_title_is_cut_in_the_middle() {
     });
 }
 
-fn digest(f: &UndoFace) -> u64 {
-    let mut h = 0xcbf29ce484222325u64;
-    let bytes = f.w.to_le_bytes().into_iter().chain(f.h.to_le_bytes());
-    for b in bytes.chain(f.rgba.iter().copied()) {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    h
-}
-
-/// The normal style's faces, as the code before the one gold drew them, the headers without an emblem.
-const NORMAL_BEFORE: u64 = 0xc1c99b1290d1c4c5;
-
-#[test]
-fn the_normal_style_keeps_its_faces() {
-    styled(false, || {
-        let mut faces = golden();
-        for text in ["20:41", "68%"] {
-            faces.push((text.into(), hud_word(text, WHITE)));
-        }
-        faces.push(("update".into(), headline_face("MISES À JOUR DISPONIBLES")));
-        let mut all = 0u64;
-        for (what, f) in &faces {
-            println!("{what}: {:#018x}", digest(f));
-            all = all.rotate_left(5) ^ digest(f);
-        }
-        assert_eq!(all, NORMAL_BEFORE, "{all:#018x}");
-    });
-}
-
-/// The Studio list's chosen row: its name and its value in the check's gold in the pixel style,
-/// and the same faces as the other rows' in the normal one.
+/// The Studio list's chosen row: its name and its value in the check's gold.
 #[test]
 fn the_studios_chosen_row_is_in_the_finished_checks_gold() {
     type Drawn = fn(&str) -> UndoFace;
@@ -306,91 +275,3 @@ fn the_studios_chosen_row_is_in_the_finished_checks_gold() {
                 assert_eq!(inks, check_golds(), "{text}");
                 assert!(!colours(&plain(text).rgba).iter().any(|c| yellow(*c)), "{text}");
             });
-            styled(false, || assert_eq!(chosen(text).rgba, plain(text).rgba, "{text}"));
-        }
-    }
-}
-
-/// The columns and rows of the pixels `hit`: left, top, right, bottom, all of them inside.
-fn bounds(f: &UndoFace, hit: impl Fn(u32, u32, [u8; 4]) -> bool) -> [u32; 4] {
-    let at: Vec<(u32, u32)> = (0..f.h)
-        .flat_map(|y| (0..f.w).map(move |x| (x, y)))
-        .filter(|&(x, y)| hit(x, y, px(f, x, y)))
-        .collect();
-    let (xs, ys) = (at.iter().map(|p| p.0), at.iter().map(|p| p.1));
-    [xs.clone().min().unwrap(), ys.clone().min().unwrap(), xs.max().unwrap(), ys.max().unwrap()]
-}
-
-/// 20:53 must never read 28:53: the 0 is open where the 8 has its bar, and is not the O.
-#[test]
-fn a_zero_is_neither_an_eight_nor_an_o() {
-    let of = |c: char| -> HashSet<(i32, i32)> {
-        lettering::glyph_pixels(lettering::Face::Tall, c).into_iter().collect()
-    };
-    let (zero, eight, o) = (of('0'), of('8'), of('O'));
-    assert!((3..7).all(|y| (2..4).all(|x| !zero.contains(&(x, y)))), "the 0 is not open");
-    assert!(zero.symmetric_difference(&eight).count() >= 12);
-    assert_ne!(zero, o);
-}
-
-/// The clock ends on its own shadow: nothing pushes it off the footer's margin.
-#[test]
-fn the_clocks_face_ends_with_its_shadow() {
-    styled(true, || {
-        let f = hud_word("20:53", WHITE);
-        let [left, _, right, _] = bounds(&f, |_, _, p| p[3] == 255 && p[..3] != [0, 0, 0]);
-        assert_eq!((left, f.w - 1 - right), (0, 2));
-    });
-}
-
-/// The counter: as much ground before the trophy as after the count, the two on one middle.
-#[test]
-fn the_counter_sits_in_the_middle_of_its_frame() {
-    styled(true, || {
-        for (unlocked, total) in [(3, 7), (38, 38), (0, 112)] {
-            let f = trophy_plate_face(unlocked, total, None);
-            let inside = |x: u32, y: u32| (6..f.w - 6).contains(&x) && y < 34;
-            let [left, top, _, bottom] = bounds(&f, |x, y, p| {
-                inside(x, y) && yellow([p[0], p[1], p[2]])
-            });
-            let light = |p: [u8; 4]| p[..3].iter().all(|c| *c > 0xa0);
-            let [_, digits_top, right, digits_bottom] =
-                bounds(&f, |x, y, p| inside(x, y) && x > 40 && light(p));
-            // The trophy has its rim, two wide, and the count its shadow, as wide.
-            assert_eq!(left, f.w - 1 - right, "{unlocked}/{total}");
-            assert_eq!(top + bottom, digits_top + digits_bottom, "{unlocked}/{total}");
-        }
-    });
-}
-
-/// SUCCÈS and its count are two groups: more room between them than around the slash.
-#[test]
-fn the_sheets_count_stands_apart_from_its_word() {
-    styled(true, || {
-        for word in ["SUCCÈS", "ACHIEVEMENTS"] {
-            let f = sheet_header_face(word, 3, 7);
-            let inks = [[0xf6, 0xf4, 0xef]];
-            let word_x = title_at(&f, word, inks[0]).expect(word).0;
-            let count_x = title_at(&f, "3 / 7", inks[0]).expect("the count").0;
-            let word_end = word_x + lettering::pen_px(Size::T3X2, word) as i32;
-            let slash = lettering::pen_px(Size::T3X2, "3 /") - lettering::pen_px(Size::T3X2, "3")
-                - lettering::pen_px(Size::T3X2, "/");
-            assert!(count_x - word_end >= slash as i32 + 6, "{word}: {}", count_x - word_end);
-        }
-    });
-}
-
-/// The heading's trophy keeps its rim whole, under its foot as above its cup.
-#[test]
-fn the_sheets_trophy_keeps_its_rim() {
-    styled(true, || {
-        for unlocked in [0, 3, 7] {
-            let f = sheet_header_face("SUCCÈS", unlocked, 7);
-            let of = |ink: Rgb| bounds(&f, |x, _, p| x < 30 && p[..3] == ink && p[3] == 255);
-            let gold = bounds(&f, |x, _, p| x < 30 && yellow([p[0], p[1], p[2]]));
-            let rim = of([0x2b, 0x1d, 0x00]);
-            assert_eq!((rim[1] + 2, rim[3]), (gold[1], gold[3] + 2), "{unlocked}");
-            assert_eq!((rim[0] + 2, rim[2]), (gold[0], gold[2] + 2), "{unlocked}");
-        }
-    });
-}

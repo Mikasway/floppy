@@ -19,7 +19,7 @@ pub struct ShelfListSync {
     spare: Vec<TexId>,
     shown: Option<(Vec<Row>, usize, usize, usize)>,
     /// The style, the language, the width and whether long titles scroll.
-    look: Option<(bool, Lang, u32, bool)>,
+    look: Option<(Lang, u32, bool)>,
 }
 
 impl ShelfListSync {
@@ -33,7 +33,7 @@ impl ShelfListSync {
         };
         let canvas = app.canvas();
         let scroll = app.scroll_shelf_titles();
-        let look = (slot_ui::text::pixel(), lang(), canvas.w as u32, scroll);
+        let look = (lang(), canvas.w as u32, scroll);
         if self.look != Some(look) {
             self.release();
             self.look = Some(look);

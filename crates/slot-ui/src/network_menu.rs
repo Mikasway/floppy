@@ -116,15 +116,7 @@ fn glyph_face(ch: char, px: f32, glyphs: &[char], ink: [u8; 3]) -> UndoFace {
 
 pub fn net_bars_face(bars: u8, lit: bool) -> UndoFace {
     let ink = row_ink(lit);
-    if crate::text::pixel() {
-        return pixel_bars(bars, ink);
-    }
-    glyph_face(
-        BAR_GLYPHS[bars.min(3) as usize],
-        NET_ICON_PX,
-        &NET_GLYPHS,
-        ink,
-    )
+    pixel_bars(bars, ink)
 }
 
 /// The footer's Wi-Fi: three stepped bars in pixel art, the ones out of reach faded, every
@@ -155,13 +147,10 @@ pub fn wifi_face(bars: u8, ink: [u8; 3]) -> UndoFace {
 
 pub fn net_lock_face(lit: bool) -> UndoFace {
     let ink = row_ink(lit);
-    if crate::text::pixel() {
-        let (w, h) = pixel_box();
-        let cov = crate::pixel_icon::coverage(crate::pixel_icon::LOCK, w, h);
-        let rgba = cov.iter().flat_map(|a| [ink[0], ink[1], ink[2], *a]).collect();
-        return UndoFace { rgba, w, h };
-    }
-    glyph_face(LOCK, NET_ICON_PX, &NET_GLYPHS, ink)
+    let (w, h) = pixel_box();
+    let cov = crate::pixel_icon::coverage(crate::pixel_icon::LOCK, w, h);
+    let rgba = cov.iter().flat_map(|a| [ink[0], ink[1], ink[2], *a]).collect();
+    return UndoFace { rgba, w, h };
 }
 
 /// The list's icons in the pixel style: an even box, so they land on whole pixels.
@@ -194,11 +183,8 @@ fn pixel_bars(bars: u8, ink: [u8; 3]) -> UndoFace {
 }
 
 fn icon_size() -> (f32, f32) {
-    if crate::text::pixel() {
-        let (w, h) = pixel_box();
-        return (w as f32, h as f32);
-    }
-    frame().map_or((0.0, 0.0), |f| (f.w as f32, f.h as f32))
+    let (w, h) = pixel_box();
+    return (w as f32, h as f32);
 }
 
 pub fn bars_rect(canvas: Canvas, row_top: f32) -> [f32; 4] {

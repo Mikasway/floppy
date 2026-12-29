@@ -1,5 +1,5 @@
 //! The header of a collection's shelf, drawn into one texture: again when the shelf's
-//! name, the type (pixel mode), the language, the canvas' width or the room the trophy
+//! name, the language, the canvas' width or the room the trophy
 //! counter leaves it changes.
 
 use slot_gfx::{Compositor, TexId};
@@ -11,7 +11,6 @@ use crate::app::App;
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeaderKey {
     pub name: String,
-    pub pixel: bool,
     pub lang: Lang,
     pub canvas_w: u32,
 }
@@ -35,7 +34,6 @@ impl HeaderKey {
             .or(app.collection_page_corners());
         Some(HeaderKey {
             name,
-            pixel: slot_ui::text::pixel(),
             lang: lang(),
             canvas_w: slot_ui::shelf_header_room(canvas.w, counter) as u32,
         })
@@ -76,10 +74,9 @@ impl ShelfHeaderSync {
 mod tests {
     use super::*;
 
-    fn key(pixel: bool, lang: Lang) -> HeaderKey {
+    fn key(lang: Lang) -> HeaderKey {
         HeaderKey {
             name: "Final Fantasy".into(),
-            pixel,
             lang,
             canvas_w: 720,
         }
@@ -89,31 +86,30 @@ mod tests {
     fn the_header_is_drawn_again_when_the_type_or_the_language_changes() {
         let sync = ShelfHeaderSync {
             tex: None,
-            shown: Some(key(false, Lang::En)),
+            shown: Some(key(Lang::En)),
         };
-        assert!(!sync.stale(&key(false, Lang::En)), "drawn again for nothing");
-        assert!(sync.stale(&key(true, Lang::En)), "pixel mode kept the old letters");
-        assert!(sync.stale(&key(false, Lang::Fr)), "the language kept the old name");
+        assert!(!sync.stale(&key(Lang::En)), "drawn again for nothing");
+        assert!(sync.stale(&key(Lang::Fr)), "the language kept the old name");
         let other = HeaderKey {
             name: "Mario".into(),
-            ..key(false, Lang::En)
+            ..key(Lang::En)
         };
         assert!(sync.stale(&other), "another shelf kept the old header");
-        assert!(ShelfHeaderSync::default().stale(&key(false, Lang::En)));
+        assert!(ShelfHeaderSync::default().stale(&key(Lang::En)));
     }
 
     #[test]
     fn the_header_is_drawn_again_when_the_trophy_counter_s_room_changes() {
         let sync = ShelfHeaderSync {
             tex: None,
-            shown: Some(key(false, Lang::En)),
+            shown: Some(key(Lang::En)),
         };
         // "7 / 12" then "12 / 112": a wider counter leaves the header less room.
         for counter in [136.0, 146.0] {
             let room = slot_ui::shelf_header_room(720.0, Some(counter + 10.0));
             let beside = HeaderKey {
                 canvas_w: room as u32,
-                ..key(false, Lang::En)
+                ..key(Lang::En)
             };
             assert!(sync.stale(&beside), "kept the room of no counter beside a {counter} one");
         }

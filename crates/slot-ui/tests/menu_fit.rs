@@ -10,7 +10,7 @@ use legend_ink::legend_ink;
 use menu_pages::{faults, hidden, ink_rows, pages, pieces, Book, Faces, Kind, Piece, ROUNDS};
 use slot_store::Zone;
 use slot_ui::i18n::{set_lang, tr, Lang};
-use slot_ui::text::{label_font, set_pixel};
+use slot_ui::text::{label_font};
 use slot_ui::{
     clock_legend_faces, core_button_legends, draw_menu_ground, footer_ink, lettering,
     link_button_legends, picking_legend_faces, prompt_legends, quick_label_face,
@@ -60,29 +60,28 @@ fn every_page_label_is_shown_whole_inside_the_margins() {
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            set_pixel(pixel);
-            for row in QuickRow::ALL {
-                let shown = tr(row.label()).to_uppercase();
-                let face = quick_label_face(row, true);
-                let ink_w = (face.w - 2 * MENU_PAD) as f32;
-                let whole = match pixel {
-                    // The bitmap letters' shadows touch: the line's own width says it is whole.
-                    true => ink_w >= lettering::pen_px(lettering::size_for(30.0), &shown) as f32,
-                    // The normal letters are tracked apart: one run of columns each.
-                    false => {
-                        let cols = inked_cols(&face);
-                        let runs = 1 + cols.windows(2).filter(|p| p[1] - p[0] > 1).count();
-                        runs >= shown.chars().filter(|c| !c.is_whitespace()).count()
-                    }
-                };
-                if !whole || ink_w > room {
-                    wrong.push(format!("{lang:?} pixel={pixel} {shown}: {ink_w} of {room}, whole={whole}"));
+        let pixel = true;
+
+        for row in QuickRow::ALL {
+            let shown = tr(row.label()).to_uppercase();
+            let face = quick_label_face(row, true);
+            let ink_w = (face.w - 2 * MENU_PAD) as f32;
+            let whole = match pixel {
+                // The bitmap letters' shadows touch: the line's own width says it is whole.
+                true => ink_w >= lettering::pen_px(lettering::size_for(30.0), &shown) as f32,
+                // The normal letters are tracked apart: one run of columns each.
+                false => {
+                    let cols = inked_cols(&face);
+                    let runs = 1 + cols.windows(2).filter(|p| p[1] - p[0] > 1).count();
+                    runs >= shown.chars().filter(|c| !c.is_whitespace()).count()
                 }
+            };
+            if !whole || ink_w > room {
+                wrong.push(format!("{lang:?} pixel={pixel} {shown}: {ink_w} of {room}, whole={whole}"));
             }
         }
     }
-    set_pixel(false);
+
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -95,21 +94,19 @@ fn every_footer_button_keeps_the_same_edge_margin() {
     }
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            set_pixel(pixel);
-            let ink = footer_ink(false);
-            let faces = quick_legend_faces(ink).into_iter().chain(picking_legend_faces(ink));
-            for (i, face) in faces.enumerate() {
-                let at = legend_ink(&face);
-                let margin = match at.button_first {
-                    true => at.start,
-                    false => face.w - HINT_EDGE - at.end,
-                };
-                assert_eq!(margin, 2, "{lang:?} pixel={pixel}: legend {i} stands {margin} px off the edge");
-            }
+
+        let ink = footer_ink(false);
+        let faces = quick_legend_faces(ink).into_iter().chain(picking_legend_faces(ink));
+        for (i, face) in faces.enumerate() {
+            let at = legend_ink(&face);
+            let margin = match at.button_first {
+                true => at.start,
+                false => face.w - HINT_EDGE - at.end,
+            };
+            assert_eq!(margin, 2, "{lang:?} pixel={pixel}: legend {i} stands {margin} px off the edge");
         }
     }
-    set_pixel(false);
+
 }
 
 /// The labels of the shelf's controls are all lettered at the menus' 30 px: « Marquer comme
@@ -122,22 +119,20 @@ fn the_shelf_controls_are_lettered_at_one_size() {
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            set_pixel(pixel);
-            let font = label_font().unwrap();
-            for row in QuickRow::SHELF_KEYS {
-                let at_30 = lettering::fit(font, row.label(), 4096.0, 1, 30.0, 30.0);
-                let line = at_30.lines.first().unwrap();
-                let want = lettering::width(font, &at_30, line).ceil() as u32;
-                let got = quick_label_face(row, true).w - 2 * MENU_PAD;
-                println!("{lang:?} pixel={pixel} {line}: {got} px");
-                if got.abs_diff(want) > 1 {
-                    wrong.push(format!("{lang:?} pixel={pixel} {line}: {got} px wide, {want} at 30 px"));
-                }
+
+        let font = label_font().unwrap();
+        for row in QuickRow::SHELF_KEYS {
+            let at_30 = lettering::fit(font, row.label(), 4096.0, 1, 30.0, 30.0);
+            let line = at_30.lines.first().unwrap();
+            let want = lettering::width(font, &at_30, line).ceil() as u32;
+            let got = quick_label_face(row, true).w - 2 * MENU_PAD;
+            println!("{lang:?} pixel={pixel} {line}: {got} px");
+            if got.abs_diff(want) > 1 {
+                wrong.push(format!("{lang:?} pixel={pixel} {line}: {got} px wide, {want} at 30 px"));
             }
         }
     }
-    set_pixel(false);
+
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -151,26 +146,24 @@ fn leaving_visibility_cancels_nothing_in_either_language() {
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            set_pixel(pixel);
-            for light in [false, true] {
-                let ink = footer_ink(light);
-                let picking = picking_legend_faces(ink);
-                let leave = &picking[0];
-                let cancel = &core_button_legends(ink)[0];
-                let said = match lang {
-                    Lang::Fr => "End",
-                    Lang::En => "Back",
-                };
-                let said = &slot_ui::prompt_legends(ink, said, "OK")[0];
-                let same = |f: &UndoFace| (f.w, &f.rgba) == (leave.w, &leave.rgba);
-                if same(cancel) || !same(said) {
-                    wrong.push(format!("{lang:?} pixel={pixel} light={light}: {} px", leave.w));
-                }
+
+        for light in [false, true] {
+            let ink = footer_ink(light);
+            let picking = picking_legend_faces(ink);
+            let leave = &picking[0];
+            let cancel = &core_button_legends(ink)[0];
+            let said = match lang {
+                Lang::Fr => "End",
+                Lang::En => "Back",
+            };
+            let said = &slot_ui::prompt_legends(ink, said, "OK")[0];
+            let same = |f: &UndoFace| (f.w, &f.rgba) == (leave.w, &leave.rgba);
+            if same(cancel) || !same(said) {
+                wrong.push(format!("{lang:?} pixel={pixel} light={light}: {} px", leave.w));
             }
         }
     }
-    set_pixel(false);
+
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -182,19 +175,18 @@ fn only_the_pixel_letters_leave_the_accent_of_a_dated_title() {
         return;
     }
     let drawn = |title: &str| slot_ui::album_title_face(title, Some("2026-12-22 22:48")).rgba;
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        set_lang(Lang::Fr);
-        assert_eq!(drawn("Session Start") == drawn("DEBUT DE SESSION"), pixel, "pixel={pixel}");
-        assert!(drawn("Session Start") == drawn("DÉBUT DE SESSION"), "pixel={pixel}");
-        assert!(drawn("Before Load") == drawn("AVANT CHARGEMENT"), "pixel={pixel}");
-        // Alone on the plate, it has the room.
-        let alone = |title: &str| slot_ui::album_title_face(title, None).rgba;
-        assert!(alone("Session Start") != alone("DEBUT DE SESSION"), "pixel={pixel}");
-        set_lang(Lang::En);
-        assert!(drawn("Session Start") == drawn("SESSION START"), "pixel={pixel}");
-    }
-    set_pixel(false);
+    let pixel = true;
+
+    set_lang(Lang::Fr);
+    assert_eq!(drawn("Session Start") == drawn("DEBUT DE SESSION"), pixel, "pixel={pixel}");
+    assert!(drawn("Session Start") == drawn("DÉBUT DE SESSION"), "pixel={pixel}");
+    assert!(drawn("Before Load") == drawn("AVANT CHARGEMENT"), "pixel={pixel}");
+    // Alone on the plate, it has the room.
+    let alone = |title: &str| slot_ui::album_title_face(title, None).rgba;
+    assert!(alone("Session Start") != alone("DEBUT DE SESSION"), "pixel={pixel}");
+    set_lang(Lang::En);
+    assert!(drawn("Session Start") == drawn("SESSION START"), "pixel={pixel}");
+
 }
 
 /// « Avant chargement » and « Début de session » are lettered whole on the album's title plate,
@@ -216,49 +208,48 @@ fn the_moments_slot_keeps_are_titled_at_the_size_of_the_other_polaroids() {
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            set_pixel(pixel);
-            let font = label_font().expect("label font");
-            let fit = |title: &str| lettering::fit(font, title, slot_ui::TITLE_W as f32, 1, 20.0, 12.0);
-            let other = slot_ui::Polaroids::new(vec![entry("2026-12-22_22-48-50")]).title(now, true);
-            for kind in ["before-load", "session-start"] {
-                let kept = slot_ui::Polaroids::new(vec![entry(&format!("{kind}_2026-12-22_22-48-50"))]);
-                let title = kept.title(now, true);
-                let (layout, usual) = (fit(&title), fit(&other));
-                let whole = layout.lines.len() == 1
-                    && layout.lines[0].to_uppercase() == tr(&title).to_uppercase();
-                let w = layout.lines.first().map_or(0.0, |l| lettering::width(font, &layout, l));
-                let same_size = layout.px == usual.px && layout.lettering == usual.lettering;
-                if !whole || !same_size || w > slot_ui::TITLE_W as f32 {
+        let pixel = true;
+
+        let font = label_font().expect("label font");
+        let fit = |title: &str| lettering::fit(font, title, slot_ui::TITLE_W as f32, 1, 20.0, 12.0);
+        let other = slot_ui::Polaroids::new(vec![entry("2026-12-22_22-48-50")]).title(now, true);
+        for kind in ["before-load", "session-start"] {
+            let kept = slot_ui::Polaroids::new(vec![entry(&format!("{kind}_2026-12-22_22-48-50"))]);
+            let title = kept.title(now, true);
+            let (layout, usual) = (fit(&title), fit(&other));
+            let whole = layout.lines.len() == 1
+                && layout.lines[0].to_uppercase() == tr(&title).to_uppercase();
+            let w = layout.lines.first().map_or(0.0, |l| lettering::width(font, &layout, l));
+            let same_size = layout.px == usual.px && layout.lettering == usual.lettering;
+            if !whole || !same_size || w > slot_ui::TITLE_W as f32 {
+                wrong.push(format!(
+                    "{lang:?} pixel={pixel} {title:?}: {w} px, drawn {:?}, same size as {other:?}: {same_size}",
+                    layout.lines
+                ));
+            }
+            // The rows the two lines ink: as many as each alone, so neither is cut nor over
+            // the other.
+            let rows = |title: &str, date: Option<&str>| -> Vec<bool> {
+                let face = slot_ui::album_title_face(title, date);
+                assert_eq!((face.w, face.h), (slot_ui::TITLE_W, slot_ui::ALBUM_TITLE_H));
+                let row = (face.w * 4) as usize;
+                face.rgba.chunks(row).map(|r| r.chunks(4).any(|px| px[3] > 40)).collect()
+            };
+            let inked = |r: &[bool]| r.iter().filter(|on| **on).count();
+            for clock_24h in [true, false] {
+                let date = kept.date(clock_24h).expect("a date");
+                // Under the pixel letters' accent there is no room for a date.
+                let bare = pixel && lang == Lang::Fr && kind == "session-start";
+                let shown = if bare { "DEBUT DE SESSION" } else { title.as_str() };
+                let (name, day) = (rows(shown, None), rows("", Some(&date)));
+                let both = rows(&title, Some(&date));
+                let first = both.iter().position(|on| *on).unwrap_or(0);
+                let last = both.iter().rposition(|on| *on).unwrap_or(0);
+                if inked(&both) != inked(&name) + inked(&day) || first == 0 {
                     wrong.push(format!(
-                        "{lang:?} pixel={pixel} {title:?}: {w} px, drawn {:?}, same size as {other:?}: {same_size}",
-                        layout.lines
+                        "{lang:?} pixel={pixel} {title:?} over {date:?}: rows {first} to {last}, {} of {} + {}",
+                        inked(&both), inked(&name), inked(&day)
                     ));
-                }
-                // The rows the two lines ink: as many as each alone, so neither is cut nor over
-                // the other.
-                let rows = |title: &str, date: Option<&str>| -> Vec<bool> {
-                    let face = slot_ui::album_title_face(title, date);
-                    assert_eq!((face.w, face.h), (slot_ui::TITLE_W, slot_ui::ALBUM_TITLE_H));
-                    let row = (face.w * 4) as usize;
-                    face.rgba.chunks(row).map(|r| r.chunks(4).any(|px| px[3] > 40)).collect()
-                };
-                let inked = |r: &[bool]| r.iter().filter(|on| **on).count();
-                for clock_24h in [true, false] {
-                    let date = kept.date(clock_24h).expect("a date");
-                    // Under the pixel letters' accent there is no room for a date.
-                    let bare = pixel && lang == Lang::Fr && kind == "session-start";
-                    let shown = if bare { "DEBUT DE SESSION" } else { title.as_str() };
-                    let (name, day) = (rows(shown, None), rows("", Some(&date)));
-                    let both = rows(&title, Some(&date));
-                    let first = both.iter().position(|on| *on).unwrap_or(0);
-                    let last = both.iter().rposition(|on| *on).unwrap_or(0);
-                    if inked(&both) != inked(&name) + inked(&day) || first == 0 {
-                        wrong.push(format!(
-                            "{lang:?} pixel={pixel} {title:?} over {date:?}: rows {first} to {last}, {} of {} + {}",
-                            inked(&both), inked(&name), inked(&day)
-                        ));
-                    }
                 }
             }
         }
@@ -266,7 +257,7 @@ fn the_moments_slot_keeps_are_titled_at_the_size_of_the_other_polaroids() {
     set_lang(Lang::Fr);
     assert_eq!(tr("Before Load"), "Avant chargement");
     assert_eq!(tr("Session Start"), "Début de session");
-    set_pixel(false);
+
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -284,15 +275,14 @@ fn in_every_look(check: impl Fn(Lang, bool, Canvas) -> Vec<String>) {
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [true, false] {
-            set_pixel(pixel);
-            for w in [640.0, 720.0] {
-                let found = check(lang, pixel, Canvas { w, h: 480.0 });
-                wrong.extend(found.into_iter().map(|e| format!("{lang:?} pixel={pixel} {w}: {e}")));
-            }
+        let pixel = true;
+
+        for w in [640.0, 720.0] {
+            let found = check(lang, pixel, Canvas { w, h: 480.0 });
+            wrong.extend(found.into_iter().map(|e| format!("{lang:?} pixel={pixel} {w}: {e}")));
         }
     }
-    set_pixel(false);
+
     wrong.dedup();
     let n = wrong.len();
     wrong.truncate(60);
@@ -344,7 +334,7 @@ fn a_pointer_stands_on_the_rows_of_the_letters_beside_it() {
     if ran_alone("a_pointer_stands_on_the_rows_of_the_letters_beside_it") {
         return;
     }
-    set_pixel(true);
+
     for (pointer, letters) in [
         (quick_pointer_face(), quick_list_label_face("H", true)),
         (quick_name_pointer_face(), quick_value_face("H", true)),
@@ -363,7 +353,7 @@ fn a_pointer_stands_on_the_rows_of_the_letters_beside_it() {
             }
         }
     }
-    set_pixel(false);
+
 }
 
 /// The clock and its cities keep to the same columns.
@@ -440,7 +430,7 @@ fn a_grey_row_is_readable_on_the_brightest_ground() {
     if ran_alone("a_grey_row_is_readable_on_the_brightest_ground") {
         return;
     }
-    set_pixel(true);
+
     let ground = MenuGround { tex: TexId::from_raw(7), w: 640, tint: 0.0 };
     let mut out = Vec::new();
     draw_menu_ground(Canvas { w: 640.0, h: 480.0 }, Some(ground), &mut out);
@@ -470,7 +460,7 @@ fn a_grey_row_is_readable_on_the_brightest_ground() {
         println!("{what}: {most:.2} at the top, {mean:.2} over the letter, {least:.2} at the foot");
         assert!(mean >= 3.0, "{what} stands at {mean:.2} on a white ground");
     }
-    set_pixel(false);
+
 }
 
 /// On the right of the footer the word comes before its button, the link's Mode included; and

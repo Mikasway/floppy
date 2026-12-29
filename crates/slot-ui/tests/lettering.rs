@@ -6,16 +6,16 @@ mod table {
 use std::sync::{Mutex, PoisonError};
 
 use slot_ui::lettering::{self, Face, Size};
-use slot_ui::text::{self, label_font, set_pixel};
+use slot_ui::text::{self, label_font};
 use slot_ui::{menu_face, title_line_face, TITLE_LINE_H};
 
 static TYPE: Mutex<()> = Mutex::new(());
 
 fn pixel_mode<R>(on: bool, f: impl FnOnce() -> R) -> R {
     let _turn = TYPE.lock().unwrap_or_else(PoisonError::into_inner);
-    set_pixel(on);
+
     let r = f();
-    set_pixel(false);
+
     r
 }
 

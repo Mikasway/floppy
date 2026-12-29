@@ -386,7 +386,6 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("The radio did not come up", "La radio ne s'est pas allumée"),
     ("The update could not be read", "Mise à jour illisible"),
     ("Theme", "Thème"),
-    ("Pixel Mode", "Mode pixel"),
     ("Boot Screen", "Écran de démarrage"),
     ("Original", "Original"),
     ("They cannot be brought back.", "Elles ne pourront pas être récupérées."),

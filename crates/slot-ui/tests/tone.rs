@@ -3,7 +3,7 @@
 
 use slot_store::MenuColors;
 use slot_ui::readable::{self, Readable};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{draw_menu_ground, quick_pointer_face, quick_value_face, tone, Canvas, Draw, MenuGround, TexId};
 
 fn luminance(c: [f32; 3]) -> f32 {
@@ -40,44 +40,43 @@ fn veil(drawn: &[Draw]) -> [f32; 4] {
 
 #[test]
 fn every_menu_colour_is_readable_and_the_original_ones_change_nothing() {
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        readable::set(Readable::default());
-        tone::set(MenuColors::Original);
-        let scrim = if pixel { 0.8 } else { 0.65 };
-        assert_eq!(veil(&ground(true)), [0.0, 0.0, 0.0, scrim]);
-        assert_eq!(tone::veil(0.3), [0.0, 0.0, 0.0, 0.3]);
-        let first = if pixel { slot_ui::CHECK_INK } else { [0xf6, 0xf4, 0xef] };
-        assert_eq!(tone::lit_ink(MenuColors::Original), first);
-        let (word, arrow) = (quick_value_face("Off", true), quick_pointer_face());
-        let grey = quick_value_face("Off", false);
+    let pixel = true;
 
-        for colors in MenuColors::ALL.into_iter().skip(1) {
-            tone::set(colors);
-            let [r, g, b, a] = veil(&ground(true));
-            // The worst there can be behind the rows: a white wallpaper.
-            let behind = [r, g, b].map(|c| c * a + (1.0 - a));
-            let (lit, pointer) = (quick_value_face("Off", true), quick_pointer_face());
-            assert_ne!(lit.rgba, word.rgba, "{colors:?}");
-            assert_ne!(pointer.rgba, arrow.rgba, "{colors:?}");
-            let grey_now = quick_value_face("Off", false);
-            assert_eq!(grey_now.rgba, grey.rgba, "the rows not chosen stay grey");
-            for ink in inks(&lit).into_iter().chain(inks(&pointer)) {
-                let (c, black) = (contrast(ink, behind), contrast(ink, [0.0; 3]));
-                assert!(c >= 4.5, "{colors:?}, pixel {pixel}: {c} for {ink:?}");
-                assert!(black >= 7.0, "{colors:?}, pixel {pixel}: {black} on High Contrast's black");
-            }
-            let dim = inks(&grey_now).into_iter().map(|i| contrast(i, behind)).fold(0.0, f32::max);
-            assert!(dim >= 4.5, "{colors:?}, pixel {pixel}: {dim} for the grey rows");
-            assert!(matches!(veil(&ground(false)), [_, _, _, 1.0]));
+    readable::set(Readable::default());
+    tone::set(MenuColors::Original);
+    let scrim = if pixel { 0.8 } else { 0.65 };
+    assert_eq!(veil(&ground(true)), [0.0, 0.0, 0.0, scrim]);
+    assert_eq!(tone::veil(0.3), [0.0, 0.0, 0.0, 0.3]);
+    let first = if pixel { slot_ui::CHECK_INK } else { [0xf6, 0xf4, 0xef] };
+    assert_eq!(tone::lit_ink(MenuColors::Original), first);
+    let (word, arrow) = (quick_value_face("Off", true), quick_pointer_face());
+    let grey = quick_value_face("Off", false);
 
-            readable::set(Readable { opaque: true, ..Readable::default() });
-            assert_eq!(veil(&ground(true)), [0.0, 0.0, 0.0, 1.0], "High Contrast keeps its black");
-            assert_eq!(tone::veil(0.3), [0.0, 0.0, 0.0, 1.0]);
-            readable::set(Readable::default());
+    for colors in MenuColors::ALL.into_iter().skip(1) {
+        tone::set(colors);
+        let [r, g, b, a] = veil(&ground(true));
+        // The worst there can be behind the rows: a white wallpaper.
+        let behind = [r, g, b].map(|c| c * a + (1.0 - a));
+        let (lit, pointer) = (quick_value_face("Off", true), quick_pointer_face());
+        assert_ne!(lit.rgba, word.rgba, "{colors:?}");
+        assert_ne!(pointer.rgba, arrow.rgba, "{colors:?}");
+        let grey_now = quick_value_face("Off", false);
+        assert_eq!(grey_now.rgba, grey.rgba, "the rows not chosen stay grey");
+        for ink in inks(&lit).into_iter().chain(inks(&pointer)) {
+            let (c, black) = (contrast(ink, behind), contrast(ink, [0.0; 3]));
+            assert!(c >= 4.5, "{colors:?}, pixel {pixel}: {c} for {ink:?}");
+            assert!(black >= 7.0, "{colors:?}, pixel {pixel}: {black} on High Contrast's black");
         }
-        tone::set(MenuColors::Original);
-        assert_eq!(quick_value_face("Off", true).rgba, word.rgba);
+        let dim = inks(&grey_now).into_iter().map(|i| contrast(i, behind)).fold(0.0, f32::max);
+        assert!(dim >= 4.5, "{colors:?}, pixel {pixel}: {dim} for the grey rows");
+        assert!(matches!(veil(&ground(false)), [_, _, _, 1.0]));
+
+        readable::set(Readable { opaque: true, ..Readable::default() });
+        assert_eq!(veil(&ground(true)), [0.0, 0.0, 0.0, 1.0], "High Contrast keeps its black");
+        assert_eq!(tone::veil(0.3), [0.0, 0.0, 0.0, 1.0]);
+        readable::set(Readable::default());
     }
-    set_pixel(false);
+    tone::set(MenuColors::Original);
+    assert_eq!(quick_value_face("Off", true).rgba, word.rgba);
+
 }

@@ -11,7 +11,7 @@ use slot_input::Btn;
 use slot_store::{write_slot_state, Language, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::music::{Notice, Page, Scene};
-use slot_ui::text::set_pixel;
+
 use tempfile::TempDir;
 
 use crate::common::{self, tmp_root_with_carts};
@@ -114,7 +114,6 @@ impl Bench {
         std::fs::create_dir_all(d.path().join("Music")).unwrap();
         let state = SlotState {
             clock_set: true,
-            pixel_ui: pixel,
             language: if fr { Language::French } else { Language::English },
             language_picked: true,
             ..SlotState::default()
@@ -123,7 +122,7 @@ impl Bench {
         let mut a = App::boot(d.path());
         a.set_two_panels(panel.0 == 1024);
         a.set_panel(panel);
-        set_pixel(pixel);
+
         set_lang(lang);
         let size = (a.canvas().w as u32, a.canvas().h as u32);
         let mut r = Raster::new();

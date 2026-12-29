@@ -19,7 +19,7 @@ use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, Recent, ShelfSort, ShelfView, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{album_legend_face, cart_face, clock_legend_faces, footer_ink, empty_shelf_face, list_cart_rect, quick_label_face, quick_value_face, shelf_list_rooms, QuickRow, QuickValue, TexId, LIST_ROWS, MENU_PAD, MOUTH_H};
 use tempfile::TempDir;
 
@@ -71,7 +71,6 @@ fn gba_card(stems: &[&str]) -> TempDir {
 fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
     let mut state = SlotState {
         clock_set: true,
-        pixel_ui: look.pixel,
         language: if look.lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
         ..state
@@ -82,7 +81,7 @@ fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
     write_slot_state(d.path(), &state).unwrap();
     let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
     a.set_panel((look.w, 480));
-    set_pixel(look.pixel);
+
     set_lang(look.lang);
     let mut r = Raster::new();
     dress(&mut a, &mut r, (look.w, 480), look.pixel);
@@ -456,16 +455,15 @@ fn the_list_is_drawn_whole_on_each_shelf() {
     let only = std::env::var("SCRATCH_LOOK").unwrap_or_default();
     for w in [640, 720] {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                let name = format!("{}-{lang:?}-{w}", if pixel { "pixel" } else { "normal" }).to_lowercase();
-                if name.contains(&only) {
-                    every_shelf(Look { lang, pixel, w });
-                    fixed_title(Look { lang, pixel, w });
-                    larger(Look { lang, pixel, w });
-                    grid(Look { lang, pixel, w });
-                    grid_marks(Look { lang, pixel, w });
-                    grid_consoles(Look { lang, pixel, w });
-                }
+            let pixel = true;
+            let name = format!("{}-{lang:?}-{w}", if pixel { "pixel" } else { "normal" }).to_lowercase();
+            if name.contains(&only) {
+                every_shelf(Look { lang, pixel, w });
+                fixed_title(Look { lang, pixel, w });
+                larger(Look { lang, pixel, w });
+                grid(Look { lang, pixel, w });
+                grid_marks(Look { lang, pixel, w });
+                grid_consoles(Look { lang, pixel, w });
             }
         }
     }

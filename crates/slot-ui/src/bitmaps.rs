@@ -91,27 +91,14 @@ const MD_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/md_interior.png")
 const SMS_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/sms_interior.png");
 const GG_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/gg_interior.png");
 const UPDATE_CART_PNG: &[u8] = include_bytes!("../../../assets/update_cart.png");
-const BASEOS_CART_PNG: &[u8] = include_bytes!("../../../assets/baseos_cart.png");
 const SOCKET_PNG: &[u8] = include_bytes!("../../../assets/socket.png");
 const CHIP_PNG: &[u8] = include_bytes!("../../../assets/chip.png");
 /// Drawn by tools/slot-bar/make.py, as the fronts are. One mouth for both themes.
-const SLOT_BACK_PNG: &[u8] = include_bytes!("../../../assets/slot_back.png");
-const SLOT_FRONT_DARK_PNG: &[u8] = include_bytes!("../../../assets/slot_front_dark.png");
-const SLOT_FRONT_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/slot_front_light.png");
-#[cfg(feature = "nds")]
-const DS_SLOT_BACK_PNG: &[u8] = include_bytes!("../../../assets/ds_slot_back.png");
-#[cfg(feature = "nds")]
-const DS_SLOT_FRONT_DARK_PNG: &[u8] = include_bytes!("../../../assets/ds_slot_front_dark.png");
-#[cfg(feature = "nds")]
-const DS_SLOT_FRONT_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/ds_slot_front_light.png");
-const SLOT_PLUGGED_DARK_PNG: &[u8] = include_bytes!("../../../assets/slot_plugged_dark.png");
-const SLOT_PLUGGED_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/slot_plugged_light.png");
 const PORT_DARK_PNG: &[u8] = include_bytes!("../../../assets/link_port_dark.png");
 const PORT_LIGHT_PNG: &[u8] = include_bytes!("../../../assets/link_port_light.png");
 const PLUG_HOST_PNG: &[u8] = include_bytes!("../../../assets/link_plug_host.png");
 const PLUG_JOIN_PNG: &[u8] = include_bytes!("../../../assets/link_plug_join.png");
 const ADAPTER_PNG: &[u8] = include_bytes!("../../../assets/link_adapter.png");
-const STICKER_PNG: &[u8] = include_bytes!("../../../assets/sticker.png");
 
 fn load(bytes: &'static [u8], w: u32, h: u32, slot: &'static OnceLock<Vec<u8>>) -> &'static [u8] {
     slot.get_or_init(|| {
@@ -233,11 +220,6 @@ pub fn update_cart() -> &'static [u8] {
     load(UPDATE_CART_PNG, BOARD_W, BOARD_H, &P)
 }
 
-pub fn baseos_cart() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(BASEOS_CART_PNG, BOARD_W, BOARD_H, &P)
-}
-
 pub fn board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     load(BOARD_PNG, BOARD_W, BOARD_H, &P)
@@ -357,34 +339,6 @@ pub fn chip() -> &'static [u8] {
 #[cfg(feature = "nds")]
 pub const DS_MOUTH_W: u32 = 149;
 
-#[cfg(feature = "nds")]
-pub fn ds_slot_back() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(DS_SLOT_BACK_PNG, SLOT_W, SLOT_H, &P)
-}
-
-#[cfg(feature = "nds")]
-pub fn ds_slot_front() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(DS_SLOT_FRONT_DARK_PNG, SLOT_W, SLOT_H, &P)
-}
-
-#[cfg(feature = "nds")]
-pub fn ds_slot_back_light() -> &'static [u8] {
-    ds_slot_back()
-}
-
-#[cfg(feature = "nds")]
-pub fn ds_slot_front_light() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(DS_SLOT_FRONT_LIGHT_PNG, SLOT_W, SLOT_H, &P)
-}
-
-pub fn slot_back() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SLOT_BACK_PNG, SLOT_W, SLOT_H, &P)
-}
-
 #[derive(Clone, Copy)]
 enum PixelSlotLayer {
     Back,
@@ -469,82 +423,58 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer, (left, right): (i32, i32)) -> 
     rgba
 }
 
-pub fn slot_back_pixel() -> &'static [u8] {
+pub fn slot_back() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_MOUTH))
 }
 
-pub fn slot_back_light_pixel() -> &'static [u8] {
+pub fn slot_back_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_MOUTH))
 }
 
-pub fn slot_front_pixel() -> &'static [u8] {
+pub fn slot_front() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_MOUTH))
 }
 
-pub fn slot_front_light_pixel() -> &'static [u8] {
+pub fn slot_front_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_MOUTH))
 }
 
-pub fn slot_plugged_pixel() -> &'static [u8] {
+pub fn slot_plugged() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Plugged, PIXEL_MOUTH))
 }
 
-pub fn slot_plugged_light_pixel() -> &'static [u8] {
+pub fn slot_plugged_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Plugged, PIXEL_MOUTH))
 }
 
 #[cfg(feature = "nds")]
-pub fn ds_slot_back_pixel() -> &'static [u8] {
+pub fn ds_slot_back() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
 }
 
 #[cfg(feature = "nds")]
-pub fn ds_slot_front_pixel() -> &'static [u8] {
+pub fn ds_slot_front() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
 }
 
 #[cfg(feature = "nds")]
-pub fn ds_slot_back_light_pixel() -> &'static [u8] {
+pub fn ds_slot_back_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
 }
 
 #[cfg(feature = "nds")]
-pub fn ds_slot_front_light_pixel() -> &'static [u8] {
+pub fn ds_slot_front_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
-}
-
-pub fn slot_back_light() -> &'static [u8] {
-    slot_back()
-}
-
-pub fn slot_front() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SLOT_FRONT_DARK_PNG, SLOT_W, SLOT_H, &P)
-}
-
-pub fn slot_front_light() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SLOT_FRONT_LIGHT_PNG, SLOT_W, SLOT_H, &P)
-}
-
-pub fn slot_plugged() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SLOT_PLUGGED_DARK_PNG, SLOT_W, SLOT_H, &P)
-}
-
-pub fn slot_plugged_light() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(SLOT_PLUGGED_LIGHT_PNG, SLOT_W, SLOT_H, &P)
 }
 
 pub fn link_port() -> &'static [u8] {
@@ -570,11 +500,6 @@ pub fn link_plug_join() -> &'static [u8] {
 pub fn link_adapter() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     load(ADAPTER_PNG, ADAPTER_W, ADAPTER_H, &P)
-}
-
-pub fn sticker() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    load(STICKER_PNG, STICKER_W, STICKER_H, &P)
 }
 
 // Shells are hand drawn. There is no Game Boy clear file yet, so a clear Game Boy pak uses

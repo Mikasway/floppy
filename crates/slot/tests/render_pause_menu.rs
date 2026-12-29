@@ -18,7 +18,7 @@ use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, ShotDir, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     cart_face, clock_legend_faces, footer_ink, hud_word, quick_hollow_face, quick_label_cuts,
     quick_label_face, quick_legend_faces, quick_name_pointer_face, quick_pointer_face,
@@ -36,7 +36,7 @@ type Labels = Vec<(TexId, u32)>;
 /// The app's pictures, as the frontend hands them.
 fn dress(a: &mut App, r: &mut Raster, root: &Path, pixel: bool) -> Labels {
     let (back, front) = match pixel {
-        true => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        true => (slot_ui::slot_back(), slot_ui::slot_front()),
         false => (slot_ui::slot_back(), slot_ui::slot_front()),
     };
     let [back, front] = [back, front].map(|p| r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
@@ -225,7 +225,6 @@ fn check(lang: Lang, pixel: bool, width: u32) {
     let state = SlotState {
         cart: Some("Jeu".to_string()),
         clock_set: true,
-        pixel_ui: pixel,
         language: if lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
         ..SlotState::default()
@@ -240,7 +239,7 @@ fn check(lang: Lang, pixel: bool, width: u32) {
     a.set_platform(Platform::Ps1);
     a.set_game_ready(true);
     a.set_discs(Some((0, 2)));
-    set_pixel(pixel);
+
     set_lang(lang);
     let mut raster = Raster::new();
     let labels = dress(&mut a, &mut raster, d.path(), pixel);
@@ -324,10 +323,9 @@ fn check(lang: Lang, pixel: bool, width: u32) {
 fn the_in_game_menu_holds_on_the_screen() {
     std::env::remove_var("SLOT_LANG");
     for lang in [Lang::Fr, Lang::En] {
-        for pixel in [false, true] {
-            for width in [640, 720] {
-                check(lang, pixel, width);
-            }
+        let pixel = true;
+        for width in [640, 720] {
+            check(lang, pixel, width);
         }
     }
 }

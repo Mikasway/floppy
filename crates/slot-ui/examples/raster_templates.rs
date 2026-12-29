@@ -73,7 +73,7 @@ fn main() {
         268,
         182,
     );
-    // Size template only. The live sticker is assets/sticker.png.
+    // Size template only.
     save(
         "sticker.png",
         render(&assets.join("sticker.svg"), 660, 228),

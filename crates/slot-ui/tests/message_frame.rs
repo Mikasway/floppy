@@ -4,7 +4,7 @@
 use std::sync::{Mutex, MutexGuard};
 
 use slot_ui::i18n::{set_lang, tr, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     alarm_face, draw_empty_shelf, draw_unlock_popup, empty_shelf_face, icon_box, launch_notice_face,
     rebuild_count_face, rebuild_title_face, toast_face, unlock_popup_face, MenuGround, RebuildScreen,
@@ -18,7 +18,7 @@ fn mode(lang: Lang, pixel: bool) -> MutexGuard<'static, ()> {
     let guard = MODE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::remove_var("SLOT_LANG");
     set_lang(lang);
-    set_pixel(pixel);
+
     guard
 }
 
@@ -311,7 +311,7 @@ fn the_label_caches_screen_is_in_the_frame() {
 }
 
 #[test]
-fn a_frame_fades_whole_and_the_normal_style_has_none() {
+fn a_frame_fades_whole() {
     let _mode = mode(Lang::Fr, true);
     let mut hud = Hud::new();
     hud.show(HudKind::Volume, 50, false, 0);
@@ -322,8 +322,5 @@ fn a_frame_fades_whole_and_the_normal_style_has_none() {
     for now in [0, 1_400, 3_000] {
         assert_eq!(hud.plate_under(now), slot_ui::PLATE, "at {now} ms");
     }
-    set_pixel(false);
-    let out = drawn(&hud, NARROW, 0);
-    assert!(frames(&out).is_empty());
-    assert!(matches!(out[0], Draw::Rect { w, h, .. } if (w, h) == (640.0, 40.0)));
+
 }

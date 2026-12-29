@@ -150,35 +150,32 @@ fn every_update_title_shows_whole_with_a_margin() {
     let mut bad = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            text::set_pixel(pixel);
-            let font = text::label_font().expect("label font");
-            for (title, headline) in &titles {
-                let face = match headline {
-                    true => headline_face(title),
-                    false => menu_face(title),
-                };
-                // headline_face lays the title out on one line of the 720 px canvas and keeps
-                // only the first line when it does not fit: the layout must be the whole title.
-                let laid = text::fit(font, title, OUT_W as f32, 1, HEADLINE_PX, HEADLINE_PX).lines;
-                let lost = *headline && laid != [tr(title).to_uppercase()];
-                eprintln!(
-                    "{lang:?} pixel={pixel} headline={headline} {title:?}: {} px",
-                    face.w
-                );
-                for screen in [640u32, 720] {
-                    let tight = face.w > screen - 2 * MARGIN;
-                    if lost || tight {
-                        bad.push(format!(
-                            "{lang:?} pixel={pixel} {screen}px {title:?}: face {} wide, lost={lost}, tight={tight}",
-                            face.w
-                        ));
-                    }
+        let pixel = true;
+        let font = text::label_font().expect("label font");
+        for (title, headline) in &titles {
+            let face = match headline {
+                true => headline_face(title),
+                false => menu_face(title),
+            };
+            // headline_face lays the title out on one line of the 720 px canvas and keeps
+            // only the first line when it does not fit: the layout must be the whole title.
+            let laid = text::fit(font, title, OUT_W as f32, 1, HEADLINE_PX, HEADLINE_PX).lines;
+            let lost = *headline && laid != [tr(title).to_uppercase()];
+            eprintln!(
+                "{lang:?} pixel={pixel} headline={headline} {title:?}: {} px",
+                face.w
+            );
+            for screen in [640u32, 720] {
+                let tight = face.w > screen - 2 * MARGIN;
+                if lost || tight {
+                    bad.push(format!(
+                        "{lang:?} pixel={pixel} {screen}px {title:?}: face {} wide, lost={lost}, tight={tight}",
+                        face.w
+                    ));
                 }
             }
         }
     }
     set_lang(Lang::En);
-    text::set_pixel(false);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

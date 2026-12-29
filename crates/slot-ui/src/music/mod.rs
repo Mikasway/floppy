@@ -183,8 +183,8 @@ fn draw_strip(sheet: &mut Sheet, y: i32, strip: &Strip) {
 /// The pixel slot, taken from the bar every other shelf has: one square in four of its pixels.
 fn slot_bar(sheet: &mut Sheet, y: i32, light: bool) {
     let (back, front) = match light {
-        true => (bitmaps::slot_back_light_pixel(), bitmaps::slot_front_light_pixel()),
-        false => (bitmaps::slot_back_pixel(), bitmaps::slot_front_pixel()),
+        true => (bitmaps::slot_back_light(), bitmaps::slot_front_light()),
+        false => (bitmaps::slot_back(), bitmaps::slot_front()),
     };
     let side = (SLOT_W as i32 / 2 - sheet.w) / 2;
     for layer in [back, front] {

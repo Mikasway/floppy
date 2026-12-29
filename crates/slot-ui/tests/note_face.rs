@@ -3,7 +3,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{note_face, quick_value_face, UndoFace, MENU_PAD, NOTE_WIDEST};
 
 fn turn() -> MutexGuard<'static, ()> {
@@ -22,11 +22,10 @@ fn ink(f: &UndoFace) -> (u32, u32) {
 
 fn in_both(check: impl Fn(bool)) {
     let _turn = turn();
-    for pixel in [false, true] {
-        set_pixel(pixel);
-        check(pixel);
-    }
-    set_pixel(false);
+    let pixel = true;
+
+    check(pixel);
+
 }
 
 #[test]

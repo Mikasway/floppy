@@ -30,7 +30,6 @@ fn the_racks_name_gives_way_to_the_title_at_once() {
     let state = SlotState {
         clock_set: true,
         show_titles: true,
-        pixel_ui: true,
         ..SlotState::default()
     };
     write_slot_state(d.path(), &state).expect("write slot.state");
@@ -67,7 +66,6 @@ fn the_title_of_a_drawn_game_comes_up_whole_once_the_shelf_is_there() {
     let state = SlotState {
         clock_set: true,
         show_titles: true,
-        pixel_ui: true,
         ..SlotState::default()
     };
     write_slot_state(d.path(), &state).expect("write slot.state");

@@ -135,7 +135,7 @@ fn the_ds_slot_keeps_the_pixel_slots_pins_in_a_centred_mouth() {
     };
     let pins = gold(slot_ui::ds_slot_back());
     assert!(!pins.is_empty(), "the DS slot has no pins");
-    assert_eq!(pins, gold(slot_ui::ds_slot_back_pixel()), "the two styles' pins differ");
+    assert_eq!(pins, gold(slot_ui::ds_slot_back()), "the two styles' pins differ");
     for front in [slot_ui::ds_slot_front(), slot_ui::ds_slot_front_light()] {
         let open: Vec<_> = (0..w).filter(|&x| front[(10 * w + x) * 4 + 3] == 0).collect();
         assert!((open.len() as u32).abs_diff(slot_ui::DS_MOUTH_W) <= 1, "mouth {}", open.len());
@@ -148,10 +148,10 @@ fn the_pixel_ds_slot_is_the_pixel_slot_narrowed_round_the_card() {
     let w = slot_ui::SLOT_W as usize;
     let at = |px: &[u8], x: usize, y: usize| px[(y * w + x) * 4..(y * w + x) * 4 + 4].to_vec();
     for (gba, ds) in [
-        (slot_ui::slot_back_pixel(), slot_ui::ds_slot_back_pixel()),
-        (slot_ui::slot_front_pixel(), slot_ui::ds_slot_front_pixel()),
-        (slot_ui::slot_back_light_pixel(), slot_ui::ds_slot_back_light_pixel()),
-        (slot_ui::slot_front_light_pixel(), slot_ui::ds_slot_front_light_pixel()),
+        (slot_ui::slot_back(), slot_ui::ds_slot_back()),
+        (slot_ui::slot_front(), slot_ui::ds_slot_front()),
+        (slot_ui::slot_back_light(), slot_ui::ds_slot_back_light()),
+        (slot_ui::slot_front_light(), slot_ui::ds_slot_front_light()),
     ] {
         for y in [5usize, 30, 50] {
             for x in [10usize, 200, 520, 710] {
@@ -171,12 +171,12 @@ fn the_pixel_ds_slot_is_the_pixel_slot_narrowed_round_the_card() {
             }
         }
     }
-    let front = slot_ui::ds_slot_front_pixel();
+    let front = slot_ui::ds_slot_front();
     let open: Vec<_> = (0..w).filter(|&x| front[(10 * w + x) * 4 + 3] == 0).collect();
     let mouth = open.len() as u32;
     assert!(mouth.abs_diff(slot_ui::DS_MOUTH_W) <= 1, "mouth {mouth}");
     assert_eq!(open[0] + open[open.len() - 1], w - 1, "the mouth is centred");
-    let back = slot_ui::ds_slot_back_pixel();
+    let back = slot_ui::ds_slot_back();
     assert!(
         open.iter().any(|&x| back[(14 * w + x) * 4..(14 * w + x) * 4 + 3] == slot_ui::CHECK_INK),
         "the DS pins are the check's gold"
@@ -188,7 +188,7 @@ fn the_ds_slots_scoop_is_the_pixel_slots() {
     let at = (32 * slot_ui::SLOT_W as usize + 360) * 4;
     assert_eq!(
         slot_ui::ds_slot_back()[at..at + 4],
-        slot_ui::ds_slot_back_pixel()[at..at + 4],
+        slot_ui::ds_slot_back()[at..at + 4],
         "the scoops differ"
     );
 }

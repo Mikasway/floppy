@@ -16,7 +16,7 @@ use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 
 fn put(root: &std::path::Path, path: &str, bytes: &[u8]) {
     let path = root.join(path);
@@ -47,7 +47,8 @@ fn disc_png() -> Vec<u8> {
 
 #[test]
 fn the_dreamcast_has_its_shelf_of_cases_and_asks_for_its_bios() {
-    for (pixel, lang) in [(false, Lang::Fr), (false, Lang::En), (true, Lang::Fr), (true, Lang::En)] {
+    for lang in [Lang::Fr, Lang::En] {
+        let pixel = true;
         let d = tmp_root_with_carts(&["Zzz"]);
         assert!(!slot_store::scan(d.path()).unwrap().iter().any(|c| c.platform == Platform::Dc));
         put(d.path(), "Games/DC/Meteor Garden (Europe).cdi", CDI);
@@ -55,7 +56,6 @@ fn the_dreamcast_has_its_shelf_of_cases_and_asks_for_its_bios() {
         put(d.path(), "Labels/DC/Meteor Garden (Europe).png", &disc_png());
         let state = SlotState {
             clock_set: true,
-            pixel_ui: pixel,
             language: if lang == Lang::Fr { Language::French } else { Language::English },
             language_picked: true,
             ..SlotState::default()
@@ -63,7 +63,7 @@ fn the_dreamcast_has_its_shelf_of_cases_and_asks_for_its_bios() {
         write_slot_state(d.path(), &state).unwrap();
         let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
         a.set_panel((720, 480));
-        set_pixel(pixel);
+
         set_lang(lang);
         let mut r = Raster::new();
         dress(&mut a, &mut r, (720, 480), pixel);

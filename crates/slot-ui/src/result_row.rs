@@ -33,10 +33,7 @@ pub fn result_row_face(title: &str, place: &str, room: f32, lit: bool) -> UndoFa
 
 /// Where a row's two lines start, from its top.
 pub(crate) fn line_tops() -> (u32, u32) {
-    match text::pixel() {
-        true => (1, 25),
-        false => (1, 27),
-    }
+    (1, 25)
 }
 
 /// The same in a list with marks beside its second line, which has a room of its own: every title
@@ -96,36 +93,11 @@ fn width(layout: &text::Layout) -> f32 {
 }
 
 /// One line in `room`: smaller letters when it is too long, then three dots after a whole one.
-fn line(words: &str, room: f32, px: f32, min_px: f32, size: Size) -> text::Layout {
-    if text::pixel() {
-        let whole = lettering::fit_ellipsized(words, f32::INFINITY, size);
-        return match width(&whole) <= room {
-            true => whole,
-            false => lettering::fit_ellipsized(words, room, Size::S2X2),
-        };
-    }
-    let mut line = words
-        .to_uppercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let set = |line: &str, px: f32| {
-        text::label_font().map_or(0.0, |f| {
-            text::line_width(f, line, px, text::tracking_for(px))
-        })
-    };
-    let mut px = px;
-    while px > min_px && set(&line, px) > room {
-        px -= 1.0;
-    }
-    if set(&line, px) > room {
-        line = cut(&line, |cut| set(cut, px) <= room);
-    }
-    text::Layout {
-        lines: vec![line],
-        px,
-        tracking: text::tracking_for(px),
-        lettering: None,
+fn line(words: &str, room: f32, _px: f32, _min_px: f32, size: Size) -> text::Layout {
+    let whole = lettering::fit_ellipsized(words, f32::INFINITY, size);
+    match width(&whole) <= room {
+        true => whole,
+        false => lettering::fit_ellipsized(words, room, Size::S2X2),
     }
 }
 

@@ -17,7 +17,6 @@ use crate::search_faces::{reuse, turnover, Pictures};
 /// All that is on the page: its faces are made again when it changes.
 #[derive(PartialEq)]
 struct Shown {
-    pixel: bool,
     lang: Lang,
     width: u32,
     page: Page,
@@ -31,7 +30,7 @@ struct Shown {
 impl Shown {
     /// Whether the faces made for `other` still say the same words the same way.
     fn alike(&self, other: &Shown) -> bool {
-        (self.pixel, self.lang, self.width) == (other.pixel, other.lang, other.width)
+        (self.lang, self.width) == (other.lang, other.width)
     }
 }
 
@@ -62,7 +61,6 @@ impl CheckSync {
             .unwrap_or((0, 0));
         let (first, len) = net_window(canvas, count, selected);
         let now = Shown {
-            pixel: slot_ui::text::pixel(),
             lang: lang(),
             width: canvas.w as u32,
             page,

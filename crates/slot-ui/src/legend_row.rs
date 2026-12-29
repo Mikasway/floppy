@@ -24,10 +24,7 @@ pub fn draw_legends(
     y: f32,
     out: &mut Vec<Draw>,
 ) {
-    let gap = match crate::text::pixel() {
-        true => PIXEL_GAP,
-        false => NORMAL_GAP,
-    };
+    let gap = PIXEL_GAP;
     // Each face ends on HINT_EDGE clear columns more than it starts with.
     let step = |w: u32| w as f32 - CLEAR + gap - CLEAR;
     let mut x = LEGEND_MARGIN - CLEAR;

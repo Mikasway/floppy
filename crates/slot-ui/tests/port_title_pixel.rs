@@ -32,7 +32,7 @@ const GOING: &str = "VERY LONG PORT TITLE THAT KEEPS GOING";
 
 #[test]
 fn a_pixel_title_keeps_its_letters_whole_and_its_start() {
-    slot_ui::text::set_pixel(true);
+
     let well = |stem: &str| {
         let ground = slot_ui::label_colour(&slot_ui::label_text(&cart(stem)));
         letters(&cart_face(&cart(stem)), CASE_WELL, ground)

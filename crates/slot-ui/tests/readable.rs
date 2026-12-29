@@ -122,7 +122,7 @@ fn without_movement_a_note_turns_its_pages_and_never_glides() {
 #[test]
 fn without_movement_a_long_pixel_name_is_still_read_to_its_end() {
     let _turn = turn();
-    slot_ui::text::set_pixel(true);
+
     set(STILL);
     let lines = [line(0, 800, LabelCuts::default(), true)];
     let ends = |ms| {
@@ -130,7 +130,7 @@ fn without_movement_a_long_pixel_name_is_still_read_to_its_end() {
         out.iter().find_map(|d| match d { Draw::Part { uv, .. } => Some(uv[0] + uv[2]), _ => None })
     };
     let seen: Vec<_> = (0..3).map(|page| ends(page * 3000)).collect();
-    slot_ui::text::set_pixel(false);
+
     let last = (800 + MENU_PAD) as f32 / (800 + 2 * MENU_PAD) as f32;
     assert!(seen.iter().flatten().any(|end| (end - last).abs() < 0.003), "{seen:?}");
 }

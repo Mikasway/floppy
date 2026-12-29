@@ -9,7 +9,7 @@ use crate::hud::HUD_INK;
 use crate::lettering;
 use crate::network_menu::{net_row_top, net_window, NetFace};
 use crate::power_menu::MENU_PAD;
-use crate::quick_menu::{row_ink, DIM_INK, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
+use crate::quick_menu::{row_ink, DIM_INK, SCROLL_INSET, SCROLL_W};
 use crate::{readable, text};
 
 /// Where a row's name may be cut: the pen's width after each of its whole letters, at the size
@@ -75,16 +75,9 @@ pub(crate) fn draw_fitted_label(
 ) {
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
-    let size = match (crate::text::pixel(), cuts.size) {
-        (true, Some(size)) => size,
-        (true, None) => return draw_cut_label(out, face, left, y, (room / 2.0).floor() * 2.0, 1.0),
-        (false, _) => {
-            let s = (room / ink_w.max(1.0)).clamp(VALUE_MIN_SCALE, 1.0);
-            if let Some(dots) = cuts.label.as_ref().filter(|_| ink_w * s > room + 0.5) {
-                return dots.draw(out, face, left, y, room, s, row_ink(lit));
-            }
-            return draw_cut_label(out, face, left, y, room, s);
-        }
+    let size = match cuts.size {
+        Some(size) => size,
+        None => return draw_cut_label(out, face, left, y, (room / 2.0).floor() * 2.0, 1.0),
     };
     let (x, y) = (left.round(), y.round());
     if ink_w <= room {
@@ -212,7 +205,7 @@ pub(crate) fn draw_scrolling_label(
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
     let still = readable::still();
-    if !(crate::text::pixel() || cuts.typed) || room < 2.0 || ink_w <= room {
+    if room < 2.0 || ink_w <= room {
         draw_fitted_label(out, face, cuts, left, y, room, true);
         return;
     }

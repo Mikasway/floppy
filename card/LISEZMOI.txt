@@ -14,10 +14,7 @@ tu peux directement copier les fichiers de Floppy.
 System/slot est remplacé ; tes jeux, sauvegardes et réglages restent.
 Sur une carte neuve, choisis Français ou English au premier démarrage, puis règle l'heure.
 
-NOUVEAU : MODE PIXEL, FONDS D'ÉCRAN, ÉCRAN DE DÉMARRAGE
-  Mode pixel (Réglages > Étagère > Mode pixel)
-    Tout le texte de Floppy passe en police pixel : menus, légendes, barre d'état, étiquettes.
-    Floppy redémarre tout seul quand on change ce réglage.
+FONDS D'ÉCRAN ET ÉCRAN DE DÉMARRAGE
   Fonds d'écran (Réglages > Étagère > Fond d'écran)
     Les sept décors pixel art d'origine reviennent, avec
     TechDweeb et Retro Game Corps. Sur une carte neuve, Floppy est le fond initial.
@@ -308,7 +305,7 @@ CRÉDITS ET LICENCES
     psp_color de hunterk et Pokefan531 (GPL-2.0+), voir System/licenses/slot-shaders.txt.
   - PPSSPP (GPL-2.0+) : v1.20.4 + ppsspp-v1.20.4-slot-enhanced.patch, voir
     System/licenses/ppsspp.source.txt.
-  - Police du mode pixel : Jersey 10 (The Soft Type Project, SIL OFL 1.1), modifiée et
+  - Police de Floppy : Jersey 10 (The Soft Type Project, SIL OFL 1.1), modifiée et
     renommée « Floppy Pixel ».
   - Fonds d'écran et écrans de démarrage pixel art : dessinés pour Floppy
     (tools/pixel-art/make_art.py).

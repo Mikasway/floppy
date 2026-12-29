@@ -24,7 +24,7 @@ use slot::wifi::{Cmd, Fake, Wifi};
 use slot_input::{Action, Btn};
 use slot_store::{read_slot_state, write_slot_state, KidMode, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::QuickRow;
 
 fn press(a: &mut App, btn: Btn) {
@@ -294,45 +294,44 @@ fn both_questions_are_drawn_inside_the_screen() {
         return;
     }
     for (lang, tag) in [(Lang::Fr, "fr"), (Lang::En, "en")] {
-        for pixel in [false, true] {
-            for panel in [(640, 480), (720, 480)] {
-                let d = tmp_root_with_carts(&[]);
-                let mut a = past_the_clock(d.path(), Fake::demo());
-                a.set_panel(panel);
-                set_lang(lang);
-                set_pixel(pixel);
-                let mut r = Raster::new();
-                let size = (a.canvas().w as u32, a.canvas().h as u32);
-                dress(&mut a, &mut r, size, pixel);
-                let faces = first_step_faces();
-                // The legends stop before the slot in the middle of the bar.
-                for f in faces.iter().flat_map(|f| &f[f.len() - 4..]) {
-                    assert!(f.w <= 180, "{tag} pixel={pixel}: a legend of {} px", f.w);
-                }
-                for f in faces.iter().flatten() {
-                    let room = a.canvas().w - 2.0 * (slot_ui::FRAME_MARGIN + slot_ui::FRAME_SIDE);
-                    let w = (f.w - 2 * slot_ui::MENU_PAD) as f32;
-                    assert!(w <= room, "{tag} pixel={pixel}: {w} px of {room}");
-                }
-                a.set_first_step_faces(faces.map(|f| f.into_iter().map(|f| up(&mut r, f)).collect()));
-                let mut seen = Vec::new();
-                for step in ["wifi", "games"] {
-                    let mut out = Vec::new();
-                    a.draw(&mut out);
-                    let px = shoot(&mut r, &out, size);
-                    let style = if pixel { "pixel" } else { "normal" };
-                    save_png(&px, size, &format!("{step}-{style}-{tag}-{}", panel.0));
-                    seen.push(px);
-                    if step == "wifi" {
-                        press(&mut a, Btn::A);
-                        a.wifi_send(Cmd::Join { ssid: "Home".into(), password: "password".into(), hidden: false });
-                        settle(&mut a);
-                    }
-                    assert_eq!(a.first_step(), Some(FirstStep::Games));
-                }
-                assert_ne!(seen[0], seen[1]);
+        let pixel = true;
+        for panel in [(640, 480), (720, 480)] {
+            let d = tmp_root_with_carts(&[]);
+            let mut a = past_the_clock(d.path(), Fake::demo());
+            a.set_panel(panel);
+            set_lang(lang);
+
+            let mut r = Raster::new();
+            let size = (a.canvas().w as u32, a.canvas().h as u32);
+            dress(&mut a, &mut r, size, pixel);
+            let faces = first_step_faces();
+            // The legends stop before the slot in the middle of the bar.
+            for f in faces.iter().flat_map(|f| &f[f.len() - 4..]) {
+                assert!(f.w <= 180, "{tag} pixel={pixel}: a legend of {} px", f.w);
             }
+            for f in faces.iter().flatten() {
+                let room = a.canvas().w - 2.0 * (slot_ui::FRAME_MARGIN + slot_ui::FRAME_SIDE);
+                let w = (f.w - 2 * slot_ui::MENU_PAD) as f32;
+                assert!(w <= room, "{tag} pixel={pixel}: {w} px of {room}");
+            }
+            a.set_first_step_faces(faces.map(|f| f.into_iter().map(|f| up(&mut r, f)).collect()));
+            let mut seen = Vec::new();
+            for step in ["wifi", "games"] {
+                let mut out = Vec::new();
+                a.draw(&mut out);
+                let px = shoot(&mut r, &out, size);
+                let style = if pixel { "pixel" } else { "normal" };
+                save_png(&px, size, &format!("{step}-{style}-{tag}-{}", panel.0));
+                seen.push(px);
+                if step == "wifi" {
+                    press(&mut a, Btn::A);
+                    a.wifi_send(Cmd::Join { ssid: "Home".into(), password: "password".into(), hidden: false });
+                    settle(&mut a);
+                }
+                assert_eq!(a.first_step(), Some(FirstStep::Games));
+            }
+            assert_ne!(seen[0], seen[1]);
         }
     }
-    set_pixel(false);
+
 }

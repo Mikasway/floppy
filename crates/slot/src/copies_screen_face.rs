@@ -8,7 +8,7 @@ use crate::app::App;
 
 #[derive(Default)]
 pub struct CopiesScreenFace {
-    said: Option<(SaveList, Lang, bool)>,
+    said: Option<(SaveList, Lang)>,
     texes: Vec<TexId>,
 }
 
@@ -17,7 +17,7 @@ impl CopiesScreenFace {
         let Some(list) = app.copies_screen().and_then(|c| c.shown()) else {
             return;
         };
-        let say = (list.clone(), lang(), slot_ui::text::pixel());
+        let say = (list.clone(), lang());
         if self.said.as_ref() == Some(&say) {
             return;
         }

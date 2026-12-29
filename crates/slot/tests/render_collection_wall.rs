@@ -21,7 +21,6 @@ use slot::shelf_header_faces::HeaderKey;
 use slot_input::Btn;
 use slot_store::{write_slot_state, Appearance, Language, Platform, Recent, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
 use slot_ui::{cart_face, shelf_header_face, title_line_face, TexId};
 
 const LONG: &str = "Les plus grandes aventures de mon été 26";
@@ -152,7 +151,6 @@ fn check(lang: Lang, light: bool, width: u32) {
     write_slot_state(root, &state).unwrap();
     let mut a = App::boot(root);
     a.set_panel((width, 480));
-    set_pixel(true);
     set_lang(lang);
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();

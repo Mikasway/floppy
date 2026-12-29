@@ -223,32 +223,30 @@ fn every_line_fits_at_its_own_size() {
     let mut wrong = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        for pixel in [false, true] {
-            slot_ui::text::set_pixel(pixel);
-            let font = slot_ui::text::label_font().unwrap();
-            for why in whys {
-                for (i, line) in why.words(false).iter().enumerate() {
-                    let shown = tr(line);
-                    assert!(lang == Lang::En || shown != *line, "{line:?} has no French");
-                    let px = if i == 0 { 30.0 } else { 24.0 };
-                    let full = slot_ui::lettering::fit(font, &shown, 4096.0, 1, px, px);
-                    let want = slot_ui::lettering::width(font, &full, &full.lines[0]).ceil() as u32;
-                    // The menus' face has a pad on each side.
-                    let pad = if i == 0 { 2 * slot_ui::MENU_PAD } else { 0 };
-                    let got = slot_ui::empty_shelf_line(i, line).w - pad;
-                    println!("{lang:?} pixel={pixel} {shown}: {got} px of {ROOM}, {want} at {px}");
-                    if got.abs_diff(want) > 2 || got > ROOM {
-                        wrong.push(format!("{lang:?} pixel={pixel} {shown}: {got} px, {want} at {px}"));
-                    }
+
+        let font = slot_ui::text::label_font().unwrap();
+        for why in whys {
+            for (i, line) in why.words(false).iter().enumerate() {
+                let shown = tr(line);
+                assert!(lang == Lang::En || shown != *line, "{line:?} has no French");
+                let px = if i == 0 { 30.0 } else { 24.0 };
+                let full = slot_ui::lettering::fit(font, &shown, 4096.0, 1, px, px);
+                let want = slot_ui::lettering::width(font, &full, &full.lines[0]).ceil() as u32;
+                // The menus' face has a pad on each side.
+                let pad = if i == 0 { 2 * slot_ui::MENU_PAD } else { 0 };
+                let got = slot_ui::empty_shelf_line(i, line).w - pad;
+                println!("{lang:?} pixel={pixel} {shown}: {got} px of {ROOM}, {want} at {px}");
+                if got.abs_diff(want) > 2 || got > ROOM {
+                    wrong.push(format!("{lang:?} pixel={pixel} {shown}: {got} px, {want} at {px}"));
                 }
-                let face = slot_ui::empty_shelf_face(why.words(false));
-                assert!(face.w <= ROOM + 4 * slot_ui::MENU_PAD, "{why:?}: {} px", face.w);
             }
-            let toast = slot_ui::toast_face_text(Toast::Collection, &tr("Keep one shelf visible"));
-            println!("{lang:?} pixel={pixel} toast: {} px", toast.w);
-            assert!(toast.w <= ROOM, "{} px of toast", toast.w);
+            let face = slot_ui::empty_shelf_face(why.words(false));
+            assert!(face.w <= ROOM + 4 * slot_ui::MENU_PAD, "{why:?}: {} px", face.w);
         }
+        let toast = slot_ui::toast_face_text(Toast::Collection, &tr("Keep one shelf visible"));
+        println!("{lang:?} pixel={pixel} toast: {} px", toast.w);
+        assert!(toast.w <= ROOM, "{} px of toast", toast.w);
     }
-    slot_ui::text::set_pixel(false);
+
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

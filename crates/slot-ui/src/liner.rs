@@ -5,12 +5,6 @@ const PAPER: [u8; 3] = [0xf4, 0xf0, 0xe6];
 const INK: [u8; 3] = [120, 108, 88];
 /// How much of the ink the paper takes.
 const FAINT: f32 = 0.22;
-const TILE_W: f32 = 46.0;
-const TILE_H: f32 = 24.0;
-/// A square of the mark on the smooth liner.
-const SQUARE: f32 = 0.9;
-/// Looks taken across a pixel, each way: the smooth liner's word is tilted.
-const LOOKS: u32 = 4;
 
 /// The pixel liner's side, wider and taller than any slip, and the height its pattern repeats at.
 pub const PIXEL_SIDE: u32 = 400;
@@ -21,11 +15,6 @@ fn inked(x: f32, y: f32) -> bool {
     x >= 0.0
         && y >= 0.0
         && FLOPPY.get(y as usize).and_then(|row| row.as_bytes().get(x as usize)) == Some(&b'#')
-}
-
-/// The middle of the mark, in squares.
-fn middle() -> (f32, f32) {
-    (FLOPPY[0].len() as f32 / 2.0, FLOPPY.len() as f32 / 2.0)
 }
 
 fn paper(cover: f32) -> [u8; 4] {
@@ -51,27 +40,6 @@ pub fn pixel_liner_face() -> UndoFace {
     UndoFace { rgba, w: PIXEL_SIDE, h: PIXEL_SIDE }
 }
 
-pub fn liner_face(w: u32, h: u32) -> UndoFace {
-    let (sin, cos) = (-0.35f32).sin_cos();
-    let (mx, my) = middle();
-    let inked_at = |x: f32, y: f32| {
-        let (tx, ty) = (x.rem_euclid(TILE_W) - TILE_W / 2.0, y.rem_euclid(TILE_H) - TILE_H / 2.0);
-        let (rx, ry) = (tx * cos + ty * sin, -tx * sin + ty * cos);
-        inked(rx / SQUARE + mx, ry / SQUARE + my)
-    };
-    let look = |at: u32, i: u32| at as f32 + (i as f32 + 0.5) / LOOKS as f32;
-    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let looks = (0..LOOKS * LOOKS)
-                .filter(|i| inked_at(look(x, i % LOOKS), look(y, i / LOOKS)))
-                .count();
-            rgba.extend_from_slice(&paper(looks as f32 / (LOOKS * LOOKS) as f32));
-        }
-    }
-    UndoFace { rgba, w, h }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -91,15 +59,4 @@ mod tests {
         }
     }
 
-    /// Tilted, each mark stays whole inside its tile.
-    #[test]
-    fn the_smooth_paper_does_not_cut_the_mark() {
-        let (sin, cos) = 0.35f32.sin_cos();
-        let (mx, my) = middle();
-        let (hw, hh) = (mx * SQUARE, my * SQUARE);
-        assert!(hw * cos + hh * sin <= TILE_W / 2.0, "too wide");
-        assert!(hw * sin + hh * cos <= TILE_H / 2.0, "too tall");
-        let f = liner_face(136, 121);
-        assert!(f.rgba.chunks(4).any(|p| p[0] < PAPER[0]), "a blank paper");
-    }
 }

@@ -407,26 +407,22 @@ fn the_visibility_legends_stand_in_one_row_at_their_own_size() {
         return;
     }
     for language in [Language::French, Language::English] {
-        for pixel_ui in [false, true] {
-            for panel in [(640, 480), (720, 480), (1024, 768)] {
-                // Favorites has no shelf to hide: no START there.
-                for (shelf, count) in [("Game Boy Advance", 3), ("Game Boy", 3), ("Favorites", 3)] {
-                    let d = card();
-                    let state = SlotState {
-                        language,
-                        language_picked: true,
-                        pixel_ui,
-                        ..favorites(&[(Platform::Gb, "Catrap")])
-                    };
-                    let mut a = boot_with(d.path(), state);
-                    a.set_panel(panel);
-                    let at = format!("{language:?} pixel={pixel_ui} {panel:?} {shelf}");
-                    visibility_is_laid_out(&mut a, shelf, count, &at);
-                }
+        for panel in [(640, 480), (720, 480), (1024, 768)] {
+            // Favorites has no shelf to hide: no START there.
+            for (shelf, count) in [("Game Boy Advance", 3), ("Game Boy", 3), ("Favorites", 3)] {
+                let d = card();
+                let state = SlotState {
+                    language,
+                    language_picked: true,
+                                        ..favorites(&[(Platform::Gb, "Catrap")])
+                };
+                let mut a = boot_with(d.path(), state);
+                a.set_panel(panel);
+                let at = format!("{language:?} {panel:?} {shelf}");
+                visibility_is_laid_out(&mut a, shelf, count, &at);
             }
         }
     }
-    slot_ui::text::set_pixel(false);
 }
 
 /// A card with no game: Select held asked the empty shelf for its front cart and stopped the app.

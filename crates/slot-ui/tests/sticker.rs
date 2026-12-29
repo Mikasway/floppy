@@ -1,23 +1,9 @@
 use std::sync::{Mutex, PoisonError};
 
-use slot_ui::text::set_pixel;
-use slot_ui::{sticker_face, sticker_lines, StickerFields, UndoFace};
+use slot_ui::{sticker_lines, StickerFields};
 
 /// The style is one switch for the whole process: a test holds the lock while it draws.
 static STYLE: Mutex<()> = Mutex::new(());
-
-fn drawn(pixel: bool, f: &StickerFields) -> UndoFace {
-    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
-    set_pixel(pixel);
-    let face = sticker_face(f);
-    set_pixel(false);
-    face
-}
-
-fn ds_drawn() -> UndoFace {
-    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
-    slot_ui::ds_sticker_face(&fields())
-}
 
 fn fields() -> StickerFields<'static> {
     StickerFields {
@@ -122,87 +108,6 @@ fn every_credit_is_kept() {
     }
 }
 
-/// Every pixel the text changed, against the bare sticker.
-fn inked(pixel: bool, f: &StickerFields) -> Vec<(u32, u32)> {
-    let paper = image(include_bytes!("../../../assets/sticker.png"));
-    let face = drawn(pixel, f);
-    (0..face.w * face.h)
-        .filter(|i| {
-            let at = (*i * 4) as usize;
-            // The bare sticker's own edge is a shade off once it is loaded: that is no ink.
-            (at..at + 3).any(|k| face.rgba[k].abs_diff(paper[k]) > 40) && face.rgba[at + 3] > 0
-        })
-        .map(|i| (i % face.w, i / face.w))
-        .collect()
-}
-
-/// The columns inked on the row of the ready line and the name.
-fn under_the_panel(ink: &[(u32, u32)]) -> Vec<u32> {
-    let on_row = ink.iter().filter(|p| (130..165).contains(&p.1) && p.0 >= 199);
-    on_row.map(|p| p.0).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
-}
-
-/// The credits are owed on the sticker itself, not only in the list of its lines.
-#[test]
-fn every_line_of_the_left_column_is_drawn() {
-    for pixel in [false, true] {
-        let rows: std::collections::BTreeSet<u32> =
-            inked(pixel, &fields()).iter().filter(|p| p.0 < 192).map(|p| p.1).collect();
-        let drawn = rows.iter().filter(|y| !rows.contains(&(*y + 1))).count();
-        let owed = slot_ui::head_rows(&fields()).len() + slot_ui::MAKERS.len() + slot_ui::CREDITS.len();
-        assert_eq!(drawn, owed, "pixel {pixel}");
-    }
-}
-
-fn image(bytes: &[u8]) -> Vec<u8> {
-    let mut r = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
-    let mut px = vec![0; r.output_buffer_size()];
-    r.next_frame(&mut px).unwrap();
-    px
-}
-
-/// The white panel is x 199..649, y 12..126; the notch under it leaves the sticker's body to the
-/// credits on the left and to the name and versions on the right.
-#[test]
-fn no_text_leaves_the_sticker_or_runs_into_its_neighbour() {
-    let paper = image(include_bytes!("../../../assets/sticker.png"));
-    let alpha = |x: i32, y: i32| match (0..660).contains(&x) && (0..228).contains(&y) {
-        true => paper[((y * 660 + x) * 4 + 3) as usize],
-        false => 0,
-    };
-    let models = [
-        "", "RG28XX", "RG34XX", "RG34XX SP", "RG35XX Plus / RG35XX 2024", "RG35XX H",
-        "RG35XX Pro", "RG35XX SP", "RG40XX H", "RG40XX V", "RG CubeXX", "RG SP",
-        "RG WWWWWWWWWWWWWWWW",
-    ];
-    for pixel in [false, true] {
-        // FLOPPY is short: the widest gap of its row is the one after READY.
-        let row = under_the_panel(&inked(pixel, &StickerFields { model: "", ..fields() }));
-        let ready_end = row.windows(2).max_by_key(|w| w[1] - w[0]).unwrap()[0];
-        for model in models {
-            let ink = inked(pixel, &StickerFields {
-                battery: Some(100),
-                baseos: Some("10.10.10"),
-                version: "10.10.10",
-                model,
-                ..fields()
-            });
-            let what = format!("{model:?}, pixel {pixel}");
-            for &(x, y) in &ink {
-                for (dx, dy) in [(-4, 0), (4, 0), (0, -4), (0, 4)] {
-                    assert_eq!(alpha(x as i32 + dx, y as i32 + dy), 255, "{what}: ink at {x},{y}");
-                }
-                assert!(x < 649, "{what}: ink right of the panel at {x},{y}");
-            }
-            for x in 192..199 {
-                assert!(!ink.iter().any(|p| p.0 == x), "{what}: the credits reach the panel at {x}");
-            }
-            let next = under_the_panel(&ink).into_iter().find(|x| *x > ready_end).unwrap();
-            assert!(next - ready_end >= 8, "{what}: the name starts {} px after READY", next - ready_end);
-        }
-    }
-}
-
 #[test]
 fn the_serial_row_matches_the_encoded_hash() {
     let all = sticker_lines(&fields()).join("\n");
@@ -214,30 +119,6 @@ fn every_line_is_already_upper_case() {
     for line in sticker_lines(&fields()) {
         assert_eq!(line, line.to_uppercase(), "{line}");
     }
-}
-
-#[test]
-fn the_wordmarks_top_edge_is_antialiased_not_a_hard_step() {
-    const INK: [u8; 3] = [0xff, 0xff, 0xff];
-    let face = drawn(false, &fields());
-    let get = |x: u32, y: u32| -> [u8; 3] {
-        let i = ((y * face.w + x) * 4) as usize;
-        [face.rgba[i], face.rgba[i + 1], face.rgba[i + 2]]
-    };
-    let dark = |c: [u8; 3]| (c[0] as u32 + c[1] as u32 + c[2] as u32) < 120;
-    let edges: Vec<[u8; 3]> = (400..413)
-        .filter_map(|x| {
-            (129..142).find_map(|y| {
-                let above = get(x, y - 1);
-                let here = get(x, y);
-                (dark(above) && !dark(here)).then_some(here)
-            })
-        })
-        .collect();
-    assert!(
-        edges.iter().any(|&e| e != INK),
-        "every sampled column's top edge jumps straight from the ground to the ink: {edges:?}"
-    );
 }
 
 #[test]
@@ -255,49 +136,6 @@ fn the_baseos_version_sits_under_slots() {
     });
     let home = lines.iter().position(|l| l == "MORE CREDITS: SEE README.").unwrap();
     assert_eq!(lines[home - 2..home], ["VERSION 0.1.0", "BASEOS 1.5.2"]);
-}
-
-fn wordmark_left_edge(model: &str) -> u32 {
-    let face = drawn(false, &StickerFields { model, ..fields() });
-    let lit = |x: u32, y: u32| {
-        let i = ((y * face.w + x) * 4) as usize;
-        face.rgba[i..i + 3].iter().all(|&c| c > 200)
-    };
-    // Right of the ready line, which shares these rows.
-    (296..face.w)
-        .find(|&x| (136..164).any(|y| lit(x, y)))
-        .unwrap()
-}
-
-#[test]
-fn a_longer_model_name_reaches_further_left_from_the_same_right_edge() {
-    assert!(wordmark_left_edge("RG35XX SP") + 60 < wordmark_left_edge("RG SP"));
-}
-
-#[test]
-fn the_model_is_set_in_capitals_whatever_baseos_wrote() {
-    let upper = drawn(false, &StickerFields {
-        model: "RG35XX SP",
-        ..fields()
-    });
-    let lower = drawn(false, &StickerFields {
-        model: "rg35xx sp",
-        ..fields()
-    });
-    assert!(upper.rgba == lower.rgba);
-}
-
-#[test]
-fn a_model_baseos_gives_two_names_shows_the_first() {
-    let both = drawn(false, &StickerFields {
-        model: "RG35XX Plus / RG35XX 2024",
-        ..fields()
-    });
-    let plus = drawn(false, &StickerFields {
-        model: "RG35XX Plus",
-        ..fields()
-    });
-    assert!(both.rgba == plus.rgba);
 }
 
 #[test]
@@ -331,26 +169,6 @@ fn the_ds_label_carries_the_same_facts_as_the_sp_label() {
     }
     assert!(all.contains(slot_ui::DC));
     assert!(!all.contains("UNDERLYING OS"), "{all}");
-}
-
-#[test]
-fn the_ds_label_is_its_own_shape() {
-    let face = ds_drawn();
-    assert_eq!(
-        (face.w, face.h),
-        (slot_ui::DS_STICKER_W, slot_ui::DS_STICKER_H)
-    );
-    let alpha = |x: u32, y: u32| face.rgba[((y * face.w + x) * 4 + 3) as usize];
-    assert_eq!(alpha(0, 0), 0, "the corners are not rounded off");
-    assert_eq!(alpha(face.w / 2, face.h / 2), 255);
-}
-
-#[test]
-fn the_sp_label_is_not_the_ds_label() {
-    assert_ne!(
-        drawn(false, &fields()).w,
-        ds_drawn().w
-    );
 }
 
 /// The pixel style's own label, on both screens: nothing owed is dropped and no letter stands in
@@ -397,9 +215,9 @@ fn the_pixel_label_is_shown_at_its_own_size_and_nothing_runs_out_of_it() {
                 ..fields()
             };
             let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
-            set_pixel(true);
+
             let face = slot_ui::pixel_sticker_face(&f, w);
-            set_pixel(false);
+
             let canvas = slot_ui::Canvas { w: w as f32, h: 480.0 };
             let at = slot_ui::sticker_rect_sized(canvas, face.w, face.h);
             assert_eq!((at.2, at.3), (face.w as f32, face.h as f32), "stretched on {w}");

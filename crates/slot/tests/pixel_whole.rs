@@ -16,7 +16,6 @@ use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Cart, Core, Platform, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
 use slot_ui::{CorePart, Draw, QuickRow, TexId, MENU_PAD};
 
 static STYLE: Mutex<()> = Mutex::new(());
@@ -57,7 +56,6 @@ fn studio(platform: Platform) -> Studio {
 #[test]
 fn the_studio_draws_every_word_and_dot_whole() {
     let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
-    set_pixel(true);
     let mut bad = std::collections::BTreeSet::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
@@ -102,16 +100,14 @@ fn the_studio_draws_every_word_and_dot_whole() {
         }
     }
     set_lang(Lang::En);
-    set_pixel(false);
     assert!(bad.is_empty(), "{} not whole:\n{}", bad.len(), bad.into_iter().collect::<Vec<_>>().join("\n"));
 }
 
 /// On the shelf, the style set as `pixel`.
-fn on_the_shelf(root: &std::path::Path, pixel: bool) -> slot::app::App {
-    let state = SlotState { clock_set: true, pixel_ui: pixel, ..SlotState::default() };
+fn on_the_shelf(root: &std::path::Path) -> slot::app::App {
+    let state = SlotState { clock_set: true, ..SlotState::default() };
     write_slot_state(root, &state).unwrap();
     let (a, _clock) = app_booting_at(root, CLOCK_IS_SET);
-    assert_eq!(slot_ui::text::pixel(), pixel);
     a
 }
 
@@ -120,55 +116,12 @@ fn press(a: &mut slot::app::App, btn: Btn) {
     a.apply(Action::GbaUp(btn));
 }
 
-fn turn_the_style(a: &mut slot::app::App) {
-    a.apply(Action::QuickMenu);
-    for row in [QuickRow::General, QuickRow::PixelMode] {
-        while a.quick_menu() != Some(row) {
-            press(a, Btn::Down);
-        }
-        press(a, if row == QuickRow::PixelMode { Btn::Right } else { Btn::A });
-    }
-}
-
-/// Slot keeps running on the faces it has: half of them in the other style would not match.
-#[test]
-fn the_style_waits_for_the_restart_a_held_save_puts_off() {
-    let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
-    for (held, from) in [(true, false), (true, true), (false, false), (false, true)] {
-        let d = tmp_root_with_carts(&["Emerald"]);
-        let mut a = on_the_shelf(d.path(), from);
-        if held {
-            let saves = d.path().join("Saves");
-            let _ = std::fs::remove_dir_all(&saves);
-            std::fs::write(&saves, b"").unwrap();
-            let job = Job {
-                root: d.path().to_owned(),
-                platform: Platform::Gba,
-                core: Core::Mgba,
-                stem: "Emerald".into(),
-                sav: Some(vec![7; 32]),
-                resume: Resume::Keep,
-                verb: "test",
-            };
-            a.held_saves().write(job, &CardWrites::default());
-            assert!(!a.held_saves().is_empty(), "the card took the save");
-        }
-        turn_the_style(&mut a);
-        assert_eq!(a.relaunching(), !held);
-        assert_eq!(slot_ui::text::pixel(), from != a.relaunching(), "held {held}, from {from}");
-        let kept = slot_store::read_slot_state(d.path()).pixel_ui;
-        assert_eq!(kept, !from, "the choice is not kept for the next start");
-    }
-    set_pixel(false);
-}
-
-/// The names lie on their parts as the frontend draws them: two sockets and the seated chip.
 #[test]
 fn the_core_choice_draws_its_names_whole_on_their_parts() {
     let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
     for panel in [(640, 480), (720, 480)] {
         let d = tmp_root_with_carts(&["Emerald"]);
-        let mut a = on_the_shelf(d.path(), true);
+        let mut a = on_the_shelf(d.path());
         a.set_panel(panel);
         let part = |from: usize| (0..Core::ALL.len()).map(|i| TexId::from_raw(from + i)).collect();
         let id = TexId::from_raw;
@@ -220,7 +173,6 @@ fn the_core_choice_draws_its_names_whole_on_their_parts() {
         }
         assert!(whole(name[0]) && whole(name[1]));
     }
-    set_pixel(false);
 }
 
 struct Offers(Vec<UpdateEvent>);
@@ -253,12 +205,11 @@ fn both_updates_are_offered_at_their_own_size() {
     let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
     for panel in [(640, 480), (720, 480)] {
         let d = tmp_root_with_carts(&["Emerald"]);
-        let state = SlotState { clock_set: true, pixel_ui: true, ..SlotState::default() };
+        let state = SlotState { clock_set: true, ..SlotState::default() };
         write_slot_state(d.path(), &state).unwrap();
         std::fs::write(d.path().join("Config/wifi.conf"), b"network={}\n").unwrap();
         let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
         a.set_panel(panel);
-        assert!(slot_ui::text::pixel());
         connect(&mut a);
         let press = |a: &mut slot::app::App, btn: Btn| {
             a.apply(Action::GbaDown(btn));
@@ -313,5 +264,4 @@ fn both_updates_are_offered_at_their_own_size() {
         assert!(seen[1].0 - seen[0].1 >= 24.0, "{panel:?}: the marks touch: {seen:?}");
         assert!(seen[0].0 >= 16.0 && seen[1].1 <= panel.0 as f32 - 16.0, "{panel:?}: {seen:?}");
     }
-    set_pixel(false);
 }

@@ -59,10 +59,7 @@ pub fn update_cart_face() -> CartFace {
 }
 
 pub fn baseos_cart_face() -> CartFace {
-    if text::pixel() {
-        return crate::pixel_brand::pixel_baseos_face();
-    }
-    bitmap_face(bitmaps::baseos_cart(), CART_W, CART_H)
+    crate::pixel_brand::pixel_baseos_face()
 }
 
 /// The update logo's opaque columns, as fractions of its width: the first and one past the last.
@@ -73,8 +70,8 @@ pub fn update_cart_ink() -> [f32; 2] {
 
 /// The BaseOS cart's opaque columns, as fractions of its width: the first and one past the last.
 pub fn baseos_cart_ink() -> [f32; 2] {
-    static INK: [std::sync::OnceLock<[f32; 2]>; 2] = [const { std::sync::OnceLock::new() }; 2];
-    *INK[usize::from(text::pixel())].get_or_init(|| ink_columns(&baseos_cart_face()))
+    static INK: std::sync::OnceLock<[f32; 2]> = std::sync::OnceLock::new();
+    *INK.get_or_init(|| ink_columns(&baseos_cart_face()))
 }
 
 fn ink_columns(face: &CartFace) -> [f32; 2] {
@@ -724,17 +721,8 @@ pub fn socket_face(core: Core) -> CartFace {
     socket_face_text(core.text())
 }
 
-pub fn socket_face_text(name: &str) -> CartFace {
-    let mut face = upscale(&bitmap_face(bitmaps::socket(), SOCKET_W, SOCKET_H), FACE_K);
-    // The pixel style's name is a face of its own (`core_name`).
-    if text::pixel() {
-        return face;
-    }
-    let (band, top) = (big(37), big(4));
-    let m = socket_label::fit(name, (face.w - big(8)) as f32, band as f32, big_px(), NAME_MIN_PX);
-    let cov = socket_label::coverage(face.w, band, &m);
-    ink_rows(&mut face, top, cov, SOCKET_INK, 0.5);
-    face
+pub fn socket_face_text(_name: &str) -> CartFace {
+    upscale(&bitmap_face(bitmaps::socket(), SOCKET_W, SOCKET_H), FACE_K)
 }
 
 pub fn chip_face(core: Option<Core>) -> CartFace {
@@ -747,35 +735,21 @@ pub fn chip_face(core: Option<Core>) -> CartFace {
     }
 }
 
-pub fn chip_face_text(name: &str) -> CartFace {
-    if text::pixel() {
-        return chip_face(None);
-    }
-    let mut face = upscale(&bitmap_face(bitmaps::chip(), CHIP_W, CHIP_H), FACE_K);
-    let (band, top) = (big(34), big(4));
-    let m = socket_label::fit(name, (face.w - big(6)) as f32, band as f32, big_px(), NAME_MIN_PX);
-    let cov = socket_label::coverage(face.w, band, &m);
-    ink_rows(&mut face, top, cov, CHIP_INK, 1.0);
-    padded(&face, big(TURN_PAD))
+pub fn chip_face_text(_name: &str) -> CartFace {
+    chip_face(None)
 }
 
-pub fn gb_socket_face(core: Core) -> CartFace {
+pub fn gb_socket_face(_core: Core) -> CartFace {
     let mut face = CartFace {
         rgba: vec![0; (GB_CHIP_W * GB_CHIP_H * 4) as usize],
         w: GB_CHIP_W,
         h: GB_CHIP_H,
     };
-    if !text::pixel() {
-        ink_turned(&mut face, gb_marking(core.text()), SOCKET_INK, 0.5);
-    }
     face
 }
 
-pub fn gb_chip_face(core: Option<Core>) -> CartFace {
-    let mut face = bitmap_face(bitmaps::gb_chip(), GB_CHIP_W, GB_CHIP_H);
-    if let Some(core) = core.filter(|_| !text::pixel()) {
-        ink_turned(&mut face, gb_marking(core.text()), CHIP_INK, 1.0);
-    }
+pub fn gb_chip_face(_core: Option<Core>) -> CartFace {
+    let face = bitmap_face(bitmaps::gb_chip(), GB_CHIP_W, GB_CHIP_H);
     padded(&face, TURN_PAD)
 }
 

@@ -89,61 +89,59 @@ fn code_is_exact(f: &UndoFace, modules: &[Vec<bool>]) {
 fn the_ticket_reads_and_scans_in_both_styles() {
     let modules = modules();
     let mut wrong = Vec::new();
-    for pixel in [true, false] {
-        text::set_pixel(pixel);
-        // The pixel font has no grey; a drawn letter only on its edges.
-        let most = if pixel { 0.0 } else { 1.0 };
-        for (host, ip) in [
-            (Some("RG35XXPLUS.LOCAL:2003"), "192.168.100.200:2003"),
-            (
-                Some("ANBERNIC-RG35XXPLUS.LOCAL:2003"),
-                "192.168.100.200:2003",
-            ),
-            (Some("RG35XXPLUS.LOCAL"), "192.168.1.42"),
-            (Some("FLOPPY.LOCAL"), "192.168.1.42"),
-            (None, "192.168.1.42"),
-        ] {
-            let f = receipt_face(
-                &modules,
-                &ReceiptText {
-                    host: host.map(str::to_string),
-                    ip: ip.to_string(),
-                    pin: "4821".to_string(),
-                },
-            );
-            let (ink, smudge) = ink_and_smudge(&f, 250..362);
-            if ink == 0 || smudge as f32 > most * ink as f32 {
-                wrong.push(format!("pixel {pixel}, {ip}: {ink} ink, {smudge} smudged"));
-            }
-            for (x, y) in (0..10)
-                .chain(216..226)
-                .flat_map(|x| (8..417).map(move |y| (x, y)))
-            {
-                let paper = light(&f, 113, 20) * 0.7;
-                assert!(
-                    light(&f, x, y) > paper,
-                    "{host:?}: ink in the margin at {x},{y}"
-                );
-            }
-            // Under the instruction, the address and the PIN stand at least sixteen pixels tall in the pixel font.
-            if pixel {
-                let short = line_heights(&f, 205..364)
-                    .iter()
-                    .skip(1)
-                    .filter(|h| **h < 16)
-                    .count();
-                if short > 0 {
-                    wrong.push(format!("{host:?}, {ip}: {short} small lines"));
-                }
-            }
-            if std::panic::catch_unwind(|| code_is_exact(&f, &modules)).is_err() {
-                wrong.push(format!("pixel {pixel}, {ip}: the code"));
-            }
-        }
-        let (ink, smudge) = ink_and_smudge(&receipt_blank(&["NO WI-FI"]), 10..362);
+    let pixel = true;
+    // The pixel font has no grey; a drawn letter only on its edges.
+    let most = if pixel { 0.0 } else { 1.0 };
+    for (host, ip) in [
+        (Some("RG35XXPLUS.LOCAL:2003"), "192.168.100.200:2003"),
+        (
+            Some("ANBERNIC-RG35XXPLUS.LOCAL:2003"),
+            "192.168.100.200:2003",
+        ),
+        (Some("RG35XXPLUS.LOCAL"), "192.168.1.42"),
+        (Some("FLOPPY.LOCAL"), "192.168.1.42"),
+        (None, "192.168.1.42"),
+    ] {
+        let f = receipt_face(
+            &modules,
+            &ReceiptText {
+                host: host.map(str::to_string),
+                ip: ip.to_string(),
+                pin: "4821".to_string(),
+            },
+        );
+        let (ink, smudge) = ink_and_smudge(&f, 250..362);
         if ink == 0 || smudge as f32 > most * ink as f32 {
-            wrong.push(format!("pixel {pixel}, blank: {ink} ink, {smudge} smudged"));
+            wrong.push(format!("pixel {pixel}, {ip}: {ink} ink, {smudge} smudged"));
         }
+        for (x, y) in (0..10)
+            .chain(216..226)
+            .flat_map(|x| (8..417).map(move |y| (x, y)))
+        {
+            let paper = light(&f, 113, 20) * 0.7;
+            assert!(
+                light(&f, x, y) > paper,
+                "{host:?}: ink in the margin at {x},{y}"
+            );
+        }
+        // Under the instruction, the address and the PIN stand at least sixteen pixels tall in the pixel font.
+        if pixel {
+            let short = line_heights(&f, 205..364)
+                .iter()
+                .skip(1)
+                .filter(|h| **h < 16)
+                .count();
+            if short > 0 {
+                wrong.push(format!("{host:?}, {ip}: {short} small lines"));
+            }
+        }
+        if std::panic::catch_unwind(|| code_is_exact(&f, &modules)).is_err() {
+            wrong.push(format!("pixel {pixel}, {ip}: the code"));
+        }
+    }
+    let (ink, smudge) = ink_and_smudge(&receipt_blank(&["NO WI-FI"]), 10..362);
+    if ink == 0 || smudge as f32 > most * ink as f32 {
+        wrong.push(format!("pixel {pixel}, blank: {ink} ink, {smudge} smudged"));
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

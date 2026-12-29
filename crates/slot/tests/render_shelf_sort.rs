@@ -16,7 +16,7 @@ use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, ShelfSort, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     cart_face, footer_ink, hud_word, quick_label_cuts, quick_label_face, quick_legend_faces,
     quick_name_pointer_face, quick_pointer_face, quick_value_face, reason_face, title_line_face,
@@ -58,7 +58,7 @@ fn dress(a: &mut App, r: &mut Raster, (w, h): (u32, u32), pixel: bool) {
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match pixel {
-        true => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        true => (slot_ui::slot_back(), slot_ui::slot_front()),
         false => (slot_ui::slot_back(), slot_ui::slot_front()),
     };
     let [back, front] = [back, front].map(|p| r.tex(OUT_W, p.len() as u32 / 4 / OUT_W, p.to_vec()));
@@ -192,7 +192,6 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let state = SlotState {
         clock_set: true,
         show_titles: true,
-        pixel_ui: pixel,
         language: if lang == Lang::Fr { Language::French } else { Language::English },
         language_picked: true,
         ..SlotState::default()
@@ -201,7 +200,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
     a.set_two_panels(panel.0 == 1024);
     a.set_panel(panel);
-    set_pixel(pixel);
+
     set_lang(lang);
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
@@ -284,7 +283,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
         let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
         a.set_two_panels(panel.0 == 1024);
         a.set_panel(panel);
-        set_pixel(pixel);
+
         set_lang(lang);
         dress(&mut a, &mut r, size, pixel);
         for (stem, name) in games {
@@ -309,9 +308,8 @@ fn the_row_and_the_shelf_are_drawn_on_each_value() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            for pixel in [false, true] {
-                check(lang, pixel, panel);
-            }
+            let pixel = true;
+            check(lang, pixel, panel);
         }
     }
 }

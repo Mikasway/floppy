@@ -311,10 +311,7 @@ pub fn draw_album_chrome(
             alpha: 1.0,
         });
     }
-    // The normal style's message goes across the screen, the pixel one keeps to its frame.
-    if chrome.message.is_none() || crate::text::pixel() {
-        draw_corners(canvas, gauge, bolt, clock, out);
-    }
+    draw_corners(canvas, gauge, bolt, clock, out);
 
     let top = canvas.h - PLATE_H;
     out.push(plate(canvas, top));
@@ -324,10 +321,7 @@ pub fn draw_album_chrome(
     let Some((n, index)) = chrome.dots else {
         return;
     };
-    let gap = match crate::text::pixel() {
-        true => PIXEL_DOT_GAP,
-        false => NORMAL_DOT_GAP,
-    };
+    let gap = PIXEL_DOT_GAP;
     // Past what fits, the row slides under the one on screen.
     let shown = n.min(DOTS_MAX);
     let first = index.saturating_sub(shown / 2).min(n - shown);

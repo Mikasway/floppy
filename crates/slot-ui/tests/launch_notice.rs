@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard};
 use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::Blocker;
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{
     launch_notice_box, launch_notice_face, launch_notice_ink_width, launch_notice_lines,
     launch_notice_rect, CartFace, Hud, LaunchNotice, ALARM_BAND_H, NOTICE_HOLD_MS, NOTICE_W,
@@ -18,7 +18,7 @@ fn mode(lang: Lang, pixel: bool) -> MutexGuard<'static, ()> {
     let guard = MODE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::remove_var("SLOT_LANG");
     set_lang(lang);
-    set_pixel(pixel);
+
     guard
 }
 
@@ -137,13 +137,9 @@ fn the_notice_is_drawn_in_french_too() {
 }
 
 #[test]
-fn every_line_stays_inside_the_band_in_both_styles_and_both_languages() {
-    for (lang, pixel) in [
-        (Lang::Fr, false),
-        (Lang::Fr, true),
-        (Lang::En, false),
-        (Lang::En, true),
-    ] {
+fn every_line_stays_inside_the_band_in_both_languages() {
+    for lang in [Lang::Fr, Lang::En] {
+        let pixel = true;
         let _mode = mode(lang, pixel);
         let found = samples().into_iter().map(|b| LaunchNotice::of(&b).unwrap());
         let patch = "Une traduction au nom bien trop long pour tenir sur la ligne v1.02b (Rev A).bps";
@@ -191,18 +187,17 @@ fn a_game_the_card_cannot_save_says_what_to_do() {
 
 #[test]
 fn a_long_name_is_cut_before_its_extension_and_the_words_stay_whole() {
-    for pixel in [false, true] {
-        let _mode = mode(Lang::Fr, pixel);
-        let long = "Final Fantasy VII - International Edition (France) (Disc 1) (Rev 1) (Track 02).bin";
-        let [title, named, advice] = launch_notice_lines(&LaunchNotice::of(&[cue(long)]).unwrap());
-        assert_eq!(title, "IL MANQUE UN FICHIER");
-        assert!(named.starts_with("FINAL FANTASY VII"), "{named}");
-        // The end of the name says which disc and which track: it is what stays.
-        assert!(named.ends_with("...(TRACK 02).BIN"), "{named}");
-        assert_eq!(advice, "À METTRE DANS GAMES/PS1/");
-        let short = launch_notice_lines(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
-        assert_eq!(short[1], "RAYMAN (TRACK 2).BIN");
-    }
+    let pixel = true;
+    let _mode = mode(Lang::Fr, pixel);
+    let long = "Final Fantasy VII - International Edition (France) (Disc 1) (Rev 1) (Track 02).bin";
+    let [title, named, advice] = launch_notice_lines(&LaunchNotice::of(&[cue(long)]).unwrap());
+    assert_eq!(title, "IL MANQUE UN FICHIER");
+    assert!(named.starts_with("FINAL FANTASY VII"), "{named}");
+    // The end of the name says which disc and which track: it is what stays.
+    assert!(named.ends_with("...(TRACK 02).BIN"), "{named}");
+    assert_eq!(advice, "À METTRE DANS GAMES/PS1/");
+    let short = launch_notice_lines(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
+    assert_eq!(short[1], "RAYMAN (TRACK 2).BIN");
 }
 
 #[test]
@@ -236,16 +231,14 @@ fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
         assert_eq!(x + w / 2.0, canvas.w / 2.0, "off centre");
         // The ink, not the face, is what sits in the middle of the band: as far from its top
         // as from its bottom, in both styles.
-        for pixel in [false, true] {
-            set_pixel(pixel);
-            let face = launch_notice_face(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
-            let lit = |row: u32| (0..face.w).any(|x| face.rgba[((row * face.w + x) * 4 + 3) as usize] > 0x80);
-            let rows: Vec<u32> = (0..face.h).filter(|row| lit(*row)).collect();
-            let above = y + rows[0] as f32 - band_top;
-            let below = band_top + ALARM_BAND_H - (y + *rows.last().unwrap() as f32 + 1.0);
-            assert!((above - below).abs() <= 1.0, "pixel {pixel}: {above} above, {below} below");
-        }
-        set_pixel(false);
+
+        let face = launch_notice_face(&LaunchNotice::of(&[cue("Rayman (Track 2).bin")]).unwrap());
+        let lit = |row: u32| (0..face.w).any(|x| face.rgba[((row * face.w + x) * 4 + 3) as usize] > 0x80);
+        let rows: Vec<u32> = (0..face.h).filter(|row| lit(*row)).collect();
+        let above = y + rows[0] as f32 - band_top;
+        let below = band_top + ALARM_BAND_H - (y + *rows.last().unwrap() as f32 + 1.0);
+        assert!((above - below).abs() <= 1.0, "pixel {pixel}: {above} above, {below} below");
+
         assert!(x >= 0.0 && x + w <= canvas.w);
         assert!(y >= band_top && y + h <= band_top + ALARM_BAND_H, "out of its band");
 
@@ -263,15 +256,14 @@ fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
 
 #[test]
 fn a_name_of_any_length_is_drawn_at_once() {
-    for pixel in [false, true] {
-        let _mode = mode(Lang::Fr, pixel);
-        let began = std::time::Instant::now();
-        for huge in ["a ".repeat(100_000) + ".bin", "x.".to_string() + &"y".repeat(200_000), "\u{2003}".repeat(50_000)] {
-            let notice = LaunchNotice::of(&[cue(&huge)]).unwrap();
-            let width = launch_notice_ink_width(&notice);
-            assert!(width <= NOTICE_W as f32 - 16.0, "{width} px");
-            assert_eq!((launch_notice_face(&notice).w, launch_notice_face(&notice).h), launch_notice_box());
-        }
-        assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
+    let pixel = true;
+    let _mode = mode(Lang::Fr, pixel);
+    let began = std::time::Instant::now();
+    for huge in ["a ".repeat(100_000) + ".bin", "x.".to_string() + &"y".repeat(200_000), "\u{2003}".repeat(50_000)] {
+        let notice = LaunchNotice::of(&[cue(&huge)]).unwrap();
+        let width = launch_notice_ink_width(&notice);
+        assert!(width <= NOTICE_W as f32 - 16.0, "{width} px");
+        assert_eq!((launch_notice_face(&notice).w, launch_notice_face(&notice).h), launch_notice_box());
     }
+    assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
 }

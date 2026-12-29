@@ -2,7 +2,7 @@ use slot_gfx::{Canvas, Draw, TexId};
 use slot_store::{civil_from_days, days_from_civil, days_in_month, parse_stamp, Zone};
 
 use crate::plate::UndoFace;
-use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD, MENU_PX};
+use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD};
 use crate::quick_menu::{
     draw_menu_ground, legend_y, quick_value_face, row_ink, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
     QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, QUICK_VISIBLE, TYPE_DROP,
@@ -455,24 +455,7 @@ impl ClockPicker {
 
     fn caret(&self) -> Option<(u32, u32)> {
         let part = self.part()?;
-        let font = text::label_font()?;
-        if text::pixel() {
-            return self.pixel_caret(part);
-        }
-        let layout = text::fit(font, "0", f32::INFINITY, 1, MENU_PX, MENU_PX);
-        let width = |s: &str| text::line_width(font, &s.to_uppercase(), layout.px, layout.tracking);
-        let mut before = String::new();
-        for (p, s) in self.pieces(self.row()) {
-            if p == Some(part) {
-                let x = match before.is_empty() {
-                    true => 0.0,
-                    false => width(&before) + layout.tracking,
-                };
-                return Some((MENU_PAD + x.round() as u32, width(&s).round() as u32));
-            }
-            before.push_str(&s);
-        }
-        None
+        self.pixel_caret(part)
     }
 
     /// [`Self::caret`] under a value in pixel mode's lettering, at the size the value's face has.

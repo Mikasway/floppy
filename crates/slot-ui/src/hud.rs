@@ -3,7 +3,6 @@ use slot_store::{BLUE_LIGHT_MAX, BRIGHTNESS_MAX, DIM_MAX, VOLUME_MAX};
 
 use crate::icon::icon_box;
 use crate::message_frame::{draw_message_frame, FRAME_BORDER, FRAME_SIDE, TOP_FRAME_H, TOP_FRAME_Y};
-use crate::text::pixel;
 use crate::toast::{alarm_rect, toast_band, toast_ink_width, toast_lines, toast_rect_lines};
 use crate::{readable, Badge, Icon, Toast};
 
@@ -372,12 +371,8 @@ impl Hud {
     /// The plate a screen lays over its own top, under the HUD: as the HUD's plate comes and goes
     /// over it, the two together stay as dark as [`PLATE`]. The pixel style's HUD has a frame
     /// and no plate across the screen: nothing to make up for.
-    pub fn plate_under(&self, now: Millis) -> [f32; 4] {
-        if pixel() || readable::opaque() {
-            return plate_colour();
-        }
-        let shown = self.alpha(now).max(self.toast_alpha(now));
-        faded(PLATE, (1.0 - shown) / (1.0 - PLATE[3] * shown))
+    pub fn plate_under(&self, _now: Millis) -> [f32; 4] {
+        plate_colour()
     }
 
     /// Whether `draws` has the message being said.
@@ -388,39 +383,16 @@ impl Hud {
 
     /// The message being said, alone.
     pub fn draw_message(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
-        let alpha = self.toast_alpha(now);
-        if alpha > 0.0 && !pixel() {
-            let h = toast_band(self.said_lines);
-            out.push(Draw::Rect { x: 0.0, y: 0.0, w: canvas.w, h, colour: faded(plate_colour(), alpha) });
-        }
         self.draw_toast(canvas, now, out);
     }
 
     pub fn draw(&self, canvas: Canvas, now: Millis, out: &mut Vec<Draw>) {
         let alpha = self.alpha(now);
         let toast = self.toast_alpha(now);
-        if pixel() {
-            if toast > 0.0 {
-                self.draw_toast(canvas, now, out);
-            } else if alpha > 0.0 {
-                self.draw_cubes(canvas, alpha, out);
-            }
-        } else if alpha > 0.0 || toast > 0.0 {
-            out.push(Draw::Rect {
-                x: 0.0,
-                y: 0.0,
-                w: canvas.w,
-                h: match toast > 0.0 {
-                    true => toast_band(self.said_lines),
-                    false => PLATE_H,
-                },
-                colour: faded(plate_colour(), alpha.max(toast)),
-            });
-            if toast > 0.0 {
-                self.draw_toast(canvas, now, out);
-            } else {
-                self.draw_bar(canvas, alpha, out);
-            }
+        if toast > 0.0 {
+            self.draw_toast(canvas, now, out);
+        } else if alpha > 0.0 {
+            self.draw_cubes(canvas, alpha, out);
         }
         let link = self
             .link
@@ -449,16 +421,7 @@ impl Hud {
             return;
         };
         let (x, y, w, h) = crate::launch_notice_rect(canvas);
-        match pixel() {
-            true => draw_message_frame(band_frame(canvas, w), None, alpha, out),
-            false => out.push(Draw::Rect {
-                x: 0.0,
-                y: (canvas.h - ALARM_BAND_H) / 2.0,
-                w: canvas.w,
-                h: ALARM_BAND_H,
-                colour: faded(opaque(NOTICE_BAND), alpha),
-            }),
-        }
+        draw_message_frame(band_frame(canvas, w), None, alpha, out);
         out.push(Draw::Tex {
             x,
             y,
@@ -469,34 +432,6 @@ impl Hud {
         });
     }
 
-    fn draw_bar(&self, canvas: Canvas, alpha: f32, out: &mut Vec<Draw>) {
-        let x = canvas.centred(BAR_W);
-        if let Some(tex) = self.icon() {
-            let (w, h) = icon_box(HUD_ICON_PX);
-            out.push(Draw::Tex {
-                x: x - ICON_GAP - w as f32,
-                y: (PLATE_H - h as f32) / 2.0,
-                w: w as f32,
-                h: h as f32,
-                tex,
-                alpha,
-            });
-        }
-        out.push(Draw::Rect {
-            x,
-            y: BAR_Y,
-            w: BAR_W,
-            h: BAR_H,
-            colour: faded(TRACK, alpha),
-        });
-        out.push(Draw::Rect {
-            x,
-            y: BAR_Y,
-            w: BAR_W * self.fraction(),
-            h: BAR_H,
-            colour: faded(FILL, alpha),
-        });
-    }
 
     fn draw_cubes(&self, canvas: Canvas, alpha: f32, out: &mut Vec<Draw>) {
         let (icon_w, icon_h) = icon_box(HUD_ICON_PX);
@@ -555,16 +490,7 @@ impl Hud {
         let alarm = self.alarm_toast.unwrap_or(Toast::CardUnwritable);
         let (x, y, w, h) = alarm_rect(canvas, alarm, self.alarm_file);
         let colour = if self.reduced_motion { ALARM_BRIGHT } else { pulse(age) };
-        match pixel() {
-            true => draw_message_frame(band_frame(canvas, w), Some(solid(colour)), 1.0, out),
-            false => out.push(Draw::Rect {
-                x: 0.0,
-                y: (canvas.h - ALARM_BAND_H) / 2.0,
-                w: canvas.w,
-                h: ALARM_BAND_H,
-                colour: opaque(colour),
-            }),
-        }
+        draw_message_frame(band_frame(canvas, w), Some(solid(colour)), 1.0, out);
         let Some(tex) = self.toasts.get(alarm.index()).copied() else {
             return;
         };
@@ -594,13 +520,11 @@ impl Hud {
             return;
         };
         let (x, mut y, w, h) = toast_rect_lines(canvas, said, self.said_lines);
-        if pixel() {
-            let frame_w = self.said_w + 2.0 * FRAME_SIDE;
-            let frame_h = toast_band(self.said_lines) + FRAME_BORDER;
-            let rect = (canvas.centred(frame_w), TOP_FRAME_Y, frame_w, frame_h);
-            draw_message_frame(rect, None, alpha, out);
-            y += TOAST_DROP;
-        }
+        let frame_w = self.said_w + 2.0 * FRAME_SIDE;
+        let frame_h = toast_band(self.said_lines) + FRAME_BORDER;
+        let rect = (canvas.centred(frame_w), TOP_FRAME_Y, frame_w, frame_h);
+        draw_message_frame(rect, None, alpha, out);
+        y += TOAST_DROP;
         out.push(Draw::Tex {
             x,
             y,

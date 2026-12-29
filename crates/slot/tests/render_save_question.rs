@@ -15,7 +15,7 @@ use slot_gfx::{Draw, OUT_H, OUT_W};
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Appearance, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::text::set_pixel;
+
 use slot_ui::{save_question_faces, toast_face, Toast, UndoFace};
 
 const LONG: &str = "Console du salon de Mimi";
@@ -128,8 +128,8 @@ fn dress(a: &mut App, raster: &mut Raster, w: u32, pixel: bool, light: bool) {
     a.set_wallpaper(ground);
     a.set_ground_width(w);
     let (back, front) = match (pixel, light) {
-        (true, false) => (slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
-        (true, true) => (slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()),
+        (true, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
+        (true, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
         (false, false) => (slot_ui::slot_back(), slot_ui::slot_front()),
         (false, true) => (slot_ui::slot_back_light(), slot_ui::slot_front_light()),
     };
@@ -150,10 +150,10 @@ fn check(case: &Case, lang: Lang, pixel: bool, light: bool, clock_12h: bool, w: 
     );
     let d = tmp_root_with_carts(&[]);
     let appearance = if light { Appearance::Light } else { Appearance::Dark };
-    let state = SlotState { pixel_ui: pixel, appearance, clock_24h: !clock_12h, ..SlotState::default() };
+    let state = SlotState { appearance, clock_24h: !clock_12h, ..SlotState::default() };
     std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
     let mut a = asked(d.path(), case, state);
-    set_pixel(pixel);
+
     set_lang(lang);
     let mut raster = Raster::new();
     dress(&mut a, &mut raster, w, pixel, light);
@@ -219,9 +219,9 @@ fn check_refused(lang: Lang, pixel: bool, light: bool, w: u32) {
     let d = tmp_root_with_carts(&[]);
     std::env::set_var("SLOT_LANG", if lang == Lang::Fr { "fr" } else { "en" });
     let appearance = if light { Appearance::Light } else { Appearance::Dark };
-    let state = SlotState { pixel_ui: pixel, appearance, ..SlotState::default() };
+    let state = SlotState { appearance, ..SlotState::default() };
     let mut a = asked(d.path(), &CASES[0], state);
-    set_pixel(pixel);
+
     set_lang(lang);
     let mut raster = Raster::new();
     dress(&mut a, &mut raster, w, pixel, light);
@@ -272,18 +272,8 @@ fn check_all(lang: Lang, pixel: bool) {
 
 // Apart, so that the pictures can be made side by side, each in its own process.
 #[test]
-fn the_question_is_whole_in_french() {
-    check_all(Lang::Fr, false);
-}
-
-#[test]
 fn the_question_is_whole_in_french_pixels() {
     check_all(Lang::Fr, true);
-}
-
-#[test]
-fn the_question_is_whole_in_english() {
-    check_all(Lang::En, false);
 }
 
 #[test]
