@@ -469,6 +469,7 @@ impl Blending {
         match core {
             Core::Mgba | Core::Gpsp | Core::Gambatte => &Blending::ALL,
             Core::Pcsx
+            | Core::Nodosumi
             | Core::Snes9x
             | Core::Snes9x2005
             | Core::Fceumm

@@ -35,7 +35,7 @@ pub(super) enum Said {
 
 /// Read from one end to the other by the checks: nothing in it is left to ask.
 pub(super) fn is_sheet(path: &Path) -> bool {
-    matches!(ext(path).as_str(), "cue" | "m3u" | "port")
+    matches!(ext(path).as_str(), "cue" | "gdi" | "m3u" | "port")
 }
 
 impl Asked<'_> {

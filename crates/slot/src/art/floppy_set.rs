@@ -95,6 +95,7 @@ pub fn system(platform: Platform) -> Option<&'static str> {
         Platform::Gg => "GG",
         Platform::NeoGeo => "NEOGEO",
         Platform::Ps1 => "PS1",
+        Platform::Dc => "DC",
         Platform::Psp => "PSP",
         #[cfg(feature = "nds")]
         Platform::Nds => "NDS",

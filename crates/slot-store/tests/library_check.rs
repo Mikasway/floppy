@@ -289,6 +289,19 @@ fn a_chd_is_read_at_its_header() {
 }
 
 #[test]
+fn nodosumi_asks_for_the_dreamcasts_bios() {
+    let card = card();
+    let root = card.path();
+    let game = put(root, "Games/DC/Game.chd", &chd(5, 124));
+    assert_eq!(
+        check_game(root, &game, Platform::Dc, Core::Nodosumi),
+        vec![Blocker::Bios { any_of: &["boot.bin"], folder: "BIOS/dc/".into() }]
+    );
+    put(root, "BIOS/dc/boot.bin", b"bios");
+    assert_eq!(check_game(root, &game, Platform::Dc, Core::Nodosumi), vec![]);
+}
+
+#[test]
 fn geolith_asks_for_one_of_its_two_bios() {
     let card = card();
     let root = card.path();
@@ -561,4 +574,70 @@ fn a_hostile_sheet_costs_nothing_and_blames_nothing_it_cannot_name() {
     put(root, "Games/PS1/Disc.cue", b"FILE \"gone.bin\" BINARY\n");
     let again = put(root, "Games/PS1/Again.m3u", b"Disc.cue\nDisc.cue\ndisc.CUE\n");
     assert_eq!(check_game(root, &again, Platform::Ps1, Core::Pcsx).len(), 1);
+}
+
+fn dreamcast_card() -> tempfile::TempDir {
+    let card = card();
+    put(card.path(), "BIOS/dc/boot.bin", b"bios");
+    card
+}
+
+const GDI: &[u8] = b"3\r\n1 0 4 2352 track01.bin 0\r\n2 756 0 2352 \"track 02.raw\" 0\r\n3 45000 4 2352 'track03.bin' 0\r\n";
+
+#[test]
+fn a_gdi_is_asked_for_every_track_before_the_game_starts() {
+    let card = dreamcast_card();
+    let root = card.path();
+    let game = put(root, "Games/DC/Game/Game.gdi", GDI);
+    put(root, "Games/DC/Game/track01.bin", b"data");
+    put(root, "Games/DC/Game/track03.bin", b"data");
+    let missing = vec![Blocker::CueFile {
+        cue: "Game.gdi".into(),
+        file: "track 02.raw".into(),
+        track: Some(2),
+        folder: "Games/DC/Game/".into(),
+    }];
+    assert_eq!(check_game(root, &game, Platform::Dc, Core::Nodosumi), missing);
+    assert_eq!(launch_blockers(root, &game, Platform::Dc, Core::Nodosumi), missing);
+    let list = put(root, "Games/DC/List.m3u", b"Game/Game.gdi\n");
+    assert_eq!(launch_blockers(root, &list, Platform::Dc, Core::Nodosumi), missing);
+    put(root, "Games/DC/Game/track 02.raw", b"audio");
+    assert_eq!(launch_blockers(root, &game, Platform::Dc, Core::Nodosumi), vec![]);
+}
+
+#[test]
+fn a_dreamcast_image_that_is_cut_short_does_not_reach_the_core() {
+    let card = dreamcast_card();
+    let root = card.path();
+    let mut whole = vec![0u8; 64];
+    whole.extend(0x8000_0006u32.to_le_bytes());
+    whole.extend(32u32.to_le_bytes());
+    let game = put(root, "Games/DC/Whole.cdi", &whole);
+    assert_eq!(launch_blockers(root, &game, Platform::Dc, Core::Nodosumi), vec![]);
+    for (name, bytes) in [
+        ("Cut.cdi", &whole[..60]),
+        ("Empty.gdi", b"".as_slice()),
+        ("Short.gdi", b"3\n1 0 4 2352 track01.bin 0\n"),
+        ("Words.gdi", b"three\n"),
+    ] {
+        let game = put(root, &format!("Games/DC/{name}"), bytes);
+        assert_eq!(
+            launch_blockers(root, &game, Platform::Dc, Core::Nodosumi),
+            vec![Blocker::Unreadable { file: name.into(), folder: "Games/DC/".into() }],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_dreamcast_cue_is_not_saved_by_an_image_of_its_name() {
+    let card = dreamcast_card();
+    let root = card.path();
+    let text = b"FILE \"one.bin\" BINARY\n  TRACK 01 MODE1/2352\n";
+    put(root, "Games/DC/Game.bin", b"data");
+    let game = put(root, "Games/DC/Game.cue", text);
+    assert_eq!(launch_blockers(root, &game, Platform::Dc, Core::Nodosumi).len(), 1);
+    put(root, "Games/PS1/Game.bin", b"data");
+    let game = put(root, "Games/PS1/Game.cue", text);
+    assert_eq!(launch_blockers(root, &game, Platform::Ps1, Core::Pcsx), vec![]);
 }

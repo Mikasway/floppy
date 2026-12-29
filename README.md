@@ -245,6 +245,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | **Master System** | `SMS` | Genesis Plus GX | cartouche Master System ou Mark III |
 | **Game Gear** | `GG` | Genesis Plus GX | cartouche Game Gear |
 | **PlayStation** | `PS1` | PCSX ReARMed | disque avec sa vraie sérigraphie |
+| **Dreamcast** | `DC` | Nodosumi | disque avec sa vraie sérigraphie |
 | **PSP** | `PSP` | PPSSPP v1.20.4 compilé par Floppy (GPU), cœur PPSSPP en secours | UMD |
 | **Neo Geo AES / MVS** | `NEOGEO` | FinalBurn Neo (.zip), Geolith (.neo) | cartouche et façade Neo Geo |
 | **Nintendo DS** (build RG DS+) | `NDS` | DSperate par défaut (`slot_ds.so`), melonDS au choix par jeu | carte DS |
@@ -264,6 +265,9 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
   `.so` d'un des deux cœurs manque sur la carte, Floppy ouvre le jeu sur l'autre.
 - **PlayStation** : changement de disque (`.m3u`, menu en jeu > Plus > Disque), sticks analogiques
   (manette DualShock), L2/R2, avance rapide (SELECT + R2).
+- **Dreamcast** (pas encore dans une release : absente de la 3.0.4) : jeux en `.gdi`, `.chd`, `.cdi`, `.cue`
+  ou `.m3u` dans `Games/DC/`. Place ton BIOS `boot.bin` dans `BIOS/dc/` : Floppy ne le fournit pas.
+  Stick gauche = stick de la manette, L2/R2 = gâchettes. Pas de cheats ni de retour arrière.
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
   reste, pour garder sa sauvegarde de reprise.
@@ -284,7 +288,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 | Console | Image |
 |---|---|
 | NES, Famicom, SNES, Mega Drive, Master System, Game Gear | la vraie étiquette, découpée dans une photo de la cartouche de la bonne région |
-| PlayStation | la vraie sérigraphie du disque (sinon la jaquette) |
+| PlayStation, Dreamcast | la vraie sérigraphie du disque (sinon la jaquette) |
 | PSP | la photo du vrai UMD (sinon l'écran titre) |
 
 *Remplacer les images*, juste en dessous, refait tout, images existantes comprises. Pour un seul jeu,
@@ -315,14 +319,14 @@ partie en link.
 | **SELECT + A / B** | filtre d'image précédent / suivant |
 | **SELECT + Y** | plein écran ⇄ format d'origine |
 | **SELECT + R1 / L1** | sauvegarder / charger un état (PSP comprise) |
-| **SELECT + R2** | avance rapide (PS1) ; sur PSP, **R2** maintenu |
+| **SELECT + R2** | avance rapide (PS1, Dreamcast) ; sur PSP, **R2** maintenu |
 | **Menu en jeu** | écran, filtres, disque (PS1), retour arrière, Cheats, Statut… |
 | **MENU** (PSP) | menu de PPSSPP ; *Quitter* ramène à Floppy |
 
 **Choisir l'émulateur d'un jeu** : sur l'étagère, **START** sur une cartouche ouvre le sélecteur de
 cœur. **◄►** *Changer* passe d'un cœur à l'autre, **A** *Choisir* garde celui affiché pour ce jeu
 (il est retenu dans `selected_core.txt`), **B** *Annuler* referme sans rien changer. Là où il
-n'y a qu'un cœur (PlayStation, PSP, Mega Drive, Master System, Game Gear, et Neo Geo, dont le cœur
+n'y a qu'un cœur (PlayStation, Dreamcast, PSP, Mega Drive, Master System, Game Gear, et Neo Geo, dont le cœur
 dépend du format du fichier), il ne se change pas.
 
 ## Traduire Floppy
@@ -380,6 +384,7 @@ Floppy réunit le travail de beaucoup de monde :
   [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX) (Eke-Eke, Charles MacDonald ;
   compilé pour le H700, licence non commerciale),
   [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed),
+  [Nodosumi](https://github.com/cloudwithax/nodosumi) v1.4.0 (Dreamcast, issu de Redream),
   [PPSSPP](https://github.com/hrydgard/ppsspp) v1.20.4 (compilé pour le H700, avec les correctifs de
   `cores/ppsspp` : le cœur libretro et le PPSSPP autonome).
 - Images : la [LaunchBox Games Database](https://gamesdb.launchbox-app.com) (photos de cartouches,

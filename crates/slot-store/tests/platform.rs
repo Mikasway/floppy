@@ -6,7 +6,7 @@ fn every_platform_has_a_directory() {
     let names: Vec<&str> = Platform::ALL.iter().map(|p| p.dir_name()).collect();
     assert_eq!(
         names,
-        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "PSP", "NEOGEO", "PORTS"]
+        vec!["GBA", "GBAV", "GBC", "GB", "GG", "NES", "SMS", "SNES", "MD", "PS1", "DC", "PSP", "NEOGEO", "PORTS"]
     );
 }
 
@@ -26,6 +26,7 @@ fn every_platform_is_a_shelf_of_its_own() {
             Platform::Snes,
             Platform::Md,
             Platform::Ps1,
+            Platform::Dc,
             Platform::Psp,
             Platform::NeoGeo,
             Platform::Port,
@@ -37,6 +38,24 @@ fn every_platform_is_a_shelf_of_its_own() {
             "{p:?} is named twice in the ring, so two shelves would hold one platform"
         );
     }
+}
+
+#[test]
+fn a_dreamcast_game_is_shown_once_and_plays_on_nodosumi() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("Games/DC");
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["A (Disc 1).chd", "A (Disc 2).chd", "b.gdi", "track01.bin", "track02.raw", "c.cdi", "d.zip"] {
+        std::fs::write(folder.join(name), b"x").unwrap();
+    }
+    std::fs::write(folder.join("A.m3u"), "A (Disc 1).chd\nA (Disc 2).chd\n").unwrap();
+    let mut shown: Vec<String> = slot_store::scan(root.path()).unwrap().into_iter().map(|cart| {
+        assert_eq!(cart.platform, Platform::Dc);
+        assert_eq!(cart.core(root.path(), slot_store::Core::Mgba), slot_store::Core::Nodosumi);
+        cart.stem
+    }).collect();
+    shown.sort();
+    assert_eq!(shown, ["A", "b", "c"]);
 }
 
 #[test]
@@ -90,6 +109,7 @@ fn nds_is_a_platform_with_its_own_folder() {
             Platform::Snes,
             Platform::Md,
             Platform::Ps1,
+            Platform::Dc,
             Platform::Psp,
             Platform::NeoGeo,
             Platform::Port,

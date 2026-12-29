@@ -147,6 +147,7 @@ pub mod update;
 pub mod update_trial;
 pub mod video_mode;
 mod game_screen;
+pub mod dreamcast;
 pub mod gpu_picture;
 #[cfg(target_os = "linux")]
 pub mod hardware_screen;

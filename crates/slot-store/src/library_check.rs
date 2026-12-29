@@ -180,8 +180,10 @@ pub(crate) fn check_on(
     let mut found = Found::default();
     bios(card, root, rom, platform, core, &mut found);
     match ext(rom).as_str() {
-        "cue" => cue(card, root, rom, scope, &mut found),
-        "m3u" => m3u(card, root, rom, scope, &mut found),
+        "cue" => cue(card, root, rom, platform, scope, &mut found),
+        "gdi" => gdi(card, root, rom, &mut found),
+        "cdi" => cdi(card, root, rom, &mut found),
+        "m3u" => m3u(card, root, rom, platform, scope, &mut found),
         "chd" => chd(card, root, rom, &mut found),
         "port" => port(card, root, rom, &mut found),
         _ => {}
@@ -231,6 +233,7 @@ fn folder_of(root: &Path, dir: &Path) -> String {
 ///   a set that reads as a Neo Geo one is asked for it: the core plays other boards too.
 /// - FCEUmm and Nestopia, Famicom Disk System: disksys.rom in the system directory
 ///   (docs.libretro.com/library/fceumm and /nestopia).
+/// - Nodosumi: boot.bin in `<system>/dc/` (the core's .info, firmware0, not optional).
 ///
 /// Every other BIOS Floppy knows is optional (the PlayStation's, the Game Boys', the DS's).
 ///
@@ -377,7 +380,7 @@ fn names_in(directory: &[u8], entries: u64) -> Option<Vec<String>> {
     Some(names)
 }
 
-/// The text of a sheet (.cue, .m3u), its first [`MAX_SHEET_BYTES`]. None, and told, when it is
+/// The text of a sheet (.cue, .gdi, .m3u), its first [`MAX_SHEET_BYTES`]. None, and told, when it is
 /// not a plain file that reads.
 fn sheet(card: &dyn Card, root: &Path, path: &Path, found: &mut Found) -> Option<String> {
     let read = found.read(card, root, path, |file| {
@@ -454,7 +457,17 @@ pub(crate) fn image_beside(card: &dyn Card, sheet_path: &Path) -> bool {
         .any(|ext| card.look(&sheet_path.with_extension(ext)) == Seen::There)
 }
 
-fn cue(card: &dyn Card, root: &Path, sheet_path: &Path, scope: Scope, found: &mut Found) {
+fn cue(
+    card: &dyn Card,
+    root: &Path,
+    sheet_path: &Path,
+    platform: Platform,
+    scope: Scope,
+    found: &mut Found,
+) {
+    // Nodosumi reads every file of the sheet as it opens it, and tries no other.
+    let whole = platform == Platform::Dc;
+    let image_beside = |card, path| !whole && image_beside(card, path);
     let Some(text) = sheet(card, root, sheet_path, found) else {
         return;
     };
@@ -476,7 +489,7 @@ fn cue(card: &dyn Card, root: &Path, sheet_path: &Path, scope: Scope, found: &mu
     }
     // To start, a disc needs its first file, the data; and a core that does not find it
     // tries the image of the sheet's own name.
-    if scope == Scope::Start {
+    if scope == Scope::Start && !whole {
         if image_beside(card, sheet_path) {
             return;
         }
@@ -519,6 +532,75 @@ fn cue(card: &dyn Card, root: &Path, sheet_path: &Path, scope: Scope, found: &mu
     }
 }
 
+/// A line of a .gdi: `number lba type sector-size "file" offset`. The track and its file.
+fn gdi_track(line: &str) -> Option<(u32, &str)> {
+    let mut rest = line.trim();
+    let mut numbers = [0u32; 4];
+    for number in &mut numbers {
+        let (word, after) = rest.split_once([' ', '\t'])?;
+        *number = word.parse().ok()?;
+        rest = after.trim_start();
+    }
+    let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''));
+    let (file, offset) = match quote {
+        Some(quote) => rest[1..].split_once(quote)?,
+        None => rest.split_once([' ', '\t'])?,
+    };
+    offset.trim().parse::<u32>().ok()?;
+    Some((numbers[0], file))
+}
+
+/// Nodosumi stops the whole program on a track it does not find, so every one is asked for even
+/// to start.
+fn gdi(card: &dyn Card, root: &Path, sheet_path: &Path, found: &mut Found) {
+    let Some(text) = sheet(card, root, sheet_path, found) else {
+        return;
+    };
+    let dir = sheet_path.parent().unwrap_or(root);
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    let count = lines.next().and_then(|line| line.parse::<usize>().ok());
+    // The game itself is on the third track.
+    let tracks = count
+        .filter(|count| (3..=MAX_CUE_FILES).contains(count))
+        .and_then(|count| {
+            let tracks: Option<Vec<_>> = lines.take(count).map(gdi_track).collect();
+            tracks.filter(|tracks| tracks.len() == count)
+        })
+        .filter(|tracks| tracks.iter().zip(1..).all(|((track, _), at)| *track == at));
+    let Some(tracks) = tracks else {
+        return found.blockers.push(unreadable(root, sheet_path));
+    };
+    for (track, file) in tracks {
+        if inside(file).is_some_and(|rel| found.there(card, root, &dir.join(rel))) {
+            continue;
+        }
+        found.blockers.push(Blocker::CueFile {
+            cue: name_of(sheet_path),
+            file: bare(file).to_string(),
+            track: Some(track),
+            folder: folder_of(root, dir),
+        });
+    }
+}
+
+/// A .cdi ends on its version and on where its header is. Nodosumi takes a file without them, a
+/// copy cut short for one, for a bare program and writes it all over its memory.
+fn cdi(card: &dyn Card, root: &Path, path: &Path, found: &mut Found) {
+    let reads = found.read(card, root, path, |file| {
+        let len = file.seek(SeekFrom::End(0))?;
+        if len < 8 {
+            return Ok(false);
+        }
+        let end = bytes_at(file, len - 8, 8)?;
+        let word = |at: usize| u32::from_le_bytes([end[at], end[at + 1], end[at + 2], end[at + 3]]);
+        let header = u64::from(word(4));
+        Ok((0x8000_0004..=0x8000_0006).contains(&word(0)) && header > 0 && header < len)
+    });
+    if reads != Some(true) {
+        found.blockers.push(unreadable(root, path));
+    }
+}
+
 fn port(card: &dyn Card, root: &Path, file: &Path, found: &mut Found) {
     let Some(game) = found.read(card, root, file, |file| crate::port::named(file)).flatten() else {
         return found.blockers.push(unreadable(root, file));
@@ -533,7 +615,14 @@ fn port(card: &dyn Card, root: &Path, file: &Path, found: &mut Found) {
     }));
 }
 
-fn m3u(card: &dyn Card, root: &Path, list: &Path, scope: Scope, found: &mut Found) {
+fn m3u(
+    card: &dyn Card,
+    root: &Path,
+    list: &Path,
+    platform: Platform,
+    scope: Scope,
+    found: &mut Found,
+) {
     let Some(text) = sheet(card, root, list, found) else {
         return;
     };
@@ -579,7 +668,9 @@ fn m3u(card: &dyn Card, root: &Path, list: &Path, scope: Scope, found: &mut Foun
             continue;
         }
         match ext(&disc).as_str() {
-            "cue" => cue(card, root, &disc, scope, found),
+            "cue" => cue(card, root, &disc, platform, scope, found),
+            "gdi" => gdi(card, root, &disc, found),
+            "cdi" => cdi(card, root, &disc, found),
             "chd" => chd(card, root, &disc, found),
             _ => {}
         }

@@ -43,6 +43,7 @@ fn core_byte(core: Core) -> u8 {
         Core::Gambatte => 3,
         // No link play on a home console: 0 is no core a friend can match.
         Core::Pcsx
+        | Core::Nodosumi
         | Core::Snes9x
         | Core::Snes9x2005
         | Core::Fceumm
@@ -68,6 +69,7 @@ fn platform_byte(platform: Platform) -> u8 {
         Platform::Gbc => 2,
         Platform::Gba | Platform::Gbav => 3,
         Platform::Ps1
+        | Platform::Dc
         | Platform::Snes
         | Platform::Nes
         | Platform::Psp

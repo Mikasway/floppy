@@ -152,6 +152,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Master System",
             "Game Gear",
             "PlayStation",
+            "Dreamcast",
             "PSP",
             "Neo Geo",
             "This game's screen"
@@ -274,6 +275,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::ScreenSms,
             QuickRow::ScreenGg,
             QuickRow::ScreenPs1,
+            QuickRow::ScreenDc,
             QuickRow::ScreenPsp,
             QuickRow::ScreenNeoGeo,
             QuickRow::ScreenThisGame,

@@ -79,6 +79,11 @@ cp -R "$ROOT/card/System/." "$TREE/System/"
 cp "$ROOT/licenses/"*.txt "$TREE/System/licenses/"
 python3 "$ROOT/tools/build-geolith.py" --work "$OUT/unpack/geolith" \
 	--output "$TREE/System/geolith_libretro.so"
+# The Dreamcast's core, as its authors built it for the H700 (GPL-3.0, licenses/nodosumi-GPL-3.0.txt).
+NODOSUMI="https://github.com/cloudwithax/nodosumi/releases/download/v1.4.0/nodosumi-1.4.0-h700.zip"
+curl -fsSL -o "$OUT/unpack/nodosumi.zip" "$NODOSUMI"
+echo "b6bfdeaffaa1ff276f1e2bbd7e557dfc70910567dea4ee8828f8afd05afd7bf2  $OUT/unpack/nodosumi.zip" | sha256sum -c -
+unzip -qo "$OUT/unpack/nodosumi.zip" nodosumi_libretro.so -d "$TREE/System"
 # Floppy's own PPSSPPSDL and its assets, over the base's.
 mkdir -p "$TREE/System/PPSSPP"
 rm -rf "$TREE/System/PPSSPP/assets-1.20.4"
@@ -104,12 +109,12 @@ aarch64-linux-gnu-strip --strip-debug -o "$TREE/System/slot" \
 git diff 8fbc6084ece5bc9b4b18a0fb6ef423df21606f49..HEAD -- . ':(exclude)card/System/*-labels.txt' \
 	> "$TREE/System/licenses/floppy-vs-slot-v1.16.0.patch"
 
-# Every core comes from BASE except geolith (built above). Until a release holds it, put
+# Every core comes from BASE except geolith and nodosumi (above). Until a release holds it, put
 # nestopia_libretro.so in BASE's System/ by hand: the libretro buildbot's
 # https://buildbot.libretro.com/nightly/linux/aarch64/latest/nestopia_libretro.so.zip, unzipped.
 for need in slot launch_frontend.sh mgba_libretro.so gpsp_libretro.so gambatte_libretro.so \
 	fceumm_libretro.so nestopia_libretro.so snes9x2005_plus_libretro.so snes9x_libretro.so pcsx_rearmed_libretro.so \
-	genesis_plus_gx_libretro.so geolith_libretro.so psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
+	genesis_plus_gx_libretro.so geolith_libretro.so nodosumi_libretro.so dc-disc-labels.txt psp-umd-labels.txt md-cart-labels.txt sms-cart-labels.txt \
 	gg-cart-labels.txt famicom-cart-labels.txt dev/dropbearmulti dev/ssh.sh \
 	PPSSPP/PPSSPPSDL PPSSPP/assets-1.20.4/ui_images/buttons.svg; do
 	[ -f "$TREE/System/$need" ] || { echo "missing System/$need" >&2; exit 1; }

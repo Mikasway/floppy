@@ -9,7 +9,7 @@ use slot_ui::{
     GbShell, Seats, CARD_SEATS,
 };
 
-const CONSOLES: [Platform; 9] = [
+const CONSOLES: [Platform; 10] = [
     Platform::Nes,
     Platform::Snes,
     Platform::Md,
@@ -17,6 +17,7 @@ const CONSOLES: [Platform; 9] = [
     Platform::Gg,
     Platform::NeoGeo,
     Platform::Ps1,
+    Platform::Dc,
     Platform::Psp,
     Platform::Gba,
 ];

@@ -81,6 +81,8 @@ const NDS_BOARD_PNG: &[u8] = include_bytes!("../../../assets/nds_board.png");
 #[cfg(feature = "nds")]
 const NDS_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/nds_interior.png");
 const NEOGEO_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/neogeo_interior.png");
+const DC_BOARD_PNG: &[u8] = include_bytes!("../../../assets/dc_board.png");
+const DC_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/dc_interior.png");
 const PS1_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/ps1_interior.png");
 const PSP_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/psp_interior.png");
 const NES_INTERIOR_PNG: &[u8] = include_bytes!("../../../assets/nes_interior.png");
@@ -241,6 +243,12 @@ pub fn board() -> &'static [u8] {
     load(BOARD_PNG, BOARD_W, BOARD_H, &P)
 }
 
+/// The Dreamcast's mainboard, from `assets/dc_board.png` (`tools/boards/make_boards.py`).
+pub fn dc_board() -> &'static [u8] {
+    static P: OnceLock<Vec<u8>> = OnceLock::new();
+    load(DC_BOARD_PNG, BOARD_W, BOARD_H, &P)
+}
+
 /// The PlayStation's mainboard, from `assets/ps1_board.png` (`tools/boards/make_boards.py`).
 pub fn ps1_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
@@ -317,7 +325,7 @@ pub fn nds_board() -> &'static [u8] {
 /// and the PSP's open housing, a home or Game Gear cart's back shell in neutral grey (the cart's
 /// colour is blended in). From `assets/*_interior.png` (`tools/boards/make_boards.py`).
 pub fn console_interior(platform: Platform) -> Option<&'static [u8]> {
-    static P: [OnceLock<Vec<u8>>; 9] = [const { OnceLock::new() }; 9];
+    static P: [OnceLock<Vec<u8>>; 10] = [const { OnceLock::new() }; 10];
     let (i, png) = match platform {
         Platform::Ps1 => (0, PS1_INTERIOR_PNG),
         Platform::Psp => (1, PSP_INTERIOR_PNG),
@@ -327,6 +335,7 @@ pub fn console_interior(platform: Platform) -> Option<&'static [u8]> {
         Platform::Sms => (5, SMS_INTERIOR_PNG),
         Platform::Gg => (6, GG_INTERIOR_PNG),
         Platform::NeoGeo => (7, NEOGEO_INTERIOR_PNG),
+        Platform::Dc => (9, DC_INTERIOR_PNG),
         #[cfg(feature = "nds")]
         Platform::Nds => (8, NDS_INTERIOR_PNG),
         _ => return None,

@@ -29,8 +29,9 @@ fn on_a_core() -> impl Iterator<Item = Platform> {
 }
 
 /// What the launch check asks of a card beside the games: a BIOS, and a port's own files.
-const BESIDE: [&str; 8] = [
+const BESIDE: [&str; 9] = [
     "BIOS/aes.zip",
+    "BIOS/dc/boot.bin",
     "System/external/port.sh",
     "System/PPSSPP/lib/libSDL2-2.0.so.0",
     "Games/PORTS/blobbyvolley2/blobby.aarch64",
@@ -58,7 +59,9 @@ fn add_game(root: &Path, platform: Platform, stem: &str) {
         Platform::Port => b"blobbyvolley2\n".to_vec(),
         _ => vec![0; 0x8000],
     };
-    std::fs::write(dir.join(format!("{stem}.{ext}")), rom).unwrap();
+    let game = dir.join(format!("{stem}.{ext}"));
+    std::fs::write(&game, rom).unwrap();
+    common::ready_dreamcast(root, &game);
 }
 
 struct Play {

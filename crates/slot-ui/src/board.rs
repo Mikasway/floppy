@@ -163,6 +163,7 @@ const DS_ROM: (u32, u32, u32, u32) = (100, 36, 160, 48);
 fn board_bitmap(platform: Platform) -> &'static [u8] {
     match platform {
         Platform::Ps1 => bitmaps::ps1_board(),
+        Platform::Dc => bitmaps::dc_board(),
         Platform::Psp => bitmaps::psp_board(),
         Platform::Nes => bitmaps::nes_board(),
         Platform::Snes => bitmaps::snes_board(),
@@ -582,7 +583,7 @@ pub fn console_seats(platform: Platform) -> Option<Seats> {
         // The Neo Geo's in the place of the medium chip and the small square one: its big custom.
         Platform::NeoGeo => (82.0, 82.0, 118.0, 1.39),
         // A disc's console keeps the one socket where the GBA board's two meet, as before.
-        Platform::Ps1 | Platform::Psp => (203.25, 203.25, 92.8, 1.0),
+        Platform::Ps1 | Platform::Dc | Platform::Psp => (203.25, 203.25, 92.8, 1.0),
         _ => return None,
     };
     Some(shrunk(seats_on(x0, x1, y, size), k))
