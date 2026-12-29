@@ -1121,6 +1121,7 @@ impl Frontend {
         let reset = faces.reset.into_iter().map(&mut up).collect();
         let delete = faces.delete.into_iter().map(&mut up).collect();
         let kid = faces.kid.into_iter().map(&mut up).collect();
+        let mystery = faces.mystery.map(|f| f.into_iter().map(&mut up).collect());
         let delete_shot = faces.delete_shot.into_iter().map(&mut up).collect();
         let delete_collection = faces.delete_collection.into_iter().map(&mut up).collect();
         let labels = faces
@@ -1188,6 +1189,7 @@ impl Frontend {
         }
         app.set_reset_faces(reset);
         app.set_kid_faces(kid);
+        app.set_mystery_faces(mystery);
         app.set_delete_faces(delete);
         app.set_delete_shot_faces(delete_shot);
         app.set_delete_collection_faces(delete_collection);
@@ -1857,6 +1859,7 @@ struct UiFaces {
     repair: Vec<UndoFace>,
     reset: Vec<UndoFace>,
     kid: Vec<UndoFace>,
+    mystery: [Vec<UndoFace>; 2],
     delete: Vec<UndoFace>,
     delete_shot: Vec<UndoFace>,
     delete_collection: Vec<UndoFace>,
@@ -1964,6 +1967,7 @@ impl UiFaces {
                 delete_legends,
             ),
             kid: crate::kid_prompt::kid_prompt_faces(),
+            mystery: crate::app::mystery::mystery_faces(),
             delete_shot: prompt_faces(
                 vec![
                     slot_ui::message_title_face("Delete this screenshot?"),
