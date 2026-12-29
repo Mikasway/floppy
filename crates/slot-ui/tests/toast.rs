@@ -525,7 +525,7 @@ fn a_long_toast_wraps_onto_two_even_lines_at_full_size() {
     let short = ink_bands(&toast_face(Toast::StateSaved));
     let f = toast_face_text(
         Toast::Collection,
-        "Removed from A Very Long Collection of Games I Never Finished",
+        "Removed from A Very Long Collection of Games",
     );
     let bands = ink_bands(&f);
     assert_eq!(bands.len(), 2, "{bands:?}");
@@ -583,7 +583,7 @@ fn a_two_line_toast_deepens_the_band_to_hold_it() {
     h.set_toasts((0..Toast::all().len()).map(TexId::from_raw).collect());
     h.toast_saying(
         Toast::Collection,
-        "Removed from A Very Long Collection of Games I Never Finished",
+        "Removed from A Very Long Collection of Games",
         0,
     );
     let mut out = Vec::new();
