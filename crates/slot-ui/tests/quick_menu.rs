@@ -462,6 +462,7 @@ fn the_values_read_as_the_menu_prints_them() {
             "Plum",
             "This game",
             "This console",
+            "No Music",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

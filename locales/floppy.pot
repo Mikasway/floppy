@@ -63,6 +63,12 @@ msgstr ""
 msgid "Button Sounds"
 msgstr ""
 
+msgid "Shelf Music"
+msgstr ""
+
+msgid "No Music"
+msgstr ""
+
 msgid "Silent Start"
 msgstr ""
 
@@ -1964,12 +1970,76 @@ msgstr ""
 msgid "Details"
 msgstr ""
 
+msgid "A file name is misspelled"
+msgstr ""
+
+msgid "The file is there. This can be repaired"
+msgstr ""
+
+msgid "1 line to repair"
+msgstr ""
+
+msgid "Repair this file?"
+msgstr ""
+
+msgid "Choose"
+msgstr ""
+
+msgid "Change nothing"
+msgstr ""
+
+msgid "Original kept in Backups/repair"
+msgstr ""
+
+msgid "File repaired"
+msgstr ""
+
+msgid "Nothing was changed"
+msgstr ""
+
+msgid "The file is not the same any more"
+msgstr ""
+
+msgid "The original could not be copied"
+msgstr ""
+
+msgid "The card refused the repair"
+msgstr ""
+
+msgid "Before"
+msgstr ""
+
+msgid "After"
+msgstr ""
+
+msgid "joined accents"
+msgstr ""
+
+msgid "split accents"
+msgstr ""
+
 #. template
 msgid "{n} games checked"
 msgstr ""
 
 #. template
 msgid "{n} problems"
+msgstr ""
+
+#. template
+msgid "{n} lines to repair"
+msgstr ""
+
+#. template
+msgid "Line {n}"
+msgstr ""
+
+#. template
+msgid "capital {}"
+msgstr ""
+
+#. template
+msgid "small {}"
 msgstr ""
 
 #. template

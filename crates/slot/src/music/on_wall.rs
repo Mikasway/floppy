@@ -2,8 +2,10 @@
 
 use slot_gfx::{Draw, TexId};
 use slot_input::{Action, Btn};
+use slot_store::SOUND_MAX;
 
 use super::deck::{Heard, Order};
+use super::stream::End;
 use super::{Music, View};
 use crate::app::{App, Phase};
 
@@ -40,8 +42,12 @@ impl App {
         self.shows_music() && self.music.view() == View::Player && self.music.bad().is_none()
     }
 
-    /// Never beside a game or in its place, nor once slot goes: those have the sound, and the card.
     fn music_may_play(&self) -> bool {
+        self.sound_is_free() && !self.kid_one_shelf()
+    }
+
+    /// Never beside a game or in its place, nor once slot goes: those have the sound, and the card.
+    fn sound_is_free(&self) -> bool {
         let calm = matches!(
             self.phase(),
             Phase::Shelf
@@ -53,17 +59,28 @@ impl App {
                 | Phase::NetworkPage { .. }
                 | Phase::RommPair
         );
-        calm && !self.shutting_down() && !self.relaunching() && !self.server_open() && !self.kid_one_shelf()
+        calm && !self.shutting_down() && !self.relaunching() && !self.server_open()
     }
 
     /// The track that must be in the ring now.
     pub fn music_order(&self) -> Option<Order> {
-        self.music.order().filter(|_| self.music_may_play())
+        let shelf = || self.music.shelf_order().filter(|_| self.sound_is_free());
+        self.music.order().filter(|_| self.music_may_play()).or_else(shelf)
+    }
+
+    /// The console's volume, and under it that of the shelf's music while it is what plays.
+    pub fn music_volume(&self) -> u8 {
+        let volume = self.output_volume();
+        match self.music.shelf_order() {
+            Some(_) => (u16::from(volume) * u16::from(self.shelf_music())).div_ceil(u16::from(SOUND_MAX)) as u8,
+            None => volume,
+        }
     }
 
     pub fn music_heard(&mut self, heard: Heard) {
         let now = self.now();
-        let card_in = self.card_is_in();
+        // Asked of the card itself: only when a file fails, not at each frame.
+        let card_in = heard.end != Some(End::Bad) || self.card_is_in();
         self.music.heard(heard, now, card_in);
     }
 
@@ -73,7 +90,13 @@ impl App {
         }
         let (now, seen) = (self.now(), self.shows_music());
         self.music.tick(now, dt, seen);
-        if std::mem::take(&mut self.music.cut) {
+        let on = self.shelf_music() > 0;
+        let calm = on && self.sound_is_free();
+        // On its own shelf the player is there for that.
+        let free = calm && !self.on_music() && self.output_volume() > 0;
+        self.music.tick_shelf(now, on, calm, free);
+        // Said to who looks at the tapes, not at each start of the shelf's music.
+        if seen && std::mem::take(&mut self.music.cut) {
             self.say_collection(slot_ui::i18n::tr("Too many tracks, some left out").into_owned());
         }
     }

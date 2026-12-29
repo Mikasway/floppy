@@ -19,9 +19,9 @@ mod bios_requirements;
 pub use bios_requirements::{bios_inventory, BiosRequirement};
 
 /// A .cue or an .m3u is a few lines: anything past this is not read.
-const MAX_SHEET_BYTES: u64 = 256 * 1024;
+pub(crate) const MAX_SHEET_BYTES: u64 = 256 * 1024;
 /// A disc has at most 99 tracks; a playlist, a handful of discs.
-const MAX_CUE_FILES: usize = 99;
+pub(crate) const MAX_CUE_FILES: usize = 99;
 const MAX_M3U_DISCS: usize = 32;
 /// No more is reported for one game: past this, the card needs more than a notice.
 const MAX_BLOCKERS: usize = 100;
@@ -406,7 +406,7 @@ pub(crate) fn unreadable(root: &Path, file: &Path) -> Blocker {
 
 /// A name written in the sheet, as a path under the sheet's folder: None when it is absolute,
 /// climbs out with "..", or was garbled by the sheet's encoding.
-fn inside(written: &str) -> Option<PathBuf> {
+pub(crate) fn inside(written: &str) -> Option<PathBuf> {
     if written.is_empty() || written.contains('\u{fffd}') || written.len() > MAX_PATH_BYTES {
         return None;
     }
@@ -427,12 +427,12 @@ fn inside(written: &str) -> Option<PathBuf> {
 }
 
 /// The last name of what the sheet wrote, whatever folder it wrote before it.
-fn bare(written: &str) -> &str {
+pub(crate) fn bare(written: &str) -> &str {
     written.rsplit(['/', '\\']).next().unwrap_or(written)
 }
 
 /// `FILE "name" TYPE` or `FILE name TYPE`: the name.
-fn cue_file(line: &str) -> Option<&str> {
+pub(crate) fn cue_file(line: &str) -> Option<&str> {
     let rest = line.get(..4).filter(|k| k.eq_ignore_ascii_case("FILE"))?;
     let rest = line[rest.len()..].strip_prefix([' ', '\t'])?.trim();
     if let Some(quoted) = rest.strip_prefix('"') {
@@ -442,6 +442,13 @@ fn cue_file(line: &str) -> Option<&str> {
         Some((name, _type)) => Some(name.trim()),
         None => Some(rest),
     }
+}
+
+/// The disc a line of an .m3u names, a comment and an empty line none.
+pub(crate) fn m3u_disc(line: &str) -> Option<&str> {
+    // RetroArch's `file|label` names a disc with a label after the bar.
+    let disc = line.split('|').next().unwrap_or(line).trim();
+    (!line.starts_with('#') && !disc.is_empty()).then_some(disc)
 }
 
 fn cue_track(line: &str) -> Option<u32> {
@@ -630,10 +637,7 @@ fn m3u(
     let mut discs: Vec<&str> = text
         .split(['\n', '\r'])
         .map(|line| line.trim_start_matches('\u{feff}').trim())
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        // RetroArch's `file|label` names a disc with a label after the bar.
-        .map(|line| line.split('|').next().unwrap_or(line).trim())
-        .filter(|line| !line.is_empty())
+        .filter_map(m3u_disc)
         .take(MAX_M3U_DISCS + 1)
         .collect();
     found.cut |= discs.len() > MAX_M3U_DISCS;

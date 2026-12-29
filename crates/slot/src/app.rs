@@ -3379,6 +3379,7 @@ impl App {
             QuickRow::MenuColors => Some(QuickValue::colors(self.state.menu_colors)),
             QuickRow::CartSounds => Some(sound_value(self.state.cart_sounds)),
             QuickRow::ButtonSounds => Some(sound_value(self.state.button_sounds)),
+            QuickRow::ShelfMusic => Some(self.shelf_music_value()),
             QuickRow::SilentStart => Some(QuickValue::flag(self.state.silent_start)),
             QuickRow::YearReview => Some(QuickValue::flag(self.habits.review.enabled())),
             QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
@@ -8261,7 +8262,7 @@ impl App {
         }
     }
 
-    /// Reads the card apart, without a question: nothing is written.
+    /// Reads the card apart, without a question: nothing is written here.
     fn open_check(&mut self) {
         let Some(root) = self.root.clone() else {
             return self.refuse();
@@ -8278,8 +8279,9 @@ impl App {
             Action::GbaDown(Btn::Down) => self.check.step(Step::Down),
             Action::GbaDown(Btn::L1) => self.check.step(Step::PageUp),
             Action::GbaDown(Btn::R1) => self.check.step(Step::PageDown),
-            Action::GbaDown(Btn::A) => self.check.open(),
-            Action::GbaDown(Btn::B) | Action::QuickMenu => self.check.back(),
+            Action::GbaDown(Btn::A) => self.check.open(self.root.as_deref()),
+            // After a repair, the list is made again.
+            Action::GbaDown(Btn::B) | Action::QuickMenu if self.check.back() => self.open_check(),
             _ => {}
         }
     }
@@ -8790,6 +8792,7 @@ impl App {
             | QuickRow::MenuColors
             | QuickRow::CartSounds
             | QuickRow::ButtonSounds
+            | QuickRow::ShelfMusic
             | QuickRow::SilentStart
             | QuickRow::BatteryDisplay
             | QuickRow::Language
@@ -9262,6 +9265,7 @@ impl App {
             | QuickRow::MenuColors
             | QuickRow::CartSounds
             | QuickRow::ButtonSounds
+            | QuickRow::ShelfMusic
             | QuickRow::SilentStart
             | QuickRow::Accessibility
             | QuickRow::Ambience
@@ -11355,7 +11359,7 @@ impl App {
             Phase::QuickMenu { row: QuickRow::CheckGames } if self.check.page().is_some() => {
                 let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
                 self.check.draw(self.canvas(), pointer, self.menu_ground(), out);
-                if !self.two_panels && self.check.page() == Some(crate::check_games::Page::List) {
+                if !self.two_panels && self.check.page().is_some_and(|p| p.lists()) {
                     slot_ui::draw_corners(
                         self.canvas(),
                         self.gauge(),
@@ -12077,7 +12081,7 @@ impl App {
         if row == QuickRow::CheckGames && self.check.page().is_some() {
             if let Some([back, details]) = self.check.legends(self.light()) {
                 self.draw_side_legend(back, false, y, out);
-                if self.check.page() == Some(crate::check_games::Page::List) {
+                if !self.check.legend_words()[1].is_empty() {
                     self.draw_side_legend(details, true, y, out);
                 }
             }
