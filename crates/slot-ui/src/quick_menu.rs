@@ -1412,6 +1412,12 @@ pub enum QuickValue {
     Crt,
     Lcd1x,
     Lcd1xPsp,
+    OldTvLow,
+    OldTvMedium,
+    OldTvHigh,
+    ClearPixelsLow,
+    ClearPixelsMedium,
+    ClearPixelsHigh,
     French,
     English,
     Snes9x2005,
@@ -1437,7 +1443,7 @@ pub enum QuickValue {
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 86] = [
+    pub const ALL: [QuickValue; 92] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1502,6 +1508,12 @@ impl QuickValue {
         QuickValue::Crt,
         QuickValue::Lcd1x,
         QuickValue::Lcd1xPsp,
+        QuickValue::OldTvLow,
+        QuickValue::OldTvMedium,
+        QuickValue::OldTvHigh,
+        QuickValue::ClearPixelsLow,
+        QuickValue::ClearPixelsMedium,
+        QuickValue::ClearPixelsHigh,
         QuickValue::French,
         QuickValue::English,
         QuickValue::Snes9x2005,
@@ -1579,6 +1591,12 @@ impl QuickValue {
             QuickValue::Crt => "CRT",
             QuickValue::Lcd1x => "LCD 1x",
             QuickValue::Lcd1xPsp => "LCD PSP",
+            QuickValue::OldTvLow => "Old TV 1",
+            QuickValue::OldTvMedium => "Old TV 2",
+            QuickValue::OldTvHigh => "Old TV 3",
+            QuickValue::ClearPixelsLow => "Clear pixels 1",
+            QuickValue::ClearPixelsMedium => "Clear pixels 2",
+            QuickValue::ClearPixelsHigh => "Clear pixels 3",
             QuickValue::French => "Français",
             QuickValue::English => "English",
             QuickValue::Snes9x2005 => "Snes9x 2005",
