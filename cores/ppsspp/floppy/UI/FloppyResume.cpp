@@ -4,9 +4,12 @@
 
 #include "Common/File/DirListing.h"
 #include "Common/File/FileUtil.h"
+#include "Common/Serialize/Serializer.h"
 #include "Core/ELF/ParamSFO.h"
 #include "Core/System.h"
 #include "UI/FloppyResume.h"
+
+bool g_floppyStateRefused = false;
 
 bool FloppyResumeStateEnabled() {
 	static const bool enabled = [] {
@@ -45,4 +48,10 @@ bool FloppyResumeStateUsable(const Path &state) {
 		}
 	}
 	return true;
+}
+
+// Reading the title compares the file's size with the one its header gives.
+bool FloppyResumeStateWritten(const Path &state) {
+	std::string title;
+	return CChunkFileReader::GetFileTitle(state, &title) == CChunkFileReader::ERROR_NONE;
 }

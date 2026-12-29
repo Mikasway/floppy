@@ -2,10 +2,12 @@
 //! the shelf's in a list). Drawn once into a texture by the frontend, again when the name, the
 //! type (pixel mode) or the language changes.
 
+use crate::cart::CartFace;
 use crate::draw::{Canvas, Draw, TexId};
-use crate::icon::{gold_ink, CHECK_SHADE};
+use crate::icon::{gold_ink, heart_face, CHECK_SHADE};
 use crate::lettering::{self, Size};
 use crate::plate::UndoFace;
+use crate::shelf::HEART_INK;
 use crate::text;
 
 /// The frame hangs from the top of the screen: what shows of it, from the top edge down. It has
@@ -15,6 +17,11 @@ pub const HEADER_H: u32 = 40;
 pub(crate) const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
 /// From the frame's outer edge to the name.
 const HEADER_PAD: u32 = 33;
+/// The heart before the name of the favorites, each of its pixels on this many, and its room.
+const HEART_SCALE: u32 = 2;
+const HEART_GAP: u32 = 6;
+/// The letters sit this far under the middle of the ground: the heart goes with them.
+const HEART_DOWN: u32 = 2;
 /// The label font's capitals are 0.714 of its size: 31 px sets them 22 px tall (24 would push
 /// an accent off the top edge), 17 px 12 tall, as the pixel style's smallest.
 /// The pixel style's letters, the titles', largest first: capitals 20, 16, else 12 px tall.
@@ -42,6 +49,15 @@ mod look {
 /// The header: the frame and the name (upper case, as given: already in the player's language).
 /// The name shrinks, then is cut, to keep the frame `CANVAS_ROOM` inside the canvas.
 pub fn shelf_header_face(name: &str, canvas_w: f32) -> UndoFace {
+    header_face(name, canvas_w, None)
+}
+
+/// The header of the favorites: their heart, then the name.
+pub fn favorites_header_face(name: &str, canvas_w: f32) -> UndoFace {
+    header_face(name, canvas_w, Some(heart_face(HEART_SCALE, HEART_INK)))
+}
+
+fn header_face(name: &str, canvas_w: f32, mark: Option<CartFace>) -> UndoFace {
     let Some(font) = text::label_font() else {
         return UndoFace {
             rgba: Vec::new(),
@@ -49,14 +65,29 @@ pub fn shelf_header_face(name: &str, canvas_w: f32) -> UndoFace {
             h: 0,
         };
     };
-    let layout = shown_name(font, name, canvas_w);
+    let mark_w = mark.as_ref().map_or(0, |m| m.w + HEART_GAP);
+    let layout = shown_name(font, name, canvas_w - mark_w as f32);
     // The pads run to the name's own ink.
     let set = SetName::of(font, &layout);
-    let (w, h) = (2 * HEADER_PAD + set.ink_w(), HEADER_H);
+    let (w, h) = (2 * HEADER_PAD + mark_w + set.ink_w(), HEADER_H);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     frame(&mut rgba, w, h);
-    set.stamp(&mut rgba, w, h, HEADER_PAD as i32);
+    if let Some(mark) = mark {
+        lay(&mut rgba, w, &mark, HEADER_PAD, (GROUND_H - mark.h) / 2 + HEART_DOWN);
+    }
+    set.stamp(&mut rgba, w, h, (HEADER_PAD + mark_w) as i32);
     UndoFace { rgba, w, h }
+}
+
+/// `mark` over what is there, its corner at `(x, y)`.
+fn lay(rgba: &mut [u8], w: u32, mark: &CartFace, x: u32, y: u32) {
+    for (i, px) in mark.rgba.chunks_exact(4).enumerate() {
+        let (mx, my, a) = (i as u32 % mark.w, i as u32 / mark.w, u32::from(px[3]));
+        let d = (((y + my) * w + x + mx) * 4) as usize;
+        for c in 0..3 {
+            rgba[d + c] = ((u32::from(px[c]) * a + u32::from(rgba[d + c]) * (255 - a)) / 255) as u8;
+        }
+    }
 }
 
 /// The name as set on a canvas `canvas_w` wide. The one place both the face and
