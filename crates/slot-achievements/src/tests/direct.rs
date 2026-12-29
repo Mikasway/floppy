@@ -108,6 +108,37 @@ fn a_pointer_lost_for_a_moment_costs_nothing() {
     assert_eq!(frame(0x2000, 1), [2], "two hits before, one after");
 }
 
+/// A reset seen in the frame a pointer is lost is not undone with that frame.
+#[test]
+fn a_reset_read_in_memory_counts_while_a_pointer_is_lost() {
+    let hits = "I:0xX001000_0xH000004=1.3.";
+    let mut runtime = runtime(&[
+        (1, &format!("{hits}_R:0xH000020=1")),
+        (2, &format!("Z:0xH000020=1_{hits}")),
+        // The count is in a group left aside, the reset in the main one.
+        (3, &format!("R:0xH000020=1S{hits}S0xH000021=1")),
+        // The first hit of two does not reset, nor does a reset the pointer decides.
+        (4, &format!("{hits}_R:0xH000020=1.2.")),
+        (5, &format!("Z:0xH000020=1.2._{hits}")),
+        (6, &format!("{hits}_N:0xH000020=1_R:0xH000021=1")),
+        (7, &format!("{hits}_I:0xX001000_R:0xH000005=0")),
+    ]);
+    let mut ram = vec![0; RAM];
+    let mut frame = |to: u32, dead: u8| {
+        point(&mut ram, 0x1000, to);
+        (ram[0x2004], ram[0x2005], ram[0x20]) = (1, 1, dead);
+        let mut ids = earned(&mut runtime, &ram);
+        ids.sort();
+        ids
+    };
+    assert!(frame(0x2000, 0).is_empty());
+    assert!(frame(0x2000, 0).is_empty());
+    assert!(frame(0xfff0_0000, 1).is_empty());
+    assert_eq!(frame(0x2000, 0), [4, 5, 6, 7]);
+    assert!(frame(0x2000, 0).is_empty());
+    assert_eq!(frame(0x2000, 0), [1, 2, 3]);
+}
+
 #[test]
 fn an_unreadable_group_stops_only_itself_unless_it_could_reset() {
     let other = "0xH000020=1S0xH000021=1.2.S";

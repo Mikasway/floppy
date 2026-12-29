@@ -159,6 +159,65 @@ static uint32_t *each_count(rc_trigger_t *trigger, uint32_t *kept, int what) {
     return each_hit(trigger->alternative, each_hit(trigger->requirement, kept + 3, what), what);
 }
 
+/* A reset read in memory that was there still counts: the frame a pointer is lost is often the
+ * one of a death. Takes out of `kept`, the hits before the frame, what a ResetNextIf resets.
+ * Yes if a ResetIf resets everything. Follows rc_condset_evaluate_condition_no_add_hits. */
+static int was_reset(const rc_condset_t *set, uint32_t *kept) {
+    int all = 0;
+    for (; set; set = set->next) {
+        const int paused = set->num_pause_conditions && set->is_paused;
+        int missing = 0, and_next = 1, or_next = 0, reset_next = 0;
+        const rc_condition_t *cond;
+        for (cond = set->conditions; cond; cond = cond->next, ++kept) {
+            int valid = cond->is_true & 1;
+            if (paused) continue;
+            missing |= operand_missing(&cond->operand1) || operand_missing(&cond->operand2);
+            switch (cond->type) {
+                case RC_CONDITION_ADD_SOURCE:
+                case RC_CONDITION_SUB_SOURCE:
+                case RC_CONDITION_ADD_ADDRESS:
+                case RC_CONDITION_REMEMBER: continue;
+                default: break;
+            }
+            valid = (valid && and_next) || or_next;
+            if (reset_next) *kept = 0, valid = 0;
+            else if (cond->required_hits) valid = *kept + (uint32_t)valid >= cond->required_hits;
+            and_next = cond->type != RC_CONDITION_AND_NEXT || valid;
+            or_next = cond->type == RC_CONDITION_OR_NEXT && valid;
+            if (cond->type == RC_CONDITION_RESET_NEXT_IF) reset_next = valid && !missing;
+            else if (cond->type != RC_CONDITION_AND_NEXT && cond->type != RC_CONDITION_OR_NEXT)
+                reset_next = 0;
+            if (cond->type == RC_CONDITION_RESET_IF && (cond->is_true & 2) && !missing) all = 1;
+            if (!rc_condition_is_combining(cond)) missing = 0;
+        }
+    }
+    return all;
+}
+
+static int counts_hits(const rc_condset_t *set) {
+    const rc_condition_t *cond;
+    for (; set; set = set->next)
+        for (cond = set->conditions; cond; cond = cond->next)
+            if (cond->type == RC_CONDITION_MEASURED && cond->required_hits) return 1;
+    return 0;
+}
+
+/* Puts an achievement back as it was before the frame, or with nothing counted. */
+static int put_back(rc_trigger_t *trigger, uint32_t *kept) {
+    uint32_t *others = each_hit(trigger->requirement, kept + 3, SKIP);
+    const int core = was_reset(trigger->requirement, kept + 3);
+    const int reset = was_reset(trigger->alternative, others) || core;
+    if (reset) {
+        uint32_t *end = each_hit(trigger->alternative, others, SKIP);
+        memset(kept + 3, 0, (size_t)(end - (kept + 3)) * sizeof(*kept));
+        kept[2] = 0;
+        if (kept[1] == RC_TRIGGER_STATE_PRIMED) kept[1] = RC_TRIGGER_STATE_ACTIVE;
+        if (counts_hits(trigger->requirement) || counts_hits(trigger->alternative)) kept[0] = 0;
+    }
+    each_count(trigger, kept, RESTORE);
+    return reset;
+}
+
 /* Looks again at an achievement without its unreadable alternative groups, which are not true:
  * one written for another region of the game must not stop the others. No if a group that could
  * have reset it is among them, or if none is left. They end up last: their order means nothing. */
@@ -182,7 +241,7 @@ static int earned_without(rc_trigger_t *trigger) {
 }
 
 /* An achievement that read missing memory has not seen this frame: it is not earned, and its
- * counts and deltas are those of the frame before. */
+ * counts and deltas are those of the frame before, unless it was reset. */
 static void hold_back(rc_runtime_t *runtime, rc_memref_value_t *kept) {
     uint32_t *counts = each_value(runtime->memrefs, kept, MARK);
     for (uint32_t i = 0; i < runtime->trigger_count; ++i) {
@@ -192,7 +251,7 @@ static void hold_back(rc_runtime_t *runtime, rc_memref_value_t *kept) {
         const rc_condset_t *set;
         uint32_t measured;
         size_t from, to = 0;
-        int core, missing;
+        int core, missing, reset;
         counts = each_count(trigger, counts, SKIP);
         if (!trigger || trigger->state == RC_TRIGGER_STATE_DISABLED) continue;
         missing = core = condset_missing(trigger->requirement);
@@ -200,11 +259,11 @@ static void hold_back(rc_runtime_t *runtime, rc_memref_value_t *kept) {
             missing = condset_missing(set);
         if (!missing) continue;
         measured = trigger->measured_value;
-        each_count(trigger, mine, RESTORE);
+        reset = put_back(trigger, mine);
         for (from = 0; from < current->count; ++from)
             if (current->earned[from] != id) current->earned[to++] = current->earned[from];
         current->count = to;
-        if (!core && earned_without(trigger) && current->count < current->capacity)
+        if (!core && !reset && earned_without(trigger) && current->count < current->capacity)
             current->earned[current->count++] = id;
         if (current->indicators->progress_id == id && trigger->measured_value != measured)
             current->indicators->progress_id = 0;
