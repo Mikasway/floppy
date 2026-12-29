@@ -30,6 +30,7 @@ use crate::art::jobs::{no_art_jobs, ArtEvent, ArtJob, ArtJobs};
 use crate::art::make::Kind as ArtKind;
 use crate::audio::Sfx;
 use crate::ble::{Ble, BleWant, Heard};
+use crate::collection_shelves::collection_key;
 use crate::copies_screen::CopiesScreen;
 use crate::core_picker::{Chip, CorePicker, Outcome, Press};
 use crate::status_list::{Mark, StatusList};
@@ -518,8 +519,8 @@ pub struct NetLegends {
 enum Rack {
     Recents,
     Favorites,
-    /// A shelf of the automatic collections (a ticked series, or Finished).
-    Auto(usize),
+    /// The shelf of a collection of the player's.
+    Collection(usize),
     Of(Platform),
     AllGames,
     /// The music player, which has no game.
@@ -537,19 +538,18 @@ impl Rack {
             Rack::Of(p) => Some(p),
             Rack::Recents
             | Rack::Favorites
-            | Rack::Auto(_)
+            | Rack::Collection(_)
             | Rack::AllGames
             | Rack::Music => None,
         }
     }
 
-    fn part(self) -> crate::auto_collections::WallPart {
-        use crate::auto_collections::WallPart;
+    fn part(self) -> crate::collection_shelves::WallPart {
+        use crate::collection_shelves::WallPart;
         match self {
             Rack::Recents => WallPart::Recents,
             Rack::Favorites => WallPart::Favorites,
-            // Placed by the app, which knows whether it is Finished or a series.
-            Rack::Auto(_) => WallPart::Series,
+            Rack::Collection(_) => WallPart::Collections,
             Rack::Of(_) | Rack::AllGames => WallPart::Consoles,
             Rack::Music => WallPart::Music,
         }
@@ -559,7 +559,7 @@ impl Rack {
         match self {
             Rack::Recents => "recents".into(),
             Rack::Favorites => "favorites".into(),
-            Rack::Auto(i) => format!("auto/{i}"),
+            Rack::Collection(i) => format!("collection/{i}"),
             Rack::Of(p) => p.dir_name().to_ascii_lowercase(),
             Rack::AllGames => slot_store::KID_SHELF_ALL.into(),
             Rack::Music => "music".into(),
@@ -570,7 +570,7 @@ impl Rack {
         match self {
             Rack::Recents => "Recents",
             Rack::Favorites => "Favorites",
-            Rack::Auto(_) => "",
+            Rack::Collection(_) => "",
             Rack::Of(p) => p.name(),
             Rack::AllGames => "All Games",
             Rack::Music => "Music",
@@ -580,10 +580,6 @@ impl Rack {
 
 const RECENTS_AT: usize = 0;
 const FAVORITES_AT: usize = 1;
-
-/// A Finished shelf picture under one of its old names still dresses the automatic Finished shelf,
-/// and old saved keys are carried over.
-use slot_store::OLD_FINISHED as FINISHED_COLLECTION;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum UpdateState {
@@ -870,7 +866,7 @@ pub struct App {
     status_list: Option<StatusList>,
     collections: Vec<slot_store::Collection>,
     collection_list: Option<crate::collection_list::CollectionList>,
-    collection_faces: crate::auto_collections::AutoListFaces,
+    collection_faces: crate::collection_shelves::TickListFaces,
     collection_options: Option<(TexId, u32)>,
     delete_collection_faces: Vec<(TexId, u32, u32)>,
     moving_faces: Option<[[(TexId, u32); 2]; 2]>,
@@ -976,11 +972,11 @@ pub struct App {
     shelf_wallpaper: Option<String>,
     collection_wallpaper: Option<String>,
     collection_pngs: Vec<String>,
-    auto: crate::auto_collections::AutoCollections,
+    collection_shelves: crate::collection_shelves::CollectionShelves,
     search: crate::search::Search,
     check: crate::check_games::CheckGames,
-    /// A rescan came during an edit: the automatic shelves wait for its end.
-    auto_stale: bool,
+    /// A rescan came during an edit: the collections' shelves wait for its end.
+    collections_stale: bool,
     battery_percent: slot_ui::Printed,
     bolt: Option<TexId>,
     hud_bolt: Option<TexId>,
@@ -992,7 +988,7 @@ pub struct App {
     shelf_title_h: u32,
     /// Why the game is where it is, under the title: none by name.
     shelf_reason: Option<(slot_ui::Printed, u32)>,
-    series_header: Option<(TexId, u32, u32)>,
+    shelf_header: Option<(TexId, u32, u32)>,
     shelf_list: Box<slot_ui::ShelfListFaces>,
     /// Boxed: the app is moved whole, on a stack it nearly fills.
     pub(crate) music: Box<crate::music::Music>,
@@ -1239,15 +1235,9 @@ fn shelves_of(carts: Vec<Cart>) -> Vec<(Rack, Shelf)> {
         .collect()
 }
 
-/// The shelves in the wall's order (`auto_collections::WALL_ORDER`), each part keeping its own.
-fn sort_wall(shelves: &mut [(Rack, Shelf)], auto: &crate::auto_collections::AutoCollections) {
-    shelves.sort_by_key(|(rack, _)| {
-        let part = match rack {
-            Rack::Auto(i) => auto.shelf(*i).map_or(rack.part(), |s| s.part()),
-            rack => rack.part(),
-        };
-        crate::auto_collections::wall_rank(part)
-    });
+/// The shelves in the wall's order (`collection_shelves::WALL_ORDER`), each part keeping its own.
+fn sort_wall(shelves: &mut [(Rack, Shelf)]) {
+    shelves.sort_by_key(|(rack, _)| crate::collection_shelves::wall_rank(rack.part()));
 }
 
 const SHELF_FALLBACK_WALLPAPER: &str = "default";
@@ -1635,10 +1625,10 @@ impl App {
             shelf_wallpaper: None,
             collection_wallpaper: None,
             collection_pngs: Vec::new(),
-            auto: crate::auto_collections::AutoCollections::default(),
+            collection_shelves: Default::default(),
             search: crate::search::Search::default(),
             check: crate::check_games::CheckGames::default(),
-            auto_stale: false,
+            collections_stale: false,
             battery_percent: slot_ui::Printed::default(),
             bolt: None,
             hud_bolt: None,
@@ -1648,7 +1638,7 @@ impl App {
             shelf_platform_h: slot_ui::TITLE_LINE_H,
             shelf_title_h: slot_ui::TITLE_LINE_H,
             shelf_reason: None,
-            series_header: None,
+            shelf_header: None,
             shelf_list: Default::default(),
             music: Box::new(crate::music::Music::new(None)),
             music_face: None,
@@ -1760,14 +1750,12 @@ impl App {
             app.turbo_off_moves_to_controls(root);
         }
         app.collection_pngs = crate::wallpaper::collection_list(root);
-        app.adopt_finished_collection_keys();
         app.restock_recents();
         app.restock_favorites();
         app.restock_all_games();
         app.read_habits(root);
-        app.auto = crate::auto_collections::AutoCollections::load(Some(root), &app.state.finished);
-        app.rescan_auto();
-        app.install_auto();
+        app.rescan_collections();
+        app.install_collections();
         if let Some((at, i)) = app.remembered_seat() {
             app.shelf_at = at;
             app.shelves[at].1.select(i);
@@ -1836,6 +1824,7 @@ impl App {
                     self.state.cart = None;
                     self.state.cart_platform = None;
                     self.name_pending = true;
+                    self.land_for_kid();
                 }
             }
             None => {
@@ -2103,7 +2092,7 @@ impl App {
 
     fn row_seat(&self, at: usize) -> usize {
         match (self.state.shelf_mode, self.shelves[at].0) {
-            (ShelfMode::All, Rack::Auto(_)) => FAVORITES_AT,
+            (ShelfMode::All, Rack::Collection(_)) => FAVORITES_AT,
             (_, Rack::Of(Platform::Gbav)) => self.rack_at(Rack::Of(Platform::Gba)).unwrap_or(at),
             _ => at,
         }
@@ -2122,7 +2111,7 @@ impl App {
             (_, Rack::AllGames) => None,
             // Nothing to pick there: an edit passes it by.
             (_, Rack::Music) => (self.music.there() && self.edit.is_none()).then_some(at),
-            (ShelfMode::All, Rack::Auto(_)) => None,
+            (ShelfMode::All, Rack::Collection(_)) => None,
             (ShelfMode::All, Rack::Favorites) => self.stack_landing(),
             (ShelfMode::Collections, Rack::Of(_)) if !self.shows_systems() => None,
             (_, Rack::Of(Platform::Gbav)) => None,
@@ -2165,27 +2154,8 @@ impl App {
 
     fn rack_key(&self, rack: Rack) -> String {
         match rack {
-            Rack::Auto(i) => self.auto.shelf(i).map_or_else(|| rack.key(), |s| s.key()),
+            Rack::Collection(i) => self.collection_shelves.shelf(i).map_or_else(|| rack.key(), |s| collection_key(&s.name)),
             rack => rack.key(),
-        }
-    }
-
-    /// The hand-made Finished collection, named where the last shelf, the stack and the kid
-    /// shelf are remembered, now means the automatic Finished shelf.
-    fn adopt_finished_collection_keys(&mut self) {
-        const AUTO_FINISHED: &str = "auto/finished";
-        let was_finished = |key: &str| {
-            let name = key.strip_prefix("collection/").unwrap_or(key);
-            FINISHED_COLLECTION.iter().any(|n| n.eq_ignore_ascii_case(name))
-        };
-        if was_finished(&self.state.kid_shelf) {
-            self.state.kid_shelf = AUTO_FINISHED.into();
-        }
-        if self.state.shelf.as_deref().is_some_and(was_finished) {
-            self.state.shelf = Some(AUTO_FINISHED.into());
-        }
-        if self.state.collection.as_deref().is_some_and(was_finished) {
-            self.state.collection = Some(AUTO_FINISHED.into());
         }
     }
 
@@ -2194,8 +2164,8 @@ impl App {
         self.shelves[self.shelf_at].0 == Rack::Music && self.music.there()
     }
 
-    fn on_auto(&self) -> bool {
-        matches!(self.shelves[self.shelf_at].0, Rack::Auto(_))
+    fn on_collection(&self) -> bool {
+        matches!(self.shelves[self.shelf_at].0, Rack::Collection(_))
     }
 
     fn shelf_is_hidden(&self, rack: Rack) -> bool {
@@ -2204,21 +2174,14 @@ impl App {
                 && self.visibility.shelf_hidden(&self.rack_key(rack))
     }
 
-    /// The shelves of the statuses and the collections are the parent's. One of them can still be the
-    /// child's one shelf.
+    /// The shelves of the collections are the parent's. One of them can still be the child's one shelf.
     fn kept_from_child(&self, rack: Rack) -> bool {
-        use crate::auto_collections::AutoKind;
-        let Rack::Auto(i) = rack else {
-            return false;
-        };
-        self.kid_locked()
-            && self.state.kid_mode == KidMode::Shelves
-            && self.auto.shelf(i).is_some_and(|s| matches!(s.kind, AutoKind::Status(_) | AutoKind::Collection(_)))
+        matches!(rack, Rack::Collection(_)) && self.kid_locked() && self.state.kid_mode == KidMode::Shelves
     }
 
     fn rack_name(&self, rack: Rack) -> &str {
         match rack {
-            Rack::Auto(i) => self.auto.shelf(i).map_or("", |s| s.name()),
+            Rack::Collection(i) => self.collection_shelves.shelf(i).map_or("", |s| s.name.as_str()),
             rack => rack.name(),
         }
     }
@@ -2228,7 +2191,7 @@ impl App {
             .iter()
             .enumerate()
             .filter(|(_, (r, s))| {
-                matches!(r, Rack::Favorites | Rack::Auto(_))
+                matches!(r, Rack::Favorites | Rack::Collection(_))
                     && !self.shelf_is_hidden(*r)
                     && !s.carts.is_empty()
             })
@@ -2243,7 +2206,7 @@ impl App {
             .iter()
             .copied()
             .find(|&at| match self.shelves[at].0 {
-                rack @ Rack::Auto(_) => want == Some(self.rack_key(rack).as_str()),
+                rack @ Rack::Collection(_) => want == Some(self.rack_key(rack).as_str()),
                 _ => want.is_none(),
             })
             .or(stack.first().copied())
@@ -2276,7 +2239,7 @@ impl App {
     fn fallback_shelf(&self) -> usize {
         let on_stack = matches!(
             self.shelves[self.shelf_at].0,
-            Rack::Favorites | Rack::Auto(_)
+            Rack::Favorites | Rack::Collection(_)
         );
         if on_stack && self.state.shelf_mode == ShelfMode::All {
             if let Some(at) = self.stack_landing() {
@@ -2308,62 +2271,62 @@ impl App {
         self.persist();
     }
 
-    /// The series worked out again from the games on the shelves.
-    fn rescan_auto(&mut self) {
+    /// The games the card has, counted in the list of collections.
+    fn rescan_collections(&mut self) {
         let carts = self
             .shelves
             .iter()
             .filter(|(r, _)| r.platform().is_some())
             .flat_map(|(_, shelf)| shelf.carts.iter());
-        self.auto.rescan(carts);
+        self.collection_shelves.rescan(carts);
     }
 
-    /// The automatic collections' shelves put up again: after a tick, a rescan or a mark. A shelf that stays keeps its place in the row of games.
-    fn install_auto(&mut self) {
+    /// The collections' shelves put up again, after a change or a rescan. A shelf that stays keeps its place in the row of games.
+    fn install_collections(&mut self) {
         let keep = self.rack_key(self.shelves[self.shelf_at].0);
-        let was_auto = matches!(self.shelves[self.shelf_at].0, Rack::Auto(_));
-        let old_keys: Vec<String> = self.auto.shelves().iter().map(|s| s.key()).collect();
+        let was_collection = matches!(self.shelves[self.shelf_at].0, Rack::Collection(_));
+        let old_keys: Vec<String> = self.collection_shelves.shelves().iter().map(|s| collection_key(&s.name)).collect();
         let mut kept = Vec::new();
         let mut old: Vec<(String, Shelf)> = Vec::new();
         for (rack, shelf) in std::mem::take(&mut self.shelves) {
             match rack {
-                Rack::Auto(i) => old.push((old_keys.get(i).cloned().unwrap_or_default(), shelf)),
+                Rack::Collection(i) => old.push((old_keys.get(i).cloned().unwrap_or_default(), shelf)),
                 _ => kept.push((rack, shelf)),
             }
         }
         let fresh: Vec<String> = self
-            .auto
-            .build(&self.state.finished, &self.statuses, &self.collections)
+            .collection_shelves
+            .build(&self.collections)
             .iter()
-            .map(|s| s.key())
+            .map(|s| collection_key(&s.name))
             .collect();
         for (i, key) in fresh.iter().enumerate() {
             let shelf = match old.iter().position(|(k, _)| k == key) {
                 Some(at) => old.remove(at).1,
                 None => kept[FAVORITES_AT].1.empty_like(),
             };
-            kept.push((Rack::Auto(i), shelf));
+            kept.push((Rack::Collection(i), shelf));
         }
         for (_, mut shelf) in old {
             self.orphaned.extend(shelf.restock(Vec::new()));
         }
-        sort_wall(&mut kept, &self.auto);
+        sort_wall(&mut kept);
         self.shelves = kept;
         let found = (0..self.shelves.len()).find(|&at| self.rack_key(self.shelves[at].0) == keep);
         self.shelf_at = found.unwrap_or(RECENTS_AT);
-        self.restock_auto();
+        self.restock_collections();
         let gone = found.is_none() || self.shelf().carts.is_empty();
-        if was_auto && gone {
+        if was_collection && gone {
             self.shelf_at = self.fallback_shelf();
         }
         self.forget_gone_views();
     }
 
-    fn restock_auto(&mut self) {
+    fn restock_collections(&mut self) {
         let index: std::collections::HashMap<(Platform, &str), &Cart> =
             self.carts().map(|c| ((c.platform, c.stem.as_str()), c)).collect();
         let stocks: Vec<Vec<Cart>> = self
-            .auto
+            .collection_shelves
             .shelves()
             .iter()
             .map(|shelf| {
@@ -2375,7 +2338,7 @@ impl App {
             })
             .collect();
         for (i, carts) in stocks.into_iter().enumerate() {
-            let Some(at) = self.rack_at(Rack::Auto(i)) else {
+            let Some(at) = self.rack_at(Rack::Collection(i)) else {
                 continue;
             };
             let stocked = &self.shelves[at].1.carts;
@@ -2387,7 +2350,7 @@ impl App {
             if same {
                 continue;
             }
-            // The cursor stays where it was (a mark taken off the Finished shelf).
+            // The cursor stays where it was (a game taken out of the collection).
             let was = self.shelves[at].1.index;
             self.restock(at, carts);
             let shelf = &mut self.shelves[at].1;
@@ -2534,17 +2497,13 @@ impl App {
     }
 
     /// Whether a shelf with a game to show is left under `visibility`, with every shelf on the
-    /// wall. A series counts with two games: with one, it goes away when Visibility closes.
+    /// wall.
     fn shows_a_shelf(&self, visibility: &slot_store::Visibility) -> bool {
         self.shelves.iter().any(|(rack, shelf)| {
-            let enough = match rack {
-                Rack::AllGames => return false,
-                Rack::Auto(i) => self.auto.shelf(*i).map_or(1, |s| s.least()),
-                _ => 1,
-            };
-            let shown = |c: &&Cart| !crate::patch::shelf::hidden(visibility, c);
-            !visibility.shelf_hidden(&self.rack_key(*rack))
-                && shelf.carts.iter().filter(shown).take(enough).count() == enough
+            let shown = |c: &Cart| !crate::patch::shelf::hidden(visibility, c);
+            *rack != Rack::AllGames
+                && !visibility.shelf_hidden(&self.rack_key(*rack))
+                && shelf.carts.iter().any(shown)
         })
     }
 
@@ -2555,6 +2514,9 @@ impl App {
         }
         if !self.card_has_games {
             return Some(EmptyShelf::NoGames);
+        }
+        if self.kid_one_shelf() && self.kid_shelf_gone() {
+            return Some(EmptyShelf::KidShelfGone);
         }
         if self.editing_visibility {
             return None;
@@ -2595,9 +2557,9 @@ impl App {
             self.reload_visibility_shelves();
         }
         self.arrange_shelves();
-        if std::mem::take(&mut self.auto_stale) {
-            self.rescan_auto();
-            self.install_auto();
+        if std::mem::take(&mut self.collections_stale) {
+            self.rescan_collections();
+            self.install_collections();
         }
         if visibility && self.shelf_is_hidden(self.shelves[self.shelf_at].0) {
             self.land_on(self.fallback_shelf());
@@ -2663,7 +2625,7 @@ impl App {
             _ => self.state.gba_video,
         };
         self.state.collection = match self.shelves[self.shelf_at].0 {
-            rack @ Rack::Auto(_) => Some(self.rack_key(rack)),
+            rack @ Rack::Collection(_) => Some(self.rack_key(rack)),
             Rack::Favorites => None,
             _ => return,
         };
@@ -3283,7 +3245,6 @@ impl App {
             QuickRow::Romm
             | QuickRow::RommServer
             | QuickRow::KidShelf
-            | QuickRow::AutoCollections
             | QuickRow::Nickname
             | QuickRow::RommPort
             | QuickRow::RommPair
@@ -3583,7 +3544,7 @@ impl App {
         // A mark just put may still be on its way to the card.
         self.flush_state();
         self.reload_server_edits();
-        self.install_auto();
+        self.install_collections();
     }
 
     pub fn set_quick_romm_faces(&mut self, faces: [Option<[(TexId, u32, u32); 2]>; 4]) {
@@ -3771,6 +3732,12 @@ impl App {
         self.kid_locked() && self.state.kid_mode == KidMode::OneShelf
     }
 
+    /// The child's one shelf was one slot no longer makes: nothing is open to them until the
+    /// parent picks another.
+    fn kid_shelf_gone(&self) -> bool {
+        crate::collection_shelves::retired(&self.state.kid_shelf)
+    }
+
     fn kid_shelf_at(&self) -> usize {
         let all = self.rack_at(Rack::AllGames).unwrap_or(0);
         (0..self.shelves.len())
@@ -3796,7 +3763,10 @@ impl App {
         let Some(at) = self.rack_at(Rack::AllGames) else {
             return;
         };
-        let carts = self.carts().cloned().collect();
+        let carts = match self.kid_shelf_gone() {
+            true => Vec::new(),
+            false => self.carts().cloned().collect(),
+        };
         self.restock_in_order(at, carts);
     }
 
@@ -3898,6 +3868,9 @@ impl App {
     }
 
     pub fn kid_shelf_text(&self) -> String {
+        if self.kid_shelf_gone() {
+            return "Gone".into();
+        }
         self.shelves
             .iter()
             .find(|(r, _)| self.rack_key(*r) == self.state.kid_shelf)
@@ -3924,6 +3897,7 @@ impl App {
     }
 
     fn step_kid_shelf(&mut self, right: bool) {
+        let gone = self.kid_shelf_gone();
         let choices = self.kid_shelf_choices();
         let n = choices.len();
         let at = choices
@@ -3931,10 +3905,16 @@ impl App {
             .position(|c| *c == self.state.kid_shelf)
             .unwrap_or(0);
         self.state.kid_shelf = choices[match right {
+            // From a shelf that is gone, to the first choice.
+            true if gone => 0,
             true => (at + 1) % n,
             false => (at + n - 1) % n,
         }]
         .clone();
+        if gone {
+            self.restock_all_games();
+            self.mark_hearts();
+        }
         self.persist();
     }
 
@@ -4381,34 +4361,15 @@ impl App {
     }
 
     fn collection_wallpaper_here(&self) -> Option<String> {
-        let names: Vec<&str> = match self.shown_rack() {
-            Some(Rack::Auto(i)) => {
-                let shelf = self.auto.shelf(i)?;
-                match &shelf.kind {
-                    crate::auto_collections::AutoKind::Collection(name) if self.auto.has_the_picture(name) => return None,
-                    // The Finished picture under any of the Finished collection's names.
-                    crate::auto_collections::AutoKind::Finished => std::iter::once(shelf.name())
-                        .chain(FINISHED_COLLECTION)
-                        .collect(),
-                    _ => vec![shelf.name()],
-                }
-            }
-            _ => return None,
-        };
-        names.iter().find_map(|name| {
-            self.collection_pngs
-                .iter()
-                .find(|file| {
-                    file.rsplit_once('.')
-                        .is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name))
-                })
-                .map(|file| format!("Collections/{file}"))
-        })
+        let Some(Rack::Collection(i)) = self.shown_rack() else { return None; };
+        let name = &self.collection_shelves.shelf(i)?.name;
+        let named = |file: &&String| file.rsplit_once('.').is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name));
+        self.collection_pngs.iter().find(named).map(|file| format!("Collections/{file}"))
     }
 
     pub fn collection_cover_here(&self) -> Option<String> {
-        let Some(Rack::Auto(i)) = self.shown_rack() else { return None; };
-        let crate::auto_collections::AutoKind::Collection(name) = &self.auto.shelf(i)?.kind else { return None; };
+        let Some(Rack::Collection(i)) = self.shown_rack() else { return None; };
+        let name = &self.collection_shelves.shelf(i)?.name;
         let cover = self.collections.iter().find(|c| &c.name == name)?.cover.as_deref()?;
         let same = |file: &String| file.eq_ignore_ascii_case(cover);
         self.wallpaper_files().into_iter().find(same).or_else(|| {
@@ -4446,9 +4407,7 @@ impl App {
         };
         names.extend(self.collection_pngs.iter().filter_map(|file| {
             let (stem, _) = file.rsplit_once('.')?;
-            let named = |name: &str| name.eq_ignore_ascii_case(stem);
-            ((self.auto.finished_checked() && FINISHED_COLLECTION.iter().any(|n| named(n)))
-                || self.auto.shelves().iter().any(|s| named(s.name())))
+            self.collection_shelves.shelves().iter().any(|s| s.name.eq_ignore_ascii_case(stem))
             .then(|| format!("Collections/{file}"))
         }));
         names.sort();
@@ -4832,9 +4791,9 @@ impl App {
     }
 
     pub fn slot_text(&self) -> Option<String> {
-        // An automatic collection's name is in its header, at the top of the wall; a jump to a
+        // A collection's name is in its header, at the top of the wall; a jump to a
         // letter there shows the game's title at once, as a step does.
-        if self.on_auto() || self.on_music() {
+        if self.on_collection() || self.on_music() {
             return None;
         }
         if let Some(letter) = self.slot_letter {
@@ -4908,30 +4867,29 @@ impl App {
         self.shelf_title = slot_ui::Printed::default();
     }
 
-    /// The automatic collection on the wall, for its header: its name and its emblem. A list has
-    /// one whatever its shelf.
-    pub fn series_header_view(&self) -> Option<(String, Option<slot_ui::Emblem>)> {
+    /// The name the header says: the collection's on the wall. A list has one whatever its shelf.
+    pub fn shelf_header_view(&self) -> Option<String> {
         if self.collection_list.as_ref().is_some_and(crate::collection_list::CollectionList::picking_cover) {
-            return Some((slot_ui::i18n::tr(crate::collection_list::COVER).into_owned(), None));
+            return Some(slot_ui::i18n::tr(crate::collection_list::COVER).into_owned());
         }
         if let Some(name) = self.collection_list.as_ref().and_then(|l| l.about()) {
-            return Some((name.to_owned(), None));
+            return Some(name.to_owned());
         }
         match self.shelves[self.shelf_at].0 {
-            Rack::Auto(i) => self.auto.shelf(i).map(|s| (s.name().to_string(), s.emblem())),
-            rack => (self.list_shown() || self.grid_shown()).then(|| (slot_ui::i18n::tr(rack.name()).into_owned(), None)),
+            Rack::Collection(i) => self.collection_shelves.shelf(i).map(|s| s.name.clone()),
+            rack => (self.list_shown() || self.grid_shown()).then(|| slot_ui::i18n::tr(rack.name()).into_owned()),
         }
     }
 
     /// The trophy counter's face when the wall shows it: not while picking or editing, when
-    /// the legends take the footer. The series header leaves it room.
+    /// the legends take the footer. The shelf header leaves it room.
     pub fn shown_trophy_plate(&self) -> Option<(TexId, u32, u32)> {
         let editing = self.edit.is_some() && self.core_picker_shown().is_none();
         self.ach.plate_face().filter(|_| !editing && self.collection_list.is_none())
     }
 
-    pub fn set_series_header_face(&mut self, face: Option<(TexId, u32, u32)>) {
-        self.series_header = face;
+    pub fn set_shelf_header_face(&mut self, face: Option<(TexId, u32, u32)>) {
+        self.shelf_header = face;
     }
 
     fn title_alpha(&self) -> f32 {
@@ -5526,7 +5484,7 @@ impl App {
                 && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
             other_collection: self.next_in_stack(1).is_some(),
             recents: self.shelf_at == RECENTS_AT,
-            auto: self.on_auto(),
+            collection: self.on_collection(),
             moves: self.ordered_collection().is_some(),
             resume_insert: self.state.resume_insert,
             draws: !self.b_has_an_action(),
@@ -7551,7 +7509,7 @@ impl App {
                     self.take_game()
                 }
                 Action::SelectHold
-                    if self.core_picker.is_none() && self.studio.is_none() && !self.on_auto() =>
+                    if self.core_picker.is_none() && self.studio.is_none() && !self.on_collection() =>
                 {
                     if self.edit.is_none() {
                         let mut edit = crate::editing::Edit::selecting();
@@ -7698,10 +7656,6 @@ impl App {
         if let Some(page) = self.button_sheet {
             return self.button_sheet_input(page, action);
         }
-        if row == QuickRow::AutoCollections && self.auto.list_open() {
-            return self.auto_list_input(action);
-        }
-        self.auto.close();
         if row == QuickRow::Search && self.search.list_open() {
             return self.search_input(action);
         }
@@ -7782,7 +7736,7 @@ impl App {
             (_, Rack::AllGames) => false,
             (ShelfMode::Collections, Rack::Of(_)) => false,
             // They stand behind Favorites there.
-            (ShelfMode::All, Rack::Auto(_)) => !self.shelf_is_hidden(Rack::Favorites),
+            (ShelfMode::All, Rack::Collection(_)) => !self.shelf_is_hidden(Rack::Favorites),
             _ => true,
         };
         reached && !shelf.carts.is_empty() && !self.shelf_is_hidden(*rack)
@@ -7932,49 +7886,10 @@ impl App {
         self.search.set_faces(faces);
     }
 
-    fn auto_list_input(&mut self, action: Action) {
-        use crate::auto_collections::{ListDone, ListKey};
-        let key = match action {
-            Action::GbaDown(Btn::Up) => ListKey::Up,
-            Action::GbaDown(Btn::Down) => ListKey::Down,
-            Action::GbaDown(Btn::L1) => ListKey::PageUp,
-            Action::GbaDown(Btn::R1) => ListKey::PageDown,
-            Action::GbaDown(Btn::A) => ListKey::Toggle,
-            Action::GbaDown(Btn::B) | Action::QuickMenu => ListKey::Back,
-            _ => return,
-        };
-        let root = self.root.clone();
-        match self.auto.input(key, root.as_deref(), &self.held_saves) {
-            ListDone::Toggled(written) => {
-                if let Err(e) = &written {
-                    eprintln!("slot: series: {e}");
-                }
-                self.card_writes.wrote("series", &written);
-                self.install_auto();
-            }
-            ListDone::Stay | ListDone::Closed => {}
-        }
-    }
-
-    pub fn auto_list_view(&self) -> Option<(Vec<crate::auto_collections::ListRow>, usize)> {
-        match self.phase {
-            Phase::QuickMenu { row: QuickRow::AutoCollections } => self.auto.view(),
-            _ => None,
-        }
-    }
-
-    pub fn set_auto_list_faces(&mut self, faces: crate::auto_collections::AutoListFaces) {
-        self.auto.set_faces(faces);
-    }
-
     /// Games found by a rescan outside the app (a RomM install), adopted once no edit holds
     /// the shelves.
     pub fn queue_rescan(&mut self, carts: Vec<Cart>) {
         self.romm_carts = Some(carts);
-    }
-
-    pub fn auto_list_selected(&self) -> Option<usize> {
-        self.auto.selected()
     }
 
     fn peek_tint(&mut self) {
@@ -8271,7 +8186,6 @@ impl App {
                 self.phase = Phase::QuickMenu { row: QuickRow::ConsoleShader };
             }
             QuickRow::ConsoleShader | QuickRow::ConsoleScale => self.change_setting(row, true),
-            QuickRow::AutoCollections => self.auto.open(),
             QuickRow::Search => self.open_search(""),
             QuickRow::GameNotes => self.open_notes(self.selected_cart().cloned()),
             QuickRow::ShelfDescription => self.open_description(true),
@@ -8845,7 +8759,6 @@ impl App {
             | QuickRow::Accessibility
             | QuickRow::KidMode
             | QuickRow::KidShelf
-            | QuickRow::AutoCollections
             | QuickRow::DateTime
             | QuickRow::About
             | QuickRow::Screen
@@ -9352,9 +9265,6 @@ impl App {
     }
 
     pub fn update(&mut self, dt: f32) {
-        if !matches!(self.phase, Phase::QuickMenu { row: QuickRow::AutoCollections }) {
-            self.auto.close();
-        }
         match self.phase {
             Phase::Shelf | Phase::QuickMenu { .. } => {}
             _ => self.search.rest(),
@@ -10083,7 +9993,7 @@ impl App {
     /// Marks a game, one mark each; false when the card refused, and it keeps the one it had.
     /// Of the two files, the one that leaves the game Finished is written first: were the power
     /// cut between them, it is still marked.
-    fn write_mark(&mut self, platform: Platform, stem: &str, mark: Mark) -> bool {
+    fn give_mark(&mut self, platform: Platform, stem: &str, mark: Mark) -> bool {
         let had = self.mark_of(platform, stem);
         if mark == had {
             return true;
@@ -10114,31 +10024,11 @@ impl App {
         true
     }
 
-    /// Gives a game its mark, and its shelf the game; the first of a shelf ticks its box. False
-    /// when the card refused it.
-    fn give_mark(&mut self, platform: Platform, stem: &str, mark: Mark) -> bool {
-        let before = self.auto.marked();
-        if !self.write_mark(platform, stem, mark) {
-            return false;
-        }
-        self.install_auto();
-        if let Some(written) = self.auto.tick_first(before, self.root.as_deref(), &self.held_saves) {
-            if let Err(e) = &written {
-                eprintln!("slot: series: {e}");
-            }
-            self.card_writes.wrote("series", &written);
-            self.install_auto();
-        }
-        true
-    }
-
     /// Marks a game finished, or takes the mark off; whether the card took it.
     fn turn_finished(&mut self, platform: Platform, stem: &str) -> bool {
         self.state.toggle_finished(platform, stem);
         self.mark_hearts();
-        let written = self.persist();
-        self.install_auto();
-        written
+        self.persist()
     }
 
     /// The list goes with the game or its menu, whatever took them away.
@@ -10857,19 +10747,6 @@ impl App {
                 return;
             }
             Phase::QuickMenu { .. } if self.keyboard.is_some() => self.draw_networks(out),
-            Phase::QuickMenu { row: QuickRow::AutoCollections } if self.auto.list_open() => {
-                let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
-                self.auto.draw(self.canvas(), pointer, self.menu_ground(), out);
-                if !self.two_panels {
-                    slot_ui::draw_corners(
-                        self.canvas(),
-                        self.gauge(),
-                        self.hud_bolt,
-                        self.shelf_clock,
-                        out,
-                    );
-                }
-            }
             Phase::QuickMenu { row: QuickRow::Search } if self.search.list_open() => {
                 let pointer = self.quick_menu_faces.as_ref().map(|q| q.name_pointer);
                 let shake = self.shake_when(true, self.now());
@@ -11035,7 +10912,7 @@ impl App {
                         }
                     }
                 }
-                if self.on_auto() || self.list_shown() || self.grid_shown() {
+                if self.on_collection() || self.list_shown() || self.grid_shown() {
                     // Dimmed with the row, on the row's own terms: the core picker open over a
                     // selected game.
                     let dim = match (self.core_picker_shown(), self.selected_stem()) {
@@ -11044,7 +10921,7 @@ impl App {
                         }
                         _ => 1.0,
                     };
-                    slot_ui::draw_series_header(self.canvas(), self.series_header, dim, out);
+                    slot_ui::draw_shelf_header(self.canvas(), self.shelf_header, dim, out);
                 }
                 if self.edit.is_some() && self.core_picker_shown().is_none() {
                     draw_empty_slot(self.canvas(), self.slot_faces, out);
@@ -11062,8 +10939,8 @@ impl App {
                         slot_ui::draw_wifi_icon(self.canvas(), self.gauge(), self.wifi_face(), out);
                     }
                     self.draw_kid_icon(out);
-                    // Never over the series header: hidden rather.
-                    let header = self.series_header.filter(|_| self.on_auto() || self.list_shown() || self.grid_shown());
+                    // Never over the shelf header: hidden rather.
+                    let header = self.shelf_header.filter(|_| self.on_collection() || self.list_shown() || self.grid_shown());
                     let plate = self.shown_trophy_plate().filter(|plate| {
                         slot_ui::trophy_plate_clear_of(self.canvas(), *plate, header)
                     });
@@ -11595,13 +11472,6 @@ impl App {
             self.draw_legend_sides(left, &[clear, set], y, 1.0, out);
             return;
         }
-        if row == QuickRow::AutoCollections && self.auto.list_open() {
-            if let Some([back, tick]) = self.auto.legends(self.light()) {
-                self.draw_side_legend(back, false, y, out);
-                self.draw_side_legend(tick, true, y, out);
-            }
-            return;
-        }
         if row == QuickRow::Search && self.search.list_open() {
             if let Some([back, show]) = self.search.legends(self.light()) {
                 self.draw_side_legend(back, false, y, out);
@@ -11763,12 +11633,12 @@ impl App {
             side(&[(act, dim_unless(to_hide || to_show))], true, out);
             // Start hides the shelf, not the games on it: its legend, too wide for the bar beside
             // another, stands over the shelf. Where no shelf can be hidden, Show has the place
-            // when Hide has the bar. A series has its name there, and says Hide alone with a
+            // when Hide has the bar. A collection has its name there, and says Hide alone with a
             // hidden game and a shown one both checked: a choice, the rule of the consoles'
             // shelves, where Y shows the games again without a legend too.
             let over = match self.active_visibility_shelf() {
                 Some(_) => Some(faces[0][6]),
-                None => (to_show && to_hide && !self.on_auto()).then_some(faces[0][5]),
+                None => (to_show && to_hide && !self.on_collection()).then_some(faces[0][5]),
             };
             let now = self.now();
             let said = self.hud.toast_visible(now) || self.hud.visible(now);
@@ -15648,7 +15518,6 @@ impl App {
                 statuses: &mut self.statuses,
                 collections: &mut self.collections,
                 visibility: &mut self.visibility,
-                auto: &mut self.auto,
                 controls: &mut self.controls,
                 shortcuts: &mut self.shortcuts,
                 carousel: &mut self.carousel,
@@ -15672,7 +15541,7 @@ impl App {
                 self.restock_recents();
                 self.restock_favorites();
                 self.restock_all_games();
-                self.install_auto();
+                self.install_collections();
             }
         }
         // A bag may bring another order.
@@ -15789,10 +15658,10 @@ impl App {
         // Shelves come and go only outside an edit, which holds shelves by place: put off,
         // they are put up when the edit ends (end_edit).
         if self.edit.is_none() {
-            self.auto.rescan(&carts);
-            self.install_auto();
+            self.collection_shelves.rescan(&carts);
+            self.install_collections();
         } else {
-            self.auto_stale = true;
+            self.collections_stale = true;
         }
         let seats: Vec<(usize, Option<(Platform, String)>)> = self
             .shelves
@@ -15816,7 +15685,7 @@ impl App {
         self.restock_recents();
         self.restock_favorites();
         self.restock_all_games();
-        self.restock_auto();
+        self.restock_collections();
         for ((_, shelf), (index, seat)) in self.shelves.iter_mut().zip(seats) {
             let found = shelf.carts.iter().position(|c| {
                 seat.as_ref()

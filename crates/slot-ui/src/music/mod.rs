@@ -141,7 +141,7 @@ fn on_a(word: &str) -> String {
     }
 }
 
-/// The frame hung from the top edge, as the series have. `taken`: what the clock takes of the
+/// The frame hung from the top edge, as the shelf header does. `taken`: what the clock takes of the
 /// right side, and the frame leaves on the left too.
 fn header(sheet: &mut Sheet, name: &str, taken: i32) {
     const PAD: i32 = 33;

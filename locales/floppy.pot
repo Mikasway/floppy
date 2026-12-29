@@ -204,9 +204,6 @@ msgstr ""
 msgid "Authenticating"
 msgstr ""
 
-msgid "Auto Collections"
-msgstr ""
-
 msgid "Auto-Join"
 msgstr ""
 
@@ -313,9 +310,6 @@ msgid "Close"
 msgstr ""
 
 msgid "Color Correction"
-msgstr ""
-
-msgid "Completed"
 msgstr ""
 
 msgid "Connect"
@@ -457,9 +451,6 @@ msgid "Cheat off"
 msgstr ""
 
 msgid "Cheats Added"
-msgstr ""
-
-msgid "Finished Games"
 msgstr ""
 
 msgid "Eject"
@@ -1254,6 +1245,15 @@ msgstr ""
 msgid "in Settings"
 msgstr ""
 
+msgid "This shelf is gone"
+msgstr ""
+
+msgid "A parent unlocks Kid Mode"
+msgstr ""
+
+msgid "and picks another shelf"
+msgstr ""
+
 msgid "Keep one shelf visible"
 msgstr ""
 
@@ -1857,6 +1857,9 @@ msgid "1 game checked"
 msgstr ""
 
 msgid "1 problem"
+msgstr ""
+
+msgid "Gone"
 msgstr ""
 
 msgid "Missing"

@@ -312,7 +312,7 @@ fn unpacked_on(mine: Option<KidMode>, theirs: KidMode) -> (KidMode, String, Stri
     let (status, seen) = call(&s, "POST /api/bag", &bag);
     assert_eq!(status, 200, "{seen}");
     assert_eq!(apply(&s, &seen).0, 200);
-    assert!(d.path().join("Config/series.txt").is_file(), "the rest comes");
+    assert!(!d.path().join("Config/series.txt").exists(), "nothing reads it any more");
     let hidden = std::fs::read_to_string(d.path().join("Config/visibility.txt")).unwrap();
     let state = read_slot_state(d.path());
     let left = ["ignored", "hidden_kept"].map(|n| seen[n].as_u64().expect(n));

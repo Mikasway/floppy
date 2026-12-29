@@ -120,27 +120,29 @@ fn kid_mode_is_not_sent_where_it_cannot_go() {
     assert!(said.iter().any(|line| line.contains("Gamebit")), "{said:?}");
 }
 
-/// Collections alone on the wall, and none with a game: from the start, or once its last game or
-/// its series is hidden. Hiding is not refused there, the consoles' shelves still have games.
+/// A collection with the one game.
+fn collection_of_one(root: &std::path::Path) {
+    std::fs::create_dir_all(root.join("Collections")).unwrap();
+    std::fs::write(root.join("Collections/Solo.txt"), "gba/Golden Sun (France)\n").unwrap();
+}
+
+/// Collections alone on the wall, and none with a game: from the start, or once its last game
+/// is hidden. Hiding is not refused there, the consoles' shelves still have games.
 #[test]
 fn collections_mode_with_no_collection_says_so() {
     let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"]);
-    std::fs::create_dir_all(d.path().join("Config")).unwrap();
-    std::fs::write(d.path().join("Config/series.txt"), "Golden Sun\n").unwrap();
+    collection_of_one(d.path());
     let state = SlotState { clock_set: true, shelf_mode: ShelfMode::Collections, ..SlotState::default() };
     let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
     write_slot_state(d.path(), &SlotState { favorites, ..state.clone() }).unwrap();
     let mut a = App::boot(d.path());
-    if a.shelf_stems().len() == 2 {
-        through(&mut a, Btn::R1);
-    }
-    assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites, beside the series");
+    assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites, beside the collection");
     hold(&mut a, Btn::Select, 800);
     through(&mut a, Btn::Select);
     through(&mut a, Btn::X);
     assert_eq!(a.collection_said().map(|(_, said)| said), Some("Games hidden"));
     through(&mut a, Btn::B);
-    assert!(a.shelf_stems().is_empty(), "one game is no series: {:?}", a.shelf_stems());
+    assert!(a.shelf_stems().is_empty(), "still there: {:?}", a.shelf_stems());
     assert_eq!(a.empty_shelf(), Some(EmptyShelf::NoCollections));
 
     let d = tmp_root_with_carts(&["Apotris"]);
@@ -148,21 +150,18 @@ fn collections_mode_with_no_collection_says_so() {
     assert_eq!(App::boot(d.path()).empty_shelf(), Some(EmptyShelf::NoCollections));
 }
 
-/// The consoles hidden, a series alone keeps the wall: hiding one of its two games would take it
-/// away with the last shelf, and is refused.
+/// The consoles hidden, a collection alone keeps the wall: hiding its game would take it away with
+/// the last shelf, and is refused.
 #[test]
-fn a_series_of_two_keeps_both_when_it_is_the_last_shelf() {
+fn a_collection_keeps_its_game_when_it_is_the_last_shelf() {
     let d = tmp_root_with_carts(&["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"]);
     let mut hidden = Visibility::default();
     hidden.set_shelf("gba", true);
     hidden.save(d.path()).unwrap();
-    std::fs::write(d.path().join("Config/series.txt"), "Golden Sun\n").unwrap();
+    collection_of_one(d.path());
     let favorites = vec![Recent { platform: Platform::Gba, stem: "Golden Sun (France)".into() }];
     write_slot_state(d.path(), &SlotState { clock_set: true, favorites, ..SlotState::default() }).unwrap();
     let mut a = App::boot(d.path());
-    if a.shelf_stems().len() == 2 {
-        a.apply(slot_input::Action::NextCollection);
-    }
     assert_eq!(a.shelf_stems(), ["Golden Sun (France)"], "on Favorites");
     hold(&mut a, Btn::Select, 800);
     through(&mut a, Btn::Select);
