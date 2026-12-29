@@ -1,11 +1,13 @@
 //! A core wrapped for RetroAchievements: after each frame its RAM is copied into a bounded,
-//! nonblocking queue for the evaluator. Nothing here waits on the evaluator or the network.
+//! nonblocking queue for the evaluator, or read where it is ([`crate::direct`]).
+//! Nothing here waits on the evaluator or the network.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 
 use slot_retro::{AvInfo, ButtonMask, CoreError, Link, RetroCore, Rumble};
 
+use crate::direct::{reads_in_place, Live};
 use crate::{
     network, wake_evaluator, Control, Frame, Service, COVERAGE_SIZE, QUEUE_SIZE, RAM_SIZE,
 };
@@ -32,6 +34,8 @@ pub(crate) struct Tracked {
     console: u32,
     timeline: u64,
     allocated: usize,
+    /// The game's achievements, for a console evaluated here.
+    live: Option<Live>,
 }
 
 impl Tracked {
@@ -59,12 +63,22 @@ impl Tracked {
             console,
             timeline: 0,
             allocated: 0,
+            live: None,
         }
     }
 
     fn snapshot(&mut self) {
         self.sequence += 1;
         if !self.enabled.load(Ordering::Acquire) {
+            return;
+        }
+        if reads_in_place(self.console) {
+            if let Some(live) = &mut self.live {
+                let regions = self.core.achievement_regions(self.console);
+                if live.frame(&regions, self.timeline, &self.controls) {
+                    wake_evaluator(&self.wake);
+                }
+            }
             return;
         }
         let mut ram = match self.recycled.try_recv() {
@@ -108,17 +122,18 @@ impl RetroCore for Tracked {
         self.generation = NEXT_GAME.fetch_add(1, Ordering::Relaxed);
         self.current.store(self.generation, Ordering::Release);
         let path = self.card_rom.clone().unwrap_or_else(|| rom.to_path_buf());
-        if self
-            .controls
-            .send(Control::Load(network::Load {
-                generation: self.generation,
-                path,
-                made: self.made.then(|| rom.to_path_buf()),
-                hash: None,
-                console: self.console,
-            }))
-            .is_ok()
-        {
+        let (orders, live) = reads_in_place(self.console)
+            .then(|| Live::new(self.generation))
+            .unzip();
+        self.live = live;
+        let load = network::Load {
+            generation: self.generation,
+            path,
+            made: self.made.then(|| rom.to_path_buf()),
+            hash: None,
+            console: self.console,
+        };
+        if self.controls.send(Control::Load(load, orders)).is_ok() {
             wake_evaluator(&self.wake);
         }
         Ok(())
@@ -205,6 +220,9 @@ impl RetroCore for Tracked {
     fn stop_link(&mut self) {
         self.core.stop_link();
         self.timeline += 1;
+    }
+    fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
+        self.core.achievement_regions(console)
     }
     fn achievement_memory(&self, ram: &mut [u8]) -> [usize; 3] {
         self.core.achievement_memory(ram)

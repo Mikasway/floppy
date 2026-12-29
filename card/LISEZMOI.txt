@@ -134,6 +134,8 @@ TRADUCTIONS ET MODIFICATIONS (PATCHES .bps, .ups, .ips)
   succès arrivent au retour à l'étagère, en Wi-Fi, et comptent dès la partie suivante. De même
   après un changement de patch.
   Pas de câble link sur une version patchée.
+  PlayStation : les succès marchent en .chd, .cue et .m3u, pas en .pbp. Les disques se préparent
+  un par un à l'étagère, en Wi-Fi, et la préparation reprend là où elle s'est arrêtée.
   Consoles : GBA, GBA Video, Game Boy, Game Boy Color, NES, Super Nintendo, Mega Drive, Master
   System, Game Gear, Nintendo DS, Neo Geo en .neo.
   Nintendo DS et Neo Geo : le jeu traduit est fabriqué sur la carte, dans Cache/patched/. Le

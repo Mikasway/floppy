@@ -141,6 +141,11 @@ pub trait RetroCore: Send {
     fn achievement_memory(&self, _ram: &mut [u8]) -> [usize; 3] {
         [0; 3]
     }
+    /// The memory of a console too big to copy at each frame, where it is: each part's address
+    /// for RetroAchievements and its bytes, the main one first, empty when the core gives none.
+    fn achievement_regions(&self, _console: u32) -> [(u32, &[u8]); 2] {
+        [(0, &[]); 2]
+    }
     /// The RetroAchievements address space of `console`. Consoles other than the GBA mark the
     /// bytes a core really mapped in `coverage`, so unmapped addresses never read as zero.
     fn achievement_memory_for_console(

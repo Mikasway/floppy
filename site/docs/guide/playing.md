@@ -46,6 +46,12 @@ More holds the rest. Some of its rows only show up when the game has something f
 | Screenshots | Opens the [screenshot gallery](screenshots.md) |
 | Achievements | Lists the game's achievements |
 
+## Achievements
+
+Sign in under Settings → Tools → RetroAchievements, then leave the console on the shelf with Wi-Fi on: slot prepares your games one by one, and picks up where it stopped. After that, achievements unlock offline and are sent when you're back online.
+
+They work for Game Boy, Game Boy Color, Game Boy Advance, NES, Super Nintendo, Mega Drive, Master System, Game Gear, Neo Geo and PlayStation. PlayStation discs can be `.chd`, `.cue` or, for a game on several discs, `.m3u`; changing disc keeps the achievements going. A `.pbp` has none: RetroAchievements can't identify it.
+
 ## Notes
 
 Pick More → Notes in the in-game menu to write down a code or what to do next. The game stays paused.

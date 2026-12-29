@@ -1,7 +1,12 @@
 //! Optional, softcore RetroAchievements. Emulator threads only copy RAM into a bounded,
-//! nonblocking queue; evaluation/storage and HTTPS each have their own worker.
+//! nonblocking queue; evaluation/storage and HTTPS each have their own worker. A console with too
+//! much RAM to copy is evaluated on the emulator's thread instead (`direct.rs`).
 mod badges;
 mod core;
+mod direct;
+mod disc;
+mod disc_chd;
+mod disc_hash;
 mod library;
 mod md5;
 mod network;
@@ -15,6 +20,11 @@ pub mod wipe;
 /// The MD5 of `data`, as 32 lowercase hex digits.
 pub fn md5_hex(data: &[u8]) -> String {
     format!("{:x}", md5::compute(data))
+}
+
+/// The hash RetroAchievements knows a PlayStation disc by, for `examples/disc_hash.rs`.
+pub fn disc_hash(path: &std::path::Path) -> Result<String, String> {
+    disc_hash::playstation(path)
 }
 
 use std::collections::BTreeMap;
@@ -34,9 +44,10 @@ const RAM_SIZE: usize = 0x58000;
 const COVERAGE_SIZE: usize = 0x40000;
 
 /// RetroAchievements console IDs Floppy evaluates: Mega Drive 1, Super Nintendo 3, Game Boy 4,
-/// GBA 5, Game Boy Color 6, NES 7, Master System 11, Game Gear 15 and Arcade 27 (Neo Geo).
+/// GBA 5, Game Boy Color 6, NES 7, Master System 11, PlayStation 12, Game Gear 15 and Arcade 27
+/// (Neo Geo).
 pub fn supported_console(console: u32) -> bool {
-    matches!(console, 1 | 3..=7 | 11 | 15 | 27)
+    matches!(console, 1 | 3..=7 | 11 | 12 | 15 | 27)
 }
 
 /// Whether a ROM run as `rom` can play `game`'s set: the same console, or a
@@ -260,12 +271,22 @@ pub struct IndicatorBadge {
 }
 
 enum Control {
-    Load(network::Load),
+    /// The game loaded, and where to send its achievements when its core evaluates them.
+    Load(network::Load, Option<mpsc::Sender<direct::Order>>),
     Unload(u64),
     Flush(Arc<AtomicBool>),
     Shutdown,
     // Android's SAF scanner sends only full-ROM MD5s; no ROM bytes go over HTTP.
     PrefetchHash(String, u32),
+    /// From a game evaluated on its core's thread: achievements earned, what its screens show,
+    /// and a core that gives no memory.
+    Earned {
+        generation: u64,
+        ids: Vec<u32>,
+        earned_at: u64,
+    },
+    Seen(u64, direct::Seen),
+    Blind(u64),
 }
 
 struct Frame {
@@ -569,6 +590,43 @@ struct Playing {
     /// here (some unsupported) or already was.
     left: std::collections::BTreeSet<u32>,
     completion: Option<(String, Option<PathBuf>, usize)>,
+    /// Set when the core's thread evaluates this game: `runtime` then only holds what is being
+    /// prepared for it.
+    remote: Option<direct::Remote>,
+}
+
+impl Playing {
+    /// Hands over what was just prepared in `runtime` to the thread that evaluates it.
+    fn hand_over(&mut self) {
+        let Some(remote) = &self.remote else {
+            return;
+        };
+        if let Some(empty) = runtime::Runtime::new() {
+            let ready = std::mem::replace(&mut self.runtime, empty);
+            let _ = remote.orders.send(direct::Order::Follow(Box::new(ready)));
+        }
+    }
+
+    fn challenges(&self) -> Vec<u32> {
+        match &self.remote {
+            Some(remote) => remote.seen.challenges.clone(),
+            None => self.runtime.challenges().collect(),
+        }
+    }
+
+    fn measured(&self) -> Option<(u32, &str)> {
+        match &self.remote {
+            Some(remote) => remote.measured(),
+            None => self.runtime.measured(),
+        }
+    }
+
+    fn presence(&self) -> String {
+        match &self.remote {
+            Some(remote) => remote.seen.presence.clone(),
+            None => self.runtime.presence(),
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -658,6 +716,7 @@ fn run(
     enabled.store(true, Ordering::Release);
     let mut generation = 0;
     let mut playing: Option<Playing> = None;
+    let mut orders: Option<mpsc::Sender<direct::Order>> = None;
     let mut unsaved = BTreeMap::new();
     let mut retried = Instant::now();
     let mut presence_updated = Instant::now();
@@ -694,8 +753,34 @@ fn run(
                         return;
                     }
                 }
-                Ok(Control::Load(mut load)) => {
+                Ok(Control::Earned {
+                    generation: from,
+                    ids,
+                    earned_at,
+                }) => {
+                    if let Some(game) = playing.as_mut().filter(|g| g.generation == from) {
+                        for id in ids {
+                            award(game, id, earned_at, &store, &notices, &mut unsaved);
+                        }
+                    }
+                }
+                Ok(Control::Seen(from, seen)) => {
+                    if let Some(remote) = playing
+                        .as_mut()
+                        .filter(|g| g.generation == from)
+                        .and_then(|g| g.remote.as_mut())
+                    {
+                        remote.seen = seen;
+                        remote.heard = Instant::now();
+                    }
+                }
+                Ok(Control::Blind(from)) => {
+                    let title = "Core does not expose achievement RAM";
+                    let _ = notices.send(Notice::status(from, title));
+                }
+                Ok(Control::Load(mut load, to)) => {
                     generation = load.generation;
+                    orders = to;
                     playing = None;
                     *status.presence.lock().unwrap() = None;
                     // Cached games can start evaluating even while the HTTP worker is
@@ -764,6 +849,7 @@ fn run(
                 game.runtime.activate_presence(&prepared.game.presence);
                 let store = store.lock().unwrap();
                 let mut updated = BTreeMap::new();
+                let mut revised = Vec::new();
                 for achievement in prepared.game.achievements {
                     if achievement.flags != 3
                         || prepared.unlocked.contains(&achievement.id)
@@ -781,6 +867,9 @@ fn run(
                             .runtime
                             .activate(achievement.id, &achievement.definition)
                     {
+                        if !unchanged {
+                            revised.push(achievement.id);
+                        }
                         updated.insert(achievement.id, achievement);
                     }
                 }
@@ -790,8 +879,13 @@ fn run(
                     .filter(|id| !updated.contains_key(id))
                 {
                     game.runtime.deactivate(*id);
+                    revised.push(*id);
                 }
                 game.achievements = updated;
+                if let Some(remote) = &game.remote {
+                    let _ = remote.orders.send(direct::Order::Forget(revised));
+                }
+                game.hand_over();
                 continue;
             }
             let activating = Instant::now();
@@ -865,7 +959,7 @@ fn run(
                 kind: NoticeKind::Status,
                 award_id: None,
             });
-            playing = Some(Playing {
+            let mut game = Playing {
                 generation,
                 hash: prepared.hash,
                 console: prepared.game.console,
@@ -875,7 +969,10 @@ fn run(
                 warned_gap: false,
                 left,
                 completion,
-            });
+                remote: orders.clone().map(direct::Remote::new),
+            };
+            game.hand_over();
+            playing = Some(game);
             // Activating a large set takes over a second on the device
             // (Pokémon Emerald: 197 achievements). Frames queued meanwhile
             // predate tracking, and the queue overflowed behind them: start
@@ -901,14 +998,11 @@ fn run(
                     IndicatorSnapshot {
                         generation: game.generation,
                         challenges: game
-                            .runtime
                             .challenges()
+                            .into_iter()
                             .filter_map(|id| badge(id, ""))
                             .collect(),
-                        progress: game
-                            .runtime
-                            .measured()
-                            .and_then(|(id, value)| badge(id, value)),
+                        progress: game.measured().and_then(|(id, value)| badge(id, value)),
                     }
                 });
             if next != last_indicators {
@@ -929,7 +1023,7 @@ fn run(
         if presence_updated.elapsed() >= Duration::from_secs(1) {
             *status.presence.lock().unwrap() = playing
                 .as_ref()
-                .map(|game| (game.generation, game.runtime.presence()));
+                .map(|game| (game.generation, game.presence()));
             presence_updated = Instant::now();
         }
         status.unsaved.store(!unsaved.is_empty(), Ordering::Release);
@@ -993,52 +1087,64 @@ fn evaluate(
                 Vec::new()
             };
             for id in earned {
-                let unlock = Unlock {
-                    id,
-                    hash: game.hash.clone(),
-                    earned_at: frame.earned_at,
-                    synced: false,
-                };
-                if let Some(achievement) = game.achievements.get(&id) {
-                    let notice = Notice {
-                        badge: badges::path(&store.lock().unwrap().dir, &achievement.badge),
-                        generation: game.generation,
-                        title: format!("{} (+{})", achievement.title, achievement.points),
-                        detail: achievement.description.clone(),
-                        kind: NoticeKind::Earned,
-                        award_id: Some(id),
-                    };
-                    match store.lock().unwrap().record(unlock.clone()) {
-                        Ok(true) => {
-                            log(&format!("unlock {id} earned"));
-                            let _ = notices.send(notice);
-                            game.left.remove(&id);
-                            if game.left.is_empty() {
-                                if let Some((title, icon, total)) = game.completion.take() {
-                                    log("game completed");
-                                    let _ = notices.send(Notice {
-                                        badge: icon,
-                                        generation: game.generation,
-                                        title,
-                                        detail: format!("All {total} achievements unlocked"),
-                                        kind: NoticeKind::Completed,
-                                        award_id: None,
-                                    });
-                                }
-                            }
-                        }
-                        Ok(false) => {}
-                        Err(error) => {
-                            let _ = notices.send(Notice::status(game.generation, &error));
-                            unsaved.insert(id, (unlock, notice));
-                        }
-                    }
-                }
+                award(game, id, frame.earned_at, store, notices, unsaved);
                 game.runtime.deactivate(id);
             }
         }
     }
     let _ = frame.recycle.try_send(frame.ram);
+}
+
+/// Records an achievement of the game played, once, and announces it.
+fn award(
+    game: &mut Playing,
+    id: u32,
+    earned_at: u64,
+    store: &Arc<Mutex<Store>>,
+    notices: &mpsc::Sender<Notice>,
+    unsaved: &mut BTreeMap<u32, (Unlock, Notice)>,
+) {
+    let unlock = Unlock {
+        id,
+        hash: game.hash.clone(),
+        earned_at,
+        synced: false,
+    };
+    if let Some(achievement) = game.achievements.get(&id) {
+        let notice = Notice {
+            badge: badges::path(&store.lock().unwrap().dir, &achievement.badge),
+            generation: game.generation,
+            title: format!("{} (+{})", achievement.title, achievement.points),
+            detail: achievement.description.clone(),
+            kind: NoticeKind::Earned,
+            award_id: Some(id),
+        };
+        match store.lock().unwrap().record(unlock.clone()) {
+            Ok(true) => {
+                log(&format!("unlock {id} earned"));
+                let _ = notices.send(notice);
+                game.left.remove(&id);
+                if game.left.is_empty() {
+                    if let Some((title, icon, total)) = game.completion.take() {
+                        log("game completed");
+                        let _ = notices.send(Notice {
+                            badge: icon,
+                            generation: game.generation,
+                            title,
+                            detail: format!("All {total} achievements unlocked"),
+                            kind: NoticeKind::Completed,
+                            award_id: None,
+                        });
+                    }
+                }
+            }
+            Ok(false) => {}
+            Err(error) => {
+                let _ = notices.send(Notice::status(game.generation, &error));
+                unsaved.insert(id, (unlock, notice));
+            }
+        }
+    }
 }
 
 fn retry_unsaved(
