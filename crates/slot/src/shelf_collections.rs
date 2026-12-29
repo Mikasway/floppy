@@ -10,7 +10,7 @@ use super::*;
 use crate::collection_shelves::TickListFaces;
 use crate::collection_list::{Asked, CollectionList, TickRow, ACTS, HINT, NEW, RENAME, RENAME_HINT};
 
-const FULL: &str = "64 collections at most";
+pub(super) const FULL: &str = "64 collections at most";
 impl App {
     /// The open list to tick: the player's collections, or the games for the child.
     pub fn tick_list_view(&self) -> Option<(Vec<TickRow>, usize)> {

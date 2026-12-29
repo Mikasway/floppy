@@ -580,8 +580,9 @@ fn plan<'a>(
     {
         go_on(stop)?;
         if let Some(name) = collection_name(&item.path) {
-            // The games picked for the child are the parent's to change, on this card.
-            if name.eq_ignore_ascii_case(KID_GAMES) && kid_mode_on(root) {
+            // The games picked for the child are the parent's to change, on this card. Names are
+            // compared as the import does, or one it takes for the list would get past.
+            if name.to_lowercase() == KID_GAMES.to_lowercase() && kid_mode_on(root) {
                 plan.changes.collections_left += 1;
                 continue;
             }

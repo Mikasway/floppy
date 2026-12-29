@@ -1,5 +1,5 @@
 //! The lock as a whole: every action slot knows, thrown at a card in Kid Mode in any order. No
-//! setting, collection or file of the card changes, and no game off the child's shelves starts.
+//! setting, collection or game of the card changes, and no game off the child's shelves starts.
 
 mod common;
 

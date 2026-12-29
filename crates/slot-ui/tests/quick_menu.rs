@@ -99,7 +99,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Game Titles",
             "Accessibility",
             "Kid Mode",
-            "Kid Shelf"
+            "Kid Shelf",
+            "Choose Games"
         ]
     );
     assert_eq!(

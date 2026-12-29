@@ -174,3 +174,48 @@ fn the_list_is_found_whatever_its_capitals() {
     std::fs::write(d.path().join("Collections/kid games.txt"), "gba/Fusion\n").unwrap();
     assert_eq!(boot(d.path(), KID_SHELF_PICKED, None).shelf_stems(), ["Fusion"]);
 }
+
+fn settings(d: &TempDir) -> App {
+    let mut a = boot(d.path(), "all", None);
+    a.unlock_kid_mode();
+    a.update(1.0);
+    a.apply(Action::QuickMenu);
+    go(&mut a, QuickRow::General);
+    press(&mut a, Btn::A);
+    go(&mut a, QuickRow::KidShelf);
+    a
+}
+
+/// Empty, the list is a choice like the others: right goes past it.
+#[test]
+fn right_goes_through_every_shelf_with_the_list_empty() {
+    let d = card(None);
+    let mut a = settings(&d);
+    let choices = a.kid_shelf_choices();
+    assert!(choices.len() > 3, "{choices:?}");
+    for want in choices.iter().skip(1).chain([&choices[0]]) {
+        press(&mut a, Btn::Right);
+        assert_eq!(read_slot_state(d.path()).kid_shelf, *want);
+    }
+}
+
+/// The list cannot be made, and the card is well: it is said, with no alarm for the card.
+#[test]
+fn a_list_that_cannot_be_made_is_no_fault_of_the_card() {
+    for full in [true, false] {
+        let d = card(if full { None } else { Some(b"\xff\xfeg\0b\0a\0/\0F\0") });
+        std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+        for i in 0..if full { slot_store::COLLECTIONS_MAX } else { 0 } {
+            std::fs::write(d.path().join(format!("Collections/C{i}.txt")), "gba/Fusion\n").unwrap();
+        }
+        let mut a = settings(&d);
+        press(&mut a, Btn::Right);
+        go(&mut a, QuickRow::KidGames);
+        press(&mut a, Btn::A);
+        press(&mut a, Btn::A);
+        assert!(rows(&a).iter().all(|r| !r.1), "nothing was picked");
+        let said = if full { "64 collections at most" } else { "Collection not saved" };
+        assert_eq!(a.collection_said().map(|(_, text)| text), Some(said));
+        assert_ne!(a.toast(), Some(slot_ui::Toast::CardUnwritable));
+    }
+}

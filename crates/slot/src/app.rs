@@ -3957,13 +3957,11 @@ impl App {
         let n = choices.len();
         let at = choices
             .iter()
-            .position(|c| *c == self.state.kid_shelf)
-            .unwrap_or(0);
+            .position(|c| *c == self.state.kid_shelf);
         self.state.kid_shelf = choices[match right {
             // From a shelf that is gone, to the first choice.
-            true if gone => 0,
-            true => (at + 1) % n,
-            false => (at + n - 1) % n,
+            true => at.map_or(0, |at| (at + 1) % n),
+            false => (at.unwrap_or(0) + n - 1) % n,
         }]
         .clone();
         if gone {

@@ -12,6 +12,7 @@ use slot_store::{
 };
 use slot_ui::QuickRow;
 
+use super::shelf_collections::FULL;
 use super::{App, Phase};
 use crate::collection_list::TickRow;
 use crate::collection_shelves::collection_key;
@@ -131,15 +132,22 @@ impl App {
         };
         let (platform, stem) = list.games[list.at].clone();
         let inside = list.rows[list.at].on == Some(true);
+        let mut refused = None;
         let done = self.held_saves.card_in().and_then(|()| match self.kid_collection() {
             Some(had) => put_in_collection(&root, &had.name, platform, &stem, !inside),
-            None => make_collection(&root, KID_GAMES, platform, &stem)
-                .map_err(|why| match why {
-                    NotMade::Card(e) => e,
-                    why => std::io::Error::other(format!("{KID_GAMES}: {why:?}")),
-                })
-                .and_then(|()| slot_store::read_collection(&root, KID_GAMES)),
+            None => match make_collection(&root, KID_GAMES, platform, &stem) {
+                Ok(()) => slot_store::read_collection(&root, KID_GAMES),
+                Err(NotMade::Card(e)) => Err(e),
+                // The card is not at fault: too many collections, or a list that does not read.
+                Err(why) => {
+                    refused = Some(if matches!(why, NotMade::Full) { FULL } else { "Collection not saved" });
+                    Err(std::io::ErrorKind::InvalidData.into())
+                }
+            },
         });
+        if let Some(why) = refused {
+            return self.say_collection(slot_ui::i18n::tr(why).into_owned());
+        }
         if self.collection_written(done) {
             self.collections = read_collections(&root);
             self.install_collections();
