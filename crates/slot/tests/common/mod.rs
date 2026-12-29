@@ -784,6 +784,16 @@ pub fn turn_finished(a: &mut App) {
     a.apply(slot_input::Action::GbaDown(slot_input::Btn::A));
 }
 
+/// Lets the guide just asked for come, however slow the disk is.
+pub fn guide_comes(a: &mut App) {
+    let late = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while a.guide_coming() {
+        assert!(std::time::Instant::now() < late, "the guide never came");
+        a.update(1.0 / 60.0);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
 pub fn reach<T>(
     t: &mut T,
     row: slot_ui::QuickRow,

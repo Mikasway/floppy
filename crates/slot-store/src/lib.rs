@@ -106,7 +106,7 @@ pub use booklet::{
 pub use box_pictures::{box_front, box_pictures, BOXES_DIR, BOX_ENDINGS};
 pub use guides::{
     decode_guide, find_guide, read_guide, read_guide_spot, write_guide_spot, GuideSpot, GUIDES_DIR,
-    GUIDE_SPOTS_FILE,
+    GUIDE_MAX, GUIDE_SPOTS_FILE,
 };
 #[cfg(feature = "nds")]
 pub use nds_header::{read_banner, NdsBanner};

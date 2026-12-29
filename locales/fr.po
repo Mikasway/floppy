@@ -1372,7 +1372,7 @@ msgid "World"
 msgstr "Monde"
 
 msgid "Wrap"
-msgstr "Boucler"
+msgstr "Retour à la ligne"
 
 msgid "Write"
 msgstr "Écrire"
@@ -2184,6 +2184,12 @@ msgstr "Description non ouverte"
 
 msgid "Too long or unreadable"
 msgstr "Trop longue ou illisible"
+
+msgid "Guide not opened"
+msgstr "Guide non ouvert"
+
+msgid "Too big or unreadable"
+msgstr "Trop gros ou illisible"
 
 msgid "A game is not saved"
 msgstr "Partie non sauvegardée"
