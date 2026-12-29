@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 29 December 2026**
 
-✅ **31 done**, in the next version · 🔨 **22 in progress** · 📝 **24 to come**
+✅ **31 done**, in the next version · 🔨 **22 in progress** · 📝 **22 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -486,14 +486,14 @@ it will come with the next one. There are no dates here, and the list can change
 - 🔨 **Your themes and frames.** Drop in your own colors and frames from the web page.<br>*Already there:* one theme and one frame per console, sent from the page with a preview. *Still to do:* a test on the console.
 - 🔨 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.<br>*Already there:* four color moods, volume for the sounds, and a silent start. *Still to do:* shelf music.
 - 🔨 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.<br>*Already there:* the small TV, off by default in settings. *Still to do:* measuring battery use on device.
-- 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); .wav, .mp3, .flac, .ogg and .m4a files play. *Still to do:* music with the lid closed, and trying the formats on the console.
+- 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); .wav, .mp3, .flac, .ogg and .m4a files play. *Still to do:* music with the lid closed.
 - 📝 **A preview before you play.** A short video or a few pictures on the game’s page.
 - 📝 **Floppy in more languages.** On top of French and English, depending on what people ask for.
 
 </details>
 
 <details>
-<summary><b>Playing together</b> · ✅ 1 · 📝 7</summary>
+<summary><b>Playing together</b> · ✅ 1 · 📝 6</summary>
 
 - ✅ **Protected linked games.** Each player’s save is copied and checked. If the link drops, Floppy tells you.
 - 📝 **Several controllers.** Connect controllers and choose who is player 1. NES first.
@@ -502,12 +502,11 @@ it will come with the next one. There are no dates here, and the list can change
 - 📝 **Play with a computer.** A GBA game between Floppy and RetroArch, on the same Wi-Fi.
 - 📝 **Link two consoles with a cable.** Over USB-C, if the model allows it. Wi-Fi stays available.
 - 📝 **Invite friends online.** Private rooms and friend codes. Showing up online stays optional.
-- 📝 **Play GBA with an Android phone.** The phone joins the game or hosts it, with two players, then three.
 
 </details>
 
 <details open>
-<summary><b>The console and its accessories</b> · ✅ 2 · 🔨 2 · 📝 9</summary>
+<summary><b>The console and its accessories</b> · ✅ 2 · 🔨 2 · 📝 8</summary>
 
 - ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
 - ✅ **A finer kids mode.** A parent ticks the allowed games one by one, and the settings are protected.
@@ -521,7 +520,6 @@ it will come with the next one. There are no dates here, and the list can change
 - 📝 **TV mode when you plug in.** Plug in and the text grows and the sound moves to the TV. Unplug and it all comes back.
 - 📝 **Guide and map on the second screen.** On a console with two screens: the guide, the game’s map and a bookmark.
 - 📝 **Try test versions.** For the curious, with a way back to the stable version.
-- 📝 **Floppy on Android.** First, an app for your saves and your games.
 
 </details>
 <!-- roadmap:end -->
