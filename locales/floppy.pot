@@ -534,6 +534,9 @@ msgstr ""
 msgid "Year Review"
 msgstr ""
 
+msgid "Idle TV"
+msgstr ""
+
 msgid "Game Titles"
 msgstr ""
 
