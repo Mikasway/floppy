@@ -13,6 +13,8 @@ use crate::app::{App, Phase};
 const SILENT_MS: Millis = 10_000;
 /// Between two notes: `lid.sh` believes one for 20 seconds.
 const NOTE_MS: Millis = 5_000;
+/// On the charger with Repeat on, no battery ends it.
+const WHOLE_MS: Millis = 12 * 3_600_000;
 
 pub struct UnderLid {
     /// `lid.sh` reads it: how long the console was up when music was last heard.
@@ -20,6 +22,7 @@ pub struct UnderLid {
     /// How long the console has been up: no clock that is set can move it.
     uptime: PathBuf,
     on: bool,
+    since: Millis,
     /// How far the track was, and since when it has not moved.
     heard: (u64, u64),
     heard_at: Millis,
@@ -29,7 +32,7 @@ pub struct UnderLid {
 impl UnderLid {
     pub fn new(run: &Path, uptime: PathBuf) -> UnderLid {
         let note = run.join("slot-music");
-        UnderLid { note, uptime, on: false, heard: (0, 0), heard_at: 0, noted_at: None }
+        UnderLid { note, uptime, on: false, since: 0, heard: (0, 0), heard_at: 0, noted_at: None }
     }
 
     /// Music is playing with the lid closed.
@@ -38,7 +41,8 @@ impl UnderLid {
     }
 
     fn begin(&mut self, now: Millis) {
-        (self.on, self.heard, self.heard_at, self.noted_at) = (true, (0, 0), now, None);
+        (self.on, self.since) = (true, now);
+        (self.heard, self.heard_at, self.noted_at) = ((0, 0), now, None);
     }
 
     fn hears(&mut self, heard: &Heard, now: Millis) {
@@ -49,8 +53,8 @@ impl UnderLid {
         self.heard = (heard.turn, heard.ms);
     }
 
-    fn silent(&self, now: Millis) -> bool {
-        now.saturating_sub(self.heard_at) >= SILENT_MS
+    fn over(&self, now: Millis) -> bool {
+        now.saturating_sub(self.heard_at) >= SILENT_MS || now.saturating_sub(self.since) >= WHOLE_MS
     }
 
     /// Only what was heard since the last note is worth another.
@@ -86,11 +90,15 @@ impl App {
 
     /// Sleep, with the music if it plays at this moment.
     pub(crate) fn close_lid(&mut self) {
-        let plays = self.music_order().is_some_and(|order| !order.paused);
-        if plays && !self.under_lid.on {
+        if !self.under_lid.on && (self.sounds() || self.music.passes()) {
             self.under_lid.begin(self.now());
         }
         self.doze();
+    }
+
+    /// A track plays, and not on mute.
+    fn sounds(&self) -> bool {
+        self.output_volume() > 0 && self.music_order().is_some_and(|order| !order.paused)
     }
 
     pub(crate) fn hears_under_lid(&mut self, heard: &Heard) {
@@ -108,8 +116,7 @@ impl App {
         if !matches!(self.phase(), Phase::Doze { .. }) {
             return self.under_lid.end();
         }
-        let plays = self.music_order().is_some_and(|order| !order.paused);
-        if plays && !self.under_lid.silent(now) {
+        if self.sounds() && !self.under_lid.over(now) {
             self.under_lid.note(now);
             return self.hold_doze();
         }

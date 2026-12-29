@@ -138,6 +138,11 @@ impl Music {
         self.bad.as_ref().map(|b| b.file.as_str())
     }
 
+    /// A file that could not be read is about to give way to the next.
+    pub(crate) fn passes(&self) -> bool {
+        self.bad.as_ref().is_some_and(|b| b.goes_on)
+    }
+
     pub fn playing(&self) -> bool {
         self.loaded.as_ref().is_some_and(|l| l.playing)
     }

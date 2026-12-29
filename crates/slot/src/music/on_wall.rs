@@ -69,12 +69,13 @@ impl App {
     }
 
     pub(crate) fn tick_music(&mut self, dt: f32) {
-        self.tick_under_lid();
         if !self.music_may_play() {
             self.music.rest();
         }
         let (now, seen) = (self.now(), self.shows_music());
         self.music.tick(now, dt, seen);
+        // After the music has gone past a file that can't be read.
+        self.tick_under_lid();
         if std::mem::take(&mut self.music.cut) {
             self.say_collection(slot_ui::i18n::tr("Too many tracks, some left out").into_owned());
         }

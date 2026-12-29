@@ -68,10 +68,16 @@ struct Console {
 impl Console {
     /// One track plays.
     fn playing() -> Console {
+        Console::with(&["01 One.wav"])
+    }
+
+    fn with(tracks: &[&str]) -> Console {
         let dir = tmp_root_with_carts(&["Emerald"]);
         let album = dir.path().join("Music/Album");
         std::fs::create_dir_all(&album).unwrap();
-        std::fs::write(album.join("01 One.wav"), made::wav(1, 16, 1, 8_000, 8_000)).unwrap();
+        for track in tracks {
+            std::fs::write(album.join(track), made::wav(1, 16, 1, 8_000, 8_000)).unwrap();
+        }
         write_slot_state(dir.path(), &SlotState { clock_set: true, ..SlotState::default() }).unwrap();
         let (mut a, panel) = (App::boot(dir.path()), Panel::default());
         a.set_power(Power::new(Box::new(panel.clone()), Duration::from_secs(WAIT_S)));
@@ -143,7 +149,7 @@ fn it_goes_on_under_the_lid_and_the_console_goes_off_after_it() {
     c.a.apply(Action::LidClose);
     assert!(matches!(c.a.phase(), Phase::Doze { .. }));
     assert_eq!(c.panel.light.load(Ordering::Relaxed), 0, "the screen is off");
-    c.hears(3_600);
+    c.hears(600);
     assert!(c.plays() && !c.a.powering_off());
     assert_eq!((c.sleeps(), std::fs::read_to_string(c.note()).unwrap().as_str()), (0, "4321\n"));
     c.says(Some(End::Done));
@@ -163,7 +169,7 @@ fn the_note_is_renewed_only_while_it_is_heard() {
     // It should play, but nothing comes of it.
     c.waits(8);
     assert!(!c.note().exists() && c.plays());
-    c.waits(2);
+    c.waits(1);
     c.goes_as_ever();
 }
 
@@ -186,6 +192,50 @@ fn a_file_that_can_not_be_read_ends_it() {
     c.a.apply(Action::LidClose);
     c.hears(5);
     c.says(Some(End::Bad));
+    c.goes_as_ever();
+}
+
+#[test]
+fn it_goes_past_a_file_that_can_not_be_read() {
+    let mut c = Console::with(&["01 One.wav", "02 Two.wav", "03 Three.wav"]);
+    c.a.apply(Action::LidClose);
+    c.says(Some(End::Bad));
+    c.hears(5);
+    assert!(c.plays() && c.note().exists());
+    c.says(Some(End::Done));
+    c.hears(300);
+    assert!(c.plays() && !c.a.powering_off());
+
+    // The lid closes on the message.
+    let mut c = Console::with(&["01 One.wav", "02 Two.wav"]);
+    c.says(Some(End::Bad));
+    assert!(!c.plays() && c.a.music().bad().is_some(), "setup");
+    c.a.apply(Action::LidClose);
+    c.hears(300);
+    assert!(c.plays() && c.note().exists());
+}
+
+#[test]
+fn a_console_on_mute_sleeps_as_ever() {
+    let mut c = Console::playing();
+    for _ in 0..40 {
+        c.a.apply(Action::VolumeDown);
+    }
+    assert!(c.plays() && c.a.output_volume() == 0, "setup");
+    c.a.apply(Action::LidClose);
+    c.goes_as_ever();
+}
+
+#[test]
+fn it_does_not_play_for_ever() {
+    let mut c = Console::playing();
+    c.a.apply(Action::LidClose);
+    for _ in 0..12 * 720 {
+        assert!(c.plays());
+        c.ms += 5_000;
+        c.says(None);
+        c.a.update(5.0);
+    }
     c.goes_as_ever();
 }
 
