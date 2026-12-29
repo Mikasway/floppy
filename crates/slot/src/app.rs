@@ -867,6 +867,7 @@ pub struct App {
     status_list: Option<StatusList>,
     collections: Vec<slot_store::Collection>,
     collection_list: Option<crate::collection_list::CollectionList>,
+    kid_games: Option<kid_games::KidGames>,
     collection_faces: crate::collection_shelves::TickListFaces,
     collection_options: Option<(TexId, u32)>,
     delete_collection_faces: Vec<(TexId, u32, u32)>,
@@ -1535,6 +1536,7 @@ impl App {
             status_list: None,
             collections: Vec::new(),
             collection_list: None,
+            kid_games: None,
             collection_faces: Default::default(),
             collection_options: None,
             delete_collection_faces: Vec::new(),
@@ -2544,7 +2546,7 @@ impl App {
             return Some(EmptyShelf::NoGames);
         }
         if self.kid_one_shelf() && self.kid_shelf_gone() {
-            return Some(EmptyShelf::KidShelfGone);
+            return Some(if self.kid_picked() { EmptyShelf::NoKidGames } else { EmptyShelf::KidShelfGone });
         }
         if self.editing_visibility {
             return None;
@@ -3452,6 +3454,7 @@ impl App {
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::MysteryBox
+            | QuickRow::KidGames
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -3892,9 +3895,10 @@ impl App {
     }
 
     fn kid_shelf_found(&self) -> Option<usize> {
+        let key = self.kid_shelf_key();
         (0..self.shelves.len()).find(|&at| {
             let (rack, shelf) = &self.shelves[at];
-            *rack != Rack::AllGames && !shelf.carts.is_empty() && self.rack_key(*rack) == self.state.kid_shelf
+            *rack != Rack::AllGames && !shelf.carts.is_empty() && self.rack_key(*rack) == key
         })
     }
 
@@ -4024,7 +4028,11 @@ impl App {
     }
 
     pub fn kid_shelf_choices(&self) -> Vec<String> {
-        std::iter::once(slot_store::KID_SHELF_ALL.to_string())
+        // The parent's list stands once, as itself.
+        let list = collection_key(slot_store::KID_GAMES);
+        [slot_store::KID_SHELF_ALL, slot_store::KID_SHELF_PICKED]
+            .map(String::from)
+            .into_iter()
             .chain(
                 self.shelves
                     .iter()
@@ -4032,12 +4040,16 @@ impl App {
                         !matches!(r, Rack::Of(Platform::Gbav) | Rack::AllGames)
                             && !s.carts.is_empty()
                     })
-                    .map(|(r, _)| self.rack_key(*r)),
+                    .map(|(r, _)| self.rack_key(*r))
+                    .filter(|key| !key.eq_ignore_ascii_case(&list) || *key == self.state.kid_shelf),
             )
             .collect()
     }
 
     pub fn kid_shelf_text(&self) -> String {
+        if self.kid_picked() {
+            return slot_store::KID_GAMES.into();
+        }
         if self.kid_shelf_gone() {
             return "Gone".into();
         }
@@ -4072,13 +4084,11 @@ impl App {
         let n = choices.len();
         let at = choices
             .iter()
-            .position(|c| *c == self.state.kid_shelf)
-            .unwrap_or(0);
+            .position(|c| *c == self.state.kid_shelf);
         self.state.kid_shelf = choices[match right {
             // From a shelf that is gone, to the first choice.
-            true if gone => 0,
-            true => (at + 1) % n,
-            false => (at + n - 1) % n,
+            true => at.map_or(0, |at| (at + 1) % n),
+            false => (at.unwrap_or(0) + n - 1) % n,
         }]
         .clone();
         if gone {
@@ -4737,6 +4747,9 @@ impl App {
         }
         if self.state.kid_mode != KidMode::OneShelf {
             hidden.push(QuickRow::KidShelf);
+        }
+        if self.state.kid_mode != KidMode::OneShelf || !self.kid_picked() {
+            hidden.push(QuickRow::KidGames);
         }
         // The music player has a screen of its own.
         if self.on_music() {
@@ -6883,7 +6896,12 @@ impl App {
     }
 
     fn invite_seat(&self, stem: &str, platform: Platform) -> Option<crate::editing::Seat> {
+        // With games picked for them, the child joins with one of these or not at all.
+        let theirs = self.kid_only_picked();
         let holds = |at: usize| {
+            if theirs && at != self.kid_shelf_at() {
+                return None;
+            }
             self.shelves[at]
                 .1
                 .carts
@@ -7340,6 +7358,7 @@ impl App {
         let (mut ask, mut found) = (None, None);
         for heard in fresh {
             match self.looked.get(&heard.advert.session) {
+                Some(Some(stem)) if self.kid_only_picked() && self.invite_seat(stem, heard.advert.platform).is_none() => {}
                 Some(Some(stem)) => {
                     found = Some((heard.clone(), stem.clone()));
                     break;
@@ -7892,6 +7911,9 @@ impl App {
         if row == QuickRow::GameNotes && self.notes.is_some() {
             return self.notes_input(action);
         }
+        if row == QuickRow::KidGames && self.kid_games.is_some() {
+            return self.kid_games_input(action);
+        }
         if row == QuickRow::Finished && self.collection_list.is_some() {
             return self.collections_input(action);
         }
@@ -8418,6 +8440,7 @@ impl App {
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
             QuickRow::MysteryBox => self.open_mystery(),
+            QuickRow::KidGames => self.open_kid_games(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -9057,6 +9080,7 @@ impl App {
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
             | QuickRow::MysteryBox
+            | QuickRow::KidGames
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -9978,6 +10002,7 @@ impl App {
         self.notes_tick();
         self.status_tick();
         self.collections_tick();
+        self.kid_games_tick();
         self.booklet_tick();
         // It goes with the menu, whatever took it away.
         if self.in_game_menu.is_none() && !matches!(self.phase, Phase::QuickMenu { .. }) {
@@ -11104,8 +11129,9 @@ impl App {
                     );
                 }
             }
-            Phase::QuickMenu { row: QuickRow::Finished } => {
+            Phase::QuickMenu { row } if *row == QuickRow::Finished || self.kid_games.is_some() => {
                 match self.collection_list {
+                    _ if self.kid_games.is_some() => self.draw_kid_games(self.menu_ground(), out),
                     Some(_) => self.draw_collections(self.menu_ground(), out),
                     None => self.draw_status_list(self.menu_ground(), out),
                 }
@@ -11822,6 +11848,9 @@ impl App {
                 self.draw_side_legend(write, true, y, out);
             }
             return;
+        }
+        if row == QuickRow::KidGames && self.kid_games.is_some() {
+            return self.draw_kid_games_legends(back, y, out);
         }
         if row == QuickRow::Finished && self.collection_list.is_some() {
             return self.draw_collection_legends(back, y, out);
@@ -20190,6 +20219,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
     }
 }
 
+#[path = "kid_games.rs"]
+mod kid_games;
 #[path = "shelf_collections.rs"]
 mod shelf_collections;
 #[path = "shelf_order.rs"]
