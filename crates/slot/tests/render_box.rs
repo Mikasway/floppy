@@ -32,7 +32,8 @@ const BACK: (u32, u32) = (1400, 960);
 const SPINE: (u32, u32) = (90, 960);
 
 type State = (&'static str, &'static [(&'static str, Option<(u32, u32)>)]);
-const STATES: [State; 4] = [
+const STATES: [State; 5] = [
+    ("missing", &[]),
     ("three", &[("front", Some(FRONT)), ("back", Some(BACK)), ("spine", Some(SPINE))]),
     ("front-alone", &[("front", Some(FRONT))]),
     ("no-spine", &[("front", Some(FRONT)), ("back", Some(BACK))]),
@@ -178,6 +179,14 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32), (state, sides): State) {
     press(&mut a, Btn::A);
     let [left, top, w, h] = booklet_room(a.canvas());
     let mut all = vec![menu.clone()];
+    if sides.is_empty() {
+        let frames = shot(&mut a, "2-missing");
+        let PageFace::Said((_, mw, mh)) = a.booklet().unwrap().0.face() else {
+            panic!("missing box instructions");
+        };
+        assert!((mw as f32) <= w && (mh as f32) <= h);
+        all.push(frames);
+    }
     for (i, (name, made)) in sides.iter().enumerate() {
         if i > 0 {
             press(&mut a, Btn::R1);

@@ -139,6 +139,10 @@ impl Compositor {
         self.game.upload_video(w, h, bgra)
     }
 
+    pub fn share_video(&mut self, w: u32, h: u32, texture: u32) -> bool {
+        self.game.share_video(w, h, texture)
+    }
+
     pub fn set_video_live(&mut self, on: bool) {
         self.game.set_video_live(on);
     }
