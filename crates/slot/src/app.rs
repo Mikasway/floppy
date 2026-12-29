@@ -65,6 +65,9 @@ use crate::update::{
 use crate::video_mode::{self, VideoMode};
 use crate::game_screen::{Framing, GameScreen, GameScreens};
 use crate::picture_profile::{Profile, Profiles};
+
+#[path = "game_controls_menu.rs"]
+mod game_controls_menu;
 use slot_store::{
     read_carousel, read_controls, read_shortcuts, write_carousel, write_controls, write_shortcuts,
     Binding, CarouselKeys, Controls, Device, GameButton, Modifier, ShortcutKeys, LID_OFF_MIN,
@@ -850,6 +853,8 @@ pub struct App {
     state: SlotState,
     left_stick: bool,
     controls: Controls,
+    game_controls: crate::game_controls::GameControls,
+    local_controls_console: bool,
     capture: Option<BindCapture>,
     binding_faces: HashMap<String, [(TexId, u32, u32); 2]>,
     carousel: CarouselKeys,
@@ -1537,6 +1542,8 @@ impl App {
             state: SlotState::default(),
             left_stick: false,
             controls: Controls::default(),
+            game_controls: Default::default(),
+            local_controls_console: false,
             capture: None,
             binding_faces: HashMap::new(),
             carousel: CarouselKeys::default(),
@@ -1788,6 +1795,7 @@ impl App {
         app.carousel = read_carousel(root);
         app.shortcuts = read_shortcuts(root);
         app.controls = read_controls(root);
+        app.game_controls = crate::game_controls::GameControls::load(root);
         if turbo_off {
             app.turbo_off_moves_to_controls(root);
         }
@@ -3017,6 +3025,9 @@ impl App {
         let no_bezel = self.playing_platform().hardware() == Platform::Gba && !self.framed_panel();
         let mut hidden = Vec::new();
         self.hide_game_screen_rows(&mut hidden);
+        if self.kid_locked() {
+            hidden.push(QuickRow::GameControls);
+        }
         if self.discs.is_none() {
             hidden.push(QuickRow::Disc);
         }
@@ -3244,6 +3255,9 @@ impl App {
     }
 
     pub fn quick_value(&self, row: QuickRow) -> Option<QuickValue> {
+        if let Some(value) = self.game_control_value(row) {
+            return Some(value);
+        }
         if self.in_game_menu.is_some() {
             let settings = self.seated_cart().map(|cart| self.game_screens.get(cart)).unwrap_or_default();
             if row == QuickRow::Shader && self.seated_cart().is_some_and(|cart| self.over_console_shader(cart).is_some()) {
@@ -5621,7 +5635,7 @@ impl App {
         let Some(mut c) = self.capture else {
             return;
         };
-        let pairs = c.row.game_button().is_none();
+        let pairs = c.row.game_button().is_none() && c.row.local_game_button().is_none();
         match ev {
             RawEvent::Down(Btn::Menu) if c.first.is_none() => c.menu = true,
             RawEvent::Up(Btn::Menu) => c.menu = false,
@@ -5796,6 +5810,9 @@ impl App {
     }
 
     fn binding_of(&self, row: QuickRow) -> Option<Binding> {
+        if row.local_game_button().is_some() {
+            return self.local_binding(row);
+        }
         if let Some(g) = row.game_button() {
             return self.controls.game(g);
         }
@@ -5859,6 +5876,9 @@ impl App {
     }
 
     fn page_is_default(&self, row: QuickRow) -> bool {
+        if row.local_game_button().is_some() {
+            return self.local_controls_are_default();
+        }
         if row.game_button().is_some() {
             self.controls == Controls::default()
         } else if row.shortcut().is_some() {
@@ -5899,7 +5919,9 @@ impl App {
     }
 
     fn set_binding(&mut self, row: QuickRow, binding: Option<Binding>) {
-        if let Some(g) = row.game_button() {
+        if let Some(button) = row.local_game_button() {
+            self.edit_local_binding(button, binding);
+        } else if let Some(g) = row.game_button() {
             self.controls.set_game(g, binding);
             self.write_setting("controls");
         } else if let Some(s) = row.shortcut() {
@@ -6404,7 +6426,7 @@ impl App {
     }
 
     pub fn rumble_enabled(&self) -> bool {
-        self.state.rumble
+        self.playing_rumble()
     }
 
     pub fn set_left_stick(&mut self, present: bool) {
@@ -8309,6 +8331,14 @@ impl App {
     }
 
     fn in_game_menu_input(&mut self, row: QuickRow, action: Action) {
+        if row.local_controls() && self.kid_locked() {
+            self.in_game_menu = Some(QuickRow::More);
+            return;
+        }
+        if row.local_game_button().is_some() && action == Action::GbaDown(Btn::Y) {
+            self.reset_local_controls();
+            return;
+        }
         if let Some(page) = self.button_sheet {
             return self.button_sheet_input(page, action);
         }
@@ -8441,6 +8471,9 @@ impl App {
     }
 
     fn open_in_game_row(&mut self, row: QuickRow) {
+        if self.open_local_controls(row) {
+            return;
+        }
         match row {
             QuickRow::GameFilter | QuickRow::GameFraming | QuickRow::GameProfile | QuickRow::RestoreGameScreen => {
                 self.change_game_screen(row, true);
@@ -16152,6 +16185,7 @@ impl App {
         }
         self.gamebit_theme_revision = self.gamebit_theme_revision.wrapping_add(1);
         self.state.menu_colors = disk.menu_colors;
+        self.game_controls = crate::game_controls::GameControls::load(root);
         self.state.cart = disk.cart;
         self.state.cart_platform = disk.cart_platform;
         self.state.shelf_cart = disk.shelf_cart;

@@ -196,6 +196,7 @@ impl Change<'_> {
     fn write(&self, root: &Path) {
         edit(root, SCREEN_FILE, |text| self.screen(text));
         edit(root, PROFILE_FILE, |text| self.profile(text));
+        edit(root, crate::game_controls::FILE, |text| self.by_console(text));
         edit(root, SELECTED_CORE_FILE, |text| Some(self.core(root, text)));
         edit(root, VIDEO_MODE_FILE, |text| Some(self.picture(root, text)));
     }

@@ -153,6 +153,7 @@ pub mod update;
 pub mod update_trial;
 pub mod video_mode;
 mod game_screen;
+mod game_controls;
 mod picture_profile;
 pub mod dreamcast;
 pub mod gpu_picture;

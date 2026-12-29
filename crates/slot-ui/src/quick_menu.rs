@@ -231,10 +231,26 @@ pub enum QuickRow {
     CartSounds,
     ButtonSounds,
     SilentStart,
+    GameControls,
+    LocalScope,
+    LocalRumble,
+    RestoreLocalControls,
+    LocalUp,
+    LocalDown,
+    LocalLeft,
+    LocalRight,
+    LocalA,
+    LocalB,
+    LocalSelect,
+    LocalStart,
+    LocalL,
+    LocalR,
+    LocalTurboA,
+    LocalTurboB,
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 210 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 226 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -447,6 +463,22 @@ impl QuickRow {
         QuickRow::CartSounds,
         QuickRow::ButtonSounds,
         QuickRow::SilentStart,
+        QuickRow::GameControls,
+        QuickRow::LocalScope,
+        QuickRow::LocalRumble,
+        QuickRow::RestoreLocalControls,
+        QuickRow::LocalUp,
+        QuickRow::LocalDown,
+        QuickRow::LocalLeft,
+        QuickRow::LocalRight,
+        QuickRow::LocalA,
+        QuickRow::LocalB,
+        QuickRow::LocalSelect,
+        QuickRow::LocalStart,
+        QuickRow::LocalL,
+        QuickRow::LocalR,
+        QuickRow::LocalTurboA,
+        QuickRow::LocalTurboB,
     ];
 
     pub const MAIN: [QuickRow; 7] = [
@@ -727,7 +759,7 @@ impl QuickRow {
     ];
 
     /// Behind More: the undo while there is one, the rows every game has, then those only some have.
-    pub const MORE: [QuickRow; 15] = [
+    pub const MORE: [QuickRow; 16] = [
         QuickRow::UndoSave,
         QuickRow::UndoLoad,
         QuickRow::UndoReset,
@@ -743,6 +775,7 @@ impl QuickRow {
         QuickRow::Screenshots,
         QuickRow::Achievements,
         QuickRow::GameHardcore,
+        QuickRow::GameControls,
     ];
 
     /// The rows that stay in their place when they cannot be used, drawn hollow.
@@ -788,8 +821,23 @@ impl QuickRow {
         self as usize
     }
 
+    const LOCAL_BUTTONS: [QuickRow; 12] = [QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB];
+
+    const LOCAL_CONTROLS: [QuickRow; 15] = [QuickRow::LocalScope,
+        QuickRow::LocalUp, QuickRow::LocalDown, QuickRow::LocalLeft, QuickRow::LocalRight, QuickRow::LocalA, QuickRow::LocalB, QuickRow::LocalSelect, QuickRow::LocalStart, QuickRow::LocalL, QuickRow::LocalR, QuickRow::LocalTurboA, QuickRow::LocalTurboB, QuickRow::LocalRumble, QuickRow::RestoreLocalControls];
+
+    pub fn local_game_button(self) -> Option<GameButton> {
+        let at = Self::LOCAL_BUTTONS.iter().position(|row| *row == self)?;
+        Self::CONTROLS[at].game_button()
+    }
+
+    pub fn local_controls(self) -> bool {
+        Self::LOCAL_CONTROLS.contains(&self)
+    }
+
     pub fn page(self) -> &'static [QuickRow] {
         match self {
+            r if r.local_controls() => &Self::LOCAL_CONTROLS,
             QuickRow::GameFilter
             | QuickRow::GameFraming
             | QuickRow::GameProfile
@@ -930,6 +978,7 @@ impl QuickRow {
             | QuickRow::Cheats
             | QuickRow::Achievements
             | QuickRow::GameHardcore
+            | QuickRow::GameControls
             | QuickRow::Finished
             | QuickRow::Settings => &QuickRow::MORE,
             QuickRow::PlayScreen | QuickRow::PlayGameplay | QuickRow::PlayControls => {
@@ -984,6 +1033,8 @@ impl QuickRow {
     }
 
     pub fn parent_in_game(self) -> Option<QuickRow> {
+        if self.local_controls() { return Some(Self::GameControls); }
+        if self == Self::GameControls { return Some(Self::More); }
         match self.parent() {
             Some(QuickRow::ScreenThisGame) => Some(QuickRow::PlayScreenThisGame),
             Some(QuickRow::Game) => Some(QuickRow::PlayGameplay),
@@ -1014,6 +1065,7 @@ impl QuickRow {
             QuickRow::Screen => Some(QuickRow::SCREEN[0]),
             QuickRow::Game => Some(QuickRow::GAME[0]),
             QuickRow::More => Some(QuickRow::MORE[0]),
+            QuickRow::GameControls => Some(QuickRow::LocalScope),
             QuickRow::Settings => Some(QuickRow::SETTINGS[0]),
             QuickRow::PlayScreen => Some(QuickRow::PLAY_SCREEN[0]),
             QuickRow::ScreenThisGame | QuickRow::PlayScreenThisGame => Some(QuickRow::GameFilter),
@@ -1058,6 +1110,22 @@ impl QuickRow {
 
     pub fn label(self) -> &'static str {
         match self {
+            QuickRow::LocalUp => QuickRow::GameUp.label(),
+            QuickRow::LocalDown => QuickRow::GameDown.label(),
+            QuickRow::LocalLeft => QuickRow::GameLeft.label(),
+            QuickRow::LocalRight => QuickRow::GameRight.label(),
+            QuickRow::LocalA => QuickRow::GameA.label(),
+            QuickRow::LocalB => QuickRow::GameB.label(),
+            QuickRow::LocalSelect => QuickRow::GameSelect.label(),
+            QuickRow::LocalStart => QuickRow::GameStart.label(),
+            QuickRow::LocalL => QuickRow::GameL.label(),
+            QuickRow::LocalR => QuickRow::GameR.label(),
+            QuickRow::LocalTurboA => QuickRow::GameTurboA.label(),
+            QuickRow::LocalTurboB => QuickRow::GameTurboB.label(),
+            QuickRow::GameControls => "Game controls",
+            QuickRow::LocalScope => "Console defaults",
+            QuickRow::LocalRumble => "Rumble",
+            QuickRow::RestoreLocalControls => "Restore controls",
             QuickRow::FastForward => "Fast Forward",
             QuickRow::FastForwardSound => "Fast Forward Sound",
             QuickRow::Screen => "Screen",
@@ -1291,6 +1359,8 @@ impl QuickRow {
                 | QuickRow::Save
                 | QuickRow::Load
                 | QuickRow::More
+                | QuickRow::GameControls
+                | QuickRow::RestoreLocalControls
                 | QuickRow::UndoSave
                 | QuickRow::UndoLoad
                 | QuickRow::UndoReset
@@ -1421,6 +1491,7 @@ impl QuickRow {
 
     pub fn binds(self) -> bool {
         self.game_button().is_some()
+            || self.local_game_button().is_some()
             || self.shortcut().is_some()
             || self.carousel_action().is_some()
     }
