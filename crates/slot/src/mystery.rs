@@ -45,7 +45,7 @@ pub fn mystery_faces() -> [Vec<UndoFace>; 2] {
     ];
     let empty = vec![
         message_title_face("No new game to start"),
-        message_detail_face("The mystery box takes games never started."),
+        message_detail_face("Only games never started count."),
         message_detail_face("PSP games and ports are left out."),
     ];
     [

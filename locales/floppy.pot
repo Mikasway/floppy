@@ -2264,7 +2264,7 @@ msgstr ""
 msgid "No new game to start"
 msgstr ""
 
-msgid "The mystery box takes games never started."
+msgid "Only games never started count."
 msgstr ""
 
 msgid "PSP games and ports are left out."

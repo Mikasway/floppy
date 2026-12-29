@@ -2265,8 +2265,8 @@ msgstr "La partie est sauvée dans tous les cas."
 msgid "No new game to start"
 msgstr "Aucun nouveau jeu à lancer"
 
-msgid "The mystery box takes games never started."
-msgstr "La boîte mystère prend les jeux jamais lancés."
+msgid "Only games never started count."
+msgstr "Seuls les jeux jamais lancés comptent."
 
 msgid "PSP games and ports are left out."
 msgstr "Les jeux PSP et PC n'y sont pas."
