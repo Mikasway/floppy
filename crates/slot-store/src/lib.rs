@@ -76,7 +76,7 @@ pub use collections::{
 pub use card_check::{check_card, CardCheck, CardReport, Fault, Problem};
 pub use duplicates::duplicates;
 pub use notes::{add_note, change_note, note_file, read_notes, NOTES_DIR, NOTES_MAX};
-pub use library_check::{check_game, launch_blockers, Blocker, BIOS_DIR};
+pub use library_check::{bios_inventory, check_game, launch_blockers, BiosRequirement, Blocker, BIOS_DIR};
 pub use neo_geo::{
     fbneo_cheat_ini, fbneo_neogeo_mode, geolith_region, geolith_system, neo_geo_bioses,
     neo_geo_choice, set_neo_geo_choice, usable_bios, NeoGeoBios, NeoGeoBioses, NeoGeoRegion,
