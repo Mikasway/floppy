@@ -89,6 +89,14 @@ const NOT_SHOWN = [
   'unknown core',
   'bad state stamp',
   'cart render failed',
+  // Several games at once: the page only sends what the console takes, and says that it failed.
+  'body too large',
+  'expected application/json',
+  'games required',
+  'incomplete body',
+  'invalid action',
+  'invalid number of games',
+  'invalid request',
 ]
 
 describe('what the console says when it refuses', () => {
