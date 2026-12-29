@@ -5,6 +5,7 @@ use slot_input::{Action, Btn};
 use slot_store::SOUND_MAX;
 
 use super::deck::{Heard, Order};
+use super::stream::End;
 use super::{Music, View};
 use crate::app::{App, Phase};
 
@@ -78,7 +79,8 @@ impl App {
 
     pub fn music_heard(&mut self, heard: Heard) {
         let now = self.now();
-        let card_in = self.card_is_in();
+        // Asked of the card itself: only when a file fails, not at each frame.
+        let card_in = heard.end != Some(End::Bad) || self.card_is_in();
         self.music.heard(heard, now, card_in);
     }
 
@@ -89,10 +91,10 @@ impl App {
         let (now, seen) = (self.now(), self.shows_music());
         self.music.tick(now, dt, seen);
         let on = self.shelf_music() > 0;
-        let calm = on && self.sound_is_free() && self.card_is_in();
+        let calm = on && self.sound_is_free();
         // On its own shelf the player is there for that.
         let free = calm && !self.on_music() && self.output_volume() > 0;
-        self.music.tick_shelf(on, calm, free);
+        self.music.tick_shelf(now, on, calm, free);
         // Said to who looks at the tapes, not at each start of the shelf's music.
         if seen && std::mem::take(&mut self.music.cut) {
             self.say_collection(slot_ui::i18n::tr("Too many tracks, some left out").into_owned());

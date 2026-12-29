@@ -157,6 +157,7 @@ fn the_player_goes_first() {
             }
             through(s.app_mut(), Btn::Start);
             through(s.app_mut(), Btn::A);
+            assert!(!s.app().music().playing());
         }
         through(s.app_mut(), Btn::B);
         through(s.app_mut(), Btn::B);
@@ -165,6 +166,20 @@ fn the_player_goes_first() {
         s.update(0.0);
         let order = s.app().music_order().unwrap();
         assert_eq!((order.turn, order.paused), (player.turn, paused));
+    }
+    // Nor when the track was moved while it was paused.
+    for moved in [Btn::Right, Btn::R1] {
+        while s.app().shelf_key() != "music" {
+            through(s.app_mut(), Btn::R1);
+        }
+        through(s.app_mut(), Btn::Start);
+        through(s.app_mut(), moved);
+        through(s.app_mut(), Btn::B);
+        through(s.app_mut(), Btn::B);
+        through(s.app_mut(), Btn::L1);
+        assert_ne!(s.app().shelf_key(), "music");
+        s.update(0.0);
+        assert_eq!(s.app().music().shelf_order(), None, "{moved:?}");
     }
 }
 

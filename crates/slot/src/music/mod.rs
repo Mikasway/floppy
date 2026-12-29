@@ -53,6 +53,8 @@ struct Loaded {
     list: Playlist,
     ms: u64,
     playing: bool,
+    /// The player paused it, and nothing takes its place until it plays again.
+    held: bool,
     /// It has its place in the ring, playing or paused. Without: it starts again from `ms`.
     live: bool,
 }
@@ -197,6 +199,7 @@ impl Music {
         };
         self.bad = None;
         loaded.playing = true;
+        loaded.held = false;
         if !loaded.live {
             loaded.live = true;
             self.shelf.live = false;
@@ -219,7 +222,7 @@ impl Music {
     fn load(&mut self, album: Arc<Album>, at: usize) {
         let mut list = Playlist::new(album, at);
         list.shuffle(self.shuffle.then(seed));
-        self.loaded = Some(Loaded { list, ms: 0, playing: false, live: false });
+        self.loaded = Some(Loaded { list, ms: 0, playing: false, held: false, live: false });
         self.play();
     }
 
@@ -271,7 +274,7 @@ impl Music {
             return;
         }
         if self.shelf.live {
-            return self.shelf_heard(heard, card_in);
+            return self.shelf_heard(heard, now, card_in);
         }
         let Some(loaded) = self.loaded.as_mut().filter(|l| l.live) else {
             return;
