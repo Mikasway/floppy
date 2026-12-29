@@ -320,3 +320,28 @@ fn the_plate_of_visibility_is_as_dark_whatever_is_said_on_it() {
     }
     assert!(wrong.is_empty(), "{} times, first {:?}", wrong.len(), &wrong[..wrong.len().min(3)]);
 }
+
+/// The favorites have their red heart before their name; a collection, and a page of the
+/// collections, have none.
+#[test]
+fn only_the_favorites_have_a_heart_in_their_header() {
+    let (_d, mut a) = wall();
+    let reds = |a: &App| {
+        let face = slot::shelf_header_faces::HeaderKey::of(a).expect("a header").face();
+        face.rgba.chunks_exact(4).filter(|p| p[..3] == slot_ui::HEART_INK).count()
+    };
+    go_to(&mut a, "Golden Sun");
+    assert_eq!(reds(&a), 0, "a heart on a collection");
+    go_to(&mut a, "Favorites");
+    assert!(a.header_has_heart());
+    assert!(reds(&a) > 0, "no heart on the favorites");
+}
+
+/// The heart takes its room from the name: the frame still stays inside the canvas.
+#[test]
+fn a_long_name_beside_the_heart_stays_inside_the_canvas() {
+    for canvas in [640.0, 720.0] {
+        let face = slot_ui::favorites_header_face(LONG, canvas);
+        assert!(face.w as f32 <= canvas - 32.0, "{} wide on {canvas}", face.w);
+    }
+}

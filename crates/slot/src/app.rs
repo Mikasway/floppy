@@ -5170,6 +5170,11 @@ impl App {
         }
     }
 
+    /// The header has the heart: it names the favorites, not a page of the collections.
+    pub fn header_has_heart(&self) -> bool {
+        self.collection_list.is_none() && matches!(self.shelves[self.shelf_at].0, Rack::Favorites)
+    }
+
     /// The shelf in front says its name at the top: one of the wall's always, the others in a list
     /// or a grid.
     fn has_header(&self) -> bool {

@@ -143,9 +143,7 @@ impl Shown {
         }
         self.sync.sync(&mut self.a, &mut self.r);
         self.sheet.sync(&mut self.a, &mut self.r);
-        let header = HeaderKey::of(&self.a).map(|key| {
-            up(&mut self.r, slot_ui::shelf_header_face(&key.name, key.canvas_w as f32))
-        });
+        let header = HeaderKey::of(&self.a).map(|key| up(&mut self.r, key.face()));
         self.a.set_shelf_header_face(header);
         if self.a.shelf_view() == ShelfView::Grid {
             if let Some(title) = self.a.title_text() {
