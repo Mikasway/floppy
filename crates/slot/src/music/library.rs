@@ -1,5 +1,5 @@
-//! The tapes as the shelf knows them, read on threads of their own: the folder first, then how
-//! long the tracks of the opened tape are.
+//! The tapes as the shelf knows them, read on threads of their own: the folder first, then what
+//! the tracks of the opened tape say of themselves.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use slot_store::music::{scan_music, Album, Limits, Music};
 
-use super::stream::length_ms;
+use super::source::about;
+use super::tags::About;
 
 /// The folder being read and the tracks found so far.
 pub type Progress = (String, usize);
@@ -24,13 +25,14 @@ pub struct Library {
     pub albums: Vec<Arc<Album>>,
     read: bool,
     scan: Option<Scan>,
-    lengths: Option<Lengths>,
+    /// Of the opened tape, and of the one in the player.
+    lengths: Vec<Lengths>,
 }
 
 struct Lengths {
     dir: PathBuf,
-    of: Vec<Length>,
-    from: Option<Receiver<(usize, Option<u64>)>>,
+    of: Vec<Option<About>>,
+    from: Option<Receiver<(usize, About)>>,
 }
 
 impl Library {
@@ -41,7 +43,7 @@ impl Library {
     /// The folder may have changed: it is read again the next time it is wanted.
     pub fn stale(&mut self) {
         self.read = false;
-        self.lengths = None;
+        self.lengths.clear();
     }
 
     /// Reads the folder, unless that is done.
@@ -83,7 +85,7 @@ impl Library {
 
     /// Takes in what the threads have read. The folder just read whole: whether some was left out.
     pub fn poll(&mut self) -> Option<bool> {
-        if let Some(lengths) = &mut self.lengths {
+        for lengths in &mut self.lengths {
             lengths.poll();
         }
         let music = match self.scan.as_ref()?.0.try_recv() {
@@ -96,9 +98,9 @@ impl Library {
         Some(music.cut)
     }
 
-    /// Reads how long the tracks of `album` are, unless they are known.
-    pub fn want_lengths(&mut self, album: &Album) {
-        if self.lengths.as_ref().is_some_and(|l| l.dir == album.dir) {
+    /// Reads what the tracks of `album` say, unless it is known. That of `beside` is kept too.
+    pub fn want_lengths(&mut self, album: &Album, beside: Option<&Album>) {
+        if self.lengths.iter().any(|l| l.dir == album.dir) {
             return;
         }
         let paths: Vec<PathBuf> = album.tracks.iter().map(|t| t.path.clone()).collect();
@@ -106,17 +108,33 @@ impl Library {
         let of = vec![None; paths.len()];
         let spawned = std::thread::Builder::new().name("slot-music-length".into()).spawn(move || {
             for (i, path) in paths.iter().enumerate() {
-                if tx.send((i, length_ms(path))).is_err() {
+                if tx.send((i, about(path))).is_err() {
                     return;
                 }
             }
         });
-        self.lengths = Some(Lengths { dir: album.dir.clone(), of, from: spawned.ok().map(|_| rx) });
+        self.lengths.retain(|l| beside.is_some_and(|b| b.dir == l.dir));
+        self.lengths.push(Lengths { dir: album.dir.clone(), of, from: spawned.ok().map(|_| rx) });
     }
 
     pub fn length(&self, album: &Album, track: usize) -> Length {
-        let lengths = self.lengths.as_ref().filter(|l| l.dir == album.dir)?;
-        lengths.of.get(track).copied().flatten()
+        self.about(album, track).map(|about| about.ms)
+    }
+
+    fn about(&self, album: &Album, track: usize) -> Option<&About> {
+        self.lengths.iter().find(|l| l.dir == album.dir)?.of.get(track)?.as_ref()
+    }
+
+    /// The title in its file, or else its file's name.
+    pub fn title(&self, album: &Album, track: usize) -> String {
+        let told = self.about(album, track).and_then(|about| about.title.clone());
+        told.unwrap_or_else(|| album.tracks[track].title.clone())
+    }
+
+    /// The folder's artist, or else the one in its file.
+    pub fn artist(&self, album: &Album, track: usize) -> String {
+        let told = self.about(album, track).and_then(|about| about.artist.clone());
+        Some(album.artist.clone()).filter(|a| !a.is_empty()).or(told).unwrap_or_default()
     }
 
     /// The whole tape's, once every track's is known.
@@ -129,7 +147,7 @@ impl Lengths {
     fn poll(&mut self) {
         while let Some(got) = self.from.as_ref().map(Receiver::try_recv) {
             match got {
-                Ok((i, ms)) => self.of[i] = Some(ms),
+                Ok((i, about)) => self.of[i] = Some(about),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => self.from = None,
             }
