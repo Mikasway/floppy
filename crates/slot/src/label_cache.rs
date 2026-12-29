@@ -16,6 +16,7 @@ const OLD_EXT: &str = "rgba";
 const LANCZOS_DIR: &str = "Lanczos3";
 const UMD_DIR: &str = "Umd";
 const CD_DIR: &str = "Cd";
+const FRONT_DIR: &str = "Front";
 const MAGIC: &[u8; 4] = b"SLC3";
 const HEAD: usize = 32;
 const STALL: Duration = Duration::from_secs(20);
@@ -197,7 +198,7 @@ fn remove_cached_label(src: &Path) {
         if platform == Platform::Psp {
             failed = failed.or(remove_cache_file(&dir.join(UMD_DIR).join(&file)));
         }
-        if platform == Platform::Port {
+        if slot_ui::in_case(platform) {
             failed = failed.or(remove_cache_file(&dir.join(CD_DIR).join(&file)));
         }
     }
@@ -232,15 +233,35 @@ fn label_art_with(
     cart: &Cart,
     render: impl FnOnce(&Cart, &Path, u32, u32) -> Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
+    // A card photo is the card's whole face, never a label.
+    let src = cart.label.as_deref().filter(|p| !slot_store::is_card_photo(p))?;
     let cached = cache_path(root, cart);
-    cached_art(root, cart, &cached, label_size(cart), whole_face(cart), render)
+    cached_art(root, cart, src, &cached, label_size(cart), whole_face(cart), render)
 }
 
-/// A PC game's picture as its CD is printed with it, cached beside its label.
+/// The front of a disc console's case: the front of its box (`Boxes/`), and not its label, which is
+/// its disc's.
+pub fn front_art(root: &Path, cart: &Cart) -> Option<Vec<u8>> {
+    let src = slot_store::box_front(root, cart.platform, &cart.stem)?;
+    let render = |_: &Cart, src: &Path, _, _| {
+        let bytes = crate::art::make::read_art(src).ok()?;
+        slot_ui::front_art(&crate::art::make::as_png(&bytes)?)
+    };
+    let side = slot_ui::FRONT;
+    cached_art(root, cart, &src, &front_path(root, cart), (side, side), None, render)
+}
+
+pub fn front_path(root: &Path, cart: &Cart) -> PathBuf {
+    let dir = root.join(DIR).join(cart.platform.dir_name()).join(FRONT_DIR);
+    dir.join(format!("{}.{EXT}", cart.stem))
+}
+
+/// A game's picture as its CD is printed with it, cached beside its label.
 pub fn cd_print(root: &Path, cart: &Cart) -> Option<Vec<u8>> {
     let cached = cd_path(root, cart);
     let print = |_: &Cart, src: &Path, _, _| slot_ui::cd_print(src);
-    cached_art(root, cart, &cached, (slot_ui::CD, slot_ui::CD), None, print)
+    let src = cart.label.as_deref().filter(|p| !slot_store::is_card_photo(p))?;
+    cached_art(root, cart, src, &cached, (slot_ui::CD, slot_ui::CD), None, print)
 }
 
 pub fn cd_path(root: &Path, cart: &Cart) -> PathBuf {
@@ -251,16 +272,12 @@ pub fn cd_path(root: &Path, cart: &Cart) -> PathBuf {
 fn cached_art(
     root: &Path,
     cart: &Cart,
+    src: &Path,
     cached: &Path,
     (w, h): (u32, u32),
     face: Option<(u32, u32)>,
     render: impl FnOnce(&Cart, &Path, u32, u32) -> Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
-    // A card photo is the card's whole face, never a label.
-    let src = cart
-        .label
-        .as_deref()
-        .filter(|p| !slot_store::is_card_photo(p))?;
     let publication = publication_for(src);
     let generation = publication.generation.load(Ordering::Acquire);
     let known = learned(src);
@@ -335,15 +352,28 @@ fn cached_art(
     art
 }
 
+/// The picture the shelf shows a game with, and where it is cached.
+fn shown(root: &Path, cart: &Cart) -> Option<(PathBuf, PathBuf, (u32, u32))> {
+    if slot_ui::disc_case(cart.platform) {
+        let src = slot_store::box_front(root, cart.platform, &cart.stem)?;
+        return Some((src, front_path(root, cart), (slot_ui::FRONT, slot_ui::FRONT)));
+    }
+    Some((cart.label.clone()?, cache_path(root, cart), label_size(cart)))
+}
+
+/// When the picture the shelf shows a game with was made, and its weight.
+pub fn shown_stamp(root: &Path, cart: &Cart) -> Option<(u64, u64)> {
+    stamp(&shown(root, cart)?.0)
+}
+
 pub fn fresh(root: &Path, cart: &Cart) -> bool {
-    let Some(src) = cart.label.as_deref() else {
+    let Some((src, cached, (w, h))) = shown(root, cart) else {
         return true;
     };
-    let Some(stamp) = stamp(src) else {
+    let Some(stamp) = stamp(&src) else {
         return true;
     };
-    let (w, h) = label_size(cart);
-    slot_ui::plain_file::open(&cache_path(root, cart))
+    slot_ui::plain_file::open(&cached)
         .and_then(|mut f| {
             let mut head = [0u8; HEAD];
             f.read_exact(&mut head)?;
@@ -356,18 +386,27 @@ pub fn fresh(root: &Path, cart: &Cart) -> bool {
 }
 
 pub fn stale<'a>(root: &Path, carts: impl Iterator<Item = &'a Cart>) -> Vec<Cart> {
-    let mut cached = HashMap::new();
+    let mut listed = HashMap::new();
+    let mut has = |dir: PathBuf, name: String| {
+        let names = listed.entry(dir).or_insert_with_key(|dir| slot_store::listing(dir));
+        names.contains_key(&name.to_lowercase())
+    };
     carts
-        .filter(|c| c.label.is_some())
         .filter(|c| {
-            let dir = cache_path(root, c)
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_default();
-            !cached
-                .entry(dir)
-                .or_insert_with_key(|dir| slot_store::listing(dir))
-                .contains_key(&cache_name(root, c))
+            let cached = match slot_ui::disc_case(c.platform) {
+                true => {
+                    let boxes = root.join(slot_store::BOXES_DIR).join(c.platform.dir_name());
+                    let front = |ending: &&str| has(boxes.clone(), format!("{}{ending}", c.stem));
+                    if !slot_store::BOX_ENDINGS.iter().filter(|e| e.starts_with(".front")).any(front) {
+                        return false;
+                    }
+                    front_path(root, c)
+                }
+                false if c.label.is_none() => return false,
+                false => cache_path(root, c),
+            };
+            let name = cached.file_name().map_or_else(String::new, |n| n.to_string_lossy().into());
+            !has(cached.parent().map(Path::to_path_buf).unwrap_or_default(), name)
         })
         .cloned()
         .collect()
@@ -391,12 +430,6 @@ pub fn cache_path(root: &Path, cart: &Cart) -> PathBuf {
         _ => dir,
     };
     dir.join(format!("{}{fit}.{EXT}", cart.stem))
-}
-
-fn cache_name(root: &Path, cart: &Cart) -> String {
-    cache_path(root, cart)
-        .file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().to_lowercase())
 }
 
 /// Where a PlayStation disc print was cached block-averaged, before Lanczos3, and a PSP game's
@@ -445,6 +478,9 @@ impl Rebuild {
                         #[cfg(test)]
                         stall_tests::hold(&root);
                         slot_ui::shell_for(cart);
+                        if slot_ui::disc_case(cart.platform) {
+                            return front_art(&root, cart);
+                        }
                         if cart.platform == Platform::Port {
                             cd_print(&root, cart);
                         }
@@ -770,7 +806,7 @@ mod failed_drawing_tests {
                 tries.fetch_add(1, Ordering::SeqCst);
                 panic!("this label cannot be drawn")
             };
-            let art = || cached_art(d.path(), &c, &cached, (8, 8), None, draw);
+            let art = || cached_art(d.path(), &c, c.label.as_deref().unwrap(), &cached, (8, 8), None, draw);
             assert_eq!(catch_unwind(AssertUnwindSafe(art)).ok(), Some(None));
         };
         visit();

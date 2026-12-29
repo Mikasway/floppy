@@ -51,12 +51,14 @@ pub fn missing(root: &Path) -> Vec<Cart> {
     targets(root, false)
 }
 
-/// The console games a run fetches for: those with no picture, or every one when it replaces.
+/// The console games a run fetches for: those with no picture, or every one when it replaces. A disc
+/// console's game has two, its disc's and its case's.
 pub fn targets(root: &Path, replace: bool) -> Vec<Cart> {
     slot_store::scan(root)
         .unwrap_or_default()
         .into_iter()
-        .filter(|c| (replace || c.label.is_none()) && c.platform.is_console() && c.platform != Platform::Port)
+        .filter(|c| replace || c.label.is_none() || super::fronts::wanted(root, c))
+        .filter(|c| c.platform.is_console() && c.platform != Platform::Port)
         .collect()
 }
 
@@ -245,19 +247,29 @@ pub fn cover(
     names: &[String],
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Result<Option<Vec<u8>>, UpdateFail> {
-    let Some(sys) = system(cart.platform) else {
-        return Ok(None);
-    };
-    let Some(name) = best_match(&cart.stem, names) else {
+    match best_match(&cart.stem, names) {
+        Some(name) => named(root, cart.platform, name, fetch),
+        None => Ok(None),
+    }
+}
+
+/// The console's picture of that name, as a PNG, from the server then from its mirror.
+pub fn named(
+    root: &Path,
+    platform: Platform,
+    name: &str,
+    fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
+) -> Result<Option<Vec<u8>>, UpdateFail> {
+    let Some(sys) = system(platform) else {
         return Ok(None);
     };
     let file = encode(&libretro_name(name));
     let urls = [
-        format!("{THUMBS}{}/{}/{file}.png", encode(sys), folder(cart.platform)),
+        format!("{THUMBS}{}/{}/{file}.png", encode(sys), folder(platform)),
         format!(
             "{MIRROR_RAW}{}/master/{}/{file}.png",
             mirror_repo(sys),
-            folder(cart.platform)
+            folder(platform)
         ),
     ];
     for url in urls {

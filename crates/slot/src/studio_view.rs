@@ -120,7 +120,11 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Gg | Platform::NeoGeo | Platform::Port => {
             // Drawn at the narrow screens' size everywhere: a Super Nintendo cart is wider than
             // a GBA one, and at full size it pushes the studio's rows off the screen.
-            let (cw, ch) = slot_ui::cart_box(platform);
+            let (cw, ch) = match platform {
+                // Their disc, out of its case.
+                Platform::Ps1 | Platform::Dc => (slot_ui::DISC_W, slot_ui::DISC_H),
+                _ => slot_ui::cart_box(platform),
+            };
             (
                 268.0 * cw as f32 / slot_ui::CART_W as f32,
                 ch as f32 / cw as f32,

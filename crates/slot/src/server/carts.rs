@@ -17,7 +17,7 @@ use super::{Reply, Request};
 use crate::cart_build;
 
 const MAX_RENDERS: usize = 2;
-const RENDER_VERSION: u32 = 3;
+const RENDER_VERSION: u32 = 4;
 const STOP_POLL: Duration = Duration::from_millis(50);
 const HASH_LEN: usize = 16;
 
@@ -47,12 +47,16 @@ fn stem_prefix(stem: &str) -> String {
     format!("{:016x}-", fnv(stem.as_bytes()))
 }
 
-pub(super) fn key(cart: &Cart) -> String {
+pub(super) fn key(root: &Path, cart: &Cart) -> String {
     let mtime = cart.label.as_deref().map_or(0, modified_ms);
+    let front = slot_ui::disc_case(cart.platform)
+        .then(|| slot_store::box_front(root, cart.platform, &cart.stem))
+        .flatten()
+        .map_or(0, |path| modified_ms(&path));
     let shell = cart
         .shell
         .map_or_else(|| "auto".to_string(), |c| c.to_value());
-    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{shell}", cart.stem);
+    let state = format!("{RENDER_VERSION}\0{}\0{mtime}\0{front}\0{shell}", cart.stem);
     format!("{}{:016x}", stem_prefix(&cart.stem), fnv(state.as_bytes()))
 }
 
@@ -205,7 +209,7 @@ pub fn cart(root: &Path, cart: &Cart, req: &Request) -> Reply {
     if req.method != "GET" && req.method != "HEAD" {
         return Reply::error(405, "method not allowed");
     }
-    let key = key(cart);
+    let key = key(root, cart);
     let Some(dest) = file_for(root, cart.platform, &key) else {
         return Reply::error(500, "cart render failed");
     };

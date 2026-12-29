@@ -34,7 +34,7 @@ pub mod cable;
 pub mod card_here;
 pub mod card_log;
 pub mod failing_names;
-mod cart_build;
+pub mod cart_build;
 pub mod cart_faces;
 #[cfg(test)]
 mod broken_palette_tests;

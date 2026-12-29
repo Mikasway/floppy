@@ -1,5 +1,6 @@
-//! A PC game's CD case: what it looks like, shut and open, and how it opens, lets its CD slide
-//! into the slot and shuts again. All drawn here, at one pixel for one of the 480-line screen.
+//! A PC, PlayStation or Dreamcast game's CD case: what it looks like, shut and open, and how it
+//! opens, lets its CD slide into the slot and shuts again. One case, its spine of each console's
+//! colour. All drawn here, at one pixel for one of the 480-line screen.
 
 use std::sync::OnceLock;
 
@@ -15,11 +16,13 @@ use crate::text;
 
 pub const CASE_W: u32 = 212;
 pub const CASE_H: u32 = 196;
-/// The game's picture on the front, whole: 4:3.
+/// A PC game's picture on the front, whole: 4:3.
 pub const CASE_WELL: (u32, u32, u32, u32) = (SLEEVE_X, SLEEVE_Y, SLEEVE, 141);
 const SLEEVE_X: u32 = 20;
 const SLEEVE_Y: u32 = 4;
 const SLEEVE: u32 = 188;
+/// The side of a disc console's picture on the front: a square, the whole sleeve.
+pub const FRONT: u32 = SLEEVE;
 pub const CD: u32 = 180;
 
 /// Where the lid turns: left of it is the spine, the same one shut and open.
@@ -32,16 +35,66 @@ pub const CASE_EJECT_S: f32 = 1.7;
 /// The seat at which the CD is home: the case shuts after it.
 pub const CASE_CD_HOME: f32 = 1.4 / CASE_INSERT_S;
 
-const FRAME: [u8; 3] = [196, 204, 214];
-const FRAME_EDGE: [u8; 3] = [92, 100, 112];
-const SPINE: [u8; 3] = [26, 28, 34];
-const RIDGE: [u8; 3] = [52, 56, 64];
+/// What tells a console's case from another's.
+struct Skin {
+    frame: [u8; 3],
+    edge: [u8; 3],
+    spine: [u8; 3],
+    ridge: [u8; 3],
+    /// The open case's rim.
+    tray: [u8; 3],
+    format: &'static str,
+}
+
+const PC: Skin = Skin {
+    frame: [196, 204, 214],
+    edge: [92, 100, 112],
+    spine: [26, 28, 34],
+    ridge: [52, 56, 64],
+    tray: [58, 62, 70],
+    format: "PC CD-ROM",
+};
+const PS1: Skin = Skin {
+    frame: [196, 204, 214],
+    edge: [70, 76, 86],
+    spine: [18, 18, 20],
+    ridge: [44, 44, 50],
+    tray: [18, 18, 20],
+    format: "PLAYSTATION",
+};
+const DC: Skin = Skin {
+    frame: [206, 216, 228],
+    edge: [74, 92, 118],
+    spine: [28, 92, 176],
+    ridge: [70, 138, 214],
+    tray: [28, 92, 176],
+    format: "DREAMCAST",
+};
+
+fn skin(platform: Platform) -> &'static Skin {
+    match platform {
+        Platform::Ps1 => &PS1,
+        Platform::Dc => &DC,
+        _ => &PC,
+    }
+}
+
+/// Whether the console's games come in the CD case.
+pub fn in_case(platform: Platform) -> bool {
+    platform == Platform::Port || disc_case(platform)
+}
+
+/// Whether they do and have a picture for the case and another for the disc: a PC game has one
+/// for both.
+pub fn disc_case(platform: Platform) -> bool {
+    matches!(platform, Platform::Ps1 | Platform::Dc)
+}
+
 const SLEEVE_INK: [u8; 3] = [20, 24, 34];
 const WHITE: [u8; 3] = [240, 240, 240];
-const FORMAT: &str = "PC CD-ROM";
 
 /// What the case holds, side by side in one texture with room between: the tray with the spine,
-/// the lid's back, the CD and its shadow, the case's own shadow at half its size.
+/// the lid's back, the CD and its shadow.
 const TRAY_AT: (u32, u32) = (0, 0);
 const BACK_AT: (u32, u32) = (CASE_W + 2, 0);
 const CD_AT: (u32, u32) = (0, CASE_H + 2);
@@ -49,13 +102,14 @@ const SHADOW_AT: (u32, u32) = (CD + 2, CASE_H + 2);
 /// How far the shadow's blur reaches past the CD.
 const BLUR: u32 = 12;
 const SHADOW: u32 = CD + 2 * BLUR;
+/// Both shadows are kept at half their size: the blur hides it.
+const HALF_SHADOW: u32 = SHADOW / 2;
 const SHADOW_ALPHA: f32 = 110.0;
-const CASE_SHADOW_AT: (u32, u32) = (0, SHADOW_AT.1 + SHADOW + 2);
 /// How far the case's shadow is drawn past the case, on each side.
 const CASE_BLUR: u32 = 10;
 const CASE_SHADOW: (u32, u32) = (CASE_W / 2 + CASE_BLUR, CASE_H / 2 + CASE_BLUR);
 const INSIDE_W: u32 = BACK_AT.0 + LID_W;
-const INSIDE_H: u32 = CASE_SHADOW_AT.1 + CASE_SHADOW.1;
+const INSIDE_H: u32 = CD_AT.1 + CD;
 
 fn sheet(w: u32, h: u32) -> CartFace {
     CartFace {
@@ -95,10 +149,10 @@ fn round(face: &mut CartFace, r: f32, colour: [u8; 3]) {
 }
 
 /// The case's outline, its corners rounded, filled and edged.
-fn plastic(fill: [u8; 3]) -> CartFace {
+fn plastic(fill: [u8; 3], rim: [u8; 3]) -> CartFace {
     const R: f32 = 4.0;
     let mut face = sheet(CASE_W, CASE_H);
-    rect(&mut face, (0, 0, CASE_W, CASE_H), FRAME_EDGE);
+    rect(&mut face, (0, 0, CASE_W, CASE_H), rim);
     for y in 0..CASE_H {
         for x in 0..CASE_W {
             let past = |p: u32, n: u32| {
@@ -179,7 +233,7 @@ fn title_in(
     Some(layout)
 }
 
-fn format_name(face: &mut CartFace, at: (u32, u32, u32, u32), px: f32) {
+fn format_name(face: &mut CartFace, name: &str, at: (u32, u32, u32, u32), px: f32) {
     let Some(font) = text::label_font() else {
         return;
     };
@@ -188,7 +242,7 @@ fn format_name(face: &mut CartFace, at: (u32, u32, u32, u32), px: f32) {
         false => px,
     };
     // On one line whatever the box, then without the wider spacing of the other labels.
-    let mut layout = text::fit_verbatim(font, FORMAT, f32::INFINITY, 1, px, px);
+    let mut layout = text::fit_verbatim(font, name, f32::INFINITY, 1, px, px);
     layout.tracking = 0.0;
     letters(face, at, &layout, WHITE);
 }
@@ -196,53 +250,80 @@ fn format_name(face: &mut CartFace, at: (u32, u32, u32, u32), px: f32) {
 /// The picture for the case's front, shown whole on the sleeve's dark ground, whatever its shape.
 pub(crate) fn sleeve_art(path: &std::path::Path, w: u32, h: u32) -> Option<Vec<u8>> {
     let (src, sw, sh) = art::decode(path)?;
+    whole_on_sleeve(&src, (sw, sh), (w, h))
+}
+
+fn whole_on_sleeve(src: &[u8], (sw, sh): (u32, u32), (w, h): (u32, u32)) -> Option<Vec<u8>> {
     let scale = (w as f32 / sw as f32).min(h as f32 / sh as f32);
     let side = |n: u32, most: u32| ((n as f32 * scale).round() as u32).clamp(1, most);
     let (aw, ah) = (side(sw, w), side(sh, h));
-    let whole = cover_lanczos(&src, sw, sh, aw, ah)?;
+    let whole = cover_lanczos(src, sw, sh, aw, ah)?;
     let mut face = sheet(w, h);
     rect(&mut face, (0, 0, w, h), SLEEVE_INK);
-    let (x0, y0) = ((w - aw) / 2, (h - ah) / 2);
-    for (i, px) in whole.chunks_exact(4).enumerate() {
-        let (x, y) = (i as u32 % aw, i as u32 / aw);
-        over(
-            &mut face,
-            x0 + x,
-            y0 + y,
-            [px[0], px[1], px[2]],
-            px[3] as f32 / 255.0,
-        );
-    }
+    lay(&mut face, ((w - aw) / 2, (h - ah) / 2), aw, &whole);
     Some(face.rgba)
 }
 
-/// The case shut, as the shelf shows it. `art` is the front's picture at `CASE_WELL`'s size; without
-/// one the title is written there.
-pub(crate) fn case_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
-    case_shut(art, &label_text(cart))
+/// A picture `w` wide laid on the face, its see-through parts too.
+fn lay(face: &mut CartFace, (x0, y0): (u32, u32), w: u32, picture: &[u8]) {
+    for (i, px) in picture.chunks_exact(4).enumerate() {
+        let (x, y) = (x0 + i as u32 % w, y0 + i as u32 / w);
+        over(face, x, y, [px[0], px[1], px[2]], px[3] as f32 / 255.0);
+    }
 }
 
-fn case_shut(art: Option<Vec<u8>>, title: &str) -> CartFace {
-    let mut face = plastic(FRAME);
-    rect(&mut face, (2, 3, 14, CASE_H - 6), SPINE);
-    for y in (8..CASE_H - 8).step_by(4) {
-        rect(&mut face, (4, y, 10, 1), RIDGE);
+/// The most of a picture, along the side it fills, that may go for it to fill the square.
+const TRIM: f32 = 0.03;
+
+/// The picture of a disc console's box, for the case's front: it fills the square when it is one,
+/// near enough, else it is shown whole on the sleeve's dark ground.
+pub fn front_art(png: &[u8]) -> Option<Vec<u8>> {
+    let (src, sw, sh) = art::decode_png_bytes(png)?;
+    if sw.min(sh) as f32 >= sw.max(sh) as f32 * (1.0 - TRIM) {
+        let mut filled = sheet(FRONT, FRONT);
+        rect(&mut filled, (0, 0, FRONT, FRONT), SLEEVE_INK);
+        lay(&mut filled, (0, 0), FRONT, &cover_lanczos(&src, sw, sh, FRONT, FRONT)?);
+        return Some(filled.rgba);
     }
-    rect(&mut face, (SLEEVE_X, SLEEVE_Y, SLEEVE, SLEEVE), SLEEVE_INK);
-    let (x, y, w, h) = CASE_WELL;
-    match art.filter(|a| a.len() == (w * h * 4) as usize) {
-        Some(art) => {
-            for (i, px) in art.chunks_exact(4).enumerate() {
-                let (px_x, px_y) = (i as u32 % w, i as u32 / w);
-                over(
-                    &mut face,
-                    x + px_x,
-                    y + px_y,
-                    [px[0], px[1], px[2]],
-                    px[3] as f32 / 255.0,
-                );
-            }
+    whole_on_sleeve(&src, (sw, sh), (FRONT, FRONT))
+}
+
+/// The case shut, as the shelf shows it. `art` is the front's picture, at `CASE_WELL`'s size for a
+/// PC game and `FRONT` a side for a disc console's; without one the title is written there.
+pub fn case_face(cart: &Cart, art: Option<Vec<u8>>) -> CartFace {
+    case_shut(cart.platform, art, &label_text(cart))
+}
+
+/// A console's case with nothing in its sleeve, made once.
+fn empty_case(skin: &'static Skin) -> &'static CartFace {
+    static MADE: [OnceLock<CartFace>; 3] = [const { OnceLock::new() }; 3];
+    let at = [&PC, &PS1, &DC].iter().position(|s| s.format == skin.format).unwrap_or(0);
+    MADE[at].get_or_init(|| {
+        let mut face = plastic(skin.frame, skin.edge);
+        rect(&mut face, (2, 3, 14, CASE_H - 6), skin.spine);
+        for y in (8..CASE_H - 8).step_by(4) {
+            rect(&mut face, (4, y, 10, 1), skin.ridge);
         }
+        rect(&mut face, (SLEEVE_X, SLEEVE_Y, SLEEVE, SLEEVE), SLEEVE_INK);
+        face
+    })
+}
+
+fn case_shut(platform: Platform, art: Option<Vec<u8>>, title: &str) -> CartFace {
+    let skin = skin(platform);
+    let mut face = CartFace { w: CASE_W, h: CASE_H, rgba: empty_case(skin).rgba.clone() };
+    let (x, y, w, h) = CASE_WELL;
+    let printed = match disc_case(platform) {
+        true => (FRONT, FRONT),
+        false => (w, h),
+    };
+    let art = art.filter(|a| a.len() == (printed.0 * printed.1 * 4) as usize);
+    // A box says its console itself.
+    if art.is_none() || !disc_case(platform) {
+        format_name(&mut face, skin.format, (x, y + h, w, SLEEVE - h), 18.0);
+    }
+    match art {
+        Some(art) => lay(&mut face, (x, y), printed.0, &art),
         None => {
             let ground = label_colour(title);
             rect(&mut face, CASE_WELL, ground);
@@ -252,7 +333,6 @@ fn case_shut(art: Option<Vec<u8>>, title: &str) -> CartFace {
             }
         }
     }
-    format_name(&mut face, (x, y + h, w, SLEEVE - h), 18.0);
     // Two slanted gleams on the plastic, then its lit edges.
     for y in 0..CASE_H {
         let down = y as f32 / CASE_H as f32;
@@ -275,7 +355,7 @@ fn case_shut(art: Option<Vec<u8>>, title: &str) -> CartFace {
 /// The case with no game's words or picture on it, for what asks a mould's paint and outline.
 pub(crate) fn blank() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| plastic(FRAME).rgba)
+    P.get_or_init(|| plastic(PC.frame, PC.edge).rgba)
 }
 
 pub(crate) fn mask() -> &'static [u8] {
@@ -285,8 +365,8 @@ pub(crate) fn mask() -> &'static [u8] {
 
 /// The open case without its CD. Its spine is the shut case's own: it must not change as the
 /// lid leaves.
-fn tray(shut: &CartFace) -> CartFace {
-    let mut face = plastic([58, 62, 70]);
+fn tray(skin: &Skin, shut: &CartFace) -> CartFace {
+    let mut face = plastic(skin.tray, skin.edge);
     rect(&mut face, (SLEEVE_X, 4, SLEEVE, SLEEVE), [30, 32, 38]);
     round(&mut face, 92.0, [48, 52, 60]);
     round(&mut face, 91.0, [20, 21, 26]);
@@ -300,11 +380,26 @@ fn tray(shut: &CartFace) -> CartFace {
     face
 }
 
-/// The lid from inside: the booklet's white back under the plastic, the hinge at its left.
-fn lid_back() -> CartFace {
+/// The lid from inside, the hinge at its left: the booklet's white back under the plastic, or for a
+/// disc console its front showing through the paper.
+fn lid_back(platform: Platform, shut: &CartFace) -> CartFace {
+    let skin = skin(platform);
     let mut face = sheet(LID_W, CASE_H);
-    rect(&mut face, (0, 0, LID_W, CASE_H), FRAME_EDGE);
-    rect(&mut face, (1, 1, LID_W - 2, CASE_H - 2), FRAME);
+    rect(&mut face, (0, 0, LID_W, CASE_H), skin.edge);
+    rect(&mut face, (1, 1, LID_W - 2, CASE_H - 2), skin.frame);
+    if disc_case(platform) {
+        const PAPER: [u8; 3] = [232, 236, 242];
+        let (w, h) = (LID_W - 14, CASE_H - 12);
+        rect(&mut face, (7, 6, w, h), PAPER);
+        for (y, x) in (0..h).flat_map(|y| (0..w).map(move |x| (y, x))) {
+            // As far from the hinge on both sides of the lid.
+            let (sx, sy) = (SLEEVE_X + x * SLEEVE / w, SLEEVE_Y + y * SLEEVE / h);
+            let i = ((sy * shut.w + sx) * 4) as usize;
+            let ink = [shut.rgba[i], shut.rgba[i + 1], shut.rgba[i + 2]];
+            over(&mut face, 7 + x, 6 + y, ink, 0.14);
+        }
+        return face;
+    }
     rect(&mut face, (4, 4, LID_W - 8, CASE_H - 8), [226, 228, 232]);
     for y in [60, 136] {
         rect(&mut face, (LID_W - 9, y, 7, 15), [170, 178, 190]);
@@ -329,12 +424,14 @@ fn title_ink(ground: [u8; 3]) -> [u8; 3] {
     }
 }
 
-/// The CD, printed from its hole to its rim. Without a picture, the title is over the hole.
-fn cd(art: Option<Vec<u8>>, title: &str) -> CartFace {
+/// The CD, printed from its hole to its rim. Without a picture, the title is over the hole. A disc
+/// console's picture is the disc's own: nothing is added to it.
+fn cd(platform: Platform, art: Option<Vec<u8>>, title: &str) -> CartFace {
     const BAND: u32 = 142;
     let mut face = sheet(CD, CD);
     let ground = label_colour(title);
     rect(&mut face, (0, 0, CD, CD), ground);
+    let banded = art.is_none() || !disc_case(platform);
     match art {
         Some(rgba) => face.rgba = rgba,
         None => {
@@ -348,8 +445,10 @@ fn cd(art: Option<Vec<u8>>, title: &str) -> CartFace {
             }
         }
     }
-    rect(&mut face, (0, BAND, CD, CD - BAND), SLEEVE_INK);
-    format_name(&mut face, (40, BAND, 100, 26), 15.0);
+    if banded {
+        rect(&mut face, (0, BAND, CD, CD - BAND), SLEEVE_INK);
+        format_name(&mut face, skin(platform).format, (40, BAND, 100, 26), 15.0);
+    }
     let c = CD as f32 / 2.0;
     let rim = c - 1.0;
     let hole = rim * 0.125 + 1.0;
@@ -370,19 +469,19 @@ fn cd(art: Option<Vec<u8>>, title: &str) -> CartFace {
 }
 
 fn cd_shadow() -> CartFace {
-    let mut face = sheet(SHADOW, SHADOW);
+    let mut face = sheet(HALF_SHADOW, HALF_SHADOW);
     let c = SHADOW as f32 / 2.0;
     let reach = c - 2.0;
     for (i, px) in face.rgba.chunks_exact_mut(4).enumerate() {
-        let (x, y) = (i as u32 % SHADOW, i as u32 / SHADOW);
-        let r = (x as f32 + 0.5 - c).hypot(y as f32 + 0.5 - c);
+        let (x, y) = (i as u32 % HALF_SHADOW, i as u32 / HALF_SHADOW);
+        let r = (x as f32 * 2.0 + 1.0 - c).hypot(y as f32 * 2.0 + 1.0 - c);
         px[3] = (SHADOW_ALPHA * ease(((reach - r) / 18.0).clamp(0.0, 1.0))).round() as u8;
     }
     face
 }
 
-/// The case's shadow on the wall, at half size: the blur hides it.
-fn case_shadow() -> CartFace {
+/// The case's shadow on the wall, the same under every case.
+pub fn case_shadow() -> CartFace {
     let mut face = sheet(CASE_SHADOW.0, CASE_SHADOW.1);
     let cover = |at: u32, side: u32| {
         let p = at as f32 * 2.0 + 1.0 - CASE_BLUR as f32;
@@ -414,11 +513,10 @@ pub fn cd_print(path: &std::path::Path) -> Option<Vec<u8>> {
 pub fn case_inside(cart: &Cart, shut: &CartFace, print: Option<Vec<u8>>) -> CartFace {
     let mut out = sheet(INSIDE_W, INSIDE_H);
     let parts = [
-        (TRAY_AT, tray(shut)),
-        (BACK_AT, lid_back()),
-        (CD_AT, cd(print, &label_text(cart))),
+        (TRAY_AT, tray(skin(cart.platform), shut)),
+        (BACK_AT, lid_back(cart.platform, shut)),
+        (CD_AT, cd(cart.platform, print, &label_text(cart))),
         (SHADOW_AT, cd_shadow()),
-        (CASE_SHADOW_AT, case_shadow()),
     ];
     for ((x, y), part) in parts {
         let row = (part.w * 4) as usize;
@@ -525,8 +623,8 @@ fn draw_lid(
     // The middle of the CD's shadow: black at the shadow's alpha, all the lid turned from the
     // light needs. Any darker and the white booklet seems to change colour.
     let dark = [
-        (SHADOW_AT.0 + SHADOW / 2) as f32 / iw,
-        (SHADOW_AT.1 + SHADOW / 2) as f32 / ih,
+        (SHADOW_AT.0 + HALF_SHADOW / 2) as f32 / iw,
+        (SHADOW_AT.1 + HALF_SHADOW / 2) as f32 / ih,
         1.0 / iw,
         1.0 / ih,
     ];
@@ -576,20 +674,23 @@ fn part(
     }
 }
 
-/// The shadow of the case drawn in this rectangle, on the shelf as on its way to the slot.
-pub(crate) fn case_shade(inside: TexId, [x, y, w, h]: [f32; 4], alpha: f32) -> Draw {
+/// The shadow of the case drawn in this rectangle, on the shelf as on its way to the slot: `tex` is
+/// `case_shadow`.
+pub(crate) fn case_shade(tex: TexId, [x, y, w, h]: [f32; 4], alpha: f32) -> Draw {
     let s = w / CASE_W as f32;
     let out = CASE_BLUR as f32 * s;
-    let under = [
-        x - out + 3.0 * s,
-        y - out + 5.0 * s,
-        w + 2.0 * out,
-        h + 2.0 * out,
-    ];
-    part(inside, under, CASE_SHADOW_AT, CASE_SHADOW, alpha)
+    Draw::Tex {
+        x: x - out + 3.0 * s,
+        y: y - out + 5.0 * s,
+        w: w + 2.0 * out,
+        h: h + 2.0 * out,
+        tex,
+        alpha,
+    }
 }
 
-/// The case and its CD, between the slot's back and its front.
+/// The case and its CD, between the slot's back and its front. `chrome.behind` is what the case holds
+/// (`case_inside`) and its shadow (`case_shadow`).
 pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
     let pose = case_pose(chrome.seat);
     let at = placed(
@@ -606,6 +707,9 @@ pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
         let colour = [c[0], c[1], c[2], alpha];
         return out.push(Draw::Rect { x, y, w, h, colour });
     };
+    if let Some(shadow) = chrome.behind[1] {
+        out.push(case_shade(shadow, [x, y, w, h], alpha));
+    }
     let Some(inside) = chrome.behind[0] else {
         return out.push(Draw::Tex {
             x,
@@ -617,14 +721,7 @@ pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
         });
     };
     let part = |rect, from, size, alpha| part(inside, rect, from, size, alpha);
-    out.push(case_shade(inside, [x, y, w, h], alpha));
-    let [dx, dy, side] = at.cd;
-    let disc = part(
-        [dx - side / 2.0, dy - side / 2.0, side, side],
-        CD_AT,
-        (CD, CD),
-        alpha,
-    );
+    let disc = disc_at(inside, at.cd, alpha);
     if pose.open <= 0.0 {
         out.push(Draw::Tex {
             x,
@@ -646,11 +743,25 @@ pub(crate) fn draw_case(chrome: &SlotChrome, alpha: f32, out: &mut Vec<Draw>) {
     }
     draw_lid(pose.open, at.case, front, inside, alpha, out);
     if at.shadow > 0.0 {
+        let [dx, dy, side] = at.cd;
         let n = side * SHADOW as f32 / CD as f32;
         let under = [dx - n / 2.0 + 3.0, dy - n / 2.0 + 5.0, n, n];
-        out.push(part(under, SHADOW_AT, (SHADOW, SHADOW), at.shadow * alpha));
+        out.push(part(under, SHADOW_AT, (HALF_SHADOW, HALF_SHADOW), at.shadow * alpha));
     }
     out.push(disc);
+}
+
+fn disc_at(inside: TexId, [x, y, side]: [f32; 3], alpha: f32) -> Draw {
+    let rect = [x - side / 2.0, y - side / 2.0, side, side];
+    part(inside, rect, CD_AT, (CD, CD), alpha)
+}
+
+/// The CD home in the slot, its case away: under a question asked during the game.
+pub(crate) fn draw_seated_cd(chrome: &SlotChrome, out: &mut Vec<Draw>) {
+    if let Some(inside) = chrome.behind[0] {
+        let at = placed(chrome.canvas, chrome.rest, 1.0, case_pose(1.0));
+        out.push(disc_at(inside, at.cd, 1.0));
+    }
 }
 
 #[cfg(test)]
@@ -740,8 +851,8 @@ mod tests {
 
     #[test]
     fn the_spine_is_the_same_shut_and_open() {
-        let shut = case_shut(None, "Blobby Volley 2");
-        let open = tray(&shut);
+        let shut = case_shut(Platform::Port, None, "Blobby Volley 2");
+        let open = tray(&PC, &shut);
         for y in 0..CASE_H as usize {
             let row = y * CASE_W as usize * 4;
             let spine = row..row + HINGE as usize * 4;
@@ -778,14 +889,14 @@ mod tests {
             &"W".repeat(200),
         ] {
             // Only the middle of the well is written on: its rows and columns at the edges are bare.
-            let face = case_shut(None, title);
+            let face = case_shut(Platform::Port, None, title);
             let (x, y, w, h) = CASE_WELL;
             // Clear of the gleams: the well's right edge.
             let px = |x: u32, y: u32| &face.rgba[((y * CASE_W + x) * 4) as usize..][..3];
             for row in y..y + h {
                 assert_eq!(px(x + w - 1, row), label_colour(title), "{title} at {row}");
             }
-            assert_eq!(cd(None, title).rgba.len(), (CD * CD * 4) as usize);
+            assert_eq!(cd(Platform::Port, None, title).rgba.len(), (CD * CD * 4) as usize);
         }
     }
 
@@ -835,7 +946,7 @@ mod tests {
         let at = |x: u32, y: u32| shadow.rgba[((y * shadow.w + x) * 4 + 3) as usize];
         assert_eq!(at(0, 0), 0, "the shadow ends on an edge");
         assert_eq!(at(shadow.w / 2, shadow.h / 2), SHADOW_ALPHA as u8);
-        let Draw::Part { x, y, w, h, .. } = case_shade(TexId::from_raw(1), [100.0, 50.0, 212.0, 196.0], 1.0)
+        let Draw::Tex { x, y, w, h, .. } = case_shade(TexId::from_raw(1), [100.0, 50.0, 212.0, 196.0], 1.0)
         else {
             panic!("no shadow")
         };
@@ -844,11 +955,11 @@ mod tests {
 
     #[test]
     fn the_shadow_is_drawn_behind_the_case_on_the_shelf_and_on_its_way() {
-        let (front, inside) = (TexId::from_raw(1), TexId::from_raw(2));
+        let (front, inside, shade) = (TexId::from_raw(1), TexId::from_raw(2), TexId::from_raw(3));
         let (case_w, case_h) = (CASE_W as f32, CASE_H as f32);
         let behind = |out: &[Draw], what: &str| {
             let shadow = out.iter().position(|d| {
-                matches!(d, Draw::Part { w, h, tex, .. } if *tex == inside && *w > case_w && *h > case_h)
+                matches!(d, Draw::Tex { w, h, tex, .. } if *tex == shade && *w > case_w && *h > case_h)
             });
             // The case itself: its shut face, or its tray.
             let case = out.iter().position(|d| match d {
@@ -871,7 +982,7 @@ mod tests {
         };
         let mut shelf = Shelf::new(vec![game.clone()]);
         shelf.set_face(0, front);
-        shelf.set_interior(0, inside);
+        shelf.set_case_shadow(shade);
         let mut out = Vec::new();
         shelf.draw_cart_at(0, [100.0, 50.0, case_w, case_h], &mut out);
         behind(&out, "on the shelf");
@@ -887,7 +998,7 @@ mod tests {
                 screen: 0.0,
                 game: false,
                 over: false,
-                behind: [Some(inside), None],
+                behind: [Some(inside), Some(shade)],
                 slot: None,
                 canvas: Canvas::FRAMED,
             };

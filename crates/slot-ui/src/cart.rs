@@ -131,7 +131,7 @@ pub fn shelf_shape(cart: &Cart) -> (Option<GbShell>, bool) {
         },
     };
     // What a CD case holds is not a board under its plastic.
-    (shape, clear(shell) && cart.platform != Platform::Port)
+    (shape, clear(shell) && !cd_case::in_case(cart.platform))
 }
 
 pub fn gb_shell_of(cart: &Cart) -> Option<GbShell> {
@@ -259,9 +259,9 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
             SEATED_H,
         ),
         Platform::Gb | Platform::Gbc => (SEATED_W, GB_SEATED_H),
-        Platform::Ps1 | Platform::Dc | Platform::Psp => cart_box(platform),
+        Platform::Psp => cart_box(platform),
         // Its CD alone goes in.
-        Platform::Port => (cd_case::CD, cd_case::CD),
+        Platform::Ps1 | Platform::Dc | Platform::Port => (cd_case::CD, cd_case::CD),
         // Seated as a Game Boy pak is: its width to 240, its height in proportion.
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             let (w, h) = HomeMould::default_for(platform).map_or((312, 337), |m| m.size());
@@ -276,15 +276,16 @@ pub fn label_geometry(cart: &Cart) -> ((u32, u32), (u32, u32, u32, u32)) {
     ((s.w, s.h), s.label)
 }
 
+/// What a console's games take on the shelf: for the PlayStation and the Dreamcast their CD case,
+/// where `label_geometry`, `label_size` and `cart_face` are about the disc in it.
 pub fn cart_box(platform: Platform) -> (u32, u32) {
     let s = spec(match platform {
         Platform::Gba | Platform::Gbav => Shape::Gba,
         #[cfg(feature = "nds")]
         Platform::Nds => Shape::Ds,
         Platform::Gb | Platform::Gbc => Shape::Gb(GbShell::Notched),
-        Platform::Ps1 | Platform::Dc => Shape::Disc,
         Platform::Psp => Shape::Umd,
-        Platform::Port => Shape::Case,
+        Platform::Ps1 | Platform::Dc | Platform::Port => Shape::Case,
         p => Shape::Home(HomeMould::default_for(p).unwrap_or(HomeMould::Nes)),
     });
     (s.w, s.h)
@@ -306,6 +307,8 @@ fn shadow(w: u32, h: u32, mask: &[u8]) -> CartFace {
     CartFace { rgba, w, h }
 }
 
+/// A cart's face with its label. A PlayStation or Dreamcast game's label is its disc's: this is the
+/// disc, and its case is `cd_case::case_face`.
 pub fn cart_face(cart: &Cart) -> CartFace {
     let (lw, lh) = label_size(cart);
     let art = cart.label.as_deref().and_then(|p| label_art_from(cart, p, lw, lh));

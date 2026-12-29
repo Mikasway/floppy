@@ -215,7 +215,7 @@ fn row(root: &Path, index: &Index, cart: &Cart, id: usize) -> Value {
     });
     // The picture of the others is not served.
     if systems::is_managed(cart.platform) {
-        let key = super::carts::key(cart);
+        let key = super::carts::key(root, cart);
         row["cartUrl"] = json!(format!("/api/games/{tag}/{id}/cart?v={key}"));
     }
     row
