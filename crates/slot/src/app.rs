@@ -1908,7 +1908,7 @@ impl App {
         self.playing_since = None;
     }
 
-    fn shelf(&self) -> &Shelf {
+    pub(crate) fn shelf(&self) -> &Shelf {
         &self.shelves[self.shelf_at].1
     }
 
@@ -4901,6 +4901,10 @@ impl App {
 
     /// The title's and the reason's: they come once the shelf's name is gone.
     fn game_words_alpha(&self) -> f32 {
+        // Over a grid the shelf's name is not in their place.
+        if self.grid_shown() {
+            return 1.0;
+        }
         if (self.name_pending && self.slot_text().is_some()) || self.shelf().gliding() {
             return 0.0;
         }
@@ -4974,23 +4978,23 @@ impl App {
     pub fn face_wants(&self) -> Vec<FaceWant> {
         let here = self.shelf();
         let screen = if self.grid_shown() {
-            slot_ui::shelf_grid_window(here.carts.len(), here.index).collect()
+            self.games_shown(self.shelf_at)
         } else {
             here.on_screen()
         };
         let mut wants: Vec<(usize, usize)> = screen.iter().map(|i| (self.shelf_at, *i)).collect();
         for at in self.neighbour_shelves() {
-            wants.extend(self.shelves[at].1.on_screen().into_iter().map(|i| (at, i)));
+            wants.extend(self.games_shown(at).into_iter().map(|i| (at, i)));
         }
         wants.extend(
-            here.around(FACE_AHEAD)
+            self.games_near(FACE_AHEAD)
                 .into_iter()
                 .filter(|i| !screen.contains(i))
                 .map(|i| (self.shelf_at, i)),
         );
         wants
             .into_iter()
-            .filter(|(at, i)| self.shelves[*at].1.face(*i).is_none())
+            .filter(|(at, i)| self.shelves[*at].1.wants_face(*i))
             .map(|(shelf, index)| FaceWant {
                 shelf,
                 index,
@@ -5011,16 +5015,19 @@ impl App {
         self.shelves.get_mut(shelf)?.1.set_interior(index, tex)
     }
 
+    pub fn take_cart_interior(&mut self, shelf: usize, index: usize) -> Option<TexId> {
+        self.shelves.get_mut(shelf)?.1.take_interior(index)
+    }
+
     pub fn shed_faces(&mut self) -> Vec<TexId> {
-        let neighbours = self.neighbour_shelves();
+        let neighbours: Vec<_> = self.neighbour_shelves().into_iter().map(|at| (at, self.games_shown(at))).collect();
+        let (page, beside) = (self.games_shown(self.shelf_at), self.grid_beside());
         let mut shed = std::mem::take(&mut self.orphaned);
         for (at, (_, shelf)) in self.shelves.iter_mut().enumerate() {
             let keep = if at == self.shelf_at {
-                shelf.around(FACE_KEEP)
-            } else if neighbours.contains(&at) {
-                shelf.on_screen()
+                [&shelf.around(FACE_KEEP)[..], &page, &beside].concat()
             } else {
-                Vec::new()
+                neighbours.iter().find(|(near, _)| *near == at).map_or(Vec::new(), |(_, shown)| shown.clone())
             };
             for i in 0..shelf.carts.len() {
                 if !keep.contains(&i) {
@@ -7548,8 +7555,8 @@ impl App {
                 Action::NextCollection => self.flip_stack(1),
                 Action::Favorite => self.toggle_favorite(),
                 Action::ForgetRecent if self.shelf_at == RECENTS_AT => self.forget_recent(),
-                Action::GbaDown(Btn::Up) if self.grid_shown() => self.step_grid(-(slot_ui::GRID_COLUMNS as isize)),
-                Action::GbaDown(Btn::Down) if self.grid_shown() => self.step_grid(slot_ui::GRID_COLUMNS as isize),
+                Action::GbaDown(Btn::Up) if self.grid_shown() => self.step_grid_row(false),
+                Action::GbaDown(Btn::Down) if self.grid_shown() => self.step_grid_row(true),
                 Action::ShelfLeft | Action::GbaDown(Btn::Left) if self.grid_shown() => self.step_grid(-1),
                 Action::ShelfRight | Action::GbaDown(Btn::Right) if self.grid_shown() => self.step_grid(1),
                 Action::GbaDown(Btn::Up) if self.in_list() => self.shelf_mut().left(),
@@ -10889,8 +10896,7 @@ impl App {
                         if list {
                             self.draw_shelf_list(out);
                         } else if self.grid_shown() {
-                            slot_ui::draw_shelf_grid(self.canvas(), self.shelf(), out);
-                            draw_empty_slot(self.canvas(), self.slot_faces, out);
+                            self.draw_grid(out);
                         } else if self.edit.is_some() {
                             self.draw_picking(out);
                         } else if let Some(part) = self.ds_parted() {
@@ -11322,7 +11328,7 @@ impl App {
             slot: self.slot_faces_for(stem),
             canvas: self.canvas(),
         }
-        .draw(out);
+        .draw_as(self.shelf().mould_of(stem), out);
     }
 
     /// The bar under a question or a message over the whole screen: the game seated in its slot
@@ -11707,7 +11713,7 @@ impl App {
             slot: self.slot_faces_for(stem),
             canvas: self.canvas(),
         }
-        .draw(out);
+        .draw_as(self.shelf().mould_of(stem), out);
     }
 
     pub fn alert_visible(&self) -> bool {
@@ -13112,10 +13118,10 @@ impl App {
         {
             return;
         }
-        let face = shelf.face(shelf.index);
-        let under = picked
-            .as_ref()
-            .map_or([None; 2], |cart| shelf.behind(&cart.stem));
+        // A picture about to be replaced is not the studio's to keep.
+        let kept = picked.as_ref().filter(|_| !shelf.wants_face(shelf.index));
+        let face = kept.and_then(|_| shelf.face(shelf.index));
+        let under = kept.map_or([None; 2], |cart| shelf.behind(&cart.stem));
         if let Some(cart) = picked {
             self.studio_from = crate::studio_view::shelf_rect(self.canvas(), &cart);
             self.studio_shelf_face = face;
@@ -13367,7 +13373,7 @@ impl App {
         for (_, shelf) in self.shelves.iter_mut() {
             for i in 0..shelf.carts.len() {
                 if shelf.carts[i].stem == stem {
-                    self.orphaned.extend(shelf.take_face(i));
+                    shelf.outdate_face(i);
                 }
             }
         }
@@ -14470,12 +14476,12 @@ impl App {
     fn set_cart_label(&mut self, platform: Platform, stem: &str, label: Option<PathBuf>) {
         for (_, shelf) in self.shelves.iter_mut() {
             for i in 0..shelf.carts.len() {
-                let cart = &mut shelf.carts[i];
+                let cart = &shelf.carts[i];
                 if cart.platform != platform || cart.stem != stem {
                     continue;
                 }
-                cart.label = label.clone();
-                self.orphaned.extend(shelf.take_face(i));
+                shelf.outdate_face(i);
+                shelf.carts[i].label = label.clone();
             }
         }
         self.core_stale = true;
@@ -15296,13 +15302,12 @@ impl App {
     ) {
         for (_, shelf) in self.shelves.iter_mut() {
             for i in 0..shelf.carts.len() {
-                let cart = &mut shelf.carts[i];
+                let cart = &shelf.carts[i];
                 if cart.platform != platform || cart.stem != stem {
                     continue;
                 }
-                cart.shell = shell;
-                self.orphaned.extend(shelf.take_face(i));
-                self.orphaned.extend(shelf.take_interior(i));
+                shelf.outdate_face(i);
+                shelf.carts[i].shell = shell;
             }
         }
         self.core_stale = true;
@@ -15323,12 +15328,12 @@ impl App {
             self.fetch_relabeled += 1;
             for (_, shelf) in self.shelves.iter_mut() {
                 for i in 0..shelf.carts.len() {
-                    let cart = &mut shelf.carts[i];
+                    let cart = &shelf.carts[i];
                     if cart.platform != landed.platform || cart.stem != landed.stem {
                         continue;
                     }
-                    cart.label = Some(landed.path.clone());
-                    self.orphaned.extend(shelf.take_face(i));
+                    shelf.outdate_face(i);
+                    shelf.carts[i].label = Some(landed.path.clone());
                 }
             }
             self.core_stale = true;
@@ -16133,8 +16138,7 @@ impl App {
 
     pub fn gift_wants(&self) -> Vec<(usize, (Platform, String))> {
         let shelf = self.shelf();
-        shelf
-            .around(GIFT_REACH)
+        self.games_near(GIFT_REACH)
             .into_iter()
             .filter(|i| shelf.wrapped(*i).is_none())
             .filter_map(|i| {
@@ -18537,7 +18541,9 @@ impl App {
             return self.refuse();
         };
         let sides = self.box_of(Some(cart));
-        self.booklet = Some((slot_ui::Booklet::of_box(sides.len()), sides, None));
+        let mut box_view = slot_ui::Booklet::of_box(sides.len());
+        box_view.use_crystal_case(cart.platform == Platform::Ps1 && !sides.is_empty());
+        self.booklet = Some((box_view, sides, None));
     }
 
     /// Opens the booklet at the page it was left at.
@@ -18568,6 +18574,7 @@ impl App {
             return;
         }
         match pressed {
+            Btn::X => b.toggle_crystal_case(),
             Btn::L1 => b.turn(-1),
             Btn::R1 => b.turn(1),
             Btn::A => b.zoom_by(1, canvas),

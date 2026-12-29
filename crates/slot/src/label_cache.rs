@@ -465,6 +465,12 @@ impl Rebuild {
         }
     }
 
+    /// Labels that no thread is making.
+    #[cfg(test)]
+    pub(crate) fn stuck(total: usize) -> Self {
+        Rebuild { done: Arc::default(), total, seen: 0, moved: Instant::now(), stall: STALL }
+    }
+
     pub fn on_screen(&self) -> bool {
         self.total >= SCREEN_FROM
     }

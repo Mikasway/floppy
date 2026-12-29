@@ -187,7 +187,7 @@ fn resume_cores(root: &Path, cart: &Cart) -> Vec<&'static str> {
         .collect()
 }
 
-fn carts(root: &Path, platform: Platform) -> Vec<Cart> {
+pub(super) fn carts(root: &Path, platform: Platform) -> Vec<Cart> {
     scan_platform(root, platform).unwrap_or_default()
 }
 

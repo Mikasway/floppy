@@ -81,8 +81,8 @@ fn side(name: &str, (w, h): (u32, u32)) -> Vec<u8> {
     out
 }
 
-fn put_box(root: &Path, sides: &[(&str, Option<(u32, u32)>)]) {
-    let dir = root.join("Boxes/GBA");
+fn put_box(root: &Path, platform: &str, sides: &[(&str, Option<(u32, u32)>)]) {
+    let dir = root.join("Boxes").join(platform);
     std::fs::create_dir_all(&dir).unwrap();
     for (name, size) in sides {
         let bytes = size.map_or(b"x".to_vec(), |size| side(name, size));
@@ -116,15 +116,23 @@ fn seen(px: &[u8], w: u32) -> Option<([f32; 4], f32)> {
     Some(([l, t, r + 1, b + 1].map(|v| v as f32), least))
 }
 
-fn check(lang: Lang, pixel: bool, panel: (u32, u32), (state, sides): State) {
+fn check(lang: Lang, pixel: bool, panel: (u32, u32), (state, sides): State, crystal: bool) {
     let fr = lang == Lang::Fr;
     let (style, tongue) = (if pixel { "pixel" } else { "normal" }, if fr { "fr" } else { "en" });
     let what = format!("{state}-{style}-{tongue}-{}", panel.0);
-    let d = tmp_root_with_carts(&["Emerald"]);
+    let d = if crystal {
+        let d = tmp_root_with_carts(&[]);
+        let games = d.path().join("Games/PS1");
+        std::fs::create_dir_all(&games).unwrap();
+        std::fs::write(games.join("Emerald.iso"), b"fixture").unwrap();
+        d
+    } else {
+        tmp_root_with_carts(&["Emerald"])
+    };
     // The same pictures in every look: only the screens around them differ.
     set_pixel(false);
     set_lang(Lang::En);
-    put_box(d.path(), sides);
+    put_box(d.path(), if crystal { "PS1" } else { "GBA" }, sides);
     let kept = SlotState {
         clock_set: true,
         pixel_ui: pixel,
@@ -208,6 +216,21 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32), (state, sides): State) {
         let off = [(right - l) - *mw as f32 * scale, (b - t) - *mh as f32 * scale];
         assert!(off.iter().all(|v| v.abs() <= 2.0), "{what}: {name}: {off:?} away");
     }
+    if crystal {
+        let old = all[1].clone();
+        assert!(a.booklet().is_some_and(|(book, _)| book.crystal_available));
+        press(&mut a, Btn::X);
+        let frames = shot(&mut a, "3-crystal");
+        assert_ne!(frames, old);
+        let ([l, t, right, b], edges) = frames.iter().find_map(|px| seen(px, size.0)).expect("crystal artwork");
+        assert!(edges > 0.95);
+        assert!(l >= left && t >= top && right <= left + w && b <= top + h);
+        assert!(((t + b) / 2.0 - (top + h / 2.0)).abs() <= 2.0);
+        let ratio = (right - l) / (b - t);
+        assert!((ratio - FRONT.0 as f32 / FRONT.1 as f32).abs() <= 0.01);
+        press(&mut a, Btn::X);
+        assert!(shot(&mut a, "2-front") == old);
+    }
     if state == "three" {
         a.apply(Action::QuickMenu);
         all.push(shot(&mut a, "5-help"));
@@ -230,8 +253,9 @@ fn each_side_of_the_box_is_drawn_whole() {
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
             for pixel in [false, true] {
+                check(lang, pixel, panel, ("playstation", &[("front", Some(FRONT))]), true);
                 for state in STATES {
-                    check(lang, pixel, panel, state);
+                    check(lang, pixel, panel, state, false);
                 }
             }
         }

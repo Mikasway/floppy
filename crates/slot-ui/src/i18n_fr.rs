@@ -158,6 +158,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Fetch Box Art", "Récupérer les jaquettes"),
     ("Fetch Missing Art", "Récupérer les images"),
     ("Fetching Art", "Récupération des images"),
+    ("Crystal", "Cristal"),
     ("Fetching Box Art", "Récupération des jaquettes"),
     ("Filter: CRT", "Filtre : CRT"),
     ("Filter: Crisp", "Filtre : Brut"),

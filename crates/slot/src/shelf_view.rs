@@ -54,6 +54,54 @@ impl App {
         shelf.select(next as usize);
     }
 
+    pub(super) fn step_grid_row(&mut self, down: bool) {
+        let shelf = self.shelf_mut();
+        shelf.select(slot_ui::shelf_grid_step(shelf.carts.len(), shelf.index, down));
+    }
+
+    fn shown_as_grid(&self, at: usize) -> bool {
+        self.state.shelf_views.get(&self.rack_key(self.shelves[at].0)) == ShelfView::Grid
+    }
+
+    /// The games a shelf shows when it is in front: a page of its grid, else what its row has on
+    /// the screen.
+    pub(super) fn games_shown(&self, at: usize) -> Vec<usize> {
+        let shelf = &self.shelves[at].1;
+        match self.shown_as_grid(at) {
+            true => slot_ui::shelf_grid_window(shelf.carts.len(), shelf.index).collect(),
+            false => shelf.on_screen(),
+        }
+    }
+
+    /// The games of the grid's pages next to the one of the shelf in front, none on a row.
+    pub(super) fn grid_beside(&self) -> Vec<usize> {
+        if !self.shown_as_grid(self.shelf_at) {
+            return Vec::new();
+        }
+        slot_ui::shelf_grid_beside(self.shelf().carts.len(), self.shelf().index).into_iter().flatten().collect()
+    }
+
+    /// `reach` games around the one chosen, or on a grid its page then those beside.
+    pub(super) fn games_near(&self, reach: i32) -> Vec<usize> {
+        if !self.grid_shown() {
+            return self.shelf().around(reach);
+        }
+        let mut near = self.games_shown(self.shelf_at);
+        for i in self.grid_beside() {
+            if !near.contains(&i) {
+                near.push(i);
+            }
+        }
+        near
+    }
+
+    pub(super) fn draw_grid(&self, out: &mut Vec<Draw>) {
+        let shelf = self.shelf();
+        let gift = |i: usize| self.gifts.holds(shelf.carts[i].platform, &shelf.carts[i].stem);
+        slot_ui::draw_shelf_grid(self.canvas(), shelf, self.shelf_shake(), &gift, out);
+        draw_empty_slot(self.canvas(), self.slot_faces, out);
+    }
+
     /// The list is on the screen: not while a cartridge moves, nor under the core picker.
     pub fn list_shown(&self) -> bool {
         matches!(self.phase, Phase::Shelf)
