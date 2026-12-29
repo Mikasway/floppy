@@ -627,6 +627,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Added, date unknown", "Ajouté, date inconnue"),
     ("Already on the card", "Déjà sur la carte"),
     ("Sync waits for the card", "La synchro attend la carte"),
+    ("Description not opened", "Description non ouverte"),
+    ("Too long or unreadable", "Trop longue ou illisible"),
     ("A game is not saved", "Partie non sauvegardée"),
     ("Do it again to go on anyway", "Recommencez pour continuer"),
     ("Loaded but no way back kept", "Chargé, retour non gardé"),

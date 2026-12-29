@@ -240,6 +240,34 @@ fn fixed_title(look: Look) {
     assert_eq!(first, title(&later), "the title must stay in the same position");
 }
 
+/// Larger words on an opaque ground: the list's rows stay on their side, and the sheet of the
+/// buttons on the screen.
+fn larger(look: Look) {
+    let state = SlotState { large_text: true, high_contrast: true, ..SlotState::default() };
+    let mut s = shown(look, gba_card(&GAMES), state);
+    s.go_to("gba");
+    s.pick(LONG);
+    let out = s.after(100, "31-liste-agrandie");
+    let ground = Draw::Rect { x: 0.0, y: 0.0, w: look.w as f32, h: 480.0, colour: [0.0, 0.0, 0.0, 1.0] };
+    let list = &out[out.iter().position(|d| *d == ground).expect("an opaque ground")..];
+    let cart = list_cart_rect(s.a.canvas(), s.a.selected_cart().unwrap(), false);
+    let inks = s.inks(list);
+    let rows: Vec<_> = inks.iter().map(|(k, _)| k).filter(|k| k[1] >= 50.0 && k[3] < 480.0 - MOUTH_H && k[2] < cart[0]).collect();
+    assert!((4..LIST_ROWS * 2).contains(&rows.len()), "{look:?}: {}", rows.len());
+    for k in &rows {
+        assert!(k[0] >= 10.0 && k[2] <= cart[0].min(look.w as f32 - 212.0) - 12.0, "{look:?}: {k:?}");
+    }
+    s.a.apply(Action::QuickMenu);
+    through(&mut s.a, Btn::Start);
+    let out = s.after(100, "32-boutons-agrandis");
+    let wide = |d: &Draw| match *d {
+        Draw::Tex { x, y, w, h, .. } if w > 300.0 && y >= slot_ui::SHEET_TOP && h > 100.0 => Some([x, y, x + w - MENU_PAD as f32, y + h]),
+        _ => None,
+    };
+    let page = out.iter().find_map(wide).expect("the sheet");
+    assert!(page[0] >= 0.0 && page[2] <= look.w as f32 && page[3] <= 480.0 - MOUTH_H, "{look:?}: {page:?}");
+}
+
 fn every_shelf(look: Look) {
     let marked = vec![game(Platform::Gba, GAMES[4]), game(Platform::Gba, GAMES[1]), game(Platform::Gba, LONG)];
     let mut s = shown(look, gba_card(&GAMES), SlotState { favorites: marked.clone(), finished: marked, ..SlotState::default() });
@@ -364,6 +392,7 @@ fn the_list_is_drawn_whole_on_each_shelf() {
                 if name.contains(&only) {
                     every_shelf(Look { lang, pixel, w });
                     fixed_title(Look { lang, pixel, w });
+                    larger(Look { lang, pixel, w });
                     grid(Look { lang, pixel, w });
                 }
             }

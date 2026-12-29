@@ -4,7 +4,9 @@ use slot_store::{Cart, Platform};
 use crate::cart::{cart_box, label_colour, label_text, seated_box, SEATED_W};
 use crate::footer::Printed;
 use crate::icon::icon_box;
+use crate::message_frame::FRAME_MARGIN;
 use crate::plate::HINT_H;
+use crate::readable;
 use crate::shelf::foot_y;
 
 pub const ALERT_PX: f32 = 44.0;
@@ -381,7 +383,15 @@ pub fn slot_name_y(canvas: Canvas) -> f32 {
 
 /// `h` is the title face's own height: a face drawn before pixel mode changed keeps its own.
 pub fn draw_slot_title(canvas: Canvas, title: Printed, h: u32, alpha: f32, out: &mut Vec<Draw>) {
+    // Up from the line it stands on.
+    let s = readable::scale(title.w as f32, h as f32, canvas.w - 2.0 * FRAME_MARGIN, f32::INFINITY);
+    let from = out.len();
     draw_words(canvas, title, h, 0.0, alpha, out);
+    if let (true, Some(Draw::Tex { x, y, w, h, .. })) = (s > 1.0, out.get_mut(from)) {
+        *y = (*y - *h * (s - 1.0)).round();
+        (*w, *h) = (*w * s, *h * s);
+        *x = canvas.centred(*w).round();
+    }
 }
 
 /// `drop` below the title's place, or above it.

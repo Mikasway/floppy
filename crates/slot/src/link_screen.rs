@@ -54,7 +54,7 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 }
 
 fn eased(now: Millis, since: Millis, ms: Millis) -> f32 {
-    ease((now.saturating_sub(since) as f32 / ms as f32).clamp(0.0, 1.0))
+    ease(slot_ui::readable::progress((now.saturating_sub(since) as f32 / ms as f32).clamp(0.0, 1.0)))
 }
 
 fn working_tip(since: Millis, now: Millis) -> f32 {

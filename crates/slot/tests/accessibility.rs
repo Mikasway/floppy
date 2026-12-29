@@ -65,3 +65,37 @@ fn reduced_motion_centers_the_next_cartridge_in_one_frame() {
         assert_eq!((middle - OUT_W as f32 / 2.0).abs() < 0.5, reduced_motion);
     }
 }
+
+fn booted(d: &std::path::Path, state: SlotState) -> App {
+    write_slot_state(d, &SlotState { clock_set: true, ..state }).unwrap();
+    let mut app = App::boot(d);
+    for _ in 0..180 {
+        app.update(1.0 / 60.0);
+    }
+    app
+}
+
+/// The frame a refusal puts around the screen: its four sides.
+fn refused_frame(app: &App) -> usize {
+    let mut out = Vec::new();
+    app.draw(&mut out);
+    let red = |c: &[f32; 4]| c[0] > 0.7 && c[1] < 0.2 && c[3] == 1.0;
+    out.iter().filter(|d| matches!(d, Draw::Rect { colour, .. } if red(colour))).count()
+}
+
+#[test]
+fn without_movement_a_refusal_is_a_still_frame() {
+    for reduced_motion in [false, true] {
+        let d = tmp_root_with_carts(&["Amber", "Birch"]);
+        let mut app = booted(d.path(), SlotState { reduced_motion, ..SlotState::default() });
+        app.refuse();
+        assert_eq!(app.shelf_shake() == 0.0, reduced_motion);
+        assert_eq!(refused_frame(&app), if reduced_motion { 4 } else { 0 });
+        let now = app.now();
+        app.tick_ms(now + 250);
+        assert_eq!(app.shelf_shake() == 0.0, reduced_motion);
+        assert_eq!(refused_frame(&app), if reduced_motion { 4 } else { 0 });
+        app.tick_ms(now + 301);
+        assert_eq!((app.shelf_shake(), refused_frame(&app)), (0.0, 0));
+    }
+}

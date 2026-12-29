@@ -9,8 +9,8 @@ use crate::hud::HUD_INK;
 use crate::lettering;
 use crate::network_menu::{net_row_top, net_window, NetFace};
 use crate::power_menu::MENU_PAD;
-use crate::quick_menu::{row_ink, DIM_INK, QUICK_PITCH, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
-use crate::text;
+use crate::quick_menu::{row_ink, DIM_INK, SCROLL_INSET, SCROLL_W, VALUE_MIN_SCALE};
+use crate::{readable, text};
 
 /// Where a row's name may be cut: the pen's width after each of its whole letters, at the size
 /// its face was drawn. Worked out once with the face, read on every frame.
@@ -150,8 +150,55 @@ fn draw_cut_label(out: &mut Vec<Draw>, (tex, w, h): NetFace, left: f32, y: f32, 
     }
 }
 
+/// `face` `s` times as large from `x`, its middle where it was from `y` at its own size.
+pub(crate) fn draw_grown(out: &mut Vec<Draw>, (tex, w, h): NetFace, x: f32, y: f32, s: f32) {
+    let (w, h) = (w as f32, h as f32);
+    let y = (y + (h - h * s) / 2.0).round();
+    out.push(Draw::Tex { x: x.round(), y, w: w * s, h: h * s, tex, alpha: 1.0 });
+}
+
+/// A row's name, larger when that is asked for and fits, else as the lists have it: the one in
+/// hand scrolls from `focused_ms`, when there is one.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_row_label(
+    out: &mut Vec<Draw>,
+    face @ (_, w, h): NetFace,
+    cuts: &LabelCuts,
+    left: f32,
+    y: f32,
+    room: f32,
+    lit: bool,
+    focused_ms: Option<u64>,
+) {
+    let pad = MENU_PAD as f32;
+    let tall = readable::row_room(readable::pitch());
+    let s = readable::scale(w as f32 - 2.0 * pad, h as f32, room, tall);
+    match (lit, focused_ms) {
+        _ if s > 1.0 => draw_grown(out, face, left - pad * s, y, s),
+        (true, Some(ms)) => draw_scrolling_label(out, face, cuts, left, y, room, ms),
+        _ => draw_fitted_label(out, face, cuts, left, y, room, lit),
+    }
+}
+
+/// A row's value, its letters ending at `right`, larger when that is asked for and `room` lets
+/// it. Where its letters start comes back.
+pub(crate) fn draw_row_value(out: &mut Vec<Draw>, face: NetFace, right: f32, y: f32, room: f32) -> f32 {
+    let (pad, w) = (MENU_PAD as f32, face.1 as f32);
+    let tall = readable::row_room(readable::pitch());
+    let s = readable::scale(w - 2.0 * pad, face.2 as f32, room, tall);
+    let x = right - (w - pad) * s;
+    draw_grown(out, face, x, y, s);
+    x + pad * s
+}
+
+/// The letters of a face, its clear margins aside.
+pub(crate) fn ink_w(face: NetFace) -> f32 {
+    face.1 as f32 - 2.0 * MENU_PAD as f32
+}
+
 /// Scroll a selected pixel label, or a note in either style, inside its column, pausing at both
-/// ends. The source and
+/// ends. Without movement a name is cut short, and a note, which is read whole nowhere else,
+/// turns its pages. The source and
 /// destination spans have the same size, so the glyphs keep their native scale.
 pub(crate) fn draw_scrolling_label(
     out: &mut Vec<Draw>,
@@ -164,7 +211,8 @@ pub(crate) fn draw_scrolling_label(
 ) {
     let pad = MENU_PAD as f32;
     let ink_w = w as f32 - 2.0 * pad;
-    if !(crate::text::pixel() || cuts.typed) || room < 2.0 || ink_w <= room {
+    let still = readable::still();
+    if !(crate::text::pixel() && !still || cuts.typed) || room < 2.0 || ink_w <= room {
         draw_fitted_label(out, face, cuts, left, y, room, true);
         return;
     }
@@ -176,7 +224,10 @@ pub(crate) fn draw_scrolling_label(
     let at = focused_ms % (2 * half);
     let distance = (at % half).saturating_sub(PAUSE_MS) / STEP_MS;
     let step = if at < half { distance } else { steps - distance };
-    let offset = (step as f32 * 2.0).min(ink_w - shown);
+    let offset = match still {
+        true => page_offset(ink_w, shown, focused_ms),
+        false => (step as f32 * 2.0).min(ink_w - shown),
+    };
     // Narrow accented capitals can start one font cell to the left of the pen; once the name
     // moves, that cell belongs to the letter scrolled out.
     let bleed = if offset == 0.0 { 2.0 } else { 0.0 };
@@ -196,6 +247,16 @@ pub(crate) fn draw_scrolling_label(
     });
 }
 
+/// Where the page on show starts, in a line of `ink_w` seen through `shown`: each keeps the end
+/// of the one before.
+fn page_offset(ink_w: f32, shown: f32, focused_ms: u64) -> f32 {
+    const PAGE_MS: u64 = 3000;
+    let turn = (shown * 0.8 / 2.0).floor() * 2.0;
+    let pages = 1 + ((ink_w - shown) / turn.max(2.0)).ceil() as u64;
+    let page = focused_ms / PAGE_MS % pages;
+    (page as f32 * turn.max(2.0)).min(ink_w - shown)
+}
+
 /// The shortest the scroll bar's thumb gets: the guide's `BAR_MIN`.
 pub(crate) const SCROLL_THUMB_MIN: f32 = 16.0;
 
@@ -207,7 +268,7 @@ pub(crate) fn draw_list_scroll(canvas: Canvas, count: usize, selected: usize, ou
     }
     let x = canvas.w - SCROLL_INSET - SCROLL_W;
     let y = net_row_top(canvas, count, selected, start);
-    let h = QUICK_PITCH * len as f32;
+    let h = readable::pitch() * len as f32;
     // Never thinner than the guide's (a long list made it a 4 px sliver).
     let thumb_h = (h / count as f32).max(SCROLL_THUMB_MIN).min(h);
     let along = selected as f32 / (count - 1) as f32;

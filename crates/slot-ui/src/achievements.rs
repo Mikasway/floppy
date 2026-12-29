@@ -5,13 +5,15 @@
 use crate::draw::{Canvas, Draw, TexId};
 use crate::icon::{check_gold, CHECK_LIGHT, CHECK_RIM};
 use crate::message_frame::{draw_message_frame, FRAME_BORDER};
+use crate::list_parts::{draw_row_label, draw_row_value, ink_w};
 use crate::network_menu::{net_row_top, net_window};
+use crate::readable;
 use crate::lettering::{self, Size};
 use crate::plate::{old_word, title_word, UndoFace, HUD_SCALE};
-use crate::power_menu::{MENU_H, MENU_PAD};
+use crate::power_menu::MENU_H;
 use crate::quick_menu::{
     draw_menu_ground, MenuGround, POINTER_BLEED, POINTER_GAP, QUICK_EDGE, QUICK_LABEL_X,
-    QUICK_PITCH, SCROLL_INSET, SCROLL_W, TYPE_DROP,
+    SCROLL_INSET, SCROLL_W, TYPE_DROP,
 };
 use crate::series_header::{frame, GROUND_H, HEADER_H};
 use crate::slot_chrome::MOUTH_H;
@@ -759,7 +761,7 @@ impl AchievementSheet<'_> {
                 y: 0.0,
                 w: self.canvas.w,
                 h: self.canvas.h,
-                colour: [0.0, 0.0, 0.0, GAME_SCRIM],
+                colour: [0.0, 0.0, 0.0, readable::veil(GAME_SCRIM)],
             }),
         }
         let count = self.lines.len();
@@ -769,13 +771,12 @@ impl AchievementSheet<'_> {
             let y = (first - header.2 as f32 - 8.0).max(TROPHY_EDGE);
             push(out, header, self.canvas.centred(header.1 as f32), y);
         }
-        let pad = MENU_PAD as f32;
         let right = self.canvas.w - QUICK_EDGE;
         for at in start..start + len {
             let Some(line) = self.lines.get(at) else {
                 continue;
             };
-            let top = net_row_top(self.canvas, count, self.selected, at);
+            let top = net_row_top(self.canvas, count, self.selected, at) + readable::lead(readable::pitch());
             let lit = at == self.selected;
             let y = top + TYPE_DROP;
             let mid = y + MENU_H as f32 / 2.0;
@@ -789,20 +790,11 @@ impl AchievementSheet<'_> {
                 push(out, mark, end, mid - mark.2 as f32 / 2.0);
                 end -= QUICK_VALUE_GAP_SMALL;
             }
-            let (tex, w, h) = line.points[lit as usize];
-            let px = end - (w as f32 - pad);
-            push(out, (tex, w, h), px, y);
-            end = px + pad - QUICK_VALUE_GAP_SMALL;
             let label_x = QUICK_LABEL_X + BADGE_PX as f32 + 12.0;
             let face = line.title[lit as usize];
-            match (lit, focused_ms) {
-                (true, Some(ms)) => crate::list_parts::draw_scrolling_label(
-                    out, face, &line.cuts, label_x, y, end - label_x, ms,
-                ),
-                _ => crate::list_parts::draw_fitted_label(
-                    out, face, &line.cuts, label_x, y, end - label_x, lit,
-                ),
-            }
+            let room = end - label_x - ink_w(face) - QUICK_VALUE_GAP_SMALL;
+            end = draw_row_value(out, line.points[lit as usize], end, y, room) - QUICK_VALUE_GAP_SMALL;
+            draw_row_label(out, face, &line.cuts, label_x, y, end - label_x, lit, focused_ms);
             if lit {
                 if let Some(pointer) = self.pointer {
                     let x = QUICK_LABEL_X - POINTER_GAP - pointer.1 as f32;
@@ -813,7 +805,7 @@ impl AchievementSheet<'_> {
         if len < count {
             let x = self.canvas.w - SCROLL_INSET - SCROLL_W;
             let y = net_row_top(self.canvas, count, self.selected, start);
-            let h = QUICK_PITCH * len as f32;
+            let h = readable::pitch() * len as f32;
             let thumb_h = h / count as f32;
             let along = self.selected as f32 / (count - 1) as f32;
             let dim = LOCK_INK.map(|c| f32::from(c) / 255.0);

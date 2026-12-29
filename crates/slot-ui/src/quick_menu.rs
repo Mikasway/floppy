@@ -8,7 +8,7 @@ use crate::plate::{
 };
 use crate::power_menu::{MENU_H, MENU_INK, MENU_MIN_PX, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
-use crate::text;
+use crate::{readable, text};
 use slot_store::{CarouselAction, GameButton, Platform, Shortcut};
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -2388,7 +2388,7 @@ impl QuickMenu<'_> {
     }
 
     pub fn draw_with_accessibility(&self, large_text: bool, high_contrast: bool, out: &mut Vec<Draw>) {
-        let pitch = if large_text { 64.0 } else { QUICK_PITCH };
+        let pitch = if large_text { readable::LARGE_PITCH } else { QUICK_PITCH };
         let row_top = |row| quick_row_top_with_pitch(self.canvas, row, self.row, self.hidden, pitch);
         match (self.over_game, self.row.page() == QuickRow::PLAY_SCREEN) {
             (false, _) if high_contrast => out.push(Draw::Rect {
@@ -2429,7 +2429,7 @@ impl QuickMenu<'_> {
         let room = right - left - QUICK_VALUE_GAP;
         let (start, len) = quick_window_with_pitch(self.canvas, self.row, self.hidden, pitch);
         for row in shown.into_iter().skip(start).take(len) {
-            let y = row_top(row) + TYPE_DROP;
+            let y = row_top(row) + TYPE_DROP + readable::lead(pitch);
             let lit = row == self.row;
             let hollow = self.off.iter().find(|(r, _)| *r == row).map(|&(_, face)| face);
             let label = hollow.or(faces.labels.get(row.index()).map(|l| l[lit as usize]));
@@ -2438,17 +2438,15 @@ impl QuickMenu<'_> {
                 face.map_or(0.0, |(_, w, _)| (w as f32 - 2.0 * pad).max(0.0))
             };
             let available = if value.is_some() { room } else { right - left };
-            let scale = if text::pixel() { 1.5 } else { 1.25 };
-            let max_h = label.into_iter().chain(value).map(|(_, _, h)| h).max().unwrap_or(0);
-            let scale = if large_text
-                && (ink(label) + ink(value)) * scale <= available
-                && max_h as f32 * scale <= pitch - TYPE_DROP
-            {
-                scale
-            } else {
-                1.0
+            let max_h = label.into_iter().chain(value).map(|(_, _, h)| h).max().unwrap_or(0) as f32;
+            let grown = |w: f32, room: f32| match large_text {
+                true => readable::grown(w, max_h, room, readable::row_room(pitch)),
+                false => 1.0,
             };
-            let label_w = ink(label) * scale;
+            let scale = grown(ink(label) + ink(value), available);
+            // Too long together, the name still grows alone.
+            let label_scale = grown(ink(label), available - ink(value) * scale);
+            let label_w = ink(label) * label_scale;
             let mut label_room = f32::INFINITY;
             if let Some((tex, w, h)) = value {
                 let ink = w as f32 - 2.0 * pad;
@@ -2461,7 +2459,7 @@ impl QuickMenu<'_> {
                 let shown = (ink * s).min(room - LABEL_MIN_W);
                 label_room = room - shown;
                 let (sw, sh) = (w as f32 * s, h as f32 * s);
-                let y = if scale > 1.0 { y } else { (y + (h as f32 - sh) / 2.0).round() };
+                let y = (y + (h as f32 - sh) / 2.0).round();
                 match shown < ink * s {
                     true => out.push(Draw::Part {
                         x: (right - shown - pad * s).round(),
@@ -2491,17 +2489,9 @@ impl QuickMenu<'_> {
                 crate::list_parts::draw_fitted_label(
                     out, (tex, w, h), cuts, left, y, label_room, lit,
                 );
-            } else if scale > 1.0 {
-                out.push(Draw::Tex {
-                    x: (left - pad * scale).round(),
-                    y,
-                    w: w as f32 * scale,
-                    h: h as f32 * scale,
-                    tex,
-                    alpha: 1.0,
-                });
             } else {
-                push(out, tex, left - pad, y, w, h);
+                let x = left - pad * label_scale;
+                crate::list_parts::draw_grown(out, (tex, w, h), x, y, label_scale);
             }
             if lit {
                 let (tex, pw, ph) = faces.pointer;
@@ -2529,8 +2519,20 @@ impl QuickMenu<'_> {
             });
         }
         if let Some((tex, w, h)) = self.description {
-            let y = self.canvas.h - MOUTH_H - h as f32 - DESCRIPTION_GAP;
-            push(out, tex, self.canvas.centred(w as f32), y, w, h);
+            let (w, h) = (w as f32, h as f32);
+            // Under the rows of the panel over a game, there is no room for more.
+            let s = match large_text && self.row.page() != QuickRow::PLAY_SCREEN {
+                true => readable::grown(w, h, self.canvas.w - 2.0 * DESCRIPTION_GAP, f32::INFINITY),
+                false => 1.0,
+            };
+            out.push(Draw::Tex {
+                x: self.canvas.centred(w * s).round(),
+                y: (self.canvas.h - MOUTH_H - h * s - DESCRIPTION_GAP).round(),
+                w: w * s,
+                h: h * s,
+                tex,
+                alpha: 1.0,
+            });
         }
     }
 
@@ -2621,6 +2623,9 @@ pub struct MenuGround {
 
 pub fn draw_menu_ground(canvas: Canvas, ground: Option<MenuGround>, out: &mut Vec<Draw>) {
     let (w, h) = (canvas.w, canvas.h);
+    if readable::opaque() {
+        return out.push(Draw::Rect { x: 0.0, y: 0.0, w, h, colour: [0.0, 0.0, 0.0, 1.0] });
+    }
     // As dark as over a game in the pixel style, whose grey rows shade down to a fainter grey:
     // on a white wallpaper they keep 3.4 to 1 over the letter, 4.5 on its top row.
     let scrim = if text::pixel() { GAME_SCRIM } else { GROUND_SCRIM };

@@ -88,6 +88,7 @@ pub enum Toast {
     SaveOfChd,
     SaveNotKnown,
     SaveTooBig,
+    DescriptionClosed,
     OnlyCopy,
     StateProtected,
     StateUnprotected,
@@ -97,7 +98,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 80] = [
+    const FIXED: [Toast; 81] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
@@ -174,6 +175,7 @@ impl Toast {
         Toast::SaveOfChd,
         Toast::SaveNotKnown,
         Toast::SaveTooBig,
+        Toast::DescriptionClosed,
         Toast::OnlyCopy,
         Toast::StateProtected,
         Toast::StateUnprotected,
@@ -207,6 +209,7 @@ impl Toast {
             | Toast::SyncBadCode
             | Toast::SyncFailed
             | Toast::SaveNotChanged
+            | Toast::DescriptionClosed
             | Toast::RaSignInFailed
             | Toast::RaSignOutFailed => Some(Icon::Alert),
             Toast::ShotCaptured => Some(Icon::Camera),
@@ -227,7 +230,9 @@ impl Toast {
     pub fn hold_ms(self) -> crate::hud::Millis {
         match self {
             Toast::CardRepaired | Toast::CardRepairFailed => REPAIR_HOLD_MS,
-            Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy => WARNING_HOLD_MS,
+            Toast::Duplicate(_) | Toast::KidUnlocked | Toast::OnlyCopy | Toast::DescriptionClosed => {
+                WARNING_HOLD_MS
+            },
             Toast::TintOff | Toast::TintLow | Toast::TintMedium | Toast::TintHigh => TINT_HOLD_MS,
             _ => crate::hud::HUD_MS,
         }
@@ -250,6 +255,7 @@ impl Toast {
             Toast::CableLooseSafe | Toast::ConnectionLostSafe | Toast::PeerEndedSafe => {
                 Some("Your save is safe")
             }
+            Toast::DescriptionClosed => Some("Too long or unreadable"),
             Toast::OnlyCopy => Some("Do it again to go on anyway"),
             _ => None,
         }
@@ -350,6 +356,7 @@ impl Toast {
             Toast::SaveOfChd => "CHD: save not recognized",
             Toast::SaveNotKnown => "Save not recognized",
             Toast::SaveTooBig => "Save too big to keep",
+            Toast::DescriptionClosed => "Description not opened",
             Toast::OnlyCopy => "A game is not saved",
             Toast::StateProtected => "State protected",
             Toast::StateUnprotected => "Protection removed",

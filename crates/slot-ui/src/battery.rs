@@ -162,7 +162,7 @@ pub const LOW_BADGE_BLINK_MS: u64 = 1000;
 /// The plate around the battery: one art pixel of margin less than a footer row, all square.
 pub const LOW_BADGE_W: f32 = GAUGE_W + NUB_W + 6.0 * ART_PX;
 pub const LOW_BADGE_H: f32 = GAUGE_H + 6.0 * ART_PX;
-const LOW_PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
+const LOW_PLATE: f32 = 0.72;
 
 /// Whether the battery is low enough, and not filling, for the badge over the game.
 pub fn battery_low(battery: Option<Battery>) -> bool {
@@ -185,7 +185,7 @@ pub fn draw_low_badge(x: f32, y: f32, out: &mut Vec<Draw>) {
         y,
         w: LOW_BADGE_W,
         h: LOW_BADGE_H,
-        colour: LOW_PLATE,
+        colour: [0.0, 0.0, 0.0, crate::readable::veil(LOW_PLATE)],
     });
     let (cx, cy) = (x + 3.0 * ART_PX, y + 3.0 * ART_PX);
     let red = CELL_LOW;
