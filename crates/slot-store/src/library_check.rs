@@ -516,7 +516,7 @@ fn cue(
         // As written when it stays under the sheet's folder, else beside the sheet: a sheet
         // that kept its ripper's own folder is read that way by the cores too.
         let as_written = inside(written).is_some_and(|rel| found.there(card, root, &dir.join(rel)));
-        if as_written || found.there(card, root, &dir.join(file)) {
+        if as_written || !whole && found.there(card, root, &dir.join(file)) {
             continue;
         }
         // The disc's data is read from that image then: nothing is lost.
@@ -642,7 +642,8 @@ fn m3u(
         return found.blockers.push(unreadable(root, list));
     }
     // The game starts from its first disc: the others are asked for when it wants them.
-    if scope == Scope::Start {
+    // Not on the Dreamcast, whose core stops the whole program on one it cannot read.
+    if scope == Scope::Start && platform != Platform::Dc {
         discs.truncate(1);
     }
     let mut seen = std::collections::HashSet::new();

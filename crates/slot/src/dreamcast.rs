@@ -3,20 +3,31 @@
 //! is full, read only or pulled out would take slot down with it. So that folder is in memory, and
 //! the card is only read, for the player's BIOS.
 
-use std::io;
-use std::path::{Path, PathBuf};
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
 
 /// In memory, so gone when the console is switched off.
 #[cfg(target_os = "linux")]
 pub const SYSTEM: &str = "/tmp/slot-dreamcast";
 
 const BIOS: &str = "dc/boot.bin";
+/// The BIOS is 2 MB. All of this is copied to memory: a file of another kind must not fill it.
+const BIOS_MAX: u64 = 4 << 20;
+/// As much of a playlist as the check before a launch reads.
+const LIST_MAX: u64 = 256 * 1024;
+const DISCS_MAX: usize = 32;
+const DISCS: [&str; 4] = ["gdi", "chd", "cdi", "cue"];
 
 /// Makes `system` ready for the core: the BIOS of the card's `bios` folder, or none.
 pub fn prepare(bios: &Path, system: &Path) -> io::Result<PathBuf> {
     std::fs::create_dir_all(system.join("dc"))?;
     let to = system.join(BIOS);
-    match std::fs::copy(bios.join(BIOS), &to) {
+    let from = bios.join(BIOS);
+    if std::fs::metadata(&from).is_ok_and(|m| m.len() > BIOS_MAX) {
+        let _ = std::fs::remove_file(&to);
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "boot.bin is no Dreamcast BIOS"));
+    }
+    match std::fs::copy(from, &to) {
         Ok(_) => {}
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let _ = std::fs::remove_file(&to);
@@ -41,13 +52,19 @@ pub fn playable(rom: &Path, system: &Path) -> io::Result<PathBuf> {
         return Ok(small(rom));
     }
     let dir = std::path::absolute(rom.parent().unwrap_or(Path::new("")))?;
-    let text = std::fs::read(rom)?;
-    let mut list = String::new();
+    let mut text = Vec::new();
+    std::fs::File::open(rom)?.take(LIST_MAX).read_to_end(&mut text)?;
+    let (mut list, mut discs) = (String::new(), 0);
     for line in String::from_utf8_lossy(&text).split(['\n', '\r']) {
         let line = line.trim_start_matches('\u{feff}').split('|').next().unwrap_or("").trim();
-        if !line.is_empty() && !line.starts_with('#') {
-            list.push_str(&small(&dir.join(line.replace('\\', "/"))).to_string_lossy());
+        let line = PathBuf::from(line.replace('\\', "/"));
+        // A disc in the game's own folder: the check before a launch looks at no other.
+        let ext = line.extension().unwrap_or_default().to_ascii_lowercase();
+        let within = line.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
+        if within && discs < DISCS_MAX && DISCS.iter().any(|disc| ext == *disc) {
+            list.push_str(&small(&dir.join(line)).to_string_lossy());
             list.push('\n');
+            discs += 1;
         }
     }
     std::fs::create_dir_all(system)?;
@@ -101,6 +118,10 @@ mod tests {
         std::fs::remove_file(card.path().join(BIOS)).unwrap();
         prepare(card.path(), &system).unwrap();
         assert!(!system.join(BIOS).exists(), "a BIOS taken off the card stays in memory");
+        let huge = std::fs::File::create(card.path().join(BIOS)).unwrap();
+        huge.set_len(BIOS_MAX + 1).unwrap();
+        assert!(prepare(card.path(), &system).is_err());
+        assert!(!system.join(BIOS).exists(), "a file that is no BIOS fills the memory");
     }
 
     #[test]
@@ -140,7 +161,7 @@ mod tests {
             std::fs::write(card.path().join(format!("discs/{n}.gdi")), b"disc").unwrap();
         }
         let list = card.path().join("Game v1.5 (USA).M3U");
-        let text = "\u{feff}#EXTM3U\r\ndiscs\\1.gdi|Disc 1\r\n\r\ndiscs/2.gdi\r\n";
+        let text = "\u{feff}#EXTM3U\r\ndiscs\\1.gdi|Disc 1\r\n\r\n/dev/zero\r\n../3.gdi\r\nnotes.txt\r\ndiscs/2.gdi\r\n";
         std::fs::write(&list, text).unwrap();
         let given = playable(&list, &system).unwrap();
         assert_eq!(given, system.join("Game v1.5 (USA).m3u"));
