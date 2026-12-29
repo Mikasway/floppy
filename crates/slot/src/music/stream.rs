@@ -38,7 +38,7 @@ enum Step {
 
 #[derive(Default)]
 struct Shared {
-    stop: AtomicBool,
+    stop: Arc<AtomicBool>,
     paused: AtomicBool,
     volume: AtomicU8,
     /// Milliseconds given to the ring, from the start of the track.
@@ -67,9 +67,10 @@ impl Stream {
         let (tx, rx) = sync_channel(AHEAD);
         let path = path.to_path_buf();
         // Not waited for: a card that hangs would hold the screen. It ends with its channel.
+        let stop = shared.stop.clone();
         std::thread::Builder::new()
             .name("slot-music-read".into())
-            .spawn(move || read_ahead(path, from_ms, &tx))?;
+            .spawn(move || read_ahead(path, from_ms, stop, &tx))?;
         let (told, out) = (shared.clone(), ring.clone());
         let feeder = std::thread::Builder::new()
             .name("slot-music".into())
@@ -116,8 +117,8 @@ impl Drop for Stream {
     }
 }
 
-fn read_ahead(path: PathBuf, from_ms: u64, tx: &SyncSender<Step>) {
-    let read = std::panic::catch_unwind(|| read_file(&path, from_ms, tx));
+fn read_ahead(path: PathBuf, from_ms: u64, stop: Arc<AtomicBool>, tx: &SyncSender<Step>) {
+    let read = std::panic::catch_unwind(|| read_file(&path, from_ms, stop, tx));
     let end = match read {
         Ok(Ok(())) => End::Done,
         Ok(Err(e)) => {
@@ -130,8 +131,8 @@ fn read_ahead(path: PathBuf, from_ms: u64, tx: &SyncSender<Step>) {
     let _ = tx.send(Step::End(end));
 }
 
-fn read_file(path: &Path, from_ms: u64, tx: &SyncSender<Step>) -> io::Result<()> {
-    let mut source = Source::open(path, from_ms)?;
+fn read_file(path: &Path, from_ms: u64, stop: Arc<AtomicBool>, tx: &SyncSender<Step>) -> io::Result<()> {
+    let mut source = Source::open(path, from_ms, stop)?;
     if tx.send(Step::Open(source.rate())).is_err() {
         return Ok(());
     }

@@ -17,6 +17,16 @@ pub struct About {
     pub artist: Option<String>,
 }
 
+impl About {
+    /// What was not said yet.
+    pub fn fill(&mut self, other: About) {
+        self.ms = self.ms.or(other.ms);
+        self.title = self.title.take().or(other.title);
+        self.artist = self.artist.take().or(other.artist);
+    }
+}
+
+/// What symphonia knows of the track.
 pub fn about(format: &mut dyn FormatReader, track: &Track) -> About {
     let told = track.time_base.zip(track.duration).or_else(|| {
         let whole = format.media_info();
@@ -25,7 +35,6 @@ pub fn about(format: &mut dyn FormatReader, track: &Track) -> About {
     let ms = told.and_then(|(base, length)| base.calc_duration(length)).map(|time| time.as_millis());
     let ms = ms.and_then(|ms| u64::try_from(ms).ok()).filter(|ms| (1..=LENGTH_MAX_MS).contains(ms));
     let mut about = About { ms, ..About::default() };
-    // The last one read is the fullest: the short one at the end of an `.mp3` comes first.
     let mut log = format.metadata();
     while let Some(tags) = log.current() {
         for tag in &tags.media.tags {
@@ -34,8 +43,8 @@ pub fn about(format: &mut dyn FormatReader, track: &Track) -> About {
                 Some(StandardTag::Artist(text)) => (&mut about.artist, text),
                 _ => continue,
             };
-            if let Some(text) = clean(text) {
-                *into = Some(text);
+            if into.is_none() {
+                *into = clean(text);
             }
         }
         if log.pop().is_none() {

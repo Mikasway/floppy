@@ -1,9 +1,12 @@
 //! The music player: the tapes of the card on a shelf of their own, their tracks in a list, and
 //! the one that plays. The app asks and draws, [`deck::Deck`] makes the sound.
 
+mod bounded;
 pub mod deck;
 pub mod decode;
 pub mod faces;
+mod flac_head;
+mod id3;
 pub mod levels;
 pub mod library;
 pub mod playlist;

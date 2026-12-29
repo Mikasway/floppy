@@ -17,7 +17,7 @@ You can copy them on a computer, or with [the web page](storage.md). Files left 
 slot plays `.mp3`, `.flac`, `.ogg` (Vorbis), `.m4a` (AAC-LC) and `.wav` files. The title written in the file is shown when there is one, the name of the file otherwise, and so is the artist when the album has no artist folder. Covers are not shown.
 
 !!! note
-    Opus, WMA, lossless `.m4a` (ALAC) and files protected against copying are not played. A listed file that can't be read says so, and the next one follows.
+    Opus, WMA, lossless `.m4a` (ALAC) and files protected against copying are not played. Of several `.ogg` files joined into one, only the first is heard. A listed file that can't be read says so, and the next one follows.
 
 ## The Music shelf
 

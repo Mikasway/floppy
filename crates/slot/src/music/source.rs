@@ -3,6 +3,8 @@
 use std::fs::File;
 use std::io::{self, BufReader};
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 use super::decode::Coded;
 use super::tags::About;
@@ -14,15 +16,15 @@ pub enum Source {
 }
 
 impl Source {
-    /// Ready to give what follows `from_ms`.
-    pub fn open(path: &Path, from_ms: u64) -> io::Result<Source> {
+    /// Ready to give what follows `from_ms`. Once `stop` is set, a long look for it ends.
+    pub fn open(path: &Path, from_ms: u64, stop: Arc<AtomicBool>) -> io::Result<Source> {
         let file = slot_store::plain_file::open(path)?;
         if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
             let mut wav = Wav::open(BufReader::new(file))?;
             wav.seek(from_ms)?;
             return Ok(Source::Wav(wav));
         }
-        Ok(Source::Coded(Box::new(Coded::open(file, from_ms)?)))
+        Ok(Source::Coded(Box::new(Coded::open(file, from_ms, stop)?)))
     }
 
     pub fn rate(&self) -> u32 {
@@ -43,7 +45,7 @@ impl Source {
 
 /// What the track says of itself, nothing when it can't be read.
 pub fn about(path: &Path) -> About {
-    let read = || match Source::open(path, 0) {
+    let read = || match Source::open(path, 0, Arc::default()) {
         Ok(Source::Wav(wav)) => About { ms: Some(wav.ms()), ..About::default() },
         Ok(Source::Coded(coded)) => coded.about().clone(),
         Err(_) => About::default(),

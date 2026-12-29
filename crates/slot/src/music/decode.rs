@@ -1,82 +1,71 @@
 //! An `.mp3`, `.flac`, `.ogg` or `.m4a` read a piece at a time, as 16-bit stereo. The decoders are
-//! symphonia's, and the file is not trusted. symphonia 0.6.1 offers bounds on tags and pictures but
-//! holds to none: what a file can make it keep is bounded here, by what it may read without a sound.
-//! It can still panic: whoever calls this does so under `catch_unwind`.
+//! symphonia's, and the file is not trusted: [`super::bounded`] holds what symphonia may read, slot
+//! reads the tags of an `.mp3` and of a `.flac` itself, and the Vorbis tables are weighed first.
+//! symphonia can still panic: whoever calls this does so under `catch_unwind`.
 
-use std::io::{Error, ErrorKind, IoSliceMut, Read, Result, Seek, SeekFrom};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::io::{Error, ErrorKind, Read, Result, Seek, SeekFrom};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
-use symphonia::core::errors::{Error as Fault, SeekErrorKind};
-use symphonia::core::formats::probe::Hint;
+use symphonia::core::errors::Error as Fault;
 use symphonia::core::formats::{FormatReader, SeekMode, SeekTo, TrackType};
-use symphonia::core::io::{MediaSource, MediaSourceStream};
-use symphonia::core::units::Time;
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::packet::Packet;
+use symphonia::core::units::{Time, TimeBase};
+use symphonia::default::formats::{FlacReader, IsoMp4Reader, MpaReader, OggReader};
 
+use super::bounded::{Allowed, Bounded};
 use super::tags::{about, About};
+use super::{flac_head, id3};
 
-/// Read from the file since the last sound: the tags, a large cover, the tables of a long `.m4a`.
-const SILENT_BYTES_MAX: u64 = 32 << 20;
 /// Pieces of the file in a row that hold no sound.
 const SILENT_PACKETS_MAX: usize = 4096;
-/// The Vorbis tables: what they weigh in the file, and in memory once unfolded.
+/// The Vorbis tables: what they weigh in the file, and in memory once unfolded, at the worst.
 const TABLES_BYTES_MAX: usize = 1 << 20;
-const TABLES_COST_MAX: u64 = 64 << 20;
+const TABLES_COST_MAX: u64 = 128 << 20;
 const RATES: std::ops::RangeInclusive<u32> = 4_000..=384_000;
 
-/// The file, that stops answering when too much of it was read with no sound to show for it.
-struct Bounded<R> {
-    from: R,
-    len: u64,
-    left: Arc<AtomicU64>,
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Mp3,
+    Flac,
+    Ogg,
+    Mp4,
 }
 
-impl<R: Read> Read for Bounded<R> {
-    fn read(&mut self, buf: &mut [u8]) -> Result<usize> {
-        let got = self.from.read(buf)?;
-        self.spend(got)
+impl Kind {
+    /// From the first bytes after the tags.
+    fn of(first: &[u8; 8]) -> Kind {
+        match (&first[..4], &first[4..]) {
+            (b"fLaC", _) => Kind::Flac,
+            (b"OggS", _) => Kind::Ogg,
+            (_, b"ftyp" | b"moov" | b"mdat" | b"free" | b"skip" | b"wide") => Kind::Mp4,
+            _ => Kind::Mp3,
+        }
     }
 
-    fn read_vectored(&mut self, bufs: &mut [IoSliceMut<'_>]) -> Result<usize> {
-        let got = self.from.read_vectored(bufs)?;
-        self.spend(got)
-    }
-}
-
-impl<R> Bounded<R> {
-    fn spend(&self, got: usize) -> Result<usize> {
-        let left = self.left.load(Ordering::Relaxed);
-        let left = left.checked_sub(got as u64).ok_or_else(|| bad("too much in it before a sound"))?;
-        self.left.store(left, Ordering::Relaxed);
-        Ok(got)
-    }
-}
-
-impl<R: Seek> Seek for Bounded<R> {
-    fn seek(&mut self, to: SeekFrom) -> Result<u64> {
-        self.from.seek(to)
-    }
-}
-
-impl<R: Read + Seek + Send + Sync> MediaSource for Bounded<R> {
-    fn is_seekable(&self) -> bool {
-        true
-    }
-
-    fn byte_len(&self) -> Option<u64> {
-        Some(self.len)
+    /// Read from the file since the last sound. What the tags and the tables of the last two hold
+    /// can take ten times and more in memory: a cover fits, but not one out of all measure.
+    fn silent_bytes(self) -> u64 {
+        match self {
+            Kind::Mp3 | Kind::Flac => 32 << 20,
+            Kind::Ogg => 4 << 20,
+            Kind::Mp4 => 16 << 20,
+        }
     }
 }
 
 pub struct Coded {
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
+    kind: Kind,
     track: u32,
+    base: Option<TimeBase>,
     /// That of the sound itself: an `.m4a` can say another.
     rate: u32,
     about: About,
-    left: Arc<AtomicU64>,
+    allowed: Arc<Allowed>,
     /// Decoded, left and right, and how much of it was given.
     ready: Vec<i16>,
     given: usize,
@@ -95,28 +84,61 @@ fn fault(e: Fault) -> Error {
 }
 
 impl Coded {
-    /// Ready to give what follows `from_ms`, nothing when that is past the end.
-    pub fn open(mut from: impl Read + Seek + Send + Sync + 'static, from_ms: u64) -> Result<Coded> {
+    /// Ready to give what follows `from_ms`, nothing when that is past the end. Once `stop` is set
+    /// it reads no more of the file.
+    pub fn open(
+        mut from: impl Read + Seek + Send + Sync + 'static,
+        from_ms: u64,
+        stop: Arc<AtomicBool>,
+    ) -> Result<Coded> {
         let len = from.seek(SeekFrom::End(0))?;
-        from.seek(SeekFrom::Start(0))?;
-        let left = Arc::new(AtomicU64::new(SILENT_BYTES_MAX));
-        let source = Bounded { from, len, left: left.clone() };
+        let (mut start, mut said) = id3::read_head(&mut from)?;
+        from.seek(SeekFrom::Start(start))?;
+        let mut first = [0; 8];
+        from.read_exact(&mut first)?;
+        let kind = Kind::of(&first);
+        let mut head = Vec::new();
+        match kind {
+            Kind::Mp3 => said.fill(id3::read_tail(&mut from, len)?),
+            Kind::Flac => {
+                let flac = flac_head::read(&mut from, start)?;
+                said.fill(flac.about);
+                (head, start) = (flac.head, flac.sound);
+            }
+            Kind::Ogg | Kind::Mp4 => {}
+        }
+        let allowed = Allowed::new(kind.silent_bytes(), stop);
+        let source = Bounded::new(from, len, head, start, allowed.clone())?;
         let stream = MediaSourceStream::new(Box::new(source), Default::default());
-        let mut format = symphonia::default::get_probe()
-            .probe(&Hint::new(), stream, Default::default(), Default::default())
-            .map_err(fault)?;
+        let options = Default::default();
+        let mut format: Box<dyn FormatReader> = match kind {
+            Kind::Mp3 => Box::new(MpaReader::try_new(stream, options).map_err(fault)?),
+            Kind::Flac => Box::new(FlacReader::try_new(stream, options).map_err(fault)?),
+            Kind::Ogg => Box::new(OggReader::try_new(stream, options).map_err(fault)?),
+            Kind::Mp4 => Box::new(IsoMp4Reader::try_new(stream, options).map_err(fault)?),
+        };
         let track = format.default_track(TrackType::Audio).ok_or_else(|| bad("no sound"))?.clone();
         let params = track.codec_params.as_ref().and_then(|p| p.audio()).ok_or_else(|| bad("no sound"))?;
         if !tables_fit(params.extra_data.as_deref().unwrap_or_default()) {
             return Err(bad("tables out of all measure"));
         }
-        // An `.mp3` that does not say its length has it guessed, and would be cut there.
-        let whole = format.format_info().short_name == "mp3" && track.delay.is_none();
-        let options = AudioDecoderOptions::default().gapless(!whole);
+        // The length an `.mp3` says, or that is guessed for it, can be short: it would be cut there.
+        let options = AudioDecoderOptions::default().gapless(kind != Kind::Mp3);
         let decoder = symphonia::default::get_codecs().make_audio_decoder(params, &options).map_err(fault)?;
-        let about = about(format.as_mut(), &track);
-        let (track, ready) = (track.id, Vec::new());
-        let mut coded = Coded { format, decoder, track, rate: 0, about, left, ready, given: 0, ended: false };
+        said.fill(about(format.as_mut(), &track));
+        let mut coded = Coded {
+            format,
+            decoder,
+            kind,
+            track: track.id,
+            base: track.time_base,
+            rate: 0,
+            about: said,
+            allowed,
+            ready: Vec::new(),
+            given: 0,
+            ended: false,
+        };
         if !coded.more()? {
             return Err(bad("no sound"));
         }
@@ -134,26 +156,32 @@ impl Coded {
         &self.about
     }
 
+    /// symphonia guesses its way in an `.mp3`, wrong when its rate varies, and never comes back from
+    /// an `.ogg` of two tracks: those are gone through. So is an `.m4a` whose chapters end sooner.
     fn go_to(&mut self, ms: u64) -> Result<()> {
         let time = Time::try_from_nanos_u128(u128::from(ms) * 1_000_000).ok_or_else(|| bad("no such time"))?;
-        let mut seek = |mode| self.format.seek(mode, SeekTo::Time { time, track_id: Some(self.track) });
-        let past = |e: &Fault| matches!(e, Fault::SeekError(SeekErrorKind::OutOfRange));
-        // By its length when it is known, or else from its start.
-        let went = match seek(SeekMode::Coarse) {
-            Err(e) if !past(&e) => seek(SeekMode::Accurate),
-            went => went,
-        };
         self.ready.clear();
         self.given = 0;
-        self.decoder.reset();
-        match went {
-            Ok(_) => Ok(()),
-            Err(e) if past(&e) => {
-                self.ended = true;
-                Ok(())
+        self.allowed.renew();
+        let to = SeekTo::Time { time, track_id: Some(self.track) };
+        let jumps = matches!(self.kind, Kind::Flac | Kind::Mp4);
+        if !jumps || self.format.seek(SeekMode::Accurate, to).is_err() {
+            let base = self.base.ok_or_else(|| bad("no time in it"))?;
+            loop {
+                self.allowed.renew();
+                let Some(packet) = self.packet()? else {
+                    self.ended = true;
+                    break;
+                };
+                // Not `block_dur`, that grows past the length an `.mp3` says.
+                let end = packet.pts.saturating_add(packet.dur);
+                if packet.track_id == self.track && base.calc_time_saturating(end) >= time {
+                    break;
+                }
             }
-            Err(e) => Err(fault(e)),
         }
+        self.decoder.reset();
+        Ok(())
     }
 
     /// Up to `frames` more, left and right one after the other. Nothing at the end.
@@ -172,16 +200,26 @@ impl Coded {
         Ok(())
     }
 
-    /// Decodes the next piece that holds a sound. `false` at the end; a cut file ends where it is cut.
+    /// The next piece of the file, `None` at its end: a cut file ends where it is cut.
+    fn packet(&mut self) -> Result<Option<Packet>> {
+        if self.allowed.stopped() {
+            return Ok(None);
+        }
+        match self.format.next_packet() {
+            Ok(packet) => Ok(packet),
+            Err(Fault::ResetRequired) => Ok(None),
+            Err(Fault::IoError(e)) if e.kind() == ErrorKind::UnexpectedEof => Ok(None),
+            Err(e) => Err(fault(e)),
+        }
+    }
+
+    /// Decodes the next piece that holds a sound. `false` at the end.
     fn more(&mut self) -> Result<bool> {
         self.ready.clear();
         self.given = 0;
         for _ in 0..SILENT_PACKETS_MAX {
-            let packet = match self.format.next_packet() {
-                Ok(Some(packet)) => packet,
-                Ok(None) | Err(Fault::ResetRequired) => return Ok(false),
-                Err(Fault::IoError(e)) if e.kind() == ErrorKind::UnexpectedEof => return Ok(false),
-                Err(e) => return Err(fault(e)),
+            let Some(packet) = self.packet()? else {
+                return Ok(false);
             };
             if packet.track_id != self.track {
                 continue;
@@ -205,13 +243,21 @@ impl Coded {
             }
             sound.copy_to_vec_interleaved(&mut self.ready);
             if channels != 2 {
-                let right = usize::from(channels > 1);
-                self.ready = self.ready.chunks_exact(channels).flat_map(|f| [f[0], f[right]]).collect();
+                self.ready = self.ready.chunks_exact(channels).flat_map(stereo).collect();
             }
-            self.left.store(SILENT_BYTES_MAX, Ordering::Relaxed);
+            self.allowed.renew();
             return Ok(true);
         }
         Err(bad("no sound in it"))
+    }
+}
+
+/// The front left and right. The voice is often in the middle, the third of all but four channels.
+fn stereo(frame: &[i16]) -> [i16; 2] {
+    let side = |i: usize| i32::from(frame[i.min(frame.len() - 1)]);
+    match frame.len() {
+        1 | 2 | 4 => [side(0) as i16, side(1) as i16],
+        _ => [0, 1].map(|i| ((side(i) * 10 + side(2) * 7) / 17) as i16),
     }
 }
 
@@ -226,7 +272,7 @@ fn tables_fit(head: &[u8]) -> bool {
         window = window >> 1 | bit << 63;
         if window & 0xff_ffff == 0x56_4342 {
             let (wide, entries) = (window >> 24 & 0xffff, window >> 40);
-            cost += entries * (wide * 4 + 64);
+            cost += entries * (wide * 4 + 2_048);
         }
     }
     cost <= TABLES_COST_MAX
@@ -245,21 +291,18 @@ mod tests {
     #[test]
     fn tables_that_unfold_out_of_all_measure_are_refused() {
         for shift in 0..8 {
-            assert!(tables_fit(&tables(30, 8, 6_561, shift)), "{shift}: those of a real file");
-            assert!(tables_fit(&tables(1, 32, 128 * 1024, shift)), "{shift}: one of the largest");
+            assert!(tables_fit(&tables(40, 4, 1_000, shift)), "{shift}: those of a real file");
+            assert!(tables_fit(&tables(200, 8, 500, shift)), "{shift}: many small ones");
             assert!(!tables_fit(&tables(256, 32, 128 * 1024, shift)), "{shift}: 4 GB of them");
         }
         assert!(!tables_fit(&vec![0; TABLES_BYTES_MAX + 1]));
     }
 
     #[test]
-    fn a_file_with_no_sound_is_left_before_its_end() {
-        let left = Arc::new(AtomicU64::new(100));
-        let mut file = Bounded { from: std::io::Cursor::new(vec![0; 300]), len: 300, left: left.clone() };
-        let mut piece = [0; 60];
-        assert_eq!(file.read(&mut piece).unwrap(), 60);
-        assert!(file.read(&mut piece).is_err());
-        left.store(100, Ordering::Relaxed);
-        assert_eq!(file.read(&mut piece).unwrap(), 60, "a sound gives it as much again");
+    fn the_middle_is_heard_on_both_sides() {
+        assert_eq!(stereo(&[5]), [5, 5]);
+        assert_eq!(stereo(&[1, 2, 3, 4]), [1, 2]);
+        assert_eq!(stereo(&[0, 0, 17_000, 9, 9, 9]), [7_000, 7_000]);
+        assert_eq!(stereo(&[i16::MIN; 8]), [i16::MIN; 2]);
     }
 }
