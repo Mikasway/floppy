@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 29 December 2026**
 
-✅ **32 done**, in the next version · 🔨 **15 in progress** · 📝 **30 to come**
+✅ **31 done**, in the next version · 🔨 **16 in progress** · 📝 **30 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -478,12 +478,12 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>Picture, sound and comfort</b> · ✅ 1 · 🔨 5 · 📝 3</summary>
+<summary><b>Picture, sound and comfort</b> · 🔨 6 · 📝 3</summary>
 
-- ✅ **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.
 - 🔨 **Easier to read.** Large text, stronger contrast and fewer animations.<br>*Already there:* larger text, stronger contrast and reduced motion, on every screen we found. *Still to do:* testing on device and on square screens.
 - 🔨 **Picture profiles.** Screen grid, colors, evening light and frame, for a console or for a single game.<br>*Already there:* four profiles to pick from: Handheld, Living room, Vivid and Evening. *Still to do:* testing on device: look and smoothness.
 - 🔨 **Old TV and see-through pixels.** Two new picture looks to pick while paused, in three strengths.<br>*Already there:* Old TV and Clear pixels can be picked while paused on home consoles, in three strengths each. *Still to do:* check the picture and the frame rate on the console.
+- 🔨 **Set the mood.** Colors, cartridge sounds and shelf music, each with its own volume.<br>*Already there:* four color moods, volume for the sounds, and a silent start. *Still to do:* shelf music.
 - 🔨 **A “TV” screensaver.** When idle, the shelf turns into a small silent TV, without draining the battery.<br>*Already there:* the small TV, off by default in settings. *Still to do:* measuring battery use on device.
 - 🔨 **Listen to your music.** A music player with pixel cassettes: the tracks on your card, even with the lid closed.<br>*Already there:* a “Music” shelf: one cassette per album, the track list, and a playback screen where the cassette turns and the bars follow the sound (seek, volume, shuffle, repeat); .wav, .mp3, .flac, .ogg and .m4a files play. *Still to do:* music with the lid closed, and trying the formats on the console.
 - 📝 **Your themes and frames.** Drop in your own colors and frames from the web page.
