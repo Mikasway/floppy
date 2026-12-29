@@ -237,6 +237,18 @@ impl Hud {
         self.said = None;
     }
 
+    /// What was said or refused at `from` counts from `to`. Whether something was refused.
+    pub fn restamp(&mut self, from: Millis, to: Millis) -> bool {
+        if let Some((_, at)) = self.said.as_mut().filter(|(_, at)| *at == from) {
+            *at = to;
+        }
+        let refused = self.refused == Some(from);
+        if refused {
+            self.refused = Some(to);
+        }
+        refused
+    }
+
     pub fn set_alarm(&mut self, on: bool, now: Millis) {
         self.alarm = match (on, self.alarm) {
             (true, Some(since)) => Some(since),

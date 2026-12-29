@@ -106,12 +106,15 @@ pub enum Toast {
     ReactiveEased,
     /// The game could not keep up: nothing is recorded for Rewind until it ends.
     RewindStopped,
+    /// Said before a state that takes seconds, while the screen can still say it.
+    StateSaving,
+    StateLoading,
     Palette(GbColors),
     Duplicate(QuickRow),
 }
 
 impl Toast {
-    const FIXED: [Toast; 92] = [
+    const FIXED: [Toast; 94] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
@@ -204,6 +207,8 @@ impl Toast {
         Toast::HardcoreFresh,
         Toast::ReactiveEased,
         Toast::RewindStopped,
+        Toast::StateSaving,
+        Toast::StateLoading,
     ];
 
     pub fn all() -> Vec<Toast> {
@@ -398,6 +403,8 @@ impl Toast {
             Toast::HardcoreFresh => "Hardcore: no resume",
             Toast::ReactiveEased => "Preemptive Frames lowered",
             Toast::RewindStopped => "Rewind turned off",
+            Toast::StateSaving => "Saving State",
+            Toast::StateLoading => "Loading State",
             Toast::Palette(p) => p.label(),
             Toast::Duplicate(_) => "",
         }
