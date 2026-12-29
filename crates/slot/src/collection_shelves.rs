@@ -13,6 +13,8 @@ pub enum WallPart {
     Favorites,
     /// Those the player fills, by name.
     Collections,
+    /// The one shelf of the row for the two above, which open from it.
+    Wall,
     Consoles,
     /// The music player.
     Music,
@@ -20,10 +22,11 @@ pub enum WallPart {
 
 /// The wall, first shelf to last: the one place its order is set. Recents and Favorites stay
 /// the first two (the shelf code finds them by place).
-pub const WALL_ORDER: [WallPart; 5] = [
+pub const WALL_ORDER: [WallPart; 6] = [
     WallPart::Recents,
     WallPart::Favorites,
     WallPart::Collections,
+    WallPart::Wall,
     WallPart::Consoles,
     WallPart::Music,
 ];

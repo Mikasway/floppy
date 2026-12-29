@@ -58,16 +58,7 @@ fn boot(root: &Path, state: SlotState) -> App {
 
 /// R1 goes along the row, R2 down a stack (Favorites and the collections share one).
 fn go_to(a: &mut App, shelf: &str) {
-    for _ in 0..8 {
-        for _ in 0..8 {
-            if a.shelf_platform_name() == Some(shelf) {
-                return;
-            }
-            common::through(a, Btn::R2);
-        }
-        common::through(a, Btn::R1);
-    }
-    panic!("never reached the {shelf} shelf");
+    common::to_shelf(a, shelf);
 }
 
 fn drawn(a: &App, tex: TexId) -> Option<(f32, f32)> {
@@ -80,12 +71,12 @@ fn drawn(a: &App, tex: TexId) -> Option<(f32, f32)> {
 }
 
 #[test]
-fn a_collection_has_a_header_the_other_shelves_none() {
+fn favorites_and_a_collection_have_a_header_the_other_shelves_none() {
     let (_d, mut a) = wall();
     for (shelf, want) in [
         ("Castlevania", Some("Castlevania")),
         ("Golden Sun", Some("Golden Sun")),
-        ("Favorites", None),
+        ("Favorites", Some("Favorites")),
         ("Recents", None),
         ("Game Boy Advance", None),
     ] {
@@ -100,7 +91,7 @@ fn the_header_is_drawn_at_the_top_of_a_collection_only() {
     a.set_shelf_header_face(Some((HEADER, 300, slot_ui::HEADER_H)));
     go_to(&mut a, "Castlevania");
     assert_eq!(drawn(&a, HEADER), Some((0.0, 1.0)), "no header on a collection");
-    for shelf in ["Favorites", "Recents", "Game Boy Advance"] {
+    for shelf in ["Recents", "Game Boy Advance"] {
         go_to(&mut a, shelf);
         assert_eq!(drawn(&a, HEADER), None, "a header on {shelf}");
     }

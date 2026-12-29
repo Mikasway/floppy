@@ -53,13 +53,7 @@ fn press(a: &mut App, btn: Btn) {
 }
 
 fn go_to(a: &mut App, key: &str) {
-    for _ in 0..12 {
-        if a.shelf_key() == key {
-            return;
-        }
-        common::through(a, Btn::R1);
-    }
-    panic!("no {key} shelf");
+    common::to_shelf(a, key);
 }
 
 fn select(a: &mut App, stem: &str) {

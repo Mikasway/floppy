@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Favorites and your collections are now in one place: the Collections shelf, after Recents. Favorites is a banner at the top, your collections are below it, three to a row, with their cover or their first games. A opens one, B comes back, START renames it, deletes it or changes its cover, and the last place makes a new one. An empty collection stays in sight: A ticks its games. Shelf Mode set to Collections still hides the systems, but no longer gives each collection its own place in the row. Nothing changes on the card or in Kid Mode, where this shelf never opens.
 - Kid Mode on one shelf can show only the games you pick one by one: set Kid Shelf to Kid Games, then tick them in Choose Games. With no game picked, nothing opens. A card already in Kid Mode changes nothing.
 - In Kid Mode on one shelf, a console or a collection, an invite to link shows only for a game on that shelf. It could start a game from another one.
 - A collection renamed in Gamebit stays the child's one shelf, stays hidden and keeps its view, as when it is renamed on the console. A name that only changes its capitals is now changed on the card too.

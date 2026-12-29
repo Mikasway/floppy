@@ -32,6 +32,10 @@ pub enum Does {
     MoveGame,
     /// A game at random.
     DrawGame,
+    /// A tile of the wall of collections: opened, its page, and the wall again from there.
+    OpenCollection,
+    CollectionPage,
+    BackToWall,
     PreviousLetter,
     NextLetter,
     ChooseCore,
@@ -88,6 +92,9 @@ pub struct OnShelf {
     pub other_collection: bool,
     pub recents: bool,
     pub collection: bool,
+    /// The wall of collections is in front, or the shelf was opened from it.
+    pub wall: bool,
+    pub under_wall: bool,
     /// The game in front has a place to change in a collection of the player's.
     pub moves: bool,
     pub resume_insert: bool,
@@ -252,6 +259,9 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
     let down = |b, how, does| (press(b, how), Action::GbaDown(b), does);
     let first = [
         (game, down(Btn::A, How::Tap, Does::Play)),
+        (s.wall, down(Btn::A, How::Tap, Does::OpenCollection)),
+        (s.wall, down(Btn::Start, How::Tap, Does::CollectionPage)),
+        (s.under_wall, down(Btn::B, How::Tap, Does::BackToWall)),
         (
             game && s.resume_insert && kid.is_none(),
             down(Btn::A, How::Hold, Does::PlayFromStart),

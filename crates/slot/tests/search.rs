@@ -309,15 +309,12 @@ fn the_list_goes_round_and_pages() {
     assert!((1..11).contains(&at(&a)), "{}", at(&a));
 }
 
-/// Every game a player comes to with L1 / R1 and L2 / R2.
+/// Every game a player comes to with L1 / R1 and on the wall.
 fn walked(a: &mut App) -> BTreeSet<String> {
     let mut seen = BTreeSet::new();
-    for _ in 0..12 {
-        a.apply(Action::NextShelf);
-        for _ in 0..6 {
-            a.apply(Action::NextCollection);
-            seen.extend(a.shelf_stems().into_iter().map(str::to_string));
-        }
+    for key in common::all_shelves(a) {
+        common::to_shelf(a, &key);
+        seen.extend(a.shelf_stems().into_iter().map(str::to_string));
     }
     seen
 }

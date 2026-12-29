@@ -764,16 +764,13 @@ fn leaving_the_studio_gives_back_the_originals_label() {
 
 // -------------------------------------------------------------- the lists kept by name
 
-/// The shelves L1 / R1 go through, and what is on each.
+/// The shelves the player can come to, and what is on each.
 fn wall(a: &mut App) -> BTreeMap<String, Vec<String>> {
     let mut out = BTreeMap::new();
-    for _ in 0..16 {
+    for key in common::all_shelves(a) {
+        common::to_shelf(a, &key);
         let stems = a.shelf_stems().iter().map(|s| s.to_string()).collect();
-        if out.insert(a.shelf_platform_name().unwrap_or_default().to_string(), stems).is_some() {
-            break;
-        }
-        common::through(a, Btn::R1);
-        run(a, 60);
+        out.insert(a.shelf_platform_name().unwrap_or_default().to_string(), stems);
     }
     out
 }

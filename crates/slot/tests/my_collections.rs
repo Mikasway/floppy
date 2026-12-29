@@ -82,13 +82,7 @@ fn closed(a: &App) -> bool {
 }
 
 fn go_to(a: &mut App, key: &str) {
-    for _ in 0..80 {
-        if a.shelf_key() == key {
-            return;
-        }
-        common::through(a, Btn::R1);
-    }
-    panic!("no {key} shelf");
+    common::to_shelf(a, key);
 }
 
 fn keys(a: &mut App, step: Btn) -> Vec<String> {

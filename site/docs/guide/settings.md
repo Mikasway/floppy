@@ -11,7 +11,7 @@ All settings save as soon as you change an option.
 | Theme | Dark, Light | Dark | The look of the shelf and menus |
 | Wallpaper | None, Random, Per Shelf, any file in `Wallpapers/` | Slot | What's behind the shelf |
 | Wallpaper Tint | Off, 25%, 45%, 65% | Off | Darkens the wallpaper so carts stand out. Hidden for None |
-| Shelf Mode | All, Collections | All | Collections hides the system shelves and puts your [collections](collections.md) in the row |
+| Shelf Mode | All, Collections | All | Collections hides the system shelves and keeps your [collections](collections.md) |
 | Sort By | Name, Last Played, Play Time, Recently Added | Name | The order of the games on each shelf. The ones you never played, or that were on the card before slot kept the list, follow by name |
 | Shelf View | Cartridges, List, Grid | Cartridges | How the shelf you're on is shown, see [List and grid views](shelf.md#list-and-grid-views). Each shelf keeps its own. Hidden on the Music shelf |
 | Mystery Box | | | Starts a game you never played. After five minutes, keep it or go on to the next |

@@ -2424,3 +2424,9 @@ msgstr "Rétablir les commandes"
 
 msgid "This game"
 msgstr "Ce jeu"
+
+msgid "1 game"
+msgstr "1 jeu"
+
+msgid "Press Y on a game to add it"
+msgstr "Y sur un jeu pour l'ajouter"

@@ -1,5 +1,6 @@
-//! The games a parent picks one by one for the child: a list to tick, opened from Settings, kept
-//! as the collection [`KID_GAMES`]. With Kid Shelf on it, a locked child has these games and no
+//! The games of the card in a list to tick: those a parent picks one by one for the child, opened
+//! from Settings and kept as the collection [`KID_GAMES`], or those of an empty collection, opened
+//! from the wall. With Kid Shelf on it, a locked child has these games and no
 //! other. An invite keeps to the child's one shelf, this one or another.
 
 use std::collections::HashMap;
@@ -22,6 +23,8 @@ const PAGE: usize = 6;
 
 /// The open list: the games of the card, by title, and the row picked.
 pub(super) struct KidGames {
+    /// The collection they go in, opened from the wall. None for the child's.
+    of: Option<String>,
     games: Vec<(Platform, String)>,
     rows: Vec<TickRow>,
     at: usize,
@@ -53,6 +56,14 @@ impl App {
         self.collections.iter().find(|c| c.name.eq_ignore_ascii_case(KID_GAMES))
     }
 
+    /// The collection the open list ticks.
+    fn ticked_collection(&self) -> Option<&Collection> {
+        match self.kid_games.as_ref().and_then(|list| list.of.as_ref()) {
+            Some(name) => self.collections.iter().find(|c| c.name == *name),
+            None => self.kid_collection(),
+        }
+    }
+
     pub(super) fn kid_picked(&self) -> bool {
         self.state.kid_shelf == KID_SHELF_PICKED
     }
@@ -76,6 +87,10 @@ impl App {
     }
 
     pub(super) fn open_kid_games(&mut self) {
+        self.open_game_ticks(None);
+    }
+
+    pub(super) fn open_game_ticks(&mut self, of: Option<String>) {
         let mut games: Vec<(String, Platform, String)> =
             self.carts().map(|c| (clean_label(&c.stem), c.platform, c.stem.clone())).collect();
         if games.is_empty() {
@@ -95,14 +110,14 @@ impl App {
             })
             .collect();
         let games = games.into_iter().map(|(_, platform, stem)| (platform, stem)).collect();
-        self.kid_games = Some(KidGames { games, rows, at: 0 });
+        self.kid_games = Some(KidGames { of, games, rows, at: 0 });
         self.tick_kid_games();
     }
 
     /// The boxes as the collection is.
     fn tick_kid_games(&mut self) {
         let picked: std::collections::HashSet<(Platform, String)> = self
-            .kid_collection()
+            .ticked_collection()
             .map(|c| c.games.iter().map(|g| (g.platform, g.stem.clone())).collect())
             .unwrap_or_default();
         if let Some(list) = &mut self.kid_games {
@@ -124,7 +139,12 @@ impl App {
         };
         match action {
             Action::GbaDown(Btn::A) => self.turn_kid_game(),
-            Action::GbaDown(Btn::B) | Action::QuickMenu => self.kid_games = None,
+            Action::GbaDown(Btn::B) | Action::QuickMenu => {
+                if list.of.is_some() {
+                    self.phase = Phase::Shelf;
+                }
+                self.kid_games = None;
+            }
             Action::GbaDown(btn) => list.at = list.moved(btn),
             _ => {}
         }
@@ -137,9 +157,15 @@ impl App {
         };
         let (platform, stem) = list.games[list.at].clone();
         let inside = list.rows[list.at].on == Some(true);
+        let gone = list.of.is_some();
         let mut refused = None;
-        let done = self.held_saves.card_in().and_then(|()| match self.kid_collection() {
+        let done = self.held_saves.card_in().and_then(|()| match self.ticked_collection() {
             Some(had) => put_in_collection(&root, &had.name, platform, &stem, !inside),
+            // The page took it away meanwhile.
+            None if gone => {
+                refused = Some("Collection not saved");
+                Err(std::io::ErrorKind::NotFound.into())
+            }
             None => match make_collection(&root, KID_GAMES, platform, &stem) {
                 Ok(()) => slot_store::read_collection(&root, KID_GAMES),
                 Err(NotMade::Card(e)) => Err(e),

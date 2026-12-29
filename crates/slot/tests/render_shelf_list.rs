@@ -100,12 +100,7 @@ fn shown(look: Look, d: TempDir, state: SlotState) -> Shown {
 
 impl Shown {
     fn go_to(&mut self, key: &str) {
-        for _ in 0..12 {
-            if self.a.shelf_key() != key {
-                through(&mut self.a, Btn::R1);
-            }
-        }
-        assert_eq!(self.a.shelf_key(), key);
+        common::to_shelf(&mut self.a, key);
     }
 
     fn pick(&mut self, stem: &str) {

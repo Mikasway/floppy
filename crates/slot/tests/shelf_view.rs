@@ -52,13 +52,7 @@ fn settle(a: &mut App) {
 }
 
 fn go_to(a: &mut App, key: &str) {
-    for _ in 0..12 {
-        if a.shelf_key() == key {
-            return;
-        }
-        through(a, Btn::R1);
-    }
-    panic!("never reached {key}, but {}", a.shelf_key());
+    common::to_shelf(a, key);
 }
 
 fn open_row(a: &mut App) {

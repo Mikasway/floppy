@@ -17,6 +17,7 @@ pub mod art;
 pub mod audio;
 pub mod tick_list_faces;
 pub mod collection_shelves;
+pub mod collection_wall_faces;
 pub mod shelf_header_faces;
 pub mod shelf_list_faces;
 pub mod backup_purge;

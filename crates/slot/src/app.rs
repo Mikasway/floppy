@@ -525,6 +525,8 @@ enum Rack {
     Favorites,
     /// The shelf of a collection of the player's.
     Collection(usize),
+    /// The wall of collections, which has no game of its own.
+    Wall,
     Of(Platform),
     AllGames,
     /// The music player, which has no game.
@@ -543,6 +545,7 @@ impl Rack {
             Rack::Recents
             | Rack::Favorites
             | Rack::Collection(_)
+            | Rack::Wall
             | Rack::AllGames
             | Rack::Music => None,
         }
@@ -554,6 +557,7 @@ impl Rack {
             Rack::Recents => WallPart::Recents,
             Rack::Favorites => WallPart::Favorites,
             Rack::Collection(_) => WallPart::Collections,
+            Rack::Wall => WallPart::Wall,
             Rack::Of(_) | Rack::AllGames => WallPart::Consoles,
             Rack::Music => WallPart::Music,
         }
@@ -564,6 +568,7 @@ impl Rack {
             Rack::Recents => "recents".into(),
             Rack::Favorites => "favorites".into(),
             Rack::Collection(i) => format!("collection/{i}"),
+            Rack::Wall => collection_wall::WALL_KEY.into(),
             Rack::Of(p) => p.dir_name().to_ascii_lowercase(),
             Rack::AllGames => slot_store::KID_SHELF_ALL.into(),
             Rack::Music => "music".into(),
@@ -575,6 +580,7 @@ impl Rack {
             Rack::Recents => "Recents",
             Rack::Favorites => "Favorites",
             Rack::Collection(_) => "",
+            Rack::Wall => "Collections",
             Rack::Of(p) => p.name(),
             Rack::AllGames => "All Games",
             Rack::Music => "Music",
@@ -992,6 +998,7 @@ pub struct App {
     collection_wallpaper: Option<String>,
     collection_pngs: Vec<String>,
     collection_shelves: crate::collection_shelves::CollectionShelves,
+    collection_wall: collection_wall::CollectionWall,
     search: crate::search::Search,
     check: crate::check_games::CheckGames,
     /// A rescan came during an edit: the collections' shelves wait for its end.
@@ -1246,7 +1253,7 @@ fn retain_headers(carts: &[Cart]) {
 }
 
 fn shelves_of(carts: Vec<Cart>) -> Vec<(Rack, Shelf)> {
-    let mut rows: Vec<(Rack, Vec<Cart>)> = [Rack::Recents, Rack::Favorites]
+    let mut rows: Vec<(Rack, Vec<Cart>)> = [Rack::Recents, Rack::Favorites, Rack::Wall]
         .into_iter()
         .chain(Platform::ALL.iter().map(|p| Rack::Of(*p)))
         .chain([Rack::AllGames, Rack::Music])
@@ -1669,6 +1676,7 @@ impl App {
             collection_wallpaper: None,
             collection_pngs: Vec::new(),
             collection_shelves: Default::default(),
+            collection_wall: Default::default(),
             search: crate::search::Search::default(),
             check: crate::check_games::CheckGames::default(),
             collections_stale: false,
@@ -1826,6 +1834,7 @@ impl App {
         if app.kid_one_shelf() {
             app.shelf_at = app.kid_shelf_at();
         }
+        app.seat_wall();
         if app.state.clock_set {
             app.start();
         } else if !app.state.language_picked && !app.kid_locked() {
@@ -1993,6 +2002,7 @@ impl App {
         };
         self.land_on(to);
         self.note_shelf();
+        self.seat_wall();
     }
 
     fn land_on(&mut self, to: usize) {
@@ -2055,6 +2065,7 @@ impl App {
             && !self.grid_shown()
             && matches!(self.phase, Phase::Shelf)
             && !self.on_music()
+            && !self.on_collection_wall()
             && self.core_picker.is_none()
             && self.studio.is_none()
             && self.keyboard.is_none()
@@ -2083,7 +2094,7 @@ impl App {
             Phase::SetClock { .. } => true,
             Phase::QuickMenu { .. } => vertical,
             Phase::Shelf => {
-                (vertical || self.on_music() || self.moving() || self.in_list() || self.grid_shown())
+                (vertical || self.on_music() || self.on_collection_wall() || self.moving() || self.in_list() || self.grid_shown())
                     && self.core_picker.is_none()
             }
             Phase::Polaroids { .. } if self.guide.is_some() => true,
@@ -2163,6 +2174,7 @@ impl App {
 
     fn row_seat(&self, at: usize) -> usize {
         match (self.state.shelf_mode, self.shelves[at].0) {
+            (_, Rack::Favorites | Rack::Collection(_)) if self.wall_there() => self.rack_at(Rack::Wall).unwrap_or(at),
             (ShelfMode::All, Rack::Collection(_)) => FAVORITES_AT,
             (_, Rack::Of(Platform::Gbav)) => self.rack_at(Rack::Of(Platform::Gba)).unwrap_or(at),
             _ => at,
@@ -2182,6 +2194,9 @@ impl App {
             (_, Rack::AllGames) => None,
             // Nothing to pick there: an edit passes it by.
             (_, Rack::Music) => (self.music.there() && self.edit.is_none()).then_some(at),
+            (_, Rack::Wall) => self.wall_there().then_some(at),
+            // They open from the wall.
+            (_, Rack::Favorites | Rack::Collection(_)) if self.wall_there() => None,
             (ShelfMode::All, Rack::Collection(_)) => None,
             (ShelfMode::All, Rack::Favorites) => self.stack_landing(),
             (ShelfMode::Collections, Rack::Of(_)) if !self.shows_systems() => None,
@@ -2247,7 +2262,7 @@ impl App {
 
     /// The shelves of the collections are the parent's. One of them can still be the child's one shelf.
     fn kept_from_child(&self, rack: Rack) -> bool {
-        matches!(rack, Rack::Collection(_)) && self.kid_locked() && self.state.kid_mode == KidMode::Shelves
+        matches!(rack, Rack::Collection(_) | Rack::Wall) && self.kid_locked() && self.state.kid_mode == KidMode::Shelves
     }
 
     fn rack_name(&self, rack: Rack) -> &str {
@@ -2293,6 +2308,7 @@ impl App {
     fn next_in_stack(&self, by: i32) -> Option<usize> {
         let stack = match self.shelves[self.shelf_at].0 {
             Rack::Of(Platform::Gba | Platform::Gbav) => self.video_stack(),
+            _ if self.wall_there() => self.stack(),
             _ if self.state.shelf_mode != ShelfMode::All => return None,
             _ => self.stack(),
         };
@@ -2308,6 +2324,9 @@ impl App {
     }
 
     fn fallback_shelf(&self) -> usize {
+        if let Some(wall) = self.wall_above() {
+            return wall;
+        }
         let on_stack = matches!(
             self.shelves[self.shelf_at].0,
             Rack::Favorites | Rack::Collection(_)
@@ -2331,6 +2350,7 @@ impl App {
         let stays = match (mode, self.shelves[here].0) {
             (ShelfMode::Collections, Rack::Of(_)) => false,
             (_, Rack::Music) => self.music.there(),
+            (_, Rack::Wall) => self.wall_there(),
             _ => !self.shelves[here].1.carts.is_empty(),
         };
         if !stays {
@@ -2585,7 +2605,7 @@ impl App {
 
     /// Why the wall has no game on it, when it has none and there is something to do about it.
     pub fn empty_shelf(&self) -> Option<EmptyShelf> {
-        if !self.shelf().carts.is_empty() || self.on_music() {
+        if !self.shelf().carts.is_empty() || self.on_music() || self.wall_shown() {
             return None;
         }
         if !self.card_has_games {
@@ -2665,6 +2685,9 @@ impl App {
 
     fn remembered_seat(&self) -> Option<(usize, usize)> {
         let key = self.state.shelf.as_deref()?;
+        if key == collection_wall::WALL_KEY && self.wall_there() {
+            return self.rack_at(Rack::Wall).map(|at| (at, 0));
+        }
         let cart = self.state.shelf_cart.as_ref()?;
         let at = self
             .shelves
@@ -2703,6 +2726,7 @@ impl App {
         self.state.collection = match self.shelves[self.shelf_at].0 {
             rack @ Rack::Collection(_) => Some(self.rack_key(rack)),
             Rack::Favorites => None,
+            Rack::Wall => return self.state.shelf = Some(collection_wall::WALL_KEY.into()),
             _ => return,
         };
     }
@@ -4662,15 +4686,22 @@ impl App {
 
     fn collection_wallpaper_here(&self) -> Option<String> {
         let Some(Rack::Collection(i)) = self.shown_rack() else { return None; };
-        let name = &self.collection_shelves.shelf(i)?.name;
+        self.wallpaper_of(&self.collection_shelves.shelf(i)?.name)
+    }
+
+    fn wallpaper_of(&self, name: &str) -> Option<String> {
         let named = |file: &&String| file.rsplit_once('.').is_some_and(|(stem, _)| stem.eq_ignore_ascii_case(name));
         self.collection_pngs.iter().find(named).map(|file| format!("Collections/{file}"))
     }
 
     pub fn collection_cover_here(&self) -> Option<String> {
         let Some(Rack::Collection(i)) = self.shown_rack() else { return None; };
-        let name = &self.collection_shelves.shelf(i)?.name;
-        let cover = self.collections.iter().find(|c| &c.name == name)?.cover.as_deref()?;
+        self.cover_of(&self.collection_shelves.shelf(i)?.name)
+    }
+
+    /// The cover the player chose for a collection, when its picture is on the card.
+    fn cover_of(&self, name: &str) -> Option<String> {
+        let cover = self.collections.iter().find(|c| c.name == name)?.cover.as_deref()?;
         let same = |file: &String| file.eq_ignore_ascii_case(cover);
         self.wallpaper_files().into_iter().find(same).or_else(|| {
             self.collection_pngs.iter().find(|file| same(file))
@@ -4857,7 +4888,7 @@ impl App {
             hidden.push(QuickRow::KidGames);
         }
         // The music player has a screen of its own.
-        if self.on_music() {
+        if self.on_music() || self.on_collection_wall() {
             hidden.push(QuickRow::ShelfView);
         }
         if self.kid_locked() {
@@ -5098,7 +5129,7 @@ impl App {
     pub fn slot_text(&self) -> Option<String> {
         // A collection's name is in its header, at the top of the wall; a jump to a
         // letter there shows the game's title at once, as a step does.
-        if self.on_collection() || self.on_music() {
+        if self.on_collection() || self.on_music() || self.on_collection_wall() || self.wall_above().is_some() {
             return None;
         }
         if let Some(letter) = self.slot_letter {
@@ -5182,8 +5213,15 @@ impl App {
         }
         match self.shelves[self.shelf_at].0 {
             Rack::Collection(i) => self.collection_shelves.shelf(i).map(|s| s.name.clone()),
-            rack => (self.list_shown() || self.grid_shown()).then(|| slot_ui::i18n::tr(rack.name()).into_owned()),
+            rack => self.has_header().then(|| slot_ui::i18n::tr(rack.name()).into_owned()),
         }
+    }
+
+    /// The shelf in front says its name at the top: one of the wall's always, the others in a list
+    /// or a grid.
+    fn has_header(&self) -> bool {
+        let named = self.on_collection() || self.on_collection_wall() || self.wall_above().is_some();
+        named || self.list_shown() || self.grid_shown()
     }
 
     /// The trophy counter's face when the wall shows it: not while picking or editing, when
@@ -5287,7 +5325,9 @@ impl App {
         } else {
             here.on_screen()
         };
+        let wall = self.wall_carts();
         let mut wants: Vec<(usize, usize)> = screen.iter().map(|i| (self.shelf_at, *i)).collect();
+        wants.extend(&wall);
         for at in self.neighbour_shelves() {
             wants.extend(self.games_shown(at).into_iter().map(|i| (at, i)));
         }
@@ -5303,7 +5343,7 @@ impl App {
             .map(|(shelf, index)| FaceWant {
                 shelf,
                 index,
-                on_screen: shelf == self.shelf_at && screen.contains(&index),
+                on_screen: shelf == self.shelf_at && screen.contains(&index) || wall.contains(&(shelf, index)),
             })
             .collect()
     }
@@ -5326,7 +5366,7 @@ impl App {
 
     pub fn shed_faces(&mut self) -> Vec<TexId> {
         let neighbours: Vec<_> = self.neighbour_shelves().into_iter().map(|at| (at, self.games_shown(at))).collect();
-        let (page, beside) = (self.games_shown(self.shelf_at), self.grid_beside());
+        let (page, beside, wall) = (self.games_shown(self.shelf_at), self.grid_beside(), self.wall_carts());
         let mut shed = std::mem::take(&mut self.orphaned);
         for (at, (_, shelf)) in self.shelves.iter_mut().enumerate() {
             let keep = if at == self.shelf_at {
@@ -5335,7 +5375,7 @@ impl App {
                 neighbours.iter().find(|(near, _)| *near == at).map_or(Vec::new(), |(_, shown)| shown.clone())
             };
             for i in 0..shelf.carts.len() {
-                if !keep.contains(&i) {
+                if !keep.contains(&i) && !wall.contains(&(at, i)) {
                     shed.extend(shelf.take_face(i));
                     shed.extend(shelf.take_interior(i));
                 }
@@ -5794,9 +5834,11 @@ impl App {
             // In the list of a tape and in the player L1 and R1 change track.
             other_shelf: !(self.on_music() && self.music.keeps_shoulders())
                 && self.next_shelf(1).is_some_and(|to| to != self.shelf_at),
-            other_collection: self.next_in_stack(1).is_some(),
+            other_collection: self.on_collection_wall() || self.next_in_stack(1).is_some(),
             recents: self.shelf_at == RECENTS_AT,
             collection: self.on_collection(),
+            wall: self.on_collection_wall(),
+            under_wall: self.wall_above().is_some(),
             moves: self.ordered_collection().is_some(),
             resume_insert: self.state.resume_insert,
             draws: !self.b_has_an_action(),
@@ -7893,6 +7935,7 @@ impl App {
         let now = self.now();
         match self.phase {
             Phase::Shelf if self.on_music() && self.edit.is_none() => self.music_input(action),
+            Phase::Shelf if self.on_collection_wall() && self.edit.is_none() => self.wall_input(action),
             Phase::Shelf => match action {
                 Action::SelectHold
                     if self.edit.is_none()
@@ -7961,10 +8004,17 @@ impl App {
                     self.play_held = Some(now);
                     self.draw_held = None;
                 }
-                Action::GbaDown(Btn::B) => {
-                    self.draw_held = (!self.b_has_an_action()).then_some(None);
+                Action::GbaDown(Btn::B) => match self.wall_above() {
+                    // Held, B is not for a draw then: there is no release to wait for.
+                    Some(wall) if self.b_has_an_action() => self.open_wall(wall),
+                    _ => self.draw_held = (!self.b_has_an_action()).then_some(None),
+                },
+                Action::GbaUp(Btn::B) => {
+                    let short = self.draw_held.take().is_some();
+                    if let Some(wall) = self.wall_above().filter(|_| short) {
+                        self.open_wall(wall);
+                    }
                 }
-                Action::GbaUp(Btn::B) => self.draw_held = None,
                 Action::GbaUp(Btn::A) => {
                     if self.play_held.take().is_some() && !self.unwrap_seated() {
                         self.press_play(!self.state.resume_insert);
@@ -8133,7 +8183,7 @@ impl App {
             (_, Rack::AllGames) => false,
             (ShelfMode::Collections, Rack::Of(_)) => false,
             // They stand behind Favorites there.
-            (ShelfMode::All, Rack::Collection(_)) => !self.shelf_is_hidden(Rack::Favorites),
+            (ShelfMode::All, Rack::Collection(_)) => self.wall_there() || !self.shelf_is_hidden(Rack::Favorites),
             _ => true,
         };
         reached && !shelf.carts.is_empty() && !self.shelf_is_hidden(*rack)
@@ -9827,6 +9877,7 @@ impl App {
             self.shelf_named = Some(self.now());
         }
         self.timers();
+        self.wall_tick(dt);
         self.poll_link();
         self.poll_ble();
         self.keep_ble_warm();
@@ -11474,6 +11525,8 @@ impl App {
                             self.draw_shelf_list(out);
                         } else if self.grid_shown() {
                             self.draw_grid(out);
+                        } else if self.wall_shown() {
+                            self.draw_collection_wall(out);
                         } else if self.edit.is_some() {
                             self.draw_picking(out);
                         } else if let Some(part) = self.ds_parted() {
@@ -11495,7 +11548,7 @@ impl App {
                         }
                     }
                 }
-                if self.on_collection() || self.list_shown() || self.grid_shown() {
+                if self.has_header() {
                     // Dimmed with the row, on the row's own terms: the core picker open over a
                     // selected game.
                     let dim = match (self.core_picker_shown(), self.selected_stem()) {
@@ -11523,7 +11576,7 @@ impl App {
                     }
                     self.draw_kid_icon(out);
                     // Never over the shelf header: hidden rather.
-                    let header = self.shelf_header.filter(|_| self.on_collection() || self.list_shown() || self.grid_shown());
+                    let header = self.shelf_header.filter(|_| self.has_header());
                     let plate = self.shown_trophy_plate().filter(|plate| {
                         slot_ui::trophy_plate_clear_of(self.canvas(), *plate, header)
                     });
@@ -16320,7 +16373,7 @@ impl App {
                 shelf.select(found.unwrap_or(index.min(shelf.carts.len() - 1)));
             }
         }
-        if self.shelf().carts.is_empty() && !self.on_music() {
+        if self.shelf().carts.is_empty() && !self.on_music() && !self.wall_shown() {
             self.shelf_at = self.fallback_shelf();
         }
         self.shelf_platform = slot_ui::Printed::default();
@@ -20525,6 +20578,8 @@ fn ui_lang(language: Language) -> slot_ui::i18n::Lang {
 mod kid_games;
 #[path = "shelf_collections.rs"]
 mod shelf_collections;
+#[path = "collection_wall.rs"]
+pub mod collection_wall;
 #[path = "shelf_order.rs"]
 mod shelf_order;
 

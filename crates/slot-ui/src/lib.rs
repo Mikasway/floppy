@@ -88,6 +88,11 @@ pub use shelf_header::{
 mod shelf;
 mod shelf_list;
 mod shelf_grid;
+mod collection_wall;
+pub use collection_wall::{
+    draw_wall, wall_front_face, wall_ground_face, wall_tint, WallFront, WallKind, WallPlan, WallTile, BANNER_GAMES,
+    TILE_GAMES,
+};
 mod shell;
 mod shot_viewer;
 mod silhouette;

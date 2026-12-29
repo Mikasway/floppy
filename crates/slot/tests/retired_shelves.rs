@@ -79,27 +79,9 @@ fn press(a: &mut App, btn: Btn) {
     a.apply(Action::GbaUp(btn));
 }
 
-/// Every shelf the row goes through, then those behind Favorites.
+/// Every shelf the player can come to.
 fn walls(a: &mut App) -> Vec<String> {
-    let mut seen = Vec::new();
-    for _ in 0..8 {
-        seen.push(a.shelf_key());
-        common::through(a, Btn::R1);
-    }
-    for _ in 0..8 {
-        if a.shelf_key() == "favorites" {
-            break;
-        }
-        common::through(a, Btn::R1);
-    }
-    assert_eq!(a.shelf_key(), "favorites");
-    for _ in 0..8 {
-        common::through(a, Btn::R2);
-        seen.push(a.shelf_key());
-    }
-    seen.sort();
-    seen.dedup();
-    seen
+    common::all_shelves(a)
 }
 
 #[test]

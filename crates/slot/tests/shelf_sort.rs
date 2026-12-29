@@ -74,13 +74,7 @@ fn pick(a: &mut App, stem: &str) {
 }
 
 fn go_to(a: &mut App, shelf: &str) {
-    for _ in 0..20 {
-        if a.shelf_platform_name() == Some(shelf) {
-            return;
-        }
-        press(a, Btn::R1);
-    }
-    panic!("never reached {shelf}");
+    common::to_shelf(a, shelf);
 }
 
 fn start(a: &mut App, stem: &str) {

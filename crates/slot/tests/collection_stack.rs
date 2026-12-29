@@ -1,5 +1,5 @@
-//! The stack of Favorites and the collections: L2 / R2 leaf through it, Show Only Collections
-//! flattens it into the row. What fills them is in `my_collections.rs`.
+//! Favorites and the collections behind the wall: L2 / R2 leaf through them, Show Only Collections
+//! leaves the consoles out of the row. What fills them is in `my_collections.rs`.
 
 mod common;
 
@@ -75,13 +75,7 @@ fn name(a: &App) -> Option<String> {
 }
 
 fn go_to(a: &mut App, shelf: &str) {
-    for _ in 0..12 {
-        if a.shelf_platform_name() == Some(shelf) {
-            return;
-        }
-        press(a, Btn::R1);
-    }
-    panic!("never reached the {shelf} shelf");
+    common::to_shelf(a, shelf);
 }
 
 fn row(a: &mut App) -> Vec<String> {
@@ -149,7 +143,7 @@ fn collections_never_join_the_l1_r1_row_in_all_mode() {
         !seen.iter().any(|n| n == "Castlevania" || n == "Golden Sun"),
         "{seen:?}"
     );
-    assert!(seen.iter().any(|n| n == "Favorites"), "{seen:?}");
+    assert!(seen.iter().any(|n| n == "Collections"), "{seen:?}");
 }
 
 #[test]
@@ -162,7 +156,9 @@ fn the_stack_remembers_its_collection_across_shelves_and_reboots() {
     press(&mut a, Btn::R1);
     assert_ne!(a.shelf_platform_name(), Some("Castlevania"));
     press(&mut a, Btn::L1);
-    assert_eq!(a.shelf_platform_name(), Some("Castlevania"));
+    assert_eq!(a.shelf_key(), "collections");
+    press(&mut a, Btn::A);
+    assert_eq!(a.shelf_platform_name(), Some("Castlevania"), "the wall is on the tile it was left on");
     press(&mut a, Btn::R1);
     a.flush_state();
     drop(a);
@@ -185,15 +181,14 @@ fn a_reboot_on_a_collection_comes_back_to_it() {
 }
 
 #[test]
-fn with_no_favorites_the_first_collection_takes_their_place() {
+fn with_no_favorites_the_wall_has_the_collections_alone() {
     let d = card();
     let mut a = boot_with(d.path(), SlotState::default());
     let seen = row(&mut a);
-    assert!(seen.iter().any(|n| n == "Castlevania"), "{seen:?}");
-    assert!(
-        !seen.iter().any(|n| n == "Favorites" || n == "Golden Sun"),
-        "{seen:?}"
-    );
+    assert!(seen.iter().any(|n| n == "Collections"), "{seen:?}");
+    go_to(&mut a, "Collections");
+    let tiles: Vec<String> = a.wall_view().unwrap().tiles.into_iter().map(|t| t.name).collect();
+    assert_eq!(tiles, ["Castlevania", "Golden Sun", "New Collection"]);
     go_to(&mut a, "Castlevania");
     press(&mut a, Btn::R2);
     assert_eq!(a.shelf_platform_name(), Some("Golden Sun"));
@@ -267,40 +262,24 @@ fn the_collections_of_before_are_back_and_their_files_are_not_touched() {
 }
 
 #[test]
-fn collections_mode_flattens_collections_into_the_row() {
+fn collections_mode_leaves_the_wall_alone_in_the_row() {
     let d = card();
-    let mut a = boot_with(d.path(), collections_mode(one_favorite()));
-    go_to(&mut a, "Favorites");
-    let seen = row(&mut a);
-    assert_eq!(seen[..3], ["Castlevania", "Golden Sun", "Favorites"], "{seen:?}");
-    assert!(
-        !seen
-            .iter()
-            .any(|n| n == "Game Boy Advance" || n == "Game Boy"),
-        "{seen:?}"
-    );
+    for state in [one_favorite(), SlotState::default()] {
+        let mut a = boot_with(d.path(), collections_mode(state));
+        let seen = row(&mut a);
+        assert!(seen.iter().all(|n| n == "Collections"), "{seen:?}");
+    }
 }
 
 #[test]
-fn l2_r2_do_nothing_in_collections_mode() {
+fn l2_r2_leaf_through_the_collections_in_collections_mode_too() {
     let d = card();
     let mut a = boot_with(d.path(), collections_mode(one_favorite()));
     go_to(&mut a, "Castlevania");
     press(&mut a, Btn::R2);
-    assert_eq!(a.shelf_platform_name(), Some("Castlevania"));
+    assert_eq!(a.shelf_platform_name(), Some("Golden Sun"));
     press(&mut a, Btn::L2);
     assert_eq!(a.shelf_platform_name(), Some("Castlevania"));
-}
-
-#[test]
-fn collections_mode_hides_an_empty_favorites() {
-    let d = card();
-    let mut a = boot_with(d.path(), collections_mode(SlotState::default()));
-    let seen = row(&mut a);
-    assert!(
-        seen.iter().all(|n| n == "Castlevania" || n == "Golden Sun"),
-        "{seen:?}"
-    );
 }
 
 #[test]

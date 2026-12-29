@@ -6,7 +6,7 @@ use std::path::Path;
 
 use common::tmp_root;
 use slot_store::{
-    collection_name_ok, delete_collection, follow_collections, import_collection, CollectionImport, make_collection, move_in_collection,
+    collection_name_ok, delete_collection, follow_collections, import_collection, CollectionImport, make_collection, make_empty_collection, move_in_collection,
     put_in_collection, read_collections, rename_collection, Beside, NotMade, Platform, Recent, COLLECTIONS_MAX, COLLECTION_BYTES_MAX, COLLECTION_LETTERS,
     set_collection_cover, COLLECTION_LINES_MAX,
 };
@@ -338,4 +338,17 @@ fn a_cover_named_in_ansi_is_read() {
     let d = tmp_root();
     put(d.path(), "Mix.txt", b"cover=\xC9t\xE9.png\r\ngba/Alpha\r\n");
     assert_eq!(read_collections(d.path())[0].cover.as_deref(), Some("Été.png"));
+}
+
+#[test]
+fn an_empty_collection_is_made_once_and_erases_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    make_empty_collection(d.path(), "Plus tard").unwrap();
+    let path = d.path().join("Collections/Plus tard.txt");
+    assert_eq!(std::fs::read(&path).unwrap(), b"");
+    assert_eq!(read_collections(d.path()).len(), 1);
+    std::fs::write(&path, "gba/Zelda\n").unwrap();
+    assert!(matches!(make_empty_collection(d.path(), "plus TARD"), Err(NotMade::Taken)));
+    assert!(matches!(make_empty_collection(d.path(), "../dehors"), Err(NotMade::Name)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"gba/Zelda\n");
 }

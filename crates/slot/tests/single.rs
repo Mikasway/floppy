@@ -141,10 +141,11 @@ fn the_shoulders_favorites_and_the_selection_work_with_one_cart() {
         through(&mut a, btn);
         settle(&mut a);
         assert!(matches!(a.phase(), Phase::Shelf), "{btn:?}: {:?}", a.phase());
-        assert_eq!(a.selected_stem(), Some("Emerald"), "{btn:?} landed on an empty shelf");
+        let wall = a.wall_view().is_some();
+        assert_eq!(a.selected_stem(), (!wall).then_some("Emerald"), "{btn:?} landed on an empty shelf");
         seen.extend(a.shelf_platform_name().map(str::to_string));
     }
-    assert!(seen.iter().any(|s| s == "Favorites"), "{seen:?}");
+    assert!(seen.iter().any(|s| s == "Collections"), "{seen:?}");
     assert_eq!(a.shelf_platform_name(), Some("Game Boy Advance"), "{seen:?}");
     a.apply(Action::Favorite);
     hold(&mut a, Btn::Select, 800);

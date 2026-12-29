@@ -814,3 +814,74 @@ pub fn wait_for_check(a: &mut App) {
         a.update(0.001);
     }
 }
+
+/// Goes to a shelf, by its key or its name: along the row, and through the wall for Favorites and
+/// the collections. With no wall (a child, games being checked), they are behind L2 / R2.
+pub fn to_shelf(a: &mut App, want: &str) {
+    use slot_input::Btn;
+    let there = |a: &App| a.shelf_key() == want || a.shelf_platform_name() == Some(want);
+    for _ in 0..24 {
+        if there(a) {
+            return;
+        }
+        if a.wall_view().is_some() {
+            if open_tile(a, want) {
+                return assert!(there(a), "{want} opened on {}", a.shelf_key());
+            }
+        } else if a.edit().is_some() || a.kid_locked() {
+            for _ in 0..8 {
+                through(a, Btn::R2);
+                if there(a) {
+                    return;
+                }
+            }
+        }
+        through(a, Btn::R1);
+    }
+    panic!("never reached {want}, but {}", a.shelf_key());
+}
+
+/// Opens a tile of the wall in front, by the key or the name of its shelf.
+pub fn open_tile(a: &mut App, want: &str) -> bool {
+    use slot_input::Btn;
+    for _ in 0..80 {
+        let tile = a.wall_view().and_then(|w| w.tiles.into_iter().find(|t| t.picked));
+        let key = tile.map(|t| (format!("collection/{}", t.name), t.name));
+        if key.is_some_and(|(key, name)| key == want || name == want || (want == "favorites" && name == "Favorites")) {
+            through(a, Btn::A);
+            return true;
+        }
+        through(a, Btn::Right);
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+    }
+    false
+}
+
+/// Every shelf the player can come to, by key: those of the row, and those the wall opens.
+pub fn all_shelves(a: &mut App) -> Vec<String> {
+    use slot_input::Btn;
+    let mut keys: Vec<String> = Vec::new();
+    while !keys.contains(&a.shelf_key()) {
+        keys.push(a.shelf_key());
+        through(a, Btn::R1);
+    }
+    let Some(wall) = keys.iter().position(|k| k == "collections") else { return keys };
+    keys.remove(wall);
+    to_shelf(a, "collections");
+    let opens = |a: &App| a.wall_view().is_some_and(|w| w.tiles.iter().any(|t| t.picked && t.count > 0));
+    for _ in 0..80 {
+        if opens(a) {
+            break;
+        }
+        through(a, Btn::Right);
+        (0..60).for_each(|_| a.update(1.0 / 60.0));
+    }
+    if opens(a) {
+        through(a, Btn::A);
+        while !keys.contains(&a.shelf_key()) {
+            keys.push(a.shelf_key());
+            through(a, Btn::R2);
+        }
+    }
+    keys
+}
