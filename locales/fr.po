@@ -558,6 +558,9 @@ msgstr "Jeu redémarré"
 msgid "Game title"
 msgstr "Titre du jeu"
 
+msgid "Year Review"
+msgstr "Bilan annuel"
+
 msgid "Idle TV"
 msgstr "Télé au repos"
 
@@ -2036,6 +2039,24 @@ msgstr "Page illisible"
 
 msgid "Box"
 msgstr "Boîte"
+
+msgid "Save Progress"
+msgstr "Progression"
+
+msgid "Badges"
+msgstr "Badges"
+
+msgid "Team"
+msgstr "Équipe"
+
+msgid "Pokémon"
+msgstr "Pokémon"
+
+msgid "Level"
+msgstr "Niv."
+
+msgid "Egg"
+msgstr "Œuf"
 
 msgid "Box Help"
 msgstr "Aide de la boîte"

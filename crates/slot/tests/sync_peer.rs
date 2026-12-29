@@ -63,6 +63,7 @@ fn call(root: &Path, id: &str, listed: String) -> Result<Outcome, Failure> {
             let _ = match line().split(' ').next().unwrap() {
                 "LIST" => w.write_all(format!("{listed}END\n").as_bytes()),
                 "BASE" => w.write_all(b"OK\n"),
+                "CHOICES" => w.write_all(b"NO\n"),
                 _ => return,
             };
         }

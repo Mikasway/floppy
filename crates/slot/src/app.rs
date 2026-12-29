@@ -3221,6 +3221,7 @@ impl App {
             QuickRow::CartSounds => Some(sound_value(self.state.cart_sounds)),
             QuickRow::ButtonSounds => Some(sound_value(self.state.button_sounds)),
             QuickRow::SilentStart => Some(QuickValue::flag(self.state.silent_start)),
+            QuickRow::YearReview => Some(QuickValue::flag(self.habits.review.enabled())),
             QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
             QuickRow::ShowTitles => Some(if self.state.show_titles {
                 QuickValue::Show
@@ -3579,11 +3580,14 @@ impl App {
         }
     }
 
-    /// Favorites and Finished, as another console left them on the card.
+    /// Favorites, Finished and the statuses, as another console left them on the card.
     pub fn reload_synced(&mut self) {
         // A mark just put may still be on its way to the card.
         self.flush_state();
         self.reload_server_edits();
+        if let Some(root) = &self.root {
+            self.statuses = GameStatuses::read(root);
+        }
         self.install_collections();
     }
 
@@ -3873,8 +3877,13 @@ impl App {
         let on_screen = matches!(self.phase, Phase::Playing { .. }) && !self.held();
         let mut clock = std::mem::take(&mut self.habits.clock);
         let game = self.seated_cart().filter(|_| on_screen);
-        clock.tick(now, game.map(|c| (c.platform, c.stem.as_str())));
+        let platform = game.map(|c| c.platform);
+        let elapsed = clock.tick_time(now, game.map(|c| (c.platform, c.stem.as_str())));
         self.habits.clock = clock;
+        if let Some(platform) = platform.filter(|_| self.state.clock_set && !elapsed.is_zero()) {
+            let at = self.utc_secs();
+            self.habits.review.record(platform, at, elapsed);
+        }
     }
 
     /// The game on the screen is not to go on: a menu, a question, or the console going off.
@@ -8440,6 +8449,7 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
             | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
@@ -8723,6 +8733,13 @@ impl App {
         if row == QuickRow::KidShelf {
             return self.step_kid_shelf(right);
         }
+        if row == QuickRow::YearReview {
+            if let Some(root) = &self.root {
+                let written = self.habits.toggle_review(root);
+                self.card_writes.wrote("year-review.txt", &written);
+            }
+            return;
+        }
         if row == QuickRow::ShelfTv {
             self.state.shelf_tv = !self.state.shelf_tv;
             self.persist();
@@ -8870,6 +8887,7 @@ impl App {
             | QuickRow::SortBy
             | QuickRow::ShelfView
             | QuickRow::ShowTitles
+            | QuickRow::YearReview
             | QuickRow::ShelfTv
             | QuickRow::LargeText
             | QuickRow::HighContrast
@@ -10164,9 +10182,18 @@ impl App {
 
     /// Marks a game finished, or takes the mark off; whether the card took it.
     fn turn_finished(&mut self, platform: Platform, stem: &str) -> bool {
-        self.state.toggle_finished(platform, stem);
+        let marked = self.state.toggle_finished(platform, stem);
         self.mark_hearts();
-        self.persist()
+        let kept = self.persist();
+        if kept && self.habits.review.enabled() {
+            if let Some(root) = &self.root {
+                let game = Recent { platform, stem: stem.to_owned() };
+                let year = if marked && self.state.clock_set { slot_store::review_year(self.utc_secs()) } else { None };
+                let written = slot_store::AnnualReview::write_finish(root, game, year);
+                self.card_writes.wrote("year-review.txt", &written);
+            }
+        }
+        kept
     }
 
     /// The list goes with the game or its menu, whatever took them away.
@@ -18724,6 +18751,9 @@ impl App {
         let sides = self.box_of(Some(cart));
         let mut box_view = slot_ui::Booklet::of_box(sides.len());
         box_view.use_crystal_case(cart.platform == Platform::Ps1 && !sides.is_empty());
+        if let Some(report) = self.root.as_ref().and_then(|root| slot_store::BoxSave::read(root, cart)) {
+            box_view.add_save_report(report);
+        }
         self.booklet = Some((box_view, sides, None));
     }
 
