@@ -10,7 +10,6 @@ use crate::quick_menu::{
     prompt_legends, quick_name_face_at, quick_name_pointer_face, row_ink, PIXEL_VALUE,
     POINTER_BLEED,
 };
-use crate::text;
 
 /// What the question says beside its own words.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

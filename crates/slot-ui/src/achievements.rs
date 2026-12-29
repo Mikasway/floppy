@@ -564,8 +564,8 @@ pub fn draw_unlock_popup(canvas: Canvas, face: Option<Face>, shown: f32, out: &m
     out.push(Draw::Tex {
         x: canvas.centred(w).round(),
         y: y.round(),
-        w: w,
-        h: h,
+        w,
+        h,
         tex,
         alpha: 1.0,
     });
