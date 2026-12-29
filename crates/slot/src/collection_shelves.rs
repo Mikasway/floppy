@@ -1,12 +1,9 @@
 //! The shelves of the player's collections (`Collections/`), and the order of the whole wall.
-//!
-//! slot once made shelves of its own, one a series and one a status. A card may still name one of
-//! them where the child's shelf is kept: see [`retired`].
 
 use std::collections::HashSet;
 
 use slot_gfx::TexId;
-use slot_store::{Cart, Collection, Platform, Recent, OLD_FINISHED};
+use slot_store::{Cart, Collection, Platform, Recent};
 use slot_ui::{CheckLine, NetFace};
 
 /// The parts of the wall, the shelves of one part side by side.
@@ -43,15 +40,6 @@ const COLLECTION_KEY: &str = "collection/";
 /// The key of the shelf of a collection: by name, never by place.
 pub fn collection_key(name: &str) -> String {
     format!("{COLLECTION_KEY}{name}")
-}
-
-/// Whether `key` names a shelf slot made on its own once: a series, a status, or the Finished
-/// collection from before them.
-pub fn retired(key: &str) -> bool {
-    let name = key.strip_prefix(COLLECTION_KEY).unwrap_or(key);
-    key.starts_with("series/")
-        || key.starts_with("auto/")
-        || OLD_FINISHED.iter().any(|n| n.to_lowercase() == name.to_lowercase())
 }
 
 /// The faces of the list of collections, drawn by the frontend: the rows (those off screen stand
@@ -101,20 +89,5 @@ impl CollectionShelves {
 
     pub fn shelf(&self, i: usize) -> Option<&Collection> {
         self.shelves.get(i)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_shelves_slot_made_are_retired() {
-        for key in ["series/Mario", "auto/finished", "auto/to-try", "collection/Finished Games", "Jeux terminés"] {
-            assert!(retired(key), "{key}");
-        }
-        for key in ["all", "gba", "favorites", "recents", "collection/Mario", "collection/Zelda", "music"] {
-            assert!(!retired(key), "{key}");
-        }
     }
 }

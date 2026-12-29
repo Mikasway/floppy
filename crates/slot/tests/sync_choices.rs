@@ -369,7 +369,7 @@ fn a_path_that_is_no_note_is_refused() {
     let huge = format!("CHOICE PUT {} {NOTE}", NOTES_MAX + 1);
     served(&|hand| assert_eq!(hand.ask(&huge), "NO"));
     served(&|hand| {
-        hand.w.write_all(format!("CHOICE PUT 2 {NOTE}\n\u{{ff}}").as_bytes()).unwrap();
+        hand.w.write_all(format!("CHOICE PUT 2 {NOTE}\nÿ").as_bytes()).unwrap();
         assert_eq!(hand.line(), "OK", "two bytes of UTF-8");
         hand.w.write_all(format!("CHOICE PUT 2 {NOTE}\n").as_bytes()).unwrap();
         hand.w.write_all(b"\xe9\n").unwrap();

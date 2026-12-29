@@ -4,7 +4,7 @@
 use crate::achievements::padlock_face;
 use crate::album_legend::album_legend_face;
 use crate::draw::{Canvas, Draw, TexId};
-use crate::hud::{PLATE, PLATE_H};
+use crate::hud::{plate_colour, PLATE_H};
 use crate::icon::CHECK_INK;
 use crate::legend_row::LEGEND_MARGIN;
 use crate::plate::{blit, UndoFace};
@@ -34,7 +34,7 @@ pub fn protect_tag_face(protected: bool) -> UndoFace {
 pub fn draw_protect_tag(canvas: Canvas, (tex, w, h): (TexId, u32, u32), out: &mut Vec<Draw>) {
     let (w, h) = (w as f32, h as f32);
     let (x, y) = (canvas.w - LEGEND_MARGIN - w, canvas.h - PLATE_H - LIFT - h);
-    out.push(Draw::Rect { x, y, w, h, colour: PLATE });
+    out.push(Draw::Rect { x, y, w, h, colour: plate_colour() });
     out.push(Draw::Tex { x, y, w, h, tex, alpha: 1.0 });
 }
 

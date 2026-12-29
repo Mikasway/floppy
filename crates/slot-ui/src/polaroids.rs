@@ -6,7 +6,7 @@ use crate::album_legend::draw_album_legends;
 use crate::album_title::ALBUM_TITLE_H;
 use crate::art;
 use crate::footer::{draw_corners, Printed};
-use crate::hud::{PLATE, PLATE_H};
+use crate::hud::{plate_colour, PLATE_H};
 use crate::icon::gold_ink;
 use crate::plate::{hint_row, Hint, TITLE_W};
 use crate::protect_tag::draw_protect_tag;
@@ -274,7 +274,7 @@ pub(crate) fn plate(canvas: Canvas, y: f32) -> Draw {
         y,
         w: canvas.w,
         h: PLATE_H,
-        colour: PLATE,
+        colour: plate_colour(),
     }
 }
 

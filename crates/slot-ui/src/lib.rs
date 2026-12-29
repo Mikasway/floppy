@@ -74,6 +74,7 @@ mod polaroids;
 mod power_menu;
 mod quick_menu;
 mod rebuild;
+pub mod readable;
 mod receipt;
 mod refusal;
 mod shelf_header;

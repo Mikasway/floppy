@@ -192,26 +192,14 @@ fn a_child_whose_shelf_is_gone_gets_no_other() {
     }
 }
 
-/// The game the child was in ends on the empty shelf too, and is not there to start again.
+/// The game in the slot does not start again: it is on no shelf of the child's.
 #[test]
-fn a_game_resumed_ends_on_the_empty_shelf() {
-    for (stem, there) in [("Alpha", true), ("Gone", false)] {
+fn no_game_resumes_on_the_empty_shelf() {
+    for stem in ["Alpha", "Gone"] {
         let d = old_card();
         let mut a = boot_with(d.path(), SlotState { cart: Some(stem.into()), ..child("series/Mario") });
-        if there {
-            a.set_snapshot(common::StubSnapshot::boxed());
-            a.on_core_ready();
-        }
         for _ in 0..200 {
             a.update(0.05);
-        }
-        assert_eq!(matches!(a.phase(), Phase::Playing { .. }), there, "{stem}: {:?}", a.phase());
-        if there {
-            // MENU, for a child, takes the game out.
-            a.apply(Action::QuickMenu);
-            for _ in 0..200 {
-                a.update(0.05);
-            }
         }
         is_shut(&a, stem);
     }
