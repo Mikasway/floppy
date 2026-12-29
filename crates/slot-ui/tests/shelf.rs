@@ -1,8 +1,8 @@
 use slot_power::{Battery, Charge};
 use slot_store::{Cart, Platform};
 use slot_ui::{
-    cart_box, draw_footer, footer_ink, label_colour, rest_y, Canvas, Draw, Gauge, GbShell, Printed, Shelf,
-    TexId, CART_H, CART_W, LABEL_W, LABEL_X, LABEL_Y, OUT_W,
+    cart_box, draw_footer, footer_ink, label_colour, Canvas, Draw, Gauge, GbShell, Printed, Shelf,
+    TexId, CART_H, CART_W, OUT_W,
 };
 
 fn shelf_with(n: usize) -> Shelf {
@@ -1159,36 +1159,42 @@ fn a_mixed_row_does_not_jump_when_the_selection_moves() {
 }
 
 #[test]
-fn only_a_hearted_cart_wears_the_heart_in_its_label_top_right_corner() {
-    let heart = TexId::from_raw(9);
+fn the_heart_hangs_past_the_top_left_corner_as_the_check_past_the_right() {
+    let (heart, check) = (TexId::from_raw(9), TexId::from_raw(10));
     let mut s = shelf_with(3);
-    s.set_heart(heart, 22, 22);
+    s.set_heart(heart, 48, 48);
+    s.set_check(check, 48, 48);
     s.mark_hearted(|c| c.stem == "Game 1");
+    s.mark_finished(|c| c.stem == "Game 1");
     s.select(1);
     settle(&mut s);
     let mut out = Vec::new();
     s.draw_row(Canvas::FRAMED, None, 0.0, 0.0, 1.0, &mut out);
-    let hearts: Vec<(f32, f32)> = out
-        .iter()
-        .filter_map(|d| match *d {
-            Draw::Tex { x, y, w, tex, .. } if tex == heart => Some((x + w, y)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(hearts.len(), 1, "{out:?}");
-    let (right, top) = hearts[0];
-    let x0 = 360.0 - CART_W as f32 / 2.0;
-    let y0 = rest_y(slot_ui::Canvas::FRAMED, CART_H as f32);
-    let (lx, ly) = (x0 + LABEL_X as f32, y0 + LABEL_Y as f32);
-    let label_right = lx + LABEL_W as f32;
-    assert!(
-        right <= label_right && right > label_right - 16.0,
-        "heart right edge {right}, label right {label_right}"
-    );
-    assert!(
-        top >= ly && top < ly + 16.0,
-        "heart top {top}, label top {ly}"
-    );
+    let places = |face: TexId| -> Vec<[f32; 3]> {
+        out.iter()
+            .filter_map(|d| match *d {
+                Draw::Tex { x, y, w, tex, .. } if tex == face => Some([x, y, w]),
+                _ => None,
+            })
+            .collect()
+    };
+    let (hearts, checks) = (places(heart), places(check));
+    assert_eq!((hearts.len(), checks.len()), (1, 1), "{out:?}");
+    let ([hx, hy, hw], [cx, cy, _]) = (hearts[0], checks[0]);
+    assert_eq!(hy, cy, "one of them hangs lower");
+    // The same distance either side of the cart, which is in the middle of the screen.
+    assert!(((hx + hw + cx) - 720.0).abs() <= 1.0, "heart {hx}+{hw}, check {cx}");
+    let left = 360.0 - CART_W as f32 / 2.0;
+    assert!(hx < left && hx + hw > left, "heart {hx}, cart {left}");
+}
+
+#[test]
+fn the_heart_is_as_large_and_as_drawn_as_the_check() {
+    let heart = slot_ui::heart_face(slot_ui::HEART_SCALE, slot_ui::HEART_INK);
+    let check = slot_ui::check_face(slot_ui::CHECK_SCALE);
+    assert!(heart.h * 10 >= check.h * 9, "heart {}, check {}", heart.h, check.h);
+    let colours = |rgba: &[u8]| rgba.chunks_exact(4).map(|p| p.to_vec()).collect::<std::collections::HashSet<_>>().len();
+    assert_eq!(colours(&heart.rgba), colours(&check.rgba));
 }
 
 fn screen_is_full_of_carts(s: &Shelf) -> Result<(), String> {

@@ -910,6 +910,25 @@ fn a_clear_carts_board_goes_into_the_slot_and_comes_out_with_it() {
     }
 }
 
+/// A cart goes in between the back and the front: what the front holds over the mouth stays on it.
+#[test]
+fn nothing_of_the_slot_front_crosses_a_cart_going_in() {
+    let w = slot_ui::SLOT_W as usize;
+    for (name, back, front) in [
+        ("normal dark", slot_ui::slot_back(), slot_ui::slot_front()),
+        ("normal light", slot_ui::slot_back_light(), slot_ui::slot_front_light()),
+        ("pixel dark", slot_ui::slot_back_pixel(), slot_ui::slot_front_pixel()),
+        ("pixel light", slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()),
+    ] {
+        for y in 0..20 {
+            for x in 240..480 {
+                let i = (y * w + x) * 4 + 3;
+                assert_eq!((back[i], front[i]), (255, 0), "{name}: {x},{y}");
+            }
+        }
+    }
+}
+
 #[test]
 fn pixel_slot_has_32_centered_contacts_in_both_themes() {
     for (back, front, plugged) in [

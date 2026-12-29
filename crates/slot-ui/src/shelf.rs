@@ -3,7 +3,7 @@ use slot_store::{Cart, Platform};
 
 use crate::home::{home_mould_of, HomeMould};
 use crate::board::{board_in, Placed};
-use crate::cart::{cart_box, label_colour, label_rect, label_text, shelf_shape, CART_H, CART_W};
+use crate::cart::{cart_box, label_colour, label_text, shelf_shape, CART_H, CART_W};
 use crate::hud::Millis;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::{draw_empty_slot, MOUTH_H};
@@ -60,13 +60,12 @@ const ARRIVED: f32 = 0.01;
 
 pub const REPEAT_DELAY_MS: Millis = 400;
 
-pub const HEART_SCALE: u32 = 2;
-/// The finished check is drawn bigger than the heart: it is the one to see from afar.
+pub const HEART_SCALE: u32 = 4;
 pub const CHECK_SCALE: u32 = 4;
-/// How much of the check hangs past the cart's top-right corner, as a share of its size.
+/// How much of the check hangs past the cart's top-right corner, and of the heart past its
+/// top-left one, as a share of its size.
 pub(crate) const CHECK_OVERHANG: (f32, f32) = (0.2, 0.35);
 pub const HEART_INK: [u8; 3] = [0xe8, 0x3a, 0x3f];
-const HEART_INSET: f32 = 5.0;
 const REPEAT_MS: [Millis; 4] = [110, 85, 65, 50];
 
 pub fn repeat_gap(fired: usize) -> Millis {
@@ -912,14 +911,10 @@ impl Shelf {
             // rows a taller mould of the same console would fill.
             let mould = self.mould(i);
             if let (Some(true), Some((tex, sw, sh))) = (self.hearted.get(i), self.heart) {
-                let (lx, ly, lw, _) = match (mould, cart.platform) {
-                    (Some(m), _) => m.label_share(),
-                    (None, Platform::Port) => crate::cd_case::label_share(),
-                    (None, _) => label_rect(self.shell(i)),
-                };
                 out.push(Draw::Tex {
-                    x: (x + (lx + lw) * w - sw - HEART_INSET).round(),
-                    y: (y + ly * h + HEART_INSET).round(),
+                    x: (x - sw * CHECK_OVERHANG.0).round(),
+                    y: (y + mould.map_or(0.0, |m| m.top_share()) * h - sh * CHECK_OVERHANG.1)
+                        .round(),
                     w: sw,
                     h: sh,
                     tex,
@@ -927,7 +922,7 @@ impl Shelf {
                 });
             }
             // A finished game wears a check stamped on its top-right corner, whatever its
-            // shape, above the favorite heart.
+            // shape: a favorite has its heart on the other one.
             if let (Some(true), Some((tex, sw, sh))) = (self.finished.get(i), self.check) {
                 out.push(Draw::Tex {
                     x: (x + w - sw * (1.0 - CHECK_OVERHANG.0)).round(),
