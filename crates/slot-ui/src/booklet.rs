@@ -97,7 +97,7 @@ impl Booklet {
         }
     }
 
-    /// The box of a game, from its front.
+    /// The box of a game, with its pictures or instructions when it has none.
     pub fn of_box(sides: usize) -> Self {
         Booklet { of_box: true, ..Booklet::new(sides, 0) }
     }
@@ -133,7 +133,9 @@ impl Booklet {
     }
 
     pub fn toggle_help(&mut self) {
-        self.help = !self.help;
+        if self.pages != 0 {
+            self.help = !self.help;
+        }
     }
 
     pub fn count_text(&self) -> String {
@@ -155,6 +157,9 @@ impl Booklet {
 
     /// Only a page that is there grows or shrinks.
     pub fn zoom_by(&mut self, by: i32, canvas: Canvas) {
+        if self.crystal {
+            return;
+        }
         if let PageFace::Picture(_) = self.face {
             self.settle(canvas);
             self.zoom = self.zoom.saturating_add_signed(by).clamp(1, BOOKLET_ZOOM_MAX);
@@ -162,6 +167,9 @@ impl Booklet {
     }
 
     pub fn pan(&mut self, dx: i32, dy: i32, canvas: Canvas) {
+        if self.crystal {
+            return;
+        }
         let Some((w, h)) = self.size(canvas) else {
             return;
         };
@@ -172,7 +180,8 @@ impl Booklet {
 
     pub fn wants(&self, canvas: Canvas) -> PageWanted {
         let [_, _, w, h] = booklet_room(canvas);
-        let side = |room: f32| ((room * self.zoom as f32) as u32).clamp(1, BOOKLET_SIDE);
+        let zoom = if self.crystal { 1 } else { self.zoom };
+        let side = |room: f32| ((room * zoom as f32) as u32).clamp(1, BOOKLET_SIDE);
         PageWanted {
             page: self.page,
             room: (side(w), side(h)),
@@ -268,7 +277,9 @@ impl Booklet {
         if let Some(faces) = &self.faces {
             let [close, help] = faces.legends[light as usize];
             crate::draw_legends(canvas, &[(close, 1.0)], false, y, out);
-            crate::draw_legends(canvas, &[(help, 1.0)], true, y, out);
+            if self.pages != 0 {
+                crate::draw_legends(canvas, &[(help, 1.0)], true, y, out);
+            }
         }
     }
 }
@@ -319,6 +330,29 @@ pub fn booklet_case_legends(light: bool, crystal: bool) -> [UndoFace; 2] {
         help
     };
     [close, help]
+}
+
+/// Instructions shown where the box pictures would be.
+pub fn missing_box_face() -> UndoFace {
+    use crate::message_frame::{message_detail_face, message_title_face};
+    use crate::plate::blit;
+
+    let lines = [
+        message_title_face("No box pictures"),
+        message_detail_face("In Gamebit, open Tools, then File Manager."),
+        message_detail_face("Open Boxes and your console's folder."),
+        message_detail_face("Upload a JPG with the ROM file name."),
+        message_detail_face("Example: Boxes/GBA/Game.front.jpg."),
+    ];
+    let w = lines.iter().map(|line| line.w).max().unwrap_or(0);
+    let h = lines.iter().map(|line| line.h).sum();
+    let mut rgba = vec![0; (w * h * 4) as usize];
+    let mut y = 0;
+    for line in lines {
+        blit(&mut rgba, w, &line.rgba, line.w, line.h, (w - line.w) / 2, y);
+        y += line.h;
+    }
+    UndoFace { rgba, w, h }
 }
 
 pub fn booklet_help_face(of_box: bool) -> UndoFace {

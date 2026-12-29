@@ -67,7 +67,7 @@ fn picture(a: &mut App) {
 }
 
 #[test]
-fn the_row_is_there_with_one_picture_and_not_for_a_child() {
+fn the_row_is_there_without_a_picture_and_not_for_a_child() {
     let d = tmp_root_with_carts(&["Emerald"]);
     let hidden = |state| {
         let mut a = boot(d.path(), state);
@@ -75,11 +75,7 @@ fn the_row_is_there_with_one_picture_and_not_for_a_child() {
         assert!(a.quick_menu().is_some() && a.selected_cart().is_some_and(|c| c.stem == "Emerald"));
         a.hidden_rows().contains(&QuickRow::GameBox)
     };
-    assert!(hidden(SlotState::default()), "a row that opens nothing");
-    put_box(d.path(), "GBA", "Fusion", &["front"]);
-    put_box(d.path(), "GBC", "Emerald", &["front"]);
-    put(d.path(), "Guides/GBA/Emerald/1.png", b"x");
-    assert!(hidden(SlotState::default()), "another's box, or a booklet");
+    assert!(!hidden(SlotState::default()), "the row explains how to add a picture");
     put_box(d.path(), "GBA", "Emerald", &["spine"]);
     assert!(!hidden(SlotState::default()));
     let mut a = boot(d.path(), SlotState { kid_mode: KidMode::Shelves, ..SlotState::default() });
@@ -145,15 +141,32 @@ fn it_closes_when_the_console_stops() {
 }
 
 #[test]
-fn pictures_gone_since_the_menu_opened_are_refused() {
+fn pictures_gone_since_the_menu_opened_show_the_instructions() {
     let d = tmp_root_with_carts(&["Emerald"]);
     put_box(d.path(), "GBA", "Emerald", &["front"]);
     let mut a = boot(d.path(), SlotState::default());
     to_the_row(&mut a);
-    std::fs::remove_dir_all(d.path().join("Boxes")).unwrap();
+    std::fs::remove_file(d.path().join("Boxes/GBA/Emerald.front.png")).unwrap();
     press(&mut a, Btn::A);
+    let mut sync = BookletSync::default();
+    let mut kept = Kept::default();
+    sync.sync(&mut a, &mut kept);
+    let (book, pages) = a.booklet().unwrap();
+    assert!(pages.is_empty());
+    assert!(matches!(book.face(), PageFace::Said(_)));
+    assert!(kept.0.contains(&slot_ui::missing_box_face().rgba));
+    assert!(!a.refusal_active(a.now()));
+
+    for button in [Btn::L1, Btn::R1, Btn::Select] {
+        press(&mut a, button);
+        sync.sync(&mut a, &mut kept);
+        assert!(matches!(a.booklet().unwrap().0.face(), PageFace::Said(_)));
+    }
+    a.apply(Action::SelectTap);
+    assert_eq!(page(&a), 0);
+    press(&mut a, Btn::Y);
     assert!(a.booklet().is_none());
-    assert!(a.refusal_active(a.now()));
+    assert_eq!(a.quick_menu(), Some(QuickRow::GameBox));
 }
 
 #[test]

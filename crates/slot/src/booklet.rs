@@ -10,7 +10,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use slot_gfx::TexId;
 use slot_ui::{
-    booklet_help_face, booklet_case_legends, decodable, menu_detail_face, plain_file, thumbnail,
+    booklet_case_legends, booklet_help_face, decodable, menu_detail_face, missing_box_face,
+    plain_file, thumbnail,
     title_face, BookletFaces, NetFace, PageFace, PageWanted, UndoFace, BOOKLET_HELP_TITLE,
     BOOKLET_SIDE, BOX_HELP_TITLE,
 };
@@ -298,9 +299,20 @@ impl BookletSync {
         };
         let (wants, count, of_box) = (booklet.wants(canvas), booklet.count_text(), booklet.is_box());
         // Opened again since the last frame, it has none of what the one before was given.
-        let anew = booklet.face() == PageFace::Coming && !self.waiting;
         let crystal = booklet.crystal_available;
-        let page = pages[wants.page].clone();
+        let anew = booklet.face() == PageFace::Coming && (!self.waiting || pages.is_empty());
+        let Some(page) = pages.get(wants.page).cloned() else {
+            if anew {
+                app.set_booklet_faces(self.faces(of_box, crystal, pictures));
+                let message = if of_box {
+                    missing_box_face()
+                } else {
+                    menu_detail_face(Trouble::Damaged.words(false))
+                };
+                app.set_booklet_page(PageFace::Said(self.put(pictures, 1, &message)));
+            }
+            return;
+        };
         let next = pages.get(wants.page + 1).cloned();
         if self.reader.is_none() || anew {
             app.set_booklet_faces(self.faces(of_box, crystal, pictures));
