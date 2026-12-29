@@ -66,6 +66,7 @@
 - With Reduced Motion on, long titles in the shelf list stay still and end in an ellipsis when space runs out.
 - With Reduced Motion on, messages stay visible until their usual deadline, and the card alarm stays red without pulsing.
 - Mystery Box in Settings → Shelf starts a game you never played, drawn from the shelves you can reach. After five minutes of play, slot asks: keep it, or go on to the next one. The game waits behind the question and is saved as usual either way. When no new game is left, it says so. PSP games and ports are left out, because slot is off while they run.
+- Ambience in Settings → Shelf: four colors for the menus besides the original ones, a volume for the cartridge and printer sounds, a volume for button clicks on the shelf and in the menus (off until you turn it up), and Silent Start, which keeps the console silent when it is turned on until you press a volume key or unmute. PSP games played in PPSSPP keep their own sound. slot starts again once you leave Menu Colors. High Contrast keeps its black background. Nothing changes until you set it.
 
 ## [1.16.0](https://github.com/slot-cfw/slot/releases/tag/v1.16.0)
 

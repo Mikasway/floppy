@@ -1900,7 +1900,7 @@ impl UiFaces {
             name_pointer: quick_name_pointer_face(),
             quick_values: QuickValue::ALL
                 .iter()
-                .map(|v| [false, true].map(|lit| quick_value_face(v.text(), lit)))
+                .map(|v| [false, true].map(|lit| slot_ui::quick_choice_face(*v, lit)))
                 .collect(),
             tick_boxes: [false, true].map(|on| [false, true].map(|lit| slot_ui::check_box_face(on, lit))),
             quick_legend: quick_legend_faces(footer_ink(false)),

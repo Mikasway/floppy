@@ -73,6 +73,7 @@ pub mod invite;
 pub mod invite_card;
 pub mod invite_find;
 pub mod kid;
+pub mod silent_start;
 pub mod kid_prompt;
 pub mod prompt_faces;
 pub mod label_cache;
