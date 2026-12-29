@@ -111,6 +111,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
             GB_CART_H as f32 / GB_CART_W as f32,
         ),
         Platform::Ps1
+        | Platform::Dc
         | Platform::Snes
         | Platform::Nes
         | Platform::Psp
@@ -131,6 +132,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         | Platform::Gbav
         | Platform::Port
         | Platform::Ps1
+        | Platform::Dc
         | Platform::Snes
         | Platform::Nes
         | Platform::Psp
@@ -149,7 +151,7 @@ pub fn layout(canvas_w: f32, platform: Platform) -> Layout {
         #[cfg(feature = "nds")]
         Platform::Nds => slot_ui::DS_LABEL_W as f32 / slot_ui::DS_CART_W as f32,
         Platform::Gb | Platform::Gbc => slot_ui::GB_LABEL_W as f32 / GB_CART_W as f32,
-        Platform::Ps1 => 1.0,
+        Platform::Ps1 | Platform::Dc => 1.0,
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             slot_ui::HomeMould::default_for(platform)
                 .map_or(0.5, |m| m.label().2 as f32 / m.size().0 as f32)
@@ -810,6 +812,7 @@ pub fn shelf_rect(canvas: slot_gfx::Canvas, cart: &slot_store::Cart) -> [f32; 4]
         Platform::Nds => (slot_ui::DS_CART_W as f32, slot_ui::DS_CART_H as f32),
         Platform::Gb | Platform::Gbc => (GB_CART_W as f32, GB_CART_H as f32),
         Platform::Ps1
+        | Platform::Dc
         | Platform::Snes
         | Platform::Nes
         | Platform::Psp

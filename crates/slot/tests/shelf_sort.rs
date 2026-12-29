@@ -267,7 +267,7 @@ fn a_file_that_does_not_read_leaves_the_shelf_by_name() {
 }
 
 #[test]
-fn favorites_follow_and_recents_finished_and_series_do_not() {
+fn favorites_follow_and_recents_and_collections_do_not() {
     let d = card();
     let series = ["Golden Sun (France)", "Golden Sun - L'Age Perdu (France)"];
     for stem in series {
@@ -280,12 +280,17 @@ fn favorites_follow_and_recents_finished_and_series_do_not() {
     std::fs::write(d.path().join("Config/added.txt"), added).unwrap();
     let both = vec![game(Platform::Gba, "Apotris"), game(Platform::Gba, "Fusion"), game(Platform::Gb, "Wario")];
     let recents = vec![game(Platform::Gba, "Apotris"), game(Platform::Gb, "Wario"), game(Platform::Gba, "Fusion")];
-    std::fs::write(d.path().join("Config/series.txt"), "Finished Games\nGolden Sun\n").unwrap();
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    for (name, body) in [
+        ("Mix", "gba/Apotris\ngba/Fusion\ngb/Wario\n".to_string()),
+        ("Golden Sun", format!("gba/{}\ngba/{}\n", series[0], series[1])),
+    ] {
+        std::fs::write(d.path().join(format!("Collections/{name}.txt")), body).unwrap();
+    }
     let state = |sort| SlotState {
         show_recents: true,
         recents: recents.clone(),
         favorites: both.clone(),
-        finished: both.clone(),
         ..sorted(sort)
     };
     for sort in ShelfSort::ALL {
@@ -306,7 +311,7 @@ fn favorites_follow_and_recents_finished_and_series_do_not() {
         drop(a);
         let state = SlotState { shelf_mode: ShelfMode::Collections, ..state(sort) };
         let mut a = boot_with(d.path(), state);
-        go_to(&mut a, "Completed");
+        go_to(&mut a, "Mix");
         assert_eq!(a.shelf_stems(), ["Apotris", "Fusion", "Wario"], "{sort:?}");
         go_to(&mut a, "Golden Sun");
         assert_eq!(a.shelf_stems(), series, "{sort:?}");

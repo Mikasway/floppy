@@ -1,5 +1,5 @@
 //! A list of rows to tick: a check box, the row's name and a count on the right, in the quick
-//! menu's type, pointer, rows and scroll bar (the Auto Collections screen).
+//! menu's type, pointer, rows and scroll bar (the player's collections).
 
 use crate::draw::{Canvas, Draw};
 use crate::icon::gold_ink;

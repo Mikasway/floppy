@@ -29,9 +29,10 @@ pub const PLAYED: &str = "Config/played.txt";
 /// The statuses of the games, for those that have none on the card. One that does not read, or too
 /// big, is left out of a bag that comes in, and stops nothing.
 pub const STATUS: &str = "Config/status.txt";
-pub const SERIES: &str = "Config/series.txt";
+/// The automatic collections an older slot ticked: no longer read, passed over in a bag from then.
+pub const OLD_SERIES: &str = "Config/series.txt";
 /// Every file a bag holds beside the saves.
-pub const CONFIG_FILES: [&str; 17] = [
+pub const CONFIG_FILES: [&str; 16] = [
     LISTS[0],
     LISTS[1],
     LISTS[2],
@@ -39,7 +40,6 @@ pub const CONFIG_FILES: [&str; 17] = [
     STATUS,
     STATE,
     VISIBILITY,
-    SERIES,
     "Config/controls.txt",
     "Config/shortcuts.txt",
     "Config/carousel.txt",

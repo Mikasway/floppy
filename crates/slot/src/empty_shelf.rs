@@ -8,6 +8,8 @@ pub enum EmptyShelf {
     AllHidden,
     /// Shelf Mode shows only the collections, and none has a game to show.
     NoCollections,
+    /// The child's one shelf was one slot no longer makes (a series, a status).
+    KidShelfGone,
 }
 
 impl EmptyShelf {
@@ -24,6 +26,10 @@ impl EmptyShelf {
             }
             EmptyShelf::NoCollections => {
                 (&["No collections", "Change Shelf Mode", "in Settings"], 1)
+            }
+            // Said whole to the child: only a parent can do something about it.
+            EmptyShelf::KidShelfGone => {
+                (&["This shelf is gone", "A parent unlocks Kid Mode", "and picks another shelf"], 3)
             }
         };
         if locked { &words[..left] } else { words }

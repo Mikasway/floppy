@@ -13,7 +13,7 @@ use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
 use slot::buttons_sheet::{SheetSync, TITLE};
-use slot::series_header_faces::HeaderKey;
+use slot::shelf_header_faces::HeaderKey;
 use slot::shelf_list_faces::ShelfListSync;
 use slot_gfx::Draw;
 use slot_input::{Action, Btn};
@@ -135,9 +135,9 @@ impl Shown {
         self.sync.sync(&mut self.a, &mut self.r);
         self.sheet.sync(&mut self.a, &mut self.r);
         let header = HeaderKey::of(&self.a).map(|key| {
-            up(&mut self.r, slot_ui::series_header_face(&key.name, key.emblem, key.canvas_w as f32))
+            up(&mut self.r, slot_ui::shelf_header_face(&key.name, key.canvas_w as f32))
         });
-        self.a.set_series_header_face(header);
+        self.a.set_shelf_header_face(header);
         if self.a.shelf_view() == ShelfView::Grid {
             if let Some(title) = self.a.title_text() {
                 let (tex, w, h) = up(&mut self.r, slot_ui::title_line_face(&title));

@@ -1,12 +1,13 @@
 use std::cell::Cell;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::marker::PhantomData;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use libloading::Library;
 
+use crate::card_file::CardFile;
 use crate::core::{AvInfo, ButtonMask, CoreError, RetroCore, GBA_H, GBA_W};
 use crate::ffi::*;
 use crate::hardware::{HardwareTarget, HardwareVideo, HwRenderCallback, SET_HW_RENDER, SET_SYSTEM_AV_INFO};
@@ -821,6 +822,8 @@ pub struct LibretroCore {
     /// thread that ran it crash when that thread ends. It stays mapped after its last use, and
     /// the next open of it finds it already there.
     keep_mapped: bool,
+    /// Where the core keeps the game's save, when that is a file and not its save RAM.
+    card: Option<CardFile>,
 }
 
 /// Disc images and arcade archives are opened by the core, which may also need adjacent files.
@@ -934,6 +937,12 @@ impl LibretroCore {
             .inspect_err(|_| LIVE.store(false, Ordering::SeqCst))
     }
 
+    /// The core keeps its memory cards as files in `folder`, one folder a game: the card there is
+    /// the game's save. The folder is emptied as a game loads, so it holds nothing else.
+    pub fn set_card_folder(&mut self, folder: PathBuf) {
+        self.card = Some(CardFile::new(folder));
+    }
+
     pub fn reported_system_dir(&self) -> String {
         self.host.system_dir.to_string_lossy().into_owned()
     }
@@ -1045,6 +1054,7 @@ impl LibretroCore {
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
             lib: std::mem::ManuallyDrop::new(lib),
+            card: None,
             keep_mapped: dylib
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -1495,6 +1505,9 @@ impl RetroCore for LibretroCore {
         self.unload();
         self.state_size = None;
         crate::core::hires_clear();
+        if let Some(card) = &mut self.card {
+            card.start(rom)?;
+        }
         let by_path = self.host.hardware.is_some() || content_needs_path(rom);
         self.rom = if by_path {
             Vec::new()
@@ -1719,6 +1732,9 @@ impl RetroCore for LibretroCore {
     }
 
     fn save_ram(&self) -> Option<Vec<u8>> {
+        if let Some(card) = &self.card {
+            return card.read();
+        }
         let mut sav = self.memory(MEMORY_SAVE_RAM)?.to_vec();
         if let Some(rtc) = self.memory(MEMORY_RTC) {
             sav.extend_from_slice(rtc);
@@ -1727,6 +1743,9 @@ impl RetroCore for LibretroCore {
     }
 
     fn load_save_ram(&mut self, data: &[u8]) -> Result<(), CoreError> {
+        if let Some(card) = &mut self.card {
+            return Ok(card.write(data)?);
+        }
         let Some(ram) = self.memory_mut(MEMORY_SAVE_RAM) else {
             return Err(CoreError::Unsupported("core exposes no save ram".into()));
         };
@@ -3248,12 +3267,30 @@ mod tests {
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
             lib: std::mem::ManuallyDrop::new(lib.into()),
+            card: None,
             keep_mapped: true,
         }
     }
 
     /// Held by the tests that load a game, which touches the picture all cores share.
     pub(super) static PICTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn a_core_with_a_card_folder_saves_on_the_card() {
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let d = tempfile::tempdir().unwrap();
+        let mut core = console_core();
+        core.set_card_folder(d.path().join("vmu"));
+        core.load(Path::new("First.chd")).unwrap();
+        assert_eq!(core.save_ram(), None);
+        let save = vec![0x33; 128 * 1024];
+        core.load_save_ram(&save).unwrap();
+        assert_eq!(std::fs::read(d.path().join("vmu/First/vmu0.bin")).unwrap(), save);
+        assert_eq!(core.save_ram(), Some(save));
+        assert!(core.load_save_ram(b"short").is_err());
+        core.load(Path::new("Second.chd")).unwrap();
+        assert_eq!(core.save_ram(), None, "the card of the game before");
+    }
 
     #[test]
     fn a_console_picture_never_outlives_its_game() {

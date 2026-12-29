@@ -16,10 +16,10 @@ use common::{tmp_root_with_carts, write_gb_cart};
 use picture::{dress, save_png, shoot, up};
 use raster::Raster;
 use slot::app::App;
-use slot::auto_collections::AutoListFaces;
+use slot::collection_shelves::TickListFaces;
 use slot::collection_list::{delete_faces, OPTIONS};
 use slot::screen::Screen;
-use slot::series_header_faces::HeaderKey;
+use slot::shelf_header_faces::HeaderKey;
 use slot::wallpaper::WallpaperLoader;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, SlotState, COLLECTION_LETTERS};
@@ -27,7 +27,7 @@ use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
     album_legend_face, cart_face, check_box_face, clock_legend_faces, footer_ink, keyboard_faces, prompt_legends, quick_name_cuts,
-    net_row_top, net_window, quick_name_face, series_header_face, title_line_face, CheckLine, TexId, MOUTH_H,
+    net_row_top, net_window, quick_name_face, shelf_header_face, title_line_face, CheckLine, TexId, MOUTH_H,
     QUICK_PITCH,
 };
 
@@ -60,8 +60,8 @@ fn faces(a: &mut App, r: &mut Raster, carts: &mut HashMap<String, TexId>) {
     a.set_clock_legend_faces(inks.map(|ink| clock_legend_faces(ink).map(&mut legend)));
     let question = delete_faces().into_iter().map(|f| up(r, f)).collect();
     a.set_delete_collection_faces(question);
-    let header = HeaderKey::of(a).map(|k| up(r, series_header_face(&k.name, k.emblem, k.canvas_w as f32)));
-    a.set_series_header_face(header);
+    let header = HeaderKey::of(a).map(|k| up(r, shelf_header_face(&k.name, k.canvas_w as f32)));
+    a.set_shelf_header_face(header);
     if let Some(text) = a.slot_text() {
         let (tex, w, h) = up(r, title_line_face(&text));
         a.set_shelf_platform_face(tex, w, h);
@@ -93,7 +93,7 @@ fn faces(a: &mut App, r: &mut Raster, carts: &mut HashMap<String, TexId>) {
         })
     };
     let (tick, create) = (legends("Tick"), legends("Create").map(|[_, yes]| yes));
-    a.set_tick_list_faces(AutoListFaces { lines, boxes: Some(boxes), legends: Some(tick), create: Some(create) });
+    a.set_tick_list_faces(TickListFaces { lines, boxes: Some(boxes), legends: Some(tick), create: Some(create) });
 }
 
 /// The keys are there, whatever the row or the capital.

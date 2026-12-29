@@ -15,7 +15,7 @@ use crate::quick_menu::{
     draw_menu_ground, MenuGround, POINTER_BLEED, POINTER_GAP, QUICK_EDGE, QUICK_LABEL_X,
     SCROLL_INSET, SCROLL_W, TYPE_DROP,
 };
-use crate::series_header::{frame, GROUND_H, HEADER_H};
+use crate::shelf_header::{frame, GROUND_H, HEADER_H};
 use crate::slot_chrome::MOUTH_H;
 use crate::text;
 
@@ -244,9 +244,9 @@ const COUNTER_GAP: u32 = 6;
 const COUNTER_TAIL: u32 = 16;
 const PIXEL_COUNTER_TAIL: u32 = 12;
 /// On either side of the slash in the pixel style: close, as every pixel the counter takes is
-/// taken twice from the series header beside it.
+/// taken twice from the shelf header beside it.
 const SLASH_GAP: u32 = 4;
-/// The count in white over its black shadow, down and right of it, as the series header's name.
+/// The count in white over its black shadow, down and right of it, as the shelf header's name.
 const COUNT_INK: [u8; 3] = [0xff, 0xff, 0xff];
 const COUNT_SHADOW: i32 = 2;
 
@@ -310,7 +310,7 @@ fn lay(dst: &mut [u8], w: u32, src: &UndoFace, (x, y): (i32, i32), clip: [i32; 4
     }
 }
 
-/// The shelf's trophy counter: the series header's frame hanging from the top edge, the trophy
+/// The shelf's trophy counter: the shelf header's frame hanging from the top edge, the trophy
 /// in the finished check's gold and `unlocked / total` in white, both in the middle of the
 /// ground. `sparkle` is the frame (below SPARKLE_FRAMES) of the burst a newly completed game
 /// plays once.
@@ -343,7 +343,7 @@ pub fn trophy_plate_face(unlocked: u32, total: u32, sparkle: Option<u32>) -> Und
 
 /// The counter's count, white over its black shadow.
 enum Count {
-    /// The titles' letters, on the row the series header's name stands on: the two numbers
+    /// The titles' letters, on the row the shelf header's name stands on: the two numbers
     /// and the slash between them.
     Lettered([text::Layout; 3], Size),
     /// The normal style's: the word and its shadow.
@@ -418,17 +418,17 @@ impl Count {
     }
 }
 
-/// The counter at the top right, hanging from the top edge as the series header does.
+/// The counter at the top right, hanging from the top edge as the shelf header does.
 pub fn trophy_plate_rect(canvas: Canvas, face: Face) -> [f32; 4] {
     let (w, h) = (face.1 as f32, face.2 as f32);
     [(canvas.w - TROPHY_EDGE - w).round(), 0.0, w, h]
 }
 
-/// Whether the counter `plate` stays clear of the series header `header` (none: always): it
+/// Whether the counter `plate` stays clear of the shelf header `header` (none: always): it
 /// is hidden rather than drawn over the header.
 pub fn trophy_plate_clear_of(canvas: Canvas, plate: Face, header: Option<Face>) -> bool {
     header.is_none_or(|(_, w, h)| {
-        let [hx, _, hw, _] = crate::series_header::series_header_rect(canvas, w, h);
+        let [hx, _, hw, _] = crate::shelf_header::shelf_header_rect(canvas, w, h);
         hx + hw <= trophy_plate_rect(canvas, plate)[0]
     })
 }

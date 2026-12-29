@@ -75,12 +75,11 @@ mod rebuild;
 pub mod readable;
 mod receipt;
 mod refusal;
-mod series_header;
-mod series_short;
-pub use series_header::{
-    draw_series_header, emblem_pixels, series_emblem, series_header_face, series_header_name,
-    series_header_rect, series_header_room,
-    Emblem, HEADER_H,
+mod shelf_header;
+pub use shelf_header::{
+    draw_shelf_header, shelf_header_face, shelf_header_name,
+    shelf_header_rect, shelf_header_room,
+    HEADER_H,
 };
 mod shelf;
 mod shelf_list;
