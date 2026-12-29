@@ -35,7 +35,7 @@ pub fn fetch(root: &Path, cart: &Cart, names: &[String], fetch: Fetch) -> Result
             continue;
         };
         // One that does not read would take the place of the next name's.
-        if slot_ui::front_art(&png).is_none() {
+        if crate::cart_build::caught(|| slot_ui::front_art(&png)).flatten().is_none() {
             continue;
         }
         return Ok(wanted(root, cart) && make::write_new(&path(root, cart), &png).map_err(|_| UpdateFail::Space)?);

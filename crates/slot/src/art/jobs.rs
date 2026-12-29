@@ -893,6 +893,17 @@ fn console_covers(
                 }
             };
         }
+        // The run ends there, but the front that landed is told.
+        let lost = |e: UpdateFail| {
+            if front {
+                let _ = tx.send(ArtEvent::BoxLanded {
+                    stem: cart.stem.clone(),
+                    platform: cart.platform,
+                });
+            }
+            let _ = tx.send(ArtEvent::Failed(e));
+            false
+        };
         // Here for its front alone: its disc has its picture.
         let printed = cart.label.is_some() && !replace;
         // The set's real label scan first.
@@ -915,13 +926,10 @@ fn console_covers(
                 }
             }
             Ok(None) => {}
-            Err(e) => {
-                let _ = tx.send(ArtEvent::Failed(e));
-                return false;
-            }
+            Err(e) => return lost(e),
         }
         // A real label, cut from a picture of the cart itself, before any box.
-        for spec in cart_photos::specs(cart).into_iter().filter(|_| !printed) {
+        for spec in cart_photos::specs(cart).iter().filter(|_| !printed) {
             if !photos.iter().any(|(i, _)| *i == spec.index) {
                 photos.push((spec.index, cart_photos::PhotoIndex::load(root, spec)));
             }
@@ -941,10 +949,7 @@ fn console_covers(
                     continue 'carts;
                 }
                 cart_photos::Cut::NoMatch => {}
-                cart_photos::Cut::Lost(e) => {
-                    let _ = tx.send(ArtEvent::Failed(e));
-                    return false;
-                }
+                cart_photos::Cut::Lost(e) => return lost(e),
             }
         }
         if front {
@@ -1093,6 +1098,28 @@ mod console_covers_tests {
             assert_eq!(std::fs::read(fronts::path(d.path(), &game)).unwrap(), png);
             assert_eq!(std::fs::read(&label).ok().as_deref(), own.then_some(&b"theirs"[..]));
         }
+    }
+
+    #[test]
+    fn a_front_that_landed_before_the_network_went_is_told() {
+        let _alone = floppy_set::alone_with_the_set();
+        let d = tempfile::tempdir().unwrap();
+        let game = disc("Alundra (Europe)");
+        let png = crate::cart_workers_tests::png_of((60, 60));
+        let fetch = |url: &str| match url {
+            _ if url.ends_with("Named_Boxarts/.index") => Ok(b"Alundra (Europe).png\n".to_vec()),
+            _ if url.contains("Named_Boxarts") => Ok(png.clone()),
+            _ if url.ends_with("PS1.json") => {
+                Ok(br#"{"Alundra (Europe)":{"region":"eu","support-texture":"files/ab/a.png"}}"#.to_vec())
+            }
+            _ => Err(UpdateFail::Offline),
+        };
+        let (tx, rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        let one = std::slice::from_ref(&game);
+        assert!(!console_covers(d.path(), one, false, &|| false, &fetch, &tx, &mut landed, &mut missed));
+        let front = ArtEvent::BoxLanded { stem: game.stem.clone(), platform: Platform::Ps1 };
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [front, ArtEvent::Failed(UpdateFail::Offline)]);
     }
 
     #[test]

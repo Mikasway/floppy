@@ -5317,9 +5317,12 @@ impl App {
                 opens: false,
             })
             .collect();
-        // What a case holds comes after every picture.
-        if wants.is_empty() && here.opens_case(here.index) && !here.holds_inside(here.index) {
-            wants.push(FaceWant { shelf: self.shelf_at, index: here.index, on_screen: false, opens: true });
+        // What a case holds comes after every picture, but before them all once it is on its way.
+        let moving = matches!(self.phase, Phase::Inserting { .. } | Phase::Ejecting { .. }) && self.case_in_hand();
+        let index = here.index;
+        if !here.holds_inside(index) && (moving || (wants.is_empty() && here.opens_case(index))) {
+            wants.retain(|w| (w.shelf, w.index) != (self.shelf_at, index));
+            wants.insert(0, FaceWant { shelf: self.shelf_at, index, on_screen: moving, opens: true });
         }
         wants
     }

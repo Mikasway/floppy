@@ -510,6 +510,22 @@ mod tests {
         assert!(missing(&app).is_empty());
     }
 
+    /// A game started at once, before the pictures around it: its case has to open.
+    #[test]
+    fn a_case_on_its_way_to_the_slot_is_drawn_before_the_pictures() {
+        let d = tempfile::tempdir().unwrap();
+        let games = d.path().join("Games/PS1");
+        std::fs::create_dir_all(&games).unwrap();
+        (0..9).for_each(|n| std::fs::write(games.join(format!("G{n}.iso")), [0; 0x9000]).unwrap());
+        ["System", "Config"].map(|dir| std::fs::create_dir_all(d.path().join(dir)).unwrap());
+        slot_store::write_slot_state(d.path(), &slot_store::SlotState { clock_set: true, ..Default::default() }).unwrap();
+        let mut app = App::boot(d.path());
+        assert!(app.face_wants().iter().all(|w| !w.opens));
+        app.apply(slot_input::Action::Insert);
+        let first = app.face_wants()[0];
+        assert_eq!((first.index, first.opens, first.on_screen), (app.shelf().index, true, true));
+    }
+
     #[test]
     fn a_worker_is_always_left_for_the_pictures() {
         let mut queue = Queue::default();

@@ -428,7 +428,7 @@ impl Shelf {
     /// The shelf draws these under the face. The slot has to as well, or the board vanishes
     /// as the cart goes in or comes out. A CD case gives what it holds and its shadow, for the slot alone.
     pub fn behind(&self, stem: &str) -> [Option<TexId>; 2] {
-        let Some(i) = self.carts.iter().position(|c| c.stem == stem) else {
+        let Some(i) = self.position(stem) else {
             return [None, None];
         };
         if in_case(self.carts[i].platform) {
@@ -445,14 +445,20 @@ impl Shelf {
         [self.interiors.get(i).copied().flatten(), board]
     }
 
+    /// The game in front when it has that name: another console's may have it too.
+    fn position(&self, stem: &str) -> Option<usize> {
+        let named = |i: &usize| self.carts.get(*i).is_some_and(|c| c.stem == stem);
+        Some(self.index).filter(named).or_else(|| (0..self.carts.len()).find(named))
+    }
+
     pub fn find(&self, stem: &str) -> Option<(&Cart, Option<TexId>)> {
-        let i = self.carts.iter().position(|c| c.stem == stem)?;
+        let i = self.position(stem)?;
         Some((&self.carts[i], self.face(i)))
     }
 
     /// The mould of the picture this game shows.
     pub fn mould_of(&self, stem: &str) -> Option<HomeMould> {
-        self.mould(self.carts.iter().position(|c| c.stem == stem)?)
+        self.mould(self.position(stem)?)
     }
 
     pub fn left(&mut self) {
