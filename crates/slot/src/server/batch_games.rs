@@ -3,7 +3,7 @@ use std::io;
 use std::path::Path;
 
 use serde_json::{json, Value};
-use slot_store::{GameStatus, GameStatuses, Platform, SlotState};
+use slot_store::{GameStatus, GameStatuses, Platform};
 
 use super::{games, on_card, paths, transfer, Body, Measure, Reply, Request};
 
@@ -166,7 +166,6 @@ fn write_change(
 ) -> Result<(), &'static str> {
     let result = match change {
         Change::Favorite => {
-            let _lists = SlotState::hold_lists();
             let mut state = slot_store::read_slot_state(root);
             if state.unread.favorites {
                 return Err("cardBlocked");
