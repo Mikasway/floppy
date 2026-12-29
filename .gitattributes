@@ -10,3 +10,4 @@ cores/**/*.patch -text
 # These text exports are checked byte for byte against the font generator.
 assets/fonts/floppy-tall/*.bdf text eol=lf
 assets/fonts/floppy-tall/*.json text eol=lf
+cores/ppsspp/floppy/Common/Render/Text/FloppyFont.inc text eol=lf

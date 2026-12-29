@@ -13249,11 +13249,18 @@ impl App {
         let run = run_dir();
         let (note, kind, to) = match cart.platform {
             Platform::Port => (crate::port_handoff::note(&rom, self.output_volume()), "port", "port.sh"),
-            _ => (format!("psp\n{}\n{shader}\n", rom.display()), "psp", "PPSSPP"),
+            _ => (
+                format!("psp\n{}\n{shader}\n{}\n", rom.display(), self.state.zone.posix()),
+                "psp",
+                "PPSSPP",
+            ),
         };
         if let Err(e) = crate::loading_mark::write_new(&run.join("slot-external"), &note) {
             eprintln!("slot: {kind}: could not leave the note for {to}: {e}");
             return false;
+        }
+        if kind == "psp" {
+            crate::game_picture::leave(&run, &root, &cart);
         }
         eprintln!("slot: {kind}: handing {} to {to}", rom.display());
         if let Some(copy) = self.day_copy.take() {

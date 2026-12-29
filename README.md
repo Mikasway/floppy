@@ -212,7 +212,7 @@ appuie sur **SELECT** pour passer en **Visibilité**.
   lumière du soir et le cadre, pour une console ou pour un seul jeu. Sans profil, rien ne change.
 - 👾 **Mode pixel** : police pixel partout, six fonds d'écran pixel art et quatre écrans de
   démarrage, ou le logo d'origine de la console.
-- 🇫🇷 **En français**, ou en anglais au choix, jusque dans le menu pause de PPSSPP.
+- 🇫🇷 **En français**, ou en anglais au choix, jusque dans les menus de PPSSPP.
 - 🔄 **Mises à jour depuis la console**, directement depuis ce dépôt.
 
 ## Installation
@@ -282,8 +282,10 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
   les réglages de PPSSPP sont dans `Saves/PSP` (`SAVEDATA`, `SYSTEM/ppsspp.ini`), les mêmes que
   ceux du cœur : une mise à jour n'y touche pas. En jeu, on retrouve les raccourcis de Floppy
   (SELECT + R1 / L1 pour sauvegarder / charger un état, R2 maintenu pour l'avance rapide) et le
-  filtre choisi dans Floppy ; **MENU** ouvre le menu de PPSSPP, dont le dernier bouton, *Quitter*,
-  ramène à Floppy.
+  filtre choisi dans Floppy ; **MENU** ouvre le même menu que sur les autres consoles : *Reprendre*,
+  *Sauvegarder*, *Charger*, *Plus* (les réglages de PPSSPP, aux couleurs de Floppy) et *Éjecter*, qui
+  ramène à l'étagère. Chaque emplacement montre sa date et son image, et un état n'est jamais écrasé
+  depuis ce menu sans confirmation.
 
 ## Images des jeux
 
@@ -325,7 +327,7 @@ partie en link.
 | **SELECT + R1 / L1** | sauvegarder / charger un état (PSP comprise) |
 | **SELECT + R2** | avance rapide (PS1, Dreamcast) ; sur PSP, **R2** maintenu |
 | **Menu en jeu** | écran, filtres, disque (PS1), retour arrière, Cheats, Statut… |
-| **MENU** (PSP) | menu de PPSSPP ; *Quitter* ramène à Floppy |
+| **MENU** (PSP) | le même menu ; *Plus* ouvre les réglages de PPSSPP |
 
 **Choisir l'émulateur d'un jeu** : sur l'étagère, **START** sur une cartouche ouvre le sélecteur de
 cœur. **◄►** *Changer* passe d'un cœur à l'autre, **A** *Choisir* garde celui affiché pour ce jeu
