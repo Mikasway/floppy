@@ -1,5 +1,5 @@
 //! The check of the games as it is drawn: its row, its bar, its words, its list and its detail,
-//! in both styles, both languages and at each width. On its own: the style and the language are
+//! in both themes, both languages and at each width. On its own: the style and the language are
 //! the process's. `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
@@ -18,7 +18,7 @@ use slot::app::App;
 use slot::check_games_faces::CheckSync;
 use slot::screen::Screen;
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, CardCheck, CardReport, Language, SlotState};
+use slot_store::{write_slot_state, Appearance, CardCheck, CardReport, Language, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 
 use slot_ui::QuickRow;
@@ -62,10 +62,11 @@ fn card() -> TempDir {
     d
 }
 
-fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
+fn check(lang: Lang, light: bool, panel: (u32, u32)) {
+    let pixel = true;
     let what = format!(
         "{}-{}-{}",
-        if pixel { "pixel" } else { "normal" },
+        if light { "light" } else { "dark" },
         if lang == Lang::Fr { "fr" } else { "en" },
         panel.0
     );
@@ -77,6 +78,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
             Lang::En => Language::English,
         },
         language_picked: true,
+        appearance: if light { Appearance::Light } else { Appearance::Dark },
         ..SlotState::default()
     };
     write_slot_state(d.path(), &state).unwrap();
@@ -88,6 +90,11 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let size = (a.canvas().w as u32, a.canvas().h as u32);
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, pixel);
+    if light {
+        let [back, front] = [slot_ui::slot_back_light(), slot_ui::slot_front_light()]
+            .map(|p| r.tex(slot_ui::OUT_W, p.len() as u32 / 4 / slot_ui::OUT_W, p.to_vec()));
+        a.set_slot_faces(back, front);
+    }
     let mut faces = CheckSync::default();
     let mut shot = |a: &mut App, r: &mut Raster, name: &str| {
         for _ in 0..30 {
@@ -159,7 +166,28 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     let well = said(&mut a, &mut r, "3-well", done(340));
     let lost = said(&mut a, &mut r, "6-lost", CardCheck::Unreadable);
     let none = said(&mut a, &mut r, "8-none", done(0));
-    let all = [menu, running, list, detail, well, lost, none];
+    std::fs::remove_dir_all(d.path().join("Games/NEOGEO")).unwrap();
+    let game = |mark: &str| format!("Pok{mark}mon Collection (France) (Track 01).bin");
+    let sheet = format!("FILE \"{}\" BINARY\n  TRACK 01 MODE2/2352\n", game("e\u{301}"));
+    let folder = d.path().join("Games/PS1");
+    std::fs::remove_dir_all(&folder).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Pokemon Collection (France).cue"), sheet).unwrap();
+    std::fs::write(folder.join(game("\u{e9}")), b"data").unwrap();
+    std::fs::remove_file(d.path().join("Games/GBA/Pokemon Emerald (France).gba")).unwrap();
+    press(&mut a, Btn::B);
+    press(&mut a, Btn::A);
+    wait_for_check(&mut a);
+    press(&mut a, Btn::A);
+    let told = shot(&mut a, &mut r, "9-repair-told");
+    press(&mut a, Btn::A);
+    let preview = shot(&mut a, &mut r, "10-repair-preview");
+    press(&mut a, Btn::A);
+    let asked = shot(&mut a, &mut r, "11-repair-asked");
+    press(&mut a, Btn::Down);
+    press(&mut a, Btn::A);
+    let repaired = shot(&mut a, &mut r, "12-repaired");
+    let all = [menu, running, list, detail, well, lost, none, told, preview, asked, repaired];
     for pair in all.windows(2) {
         assert!(pair[0] != pair[1], "{what}: two screens look the same");
     }
@@ -174,8 +202,9 @@ fn each_page_of_the_check_is_drawn() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            let pixel = true;
-            check(lang, pixel, panel);
+            for light in [false, true] {
+                check(lang, light, panel);
+            }
         }
     }
 }

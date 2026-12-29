@@ -96,6 +96,7 @@ pub mod loading_mark;
 pub mod cheat_faces;
 pub mod check_games;
 pub mod check_games_faces;
+pub mod check_games_repair;
 pub mod network_faces;
 pub mod networks;
 pub mod notes;

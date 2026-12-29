@@ -6,8 +6,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    atomic_write_if(path, bytes, || Ok(()))
+}
+
+/// [`atomic_write`], given up on an error of `still`, asked once the new bytes are on the card and
+/// only have to take the place of the old ones.
+pub(crate) fn atomic_write_if(
+    path: &Path,
+    bytes: &[u8],
+    still: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let tmp = temp_path(path);
-    match write_then_rename(&tmp, path, bytes) {
+    match write_then_rename(&tmp, path, bytes, still) {
         Ok(()) => {}
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);
@@ -88,11 +98,17 @@ impl FsWatch {
     }
 }
 
-fn write_then_rename(tmp: &Path, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+fn write_then_rename(
+    tmp: &Path,
+    path: &Path,
+    bytes: &[u8],
+    still: impl FnOnce() -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let mut f = File::create(tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
     drop(f);
+    still()?;
     std::fs::rename(tmp, path)
 }
 
