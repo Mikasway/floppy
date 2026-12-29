@@ -18704,6 +18704,9 @@ impl App {
         let sides = self.box_of(Some(cart));
         let mut box_view = slot_ui::Booklet::of_box(sides.len());
         box_view.use_crystal_case(cart.platform == Platform::Ps1 && !sides.is_empty());
+        if let Some(report) = self.root.as_ref().and_then(|root| slot_store::BoxSave::read(root, cart)) {
+            box_view.add_save_report(report);
+        }
         self.booklet = Some((box_view, sides, None));
     }
 
