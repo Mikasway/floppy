@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 29 December 2026**
 
-✅ **31 done**, in the next version · 🔨 **21 in progress** · 📝 **25 to come**
+✅ **31 done**, in the next version · 🔨 **22 in progress** · 📝 **24 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -507,16 +507,16 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>The console and its accessories</b> · ✅ 2 · 🔨 1 · 📝 10</summary>
+<summary><b>The console and its accessories</b> · ✅ 2 · 🔨 2 · 📝 9</summary>
 
 - ✅ **A report for when you need help.** Download it from the web page, with no password or account name in it.
 - ✅ **A finer kids mode.** A parent ticks the allowed games one by one, and the settings are protected.
 - 🔨 **An easier first start.** Language, time, Wi-Fi and adding games, step by step.<br>*Already there:* Wi-Fi and adding games are offered after the clock. *Still to do:* a full test on device.
+- 🔨 **Buttons and rumble for each game.** Choose the buttons and the rumble for one game or a whole console.<br>*Already there:* buttons and rumble for each game or console, put back in one press. *Still to do:* a test on the console.
 - 📝 **Reliable sleep and resume.** Close the lid, open it and carry on, checked model by model.
 - 📝 **Sleep that recovers.** If sleep gets stuck, the screen, sound and Wi-Fi come back by themselves.
 - 📝 **Startup and battery.** Measure both, then start faster and last longer.
 - 📝 **Bluetooth headphones.** Connect them, find them again, and go back to the speaker when they turn off.
-- 📝 **Buttons and rumble for each game.** Choose the buttons and the rumble strength for the game and the controller.
 - 📝 **Play on the TV.** Check picture, sound and controllers, model by model.
 - 📝 **TV mode when you plug in.** Plug in and the text grows and the sound moves to the TV. Unplug and it all comes back.
 - 📝 **Guide and map on the second screen.** On a console with two screens: the guide, the game’s map and a bookmark.

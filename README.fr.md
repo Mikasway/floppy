@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 29 décembre 2026**
 
-✅ **31 faits**, dans la prochaine version · 🔨 **21 en cours** · 📝 **25 à venir**
+✅ **31 faits**, dans la prochaine version · 🔨 **22 en cours** · 📝 **24 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -512,16 +512,16 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>La console et ses accessoires</b> · ✅ 2 · 🔨 1 · 📝 10</summary>
+<summary><b>La console et ses accessoires</b> · ✅ 2 · 🔨 2 · 📝 9</summary>
 
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
 - ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
 - 🔨 **Un premier démarrage plus simple.** Langue, heure, Wi-Fi et ajout de jeux, étape par étape.<br>*Déjà là :* le Wi-Fi et l’ajout de jeux sont proposés après l’heure. *Reste :* l’essai complet sur console.
+- 🔨 **Boutons et vibrations par jeu.** Choisir les boutons et les vibrations pour un jeu ou pour toute une console.<br>*Déjà là :* les boutons et les vibrations par jeu ou par console, avec retour en un appui. *Reste :* un essai sur la console.
 - 📝 **Veille et reprise sûres.** Fermer le capot, rouvrir et reprendre, vérifié modèle par modèle.
 - 📝 **Une veille qui se rattrape.** Si la veille se bloque, l’écran, le son et le Wi-Fi reviennent tout seuls.
 - 📝 **Démarrage et batterie.** Mesurer les deux, puis allumer plus vite et tenir plus longtemps.
 - 📝 **Un casque Bluetooth.** Le connecter, le retrouver, et revenir au haut-parleur quand il s’éteint.
-- 📝 **Boutons et vibrations par jeu.** Choisir les boutons et la force des vibrations selon le jeu et la manette.
 - 📝 **Jouer sur la télé.** Vérifier l’image, le son et les manettes, modèle par modèle.
 - 📝 **Le mode télé à la prise.** Au branchement, le texte grossit et le son passe sur la télé. Au débranchement, tout revient.
 - 📝 **Guide et carte sur le second écran.** Sur une console à deux écrans : le guide, la carte du jeu et un marque-page.
