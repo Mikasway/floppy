@@ -18541,7 +18541,9 @@ impl App {
             return self.refuse();
         };
         let sides = self.box_of(Some(cart));
-        self.booklet = Some((slot_ui::Booklet::of_box(sides.len()), sides, None));
+        let mut box_view = slot_ui::Booklet::of_box(sides.len());
+        box_view.use_crystal_case(cart.platform == Platform::Ps1 && !sides.is_empty());
+        self.booklet = Some((box_view, sides, None));
     }
 
     /// Opens the booklet at the page it was left at.
@@ -18572,6 +18574,7 @@ impl App {
             return;
         }
         match pressed {
+            Btn::X => b.toggle_crystal_case(),
             Btn::L1 => b.turn(-1),
             Btn::R1 => b.turn(1),
             Btn::A => b.zoom_by(1, canvas),

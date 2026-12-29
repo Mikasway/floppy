@@ -13,7 +13,8 @@ mod booklet;
 mod button_sheet;
 pub use button_sheet::{button_sheet_faces, sheet_rows, SheetRow, SHEET_PITCH, SHEET_TOP};
 pub use booklet::{
-    booklet_help_face, booklet_legends, missing_box_face, booklet_room, Booklet, BookletFaces, PageFace, PageWanted,
+    booklet_case_legends, booklet_help_face, booklet_legends, booklet_room, missing_box_face,
+    Booklet, BookletFaces, PageFace, PageWanted,
     BOOKLET_HELP_TITLE, BOOKLET_SIDE, BOOKLET_ZOOM_MAX, BOX_HELP_TITLE,
 };
 pub use bitmaps::{
@@ -32,6 +33,7 @@ mod box_screen;
 mod card_photo;
 mod cart;
 mod cd_case;
+mod crystal_case;
 mod console;
 pub use console::{
     umd_face, DISC_H, DISC_W, UMD_H, UMD_LABEL_H, UMD_LABEL_W, UMD_LABEL_X, UMD_LABEL_Y, UMD_W,
