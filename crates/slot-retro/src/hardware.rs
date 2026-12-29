@@ -36,6 +36,21 @@ pub trait HardwareTarget: Send {
     fn proc_address(&self, name: &CStr) -> Option<HwProc>;
     /// Reads the target as tightly packed RGBA, beginning with GL's lowest row.
     fn read_rgba(&mut self, width: u32, height: u32, out: &mut [u8]) -> bool;
+    /// Hands the picture to the screen in a texture. False when the target shares nothing with
+    /// the screen: the picture is then read back.
+    fn present(&mut self, _width: u32, _height: u32, _bottom_left: bool) -> bool {
+        false
+    }
+    /// A small BGRA copy, top row first, of the picture given at an earlier call: nothing waits
+    /// for the GPU. None while there is none yet.
+    fn read_small(
+        &mut self,
+        _size: (u32, u32),
+        _bottom_left: bool,
+        _small: (u32, u32),
+    ) -> Option<Vec<u8>> {
+        None
+    }
     fn stop(&mut self);
 }
 
@@ -46,6 +61,8 @@ pub(crate) struct HardwareVideo {
     pub(crate) size: (u32, u32),
     pub(crate) timing: (f64, f64),
     pub(crate) pixels: Vec<u8>,
+    /// The context could not be made current: said once, not at every frame.
+    pub(crate) lost: bool,
 }
 
 impl HardwareVideo {
@@ -57,6 +74,7 @@ impl HardwareVideo {
             size: (0, 0),
             timing: (0.0, 0.0),
             pixels: Vec::new(),
+            lost: false,
         }
     }
 
@@ -74,6 +92,26 @@ impl HardwareVideo {
 
     pub(crate) fn fits(size: (u32, u32)) -> bool {
         (1..=1024).contains(&size.0) && (1..=1024).contains(&size.1)
+    }
+
+    /// Makes the context current for a call into the core.
+    pub(crate) fn bind(&mut self) -> bool {
+        if !self.ready {
+            return false;
+        }
+        match self.target.make_current() {
+            Ok(()) => {
+                self.lost = false;
+                true
+            }
+            Err(e) => {
+                if !self.lost {
+                    eprintln!("slot: the game's graphics context is unavailable: {e}");
+                }
+                self.lost = true;
+                false
+            }
+        }
     }
 
     pub(crate) fn stop(&mut self) {

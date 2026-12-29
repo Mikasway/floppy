@@ -607,6 +607,25 @@ fn hardware_frame(h: &mut Host, width: u32, height: u32) {
     if h.skipping || width == 0 || height == 0 || width > video.size.0 || height > video.size.1 {
         return;
     }
+    let bottom_left = video.callback.is_some_and(|request| request.bottom_left_origin);
+    h.fit_tick = h.fit_tick.wrapping_add(1);
+    let fits = !crate::core::hires_used() || h.fit_tick.is_multiple_of(6);
+    if video.target.present(width, height, bottom_left) {
+        let (ow, oh) = fitted_size(h.aspect);
+        let small = match fits {
+            true => video.target.read_small((width, height), bottom_left, (ow as u32, oh as u32)),
+            false => None,
+        };
+        if let Some(small) = small.filter(|s| s.len() == ow * oh * 4) {
+            let (ox, oy) = ((GBA_W as usize - ow) / 2, (GBA_H as usize - oh) / 2);
+            h.video.fill(0);
+            for (y, row) in small.chunks_exact(ow * 4).enumerate() {
+                let at = ((y + oy) * GBA_W as usize + ox) * 4;
+                h.video[at..at + ow * 4].copy_from_slice(row);
+            }
+        }
+        return;
+    }
     let pitch = width as usize * 4;
     let rows = height as usize;
     video.pixels.resize(pitch * rows, 0);
@@ -614,7 +633,7 @@ fn hardware_frame(h: &mut Host, width: u32, height: u32) {
         return;
     }
     let mut pixels = std::mem::take(&mut video.pixels);
-    if video.callback.is_some_and(|request| request.bottom_left_origin) {
+    if bottom_left {
         for row in 0..rows / 2 {
             let (upper, lower) = pixels.split_at_mut((rows - 1 - row) * pitch);
             upper[row * pitch..(row + 1) * pitch].swap_with_slice(&mut lower[..pitch]);
@@ -625,8 +644,7 @@ fn hardware_frame(h: &mut Host, width: u32, height: u32) {
         pixel[3] = 255;
     }
     crate::core::hires_publish(width, height, |out| out.copy_from_slice(&pixels));
-    h.fit_tick = h.fit_tick.wrapping_add(1);
-    if !crate::core::hires_used() || h.fit_tick.is_multiple_of(6) {
+    if fits {
         // The freshly read buffer is tightly packed and bounds were checked above.
         unsafe { video_fit(h, PixelFormat::Xrgb8888, pixels.as_ptr(), width as usize, rows, pitch) };
     }
@@ -635,20 +653,26 @@ fn hardware_frame(h: &mut Host, width: u32, height: u32) {
     }
 }
 
+/// The size a picture of this shape takes in the 240x160 buffer.
+fn fitted_size(aspect: f32) -> (usize, usize) {
+    let (dw, dh) = (GBA_W as usize, GBA_H as usize);
+    let aspect = if (1.2..=2.0).contains(&aspect) {
+        aspect
+    } else {
+        4.0 / 3.0
+    };
+    if aspect >= dw as f32 / dh as f32 {
+        (dw, ((dw as f32 / aspect) as usize).clamp(1, dh))
+    } else {
+        (((dh as f32 * aspect) as usize).clamp(1, dw), dh)
+    }
+}
+
 /// Fits a frame larger than the 240x160 buffer (a home console's) into it at its shape,
 /// averaging the source pixels that land on each output pixel, with black bars either side.
 unsafe fn video_fit(h: &mut Host, format: PixelFormat, data: *const u8, width: usize, height: usize, pitch: usize) {
     let (dw, dh) = (GBA_W as usize, GBA_H as usize);
-    let aspect = if (1.2..=2.0).contains(&h.aspect) {
-        h.aspect
-    } else {
-        4.0 / 3.0
-    };
-    let (ow, oh) = if aspect >= dw as f32 / dh as f32 {
-        (dw, ((dw as f32 / aspect) as usize).clamp(1, dh))
-    } else {
-        (((dh as f32 * aspect) as usize).clamp(1, dw), dh)
-    };
+    let (ow, oh) = fitted_size(h.aspect);
     let (ox, oy) = ((dw - ow) / 2, (dh - oh) / 2);
     h.video.fill(0);
     if width == 0 || height == 0 {
@@ -890,9 +914,10 @@ impl LibretroCore {
         dylib: &Path,
         system_dir: &Path,
         save_dir: &Path,
+        preset: &[(&str, &str)],
         target: Box<dyn HardwareTarget>,
     ) -> Result<Self, CoreError> {
-        Self::open_configured(dylib, system_dir, save_dir, &[], Some(HardwareVideo::new(target)))
+        Self::open_configured(dylib, system_dir, save_dir, preset, Some(HardwareVideo::new(target)))
     }
 
     fn open_configured(
@@ -1075,8 +1100,7 @@ impl LibretroCore {
     }
 
     fn bind_render_target(&mut self) -> bool {
-        let Some(video) = &mut self.host.hardware else { return true; };
-        video.ready && video.target.make_current().is_ok()
+        self.host.hardware.as_mut().is_none_or(|video| video.bind())
     }
 
     fn release_render_target(&mut self) {
@@ -1116,11 +1140,15 @@ impl LibretroCore {
     }
 
     fn serialize_at(&mut self, size: usize) -> Option<Vec<u8>> {
+        if !self.bind_render_target() {
+            return None;
+        }
         let mut buf = vec![0u8; size];
         let ok = {
             let _a = Active::bind(&mut self.host);
             unsafe { (self.api.serialize)(buf.as_mut_ptr() as *mut c_void, size) }
         };
+        self.release_render_target();
         ok.then_some(buf)
     }
 
@@ -1571,9 +1599,16 @@ impl RetroCore for LibretroCore {
         let (Some(eject), Some(set)) = (disk.set_eject_state, disk.set_image_index) else {
             return false;
         };
-        let _a = Active::bind(&mut self.host);
-        // As a player would: open the lid, change the disc, close it.
-        unsafe { eject(true) && set(at) && eject(false) }
+        if !self.bind_render_target() {
+            return false;
+        }
+        let changed = {
+            let _a = Active::bind(&mut self.host);
+            // As a player would: open the lid, change the disc, close it.
+            unsafe { eject(true) && set(at) && eject(false) }
+        };
+        self.release_render_target();
+        changed
     }
 
     fn option_cheats(&self) -> Vec<(String, String, Vec<String>)> {
@@ -1618,19 +1653,24 @@ impl RetroCore for LibretroCore {
             }
         }
         let codes: Vec<&String> = codes.iter().filter(|c| !c.starts_with(OPTION_CHEAT)).collect();
-        let _a = Active::bind(&mut self.host);
-        if let Some(reset) = self.api.cheat_reset {
-            unsafe { reset() };
-        }
-        let Some(set) = self.api.cheat_set else {
+        if !self.bind_render_target() {
             return;
-        };
-        for (at, code) in codes.iter().enumerate() {
-            let Ok(code) = std::ffi::CString::new(code.as_str()) else {
-                continue;
-            };
-            unsafe { set(at as c_uint, true, code.as_ptr()) };
         }
+        {
+            let _a = Active::bind(&mut self.host);
+            if let Some(reset) = self.api.cheat_reset {
+                unsafe { reset() };
+            }
+            if let Some(set) = self.api.cheat_set {
+                for (at, code) in codes.iter().enumerate() {
+                    let Ok(code) = std::ffi::CString::new(code.as_str()) else {
+                        continue;
+                    };
+                    unsafe { set(at as c_uint, true, code.as_ptr()) };
+                }
+            }
+        }
+        self.release_render_target();
     }
 
     fn take_audio(&mut self) -> Vec<i16> {
@@ -1646,7 +1686,11 @@ impl RetroCore for LibretroCore {
         {
             return Ok(buf);
         }
+        if !self.bind_render_target() {
+            return Err(CoreError::State("no graphics context".into()));
+        }
         let size = unsafe { (self.api.serialize_size)() };
+        self.release_render_target();
         self.state_size = (size > 0).then_some((size, chip));
         if size == 0 {
             return Err(CoreError::State("core reports no state".into()));
@@ -1659,10 +1703,14 @@ impl RetroCore for LibretroCore {
         if data.is_empty() {
             return Err(CoreError::State("empty state".into()));
         }
+        if !self.bind_render_target() {
+            return Err(CoreError::State("no graphics context".into()));
+        }
         let ok = {
             let _a = Active::bind(&mut self.host);
             unsafe { (self.api.unserialize)(data.as_ptr() as *const c_void, data.len()) }
         };
+        self.release_render_target();
         if ok {
             Ok(())
         } else {
@@ -1726,6 +1774,10 @@ impl RetroCore for LibretroCore {
         unsafe { halt_link() };
     }
 }
+
+#[cfg(test)]
+#[path = "hardware_tests.rs"]
+mod hardware_tests;
 
 #[cfg(test)]
 mod tests {
@@ -3120,7 +3172,7 @@ mod tests {
     }
 
     /// A home console's core with nothing behind it: every frame it runs is a 256x224 picture.
-    fn console_core() -> LibretroCore {
+    pub(super) fn console_core() -> LibretroCore {
         unsafe extern "C" fn nothing() {}
         unsafe extern "C" fn version() -> c_uint {
             API_VERSION
@@ -3200,9 +3252,12 @@ mod tests {
         }
     }
 
-    // The only test of this crate's unit tests that reads the shared console picture.
+    /// Held by the tests that load a game, which touches the picture all cores share.
+    pub(super) static PICTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn a_console_picture_never_outlives_its_game() {
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
         use crate::core::{hires_active, hires_publish, hires_swap};
         // As a renderer that has seen nothing yet: any picture left would be handed to it.
         let shown = || hires_swap(&mut 0, &mut Vec::new());

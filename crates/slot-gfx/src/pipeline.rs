@@ -128,8 +128,25 @@ impl GamePass {
     /// Uploads a frame at its own size. False when this GPU cannot run the video pass, in which
     /// case the fitted 240x160 picture keeps being drawn.
     pub fn upload_video(&mut self, w: u32, h: u32, bgra: &[u8]) -> bool {
-        if self.video_failed {
+        let Some(video) = self.video_pass() else {
             return false;
+        };
+        video.upload(w, h, bgra);
+        true
+    }
+
+    /// Draws a hardware core's own texture as the video, with no copy. False as `upload_video`.
+    pub fn share_video(&mut self, w: u32, h: u32, texture: u32) -> bool {
+        let Some(video) = self.video_pass() else {
+            return false;
+        };
+        video.share(w, h, texture);
+        true
+    }
+
+    fn video_pass(&mut self) -> Option<&mut VideoPass> {
+        if self.video_failed {
+            return None;
         }
         if self.video.is_none() {
             match VideoPass::new() {
@@ -137,14 +154,11 @@ impl GamePass {
                 Err(e) => {
                     eprintln!("slot: gfx: video pass unavailable: {e}");
                     self.video_failed = true;
-                    return false;
+                    return None;
                 }
             }
         }
-        if let Some(v) = &mut self.video {
-            v.upload(w, h, bgra);
-        }
-        true
+        self.video.as_mut()
     }
 
     pub fn set_video_live(&mut self, on: bool) {
