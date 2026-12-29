@@ -1,8 +1,10 @@
 mod about;
 mod bag;
+mod batch_games;
 mod carts;
 mod collections;
 mod copies;
+mod covers;
 mod diagnostic;
 mod files;
 mod follow;
@@ -11,6 +13,7 @@ mod game_settings;
 mod games;
 mod gate;
 mod http;
+mod named;
 mod net;
 mod overwrite;
 pub(crate) mod paths;
@@ -41,6 +44,7 @@ pub use transfer::TEMP_DIR as UPLOADS_DIR;
 pub(crate) use bag::{mark_applied, CONFIG_FILES as BAG_CONFIG_FILES};
 pub(crate) use bag::{applied, clear_applied, keep_card_keys, saves_held};
 pub(crate) use followed::{follow as follow_lists, forget as forget_followed};
+pub(crate) use named::take as collections_named;
 pub(crate) use overwrite::{keep_first, not_copied, MAX as COPY_MAX};
 
 use std::net::Ipv4Addr;
@@ -68,6 +72,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
         Some("collections") => collections::serve(root, req, measure),
+        Some("game-batch") => batch_games::serve(root, req, measure),
         Some("games") => games::games(root, req, measure),
         Some("bag") => bag::bag(root, req, measure),
         Some("readable-formats") => readable_formats::serve(root, &req),

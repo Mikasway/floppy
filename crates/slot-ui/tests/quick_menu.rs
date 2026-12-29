@@ -94,6 +94,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Shelf Mode",
             "Sort By",
             "Shelf View",
+            "Mystery Box",
             "Recents",
             "Game Titles",
             "Accessibility",
@@ -298,7 +299,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::GameBooklet,
             QuickRow::GameBox,
             QuickRow::GameDescription,
-            QuickRow::ShelfDescription
+            QuickRow::ShelfDescription,
+            QuickRow::MysteryBox
         ]
     );
     for page in [

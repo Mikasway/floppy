@@ -2352,3 +2352,60 @@ fn a_game_the_page_adds_is_new_and_one_it_renames_is_not() {
     assert_eq!(lines[1..], ["gba/Emerald", "gba/Zeta"], "{text}");
     assert!(lines[0].ends_with(" gba/Alpha"), "{text}");
 }
+
+// ------------------------------------- a collection renamed or deleted on the page
+
+/// A child on the collection Mix, hidden and in a grid, the parent on the page: `asked`, then the
+/// page closed.
+fn mix_after(asked: &[(&str, &str)]) -> (TempDir, App) {
+    let (d, a) = on_shelf();
+    drop(a);
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+    std::fs::write(d.path().join("Collections/Mix.txt"), "gba/Fusion\n").unwrap();
+    std::fs::write(d.path().join("Config/visibility.txt"), "shelf=collection/Mix\n").unwrap();
+    let mut state = slot_store::read_slot_state(d.path());
+    state.kid_mode = slot_store::KidMode::OneShelf;
+    state.kid_shelf = "collection/Mix".into();
+    state.shelf_views.set("collection/Mix", slot_store::ShelfView::Grid);
+    write_slot_state(d.path(), &state).unwrap();
+    let mut a = boot(&d);
+    a.unlock_kid_mode();
+    a.set_server_net(net(&[free_port()]));
+    open(&mut a);
+    for (line, body) in asked {
+        let answer = ask(&mut a, line, body.as_bytes());
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    }
+    press(&mut a, Btn::B);
+    until(&mut a, |a| !a.server_open());
+    a.flush_state();
+    drop(a);
+    let a = boot(&d);
+    assert!(a.kid_locked());
+    (d, a)
+}
+
+#[test]
+fn a_collection_renamed_on_the_page_keeps_what_was_set_for_it() {
+    let to = |line, body| (line, body);
+    for asked in [
+        vec![to("PATCH /api/collections/Mix", r#"{"name":"Soir"}"#)],
+        vec![
+            to("PATCH /api/collections/Mix", r#"{"name":"Autre"}"#),
+            to("PATCH /api/collections/Autre", r#"{"name":"Soir"}"#),
+        ],
+    ] {
+        let (d, a) = mix_after(&asked);
+        assert_eq!((a.shelf_key().as_str(), a.shelf_stems()), ("collection/Soir", vec!["Fusion"]));
+        assert_eq!(on_card(&d, "visibility.txt"), "shelf=collection/Soir\n");
+        let state = slot_store::read_slot_state(d.path());
+        assert_eq!(state.shelf_views.get("collection/Soir"), slot_store::ShelfView::Grid);
+    }
+}
+
+#[test]
+fn a_collection_deleted_on_the_page_opens_no_other_shelf_to_the_child() {
+    let (d, a) = mix_after(&[("DELETE /api/collections/Mix", "")]);
+    assert!(a.shelf_stems().is_empty(), "{:?}", a.shelf_stems());
+    assert_eq!(on_card(&d, "visibility.txt"), "", "the next one of that name is not hidden");
+}

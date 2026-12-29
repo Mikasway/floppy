@@ -277,3 +277,19 @@ fn the_sunlight_bar_has_its_own_icon_and_fills_to_ten() {
         fill(HudKind::Sunlight, 10)
     );
 }
+
+#[test]
+fn without_movement_the_low_battery_badge_never_blinks() {
+    let mut hud = Hud::new();
+    hud.set_low_battery(true);
+    let draw = |hud: &Hud, now| {
+        let mut out = Vec::new();
+        hud.draw(Canvas::FRAMED, now, &mut out);
+        out
+    };
+    let (lit, dark) = (0, slot_ui::LOW_BADGE_BLINK_MS);
+    assert_ne!(draw(&hud, lit), draw(&hud, dark));
+    hud.set_reduced_motion(true);
+    assert!(!draw(&hud, lit).is_empty());
+    assert_eq!(draw(&hud, lit), draw(&hud, dark));
+}

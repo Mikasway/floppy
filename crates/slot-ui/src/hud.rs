@@ -5,7 +5,7 @@ use crate::icon::icon_box;
 use crate::message_frame::{draw_message_frame, FRAME_BORDER, FRAME_SIDE, TOP_FRAME_H, TOP_FRAME_Y};
 use crate::text::pixel;
 use crate::toast::{alarm_rect, toast_band, toast_ink_width, toast_lines, toast_rect_lines};
-use crate::{Badge, Icon, Toast};
+use crate::{readable, Badge, Icon, Toast};
 
 pub type Millis = u64;
 
@@ -16,7 +16,17 @@ const PULSE_MS: Millis = 500;
 pub const PLATE_H: f32 = 40.0;
 pub const PLATE: [f32; 4] = [0.0, 0.0, 0.0, 0.72];
 pub const ALARM_BAND_H: f32 = 120.0;
+/// The plate under words: [`PLATE`], or opaque with more contrast.
+pub(crate) fn plate_colour() -> [f32; 4] {
+    opaque(PLATE)
+}
+
+fn opaque([r, g, b, a]: [f32; 4]) -> [f32; 4] {
+    [r, g, b, readable::veil(a)]
+}
+
 const ALARM_BRIGHT: [f32; 4] = [0.82, 0.10, 0.10, 0.94];
+const REFUSED_BORDER: f32 = 6.0;
 const ALARM_DIM: [f32; 4] = [0.40, 0.03, 0.03, 0.94];
 /// Behind the words of a game that cannot start: dark enough to read them over any shelf.
 const NOTICE_BAND: [f32; 4] = [0.0, 0.0, 0.0, 0.86];
@@ -192,6 +202,7 @@ pub struct Hud {
     link: LinkBadge,
     link_faces: Vec<TexId>,
     low_battery: bool,
+    refused: Option<Millis>,
 }
 
 impl Hud {
@@ -336,6 +347,11 @@ impl Hud {
         self.low_battery = on;
     }
 
+    /// Something was just refused: without movement, a frame says it where the screen would shake.
+    pub fn refuse(&mut self, now: Millis) {
+        self.refused = Some(now);
+    }
+
     pub fn low_battery(&self) -> bool {
         self.low_battery
     }
@@ -348,8 +364,8 @@ impl Hud {
     /// over it, the two together stay as dark as [`PLATE`]. The pixel style's HUD has a frame
     /// and no plate across the screen: nothing to make up for.
     pub fn plate_under(&self, now: Millis) -> [f32; 4] {
-        if pixel() {
-            return PLATE;
+        if pixel() || readable::opaque() {
+            return plate_colour();
         }
         let shown = self.alpha(now).max(self.toast_alpha(now));
         faded(PLATE, (1.0 - shown) / (1.0 - PLATE[3] * shown))
@@ -366,7 +382,7 @@ impl Hud {
         let alpha = self.toast_alpha(now);
         if alpha > 0.0 && !pixel() {
             let h = toast_band(self.said_lines);
-            out.push(Draw::Rect { x: 0.0, y: 0.0, w: canvas.w, h, colour: faded(PLATE, alpha) });
+            out.push(Draw::Rect { x: 0.0, y: 0.0, w: canvas.w, h, colour: faded(plate_colour(), alpha) });
         }
         self.draw_toast(canvas, now, out);
     }
@@ -389,7 +405,7 @@ impl Hud {
                     true => toast_band(self.said_lines),
                     false => PLATE_H,
                 },
-                colour: faded(PLATE, alpha.max(toast)),
+                colour: faded(plate_colour(), alpha.max(toast)),
             });
             if toast > 0.0 {
                 self.draw_toast(canvas, now, out);
@@ -405,9 +421,12 @@ impl Hud {
         if let Some(tex) = link.or(ff) {
             self.place_badge(canvas, tex, out);
         }
-        if self.low_battery && crate::low_badge_lit(now) {
+        if self.low_battery && (self.reduced_motion || crate::low_badge_lit(now)) {
             let (x, y) = low_badge_at();
             crate::draw_low_badge(x, y, out);
+        }
+        if self.reduced_motion && self.refused.is_some_and(|at| crate::Refusal::started(at).active(now)) {
+            draw_refused(canvas, out);
         }
         self.draw_notice(canvas, now, out);
         if let Some(since) = self.alarm {
@@ -428,7 +447,7 @@ impl Hud {
                 y: (canvas.h - ALARM_BAND_H) / 2.0,
                 w: canvas.w,
                 h: ALARM_BAND_H,
-                colour: faded(NOTICE_BAND, alpha),
+                colour: faded(opaque(NOTICE_BAND), alpha),
             }),
         }
         out.push(Draw::Tex {
@@ -534,7 +553,7 @@ impl Hud {
                 y: (canvas.h - ALARM_BAND_H) / 2.0,
                 w: canvas.w,
                 h: ALARM_BAND_H,
-                colour,
+                colour: opaque(colour),
             }),
         }
         let Some(tex) = self.toasts.get(alarm.index()).copied() else {
@@ -628,6 +647,19 @@ impl Hud {
 fn band_frame(canvas: Canvas, w: f32) -> (f32, f32, f32, f32) {
     let w = w + 2.0 * (FRAME_SIDE - FRAME_BORDER);
     (canvas.centred(w), (canvas.h - ALARM_BAND_H) / 2.0, w, ALARM_BAND_H)
+}
+
+/// The edge of the whole screen, in the alarm's red.
+fn draw_refused(canvas: Canvas, out: &mut Vec<Draw>) {
+    let (w, h, b) = (canvas.w, canvas.h, REFUSED_BORDER);
+    for (x, y, w, h) in [
+        (0.0, 0.0, w, b),
+        (0.0, h - b, w, b),
+        (0.0, b, b, h - 2.0 * b),
+        (w - b, b, b, h - 2.0 * b),
+    ] {
+        out.push(Draw::Rect { x, y, w, h, colour: solid(ALARM_BRIGHT) });
+    }
 }
 
 fn pulse(age: Millis) -> [f32; 4] {

@@ -2,12 +2,14 @@ use std::sync::OnceLock;
 
 use crate::draw::{Canvas, Draw, TexId};
 use crate::icon::symbols_font;
+use crate::list_parts::{draw_grown, draw_row_label, draw_row_value, ink_w};
 use crate::plate::UndoFace;
-use crate::power_menu::{MENU_H, MENU_INK, MENU_PAD};
+use crate::power_menu::{MENU_H, MENU_INK};
 use crate::quick_menu::{
     draw_menu_ground, legend_y, row_ink, visible_rows, DIM_INK, POINTER_BLEED, POINTER_GAP, QUICK_EDGE,
     QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, TYPE_DROP,
 };
+use crate::readable;
 use crate::slot_chrome::MOUTH_H;
 
 pub type NetFace = (TexId, u32, u32);
@@ -216,7 +218,7 @@ fn glyph_top(row_top: f32, h: f32) -> f32 {
 }
 
 pub fn net_window(canvas: Canvas, count: usize, selected: usize) -> (usize, usize) {
-    let fits = visible_rows(canvas);
+    let fits = ((visible_rows(canvas) as f32 * QUICK_PITCH / readable::pitch()) as usize).max(1);
     if count <= fits {
         return (0, count);
     }
@@ -226,8 +228,9 @@ pub fn net_window(canvas: Canvas, count: usize, selected: usize) -> (usize, usiz
 
 pub fn net_row_top(canvas: Canvas, count: usize, selected: usize, at: usize) -> f32 {
     let (start, len) = net_window(canvas, count, selected);
-    let rows = QUICK_PITCH * len as f32;
-    (legend_y(canvas) - rows) / 2.0 + QUICK_PITCH * (at as f32 - start as f32)
+    let pitch = readable::pitch();
+    let rows = pitch * len as f32;
+    (legend_y(canvas) - rows) / 2.0 + pitch * (at as f32 - start as f32)
 }
 
 fn push(out: &mut Vec<Draw>, (tex, w, h): NetFace, x: f32, y: f32) {
@@ -269,16 +272,18 @@ impl NetworkList<'_> {
 
     fn draw_rows(&self, out: &mut Vec<Draw>, focused_ms: Option<u64>, first: usize, rows: usize) {
         draw_menu_ground(self.canvas, self.ground, out);
-        let pad = MENU_PAD as f32;
         let right = self.canvas.w - QUICK_EDGE;
         let count = rows + self.message.is_some() as usize;
         let (start, len) = net_window(self.canvas, count, self.selected);
         for at in start..start + len {
-            let top = net_row_top(self.canvas, count, self.selected, at);
+            let top = net_row_top(self.canvas, count, self.selected, at) + readable::lead(readable::pitch());
             let Some(line) = at.checked_sub(first).and_then(|at| self.lines.get(at)) else {
                 if let Some(message) = self.message {
                     let y = top + TYPE_DROP + (MENU_H as f32 - message.2 as f32) / 2.0;
-                    push(out, message, self.canvas.centred(message.1 as f32), y);
+                    let tall = readable::row_room(readable::pitch());
+                    let room = self.canvas.w - 2.0 * QUICK_EDGE;
+                    let s = readable::scale(message.1 as f32, message.2 as f32, room, tall);
+                    draw_grown(out, message, self.canvas.centred(message.1 as f32 * s), y, s);
                 }
                 continue;
             };
@@ -296,31 +301,20 @@ impl NetworkList<'_> {
                 end = x;
             }
             if let Some(value) = line.value {
-                let (tex, w, h) = value[lit as usize];
-                let x = right - (w as f32 - pad);
-                push(out, (tex, w, h), x, y);
-                end = x + pad;
+                let room = right - QUICK_LABEL_X - ink_w(line.label[lit as usize]) - QUICK_VALUE_GAP;
+                end = draw_row_value(out, value[lit as usize], right, y, room);
             }
-            let (tex, w, h) = line.label[lit as usize];
-            let x = QUICK_LABEL_X - pad;
+            let label = line.label[lit as usize];
             // One taller than the row's words (two lines) is centred on them.
-            let label_y = y + (MENU_H as f32 - h as f32) / 2.0;
+            let label_y = y + (MENU_H as f32 - label.2 as f32) / 2.0;
             let room = match end < right {
                 true => end - QUICK_VALUE_GAP - QUICK_LABEL_X,
                 false => right - QUICK_LABEL_X,
             };
-            let cuts = &line.cuts;
-            match (lit, focused_ms) {
-                (true, Some(ms)) => crate::list_parts::draw_scrolling_label(
-                    out, (tex, w, h), cuts, QUICK_LABEL_X, label_y, room, ms,
-                ),
-                _ => crate::list_parts::draw_fitted_label(
-                    out, (tex, w, h), cuts, QUICK_LABEL_X, label_y, room, lit,
-                ),
-            }
+            draw_row_label(out, label, &line.cuts, QUICK_LABEL_X, label_y, room, lit, focused_ms);
             if lit {
                 if let Some(pointer) = self.pointer {
-                    let px = x + pad - POINTER_GAP - pointer.1 as f32;
+                    let px = QUICK_LABEL_X - POINTER_GAP - pointer.1 as f32;
                     push(out, pointer, px, y - POINTER_BLEED as f32);
                 }
             }

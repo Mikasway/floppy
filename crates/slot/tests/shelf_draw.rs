@@ -598,7 +598,7 @@ fn in_kid_mode_the_draw_stays_on_the_shelf_the_kid_sees() {
 }
 
 #[test]
-fn in_kid_mode_with_nothing_on_the_kids_shelf_a_hidden_game_is_still_never_drawn() {
+fn in_kid_mode_with_nothing_on_the_kids_shelf_nothing_is_drawn() {
     let d = tmp_root_with_carts(&["Amber", "Birch", "Cedar"]);
     write_gb_cart(&d, "Dune", "DUNE");
     let mut hidden = Visibility::default();
@@ -616,10 +616,9 @@ fn in_kid_mode_with_nothing_on_the_kids_shelf_a_hidden_game_is_still_never_drawn
     };
     let mut a = boot_with(d.path(), state);
     assert!(a.kid_locked());
-    assert_eq!(stem(&a), "Amber", "every game still shown is on the shelf");
-    for want in ["Birch", "Amber", "Birch", "Amber", "Birch", "Amber"] {
+    for _ in 0..6 {
+        assert_eq!(a.selected_stem(), None);
         hold(&mut a, Btn::B, 600);
-        assert_eq!(stem(&a), want);
     }
     assert!(a.kid_locked());
 }

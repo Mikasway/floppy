@@ -477,6 +477,9 @@ msgstr ""
 msgid "Fetching Art"
 msgstr ""
 
+msgid "Case"
+msgstr ""
+
 msgid "Fetching Box Art"
 msgstr ""
 
@@ -499,6 +502,9 @@ msgid "Filter: Sharp"
 msgstr ""
 
 msgid "Filter: Smooth"
+msgstr ""
+
+msgid "Gloss"
 msgstr ""
 
 msgid "Finish"
@@ -2196,4 +2202,76 @@ msgid "Its games stay on the card."
 msgstr ""
 
 msgid "Move Game"
+msgstr ""
+
+msgid "Old TV 1"
+msgstr ""
+
+msgid "Filter: Old TV 1"
+msgstr ""
+
+msgid "Old TV 2"
+msgstr ""
+
+msgid "Filter: Old TV 2"
+msgstr ""
+
+msgid "Old TV 3"
+msgstr ""
+
+msgid "Filter: Old TV 3"
+msgstr ""
+
+msgid "Clear pixels 1"
+msgstr ""
+
+msgid "Filter: Clear pixels 1"
+msgstr ""
+
+msgid "Clear pixels 2"
+msgstr ""
+
+msgid "Filter: Clear pixels 2"
+msgstr ""
+
+msgid "Clear pixels 3"
+msgstr ""
+
+msgid "Filter: Clear pixels 3"
+msgstr ""
+
+msgid "No box pictures"
+msgstr ""
+
+msgid "In Gamebit, open Tools, then File Manager."
+msgstr ""
+
+msgid "Open Boxes and your console's folder."
+msgstr ""
+
+msgid "Upload a JPG with the ROM file name."
+msgstr ""
+
+msgid "Example: Boxes/GBA/Game.front.jpg."
+msgstr ""
+
+msgid "Mystery Box"
+msgstr ""
+
+msgid "Keep this game?"
+msgstr ""
+
+msgid "You have played for 5 minutes."
+msgstr ""
+
+msgid "Your progress is saved either way."
+msgstr ""
+
+msgid "No new game to start"
+msgstr ""
+
+msgid "Only games never started count."
+msgstr ""
+
+msgid "PSP games and ports are left out."
 msgstr ""

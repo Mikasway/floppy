@@ -946,6 +946,8 @@ pub struct App {
     copies_faces: Vec<(TexId, u32, u32)>,
     kid_unlocked: bool,
     kid_toast_due: bool,
+    /// The game in the slot at start, off the child's one shelf.
+    parents_game: Option<(Platform, String)>,
     kid_lock_on_close: bool,
     seated_platform: Option<Platform>,
     kid_icon_faces: Option<[(TexId, u32, u32); 2]>,
@@ -1058,6 +1060,8 @@ pub struct App {
     romm_carts: Option<Vec<Cart>>,
     romm_gifts: Vec<(Platform, String)>,
     gifts: crate::romm::Gifts,
+    mystery: mystery::Mystery,
+    mystery_faces: [Vec<(TexId, u32, u32)>; 2],
     unwrap_scene: Option<UnwrapScene>,
     unwrap_tex: Option<UnwrapTextures>,
     romm_note: Option<String>,
@@ -1310,6 +1314,8 @@ impl App {
             romm_carts: None,
             romm_gifts: Vec::new(),
             gifts: crate::romm::Gifts::default(),
+            mystery: mystery::Mystery::default(),
+            mystery_faces: Default::default(),
             unwrap_scene: None,
             unwrap_tex: None,
             romm_note: None,
@@ -1599,6 +1605,7 @@ impl App {
             copies_faces: Vec::new(),
             kid_unlocked: false,
             kid_toast_due: false,
+            parents_game: None,
             kid_lock_on_close: false,
             seated_platform: None,
             kid_icon_faces: None,
@@ -1728,6 +1735,7 @@ impl App {
         app.loading = loading;
         app.state = read_slot_state(root);
         app.hud.set_reduced_motion(app.state.reduced_motion);
+        app.ask_readable();
         app.game_screens = GameScreens::load(root);
         slot_ui::i18n::set_lang(ui_lang(app.state.language));
         slot_ui::text::set_pixel(app.state.pixel_ui);
@@ -1809,24 +1817,19 @@ impl App {
             here.map(|i| (self.shelf_at, i))
                 .or_else(|| self.seat_of(&stem, platform))
         });
+        // Off the child's one shelf, it is not theirs to go on with: it waits for the parent.
+        let theirs = |(at, _): &(usize, usize)| !self.kid_one_shelf() || *at == self.kid_shelf_at();
+        let (seated, waits) = match seated {
+            Some(seat) if !theirs(&seat) => (None, Some(seat)),
+            seat => (seat, None),
+        };
+        self.parents_game = waits.map(|(at, i)| {
+            let cart = &self.shelves[at].1.carts[i];
+            (cart.platform, cart.stem.clone())
+        });
         self.phase = Phase::Shelf;
         match seated {
-            Some((at, i)) => {
-                self.shelf_at = at;
-                self.shelf_mut().select(i);
-                self.insert(!self.state.resume_power_on);
-                if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
-                    *resumed = true;
-                    *t = INSERT_S;
-                } else {
-                    // The game can no longer start: it said why, and the shelf is shown as
-                    // with no game seated.
-                    self.state.cart = None;
-                    self.state.cart_platform = None;
-                    self.name_pending = true;
-                    self.land_for_kid();
-                }
-            }
+            Some((at, i)) => self.go_on_with(at, i),
             None => {
                 self.state.cart = None;
                 self.state.cart_platform = None;
@@ -1835,6 +1838,24 @@ impl App {
                     self.come_back(stem);
                 }
             }
+        }
+    }
+
+    /// The game that was in the slot when the console went off, seated there again.
+    fn go_on_with(&mut self, at: usize, i: usize) {
+        self.shelf_at = at;
+        self.shelf_mut().select(i);
+        self.insert(!self.state.resume_power_on);
+        if let Phase::Inserting { resumed, t, .. } = &mut self.phase {
+            *resumed = true;
+            *t = INSERT_S;
+        } else {
+            // The game can no longer start: it said why, and the shelf is shown as
+            // with no game seated.
+            self.state.cart = None;
+            self.state.cart_platform = None;
+            self.name_pending = true;
+            self.land_for_kid();
         }
     }
 
@@ -2358,6 +2379,7 @@ impl App {
                 shelf.select(was.min(shelf.carts.len() - 1));
             }
         }
+        self.shut_all_games();
         self.mark_hearts();
     }
 
@@ -2974,7 +2996,7 @@ impl App {
         self.has_shots = self.shot_dir().is_some_and(|s| s.any(&removing));
         self.has_guide = self.guide_file().is_some();
         self.has_booklet = self.booklet_of(self.seated_cart()).is_some();
-        self.has_description = self.description_of(self.seated_cart()).is_some();
+        self.has_description = self.has_description_of(self.seated_cart());
         self.has_cheats = self.cheats_file().is_some();
     }
 
@@ -3315,6 +3337,7 @@ impl App {
             | QuickRow::Search
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
+            | QuickRow::MysteryBox
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -3708,6 +3731,14 @@ impl App {
         self.kid_unlocked = true;
         self.kid_lock_on_close = false;
         self.kid_toast_due = true;
+        // The buttons held at start are read once the shelf is up: the game goes on all the same.
+        if let Some((platform, stem)) = self.parents_game.take().filter(|_| matches!(self.phase, Phase::Shelf)) {
+            if let Some((at, i)) = self.seat_of(&stem, Some(platform)) {
+                self.state.cart = Some(stem);
+                self.state.cart_platform = Some(platform);
+                return self.go_on_with(at, i);
+            }
+        }
         let seated = match &self.phase {
             Phase::Inserting { cart, .. }
             | Phase::Playing { cart }
@@ -3732,21 +3763,32 @@ impl App {
         self.kid_locked() && self.state.kid_mode == KidMode::OneShelf
     }
 
-    /// The child's one shelf was one slot no longer makes: nothing is open to them until the
+    /// The child's one shelf is not there, or has no game: nothing is open to them until the
     /// parent picks another.
     fn kid_shelf_gone(&self) -> bool {
-        crate::collection_shelves::retired(&self.state.kid_shelf)
+        self.state.kid_shelf != slot_store::KID_SHELF_ALL && self.kid_shelf_found().is_none()
     }
 
+    fn kid_shelf_found(&self) -> Option<usize> {
+        (0..self.shelves.len()).find(|&at| {
+            let (rack, shelf) = &self.shelves[at];
+            *rack != Rack::AllGames && !shelf.carts.is_empty() && self.rack_key(*rack) == self.state.kid_shelf
+        })
+    }
+
+    /// All Games stands in for a shelf that is gone, with nothing on it.
     fn kid_shelf_at(&self) -> usize {
-        let all = self.rack_at(Rack::AllGames).unwrap_or(0);
-        (0..self.shelves.len())
-            .find(|&at| {
-                at != all
-                    && self.rack_key(self.shelves[at].0) == self.state.kid_shelf
-                    && !self.shelves[at].1.carts.is_empty()
-            })
-            .unwrap_or(all)
+        self.kid_shelf_found().or_else(|| self.rack_at(Rack::AllGames)).unwrap_or(0)
+    }
+
+    /// Empties All Games once the child's shelf is gone, and fills it when it is back.
+    fn shut_all_games(&mut self) {
+        let Some(at) = self.rack_at(Rack::AllGames) else {
+            return;
+        };
+        if self.shelves[at].1.carts.is_empty() != self.kid_shelf_gone() {
+            self.restock_all_games();
+        }
     }
 
     fn land_for_kid(&mut self) {
@@ -3823,6 +3865,7 @@ impl App {
         self.game_menu_open()
             || self.in_game_menu.is_some()
             || self.repair_prompt
+            || self.mystery_asks()
             || self.shutting_down()
             || self.invite.is_some()
     }
@@ -3932,6 +3975,8 @@ impl App {
         }
         self.kid_lock_on_close = false;
         self.kid_unlocked = false;
+        self.shut_all_games();
+        self.mark_hearts();
         self.land_for_kid();
         if self.kept_from_child(self.shelves[self.shelf_at].0) {
             self.land_on(self.fallback_shelf());
@@ -4382,6 +4427,7 @@ impl App {
         let mut files = self.wallpaper_files();
         let mut seen: std::collections::HashSet<_> = files.iter().map(|name| name.to_ascii_lowercase()).collect();
         files.extend(self.collection_pngs.iter().filter(|name| seen.insert(name.to_ascii_lowercase())).cloned());
+        files.sort_by_cached_key(|name| slot_store::order_key(name));
         files
     }
 
@@ -5503,10 +5549,12 @@ impl App {
         let overlaid = self.game_menu_open()
             || self.in_game_menu().is_some()
             || self.repair_prompt()
+            || self.mystery_asks()
             || self.shutting_down();
         let shelf = matches!(self.phase, Phase::Shelf)
             && self.core_picker.is_none()
             && !self.repair_prompt
+            && !self.mystery_shown()
             && self.save_question.is_none()
             && self.reset_prompt.is_none()
             && self.studio.is_none()
@@ -6912,6 +6960,7 @@ impl App {
             && !self.link_active()
             && self.starting.is_none()
             && self.game_menu.is_none()
+            && !self.mystery_shown()
             && !self.shutting_down()
             && !self.relaunching()
     }
@@ -7429,6 +7478,9 @@ impl App {
             }
             return;
         }
+        if self.mystery_shown() {
+            return self.mystery_input(action);
+        }
         if self.save_question.is_some() {
             return self.save_question_input(action);
         }
@@ -7653,7 +7705,7 @@ impl App {
     pub(crate) fn open_quick_menu(&mut self) {
         self.search.close();
         self.shelf_has_booklet = self.booklet_of(self.selected_cart()).is_some();
-        self.shelf_has_description = self.description_of(self.selected_cart()).is_some();
+        self.shelf_has_description = self.has_description_of(self.selected_cart());
         self.phase = Phase::QuickMenu {
             row: QuickRow::MAIN[0],
         };
@@ -7917,6 +7969,9 @@ impl App {
             return 0.0;
         };
         let t = now.saturating_sub(at);
+        if slot_ui::readable::still() {
+            return if t < PEEK_IN_MS + PEEK_HOLD_MS { 1.0 } else { 0.0 };
+        }
         if t < PEEK_IN_MS {
             t as f32 / PEEK_IN_MS as f32
         } else if t < PEEK_IN_MS + PEEK_HOLD_MS {
@@ -8074,11 +8129,13 @@ impl App {
         let rows = self.button_rows().len().min(slot_ui::sheet_rows(canvas));
         let full = rows as f32 * slot_ui::SHEET_PITCH as f32;
         let room = canvas.h - MOUTH_H - slot_ui::SHEET_TOP;
+        let wide = (w - slot_ui::MENU_PAD) as f32;
+        let s = slot_ui::readable::scale(wide, full, canvas.w - 2.0 * slot_ui::LEGEND_MARGIN, room);
         out.push(Draw::Tex {
-            x: canvas.centred((w - slot_ui::MENU_PAD) as f32).floor(),
-            y: (slot_ui::SHEET_TOP + (room - full) / 2.0).floor(),
-            w: w as f32,
-            h: h as f32,
+            x: canvas.centred(wide * s).floor(),
+            y: (slot_ui::SHEET_TOP + (room - full * s) / 2.0).floor(),
+            w: w as f32 * s,
+            h: h as f32 * s,
             tex,
             alpha: 1.0,
         });
@@ -8200,6 +8257,7 @@ impl App {
             QuickRow::GameBox => self.open_box(),
             QuickRow::KeptCopies => self.open_copies(),
             QuickRow::CheckGames => self.open_check(),
+            QuickRow::MysteryBox => self.open_mystery(),
             QuickRow::Server | QuickRow::Romm | QuickRow::FetchArt | QuickRow::ReplaceArt
                 if !self.wifi_up() =>
             {
@@ -8631,17 +8689,20 @@ impl App {
         }
         if row == QuickRow::LargeText {
             self.state.large_text = !self.state.large_text;
+            self.ask_readable();
             self.persist();
             return;
         }
         if row == QuickRow::HighContrast {
             self.state.high_contrast = !self.state.high_contrast;
+            self.ask_readable();
             self.persist();
             return;
         }
         if row == QuickRow::ReducedMotion {
             self.state.reduced_motion = !self.state.reduced_motion;
             self.hud.set_reduced_motion(self.state.reduced_motion);
+            self.ask_readable();
             self.persist();
             return;
         }
@@ -8811,6 +8872,7 @@ impl App {
             | QuickRow::Search
             | QuickRow::KeptCopies
             | QuickRow::CheckGames
+            | QuickRow::MysteryBox
             | QuickRow::System
             | QuickRow::ShelfPrev
             | QuickRow::ShelfNext
@@ -9701,6 +9763,7 @@ impl App {
 
     fn timers(&mut self) {
         self.step_habits();
+        self.step_mystery();
         self.step_server();
         self.achievements_tick();
         self.notes_tick();
@@ -10203,6 +10266,7 @@ impl App {
 
     pub fn refuse(&mut self) {
         self.refusal = Some(Refusal::started(self.now()));
+        self.hud.refuse(self.now());
     }
 
     pub fn refusal_active(&self, now: Millis) -> bool {
@@ -10239,12 +10303,22 @@ impl App {
         self.two_panels
     }
 
+    /// Tells every screen what the Accessibility page is set to.
+    fn ask_readable(&self) {
+        slot_ui::readable::set(slot_ui::readable::Readable {
+            large: self.state.large_text,
+            opaque: self.state.high_contrast,
+            still: self.state.reduced_motion,
+        });
+    }
+
     pub fn draw(&self, out: &mut Vec<Draw>) {
         self.draw_screen(crate::screen::Screen::Top, out);
     }
 
     pub fn draw_screen(&self, screen: crate::screen::Screen, out: &mut Vec<Draw>) {
         use crate::screen::Screen;
+        self.ask_readable();
         let below = self.menu_on_bottom();
         let single = |out: &mut Vec<Draw>| match self.server_frame() {
             Some((frame, tex)) => self.draw_server(&frame, &tex, out),
@@ -10553,6 +10627,7 @@ impl App {
             || self.studio.is_some()
             || self.update.is_some()
             || self.repair_prompt
+            || self.mystery_shown()
             || self.kid_prompt.is_some()
             || self.save_question.is_some()
             || self.reset_prompt.is_some()
@@ -10703,6 +10778,9 @@ impl App {
         }
         if self.repair_prompt {
             return self.draw_prompt(&self.repair_faces, out);
+        }
+        if self.mystery_shown() {
+            return self.draw_mystery_screen(out);
         }
         if self.kid_prompt.is_some() {
             return self.draw_prompt(&self.kid_faces, out);
@@ -11181,6 +11259,7 @@ impl App {
             crate::invite_card::draw_invite_card(out, &faces, (canvas.w as u32, canvas.h as u32));
         }
         if let Some((face, shown)) = self.ach.popup_shown(self.now()) {
+            let shown = slot_ui::readable::progress(shown);
             slot_ui::draw_unlock_popup(self.canvas(), Some(face), shown, out);
         }
         self.hud.draw(self.canvas(), self.now(), out);
@@ -11346,11 +11425,16 @@ impl App {
         let canvas = self.canvas();
         let gaps = REPAIR_GAP * lines.len().saturating_sub(1) as u32;
         let total = lines.iter().map(|l| l.2).sum::<u32>() + gaps;
+        let widest = lines.iter().map(|l| l.1).max().unwrap_or(0);
+        let widest = widest.saturating_sub(2 * slot_ui::MENU_PAD) as f32;
+        let room_w = canvas.w - 2.0 * (slot_ui::FRAME_MARGIN + slot_ui::FRAME_SIDE);
+        let room_h = canvas.h - MOUTH_H - 2.0 * (slot_ui::FRAME_MARGIN + slot_ui::FRAME_PAD);
+        // All the lines alike: the first one stays the largest.
+        let s = slot_ui::readable::scale(widest, total as f32, room_w, room_h);
+        let total = total as f32 * s;
         let mut y = if slot_ui::text::pixel() {
             slot_ui::draw_menu_ground(canvas, self.menu_ground(), out);
-            let widest = lines.iter().map(|l| l.1).max().unwrap_or(0);
-            let widest = widest.saturating_sub(2 * slot_ui::MENU_PAD);
-            slot_ui::draw_middle_frame(canvas, widest as f32, total as f32, out)
+            slot_ui::draw_middle_frame(canvas, widest * s, total, out)
         } else {
             out.push(Draw::Rect {
                 x: 0.0,
@@ -11359,18 +11443,12 @@ impl App {
                 h: canvas.h,
                 colour: [0.0, 0.0, 0.0, 1.0],
             });
-            ((canvas.h as u32).saturating_sub(total) / 2) as f32
+            ((canvas.h - total) / 2.0).max(0.0).floor()
         };
         for &(tex, w, h) in lines {
-            out.push(Draw::Tex {
-                x: canvas.centred(w as f32).floor(),
-                y,
-                w: w as f32,
-                h: h as f32,
-                tex,
-                alpha: 1.0,
-            });
-            y += (h + REPAIR_GAP) as f32;
+            let (w, h) = (w as f32 * s, h as f32 * s);
+            out.push(Draw::Tex { x: canvas.centred(w).floor(), y: y.floor(), w, h, tex, alpha: 1.0 });
+            y += h + REPAIR_GAP as f32 * s;
         }
         self.draw_prompt_bar(out);
     }
@@ -12113,7 +12191,7 @@ impl App {
             y: 0.0,
             w: canvas.w,
             h: self.canvas().h,
-            colour: LINK_SCRIM,
+            colour: [0.0, 0.0, 0.0, slot_ui::readable::veil(LINK_SCRIM[3])],
         });
         if let Some(sprites) = &self.link_sprites {
             let role_w = self.link_menu_faces.iter().map(|f| f.1).max().unwrap_or(0) as f32;
@@ -12491,8 +12569,11 @@ impl App {
     /// needs, a file its .cue or .m3u names, a .chd that is not one. A few file lookups, timed
     /// in the log; nothing is written.
     fn launch_blocked(&self, at: usize) -> Option<slot_ui::LaunchNotice> {
+        self.cart_blocked(self.shelf().carts.get(at)?)
+    }
+
+    fn cart_blocked(&self, cart: &Cart) -> Option<slot_ui::LaunchNotice> {
         let root = self.root.as_ref()?;
-        let cart = self.shelf().carts.get(at)?;
         let began = std::time::Instant::now();
         let core = crate::core::installed(root, cart.core(root, self.gb_core()));
         let rom = match cart.rom.is_absolute() {
@@ -13004,9 +13085,10 @@ impl App {
         let Some(picker) = &mut self.core_picker else {
             return;
         };
-        let outcome = picker.press(press, now);
-        if let Outcome::Write(core) = outcome {
-            self.write_core(core);
+        match picker.press(press, now) {
+            Outcome::Write(core) => self.write_core(core),
+            Outcome::Refused => self.hud.refuse(now),
+            Outcome::Nothing => {}
         }
     }
 
@@ -13662,6 +13744,7 @@ impl App {
         let canvas = self.canvas();
         let since = self.studio_closing.unwrap_or(self.studio_opened);
         let t = (self.now().saturating_sub(since) as f32 / STUDIO_SLIDE_MS).min(1.0);
+        let t = slot_ui::readable::progress(t);
         if self.studio_closing.is_some() || t < 1.0 {
             let e = if self.studio_closing.is_some() {
                 1.0 - ease(t)
@@ -13806,6 +13889,7 @@ impl App {
     fn draw_studio_cart(&self, out: &mut Vec<Draw>) {
         let since = self.studio_closing.unwrap_or(self.studio_opened);
         let t = (self.now().saturating_sub(since) as f32 / STUDIO_SLIDE_MS).min(1.0);
+        let t = slot_ui::readable::progress(t);
         let e = if self.studio_closing.is_some() {
             1.0 - ease(t)
         } else {
@@ -15486,6 +15570,7 @@ impl App {
         self.persist();
         crate::server::saves_held(&root, self.still_to_write());
         crate::server::forget_followed(&root);
+        crate::server::collections_named(&root);
         self.server = Some(ServerSession::open(root, self.server_net.clone()));
     }
 
@@ -15566,6 +15651,7 @@ impl App {
     fn idle_on_shelf(&self) -> bool {
         self.on_shelf()
             && self.save_question.is_none()
+            && !self.mystery_shown()
             && self.server.is_none()
             && self.update.is_none()
             && self.game_menu.is_none()
@@ -15632,6 +15718,7 @@ impl App {
         if let Some(screens) = GameScreens::reload(root) {
             self.game_screens = screens;
         }
+        self.follow_page_collections();
         self.mark_hearts();
     }
 
@@ -17229,6 +17316,8 @@ impl App {
         let rest = slot_ui::shelf_cart(canvas);
         match &self.update {
             Some(UpdateState::Available(offers, chosen)) => {
+                let still = slot_ui::readable::still();
+                let t = if still { UPDATE_DROP_MS as f32 + UPDATE_BACK_MS } else { t };
                 let u = (t / UPDATE_DROP_MS as f32).min(1.0) - 1.0;
                 let k = UPDATE_OVERSHOOT;
                 let drop = 1.0 + (k + 1.0) * u * u * u + k * u * u;
@@ -17301,7 +17390,7 @@ impl App {
                         true => 1.0,
                         false => back * 0.48,
                     };
-                    let (bob, sway) = match i == *chosen {
+                    let (bob, sway) = match i == *chosen && !still {
                         true => (
                             (1.0 - phase.cos()) / 2.0 * UPDATE_BOB_PX,
                             phase.sin() * UPDATE_SWAY,
@@ -18784,10 +18873,20 @@ impl App {
         self.phase = Phase::Polaroids { cart };
     }
 
-    fn description_of(&self, cart: Option<&Cart>) -> Option<String> {
+    /// The game's description, None without one or when it says nothing. One that is there and
+    /// cannot be read is an error, with its file.
+    fn description_of(&self, cart: Option<&Cart>) -> Option<Result<String, String>> {
         let cart = cart?;
         let path = slot_store::find_about(self.root.as_deref()?, cart.platform, &cart.stem)?;
-        slot_store::read_about(&path).ok().filter(|text| !text.is_empty())
+        match slot_store::read_about(&path) {
+            Ok(text) => (!text.is_empty()).then_some(Ok(text)),
+            Err(e) => Some(Err(format!("{}: {e}", path.display()))),
+        }
+    }
+
+    /// One that cannot be read keeps its row, which says so.
+    fn has_description_of(&self, cart: Option<&Cart>) -> bool {
+        self.description_of(cart).is_some()
     }
 
     fn open_description(&mut self, shelf: bool) {
@@ -18795,7 +18894,13 @@ impl App {
             return self.refuse();
         }
         let cart = if shelf { self.selected_cart() } else { self.seated_cart() };
-        let Some(text) = self.description_of(cart) else {
+        let found = self.description_of(cart);
+        if let Some(Err(why)) = &found {
+            eprintln!("slot: description: {why}");
+            self.hud.toast(Toast::DescriptionClosed, self.now());
+            return self.refuse();
+        }
+        let Some(Ok(text)) = found else {
             if shelf {
                 self.shelf_has_description = false;
             } else {
@@ -19837,6 +19942,9 @@ mod shelf_order;
 
 #[path = "shelf_view.rs"]
 mod shelf_view;
+
+#[path = "mystery.rs"]
+pub mod mystery;
 
 #[cfg(test)]
 #[path = "search_wall_checks.rs"]
