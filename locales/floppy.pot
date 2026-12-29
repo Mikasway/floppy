@@ -2012,6 +2012,24 @@ msgstr ""
 msgid "Box"
 msgstr ""
 
+msgid "Save Progress"
+msgstr ""
+
+msgid "Badges"
+msgstr ""
+
+msgid "Team"
+msgstr ""
+
+msgid "Pokémon"
+msgstr ""
+
+msgid "Level"
+msgstr ""
+
+msgid "Egg"
+msgstr ""
+
 msgid "Box Help"
 msgstr ""
 
