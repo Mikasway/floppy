@@ -36,10 +36,10 @@ function goHome() {
     <div class="grid grid-cols-[1fr_auto] min-[880px]:grid-cols-[1fr_auto_1fr] items-center gap-x-8 gap-y-1 min-h-[60px] px-4 min-[880px]:px-8 py-2 min-[880px]:py-0">
       <button
         type="button"
-        class="justify-self-start rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        class="justify-self-start min-h-[44px] rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         @click="goHome"
       >
-        <Wordmark class="text-[22px]" />
+        <Wordmark class="block h-[42px] w-[132px]" />
       </button>
       <nav class="order-last col-span-2 min-[880px]:order-none min-[880px]:col-span-1 flex gap-0.5 overflow-x-auto">
         <RouterLink
