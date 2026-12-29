@@ -20,6 +20,8 @@ const HEADER_PAD: u32 = 33;
 /// The heart before the name of the favorites, each of its pixels on this many, and its room.
 const HEART_SCALE: u32 = 2;
 const HEART_GAP: u32 = 6;
+/// The letters sit this far under the middle of the ground: the heart goes with them.
+const HEART_DOWN: u32 = 2;
 /// The label font's capitals are 0.714 of its size: 31 px sets them 22 px tall (24 would push
 /// an accent off the top edge), 17 px 12 tall, as the pixel style's smallest.
 /// The pixel style's letters, the titles', largest first: capitals 20, 16, else 12 px tall.
@@ -71,7 +73,7 @@ fn header_face(name: &str, canvas_w: f32, mark: Option<CartFace>) -> UndoFace {
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     frame(&mut rgba, w, h);
     if let Some(mark) = mark {
-        lay(&mut rgba, w, &mark, HEADER_PAD, (GROUND_H - mark.h) / 2);
+        lay(&mut rgba, w, &mark, HEADER_PAD, (GROUND_H - mark.h) / 2 + HEART_DOWN);
     }
     set.stamp(&mut rgba, w, h, (HEADER_PAD + mark_w) as i32);
     UndoFace { rgba, w, h }
