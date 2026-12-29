@@ -127,7 +127,7 @@ pub use slot_state::{
     write_slot_state, Appearance, BatteryDisplay, BezelPick, Blending, KidMode, Language, Recent,
     Scale, Shader, ShelfMode, ShelfSort, SlotState, UnreadLists,
     Stretch, WallpaperPick, WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX,
-    FF_SPEEDS, FF_SPEED_DEFAULT, KID_SHELF_ALL, LID_OFF_MIN, LIST_MAX, RECENTS_MAX, SATURATION_MAX,
+    FF_SPEEDS, FF_SPEED_DEFAULT, KID_GAMES, KID_SHELF_ALL, KID_SHELF_PICKED, LID_OFF_MIN, LIST_MAX, RECENTS_MAX, SATURATION_MAX,
     SUNLIGHT_MAX, VOLUME_MAX,
 };
 pub use stamp::{

@@ -332,6 +332,20 @@ fn a_bag_leaves_kid_mode_and_what_it_hides() {
     assert_eq!(left, [0, 0]);
 }
 
+/// The games picked for the child on this card are not added to by a bag, unless the mode is off.
+#[test]
+fn a_bag_leaves_the_games_picked_for_the_child() {
+    for (kid_mode, list) in [(KidMode::OneShelf, "gba/Alpha\n"), (KidMode::Off, "gba/Alpha\ngba/Beta\n")] {
+        let (d, s) = card(&[("Collections/Kid Games.txt", b"gba/Alpha\n")]);
+        write_slot_state(d.path(), &SlotState { kid_mode, kid_shelf: "picked".into(), ..SlotState::default() }).unwrap();
+        let (status, seen) = call(&s, "POST /api/bag", &zip_of(&[MANIFEST, ("Collections/kid games.txt", b"gba/Beta\n")]));
+        assert_eq!(status, 200, "{seen}");
+        assert_eq!(apply(&s, &seen).0, 200);
+        assert_eq!(std::fs::read_to_string(d.path().join("Collections/Kid Games.txt")).unwrap(), list, "{kid_mode:?}");
+        assert_eq!(seen["collections_left"], u64::from(kid_mode != KidMode::Off));
+    }
+}
+
 /// Whether the mode is on is not known.
 #[test]
 fn a_bag_leaves_the_hidden_games_when_the_settings_do_not_read() {

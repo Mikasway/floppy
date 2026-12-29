@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use slot_store::{
     atomic_copy, atomic_write, known_slot_state, list_line, plain_file, read_slot_state,
-    import_collection, preview_collection_import, scan_platform, write_slot_state, CollectionImport, Core, FsWatch, GameStatuses, KidMode, Platform, PlayLog, Recent, SlotState,
+    import_collection, preview_collection_import, scan_platform, write_slot_state, CollectionImport, Core, FsWatch, GameStatuses, KidMode, Platform, PlayLog, Recent, SlotState, KID_GAMES,
     StateRing, RECENTS_MAX,
 };
 
@@ -580,6 +580,11 @@ fn plan<'a>(
     {
         go_on(stop)?;
         if let Some(name) = collection_name(&item.path) {
+            // The games picked for the child are the parent's to change, on this card.
+            if name.eq_ignore_ascii_case(KID_GAMES) && kid_mode_on(root) {
+                plan.changes.collections_left += 1;
+                continue;
+            }
             if archive.is_none() {
                 archive = Some(open(zip)?);
             }
