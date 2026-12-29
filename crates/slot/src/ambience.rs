@@ -46,14 +46,22 @@ impl App {
     }
 
     /// Every face slot drew has the old colours: once the player has chosen, slot starts again to
-    /// draw them in the new ones, as it does for the language and the pixel style.
+    /// draw them in the new ones, as it does for the language and the pixel style. It waits on the
+    /// shelf and in its menus for a write the card still owes, and never holds back the power nor
+    /// the sleep.
     pub(super) fn draw_in_new_colors(&mut self) {
+        let done = match self.phase {
+            Phase::QuickMenu { row } => row != QuickRow::MenuColors,
+            _ => matches!(self.phase, Phase::Shelf),
+        };
         if self.drawn_colors == self.state.menu_colors
-            || matches!(self.phase, Phase::QuickMenu { row: QuickRow::MenuColors })
+            || !done
+            || self.shutting_down()
+            || self.relaunching
+            || self.still_to_write()
         {
             return;
         }
-        self.drawn_colors = self.state.menu_colors;
         self.relaunch_for_faces();
     }
 

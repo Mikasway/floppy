@@ -46,6 +46,8 @@ pub struct Keys {
     saved: Option<SlotState>,
     before: Vec<(Millis, Level)>,
     save_at: Option<Millis>,
+    /// As `App::muted`: a start still silent, until a volume key.
+    quiet: bool,
 }
 
 fn levels(s: &SlotState) -> [Level; 2] {
@@ -61,12 +63,23 @@ impl Keys {
             saved,
             before: Vec::new(),
             save_at: None,
+            quiet: false,
         }
+    }
+
+    /// Goes on with a start that Silent Start keeps quiet, the card's levels left as they are.
+    pub fn quiet(self, quiet: bool) -> Keys {
+        Keys { quiet, ..self }
+    }
+
+    pub fn is_quiet(&self) -> bool {
+        self.quiet
     }
 
     /// What is heard, as `App::output_volume` says it.
     pub fn output(&self, headphones: bool) -> u8 {
         match self.levels[usize::from(headphones)] {
+            _ if self.quiet => 0,
             (_, true) => 0,
             (level, false) => level,
         }
@@ -97,6 +110,11 @@ impl Keys {
         let out = &mut self.levels[usize::from(headphones)];
         let mut moved = false;
         for action in actions {
+            if matches!(action, Action::VolumeUp | Action::VolumeDown | Action::MuteToggle)
+                && std::mem::take(&mut self.quiet)
+            {
+                out.1 = true;
+            }
             let level = match action {
                 Action::VolumeUp => out.0.saturating_add(VOLUME_STEP).min(VOLUME_MAX),
                 Action::VolumeDown => out.0.saturating_sub(VOLUME_STEP),
@@ -184,7 +202,10 @@ pub fn run(root: &Path) {
     drop(tx);
 
     let power = DevicePlatform::new(root.to_path_buf());
-    let mut keys = Keys::new(known_slot_state(root));
+    let saved = known_slot_state(root);
+    let run = crate::app::run_dir();
+    let quiet = crate::silent_start::begins_quiet(&run, saved.as_ref().is_some_and(|s| s.silent_start));
+    let mut keys = Keys::new(saved).quiet(quiet);
     let now = || began.elapsed().as_millis() as Millis;
     let mut headphones = false;
     let mut set = None;
@@ -203,6 +224,9 @@ pub fn run(root: &Path) {
             Ok(Msg::Stop) => break,
             Err(RecvTimeoutError::Disconnected) => break,
         };
+        if quiet && moved && !keys.is_quiet() {
+            crate::silent_start::heard(&run);
+        }
         let step = mixer_step(keys.output(headphones));
         if moved && set != Some(step) {
             set_mixer(step);

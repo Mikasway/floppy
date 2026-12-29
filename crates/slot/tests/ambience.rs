@@ -7,8 +7,9 @@ use std::sync::Mutex;
 use common::{boot, reach, through, tmp_root_with_carts};
 use slot::app::App;
 use slot::audio::{Click, Sfx, OUTPUT_HZ};
+use slot::port_volume::Keys;
 use slot::session::Session;
-use slot_input::{Action, Btn};
+use slot_input::{Action, Btn, RawEvent};
 use slot_store::{read_slot_state, write_slot_state, MenuColors, SlotState, SOUND_MAX};
 use slot_ui::{tone, QuickRow};
 
@@ -130,8 +131,8 @@ fn the_cartridge_sounds_have_a_volume_of_their_own() {
 #[test]
 fn the_buttons_click_only_when_asked_and_never_in_a_game() {
     let press = |s: &mut Session, btn| {
-        s.feed(vec![slot_input::RawEvent::Down(btn)], 0);
-        s.feed(vec![slot_input::RawEvent::Up(btn)], 10);
+        s.feed(vec![RawEvent::Down(btn)], 0);
+        s.feed(vec![RawEvent::Up(btn)], 10);
         heard(s)
     };
     let (_d, mut s) = session(SlotState::default());
@@ -185,6 +186,7 @@ fn a_silent_start_lasts_until_the_player_reaches_for_the_sound() {
 
     // Asked for in the middle of a session, it waits for the next time the console is on.
     std::fs::remove_file(run.path().join("slot-heard")).unwrap();
+    let d = tmp_root_with_carts(&["Emerald"]);
     write_slot_state(d.path(), &SlotState { silent_start: false, ..on }).unwrap();
     let mut a = App::boot(d.path());
     assert!(!a.muted() && !run.path().join("slot-heard").exists());
@@ -194,4 +196,43 @@ fn a_silent_start_lasts_until_the_player_reaches_for_the_sound() {
     a.update(2.0);
     assert!(!App::boot(d.path()).muted());
     std::env::remove_var("SLOT_RUN");
+}
+
+#[test]
+fn new_colours_never_hold_back_the_sleep_nor_the_power() {
+    let _alone = alone();
+    for stop in [Action::PowerOff, Action::PowerTap, Action::LidClose] {
+        let d = tmp_root_with_carts(&["Emerald"]);
+        let mut a = boot(d.path());
+        on_row(&mut a, QuickRow::MenuColors);
+        through(&mut a, Btn::Right);
+        a.apply(stop);
+        for _ in 0..30 {
+            a.update(1.0 / 60.0);
+        }
+        assert!(!a.relaunching(), "{stop:?} in {:?}", a.phase());
+    }
+    tone::set(MenuColors::Original);
+}
+
+#[test]
+fn a_silent_start_goes_on_in_a_pc_game_and_leaves_the_card_alone() {
+    let saved = SlotState { volume: 40, silent_start: true, ..SlotState::default() };
+    let keys = || Keys::new(Some(saved.clone())).quiet(true);
+    let press = |keys: &mut Keys, btns: &[Btn]| {
+        btns.iter().for_each(|b| { keys.feed(RawEvent::Down(*b), 0, false); });
+        btns.iter().for_each(|b| { keys.feed(RawEvent::Up(*b), 20, false); });
+    };
+    assert_eq!((keys().output(false), keys().output(true)), (0, 0));
+    let d = tmp_root_with_carts(&["Emerald"]);
+    write_slot_state(d.path(), &saved).unwrap();
+    keys().save(d.path());
+    assert!(!read_slot_state(d.path()).muted);
+
+    let mut k = keys();
+    press(&mut k, &[Btn::VolUp]);
+    assert!(!k.is_quiet() && k.output(false) > 40);
+    let mut k = keys();
+    press(&mut k, &[Btn::VolUp, Btn::VolDown]);
+    assert_eq!(k.output(false), 40, "the mute lifts it too");
 }

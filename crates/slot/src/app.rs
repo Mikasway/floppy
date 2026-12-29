@@ -12780,14 +12780,7 @@ impl App {
         };
         let run = run_dir();
         let (note, kind, to) = match cart.platform {
-            Platform::Port => {
-                // The volume keys answer in the game from the levels on the card: a start still
-                // quiet goes there as a mute, that they lift.
-                if self.quiet {
-                    *self.muted_mut() = true;
-                }
-                (crate::port_handoff::note(&rom, self.output_volume()), "port", "port.sh")
-            }
+            Platform::Port => (crate::port_handoff::note(&rom, self.output_volume()), "port", "port.sh"),
             _ => (format!("psp\n{}\n{shader}\n", rom.display()), "psp", "PPSSPP"),
         };
         if let Err(e) = crate::loading_mark::write_new(&run.join("slot-external"), &note) {
@@ -19749,7 +19742,7 @@ impl App {
 }
 
 /// Where slot and `launch_frontend.sh` leave each other notes, until the console goes off.
-fn run_dir() -> PathBuf {
+pub(crate) fn run_dir() -> PathBuf {
     std::env::var_os("SLOT_RUN").map_or_else(|| PathBuf::from("/run"), PathBuf::from)
 }
 
