@@ -13,7 +13,7 @@ use picture::{dress_with_pages, save_png, shoot};
 use raster::Raster;
 use slot::app::App;
 use slot_input::{Action, Btn};
-use slot_store::{write_slot_state, Language, MenuColors, SlotState};
+use slot_store::{write_slot_state, Appearance, Language, MenuColors, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
 
 use slot_ui::{tone, QuickRow};
@@ -26,14 +26,18 @@ fn the_page_in_every_colour() {
         for size in sizes {
             // Every colour once at the smallest size, one of them at the others.
             let colors = if size.0 == 640 { &MenuColors::ALL[..] } else { &MenuColors::ALL[1..2] };
-            for &menu_colors in colors {
+            let dark = colors.iter().map(|c| (*c, Appearance::Dark));
+            for (menu_colors, appearance) in dark.chain([(MenuColors::Ocean, Appearance::Light)]) {
                 let d = tmp_root_with_carts(&["Emerald"]);
                 let state = SlotState {
                     clock_set: true,
                     language: if lang == Lang::Fr { Language::French } else { Language::English },
                     language_picked: true,
                     menu_colors,
+                    appearance,
                     button_sounds: 4,
+                    // The card has no `Music/`: the row says so.
+                    shelf_music: 4,
                     ..SlotState::default()
                 };
                 write_slot_state(d.path(), &state).unwrap();
@@ -44,7 +48,7 @@ fn the_page_in_every_colour() {
                 let mut r = Raster::new();
                 dress_with_pages(&mut a, &mut r, size, pixel, &[&QuickRow::AMBIENCE]);
                 a.apply(Action::QuickMenu);
-                let style = if pixel { "pixel" } else { "normal" };
+                let style = if appearance == Appearance::Light { "pixel-light" } else { "pixel" };
                 let name = |page| format!("{style}-{lang:?}-{}x{}-{}-{page}", size.0, size.1, menu_colors.key());
                 for page in [QuickRow::General, QuickRow::Ambience] {
                     reach(&mut a, page, App::quick_menu, |a| through(a, Btn::Down));

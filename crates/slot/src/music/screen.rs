@@ -109,7 +109,7 @@ impl Music {
 
     fn play_or_pause(&mut self) {
         match &mut self.loaded {
-            Some(loaded) if loaded.playing => loaded.playing = false,
+            Some(loaded) if loaded.playing => (loaded.playing, loaded.held) = (false, true),
             _ => self.play(),
         }
     }

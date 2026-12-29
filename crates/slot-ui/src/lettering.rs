@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use fontdue::Font;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::icon::{check_gold, CHECK_INK};
 use crate::plate::UndoFace;
@@ -815,7 +816,12 @@ pub fn fit_verbatim(
     max_px: f32,
     min_px: f32,
 ) -> Layout {
-    fit_upper(&s.to_uppercase(), max_w, max_lines, &steps(max_px, min_px))
+    fit_upper(&name_upper(s), max_w, max_lines, &steps(max_px, min_px))
+}
+
+/// A name in capitals. One copied from a Mac has its accents apart, which no glyph draws.
+fn name_upper(s: &str) -> String {
+    s.nfc().collect::<String>().to_uppercase()
 }
 
 /// One line at exactly `size` in pixel mode, cut where it must: a value beside its label.
@@ -830,7 +836,7 @@ pub fn fit_verbatim_at(s: &str, max_w: f32, size: Size) -> Layout {
 
 /// One line from a list's name column, shortened at a letter boundary when needed.
 pub(crate) fn fit_ellipsized(s: &str, max_w: f32, size: Size) -> Layout {
-    let mut line = s.to_uppercase().split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut line = name_upper(s).split_whitespace().collect::<Vec<_>>().join(" ");
     if advance_px(size, &line) as f32 <= max_w {
         return pixel_layout(vec![line], size);
     }

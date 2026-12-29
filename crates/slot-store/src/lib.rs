@@ -52,6 +52,7 @@ mod port;
 mod protect;
 mod ring;
 mod scan;
+mod sheet_repair;
 mod shelf_order;
 mod shelf_view;
 mod shots;
@@ -124,6 +125,7 @@ pub use scan::{
     clean_label, initial, is_hidden, label_tags, listing, scan, scan_platform, settle, sort_key,
     Cart, StoreError,
 };
+pub use sheet_repair::{plan_repair, repair, LineRepair, RepairEnd, SheetRepair};
 pub use shelf_order::order;
 pub use shelf_view::{ShelfView, ShelfViews};
 pub use shots::{shot_stamp, ShotDir, ShotEntry, SCREENSHOTS_DIR};

@@ -78,6 +78,11 @@ impl Library {
         }
     }
 
+    /// The folder is read, and nothing says it changed since.
+    pub fn whole(&self) -> bool {
+        self.read && self.scan.is_none()
+    }
+
     pub fn scanning(&self) -> Option<Progress> {
         let (_, progress) = self.scan.as_ref()?;
         Some(progress.lock().unwrap_or_else(PoisonError::into_inner).clone())

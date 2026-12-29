@@ -434,7 +434,7 @@ impl Session {
             }
         }
         // Before the core: a game that starts finds the ring free of the music.
-        let (order, volume) = (self.app.music_order(), self.app.output_volume());
+        let (order, volume) = (self.app.music_order(), self.app.music_volume());
         if let Some(heard) = self.deck.sync(order, &self.sink.ring(), volume) {
             self.app.music_heard(heard);
         }
