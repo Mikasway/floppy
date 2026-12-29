@@ -161,7 +161,7 @@ struct BezelSync {
 
 #[derive(Default)]
 struct OverlaySync {
-    want: Option<(Console, Option<slot_store::OverlayEntry>)>,
+    want: Option<(Console, Option<slot_store::OverlayEntry>, u64)>,
     serial: u64,
     loader: Option<crate::overlay::OverlayLoader>,
     tile: Option<TexId>,
@@ -178,6 +178,7 @@ struct ShownOverlay {
     tile: Option<(TexId, u32, u32)>,
     top: Option<(TexId, u32, u32)>,
     bottom: Option<(TexId, u32, u32)>,
+    gamebit_frame: bool,
 }
 
 #[derive(Default)]
@@ -1504,7 +1505,7 @@ impl Frontend {
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);
         sync_game_bezel(self.session.app_mut(), compositor, &mut self.game_bezel);
-        compositor.set_game_bezel(self.session.app().shown_game_bezel());
+
         sync_overlay(
             self.session.app_mut(),
             compositor,
@@ -2421,25 +2422,34 @@ fn sync_game_bezel(app: &mut App, compositor: &mut Compositor, state: &mut Bezel
 fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlaySync, ds_top: bool) {
     let platform = app.playing_platform();
     let entry = app.resolved_overlay(platform);
-    let want = Some((platform, entry.clone()));
+    let want = Some((platform, entry.clone(), app.gamebit_theme_revision));
     if state.want != want {
         state.want = want;
         state.serial += 1;
         let dir = app
             .root()
             .map(|root| crate::overlay::folder(root, platform));
+        let gamebit_frame = app
+            .root()
+            .and_then(|root| crate::custom_theme::installed(root, platform));
+        if gamebit_frame.is_some() || state.shown.is_some_and(|shown| shown.gamebit_frame) {
+            state.shown = None;
+            state.ds = None;
+        }
         match (entry, dir) {
-            (Some(e), Some(dir)) => {
-                let path = |name: &Option<String>| name.as_ref().map(|n| dir.join(n));
+            (entry, Some(dir)) if entry.is_some() || gamebit_frame.is_some() => {
+                let path = |name: Option<&String>| name.map(|n| dir.join(n));
+                let entry = entry.as_ref();
                 state
                     .loader
                     .get_or_insert_with(crate::overlay::OverlayLoader::spawn)
                     .request(crate::overlay::OverlayRequest {
                         serial: state.serial,
-                        tile: path(&e.tile),
-                        both: path(&e.both),
-                        top: path(&e.top),
-                        bottom: path(&e.bottom),
+                        tile: path(entry.and_then(|e| e.tile.as_ref())),
+                        both: path(entry.and_then(|e| e.both.as_ref())),
+                        top: path(entry.and_then(|e| e.top.as_ref())),
+                        bottom: path(entry.and_then(|e| e.bottom.as_ref())),
+                        gamebit_frame,
                     });
             }
             _ => {
@@ -2482,10 +2492,20 @@ fn sync_overlay(app: &mut App, compositor: &mut Compositor, state: &mut OverlayS
                     *h,
                 )
             });
-            state.shown = Some(ShownOverlay { tile, top, bottom });
+            state.shown = Some(ShownOverlay {
+                tile,
+                top,
+                bottom,
+                gamebit_frame: done.gamebit_frame,
+            });
             state.ds = Some(done);
         }
     }
+    compositor.set_game_bezel(if state.shown.is_some_and(|s| s.gamebit_frame) {
+        None
+    } else {
+        app.shown_game_bezel()
+    });
     let ds_top = ds_top || !crate::overlay::two_screens(platform);
     compositor.set_overlay(state.shown.map(|s| slot_gfx::Overlay {
         full: if ds_top { s.top } else { s.bottom },
