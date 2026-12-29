@@ -10,7 +10,6 @@ pub const LEGEND_MARGIN: f32 = 14.0;
 /// The ink between two legends on one side: wider than a button and its own word stand apart.
 /// The normal style's words are wider, and leave less.
 const PIXEL_GAP: f32 = 16.0;
-const NORMAL_GAP: f32 = 10.0;
 
 /// The clear columns a face keeps beyond the ink of the end it is parked on.
 const CLEAR: f32 = HINT_EDGE as f32;

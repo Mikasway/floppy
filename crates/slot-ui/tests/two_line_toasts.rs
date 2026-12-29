@@ -40,7 +40,7 @@ fn two_lines_never_touch() {
             seen += 1;
             let clear = clear_rows(&face);
             if clear < CLEAR {
-                wrong.push(format!("{lang:?}, pixel {pixel}: {text:?}: {clear} rows"));
+                wrong.push(format!("{lang:?}: {text:?}: {clear} rows"));
             }
         }
     }

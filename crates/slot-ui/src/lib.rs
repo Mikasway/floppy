@@ -105,7 +105,6 @@ pub use protect_tag::{draw_protect_tag, protect_tag_face};
 pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
 pub use legend_row::{draw_legends, LEGEND_MARGIN};
-mod socket_label;
 mod core_name;
 pub use core_name::{core_name_face, CorePart};
 #[cfg(feature = "nds")]

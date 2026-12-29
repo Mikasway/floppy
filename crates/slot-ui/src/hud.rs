@@ -27,8 +27,6 @@ fn opaque([r, g, b, a]: [f32; 4]) -> [f32; 4] {
 const ALARM_BRIGHT: [f32; 4] = [0.82, 0.10, 0.10, 0.94];
 const REFUSED_BORDER: f32 = 6.0;
 const ALARM_DIM: [f32; 4] = [0.40, 0.03, 0.03, 0.94];
-/// Behind the words of a game that cannot start: dark enough to read them over any shelf.
-const NOTICE_BAND: [f32; 4] = [0.0, 0.0, 0.0, 0.86];
 
 pub const HUD_ICON_PX: f32 = 24.0;
 pub const HUD_INK: [u8; 3] = [0xf5, 0xf2, 0xef];
@@ -56,9 +54,6 @@ pub fn low_badge_at() -> (f32, f32) {
     (BADGE_MARGIN, ((PLATE_H - crate::LOW_BADGE_H) / 2.0).round())
 }
 
-const BAR_W: f32 = 320.0;
-const BAR_H: f32 = 6.0;
-const BAR_Y: f32 = (PLATE_H - BAR_H) / 2.0;
 pub(crate) const TRACK: [f32; 4] = [1.0, 1.0, 1.0, 0.18];
 pub(crate) const FILL: [f32; 4] = [
     HUD_INK[0] as f32 / 255.0,

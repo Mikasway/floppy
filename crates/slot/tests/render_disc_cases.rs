@@ -82,7 +82,6 @@ fn bench(platform: Platform, w: u32, view: ShelfView) -> Bench {
     let marked = vec![Recent { platform, stem: WITH.into() }];
     let mut state = SlotState {
         clock_set: true,
-        pixel_ui: true,
         language: Language::French,
         language_picked: true,
         favorites: marked.clone(),

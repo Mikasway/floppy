@@ -57,8 +57,6 @@ const NET_GLYPHS: [char; 5] = [
 struct Frame {
     w: u32,
     h: u32,
-    left: i32,
-    top: i32,
 }
 
 fn frame_at(px: f32, glyphs: &[char]) -> Option<Frame> {
@@ -74,44 +72,12 @@ fn frame_at(px: f32, glyphs: &[char]) -> Option<Frame> {
     Some(Frame {
         w: (right - left).max(1) as u32,
         h: (top - bottom).max(1) as u32,
-        left,
-        top,
     })
 }
 
 fn frame() -> Option<Frame> {
     static FRAME: OnceLock<Option<Frame>> = OnceLock::new();
     *FRAME.get_or_init(|| frame_at(NET_ICON_PX, &NET_GLYPHS))
-}
-
-fn glyph_face(ch: char, px: f32, glyphs: &[char], ink: [u8; 3]) -> UndoFace {
-    let (Some(font), Some(f)) = (symbols_font(), frame_at(px, glyphs)) else {
-        return UndoFace {
-            rgba: vec![0; 4],
-            w: 1,
-            h: 1,
-        };
-    };
-    let (m, cov) = font.rasterize(ch, px);
-    let x0 = m.xmin - f.left;
-    let y0 = f.top - (m.ymin + m.height as i32);
-    let mut rgba = vec![0u8; (f.w * f.h * 4) as usize];
-    for gy in 0..m.height {
-        for gx in 0..m.width {
-            let (dx, dy) = (x0 + gx as i32, y0 + gy as i32);
-            if dx < 0 || dy < 0 || dx >= f.w as i32 || dy >= f.h as i32 {
-                continue;
-            }
-            let at = ((dy as u32 * f.w + dx as u32) * 4) as usize;
-            rgba[at..at + 3].copy_from_slice(&ink);
-            rgba[at + 3] = cov[gy * m.width + gx];
-        }
-    }
-    UndoFace {
-        rgba,
-        w: f.w,
-        h: f.h,
-    }
 }
 
 pub fn net_bars_face(bars: u8, lit: bool) -> UndoFace {
@@ -150,7 +116,7 @@ pub fn net_lock_face(lit: bool) -> UndoFace {
     let (w, h) = pixel_box();
     let cov = crate::pixel_icon::coverage(crate::pixel_icon::LOCK, w, h);
     let rgba = cov.iter().flat_map(|a| [ink[0], ink[1], ink[2], *a]).collect();
-    return UndoFace { rgba, w, h };
+    UndoFace { rgba, w, h }
 }
 
 /// The list's icons in the pixel style: an even box, so they land on whole pixels.
@@ -184,7 +150,7 @@ fn pixel_bars(bars: u8, ink: [u8; 3]) -> UndoFace {
 
 fn icon_size() -> (f32, f32) {
     let (w, h) = pixel_box();
-    return (w as f32, h as f32);
+    (w as f32, h as f32)
 }
 
 pub fn bars_rect(canvas: Canvas, row_top: f32) -> [f32; 4] {

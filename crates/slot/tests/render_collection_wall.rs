@@ -140,7 +140,6 @@ fn check(lang: Lang, light: bool, width: u32) {
     favorites.push(fav(Platform::Gb, "Catrap"));
     let state = SlotState {
         clock_set: true,
-        pixel_ui: true,
         appearance: if light { Appearance::Light } else { Appearance::Dark },
         language: if fr { Language::French } else { Language::English },
         language_picked: true,

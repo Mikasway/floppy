@@ -297,7 +297,7 @@ pub fn badge_face(badge: Badge, px: f32, colour: [u8; 3]) -> CartFace {
     };
     let f = frame(font, px);
     let cov = pixel_icon::coverage(pixel_icon::badge(badge), f.w, f.h);
-    return haloed(&cov, f.w, f.h, colour);
+    haloed(&cov, f.w, f.h, colour)
 }
 
 struct Raster {
@@ -338,8 +338,6 @@ fn rasterise(icon: Icon, px: f32) -> Option<Raster> {
 struct Frame {
     w: u32,
     h: u32,
-    left: i32,
-    top: i32,
 }
 
 fn frame(font: &Font, px: f32) -> Frame {
@@ -357,8 +355,6 @@ fn frame(font: &Font, px: f32) -> Frame {
     Frame {
         w: even(w),
         h: even(h),
-        left,
-        top,
     }
 }
 

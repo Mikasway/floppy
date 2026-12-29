@@ -204,7 +204,6 @@ impl Canvas {
 pub const DS_STICKER_W: u32 = 600;
 pub const DS_STICKER_H: u32 = 368;
 
-const DS_MODEL: &str = "RG DS+";
 
 pub const DS_CREDITS: &str = "The exquisite skeuomorphic artwork made by Markus. \
 Emulation powered by DSperate, mGBA, gpSP and Gambatte. Type is Open Sans and Nerd \

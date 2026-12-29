@@ -527,9 +527,7 @@ const HELP_COLUMN_GAP: u32 = 40;
 const HELP_EDGE: u32 = 4;
 const ROW_KEYS: u32 = 12;
 const SPACE_W: u32 = 300;
-const KEY_R: f32 = 7.0;
 const CAP_PX: f32 = 24.0;
-const WORD_PX: f32 = 16.0;
 const ICON_PX: f32 = 28.0;
 const TILE: [u8; 4] = [0x12, 0x12, 0x14, 0xb8];
 const CHOSEN: [u8; 4] = [0xf0, 0xf0, 0xee, 0xff];
@@ -671,7 +669,7 @@ fn tile(w: u32, h: u32, fill: [u8; 4]) -> Vec<u8> {
             }
         }
     }
-    return rgba;
+    rgba
 }
 
 fn ink_over(px: &mut [u8], a: u8, ink: [u8; 3]) {

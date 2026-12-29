@@ -55,8 +55,6 @@ pub const PLUG_W: u32 = 92;
 pub const PLUG_H: u32 = 244;
 pub const ADAPTER_W: u32 = 290;
 pub const ADAPTER_H: u32 = 180;
-pub const STICKER_W: u32 = 660;
-pub const STICKER_H: u32 = 228;
 
 const GBA_CART_PNG: &[u8] = include_bytes!("../../../assets/gba_cart.png");
 const GB_CART_PNG: &[u8] = include_bytes!("../../../assets/gb_cart.png");

@@ -100,39 +100,3 @@ fn line(words: &str, room: f32, _px: f32, _min_px: f32, size: Size) -> text::Lay
         false => lettering::fit_ellipsized(words, room, Size::S2X2),
     }
 }
-
-/// The most of `line`'s letters that fit with three dots after them. Halves what is left at
-/// each try: a file name can be 255 letters long.
-fn cut(line: &str, fits: impl Fn(&str) -> bool) -> String {
-    let dotted = |end: usize| format!("{}...", line[..end].trim_end());
-    let ends: Vec<usize> = line.char_indices().map(|(at, _)| at).collect();
-    let fitting = ends.partition_point(|&end| fits(&dotted(end)));
-    dotted(ends[..fitting].last().copied().unwrap_or(0))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::Cell;
-
-    #[test]
-    fn a_long_name_is_cut_where_it_was_letter_by_letter_in_few_tries() {
-        let long = "AB \u{c9}D  E".repeat(33);
-        let long = &long[..long.char_indices().nth(255).unwrap().0];
-        for room in 0..300 {
-            let tries = Cell::new(0);
-            let fits = |s: &str| {
-                tries.set(tries.get() + 1);
-                s.chars().count() <= room
-            };
-            let mut slow = long.to_string();
-            while !slow.is_empty() && format!("{}...", slow.trim_end()).chars().count() > room {
-                slow.pop();
-            }
-            if slow.len() < long.len() {
-                assert_eq!(cut(long, fits), format!("{}...", slow.trim_end()), "{room}");
-                assert!(tries.get() <= 9, "{room}: {} tries", tries.get());
-            }
-        }
-    }
-}

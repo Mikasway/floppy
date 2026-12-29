@@ -11,7 +11,6 @@ const TITLE_PX: f32 = 40.0;
 const TITLE_H: u32 = 52;
 pub const HEADLINE_PX: f32 = 35.0;
 const HEADLINE_H: u32 = 46;
-const COUNT_PX: f32 = 26.0;
 const PIXEL_COUNT_PX: f32 = 20.0;
 const COUNT_H: u32 = 36;
 const TITLE_GAP: f32 = 30.0;

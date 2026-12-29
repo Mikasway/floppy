@@ -21,7 +21,6 @@ pub const DOT: f32 = 6.0;
 /// legends of a 640 screen. The normal style's words are wider, and leave less.
 pub const DOTS_MAX: usize = RING_MAX + Moment::ALL.len();
 const PIXEL_DOT_GAP: f32 = 4.0;
-const NORMAL_DOT_GAP: f32 = 3.0;
 /// Three to one against the plate, even over a white photo.
 const DOT_DIM: f32 = 0.45;
 

@@ -270,14 +270,11 @@ fn whole(v: f32) -> f32 {
 fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     const OPEN_H: f32 = 64.0;
     const INLINE_H: f32 = 100.0;
-    const MAX_SCALE: f32 = 1.15;
-    const LONGEST_NAME: f32 = 290.0;
     const DOT_STEP: f32 = 18.0;
     /// A dot of the pixel style: a square of four of the lettering's.
     const SQUARE: f32 = 8.0;
     let mid = whole((left + right) / 2.0);
     let rows = s.rows();
-    let widest = rows.iter().map(|r| slot_ui::heading_width(row_name(*r))).fold(LONGEST_NAME, f32::max);
     let name_scale = 1.0;
     let height = |r: &Row| {
         if row_choice(s, *r).is_some() {

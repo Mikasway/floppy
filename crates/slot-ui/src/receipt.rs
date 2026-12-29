@@ -94,10 +94,10 @@ fn fitted(text: &str, px: f32) -> Option<(f32, usize)> {
     let font = text::label_font()?;
     let fits = |px| text::line_width(font, text, px, 0.0) <= FIT_W;
     let (whole, native) = (text::whole_px(px), text::PIXEL_EM);
-    return match fits(whole) {
+    match fits(whole) {
         true => Some((whole, 1)),
         false => fits(native).then_some((native, (whole / native) as usize)),
-    };
+    }
 }
 
 /// The lines in full ink, each glyph on whole pixels: this is read, and typed into a browser.

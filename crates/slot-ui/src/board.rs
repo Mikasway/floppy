@@ -9,7 +9,6 @@ use crate::shelf::foot_y;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::ease;
 use crate::big_socket::{upscale, FACE_K};
-use crate::socket_label;
 use crate::text;
 
 pub const BOARD_W: u32 = CART_W;
@@ -206,26 +205,6 @@ fn ink_rows(face: &mut CartFace, top: u32, cov: Vec<u8>, ink: [u8; 3], strength:
     }
 }
 
-/// `cov`, a coverage `face.h` long and `face.w` across, inked up the face as a turned name.
-fn ink_turned(face: &mut CartFace, cov: Vec<u8>, ink: [u8; 3], strength: f32) {
-    for (i, a) in cov.into_iter().enumerate() {
-        let a = (a as f32 * strength).round() as u8;
-        if a == 0 {
-            continue;
-        }
-        let (along, across) = (i as u32 % face.h, i as u32 / face.h);
-        let at = (((face.h - 1 - along) * face.w + across) * 4) as usize;
-        let (a, d_a) = (a as f32 / 255.0, face.rgba[at + 3] as f32 / 255.0);
-        let out_a = a + d_a * (1.0 - a);
-        for (k, &c) in ink.iter().enumerate() {
-            let d_rgb = face.rgba[at + k] as f32 / 255.0;
-            let out_rgb = (c as f32 / 255.0 * a + d_rgb * d_a * (1.0 - a)) / out_a;
-            face.rgba[at + k] = (out_rgb * 255.0).round() as u8;
-        }
-        face.rgba[at + 3] = (out_a * 255.0).round() as u8;
-    }
-}
-
 fn over(dst: &mut CartFace, src: &CartFace, x: u32, y: u32) {
     for row in 0..src.h {
         for col in 0..src.w {
@@ -326,15 +305,8 @@ pub const CHIP_H: u32 = 41;
 pub const SHADOW_W: u32 = 66;
 pub const SHADOW_H: u32 = 12;
 
-const NAME_PX: f32 = 20.0;
 /// The biggest name on a core socket or chip, in its bitmap's pixels: a ceiling, a long name
 /// still shrinks to fit. On the seats' scales its capitals stay within 16 px on screen.
-const BIG_NAME_PX: f32 = 16.0;
-/// Across a Game Boy chip, the room its turned name has.
-const GB_BODY: f32 = 40.0;
-const NAME_MIN_PX: f32 = 8.0;
-const SOCKET_INK: [u8; 3] = [0xee, 0xf5, 0xe6];
-const CHIP_INK: [u8; 3] = [0xf2, 0xf2, 0xf2];
 
 fn lid_rest(canvas: Canvas) -> Placed {
     Placed {
@@ -740,12 +712,12 @@ pub fn chip_face_text(_name: &str) -> CartFace {
 }
 
 pub fn gb_socket_face(_core: Core) -> CartFace {
-    let face = CartFace {
+    
+    CartFace {
         rgba: vec![0; (GB_CHIP_W * GB_CHIP_H * 4) as usize],
         w: GB_CHIP_W,
         h: GB_CHIP_H,
-    };
-    face
+    }
 }
 
 pub fn gb_chip_face(_core: Option<Core>) -> CartFace {
@@ -770,15 +742,4 @@ pub fn chip_shadow_face() -> CartFace {
 /// `n` bitmap pixels on a face drawn `FACE_K` times its bitmap's size.
 fn big(n: u32) -> u32 {
     (n as f32 * FACE_K).round() as u32
-}
-
-/// The biggest name on a face drawn `FACE_K` times its bitmap's size.
-fn big_px() -> f32 {
-    (BIG_NAME_PX * FACE_K).round()
-}
-
-/// A Game Boy chip's name, along its length, across its body.
-fn gb_marking(name: &str) -> Vec<u8> {
-    let m = socket_label::fit(name, (GB_CHIP_H - 10) as f32, GB_BODY, NAME_PX, NAME_MIN_PX);
-    socket_label::coverage(GB_CHIP_H, GB_CHIP_W, &m)
 }

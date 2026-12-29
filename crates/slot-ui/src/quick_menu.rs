@@ -1912,17 +1912,10 @@ pub const QUICK_PITCH: f32 = 52.0;
 pub const QUICK_EDGE: f32 = 32.0;
 pub const QUICK_LABEL_X: f32 = 53.0;
 pub const QUICK_VALUE_GAP: f32 = 24.0;
-pub(crate) const VALUE_MIN_SCALE: f32 = 0.6;
 /// The least a row's name keeps beside a long value.
 const LABEL_MIN_W: f32 = 64.0;
 pub(crate) const POINTER_GAP: f32 = 17.0;
-const POINTER_SCALE: usize = 3;
-const POINTER: [&str; 11] = [
-    "X.....", "XX....", "XoX...", "XooX..", "XoooX.", "XooooX", "XoooX.", "XooX..", "XoX...",
-    "XX....", "X.....",
-];
 pub(crate) const POINTER_BLEED: u32 = 4;
-const GROUND_SCRIM: f32 = 0.65;
 const GAME_SCRIM: f32 = 0.8;
 pub(crate) const TYPE_DROP: f32 = 4.0;
 pub(crate) const LEGEND_Y: f32 = 427.0;

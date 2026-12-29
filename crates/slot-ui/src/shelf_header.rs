@@ -17,8 +17,6 @@ pub(crate) const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
 const HEADER_PAD: u32 = 33;
 /// The label font's capitals are 0.714 of its size: 31 px sets them 22 px tall (24 would push
 /// an accent off the top edge), 17 px 12 tall, as the pixel style's smallest.
-const NAME_PX: f32 = 31.0;
-const NAME_MIN_PX: f32 = 17.0;
 /// The pixel style's letters, the titles', largest first: capitals 20, 16, else 12 px tall.
 const PIXEL_NAME_SIZES: [Size; 3] = [Size::T3X2, Size::T2X2, Size::S2X2];
 /// The name's black shadow, down and right of it.
@@ -36,7 +34,6 @@ mod look {
     /// The normal style's gold; the pixel style's is the finished check's.
     pub const GOLD: [u8; 3] = [0xf0, 0xc8, 0x50];
     /// The gold's lowest rows, in shade.
-    pub const GOLD_SHADE: [u8; 3] = [0xb0, 0x7a, 0x20];
     pub const GOLD_SHADE_H: u32 = 4;
     pub const FILLET: [u8; 3] = [0x00, 0x00, 0x00];
     pub const GROUND: [u8; 3] = [0x1a, 0x1a, 0x1d];
@@ -85,7 +82,7 @@ fn name_layout(_font: &fontdue::Font, name: &str, room: f32) -> text::Layout {
     let [.., least] = PIXEL_NAME_SIZES;
     let size = PIXEL_NAME_SIZES.into_iter().find(|s| wide(*s, &upper) <= room).unwrap_or(least);
     let shown = cut_to(&upper, room, |line| wide(size, line));
-    return lettering::fit_verbatim_at(&shown, f32::INFINITY, size);
+    lettering::fit_verbatim_at(&shown, f32::INFINITY, size)
 }
 
 /// `line` as it is when it fits `room`, else as many of its letters as fit with an ellipsis.

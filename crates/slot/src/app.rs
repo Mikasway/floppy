@@ -178,9 +178,7 @@ const CORE_PICKER_RECEDE: f32 = 0.26;
 
 const SLOT_NAME_IN_MS: Millis = 200;
 const SLOT_NAME_HOLD_MS: Millis = 1400;
-const SLOT_NAME_OUT_MS: Millis = 400;
 /// The game's title comes in once the shelf's name is gone: the two share one line.
-const SHELF_TITLE_IN_MS: Millis = 200;
 const SLOT_NAME_ALPHA: f32 = 1.0;
 const CORE_PICKER_DIM: f32 = 0.25 / (1.0 - CORE_PICKER_RECEDE);
 const LINK_TEXT_Y: f32 = 44.0;
@@ -753,9 +751,6 @@ const UPDATE_BOB_PX: f32 = 7.0;
 const UPDATE_SWAY: f32 = 0.8 * std::f32::consts::PI / 180.0;
 const UPDATE_OVERSHOOT: f32 = 1.2;
 const UPDATE_CHECK_Y: f32 = 170.0;
-const UPDATE_PAIR_SCALE: f32 = 0.88;
-const UPDATE_PAIR_GAP: f32 = 24.0;
-const UPDATE_PAIR_SIDE: f32 = 0.78;
 /// Between two marks' boxes in the pixel style: each mark fills the middle of its own.
 const UPDATE_MARK_GAP: f32 = -96.0;
 
@@ -17935,7 +17930,7 @@ impl App {
                         true => 1.0,
                         false => back * 0.48,
                     };
-                    let (bob, sway) = match i == *chosen && !still {
+                    let (_bob, _sway) = match i == *chosen && !still {
                         true => (
                             (1.0 - phase.cos()) / 2.0 * UPDATE_BOB_PX,
                             phase.sin() * UPDATE_SWAY,
