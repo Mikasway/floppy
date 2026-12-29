@@ -305,9 +305,6 @@ pub const CHIP_H: u32 = 41;
 pub const SHADOW_W: u32 = 66;
 pub const SHADOW_H: u32 = 12;
 
-/// The biggest name on a core socket or chip, in its bitmap's pixels: a ceiling, a long name
-/// still shrinks to fit. On the seats' scales its capitals stay within 16 px on screen.
-
 fn lid_rest(canvas: Canvas) -> Placed {
     Placed {
         x: canvas.centred(144.0),
@@ -712,7 +709,7 @@ pub fn chip_face_text(_name: &str) -> CartFace {
 }
 
 pub fn gb_socket_face(_core: Core) -> CartFace {
-    
+
     CartFace {
         rgba: vec![0; (GB_CHIP_W * GB_CHIP_H * 4) as usize],
         w: GB_CHIP_W,

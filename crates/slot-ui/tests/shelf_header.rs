@@ -81,7 +81,7 @@ fn an_accent_runs_up_to_the_top_edge_the_capitals_kept_in_the_middle() {
 
     let f = shelf_header_face("Terminés", WIDE);
     let (top, bottom) = ink_rows(&f, 0);
-    assert!(top <= 1, "the accent is not at the top edge (pixel {pixel}): {top}");
+    assert!(top <= 1, "the accent is not at the top edge: {top}");
     assert_eq!(bottom, ink_rows(&shelf_header_face("Termines", WIDE), 0).1);
 
     drop(guard);
@@ -157,7 +157,7 @@ fn a_name_too_long_for_the_canvas_is_cut_with_an_ellipsis_never_wider_than_the_r
 
     for cw in [640.0, 720.0] {
         let f = shelf_header_face(long, cw);
-        assert!(f.w as f32 <= cw - 32.0, "{} wide on {cw} (pixel {pixel})", f.w);
+        assert!(f.w as f32 <= cw - 32.0, "{} wide on {cw}", f.w);
         let shown = shelf_header_name(long, cw);
         assert!(shown.ends_with('\u{2026}'), "cut without an ellipsis: {shown}");
     }

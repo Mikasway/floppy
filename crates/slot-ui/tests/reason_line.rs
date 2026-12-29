@@ -83,7 +83,7 @@ fn the_title_and_the_reason_hold_between_the_cart_and_the_bar() {
         let foot = foot_y(canvas, cart_box(Platform::Gb).1 as f32);
         for title in TITLES {
             for reason in REASONS {
-                let what = format!("{title} / {reason}, pixel {pixel}, {w}");
+                let what = format!("{title} / {reason}, {w}");
                 let at = stood(canvas, Some(title), reason, ink);
                 let [t, r] = at[..] else {
                     panic!("{what}: {} faces drawn", at.len());

@@ -51,7 +51,7 @@ fn the_save_line_sits_whole_under_the_cause_in_both_languages_and_styles() {
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
 
-        let at = format!("{lang:?}, pixel {pixel}");
+        let at = format!("{lang:?}");
         // Capitals with no accent, at the full size.
         let full = ink_bands(&toast_face_text(Toast::Collection, "OK"))[0].1;
         let safe = ink_bands(&toast_face_text(Toast::Collection, "Your save is safe"));

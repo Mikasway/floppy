@@ -64,11 +64,11 @@ fn every_menu_colour_is_readable_and_the_original_ones_change_nothing() {
         assert_eq!(grey_now.rgba, grey.rgba, "the rows not chosen stay grey");
         for ink in inks(&lit).into_iter().chain(inks(&pointer)) {
             let (c, black) = (contrast(ink, behind), contrast(ink, [0.0; 3]));
-            assert!(c >= 4.5, "{colors:?}, pixel {pixel}: {c} for {ink:?}");
-            assert!(black >= 7.0, "{colors:?}, pixel {pixel}: {black} on High Contrast's black");
+            assert!(c >= 4.5, "{colors:?}: {c} for {ink:?}");
+            assert!(black >= 7.0, "{colors:?}: {black} on High Contrast's black");
         }
         let dim = inks(&grey_now).into_iter().map(|i| contrast(i, behind)).fold(0.0, f32::max);
-        assert!(dim >= 4.5, "{colors:?}, pixel {pixel}: {dim} for the grey rows");
+        assert!(dim >= 4.5, "{colors:?}: {dim} for the grey rows");
         assert!(matches!(veil(&ground(false)), [_, _, _, 1.0]));
 
         readable::set(Readable { opaque: true, ..Readable::default() });

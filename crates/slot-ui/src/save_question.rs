@@ -93,9 +93,7 @@ pub(crate) fn line(s: &str, ink: [u8; 3]) -> UndoFace {
 /// How wide `s` is as a row says it.
 fn wide(s: &str) -> f32 {
     let upper = s.to_uppercase();
-    match text::label_font() {
-        _ => lettering::advance_px(PIXEL_VALUE, &upper) as f32,
-    }
+    lettering::advance_px(PIXEL_VALUE, &upper) as f32
 }
 
 pub(crate) fn cut(s: &str, room: f32) -> String {

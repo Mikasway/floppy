@@ -34,7 +34,7 @@ fn a_note_keeps_its_letters() {
         let small = note_face("gt7m", false, 500.0);
         assert!(
             small.rgba != note_face("GT7M", false, 500.0).rgba,
-            "in capitals, pixel {pixel}"
+            "in capitals"
         );
     });
 }
@@ -52,7 +52,7 @@ fn a_note_is_never_translated() {
         let same = note_face("Save", true, 500.0).rgba == note.rgba;
         let told = quick_value_face("Save", true).rgba == word.rgba;
         set_lang(Lang::En);
-        assert!(same, "translated, pixel {pixel}");
+        assert!(same, "translated");
         assert!(!told, "the test is blind: the menu's word did not change");
     });
 }
@@ -65,13 +65,13 @@ fn a_long_note_ends_on_three_dots_inside_its_room() {
                 let f = note_face(&note, false, room);
                 assert!(
                     f.w <= room as u32 + 2 * MENU_PAD,
-                    "{} px in {room}, pixel {pixel}",
+                    "{} px in {room}",
                     f.w
                 );
                 let (left, right) = ink(&f);
                 assert!(
                     right - left > room as u32 - 60,
-                    "cut too short, pixel {pixel}"
+                    "cut too short"
                 );
             }
         }
@@ -92,11 +92,11 @@ fn a_note_that_fits_is_whole_and_its_ink_tells_if_it_is_picked() {
         let whole = note_face("Coffre : 4512", false, 555.0);
         assert!(
             whole.rgba == note_face("Coffre : 4512", false, 2_000.0).rgba,
-            "pixel {pixel}"
+            "pixel lettering"
         );
         assert!(
             whole.rgba != note_face("Coffre : 4512", true, 555.0).rgba,
-            "pixel {pixel}"
+            "pixel lettering"
         );
     });
 }

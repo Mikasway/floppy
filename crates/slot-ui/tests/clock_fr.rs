@@ -38,7 +38,7 @@ fn the_date_reads_day_first_in_french_and_month_first_in_english() {
         }
         assert!(
             carets.windows(2).all(|p| p[0] < p[1]),
-            "{lang:?}, pixel {pixel}: the caret jumps about: {carets:?}"
+            "{lang:?}: the caret jumps about: {carets:?}"
         );
     }
 

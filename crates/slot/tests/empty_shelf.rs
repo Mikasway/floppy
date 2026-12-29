@@ -235,16 +235,16 @@ fn every_line_fits_at_its_own_size() {
                 // The menus' face has a pad on each side.
                 let pad = if i == 0 { 2 * slot_ui::MENU_PAD } else { 0 };
                 let got = slot_ui::empty_shelf_line(i, line).w - pad;
-                println!("{lang:?} pixel={pixel} {shown}: {got} px of {ROOM}, {want} at {px}");
+                println!("{lang:?} {shown}: {got} px of {ROOM}, {want} at {px}");
                 if got.abs_diff(want) > 2 || got > ROOM {
-                    wrong.push(format!("{lang:?} pixel={pixel} {shown}: {got} px, {want} at {px}"));
+                    wrong.push(format!("{lang:?} {shown}: {got} px, {want} at {px}"));
                 }
             }
             let face = slot_ui::empty_shelf_face(why.words(false));
             assert!(face.w <= ROOM + 4 * slot_ui::MENU_PAD, "{why:?}: {} px", face.w);
         }
         let toast = slot_ui::toast_face_text(Toast::Collection, &tr("Keep one shelf visible"));
-        println!("{lang:?} pixel={pixel} toast: {} px", toast.w);
+        println!("{lang:?} toast: {} px", toast.w);
         assert!(toast.w <= ROOM, "{} px of toast", toast.w);
     }
 

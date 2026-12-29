@@ -1,9 +1,4 @@
-use std::sync::{Mutex, PoisonError};
-
 use slot_ui::{sticker_lines, StickerFields};
-
-/// The style is one switch for the whole process: a test holds the lock while it draws.
-static STYLE: Mutex<()> = Mutex::new(());
 
 fn fields() -> StickerFields<'static> {
     StickerFields {
@@ -57,7 +52,7 @@ fn a_value_that_cannot_be_read_has_no_line() {
 
 #[test]
 fn an_unknown_console_is_called_floppy_and_has_no_model_number() {
-    let floppy = drawn(false, &StickerFields { model: "", ..fields() });
+    let floppy = slot_ui::pixel_sticker_face(&StickerFields { model: "", ..fields() }, 720);
     for model in ["", " ", "RG#SP", "TrimUI Brick", "Anbernic"] {
         let f = StickerFields { model, ..fields() };
         let lines = sticker_lines(&f);
@@ -65,7 +60,7 @@ fn an_unknown_console_is_called_floppy_and_has_no_model_number() {
         for made_up in ["ANBERNIC", "RG SP", "MODEL NO."] {
             assert!(!lines.join("\n").contains(made_up), "{model:?} says {made_up}");
         }
-        assert!(drawn(false, &f).rgba == floppy.rgba, "{model:?} did not draw FLOPPY");
+        assert!(slot_ui::pixel_sticker_face(&f, 720).rgba == floppy.rgba, "{model:?} did not draw FLOPPY");
     }
 }
 
@@ -82,7 +77,7 @@ fn only_the_rg34xx_sp_has_the_flp_34sp_number() {
 fn a_model_that_already_names_its_maker_does_not_say_it_twice() {
     let twice = StickerFields { model: "Anbernic RG34XX SP", ..fields() };
     assert_eq!(sticker_lines(&twice), sticker_lines(&fields()));
-    assert!(drawn(false, &twice).rgba == drawn(false, &fields()).rgba);
+    assert!(slot_ui::pixel_sticker_face(&twice, 720).rgba == slot_ui::pixel_sticker_face(&fields(), 720).rgba);
 }
 
 /// Attributions owed under the GPL and the other licences: all of them stay.

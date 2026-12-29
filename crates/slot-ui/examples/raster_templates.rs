@@ -218,4 +218,3 @@ fn write_png(path: &std::path::Path, rgba: &[u8], w: u32, h: u32) {
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header().unwrap().write_image_data(rgba).unwrap();
 }
-

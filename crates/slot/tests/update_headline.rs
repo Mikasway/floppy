@@ -162,14 +162,14 @@ fn every_update_title_shows_whole_with_a_margin() {
             let laid = text::fit(font, title, OUT_W as f32, 1, HEADLINE_PX, HEADLINE_PX).lines;
             let lost = *headline && laid != [tr(title).to_uppercase()];
             eprintln!(
-                "{lang:?} pixel={pixel} headline={headline} {title:?}: {} px",
+                "{lang:?} headline={headline} {title:?}: {} px",
                 face.w
             );
             for screen in [640u32, 720] {
                 let tight = face.w > screen - 2 * MARGIN;
                 if lost || tight {
                     bad.push(format!(
-                        "{lang:?} pixel={pixel} {screen}px {title:?}: face {} wide, lost={lost}, tight={tight}",
+                        "{lang:?} {screen}px {title:?}: face {} wide, lost={lost}, tight={tight}",
                         face.w
                     ));
                 }

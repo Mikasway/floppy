@@ -248,14 +248,6 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
         }
         let liner = slot_ui::liner::pixel_liner_face();
         let liner = compositor.create_texture(liner.w, liner.h, &liner.rgba);
-        let mut shape = vec![255u8; 64 * 64 * 4];
-        for y in 0..64 {
-            for x in 0..64 {
-                let (dx, dy) = (x as f32 - 31.5, y as f32 - 31.5);
-                shape[(y * 64 + x) * 4 + 3] =
-                    ((32.0 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0) * 255.0) as u8;
-            }
-        }
         let disc = {
                 // The chosen chip's ring: the chip's stairs, one step wider all round.
                 let ring = crate::studio_faces::CHIP + 2 * crate::studio_faces::CELL;
@@ -264,11 +256,7 @@ fn sync_studio(app: &mut App, compositor: &mut Compositor, st: &mut StudioSync) 
                 compositor.create_texture(ring, ring, &rgba)
             };
         app.set_studio_paper(liner, disc);
-        let gold = slot_ui::gold_ink([0xff; 3]);
-        for p in shape.chunks_exact_mut(4) {
-            p[..3].copy_from_slice(&gold);
-        }
-        app.set_studio_chosen_disc(compositor.create_texture(64, 64, &shape));
+
     }
     if app.studio().is_none() {
         st.last = None;

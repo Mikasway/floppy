@@ -77,7 +77,7 @@ fn every_page_label_is_shown_whole_inside_the_margins() {
                 }
             };
             if !whole || ink_w > room {
-                wrong.push(format!("{lang:?} pixel={pixel} {shown}: {ink_w} of {room}, whole={whole}"));
+                wrong.push(format!("{lang:?} {shown}: {ink_w} of {room}, whole={whole}"));
             }
         }
     }
@@ -103,7 +103,7 @@ fn every_footer_button_keeps_the_same_edge_margin() {
                 true => at.start,
                 false => face.w - HINT_EDGE - at.end,
             };
-            assert_eq!(margin, 2, "{lang:?} pixel={pixel}: legend {i} stands {margin} px off the edge");
+            assert_eq!(margin, 2, "{lang:?}: legend {i} stands {margin} px off the edge");
         }
     }
 
@@ -126,9 +126,9 @@ fn the_shelf_controls_are_lettered_at_one_size() {
             let line = at_30.lines.first().unwrap();
             let want = lettering::width(font, &at_30, line).ceil() as u32;
             let got = quick_label_face(row, true).w - 2 * MENU_PAD;
-            println!("{lang:?} pixel={pixel} {line}: {got} px");
+            println!("{lang:?} {line}: {got} px");
             if got.abs_diff(want) > 1 {
-                wrong.push(format!("{lang:?} pixel={pixel} {line}: {got} px wide, {want} at 30 px"));
+                wrong.push(format!("{lang:?} {line}: {got} px wide, {want} at 30 px"));
             }
         }
     }
@@ -159,7 +159,7 @@ fn leaving_visibility_cancels_nothing_in_either_language() {
             let said = &slot_ui::prompt_legends(ink, said, "OK")[0];
             let same = |f: &UndoFace| (f.w, &f.rgba) == (leave.w, &leave.rgba);
             if same(cancel) || !same(said) {
-                wrong.push(format!("{lang:?} pixel={pixel} light={light}: {} px", leave.w));
+                wrong.push(format!("{lang:?} light={light}: {} px", leave.w));
             }
         }
     }
@@ -223,7 +223,7 @@ fn the_moments_slot_keeps_are_titled_at_the_size_of_the_other_polaroids() {
             let same_size = layout.px == usual.px && layout.lettering == usual.lettering;
             if !whole || !same_size || w > slot_ui::TITLE_W as f32 {
                 wrong.push(format!(
-                    "{lang:?} pixel={pixel} {title:?}: {w} px, drawn {:?}, same size as {other:?}: {same_size}",
+                    "{lang:?} {title:?}: {w} px, drawn {:?}, same size as {other:?}: {same_size}",
                     layout.lines
                 ));
             }
@@ -247,7 +247,7 @@ fn the_moments_slot_keeps_are_titled_at_the_size_of_the_other_polaroids() {
                 let last = both.iter().rposition(|on| *on).unwrap_or(0);
                 if inked(&both) != inked(&name) + inked(&day) || first == 0 {
                     wrong.push(format!(
-                        "{lang:?} pixel={pixel} {title:?} over {date:?}: rows {first} to {last}, {} of {} + {}",
+                        "{lang:?} {title:?} over {date:?}: rows {first} to {last}, {} of {} + {}",
                         inked(&both), inked(&name), inked(&day)
                     ));
                 }
@@ -279,7 +279,7 @@ fn in_every_look(check: impl Fn(Lang, bool, Canvas) -> Vec<String>) {
 
         for w in [640.0, 720.0] {
             let found = check(lang, pixel, Canvas { w, h: 480.0 });
-            wrong.extend(found.into_iter().map(|e| format!("{lang:?} pixel={pixel} {w}: {e}")));
+            wrong.extend(found.into_iter().map(|e| format!("{lang:?} {w}: {e}")));
         }
     }
 

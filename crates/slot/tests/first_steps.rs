@@ -307,12 +307,12 @@ fn both_questions_are_drawn_inside_the_screen() {
             let faces = first_step_faces();
             // The legends stop before the slot in the middle of the bar.
             for f in faces.iter().flat_map(|f| &f[f.len() - 4..]) {
-                assert!(f.w <= 180, "{tag} pixel={pixel}: a legend of {} px", f.w);
+                assert!(f.w <= 180, "{tag}: a legend of {} px", f.w);
             }
             for f in faces.iter().flatten() {
                 let room = a.canvas().w - 2.0 * (slot_ui::FRAME_MARGIN + slot_ui::FRAME_SIDE);
                 let w = (f.w - 2 * slot_ui::MENU_PAD) as f32;
-                assert!(w <= room, "{tag} pixel={pixel}: {w} px of {room}");
+                assert!(w <= room, "{tag}: {w} px of {room}");
             }
             a.set_first_step_faces(faces.map(|f| f.into_iter().map(|f| up(&mut r, f)).collect()));
             let mut seen = Vec::new();

@@ -59,14 +59,6 @@ pub enum Item {
         y: f32,
         selected: bool,
     },
-    Dot {
-        x: f32,
-        y: f32,
-        size: f32,
-        alpha: f32,
-        /// The chosen row's own dot.
-        chosen: bool,
-    },
     Sheet,
 }
 

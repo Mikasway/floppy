@@ -62,9 +62,7 @@ pub fn chosen_heading_face(label: &str) -> UndoFace {
 /// How wide the words of a [`heading_face`] are.
 pub fn heading_width(label: &str) -> f32 {
     let shown = crate::i18n::tr(label).to_uppercase();
-    match text::label_font() {
-        _ => lettering::advance_px(lettering::size_for(MENU_PX), &shown) as f32,
-    }
+    lettering::advance_px(lettering::size_for(MENU_PX), &shown) as f32
 }
 
 fn heading_face_ink(label: &str, colour: [u8; 3]) -> UndoFace {

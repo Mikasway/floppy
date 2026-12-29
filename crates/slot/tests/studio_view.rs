@@ -324,16 +324,16 @@ fn open_rows_are_names_and_inline_rows_carry_a_value_and_dots() {
     let initial = view(&studio, 720.0).items;
     assert_eq!(
         texts(&initial),
-        ["Label Printer", "Shell Color", "Finish", "Solid", "Shape", "Automatic"]
+        ["Label Printer", "Label Color", "Shell Color", "Finish", "Solid", "Shape", "Automatic"]
     );
-    assert_eq!(initial.iter().filter(|item| matches!(item, Item::Dot { .. })).count(), 7);
+    assert_eq!(initial.iter().filter(|item| matches!(item, Item::Rect { w: 8.0, h: 8.0, .. })).count(), 7);
 
     to_row(&mut studio, Row::Finish);
     studio.press(Btn::Left);
     let reflective = view(&studio, 720.0).items;
     assert_eq!(
         texts(&reflective),
-        ["Label Printer", "Shell Color", "Finish", "Gloss", "Shape", "Automatic"]
+        ["Label Printer", "Label Color", "Shell Color", "Finish", "Gloss", "Shape", "Automatic"]
     );
 }
 
@@ -351,18 +351,18 @@ fn the_list_centers_beside_the_cart() {
                 assert_eq!(*x, mid);
                 top = top.min(*y);
             }
-            Item::Dot { y, size, .. } => low = low.max(y + size),
+            Item::Rect { y, w: 8.0, h: 8.0, .. } => low = low.max(y + 8.0),
             _ => {}
         }
     }
     assert!(((top + low) / 2.0 - 211.0).abs() <= 10.0, "{top} {low}");
     let mut rows: Vec<(f32, Vec<f32>)> = Vec::new();
     for item in &items {
-        if let Item::Dot { x, y, size, .. } = item {
+        if let Item::Rect { x, y, w: 8.0, h: 8.0, .. } = item {
             if rows.last().is_none_or(|(row_y, _)| row_y != y) {
                 rows.push((*y, Vec::new()));
             }
-            rows.last_mut().unwrap().1.push(x + size / 2.0);
+            rows.last_mut().unwrap().1.push(x + 4.0);
         }
     }
     assert_eq!(rows.iter().map(|(_, dots)| dots.len()).collect::<Vec<_>>(), [4, 3]);
@@ -377,7 +377,10 @@ fn the_picked_row_is_marked_by_bright_text_alone() {
     let mut s = Studio::new(cart(Platform::Gb), true);
     s.press(Btn::Down);
     let items = view(&s, 720.0).items;
-    assert!(!items.iter().any(|i| matches!(i, Item::Rect { .. })));
+    assert!(items.iter().filter_map(|i| match i {
+        Item::Rect { w, h, .. } => Some((*w, *h)),
+        _ => None,
+    }).all(|size| size == (8.0, 8.0)));
     let lit: Vec<&str> = items
         .iter()
         .filter_map(|i| match i {

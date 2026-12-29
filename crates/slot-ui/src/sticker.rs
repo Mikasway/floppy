@@ -55,8 +55,6 @@ pub const COPYRIGHT: &str = "\u{a9} 2026 BRANDON T. KOWALSKI";
 
 pub const HOME: &str = "MORE CREDITS: SEE README.";
 
-/// The console's name as the sticker prints it, without its maker. None when BaseOS gives no name,
-/// or one that is not an Anbernic's.
 const MODEL_GLYPHS: &str = include_str!("../assets/model_glyphs.txt");
 
 fn glyphs(name: &str) -> Option<(Vec<(f32, &'static str)>, f32)> {
@@ -76,6 +74,8 @@ fn glyphs(name: &str) -> Option<(Vec<(f32, &'static str)>, f32)> {
     (!glyphs.is_empty()).then_some((glyphs, x))
 }
 
+/// The console's name as the sticker prints it, without its maker. None when BaseOS gives no name,
+/// or one that is not an Anbernic's.
 pub(crate) fn model_name(model: &str) -> Option<String> {
     let first = model.split('/').next().unwrap_or_default().trim().to_uppercase();
     let name = first.strip_prefix("ANBERNIC ").unwrap_or(&first).trim();

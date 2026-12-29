@@ -8,8 +8,6 @@ use std::sync::{Mutex, PoisonError};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, CLOCK_IS_SET};
 use slot::app::{UpdateCart, UpdateScene};
-use slot::card_log::CardWrites;
-use slot::held_saves::{Job, Resume};
 use slot::studio::{LabelKind, Screen, Studio, Target};
 use slot::studio_view::{layout, view, Item, Style};
 use slot::update::{Kind, Release, UpdateEvent, UpdateJob, UpdateJobs};
@@ -88,9 +86,6 @@ fn the_studio_draws_every_word_and_dot_whole() {
                             }
                             Item::Chip { x, y, .. } if !whole(x) || !whole(y) => {
                                 bad.insert(format!("{at}: a chip at {x},{y}"));
-                            }
-                            Item::Dot { size, .. } => {
-                                bad.insert(format!("{at}: a dot {size} px of a bigger disc"));
                             }
                             _ => {}
                         }

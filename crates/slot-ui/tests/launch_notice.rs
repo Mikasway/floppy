@@ -154,7 +154,7 @@ fn every_line_stays_inside_the_band_in_both_languages() {
             LaunchNotice::card_full(patch),
             LaunchNotice::card_locked(patch),
         ]) {
-            let what = format!("{lang:?} pixel {pixel} {:?}", launch_notice_lines(&notice));
+            let what = format!("{lang:?} {:?}", launch_notice_lines(&notice));
             let width = launch_notice_ink_width(&notice);
             assert!(width <= NOTICE_W as f32 - 16.0, "{width} px: {what}");
             let face = launch_notice_face(&notice);
@@ -237,7 +237,7 @@ fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
         let rows: Vec<u32> = (0..face.h).filter(|row| lit(*row)).collect();
         let above = y + rows[0] as f32 - band_top;
         let below = band_top + ALARM_BAND_H - (y + *rows.last().unwrap() as f32 + 1.0);
-        assert!((above - below).abs() <= 1.0, "pixel {pixel}: {above} above, {below} below");
+        assert!((above - below).abs() <= 1.0, "{above} above, {below} below");
 
         assert!(x >= 0.0 && x + w <= canvas.w);
         assert!(y >= band_top && y + h <= band_top + ALARM_BAND_H, "out of its band");

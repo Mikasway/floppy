@@ -271,10 +271,10 @@ fn neighbouring_footer_legends_stay_well_apart() {
             };
             let case_ink = side_ink(&[&case], true, canvas)[0].0;
             let clearance = case_ink - (bay_x + bay_w);
-            assert!(clearance >= 3.0, "box footer, pixel={pixel} {lang:?} {w}: {clearance} px from the housing");
+            assert!(clearance >= 3.0, "box footer, {lang:?} {w}: {clearance} px from the housing");
             let mouth = canvas.centred(slot_ui::MOUTH_W);
             for (i, (right, row)) in rows.iter().enumerate() {
-                let at = format!("row {i}, pixel={pixel} {lang:?} {w}");
+                let at = format!("row {i}, {lang:?} {w}");
                 let inks = side_ink(row, *right, canvas);
                 let (first, last) = (inks[0].0, inks[inks.len() - 1].1);
                 let (edge, air) = match right {
@@ -348,14 +348,14 @@ fn footer_buttons_sit_on_the_centre_of_their_capitals() {
     let [set, _] = slot_ui::prompt_legends(footer_ink(true), "Régler", "Effacer");
     // RÉGLER keeps the baseline of RETOUR: the accent rises above, nothing drops below.
     let bottom = |f: &UndoFace, xs: std::ops::Range<u32>| ink_rows(f, xs).1;
-    assert_eq!(bottom(&set, halves(&set).1), bottom(&back, halves(&back).1), "pixel={pixel}: two baselines");
+    assert_eq!(bottom(&set, halves(&set).1), bottom(&back, halves(&back).1), "two baselines");
     // RETOUR and OUVRIR: capitals only, no accent, no descender.
     for face in [&back, &open] {
         let (button, word) = halves(face);
         let (button, word) = (ink_rows(face, button), ink_rows(face, word));
-        println!("pixel={pixel}: button rows {button:?}, capitals {word:?}");
+        println!("button rows {button:?}, capitals {word:?}");
         let off = (button.0 + button.1).abs_diff(word.0 + word.1);
-        assert!(off <= 1, "pixel={pixel}: button {button:?} and capitals {word:?} {off}/2 px apart");
+        assert!(off <= 1, "button {button:?} and capitals {word:?} {off}/2 px apart");
     }
 
 }

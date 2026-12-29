@@ -155,7 +155,7 @@ fn check(lang: Lang, light: bool, width: u32) {
     let mut r = Raster::new();
     dress(&mut a, &mut r, size, true);
     if light {
-        let faces = [slot_ui::slot_back_light_pixel(), slot_ui::slot_front_light_pixel()];
+        let faces = [slot_ui::slot_back_light(), slot_ui::slot_front_light()];
         let [back, front] = faces.map(|p| r.tex(slot_ui::SLOT_W, slot_ui::SLOT_H, p.to_vec()));
         a.set_slot_faces(back, front);
     }

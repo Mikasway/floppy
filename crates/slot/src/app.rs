@@ -746,9 +746,6 @@ const UPDATE_DROP_MS: Millis = 500;
 pub const AUTO_UPDATE_FIRST_MS: Millis = 20_000;
 pub const AUTO_UPDATE_EVERY_MS: Millis = 6 * 60 * 60 * 1000;
 pub const AUTO_UPDATE_RETRY_MS: Millis = 15 * 60 * 1000;
-const UPDATE_BOB_MS: f32 = 2800.0;
-const UPDATE_BOB_PX: f32 = 7.0;
-const UPDATE_SWAY: f32 = 0.8 * std::f32::consts::PI / 180.0;
 const UPDATE_OVERSHOOT: f32 = 1.2;
 const UPDATE_CHECK_Y: f32 = 170.0;
 /// Between two marks' boxes in the pixel style: each mark fills the middle of its own.
@@ -1136,8 +1133,6 @@ pub struct App {
     studio_from: [f32; 4],
     studio_liner: Option<TexId>,
     studio_disc: Option<TexId>,
-    /// The disc in the chosen row's ink.
-    studio_chosen_disc: Option<TexId>,
     studio_printer: Option<TexId>,
     studio_scene: Option<crate::studio::ApplyScene>,
     studio_writing: Option<f64>,
@@ -1395,7 +1390,6 @@ impl App {
             studio_from: [0.0; 4],
             studio_liner: None,
             studio_disc: None,
-            studio_chosen_disc: None,
             studio_printer: None,
             studio_scene: None,
             studio_writing: None,
@@ -14169,10 +14163,6 @@ impl App {
         self.studio_disc = Some(disc);
     }
 
-    pub fn set_studio_chosen_disc(&mut self, disc: TexId) {
-        self.studio_chosen_disc = Some(disc);
-    }
-
     pub fn set_studio_legend(
         &mut self,
         key: (crate::studio::Legend, bool, bool),
@@ -14345,19 +14335,6 @@ impl App {
                     y,
                     selected,
                 } => self.draw_studio_chip(*cell, *row, *x, *y, *selected, out),
-                Item::Dot { x, y, size, alpha, chosen } => {
-                    let own = self.studio_chosen_disc.filter(|_| *chosen);
-                    if let Some(disc) = own.or(self.studio_disc) {
-                        out.push(Draw::Tex {
-                            x: *x,
-                            y: *y,
-                            w: *size,
-                            h: *size,
-                            tex: disc,
-                            alpha: *alpha,
-                        });
-                    }
-                }
             }
             if !matches!(item, Item::Cart) {
                 shift_down(&mut out[start..], canvas.inset_y());
@@ -17864,8 +17841,6 @@ impl App {
                 let u = (t / UPDATE_DROP_MS as f32).min(1.0) - 1.0;
                 let k = UPDATE_OVERSHOOT;
                 let drop = 1.0 + (k + 1.0) * u * u * u + k * u * u;
-                let phase =
-                    (t - UPDATE_DROP_MS as f32).max(0.0) / UPDATE_BOB_MS * std::f32::consts::TAU;
                 let boxes: Vec<Placed> = match offers.len() {
                     1 => vec![rest],
                     n => {
@@ -17929,13 +17904,6 @@ impl App {
                     let alpha = match i == *chosen {
                         true => 1.0,
                         false => back * 0.48,
-                    };
-                    let (_bob, _sway) = match i == *chosen && !still {
-                        true => (
-                            (1.0 - phase.cos()) / 2.0 * UPDATE_BOB_PX,
-                            phase.sin() * UPDATE_SWAY,
-                        ),
-                        false => (0.0, 0.0),
                     };
                     {
                         self.draw_update_brand(scene, offer.kind, at, alpha * drop.clamp(0.0, 1.0), out);
