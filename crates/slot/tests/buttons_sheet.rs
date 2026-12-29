@@ -46,7 +46,8 @@ fn game(root: &Path, platform: Platform) -> App {
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let rom = root.join(format!("Games/{}/Jeu.{ext}", platform.dir_name()));
     std::fs::create_dir_all(rom.parent().unwrap()).unwrap();
-    std::fs::write(rom, vec![0u8; 0x200]).unwrap();
+    std::fs::write(&rom, vec![0u8; 0x200]).unwrap();
+    common::ready_dreamcast(root, &rom);
     std::fs::create_dir_all(root.join("BIOS")).unwrap();
     std::fs::write(root.join("BIOS/neogeo.zip"), b"zip").unwrap();
     let mut a = app_playing_in(root, "Jeu");

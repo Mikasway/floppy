@@ -51,8 +51,7 @@ pub fn playable(rom: &Path, system: &Path) -> io::Result<PathBuf> {
         }
     }
     std::fs::create_dir_all(system)?;
-    let to = system.join(rom.file_stem().unwrap_or_default()).as_os_str().to_owned();
-    let to = PathBuf::from([to, ".m3u".into()].concat());
+    let to = system.join(rom.with_extension("m3u").file_name().unwrap_or_default());
     std::fs::write(&to, list)?;
     Ok(to)
 }

@@ -292,7 +292,8 @@ fn game_file(root: &Path, platform: Platform, stem: &str) {
     let ext = if platform == Platform::Ps1 { "iso" } else { platform.extensions()[0] };
     let game = root.join(format!("Games/{}/{stem}.{ext}", platform.dir_name()));
     std::fs::create_dir_all(game.parent().unwrap()).unwrap();
-    std::fs::write(game, vec![0u8; 0x200]).unwrap();
+    std::fs::write(&game, vec![0u8; 0x200]).unwrap();
+    common::ready_dreamcast(root, &game);
     std::fs::create_dir_all(root.join("BIOS")).unwrap();
     std::fs::write(root.join("BIOS/neogeo.zip"), b"zip").unwrap();
 }
@@ -329,7 +330,7 @@ fn each_console_has_its_own_sheet() {
         }
         match platform {
             // L2 and R2 are the game's: SELECT + R2 locks the speed.
-            Platform::Ps1 => want.push(act(Action::FfToggle)),
+            Platform::Ps1 | Platform::Dc => want.push(act(Action::FfToggle)),
             _ if ds => {}
             _ => want.extend([act(Action::FfStart)]),
         }
@@ -345,7 +346,7 @@ fn each_console_has_its_own_sheet() {
         if !ds {
             want.extend([Action::ShaderPrev, Action::ShaderNext].map(act));
         }
-        if !ds && platform != Platform::Ps1 {
+        if !ds && !matches!(platform, Platform::Ps1 | Platform::Dc) {
             want.push(Does::LockFastForward);
         }
         want.extend([Action::QuickMenu, Action::Polaroids, Action::Eject].map(act));

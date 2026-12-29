@@ -117,11 +117,11 @@ fn add_game(root: &Path, platform: Platform) {
         Platform::Gba => common::gba_rom(),
         _ => vec![0; 0x8000],
     };
-    std::fs::write(dir.join(format!("Aaa.{ext}")), rom).unwrap();
+    let game = dir.join(format!("Aaa.{ext}"));
+    std::fs::write(&game, rom).unwrap();
+    common::ready_dreamcast(root, &game);
     std::fs::create_dir_all(root.join("BIOS")).unwrap();
     std::fs::write(root.join("BIOS/aes.zip"), b"x").unwrap();
-    std::fs::create_dir_all(root.join("BIOS/dc")).unwrap();
-    std::fs::write(root.join("BIOS/dc/boot.bin"), b"x").unwrap();
 }
 
 #[test]
