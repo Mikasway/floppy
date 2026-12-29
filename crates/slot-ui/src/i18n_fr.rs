@@ -420,7 +420,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Change Shelf Mode", "Changez le mode étagère"),
     ("in Settings", "dans les réglages"),
     ("This shelf is gone", "Cette étagère n'existe plus"),
-    ("A parent unlocks Kid Mode", "Un parent déverrouille le mode enfant"),
+    ("A parent unlocks Kid Mode", "Un parent débloque le mode enfant"),
     ("and picks another shelf", "et choisit une autre étagère"),
     ("Keep one shelf visible", "Gardez une étagère visible"),
     ("Unsupported file type", "Type de fichier non pris en charge"),
