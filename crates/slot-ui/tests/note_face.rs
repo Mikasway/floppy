@@ -20,17 +20,14 @@ fn ink(f: &UndoFace) -> (u32, u32) {
     )
 }
 
-fn in_both(check: impl Fn(bool)) {
+fn in_language(check: impl Fn()) {
     let _turn = turn();
-    let pixel = true;
-
-    check(pixel);
-
+    check();
 }
 
 #[test]
 fn a_note_keeps_its_letters() {
-    in_both(|pixel| {
+    in_language(|| {
         let small = note_face("gt7m", false, 500.0);
         assert!(
             small.rgba != note_face("GT7M", false, 500.0).rgba,
@@ -42,7 +39,7 @@ fn a_note_keeps_its_letters() {
 #[test]
 fn a_note_is_never_translated() {
     std::env::remove_var("SLOT_LANG");
-    in_both(|pixel| {
+    in_language(|| {
         set_lang(Lang::En);
         let (note, word) = (
             note_face("Save", true, 500.0),
@@ -59,7 +56,7 @@ fn a_note_is_never_translated() {
 
 #[test]
 fn a_long_note_ends_on_three_dots_inside_its_room() {
-    in_both(|pixel| {
+    in_language(|| {
         for note in ["W".repeat(80), "i".repeat(200), "a b ".repeat(16_000)] {
             for room in [300.0, 555.0, 635.0] {
                 let f = note_face(&note, false, room);
@@ -88,7 +85,7 @@ fn a_long_note_ends_on_three_dots_inside_its_room() {
 
 #[test]
 fn a_note_that_fits_is_whole_and_its_ink_tells_if_it_is_picked() {
-    in_both(|pixel| {
+    in_language(|| {
         let whole = note_face("Coffre : 4512", false, 555.0);
         assert!(
             whole.rgba == note_face("Coffre : 4512", false, 2_000.0).rgba,

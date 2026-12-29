@@ -150,7 +150,7 @@ fn every_update_title_shows_whole_with_a_margin() {
     let mut bad = Vec::new();
     for lang in [Lang::Fr, Lang::En] {
         set_lang(lang);
-        let pixel = true;
+        let _pixel = true;
         let font = text::label_font().expect("label font");
         for (title, headline) in &titles {
             let face = match headline {

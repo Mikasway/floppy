@@ -230,7 +230,7 @@ fn no_old_key_and_no_overlap_on_the_album_screens() {
     for lang in [slot_ui::i18n::Lang::Fr, slot_ui::i18n::Lang::En] {
         slot_ui::i18n::set_lang(lang);
         for w in [640, 720] {
-            measure(&format!("pixel {pixel} {lang:?} {w}"), Canvas::of((w, 480)));
+            measure(&format!("{lang:?} {w}"), Canvas::of((w, 480)));
         }
     }
 }

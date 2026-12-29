@@ -271,7 +271,6 @@ fn disc(cell: &mut [u8]) {
         cell[i * 4..i * 4 + 3].copy_from_slice(&whole[from..from + 3]);
         cell[i * 4 + 3] = 255 * on as u8;
     }
-    return;
 }
 
 fn solid(rgb: [u8; 3]) -> Vec<u8> {

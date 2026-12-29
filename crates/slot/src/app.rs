@@ -15016,22 +15016,6 @@ impl App {
             let period = slot_ui::liner::PIXEL_PERIOD as f32;
             let from = period - travel.rem_euclid(period).round();
             out.push(liner_part([t.x, 0.0, t.slip_w.round(), 24.0], from, liner));
-        } else if let Some(liner) = self.studio_liner {
-            let tile = 60.0 / 121.0;
-            out.push(Draw::Part {
-                x: t.x,
-                y: 0.0,
-                w: t.slip_w,
-                h: 24.0,
-                tex: liner,
-                alpha: 1.0,
-                uv: [
-                    0.0,
-                    1.0 - tile - (travel.rem_euclid(60.0) / 121.0),
-                    1.0,
-                    24.0 / 121.0,
-                ],
-            });
         }
         let (px, pw) = (t.printer_x, t.printer_w);
         out.push(Draw::Rect {

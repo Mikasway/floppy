@@ -11,12 +11,10 @@ use slot_ui::{menu_face, title_line_face, TITLE_LINE_H};
 
 static TYPE: Mutex<()> = Mutex::new(());
 
-fn pixel_mode<R>(on: bool, f: impl FnOnce() -> R) -> R {
+fn pixel_mode<R>(_on: bool, f: impl FnOnce() -> R) -> R {
     let _turn = TYPE.lock().unwrap_or_else(PoisonError::into_inner);
 
-    let r = f();
-
-    r
+    f()
 }
 
 const SIZES: [Size; 4] = [Size::T2X3, Size::T2X2, Size::S2X3, Size::S2X2];

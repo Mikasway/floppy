@@ -14,7 +14,7 @@ use slot_ui::{
 
 static MODE: Mutex<()> = Mutex::new(());
 
-fn mode(lang: Lang, pixel: bool) -> MutexGuard<'static, ()> {
+fn mode(lang: Lang) -> MutexGuard<'static, ()> {
     let guard = MODE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::remove_var("SLOT_LANG");
     set_lang(lang);
@@ -117,7 +117,7 @@ fn drawn(hud: &Hud, canvas: Canvas, now: u64) -> Vec<Draw> {
 #[test]
 fn every_message_is_read_in_the_frame() {
     for lang in LANGS {
-        let _mode = mode(lang, true);
+        let _mode = mode(lang);
         let mut hud = Hud::new();
         hud.set_toasts((0..Toast::all().len()).map(TexId::from_raw).collect());
         for canvas in CANVASES {
@@ -137,7 +137,7 @@ fn every_message_is_read_in_the_frame() {
 #[test]
 fn the_alarm_and_the_notice_are_in_the_frame() {
     for lang in LANGS {
-        let _mode = mode(lang, true);
+        let _mode = mode(lang);
         for canvas in CANVASES {
             for toast in Toast::all().into_iter().filter(|t| t.alarm()) {
                 for failing in [None, Some(("Pokemon - Version Emeraude (France).sav", "card full"))] {
@@ -203,7 +203,7 @@ fn cubes(kind: HudKind, value: u8, canvas: Canvas) -> (Vec<Box4>, Vec<Box4>) {
 
 #[test]
 fn every_gauge_is_the_same_frame_with_a_cube_a_step() {
-    let _mode = mode(Lang::Fr, true);
+    let _mode = mode(Lang::Fr);
     for canvas in CANVASES {
         let mut seen: Vec<Box4> = Vec::new();
         for (kind, max) in GAUGES {
@@ -244,7 +244,7 @@ fn every_gauge_is_the_same_frame_with_a_cube_a_step() {
 fn the_empty_shelf_and_an_unlock_are_in_the_frame() {
     let tex = TexId::from_raw(3);
     for lang in LANGS {
-        let _mode = mode(lang, true);
+        let _mode = mode(lang);
         for canvas in CANVASES {
             for words in EMPTY {
                 let what = format!("{} {lang:?} {}", words[0], canvas.w);
@@ -282,7 +282,7 @@ fn the_empty_shelf_and_an_unlock_are_in_the_frame() {
 #[test]
 fn the_label_caches_screen_is_in_the_frame() {
     for lang in LANGS {
-        let _mode = mode(lang, true);
+        let _mode = mode(lang);
         for canvas in CANVASES {
             let title = rebuild_title_face("Caching New Labels");
             let count = rebuild_count_face("12 / 340");
@@ -312,7 +312,7 @@ fn the_label_caches_screen_is_in_the_frame() {
 
 #[test]
 fn a_frame_fades_whole() {
-    let _mode = mode(Lang::Fr, true);
+    let _mode = mode(Lang::Fr);
     let mut hud = Hud::new();
     hud.show(HudKind::Volume, 50, false, 0);
     let out = drawn(&hud, NARROW, 1_400);

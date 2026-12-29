@@ -12,7 +12,7 @@ use slot_ui::{
     badge_face, bare_board_face, bezel_face, cart_shadow, chip_face, chip_face_text,
     chip_shadow_face, core_button_legends, date_time_text, default_game_bezel_face, delete_legends,
     footer_ink, game_bezel_face, gb_cart_shadow, icon_face, link_button_legends,
-    menu_detail_face, menu_face, padded, prompt_legends, quick_description_face,
+    menu_detail_face, menu_face, prompt_legends, quick_description_face,
     quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_name_pointer_face, quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
@@ -21,7 +21,7 @@ use slot_ui::{
     socket_face_text,  time_text, title_face, toast_face, update_cart_face,
     update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
-    UndoFace, ALERT_PX, HUD_ICON_PX, HUD_INK, LEGEND, TURN_PAD,
+    UndoFace, ALERT_PX, HUD_ICON_PX, HUD_INK, LEGEND,
 };
 
 use crate::app::{App, LinkRow, Phase, UpdateCart, UpdateScene};
@@ -2921,18 +2921,7 @@ fn sync_update(app: &mut App, compositor: &mut Compositor, state: &mut UpdateTex
                 face,
             }
         };
-        let slot = mark(update_cart_face());
-        let pixel_baseos = Some(mark(slot_ui::baseos_cart_face()));
-        let mut cart = |face: fn() -> CartFace, kind: crate::update::Kind| UpdateCart {
-            cart: up(padded(&face(), TURN_PAD)),
-            interior: up(slot_ui::cart_interior(&crate::app::cart_for(kind))),
-            face: up(face()),
-        };
-        let carts = [
-            slot,
-            pixel_baseos
-                .unwrap_or_else(|| cart(slot_ui::baseos_cart_face, crate::update::Kind::BaseOs)),
-        ];
+        let carts = [mark(update_cart_face()), mark(slot_ui::baseos_cart_face())];
         app.set_update_scene(UpdateScene {
             carts,
             chip: up(chip_face(None)),

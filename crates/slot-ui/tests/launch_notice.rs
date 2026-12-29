@@ -14,7 +14,7 @@ use slot_ui::{
 
 static MODE: Mutex<()> = Mutex::new(());
 
-fn mode(lang: Lang, pixel: bool) -> MutexGuard<'static, ()> {
+fn mode(lang: Lang) -> MutexGuard<'static, ()> {
     let guard = MODE.lock().unwrap_or_else(|e| e.into_inner());
     std::env::remove_var("SLOT_LANG");
     set_lang(lang);
@@ -139,8 +139,7 @@ fn the_notice_is_drawn_in_french_too() {
 #[test]
 fn every_line_stays_inside_the_band_in_both_languages() {
     for lang in [Lang::Fr, Lang::En] {
-        let pixel = true;
-        let _mode = mode(lang, pixel);
+        let _mode = mode(lang);
         let found = samples().into_iter().map(|b| LaunchNotice::of(&b).unwrap());
         let patch = "Une traduction au nom bien trop long pour tenir sur la ligne v1.02b (Rev A).bps";
         for notice in found.chain([
@@ -187,8 +186,7 @@ fn a_game_the_card_cannot_save_says_what_to_do() {
 
 #[test]
 fn a_long_name_is_cut_before_its_extension_and_the_words_stay_whole() {
-    let pixel = true;
-    let _mode = mode(Lang::Fr, pixel);
+    let _mode = mode(Lang::Fr);
     let long = "Final Fantasy VII - International Edition (France) (Disc 1) (Rev 1) (Track 02).bin";
     let [title, named, advice] = launch_notice_lines(&LaunchNotice::of(&[cue(long)]).unwrap());
     assert_eq!(title, "IL MANQUE UN FICHIER");
@@ -256,8 +254,7 @@ fn the_hud_shows_it_in_the_middle_of_both_screens_then_lets_go() {
 
 #[test]
 fn a_name_of_any_length_is_drawn_at_once() {
-    let pixel = true;
-    let _mode = mode(Lang::Fr, pixel);
+    let _mode = mode(Lang::Fr);
     let began = std::time::Instant::now();
     for huge in ["a ".repeat(100_000) + ".bin", "x.".to_string() + &"y".repeat(200_000), "\u{2003}".repeat(50_000)] {
         let notice = LaunchNotice::of(&[cue(&huge)]).unwrap();

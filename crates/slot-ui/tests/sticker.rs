@@ -209,7 +209,6 @@ fn the_pixel_label_is_shown_at_its_own_size_and_nothing_runs_out_of_it() {
                 model,
                 ..fields()
             };
-            let _guard = STYLE.lock().unwrap_or_else(PoisonError::into_inner);
 
             let face = slot_ui::pixel_sticker_face(&f, w);
 

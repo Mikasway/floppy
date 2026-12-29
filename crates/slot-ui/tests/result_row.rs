@@ -1,6 +1,6 @@
 //! The style is the process's: one test, in a file of its own.
 
-use slot_ui::{result_row_face, text, UndoFace, MENU_PAD};
+use slot_ui::{result_row_face, UndoFace, MENU_PAD};
 
 const LONG: &str =
     "Un titre de quatre-vingts lettres, bien trop long pour tenir sur une ligne, encore";

@@ -2,7 +2,7 @@
 //! One test: the pixel style is a setting of the whole process.
 
 use qrcode::{EcLevel, QrCode, Version};
-use slot_ui::{receipt_blank, receipt_face, text, ReceiptText, UndoFace};
+use slot_ui::{receipt_blank, receipt_face, ReceiptText, UndoFace};
 
 const MODULES: usize = 29;
 const QUIET: usize = 4;
