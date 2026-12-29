@@ -63,6 +63,12 @@ msgstr ""
 msgid "Button Sounds"
 msgstr ""
 
+msgid "Shelf Music"
+msgstr ""
+
+msgid "No Music"
+msgstr ""
+
 msgid "Silent Start"
 msgstr ""
 

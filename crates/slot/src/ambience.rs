@@ -16,6 +16,20 @@ impl App {
         self.state.button_sounds
     }
 
+    /// The volume of the music of the shelf, none until asked for.
+    pub fn shelf_music(&self) -> u8 {
+        self.state.shelf_music
+    }
+
+    /// Its row: the volume, or that the card has nothing to play.
+    pub(super) fn shelf_music_value(&self) -> QuickValue {
+        match self.shelf_music() {
+            0 => QuickValue::Off,
+            _ if self.music.shelf_has_none() => QuickValue::NoMusic,
+            n => QuickValue::level(n),
+        }
+    }
+
     pub(super) fn step_ambience(&mut self, row: QuickRow, right: bool) {
         let volume = |level: u8| match right {
             true => up(level, 1, SOUND_MAX),
@@ -32,6 +46,13 @@ impl App {
                 self.sfx = Some(Sfx::Eject);
             }
             QuickRow::ButtonSounds => self.state.button_sounds = volume(self.state.button_sounds),
+            // Nothing to hear: Left turns it off at once, no volume is counted down unseen.
+            QuickRow::ShelfMusic if self.shelf_music_value() == QuickValue::NoMusic => {
+                if !right {
+                    self.state.shelf_music = 0;
+                }
+            }
+            QuickRow::ShelfMusic => self.state.shelf_music = volume(self.state.shelf_music),
             QuickRow::SilentStart => {
                 self.state.silent_start = !self.state.silent_start;
                 // For the next time the console is turned on, not for this one.
