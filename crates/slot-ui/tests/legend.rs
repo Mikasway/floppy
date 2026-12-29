@@ -241,6 +241,7 @@ fn neighbouring_footer_legends_stay_well_apart() {
             let [leave, tick, untick, visibility, hide, show, shelf] =
                 slot_ui::picking_legend_faces(ink);
             let core = core_button_legends(ink);
+            let [_, case] = slot_ui::booklet_case_legends(false, true);
             // What each side of the slot says, left and right, on every screen with a second legend.
             let rows: Vec<(bool, Vec<&UndoFace>)> = vec![
                 (false, vec![&back]),
@@ -260,9 +261,18 @@ fn neighbouring_footer_legends_stay_well_apart() {
                 (true, vec![&show]),
                 (true, vec![&shelf]),
                 (true, vec![&core[1], &core[2]]),
+                (true, vec![&case]),
             ];
             for w in [640.0, 720.0] {
                 let canvas = Canvas { w, h: 480.0 };
+                let mut slot = Vec::new();
+                slot_ui::draw_slot_back(canvas, None, 1.0, &mut slot);
+                let Draw::Rect { x: bay_x, w: bay_w, .. } = slot[0] else {
+                    panic!("the slot housing is missing");
+                };
+                let case_ink = side_ink(&[&case], true, canvas)[0].0;
+                let clearance = case_ink - (bay_x + bay_w);
+                assert!(clearance >= 3.0, "box footer, pixel={pixel} {lang:?} {w}: {clearance} px from the housing");
                 let mouth = canvas.centred(slot_ui::MOUTH_W);
                 for (i, (right, row)) in rows.iter().enumerate() {
                     let at = format!("row {i}, pixel={pixel} {lang:?} {w}");
