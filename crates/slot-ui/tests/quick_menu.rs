@@ -98,6 +98,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Recents",
             "Game Titles",
             "Idle TV",
+            "Ambience",
             "Accessibility",
             "Kid Mode",
             "Kid Shelf"
@@ -301,7 +302,8 @@ fn the_rows_run_in_the_order_the_user_chose() {
             QuickRow::GameBox,
             QuickRow::GameDescription,
             QuickRow::ShelfDescription,
-            QuickRow::MysteryBox
+            QuickRow::MysteryBox,
+            QuickRow::Ambience
         ]
     );
     for page in [
@@ -311,6 +313,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
         &QuickRow::GAME[..],
         &QuickRow::GENERAL[..],
         &QuickRow::ACCESSIBILITY[..],
+        &QuickRow::AMBIENCE[..],
         &QuickRow::SYSTEM[..],
         &QuickRow::NETWORK[..],
         &QuickRow::ROMM[..],
@@ -441,6 +444,11 @@ fn the_values_read_as_the_menu_prints_them() {
             "Playing",
             "On Hold",
             "Finished",
+            "Original",
+            "Ocean",
+            "Forest",
+            "Ember",
+            "Plum"
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);

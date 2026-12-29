@@ -103,9 +103,29 @@ impl Session {
         if rate == 0 {
             return;
         }
-        let mut samples = sfx.render(rate);
+        let samples = sfx.render(rate);
+        self.mix_at(samples, self.app.cart_sounds());
+    }
+
+    /// A sound of slot's own over what plays, at its volume under the console's.
+    fn mix_at(&self, mut samples: Vec<i16>, level: u8) {
+        crate::audio::volume::apply(&mut samples, level.saturating_mul(100 / slot_store::SOUND_MAX));
         crate::audio::volume::apply(&mut samples, self.app.output_volume());
-        ring.mix(&samples);
+        self.sink.ring().mix(&samples);
+    }
+
+    /// The click of a button on the shelf and in the menus. In a game the buttons are the game's.
+    fn click(&self, action: Action) {
+        let (Action::GbaDown(btn), level) = (action, self.app.button_sounds()) else {
+            return;
+        };
+        let rate = self.sink.ring().sample_rate();
+        if level == 0 || rate == 0 || self.playing() {
+            return;
+        }
+        if let Some(click) = crate::audio::Click::of(btn) {
+            self.mix_at(click.render(rate), level);
+        }
     }
 
     fn play_print_cue(&mut self, cue: Cue) {
@@ -320,6 +340,7 @@ impl Session {
             _ => {}
         }
         let menu = self.overlaid();
+        self.click(action);
         self.bridge_link(|app| app.apply(action));
         if matches!(
             action,

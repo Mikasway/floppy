@@ -761,7 +761,7 @@ impl AchievementSheet<'_> {
                 y: 0.0,
                 w: self.canvas.w,
                 h: self.canvas.h,
-                colour: [0.0, 0.0, 0.0, readable::veil(GAME_SCRIM)],
+                colour: crate::tone::veil(GAME_SCRIM),
             }),
         }
         let count = self.lines.len();

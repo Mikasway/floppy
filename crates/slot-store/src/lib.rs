@@ -6,6 +6,7 @@ macro_rules! eprintln {
 }
 
 mod about;
+mod ambience;
 mod thumbs;
 mod visibility;
 pub use visibility::{Visibility, VISIBILITY_FILE};
@@ -63,6 +64,7 @@ pub use bindings::{
     Binding, CarouselAction, CarouselKeys, Controls, Device, GameButton, Modifier, Shortcut,
     ShortcutKeys, COLLECTION_ACTIONS, SHELF_ACTIONS,
 };
+pub use ambience::{MenuColors, SOUND_MAX};
 pub use about::{clean_about, find_about, read_about, ABOUT_DIR, ABOUT_MAX};
 pub use cheats::{
     cheat_path, enabled_codes, find_cheats, format_cheats, merge_cheats, option_cheat_list,

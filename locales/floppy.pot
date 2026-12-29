@@ -51,6 +51,33 @@ msgstr ""
 msgid "Reduced Motion"
 msgstr ""
 
+msgid "Ambience"
+msgstr ""
+
+msgid "Menu Colors"
+msgstr ""
+
+msgid "Cartridge Sounds"
+msgstr ""
+
+msgid "Button Sounds"
+msgstr ""
+
+msgid "Silent Start"
+msgstr ""
+
+msgid "Ocean"
+msgstr ""
+
+msgid "Forest"
+msgstr ""
+
+msgid "Ember"
+msgstr ""
+
+msgid "Plum"
+msgstr ""
+
 msgid "Cartridges"
 msgstr ""
 
