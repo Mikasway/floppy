@@ -14,7 +14,7 @@ use slot_store::{
     Arrivals, Blending, Cart, Core, GameStatuses, GbColors, KidMode, Platform, Recent, Scale, Shader,
     ShelfMode, ShelfSort, ShotDir, ShotEntry, SlotState, StateEntry, StateRing, Stretch, WallpaperPick,
     WallpaperTint, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, CONTRAST_MAX, DIM_MAX, FF_SPEEDS,
-    SATURATION_MAX, SUNLIGHT_MAX, VOLUME_MAX,
+    SATURATION_MAX, VOLUME_MAX,
 };
 use slot_ui::{
     board_from_shaped, draw_empty_slot, draw_footer, draw_ground, draw_sticker, ease,
@@ -884,7 +884,6 @@ pub struct App {
     /// The RetroAchievements account and the sign-in typed on the console.
     ra: crate::ra_signin::RaSignIn,
     palette_pending: Option<GbColors>,
-    sunlight_manual: Option<u8>,
     link_player: Option<u8>,
     join_target: Option<HostAp>,
     ble: Box<dyn Ble>,
@@ -1558,7 +1557,6 @@ impl App {
             ach: Default::default(),
             ra: Default::default(),
             palette_pending: None,
-            sunlight_manual: None,
             link_player: None,
             join_target: None,
             ble: crate::ble::ble(),
@@ -3538,8 +3536,6 @@ impl App {
             | QuickRow::ScFastForward
             | QuickRow::ScFastForwardToggle
             | QuickRow::ScRewind
-            | QuickRow::ScSunlightUp
-            | QuickRow::ScSunlightDown
             | QuickRow::ScReset
             | QuickRow::ScGuide
             | QuickRow::Controls
@@ -5692,7 +5688,6 @@ impl App {
             // On a home console it changes the shape of the picture.
             colour: platform.is_console()
                 || crate::core::colour_option(self.core, platform, true).is_some(),
-            sunlight: self.sunlight().is_some(),
             link_menu: self.link_active() || self.no_link().is_none(),
             shoulders: self.taken_buttons(),
         }
@@ -6602,35 +6597,6 @@ impl App {
 
     pub fn take_colour_correction(&mut self) -> Option<bool> {
         self.colour_pending.take()
-    }
-
-    pub fn sunlight(&self) -> Option<u8> {
-        if self.core != Core::Mgba
-            || self.seated_cart().is_none()
-            || self.playing_platform() != Platform::Gba
-        {
-            return None;
-        }
-        Some(
-            self.sunlight_manual
-                .unwrap_or_else(|| crate::core::sunlight_at(self.wall_secs())),
-        )
-    }
-
-    fn step_sunlight(&mut self, brighter: bool) {
-        if self.seated_cart().is_none() || self.playing_platform() != Platform::Gba {
-            return;
-        }
-        let Some(now) = self.sunlight() else {
-            self.hud.toast(Toast::NeedsMgba, self.now());
-            return;
-        };
-        let to = match brighter {
-            true => up(now, 1, SUNLIGHT_MAX),
-            false => now.saturating_sub(1),
-        };
-        self.sunlight_manual = Some(to);
-        self.hud.show(HudKind::Sunlight, to, false, self.now());
     }
 
     pub fn gb_colors(&self) -> GbColors {
@@ -8717,8 +8683,6 @@ impl App {
             | QuickRow::ScFastForward
             | QuickRow::ScFastForwardToggle
             | QuickRow::ScRewind
-            | QuickRow::ScSunlightUp
-            | QuickRow::ScSunlightDown
             | QuickRow::ScReset
             | QuickRow::ScGuide
             | QuickRow::Finished
@@ -9177,8 +9141,6 @@ impl App {
             | QuickRow::ScFastForward
             | QuickRow::ScFastForwardToggle
             | QuickRow::ScRewind
-            | QuickRow::ScSunlightUp
-            | QuickRow::ScSunlightDown
             | QuickRow::ScReset
             | QuickRow::ScGuide
             | QuickRow::Controls
@@ -9386,10 +9348,6 @@ impl App {
             self.hud.toast(said, self.now());
             return true;
         }
-        if let Action::SunlightUp | Action::SunlightDown = action {
-            self.step_sunlight(action == Action::SunlightUp);
-            return true;
-        }
         if let Action::BrightnessUp | Action::BrightnessDown = action {
             self.step_brightness(action == Action::BrightnessUp);
             let now = self.now();
@@ -9446,7 +9404,7 @@ impl App {
             HudKind::BlueLight => &mut self.state.blue_light,
             HudKind::Volume if self.headphones => &mut self.state.volume_hp,
             HudKind::Volume => &mut self.state.volume,
-            HudKind::Rewind | HudKind::Sunlight => return false,
+            HudKind::Rewind => return false,
         };
         let moved = *level != value;
         *level = value;
@@ -12868,7 +12826,6 @@ impl App {
         self.draw_held = None;
         self.refusal = None;
         self.refused_from = None;
-        self.sunlight_manual = None;
         self.session_start.drop_it();
         self.stop_romm();
         if let Some(mark) = self.loading.as_ref().filter(|_| self.outside_at.is_none()) {

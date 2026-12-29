@@ -1244,7 +1244,6 @@ fn the_screen_takes_only_volume_mute_and_brightness() {
     paper(&mut a);
     a.apply(Action::BlueLightUp);
     a.apply(Action::ShaderNext);
-    a.apply(Action::SunlightUp);
     press(&mut a, Btn::B);
     until(&mut a, |a| !a.server_open());
     a.flush_state();

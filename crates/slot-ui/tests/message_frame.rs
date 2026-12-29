@@ -176,11 +176,10 @@ fn the_alarm_and_the_notice_are_in_the_frame() {
     }
 }
 
-const GAUGES: [(HudKind, u8); 5] = [
+const GAUGES: [(HudKind, u8); 4] = [
     (HudKind::Volume, 100),
     (HudKind::Brightness, 15),
     (HudKind::BlueLight, 9),
-    (HudKind::Sunlight, 10),
     (HudKind::Rewind, 100),
 ];
 

@@ -156,12 +156,6 @@ msgstr ""
 msgid "FF Toggle"
 msgstr ""
 
-msgid "Sunlight Up"
-msgstr ""
-
-msgid "Sunlight Down"
-msgstr ""
-
 msgid "Reset Game"
 msgstr ""
 
@@ -2139,9 +2133,6 @@ msgid "Fast Forward Lock"
 msgstr ""
 
 msgid "Actual Size"
-msgstr ""
-
-msgid "Sunlight"
 msgstr ""
 
 msgid "Collection"

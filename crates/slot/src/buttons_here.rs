@@ -71,7 +71,6 @@ pub struct InGame {
     pub fast_forward: bool,
     pub palette: bool,
     pub colour: bool,
-    pub sunlight: bool,
     pub link_menu: bool,
     /// The shoulders that slot takes from the game.
     pub shoulders: Vec<Btn>,
@@ -104,7 +103,7 @@ pub enum Here {
 }
 
 /// What comes first on the sheet. An action that is not here goes last, never missing.
-const ORDER: [Action; 27] = [
+const ORDER: [Action; 25] = [
     Action::PreviousShelf,
     Action::NextShelf,
     Action::PreviousCollection,
@@ -128,8 +127,6 @@ const ORDER: [Action; 27] = [
     Action::PaletteNext,
     Action::ShaderPrev,
     Action::ShaderNext,
-    Action::SunlightDown,
-    Action::SunlightUp,
     Action::RepairCard,
     Action::Restart,
 ];
@@ -198,7 +195,6 @@ fn works(action: Action, here: &Here) -> bool {
             Action::FfStart | Action::FfToggle => g.fast_forward,
             Action::PaletteNext | Action::PalettePrev => g.palette,
             Action::ColourCorrectionToggle => g.colour,
-            Action::SunlightUp | Action::SunlightDown => g.sunlight,
             Action::GameMenu => g.link_menu,
             #[cfg(feature = "nds")]
             Action::ShaderNext | Action::ShaderPrev => g.platform != Platform::Nds,

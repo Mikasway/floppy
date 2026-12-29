@@ -22,7 +22,6 @@ pub enum Icon {
     Headphones,
     HeadphonesMuted,
     Camera,
-    Sunlight,
     Backspace,
     Return,
     Shift,
@@ -31,7 +30,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 19] = [
+    pub const ALL: [Icon; 18] = [
         Icon::Volume,
         Icon::VolumeZero,
         Icon::VolumeMuted,
@@ -45,7 +44,6 @@ impl Icon {
         Icon::Headphones,
         Icon::HeadphonesMuted,
         Icon::Camera,
-        Icon::Sunlight,
         Icon::Backspace,
         Icon::Return,
         Icon::Shift,
@@ -72,7 +70,6 @@ impl Icon {
             Icon::Headphones => '\u{f025}',
             Icon::HeadphonesMuted => '\u{f07ce}',
             Icon::Camera => '\u{f030}',
-            Icon::Sunlight => '\u{f0a72}',
             Icon::Backspace => '\u{f0b5c}',
             Icon::Return => '\u{f0311}',
             Icon::Shift => '\u{f0636}',

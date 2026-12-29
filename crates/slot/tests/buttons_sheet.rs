@@ -201,7 +201,6 @@ fn everything(keys: ShortcutKeys, platform: Platform) -> (Vec<Line>, Vec<Row>) {
         fast_forward: true,
         palette: true,
         colour: true,
-        sunlight: true,
         link_menu: true,
         shoulders: vec![Btn::L1, Btn::R1],
     });

@@ -268,17 +268,6 @@ fn reduced_motion_keeps_a_message_opaque_until_its_usual_deadline() {
 }
 
 #[test]
-fn the_sunlight_bar_has_its_own_icon_and_fills_to_ten() {
-    assert_eq!(HudKind::Sunlight.icon(0, false, false), Icon::Sunlight);
-    assert_ne!(Icon::Sunlight.glyph(), Icon::Brightness.glyph());
-    assert_eq!(fill(HudKind::Sunlight, 10), fill(HudKind::Brightness, 15));
-    assert_eq!(
-        fill(HudKind::Sunlight, 5) * 2.0,
-        fill(HudKind::Sunlight, 10)
-    );
-}
-
-#[test]
 fn without_movement_the_low_battery_badge_never_blinks() {
     let mut hud = Hud::new();
     hud.set_low_battery(true);
