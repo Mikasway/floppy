@@ -10,6 +10,7 @@ mod lanczos;
 pub use lanczos::cover_lanczos;
 mod bitmaps;
 mod booklet;
+mod save_summary;
 mod button_sheet;
 pub use button_sheet::{button_sheet_faces, sheet_rows, SheetRow, SHEET_PITCH, SHEET_TOP};
 pub use booklet::{

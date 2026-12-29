@@ -25,6 +25,8 @@ mod find;
 mod game_lists;
 mod game_status;
 pub mod gb;
+mod box_save;
+pub use box_save::{BoxSave, PartyMember};
 mod gb_palette;
 mod gba;
 mod booklet;
