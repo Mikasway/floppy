@@ -73,26 +73,25 @@ pub fn repeat_gap(fired: usize) -> Millis {
     REPEAT_MS[fired.min(REPEAT_MS.len() - 1)]
 }
 
-/// A cart's picture, and the shape it was drawn for: where it goes and what shows behind it follow
-/// it, not the cart. One that is no longer the cart's stays up until the next one lands.
+/// A cart's picture, and the mould it was drawn with: its label's file may be written again before
+/// anyone hears of it. One that is no longer the cart's stays up until the next one lands, and
+/// keeps the shell of its time: what shows behind it goes with it, not with the cart.
 #[derive(Copy, Clone)]
 struct Face {
     tex: TexId,
-    shape: Shape,
-    outdated: bool,
+    mould: Option<HomeMould>,
+    outdated: Option<OldShell>,
 }
 
 #[derive(Copy, Clone)]
-struct Shape {
+struct OldShell {
     shell: Option<GbShell>,
     clear: bool,
-    mould: Option<HomeMould>,
 }
 
-impl Shape {
-    fn of(cart: &Cart) -> Self {
-        let (shell, clear) = shelf_shape(cart);
-        Shape { shell, clear, mould: home_mould_of(cart) }
+impl Face {
+    fn new(tex: TexId, cart: &Cart) -> Self {
+        Face { tex, mould: home_mould_of(cart), outdated: None }
     }
 }
 
@@ -152,21 +151,20 @@ impl Shelf {
     }
 
     fn shell(&self, i: usize) -> Option<GbShell> {
-        self.worn(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
+        self.old_shell(i).map_or_else(|| self.carts.get(i).and_then(|c| shelf_shape(c).0), |s| s.shell)
     }
 
     fn clear(&self, i: usize) -> bool {
-        self.worn(i).map_or_else(|| self.carts.get(i).is_some_and(|c| shelf_shape(c).1), |s| s.clear)
+        self.old_shell(i).map_or_else(|| self.carts.get(i).is_some_and(|c| shelf_shape(c).1), |s| s.clear)
     }
 
     /// The mould a home console's cart is drawn with.
     pub(crate) fn mould(&self, i: usize) -> Option<HomeMould> {
-        self.worn(i).map_or_else(|| self.carts.get(i).and_then(home_mould_of), |s| s.mould)
+        self.faces.get(i).copied().flatten().map_or_else(|| self.carts.get(i).and_then(home_mould_of), |f| f.mould)
     }
 
-    /// The shape of the picture there.
-    fn worn(&self, i: usize) -> Option<Shape> {
-        self.faces.get(i).copied().flatten().map(|f| f.shape)
+    fn old_shell(&self, i: usize) -> Option<OldShell> {
+        self.faces.get(i).copied().flatten().and_then(|f| f.outdated)
     }
 
     pub fn restock(&mut self, carts: Vec<Cart>) -> Vec<TexId> {
@@ -341,7 +339,7 @@ impl Shelf {
     pub fn set_faces(&mut self, faces: Vec<TexId>) {
         let mut faces = faces.into_iter();
         for (face, cart) in self.faces.iter_mut().zip(&self.carts) {
-            *face = faces.next().map(|tex| Face { tex, shape: Shape::of(cart), outdated: false });
+            *face = faces.next().map(|tex| Face::new(tex, cart));
         }
     }
 
@@ -349,16 +347,18 @@ impl Shelf {
         self.faces.get(i).copied().flatten().map(|f| f.tex)
     }
 
-    /// The cart's picture is to be drawn again. The one there stays up until then.
+    /// The cart's picture is to be drawn again: before the cart changes. The one there stays up
+    /// until then.
     pub fn outdate_face(&mut self, i: usize) {
+        let old = OldShell { shell: self.shell(i), clear: self.clear(i) };
         if let Some(Some(face)) = self.faces.get_mut(i) {
-            face.outdated = true;
+            face.outdated = Some(old);
         }
     }
 
     /// No picture, or one that is no longer the cart's.
     pub fn wants_face(&self, i: usize) -> bool {
-        self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated)
+        self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated.is_some())
     }
 
     pub fn set_wrapped(&mut self, i: usize, tex: Option<TexId>) {
@@ -372,8 +372,8 @@ impl Shelf {
     }
 
     pub fn set_face(&mut self, i: usize, tex: TexId) -> Option<TexId> {
-        let shape = Shape::of(self.carts.get(i)?);
-        self.faces.get_mut(i)?.replace(Face { tex, shape, outdated: false }).map(|f| f.tex)
+        let face = Face::new(tex, self.carts.get(i)?);
+        self.faces.get_mut(i)?.replace(face).map(|f| f.tex)
     }
 
     pub fn set_interior(&mut self, i: usize, tex: TexId) -> Option<TexId> {
