@@ -3553,6 +3553,22 @@ impl App {
             | QuickRow::CollNext
             | QuickRow::PlayControls
             | QuickRow::Shortcuts
+            | QuickRow::GameControls
+            | QuickRow::LocalScope
+            | QuickRow::LocalRumble
+            | QuickRow::RestoreLocalControls
+            | QuickRow::LocalUp
+            | QuickRow::LocalDown
+            | QuickRow::LocalLeft
+            | QuickRow::LocalRight
+            | QuickRow::LocalA
+            | QuickRow::LocalB
+            | QuickRow::LocalSelect
+            | QuickRow::LocalStart
+            | QuickRow::LocalL
+            | QuickRow::LocalR
+            | QuickRow::LocalTurboA
+            | QuickRow::LocalTurboB
             | QuickRow::GameUp
             | QuickRow::GameDown
             | QuickRow::GameLeft
@@ -5596,8 +5612,9 @@ impl App {
     }
 
     fn bound_to_game(&self, b: Btn) -> bool {
+        let controls = self.playing_controls();
         GameButton::of(self.platform).iter().any(|g| {
-            self.controls
+            controls
                 .game(*g)
                 .is_some_and(|x| x.modifier.is_none() && crate::input::device_btn(x.button) == b)
         })
@@ -8810,6 +8827,22 @@ impl App {
             | QuickRow::CollPrev
             | QuickRow::CollNext
             | QuickRow::PlayControls
+            | QuickRow::GameControls
+            | QuickRow::LocalScope
+            | QuickRow::LocalRumble
+            | QuickRow::RestoreLocalControls
+            | QuickRow::LocalUp
+            | QuickRow::LocalDown
+            | QuickRow::LocalLeft
+            | QuickRow::LocalRight
+            | QuickRow::LocalA
+            | QuickRow::LocalB
+            | QuickRow::LocalSelect
+            | QuickRow::LocalStart
+            | QuickRow::LocalL
+            | QuickRow::LocalR
+            | QuickRow::LocalTurboA
+            | QuickRow::LocalTurboB
             | QuickRow::GameUp
             | QuickRow::GameDown
             | QuickRow::GameLeft
@@ -8851,6 +8884,9 @@ impl App {
     }
 
     fn change_setting(&mut self, row: QuickRow, right: bool) {
+        if matches!(row, QuickRow::LocalScope | QuickRow::LocalRumble) && self.open_local_controls(row) {
+            return;
+        }
         if matches!(row, QuickRow::RaHardcore | QuickRow::GameHardcore) {
             self.state.ra_hardcore = !self.state.ra_hardcore;
             if self.state.ra_hardcore {
@@ -9282,6 +9318,22 @@ impl App {
             | QuickRow::CollNext
             | QuickRow::PlayControls
             | QuickRow::Shortcuts
+            | QuickRow::GameControls
+            | QuickRow::LocalScope
+            | QuickRow::LocalRumble
+            | QuickRow::RestoreLocalControls
+            | QuickRow::LocalUp
+            | QuickRow::LocalDown
+            | QuickRow::LocalLeft
+            | QuickRow::LocalRight
+            | QuickRow::LocalA
+            | QuickRow::LocalB
+            | QuickRow::LocalSelect
+            | QuickRow::LocalStart
+            | QuickRow::LocalL
+            | QuickRow::LocalR
+            | QuickRow::LocalTurboA
+            | QuickRow::LocalTurboB
             | QuickRow::GameUp
             | QuickRow::GameDown
             | QuickRow::GameLeft

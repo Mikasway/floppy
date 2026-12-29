@@ -67,7 +67,7 @@ impl App {
             QuickRow::LocalScope => self.local_controls_console = !self.local_controls_console,
             QuickRow::LocalRumble => {
                 let on = self.control_options(self.local_controls_console).1;
-                self.edit_local_controls(|options| options.rumble = Some(!on));
+                self.edit_local_controls(|options| options.set_rumble(!on));
             }
             QuickRow::RestoreLocalControls => self.reset_local_controls(),
             _ => {}

@@ -1,51 +1,57 @@
 use std::{collections::BTreeMap, io, path::Path};
 
-use serde::{Deserialize, Serialize};
 use slot_store::{Binding, Controls, GameButton, Platform};
 
 pub(crate) const FILE: &str = "Config/game_controls.json";
 const MAX_FILE: u64 = 1024 * 1024;
 
-#[derive(Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Options {
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    buttons: BTreeMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rumble: Option<bool>,
-}
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(crate) struct Options(BTreeMap<String, String>);
 
 impl Options {
     fn valid(&self) -> bool {
-        self.buttons.iter().all(|(key, value)| {
-            GameButton::ALL
-                .into_iter()
-                .any(|button| button.key() == key)
-                && Binding::parse(value).is_some()
+        self.0.iter().all(|(key, value)| {
+            if key == "rumble" {
+                matches!(value.as_str(), "on" | "off")
+            } else {
+                GameButton::ALL
+                    .into_iter()
+                    .any(|button| button.key() == key)
+                    && Binding::parse(value).is_some_and(|binding| {
+                        binding.is_none_or(|b| {
+                            matches!(b.modifier, None | Some(slot_store::Modifier::Menu))
+                        })
+                    })
+            }
         })
     }
 
     pub fn bind(&mut self, button: GameButton, binding: Option<Binding>) {
-        self.buttons
-            .insert(button.key().into(), Binding::key(binding));
+        self.0.insert(button.key().into(), Binding::key(binding));
+    }
+
+    pub fn set_rumble(&mut self, on: bool) {
+        self.0
+            .insert("rumble".into(), if on { "on" } else { "off" }.into());
     }
 
     fn apply(&self, controls: &mut Controls, rumble: &mut bool) {
         for button in GameButton::ALL {
             if let Some(binding) = self
-                .buttons
+                .0
                 .get(button.key())
                 .and_then(|value| Binding::parse(value))
             {
                 controls.set_game(button, binding);
             }
         }
-        if let Some(on) = self.rumble {
-            *rumble = on;
+        if let Some(on) = self.0.get("rumble") {
+            *rumble = on == "on";
         }
     }
 }
 
+type Settings = BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>;
 #[derive(Clone, Default)]
 pub(crate) struct GameControls(BTreeMap<String, BTreeMap<String, Options>>);
 
@@ -57,7 +63,20 @@ impl GameControls {
     pub fn reload(root: &Path) -> Option<Self> {
         match slot_store::plain_file::read(&root.join(FILE), MAX_FILE) {
             Ok(bytes) => {
-                let settings: Self = Self(serde_json::from_slice(&bytes).ok()?);
+                let raw: Settings = serde_json::from_slice(&bytes).ok()?;
+                let settings = Self(
+                    raw.into_iter()
+                        .map(|(platform, games)| {
+                            (
+                                platform,
+                                games
+                                    .into_iter()
+                                    .map(|(stem, options)| (stem, Options(options)))
+                                    .collect(),
+                            )
+                        })
+                        .collect(),
+                );
                 settings
                     .0
                     .values()
@@ -110,9 +129,26 @@ impl GameControls {
             games.insert(stem.into(), settings);
         }
         next.0.retain(|_, games| !games.is_empty());
+        let path = root.join(FILE);
+        let raw: BTreeMap<_, BTreeMap<_, _>> = next
+            .0
+            .iter()
+            .map(|(platform, games)| {
+                (
+                    platform,
+                    games
+                        .iter()
+                        .map(|(stem, options)| (stem, &options.0))
+                        .collect(),
+                )
+            })
+            .collect();
+        if path.is_file() {
+            slot_store::atomic_copy(&path, &path.with_extension("before.json"))?;
+        }
         slot_store::atomic_write(
             &root.join(FILE),
-            &serde_json::to_vec_pretty(&next.0).map_err(io::Error::other)?,
+            &serde_json::to_vec_pretty(&raw).map_err(io::Error::other)?,
         )?;
         *self = next;
         Ok(())

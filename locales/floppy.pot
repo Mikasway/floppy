@@ -2410,3 +2410,13 @@ msgstr ""
 
 msgid "Too heavy for this game"
 msgstr ""
+
+
+msgid "Game controls"
+msgstr ""
+
+msgid "Console defaults"
+msgstr ""
+
+msgid "Restore controls"
+msgstr ""
