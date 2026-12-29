@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 29 décembre 2026**
 
-✅ **31 faits**, dans la prochaine version · 🔨 **22 en cours** · 📝 **24 à venir**
+✅ **31 faits**, dans la prochaine version · 🔨 **22 en cours** · 📝 **22 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -491,14 +491,14 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 🔨 **Tes thèmes et tes cadres.** Déposer tes couleurs et tes cadres depuis la page web.<br>*Déjà là :* un thème et un cadre par console, envoyés depuis la page avec un aperçu. *Reste :* un essai sur la console.
 - 🔨 **Choisir l’ambiance.** Couleurs, bruits de cartouche et musique d’étagère, chacun avec son volume.<br>*Déjà là :* quatre ambiances de couleurs, le volume des bruits et le démarrage silencieux. *Reste :* la musique d’étagère.
 - 🔨 **Un écran de veille « télé ».** Au repos, l’étagère devient une petite télé muette, sans vider la batterie.<br>*Déjà là :* la petite télé, éteinte par défaut dans les réglages. *Reste :* mesurer la batterie sur console.
-- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé, et l’essai des formats sur la console.
+- 🔨 **Écouter ta musique.** Un lecteur de musique en cassettes pixel : les morceaux de ta carte, même capot fermé.<br>*Déjà là :* une étagère « Musique » : une cassette par album, la liste des pistes, et un écran de lecture où la cassette tourne et les barres suivent le son (avance, recul, volume, aléatoire, répétition) ; les fichiers .wav, .mp3, .flac, .ogg et .m4a jouent. *Reste :* la musique capot fermé.
 - 📝 **Un aperçu avant de jouer.** Une courte vidéo ou quelques images dans la fiche du jeu.
 - 📝 **Floppy dans d’autres langues.** En plus du français et de l’anglais, selon les demandes.
 
 </details>
 
 <details>
-<summary><b>Jouer à plusieurs</b> · ✅ 1 · 📝 7</summary>
+<summary><b>Jouer à plusieurs</b> · ✅ 1 · 📝 6</summary>
 
 - ✅ **Des parties liées protégées.** La sauvegarde de chaque joueur est copiée et vérifiée. Si le lien se coupe, Floppy le dit.
 - 📝 **Plusieurs manettes.** Brancher des manettes et choisir qui est le joueur 1. La NES d’abord.
@@ -507,12 +507,11 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 📝 **Jouer avec un ordinateur.** Une partie GBA entre Floppy et RetroArch, sur le même Wi-Fi.
 - 📝 **Relier deux consoles par câble.** En USB-C, si le modèle le permet. Le Wi-Fi reste possible.
 - 📝 **Inviter des amis en ligne.** Des salons privés et des codes amis. Se montrer en ligne reste facultatif.
-- 📝 **Jouer en GBA avec un téléphone Android.** Le téléphone rejoint la partie ou l’accueille, à deux puis à trois.
 
 </details>
 
 <details open>
-<summary><b>La console et ses accessoires</b> · ✅ 2 · 🔨 2 · 📝 9</summary>
+<summary><b>La console et ses accessoires</b> · ✅ 2 · 🔨 2 · 📝 8</summary>
 
 - ✅ **Un rapport pour demander de l’aide.** Il se télécharge depuis la page web, sans mot de passe ni nom de compte.
 - ✅ **Un mode enfant plus précis.** Le parent coche les jeux autorisés un par un, et les réglages sont protégés.
@@ -526,7 +525,6 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 📝 **Le mode télé à la prise.** Au branchement, le texte grossit et le son passe sur la télé. Au débranchement, tout revient.
 - 📝 **Guide et carte sur le second écran.** Sur une console à deux écrans : le guide, la carte du jeu et un marque-page.
 - 📝 **Essayer les versions de test.** Pour les curieux, avec un retour possible à la version stable.
-- 📝 **Floppy sur Android.** D’abord une application pour tes sauvegardes et tes jeux.
 
 </details>
 <!-- roadmap:end -->
