@@ -104,7 +104,7 @@ fn a_model_that_already_names_its_maker_does_not_say_it_twice() {
 fn every_credit_is_kept() {
     let all = sticker_lines(&fields()).join(" ");
     for owed in [
-        "FLOPPY BY MIKASWAY & CLAUDE",
+        "FLOPPY BY MIKASWAY, AI-ASSISTED",
         "BUILT ON SLOT BY BRANDON T. KOWALSKI",
         "SLOT \u{a9} 2026 BRANDON T. KOWALSKI",
         "MARKUS",

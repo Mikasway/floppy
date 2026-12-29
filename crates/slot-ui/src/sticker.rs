@@ -50,7 +50,7 @@ pub struct StickerFields<'a> {
 }
 
 /// Who makes Floppy, and what they bring to it: ahead of everyone it builds on.
-pub const MAKERS: [&str; 2] = ["FLOPPY BY MIKASWAY & CLAUDE", "PIXEL ART, CONSOLES, MENUS"];
+pub const MAKERS: [&str; 2] = ["FLOPPY BY MIKASWAY, AI-ASSISTED", "PIXEL ART, CONSOLES, MENUS"];
 
 /// The work Floppy builds on. The Game Boy carts, their bezels and the first wallpaper are still
 /// Markus's, from slot.

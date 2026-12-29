@@ -358,7 +358,8 @@ l'interface doit être ajoutée à la main dans `floppy.pot` et `fr.po`.
 
 ## Sources et crédits
 
-Floppy réunit le travail de beaucoup de monde :
+Floppy est créé par **[Mikasway](https://github.com/Mikasway)**, avec l’assistance de l’IA : le pixel art, les
+nouvelles consoles, les menus et la synchronisation. Il s’appuie aussi sur le travail de beaucoup de monde :
 
 - **[slot.](https://github.com/slot-cfw/slot)** (Brandon Kowalski, slot-cfw) : merci pour l'input
   de départ, l'art de [Markus](https://github.com/MarkusMaribu) et **BaseOS**, le système sur lequel
