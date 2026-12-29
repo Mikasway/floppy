@@ -14,7 +14,7 @@ use crate::power_menu::MENU_PAD;
 use crate::quick_menu::{DIM_INK, SCROLL_W};
 use crate::readable;
 use crate::result_row::{chosen_faces, line_tops, list_row_face};
-use crate::shelf::{box_size, Shelf, HEART_INK, HEART_SCALE};
+use crate::shelf::{box_size, Shelf, HEART_INK};
 
 pub const LIST_ROWS: usize = 7;
 /// From the header to the slot, on 480 lines.
@@ -91,7 +91,7 @@ pub fn chosen_row_faces(title: &str, place: &str, canvas: Canvas, scroll: bool) 
 
 /// The heart and the check of a row, smaller than on a cartridge.
 pub fn list_mark_faces() -> [UndoFace; 2] {
-    [heart_face(HEART_SCALE, HEART_INK), check_face(2)].map(|f| UndoFace { rgba: f.rgba, w: f.w, h: f.h })
+    [heart_face(2, HEART_INK), check_face(2)].map(|f| UndoFace { rgba: f.rgba, w: f.w, h: f.h })
 }
 
 /// Where the cartridge goes: whole, as large as its column lets it, what shows of it in the middle.

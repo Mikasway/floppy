@@ -57,13 +57,6 @@ const CASE_SHADOW: (u32, u32) = (CASE_W / 2 + CASE_BLUR, CASE_H / 2 + CASE_BLUR)
 const INSIDE_W: u32 = BACK_AT.0 + LID_W;
 const INSIDE_H: u32 = CASE_SHADOW_AT.1 + CASE_SHADOW.1;
 
-/// `CASE_WELL` as shares of the case.
-pub(crate) fn label_share() -> (f32, f32, f32, f32) {
-    let (x, y, w, h) = CASE_WELL;
-    let (cw, ch) = (CASE_W as f32, CASE_H as f32);
-    (x as f32 / cw, y as f32 / ch, w as f32 / cw, h as f32 / ch)
-}
-
 fn sheet(w: u32, h: u32) -> CartFace {
     CartFace {
         rgba: vec![0; (w * h * 4) as usize],
