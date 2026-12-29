@@ -1194,6 +1194,24 @@ msgstr ""
 msgid "Game filter"
 msgstr ""
 
+msgid "Picture profile"
+msgstr ""
+
+msgid "Game profile"
+msgstr ""
+
+msgid "Handheld"
+msgstr ""
+
+msgid "Living room"
+msgstr ""
+
+msgid "Vivid"
+msgstr ""
+
+msgid "Evening"
+msgstr ""
+
 msgid "Game framing"
 msgstr ""
 

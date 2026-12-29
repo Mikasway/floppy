@@ -1194,6 +1194,24 @@ msgstr "Écran de ce jeu"
 msgid "Game filter"
 msgstr "Filtre du jeu"
 
+msgid "Picture profile"
+msgstr "Profil d'image"
+
+msgid "Game profile"
+msgstr "Profil du jeu"
+
+msgid "Handheld"
+msgstr "Portable"
+
+msgid "Living room"
+msgstr "Salon"
+
+msgid "Vivid"
+msgstr "Vif"
+
+msgid "Evening"
+msgstr "Soir"
+
 msgid "Game framing"
 msgstr "Cadrage du jeu"
 
