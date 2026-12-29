@@ -1032,6 +1032,8 @@ pub struct App {
     save_churns: u8,
     held_saves: Arc<HeldSaves>,
     held_states: Arc<crate::held_states::HeldStates>,
+    /// The files the alarm named since it came on, already in the card log.
+    alarm_files: Vec<String>,
     /// Since when the alarm says that a save is missing.
     missing_since: Option<Millis>,
     retry_saves_at: Millis,
@@ -1695,6 +1697,7 @@ impl App {
             save_churns: 0,
             held_saves,
             held_states: Arc::default(),
+            alarm_files: Vec::new(),
             missing_since: None,
             retry_saves_at: 0,
             read_again_at: 0,
@@ -6265,6 +6268,25 @@ impl App {
         }
     }
 
+    /// Each file the alarm names, once until the alarm goes: the screen says its game only.
+    fn log_alarm_file(&mut self, alarm: bool) {
+        if !alarm {
+            return self.alarm_files.clear();
+        }
+        let Some((file, _)) = self.failing_save().filter(|(file, _)| !file.is_empty()) else {
+            return;
+        };
+        if self.alarm_files.contains(&file) {
+            return;
+        }
+        if let Some((power, log)) = self.power.as_ref().and_then(|p| Some((p, p.card_log()?))) {
+            if let Err(e) = crate::card_log::append(&log, &crate::card_log::named(power.now(), &file)) {
+                eprintln!("slot: card log: {e}");
+            }
+        }
+        self.alarm_files.push(file);
+    }
+
     fn log_card(&self, alarm: bool) {
         let Some(power) = &self.power else {
             return;
@@ -10108,6 +10130,7 @@ impl App {
             );
             self.log_card(failing);
         }
+        self.log_alarm_file(failing);
         self.hud.set_alarm(failing, self.now());
         self.hud.set_alarm_file(self.failing_save().is_some());
         // A repair starts the console again: not the thing to ask for with a save only in memory.
@@ -11577,15 +11600,17 @@ impl App {
     fn draw_menu_footer(&self, out: &mut Vec<Draw>) {
         // An open keyboard has the strip, with its own legends.
         if let Some((kb, _)) = &self.keyboard {
-            if let (Phase::Playing { cart }, Some(tex), false) = (&self.phase, &self.keyboard_tex, kb.help()) {
+            if let (Phase::Playing { cart }, Some(tex)) = (&self.phase, &self.keyboard_tex) {
+                if kb.help() {
+                    return self.draw_help_bar(out);
+                }
                 self.draw_seated_mouth(cart, out);
                 slot_ui::draw_keyboard_legends(self.canvas(), tex, out);
             }
             return;
         }
-        // The help of a booklet has the whole screen, as the keyboard's.
         if self.booklet.as_ref().is_some_and(|(b, ..)| b.help()) {
-            return;
+            return self.draw_help_bar(out);
         }
         let carousel = matches!(self.phase, Phase::QuickMenu { .. } | Phase::About);
         let dy = if carousel {
@@ -11691,6 +11716,15 @@ impl App {
         match self.seated_cart() {
             Some(cart) => self.draw_seated_mouth(&cart.stem, out),
             None => draw_empty_slot(self.canvas(), self.slot_faces, out),
+        }
+    }
+
+    /// The bar under a page of help, and the way out of it.
+    fn draw_help_bar(&self, out: &mut Vec<Draw>) {
+        self.draw_prompt_bar(out);
+        if let Some(faces) = &self.quick_menu_faces {
+            let [back, ..] = if self.light() { faces.legend_light } else { faces.legend };
+            self.draw_side_legend(back, false, self.legend_y(), out);
         }
     }
 
@@ -17138,7 +17172,7 @@ impl App {
         if let (Some((kb, _)), Some(tex)) = (&self.keyboard, &self.keyboard_tex) {
             slot_ui::draw_keyboard(self.canvas(), self.menu_ground(), tex, kb, out);
             if kb.help() {
-                return;
+                return self.draw_help_bar(out);
             }
             draw_empty_slot(self.canvas(), self.slot_faces, out);
             slot_ui::draw_keyboard_legends(self.canvas(), tex, out);

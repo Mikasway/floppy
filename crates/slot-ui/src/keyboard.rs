@@ -2,8 +2,7 @@ use slot_input::Btn;
 
 use crate::bitmaps::ButtonLegend;
 use crate::draw::{Canvas, Draw, TexId};
-use crate::album_legend::album_legend_face;
-use crate::guide::{draw_help_screen, help_rows_face, GUIDE_HELP_HINT};
+use crate::guide::{draw_help_screen, help_rows_face};
 use crate::hud::footer_ink;
 use crate::icon::{icon_coverage, Icon};
 use crate::plate::{blit, title_face, UndoFace};
@@ -468,7 +467,6 @@ pub struct KeyboardFaces {
     pub caps: Vec<Vec<[UndoFace; 2]>>,
     pub help: UndoFace,
     pub help_title: UndoFace,
-    pub help_back: UndoFace,
     pub legends: [UndoFace; 2],
 }
 
@@ -480,7 +478,6 @@ pub struct KeyboardTex {
     pub caps: Vec<Vec<[KeyTex; 2]>>,
     pub help: KeyTex,
     pub help_title: KeyTex,
-    pub help_back: KeyTex,
     pub legends: [KeyTex; 2],
 }
 
@@ -499,7 +496,6 @@ impl KeyboardFaces {
                 .collect(),
             help: tex(&self.help),
             help_title: tex(&self.help_title),
-            help_back: tex(&self.help_back),
             legends: [tex(&self.legends[0]), tex(&self.legends[1])],
         }
     }
@@ -839,7 +835,6 @@ pub fn keyboard_faces(kb: &Keyboard, canvas: Canvas, light: bool) -> KeyboardFac
         caps: keyboard_cap_faces(kb, canvas),
         help: keyboard_help_face(kb.layout(), canvas),
         help_title: title_face(KEYBOARD_HELP_TITLE),
-        help_back: album_legend_face(GUIDE_HELP_HINT.0, GUIDE_HELP_HINT.1, false),
         legends: [
             legend(button_face(ButtonLegend::Y), "Cancel", footer_ink(light), true),
             legend(button_face(ButtonLegend::Menu), "Help", footer_ink(light), false),
@@ -923,8 +918,7 @@ pub fn draw_keyboard(
                 colour: [0.0, 0.0, 0.0, 1.0],
             }),
         }
-        let (title, back) = (faces.help_title.0, (faces.help_back.0, faces.help_back.1));
-        return draw_help_screen(canvas, Some(title), Some(back), Some(faces.help), out);
+        return draw_help_screen(canvas, Some(faces.help_title.0), None, Some(faces.help), out);
     }
     draw_menu_ground(canvas, ground, out);
     place(

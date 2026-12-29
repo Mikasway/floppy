@@ -277,11 +277,12 @@ fn list(s: &Studio, row: usize, left: f32, right: f32, out: &mut Vec<Item>) {
     const SQUARE: f32 = 8.0;
     let pixel = slot_ui::text::pixel();
     let mid = whole((left + right) / 2.0);
+    let rows = s.rows();
+    let widest = rows.iter().map(|r| slot_ui::heading_width(row_name(*r))).fold(LONGEST_NAME, f32::max);
     let name_scale = match pixel {
         true => 1.0,
-        false => ((right - left - 24.0) / LONGEST_NAME).min(MAX_SCALE),
+        false => ((right - left - 24.0) / widest).min(MAX_SCALE),
     };
-    let rows = s.rows();
     let height = |r: &Row| {
         if row_choice(s, *r).is_some() {
             INLINE_H

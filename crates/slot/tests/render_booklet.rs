@@ -226,6 +226,14 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32), over_game: bool) {
     let huge = shot(&mut a, "6-too-big");
     a.apply(Action::QuickMenu);
     let help = shot(&mut a, "7-help");
+    // Under the help as under the menu, the slot in the middle of its bar.
+    let slot = |px: &[u8]| -> Vec<u8> {
+        let (w, h, half) = (size.0 as usize, size.1 as usize, slot_ui::MOUTH_W as usize / 2);
+        let row = |y: usize| px[(y * w + w / 2 - half) * 4..(y * w + w / 2 + half) * 4].to_vec();
+        (h - slot_ui::MOUTH_H as usize..h).flat_map(row).collect()
+    };
+    let under: Vec<_> = menu.iter().map(|px| slot(px)).collect();
+    assert!(help.iter().any(|px| under.contains(&slot(px))), "{what}: no slot under the help");
     press(&mut a, Btn::B);
     press(&mut a, Btn::Y);
     let back = shot(&mut a, "1-menu");

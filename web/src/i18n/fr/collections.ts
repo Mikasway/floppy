@@ -1,8 +1,8 @@
 export default {
   title: 'Collections',
-  intro: 'Retrouve tes collections et leurs jeux, renomme-les ou choisis une couverture.',
+  intro: 'Retrouvez vos collections et leurs jeux, renommez-les ou choisissez une couverture.',
   games: 'Aucun jeu | 1 jeu | {count} jeux',
-  empty: 'Aucune collection. Sur ta Floppy, maintiens Y sur un jeu pour en créer une.',
+  empty: 'Aucune collection. Sur votre Floppy, maintenez Y sur un jeu pour en créer une.',
   noGames: 'Cette collection est vide.',
   name: 'Nom de la collection',
   renameTitle: 'Renommer la collection',
@@ -20,5 +20,5 @@ export default {
   deleted: 'Collection « {name} » supprimée.',
   readFailed: 'Gamebit n’a pas pu lire les collections.',
   writeFailed: 'Gamebit n’a pas pu enregistrer la modification.',
-  tooBig: 'Choisis un PNG de 4 Mo maximum.',
+  tooBig: 'Choisissez un PNG de 4 Mo maximum.',
 }

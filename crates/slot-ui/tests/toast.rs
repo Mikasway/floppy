@@ -673,6 +673,16 @@ fn the_card_alarm_names_the_file_and_the_cause_inside_its_band() {
     }
 }
 
+/// The player knows the game, not its files; a dot in its name is no file's.
+#[test]
+fn the_card_alarm_names_the_game_and_never_its_file() {
+    let said = |file| slot_ui::alarm_face(Toast::CardUnwritable, Some((file, "don't turn off"))).rgba;
+    let game = said("Emerald");
+    assert!(said("Emerald.sav") == game && said("Emerald.state") == game, "the file shows");
+    assert!(said("Dr. Mario.sav") == said("Dr. Mario") && said("Dr. Mario") != said("Dr"), "the name is cut");
+    assert!(said(".sav") == said(""), "a file with no game has no line of its own");
+}
+
 /// With no file to name, the cause has the line for itself: no dot, no colon before it.
 #[test]
 fn the_card_alarm_says_the_cause_alone_when_no_file_is_named() {

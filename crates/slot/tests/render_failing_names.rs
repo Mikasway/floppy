@@ -216,6 +216,8 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
     s.a.tick_ms(now + 300);
     all.push(s.shot("8-sync-waits"));
 
+    // Two files of one game: the alarm says its name for both.
+    assert!(all.remove(3) == all[2], "{}: the state of a game is named apart from its save", s.what);
     for (i, one) in all.iter().enumerate() {
         assert!(!all[..i].contains(one), "{}: screen {i} looks like one before", s.what);
     }

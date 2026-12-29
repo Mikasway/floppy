@@ -15,6 +15,8 @@ const PLACE_H: u32 = 20;
 const TITLE_PX: f32 = 22.0;
 const TITLE_MIN_PX: f32 = 16.0;
 const PLACE_PX: f32 = 14.0;
+/// Every title of a list, the chosen one's too: most are whole in the list's column.
+const LIST_PX: f32 = TITLE_MIN_PX;
 /// The console's name on the chosen row, and a title in letters no bigger than its console's.
 const PLACE_LIT: [u8; 3] = [0xc2, 0xc0, 0xc8];
 
@@ -25,7 +27,8 @@ pub fn result_room(canvas: Canvas) -> f32 {
 
 /// Both are names, never translated.
 pub fn result_row_face(title: &str, place: &str, room: f32, lit: bool) -> UndoFace {
-    row_face(title, place, (room, room), lit)
+    let title = line(title, room, TITLE_PX, TITLE_MIN_PX, Size::T2X2);
+    set_row(title, line(place, room, PLACE_PX, PLACE_PX, Size::S2X2), lit)
 }
 
 /// Where a row's two lines start, from its top.
@@ -36,13 +39,22 @@ pub(crate) fn line_tops() -> (u32, u32) {
     }
 }
 
-/// The same, the second line in a room of its own: the row has marks beside it.
-pub(crate) fn row_face(title: &str, place: &str, (room, place_room): (f32, f32), lit: bool) -> UndoFace {
+/// The same in a list with marks beside its second line, which has a room of its own: every title
+/// in the same letters, a long one cut.
+pub(crate) fn list_row_face(title: &str, place: &str, (room, place_room): (f32, f32)) -> UndoFace {
+    set_row(list_title(title, room), line(place, place_room, PLACE_PX, PLACE_PX, Size::S2X2), false)
+}
+
+fn list_title(title: &str, room: f32) -> text::Layout {
+    line(title, room, LIST_PX, LIST_PX, Size::S2X2)
+}
+
+fn set_row(title: text::Layout, place: text::Layout, lit: bool) -> UndoFace {
     let place_ink = if lit { PLACE_LIT } else { DIM_INK };
     let (title_y, place_y) = line_tops();
-    let (title, small) = title_line(title, room);
+    // Set as small as the console under it: the pixel style has no size between the two.
+    let small = title.lettering == Some(Size::S2X2);
     let title_ink = if small && !lit { PLACE_LIT } else { row_ink(lit) };
-    let place = line(place, place_room, PLACE_PX, PLACE_PX, Size::S2X2);
     let set = width(&title).max(width(&place));
     let w = set.ceil() as u32 + 2 * MENU_PAD;
     let mut rgba = vec![0u8; (w * ROW_H * 4) as usize];
@@ -61,14 +73,13 @@ fn words(layout: &text::Layout, w: u32, h: u32, ink: [u8; 3]) -> Vec<u8> {
     words
 }
 
-/// The two lines of the chosen row apart, for its title to scroll: too long for `room` even in
-/// smaller letters, it is whole, and wider.
+/// The two lines of a list's chosen row apart, for its title to scroll: too long for `room`, it is
+/// whole, and wider.
 pub(crate) fn chosen_faces(title: &str, place: &str, (room, place_room): (f32, f32), scroll: bool) -> [UndoFace; 2] {
     let title = if scroll {
-        let whole = line(title, NOTE_WIDEST, TITLE_MIN_PX, TITLE_MIN_PX, Size::S2X2);
-        if width(&whole) > room { whole } else { title_line(title, room).0 }
+        list_title(title, NOTE_WIDEST)
     } else {
-        title_line(title, room).0
+        list_title(title, room)
     };
     let place = line(place, place_room, PLACE_PX, PLACE_PX, Size::S2X2);
     [(title, TITLE_H, row_ink(true)), (place, PLACE_H, PLACE_LIT)].map(|(layout, h, ink)| {
@@ -82,14 +93,6 @@ fn width(layout: &text::Layout) -> f32 {
         (Some(font), Some(line)) => lettering::width(font, layout, line),
         _ => 0.0,
     }
-}
-
-/// The title's line, and whether it is set as small as the console under it (the pixel style
-/// has no size between the two).
-fn title_line(title: &str, room: f32) -> (text::Layout, bool) {
-    let set = line(title, room, TITLE_PX, TITLE_MIN_PX, Size::T2X2);
-    let small = set.lettering == Some(Size::S2X2);
-    (set, small)
 }
 
 /// One line in `room`: smaller letters when it is too long, then three dots after a whole one.

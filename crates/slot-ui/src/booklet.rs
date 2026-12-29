@@ -54,7 +54,6 @@ pub struct BookletFaces {
     pub legends: [[(TexId, u32); 2]; 2],
     pub help: NetFace,
     pub help_title: TexId,
-    pub help_back: (TexId, u32),
 }
 
 pub struct Booklet {
@@ -259,8 +258,7 @@ impl Booklet {
     pub fn draw(&self, canvas: Canvas, ground: Option<MenuGround>, out: &mut Vec<Draw>) {
         draw_menu_ground(canvas, ground, out);
         if let (true, Some(f)) = (self.help, &self.faces) {
-            let (title, back) = (Some(f.help_title), Some(f.help_back));
-            return draw_help_screen(canvas, title, back, Some(f.help), out);
+            return draw_help_screen(canvas, Some(f.help_title), None, Some(f.help), out);
         }
         if let Some(count) = self.count {
             centred(canvas, count, COUNT_Y, out);
