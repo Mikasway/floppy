@@ -306,7 +306,7 @@ fn go_to(a: &mut App, shelf: &str, by: Btn) {
 }
 
 #[test]
-fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
+fn a_finished_game_taken_off_on_the_page_loses_its_check_too() {
     // With a new scan of the games at the end, and without one.
     for ip in [lan, no_lan] {
         let (d, mut a) = on_shelf_with_lists();
@@ -316,8 +316,6 @@ fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
         });
         let games = a.shelf_platform_name().unwrap().to_string();
         assert_eq!(a.finished_on_shelf(), Some((2, 2)));
-        go_to(&mut a, "Favorites", Btn::R1);
-        go_to(&mut a, "Completed", Btn::R2);
         open(&mut a);
         paper(&mut a);
         std::fs::write(d.path().join("Config/finished.txt"), "").unwrap();
@@ -330,7 +328,6 @@ fn a_finished_game_taken_off_on_the_page_goes_from_the_shelf_too() {
                 press(&mut a, Btn::B);
             }
         }
-        assert_ne!(a.shelf_platform_name(), Some("Completed"));
         go_to(&mut a, &games, Btn::R1);
         assert_eq!(a.finished_on_shelf(), None);
     }
@@ -1325,7 +1322,6 @@ fn a_bag_unpacked_by_the_page_outlives_its_closing() {
         ("Config/finished.txt", "gba/Emerald\n"),
         ("Config/recents.txt", "gba/Fusion\n"),
         ("Config/visibility.txt", "shelf=recents\n"),
-        ("Config/series.txt", "Finished Games\n"),
         ("Config/controls.txt", "turbo_a=none\n"),
         ("Config/shortcuts.txt", "fast_forward=none\n"),
         ("Config/carousel.txt", "favorite=none\n"),
@@ -1374,17 +1370,10 @@ fn a_bag_of_saves_and_lists_starts_nothing_again() {
     assert!(!d.path().join("Cache/bag/applied").exists());
 }
 
-/// The shelf of a status that came is there once the page closes, without a new start.
+/// The status that came is the game's once the page closes, without a new start.
 #[test]
-fn the_statuses_of_a_bag_are_on_their_shelf_once_the_page_closes() {
-    let (d, a) = on_shelf();
-    drop(a);
-    let mut state = slot_store::read_slot_state(d.path());
-    state.shelf_mode = slot_store::ShelfMode::Collections;
-    state.favorites = vec![slot_store::Recent { platform: Platform::Gba, stem: "Fusion".into() }];
-    write_slot_state(d.path(), &state).unwrap();
-    let (mut a, _clock) = app_booting_at(d.path(), CLOCK_IS_SET);
-    common::connect(&mut a);
+fn the_statuses_of_a_bag_are_on_their_games_once_the_page_closes() {
+    let (d, mut a) = on_shelf();
     a.set_server_net(net(&[free_port()]));
     open(&mut a);
     unpack_bag(&mut a, &bag_of(&[("Config/status.txt", "playing gba/Emerald\n")]));
@@ -1392,23 +1381,10 @@ fn the_statuses_of_a_bag_are_on_their_shelf_once_the_page_closes() {
     until(&mut a, |a| !a.server_open());
     a.flush_state();
     assert!(!a.relaunching());
-    // Out of the menu the page was opened from.
-    for _ in 0..600 {
-        if matches!(a.phase(), Phase::Shelf) {
-            break;
-        }
-        press(&mut a, Btn::B);
-        a.update(1.0 / 60.0);
-    }
-    assert!(matches!(a.phase(), Phase::Shelf), "{:?}", a.phase());
-    let mut wall = Vec::new();
-    for _ in 0..12 {
-        wall.push(a.shelf_platform_name().unwrap_or_default().to_string());
-        common::through(&mut a, Btn::R1);
-    }
-    assert!(wall.iter().any(|name| name == "Playing"), "{wall:?}");
+    let playing = slot::status_list::Mark::Status(slot_store::GameStatus::Playing);
+    assert_eq!(a.mark_of(Platform::Gba, "Emerald"), playing);
     assert_eq!(on_card(&d, "status.txt"), "playing gba/Emerald\n");
-    assert_eq!(on_card(&d, "series.txt"), "Playing Games\n");
+    assert!(!d.path().join("Config/series.txt").exists());
 }
 
 #[test]

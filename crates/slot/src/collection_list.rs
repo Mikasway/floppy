@@ -19,7 +19,7 @@ pub const ACTS: [&str; 3] = [RENAME, "Delete", COVER];
 /// How far L1 and R1 jump in a long list.
 const PAGE: usize = 6;
 
-/// A row of a list to tick, as [`crate::auto_collection_faces`] draws it.
+/// A row of a list to tick, as [`crate::tick_list_faces`] draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TickRow {
     pub label: String,

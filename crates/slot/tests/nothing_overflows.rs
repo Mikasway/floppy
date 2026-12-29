@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use common::{app_booting_at, connect, tmp_root_with_carts, write_hack_header, CLOCK_IS_SET};
 use slot::app::{App, LinkRow, NetLegends};
-use slot::auto_collections::AutoListFaces;
+use slot::collection_shelves::TickListFaces;
 use slot::check_games::Page;
 use slot::check_games_faces::CheckSync;
 use slot::fetch_art::choice_xs;
@@ -755,10 +755,10 @@ fn dress(a: &mut App) -> Faces {
     });
     let tick = pick(&both(&|ink| prompt_legends(ink, "Back", "Tick").into()));
     let create = pick::<2>(&both(&|ink| prompt_legends(ink, "Back", "Create").into()));
-    a.set_tick_list_faces(AutoListFaces {
+    a.set_tick_list_faces(TickListFaces {
         legends: Some(tick),
         create: Some(create.map(|[_, create]| create)),
-        ..AutoListFaces::default()
+        ..TickListFaces::default()
     });
     let show = pick(&both(&|ink| prompt_legends(ink, "Back", "Show").into()));
     a.set_search_faces(slot::search::Faces {
@@ -969,16 +969,20 @@ fn the_lists_in_small_letters_wear_their_own_pointer() {
 
         let (_d, mut a) = booted(look);
         let _faces = dress(&mut a);
-        open_at(&mut a, &[QuickRow::General, QuickRow::AutoCollections]);
+        open_at(&mut a, &[QuickRow::General, QuickRow::SortBy]);
         points(&a, "a page", POINTER);
-        press(&mut a, Btn::A);
+
+        let (_d, mut a) = booted(look);
+        let _faces = dress(&mut a);
+        a.apply(Action::FavoriteHold);
+        assert!(a.tick_list_view().is_some());
         let line = slot_ui::CheckLine {
             label: pair,
             cuts: Default::default(),
             count: Some(pair),
             on: Some(false),
         };
-        a.set_auto_list_faces(AutoListFaces {
+        a.set_tick_list_faces(TickListFaces {
             lines: vec![line; 6],
             boxes: Some([pair; 2]),
             legends: None,
@@ -1110,8 +1114,8 @@ fn footed_screens(look: Look) -> Vec<(&'static str, usize, Opened)> {
             open_at(a, &[Q::General, Q::ShelfView]);
         })),
         ("the collections' list", 2, on_shelf(look, |a| {
-            open_at(a, &[Q::General, Q::AutoCollections]);
-            press(a, Btn::A);
+            a.apply(Action::FavoriteHold);
+            assert!(a.tick_list_view().is_some());
         })),
         ("the found games", 2, {
             let (d, mut a) = booted_with(look, &FOUND);

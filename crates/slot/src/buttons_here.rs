@@ -88,7 +88,7 @@ pub struct OnShelf {
     pub other_shelf: bool,
     pub other_collection: bool,
     pub recents: bool,
-    pub auto: bool,
+    pub collection: bool,
     /// The game in front has a place to change in a collection of the player's.
     pub moves: bool,
     pub resume_insert: bool,
@@ -278,7 +278,7 @@ fn shelf_lines(entries: &[Entry], s: &OnShelf, kid: Option<KidMode>) -> (Vec<Sai
     let select = |how, action| (press(Btn::Select, how), action, Does::Action(action));
     let last = [
         (ours, select(How::Tap, Action::SelectTap)),
-        (game && !s.auto, select(How::Hold, Action::SelectHold)),
+        (game && !s.collection, select(How::Hold, Action::SelectHold)),
         (game && s.moves, (press(Btn::Select, How::Hold), Action::SelectHold, Does::MoveGame)),
         (ours, down(Btn::Start, How::Tap, Does::ChooseCore)),
         (letters, down(before, How::Tap, Does::PreviousLetter)),

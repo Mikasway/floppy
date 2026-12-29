@@ -1,22 +1,20 @@
-//! The header of an automatic collection's shelf (a series, or Finished): a frame at the top of
-//! the wall holding the series' emblem, when it has one, and the shelf's name. Drawn once into a
-//! texture by the frontend, again when the name, the type (pixel mode) or the language changes.
+//! The header of a shelf: a frame at the top of the wall holding its name (a collection's, or
+//! the shelf's in a list). Drawn once into a texture by the frontend, again when the name, the
+//! type (pixel mode) or the language changes.
 
 use crate::draw::{Canvas, Draw, TexId};
 use crate::icon::{gold_ink, CHECK_SHADE};
 use crate::lettering::{self, Size};
 use crate::plate::UndoFace;
-use crate::series_short::short_names;
 use crate::text;
 
 /// The frame hangs from the top of the screen: what shows of it, from the top edge down. It has
 /// no top side: the ground runs up off the screen.
 pub const HEADER_H: u32 = 40;
-/// The ground the emblem and the name sit in: the frame's height less its three bottom layers.
+/// The ground the name sits in: the frame's height less its three bottom layers.
 pub(crate) const GROUND_H: u32 = HEADER_H - 3 * look::LAYER;
-/// From the frame's outer edge to the emblem (or the name), and from the emblem to the name.
+/// From the frame's outer edge to the name.
 const HEADER_PAD: u32 = 33;
-const EMBLEM_GAP: u32 = 14;
 /// The label font's capitals are 0.714 of its size: 31 px sets them 22 px tall (24 would push
 /// an accent off the top edge), 17 px 12 tall, as the pixel style's smallest.
 const NAME_PX: f32 = 31.0;
@@ -44,62 +42,9 @@ mod look {
     pub const GROUND: [u8; 3] = [0x1a, 0x1a, 0x1d];
 }
 
-/// A series' emblem, or Finished's.
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
-pub enum Emblem {
-    FinalFantasy,
-    Castlevania,
-    Zelda,
-    Mario,
-    Pokemon,
-    MegaMan,
-    Finished,
-}
-
-/// The series with an emblem, by the name `series.txt` gives them.
-const SERIES_EMBLEMS: [(&str, Emblem); 6] = [
-    ("Final Fantasy", Emblem::FinalFantasy),
-    ("Castlevania", Emblem::Castlevania),
-    ("The Legend of Zelda", Emblem::Zelda),
-    ("Mario", Emblem::Mario),
-    ("Pokémon", Emblem::Pokemon),
-    ("Mega Man", Emblem::MegaMan),
-];
-
-pub fn series_emblem(series: &str) -> Option<Emblem> {
-    SERIES_EMBLEMS
-        .iter()
-        .find(|(name, _)| *name == series)
-        .map(|(_, e)| *e)
-}
-
-fn emblem_png(emblem: Emblem) -> &'static [u8] {
-    match emblem {
-        Emblem::FinalFantasy => include_bytes!("../../../assets/series/final-fantasy.png"),
-        Emblem::Castlevania => include_bytes!("../../../assets/series/castlevania.png"),
-        Emblem::Zelda => include_bytes!("../../../assets/series/the-legend-of-zelda.png"),
-        Emblem::Mario => include_bytes!("../../../assets/series/mario.png"),
-        Emblem::Pokemon => include_bytes!("../../../assets/series/pokemon.png"),
-        Emblem::MegaMan => include_bytes!("../../../assets/series/mega-man.png"),
-        Emblem::Finished => include_bytes!("../../../assets/series/finished.png"),
-    }
-}
-
-/// The emblem at its own size, never scaled: RGBA, width, height. Finished's check in the gold
-/// of a finished game's check, on its grid of 2-pixel squares.
-pub fn emblem_pixels(emblem: Emblem) -> Option<(Vec<u8>, u32, u32)> {
-    let (mut rgba, w, h) = crate::decode_png_bytes(emblem_png(emblem))?;
-    if emblem == Emblem::Finished {
-        crate::icon::gild(&mut rgba, w, h, 2);
-    }
-    Some((rgba, w, h))
-}
-
-/// The header: the frame, the emblem on the left, the name (upper case, as given: already in
-/// the player's language). The name shrinks, then gives way to a short one, to keep the frame
-/// `CANVAS_ROOM` inside the canvas.
-pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> UndoFace {
-    let emblem = emblem.and_then(emblem_pixels);
+/// The header: the frame and the name (upper case, as given: already in the player's language).
+/// The name shrinks, then is cut, to keep the frame `CANVAS_ROOM` inside the canvas.
+pub fn shelf_header_face(name: &str, canvas_w: f32) -> UndoFace {
     let Some(font) = text::label_font() else {
         return UndoFace {
             rgba: Vec::new(),
@@ -107,53 +52,28 @@ pub fn series_header_face(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> 
             h: 0,
         };
     };
-    let (layout, lead) = shown_name(font, name, emblem.as_ref().map(|e| e.1), canvas_w);
-    // The pads run to the name's own ink, so emblem and name sit in the middle of the ground.
+    let layout = shown_name(font, name, canvas_w);
+    // The pads run to the name's own ink.
     let set = SetName::of(font, &layout);
-    let (w, h) = (lead + set.ink_w() + HEADER_PAD, HEADER_H);
+    let (w, h) = (2 * HEADER_PAD + set.ink_w(), HEADER_H);
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     frame(&mut rgba, w, h);
-    if let Some((px, pw, ph)) = &emblem {
-        let y = set.middle().saturating_sub(*ph / 2);
-        put(&mut rgba, w, px, *pw, *ph, HEADER_PAD, y);
-    }
-    set.stamp(&mut rgba, w, h, lead as i32);
+    set.stamp(&mut rgba, w, h, HEADER_PAD as i32);
     UndoFace { rgba, w, h }
 }
 
-/// The name as set on a canvas `canvas_w` wide (or the series' short name, when the whole one
-/// would be cut), after an emblem `emblem_w` wide if there is one, and where it starts (`lead`:
-/// the pad, and the emblem and its gap). The one place both the face and [`series_header_name`]
-/// take the name from.
-fn shown_name(
-    font: &fontdue::Font,
-    name: &str,
-    emblem_w: Option<u32>,
-    canvas_w: f32,
-) -> (text::Layout, u32) {
-    let lead = HEADER_PAD + emblem_w.map_or(0, |w| w + EMBLEM_GAP);
-    let room = (canvas_w - CANVAS_ROOM - (lead + HEADER_PAD) as f32).max(1.0);
-    let whole = name_layout(font, name, room);
-    if !is_cut(&whole) {
-        return (whole, lead);
-    }
-    let mut short = short_names(name).iter().map(|s| name_layout(font, s, room));
-    (short.find(|l| !is_cut(l)).unwrap_or(whole), lead)
+/// The name as set on a canvas `canvas_w` wide. The one place both the face and
+/// [`shelf_header_name`] take the name from.
+fn shown_name(font: &fontdue::Font, name: &str, canvas_w: f32) -> text::Layout {
+    name_layout(font, name, (canvas_w - CANVAS_ROOM - (2 * HEADER_PAD) as f32).max(1.0))
 }
 
-fn is_cut(layout: &text::Layout) -> bool {
-    layout.lines.first().is_none_or(|line| line.ends_with('\u{2026}'))
-}
-
-/// The name as the header shows it on a canvas `canvas_w` wide: whole, else its short name, else
-/// cut with an ellipsis (a name with no short one that fits).
-pub fn series_header_name(name: &str, emblem: Option<Emblem>, canvas_w: f32) -> String {
+/// The name as the header shows it on a canvas `canvas_w` wide: whole, else cut with an ellipsis.
+pub fn shelf_header_name(name: &str, canvas_w: f32) -> String {
     let Some(font) = text::label_font() else {
         return String::new();
     };
-    let emblem_w = emblem.and_then(emblem_pixels).map(|e| e.1);
-    let (layout, _) = shown_name(font, name, emblem_w, canvas_w);
-    layout.lines.into_iter().next().unwrap_or_default()
+    shown_name(font, name, canvas_w).lines.into_iter().next().unwrap_or_default()
 }
 
 /// The name on one line: in pixel mode at the largest of its whole sizes that fits; in the
@@ -228,20 +148,6 @@ fn fill(rgba: &mut [u8], w: i32, h: i32, x: i32, y: i32, rw: i32, rh: i32, c: [u
     }
 }
 
-/// The emblem over the ground, by its own alpha.
-fn put(rgba: &mut [u8], w: u32, src: &[u8], sw: u32, sh: u32, x: u32, y: u32) {
-    for yy in 0..sh {
-        for xx in 0..sw {
-            let s = ((yy * sw + xx) * 4) as usize;
-            let d = (((y + yy) * w + x + xx) * 4) as usize;
-            let a = src[s + 3] as u32;
-            for c in 0..3 {
-                rgba[d + c] = ((src[s + c] as u32 * a + rgba[d + c] as u32 * (255 - a)) / 255) as u8;
-            }
-        }
-    }
-}
-
 /// The name is set in a strip this tall first, so nothing of it (an accent) is clipped before
 /// it is placed.
 const SET_H: u32 = 96;
@@ -267,14 +173,6 @@ impl SetName<'_> {
                 layout.lines.first().map_or(0, |line| lettering::advance_px(*size, line))
             }
             SetName::Soft(name) => name.ink_w,
-        }
-    }
-
-    /// The row the capitals' middle is on, the emblem's too.
-    fn middle(&self) -> u32 {
-        match self {
-            SetName::Lettered(_, size) => lettering::cap_centre(*size, GROUND_H) as u32,
-            SetName::Soft(_) => GROUND_H / 2,
         }
     }
 
@@ -368,21 +266,21 @@ const COUNTER_GAP: f32 = 6.0;
 
 /// The width to set the header for on a canvas `canvas_w` wide: the canvas', or, with the
 /// trophy counter shown (`counter`: how far in from the right edge it reaches), less what keeps
-/// the centred header clear of it on both sides. A long name is then said
-/// short, never covered.
-pub fn series_header_room(canvas_w: f32, counter: Option<f32>) -> f32 {
+/// the centred header clear of it on both sides. A long name is then
+/// cut, never covered.
+pub fn shelf_header_room(canvas_w: f32, counter: Option<f32>) -> f32 {
     counter.map_or(canvas_w, |taken| {
         (canvas_w - 2.0 * (taken + COUNTER_GAP) + CANVAS_ROOM).min(canvas_w)
     })
 }
 
 /// Where the header goes: centred, hanging from the top edge.
-pub fn series_header_rect(canvas: Canvas, w: u32, h: u32) -> [f32; 4] {
+pub fn shelf_header_rect(canvas: Canvas, w: u32, h: u32) -> [f32; 4] {
     [canvas.centred(w as f32).round(), 0.0, w as f32, h as f32]
 }
 
 /// `alpha` dims it with the row (under the core picker).
-pub fn draw_series_header(
+pub fn draw_shelf_header(
     canvas: Canvas,
     face: Option<(TexId, u32, u32)>,
     alpha: f32,
@@ -391,7 +289,7 @@ pub fn draw_series_header(
     let Some((tex, w, h)) = face else {
         return;
     };
-    let [x, y, w, h] = series_header_rect(canvas, w, h);
+    let [x, y, w, h] = shelf_header_rect(canvas, w, h);
     out.push(Draw::Tex {
         x,
         y,

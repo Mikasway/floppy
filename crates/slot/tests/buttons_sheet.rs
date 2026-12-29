@@ -451,7 +451,7 @@ fn full_shelf(keys: &CarouselKeys, list: bool) -> (Vec<Line>, Vec<Row>) {
         other_shelf: true,
         other_collection: true,
         recents: false,
-        auto: false,
+        collection: false,
         resume_insert: true,
         draws: true,
         moves: false,
