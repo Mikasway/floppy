@@ -6313,6 +6313,15 @@ impl App {
     }
 
     pub fn bios_mismatch(&mut self) {
+        self.link_broke(Toast::BiosMismatch);
+    }
+
+    /// The two consoles no longer run the same game.
+    pub fn link_split(&mut self) {
+        self.link_broke(Toast::LinkSplit);
+    }
+
+    fn link_broke(&mut self, said: Toast) {
         if !self.link_active() {
             return;
         }
@@ -6321,7 +6330,7 @@ impl App {
             .map_or(self.last_role, LinkRow::from_client_id);
         self.save_link_end();
         self.end_link();
-        self.hud.toast(Toast::BiosMismatch, self.now());
+        self.hud.toast(said, self.now());
         self.unplug(role);
     }
 
@@ -6928,7 +6937,7 @@ impl App {
         self.link_kind_once = Some(heard.advert.kind);
         self.link_hardware = heard.advert.kind;
         if self.seated().is_none() {
-            if heard.advert.core == Core::Mgba {
+            if crate::two_players::buttons_only(heard.advert.core) {
                 self.link_player = Some(LinkRow::Join.client_id() as u8);
             }
             self.join_later = Some(heard);
@@ -7018,6 +7027,9 @@ impl App {
         }
         let joined = std::mem::take(&mut self.joined_link);
         self.end_switch();
+        // Loaded to join and nobody was: its saves would go on being kept off the card.
+        let guest = crate::two_players::guest(self.core, self.link_player);
+        self.switch_back |= guest;
         if !std::mem::take(&mut self.switch_back) {
             return;
         }
@@ -7033,7 +7045,8 @@ impl App {
         let (_, serial) = self.link_mode(&stem);
         let moved = own != self.core
             || (own == Core::Gpsp && self.link_loaded.is_some_and(|loaded| loaded != serial))
-            || (joined && self.core == Core::Mgba);
+            || guest
+            || (joined && crate::two_players::buttons_only(self.core));
         if moved {
             self.link_player = None;
             self.link_reload = Some((stem, serial));
@@ -7106,9 +7119,10 @@ impl App {
         let (Some(root), Some(cart)) = (self.root.clone(), self.seated_cart()) else {
             return;
         };
-        // Facts are for link play, which a home console has none of; hashing a disc would also
-        // read hundreds of megabytes off the card while the game streams from it.
-        if cart.platform.is_console() || crate::patch::shelf::is_patched(cart) {
+        // Facts are for link play, which a console with discs has none of: hashing one would read
+        // hundreds of megabytes off the card while the game streams from it.
+        let cores = crate::two_players::link_cores(cart.platform);
+        if cores.is_empty() || crate::patch::shelf::is_patched(cart) {
             return;
         }
         if self.facts.as_ref().is_some_and(|f| f.rom == cart.rom) {
@@ -7121,9 +7135,9 @@ impl App {
             let known = match crate::art::rom::cached_crc(&root, &path) {
                 Ok(crc) => Some((
                     crc,
-                    [Core::Mgba, Core::Gpsp, Core::Gambatte]
-                        .into_iter()
-                        .map(|c| (c, crate::root::bios_crc(&root, platform, c)))
+                    cores
+                        .iter()
+                        .map(|c| (*c, crate::two_players::match_crc(&root, platform, *c)))
                         .collect(),
                 )),
                 Err(e) => {
@@ -7202,6 +7216,21 @@ impl App {
         .cloned()
     }
 
+    /// Why none of the hosts heard will do, when one of them says so.
+    fn unmatched_host(&self, now: Millis) -> Option<LinkFail> {
+        let cart = self.seated_cart()?;
+        let (crc, bios) = self.game_known()?;
+        let spot = Spot::Playing {
+            platform: cart.platform.hardware(),
+            crc: *crc,
+        };
+        let any = |want: &dyn Fn(&Advert) -> bool| best_host(&self.heard, want, now).is_some();
+        if any(&|a| crate::invite::same_game_only(a, &spot, bios_of(bios, a.core))) {
+            return Some(LinkFail::OtherCore);
+        }
+        any(&|a| crate::invite::other_game(a, &spot)).then_some(LinkFail::OtherGame)
+    }
+
     fn poll_ble(&mut self) {
         let clock = (self.ble_clock)();
         for mut heard in self.ble.heard() {
@@ -7239,12 +7268,19 @@ impl App {
         if let Some(heard) = self.matching_host(clock) {
             return self.join_host(heard);
         }
-        if self.now().saturating_sub(waited) >= crate::link_net::HOST_BOUND.as_millis() as Millis {
+        let over = self.now().saturating_sub(waited) >= crate::link_net::HOST_BOUND.as_millis() as Millis;
+        let fail = match self.unmatched_host(clock) {
+            Some(LinkFail::OtherCore) => Some(LinkFail::OtherCore),
+            // The friend may still be about to host this one.
+            why if over => why.or(Some(LinkFail::NobodyCame)),
+            _ => None,
+        };
+        if let Some(fail) = fail {
             self.ble_off();
             let (role, worked) = self.working_role(LinkRow::Join.client_id());
             self.game_menu = Some(GameMenu::Failed {
                 role,
-                fail: LinkFail::NobodyCame,
+                fail,
                 worked,
                 since: self.now(),
             });
@@ -7332,9 +7368,17 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let mut list = Vec::new();
-            for platform in [Platform::Gba, Platform::Gb, Platform::Gbc] {
-                for core in [Core::Mgba, Core::Gpsp, Core::Gambatte] {
-                    list.push((platform, core, crate::root::bios_crc(&root, platform, core)));
+            for platform in [
+                Platform::Gba,
+                Platform::Gb,
+                Platform::Gbc,
+                Platform::Nes,
+                Platform::Snes,
+                Platform::NeoGeo,
+            ] {
+                for core in crate::two_players::link_cores(platform) {
+                    let crc = crate::two_players::match_crc(&root, platform, *core);
+                    list.push((platform, *core, crc));
                 }
             }
             let _ = tx.send(list);
@@ -13646,6 +13690,9 @@ impl App {
         if !self.has_wifi_hardware() {
             return Some(Toast::NoWifi);
         }
+        if crate::two_players::shares(self.core) {
+            return None;
+        }
         if self.core == Core::Gambatte {
             return Some(Toast::NeedsMgba);
         }
@@ -18223,12 +18270,14 @@ impl App {
         let since = self.working_role(role.client_id()).1;
         let loaded = self.link_loaded.unwrap_or("auto");
         let switching = self.link_core.is_some_and(|c| c != self.core);
-        if self.link_core.unwrap_or(self.core) == Core::Mgba {
+        if crate::two_players::buttons_only(self.link_core.unwrap_or(self.core)) {
             let player = role.client_id() as u8;
             if self.link_player == Some(player) && !switching {
                 return self.begin_role(role, join, since);
             }
-            if self.snapshot.as_ref().is_some_and(|s| !s.resume_trusted()) {
+            // A guest's is never kept: it is loaded again for the core of the host it found.
+            let guest = crate::two_players::guest(self.core, self.link_player);
+            if !guest && self.snapshot.as_ref().is_some_and(|s| !s.resume_trusted()) {
                 return self.refuse_join(join);
             }
             self.link_player = Some(player);

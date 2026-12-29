@@ -177,6 +177,11 @@ fn open_named(
         Core::MelonDs => root::saves_dir(root).join(Platform::Nds.dir_name()),
         _ => saves,
     };
+    // The joiner runs the host's game: a core that writes saves by itself writes the host's.
+    let saves = match crate::two_players::guest(core, link) {
+        true => crate::two_players::guest_saves(),
+        false => saves,
+    };
     let neo_options = neo_geo_options(core, &bios);
     let options = match neo_options.is_empty() {
         false => &neo_options[..],
@@ -393,6 +398,10 @@ pub fn apply_blending_off(core: &mut LibretroCore, which: Core) {
 }
 
 pub fn apply_link_options(core: &mut LibretroCore, which: Core, player: u8) {
+    if crate::two_players::shares(which) {
+        core.plug_second_pad();
+        eprintln!("slot: core: a second pad plugged in, player {player} here");
+    }
     if which != Core::Mgba {
         return;
     }

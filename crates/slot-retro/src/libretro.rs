@@ -817,6 +817,7 @@ pub struct LibretroCore {
     state_size: Option<(usize, usize)>,
     takes_xy: bool,
     port_device: c_uint,
+    second_pad: bool,
     lib: std::mem::ManuallyDrop<Library>,
     /// PPSSPP leaves thread-exit hooks pointing into its library, so unmapping it makes the
     /// thread that ran it crash when that thread ends. It stays mapped after its last use, and
@@ -1053,6 +1054,7 @@ impl LibretroCore {
             state_size: None,
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
+            second_pad: false,
             lib: std::mem::ManuallyDrop::new(lib),
             card: None,
             keep_mapped: dylib
@@ -1136,6 +1138,11 @@ impl LibretroCore {
     /// the PlayStation, so games that read the sticks find them.
     pub fn set_port_device(&mut self, device: c_uint) {
         self.port_device = device;
+    }
+
+    /// Plugs a pad into port 2 as the game loads, for a game two consoles play together.
+    pub fn plug_second_pad(&mut self) {
+        self.second_pad = true;
     }
 
     pub fn set_takes_xy(&mut self, on: bool) {
@@ -1426,6 +1433,10 @@ const PS1_SCRATCHPAD: usize = 0x400;
 const PS1_SCRATCHPAD_BUS: usize = 0x1f80_0000;
 
 impl RetroCore for LibretroCore {
+    fn work_ram(&self) -> Option<&[u8]> {
+        self.memory(MEMORY_SYSTEM_RAM).filter(|_| self.loaded)
+    }
+
     fn achievement_regions(&self, console: u32) -> [(u32, &[u8]); 2] {
         let mut regions: [(u32, &[u8]); 2] = [(0, &[]), (PS1_RAM as u32, &[])];
         if !self.loaded || console != PS1 {
@@ -1585,6 +1596,9 @@ impl RetroCore for LibretroCore {
         };
         self.host.aspect = av.geometry.aspect_ratio;
         unsafe { (self.api.set_controller_port_device)(0, self.port_device) };
+        if self.second_pad {
+            unsafe { (self.api.set_controller_port_device)(1, DEVICE_JOYPAD) };
+        }
         Ok(())
     }
 
@@ -3297,6 +3311,7 @@ mod tests {
             state_size: None,
             takes_xy: false,
             port_device: DEVICE_JOYPAD,
+            second_pad: false,
             lib: std::mem::ManuallyDrop::new(lib.into()),
             card: None,
             keep_mapped: true,
@@ -3321,6 +3336,24 @@ mod tests {
         assert!(core.load_save_ram(b"short").is_err());
         core.load(Path::new("Second.chd")).unwrap();
         assert_eq!(core.save_ram(), None, "the card of the game before");
+    }
+
+    #[test]
+    fn a_second_pad_is_plugged_in_only_when_asked_for() {
+        static PLUGGED: std::sync::Mutex<Vec<(c_uint, c_uint)>> = std::sync::Mutex::new(Vec::new());
+        unsafe extern "C" fn plug(port: c_uint, device: c_uint) {
+            PLUGGED.lock().unwrap().push((port, device));
+        }
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        for (asked, ports) in [(false, vec![(0, DEVICE_JOYPAD)]), (true, vec![(0, DEVICE_JOYPAD), (1, DEVICE_JOYPAD)])] {
+            let mut core = console_core();
+            core.api.set_controller_port_device = plug;
+            if asked {
+                core.plug_second_pad();
+            }
+            core.load(Path::new("Game.sfc")).unwrap();
+            assert_eq!(std::mem::take(&mut *PLUGGED.lock().unwrap()), ports);
+        }
     }
 
     #[test]

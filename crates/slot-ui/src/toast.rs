@@ -27,6 +27,7 @@ pub enum Toast {
     LinkEnded,
     PeerEnded,
     BiosMismatch,
+    LinkSplit,
     ColourOn,
     ColourOff,
     ShaderOff,
@@ -114,7 +115,7 @@ pub enum Toast {
 }
 
 impl Toast {
-    const FIXED: [Toast; 94] = [
+    const FIXED: [Toast; 95] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::StateLoadedNoWayBack,
@@ -130,6 +131,7 @@ impl Toast {
         Toast::LinkEnded,
         Toast::PeerEnded,
         Toast::BiosMismatch,
+        Toast::LinkSplit,
         Toast::ColourOn,
         Toast::ColourOff,
         Toast::ShaderOff,
@@ -330,6 +332,7 @@ impl Toast {
             Toast::LinkEnded => "Link ended",
             Toast::PeerEnded | Toast::PeerEndedSafe => "Your friend unplugged",
             Toast::BiosMismatch => "BIOS does not match",
+            Toast::LinkSplit => "The games went out of step",
             Toast::ColourOn => "Correction On",
             Toast::ColourOff => "Correction Off",
             Toast::ShaderOff => "Shader: Off",

@@ -6,6 +6,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::cable::{self, Cable};
+use crate::same_machine::{self, SameMachine, Verdict};
 use slot_retro::{mask_for, ButtonMask, Link, LinkChannel, RetroCore, Rumble, NETPACKET_RELIABLE};
 
 use crate::audio::Ring;
@@ -96,7 +97,7 @@ enum Cmd {
     Thumb(Sender<Option<Vec<u8>>>),
     BeginLink(u16, Box<dyn LinkChannel>),
     EndLink,
-    BeginCable(u8, Box<dyn LinkChannel>),
+    BeginCable(Cable, Box<dyn LinkChannel>),
     SetOption(String, String),
     SetDisc(u32),
     SetCheats(Vec<String>),
@@ -131,6 +132,7 @@ struct Shared {
     linked: AtomicU64,
     peer_ended: AtomicBool,
     bios_mismatch: AtomicBool,
+    split: AtomicBool,
     driven: AtomicBool,
     fixed_present: AtomicBool,
     locked: AtomicBool,
@@ -247,6 +249,7 @@ impl EmuHandle {
             linked: AtomicU64::new(0),
             peer_ended: AtomicBool::new(false),
             bios_mismatch: AtomicBool::new(false),
+            split: AtomicBool::new(false),
             driven: AtomicBool::new(false),
             fixed_present: AtomicBool::new(false),
             locked: AtomicBool::new(false),
@@ -344,7 +347,17 @@ impl EmuHandle {
     }
 
     pub fn begin_cable(&self, player: u8, transport: Box<dyn LinkChannel>) {
-        request(&self.cmds, &self.shared, Cmd::BeginCable(player, transport));
+        request(&self.cmds, &self.shared, Cmd::BeginCable(Cable::new(player), transport));
+    }
+
+    /// Two players on one machine: the host's, which both sides run from its state on.
+    pub fn begin_shared(&self, player: u8, transport: Box<dyn LinkChannel>) {
+        request(&self.cmds, &self.shared, Cmd::BeginCable(Cable::shared(player), transport));
+    }
+
+    /// The two sides no longer run the same machine, and a restart did not mend it.
+    pub fn split(&self) -> bool {
+        self.shared.split.load(Ordering::Relaxed)
     }
 
     pub fn end_link(&self) {
@@ -809,14 +822,18 @@ impl Worker {
             }
 
             if let Some(t) = transport.as_mut() {
+                // Asked before the rest is read: what was said just before the end counts.
+                let ended = t.peer_ended();
                 match cable.as_mut() {
                     Some(c) => {
                         while let Some(buf) = t.try_recv() {
                             c.accept(&buf);
                         }
+                        self.judge(c, core.as_mut(), t.as_mut());
                         if let Some(state) = c.take_state() {
                             let own = core.serialize().unwrap_or_default();
-                            if !link_state::same_bios(&state, &own) {
+                            // Only a GBA's state says its BIOS.
+                            if c.same().is_none() && !link_state::same_bios(&state, &own) {
                                 eprintln!("slot: cable: the host runs another GBA BIOS");
                                 self.shared.bios_mismatch.store(true, Ordering::Relaxed);
                             } else {
@@ -841,7 +858,7 @@ impl Worker {
                     }
                     None => drain_transport(t.as_mut(), &link, MAX_LINK_PACKETS_PER_PRESENT),
                 }
-                if t.peer_ended() {
+                if ended {
                     self.shared.peer_ended.store(true, Ordering::Relaxed);
                 }
                 if t.is_closed() {
@@ -977,6 +994,14 @@ impl Worker {
                                 Some((p0, p1)) => {
                                     core.run_frame_linked(p0, p1);
                                     c.advance();
+                                    let (frame, player) = (c.frame(), c.player());
+                                    if let Some(same) = c.same().filter(|_| SameMachine::due(frame)) {
+                                        let print = print_of(core.as_mut());
+                                        same.mine(frame, print);
+                                        if let Some(t) = transport.as_deref_mut().filter(|_| player != 0) {
+                                            t.send(NETPACKET_RELIABLE, &same_machine::print_packet(frame, print));
+                                        }
+                                    }
                                     self.shared.linked.fetch_add(1, Ordering::Relaxed);
                                 }
                                 None => {
@@ -1260,27 +1285,24 @@ impl Worker {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
+                self.shared.split.store(false, Ordering::Relaxed);
                 link.clear();
                 core.start_link(client_id);
                 link.set_active(true);
                 *transport = Some(t);
             }
-            Cmd::BeginCable(player, t) => {
+            Cmd::BeginCable(mut c, t) => {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
-                let mut c = Cable::new(player);
+                self.shared.split.store(false, Ordering::Relaxed);
                 let mut wire = t;
-                if player == 0 {
-                    match core.serialize() {
-                        Ok(state) => {
-                            eprintln!("slot: cable: sending {} bytes of state", state.len());
-                            for p in cable::state_packets(&state) {
-                                wire.send(NETPACKET_RELIABLE, &p);
-                            }
-                        }
-                        Err(e) => eprintln!("slot: cable: the core would not serialize: {e}"),
-                    }
+                if c.same().is_some() {
+                    // Each side has its own: with them on, two machines.
+                    core.set_cheats(&[]);
+                }
+                if c.player() == 0 {
+                    send_state(&mut c, core, wire.as_mut());
                     c.prime();
                 }
                 *cable = Some(c);
@@ -1304,6 +1326,7 @@ impl Worker {
                 self.shared.link_lost.store(false, Ordering::Relaxed);
                 self.shared.peer_ended.store(false, Ordering::Relaxed);
                 self.shared.bios_mismatch.store(false, Ordering::Relaxed);
+                self.shared.split.store(false, Ordering::Relaxed);
                 *cable = None;
                 core.stop_link();
                 if let Some(t) = transport.as_mut() {
@@ -1312,6 +1335,26 @@ impl Worker {
                 *transport = None;
                 link.clear();
                 link.set_active(false);
+            }
+        }
+    }
+
+    /// Acts on what the two sides' prints say. The joiner only ever hears that it is over.
+    fn judge(&self, c: &mut Cable, core: &mut dyn RetroCore, wire: &mut dyn LinkChannel) {
+        let (now, host) = (c.frame(), c.player() == 0);
+        match c.same().map_or(Verdict::Same, |same| same.verdict(now)) {
+            Verdict::Same => {}
+            Verdict::Restart(from) => {
+                eprintln!("slot: cable: the two machines differ, sending the host's again");
+                wire.send(NETPACKET_RELIABLE, &same_machine::restart_packet(from));
+                c.restart(from);
+                send_state(c, core, wire);
+            }
+            Verdict::Split => {
+                if !self.shared.split.swap(true, Ordering::Relaxed) && host {
+                    eprintln!("slot: cable: the two machines differ again, giving up");
+                    wire.send(NETPACKET_RELIABLE, &same_machine::split_packet());
+                }
             }
         }
     }
@@ -1355,6 +1398,34 @@ fn pack_touch(at: Option<(u8, u8)>) -> u32 {
 
 fn unpack_touch(packed: u32) -> Option<(u8, u8)> {
     (packed != NO_TOUCH).then_some(((packed >> 8) as u8, packed as u8))
+}
+
+/// The host's machine, for the joiner to run.
+fn send_state(c: &mut Cable, core: &mut dyn RetroCore, wire: &mut dyn LinkChannel) {
+    match core.serialize() {
+        Ok(state) => {
+            eprintln!("slot: cable: sending {} bytes of state", state.len());
+            for p in cable::state_packets(&state) {
+                wire.send(NETPACKET_RELIABLE, &p);
+            }
+            // What a core rebuilds as it loads a state is then rebuilt on both sides.
+            if c.same().is_some() {
+                if let Err(e) = core.unserialize(&state) {
+                    eprintln!("slot: cable: the host's own state was refused: {e}");
+                }
+            }
+        }
+        Err(e) => eprintln!("slot: cable: the core would not serialize: {e}"),
+    }
+}
+
+/// What two machines are compared by: their work RAM, a state holding addresses that are never
+/// the same on two consoles. A core that does not show it is compared by its state.
+fn print_of(core: &mut dyn RetroCore) -> u32 {
+    if let Some(ram) = core.work_ram() {
+        return crc32fast::hash(ram);
+    }
+    core.serialize().map_or(0, |state| crc32fast::hash(&state))
 }
 
 fn flush_outbound(transport: &mut Option<Box<dyn LinkChannel>>, link: &Link) {
