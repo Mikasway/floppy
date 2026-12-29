@@ -41,7 +41,7 @@ fn the_link_ending_says_who_ended_it() {
 #[test]
 fn the_banner_says_what_happened_and_never_what_is_on_screen() {
     let all = Toast::all();
-    const FIXED: usize = 86;
+    const FIXED: usize = 87;
     for (index, toast) in all.iter().enumerate() {
         assert_eq!(toast.index(), index, "wrong face for {toast:?}");
     }
@@ -124,6 +124,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::SaveOfChd,
             Toast::SaveNotKnown,
             Toast::SaveTooBig,
+            Toast::DescriptionClosed,
             Toast::OnlyCopy,
             Toast::StateProtected,
             Toast::StateUnprotected,

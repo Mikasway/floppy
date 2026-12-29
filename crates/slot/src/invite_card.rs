@@ -196,7 +196,7 @@ pub fn draw_invite_card(out: &mut Vec<Draw>, faces: &InviteFaces, screen: (u32, 
         y: 0.0,
         w: screen.0 as f32,
         h: screen.1 as f32,
-        colour: [0.0, 0.0, 0.0, SCRIM],
+        colour: [0.0, 0.0, 0.0, slot_ui::readable::veil(SCRIM)],
     });
     let (x, y) = card_origin(screen);
     let (cw, ch) = (faces.card.w as f32, faces.card.h as f32);

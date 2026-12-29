@@ -238,3 +238,22 @@ fn a_and_b_zoom_and_b_does_not_leave() {
     press(&mut a, Btn::A);
     assert_eq!(a.guide().unwrap().spot().zoom, zoom);
 }
+
+/// Too long, or not a file: its row stays and says so.
+#[test]
+fn a_description_that_cannot_be_read_says_so() {
+    for folder in [false, true] {
+        let d = tmp_root_with_carts(&["Emerald"]);
+        let path = d.path().join("Descriptions/GBA/Emerald.txt");
+        std::fs::create_dir_all(if folder { &path } else { path.parent().unwrap() }).unwrap();
+        if !folder {
+            std::fs::write(&path, vec![b'a'; slot_store::ABOUT_MAX + 1]).unwrap();
+        }
+        let mut a = app_playing_in(d.path(), "Emerald");
+        to_row(&mut a, QuickRow::GameDescription);
+        press(&mut a, Btn::A);
+        assert!(a.guide().is_none());
+        assert_eq!(a.toast().map(|t| t.text()).as_deref(), Some("Description not opened"));
+        assert_eq!(a.in_game_menu(), Some(QuickRow::GameDescription));
+    }
+}
