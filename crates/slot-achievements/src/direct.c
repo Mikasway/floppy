@@ -90,17 +90,26 @@ static int modified_missing(const rc_modified_memref_t *memref) {
     return !at(value.value.u32, width(memref->memref.value.size));
 }
 
+/* A paused group is not looked at beyond its PauseIf, which come first. */
 static int condset_missing(const rc_condset_t *set) {
     const rc_condition_t *cond;
-    for (; set; set = set->next)
-        for (cond = set->conditions; cond; cond = cond->next)
+    uint32_t left;
+    if (!set) return 0;
+    if (set->num_pause_conditions && set->is_paused) {
+        cond = rc_condset_get_conditions((rc_condset_t *)set);
+        for (left = set->num_pause_conditions; left; --left, ++cond)
             if (operand_missing(&cond->operand1) || operand_missing(&cond->operand2)) return 1;
+        return 0;
+    }
+    for (cond = set->conditions; cond; cond = cond->next)
+        if (operand_missing(&cond->operand1) || operand_missing(&cond->operand2)) return 1;
     return 0;
 }
 
-enum { SAVE, MARK, RESTORE };
+enum { SAVE, MARK, RESTORE, SKIP };
 
-static void each_value(rc_memrefs_t *memrefs, rc_memref_value_t *kept, int what) {
+/* Returns the end of what it keeps, where the achievements are kept. */
+static uint32_t *each_value(rc_memrefs_t *memrefs, rc_memref_value_t *kept, int what) {
     rc_memref_list_t *plain;
     rc_modified_memref_list_t *modified;
     uint32_t i;
@@ -122,32 +131,104 @@ static void each_value(rc_memrefs_t *memrefs, rc_memref_value_t *kept, int what)
             } else if (modified_missing(memref))
                 memref->memref.value.changed |= MISSING;
         }
+    return (uint32_t *)kept;
 }
 
-/* No achievement that read missing memory is earned, nor keeps a hit or a delta from it. */
+static uint32_t *each_hit(rc_condset_t *set, uint32_t *kept, int what) {
+    rc_condition_t *cond;
+    for (; set; set = set->next)
+        for (cond = set->conditions; cond; cond = cond->next, ++kept) {
+            if (what == SAVE) *kept = cond->current_hits;
+            if (what == RESTORE) cond->current_hits = *kept;
+        }
+    return kept;
+}
+
+/* What an achievement has counted so far. With SKIP, `kept` is only measured. */
+static uint32_t *each_count(rc_trigger_t *trigger, uint32_t *kept, int what) {
+    if (!trigger) return kept;
+    if (what == SAVE) {
+        kept[0] = trigger->measured_value;
+        kept[1] = trigger->state;
+        kept[2] = trigger->has_hits;
+    } else if (what == RESTORE) {
+        trigger->measured_value = kept[0];
+        trigger->state = (uint8_t)kept[1];
+        trigger->has_hits = (uint8_t)kept[2];
+    }
+    return each_hit(trigger->alternative, each_hit(trigger->requirement, kept + 3, what), what);
+}
+
+/* Looks again at an achievement without its unreadable alternative groups, which are not true:
+ * one written for another region of the game must not stop the others. No if a group that could
+ * have reset it is among them, or if none is left. They end up last: their order means nothing. */
+static int earned_without(rc_trigger_t *trigger) {
+    rc_condset_t *lost = NULL, **lost_end = &lost, **link = &trigger->alternative;
+    int resets = 0, state = RC_TRIGGER_STATE_INACTIVE;
+    while (*link) {
+        rc_condset_t *set = *link;
+        if (condset_missing(set)) {
+            resets |= set->num_reset_conditions != 0;
+            *link = set->next;
+            set->next = NULL;
+            *lost_end = set;
+            lost_end = &set->next;
+        } else
+            link = &set->next;
+    }
+    if (trigger->alternative && !resets) state = rc_evaluate_trigger(trigger, peek, NULL, NULL);
+    *link = lost;
+    return state == RC_TRIGGER_STATE_TRIGGERED;
+}
+
+/* An achievement that read missing memory has not seen this frame: it is not earned, and its
+ * counts and deltas are those of the frame before. */
 static void hold_back(rc_runtime_t *runtime, rc_memref_value_t *kept) {
-    each_value(runtime->memrefs, kept, MARK);
+    uint32_t *counts = each_value(runtime->memrefs, kept, MARK);
     for (uint32_t i = 0; i < runtime->trigger_count; ++i) {
         rc_trigger_t *trigger = runtime->triggers[i].trigger;
         const uint32_t id = runtime->triggers[i].id;
+        uint32_t *mine = counts;
+        const rc_condset_t *set;
+        uint32_t measured;
         size_t from, to = 0;
-        if (!trigger || trigger->state == RC_TRIGGER_STATE_DISABLED ||
-            !(condset_missing(trigger->requirement) || condset_missing(trigger->alternative)))
-            continue;
-        rc_reset_trigger(trigger);
+        int core, missing;
+        counts = each_count(trigger, counts, SKIP);
+        if (!trigger || trigger->state == RC_TRIGGER_STATE_DISABLED) continue;
+        missing = core = condset_missing(trigger->requirement);
+        for (set = trigger->alternative; set && !missing; set = set->next)
+            missing = condset_missing(set);
+        if (!missing) continue;
+        measured = trigger->measured_value;
+        each_count(trigger, mine, RESTORE);
         for (from = 0; from < current->count; ++from)
             if (current->earned[from] != id) current->earned[to++] = current->earned[from];
         current->count = to;
-        if (current->indicators->progress_id == id) current->indicators->progress_id = 0;
+        if (!core && earned_without(trigger) && current->count < current->capacity)
+            current->earned[current->count++] = id;
+        if (current->indicators->progress_id == id && trigger->measured_value != measured)
+            current->indicators->progress_id = 0;
     }
     each_value(runtime->memrefs, kept, RESTORE);
 }
 
 /* How many bytes slot_ra_direct needs at `kept`, which Rust aligns to 8. */
 size_t slot_ra_direct_room(const rc_runtime_t *runtime) {
+    size_t counts = 0;
+    for (uint32_t i = 0; i < runtime->trigger_count; ++i) {
+        const rc_trigger_t *trigger = runtime->triggers[i].trigger;
+        const rc_condset_t *set;
+        const rc_condition_t *cond;
+        if (!trigger) continue;
+        counts += 3;
+        for (set = trigger->requirement; set; set = set->next)
+            for (cond = set->conditions; cond; cond = cond->next) ++counts;
+        for (set = trigger->alternative; set; set = set->next)
+            for (cond = set->conditions; cond; cond = cond->next) ++counts;
+    }
     return (rc_memrefs_count_memrefs(runtime->memrefs) +
             (size_t)rc_memrefs_count_modified_memrefs(runtime->memrefs)) *
-        sizeof(rc_memref_value_t);
+        sizeof(rc_memref_value_t) + counts * sizeof(uint32_t);
 }
 
 size_t slot_ra_direct(rc_runtime_t *runtime, const slot_region *regions, size_t region_count,
@@ -157,7 +238,9 @@ size_t slot_ra_direct(rc_runtime_t *runtime, const slot_region *regions, size_t 
     memset(indicators, 0, sizeof(*indicators));
     current = &frame;
     rc_runtime_validate_addresses(runtime, event, readable);
-    each_value(runtime->memrefs, kept, SAVE);
+    uint32_t *counts = each_value(runtime->memrefs, kept, SAVE);
+    for (uint32_t i = 0; i < runtime->trigger_count; ++i)
+        counts = each_count(runtime->triggers[i].trigger, counts, SAVE);
     rc_runtime_do_frame(runtime, event, peek, NULL, NULL);
     if (frame.missed) hold_back(runtime, kept);
     current = NULL;

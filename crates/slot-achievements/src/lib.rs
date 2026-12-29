@@ -1002,9 +1002,7 @@ fn run(
                             .into_iter()
                             .filter_map(|id| badge(id, ""))
                             .collect(),
-                        progress: game
-                            .measured()
-                            .and_then(|(id, value)| badge(id, value)),
+                        progress: game.measured().and_then(|(id, value)| badge(id, value)),
                     }
                 });
             if next != last_indicators {

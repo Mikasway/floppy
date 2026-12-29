@@ -62,6 +62,78 @@ fn an_uncompressed_chd_is_read_too() {
     assert!(hash_of(&put(d.path(), "cut.chd", &chd)).is_err());
 }
 
+/// A .chd whose map is ours: `None` is a packed hunk of `size` bytes, `Some` a link to a hunk.
+fn chd_with_map(size: u32, hunks: &[Option<u32>]) -> Vec<u8> {
+    let mut entries = Vec::new();
+    // The two types used, 0 and 5, get one-bit codes: 0 and 1.
+    let mut bits: String = [1, 1, 1, 0, 1, 1, 1, 1, 0, 7]
+        .map(|n| format!("{n:04b}"))
+        .concat();
+    bits.extend(hunks.iter().map(|h| if h.is_some() { '1' } else { '0' }));
+    for hunk in hunks {
+        let (kind, length, offset) = match hunk {
+            Some(to) => (5, 0, *to),
+            None => (0, size, 0),
+        };
+        bits += &match hunk {
+            Some(to) => format!("{to:032b}"),
+            None => format!("{size:032b}{:016b}", 0),
+        };
+        entries.push(kind);
+        entries.extend(&length.to_be_bytes()[1..]);
+        entries.extend([0, 0]);
+        entries.extend(offset.to_be_bytes());
+        entries.extend([0, 0]);
+    }
+    let crc = entries.iter().fold(0xffffu16, |crc, byte| {
+        (0..8).fold(crc ^ (u16::from(*byte) << 8), |c, _| {
+            (c << 1) ^ (if c & 0x8000 != 0 { 0x1021 } else { 0 })
+        })
+    });
+    let map: Vec<u8> = bits
+        .as_bytes()
+        .chunks(8)
+        .map(|b| {
+            b.iter()
+                .enumerate()
+                .fold(0, |v, (i, c)| v | (c - b'0') << (7 - i))
+        })
+        .collect();
+    let mut chd = b"MComprHD".to_vec();
+    chd.extend([124u32, 5].map(u32::to_be_bytes).concat());
+    chd.extend(b"cdlzcdzlcdfl\0\0\0\0");
+    chd.extend(
+        [hunks.len() as u64 * 2448, 124, 0]
+            .map(u64::to_be_bytes)
+            .concat(),
+    );
+    chd.extend([2448u32, 2448].map(u32::to_be_bytes).concat());
+    chd.resize(124, 0);
+    chd.extend((map.len() as u32).to_be_bytes());
+    chd.extend([0; 6]);
+    chd.extend(crc.to_be_bytes());
+    chd.extend([32, 32, 0, 0]);
+    chd.extend(map);
+    chd
+}
+
+/// Refused by our own bounds, before the crate allocates or follows anything.
+#[test]
+fn a_hostile_chd_map_is_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let read = |size, hunks: &[Option<u32>]| {
+        let path = put(d.path(), "trap.chd", chd_with_map(size, hunks));
+        let mut image = crate::disc_chd::ChdImage::open(&path).unwrap();
+        let last = (hunks.len() as u64 - 1) * 2448;
+        image.read_at(last, &mut [0; 16]).unwrap_err()
+    };
+    assert_eq!(read(0xff_ffff, &[None]), "Damaged .chd map");
+    let chain: Vec<_> = (0..5000u32).map(|n| n.checked_sub(1)).collect();
+    assert_eq!(read(100, &chain), "Damaged .chd map");
+    // One link is what chdman writes: it is followed, to data that is not there.
+    assert_ne!(read(100, &[None, Some(0)]), "Damaged .chd map");
+}
+
 /// Cut anywhere or with any byte changed, a .chd gives an error or the true hash (the byte was
 /// in a checksum of the whole that nothing here reads), and never a panic or another hash.
 #[test]

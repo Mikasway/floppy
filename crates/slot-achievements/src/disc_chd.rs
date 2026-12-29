@@ -13,6 +13,8 @@ const HEADER: usize = 124;
 const MAX_HUNK: u32 = 1024 * 1024;
 /// A UMD in 2 KiB hunks has under 900,000: 12 MB of map at most.
 const MAX_HUNKS: u64 = 1024 * 1024;
+/// chdman points a repeated hunk straight at the one that has the data.
+const MAX_LINKS: usize = 16;
 
 pub(crate) struct ChdImage {
     chd: Chd<File>,
@@ -81,16 +83,24 @@ impl ChdImage {
     /// The hunk whose data `hunk` is: a repeated one points to an earlier one. The crate follows
     /// these links by recursion, which one pointing to itself would never end.
     fn source(&self, mut hunk: u32) -> Result<u32, String> {
-        while let Some(MapEntry::V5Compressed(entry)) = self.chd.map().get_entry(hunk as usize) {
+        for _ in 0..=MAX_LINKS {
+            let Some(MapEntry::V5Compressed(entry)) = self.chd.map().get_entry(hunk as usize)
+            else {
+                return Ok(hunk);
+            };
             if !matches!(entry.hunk_type(), Ok(CompressionTypeV5::CompressionSelf)) {
-                break;
+                // The crate allocates this size; packed data is never larger than the hunk.
+                return match entry.block_size() as usize <= self.hunk.len() {
+                    true => Ok(hunk),
+                    false => Err("Damaged .chd map".into()),
+                };
             }
             hunk = u32::try_from(entry.block_offset())
                 .ok()
                 .filter(|earlier| *earlier < hunk)
-                .ok_or("Damaged .chd")?;
+                .ok_or("Damaged .chd map")?;
         }
-        Ok(hunk)
+        Err("Damaged .chd map".into())
     }
 }
 
@@ -131,7 +141,11 @@ fn check(file: &mut File) -> Result<u32, String> {
     } else {
         hunks * 4
     };
-    if hunks > MAX_HUNKS || map.checked_add(map_bytes).is_none_or(|end| end > length) {
+    // An entry is at most 12 bytes once unpacked.
+    if hunks > MAX_HUNKS
+        || map_bytes > MAX_HUNKS * 12
+        || map.checked_add(map_bytes).is_none_or(|end| end > length)
+    {
         return Err("Damaged .chd".into());
     }
     file.rewind().map_err(|_| "Cannot read disc")?;

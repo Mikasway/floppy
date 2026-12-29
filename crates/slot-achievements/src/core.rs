@@ -75,7 +75,9 @@ impl Tracked {
         if reads_in_place(self.console) {
             if let Some(live) = &mut self.live {
                 let regions = self.core.achievement_regions(self.console);
-                live.frame(&regions, self.timeline, &self.controls);
+                if live.frame(&regions, self.timeline, &self.controls) {
+                    wake_evaluator(&self.wake);
+                }
             }
             return;
         }
@@ -131,11 +133,7 @@ impl RetroCore for Tracked {
             hash: None,
             console: self.console,
         };
-        if self
-            .controls
-            .send(Control::Load(load, orders))
-            .is_ok()
-        {
+        if self.controls.send(Control::Load(load, orders)).is_ok() {
             wake_evaluator(&self.wake);
         }
         Ok(())

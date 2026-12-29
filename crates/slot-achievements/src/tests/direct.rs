@@ -49,14 +49,17 @@ fn a_pointer_out_of_memory_earns_nothing_and_holds_back_only_its_own() {
         // The same as 3, counted, and waiting for one thing more.
         (
             6,
-            "I:0xX001000_d0xH000004=0.1._I:0xX001000_0xH000004=7.1._0xH000011=1",
+            "I:0xX001000_d0xH000004=0.1._I:0xX001000_0xH000004=7.1._0xH000011=1_R:0xH000012=1",
         ),
     ]);
     let mut ram = vec![0; RAM];
     point(&mut ram, 0x1000, 0x2000);
     ram[0x2004] = 9;
+    // Before its first frame a value is 0 to rcheevos: 6 does not count from there.
+    ram[0x12] = 1;
     assert!(earned(&mut runtime, &ram).is_empty());
     assert!(earned(&mut runtime, &ram).is_empty());
+    ram[0x12] = 0;
     ram[0x10] = 1;
     // As the PlayStation writes it, just past the 2 MB, and far away.
     for to in [0x8000_2000, 0x1f_ffff, 0xfff0_0000] {
@@ -83,6 +86,51 @@ fn a_pointer_out_of_memory_earns_nothing_and_holds_back_only_its_own() {
     let mut back = earned(&mut runtime, &ram);
     back.sort();
     assert_eq!(back, [1, 4]);
+}
+
+/// The frames without memory are not seen: what was counted before them goes on after them.
+#[test]
+fn a_pointer_lost_for_a_moment_costs_nothing() {
+    let mut runtime = runtime(&[
+        (1, "I:0xX001000_0xH000004=100"),
+        (2, "I:0xX001000_0xH000004=1.3."),
+    ]);
+    let mut ram = vec![0; RAM];
+    let mut frame = |to: u32, value: u8| {
+        point(&mut ram, 0x1000, to);
+        ram[0x2004] = value;
+        earned(&mut runtime, &ram)
+    };
+    for (to, value) in [(0x2000, 5), (0x2000, 1), (0x2000, 1), (0xfff0_0000, 1)] {
+        assert!(frame(to, value).is_empty());
+    }
+    assert_eq!(frame(0x2000, 100), [1], "true from the first frame back");
+    assert_eq!(frame(0x2000, 1), [2], "two hits before, one after");
+}
+
+#[test]
+fn an_unreadable_group_stops_only_itself_unless_it_could_reset() {
+    let other = "0xH000020=1S0xH000021=1.2.S";
+    let mut runtime = runtime(&[
+        (1, &format!("{other}I:0xX001000_0xH000004=0")),
+        (2, &format!("{other}I:0xX001000_R:0xH000004=1")),
+        // Paused, it is not looked at.
+        (
+            3,
+            &format!("{other}P:0xH000020=1_I:0xX001000_R:0xH000004=1"),
+        ),
+        (4, "0xH000020=1SI:0xX001000_0xH000004=0"),
+    ]);
+    let mut ram = vec![0; RAM];
+    point(&mut ram, 0x1000, 0xfff0_0000);
+    assert!(earned(&mut runtime, &ram).is_empty());
+    ram[0x20] = 1;
+    assert!(earned(&mut runtime, &ram).is_empty());
+    ram[0x21] = 1;
+    assert!(earned(&mut runtime, &ram).is_empty());
+    let mut got = earned(&mut runtime, &ram);
+    got.sort();
+    assert_eq!(got, [1, 3]);
 }
 
 #[test]

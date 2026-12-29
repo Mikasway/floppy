@@ -88,7 +88,13 @@ impl Live {
 
     /// One frame. `regions` are the core's memory in RetroAchievements' address space, the main
     /// one first. A new `timeline` (a state loaded, a rewind, a reset) starts every count again.
-    pub fn frame(&mut self, regions: &[(u32, &[u8])], timeline: u64, tell: &mpsc::Sender<Control>) {
+    /// True when the worker was told something, and is to be woken.
+    pub fn frame(
+        &mut self,
+        regions: &[(u32, &[u8])],
+        timeline: u64,
+        tell: &mpsc::Sender<Control>,
+    ) -> bool {
         for order in self.orders.try_iter() {
             match order {
                 Order::Follow(runtime) => self.runtimes.push(*runtime),
@@ -100,20 +106,19 @@ impl Live {
             }
         }
         if self.runtimes.is_empty() {
-            return;
+            return false;
         }
         if regions.first().is_none_or(|(_, bytes)| bytes.is_empty()) {
             // The frames until memory is back are not seen: nothing counted before them holds.
             self.timeline = None;
-            if !std::mem::replace(&mut self.blind, true) {
-                let _ = tell.send(Control::Blind(self.generation));
-            }
-            return;
+            return !std::mem::replace(&mut self.blind, true)
+                && tell.send(Control::Blind(self.generation)).is_ok();
         }
         if self.timeline != Some(timeline) {
             self.runtimes.iter_mut().for_each(Runtime::reset);
             self.timeline = Some(timeline);
         }
+        let mut told = false;
         for runtime in &mut self.runtimes {
             let earned = runtime.frame_direct(regions);
             if earned.is_empty() {
@@ -121,19 +126,21 @@ impl Live {
             }
             let ids = earned.to_vec();
             ids.iter().for_each(|id| runtime.deactivate(*id));
-            let _ = tell.send(Control::Earned {
+            let earned = Control::Earned {
                 generation: self.generation,
                 ids,
                 earned_at: network::now(),
-            });
+            };
+            told |= tell.send(earned).is_ok();
         }
         if self.looked.elapsed() >= Duration::from_millis(100) {
             self.looked = Instant::now();
-            self.look(tell);
+            told |= self.look(tell);
         }
+        told
     }
 
-    fn look(&mut self, tell: &mpsc::Sender<Control>) {
+    fn look(&mut self, tell: &mpsc::Sender<Control>) -> bool {
         let old = self
             .presence_at
             .is_none_or(|at| at.elapsed() >= Duration::from_secs(1));
@@ -150,9 +157,10 @@ impl Live {
             measured: measured.map(|(id, text)| (id, text.to_owned())),
             presence,
         };
-        if seen != self.seen {
-            self.seen = seen.clone();
-            let _ = tell.send(Control::Seen(self.generation, seen));
+        if seen == self.seen {
+            return false;
         }
+        self.seen = seen.clone();
+        tell.send(Control::Seen(self.generation, seen)).is_ok()
     }
 }
