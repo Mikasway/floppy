@@ -274,6 +274,6 @@ pub use pixel_sticker::{pixel_sticker_face, pixel_sticker_layout};
 pub use sticker::{
     draw_sticker, ds_head_rows, ds_sticker_face, ds_sticker_lines, head_rows, sticker_face,
     sticker_lines, sticker_rect, sticker_rect_sized, StickerFields, COPYRIGHT, CREDITS, DC,
-    DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, ORIGIN, STICKER_H, STICKER_W,
+    DS_CREDITS, DS_STICKER_H, DS_STICKER_W, HOME, MAKERS, ORIGIN, STICKER_H, STICKER_W,
 };
 pub use toast::{alarm_face, alarm_rect, toast_box, toast_face, toast_face_text, toast_rect, Toast};

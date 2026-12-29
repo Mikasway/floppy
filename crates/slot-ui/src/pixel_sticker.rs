@@ -1,14 +1,15 @@
 //! The About label in the pixel style, drawn at the size it is shown: the label's own shape and
 //! facts, every line in the menus' small capitals and nothing stretched to the screen.
 
+use crate::icon::CHECK_INK;
 use crate::lettering::{self, Size};
 use crate::plate::UndoFace;
 use crate::sticker::{
     head_rows, model_name, split_check, version_lines, Canvas, StickerFields, BLACK, COPYRIGHT,
-    CREDITS, HOME, MADE, READY, STICKER_MARGIN, STICKER_W, UNKNOWN, WHITE,
+    CREDITS, HOME, MADE, MAKERS, READY, STICKER_MARGIN, STICKER_W, UNKNOWN, WHITE,
 };
 
-const H: u32 = 356;
+const H: u32 = 376;
 const MARGIN: u32 = 16;
 /// The white panel's left edge, its top and its height.
 const PANEL: (u32, u32, u32) = (202, 12, 114);
@@ -83,9 +84,12 @@ pub fn pixel_sticker_layout(f: &StickerFields, canvas_w: u32) -> Vec<Line> {
     let name = lettering::fit_ellipsized(&name, room as f32, size).lines.concat();
     out.push(at_right(y, size, &name));
     y += 34;
-    out.push(left(y, MADE[0]));
-    out.push(at_right(y, small, MADE[1]));
-    y += PITCH + 8;
+    for (line, made) in MAKERS.into_iter().zip(MADE) {
+        out.push(left(y, line));
+        out.push(at_right(y, small, made));
+        y += PITCH;
+    }
+    y += 10;
     for line in wrapped(&CREDITS.join(" "), w - 2 * MARGIN) {
         out.push(left(y, &line));
         y += PITCH;
@@ -123,7 +127,8 @@ pub fn pixel_sticker_face(f: &StickerFields, canvas_w: u32) -> UndoFace {
     stepped_box(&mut c, px, py, pw, ph, WHITE);
     c.barcode(px, pw, py + 12, 62, &format!("SLOT-{}", f.serial));
     for line in pixel_sticker_layout(f, canvas_w) {
-        put(&mut c, &line, WHITE);
+        let ink = if MAKERS.contains(&line.text.as_str()) { CHECK_INK } else { WHITE };
+        put(&mut c, &line, ink);
     }
     // The serial and its check digit in a box of its own.
     let (body, check) = split_check(f.serial);

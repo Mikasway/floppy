@@ -49,10 +49,15 @@ pub struct StickerFields<'a> {
     pub screen: Option<(u32, u32)>,
 }
 
+/// Who makes Floppy, and what they bring to it: ahead of everyone it builds on.
+pub const MAKERS: [&str; 2] = ["FLOPPY BY MIKASWAY, AI-ASSISTED", "PIXEL ART, CONSOLES, MENUS"];
+
+/// The work Floppy builds on. The Game Boy carts, their bezels and the first wallpaper are still
+/// Markus's, from slot.
 pub const CREDITS: [&str; 11] = [
-    "FLOPPY IS BUILT ON SLOT BY",
-    "BRANDON T. KOWALSKI.",
-    "SKEUOMORPHIC ART BY MARKUS.",
+    "BUILT ON SLOT BY",
+    "BRANDON T. KOWALSKI,",
+    "ITS ART BY MARKUS.",
     "EMULATION BY MGBA, GPSP,",
     "GAMBATTE AND MORE.",
     "SYSTEM: BASEOS BY PVAIBHAV.",
@@ -112,6 +117,7 @@ fn foot_lines(f: &StickerFields) -> Vec<String> {
 
 pub fn sticker_lines(f: &StickerFields) -> Vec<String> {
     let mut out = head_rows(f);
+    out.extend(MAKERS.iter().map(|s| s.to_string()));
     out.extend(CREDITS.iter().map(|s| s.to_string()));
     out.extend(MADE.iter().map(|s| s.to_string()));
     let (body, check) = split_check(f.serial);
@@ -341,11 +347,7 @@ pub fn sticker_face(f: &StickerFields) -> UndoFace {
         y = c.print(left, y, &line, HEAD_PX, WHITE);
     }
     y += 3.0;
-    for line in CREDITS {
-        y = c.print(left, y, line, BODY_PX, WHITE);
-    }
-    y += 3.0;
-    for line in MADE {
+    for line in MAKERS.into_iter().chain(CREDITS) {
         y = c.print(left, y, line, BODY_PX, WHITE);
     }
 
