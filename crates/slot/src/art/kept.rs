@@ -36,7 +36,9 @@ pub fn keep_current(root: &Path, cart: &Cart) -> io::Result<bool> {
 pub fn write(root: &Path, cart: &Cart, png: &[u8], replace: bool) -> io::Result<bool> {
     let path = make::label_path(root, cart);
     let _one = exclusive();
-    if keep_current(root, cart)? && !replace {
+    // The very same one again: nothing is lost, so nothing is copied.
+    let same = replace && std::fs::read(&path).is_ok_and(|now| now == png);
+    if !same && keep_current(root, cart)? && !replace {
         return Ok(false);
     }
     make::write_replacing(&path, png)?;
@@ -102,6 +104,9 @@ mod tests {
     fn a_label_replaced_by_a_whole_run_is_copied_first() {
         let d = tempfile::tempdir().unwrap();
         let game = cart(d.path(), Platform::Snes, 0, Some((60, 40)));
+        assert!(write(d.path(), &game, &png_of((70, 50)), true).unwrap());
+        assert_eq!(read(&of(d.path(), &game)), [png_of((60, 40))]);
+        // The same run again has nothing to save.
         assert!(write(d.path(), &game, &png_of((70, 50)), true).unwrap());
         assert_eq!(read(&of(d.path(), &game)), [png_of((60, 40))]);
         // Without a copy, it stays.

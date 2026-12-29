@@ -447,7 +447,6 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             let Some(bytes) = laid else {
                 return Reply::error(400, "label must be a png");
             };
-            source::note(root, &bytes, Source::Player, None);
             let mut body = Body::from_bytes(bytes);
             let segs = card_path("Labels", tag, &name);
             let sent = {
@@ -462,6 +461,10 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             };
             match sent {
                 Ok(dest) => {
+                    // Only once it is taken: a refused one leaves nothing on the card.
+                    if let Ok(png) = fs::read(&dest) {
+                        source::note(root, &png, Source::Player, None);
+                    }
                     placed(root, cart, dest);
                     ok()
                 }

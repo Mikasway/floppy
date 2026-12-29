@@ -63,6 +63,13 @@ fn ask(
     if from == Source::Floppy {
         floppy_set::ask_again(cart.platform);
     }
+    // A server that refuses one file does not keep the next address from being tried.
+    let next = |url: &str| {
+        fetch(url).map_err(|e| match e {
+            UpdateFail::Bad => UpdateFail::Download,
+            e => e,
+        })
+    };
     match from {
         Source::Floppy => match floppy_set::label(root, cart, &mut |url| fetch(url))? {
             // Not asked is not the same as not there.
@@ -73,7 +80,7 @@ fn ask(
         Source::LaunchBox => {
             for spec in cart_photos::specs(cart) {
                 let photos = cart_photos::PhotoIndex::load(root, spec);
-                if let Some(png) = cart_photos::cut_label(root, cart, spec, &photos, fetch)? {
+                if let Some(png) = cart_photos::cut_label(root, cart, spec, &photos, &next)? {
                     return Ok(Some(png));
                 }
             }
@@ -81,7 +88,7 @@ fn ask(
         }
         Source::Libretro => {
             let names = covers::names(root, cart.platform, fetch)?;
-            let Some(cover) = covers::cover(root, cart, &names, fetch)? else {
+            let Some(cover) = covers::cover(root, cart, &names, &next)? else {
                 return Ok(None);
             };
             // A box is of another shape than the label: all of it is shown.
@@ -148,6 +155,22 @@ mod tests {
         assert_eq!(w * lh, h * lw, "the shelf would cut it");
         let origin = source::of(d.path(), &png).unwrap();
         assert_eq!((origin.source, origin.region.as_deref()), (Source::Libretro, Some("eu")));
+    }
+
+    #[test]
+    fn a_refused_box_is_taken_from_the_mirror() {
+        let d = tempfile::tempdir().unwrap();
+        let cart = game(d.path(), Platform::Snes, "Alpha (Europe).sfc");
+        let ask = |mirror: Result<Vec<u8>, UpdateFail>| {
+            let fetch = |url: &str| match url {
+                _ if url.ends_with(".index") => Ok(b"Alpha (Europe).png\n".to_vec()),
+                _ if url.contains("thumbnails.libretro.com") => Err(UpdateFail::Bad),
+                _ => mirror.clone(),
+            };
+            find(d.path(), &cart, Source::Libretro, &no_index, &fetch)
+        };
+        assert_eq!(ask(Err(UpdateFail::Download)), Err(UpdateFail::Bad));
+        assert!(ask(Ok(png_of((40, 90)))).unwrap().is_some());
     }
 
     #[test]
