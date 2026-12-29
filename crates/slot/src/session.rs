@@ -303,7 +303,7 @@ impl Session {
             self.pad.apply(Action::GbaUp(btn));
         }
         if let Some(emu) = &self.emu {
-            let mut mask = self.pad.mask(&self.app.controls());
+            let mut mask = self.pad.mask(&self.app.playing_controls());
             if self.app.console_triggers() {
                 mask.0 |= self.pad.triggers();
             }

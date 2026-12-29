@@ -882,3 +882,17 @@ fn a_game_moved_to_another_console_does_not_take_what_an_old_one_left() {
     server.stop();
     assert_eq!(read(d.path(), CORE), "GBC/Zeta = gambatte\n");
 }
+
+#[test]
+fn game_controls_follow_the_cartridge_and_keep_console_defaults() {
+    let (d, server) = start();
+    let file = "Config/game_controls.json";
+    put(d.path(), file, br#"{"GBA":{"":{"rumble":"on"},"Alpha":{"a":"x","rumble":"off"}},"GB":{"Alpha":{"a":"y"}}}"#);
+    assert_eq!(call(server.port(), RENAME, ""), 200);
+    let controls: serde_json::Value = serde_json::from_str(&read(d.path(), file)).unwrap();
+    assert_eq!(controls["GBA"]["Zeta"]["a"], "x");
+    assert_eq!(controls["GBA"]["Zeta"]["rumble"], "off");
+    assert!(controls["GBA"]["Alpha"].is_null());
+    assert_eq!(controls["GBA"][""]["rumble"], "on");
+    assert_eq!(controls["GB"]["Alpha"]["a"], "y");
+}

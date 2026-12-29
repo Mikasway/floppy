@@ -94,7 +94,7 @@ mod tests {
             // Read from the card each time.
             "Config/selected_core.txt" | "Config/video_mode.txt" | "Config/guides.txt" => "",
             // Read when the page closes, bag or not.
-            "Config/played.txt" => "",
+            "Config/played.txt" | crate::game_controls::FILE => "",
             // Read by the scan that ends the server.
             "Config/cart_shell.txt" | "Labels/cart_shell.txt" => "",
             other => panic!("{other} is in the bag: is it read again?"),
