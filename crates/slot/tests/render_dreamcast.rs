@@ -1,5 +1,5 @@
-//! The Dreamcast's shelf as the whole app draws it: in both styles and both languages, with a
-//! game's own disc and with a printed one. On its own: the style and the language are the
+//! The Dreamcast's shelf as the whole app draws it: in both styles and both languages, each game in
+//! its case. On its own: the style and the language are the
 //! process's. `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
@@ -15,7 +15,6 @@ use raster::Raster;
 use slot_gfx::Draw;
 use slot_input::{Action, Btn};
 use slot_store::{write_slot_state, Language, Platform, SlotState};
-use slot_ui::cart_face;
 use slot_ui::i18n::{set_lang, Lang};
 use slot_ui::text::set_pixel;
 
@@ -47,7 +46,7 @@ fn disc_png() -> Vec<u8> {
 }
 
 #[test]
-fn the_dreamcast_has_its_shelf_of_discs_and_asks_for_its_bios() {
+fn the_dreamcast_has_its_shelf_of_cases_and_asks_for_its_bios() {
     for (pixel, lang) in [(false, Lang::Fr), (false, Lang::En), (true, Lang::Fr), (true, Lang::En)] {
         let d = tmp_root_with_carts(&["Zzz"]);
         assert!(!slot_store::scan(d.path()).unwrap().iter().any(|c| c.platform == Platform::Dc));
@@ -80,9 +79,8 @@ fn the_dreamcast_has_its_shelf_of_discs_and_asks_for_its_bios() {
             if cart.platform != Platform::Dc {
                 continue;
             }
-            let face = cart_face(cart);
-            assert_eq!((face.w, face.h), (slot_ui::DISC_W, slot_ui::DISC_H));
-            assert_eq!(face.rgba[3], 0, "a disc has no corner");
+            let (face, _) = slot::cart_build::build(d.path(), cart, false);
+            assert_eq!((face.w, face.h), (slot_ui::CASE_W, slot_ui::CASE_H));
             let tex = r.tex(face.w, face.h, face.rgba);
             discs.push(tex);
             a.set_cart_face(want.shelf, want.index, tex);

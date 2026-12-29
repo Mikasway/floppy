@@ -21,14 +21,28 @@ const BUILT_PER_FRAME: usize = 2;
 
 pub(crate) type Key = (usize, usize);
 
-/// A cart's face and, for a clear GBA cart, the game-coloured inside it is drawn over; for a PC
-/// game's CD case, what it holds.
+/// A cart's face and, for a clear GBA cart, the game-coloured inside it is drawn over; for the CD
+/// case in front, what it holds.
 pub(crate) type Built = (Key, CartFace, Option<CartFace>);
 
 #[derive(Default)]
 struct Queue {
-    jobs: VecDeque<(Key, Cart)>,
+    /// With whether the game's case is about to open.
+    jobs: VecDeque<(Key, Cart, bool)>,
+    /// A worker draws what a case holds.
+    opening: bool,
     closed: bool,
+}
+
+impl Queue {
+    /// The next job. What a case holds takes a while: one worker at a time draws it, so that
+    /// another is there for the pictures.
+    fn next(&mut self) -> Option<(Key, Cart, bool)> {
+        let at = self.jobs.iter().position(|(.., opens)| !opens || !self.opening)?;
+        let job = self.jobs.remove(at)?;
+        self.opening |= job.2;
+        Some(job)
+    }
 }
 
 type Shared = Arc<(Mutex<Queue>, Condvar)>;
@@ -146,14 +160,14 @@ impl CartFaces {
     fn requeue(&mut self, app: &App, wants: &[FaceWant]) {
         let (lock, wake) = &*self.queue;
         let mut queue = lock.lock().unwrap_or_else(|e| e.into_inner());
-        for (key, _) in queue.jobs.drain(..) {
+        for (key, ..) in queue.jobs.drain(..) {
             self.building.unqueue(key);
         }
         for w in wants {
             let key = (w.shelf, w.index);
             if let Some(cart) = app.face_cart(w.shelf, w.index) {
                 if self.building.start(key, cart) {
-                    queue.jobs.push_back((key, cart.clone()));
+                    queue.jobs.push_back((key, cart.clone(), w.opens));
                 }
             }
         }
@@ -208,19 +222,23 @@ fn next_on_screen(built: &Receiver<Built>, by: Instant) -> Option<Built> {
 fn work(queue: &Shared, outbox: &Sender<Built>, root: &Path) {
     let (lock, wake) = &**queue;
     loop {
-        let (key, cart) = {
+        let (key, cart, opens) = {
             let mut q = lock.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if q.closed {
                     return;
                 }
-                if let Some(job) = q.jobs.pop_front() {
+                if let Some(job) = q.next() {
                     break job;
                 }
                 q = wake.wait(q).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let (face, interior) = build(root, &cart);
+        let (face, interior) = build(root, &cart, opens);
+        if opens {
+            lock.lock().unwrap_or_else(|e| e.into_inner()).opening = false;
+            wake.notify_one();
+        }
         if outbox.send((key, face, interior)).is_err() {
             return;
         }
@@ -386,7 +404,7 @@ mod tests {
 
         /// A worker takes the next cart asked for, and has not drawn it yet.
         fn take_job(&self) -> Option<Key> {
-            self.faces.queue.0.lock().unwrap().jobs.pop_front().map(|(key, _)| key)
+            self.faces.queue.0.lock().unwrap().jobs.pop_front().map(|(key, ..)| key)
         }
 
         /// The workers draw all that is asked for.
@@ -446,7 +464,7 @@ mod tests {
 
     #[test]
     fn uploads_are_bounded_and_the_remaining_faces_land_in_the_following_frames() {
-        let (mut bench, mut app) = (Bench::new(), library(Platform::Ps1, 25));
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Psp, 25));
         bench.frame(&mut app);
         let visible = missing(&app);
         assert!(visible.len() > BUILT_PER_FRAME);
@@ -490,6 +508,40 @@ mod tests {
         bench.land(key);
         bench.frame(&mut app);
         assert!(missing(&app).is_empty());
+    }
+
+    #[test]
+    fn a_worker_is_always_left_for_the_pictures() {
+        let mut queue = Queue::default();
+        queue.jobs.extend([((0, 0), cart("A"), true), ((0, 1), cart("B"), true), ((0, 2), cart("C"), false)]);
+        let mut next = || queue.next().map(|(key, ..)| key);
+        assert_eq!((next(), next(), next()), (Some((0, 0)), Some((0, 2)), None));
+        queue.opening = false;
+        assert_eq!(queue.next().map(|(key, ..)| key), Some((0, 1)));
+    }
+
+    /// What a case holds is big: one game has it at a time, the one that can go in the slot.
+    #[test]
+    fn only_the_game_in_front_has_what_its_case_holds() {
+        let (mut bench, mut app) = (Bench::new(), library(Platform::Ps1, 20));
+        let settle = |bench: &mut Bench, app: &mut App| {
+            for _ in 0..60 {
+                app.update(1.0 / 60.0);
+            }
+            bench.frame(app);
+            loop {
+                let job = bench.faces.queue.0.lock().unwrap().jobs.pop_front();
+                let Some((key, _, opens)) = job else { break };
+                bench.outbox.send((key, face(), opens.then(face))).unwrap();
+                bench.frames(app);
+            }
+            assert!(app.face_wants().is_empty(), "asked for again");
+            let holds = |i: &usize| app.shelf().holds_inside(*i);
+            (0..20).filter(holds).collect::<Vec<_>>()
+        };
+        assert_eq!(settle(&mut bench, &mut app), [app.shelf().index]);
+        walk(&mut app, &mut bench, 3);
+        assert_eq!(settle(&mut bench, &mut app), [app.shelf().index]);
     }
 
     fn walk(app: &mut App, bench: &mut Bench, by: i32) {

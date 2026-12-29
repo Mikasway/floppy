@@ -1,7 +1,8 @@
 use slot_gfx::{Canvas, Draw, TexId, OUT_H};
-use slot_store::{Cart, Platform};
+use slot_store::Cart;
 
 use crate::cart::{cart_box, label_colour, label_text, seated_box, SEATED_W};
+use crate::cd_case::in_case;
 use crate::footer::Printed;
 use crate::home::{home_mould_of, HomeMould};
 use crate::icon::icon_box;
@@ -107,8 +108,8 @@ pub struct SlotChrome<'a> {
     pub game: bool,
     /// When set, the picture opens behind a fading slot. A resumed boot, the picture opening, and the eject back to the shelf keep the cart between the slot back and front.
     pub over: bool,
-    /// The back plastic and the board a see-through cart shows under its front shell; or what a PC
-    /// game's CD case holds (`cd_case::case_inside`).
+    /// The back plastic and the board a see-through cart shows under its front shell; or what a CD
+    /// case holds (`cd_case::case_inside`) and its shadow (`cd_case::case_shadow`).
     pub behind: [Option<TexId>; 2],
     pub slot: Option<(TexId, TexId)>,
     pub canvas: Canvas,
@@ -117,6 +118,16 @@ pub struct SlotChrome<'a> {
 impl SlotChrome<'_> {
     pub fn draw(&self, out: &mut Vec<Draw>) {
         self.draw_as(home_mould_of(self.cart), out);
+    }
+
+    /// The game home in its slot, under a question asked during it: a CD case is away, its CD is in.
+    pub fn draw_mouth(&self, mould: Option<HomeMould>, out: &mut Vec<Draw>) {
+        if !in_case(self.cart.platform) {
+            return self.draw_as(mould, out);
+        }
+        draw_slot_back(self.canvas, self.slot, 1.0, out);
+        crate::cd_case::draw_seated_cd(self, out);
+        draw_slot_front(self.canvas, self.slot, 1.0, out);
     }
 
     /// `mould` is the one the face was drawn with: a label that has just changed may give another.
@@ -145,8 +156,14 @@ impl SlotChrome<'_> {
 
         draw_slot_back(canvas, self.slot, slot_alpha, out);
 
-        if self.cart.platform == Platform::Port {
+        if in_case(self.cart.platform) {
             crate::cd_case::draw_case(self, slot_alpha, out);
+            if let Some((tex, alpha)) = self.alert {
+                let (cw, ch) = cart_box(self.cart.platform);
+                let (cw, ch) = (cw as f32, ch as f32);
+                let y = foot_y(canvas, ch) - ch;
+                out.push(alert_on([canvas.w / 2.0 - cw / 2.0, y, cw, ch], tex, alpha));
+            }
             draw_slot_front(canvas, self.slot, slot_alpha, out);
             if self.game && opening && !self.over {
                 out.push(Draw::Game);
@@ -212,16 +229,7 @@ impl SlotChrome<'_> {
         });
 
         if let Some((tex, alpha)) = self.alert {
-            let (w, h) = icon_box(ALERT_PX);
-            let (w, h) = (w as f32, h as f32);
-            out.push(Draw::Tex {
-                x: x + (cw - w) / 2.0,
-                y: y + (ch - h) / 2.0,
-                w,
-                h,
-                tex,
-                alpha,
-            });
+            out.push(alert_on([x, y, cw, ch], tex, alpha));
         }
 
         if self.over && chrome < 1.0 && self.slot.is_none() {
@@ -245,6 +253,20 @@ impl SlotChrome<'_> {
         if self.game && opening && !self.over {
             out.push(Draw::Game);
         }
+    }
+}
+
+/// The alert in the middle of the cart drawn there.
+fn alert_on([x, y, cw, ch]: [f32; 4], tex: TexId, alpha: f32) -> Draw {
+    let (w, h) = icon_box(ALERT_PX);
+    let (w, h) = (w as f32, h as f32);
+    Draw::Tex {
+        x: x + (cw - w) / 2.0,
+        y: y + (ch - h) / 2.0,
+        w,
+        h,
+        tex,
+        alpha,
     }
 }
 

@@ -23,7 +23,7 @@ If you use two cards, all of this is on the one in `SD2`.
 | `Logs/`                                 | Logs, for when something breaks     |
 | `System/`                               | slot itself                         |
 
-slot makes any of these that are missing when it boots, except `Screenshots/` and `Notes/`, which appear with your first screenshot and your first note, and `Boxes/`, which you make yourself.
+slot makes any of these that are missing when it boots, except `Screenshots/` and `Notes/`, which appear with your first screenshot and your first note, and `Boxes/`, which you make yourself or which comes with the first PlayStation or Dreamcast box slot fetches.
 
 ## Games
 

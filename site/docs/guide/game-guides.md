@@ -64,3 +64,5 @@ slot can also show the box a game came in: its front, its back and its spine. Pu
 - One side is enough. The ones that are missing are left out.
 
 On the shelf, pick Box in Settings → System: it opens on the front of the box of the game in front. The buttons are those of a booklet. Each side shows whole first, then you can zoom in to read it. The row only shows when the game has a picture, and Kid Mode hides it.
+
+PlayStation and Dreamcast games are shown in their CD case, with the front of their box on it. Fetch Missing Art saves it as `<game>.front.png`, and never replaces one that is there: to choose your own, put it in `Boxes/PS1/` or `Boxes/DC/` under that name. The picture in `Labels/` is the one on the disc.

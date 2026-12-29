@@ -19,7 +19,8 @@ pub fn sources(cart: &Cart) -> Vec<Source> {
         (Source::Floppy, floppy_set::system(cart.platform).is_some()),
         (Source::Slot, !cart.platform.is_console()),
         (Source::LaunchBox, !cart_photos::specs(cart).is_empty()),
-        (Source::Libretro, covers::system(cart.platform).is_some()),
+        // A disc console's box is the front of its case, not a picture of its disc.
+        (Source::Libretro, covers::system(cart.platform).is_some() && !slot_ui::disc_case(cart.platform)),
     ]
     .into_iter()
     .filter_map(|(source, knows)| knows.then_some(source))
@@ -138,6 +139,18 @@ mod tests {
         // Nothing of a server's address, nor of an account, is written down.
         let notes = std::fs::read_to_string(d.path().join(NOTES)).unwrap();
         assert!(!notes.contains("http"), "{notes}");
+    }
+
+    /// Gamebit's choices are for the disc: a box is not one.
+    #[test]
+    fn a_box_is_not_offered_for_a_disc() {
+        let d = tempfile::tempdir().unwrap();
+        for (platform, name) in [(Platform::Ps1, "Alpha (Europe).iso"), (Platform::Dc, "Alpha (Europe).cdi")] {
+            let rom = d.path().join("Games").join(platform.dir_name()).join(name);
+            let cart = Cart { platform, rom, ..crate::cart_workers_tests::cart(d.path(), platform, 0, None) };
+            let from = sources(&cart);
+            assert!(!from.contains(&Source::Libretro) && from.contains(&Source::LaunchBox), "{platform:?}: {from:?}");
+        }
     }
 
     #[test]
