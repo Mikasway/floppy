@@ -190,6 +190,7 @@ fn check(lang: Lang, light: bool, width: u32) {
 
 #[test]
 fn the_wall_in_both_languages_themes_and_widths() {
+    std::env::remove_var("SLOT_LANG");
     for lang in [Lang::Fr, Lang::En] {
         for light in [false, true] {
             for width in [640, 720] {

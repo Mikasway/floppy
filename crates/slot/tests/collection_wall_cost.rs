@@ -3,7 +3,6 @@
 
 mod common;
 
-use std::collections::HashMap;
 use std::time::Instant;
 
 use common::tmp_root_with_carts;
@@ -14,12 +13,13 @@ use slot_store::{write_slot_state, Platform, Recent, ShelfView, SlotState, COLLE
 use slot_ui::{cart_face, TexId, UndoFace};
 
 #[derive(Default)]
-struct Kept(HashMap<TexId, usize>);
+struct Kept(Vec<(TexId, usize)>);
 
 impl Pictures for Kept {
     fn put(&mut self, old: Option<TexId>, face: &UndoFace) -> TexId {
-        let id = old.unwrap_or(TexId::from_raw(5000 + self.0.len() as u32));
-        self.0.insert(id, face.rgba.len());
+        let id = old.unwrap_or(TexId::from_raw(5000 + self.0.len()));
+        self.0.retain(|(had, _)| *had != id);
+        self.0.push((id, face.rgba.len()));
         id
     }
 }
@@ -30,7 +30,7 @@ fn cost(a: &mut App) -> (usize, usize, f64) {
     for _ in 0..4 {
         for want in a.face_wants() {
             let face = cart_face(a.face_cart(want.shelf, want.index).unwrap());
-            a.set_cart_face(want.shelf, want.index, TexId::from_raw(100 + count as u32));
+            a.set_cart_face(want.shelf, want.index, TexId::from_raw(100 + count));
             bytes += face.rgba.len();
             count += 1;
         }
@@ -47,7 +47,7 @@ fn cost(a: &mut App) -> (usize, usize, f64) {
 }
 
 #[test]
-fn the_wall_holds_only_what_is_in_sight() {
+fn the_wall_holds_only_what_is_in_sight_and_no_more_than_a_shelf() {
     let stems: Vec<String> = (0..60).map(|i| format!("Jeu {i:02}")).collect();
     let names: Vec<&str> = stems.iter().map(String::as_str).collect();
     let d = tmp_root_with_carts(&names);
@@ -61,6 +61,7 @@ fn the_wall_holds_only_what_is_in_sight() {
         }
         for (what, shelf, view) in [
             ("wall", "collections", ShelfView::Carts),
+            ("wall scrolled", "collections", ShelfView::Carts),
             ("shelf", "collection/n01", ShelfView::Carts),
             ("grid", "collection/n01", ShelfView::Grid),
         ] {
@@ -78,15 +79,19 @@ fn the_wall_holds_only_what_is_in_sight() {
             write_slot_state(d.path(), &state).unwrap();
             let mut a = App::boot(d.path());
             assert_eq!(a.shelf_key(), shelf);
+            if what == "wall scrolled" {
+                (0..2).for_each(|_| common::through(&mut a, slot_input::Btn::Down));
+                (0..90).for_each(|_| a.update(1.0 / 60.0));
+            }
             let (mut wall, mut kept) = (WallSync::default(), Kept::default());
             wall.sync(&mut a, &mut kept);
             let (carts, count, us) = cost(&mut a);
-            let own: usize = kept.0.values().sum();
+            let own: usize = kept.0.iter().map(|k| k.1).sum();
             eprintln!("{collections} collections, {what}: {count} carts {} KB, own pictures {} KB, {us:.0} us a frame", carts / 1024, own / 1024);
-            if what == "wall" {
-                held.push((carts, own));
-            }
+            held.push(carts + own);
         }
     }
-    assert_eq!(held[0], held[1], "64 collections hold no more than six");
+    let [top, down, shelf, _, top_64, down_64, shelf_64, _] = held[..] else { panic!("{held:?}") };
+    assert_eq!(top, top_64, "64 collections hold no more than six");
+    assert!(top.max(down) <= shelf && top_64.max(down_64) <= shelf_64, "{held:?}");
 }

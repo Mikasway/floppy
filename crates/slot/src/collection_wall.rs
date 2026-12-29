@@ -303,7 +303,9 @@ impl App {
             return Vec::new();
         }
         let shelves = self.wall_shelves();
+        let plan = self.wall_plan(&shelves);
         self.wall_in_sight(&shelves)
+            .filter(|&at| plan.games_in_sight(at, self.collection_wall.scroll))
             .filter_map(|at| shelves.get(at).copied())
             .filter(|&shelf| self.wall_cover(shelf).is_none())
             .flat_map(|shelf| self.wall_games(shelf).into_iter().map(move |i| (shelf, i)))

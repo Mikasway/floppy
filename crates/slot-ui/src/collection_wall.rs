@@ -35,6 +35,8 @@ const HIDDEN: f32 = 46.0;
 /// The picture of a tile, inside its frame, and how far down it goes.
 const FRAME: i32 = 8;
 const PICTURE_H: i32 = 104;
+/// No game of a tile stands higher in it than this.
+const GAMES_DOWN: f32 = 20.0;
 const VEIL: f32 = 0.45;
 const BAR_W: f32 = 4.0;
 
@@ -170,6 +172,11 @@ impl WallPlan {
         first..last
     }
 
+    /// Whether the games of a tile show: not on a row the footer hides but for its top edge.
+    pub fn games_in_sight(&self, at: usize, scroll: f32) -> bool {
+        self.rect(at, scroll)[1] + GAMES_DOWN < self.bottom()
+    }
+
     /// The picture inside a frame, where a cover goes.
     pub fn picture([x, y, w, _]: [f32; 4]) -> [f32; 4] {
         let edge = FRAME as f32;
@@ -274,13 +281,19 @@ impl Sheet {
     }
 }
 
-/// The ground of a tile, darker down and to the sides, in the pixel style's coarse steps.
+/// How much of a tile the ground covers, from its top: the plaque is opaque.
+fn ground_h(h: u32) -> u32 {
+    if h == TILE_H as u32 { (FRAME + PICTURE_H) as u32 } else { h }
+}
+
+/// The ground of a tile, darker down and to the sides, in the pixel style's coarse steps. It stops
+/// where the plaque starts.
 pub fn wall_ground_face(tint: usize, w: u32, h: u32) -> UndoFace {
     const DITHER: [[f32; 4]; 4] =
         [[0.0, 8.0, 2.0, 10.0], [12.0, 4.0, 14.0, 6.0], [3.0, 11.0, 1.0, 9.0], [15.0, 7.0, 13.0, 5.0]];
-    let mut s = Sheet::new(w, h);
+    let mut s = Sheet::new(w, ground_h(h));
     let (cols, rows) = (w as usize / 2, h as usize / 2);
-    for y in 0..rows {
+    for y in 0..s.h as usize / 2 {
         for x in 0..cols {
             let side = x as f32 / cols as f32 * 2.0 - 1.0;
             let light = 1.55 - 1.05 * y as f32 / rows as f32 - 0.34 * side * side;
@@ -437,15 +450,15 @@ pub fn draw_wall(plan: &WallPlan, scroll: f32, tiles: &[WallTile], out: &mut Vec
     out.push(Draw::Rect { x: 0.0, y: 0.0, w: canvas.w, h: canvas.h, colour: crate::tone::veil(VEIL) });
     for tile in tiles {
         let [x, y, w, h] = tile.rect;
-        let face = |tex| Draw::Tex { x, y, w, h, tex, alpha: 1.0 };
-        out.extend(tile.ground.map(face));
+        let ground_h = ground_h(h as u32) as f32;
+        out.extend(tile.ground.map(|tex| Draw::Tex { x, y, w, h: ground_h, tex, alpha: 1.0 }));
         if let Some(tex) = tile.cover {
             let [x, y, w, h] = WallPlan::picture(tile.rect);
             out.push(Draw::Tex { x, y, w, h, tex, alpha: 1.0 });
         } else if let Some((shelf, games)) = tile.games {
             draw_fan(tile, shelf, games, out);
         }
-        out.extend(tile.front.map(face));
+        out.extend(tile.front.map(|tex| Draw::Tex { x, y, w, h, tex, alpha: 1.0 }));
     }
     plan.draw_bar(scroll, out);
 }

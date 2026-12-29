@@ -459,8 +459,8 @@ fn sixty_four_collections_are_all_there_and_only_the_ones_in_sight_are_loaded() 
         settle(&mut a);
     }
     assert_eq!(seen.len(), COLLECTIONS_MAX + 2);
-    // Two favorites, and three games on each of the six tiles in sight.
-    assert_eq!(most, 2 + 18);
+    // Three games on each tile of the two rows in sight.
+    assert_eq!(most, 18);
     pick(&mut a, "New Collection");
     press(&mut a, Btn::A);
     assert!(a.keyboard().is_none(), "one too many");

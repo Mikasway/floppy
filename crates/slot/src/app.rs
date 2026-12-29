@@ -5388,6 +5388,10 @@ impl App {
 
     fn neighbour_shelves(&self) -> Vec<usize> {
         let mut out = Vec::new();
+        // The wall has enough of its own: with theirs it would hold more than a shelf does.
+        if self.wall_shown() {
+            return out;
+        }
         for by in [1, -1] {
             if let Some(at) = self.next_shelf(by) {
                 if !out.contains(&at) {
