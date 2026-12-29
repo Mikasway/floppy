@@ -416,6 +416,8 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer, (left, right): (i32, i32)) -> 
         }
         _ => false,
     };
+    // The bar's top line goes behind the cart too: over it, the line would cross every cart.
+    let mouth_line = |x: i32, y: i32| y == 0 && (left..=right).contains(&x);
     let outline = |x, y| {
         y > 0 && !inside(x, y)
             && (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1))
@@ -439,8 +441,9 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer, (left, right): (i32, i32)) -> 
                         _ => [0x1e, 0x1d, 0x1b],
                     }
                 }
+                PixelSlotLayer::Back if mouth_line(x, y) => EDGE,
                 PixelSlotLayer::Back => continue,
-                PixelSlotLayer::Front if in_mouth => continue,
+                PixelSlotLayer::Front if in_mouth || mouth_line(x, y) => continue,
                 PixelSlotLayer::Front if edge => EDGE,
                 PixelSlotLayer::Front
                     if y > 2 && (left..=right).contains(&x) && outline(x, y - 1) =>

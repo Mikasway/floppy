@@ -223,6 +223,10 @@ pub const CHECK_SHADE: [u8; 3] = [0xd8, 0x96, 0x00];
 /// The dark rim round the check, and round everything else drawn in its gold.
 pub(crate) const CHECK_RIM: [u8; 3] = [0x2b, 0x1d, 0x00];
 
+const HEART_LIGHT: [u8; 3] = [0xff, 0x9a, 0x94];
+const HEART_SHADE: [u8; 3] = [0xa8, 0x1c, 0x2b];
+const HEART_RIM: [u8; 3] = [0x2b, 0x04, 0x08];
+
 /// The check's gold for one cell of a shape, by whether the shape goes on above and below it:
 /// light on the shape's top row, shade on its bottom row. The one gold of the finished check
 /// and the trophy counter.
@@ -236,11 +240,31 @@ pub(crate) fn check_gold(inked_above: bool, inked_below: bool) -> [u8; 3] {
 
 /// A yellow pixel-art check with a dark rim and a drop shadow, for a game marked finished.
 pub fn check_face(scale: u32) -> CartFace {
-    let (gw, gh) = (CHECK[0].len() as i32, CHECK.len() as i32);
+    mark_face(&CHECK, scale, CHECK_RIM, check_gold)
+}
+
+/// The heart of a favorite, drawn as the check is: lit on top, darker underneath.
+pub fn heart_face(scale: u32, colour: [u8; 3]) -> CartFace {
+    mark_face(&HEART, scale, HEART_RIM, |above, below| match (above, below) {
+        (false, _) => HEART_LIGHT,
+        (_, false) => HEART_SHADE,
+        _ => colour,
+    })
+}
+
+/// `cells` with a rim and a drop shadow, each inked one coloured by whether the shape goes on
+/// above and below it.
+fn mark_face(
+    cells: &[&str],
+    scale: u32,
+    edge: [u8; 3],
+    colour: impl Fn(bool, bool) -> [u8; 3],
+) -> CartFace {
+    let (gw, gh) = (cells[0].len() as i32, cells.len() as i32);
     let ink = |x: i32, y: i32| {
         (0..gw).contains(&x)
             && (0..gh).contains(&y)
-            && CHECK[y as usize].as_bytes()[x as usize] == b'#'
+            && cells[y as usize].as_bytes()[x as usize] == b'#'
     };
     let rim = |x: i32, y: i32| {
         !ink(x, y) && (-1..=1).any(|dy| (-1..=1).any(|dx| ink(x + dx, y + dy)))
@@ -253,41 +277,14 @@ pub fn check_face(scale: u32) -> CartFace {
         for px in 0..w {
             let (x, y) = ((px / scale) as i32 - 1, (py / scale) as i32 - 1);
             let c = if ink(x, y) {
-                let colour = check_gold(ink(x, y - 1), ink(x, y + 1));
-                [colour[0], colour[1], colour[2], 255]
+                let [r, g, b] = colour(ink(x, y - 1), ink(x, y + 1));
+                [r, g, b, 255]
             } else if rim(x, y) {
-                [CHECK_RIM[0], CHECK_RIM[1], CHECK_RIM[2], 255]
+                [edge[0], edge[1], edge[2], 255]
             } else if rim(x - 1, y - 1) || ink(x - 1, y - 1) {
                 [0, 0, 0, 110]
             } else {
                 continue;
-            };
-            let o = ((py * w + px) * 4) as usize;
-            rgba[o..o + 4].copy_from_slice(&c);
-        }
-    }
-    CartFace { rgba, w, h }
-}
-
-pub fn heart_face(scale: u32, colour: [u8; 3]) -> CartFace {
-    let (gw, gh) = (HEART[0].len() as i32, HEART.len() as i32);
-    let ink = |x: i32, y: i32| {
-        (0..gw).contains(&x)
-            && (0..gh).contains(&y)
-            && HEART[y as usize].as_bytes()[x as usize] == b'#'
-    };
-    let (w, h) = ((gw + 2) as u32 * scale, (gh + 2) as u32 * scale);
-    let mut rgba = vec![0u8; (w * h * 4) as usize];
-    for py in 0..h {
-        for px in 0..w {
-            let (x, y) = ((px / scale) as i32 - 1, (py / scale) as i32 - 1);
-            let rim = [(0, -1), (0, 1), (-1, 0), (1, 0)]
-                .iter()
-                .any(|(dx, dy)| ink(x + dx, y + dy));
-            let c = match (ink(x, y), rim) {
-                (true, _) => [colour[0], colour[1], colour[2], 255],
-                (false, true) => [HALO[0], HALO[1], HALO[2], 255],
-                _ => continue,
             };
             let o = ((py * w + px) * 4) as usize;
             rgba[o..o + 4].copy_from_slice(&c);

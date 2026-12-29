@@ -10,7 +10,7 @@ const HEIGHT: f32 = 318.0;
 const EDGE: f32 = 20.0;
 const GAP: f32 = 12.0;
 /// The sizes of the heart and of the check beside the row's: the list's, their pixels stay whole.
-const MARKS: [f32; 2] = [1.0, 0.5];
+const MARKS: [f32; 2] = [0.5, 0.5];
 /// The marks keep off the frame of the chosen cell, and touch the cart beside them.
 const MARK_EDGE: f32 = 6.0;
 const MARK_OVER: f32 = 4.0;
