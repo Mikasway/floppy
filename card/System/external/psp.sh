@@ -350,6 +350,8 @@ for gl in $tries system; do
 	echo "PPSSPP exited $code after ${took}s"
 	[ "$code" -eq 0 ] || [ "$took" -ge 8 ] && break
 done
+# The state Eject has just written, on the card before anyone turns the console off. Not waited for.
+[ "$FLOPPY_PSP_RESUME_STATE" != 1 ] || $SYNC > /dev/null 2>&1 &
 restore_game_filter || echo "filter: could not restore previous settings"
 if [ "$code" -ne 0 ] && [ "$took" -lt 8 ]; then
 	echo "PPSSPP could not start: slot plays PSP games on its own core until System/PPSSPP/broken is deleted"

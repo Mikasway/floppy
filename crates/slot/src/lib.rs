@@ -102,6 +102,7 @@ pub mod networks;
 pub mod notes;
 pub mod booklet;
 pub mod notes_faces;
+pub mod outside_back;
 pub mod outside_saves;
 pub mod outside_time;
 mod console_slot;
