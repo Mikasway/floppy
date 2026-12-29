@@ -16,8 +16,7 @@ use slot_ui::{
     quick_hollow_face, quick_label_cuts, quick_label_face, quick_legend_faces, quick_placeholder_face,
     quick_name_pointer_face, quick_pointer_face,
     quick_value_face, quick_warning_value_face, rebuild_count_face, rebuild_title_face,
-    repair_legends, slot_back_light, slot_back,
-    slot_front_light, slot_front, socket_face,
+    repair_legends, socket_face,
     socket_face_text,  time_text, title_face, toast_face, update_cart_face,
     update_legends, hud_word, BezelArt, CartFace, GbShell, Icon, LabelCuts, LinkBadge,
     PowerChoice, QuickMenuFaces, QuickRow, QuickValue, RebuildScreen, StickerFields, Toast,
@@ -559,8 +558,9 @@ struct Clocks {
 }
 
 struct ShelfLook {
-    slot: [[TexId; 2]; 2],
-    ds_slot: Option<[[TexId; 2]; 2]>,
+    /// The back and front of the one slot on the screen, drawn again when another console's comes.
+    slot: [TexId; 2],
+    slot_shown: (slot_ui::ConsoleSlot, bool),
     /// The closed bar the printer stands on.
     printer: TexId,
     bolt: [TexId; 2],
@@ -863,38 +863,11 @@ impl Frontend {
         self.session
             .app_mut()
             .set_gb_cart_backings(notched, rounded);
-        let slot = {
-            let mut upload =
-                |bytes: &[u8]| {
-                    compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-                };
-            {
-                [
-                    [upload(slot_back()), upload(slot_front())],
-                    [upload(slot_back_light()), upload(slot_front_light())],
-                ]
-            }
-        };
-        #[cfg(feature = "nds")]
-        let ds_slot = {
-            let mut upload = |bytes: &[u8]| {
-                compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
-            };
-            Some({
-                [
-                    [
-                        upload(slot_ui::ds_slot_back()),
-                        upload(slot_ui::ds_slot_front()),
-                    ],
-                    [
-                        upload(slot_ui::ds_slot_back_light()),
-                        upload(slot_ui::ds_slot_front_light()),
-                    ],
-                ]
-            })
-        };
-        #[cfg(not(feature = "nds"))]
-        let ds_slot = None;
+        let shown = (self.session.app().wanted_slot(), self.session.app().light());
+        let slot = shown.0.faces(shown.1).map(|face| {
+            compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, &face)
+        });
+        self.session.app_mut().set_console_slot(shown.0, slot);
         let printer = {
             let bytes = slot_ui::slot_plugged_light();
             compositor.create_texture_nearest(slot_ui::SLOT_W, slot_ui::SLOT_H, bytes)
@@ -919,7 +892,7 @@ impl Frontend {
         self.session.app_mut().set_kid_icon_faces(kid);
         self.look = Some(ShelfLook {
             slot,
-            ds_slot,
+            slot_shown: shown,
             printer,
             bolt,
             port: [None, None],
@@ -963,6 +936,21 @@ impl Frontend {
         self.grounds = Some((ground, blur, want));
     }
 
+    /// The slot of the game in front, on the frame it comes there: two small textures change, and
+    /// only when the console or the theme does.
+    fn sync_slot(&mut self, compositor: &mut Compositor) {
+        let app = self.session.app_mut();
+        let want = (app.wanted_slot(), app.light());
+        let Some(look) = self.look.as_mut().filter(|look| look.slot_shown != want) else {
+            return;
+        };
+        for (tex, face) in look.slot.into_iter().zip(want.0.faces(want.1)) {
+            compositor.update_texture(tex, slot_ui::SLOT_W, slot_ui::SLOT_H, &face);
+        }
+        look.slot_shown = want;
+        app.set_console_slot(want.0, look.slot);
+    }
+
     fn apply_look(&mut self) {
         let light = self.session.app().light();
         let ready = self.look.as_ref().map(|look| {
@@ -971,7 +959,6 @@ impl Frontend {
             let port_ready = look.port[i].is_some();
             (
                 look.applied == Some((light, legend_ready, port_ready)),
-                look.slot[i],
                 look.bolt[i],
                 look.bolt[0],
                 look.port[i],
@@ -980,18 +967,13 @@ impl Frontend {
                 port_ready,
             )
         });
-        let Some((done, slot, bolt, hud_bolt, port, legend, legend_ready, port_ready)) =
+        let Some((done, bolt, hud_bolt, port, legend, legend_ready, port_ready)) =
             ready
         else {
             return;
         };
         if done {
             return;
-        }
-        self.session.app_mut().set_slot_faces(slot[0], slot[1]);
-        if let Some(ds) = self.look.as_ref().and_then(|look| look.ds_slot) {
-            let ds = ds[usize::from(light)];
-            self.session.app_mut().set_ds_slot_faces(ds[0], ds[1]);
         }
         if let Some(tex) = self.look.as_ref().map(|look| look.printer) {
             self.session.app_mut().set_printer_face(tex);
@@ -1513,6 +1495,7 @@ impl Frontend {
             }
         }
         self.apply_look();
+        self.sync_slot(compositor);
         sync_switcher(
             self.session.app_mut(),
             compositor,

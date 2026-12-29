@@ -374,9 +374,9 @@ fn only_optical_media_change_their_seated_size() {
             Platform::Gg => (240, 282),
             Platform::Nes => (240, 271),
             Platform::Sms => (240, 277),
-            Platform::Snes => (240, 165),
+            Platform::Snes => (290, 200),
             Platform::Md => (240, 235),
-            Platform::NeoGeo => (240, 174),
+            Platform::NeoGeo => (290, 210),
         };
         assert_eq!(seated_box(platform), expected, "{platform:?}");
     }
@@ -942,21 +942,12 @@ fn pixel_slot_has_32_centered_contacts_in_both_themes() {
     }
 }
 
-/// Every pin of the slot, in either style and theme, RG DS+ included, is the gold of the
+/// Every pin of the plain slot, in either theme, is the gold of the
 /// Finished check: its ink, or its shade underneath. Nothing warm in the bar is any other colour.
 #[test]
-fn every_slot_pin_is_the_finished_check_gold() {
+fn every_plain_slot_pin_is_the_finished_check_gold() {
     let gold = [slot_ui::CHECK_INK, slot_ui::CHECK_SHADE];
-    #[allow(unused_mut)]
-    let mut faces: Vec<(&str, &[u8])> = vec![
-        ("pixel dark", slot_ui::slot_back()),
-        ("pixel light", slot_ui::slot_back_light()),
-    ];
-    #[cfg(feature = "nds")]
-    faces.extend([
-        ("ds pixel dark", slot_ui::ds_slot_back()),
-        ("ds pixel light", slot_ui::ds_slot_back_light()),
-    ]);
+    let faces = [("dark", slot_ui::slot_back()), ("light", slot_ui::slot_back_light())];
     for (name, face) in faces {
         let mut pins = 0;
         for p in face.chunks_exact(4).filter(|p| p[3] > 0) {

@@ -135,7 +135,7 @@ pub fn board_face(cart: &Cart) -> CartFace {
     face
 }
 
-/// Where the title is inked on a home cart's board, drawn at its cart's own size
+/// Where the title is inked on a home cart's or the Dreamcast's board, drawn at its cart's own size
 /// (`bitmaps::board_size`, `tools/boards/make_boards.py`'s `*_ROM`): x, y, w, h. The Master System
 /// and Game Gear boards keep it where the GBA board has it.
 pub fn console_rom(platform: Platform) -> Option<(u32, u32, u32, u32)> {
@@ -145,6 +145,7 @@ pub fn console_rom(platform: Platform) -> Option<(u32, u32, u32, u32)> {
         Platform::Md => Some((56, 96, 120, 40)),
         Platform::NeoGeo => Some((176, 118, 36, 74)),
         Platform::Sms | Platform::Gg => Some((ROM_X, ROM_Y, ROM_W, ROM_H)),
+        Platform::Dc => Some((20, 40, 54, 74)),
         _ => None,
     }
 }
@@ -548,8 +549,10 @@ pub fn console_seats(platform: Platform) -> Option<Seats> {
         Platform::Sms | Platform::Gg => (203.0, 203.0, 93.0, 1.0),
         // The Neo Geo's in the place of the medium chip and the small square one: its big custom.
         Platform::NeoGeo => (82.0, 82.0, 118.0, 1.39),
+        // The Dreamcast stands left of its lid, its board narrower.
+        Platform::Dc => (79.0, 79.0, 74.0, 1.0),
         // A disc's console keeps the one socket where the GBA board's two meet, as before.
-        Platform::Ps1 | Platform::Dc | Platform::Psp => (203.25, 203.25, 92.8, 1.0),
+        Platform::Ps1 | Platform::Psp => (203.25, 203.25, 92.8, 1.0),
         _ => return None,
     };
     Some(shrunk(seats_on(x0, x1, y, size), k))

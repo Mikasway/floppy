@@ -995,7 +995,8 @@ pub struct App {
     battery_percent: slot_ui::Printed,
     bolt: Option<TexId>,
     hud_bolt: Option<TexId>,
-    slot_faces: Option<(TexId, TexId)>,
+    pub(crate) slot_faces: Option<(TexId, TexId)>,
+    pub(crate) console_slot: slot_ui::ConsoleSlot,
     shelf_platform: slot_ui::Printed,
     shelf_title: slot_ui::Printed,
     /// The heights of the two faces above: a title in pixel mode can take two lines.
@@ -1050,7 +1051,6 @@ pub struct App {
     eject_write: Option<std::thread::JoinHandle<bool>>,
     two_panels: bool,
     bottom_lit: Option<bool>,
-    ds_slot_faces: Option<(TexId, TexId)>,
     box_art: Option<BoxArtFaces>,
     ds_landed: Option<f64>,
     card_writes: Arc<crate::card_log::CardWrites>,
@@ -1675,6 +1675,7 @@ impl App {
             bolt: None,
             hud_bolt: None,
             slot_faces: None,
+            console_slot: Default::default(),
             shelf_platform: slot_ui::Printed::default(),
             shelf_title: slot_ui::Printed::default(),
             shelf_platform_h: slot_ui::TITLE_LINE_H,
@@ -1722,7 +1723,6 @@ impl App {
             eject_write: None,
             two_panels: false,
             bottom_lit: None,
-            ds_slot_faces: None,
             box_art: None,
             ds_landed: None,
             card_writes,
@@ -5063,32 +5063,6 @@ impl App {
 
     pub fn set_slot_faces(&mut self, back: TexId, front: TexId) {
         self.slot_faces = Some((back, front));
-    }
-
-    pub fn set_ds_slot_faces(&mut self, back: TexId, front: TexId) {
-        self.ds_slot_faces = Some((back, front));
-    }
-
-    fn top_slot_faces(&self) -> Option<(TexId, TexId)> {
-        match self.two_panels {
-            true => self.ds_slot_faces.or(self.slot_faces),
-            false => self.slot_faces,
-        }
-    }
-
-    fn slot_faces_for(&self, stem: &str) -> Option<(TexId, TexId)> {
-        #[cfg(feature = "nds")]
-        if self
-            .shelf()
-            .find(stem)
-            .is_some_and(|(c, _)| c.platform == Platform::Nds)
-        {
-            return self.top_slot_faces();
-        }
-        #[cfg(not(feature = "nds"))]
-        let _ = stem;
-        // Every console wears the menu's own slot bar: one pixel-art style everywhere.
-        self.slot_faces
     }
 
     pub fn set_shelf_platform_face(&mut self, face: TexId, w: u32, h: u32) {
@@ -10955,7 +10929,7 @@ impl App {
     fn draw_ds_fling_top(&self, out: &mut Vec<Draw>) {
         let canvas = self.canvas();
         self.draw_background(out);
-        slot_ui::draw_slot_back(canvas, self.top_slot_faces(), 1.0, out);
+        slot_ui::draw_slot_back(canvas, self.slot_faces, 1.0, out);
         let seat = self.seat();
         let placed = match self.ds_inserting() {
             true => ds_insert_top(seat),
@@ -10969,7 +10943,7 @@ impl App {
                 self.draw_moving_cart(stem, face, [x + (w - w2) / 2.0, foot - h2, w2, h2], out);
             }
         }
-        slot_ui::draw_slot_front(canvas, self.top_slot_faces(), 1.0, out);
+        slot_ui::draw_slot_front(canvas, self.slot_faces, 1.0, out);
         self.draw_status_footer(out);
     }
 
@@ -11063,7 +11037,7 @@ impl App {
 
     fn draw_top_idle(&self, out: &mut Vec<Draw>) {
         self.draw_background(out);
-        draw_empty_slot(self.canvas(), self.top_slot_faces(), out);
+        draw_empty_slot(self.canvas(), self.slot_faces, out);
         draw_footer(
             self.canvas(),
             self.gauge(),
@@ -11193,7 +11167,7 @@ impl App {
         }
         match self.seated_cart().filter(|_| self.ds_seated()) {
             Some(cart) => self.draw_seated_mouth(&cart.stem, out),
-            None => draw_empty_slot(self.canvas(), self.top_slot_faces(), out),
+            None => draw_empty_slot(self.canvas(), self.slot_faces, out),
         }
         draw_footer(
             self.canvas(),
@@ -11936,7 +11910,7 @@ impl App {
             game: false,
             over: true,
             behind: self.shelf().behind(stem),
-            slot: self.slot_faces_for(stem),
+            slot: self.slot_faces,
             canvas: self.canvas(),
         }
         .draw_mouth(self.shelf().mould_of(stem), out);
@@ -12323,7 +12297,7 @@ impl App {
                         | Phase::Ejecting { .. }
                 ),
             behind: self.shelf().behind(stem),
-            slot: self.slot_faces_for(stem),
+            slot: self.slot_faces,
             canvas: self.canvas(),
         }
         .draw_as(self.shelf().mould_of(stem), out);

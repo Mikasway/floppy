@@ -247,6 +247,8 @@ fn spec(shape: Shape) -> Spec {
 }
 
 pub const SEATED_W: u32 = 240;
+/// A Super Nintendo or Neo Geo cart in its slot: the widest carts have a wider mouth.
+const WIDE_SEATED_W: u32 = 290;
 const SEATED_H: u32 = 141;
 const GB_SEATED_H: u32 = 259;
 
@@ -262,10 +264,14 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
         Platform::Psp => cart_box(platform),
         // Its CD alone goes in.
         Platform::Ps1 | Platform::Dc | Platform::Port => (cd_case::CD, cd_case::CD),
-        // Seated as a Game Boy pak is: its width to 240, its height in proportion.
+        // Seated as a Game Boy pak is, or wider: its height in proportion.
         Platform::Nes | Platform::Snes | Platform::Md | Platform::Sms | Platform::Gg | Platform::NeoGeo => {
             let (w, h) = HomeMould::default_for(platform).map_or((312, 337), |m| m.size());
-            (SEATED_W, (h * SEATED_W + w / 2) / w)
+            let seated = match platform {
+                Platform::Snes | Platform::NeoGeo => WIDE_SEATED_W,
+                _ => SEATED_W,
+            };
+            (seated, (h * seated + w / 2) / w)
         }
     }
 }
