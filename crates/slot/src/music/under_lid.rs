@@ -116,9 +116,9 @@ impl App {
         if !matches!(self.phase(), Phase::Doze { .. }) {
             return self.under_lid.end();
         }
+        self.hold_doze();
         if self.sounds() && !self.under_lid.over(now) {
-            self.under_lid.note(now);
-            return self.hold_doze();
+            return self.under_lid.note(now);
         }
         self.under_lid.end();
         if !self.shutting_down() {
