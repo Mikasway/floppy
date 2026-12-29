@@ -260,7 +260,11 @@ fn alarm_motion() {
             let mut out = Vec::new();
             app.draw(&mut out);
             let colour = out.iter().find_map(|draw| match *draw {
-                Draw::Rect { h, colour, .. } if h == slot_ui::ALARM_BAND_H && colour[0] > 0.3 => Some(colour),
+                Draw::Rect { h, colour, .. }
+                    if h == slot_ui::ALARM_BAND_H - 2.0 * slot_ui::FRAME_BORDER && colour[0] > 2.0 * colour[1] =>
+                {
+                    Some(colour)
+                }
                 _ => None,
             }).expect("the red alarm band is visible");
             colours.push(colour);

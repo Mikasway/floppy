@@ -1,5 +1,5 @@
-//! The player's screens as they are drawn, in both styles, both languages and at each width. On
-//! its own: the style and the language are the process's. `SCRATCH_PNG_DIR` keeps the pictures.
+//! The player's screens as they are drawn, in both languages and at each width. On its own:
+//! the language is the process's. `SCRATCH_PNG_DIR` keeps the pictures.
 
 mod common;
 #[path = "common/wav.rs"]
@@ -24,10 +24,8 @@ use slot_ui::music::{Notice, Page, Reels};
 
 const LONG: &str = "03 The Very Long Title of a Song That Never Quite Fits on One Line (Live in Kyoto, 1997).wav";
 
-/// The left half of the games' shelf comes back, as drawn by the same app: it follows the style,
-/// the player doesn't. The clock is on the right.
-fn check(lang: Lang, pixel: bool, panel: (u32, u32)) -> Vec<u8> {
-    let (d, mut b) = Bench::open(lang, pixel, panel);
+fn check(lang: Lang, panel: (u32, u32)) {
+    let (d, mut b) = Bench::open(lang, true, panel);
     assert_ne!(b.a.shelf_key(), "music", "slot never opens on it");
     let mut out = Vec::new();
     b.a.draw_screen(if panel.0 == 1024 { Screen::Bottom } else { Screen::Top }, &mut out);
@@ -84,8 +82,6 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) -> Vec<u8> {
     let turn = b.a.music_order().expect("it tries").turn;
     b.a.music_heard(Heard { turn, ms: 0, end: Some(End::Bad), ..Heard::default() });
     b.shot("3-illisible");
-    let row = b.size.0 as usize * 4;
-    games.chunks(row).flat_map(|line| &line[..row / 2]).copied().collect()
 }
 
 #[test]
@@ -97,8 +93,7 @@ fn the_players_screens_are_drawn() {
     };
     for &panel in panels {
         for lang in [Lang::Fr, Lang::En] {
-            let [normal, pixel] = [false, true].map(|pixel| check(lang, pixel, panel));
-            assert!(normal != pixel, "{panel:?}: the style is not on");
+            check(lang, panel);
         }
     }
 }

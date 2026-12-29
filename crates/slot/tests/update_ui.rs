@@ -923,7 +923,7 @@ fn ink_columns(face: &slot_ui::CartFace) -> (f32, f32) {
 fn visible_offer_margins(panel: (u32, u32), offers: Vec<Release>, pick_baseos: bool) -> (f32, f32) {
     let (_d, mut a, jobs) = on_updates();
     a.set_panel(panel);
-    let (brand, shell) = (TexId::from_raw(101), TexId::from_raw(102));
+    let (brand, baseos) = (TexId::from_raw(101), TexId::from_raw(104));
     a.set_update_scene(UpdateScene {
         carts: [
             UpdateCart {
@@ -932,9 +932,9 @@ fn visible_offer_margins(panel: (u32, u32), offers: Vec<Release>, pick_baseos: b
                 face: brand,
             },
             UpdateCart {
-                cart: shell,
+                cart: TexId::from_raw(102),
                 interior: TexId::from_raw(103),
-                face: TexId::from_raw(104),
+                face: baseos,
             },
         ],
         chip: TexId::from_raw(105),
@@ -943,6 +943,7 @@ fn visible_offer_margins(panel: (u32, u32), offers: Vec<Release>, pick_baseos: b
         logo_ground: [0.0, 0.0, 0.0, 1.0],
     });
     press(&mut a, Btn::A);
+    let count = offers.len();
     jobs.send(&mut a, UpdateEvent::Available(offers));
     if pick_baseos {
         press(&mut a, Btn::Right);
@@ -959,15 +960,13 @@ fn visible_offer_margins(panel: (u32, u32), offers: Vec<Release>, pick_baseos: b
             Draw::Tex { x, w, tex, .. } if tex == brand => {
                 Some((x + w * logo.0 / cart_w, x + w * logo.1 / cart_w))
             }
-            Draw::Turned { x, w, tex, .. } if tex == shell => {
-                let inner = w * cart_w / (cart_w + 2.0 * slot_ui::TURN_PAD as f32);
-                let x = x + (w - inner) / 2.0;
-                Some((x + inner * cart.0 / cart_w, x + inner * cart.1 / cart_w))
+            Draw::Tex { x, w, tex, .. } if tex == baseos => {
+                Some((x + w * cart.0 / cart_w, x + w * cart.1 / cart_w))
             }
             _ => None,
         })
         .collect();
-    assert!(!seen.is_empty(), "no offer drawn");
+    assert_eq!(seen.len(), count, "an offer is not drawn");
     let left = seen.iter().map(|s| s.0).fold(f32::MAX, f32::min);
     let right = seen.iter().map(|s| s.1).fold(f32::MIN, f32::max);
     (left, a.canvas().w - right)

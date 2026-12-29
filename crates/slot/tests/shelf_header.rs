@@ -288,9 +288,9 @@ fn top_bands(a: &App) -> Vec<f32> {
         .collect()
 }
 
-/// The top of a console's shelf in Visibility is a plate, and a message or the volume shows on a
-/// plate of its own: together they stay as dark as one, while the words are there, while they
-/// fade and once they are gone.
+/// The top of a console's shelf in Visibility is a plate, and a message or the volume shows in a
+/// frame of its own: the plate stays as dark while the words are there, while they fade and once
+/// they are gone.
 #[test]
 fn the_plate_of_visibility_is_as_dark_whatever_is_said_on_it() {
     let (_d, mut a) = wall();
@@ -308,18 +308,15 @@ fn the_plate_of_visibility_is_as_dark_whatever_is_said_on_it() {
             Some(btn) => common::through(&mut a, btn),
             None => a.apply(slot_input::Action::VolumeUp),
         }
-        let mut faded = 0;
         while a.now() < from + 2_500 {
             let bands = top_bands(&a);
             let dark = 1.0 - bands.iter().map(|b| 1.0 - b).product::<f32>();
             if (dark - slot_ui::PLATE[3]).abs() > 0.002 {
                 wrong.push(format!("{what}, {} ms: {dark}", a.now() - from));
             }
-            faded += usize::from(bands.iter().any(|b| (0.01..0.71).contains(b)));
             let now = a.now();
             a.tick_ms(now + 16);
         }
-        assert!(faded > 0, "{what}: no fade was seen");
     }
     assert!(wrong.is_empty(), "{} times, first {:?}", wrong.len(), &wrong[..wrong.len().min(3)]);
 }
