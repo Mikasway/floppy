@@ -137,7 +137,7 @@ fn a_cell_wears_the_heart_and_the_check_of_its_game() {
         let [cx, cy, cw, ch] = cart;
         let corner = if mark == HEART { cx } else { cx + cw };
         assert!((centre[0] - corner).abs() < 12.0, "{mark}: {centre:?} beside {cart:?}");
-        assert!(centre[1] > cy - 8.0 && centre[1] < cy + ch / 2.0, "{mark}: {centre:?} beside {cart:?}");
+        assert!(y > cy + ch * 0.75, "{mark}: {y} on the label of {cart:?}");
         assert!(w < cw / 3.0 && h < ch / 2.0, "{mark}: {w} x {h} covers {cart:?}");
     }
     // Y does something the player sees.

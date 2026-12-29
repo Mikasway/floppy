@@ -218,7 +218,7 @@ pub use polaroids::{
     PHOTO_H, PHOTO_W,
 };
 pub use power_menu::{
-    chosen_detail_face, chosen_heading_face, heading_face, menu_detail_face, menu_face,
+    chosen_detail_face, chosen_heading_face, heading_face, heading_width, menu_detail_face, menu_face,
     menu_face_ink, PowerChoice, MENU_PAD,
 };
 pub use list_parts::LabelCuts;

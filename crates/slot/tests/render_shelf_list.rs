@@ -436,7 +436,22 @@ fn grid_consoles(look: Look) {
     scene.a.set_check_face(check.0, check.1, check.2);
     scene.go_to("favorites");
     scene.as_grid();
-    scene.after(180, "24-grille-consoles");
+    let draws = scene.after(180, "24-grille-consoles");
+    let of = |tex: TexId| draws.iter().filter_map(move |d| match *d {
+        Draw::Tex { x, y, w, h, tex: t, .. } if t == tex => Some([x, y, x + w, y + h]),
+        _ => None,
+    });
+    let cell = (look.w as f32 - 40.0) / 4.0;
+    for (at, mark) in [of(heart.0).collect::<Vec<_>>(), of(check.0).collect()].concat().into_iter().enumerate() {
+        let left = 20.0 + ((mark[0] - 20.0) / cell).floor() * cell;
+        assert!(mark[0] >= left + 5.0 && mark[2] <= left + cell - 5.0, "{look:?}: {at}: {mark:?} leaves its cell");
+        // The foot of the cart alone: a title is higher.
+        let its = scene.carts.iter().flat_map(|(tex, _)| of(*tex)).find(|cart| {
+            mark[0] < cart[2] && mark[2] > cart[0] && (mark[3] - cart[3]).abs() < 10.0
+        });
+        let cart = its.unwrap_or_else(|| panic!("{look:?}: {at}: {mark:?} at the foot of no cart"));
+        assert!(cart[3] - mark[1] <= 18.0, "{look:?}: {at}: {mark:?} over {cart:?}");
+    }
 }
 
 /// `SCRATCH_LOOK` keeps to the looks it names, as `pixel-fr`: they can then go side by side.

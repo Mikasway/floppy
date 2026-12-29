@@ -456,6 +456,8 @@ impl Guide {
     }
 }
 
+/// A page of help. With `back` it ends on the album screens' plate; without, the bar of the slot
+/// is drawn over it.
 pub(crate) fn draw_help_screen(
     canvas: Canvas,
     title: Option<TexId>,
@@ -474,8 +476,10 @@ pub(crate) fn draw_help_screen(
             alpha: 1.0,
         });
     }
-    out.push(plate(canvas, canvas.h - PLATE_H));
-    draw_album_legends(canvas, back.as_slice(), false, out);
+    if back.is_some() {
+        out.push(plate(canvas, canvas.h - PLATE_H));
+        draw_album_legends(canvas, back.as_slice(), false, out);
+    }
     let Some((tex, w, h)) = face else {
         return;
     };

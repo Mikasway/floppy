@@ -9,8 +9,8 @@ mod legend_ink;
 use legend_ink::legend_ink;
 use slot_store::{Moment, ShotEntry, StateEntry, PROTECTED_MAX, RING_MAX};
 use slot_ui::{
-    album_legend_face, check_face, keyboard_faces, protect_tag_face, undo_legend_face, word_face, Canvas, Draw, Gauge,
-    Guide, Keyboard, Layout, Polaroids, Printed, ShotViewer, TexId, UndoFace, DOT, DOTS_MAX, GUIDE_HELP_HINT,
+    album_legend_face, check_face, protect_tag_face, undo_legend_face, word_face, Canvas, Draw, Gauge,
+    Guide, Polaroids, Printed, ShotViewer, TexId, UndoFace, DOT, DOTS_MAX, GUIDE_HELP_HINT,
     GUIDE_HINTS, LEGEND, LEGEND_MARGIN, PLATE_H, SHOT_HINTS, TICK_SCALE,
 };
 
@@ -201,9 +201,6 @@ fn measure(at: &str, canvas: Canvas) {
         check(&format!("{at} {screen}"), canvas, &spans, 6.0);
         g.toggle_help();
     }
-
-    let kb = keyboard_faces(&Keyboard::new(Layout::General, "Name", None, ""), canvas, false);
-    faces.bake("keyboard help", kb.help_back);
 }
 
 /// Pixel mode and the language are global: this test runs again in a process of its own.

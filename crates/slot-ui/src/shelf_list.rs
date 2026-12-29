@@ -13,7 +13,7 @@ use crate::plate::UndoFace;
 use crate::power_menu::MENU_PAD;
 use crate::quick_menu::{DIM_INK, SCROLL_W};
 use crate::readable;
-use crate::result_row::{chosen_faces, line_tops, row_face};
+use crate::result_row::{chosen_faces, line_tops, list_row_face};
 use crate::shelf::{box_size, Shelf, HEART_INK, HEART_SCALE};
 
 pub const LIST_ROWS: usize = 7;
@@ -82,7 +82,7 @@ pub fn shelf_list_rooms(canvas: Canvas) -> (f32, f32) {
 }
 
 pub fn shelf_row_face(title: &str, place: &str, canvas: Canvas) -> UndoFace {
-    row_face(title, place, shelf_list_rooms(canvas), false)
+    list_row_face(title, place, shelf_list_rooms(canvas))
 }
 
 pub fn chosen_row_faces(title: &str, place: &str, canvas: Canvas, scroll: bool) -> [UndoFace; 2] {

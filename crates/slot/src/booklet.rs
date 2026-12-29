@@ -371,15 +371,12 @@ impl BookletSync {
             [legend(2, &dark[0]), legend(3, &dark[1])],
             [legend(4, &light[0]), legend(5, &light[1])],
         ];
-        let (key, word) = slot_ui::GUIDE_HELP_HINT;
-        let help_back = legend(6, &slot_ui::album_legend_face(key, word, false));
         let title = if of_box { BOX_HELP_TITLE } else { BOOKLET_HELP_TITLE };
-        let (help_title, _) = legend(7, &title_face(title));
+        let (help_title, _) = legend(6, &title_face(title));
         BookletFaces {
             legends,
-            help: self.put(pictures, 8, &booklet_help_face(of_box)),
+            help: self.put(pictures, 7, &booklet_help_face(of_box)),
             help_title,
-            help_back,
         }
     }
 

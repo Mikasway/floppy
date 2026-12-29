@@ -180,7 +180,9 @@ fn check(stem: &str, why: Why, lang: Lang, pixel: bool, light: bool, w: u32) {
     assert_ne!((lang, tr(cause).as_ref()), (Lang::Fr, cause), "{what}: still in English");
     // The cause and a short name are whole; a long name gives way, never the cause.
     let colon = if lang == Lang::Fr { " :" } else { ":" };
-    let said = format!("{file}{colon} {}", tr(cause));
+    // The game, not its file.
+    let game = file.strip_suffix(".sav").or(file.strip_suffix(".state")).unwrap_or(&file);
+    let said = format!("{game}{colon} {}", tr(cause));
     let font = label_font().unwrap();
     let line = lettering::fit_verbatim(font, &said, f32::MAX, 1, LINE_PX, LINE_PX);
     let whole = lettering::width(font, &line, &line.lines[0]);

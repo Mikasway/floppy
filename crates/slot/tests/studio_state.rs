@@ -275,16 +275,19 @@ fn auto_clears_the_shell() {
     assert_eq!(s.shell, None);
     s.chips_jump(0);
     assert_eq!(s.shell.unwrap().colour, [1, 2, 3]);
+    // The short way out on every row: beside Reset, Back's French word would reach the slot.
+    s.press(Btn::B);
+    assert_eq!(s.legends(), [Legend::Leave, Legend::Reset, Legend::Open]);
 }
 
 #[test]
 fn legends_follow_the_screen() {
     let mut s = gba();
-    assert_eq!(s.legends(), vec![Legend::Back, Legend::Open]);
+    assert_eq!(s.legends(), vec![Legend::Leave, Legend::Open]);
     to_row(&mut s, Row::Finish);
-    assert_eq!(s.legends(), vec![Legend::Back, Legend::Change]);
+    assert_eq!(s.legends(), vec![Legend::Leave, Legend::Change]);
     to_row(&mut s, Row::Color);
-    assert_eq!(s.legends(), vec![Legend::Back, Legend::Open]);
+    assert_eq!(s.legends(), vec![Legend::Leave, Legend::Open]);
     s.press(Btn::A);
     assert_eq!(s.legends(), vec![Legend::Back]);
     let custom = slot_ui::palette::chip_grid(0.0, 0.0)

@@ -105,6 +105,11 @@ pub fn entry(e: &CardEvent) -> String {
     out
 }
 
+/// The file the alarm is about: the screen names its game only.
+pub fn named(secs: i64, file: &str) -> String {
+    format!("{} alarm names {file}\n", format_stamp(secs))
+}
+
 pub fn append(log: &Path, entry: &str) -> std::io::Result<()> {
     if std::fs::metadata(log).is_ok_and(|m| m.len() > CARD_LOG_MAX) {
         let mut old = log.as_os_str().to_owned();
