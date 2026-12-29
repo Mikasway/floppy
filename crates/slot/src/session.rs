@@ -331,7 +331,9 @@ impl Session {
         }
         let menu_open = self.app.in_game_menu().is_some();
         match action {
-            Action::RewindStart if !menu_open => self.rewinding = true,
+            Action::RewindStart if !menu_open && self.app.permits(crate::hardcore::Aid::Rewind) => {
+                self.rewinding = true;
+            }
             Action::RewindStop => self.rewinding = false,
             Action::FfStart if !menu_open => self.fast = true,
             Action::FfStop => self.fast = false,
@@ -368,6 +370,9 @@ impl Session {
         }
         if let Some((client_id, transport)) = self.app.take_link_transport() {
             match &self.emu {
+                Some(_) if self.app.link_player().is_some() && !self.app.allow_aid(crate::hardcore::Aid::LoadState) => {
+                    self.app.end_link();
+                }
                 Some(emu) => match self.app.link_player() {
                     Some(player) => emu.begin_cable(player, transport),
                     None => emu.begin_link(client_id, transport),

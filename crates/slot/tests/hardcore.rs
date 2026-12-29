@@ -73,6 +73,7 @@ fn the_in_game_setting_never_restarts_a_running_game() {
 
 #[test]
 fn the_achievements_page_explains_local_hardcore() {
+    std::env::remove_var("SLOT_LANG");
     for width in [640, 720] {
         for pixel in [false, true] {
             for fr in [false, true] {

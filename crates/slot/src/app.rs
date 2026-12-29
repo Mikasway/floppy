@@ -6146,11 +6146,11 @@ impl App {
         [x / sw, y / sh, (x + w as f32) / sw, (y + h as f32) / sh]
     }
 
-    fn permits(&self, aid: crate::hardcore::Aid) -> bool {
+    pub(crate) fn permits(&self, aid: crate::hardcore::Aid) -> bool {
         self.hardcore.permits(aid)
     }
 
-    fn allow_aid(&mut self, aid: crate::hardcore::Aid) -> bool {
+    pub(crate) fn allow_aid(&mut self, aid: crate::hardcore::Aid) -> bool {
         if self.permits(aid) {
             true
         } else {
@@ -8747,7 +8747,9 @@ impl App {
                 self.hud.toast(Toast::HardcoreNext, self.now());
             } else {
                 self.hardcore.disable();
-                self.cheats_wanted = self.saved_cheat_codes();
+                if matches!(self.phase, Phase::Playing { .. }) {
+                    self.cheats_wanted = self.saved_cheat_codes();
+                }
             }
             self.persist();
             return;
