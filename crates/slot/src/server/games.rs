@@ -13,12 +13,14 @@ use super::files::same_inode;
 use super::follow::not_kept;
 use super::game_settings::{self, Game};
 use super::paths::{card_name, resolve, Refused};
+use super::pictures::{keep_label, pictures};
 use super::refs::{self, GuideMove};
 use super::space::Measure;
 use super::systems;
 use super::transfer;
 use super::{Body, Reply, Request};
 use crate::art::make::logo_label;
+use crate::art::source::{self, Source};
 use crate::art::whole::whole_label;
 use crate::save_backup::exclusive;
 
@@ -307,6 +309,9 @@ pub fn games(root: &Path, mut req: Request, measure: Measure) -> Reply {
         }
         Some("saves") => saves(root, &index(), cart, &mut req, measure),
         Some("about") => super::about::about(root, cart, &mut req, measure),
+        Some("pictures") => pictures(root, cart, &req, measure, &|cart, from| {
+            crate::art::jobs::find_label(root, cart, from)
+        }),
         Some("copies") => super::copies::copies(root, cart, &req, measure),
         Some("guides") => guides(root, &index(), cart, &mut req, measure),
         Some("states") => super::states::states(root, cart, &req),
@@ -365,11 +370,25 @@ pub(super) fn still_there(cart: &Cart) -> Result<(), Refused> {
 
 /// Refuses a label sent as new when the game has one, whatever its case.
 fn no_label_yet(root: &Path, cart: &Cart) -> Result<(), Refused> {
-    let labels = listing(&at(root, &["Labels", cart.platform.dir_name()])?);
-    match labels.contains_key(&format!("{}.png", cart.stem).to_lowercase()) {
-        true => Err(Refused::new(409, "a file with that name exists")),
-        false => Ok(()),
+    match label_name(root, cart)? {
+        Some(_) => Err(Refused::new(409, "a file with that name exists")),
+        None => Ok(()),
     }
+}
+
+/// The game's label as the card spells it now, whatever its case.
+pub(super) fn label_name(root: &Path, cart: &Cart) -> Result<Option<String>, Refused> {
+    let mut labels = listing(&at(root, &["Labels", cart.platform.dir_name()])?);
+    Ok(labels.remove(&format!("{}.png", cart.stem).to_lowercase()))
+}
+
+/// A label was written at `dest`: the shelf draws it anew.
+pub(super) fn placed(root: &Path, cart: &Cart, dest: PathBuf) {
+    let mut labeled = cart.clone();
+    labeled.label = Some(dest);
+    labeled.read_header();
+    let _ = fs::remove_file(crate::label_cache::cache_path(root, &labeled));
+    let _ = crate::label_cache::label_art(root, &labeled);
 }
 
 fn take_body(req: &mut Request) -> Body {
@@ -428,24 +447,22 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             let Some(bytes) = laid else {
                 return Reply::error(400, "label must be a png");
             };
+            source::note(root, &bytes, Source::Player, None);
             let mut body = Body::from_bytes(bytes);
             let segs = card_path("Labels", tag, &name);
-            let sent = if new {
+            let sent = {
                 // From this look to the end of the write.
                 let _one = exclusive();
                 still_there(cart)
-                    .and_then(|()| no_label_yet(root, cart))
+                    .and_then(|()| match new {
+                        true => no_label_yet(root, cart),
+                        false => keep_label(root, cart).map(|_| ()),
+                    })
                     .and_then(|()| transfer::receive_whole(root, &segs, &mut body, measure))
-            } else {
-                transfer::receive_whole(root, &segs, &mut body, measure)
             };
             match sent {
                 Ok(dest) => {
-                    let mut labeled = cart.clone();
-                    labeled.label = Some(dest);
-                    labeled.read_header();
-                    let _ = fs::remove_file(crate::label_cache::cache_path(root, &labeled));
-                    let _ = crate::label_cache::label_art(root, &labeled);
+                    placed(root, cart, dest);
                     ok()
                 }
                 Err(r) => refused(r),
@@ -455,7 +472,9 @@ fn art(root: &Path, cart: &Cart, req: &mut Request, measure: Measure) -> Reply {
             let Some(label) = &cart.label else {
                 return Reply::error(404, "not found");
             };
-            match at(root, &["Labels", tag, &file_name(label)]) {
+            let _one = exclusive();
+            let kept = keep_label(root, cart);
+            match kept.and_then(|_| at(root, &["Labels", tag, &file_name(label)])) {
                 Ok(p) => match fs::remove_file(p) {
                     Ok(()) => ok(),
                     Err(_) => Reply::error(500, "delete failed"),

@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use slot_store::{same_title_match, Cart, Platform};
 use slot_ui::HomeMould;
 
+use super::source::{self, Source};
 use crate::update::UpdateFail;
 
 pub const PHOTOS: &str = "https://images.launchbox-app.com/";
@@ -256,7 +257,7 @@ pub fn fetch_label(
     index: &PhotoIndex,
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Cut {
-    let label = match cut_label(cart, spec, index, fetch) {
+    let label = match cut_label(root, cart, spec, index, fetch) {
         Ok(Some(label)) => label,
         Ok(None) => return Cut::NoMatch,
         Err(e) => return Cut::Lost(e),
@@ -274,6 +275,7 @@ pub fn fetch_label(
 /// The first good cut of the game's pictures in the spec's list, as a PNG: none when the game
 /// is not in it or no picture cuts cleanly.
 pub fn cut_label(
+    root: &Path,
     cart: &Cart,
     spec: &CartPhoto,
     index: &PhotoIndex,
@@ -294,6 +296,7 @@ pub fn cut_label(
         };
         if let Ok(label) = made {
             eprintln!("slot: art: {} <- {name} {file}", cart.stem);
+            source::note(root, &label, Source::LaunchBox, source::region_named(name).as_deref());
             return Ok(Some(label));
         }
     }

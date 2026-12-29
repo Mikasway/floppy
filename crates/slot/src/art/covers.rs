@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use slot_store::{best_match, libretro_name, Cart, Platform};
 
+use super::source::{self, Source};
 use crate::update::UpdateFail;
 
 pub const THUMBS: &str = "https://thumbnails.libretro.com/";
@@ -225,7 +226,7 @@ pub fn fetch_one(
     names: &[String],
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Got {
-    let bytes = match cover(cart, names, fetch) {
+    let bytes = match cover(root, cart, names, fetch) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Got::Missed,
         Err(e) => return Got::Lost(e),
@@ -242,6 +243,7 @@ pub fn fetch_one(
 
 /// The cover of one game, as a PNG: none when the server has no picture under its name.
 pub fn cover(
+    root: &Path,
     cart: &Cart,
     names: &[String],
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
@@ -263,7 +265,10 @@ pub fn cover(
     ];
     for url in urls {
         match fetch(&url) {
-            Ok(bytes) if is_png(&bytes) => return Ok(Some(bytes)),
+            Ok(bytes) if is_png(&bytes) => {
+                source::note(root, &bytes, Source::Libretro, source::region_named(name).as_deref());
+                return Ok(Some(bytes));
+            }
             Ok(_) | Err(UpdateFail::Download) => {}
             Err(e) => return Err(e),
         }

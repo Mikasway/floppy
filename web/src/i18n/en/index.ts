@@ -12,5 +12,6 @@ import format from './format'
 import reason from './reason'
 import copies from './copies'
 import collections from './collections'
+import pictures from './pictures'
 
-export default { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot, upload, format, reason, copies, collections }
+export default { common, dashboard, tools, login, platform, game, browse, dialogs, fileSlot, upload, format, reason, copies, collections, pictures }
