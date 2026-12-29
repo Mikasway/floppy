@@ -1,5 +1,6 @@
 //! A screen as it is drawn, for the files that look at one: the app's own pictures, the frame and
 //! its .png. Taken in by its path, by the tests that need it.
+#![allow(dead_code)]
 
 use slot::app::App;
 use slot::search_faces::Pictures;
