@@ -96,7 +96,7 @@ impl App {
             })
     }
 
-    pub(super) fn wall_shown(&self) -> bool {
+    pub(crate) fn wall_shown(&self) -> bool {
         self.on_collection_wall() && self.wall_there()
     }
 

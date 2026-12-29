@@ -52,6 +52,7 @@ pub fn of(app: &App) -> Option<Scene> {
     let scene = Scene {
         canvas: (canvas.w as u32, canvas.h as u32),
         light: app.light(),
+        slot: app.console_slot,
         clock: slot_ui::time_text(app.wall_secs(), app.clock_24h()),
         page,
         strip,

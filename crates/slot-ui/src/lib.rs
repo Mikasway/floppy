@@ -37,6 +37,8 @@ mod cart;
 mod cd_case;
 mod crystal_case;
 mod console;
+mod console_slot;
+pub use console_slot::ConsoleSlot;
 pub use console::{
     umd_face, DISC_H, DISC_W, UMD_H, UMD_LABEL_H, UMD_LABEL_W, UMD_LABEL_X, UMD_LABEL_Y, UMD_W,
 };
@@ -103,7 +105,7 @@ pub use album_title::{album_title_face, ALBUM_TITLE_H};
 pub use protect_tag::{draw_protect_tag, protect_tag_face};
 pub use album_legend::{album_legend_face, draw_album_legends, undo_legend_face};
 mod legend_row;
-pub use legend_row::{draw_legends, LEGEND_MARGIN};
+pub use legend_row::{draw_bar_legends, draw_legends, LEGEND_MARGIN};
 mod core_name;
 pub use core_name::{core_name_face, CorePart};
 #[cfg(feature = "nds")]
@@ -147,9 +149,7 @@ pub use battery::{
 };
 #[cfg(feature = "nds")]
 pub use bitmaps::{
-    ds_cart_mask, ds_slot_back_light, ds_slot_back,
-    ds_slot_front_light, ds_slot_front, DS_CART_H,
-    DS_CART_W, DS_MOUTH_W,
+    ds_cart_mask, DS_CART_H, DS_CART_W,
 };
 pub use board::{
     bare_board_face, baseos_cart_face, board_at, board_face, board_from, board_from_card, CARD_SEATS,

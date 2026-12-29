@@ -223,7 +223,7 @@ pub fn board() -> &'static [u8] {
     load(BOARD_PNG, BOARD_W, BOARD_H, &P)
 }
 
-/// The Dreamcast's mainboard, from `assets/dc_board.png` (`tools/boards/make_boards.py`).
+/// The Dreamcast's mainboard, from `assets/dc_board.png` (`tools/boards/dreamcast.py`).
 pub fn dc_board() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
     load(DC_BOARD_PNG, BOARD_W, BOARD_H, &P)
@@ -334,9 +334,6 @@ pub fn chip() -> &'static [u8] {
     load(CHIP_PNG, CHIP_W, CHIP_H, &P)
 }
 
-#[cfg(feature = "nds")]
-pub const DS_MOUTH_W: u32 = 149;
-
 #[derive(Clone, Copy)]
 enum PixelSlotLayer {
     Back,
@@ -346,19 +343,24 @@ enum PixelSlotLayer {
 
 /// Mouth of the V3 slot on its two-pixel grid: first and last inside columns.
 const PIXEL_MOUTH: (i32, i32) = (118, 241);
-/// The RG DS+ mouth: the same slot, narrowed round the DS card to [`DS_MOUTH_W`] wide.
-#[cfg(feature = "nds")]
-const PIXEL_DS_MOUTH: (i32, i32) = (143, 216);
 
-/// The V3 slot uses the same two-pixel grid as the pixel footer legends.
-fn pixel_slot(light: bool, layer: PixelSlotLayer, (left, right): (i32, i32)) -> Vec<u8> {
+/// The flat colour of the bar, on both sides of the slot.
+pub(crate) fn slot_bar_colour(light: bool) -> [u8; 3] {
+    if light { [0xa8, 0xaa, 0xaa] } else { [0x24, 0x24, 0x29] }
+}
+
+/// The plain V3 slot, of no console: the closed bar the printer stands on, and PPSSPP's menu
+/// (`cores/ppsspp/floppy/export.rs`). Every other bar has its console's (`console_slot`).
+fn pixel_slot(light: bool, layer: PixelSlotLayer) -> Vec<u8> {
+    let (left, right) = PIXEL_MOUTH;
     const SCOOP_INSETS: [i32; 7] = [0, 1, 2, 4, 7, 11, 16];
     const EDGE: [u8; 3] = [0x12, 0x11, 0x16];
     const WALL: [u8; 3] = [0x4e, 0x59, 0x55];
-    let (bar, highlight, trim) = if light {
-        ([0xa8, 0xaa, 0xaa], [0xc9, 0xcc, 0xcc], [0xbc, 0xbe, 0xbe])
+    let bar = slot_bar_colour(light);
+    let (highlight, trim) = if light {
+        ([0xc9, 0xcc, 0xcc], [0xbc, 0xbe, 0xbe])
     } else {
-        ([0x24, 0x24, 0x29], [0x71, 0x76, 0x79], [0x4d, 0x4d, 0x57])
+        ([0x71, 0x76, 0x79], [0x4d, 0x4d, 0x57])
     };
     let inside = |x: i32, y: i32| match y {
         1..=12 => (left..=right).contains(&x),
@@ -423,56 +425,32 @@ fn pixel_slot(light: bool, layer: PixelSlotLayer, (left, right): (i32, i32)) -> 
 
 pub fn slot_back() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_MOUTH))
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back))
 }
 
 pub fn slot_back_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_MOUTH))
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back))
 }
 
 pub fn slot_front() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_MOUTH))
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front))
 }
 
 pub fn slot_front_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_MOUTH))
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front))
 }
 
 pub fn slot_plugged() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Plugged, PIXEL_MOUTH))
+    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Plugged))
 }
 
 pub fn slot_plugged_light() -> &'static [u8] {
     static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Plugged, PIXEL_MOUTH))
-}
-
-#[cfg(feature = "nds")]
-pub fn ds_slot_back() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
-}
-
-#[cfg(feature = "nds")]
-pub fn ds_slot_front() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(false, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
-}
-
-#[cfg(feature = "nds")]
-pub fn ds_slot_back_light() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Back, PIXEL_DS_MOUTH))
-}
-
-#[cfg(feature = "nds")]
-pub fn ds_slot_front_light() -> &'static [u8] {
-    static P: OnceLock<Vec<u8>> = OnceLock::new();
-    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Front, PIXEL_DS_MOUTH))
+    P.get_or_init(|| pixel_slot(true, PixelSlotLayer::Plugged))
 }
 
 pub fn link_port() -> &'static [u8] {
