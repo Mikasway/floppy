@@ -60,6 +60,8 @@ On the shelf, Settings → System → Notes opens the same notes for the game in
 
 Linked consoles share notes and statuses. When you wrote notes for the same game on two consoles, both keep all of them. Deleting the file itself on a computer deletes nothing elsewhere: it comes back at the next sync.
 
+They also share the games and shelves you hid, and your play time. A game you hide or show again on one console follows on the others. While Kid Mode is on, a console keeps its own hidden games and changes none elsewhere. For play time, each game keeps the longest time and the latest date of the two consoles. If you play the same game on two consoles between two syncs, only the longer time counts: the two are not added up.
+
 ## Picking an emulator
 
 GBA games can use [mGBA](https://mgba.io) or [gpSP](https://github.com/libretro/gpsp). Game Boy and Game Boy Color games can use [Gambatte](https://github.com/libretro/gambatte-libretro) or mGBA. Gambatte is the default on new cards.

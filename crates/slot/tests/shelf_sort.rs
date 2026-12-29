@@ -492,3 +492,24 @@ fn the_reason_is_drawn_with_the_title_or_without_and_by_name_the_title_has_not_m
     assert_eq!((title.1, under.1), (1.0, 1.0));
     assert_eq!(settled(false, reason), [None, Some(under)]);
 }
+
+/// Hidden on another console, and played longer there, while it is in the slot here: it leaves its
+/// shelf once it is ejected, and its time is counted until then.
+#[test]
+fn a_sync_leaves_the_game_in_the_slot_on_its_shelf() {
+    let d = card();
+    let mut a = boot_with(d.path(), sorted(ShelfSort::LastPlayed));
+    start(&mut a, "Zelda");
+    std::fs::write(d.path().join("Config/visibility.txt"), "game=gba/Zelda\n").unwrap();
+    put_played(d.path(), "500 1790000000 gba/Fusion\n100 0 gba/Zelda\n");
+    a.reload_synced();
+    settle(&mut a);
+    assert_eq!(a.seated_cart().map(|c| c.stem.as_str()), Some("Zelda"));
+    a.apply(Action::Eject);
+    settle(&mut a);
+    settle(&mut a);
+    assert!(a.seated_cart().is_none());
+    a.tick_ms(1);
+    assert!(!a.shelf_stems().contains(&"Zelda"), "{:?}", a.shelf_stems());
+    assert_eq!(a.shelf_stems()[0], "Fusion");
+}

@@ -108,6 +108,7 @@ pub fn hide_first(root: &Path, from: Game, to: Game) -> io::Result<bool> {
     if from == to {
         return Ok(false);
     }
+    let _one = slot_store::Visibility::hold();
     let hidden = Hidden::read(root)?;
     if !hidden.has(from) || hidden.has(to) {
         return Ok(false);
@@ -308,6 +309,7 @@ fn read(root: &Path, file: &str) -> io::Result<Option<String>> {
 }
 
 fn edit(root: &Path, file: &str, change: impl FnOnce(&str) -> Option<String>) {
+    let _one = (file == HIDDEN_FILE).then(slot_store::Visibility::hold);
     let text = match read(root, file) {
         Ok(Some(text)) => text,
         Ok(None) => return,
@@ -322,6 +324,10 @@ fn edit(root: &Path, file: &str, change: impl FnOnce(&str) -> Option<String>) {
     }
     if out.len() as u64 > MAX_FILE {
         return eprintln!("slot: server: {file} left as it is: too long to read once changed");
+    }
+    // The game went, or goes by another name: it is not one to show on the linked consoles.
+    if file == HIDDEN_FILE {
+        crate::sync::forget_hidden(root);
     }
     if let Err(e) = atomic_write(&root.join(file), out.as_bytes()) {
         eprintln!("slot: server: could not write {file}: {e}");

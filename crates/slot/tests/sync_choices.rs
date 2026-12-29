@@ -1,10 +1,10 @@
-//! The notes and the statuses of the games in a sync: nothing written is lost, an older console
+//! The notes, the statuses, what is hidden and what was played in a sync: nothing written is lost, an older console
 //! goes on syncing the rest, and what another console names or sends is checked first.
 
 use slot::sync::conf::{SyncConf, BASES};
 use slot::sync::proto;
 use slot::sync::session::{self, Failure, Outcome};
-use slot_store::NOTES_MAX;
+use slot_store::{write_slot_state, KidMode, PlayLog, Platform, Recent, SlotState, Turn, LIST_MAX, NOTES_MAX};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -12,6 +12,10 @@ use std::time::{Duration, SystemTime};
 
 const NOTE: &str = "Notes/GBA/Pokemon Emerald.txt";
 const STATUS: &str = "Config/status.txt";
+const HIDDEN: &str = "Config/visibility.txt";
+const PLAYED: &str = "Config/played.txt";
+/// A date a set clock gives.
+const DAY: u64 = 1_790_000_000;
 const FAVORITES: &str = "Config/favorites.txt";
 const SAVE: &str = "Saves/GB/Tetris.sav";
 
@@ -405,6 +409,7 @@ fn a_caller_takes_nothing_but_notes() {
                         "BASE" => hand.say("OK"),
                         "CHOICES" => hand.say(&format!("{lines}END")),
                         "CHOICE" if line.starts_with("CHOICE GET") => hand.say(data),
+                        "CHOICE" if line == "CHOICE MORE" => hand.say("NO"),
                         "CHOICE" => hand.say("OK"),
                         _ => return,
                     }
@@ -670,4 +675,334 @@ fn a_file_past_the_bound_is_not_agreed() {
         other.join().unwrap()
     });
     assert_eq!(heard, "CHOICE DROP Notes/GB/Zeta.txt");
+}
+
+// ------------------------------------------------------------- what is hidden, what was played
+
+/// `f` for each of the two that may call.
+fn whoever_calls(f: impl Fn(&Console, &Console, &dyn Fn() -> Outcome)) {
+    for a_calls in [true, false] {
+        let (a, b) = pair();
+        f(&a, &b, &|| if a_calls { sync(&a, &b) } else { sync(&b, &a) });
+    }
+}
+
+fn third(a: &Console) -> Console {
+    let mut c = pair().0;
+    c.conf = SyncConf { id: "cccc0003".into(), ..a.conf.clone() };
+    c
+}
+
+fn play(c: &Console, stem: &str, secs: u64, at: u64) {
+    std::fs::create_dir_all(c.root().join("Config")).unwrap();
+    let game = Recent { platform: Platform::Gba, stem: stem.into() };
+    PlayLog::write(c.root(), &[], &[Turn { game, secs, at: Some(at) }]).unwrap();
+}
+
+/// `serve` asks what it likes of `b`, called by `a`.
+fn asked(a: &Console, b: &Console, ask: impl FnOnce(&mut Hand)) -> Result<Outcome, Failure> {
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        let answered = s.spawn(|| session::answer(from, b.root(), &b.conf, false));
+        ask(&mut Hand::calling(to, a));
+        answered.join().unwrap()
+    })
+}
+
+#[test]
+fn what_is_hidden_or_shown_again_follows() {
+    whoever_calls(|a, b, sync| {
+        a.write(HIDDEN, "game=gba/Alpha\nshelf=gb\n");
+        b.write(HIDDEN, "game=gba/Beta\n");
+        assert!(sync().lists);
+        // Never synced: all of both.
+        for c in [a, b] {
+            assert_eq!(c.read(HIDDEN).unwrap(), "game=gba/Alpha\ngame=gba/Beta\nshelf=gb\n");
+        }
+        assert_eq!((sync().pulled, sync().pushed), (0, 0));
+        // Alpha shown again on A, Gamma hidden on B.
+        a.write(HIDDEN, "game=gba/Beta\nshelf=gb\n");
+        b.write(HIDDEN, "game=gba/Alpha\ngame=gba/Beta\ngame=gba/Gamma\nshelf=gb\n");
+        sync();
+        for c in [a, b] {
+            assert_eq!(c.read(HIDDEN).unwrap(), "game=gba/Beta\ngame=gba/Gamma\nshelf=gb\n");
+        }
+        assert!(b.copies(HIDDEN).iter().any(|t| t.contains("gba/Alpha")));
+        // All shown again on B; the file lost on A shows nothing again.
+        b.write(HIDDEN, "");
+        sync();
+        assert_eq!((a.read(HIDDEN).unwrap(), b.read(HIDDEN).unwrap()), (String::new(), String::new()));
+        a.write(HIDDEN, "shelf=gb\n");
+        sync();
+        std::fs::remove_file(a.root().join(HIDDEN)).unwrap();
+        sync();
+        assert_eq!((a.read(HIDDEN).unwrap(), b.read(HIDDEN).unwrap()), ("shelf=gb\n".into(), "shelf=gb\n".into()));
+    });
+}
+
+/// The game is gone from A, or read no more there: nobody showed it again on B.
+#[test]
+fn a_hidden_game_that_goes_from_one_console_stays_hidden_on_the_other() {
+    whoever_calls(|a, b, sync| {
+        a.write(HIDDEN, "game=gba/Alpha\ngame=gba/Beta\n");
+        sync();
+        slot::sync::forget_hidden(a.root());
+        a.write(HIDDEN, "game=gba/Beta\n");
+        sync();
+        assert_eq!(b.read(HIDDEN).unwrap(), "game=gba/Alpha\ngame=gba/Beta\n");
+        // Agreed again: shown again on A, it is on B.
+        a.write(HIDDEN, "game=gba/Beta\n");
+        sync();
+        assert_eq!(b.read(HIDDEN).unwrap(), "game=gba/Beta\n");
+    });
+}
+
+#[test]
+fn of_a_game_played_on_both_the_longest_time_and_the_last_date_stay() {
+    whoever_calls(|a, b, sync| {
+        a.write(PLAYED, format!("600 {DAY} gba/Alpha\n30 0 gba/Mine\n"));
+        b.write(PLAYED, format!("60 {} gba/Alpha\n90 {} gb/Theirs\n", DAY + 900, DAY + 500));
+        assert!(sync().lists);
+        let want = format!("600 {} gba/Alpha\n90 {} gb/Theirs\n30 0 gba/Mine\n", DAY + 900, DAY + 500);
+        for c in [a, b] {
+            assert_eq!(c.read(PLAYED).unwrap(), want);
+        }
+        assert_eq!(a.copies(PLAYED).len(), 1);
+        // Again, and not played since: not a byte, nor a date of the file.
+        let date = |c: &Console| std::fs::metadata(c.root().join(PLAYED)).unwrap().modified().unwrap();
+        let before = (date(a), date(b));
+        for _ in 0..3 {
+            let out = sync();
+            assert_eq!((out.pulled, out.pushed, out.lists), (0, 0, false));
+        }
+        assert_eq!((a.read(PLAYED).unwrap(), b.read(PLAYED).unwrap(), (date(a), date(b))), (want.clone(), want, before));
+    });
+}
+
+/// 10 minutes on A reach C by B, C plays 5 more, and meets A: 115 minutes, never 125.
+#[test]
+fn three_consoles_never_count_a_time_twice() {
+    let (a, b) = pair();
+    let c = third(&a);
+    for console in [&a, &b, &c] {
+        play(console, "Alpha", 6000, DAY);
+    }
+    let round = || [(&a, &b), (&b, &c), (&c, &a)].map(|(x, y)| sync(x, y));
+    round();
+    play(&a, "Alpha", 600, DAY + 1000);
+    sync(&a, &b);
+    sync(&b, &c);
+    play(&c, "Alpha", 300, DAY + 2000);
+    round();
+    round();
+    let want = format!("6900 {} gba/Alpha\n", DAY + 2000);
+    for console in [&a, &b, &c] {
+        assert_eq!(console.read(PLAYED).unwrap(), want);
+    }
+    assert!(round().iter().all(|out| (out.pulled, out.pushed) == (0, 0)));
+
+    // Played on two of them between two syncs: less than the real time at worst, never more.
+    play(&a, "Alpha", 600, DAY + 3000);
+    play(&b, "Alpha", 300, DAY + 4000);
+    round();
+    round();
+    for console in [&a, &b, &c] {
+        assert_eq!(console.read(PLAYED).unwrap(), format!("7500 {} gba/Alpha\n", DAY + 4000));
+    }
+}
+
+/// The caller has written its own, and the link drops before the other console has it.
+#[test]
+fn a_sync_cut_between_the_two_writes_counts_nothing_twice() {
+    let (a, b) = pair();
+    play(&a, "Alpha", 100, DAY);
+    play(&b, "Alpha", 300, DAY + 10);
+    a.write(HIDDEN, "shelf=gb\n");
+    b.write(HIDDEN, "shelf=nes\n");
+    let theirs = b.read(PLAYED).unwrap();
+    let sha = slot::sync::files::sha(theirs.as_bytes());
+    let (to, from) = connected();
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            let mut hand = Hand::called(from, &b);
+            loop {
+                let line = hand.line();
+                match line.split(' ').next().unwrap() {
+                    "LIST" | "CHOICES" => hand.say("END"),
+                    "BASE" => hand.say("OK"),
+                    _ if line == "CHOICE MORE" => hand.say(&format!("{sha} 1 {} {PLAYED}\nEND", theirs.len())),
+                    _ if line.starts_with("CHOICE GET") => hand.say(&format!("DATA {}\n{}", theirs.len(), theirs.trim_end())),
+                    _ => return,
+                }
+            }
+        });
+        assert!(session::call(to, a.root(), &a.conf, &b.conf.id).is_err());
+    });
+    assert_eq!(a.read(PLAYED).unwrap(), theirs);
+    for (caller, called) in [(&b, &a), (&a, &b)] {
+        sync(caller, called);
+        for c in [&a, &b] {
+            assert_eq!(c.read(PLAYED).unwrap(), theirs);
+            assert_eq!(c.read(HIDDEN).unwrap(), "shelf=gb\nshelf=nes\n");
+        }
+    }
+}
+
+#[test]
+fn a_game_that_ends_during_the_sync_is_not_lost() {
+    let (a, b) = pair();
+    play(&b, "Alpha", 100, DAY);
+    asked(&a, &b, |hand| {
+        assert!(hand.ask("CHOICE MORE").ends_with(PLAYED));
+        assert_eq!(hand.line(), "END");
+        play(&b, "Beta", 50, DAY + 20);
+        // What the caller made of the file before that; it lowers no time either.
+        assert_eq!(hand.put(PLAYED, &format!("9 {} gb/Gamma\n7 {DAY} gba/Alpha\n", DAY + 10)), "OK");
+        hand.say("BYE");
+    })
+    .unwrap();
+    let want = format!("50 {} gba/Beta\n9 {} gb/Gamma\n100 {DAY} gba/Alpha\n", DAY + 20, DAY + 10);
+    assert_eq!(b.read(PLAYED).unwrap(), want);
+}
+
+/// With no file yet, the last games played are what the console knows: they stay.
+#[test]
+fn the_first_history_that_comes_keeps_the_recents() {
+    whoever_calls(|a, b, sync| {
+        std::fs::create_dir_all(a.root().join("Config")).unwrap();
+        let recents = vec![Recent { platform: Platform::Gba, stem: "Recent".into() }];
+        write_slot_state(a.root(), &SlotState { recents, ..SlotState::default() }).unwrap();
+        play(b, "Alpha", 100, DAY);
+        sync();
+        let want = format!("100 {DAY} gba/Alpha\n0 0 gba/Recent\n");
+        assert_eq!(a.read(PLAYED).unwrap(), want);
+        // Called, A had no file to list: B hears of its recents at the next one.
+        sync();
+        for c in [a, b] {
+            assert_eq!(c.read(PLAYED).unwrap(), want);
+        }
+    });
+}
+
+#[test]
+fn a_list_that_cannot_be_read_changes_nothing_on_both() {
+    whoever_calls(|a, b, sync| {
+        for path in [HIDDEN, PLAYED] {
+            a.write(path, b"game=gba/Pok\xe9mon\n");
+        }
+        b.write(HIDDEN, "shelf=gb\n");
+        play(b, "Alpha", 100, DAY);
+        a.write(NOTE, "passes\n");
+        let before = b.read(PLAYED);
+        sync();
+        for path in [HIDDEN, PLAYED] {
+            assert_eq!(std::fs::read(a.root().join(path)).unwrap(), b"game=gba/Pok\xe9mon\n");
+        }
+        assert_eq!((b.read(HIDDEN).unwrap(), b.read(PLAYED)), ("shelf=gb\n".into(), before));
+        assert_eq!(b.read(NOTE).unwrap(), "passes\n");
+    });
+}
+
+/// What the parent hid from the child is not shown by another console.
+#[test]
+fn a_console_in_kid_mode_keeps_what_it_hides() {
+    whoever_calls(|a, b, sync| {
+        a.write(HIDDEN, "game=gba/Alpha\n");
+        sync();
+        write_slot_state(b.root(), &SlotState { kid_mode: KidMode::Shelves, ..SlotState::default() }).unwrap();
+        a.write(HIDDEN, "game=gba/Beta\n");
+        play(a, "Alpha", 100, DAY);
+        sync();
+        assert_eq!(b.read(HIDDEN).unwrap(), "game=gba/Alpha\n");
+        assert_eq!(a.read(HIDDEN).unwrap(), "game=gba/Beta\n");
+        assert_eq!(b.read(PLAYED), a.read(PLAYED));
+    });
+}
+
+/// The called side of the version that passes the notes and the statuses alone: it answers NO to a
+/// path it does not know, and hangs up.
+#[test]
+fn a_console_that_only_knows_of_notes_called_still_syncs_them() {
+    let (a, b) = pair();
+    a.write(NOTE, "mine\n");
+    a.write(STATUS, "try gba/Alpha\n");
+    a.write(HIDDEN, "shelf=gb\n");
+    a.write(SAVE, "save");
+    play(&a, "Alpha", 100, DAY);
+    let (to, from) = connected();
+    let heard = std::thread::scope(|s| {
+        let older = s.spawn(|| {
+            let mut hand = Hand::called(from, &b);
+            let mut heard = Vec::new();
+            loop {
+                let line = hand.line();
+                let words: Vec<&str> = line.split(' ').collect();
+                match words[..] {
+                    ["LIST"] | ["CHOICES"] => hand.say("END"),
+                    ["PUT", _, size, ..] | ["CHOICE", "PUT", size, ..] => {
+                        let mut body = vec![0; size.parse().unwrap()];
+                        hand.r.read_exact(&mut body).unwrap();
+                        assert!([SAVE, STATUS].contains(words.last().unwrap()) || line.ends_with(NOTE), "{line}");
+                        hand.say("OK");
+                    }
+                    ["BASE"] | ["CHOICE", "BASE"] => hand.say("OK"),
+                    ["BYE"] => break,
+                    [""] => panic!("cut after {heard:?}"),
+                    _ => hand.say("NO"),
+                }
+                heard.push(line);
+            }
+            heard
+        });
+        let out = session::call(to, a.root(), &a.conf, &b.conf.id).unwrap();
+        assert_eq!((out.pulled, out.pushed), (0, 3));
+        older.join().unwrap()
+    });
+    assert_eq!(heard.last().unwrap(), "CHOICE BASE", "{heard:?}");
+    assert_eq!(a.read(HIDDEN).unwrap(), "shelf=gb\n");
+}
+
+#[test]
+fn a_console_that_only_knows_of_notes_calls_and_hears_of_nothing_else() {
+    let (a, b) = pair();
+    b.write(STATUS, "try gba/Alpha\n");
+    b.write(HIDDEN, "shelf=gb\n");
+    play(&b, "Alpha", 100, DAY);
+    asked(&a, &b, |older| {
+        assert_eq!(older.ask("LIST"), "END");
+        assert_eq!(older.ask("BASE"), "OK");
+        assert!(older.ask("CHOICES").ends_with(STATUS));
+        assert_eq!(older.line(), "END");
+        assert_eq!(older.put(NOTE, "theirs\n"), "OK");
+        assert_eq!(older.ask("CHOICE BASE"), "OK");
+        older.say("BYE");
+    })
+    .unwrap();
+    assert_eq!(b.read(NOTE).unwrap(), "theirs\n");
+    // Not agreed with a console that never heard of it.
+    let agreed = b.root().join(format!("{BASES}/{}/choices", a.conf.id));
+    assert!(agreed.join(STATUS).exists() && !agreed.join(HIDDEN).exists());
+}
+
+#[test]
+fn what_another_console_says_was_played_is_bounded() {
+    let (a, b) = pair();
+    play(&b, "Alpha", 100, DAY);
+    let before = b.read(PLAYED).unwrap();
+    let bad = format!("{} {DAY} gba/Alpha\n-1 -1 gba/Alpha\n1 {} gba/Alpha\n9 9 ../../x\n", u64::MAX, u64::MAX);
+    asked(&a, &b, |hand| {
+        assert_eq!(hand.put(PLAYED, &bad), "OK");
+        for path in [PLAYED, HIDDEN] {
+            assert_eq!(hand.put(path, &"1 0 gb/A\n".repeat(100_001)), "NO", "{path}");
+        }
+        hand.say("BYE");
+    })
+    .unwrap();
+    for path in [PLAYED, HIDDEN] {
+        let _ = asked(&a, &b, |hand| {
+            assert_eq!(hand.ask(&format!("CHOICE PUT {} 1 {path}", LIST_MAX + 1)), "NO", "{path}");
+        });
+    }
+    assert_eq!(b.read(PLAYED).unwrap(), before);
+    assert_eq!(b.read(HIDDEN), None);
 }

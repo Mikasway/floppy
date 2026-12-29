@@ -12,7 +12,7 @@
 //! caller: FORGET <list>                   called: OK  or NO (not a list, or an older version)
 //! caller: BASE [<list>...]                called: OK   (both note the last sync: the lists as
 //!                                         they passed, less those left out, and the saves)
-//! caller: CHOICES ...                     the notes and the statuses ([`super::choices`])
+//! caller: CHOICES ...                     the notes, the statuses and the rest ([`super::choices`])
 //! caller: BYE                             (the only end of a sync that is done)
 //! ```
 //!
@@ -83,7 +83,7 @@ pub struct Outcome {
     pub pushed: usize,
     /// Files changed on both sides: the newer won, the older is in Backups/sync.
     pub conflicts: usize,
-    /// Favorites, Finished or statuses changed here: the shelf rereads them.
+    /// A list of the shelf changed here, Favorites or what is hidden: it rereads them.
     pub lists: bool,
 }
 

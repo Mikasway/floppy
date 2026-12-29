@@ -943,6 +943,8 @@ pub struct App {
     sync_running: bool,
     sync_failed: bool,
     sync_was_playing: bool,
+    /// What was hidden before a sync the shelves do not show yet: a game is out of them.
+    unshown_sync: Option<slot_store::Visibility>,
     quick_kid_shelf_faces: Option<[(TexId, u32, u32); 2]>,
     quick_nickname_faces: Option<[(TexId, u32, u32); 2]>,
     quick_ra_faces: Option<[(TexId, u32, u32); 2]>,
@@ -1618,6 +1620,7 @@ impl App {
             sync_running: false,
             sync_failed: false,
             sync_was_playing: false,
+            unshown_sync: None,
             quick_kid_shelf_faces: None,
             quick_nickname_faces: None,
             quick_ra_faces: None,
@@ -2524,12 +2527,16 @@ impl App {
         self.say_collection(slot_ui::i18n::tr(text).into_owned());
     }
 
-    fn save_visibility(&mut self, updated: slot_store::Visibility) -> bool {
+    fn save_visibility(&mut self, mut updated: slot_store::Visibility) -> bool {
         if updated == self.visibility {
             return false;
         }
         if let Some(root) = self.root() {
-            let result = updated.save(root);
+            // Written over a file that does not read: the games it hid were not shown again.
+            if slot_store::Visibility::reload(root).is_none() {
+                crate::sync::forget_hidden(root);
+            }
+            let result = updated.save_changes(&self.visibility, root).map(|now| updated = now);
             self.card_writes.wrote("visibility", &result);
             if let Err(error) = result {
                 eprintln!("slot: visibility: {error}");
@@ -3711,6 +3718,25 @@ impl App {
                 SyncEvent::Newer(_) => self.auto_update_at = Some(now),
             }
         }
+        self.show_synced();
+    }
+
+    /// Puts on the shelves what a sync hid, showed or played, once no game is out of them.
+    fn show_synced(&mut self) {
+        if !self.romm_quiet() || self.edit.is_some() || matches!(self.phase, Phase::Unwrap { .. }) {
+            return;
+        }
+        let Some(was) = self.unshown_sync.take() else {
+            return;
+        };
+        let changed = self.visibility != was;
+        if changed {
+            self.reload_visibility_shelves();
+        }
+        self.arrange_shelves();
+        if changed && self.shelf_is_hidden(self.shelves[self.shelf_at].0) {
+            self.land_on(self.fallback_shelf());
+        }
     }
 
     /// Linked Consoles, Sync Now and Unlink come and go with the link: the pointer stays on a row
@@ -3726,15 +3752,22 @@ impl App {
         }
     }
 
-    /// Favorites, Finished and the statuses, as another console left them on the card.
+    /// Favorites, Finished, the statuses, what is hidden and what was played, as another console
+    /// left them on the card.
     pub fn reload_synced(&mut self) {
         // A mark just put may still be on its way to the card.
         self.flush_state();
+        // The time being written would come back over the one the sync left.
+        self.settle_habits();
+        let was = self.visibility.clone();
         self.reload_server_edits();
         if let Some(root) = &self.root {
             self.statuses = GameStatuses::read(root);
+            self.habits.read(root, &self.state.recents);
         }
         self.install_collections();
+        self.unshown_sync.get_or_insert(was);
+        self.show_synced();
     }
 
     pub fn set_quick_romm_faces(&mut self, faces: [Option<[(TexId, u32, u32); 2]>; 4]) {

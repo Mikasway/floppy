@@ -8,7 +8,8 @@
 //! - `Config/favorites.txt`, `Config/finished.txt`: one game per line, merged line by line. One
 //!   that is there and cannot be read is listed as such ([`Entry::unread`]) and left out of the
 //!   sync: it is not a list the player emptied.
-//! - The notes and the statuses of the games pass after these, on their own ([`super::choices`]).
+//! - The notes and the statuses of the games, what is hidden and what was played pass after these,
+//!   on their own ([`super::choices`]).
 //! - `Collections/`: not synced. The player's collections are read on their own card only: their
 //!   files stay on each card as they are, and a linked console naming them is not listened to.
 
