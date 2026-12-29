@@ -1,4 +1,6 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -642,6 +644,8 @@ impl Session {
         let chosen = self.app.gb_colors();
         let colour = self.app.colour_correction_for(platform);
         let here = self.app.held_saves().card_in();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
         let join = std::thread::Builder::new()
             .name("slot-open".into())
             .spawn(move || {
@@ -664,7 +668,7 @@ impl Session {
                 // A patched game is made there too, or does not start.
                 let dir = std::env::temp_dir().join("slot-rom");
                 let rom = match (crate::patch::shelf::is_patched(&cart), platform.takes_zip()) {
-                    (true, _) => crate::patch::launch::playable(&root, &cart, &dir)?,
+                    (true, _) => crate::patch::launch::playable(&root, &cart, &dir, &stopped)?,
                     (false, true) => {
                         slot_store::archive::playable_rom(&rom, &stem, &dir).unwrap_or_else(|e| {
                             eprintln!("slot: could not unpack {}: {e}", rom.display());
@@ -719,7 +723,7 @@ impl Session {
                 })
             })
             .ok();
-        self.opening = join.map(|join| Opening { join: Some(join) });
+        self.opening = join.map(|join| Opening { join: Some(join), stop });
     }
 
     fn finish_opening(&mut self) -> bool {
@@ -841,10 +845,13 @@ struct Loaded {
 struct Opening {
     /// The words of a patched game that could not be made, in place of it.
     join: Option<JoinHandle<Result<Loaded, slot_ui::LaunchNotice>>>,
+    /// Set when it is given up: a patched game made on the card takes a while.
+    stop: Arc<AtomicBool>,
 }
 
 impl Drop for Opening {
     fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
         if let Some(join) = self.join.take() {
             let _ = join.join();
         }

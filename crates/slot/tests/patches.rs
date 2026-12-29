@@ -127,14 +127,16 @@ fn a_patch_for_a_game_in_a_zip_and_none_for_a_disc_or_a_romset() {
         ("SNES/Saga.zip", "SNES/Saga"),
         ("PS1/Disc.chd", "PS1/Disc"),
         ("NEOGEO/mslug.zip", "NEOGEO/mslug"),
+        ("NEOGEO/Slug.neo", "NEOGEO/Slug"),
     ] {
         put(d.path(), &format!("Games/{rom}"), b"");
         put(d.path(), &format!("Patches/{game}/FR.bps"), b"");
     }
     let carts = shelf(d.path());
     let patched: Vec<&Cart> = carts.iter().filter(|c| is_patched(c)).collect();
-    assert_eq!(patched.len(), 1);
-    assert_eq!(patched[0].stem, "Saga [FR]");
+    let patched: Vec<&str> = patched.iter().map(|c| c.stem.as_str()).collect();
+    assert_eq!(patched.len(), 2, "{patched:?}");
+    assert!(patched.contains(&"Saga [FR]") && patched.contains(&"Slug [FR]"), "{patched:?}");
 }
 
 /// One name in several formats is one cartridge: made by the format that says the most of its
@@ -676,7 +678,7 @@ fn a_patched_game_is_identified_by_what_the_core_plays() {
         for stem in ["Saga", "Saga [FR]", "Whole"] {
             let cart = shelf(d.path()).into_iter().find(|c| c.stem == stem).unwrap();
             let playable = match is_patched(&cart) {
-                true => slot::patch::launch::playable(d.path(), &cart, away.path()).unwrap(),
+                true => slot::patch::launch::playable(d.path(), &cart, away.path(), &Default::default()).unwrap(),
                 false => cart.rom.clone(),
             };
             let mut core = ach.wrap(Box::new(slot_retro::MockCore::new()), &cart, true, None);
