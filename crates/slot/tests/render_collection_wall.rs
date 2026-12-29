@@ -21,7 +21,7 @@ use slot::shelf_header_faces::HeaderKey;
 use slot_input::Btn;
 use slot_store::{write_slot_state, Appearance, Language, Platform, Recent, SlotState};
 use slot_ui::i18n::{set_lang, Lang};
-use slot_ui::{cart_face, shelf_header_face, title_line_face, TexId};
+use slot_ui::{cart_face, title_line_face, TexId};
 
 const LONG: &str = "Les plus grandes aventures de mon été 26";
 
@@ -69,7 +69,7 @@ impl Scene {
             a.set_cart_face(want.shelf, want.index, tex);
         }
         self.wall.sync(a, r);
-        let header = HeaderKey::of(a).map(|k| up(r, shelf_header_face(&k.name, k.canvas_w as f32)));
+        let header = HeaderKey::of(a).map(|k| up(r, k.face()));
         a.set_shelf_header_face(header);
         let text = a.title_text().or_else(|| a.slot_text());
         if let Some(text) = text {

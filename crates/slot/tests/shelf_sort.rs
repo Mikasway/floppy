@@ -496,6 +496,13 @@ fn a_sync_leaves_the_game_in_the_slot_on_its_shelf() {
     let d = card();
     let mut a = boot_with(d.path(), sorted(ShelfSort::LastPlayed));
     start(&mut a, "Zelda");
+    // The start is written by a thread: it must not land over what the sync brings below.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !played(d.path()).iter().any(|l| l.ends_with("gba/Zelda")) {
+        assert!(std::time::Instant::now() < deadline, "the start was never written");
+        a.tick_ms(1);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
     std::fs::write(d.path().join("Config/visibility.txt"), "game=gba/Zelda\n").unwrap();
     put_played(d.path(), "500 1790000000 gba/Fusion\n100 0 gba/Zelda\n");
     a.reload_synced();
