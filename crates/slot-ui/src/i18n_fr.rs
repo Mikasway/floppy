@@ -181,6 +181,7 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Open Boxes and your console's folder.", "Ouvre Boxes puis le dossier console."),
     ("Upload a JPG with the ROM file name.", "Ajoute un JPG au nom du fichier du jeu."),
     ("Example: Boxes/GBA/Game.front.jpg.", "Exemple : Boxes/GBA/Jeu.front.jpg."),
+    ("Gloss", "Reflets"),
     ("Filter: Scanlines", "Filtre : Lignes"),
     ("Filter: Sharp", "Filtre : Net"),
     ("Filter: Smooth", "Filtre : Lisse"),

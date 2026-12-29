@@ -254,3 +254,31 @@ mod writes {
         assert_eq!(seen(&d).get("Pok\u{e9}mon"), Some(&PINK));
     }
 }
+
+#[test]
+fn gloss_preserves_the_legacy_shell_line_and_can_be_reset() {
+    use slot_store::cart_shell::{load, write_choice, LABELS_SHELL_FILE};
+    use slot_store::ini;
+
+    let card = tempfile::tempdir().unwrap();
+    let gloss = ShellChoice {
+        outline: Outline::Notched,
+        colour: [30, 60, 120],
+        finish: ShellFinish::Gloss,
+    };
+    write_choice(card.path(), "Sample", Some(&gloss)).unwrap();
+    assert_eq!(load(card.path()).get("Sample"), Some(&gloss));
+    let path = card.path().join(LABELS_SHELL_FILE);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let legacy = ini::parse(&text);
+    assert_eq!(legacy.get("Sample").map(String::as_str), Some("notched 1e3c78 solid"));
+    assert_eq!(legacy.len(), 1);
+    let old_writer = ini::set(&text, "Another", Some("auto 808080 clear")).unwrap();
+    std::fs::write(&path, old_writer).unwrap();
+    assert_eq!(load(card.path()).get("Sample"), Some(&gloss));
+
+    write_choice(card.path(), "Sample", None).unwrap();
+    let restored = load(card.path());
+    assert!(!restored.contains_key("Sample"));
+    assert!(restored.contains_key("Another"));
+}
