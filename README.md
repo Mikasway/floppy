@@ -268,6 +268,7 @@ Tout le détail est dans `LISEZMOI.txt`, à la racine du zip.
 - **Dreamcast** (pas encore dans une release : absente de la 3.0.4) : jeux en `.gdi`, `.chd`, `.cdi`, `.cue`
   ou `.m3u` dans `Games/DC/`. Place ton BIOS `boot.bin` dans `BIOS/dc/` : Floppy ne le fournit pas.
   Stick gauche = stick de la manette, L2/R2 = gâchettes. Pas de cheats ni de retour arrière.
+  Chaque jeu a sa propre carte mémoire (VMU), gardée dans `Saves/DC/<jeu>.sav`.
 - **Mega Drive** : manette 6 boutons (L1/X/R1 = X/Y/Z, SELECT = Mode).
 - **Super Nintendo** : l'émulateur se choisit par jeu avec START. Un jeu laissé en cours sous Snes9x y
   reste, pour garder sa sauvegarde de reprise.

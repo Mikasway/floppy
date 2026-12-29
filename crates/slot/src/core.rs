@@ -248,7 +248,9 @@ fn open_dreamcast(
 ) -> Result<LibretroCore, slot_retro::CoreError> {
     let system = crate::dreamcast::prepare(bios, Path::new(crate::dreamcast::SYSTEM))?;
     let target = Box::new(crate::hardware_screen::ScreenTarget::default());
-    LibretroCore::open_with_hardware(path, &system, saves, options, target)
+    let mut opened = LibretroCore::open_with_hardware(path, &system, saves, options, target)?;
+    opened.set_card_folder(system.join("dc/vmu"));
+    Ok(opened)
 }
 
 #[cfg(not(target_os = "linux"))]

@@ -18053,7 +18053,7 @@ impl App {
         };
         // The save first: a state taken after it is never older than it.
         let began = std::time::Instant::now();
-        let sav = trusted_sav(snapshot.as_ref(), verb);
+        let mut sav = trusted_sav(snapshot.as_ref(), verb);
         // Left where they are without a save to write: nothing goes over the card's then.
         if sav.is_some() {
             let saves = snapshot.displaced();
@@ -18072,7 +18072,7 @@ impl App {
                 eprintln!("slot: {verb}: the core refused the resume it was given, not overwriting the saved one");
                 Resume::Keep
             }
-            true => match snapshot.state() {
+            true => match snapshot.state_and_save() {
                 None => {
                     eprintln!("slot: {verb}: the core gave up no state");
                     Resume::Missing
@@ -18082,7 +18082,14 @@ impl App {
                     eprintln!("slot: {verb}: the core changed games, not overwriting the saved resume");
                     Resume::Keep
                 }
-                Some(state) => Resume::Write(state),
+                Some((state, with_it)) => {
+                    // A Dreamcast state does not hold the memory card: with one of another
+                    // instant, a game resumed as it saved would leave its file broken.
+                    if with_it.is_some() && snapshot.save_ram_trusted() {
+                        sav = with_it;
+                    }
+                    Resume::Write(state)
+                }
             },
         };
         Some(Job {

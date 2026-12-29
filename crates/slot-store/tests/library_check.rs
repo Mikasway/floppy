@@ -637,6 +637,14 @@ fn a_dreamcast_cue_is_not_saved_by_an_image_of_its_name() {
     put(root, "Games/DC/Game.bin", b"data");
     let game = put(root, "Games/DC/Game.cue", text);
     assert_eq!(launch_blockers(root, &game, Platform::Dc, Core::Nodosumi).len(), 1);
+    // Nor by its file beside it when the sheet says another folder.
+    put(root, "Games/DC/one.bin", b"data");
+    let away = put(root, "Games/DC/Away.cue", b"FILE \"rip/one.bin\" BINARY\n  TRACK 01 MODE1/2352\n");
+    assert_eq!(launch_blockers(root, &away, Platform::Dc, Core::Nodosumi).len(), 1);
+    assert_eq!(launch_blockers(root, &game, Platform::Dc, Core::Nodosumi), vec![]);
+    // Its second disc is asked for before the start.
+    let list = put(root, "Games/DC/List.m3u", b"Game.cue\nAway.cue\n");
+    assert_eq!(launch_blockers(root, &list, Platform::Dc, Core::Nodosumi).len(), 1);
     put(root, "Games/PS1/Game.bin", b"data");
     let game = put(root, "Games/PS1/Game.cue", text);
     assert_eq!(launch_blockers(root, &game, Platform::Ps1, Core::Pcsx), vec![]);
