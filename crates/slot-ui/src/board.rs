@@ -740,7 +740,7 @@ pub fn chip_face_text(_name: &str) -> CartFace {
 }
 
 pub fn gb_socket_face(_core: Core) -> CartFace {
-    let mut face = CartFace {
+    let face = CartFace {
         rgba: vec![0; (GB_CHIP_W * GB_CHIP_H * 4) as usize],
         w: GB_CHIP_W,
         h: GB_CHIP_H,

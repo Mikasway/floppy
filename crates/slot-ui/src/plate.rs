@@ -227,7 +227,7 @@ pub fn reason_face(text: &str) -> UndoFace {
 }
 
 /// The messages' dark edge round the normal letters; the pixel ones have their shadow.
-fn edged(letters: UndoFace, ink: [u8; 3]) -> UndoFace {
+fn edged(letters: UndoFace, _ink: [u8; 3]) -> UndoFace {
     letters
 }
 

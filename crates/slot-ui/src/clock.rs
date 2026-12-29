@@ -8,7 +8,7 @@ use crate::quick_menu::{
     QUICK_LABEL_X, QUICK_PITCH, QUICK_VALUE_GAP, QUICK_VISIBLE, TYPE_DROP,
 };
 use crate::list_parts::{draw_grown, ink_w};
-use crate::{readable, text};
+use crate::readable;
 
 const DAY: i64 = 86_400;
 

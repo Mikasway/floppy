@@ -4,7 +4,7 @@ use crate::icon::{gold_ink, CHECK_INK, Icon, WARNING_INK};
 use crate::lettering;
 use crate::list_parts::LabelCuts;
 use crate::plate::{
-    blit, old_word, pixel_footer_word, word_face, word_ink, UndoFace, HINT_EDGE,
+    blit, old_word, pixel_footer_word, word_face, UndoFace, HINT_EDGE,
 };
 use crate::power_menu::{MENU_H, MENU_INK, MENU_MIN_PX, MENU_PAD, MENU_PX};
 use crate::slot_chrome::{opening, MOUTH_H};
@@ -2590,6 +2590,7 @@ impl QuickMenu<'_> {
             let scale = grown(ink(label) + ink(value), available);
             // Too long together, the name still grows alone.
             let label_scale = grown(ink(label), available - ink(value) * scale);
+            let label_w = ink(label) * label_scale;
             let mut label_room = f32::INFINITY;
             if let Some((tex, w, h)) = value {
                 let ink = w as f32 - 2.0 * pad;
