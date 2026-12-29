@@ -96,13 +96,13 @@ pub use core::{
 pub use find::Index as TitleIndex;
 pub use game_lists::follow_game;
 pub use gb_palette::{GbColors, GbPalette};
-pub use thumbs::{best_match, libretro_name, same_title_match, title_key};
+pub use thumbs::{best_match, cover_names, libretro_name, same_title_match, title_key};
 pub use gba::{header_clean, header_code, header_title, header_title_code};
 pub use booklet::{
     booklet_pages, find_booklet, read_booklet_spot, write_booklet_spot, BOOKLET_PAGES_MAX,
     BOOKLET_SPOTS_FILE,
 };
-pub use box_pictures::{box_pictures, BOXES_DIR, BOX_ENDINGS};
+pub use box_pictures::{box_front, box_pictures, BOXES_DIR, BOX_ENDINGS};
 pub use guides::{
     decode_guide, find_guide, read_guide, read_guide_spot, write_guide_spot, GuideSpot, GUIDES_DIR,
     GUIDE_SPOTS_FILE,

@@ -68,6 +68,7 @@ use crate::picture_profile::{Profile, Profiles};
 
 #[path = "game_controls_menu.rs"]
 mod game_controls_menu;
+use slow_state::StateWork;
 use slot_store::{
     read_carousel, read_controls, read_shortcuts, write_carousel, write_controls, write_shortcuts,
     Binding, CarouselKeys, Controls, Device, GameButton, Modifier, ShortcutKeys, LID_OFF_MIN,
@@ -1046,6 +1047,7 @@ pub struct App {
     marked: bool,
     playing_since: Option<Millis>,
     pending_save: Option<std::thread::JoinHandle<SaveTurn>>,
+    slow_state: slow_state::SlowState,
     /// Minutes in a row the game's save changed.
     save_churns: u8,
     held_saves: Arc<HeldSaves>,
@@ -1227,12 +1229,16 @@ pub struct App {
 const FACE_AHEAD: i32 = 8;
 const LETTER_REPEAT_MS: Option<Millis> = None;
 const FACE_KEEP: i32 = 12;
+/// What a CD case holds takes the room of four faces and a half.
+const CASE_KEEP: i32 = FACE_KEEP - 3;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FaceWant {
     pub shelf: usize,
     pub index: usize,
     pub on_screen: bool,
+    /// Its CD case may open: what it holds is wanted too.
+    pub opens: bool,
 }
 
 /// A list to look every cart up in: as a `Vec`, a long one is gone through once a cart.
@@ -1719,6 +1725,7 @@ impl App {
             marked: false,
             playing_since: None,
             pending_save: None,
+            slow_state: Default::default(),
             save_churns: 0,
             held_saves,
             held_states: Arc::default(),
@@ -5020,6 +5027,12 @@ impl App {
         }
     }
 
+    pub fn set_case_shadow(&mut self, face: TexId) {
+        for (_, shelf) in &mut self.shelves {
+            shelf.set_case_shadow(face);
+        }
+    }
+
     pub fn set_gb_cart_shadows(&mut self, notched: TexId, rounded: TexId) {
         for (_, shelf) in &mut self.shelves {
             shelf.set_gb_shadow(GbShell::Notched, notched);
@@ -5339,15 +5352,24 @@ impl App {
                 .filter(|i| !screen.contains(i))
                 .map(|i| (self.shelf_at, i)),
         );
-        wants
+        let mut wants: Vec<FaceWant> = wants
             .into_iter()
             .filter(|(at, i)| self.shelves[*at].1.wants_face(*i))
             .map(|(shelf, index)| FaceWant {
                 shelf,
                 index,
                 on_screen: shelf == self.shelf_at && screen.contains(&index) || wall.contains(&(shelf, index)),
+                opens: false,
             })
-            .collect()
+            .collect();
+        // What a case holds comes after every picture, but before them all once it is on its way.
+        let moving = matches!(self.phase, Phase::Inserting { .. } | Phase::Ejecting { .. }) && self.case_in_hand();
+        let index = here.index;
+        if !here.holds_inside(index) && (moving || (wants.is_empty() && here.opens_case(index))) {
+            wants.retain(|w| (w.shelf, w.index) != (self.shelf_at, index));
+            wants.insert(0, FaceWant { shelf: self.shelf_at, index, on_screen: moving, opens: true });
+        }
+        wants
     }
 
     pub fn face_cart(&self, shelf: usize, index: usize) -> Option<&Cart> {
@@ -5369,16 +5391,22 @@ impl App {
     pub fn shed_faces(&mut self) -> Vec<TexId> {
         let neighbours: Vec<_> = self.neighbour_shelves().into_iter().map(|at| (at, self.games_shown(at))).collect();
         let (page, beside, wall) = (self.games_shown(self.shelf_at), self.grid_beside(), self.wall_carts());
+        let in_front = (self.shelf_at, self.shelf().index);
         let mut shed = std::mem::take(&mut self.orphaned);
         for (at, (_, shelf)) in self.shelves.iter_mut().enumerate() {
             let keep = if at == self.shelf_at {
-                [&shelf.around(FACE_KEEP)[..], &page, &beside].concat()
+                let cased = shelf.carts.get(shelf.index).is_some_and(|c| slot_ui::in_case(c.platform));
+                let near = if cased { CASE_KEEP } else { FACE_KEEP };
+                [&shelf.around(near)[..], &page, &beside].concat()
             } else {
                 neighbours.iter().find(|(near, _)| *near == at).map_or(Vec::new(), |(_, shown)| shown.clone())
             };
             for i in 0..shelf.carts.len() {
-                if !keep.contains(&i) && !wall.contains(&(at, i)) {
+                let gone = !keep.contains(&i) && !wall.contains(&(at, i));
+                if gone {
                     shed.extend(shelf.take_face(i));
+                }
+                if gone || (slot_ui::in_case(shelf.carts[i].platform) && (at, i) != in_front) {
                     shed.extend(shelf.take_interior(i));
                 }
             }
@@ -7724,6 +7752,7 @@ impl App {
     }
 
     pub fn apply(&mut self, action: Action) {
+        self.finish_state_work_before(action);
         if matches!(self.phase, Phase::Playing { .. }) {
             let aid = match action {
                 Action::LoadState => Some(crate::hardcore::Aid::LoadState),
@@ -8051,11 +8080,11 @@ impl App {
                 Action::GameMenu => self.game_menu_shortcut(),
                 Action::QuickMenu => self.tap_in_game_menu(Some(QuickRow::PLAY[0])),
                 Action::Polaroids => self.double_tap_states(),
-                Action::SaveState => self.save_state(),
+                Action::SaveState => self.state_work(StateWork::Save),
                 Action::Screenshot if self.screen >= 1.0 && self.game_visible() => {
                     self.shot_wanted = true
                 }
-                Action::LoadState => self.load_newest(),
+                Action::LoadState => self.state_work(StateWork::LoadNewest),
                 Action::Reset => self.reset_game(),
                 Action::Guide => self.open_guide(),
                 Action::RewindStart if !self.may_rewind() => self.refuse(),
@@ -8067,7 +8096,7 @@ impl App {
             Phase::Polaroids { .. } => match action {
                 Action::ShelfLeft | Action::GbaDown(Btn::Left) => self.flick(Polaroids::left),
                 Action::ShelfRight | Action::GbaDown(Btn::Right) => self.flick(Polaroids::right),
-                Action::GbaDown(Btn::A) => self.load_selected(),
+                Action::GbaDown(Btn::A) => self.state_work(StateWork::LoadSelected),
                 Action::GbaDown(Btn::B) | Action::Polaroids => self.close_polaroids(),
                 Action::GbaDown(Btn::X) => self.undo(self.now()),
                 Action::GbaDown(Btn::Y) => self.ask_to_delete(),
@@ -8557,11 +8586,11 @@ impl App {
             QuickRow::Resume => self.in_game_menu = None,
             QuickRow::Save => {
                 self.in_game_menu = None;
-                self.save_state();
+                self.state_work(StateWork::Save);
             }
             QuickRow::Load => {
                 self.in_game_menu = None;
-                self.load_newest();
+                self.state_work(StateWork::LoadNewest);
             }
             QuickRow::UndoSave | QuickRow::UndoLoad | QuickRow::UndoReset => {
                 self.in_game_menu = None;
@@ -9867,6 +9896,7 @@ impl App {
             self.check.close();
         }
         self.clock += dt as f64 * 1000.0;
+        self.step_state_work();
         if std::mem::take(&mut self.kid_toast_due) {
             self.hud.toast(Toast::KidUnlocked, self.now());
         }
@@ -10912,9 +10942,9 @@ impl App {
         }
     }
 
-    /// A PC game's CD case is going in or out.
+    /// A CD case is going in or out.
     fn case_in_hand(&self) -> bool {
-        self.seated_platform == Some(Platform::Port)
+        self.seated_platform.is_some_and(slot_ui::in_case)
     }
 
     fn fly_rates(&self) -> (f32, f32) {
@@ -11967,7 +11997,7 @@ impl App {
             slot: self.slot_faces_for(stem),
             canvas: self.canvas(),
         }
-        .draw_as(self.shelf().mould_of(stem), out);
+        .draw_mouth(self.shelf().mould_of(stem), out);
     }
 
     /// The bar under a question or a message over the whole screen: the game seated in its slot
@@ -13786,7 +13816,9 @@ impl App {
         // A picture about to be replaced is not the studio's to keep.
         let kept = picked.as_ref().filter(|_| !shelf.wants_face(shelf.index));
         let face = kept.and_then(|_| shelf.face(shelf.index));
-        let under = kept.map_or([None; 2], |cart| shelf.behind(&cart.stem));
+        // Nothing is seen through a case: the studio lays there what a clear cart shows.
+        let clear = kept.filter(|cart| !slot_ui::in_case(cart.platform));
+        let under = clear.map_or([None; 2], |cart| shelf.behind(&cart.stem));
         if let Some(cart) = picked {
             self.studio_from = crate::studio_view::shelf_rect(self.canvas(), &cart);
             self.studio_shelf_face = face;
@@ -16037,6 +16069,11 @@ impl App {
                     | ArtEvent::StudioSaved(_)
             ) {
                 self.art_pending = self.art_pending.saturating_sub(1);
+            }
+            if let ArtEvent::BoxLanded { stem, platform } = &event {
+                if slot_ui::disc_case(*platform) {
+                    self.reface(stem);
+                }
             }
             match (&mut self.fetch_art, event) {
                 (_, ArtEvent::StudioSaved(stem)) => {
@@ -18608,6 +18645,7 @@ impl App {
 
     /// [`Self::finish_writes`], then a last try at what the card refused: slot is about to stop.
     pub fn settle_saves(&mut self) {
+        self.finish_state_work();
         self.finish_writes();
         self.settle_habits();
         if !self.held_saves.is_empty() {
@@ -18896,6 +18934,7 @@ impl App {
     }
 
     pub fn flush_resume(&mut self) {
+        self.finish_state_work();
         self.finish_writes();
         self.autosave_at = self.now() + self.autosave_ms();
         self.resume_at = self.now() + RESUME_MS;
@@ -20156,6 +20195,7 @@ impl App {
         // A held state may be landing, with what it pushes out.
         self.take_pending_save(true);
         self.take_landed_states();
+        self.said_after_a_wait();
         if self.undoes_protected() {
             return self.say_protected();
         }
@@ -20600,6 +20640,8 @@ mod shelf_order;
 mod ambience;
 #[path = "shelf_view.rs"]
 mod shelf_view;
+#[path = "slow_state.rs"]
+mod slow_state;
 
 #[path = "first_steps.rs"]
 pub mod first_steps;

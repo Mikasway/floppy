@@ -4,6 +4,7 @@ use slot_store::{Cart, Platform};
 use crate::home::{home_mould_of, HomeMould};
 use crate::board::{board_in, Placed};
 use crate::cart::{cart_box, label_colour, label_text, shelf_shape, CART_H, CART_W};
+use crate::cd_case::{case_shade, in_case};
 use crate::hud::Millis;
 use crate::silhouette::GbShell;
 use crate::slot_chrome::{draw_empty_slot, MOUTH_H};
@@ -94,6 +95,9 @@ impl Face {
     }
 }
 
+/// How long a game is in front before what its case holds is drawn.
+const REST_S: f32 = 0.25;
+
 pub struct Shelf {
     pub carts: Vec<Cart>,
     pub index: usize,
@@ -107,6 +111,8 @@ pub struct Shelf {
     backing: Option<TexId>,
     gb_backing: Option<TexId>,
     gbc_backing: Option<TexId>,
+    /// Under every CD case (`cd_case::case_shadow`).
+    case_shadow: Option<TexId>,
     hearted: Vec<bool>,
     heart: Option<(TexId, f32, f32)>,
     finished: Vec<bool>,
@@ -119,6 +125,8 @@ pub struct Shelf {
     glide: Option<usize>,
     /// How many games at the start are there for what was played, whatever their letter.
     played: usize,
+    /// How long the game in front has been there, in seconds.
+    rested: f32,
 }
 
 impl Shelf {
@@ -140,12 +148,14 @@ impl Shelf {
             backing: None,
             gb_backing: None,
             gbc_backing: None,
+            case_shadow: None,
             ride: 0.0,
             vel: 0.0,
             held: None,
             lead: 0.0,
             glide: None,
             played: 0,
+            rested: 0.0,
         }
     }
 
@@ -235,6 +245,7 @@ impl Shelf {
             backing: self.backing,
             gb_backing: self.gb_backing,
             gbc_backing: self.gbc_backing,
+            case_shadow: self.case_shadow,
             heart: self.heart,
             check: self.check,
             ..Shelf::new(Vec::new())
@@ -317,6 +328,10 @@ impl Shelf {
         self.shadow = Some(face);
     }
 
+    pub fn set_case_shadow(&mut self, face: TexId) {
+        self.case_shadow = Some(face);
+    }
+
     pub fn set_gb_shadow(&mut self, shell: GbShell, face: TexId) {
         match shell {
             GbShell::Notched => self.gb_shadow = Some(face),
@@ -358,6 +373,16 @@ impl Shelf {
     /// No picture, or one that is no longer the cart's.
     pub fn wants_face(&self, i: usize) -> bool {
         self.faces.get(i).copied().flatten().is_none_or(|f| f.outdated.is_some())
+    }
+
+    /// The game in front is in a CD case and the player stays on it: what the case holds is only for
+    /// the slot, and big, so one game has it at a time and none does while they look through them.
+    pub fn opens_case(&self, i: usize) -> bool {
+        i == self.index && self.rested >= REST_S && self.drift().abs() < 0.3 && self.carts.get(i).is_some_and(|c| in_case(c.platform))
+    }
+
+    pub fn holds_inside(&self, i: usize) -> bool {
+        self.interiors.get(i).is_some_and(Option::is_some)
     }
 
     pub fn set_wrapped(&mut self, i: usize, tex: Option<TexId>) {
@@ -407,13 +432,13 @@ impl Shelf {
 
     /// What a see-through cart shows behind its front shell, back plastic first and then the board.
     /// The shelf draws these under the face. The slot has to as well, or the board vanishes
-    /// as the cart goes in or comes out. A PC game's CD case gives what it holds, for the slot alone.
+    /// as the cart goes in or comes out. A CD case gives what it holds and its shadow, for the slot alone.
     pub fn behind(&self, stem: &str) -> [Option<TexId>; 2] {
-        let Some(i) = self.carts.iter().position(|c| c.stem == stem) else {
+        let Some(i) = self.position(stem) else {
             return [None, None];
         };
-        if self.carts[i].platform == Platform::Port {
-            return [self.interiors.get(i).copied().flatten(), None];
+        if in_case(self.carts[i].platform) {
+            return [self.interiors.get(i).copied().flatten(), self.case_shadow];
         }
         if !self.clear(i) || self.face(i).is_none() {
             return [None, None];
@@ -426,14 +451,20 @@ impl Shelf {
         [self.interiors.get(i).copied().flatten(), board]
     }
 
+    /// The game in front when it has that name: another console's may have it too.
+    fn position(&self, stem: &str) -> Option<usize> {
+        let named = |i: &usize| self.carts.get(*i).is_some_and(|c| c.stem == stem);
+        Some(self.index).filter(named).or_else(|| (0..self.carts.len()).find(named))
+    }
+
     pub fn find(&self, stem: &str) -> Option<(&Cart, Option<TexId>)> {
-        let i = self.carts.iter().position(|c| c.stem == stem)?;
+        let i = self.position(stem)?;
         Some((&self.carts[i], self.face(i)))
     }
 
     /// The mould of the picture this game shows.
     pub fn mould_of(&self, stem: &str) -> Option<HomeMould> {
-        self.mould(self.carts.iter().position(|c| c.stem == stem)?)
+        self.mould(self.position(stem)?)
     }
 
     pub fn left(&mut self) {
@@ -669,6 +700,7 @@ impl Shelf {
         if (self.scroll - target).abs() < ARRIVED {
             self.glide = None;
         }
+        self.rested = if self.drift().abs() < 0.3 { self.rested + dt } else { 0.0 };
     }
 
     pub fn draw(
@@ -725,10 +757,8 @@ impl Shelf {
                 });
             }
         }
-        if self.carts[i].platform == Platform::Port && self.face(i).is_some() {
-            if let Some(inside) = self.interiors.get(i).copied().flatten() {
-                out.push(crate::cd_case::case_shade(inside, rect, alpha));
-            }
+        if let Some(shadow) = self.case_shadow.filter(|_| in_case(self.carts[i].platform) && self.face(i).is_some()) {
+            out.push(case_shade(shadow, rect, alpha));
         }
         out.push(match self.face(i) {
             Some(tex) => Draw::Tex {

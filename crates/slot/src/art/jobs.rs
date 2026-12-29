@@ -10,6 +10,7 @@ use super::blocked;
 use super::cart_photos;
 use super::covers;
 use super::floppy_set;
+use super::fronts;
 use super::index::{ArtIndex, Entry, Look};
 use super::kept;
 use super::make::{self, Kind};
@@ -262,6 +263,7 @@ fn one_cart(
 }
 
 pub fn fetch_one(root: &Path, cart: Cart, index: &ArtIndex, agent: &ureq::Agent) -> bool {
+    fronts::complete(root, &cart, &|url| fetch_art(agent, url));
     let outcome = one_cart(root, cart, Kind::Real, false, index, &|url| {
         fetch_art(agent, url)
     });
@@ -850,8 +852,8 @@ fn run(root: &Path, kind: Kind, replace: bool, cancel: &AtomicBool, tx: &Sender<
     let _ = tx.send(ArtEvent::Done { landed, missed });
 }
 
-/// The console covers: each disc or cart gets its real label, a cut from a photo or a box, or is
-/// counted missed. A blocked game is counted missed too (the run's "n of total" must reach its
+/// The console covers: each disc or cart gets its real label, a cut from a photo or a title screen,
+/// or is counted missed. A disc console's box goes to the front of the case, never on the disc. A blocked game is counted missed too (the run's "n of total" must reach its
 /// total) but nothing is asked for it. False when the run is lost and must end at once.
 #[allow(clippy::too_many_arguments)]
 fn console_covers(
@@ -877,9 +879,40 @@ fn console_covers(
             });
             continue;
         }
+        let mut front = false;
+        if fronts::wanted(root, cart) {
+            if !lists.iter().any(|(p, _)| *p == cart.platform) {
+                lists.push((cart.platform, covers::names(root, cart.platform, &fetch).ok()));
+            }
+            let names = lists.iter().find(|(p, _)| *p == cart.platform).and_then(|(_, n)| n.as_deref());
+            front = match fronts::fetch(root, cart, names.unwrap_or_default(), &fetch) {
+                Ok(landed) => landed,
+                Err(e) => {
+                    let _ = tx.send(ArtEvent::Failed(e));
+                    return false;
+                }
+            };
+        }
+        // The run ends there, but the front that landed is told.
+        let lost = |e: UpdateFail| {
+            if front {
+                let _ = tx.send(ArtEvent::BoxLanded {
+                    stem: cart.stem.clone(),
+                    platform: cart.platform,
+                });
+            }
+            let _ = tx.send(ArtEvent::Failed(e));
+            false
+        };
+        // Here for its front alone: its disc has its picture.
+        let printed = cart.label.is_some() && !replace;
         // The set's real label scan first.
         let mut asked = |url: &str| fetch(url);
-        match floppy_set::label(root, cart, &mut asked) {
+        let scan = match printed {
+            true => Ok(None),
+            false => floppy_set::label(root, cart, &mut asked),
+        };
+        match scan {
             Ok(Some(png)) => {
                 let path = make::label_path(root, cart);
                 if kept::write(root, cart, &png, replace).is_ok() {
@@ -893,13 +926,10 @@ fn console_covers(
                 }
             }
             Ok(None) => {}
-            Err(e) => {
-                let _ = tx.send(ArtEvent::Failed(e));
-                return false;
-            }
+            Err(e) => return lost(e),
         }
         // A real label, cut from a picture of the cart itself, before any box.
-        for spec in cart_photos::specs(cart) {
+        for spec in cart_photos::specs(cart).iter().filter(|_| !printed) {
             if !photos.iter().any(|(i, _)| *i == spec.index) {
                 photos.push((spec.index, cart_photos::PhotoIndex::load(root, spec)));
             }
@@ -919,14 +949,19 @@ fn console_covers(
                     continue 'carts;
                 }
                 cart_photos::Cut::NoMatch => {}
-                cart_photos::Cut::Lost(e) => {
-                    let _ = tx.send(ArtEvent::Failed(e));
-                    return false;
-                }
+                cart_photos::Cut::Lost(e) => return lost(e),
             }
         }
+        if front {
+            *landed += 1;
+            let _ = tx.send(ArtEvent::BoxLanded {
+                stem: cart.stem.clone(),
+                platform: cart.platform,
+            });
+            continue;
+        }
         // A cart takes its real label or none: a box squeezed onto it looks wrong. (The PSP's
-        // UMD falls back on a title screen, the PlayStation's disc on its box.)
+        // UMD falls back on a title screen.)
         if matches!(
             cart.platform,
             Platform::Nes
@@ -935,6 +970,8 @@ fn console_covers(
                 | Platform::Sms
                 | Platform::Gg
                 | Platform::NeoGeo
+                | Platform::Ps1
+                | Platform::Dc
         ) {
             missed.push(cart.stem.clone());
             let _ = tx.send(ArtEvent::Missed {
@@ -1027,6 +1064,62 @@ mod console_covers_tests {
                 stem: BLOCKED.into()
             }]
         );
+    }
+
+    /// The box goes to the case, never on the disc; and a disc the player chose is left alone, the
+    /// run replacing the others or not.
+    #[test]
+    fn a_disc_game_gets_its_front_and_its_disc_is_never_a_box() {
+        let _alone = floppy_set::alone_with_the_set();
+        for own in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let mut game = disc("Alundra (Europe)");
+            let label = make::label_path(d.path(), &game);
+            if own {
+                std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+                std::fs::write(&label, b"theirs").unwrap();
+                game.label = Some(label.clone());
+            }
+            let png = crate::cart_workers_tests::png_of((60, 60));
+            let fetch = |url: &str| match url {
+                _ if url.ends_with("PlayStation/Named_Boxarts/.index") => Ok(b"Alundra (USA).png\n".to_vec()),
+                _ if url.ends_with("Alundra%20%28USA%29.png") => Ok(png.clone()),
+                _ => Err(UpdateFail::Download),
+            };
+            let (tx, rx) = channel();
+            let (mut landed, mut missed) = (0, Vec::new());
+            let mut run = |game: &Cart| {
+                console_covers(d.path(), std::slice::from_ref(game), false, &|| false, &fetch, &tx, &mut landed, &mut missed)
+            };
+            assert!(run(&game));
+            let front = ArtEvent::BoxLanded { stem: game.stem.clone(), platform: Platform::Ps1 };
+            assert_eq!(rx.try_iter().collect::<Vec<_>>(), [front]);
+            assert_eq!((landed, missed), (1, vec![]));
+            assert_eq!(std::fs::read(fronts::path(d.path(), &game)).unwrap(), png);
+            assert_eq!(std::fs::read(&label).ok().as_deref(), own.then_some(&b"theirs"[..]));
+        }
+    }
+
+    #[test]
+    fn a_front_that_landed_before_the_network_went_is_told() {
+        let _alone = floppy_set::alone_with_the_set();
+        let d = tempfile::tempdir().unwrap();
+        let game = disc("Alundra (Europe)");
+        let png = crate::cart_workers_tests::png_of((60, 60));
+        let fetch = |url: &str| match url {
+            _ if url.ends_with("Named_Boxarts/.index") => Ok(b"Alundra (Europe).png\n".to_vec()),
+            _ if url.contains("Named_Boxarts") => Ok(png.clone()),
+            _ if url.ends_with("PS1.json") => {
+                Ok(br#"{"Alundra (Europe)":{"region":"eu","support-texture":"files/ab/a.png"}}"#.to_vec())
+            }
+            _ => Err(UpdateFail::Offline),
+        };
+        let (tx, rx) = channel();
+        let (mut landed, mut missed) = (0, Vec::new());
+        let one = std::slice::from_ref(&game);
+        assert!(!console_covers(d.path(), one, false, &|| false, &fetch, &tx, &mut landed, &mut missed));
+        let front = ArtEvent::BoxLanded { stem: game.stem.clone(), platform: Platform::Ps1 };
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [front, ArtEvent::Failed(UpdateFail::Offline)]);
     }
 
     #[test]
@@ -1249,11 +1342,12 @@ pub fn fetch_label(root: &Path, cart: &Cart) -> Result<bool, UpdateFail> {
     }
     let agent = update::agent(update::DOWNLOAD_TIMEOUT);
     let index = load_index(root, &mut get_index)?;
+    let front = fronts::complete(root, cart, &|url| fetch_art(&agent, url));
     let made = label_for(root, cart, Kind::Real, &index, &mut |url| {
         fetch_art(&agent, url)
     })?;
     let Some(png) = made else {
-        return Ok(false);
+        return Ok(front);
     };
     let path = make::label_path(root, cart);
     kept::write(root, cart, &png, true).map_err(|_| UpdateFail::Space)?;

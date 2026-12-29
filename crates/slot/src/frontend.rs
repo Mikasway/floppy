@@ -864,6 +864,9 @@ impl Frontend {
         let shadow = cart_shadow();
         let id = compositor.create_texture(shadow.w, shadow.h, &shadow.rgba);
         self.session.app_mut().set_cart_shadow(id);
+        let shadow = slot_ui::case_shadow();
+        let id = compositor.create_texture(shadow.w, shadow.h, &shadow.rgba);
+        self.session.app_mut().set_case_shadow(id);
         let notched = gb_cart_shadow(GbShell::Notched);
         let notched = compositor.create_texture(notched.w, notched.h, &notched.rgba);
         let rounded = gb_cart_shadow(GbShell::Rounded);

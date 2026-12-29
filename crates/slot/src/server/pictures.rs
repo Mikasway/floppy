@@ -96,7 +96,7 @@ fn named(root: &Path, cart: &Cart, id: &str) -> Result<(PathBuf, Vec<u8>), Refus
 fn see(root: &Path, cart: &Cart, id: &str, req: &Request) -> Result<Reply, Refused> {
     let (path, _) = named(root, cart, id)?;
     let worn = Cart { label: Some(path), ..cart.clone() };
-    let name = format!("{}-{}-{id}.webp", cart.platform.dir_name(), carts::key(cart));
+    let name = format!("{}-{}-{id}.webp", cart.platform.dir_name(), carts::key(root, cart));
     let dest = root.join(FOUND).join(name);
     match carts::render_once(&dest, &req.stop, || carts::worn(&worn)) {
         true => Ok(Reply::file(dest)),
