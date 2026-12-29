@@ -204,9 +204,6 @@ msgstr "Australie"
 msgid "Authenticating"
 msgstr "Authentification"
 
-msgid "Auto Collections"
-msgstr "Collections automatiques"
-
 msgid "Auto-Join"
 msgstr "Connexion auto"
 
@@ -314,9 +311,6 @@ msgstr "Fermer"
 
 msgid "Color Correction"
 msgstr "Correction couleur"
-
-msgid "Completed"
-msgstr "Terminés"
 
 msgid "Connect"
 msgstr "Connecter"
@@ -458,9 +452,6 @@ msgstr "Cheat désactivé"
 
 msgid "Cheats Added"
 msgstr "Cheats ajoutés"
-
-msgid "Finished Games"
-msgstr "Jeux terminés"
 
 msgid "Eject"
 msgstr "Éjecter"
@@ -1254,6 +1245,15 @@ msgstr "Changez le mode étagère"
 msgid "in Settings"
 msgstr "dans les réglages"
 
+msgid "This shelf is gone"
+msgstr "Cette étagère n'existe plus"
+
+msgid "A parent unlocks Kid Mode"
+msgstr "Un parent débloque le mode enfant"
+
+msgid "and picks another shelf"
+msgstr "et choisit une autre étagère"
+
 msgid "Keep one shelf visible"
 msgstr "Gardez une étagère visible"
 
@@ -1859,6 +1859,9 @@ msgstr "1 jeu vérifié"
 
 msgid "1 problem"
 msgstr "1 problème"
+
+msgid "Gone"
+msgstr "Disparue"
 
 msgid "Missing"
 msgstr "Manque"

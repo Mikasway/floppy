@@ -304,7 +304,8 @@ fn every_game_has_its_booklet_on_the_shelf_and_every_menu_of_slot_has_it_in_game
         for (file, bytes) in [(format!("Games/{tag}/Jeu.{ext}"), body), ("BIOS/neogeo.zip".into(), b"zip".to_vec())] {
             let file = d.path().join(file);
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-            std::fs::write(file, bytes).unwrap();
+            std::fs::write(&file, bytes).unwrap();
+            common::ready_dreamcast(d.path(), &file);
         }
         let mut a = boot(d.path(), SlotState::default());
         let stem = a.selected_cart().unwrap_or_else(|| panic!("{platform:?}: not on the shelf")).stem.clone();

@@ -1,5 +1,5 @@
 //! Real labels for the NES / Famicom, SNES, Mega Drive, Master System and Game Gear carts, and
-//! real PlayStation disc and PSP UMD prints, cut out of the pictures of the carts and discs in
+//! real PlayStation and Dreamcast disc and PSP UMD prints, cut out of the pictures of the carts and discs in
 //! the LaunchBox Games Database.
 //!
 //! Ported from Slot. for the TrimUI Brick (github.com/LordNordyx/slot-brick, GPL-3.0): the
@@ -154,6 +154,9 @@ const PS1_DISC_PHOTO: CartPhoto = CartPhoto {
     disc: true,
 };
 
+/// A Dreamcast disc: as a PlayStation's.
+const DC_DISC_PHOTO: CartPhoto = CartPhoto { index: "System/dc-disc-labels.txt", ..PS1_DISC_PHOTO };
+
 /// A PSP UMD, printed side up in its shell: the picture is the whole UMD, kept whole.
 const PSP_UMD_PHOTO: CartPhoto = CartPhoto {
     index: "System/psp-umd-labels.txt",
@@ -170,6 +173,7 @@ const PSP_UMD_PHOTO: CartPhoto = CartPhoto {
 pub fn specs(cart: &Cart) -> &'static [&'static CartPhoto] {
     match cart.platform {
         Platform::Ps1 => &[&PS1_DISC_PHOTO],
+        Platform::Dc => &[&DC_DISC_PHOTO],
         Platform::Psp => &[&PSP_UMD_PHOTO],
         _ => match slot_ui::home_mould_of(cart) {
             Some(HomeMould::Nes) => &[&NES_PHOTO, &FAMICOM_PHOTO],
@@ -582,6 +586,26 @@ mod tests {
             mould_of_cut(dir.path(), "Sonic The Hedgehog (Japan)", &us),
             Some(slot_ui::HomeMould::MegaDrive)
         );
+    }
+
+    /// LaunchBox's Dreamcast discs: see-through around, a few of them in a palette.
+    #[test]
+    fn a_dreamcast_disc_in_a_palette_is_cut_whole() {
+        let (side, r) = (800u32, 380.0f32);
+        let shown = |x: u32, y: u32| (x as f32 - 400.0).hypot(y as f32 - 408.0) < r;
+        let pixels: Vec<u8> = (0..side * side).map(|i| shown(i % side, i / side) as u8).collect();
+        let mut png = Vec::new();
+        let mut e = png::Encoder::new(&mut png, side, side);
+        e.set_color(png::ColorType::Indexed);
+        e.set_depth(png::BitDepth::Eight);
+        e.set_palette(vec![0, 0, 0, 230, 120, 30]);
+        e.set_trns(vec![0, 255]);
+        e.write_header().unwrap().write_image_data(&pixels).unwrap();
+        let (rgba, w, h) = decode_rgba(&disc_from_photo(&png, &DC_DISC_PHOTO).unwrap()).unwrap();
+        assert!(w.abs_diff(h) <= 2 && w > 400, "{w}x{h}");
+        assert_eq!(rgba[3], 0, "the corner is see-through");
+        let middle = ((h / 2 * w + w / 2) * 4) as usize;
+        assert_eq!(rgba[middle..middle + 4], [230, 120, 30, 255]);
     }
 
     #[test]

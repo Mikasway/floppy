@@ -29,7 +29,7 @@ pub struct Prefetch {
 impl Prefetch {
     pub fn browse(&mut self, rom: Option<&Path>, now: Millis) {
         // A disc image is hundreds of megabytes and the core streams it itself.
-        let rom = rom.filter(|r| !Platform::Ps1.accepts(r) && !Platform::Psp.accepts(r));
+        let rom = rom.filter(|r| [Platform::Ps1, Platform::Dc, Platform::Psp].iter().all(|p| !p.accepts(r)));
         let Some(rom) = rom else {
             self.resting = None;
             self.read = None;

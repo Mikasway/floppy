@@ -10,10 +10,9 @@ pub const CARD_LOG_NAME: &str = "slot-card.log";
 const CARD_LOG_MAX: u64 = 256 * 1024;
 
 /// What is not written again once refused: the change was not made, or its moment has gone.
-const ONCE: [&str; 9] = [
+const ONCE: [&str; 8] = [
     "visibility",
     "game screen",
-    "series",
     "before load",
     "session start",
     "screenshot",

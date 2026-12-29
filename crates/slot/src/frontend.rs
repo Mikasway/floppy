@@ -102,11 +102,11 @@ pub struct Frontend {
     notes: crate::notes_faces::NotesSync,
     booklet: crate::booklet::BookletSync,
     sheet: crate::buttons_sheet::SheetSync,
-    auto_list: crate::auto_collection_faces::AutoListSync,
+    tick_list: crate::tick_list_faces::TickListSync,
     search: crate::search_faces::SearchSync,
     shelf_list: crate::shelf_list_faces::ShelfListSync,
     check: crate::check_games_faces::CheckSync,
-    series_header: crate::series_header_faces::SeriesHeaderSync,
+    shelf_header: crate::shelf_header_faces::ShelfHeaderSync,
     music: crate::music::faces::MusicSync,
     achievements: crate::achievement_faces::AchievementSync,
     quick_palette: QuickPalette,
@@ -727,11 +727,11 @@ impl Frontend {
             notes: Default::default(),
             booklet: Default::default(),
             sheet: Default::default(),
-            auto_list: Default::default(),
+            tick_list: Default::default(),
             search: Default::default(),
             shelf_list: Default::default(),
             check: Default::default(),
-            series_header: Default::default(),
+            shelf_header: Default::default(),
             music: Default::default(),
             achievements: Default::default(),
             quick_palette: QuickPalette::default(),
@@ -1488,13 +1488,13 @@ impl Frontend {
         self.notes.sync(self.session.app_mut(), compositor);
         self.booklet.sync(self.session.app_mut(), compositor);
         self.sheet.sync(self.session.app_mut(), compositor);
-        self.auto_list.sync(self.session.app_mut(), compositor);
+        self.tick_list.sync(self.session.app_mut(), compositor);
         self.search.sync(self.session.app_mut(), compositor);
         self.shelf_list.sync(self.session.app_mut(), compositor);
         self.check.sync(self.session.app_mut(), compositor);
         // The counter first: the header is set beside it.
         self.achievements.sync(self.session.app_mut(), compositor);
-        self.series_header.sync(self.session.app_mut(), compositor);
+        self.shelf_header.sync(self.session.app_mut(), compositor);
         self.music.sync(self.session.app_mut(), compositor);
         sync_quick_palette(self.session.app_mut(), compositor, &mut self.quick_palette);
         sync_wallpaper(self.session.app_mut(), compositor, &mut self.wallpaper);

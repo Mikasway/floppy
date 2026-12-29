@@ -783,7 +783,7 @@ fn a_patched_game_is_an_ordinary_one_in_every_list() {
     put(d.path(), &format!("Games/GBA/{ARIA}.gba"), &[0; 0x100]);
     put(d.path(), "Games/GBA/Castlevania (Europe).gba", &[0; 0x100]);
     let stem = patch_gba(d.path(), ARIA);
-    put(d.path(), "Config/series.txt", b"Finished Games\nCastlevania\n");
+    put(d.path(), "Collections/Mix.txt", format!("gba/{stem}\n").as_bytes());
     let state = SlotState {
         clock_set: true,
         favorites: vec![gba(&stem)],
@@ -795,12 +795,9 @@ fn a_patched_game_is_an_ordinary_one_in_every_list() {
     };
     write_slot_state(d.path(), &state).unwrap();
     let wall = wall(&mut App::boot(d.path()));
-    for list in ["Recents", "Favorites", "Completed"] {
+    for list in ["Recents", "Favorites", "Mix"] {
         assert_eq!(wall.get(list), Some(&vec![stem.clone()]), "{list}: {wall:?}");
     }
-    // A series shows each game once, whatever its versions: the original stands for both.
-    let series = wall.get("Castlevania").expect("no series shelf");
-    assert!(series.len() == 2 && !series.contains(&stem), "{series:?}");
 }
 
 /// The patch taken away: the game leaves its lists on the shelf, and is back in them with it.

@@ -368,7 +368,8 @@ fn the_search_shows_what_the_wall_shows_and_never_more() {
                 std::fs::write(common::rom_path(&d, stem), vec![0u8; 0x100]).unwrap();
             }
             hide(d.path(), lines);
-            std::fs::write(d.path().join("Config/series.txt"), "Castlevania\n").unwrap();
+            std::fs::create_dir_all(d.path().join("Collections")).unwrap();
+            std::fs::write(d.path().join("Collections/Castlevania.txt"), format!("gba/{ARIA}\ngba/{HOD}\n")).unwrap();
             let state = SlotState {
                 shelf_mode,
                 recents: vec![game(Platform::Gba, GOLF)],
@@ -462,10 +463,10 @@ fn row_x(a: &App) -> f32 {
 #[test]
 fn a_sync_under_the_open_list_moves_nothing_in_it() {
     let d = common::tmp_root_with_carts(&[KART, GOLF, "Castlevania A", "Castlevania B"]);
-    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    std::fs::create_dir_all(d.path().join("Collections")).unwrap();
     std::fs::write(
-        d.path().join("Config/series.txt"),
-        "Castlevania\nFinished Games\n",
+        d.path().join("Collections/Castlevania.txt"),
+        "gba/Castlevania A\ngba/Castlevania B\n",
     )
     .unwrap();
     let mut a = boot(d.path(), SlotState::default());
