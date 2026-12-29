@@ -149,6 +149,7 @@ grep '^gl' stubs/mali-funcs.txt | awk '{print "void "$1"(void){}"}' > stubs/gles
 
 # 5. Configure and build. MSYS_NO_PATHCONV keeps Git Bash from turning /usr into a Windows path.
 mkdir -p build
+rm -rf build/assets # copied again by the build, without what an older one left there
 (
 	cd build
 	MSYS_NO_PATHCONV=1 cmake ../ppsspp-src -G Ninja -DCMAKE_TOOLCHAIN_FILE="$W/tc/toolchain.cmake" \
