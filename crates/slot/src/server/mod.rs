@@ -17,6 +17,7 @@ mod named;
 mod net;
 mod overwrite;
 pub(crate) mod paths;
+mod pictures;
 mod ports;
 mod readable_formats;
 mod refs;

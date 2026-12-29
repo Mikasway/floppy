@@ -2362,3 +2362,24 @@ msgstr ""
 
 msgid "PSP games and ports are left out."
 msgstr ""
+
+msgid "Connect to Wi-Fi?"
+msgstr ""
+
+msgid "To send games from your phone."
+msgstr ""
+
+msgid "No router? Use your phone's hotspot."
+msgstr ""
+
+msgid "Add your games?"
+msgstr ""
+
+msgid "Scan a code with your phone."
+msgstr ""
+
+msgid "It must be on the same Wi-Fi."
+msgstr ""
+
+msgid "Show Code"
+msgstr ""

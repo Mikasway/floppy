@@ -11,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use slot_store::{best_match, libretro_name, Cart, Platform};
 
+use super::source::{self, Source};
 use crate::update::UpdateFail;
 
 pub const THUMBS: &str = "https://thumbnails.libretro.com/";
@@ -223,25 +224,23 @@ pub fn fetch_one(
     root: &Path,
     cart: &Cart,
     names: &[String],
+    replace: bool,
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
 ) -> Got {
-    let bytes = match cover(cart, names, fetch) {
+    let bytes = match cover(root, cart, names, fetch) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return Got::Missed,
         Err(e) => return Got::Lost(e),
     };
-    let dir = root.join("Labels").join(cart.platform.dir_name());
-    let path = dir.join(format!("{}.png", cart.stem));
-    if std::fs::create_dir_all(&dir).is_err()
-        || super::make::write_replacing(&path, &bytes).is_err()
-    {
-        return Got::Lost(UpdateFail::Space);
+    match super::kept::write(root, cart, &bytes, replace) {
+        Ok(_) => Got::Landed(super::make::label_path(root, cart)),
+        Err(_) => Got::Lost(UpdateFail::Space),
     }
-    Got::Landed(path)
 }
 
 /// The cover of one game, as a PNG: none when the server has no picture under its name.
 pub fn cover(
+    root: &Path,
     cart: &Cart,
     names: &[String],
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, UpdateFail>,
@@ -263,7 +262,10 @@ pub fn cover(
     ];
     for url in urls {
         match fetch(&url) {
-            Ok(bytes) if is_png(&bytes) => return Ok(Some(bytes)),
+            Ok(bytes) if is_png(&bytes) => {
+                source::note(root, &bytes, Source::Libretro, source::region_named(name).as_deref());
+                return Ok(Some(bytes));
+            }
             Ok(_) | Err(UpdateFail::Download) => {}
             Err(e) => return Err(e),
         }

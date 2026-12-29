@@ -36,6 +36,10 @@ const router = useRouter()
         :to="{ name: 'game-batch' }"
         class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
       >{{ $t('tools.batchGames.title') }}</RouterLink>
+      <RouterLink
+        :to="{ name: 'game-pictures' }"
+        class="flex items-center rounded-xl border border-border bg-card p-5 font-semibold hover:ring-2 hover:ring-primary focus-visible:outline-2 focus-visible:outline-ring"
+      >{{ $t('pictures.tool.title') }}</RouterLink>
     </div>
     <MovingBag />
     <OldCard />
