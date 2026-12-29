@@ -58,6 +58,8 @@ Notes are plain text in `Notes/<system>/<game>.txt`, one note per line, newest f
 
 On the shelf, Settings → System → Notes opens the same notes for the game in front. That's the way in for PSP games and ports, which have no Notes row while you play. In a game, the row is off during link play.
 
+Linked consoles share notes and statuses. When you wrote notes for the same game on two consoles, both keep all of them. Deleting the file itself on a computer deletes nothing elsewhere: it comes back at the next sync.
+
 ## Picking an emulator
 
 GBA games can use [mGBA](https://mgba.io) or [gpSP](https://github.com/libretro/gpsp). Game Boy and Game Boy Color games can use [Gambatte](https://github.com/libretro/gambatte-libretro) or mGBA. Gambatte is the default on new cards.
