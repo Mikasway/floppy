@@ -96,6 +96,18 @@ fn nullable_string<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<
     Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
 }
 
+/// The id the server gives its own warnings ("Unknown Emulator", "Unsupported Game Version"),
+/// slipped among the achievements of every game. No player earns them: they are left out.
+const SERVER_WARNING: u32 = 101_000_001;
+
+fn earnable<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<Achievement>, D::Error> {
+    let mut all = Vec::<Achievement>::deserialize(deserializer)?;
+    all.retain(|a| a.id != SERVER_WARNING);
+    Ok(all)
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Game {
     #[serde(
@@ -114,7 +126,7 @@ pub(crate) struct Game {
     // Defaults for previously cached PatchData created before this version.
     #[serde(rename = "ImageIcon", default, deserialize_with = "nullable_string")]
     pub image_icon: String,
-    #[serde(rename = "Achievements")]
+    #[serde(rename = "Achievements", deserialize_with = "earnable")]
     pub achievements: Vec<Achievement>,
 }
 

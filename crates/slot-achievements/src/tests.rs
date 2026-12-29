@@ -45,6 +45,35 @@ fn configured() -> tempfile::TempDir {
     root
 }
 
+/// The server slips its own warnings among a game's achievements, under one id every game shares.
+/// They award themselves after a few seconds: counted, they gave every game one too many, and an
+/// unrecognized version its trophy.
+#[test]
+fn the_servers_own_warnings_are_not_achievements() {
+    let warning = |title: &str| {
+        serde_json::json!({"BadgeName": "00000", "ID": 101000001, "Title": title,
+            "Description": "", "Points": 0, "Flags": 3, "MemAddr": "1=1.300."})
+    };
+    let real = serde_json::to_value(achievement("0xH000000=1")).unwrap();
+    let read = |achievements: Vec<serde_json::Value>| -> Game {
+        serde_json::from_value(
+            serde_json::json!({"ID": 1, "ConsoleID": 3, "Title": "Demon's Crest",
+            "Achievements": achievements}),
+        )
+        .unwrap()
+    };
+    let known = read(vec![warning("Warning: Unknown Emulator"), real]);
+    assert_eq!(
+        known.achievements.iter().map(|a| a.id).collect::<Vec<_>>(),
+        [7]
+    );
+    let unknown = read(vec![
+        warning("Warning: Unknown Emulator"),
+        warning("Unsupported Game Version"),
+    ]);
+    assert!(unknown.achievements.is_empty());
+}
+
 /// A service whose console is online, as on the shelf.
 fn started(root: PathBuf, transport: impl network::Transport + Send + 'static) -> Service {
     let service = Service::start_with(root, transport);
