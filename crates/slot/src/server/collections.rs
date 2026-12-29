@@ -8,12 +8,12 @@ use slot_store::{collection_name_ok, read_collection, read_collections, Collecti
 
 use super::paths::Refused;
 use super::space::{Measure, RESERVE};
-use super::{games, transfer, Reply, Request};
+use super::{covers, games, named, transfer, Reply, Request};
 use crate::save_backup::{exclusive, keep_and_check, COLLECTIONS};
 
 const MAX_COVER: usize = 4 * 1024 * 1024;
 const MAX_SIDE: u32 = 2048;
-const COVER_DIR: &[&str] = &["Wallpapers", "Collections"];
+pub(super) const COVER_DIR: &[&str] = &["Wallpapers", "Collections"];
 
 pub(super) fn serve(root: &Path, mut req: Request, measure: Measure) -> Reply {
     let path = req.path[2..].to_vec();
@@ -36,6 +36,8 @@ fn serve_path(
     }
     match (req.method.as_str(), path) {
         ("GET", []) => {
+            // A folder that does not read is not one without collections.
+            opens(&root.join(slot_store::COLLECTIONS_DIR)).map_err(card)?;
             let collections: Vec<_> = read_collections(root).iter().map(summary).collect();
             Ok(Reply::json(json!({ "collections": collections })))
         }
@@ -47,12 +49,15 @@ fn serve_path(
                 keep_and_check(root, COLLECTIONS, path)
             })
             .map_err(card)?;
+            named::tell(root, name, None);
             Ok(Reply::json(json!({ "ok": true })))
         }
         ("POST", [name, cover]) if cover == "cover" => upload(root, name, req, measure),
         ("DELETE", [name, cover]) if cover == "cover" => {
             let _one = exclusive();
+            let had = read_collection(root, name).map_err(card)?.cover;
             let collection = slot_store::set_collection_cover(root, name, None).map_err(card)?;
+            covers::drop_unnamed(root, had);
             Ok(detail(&collection))
         }
         (_, [] | [_]) => Err(Refused::new(405, "method not allowed")),
@@ -83,6 +88,7 @@ fn rename(root: &Path, from: &str, req: &mut Request) -> Result<Reply, Refused> 
         serde_json::from_slice(&bytes).map_err(|_| Refused::new(400, "invalid collection name"))?;
     let name = value["name"]
         .as_str()
+        .map(str::trim)
         .ok_or_else(|| Refused::new(400, "invalid collection name"))?;
     let _one = exclusive();
     slot_store::rename_collection(root, from, name).map_err(|why| match why {
@@ -91,6 +97,7 @@ fn rename(root: &Path, from: &str, req: &mut Request) -> Result<Reply, Refused> 
         NotMade::Full => Refused::new(409, "busy"),
         NotMade::Card(e) => card(e),
     })?;
+    named::tell(root, from, Some(name));
     Ok(Reply::json(json!({ "name": name })))
 }
 
@@ -106,7 +113,7 @@ fn body(req: &mut Request, max: usize) -> Result<Vec<u8>, Refused> {
 fn upload(root: &Path, name: &str, req: &mut Request, measure: Measure) -> Result<Reply, Refused> {
     let bytes = body(req, MAX_COVER)?;
     let _one = exclusive();
-    let _ = read_collection(root, name).map_err(card)?;
+    let had = read_collection(root, name).map_err(card)?.cover;
     let dir = plain_dir(root, COVER_DIR)?;
     // Inspect IHDR dimensions before the shared decoder allocates its output.
     let dimension = |at| {
@@ -144,7 +151,10 @@ fn upload(root: &Path, name: &str, req: &mut Request, measure: Measure) -> Resul
         .ok_or_else(|| Refused::new(500, "the card could not store the file"))?;
     slot_store::atomic_write(&path, &bytes).map_err(card)?;
     match slot_store::set_collection_cover(root, name, Some(&file)) {
-        Ok(collection) => Ok(detail(&collection)),
+        Ok(collection) => {
+            covers::drop_unnamed(root, had);
+            Ok(detail(&collection))
+        }
         Err(error) => {
             let _ = fs::remove_file(path);
             Err(card(error))
@@ -152,7 +162,7 @@ fn upload(root: &Path, name: &str, req: &mut Request, measure: Measure) -> Resul
     }
 }
 
-fn plain_dir(root: &Path, parts: &[&str]) -> Result<PathBuf, Refused> {
+pub(super) fn plain_dir(root: &Path, parts: &[&str]) -> Result<PathBuf, Refused> {
     let mut dir = root.to_path_buf();
     for piece in parts {
         dir.push(piece);
@@ -165,9 +175,31 @@ fn plain_dir(root: &Path, parts: &[&str]) -> Result<PathBuf, Refused> {
     Ok(dir)
 }
 
+fn opens(dir: &Path) -> io::Result<()> {
+    match fs::read_dir(dir) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 fn card(error: io::Error) -> Refused {
     match error.kind() {
         ErrorKind::NotFound => Refused::new(404, "not found"),
         _ => transfer::write_failed(&error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_that_does_not_read_is_not_an_empty_one() {
+        let d = tempfile::tempdir().unwrap();
+        assert!(opens(d.path()).is_ok());
+        assert!(opens(&d.path().join("none")).is_ok());
+        let file = d.path().join("file");
+        fs::write(&file, "x").unwrap();
+        assert!(opens(&file).is_err());
     }
 }

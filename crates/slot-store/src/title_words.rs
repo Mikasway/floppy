@@ -29,6 +29,11 @@ pub(crate) fn roman(word: &str) -> Option<&'static str> {
     })
 }
 
+/// A name as lists are put in order: neither accents nor capitals count.
+pub fn order_key(name: &str) -> String {
+    name.nfd().filter(|c| !matches!(c, '\u{300}'..='\u{36f}')).collect::<String>().to_lowercase()
+}
+
 /// Every word of a title, "the" too.
 pub(crate) fn all_words(title: &str) -> Vec<String> {
     let mut plain = String::with_capacity(title.len());

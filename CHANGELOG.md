@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A collection renamed in Gamebit stays the child's one shelf, stays hidden and keeps its view, as when it is renamed on the console. A name that only changes its capitals is now changed on the card too.
+- Kid Mode on one shelf no longer opens All Games when that shelf is emptied or deleted: it stays locked, with nothing on it, until a parent picks another. A game that isn't on the child's shelf no longer resumes when the console starts.
+- A cover replaced in Gamebit is taken off the card once no collection uses it. The cover of a deleted collection stays, with its copy in `Backups/collections`.
+- Covers to choose from are in one alphabetical order, accents included. A collection file saved in UTF-16 is left as it is instead of being spoiled.
 - The console now has the RomM row in Settings → Tools, to pair it with your RomM server. Games you send from RomM arrive on the shelf, for every console slot plays, one file per game for now.
 - The save of a game from RomM goes to your server after you play, and comes back on your other consoles. When it was played on two of them, the later one is kept and the other stays on the card, in the copies of the game. A console paired before this must disconnect and pair again.
 - A game you copied to the card yourself can share its save through RomM too: send it from RomM once. If its file has the same name and size there, nothing is downloaded and its save goes to the server from then on. A game that is zipped on the server is not recognized.

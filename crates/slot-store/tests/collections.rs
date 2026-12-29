@@ -6,7 +6,7 @@ use std::path::Path;
 
 use common::tmp_root;
 use slot_store::{
-    collection_name_ok, delete_collection, follow_collections, make_collection, move_in_collection,
+    collection_name_ok, delete_collection, follow_collections, import_collection, CollectionImport, make_collection, move_in_collection,
     put_in_collection, read_collections, rename_collection, Beside, NotMade, Platform, Recent, COLLECTIONS_MAX, COLLECTION_BYTES_MAX, COLLECTION_LETTERS,
     set_collection_cover, COLLECTION_LINES_MAX,
 };
@@ -306,4 +306,36 @@ fn a_file_past_its_bound_is_turned_down_whatever_it_holds() {
     assert!(read_collections(d.path()).is_empty());
     let e = put_in_collection(d.path(), "Big", GBA, "B", true).unwrap_err();
     assert_eq!((e.kind(), e.to_string().as_str()), (std::io::ErrorKind::InvalidData, "file past its bound"));
+}
+
+/// Notepad's "Unicode": a line put at its end would be read by nobody, and spoil the rest.
+#[test]
+fn a_file_in_utf16_is_left_as_it_is() {
+    let wide = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+    let marked = [b"\xFF\xFE".to_vec(), wide("gba/Alpha\r\n")].concat();
+    for had in [marked, wide("gba/Alpha\r\n")] {
+        let d = tmp_root();
+        let root = d.path();
+        put(root, "Mix.txt", &had);
+        assert!(names(root).is_empty(), "a file that does not read has no shelf");
+        assert!(put_in_collection(root, "Mix", GBA, "Bravo", true).is_err());
+        assert!(set_collection_cover(root, "Mix", Some("Bravo.png")).is_err());
+        let import = import_collection(root, "Mix", b"gba/Bravo\n", |_| panic!("nothing to keep")).unwrap();
+        assert!(matches!(import, CollectionImport::Left), "{import:?}");
+        assert_eq!(bytes(root, "Mix.txt"), had);
+    }
+}
+
+#[test]
+fn zeros_at_the_end_do_not_hide_the_games_before_them() {
+    let d = tmp_root();
+    put(d.path(), "Mix.txt", b"gba/Alpha\n\0\0\0\0");
+    assert_eq!(stems(d.path(), "Mix"), ["Alpha"]);
+}
+
+#[test]
+fn a_cover_named_in_ansi_is_read() {
+    let d = tmp_root();
+    put(d.path(), "Mix.txt", b"cover=\xC9t\xE9.png\r\ngba/Alpha\r\n");
+    assert_eq!(read_collections(d.path())[0].cover.as_deref(), Some("Été.png"));
 }
