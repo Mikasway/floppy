@@ -7,7 +7,10 @@ use std::time::Duration;
 
 use image_webp::{ColorType, WebPEncoder};
 use slot_store::{Cart, Platform};
-use slot_ui::{cart_backing, cart_interior, gb_shell_of, shows_interior, CartFace};
+use slot_ui::{
+    cart_backing, cart_face_fitted, cart_interior, gb_shell_of, label_art_from, label_size,
+    shows_interior, CartFace,
+};
 
 use super::games::{modified_ms, IMMUTABLE};
 use super::{Reply, Request};
@@ -105,13 +108,28 @@ fn draw(root: &Path, cart: &Cart) -> CartFace {
     let mut cart = cart.clone();
     cart.read_header();
     let face = cart_build::face(root, &cart);
-    if !shows_interior(&cart) {
+    inside_out(&cart, face)
+}
+
+fn inside_out(cart: &Cart, face: CartFace) -> CartFace {
+    if !shows_interior(cart) {
         return face;
     }
-    let mut out = cart_interior(&cart);
-    over(&mut out.rgba, &cart_backing(gb_shell_of(&cart)).rgba);
+    let mut out = cart_interior(cart);
+    over(&mut out.rgba, &cart_backing(gb_shell_of(cart)).rgba);
     over(&mut out.rgba, &face.rgba);
     out
+}
+
+/// A cart with a label that is not its own yet, past the cache of the shelf's.
+pub(super) fn worn(cart: &Cart) -> Option<Vec<u8>> {
+    let mut cart = cart.clone();
+    cart.read_header();
+    cart_build::caught(|| {
+        let (w, h) = label_size(&cart);
+        let art = label_art_from(&cart, cart.label.as_deref()?, w, h);
+        encode(&inside_out(&cart, cart_face_fitted(&cart, art).0))
+    })?
 }
 
 fn encode(face: &CartFace) -> Option<Vec<u8>> {
