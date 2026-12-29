@@ -1,5 +1,5 @@
 //! Sync between the consoles of one player: saves, Favorites, Finished marks, notes,
-//! statuses, and word of a newer Floppy.
+//! statuses, hidden games, play time, and word of a newer Floppy.
 //!
 //! Consoles are linked once with a 4-digit code (one shows it, the other types it); they then
 //! share a secret, find each other on the same Wi-Fi and sync by themselves: every few minutes,
@@ -18,6 +18,7 @@ pub mod proto;
 pub mod session;
 pub mod whole;
 
+pub use choices::forget_hidden;
 use conf::{Peer, SyncConf};
 use proto::{MAGIC, PORT};
 use session::{Failure, Outcome};

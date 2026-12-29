@@ -1,9 +1,10 @@
-//! Two consoles' notes of a game, or statuses, made one. Nothing here touches the card.
+//! Two consoles' notes of a game, statuses, hidden games or play time, made one. Nothing here touches the card.
 //!
 //! `base` is what both held at the last sync, `None` when that is not known: then no line of
 //! either goes. A file one console has not got says nothing: it may never have had it.
 
 use super::files::merge_lines;
+use slot_store::PlayLog;
 use std::collections::{HashMap, HashSet};
 
 /// Notes: what either wrote stays, what either took away goes. A note changed on both is there
@@ -62,6 +63,36 @@ pub fn statuses(
         .filter(|l| game(l).and_then(|g| won.get(g)).is_none_or(|w| w == l))
         .flat_map(|l| [l, "\n"])
         .collect()
+}
+
+/// Hidden games and shelves, one a line: as Favorites, but a file missing shows nothing again.
+/// In the order the console writes them: the next one hidden moves no line.
+pub fn hidden(base: Option<&str>, mine: Option<&str>, theirs: Option<&str>) -> String {
+    let (mine, theirs) = match one_side(base, mine, theirs) {
+        Ok(text) => return text.to_string(),
+        Err(both) => both,
+    };
+    let text = merge_lines(base, Some(mine), Some(theirs));
+    let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+    lines.sort_unstable();
+    lines.concat()
+}
+
+/// What was played, by the rule of a moving bag: of a game on both, the longest time and the last
+/// date. Mine as it is when they bring nothing.
+// ponytail: a game played on two consoles between two syncs counts the longest time only, never
+// both added; one counter a console if that ever bothers.
+pub fn played(mine: Option<&str>, theirs: Option<&str>) -> String {
+    let mine = mine.unwrap_or("");
+    let theirs = PlayLog::parse(theirs.unwrap_or("").as_bytes()).believable();
+    let joined = PlayLog::parse(mine.as_bytes()).joined(&theirs);
+    joined.map_or_else(|| mine.to_string(), |log| log.text())
+}
+
+/// Whether what was played says more than `there` to a console that has it.
+pub fn played_more(now: &str, there: Option<&str>) -> bool {
+    let there = PlayLog::parse(there.unwrap_or("").as_bytes());
+    there.joined(&PlayLog::parse(now.as_bytes()).believable()).is_some()
 }
 
 /// The text when only one side has something to say, or both texts.
@@ -131,6 +162,33 @@ mod tests {
         assert!(holds("new\r\na\n\nb\na\n", "\u{feff}a\n\nb\na"));
         for less in ["a\nb\n", "a\na\n", "b\na\na\n", ""] {
             assert!(!holds(less, "a\nb\na\n"), "{less:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_hidden_is_shown_again_only_when_a_console_said_so() {
+        let agreed = "game=gba/A\nshelf=gb\n";
+        let base = Some(agreed);
+        // A shown here, C hidden there.
+        let got = hidden(base, Some("shelf=gb\n"), Some("game=gba/A\ngame=gba/C\nshelf=gb\n"));
+        assert_eq!(got, "game=gba/C\nshelf=gb\n");
+        // Never synced: all of both.
+        assert_eq!(hidden(None, Some("shelf=gb\n"), Some("game=gba/A\n")), "game=gba/A\nshelf=gb\n");
+        assert_eq!(hidden(base, None, base), agreed);
+        assert_eq!(hidden(base, Some(""), base), "");
+    }
+
+    #[test]
+    fn play_time_is_the_longest_of_the_two_and_what_nobody_played_is_not_heard() {
+        let (day, later) = (1_790_000_000, 1_790_000_900);
+        let mine = format!("100 {day} gba/A\n");
+        let theirs = format!("40 {later} gba/A\n70 0 gb/B\n");
+        let got = played(Some(&mine), Some(&theirs));
+        assert_eq!(got, format!("100 {later} gba/A\n70 0 gb/B\n"));
+        assert!(played_more(&got, Some(&theirs)) && !played_more(&got, Some(&got)));
+        for bad in ["18446744073709551615 0 gba/A\n", "1 99999999999 gba/A\n", "1 4000000000 gba/A\n", "-5 0 gba/A\n", "../x\n"] {
+            assert_eq!(played(Some(&mine), Some(bad)), mine, "{bad:?}");
+            assert!(!played_more(bad, Some(&mine)), "{bad:?}");
         }
     }
 

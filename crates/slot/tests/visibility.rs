@@ -529,3 +529,35 @@ fn the_last_visible_games_cannot_be_hidden() {
     press(&mut a, Btn::B);
     assert_eq!(a.shelf_stems(), ["Catrap"]);
 }
+
+/// What a linked console hid is on the shelf at once.
+#[test]
+fn what_a_sync_hides_or_shows_is_on_the_shelf_at_once() {
+    let d = card();
+    let file = d.path().join("Config/visibility.txt");
+    let mut a = boot_with(d.path(), SlotState::default());
+    go_to(&mut a, "Game Boy Advance");
+    std::fs::write(&file, "game=gba/Apotris\n").unwrap();
+    a.reload_synced();
+    assert_eq!(a.shelf_stems(), ["Drill Dozer"]);
+    std::fs::write(&file, "").unwrap();
+    a.reload_synced();
+    assert_eq!(a.shelf_stems(), ["Apotris", "Drill Dozer"]);
+    // The shelf in front hidden: another one takes its place.
+    std::fs::write(&file, "shelf=gba\n").unwrap();
+    a.reload_synced();
+    assert_ne!(a.shelf_platform_name(), Some("Game Boy Advance"));
+}
+
+/// The player hides a game before the shelf has read what a sync brought.
+#[test]
+fn a_game_hidden_before_the_shelf_reads_again_keeps_what_came() {
+    let d = card();
+    let mut a = boot_with(d.path(), SlotState::default());
+    go_to(&mut a, "Game Boy Advance");
+    open_visibility(&mut a);
+    std::fs::write(d.path().join("Config/visibility.txt"), "shelf=gb\n").unwrap();
+    press(&mut a, Btn::X);
+    let now = Visibility::load(d.path());
+    assert!(now.shelf_hidden("gb") && now.game_hidden(Platform::Gba, "Apotris"));
+}
