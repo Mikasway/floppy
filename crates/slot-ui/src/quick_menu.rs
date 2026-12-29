@@ -1123,7 +1123,7 @@ impl QuickRow {
             QuickRow::LocalTurboA => QuickRow::GameTurboA.label(),
             QuickRow::LocalTurboB => QuickRow::GameTurboB.label(),
             QuickRow::GameControls => "Game controls",
-            QuickRow::LocalScope => "Console defaults",
+            QuickRow::LocalScope => "Apply to",
             QuickRow::LocalRumble => "Rumble",
             QuickRow::RestoreLocalControls => "Restore controls",
             QuickRow::FastForward => "Fast Forward",
@@ -1610,10 +1610,12 @@ pub enum QuickValue {
     Forest,
     Ember,
     Plum,
+    ControlGame,
+    ControlConsole,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 101] = [
+    pub const ALL: [QuickValue; 103] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1715,6 +1717,8 @@ impl QuickValue {
         QuickValue::Forest,
         QuickValue::Ember,
         QuickValue::Plum,
+        QuickValue::ControlGame,
+        QuickValue::ControlConsole,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1807,6 +1811,8 @@ impl QuickValue {
             QuickValue::Forest => "Forest",
             QuickValue::Ember => "Ember",
             QuickValue::Plum => "Plum",
+            QuickValue::ControlGame => "This game",
+            QuickValue::ControlConsole => "This console",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",

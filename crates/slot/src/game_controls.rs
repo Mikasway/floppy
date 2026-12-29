@@ -154,3 +154,55 @@ impl GameControls {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slot_store::Device;
+
+    #[test]
+    fn overrides_reach_the_game_mask_without_changing_general_controls() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("Config")).unwrap();
+        let mut settings = GameControls::default();
+        let mut console = Options::default();
+        console.bind(GameButton::A, Binding::plain(Device::L1));
+        console.set_rumble(false);
+        settings
+            .write(root.path(), Platform::Gba, "", console)
+            .unwrap();
+        let mut game = Options::default();
+        game.bind(GameButton::A, Binding::plain(Device::R1));
+        game.bind(GameButton::B, None);
+        settings
+            .write(root.path(), Platform::Gba, "Emerald", game)
+            .unwrap();
+
+        let general = Controls::default();
+        let (controls, rumble) =
+            GameControls::load(root.path()).effective(Platform::Gba, "Emerald", general, true);
+        let mut pad = crate::input::Pad::default();
+        pad.apply(slot_input::Action::GbaDown(slot_input::Btn::R1));
+        pad.apply(slot_input::Action::GbaDown(slot_input::Btn::B));
+        assert_eq!(
+            pad.mask(&controls).0 & (slot_retro::ButtonMask::A | slot_retro::ButtonMask::B),
+            slot_retro::ButtonMask::A
+        );
+        assert!(!rumble);
+        assert_eq!(general.game(GameButton::A), Binding::plain(Device::A));
+        let (other, _) = settings.effective(Platform::Gba, "Other", general, true);
+        assert_eq!(other.game(GameButton::A), Binding::plain(Device::L1));
+        let (other_console, _) = settings.effective(Platform::Gb, "Emerald", general, true);
+        assert_eq!(other_console.game(GameButton::A), Binding::plain(Device::A));
+
+        std::fs::write(
+            root.path().join(FILE),
+            br#"{"GBA":{"Emerald":{"a":"unknown"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            GameControls::load(root.path()).effective(Platform::Gba, "Emerald", general, true),
+            (general, true)
+        );
+    }
+}

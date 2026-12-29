@@ -58,7 +58,10 @@ fn game_over_console_over_general_and_one_press_to_restore() {
         .contains("\"Sample\""));
     at(&mut app, QuickRow::LocalScope);
     press(&mut app, Btn::A);
-    assert_eq!(app.quick_value(QuickRow::LocalScope), Some(QuickValue::On));
+    assert_eq!(
+        app.quick_value(QuickRow::LocalScope),
+        Some(QuickValue::ControlConsole)
+    );
     at(&mut app, QuickRow::RestoreLocalControls);
     press(&mut app, Btn::A);
     assert!(app.rumble_enabled());
@@ -182,4 +185,22 @@ fn menu_captures() {
             }
         }
     }
+}
+
+#[test]
+fn the_controls_entry_is_hidden_in_child_mode() {
+    let dir = tmp_root_with_carts(&["Sample"]);
+    slot_store::write_slot_state(
+        dir.path(),
+        &SlotState {
+            cart: Some("Sample".into()),
+            clock_set: true,
+            kid_mode: slot_store::KidMode::Shelves,
+            ..SlotState::default()
+        },
+    )
+    .unwrap();
+    let app = App::boot(dir.path());
+    assert!(app.kid_locked());
+    assert!(app.in_game_hidden().contains(&QuickRow::GameControls));
 }

@@ -2415,8 +2415,11 @@ msgstr ""
 msgid "Game controls"
 msgstr ""
 
-msgid "Console defaults"
+msgid "Apply to"
 msgstr ""
 
 msgid "Restore controls"
+msgstr ""
+
+msgid "This game"
 msgstr ""

@@ -3,7 +3,11 @@ use super::*;
 impl App {
     pub(super) fn game_control_value(&self, row: QuickRow) -> Option<QuickValue> {
         match row {
-            QuickRow::LocalScope => Some(QuickValue::flag(self.local_controls_console)),
+            QuickRow::LocalScope => Some(if self.local_controls_console {
+                QuickValue::ControlConsole
+            } else {
+                QuickValue::ControlGame
+            }),
             QuickRow::LocalRumble => Some(QuickValue::flag(
                 self.control_options(self.local_controls_console).1,
             )),
