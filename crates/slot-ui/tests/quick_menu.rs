@@ -458,7 +458,9 @@ fn the_values_read_as_the_menu_prints_them() {
             "Ocean",
             "Forest",
             "Ember",
-            "Plum"
+            "Plum",
+            "This game",
+            "This console",
         ]
     );
     assert_eq!(QuickValue::flag(true), QuickValue::On);
