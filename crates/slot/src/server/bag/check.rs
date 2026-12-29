@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use zip::ZipArchive;
 
-use super::contents::{accepts, collection_name, text, too_long, MAX_CONFIG, MAX_SAVE, STATUS};
+use super::contents::{accepts, collection_name, text, too_long, MAX_CONFIG, MAX_SAVE, OLD_SERIES, STATUS};
 use crate::server::paths::card_name;
 use crate::sync::files::sha;
 
@@ -120,7 +120,7 @@ fn check_within(zip: &Path, limits: &Limits, stop: &AtomicBool) -> Result<Checke
         if !safe(name.strip_suffix('/').unwrap_or(&name)) || !names.insert(name.to_lowercase()) {
             return Err(Refusal::Damaged);
         }
-        if name == MANIFEST {
+        if name == MANIFEST || name == OLD_SERIES {
             continue;
         }
         const KIND: u32 = 0o170_000;

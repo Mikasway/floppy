@@ -1,4 +1,4 @@
-//! PNG renders of the wall with the trophy counter at the top right, beside the series header
+//! PNG renders of the wall with the trophy counter at the top right, beside the shelf header
 //! or alone, drawn on the CPU from the same faces and draw calls the console uses. Off unless
 //! `RA_PNG_DIR` names a folder; `RA_PNG_TAG` starts every file's name (`apres` by default).
 
@@ -9,9 +9,9 @@ use slot_store::{Cart, Platform};
 use slot_ui::i18n::{set_lang, tr, Lang};
 use slot_ui::text::set_pixel;
 use slot_ui::{
-    cart_face, decode_png_bytes, draw_footer, draw_ground, draw_series_header, draw_slot_title,
-    draw_trophy_plate, footer_ink, hud_word, label_text, series_emblem, series_header_face,
-    slot_back, slot_front, title_line_face, trophy_plate_rect, Canvas, Draw, Emblem, Gauge,
+    cart_face, decode_png_bytes, draw_footer, draw_ground, draw_shelf_header, draw_slot_title,
+    draw_trophy_plate, footer_ink, hud_word, label_text, shelf_header_face,
+    slot_back, slot_front, title_line_face, trophy_plate_rect, Canvas, Draw, Gauge,
     Printed, Shelf, TexId, UndoFace, SLOT_H, SLOT_W, SLOT_WALLPAPER_PNG,
 };
 
@@ -113,22 +113,22 @@ fn carts(stems: &[&str]) -> Vec<Cart> {
 
 /// The width the header is set for beside a counter reaching `counter` in from the right.
 fn header_room(cw: f32, counter: Option<f32>) -> f32 {
-    slot_ui::series_header_room(cw, counter)
+    slot_ui::shelf_header_room(cw, counter)
 }
 
 const LONG: &str = "Final Fantasy Crystal Chronicles Ring of Fates, Echoes of Time and My Life as a King";
 
-/// A scene: its name, the shelf's header (name and emblem) if any, the games, the count.
-type Scene = (&'static str, Option<(String, Option<Emblem>)>, [&'static str; 3], (u32, u32));
+/// A scene: its name, the shelf's header if any, the games, the count.
+type Scene = (&'static str, Option<String>, [&'static str; 3], (u32, u32));
 
 fn scenes() -> Vec<Scene> {
     let ff = ["Final Fantasy I & II - Dawn of Souls", "Final Fantasy IV Advance", "Final Fantasy Tactics Advance"];
     vec![
-        ("ff-12-38", Some(("Final Fantasy".into(), series_emblem("Final Fantasy"))), ff, (12, 38)),
-        ("nom-long-7-112", Some((LONG.into(), Some(Emblem::FinalFantasy))), ff, (7, 112)),
+        ("ff-12-38", Some("Final Fantasy".into()), ff, (12, 38)),
+        ("nom-long-7-112", Some(LONG.into()), ff, (7, 112)),
         (
-            "termines-38-38",
-            Some((tr("Completed").into_owned(), Some(Emblem::Finished))),
+            "favoris-38-38",
+            Some(tr("Favorites").into_owned()),
             ["Metroid Fusion", "Advance Wars", "Golden Sun"],
             (38, 38),
         ),
@@ -168,10 +168,10 @@ fn wall(canvas: Canvas, scene: &Scene, light: bool) -> (Vec<u8>, u32, u32) {
     let (tex, w, h) = faces.face(title_line_face(&below));
     draw_slot_title(canvas, Printed::new(tex, w), h, 1.0, &mut out);
     let plate = faces.face(slot_ui::trophy_plate_face(*unlocked, *total, None));
-    if let Some((name, emblem)) = header {
+    if let Some(name) = header {
         let counter = canvas.w - trophy_plate_rect(canvas, plate)[0];
-        let face = faces.face(series_header_face(name, *emblem, header_room(canvas.w, Some(counter))));
-        draw_series_header(canvas, Some(face), 1.0, &mut out);
+        let face = faces.face(shelf_header_face(name, header_room(canvas.w, Some(counter))));
+        draw_shelf_header(canvas, Some(face), 1.0, &mut out);
     }
     let ink = footer_ink(light);
     let (clock, cw, _) = faces.face(hud_word("11:56", ink));

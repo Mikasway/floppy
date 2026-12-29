@@ -39,6 +39,8 @@ Settings → Shelf → Shelf Mode has two choices:
 
 Kid Mode set to Shelves doesn't show your collections. One of them can be the child's one shelf.
 
+slot used to make shelves for series and statuses. If one of those was the child's one shelf, that shelf is now empty and Kid Mode stays locked. A parent unlocks it by holding <kbd>START + SELECT + L2 + R2</kbd> while turning the console on, then picks another shelf in Settings.
+
 ## On the card
 
 ```
@@ -51,8 +53,8 @@ Wallpapers/
 
 Each line in a collection file is the system and the file name without its extension, like `gba/Apotris` or `gb/Catrap (USA)`. The shelf shows games in the order they're listed, so you can reorder them on a computer too.
 
-A name has 40 letters at most, and a file 5,000 lines and 1 MB. slot leaves a file it can't read as it is and doesn't show it. The old `Finished Games.txt` is left alone too: the Completed shelf took its place.
+A name has 40 letters at most, and a file 5,000 lines and 1 MB. slot leaves a file it can't read as it is and doesn't show it. The old `Finished Games.txt` (`Jeux terminés.txt` in French) is left alone and not shown either: hold <kbd>X</kbd> to see or change a game's status.
 
 When you rename a game on the web page, or delete it for good, your collections follow. They stay on their card: Sync doesn't copy them.
 
-A collection with a picture in `Wallpapers/Collections/` named after it shows that picture behind its shelf, whatever your Wallpaper setting is. If a series or a status shelf has the same name, the picture is for that one. When you rename the collection, rename its picture too.
+A collection with a picture in `Wallpapers/Collections/` named after it shows that picture behind its shelf, whatever your Wallpaper setting is. When you rename the collection, rename its picture too.

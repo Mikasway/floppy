@@ -1,4 +1,4 @@
-//! The faces of the Auto Collections screen and of the player's collections, one list at a time. Only the rows on screen get their words drawn,
+//! The faces of the list of the player's collections. Only the rows on screen get their words drawn,
 //! the others stand in with the first row's until scrolled to; everything is drawn again when
 //! the type (pixel mode) or the language changes.
 
@@ -12,7 +12,7 @@ use slot_ui::{
 };
 
 use crate::app::App;
-use crate::auto_collections::AutoListFaces;
+use crate::collection_shelves::TickListFaces;
 use crate::collection_list::TickRow;
 
 /// The words on the screen: a name or a count, drawn as they are.
@@ -20,7 +20,7 @@ type Text = String;
 type Shown = (Vec<TickRow>, usize, usize, (bool, Lang));
 
 #[derive(Default)]
-pub struct AutoListSync {
+pub struct TickListSync {
     texts: HashMap<Text, [NetFace; 2]>,
     fixed: Vec<TexId>,
     boxes: Option<[[NetFace; 2]; 2]>,
@@ -46,7 +46,7 @@ fn text_face(text: &Text, lit: bool) -> UndoFace {
     quick_name_face(text, lit)
 }
 
-impl AutoListSync {
+impl TickListSync {
     fn release(&mut self) {
         for (_, pair) in self.texts.drain() {
             self.spare.extend(pair.map(|f| f.0));
@@ -89,7 +89,7 @@ impl AutoListSync {
         let Some((rows, selected)) = app.tick_list_view() else {
             if self.style.is_some() {
                 self.release();
-                app.set_tick_list_faces(AutoListFaces::default());
+                app.set_tick_list_faces(TickListFaces::default());
             }
             return;
         };
@@ -145,7 +145,7 @@ impl AutoListSync {
             }
             None => Vec::new(),
         };
-        app.set_tick_list_faces(AutoListFaces {
+        app.set_tick_list_faces(TickListFaces {
             lines,
             boxes: self.boxes,
             legends: self.legends,

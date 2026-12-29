@@ -4,7 +4,6 @@
 use slot_store::{move_in_collection, Beside};
 
 use super::*;
-use crate::auto_collections::AutoKind;
 use crate::editing::Edit;
 
 /// How far the game in hand is held above the others, and how much bigger.
@@ -14,13 +13,11 @@ const GROWN: f32 = 1.08;
 impl App {
     /// The collection of the player's in front, when it has an order to change.
     pub(super) fn ordered_collection(&self) -> Option<&str> {
-        let Rack::Auto(i) = self.shelves[self.shelf_at].0 else {
+        let Rack::Collection(i) = self.shelves[self.shelf_at].0 else {
             return None;
         };
-        match &self.auto.shelf(i)?.kind {
-            AutoKind::Collection(name) if self.shelf().carts.len() > 1 => Some(name),
-            _ => None,
-        }
+        let name = &self.collection_shelves.shelf(i)?.name;
+        (self.shelf().carts.len() > 1).then_some(name)
     }
 
     pub(super) fn moving(&self) -> bool {
@@ -76,7 +73,7 @@ impl App {
     /// The shelf in the order the collection has, the game still in front.
     fn let_go(&mut self, game: &Recent) {
         self.end_edit();
-        self.install_auto();
+        self.install_collections();
         let at = self.shelf().carts.iter().position(|c| c.platform == game.platform && c.stem == game.stem);
         if let Some(at) = at.filter(|at| *at != self.shelf().index) {
             self.shelf_mut().select(at);
