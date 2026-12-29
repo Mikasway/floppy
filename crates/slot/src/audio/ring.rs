@@ -157,6 +157,16 @@ impl Ring {
         }
     }
 
+    /// Down to nothing over what is queued, an eighth of a second at most.
+    pub fn fade(&self) {
+        let mut i = self.lock();
+        let (cap, len) = (i.buf.len(), i.len);
+        for k in 0..len {
+            let at = (i.head + k) % cap;
+            i.buf[at] = (i64::from(i.buf[at]) * (len - 1 - k) as i64 / len as i64) as i16;
+        }
+    }
+
     pub fn fill(&self, out: &mut [i16]) {
         let mut i = self.lock();
         lay_pending(&mut i);

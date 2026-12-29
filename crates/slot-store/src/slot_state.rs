@@ -607,6 +607,8 @@ pub struct SlotState {
     pub cart_sounds: u8,
     /// The clicks of the buttons on the shelf and in the menus, up to `SOUND_MAX`.
     pub button_sounds: u8,
+    /// The tracks of `Music/` played under the shelf, up to `SOUND_MAX`.
+    pub shelf_music: u8,
     pub silent_start: bool,
     pub boot_screen: String,
     pub pixel_wallpapers_given: bool,
@@ -946,6 +948,7 @@ impl Default for SlotState {
             menu_colors: crate::MenuColors::Original,
             cart_sounds: crate::SOUND_MAX,
             button_sounds: 0,
+            shelf_music: 0,
             silent_start: false,
             boot_screen: String::new(),
             pixel_wallpapers_given: false,
@@ -1312,6 +1315,9 @@ pub fn write_slot_state(root: &Path, s: &SlotState) -> std::io::Result<()> {
     if s.button_sounds != 0 {
         text.push_str(&format!("button_sounds={}\n", s.button_sounds));
     }
+    if s.shelf_music != 0 {
+        text.push_str(&format!("shelf_music={}\n", s.shelf_music));
+    }
     if s.silent_start {
         text.push_str("silent_start=1\n");
     }
@@ -1485,6 +1491,7 @@ fn parse(text: &str) -> Option<SlotState> {
     let mut menu_colors = None;
     let mut cart_sounds = None;
     let mut button_sounds = None;
+    let mut shelf_music = None;
     let mut silent_start = None;
     let mut boot_screen = None;
     let mut pixel_wallpapers_given = None;
@@ -1576,6 +1583,7 @@ fn parse(text: &str) -> Option<SlotState> {
             "menu_colors" => menu_colors = crate::MenuColors::parse(value),
             "cart_sounds" => cart_sounds = level(value, crate::SOUND_MAX),
             "button_sounds" => button_sounds = level(value, crate::SOUND_MAX),
+            "shelf_music" => shelf_music = level(value, crate::SOUND_MAX),
             "silent_start" => silent_start = flag(value),
             "boot_screen" => boot_screen = Some(value.to_string()),
             "pixel_wallpapers_given" => pixel_wallpapers_given = flag(value),
@@ -1696,6 +1704,7 @@ fn parse(text: &str) -> Option<SlotState> {
         menu_colors: menu_colors.unwrap_or(fallback.menu_colors),
         cart_sounds: cart_sounds.unwrap_or(fallback.cart_sounds),
         button_sounds: button_sounds.unwrap_or(fallback.button_sounds),
+        shelf_music: shelf_music.unwrap_or(fallback.shelf_music),
         silent_start: silent_start.unwrap_or(fallback.silent_start),
         boot_screen: boot_screen.unwrap_or_default(),
         pixel_wallpapers_given: pixel_wallpapers_given.unwrap_or(false),

@@ -63,6 +63,12 @@ msgstr "Bruits de cartouche"
 msgid "Button Sounds"
 msgstr "Clics des boutons"
 
+msgid "Shelf Music"
+msgstr "Musique d'étagère"
+
+msgid "No Music"
+msgstr "Aucune musique"
+
 msgid "Silent Start"
 msgstr "Démarrage silencieux"
 

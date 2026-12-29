@@ -20,6 +20,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Menu Colors", "Couleurs"),
     ("Cartridge Sounds", "Bruits de cartouche"),
     ("Button Sounds", "Clics des boutons"),
+    ("Shelf Music", "Musique d'étagère"),
+    ("No Music", "Aucune musique"),
     ("Silent Start", "Démarrage silencieux"),
     ("Ocean", "Océan"),
     ("Forest", "Forêt"),

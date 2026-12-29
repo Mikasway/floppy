@@ -229,6 +229,7 @@ pub enum QuickRow {
     MenuColors,
     CartSounds,
     ButtonSounds,
+    ShelfMusic,
     SilentStart,
     GameControls,
     LocalScope,
@@ -249,7 +250,7 @@ pub enum QuickRow {
 }
 
 impl QuickRow {
-    pub const ALL: [QuickRow; 225 + cfg!(feature = "nds") as usize] = [
+    pub const ALL: [QuickRow; 226 + cfg!(feature = "nds") as usize] = [
         QuickRow::FastForward,
         QuickRow::FastForwardSound,
         QuickRow::Screen,
@@ -460,6 +461,7 @@ impl QuickRow {
         QuickRow::MenuColors,
         QuickRow::CartSounds,
         QuickRow::ButtonSounds,
+        QuickRow::ShelfMusic,
         QuickRow::SilentStart,
         QuickRow::GameControls,
         QuickRow::LocalScope,
@@ -509,10 +511,11 @@ impl QuickRow {
         QuickRow::KidGames,
     ];
 
-    pub const AMBIENCE: [QuickRow; 4] = [
+    pub const AMBIENCE: [QuickRow; 5] = [
         QuickRow::MenuColors,
         QuickRow::CartSounds,
         QuickRow::ButtonSounds,
+        QuickRow::ShelfMusic,
         QuickRow::SilentStart,
     ];
 
@@ -913,6 +916,7 @@ impl QuickRow {
             QuickRow::MenuColors
             | QuickRow::CartSounds
             | QuickRow::ButtonSounds
+            | QuickRow::ShelfMusic
             | QuickRow::SilentStart => &QuickRow::AMBIENCE,
             QuickRow::Wifi
             | QuickRow::DateTime
@@ -1160,6 +1164,7 @@ impl QuickRow {
             QuickRow::MenuColors => "Menu Colors",
             QuickRow::CartSounds => "Cartridge Sounds",
             QuickRow::ButtonSounds => "Button Sounds",
+            QuickRow::ShelfMusic => "Shelf Music",
             QuickRow::SilentStart => "Silent Start",
             QuickRow::LargeText => "Larger Text",
             QuickRow::HighContrast => "High Contrast",
@@ -1607,10 +1612,11 @@ pub enum QuickValue {
     Plum,
     ControlGame,
     ControlConsole,
+    NoMusic,
 }
 
 impl QuickValue {
-    pub const ALL: [QuickValue; 103] = [
+    pub const ALL: [QuickValue; 104] = [
         QuickValue::Speed1_5,
         QuickValue::Speed2,
         QuickValue::Speed3,
@@ -1714,6 +1720,7 @@ impl QuickValue {
         QuickValue::Plum,
         QuickValue::ControlGame,
         QuickValue::ControlConsole,
+        QuickValue::NoMusic,
     ];
 
     pub const LEVELS: [QuickValue; 16] = [
@@ -1808,6 +1815,7 @@ impl QuickValue {
             QuickValue::Plum => "Plum",
             QuickValue::ControlGame => "This game",
             QuickValue::ControlConsole => "This console",
+            QuickValue::NoMusic => "No Music",
             QuickValue::Dark => "Dark",
             QuickValue::Light => "Light",
             QuickValue::Show => "Show",

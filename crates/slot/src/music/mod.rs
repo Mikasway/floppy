@@ -15,6 +15,7 @@ pub mod playlist;
 mod on_wall;
 mod scene;
 mod screen;
+mod shelf;
 pub mod source;
 pub mod stream;
 pub mod tags;
@@ -74,6 +75,8 @@ pub struct Music {
     row: usize,
     row_since: Millis,
     loaded: Option<Loaded>,
+    shelf: shelf::ShelfMusic,
+    /// The last start, of the player's track or of the shelf's: never both at once.
     turn: u64,
     bad: Option<Bad>,
     shuffle: bool,
@@ -104,6 +107,7 @@ impl Music {
             row: 0,
             row_since: 0,
             loaded: None,
+            shelf: Default::default(),
             turn: 0,
             bad: None,
             shuffle: false,
@@ -174,6 +178,7 @@ impl Music {
             path: loaded.list.track().path.clone(),
             from_ms: loaded.ms,
             paused: !loaded.playing,
+            soft: false,
         })
     }
 
@@ -194,6 +199,7 @@ impl Music {
         loaded.playing = true;
         if !loaded.live {
             loaded.live = true;
+            self.shelf.live = false;
             self.turn += 1;
         }
     }
@@ -263,6 +269,9 @@ impl Music {
     pub fn heard(&mut self, heard: Heard, now: Millis, card_in: bool) {
         if heard.turn != self.turn {
             return;
+        }
+        if self.shelf.live {
+            return self.shelf_heard(heard, card_in);
         }
         let Some(loaded) = self.loaded.as_mut().filter(|l| l.live) else {
             return;

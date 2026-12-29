@@ -3379,6 +3379,7 @@ impl App {
             QuickRow::MenuColors => Some(QuickValue::colors(self.state.menu_colors)),
             QuickRow::CartSounds => Some(sound_value(self.state.cart_sounds)),
             QuickRow::ButtonSounds => Some(sound_value(self.state.button_sounds)),
+            QuickRow::ShelfMusic => Some(self.shelf_music_value()),
             QuickRow::SilentStart => Some(QuickValue::flag(self.state.silent_start)),
             QuickRow::YearReview => Some(QuickValue::flag(self.habits.review.enabled())),
             QuickRow::ShelfTv => Some(QuickValue::flag(self.state.shelf_tv)),
@@ -8785,6 +8786,7 @@ impl App {
             | QuickRow::MenuColors
             | QuickRow::CartSounds
             | QuickRow::ButtonSounds
+            | QuickRow::ShelfMusic
             | QuickRow::SilentStart
             | QuickRow::BatteryDisplay
             | QuickRow::Language
@@ -9257,6 +9259,7 @@ impl App {
             | QuickRow::MenuColors
             | QuickRow::CartSounds
             | QuickRow::ButtonSounds
+            | QuickRow::ShelfMusic
             | QuickRow::SilentStart
             | QuickRow::Accessibility
             | QuickRow::Ambience
