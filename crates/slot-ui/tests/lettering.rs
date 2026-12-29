@@ -98,6 +98,8 @@ fn sources(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 fn every_face_draws_the_letters_written_in_the_code() {
     // A core option's own value, and the sticker's copyright line, printed in the label font.
     const NOT_IN_PIXELS: [&str; 2] = ["GBC Dark Green \u{2192}A", "\u{a9} 2026 BRANDON T. KOWALSKI"];
+    // Read at the head of a text file, never drawn.
+    const BYTE_ORDER_MARK: char = '\u{feff}';
     let mut files = Vec::new();
     for krate in ["slot", "slot-ui"] {
         sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(krate).join("src"), &mut files);
@@ -109,7 +111,7 @@ fn every_face_draws_the_letters_written_in_the_code() {
             if NOT_IN_PIXELS.contains(&s.as_str()) {
                 continue;
             }
-            for c in s.to_uppercase().chars().filter(|c| !c.is_ascii() && !c.is_whitespace()) {
+            for c in s.to_uppercase().chars().filter(|c| !c.is_ascii() && !c.is_whitespace() && *c != BYTE_ORDER_MARK) {
                 seen += 1;
                 for face in [Face::Title, Face::Small, Face::Tall] {
                     if !lettering::has_glyph(face, c) {

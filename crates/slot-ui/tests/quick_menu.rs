@@ -97,6 +97,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "Mystery Box",
             "Recents",
             "Game Titles",
+            "Idle TV",
             "Accessibility",
             "Kid Mode",
             "Kid Shelf"

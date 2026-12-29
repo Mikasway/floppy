@@ -531,6 +531,9 @@ msgstr ""
 msgid "Game title"
 msgstr ""
 
+msgid "Idle TV"
+msgstr ""
+
 msgid "Game Titles"
 msgstr ""
 

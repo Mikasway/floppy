@@ -531,6 +531,9 @@ msgstr "Jeu redémarré"
 msgid "Game title"
 msgstr "Titre du jeu"
 
+msgid "Idle TV"
+msgstr "Télé au repos"
+
 msgid "Game Titles"
 msgstr "Titres des jeux"
 
