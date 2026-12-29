@@ -27,6 +27,7 @@ pub fn target(slug: &str) -> Option<Target> {
         "sms" => (Platform::Sms, CART),
         "gamegear" => (Platform::Gg, CART),
         "psx" => (Platform::Ps1, DISC),
+        "dc" => (Platform::Dc, DISC),
         "psp" => (Platform::Psp, DISC),
         "neogeoaes" | "neogeomvs" => (Platform::NeoGeo, 256 * MIB),
         #[cfg(feature = "nds")]

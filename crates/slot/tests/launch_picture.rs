@@ -29,8 +29,9 @@ fn on_a_core() -> impl Iterator<Item = Platform> {
 }
 
 /// What the launch check asks of a card beside the games: a BIOS, and a port's own files.
-const BESIDE: [&str; 8] = [
+const BESIDE: [&str; 9] = [
     "BIOS/aes.zip",
+    "BIOS/dc/boot.bin",
     "System/external/port.sh",
     "System/PPSSPP/lib/libSDL2-2.0.so.0",
     "Games/PORTS/blobbyvolley2/blobby.aarch64",

@@ -289,6 +289,19 @@ fn a_chd_is_read_at_its_header() {
 }
 
 #[test]
+fn nodosumi_asks_for_the_dreamcasts_bios() {
+    let card = card();
+    let root = card.path();
+    let game = put(root, "Games/DC/Game.cdi", b"cdi");
+    assert_eq!(
+        check_game(root, &game, Platform::Dc, Core::Nodosumi),
+        vec![Blocker::Bios { any_of: &["boot.bin"], folder: "BIOS/dc/".into() }]
+    );
+    put(root, "BIOS/dc/boot.bin", b"bios");
+    assert_eq!(check_game(root, &game, Platform::Dc, Core::Nodosumi), vec![]);
+}
+
+#[test]
 fn geolith_asks_for_one_of_its_two_bios() {
     let card = card();
     let root = card.path();

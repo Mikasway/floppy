@@ -231,6 +231,7 @@ fn folder_of(root: &Path, dir: &Path) -> String {
 ///   a set that reads as a Neo Geo one is asked for it: the core plays other boards too.
 /// - FCEUmm and Nestopia, Famicom Disk System: disksys.rom in the system directory
 ///   (docs.libretro.com/library/fceumm and /nestopia).
+/// - Nodosumi: boot.bin in `<system>/dc/` (the core's .info, firmware0, not optional).
 ///
 /// Every other BIOS Floppy knows is optional (the PlayStation's, the Game Boys', the DS's).
 ///

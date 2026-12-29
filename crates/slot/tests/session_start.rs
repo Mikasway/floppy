@@ -108,6 +108,7 @@ impl Console {
 fn add_game(root: &Path, platform: Platform) {
     let ext = match platform {
         Platform::Ps1 => "iso",
+        Platform::Dc => "cdi",
         p => p.extensions()[0],
     };
     let dir = root.join("Games").join(platform.dir_name());
@@ -119,6 +120,8 @@ fn add_game(root: &Path, platform: Platform) {
     std::fs::write(dir.join(format!("Aaa.{ext}")), rom).unwrap();
     std::fs::create_dir_all(root.join("BIOS")).unwrap();
     std::fs::write(root.join("BIOS/aes.zip"), b"x").unwrap();
+    std::fs::create_dir_all(root.join("BIOS/dc")).unwrap();
+    std::fs::write(root.join("BIOS/dc/boot.bin"), b"x").unwrap();
 }
 
 #[test]

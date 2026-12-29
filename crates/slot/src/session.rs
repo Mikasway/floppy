@@ -677,6 +677,11 @@ impl Session {
                 let palette = crate::core::palette_for(chosen, platform, &rom, player);
                 let mut opened = open_core(&root, core, platform, serial, colour, palette, player);
                 crate::core::apply_game_boy_player(&mut *opened.core, core, platform, &rom);
+                if core == slot_store::Core::Nodosumi {
+                    for (key, value) in crate::dreamcast::region_options(&stem) {
+                        opened.core.set_option(key, value);
+                    }
+                }
                 launch("core opened");
                 let sav = match held_sav {
                     Some(sav) => Ok(Some(sav)),
