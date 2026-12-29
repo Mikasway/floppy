@@ -163,16 +163,45 @@ impl App {
 
     /// What was kept under the name of a collection goes to its new one, or away with it.
     fn collection_named(&mut self, name: &str, to: Option<&str>) {
+        self.follow_collection(name, to);
+        self.persist();
+    }
+
+    /// What the page renamed or deleted, once it is closed.
+    pub(super) fn follow_page_collections(&mut self) {
+        let Some(root) = self.root.clone().filter(|_| self.server.is_none()) else {
+            return;
+        };
+        let named = crate::server::collections_named(&root);
+        if named.is_empty() {
+            return;
+        }
+        for (name, to) in named {
+            self.follow_collection(&name, to.as_deref());
+        }
+        self.collections = read_collections(&root);
+    }
+
+    fn follow_collection(&mut self, name: &str, to: Option<&str>) {
+        if to == Some(name) {
+            return;
+        }
         let (old, new) = (collection_key(name), to.map(collection_key));
         for key in [&mut self.state.shelf, &mut self.state.collection] {
             if key.as_ref() == Some(&old) {
                 *key = new.clone();
             }
         }
-        if self.state.kid_shelf == old {
-            self.state.kid_shelf = new.clone().unwrap_or_else(|| KID_SHELF_ALL.into());
+        let view = self.state.shelf_views.get(&old);
+        self.state.shelf_views.set(&old, slot_store::ShelfView::default());
+        if let Some(new) = &new {
+            self.state.shelf_views.set(new, view);
         }
-        self.persist();
+        if self.state.kid_shelf == old {
+            // Deleted, it stays the child's: nothing else opens until a parent picks another.
+            let gone = if self.state.kid_mode == slot_store::KidMode::Off { KID_SHELF_ALL } else { &old };
+            self.state.kid_shelf = new.clone().unwrap_or_else(|| gone.into());
+        }
         if self.visibility.shelf_hidden(&old) {
             let mut updated = self.visibility.clone();
             updated.set_shelf(&old, false);

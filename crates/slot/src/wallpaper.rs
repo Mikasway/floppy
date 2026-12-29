@@ -404,11 +404,7 @@ fn matches_original(path: &Path, size: u64, hash: &str) -> std::io::Result<bool>
 
 pub fn list(root: &Path) -> Vec<String> {
     let mut files = pngs(&root.join("Wallpapers"));
-    files.sort_by(|a, b| {
-        a.to_lowercase()
-            .cmp(&b.to_lowercase())
-            .then_with(|| a.cmp(b))
-    });
+    files.sort_by_cached_key(|name| (slot_store::order_key(name), name.clone()));
     files
 }
 

@@ -9,6 +9,7 @@ use crate::plate::{blit, UndoFace};
 use crate::power_menu::{MENU_INK, MENU_PAD};
 use crate::quick_menu::{button_face, join_faces, quick_text_face, with_hint, LEGEND_INK_MID};
 use crate::slot_chrome::MOUTH_H;
+use crate::{readable, text};
 
 pub const SHEET_PITCH: u32 = 42;
 /// Below the line of the title, the battery and the clock.
@@ -28,7 +29,9 @@ pub struct SheetRow<'a> {
 
 /// The rows a page has.
 pub fn sheet_rows(canvas: Canvas) -> usize {
-    ((canvas.h - SHEET_TOP - MOUTH_H) / SHEET_PITCH as f32) as usize
+    // The pixel letters would not fit the screen's width any larger: they keep their size.
+    let zoom = if readable::large() && !text::pixel() { readable::zoom() } else { 1.0 };
+    ((canvas.h - SHEET_TOP - MOUTH_H) / (SHEET_PITCH as f32 * zoom)) as usize
 }
 
 /// One face for each page, all as wide: the columns stay where they are from one to the next.
