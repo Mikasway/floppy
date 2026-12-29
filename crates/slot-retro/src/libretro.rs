@@ -3276,6 +3276,23 @@ mod tests {
     pub(super) static PICTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
+    fn a_core_with_a_card_folder_saves_on_the_card() {
+        let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
+        let d = tempfile::tempdir().unwrap();
+        let mut core = console_core();
+        core.set_card_folder(d.path().join("vmu"));
+        core.load(Path::new("First.chd")).unwrap();
+        assert_eq!(core.save_ram(), None);
+        let save = vec![0x33; 128 * 1024];
+        core.load_save_ram(&save).unwrap();
+        assert_eq!(std::fs::read(d.path().join("vmu/First/vmu0.bin")).unwrap(), save);
+        assert_eq!(core.save_ram(), Some(save));
+        assert!(core.load_save_ram(b"short").is_err());
+        core.load(Path::new("Second.chd")).unwrap();
+        assert_eq!(core.save_ram(), None, "the card of the game before");
+    }
+
+    #[test]
     fn a_console_picture_never_outlives_its_game() {
         let _picture = PICTURE.lock().unwrap_or_else(|e| e.into_inner());
         use crate::core::{hires_active, hires_publish, hires_swap};
