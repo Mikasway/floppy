@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- PSP games now have slot's own in-game menu: Resume, Save, Load, More and Eject, in the same letters, with the same bar and the UMD seated in the slot. Each save slot shows its date and its picture, and saving over a state from this menu always asks first. More opens PPSSPP's own menu, whose settings, cheats and messages now wear slot's colors and letters. `Config/psp-pause-menu` is no longer used.
+- PSP games in PPSSPP now run on the time of the city picked in Settings, like the games slot plays itself.
 - Kid Mode on one shelf can show only the games you pick one by one: set Kid Shelf to Kid Games, then tick them in Choose Games. With no game picked, nothing opens. A card already in Kid Mode changes nothing.
 - In Kid Mode on one shelf, a console or a collection, an invite to link shows only for a game on that shelf. It could start a game from another one.
 - A collection renamed in Gamebit stays the child's one shelf, stays hidden and keeps its view, as when it is renamed on the console. A name that only changes its capitals is now changed on the card too.

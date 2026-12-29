@@ -226,10 +226,10 @@ done
 
 setup
 mkdir -p "$TMP/card/System/external"
-printf 'echo "$1" > "%s"\n' "$TMP/psp.got" > "$TMP/card/System/external/psp.sh"
-printf 'psp\n/mnt/sdcard/Games/PSP/A Game (Europe).iso\n' > "$TMP/run/slot-external"
+printf 'echo "$1|$SLOT_GAME_FILTER|$SLOT_TZ" > "%s"\n' "$TMP/psp.got" > "$TMP/card/System/external/psp.sh"
+printf 'psp\n/mnt/sdcard/Games/PSP/A Game (Europe).iso\nlcd1x\n<+01>-1\n' > "$TMP/run/slot-external"
 launch
-[ "$(cat "$TMP/psp.got" 2>/dev/null)" = "/mnt/sdcard/Games/PSP/A Game (Europe).iso" ] \
+[ "$(cat "$TMP/psp.got" 2>/dev/null)" = "/mnt/sdcard/Games/PSP/A Game (Europe).iso|lcd1x|<+01>-1" ] \
 	|| fail "a PSP game slot handed over was not run"
 [ ! -e "$TMP/run/slot-external" ] || fail "the hand-over note was left to run again"
 tail -1 "$TMP/card/Logs/slot-session.log" | grep -q "exec $TMP/card/System/slot" \
