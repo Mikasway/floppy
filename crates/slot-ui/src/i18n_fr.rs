@@ -756,6 +756,8 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Apply to", "Pour"),
     ("Restore controls", "Rétablir les commandes"),
     ("This game", "Ce jeu"),
+    ("1 game", "1 jeu"),
+    ("Press Y on a game to add it", "Y sur un jeu pour l'ajouter"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[

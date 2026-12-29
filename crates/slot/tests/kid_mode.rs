@@ -780,7 +780,7 @@ fn a_kid_shelf_with_nothing_on_it_opens_no_other() {
             assert_eq!(a.shelf_stems(), [""; 0], "{shelf}, {btn:?}");
         }
         a.unlock_kid_mode();
-        assert!(!a.shelf_stems().is_empty(), "{shelf}: the parent has the wall back");
+        assert!(!a.shelf_stems().is_empty() || a.wall_view().is_some(), "{shelf}: the parent has the wall back");
     }
 }
 

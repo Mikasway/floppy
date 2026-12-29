@@ -231,7 +231,7 @@ fn the_slots_word_and_the_title_are_never_up_together() {
                 break;
             }
         }
-        for shelf in ["Recents", "Favorites", "Game Boy Advance", "Game Boy"] {
+        for shelf in ["Recents", "Game Boy Advance", "Game Boy"] {
             assert!(
                 named.iter().any(|n| n == shelf),
                 "{shelf} is not among {named:?}"

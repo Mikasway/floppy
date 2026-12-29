@@ -39,7 +39,7 @@ fn boot_with(root: &Path, state: SlotState) -> App {
     App::boot(root)
 }
 
-/// Only the collections on the row, so that R1 goes through each of them.
+/// The wall alone in the row.
 fn row_of_collections() -> SlotState {
     SlotState { shelf_mode: ShelfMode::Collections, favorites: vec![game("Alpha")], ..SlotState::default() }
 }
@@ -56,6 +56,9 @@ fn settle(a: &mut App) {
 }
 
 fn hold_y(a: &mut App) {
+    if a.wall_view().is_some() {
+        go_to(a, "favorites");
+    }
     common::hold(a, Btn::Y, FAVORITE_HOLD_MS);
 }
 
@@ -82,13 +85,7 @@ fn closed(a: &App) -> bool {
 }
 
 fn go_to(a: &mut App, key: &str) {
-    for _ in 0..80 {
-        if a.shelf_key() == key {
-            return;
-        }
-        common::through(a, Btn::R1);
-    }
-    panic!("no {key} shelf");
+    common::to_shelf(a, key);
 }
 
 fn keys(a: &mut App, step: Btn) -> Vec<String> {
@@ -201,7 +198,7 @@ fn a_ticks_and_unticks_and_the_list_stays_open() {
     a.apply(Action::QuickMenu);
     assert!(closed(&a));
     // Consoles together, in the order they came; the empty one has no shelf and stays in the list.
-    assert_eq!(keys(&mut a, Btn::R1), ["favorites", "collection/Été"]);
+    assert_eq!(keys(&mut a, Btn::R2), ["favorites", "collection/Été"]);
     go_to(&mut a, "collection/Été");
     assert_eq!(a.shelf_stems(), ["Catrap", "Alpha"]);
     drop(a);
@@ -220,7 +217,7 @@ fn the_last_game_taken_out_of_the_shelf_in_front() {
     hold_y(&mut a);
     press(&mut a, Btn::A);
     assert_eq!(rows(&a), [row("Mix", 0, false), new_row()]);
-    assert_eq!(a.shelf_key(), "favorites");
+    assert_eq!(a.shelf_key(), "collections");
     press(&mut a, Btn::A);
     assert_eq!(text(d.path(), "Mix"), "gba/Bravo\n", "put back: the list is still about it");
     press(&mut a, Btn::B);
@@ -336,7 +333,8 @@ fn a_file_that_does_not_read_is_absent_and_left_alone() {
     put(d.path(), "Collections/Gros.txt", "x".repeat(COLLECTION_BYTES_MAX + 1));
     put(d.path(), "Collections/Mix.txt", "gba/Alpha\n");
     let mut a = boot_with(d.path(), row_of_collections());
-    assert_eq!(keys(&mut a, Btn::R1).iter().filter(|k| k.starts_with("collection/")).count(), 1);
+    go_to(&mut a, "favorites");
+    assert_eq!(keys(&mut a, Btn::R2).iter().filter(|k| k.starts_with("collection/")).count(), 1);
     hold_y(&mut a);
     assert_eq!(rows(&a).len(), 2);
     assert_eq!(text(d.path(), "Gros").len(), COLLECTION_BYTES_MAX + 1);
@@ -375,7 +373,7 @@ fn a_collection_comes_after_favorites_by_name_and_mixes_with_no_shelf_of_the_sam
     let state = SlotState { finished: vec![game("Alpha")], wallpaper: WallpaperPick::None, ..row_of_collections() };
     let mut a = boot_with(d.path(), state);
     go_to(&mut a, "favorites");
-    assert_eq!(keys(&mut a, Btn::R1), ["favorites", "collection/Completed", "collection/Favorites", "collection/Mario"]);
+    assert_eq!(keys(&mut a, Btn::R2), ["favorites", "collection/Completed", "collection/Favorites", "collection/Mario"]);
     let behind = [
         ("collection/Mario", Some("Collections/Mario.png")),
         ("collection/Completed", None),

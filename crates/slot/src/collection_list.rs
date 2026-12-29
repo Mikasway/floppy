@@ -2,7 +2,7 @@
 //! last row makes a new one. START on a collection opens its page, to rename or delete it.
 
 use slot_input::{Action, Btn};
-use slot_store::Platform;
+use slot_store::Recent;
 use slot_ui::{delete_legends, message_detail_face, message_title_face, UndoFace};
 
 use crate::prompt_faces::prompt_faces;
@@ -39,8 +39,8 @@ struct About {
 }
 
 pub struct CollectionList {
-    pub platform: Platform,
-    pub stem: String,
+    /// The game to put in the collections. None for a page opened from the wall: there is no list.
+    pub game: Option<Recent>,
     at: usize,
     about: Option<About>,
 }
@@ -62,8 +62,12 @@ pub enum Asked {
 }
 
 impl CollectionList {
-    pub fn open(platform: Platform, stem: String) -> CollectionList {
-        CollectionList { platform, stem, at: 0, about: None }
+    pub fn open(game: Recent) -> CollectionList {
+        CollectionList { game: Some(game), at: 0, about: None }
+    }
+
+    pub fn of_the_wall() -> CollectionList {
+        CollectionList { game: None, at: 0, about: None }
     }
 
     /// The row picked, the one that makes a collection coming after the `made` ones.

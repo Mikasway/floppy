@@ -201,6 +201,15 @@ pub fn read_collection(root: &Path, name: &str) -> Result<Collection> {
 
 /// Makes a collection with its first game.
 pub fn make_collection(root: &Path, name: &str, platform: Platform, stem: &str) -> std::result::Result<(), NotMade> {
+    make(root, name, &line(platform, stem, b"\n"))
+}
+
+/// Makes a collection with no game yet.
+pub fn make_empty_collection(root: &Path, name: &str) -> std::result::Result<(), NotMade> {
+    make(root, name, b"")
+}
+
+fn make(root: &Path, name: &str, text: &[u8]) -> std::result::Result<(), NotMade> {
     if !collection_name_ok(name) {
         return Err(NotMade::Name);
     }
@@ -221,7 +230,7 @@ pub fn make_collection(root: &Path, name: &str, platform: Platform, stem: &str) 
         Err(e) if e.kind() == ErrorKind::NotFound => {}
         Err(e) => return Err(NotMade::Card(e)),
     }
-    atomic_write(&path, &line(platform, stem, b"\n")).map_err(NotMade::Card)
+    atomic_write(&path, text).map_err(NotMade::Card)
 }
 
 /// Puts a game at the end of a collection, or takes it out, and says what it holds then.

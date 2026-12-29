@@ -155,7 +155,7 @@ In Visibility:
 <div class="keys" markdown>
 
 <kbd>L2</kbd> / <kbd>R2</kbd>
-:   Previous / next collection, on Favorites
+:   Previous / next collection, on the Collections shelf or in a collection
 
 </div>
 

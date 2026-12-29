@@ -2,7 +2,7 @@
 //! card keeps of them (`slot_store::collections`).
 
 use slot_store::{
-    make_collection, put_in_collection, read_collections, rename_collection, Collection, NotMade, COLLECTIONS_MAX,
+    make_collection, make_empty_collection, put_in_collection, read_collections, rename_collection, Collection, NotMade, COLLECTIONS_MAX,
     set_collection_cover, COLLECTION_LETTERS, KID_SHELF_ALL,
 };
 
@@ -36,11 +36,10 @@ impl App {
         if list.about().is_some() {
             return Some((ACTS.map(named).into(), at));
         }
-        let game = Recent { platform: list.platform, stem: list.stem.clone() };
         let made = self.collections.iter().map(|c| TickRow {
             label: c.name.clone(),
             count: Some(self.collection_shelves.on_card(&c.games)),
-            on: Some(c.games.contains(&game)),
+            on: Some(list.game.as_ref().is_some_and(|game| c.games.contains(game))),
         });
         Some((made.chain([named(NEW)]).collect(), at))
     }
@@ -50,8 +49,8 @@ impl App {
     }
 
     pub(super) fn open_collections(&mut self) {
-        if let Some(cart) = self.shelf().carts.get(self.shelf().index) {
-            self.collection_list = Some(CollectionList::open(cart.platform, cart.stem.clone()));
+        if let Some(game) = self.selected_game() {
+            self.collection_list = Some(CollectionList::open(game));
             self.phase = Phase::QuickMenu { row: QuickRow::Finished };
         }
     }
@@ -98,15 +97,18 @@ impl App {
                 }
             }
             Asked::Make if made >= COLLECTIONS_MAX => self.refuse(),
-            Asked::Make => {
-                let kb = slot_ui::Keyboard::new(slot_ui::Layout::General, NEW, Some(HINT), "");
-                self.keyboard = Some((kb.limited(COLLECTION_LETTERS), KeyboardFor::Collection));
-            }
+            Asked::Make => self.ask_collection_name(NEW),
             Asked::Close => {
                 self.collection_list = None;
                 self.phase = Phase::Shelf;
             }
         }
+        self.close_wall_page();
+    }
+
+    pub(super) fn ask_collection_name(&mut self, title: &'static str) {
+        let kb = slot_ui::Keyboard::new(slot_ui::Layout::General, title, Some(HINT), "");
+        self.keyboard = Some((kb.limited(COLLECTION_LETTERS), KeyboardFor::Collection));
     }
 
     /// Puts the game in this collection, or takes it out. The card refusing, nothing changes.
@@ -114,9 +116,12 @@ impl App {
         let (Some(list), Some(had), Some(root)) = (&self.collection_list, self.collections.get(at), &self.root) else {
             return;
         };
-        let inside = had.games.iter().any(|g| g.platform == list.platform && g.stem == list.stem);
+        let Some(game) = &list.game else {
+            return;
+        };
+        let inside = had.games.contains(game);
         let put = (self.held_saves.card_in())
-            .and_then(|()| put_in_collection(root, &had.name, list.platform, &list.stem, !inside));
+            .and_then(|()| put_in_collection(root, &had.name, game.platform, &game.stem, !inside));
         if self.collection_written(put) {
             self.install_collections();
         }
@@ -228,8 +233,12 @@ impl App {
         let renamed = list.about().map(str::to_string);
         let made = (self.held_saves.card_in().map_err(NotMade::Card)).and_then(|()| match &renamed {
             Some(old) => rename_collection(root, old, name),
-            None => make_collection(root, name, list.platform, &list.stem),
+            None => match &list.game {
+                Some(game) => make_collection(root, name, game.platform, &game.stem),
+                None => make_empty_collection(root, name),
+            },
         });
+        let from_the_wall = list.game.is_none();
         let why = match made {
             Ok(()) => {
                 self.card_writes.wrote("collections", &std::io::Result::Ok(()));
@@ -242,7 +251,11 @@ impl App {
                 if let Some(old) = renamed {
                     self.collection_named(&old, Some(name));
                 }
-                return self.install_collections();
+                self.install_collections();
+                if from_the_wall {
+                    self.pick_made(name);
+                }
+                return self.close_wall_page();
             }
             Err(NotMade::Name) => "Name not allowed",
             Err(NotMade::Taken) => "Name already taken",
@@ -267,6 +280,8 @@ impl App {
                 self.keyboard = None;
             }
         }
+        // The keyboard was left without a name.
+        self.close_wall_page();
     }
 
     pub(super) fn draw_collections(&self, ground: Option<slot_ui::MenuGround>, out: &mut Vec<Draw>) {

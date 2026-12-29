@@ -227,13 +227,7 @@ fn check(lang: Lang, pixel: bool, panel: (u32, u32)) {
 
     let mut a = ready(&mut r);
     for (key, shot_name) in [(one, "7-shelf"), (long.as_str(), "8-shelf-long-name")] {
-        for _ in 0..12 {
-            if a.shelf_key() == format!("collection/{key}") {
-                break;
-            }
-            let step = if a.shelf_key().starts_with("collection/") { Btn::R2 } else { Btn::R1 };
-            common::through(&mut a, step);
-        }
+        common::to_shelf(&mut a, &format!("collection/{key}"));
         assert_eq!(a.shelf_key(), format!("collection/{key}"), "{what}");
         press(&mut a, Btn::Right);
         all.push(shot(&mut a, &mut r, shot_name));
@@ -329,10 +323,7 @@ fn cover_demo(lang: Lang, pixel: bool, panel: (u32, u32)) {
     assert_eq!(app.tick_list_view().unwrap().1, target, "the choice is kept when reopened");
     capture(&mut app, &mut raster, "21-choisir-couverture");
     app.apply(Action::QuickMenu);
-    for _ in 0..24 {
-        if app.shelf_key() == format!("collection/{name}") { break; }
-        common::through(&mut app, Btn::R1);
-    }
+    common::to_shelf(&mut app, &format!("collection/{name}"));
     let relative = if pixel { format!("Collections/{file}") } else { file.into() };
     assert_eq!(app.collection_cover_here().as_deref(), Some(relative.as_str()));
     let loader = WallpaperLoader::spawn();

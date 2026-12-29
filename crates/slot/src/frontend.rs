@@ -105,6 +105,7 @@ pub struct Frontend {
     tick_list: crate::tick_list_faces::TickListSync,
     search: crate::search_faces::SearchSync,
     shelf_list: crate::shelf_list_faces::ShelfListSync,
+    collection_wall: crate::collection_wall_faces::WallSync,
     check: crate::check_games_faces::CheckSync,
     shelf_header: crate::shelf_header_faces::ShelfHeaderSync,
     music: crate::music::faces::MusicSync,
@@ -731,6 +732,7 @@ impl Frontend {
             tick_list: Default::default(),
             search: Default::default(),
             shelf_list: Default::default(),
+            collection_wall: Default::default(),
             check: Default::default(),
             shelf_header: Default::default(),
             music: Default::default(),
@@ -1500,6 +1502,7 @@ impl Frontend {
         self.tick_list.sync(self.session.app_mut(), compositor);
         self.search.sync(self.session.app_mut(), compositor);
         self.shelf_list.sync(self.session.app_mut(), compositor);
+        self.collection_wall.sync(self.session.app_mut(), compositor);
         self.check.sync(self.session.app_mut(), compositor);
         // The counter first: the header is set beside it.
         self.achievements.sync(self.session.app_mut(), compositor);

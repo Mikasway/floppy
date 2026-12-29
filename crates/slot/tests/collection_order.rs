@@ -37,7 +37,7 @@ fn card() -> TempDir {
     d
 }
 
-/// Only the collections on the row, so that R1 goes through each of them.
+/// The wall alone in the row.
 fn collections() -> SlotState {
     SlotState { shelf_mode: ShelfMode::Collections, favorites: vec![game("Alpha")], ..SlotState::default() }
 }
@@ -53,13 +53,7 @@ fn press(a: &mut App, btn: Btn) {
 }
 
 fn go_to(a: &mut App, key: &str) {
-    for _ in 0..12 {
-        if a.shelf_key() == key {
-            return;
-        }
-        common::through(a, Btn::R1);
-    }
-    panic!("no {key} shelf");
+    common::to_shelf(a, key);
 }
 
 fn select(a: &mut App, stem: &str) {
@@ -114,6 +108,9 @@ fn write(a: &mut App, text: &str) {
 
 /// START on the collection of this row.
 fn options(a: &mut App, row: usize) {
+    if a.wall_view().is_some() {
+        go_to(a, "favorites");
+    }
     common::hold(a, Btn::Y, FAVORITE_HOLD_MS);
     (0..row).for_each(|_| press(a, Btn::Down));
     press(a, Btn::Start);
@@ -398,10 +395,10 @@ fn deleted_from_its_own_shelf_another_one_comes() {
     delete(&mut a, 0);
     press(&mut a, Btn::B);
     assert!(matches!(a.phase(), Phase::Shelf));
-    assert_eq!(a.shelf_key(), "favorites");
+    assert_eq!(a.shelf_key(), "collections");
     a.flush_state();
     let kept = read_slot_state(d.path());
-    assert_eq!((kept.shelf.as_deref(), kept.collection), (Some("favorites"), None));
+    assert_eq!((kept.shelf.as_deref(), kept.collection), (Some("collections"), None));
 }
 
 #[test]

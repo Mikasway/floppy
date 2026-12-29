@@ -155,9 +155,10 @@ dit où tu en es : *SUPER NINTENDO · 3/36 TERMINÉS*.
 
 ### Tes collections
 
-Maintiens **Y** sur un jeu pour le ranger dans une collection, ou en créer une. Chacune a son étagère
-après les Favoris : **L2 / R2** les feuillettent depuis les Favoris, et *Mode étagère → Collections*
-les met dans la rangée de L1 / R1. Dessus, **SELECT** maintenu prend le jeu de devant : gauche et
+Maintiens **Y** sur un jeu pour le ranger dans une collection, ou en créer une. Les Favoris et tes
+collections sont au même endroit, l'étagère **Collections** : **A** en ouvre une, **B** revient au mur,
+**START** la renomme, la supprime ou change sa couverture, **L2 / R2** passent de l'une à l'autre.
+*Mode étagère → Collections* masque les consoles. Dans une collection, **SELECT** maintenu prend le jeu de devant : gauche et
 droite le déplacent, A le pose. Dans la liste (**Y** maintenu), START renomme, supprime ou choisit la
 couverture. Une image `Wallpapers/Collections/<nom>.png` sert de fond à l'étagère du même nom.
 
