@@ -392,7 +392,7 @@ it will come with the next one. There are no dates here, and the list can change
 <!-- roadmap:start -->
 **Updated: 29 December 2026**
 
-✅ **31 done**, in the next version · 🔨 **18 in progress** · 📝 **28 to come**
+✅ **31 done**, in the next version · 🔨 **20 in progress** · 📝 **26 to come**
 
 <details open>
 <summary><b>Your saves</b> · ✅ 5 · 🔨 2</summary>
@@ -436,7 +436,7 @@ it will come with the next one. There are no dates here, and the list can change
 </details>
 
 <details open>
-<summary><b>While you play</b> · ✅ 4 · 🔨 3 · 📝 4</summary>
+<summary><b>While you play</b> · ✅ 4 · 🔨 5 · 📝 2</summary>
 
 - ✅ **The same in-game menu everywhere.** Resume, Save, Load, More and Eject, always in the same place. On PSP, Floppy’s menu is an option you turn on.
 - ✅ **Notes and manuals.** Write a note about a game and read its manual as pictures, page by page, without leaving it.
@@ -445,9 +445,9 @@ it will come with the next one. There are no dates here, and the list can change
 - 🔨 **Play a translation without touching the game.** The translated or modified version stands next to the original, with its own saves.<br>*Already there:* cartridge consoles, DS and Neo Geo (`.neo`), with the `.bps`, `.ups` and `.ips` formats; the translated version has its own achievements. *Still to do:* a test with real DS and Neo Geo translations.
 - 🔨 **Settings ready for each game.** Demanding games start with the right settings. Your choice always comes first.<br>*Already there:* starting settings for PSP. *Still to do:* settings for each game, with a “Tuned for this game” label.
 - 🔨 **Hardcore mode for achievements.** Play without save states or help. Normal mode stays the default, and points count as casual.
+- 🔨 **Snappy buttons without slowdowns.** Floppy eases off the responsiveness setting by itself if a game can no longer keep up.<br>*Already there:* the setting is lowered for the current game only, with a message, and your choice stays. *Still to do:* measuring it on the console.
+- 🔨 **Lighter rewind.** Go back in time without slowing the game down. If it is too heavy, Floppy says so.<br>*Already there:* lighter recording, stopped for the current game if it slows it down. *Still to do:* measuring it on the console.
 - 📝 **Achievements in disc games.** PlayStation first, then PSP if it can be done.
-- 📝 **Snappy buttons without slowdowns.** Floppy eases off the responsiveness setting by itself if a game can no longer keep up.
-- 📝 **Lighter rewind.** Go back in time without slowing the game down. If it is too heavy, Floppy says so.
 - 📝 **Help when you are stuck.** A guide kept on the card first. Nothing is sent without your OK.
 
 </details>

@@ -397,7 +397,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 <!-- roadmap:start -->
 **Mise à jour : 29 décembre 2026**
 
-✅ **31 faits**, dans la prochaine version · 🔨 **18 en cours** · 📝 **28 à venir**
+✅ **31 faits**, dans la prochaine version · 🔨 **20 en cours** · 📝 **26 à venir**
 
 <details open>
 <summary><b>Tes sauvegardes</b> · ✅ 5 · 🔨 2</summary>
@@ -441,7 +441,7 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 </details>
 
 <details open>
-<summary><b>Pendant la partie</b> · ✅ 4 · 🔨 3 · 📝 4</summary>
+<summary><b>Pendant la partie</b> · ✅ 4 · 🔨 5 · 📝 2</summary>
 
 - ✅ **Le même menu en jeu partout.** Reprendre, Sauvegarder, Charger, Plus et Éjecter, toujours à la même place. Sur PSP, le menu de Floppy est une option à activer.
 - ✅ **Notes et livrets.** Écrire une note sur un jeu et lire son livret en images, page par page, sans quitter la partie.
@@ -450,9 +450,9 @@ Tout ce qui est prévu pour Floppy, idée par idée, et où en est chacune. Ce q
 - 🔨 **Jouer une traduction sans toucher au jeu.** La version traduite ou modifiée se pose à côté de l’original, avec ses propres sauvegardes.<br>*Déjà là :* les consoles à cartouche, la DS et la Neo Geo (`.neo`), avec les formats `.bps`, `.ups` et `.ips` ; la version traduite a ses propres succès. *Reste :* un essai avec de vraies traductions DS et Neo Geo.
 - 🔨 **Des réglages prêts pour chaque jeu.** Les jeux exigeants démarrent avec les bons réglages. Ton choix passe toujours avant.<br>*Déjà là :* des réglages de départ pour la PSP. *Reste :* des réglages par jeu, avec la mention « Réglé pour ce jeu ».
 - 🔨 **Le mode hardcore des succès.** Pour jouer sans états ni aides. Le mode normal reste celui de départ, et les points comptent en mode normal.
+- 🔨 **Des boutons réactifs sans ralentir.** Floppy réduit de lui-même le réglage de réactivité si un jeu n’arrive plus à suivre.<br>*Déjà là :* réglage baissé pour la partie en cours, dit à l’écran, ton choix n’est pas modifié. *Reste :* la mesure sur console.
+- 🔨 **Un rembobinage plus léger.** Revenir en arrière sans ralentir le jeu. S’il est trop lourd, Floppy le dit.<br>*Déjà là :* un enregistrement moins lourd, coupé pour la partie s’il ralentit le jeu. *Reste :* la mesure sur console.
 - 📝 **Des succès sur les jeux en disque.** La PlayStation d’abord, puis la PSP si c’est possible.
-- 📝 **Des boutons réactifs sans ralentir.** Floppy réduit de lui-même le réglage de réactivité si un jeu n’arrive plus à suivre.
-- 📝 **Un rembobinage plus léger.** Revenir en arrière sans ralentir le jeu. S’il est trop lourd, Floppy le dit.
 - 📝 **De l’aide quand tu es bloqué.** Un guide gardé sur la carte d’abord. Rien n’est envoyé sans ton accord.
 
 </details>
