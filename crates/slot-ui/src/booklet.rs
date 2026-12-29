@@ -93,7 +93,7 @@ impl Booklet {
         }
     }
 
-    /// The box of a game, from its front.
+    /// The box of a game, with its pictures or instructions when it has none.
     pub fn of_box(sides: usize) -> Self {
         Booklet { of_box: true, ..Booklet::new(sides, 0) }
     }
@@ -119,7 +119,9 @@ impl Booklet {
     }
 
     pub fn toggle_help(&mut self) {
-        self.help = !self.help;
+        if self.pages != 0 {
+            self.help = !self.help;
+        }
     }
 
     pub fn count_text(&self) -> String {
@@ -251,7 +253,9 @@ impl Booklet {
         if let Some(faces) = &self.faces {
             let [close, help] = faces.legends[light as usize];
             crate::draw_legends(canvas, &[(close, 1.0)], false, y, out);
-            crate::draw_legends(canvas, &[(help, 1.0)], true, y, out);
+            if self.pages != 0 {
+                crate::draw_legends(canvas, &[(help, 1.0)], true, y, out);
+            }
         }
     }
 }
@@ -287,6 +291,29 @@ pub fn booklet_legends(light: bool) -> [UndoFace; 2] {
         with_hint(button_face(ButtonLegend::Y), "Close", ink, true),
         with_hint(button_face(ButtonLegend::Menu), "Help", ink, false),
     ]
+}
+
+/// Instructions shown where the box pictures would be.
+pub fn missing_box_face() -> UndoFace {
+    use crate::message_frame::{message_detail_face, message_title_face};
+    use crate::plate::blit;
+
+    let lines = [
+        message_title_face("No box pictures"),
+        message_detail_face("In Gamebit, open Tools, then File Manager."),
+        message_detail_face("Open Boxes and your console's folder."),
+        message_detail_face("Upload a JPG with the ROM file name."),
+        message_detail_face("Example: Boxes/GBA/Game.front.jpg."),
+    ];
+    let w = lines.iter().map(|line| line.w).max().unwrap_or(0);
+    let h = lines.iter().map(|line| line.h).sum();
+    let mut rgba = vec![0; (w * h * 4) as usize];
+    let mut y = 0;
+    for line in lines {
+        blit(&mut rgba, w, &line.rgba, line.w, line.h, (w - line.w) / 2, y);
+        y += line.h;
+    }
+    UndoFace { rgba, w, h }
 }
 
 pub fn booklet_help_face(of_box: bool) -> UndoFace {
