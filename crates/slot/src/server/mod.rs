@@ -1,5 +1,6 @@
 mod about;
 mod bag;
+mod batch_games;
 mod carts;
 mod collections;
 mod copies;
@@ -68,6 +69,7 @@ pub fn route_with(root: &Path, req: Request, measure: Measure) -> Reply {
         Some("fs") => files::fs(root, req, measure),
         Some("tags") => games::tags(req),
         Some("collections") => collections::serve(root, req, measure),
+        Some("game-batch") => batch_games::serve(root, req, measure),
         Some("games") => games::games(root, req, measure),
         Some("bag") => bag::bag(root, req, measure),
         Some("readable-formats") => readable_formats::serve(root, &req),
