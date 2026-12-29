@@ -561,7 +561,8 @@ fn the_in_game_pages_hold_their_rows_in_order() {
             QuickRow::Disc,
             QuickRow::Screenshots,
             QuickRow::Achievements,
-            QuickRow::GameHardcore
+            QuickRow::GameHardcore,
+            QuickRow::GameControls,
         ]
     );
     assert_eq!(

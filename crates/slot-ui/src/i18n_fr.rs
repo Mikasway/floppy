@@ -750,6 +750,10 @@ pub(crate) const EXACT: &[(&str, &str)] = &[
     ("Preemptive Frames lowered", "Images préemptives réduites"),
     ("Rewind turned off", "Retour arrière coupé"),
     ("Too heavy for this game", "Trop lourd pour ce jeu"),
+    ("Game controls", "Commandes du jeu"),
+    ("Apply to", "Pour"),
+    ("Restore controls", "Rétablir les commandes"),
+    ("This game", "Ce jeu"),
 ];
 
 pub(crate) const TEMPLATES: &[(&str, &str)] = &[
